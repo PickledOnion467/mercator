@@ -2,6 +2,8 @@
 
 namespace extension {
 namespace {
+constexpr float preview_legacy_wave_clock_rate = 14.f / 3.f;
+
 constexpr char preview_visibility_fragment[] = R"GLSL(
 in vec2 tex_coord;
 out vec4 frag_color;
@@ -95,10 +97,10 @@ uniform bool water_surface;
 uniform float coast_height;
 uniform float snow_height_scale;
 uniform float wave_time;
+uniform float wave_clock_rate;
 #ifdef MERCATOR_WATER_STUDY
 // Individual substitutions for a fixed-camera capture of the real material.
 uniform int water_study;
-uniform float study_wave_clock_scale;
 uniform vec3 study_fog_color;
 uniform vec3 study_fog_range;
 #endif
@@ -147,12 +149,9 @@ vec3 water_wave_normal(vec2 uv, vec2 dx, vec2 dy) {
 	// The stock effect uses two RGB noise normals with different scales and scroll directions.
 	vec2 tile = uv * 300.0;
 	vec2 dx_tile = dx * 300.0, dy_tile = dy * 300.0;
-	float seconds = wave_time;
-#ifdef MERCATOR_WATER_STUDY
-	seconds *= study_wave_clock_scale;
-#endif
-	vec3 first = textureGrad(wave_noise, tile + seconds * vec2(.084, .196), dx_tile, dy_tile).rgb;
-	vec3 second = textureGrad(wave_noise, tile * 1.3 - seconds * vec2(.168, .042),
+	float phase = wave_time * wave_clock_rate;
+	vec3 first = textureGrad(wave_noise, tile + phase * vec2(.018, .042), dx_tile, dy_tile).rgb;
+	vec3 second = textureGrad(wave_noise, tile * 1.3 - phase * vec2(.036, .009),
 		dx_tile * 1.3, dy_tile * 1.3).rgb;
 	vec2 base = vec2(0.0);
 #if !defined(MERCATOR_SOURCE_WAVE_NORMAL)

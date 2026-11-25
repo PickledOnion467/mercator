@@ -30,6 +30,7 @@ def check(captures):
     rows = [row for row in rows if row["view"] == "black-sea"]
     assert len({(row["u"], row["v"], row["zoom"]) for row in rows}) == 1
     assert float(rows[0]["zoom"]) == 45
+    assert {float(row["clock_units_per_second"]) for row in rows} == {1.0}
     sea = captures / "black-sea"
     fixed = sea / "baseline.bmp"
     assert fixed.read_bytes() == (sea / "baseline-repeat.bmp").read_bytes(), "Water capture is unstable at fixed phase"
@@ -97,6 +98,7 @@ def main():
     env.pop("MERCATOR_REFERENCE_POINTS", None)
     env.pop("MERCATOR_RESTORE_STUDY", None)
     env.pop("MERCATOR_WAVE_CLOCK_STUDY", None)
+    env.pop("MERCATOR_WAVE_REFERENCE_CAMERA", None)
     with tempfile.TemporaryDirectory(prefix="water-surface-", dir=scratch) as tmp:
         destination = Path(tmp) / "renders"
         result = subprocess.run([executable, "--eu4-map-parity", assets, game, str(destination)],

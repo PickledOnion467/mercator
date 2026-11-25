@@ -215,6 +215,7 @@ struct preview {
 	GLint terrain_max_mip = 0;
 	bool raised_terrain = true, light_terrain = true, detail_terrain = true;
 	preview_camera_profile camera_settings;
+	std::optional<preview_camera> reference_camera;
 	preview_lighting lighting;
 	bool perspective_view = false;
 	preview_meshes models;
@@ -228,7 +229,7 @@ struct preview {
 	bool show_seasons = true, show_snow = true, show_season_light = true;
 	GLuint wave_normal = 0, wave_noise = 0, reflection = 0, tree_tint = 0, tree_season = 0;
 	bool use_tree_tint = true, use_tree_geography = true, finest_foliage = false;
-	float wave_time = 0.f;
+	float wave_time = 0.f, water_clock_rate = 1.f;
 	bool show_rivers = true, animate_water = true, use_water_refraction = false;
 	bool use_river_material = false;
 	preview_water_refraction refraction;
@@ -236,7 +237,6 @@ struct preview {
 	preview_restore_mode restore_mode = preview_restore_mode::off;
 	bool study_water = false, study_overhead_eye = false;
 	int water_study_operation = 0;
-	float water_study_clock_scale = 1.f;
 	preview_map_mode map_mode = preview_map_mode::political;
 	bool diagnostic_mode() const { return unsigned(map_mode) >= 2; }
 	bool terrain_available() const { return map_layers[0] && map_layers[1]; }
@@ -441,6 +441,7 @@ struct preview {
 		state.map_state.zoom = fit_zoom();
 	}
 	preview_camera camera_pose() const {
+		if(reference_camera) return *reference_camera;
 		const auto& camera = state.map_state;
 		const auto& raster = camera.map_data;
 		return {camera_settings, {float(raster.size_x), float(raster.size_y)}, {float(width), float(height)},
@@ -1196,9 +1197,9 @@ struct preview {
 		}
 		glUniform1f(glGetUniformLocation(active_program, "coast_height"), float(relief.coast_height()));
 		glUniform1f(glGetUniformLocation(active_program, "wave_time"), wave_time);
+		glUniform1f(glGetUniformLocation(active_program, "wave_clock_rate"), water_clock_rate);
 		if(study_water && !probing) {
 			glUniform1i(glGetUniformLocation(active_program, "water_study"), water_study_operation);
-			glUniform1f(glGetUniformLocation(active_program, "study_wave_clock_scale"), water_study_clock_scale);
 			glUniform1f(glGetUniformLocation(active_program, "study_overhead_eye"),
 				study_overhead_eye ? pose.overhead_eye_height(camera.zoom) : 0.f);
 			glUniform3fv(glGetUniformLocation(active_program, "study_fog_color"), 1, &lighting.distance_fog_color.x);
@@ -1687,6 +1688,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		wchar_t river_setting[2]{};
 		view.use_river_material = eu4 && !modded && GetEnvironmentVariableW(L"MERCATOR_RIVER_MATERIAL", river_setting, 2) == 1 &&
 			river_setting[0] == L'1';
+		if(modded) view.water_clock_rate = preview_legacy_wave_clock_rate;
 		view.study_water = parity && (GetEnvironmentVariableW(L"MERCATOR_WATER_STUDY", nullptr, 0) > 1 ||
 			GetEnvironmentVariableW(L"MERCATOR_WAVE_CLOCK_STUDY", nullptr, 0) > 1);
 		wchar_t restore_setting[2]{};

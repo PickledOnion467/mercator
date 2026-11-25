@@ -24,4 +24,4 @@ See [live validation](WATER_ANIMATION_VALIDATION.md) and [texture formats](TEXTU
 
 [Close-zoom water surface measurements](WATER_SURFACE.md) cover the corrected sky lookup and near-camera composition.
 
-The source-driven refraction mode omits the constant legacy normal texture. Its moving noise matches the installed source function at equivalent phase. The ordinary preview retains its prior material and playback rate. [Water normal and clock verification](WATER_WAVE_TIMING.md).
+The source-driven refraction mode omits the constant legacy normal texture. Its moving noise matches the installed source function at equivalent phase. Vanilla now advances the original phase law at one source clock unit per wall second. [Kerch water calibration](KERCH_WATER_CALIBRATION.md). [Water normal and clock verification](WATER_WAVE_TIMING.md).

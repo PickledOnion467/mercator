@@ -36,7 +36,7 @@ public:
 		if(!manifest) throw std::runtime_error("Cannot open water capture manifest");
 		manifest.imbue(std::locale::classic());
 		manifest << "view\tframe\toriginal_province\tu\tv\tzoom\tviewport_width\tviewport_height\troi_width\troi_height\telapsed_ms"
-			"\twave_seconds\tchanged_pixels\tchanged_2plus\tmean_abs_rgb\tmax_abs_rgb\tcpu_draw_ms\tswap_ms\n";
+			"\twave_seconds\tclock_units_per_second\tchanged_pixels\tchanged_2plus\tmean_abs_rgb\tmax_abs_rgb\tcpu_draw_ms\tswap_ms\n";
 	}
 
 	template<class Preview>
@@ -98,11 +98,13 @@ public:
 			throw std::runtime_error("Camera or scenario changed during water capture");
 		const auto enabled = glGetUniformLocation(view.program, "water_surface");
 		const auto time = glGetUniformLocation(view.program, "wave_time");
+		const auto rate = glGetUniformLocation(view.program, "wave_clock_rate");
 		GLint active = 0;
-		GLfloat shader_time = -1.f;
+		GLfloat shader_time = -1.f, shader_rate = -1.f;
 		if(enabled >= 0) glGetUniformiv(view.program, enabled, &active);
 		if(time >= 0) glGetUniformfv(view.program, time, &shader_time);
-		if(!active || shader_time != view.wave_time || (sample && shader_time <= prior_wave_time))
+		if(rate >= 0) glGetUniformfv(view.program, rate, &shader_rate);
+		if(!active || shader_rate != view.water_clock_rate || shader_time != view.wave_time || (sample && shader_time <= prior_wave_time))
 			throw std::runtime_error("Live water material or clock is inactive");
 		prior_wave_time = shader_time;
 		if(sample == 0) {
@@ -158,7 +160,7 @@ public:
 			<< position.x << '\t' << position.y << '\t' << camera.zoom << '\t' << view.width << '\t' << view.height << '\t'
 			<< 2 * half_width << '\t' << 2 * half_height << '\t'
 			<< std::chrono::duration<double, std::milli>(now - start).count() << '\t' << view.wave_time << '\t'
-			<< changed << '\t' << changed_2plus << '\t' << double(absolute) / (3 * (pixels.size() / 4))
+			<< view.water_clock_rate << '\t' << changed << '\t' << changed_2plus << '\t' << double(absolute) / (3 * (pixels.size() / 4))
 			<< '\t' << peak << '\t' << cpu_draw << '\t' << swap << '\n';
 		if(!manifest) throw std::runtime_error("Cannot write water capture metrics");
 		multi_step_pixels += changed_2plus;

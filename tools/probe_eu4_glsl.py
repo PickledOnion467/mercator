@@ -129,7 +129,7 @@ def wave_comparison(fx):
         "uniform sampler2D wave_noise, waves;",
         "uniform float wave_time, probe_clock_multiplier;",
         "uniform int probe_patch;",
-        "const int water_study = 0;", "const float study_wave_clock_scale = 1.0;",
+        "const int water_study = 0;", "const float wave_clock_rate = 1.0;",
         "#define WaterNoise wave_noise",
         "#define vTime_HalfPixelOffset (vec3(wave_time * probe_clock_multiplier, 0.0, 0.0))",
         f"const float source_tile = {constant('constants.fxh', 'WATER_TILE')};",

@@ -63,6 +63,38 @@ std::vector<preview_reference_view> read_preview_reference(std::istream& in, glm
 	return views;
 }
 
+struct preview_reference_camera {
+	glm::vec2 center, units_per_pixel;
+	float perspective_per_pixel;
+};
+
+preview_reference_camera read_preview_camera(std::istream& input, glm::vec2 size, glm::vec2 viewport) {
+	constexpr std::string_view header = "width\theight\tcenter_x\tcenter_y\tunits_per_pixel_x\tunits_per_pixel_y\tperspective_per_pixel";
+	std::string line;
+	if(!std::getline(input, line) || line != header || !std::getline(input, line))
+		throw std::runtime_error("Invalid calibrated camera header or row");
+	std::array<float, 7> values{};
+	std::istringstream row(line);
+	if(line.empty() || line.back() == '\t') throw std::runtime_error("Invalid calibrated camera row");
+	for(auto& value : values) {
+		std::string field;
+		if(!std::getline(row, field, '\t')) throw std::runtime_error("Missing calibrated camera value");
+		const auto [end, error] = std::from_chars(field.data(), field.data() + field.size(), value);
+		if(error != std::errc{} || end != field.data() + field.size() || !std::isfinite(value))
+			throw std::runtime_error("Invalid calibrated camera value");
+	}
+	if(row.peek() != std::char_traits<char>::eof() || std::getline(input, line) || input.bad())
+		throw std::runtime_error("Unexpected calibrated camera data");
+	const auto [width, height, x, y, a, b, k] = values;
+	if(glm::vec2(width, height) != viewport || x < 0.f || x >= size.x || y < 0.f || y >= size.y ||
+			!(a > 0.f && a < b && k > 0.f) || k * (height * .5f + 4.f) >= 1.f)
+		throw std::runtime_error("Calibrated camera does not fit the map and viewport");
+	const preview_camera pose(size, viewport, {a, b}, k);
+	if(!std::isfinite(pose.distance) || pose.distance < .1f || pose.near_plane >= pose.far_plane || !std::isfinite(pose.pixels_per_texel))
+		throw std::runtime_error("Invalid calibrated camera projection");
+	return {{x, y}, {a, b}, k};
+}
+
 struct preview_reference_fit {
 	glm::vec2 center{}; // Normalized preview camera position.
 	float zoom = 1.f;
@@ -125,6 +157,30 @@ preview_reference_fit fit_preview_reference(preview_camera_profile const& profil
 
 void verify_preview_reference() {
 	constexpr glm::vec2 size{1000.f, 420.f}, viewport{1440.f, 800.f};
+	const auto camera_header = "width\theight\tcenter_x\tcenter_y\tunits_per_pixel_x\tunits_per_pixel_y\tperspective_per_pixel\n";
+	std::istringstream calibration(std::string(camera_header) + "1440\t800\t990\t203\t0.04\t0.06\t0.00045\n");
+	const auto plane = read_preview_camera(calibration, size, viewport);
+	const preview_camera registered(size, viewport, plane.units_per_pixel, plane.perspective_per_pixel);
+	for(const auto pixel : {glm::vec2(50.5f, 60.5f), viewport * .5f, glm::vec2(1380.5f, 750.5f)}) {
+		const auto screen_delta = pixel - viewport * .5f;
+		const auto expected = screen_delta * plane.units_per_pixel /
+			(1.f + plane.perspective_per_pixel * screen_delta.y);
+		const auto point = registered.at_height(pixel, 0.);
+		if(glm::distance(point, glm::dvec2(expected)) > .00003 || glm::distance(registered.screen({glm::vec2(point), 0.f}), pixel) > .0003f)
+			throw std::runtime_error("Calibrated camera changed the reference plane coordinates");
+	}
+	for(auto invalid : {
+		"1439\t800\t990\t203\t0.04\t0.06\t0.00045\n",
+		"1440\t800\t990\t203\t0.04\t0.06\t0.0045\n",
+		"1440\t800\t990\t203\t0.04\t0.06\t0.00045\textra\n"
+	}) {
+		bool rejected = false;
+		try {
+			std::istringstream malformed(std::string(camera_header) + invalid);
+			read_preview_camera(malformed, size, viewport);
+		} catch(std::runtime_error const&) { rejected = true; }
+		if(!rejected) throw std::runtime_error("Invalid calibrated camera accepted");
+	}
 	std::istringstream input("view\tlandmark\tmap_x\tmap_y\tscreen_x\tscreen_y\n"
 		"test\ta\t12\t198\t10\t20\n"
 		"test\tb\t977\t190\t100\t30\n"

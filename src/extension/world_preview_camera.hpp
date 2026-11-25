@@ -59,12 +59,7 @@ struct preview_camera {
 			far_plane = std::max(distance * 4.f, profile.maximum_height * reference_scale * .2f);
 			focus_height = std::max(0.f, peak + near_plane * 3.f - distance * cosine);
 			pixels_per_texel = viewport.y / (2.f * tan_half_fov * distance);
-			const float z_scale = (far_plane + near_plane) / (far_plane - near_plane);
-			const float z_offset = -(2.f * far_plane * near_plane) / ((far_plane - near_plane) * distance);
-			clip[0].x = 2.f * pixels_per_texel / viewport.x;
-			clip[1] = {0.f, -cosine * 2.f * pixels_per_texel / viewport.y, -sine * z_scale / distance, -sine / distance};
-			clip[2] = {0.f, sine * 2.f * pixels_per_texel / viewport.y, -cosine * z_scale / distance, -cosine / distance};
-			clip[3] = glm::vec4(0.f, 0.f, z_scale + z_offset, 1.f) - clip[2] * focus_height;
+			set_perspective_clip();
 		} else {
 			pixels_per_texel = viewport.y * zoom / size.y;
 			clip[0].x = 2.f * pixels_per_texel / viewport.x;
@@ -72,6 +67,18 @@ struct preview_camera {
 			clip[2].y = -clip[1].y;
 			clip[3].w = 1.f;
 		}
+	}
+
+	// Calibrated from the inverse projection of a horizontal map plane through the viewport center.
+	preview_camera(glm::vec2 map_size, glm::vec2 window, glm::vec2 units_per_pixel, float perspective_per_pixel)
+		: size(map_size), viewport(window), perspective(true) {
+		cosine = units_per_pixel.x / units_per_pixel.y;
+		sine = std::sqrt(1.f - cosine * cosine);
+		distance = units_per_pixel.x * sine / (cosine * perspective_per_pixel);
+		pixels_per_texel = 1.f / units_per_pixel.x;
+		near_plane = std::max(.03f, distance * .01f);
+		far_plane = std::max(distance * 4.f, 600.f * size.y / 2048.f);
+		set_perspective_clip();
 	}
 
 	float overhead_eye_height(float zoom) const { return size.y / (2.f * tan_half_fov * zoom); }
@@ -107,6 +114,16 @@ struct preview_camera {
 			}
 		}
 		return bounds;
+	}
+
+private:
+	void set_perspective_clip() {
+		const float z_scale = (far_plane + near_plane) / (far_plane - near_plane);
+		const float z_offset = -(2.f * far_plane * near_plane) / ((far_plane - near_plane) * distance);
+		clip[0].x = 2.f * pixels_per_texel / viewport.x;
+		clip[1] = {0.f, -cosine * 2.f * pixels_per_texel / viewport.y, -sine * z_scale / distance, -sine / distance};
+		clip[2] = {0.f, sine * 2.f * pixels_per_texel / viewport.y, -cosine * z_scale / distance, -cosine / distance};
+		clip[3] = glm::vec4(0.f, 0.f, z_scale + z_offset, 1.f) - clip[2] * focus_height;
 	}
 };
 

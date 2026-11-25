@@ -99,7 +99,7 @@ void probe_water_waves(GLuint program, char const* path) {
         set_int(patch, area);
         for (const float phase : {0.f, .8f, 2.12f, 13.7f}) {
             set_float(time, phase);
-            for (const float ratio : {14.f / 3.f, 1.f}) {
+            for (const float ratio : {1.f, 14.f / 3.f}) {
                 set_float(clock, ratio);
                 glDrawArrays(GL_TRIANGLES, 0, 3);
                 glReadPixels(0, 0, 32, 32, GL_RGBA, GL_FLOAT, values.data());
@@ -116,7 +116,7 @@ void probe_water_waves(GLuint program, char const* path) {
                 }
                 const auto mean = sum / (32 * 32 * 3);
                 if (glGetError() != GL_NO_ERROR || lake_error > .000001f ||
-                        ((ratio != 1.f || phase == 0.f) ? maximum > .001f : mean < .003))
+                        ((ratio == 1.f || phase == 0.f) ? maximum > .001f : mean < .003))
                     throw std::runtime_error("Water wave texture readback differs from the expected relationship");
                 std::cout << area << '\t' << phase << '\t' << ratio << '\t' << mean << '\t' << maximum << '\t' << lake_error << '\n';
             }

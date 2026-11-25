@@ -504,7 +504,8 @@ constexpr std::array preview_water_study_sites{
 };
 
 template<class Preview>
-void capture_water_study(Preview& view, std::filesystem::path const& directory, bool clock_study) {
+void capture_water_study(Preview& view, std::filesystem::path const& directory, bool clock_study,
+		std::optional<preview_reference_camera> calibrated) {
 	constexpr std::array names{
 		L"baseline", L"without-wave-first", L"without-wave-second", L"without-static-normal",
 		L"without-bed-colormap", L"without-cubemap", L"constant-fresnel", L"without-wave-diffuse",
@@ -524,10 +525,11 @@ void capture_water_study(Preview& view, std::filesystem::path const& directory, 
 		throw std::runtime_error("Water study requires the installed wave, reflection and depth assets");
 	std::ofstream manifest(directory / "water-study.tsv");
 	manifest.imbue(std::locale::classic());
-	manifest << "view\toperation\tu\tv\tzoom\twidth\theight\twave_seconds\tclock_scale\tgpu_ms\n";
+	manifest << "view\toperation\tu\tv\tzoom\twidth\theight\twave_seconds\tclock_units_per_second\tgpu_ms\n";
 	const preview_frame_timer timer;
-	for(const auto& [name, center] : preview_water_study_sites) {
-		view.pin_anchor(center / size, {view.width * .5f, view.height * .5f});
+	const auto site = [&](wchar_t const* name, glm::vec2 center) {
+		if(calibrated) view.state.map_state.pos = center / size;
+		else view.pin_anchor(center / size, {view.width * .5f, view.height * .5f});
 		const auto pose = view.state.map_state.pos;
 		const auto folder = directory / name;
 		std::filesystem::create_directories(folder);
@@ -536,23 +538,24 @@ void capture_water_study(Preview& view, std::filesystem::path const& directory, 
 			view.capture(folder / (std::wstring(operation) + L".bmp"));
 			manifest << simple_fs::native_to_utf8(name) << '\t' << simple_fs::native_to_utf8(operation)
 				<< '\t' << pose.x << '\t' << pose.y << '\t' << view.state.map_state.zoom << '\t' << view.width
-				<< '\t' << view.height << '\t' << view.wave_time << '\t' << view.water_study_clock_scale << '\t' << times.second << '\n';
+				<< '\t' << view.height << '\t' << view.wave_time << '\t' << view.water_clock_rate << '\t' << times.second << '\n';
 		};
 		if(clock_study) {
 			constexpr std::array rates{
-				std::pair{L"clock-current", 1.f}, std::pair{L"clock-one-unit", 3.f / 14.f},
-				std::pair{L"clock-one-and-half-units", 9.f / 28.f}
+				std::pair{L"clock-legacy", preview_legacy_wave_clock_rate}, std::pair{L"clock-one-unit", 1.f},
+				std::pair{L"clock-one-and-half-units", 1.5f}
 			};
-			for(auto const& [label, multiplier] : rates) {
-				view.water_study_clock_scale = multiplier;
+			const float live_rate = view.water_clock_rate;
+			for(auto const& [label, rate] : rates) {
+				view.water_clock_rate = rate;
 				for(unsigned frame = 0; frame < 15; ++frame) {
 					view.set_visual_time(std::chrono::milliseconds(800 + 234 * frame));
 					auto file = std::wstring(label) + L"-" + std::to_wstring(100 + frame);
 					capture(file.c_str());
 				}
 			}
-			view.water_study_clock_scale = 1.f;
-			continue;
+			view.water_clock_rate = live_rate;
+			return;
 		}
 		view.set_visual_time(std::chrono::milliseconds(800));
 		for(size_t i = 0; i < names.size(); ++i) {
@@ -570,6 +573,15 @@ void capture_water_study(Preview& view, std::filesystem::path const& directory, 
 			capture((L"legacy-motion-" + number).c_str());
 		}
 		view.water_study_operation = 0;
+	};
+	if(calibrated) {
+		const glm::vec2 viewport(float(view.width), float(view.height));
+		view.reference_camera.emplace(size, viewport, calibrated->units_per_pixel, calibrated->perspective_per_pixel);
+		view.perspective_view = true;
+		site(L"registered", calibrated->center);
+		view.reference_camera.reset();
+	} else {
+		for(const auto& [name, center] : preview_water_study_sites) site(name, center);
 	}
 	if(!manifest || glGetError() != GL_NO_ERROR) throw std::runtime_error("Water study capture failed");
 }
@@ -680,7 +692,16 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 		}
 	}
 	if(view.study_water) {
-		capture_water_study(view, directory, GetEnvironmentVariableW(L"MERCATOR_WAVE_CLOCK_STUDY", nullptr, 0) > 1);
+		wchar_t* configured = nullptr;
+		size_t length = 0;
+		std::optional<preview_reference_camera> camera;
+		if(_wdupenv_s(&configured, &length, L"MERCATOR_WAVE_REFERENCE_CAMERA") == 0 && configured) {
+			const std::unique_ptr<wchar_t, decltype(&std::free)> path(configured, std::free);
+			std::ifstream values{std::filesystem::path(path.get())};
+			const auto& map = view.state.map_state.map_data;
+			camera = read_preview_camera(values, {float(map.size_x), float(map.size_y)}, {float(view.width), float(view.height)});
+		}
+		capture_water_study(view, directory, GetEnvironmentVariableW(L"MERCATOR_WAVE_CLOCK_STUDY", nullptr, 0) > 1, camera);
 		return;
 	}
 	if(view.surface_program) {
