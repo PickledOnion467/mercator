@@ -436,9 +436,12 @@ void capture_reference_views(Preview& view, imported_eu4 const& imported,
 	const glm::vec2 size(float(raster.size_x), float(raster.size_y)), viewport(float(view.width), float(view.height));
 	const auto views = read_preview_reference(points, size, viewport);
 	std::ofstream cameras(directory / "reference-cameras.tsv"), residuals(directory / "reference-landmarks.tsv");
+	std::ofstream labels(directory / "reference-labels.tsv");
+	labels.imbue(std::locale::classic());
+	labels << "view\tcountry\towned_provinces\tlabel_px\tturn_degrees\tx\ty\twidth\theight\n";
 	cameras.imbue(std::locale::classic());
 	residuals.imbue(std::locale::classic());
-	cameras << "view\tmap_mode\tscenario_date\twidth\theight\tprojection\tcenter_x\tcenter_y\tzoom\tpitch_degrees\teye_height\tlandmark_count\trms_px\tmax_px\tlabels\tcpu_submit_ms\tgpu_ms\n";
+	cameras << "view\tmap_mode\tscenario_date\twidth\theight\tprojection\tcenter_x\tcenter_y\tzoom\tpitch_degrees\teye_height\tlandmark_count\trms_px\tmax_px\tlabels\tcpu_submit_ms\tgpu_ms\tlabel_layout_ms\n";
 	residuals << "view\tlandmark\tmap_x\tmap_y\treference_x\treference_y\tmercator_x\tmercator_y\terror_px\n";
 	std::ofstream water;
 	if(view.study_water) {
@@ -481,7 +484,15 @@ void capture_reference_views(Preview& view, imported_eu4 const& imported,
 			cameras << reference.name << '\t' << mode << "\t1444-11-11\t" << view.width << '\t' << view.height
 				<< '\t' << (fit.perspective ? "perspective" : "overhead") << '\t' << fit.center.x << '\t' << fit.center.y
 				<< '\t' << fit.zoom << '\t' << std::asin(pose.sine) * 57.2957795f << '\t' << pose.eye().z << '\t' << reference.landmarks.size()
-				<< '\t' << rms << '\t' << max_error << '\t' << view.labels.records().size() * size_t(view.captions) << '\t' << submit << '\t' << gpu << '\n';
+				<< '\t' << rms << '\t' << max_error << '\t' << view.labels.records().size() * size_t(view.captions) << '\t' << submit << '\t' << gpu
+				<< '\t' << (view.captions ? view.labels.layout_ms() : 0.) << '\n';
+			if(view.captions) for(const auto& record : view.labels.records()) {
+				const auto& country = view.data.catalog.countries[record.country];
+				const auto& rect = record.bounds;
+				labels << reference.name << '\t' << country.tag << '\t' << country.owned << '\t' << record.line_pixels
+					<< '\t' << record.turn_degrees << '\t' << rect.left << '\t' << rect.top
+					<< '\t' << rect.right - rect.left << '\t' << rect.bottom - rect.top << '\n';
+			}
 		}
 		if(view.surface_program || view.study_water) {
 			view.terrain = false;
@@ -493,7 +504,7 @@ void capture_reference_views(Preview& view, imported_eu4 const& imported,
 				capture_fitted_water_study(view, reference.name, directory, timer, water);
 		}
 	}
-	if(!cameras || !residuals || (view.study_water && !water) || glGetError() != GL_NO_ERROR)
+	if(!cameras || !residuals || !labels || (view.study_water && !water) || glGetError() != GL_NO_ERROR)
 		throw std::runtime_error("Reference capture failed");
 }
 

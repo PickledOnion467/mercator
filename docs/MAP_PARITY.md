@@ -55,6 +55,8 @@ In the registered 1444 lobby views, the default terrain atlas fade had no effect
 
 Vanilla political and terrain overview draws now shade sea-zone boundaries. The comparison registered native and Mercator views, isolated offshore transects and measured the border contrast apart from the background water color. The same source province IDs remain available for picking. [Overview sea-zone borders](BORDER_RENDERING.md#vanilla-overview-sea-zone-borders).
 
+The vanilla overview now allows country names based on territorial screen area and installed font metrics. The fitted East Asia view shows Mongolia, Korchin and Solon at a scale where the previous province-count rule omitted them. [Country label comparison](COUNTRY_LABEL_RENDERING.md#verification-and-open-differences).
+
 ## Total conversion check
 
 The installed Steam Workshop Anbennar layer overrides the 1444 province raster, definitions, heightmap, normal map, atlases, country history and regional hierarchy. With the pinned SDK, the standalone snapshot resolved 1,464 country tags, 271 regions, 57 superregions, 10 continents and zero unmapped province pixels on its 5632×2048 raster. The engine rendered 6,661 provinces and opened the mod-provided heightmap and atlas. It verified five capital pixels against their historical colors and original IDs (A01/67, A02/113, A03/115, A04/10, A05/138). The hidden build was ready in 2,970 ms in this run. This covered a stock-sized replacement world with a much larger definition set. Elder Scrolls Universalis rendered with a different 4608×2304 raster, 9,709 provinces and mod-provided terrain and water resources. Custom atlas layouts and native launcher playsets still need separate verification.

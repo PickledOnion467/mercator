@@ -16,7 +16,7 @@ struct preview_country {
 
 struct preview_label_path {
 	glm::vec2 interior{};
-	uint32_t first_point = 0, point_count = 0;
+	uint32_t first_point = 0, point_count = 0, land_texels = 0;
 };
 
 enum class preview_site_type : unsigned { city = 2, port, fort };

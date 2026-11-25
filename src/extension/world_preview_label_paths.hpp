@@ -125,7 +125,8 @@ void build_preview_label_paths(preview_catalog& catalog, unsigned width, unsigne
 		if(country.last_path > country.first_path && country.last_path - country.first_path >= 3) continue;
 		if(country.first_path == country.last_path) country.first_path = uint32_t(catalog.label_paths.size());
 		const auto regional = std::span<const uint32_t>(members).subspan(body.first, body.last - body.first);
-		preview_label_path path{grid.center(body.deepest), uint32_t(catalog.label_points.size()), 0};
+		preview_label_path path{grid.center(body.deepest), uint32_t(catalog.label_points.size()), 0,
+			uint32_t(regional.size()) * grid.step * grid.step};
 		if(regional.size() >= 6) {
 			glm::dvec2 mean{}, squares{};
 			double mixed = 0.;

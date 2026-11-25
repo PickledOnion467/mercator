@@ -4,10 +4,10 @@ namespace extension {
 namespace {
 struct preview_label_scene {
 	glm::vec2 center{};
-	float zoom = 0.f, displacement = 0.f;
+	float zoom = 0.f, displacement = 0.f, pixels_per_texel = 0.f;
 	int width = 0, height = 0, dpi_font = 0;
 	unsigned selected = 0;
-	bool perspective = false;
+	bool perspective = false, uniform_scale = false;
 	bool operator==(preview_label_scene const&) const = default;
 };
 
@@ -41,6 +41,7 @@ class preview_labels {
 		glm::vec4 uv{};
 		glm::ivec2 ink_y{};
 		size_t first = 0, last = 0;
+		float ink_area = 0.f;
 	};
 	struct sprite {
 		glm::vec4 screen, uv;
@@ -154,6 +155,7 @@ class preview_labels {
 				const auto& m = metrics[id];
 				if(previous) x += kern[previous * 256 + id] + line_height / 13;
 				if(m.w && m.h) {
+					run.ink_area += float(m.w) * m.h;
 					const int left = x + m.left;
 					lo = std::min(lo, left);
 					hi = std::max(hi, left + m.w);
@@ -328,6 +330,14 @@ void main() {
 		placed.clear();
 		ink.clear();
 		sprites.clear();
+		// Candidate glyph positions often round to the same pixels during one layout.
+		std::array<uint64_t, 4096> owner_samples{};
+		const auto sample_owner = [&](int x, int y) {
+			const auto pixel = uint32_t(y) * uint32_t(scene.width) + uint32_t(x) + 1u;
+			auto& entry = owner_samples[(pixel * 0x9e3779b1u) >> 20u];
+			if(uint32_t(entry >> 32u) != pixel) entry = (uint64_t(pixel) << 32u) | uint32_t(owner_at(x, y));
+			return uint32_t(entry);
+		};
 		const auto place = [&](unsigned id) {
 			auto const& run = runs[id];
 			auto const& entry = catalog.countries[id];
@@ -336,11 +346,17 @@ void main() {
 			const float maximum_line = std::clamp(scene.height * .046f, scene.dpi_font * 1.45f, scene.dpi_font * 5.f);
 			const float ordinary_line = std::min(maximum_line, scene.dpi_font * 1.85f);
 			const float middle_y = (run.ink_y.x + run.ink_y.y) * .5f;
+			const float minimum_scale = minimum_line / run.size.cy;
+			const float glyph_area = uses_installed_font() ? run.ink_area : float(run.size.cx) * run.size.cy;
+			// Use a loose area bound before screen fitting. Approximate tiles can omit narrow land.
+			const float required_area = !scene.uniform_scale || id == scene.selected
+				? 0.f : .75f * glyph_area * minimum_scale * minimum_scale;
+			const float texel_area = scene.pixels_per_texel * scene.pixels_per_texel;
 			const auto visible = [&](glm::vec2 point, float margin = 0.f) {
 				return point.x >= -margin && point.y >= -margin && point.x < scene.width + margin && point.y < scene.height + margin;
 			};
 			const auto owns = [&](glm::vec2 point) {
-				return visible(point) && owner_at(int(point.x), int(point.y)) == id;
+				return visible(point) && sample_owner(int(point.x), int(point.y)) == id;
 			};
 			const auto screen_uv = [&](glm::vec2 uv) {
 				const auto point = screen(uv);
@@ -423,8 +439,11 @@ void main() {
 				return false;
 			};
 
+			bool can_fit = entry.first_path == entry.last_path;
 			for(auto path_index = entry.first_path; path_index < entry.last_path; ++path_index) {
 				const auto& region = catalog.label_paths[path_index];
+				if(region.land_texels * texel_area < required_area) continue;
+				can_fit = true;
 				const auto nodes = std::span<const glm::vec2>(catalog.label_points).subspan(region.first_point, region.point_count);
 				std::array<glm::vec2, 32> projected{};
 				std::array<float, 32> arc{};
@@ -471,15 +490,12 @@ void main() {
 				if(fit_curve() || fit_straight(screen_uv(region.interior))) return;
 				if(count && fit_straight(projected[count / 2])) return;
 			}
+			if(!can_fit) return;
 			if(entry.has_label_anchor && fit_straight(screen_uv(entry.label_anchor))) return;
 			if(entry.capital) fit_straight(screen_uv(entry.position));
 		};
 		if(scene.selected && scene.selected < runs.size()) place(scene.selected);
-		const unsigned minimum = scene.zoom < 1.5f ? 22 : scene.zoom < 3.f ? 10 : scene.zoom < 6.f ? 4 : 1;
-		for(const auto id : order) {
-			if(catalog.countries[id].owned < minimum) break;
-			if(id != scene.selected) place(id);
-		}
+		for(const auto id : order) if(id != scene.selected) place(id);
 	}
 
 	template<class Screen, class Owner>
