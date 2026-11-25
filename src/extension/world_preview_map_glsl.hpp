@@ -450,8 +450,8 @@ void main() {
 		return;
 	}
 
-	// The regular cells share curve tangents at their edge midpoints.
-	// Junctions retain their radial links and the checkerboard keeps its two discrete cuts.
+	// Regular cells and radial junction arms share the tangent at their common face.
+	// The checkerboard keeps its two disconnected cuts.
 	int count = 0, first = 0, second = 0;
 	for(int edge = 0; edge < 4; ++edge) {
 		if(ids[edge] == ids[(edge + 1) % 4]) continue;
@@ -476,13 +476,22 @@ void main() {
 		inside = ids[cut_first ? 0 : 1];
 		outside = ids[cut_first ? 1 : 0];
 	}
+	float aa = min(.24, .68 * texels_per_pixel);
+	bool junction = inside == outside && refine_border_junctions && contour_mix > 0.0;
 	if(inside != outside) {
-		float aa = min(.24, .68 * texels_per_pixel);
 		float coverage = smoothstep(-aa, aa, signed_distance);
 		vec4 outside_color = outside == id ? palette_color : province_color(outside);
 		vec4 inside_color = inside == id ? palette_color : province_color(inside);
 		fill = mix(color_of(outside, outside_color, land, water, lighting, stripe),
 			color_of(inside, inside_color, land, water, lighting, stripe), coverage);
+	} else if(junction) {
+		vec4 coverage = junction_coverage(f, aa * contour_mix);
+		// Start with the nearest corner's color and add only the other covered sectors.
+		vec3 nearest = fill;
+		for(int corner = 0; corner < 4; ++corner) {
+			if(ids[corner] == id || coverage[corner] <= 0.0) continue;
+			fill += coverage[corner] * (color_of(ids[corner], province_color(ids[corner]), land, water, lighting, stripe) - nearest);
+		}
 	}
 	if(contour_strokes && contour_mix > 0.0) {
 		vec4 ink = vec4(0.0);
@@ -490,6 +499,7 @@ void main() {
 		if(inside != outside) {
 			ink = contour_ink(inside, outside, signed_distance, ribbon_u);
 		} else {
+			vec4 merged = vec4(0.0);
 			for(int edge = 0; edge < 4; ++edge) {
 				int next = (edge + 1) & 3;
 				if(ids[edge] == ids[next]) continue;
@@ -501,7 +511,10 @@ void main() {
 				if(dot(from_center, side) < 0.0) distance = -distance;
 				vec4 candidate = contour_ink(ids[edge], ids[next], distance, ribbon_u);
 				if(candidate.a > ink.a) ink = candidate;
+				if(junction) merged += vec4(candidate.rgb, 1.0) * (candidate.a * candidate.a);
 			}
+			// Keep the peak opacity and feather the color where adjoining arms overlap.
+			if(merged.a > 0.0) ink.rgb = merged.rgb / merged.a;
 		}
 		fill = mix(fill, ink.rgb, ink.a);
 	}

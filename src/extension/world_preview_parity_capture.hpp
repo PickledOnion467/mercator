@@ -933,10 +933,10 @@ void capture_river_study(Preview& view, imported_eu4 const& imported, std::files
 
 
 template<class Preview>
-void capture_contour_study(Preview& view, imported_eu4 const& imported, std::filesystem::path const& directory) {
+void capture_contour_study(Preview& view, imported_eu4 const& imported, std::filesystem::path const& directory, bool junctions) {
 	struct location { wchar_t const* name; unsigned original_id; };
 	constexpr std::array sites{location{L"tunis", 341}, location{L"genoa", 101}, location{L"venice", 112}};
-	std::ofstream manifest(directory / "contour-study.tsv");
+	std::ofstream manifest(directory / (junctions ? "junction-study.tsv" : "contour-study.tsv"));
 	manifest.imbue(std::locale::classic());
 	manifest << "region\tpath\tpixels_per_texel\tbefore_cpu_ms\tafter_cpu_ms\tbefore_gpu_ms\tafter_gpu_ms"
 		"\tchanged_color_pixels\tchanged_raster_ids\tpicking_samples\n";
@@ -953,20 +953,32 @@ void capture_contour_study(Preview& view, imported_eu4 const& imported, std::fil
 	const auto read = [&](auto& dest) {
 		glReadPixels(0, view.dock(), view.width, view.height, GL_RGBA, GL_UNSIGNED_BYTE, dest.data());
 	};
-	for(const auto& site : sites) for(const float coverage : {3.f, 11.f}) {
-		const auto path = coverage > 4.f ? L"close" : L"medium";
-		const auto label = std::wstring(site.name) + L"-" + path;
-		auto const& area = map.provinces.at(site.original_id);
-		camera.zoom = std::min(preview_camera::closest_zoom, coverage * map.height / view.height);
-		camera.pos = {float(area.centroid_x) / map.width, float(area.centroid_y) / map.height};
+	struct framing { wchar_t const* name; float coverage; };
+	constexpr std::array transitions{framing{L"medium", 3.f}, framing{L"close", 11.f}};
+	constexpr std::array junction_views{framing{L"minimum", -1.f}, framing{L"overview", 1.f},
+		framing{L"close", 11.f}, framing{L"maximum", 0.f}};
+	const auto views = junctions ? std::span<const framing>(junction_views) : std::span<const framing>(transitions);
+	for(const auto& site : sites) for(const auto& [path, coverage] : views) {
+		const bool minimum = coverage < 0.f;
+		if(minimum && site.original_id != sites.front().original_id) continue;
+		const auto region = minimum ? L"world" : site.name;
+		const auto label = std::wstring(region) + L"-" + path;
+		if(minimum) view.fit();
+		else {
+			auto const& area = map.provinces.at(site.original_id);
+			camera.zoom = coverage == 0.f ? preview_camera::closest_zoom :
+				std::min(preview_camera::closest_zoom, coverage * map.height / view.height);
+			camera.pos = {float(area.centroid_x) / map.width, float(area.centroid_y) / map.height};
+		}
 		const auto pose = view.camera_pose();
-		view.smooth_contours = false;
+		auto& enabled = junctions ? view.refine_border_junctions : view.smooth_contours;
+		enabled = false;
 		const auto [before_cpu, before_gpu] = timer.measure(view);
 		view.capture(directory / (label + L"-before.bmp"));
 		read(before);
 		view.draw(nullptr, preview_surface_probe::province);
 		read(ids);
-		view.smooth_contours = true;
+		enabled = true;
 		const auto [after_cpu, after_gpu] = timer.measure(view);
 		view.capture(directory / (label + L"-after.bmp"));
 		read(after);
@@ -979,13 +991,17 @@ void capture_contour_study(Preview& view, imported_eu4 const& imported, std::fil
 		}
 		for(int y = 30; y < view.height; y += 67) for(int x = 30; x < view.width; x += 67) {
 			const auto& gpu = ids[size_t(view.height - 1 - y) * view.width + x];
-			if(view.pick(x, y, pose) != uint16_t(gpu[0] | (unsigned(gpu[1]) << 8u)))
-				throw std::runtime_error("Smoothing fixture CPU and GPU province picking disagreed");
+			// The province probe reserves nonzero blue for the clear color beyond the map.
+			const auto expected = gpu[2] == 0 ? uint16_t(gpu[0] | (unsigned(gpu[1]) << 8u)) : uint16_t(0);
+			if(view.pick(x, y, pose) != expected)
+				throw std::runtime_error("Smoothing fixture CPU and GPU province picking disagreed in " +
+					simple_fs::native_to_utf8(label) + " at " + std::to_string(x) + "," + std::to_string(y));
 			++checks;
 		}
-		if(!changed || changed_ids)
-			throw std::runtime_error("Smoothing fixture failed to change its contours while preserving raw raster IDs");
-		manifest << simple_fs::native_to_utf8(site.name) << '\t' << simple_fs::native_to_utf8(path) << '\t'
+		const bool expect_change = !junctions || coverage == 0.f || coverage > 4.f;
+		if((changed != 0) != expect_change || changed_ids)
+			throw std::runtime_error("Smoothing fixture changed unexpected pixels or raw province IDs");
+		manifest << simple_fs::native_to_utf8(region) << '\t' << simple_fs::native_to_utf8(path) << '\t'
 			<< pose.pixels_per_texel << '\t' << before_cpu << '\t' << after_cpu << '\t' << before_gpu << '\t' << after_gpu
 			<< '\t' << changed << '\t' << changed_ids << '\t' << checks << '\n';
 	}
@@ -1005,8 +1021,9 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 		if(glGetError() != GL_NO_ERROR) throw std::runtime_error("Map edge study OpenGL error");
 		return;
 	}
-	if(GetEnvironmentVariableW(L"MERCATOR_CONTOUR_STUDY", nullptr, 0) > 1) {
-		capture_contour_study(view, imported, directory);
+	const bool junctions = GetEnvironmentVariableW(L"MERCATOR_JUNCTION_STUDY", nullptr, 0) > 1;
+	if(junctions || GetEnvironmentVariableW(L"MERCATOR_CONTOUR_STUDY", nullptr, 0) > 1) {
+		capture_contour_study(view, imported, directory, junctions);
 		return;
 	}
 	if(GetEnvironmentVariableW(L"MERCATOR_RIVER_STUDY", nullptr, 0) > 1) {

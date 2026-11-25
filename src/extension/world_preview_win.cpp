@@ -234,7 +234,8 @@ struct preview {
 	preview_meshes models;
 	bool show_models = true, country_panel = false, show_vegetation = true, show_ground_objects = true;
 	float terrain_mix = 0.f;
-	bool outlines = true, overview_sea_borders = false, clip_map_edges = true, smooth_contours = true;
+	bool outlines = true, overview_sea_borders = false, clip_map_edges = true;
+	bool smooth_contours = true, refine_border_junctions = true;
 	water_style water;
 	std::array<GLuint, 2> map_layers{};
 	std::array<GLuint, 4> seasonal_palettes{};
@@ -1286,6 +1287,7 @@ struct preview {
 		const float contour_mix = std::clamp((pixels_per_texel - 4.f) / 4.f, 0.f, 1.f);
 		const float contour_offset = smooth_contours ? glm::smoothstep(1.f, 2.5f, pixels_per_texel) : 0.f;
 		glUniform1f(glGetUniformLocation(active_program, "contour_offset_strength"), contour_offset);
+		glUniform1i(glGetUniformLocation(active_program, "refine_border_junctions"), refine_border_junctions);
 		const auto stroke = border_style(camera.zoom, terrain_mix, pixels_per_texel, overview_sea_borders && !diagnostic_mode());
 		glUniform1f(glGetUniformLocation(active_program, "texels_per_pixel"), 1.f / pixels_per_texel);
 		glUniform1f(glGetUniformLocation(active_program, "contour_mix"), contour_mix);
@@ -2230,7 +2232,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		if(parity) {
 			if(GetEnvironmentVariableW(L"MERCATOR_SURFACE_PROBES", nullptr, 0) ||
 					GetEnvironmentVariableW(L"MERCATOR_MAP_EDGE_STUDY", nullptr, 0) > 1 ||
-					GetEnvironmentVariableW(L"MERCATOR_CONTOUR_STUDY", nullptr, 0) > 1)
+					GetEnvironmentVariableW(L"MERCATOR_CONTOUR_STUDY", nullptr, 0) > 1 ||
+					GetEnvironmentVariableW(L"MERCATOR_JUNCTION_STUDY", nullptr, 0) > 1)
 				view.prepare_surface_probes(read_pdx_asset(height_path), imported->snapshot.geography.river_indices, terrain_classes);
 			capture_map_parity(view, *imported, output, world_ready - began, ready - began);
 			return 0;

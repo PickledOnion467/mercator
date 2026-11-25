@@ -7,7 +7,14 @@ const vec2 edge_mid[4] = vec2[4](vec2(.5, 0.0), vec2(1.0, .5), vec2(.5, 1.0), ve
 const ivec2 cell_corner[4] = ivec2[4](ivec2(0), ivec2(1, 0), ivec2(1), ivec2(0, 1));
 const ivec2 across_edge[4] = ivec2[4](ivec2(0, -1), ivec2(1, 0), ivec2(0, 1), ivec2(-1, 0));
 
+uniform bool refine_border_junctions;
+
 int read_id(ivec2 p, ivec2 size);
+
+vec4 junction_coverage(vec2 f, float width) {
+	vec2 side = smoothstep(vec2(-width), vec2(width), f - vec2(.5));
+	return vec4((1.0 - side.x) * (1.0 - side.y), side.x * (1.0 - side.y), side.x * side.y, (1.0 - side.x) * side.y);
+}
 
 vec2 contour_crossing_point(ivec2 p, ivec2 size, int edge) {
 	bool horizontal = (edge & 1) == 0;
@@ -29,7 +36,10 @@ vec2 preceding_midpoint(ivec2 p, ivec2 size, int edge, int before, int after, ve
 	for(int j = 2; j < 4; ++j) {
 		int corner = (opposite_face + j) & 3;
 		ids[corner] = read_id(neighbor + cell_corner[corner], size);
-		if(ids[corner] != before && ids[corner] != after) return fallback;
+		if(ids[corner] != before && ids[corner] != after) {
+			// The other cell has a radial junction arm. Match its tangent on the shared face.
+			return refine_border_junctions ? other + vec2(offset) : fallback;
+		}
 	}
 	int next = -1;
 	for(int j = 1; j < 4; ++j) {

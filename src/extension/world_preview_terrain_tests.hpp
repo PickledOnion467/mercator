@@ -12,6 +12,7 @@ void main() {
 	constexpr char fragment[] = R"GLSL(
 out vec4 color;
 int read_id(ivec2 p, ivec2 size) {
+	if(all(equal(p, ivec2(5, 5)))) return 3;
 	p.x = (p.x + size.x) % size.x;
 	return p.x >= (p.y < 2 ? 2 : 3) ? 2 : 1;
 }
@@ -51,6 +52,18 @@ void main() {
 			float b = contour_distance(ivec2(1, 1), ivec2(8), vec2(.51, 0.0), 0, 1, lower, 1.0);
 			float crossing = contour_distance(ivec2(1), ivec2(8), vec2(.5, 0.0), 0, 1, lower, 1.0);
 			data = vec3(a, b, crossing);
+			break;
+		}
+		case 14:
+			data = junction_coverage(vec2(.5), .1).rgb;
+			break;
+		case 15:
+			data = junction_coverage(vec2(.5, .1), .1).rgb;
+			break;
+		case 16: {
+			vec2 other = vec2(1.0, .5);
+			vec2 arm = preceding_midpoint(ivec2(4, 3), ivec2(8), 2, 2, 1, other);
+			data = vec3(normalize(other - arm), 0.0);
 			break;
 		}
 		default:
@@ -96,13 +109,14 @@ void main() {
 
 	constexpr float political_green_luminance = .715160f + .072169f * .30f;
 	constexpr float political_blended_luminance = (.212671f + .072169f * 11.f) / 12.f;
-	constexpr std::array<glm::vec3, 14> expected{{
+	constexpr std::array<glm::vec3, 17> expected{{
 		{1.f, 0.f, 0.f}, {0.f, 1.f, 0.f}, {1.f / 12.f, 0.f, 11.f / 12.f},
 		{.408248f, .816497f, -.408248f}, {.3f, .6f, .8f}, {1.f, 1.f, 0.f},
 		{.7f, .7f, .7f}, {.3f, .6f, .8f}, {1.f, 0.f, 0.f},
 		(glm::vec3(.8f, .2f, .4f) * .45f + glm::vec3(political_green_luminance * .40f)) * .75f,
 		glm::vec3(political_blended_luminance),
-		{-.04146f, 0.f, 0.f}, {-.00949f, -.00950f, 0.f}, {1.f, 1.f, 0.f}
+		{-.04146f, 0.f, 0.f}, {-.00949f, -.00950f, 0.f}, {1.f, 1.f, 0.f},
+		{.25f, .25f, .25f}, {.5f, .5f, 0.f}, {0.f, -1.f, 0.f}
 	}};
 	glActiveTexture(GL_TEXTURE3);
 	glBindTexture(GL_TEXTURE_2D, textures[2]);
@@ -118,6 +132,7 @@ void main() {
 	glUseProgram(program);
 	glUniform1i(glGetUniformLocation(program, "terrain_index"), 0);
 	glUniform1i(glGetUniformLocation(program, "province_raster"), 4);
+	glUniform1i(glGetUniformLocation(program, "refine_border_junctions"), 1);
 	glUniform1i(glGetUniformLocation(program, "diffuse_tiles"), 1);
 	glUniform1i(glGetUniformLocation(program, "normal_tiles"), 2);
 	glUniform1i(glGetUniformLocation(program, "terrain_tiles_enabled"), 1);

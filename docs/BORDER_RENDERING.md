@@ -4,7 +4,7 @@
 
 The existing province bitmap supplies compact IDs and remains authoritative for world ownership, geographical adjacency and mouse picking. The renderer derives distant strokes from tiled marching cells. It groups sea zones, internal province borders, country borders, coastlines and lake shores separately. River geometry keeps its existing vector pass.
 
-At four to eight viewport pixels per map texel the map crossfades from the distant border strokes to fragment contours. In a cell with two border crossings, a cubic joins the original edge midpoints. Adjacent cells use the same outward and inward chords to determine the tangent at their shared crossing. Fill and line coverage use the same signed distance field. Multi-province junctions keep their radial links, and alternating diagonal cases keep two separate corner cuts. Raster neighbors wrap horizontally. The CPU keeps the same tiled geometry as the distant fallback.
+At four to eight viewport pixels per map texel the map crossfades from the distant border strokes to fragment contours. In a cell with two border crossings, a cubic joins the two shared crossings. Adjacent cells use the same outward and inward chords to determine the tangent at their shared crossing. Fill and line coverage use the same signed distance field. Multi-province junctions keep their radial links, and alternating diagonal cases keep two separate corner cuts. Raster neighbors wrap horizontally. The CPU keeps the same tiled geometry as the distant fallback.
 
 An owner and lake lookup identifies international, internal, sea and lake edges in the fragment pass. Both paths use the same pixel widths, opacities and selection style. The selected province takes priority at its own edge. The selected country's highlight follows the country's external edges and leaves internal province lines neutral. The `B` key toggles borders. Thin internal lines fade in with zoom separately from international borders.
 
@@ -19,6 +19,14 @@ The preview texture keeps the original compact IDs in red and green and packs th
 The test matrix uses the 1444 vanilla map around Tunis, Genoa and Venice at 3 and 11 screen pixels per map texel. At 1920×1080 and 2560×1440, all 12 fixed-camera pairs changed visibly. The raw GPU province frames matched byte for byte across all 34,560,000 pixels, and all 7,800 CPU/GPU picking samples agreed. The synthetic checks cover a rounded step, a straight run, the longitude seam, a three-province join and a single-texel island. Existing raised and tilted polar edge tests still pass. The images are Mercator before-and-after captures. The precise native shape and material treatment of junctions remain unresolved.
 
 Set `MERCATOR_CONTOUR_STUDY=1` to reproduce the paired captures and timing table. The time elapsed queries use six warmed draws per view. The smoothed views measured 0.296 to 0.917 ms on the GPU and 0.022 to 0.084 ms in CPU submission on the Radeon RX 9070 GRE. Paired GPU timings varied in both directions while a separate interactive window was running, so this run does not isolate the incremental GPU cost.
+
+## Close border junctions
+
+A regular contour now meets a neighboring radial junction arm with the same tangent at its shared crossing. Multi-province cells use anti-aliased sectors for political fill and feather the stroke colors where arms overlap. The highest-opacity arm still sets the combined stroke opacity. This avoids accumulating multiple overlapping strokes at the center. During the transition into the fragment contour, the junction coverage fades in with that pass. Distant vector strokes and disconnected diagonal cuts keep their existing geometry.
+
+The synthetic OpenGL fixture verifies four-way center coverage, a two-sector edge blend and the tangent toward a three-province junction. The vanilla captures pair old and new treatment at fit-map zoom, at overview scale, and in close and maximum-zoom views near Tunis, Genoa and Venice. The fit-map and overview colors match. Across 20 paired frames at 1920×1080 and 2560×1440, all 57,600,000 raw province pixels matched and all 13,000 CPU/GPU picking samples agreed. These are comparisons between Mercator builds. Native EU4 corner materials and some angular coastline turns remain open.
+
+Set `MERCATOR_JUNCTION_STUDY=1` to capture the paired views and `junction-study.tsv`. Each timing is the mean of six warmed frames on the Radeon RX 9070 GRE. The close views with the new joins measured 0.217 to 1.401 ms on the GPU and 0.028 to 0.096 ms in CPU submission. Paired timings varied in both directions while a separate preview window was open.
 
 ## Vanilla overview sea-zone borders
 
