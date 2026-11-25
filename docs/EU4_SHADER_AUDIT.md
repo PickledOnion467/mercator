@@ -62,4 +62,15 @@ A versioned effect loader paired with independently implemented GLSL is feasible
 
 General shader translation is a separate experiment. Local Windows SDK DXC 1.8.2502.11 rejected the raw installed effect file at the effect-language declarations. It compiled separately authored modern HLSL stages to DXIL and reflected 2D and cube resource types and explicit-LOD sampling. The SDK's DXC binary reported that its SPIR-V code generation is unavailable. With a SPIR-V-enabled DXC, normalized HLSL could target SPIR-V for Vulkan and SPIRV-Cross could remap its separate samplers and textures to GLSL. Direct GL SPIR-V would require suitable OpenGL 4.6 or extension support and a module valid for OpenGL. Khronos has deprecated glslang's HLSL frontend. No translator was added, and the full translation pipeline remains untested. [DXC shader mappings](https://github.com/microsoft/DirectXShaderCompiler/blob/main/docs/SPIR-V.rst), [SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross), [OpenGL SPIR-V](https://registry.khronos.org/OpenGL/extensions/ARB/ARB_gl_spirv.txt), [glslang](https://github.com/KhronosGroup/glslang).
 
-The first compatibility checkpoint should run an independent synthetic water effect through stage assembly and the host binding table. It can validate buffer layouts, DDS cube orientation, projected sampling, alpha composition and scene restore together. The same contract can then support an opt-in water and lake implementation with the locally resolved data, before tackling terrain shader variants.
+## OpenGL 4.3 proof
+
+The Windows probe reads the separately installed GLSL shim, effect metadata, shared code and selected entry points into memory. It injects independent GLSL 140 stage interfaces and uniform declarations, selects the desktop variants and maps legacy texture names to current GLSL functions. It passes both stages directly to the local driver. On the Radeon RX 9070 GRE, the installed `water`, `waterunlit`, `PdxLake`, `underwater` and `terrain` stages compiled and linked in an OpenGL 4.3 core context. Both the terrain vertex-texture and vertex-height variants linked. A separate draw using the installed unlit water fragment and a synthetic depth input read red 255 for the lit case and 25 for the shadowed case.
+
+```powershell
+$probe = Join-Path $PWD 'work\eu4_glsl_probe_win.exe'
+New-Item -ItemType Directory -Force (Split-Path $probe) | Out-Null
+g++ -std=c++20 -O2 -static-libgcc -static-libstdc++ .\tools\eu4_glsl_probe_win.cpp -o $probe -lopengl32 -lgdi32 -luser32
+python -B .\tools\probe_eu4_glsl.py "D:\SteamLibrary\steamapps\common\Europa Universalis IV" $probe
+```
+
+The proof uses stock map dimensions, logical padding of 1 and loose GLSL uniforms. It establishes compiler and stage-interface feasibility. It verifies the unlit fragment's shadow comparison with controlled data. Actual ocean, lake and terrain draws still require their full host state, including the uniform packing, vertex streams, stage-specific resources, render targets and color compositor. The probe does not run from the Mercator preview or alter its shaders.

@@ -1,0 +1,133 @@
+"""Assemble five local EU4 effects in memory for a Windows OpenGL diagnostic."""
+import argparse
+from pathlib import Path
+import re
+import subprocess
+
+from audit_eu4_shaders import inspect
+
+
+version = """#version 140
+#define PDX_OPENGL
+#define texture2D texture
+#define texture2DLod textureLod
+#define textureCube texture
+#define textureCubeLod textureLod
+#define MAP_SIZE_X 5632.0
+#define MAP_SIZE_Y 2048.0
+#define MAP_POW2_X 1.0
+#define MAP_POW2_Y 1.0
+#define FOW_POW2_X 1.0
+#define FOW_POW2_Y 1.0
+"""
+
+
+def plain_shader_parts(text):
+    return re.findall(r"^\s*Code\s*\[\[(.*?)\]\]", text, re.M | re.S)
+
+
+def assemble(fx, name, effect, flags, stage, pair=False):
+    path = fx / name
+    text = path.read_text(encoding="utf-8-sig")
+    manifest = inspect(text)
+    entry = manifest["effects"][effect][stage]
+    definition = re.search(r"\bMainCode\s+" + entry + r"\s*\[\[(.*?)\]\]", text, re.S)[1]
+    outgoing, incoming = re.search(r"\b(\w+)\s+main\s*\(\s*(?:const\s+)?(\w+)", definition).groups()
+
+    def read_fields(struct):
+        declaration = re.search(r"\bVertexStruct\s+" + struct + r"\s*\{(.*?)\}", text, re.S)[1]
+        return re.findall(r"(\w+)\s+(\w+)\s*:\s*(\w+)\s*;", declaration)
+
+    def make_struct(struct, fields):
+        return f"struct {struct} {{ " + " ".join(f"{kind} {field};" for kind, field, _ in fields) + " };"
+
+    fields = read_fields(incoming)
+    files = [fx / path for path in manifest["includes"]]
+    headers = [file.read_text(encoding="utf-8-sig") for file in files]
+    buffer_fields = [
+        f"uniform {field['type']} {field['name']};"
+        for header in [*headers, text] for buffer in inspect(header)["parameters"]
+        for field in buffer["fields"]
+    ]
+    resources = [
+        ("uniform samplerCube " if props.get("Type") == "Cube" else "uniform sampler2D ") + resource + ";"
+        for resource, props in manifest["stages"].get(stage, {}).get("samplers", {}).items()
+    ]
+    vertex = stage == "VertexShader"
+    declarations = [make_struct(incoming, fields)]
+    setup = [f"{incoming} values;"]
+    if vertex:
+        out_fields = read_fields(outgoing)
+        declarations += [make_struct(outgoing, out_fields)]
+        for kind, field, _ in fields:
+            declarations.append(f"in {kind} host_{field};")
+            setup.append(f"values.{field} = host_{field};")
+        setup.append(f"{outgoing} result = effect_main(values);")
+        for kind, field, semantic in out_fields:
+            if semantic == "PDX_POSITION":
+                setup.append(f"gl_Position = result.{field};")
+            else:
+                declarations.append(f"out {kind} pass_{field};")
+                setup.append(f"pass_{field} = result.{field};")
+    elif pair:
+        for kind, field, semantic in fields:
+            if semantic == "PDX_POSITION":
+                setup.append(f"values.{field} = gl_FragCoord;")
+            else:
+                declarations.append(f"in {kind} pass_{field};")
+                setup.append(f"values.{field} = pass_{field};")
+        declarations.append("out vec4 result_color;")
+        setup.append("result_color = effect_main(values);")
+    else:
+        declarations += [f"uniform {incoming} stage_inputs;", "in vec4 shadow_coord;", "out vec4 result_color;"]
+        setup += ["values = stage_inputs;", "values.vShadowProj = shadow_coord;", "result_color = effect_main(values);"]
+
+    return "\n".join((
+        version,
+        "#define VERTEX_SHADER" if vertex else "#define PIXEL_SHADER",
+        *(f"#define {flag}" for flag in flags),
+        (fx / "defines_glsl.fxh").read_text(encoding="utf-8-sig"),
+        *buffer_fields, *resources,
+        *declarations,
+        *(code for header in [*headers, text] for code in plain_shader_parts(header)),
+        definition.replace(" : PDX_COLOR", "").replace("main(", "effect_main(", 1),
+        "void main() {", *setup, "}",
+    ))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("installation", type=Path)
+    parser.add_argument("gl_probe_executable", type=Path)
+    args = parser.parse_args()
+    fx = (args.installation / "gfx" / "FX").resolve(strict=True)
+    diagnostic = str(args.gl_probe_executable.resolve(strict=True))
+
+    def run(label, mode, source):
+        result = subprocess.run([diagnostic, mode], input=source, text=True, timeout=30,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        print(f"{label} ({result.returncode})")
+        print(result.stdout.strip())
+        return result.returncode == 0
+
+    tests = (
+        ("pdxwater.shader", "waterunlit", ()),
+        ("pdxwater.shader", "water", ()),
+        ("pdxwater.shader", "PdxLake", ()),
+        ("pdxmap.shader", "underwater", ()),
+        ("pdxmap.shader", "terrain", ("TERRAIN_SHADER", "COLOR_SHADER")),
+        ("pdxmap.shader", "terrain", ("TERRAIN_SHADER", "COLOR_SHADER", "USE_VERTEX_TEXTURE")),
+    )
+    results = []
+    for shader, effect, flags in tests:
+        fragment = assemble(fx, shader, effect, flags, "PixelShader", pair=True)
+        vertex = assemble(fx, shader, effect, flags, "VertexShader", pair=True)
+        label = " ".join((shader, effect, *flags))
+        results.append(run(label, "pair", vertex + "\n@@MERCATOR_FRAGMENT@@\n" + fragment))
+    fragment = assemble(fx, "pdxwater.shader", "waterunlit", (), "PixelShader")
+    results.append(run("waterunlit synthetic inputs", "draw", fragment))
+    return 0 if all(results) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
