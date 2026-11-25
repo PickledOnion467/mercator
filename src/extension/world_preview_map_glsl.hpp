@@ -9,7 +9,12 @@ uniform sampler2D province_raster;
 uniform sampler2D political_palette;
 uniform sampler2D terrain_color;
 uniform sampler2D water_color;
-uniform sampler2D rivers;
+uniform sampler2D bathymetry;
+uniform sampler2D waves;
+uniform sampler2D wave_noise;
+uniform bool water_surface;
+uniform float coast_height;
+uniform float wave_time;
 uniform sampler2D world_normal;
 uniform usampler2D terrain_index;
 uniform sampler2D diffuse_tiles;
@@ -41,6 +46,7 @@ uint tile_at(ivec2 p, ivec2 size) {
 void tile_material(uint tile, vec2 repeat_uv, float lod, vec3 tint, out vec3 color, out vec2 slope) {
 	color = tint;
 	slope = vec2(0.0);
+	if(tile == 16u) color = mix(tint, vec3(.88, .87, .83), .77);
 	if(tile >= 15u) return;
 	vec2 cell = vec2(tile % 4u, tile / 4u);
 	float margin = max(2.0, exp2(lod)) / 512.0;
@@ -77,23 +83,21 @@ void ground_material(vec2 uv, ivec2 size, vec3 tint, out vec3 color, out vec2 sl
 	color = mix(tint, a_color, strength);
 	slope = a_slope * strength;
 }
-vec3 color_of(int id, vec3 land, vec3 water, float river, float lighting) {
+vec3 color_of(int id, vec3 land, vec3 water, float shallow, float sparkle, float lighting) {
 	vec3 color = texelFetch(political_palette, ivec2(id % 256, id / 256), 0).rgb;
 	if(id == 0) return color;
 	if(is_water(id)) {
 		color *= water_tint / vec3(44.0 / 255.0, 83.0 / 255.0, 113.0 / 255.0);
 		color = clamp(color, 0.0, 1.0);
-		if(terrain_mix > 0.0) {
+		if(water_surface || terrain_mix > 0.0) {
 			float relief = dot(water, vec3(.22, .64, .14));
 			vec3 shaded = mix(color * (.65 + relief), water * .74 + water_tint * .26, water_shade);
-			color = mix(color, shaded, terrain_mix);
+			color = mix(color, shaded, water_surface ? mix(.46, 1.0, terrain_mix) : terrain_mix);
+			color += shallow * mix(vec3(.025, .050, .069), water * .25, water_shade);
+			color += sparkle * vec3(.13, .14, .14);
 		}
 	} else {
-		if(terrain_mix > 0.0) {
-			color = mix(color, land, terrain_mix);
-			color = mix(color, vec3(.15, .28, .29), river * terrain_mix);
-		}
-		color = clamp(color * lighting, 0.0, 1.0);
+		color = clamp(mix(color, land, terrain_mix) * lighting, 0.0, 1.0);
 	}
 	if(id == selected) color = mix(color, vec3(1.0), .36);
 	return color;
@@ -110,14 +114,26 @@ void main() {
 	int near_corner = f.y < .5 ? (f.x < .5 ? 0 : 1) : (f.x < .5 ? 3 : 2);
 	int id = ids[near_corner];
 	vec3 land = vec3(0.0), water = vec3(0.0);
-	float river = 0.0;
+	float shallow = 0.0, sparkle = 0.0;
 	vec2 slope = vec2(0.0);
 	if(terrain_mix > 0.0) {
 		vec3 tint = texture(terrain_color, uv).rgb;
 		ground_material(uv, size, tint, land, slope);
-		water = texture(water_color, uv).rgb;
-		float river_cover = texture(rivers, uv).r;
-		river = smoothstep(.26, .72, river_cover) * mix(.34, .68, smoothstep(1.0, 6.0, zoom));
+	}
+	if(is_water(ids[0]) || is_water(ids[1]) || is_water(ids[2]) || is_water(ids[3])) {
+		if(water_surface || terrain_mix > 0.0) water = texture(water_color, uv).rgb;
+		if(water_surface) {
+			float bed = texture(bathymetry, uv).r * 255.0;
+			shallow = smoothstep(coast_height - 28.0, coast_height - 3.0, bed);
+			vec2 tile = uv * vec2(112.0, 40.0);
+			float time = wave_time * .05;
+			vec2 base_normal = texture(waves, tile).rg * 2.0 - 1.0;
+			vec2 main_wave = texture(wave_noise, tile + time * vec2(.80, -.36)).rg * 2.0 - 1.0;
+			vec2 other_wave = texture(wave_noise, tile * 1.75 + time * vec2(-.32, .45)).rg * 2.0 - 1.0;
+			vec3 normal = normalize(vec3(base_normal * .15 + (main_wave * .72 + other_wave * .28) * .50, 1.0));
+			vec3 halfway = normalize(vec3(.52, -.26, 1.56));
+			sparkle = pow(max(0.0, dot(normal, halfway)), 24.0) * mix(.36, .76, smoothstep(1.2, 8.0, zoom));
+		}
 	}
 	float lighting = 1.0;
 	if(world_light) {
@@ -127,7 +143,7 @@ void main() {
 		float cosine = dot(normal, vec3(.666667, -.333333, .666667));
 		lighting = clamp(1.0 + (cosine - .666667) * mix(.84, 1.05, terrain_mix), .51, 1.29);
 	}
-	vec3 fill = color_of(id, land, water, river, lighting);
+	vec3 fill = color_of(id, land, water, shallow, sparkle, lighting);
 	if(ids[0] == ids[1] && ids[0] == ids[2] && ids[0] == ids[3]) {
 		frag_color = vec4(fill, 1.0);
 		return;
@@ -164,7 +180,8 @@ void main() {
 	if(inside != outside) {
 		float aa = min(.24, .68 * texels_per_pixel);
 		float coverage = smoothstep(-aa, aa, signed_distance);
-		fill = mix(color_of(outside, land, water, river, lighting), color_of(inside, land, water, river, lighting), coverage);
+		fill = mix(color_of(outside, land, water, shallow, sparkle, lighting),
+			color_of(inside, land, water, shallow, sparkle, lighting), coverage);
 	}
 	frag_color = vec4(fill, 1.0);
 }

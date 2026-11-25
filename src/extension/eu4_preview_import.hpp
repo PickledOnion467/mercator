@@ -5,6 +5,7 @@
 #include "eu4_preview_sprites.hpp"
 #include "eu4_preview_model_definitions.hpp"
 #include "eu4_preview_foliage.hpp"
+#include "world_preview_static_modes.hpp"
 
 namespace extension {
 // The SDK owns historical and geographic attributes indexed by original ID.
@@ -144,6 +145,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		}
 		entry.capital = old_to_new[capital];
 	}
+	build_preview_palettes(files, sdk, new_to_old, colors, catalog);
 	collect_preview_models(files, sdk, catalog);
 	collect_preview_foliage(files, map, catalog);
 	// Find a real owned land pixel near the area-weighted, wrap-aware territory center.

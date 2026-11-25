@@ -196,7 +196,13 @@ struct preview {
 	float terrain_mix = 0.f;
 	bool outlines = true;
 	water_style water;
-	std::array<GLuint, 3> map_layers{};
+	std::array<GLuint, 2> map_layers{};
+	GLuint wave_normal = 0, wave_noise = 0;
+	float wave_time = 0.f;
+	bool show_rivers = true, animate_water = true;
+	preview_map_mode map_mode = preview_map_mode::political;
+	bool diagnostic_mode() const { return unsigned(map_mode) >= 2; }
+	bool terrain_available() const { return map_layers[0] && map_layers[1]; }
 	preview_clock clock;
 	std::vector<unsigned char> development_pixels, government_pixels;
 	uint32_t development_width = 0, development_height = 0, government_width = 0, government_height = 0;
@@ -224,6 +230,8 @@ struct preview {
 			glDeleteVertexArrays(1, &marker_vao);
 			glDeleteBuffers(1, &marker_vbo);
 			glDeleteTextures(GLsizei(map_layers.size()), map_layers.data());
+			glDeleteTextures(1, &wave_normal);
+			glDeleteTextures(1, &wave_noise);
 			glDeleteTextures(1, &palette);
 			glDeleteBuffers(1, &elements);
 			glDeleteTextures(1, &raster.textures[0]);
@@ -257,7 +265,9 @@ struct preview {
 		else {
 			const auto& entry = data.catalog.countries.at(country);
 			text += L" | F11: fullscreen";
-			if(map_layers[2]) text += terrain ? L" | M: political" : L" | M: terrain";
+			if(terrain_available()) text += terrain ? L" | M: political" : L" | M: terrain";
+			text += L" | F2: modes";
+			if(diagnostic_mode()) text += L" | " + std::wstring(preview_map_mode_names[unsigned(map_mode)]);
 			if(captions_loaded) text += L" | N: names";
 			text += L" | B: borders";
 			if(relief.available()) text += L" | G: relief";
@@ -267,7 +277,7 @@ struct preview {
 				if(terrain && !data.catalog.foliage.empty()) text += L" | V: trees";
 			}
 			SetWindowTextW(controls.map_mode, terrain ? L"Political" : L"Terrain");
-			EnableWindow(controls.map_mode, map_layers[2] != 0);
+			EnableWindow(controls.map_mode, terrain_available());
 			if(!profile) {
 				text += L"\r\n" + (country ? L"Selected country: " + entry.label + L" | " + std::to_wstring(entry.owned) + L" owned land provinces"
 					: L"Choose a country or select the owner of a province.");
@@ -363,17 +373,26 @@ struct preview {
 		camera.pos.x = glm::mod(camera.pos.x + dx * raster.size_y / (raster.size_x * camera.zoom), 1.f);
 		camera.pos.y = std::clamp(camera.pos.y + dy / camera.zoom, 0.f, 1.f);
 	}
-	void zoom(float multiplier) {
-		auto& value = state.map_state.zoom;
-		value = std::clamp(value * multiplier, fit_zoom(), 45.f);
+	void zoom(float multiplier, int x = -1, int y = -1) {
+		auto& camera = state.map_state;
+		const auto anchor = map_under_cursor(x, y);
+		camera.zoom = std::clamp(camera.zoom * multiplier, fit_zoom(), 45.f);
+		if(!anchor) return;
+		const auto& map = camera.map_data;
+		const float pixels = height * camera.zoom;
+		const float dx = (x + .5f - width * .5f) * map.size_y / (pixels * map.size_x);
+		const float dy = (y + .5f - height * .5f) / pixels;
+		const float amount = terrain_amount();
+		const float rise = amount > 0.f ? amount * relief.at(anchor->x, anchor->y) / map.size_y : 0.f;
+		camera.pos = {glm::mod(anchor->x - dx, 1.f), std::clamp(anchor->y - dy - rise, 0.f, 1.f)};
 	}
 	float terrain_amount() const {
 		if(!raised_terrain || !relief.available()) return 0.f;
 		const float zoom = state.map_state.zoom;
 		return std::clamp((zoom - 3.f) / 9.f, 0.f, 1.f);
 	}
-	uint16_t pick(int x, int y) {
-		if(x < 0 || x >= width || y < 0 || y >= height) return 0;
+	std::optional<glm::vec2> map_under_cursor(int x, int y) {
+		if(x < 0 || x >= width || y < 0 || y >= height) return std::nullopt;
 		auto& camera = state.map_state;
 		const auto& raster = camera.map_data;
 		glm::vec2 uv{};
@@ -381,9 +400,15 @@ struct preview {
 		uv.x = glm::mod(uv.x, 1.f);
 		const auto displacement = terrain_amount();
 		if(displacement > 0.f) uv.y = relief.unproject_y(uv.x, uv.y, displacement / raster.size_y);
-		if(uv.y < 0.f || uv.y >= 1.f) return 0;
-		const auto px = std::min(unsigned(uv.x * raster.size_x), raster.size_x - 1);
-		const auto py = std::min(unsigned(uv.y * raster.size_y), raster.size_y - 1);
+		if(uv.y < 0.f || uv.y >= 1.f) return std::nullopt;
+		return uv;
+	}
+	uint16_t pick(int x, int y) {
+		const auto uv = map_under_cursor(x, y);
+		if(!uv) return 0;
+		const auto& raster = state.map_state.map_data;
+		const auto px = std::min(unsigned(uv->x * raster.size_x), raster.size_x - 1);
+		const auto py = std::min(unsigned(uv->y * raster.size_y), raster.size_y - 1);
 		return raster.province_id_map[size_t(py) * raster.size_x + px];
 	}
 	void select(int x, int y) {
@@ -400,14 +425,41 @@ struct preview {
 		country_panel = !country_panel;
 		update_label();
 	}
-	void switch_map_mode() {
-		if(!map_layers[2]) return;
-		terrain = !terrain;
+	void select_map_mode(preview_map_mode mode) {
+		if(data.synthetic || (mode == preview_map_mode::terrain && !terrain_available())) return;
+		const bool previous_diagnostic = diagnostic_mode();
+		map_mode = mode;
+		terrain = mode == preview_map_mode::terrain;
+		if(diagnostic_mode() || previous_diagnostic) {
+			auto& raster = state.map_state.map_data;
+			raster.gen_prov_color_texture(palette, diagnostic_mode() ? data.catalog.palettes[unsigned(mode) - 2] : data.colors);
+			terrain_mix = 0.f;
+		}
 		update_label();
+	}
+	void switch_map_mode() {
+		select_map_mode(terrain ? preview_map_mode::political : preview_map_mode::terrain);
+	}
+	void choose_map_mode() {
+		if(data.synthetic) return;
+		const auto menu = CreatePopupMenu();
+		if(!menu) return;
+		for(unsigned i = 0; i < preview_map_mode_names.size(); ++i) {
+			const unsigned state_flag = (i == unsigned(map_mode) ? MF_CHECKED : 0u) |
+				(i == unsigned(preview_map_mode::terrain) && !terrain_available() ? MF_GRAYED : 0u);
+			AppendMenuW(menu, MF_STRING | state_flag, i + 1, preview_map_mode_names[i]);
+		}
+		RECT button{};
+		GetWindowRect(controls.map_mode, &button);
+		const auto choice = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_BOTTOMALIGN, button.left, button.top,
+			0, hwnd, nullptr);
+		DestroyMenu(menu);
+		if(choice >= 1 && unsigned(choice) <= preview_map_mode_names.size()) select_map_mode(preview_map_mode(choice - 1));
 	}
 	void advance_visuals(preview_clock::duration delta) {
 		const float progress = float(delta.count()) / 180000.f;
 		terrain_mix = std::clamp(terrain_mix + (terrain ? progress : -progress), 0.f, 1.f);
+		wave_time = std::fmod(wave_time + float(delta.count()) * .000001f, 1200.f);
 	}
 	void use_calendar() {
 		clock.pause(clock.running);
@@ -508,7 +560,7 @@ struct preview {
 			controls.set_government_bitmap(government_pixels.data(), int(government_width), int(government_height), sprite.frames);
 		else controls.refresh_government_icon(sprite);
 	}
-	GLuint load_world_normals(std::filesystem::path const& path) {
+	GLuint load_world_normals(std::filesystem::path const& path, bool tiled = false) {
 		const auto bytes = read_pdx_asset(path);
 		if(bytes.empty()) return 0;
 		int w = 0, h = 0, channels = 0;
@@ -529,7 +581,7 @@ struct preview {
 		glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 		glGenerateMipmap(GL_TEXTURE_2D);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, tiled ? GL_REPEAT : GL_CLAMP_TO_EDGE);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
 		return id;
@@ -578,7 +630,7 @@ struct preview {
 		ogl::set_gltex_parameters(palette, GL_TEXTURE_2D, GL_NEAREST, GL_CLAMP_TO_EDGE);
 		raster.gen_prov_color_texture(palette, data.colors);
 		boundaries.initialize(raster.province_id_map, raster.size_x, raster.size_y, data.catalog.owners,
-			province::to_map_id(state.province_definitions.first_sea_province));
+			province::to_map_id(state.province_definitions.first_sea_province), river_pixels);
 		if(!data.synthetic) {
 			marker_program = ogl::create_program(marker_vertex, marker_fragment);
 			glGenVertexArrays(1, &marker_vao);
@@ -592,34 +644,25 @@ struct preview {
 			captions_loaded = labels.initialize(data.catalog);
 			models.initialize(data.catalog.models.size());
 			ground_textures[0] = load_world_normals(data.catalog.root / L"map" / L"world_normal.bmp");
+			const auto water_directory = data.catalog.root / L"map" / L"terrain";
+			wave_normal = load_world_normals(water_directory / L"waternormal.bmp", true);
+			uint32_t noise_width = 0, noise_height = 0;
+			wave_noise = load_preview_dds(water_directory / L"noise-2d.dds", noise_width, noise_height);
+			if(wave_noise) {
+				glBindTexture(GL_TEXTURE_2D, wave_noise);
+				glGenerateMipmap(GL_TEXTURE_2D);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+			}
 			if(terrain_pixels) load_ground_tiles(*terrain_pixels, raster.size_x, raster.size_y);
 			read_small_dds(data.catalog.development_sprite, development_pixels, development_width, development_height);
 			controls.refresh_development_icon(development_pixels, development_width, development_height);
 			if(data.catalog.government_sprite.path.extension() == L".dds")
 				read_small_dds(data.catalog.government_sprite.path, government_pixels, government_width, government_height);
 			refresh_government();
-			if(river_pixels) {
-				map_layers[0] = load_map_dds(L"colormap_summer.dds");
-				map_layers[1] = load_map_dds(L"colormap_water.dds");
-				if(map_layers[0] && map_layers[1]) {
-					std::vector<unsigned char> coverage(river_pixels->size());
-					std::transform(river_pixels->begin(), river_pixels->end(), coverage.begin(), [](unsigned index) {
-						if(index > 11) return static_cast<unsigned char>(0);
-						return static_cast<unsigned char>(index < 3 ? 170u : 182u + (index - 3u) * 9u);
-					});
-					glGenTextures(1, &map_layers[2]);
-					glBindTexture(GL_TEXTURE_2D, map_layers[2]);
-					glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-					glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, GLsizei(raster.size_x), GLsizei(raster.size_y), 0,
-						GL_RED, GL_UNSIGNED_BYTE, coverage.data());
-					glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-					glGenerateMipmap(GL_TEXTURE_2D);
-					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-				}
-			}
+			map_layers[0] = load_map_dds(L"colormap_summer.dds");
+			map_layers[1] = load_map_dds(L"colormap_water.dds");
 		}
 		if(glGetError() != GL_NO_ERROR) throw std::runtime_error("Preview mesh or texture upload failed");
 	}
@@ -641,7 +684,7 @@ struct preview {
 		glUniform1f(glGetUniformLocation(program, "relief_amount"), displacement);
 		glActiveTexture(GL_TEXTURE5);
 		glBindTexture(GL_TEXTURE_2D, relief.handle());
-		glUniform1i(glGetUniformLocation(program, "world_light"), light_terrain && ground_textures[0]);
+		glUniform1i(glGetUniformLocation(program, "world_light"), !diagnostic_mode() && light_terrain && ground_textures[0]);
 		glUniform1i(glGetUniformLocation(program, "terrain_tiles_enabled"), detail_terrain && ground_textures[1]);
 		constexpr std::array ground_names{"world_normal", "terrain_index", "diffuse_tiles", "normal_tiles"};
 		for(unsigned i = 0; i < ground_textures.size(); ++i) {
@@ -655,7 +698,20 @@ struct preview {
 		glUniform3fv(glGetUniformLocation(program, "water_tint"), 1, &water.color.x);
 		glUniform1f(glGetUniformLocation(program, "water_shade"), water.shade);
 		glUniform1i(glGetUniformLocation(program, "first_water"), province::to_map_id(state.province_definitions.first_sea_province));
-		constexpr std::array names{"terrain_color", "water_color", "rivers"};
+		glActiveTexture(GL_TEXTURE10);
+		glBindTexture(GL_TEXTURE_2D, relief.depth_texture());
+		glUniform1i(glGetUniformLocation(program, "bathymetry"), 10);
+		glActiveTexture(GL_TEXTURE11);
+		glBindTexture(GL_TEXTURE_2D, wave_normal);
+		glUniform1i(glGetUniformLocation(program, "waves"), 11);
+		glActiveTexture(GL_TEXTURE12);
+		glBindTexture(GL_TEXTURE_2D, wave_noise);
+		glUniform1i(glGetUniformLocation(program, "wave_noise"), 12);
+		glUniform1i(glGetUniformLocation(program, "water_surface"),
+			!diagnostic_mode() && animate_water && wave_normal && wave_noise && relief.depth_texture() && map_layers[1]);
+		glUniform1f(glGetUniformLocation(program, "coast_height"), float(relief.coast_height()));
+		glUniform1f(glGetUniformLocation(program, "wave_time"), wave_time);
+		constexpr std::array names{"terrain_color", "water_color"};
 		for(unsigned layer = 0; layer < map_layers.size(); ++layer) {
 			glActiveTexture(GL_TEXTURE2 + layer);
 			glBindTexture(GL_TEXTURE_2D, map_layers[layer]);
@@ -676,8 +732,8 @@ struct preview {
 			glDrawElements(GL_TRIANGLE_STRIP, GLsizei(raster.map_indices.size() - 1), GL_UNSIGNED_SHORT, nullptr);
 		}
 		glDisable(GL_PRIMITIVE_RESTART);
-		if(outlines) boundaries.draw(camera.pos, camera.zoom, raster.size_x, raster.size_y, width, height, terrain_mix,
-			displacement, relief.subdivisions());
+		if(outlines || show_rivers) boundaries.draw(camera.pos, camera.zoom, raster.size_x, raster.size_y, width, height, terrain_mix,
+			displacement, relief.subdivisions(), outlines, !diagnostic_mode() && show_rivers);
 		if(sites && show_models && camera.zoom >= preview_meshes::minimum_zoom) {
 			models.draw(data.catalog, [&](glm::vec2 p) { return screen(p.x, p.y); }, [&](auto const& path) {
 				uint32_t texture_width = 0, texture_height = 0;
@@ -881,15 +937,20 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 			view->last = {x, y};
 		}
 		return 0;
-	case WM_MOUSEWHEEL:
-		view->zoom(std::pow(1.18f, float(GET_WHEEL_DELTA_WPARAM(key)) / WHEEL_DELTA));
+	case WM_MOUSEWHEEL: {
+		POINT cursor{x, y};
+		ScreenToClient(hwnd, &cursor);
+		view->zoom(std::pow(1.18f, float(GET_WHEEL_DELTA_WPARAM(key)) / WHEEL_DELTA), cursor.x, cursor.y);
 		if(view->sites) view->update_label();
 		return 0;
+	}
+	case WM_CONTEXTMENU: view->choose_map_mode(); return 0;
 	case WM_KEYDOWN:
 		switch(key) {
 		case VK_ESCAPE: view->exit = true; break;
 		case VK_HOME: view->fit(); break;
 		case VK_F11: view->toggle_fullscreen(); break;
+		case VK_F2: view->choose_map_mode(); break;
 		case VK_LEFT: view->pan(-.05f, 0); break;
 		case VK_RIGHT: view->pan(.05f, 0); break;
 		case VK_UP: view->pan(0, -.05f); break;
@@ -904,6 +965,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		case 'B': view->outlines = !view->outlines; break;
 		case 'I': view->toggle_country_panel(); break;
 		case 'G': view->raised_terrain = !view->raised_terrain; break;
+		case 'R': view->show_rivers = !view->show_rivers; break;
 		case 'O':
 			if(!view->data.synthetic) { view->show_models = !view->show_models; view->update_label(); }
 			break;
@@ -1002,6 +1064,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		view.captions = eu4 && !verify && view.captions_loaded;
 		view.raised_terrain = !verify || parity;
 		view.light_terrain = !verify || parity;
+		view.animate_water = !verify || parity;
+		view.show_rivers = !verify || parity;
 		view.update_label();
 		const auto ready = std::chrono::steady_clock::now();
 #ifdef MERCATOR_EU4_PREVIEW
@@ -1461,9 +1525,77 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.draw();
 				detail_sample(detailed_ground);
 				if(plain_ground == detailed_ground) throw std::runtime_error("Installed terrain atlas did not affect the Alpine pixels");
-				view.terrain_mix = 0.f;
+				for(unsigned id : {78u, 134u, 361u, 183u, 236u, 2095u}) {
+					const auto place = sdk.geography.city(id);
+					const auto x = int(place.x), y = int(place.image_y(sdk.map.height));
+					bool near_waterway = false;
+					for(int dy = -22; dy <= 22 && !near_waterway; ++dy) for(int dx = -22; dx <= 22; ++dx) {
+						if(x + dx < 0 || y + dy < 0 || x + dx >= int(raster.size_x) || y + dy >= int(raster.size_y)) continue;
+						const auto i = size_t(y + dy) * raster.size_x + x + dx;
+						const auto province = raster.province_id_map[i];
+						if(sdk.geography.river_indices[i] <= 11 && province &&
+								province < province::to_map_id(state.province_definitions.first_sea_province)) {
+							near_waterway = true;
+							break;
+						}
+					}
+					if(!near_waterway) throw std::runtime_error("No raster river near regression province " + std::to_string(id));
+				}
 				view.sites = false;
 				view.captions = false;
+				state.map_state.zoom = 20.f;
+				const auto paris_city = sdk.geography.city(183);
+				state.map_state.pos = {paris_city.x / sdk.map.width, paris_city.image_y(sdk.map.height) / sdk.map.height};
+				std::array<unsigned char, 4 * 160 * 160> terrain_without_river{}, terrain_with_river{};
+				const auto waterway_sample = [&](auto& pixels) {
+					glReadPixels(view.width / 2 - 80, view.dock() + view.height / 2 - 80, 160, 160, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+				};
+				view.draw();
+				waterway_sample(terrain_without_river);
+				view.show_rivers = true;
+				view.draw();
+				waterway_sample(terrain_with_river);
+				if(terrain_without_river == terrain_with_river) throw std::runtime_error("Seine geometry did not affect the framebuffer");
+
+				view.terrain_mix = 0.f;
+				state.map_state.pos = {.98f, .54f};
+				state.map_state.zoom = 13.f;
+				std::array<unsigned char, 4 * 32 * 32> water_before{}, water_after{};
+				const auto ocean_sample = [&](auto& pixels) {
+					glReadPixels(view.width / 2 - 16, view.dock() + view.height / 2 - 16, 32, 32, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+				};
+				if(!view.wave_normal || !view.wave_noise || !view.relief.depth_texture())
+					throw std::runtime_error("Installed water inputs could not load");
+				view.animate_water = true;
+				view.draw();
+				ocean_sample(water_before);
+				view.wave_time += 3.5f;
+				view.draw();
+				ocean_sample(water_after);
+				if(water_before == water_after) throw std::runtime_error("Installed water noise did not animate the Pacific sample");
+				view.fit();
+
+				state.map_state.pos = {.49f, .28f};
+				state.map_state.zoom = 10.f;
+				const auto probe = view.screen(french.position.x, french.position.y);
+				const auto before_zoom = view.map_under_cursor(probe.x, probe.y);
+				view.zoom(1.35f, probe.x, probe.y);
+				const auto after_zoom = view.map_under_cursor(probe.x, probe.y);
+				if(!before_zoom || !after_zoom || glm::distance(*before_zoom, *after_zoom) > .000002f)
+					throw std::runtime_error("Cursor-centered zoom lost its terrain anchor");
+
+				state.map_state.pos = french.position;
+				state.map_state.zoom = 18.f;
+				for(unsigned i = 2; i < preview_map_mode_names.size(); ++i) {
+					view.select_map_mode(preview_map_mode(i));
+					view.draw();
+					const auto pt = view.screen(french.position.x, french.position.y);
+					std::array<unsigned char, 4> color{};
+					glReadPixels(pt.x, view.dock() + view.height - 1 - pt.y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, color.data());
+					if(rgb(color[0], color[1], color[2]) != data.catalog.palettes[i - 2].at(paris) || view.pick(pt.x, pt.y) != paris)
+						throw std::runtime_error("Historical map mode color or original picking mismatch");
+				}
+				view.select_map_mode(preview_map_mode::political);
 				view.fit();
 			}
 #endif
@@ -1473,7 +1605,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage\n" :
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,heightmap_picking,terrain_atlas,major_river_presence,seine_framebuffer,water_normal_animation\n" :
 				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,calendar,save_roundtrip\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()

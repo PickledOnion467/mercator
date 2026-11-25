@@ -3,7 +3,7 @@
 namespace extension {
 namespace {
 class preview_boundaries {
-	enum : unsigned { sea, province_line, nation_line, coast, kinds };
+	enum : unsigned { river_small, river_large, sea, province_line, nation_line, coast, kinds };
 	static constexpr unsigned tile_size = 128;
 	struct point { uint16_t x, y; };
 	struct segment { point a, b; };
@@ -29,7 +29,7 @@ public:
 	}
 
 	void initialize(std::vector<uint16_t> const& raster, unsigned width, unsigned height,
-			std::vector<unsigned> const& owners, unsigned first_water) {
+			std::vector<unsigned> const& owners, unsigned first_water, std::vector<unsigned char> const* rivers) {
 		if(width >= UINT16_MAX / 2 || height >= UINT16_MAX / 2)
 			throw std::runtime_error("Preview boundary coordinates exceed the supported raster size");
 		using batches = std::array<std::vector<segment>, kinds>;
@@ -50,6 +50,29 @@ public:
 					const auto* bottom = top + width;
 					for(unsigned x = tx; x < end_x; ++x) {
 						const unsigned next = x + 1 == width ? 0 : x + 1;
+						if(rivers) {
+							const auto* row = rivers->data() + size_t(y) * width;
+							const auto a = row[x];
+							if(a <= 11) {
+								const auto rx = uint16_t(2 * x + 1), ry = uint16_t(2 * y + 1);
+								const auto* next_row = row + width;
+								const auto emit_river = [&](unsigned b, int dx, unsigned dy) {
+									if(b > 11) return;
+									const auto channel = std::max(unsigned(a), b) >= 6 ? river_large : river_small;
+									lines[channel].push_back({{rx, ry}, {uint16_t(rx + dx * 2), uint16_t(ry + dy * 2)}});
+								};
+								emit_river(row[next], 1, 0);
+								emit_river(next_row[x], 0, 1);
+								if(row[next] > 11 && next_row[x] > 11) emit_river(next_row[next], 1, 1);
+								// A seam-crossing southwest diagonal is emitted from the wrapped copy at the right edge.
+								if(x && row[x - 1] > 11 && next_row[x] > 11) emit_river(next_row[x - 1], -1, 1);
+								if(!x && row[width - 1] > 11 && next_row[x] > 11 && next_row[width - 1] <= 11) {
+									const auto channel = std::max(a, next_row[width - 1]) >= 6 ? river_large : river_small;
+									lines[channel].push_back({{uint16_t(width * 2 + 1), ry},
+										{uint16_t(width * 2 - 1), uint16_t(ry + 2)}});
+								}
+							}
+						}
 						const std::array ids{top[x], top[next], bottom[next], bottom[x]};
 						if(ids[0] == ids[1] && ids[0] == ids[2] && ids[0] == ids[3]) continue;
 						const auto hx = uint16_t(x * 2 + 2), hy = uint16_t(y * 2 + 2);
@@ -141,12 +164,15 @@ void main() {
 	}
 
 	void draw(glm::vec2 pos, float zoom, unsigned map_width, unsigned map_height, int width, int height, float terrain,
-			float displacement, unsigned sections) {
+			float displacement, unsigned sections, bool borders, bool river_lines) {
 		if(!program) return;
 		const float scale = float(height) * zoom / map_height;
 		const float thickness = std::clamp(0.84f + 0.16f * std::log2(std::max(zoom, 1.f)), .84f, 1.65f);
-		const std::array<float, kinds> radii{0.35f, 0.46f, 0.77f, 0.62f};
+		const std::array<float, kinds> radii{.32f + .021f * zoom, .46f + .026f * zoom, .35f, .46f, .77f, .62f};
+		const float river_alpha = std::clamp((zoom - 1.25f) / 5.f, 0.f, 1.f) * (.45f + .22f * terrain);
 		const std::array<glm::vec4, kinds> strokes{{
+			{.10f, .20f, .21f, river_alpha},
+			{.11f, .25f, .27f, river_alpha},
 			{.23f, .46f, .57f, .32f * std::clamp((zoom - 2.5f) * .27f, 0.f, 1.f)},
 			{.12f, .13f, .14f, (.45f - terrain * .13f) * std::clamp((zoom - 1.25f) * .55f, 0.f, 1.f)},
 			{.12f, .11f, .11f, .54f - terrain * .17f},
@@ -163,14 +189,14 @@ void main() {
 		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, indirect);
 		// The flat map is isotropic in source texels, so the same scale applies on both axes.
 		for(unsigned i = 0; i < kinds; ++i) {
-			if(strokes[i].a < .01f) continue;
+			if(strokes[i].a < .01f || (i < sea ? !river_lines : !borders)) continue;
 			glUniform1f(width_loc, radii[i] * thickness);
 			glUniform4fv(color_loc, 1, &strokes[i].x);
 			glBindVertexArray(vaos[i]);
 			for(int copy = -1; copy <= 1; ++copy) {
 				const float x0 = float(width) * .5f - (pos.x + float(copy)) * map_width * scale;
 				const float y0 = float(height) * .5f - pos.y * map_height * scale;
-				const float left = (-3.f - x0) / scale, right = (width + 3.f - x0) / scale;
+				const float left = (-4.f - x0) / scale - 1.f, right = (width + 4.f - x0) / scale + 1.f;
 				const float top = (-3.f - y0) / scale, bottom = (height + 3.f - y0) / scale + 72.f * displacement;
 				draw_calls.clear();
 				for(auto const& batch : tiles) {

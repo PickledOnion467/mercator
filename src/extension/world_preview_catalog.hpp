@@ -35,6 +35,13 @@ struct preview_sprite {
 	std::filesystem::path path;
 	unsigned frames = 1;
 };
+enum class preview_map_mode : unsigned {
+	political, terrain, province_ids, countries, cultures, religions, development, goods, areas, regions,
+	superregions, continents, trade, impassable, count
+};
+inline constexpr std::array preview_map_mode_names{
+	L"Political", L"Terrain", L"Province IDs", L"Countries", L"Culture", L"Religion", L"Development", L"Trade goods",
+	L"Areas", L"Regions", L"Superregions", L"Continents", L"Trade nodes", L"Impassable terrain"};
 struct preview_catalog {
 	std::filesystem::path root, development_sprite;
 	preview_sprite government_sprite;
@@ -45,5 +52,6 @@ struct preview_catalog {
 	std::vector<preview_site> sites;
 	std::vector<preview_model> models;
 	std::vector<preview_foliage> foliage;
+	std::array<std::vector<uint32_t>, unsigned(preview_map_mode::count) - 2> palettes;
 };
 }

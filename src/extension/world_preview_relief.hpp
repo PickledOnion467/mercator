@@ -4,14 +4,19 @@ namespace extension {
 namespace {
 class preview_relief {
 	std::vector<float> elevations;
-	unsigned sections = 0;
-	GLuint texture = 0;
+	unsigned sections = 0, shore_level = 0;
+	GLuint texture = 0, bathymetry = 0;
 
 public:
 	bool available() const { return texture != 0; }
 	GLuint handle() const { return texture; }
 	unsigned subdivisions() const { return sections; }
-	void release() { glDeleteTextures(1, &texture); }
+	GLuint depth_texture() const { return bathymetry; }
+	unsigned coast_height() const { return shore_level; }
+	void release() {
+		glDeleteTextures(1, &texture);
+		glDeleteTextures(1, &bathymetry);
+	}
 
 	bool load(std::string_view bmp, unsigned map_width, unsigned map_height, unsigned vertices,
 			std::vector<uint16_t> const& provinces, unsigned first_water) {
@@ -55,6 +60,7 @@ public:
 				if(sum > samples / 2) break;
 			}
 		}
+		shore_level = datum;
 		const auto sample = [&](float u, float v) {
 			const float x = u * width - .5f;
 			const float y = std::clamp(v * height - .5f, 0.f, float(height - 1));
@@ -82,6 +88,26 @@ public:
 		glBindTexture(GL_TEXTURE_2D, texture);
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, GLsizei(side), GLsizei(side), 0, GL_RED, GL_FLOAT, elevations.data());
 		ogl::set_gltex_parameters(texture, GL_TEXTURE_2D, GL_NEAREST, GL_CLAMP_TO_EDGE);
+		const unsigned depth_width = (width + 1) / 2, depth_height = (height + 1) / 2;
+		std::vector<unsigned char> depth(size_t(depth_width) * depth_height);
+		for(unsigned y = 0; y < depth_height; ++y) {
+			const auto ty = y * 2, by = std::min(ty + 1, height - 1);
+			for(unsigned x = 0; x < depth_width; ++x) {
+				const auto lx = x * 2, rx = (lx + 1) % width;
+				depth[size_t(y) * depth_width + x] = static_cast<unsigned char>(
+					(pixel(lx, ty) + pixel(rx, ty) + pixel(lx, by) + pixel(rx, by) + 2) / 4);
+			}
+		}
+		glGenTextures(1, &bathymetry);
+		glBindTexture(GL_TEXTURE_2D, bathymetry);
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, GLsizei(depth_width), GLsizei(depth_height), 0, GL_RED, GL_UNSIGNED_BYTE, depth.data());
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+		glGenerateMipmap(GL_TEXTURE_2D);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
 		return true;
 	}
 
