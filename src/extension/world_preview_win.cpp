@@ -643,7 +643,9 @@ struct preview {
 			glEnableVertexAttribArray(0);
 			glVertexAttribDivisor(0, 1);
 			marker_points.reserve(data.catalog.countries.size() + data.catalog.sites.size());
-			captions_loaded = labels.initialize(data.catalog);
+			captions_loaded = labels.initialize(data.catalog, [&](auto const& path, auto& font_width, auto& font_height) {
+				return load_preview_dds(path, font_width, font_height);
+			});
 			models.initialize(data.catalog.models.size());
 			ground_textures[0] = load_world_normals(data.catalog.root / L"map" / L"world_normal.bmp");
 			const auto water_directory = data.catalog.root / L"map" / L"terrain";
@@ -1289,7 +1291,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				auto interaction_output = output;
 				interaction_output.replace_filename(output.stem().wstring() + L"-capitals.bmp");
 				SendMessageW(view.hwnd, WM_KEYDOWN, 'N', 0);
-				if(!view.captions) throw std::runtime_error("EU4 map typography did not load");
+				if(!view.captions || !view.labels.uses_installed_font())
+					throw std::runtime_error("Installed EU4 map typography did not load");
 				const auto caption_y = capital_pixel.y + view.controls.scale(14) / 2 + 3;
 				const int caption_x = capital_pixel.x - view.controls.scale(20);
 				std::array<unsigned char, 4 * 20 * 40> before_text{}, after_text{};

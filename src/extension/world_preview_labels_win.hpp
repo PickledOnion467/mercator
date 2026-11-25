@@ -6,29 +6,106 @@ class preview_labels {
 	struct glyph_run {
 		SIZE size{};
 		glm::vec4 uv{};
+		size_t first = 0, last = 0;
 	};
 	struct sprite {
 		glm::vec4 screen, uv;
 	};
 	std::vector<glyph_run> runs;
 	std::vector<unsigned> order;
-	std::vector<sprite> sprites;
+	std::vector<sprite> sprites, glyphs;
 	std::vector<RECT> occupied;
 	GLuint texture = 0, program = 0, vao = 0, buffer = 0;
+	int installed_line_height = 0;
 
-public:
-	void release() {
-		glDeleteTextures(1, &texture);
-		glDeleteProgram(program);
-		glDeleteVertexArrays(1, &vao);
-		glDeleteBuffers(1, &buffer);
+	template<class Load>
+	bool initialize_installed(preview_catalog const& catalog, Load load) {
+		const auto root = catalog.root / L"gfx" / L"fonts";
+		std::ifstream font(root / L"Mapfont.fnt");
+		if(!font) return false;
+		struct metric { int x, y, w, h, left, top, advance; };
+		std::array<metric, 256> metrics{};
+		std::vector<int8_t> kern(256 * 256);
+		int atlas_w = 0, atlas_h = 0, line_height = 0;
+		for(std::string line; std::getline(font, line);) {
+			const auto number = [&](std::string_view key) {
+				const auto at = line.find(key);
+				int value = 0;
+				if(at != line.npos) std::from_chars(line.data() + at + key.size(), line.data() + line.size(), value);
+				return value;
+			};
+			if(line.starts_with("common ")) {
+				atlas_w = number(" scaleW=");
+				atlas_h = number(" scaleH=");
+				line_height = number(" lineHeight=");
+			} else if(line.starts_with("char ")) {
+				const auto id = unsigned(number(" id="));
+				if(id >= metrics.size() || number(" page=") != 0) continue;
+				metric m{number(" x="), number(" y="), number(" width="), number(" height="),
+					number(" xoffset="), number(" yoffset="), number(" xadvance=")};
+				if(m.x < 0 || m.y < 0 || m.w < 0 || m.h < 0 || m.x > atlas_w || m.y > atlas_h ||
+						m.w > atlas_w - m.x || m.h > atlas_h - m.y || std::abs(int64_t(m.left)) > line_height ||
+						std::abs(int64_t(m.top)) > line_height || m.advance <= 0 || m.advance > line_height * int64_t(2)) continue;
+				metrics[id] = m;
+			} else if(line.starts_with("kerning ")) {
+				const auto first = unsigned(number(" first=")), second = unsigned(number(" second="));
+				const auto amount = number(" amount=");
+				if(first < 256 && second < 256 && amount >= -64 && amount <= 64) kern[first * 256 + second] = int8_t(amount);
+			}
+		}
+		if(line_height <= 0 || line_height > 1024 || atlas_w <= 0 || atlas_h <= 0 ||
+				!metrics['?'].advance || !metrics['A'].advance) return false;
+		uint32_t width = 0, height = 0;
+		texture = load(root / L"Mapfont.dds", width, height);
+		if(!texture || width != uint32_t(atlas_w) || height != uint32_t(atlas_h)) {
+			glDeleteTextures(1, &texture);
+			texture = 0;
+			return false;
+		}
+		installed_line_height = line_height;
+		for(unsigned i = 1; i < catalog.countries.size(); ++i) {
+			auto const& entry = catalog.countries[i];
+			if((!entry.capital && !entry.has_label_anchor) || entry.name.empty()) continue;
+			auto uppercase = entry.name;
+			CharUpperBuffW(uppercase.data(), DWORD(uppercase.size()));
+			std::string narrow(uppercase.size(), '?');
+			const auto size = WideCharToMultiByte(1252, WC_NO_BEST_FIT_CHARS, uppercase.data(), int(uppercase.size()),
+				narrow.data(), int(narrow.size()), "?", nullptr);
+			if(size <= 0) continue;
+			auto& run = runs[i];
+			run.first = glyphs.size();
+			int x = 0, lo = 0, hi = 0, previous = 0;
+			for(int j = 0; j < size; ++j) {
+				unsigned id = static_cast<unsigned char>(narrow[j]);
+				if(!metrics[id].advance) id = '?';
+				const auto& m = metrics[id];
+				if(previous) x += kern[previous * 256 + id] + line_height / 13;
+				if(m.w && m.h) {
+					const int left = x + m.left;
+					lo = std::min(lo, left);
+					hi = std::max(hi, left + m.w);
+					glyphs.push_back({{left, m.top, left + m.w, m.top + m.h},
+						{float(m.x) / atlas_w, float(m.y) / atlas_h, float(m.x + m.w) / atlas_w, float(m.y + m.h) / atlas_h}});
+				}
+				x += m.advance;
+				previous = int(id);
+			}
+			run.last = glyphs.size();
+			if(run.first == run.last) continue;
+			for(auto n = run.first; n < run.last; ++n) {
+				glyphs[n].screen.x -= float(lo);
+				glyphs[n].screen.z -= float(lo);
+			}
+			run.size = {std::max(x, hi) - lo, line_height};
+			order.push_back(i);
+		}
+		return true;
 	}
 
-	bool initialize(preview_catalog const& catalog) {
+	bool initialize_fallback(preview_catalog const& catalog) {
 		constexpr LONG atlas_width = 2048, line_height = 32, padding = 3;
-		runs.resize(catalog.countries.size());
-		order.reserve(catalog.countries.size());
 		std::vector<POINT> offsets(catalog.countries.size());
+
 
 		const auto dc = CreateCompatibleDC(nullptr);
 		if(!dc) return false;
@@ -93,11 +170,28 @@ public:
 		DeleteObject(bitmap);
 		DeleteObject(font);
 		DeleteDC(dc);
+		return true;
+	}
 
+public:
+	void release() {
+		glDeleteTextures(1, &texture);
+		glDeleteProgram(program);
+		glDeleteVertexArrays(1, &vao);
+		glDeleteBuffers(1, &buffer);
+	}
+
+	bool uses_installed_font() const { return installed_line_height != 0; }
+
+	template<class Load>
+	bool initialize(preview_catalog const& catalog, Load load) {
+		runs.resize(catalog.countries.size());
+		order.reserve(catalog.countries.size());
+		if(!initialize_installed(catalog, load) && !initialize_fallback(catalog)) return false;
 		std::stable_sort(order.begin(), order.end(), [&](auto a, auto b) {
 			return catalog.countries[a].owned > catalog.countries[b].owned;
 		});
-		sprites.reserve(order.size());
+		sprites.reserve(uses_installed_font() ? glyphs.size() : order.size());
 		occupied.reserve(order.size());
 		constexpr char vertex[] = R"GLSL(
 layout(location=0) in vec4 box;
@@ -111,9 +205,16 @@ void main() {
 )GLSL";
 		constexpr char fragment[] = R"GLSL(
 uniform sampler2D atlas;
+uniform bool installed;
 in vec2 uv;
 out vec4 frag_color;
 void main() {
+	if(installed) {
+		vec4 letter = texture(atlas, uv);
+		if(letter.a < 0.025) discard;
+		frag_color = letter;
+		return;
+	}
 	vec2 texel = 1.0 / vec2(textureSize(atlas, 0));
 	float glyph = texture(atlas, uv).r;
 	float edge = max(max(texture(atlas, uv + vec2(texel.x, 0.0)).r, texture(atlas, uv - vec2(texel.x, 0.0)).r),
@@ -144,10 +245,11 @@ void main() {
 		sprites.clear();
 		const auto place = [&](unsigned id) {
 			auto const& run = runs[id];
-			if(run.uv == glm::vec4{}) return;
+			if(run.size.cx <= 0 || (!uses_installed_font() && run.uv == glm::vec4{})) return;
 			auto const& entry = catalog.countries[id];
 			const int font = MulDiv(scale, int(std::clamp(91.f + 7.f * std::log2(std::max(zoom, 1.f)), 91.f, 133.f)), 100);
-			const auto w = MulDiv(run.size.cx, font, 24), h = MulDiv(run.size.cy, font, 24);
+			const float unit = uses_installed_font() ? 1.65f * font / installed_line_height : float(font) / 24.f;
+			const auto w = LONG(std::ceil(run.size.cx * unit)), h = LONG(std::ceil(run.size.cy * unit));
 			const auto locators = [&](glm::vec2 location, bool capital) {
 				const auto at = screen(location);
 				if(at.x < 0 || at.x >= width || at.y < 0 || at.y >= height) return false;
@@ -162,8 +264,14 @@ void main() {
 							box.top < previous.bottom + 2 && box.bottom + 2 > previous.top;
 					})) continue;
 					occupied.push_back(box);
-					sprites.push_back({{2.f * box.left / width - 1.f, 1.f - 2.f * box.top / height,
-						2.f * box.right / width - 1.f, 1.f - 2.f * box.bottom / height}, run.uv});
+					const auto emit = [&](glm::vec4 p, glm::vec4 uv) {
+						sprites.push_back({{2.f * p.x / width - 1.f, 1.f - 2.f * p.y / height,
+							2.f * p.z / width - 1.f, 1.f - 2.f * p.w / height}, uv});
+					};
+					if(uses_installed_font()) {
+						const glm::vec4 shift{box.left, box.top, box.left, box.top};
+						for(auto n = run.first; n < run.last; ++n) emit(shift + unit * glyphs[n].screen, glyphs[n].uv);
+					} else emit({box.left, box.top, box.right, box.bottom}, run.uv);
 					return true;
 				}
 				return false;
@@ -184,6 +292,7 @@ void main() {
 		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D, texture);
 		glUniform1i(glGetUniformLocation(program, "atlas"), 0);
+		glUniform1i(glGetUniformLocation(program, "installed"), uses_installed_font());
 		glBindVertexArray(vao);
 		glBindBuffer(GL_ARRAY_BUFFER, buffer);
 		glBufferData(GL_ARRAY_BUFFER, sprites.size() * sizeof(sprite), sprites.data(), GL_STREAM_DRAW);
