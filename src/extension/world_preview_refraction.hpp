@@ -4,12 +4,13 @@ namespace extension {
 namespace {
 constexpr GLint preview_refraction_unit = 30;
 constexpr GLint preview_seabed_tile_unit = 31;
+constexpr int preview_water_study_bed_tint = 17;
 
 struct preview_refraction_key {
 	glm::vec2 center{};
 	glm::ivec2 viewport{};
 	float zoom = 0.f, displacement = 0.f;
-	bool perspective = false, lit = false;
+	bool perspective = false, lit = false, water_tint = false;
 	bool operator==(preview_refraction_key const&) const = default;
 };
 
@@ -85,6 +86,7 @@ uniform float coast_height;
 uniform bool light_seabed;
 #ifdef MERCATOR_UNDERWATER_LIGHT
 uniform usampler2D border_owners;
+uniform bool use_water_tint;
 #endif
 
 void main() {
@@ -103,11 +105,11 @@ void main() {
 		float world_height = bed_height * .2;
 		if(world_height > 22.0) discard;
 		float detail = clamp((world_height - 17.0) / 1.5, 0.0, 1.0);
-		vec3 color = tint;
+		vec3 color = use_water_tint ? textureGrad(water_color, tex_coord, dx, dy).rgb : tint;
 		if(detail > 0.0) {
 			vec2 repeats = max(vec2(1.0), round(map_size / 32.0));
 			vec3 tile = textureGrad(seabed_tile, tex_coord * repeats, dx * repeats, dy * repeats).rgb;
-			color = mix(tint, tile, detail);
+			color = mix(color, tile, detail);
 		}
 		if(light_seabed) {
 			vec3 normal = geographic_normal(textureGrad(world_normal, tex_coord, dx, dy).rgb);

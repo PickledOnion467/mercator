@@ -68,7 +68,7 @@ def check_fitted(executable, assets, game, root, env):
                 writer.writerow(fields)
     destination = root / "wide"
     settings = dict(env, MERCATOR_REFERENCE_POINTS=str(points), MERCATOR_PARITY_SIZE="960x402",
-                    MERCATOR_WATER_REFRACTION="2", MERCATOR_SCENE_RESTORE="1")
+                    MERCATOR_WATER_REFRACTION="2", MERCATOR_SCENE_RESTORE="1", MERCATOR_SURFACE_PROBES="1")
     result = subprocess.run([executable, "--eu4-map-parity", assets, game, str(destination)],
                             env=settings, timeout=45, check=False)
     if result.returncode:
@@ -81,7 +81,12 @@ def check_fitted(executable, assets, game, root, env):
     assert float(variants["projection-eye"]["optical_eye_height"]) > 1000
     baseline = (destination / "east-asia-water-baseline.bmp").read_bytes()
     assert baseline == (destination / "east-asia-political.bmp").read_bytes()
-    for name in ("without-cubemap", "projection-eye", "native-lighting", "native-fog-projection-eye", "legacy-specular"):
+    assert baseline == (destination / "east-asia-water-baseline-repeat.bmp").read_bytes()
+    bed = (destination / "east-asia-bed-baseline.bmp").read_bytes()
+    assert bed == (destination / "east-asia-bed-baseline-repeat.bmp").read_bytes()
+    assert bed != (destination / "east-asia-bed-water-colormap-bed.bmp").read_bytes()
+    for name in ("without-cubemap", "projection-eye", "native-lighting", "native-fog-projection-eye",
+                 "legacy-specular", "water-colormap-bed"):
         assert (destination / f"east-asia-water-{name}.bmp").read_bytes() != baseline, name
 
 

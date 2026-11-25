@@ -1022,7 +1022,8 @@ struct preview {
 		const auto& camera = state.map_state;
 		const auto& raster = camera.map_data;
 		const preview_refraction_key key{camera.pos, {width, height}, camera.zoom, displacement,
-			pose.perspective, light_terrain && ground_textures[0]};
+			pose.perspective, light_terrain && ground_textures[0],
+			refraction.source_shading && water_study_operation == preview_water_study_bed_tint};
 		if(refraction.cached && *refraction.cached == key) return true;
 		if(!refraction.program) {
 			refraction.program = ogl::create_program(std::string(preview_camera_glsl) + preview_seabed_vertex,
@@ -1055,8 +1056,10 @@ struct preview {
 		bind("terrain_color", 2, map_layers[0]);
 		bind("water_color", 3, map_layers[1]);
 		bind("seabed_tile", preview_seabed_tile_unit, refraction.tile);
-		if(refraction.source_shading)
+		if(refraction.source_shading) {
 			bind("border_owners", preview_border_texture_unit, border_owners);
+			glUniform1i(glGetUniformLocation(refraction.program, "use_water_tint"), key.water_tint);
+		}
 		glUniform1i(glGetUniformLocation(refraction.program, "first_water"), GLint(first_water));
 		glUniform1i(glGetUniformLocation(refraction.program, "light_seabed"), key.lit);
 		const float datum = float(relief.coast_height());

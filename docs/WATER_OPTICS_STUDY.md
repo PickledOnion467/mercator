@@ -45,3 +45,18 @@ The uninstrumented experimental renderer matched the source-specular diagnostic 
 At 3440×1440 the paired East Asia political world draw measured 1.569 ms before and 1.565 ms after, averaging six warmed GPU draws. The Caribbean trial ranged from 2.299 to 1.601 ms across the pair. The sample does not establish a performance change. The implementation adds no textures or render passes.
 
 All 12 targeted vanilla tests passed. The paused renderer recorded 15 frames at each of five water cameras with the source highlight active.
+
+## Underwater geographic tint binding
+
+The installed underwater effect declares a geographic tint input. Its host binding remains unverified. A paired run substituted `colormap_water.dds` for `colormap_summer.dds` only inside Mercator's depth-lit ocean donor. Both 3440×1440 cameras, the wave phase, the coverage mask, the refraction geometry and the surface terms were fixed. The scene and raw donor buffers were captured before the substitution, after it and again after restoring the original texture choice. The repeated baselines matched byte for byte.
+
+| Fitted view and coast distance | Native luma | Summer tint luma | Water tint luma | Mean absolute RGB error, summer and water |
+| --- | ---: | ---: | ---: | ---: |
+| Caribbean, 3–4 px | 98.96 | 98.62 | 79.99 | 12.56 / 22.39 |
+| Caribbean, 31–50 px | 71.77 | 78.04 | 57.14 | 10.75 / 18.05 |
+| East Asia, 3–4 px | 116.89 | 109.52 | 95.70 | 17.95 / 24.61 |
+| East Asia, 31–50 px | 73.11 | 83.91 | 64.71 | 15.07 / 15.78 |
+
+The water colormap reduced nearshore brightness by 14–19 levels and increased mean absolute RGB error in all ten measured bands. The summer tint remains the active candidate. The result applies to these scenes and the current reconstructed pass. The native sampler assignment still requires host evidence. This test changes the input to the **underwater pass**. The `geographic-water-only` capture above substitutes the complete refraction contribution at the **surface pass**.
+
+To capture the comparison, also set `MERCATOR_SURFACE_PROBES=1` alongside the fitted-water settings above. The `water-colormap-bed` variant records the composed frame and its raw donor. `baseline-repeat` verifies that both images return to the original binding and state. All 38 default parity captures were byte-identical to the prior revision. The 12 vanilla engine, GPU and SDK tests passed. The 1920×1080 default run initialized in 2.16 s with a 242.4 MiB peak working set on the local system.

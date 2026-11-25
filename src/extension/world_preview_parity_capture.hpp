@@ -404,14 +404,21 @@ void capture_fitted_water_study(Preview& view, std::string const& name, std::fil
 		variant{"geographic-water-only", 4}, variant{"native-specular", 10}, variant{"legacy-specular", 16},
 		variant{"native-fresnel", 11},
 		variant{"native-lighting", 14}, variant{"projection-eye", 0, true},
-		variant{"native-lighting-projection-eye", 14, true}, variant{"native-fog-projection-eye", 15, true}
+		variant{"native-lighting-projection-eye", 14, true}, variant{"native-fog-projection-eye", 15, true},
+		variant{"water-colormap-bed", preview_water_study_bed_tint}, variant{"baseline-repeat", 0}
 	};
 	const auto pose = view.camera_pose();
 	for(const auto& sample : cases) {
+		if(sample.operation == preview_water_study_bed_tint && !view.refraction.source_shading) continue;
 		view.water_study_operation = sample.operation;
 		view.study_overhead_eye = sample.overhead_eye;
 		const auto [cpu, gpu] = timer.measure(view);
 		view.capture(directory / simple_fs::utf8_to_native(name + "-water-" + sample.name + ".bmp"));
+		if(view.refraction.source_shading && view.surface_program &&
+				(sample.operation == preview_water_study_bed_tint || (sample.operation == 0 && !sample.overhead_eye))) {
+			view.draw(nullptr, preview_surface_probe::water_refraction);
+			view.capture(directory / simple_fs::utf8_to_native(name + "-bed-" + sample.name + ".bmp"));
+		}
 		report << name << '\t' << sample.name << '\t' << pose.perspective << '\t'
 			<< (pose.perspective ? pose.eye().z :
 				(sample.overhead_eye ? pose.overhead_eye_height(view.state.map_state.zoom) : 0.f))
