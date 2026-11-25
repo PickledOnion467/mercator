@@ -1,5 +1,8 @@
 #include "system_state.hpp"
 #include "serialization.hpp"
+#include <filesystem>
+#include <iterator>
+#include <string_view>
 
 #ifndef UNICODE
 #define UNICODE
@@ -19,6 +22,14 @@
 static sys::state game_state; // too big for the stack
 static CRITICAL_SECTION guard_abort_handler;
 
+static std::filesystem::path sibling_executable(wchar_t const* name) {
+	wchar_t executable[32768];
+	auto const length = GetModuleFileNameW(nullptr, executable, DWORD(std::size(executable)));
+	if(length == 0 || length >= std::size(executable))
+		return {};
+	return std::filesystem::path(std::wstring_view(executable, length)).parent_path() / name;
+}
+
 void signal_abort_handler(int) {
 	static bool run_once = false;
 
@@ -32,8 +43,9 @@ void signal_abort_handler(int) {
 		PROCESS_INFORMATION pi;
 		ZeroMemory(&pi, sizeof(pi));
 		// Start the child process. 
-		if(CreateProcessW(
-			L"dbg_alice.exe",   // Module name
+		auto const debugger = sibling_executable(L"dbg_mercator.exe");
+		if(!debugger.empty() && CreateProcessW(
+			debugger.c_str(),   // Module name
 			NULL, // Command line
 			NULL, // Process handle not inheritable
 			NULL, // Thread handle not inheritable
@@ -134,14 +146,15 @@ int WINAPI wWinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPWSTR
 
 		if(num_params < 2) {
 #ifdef NDEBUG
-			// Keep a direct Alice.exe start useful for players and launch the
+			// Keep a direct Mercator.exe start useful for players and launch the
 			// frontend which selects mods and prepares the required scenario file.
 			STARTUPINFOW startup_info{};
 			startup_info.cb = sizeof(startup_info);
 			PROCESS_INFORMATION process_info{};
-			if(CreateProcessW(L"launch_mercator.exe", nullptr, nullptr, nullptr, FALSE, 0,
-				nullptr, nullptr, &startup_info, &process_info) == 0) {
-				window::emit_error_message("Unable to start launch_mercator.exe. Run it from the Victoria 2 folder.", true);
+			auto const launcher = sibling_executable(L"launch_mercator.exe");
+			if(launcher.empty() || CreateProcessW(launcher.c_str(), nullptr, nullptr, nullptr, FALSE, 0,
+				nullptr, launcher.parent_path().c_str(), &startup_info, &process_info) == 0) {
+				window::emit_error_message("Unable to start launch_mercator.exe. Place it next to Mercator.exe.", true);
 			} else {
 				CloseHandle(process_info.hProcess);
 				CloseHandle(process_info.hThread);

@@ -17,6 +17,15 @@ endif()
 
 target_link_libraries(save_editor PRIVATE AliceCommon)
 
+
+target_sources(save_editor PRIVATE "${PROJECT_SOURCE_DIR}/src/graphics/texture.cpp")
+
+if(WIN32)
+	target_link_libraries(save_editor PRIVATE "${PROJECT_SOURCE_DIR}/libs/LLVM-C.lib")
+	add_custom_command(TARGET save_editor POST_BUILD
+		COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+			"${PROJECT_SOURCE_DIR}/libs/LLVM-C.dll" "$<TARGET_FILE_DIR:save_editor>")
+endif()
 add_dependencies(save_editor GENERATE_PARSERS)
 add_dependencies(save_editor GENERATE_CONTAINER ParserGenerator)
 

@@ -537,7 +537,7 @@ if(ALICE_USE_RUST_LEXER OR ALICE_RUST_DATA_SHADOW OR ALICE_USE_RUST_COUNTRY_LOAD
     set_target_properties(alice_rust_bridge PROPERTIES IMPORTED_LOCATION "${ALICE_RUST_BRIDGE_LIB}")
     add_dependencies(alice_rust_bridge alice_rust_bridge_build)
 
-    set(ALICE_RUST_LINK_TARGETS Alice AliceIncremental)
+    set(ALICE_RUST_LINK_TARGETS Alice AliceIncremental save_editor)
     if(TARGET tests_project)
         list(APPEND ALICE_RUST_LINK_TARGETS tests_project)
     endif()

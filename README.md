@@ -1,5 +1,9 @@
 # Project Alice
 
+This repository is the independent Project Mercator engine fork. See the [recovery handover](docs/CLAUDE_HANDOVER.md), [build instructions](docs/BUILD_INSTRUCTIONS.md), and [isolation report](docs/ISOLATION_REPORT.md) for its local baseline.
+
+The text below records the upstream Project Alice project and its attribution.
+
 Project Alice is a continuation / rewrite of the Open V2 codebase (an open source "retro clone" of Victoria 2).
 
 Join us on [discord](https://discord.gg/QUJExr4mRn) or visit our [documentation pages](https://schombert.github.io/Project-Alice/)
