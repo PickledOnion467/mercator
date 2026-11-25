@@ -197,7 +197,8 @@ struct preview {
 	bool outlines = true;
 	water_style water;
 	std::array<GLuint, 2> map_layers{};
-	GLuint wave_normal = 0, wave_noise = 0;
+	GLuint wave_normal = 0, wave_noise = 0, tree_tint = 0;
+	bool use_tree_tint = true;
 	float wave_time = 0.f;
 	bool show_rivers = true, animate_water = true;
 	preview_map_mode map_mode = preview_map_mode::political;
@@ -232,6 +233,7 @@ struct preview {
 			glDeleteTextures(GLsizei(map_layers.size()), map_layers.data());
 			glDeleteTextures(1, &wave_normal);
 			glDeleteTextures(1, &wave_noise);
+			glDeleteTextures(1, &tree_tint);
 			glDeleteTextures(1, &palette);
 			glDeleteBuffers(1, &elements);
 			glDeleteTextures(1, &raster.textures[0]);
@@ -646,6 +648,7 @@ struct preview {
 			ground_textures[0] = load_world_normals(data.catalog.root / L"map" / L"world_normal.bmp");
 			const auto water_directory = data.catalog.root / L"map" / L"terrain";
 			wave_normal = load_world_normals(water_directory / L"waternormal.bmp", true);
+			tree_tint = load_world_normals(water_directory / L"Tree_tint.bmp");
 			uint32_t noise_width = 0, noise_height = 0;
 			wave_noise = load_preview_dds(water_directory / L"noise-2d.dds", noise_width, noise_height);
 			if(wave_noise) {
@@ -738,7 +741,8 @@ struct preview {
 			models.draw(data.catalog, [&](glm::vec2 p) { return screen(p.x, p.y); }, [&](auto const& path) {
 				uint32_t texture_width = 0, texture_height = 0;
 				return load_preview_dds(path, texture_width, texture_height);
-			}, width, height, height * camera.zoom / raster.size_y, show_vegetation && terrain_mix >= .5f);
+			}, width, height, height * camera.zoom / raster.size_y, show_vegetation && terrain_mix >= .5f,
+				use_tree_tint ? tree_tint : 0);
 		}
 		if((markers || sites) && marker_program) draw_markers();
 		if(captions) labels.draw(data.catalog, [&](glm::vec2 at) { return screen(at.x, at.y); },
@@ -1426,6 +1430,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				if(!view.models.ready(nearest->model))
 					throw std::runtime_error("Local tree variant could not load: " + view.models.error(nearest->model));
 				if(no_tree == with_tree) throw std::runtime_error("Local tree geometry did not change the framebuffer");
+				if(!view.tree_tint) throw std::runtime_error("The installed foliage tint texture did not load");
+				view.use_tree_tint = false;
+				view.draw();
+				tree_region(no_tree);
+				view.use_tree_tint = true;
+				view.draw();
+				if(no_tree == with_tree) throw std::runtime_error("The installed foliage tint did not affect rendered materials");
 				interaction_output.replace_filename(output.stem().wstring() + L"-trees.bmp");
 				view.capture(interaction_output);
 				view.switch_map_mode();

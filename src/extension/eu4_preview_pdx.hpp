@@ -2,11 +2,11 @@
 
 namespace extension {
 namespace {
-struct pdx_vertex { glm::vec3 position, normal; glm::vec2 uv; };
+struct pdx_vertex { glm::vec3 position, normal; glm::vec2 uv, tint_uv; glm::vec4 tangent; };
 struct pdx_part {
 	std::vector<pdx_vertex> vertices;
 	std::vector<uint32_t> triangles;
-	std::string diffuse;
+	std::string diffuse, normal, specular;
 };
 struct pdx_property { char type = 0; std::string_view bytes; };
 
@@ -86,7 +86,10 @@ inline std::string read_pdx_asset(std::filesystem::path const& path, uintmax_t m
 }
 
 inline std::vector<pdx_part> read_pdx_static_mesh(std::string_view asset, bool finest_only = false) {
-	struct attributes { std::string_view positions, normals, uv, triangles, diffuse, shader; unsigned lod = 0; };
+	struct attributes {
+		std::string_view positions, normals, uv, tint_uv, tangents, triangles, diffuse, normal, specular, shader;
+		unsigned lod = 0;
+	};
 	std::vector<attributes> forms;
 	unsigned lod = 0;
 	pdx_binary(asset).read([&](auto const& path) {
@@ -108,10 +111,14 @@ inline std::vector<pdx_part> read_pdx_static_mesh(std::string_view asset, bool f
 			if(key == "p") form.positions = value.bytes;
 			if(key == "n") form.normals = value.bytes;
 			if(key == "u0") form.uv = value.bytes;
+			if(key == "u1") form.tint_uv = value.bytes;
+			if(key == "ta") form.tangents = value.bytes;
 		}
 		if(path.size() == 3 && value.type == 'i' && key == "tri") form.triangles = value.bytes;
 		if(path.size() == 4 && path[3] == "material" && value.type == 's') {
 			if(key == "diff") form.diffuse = value.bytes;
+			if(key == "n") form.normal = value.bytes;
+			if(key == "spec") form.specular = value.bytes;
 			if(key == "shader") form.shader = value.bytes;
 		}
 	});
@@ -124,6 +131,11 @@ inline std::vector<pdx_part> read_pdx_static_mesh(std::string_view asset, bool f
 			throw std::runtime_error("Invalid PDX mesh attribute layout");
 		auto& part = parts.emplace_back();
 		part.diffuse = form.diffuse;
+		part.normal = form.normal;
+		part.specular = form.specular;
+		if((!form.tint_uv.empty() && form.tint_uv.size() != count * 8) ||
+				(!form.tangents.empty() && form.tangents.size() != count * 16))
+			throw std::runtime_error("Invalid PDX auxiliary vertex channels");
 		part.vertices.reserve(count);
 		for(size_t i = 0; i < count; ++i) {
 			const auto vector = [i](std::string_view values) {
@@ -134,7 +146,14 @@ inline std::vector<pdx_part> read_pdx_static_mesh(std::string_view asset, bool f
 			const auto point = vector(form.positions), normal = vector(form.normals);
 			if(!std::isfinite(glm::dot(point, point)) || !std::isfinite(glm::dot(normal, normal)) || !std::isfinite(glm::dot(uv, uv)))
 				throw std::runtime_error("Nonfinite PDX vertex");
-			part.vertices.push_back({point, normal, uv});
+			glm::vec2 tint_uv(.5f);
+			glm::vec4 tangent(0.f);
+			if(!form.tint_uv.empty()) tint_uv = {pdx_binary::real(form.tint_uv, i * 8), pdx_binary::real(form.tint_uv, i * 8 + 4)};
+			if(!form.tangents.empty()) for(unsigned channel = 0; channel < 4; ++channel)
+				tangent[channel] = pdx_binary::real(form.tangents, i * 16 + channel * 4);
+			if(!std::isfinite(glm::dot(tint_uv, tint_uv)) || !std::isfinite(glm::dot(tangent, tangent)))
+				throw std::runtime_error("Nonfinite PDX material input");
+			part.vertices.push_back({point, normal, uv, tint_uv, tangent});
 		}
 		part.triangles.reserve(form.triangles.size() / 4);
 		for(size_t j = 0; j < form.triangles.size(); j += 4) {
