@@ -220,8 +220,12 @@ vec3 water_reflection(vec3 eye, vec3 normal) {
 	return texture(water_reflections, ray).rgb;
 }
 
+#ifdef MERCATOR_SEA_COVERAGE
+vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size, vec3 normal, vec3 cube) {
+#else
 vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 	vec3 normal = water_wave_normal(uv, dx, dy);
+#endif
 	// Blend original color fields at the shoreline. The height field supplies coverage,
 	// so shore pixels reveal the bed color without adding a separate blue glow.
 	float bed_height = textureGrad(bathymetry, uv, dx, dy).r * 255.0;
@@ -246,7 +250,11 @@ vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 	vec3 eye = normalize(view_direction);
 	float incidence = clamp(dot(eye, normal), 0.0, 1.0);
 	float fresnel = .24 + .52 * pow(1.0 - incidence, 4.0);
+#ifdef MERCATOR_SEA_COVERAGE
+	vec3 reflected = reflect_water ? cube : refraction;
+#else
 	vec3 reflected = reflect_water ? water_reflection(eye, normal) : refraction;
+#endif
 #ifdef MERCATOR_WATER_STUDY
 	if(water_study == 4) {
 		refraction = geographic;
@@ -402,9 +410,19 @@ void main() {
 		vec3 tint = seasonal_tint(terrain_color, uv, dx, dy);
 		land = ground_material(uv, dx, dy, size, tint, terrain_lighting);
 	}
+#ifdef MERCATOR_SEA_COVERAGE
+	// Refraction coverage can diverge inside a shoreline quad. Sample the cube while its implicit
+	// derivatives have defined inputs in all lanes, then consume it only for the water material.
+	vec3 normal = water_surface ? water_wave_normal(uv, dx, dy) : vec3(0.0, 1.0, 0.0);
+	vec3 cube = water_surface && reflect_water ? water_reflection(normalize(view_direction), normal) : vec3(0.0);
+#endif
 	if(any(water_corners)) {
 		if(water_surface) {
+#ifdef MERCATOR_SEA_COVERAGE
+			water.material = water_material(uv, dx, dy, size, normal, cube);
+#else
 			water.material = water_material(uv, dx, dy, size);
+#endif
 #ifdef MERCATOR_SEA_COVERAGE
 			if(sea_coverage_available && use_sea_coverage)
 				water.covered_sea = vec4(cover_seabed(water.material, uv, dx, dy), 1.0);

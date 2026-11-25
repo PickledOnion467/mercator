@@ -29,6 +29,23 @@ The revised line improves the mean profile in all four groups. Its center stays 
 
 In the ordinary 1920×1080 suite, 20 of 38 frames changed, all in political or terrain mode below zoom 5.5. Fixed overview political GPU means on the Radeon RX 9070 GRE were 1.386 to 1.581 ms in the Western Pacific and 1.439 to 1.603 ms in the Western Atlantic. Each entry is six warmed draws from one capture session.
 
+## Vanilla political overview borders and coasts
+
+The registered 3440×1440 lobby comparison showed dark international strokes and coastal rims in Mercator. Toggling the stroke pass at the same camera isolated the effect from the political fill, original province IDs, water and rivers. At overview zoom the stock style now uses country and coast opacities of 0.025 and 0.013. The effect tapers into the closer style over 0.72 to 2.4 viewport pixels per map texel and fades during the terrain-mode transition. Selection continues to use its own stroke styles.
+
+Transects cross a transition between painted owners or between land and open sea. The raw province probe and the compact owner table define both classes. Each transect stays in the same class on the respective flanks. Center deficit is the average of two flanks minus the four center pixels in displayed luma levels. A negative value indicates a brighter boundary band. The overlay drop compares the on and off Mercator framebuffer at those same pixels. Native deficits include the full visible scene, so they also reflect coastal lighting and registration differences.
+
+| View | Boundary | Axis | Transects | Native deficit | Prior deficit | Revised deficit | Prior overlay drop | Revised overlay drop |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| East Asia | country | x | 1452 | 3.02 | 32.91 | 3.92 | 33.92 | 2.74 |
+| East Asia | coast | x | 890 | -6.21 | 14.00 | -6.60 | 22.68 | 0.70 |
+| East Asia | country | y | 1567 | 3.95 | 31.47 | 3.29 | 32.24 | 2.46 |
+| East Asia | coast | y | 766 | -9.11 | 18.62 | -5.00 | 26.11 | 0.85 |
+| Caribbean | coast | x | 453 | -13.25 | 7.51 | -8.45 | 17.86 | 0.49 |
+| Caribbean | coast | y | 573 | -9.59 | 7.43 | -7.24 | 15.86 | 0.38 |
+
+The revised deficits move closer to the native reference in all sampled groups. The borders-off frames, terrain frames, label records and all 50 fitted picking records match. Caribbean coastline brightness still differs from the native capture. One warmed six-draw run measured 1.602 to 1.906 ms in East Asia and 2.523 to 1.553 ms in Caribbean on the Radeon RX 9070 GRE.
+
 ## Close international border materials
 
 At close zoom, the vanilla 1444 political lobby showed paired country-colored bands with dark edges around northern Italian states. Internal borders appeared as single thin lines. The installed `gfx/FX/border.shader` identifies diffuse and weighted tint samplers with repeat along the line and clamping across the line.

@@ -1157,7 +1157,7 @@ struct preview {
 		glUniform1f(glGetUniformLocation(active_program, "terrain_mix"), terrain_mix);
 		const float pixels_per_texel = pose.pixels_per_texel;
 		const float contour_mix = std::clamp((pixels_per_texel - 4.f) / 4.f, 0.f, 1.f);
-		const auto stroke = border_style(camera.zoom, terrain_mix, overview_sea_borders && !diagnostic_mode());
+		const auto stroke = border_style(camera.zoom, terrain_mix, pixels_per_texel, overview_sea_borders && !diagnostic_mode());
 		glUniform1f(glGetUniformLocation(active_program, "texels_per_pixel"), 1.f / pixels_per_texel);
 		glUniform1f(glGetUniformLocation(active_program, "contour_mix"), contour_mix);
 		glUniform1i(glGetUniformLocation(active_program, "contour_strokes"), outlines);

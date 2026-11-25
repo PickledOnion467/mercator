@@ -12,7 +12,7 @@ struct preview_border_style {
 	std::array<glm::vec4, preview_border_kinds> ink;
 };
 
-preview_border_style border_style(float zoom, float terrain, bool overview_sea_borders) {
+preview_border_style border_style(float zoom, float terrain, float pixels_per_texel, bool vanilla_overview) {
 	const float scale = std::clamp(.84f + .16f * std::log2(std::max(zoom, 1.f)), .84f, 1.65f);
 	const float internal_visibility = std::clamp((zoom - 1.25f) * .55f, 0.f, 1.f);
 	const float sea_visibility = std::clamp((zoom - 2.5f) * .27f, 0.f, 1.f);
@@ -26,7 +26,11 @@ preview_border_style border_style(float zoom, float terrain, bool overview_sea_b
 		glm::vec4(1.f, .8f, 0.f, .92f),
 		glm::vec4(.96f, .67f, .11f, .78f)}
 	};
-	if(overview_sea_borders) {
+	if(vanilla_overview) {
+		// At overview scale the raster fill carries the edge and the stroke adds only a faint line.
+		const float overview = (1.f - terrain) * (1.f - glm::smoothstep(.72f, 2.4f, pixels_per_texel));
+		style.ink[country_border].a = glm::mix(style.ink[country_border].a, .025f, overview);
+		style.ink[coast_border].a = glm::mix(style.ink[coast_border].a, .013f, overview);
 		const float local = glm::smoothstep(2.5f, 5.5f, zoom);
 		const float close_width = glm::smoothstep(1.25f, 2.5f, zoom);
 		style.radius[sea_border] = glm::mix(1.55f, style.radius[sea_border], close_width);
