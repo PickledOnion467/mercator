@@ -42,6 +42,36 @@ bool label_ink_overlap(preview_label_ink const& a, preview_label_ink const& b) {
 	return true;
 }
 
+struct preview_label_chord {
+	glm::vec2 center;
+	float width;
+};
+
+template<class Owns>
+preview_label_chord trace_label_chord(glm::vec2 center, glm::vec2 axis, float half_limit, Owns owns) {
+	const auto reach = [&](glm::vec2 direction) {
+		constexpr float step = 4.f;
+		float inside = 0.f;
+		while(inside < half_limit) {
+			float limit = std::min(inside + step, half_limit);
+			if(owns(center + direction * limit)) {
+				inside = limit;
+				continue;
+			}
+			while(limit - inside > 1.f) {
+				const float mid = .5f * (inside + limit);
+				if(owns(center + direction * mid)) inside = mid;
+				else limit = mid;
+			}
+			break;
+		}
+		return inside;
+	};
+	if(!owns(center)) return {center, 0.f};
+	const auto backward = reach(-axis), forward = reach(axis);
+	return {center + (.5f * (forward - backward)) * axis, forward + backward};
+}
+
 struct preview_label_record {
 	unsigned country;
 	uint32_t first, last;
@@ -64,7 +94,7 @@ class preview_labels {
 	std::vector<glyph_run> runs;
 	std::vector<unsigned> order;
 	std::vector<sprite> sprites, glyphs;
-	std::vector<preview_label_ink> ink, candidate_ink;
+	std::vector<preview_label_ink> ink, candidate_ink, fitted_ink;
 	std::vector<preview_label_record> placed;
 	std::optional<preview_label_scene> cached;
 	size_t layout_count = 0;
@@ -393,6 +423,7 @@ void main() {
 				return glm::vec2(float(point.x), float(point.y));
 			};
 
+			preview_label_record fitted{};
 			const auto fit = [&](auto sample, float center, float line) {
 				const float unit = line / run.size.cy;
 				if(!owns(sample(center))) return false;
@@ -445,17 +476,36 @@ void main() {
 						for(auto n = previous_record.first; n < previous_record.last; ++n)
 							if(label_ink_overlap(candidate, ink[n])) return false;
 				}
-				const auto index = uint32_t(ink.size());
-				ink.insert(ink.end(), candidate_ink.begin(), candidate_ink.end());
-				placed.push_back({id, index, uint32_t(ink.size()), bounds, line, turn * 57.2957795f});
-				for(size_t i = 0; i < candidate_ink.size(); ++i) {
-					const auto& quad = candidate_ink[i];
+				fitted = {id, 0, 0, bounds, line, turn * 57.2957795f};
+				fitted_ink.swap(candidate_ink);
+				return true;
+			};
+
+			const auto submit = [&] {
+				fitted.first = uint32_t(ink.size());
+				ink.insert(ink.end(), fitted_ink.begin(), fitted_ink.end());
+				fitted.last = uint32_t(ink.size());
+				placed.push_back(fitted);
+				for(size_t i = 0; i < fitted_ink.size(); ++i) {
+					const auto& quad = fitted_ink[i];
 					const auto uv = uses_installed_font() ? glyphs[run.first + i].uv : run.uv;
 					sprites.push_back({{2.f * quad.corner.x / scene.width - 1.f, 1.f - 2.f * quad.corner.y / scene.height,
 						2.f * quad.along.x / scene.width, -2.f * quad.along.y / scene.height},
 						uv, {2.f * quad.down.x / scene.width, -2.f * quad.down.y / scene.height}});
 				}
-				return true;
+			};
+
+			const auto try_wider_chord = [&](glm::vec2 center, glm::vec2 axis) {
+				// Prefer the fitted path unless the alternate baseline makes a visibly larger name.
+				const float minimum = fitted.line_pixels * 1.125f;
+				if(minimum >= maximum_line) return false;
+				const float width_per_line = float(run.size.cx) / run.size.cy;
+				const auto chord = trace_label_chord(center, axis, .5f * maximum_line * width_per_line, owns);
+				const float upper = std::min(maximum_line, .87f * (chord.width - 2.f) / width_per_line);
+				if(upper < minimum) return false;
+				const auto sample = [&](float t) { return chord.center + axis * t; };
+				for(float line : {upper, .5f * (upper + minimum), minimum}) if(fit(sample, 0.f, line)) return true;
+				return false;
 			};
 
 			const auto fit_straight = [&](glm::vec2 center) {
@@ -478,6 +528,30 @@ void main() {
 				std::array<glm::vec2, 32> projected{};
 				std::array<float, 32> arc{};
 				unsigned count = 0;
+				const auto interior = screen_uv(region.interior);
+				const auto submit_region = [&] {
+					if(uses_installed_font() && scene.uniform_scale && scene.displacement == 0.f && count >= 2) {
+						const auto middle = projected[count / 2];
+						const auto direction = projected[count - 1] - projected[0];
+						const bool second_center = glm::distance(interior, middle) >= 12.f;
+						const bool nearly_horizontal = std::abs(direction.y) < .5f * std::abs(direction.x);
+						const auto baseline = fitted_ink.back().at(.5f, .5f) - fitted_ink.front().at(.5f, .5f);
+						const bool steep_baseline = std::abs(baseline.y) > 1.75f * std::abs(baseline.x);
+						// Keep the direction of an established steep label or a prominent angled label.
+						bool horizontal = false;
+						if(!steep_baseline && (nearly_horizontal || fitted.line_pixels < .5f * maximum_line)) {
+							horizontal = try_wider_chord(interior, {1.f, 0.f});
+							if(second_center && try_wider_chord(middle, {1.f, 0.f})) horizontal = true;
+						}
+						if(!horizontal && glm::length(direction) >= 2.f && std::abs(direction.y) >= .25f * std::abs(direction.x)) {
+							auto axis = glm::normalize(direction);
+							if(std::abs(axis.x) > .17f * std::abs(axis.y) ? axis.x < 0.f : axis.y > 0.f) axis = -axis;
+							try_wider_chord(interior, axis);
+							if(second_center) try_wider_chord(middle, axis);
+						}
+					}
+					submit();
+				};
 				const auto fit_curve = [&]() {
 					if(count < 2 || !uses_installed_font()) return false;
 					const auto direction = projected[count - 1] - projected[0];
@@ -510,19 +584,21 @@ void main() {
 				for(const auto uv : nodes) {
 					const auto point = screen_uv(uv);
 					if(!visible(point, 48.f) || (count && std::abs(projected[count - 1].x - point.x) > scene.width * .55f)) {
-						if(fit_curve()) return;
+						if(fit_curve()) { submit_region(); return; }
 						count = 0;
 						if(!visible(point, 48.f)) continue;
 					}
 					if(count && glm::distance(projected[count - 1], point) < .75f) continue;
 					projected[count++] = point;
 				}
-				if(fit_curve() || fit_straight(screen_uv(region.interior))) return;
-				if(count && fit_straight(projected[count / 2])) return;
+				if(fit_curve() || fit_straight(interior) || (count && fit_straight(projected[count / 2]))) {
+					submit_region();
+					return;
+				}
 			}
 			if(!can_fit) return;
-			if(entry.has_label_anchor && fit_straight(screen_uv(entry.label_anchor))) return;
-			if(entry.capital) fit_straight(screen_uv(entry.position));
+			if((entry.has_label_anchor && fit_straight(screen_uv(entry.label_anchor))) ||
+					(entry.capital && fit_straight(screen_uv(entry.position)))) submit();
 		};
 		if(scene.selected && scene.selected < runs.size()) place(scene.selected);
 		for(const auto id : order) if(id != scene.selected) place(id);

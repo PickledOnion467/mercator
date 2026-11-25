@@ -40,6 +40,26 @@ The synthetic OpenGL fixture uses different values at each authored level and a 
 - Label eligibility uses the estimated screen area of each connected land component and the minimum size of the actual font glyphs. Province count no longer gates entry. The area estimate applies when projection scale is uniform. At tilted views, visibility and territorial glyph checks determine the fit. Ownership queries reuse repeated screen samples within one layout. A camera change rebuilds the samples.
 - Submission uses one instanced draw. The instance buffer is regenerated when the camera, viewport, DPI, terrain displacement, projection mode or selected country changes. The import retains compact path and point arrays. Component search buffers are temporary.
 
+## Overview label placement
+
+After the existing placement fits, the untilted flat overview checks straight baselines through the component's interior and the visible route midpoint. It traces the baseline along the owned raster and refines the first sampled edge. Horizontal baselines receive priority for small labels and nearly horizontal routes. Larger angled labels and established steep labels keep the projected direction of the territory when testing a wider baseline. The alternate reserves the same 13% length margin as the curved fit and must grow the label by at least 12.5% to replace the current fit. Each proposed glyph still passes the terrain-aware ownership and collision checks. The renderer submits the chosen placement through the existing instanced draw.
+
+The 3440×1440 East Asia reference uses the archived vanilla 1444 lobby and the same registered Mercator camera as the font study. Native spans and headings are approximate readings of the outer strokes from the reference image. Mercator measurements use the principal axis of pixels darkened by at least 20 luma levels against the labels-off capture. The numbers characterize the overall appearance of each word. They include curvature and raster sampling.
+
+| Label | Native span (px) | Prior span (px) | Revised span (px) | Native heading (°) | Prior heading (°) | Revised heading (°) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mongolia | 108 | 76 | 117 | -9 | -35 | 0 |
+| Korchin | 73 | 53 | 60 | -61 | -65 | -65 |
+| Solon | 80 | 68 | 95 | 6 | 15 | -0 |
+| Nivkh | 47 | 36 | 42 | -2 | -30 | 1 |
+| Orochoni | 81 | 65 | 85 | -50 | -66 | -53 |
+| Ming | 139 | 126 | 126 | -79 | -55 | -55 |
+| Kham | 65 | 46 | 70 | 77 | 64 | 63 |
+
+The two fitted comparisons preserved their country sets, raw coast and province views, and all 50 picking samples. All political framebuffer changes were inside the old or revised label bounds. Fitted manifests also record the geometric ink span and the heading from the first glyph to the last. The fixture checks that the baseline recenters on an asymmetric land strip and stops at water.
+
+Three paired captures alternated build order. Median layout rebuilds measured 4.71 to 5.40 ms in East Asia and 4.77 to 4.75 ms in the Caribbean. The existing label buffer is reused for a stationary camera. Median GPU draw times were 1.605 to 1.582 ms in East Asia and 1.665 to 1.672 ms in the Caribbean, using six warmed frames per run on a Radeon RX 9070 GRE. In the 1920×1080 suite only the four political frames on flat overview cameras changed.
+
 ## Verification and open differences
 
 A qualitative inspection of the installed 1444 political lobby showed black lettering with a soft outline, a wide range of sizes, visibly curved Scandinavian and steppe labels, and rotated lettering in Iberia. Some countries were repeated across separated territory. The native zoom and view were approximate. Mercator retains one label per country and may suppress a word where no tested fit is large enough. The raster probes sample each glyph rectangle. Small unsampled land or water features can fall within it.

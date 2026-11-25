@@ -465,7 +465,7 @@ void capture_reference_views(Preview& view, imported_eu4 const& imported,
 	std::ofstream cameras(directory / "reference-cameras.tsv"), residuals(directory / "reference-landmarks.tsv");
 	std::ofstream labels(directory / "reference-labels.tsv");
 	labels.imbue(std::locale::classic());
-	labels << "view\tcountry\towned_provinces\tlabel_px\tturn_degrees\tx\ty\twidth\theight\n";
+	labels << "view\tcountry\towned_provinces\tlabel_px\tturn_degrees\tx\ty\twidth\theight\tink_span_px\theading_degrees\n";
 	cameras.imbue(std::locale::classic());
 	residuals.imbue(std::locale::classic());
 	cameras << "view\tmap_mode\tscenario_date\twidth\theight\tprojection\tcenter_x\tcenter_y\tzoom\tpitch_degrees\teye_height\tlandmark_count\trms_px\tmax_px\tlabels\tcpu_submit_ms\tgpu_ms\tlabel_layout_ms\n";
@@ -525,9 +525,19 @@ void capture_reference_views(Preview& view, imported_eu4 const& imported,
 			if(view.captions) for(const auto& record : view.labels.records()) {
 				const auto& country = view.data.catalog.countries[record.country];
 				const auto& rect = record.bounds;
+				const auto ink = view.labels.glyph_ink().subspan(record.first, record.last - record.first);
+				const auto travel = ink.back().at(.5f, .5f) - ink.front().at(.5f, .5f);
+				const auto axis = glm::normalize(ink.size() > 1 && glm::length(travel) > 0.f ? travel : ink.front().along);
+				float lo = std::numeric_limits<float>::max(), hi = std::numeric_limits<float>::lowest();
+				for(const auto& letter : ink) for(float u : {0.f, 1.f}) for(float v : {0.f, 1.f}) {
+					const auto position = glm::dot(letter.at(u, v), axis);
+					lo = std::min(lo, position);
+					hi = std::max(hi, position);
+				}
+				const float heading = std::atan2(axis.y, axis.x) * 57.2957795f;
 				labels << reference.name << '\t' << country.tag << '\t' << country.owned << '\t' << record.line_pixels
 					<< '\t' << record.turn_degrees << '\t' << rect.left << '\t' << rect.top
-					<< '\t' << rect.right - rect.left << '\t' << rect.bottom - rect.top << '\n';
+					<< '\t' << rect.right - rect.left << '\t' << rect.bottom - rect.top << '\t' << hi - lo << '\t' << heading << '\n';
 			}
 		}
 		if(study_font && fit.zoom < 8.f) capture_font_sampler_study(view, directory, reference.name, font, timer);

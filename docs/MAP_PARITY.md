@@ -59,6 +59,8 @@ The vanilla overview now allows country names based on territorial screen area a
 
 Vanilla overview typography now uses the installed map-name shader's linear mip blend and minus-one bias. The fitted comparison isolates each setting using the same glyph layout and background. [Glyph atlas sampling](COUNTRY_LABEL_RENDERING.md#glyph-atlas-sampling).
 
+The flat overview now tests longer straight baselines inside the owning territory and preserves the direction of large angled labels. The native comparison measures size and heading for representative East Asian names. [Overview label placement](COUNTRY_LABEL_RENDERING.md#overview-label-placement).
+
 ## Total conversion check
 
 The installed Steam Workshop Anbennar layer overrides the 1444 province raster, definitions, heightmap, normal map, atlases, country history and regional hierarchy. With the pinned SDK, the standalone snapshot resolved 1,464 country tags, 271 regions, 57 superregions, 10 continents and zero unmapped province pixels on its 5632×2048 raster. The engine rendered 6,661 provinces and opened the mod-provided heightmap and atlas. It verified five capital pixels against their historical colors and original IDs (A01/67, A02/113, A03/115, A04/10, A05/138). The hidden build was ready in 2,970 ms in this run. This covered a stock-sized replacement world with a much larger definition set. Elder Scrolls Universalis rendered with a different 4608×2304 raster, 9,709 provinces and mod-provided terrain and water resources. Custom atlas layouts and native launcher playsets still need separate verification.

@@ -3,6 +3,12 @@
 namespace extension {
 namespace {
 void verify_preview_label_paths() {
+	// Offset a horizontal baseline inside a continuous land strip. The offshore island must not extend it.
+	const auto chord = trace_label_chord({50.f, 10.f}, {1.f, 0.f}, 80.f, [](glm::vec2 p) {
+		return (p.x >= 20.f && p.x <= 110.f) || p.x >= 125.f;
+	});
+	if(std::abs(chord.center.x - 65.f) > 1.f || std::abs(chord.width - 90.f) > 1.f)
+		throw std::runtime_error("Territorial label chord crossed water or lost asymmetric clearance");
 	constexpr unsigned width = 168, height = 112;
 	preview_catalog fixture;
 	fixture.countries.resize(3);
