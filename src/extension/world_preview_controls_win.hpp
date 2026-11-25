@@ -11,9 +11,9 @@ enum : int {
 struct preview_controls {
 	HWND combo = nullptr, owner = nullptr, fit = nullptr, fullscreen = nullptr, markers = nullptr, flag = nullptr;
 	HWND play = nullptr, slower = nullptr, faster = nullptr, save = nullptr, load = nullptr;
-	HWND sites = nullptr, map_mode = nullptr;
+	HWND sites = nullptr, map_mode = nullptr, development_icon = nullptr, development_total = nullptr;
 	HFONT font = nullptr;
-	HBITMAP flag_bitmap = nullptr;
+	HBITMAP flag_bitmap = nullptr, development_bitmap = nullptr;
 	UINT dpi = 96;
 	unsigned flag_country = 0;
 	int scale(int logical) const { return MulDiv(logical, int(dpi), 96); }
@@ -21,6 +21,7 @@ struct preview_controls {
 
 	~preview_controls() {
 		if(flag_bitmap) DeleteObject(flag_bitmap);
+		if(development_bitmap) DeleteObject(development_bitmap);
 		if(font) DeleteObject(font);
 	}
 	void create(HWND parent, preview_catalog const& catalog) {
@@ -41,8 +42,10 @@ struct preview_controls {
 		load = make(L"BUTTON", L"Load preview", BS_PUSHBUTTON | WS_TABSTOP, load_preview);
 		sites = make(L"BUTTON", L"Sites", BS_AUTOCHECKBOX | WS_TABSTOP, toggle_sites);
 		map_mode = make(L"BUTTON", L"Terrain", BS_PUSHBUTTON | WS_TABSTOP, toggle_map_mode);
+		development_icon = make(L"STATIC", L"", SS_BITMAP | SS_CENTERIMAGE, 0);
+		development_total = make(L"STATIC", L"", SS_LEFT | SS_CENTERIMAGE, 0);
 		if(!combo || !owner || !fit || !fullscreen || !markers || !flag || !play || !slower || !faster || !save || !load ||
-				!sites || !map_mode)
+				!sites || !map_mode || !development_icon || !development_total)
 			throw std::runtime_error("Cannot create preview controls");
 		SendMessageW(combo, CB_INITSTORAGE, WPARAM(catalog.countries.size()), LPARAM(catalog.countries.size() * 64));
 		for(unsigned i = 1; i < catalog.countries.size(); ++i) {
@@ -61,7 +64,8 @@ struct preview_controls {
 		const auto next = CreateFontW(-scale(15), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
 			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
 		if(!next) return;
-		for(auto handle : {panel, combo, owner, fit, fullscreen, markers, play, slower, faster, save, load, sites, map_mode})
+		for(auto handle : {panel, combo, owner, fit, fullscreen, markers, play, slower, faster, save, load,
+				sites, map_mode, development_total})
 			if(handle) SendMessageW(handle, WM_SETFONT, reinterpret_cast<WPARAM>(next), TRUE);
 		if(font) DeleteObject(font);
 		font = next;
@@ -87,6 +91,8 @@ struct preview_controls {
 		MoveWindow(markers, x, top, scale(84), scale(27), TRUE);
 		MoveWindow(map_mode, x + scale(91), top, scale(94), scale(27), TRUE);
 		MoveWindow(flag, left, top + scale(38), scale(62), scale(62), TRUE);
+		MoveWindow(development_icon, left, top + scale(103), scale(26), scale(26), TRUE);
+		MoveWindow(development_total, left + scale(29), top + scale(103), scale(42), scale(26), TRUE);
 		MoveWindow(panel, left + scale(72), top + scale(36), std::max(1, inner - scale(72)), scale(125), TRUE);
 		int calendar_x = left;
 		for(const auto& [control, logical] : {std::pair{play, 125}, {slower, 68}, {faster, 68}, {save, 105}, {load, 105}, {sites, 70}}) {
@@ -122,7 +128,7 @@ struct preview_controls {
 							width > 0 && height > 0 && width <= 1024 && height <= 1024) {
 						std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(
 							stbi_load_from_memory(buffer.data(), length, &width, &height, &channels, 4), stbi_image_free);
-						if(pixels) image = make_flag(pixels.get(), width, height);
+						if(pixels) image = make_bitmap(pixels.get(), width, height, scale(54), false);
 					}
 				}
 			}
@@ -131,9 +137,21 @@ struct preview_controls {
 		if(flag_bitmap) DeleteObject(flag_bitmap);
 		flag_bitmap = image;
 	}
+	void refresh_development_icon(std::vector<unsigned char> const& rgba, uint32_t width, uint32_t height) {
+		if(!development_icon || rgba.empty()) return;
+		const auto image = make_bitmap(rgba.data(), int(width), int(height), scale(24), true);
+		SendMessageW(development_icon, STM_SETIMAGE, IMAGE_BITMAP, reinterpret_cast<LPARAM>(image));
+		if(development_bitmap) DeleteObject(development_bitmap);
+		development_bitmap = image;
+	}
+	void display_development(preview_catalog const& catalog, uint16_t selected) {
+		const bool show = development_bitmap && selected && catalog.development.at(selected) > 0;
+		ShowWindow(development_icon, show ? SW_SHOWNA : SW_HIDE);
+		ShowWindow(development_total, show ? SW_SHOWNA : SW_HIDE);
+		if(show) SetWindowTextW(development_total, std::to_wstring(catalog.development.at(selected)).c_str());
+	}
 private:
-	HBITMAP make_flag(unsigned char const* pixels, int width, int height) const {
-		const int extent = scale(54);
+	HBITMAP make_bitmap(unsigned char const* pixels, int width, int height, int extent, bool alpha) const {
 		const int w = std::max(1, extent * width / std::max(width, height));
 		const int h = std::max(1, extent * height / std::max(width, height));
 		BITMAPINFO info{};
@@ -146,13 +164,17 @@ private:
 		const auto image = CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &storage, nullptr, 0);
 		if(!image || !storage) return image;
 		const auto stride = (3 * w + 3) & ~3;
+		const auto backdrop = GetSysColor(COLOR_WINDOW);
 		for(int y = 0; y < h; ++y) {
 			auto* dest = static_cast<unsigned char*>(storage) + size_t(y) * stride;
 			for(int x = 0; x < w; ++x) {
 				const auto* src = pixels + 4 * (size_t(y * height / h) * width + x * width / w);
-				*dest++ = src[2];
-				*dest++ = src[1];
-				*dest++ = src[0];
+				const auto sample = [&](unsigned value, unsigned backdrop_channel) {
+					return static_cast<unsigned char>(alpha ? (value * src[3] + backdrop_channel * (255u - src[3]) + 127u) / 255u : value);
+				};
+				*dest++ = sample(src[2], GetBValue(backdrop));
+				*dest++ = sample(src[1], GetGValue(backdrop));
+				*dest++ = sample(src[0], GetRValue(backdrop));
 			}
 		}
 		return image;

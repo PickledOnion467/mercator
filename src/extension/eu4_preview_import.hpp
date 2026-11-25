@@ -2,6 +2,7 @@
 #include "mercator/eu4/scenario.hpp"
 #include "eu4_preview_localization.hpp"
 #include "eu4_preview_sites.hpp"
+#include "eu4_preview_sprites.hpp"
 
 namespace extension {
 // The SDK owns historical and geographic attributes indexed by original ID.
@@ -44,6 +45,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		throw std::runtime_error("Invalid SDK terrain or river raster dimensions");
 
 	catalog.root = directory;
+	catalog.development_sprite = find_development_sprite(files);
 	catalog.countries.resize(sdk.countries.size());
 	const auto names = read_province_names(files, count);
 	read_preview_sites(files, sdk, catalog);
@@ -83,6 +85,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			state.world.province_set_mid_point(p, {float(geo.centroid_x), float(map.height - 1 - geo.centroid_y)});
 			if(owner) state.world.force_create_province_ownership(p, countries[owner]);
 			const auto& source = sdk.provinces[id];
+			catalog.development.push_back(int64_t(source.base_tax) + source.base_production + source.base_manpower);
 			const auto& country = sdk.countries[owner];
 			const auto& terrain = geography.terrains.at(geography.terrain.at(id));
 			const auto& area = geography.areas.at(geography.area.at(id));

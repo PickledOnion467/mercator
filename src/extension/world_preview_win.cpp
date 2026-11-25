@@ -193,6 +193,8 @@ struct preview {
 	preview_labels labels;
 	std::array<GLuint, 3> map_layers{};
 	preview_clock clock;
+	std::vector<unsigned char> development_pixels;
+	uint32_t development_width = 0, development_height = 0;
 	std::filesystem::path preview_save;
 	wchar_t const* calendar_status = L"";
 	RECT windowed{};
@@ -260,6 +262,7 @@ struct preview {
 			EnableWindow(controls.load, !preview_save.empty());
 			const auto owner = data.catalog.owners.at(selected);
 			controls.display_flag(data.catalog, owner ? owner : country);
+			controls.display_development(data.catalog, selected);
 			EnableWindow(controls.owner, owner != 0);
 		}
 		SetWindowTextW(panel, text.c_str());
@@ -281,7 +284,10 @@ struct preview {
 	void set_dpi(UINT dpi) {
 		controls.dpi = dpi ? dpi : 96;
 		controls.set_font(panel);
-		if(!data.synthetic) controls.display_flag(data.catalog, controls.flag_country, true);
+		if(!data.synthetic) {
+			controls.display_flag(data.catalog, controls.flag_country, true);
+			controls.refresh_development_icon(development_pixels, development_width, development_height);
+		}
 		resize_client();
 	}
 	void toggle_fullscreen() {
@@ -425,16 +431,19 @@ struct preview {
 		update_label();
 	}
 
-	GLuint load_map_dds(wchar_t const* name) {
-		const auto path = data.catalog.root / L"map" / L"terrain" / name;
+	GLuint load_preview_dds(std::filesystem::path const& path, uint32_t& texture_width, uint32_t& texture_height) {
+		if(path.empty()) return 0;
 		std::error_code error;
 		const auto size = std::filesystem::file_size(path, error);
 		if(error || size < 128 || size > 64 * 1024 * 1024) return 0;
 		std::vector<unsigned char> bytes(static_cast<size_t>(size));
 		std::ifstream input(path, std::ios::binary);
 		if(!input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()))) return 0;
+		return ogl::SOIL_direct_load_DDS_from_memory(bytes.data(), uint32_t(bytes.size()), texture_width, texture_height, 0);
+	}
+	GLuint load_map_dds(wchar_t const* name) {
 		uint32_t texture_width = 0, texture_height = 0;
-		const auto texture = ogl::SOIL_direct_load_DDS_from_memory(bytes.data(), uint32_t(bytes.size()), texture_width, texture_height, 0);
+		const auto texture = load_preview_dds(data.catalog.root / L"map" / L"terrain" / name, texture_width, texture_height);
 		if(texture) ogl::set_gltex_parameters(texture, GL_TEXTURE_2D, GL_LINEAR, GL_CLAMP_TO_EDGE);
 		return texture;
 	}
@@ -479,6 +488,17 @@ struct preview {
 			glVertexAttribDivisor(0, 1);
 			marker_points.reserve(data.catalog.countries.size() + data.catalog.sites.size());
 			captions_loaded = labels.initialize(data.catalog);
+			const auto icon = load_preview_dds(data.catalog.development_sprite, development_width, development_height);
+			if(icon) {
+				if(development_width && development_height && development_width <= 128 && development_height <= 128) {
+					// The DDS helper retains CPU pixels for compressed formats. Read the uploaded sprite for the native control.
+					development_pixels.resize(size_t(development_width) * development_height * 4);
+					glBindTexture(GL_TEXTURE_2D, icon);
+					glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, development_pixels.data());
+					controls.refresh_development_icon(development_pixels, development_width, development_height);
+				}
+				glDeleteTextures(1, &icon);
+			}
 			if(river_pixels) {
 				map_layers[0] = load_map_dds(L"colormap_summer.dds");
 				map_layers[1] = load_map_dds(L"colormap_water.dds");
@@ -617,7 +637,8 @@ struct preview {
 		FillRect(dc, &extent, GetSysColorBrush(COLOR_WINDOW));
 		for(const auto handle : {controls.combo, controls.owner, controls.fit, controls.fullscreen, controls.markers,
 				controls.flag, panel, controls.play, controls.slower, controls.faster, controls.save, controls.load,
-				controls.sites, controls.map_mode}) {
+				controls.sites, controls.map_mode, controls.development_icon, controls.development_total}) {
+			if(!(GetWindowLongPtrW(handle, GWL_STYLE) & WS_VISIBLE)) continue;
 			RECT bounds{};
 			GetWindowRect(handle, &bounds);
 			MapWindowPoints(HWND_DESKTOP, hwnd, reinterpret_cast<POINT*>(&bounds), 2);
@@ -625,6 +646,21 @@ struct preview {
 			IntersectClipRect(dc, bounds.left, bounds.top - height, bounds.right, bounds.bottom - height);
 			SetViewportOrgEx(dc, bounds.left, bounds.top - height, nullptr);
 			SendMessageW(handle, WM_PRINT, reinterpret_cast<WPARAM>(dc), PRF_NONCLIENT | PRF_CLIENT | PRF_ERASEBKGND);
+			if(handle == controls.combo) {
+				const auto row = SendMessageW(handle, CB_GETCURSEL, 0, 0);
+				const auto length = SendMessageW(handle, CB_GETLBTEXTLEN, WPARAM(row), 0);
+				if(row != CB_ERR && length > 0 && length < 256) {
+					wchar_t label[256]{};
+					SendMessageW(handle, CB_GETLBTEXT, WPARAM(row), reinterpret_cast<LPARAM>(label));
+					RECT field{controls.scale(6), 2, bounds.right - bounds.left - controls.scale(23),
+						bounds.bottom - bounds.top - 2};
+					FillRect(dc, &field, GetSysColorBrush(COLOR_WINDOW));
+					SelectObject(dc, controls.font);
+					SetBkMode(dc, TRANSPARENT);
+					SetTextColor(dc, GetSysColor(COLOR_WINDOWTEXT));
+					DrawTextW(dc, label, int(length), &field, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
+				}
+			}
 			RestoreDC(dc, saved);
 		}
 		GdiFlush();
@@ -691,7 +727,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		}
 		break;
 	case WM_CLOSE: view->exit = true; return 0;
-	case WM_LBUTTONUP: view->select(x, y); return 0;
+	case WM_LBUTTONUP: view->select(x, y); SetFocus(hwnd); return 0;
 	case WM_MBUTTONDOWN:
 		view->dragging = true; view->last = {x, y}; SetCapture(hwnd); return 0;
 	case WM_MBUTTONUP:
@@ -897,10 +933,21 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					reinterpret_cast<LPARAM>(view.controls.combo));
 				const auto paris = imported->source_to_map.at(183);
 				auto const& french = data.catalog.countries.at(france);
+				const auto current_row = SendMessageW(view.controls.combo, CB_GETCURSEL, 0, 0);
+				if(current_row == CB_ERR || SendMessageW(view.controls.combo, CB_GETITEMDATA, WPARAM(current_row), 0) != LRESULT(france))
+					throw std::runtime_error("The native country selector row does not match France");
 				if(view.country != france || state.local_player_nation != french.nation || view.selected != paris ||
 						french.label.find(L"France") == std::wstring::npos || data.catalog.names.at(paris) != L"Paris")
 					throw std::runtime_error("EU4 country selector did not focus the localized French capital");
 				BITMAP flag{};
+				wchar_t development[16]{};
+				GetWindowTextW(view.controls.development_total, development, int(std::size(development)));
+				if(data.catalog.development_sprite.empty())
+					throw std::runtime_error("EU4 development control did not resolve its local DDS");
+				if(!view.controls.development_bitmap)
+					throw std::runtime_error("EU4 native interface did not load the development DDS bitmap");
+				if(std::wstring_view(development) != std::to_wstring(data.catalog.development.at(paris)))
+					throw std::runtime_error("EU4 native interface displayed the wrong development total");
 				const auto check_flag = [&]() {
 					if(!view.controls.flag_bitmap || !SendMessageW(view.controls.flag, STM_GETIMAGE, IMAGE_BITMAP, 0) ||
 							GetObjectW(view.controls.flag_bitmap, sizeof(flag), &flag) != sizeof(flag))
@@ -947,7 +994,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					for(HWND control : {view.controls.combo, view.controls.owner, view.controls.fit,
 							view.controls.fullscreen, view.controls.markers, view.controls.flag, view.controls.play,
 							view.controls.slower, view.controls.faster, view.controls.save, view.controls.load,
-							view.controls.sites, view.controls.map_mode, view.panel}) {
+							view.controls.sites, view.controls.map_mode, view.controls.development_icon,
+							view.controls.development_total, view.panel}) {
 						RECT bounds{};
 						GetWindowRect(control, &bounds);
 						MapWindowPoints(HWND_DESKTOP, view.hwnd, reinterpret_cast<POINT*>(&bounds), 2);
@@ -1083,7 +1131,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_mode,country_labels,calendar,preview_save,city_port_fort\n" :
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_mode,country_labels,calendar,preview_save,city_port_fort,development_sprite\n" :
 				"passed=dimensions,orientation,colors,pan,zoom,picking,calendar,save_roundtrip\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()

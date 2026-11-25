@@ -18,10 +18,11 @@ struct preview_site {
 	preview_site_type type;
 };
 struct preview_catalog {
-	std::filesystem::path root;
+	std::filesystem::path root, development_sprite;
 	std::vector<preview_country> countries{1};
 	std::vector<unsigned> owners{0};
 	std::vector<std::wstring> names{L""};
+	std::vector<int64_t> development{0};
 	std::vector<preview_site> sites;
 };
 }
