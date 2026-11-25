@@ -39,7 +39,7 @@ public:
 		LONG x = padding, y = padding;
 		for(unsigned i = 1; i < catalog.countries.size(); ++i) {
 			auto const& entry = catalog.countries[i];
-			if(!entry.capital || entry.name.empty()) continue;
+			if((!entry.capital && !entry.has_label_anchor) || entry.name.empty()) continue;
 			auto& run = runs[i];
 			if(!GetTextExtentPoint32W(dc, entry.name.c_str(), int(entry.name.size()), &run.size) ||
 					run.size.cx + 2 * padding >= atlas_width || run.size.cy > line_height)
@@ -145,18 +145,33 @@ void main() {
 		const auto place = [&](unsigned id) {
 			auto const& run = runs[id];
 			if(run.uv == glm::vec4{}) return;
-			const auto position = screen(catalog.countries[id].position);
-			const auto w = MulDiv(run.size.cx, scale, 24), h = MulDiv(run.size.cy, scale, 24);
-			const RECT box{position.x - w / 2, position.y + scale / 2 + 3,
-				position.x - w / 2 + w, position.y + scale / 2 + 3 + h};
-			if(position.x < 0 || box.left < 0 || box.right > width || box.top < 0 || box.bottom > height) return;
-			if(std::any_of(occupied.begin(), occupied.end(), [&](RECT const& previous) {
-				return box.left < previous.right + 6 && box.right + 6 > previous.left &&
-					box.top < previous.bottom + 2 && box.bottom + 2 > previous.top;
-			})) return;
-			occupied.push_back(box);
-			sprites.push_back({{2.f * box.left / width - 1.f, 1.f - 2.f * box.top / height,
-				2.f * box.right / width - 1.f, 1.f - 2.f * box.bottom / height}, run.uv});
+			auto const& entry = catalog.countries[id];
+			const int font = MulDiv(scale, int(std::clamp(91.f + 7.f * std::log2(std::max(zoom, 1.f)), 91.f, 133.f)), 100);
+			const auto w = MulDiv(run.size.cx, font, 24), h = MulDiv(run.size.cy, font, 24);
+			const auto locators = [&](glm::vec2 location, bool capital) {
+				const auto at = screen(location);
+				if(at.x < 0 || at.x >= width || at.y < 0 || at.y >= height) return false;
+				const auto gap = capital ? font / 2 + 4 : 2;
+				const std::array<POINT, 4> anchors{{{at.x - w / 2, at.y + gap}, {at.x - w / 2, at.y - gap - h},
+					{at.x + gap, at.y - h / 2}, {at.x - gap - w, at.y - h / 2}}};
+				for(const auto origin : anchors) {
+					const RECT box{origin.x, origin.y, origin.x + w, origin.y + h};
+					if(box.left < 0 || box.right > width || box.top < 0 || box.bottom > height) continue;
+					if(std::any_of(occupied.begin(), occupied.end(), [&](RECT const& previous) {
+						return box.left < previous.right + 6 && box.right + 6 > previous.left &&
+							box.top < previous.bottom + 2 && box.bottom + 2 > previous.top;
+					})) continue;
+					occupied.push_back(box);
+					sprites.push_back({{2.f * box.left / width - 1.f, 1.f - 2.f * box.top / height,
+						2.f * box.right / width - 1.f, 1.f - 2.f * box.bottom / height}, run.uv});
+					return true;
+				}
+				return false;
+			};
+			const bool capital_first = entry.capital && (id == selected || zoom >= 5.5f || !entry.has_label_anchor);
+			if(capital_first && locators(entry.position, true)) return;
+			if(entry.has_label_anchor && locators(entry.label_anchor, false)) return;
+			if(!capital_first && entry.capital) locators(entry.position, true);
 		};
 		if(selected) place(selected);
 		const unsigned minimum = zoom < 1.5f ? 22 : zoom < 3.f ? 10 : zoom < 6.f ? 4 : 1;

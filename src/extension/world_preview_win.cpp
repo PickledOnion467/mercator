@@ -61,6 +61,8 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_clock.hpp"
 #include "world_preview_controls_win.hpp"
 #include "world_preview_labels_win.hpp"
+#include "world_preview_boundaries.hpp"
+#include "world_preview_map_glsl.hpp"
 #ifdef MERCATOR_EU4_PREVIEW
 #include "eu4_preview_import.hpp"
 #endif
@@ -91,6 +93,7 @@ bool load_fixture(sys::state& state, void* context) {
 		const auto owner = i % 2 == 0 ? red : green;
 		if(i != 5) state.world.force_create_province_ownership(p, owner);
 		data.colors.push_back(i == 5 ? ocean : state.world.nation_get_color(owner));
+		data.catalog.owners.push_back(i == 5 ? 0u : 1u + i % 2);
 		data.info.push_back(L"Synthetic province " + std::to_wstring(i + 1) +
 			(i == 5 ? L" | water" : i % 2 == 0 ? L" | Ember" : L" | Cedar"));
 	}
@@ -103,50 +106,33 @@ bool load_fixture(sys::state& state, void* context) {
 	return true;
 }
 
-constexpr char fragment[] = R"GLSL(
-in vec2 tex_coord;
-out vec4 frag_color;
-uniform sampler2D province_raster;
-uniform sampler2D political_palette;
-uniform int selected;
-uniform int terrain_mode;
-uniform int first_water;
-uniform sampler2D terrain_color;
-uniform sampler2D water_color;
-uniform usampler2D rivers;
-uniform float zoom;
-int read_id(ivec2 p, ivec2 size) {
-	p.x = (p.x + size.x) % size.x;
-	p.y = clamp(p.y, 0, size.y - 1);
-	ivec2 id_bytes = ivec2(round(texelFetch(province_raster, p, 0).rg * 255.0));
-	return id_bytes.x + 256 * id_bytes.y;
-}
-vec4 read_color(int id) {
-	return texelFetch(political_palette, ivec2(id % 256, id / 256), 0);
-}
-void main() {
-	ivec2 size = textureSize(province_raster, 0);
-	ivec2 p = clamp(ivec2(vec2(tex_coord.x, 1.0 - tex_coord.y) * vec2(size)), ivec2(0), size - 1);
-	int id = read_id(p, size);
-	vec4 fill = read_color(id);
-	int right = read_id(p + ivec2(1, 0), size);
-	int below = read_id(p + ivec2(0, 1), size);
-	bool political_edge = any(notEqual(fill.rgb, read_color(right).rgb)) || any(notEqual(fill.rgb, read_color(below).rgb));
-	if (terrain_mode != 0 && id != 0) {
-		vec2 uv = vec2(tex_coord.x, 1.0 - tex_coord.y);
-		bool water = first_water > 0 && id >= first_water;
-		fill.rgb = mix(fill.rgb, water ? texture(water_color, uv).rgb : texture(terrain_color, uv).rgb, 0.88);
-		uint river = texelFetch(rivers, p, 0).r;
-		if (!water && river <= 11u)
-			fill.rgb = mix(fill.rgb, vec3(0.28, 0.62, 0.79), 0.8);
+struct water_style {
+	glm::vec3 color{44.f / 255.f, 83.f / 255.f, 113.f / 255.f};
+	float shade = .72f;
+};
+water_style preview_water_style() {
+	water_style style;
+	const auto setting = [](char const* key) {
+		char* raw = nullptr;
+		size_t size = 0;
+		const auto result = _dupenv_s(&raw, &size, key);
+		std::unique_ptr<char, decltype(&std::free)> text(raw, std::free);
+		return result == 0 && text ? std::string(text.get(), size - 1) : std::string{};
+	};
+	const auto tint = setting("MERCATOR_WATER_COLOR");
+	if(tint.size() == 7 && tint.front() == '#') {
+		uint32_t color = 0;
+		const auto [last, ec] = std::from_chars(tint.data() + 1, tint.data() + tint.size(), color, 16);
+		if(ec == std::errc{} && last == tint.data() + tint.size())
+			style.color = glm::vec3((color >> 16) & 255u, (color >> 8) & 255u, color & 255u) / 255.f;
 	}
-	if ((terrain_mode == 0 && political_edge) || (zoom > 2.0 && (id != right || id != below)))
-		fill.rgb *= terrain_mode == 0 ? 0.64 : 0.84;
-	if (id != 0 && id == selected)
-		fill.rgb = mix(fill.rgb, vec3(1.0), 0.36);
-	frag_color = fill;
+	const auto shading = setting("MERCATOR_WATER_SHADE");
+	float shade = 0;
+	const auto [last, ec] = std::from_chars(shading.data(), shading.data() + shading.size(), shade);
+	if(ec == std::errc{} && last == shading.data() + shading.size() && shade >= 0.f && shade <= 1.f)
+		style.shade = shade;
+	return style;
 }
-)GLSL";
 
 constexpr char marker_vertex[] = R"GLSL(
 layout(location=0) in vec3 point;
@@ -171,12 +157,14 @@ void main() {
 	float edge = length(delta);
 	if(emphasized == 3.0) edge = delta.x + delta.y;
 	if(emphasized == 4.0) edge = max(delta.x, delta.y);
-	if(edge > 0.49) discard;
+	float coverage = 1.0 - smoothstep(.40, .50, edge);
+	if(coverage <= 0.0) discard;
 	vec3 fill = mix(vec3(0.96, 0.94, 0.84), vec3(1.0, 0.74, 0.26), min(emphasized, 1.0));
 	if(emphasized == 2.0) fill = vec3(0.83, 0.82, 0.70);
 	if(emphasized == 3.0) fill = vec3(0.20, 0.82, 0.96);
 	if(emphasized == 4.0) fill = vec3(0.96, 0.46, 0.24);
-	frag_color = vec4(edge > 0.33 ? vec3(0.11,0.13,0.16) : fill, 1.0);
+	vec3 outline = vec3(.12, .14, .16);
+	frag_color = vec4(mix(fill, outline, smoothstep(.30, .41, edge)), coverage);
 }
 )GLSL";
 
@@ -191,6 +179,10 @@ struct preview {
 	bool markers = false, fullscreen = false, terrain = false, captions = false;
 	bool captions_loaded = false, sites = false;
 	preview_labels labels;
+	preview_boundaries boundaries;
+	float terrain_mix = 0.f;
+	bool outlines = true;
+	water_style water;
 	std::array<GLuint, 3> map_layers{};
 	preview_clock clock;
 	std::vector<unsigned char> development_pixels;
@@ -212,6 +204,7 @@ struct preview {
 			glDeleteProgram(program);
 			glDeleteProgram(marker_program);
 			labels.release();
+			boundaries.release();
 			glDeleteVertexArrays(1, &marker_vao);
 			glDeleteBuffers(1, &marker_vbo);
 			glDeleteTextures(GLsizei(map_layers.size()), map_layers.data());
@@ -243,7 +236,8 @@ struct preview {
 			const auto& entry = data.catalog.countries.at(country);
 			text += L" | F11: fullscreen";
 			if(map_layers[2]) text += terrain ? L" | M: political" : L" | M: terrain";
-			if(captions_loaded) text += L" | N: country names";
+			if(captions_loaded) text += L" | N: names";
+			text += L" | B: borders";
 			if(sites) text += state.map_state.zoom < 6.f ? L" | Zoom in to see sites" : L" | Sites: city, port, fort";
 			SetWindowTextW(controls.map_mode, terrain ? L"Political" : L"Terrain");
 			EnableWindow(controls.map_mode, map_layers[2] != 0);
@@ -364,6 +358,10 @@ struct preview {
 		terrain = !terrain;
 		update_label();
 	}
+	void advance_visuals(preview_clock::duration delta) {
+		const float progress = float(delta.count()) / 180000.f;
+		terrain_mix = std::clamp(terrain_mix + (terrain ? progress : -progress), 0.f, 1.f);
+	}
 	void use_calendar() {
 		clock.pause(clock.running);
 		calendar_status = L"";
@@ -456,7 +454,7 @@ struct preview {
 		auto shader = simple_fs::open_file(root, NATIVE("assets/shaders/glsl/map_v.glsl"));
 		if(!shader) throw std::runtime_error("Missing Alice assets/shaders/glsl/map_v.glsl");
 		const auto code = simple_fs::view_contents(*shader);
-		program = ogl::create_program(std::string_view(code.data, code.file_size), fragment);
+		program = ogl::create_program(std::string_view(code.data, code.file_size), preview_map_fragment);
 		auto& raster = state.map_state.map_data;
 		glGenVertexArrays(map::display_data::vo_count, raster.vao_array);
 		glGenBuffers(map::display_data::vo_count, raster.vbo_array);
@@ -477,6 +475,8 @@ struct preview {
 		glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 256, 256);
 		ogl::set_gltex_parameters(palette, GL_TEXTURE_2D, GL_NEAREST, GL_CLAMP_TO_EDGE);
 		raster.gen_prov_color_texture(palette, data.colors);
+		boundaries.initialize(raster.province_id_map, raster.size_x, raster.size_y, data.catalog.owners,
+			province::to_map_id(state.province_definitions.first_sea_province));
 		if(!data.synthetic) {
 			marker_program = ogl::create_program(marker_vertex, marker_fragment);
 			glGenVertexArrays(1, &marker_vao);
@@ -503,13 +503,22 @@ struct preview {
 				map_layers[0] = load_map_dds(L"colormap_summer.dds");
 				map_layers[1] = load_map_dds(L"colormap_water.dds");
 				if(map_layers[0] && map_layers[1]) {
+					std::vector<unsigned char> coverage(river_pixels->size());
+					std::transform(river_pixels->begin(), river_pixels->end(), coverage.begin(), [](unsigned index) {
+						if(index > 11) return static_cast<unsigned char>(0);
+						return static_cast<unsigned char>(index < 3 ? 170u : 182u + (index - 3u) * 9u);
+					});
 					glGenTextures(1, &map_layers[2]);
 					glBindTexture(GL_TEXTURE_2D, map_layers[2]);
 					glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-					glTexImage2D(GL_TEXTURE_2D, 0, GL_R8UI, GLsizei(raster.size_x), GLsizei(raster.size_y), 0,
-						GL_RED_INTEGER, GL_UNSIGNED_BYTE, river_pixels->data());
+					glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, GLsizei(raster.size_x), GLsizei(raster.size_y), 0,
+						GL_RED, GL_UNSIGNED_BYTE, coverage.data());
 					glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-					ogl::set_gltex_parameters(map_layers[2], GL_TEXTURE_2D, GL_NEAREST, GL_CLAMP_TO_EDGE);
+					glGenerateMipmap(GL_TEXTURE_2D);
+					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 				}
 			}
 		}
@@ -530,7 +539,10 @@ struct preview {
 		glUniform1ui(glGetUniformLocation(program, "subroutines_index"), unsigned(map::map_view::flat));
 		glUniform1i(glGetUniformLocation(program, "external_flat"), 1);
 		glUniform1i(glGetUniformLocation(program, "selected"), selected);
-		glUniform1i(glGetUniformLocation(program, "terrain_mode"), terrain);
+		glUniform1f(glGetUniformLocation(program, "terrain_mix"), terrain_mix);
+		glUniform1f(glGetUniformLocation(program, "texels_per_pixel"), float(raster.size_y) / (height * camera.zoom));
+		glUniform3fv(glGetUniformLocation(program, "water_tint"), 1, &water.color.x);
+		glUniform1f(glGetUniformLocation(program, "water_shade"), water.shade);
 		glUniform1i(glGetUniformLocation(program, "first_water"), province::to_map_id(state.province_definitions.first_sea_province));
 		constexpr std::array names{"terrain_color", "water_color", "rivers"};
 		for(unsigned layer = 0; layer < map_layers.size(); ++layer) {
@@ -553,6 +565,7 @@ struct preview {
 			glDrawElements(GL_TRIANGLE_STRIP, GLsizei(raster.map_indices.size() - 1), GL_UNSIGNED_SHORT, nullptr);
 		}
 		glDisable(GL_PRIMITIVE_RESTART);
+		if(outlines) boundaries.draw(camera.pos, camera.zoom, raster.size_x, raster.size_y, width, height, terrain_mix);
 		if((markers || sites) && marker_program) draw_markers();
 		if(captions) labels.draw(data.catalog, [&](glm::vec2 at) { return screen(at.x, at.y); },
 			width, height, controls.scale(14), camera.zoom, country);
@@ -581,7 +594,10 @@ struct preview {
 		glBindVertexArray(marker_vao);
 		glBindBuffer(GL_ARRAY_BUFFER, marker_vbo);
 		glBufferData(GL_ARRAY_BUFFER, marker_points.size() * sizeof(glm::vec3), marker_points.data(), GL_STREAM_DRAW);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 		glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, GLsizei(marker_points.size()));
+		glDisable(GL_BLEND);
 	}
 	POINT screen(float x, float y) const {
 		const auto& camera = state.map_state;
@@ -761,6 +777,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 			break;
 		case VK_OEM_MINUS: case VK_SUBTRACT: if(!view->data.synthetic) view->change_speed(-1); break;
 		case VK_OEM_PLUS: case VK_ADD: if(!view->data.synthetic) view->change_speed(1); break;
+		case 'B': view->outlines = !view->outlines; break;
 		case 'N': if(view->captions_loaded) view->captions = !view->captions; break;
 		case 'M': view->switch_map_mode(); break;
 		case 'S': if(view->data.synthetic) view->remember(); else view->save_preview_state(); break;
@@ -799,6 +816,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		simple_fs::add_root(state.common_fs, argv[2]);
 
 		preview view{state, data};
+		if(eu4 && !verify) view.water = preview_water_style();
 		wchar_t* configured_data = nullptr;
 		size_t configured_size = 0;
 		if(eu4 && _wdupenv_s(&configured_data, &configured_size, L"MERCATOR_DATA_DIR") == 0 && configured_data) {
@@ -850,6 +868,16 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			for(unsigned i = 0; i < 6; ++i)
 				view.check((float(i % 3) + .5f) / 3.f, (float(i / 3) + .5f) / 2.f, uint16_t(i + 1));
 			view.capture(output);
+			const auto edge = view.screen(43.f / 129.f, .25f);
+			std::array<unsigned char, 36> on{}, off{};
+			glReadPixels(edge.x - 4, view.dock() + view.height - 1 - edge.y, 9, 1, GL_RGBA, GL_UNSIGNED_BYTE, on.data());
+			SendMessageW(view.hwnd, WM_KEYDOWN, 'B', 0);
+			view.draw();
+			glReadPixels(edge.x - 4, view.dock() + view.height - 1 - edge.y, 9, 1, GL_RGBA, GL_UNSIGNED_BYTE, off.data());
+			if(on == off || on.front() != off.front() || on[32] != off[32] ||
+					view.pick(edge.x - 3, edge.y) != 1 || view.pick(edge.x + 3, edge.y) != 2)
+				throw std::runtime_error("Synthetic boundary compositing or raster picking failed");
+			SendMessageW(view.hwnd, WM_KEYDOWN, 'B', 0);
 			view.pan(.11f, 0);
 			view.zoom(1.22f);
 			view.draw();
@@ -920,7 +948,18 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								raster.province_id_map[offset + raster.size_x] != compact) continue;
 						if(province::from_map_id(compact).index() < state.province_definitions.first_sea_province.index())
 							throw std::runtime_error("EU4 water classification mismatch");
-						sample(original, (x + .5f) / raster.size_x, (y + .5f) / raster.size_y);
+						const glm::vec2 sample_point{(x + .5f) / raster.size_x, (y + .5f) / raster.size_y};
+						sample(original, sample_point.x, sample_point.y);
+						const auto ocean_point = view.screen(sample_point.x, sample_point.y);
+						const auto previous_water = view.water;
+						view.water.color = {.2f, .36f, .54f};
+						view.draw();
+						std::array<unsigned char, 4> tinted{};
+						glReadPixels(ocean_point.x, view.dock() + view.height - 1 - ocean_point.y, 1, 1,
+							GL_RGBA, GL_UNSIGNED_BYTE, tinted.data());
+						if(rgb(tinted[0], tinted[1], tinted[2]) == ocean || view.pick(ocean_point.x, ocean_point.y) != compact)
+							throw std::runtime_error("Configurable rendering did not tint the ocean independently of its province ID");
+						view.water = previous_water;
 						tested_sea = true;
 						break;
 					}
@@ -1053,7 +1092,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.markers = false;
 				view.selected = 0;
 				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(toggle_map_mode, BN_CLICKED), 0);
-				if(!view.terrain) throw std::runtime_error("Installed EU4 terrain textures could not be enabled");
+				if(!view.terrain || view.terrain_mix != 0.f)
+					throw std::runtime_error("Installed EU4 terrain textures could not be enabled");
+				view.advance_visuals(std::chrono::milliseconds(90));
+				if(std::abs(view.terrain_mix - .5f) > .001f) throw std::runtime_error("Terrain transition advanced at the wrong rate");
+				view.advance_visuals(std::chrono::milliseconds(90));
 				view.draw();
 				std::array<unsigned char, 4> terrain_pixel{};
 				glReadPixels(capital_pixel.x, view.dock() + view.height - 1 - capital_pixel.y, 1, 1, GL_RGBA,
@@ -1063,7 +1106,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				interaction_output.replace_filename(output.stem().wstring() + L"-terrain.bmp");
 				view.capture(interaction_output);
 				SendMessageW(view.hwnd, WM_KEYDOWN, 'M', 0);
-				if(view.terrain) throw std::runtime_error("EU4 political map did not restore");
+				view.advance_visuals(std::chrono::milliseconds(180));
+				if(view.terrain || view.terrain_mix != 0.f) throw std::runtime_error("EU4 political map did not restore");
 
 				const auto find_site = [&](unsigned id, preview_site_type type) {
 					const auto it = std::find_if(data.catalog.sites.begin(), data.catalog.sites.end(),
@@ -1131,8 +1175,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_mode,country_labels,calendar,preview_save,city_port_fort,development_sprite\n" :
-				"passed=dimensions,orientation,colors,pan,zoom,picking,calendar,save_roundtrip\n")
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite\n" :
+				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,calendar,save_roundtrip\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()
 				<< "\nms_world_import=" << std::chrono::duration<double, std::milli>(world_ready - began).count() << '\n'
@@ -1152,8 +1196,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				DispatchMessageW(&message);
 			}
 			const auto now = std::chrono::steady_clock::now();
-			if(eu4) view.update_calendar(std::min(std::chrono::duration_cast<preview_clock::duration>(now - previous_frame),
-				preview_clock::duration(std::chrono::milliseconds(250))));
+			if(eu4) {
+				const auto delta = std::min(std::chrono::duration_cast<preview_clock::duration>(now - previous_frame),
+					preview_clock::duration(std::chrono::milliseconds(250)));
+				view.update_calendar(delta);
+				view.advance_visuals(delta);
+			}
 			previous_frame = now;
 			if(!IsIconic(view.hwnd)) {
 				view.draw();

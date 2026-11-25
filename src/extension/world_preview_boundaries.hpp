@@ -1,0 +1,180 @@
+#pragma once
+
+namespace extension {
+namespace {
+class preview_boundaries {
+	enum : unsigned { sea, province_line, nation_line, coast, kinds };
+	static constexpr unsigned tile_size = 128;
+	struct point { uint16_t x, y; };
+	struct segment { point a, b; };
+	struct range { GLuint first, count; };
+	struct tile {
+		unsigned x, y;
+		std::array<range, kinds> lines{};
+	};
+	struct draw_call { GLuint count, instances, first, base; };
+	std::vector<tile> tiles;
+	std::vector<draw_call> draw_calls;
+	std::array<GLuint, kinds> vaos{}, vbos{};
+	GLuint program = 0, indirect = 0;
+	GLint transform_loc = -1, viewport_loc = -1, color_loc = -1, width_loc = -1;
+
+public:
+	void release() {
+		glDeleteProgram(program);
+		glDeleteBuffers(1, &indirect);
+		glDeleteBuffers(GLsizei(vbos.size()), vbos.data());
+		glDeleteVertexArrays(GLsizei(vaos.size()), vaos.data());
+	}
+
+	void initialize(std::vector<uint16_t> const& raster, unsigned width, unsigned height,
+			std::vector<unsigned> const& owners, unsigned first_water) {
+		if(width >= UINT16_MAX / 2 || height >= UINT16_MAX / 2)
+			throw std::runtime_error("Preview boundary coordinates exceed the supported raster size");
+		using batches = std::array<std::vector<segment>, kinds>;
+		batches lines;
+		const auto water = [&](unsigned id) { return id && first_water && id >= first_water; };
+		const auto kind = [&](unsigned a, unsigned b) {
+			if(water(a) != water(b)) return coast;
+			if(water(a)) return sea;
+			return owners[a] && owners[b] && owners[a] != owners[b] ? nation_line : province_line;
+		};
+		for(unsigned ty = 0; ty + 1 < height; ty += tile_size) {
+			for(unsigned tx = 0; tx < width; tx += tile_size) {
+				tile batch{tx, ty};
+				for(unsigned i = 0; i < kinds; ++i) batch.lines[i].first = GLuint(lines[i].size());
+				const unsigned end_x = std::min(tx + tile_size, width), end_y = std::min(ty + tile_size, height - 1);
+				for(unsigned y = ty; y < end_y; ++y) {
+					const auto* top = raster.data() + size_t(y) * width;
+					const auto* bottom = top + width;
+					for(unsigned x = tx; x < end_x; ++x) {
+						const unsigned next = x + 1 == width ? 0 : x + 1;
+						const std::array ids{top[x], top[next], bottom[next], bottom[x]};
+						if(ids[0] == ids[1] && ids[0] == ids[2] && ids[0] == ids[3]) continue;
+						const auto hx = uint16_t(x * 2 + 2), hy = uint16_t(y * 2 + 2);
+						const point center{hx, hy};
+						const std::array<point, 4> midpoint{{
+							{hx, uint16_t(hy - 1)}, {uint16_t(hx + 1), hy}, {hx, uint16_t(hy + 1)}, {uint16_t(hx - 1), hy}}};
+						std::array<unsigned, 4> changed{};
+						unsigned count = 0;
+						for(unsigned edge = 0; edge < 4; ++edge)
+							if(ids[edge] != ids[(edge + 1) % 4]) changed[count++] = edge;
+						const auto emit = [&](unsigned edge, point end) {
+							lines[kind(ids[edge], ids[(edge + 1) % 4])].push_back({midpoint[edge], end});
+						};
+						if(count == 2) {
+							emit(changed[0], midpoint[changed[1]]);
+						} else if(count == 4 && ids[0] == ids[2] && ids[1] == ids[3]) {
+							// Keep diagonally touching land islands separate. Equal classes use the lower province ID.
+							const bool cut_first = water(ids[0]) != water(ids[1]) ? !water(ids[0]) : ids[0] < ids[1];
+							emit(cut_first ? 3u : 0u, midpoint[cut_first ? 0u : 1u]);
+							emit(cut_first ? 1u : 2u, midpoint[cut_first ? 2u : 3u]);
+						} else {
+							for(unsigned i = 0; i < count; ++i) emit(changed[i], center);
+						}
+					}
+				}
+				for(unsigned i = 0; i < kinds; ++i) batch.lines[i].count = GLuint(lines[i].size()) - batch.lines[i].first;
+				tiles.push_back(batch);
+			}
+		}
+		draw_calls.reserve(tiles.size());
+		constexpr char vertex[] = R"GLSL(
+layout(location=0) in uvec4 segment;
+uniform vec4 transform;
+uniform vec2 viewport;
+uniform float half_width;
+out vec2 line_pos;
+flat out float line_length;
+void main() {
+	vec2 a = vec2(segment.xy) * transform.x + transform.yz;
+	vec2 b = vec2(segment.zw) * transform.x + transform.yz;
+	vec2 delta = b - a;
+	float len = length(delta);
+	vec2 direction = delta / len;
+	vec2 normal = vec2(-direction.y, direction.x);
+	float margin = half_width + 1.0;
+	float along = gl_VertexID % 2 == 0 ? -margin : len + margin;
+	float across = gl_VertexID / 2 == 0 ? -margin : margin;
+	vec2 p = a + along * direction + across * normal;
+	gl_Position = vec4(2.0 * p.x / viewport.x - 1.0, 1.0 - 2.0 * p.y / viewport.y, 0.0, 1.0);
+	line_pos = vec2(along, across);
+	line_length = len;
+}
+)GLSL";
+		constexpr char fragment[] = R"GLSL(
+in vec2 line_pos;
+flat in float line_length;
+uniform float half_width;
+uniform vec4 stroke;
+out vec4 frag_color;
+void main() {
+	float distance_to_line = length(vec2(line_pos.x - clamp(line_pos.x, 0.0, line_length), line_pos.y));
+	float coverage = 1.0 - smoothstep(max(0.0, half_width - 0.55), half_width + 0.55, distance_to_line);
+	frag_color = vec4(stroke.rgb, stroke.a * coverage);
+}
+)GLSL";
+		program = ogl::create_program(vertex, fragment);
+		transform_loc = glGetUniformLocation(program, "transform");
+		viewport_loc = glGetUniformLocation(program, "viewport");
+		width_loc = glGetUniformLocation(program, "half_width");
+		color_loc = glGetUniformLocation(program, "stroke");
+		glGenVertexArrays(GLsizei(vaos.size()), vaos.data());
+		glGenBuffers(GLsizei(vbos.size()), vbos.data());
+		glGenBuffers(1, &indirect);
+		for(unsigned i = 0; i < kinds; ++i) {
+			glBindVertexArray(vaos[i]);
+			glBindBuffer(GL_ARRAY_BUFFER, vbos[i]);
+			glBufferData(GL_ARRAY_BUFFER, lines[i].size() * sizeof(segment), lines[i].data(), GL_STATIC_DRAW);
+			glVertexAttribIPointer(0, 4, GL_UNSIGNED_SHORT, sizeof(segment), nullptr);
+			glEnableVertexAttribArray(0);
+			glVertexAttribDivisor(0, 1);
+		}
+	}
+
+	void draw(glm::vec2 pos, float zoom, unsigned map_width, unsigned map_height, int width, int height, float terrain) {
+		if(!program) return;
+		const float scale = float(height) * zoom / map_height;
+		const float thickness = std::clamp(0.84f + 0.16f * std::log2(std::max(zoom, 1.f)), .84f, 1.65f);
+		const std::array<float, kinds> radii{0.35f, 0.46f, 0.77f, 0.62f};
+		const std::array<glm::vec4, kinds> strokes{{
+			{.23f, .46f, .57f, .32f * std::clamp((zoom - 2.5f) * .27f, 0.f, 1.f)},
+			{.12f, .13f, .14f, (.45f - terrain * .13f) * std::clamp((zoom - 1.25f) * .55f, 0.f, 1.f)},
+			{.12f, .11f, .11f, .54f - terrain * .17f},
+			{.13f, .21f, .25f, .58f - terrain * .11f}
+		}};
+		glUseProgram(program);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		glUniform2f(viewport_loc, float(width), float(height));
+		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, indirect);
+		// The flat map is isotropic in source texels, so the same scale applies on both axes.
+		for(unsigned i = 0; i < kinds; ++i) {
+			if(strokes[i].a < .01f) continue;
+			glUniform1f(width_loc, radii[i] * thickness);
+			glUniform4fv(color_loc, 1, &strokes[i].x);
+			glBindVertexArray(vaos[i]);
+			for(int copy = -1; copy <= 1; ++copy) {
+				const float x0 = float(width) * .5f - (pos.x + float(copy)) * map_width * scale;
+				const float y0 = float(height) * .5f - pos.y * map_height * scale;
+				const float left = (-3.f - x0) / scale, right = (width + 3.f - x0) / scale;
+				const float top = (-3.f - y0) / scale, bottom = (height + 3.f - y0) / scale;
+				draw_calls.clear();
+				for(auto const& batch : tiles) {
+					const auto section = batch.lines[i];
+					if(section.count && batch.x + tile_size + 1.f >= left && batch.x <= right &&
+							batch.y + tile_size + 1.f >= top && batch.y <= bottom)
+						draw_calls.push_back({4, section.count, 0, section.first});
+				}
+				if(draw_calls.empty()) continue;
+				glUniform4f(transform_loc, .5f * scale, x0, y0, 0.f);
+				glBufferData(GL_DRAW_INDIRECT_BUFFER, draw_calls.size() * sizeof(draw_call), draw_calls.data(), GL_STREAM_DRAW);
+				glMultiDrawArraysIndirect(GL_TRIANGLE_STRIP, nullptr, GLsizei(draw_calls.size()), 0);
+			}
+		}
+		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
+		glDisable(GL_BLEND);
+	}
+};
+}
+}

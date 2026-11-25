@@ -8,6 +8,8 @@ struct preview_country {
 	std::filesystem::path flag;
 	uint16_t capital = 0;
 	glm::vec2 position{};
+	glm::vec2 label_anchor{};
+	bool has_label_anchor = false;
 	unsigned owned = 0;
 };
 

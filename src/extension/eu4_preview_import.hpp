@@ -133,6 +133,44 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		}
 		entry.capital = old_to_new[capital];
 	}
+	// Find a real owned land pixel near the area-weighted, wrap-aware territory center.
+	struct territory_center {
+		glm::dvec2 longitude{};
+		double latitude = 0.0, area = 0.0, best = std::numeric_limits<double>::infinity();
+		glm::dvec2 target{};
+	};
+	std::vector<territory_center> centers(catalog.countries.size());
+	constexpr double turn = 6.283185307179586;
+	for(size_t id = 1; id < count; ++id) {
+		const auto owner = sdk.owner[id];
+		const auto& geo = map.provinces[id];
+		if(!owner || !geo.pixel_count || water(id) || geo.wasteland) continue;
+		auto& center = centers[owner];
+		const auto angle = turn * (geo.centroid_x / double(map.width));
+		center.longitude += glm::dvec2(std::cos(angle), std::sin(angle)) * double(geo.pixel_count);
+		center.latitude += (geo.centroid_y / double(map.height)) * double(geo.pixel_count);
+		center.area += double(geo.pixel_count);
+	}
+	for(auto& center : centers) if(center.area > 0.0) {
+		center.target.x = glm::mod(std::atan2(center.longitude.y, center.longitude.x) / turn, 1.0);
+		center.target.y = center.latitude / center.area;
+	}
+	for(size_t id = 1; id < count; ++id) {
+		const auto owner = sdk.owner[id];
+		const auto& geo = map.provinces[id];
+		if(!owner || !geo.pixel_count || water(id) || geo.wasteland) continue;
+		const auto x = unsigned(geo.centroid_x), y = unsigned(geo.centroid_y);
+		if(x >= map.width || y >= map.height || map.at(x, y) != id) continue;
+		const glm::dvec2 point{(x + .5) / map.width, (y + .5) / map.height};
+		auto& center = centers[owner];
+		const double dx = (glm::mod(point.x - center.target.x + .5, 1.0) - .5) * map.width / map.height;
+		const double dy = point.y - center.target.y;
+		const double score = dx * dx + dy * dy;
+		if(score >= center.best) continue;
+		center.best = score;
+		catalog.countries[owner].label_anchor = glm::vec2(point);
+		catalog.countries[owner].has_label_anchor = true;
+	}
 	// Import geometry only. Flags describe boundaries, not movement permissions.
 	for(size_t id = 1; id < count; ++id) if(old_to_new[id]) {
 		const auto p = province::from_map_id(old_to_new[id]);
