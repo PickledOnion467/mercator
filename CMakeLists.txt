@@ -657,6 +657,13 @@ if(WIN32 AND BUILD_TESTING AND MERCATOR_GPU_TESTS)
 			"${CMAKE_CURRENT_SOURCE_DIR}" "${MERCATOR_EU4_TEST_DATA}")
 		set_tests_properties(mercator_gpu_water_runtime PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
 			ENVIRONMENT "ALICE_NO_DIALOGS=1;MERCATOR_WATER_CAPTURE=${_gpu_dir}/water-live;MERCATOR_WATER_CAPTURE_HIDDEN=1;MERCATOR_DATA_DIR=${_gpu_dir};TEMP=${_gpu_dir};TMP=${_gpu_dir}")
+		find_package(Python3 QUIET COMPONENTS Interpreter)
+		if(Python3_Interpreter_FOUND)
+			add_test(NAME mercator_gpu_mod_graphics
+				COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/verify_eu4_mod_graphics.py"
+				$<TARGET_FILE:Alice> "${CMAKE_CURRENT_SOURCE_DIR}" "${MERCATOR_EU4_TEST_DATA}" "${_gpu_dir}")
+			set_tests_properties(mercator_gpu_mod_graphics PROPERTIES TIMEOUT 75 RUN_SERIAL TRUE)
+		endif()
 	endif()
 endif()
 

@@ -56,15 +56,19 @@ class preview_labels {
 	double layout_milliseconds = 0.;
 	GLuint texture = 0, program = 0, vao = 0, buffer = 0;
 	int installed_line_height = 0;
+	std::filesystem::path installed_atlas;
 
 	template<class Load>
 	bool initialize_installed(preview_catalog const& catalog, Load load) {
-		std::ifstream font(catalog.asset(L"gfx/fonts/Mapfont.fnt"));
+		const std::filesystem::path definition = L"gfx/fonts/Mapfont.fnt";
+		std::ifstream font(catalog.asset(definition));
 		if(!font) return false;
 		struct metric { int x, y, w, h, left, top, advance; };
 		std::array<metric, 256> metrics{};
 		std::vector<int8_t> kern(256 * 256);
 		int atlas_w = 0, atlas_h = 0, line_height = 0;
+		std::filesystem::path atlas_page = L"Mapfont.dds";
+		bool has_page = false;
 		for(std::string line; std::getline(font, line);) {
 			const auto number = [&](std::string_view key) {
 				const auto at = line.find(key);
@@ -76,6 +80,16 @@ class preview_labels {
 				atlas_w = number(" scaleW=");
 				atlas_h = number(" scaleH=");
 				line_height = number(" lineHeight=");
+				if(number(" pages=") > 1) return false;
+			} else if(line.starts_with("page ")) {
+				const auto file_key = line.find(" file=\"");
+				const auto closing_quote = file_key == line.npos ? line.npos : line.find('"', file_key + 7);
+				if(number(" id=") || has_page || closing_quote == line.npos || closing_quote == file_key + 7) return false;
+				const std::string_view clean(line.data() + file_key + 7, closing_quote - file_key - 7);
+				atlas_page = simple_fs::utf8_to_native(clean);
+				if(atlas_page.has_root_path() || atlas_page.extension() != L".dds" ||
+						std::find(atlas_page.begin(), atlas_page.end(), std::filesystem::path(L"..")) != atlas_page.end()) return false;
+				has_page = true;
 			} else if(line.starts_with("char ")) {
 				const auto id = unsigned(number(" id="));
 				if(id >= metrics.size() || number(" page=") != 0) continue;
@@ -94,13 +108,15 @@ class preview_labels {
 		if(line_height <= 0 || line_height > 1024 || atlas_w <= 0 || atlas_h <= 0 ||
 				!metrics['?'].advance || !metrics['A'].advance) return false;
 		uint32_t width = 0, height = 0;
-		texture = load(catalog.asset(L"gfx/fonts/Mapfont.dds"), width, height);
+		const auto atlas_path = catalog.asset(definition.parent_path() / atlas_page);
+		texture = load(atlas_path, width, height);
 		if(!texture || width != uint32_t(atlas_w) || height != uint32_t(atlas_h)) {
 			glDeleteTextures(1, &texture);
 			texture = 0;
 			return false;
 		}
 		installed_line_height = line_height;
+		installed_atlas = atlas_path;
 		if(uint64_t(width) * height <= 16 * 1024 * 1024) {
 			std::vector<uint8_t> atlas(size_t(width) * height * 4);
 			glBindTexture(GL_TEXTURE_2D, texture);
@@ -242,6 +258,7 @@ public:
 	}
 
 	bool uses_installed_font() const { return installed_line_height != 0; }
+	auto const& atlas_source() const { return installed_atlas; }
 	std::span<const preview_label_record> records() const { return placed; }
 	std::span<const preview_label_ink> glyph_ink() const { return ink; }
 	size_t layout_generation() const { return layout_count; }

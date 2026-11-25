@@ -22,11 +22,14 @@ struct imported_eu4 {
 };
 
 inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesystem::path const& directory,
-		std::vector<uint32_t>& colors, std::vector<std::wstring>& details, preview_catalog& catalog, std::vector<mercator::eu4::Mod> mods) {
+		std::vector<uint32_t>& colors, std::vector<std::wstring>& details, preview_catalog& catalog,
+		std::vector<mercator::eu4::Mod> mods, std::ostream* trace = nullptr) {
+	const auto phase = [trace](std::string_view name) { if(trace) *trace << name << std::endl; };
 	auto imported = std::make_unique<imported_eu4>();
 	auto& sdk = imported->snapshot;
 	const auto overlay = std::make_shared<const mercator::eu4::DataFiles>(directory, std::move(mods));
 	const auto& files = *overlay;
+	phase("scenario");
 	sdk = mercator::eu4::load_scenario(files, 14441111);
 	const auto& map = sdk.map;
 	const auto count = map.provinces.size();
@@ -34,6 +37,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			count > size_t(UINT16_MAX) + 1 || sdk.owner.size() != count || sdk.provinces.size() != count ||
 			sdk.countries.empty() || sdk.countries.size() > UINT16_MAX || !sdk.unresolved_owner_tags.empty())
 		throw std::runtime_error("Invalid EU4 snapshot dimensions, IDs or unresolved owners");
+	// These are the capacities of the generated Alice province and nation stores.
+	constexpr size_t alice_provinces = 17000, alice_nations = 2000;
+	const auto visible_provinces = std::ranges::count_if(map.provinces, [](auto const& p) { return p.pixel_count != 0; });
+	if(size_t(visible_provinces) > alice_provinces || sdk.countries.size() - 1 > alice_nations)
+		throw std::runtime_error("EU4 snapshot exceeds Alice's province or nation storage capacity");
 
 	const auto validate_graph = [&](mercator::eu4::Graph const& graph) {
 		if(graph.offsets.size() != count + 1 || graph.offsets.front() != 0 ||
@@ -53,6 +61,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	if(geography.terrain_indices.size() != map.pixels.size() || geography.river_indices.size() != map.pixels.size())
 		throw std::runtime_error("Invalid SDK terrain or river raster dimensions");
 
+	phase("scenario catalog");
 	catalog.root = directory;
 	catalog.asset = [overlay](std::filesystem::path const& path) { return overlay->resolve(path); };
 	const auto development_sprite = find_preview_sprite(files, "interface/provinceview.gui", "interface/provinceview.gfx", "development_icon");
@@ -189,10 +198,20 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		}
 		entry.capital = old_to_new[capital];
 	}
+	phase("map-mode palettes");
 	build_preview_palettes(files, sdk, new_to_old, colors, catalog);
-	collect_preview_models(files, sdk, catalog);
-	collect_preview_ground_objects(files, map, catalog);
+	{
+		phase("mesh and entity definitions");
+		const preview_model_definitions entities(files, "gfx/entities", ".asset", "entity");
+		const preview_model_definitions bindings(files, "interface/assets", ".gfx", "pdxmesh");
+		phase("site models");
+		collect_preview_models(files, sdk, entities, bindings, catalog);
+		phase("ground decorations");
+		collect_preview_ground_objects(files, map, entities, bindings, catalog);
+	}
+	phase("vegetation");
 	collect_preview_foliage(files, map, sdk.owner, catalog);
+	phase("country label paths");
 	// Find a real owned land pixel near the area-weighted, wrap-aware territory center.
 	struct territory_center {
 		glm::dvec2 longitude{};
@@ -258,22 +277,27 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		if(!map.provinces[id].wasteland && !water(id)) label_land[id] = uint16_t(sdk.owner[id]);
 	build_preview_label_paths(catalog, map.width, map.height, map.pixels, label_land);
 
-	// Import geometry only. Flags describe boundaries, not movement permissions.
+	phase("province geometry");
+	// The renderer derives boundaries from the raster. Keep the complete SDK graph
+	// for all worlds, and mirror it into the legacy table when its fixed capacity permits.
+	constexpr size_t alice_geometry_capacity = 28000;
+	const bool mirror_geometry = map.geometry.edges.size() / 2 <= alice_geometry_capacity;
 	for(size_t id = 1; id < count; ++id) if(old_to_new[id]) {
 		const auto p = province::from_map_id(old_to_new[id]);
 		for(auto edge = map.geometry.begin(uint16_t(id)); edge != map.geometry.end(uint16_t(id)); ++edge) {
 			const auto other = edge->to;
 			if(other <= id || !old_to_new[other]) continue;
 			const auto q = province::from_map_id(old_to_new[other]);
-			const auto adjacency = state.world.try_create_province_adjacency(p, q);
 			uint8_t flags = 0;
 			if(water(id) != water(other)) {
 				flags |= province::border::coastal_bit;
 				state.world.province_set_is_coast(water(id) ? q : p, true);
 			}
+			if(!mirror_geometry) continue;
 			if(map.provinces[id].wasteland || map.provinces[other].wasteland)
 				flags |= province::border::impassible_bit;
 			if(sdk.owner[id] != sdk.owner[other]) flags |= province::border::national_bit;
+			const auto adjacency = state.world.try_create_province_adjacency(p, q);
 			state.world.province_adjacency_set_type(adjacency, flags);
 		}
 	}

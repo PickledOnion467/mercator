@@ -1,4 +1,5 @@
 #pragma once
+#include <map>
 
 namespace extension {
 inline std::string normalize_preview_graphics_paths(std::string source) {
@@ -37,6 +38,37 @@ inline std::optional<float> preview_asset_number(std::string_view token) {
 
 using preview_model_definition = std::pair<mercator::eu4::script::Document const*, uint32_t>;
 
+class preview_model_definitions {
+	using document = mercator::eu4::script::Document;
+	std::vector<document> documents;
+	std::map<std::string_view, std::pair<size_t, uint32_t>> names;
+
+public:
+	preview_model_definitions(mercator::eu4::DataFiles const& files, std::filesystem::path const& folder,
+			std::filesystem::path const& extension, std::string_view kind) {
+		const auto list = files.list(folder, extension);
+		documents.reserve(list.size());
+		for(auto const& relative : list) {
+			const auto path = files.resolve(relative);
+			auto source = read_pdx_asset(path);
+			if(kind == "pdxmesh") source = normalize_preview_graphics_paths(std::move(source));
+			auto& doc = documents.emplace_back(mercator::eu4::script::parse(source, mercator::eu4::display_path(path)));
+			for(uint32_t i = 1; i < doc.nodes.size(); ++i) {
+				if(!doc.nodes[i].block || doc.nodes[i].key != kind) continue;
+				const auto name = doc.scalar(i, "name");
+				if(!name.empty()) names.insert_or_assign(name, std::pair(documents.size() - 1, i));
+			}
+		}
+	}
+
+	preview_model_definition operator()(std::string_view name) const {
+		const auto entry = names.find(name);
+		if(entry == names.end()) return {};
+		const auto [doc, node] = entry->second;
+		return {&documents[doc], node};
+	}
+};
+
 template<class FindEntity, class FindBinding>
 unsigned resolve_preview_model(mercator::eu4::DataFiles const& files, FindEntity find_entity, FindBinding find_binding,
 		std::string_view entity, preview_catalog& catalog) {
@@ -67,16 +99,12 @@ unsigned resolve_preview_model(mercator::eu4::DataFiles const& files, FindEntity
 	return index;
 }
 inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercator::eu4::Scenario const& sdk,
-		preview_catalog& catalog) {
+		preview_model_definitions const& entities, preview_model_definitions const& bindings, preview_catalog& catalog) {
 	const auto parse = [&](std::filesystem::path const& path) {
 		const auto local = files.resolve(path);
 		const auto text = local.empty() ? std::string{} : read_pdx_asset(local);
 		return mercator::eu4::script::parse(text);
 	};
-	const auto entities = parse("gfx/entities/buildings.asset");
-	const auto binding_path = files.resolve("interface/assets/buildings.gfx");
-	const auto bindings = mercator::eu4::script::parse(normalize_preview_graphics_paths(read_pdx_asset(binding_path)),
-		mercator::eu4::display_path(binding_path));
 	const auto positions = parse("map/positions.txt");
 	std::vector<std::string> cultures(catalog.countries.size());
 	for(size_t i = 1; i < cultures.size(); ++i) {
@@ -111,14 +139,7 @@ inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercat
 	std::vector<std::pair<std::string, unsigned>> lookups;
 	const auto model_for = [&](std::string const& entity) {
 		for(auto const& [name, model] : lookups) if(name == entity) return model;
-		const auto find = [](auto const& doc, std::string_view kind, std::string_view name) -> preview_model_definition {
-			for(uint32_t node = 1; node < doc.nodes.size(); ++node)
-				if(doc.nodes[node].key == kind && doc.scalar(node, "name") == name) return {&doc, node};
-			return {};
-		};
-		const auto model = resolve_preview_model(files,
-			[&](auto name) { return find(entities, "entity", name); },
-			[&](auto name) { return find(bindings, "pdxmesh", name); }, entity, catalog);
+		const auto model = resolve_preview_model(files, std::cref(entities), std::cref(bindings), entity, catalog);
 		lookups.emplace_back(entity, model);
 		return model;
 	};

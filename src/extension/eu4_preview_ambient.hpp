@@ -1,5 +1,4 @@
 #pragma once
-#include <map>
 
 namespace extension {
 inline std::optional<glm::vec3> preview_asset_vector(mercator::eu4::script::Document const& doc, uint32_t parent,
@@ -47,39 +46,8 @@ void for_preview_ground_objects(mercator::eu4::script::Document const& doc, Acce
 	}
 }
 
-class preview_ambient_definitions {
-	using document = mercator::eu4::script::Document;
-	std::vector<document> documents;
-	std::map<std::string_view, std::pair<size_t, uint32_t>> names;
-
-public:
-	preview_ambient_definitions(mercator::eu4::DataFiles const& files, std::filesystem::path const& folder,
-			std::filesystem::path const& extension, std::string_view kind) {
-		const auto list = files.list(folder, extension);
-		documents.reserve(list.size());
-		for(auto const& relative : list) {
-			const auto path = files.resolve(relative);
-			auto source = read_pdx_asset(path);
-			if(kind == "pdxmesh") source = normalize_preview_graphics_paths(std::move(source));
-			auto& doc = documents.emplace_back(mercator::eu4::script::parse(source, mercator::eu4::display_path(path)));
-			for(uint32_t i = 1; i < doc.nodes.size(); ++i) {
-				if(!doc.nodes[i].block || doc.nodes[i].key != kind) continue;
-				const auto name = doc.scalar(i, "name");
-				if(!name.empty()) names.insert_or_assign(name, std::pair(documents.size() - 1, i));
-			}
-		}
-	}
-
-	preview_model_definition operator()(std::string_view name) const {
-		const auto entry = names.find(name);
-		if(entry == names.end()) return {};
-		const auto [doc, node] = entry->second;
-		return {&documents[doc], node};
-	}
-};
-
 inline void collect_preview_ground_objects(mercator::eu4::DataFiles const& files, mercator::eu4::Map const& map,
-		preview_catalog& catalog) {
+		preview_model_definitions const& entities, preview_model_definitions const& bindings, preview_catalog& catalog) {
 	using mercator::eu4::script::parse;
 	const auto read = [](std::filesystem::path const& path) {
 		return parse(read_pdx_asset(path), mercator::eu4::display_path(path));
@@ -99,8 +67,6 @@ inline void collect_preview_ground_objects(mercator::eu4::DataFiles const& files
 			bitmap.lexically_normal() != (catalog.root / "map/provinces.bmp").lexically_normal()) return;
 
 	const auto placements = read(path);
-	const preview_ambient_definitions entities(files, "gfx/entities", ".asset", "entity");
-	const preview_ambient_definitions bindings(files, "interface/assets", ".gfx", "pdxmesh");
 	for_preview_ground_objects(placements, [&](preview_ambient_source const& source) {
 		const auto y = float(map.height) - source.at.z;
 		if(source.at.x < 0.f || source.at.x >= float(map.width) || y < 0.f || y >= float(map.height) ||

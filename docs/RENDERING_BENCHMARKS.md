@@ -188,3 +188,14 @@ MSVC Release on AMD Radeon RX 9070 GRE at 2560×1440. The ordinary run uses 19 o
 | Median terrain CPU submission | 0.159 ms | 0.149 ms |
 
 At the fixed northern Europe camera, GPU time was 0.505 ms fully visible and 0.687 ms with fog and terra incognita. The median of the eight active samples was 0.731 ms and two samples reached about 1.6 ms. CPU submission at that camera measured 0.037 ms clear and 0.045 ms for the first active observer. The active pass allocates a 14.06 MiB RGBA8 color copy at 1440p plus a 256 KiB lookup texture. These texture sizes describe GPU allocations, separate from process working set. Readback and desktop presentation are outside the timing. [Visibility rendering](VISIBILITY_RENDERING.md).
+
+## Layered graphics
+
+Release MSVC on AMD Radeon RX 9070 GRE. The untouched stock world produced 38 byte-identical offscreen 1920×1080 captures against `743d9cb`. Across 19 cameras per mode, median GPU time was 0.345 to 0.321 ms in political mode and 0.353 to 0.355 ms in terrain mode. Median CPU submission was 0.111 to 0.125 ms and 0.151 to 0.156 ms respectively. World import moved from 1621 to 1559 ms and startup from 2105 to 2048 ms in this pair. Peak process working set was 239.1 to 242.0 MiB.
+
+| Mod smoke test | Startup to ready | Peak working set | Water CPU submission | Water GPU |
+| --- | ---: | ---: | ---: | ---: |
+| Anbennar | 2957 ms | 237.6 MiB | 0.039 ms | 0.074 ms |
+| Elder Scrolls Universalis | 3581 ms | 241.9 MiB | 0.038 ms | 0.101 ms |
+
+The mod water times average six warmed draws at a fixed open-water camera in the 1100×590 hidden preview. These small regional draws exclude framebuffer readback and presentation. Mod sizes and graphics inputs differ. [Graphical mod compatibility](GRAPHICAL_MOD_COMPATIBILITY.md).

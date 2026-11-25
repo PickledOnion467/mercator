@@ -76,3 +76,8 @@
 
 - Inspected the local shader inputs and shared fog texture. Added render-thread visibility snapshots, immediate observer changes, and interruptible discovery transitions.
 - Matched the visibility pass to the frontmost relief, hid fully concealed province selection and added installed and synthetic framebuffer checks. [Visibility rendering](VISIBILITY_RENDERING.md).
+
+## Layered graphics and alternate map dimensions
+
+- Used import tracing and an independent raster count to locate the alternate-size crash at the 28,000-entry generated adjacency table. Retained the full SDK graph and verified Elder Scrolls Universalis with 30,065 pairs.
+- Shared the layer-ordered entity and mesh resolver, followed the bitmap font's declared page, and added graphical probes for terrain, water, labels and site meshes. Tested both installed total conversions and added a procedural two-layer CTest regression. [Graphical mod compatibility](GRAPHICAL_MOD_COMPATIBILITY.md).

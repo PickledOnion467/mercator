@@ -1095,7 +1095,7 @@ struct preview {
 			draw_calls += labels.draw(data.catalog, [&](glm::vec2 at) { return screen(at.x, at.y, pose); },
 				[&](int x, int y) {
 					const auto id = pick(x, y, pose);
-					return id && id < first_water && id < data.catalog.political_colors.size() && !visibility.target_unexplored(id) &&
+					return id && (!first_water || id < first_water) && id < data.catalog.political_colors.size() && !visibility.target_unexplored(id) &&
 						(data.catalog.political_colors[id] >> 24) ? data.catalog.owners[id] : 0u;
 				}, {camera.pos, camera.zoom, displacement, width, height, controls.scale(14), country, pose.perspective});
 		}
@@ -1401,6 +1401,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 	report += L".txt";
 #ifdef MERCATOR_EU4_PREVIEW
 	std::filesystem::path water_output;
+	std::ofstream mod_trace;
+	const auto trace = [&](std::string_view phase) { if(mod_trace.is_open()) mod_trace << phase << std::endl; };
 #endif
 	try {
 #ifdef MERCATOR_EU4_PREVIEW
@@ -1424,12 +1426,21 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 #ifdef MERCATOR_EU4_PREVIEW
 		std::unique_ptr<imported_eu4> imported;
 		if(eu4) {
+			if(modded && verify && GetEnvironmentVariableW(L"MERCATOR_MOD_TRACE", nullptr, 0)) {
+				auto path = output;
+				path += L".trace.txt";
+				mod_trace.open(path);
+				if(!mod_trace) throw std::runtime_error("Cannot open mod preview trace");
+			}
+			trace("mod layers");
 			std::vector<mercator::eu4::Mod> layers;
 			if(modded) for(int i = 4; i < argc - int(verify); i += 3) {
 				if(std::wstring_view(argv[i]) != L"--layer") throw std::runtime_error("Expected --layer DESCRIPTOR PAYLOAD");
 				layers.push_back(mercator::eu4::read_mounted_mod(argv[i + 1], argv[i + 2]));
 			}
-			imported = import_eu4(state, argv[3], data.colors, data.info, data.catalog, std::move(layers));
+			imported = import_eu4(state, argv[3], data.colors, data.info, data.catalog, std::move(layers),
+				mod_trace.is_open() ? &mod_trace : nullptr);
+			trace("preview window");
 		}
 #else
 		if(eu4) throw std::runtime_error("This build has no pinned EU4 SDK");
@@ -1483,6 +1494,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		std::filesystem::path height_path;
 		preview_terrain_classes terrain_classes;
 		if(imported) {
+			trace("render configuration");
 			const auto graphics_defines = read_pdx_asset(data.catalog.asset(L"common/defines.lua"));
 			view.camera_settings = preview_camera_profile::from_defines(graphics_defines);
 			view.lighting = preview_lighting::from_assets(graphics_defines,
@@ -1495,6 +1507,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			terrain_classes = terrain_classes_from(mercator::eu4::script::parse(
 				read_pdx_asset(terrain_path), mercator::eu4::display_path(terrain_path)));
 		}
+		trace("OpenGL initialization");
 		view.initialize(imported ? &imported->snapshot.geography.river_indices : nullptr,
 			imported ? &imported->snapshot.geography.terrain_indices : nullptr, height_path, terrain_classes);
 #else
@@ -1515,6 +1528,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			return 0;
 		}
 		if(modded && verify) {
+			trace("mod framebuffer checks");
 			std::ofstream out(report);
 			if(!out) throw std::runtime_error("Cannot open mod preview report");
 			const auto& map = imported->snapshot.map;
@@ -1523,6 +1537,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				<< " regions=" << imported->snapshot.geography.regions.size() - 1
 				<< "\nheightmap=" << mercator::eu4::display_path(height_path)
 				<< "\nterrain_atlas=" << mercator::eu4::display_path(data.catalog.asset(L"map/terrain/atlas0.dds"))
+				<< "\ngeometry_edges=" << map.geometry.edges.size() / 2
+				<< " alice_geometry_edges=" << state.world.province_adjacency_size()
 				<< "\nterrain_tiles=" << bool(view.ground_textures[1]) << " relief=" << view.relief.available()
 				<< " ground_objects=" << data.catalog.ground_objects.size()
 				<< "\nms_to_ready=" << std::chrono::duration<double, std::milli>(ready - began).count()
@@ -1640,6 +1656,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				}
 				if(!verified) throw std::runtime_error("No resolved mod-preview landmark reached the framebuffer");
 			}
+			if(GetEnvironmentVariableW(L"MERCATOR_MOD_GRAPHICS_CAPTURE", nullptr, 0))
+				capture_mod_graphics(view, *imported, output, out);
 			if(GetEnvironmentVariableW(L"MERCATOR_STATIC_CAPTURE", nullptr, 0)) {
 				parity_framebuffer target;
 				if(const auto size = parity_capture_size()) target.resize(view, *size);
@@ -1647,6 +1665,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				capture_static_map_modes(view, output.parent_path() / (output.stem().wstring() + L"-modes"), timer);
 				out << "static_modes=" << preview_map_mode_names.size() << '\n';
 			}
+			PROCESS_MEMORY_COUNTERS peak{};
+			if(K32GetProcessMemoryInfo(GetCurrentProcess(), &peak, sizeof(peak)))
+				out << "peak_working_set_bytes=" << peak.PeakWorkingSetSize << '\n';
 			return out && glGetError() == GL_NO_ERROR ? 0 : 1;
 		}
 #endif

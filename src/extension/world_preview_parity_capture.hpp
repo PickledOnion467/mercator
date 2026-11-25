@@ -111,6 +111,122 @@ void capture_static_map_modes(Preview& view, std::filesystem::path const& direct
 }
 
 template<class Preview>
+void capture_mod_graphics(Preview& view, imported_eu4 const& imported, std::filesystem::path const& output, std::ostream& report) {
+	const auto& catalog = view.data.catalog;
+	const auto& map = imported.snapshot.map;
+	const auto& raster = view.state.map_state.map_data;
+	const auto source = [&](char const* key, std::filesystem::path const& path, bool loaded) {
+		report << key << "_loaded=" << loaded << " path=" << mercator::eu4::display_path(path) << '\n';
+	};
+	source("world_normal", catalog.asset(L"map/world_normal.bmp"), bool(view.ground_textures[0]));
+	source("atlas_normal", catalog.asset(L"map/terrain/atlas_normal0.dds"), bool(view.ground_textures[3]));
+	source("water_color", catalog.asset(L"map/terrain/colormap_water.dds"), bool(view.map_layers[1]));
+	source("water_normal", catalog.asset(L"map/terrain/waternormal.bmp"), bool(view.wave_normal));
+	source("water_noise", catalog.asset(L"map/terrain/noise-2d.dds"), bool(view.wave_noise));
+	source("water_reflection", catalog.asset(L"map/terrain/reflection.dds"), bool(view.reflection));
+	source("map_font", view.labels.atlas_source(), view.labels.uses_installed_font());
+
+	const auto save = [&](std::wstring_view suffix) {
+		view.capture(output.parent_path() / (output.stem().wstring() + L"-" + std::wstring(suffix) + L".bmp"));
+	};
+	const auto patch = [&] {
+		view.draw();
+		std::array<uint8_t, 32 * 32 * 4> pixels{};
+		glReadPixels(view.width / 2 - 16, view.dock() + view.height / 2 - 16, 32, 32, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+		return pixels;
+	};
+	const glm::vec2 middle(view.width * .5f, view.height * .5f);
+	view.select_map_mode(preview_map_mode::political);
+	view.terrain_mix = 0.f;
+	view.perspective_view = view.raised_terrain = view.light_terrain = view.animate_water = true;
+	view.show_ground_objects = view.sites = view.captions = false;
+	auto& camera = view.state.map_state;
+	camera.zoom = 15.f;
+	uint16_t water = 0;
+	glm::vec2 sea_anchor{};
+	for(uint16_t id = 1; id < imported.map_to_source.size(); ++id) {
+		auto const& p = map.provinces[imported.map_to_source[id]];
+		if(!p.sea || p.lake || (water && p.pixel_count <= map.provinces[imported.map_to_source[water]].pixel_count)) continue;
+		const auto x = unsigned(p.centroid_x), y = unsigned(p.centroid_y);
+		if(x < 6 || y < 6 || x + 6 >= map.width || y + 6 >= map.height) continue;
+		const auto owns = [&](unsigned px, unsigned py) { return raster.province_id_map[size_t(py) * map.width + px] == id; };
+		if(!owns(x, y) || !owns(x - 6, y) || !owns(x + 6, y) || !owns(x, y - 6) || !owns(x, y + 6)) continue;
+		water = id;
+		sea_anchor = {(x + .5f) / map.width, (y + .5f) / map.height};
+	}
+	if(water) {
+		view.pin_anchor(sea_anchor, middle);
+		view.set_visual_time(std::chrono::seconds(2));
+		const auto at_two = patch();
+		save(L"water");
+		view.set_visual_time(std::chrono::seconds(9));
+		const auto at_nine = patch();
+		save(L"water-later");
+		const auto reflection = std::exchange(view.reflection, 0);
+		const auto flat_reflection = patch();
+		view.reflection = reflection;
+		const preview_frame_timer timer;
+		const auto [submit, gpu] = timer.measure(view);
+		report << "water_cpu_submit_ms=" << submit << " water_gpu_ms=" << gpu << '\n';
+		report << "water_province=" << imported.map_to_source[water]
+			<< " water_picked=" << (view.pick(int(middle.x), int(middle.y)) == water)
+			<< " water_animates=" << (at_two != at_nine)
+			<< " reflection_visible=" << (flat_reflection != at_nine) << '\n';
+	} else {
+		report << "water_probe=unavailable\n";
+	}
+
+	view.set_visual_time({});
+	view.captions = view.captions_loaded;
+	std::vector<unsigned> countries;
+	for(unsigned i = 1; i < catalog.countries.size(); ++i)
+		if(catalog.countries[i].has_label_anchor) countries.push_back(i);
+	std::ranges::stable_sort(countries, [&](unsigned left, unsigned right) {
+		return catalog.countries[left].owned > catalog.countries[right].owned;
+	});
+	bool label_captured = false;
+	for(auto i : std::span(countries).first(std::min<size_t>(countries.size(), 12))) {
+		camera.zoom = 7.f;
+		view.pin_anchor(catalog.countries[i].label_anchor, middle);
+		view.draw();
+		if(view.labels.records().empty()) continue;
+		const auto count = view.labels.records().size();
+		report << "visible_country_labels=" << count << " label_glyphs=" << view.labels.glyph_ink().size() << '\n';
+		save(L"font-on");
+		view.captions = false;
+		view.draw();
+		save(L"font-off");
+		label_captured = true;
+		break;
+	}
+	if(!label_captured) report << "visible_country_labels=0\n";
+
+	view.captions = false;
+	view.terrain = true;
+	view.terrain_mix = 1.f;
+	camera.zoom = 45.f;
+	for(auto const& site : catalog.sites) {
+		if(site.type != preview_site_type::city || site.model >= catalog.models.size()) continue;
+		view.pin_anchor(site.position, middle);
+		view.sites = false;
+		const auto no_site = patch();
+		view.sites = true;
+		const auto with_site = patch();
+		if(no_site == with_site || !view.models.ready(site.model) ||
+				view.pick(int(middle.x), int(middle.y)) != imported.source_to_map[site.original_id]) continue;
+		auto const& model = catalog.models[site.model];
+		report << "site_model=" << mercator::eu4::display_path(model.path) << " site_scale=" << model.scale
+			<< " site_province=" << site.original_id << " site_visible=1\n";
+		save(L"site-on");
+		view.sites = false;
+		view.draw();
+		save(L"site-off");
+		return;
+	}
+	report << "site_probe=unavailable\n";
+}
+
+template<class Preview>
 void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesystem::path const& directory,
 		std::chrono::steady_clock::duration import_time, std::chrono::steady_clock::duration init_time) {
 	parity_framebuffer target_buffer;
