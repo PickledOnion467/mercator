@@ -13,6 +13,7 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -62,9 +63,10 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_clock.hpp"
 #include "world_preview_controls_win.hpp"
 #include "world_preview_labels_win.hpp"
+#include "eu4_preview_pdx.hpp"
+#include "world_preview_relief.hpp"
 #include "world_preview_boundaries.hpp"
 #include "world_preview_map_glsl.hpp"
-#include "eu4_preview_pdx.hpp"
 #include "world_preview_mesh_win.hpp"
 #ifdef MERCATOR_EU4_PREVIEW
 #include "eu4_preview_import.hpp"
@@ -185,7 +187,10 @@ struct preview {
 	bool markers = false, fullscreen = false, terrain = false, captions = false;
 	bool captions_loaded = false, sites = false;
 	preview_labels labels;
+	preview_relief relief;
 	preview_boundaries boundaries;
+	std::array<GLuint, 4> ground_textures{};
+	bool raised_terrain = true, light_terrain = true, detail_terrain = true;
 	preview_meshes models;
 	bool show_models = true, country_panel = false, show_vegetation = true;
 	float terrain_mix = 0.f;
@@ -213,6 +218,8 @@ struct preview {
 			glDeleteProgram(marker_program);
 			labels.release();
 			boundaries.release();
+			relief.release();
+			glDeleteTextures(GLsizei(ground_textures.size()), ground_textures.data());
 			models.release();
 			glDeleteVertexArrays(1, &marker_vao);
 			glDeleteBuffers(1, &marker_vbo);
@@ -253,6 +260,7 @@ struct preview {
 			if(map_layers[2]) text += terrain ? L" | M: political" : L" | M: terrain";
 			if(captions_loaded) text += L" | N: names";
 			text += L" | B: borders";
+			if(relief.available()) text += L" | G: relief";
 			if(sites) {
 				text += state.map_state.zoom < 6.f ? L" | Zoom in to see sites" : L" | Sites: city, port, fort";
 				if(!data.catalog.models.empty()) text += show_models ? L" | O: hide models" : L" | O: show models";
@@ -359,14 +367,22 @@ struct preview {
 		auto& value = state.map_state.zoom;
 		value = std::clamp(value * multiplier, fit_zoom(), 45.f);
 	}
+	float terrain_amount() const {
+		if(!raised_terrain || !relief.available()) return 0.f;
+		const float zoom = state.map_state.zoom;
+		return std::clamp((zoom - 3.f) / 9.f, 0.f, 1.f);
+	}
 	uint16_t pick(int x, int y) {
 		if(x < 0 || x >= width || y < 0 || y >= height) return 0;
 		auto& camera = state.map_state;
 		const auto& raster = camera.map_data;
 		glm::vec2 uv{};
 		camera.screen_to_map({float(x) + 0.5f, float(y) + 0.5f}, {float(width), float(height)}, map::map_view::flat, uv);
+		uv.x = glm::mod(uv.x, 1.f);
+		const auto displacement = terrain_amount();
+		if(displacement > 0.f) uv.y = relief.unproject_y(uv.x, uv.y, displacement / raster.size_y);
 		if(uv.y < 0.f || uv.y >= 1.f) return 0;
-		const auto px = std::min(unsigned(glm::mod(uv.x, 1.f) * raster.size_x), raster.size_x - 1);
+		const auto px = std::min(unsigned(uv.x * raster.size_x), raster.size_x - 1);
 		const auto py = std::min(unsigned(uv.y * raster.size_y), raster.size_y - 1);
 		return raster.province_id_map[size_t(py) * raster.size_x + px];
 	}
@@ -492,16 +508,53 @@ struct preview {
 			controls.set_government_bitmap(government_pixels.data(), int(government_width), int(government_height), sprite.frames);
 		else controls.refresh_government_icon(sprite);
 	}
-	void initialize(std::vector<unsigned char> const* river_pixels = nullptr) {
+	GLuint load_world_normals(std::filesystem::path const& path) {
+		const auto bytes = read_pdx_asset(path);
+		if(bytes.empty()) return 0;
+		int w = 0, h = 0, channels = 0;
+		const auto size = int(bytes.size());
+		auto const* encoded = reinterpret_cast<unsigned char const*>(bytes.data());
+		GLint limit = 0;
+		glGetIntegerv(GL_MAX_TEXTURE_SIZE, &limit);
+		if(!stbi_info_from_memory(encoded, size, &w, &h, &channels) || w <= 0 || h <= 0 ||
+				w > limit || h > limit || uint64_t(w) * h > 32'000'000) return 0;
+		std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(stbi_load_from_memory(encoded, size, &w, &h, &channels, 3),
+			stbi_image_free);
+		if(!pixels) return 0;
+		GLuint id = 0;
+		glGenTextures(1, &id);
+		glBindTexture(GL_TEXTURE_2D, id);
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, pixels.get());
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+		glGenerateMipmap(GL_TEXTURE_2D);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+		return id;
+	}
+	void load_ground_tiles(std::vector<unsigned char> const& indices, unsigned w, unsigned h) {
+		const auto directory = data.catalog.root / L"map" / L"terrain";
+		uint32_t tw = 0, th = 0;
+		ground_textures[2] = load_preview_dds(directory / L"atlas0.dds", tw, th);
+		if(!ground_textures[2] || tw != 2048 || th != 2048) return;
+		ground_textures[3] = load_preview_dds(directory / L"atlas_normal0.dds", tw, th);
+		if(!ground_textures[3] || tw != 2048 || th != 2048) return;
+		glGenTextures(1, &ground_textures[1]);
+		glBindTexture(GL_TEXTURE_2D, ground_textures[1]);
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_R8UI, GLsizei(w), GLsizei(h), 0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, indices.data());
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+		ogl::set_gltex_parameters(ground_textures[1], GL_TEXTURE_2D, GL_NEAREST, GL_CLAMP_TO_EDGE);
+	}
+	void initialize(std::vector<unsigned char> const* river_pixels = nullptr,
+			std::vector<unsigned char> const* terrain_pixels = nullptr, std::filesystem::path const& height_path = {}) {
 		ogl::create_opengl_context(state);
 		if(!state.open_gl.context || !GLEW_VERSION_4_3)
 			throw std::runtime_error("World preview requires OpenGL 4.3");
 		while(glGetError() != GL_NO_ERROR) {}
-		auto root = simple_fs::get_root(state.common_fs);
-		auto shader = simple_fs::open_file(root, NATIVE("assets/shaders/glsl/map_v.glsl"));
-		if(!shader) throw std::runtime_error("Missing Alice assets/shaders/glsl/map_v.glsl");
-		const auto code = simple_fs::view_contents(*shader);
-		program = ogl::create_program(std::string_view(code.data, code.file_size), preview_map_fragment);
+		program = ogl::create_program(std::string(relief_glsl) + preview_relief_vertex, preview_map_fragment);
 		auto& raster = state.map_state.map_data;
 		glGenVertexArrays(map::display_data::vo_count, raster.vao_array);
 		glGenBuffers(map::display_data::vo_count, raster.vbo_array);
@@ -510,6 +563,8 @@ struct preview {
 		if(texture_limit <= 0 || raster.size_x > unsigned(texture_limit) || raster.size_y > unsigned(texture_limit))
 			throw std::runtime_error("Province raster exceeds the GPU texture limit");
 		raster.create_meshes();
+		if(!height_path.empty()) relief.load(read_pdx_asset(height_path), raster.size_x, raster.size_y, raster.land_vertex_count,
+			raster.province_id_map, province::to_map_id(state.province_definitions.first_sea_province));
 		glBindVertexArray(raster.vao_array[map::display_data::vo_land]);
 		glGenBuffers(1, &elements);
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, elements);
@@ -536,6 +591,8 @@ struct preview {
 			marker_points.reserve(data.catalog.countries.size() + data.catalog.sites.size());
 			captions_loaded = labels.initialize(data.catalog);
 			models.initialize(data.catalog.models.size());
+			ground_textures[0] = load_world_normals(data.catalog.root / L"map" / L"world_normal.bmp");
+			if(terrain_pixels) load_ground_tiles(*terrain_pixels, raster.size_x, raster.size_y);
 			read_small_dds(data.catalog.development_sprite, development_pixels, development_width, development_height);
 			controls.refresh_development_icon(development_pixels, development_width, development_height);
 			if(data.catalog.government_sprite.path.extension() == L".dds")
@@ -578,8 +635,20 @@ struct preview {
 		glUniform1f(glGetUniformLocation(program, "aspect_ratio"), float(width) / height);
 		glUniform1f(glGetUniformLocation(program, "zoom"), camera.zoom);
 		glUniform2f(glGetUniformLocation(program, "map_size"), float(raster.size_x), float(raster.size_y));
-		glUniform1ui(glGetUniformLocation(program, "subroutines_index"), unsigned(map::map_view::flat));
-		glUniform1i(glGetUniformLocation(program, "external_flat"), 1);
+		const auto displacement = terrain_amount();
+		glUniform1i(glGetUniformLocation(program, "height_grid"), 5);
+		glUniform1i(glGetUniformLocation(program, "height_sections"), GLint(relief.subdivisions()));
+		glUniform1f(glGetUniformLocation(program, "relief_amount"), displacement);
+		glActiveTexture(GL_TEXTURE5);
+		glBindTexture(GL_TEXTURE_2D, relief.handle());
+		glUniform1i(glGetUniformLocation(program, "world_light"), light_terrain && ground_textures[0]);
+		glUniform1i(glGetUniformLocation(program, "terrain_tiles_enabled"), detail_terrain && ground_textures[1]);
+		constexpr std::array ground_names{"world_normal", "terrain_index", "diffuse_tiles", "normal_tiles"};
+		for(unsigned i = 0; i < ground_textures.size(); ++i) {
+			glActiveTexture(GL_TEXTURE6 + i);
+			glBindTexture(GL_TEXTURE_2D, ground_textures[i]);
+			glUniform1i(glGetUniformLocation(program, ground_names[i]), GLint(6 + i));
+		}
 		glUniform1i(glGetUniformLocation(program, "selected"), selected);
 		glUniform1f(glGetUniformLocation(program, "terrain_mix"), terrain_mix);
 		glUniform1f(glGetUniformLocation(program, "texels_per_pixel"), float(raster.size_y) / (height * camera.zoom));
@@ -607,7 +676,8 @@ struct preview {
 			glDrawElements(GL_TRIANGLE_STRIP, GLsizei(raster.map_indices.size() - 1), GL_UNSIGNED_SHORT, nullptr);
 		}
 		glDisable(GL_PRIMITIVE_RESTART);
-		if(outlines) boundaries.draw(camera.pos, camera.zoom, raster.size_x, raster.size_y, width, height, terrain_mix);
+		if(outlines) boundaries.draw(camera.pos, camera.zoom, raster.size_x, raster.size_y, width, height, terrain_mix,
+			displacement, relief.subdivisions());
 		if(sites && show_models && camera.zoom >= preview_meshes::minimum_zoom) {
 			models.draw(data.catalog, [&](glm::vec2 p) { return screen(p.x, p.y); }, [&](auto const& path) {
 				uint32_t texture_width = 0, texture_height = 0;
@@ -653,8 +723,10 @@ struct preview {
 		const auto& camera = state.map_state;
 		const auto& raster = camera.map_data;
 		const float dx = glm::mod(x - camera.pos.x + .5f, 1.f) - .5f;
+		const float amount = terrain_amount();
+		const float rise = amount > 0.f ? amount * relief.at(glm::mod(x, 1.f), y) / raster.size_y : 0.f;
 		return {LONG(width * .5f + dx * height * camera.zoom * (float(raster.size_x) / raster.size_y)),
-			LONG(height * .5f + (y - camera.pos.y) * height * camera.zoom)};
+			LONG(height * .5f + (y - camera.pos.y - rise) * height * camera.zoom)};
 	}
 	void check(float x, float y, uint16_t expected) {
 		const auto p = screen(x, y);
@@ -831,6 +903,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		case VK_OEM_PLUS: case VK_ADD: if(!view->data.synthetic) view->change_speed(1); break;
 		case 'B': view->outlines = !view->outlines; break;
 		case 'I': view->toggle_country_panel(); break;
+		case 'G': view->raised_terrain = !view->raised_terrain; break;
 		case 'O':
 			if(!view->data.synthetic) { view->show_models = !view->show_models; view->update_label(); }
 			break;
@@ -912,12 +985,23 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		view.markers = eu4 && !verify;
 		if(view.controls.markers) SendMessageW(view.controls.markers, BM_SETCHECK, view.markers ? BST_CHECKED : BST_UNCHECKED, 0);
 #ifdef MERCATOR_EU4_PREVIEW
-		view.initialize(imported ? &imported->snapshot.geography.river_indices : nullptr);
+		std::filesystem::path height_path;
+		if(imported) {
+			const auto root = data.catalog.root / L"map";
+			const auto config = mercator::eu4::script::parse(read_pdx_asset(root / L"default.map"));
+			auto path = std::filesystem::path(simple_fs::utf8_to_native(config.scalar(0, "heightmap"))).lexically_normal();
+			if(!path.empty() && !path.has_root_path() && std::find(path.begin(), path.end(), std::filesystem::path(L"..")) == path.end())
+				height_path = root / path;
+		}
+		view.initialize(imported ? &imported->snapshot.geography.river_indices : nullptr,
+			imported ? &imported->snapshot.geography.terrain_indices : nullptr, height_path);
 #else
 		view.initialize();
 #endif
 		view.fit();
 		view.captions = eu4 && !verify && view.captions_loaded;
+		view.raised_terrain = !verify || parity;
+		view.light_terrain = !verify || parity;
 		view.update_label();
 		const auto ready = std::chrono::steady_clock::now();
 #ifdef MERCATOR_EU4_PREVIEW
@@ -1334,6 +1418,53 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				if(view.read_preview(test_save) || state.current_date != initial_date + 2 || view.country != france)
 					throw std::runtime_error("Invalid EU4 preview save changed the world");
 				DeleteFileW(test_save.c_str());
+				if(!view.relief.available() || !view.ground_textures[0] || !view.ground_textures[1])
+					throw std::runtime_error("Installed heightmap, world normals or material atlas did not load");
+				const auto wallis = imported->source_to_map.at(1871);
+				const auto& limits = sdk.map.provinces.at(1871);
+				glm::vec2 ridge{};
+				float maximum = 0.f;
+				for(unsigned y = limits.min_y + 1; y < limits.max_y; ++y) {
+					for(unsigned x = limits.min_x + 1; x < limits.max_x; ++x) {
+						const auto index = size_t(y) * raster.size_x + x;
+						const auto& ids = raster.province_id_map;
+						if(ids[index] != wallis || ids[index - 1] != wallis || ids[index + 1] != wallis ||
+								ids[index - raster.size_x] != wallis || ids[index + raster.size_x] != wallis) continue;
+						const glm::vec2 position{(x + .5f) / raster.size_x, (y + .5f) / raster.size_y};
+						const float altitude = view.relief.at(position.x, position.y);
+						if(altitude > maximum) { maximum = altitude; ridge = position; }
+					}
+				}
+				if(maximum < 3.f) throw std::runtime_error("The Alpine height grid did not contain significant relief");
+				state.map_state.pos = ridge;
+				state.map_state.zoom = 26.f;
+				const auto flat = view.screen(ridge.x, ridge.y);
+				view.raised_terrain = true;
+				const auto raised = view.screen(ridge.x, ridge.y);
+				if(raised.y >= flat.y - 3 || view.pick(raised.x, raised.y) != wallis)
+					throw std::runtime_error("Elevation projection did not preserve Alpine province picking");
+				view.selected = 0;
+				view.draw();
+				view.check(ridge.x, ridge.y, wallis);
+				view.light_terrain = true;
+				const auto city = sdk.geography.city(165);
+				state.map_state.pos = {city.x / sdk.map.width, city.image_y(sdk.map.height) / sdk.map.height};
+				view.terrain_mix = 1.f;
+				std::array<unsigned char, 4 * 20 * 40> plain_ground{}, detailed_ground{};
+				const auto detail_sample = [&](auto& pixels) {
+					glReadPixels(view.width / 2 - 20, view.dock() + view.height / 2 - 10, 40, 20, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+				};
+				view.detail_terrain = false;
+				view.draw();
+				detail_sample(plain_ground);
+				view.detail_terrain = true;
+				view.draw();
+				detail_sample(detailed_ground);
+				if(plain_ground == detailed_ground) throw std::runtime_error("Installed terrain atlas did not affect the Alpine pixels");
+				view.terrain_mix = 0.f;
+				view.sites = false;
+				view.captions = false;
+				view.fit();
 			}
 #endif
 

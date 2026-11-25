@@ -18,6 +18,7 @@ class preview_boundaries {
 	std::array<GLuint, kinds> vaos{}, vbos{};
 	GLuint program = 0, indirect = 0;
 	GLint transform_loc = -1, viewport_loc = -1, color_loc = -1, width_loc = -1;
+	GLint height_grid_loc = -1, height_sections_loc = -1, relief_amount_loc = -1, map_size_loc = -1;
 
 public:
 	void release() {
@@ -83,12 +84,15 @@ public:
 layout(location=0) in uvec4 segment;
 uniform vec4 transform;
 uniform vec2 viewport;
+uniform vec2 map_size;
 uniform float half_width;
 out vec2 line_pos;
 flat out float line_length;
 void main() {
 	vec2 a = vec2(segment.xy) * transform.x + transform.yz;
 	vec2 b = vec2(segment.zw) * transform.x + transform.yz;
+	a.y -= 2.0 * transform.x * relief_at(vec2(segment.xy) / (2.0 * map_size));
+	b.y -= 2.0 * transform.x * relief_at(vec2(segment.zw) / (2.0 * map_size));
 	vec2 delta = b - a;
 	float len = length(delta);
 	vec2 direction = delta / len;
@@ -114,7 +118,11 @@ void main() {
 	frag_color = vec4(stroke.rgb, stroke.a * coverage);
 }
 )GLSL";
-		program = ogl::create_program(vertex, fragment);
+		program = ogl::create_program(std::string(relief_glsl) + vertex, fragment);
+		height_grid_loc = glGetUniformLocation(program, "height_grid");
+		height_sections_loc = glGetUniformLocation(program, "height_sections");
+		relief_amount_loc = glGetUniformLocation(program, "relief_amount");
+		map_size_loc = glGetUniformLocation(program, "map_size");
 		transform_loc = glGetUniformLocation(program, "transform");
 		viewport_loc = glGetUniformLocation(program, "viewport");
 		width_loc = glGetUniformLocation(program, "half_width");
@@ -132,7 +140,8 @@ void main() {
 		}
 	}
 
-	void draw(glm::vec2 pos, float zoom, unsigned map_width, unsigned map_height, int width, int height, float terrain) {
+	void draw(glm::vec2 pos, float zoom, unsigned map_width, unsigned map_height, int width, int height, float terrain,
+			float displacement, unsigned sections) {
 		if(!program) return;
 		const float scale = float(height) * zoom / map_height;
 		const float thickness = std::clamp(0.84f + 0.16f * std::log2(std::max(zoom, 1.f)), .84f, 1.65f);
@@ -147,6 +156,10 @@ void main() {
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 		glUniform2f(viewport_loc, float(width), float(height));
+		glUniform2f(map_size_loc, float(map_width), float(map_height));
+		glUniform1i(height_grid_loc, 5);
+		glUniform1i(height_sections_loc, GLint(sections));
+		glUniform1f(relief_amount_loc, displacement);
 		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, indirect);
 		// The flat map is isotropic in source texels, so the same scale applies on both axes.
 		for(unsigned i = 0; i < kinds; ++i) {
@@ -158,7 +171,7 @@ void main() {
 				const float x0 = float(width) * .5f - (pos.x + float(copy)) * map_width * scale;
 				const float y0 = float(height) * .5f - pos.y * map_height * scale;
 				const float left = (-3.f - x0) / scale, right = (width + 3.f - x0) / scale;
-				const float top = (-3.f - y0) / scale, bottom = (height + 3.f - y0) / scale;
+				const float top = (-3.f - y0) / scale, bottom = (height + 3.f - y0) / scale + 72.f * displacement;
 				draw_calls.clear();
 				for(auto const& batch : tiles) {
 					const auto section = batch.lines[i];

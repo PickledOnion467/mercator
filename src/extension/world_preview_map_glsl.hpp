@@ -10,6 +10,12 @@ uniform sampler2D political_palette;
 uniform sampler2D terrain_color;
 uniform sampler2D water_color;
 uniform sampler2D rivers;
+uniform sampler2D world_normal;
+uniform usampler2D terrain_index;
+uniform sampler2D diffuse_tiles;
+uniform sampler2D normal_tiles;
+uniform bool world_light;
+uniform bool terrain_tiles_enabled;
 uniform vec3 water_tint;
 uniform float water_shade;
 uniform float terrain_mix;
@@ -27,7 +33,51 @@ int read_id(ivec2 p, ivec2 size) {
 bool is_water(int id) {
 	return first_water > 0 && id >= first_water;
 }
-vec3 color_of(int id, vec3 land, vec3 water, float river) {
+uint tile_at(ivec2 p, ivec2 size) {
+	p.x = (p.x + size.x) % size.x;
+	p.y = clamp(p.y, 0, size.y - 1);
+	return texelFetch(terrain_index, p, 0).r;
+}
+void tile_material(uint tile, vec2 repeat_uv, float lod, vec3 tint, out vec3 color, out vec2 slope) {
+	color = tint;
+	slope = vec2(0.0);
+	if(tile >= 15u) return;
+	vec2 cell = vec2(tile % 4u, tile / 4u);
+	float margin = max(2.0, exp2(lod)) / 512.0;
+	vec2 uv = (cell + mix(vec2(margin), vec2(1.0 - margin), fract(repeat_uv))) * .25;
+	vec3 detail = textureLod(diffuse_tiles, uv, lod).rgb;
+	color = mix(detail, tint * (.48 + dot(detail, vec3(.28, .57, .15))), .58);
+	slope = textureLod(normal_tiles, uv, lod).rg * 2.0 - 1.0;
+}
+void ground_material(vec2 uv, ivec2 size, vec3 tint, out vec3 color, out vec2 slope) {
+	color = tint;
+	slope = vec2(0.0);
+	if(!terrain_tiles_enabled || zoom <= 2.5) return;
+	vec2 at = uv * vec2(size) - .5;
+	ivec2 p = ivec2(floor(at));
+	vec2 f = smoothstep(vec2(0.0), vec2(1.0), fract(at));
+	vec2 repeat_uv = uv * vec2(float(size.x) / float(size.y), 1.0) * 128.0;
+	float rate = max(length(dFdx(repeat_uv)), length(dFdy(repeat_uv)));
+	float lod = clamp(log2(max(.002, rate) * 512.0), 0.0, 6.0);
+	uint a = tile_at(p, size), b = tile_at(p + ivec2(1, 0), size);
+	uint c = tile_at(p + ivec2(0, 1), size), d = tile_at(p + ivec2(1, 1), size);
+	vec3 a_color;
+	vec2 a_slope;
+	tile_material(a, repeat_uv, lod, tint, a_color, a_slope);
+	if(a != b || a != c || a != d) {
+		vec3 b_color, c_color, d_color;
+		vec2 b_slope, c_slope, d_slope;
+		tile_material(b, repeat_uv, lod, tint, b_color, b_slope);
+		tile_material(c, repeat_uv, lod, tint, c_color, c_slope);
+		tile_material(d, repeat_uv, lod, tint, d_color, d_slope);
+		a_color = mix(mix(a_color, b_color, f.x), mix(c_color, d_color, f.x), f.y);
+		a_slope = mix(mix(a_slope, b_slope, f.x), mix(c_slope, d_slope, f.x), f.y);
+	}
+	float strength = smoothstep(2.5, 11.0, zoom);
+	color = mix(tint, a_color, strength);
+	slope = a_slope * strength;
+}
+vec3 color_of(int id, vec3 land, vec3 water, float river, float lighting) {
 	vec3 color = texelFetch(political_palette, ivec2(id % 256, id / 256), 0).rgb;
 	if(id == 0) return color;
 	if(is_water(id)) {
@@ -38,9 +88,12 @@ vec3 color_of(int id, vec3 land, vec3 water, float river) {
 			vec3 shaded = mix(color * (.65 + relief), water * .74 + water_tint * .26, water_shade);
 			color = mix(color, shaded, terrain_mix);
 		}
-	} else if(terrain_mix > 0.0) {
-		color = mix(color, mix(land, color, .13), terrain_mix * .95);
-		color = mix(color, vec3(.29, .60, .73), river * terrain_mix);
+	} else {
+		if(terrain_mix > 0.0) {
+			color = mix(color, land, terrain_mix);
+			color = mix(color, vec3(.15, .28, .29), river * terrain_mix);
+		}
+		color = clamp(color * lighting, 0.0, 1.0);
 	}
 	if(id == selected) color = mix(color, vec3(1.0), .36);
 	return color;
@@ -58,14 +111,23 @@ void main() {
 	int id = ids[near_corner];
 	vec3 land = vec3(0.0), water = vec3(0.0);
 	float river = 0.0;
+	vec2 slope = vec2(0.0);
 	if(terrain_mix > 0.0) {
-		land = texture(terrain_color, uv).rgb;
+		vec3 tint = texture(terrain_color, uv).rgb;
+		ground_material(uv, size, tint, land, slope);
 		water = texture(water_color, uv).rgb;
 		float river_cover = texture(rivers, uv).r;
-		river = smoothstep(.14, mix(.55, .73, clamp(zoom * .14, 0.0, 1.0)), river_cover) *
-			mix(.34, .76, smoothstep(1.0, 6.0, zoom));
+		river = smoothstep(.26, .72, river_cover) * mix(.34, .68, smoothstep(1.0, 6.0, zoom));
 	}
-	vec3 fill = color_of(id, land, water, river);
+	float lighting = 1.0;
+	if(world_light) {
+		vec3 normal = texture(world_normal, uv).rgb * 2.0 - 1.0;
+		normal.xy += slope * .25 * terrain_mix;
+		normal = normalize(normal);
+		float cosine = dot(normal, vec3(.666667, -.333333, .666667));
+		lighting = clamp(1.0 + (cosine - .666667) * mix(.84, 1.05, terrain_mix), .51, 1.29);
+	}
+	vec3 fill = color_of(id, land, water, river, lighting);
 	if(ids[0] == ids[1] && ids[0] == ids[2] && ids[0] == ids[3]) {
 		frag_color = vec4(fill, 1.0);
 		return;
@@ -102,7 +164,7 @@ void main() {
 	if(inside != outside) {
 		float aa = min(.24, .68 * texels_per_pixel);
 		float coverage = smoothstep(-aa, aa, signed_distance);
-		fill = mix(color_of(outside, land, water, river), color_of(inside, land, water, river), coverage);
+		fill = mix(color_of(outside, land, water, river, lighting), color_of(inside, land, water, river, lighting), coverage);
 	}
 	frag_color = vec4(fill, 1.0);
 }
