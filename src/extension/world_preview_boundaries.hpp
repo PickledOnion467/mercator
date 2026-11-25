@@ -117,7 +117,7 @@ public:
 		constexpr char vertex[] = R"GLSL(
 layout(location=0) in uvec4 segment;
 layout(location=1) in uvec2 province_pair;
-uniform vec4 transform;
+uniform vec2 map_center;
 uniform vec2 viewport;
 uniform vec2 map_size;
 uniform float half_width;
@@ -146,19 +146,28 @@ void main() {
 		line_width = highlight_radius.y;
 		line_ink = highlight[1];
 	}
-	vec2 a = vec2(segment.xy) * transform.x + transform.yz;
-	vec2 b = vec2(segment.zw) * transform.x + transform.yz;
-	a.y -= 2.0 * transform.x * relief_at(vec2(segment.xy) / (2.0 * map_size));
-	b.y -= 2.0 * transform.x * relief_at(vec2(segment.zw) / (2.0 * map_size));
+	vec2 map_a = vec2(segment.xy) * .5;
+	vec2 map_b = vec2(segment.zw) * .5;
+	vec4 clip_a = project_map_point(map_a - map_center, relief_at(map_a / map_size));
+	vec4 clip_b = project_map_point(map_b - map_center, relief_at(map_b / map_size));
+	if(clip_a.w <= .001 || clip_b.w <= .001) {
+		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+		return;
+	}
+	vec3 pa = clip_a.xyz / clip_a.w;
+	vec3 pb = clip_b.xyz / clip_b.w;
+	vec2 a = (vec2(.5) + pa.xy * vec2(.5, -.5)) * viewport;
+	vec2 b = (vec2(.5) + pb.xy * vec2(.5, -.5)) * viewport;
 	vec2 delta = b - a;
 	float len = length(delta);
-	vec2 direction = delta / len;
+	vec2 direction = len > .00001 ? delta / len : vec2(1.0, 0.0);
 	vec2 normal = vec2(-direction.y, direction.x);
 	float margin = line_width + 1.0;
 	float along = gl_VertexID % 2 == 0 ? -margin : len + margin;
 	float across = gl_VertexID / 2 == 0 ? -margin : margin;
 	vec2 p = a + along * direction + across * normal;
-	gl_Position = vec4(2.0 * p.x / viewport.x - 1.0, 1.0 - 2.0 * p.y / viewport.y, 0.0, 1.0);
+	float depth = mix(pa.z, pb.z, float(gl_VertexID % 2)) - .0004;
+	gl_Position = vec4(2.0 * p.x / viewport.x - 1.0, 1.0 - 2.0 * p.y / viewport.y, depth, 1.0);
 	line_pos = vec2(along, across);
 	line_length = len;
 }
@@ -175,12 +184,12 @@ void main() {
 	frag_color = vec4(line_ink.rgb, line_ink.a * coverage);
 }
 )GLSL";
-		program = ogl::create_program(std::string(relief_glsl) + vertex, fragment);
+		program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + vertex, fragment);
 		height_grid_loc = glGetUniformLocation(program, "height_grid");
 		height_sections_loc = glGetUniformLocation(program, "height_sections");
 		relief_amount_loc = glGetUniformLocation(program, "relief_amount");
 		map_size_loc = glGetUniformLocation(program, "map_size");
-		transform_loc = glGetUniformLocation(program, "transform");
+		transform_loc = glGetUniformLocation(program, "map_center");
 		viewport_loc = glGetUniformLocation(program, "viewport");
 		width_loc = glGetUniformLocation(program, "half_width");
 		color_loc = glGetUniformLocation(program, "stroke");
@@ -205,12 +214,11 @@ void main() {
 		}
 	}
 
-	unsigned draw(glm::vec2 pos, float zoom, unsigned map_width, unsigned map_height, int width, int height, float terrain,
-			float displacement, unsigned sections, bool borders, bool river_lines, preview_border_style const& style,
+	unsigned draw(preview_camera const& pose, std::array<glm::vec2, 2> const& limits, glm::vec2 pos, float zoom,
+			float terrain, float displacement, unsigned sections, bool borders, bool river_lines, preview_border_style const& style,
 			float vector_strength, uint16_t selected, unsigned country) {
 		if(!program) return 0;
 		unsigned submissions = 0;
-		const float scale = float(height) * zoom / map_height;
 		const float thickness = std::clamp(0.84f + 0.16f * std::log2(std::max(zoom, 1.f)), .84f, 1.65f);
 		const std::array river_radii{(.32f + .021f * zoom) * thickness, (.46f + .026f * zoom) * thickness};
 		const float river_alpha = std::clamp((zoom - 1.25f) / 5.f, 0.f, 1.f) * (.45f + .22f * terrain);
@@ -220,8 +228,10 @@ void main() {
 		glUseProgram(program);
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-		glUniform2f(viewport_loc, float(width), float(height));
-		glUniform2f(map_size_loc, float(map_width), float(map_height));
+		glUniform2fv(viewport_loc, 1, &pose.viewport.x);
+		glUniform2fv(map_size_loc, 1, &pose.size.x);
+		glUniformMatrix4fv(glGetUniformLocation(program, "camera_clip"), 1, GL_FALSE, &pose.clip[0].x);
+		if(pose.perspective) glDepthMask(GL_FALSE);
 		glUniform1i(height_grid_loc, 5);
 		glUniform1i(height_sections_loc, GLint(sections));
 		glUniform1f(relief_amount_loc, displacement);
@@ -240,25 +250,25 @@ void main() {
 			glUniform4fv(color_loc, 1, &ink.x);
 			glBindVertexArray(vaos[i]);
 			for(int copy = -1; copy <= 1; ++copy) {
-				const float x0 = float(width) * .5f - (pos.x + float(copy)) * map_width * scale;
-				const float y0 = float(height) * .5f - pos.y * map_height * scale;
-				const float left = (-4.f - x0) / scale - 1.f, right = (width + 4.f - x0) / scale + 1.f;
-				const float top = (-3.f - y0) / scale, bottom = (height + 3.f - y0) / scale + 72.f * displacement;
+				const glm::vec2 center = (pos + glm::vec2(float(copy), 0.f)) * pose.size;
+				const auto lower = center + limits[0] - glm::vec2(1.f);
+				const auto upper = center + limits[1] + glm::vec2(1.f);
 				draw_calls.clear();
 				for(auto const& batch : tiles) {
 					const auto section = batch.lines[i];
-					if(section.count && batch.x + tile_size + 1.f >= left && batch.x <= right &&
-							batch.y + tile_size + 1.f >= top && batch.y <= bottom)
+					if(section.count && batch.x + tile_size + 1.f >= lower.x && batch.x <= upper.x &&
+							batch.y + tile_size + 1.f >= lower.y && batch.y <= upper.y)
 						draw_calls.push_back({4, section.count, 0, section.first});
 				}
 				if(draw_calls.empty()) continue;
-				glUniform4f(transform_loc, .5f * scale, x0, y0, 0.f);
+				glUniform2fv(transform_loc, 1, &center.x);
 				glBufferData(GL_DRAW_INDIRECT_BUFFER, draw_calls.size() * sizeof(draw_call), draw_calls.data(), GL_STREAM_DRAW);
 				glMultiDrawArraysIndirect(GL_TRIANGLE_STRIP, nullptr, GLsizei(draw_calls.size()), 0);
 				++submissions;
 			}
 		}
 		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
+		if(pose.perspective) glDepthMask(GL_TRUE);
 		glDisable(GL_BLEND);
 		return submissions;
 	}

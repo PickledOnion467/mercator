@@ -1,0 +1,120 @@
+#pragma once
+
+namespace extension {
+namespace {
+struct preview_camera_profile {
+	float minimum_height = 50.f, maximum_height = 3000.f, rotate_height = 800.f;
+
+	static preview_camera_profile from_defines(std::string_view source) {
+		const auto value = [&](std::string_view key, float fallback) {
+			const auto where = source.find(key);
+			if(where == source.npos) return fallback;
+			auto term = source.substr(where + key.size());
+			const auto equals = term.find_first_not_of(" \t");
+			if(equals == term.npos || term[equals] != '=') return fallback;
+			term.remove_prefix(equals + 1);
+			const auto start = term.find_first_not_of(" \t");
+			if(start == term.npos) return fallback;
+			float parsed = 0.f;
+			const auto result = std::from_chars(term.data() + start, term.data() + term.size(), parsed);
+			return result.ec == std::errc{} && std::isfinite(parsed) && parsed > 0.f ? parsed : fallback;
+		};
+		const preview_camera_profile profile{value("CAMERA_MIN_HEIGHT", 50.f), value("CAMERA_MAX_HEIGHT", 3000.f),
+			value("CAMERA_MIN_DIST_FOR_ROTATE", 800.f)};
+		return profile.minimum_height < profile.rotate_height && profile.rotate_height < profile.maximum_height &&
+			profile.minimum_height >= 1.f && profile.maximum_height <= 100000.f ? profile : preview_camera_profile{};
+	}
+};
+
+struct preview_camera {
+	struct ray { glm::dvec3 origin, direction; };
+
+	static constexpr float closest_zoom = 45.f;
+	glm::vec2 size, viewport;
+	glm::mat4 clip{0.f};
+	bool perspective = false;
+	float distance = 0.f, sine = 0.f, cosine = 1.f, focus_height = 0.f, pixels_per_texel = 1.f;
+	float near_plane = 0.f, far_plane = 0.f;
+
+	preview_camera(preview_camera_profile const& profile, glm::vec2 map_size, glm::vec2 window, float zoom,
+			float peak, bool allow_tilt) : size(map_size), viewport(window) {
+		constexpr float tan_half_fov = .26794919f;
+		constexpr float maximum_pitch = .75049158f; // 43 degrees from overhead.
+		const auto nominal_distance = size.y / (2.f * tan_half_fov * zoom);
+		const auto reference_scale = size.y / 2048.f;
+		const auto start = profile.rotate_height * reference_scale;
+		const auto last = size.y / (2.f * tan_half_fov * closest_zoom);
+		float weight = 0.f;
+		if(allow_tilt && start > last && nominal_distance < start) {
+			weight = std::clamp(std::log(start / nominal_distance) / std::log(start / last), 0.f, 1.f);
+			weight = weight * weight * (3.f - 2.f * weight);
+		}
+		perspective = allow_tilt;
+		if(perspective) {
+			sine = std::sin(maximum_pitch * weight);
+			cosine = std::cos(maximum_pitch * weight);
+			const auto last_distance = profile.minimum_height * reference_scale / std::cos(maximum_pitch);
+			distance = nominal_distance * glm::mix(1.f, last_distance / last, weight);
+			near_plane = std::max(.03f, distance * .01f);
+			far_plane = std::max(distance * 4.f, profile.maximum_height * reference_scale * .2f);
+			focus_height = std::max(0.f, peak + near_plane * 3.f - distance * cosine);
+			pixels_per_texel = viewport.y / (2.f * tan_half_fov * distance);
+			const float z_scale = (far_plane + near_plane) / (far_plane - near_plane);
+			const float z_offset = -(2.f * far_plane * near_plane) / ((far_plane - near_plane) * distance);
+			clip[0].x = 2.f * pixels_per_texel / viewport.x;
+			clip[1] = {0.f, -cosine * 2.f * pixels_per_texel / viewport.y, -sine * z_scale / distance, -sine / distance};
+			clip[2] = {0.f, sine * 2.f * pixels_per_texel / viewport.y, -cosine * z_scale / distance, -cosine / distance};
+			clip[3] = glm::vec4(0.f, 0.f, z_scale + z_offset, 1.f) - clip[2] * focus_height;
+		} else {
+			pixels_per_texel = viewport.y * zoom / size.y;
+			clip[0].x = 2.f * pixels_per_texel / viewport.x;
+			clip[1].y = -2.f * pixels_per_texel / viewport.y;
+			clip[2].y = -clip[1].y;
+			clip[3].w = 1.f;
+		}
+	}
+
+	glm::vec3 eye() const { return {0.f, distance * sine, focus_height + distance * cosine}; }
+
+	ray screen_ray(glm::vec2 pixel) const {
+		const double scale = double(pixels_per_texel) * distance;
+		const auto q = (glm::dvec2(pixel) - glm::dvec2(viewport) * .5) / scale;
+		return {glm::dvec3(eye()), {q.x, -sine + q.y * cosine, -cosine - q.y * sine}};
+	}
+
+	glm::dvec2 at_height(glm::vec2 pixel, double height) const {
+		if(!perspective) return (glm::dvec2(pixel) - glm::dvec2(viewport) * .5) / double(pixels_per_texel) + glm::dvec2(0., height);
+		const auto r = screen_ray(pixel);
+		const double depth = (height - r.origin.z) / r.direction.z;
+		return glm::dvec2(r.origin + depth * r.direction);
+	}
+
+	glm::vec2 screen(glm::vec3 point) const {
+		const auto p = clip * glm::vec4(point, 1.f);
+		if(p.w <= 0.f || (perspective && p.z < -p.w)) return {-100000.f, -100000.f};
+		return (glm::vec2(.5f) + glm::vec2(p.x, -p.y) * (.5f / p.w)) * viewport;
+	}
+
+	std::array<glm::vec2, 2> visible_bounds(float peak, float margin = 4.f) const {
+		std::array bounds{glm::vec2(std::numeric_limits<float>::max()), glm::vec2(std::numeric_limits<float>::lowest())};
+		for(float x : {-margin, viewport.x + margin}) for(float y : {-margin, viewport.y + margin}) {
+			for(float z : {0.f, peak}) {
+				const auto point = glm::vec2(at_height({x, y}, z));
+				bounds[0] = glm::min(bounds[0], point);
+				bounds[1] = glm::max(bounds[1], point);
+			}
+		}
+		return bounds;
+	}
+};
+
+constexpr char preview_camera_glsl[] = R"GLSL(
+uniform mat4 camera_clip;
+uniform vec3 camera_eye;
+uniform bool camera_perspective;
+vec4 project_map_point(vec2 displacement, float elevation) {
+	return camera_clip * vec4(displacement, elevation, 1.0);
+}
+)GLSL";
+}
+}

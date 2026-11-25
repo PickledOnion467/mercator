@@ -36,3 +36,8 @@
 
 - Shared a curved contour between close fill and line coverage, with the existing tiled draws at distance. Added separate lake outlines and selected province and country borders in both paths.
 - Inspected the live northern Italy lobby at close range and the installed two-sided border textures. Verified the paired texture contribution in the Mercator framebuffer. [Borders and coastlines](BORDER_RENDERING.md).
+
+## Perspective camera
+
+- Measured the close Lombardy lobby and used the observed camera scale and direction with the installed height definitions. Projected the map, rivers and installed static meshes through a common viewpoint.
+- Added frontmost terrain-ray picking, cursor-anchored zoom and drag, and repeated the fullscreen and wrap checks in perspective. [Camera and projection](CAMERA_AND_PROJECTION.md).

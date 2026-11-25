@@ -21,6 +21,7 @@ void main() {
 
 constexpr char preview_map_fragment[] = R"GLSL(
 in vec2 tex_coord;
+in vec3 view_direction;
 out vec4 frag_color;
 uniform sampler2D province_raster;
 uniform sampler2D political_palette;
@@ -85,9 +86,8 @@ vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 	vec3 geographic = textureGrad(water_color, uv, dx, dy).rgb;
 	vec3 refraction = mix(geographic, seabed, mix(.34, .76, shallows));
 
-	// Orthographic preview looks down at the surface. The stock cubemap's vertical
-	// direction is reversed relative to this normal basis.
-	const vec3 eye = vec3(0.0, 1.0, 0.0);
+	// The stock cubemap's vertical direction is reversed relative to this normal basis.
+	vec3 eye = normalize(view_direction);
 	const vec3 light = vec3(.666667, .666667, -.333333);
 	float incidence = clamp(dot(eye, normal), 0.0, 1.0);
 	float fresnel = .24 + .52 * pow(1.0 - incidence, 4.0);

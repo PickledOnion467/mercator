@@ -65,6 +65,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_controls_win.hpp"
 #include "world_preview_labels_win.hpp"
 #include "eu4_preview_pdx.hpp"
+#include "world_preview_camera.hpp"
 #include "world_preview_relief.hpp"
 #include "world_preview_border_style.hpp"
 #include "world_preview_boundaries.hpp"
@@ -202,6 +203,8 @@ struct preview {
 	std::array<GLuint, 4> ground_textures{};
 	GLint terrain_max_mip = 0;
 	bool raised_terrain = true, light_terrain = true, detail_terrain = true;
+	preview_camera_profile camera_settings;
+	bool perspective_view = false;
 	preview_meshes models;
 	bool show_models = true, country_panel = false, show_vegetation = true;
 	float terrain_mix = 0.f;
@@ -230,6 +233,7 @@ struct preview {
 	int width = 1100, height = 590;
 	bool exit = false, dragging = false;
 	POINT last{};
+	std::optional<glm::vec2> drag_anchor;
 	uint16_t selected = 0;
 
 	~preview() {
@@ -295,6 +299,7 @@ struct preview {
 			if(captions_loaded) text += L" | N: names";
 			text += L" | B: borders";
 			if(relief.available()) text += L" | G: relief";
+			text += perspective_view ? L" | P: overhead" : L" | P: perspective";
 			if(sites) {
 				text += state.map_state.zoom < 6.f ? L" | Zoom in to see sites" : L" | Sites: city, port, fort";
 				if(!data.catalog.models.empty()) text += show_models ? L" | O: hide models" : L" | O: show models";
@@ -391,34 +396,55 @@ struct preview {
 		state.map_state.pos = {0.5f, 0.5f};
 		state.map_state.zoom = fit_zoom();
 	}
+	preview_camera camera_pose() const {
+		const auto& camera = state.map_state;
+		const auto& raster = camera.map_data;
+		return {camera_settings, {float(raster.size_x), float(raster.size_y)}, {float(width), float(height)},
+			camera.zoom, terrain_amount() * relief.peak(), perspective_view};
+	}
 	void pan(float dx, float dy) {
 		auto& camera = state.map_state;
-		const auto& raster = camera.map_data;
-		camera.pos.x = glm::mod(camera.pos.x + dx * raster.size_y / (raster.size_x * camera.zoom), 1.f);
-		camera.pos.y = std::clamp(camera.pos.y + dy / camera.zoom, 0.f, 1.f);
+		const auto pose = camera_pose();
+		const auto center = pose.viewport * .5f;
+		const auto shift = pose.at_height(center + glm::vec2(dx, dy) * pose.viewport.y, 0.) - pose.at_height(center, 0.);
+		const auto moved = camera.pos + glm::vec2(shift / glm::dvec2(pose.size));
+		camera.pos = {glm::mod(moved.x, 1.f), std::clamp(moved.y, 0.f, 1.f)};
+	}
+	void pin_anchor(glm::vec2 anchor, glm::vec2 pixel) {
+		const auto pose = camera_pose();
+		const float amount = terrain_amount();
+		const double elevation = amount > 0.f ? amount * relief.at(anchor.x, anchor.y) : 0.;
+		const auto world_offset = pose.at_height(pixel, elevation) / glm::dvec2(pose.size);
+		const auto center = glm::dvec2(anchor) - world_offset;
+		state.map_state.pos = {float(center.x - std::floor(center.x)), float(std::clamp(center.y, 0., 1.))};
+	}
+	void toggle_camera() {
+		const glm::ivec2 middle{width / 2, height / 2};
+		const auto anchor = map_under_cursor(middle.x, middle.y);
+		perspective_view = !perspective_view;
+		if(anchor) pin_anchor(*anchor, glm::vec2(middle) + .5f);
+		update_label();
 	}
 	void zoom(float multiplier, int x = -1, int y = -1) {
-		auto& camera = state.map_state;
 		const auto anchor = map_under_cursor(x, y);
-		camera.zoom = std::clamp(camera.zoom * multiplier, fit_zoom(), 45.f);
-		if(!anchor) return;
-		const auto& map = camera.map_data;
-		const float pixels = height * camera.zoom;
-		const float dx = (x + .5f - width * .5f) * map.size_y / (pixels * map.size_x);
-		const float dy = (y + .5f - height * .5f) / pixels;
-		const float amount = terrain_amount();
-		const float rise = amount > 0.f ? amount * relief.at(anchor->x, anchor->y) / map.size_y : 0.f;
-		camera.pos = {glm::mod(anchor->x - dx, 1.f), std::clamp(anchor->y - dy - rise, 0.f, 1.f)};
+		auto& level = state.map_state.zoom;
+		level = std::clamp(level * multiplier, fit_zoom(), preview_camera::closest_zoom);
+		if(anchor) pin_anchor(*anchor, {x + .5f, y + .5f});
 	}
 	float terrain_amount() const {
 		if(!raised_terrain || !relief.available()) return 0.f;
 		const float zoom = state.map_state.zoom;
 		return std::clamp((zoom - 3.f) / 9.f, 0.f, 1.f);
 	}
-	std::optional<glm::vec2> map_under_cursor(int x, int y) {
+	std::optional<glm::vec2> map_under_cursor(int x, int y, preview_camera const& pose) {
 		if(x < 0 || x >= width || y < 0 || y >= height) return std::nullopt;
 		auto& camera = state.map_state;
 		const auto& raster = camera.map_data;
+		if(pose.perspective) {
+			auto ray = pose.screen_ray({x + .5f, y + .5f});
+			ray.origin += glm::dvec3(glm::dvec2(camera.pos) * glm::dvec2(pose.size), 0.);
+			return relief.intersect(ray, pose.size, terrain_amount(), pose.near_plane, pose.far_plane);
+		}
 		glm::vec2 uv{};
 		camera.screen_to_map({float(x) + 0.5f, float(y) + 0.5f}, {float(width), float(height)}, map::map_view::flat, uv);
 		uv.x = glm::mod(uv.x, 1.f);
@@ -427,14 +453,18 @@ struct preview {
 		if(uv.y < 0.f || uv.y >= 1.f) return std::nullopt;
 		return uv;
 	}
-	uint16_t pick(int x, int y) {
-		const auto uv = map_under_cursor(x, y);
+	std::optional<glm::vec2> map_under_cursor(int x, int y) {
+		return map_under_cursor(x, y, camera_pose());
+	}
+	uint16_t pick(int x, int y, preview_camera const& pose) {
+		const auto uv = map_under_cursor(x, y, pose);
 		if(!uv) return 0;
 		const auto& raster = state.map_state.map_data;
 		const auto px = std::min(unsigned(uv->x * raster.size_x), raster.size_x - 1);
 		const auto py = std::min(unsigned(uv->y * raster.size_y), raster.size_y - 1);
 		return raster.province_id_map[size_t(py) * raster.size_x + px];
 	}
+	uint16_t pick(int x, int y) { return pick(x, y, camera_pose()); }
 	void select(int x, int y) {
 		if(x >= 0 && x < width && y >= 0 && y < height) country_panel = false;
 		selected = pick(x, y);
@@ -678,7 +708,7 @@ struct preview {
 		if(!state.open_gl.context || !GLEW_VERSION_4_3)
 			throw std::runtime_error("World preview requires OpenGL 4.3");
 		while(glGetError() != GL_NO_ERROR) {}
-		program = ogl::create_program(std::string(relief_glsl) + preview_relief_vertex,
+		program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + preview_relief_vertex,
 			std::string(preview_terrain_glsl) + preview_contours_glsl + preview_map_fragment);
 		glUseProgram(program);
 		glUniform1uiv(glGetUniformLocation(program, "snow_indices[0]"), GLsizei(terrain_classes.snow.size()), terrain_classes.snow.data());
@@ -779,7 +809,8 @@ struct preview {
 		if(provinces.size() != data.colors.size() || provinces.size() > 65536)
 			throw std::invalid_argument("Visibility snapshot must use the compact province palette indices");
 		if(!visibility_program) {
-			visibility_program = ogl::create_program(std::string(relief_glsl) + preview_relief_vertex, preview_visibility_fragment);
+			visibility_program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + preview_relief_vertex,
+				preview_visibility_fragment);
 			glGenTextures(1, &visibility_texture);
 			glBindTexture(GL_TEXTURE_2D, visibility_texture);
 			glTexStorage2D(GL_TEXTURE_2D, 1, GL_R8UI, 256, 256);
@@ -791,18 +822,22 @@ struct preview {
 		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 256, GL_RED_INTEGER, GL_UNSIGNED_BYTE, padded.data());
 		visibility_enabled = true;
 	}
-	void draw_map_mesh(GLuint mesh_program) {
+	void draw_map_mesh(GLuint mesh_program, preview_camera const& pose, std::array<glm::vec2, 2> const& limits) {
 		const auto& camera = state.map_state;
 		const auto& raster = camera.map_data;
-		const auto offset = glGetUniformLocation(mesh_program, "offset");
-		const float half_span = .5f * width / height * raster.size_y / (camera.zoom * raster.size_x);
+		const auto center_loc = glGetUniformLocation(mesh_program, "map_center");
+		const auto eye = pose.eye();
+		glUniform2fv(glGetUniformLocation(mesh_program, "map_size"), 1, &pose.size.x);
+		glUniformMatrix4fv(glGetUniformLocation(mesh_program, "camera_clip"), 1, GL_FALSE, &pose.clip[0].x);
+		glUniform3fv(glGetUniformLocation(mesh_program, "camera_eye"), 1, &eye.x);
+		glUniform1i(glGetUniformLocation(mesh_program, "camera_perspective"), pose.perspective);
 		glBindVertexArray(raster.vao_array[map::display_data::vo_land]);
 		glEnable(GL_PRIMITIVE_RESTART);
 		glPrimitiveRestartIndex(UINT16_MAX);
 		for(int copy = -1; copy <= 1; ++copy) {
-			const float center = camera.pos.x + float(copy);
-			if(center + half_span < 0.f || center - half_span > 1.f) continue;
-			glUniform2f(offset, center - .5f, camera.pos.y - .5f);
+			const auto center = (camera.pos + glm::vec2(float(copy), 0.f)) * pose.size;
+			if(center.x + limits[1].x < 0.f || center.x + limits[0].x > pose.size.x) continue;
+			glUniform2fv(center_loc, 1, &center.x);
 			glDrawElements(GL_TRIANGLE_STRIP, GLsizei(raster.map_indices.size() - 1), GL_UNSIGNED_SHORT, nullptr);
 			++draw_calls;
 		}
@@ -812,16 +847,19 @@ struct preview {
 		draw_calls = 0;
 		const auto& camera = state.map_state;
 		const auto& raster = camera.map_data;
+		const auto pose = camera_pose();
+		const auto displacement = terrain_amount();
+		const auto limits = pose.visible_bounds(displacement * relief.peak());
 		glViewport(0, dock(), width, height);
 		glClearColor(0.055f, 0.075f, 0.105f, 1.f);
-		glClear(GL_COLOR_BUFFER_BIT);
-		glDisable(GL_DEPTH_TEST);
+		glClear(GL_COLOR_BUFFER_BIT | (pose.perspective ? GL_DEPTH_BUFFER_BIT : 0));
+		if(pose.perspective) {
+			glEnable(GL_DEPTH_TEST);
+			glDepthFunc(GL_LESS);
+		} else glDisable(GL_DEPTH_TEST);
 		glDisable(GL_CULL_FACE);
 		glUseProgram(program);
-		glUniform1f(glGetUniformLocation(program, "aspect_ratio"), float(width) / height);
 		glUniform1f(glGetUniformLocation(program, "zoom"), camera.zoom);
-		glUniform2f(glGetUniformLocation(program, "map_size"), float(raster.size_x), float(raster.size_y));
-		const auto displacement = terrain_amount();
 		glUniform1i(glGetUniformLocation(program, "height_grid"), 5);
 		glUniform1i(glGetUniformLocation(program, "height_sections"), GLint(relief.subdivisions()));
 		glUniform1f(glGetUniformLocation(program, "relief_amount"), displacement);
@@ -842,7 +880,7 @@ struct preview {
 		glUniform1i(glGetUniformLocation(program, "selected"), selected);
 		glUniform1i(glGetUniformLocation(program, "selected_country"), GLint(country));
 		glUniform1f(glGetUniformLocation(program, "terrain_mix"), terrain_mix);
-		const float pixels_per_texel = height * camera.zoom / float(raster.size_y);
+		const float pixels_per_texel = pose.pixels_per_texel;
 		const float contour_mix = std::clamp((pixels_per_texel - 4.f) / 4.f, 0.f, 1.f);
 		const auto stroke = border_style(camera.zoom, terrain_mix);
 		glUniform1f(glGetUniformLocation(program, "texels_per_pixel"), 1.f / pixels_per_texel);
@@ -896,26 +934,34 @@ struct preview {
 		glBindTexture(GL_TEXTURE_2D, occupation_palette);
 		glUniform1i(glGetUniformLocation(program, "occupation_palette"), 15);
 		glUniform1i(glGetUniformLocation(program, "show_occupation"), occupation_mask && occupation_palette);
-		draw_map_mesh(program);
-		if(outlines || show_rivers) draw_calls += boundaries.draw(camera.pos, camera.zoom, raster.size_x, raster.size_y, width, height, terrain_mix,
+		draw_map_mesh(program, pose, limits);
+		if(outlines || show_rivers) draw_calls += boundaries.draw(pose, limits, camera.pos, camera.zoom, terrain_mix,
 			displacement, relief.subdivisions(), outlines, !diagnostic_mode() && show_rivers, stroke,
 			1.f - contour_mix, selected, country);
 		if(sites && show_models && camera.zoom >= preview_meshes::minimum_zoom) {
-			draw_calls += models.draw(data.catalog, [&](glm::vec2 p) { return screen(p.x, p.y, 80); }, [&](auto const& path) {
+			const auto object_bounds = pose.visible_bounds(displacement * relief.peak(), 80.f);
+			draw_calls += models.draw(data.catalog, [&](glm::vec2 uv, int margin) -> std::optional<glm::vec3> {
+				const auto delta = map_displacement(uv, pose);
+				if(glm::any(glm::lessThan(delta, object_bounds[0])) || glm::any(glm::greaterThan(delta, object_bounds[1])))
+					return std::nullopt;
+				const float elevation = displacement > 0.f ? displacement * relief.at(glm::mod(uv.x, 1.f), uv.y) : 0.f;
+				const glm::vec3 world(delta, elevation);
+				const auto pixel = pose.screen(world);
+				if(pixel.x < -margin || pixel.y < -margin || pixel.x > width + margin || pixel.y > height + margin)
+					return std::nullopt;
+				return pose.perspective ? world : glm::vec3(pixel, 0.f);
+			}, [&](auto const& path) {
 				uint32_t texture_width = 0, texture_height = 0;
 				return load_preview_dds(path, texture_width, texture_height);
-			}, width, height, height * camera.zoom / raster.size_y, show_vegetation && terrain_mix >= .5f,
-				use_tree_tint ? tree_tint : 0);
+			}, pose, show_vegetation && terrain_mix >= .5f, use_tree_tint ? tree_tint : 0);
 		}
-		if((markers || sites) && marker_program) draw_markers();
-		if(captions) draw_calls += labels.draw(data.catalog, [&](glm::vec2 at) { return screen(at.x, at.y); },
-			[&](int x, int y) { const auto p = pick(x, y); return p < data.catalog.owners.size() ? data.catalog.owners[p] : 0u; },
+		glDisable(GL_DEPTH_TEST);
+		if((markers || sites) && marker_program) draw_markers(pose);
+		if(captions) draw_calls += labels.draw(data.catalog, [&](glm::vec2 at) { return screen(at.x, at.y, pose); },
+			[&](int x, int y) { const auto p = pick(x, y, pose); return p < data.catalog.owners.size() ? data.catalog.owners[p] : 0u; },
 			width, height, controls.scale(14), camera.zoom, country);
 		if(visibility_enabled) {
 			glUseProgram(visibility_program);
-			glUniform1f(glGetUniformLocation(visibility_program, "aspect_ratio"), float(width) / height);
-			glUniform1f(glGetUniformLocation(visibility_program, "zoom"), camera.zoom);
-			glUniform2f(glGetUniformLocation(visibility_program, "map_size"), float(raster.size_x), float(raster.size_y));
 			glUniform1i(glGetUniformLocation(visibility_program, "height_grid"), 5);
 			glUniform1i(glGetUniformLocation(visibility_program, "height_sections"), GLint(relief.subdivisions()));
 			glUniform1f(glGetUniformLocation(visibility_program, "relief_amount"), displacement);
@@ -929,14 +975,14 @@ struct preview {
 			glBindTexture(GL_TEXTURE_2D, visibility_texture);
 			glEnable(GL_BLEND);
 			glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-			draw_map_mesh(visibility_program);
+			draw_map_mesh(visibility_program, pose, limits);
 			glDisable(GL_BLEND);
 		}
 	}
-	void draw_markers() {
+	void draw_markers(preview_camera const& pose) {
 		marker_points.clear();
 		const auto add = [&](glm::vec2 pos, float type, int dy) {
-			auto p = screen(pos.x, pos.y);
+			auto p = screen(pos.x, pos.y, pose);
 			p.y += dy;
 			if(p.x < 0 || p.x >= width || p.y < 0 || p.y >= height) return;
 			marker_points.emplace_back(2.f * (p.x + .5f) / width - 1.f, 1.f - 2.f * (p.y + .5f) / height, type);
@@ -966,17 +1012,18 @@ struct preview {
 		++draw_calls;
 		glDisable(GL_BLEND);
 	}
-	POINT screen(float x, float y, int margin = -1) const {
-		const auto& camera = state.map_state;
-		const auto& raster = camera.map_data;
-		const float dx = glm::mod(x - camera.pos.x + .5f, 1.f) - .5f;
-		const auto screen_x = LONG(width * .5f + dx * height * camera.zoom * (float(raster.size_x) / raster.size_y));
-		// Relief changes only vertical position. Skip height sampling for off-screen scenery.
-		if(margin >= 0 && (screen_x < -margin || screen_x > width + margin)) return {screen_x, 0};
-		const float amount = terrain_amount();
-		const float rise = amount > 0.f ? amount * relief.at(glm::mod(x, 1.f), y) / raster.size_y : 0.f;
-		return {screen_x, LONG(height * .5f + (y - camera.pos.y - rise) * height * camera.zoom)};
+	glm::vec2 map_displacement(glm::vec2 uv, preview_camera const& pose) const {
+		auto delta = uv - state.map_state.pos;
+		delta.x = glm::mod(delta.x + .5f, 1.f) - .5f;
+		return delta * pose.size;
 	}
+	POINT screen(float x, float y, preview_camera const& pose) const {
+		const float amount = terrain_amount();
+		const float rise = amount > 0.f ? amount * relief.at(glm::mod(x, 1.f), y) : 0.f;
+		const auto point = pose.screen(glm::vec3(map_displacement({x, y}, pose), rise));
+		return {LONG(std::clamp(point.x, -100000.f, 100000.f)), LONG(std::clamp(point.y, -100000.f, 100000.f))};
+	}
+	POINT screen(float x, float y) const { return screen(x, y, camera_pose()); }
 	void check(float x, float y, uint16_t expected) {
 		const auto p = screen(x, y);
 		if(pick(p.x, p.y) != expected) throw std::runtime_error("CPU map selection mismatch");
@@ -1118,15 +1165,22 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 	case WM_CLOSE: view->exit = true; return 0;
 	case WM_LBUTTONUP: view->select(x, y); SetFocus(hwnd); return 0;
 	case WM_MBUTTONDOWN:
-		view->dragging = true; view->last = {x, y}; SetCapture(hwnd); return 0;
+		view->dragging = true;
+		view->last = {x, y};
+		if(view->perspective_view) view->drag_anchor = view->map_under_cursor(x, y);
+		SetCapture(hwnd);
+		return 0;
 	case WM_MBUTTONUP:
 	case WM_CAPTURECHANGED:
 		view->dragging = false;
+		view->drag_anchor.reset();
 		if(message == WM_MBUTTONUP) ReleaseCapture();
 		return 0;
 	case WM_MOUSEMOVE:
 		if(view->dragging) {
-			view->pan(float(view->last.x - x) / view->height, float(view->last.y - y) / view->height);
+			if(view->drag_anchor) view->pin_anchor(*view->drag_anchor, {
+				std::clamp(x, 0, view->width - 1) + .5f, std::clamp(y, 0, view->height - 1) + .5f});
+			else view->pan(float(view->last.x - x) / view->height, float(view->last.y - y) / view->height);
 			view->last = {x, y};
 		}
 		return 0;
@@ -1158,6 +1212,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		case 'B': view->outlines = !view->outlines; break;
 		case 'I': view->toggle_country_panel(); break;
 		case 'G': view->raised_terrain = !view->raised_terrain; break;
+		case 'P': if(!view->data.synthetic) view->toggle_camera(); break;
 		case 'R': view->show_rivers = !view->show_rivers; break;
 		case 'O':
 			if(!view->data.synthetic) { view->show_models = !view->show_models; view->update_label(); }
@@ -1179,6 +1234,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 	const bool parity = command == L"--eu4-map-parity";
 	const bool modded = command == L"--eu4-map-mod";
 	const bool eu4 = parity || modded || command == L"--eu4-map";
+	wchar_t overhead_setting[2]{};
+	const bool overhead = GetEnvironmentVariableW(L"MERCATOR_CAMERA_ORTHO", overhead_setting, 2) == 1 && overhead_setting[0] == L'1';
 	const int normal_args = eu4 ? 4 : 3;
 	const bool verify = modded ? argc >= 8 && (argc - 4) % 3 == 1 : argc == normal_args + 1;
 	const std::filesystem::path output = verify ? argv[argc - 1] : L"";
@@ -1268,6 +1325,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		std::filesystem::path height_path;
 		preview_terrain_classes terrain_classes;
 		if(imported) {
+			view.camera_settings = preview_camera_profile::from_defines(read_pdx_asset(data.catalog.asset(L"common/defines.lua")));
 			const auto config = mercator::eu4::script::parse(read_pdx_asset(data.catalog.asset(L"map/default.map")));
 			auto path = std::filesystem::path(simple_fs::utf8_to_native(config.scalar(0, "heightmap"))).lexically_normal();
 			if(!path.empty() && !path.has_root_path() && std::find(path.begin(), path.end(), std::filesystem::path(L"..")) == path.end())
@@ -1284,6 +1342,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		view.fit();
 		view.captions = eu4 && !verify && view.captions_loaded;
 		view.raised_terrain = !verify || parity;
+		view.perspective_view = eu4 && (!verify || parity) && !overhead;
 		view.light_terrain = !verify || parity;
 		view.animate_water = !verify || parity;
 		view.show_rivers = !verify || parity;
@@ -1323,6 +1382,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			}
 			if(!checked) throw std::runtime_error("No valid capital sample in the mod snapshot");
 			view.fit();
+			view.perspective_view = !overhead;
 			view.light_terrain = true;
 			view.raised_terrain = true;
 			view.animate_water = true;
@@ -1358,9 +1418,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						const glm::vec2 anchor{(float(point % map.width) + .5f) / map.width,
 							(float(point / map.width) + .5f) / map.height};
 						state.map_state.zoom = 25.f;
-						state.map_state.pos = anchor;
-						if(view.relief.available())
-							state.map_state.pos.y -= view.terrain_amount() * view.relief.at(anchor.x, anchor.y) / map.height;
+						view.pin_anchor(anchor, {view.width * .5f, view.height * .5f});
 						std::array<uint8_t, 4 * 32 * 32> base{}, detailed{}, without_normals{};
 						const auto read = [&](auto& sample) {
 							view.draw();
@@ -2160,6 +2218,67 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				}
 				view.select_map_mode(preview_map_mode::political);
 				view.fit();
+
+				if(view.camera_settings.minimum_height != 50.f || view.camera_settings.rotate_height != 800.f ||
+						view.camera_settings.maximum_height != 3000.f)
+					throw std::runtime_error("Vanilla camera profile did not resolve from defines.lua");
+				view.selected = 0;
+				view.light_terrain = false;
+				view.animate_water = false;
+				view.outlines = false;
+				view.show_rivers = false;
+				view.markers = false;
+				SendMessageW(view.hwnd, WM_KEYDOWN, 'P', 0);
+				if(!view.perspective_view) throw std::runtime_error("Perspective camera toggle did not activate");
+				for(float level : {3.f, 12.f, 26.f, preview_camera::closest_zoom}) {
+					state.map_state.zoom = level;
+					view.pin_anchor(ridge, {view.width * .5f, view.height * .5f});
+					const auto pose = view.camera_pose();
+					const auto origin = glm::dvec3(glm::dvec2(state.map_state.pos) * glm::dvec2(pose.size), 0.);
+					const auto world = glm::vec3(view.map_displacement(ridge, pose),
+						view.terrain_amount() * view.relief.at(ridge.x, ridge.y));
+					auto ray = pose.screen_ray(pose.screen(world));
+					ray.origin += origin;
+					const auto recovered = view.relief.intersect(ray, pose.size, view.terrain_amount(), pose.near_plane, pose.far_plane);
+					if(!recovered || glm::length((*recovered - ridge) * pose.size) > .015f ||
+							(level == 3.f ? pose.sine != 0.f : pose.sine <= 0.f))
+						throw std::runtime_error("Perspective terrain ray failed to round trip the Alpine anchor");
+					view.draw();
+					view.check(ridge.x, ridge.y, wallis);
+				}
+				const glm::ivec2 cursor(view.width / 2 + 38, view.height / 2 + 24);
+				const auto anchor_before = view.map_under_cursor(cursor.x, cursor.y);
+				view.zoom(.76f, cursor.x, cursor.y);
+				const auto anchor_after = view.map_under_cursor(cursor.x, cursor.y);
+				if(!anchor_before || !anchor_after || glm::length((*anchor_before - *anchor_after) * view.camera_pose().size) > .025f)
+					throw std::runtime_error("Perspective wheel zoom lost its terrain anchor");
+
+				SendMessageW(view.hwnd, WM_MBUTTONDOWN, 0, MAKELPARAM(cursor.x, cursor.y));
+				const glm::ivec2 dragged = cursor + glm::ivec2(31, -22);
+				SendMessageW(view.hwnd, WM_MOUSEMOVE, MK_MBUTTON, MAKELPARAM(dragged.x, dragged.y));
+				SendMessageW(view.hwnd, WM_MBUTTONUP, 0, MAKELPARAM(dragged.x, dragged.y));
+				const auto anchor_dragged = view.map_under_cursor(dragged.x, dragged.y);
+				if(!anchor_dragged || glm::length((*anchor_after - *anchor_dragged) * view.camera_pose().size) > .025f)
+					throw std::runtime_error("Perspective drag lost its terrain anchor");
+
+				view.toggle_fullscreen();
+				view.pin_anchor(ridge, {view.width * .5f, view.height * .5f});
+				view.draw();
+				view.check(ridge.x, ridge.y, wallis);
+				view.toggle_fullscreen();
+				view.pin_anchor(ridge, {view.width * .5f, view.height * .5f});
+				view.draw();
+				view.check(ridge.x, ridge.y, wallis);
+
+				state.map_state.pos = {.999f, .48f};
+				state.map_state.zoom = preview_camera::closest_zoom;
+				const glm::vec2 seam_anchor{.0009f, .48f};
+				const auto& bitmap = state.map_state.map_data;
+				const auto indexed = bitmap.province_id_map[size_t(seam_anchor.y * bitmap.size_y) * bitmap.size_x +
+					unsigned(seam_anchor.x * bitmap.size_x)];
+				view.draw();
+				view.check(seam_anchor.x, seam_anchor.y, indexed);
+				view.fit();
 			}
 #endif
 
@@ -2168,7 +2287,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,tree_tint,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,installed_map_font,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking\n" :
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,tree_tint,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,installed_map_font,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap\n" :
 				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,curved_border_join,province_outline,country_outline,visibility,calendar,save_roundtrip\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()

@@ -66,8 +66,8 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 	manifest.imbue(std::locale::classic());
 	manifest << "# scenario=1444-11-11\timport_ms=" << std::chrono::duration<double, std::milli>(import_time).count()
 		<< "\tready_ms=" << std::chrono::duration<double, std::milli>(init_time).count()
-		<< "\trenderer=" << glGetString(GL_RENDERER) << "\n"
-		<< "name\tmode\tprovince_anchor\tu\tv\tzoom\twidth\theight\tlabels\tsites\tcpu_submit_ms\tgpu_ms\tdraw_calls\n";
+		<< "\trenderer=" << glGetString(GL_RENDERER) << "\tcamera=" << (view.perspective_view ? "perspective" : "overhead") << "\n"
+		<< "name\tmode\tprovince_anchor\tu\tv\tzoom\twidth\theight\tlabels\tsites\tcpu_submit_ms\tgpu_ms\tdraw_calls\tview_pitch_deg\teye_height_map_texels\n";
 	struct target { wchar_t const* name; unsigned id; float zoom; glm::vec2 center{}; };
 	const std::array cases{
 		target{L"europe-max", 165, 45.f}, target{L"europe-mid", 165, 4.f},
@@ -78,7 +78,8 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 		target{L"central-asia", 454, 4.2f}, target{L"india", 522, 4.3f},
 		target{L"china", 1816, 4.8f}, target{L"japan", 1020, 7.2f},
 		target{L"north-america", 0, 2.6f, {.25f, .34f}}, target{L"south-america", 808, 2.8f},
-		target{L"pacific", 0, 1.55f, {.98f, .54f}}, target{L"wrap-seam", 0, 9.f, {.002f, .47f}}};
+		target{L"pacific", 0, 1.55f, {.98f, .54f}}, target{L"wrap-seam", 0, 9.f, {.002f, .47f}},
+		target{L"lombardy-close", 0, 45.f, {2940.94f / 5632.f, 629.41f / 2048.f}}};
 	const auto& sdk = imported.snapshot;
 	GLuint timer = 0;
 	glGenQueries(1, &timer);
@@ -110,6 +111,7 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 		}
 		view.state.map_state.pos = anchor;
 		view.state.map_state.zoom = entry.zoom;
+		const auto pose = view.camera_pose();
 		for(bool terrain : {false, true}) {
 			view.terrain = terrain;
 			view.terrain_mix = terrain ? 1.f : 0.f;
@@ -120,7 +122,7 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 			manifest << simple_fs::native_to_utf8(entry.name) << '\t' << simple_fs::native_to_utf8(mode) << '\t'
 				<< entry.id << '\t' << anchor.x << '\t' << anchor.y << '\t' << entry.zoom << '\t'
 				<< view.width << '\t' << view.height << '\t' << view.captions << "\t1\t" << submit << '\t' << gpu
-				<< '\t' << view.draw_calls << '\n';
+				<< '\t' << view.draw_calls << '\t' << std::asin(pose.sine) * 57.2957795f << '\t' << pose.eye().z << '\n';
 		}
 	}
 	const auto& alps = sdk.map.provinces.at(1871);

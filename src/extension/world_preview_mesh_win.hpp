@@ -3,13 +3,17 @@
 namespace extension {
 namespace {
 class preview_meshes {
+	struct model_instance {
+		glm::vec4 pose;
+		float height;
+	};
 	struct draw_part {
 		GLuint vao = 0, vbo = 0, ebo = 0, texture = 0, normal = 0, specular = 0;
 		GLsizei index_count = 0;
 	};
 	struct draw_model {
 		std::vector<draw_part> parts;
-		std::vector<glm::vec4> placements;
+		std::vector<model_instance> placements;
 		std::string error;
 		bool requested = false, valid = false;
 	};
@@ -52,9 +56,11 @@ class preview_meshes {
 			glVertexAttribPointer(4, 2, GL_FLOAT, GL_FALSE, sizeof(pdx_vertex), reinterpret_cast<void*>(offsetof(pdx_vertex, tint_uv)));
 			glVertexAttribPointer(5, 4, GL_FLOAT, GL_FALSE, sizeof(pdx_vertex), reinterpret_cast<void*>(offsetof(pdx_vertex, tangent)));
 			glBindBuffer(GL_ARRAY_BUFFER, instances);
-			glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(glm::vec4), nullptr);
-			for(GLuint attrib = 0; attrib < 6; ++attrib) glEnableVertexAttribArray(attrib);
+			glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(model_instance), nullptr);
+			glVertexAttribPointer(6, 1, GL_FLOAT, GL_FALSE, sizeof(model_instance), reinterpret_cast<void*>(offsetof(model_instance, height)));
+			for(GLuint attrib = 0; attrib < 7; ++attrib) glEnableVertexAttribArray(attrib);
 			glVertexAttribDivisor(3, 1);
+			glVertexAttribDivisor(6, 1);
 			glGenBuffers(1, &part.ebo);
 			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, part.ebo);
 			glBufferData(GL_ELEMENT_ARRAY_BUFFER, source.triangles.size() * sizeof(uint32_t), source.triangles.data(), GL_STATIC_DRAW);
@@ -88,6 +94,7 @@ layout(location=2) in vec2 uv;
 layout(location=3) in vec4 placement;
 layout(location=4) in vec2 tint_uv;
 layout(location=5) in vec4 tangent;
+layout(location=6) in float elevation;
 uniform vec2 viewport;
 out vec2 uv_out;
 out vec2 tint_out;
@@ -97,10 +104,14 @@ void main() {
 	float c = cos(placement.w), s = sin(placement.w);
 	mat2 facing = mat2(c, s, -s, c);
 	vec2 plane = facing * vec2(position.x, -position.z);
-	vec2 spot = placement.xy + placement.z * vec2(plane.x, .82 * plane.y - .57 * position.y);
-	float eye = placement.y + placement.z * (.57 * plane.y + .82 * position.y);
-	float depth = clamp(.87 - eye * 1.7 / viewport.y, -.98, .98);
-	gl_Position = vec4(spot.x * 2.0 / viewport.x - 1.0, 1.0 - spot.y * 2.0 / viewport.y, depth, 1.0);
+	if(camera_perspective) {
+		gl_Position = project_map_point(placement.xy + placement.z * plane, elevation + placement.z * position.y);
+	} else {
+		vec2 spot = placement.xy + placement.z * vec2(plane.x, .82 * plane.y - .57 * position.y);
+		float depth_hint = placement.y + placement.z * (.57 * plane.y + .82 * position.y);
+		float depth = clamp(.87 - depth_hint * 1.7 / viewport.y, -.98, .98);
+		gl_Position = vec4(spot.x * 2.0 / viewport.x - 1.0, 1.0 - spot.y * 2.0 / viewport.y, depth, 1.0);
+	}
 	normal_out = vec3(facing * vec2(normal.x, -normal.z), normal.y);
 	tangent_out = vec4(facing * vec2(tangent.x, -tangent.z), tangent.y, tangent.w);
 	tint_out = vec2(tint_uv.x + placement.w / 6.2831853, tint_uv.y);
@@ -140,7 +151,7 @@ void main() {
 	frag_color = vec4(texture_color.rgb * (.70 + .37 * cosine) + gloss * .11, 1.0);
 }
 )GLSL";
-		program = ogl::create_program(vertex, fragment);
+		program = ogl::create_program(std::string(preview_camera_glsl) + vertex, fragment);
 		viewport_loc = glGetUniformLocation(program, "viewport");
 		diffuse_loc = glGetUniformLocation(program, "diffuse");
 		cutout_loc = glGetUniformLocation(program, "alpha_cutout");
@@ -153,32 +164,35 @@ void main() {
 		glGenBuffers(1, &instances);
 	}
 
-	template<class Screen, class Texture>
-	unsigned draw(preview_catalog const& catalog, Screen screen, Texture load_texture, int width, int height,
-			float pixels_per_texel, bool vegetation, GLuint tint) {
+	template<class Anchor, class Texture>
+	unsigned draw(preview_catalog const& catalog, Anchor place, Texture load_texture, preview_camera const& view,
+			bool vegetation, GLuint tint) {
 		if(!program) return 0;
 		unsigned submissions = 0;
+		const float scale_factor = view.perspective ? 1.f : view.pixels_per_texel;
 		for(auto& model : meshes) model.placements.clear();
 		for(auto const& site : catalog.sites) {
 			if(site.model >= meshes.size()) continue;
-			const auto point = screen(site.position);
-			if(point.x < -80 || point.y < -80 || point.x > width + 80 || point.y > height + 80) continue;
-			const auto scale = catalog.models[site.model].scale * pixels_per_texel;
-			const int offset = site.type == preview_site_type::fort ? -int(4.f * pixels_per_texel) : 0;
-			meshes[site.model].placements.emplace_back(float(point.x), float(point.y + offset), scale, site.rotation);
+			const auto point = place(site.position, 80);
+			if(!point) continue;
+			const auto scale = catalog.models[site.model].scale * scale_factor;
+			const float offset = site.type == preview_site_type::fort ? -4.f * scale_factor : 0.f;
+			meshes[site.model].placements.push_back({{point->x, point->y + offset, scale, site.rotation}, point->z});
 		}
 		if(vegetation) {
 			for(auto const& tree : catalog.foliage) {
-				const auto point = screen(tree.position);
-				if(point.x < -60 || point.y < -60 || point.x > width + 60 || point.y > height + 60) continue;
-				meshes[tree.model].placements.emplace_back(float(point.x), float(point.y), pixels_per_texel, tree.rotation);
+				const auto point = place(tree.position, 60);
+				if(!point) continue;
+				meshes[tree.model].placements.push_back({{point->x, point->y, scale_factor, tree.rotation}, point->z});
 			}
 		}
-		glClear(GL_DEPTH_BUFFER_BIT);
+		if(!view.perspective) glClear(GL_DEPTH_BUFFER_BIT);
 		glEnable(GL_DEPTH_TEST);
 		glDepthFunc(GL_LESS);
 		glUseProgram(program);
-		glUniform2f(viewport_loc, float(width), float(height));
+		glUniform2fv(viewport_loc, 1, &view.viewport.x);
+		glUniformMatrix4fv(glGetUniformLocation(program, "camera_clip"), 1, GL_FALSE, &view.clip[0].x);
+		glUniform1i(glGetUniformLocation(program, "camera_perspective"), view.perspective);
 		glUniform1i(diffuse_loc, 0);
 		glUniform1i(normal_map_loc, 1);
 		glUniform1i(specular_map_loc, 2);
@@ -202,7 +216,7 @@ void main() {
 			if(!model.valid) continue;
 			glUniform1i(cutout_loc, catalog.models[i].cutout);
 			glBindBuffer(GL_ARRAY_BUFFER, instances);
-			glBufferData(GL_ARRAY_BUFFER, model.placements.size() * sizeof(glm::vec4), model.placements.data(), GL_STREAM_DRAW);
+			glBufferData(GL_ARRAY_BUFFER, model.placements.size() * sizeof(model_instance), model.placements.data(), GL_STREAM_DRAW);
 			for(auto const& part : model.parts) {
 				glBindVertexArray(part.vao);
 				glActiveTexture(GL_TEXTURE1);

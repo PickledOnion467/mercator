@@ -2,7 +2,7 @@
 
 This repository is the independent Project Mercator engine fork. See the [recovery handover](docs/CLAUDE_HANDOVER.md), [build instructions](docs/BUILD_INSTRUCTIONS.md), and [isolation report](docs/ISOLATION_REPORT.md) for its local baseline.
 
-The EU4 preview is documented in the [graphics audit](docs/GRAPHICS_PIPELINE_AUDIT.md), [installed asset inventory](docs/EU4_GRAPHICAL_ASSET_INVENTORY.md), and [live water validation](docs/WATER_ANIMATION_VALIDATION.md). See [map parity](docs/MAP_PARITY.md) for visual evidence and [border rendering](docs/BORDER_RENDERING.md) for the current contour and material checks.
+The EU4 preview is documented in the [graphics audit](docs/GRAPHICS_PIPELINE_AUDIT.md), [installed asset inventory](docs/EU4_GRAPHICAL_ASSET_INVENTORY.md), and [live water validation](docs/WATER_ANIMATION_VALIDATION.md). See [map parity](docs/MAP_PARITY.md) for visual evidence and [border rendering](docs/BORDER_RENDERING.md) for the current contour and material checks. [Camera and projection](docs/CAMERA_AND_PROJECTION.md) describes the default perspective mode, controls and native comparison.
 
 The text below records the upstream Project Alice project and its attribution.
 

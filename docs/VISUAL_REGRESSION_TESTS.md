@@ -22,7 +22,7 @@ Exact comparisons are used for deliberately unlit palette pixels. Other tests ex
 & .\build-engine\Release\Mercator.exe --eu4-map-parity "C:\path\to\Mercator" "D:\path\to\Europa Universalis IV" "C:\path\to\captures"
 ```
 
-A hidden Win32 preview captures the map without the UI dock. The output contains 18 cameras in political and terrain modes, each 1100×590, on 11 November 1444. Every frame records its original province anchor or normalized center, zoom and scene settings in `captures.tsv`. The above command requires the same local EU4 installation used by the renderer. Save data and the renderer output directory can be isolated with `MERCATOR_DATA_DIR`.
+A hidden Win32 preview captures the map without the UI dock. It records 19 cameras in political and terrain modes, including a close Lombardy reference, on 11 November 1444. Default images are 1100×590. Each frame records the anchor, zoom, pitch, eye height and scene settings in `captures.tsv`. Set `MERCATOR_CAMERA_ORTHO=1` for a paired overhead capture at the same targets. The command requires the renderer's local EU4 installation. Isolate local save data and renderer output with `MERCATOR_DATA_DIR`.
 
 Set `MERCATOR_PARITY_SIZE` to a value such as `2560x1440` for an offscreen color and depth framebuffer at that map size. The renderer records the dimensions in every manifest row. These measurements exclude desktop presentation. Leave the setting unset for the default window back buffer.
 

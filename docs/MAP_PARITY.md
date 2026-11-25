@@ -33,7 +33,7 @@ The same native lobby was inspected close to maximum zoom near Pavia, Genoa and 
 
 ## Remaining visual differences
 
-Mercator uses a flat map camera with bounded elevation displacement. The original uses a view-projection transform and camera-dependent distortion. Exact field of view, zoom curve and water lighting have not been established. The depth-like water and river stroke parameters are Mercator rendering choices based on the available inputs and reference views. Original carving, reflection, material constants, fog and shader curves still need controlled references. Model attachments, graphical-culture selection, vegetation density and seasonal transitions need coverage. The installed label face uses kerning, uppercase, collision handling and ownership-aware rotations. Per-territory curves and full containment remain open.
+Mercator now has a perspective camera informed by native close-view observations in Lombardy. Exact native field of view, zoom curve and camera settings remain uncertain. Water refraction, river textures, native shadows and fog need matched comparisons. Model attachments, graphical cultures, vegetation density and seasonal transitions need coverage. The installed label face uses kerning, uppercase, collision handling and ownership-aware rotations. Per-territory curves and full containment remain open. [Camera and projection](CAMERA_AND_PROJECTION.md).
 
 ## Total conversion check
 

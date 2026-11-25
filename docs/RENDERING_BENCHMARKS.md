@@ -91,3 +91,18 @@ Release MSVC on AMD Radeon RX 9070 GRE. Each resolution compares the 18 common h
 | 2560×1440 | 0.473 / 0.485 | 0.450 / 0.476 | 0.465 / 0.625 | 10 / 6 | 2078 / 2111 | 269.4 / 277.6 |
 
 The new pass reduces submissions at close zoom and spends more GPU time on coverage and material evaluation in that view. The 1440p maximum-zoom terrain sample rose from 0.580 to 0.990 ms. Timings are isolated draws from one run per build and size. Capture and desktop presentation are excluded. [Border design and visual evidence](BORDER_RENDERING.md).
+
+## Perspective camera
+
+Release MSVC on AMD Radeon RX 9070 GRE. Medians use the 18 common camera targets and six GPU draws per target. The old results are from checkpoint `a276a28`. The paired 3440×1440 rows use the current executable with different camera settings. The perspective changes visible relief and model coverage at the same anchor.
+
+| Output and camera | Political GPU, ms | Terrain GPU, ms | Political CPU submit, ms | Ready, ms | Peak process working set, MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1920×1080 previous overhead | 0.309 | 0.312 | 0.132 | 2139 | 271.0 |
+| 1920×1080 perspective | 0.336 | 0.338 | 0.134 | 2155 | 270.3 |
+| 2560×1440 previous overhead | 0.485 | 0.476 | 0.122 | 2111 | 277.6 |
+| 2560×1440 perspective | 0.541 | 0.553 | 0.134 | 2168 | 271.2 |
+| 3440×1440 current overhead | 0.685 | 0.678 | 0.139 | 2088 | 271.2 |
+| 3440×1440 perspective | 0.759 | 0.704 | 0.137 | 2074 | 270.5 |
+
+The additional 3440×1440 Lombardy political close view took 0.679 ms overhead and 0.601 ms in perspective, with eight draw calls in both. The manifest records a modeled 43° tilt and a 50-unit eye height for this close view. The sample timings exclude readback and desktop presentation. Each row represents a single launch. [Camera and projection](CAMERA_AND_PROJECTION.md).

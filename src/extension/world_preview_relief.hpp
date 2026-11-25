@@ -4,6 +4,7 @@ namespace extension {
 namespace {
 class preview_relief {
 	std::vector<float> elevations;
+	float highest = 0.f;
 	unsigned sections = 0, shore_level = 0;
 	GLuint texture = 0, bathymetry = 0;
 
@@ -11,6 +12,7 @@ public:
 	bool available() const { return texture != 0; }
 	GLuint handle() const { return texture; }
 	unsigned subdivisions() const { return sections; }
+	float peak() const { return highest; }
 	GLuint depth_texture() const { return bathymetry; }
 	unsigned coast_height() const { return shore_level; }
 	void release() {
@@ -92,6 +94,7 @@ public:
 				current = std::min(current, elevations[size_t(y + 1) * side + x] + maximum_step);
 			}
 		}
+		highest = *std::max_element(elevations.begin(), elevations.end());
 		glGenTextures(1, &texture);
 		glBindTexture(GL_TEXTURE_2D, texture);
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, GLsizei(side), GLsizei(side), 0, GL_RED, GL_FLOAT, elevations.data());
@@ -128,6 +131,79 @@ public:
 		return fx + fy <= 1.f
 			? row[0] + (row[1] - row[0]) * fx + (row[side] - row[0]) * fy
 			: row[side + 1] + (row[side] - row[side + 1]) * (1.f - fx) + (row[1] - row[side + 1]) * (1.f - fy);
+	}
+
+	// Traverse the projection of the height slab on the same triangular grid used by the GPU.
+	std::optional<glm::vec2> intersect(preview_camera::ray const& r, glm::vec2 map_size, float amount,
+			double near_plane, double far_plane) const {
+		const auto uv_at = [&](double t) {
+			auto p = glm::dvec2(r.origin + t * r.direction) / glm::dvec2(map_size);
+			p.x -= std::floor(p.x);
+			return glm::vec2(p);
+		};
+		if(r.direction.z >= 0.) return std::nullopt;
+		const double ground = -r.origin.z / r.direction.z;
+		if(!sections || amount <= 0.f) {
+			const auto p = uv_at(ground);
+			if(ground < near_plane || ground > far_plane || p.y < 0.f || p.y >= 1.f) return std::nullopt;
+			return p;
+		}
+
+		double begin = std::max(near_plane, (highest * amount - r.origin.z) / r.direction.z);
+		double end = std::min(far_plane, ground);
+		const auto factor = double(sections) / glm::dvec2(map_size);
+		const auto origin = glm::dvec2(r.origin) * factor;
+		const auto speed = glm::dvec2(r.direction) * factor;
+		if(speed.y != 0.) {
+			const double enter = -origin.y / speed.y, exit = (sections - origin.y) / speed.y;
+			begin = std::max(begin, std::min(enter, exit));
+			end = std::min(end, std::max(enter, exit));
+		} else if(origin.y < 0. || origin.y >= sections) {
+			return std::nullopt;
+		}
+		if(end < begin) return std::nullopt;
+
+		const glm::ivec2 step{(speed.x > 0.) - (speed.x < 0.), (speed.y > 0.) - (speed.y < 0.)};
+		const auto start = origin + speed * begin;
+		glm::ivec2 cell{int(step.x < 0 ? std::ceil(start.x) - 1. : std::floor(start.x)),
+			int(step.y < 0 ? std::ceil(start.y) - 1. : std::floor(start.y))};
+		cell.y = std::clamp(cell.y, 0, int(sections) - 1);
+		const auto boundary = [&](int dimension) {
+			if(!step[dimension]) return std::numeric_limits<double>::infinity();
+			const int next = cell[dimension] + (step[dimension] > 0 ? 1 : 0);
+			return (next - origin[dimension]) / speed[dimension];
+		};
+		const auto side = sections + 1;
+		while(begin <= end && cell.y >= 0 && cell.y < int(sections)) {
+			const auto edge_x = boundary(0), edge_y = boundary(1);
+			const auto through = std::max(begin, std::min({end, edge_x, edge_y}));
+			const unsigned col = unsigned((cell.x % int(sections) + int(sections)) % int(sections));
+			const auto* row = elevations.data() + size_t(cell.y) * side + col;
+			const auto local = origin + speed * begin - glm::dvec2(cell);
+			const double ray_height = r.origin.z + r.direction.z * begin;
+			const auto hit = [&](double base, glm::dvec2 slope, bool lower) {
+				const double denominator = r.direction.z - amount * glm::dot(slope, speed);
+				if(std::abs(denominator) < 1e-11) return std::numeric_limits<double>::infinity();
+				const double delta = (amount * (base + glm::dot(slope, local)) - ray_height) / denominator;
+				if(delta < -1e-8 || begin + delta > through + 1e-8) return std::numeric_limits<double>::infinity();
+				const auto at = local + delta * speed;
+				const double split = at.x + at.y;
+				return (lower ? split <= 1. + 1e-8 : split >= 1. - 1e-8) ? begin + delta :
+					std::numeric_limits<double>::infinity();
+			};
+			const double a = row[0], b = row[1], c = row[side], d = row[side + 1];
+			const double front = std::min(hit(a, {b - a, c - a}, true), hit(b + c - d, {d - c, d - b}, false));
+			if(std::isfinite(front)) {
+				const auto uv = uv_at(front);
+				if(uv.y >= 0.f && uv.y < 1.f) return uv;
+				return std::nullopt;
+			}
+			if(through >= end) break;
+			if(edge_x <= edge_y) cell.x += step.x;
+			if(edge_y <= edge_x) cell.y += step.y;
+			begin = through;
+		}
+		return std::nullopt;
 	}
 
 	float unproject_y(float u, float projected, float elevation_scale) const {
@@ -183,16 +259,17 @@ float relief_at(vec2 uv) {
 constexpr char preview_relief_vertex[] = R"GLSL(
 layout(location=0) in vec2 vertex_position;
 out vec2 tex_coord;
-uniform vec2 offset;
+out vec3 view_direction;
+uniform vec2 map_center;
 uniform vec2 map_size;
-uniform float aspect_ratio;
-uniform float zoom;
 void main() {
 	tex_coord = vertex_position;
-	vec2 p = vertex_position + vec2(-offset.x, offset.y);
-	p.y += relief_at(vec2(vertex_position.x, 1.0 - vertex_position.y)) / map_size.y;
-	gl_Position = vec4((2.0 * p.x - 1.0) * zoom * map_size.x / (aspect_ratio * map_size.y),
-		(2.0 * p.y - 1.0) * zoom, 0.0, 1.0);
+	vec2 uv = vec2(vertex_position.x, 1.0 - vertex_position.y);
+	vec2 displacement = uv * map_size - map_center;
+	float elevation = relief_at(uv);
+	gl_Position = project_map_point(displacement, elevation);
+	vec3 towards_eye = camera_eye - vec3(displacement, elevation);
+	view_direction = camera_perspective ? towards_eye.xzy * vec3(1.0, 1.0, -1.0) : vec3(0.0, 1.0, 0.0);
 }
 )GLSL";
 }

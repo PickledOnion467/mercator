@@ -52,9 +52,8 @@ public:
 		const auto x = unsigned(province.centroid_x), y = unsigned(province.centroid_y);
 		view.state.map_state.zoom = camera.zoom;
 		position = {(x + .5f) / map.width, (float(y) + camera.row_offset + .5f) / map.height};
-		if(const auto relief = view.terrain_amount(); relief > 0.f)
-			position.y -= relief * view.relief.at(position.x, position.y) / map.height;
-		view.state.map_state.pos = position;
+		view.pin_anchor(position, {view.width * .5f, view.height * .5f});
+		position = view.state.map_state.pos;
 		view.markers = false;
 		view.captions = false;
 		view.sites = false;
