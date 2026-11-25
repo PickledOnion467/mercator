@@ -401,7 +401,8 @@ void capture_fitted_water_study(Preview& view, std::string const& name, std::fil
 	struct variant { char const* name; int operation; bool overhead_eye = false; };
 	constexpr std::array cases{
 		variant{"baseline", 0}, variant{"without-cubemap", 5}, variant{"without-wave-diffuse", 7},
-		variant{"geographic-water-only", 4}, variant{"native-specular", 10}, variant{"native-fresnel", 11},
+		variant{"geographic-water-only", 4}, variant{"native-specular", 10}, variant{"legacy-specular", 16},
+		variant{"native-fresnel", 11},
 		variant{"native-lighting", 14}, variant{"projection-eye", 0, true},
 		variant{"native-lighting-projection-eye", 14, true}, variant{"native-fog-projection-eye", 15, true}
 	};

@@ -84,6 +84,7 @@ uniform float water_viewport_bottom;
 #if defined(MERCATOR_SEA_COVERAGE) || defined(MERCATOR_SURFACE_PROBE)
 uniform sampler2D sea_height;
 uniform bool sea_coverage_available;
+uniform bool use_source_water_specular;
 
 float sampled_sea_opacity(vec2 uv, vec2 dx, vec2 dy) {
 	return sea_surface_opacity(textureGrad(sea_height, uv, dx, dy).r * 255.0);
@@ -166,6 +167,26 @@ float water_detail() {
 	return mix(.62, 1.0, smoothstep(1.0, 12.0, zoom));
 }
 
+float source_water_specular(vec3 normal, vec3 eye, int map_width) {
+	return min(1.0, 3.0 * scene_highlight(normal, eye, float(map_width) * .9));
+}
+
+float water_specular(vec3 normal, vec3 eye, int map_width) {
+#ifdef MERCATOR_WATER_STUDY
+	if(water_study == 8) return 0.0;
+	if(water_study == 10 || water_study == 14 || water_study == 15)
+		return source_water_specular(normal, eye, map_width);
+#endif
+#if defined(MERCATOR_SEA_COVERAGE) || defined(MERCATOR_SURFACE_PROBE)
+#ifdef MERCATOR_WATER_STUDY
+	if(water_study != 16 && use_source_water_specular) return source_water_specular(normal, eye, map_width);
+#else
+	if(use_source_water_specular) return source_water_specular(normal, eye, map_width);
+#endif
+#endif
+	return scene_highlight(normal, eye, 12.0) * .058 * water_detail();
+}
+
 #if defined(MERCATOR_WATER_REFRACTION) || defined(MERCATOR_SURFACE_PROBE)
 vec2 water_screen_uv() {
 	return (gl_FragCoord.xy - vec2(0.0, water_viewport_bottom)) * inv_water_viewport;
@@ -220,11 +241,10 @@ vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 #endif
 	vec3 surface = mix(refraction, reflected, fresnel);
 	float diffuse = dot(normal, scene_sun) - scene_sun.y;
-	float sun = scene_highlight(normal, eye, 12.0);
+	float specular = water_specular(normal, eye, size.x);
 	float detail = water_detail();
 #ifdef MERCATOR_WATER_STUDY
 	if(water_study == 7) diffuse = 0.0;
-	if(water_study == 8) sun = 0.0;
 	if(water_study == 14 || water_study == 15) {
 		if(water_study == 15) {
 			vec2 squared_bounds = study_fog_range.xy * study_fog_range.xy;
@@ -232,13 +252,10 @@ vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 			float fog = clamp(falloff, 0.0, study_fog_range.z) * (1.0 - abs(eye.y));
 			surface = mix(surface, study_fog_color, fog);
 		}
-		float highlight = min(1.0, 3.0 * scene_highlight(normal, eye, float(size.x) * .9));
-		return min(vec3(1.0), surface * seasonal_light(uv.y) + highlight);
+		return min(vec3(1.0), surface * seasonal_light(uv.y) + specular);
 	}
-	if(water_study == 10) return surface * seasonal_light(uv.y) * (1.0 + diffuse * .32 * detail)
-		+ min(1.0, 3.0 * scene_highlight(normal, eye, float(size.x) * .9));
 #endif
-	return surface * seasonal_light(uv.y) * (1.0 + diffuse * .32 * detail) + sun * .058 * detail;
+	return surface * seasonal_light(uv.y) * (1.0 + diffuse * .32 * detail) + specular;
 }
 
 ivec2 palette_index(int id) {

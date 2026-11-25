@@ -35,3 +35,13 @@ Set `MERCATOR_WATER_STUDY=1` and `MERCATOR_REFERENCE_POINTS` together to capture
 The study produced byte-identical imagery between its own baseline, the ordinary fitted political capture and the raw probe scene. Compared with the preceding uninstrumented binary, only 40 Caribbean and 26 East Asian color bytes differed in 14,860,800-byte framebuffers, by at most two steps. The separately rendered 38 normal 1920×1080 frames matched byte for byte.
 
 [Height-driven sea coverage](SEA_COVERAGE.md), [Native reference comparisons](NATIVE_REFERENCE_COMPARISONS.md).
+
+## Integrated highlight
+
+The experimental depth-lit path now uses the source specular exponent and gain when its screen-space refraction target is available. This applies to the sea and lake material, whose installed effects share that equation. The specular probe reads the same function as the material. The fitted study retains the earlier highlight as the `legacy-specular` capture. The measurements above were taken before the change, so the subsequent integrated baseline should be compared to the source specular row.
+
+The uninstrumented experimental renderer matched the source-specular diagnostic at both fitted cameras. Differences were confined to 30 and 35 bytes in the Caribbean and East Asia RGB buffers, by at most two code values. All 38 normal reference frames matched byte for byte. The inherited diffuse, Fresnel, fog, and camera behavior are still part of the compatibility study. The measured offshore color deficit points mainly to refraction and sky inputs.
+
+At 3440×1440 the paired East Asia political world draw measured 1.569 ms before and 1.565 ms after, averaging six warmed GPU draws. The Caribbean trial ranged from 2.299 to 1.601 ms across the pair. The sample does not establish a performance change. The implementation adds no textures or render passes.
+
+All 12 targeted vanilla tests passed. The paused renderer recorded 15 frames at each of five water cameras with the source highlight active.

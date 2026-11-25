@@ -81,7 +81,7 @@ def check_fitted(executable, assets, game, root, env):
     assert float(variants["projection-eye"]["optical_eye_height"]) > 1000
     baseline = (destination / "east-asia-water-baseline.bmp").read_bytes()
     assert baseline == (destination / "east-asia-political.bmp").read_bytes()
-    for name in ("without-cubemap", "projection-eye", "native-lighting", "native-fog-projection-eye"):
+    for name in ("without-cubemap", "projection-eye", "native-lighting", "native-fog-projection-eye", "legacy-specular"):
         assert (destination / f"east-asia-water-{name}.bmp").read_bytes() != baseline, name
 
 

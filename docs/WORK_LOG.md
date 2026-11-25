@@ -96,3 +96,7 @@
 
 - Added a cached half-resolution seabed pass and sampled it with the installed water normals in screen space. Verified framebuffer changes, camera invalidation, picking and the fallback.
 - Compared the fitted Caribbean and East Asia views. The new path improved outer-band brightness and reduced nearshore brightness, so it remains opt-in. [Experimental water refraction](WATER_REFRACTION.md).
+
+## Fitted vanilla water optics
+
+- Isolated the cubemap, geographic tint, projected eye, Fresnel, fog and specular in fixed vanilla comparisons. Adopted the installed specular equation in the experimental depth-lit path and verified paused motion and the ordinary renderer. [Fitted water optics](WATER_OPTICS_STUDY.md).

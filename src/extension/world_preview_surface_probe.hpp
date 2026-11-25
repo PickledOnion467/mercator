@@ -65,7 +65,7 @@ vec3 surface_probe_color(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 		vec3 normal = water_wave_normal(uv, dx, dy);
 		if(surface_probe == 6) return .5 + .5 * normal;
 		vec3 eye = normalize(view_direction);
-		if(surface_probe == 15) return vec3(scene_highlight(normal, eye, 12.0) * .058 * water_detail());
+		if(surface_probe == 15) return vec3(water_specular(normal, eye, size.x));
 		if(!reflect_water) return unavailable;
 		return water_reflection(eye, normal);
 	}

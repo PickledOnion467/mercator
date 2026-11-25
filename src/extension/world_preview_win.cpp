@@ -1168,6 +1168,9 @@ struct preview {
 			glBindTexture(GL_TEXTURE_2D, relief.sea_height_texture());
 			glUniform1i(glGetUniformLocation(active_program, "sea_height"), sea_height_unit);
 			glUniform1i(glGetUniformLocation(active_program, "sea_coverage_available"), relief.sea_height_texture() != 0);
+			const bool source_specular = refraction.source_shading &&
+				(probing ? use_water_refraction && refraction.tile && water_surface : use_refraction);
+			glUniform1i(glGetUniformLocation(active_program, "use_source_water_specular"), source_specular);
 			if(!probing)
 				glUniform1i(glGetUniformLocation(active_program, "use_sea_coverage"), use_refraction && !water.shade);
 		}
