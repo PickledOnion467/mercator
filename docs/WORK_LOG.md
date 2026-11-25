@@ -41,3 +41,8 @@
 
 - Measured the close Lombardy lobby and used the observed camera scale and direction with the installed height definitions. Projected the map, rivers and installed static meshes through a common viewpoint.
 - Added frontmost terrain-ray picking, cursor-anchored zoom and drag, and repeated the fullscreen and wrap checks in perspective. [Camera and projection](CAMERA_AND_PROJECTION.md).
+
+## Territory-aware country labels
+
+- Inspected the live 1444 lobby at distant political zoom and the installed Trajan Pro bitmap font. The old straight baseline used five ownership probes and could skip them for the selected country.
+- Derived paths across connected owned land, trimmed transparent atlas padding and checked projected glyph bounds against picking. The stationary camera reuses the layout and GPU buffer. [Country label rendering](COUNTRY_LABEL_RENDERING.md).

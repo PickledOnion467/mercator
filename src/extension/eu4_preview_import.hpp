@@ -7,6 +7,7 @@
 #include "eu4_preview_model_definitions.hpp"
 #include "eu4_preview_foliage.hpp"
 #include "world_preview_static_modes.hpp"
+#include "world_preview_label_paths.hpp"
 
 namespace extension {
 // The SDK owns historical and geographic attributes indexed by original ID.
@@ -234,6 +235,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		catalog.countries[owner].label_anchor = glm::vec2(point);
 		catalog.countries[owner].has_label_anchor = true;
 	}
+	std::vector<uint16_t> label_land(count);
+	for(size_t id = 1; id < count; ++id)
+		if(!map.provinces[id].wasteland && !water(id)) label_land[id] = uint16_t(sdk.owner[id]);
+	build_preview_label_paths(catalog, map.width, map.height, map.pixels, label_land);
+
 	// Import geometry only. Flags describe boundaries, not movement permissions.
 	for(size_t id = 1; id < count; ++id) if(old_to_new[id]) {
 		const auto p = province::from_map_id(old_to_new[id]);

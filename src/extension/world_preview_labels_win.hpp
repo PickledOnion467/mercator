@@ -2,10 +2,44 @@
 
 namespace extension {
 namespace {
+struct preview_label_scene {
+	glm::vec2 center{};
+	float zoom = 0.f, displacement = 0.f;
+	int width = 0, height = 0, dpi_font = 0;
+	unsigned selected = 0;
+	bool perspective = false;
+	bool operator==(preview_label_scene const&) const = default;
+};
+
+struct preview_label_ink {
+	glm::vec2 corner{}, along{}, down{};
+	glm::vec2 at(float x, float y) const { return corner + along * x + down * y; }
+};
+
+bool label_ink_overlap(preview_label_ink const& a, preview_label_ink const& b) {
+	const auto gap = a.at(.5f, .5f) - b.at(.5f, .5f);
+	for(const auto direction : {a.along, a.down, b.along, b.down}) {
+		const auto axis = glm::normalize(direction);
+		const auto extent = [&](auto const& quad) {
+			return .5f * (std::abs(glm::dot(axis, quad.along)) + std::abs(glm::dot(axis, quad.down)));
+		};
+		if(std::abs(glm::dot(axis, gap)) >= extent(a) + extent(b) + 1.f) return false;
+	}
+	return true;
+}
+
+struct preview_label_record {
+	unsigned country;
+	uint32_t first, last;
+	RECT bounds;
+	float line_pixels, turn_degrees;
+};
+
 class preview_labels {
 	struct glyph_run {
 		SIZE size{};
 		glm::vec4 uv{};
+		glm::ivec2 ink_y{};
 		size_t first = 0, last = 0;
 	};
 	struct sprite {
@@ -15,7 +49,11 @@ class preview_labels {
 	std::vector<glyph_run> runs;
 	std::vector<unsigned> order;
 	std::vector<sprite> sprites, glyphs;
-	std::vector<RECT> occupied;
+	std::vector<preview_label_ink> ink, candidate_ink;
+	std::vector<preview_label_record> placed;
+	std::optional<preview_label_scene> cached;
+	size_t layout_count = 0;
+	double layout_milliseconds = 0.;
 	GLuint texture = 0, program = 0, vao = 0, buffer = 0;
 	int installed_line_height = 0;
 
@@ -63,9 +101,27 @@ class preview_labels {
 			return false;
 		}
 		installed_line_height = line_height;
+		if(uint64_t(width) * height <= 16 * 1024 * 1024) {
+			std::vector<uint8_t> atlas(size_t(width) * height * 4);
+			glBindTexture(GL_TEXTURE_2D, texture);
+			glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, atlas.data());
+			for(auto& m : metrics) if(m.w && m.h) {
+				int left = m.w, top = m.h, right = -1, bottom = -1;
+				for(int y = 0; y < m.h; ++y) for(int x = 0; x < m.w; ++x) {
+					if(atlas[(size_t(m.y + y) * width + m.x + x) * 4 + 3] < 7) continue;
+					left = std::min(left, x); top = std::min(top, y);
+					right = std::max(right, x); bottom = std::max(bottom, y);
+				}
+				if(right < left) { m.w = m.h = 0; continue; }
+				m.x += left; m.left += left;
+				m.y += top; m.top += top;
+				m.w = right - left + 1;
+				m.h = bottom - top + 1;
+			}
+		}
 		for(unsigned i = 1; i < catalog.countries.size(); ++i) {
 			auto const& entry = catalog.countries[i];
-			if((!entry.capital && !entry.has_label_anchor) || entry.name.empty()) continue;
+			if((!entry.capital && !entry.has_label_anchor && entry.first_path == entry.last_path) || entry.name.empty()) continue;
 			auto uppercase = entry.name;
 			CharUpperBuffW(uppercase.data(), DWORD(uppercase.size()));
 			std::string narrow(uppercase.size(), '?');
@@ -74,6 +130,7 @@ class preview_labels {
 			if(size <= 0) continue;
 			auto& run = runs[i];
 			run.first = glyphs.size();
+			run.ink_y = {std::numeric_limits<int>::max(), std::numeric_limits<int>::lowest()};
 			int x = 0, lo = 0, hi = 0, previous = 0;
 			for(int j = 0; j < size; ++j) {
 				unsigned id = static_cast<unsigned char>(narrow[j]);
@@ -84,6 +141,8 @@ class preview_labels {
 					const int left = x + m.left;
 					lo = std::min(lo, left);
 					hi = std::max(hi, left + m.w);
+					run.ink_y.x = std::min(run.ink_y.x, m.top);
+					run.ink_y.y = std::max(run.ink_y.y, m.top + m.h);
 					glyphs.push_back({{left, m.top, left + m.w, m.top + m.h},
 						{float(m.x) / atlas_w, float(m.y) / atlas_h, float(m.x + m.w) / atlas_w, float(m.y + m.h) / atlas_h}});
 				}
@@ -116,7 +175,7 @@ class preview_labels {
 		LONG x = padding, y = padding;
 		for(unsigned i = 1; i < catalog.countries.size(); ++i) {
 			auto const& entry = catalog.countries[i];
-			if((!entry.capital && !entry.has_label_anchor) || entry.name.empty()) continue;
+			if((!entry.capital && !entry.has_label_anchor && entry.first_path == entry.last_path) || entry.name.empty()) continue;
 			auto& run = runs[i];
 			if(!GetTextExtentPoint32W(dc, entry.name.c_str(), int(entry.name.size()), &run.size) ||
 					run.size.cx + 2 * padding >= atlas_width || run.size.cy > line_height)
@@ -126,6 +185,7 @@ class preview_labels {
 				y += line_height + padding * 2;
 			}
 			offsets[i] = {x, y};
+			run.ink_y = {0, int(run.size.cy)};
 			x += run.size.cx + padding * 2;
 			order.push_back(i);
 		}
@@ -182,6 +242,10 @@ public:
 	}
 
 	bool uses_installed_font() const { return installed_line_height != 0; }
+	std::span<const preview_label_record> records() const { return placed; }
+	std::span<const preview_label_ink> glyph_ink() const { return ink; }
+	size_t layout_generation() const { return layout_count; }
+	double layout_ms() const { return layout_milliseconds; }
 
 	template<class Load>
 	bool initialize(preview_catalog const& catalog, Load load) {
@@ -192,7 +256,8 @@ public:
 			return catalog.countries[a].owned > catalog.countries[b].owned;
 		});
 		sprites.reserve(uses_installed_font() ? glyphs.size() : order.size());
-		occupied.reserve(order.size());
+		placed.reserve(order.size());
+		ink.reserve(uses_installed_font() ? glyphs.size() : order.size());
 		constexpr char vertex[] = R"GLSL(
 layout(location=0) in vec4 box;
 layout(location=1) in vec4 glyphs;
@@ -241,89 +306,175 @@ void main() {
 	}
 
 	template<class Screen, class Owner>
-	unsigned draw(preview_catalog const& catalog, Screen screen, Owner owner_at, int width, int height, int scale,
-			float zoom, unsigned selected) {
-		if(!program) return 0;
-		occupied.clear();
+	void layout(preview_catalog const& catalog, Screen screen, Owner owner_at, preview_label_scene const& scene) {
+		placed.clear();
+		ink.clear();
 		sprites.clear();
 		const auto place = [&](unsigned id) {
 			auto const& run = runs[id];
-			if(run.size.cx <= 0 || (!uses_installed_font() && run.uv == glm::vec4{})) return;
 			auto const& entry = catalog.countries[id];
-			const int font = MulDiv(scale, int(std::clamp(91.f + 7.f * std::log2(std::max(zoom, 1.f)), 91.f, 133.f)), 100);
-			const float unit = uses_installed_font() ? 1.65f * font / installed_line_height : float(font) / 24.f;
-			const glm::vec2 size{run.size.cx * unit, run.size.cy * unit};
-			struct placement { glm::vec2 center, axis; float scale; RECT box{}; };
-			const auto normal = [](glm::vec2 axis) { return glm::vec2{-axis.y, axis.x}; };
-			const auto move = [&](placement const& p, glm::vec2 offset) {
-				return p.center + p.scale * (p.axis * offset.x + normal(p.axis) * offset.y);
+			if(run.size.cx <= 0 || (!uses_installed_font() && run.uv == glm::vec4{})) return;
+			const float minimum_line = std::max(10.f, scene.dpi_font * .82f);
+			const float maximum_line = std::clamp(scene.height * .046f, scene.dpi_font * 1.45f, scene.dpi_font * 5.f);
+			const float ordinary_line = std::min(maximum_line, scene.dpi_font * 1.85f);
+			const float middle_y = (run.ink_y.x + run.ink_y.y) * .5f;
+			const auto visible = [&](glm::vec2 point, float margin = 0.f) {
+				return point.x >= -margin && point.y >= -margin && point.x < scene.width + margin && point.y < scene.height + margin;
 			};
-			const auto test = [&](placement& p) {
-				const auto radius = p.scale * (glm::abs(p.axis) * size.x + glm::abs(normal(p.axis)) * size.y) * .5f;
-				p.box = {LONG(std::floor(p.center.x - radius.x)), LONG(std::floor(p.center.y - radius.y)),
-					LONG(std::ceil(p.center.x + radius.x)), LONG(std::ceil(p.center.y + radius.y))};
-				if(p.box.left < 0 || p.box.right > width || p.box.top < 0 || p.box.bottom > height) return false;
-				return std::none_of(occupied.begin(), occupied.end(), [&](RECT const& previous) {
-					return p.box.left < previous.right + 6 && p.box.right + 6 > previous.left &&
-						p.box.top < previous.bottom + 2 && p.box.bottom + 2 > previous.top;
-				});
+			const auto owns = [&](glm::vec2 point) {
+				return visible(point) && owner_at(int(point.x), int(point.y)) == id;
 			};
-			const auto emit = [&](placement const& p) {
-				occupied.push_back(p.box);
-				const auto add = [&](glm::vec4 box, glm::vec4 uv) {
-					const auto corner = move(p, glm::vec2(box.x, box.y) - size * .5f);
-					const auto x = p.axis * ((box.z - box.x) * p.scale);
-					const auto y = normal(p.axis) * ((box.w - box.y) * p.scale);
-					sprites.push_back({{2.f * corner.x / width - 1.f, 1.f - 2.f * corner.y / height,
-						2.f * x.x / width, -2.f * x.y / height}, uv, {2.f * y.x / width, -2.f * y.y / height}});
-				};
-				if(uses_installed_font()) {
-					for(auto n = run.first; n < run.last; ++n) add(unit * glyphs[n].screen, glyphs[n].uv);
-				} else add({0.f, 0.f, size.x, size.y}, run.uv);
+			const auto screen_uv = [&](glm::vec2 uv) {
+				const auto point = screen(uv);
+				return glm::vec2(float(point.x), float(point.y));
 			};
 
-			if(entry.capital && id == selected) {
-				const auto at = screen(entry.position);
-				const float gap = font / 2.f + 4.f;
-				for(const auto offset : {glm::vec2{0.f, size.y / 2 + gap}, glm::vec2{0.f, -size.y / 2 - gap},
-						glm::vec2{size.x / 2 + gap, 0.f}, glm::vec2{-size.x / 2 - gap, 0.f}}) {
-					placement p{{at.x + offset.x, at.y + offset.y}, {1.f, 0.f}, 1.f};
-					if(test(p)) { emit(p); return; }
-				}
-			}
-			// A land anchor can still be beside a border. Score the actual baseline against the ownership raster.
-			constexpr std::array<glm::vec2, 5> axes{{{1.f, 0.f}, {.866f, -.5f}, {.866f, .5f},
-				{.4226f, -.9063f}, {.4226f, .9063f}}};
-			const auto fit = [&](glm::vec2 location) {
-				const auto at = screen(location);
-				if(at.x < 0 || at.x >= width || at.y < 0 || at.y >= height) return false;
-				std::optional<placement> best;
-				int best_score = 0;
-				for(float factor : {1.f, .76f}) for(const auto axis : axes) {
-					placement p{{at.x, at.y}, axis, factor};
-					if(!test(p)) continue;
-					int land = 0;
-					for(int sample = -2; sample <= 2; ++sample) {
-						const auto where = move(p, {size.x * float(sample) * .21f, 0.f});
-						land += owner_at(int(where.x), int(where.y)) == id ? 1 : 0;
+			const auto fit = [&](auto sample, float center, float line) {
+				const float unit = line / run.size.cy;
+				if(!owns(sample(center))) return false;
+				candidate_ink.clear();
+				const float width = unit * run.size.cx;
+				const float baseline_start = center - .5f * width;
+				glm::vec2 previous{};
+				float turn = 0.f;
+				glm::vec2 lo(std::numeric_limits<float>::max()), hi(std::numeric_limits<float>::lowest());
+				const auto check = [&](glm::vec4 box) {
+					const float x = baseline_start + (box.x + box.z) * .5f * unit;
+					const float radius = std::max(3.f, .48f * unit * (box.z - box.x));
+					const auto center_point = sample(x);
+					if(!owns(center_point)) return false;
+					const auto tangent = sample(x + radius) - sample(x - radius);
+					const auto length = glm::length(tangent);
+					if(length < .01f) return false;
+					const auto forward = tangent / length;
+					if(!candidate_ink.empty() && glm::dot(previous, forward) < .79f) return false;
+					if(!candidate_ink.empty()) turn += std::acos(std::clamp(glm::dot(previous, forward), -1.f, 1.f));
+					previous = forward;
+					const glm::vec2 down{-forward.y, forward.x};
+					const preview_label_ink shape{center_point + down * ((box.y - middle_y) * unit) -
+						forward * ((box.z - box.x) * unit * .5f), forward * ((box.z - box.x) * unit),
+						down * ((box.w - box.y) * unit)};
+					for(float u : {0.f, .5f, 1.f}) for(float v : {0.f, .5f, 1.f}) {
+						const auto point = shape.at(u, v);
+						if(!owns(point)) return false;
+						lo = glm::min(lo, point);
+						hi = glm::max(hi, point);
 					}
-					if(land < 3) continue;
-					const int score = land * 4 + (factor == 1.f ? 2 : 0) + (axis.y == 0.f ? 1 : 0);
-					if(score > best_score) { best = p; best_score = score; }
-					if(score == 23) break;
+					candidate_ink.push_back(shape);
+					return true;
+				};
+
+				if(uses_installed_font()) {
+					for(auto n = run.first; n < run.last; ++n) if(!check(glyphs[n].screen)) return false;
+				} else if(!check({0.f, 0.f, float(run.size.cx), float(run.size.cy)})) {
+					return false;
 				}
-				if(!best) return false;
-				emit(*best);
+				if(turn > 2.05f) return false;
+
+				const RECT bounds{LONG(std::floor(lo.x)), LONG(std::floor(lo.y)),
+					LONG(std::ceil(hi.x)), LONG(std::ceil(hi.y))};
+				for(const auto& previous_record : placed) {
+					const auto& r = previous_record.bounds;
+					if(bounds.right + 2 <= r.left || r.right + 2 <= bounds.left ||
+							bounds.top >= r.bottom + 2 || r.top >= bounds.bottom + 2) continue;
+					for(const auto& candidate : candidate_ink)
+						for(auto n = previous_record.first; n < previous_record.last; ++n)
+							if(label_ink_overlap(candidate, ink[n])) return false;
+				}
+				const auto index = uint32_t(ink.size());
+				ink.insert(ink.end(), candidate_ink.begin(), candidate_ink.end());
+				placed.push_back({id, index, uint32_t(ink.size()), bounds, line, turn * 57.2957795f});
+				for(size_t i = 0; i < candidate_ink.size(); ++i) {
+					const auto& quad = candidate_ink[i];
+					const auto uv = uses_installed_font() ? glyphs[run.first + i].uv : run.uv;
+					sprites.push_back({{2.f * quad.corner.x / scene.width - 1.f, 1.f - 2.f * quad.corner.y / scene.height,
+						2.f * quad.along.x / scene.width, -2.f * quad.along.y / scene.height},
+						uv, {2.f * quad.down.x / scene.width, -2.f * quad.down.y / scene.height}});
+				}
 				return true;
 			};
-			if(entry.has_label_anchor && fit(entry.label_anchor)) return;
-			if(entry.capital) fit(entry.position);
+
+			const auto fit_straight = [&](glm::vec2 center) {
+				if(!owns(center)) return false;
+				constexpr std::array<glm::vec2, 6> axes{{{1.f, 0.f}, {.8660254f, -.5f}, {.8660254f, .5f},
+					{.42261826f, -.9063078f}, {.42261826f, .9063078f}, {0.f, -1.f}}};
+				for(float factor : {1.f, .82f, .62f, minimum_line / ordinary_line}) for(const auto axis : axes) {
+					const auto sample = [&](float t) { return center + axis * t; };
+					if(fit(sample, 0.f, std::max(minimum_line, ordinary_line * factor))) return true;
+				}
+				return false;
+			};
+
+			for(auto path_index = entry.first_path; path_index < entry.last_path; ++path_index) {
+				const auto& region = catalog.label_paths[path_index];
+				const auto nodes = std::span<const glm::vec2>(catalog.label_points).subspan(region.first_point, region.point_count);
+				std::array<glm::vec2, 32> projected{};
+				std::array<float, 32> arc{};
+				unsigned count = 0;
+				const auto fit_curve = [&]() {
+					if(count < 2 || !uses_installed_font()) return false;
+					const auto direction = projected[count - 1] - projected[0];
+					if(std::abs(direction.x) > .17f * std::abs(direction.y) ? direction.x < 0.f : direction.y > 0.f)
+						std::reverse(projected.begin(), projected.begin() + count);
+					for(unsigned i = 1; i < count; ++i)
+						arc[i] = arc[i - 1] + glm::length(projected[i] - projected[i - 1]);
+					const float length = arc[count - 1];
+					const float ideal = std::min(maximum_line, .87f * length * run.size.cy / run.size.cx);
+					if(ideal < minimum_line) return false;
+
+					const auto sample = [&](float t) {
+						const auto nearest = std::clamp(t, 0.f, length);
+						const auto it = std::lower_bound(arc.begin() + 1, arc.begin() + count, nearest);
+						const unsigned n = std::min(count - 1, unsigned(it - arc.begin()));
+						const float u = (nearest - arc[n - 1]) / (arc[n] - arc[n - 1]);
+						return glm::mix(projected[n - 1], projected[n], u);
+					};
+					for(float factor : {1.f, .82f, .68f}) {
+						const auto line = std::max(minimum_line, ideal * factor);
+						const float half = .5f * line * run.size.cx / run.size.cy;
+						for(const float center : {.50f, .36f, .64f}) {
+							const auto at = center * length;
+							if(at - half < 1.f || at + half > length - 1.f) continue;
+							if(fit(sample, at, line)) return true;
+						}
+					}
+					return false;
+				};
+				for(const auto uv : nodes) {
+					const auto point = screen_uv(uv);
+					if(!visible(point, 48.f) || (count && std::abs(projected[count - 1].x - point.x) > scene.width * .55f)) {
+						if(fit_curve()) return;
+						count = 0;
+						if(!visible(point, 48.f)) continue;
+					}
+					if(count && glm::distance(projected[count - 1], point) < .75f) continue;
+					projected[count++] = point;
+				}
+				if(fit_curve() || fit_straight(screen_uv(region.interior))) return;
+				if(count && fit_straight(projected[count / 2])) return;
+			}
+			if(entry.has_label_anchor && fit_straight(screen_uv(entry.label_anchor))) return;
+			if(entry.capital) fit_straight(screen_uv(entry.position));
 		};
-		if(selected) place(selected);
-		const unsigned minimum = zoom < 1.5f ? 22 : zoom < 3.f ? 10 : zoom < 6.f ? 4 : 1;
+		if(scene.selected && scene.selected < runs.size()) place(scene.selected);
+		const unsigned minimum = scene.zoom < 1.5f ? 22 : scene.zoom < 3.f ? 10 : scene.zoom < 6.f ? 4 : 1;
 		for(const auto id : order) {
 			if(catalog.countries[id].owned < minimum) break;
-			if(id != selected) place(id);
+			if(id != scene.selected) place(id);
+		}
+	}
+
+	template<class Screen, class Owner>
+	unsigned draw(preview_catalog const& catalog, Screen screen, Owner owner_at, preview_label_scene const& scene) {
+		if(!program) return 0;
+		if(!cached || *cached != scene) {
+			const auto began = std::chrono::steady_clock::now();
+			layout(catalog, screen, owner_at, scene);
+			layout_milliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+			++layout_count;
+			cached = scene;
+			glBindBuffer(GL_ARRAY_BUFFER, buffer);
+			glBufferData(GL_ARRAY_BUFFER, sprites.size() * sizeof(sprite), sprites.data(), GL_DYNAMIC_DRAW);
 		}
 		if(sprites.empty()) return 0;
 		glUseProgram(program);
@@ -332,8 +483,6 @@ void main() {
 		glUniform1i(glGetUniformLocation(program, "atlas"), 0);
 		glUniform1i(glGetUniformLocation(program, "installed"), uses_installed_font());
 		glBindVertexArray(vao);
-		glBindBuffer(GL_ARRAY_BUFFER, buffer);
-		glBufferData(GL_ARRAY_BUFFER, sprites.size() * sizeof(sprite), sprites.data(), GL_STREAM_DRAW);
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 		glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, GLsizei(sprites.size()));

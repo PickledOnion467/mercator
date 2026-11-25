@@ -11,6 +11,12 @@ struct preview_country {
 	glm::vec2 label_anchor{};
 	bool has_label_anchor = false;
 	unsigned owned = 0;
+	uint32_t first_path = 0, last_path = 0;
+};
+
+struct preview_label_path {
+	glm::vec2 interior{};
+	uint32_t first_point = 0, point_count = 0;
 };
 
 enum class preview_site_type : unsigned { city = 2, port, fort };
@@ -47,6 +53,8 @@ struct preview_catalog {
 	std::function<std::filesystem::path(std::filesystem::path const&)> asset;
 	preview_sprite government_sprite;
 	std::vector<preview_country> countries{1};
+	std::vector<preview_label_path> label_paths;
+	std::vector<glm::vec2> label_points;
 	std::vector<unsigned> owners{0};
 	std::vector<uint8_t> lakes{0};
 	std::vector<uint32_t> political_colors, occupation_colors;

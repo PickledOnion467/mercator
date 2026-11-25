@@ -62,12 +62,15 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 	if(const auto size = parity_capture_size()) target_buffer.resize(view, *size);
 	std::filesystem::create_directories(directory);
 	std::ofstream manifest(directory / "captures.tsv");
-	if(!manifest) throw std::runtime_error("Cannot open map parity capture manifest");
+	std::ofstream labels_manifest(directory / "labels.tsv");
+	if(!manifest || !labels_manifest) throw std::runtime_error("Cannot open a map parity capture manifest");
 	manifest.imbue(std::locale::classic());
+	labels_manifest.imbue(std::locale::classic());
+	labels_manifest << "camera\tcountry\tlabel_px\tturn_degrees\tglyphs\tx\ty\twidth\theight\n";
 	manifest << "# scenario=1444-11-11\timport_ms=" << std::chrono::duration<double, std::milli>(import_time).count()
 		<< "\tready_ms=" << std::chrono::duration<double, std::milli>(init_time).count()
 		<< "\trenderer=" << glGetString(GL_RENDERER) << "\tcamera=" << (view.perspective_view ? "perspective" : "overhead") << "\n"
-		<< "name\tmode\tprovince_anchor\tu\tv\tzoom\twidth\theight\tlabels\tsites\tcpu_submit_ms\tgpu_ms\tdraw_calls\tview_pitch_deg\teye_height_map_texels\n";
+		<< "name\tmode\tprovince_anchor\tu\tv\tzoom\twidth\theight\tlabels\tsites\tcpu_submit_ms\tgpu_ms\tdraw_calls\tview_pitch_deg\teye_height_map_texels\tlabel_count\tlabel_layout_ms\n";
 	struct target { wchar_t const* name; unsigned id; float zoom; glm::vec2 center{}; };
 	const std::array cases{
 		target{L"europe-max", 165, 45.f}, target{L"europe-mid", 165, 4.f},
@@ -122,7 +125,14 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 			manifest << simple_fs::native_to_utf8(entry.name) << '\t' << simple_fs::native_to_utf8(mode) << '\t'
 				<< entry.id << '\t' << anchor.x << '\t' << anchor.y << '\t' << entry.zoom << '\t'
 				<< view.width << '\t' << view.height << '\t' << view.captions << "\t1\t" << submit << '\t' << gpu
-				<< '\t' << view.draw_calls << '\t' << std::asin(pose.sine) * 57.2957795f << '\t' << pose.eye().z << '\n';
+				<< '\t' << view.draw_calls << '\t' << std::asin(pose.sine) * 57.2957795f << '\t' << pose.eye().z
+				<< '\t' << (view.captions ? view.labels.records().size() : 0) << '\t' << (view.captions ? view.labels.layout_ms() : 0.) << '\n';
+			if(view.captions) for(const auto& record : view.labels.records()) {
+				const auto& rect = record.bounds;
+				labels_manifest << simple_fs::native_to_utf8(entry.name) << '\t' << view.data.catalog.countries[record.country].tag
+					<< '\t' << record.line_pixels << '\t' << record.turn_degrees << '\t' << record.last - record.first
+					<< '\t' << rect.left << '\t' << rect.top << '\t' << rect.right - rect.left << '\t' << rect.bottom - rect.top << '\n';
+			}
 		}
 	}
 	const auto& alps = sdk.map.provinces.at(1871);

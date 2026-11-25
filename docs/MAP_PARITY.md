@@ -33,7 +33,9 @@ The same native lobby was inspected close to maximum zoom near Pavia, Genoa and 
 
 ## Remaining visual differences
 
-Mercator now has a perspective camera informed by native close-view observations in Lombardy. Exact native field of view, zoom curve and camera settings remain uncertain. Water refraction, river textures, native shadows and fog need matched comparisons. Model attachments, graphical cultures, vegetation density and seasonal transitions need coverage. The installed label face uses kerning, uppercase, collision handling and ownership-aware rotations. Per-territory curves and full containment remain open. [Camera and projection](CAMERA_AND_PROJECTION.md).
+Mercator now has a perspective camera informed by native close-view observations in Lombardy. Exact native field of view, zoom curve and camera settings remain uncertain. Water refraction, river textures, native shadows and fog need matched comparisons. Model attachments, graphical cultures, vegetation density and seasonal transitions need coverage. [Camera and projection](CAMERA_AND_PROJECTION.md).
+
+A live 1444 political view showed curved and rotated labels over Scandinavia and the steppe, vertically oriented text in Iberia, and repeated labels on separated land. Mercator now fits scaled glyphs along ownership-derived routes, including narrow mainland Norway and Portugal, and checks each accepted glyph against the province raster. Detached territories compete for one label per country. Exact native spacing, opacity, and repetition remain open. [Country label rendering](COUNTRY_LABEL_RENDERING.md).
 
 ## Total conversion check
 

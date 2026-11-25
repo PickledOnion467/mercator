@@ -106,3 +106,14 @@ Release MSVC on AMD Radeon RX 9070 GRE. Medians use the 18 common camera targets
 | 3440×1440 perspective | 0.759 | 0.704 | 0.137 | 2074 | 270.5 |
 
 The additional 3440×1440 Lombardy political close view took 0.679 ms overhead and 0.601 ms in perspective, with eight draw calls in both. The manifest records a modeled 43° tilt and a 50-unit eye height for this close view. The sample timings exclude readback and desktop presentation. Each row represents a single launch. [Camera and projection](CAMERA_AND_PROJECTION.md).
+
+## Country labels
+
+Release MSVC, AMD Radeon RX 9070 GRE, and the same 18 shared 11 November 1444 camera anchors at each size. The baseline is checkpoint `572d16f`. Each target uses six warmed frames after layout. The layout column reports the median and maximum among the 14 political views where labels are enabled. Timing excludes readback and desktop presentation.
+
+| Capture | Political CPU submit, before → after | Political GPU, before → after | Terrain GPU, before → after | Cold label layout, median / max | Map import, before → after | Ready, before → after | Peak process working set, before → after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2560×1440 | 0.134 → 0.053 ms | 0.541 → 0.534 ms | 0.553 → 0.525 ms | 0.475 / 2.259 ms | 1573 → 1589 ms | 2168 → 2089 ms | 271.2 → 242.5 MiB |
+| 3440×1440 | 0.137 → 0.059 ms | 0.759 → 0.729 ms | 0.704 → 0.698 ms | 0.587 / 2.441 ms | 1567 → 1608 ms | 2074 → 2107 ms | 270.5 → 250.3 MiB |
+
+Both maximum layout measurements were in the British Isles view, where 95 and 101 labels fitted at the two respective resolutions. Before and after results come from one launch each. Startup, GPU and working-set differences include launch and scene variability. The timings do not isolate the memory footprint of the labels. [Country label rendering](COUNTRY_LABEL_RENDERING.md).

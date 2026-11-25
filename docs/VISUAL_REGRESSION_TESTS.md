@@ -34,6 +34,8 @@ The border fixture exercises shared-edge curvature, selected-province and select
 
 For paired Mercator runs, use the same resolution, manifest rows, driver and game installation and keep the rendered files outside source control. Review low-zoom coastlines, high-zoom terrain detail, scene borders and the date-line seam. To add a paired vanilla capture, record the original camera and graphics settings along with the date, mode, screenshot dimensions, center landmark and approximate zoom. Projection and material differences make a native-game whole-image checksum unsuitable.
 
+Each capture also records country-label count and build time in `captures.tsv`. The accepted country tags, label size, total turn, glyph count and screen bounds appear in `labels.tsv`. The synthetic GPU test exercises bent territories, disconnected islands and the wrapped route. The installed GPU test checks the France framebuffer and fixed-camera reuse, then checks land containment and collision for 18 historical countries across up to five zoom levels. [Country label rendering](COUNTRY_LABEL_RENDERING.md).
+
 The live vanilla inspection and the local menu screenshots provide qualitative references in [the comparison matrix](MAP_PARITY.md). No matched vanilla screenshot set was available.
 
 ## Installed total conversion smoke test

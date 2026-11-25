@@ -64,6 +64,8 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_clock.hpp"
 #include "world_preview_controls_win.hpp"
 #include "world_preview_labels_win.hpp"
+#include "world_preview_label_paths.hpp"
+#include "world_preview_label_paths_tests.hpp"
 #include "eu4_preview_pdx.hpp"
 #include "world_preview_camera.hpp"
 #include "world_preview_relief.hpp"
@@ -957,9 +959,15 @@ struct preview {
 		}
 		glDisable(GL_DEPTH_TEST);
 		if((markers || sites) && marker_program) draw_markers(pose);
-		if(captions) draw_calls += labels.draw(data.catalog, [&](glm::vec2 at) { return screen(at.x, at.y, pose); },
-			[&](int x, int y) { const auto p = pick(x, y, pose); return p < data.catalog.owners.size() ? data.catalog.owners[p] : 0u; },
-			width, height, controls.scale(14), camera.zoom, country);
+		if(captions) {
+			const auto first_water = province::to_map_id(state.province_definitions.first_sea_province);
+			draw_calls += labels.draw(data.catalog, [&](glm::vec2 at) { return screen(at.x, at.y, pose); },
+				[&](int x, int y) {
+					const auto id = pick(x, y, pose);
+					return id && id < first_water && id < data.catalog.political_colors.size() &&
+						(data.catalog.political_colors[id] >> 24) ? data.catalog.owners[id] : 0u;
+				}, {camera.pos, camera.zoom, displacement, width, height, controls.scale(14), country, pose.perspective});
+		}
 		if(visibility_enabled) {
 			glUseProgram(visibility_program);
 			glUniform1i(glGetUniformLocation(visibility_program, "height_grid"), 5);
@@ -1444,9 +1452,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		}
 #endif
 		if(verify) {
+			unsigned label_cases = 0, curved_cases = 0;
 			view.draw();
 			if(!eu4) {
 			verify_preview_dds_cube();
+			verify_preview_label_paths();
 			verify_preview_terrain_materials();
 			view.draw();
 			for(unsigned i = 0; i < 6; ++i)
@@ -1701,17 +1711,32 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				SendMessageW(view.hwnd, WM_KEYDOWN, 'N', 0);
 				if(!view.captions || !view.labels.uses_installed_font())
 					throw std::runtime_error("Installed EU4 map typography did not load");
-				const auto caption_y = capital_pixel.y + view.controls.scale(14) / 2 + 3;
-				const int caption_x = capital_pixel.x - view.controls.scale(20);
-				std::array<unsigned char, 4 * 20 * 40> before_text{}, after_text{};
+				const auto find_france_label = [&] {
+					return std::ranges::find_if(view.labels.records(), [=](auto const& item) { return item.country == france; });
+				};
+				for(float level : {3.6f, 5.8f, 9.f}) {
+					state.map_state.zoom = level;
+					view.draw();
+					if(find_france_label() != view.labels.records().end()) break;
+				}
+				const auto record = find_france_label();
+				if(record == view.labels.records().end()) throw std::runtime_error("France label did not fit its country");
+				const auto caption = record->bounds;
+				const auto generation = view.labels.layout_generation();
+				const auto caption_width = caption.right - caption.left, caption_height = caption.bottom - caption.top;
+				std::vector<uint8_t> before_text(size_t(caption_width) * caption_height * 4), after_text(before_text.size());
 				const auto read_caption = [&](auto& pixels) {
-					glReadPixels(caption_x, view.dock() + view.height - caption_y - 20, 40, 20,
+					glReadPixels(caption.left, view.dock() + view.height - caption.bottom, caption_width, caption_height,
 						GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
 				};
-				read_caption(before_text);
-				view.draw();
 				read_caption(after_text);
-				if(before_text == after_text) throw std::runtime_error("EU4 country names did not affect the framebuffer");
+				view.captions = false;
+				view.draw();
+				read_caption(before_text);
+				view.captions = true;
+				view.draw();
+				if(before_text == after_text || view.labels.layout_generation() != generation)
+					throw std::runtime_error("EU4 country label framebuffer or cached layout mismatch");
 				view.capture(interaction_output);
 				interaction_output.replace_filename(output.stem().wstring() + L"-interface.bmp");
 				view.capture(interaction_output, true);
@@ -2278,6 +2303,48 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					unsigned(seam_anchor.x * bitmap.size_x)];
 				view.draw();
 				view.check(seam_anchor.x, seam_anchor.y, indexed);
+
+				view.captions = true;
+				view.country = 0;
+				for(const std::string_view tag : {"POR", "ENG", "SCO", "FRA", "CAS", "ARA", "BUR", "HAB", "POL",
+						"LIT", "NOR", "SWE", "BYZ", "TUR", "MOS", "MNG", "HES", "MAI"}) {
+					const auto nation = std::ranges::find_if(data.catalog.countries, [&](auto const& item) { return item.tag == tag; });
+					if(nation == data.catalog.countries.end()) throw std::runtime_error("Missing label registry tag");
+					const auto index = unsigned(nation - data.catalog.countries.begin());
+					bool found = false;
+					for(float level : {3.6f, 5.8f, 9.f, 14.f, 19.f}) {
+						state.map_state.zoom = level;
+						state.map_state.pos = nation->has_label_anchor ? nation->label_anchor : nation->position;
+						view.draw();
+						const auto captions = view.labels.records();
+						const auto word = std::ranges::find_if(captions, [&](auto const& item) { return item.country == index; });
+						if(word == captions.end()) continue;
+						const auto glyph_shapes = view.labels.glyph_ink();
+						const auto pose = view.camera_pose();
+						const auto own_glyphs = glyph_shapes.subspan(word->first, word->last - word->first);
+						if(own_glyphs.empty() || word->line_pixels < 10.f)
+							throw std::runtime_error("Label emitted no legible ink");
+						for(const auto& glyph : own_glyphs)
+							for(float u : {0.f, .5f, 1.f}) for(float v : {0.f, .5f, 1.f}) {
+								const auto at = glyph.at(u, v);
+								const auto province = view.pick(int(at.x), int(at.y), pose);
+								if(!province || province >= first_water || data.catalog.owners.at(province) != index ||
+										!(data.catalog.political_colors.at(province) >> 24))
+									throw std::runtime_error("Label ink left the owning country");
+							}
+						for(const auto& other : captions) if(other.country != index)
+							for(const auto& glyph : own_glyphs)
+								for(const auto& their_glyph : glyph_shapes.subspan(other.first, other.last - other.first))
+									if(label_ink_overlap(glyph, their_glyph)) throw std::runtime_error("Rendered country labels overlap");
+						++label_cases;
+						curved_cases += word->turn_degrees > 5.f;
+						found = true;
+						break;
+					}
+					if(!found) throw std::runtime_error("Country label did not fit any tested zoom: " + std::string(tag));
+				}
+				if(curved_cases < 3) throw std::runtime_error("Too few installed country labels followed curved paths");
+				view.captions = false;
 				view.fit();
 			}
 #endif
@@ -2287,8 +2354,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,tree_tint,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,installed_map_font,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap\n" :
-				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,curved_border_join,province_outline,country_outline,visibility,calendar,save_roundtrip\n")
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,tree_tint,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,installed_map_font,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap,territorial_country_labels\n" :
+				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,curved_border_join,province_outline,country_outline,label_components,wrapped_label_path,visibility,calendar,save_roundtrip\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()
 				<< "\nms_world_import=" << std::chrono::duration<double, std::milli>(world_ready - began).count() << '\n'
@@ -2298,7 +2365,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					std::chrono::steady_clock::now() - begin_frames).count() / 60
 				<< "\nworking_set_bytes=" << memory.WorkingSetSize << "\npeak_working_set_bytes=" << memory.PeakWorkingSetSize << '\n';
 			if(eu4) out << "historical_occupations=" << data.catalog.occupations
-				<< " unresolved_controllers=" << data.catalog.unresolved_controllers << '\n';
+				<< " unresolved_controllers=" << data.catalog.unresolved_controllers << '\n'
+				<< "label_cases=" << label_cases << " curved_label_cases=" << curved_cases << '\n';
 			return out && glGetError() == GL_NO_ERROR ? 0 : 1;
 		}
 #ifdef MERCATOR_EU4_PREVIEW

@@ -1,0 +1,40 @@
+#pragma once
+
+namespace extension {
+namespace {
+void verify_preview_label_paths() {
+	constexpr unsigned width = 168, height = 112;
+	preview_catalog fixture;
+	fixture.countries.resize(3);
+	fixture.countries[1].position = {.50f, .32f};
+	fixture.countries[1].capital = 1;
+	std::vector<uint16_t> pixels(width * height);
+	for(unsigned y = 0; y < height; ++y) for(unsigned x = 0; x < width; ++x) {
+		const float dx = float(x) - 80.f;
+		const float bow = 34.f + dx * dx * .008f;
+		if((x >= 14 && x <= 147 && std::abs(float(y) - bow) <= 8.f) ||
+				(x >= 146 && x < 166 && y >= 8 && y < 25))
+			pixels[y * width + x] = 1;
+		if((x < 28 || x >= 142) && y >= 83 && y < 105) pixels[y * width + x] = 2;
+	}
+	const std::array<uint16_t, 3> owners{0, 1, 2};
+	build_preview_label_paths(fixture, width, height, pixels, owners);
+	const auto& crescent = fixture.countries[1];
+	const auto& wrapped = fixture.countries[2];
+	if(crescent.last_path - crescent.first_path != 2 || wrapped.last_path - wrapped.first_path != 1)
+		throw std::runtime_error("Label component extraction joined disconnected land or broke wrapping");
+	const auto primary = fixture.label_paths.at(crescent.first_path);
+	const auto curve = std::span<const glm::vec2>(fixture.label_points).subspan(primary.first_point, primary.point_count);
+	if(curve.size() < 12 || (curve.front().y + curve.back().y) * .5f - curve[curve.size() / 2].y < .075f)
+		throw std::runtime_error("Territorial label path failed to follow the curved inland route");
+	const auto seam = fixture.label_paths.at(wrapped.first_path);
+	const auto across = std::span<const glm::vec2>(fixture.label_points).subspan(seam.first_point, seam.point_count);
+	if(across.size() < 4 || std::floor(across.front().x) == std::floor(across.back().x) ||
+			std::abs(across.front().x - across.back().x) > .3f)
+		throw std::runtime_error("Label path took the wrong longitude across the date line");
+	const auto original = fixture.label_points;
+	build_preview_label_paths(fixture, width, height, pixels, owners);
+	if(original != fixture.label_points) throw std::runtime_error("Label paths were not deterministic on rebuild");
+}
+}
+}
