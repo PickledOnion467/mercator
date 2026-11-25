@@ -2,8 +2,8 @@ services:
   alice:
     build: .
     platform: linux/amd64
-    image: alice-server
-    container_name: alice-server
+    image: alice-engine-server
+    container_name: alice-engine-server
     restart: unless-stopped
     stop_grace_period: 60s
     labels:
@@ -17,9 +17,9 @@ services:
       - ./data:/data
     ports:
       # Joining by address inside your home; only this computer unless LAN_ADDRESS is set. Never open it in the router.
-      - "${LAN_ADDRESS:-127.0.0.1}:1984:1984"
+      - "${LAN_ADDRESS:-127.0.0.1}:19840:19840"
       # The website, for a Cloudflare tunnel that already runs on this machine
-      - "127.0.0.1:${WEB_PORT:-18084}:8080"
+      - "127.0.0.1:${WEB_PORT:-18085}:8080"
 
   # Only if no tunnel runs on this machine yet: docker compose --profile tunnel up -d
   cloudflared:

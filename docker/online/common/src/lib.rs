@@ -11,7 +11,7 @@ pub const BATCH_FILES: usize = 400;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct FileEntry {
-    /// "mod/GFM/common/x.txt", "mod/GFM.mod", "scenario/1234.bin" or "client/Alice.exe"
+    /// "mod/GFM/common/x.txt", "mod/GFM.mod", "scenario/1234.bin" or "client/AliceEngine.exe"
     pub path: String,
     pub size: u64,
     pub sha256: String,

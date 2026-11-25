@@ -367,9 +367,9 @@ file_contents view_contents(file const& f) {
 	return f.content;
 }
 
-// ALICE_DATA_DIR keeps everything the game writes in one chosen folder, for servers and for tests.
+// ALICE_ENGINE_DATA_DIR keeps everything the game writes in one chosen folder, for servers and for tests.
 static native_string user_data_path(KNOWNFOLDERID const& folder) {
-	if(auto const chosen = _wgetenv(L"ALICE_DATA_DIR"); chosen && chosen[0] != 0)
+	if(auto const chosen = _wgetenv(L"ALICE_ENGINE_DATA_DIR"); chosen && chosen[0] != 0)
 		return native_string(chosen);
 	wchar_t* local_path_out = nullptr;
 	native_string base_path;

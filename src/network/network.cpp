@@ -180,7 +180,7 @@ void port_forwarder::start_forwarding() {
 			IStaticPortMapping* opened_port = nullptr;
 
 			BSTR proto = SysAllocString(L"TCP");
-			BSTR desc = SysAllocString(L"Project Alice Host");
+			BSTR desc = SysAllocString(L"Project Alice Engine Host");
 			auto tmpwstr = simple_fs::utf8_to_native(found_locals[0].address);
 			BSTR local_host = SysAllocString(tmpwstr.c_str());
 			VARIANT_BOOL enabled = VARIANT_TRUE;
@@ -210,19 +210,19 @@ void port_forwarder::start_forwarding() {
 				memset(&ext_ip, 0, sizeof(ext_ip));
 
 				if(found_locals[0].ipv6 == false) {
-					((sockaddr_in*)(&source_ip))->sin_port = 1984;
+					((sockaddr_in*)(&source_ip))->sin_port = 19840;
 					((sockaddr_in*)(&source_ip))->sin_addr.s_addr = inet_addr(found_locals[0].address.c_str());
 					((sockaddr_in*)(&source_ip))->sin_family = AF_INET;
 
-					((sockaddr_in*)(&ext_ip))->sin_port = 1984;
+					((sockaddr_in*)(&ext_ip))->sin_port = 19840;
 					((sockaddr_in*)(&ext_ip))->sin_family = AF_INET;
 				} else {
-					((sockaddr_in6*)(&source_ip))->sin6_port = 1984;
+					((sockaddr_in6*)(&source_ip))->sin6_port = 19840;
 					PCSTR term = nullptr;
 					RtlIpv6StringToAddressA(found_locals[0].address.c_str(), &term, &(((sockaddr_in6*)(&source_ip))->sin6_addr));
 					((sockaddr_in6*)(&source_ip))->sin6_family = AF_INET6;
 
-					((sockaddr_in6*)(&ext_ip))->sin6_port = 1984;
+					((sockaddr_in6*)(&ext_ip))->sin6_port = 19840;
 					((sockaddr_in6*)(&ext_ip))->sin6_family = AF_INET6;
 				}
 

@@ -459,49 +459,49 @@ void make_directories(native_string const& path) {
 }
 
 directory get_or_create_settings_directory() {
-	native_string path = native_string(getenv("HOME")) + "/.local/share/Alice/settings/";
+	native_string path = native_string(getenv("HOME")) + "/.local/share/AliceEngine/settings/";
 	make_directories(path);
 
 	return directory(nullptr, path);
 }
 
 directory get_or_create_save_game_directory() {
-	native_string path = native_string(getenv("HOME")) + "/.local/share/Alice/saves/";
+	native_string path = native_string(getenv("HOME")) + "/.local/share/AliceEngine/saves/";
 	make_directories(path);
 
 	return directory(nullptr, path);
 }
 
 directory get_or_create_root_documents() {
-	native_string path = native_string(getenv("HOME")) + "/.local/share/Alice/";
+	native_string path = native_string(getenv("HOME")) + "/.local/share/AliceEngine/";
 	make_directories(path);
 
 	return directory(nullptr, path);
 }
 
 directory get_or_create_templates_directory() {
-	native_string path = native_string(getenv("HOME")) + "/.local/share/Alice/templates/";
+	native_string path = native_string(getenv("HOME")) + "/.local/share/AliceEngine/templates/";
 	make_directories(path);
 
 	return directory(nullptr, path);
 }
 
 directory get_or_create_oos_directory() {
-	native_string path = native_string(getenv("HOME")) + "/.local/share/Alice/oos/";
+	native_string path = native_string(getenv("HOME")) + "/.local/share/AliceEngine/oos/";
 	make_directories(path);
 
 	return directory(nullptr, path);
 }
 
 directory get_or_create_data_dumps_directory() {
-	native_string path = native_string(getenv("HOME")) + "/.local/share/Alice/data_dumps/";
+	native_string path = native_string(getenv("HOME")) + "/.local/share/AliceEngine/data_dumps/";
 	make_directories(path);
 
 	return directory(nullptr, path);
 }
 
 directory get_or_create_scenario_directory() {
-	native_string path = native_string(getenv("HOME")) + "/.local/share/Alice/scenarios/";
+	native_string path = native_string(getenv("HOME")) + "/.local/share/AliceEngine/scenarios/";
 	make_directories(path);
 
 	return directory(nullptr, path);

@@ -549,7 +549,7 @@ async fn download(State(app): State<Shared>, Query(q): Query<Ticket>) -> Answer<
         return Ok((
             [
                 (header::CONTENT_TYPE, "application/octet-stream".to_string()),
-                (header::CONTENT_DISPOSITION, "attachment; filename=\"Victoria II (Rust) Setup.exe\"".to_string()),
+                (header::CONTENT_DISPOSITION, "attachment; filename=\"Project Alice Engine Setup.exe\"".to_string()),
                 (header::CONTENT_LENGTH, length.to_string()),
             ],
             Body::from_stream(tokio_util::io::ReaderStream::with_capacity(file, 1 << 18)),
@@ -666,8 +666,8 @@ async fn main() {
     let data = PathBuf::from(env("DATA", "/data"));
     let hashes = std::fs::read(data.join("hashes.json")).ok().and_then(|t| serde_json::from_slice(&t).ok()).unwrap_or_default();
     let app = Arc::new(App {
-        game: env("GAME", "127.0.0.1:1984"),
-        control: env("CONTROL", "127.0.0.1:2985"),
+        game: env("GAME", "127.0.0.1:19840"),
+        control: env("CONTROL", "127.0.0.1:29850"),
         login: Login::new(&env("PASSWORD", ""), &env("OWNER_PASSWORD", "")),
         tickets: Default::default(),
         home_is_owner: env("LAN_ADMIN", "on") != "off",

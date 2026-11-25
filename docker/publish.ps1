@@ -10,4 +10,4 @@ if (-not $env:ALICE_CONNECT_PASSWORD) {
     $secret = Read-Host 'Owner password' -AsSecureString
     $env:ALICE_CONNECT_PASSWORD = [Net.NetworkCredential]::new('', $secret).Password
 }
-try { & (Join-Path $Game 'alice_connect.exe') @arguments } finally { $env:ALICE_CONNECT_PASSWORD = $null }
+try { & (Join-Path $Game 'alice_engine_connect.exe') @arguments } finally { $env:ALICE_CONNECT_PASSWORD = $null }

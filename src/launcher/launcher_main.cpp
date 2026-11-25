@@ -411,7 +411,7 @@ void start_game() {
 	remember_mods();
 	wchar_t folder[4096] = { 0 };
 	GetCurrentDirectoryW(4095, folder);
-	native_string const program = native_string(folder) + NATIVE("\\Alice.exe");
+	native_string const program = native_string(folder) + NATIVE("\\AliceEngine.exe");
 	native_string command = NATIVE("\"") + program + NATIVE("\" ") + selected_scenario_file;
 	STARTUPINFO si;
 	ZeroMemory(&si, sizeof(si));
@@ -423,7 +423,7 @@ void start_game() {
 		CloseHandle(pi.hThread);
 		PostMessageW(m_hwnd, WM_CLOSE, 0, 0);
 	} else {
-		MessageBoxW(m_hwnd, L"Alice.exe could not be started. It belongs in the same folder as this launcher.", L"VIC 2 Launcher", MB_OK | MB_ICONERROR);
+		MessageBoxW(m_hwnd, L"AliceEngine.exe could not be started. It belongs in the same folder as this launcher.", L"VIC 2 Launcher", MB_OK | MB_ICONERROR);
 	}
 }
 
@@ -954,7 +954,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
 	wchar_t program[4096] = { 0 };
 	GetModuleFileNameW(nullptr, program, 4095);
 	std::error_code ec;
-	if(auto const folder = std::filesystem::path(program).parent_path(); std::filesystem::exists(folder / L"Alice.exe", ec))
+	if(auto const folder = std::filesystem::path(program).parent_path(); std::filesystem::exists(folder / L"AliceEngine.exe", ec))
 		SetCurrentDirectoryW(folder.c_str());
 
 	if(launcher::preview())

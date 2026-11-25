@@ -54,14 +54,14 @@ while [ -z "$stopping" ]; do
 	scenario="$(cat "$data/active.txt" 2>/dev/null)"
 	[ -f "$data/scenarios/$scenario" ] || scenario=
 	[ -n "$scenario" ] || scenario="${SCENARIO:-$(newest "$data/scenarios")}"
-	if [ -z "$scenario" ] || [ ! -f "$data/scenarios/$scenario" ] || [ ! -f "$data/client/Alice.exe" ]; then
+	if [ -z "$scenario" ] || [ ! -f "$data/scenarios/$scenario" ] || [ ! -f "$data/client/AliceEngine.exe" ]; then
 		[ -n "$waiting" ] || echo "Waiting for Alice and a scenario: run publish.ps1 on the Windows PC."
 		waiting=1
 		sleep 3 & wait $!
 		continue
 	fi
 	printf '%s' "$scenario" > "$data/active.txt"
-	args=("$scenario" -server -port 1984 -control 2985 -autosave "${AUTOSAVE:-monthly}" -log "$win_data\\server.log")
+	args=("$scenario" -server -port 19840 -control 29850 -autosave "${AUTOSAVE:-monthly}" -log "$win_data\\server.log")
 	[ -n "${PASSWORD:-}" ] && args+=(-password "$PASSWORD")
 	# What the owner chose on the website counts until the game has been saved after that.
 	start="$(cat "$data/start.txt" 2>/dev/null)"
@@ -76,7 +76,7 @@ while [ -z "$stopping" ]; do
 	[ -n "$save" ] && args+=(-save "$save")
 	echo "Scenario: $scenario   save: ${save:-none, a new game}"
 
-	ALICE_DATA_DIR="$win_data" run "$data/client/Alice.exe" "${args[@]}" &
+	ALICE_ENGINE_DATA_DIR="$win_data" run "$data/client/AliceEngine.exe" "${args[@]}" &
 	server=$!
 	# a signal ends "wait" early, so look whether the game has really ended
 	while kill -0 "$server" 2>/dev/null && [ -z "$stopping" ]; do wait "$server"; done

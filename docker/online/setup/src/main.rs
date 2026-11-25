@@ -1,4 +1,4 @@
-﻿//! The installer of Victoria II (Rust). Everything it installs is attached to the end of this program, so it needs no internet.
+﻿//! The installer of Project Alice Engine. Everything it installs is attached to the end of this program, so it needs no internet.
 //! Built with:  victoria2-setup --pack GAME_FOLDER OUTPUT.exe
 //! The copy that stays in the game folder has nothing attached and only uninstalls.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -10,7 +10,7 @@ use eframe::egui::{self, Color32, RichText};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-const NAME: &str = "Victoria II (Rust)";
+const NAME: &str = "Project Alice Engine";
 
 #[derive(Clone, PartialEq)]
 enum Page {

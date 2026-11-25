@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 type Result<T> = std::result::Result<T, String>;
 
 const MAGIC: &[u8; 8] = b"VIC2RUST";
-const RECORD: &str = "victoria2-rust-installed.json";
-const REMOVER: &str = "Uninstall Victoria II (Rust).exe";
-const PROGRAM: &str = "launch_alice.exe";
-const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Victoria2Rust";
+const RECORD: &str = "alice-engine-installed.json";
+const REMOVER: &str = "Uninstall Project Alice Engine.exe";
+const PROGRAM: &str = "launch_alice_engine.exe";
+const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\AliceEngineFork";
 
 #[derive(Serialize, Deserialize)]
 struct Entry {
@@ -59,10 +59,10 @@ fn list(folder: &Path, out: &mut Vec<PathBuf>) {
 /// Attaches the game of a folder to a copy of this program.
 pub fn pack(game: &Path, output: &Path) -> Result<()> {
     let mut files = Vec::new();
-    for name in ["Alice.exe", PROGRAM, "alice_connect.exe", "dbg_alice.exe"] {
+    for name in ["AliceEngine.exe", PROGRAM, "alice_engine_connect.exe", "dbg_alice_engine.exe"] {
         if game.join(name).is_file() {
             files.push(game.join(name));
-        } else if name != "dbg_alice.exe" {
+        } else if name != "dbg_alice_engine.exe" {
             return Err(format!("{name} is missing"));
         }
     }
@@ -129,7 +129,7 @@ fn replace(target: &Path, data: &[u8]) -> Result<()> {
 }
 
 pub fn is_writable(folder: &Path) -> bool {
-    let test = folder.join("victoria2-rust-test.tmp");
+    let test = folder.join("alice-engine-test.tmp");
     let ok = fs::write(&test, b"x").is_ok();
     let _ = fs::remove_file(test);
     ok
@@ -182,7 +182,7 @@ pub fn install(folder: &Path, desktop: bool, progress: &dyn Fn(f32)) -> Result<(
         places.push(folder.to_path_buf());
     }
     for place in places {
-        let icon = place.join("Victoria II (Rust).lnk");
+        let icon = place.join("Project Alice Engine.lnk");
         if icon_to(&folder.join(PROGRAM), folder, &icon) && !record.icons.contains(&icon) {
             record.icons.push(icon);
         }
@@ -201,7 +201,7 @@ fn icon_to(program: &Path, folder: &Path, icon: &Path) -> bool {
     let Ok(mut link) = mslnk::ShellLink::new(program) else { return false };
     link.set_working_dir(Some(folder.display().to_string()));
     link.set_icon_location(Some(program.display().to_string()));
-    link.set_name(Some("Victoria II (Rust)".into()));
+    link.set_name(Some("Project Alice Engine".into()));
     link.create_lnk(icon).is_ok()
 }
 #[cfg(not(windows))]
@@ -217,7 +217,7 @@ fn register(folder: &Path, kilobytes: u64) {
     }
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
     if let Ok((key, _)) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(KEY) {
-        let _ = key.set_value("DisplayName", &"Victoria II (Rust)");
+        let _ = key.set_value("DisplayName", &"Project Alice Engine");
         let _ = key.set_value("DisplayVersion", &env!("CARGO_PKG_VERSION"));
         let _ = key.set_value("Publisher", &"Project Alice");
         let _ = key.set_value("DisplayIcon", &folder.join(PROGRAM).display().to_string());
@@ -259,7 +259,7 @@ pub fn remove(folder: &Path) -> Result<()> {
     for f in folders {
         let _ = fs::remove_dir(f); // only if it is empty
     }
-    for icon in record.icons.iter().filter(|i| i.file_name().map_or(false, |n| n == "Victoria II (Rust).lnk")) {
+    for icon in record.icons.iter().filter(|i| i.file_name().map_or(false, |n| n == "Project Alice Engine.lnk")) {
         let _ = fs::remove_file(icon);
     }
     let _ = fs::remove_file(folder.join(RECORD));
@@ -290,7 +290,7 @@ mod windows {
 /// This very program is running: out of the folder now, gone later.
 #[cfg(windows)]
 fn remove_after_exit(program: &Path) {
-    let away = std::env::temp_dir().join(format!("victoria2-rust-removed-{}.exe", std::process::id()));
+    let away = std::env::temp_dir().join(format!("alice-engine-removed-{}.exe", std::process::id()));
     if fs::rename(program, &away).is_ok() {
         // at the next start of Windows, if that is allowed; the temporary folder is cleaned in any case
         unsafe { windows::MoveFileExW(windows::wide(&away.display().to_string()).as_ptr(), std::ptr::null(), 4) };

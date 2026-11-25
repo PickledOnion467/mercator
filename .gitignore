@@ -386,3 +386,4 @@ FodyWeavers.xsd
 /rust/alice-lexer/target/
 /build-rust/
 /build-cpp/
+/.deps/

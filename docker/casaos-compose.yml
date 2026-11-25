@@ -1,10 +1,10 @@
-# Project Alice as a CasaOS app. The image is built on the server first: docker build -t alice-server:local .
-name: alice-server
+# Project Alice as a CasaOS app. The image is built on the server first: docker build -t alice-engine-server:local .
+name: alice-engine-server
 services:
-  alice-server:
-    image: alice-server:local
+  alice-engine-server:
+    image: alice-engine-server:local
     pull_policy: never
-    container_name: alice-server
+    container_name: alice-engine-server
     restart: unless-stopped
     stop_grace_period: 60s
     network_mode: bridge
@@ -16,15 +16,15 @@ services:
       LAN_ADMIN: "on"
       AUTOSAVE: "monthly"
     ports:
-      - target: 1984
-        published: "1984"
+      - target: 19840
+        published: "19840"
         protocol: tcp
       - target: 8080
-        published: "18084"
+        published: "18085"
         protocol: tcp
     volumes:
       - type: bind
-        source: /DATA/AppData/alice-server
+        source: /DATA/AppData/alice-engine-server
         target: /data
     x-casaos:
       envs:
@@ -41,7 +41,7 @@ services:
           description:
             en_us: daily, monthly, yearly or none
       ports:
-        - container: "1984"
+        - container: "19840"
           description:
             en_us: Game (home network only)
         - container: "8080"
@@ -54,7 +54,7 @@ services:
 x-casaos:
   architectures:
     - amd64
-  main: alice-server
+  main: alice-engine-server
   author: self
   category: Games
   developer: Project Alice
@@ -66,6 +66,6 @@ x-casaos:
   description:
     en_us: Project Alice dedicated server with website, mod downloads and login
   index: /
-  port_map: "18084"
+  port_map: "18085"
   scheme: http
   hostname: ""

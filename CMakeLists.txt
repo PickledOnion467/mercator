@@ -597,3 +597,12 @@ if(MSVC)
             COMPILE_OPTIONS "/Od;/GL-"
     )
 endif()
+
+# Distinct binary names, so this fork can never be confused with or overwrite
+# the Victoria II build it was copied from.
+set_target_properties(Alice PROPERTIES OUTPUT_NAME AliceEngine)
+set_target_properties(AliceIncremental PROPERTIES OUTPUT_NAME AliceEngineIncremental)
+if(WIN32)
+	set_target_properties(launch_alice PROPERTIES OUTPUT_NAME launch_alice_engine)
+	set_target_properties(dbg_alice PROPERTIES OUTPUT_NAME dbg_alice_engine)
+endif()

@@ -115,7 +115,7 @@ mod tests {
             }
             h
         };
-        let good = [("host", "192.168.68.83:18084"), ("x-alice-key", "")];
+        let good = [("host", "192.168.68.83:18085"), ("x-alice-key", "")];
         let pc = ip("192.168.68.50");
         assert!(is_home(pc, g, &headers(&good)));
         for other in ["172.17.0.1", "172.17.0.5", "8.8.8.8", "127.0.0.1", "100.64.0.1", "::1"] {
