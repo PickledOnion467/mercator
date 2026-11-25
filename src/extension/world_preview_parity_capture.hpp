@@ -68,13 +68,14 @@ public:
 	preview_frame_timer(preview_frame_timer const&) = delete;
 	preview_frame_timer& operator=(preview_frame_timer const&) = delete;
 
-	template<class Preview>
-	std::pair<double, double> measure(Preview& view) const {
+	template<class Preview, class Before = std::nullptr_t>
+	std::pair<double, double> measure(Preview& view, Before before_draw = nullptr) const {
 		view.draw();
 		glFinish();
 		double submit = 0., gpu = 0.;
 		constexpr int frames = 6;
 		for(int frame = 0; frame < frames; ++frame) {
+			if constexpr(!std::is_same_v<Before, std::nullptr_t>) before_draw(frame);
 			glBeginQuery(GL_TIME_ELAPSED, query);
 			const auto before = std::chrono::steady_clock::now();
 			view.draw();
@@ -87,6 +88,31 @@ public:
 		return std::pair{submit / frames, gpu / frames};
 	}
 };
+
+template<class Preview>
+void benchmark_refraction_motion(Preview& view, std::filesystem::path const& directory) {
+	if(!view.use_water_refraction || !view.refraction.tile)
+		throw std::runtime_error("Refraction motion benchmark needs MERCATOR_WATER_REFRACTION=1 and the underwater tile");
+	std::ofstream out(directory / "moving.tsv");
+	out.imbue(std::locale::classic());
+	out << "refraction\tcamera_motion\tframes_rebuilding_target\tcpu_submit_ms\tgpu_ms\n";
+	const preview_frame_timer timer;
+	const auto center = view.state.map_state.pos;
+	for(bool enabled : {false, true}) {
+		view.use_water_refraction = enabled;
+		view.state.map_state.pos = center;
+		view.draw();
+		for(bool moving : {false, true}) {
+			const auto passes = view.refraction.passes;
+			const auto [cpu, gpu] = timer.measure(view, [&](int frame) {
+				if(moving) view.state.map_state.pos.x = glm::mod(center.x + float(frame + 1) * .0005f, 1.f);
+			});
+			out << enabled << '\t' << moving << '\t' << view.refraction.passes - passes << '\t' << cpu << '\t' << gpu << '\n';
+		}
+	}
+	view.state.map_state.pos = center;
+	if(!out) throw std::runtime_error("Cannot write refraction motion benchmark");
+}
 
 template<class Preview>
 void capture_static_map_modes(Preview& view, std::filesystem::path const& directory, preview_frame_timer const& timer) {
@@ -294,6 +320,30 @@ void verify_surface_probes(Preview& view, imported_eu4 const* imported, std::str
 	};
 	if(normal_at(std::chrono::seconds(2)) == normal_at(std::chrono::seconds(6)))
 		throw std::runtime_error("Water normal probe returned a stationary sampled field");
+	if(view.use_water_refraction) {
+		if(!view.refraction.tile) throw std::runtime_error("Installed underwater terrain texture is unavailable");
+		view.draw(nullptr, preview_surface_probe::water_refraction);
+		const auto bed = pixel(center_x, center_y);
+		const auto bed_passes = view.refraction.passes;
+		if(!bed_passes || (bed[0] == 0 && bed[1] == 0 && bed[2] == 0) ||
+				view.refraction.target_size != glm::ivec2((view.width + 1) / 2, (view.height + 1) / 2))
+			throw std::runtime_error("Underwater refraction target produced no bed sample");
+		view.set_visual_time(std::chrono::seconds(9));
+		view.draw(nullptr, preview_surface_probe::water_refraction);
+		if(view.refraction.passes != bed_passes || pixel(center_x, center_y) != bed)
+			throw std::runtime_error("Stationary refraction target changed with wave time");
+		view.draw();
+		const auto refracted = pixel(center_x, center_y);
+		view.use_water_refraction = false;
+		view.draw();
+		if(pixel(center_x, center_y) == refracted || view.pick(center_x, center_y) != id)
+			throw std::runtime_error("Refraction fallback did not change the surface or changed province picking");
+		view.use_water_refraction = true;
+		view.pan(.02f, 0.f);
+		view.draw(nullptr, preview_surface_probe::water_refraction);
+		if(view.refraction.passes != bed_passes + 1)
+			throw std::runtime_error("Refraction target did not rebuild after camera movement");
+	}
 	view.set_visual_time({});
 	view.animate_water = prior_water;
 	view.state.map_state.pos = prior_pos;
@@ -330,9 +380,10 @@ void capture_surface_probe_set(Preview& view, imported_eu4 const& imported, std:
 	std::ofstream scene(directory / "probe-camera.tsv");
 	scene.imbue(std::locale::classic());
 	auto const& camera = view.state.map_state;
-	scene << "width\theight\tcenter_u\tcenter_v\tzoom\tperspective\tcoast_height\twave_seconds\n"
+	scene << "width\theight\tcenter_u\tcenter_v\tzoom\tperspective\tcoast_height\twave_seconds\trefraction_passes\n"
 		<< view.width << '\t' << view.height << '\t' << camera.pos.x << '\t' << camera.pos.y << '\t' << camera.zoom
-		<< '\t' << view.perspective_view << '\t' << view.relief.coast_height() << '\t' << view.wave_time << '\n';
+		<< '\t' << view.perspective_view << '\t' << view.relief.coast_height() << '\t' << view.wave_time << '\t'
+		<< view.refraction.passes << '\n';
 	if(!scene || !bindings || !picking || glGetError() != GL_NO_ERROR) throw std::runtime_error("Surface probe capture failed");
 }
 
@@ -414,6 +465,7 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 		view.state.map_state.zoom = 11.f;
 		view.captions = view.sites = false;
 		capture_surface_probe_set(view, imported, directory);
+		if(GetEnvironmentVariableW(L"MERCATOR_REFRACTION_BENCH", nullptr, 0)) benchmark_refraction_motion(view, directory);
 		return;
 	}
 	std::ofstream manifest(directory / "captures.tsv");

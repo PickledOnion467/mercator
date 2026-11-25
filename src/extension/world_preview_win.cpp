@@ -79,6 +79,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_terrain_glsl.hpp"
 #include "world_preview_season_glsl.hpp"
 #include "world_preview_map_glsl.hpp"
+#include "world_preview_refraction.hpp"
 #include "world_preview_surface_probe.hpp"
 #include "world_preview_mesh_win.hpp"
 #include "world_preview_texture_tests.hpp"
@@ -227,7 +228,8 @@ struct preview {
 	GLuint wave_normal = 0, wave_noise = 0, reflection = 0, tree_tint = 0, tree_season = 0;
 	bool use_tree_tint = true, use_tree_geography = true, finest_foliage = false;
 	float wave_time = 0.f;
-	bool show_rivers = true, animate_water = true;
+	bool show_rivers = true, animate_water = true, use_water_refraction = false;
+	preview_water_refraction refraction;
 	preview_map_mode map_mode = preview_map_mode::political;
 	bool diagnostic_mode() const { return unsigned(map_mode) >= 2; }
 	bool terrain_available() const { return map_layers[0] && map_layers[1]; }
@@ -277,6 +279,7 @@ struct preview {
 			glDeleteTextures(1, &wave_normal);
 			glDeleteTextures(1, &wave_noise);
 			glDeleteTextures(1, &reflection);
+			refraction.release();
 			glDeleteTextures(1, &tree_tint);
 			glDeleteTextures(1, &tree_season);
 			glDeleteTextures(1, &palette);
@@ -779,7 +782,8 @@ struct preview {
 		// Preview colors are already authored for presentation. Keep attachment conversion explicit.
 		glDisable(GL_FRAMEBUFFER_SRGB);
 		program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + preview_relief_vertex,
-			std::string(preview_lighting_glsl) + preview_terrain_glsl + preview_season_glsl + preview_contours_glsl + preview_map_fragment);
+			std::string(use_water_refraction ? "#define MERCATOR_WATER_REFRACTION\n" : "") +
+			preview_lighting_glsl + preview_terrain_glsl + preview_season_glsl + preview_contours_glsl + preview_map_fragment);
 		lighting.bind(program);
 		configure_preview_season_samplers(program);
 		glUniform1f(glGetUniformLocation(program, "snow_height_scale"), preview_height_code_scale);
@@ -863,6 +867,10 @@ struct preview {
 			refresh_government();
 			map_layers[0] = load_map_dds(L"colormap_summer.dds");
 			map_layers[1] = load_map_dds(L"colormap_water.dds");
+			if(use_water_refraction) {
+				refraction.tile = load_map_dds(L"underwater_terrain.dds");
+				if(refraction.tile) glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+			}
 			load_seasonal_materials();
 			load_border_material();
 			if(data.catalog.occupations && (occupation_mask = load_map_dds(L"occupation.dds"))) {
@@ -974,7 +982,7 @@ struct preview {
 		constexpr std::array samplers{"province_raster", "political_palette", "terrain_color", "water_color",
 			"occupation_mask", "occupation_palette", "height_grid", "world_normal", "terrain_index", "diffuse_tiles",
 			"normal_tiles", "bathymetry", "waves", "wave_noise", "border_owners", "water_reflections", "border_material",
-			"season_color_second", "winter_field", "snow_noise"};
+			"season_color_second", "winter_field", "snow_noise", "refraction_scene"};
 		GLint active = 0;
 		glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
 		out << "sampler\tunit\ttarget\ttexture\twidth\theight\tinternal_format\n";
@@ -1000,6 +1008,56 @@ struct preview {
 		glActiveTexture(GLenum(active));
 	}
 
+	bool prepare_water_refraction(preview_camera const& pose, float displacement, unsigned first_water) {
+		if(!use_water_refraction || !refraction.tile || !first_water) return false;
+		const auto& camera = state.map_state;
+		const auto& raster = camera.map_data;
+		const preview_refraction_key key{camera.pos, {width, height}, camera.zoom, displacement,
+			pose.perspective, light_terrain && ground_textures[0]};
+		if(refraction.cached && *refraction.cached == key) return true;
+		if(!refraction.program) {
+			refraction.program = ogl::create_program(std::string(preview_camera_glsl) + preview_seabed_vertex,
+				std::string(preview_lighting_glsl) + preview_seabed_fragment);
+			if(!refraction.program) return false;
+		}
+		GLint previous = 0;
+		glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previous);
+		glActiveTexture(GL_TEXTURE0 + preview_refraction_unit);
+		refraction.bind_target(key.viewport);
+		constexpr std::array clear_color{0.f, 0.f, 0.f, 0.f};
+		glClearBufferfv(GL_COLOR, 0, clear_color.data());
+		if(pose.perspective) {
+			glEnable(GL_DEPTH_TEST);
+			glDepthFunc(GL_LESS);
+			glClear(GL_DEPTH_BUFFER_BIT);
+		} else glDisable(GL_DEPTH_TEST);
+		glDisable(GL_BLEND);
+		glDisable(GL_CULL_FACE);
+		lighting.bind(refraction.program);
+		const auto bind = [&](char const* name, GLint unit, GLuint texture) {
+			glActiveTexture(GL_TEXTURE0 + unit);
+			glBindTexture(GL_TEXTURE_2D, texture);
+			glUniform1i(glGetUniformLocation(refraction.program, name), unit);
+		};
+		bind("province_raster", 0, raster.textures[0]);
+		bind("bathymetry", 10, relief.depth_texture());
+		bind("world_normal", preview_world_normal_unit, ground_textures[0]);
+		bind("terrain_color", 2, map_layers[0]);
+		bind("water_color", 3, map_layers[1]);
+		bind("seabed_tile", preview_seabed_tile_unit, refraction.tile);
+		glUniform1i(glGetUniformLocation(refraction.program, "first_water"), GLint(first_water));
+		glUniform1i(glGetUniformLocation(refraction.program, "light_seabed"), key.lit);
+		const float datum = float(relief.coast_height());
+		const float depth_scale = displacement * preview_height_code_scale;
+		glUniform1f(glGetUniformLocation(refraction.program, "depth_scale"), depth_scale);
+		glUniform1f(glGetUniformLocation(refraction.program, "coast_height"), datum);
+		draw_map_mesh(refraction.program, pose, pose.visible_bounds(-depth_scale * datum));
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(previous));
+		refraction.cached = key;
+		++refraction.passes;
+		return true;
+	}
+
 	void draw(std::ostream* sampler_report = nullptr, preview_surface_probe probe = preview_surface_probe::none) {
 		const bool probing = probe != preview_surface_probe::none;
 		const auto active_program = probing ? surface_program : program;
@@ -1010,6 +1068,10 @@ struct preview {
 		const auto displacement = terrain_amount();
 		const auto limits = pose.visible_bounds(displacement * relief.peak());
 		const bool has_visibility = visibility.active();
+		const auto first_water = province::to_map_id(state.province_definitions.first_sea_province);
+		const bool water_surface = !diagnostic_mode() && animate_water && wave_normal && wave_noise && relief.depth_texture() && terrain_available();
+		const bool use_refraction = water_surface && (!probing || probe == preview_surface_probe::water_refraction) &&
+			prepare_water_refraction(pose, displacement, first_water);
 		glViewport(0, dock(), width, height);
 		glClearColor(0.055f, 0.075f, 0.105f, 1.f);
 		glClear(GL_COLOR_BUFFER_BIT | (pose.perspective ? GL_DEPTH_BUFFER_BIT : 0));
@@ -1058,7 +1120,7 @@ struct preview {
 		const auto water_color = diagnostic_mode() ? water_style{}.color : water.color;
 		glUniform3fv(glGetUniformLocation(active_program, "water_tint"), 1, &water_color.x);
 		glUniform1f(glGetUniformLocation(active_program, "water_shade"), water.shade);
-		glUniform1i(glGetUniformLocation(active_program, "first_water"), province::to_map_id(state.province_definitions.first_sea_province));
+		glUniform1i(glGetUniformLocation(active_program, "first_water"), first_water);
 		glActiveTexture(GL_TEXTURE10);
 		glBindTexture(GL_TEXTURE_2D, relief.depth_texture());
 		glUniform1i(glGetUniformLocation(active_program, "bathymetry"), 10);
@@ -1072,8 +1134,15 @@ struct preview {
 		glBindTexture(GL_TEXTURE_CUBE_MAP, reflection);
 		glUniform1i(glGetUniformLocation(active_program, "water_reflections"), 14);
 		glUniform1i(glGetUniformLocation(active_program, "reflect_water"), reflection != 0);
-		glUniform1i(glGetUniformLocation(active_program, "water_surface"),
-			!diagnostic_mode() && animate_water && wave_normal && wave_noise && relief.depth_texture() && terrain_available());
+		glUniform1i(glGetUniformLocation(active_program, "water_surface"), water_surface);
+		if(probing || refraction.tile) {
+			glUniform1i(glGetUniformLocation(active_program, "refract_water"), use_refraction);
+			glUniform1i(glGetUniformLocation(active_program, "refraction_scene"), preview_refraction_unit);
+			glUniform2f(glGetUniformLocation(active_program, "inv_water_viewport"), 1.f / float(width), 1.f / float(height));
+			glUniform1f(glGetUniformLocation(active_program, "water_viewport_bottom"), float(dock()));
+			glActiveTexture(GL_TEXTURE0 + preview_refraction_unit);
+			glBindTexture(GL_TEXTURE_2D, use_refraction ? refraction.color : 0);
+		}
 		glUniform1f(glGetUniformLocation(active_program, "coast_height"), float(relief.coast_height()));
 		glUniform1f(glGetUniformLocation(active_program, "wave_time"), wave_time);
 		const auto date = state.current_date.to_ymd(state.start_date);
@@ -1182,7 +1251,6 @@ struct preview {
 		glDisable(GL_DEPTH_TEST);
 		if((markers || sites) && marker_program) draw_markers(pose);
 		if(captions && (!diagnostic_mode() || map_mode == preview_map_mode::countries)) {
-			const auto first_water = province::to_map_id(state.province_definitions.first_sea_province);
 			draw_calls += labels.draw(data.catalog, [&](glm::vec2 at) { return screen(at.x, at.y, pose); },
 				[&](int x, int y) {
 					const auto id = pick(x, y, pose);
@@ -1544,6 +1612,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		simple_fs::add_root(state.common_fs, argv[2]);
 
 		preview view{state, data};
+		wchar_t refraction_setting[2]{};
+		view.use_water_refraction = GetEnvironmentVariableW(L"MERCATOR_WATER_REFRACTION", refraction_setting, 2) == 1 &&
+			refraction_setting[0] == L'1';
 		if(eu4 && !verify) view.water = preview_water_style();
 		wchar_t* configured_data = nullptr;
 		size_t configured_size = 0;

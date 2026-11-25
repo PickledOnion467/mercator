@@ -42,7 +42,7 @@ Each capture also records country-label count and build time in `captures.tsv`. 
 
 The live vanilla inspection and the local menu screenshots provide qualitative references in [the comparison matrix](MAP_PARITY.md). The landmark-fitted Caribbean and East Asia comparisons now use the same 3440×1440 image dimensions and the 11 November 1444 political scenario. The optional reference dataset records residuals and includes an unmatched-date Mediterranean menu terrain capture at a closer scale. [Native reference comparisons](NATIVE_REFERENCE_COMPARISONS.md).
 
-Set `MERCATOR_SURFACE_PROBES=1` with `--eu4-map-parity` to produce 18 OpenGL diagnostic layers, texture bindings, and CPU/GPU picking samples. The synthetic case exercises compact province IDs, and the installed-map test checks exact height, terrain and river bytes and moving water normals. The capture can also use a native-landmark-fitted camera. [Surface diagnostics](SURFACE_DIAGNOSTICS.md).
+Set `MERCATOR_SURFACE_PROBES=1` with `--eu4-map-parity` to produce 19 OpenGL diagnostic layers, texture bindings, and CPU/GPU picking samples. The extra refraction layer requires `MERCATOR_WATER_REFRACTION=1` to show the rendered seabed. The synthetic case exercises compact province IDs, and the installed-map test checks exact height, terrain and river bytes and moving water normals. The capture can also use a native-landmark-fitted camera. [Surface diagnostics](SURFACE_DIAGNOSTICS.md).
 
 ## Pinned SDK tests in the Visual Studio build
 
@@ -60,6 +60,8 @@ Set `MERCATOR_GROUND_CAPTURE=1` to capture Cairo and Kalahari with the ground-ob
 Set `MERCATOR_STATIC_CAPTURE=1` to render all 21 static and ordinary views at the same overhead camera. The capture writes `static-modes.tsv` for both vanilla and explicit mod layers. [Static map modes](MAP_MODE_SUPPORT.md).
 
 Set `MERCATOR_VISIBILITY_CAPTURE=1` to add fixed-camera frames of animated fog, terra incognita, a discovery fade, and an observer change. The synthetic GPU test verifies the three visibility states and transition continuity. The installed test verifies noise motion, stationary terra incognita, stable province picking and label cache behavior at Paris. [Visibility rendering](VISIBILITY_RENDERING.md).
+
+The `mercator_gpu_water_refraction` test runs the opt-in shader on installed game data. It verifies the half-resolution target, its reuse across wave time, rebuilding on a camera move, and source-ID picking with refraction on and off. [Experimental water refraction](WATER_REFRACTION.md).
 
 ## Installed total conversion smoke test
 

@@ -5,16 +5,16 @@ namespace {
 enum class preview_surface_probe {
 	none, province, terrain_raster, terrain_atlas, heightmap, terrain_normal, water_normal,
 	water_depth, shallows, coastline, river_raster, river_classes, coordinates, ambient,
-	diffuse, specular, political_coverage, water_colormap, water_reflection
+	diffuse, specular, political_coverage, water_colormap, water_reflection, water_refraction
 };
 
 constexpr std::array preview_surface_probe_names{
 	L"province-raster", L"terrain-raster", L"terrain-atlas-index", L"heightmap", L"terrain-normal",
 	L"water-normal", L"water-depth", L"shallow-water-weight", L"coastline-mask", L"river-raster",
 	L"river-classes", L"texture-coordinates", L"ambient-contribution", L"diffuse-contribution",
-	L"water-specular-contribution", L"political-coverage", L"water-colormap", L"water-reflection"
+	L"water-specular-contribution", L"political-coverage", L"water-colormap", L"water-reflection", L"water-refraction"
 };
-static_assert(preview_surface_probe_names.size() == unsigned(preview_surface_probe::water_reflection));
+static_assert(preview_surface_probe_names.size() == unsigned(preview_surface_probe::water_refraction));
 
 constexpr char preview_surface_probe_main[] = R"GLSL(
 uniform int surface_probe;
@@ -99,6 +99,10 @@ vec3 surface_probe_color(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 		return id != 0 && !sea ? vec3(province_color(id).a) : vec3(0.0);
 	case 17:
 		return probe_has_water_color ? textureGrad(water_color, uv, dx, dy).rgb : unavailable;
+	case 19:
+		if(!sea) return vec3(0.0);
+		if(!refract_water) return unavailable;
+		return texture(refraction_scene, water_screen_uv()).rgb;
 	default:
 		return unavailable;
 	}

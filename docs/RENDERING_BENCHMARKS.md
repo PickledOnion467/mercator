@@ -207,3 +207,16 @@ The optional reference mode renders 3440×1440 frames on the AMD Radeon RX 9070 
 ## Surface probes
 
 Both ordinary 1920×1080 comparisons against `549484e` produced 38 byte-identical frames. In the warm run, median political GPU time was 0.338 to 0.331 ms and median terrain GPU time was 0.357 ms in both builds. Median CPU submission was 0.123 ms for political and 0.159 to 0.161 ms for terrain. Startup was 2091 to 2122 ms and peak process working set was 239.0 to 241.9 MiB. The diagnostic textures and shader are outside this ordinary run. [Surface diagnostics](SURFACE_DIAGNOSTICS.md).
+
+## Experimental water refraction
+
+Release MSVC on AMD Radeon RX 9070 GRE. All 38 ordinary 1920×1080 frames are byte-identical to `4f8dad1`. Peak process working set was 239.0 MiB at the baseline, 242.0 MiB with the new default build, and 245.9 MiB in the warm opt-in run. Startup to ready was 2070, 2091 and 2085 ms respectively.
+
+| Caribbean at 1920×1080 | CPU submission | GPU time | Refraction target rebuilds in six frames |
+| --- | ---: | ---: | ---: |
+| Default, fixed camera | 0.053 ms | 0.242 ms | 0 |
+| Refraction, fixed camera | 0.043 ms | 0.247 ms | 0 |
+| Default, moving camera | 0.043 ms | 0.239 ms | 0 |
+| Refraction, moving camera | 0.064 ms | 0.358 ms | 6 |
+
+The camera advances horizontally before each moving frame. Readback and presentation are outside these timings. [Experimental water refraction](WATER_REFRACTION.md).

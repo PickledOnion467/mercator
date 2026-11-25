@@ -69,6 +69,12 @@ uniform sampler2D bathymetry;
 uniform sampler2D waves;
 uniform sampler2D wave_noise;
 uniform samplerCube water_reflections;
+#if defined(MERCATOR_WATER_REFRACTION) || defined(MERCATOR_SURFACE_PROBE)
+uniform sampler2D refraction_scene;
+uniform bool refract_water;
+uniform vec2 inv_water_viewport;
+uniform float water_viewport_bottom;
+#endif
 uniform bool reflect_water;
 uniform bool water_surface;
 uniform float coast_height;
@@ -132,6 +138,12 @@ float water_detail() {
 	return mix(.62, 1.0, smoothstep(1.0, 12.0, zoom));
 }
 
+#if defined(MERCATOR_WATER_REFRACTION) || defined(MERCATOR_SURFACE_PROBE)
+vec2 water_screen_uv() {
+	return (gl_FragCoord.xy - vec2(0.0, water_viewport_bottom)) * inv_water_viewport;
+}
+#endif
+
 vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 	vec3 normal = water_wave_normal(uv, dx, dy);
 	// Blend original color fields at the shoreline. The height field supplies coverage,
@@ -142,6 +154,18 @@ vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 	vec3 seabed = seasonal_tint(terrain_color, uv - offset, dx, dy);
 	vec3 geographic = textureGrad(water_color, uv, dx, dy).rgb;
 	vec3 refraction = mix(geographic, seabed, mix(.34, .76, shallows));
+#ifdef MERCATOR_WATER_REFRACTION
+	if(refract_water) {
+		vec2 screen = water_screen_uv();
+		// Keep displacements bounded in screen pixels as the camera moves.
+		vec2 shift = normal.xz * mix(1.0, 4.0, shallows) * inv_water_viewport;
+		vec4 donor = texture(refraction_scene, screen - shift);
+		if(donor.a < .5) donor = texture(refraction_scene, screen);
+		// The bed target is premultiplied at its coverage edges after filtering.
+		vec3 bed = donor.rgb / max(donor.a, .001);
+		refraction = mix(refraction, mix(bed, geographic, .30), donor.a);
+	}
+#endif
 
 	// The stock cubemap's vertical direction is reversed relative to this normal basis.
 	vec3 eye = normalize(view_direction);
@@ -218,6 +242,9 @@ vec3 color_of(int id, vec4 palette_color, terrain_surface land, vec3 water, mat2
 	if(is_water(id)) {
 		vec3 tint = water_tint / vec3(44.0 / 255.0, 83.0 / 255.0, 113.0 / 255.0);
 		float weight = water_surface ? mix(.89, 1.0, terrain_mix) : terrain_mix;
+#ifdef MERCATOR_WATER_REFRACTION
+		if(refract_water && water_surface) weight = 1.0;
+#endif
 		color = clamp(mix(color, water, weight * water_shade) * tint, 0.0, 1.0);
 	} else {
 		vec3 lit_terrain = min(land.diffuse.rgb * lighting[1], 1.0);

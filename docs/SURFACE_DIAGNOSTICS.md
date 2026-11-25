@@ -11,7 +11,7 @@ $env:MERCATOR_PARITY_SIZE = '1920x1080'
 Remove-Item Env:MERCATOR_SURFACE_PROBES
 ```
 
-This writes the scene and 18 diagnostic BMPs at a fixed Caribbean camera. You can also set `MERCATOR_REFERENCE_POINTS` and the native image dimensions. In reference mode each fitted camera gets its own probe directory. [Native reference comparisons](NATIVE_REFERENCE_COMPARISONS.md).
+This writes the scene and 19 diagnostic BMPs at a fixed Caribbean camera. You can also set `MERCATOR_REFERENCE_POINTS` and the native image dimensions. In reference mode each fitted camera gets its own probe directory. [Native reference comparisons](NATIVE_REFERENCE_COMPARISONS.md).
 
 | Probe | Meaning |
 | --- | --- |
@@ -28,6 +28,7 @@ This writes the scene and 18 diagnostic BMPs at a fixed Caribbean camera. You ca
 | Water specular | The directional water highlight before combination with the rest of the water surface. |
 | Political coverage | Alpha of the current ownership palette on land. |
 | Water colormap and reflection | The installed geographic color and the reflected sample from the cubemap, before composition. |
+| Water refraction | The undisplaced seabed target when the experimental refraction path is active. [Experimental water refraction](WATER_REFRACTION.md). |
 
 `texture-bindings.tsv` records the texture unit selected by each ordinary map sampler, the actual bound object, level-zero dimensions and the OpenGL internal format. `province-picking.tsv` compares CPU terrain-ray picking with the compact ID read from the GPU raster pass on a 5×5 screen grid. It lists original province IDs beside compact IDs. `probe-camera.tsv` records the camera, wave timestamp and coastal height datum. Candidates for label placement, glyph bounds, scene objects and vegetation still need their own overlays.
 
@@ -45,4 +46,4 @@ The 3440×1440 camera has a landmark RMS error of 0.81 pixels against the native
 
 In this capture the native near-to-far contrast is 27.2 luma levels. The sampled Mercator water colormap carries 20.2 levels of contrast and the composed Mercator scene carries 8.2. The raw coastline mask stays aligned with the islands. The difference lies in how the water surface is composed in this view. The installed native shader also samples rendered scene refraction. Mercator blends the geographic water color, terrain color field, cubemap and base ocean palette. The table characterizes one fixed still and distance distribution. [Water rendering](WATER_RENDERING.md).
 
-The GPU tests verify exact province, terrain, height and river bytes against the decoded map and test the moving water normal with a fixed open-Atlantic camera. Both captured views agreed on all 25 sampled original province picks. The close standalone and landmark-fitted runtime commands both emitted 18 diagnostic images.
+The GPU tests verify exact province, terrain, height and river bytes against the decoded map and test the moving water normal with a fixed open-Atlantic camera. Both captured views agreed on all 25 sampled original province picks. The close standalone and landmark-fitted runtime commands also emit the refraction layer.

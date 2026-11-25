@@ -91,3 +91,8 @@
 
 - Added 18 optional GPU views for raw raster values, terrain and water normals, water depth, coast classes, authored color and light terms. Recorded the live texture bindings and compared CPU and GPU province coordinates at two cameras.
 - Quantified the reduced coastal contrast in the fitted Caribbean view with samples from the native lobby, the installed water colormap and the composed scene. [Surface diagnostics](SURFACE_DIAGNOSTICS.md).
+
+## Experimental water refraction
+
+- Added a cached half-resolution seabed pass and sampled it with the installed water normals in screen space. Verified framebuffer changes, camera invalidation, picking and the fallback.
+- Compared the fitted Caribbean and East Asia views. The new path improved outer-band brightness and reduced nearshore brightness, so it remains opt-in. [Experimental water refraction](WATER_REFRACTION.md).
