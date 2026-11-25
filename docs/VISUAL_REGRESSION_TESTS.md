@@ -57,6 +57,8 @@ Set `MERCATOR_GROUND_CAPTURE=1` to capture Cairo and Kalahari with the ground-ob
 
 Set `MERCATOR_STATIC_CAPTURE=1` to render all 21 static and ordinary views at the same overhead camera. The capture writes `static-modes.tsv` for both vanilla and explicit mod layers. [Static map modes](MAP_MODE_SUPPORT.md).
 
+Set `MERCATOR_VISIBILITY_CAPTURE=1` to add fixed-camera frames of animated fog, terra incognita, a discovery fade, and an observer change. The synthetic GPU test verifies the three visibility states and transition continuity. The installed test verifies noise motion, stationary terra incognita, stable province picking and label cache behavior at Paris. [Visibility rendering](VISIBILITY_RENDERING.md).
+
 ## Installed total conversion smoke test
 
 ```powershell

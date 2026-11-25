@@ -172,3 +172,19 @@ MSVC Release on AMD Radeon RX 9070 GRE. The warm 2560×1440 comparison uses 19 f
 | Median terrain CPU submission | 0.160 ms | 0.160 ms |
 
 The 19 diagnostic views averaged six warmed draws each at a single overhead world camera. The median was 0.198 ms at 2560×1440 for vanilla and 0.142 ms at 1920×1080 for Anbennar. Framebuffer readback and display presentation are excluded. A first paired run recorded 0.552 to 0.567 ms for political GPU time and 0.577 to 0.586 ms for terrain. Both pairs are retained in the verification archive. [Static map modes](MAP_MODE_SUPPORT.md).
+
+## Observer visibility
+
+MSVC Release on AMD Radeon RX 9070 GRE at 2560×1440. The ordinary run uses 19 offscreen cameras per mode, with six measured draws per camera. Visibility remained disabled in both ordinary runs. All 38 framebuffer BMP files were byte-identical to `743d9cb`.
+
+| Metric | Baseline | Current |
+| --- | ---: | ---: |
+| World import | 1688 ms | 1568 ms |
+| Startup to ready | 2193 ms | 2052 ms |
+| Peak process working set | 248.1 MiB | 250.8 MiB |
+| Median political GPU time | 0.525 ms | 0.544 ms |
+| Median terrain GPU time | 0.565 ms | 0.566 ms |
+| Median political CPU submission | 0.117 ms | 0.132 ms |
+| Median terrain CPU submission | 0.159 ms | 0.149 ms |
+
+At the fixed northern Europe camera, GPU time was 0.505 ms fully visible and 0.687 ms with fog and terra incognita. The median of the eight active samples was 0.731 ms and two samples reached about 1.6 ms. CPU submission at that camera measured 0.037 ms clear and 0.045 ms for the first active observer. The active pass allocates a 14.06 MiB RGBA8 color copy at 1440p plus a 256 KiB lookup texture. These texture sizes describe GPU allocations, separate from process working set. Readback and desktop presentation are outside the timing. [Visibility rendering](VISIBILITY_RENDERING.md).

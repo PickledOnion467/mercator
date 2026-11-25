@@ -71,3 +71,8 @@
 
 - Added component development, terrain categories and separate climate, winter and monsoon modes. Exposed assigned water members in geography and trade diagnostics.
 - Resolved original palettes and verified representative colors and original IDs in the Release framebuffer. Compared the native 1444 religion and trade views and produced repeatable captures for all modes. [Static map modes](MAP_MODE_SUPPORT.md).
+
+## Fog of war and terra incognita
+
+- Inspected the local shader inputs and shared fog texture. Added render-thread visibility snapshots, immediate observer changes, and interruptible discovery transitions.
+- Matched the visibility pass to the frontmost relief, hid fully concealed province selection and added installed and synthetic framebuffer checks. [Visibility rendering](VISIBILITY_RENDERING.md).

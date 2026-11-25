@@ -6,16 +6,51 @@ constexpr char preview_visibility_fragment[] = R"GLSL(
 in vec2 tex_coord;
 out vec4 frag_color;
 uniform sampler2D province_raster;
-uniform usampler2D visibility;
+uniform sampler2D visibility;
+uniform sampler2D visibility_scene;
+uniform sampler2D visibility_noise;
+uniform bool has_visibility_noise;
+uniform float visibility_weight;
+uniform float visibility_time;
+uniform int dock_pixels;
+
+ivec2 visibility_id(ivec2 p, ivec2 size) {
+	p.x = (p.x + size.x) % size.x;
+	p.y = clamp(p.y, 0, size.y - 1);
+	return ivec2(round(texelFetch(province_raster, p, 0).rg * 255.0));
+}
+
+vec2 visibility_at(ivec2 id) {
+	vec4 states = texelFetch(visibility, id, 0);
+	return mix(states.rg, states.ba, visibility_weight);
+}
 
 void main() {
 	vec2 uv = vec2(tex_coord.x, 1.0 - tex_coord.y);
 	ivec2 size = textureSize(province_raster, 0);
-	ivec2 p = clamp(ivec2(uv * vec2(size)), ivec2(0), size - 1);
-	ivec2 bytes = ivec2(round(texelFetch(province_raster, p, 0).rg * 255.0));
-	uint state = texelFetch(visibility, bytes, 0).r;
-	if(state == 0u) discard;
-	frag_color = state == 1u ? vec4(.083, .100, .132, .53) : vec4(.129, .149, .169, 1.0);
+	vec2 texel = uv * vec2(size) - .5;
+	ivec2 at = ivec2(floor(texel));
+	vec2 f = fract(texel);
+	ivec2 a = visibility_id(at, size), b = visibility_id(at + ivec2(1, 0), size);
+	ivec2 c = visibility_id(at + ivec2(0, 1), size), d = visibility_id(at + ivec2(1, 1), size);
+	vec2 mask = visibility_at(a);
+	if(a != b || a != c || a != d)
+		mask = mix(mix(mask, visibility_at(b), f.x), mix(visibility_at(c), visibility_at(d), f.x), f.y);
+	vec3 scene = texelFetch(visibility_scene, ivec2(gl_FragCoord.xy) - ivec2(0, dock_pixels), 0).rgb;
+	float shade = .52;
+	float grain = 0.0;
+	vec2 tile = uv * max(vec2(1.0), round(vec2(size) / 256.0));
+	vec2 dx = dFdx(tile), dy = dFdy(tile);
+	if(has_visibility_noise && (mask.x > 0.0 || mask.y > 0.0)) {
+		float cloud = textureGrad(visibility_noise, tile + vec2(.017, -.009) * visibility_time, dx, dy).r;
+		shade += (cloud - .5) * .19;
+		grain = textureGrad(visibility_noise, tile * 2.0, dx * 2.0, dy * 2.0).r - .5;
+	}
+	float luminance = dot(scene, vec3(.22, .69, .09));
+	vec3 observed_terrain = mix(scene, vec3(luminance), .25);
+	vec3 fog = mix(scene, observed_terrain * shade, mask.y);
+	vec3 incognita = vec3(.129, .149, .169) + grain * .10;
+	frag_color = vec4(mix(fog, incognita, mask.x), 1.0);
 }
 )GLSL";
 

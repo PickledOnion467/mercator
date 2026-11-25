@@ -246,6 +246,7 @@ public:
 	std::span<const preview_label_ink> glyph_ink() const { return ink; }
 	size_t layout_generation() const { return layout_count; }
 	double layout_ms() const { return layout_milliseconds; }
+	void invalidate_layout() { cached.reset(); }
 
 	template<class Load>
 	bool initialize(preview_catalog const& catalog, Load load) {

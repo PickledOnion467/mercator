@@ -301,6 +301,46 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 	}
 	if(GetEnvironmentVariableW(L"MERCATOR_STATIC_CAPTURE", nullptr, 0))
 		capture_static_map_modes(view, directory, timer);
+	if(GetEnvironmentVariableW(L"MERCATOR_VISIBILITY_CAPTURE", nullptr, 0)) {
+		std::ofstream fog(directory / "visibility.tsv");
+		fog.imbue(std::locale::classic());
+		fog << "frame\tobserver\ttransition_ms\tweight\twidth\theight\tcpu_submit_ms\tgpu_ms\n";
+		view.perspective_view = view.raised_terrain = view.captions = view.light_terrain = true;
+		view.select_map_mode(preview_map_mode::political);
+		view.terrain_mix = 0.f;
+		view.state.map_state.pos = {.521f, .205f};
+		view.state.map_state.zoom = 4.6f;
+		const auto capture = [&](std::wstring const& file, unsigned observer, int elapsed) {
+			const auto [submit, gpu] = times();
+			view.capture(directory / (file + L".bmp"));
+			fog << simple_fs::native_to_utf8(file) << '\t' << observer << '\t' << elapsed << '\t'
+				<< view.visibility.weight() << '\t' << view.width << '\t' << view.height << '\t' << submit << '\t' << gpu << '\n';
+		};
+		view.set_visual_time(std::chrono::seconds(3));
+		capture(L"visibility-clear", 0, 0);
+		std::vector<preview_visibility> initial(imported.map_to_source.size()), revealed(initial.size());
+		for(size_t index = 1; index < initial.size(); ++index) {
+			const auto x = double(sdk.map.provinces.at(imported.map_to_source[index]).centroid_x) / sdk.map.width;
+			if(x >= .528) initial[index] = preview_visibility::unexplored;
+			else if(x >= .511) initial[index] = preview_visibility::unobserved;
+			if(x >= .552) revealed[index] = preview_visibility::unexplored;
+			else if(x >= .527) revealed[index] = preview_visibility::unobserved;
+		}
+		view.set_visibility(1, initial);
+		capture(L"visibility-observer-a", 1, 0);
+		view.set_visibility(1, revealed, std::chrono::milliseconds(400));
+		for(int frame = 0; frame <= 5; ++frame) {
+			const auto elapsed = frame * 80;
+			view.set_visual_time(std::chrono::milliseconds(3000 + elapsed));
+			capture(L"visibility-transition-" + std::to_wstring(frame), 1, elapsed);
+			view.advance_visuals(std::chrono::milliseconds(80));
+		}
+		view.set_visibility(2, initial, std::chrono::milliseconds(400));
+		view.set_visual_time(std::chrono::seconds(3));
+		capture(L"visibility-observer-b", 2, 0);
+		view.set_visibility(0, {});
+		if(!fog) throw std::runtime_error("Cannot write visibility capture metrics");
+	}
 	PROCESS_MEMORY_COUNTERS memory{};
 	K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 	manifest << "# peak_working_set_bytes=" << memory.PeakWorkingSetSize << '\n';

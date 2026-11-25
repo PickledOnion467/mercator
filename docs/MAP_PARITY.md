@@ -45,6 +45,8 @@ The seasonal preview now blends the four installed colormaps by date, applies re
 
 The native religion and trade views show category typography and terrain shading. The diagnostics now use the installed category colors and expose the SDK's water memberships, with documented differences in presentation. [Static map modes](MAP_MODE_SUPPORT.md).
 
+The installed fog texture animates across unobserved territory, and a stationary textured field covers unexplored provinces. Observer changes and discovery fades have synthetic and installed-map framebuffer coverage. Matched native gameplay captures and the native terra incognita material remain open. [Visibility rendering](VISIBILITY_RENDERING.md).
+
 ## Total conversion check
 
 The installed Steam Workshop Anbennar layer overrides the 1444 province raster, definitions, heightmap, normal map, atlases, country history and regional hierarchy. With the pinned SDK, the standalone snapshot resolved 1,464 country tags, 271 regions, 57 superregions, 10 continents and zero unmapped province pixels on its 5632×2048 raster. The engine rendered 6,661 provinces and opened the mod-provided heightmap and atlas. It verified five capital pixels against their historical colors and original IDs (A01/67, A02/113, A03/115, A04/10, A05/138). The hidden build was ready in 2,970 ms in this run. This covered a stock-sized replacement world with a much larger definition set. Custom atlas layouts, arbitrary dimensions and native launcher playsets still need separate validation.

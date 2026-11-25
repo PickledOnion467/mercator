@@ -64,6 +64,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_vegetation.hpp"
 #include "world_preview_catalog.hpp"
 #include "world_preview_clock.hpp"
+#include "world_preview_visibility.hpp"
 #include "world_preview_controls_win.hpp"
 #include "world_preview_labels_win.hpp"
 #include "world_preview_label_paths.hpp"
@@ -192,7 +193,7 @@ void main() {
 }
 )GLSL";
 
-enum class preview_visibility : uint8_t { visible, unobserved, unexplored };
+
 
 struct preview {
 	sys::state& state;
@@ -238,8 +239,9 @@ struct preview {
 	int dock() const { return controls.dock_height(!data.synthetic); }
 	GLuint program = 0, palette = 0, elements = 0;
 	GLuint occupation_palette = 0, occupation_mask = 0, border_owners = 0, border_material = 0;
-	GLuint visibility_program = 0, visibility_texture = 0;
-	bool visibility_enabled = false;
+	GLuint visibility_program = 0, visibility_texture = 0, visibility_scene = 0;
+	glm::ivec2 visibility_scene_size{};
+	preview_visibility_state visibility;
 	unsigned draw_calls = 0;
 	int width = 1100, height = 590;
 	bool exit = false, dragging = false;
@@ -255,6 +257,7 @@ struct preview {
 			glDeleteProgram(marker_program);
 			glDeleteProgram(visibility_program);
 			glDeleteTextures(1, &visibility_texture);
+			glDeleteTextures(1, &visibility_scene);
 			labels.release();
 			boundaries.release();
 			relief.release();
@@ -483,16 +486,19 @@ struct preview {
 	}
 	uint16_t pick(int x, int y, preview_camera const& pose) {
 		const auto uv = map_under_cursor(x, y, pose);
-		if(!uv) return 0;
+		return uv ? province_at(*uv) : 0;
+	}
+	uint16_t province_at(glm::vec2 uv) const {
 		const auto& raster = state.map_state.map_data;
-		const auto px = std::min(unsigned(uv->x * raster.size_x), raster.size_x - 1);
-		const auto py = std::min(unsigned(uv->y * raster.size_y), raster.size_y - 1);
+		const auto px = std::min(unsigned(uv.x * raster.size_x), raster.size_x - 1);
+		const auto py = std::min(unsigned(uv.y * raster.size_y), raster.size_y - 1);
 		return raster.province_id_map[size_t(py) * raster.size_x + px];
 	}
 	uint16_t pick(int x, int y) { return pick(x, y, camera_pose()); }
 	void select(int x, int y) {
 		if(x >= 0 && x < width && y >= 0 && y < height) country_panel = false;
 		selected = pick(x, y);
+		if(visibility.concealed(selected)) selected = 0;
 		state.map_state.set_selected_province(province::from_map_id(selected));
 		update_label();
 	}
@@ -537,6 +543,8 @@ struct preview {
 		if(choice >= 1 && unsigned(choice) <= preview_map_mode_names.size()) select_map_mode(preview_map_mode(choice - 1));
 	}
 	void advance_visuals(preview_clock::duration delta) {
+		visibility.advance(delta);
+		clear_hidden_selection();
 		const float progress = float(delta.count()) / 180000.f;
 		terrain_mix = std::clamp(terrain_mix + (terrain ? progress : -progress), 0.f, 1.f);
 	}
@@ -631,6 +639,11 @@ struct preview {
 		}
 		return texture;
 	}
+	void load_surface_noise() {
+		if(snow_noise || data.synthetic) return;
+		snow_noise = load_map_dds(L"Fogofwar.dds");
+		if(snow_noise) glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+	}
 	void load_seasonal_materials() {
 		if(!data.catalog.seasons.loaded) return;
 		constexpr std::array colormaps{L"colormap_winter.dds", L"colormap_spring.dds", L"colormap_summer.dds", L"colormap_autumn.dds"};
@@ -642,10 +655,8 @@ struct preview {
 		const auto field = build_preview_winter_field(raster.size_x, raster.size_y, raster.province_id_map,
 			data.catalog.winter_zones, lighting.winter_strength);
 		if(field.pixels.empty()) return;
-		snow_noise = load_map_dds(L"Fogofwar.dds");
+		load_surface_noise();
 		if(!snow_noise) return;
-		glBindTexture(GL_TEXTURE_2D, snow_noise);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 		glGenTextures(1, &winter_field);
 		glBindTexture(GL_TEXTURE_2D, winter_field);
 		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
@@ -860,26 +871,42 @@ struct preview {
 		}
 		if(glGetError() != GL_NO_ERROR) throw std::runtime_error("Preview mesh or texture upload failed");
 	}
-	void set_visibility(std::span<const preview_visibility> provinces) {
+	void clear_hidden_selection() {
+		if(!selected || !visibility.concealed(selected)) return;
+		selected = 0;
+		state.map_state.set_selected_province(province::from_map_id(0));
+		update_label();
+	}
+	void set_visibility(unsigned observer, std::span<const preview_visibility> provinces, preview_clock::duration fade = {}) {
 		if(provinces.empty()) {
-			visibility_enabled = false;
+			if(visibility.active()) labels.invalidate_layout();
+			visibility.clear();
 			return;
 		}
-		if(provinces.size() != data.colors.size() || provinces.size() > 65536)
-			throw std::invalid_argument("Visibility snapshot must use the compact province palette indices");
+		if(!observer || provinces.size() != data.colors.size() || provinces.size() > 65536)
+			throw std::invalid_argument("Visibility needs an observer and a complete compact province palette");
+		const bool was_active = visibility.active();
+		if(!visibility.update(observer, provinces, fade)) return;
+		if(was_active || visibility.active()) labels.invalidate_layout();
+		clear_hidden_selection();
+		if(!visibility.active()) return;
 		if(!visibility_program) {
+			load_surface_noise();
 			visibility_program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + preview_relief_vertex,
 				preview_visibility_fragment);
 			glGenTextures(1, &visibility_texture);
 			glBindTexture(GL_TEXTURE_2D, visibility_texture);
-			glTexStorage2D(GL_TEXTURE_2D, 1, GL_R8UI, 256, 256);
+			glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 256, 256);
 			ogl::set_gltex_parameters(visibility_texture, GL_TEXTURE_2D, GL_NEAREST, GL_CLAMP_TO_EDGE);
+			glGenTextures(1, &visibility_scene);
+			glBindTexture(GL_TEXTURE_2D, visibility_scene);
+			ogl::set_gltex_parameters(visibility_scene, GL_TEXTURE_2D, GL_NEAREST, GL_CLAMP_TO_EDGE);
 		}
-		std::vector<uint8_t> padded(256 * 256);
-		for(size_t i = 1; i < provinces.size(); ++i) padded[i] = uint8_t(provinces[i]);
+		const auto source = visibility.pixels();
+		const auto rows = GLsizei(provinces.size() / 256), tail = GLsizei(provinces.size() % 256);
 		glBindTexture(GL_TEXTURE_2D, visibility_texture);
-		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 256, GL_RED_INTEGER, GL_UNSIGNED_BYTE, padded.data());
-		visibility_enabled = true;
+		if(rows) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, rows, GL_RGBA, GL_UNSIGNED_BYTE, source.data());
+		if(tail) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, rows, tail, 1, GL_RGBA, GL_UNSIGNED_BYTE, source.data() + size_t(rows) * 1024);
 	}
 	void draw_map_mesh(GLuint mesh_program, preview_camera const& pose, std::array<glm::vec2, 2> const& limits) {
 		const auto& camera = state.map_state;
@@ -909,6 +936,7 @@ struct preview {
 		const auto pose = camera_pose();
 		const auto displacement = terrain_amount();
 		const auto limits = pose.visible_bounds(displacement * relief.peak());
+		const bool has_visibility = visibility.active();
 		glViewport(0, dock(), width, height);
 		glClearColor(0.055f, 0.075f, 0.105f, 1.f);
 		glClear(GL_COLOR_BUFFER_BIT | (pose.perspective ? GL_DEPTH_BUFFER_BIT : 0));
@@ -1042,6 +1070,7 @@ struct preview {
 				use_tree_tint ? tree_tint : 0, use_tree_geography ? drawn_terrain_palette : 0, tree_season,
 				data.catalog.foliage_calendar.column(date), seasonal_mix, winter_amount};
 			draw_calls += models.draw(data.catalog, [&](glm::vec2 uv, int margin) -> std::optional<glm::vec3> {
+				if(has_visibility && visibility.concealed(province_at(uv))) return std::nullopt;
 				const auto delta = map_displacement(uv, pose);
 				if(glm::any(glm::lessThan(delta, object_bounds[0])) || glm::any(glm::greaterThan(delta, object_bounds[1])))
 					return std::nullopt;
@@ -1066,11 +1095,23 @@ struct preview {
 			draw_calls += labels.draw(data.catalog, [&](glm::vec2 at) { return screen(at.x, at.y, pose); },
 				[&](int x, int y) {
 					const auto id = pick(x, y, pose);
-					return id && id < first_water && id < data.catalog.political_colors.size() &&
+					return id && id < first_water && id < data.catalog.political_colors.size() && !visibility.target_unexplored(id) &&
 						(data.catalog.political_colors[id] >> 24) ? data.catalog.owners[id] : 0u;
 				}, {camera.pos, camera.zoom, displacement, width, height, controls.scale(14), country, pose.perspective});
 		}
-		if(visibility_enabled) {
+		if(has_visibility) {
+			glActiveTexture(GL_TEXTURE26);
+			glBindTexture(GL_TEXTURE_2D, visibility_scene);
+			if(visibility_scene_size != glm::ivec2(width, height)) {
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+				visibility_scene_size = {width, height};
+			}
+			glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, dock(), width, height);
+			if(pose.perspective) {
+				glEnable(GL_DEPTH_TEST);
+				glDepthFunc(GL_LESS);
+				glClear(GL_DEPTH_BUFFER_BIT);
+			}
 			glUseProgram(visibility_program);
 			glUniform1i(glGetUniformLocation(visibility_program, "height_grid"), 5);
 			glUniform1i(glGetUniformLocation(visibility_program, "height_sections"), GLint(relief.subdivisions()));
@@ -1081,17 +1122,24 @@ struct preview {
 			glBindTexture(GL_TEXTURE_2D, relief.handle());
 			glUniform1i(glGetUniformLocation(visibility_program, "province_raster"), 0);
 			glUniform1i(glGetUniformLocation(visibility_program, "visibility"), 13);
+			glUniform1i(glGetUniformLocation(visibility_program, "visibility_scene"), 26);
+			glUniform1i(glGetUniformLocation(visibility_program, "visibility_noise"), 27);
+			glUniform1i(glGetUniformLocation(visibility_program, "has_visibility_noise"), snow_noise != 0);
+			glUniform1i(glGetUniformLocation(visibility_program, "dock_pixels"), dock());
+			glUniform1f(glGetUniformLocation(visibility_program, "visibility_weight"), visibility.weight());
+			glUniform1f(glGetUniformLocation(visibility_program, "visibility_time"), wave_time);
+			glActiveTexture(GL_TEXTURE27);
+			glBindTexture(GL_TEXTURE_2D, snow_noise);
 			glActiveTexture(GL_TEXTURE13);
 			glBindTexture(GL_TEXTURE_2D, visibility_texture);
-			glEnable(GL_BLEND);
-			glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 			draw_map_mesh(visibility_program, pose, limits);
-			glDisable(GL_BLEND);
+			glDisable(GL_DEPTH_TEST);
 		}
 	}
 	void draw_markers(preview_camera const& pose) {
 		marker_points.clear();
 		const auto add = [&](glm::vec2 pos, float type, int dy) {
+			if(visibility.active() && visibility.concealed(province_at(pos))) return;
 			auto p = screen(pos.x, pos.y, pose);
 			p.y += dy;
 			if(p.x < 0 || p.x >= width || p.y < 0 || p.y >= height) return;
@@ -1706,16 +1754,47 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				glReadPixels(point.x, view.dock() + view.height - 1 - point.y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
 				return glm::ivec3(pixel[0], pixel[1], pixel[2]);
 			};
-			const auto observed = sample_fog(2), visible = sample_fog(3);
-			view.set_visibility(fog);
+			const auto explored = sample_fog(1), observed = sample_fog(2), visible = sample_fog(3);
+			const auto first_province = view.screen(.5f / 3.f, .25f);
+			view.select(first_province.x, first_province.y);
+			view.set_visibility(1, fog);
 			view.draw();
 			const auto unknown = sample_fog(1), unobserved = sample_fog(2);
 			if(glm::any(glm::greaterThan(glm::abs(unknown - glm::ivec3(33, 38, 43)), glm::ivec3(1))) ||
-					observed == unobserved || unobserved.g >= observed.g || sample_fog(3) != visible)
+					observed == unobserved || unobserved.g >= observed.g || sample_fog(3) != visible ||
+					view.selected || view.pick(first_province.x, first_province.y) != 1)
 				throw std::runtime_error("Synthetic per-province visibility compositing failed");
-			view.set_visibility({});
+			view.select(first_province.x, first_province.y);
+			if(view.selected) throw std::runtime_error("Unexplored province was selectable");
+			std::array<preview_visibility, 7> discovered{};
+			const auto fade = std::chrono::milliseconds(240);
+			view.set_visibility(1, discovered, fade);
 			view.draw();
-			if(sample_fog(2) != observed) throw std::runtime_error("Clearing visibility did not restore the map");
+			if(sample_fog(1) != unknown) throw std::runtime_error("Discovery fade did not start at the old state");
+			view.advance_visuals(fade / 2);
+			view.draw();
+			const auto midpoint = sample_fog(1);
+			if(midpoint == unknown || midpoint == explored) throw std::runtime_error("Discovery did not interpolate");
+			view.set_visibility(1, discovered, fade);
+			view.draw();
+			if(sample_fog(1) != midpoint) throw std::runtime_error("Repeated visibility snapshot restarted its transition");
+			discovered[1] = preview_visibility::unobserved;
+			view.set_visibility(1, discovered, fade);
+			view.draw();
+			if(glm::any(glm::greaterThan(glm::abs(sample_fog(1) - midpoint), glm::ivec3(1))))
+				throw std::runtime_error("A new visibility snapshot interrupted a transition discontinuously");
+			view.advance_visuals(fade);
+			view.draw();
+			if(sample_fog(1) == unknown || sample_fog(2) != observed) throw std::runtime_error("Visibility missed its final snapshot");
+			fog[2] = preview_visibility::visible;
+			view.set_visibility(2, fog, fade);
+			view.draw();
+			if(sample_fog(1) != unknown || sample_fog(2) != observed)
+				throw std::runtime_error("Observer switch retained old visibility");
+			view.set_visibility(0, {});
+			view.draw();
+			if(sample_fog(1) != explored || sample_fog(2) != observed)
+				throw std::runtime_error("Clearing visibility did not restore the map");
 			const auto edge = view.screen(43.f / 129.f, .25f);
 			std::array<unsigned char, 36> on{}, off{};
 			glReadPixels(edge.x - 4, view.dock() + view.height - 1 - edge.y, 9, 1, GL_RGBA, GL_UNSIGNED_BYTE, on.data());
@@ -2770,6 +2849,49 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				verify_decoration(L"desert_skeleton.mesh", 1801, {3150.f, .1f, 270.f}, .4f, .8726646f);
 				view.terrain_mix = previous_mix;
 				view.sites = prior_sites;
+
+				// Freeze the camera and compare the same raised scene under each observer.
+				view.pin_anchor(french.position, {view.width * .5f, view.height * .5f});
+				const bool previous_captions = view.captions;
+				view.captions = true;
+				const auto sample_visibility = [&] {
+					view.draw();
+					std::array<uint8_t, 24 * 24 * 4> pixels{};
+					glReadPixels(view.width / 2 - 12, view.dock() + view.height / 2 - 12,
+						24, 24, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+					return pixels;
+				};
+				std::vector<preview_visibility> local_visibility(data.colors.size());
+				view.set_visual_time(std::chrono::seconds(2));
+				const auto local_visible = sample_visibility();
+				const auto first_label_generation = view.labels.layout_generation();
+				local_visibility[paris] = preview_visibility::unobserved;
+				view.set_visibility(1, local_visibility);
+				const auto local_fog = sample_visibility();
+				const auto fog_label_generation = view.labels.layout_generation();
+				if(fog_label_generation <= first_label_generation)
+					throw std::runtime_error("Visibility failed to invalidate country-label placement");
+				view.set_visual_time(std::chrono::seconds(16));
+				const auto shifted_fog = sample_visibility();
+				if(view.labels.layout_generation() != fog_label_generation)
+					throw std::runtime_error("Fog animation rebuilt the cached country labels");
+				local_visibility[paris] = preview_visibility::unexplored;
+				view.set_visibility(2, local_visibility, std::chrono::seconds(1));
+				const auto local_unknown = sample_visibility();
+				view.set_visual_time(std::chrono::seconds(40));
+				const auto stable_unknown = sample_visibility();
+				if(local_visible == local_fog || local_fog == shifted_fog || local_unknown == local_fog ||
+						local_unknown != stable_unknown || view.pick(view.width / 2, view.height / 2) != paris)
+					throw std::runtime_error("Installed fog texture, terra incognita, or raised picking failed");
+				view.set_visual_time(std::chrono::seconds(2));
+				local_visibility[paris] = preview_visibility::visible;
+				local_visibility[imported->source_to_map.at(1801)] = preview_visibility::unexplored;
+				view.set_visibility(3, local_visibility);
+				if(sample_visibility() != local_visible)
+					throw std::runtime_error("Active visibility pass modified a visible raised province");
+				view.set_visibility(0, {});
+				view.set_visual_time({});
+				view.captions = previous_captions;
 				view.fit();
 			}
 #endif
@@ -2779,8 +2901,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,nine_forest_regions,tree_tint,tree_geographic_tint,tree_season,tree_lod,unpainted_canopy,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,authored_map_colors,development_components,overlapping_climates,diagnostic_sea_memberships,installed_map_font,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap,territorial_country_labels,seasonal_colormaps,regional_season_light,winter_climate_snow,ground_landmark_transforms,ground_landmark_framebuffers\n" :
-				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,curved_border_join,province_outline,country_outline,label_components,wrapped_label_path,visibility,calendar,save_roundtrip,foliage_tiles,foliage_lod,scene_lighting,srgb_transfer,season_timeline,winter_field\n")
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,nine_forest_regions,tree_tint,tree_geographic_tint,tree_season,tree_lod,unpainted_canopy,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,authored_map_colors,development_components,overlapping_climates,diagnostic_sea_memberships,installed_map_font,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap,territorial_country_labels,seasonal_colormaps,regional_season_light,winter_climate_snow,ground_landmark_transforms,ground_landmark_framebuffers,installed_fog_animation,stable_terra_incognita,raised_visibility_picking\n" :
+				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,curved_border_join,province_outline,country_outline,label_components,wrapped_label_path,visibility,discovery_transition,observer_switch,calendar,save_roundtrip,foliage_tiles,foliage_lod,scene_lighting,srgb_transfer,season_timeline,winter_field\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()
 				<< "\nms_world_import=" << std::chrono::duration<double, std::milli>(world_ready - began).count() << '\n'
