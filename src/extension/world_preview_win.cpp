@@ -116,13 +116,23 @@ bool load_fixture(sys::state& state, void* context) {
 	const auto green = state.world.create_nation();
 	state.world.nation_set_color(red, rgb(211, 83, 69));
 	state.world.nation_set_color(green, rgb(68, 178, 127));
-	for(auto n : {red, green}) state.world.nation_set_diplomatic_points(n, 3.f);
+	data.catalog.countries.resize(3);
+	for(const auto nation : {red, green}) {
+		state.world.nation_set_diplomatic_points(nation, 3.f);
+		auto& entry = data.catalog.countries[nation == red ? 1 : 2];
+		entry.nation = nation;
+		entry.color = state.world.nation_get_color(nation);
+	}
 	for(unsigned i = 0; i < 6; ++i) {
 		const auto p = state.world.create_province();
 		const auto owner = i % 2 == 0 ? red : green;
 		if(i != 5) state.world.force_create_province_ownership(p, owner);
 		data.colors.push_back(i == 5 ? ocean : state.world.nation_get_color(owner));
-		data.catalog.owners.push_back(i == 5 ? 0u : 1u + i % 2);
+		const auto owner_index = i == 5 ? 0u : 1u + i % 2;
+		data.catalog.owners.push_back(owner_index);
+		data.catalog.controllers.push_back(owner_index);
+		data.catalog.paintable_land.push_back(i != 5);
+		if(owner_index) ++data.catalog.countries[owner_index].owned;
 		data.info.push_back(L"Synthetic province " + std::to_wstring(i + 1) +
 			(i == 5 ? L" | water" : i % 2 == 0 ? L" | Ember" : L" | Cedar"));
 	}
@@ -214,6 +224,7 @@ struct preview {
 	bool markers = false, fullscreen = false, terrain = false, captions = false;
 	bool captions_loaded = false, sites = false;
 	preview_labels labels;
+	std::vector<uint8_t> dirty_label_countries;
 	preview_relief relief;
 	preview_boundaries boundaries;
 	std::array<GLuint, 4> ground_textures{};
@@ -334,7 +345,20 @@ struct preview {
 			text += entry.label;
 			if(entry.capital && !data.catalog.names[entry.capital].empty()) text += L" | Capital " + data.catalog.names[entry.capital];
 			text += L"\r\n" + entry.profile;
-		} else text += data.info.at(selected);
+		} else if(!selected || data.synthetic) {
+			text += data.info.at(selected);
+		} else {
+			const auto& catalog = data.catalog;
+			const auto& detail = data.info.at(selected);
+			const auto offset = catalog.owner_text_offsets.at(selected);
+			const auto owner = catalog.owners.at(selected);
+			const auto controller = catalog.controllers.at(selected);
+			text.append(detail, 0, offset);
+			text += owner ? catalog.countries.at(owner).label : L"No owner";
+			if(owner && controller && controller != owner)
+				text += L" | Controlled by " + simple_fs::utf8_to_native(catalog.countries.at(controller).tag);
+			text.append(detail, offset);
+		}
 		text += L"\r\nClick to select | Middle drag / arrows: pan | Wheel: zoom | Home: fit";
 		if(data.synthetic) text += L" | Space: advance day | S/L: save/load in memory";
 		else {
@@ -535,6 +559,114 @@ struct preview {
 	void update_calendar(preview_clock::duration delta) {
 		if(clock.update(delta, [&]() { return advance_module_day(state); })) update_label();
 	}
+	// Applied on the render thread by a caller supplying compact preview identifiers.
+	// These updates leave the imported historical snapshot and simulation state intact.
+	preview_boundaries::update_result set_province_ownership(uint16_t id, unsigned owner, unsigned controller) {
+		auto& catalog = data.catalog;
+		if(!id || id >= catalog.paintable_land.size() || !catalog.paintable_land[id] ||
+				owner >= catalog.countries.size() || controller >= catalog.countries.size() || (!owner && controller))
+			throw std::invalid_argument("Invalid preview province, owner or controller");
+		const auto former = catalog.owners[id];
+		if(former == owner && catalog.controllers[id] == controller) return {};
+		catalog.controllers[id] = controller;
+		catalog.owners[id] = owner;
+		update_province_palette(id);
+		preview_boundaries::update_result update;
+		if(former != owner) {
+			const std::array<uint16_t, 2> lookup{uint16_t(owner), catalog.lakes.size() > id ? catalog.lakes[id] : uint8_t(0)};
+			glBindTexture(GL_TEXTURE_2D, border_owners);
+			glTexSubImage2D(GL_TEXTURE_2D, 0, id & 255, id >> 8, 1, 1, GL_RG_INTEGER, GL_UNSIGNED_SHORT, lookup.data());
+			update = boundaries.update_province_owner(id, former, catalog.owners);
+			if(former) --catalog.countries[former].owned;
+			if(owner) ++catalog.countries[owner].owned;
+			if(!data.synthetic) {
+				dirty_label_countries.resize(catalog.countries.size());
+				if(former) dirty_label_countries[former] = true;
+				if(owner) dirty_label_countries[owner] = true;
+				labels.invalidate_layout();
+			}
+		}
+		if(!data.synthetic && (selected == id || (country && (country == former || country == owner)))) update_label();
+		return update;
+	}
+
+	void set_country_color(unsigned country_id, uint32_t color) {
+		auto& catalog = data.catalog;
+		if(!country_id || country_id >= catalog.countries.size()) throw std::invalid_argument("Invalid preview country");
+		color |= 0xff000000u;
+		auto& entry = catalog.countries[country_id];
+		if(entry.color == color) return;
+		entry.color = color;
+		for(size_t id = 1; id < catalog.owners.size(); ++id)
+			if(catalog.paintable_land[id] && (catalog.owners[id] == country_id || catalog.controllers[id] == country_id))
+				update_province_palette(uint16_t(id));
+	}
+
+	void update_province_palette(uint16_t id) {
+		auto& catalog = data.catalog;
+		const auto owner = catalog.owners[id], controller = catalog.controllers[id];
+		const auto color = owner ? catalog.countries[owner].color : rgb(190, 184, 167);
+		const auto upload = [&](GLuint texture, uint32_t pixel) {
+			glBindTexture(GL_TEXTURE_2D, texture);
+			glTexSubImage2D(GL_TEXTURE_2D, 0, id & 255, id >> 8, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, &pixel);
+		};
+		const auto fill = owner ? color : color & 0x00ffffffu;
+		if(data.synthetic) {
+			if(data.colors[id] != color) upload(palette, color);
+		} else {
+			using mode = preview_map_mode;
+			if(!diagnostic_mode() && catalog.political_colors[id] != fill) upload(palette, fill);
+			if(map_mode == mode::countries && data.colors[id] != color) upload(palette, color);
+			catalog.political_colors[id] = fill;
+			catalog.palettes[unsigned(mode::countries) - 2][id] = color;
+			const auto occupation = owner && controller != owner ? catalog.countries[controller].color : 0u;
+			if(catalog.occupation_colors[id] != occupation) {
+				catalog.occupations -= catalog.occupation_colors[id] != 0;
+				catalog.occupations += occupation != 0;
+				catalog.occupation_colors[id] = occupation;
+				if(occupation_palette) upload(occupation_palette, occupation);
+			}
+		}
+		data.colors[id] = color;
+	}
+
+	void refresh_territory_labels() {
+		if(dirty_label_countries.empty()) return;
+		auto& catalog = data.catalog;
+		const auto& raster = state.map_state.map_data;
+		std::vector<uint16_t> territory(catalog.owners.size());
+		for(size_t id = 1; id < territory.size(); ++id) {
+			const auto owner = catalog.owners[id];
+			if(catalog.paintable_land[id] && dirty_label_countries[owner]) territory[id] = uint16_t(owner);
+		}
+		auto old_paths = std::move(catalog.label_paths);
+		auto old_points = std::move(catalog.label_points);
+		std::vector<std::pair<uint32_t, uint32_t>> old_ranges;
+		old_ranges.reserve(catalog.countries.size());
+		for(auto const& entry : catalog.countries) old_ranges.emplace_back(entry.first_path, entry.last_path);
+		build_preview_label_paths(catalog, raster.size_x, raster.size_y, raster.province_id_map, territory);
+		for(size_t i = 1; i < catalog.countries.size(); ++i) {
+			auto& entry = catalog.countries[i];
+			if(dirty_label_countries[i]) {
+				entry.has_label_anchor = entry.first_path != entry.last_path;
+				if(entry.has_label_anchor) entry.label_anchor = catalog.label_paths[entry.first_path].interior;
+				continue;
+			}
+			entry.first_path = uint32_t(catalog.label_paths.size());
+			const auto [first, end_path] = old_ranges[i];
+			for(auto j = first; j < end_path; ++j) {
+				auto path = old_paths[j];
+				const auto points = std::span(old_points).subspan(path.first_point, path.point_count);
+				path.first_point = uint32_t(catalog.label_points.size());
+				catalog.label_points.insert(catalog.label_points.end(), points.begin(), points.end());
+				catalog.label_paths.push_back(path);
+			}
+			entry.last_path = uint32_t(catalog.label_paths.size());
+		}
+		dirty_label_countries.clear();
+		labels.invalidate_territory(catalog);
+	}
+
 	void toggle_country_panel() {
 		if(!country) return;
 		country_panel = !country_panel;
@@ -917,7 +1049,7 @@ struct preview {
 			}
 			load_seasonal_materials();
 			load_border_material();
-			if(data.catalog.occupations && (occupation_mask = load_map_dds(L"occupation.dds"))) {
+			if((occupation_mask = load_map_dds(L"occupation.dds"))) {
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 				glGenTextures(1, &occupation_palette);
 				glBindTexture(GL_TEXTURE_2D, occupation_palette);
@@ -1386,6 +1518,7 @@ struct preview {
 		}
 		if((markers || sites) && marker_program) draw_markers(pose);
 		if(captions && (!diagnostic_mode() || map_mode == preview_map_mode::countries)) {
+			refresh_territory_labels();
 			draw_calls += labels.draw(data.catalog, [&](glm::vec2 at) { return screen(at.x, at.y, pose); },
 				[&](int x, int y) {
 					const auto id = pick(x, y, pose);
@@ -1450,7 +1583,8 @@ struct preview {
 		if(markers) {
 			for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
 				const auto& entry = data.catalog.countries[id];
-				if(entry.capital) add(entry.position, id == country ? 1.f : 0.f, 0);
+				if(entry.capital && data.catalog.owners[entry.capital] == id)
+					add(entry.position, id == country ? 1.f : 0.f, 0);
 			}
 		}
 		if(marker_points.empty()) return;
@@ -1559,6 +1693,237 @@ struct preview {
 		DeleteDC(dc);
 	}
 };
+
+std::array<uint8_t, 4> ownership_sample(preview const& view, POINT point) {
+	std::array<uint8_t, 4> pixel{};
+	glReadPixels(point.x, view.dock() + view.height - 1 - point.y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
+	return pixel;
+}
+
+int ownership_stroke(preview& view, POINT center, bool vertical, unsigned highlight) {
+	std::array<std::array<uint8_t, 4>, 11> steady{};
+	view.outlines = highlight != 0;
+	view.country = 0;
+	view.draw();
+	const auto at = [center, vertical](int offset) {
+		return vertical ? POINT{center.x, center.y + offset} : POINT{center.x + offset, center.y};
+	};
+	for(int i = -5; i <= 5; ++i) steady[size_t(i + 5)] = ownership_sample(view, at(i));
+	view.outlines = true;
+	view.country = highlight;
+	view.draw();
+	int strongest = 0;
+	for(int i = -5; i <= 5; ++i) {
+		const auto pixel = ownership_sample(view, at(i));
+		const auto& before = steady[size_t(i + 5)];
+		int delta = 0;
+		for(unsigned channel = 0; channel < 3; ++channel)
+			delta += std::abs(int(pixel[channel]) - int(before[channel]));
+		strongest = std::max(strongest, delta);
+	}
+	return strongest;
+}
+
+void verify_synthetic_ownership(preview& view) {
+	auto& camera = view.state.map_state;
+	const auto old_green = view.data.catalog.countries[2].color;
+	const auto red = view.data.catalog.countries[1].color;
+	view.set_country_color(2, red);
+	view.selected = 0;
+	camera.pos = {43.f / 129.f, .25f};
+	camera.zoom = .3f; // Internal vector strokes are faded out at this scale.
+	const auto center = view.screen(camera.pos.x, camera.pos.y);
+	const auto international = ownership_stroke(view, center, false, 0);
+	const auto update = view.set_province_ownership(2, 1, 1);
+	const auto internal = ownership_stroke(view, center, false, 0);
+	if(international < 15 || internal != 0 || update.tiles != 1 || !update.segments ||
+			view.pick(center.x - 3, center.y) != 1 || view.pick(center.x + 3, center.y) != 2)
+		throw std::runtime_error("Synthetic ownership failed to reclassify the vector boundary");
+	view.set_country_color(1, rgb(40, 122, 206));
+	view.draw();
+	view.check(.22f, .25f, 1);
+	view.check(.40f, .25f, 2);
+	view.set_country_color(1, red);
+	view.set_province_ownership(2, 0, 0);
+	if(view.data.catalog.owners[2] != 0)
+		throw std::runtime_error("Synthetic ownership did not clear an owner");
+	if(view.set_province_ownership(2, 0, 0).tiles)
+		throw std::runtime_error("An unchanged ownership update queued border work");
+	view.set_province_ownership(2, 2, 2);
+	view.set_country_color(2, old_green);
+	view.fit();
+}
+
+#ifdef MERCATOR_EU4_PREVIEW
+void verify_vanilla_ownership(preview& view, imported_eu4 const& imported, std::filesystem::path const& output) {
+	const auto& catalog = view.data.catalog;
+	auto& camera = view.state.map_state;
+	const auto compact = [&](unsigned id) { return imported.source_to_map.at(id); };
+	const auto troyes = compact(4390), champagne = compact(186), auxerrois = compact(4392);
+	const auto france = catalog.owners.at(champagne), burgundy = catalog.owners.at(auxerrois);
+	if(catalog.owners.at(troyes) != france || catalog.countries.at(france).tag != "FRA" ||
+			catalog.countries.at(burgundy).tag != "BUR" || catalog.controllers.at(troyes) != france)
+		throw std::runtime_error("The vanilla Troyes ownership fixture changed");
+	const auto france_count = catalog.countries[france].owned, burgundy_count = catalog.countries[burgundy].owned;
+
+	auto settings = std::tie(view.perspective_view, view.raised_terrain, view.light_terrain, view.sites, view.markers,
+		view.captions, view.show_rivers, view.animate_water, view.outlines, view.country, view.selected);
+	const auto saved_settings = std::apply([](auto const&... value) { return std::make_tuple(value...); }, settings);
+	const auto capture = GetEnvironmentVariableW(L"MERCATOR_OWNERSHIP_CAPTURE", nullptr, 0) > 1;
+	std::ofstream stats;
+	if(capture) {
+		auto name = output;
+		name.replace_filename(output.stem().wstring() + L"-ownership.tsv");
+		stats.open(name);
+		if(!stats) throw std::runtime_error("Cannot write ownership fixture report");
+		stats << "view\tphase\tfrance_stroke_rgb\tburgundy_stroke_rgb\tfrance_highlight_rgb\tburgundy_highlight_rgb"
+			"\tcpu_ms\tgpu_ms\n";
+	}
+	view.select_map_mode(preview_map_mode::political);
+	view.terrain_mix = 0.f;
+	view.selected = 0;
+	view.perspective_view = false;
+	view.raised_terrain = false;
+	view.light_terrain = true;
+	view.sites = view.markers = view.captions = false;
+	view.show_rivers = false;
+	view.animate_water = false;
+	const glm::vec2 map_size(camera.map_data.size_x, camera.map_data.size_y);
+	const glm::vec2 north{2871.5f, 554.f};
+	const glm::vec2 south{2878.5f, 567.f};
+	const auto screen = [&](glm::vec2 pixel) { const auto uv = pixel / map_size; return view.screen(uv.x, uv.y); };
+	const auto expect_pick = [&](glm::vec2 pixel, uint16_t expected) {
+		const auto p = screen(pixel);
+		if(view.pick(p.x, p.y) != expected) throw std::runtime_error("Vanilla ownership fixture changed province picking");
+	};
+	const preview_frame_timer timer;
+	for(const auto zoom : {3.f * map_size.y / view.height, preview_camera::closest_zoom}) {
+		camera.zoom = zoom;
+		camera.pos = glm::vec2(2874.5f, 561.f) / map_size;
+		const bool fragment_path = view.camera_pose().pixels_per_texel >= 8.f;
+		if(!fragment_path && view.camera_pose().pixels_per_texel > 4.f)
+			throw std::runtime_error("Troyes vector fixture must run below the contour transition");
+		const auto snapshot = [&](wchar_t const* phase, bool after) {
+			const int france_stroke = ownership_stroke(view, screen(north), true, 0);
+			const int burgundy_stroke = ownership_stroke(view, screen(south), true, 0);
+			const int france_highlight = ownership_stroke(view, screen(north), true, france);
+			const int burgundy_highlight = ownership_stroke(view, screen(south), true, france);
+			if(after ? france_highlight < 25 || burgundy_highlight != 0 :
+					france_highlight != 0 || burgundy_highlight < 25)
+				throw std::runtime_error("The selected-country highlight did not follow the Province of Troyes: " +
+					std::to_string(france_highlight) + "/" + std::to_string(burgundy_highlight));
+			expect_pick(north - glm::vec2(0.f, .7f), champagne);
+			expect_pick(north + glm::vec2(0.f, .7f), troyes);
+			expect_pick(south - glm::vec2(0.f, .7f), troyes);
+			expect_pick(south + glm::vec2(0.f, .7f), auxerrois);
+			view.country = 0;
+			view.draw();
+			const auto fill = ownership_sample(view, screen({2873.5f, 562.5f}));
+			if(capture) {
+				const auto [cpu, gpu] = timer.measure(view);
+				auto picture = output;
+				picture.replace_filename(output.stem().wstring() + (fragment_path ? L"-ownership-close-" : L"-ownership-vector-") + phase + L".bmp");
+				view.capture(picture);
+				view.country = france;
+				view.draw();
+				picture.replace_filename(picture.stem().wstring() + L"-selected.bmp");
+				view.capture(picture);
+				view.country = 0;
+				view.draw();
+				stats << (fragment_path ? "close" : "vector") << '\t' << (after ? "after" : "before") << '\t'
+					<< france_stroke << '\t' << burgundy_stroke << '\t' << france_highlight << '\t' << burgundy_highlight
+					<< '\t' << cpu << '\t' << gpu << '\n';
+			}
+			return std::tuple{fill, france_stroke, burgundy_stroke};
+		};
+		const auto [before, france_internal, burgundy_international] = snapshot(L"before", false);
+		const auto changed = view.set_province_ownership(troyes, burgundy, burgundy);
+		if(changed.tiles != 1 || !changed.segments || catalog.countries[france].owned != france_count - 1 ||
+				catalog.countries[burgundy].owned != burgundy_count + 1 ||
+				catalog.political_colors[troyes] != catalog.countries[burgundy].color)
+			throw std::runtime_error("Ownership transfer did not update the compact political snapshot");
+		const auto [after, france_international, burgundy_internal] = snapshot(L"after", true);
+		if(before == after || (!fragment_path && (france_international <= france_internal || burgundy_internal >= burgundy_international)))
+			throw std::runtime_error("Troyes fill or ordinary boundary styles did not update: " +
+				std::to_string(france_internal) + "/" + std::to_string(france_international) + " " +
+				std::to_string(burgundy_international) + "/" + std::to_string(burgundy_internal));
+		const auto old_color = catalog.countries[burgundy].color;
+		view.set_country_color(burgundy, rgb(42, 178, 140));
+		view.draw();
+		if(ownership_sample(view, screen({2873.5f, 562.5f})) == after)
+			throw std::runtime_error("The transferred province did not receive its new owner's new color");
+		view.set_country_color(burgundy, old_color);
+		view.set_province_ownership(troyes, france, france);
+		view.draw();
+		if(ownership_sample(view, screen({2873.5f, 562.5f})) != before)
+			throw std::runtime_error("Restoring original ownership retained a modified political fill");
+	}
+
+	const glm::vec2 troyes_center{2873.5f, 562.5f};
+	const auto base_color = ownership_sample(view, screen(troyes_center));
+	const auto sample_occupation = [&] {
+		const auto center = screen(troyes_center);
+		constexpr int size = 48;
+		std::array<uint8_t, size * size * 4> pixels{};
+		glReadPixels(center.x - size / 2, view.dock() + view.height - center.y - size / 2,
+			size, size, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+		return pixels;
+	};
+	const auto plain = sample_occupation();
+	const auto control = view.set_province_ownership(troyes, france, burgundy);
+	view.draw();
+	if(control.tiles || catalog.occupation_colors[troyes] != catalog.countries[burgundy].color ||
+			sample_occupation() == plain)
+		throw std::runtime_error("A controller change failed to draw occupation without rebuilding borders");
+	view.set_province_ownership(troyes, france, france);
+	view.set_province_ownership(troyes, 0, 0);
+	view.draw();
+	if((catalog.political_colors[troyes] >> 24) || ownership_sample(view, screen(troyes_center)) == base_color)
+		throw std::runtime_error("Unowned land retained a political fill");
+	expect_pick(troyes_center, troyes);
+	view.set_province_ownership(troyes, france, france);
+
+	view.captions = true;
+	view.fit();
+	view.draw();
+	const auto generation = view.labels.layout_generation();
+	const auto france_territory = [&] {
+		auto const& entry = catalog.countries[france];
+		uint32_t area = 0;
+		for(auto i = entry.first_path; i < entry.last_path; ++i) area += catalog.label_paths[i].land_texels;
+		return area;
+	};
+	const auto france_label_area = france_territory();
+	view.selected = troyes;
+	const auto began = std::chrono::steady_clock::now();
+	const auto update = view.set_province_ownership(troyes, burgundy, burgundy);
+	const auto submit_us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - began).count();
+	if(view.dirty_label_countries.empty() || !view.dirty_label_countries[france] || !view.dirty_label_countries[burgundy])
+		throw std::runtime_error("A territory update did not invalidate both country routes");
+	wchar_t description[1024]{};
+	GetWindowTextW(view.panel, description, int(std::size(description)));
+	if(std::wstring_view(description).find(catalog.countries[burgundy].label) == std::wstring_view::npos)
+		throw std::runtime_error("The selected province panel retained its old owner");
+	view.selected = 0;
+	const auto label_began = std::chrono::steady_clock::now();
+	view.draw();
+	const auto label_draw_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - label_began).count();
+	if(view.labels.layout_generation() <= generation || !view.dirty_label_countries.empty() ||
+			france_territory() >= france_label_area)
+		throw std::runtime_error("Country label routes did not refresh at a stationary camera");
+	const auto refreshed_generation = view.labels.layout_generation();
+	view.draw();
+	if(view.labels.layout_generation() != refreshed_generation)
+		throw std::runtime_error("An unchanged view recalculated its label layout");
+	view.set_province_ownership(troyes, france, france);
+	view.draw();
+	settings = saved_settings;
+	view.update_label();
+	if(capture) stats << "# tiles=" << update.tiles << "\tsegments=" << update.segments
+		<< "\tland_index_bytes=" << view.boundaries.land_index_bytes() << "\ttransfer_submit_us=" << submit_us
+		<< "\tfirst_label_draw_ms=" << label_draw_ms << '\n';
+}
+#endif
 
 LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value) {
 	if(message == WM_NCCREATE) {
@@ -3282,13 +3647,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			}
 #endif
 
+			if(data.synthetic) verify_synthetic_ownership(view);
+#ifdef MERCATOR_EU4_PREVIEW
+			if(eu4) verify_vanilla_ownership(view, *imported, output);
+#endif
 			const auto begin_frames = std::chrono::steady_clock::now();
 			for(int i = 0; i < 60; ++i) { view.draw(); glFinish(); }
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,nine_forest_regions,tree_tint,tree_geographic_tint,tree_season,tree_lod,unpainted_canopy,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,authored_map_colors,development_components,overlapping_climates,diagnostic_sea_memberships,installed_map_font_mips,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,overview_sea_borders,polar_border_clipping,raised_polar_border_clipping,tilted_polar_border_clipping,international_date_line_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap,territorial_country_labels,low_province_count_label,seasonal_colormaps,regional_season_light,winter_climate_snow,ground_landmark_transforms,ground_landmark_framebuffers,installed_fog_animation,stable_terra_incognita,raised_visibility_picking\n" :
-				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,curved_border_join,province_outline,country_outline,label_components,wrapped_label_path,map_font_mip_filter,visibility,discovery_transition,observer_switch,calendar,save_roundtrip,foliage_tiles,foliage_lod,scene_lighting,srgb_transfer,season_timeline,winter_field\n")
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,nine_forest_regions,tree_tint,tree_geographic_tint,tree_season,tree_lod,unpainted_canopy,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,authored_map_colors,development_components,overlapping_climates,diagnostic_sea_memberships,installed_map_font_mips,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,overview_sea_borders,polar_border_clipping,raised_polar_border_clipping,tilted_polar_border_clipping,international_date_line_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap,territorial_country_labels,low_province_count_label,seasonal_colormaps,regional_season_light,winter_climate_snow,ground_landmark_transforms,ground_landmark_framebuffers,installed_fog_animation,stable_terra_incognita,raised_visibility_picking,incremental_troyes_ownership,ownership_color_update,ownership_label_invalidation\n" :
+				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,curved_border_join,province_outline,country_outline,label_components,wrapped_label_path,map_font_mip_filter,visibility,discovery_transition,observer_switch,calendar,save_roundtrip,foliage_tiles,foliage_lod,scene_lighting,srgb_transfer,season_timeline,winter_field,incremental_ownership\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()
 				<< "\nms_world_import=" << std::chrono::duration<double, std::milli>(world_ready - began).count() << '\n'

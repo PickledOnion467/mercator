@@ -326,15 +326,19 @@ public:
 	size_t layout_generation() const { return layout_count; }
 	double layout_ms() const { return layout_milliseconds; }
 	void invalidate_layout() { cached.reset(); }
+	void invalidate_territory(preview_catalog const& catalog) {
+		std::stable_sort(order.begin(), order.end(), [&](auto a, auto b) {
+			return catalog.countries[a].owned > catalog.countries[b].owned;
+		});
+		invalidate_layout();
+	}
 
 	template<class Load>
 	bool initialize(preview_catalog const& catalog, Load load) {
 		runs.resize(catalog.countries.size());
 		order.reserve(catalog.countries.size());
 		if(!initialize_installed(catalog, load) && !initialize_fallback(catalog)) return false;
-		std::stable_sort(order.begin(), order.end(), [&](auto a, auto b) {
-			return catalog.countries[a].owned > catalog.countries[b].owned;
-		});
+		invalidate_territory(catalog);
 		sprites.reserve(uses_installed_font() ? glyphs.size() : order.size());
 		placed.reserve(order.size());
 		ink.reserve(uses_installed_font() ? glyphs.size() : order.size());

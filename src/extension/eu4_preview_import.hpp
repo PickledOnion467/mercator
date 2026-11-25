@@ -96,7 +96,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		tags.emplace(definition.tag, unsigned(i));
 		entry.flag = definition.flag;
 		const auto& color = sdk.countries[i].color;
-		state.world.nation_set_color(nation, rgb(color[0], color[1], color[2]));
+		entry.color = rgb(color[0], color[1], color[2]);
+		state.world.nation_set_color(nation, entry.color);
 	}
 	auto& old_to_new = imported->source_to_map;
 	auto& new_to_old = imported->map_to_source;
@@ -128,6 +129,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			catalog.names.push_back(names[id]);
 			catalog.owners.push_back(owner);
 			catalog.lakes.push_back(geo.lake);
+			catalog.paintable_land.push_back(!is_water && !geo.wasteland);
 			catalog.climate_zones.push_back(is_water ? uint8_t(0) : climate[id]);
 			catalog.winter_zones.push_back(is_water ? uint8_t(0) : winter[id]);
 			catalog.monsoon_zones.push_back(is_water ? uint8_t(0) : monsoon[id]);
@@ -147,18 +149,21 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			const bool painted = owner && !is_water && !geo.wasteland;
 			catalog.political_colors.push_back(is_water || painted ? color : color & 0x00ffffffu);
 			uint32_t occupation = 0;
+			unsigned controller_id = owner;
 			if(painted && !source.controller.empty() && source.controller != "---" && source.controller != country.tag) {
 				if(auto controller = tags.find(source.controller); controller != tags.end()) {
-					occupation = state.world.nation_get_color(countries[controller->second]);
+					controller_id = controller->second;
+					occupation = catalog.countries[controller_id].color;
 					++catalog.occupations;
 				} else {
 					++catalog.unresolved_controllers;
 				}
 			}
 			catalog.occupation_colors.push_back(occupation);
-			auto owner_label = owner ? wide(country.name) + L" (" + wide(country.tag) + L")" : L"No owner";
-			if(occupation) owner_label += L" | Controlled by " + wide(source.controller);
-			details.push_back((names[id].empty() ? L"" : names[id] + L" | ") + L"Province " + std::to_wstring(id) + L" | " + owner_label +
+			catalog.controllers.push_back(controller_id);
+			auto prefix = (names[id].empty() ? L"" : names[id] + L" | ") + L"Province " + std::to_wstring(id) + L" | ";
+			catalog.owner_text_offsets.push_back(prefix.size());
+			details.push_back(std::move(prefix) +
 				L" | " + (is_water ? (geo.lake ? L"lake" : L"sea") : geo.wasteland ? L"impassable land" : L"land") +
 				L" | " + wide(terrain) + L" | " + wide(area) + L" / " + wide(region) +
 				L"\r\nCulture " + wide(source.culture) + L" | Religion " + wide(source.religion) +

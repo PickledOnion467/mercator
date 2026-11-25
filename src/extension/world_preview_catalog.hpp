@@ -11,6 +11,7 @@ struct preview_country {
 	glm::vec2 label_anchor{};
 	bool has_label_anchor = false;
 	unsigned owned = 0;
+	uint32_t color = 0;
 	uint32_t first_path = 0, last_path = 0;
 };
 
@@ -62,8 +63,9 @@ struct preview_catalog {
 	std::vector<preview_country> countries{1};
 	std::vector<preview_label_path> label_paths;
 	std::vector<glm::vec2> label_points;
-	std::vector<unsigned> owners{0};
-	std::vector<uint8_t> lakes{0};
+	std::vector<unsigned> owners{0}, controllers{0};
+	std::vector<size_t> owner_text_offsets{0};
+	std::vector<uint8_t> lakes{0}, paintable_land{0};
 	std::vector<uint32_t> political_colors, occupation_colors;
 	unsigned occupations = 0, unresolved_controllers = 0;
 	std::vector<std::wstring> names{L""};

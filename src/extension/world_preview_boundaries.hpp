@@ -13,10 +13,13 @@ class preview_boundaries {
 	struct tile {
 		unsigned x, y;
 		std::array<range, kinds> lines{};
+		range land{};
 	};
 	struct draw_call { GLuint count, instances, first, base; };
 	std::vector<tile> tiles;
 	std::vector<draw_call> draw_calls;
+	std::vector<segment> land_segments, tile_upload;
+	std::vector<unsigned> province_tile_offsets, province_tiles;
 	std::array<GLuint, kinds> vaos{}, vbos{};
 	GLuint program = 0, indirect = 0;
 	GLint transform_loc = -1, viewport_loc = -1, color_loc = -1, width_loc = -1;
@@ -24,7 +27,54 @@ class preview_boundaries {
 	GLint height_grid_loc = -1, height_sections_loc = -1, relief_amount_loc = -1, map_size_loc = -1;
 	GLint shade_river_loc = -1, river_segment_loc = -1, use_river_material_loc = -1;
 
+	static bool international(unsigned a, unsigned b) { return a && b && a != b; }
+	static bool international(segment const& edge, std::span<const unsigned> owners) {
+		return international(owners[edge.attributes[0]], owners[edge.attributes[1]]);
+	}
+
+	void partition_land(tile& batch, std::span<const unsigned> owners, std::span<segment> dest) const {
+		const auto segments = std::span(land_segments).subspan(batch.land.first, batch.land.count);
+		const auto is_country = [&](segment const& edge) { return international(edge, owners); };
+		const auto internal = GLuint(std::count_if(segments.begin(), segments.end(),
+			[&](auto const& edge) { return !is_country(edge); }));
+		std::partition_copy(segments.begin(), segments.end(), dest.begin() + internal, dest.begin(), is_country);
+		batch.lines[province_line] = {batch.land.first, internal};
+		batch.lines[nation_line] = {batch.land.first + internal, batch.land.count - internal};
+	}
+
 public:
+	struct update_result { unsigned tiles = 0, segments = 0; };
+
+	update_result update_province_owner(uint16_t id, unsigned old_owner, std::span<const unsigned> owners) {
+		const auto refs = std::span(province_tiles).subspan(province_tile_offsets[id],
+			province_tile_offsets[id + 1] - province_tile_offsets[id]);
+		update_result result;
+		for(const auto index : refs) {
+			auto& batch = tiles[index];
+			const auto segments = std::span(land_segments).subspan(batch.land.first, batch.land.count);
+			const auto changed = [&](segment const& edge) {
+				const auto [a, b] = edge.attributes;
+				if(a != id && b != id) return false;
+				const auto neighbor = owners[a == id ? b : a];
+				return international(old_owner, neighbor) != international(owners[id], neighbor);
+			};
+			if(!std::any_of(segments.begin(), segments.end(), changed)) continue;
+			tile_upload.resize(batch.land.count);
+			partition_land(batch, owners, tile_upload);
+			glBindBuffer(GL_ARRAY_BUFFER, vbos[province_line]);
+			glBufferSubData(GL_ARRAY_BUFFER, size_t(batch.land.first) * sizeof(segment),
+				tile_upload.size() * sizeof(segment), tile_upload.data());
+			++result.tiles;
+			result.segments += batch.land.count;
+		}
+		return result;
+	}
+
+	size_t land_index_bytes() const {
+		return (land_segments.capacity() + tile_upload.capacity()) * sizeof(segment) +
+			(province_tile_offsets.capacity() + province_tiles.capacity()) * sizeof(unsigned);
+	}
+
 	preview_river_material river_material;
 
 	void release() {
@@ -42,6 +92,9 @@ public:
 			throw std::runtime_error("Preview boundary coordinates exceed the supported raster size");
 		using batches = std::array<std::vector<segment>, kinds>;
 		batches lines;
+		std::vector<unsigned> seen_tile(owners.size(), UINT_MAX);
+		std::vector<std::pair<uint16_t, unsigned>> tile_refs;
+		province_tile_offsets.resize(owners.size() + 1);
 		const auto river_distances = rivers && river_material.ready() ? trace_river_distances(*rivers, width, height - 1)
 			: std::vector<uint16_t>{};
 		const auto water = [&](unsigned id) { return id && first_water && id >= first_water; };
@@ -51,11 +104,13 @@ public:
 				return id < lakes.size() && lakes[id] ? lake : coast;
 			}
 			if(water(a)) return sea;
-			return owners[a] && owners[b] && owners[a] != owners[b] ? nation_line : province_line;
+			return province_line;
 		};
 		for(unsigned ty = 0; ty + 1 < height; ty += tile_size) {
 			for(unsigned tx = 0; tx < width; tx += tile_size) {
 				tile batch{tx, ty};
+				batch.land.first = GLuint(land_segments.size());
+				const auto tile_number = unsigned(tiles.size());
 				for(unsigned i = 0; i < kinds; ++i) batch.lines[i].first = GLuint(lines[i].size());
 				const unsigned end_x = std::min(tx + tile_size, width), end_y = std::min(ty + tile_size, height - 1);
 				for(unsigned y = ty; y < end_y; ++y) {
@@ -97,7 +152,18 @@ public:
 							if(ids[edge] != ids[(edge + 1) % 4]) changed[count++] = edge;
 						const auto emit = [&](unsigned edge, point end) {
 							const auto a = ids[edge], b = ids[(edge + 1) % 4];
-							lines[kind(a, b)].push_back({midpoint[edge], end, {a, b}});
+							const segment stroke{midpoint[edge], end, {a, b}};
+							const auto type = kind(a, b);
+							if(type != province_line) {
+								lines[type].push_back(stroke);
+								return;
+							}
+							land_segments.push_back(stroke);
+							for(const auto id : {a, b}) if(seen_tile[id] != tile_number) {
+								seen_tile[id] = tile_number;
+								tile_refs.emplace_back(id, tile_number);
+								++province_tile_offsets[id + 1];
+							}
 						};
 						if(count == 2) {
 							emit(changed[0], midpoint[changed[1]]);
@@ -112,9 +178,18 @@ public:
 					}
 				}
 				for(unsigned i = 0; i < kinds; ++i) batch.lines[i].count = GLuint(lines[i].size()) - batch.lines[i].first;
+				batch.land.count = GLuint(land_segments.size()) - batch.land.first;
+				if(batch.land.count) {
+					lines[province_line].resize(land_segments.size());
+					partition_land(batch, owners, std::span(lines[province_line]).subspan(batch.land.first));
+				}
 				tiles.push_back(batch);
 			}
 		}
+		std::partial_sum(province_tile_offsets.begin(), province_tile_offsets.end(), province_tile_offsets.begin());
+		auto next = province_tile_offsets;
+		province_tiles.resize(tile_refs.size());
+		for(const auto& [id, tile_number] : tile_refs) province_tiles[next[id]++] = tile_number;
 		draw_calls.reserve(tiles.size());
 		constexpr char vertex[] = R"GLSL(
 layout(location=0) in uvec4 segment;
@@ -241,9 +316,11 @@ void main() {
 		glGenBuffers(GLsizei(vbos.size()), vbos.data());
 		glGenBuffers(1, &indirect);
 		for(unsigned i = 0; i < kinds; ++i) {
+			if(i == nation_line) continue;
 			glBindVertexArray(vaos[i]);
 			glBindBuffer(GL_ARRAY_BUFFER, vbos[i]);
-			glBufferData(GL_ARRAY_BUFFER, lines[i].size() * sizeof(segment), lines[i].data(), GL_STATIC_DRAW);
+			glBufferData(GL_ARRAY_BUFFER, lines[i].size() * sizeof(segment), lines[i].data(),
+				i == province_line ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW);
 			glVertexAttribIPointer(0, 4, GL_UNSIGNED_SHORT, sizeof(segment), nullptr);
 			glEnableVertexAttribArray(0);
 			glVertexAttribDivisor(0, 1);
@@ -310,7 +387,7 @@ void main() {
 			glUniform1i(use_river_material_loc, river && textured_river);
 			glUniform1f(width_loc, river ? river_radii[i] : style.radius[i - sea]);
 			glUniform4fv(color_loc, 1, &ink.x);
-			glBindVertexArray(vaos[i]);
+			glBindVertexArray(vaos[i == nation_line ? province_line : i]);
 			for(int copy = -1; copy <= 1; ++copy) {
 				const glm::vec2 center = (pos + glm::vec2(float(copy), 0.f)) * pose.size;
 				const auto lower = center + limits[0] - glm::vec2(1.f);
