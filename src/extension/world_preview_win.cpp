@@ -225,7 +225,7 @@ struct preview {
 	preview_meshes models;
 	bool show_models = true, country_panel = false, show_vegetation = true, show_ground_objects = true;
 	float terrain_mix = 0.f;
-	bool outlines = true;
+	bool outlines = true, overview_sea_borders = false;
 	water_style water;
 	std::array<GLuint, 2> map_layers{};
 	std::array<GLuint, 4> seasonal_palettes{};
@@ -1156,7 +1156,7 @@ struct preview {
 		glUniform1f(glGetUniformLocation(active_program, "terrain_mix"), terrain_mix);
 		const float pixels_per_texel = pose.pixels_per_texel;
 		const float contour_mix = std::clamp((pixels_per_texel - 4.f) / 4.f, 0.f, 1.f);
-		const auto stroke = border_style(camera.zoom, terrain_mix);
+		const auto stroke = border_style(camera.zoom, terrain_mix, overview_sea_borders && !diagnostic_mode());
 		glUniform1f(glGetUniformLocation(active_program, "texels_per_pixel"), 1.f / pixels_per_texel);
 		glUniform1f(glGetUniformLocation(active_program, "contour_mix"), contour_mix);
 		glUniform1i(glGetUniformLocation(active_program, "contour_strokes"), outlines);
@@ -1715,6 +1715,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		view.use_river_material = eu4 && !modded && GetEnvironmentVariableW(L"MERCATOR_RIVER_MATERIAL", river_setting, 2) == 1 &&
 			river_setting[0] == L'1';
 		view.seamless_water_reflections = modded;
+		view.overview_sea_borders = eu4 && !modded;
 		wchar_t atlas_lod[2]{};
 		view.terrain_source_lod = eu4 && !modded && GetEnvironmentVariableW(L"MERCATOR_TERRAIN_ATLAS_SOURCE_LOD", atlas_lod, 2) == 1 &&
 			atlas_lod[0] == L'1';
@@ -2802,6 +2803,31 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						(lake_edge ? L"-lake-shore.bmp" : L"-coastline.bmp"));
 					view.capture(occupation_output);
 				}
+				// A verified open-water edge between West Bermuda Sea and the Central Atlantic.
+				const glm::vec2 map_size(raster.size_x, raster.size_y);
+				state.map_state.zoom = .85f;
+				state.map_state.pos = glm::vec2(1990.f, 740.5f) / map_size;
+				const auto sea_edge = view.screen(state.map_state.pos.x, state.map_state.pos.y);
+				const auto west_zone = view.screen(1978.5f / map_size.x, state.map_state.pos.y);
+				const auto east_zone = view.screen(2002.5f / map_size.x, state.map_state.pos.y);
+				const auto picks_zones = [&] {
+					return view.pick(west_zone.x, west_zone.y) == imported->source_to_map.at(1572) &&
+						view.pick(east_zone.x, east_zone.y) == imported->source_to_map.at(1582);
+				};
+				const auto sample_sea_edge = [&](auto& pixels) {
+					view.draw();
+					glReadPixels(sea_edge.x - 6, view.dock() + view.height - sea_edge.y - 6,
+						12, 12, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+				};
+				std::array<uint8_t, 12 * 12 * 3> sea_without_border{}, sea_with_border{};
+				SendMessageW(view.hwnd, WM_KEYDOWN, 'B', 0);
+				sample_sea_edge(sea_without_border);
+				if(view.outlines || !picks_zones()) throw std::runtime_error("Overview sea border toggle or picking failed");
+				SendMessageW(view.hwnd, WM_KEYDOWN, 'B', 0);
+				sample_sea_edge(sea_with_border);
+				if(!view.outlines || !picks_zones() || !std::equal(sea_with_border.begin(), sea_with_border.end(),
+						sea_without_border.begin(), std::less_equal<uint8_t>{}) || sea_with_border == sea_without_border)
+					throw std::runtime_error("Overview sea border did not darken the water at the province edge");
 				view.outlines = had_outlines;
 				view.sites = had_sites;
 				state.map_state.zoom = earlier_zoom;
@@ -3204,7 +3230,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,nine_forest_regions,tree_tint,tree_geographic_tint,tree_season,tree_lod,unpainted_canopy,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,authored_map_colors,development_components,overlapping_climates,diagnostic_sea_memberships,installed_map_font,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap,territorial_country_labels,seasonal_colormaps,regional_season_light,winter_climate_snow,ground_landmark_transforms,ground_landmark_framebuffers,installed_fog_animation,stable_terra_incognita,raised_visibility_picking\n" :
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,nine_forest_regions,tree_tint,tree_geographic_tint,tree_season,tree_lod,unpainted_canopy,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,authored_map_colors,development_components,overlapping_climates,diagnostic_sea_memberships,installed_map_font,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,overview_sea_borders,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap,territorial_country_labels,seasonal_colormaps,regional_season_light,winter_climate_snow,ground_landmark_transforms,ground_landmark_framebuffers,installed_fog_animation,stable_terra_incognita,raised_visibility_picking\n" :
 				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,curved_border_join,province_outline,country_outline,label_components,wrapped_label_path,visibility,discovery_transition,observer_switch,calendar,save_roundtrip,foliage_tiles,foliage_lod,scene_lighting,srgb_transfer,season_timeline,winter_field\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()

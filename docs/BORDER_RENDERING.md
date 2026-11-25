@@ -10,6 +10,25 @@ An owner and lake lookup identifies international, internal, sea and lake edges 
 
 Upstream Alice v1.2.2 documents improved province borders. Its current map code uses classified draw batches and a close-scale overlay for large raster pixels. Mercator retains the preview's indirect tile batches and implements its own continuous fill and stroke coverage. [Upstream changelog](https://github.com/schombert/Project-Alice/blob/main/docs/Devlogs/v1.2.2/README.md), [upstream map drawing](https://github.com/schombert/Project-Alice/blob/main/src/map/map.cpp).
 
+## Vanilla overview sea-zone borders
+
+The native 1444 lobby shows faint, dark subdivision lines offshore at overview zoom. Mercator's former opacity gate suppressed its sea-zone geometry at these camera scales. Vanilla now shades the existing sea-to-sea boundary geometry with a soft dark stroke at overview scales and blends into its close-view style by zoom 5.5. Political and terrain modes share the style and the border toggle. The geometry comes from adjacent water province IDs and uses the existing indirect draw batches and horizontal wrap.
+
+The installed `gfx/FX/border.shader` specifies diffuse and tint-mask inputs for ribbons. The installation includes numbered border pairs and `water_border.dds`, a 512×512 BC2 image. The native sea-zone draw's texture binding and emitted ribbon coordinates remain unresolved. The overview stroke is calibrated from rendered color, with the existing analytic coverage and geographical edges.
+
+The two registered lobby crops were measured at 3440×1440, with fixed cameras and a paused world date. A source raster boundary contributed only when the pixels on either side stayed in the same respective open-water province through the sampling span. For each 20-pixel transect, subtract the linear baseline between the two measured flanks. Average residuals across all transects with the same screen axis. The six middle pixels measure center contrast in displayed luma levels. The last two columns measure mean absolute error across the complete 20-pixel mean profile.
+
+| View | Screen axis | Transects | Native center | Previous center | Revised center | Previous profile error | Revised profile error |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Western Pacific | x | 1,660 | -2.124 | -0.332 | -2.797 | 0.783 | 0.742 |
+| Western Pacific | y | 1,871 | -1.689 | -0.151 | -2.502 | 0.626 | 0.494 |
+| Western Atlantic | x | 1,340 | -1.497 | -0.008 | -2.402 | 0.738 | 0.705 |
+| Western Atlantic | y | 1,502 | -1.821 | -0.064 | -2.346 | 0.688 | 0.560 |
+
+The revised line improves the mean profile in all four groups. Its center stays darker than the native line by 0.5 to 0.9 luma levels. The updated renderer retains the same coastline and province diagnostic images and all 50 CPU/GPU picking records. The installed-map regression toggles borders over West Bermuda Sea and Central Atlantic #3 and verifies that the line darkens the framebuffer while both original province IDs remain pickable.
+
+In the ordinary 1920×1080 suite, 20 of 38 frames changed, all in political or terrain mode below zoom 5.5. Fixed overview political GPU means on the Radeon RX 9070 GRE were 1.386 to 1.581 ms in the Western Pacific and 1.439 to 1.603 ms in the Western Atlantic. Each entry is six warmed draws from one capture session.
+
 ## Close international border materials
 
 At close zoom, the vanilla 1444 political lobby showed paired country-colored bands with dark edges around northern Italian states. Internal borders appeared as single thin lines. The installed `gfx/FX/border.shader` identifies diffuse and weighted tint samplers with repeat along the line and clamping across the line.

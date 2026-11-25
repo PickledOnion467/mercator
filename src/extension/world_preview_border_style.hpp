@@ -12,7 +12,7 @@ struct preview_border_style {
 	std::array<glm::vec4, preview_border_kinds> ink;
 };
 
-preview_border_style border_style(float zoom, float terrain) {
+preview_border_style border_style(float zoom, float terrain, bool overview_sea_borders) {
 	const float scale = std::clamp(.84f + .16f * std::log2(std::max(zoom, 1.f)), .84f, 1.65f);
 	const float internal_visibility = std::clamp((zoom - 1.25f) * .55f, 0.f, 1.f);
 	const float sea_visibility = std::clamp((zoom - 2.5f) * .27f, 0.f, 1.f);
@@ -26,6 +26,13 @@ preview_border_style border_style(float zoom, float terrain) {
 		glm::vec4(1.f, .8f, 0.f, .92f),
 		glm::vec4(.96f, .67f, .11f, .78f)}
 	};
+	if(overview_sea_borders) {
+		const float local = glm::smoothstep(2.5f, 5.5f, zoom);
+		const float close_width = glm::smoothstep(1.25f, 2.5f, zoom);
+		style.radius[sea_border] = glm::mix(1.55f, style.radius[sea_border], close_width);
+		const auto overview_ink = glm::mix(glm::vec4(.01f, .04f, .07f, .010f), glm::vec4(.08f, .10f, .17f, .070f), close_width);
+		style.ink[sea_border] = glm::mix(overview_ink, style.ink[sea_border], local);
+	}
 	for(auto& width : style.radius) width *= scale;
 	return style;
 }
