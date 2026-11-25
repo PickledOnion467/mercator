@@ -1,5 +1,6 @@
 #pragma once
 #include "mercator/eu4/scenario.hpp"
+#include "eu4_preview_localization.hpp"
 
 namespace extension {
 // The SDK owns historical and geographic attributes indexed by original ID.
@@ -11,7 +12,7 @@ struct imported_eu4 {
 };
 
 inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesystem::path const& directory,
-		std::vector<uint32_t>& colors, std::vector<std::wstring>& details) {
+		std::vector<uint32_t>& colors, std::vector<std::wstring>& details, preview_catalog& catalog) {
 	auto imported = std::make_unique<imported_eu4>();
 	auto& sdk = imported->snapshot;
 	sdk = mercator::eu4::load_scenario(directory, 14441111);
@@ -40,10 +41,18 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	if(geography.terrain_indices.size() != map.pixels.size() || geography.river_indices.size() != map.pixels.size())
 		throw std::runtime_error("Invalid SDK terrain or river raster dimensions");
 
+	catalog.root = directory;
+	catalog.countries.resize(sdk.countries.size());
+	const auto names = read_province_names(directory, count);
 	std::vector<dcon::nation_id> countries(sdk.countries.size());
 	for(size_t i = 1; i < countries.size(); ++i) {
 		const auto nation = state.world.create_nation();
 		countries[i] = nation;
+		auto& entry = catalog.countries[i];
+		const auto& definition = sdk.countries[i];
+		entry.nation = nation;
+		entry.label = simple_fs::utf8_to_native(definition.name) + L" (" + simple_fs::utf8_to_native(definition.tag) + L")";
+		entry.flag = definition.flag;
 		const auto& color = sdk.countries[i].color;
 		state.world.nation_set_color(nation, rgb(color[0], color[1], color[2]));
 	}
@@ -63,6 +72,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			if(!map_id || map_id != new_to_old.size()) throw std::runtime_error("Engine province allocation overflow");
 			old_to_new[id] = map_id;
 			new_to_old.push_back(uint16_t(id));
+			catalog.names.push_back(names[id]);
+			catalog.owners.push_back(owner);
+			if(!is_water && owner) ++catalog.countries[owner].owned;
 			state.world.province_set_mid_point(p, {float(geo.centroid_x), float(map.height - 1 - geo.centroid_y)});
 			if(owner) state.world.force_create_province_ownership(p, countries[owner]);
 			const auto& source = sdk.provinces[id];
@@ -73,7 +85,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			colors.push_back(geo.lake ? rgb(105,153,180) : geo.sea ? ocean :
 				geo.wasteland ? rgb(105,104,100) : owner ? state.world.nation_get_color(countries[owner]) : rgb(190,184,167));
 			auto owner_label = owner ? wide(country.name) + L" (" + wide(country.tag) + L")" : L"No owner";
-			details.push_back(L"Province " + std::to_wstring(id) + L" | " + owner_label +
+			details.push_back((names[id].empty() ? L"" : names[id] + L" | ") + L"Province " + std::to_wstring(id) + L" | " + owner_label +
 				L" | " + (is_water ? (geo.lake ? L"lake" : L"sea") : geo.wasteland ? L"impassable land" : L"land") +
 				L" | " + wide(terrain) + L" | " + wide(area) + L" / " + wide(region) +
 				L"\r\nCulture " + wide(source.culture) + L" | Religion " + wide(source.religion) +
@@ -90,8 +102,28 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 
 	for(size_t i = 1; i < countries.size(); ++i) {
 		const auto capital = sdk.countries[i].capital;
-		if(capital && capital < count && old_to_new[capital])
-			state.world.nation_set_capital(countries[i], province::from_map_id(old_to_new[capital]));
+		if(!capital || capital >= count || !old_to_new[capital]) continue;
+		state.world.nation_set_capital(countries[i], province::from_map_id(old_to_new[capital]));
+		// Place locators only on land actually owned by the country.
+		if(water(capital) || sdk.owner[capital] != i) continue;
+		auto& entry = catalog.countries[i];
+		const auto place = geography.city(capital);
+		const float y = place.image_y(map.height);
+		if(place.defined() && place.x >= 0.f && place.x < map.width && y >= 0.f && y < map.height &&
+				map.at(unsigned(place.x), unsigned(y)) == capital) {
+			entry.position = {place.x / map.width, y / map.height};
+		} else {
+			const auto& bounds = map.provinces[capital];
+			bool found = false;
+			for(unsigned py = bounds.min_y; py <= bounds.max_y && !found; ++py)
+				for(unsigned px = bounds.min_x; px <= bounds.max_x; ++px) if(map.at(px, py) == capital) {
+					entry.position = {(px + .5f) / map.width, (py + .5f) / map.height};
+					found = true;
+					break;
+				}
+			if(!found) continue;
+		}
+		entry.capital = old_to_new[capital];
 	}
 	// Import geometry only. Flags describe boundaries, not movement permissions.
 	for(size_t id = 1; id < count; ++id) if(old_to_new[id]) {

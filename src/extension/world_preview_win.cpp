@@ -40,6 +40,7 @@
 #include "game_module.hpp"
 #include "serialization.hpp"
 #include "opengl_wrapper.hpp"
+#include "texture.hpp"
 #include "Windowsx.h"
 #include <psapi.h>
 
@@ -56,6 +57,8 @@ constexpr auto ocean = rgb(44, 83, 113);
 constexpr auto background = rgb(27, 34, 42);
 } // namespace
 } // namespace extension
+#include "world_preview_catalog.hpp"
+#include "world_preview_controls_win.hpp"
 #ifdef MERCATOR_EU4_PREVIEW
 #include "eu4_preview_import.hpp"
 #endif
@@ -67,6 +70,7 @@ struct preview_data {
 	std::vector<uint32_t> colors{background};
 	std::vector<std::wstring> info{L"No province selected"};
 	std::vector<uint8_t> save;
+	preview_catalog catalog;
 	bool synthetic = true;
 };
 
@@ -103,6 +107,11 @@ out vec4 frag_color;
 uniform sampler2D province_raster;
 uniform sampler2D political_palette;
 uniform int selected;
+uniform int terrain_mode;
+uniform int first_water;
+uniform sampler2D terrain_color;
+uniform sampler2D water_color;
+uniform usampler2D rivers;
 uniform float zoom;
 int read_id(ivec2 p, ivec2 size) {
 	p.x = (p.x + size.x) % size.x;
@@ -121,20 +130,59 @@ void main() {
 	int right = read_id(p + ivec2(1, 0), size);
 	int below = read_id(p + ivec2(0, 1), size);
 	bool political_edge = any(notEqual(fill.rgb, read_color(right).rgb)) || any(notEqual(fill.rgb, read_color(below).rgb));
-	if (political_edge || (zoom > 2.0 && (id != right || id != below)))
-		fill.rgb *= 0.64;
+	if (terrain_mode != 0 && id != 0) {
+		vec2 uv = vec2(tex_coord.x, 1.0 - tex_coord.y);
+		bool water = first_water > 0 && id >= first_water;
+		fill.rgb = mix(fill.rgb, water ? texture(water_color, uv).rgb : texture(terrain_color, uv).rgb, 0.88);
+		uint river = texelFetch(rivers, p, 0).r;
+		if (!water && river <= 11u)
+			fill.rgb = mix(fill.rgb, vec3(0.28, 0.62, 0.79), 0.8);
+	}
+	if ((terrain_mode == 0 && political_edge) || (zoom > 2.0 && (id != right || id != below)))
+		fill.rgb *= terrain_mode == 0 ? 0.64 : 0.84;
 	if (id != 0 && id == selected)
 		fill.rgb = mix(fill.rgb, vec3(1.0), 0.36);
 	frag_color = fill;
 }
 )GLSL";
 
-constexpr int panel_height = 72;
+constexpr char marker_vertex[] = R"GLSL(
+layout(location=0) in vec3 point;
+out float emphasized;
+out vec2 marker_uv;
+uniform vec2 pixel_size;
+uniform float diameter;
+void main() {
+	vec2 corner = vec2(gl_VertexID % 2, gl_VertexID / 2);
+	gl_Position = vec4(point.xy + (corner - 0.5) * (diameter + 4.0 * point.z) * pixel_size, 0.0, 1.0);
+	marker_uv = corner;
+	emphasized = point.z;
+}
+)GLSL";
+constexpr char marker_fragment[] = R"GLSL(
+in float emphasized;
+in vec2 marker_uv;
+out vec4 frag_color;
+void main() {
+	float edge = length(marker_uv - vec2(0.5));
+	if(edge > 0.49) discard;
+	vec3 fill = mix(vec3(0.96, 0.94, 0.84), vec3(1.0, 0.74, 0.26), emphasized);
+	frag_color = vec4(edge > 0.33 ? vec3(0.11,0.13,0.16) : fill, 1.0);
+}
+)GLSL";
 
 struct preview {
 	sys::state& state;
 	preview_data& data;
 	HWND hwnd = nullptr, panel = nullptr;
+	preview_controls controls;
+	GLuint marker_program = 0, marker_vao = 0, marker_vbo = 0;
+	std::vector<glm::vec3> marker_points;
+	unsigned country = 0;
+	bool markers = false, fullscreen = false, terrain = false;
+	std::array<GLuint, 3> map_layers{};
+	RECT windowed{};
+	int dock() const { return controls.dock_height(!data.synthetic); }
 	GLuint program = 0, palette = 0, elements = 0;
 	int width = 1100, height = 590;
 	bool exit = false, dragging = false;
@@ -146,6 +194,10 @@ struct preview {
 			auto& raster = state.map_state.map_data;
 			glUseProgram(0);
 			glDeleteProgram(program);
+			glDeleteProgram(marker_program);
+			glDeleteVertexArrays(1, &marker_vao);
+			glDeleteBuffers(1, &marker_vbo);
+			glDeleteTextures(GLsizei(map_layers.size()), map_layers.data());
 			glDeleteTextures(1, &palette);
 			glDeleteBuffers(1, &elements);
 			glDeleteTextures(1, &raster.textures[0]);
@@ -163,16 +215,80 @@ struct preview {
 		state.win_ptr.reset();
 	}
 
-	void update_label() const {
+	void update_label() {
 		const auto date = state.current_date.to_ymd(state.start_date);
 		const auto pad = [](unsigned v) { return (v < 10 ? L"0" : L"") + std::to_wstring(v); };
 		auto text = std::to_wstring(date.year) + L"-" + pad(date.month) + L"-" + pad(date.day) +
 			L"  |  " + data.info.at(selected) +
 			L"\r\nClick to select | Middle drag / arrows: pan | Wheel: zoom | Home: fit";
-		text += data.synthetic ? L" | Space: advance day | S/L: save/load in memory" : L" | Historical snapshot paused";
+		if(data.synthetic) text += L" | Space: advance day | S/L: save/load in memory";
+		else {
+			const auto& entry = data.catalog.countries.at(country);
+			text += L" | F11: fullscreen";
+			if(map_layers[2]) text += terrain ? L" | M: political" : L" | M: terrain";
+			text += L"\r\n" + (country ? L"Selected country: " + entry.label + L" | " + std::to_wstring(entry.owned) + L" owned land provinces"
+				: L"Choose a country or select the owner of a province.");
+			if(entry.capital && !data.catalog.names[entry.capital].empty())
+				text += L" | Capital: " + data.catalog.names[entry.capital];
+			text += L" | Historical snapshot paused";
+			const auto owner = data.catalog.owners.at(selected);
+			controls.display_flag(data.catalog, owner ? owner : country);
+			EnableWindow(controls.owner, owner != 0);
+		}
 		SetWindowTextW(panel, text.c_str());
 	}
 
+	void resize(int w, int h) {
+		width = std::max(1, w);
+		height = std::max(1, h - dock());
+		if(panel) {
+			controls.layout(panel, width, height, !data.synthetic);
+			state.map_state.zoom = std::max(state.map_state.zoom, fit_zoom());
+		}
+	}
+	void resize_client() {
+		RECT rect{};
+		GetClientRect(hwnd, &rect);
+		resize(rect.right, rect.bottom);
+	}
+	void set_dpi(UINT dpi) {
+		controls.dpi = dpi ? dpi : 96;
+		controls.set_font(panel);
+		if(!data.synthetic) controls.display_flag(data.catalog, controls.flag_country, true);
+		resize_client();
+	}
+	void toggle_fullscreen() {
+		const auto visible = GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_VISIBLE;
+		if(!fullscreen) {
+			MONITORINFO monitor{sizeof(MONITORINFO)};
+			if(!GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor)) return;
+			GetWindowRect(hwnd, &windowed);
+			SetWindowLongPtrW(hwnd, GWL_STYLE, WS_POPUP | WS_CLIPCHILDREN | visible);
+			const auto& r = monitor.rcMonitor;
+			SetWindowPos(hwnd, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top,
+				SWP_FRAMECHANGED | SWP_NOACTIVATE);
+		} else {
+			SetWindowLongPtrW(hwnd, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | visible);
+			SetWindowPos(hwnd, nullptr, windowed.left, windowed.top, windowed.right - windowed.left,
+				windowed.bottom - windowed.top, SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE);
+		}
+		fullscreen = !fullscreen;
+		resize_client();
+	}
+	void choose_country(unsigned id) {
+		if(id >= data.catalog.countries.size()) return;
+		country = id;
+		const auto& entry = data.catalog.countries[id];
+		state.local_player_nation = entry.nation;
+		controls.combo_select(id);
+		if(entry.capital) {
+			selected = entry.capital;
+			state.map_state.set_selected_province(province::from_map_id(selected));
+			state.map_state.pos = entry.position;
+			state.map_state.zoom = std::max(fit_zoom(), 7.f);
+		}
+		update_label();
+	}
 	float fit_zoom() const {
 		const auto& raster = state.map_state.map_data;
 		return 0.96f * std::min(1.f, float(width) * raster.size_y / (float(height) * raster.size_x));
@@ -216,7 +332,20 @@ struct preview {
 		update_label();
 	}
 
-	void initialize() {
+	GLuint load_map_dds(wchar_t const* name) {
+		const auto path = data.catalog.root / L"map" / L"terrain" / name;
+		std::error_code error;
+		const auto size = std::filesystem::file_size(path, error);
+		if(error || size < 128 || size > 64 * 1024 * 1024) return 0;
+		std::vector<unsigned char> bytes(static_cast<size_t>(size));
+		std::ifstream input(path, std::ios::binary);
+		if(!input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()))) return 0;
+		uint32_t texture_width = 0, texture_height = 0;
+		const auto texture = ogl::SOIL_direct_load_DDS_from_memory(bytes.data(), uint32_t(bytes.size()), texture_width, texture_height, 0);
+		if(texture) ogl::set_gltex_parameters(texture, GL_TEXTURE_2D, GL_LINEAR, GL_CLAMP_TO_EDGE);
+		return texture;
+	}
+	void initialize(std::vector<unsigned char> const* river_pixels = nullptr) {
 		ogl::create_opengl_context(state);
 		if(!state.open_gl.context || !GLEW_VERSION_4_3)
 			throw std::runtime_error("World preview requires OpenGL 4.3");
@@ -246,12 +375,36 @@ struct preview {
 		glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 256, 256);
 		ogl::set_gltex_parameters(palette, GL_TEXTURE_2D, GL_NEAREST, GL_CLAMP_TO_EDGE);
 		raster.gen_prov_color_texture(palette, data.colors);
+		if(!data.synthetic) {
+			marker_program = ogl::create_program(marker_vertex, marker_fragment);
+			glGenVertexArrays(1, &marker_vao);
+			glGenBuffers(1, &marker_vbo);
+			glBindVertexArray(marker_vao);
+			glBindBuffer(GL_ARRAY_BUFFER, marker_vbo);
+			glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), nullptr);
+			glEnableVertexAttribArray(0);
+			glVertexAttribDivisor(0, 1);
+			marker_points.reserve(data.catalog.countries.size());
+			if(river_pixels) {
+				map_layers[0] = load_map_dds(L"colormap_summer.dds");
+				map_layers[1] = load_map_dds(L"colormap_water.dds");
+				if(map_layers[0] && map_layers[1]) {
+					glGenTextures(1, &map_layers[2]);
+					glBindTexture(GL_TEXTURE_2D, map_layers[2]);
+					glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+					glTexImage2D(GL_TEXTURE_2D, 0, GL_R8UI, GLsizei(raster.size_x), GLsizei(raster.size_y), 0,
+						GL_RED_INTEGER, GL_UNSIGNED_BYTE, river_pixels->data());
+					glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+					ogl::set_gltex_parameters(map_layers[2], GL_TEXTURE_2D, GL_NEAREST, GL_CLAMP_TO_EDGE);
+				}
+			}
+		}
 		if(glGetError() != GL_NO_ERROR) throw std::runtime_error("Preview mesh or texture upload failed");
 	}
 	void draw() {
 		const auto& camera = state.map_state;
 		const auto& raster = camera.map_data;
-		glViewport(0, panel_height, width, height);
+		glViewport(0, dock(), width, height);
 		glClearColor(0.055f, 0.075f, 0.105f, 1.f);
 		glClear(GL_COLOR_BUFFER_BIT);
 		glDisable(GL_DEPTH_TEST);
@@ -263,6 +416,14 @@ struct preview {
 		glUniform1ui(glGetUniformLocation(program, "subroutines_index"), unsigned(map::map_view::flat));
 		glUniform1i(glGetUniformLocation(program, "external_flat"), 1);
 		glUniform1i(glGetUniformLocation(program, "selected"), selected);
+		glUniform1i(glGetUniformLocation(program, "terrain_mode"), terrain);
+		glUniform1i(glGetUniformLocation(program, "first_water"), province::to_map_id(state.province_definitions.first_sea_province));
+		constexpr std::array names{"terrain_color", "water_color", "rivers"};
+		for(unsigned layer = 0; layer < map_layers.size(); ++layer) {
+			glActiveTexture(GL_TEXTURE2 + layer);
+			glBindTexture(GL_TEXTURE_2D, map_layers[layer]);
+			glUniform1i(glGetUniformLocation(program, names[layer]), GLint(2 + layer));
+		}
 		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D, raster.textures[0]);
 		glUniform1i(glGetUniformLocation(program, "province_raster"), 0);
@@ -278,6 +439,25 @@ struct preview {
 			glDrawElements(GL_TRIANGLE_STRIP, GLsizei(raster.map_indices.size() - 1), GL_UNSIGNED_SHORT, nullptr);
 		}
 		glDisable(GL_PRIMITIVE_RESTART);
+		if(markers && marker_program) draw_markers();
+	}
+	void draw_markers() {
+		marker_points.clear();
+		for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
+			const auto& entry = data.catalog.countries[id];
+			if(!entry.capital) continue;
+			const auto p = screen(entry.position.x, entry.position.y);
+			if(p.x < 0 || p.x >= width || p.y < 0 || p.y >= height) continue;
+			marker_points.emplace_back(2.f * (p.x + .5f) / width - 1.f,
+				1.f - 2.f * (p.y + .5f) / height, id == country ? 1.f : 0.f);
+		}
+		glUseProgram(marker_program);
+		glUniform1f(glGetUniformLocation(marker_program, "diameter"), float(controls.scale(8)));
+		glUniform2f(glGetUniformLocation(marker_program, "pixel_size"), 2.f / width, 2.f / height);
+		glBindVertexArray(marker_vao);
+		glBindBuffer(GL_ARRAY_BUFFER, marker_vbo);
+		glBufferData(GL_ARRAY_BUFFER, marker_points.size() * sizeof(glm::vec3), marker_points.data(), GL_STREAM_DRAW);
+		glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, GLsizei(marker_points.size()));
 	}
 	POINT screen(float x, float y) const {
 		const auto& camera = state.map_state;
@@ -290,14 +470,14 @@ struct preview {
 		const auto p = screen(x, y);
 		if(pick(p.x, p.y) != expected) throw std::runtime_error("CPU map selection mismatch");
 		std::array<unsigned char, 4> rgba{};
-		glReadPixels(p.x, panel_height + height - 1 - p.y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+		glReadPixels(p.x, dock() + height - 1 - p.y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
 		if(rgb(rgba[0], rgba[1], rgba[2]) != data.colors.at(expected))
 			throw std::runtime_error("GPU political color mismatch for province " + std::to_string(expected));
 	}
 	void capture(std::filesystem::path const& path) {
 		const auto stride = (width * 3 + 3) & ~3;
 		std::vector<unsigned char> pixels(size_t(stride) * height);
-		glReadPixels(0, panel_height, width, height, GL_BGR, GL_UNSIGNED_BYTE, pixels.data());
+		glReadPixels(0, dock(), width, height, GL_BGR, GL_UNSIGNED_BYTE, pixels.data());
 		BITMAPFILEHEADER file{};
 		BITMAPINFOHEADER bitmap{};
 		file.bfType = 0x4d42;
@@ -326,10 +506,40 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 	const int x = GET_X_LPARAM(value), y = GET_Y_LPARAM(value);
 	switch(message) {
 	case WM_SIZE:
-		view->width = std::max(1, int(LOWORD(value)));
-		view->height = std::max(1, int(HIWORD(value)) - panel_height);
-		if(view->panel) MoveWindow(view->panel, 8, view->height + 4, std::max(1, view->width - 16), panel_height - 8, TRUE);
+		if(key != SIZE_MINIMIZED) view->resize(LOWORD(value), HIWORD(value));
 		return 0;
+	case WM_DPICHANGED: {
+		const auto& placement = *reinterpret_cast<RECT const*>(value);
+		view->set_dpi(HIWORD(key));
+		SetWindowPos(hwnd, nullptr, placement.left, placement.top, placement.right - placement.left,
+			placement.bottom - placement.top, SWP_NOZORDER | SWP_NOACTIVATE);
+		return 0;
+	}
+	case WM_GETMINMAXINFO: {
+		auto& limits = *reinterpret_cast<MINMAXINFO*>(value);
+		limits.ptMinTrackSize = {view->controls.scale(650), view->controls.scale(420)};
+		return 0;
+	}
+	case WM_COMMAND:
+		switch(LOWORD(key)) {
+		case country_combo:
+			if(HIWORD(key) == CBN_SELCHANGE) {
+				const auto row = SendMessageW(view->controls.combo, CB_GETCURSEL, 0, 0);
+				if(row != CB_ERR) {
+					const auto id = SendMessageW(view->controls.combo, CB_GETITEMDATA, WPARAM(row), 0);
+					if(id != CB_ERR) view->choose_country(static_cast<unsigned>(id));
+				}
+			}
+			return 0;
+		case use_owner: view->choose_country(view->data.catalog.owners.at(view->selected)); SetFocus(hwnd); return 0;
+		case fit_map: view->fit(); SetFocus(hwnd); return 0;
+		case fullscreen_map: view->toggle_fullscreen(); SetFocus(hwnd); return 0;
+		case show_capitals:
+			view->markers = SendMessageW(view->controls.markers, BM_GETCHECK, 0, 0) == BST_CHECKED;
+			SetFocus(hwnd);
+			return 0;
+		}
+		break;
 	case WM_CLOSE: view->exit = true; return 0;
 	case WM_LBUTTONUP: view->select(x, y); return 0;
 	case WM_MBUTTONDOWN:
@@ -352,11 +562,15 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		switch(key) {
 		case VK_ESCAPE: view->exit = true; break;
 		case VK_HOME: view->fit(); break;
+		case VK_F11: view->toggle_fullscreen(); break;
 		case VK_LEFT: view->pan(-.05f, 0); break;
 		case VK_RIGHT: view->pan(.05f, 0); break;
 		case VK_UP: view->pan(0, -.05f); break;
 		case VK_DOWN: view->pan(0, .05f); break;
 		case VK_SPACE: if(view->data.synthetic) { advance_module_day(view->state); view->update_label(); } break;
+		case 'M':
+			if(view->map_layers[2]) { view->terrain = !view->terrain; view->update_label(); }
+			break;
 		case 'S': if(view->data.synthetic) view->remember(); break;
 		case 'L': if(view->data.synthetic) view->restore(); break;
 		}
@@ -381,7 +595,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		data.synthetic = !eu4;
 #ifdef MERCATOR_EU4_PREVIEW
 		std::unique_ptr<imported_eu4> imported;
-		if(eu4) imported = import_eu4(state, argv[3], data.colors, data.info);
+		if(eu4) imported = import_eu4(state, argv[3], data.colors, data.info, data.catalog);
 #else
 		if(eu4) throw std::runtime_error("This build has no pinned EU4 SDK");
 #endif
@@ -402,7 +616,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		cls.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
 		cls.lpszClassName = L"MercatorWorldPreview";
 		if(!RegisterClassW(&cls)) throw std::runtime_error("Cannot register preview window");
-		RECT rect{0, 0, view.width, view.height + panel_height};
+		RECT rect{0, 0, view.width, view.height + view.dock()};
 		const DWORD style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
 		AdjustWindowRect(&rect, style, FALSE);
 		view.hwnd = CreateWindowExW(0, cls.lpszClassName, L"Project Mercator - World Preview", style, CW_USEDEFAULT,
@@ -410,10 +624,21 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		if(!view.hwnd) throw std::runtime_error("Cannot create preview window");
 		state.win_ptr->hwnd = view.hwnd;
 		state.win_ptr->opengl_window_dc = GetDC(view.hwnd);
-		view.panel = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE, 8, view.height + 4, view.width - 16,
-			panel_height - 8, view.hwnd, nullptr, cls.hInstance, nullptr);
-		SendMessageW(view.panel, WM_SETFONT, reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), TRUE);
+		view.controls.dpi = GetDpiForWindow(view.hwnd);
+		if(!view.controls.dpi) view.controls.dpi = 96;
+		view.panel = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 0, 1, 1,
+			view.hwnd, nullptr, cls.hInstance, nullptr);
+		if(!view.panel) throw std::runtime_error("Cannot create preview panel");
+		if(eu4) view.controls.create(view.hwnd, data.catalog);
+		view.controls.set_font(view.panel);
+		view.resize_client();
+		view.markers = eu4 && !verify;
+		if(view.controls.markers) SendMessageW(view.controls.markers, BM_SETCHECK, view.markers ? BST_CHECKED : BST_UNCHECKED, 0);
+#ifdef MERCATOR_EU4_PREVIEW
+		view.initialize(imported ? &imported->snapshot.geography.river_indices : nullptr);
+#else
 		view.initialize();
+#endif
 		view.fit();
 		view.update_label();
 		const auto ready = std::chrono::steady_clock::now();
@@ -460,7 +685,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						throw std::runtime_error("EU4 original province selection mismatch: " + std::to_string(original));
 					view.draw();
 					view.check(x, y, compact);
-					view.select(p.x, p.y);
+					SendMessageW(view.hwnd, WM_LBUTTONUP, 0, MAKELPARAM(p.x, p.y));
 					if(province::to_map_id(state.map_state.get_selected_province()) != compact)
 						throw std::runtime_error("EU4 engine selection mismatch");
 					wchar_t displayed[512]{};
@@ -499,7 +724,117 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					}
 				}
 				if(!tested_sea) throw std::runtime_error("No EU4 sea sample was available");
-				view.fit();
+
+				const auto france = sdk.owner.at(183);
+				view.controls.combo_select(france);
+				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(country_combo, CBN_SELCHANGE),
+					reinterpret_cast<LPARAM>(view.controls.combo));
+				const auto paris = imported->source_to_map.at(183);
+				auto const& french = data.catalog.countries.at(france);
+				if(view.country != france || state.local_player_nation != french.nation || view.selected != paris ||
+						french.label.find(L"France") == std::wstring::npos || data.catalog.names.at(paris) != L"Paris")
+					throw std::runtime_error("EU4 country selector did not focus the localized French capital");
+				BITMAP flag{};
+				const auto check_flag = [&]() {
+					if(!view.controls.flag_bitmap || !SendMessageW(view.controls.flag, STM_GETIMAGE, IMAGE_BITMAP, 0) ||
+							GetObjectW(view.controls.flag_bitmap, sizeof(flag), &flag) != sizeof(flag))
+						throw std::runtime_error("EU4 flag was not loaded into the country panel");
+				};
+				check_flag();
+				const auto& england = data.catalog.countries.at(sdk.owner.at(236));
+				state.map_state.pos = england.position;
+				auto london = view.screen(england.position.x, england.position.y);
+				SendMessageW(view.hwnd, WM_LBUTTONUP, 0, MAKELPARAM(london.x, london.y));
+				if(!IsWindowEnabled(view.controls.owner))
+					throw std::runtime_error("EU4 owner selection was disabled on London");
+				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(use_owner, BN_CLICKED),
+					reinterpret_cast<LPARAM>(view.controls.owner));
+				if(state.local_player_nation != england.nation || view.selected != imported->source_to_map.at(236))
+					throw std::runtime_error("EU4 select-owner control did not choose England");
+				view.choose_country(france);
+				for(int i = 0; i < 2; ++i) {
+					const auto before = camera.zoom;
+					SendMessageW(view.hwnd, WM_MOUSEWHEEL, MAKEWPARAM(0, WHEEL_DELTA), 0);
+					const auto pt = view.screen(french.position.x, french.position.y);
+					SendMessageW(view.hwnd, WM_LBUTTONUP, 0, MAKELPARAM(pt.x, pt.y));
+					if(camera.zoom <= before || view.selected != paris)
+						throw std::runtime_error("EU4 wheel zoom or capital picking failed");
+				}
+
+				state.map_state.pos.x = .99f;
+				const auto y_before = camera.pos.y;
+				SendMessageW(view.hwnd, WM_MBUTTONDOWN, MK_MBUTTON, MAKELPARAM(400, 150));
+				SendMessageW(view.hwnd, WM_MOUSEMOVE, MK_MBUTTON, MAKELPARAM(100, 180));
+				SendMessageW(view.hwnd, WM_MBUTTONUP, 0, MAKELPARAM(100, 180));
+				if(view.dragging || camera.pos.x >= .1f || camera.pos.y >= y_before)
+					throw std::runtime_error("EU4 mouse drag did not pan and wrap");
+
+				RECT before_dpi{};
+				GetWindowRect(view.hwnd, &before_dpi);
+				const UINT native_dpi = view.controls.dpi;
+				for(UINT dpi : {96u, 144u, 192u}) {
+					const RECT placement{50, 50, 50 + MulDiv(770, int(dpi), 96), 50 + MulDiv(530, int(dpi), 96)};
+					SendMessageW(view.hwnd, WM_DPICHANGED, MAKEWPARAM(dpi, dpi), reinterpret_cast<LPARAM>(&placement));
+					view.resize_client();
+					RECT client{};
+					GetClientRect(view.hwnd, &client);
+					for(HWND control : {view.controls.combo, view.controls.owner, view.controls.fit,
+							view.controls.fullscreen, view.controls.markers, view.controls.flag, view.panel}) {
+						RECT bounds{};
+						GetWindowRect(control, &bounds);
+						MapWindowPoints(HWND_DESKTOP, view.hwnd, reinterpret_cast<POINT*>(&bounds), 2);
+						if(bounds.top < view.height || bounds.left < 0 || bounds.right > client.right ||
+								(control != view.controls.combo && bounds.bottom > client.bottom))
+							throw std::runtime_error("EU4 panel exceeds client at DPI " + std::to_string(dpi));
+					}
+					check_flag();
+					if(view.controls.dpi != dpi || flag.bmWidth != view.controls.scale(54))
+						throw std::runtime_error("EU4 flag did not scale with the panel DPI");
+				}
+				SendMessageW(view.hwnd, WM_DPICHANGED, MAKEWPARAM(native_dpi, native_dpi),
+					reinterpret_cast<LPARAM>(&before_dpi));
+				RECT normal{}, restored{};
+				GetWindowRect(view.hwnd, &normal);
+				SendMessageW(view.hwnd, WM_KEYDOWN, VK_F11, 0);
+				if(!view.fullscreen || !(GetWindowLongPtrW(view.hwnd, GWL_STYLE) & WS_POPUP))
+					throw std::runtime_error("EU4 fullscreen did not enter borderless mode");
+				SendMessageW(view.hwnd, WM_KEYDOWN, VK_F11, 0);
+				GetWindowRect(view.hwnd, &restored);
+				if(view.fullscreen || !EqualRect(&normal, &restored))
+					throw std::runtime_error("EU4 fullscreen did not restore the window bounds");
+
+				SendMessageW(view.controls.markers, BM_SETCHECK, BST_CHECKED, 0);
+				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(show_capitals, BN_CLICKED),
+					reinterpret_cast<LPARAM>(view.controls.markers));
+				view.choose_country(france);
+				state.map_state.zoom = 3.6f;
+				view.draw();
+				const auto capital_pixel = view.screen(french.position.x, french.position.y);
+				std::array<unsigned char, 4> cap{};
+				glReadPixels(capital_pixel.x, view.dock() + view.height - 1 - capital_pixel.y, 1, 1, GL_RGBA,
+					GL_UNSIGNED_BYTE, cap.data());
+				if(!view.markers || view.marker_points.empty() || cap[0] != 255 || cap[1] < 185 || cap[1] > 192 || cap[2] > 70)
+					throw std::runtime_error("EU4 capital map overlay did not render at Paris");
+				auto interaction_output = output;
+				interaction_output.replace_filename(output.stem().wstring() + L"-capitals.bmp");
+				view.capture(interaction_output);
+				view.markers = false;
+				view.selected = 0;
+				SendMessageW(view.hwnd, WM_KEYDOWN, 'M', 0);
+				if(!view.terrain) throw std::runtime_error("Installed EU4 terrain textures could not be enabled");
+				view.draw();
+				std::array<unsigned char, 4> terrain_pixel{};
+				glReadPixels(capital_pixel.x, view.dock() + view.height - 1 - capital_pixel.y, 1, 1, GL_RGBA,
+					GL_UNSIGNED_BYTE, terrain_pixel.data());
+				if(rgb(terrain_pixel[0], terrain_pixel[1], terrain_pixel[2]) == data.colors.at(paris))
+					throw std::runtime_error("EU4 terrain mode did not change the Paris framebuffer pixel");
+				interaction_output.replace_filename(output.stem().wstring() + L"-terrain.bmp");
+				view.capture(interaction_output);
+				SendMessageW(view.hwnd, WM_KEYDOWN, 'M', 0);
+				if(view.terrain) throw std::runtime_error("EU4 political map did not restore");
+				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(fit_map, BN_CLICKED), reinterpret_cast<LPARAM>(view.controls.fit));
+				if(camera.pos != glm::vec2(.5f) || camera.zoom != view.fit_zoom())
+					throw std::runtime_error("EU4 fit-map control did not restore the world view");
 			}
 #endif
 
@@ -508,7 +843,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals\n" :
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_mode\n" :
 				"passed=dimensions,orientation,colors,pan,zoom,picking,calendar,save_roundtrip\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()

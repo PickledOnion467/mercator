@@ -22,10 +22,10 @@ The integration branch uses the independent SDK at cfcdf6b97646281e1ef9b719b9fac
     cmake --build build-engine --config Release --target Alice
     Mercator.exe --eu4-map ENGINE_ASSET_ROOT EU4_INSTALLATION [CAPTURE.bmp]
 
-Leave MERCATOR_EU4_SDK empty for an engine-only build. Both preview modes share the map rendering backend. The EU4 mode shows the historical date and pauses the world. Picking shows the original province ID, country name and tag, culture, religion, three development values, goods, terrain, area and region. The pinned SDK does not expose province display names.
+Leave MERCATOR_EU4_SDK empty for an engine-only build. Both preview modes share the map rendering backend. The EU4 mode opens the 11 November 1444 snapshot. Click a province to see its English name, original ID, owner and flag, culture, religion, base tax, production, manpower, trade good, terrain, area and region. Choose a country from the list or click **Select owner** to focus its capital and set the preview's selected country. **Capitals** toggles the map markers. Use **Fit map** or Home to return to the world view, F11 for borderless fullscreen, and M to switch between political and terrain views when the local terrain textures are available.
 
 For the two GPU CTest checks configure MERCATOR_GPU_TESTS=ON and, for EU4, set MERCATOR_EU4_TEST_DATA to the vanilla installation. Run:
 
     ctest --test-dir build-engine -C Release -R "^mercator_gpu_" --output-on-failure
 
-The tests use a hidden WGL window and read actual pixels from the back buffer. The EU4 check verifies the resolution, absence of unmapped pixels, the original-to-compact ID crosswalk, political colors at five capital positions, the date in the selection panel, and an ocean sample. Inspect the visible preview manually to confirm mouse, keyboard and panel layout on a target display and DPI setting.
+The tests use a hidden WGL window and read pixels from the back buffer. The EU4 check covers the original ID crosswalk, five capital locations and ownership colors, an ocean sample, localized details, selection by list and by province owner, flag decoding, mouse picking across zooms, wrap during drag, window resizing, and fullscreen restoration. It sends simulated DPI change messages at 96, 144 and 192 DPI and checks native control bounds and flag sizes. Physical display transitions are unverified. The optional capture run writes political, capital and terrain BMPs. See [EU4 preview asset compatibility](EU4_ASSET_COMPATIBILITY.md) for supported resources and open formats.

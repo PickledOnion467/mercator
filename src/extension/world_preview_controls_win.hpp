@@ -1,0 +1,143 @@
+#pragma once
+#include "stb_image.h"
+
+namespace extension {
+namespace {
+enum : int { country_combo = 201, use_owner = 202, fit_map = 203, fullscreen_map = 204, show_capitals = 205 };
+
+struct preview_controls {
+	HWND combo = nullptr, owner = nullptr, fit = nullptr, fullscreen = nullptr, markers = nullptr, flag = nullptr;
+	HFONT font = nullptr;
+	HBITMAP flag_bitmap = nullptr;
+	UINT dpi = 96;
+	unsigned flag_country = 0;
+	int scale(int logical) const { return MulDiv(logical, int(dpi), 96); }
+	int dock_height(bool eu4) const { return scale(eu4 ? 174 : 76); }
+
+	~preview_controls() {
+		if(flag_bitmap) DeleteObject(flag_bitmap);
+		if(font) DeleteObject(font);
+	}
+	void create(HWND parent, preview_catalog const& catalog) {
+		const auto make = [&](wchar_t const* type, wchar_t const* label, DWORD extra, int id) {
+			return CreateWindowExW(0, type, label, WS_CHILD | WS_VISIBLE | extra, 0, 0, 1, 1, parent,
+				reinterpret_cast<HMENU>(INT_PTR(id)), GetModuleHandleW(nullptr), nullptr);
+		};
+		combo = make(L"COMBOBOX", L"", CBS_DROPDOWNLIST | CBS_SORT | WS_VSCROLL | WS_TABSTOP, country_combo);
+		owner = make(L"BUTTON", L"Select owner", BS_PUSHBUTTON | WS_TABSTOP, use_owner);
+		fit = make(L"BUTTON", L"Fit map", BS_PUSHBUTTON | WS_TABSTOP, fit_map);
+		fullscreen = make(L"BUTTON", L"Fullscreen", BS_PUSHBUTTON | WS_TABSTOP, fullscreen_map);
+		markers = make(L"BUTTON", L"Capitals", BS_AUTOCHECKBOX | WS_TABSTOP, show_capitals);
+		flag = make(L"STATIC", L"", SS_BITMAP | SS_CENTERIMAGE, 0);
+		if(!combo || !owner || !fit || !fullscreen || !markers || !flag)
+			throw std::runtime_error("Cannot create preview controls");
+		SendMessageW(combo, CB_INITSTORAGE, WPARAM(catalog.countries.size()), LPARAM(catalog.countries.size() * 64));
+		for(unsigned i = 1; i < catalog.countries.size(); ++i) {
+			const auto& c = catalog.countries[i];
+			if(!c.owned) continue;
+			const auto row = SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(c.label.c_str()));
+			if(row < 0) throw std::runtime_error("Cannot add country selector row");
+			SendMessageW(combo, CB_SETITEMDATA, WPARAM(row), LPARAM(i));
+		}
+		const LRESULT placeholder = SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Choose country"));
+		if(placeholder < 0) throw std::runtime_error("Cannot add country selector placeholder");
+		SendMessageW(combo, CB_SETITEMDATA, WPARAM(placeholder), 0);
+		SendMessageW(combo, CB_SETCURSEL, WPARAM(placeholder), 0);
+	}
+	void set_font(HWND panel) {
+		const auto next = CreateFontW(-scale(15), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+		if(!next) return;
+		for(auto handle : {panel, combo, owner, fit, fullscreen, markers})
+			if(handle) SendMessageW(handle, WM_SETFONT, reinterpret_cast<WPARAM>(next), TRUE);
+		if(font) DeleteObject(font);
+		font = next;
+	}
+	void layout(HWND panel, int width, int map_height, bool eu4) const {
+		const auto inner = std::max(1, width - scale(24));
+		const auto top = map_height + scale(6);
+		const int left = scale(12);
+		if(!eu4) {
+			MoveWindow(panel, left, top, inner, scale(62), TRUE);
+			return;
+		}
+		const auto total = inner - scale(388);
+		const auto combo_width = std::max(scale(110), std::min(scale(300), total));
+		MoveWindow(combo, left, top, combo_width, scale(270), TRUE);
+		int x = left + combo_width + scale(8);
+		MoveWindow(owner, x, top, scale(104), scale(27), TRUE);
+		x += scale(111);
+		MoveWindow(fit, x, top, scale(70), scale(27), TRUE);
+		x += scale(77);
+		MoveWindow(fullscreen, x, top, scale(98), scale(27), TRUE);
+		x += scale(104);
+		MoveWindow(markers, x, top, scale(84), scale(27), TRUE);
+		MoveWindow(flag, left, top + scale(38), scale(62), scale(62), TRUE);
+		MoveWindow(panel, left + scale(72), top + scale(36), std::max(1, inner - scale(72)), scale(125), TRUE);
+	}
+	void combo_select(unsigned country) const {
+		const auto entries = SendMessageW(combo, CB_GETCOUNT, 0, 0);
+		for(LRESULT row = 0; row < entries; ++row) {
+			if(SendMessageW(combo, CB_GETITEMDATA, WPARAM(row), 0) == LRESULT(country)) {
+				SendMessageW(combo, CB_SETCURSEL, WPARAM(row), 0);
+				return;
+			}
+		}
+	}
+	void display_flag(preview_catalog const& catalog, unsigned id, bool refresh = false) {
+		if(!flag || (id == flag_country && !refresh)) return;
+		flag_country = id;
+		HBITMAP image = nullptr;
+		const auto& source = catalog.countries.at(id).flag;
+		if(!source.empty() && !source.has_root_path()) {
+			std::error_code ec;
+			const auto file = catalog.root / source;
+			const auto bytes = std::filesystem::file_size(file, ec);
+			if(!ec && bytes && bytes < 4 * 1024 * 1024) {
+				std::vector<unsigned char> buffer(static_cast<size_t>(bytes));
+				std::ifstream stream(file, std::ios::binary);
+				if(stream.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(bytes))) {
+					int width = 0, height = 0, channels = 0;
+					const auto length = static_cast<int>(buffer.size());
+					if(stbi_info_from_memory(buffer.data(), length, &width, &height, &channels) &&
+							width > 0 && height > 0 && width <= 1024 && height <= 1024) {
+						std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(
+							stbi_load_from_memory(buffer.data(), length, &width, &height, &channels, 4), stbi_image_free);
+						if(pixels) image = make_flag(pixels.get(), width, height);
+					}
+				}
+			}
+		}
+		SendMessageW(flag, STM_SETIMAGE, IMAGE_BITMAP, reinterpret_cast<LPARAM>(image));
+		if(flag_bitmap) DeleteObject(flag_bitmap);
+		flag_bitmap = image;
+	}
+private:
+	HBITMAP make_flag(unsigned char const* pixels, int width, int height) const {
+		const int extent = scale(54);
+		const int w = std::max(1, extent * width / std::max(width, height));
+		const int h = std::max(1, extent * height / std::max(width, height));
+		BITMAPINFO info{};
+		info.bmiHeader.biSize = sizeof(info.bmiHeader);
+		info.bmiHeader.biWidth = w;
+		info.bmiHeader.biHeight = -h;
+		info.bmiHeader.biPlanes = 1;
+		info.bmiHeader.biBitCount = 24;
+		void* storage = nullptr;
+		const auto image = CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &storage, nullptr, 0);
+		if(!image || !storage) return image;
+		const auto stride = (3 * w + 3) & ~3;
+		for(int y = 0; y < h; ++y) {
+			auto* dest = static_cast<unsigned char*>(storage) + size_t(y) * stride;
+			for(int x = 0; x < w; ++x) {
+				const auto* src = pixels + 4 * (size_t(y * height / h) * width + x * width / w);
+				*dest++ = src[2];
+				*dest++ = src[1];
+				*dest++ = src[0];
+			}
+		}
+		return image;
+	}
+};
+}
+}

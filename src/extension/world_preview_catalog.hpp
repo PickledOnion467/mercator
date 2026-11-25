@@ -1,0 +1,19 @@
+#pragma once
+
+namespace extension {
+struct preview_country {
+	dcon::nation_id nation{};
+	std::wstring label;
+	std::filesystem::path flag;
+	uint16_t capital = 0;
+	glm::vec2 position{};
+	unsigned owned = 0;
+};
+
+struct preview_catalog {
+	std::filesystem::path root;
+	std::vector<preview_country> countries{1};
+	std::vector<unsigned> owners{0};
+	std::vector<std::wstring> names{L""};
+};
+}
