@@ -1,0 +1,12 @@
+
+# Texture formats and validation
+
+Alice's `src/graphics/texture.cpp` handles installed supported DDS textures before the preview's PNG/TGA/BMP paths. `world_preview_win.cpp` reads mod-resolved paths. The loader sends supported BC1, BC2 and BC3 surfaces directly to OpenGL. For selected partial base blocks, the existing 2D path decodes RGBA on the CPU. Selected DX10 formats including BC7 are supported for existing 2D use. The decoder's DX10 dimension, array and sRGB coverage needs a more complete test matrix.
+
+The optional DDS cubemap path validates all six faces, square dimensions, driver size limits, declared mip counts and bytes for the whole chain before upload. Input order is +X, −X, +Y, −Y, +Z, −Z. BC1 RGB is used for the stock cubemap with absent alpha flags. For this source the path uploads 4,194,384 compressed bytes plus the OpenGL object metadata. `world_preview_texture_tests.hpp` generates a 4×4 BC1 cube and two mip levels. Each face uses a unique RGB color and the second mip reverses face colors. GL readback checks face order, RGB, alpha, dimensions and retained compression. The 2D path rejects the fixture as a cube, and the cube path rejects a truncated last mip. DX10 cubes, arrays, volume DDS and additional compressed formats remain outside this implementation.
+
+Regular DDS data uses flags and channel bit masks for RGBA; this path still needs broader alternate masks, premultiplied alpha, uncompressed row-pitch, and sRGB tests. Mercator uses encoded color samples in the current map framebuffer. A coherent linear-space material and presentation pipeline is still open. Normal maps must remain linear data when that work lands. Atlas normal R/G channels act as slopes in preview coordinates. Native terrain shader source orders channels R/B/G in its height and material normal basis. The installed normal conventions should be checked per material before introducing a common swizzle.
+
+Geographic textures preserve their authored mip levels when available. The animated stock water noise contains only its base level. Generating lower levels from that texture reduced the waveform below useful visual contrast. Indexed province, terrain, river and height BMPs are different data resources from color BMPs and use nearest or purpose-specific filtering.
+
+The [asset inventory](EU4_GRAPHICAL_ASSET_INVENTORY.md) records the observed headers. Asset header validity alone cannot establish which descriptors and graphics options the original game activates.

@@ -24,7 +24,7 @@ Each row has before and after captures in both modes. The vanilla column describ
 | Japan | Live northeast Asia political view, different zoom | Island coastline reads visibly above water. | Coast halo and islands are visible. Original water reflections and distant trees remain different. |
 | North America | Unmatched | Unowned land remains distinct from oceans and impassable land. No discovery mask. | Landform and shallow water are visible. No tree density comparison. |
 | South America | Unmatched | Country fills and unowned land retained. No discovery mask. | Relief is visible under land; original Amazon vegetation density unverified. |
-| Pacific Ocean | Unmatched | Sea-zone lines remain muted. | Water derives color, shallows and motion from installed inputs. Cubemap reflections remain open. |
+| Pacific Ocean | Unmatched | Sea-zone lines remain muted. | Water uses the installed color fields, noise normals and reflection cubemap. Fixed paused Pacific framebuffer motion was verified at zoom 6 and 18. |
 | International date line | Unmatched | Same camera crosses the horizontal seam and keeps province picking active. | Terrain coordinates and borders wrap. Seam exposure is recorded in both captures. |
 
 ## Remaining visual differences

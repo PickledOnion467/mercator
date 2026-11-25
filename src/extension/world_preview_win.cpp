@@ -202,7 +202,7 @@ struct preview {
 	bool outlines = true;
 	water_style water;
 	std::array<GLuint, 2> map_layers{};
-	GLuint wave_normal = 0, wave_noise = 0, tree_tint = 0;
+	GLuint wave_normal = 0, wave_noise = 0, reflection = 0, tree_tint = 0;
 	bool use_tree_tint = true;
 	float wave_time = 0.f;
 	bool show_rivers = true, animate_water = true;
@@ -243,6 +243,7 @@ struct preview {
 			glDeleteTextures(GLsizei(map_layers.size()), map_layers.data());
 			glDeleteTextures(1, &wave_normal);
 			glDeleteTextures(1, &wave_noise);
+			glDeleteTextures(1, &reflection);
 			glDeleteTextures(1, &tree_tint);
 			glDeleteTextures(1, &palette);
 			glDeleteBuffers(1, &elements);
@@ -471,7 +472,9 @@ struct preview {
 	void advance_visuals(preview_clock::duration delta) {
 		const float progress = float(delta.count()) / 180000.f;
 		terrain_mix = std::clamp(terrain_mix + (terrain ? progress : -progress), 0.f, 1.f);
-		wave_time = std::fmod(wave_time + float(delta.count()) * .000001f, 1200.f);
+	}
+	void set_visual_time(std::chrono::steady_clock::duration elapsed) {
+		wave_time = std::chrono::duration<float>(elapsed).count();
 	}
 	void use_calendar() {
 		clock.pause(clock.running);
@@ -540,7 +543,7 @@ struct preview {
 		update_label();
 	}
 
-	GLuint load_preview_dds(std::filesystem::path const& path, uint32_t& texture_width, uint32_t& texture_height) {
+	GLuint load_preview_dds(std::filesystem::path const& path, uint32_t& texture_width, uint32_t& texture_height, int flags = 0) {
 		if(path.empty()) return 0;
 		std::error_code error;
 		const auto size = std::filesystem::file_size(path, error);
@@ -548,12 +551,17 @@ struct preview {
 		std::vector<unsigned char> bytes(static_cast<size_t>(size));
 		std::ifstream input(path, std::ios::binary);
 		if(!input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()))) return 0;
-		return ogl::SOIL_direct_load_DDS_from_memory(bytes.data(), uint32_t(bytes.size()), texture_width, texture_height, 0);
+		return ogl::SOIL_direct_load_DDS_from_memory(bytes.data(), uint32_t(bytes.size()), texture_width, texture_height, flags);
 	}
 	GLuint load_map_dds(wchar_t const* name) {
 		uint32_t texture_width = 0, texture_height = 0;
 		const auto texture = load_preview_dds(data.catalog.asset(std::filesystem::path(L"map/terrain") / name), texture_width, texture_height);
-		if(texture) ogl::set_gltex_parameters(texture, GL_TEXTURE_2D, GL_LINEAR, GL_CLAMP_TO_EDGE);
+		if(texture) {
+			GLint mip_width = 0;
+			glGetTexLevelParameteriv(GL_TEXTURE_2D, 1, GL_TEXTURE_WIDTH, &mip_width);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mip_width > 0 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+		}
 		return texture;
 	}
 	void read_small_dds(std::filesystem::path const& path, std::vector<unsigned char>& pixels, uint32_t& w, uint32_t& h) {
@@ -661,12 +669,19 @@ struct preview {
 			tree_tint = load_world_normals(data.catalog.asset(L"map/terrain/Tree_tint.bmp"));
 			uint32_t noise_width = 0, noise_height = 0;
 			wave_noise = load_preview_dds(data.catalog.asset(L"map/terrain/noise-2d.dds"), noise_width, noise_height);
+			uint32_t cube_width = 0, cube_height = 0;
+			reflection = load_preview_dds(data.catalog.asset(L"map/terrain/reflection.dds"), cube_width, cube_height,
+				ogl::SOIL_FLAG_DDS_CUBEMAP);
+			if(reflection) glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
 			if(wave_noise) {
 				glBindTexture(GL_TEXTURE_2D, wave_noise);
-				glGenerateMipmap(GL_TEXTURE_2D);
+				GLint mip_width = 0;
+				glGetTexLevelParameteriv(GL_TEXTURE_2D, 1, GL_TEXTURE_WIDTH, &mip_width);
+				// A one-level normal source has no loaded levels to filter. Auto-generated
+				// mips averaged away the installed wave variation at ordinary zoom.
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mip_width > 0 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
 			}
 			if(terrain_pixels) load_ground_tiles(*terrain_pixels, raster.size_x, raster.size_y);
 			read_small_dds(data.catalog.development_sprite, development_pixels, development_width, development_height);
@@ -758,8 +773,12 @@ struct preview {
 		glActiveTexture(GL_TEXTURE12);
 		glBindTexture(GL_TEXTURE_2D, wave_noise);
 		glUniform1i(glGetUniformLocation(program, "wave_noise"), 12);
+		glActiveTexture(GL_TEXTURE14);
+		glBindTexture(GL_TEXTURE_CUBE_MAP, reflection);
+		glUniform1i(glGetUniformLocation(program, "water_reflections"), 14);
+		glUniform1i(glGetUniformLocation(program, "reflect_water"), reflection != 0);
 		glUniform1i(glGetUniformLocation(program, "water_surface"),
-			!diagnostic_mode() && animate_water && wave_normal && wave_noise && relief.depth_texture() && map_layers[1]);
+			!diagnostic_mode() && animate_water && wave_normal && wave_noise && relief.depth_texture() && terrain_available());
 		glUniform1f(glGetUniformLocation(program, "coast_height"), float(relief.coast_height()));
 		glUniform1f(glGetUniformLocation(program, "wave_time"), wave_time);
 		constexpr std::array names{"terrain_color", "water_color"};
@@ -1745,10 +1764,16 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.animate_water = true;
 				view.draw();
 				ocean_sample(water_before);
-				view.wave_time += 3.5f;
+				view.set_visual_time(std::chrono::milliseconds(350));
 				view.draw();
 				ocean_sample(water_after);
 				if(water_before == water_after) throw std::runtime_error("Installed water noise did not animate the Pacific sample");
+				if(!view.reflection) throw std::runtime_error("Installed compressed water cubemap did not load");
+				const auto reflection = std::exchange(view.reflection, 0);
+				view.draw();
+				ocean_sample(water_before);
+				view.reflection = reflection;
+				if(water_before == water_after) throw std::runtime_error("Installed cubemap did not contribute to the Pacific sample");
 				view.fit();
 
 				state.map_state.pos = {.49f, .28f};
@@ -1800,8 +1825,14 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			water_capture->prepare(view, *imported);
 		}
 #endif
-		ShowWindow(view.hwnd, SW_SHOWNORMAL);
-		auto previous_frame = std::chrono::steady_clock::now();
+		int show = SW_SHOWNORMAL;
+#ifdef MERCATOR_EU4_PREVIEW
+		if(water_capture && GetEnvironmentVariableW(L"MERCATOR_WATER_CAPTURE_HIDDEN", nullptr, 0) > 1)
+			show = SW_HIDE;
+#endif
+		ShowWindow(view.hwnd, show);
+		const auto visual_epoch = std::chrono::steady_clock::now();
+		auto previous_frame = visual_epoch;
 		while(!view.exit) {
 			MSG message{};
 			while(PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
@@ -1814,6 +1845,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					preview_clock::duration(std::chrono::milliseconds(250)));
 				view.update_calendar(delta);
 				view.advance_visuals(delta);
+				view.set_visual_time(now - visual_epoch);
 			}
 			previous_frame = now;
 			if(!IsIconic(view.hwnd)) {

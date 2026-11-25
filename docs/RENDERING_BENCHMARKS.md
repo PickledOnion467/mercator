@@ -41,3 +41,16 @@ Same terrain view at zoom 28. With the first terrain frame groups excluded, medi
 | Base map, boundaries and rivers | 0.024 | 0.066 | 7 |
 
 The earlier build sampled height for every candidate object; its single run measured 0.576 ms CPU for this same full scene. The final build culls candidates outside the horizontal viewport before height sampling. All 36 final framebuffers had identical checksums to the build immediately before that optimization. The base mesh also skips wrapped copies outside the viewport, while boundaries retain the existing tile culling and indirect batches. Model and glyph instances reuse buffers and texture handles.
+
+## Live water increment
+
+One paired 1100×590 comparison with the `55f62d7` capture and the new material kept the cameras and draw counts fixed. The old and new hidden parity tests reached a first usable view in 2,033 and 2,091 ms. Peak working set was 267.7 and 268.0 MiB. The cubemap stores roughly 4.0 MiB of original compressed data. Dedicated VRAM usage was outside this measurement.
+
+| View | GPU time before / after, ms | Draw calls |
+| --- | ---: | ---: |
+| Pacific political | 0.246 / 0.247 | 13 |
+| Pacific terrain | 0.183 / 0.250 | 12 |
+| British Isles terrain | 0.116 / 0.142 | 8 |
+| Japan terrain | 0.084 / 0.116 | 8 |
+
+This is an isolated six-frame GPU draw comparison from one paired launch. Driver scheduling and cold resource effects remain possible. [The paused runtime capture](WATER_ANIMATION_VALIDATION.md) has separate presentation-call and framebuffer motion evidence. Full present pacing and 1920×1080 or 2560×1440 benchmarks remain open.

@@ -1,0 +1,21 @@
+
+# Water rendering
+
+The Windows preview uses Alice's existing GL context, mesh and presentation loop. Water membership comes from the authoritative province raster and includes lakes. The optical surface runs in the wrapped map shader. It leaves the province IDs, owner data and picking unchanged.
+
+| Shader input | Texture unit | Installed source or derivation |
+| --- | ---: | --- |
+| Refracted bed tint | 2 | `map/terrain/colormap_summer.dds`. The shader samples the installed field at a shallow, normal-dependent offset. |
+| Geographic water color | 3 | `map/terrain/colormap_water.dds`, with original mip levels. |
+| Bed height | 10 | Read-only `heightmap.bmp` selected by `map/default.map`. The preview averages into a half-resolution height texture. |
+| Optional base normal contribution | 11 | `map/terrain/waternormal.bmp`. The stock installation's pixels are uniformly (129,129,255). |
+| Moving normals | 12 | `map/terrain/noise-2d.dds`, installed RGB channels and authored mip levels. Stock file has one level and uses linear filtering. |
+| Reflections | 14 | `map/terrain/reflection.dds`, all six compressed faces with their 11-level chains. |
+
+The original `gfx/FX/pdxwater.shader` describes an RGB noise function with two scroll rates and scales, geographic water color, depth-dependent blending, reflected-ray cubemap sampling and a directional specular response. The shipped normal bitmap contains no spatial variation. The former Mercator used its two-dimensional noise primarily through a narrow highlight, and generated lower-resolution noise levels. Following the diffuse and reflected surface paths restored practical animation after the authored-level fix.
+
+`world_preview_map_glsl.hpp` combines the original color fields with a shoreline factor derived from geographic height. This replaces the former additive blue halo. The local surface normal contributes to reflected direction, diffuse and specular intensity. Repeated UV coordinates use common world coordinates on both sides of the seam. Explicit UV derivatives control texture sampling. The optical implementation approximates the stock effect while the preview camera remains orthographic. It uses color-field refraction instead of the native underwater scene pass. Individual lake depth, native eye position and light defaults, exact temporal scales, ice, river-mouth blending, foam and intertidal masks remain unverified.
+
+`world_preview_win.cpp` uses a monotonic steady-clock epoch for wave time. Calendar speed and terrain-mode blending are separate. When a modal event delays drawing, the visual clock catches up from the elapsed timestamp. Static diagnostic map modes intentionally use unanimated data colors.
+
+See [live validation](WATER_ANIMATION_VALIDATION.md) and [texture formats](TEXTURE_FORMATS.md).

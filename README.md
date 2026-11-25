@@ -2,6 +2,8 @@
 
 This repository is the independent Project Mercator engine fork. See the [recovery handover](docs/CLAUDE_HANDOVER.md), [build instructions](docs/BUILD_INSTRUCTIONS.md), and [isolation report](docs/ISOLATION_REPORT.md) for its local baseline.
 
+The EU4 preview is documented in the [graphics audit](docs/GRAPHICS_PIPELINE_AUDIT.md), [installed asset inventory](docs/EU4_GRAPHICAL_ASSET_INVENTORY.md), and [live water validation](docs/WATER_ANIMATION_VALIDATION.md).
+
 The text below records the upstream Project Alice project and its attribution.
 
 Project Alice is a continuation / rewrite of the Open V2 codebase (an open source "retro clone" of Victoria 2).

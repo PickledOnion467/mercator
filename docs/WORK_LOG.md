@@ -15,3 +15,9 @@
 - Loaded the installed bitmap font with kerning in `d3c4449`. Refined river bends and used actual ownership to fit country labels in `623e5b8`. Added a synthetic visibility fixture, optimized map-copy culling and picking in `3515cf7`, then validated scenery culling and recorded timings and draw calls.
 - Verified the pinned SDK against the installed Anbennar directory. Routed map graphics, fonts and flags through the same ordered file resolver and exercised the resulting engine preview in political and terrain modes.
 - Retained both preview tags and the `cfcdf6b` SDK pin. See [the comparison matrix](MAP_PARITY.md) for observed differences and [the test instructions](VISUAL_REGRESSION_TESTS.md) for the repeatable suite.
+
+## Asset audit and live water
+
+- Inventoried 25,400 installed graphical resources including Anbennar and 122 DLC archives. Added a compressed DDS cubemap fixture and recorded the original stationary water in `0c44d27`.
+- Observed stock Mediterranean and Atlantic shallows and muted open water in the live 1444 lobby. The Mercator baseline responds to its clock but rarely changes by more than one encoded RGB level.
+- Wired the stock cubemap, two-layer RGB water normals and height-based original color fields into the preview. The contrast remained too faint until the texture's authored mip levels were preserved. Verified the live clock, submitted texture handles and water-only framebuffer changes at three ocean regions and one inland lake across five camera views. See [water validation](WATER_ANIMATION_VALIDATION.md).

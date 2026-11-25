@@ -22,6 +22,8 @@ class preview_water_capture {
 	std::ofstream manifest;
 	size_t camera_index = 0;
 	unsigned sample = 0;
+	size_t multi_step_pixels = 0;
+	float prior_wave_time = 0.f;
 	int half_width = 0, half_height = 0;
 	glm::vec2 position{};
 	real_clock::time_point start{}, deadline{};
@@ -82,6 +84,7 @@ public:
 		pixels.resize(size_t(2 * half_width) * (2 * half_height) * 4);
 		previous.clear();
 		sample = 0;
+		multi_step_pixels = 0;
 		start = real_clock::now();
 		deadline = start + period;
 	}
@@ -100,7 +103,32 @@ public:
 		GLfloat shader_time = -1.f;
 		if(enabled >= 0) glGetUniformiv(view.program, enabled, &active);
 		if(time >= 0) glGetUniformfv(view.program, time, &shader_time);
-		if(!active || shader_time != view.wave_time) throw std::runtime_error("Live water material or clock is inactive");
+		if(!active || shader_time != view.wave_time || (sample && shader_time <= prior_wave_time))
+			throw std::runtime_error("Live water material or clock is inactive");
+		prior_wave_time = shader_time;
+		if(sample == 0) {
+			struct texture_binding { char const* uniform; GLint slot; GLenum binding; GLuint handle; };
+			const std::array inputs{
+				texture_binding{"water_color", 3, GL_TEXTURE_BINDING_2D, view.map_layers[1]},
+				texture_binding{"terrain_color", 2, GL_TEXTURE_BINDING_2D, view.map_layers[0]},
+				texture_binding{"bathymetry", 10, GL_TEXTURE_BINDING_2D, view.relief.depth_texture()},
+				texture_binding{"waves", 11, GL_TEXTURE_BINDING_2D, view.wave_normal},
+				texture_binding{"wave_noise", 12, GL_TEXTURE_BINDING_2D, view.wave_noise},
+				texture_binding{"water_reflections", 14, GL_TEXTURE_BINDING_CUBE_MAP, view.reflection}
+			};
+			GLint old_slot = 0;
+			glGetIntegerv(GL_ACTIVE_TEXTURE, &old_slot);
+			for(auto const& input : inputs) {
+				const auto location = glGetUniformLocation(view.program, input.uniform);
+				GLint unit = -1, bound = 0;
+				if(location >= 0) glGetUniformiv(view.program, location, &unit);
+				glActiveTexture(GL_TEXTURE0 + input.slot);
+				glGetIntegerv(input.binding, &bound);
+				if(!input.handle || unit != input.slot || GLuint(bound) != input.handle)
+					throw std::runtime_error(std::string("Water texture binding mismatch: ") + input.uniform);
+			}
+			glActiveTexture(GLenum(old_slot));
+		}
 		glReadPixels(view.width / 2 - half_width, view.dock() + view.height / 2 - half_height,
 			2 * half_width, 2 * half_height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
 		const auto file = std::wstring(camera.name) + L"-" + std::to_wstring(sample) + L".bmp";
@@ -130,10 +158,15 @@ public:
 			<< changed << '\t' << changed_2plus << '\t' << double(absolute) / (3 * (pixels.size() / 4))
 			<< '\t' << peak << '\t' << cpu_draw << '\t' << swap << '\n';
 		if(!manifest) throw std::runtime_error("Cannot write water capture metrics");
+		multi_step_pixels += changed_2plus;
 		previous.swap(pixels);
 		pixels.resize(previous.size());
 		deadline = now + period;
 		if(++sample != sample_count) return false;
+		const auto comparisons = size_t(sample_count - 1) * (pixels.size() / 4);
+		if(multi_step_pixels * 50 < comparisons)
+			throw std::runtime_error("Water motion fell below the live verification threshold in " +
+				simple_fs::native_to_utf8(camera.name));
 		if(++camera_index == cameras.size()) return true;
 		prepare(view, imported);
 		return false;

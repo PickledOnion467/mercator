@@ -14,6 +14,8 @@ ctest --test-dir build-engine -C Release --output-on-failure -R '^mercator_gpu_'
 
 Exact comparisons are used for deliberately unlit palette pixels. Other tests exercise geometry, color regions and comparisons with an individual effect disabled. Driver-specific or native-game whole-frame pixel equality has not been assumed.
 
+`mercator_gpu_water_runtime` runs the ordinary continuous render-and-present loop, exercises five fixed cameras, checks the water sampler slots and clock, and rejects recordings without sustained multi-level RGB changes. It needs the installed EU4 data. See [water animation validation](WATER_ANIMATION_VALIDATION.md).
+
 ## Reproducible screenshots
 
 ```powershell
