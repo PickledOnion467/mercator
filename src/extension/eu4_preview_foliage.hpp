@@ -1,8 +1,43 @@
 #pragma once
 
 namespace extension {
-inline void collect_preview_foliage(mercator::eu4::DataFiles const& files, mercator::eu4::Map const& map, preview_catalog& catalog) {
-	const auto bitmap = read_pdx_asset(files.resolve("map/trees.bmp"), 8 * 1024 * 1024);
+inline preview_foliage_calendar read_foliage_seasons(mercator::eu4::script::Document const& document) {
+	constexpr std::array<std::string_view, 8> columns{"tree_winter", "tree_winter2", "tree_spring", "tree_spring2",
+		"tree_summer", "tree_summer2", "tree_autumn", "tree_autumn2"};
+	const auto day_of_year = [](std::string_view token) {
+		const auto year_end = token.find('.');
+		if(year_end == token.npos) return -1;
+		token.remove_prefix(year_end + 1);
+		const auto month_end = token.find('.');
+		if(month_end == token.npos) return -1;
+		unsigned month = 0, day = 0;
+		const auto a = std::from_chars(token.data(), token.data() + month_end, month);
+		const auto b = std::from_chars(token.data() + month_end + 1, token.data() + token.size(), day);
+		if(a.ec != std::errc{} || a.ptr != token.data() + month_end || b.ec != std::errc{} || b.ptr != token.data() + token.size())
+			return -1;
+		return preview_foliage_calendar::day_of_year(month, day);
+	};
+	preview_foliage_calendar calendar;
+	for(unsigned i = 0; i < columns.size(); ++i) {
+		const auto sections = document.children(0, columns[i]);
+		if(sections.empty()) return {};
+		const auto node = sections.back();
+		const auto first = day_of_year(document.scalar(node, "start_date")), last = day_of_year(document.scalar(node, "end_date"));
+		if(first < 0 || last < 0) return {};
+		calendar.dates[i] = {first, last};
+	}
+	calendar.loaded = true;
+	return calendar;
+}
+
+inline void collect_preview_foliage(mercator::eu4::DataFiles const& files, mercator::eu4::Map const& map,
+		std::span<const uint32_t> owners, preview_catalog& catalog) {
+	const auto config = mercator::eu4::script::parse(read_pdx_asset(files.resolve("map/default.map")));
+	const auto declared = config.scalar(0, "tree_definition");
+	const auto tree = declared.empty() ? std::filesystem::path(L"trees.bmp") :
+		std::filesystem::path(simple_fs::utf8_to_native(declared));
+	if(tree.has_root_path() || std::find(tree.begin(), tree.end(), std::filesystem::path(L"..")) != tree.end()) return;
+	const auto bitmap = read_pdx_asset(files.resolve(std::filesystem::path(L"map") / tree), 8 * 1024 * 1024);
 	const auto models = read_pdx_asset(files.resolve("interface/assets/mapitems.gfx"));
 	if(bitmap.size() < 54 || models.empty() || !bitmap.starts_with("BM")) return;
 	const auto offset = pdx_binary::word(bitmap, 10);
@@ -40,14 +75,22 @@ inline void collect_preview_foliage(mercator::eu4::DataFiles const& files, merca
 	for(unsigned y = 0; y < height; ++y) {
 		const auto row = offset + size_t(stride) * (signed_height < 0 ? y : height - 1 - y);
 		for(unsigned x = 0; x < width; ++x) {
-			const auto model = variants[static_cast<unsigned char>(bitmap[row + x])];
+			const auto species = static_cast<uint8_t>(bitmap[row + x]);
+			const auto model = variants[species];
 			if(model == UINT_MAX) continue;
 			const glm::vec2 point{(x + .5f) / width, (y + .5f) / height};
 			const auto id = map.at(unsigned(point.x * map.width), unsigned(point.y * map.height));
 			if(!id || map.provinces[id].sea || map.provinces[id].lake) continue;
-			const auto hash = (x * 347u + y * 101u) & 511u;
-			catalog.foliage.push_back({point, model, hash * (6.2831853f / 512.f)});
+			uint32_t noise = (x + 1) * 0x9e3779b9u ^ (y + 1) * 0x85ebca6bu;
+			noise ^= noise >> 16;
+			noise *= 0x7feb352du;
+			noise ^= noise >> 15;
+			const auto angle = float(noise & 0xffffu) * (6.2831853f / 65536.f);
+			catalog.foliage.push_back({point, model, angle, id, species, !owners[id] || map.provinces[id].wasteland});
 		}
 	}
+	catalog.foliage_tiles.partition(catalog.foliage);
+	const auto seasons = read_pdx_asset(files.resolve("map/seasons.txt"));
+	if(!seasons.empty()) catalog.foliage_calendar = read_foliage_seasons(mercator::eu4::script::parse(seasons));
 }
 }

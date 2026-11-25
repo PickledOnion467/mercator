@@ -60,6 +60,7 @@ constexpr auto ocean = rgb(44, 83, 113);
 constexpr auto background = rgb(27, 34, 42);
 } // namespace
 } // namespace extension
+#include "world_preview_vegetation.hpp"
 #include "world_preview_catalog.hpp"
 #include "world_preview_clock.hpp"
 #include "world_preview_controls_win.hpp"
@@ -216,8 +217,8 @@ struct preview {
 	bool outlines = true;
 	water_style water;
 	std::array<GLuint, 2> map_layers{};
-	GLuint wave_normal = 0, wave_noise = 0, reflection = 0, tree_tint = 0;
-	bool use_tree_tint = true;
+	GLuint wave_normal = 0, wave_noise = 0, reflection = 0, tree_tint = 0, tree_season = 0;
+	bool use_tree_tint = true, use_tree_geography = true, finest_foliage = false;
 	float wave_time = 0.f;
 	bool show_rivers = true, animate_water = true;
 	preview_map_mode map_mode = preview_map_mode::political;
@@ -261,6 +262,7 @@ struct preview {
 			glDeleteTextures(1, &wave_noise);
 			glDeleteTextures(1, &reflection);
 			glDeleteTextures(1, &tree_tint);
+			glDeleteTextures(1, &tree_season);
 			glDeleteTextures(1, &palette);
 			glDeleteTextures(1, &occupation_palette);
 			glDeleteTextures(1, &occupation_mask);
@@ -308,7 +310,7 @@ struct preview {
 			if(sites) {
 				text += state.map_state.zoom < 6.f ? L" | Zoom in to see sites" : L" | Sites: city, port, fort";
 				if(!data.catalog.models.empty()) text += show_models ? L" | O: hide models" : L" | O: show models";
-				if(terrain && !data.catalog.foliage.empty()) text += L" | V: trees";
+				if(!data.catalog.foliage.empty()) text += L" | V: trees";
 			}
 			SetWindowTextW(controls.map_mode, terrain ? L"Political" : L"Terrain");
 			EnableWindow(controls.map_mode, terrain_available());
@@ -771,7 +773,9 @@ struct preview {
 			models.initialize(data.catalog.models.size(), lighting);
 			ground_textures[0] = load_world_normals(data.catalog.asset(L"map/world_normal.bmp"));
 			wave_normal = load_world_normals(data.catalog.asset(L"map/terrain/waternormal.bmp"), true);
-			tree_tint = load_world_normals(data.catalog.asset(L"map/terrain/Tree_tint.bmp"));
+			tree_tint = load_world_normals(data.catalog.asset(L"map/terrain/Tree_tint.bmp"), true);
+			if(data.catalog.foliage_calendar.loaded)
+				tree_season = load_world_normals(data.catalog.asset(L"map/terrain/Tree_season.bmp"), true);
 			uint32_t noise_width = 0, noise_height = 0;
 			wave_noise = load_preview_dds(data.catalog.asset(L"map/terrain/noise-2d.dds"), noise_width, noise_height);
 			uint32_t cube_width = 0, cube_height = 0;
@@ -945,8 +949,17 @@ struct preview {
 		if(outlines || show_rivers) draw_calls += boundaries.draw(pose, limits, camera.pos, camera.zoom, terrain_mix,
 			displacement, relief.subdivisions(), outlines, !diagnostic_mode() && show_rivers, light_terrain && ground_textures[0], stroke,
 			1.f - contour_mix, selected, country);
-		if(sites && show_models && camera.zoom >= preview_meshes::minimum_zoom) {
+		models.clear_foliage_stats();
+		const bool buildings = sites && show_models && camera.zoom >= preview_meshes::minimum_zoom;
+		const bool all_foliage = terrain_mix >= .5f;
+		const bool foliage = show_models && show_vegetation && !diagnostic_mode() &&
+			(light_terrain || all_foliage) && !data.catalog.foliage.empty();
+		if(buildings || foliage) {
 			const auto object_bounds = pose.visible_bounds(displacement * relief.peak(), 80.f);
+			const auto date = state.current_date.to_ymd(state.start_date);
+			const preview_mesh_scene scene{object_bounds, camera.pos, buildings, foliage, all_foliage, finest_foliage,
+				use_tree_tint ? tree_tint : 0, use_tree_geography ? map_layers[0] : 0, tree_season,
+				data.catalog.foliage_calendar.column(date)};
 			draw_calls += models.draw(data.catalog, [&](glm::vec2 uv, int margin) -> std::optional<glm::vec3> {
 				const auto delta = map_displacement(uv, pose);
 				if(glm::any(glm::lessThan(delta, object_bounds[0])) || glm::any(glm::greaterThan(delta, object_bounds[1])))
@@ -957,10 +970,13 @@ struct preview {
 				if(pixel.x < -margin || pixel.y < -margin || pixel.x > width + margin || pixel.y > height + margin)
 					return std::nullopt;
 				return pose.perspective ? world : glm::vec3(pixel, 0.f);
+			}, [&](glm::vec2 uv) {
+				const auto ground = relief.surface(uv.x, uv.y);
+				return displacement * glm::vec2(ground.y, ground.z) / pose.size;
 			}, [&](auto const& path) {
 				uint32_t texture_width = 0, texture_height = 0;
 				return load_preview_dds(path, texture_width, texture_height);
-			}, pose, show_vegetation && terrain_mix >= .5f, use_tree_tint ? tree_tint : 0);
+			}, pose, scene);
 		}
 		glDisable(GL_DEPTH_TEST);
 		if((markers || sites) && marker_program) draw_markers(pose);
@@ -1468,6 +1484,18 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			verify_preview_label_paths();
 			verify_preview_terrain_materials();
 			verify_preview_lighting();
+			{
+				std::vector<preview_foliage> trees{{{.01f, .5f}, 0, 0.f, 1, 3, true}, {{.50f, .5f}, 0, 0.f, 2, 7, true},
+					{{.99f, .5f}, 0, 0.f, 3, 4, true}};
+				preview_foliage_tiles tiles;
+				tiles.partition(trees);
+				unsigned coast = 0, world = 0;
+				const auto wrapped = tiles.visit(trees, {-.02f, .45f}, {.02f, .55f}, [&](auto const& tree) { coast += tree.province; });
+				const auto full = tiles.visit(trees, {-.15f, 0.f}, {1.15f, 1.f}, [&](auto const&) { ++world; });
+				if(wrapped != 2 || coast != 4 || full != 3 || world != 3 ||
+						preview_foliage_lod_for(200.f) != 0 || preview_foliage_lod_for(60.f) != 2 || preview_foliage_lod_for(10.f) != 4)
+					throw std::runtime_error("Vegetation spatial queries or projected mesh levels failed");
+			}
 			view.draw();
 			for(unsigned i = 0; i < 6; ++i)
 				view.check((float(i % 3) + .5f) / 3.f, (float(i / 3) + .5f) / 2.f, uint16_t(i + 1));
@@ -1854,9 +1882,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				interaction_output.replace_filename(output.stem().wstring() + L"-terrain-models.bmp");
 				view.capture(interaction_output);
 				const auto& foliage = data.catalog.foliage;
-				const glm::vec2 near_stockholm{.54f, .153f};
+				const glm::vec2 near_stockholm{.553f, .160f};
+				const auto tree_distance = [&](auto const& tree) {
+					return glm::distance(tree.position, near_stockholm) + (tree.species == 6 || tree.species == 7 ? 0.f : 1.f);
+				};
 				const auto nearest = std::min_element(foliage.begin(), foliage.end(), [&](auto const& a, auto const& b) {
-					return glm::distance(a.position, near_stockholm) < glm::distance(b.position, near_stockholm);
+					return tree_distance(a) < tree_distance(b);
 				});
 				if(nearest == foliage.end()) throw std::runtime_error("Installed tree raster resolved no foliage");
 				state.map_state.pos = nearest->position;
@@ -1885,7 +1916,47 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				if(no_tree == with_tree) throw std::runtime_error("The installed foliage tint did not affect rendered materials");
 				interaction_output.replace_filename(output.stem().wstring() + L"-trees.bmp");
 				view.capture(interaction_output);
+				view.use_tree_geography = false;
+				view.draw();
+				tree_region(no_tree);
+				view.use_tree_geography = true;
+				if(no_tree == with_tree) throw std::runtime_error("Geographic foliage modulation is missing");
+				if(!data.catalog.foliage_calendar.loaded || !view.tree_season)
+					throw std::runtime_error("Stock tree calendar or seasonal palette is missing");
+				const auto winter = data.catalog.foliage_calendar.column({1445, 1, 5});
+				const auto summer = data.catalog.foliage_calendar.column({1445, 7, 15});
+				const auto late_summer = data.catalog.foliage_calendar.column({1445, 9, 15});
+				if(winter <= 0.f || winter >= 1.f || summer <= 4.f || summer >= 5.f || late_summer != 5.f)
+					throw std::runtime_error("Tree calendar failed New Year or summer transition checks");
+				const auto old_date = state.current_date;
+				state.current_date = sys::date({1445, 7, 15}, state.start_date);
+				view.draw();
+				tree_region(no_tree);
+				state.current_date = old_date;
+				if(no_tree == with_tree) throw std::runtime_error("Date changed without affecting the sampled broadleaf trees");
+
+				for(const auto& target : preview_foliage_targets) {
+					state.map_state.pos = target.center;
+					state.map_state.zoom = 16.f;
+					view.draw();
+					const auto adaptive = view.models.foliage_stats();
+					view.finest_foliage = true;
+					view.draw();
+					const auto finest = view.models.foliage_stats();
+					view.finest_foliage = false;
+					if(!adaptive.instances || adaptive.instances != finest.instances || adaptive.candidates >= foliage.size() ||
+							adaptive.triangles >= finest.triangles)
+						throw std::runtime_error("Tree LOD fixture failed near " + simple_fs::native_to_utf8(target.name));
+				}
+				state.map_state.pos = {.72f, .16f};
+				state.map_state.zoom = 10.f;
 				view.switch_map_mode();
+				view.light_terrain = true;
+				view.terrain_mix = 0.f;
+				view.draw();
+				if(!view.models.foliage_stats().instances)
+					throw std::runtime_error("The political map lost unpainted Siberian vegetation");
+				view.light_terrain = false;
 				view.advance_visuals(std::chrono::milliseconds(180));
 
 				struct rig_fixture { wchar_t const* mesh; wchar_t const* motion; std::string_view attachment; };
@@ -2366,8 +2437,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,tree_tint,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,installed_map_font,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap,territorial_country_labels\n" :
-				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,curved_border_join,province_outline,country_outline,label_components,wrapped_label_path,visibility,calendar,save_roundtrip,scene_lighting,srgb_transfer\n")
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,nine_forest_regions,tree_tint,tree_geographic_tint,tree_season,tree_lod,unpainted_canopy,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,installed_map_font,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap,territorial_country_labels\n" :
+				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,curved_border_join,province_outline,country_outline,label_components,wrapped_label_path,visibility,calendar,save_roundtrip,foliage_tiles,foliage_lod,scene_lighting,srgb_transfer\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()
 				<< "\nms_world_import=" << std::chrono::duration<double, std::milli>(world_ready - began).count() << '\n'

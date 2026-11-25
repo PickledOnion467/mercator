@@ -7,6 +7,8 @@ struct pdx_part {
 	std::vector<pdx_vertex> vertices;
 	std::vector<uint32_t> triangles;
 	std::string diffuse, normal, specular;
+	unsigned lod = 0;
+	bool has_tint_uv = false;
 };
 struct pdx_property { char type = 0; std::string_view bytes; };
 
@@ -133,6 +135,8 @@ inline std::vector<pdx_part> read_pdx_static_mesh(std::string_view asset, bool f
 		part.diffuse = form.diffuse;
 		part.normal = form.normal;
 		part.specular = form.specular;
+		part.lod = form.lod;
+		part.has_tint_uv = !form.tint_uv.empty();
 		if((!form.tint_uv.empty() && form.tint_uv.size() != count * 8) ||
 				(!form.tangents.empty() && form.tangents.size() != count * 16))
 			throw std::runtime_error("Invalid PDX auxiliary vertex channels");

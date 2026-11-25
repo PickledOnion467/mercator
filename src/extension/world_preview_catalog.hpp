@@ -32,11 +32,7 @@ struct preview_model {
 	float scale;
 	bool cutout = false;
 };
-struct preview_foliage {
-	glm::vec2 position;
-	unsigned model;
-	float rotation;
-};
+
 struct preview_sprite {
 	std::filesystem::path path;
 	unsigned frames = 1;
@@ -64,6 +60,8 @@ struct preview_catalog {
 	std::vector<preview_site> sites;
 	std::vector<preview_model> models;
 	std::vector<preview_foliage> foliage;
+	preview_foliage_tiles foliage_tiles;
+	preview_foliage_calendar foliage_calendar;
 	std::array<std::vector<uint32_t>, unsigned(preview_map_mode::count) - 2> palettes;
 };
 }

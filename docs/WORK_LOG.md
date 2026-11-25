@@ -51,3 +51,8 @@
 
 - Inspected the live 1444 political lobby around the Venetian coast and checked the installed map, water, terrain, tree, river and object lighting inputs.
 - Replaced hardcoded light vectors and the fixed red-channel mesh highlight with resolved diffuse profiles, packed alpha reflectivity and a camera-dependent specular term. Documented the framebuffer transfer and tested both conversion states on the GPU. [Lighting and materials](LIGHTING_AND_MATERIALS.md).
+
+## Forest placement and authored detail levels
+
+- Checked the indexed placement bitmap, original tree meshes and live native Siberian canopy. Added a wrapped tile index and selected authored mesh levels by their projected size.
+- Added terrain-aligned clusters, a geographic color overlay and the foliage season table. Isolated mesh texture slots after the live-water regression identified a binding conflict. [Vegetation rendering](VEGETATION_RENDERING.md).

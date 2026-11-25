@@ -122,9 +122,20 @@ Both maximum layout measurements were in the British Isles view, where 95 and 10
 
 Release MSVC on AMD Radeon RX 9070 GRE. Before is checkpoint `d293fb0`. Each median uses the same 18 political or terrain cameras, with six warmed draws per camera. Readback and desktop presentation are excluded.
 
-| Offscreen size | Political GPU, before â†’ after | Terrain GPU, before â†’ after | Political CPU submit, before â†’ after | Import, before â†’ after | Ready, before â†’ after | Peak process working set, before â†’ after |
+| Offscreen size | Political GPU, before → after | Terrain GPU, before → after | Political CPU submit, before → after | Import, before → after | Ready, before → after | Peak process working set, before → after |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 2560Ã—1440 repeat | 0.518 â†’ 0.518 ms | 0.519 â†’ 0.523 ms | 0.052 â†’ 0.052 ms | 1594 â†’ 1605 ms | 2073 â†’ 2096 ms | 241.5 â†’ 244.2 MiB |
-| 3440Ã—1440 | 0.710 â†’ 0.712 ms | 0.703 â†’ 0.689 ms | 0.048 â†’ 0.051 ms | 1602 â†’ 1589 ms | 2086 â†’ 2069 ms | 249.0 â†’ 251.9 MiB |
+| 2560×1440 repeat | 0.518 → 0.518 ms | 0.519 → 0.523 ms | 0.052 → 0.052 ms | 1594 → 1605 ms | 2073 → 2096 ms | 241.5 → 244.2 MiB |
+| 3440×1440 | 0.710 → 0.712 ms | 0.703 → 0.689 ms | 0.048 → 0.051 ms | 1602 → 1589 ms | 2086 → 2069 ms | 249.0 → 251.9 MiB |
 
-The additional 1440p Lombardy terrain camera was 0.474 ms before and 0.502 ms after on the repeat pair. The first 1440p pair measured 0.545 â†’ 0.531 ms for median political GPU time and had considerably higher process working-set peaks. Both sets of manifests are retained. The figures are spot measurements. They do not isolate shader compiler memory or predict display frame rate. [Lighting and materials](LIGHTING_AND_MATERIALS.md).
+The additional 1440p Lombardy terrain camera was 0.474 ms before and 0.502 ms after on the repeat pair. The first 1440p pair measured 0.545 → 0.531 ms for median political GPU time and had considerably higher process working-set peaks. Both sets of manifests are retained. The figures are spot measurements. They do not isolate shader compiler memory or predict display frame rate. [Lighting and materials](LIGHTING_AND_MATERIALS.md).
+
+## Vegetation and authored mesh levels
+
+Release MSVC on AMD Radeon RX 9070 GRE. The previous checkpoint is `a9d48a0`. Each median uses the same 18 camera presets per map mode and six warmed draws per camera. CPU submit and GPU times exclude readback and display presentation. The previous checkpoint drew foliage only in close terrain views. The new measurements include terrain foliage at wider zoom and canopy over unpainted political land.
+
+| Output | Political CPU submit | Terrain CPU submit | Political GPU | Terrain GPU | Startup to ready | Peak working set |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1920×1080, before to after | 0.050 to 0.125 ms | 0.047 to 0.138 ms | 0.367 to 0.393 ms | 0.361 to 0.374 ms | 2104 to 2042 ms | 232.6 to 241.1 MiB |
+| 2560×1440 repeat, before to after | 0.053 to 0.115 ms | 0.055 to 0.148 ms | 0.537 to 0.617 ms | 0.522 to 0.616 ms | 2064 to 2078 ms | 242.3 to 250.6 MiB |
+
+In the separate 1440p test with the same placement and shader, adaptive levels submitted 72.3% to 81.5% fewer triangles than forcing the finest authored level across nine terrain views. The median reduction was 76.4%. Median GPU time moved from 0.692 to 0.601 ms. In Siberia at zoom 16, 506 instances went from 2,419,740 to 606,180 triangles and from 1.372 to 0.648 ms. The Canadian and Scandinavian fixtures submitted fewer triangles and recorded slightly longer GPU draws. The Siberian political panorama at zoom 6 submitted 2,292 tree instances at 0.611 ms total GPU draw time, compared with 0.412 ms with the canopy hidden. The standard 1440p pair had median draw counts of 9 to 11 for political and 8 to 12.5 for terrain. All launch and capture manifests are retained. [Vegetation rendering](VEGETATION_RENDERING.md).

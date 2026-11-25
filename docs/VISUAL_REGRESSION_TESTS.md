@@ -30,6 +30,8 @@ The terrain shader fixture covers four-by-four atlas cell layout, authored mip s
 
 The shared lighting fixture verifies directional and ambient diffuse terms, geographic and object normal axes, mask alpha, camera-dependent highlights and OpenGL sRGB readback. Stock capture manifests record the resolved sun and attachment encoding. [Lighting and materials](LIGHTING_AND_MATERIALS.md).
 
+Set `MERCATOR_VEGETATION_CAPTURE=1` with `--eu4-map-parity` to add nine regional forest views, a Siberian political canopy toggle, and same-camera July and October forest views. The `vegetation.tsv` manifest records per-level instance counts, submitted triangles and timings. The adaptive and finest passes use the same placement filter. [Vegetation rendering](VEGETATION_RENDERING.md).
+
 The same fixtures verify political atlas luminance, terrain-only rendering in Central Sahara and the Falklands, exact historical controller color inside Marwar stripes, and original province IDs across those changes. The installed test emits `eu4-marwar-occupation.bmp` alongside `eu4.bmp`.
 
 The border fixture exercises shared-edge curvature, selected-province and selected-country outlines in both rendering paths, and original raster picking. The installed EU4 test compares close international border pixels with and without the resolved DDS pair and emits `eu4-international-border.bmp`. It also verifies maximum-zoom land and water picking at Liguria and Lake Superior and captures both edges.

@@ -39,6 +39,8 @@ A live 1444 political view showed curved and rotated labels over Scandinavia and
 
 A close native observation near Treviso, Friuli and Venezia showed strong contrast between roofs and walls, visible glints on narrow river segments and textured coastal reflections. Mercator now uses an installed light profile for terrain, water, river ribbons, trees and buildings. Native cast shadows, the river surface material and exact presentation color transfer remain open. [Lighting and materials](LIGHTING_AND_MATERIALS.md).
 
+In the native lobby, unpainted Siberia stayed densely forested at both distant and close political zoom, and the distant world view carried broad canopy coverage in Canada and the Amazon. The preview now draws the authored forest mask on unpainted political land and varies original mesh levels by apparent size. A seasonal table and geographic color affect foliage. [Vegetation rendering](VEGETATION_RENDERING.md).
+
 ## Total conversion check
 
 The installed Steam Workshop Anbennar layer overrides the 1444 province raster, definitions, heightmap, normal map, atlases, country history and regional hierarchy. With the pinned SDK, the standalone snapshot resolved 1,464 country tags, 271 regions, 57 superregions, 10 continents and zero unmapped province pixels on its 5632×2048 raster. The engine rendered 6,661 provinces and opened the mod-provided heightmap and atlas. It verified five capital pixels against their historical colors and original IDs (A01/67, A02/113, A03/115, A04/10, A05/138). The hidden build was ready in 2,970 ms in this run. This covered a stock-sized replacement world with a much larger definition set. Custom atlas layouts, arbitrary dimensions and native launcher playsets still need separate validation.

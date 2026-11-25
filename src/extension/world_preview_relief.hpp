@@ -122,16 +122,22 @@ public:
 		return true;
 	}
 
-	float at(float u, float v) const {
+	glm::vec3 surface(float u, float v) const {
+		if(!sections) return {};
 		const float gx = std::clamp(u, 0.f, 1.f) * sections, gy = std::clamp(v, 0.f, 1.f) * sections;
 		const auto x = std::min(unsigned(gx), sections - 1), y = std::min(unsigned(gy), sections - 1);
 		const auto side = sections + 1;
 		const float fx = gx - x, fy = gy - y;
 		const float* row = elevations.data() + size_t(y) * side + x;
-		return fx + fy <= 1.f
-			? row[0] + (row[1] - row[0]) * fx + (row[side] - row[0]) * fy
-			: row[side + 1] + (row[side] - row[side + 1]) * (1.f - fx) + (row[1] - row[side + 1]) * (1.f - fy);
+		if(fx + fy <= 1.f) {
+			const float east = row[1] - row[0], south = row[side] - row[0];
+			return {row[0] + east * fx + south * fy, east * sections, south * sections};
+		}
+		const float east = row[side + 1] - row[side], south = row[side + 1] - row[1];
+		return {row[side + 1] - east * (1.f - fx) - south * (1.f - fy), east * sections, south * sections};
 	}
+
+	float at(float u, float v) const { return surface(u, v).x; }
 
 	// Traverse the projection of the height slab on the same triangular grid used by the GPU.
 	std::optional<glm::vec2> intersect(preview_camera::ray const& r, glm::vec2 map_size, float amount,

@@ -150,6 +150,55 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 		manifest << "# alps_scene\tsites=" << sites << "\tvegetation=" << vegetation
 			<< "\tcpu_submit_ms=" << submit << "\tgpu_ms=" << gpu << "\tdraw_calls=" << view.draw_calls << '\n';
 	}
+	if(GetEnvironmentVariableW(L"MERCATOR_VEGETATION_CAPTURE", nullptr, 0)) {
+		std::ofstream trees(directory / "vegetation.tsv");
+		if(!trees) throw std::runtime_error("Cannot open vegetation capture manifest");
+		trees.imbue(std::locale::classic());
+		trees << "region\tmode\tzoom\tdate\tquality\tcandidates\tinstances\ttriangles\tlod0\tlod1\tlod2\tlod3\tlod4\tcpu_submit_ms\tgpu_ms\n";
+		const auto record = [&](std::wstring_view name, std::string_view mode, std::string_view date, std::string_view quality) {
+			const auto [submit, gpu] = times();
+			const auto& stats = view.models.foliage_stats();
+			trees << simple_fs::native_to_utf8(name) << '\t' << mode << '\t' << view.state.map_state.zoom << '\t' << date << '\t'
+				<< quality << '\t' << stats.candidates << '\t' << stats.instances << '\t' << stats.triangles;
+			for(const auto count : stats.lod) trees << '\t' << count;
+			trees << '\t' << submit << '\t' << gpu << '\n';
+		};
+		view.sites = false;
+		view.show_vegetation = true;
+		for(const auto& region : preview_foliage_targets) {
+			view.state.map_state.pos = region.center;
+			view.state.map_state.zoom = 16.f;
+			view.finest_foliage = false;
+			record(region.name, "terrain", "1444-11-11", "adaptive");
+			view.capture(directory / (std::wstring(region.name) + L"-trees.bmp"));
+			view.finest_foliage = true;
+			record(region.name, "terrain", "1444-11-11", "finest");
+		}
+		view.finest_foliage = false;
+		view.state.map_state.pos = {.72f, .16f};
+		view.state.map_state.zoom = 6.f;
+		view.terrain = false;
+		view.terrain_mix = 0.f;
+		record(L"siberia", "political", "1444-11-11", "adaptive");
+		view.capture(directory / "siberia-political-trees.bmp");
+		view.show_vegetation = false;
+		record(L"siberia", "political", "1444-11-11", "hidden");
+		view.capture(directory / "siberia-political-hidden.bmp");
+		const auto original_date = view.state.current_date;
+		view.state.map_state.pos = {.553f, .16f};
+		view.state.map_state.zoom = 28.f;
+		view.terrain = true;
+		view.terrain_mix = 1.f;
+		view.show_vegetation = true;
+		view.state.current_date = sys::date({1445, 7, 15}, view.state.start_date);
+		record(L"scandinavia", "terrain", "1445-07-15", "adaptive");
+		view.capture(directory / "scandinavia-july.bmp");
+		view.state.current_date = sys::date({1445, 10, 31}, view.state.start_date);
+		record(L"scandinavia", "terrain", "1445-10-31", "adaptive");
+		view.capture(directory / "scandinavia-october.bmp");
+		view.state.current_date = original_date;
+		if(!trees) throw std::runtime_error("Cannot write vegetation capture metrics");
+	}
 	glDeleteQueries(1, &timer);
 	PROCESS_MEMORY_COUNTERS memory{};
 	K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
