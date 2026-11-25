@@ -50,27 +50,32 @@ public:
 					const auto* bottom = top + width;
 					for(unsigned x = tx; x < end_x; ++x) {
 						const unsigned next = x + 1 == width ? 0 : x + 1;
-						if(rivers) {
-							const auto* row = rivers->data() + size_t(y) * width;
-							const auto a = row[x];
-							if(a <= 11) {
-								const auto rx = uint16_t(2 * x + 1), ry = uint16_t(2 * y + 1);
-								const auto* next_row = row + width;
-								const auto emit_river = [&](unsigned b, int dx, unsigned dy) {
-									if(b > 11) return;
-									const auto channel = std::max(unsigned(a), b) >= 6 ? river_large : river_small;
-									lines[channel].push_back({{rx, ry}, {uint16_t(rx + dx * 2), uint16_t(ry + dy * 2)}});
-								};
-								emit_river(row[next], 1, 0);
-								emit_river(next_row[x], 0, 1);
-								if(row[next] > 11 && next_row[x] > 11) emit_river(next_row[next], 1, 1);
-								// A seam-crossing southwest diagonal is emitted from the wrapped copy at the right edge.
-								if(x && row[x - 1] > 11 && next_row[x] > 11) emit_river(next_row[x - 1], -1, 1);
-								if(!x && row[width - 1] > 11 && next_row[x] > 11 && next_row[width - 1] <= 11) {
-									const auto channel = std::max(a, next_row[width - 1]) >= 6 ? river_large : river_small;
-									lines[channel].push_back({{uint16_t(width * 2 + 1), ry},
-										{uint16_t(width * 2 - 1), uint16_t(ry + 2)}});
-								}
+						if(rivers && (*rivers)[size_t(y) * width + x] <= 11) {
+							const auto code = (*rivers)[size_t(y) * width + x];
+							const int rx = 2 * int(x) + 1, ry = 2 * int(y) + 1;
+							const point center{uint16_t(rx), uint16_t(ry)};
+							struct link { point at; unsigned type; };
+							std::array<link, 8> links{};
+							unsigned neighbors = 0;
+							const auto sample = [&](int dx, int dy) -> unsigned {
+								const int v = int(y) + dy;
+								if(v < 0 || v >= int(height) - 1) return 255;
+								const auto u = (int(x) + dx + int(width)) % int(width);
+								return (*rivers)[size_t(v) * width + u];
+							};
+							for(int dy = -1; dy <= 1; ++dy) for(int dx = -1; dx <= 1; ++dx) {
+								if(!dx && !dy) continue;
+								const auto other = sample(dx, dy);
+								if(other > 11 || (dx && dy && (sample(dx, 0) <= 11 || sample(0, dy) <= 11))) continue;
+								links[neighbors++] = {{uint16_t(rx + dx), uint16_t(ry + dy)},
+									std::max(unsigned(code), other) >= 6 ? river_large : river_small};
+							}
+							// Join edge midpoints through ordinary channels. Sources and confluences meet at the cell center.
+							if(neighbors == 2 && code > 2 && links[0].type == links[1].type) {
+								lines[links[0].type].push_back({links[0].at, links[1].at});
+							} else {
+								for(unsigned n = 0; n < neighbors; ++n)
+									lines[links[n].type].push_back({center, links[n].at});
 							}
 						}
 						const std::array ids{top[x], top[next], bottom[next], bottom[x]};

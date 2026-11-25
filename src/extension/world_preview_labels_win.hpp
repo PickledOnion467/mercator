@@ -10,6 +10,7 @@ class preview_labels {
 	};
 	struct sprite {
 		glm::vec4 screen, uv;
+		glm::vec2 y_axis{};
 	};
 	std::vector<glyph_run> runs;
 	std::vector<unsigned> order;
@@ -196,10 +197,11 @@ public:
 		constexpr char vertex[] = R"GLSL(
 layout(location=0) in vec4 box;
 layout(location=1) in vec4 glyphs;
+layout(location=2) in vec2 y_axis;
 out vec2 uv;
 void main() {
 	vec2 corner = vec2(gl_VertexID % 2, gl_VertexID / 2);
-	gl_Position = vec4(mix(box.xy, box.zw, corner), 0.0, 1.0);
+	gl_Position = vec4(box.xy + box.zw * corner.x + y_axis * corner.y, 0.0, 1.0);
 	uv = mix(glyphs.xy, glyphs.zw, corner);
 }
 )GLSL";
@@ -231,15 +233,17 @@ void main() {
 		glBindBuffer(GL_ARRAY_BUFFER, buffer);
 		glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(sprite), nullptr);
 		glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(sprite), reinterpret_cast<void*>(offsetof(sprite, uv)));
-		for(GLuint attribute : {0u, 1u}) {
+		glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(sprite), reinterpret_cast<void*>(offsetof(sprite, y_axis)));
+		for(GLuint attribute : {0u, 1u, 2u}) {
 			glEnableVertexAttribArray(attribute);
 			glVertexAttribDivisor(attribute, 1);
 		}
 		return true;
 	}
 
-	template<class Screen>
-	void draw(preview_catalog const& catalog, Screen screen, int width, int height, int scale, float zoom, unsigned selected) {
+	template<class Screen, class Owner>
+	void draw(preview_catalog const& catalog, Screen screen, Owner owner_at, int width, int height, int scale,
+			float zoom, unsigned selected) {
 		if(!program) return;
 		occupied.clear();
 		sprites.clear();
@@ -249,37 +253,72 @@ void main() {
 			auto const& entry = catalog.countries[id];
 			const int font = MulDiv(scale, int(std::clamp(91.f + 7.f * std::log2(std::max(zoom, 1.f)), 91.f, 133.f)), 100);
 			const float unit = uses_installed_font() ? 1.65f * font / installed_line_height : float(font) / 24.f;
-			const auto w = LONG(std::ceil(run.size.cx * unit)), h = LONG(std::ceil(run.size.cy * unit));
-			const auto locators = [&](glm::vec2 location, bool capital) {
+			const glm::vec2 size{run.size.cx * unit, run.size.cy * unit};
+			struct placement { glm::vec2 center, axis; float scale; RECT box{}; };
+			const auto normal = [](glm::vec2 axis) { return glm::vec2{-axis.y, axis.x}; };
+			const auto move = [&](placement const& p, glm::vec2 offset) {
+				return p.center + p.scale * (p.axis * offset.x + normal(p.axis) * offset.y);
+			};
+			const auto test = [&](placement& p) {
+				const auto radius = p.scale * (glm::abs(p.axis) * size.x + glm::abs(normal(p.axis)) * size.y) * .5f;
+				p.box = {LONG(std::floor(p.center.x - radius.x)), LONG(std::floor(p.center.y - radius.y)),
+					LONG(std::ceil(p.center.x + radius.x)), LONG(std::ceil(p.center.y + radius.y))};
+				if(p.box.left < 0 || p.box.right > width || p.box.top < 0 || p.box.bottom > height) return false;
+				return std::none_of(occupied.begin(), occupied.end(), [&](RECT const& previous) {
+					return p.box.left < previous.right + 6 && p.box.right + 6 > previous.left &&
+						p.box.top < previous.bottom + 2 && p.box.bottom + 2 > previous.top;
+				});
+			};
+			const auto emit = [&](placement const& p) {
+				occupied.push_back(p.box);
+				const auto add = [&](glm::vec4 box, glm::vec4 uv) {
+					const auto corner = move(p, glm::vec2(box.x, box.y) - size * .5f);
+					const auto x = p.axis * ((box.z - box.x) * p.scale);
+					const auto y = normal(p.axis) * ((box.w - box.y) * p.scale);
+					sprites.push_back({{2.f * corner.x / width - 1.f, 1.f - 2.f * corner.y / height,
+						2.f * x.x / width, -2.f * x.y / height}, uv, {2.f * y.x / width, -2.f * y.y / height}});
+				};
+				if(uses_installed_font()) {
+					for(auto n = run.first; n < run.last; ++n) add(unit * glyphs[n].screen, glyphs[n].uv);
+				} else add({0.f, 0.f, size.x, size.y}, run.uv);
+			};
+
+			if(entry.capital && id == selected) {
+				const auto at = screen(entry.position);
+				const float gap = font / 2.f + 4.f;
+				for(const auto offset : {glm::vec2{0.f, size.y / 2 + gap}, glm::vec2{0.f, -size.y / 2 - gap},
+						glm::vec2{size.x / 2 + gap, 0.f}, glm::vec2{-size.x / 2 - gap, 0.f}}) {
+					placement p{{at.x + offset.x, at.y + offset.y}, {1.f, 0.f}, 1.f};
+					if(test(p)) { emit(p); return; }
+				}
+			}
+			// A land anchor can still be beside a border. Score the actual baseline against the ownership raster.
+			constexpr std::array<glm::vec2, 5> axes{{{1.f, 0.f}, {.866f, -.5f}, {.866f, .5f},
+				{.4226f, -.9063f}, {.4226f, .9063f}}};
+			const auto fit = [&](glm::vec2 location) {
 				const auto at = screen(location);
 				if(at.x < 0 || at.x >= width || at.y < 0 || at.y >= height) return false;
-				const auto gap = capital ? font / 2 + 4 : 2;
-				const std::array<POINT, 4> anchors{{{at.x - w / 2, at.y + gap}, {at.x - w / 2, at.y - gap - h},
-					{at.x + gap, at.y - h / 2}, {at.x - gap - w, at.y - h / 2}}};
-				for(const auto origin : anchors) {
-					const RECT box{origin.x, origin.y, origin.x + w, origin.y + h};
-					if(box.left < 0 || box.right > width || box.top < 0 || box.bottom > height) continue;
-					if(std::any_of(occupied.begin(), occupied.end(), [&](RECT const& previous) {
-						return box.left < previous.right + 6 && box.right + 6 > previous.left &&
-							box.top < previous.bottom + 2 && box.bottom + 2 > previous.top;
-					})) continue;
-					occupied.push_back(box);
-					const auto emit = [&](glm::vec4 p, glm::vec4 uv) {
-						sprites.push_back({{2.f * p.x / width - 1.f, 1.f - 2.f * p.y / height,
-							2.f * p.z / width - 1.f, 1.f - 2.f * p.w / height}, uv});
-					};
-					if(uses_installed_font()) {
-						const glm::vec4 shift{box.left, box.top, box.left, box.top};
-						for(auto n = run.first; n < run.last; ++n) emit(shift + unit * glyphs[n].screen, glyphs[n].uv);
-					} else emit({box.left, box.top, box.right, box.bottom}, run.uv);
-					return true;
+				std::optional<placement> best;
+				int best_score = 0;
+				for(float factor : {1.f, .76f}) for(const auto axis : axes) {
+					placement p{{at.x, at.y}, axis, factor};
+					if(!test(p)) continue;
+					int land = 0;
+					for(int sample = -2; sample <= 2; ++sample) {
+						const auto where = move(p, {size.x * float(sample) * .21f, 0.f});
+						land += owner_at(int(where.x), int(where.y)) == id ? 1 : 0;
+					}
+					if(land < 3) continue;
+					const int score = land * 4 + (factor == 1.f ? 2 : 0) + (axis.y == 0.f ? 1 : 0);
+					if(score > best_score) { best = p; best_score = score; }
+					if(score == 23) break;
 				}
-				return false;
+				if(!best) return false;
+				emit(*best);
+				return true;
 			};
-			const bool capital_first = entry.capital && (id == selected || zoom >= 5.5f || !entry.has_label_anchor);
-			if(capital_first && locators(entry.position, true)) return;
-			if(entry.has_label_anchor && locators(entry.label_anchor, false)) return;
-			if(!capital_first && entry.capital) locators(entry.position, true);
+			if(entry.has_label_anchor && fit(entry.label_anchor)) return;
+			if(entry.capital) fit(entry.position);
 		};
 		if(selected) place(selected);
 		const unsigned minimum = zoom < 1.5f ? 22 : zoom < 3.f ? 10 : zoom < 6.f ? 4 : 1;

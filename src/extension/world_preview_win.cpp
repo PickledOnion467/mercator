@@ -748,6 +748,7 @@ struct preview {
 		}
 		if((markers || sites) && marker_program) draw_markers();
 		if(captions) labels.draw(data.catalog, [&](glm::vec2 at) { return screen(at.x, at.y); },
+			[&](int x, int y) { const auto p = pick(x, y); return p < data.catalog.owners.size() ? data.catalog.owners[p] : 0u; },
 			width, height, controls.scale(14), camera.zoom, country);
 	}
 	void draw_markers() {
