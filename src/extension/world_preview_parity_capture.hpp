@@ -237,6 +237,30 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 		view.show_snow = view.show_season_light = true;
 		if(!seasons) throw std::runtime_error("Cannot write seasonal capture manifest");
 	}
+	if(GetEnvironmentVariableW(L"MERCATOR_GROUND_CAPTURE", nullptr, 0)) {
+		std::ofstream objects(directory / "ground-objects.tsv");
+		objects.imbue(std::locale::classic());
+		objects << "region\tprovince\tvisible\tsubmitted\tdraw_calls\tcpu_submit_ms\tgpu_ms\n";
+		view.captions = false;
+		view.sites = true;
+		view.terrain = view.light_terrain = view.show_vegetation = true;
+		view.terrain_mix = 1.f;
+		view.state.map_state.zoom = 45.f;
+		for(auto const& [name, province] : {std::pair{L"cairo", 361u}, std::pair{L"kalahari", 1801u}}) {
+			const auto ground = std::ranges::find_if(view.data.catalog.ground_objects,
+				[&](auto const& object) { return object.original_id == province; });
+			if(ground == view.data.catalog.ground_objects.end()) throw std::runtime_error("Missing ground-object capture anchor");
+			view.pin_anchor(ground->position, {view.width * .5f, view.height * .5f});
+			for(bool enabled : {false, true}) {
+				view.show_ground_objects = enabled;
+				const auto [submit, gpu] = times();
+				view.capture(directory / (std::wstring(name) + (enabled ? L"-ground-on.bmp" : L"-ground-off.bmp")));
+				objects << simple_fs::native_to_utf8(name) << '\t' << province << '\t' << enabled << '\t'
+					<< view.models.ground_object_count() << '\t' << view.draw_calls << '\t' << submit << '\t' << gpu << '\n';
+			}
+		}
+		if(!objects) throw std::runtime_error("Cannot write ground-object capture metrics");
+	}
 	glDeleteQueries(1, &timer);
 	PROCESS_MEMORY_COUNTERS memory{};
 	K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));

@@ -28,9 +28,16 @@ struct preview_site {
 	float rotation = 0.f;
 };
 struct preview_model {
-	std::filesystem::path path;
+	std::filesystem::path path, asset_path;
 	float scale;
 	bool cutout = false;
+};
+
+struct preview_ground_object {
+	glm::vec2 position;
+	unsigned model, original_id;
+	float scale, lift, yaw;
+	bool operator==(preview_ground_object const&) const = default;
 };
 
 struct preview_sprite {
@@ -58,6 +65,7 @@ struct preview_catalog {
 	std::vector<std::wstring> names{L""};
 	std::vector<int64_t> development{0};
 	std::vector<preview_site> sites;
+	std::vector<preview_ground_object> ground_objects;
 	std::vector<preview_model> models;
 	std::vector<preview_foliage> foliage;
 	preview_foliage_tiles foliage_tiles;

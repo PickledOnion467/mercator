@@ -17,7 +17,7 @@ inline void collect_preview_foliage(mercator::eu4::DataFiles const& files, merca
 		std::filesystem::path(simple_fs::utf8_to_native(declared));
 	if(tree.has_root_path() || std::find(tree.begin(), tree.end(), std::filesystem::path(L"..")) != tree.end()) return;
 	const auto bitmap = read_pdx_asset(files.resolve(std::filesystem::path(L"map") / tree), 8 * 1024 * 1024);
-	const auto models = read_pdx_asset(files.resolve("interface/assets/mapitems.gfx"));
+	auto models = read_pdx_asset(files.resolve("interface/assets/mapitems.gfx"));
 	if(bitmap.size() < 54 || models.empty() || !bitmap.starts_with("BM")) return;
 	const auto offset = pdx_binary::word(bitmap, 10);
 	const auto width = pdx_binary::word(bitmap, 18);
@@ -30,7 +30,7 @@ inline void collect_preview_foliage(mercator::eu4::DataFiles const& files, merca
 
 	std::array<unsigned, 256> variants;
 	variants.fill(UINT_MAX);
-	const auto definitions = mercator::eu4::script::parse(models);
+	const auto definitions = mercator::eu4::script::parse(normalize_preview_graphics_paths(std::move(models)));
 	constexpr std::string_view prefix = "mapobject_";
 	for(uint32_t node = 1; node < definitions.nodes.size(); ++node) {
 		if(definitions.nodes[node].key != "pdxmesh") continue;
@@ -47,9 +47,9 @@ inline void collect_preview_foliage(mercator::eu4::DataFiles const& files, merca
 		const auto source = files.resolve(path);
 		if(source.empty()) continue;
 		const auto known = std::find_if(catalog.models.begin(), catalog.models.end(),
-			[&](auto const& asset) { return asset.cutout && asset.path == source; });
+			[&](auto const& asset) { return asset.cutout && asset.path == source && asset.asset_path == path; });
 		variants[index] = unsigned(known - catalog.models.begin());
-		if(known == catalog.models.end()) catalog.models.push_back({source, 1.f, true});
+		if(known == catalog.models.end()) catalog.models.push_back({source, path, 1.f, true});
 	}
 	for(unsigned y = 0; y < height; ++y) {
 		const auto row = offset + size_t(stride) * (signed_height < 0 ? y : height - 1 - y);

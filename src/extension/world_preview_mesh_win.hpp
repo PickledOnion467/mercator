@@ -5,7 +5,7 @@ namespace {
 struct preview_mesh_scene {
 	std::array<glm::vec2, 2> bounds;
 	glm::vec2 center;
-	bool sites, foliage, all_foliage, finest_foliage;
+	bool sites, ground_objects, foliage, all_foliage, finest_foliage;
 	GLuint tint, geographic, seasonal;
 	float season_column, season_mix, winter_snow;
 };
@@ -40,9 +40,10 @@ class preview_meshes {
 	GLint has_normal_loc = -1, has_specular_loc = -1, tint_map_loc = -1, has_tint_loc = -1;
 	GLint geography_loc = -1, geography_enabled_loc = -1, season_loc = -1, season_enabled_loc = -1, column_loc = -1;
 	preview_foliage_draw last_foliage;
+	unsigned last_ground_objects = 0;
 
 	template<class Texture>
-	void upload(draw_model& model, preview_model const& info, Texture load_texture) {
+	void upload(draw_model& model, preview_model const& info, preview_catalog const& catalog, Texture load_texture) {
 		const auto input = read_pdx_asset(info.path);
 		if(input.empty()) throw std::runtime_error("Unreadable installed mesh");
 		auto parts = read_pdx_static_mesh(input);
@@ -59,7 +60,8 @@ class preview_meshes {
 			const auto material_texture = [&](std::string_view reference) -> GLuint {
 				const auto relative = std::filesystem::path(simple_fs::utf8_to_native(reference));
 				if(relative.filename() != relative || relative.extension() != L".dds") return 0;
-				const auto path = info.path.parent_path() / relative;
+				const auto path = catalog.asset(info.asset_path.parent_path() / relative);
+				if(path.empty()) return 0;
 				const auto known = std::find_if(textures.begin(), textures.end(), [&](auto const& texture) { return texture.first == path; });
 				if(known != textures.end()) return known->second;
 				const auto texture = load_texture(path);
@@ -112,7 +114,8 @@ public:
 		glDeleteProgram(program);
 	}
 	preview_foliage_draw const& foliage_stats() const { return last_foliage; }
-	void clear_foliage_stats() { last_foliage = {}; }
+	unsigned ground_object_count() const { return last_ground_objects; }
+	void clear_draw_stats() { last_foliage = {}; last_ground_objects = 0; }
 	bool ready(unsigned model) const { return model < meshes.size() && meshes[model].valid; }
 	std::string const& error(unsigned model) const { return meshes.at(model).error; }
 
@@ -250,7 +253,7 @@ void main() {
 			if(!model.requested) {
 				model.requested = true;
 				try {
-					upload(model, catalog.models[index], load_texture);
+					upload(model, catalog.models[index], catalog, load_texture);
 					model.valid = true;
 				} catch(std::runtime_error const& error) {
 					model.error = error.what();
@@ -260,12 +263,23 @@ void main() {
 		};
 		if(scene.sites) for(auto const& site : catalog.sites) {
 			if(site.model >= meshes.size()) continue;
-			const auto point = place(site.position, 80);
+			auto at = site.position;
+			if(site.type == preview_site_type::fort) at.y = std::max(0.f, at.y - 4.f / view.size.y);
+			const auto point = place(at, 80);
 			if(!point) continue;
 			const auto scale = catalog.models[site.model].scale * scale_factor;
-			const float offset = site.type == preview_site_type::fort ? -4.f * scale_factor : 0.f;
 			auto& model = ensure(site.model);
-			if(model.valid) model.placements[0].push_back({{point->x, point->y + offset, scale, site.rotation}, point->z});
+			if(model.valid) model.placements[0].push_back({{point->x, point->y, scale, site.rotation}, point->z});
+		}
+		if(scene.ground_objects) for(auto const& item : catalog.ground_objects) {
+			const auto point = place(item.position, 120);
+			if(!point) continue;
+			auto& model = ensure(item.model);
+			if(!model.valid) continue;
+			const auto scale = item.scale * catalog.models[item.model].scale * scale_factor;
+			const auto lift = view.perspective ? item.lift : 0.f;
+			model.placements[0].push_back({{point->x, point->y, scale, item.yaw}, point->z + lift});
+			++last_ground_objects;
 		}
 		if(scene.foliage) {
 			const auto low = scene.center + scene.bounds[0] / view.size;

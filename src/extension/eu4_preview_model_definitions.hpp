@@ -1,6 +1,71 @@
 #pragma once
 
 namespace extension {
+inline std::string normalize_preview_graphics_paths(std::string source) {
+	for(size_t i = 0; i < source.size(); ++i) {
+		if(source[i] == '#') {
+			i = source.find('\n', i);
+			if(i == source.npos) break;
+			continue;
+		}
+		if(source[i] != '"') continue;
+		++i;
+		const auto start = std::string_view(source).substr(i);
+		const bool path = start.starts_with("gfx/") || start.starts_with("gfx\\");
+		for(; i < source.size() && source[i] != '"'; ++i) {
+			if(source[i] != '\\' || i + 1 == source.size()) continue;
+			if(!path || source[i + 1] == '"') {
+				++i;
+			} else {
+				source[i] = '/';
+				if(source[i + 1] == '\\') source[++i] = '/';
+			}
+		}
+	}
+	return source;
+}
+
+inline std::optional<float> preview_asset_number(std::string_view token) {
+	if(token.ends_with('f')) token.remove_suffix(1);
+	if(token.starts_with('+')) token.remove_prefix(1);
+	if(token.empty()) return std::nullopt;
+	float value = 0.f;
+	const auto [end, error] = std::from_chars(token.data(), token.data() + token.size(), value);
+	if(error != std::errc{} || end != token.data() + token.size() || !std::isfinite(value)) return std::nullopt;
+	return value;
+}
+
+using preview_model_definition = std::pair<mercator::eu4::script::Document const*, uint32_t>;
+
+template<class FindEntity, class FindBinding>
+unsigned resolve_preview_model(mercator::eu4::DataFiles const& files, FindEntity find_entity, FindBinding find_binding,
+		std::string_view entity, preview_catalog& catalog) {
+	std::string_view mesh;
+	for(unsigned depth = 0; depth < 8 && !entity.empty() && mesh.empty(); ++depth) {
+		const auto [doc, node] = find_entity(entity);
+		if(!doc) return UINT_MAX;
+		mesh = doc->scalar(node, "pdxmesh");
+		entity = doc->scalar(node, "clone");
+	}
+	if(mesh.empty()) return UINT_MAX;
+	const auto [doc, node] = find_binding(mesh);
+	if(!doc) return UINT_MAX;
+	const auto relative = std::filesystem::path(simple_fs::utf8_to_native(doc->scalar(node, "file"))).lexically_normal();
+	const auto token = doc->scalar(node, "scale");
+	const auto scale = token.empty() ? std::optional(1.f) : preview_asset_number(token);
+	if(relative.empty() || relative.has_root_path() || *relative.begin() != L"gfx" || relative.extension() != L".mesh" ||
+			std::find(relative.begin(), relative.end(), std::filesystem::path(L"..")) != relative.end() ||
+			!scale || *scale <= 0.f || *scale > 25.f)
+		return UINT_MAX;
+	const auto path = files.resolve(relative);
+	if(path.empty()) return UINT_MAX;
+	const auto found = std::ranges::find_if(catalog.models, [&](auto const& model) {
+		return model.path == path && model.asset_path == relative && model.scale == *scale && !model.cutout;
+	});
+	const auto index = unsigned(found - catalog.models.begin());
+	if(found == catalog.models.end()) catalog.models.push_back({path, relative, *scale});
+	return index;
+}
 inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercator::eu4::Scenario const& sdk,
 		preview_catalog& catalog) {
 	const auto parse = [&](std::filesystem::path const& path) {
@@ -9,7 +74,9 @@ inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercat
 		return mercator::eu4::script::parse(text);
 	};
 	const auto entities = parse("gfx/entities/buildings.asset");
-	const auto bindings = parse("interface/assets/buildings.gfx");
+	const auto binding_path = files.resolve("interface/assets/buildings.gfx");
+	const auto bindings = mercator::eu4::script::parse(normalize_preview_graphics_paths(read_pdx_asset(binding_path)),
+		mercator::eu4::display_path(binding_path));
 	const auto positions = parse("map/positions.txt");
 	std::vector<std::string> cultures(catalog.countries.size());
 	for(size_t i = 1; i < cultures.size(); ++i) {
@@ -41,46 +108,19 @@ inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercat
 		}
 	}
 
-	struct resolved { std::string entity; unsigned model; };
-	std::vector<resolved> lookups;
-	const auto model_for = [&](std::string const& entity) -> unsigned {
-		for(auto const& lookup : lookups) if(lookup.entity == entity) return lookup.model;
-		unsigned result = UINT_MAX;
-		std::string_view mesh, entity_name = entity;
-		for(unsigned depth = 0; depth < 8 && !entity_name.empty() && mesh.empty(); ++depth) {
-			const auto previous = entity_name;
-			entity_name = {};
-			for(uint32_t node = 1; node < entities.nodes.size(); ++node) {
-				if(entities.nodes[node].key != "entity" || entities.scalar(node, "name") != previous) continue;
-				mesh = entities.scalar(node, "pdxmesh");
-				entity_name = entities.scalar(node, "clone");
-				break;
-			}
-		}
-		for(uint32_t node = 1; !mesh.empty() && node < bindings.nodes.size(); ++node) {
-			if(bindings.nodes[node].key != "pdxmesh" || bindings.scalar(node, "name") != mesh) continue;
-			const auto relative = std::filesystem::path(simple_fs::utf8_to_native(bindings.scalar(node, "file"))).lexically_normal();
-			const auto scale_token = bindings.scalar(node, "scale");
-			float scale = 1.f;
-			if(!scale_token.empty()) {
-				const auto [after, ec] = std::from_chars(scale_token.data(), scale_token.data() + scale_token.size(), scale);
-				if(ec != std::errc{} || after != scale_token.data() + scale_token.size()) break;
-			}
-			if(relative.empty() || relative.has_root_path() || *relative.begin() != L"gfx" || relative.extension() != L".mesh" ||
-					std::find(relative.begin(), relative.end(), std::filesystem::path(L"..")) != relative.end() ||
-					!std::isfinite(scale) || scale <= 0.f || scale > 25.f)
-				break;
-			const auto path = files.resolve(relative);
-			if(path.empty()) break;
-			const auto same = std::find_if(catalog.models.begin(), catalog.models.end(), [&](auto const& descriptor) {
-				return descriptor.path == path && descriptor.scale == scale;
-			});
-			result = unsigned(same - catalog.models.begin());
-			if(same == catalog.models.end()) catalog.models.push_back({path, scale});
-			break;
-		}
-		lookups.push_back({entity, result});
-		return result;
+	std::vector<std::pair<std::string, unsigned>> lookups;
+	const auto model_for = [&](std::string const& entity) {
+		for(auto const& [name, model] : lookups) if(name == entity) return model;
+		const auto find = [](auto const& doc, std::string_view kind, std::string_view name) -> preview_model_definition {
+			for(uint32_t node = 1; node < doc.nodes.size(); ++node)
+				if(doc.nodes[node].key == kind && doc.scalar(node, "name") == name) return {&doc, node};
+			return {};
+		};
+		const auto model = resolve_preview_model(files,
+			[&](auto name) { return find(entities, "entity", name); },
+			[&](auto name) { return find(bindings, "pdxmesh", name); }, entity, catalog);
+		lookups.emplace_back(entity, model);
+		return model;
 	};
 	constexpr std::array<std::string_view, 4> forts{"_fort_15th", "_fort_16th", "_fort_17th", "_fort_18th"};
 	for(auto& site : catalog.sites) {

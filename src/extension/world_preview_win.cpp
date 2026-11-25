@@ -214,7 +214,7 @@ struct preview {
 	preview_lighting lighting;
 	bool perspective_view = false;
 	preview_meshes models;
-	bool show_models = true, country_panel = false, show_vegetation = true;
+	bool show_models = true, country_panel = false, show_vegetation = true, show_ground_objects = true;
 	float terrain_mix = 0.f;
 	bool outlines = true;
 	water_style water;
@@ -1018,14 +1018,16 @@ struct preview {
 		if(outlines || show_rivers) draw_calls += boundaries.draw(pose, limits, camera.pos, camera.zoom, terrain_mix,
 			displacement, relief.subdivisions(), outlines, !diagnostic_mode() && show_rivers, light_terrain && ground_textures[0], stroke,
 			1.f - contour_mix, selected, country);
-		models.clear_foliage_stats();
-		const bool buildings = sites && show_models && camera.zoom >= preview_meshes::minimum_zoom;
+		models.clear_draw_stats();
+		const bool close_models = show_models && camera.zoom >= preview_meshes::minimum_zoom;
+		const bool buildings = sites && close_models;
+		const bool ground_objects = close_models && show_ground_objects && !diagnostic_mode() && !data.catalog.ground_objects.empty();
 		const bool all_foliage = terrain_mix >= .5f;
 		const bool foliage = show_models && show_vegetation && !diagnostic_mode() &&
 			(light_terrain || all_foliage) && !data.catalog.foliage.empty();
-		if(buildings || foliage) {
-			const auto object_bounds = pose.visible_bounds(displacement * relief.peak(), 80.f);
-			const preview_mesh_scene scene{object_bounds, camera.pos, buildings, foliage, all_foliage, finest_foliage,
+		if(buildings || ground_objects || foliage) {
+			const auto object_bounds = pose.visible_bounds(displacement * relief.peak(), ground_objects ? 120.f : 80.f);
+			const preview_mesh_scene scene{object_bounds, camera.pos, buildings, ground_objects, foliage, all_foliage, finest_foliage,
 				use_tree_tint ? tree_tint : 0, use_tree_geography ? drawn_terrain_palette : 0, tree_season,
 				data.catalog.foliage_calendar.column(date), seasonal_mix, winter_amount};
 			draw_calls += models.draw(data.catalog, [&](glm::vec2 uv, int margin) -> std::optional<glm::vec3> {
@@ -1463,6 +1465,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				<< "\nheightmap=" << mercator::eu4::display_path(height_path)
 				<< "\nterrain_atlas=" << mercator::eu4::display_path(data.catalog.asset(L"map/terrain/atlas0.dds"))
 				<< "\nterrain_tiles=" << bool(view.ground_textures[1]) << " relief=" << view.relief.available()
+				<< " ground_objects=" << data.catalog.ground_objects.size()
 				<< "\nms_to_ready=" << std::chrono::duration<double, std::milli>(ready - began).count()
 				<< "\nsun_east=" << view.lighting.sun.x << " sun_up=" << view.lighting.sun.y << " sun_north=" << view.lighting.sun.z << '\n';
 			unsigned checked = 0;
@@ -1541,6 +1544,43 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					}
 				}
 			}
+			if(GetEnvironmentVariableW(L"MERCATOR_GROUND_CAPTURE", nullptr, 0)) {
+				state.map_state.zoom = 45.f;
+				view.captions = view.sites = false;
+				const auto sample = [&](bool enabled) {
+					view.show_ground_objects = enabled;
+					view.draw();
+					std::array<uint8_t, 96 * 96 * 4> pixels{};
+					glReadPixels(view.width / 2 - 48, view.dock() + view.height / 2 - 48, 96, 96, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+					return pixels;
+				};
+				const auto is_mod_mesh = [&](auto const& ground) {
+					const auto relative = data.catalog.models.at(ground.model).path.lexically_relative(data.catalog.root);
+					return relative.empty() || *relative.begin() == L"..";
+				};
+				const bool has_mod_mesh = std::ranges::any_of(data.catalog.ground_objects, is_mod_mesh);
+				auto capture = output;
+				bool verified = false;
+				for(const auto& ground : data.catalog.ground_objects) {
+					if(has_mod_mesh && !is_mod_mesh(ground)) continue;
+					const auto& mesh = data.catalog.models.at(ground.model).path;
+					view.pin_anchor(ground.position, {view.width * .5f, view.height * .5f});
+					const auto plain = sample(false);
+					const auto with_object = sample(true);
+					if(!view.models.ready(ground.model) || plain == with_object ||
+							view.pick(view.width / 2, view.height / 2) != imported->source_to_map.at(ground.original_id)) continue;
+					capture.replace_filename(output.stem().wstring() + L"-ground-on.bmp");
+					view.capture(capture);
+					sample(false);
+					capture.replace_filename(output.stem().wstring() + L"-ground-off.bmp");
+					view.capture(capture);
+					out << "ground_mesh=" << mercator::eu4::display_path(mesh) << " ground_province=" << ground.original_id
+						<< " ground_visible=1\n";
+					verified = true;
+					break;
+				}
+				if(!verified) throw std::runtime_error("No resolved mod-preview landmark reached the framebuffer");
+			}
 			return out && glGetError() == GL_NO_ERROR ? 0 : 1;
 		}
 #endif
@@ -1552,6 +1592,33 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			verify_preview_label_paths();
 			verify_preview_terrain_materials();
 			verify_preview_lighting();
+#ifdef MERCATOR_EU4_PREVIEW
+			{
+				const auto objects = mercator::eu4::script::parse(R"(
+					type = { type = building use_animation = no scale = .5f
+					  object = { name = other hidden_on_start = no position = { 1 .25 3 } rotation = { 0 -90 0 } }
+					  object = { hidden_on_start = yes position = { 1 0 3 } rotation = { 0 0 0 } }
+					  object = { position = { 1 0 } rotation = { 0 0 0 } }
+					  object = { position = { 1 0 3 } rotation = { 1 0 0 } }
+					  object = { position = { 1 nan 3 } rotation = { 0 0 0 } }
+					}
+					type = { type = sky use_animation = yes object = { position = { 1 0 3 } rotation = { 0 0 0 } } }
+					type = { type = frame use_animation = no always_visible = yes object = { position = { 1 0 3 } rotation = { 0 0 0 } } }
+				)");
+				const auto paths = mercator::eu4::script::parse(normalize_preview_graphics_paths(
+					R"(file="gfx\models\\desert.mesh" label="quoted \"text\" # keep")"));
+				if(paths.scalar(0, "file") != "gfx/models//desert.mesh" || paths.scalar(0, "label") != "quoted \"text\" # keep")
+					throw std::runtime_error("Installed mesh path normalization failed");
+				unsigned accepted = 0;
+				for_preview_ground_objects(objects, [&](auto const& item) {
+					if(item.entity != "building" || item.at != glm::vec3(1.f, .25f, 3.f) ||
+							item.scale != .5f || std::abs(item.yaw + 1.5707963f) > .00001f)
+						throw std::runtime_error("Ambient transform or named type failed");
+					++accepted;
+				});
+				if(accepted != 1) throw std::runtime_error("Ambient placement exclusions failed");
+			}
+#endif
 			{
 				preview_seasons calendar;
 				calendar.loaded = true;
@@ -2571,6 +2638,40 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.light_terrain = previous_light;
 				view.show_vegetation = previous_foliage;
 				view.show_snow = view.show_season_light = true;
+
+				const bool prior_sites = view.sites;
+				view.sites = false;
+				view.terrain_mix = 1.f;
+				state.map_state.zoom = 43.f;
+				const auto verify_decoration = [&](std::wstring_view mesh, unsigned original, glm::vec3 location, float scale, float yaw) {
+					const auto it = std::ranges::find_if(data.catalog.ground_objects, [&](auto const& object) {
+						return object.original_id == original && data.catalog.models.at(object.model).path.filename() == mesh;
+					});
+					const glm::vec2 anchor{location.x / sdk.map.width, 1.f - location.z / sdk.map.height};
+					if(it == data.catalog.ground_objects.end() || glm::distance(it->position, anchor) > .000001f ||
+							it->scale != scale || it->lift != location.y || std::abs(it->yaw - yaw) > .00001f)
+						throw std::runtime_error("Stock ambient asset position, scale or yaw did not resolve for province " + std::to_string(original));
+					view.pin_anchor(it->position, {view.width * .5f, view.height * .5f});
+					const auto frame = [&](bool visible) {
+						view.show_ground_objects = visible;
+						view.draw();
+						std::array<uint8_t, 88 * 88 * 4> pixels{};
+						glReadPixels(view.width / 2 - 44, view.dock() + view.height / 2 - 44,
+							88, 88, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+						return pixels;
+					};
+					const auto plain = frame(false);
+					const auto drawn = frame(true);
+					if(!view.models.ready(it->model))
+						throw std::runtime_error("Installed landmark failed to upload: " + view.models.error(it->model));
+					if(!view.models.ground_object_count() || plain == drawn ||
+							view.pick(view.width / 2, view.height / 2) != imported->source_to_map.at(original))
+						throw std::runtime_error("Decoration framebuffer or raster picking failed");
+				};
+				verify_decoration(L"pyramids.mesh", 361, {3288.8f, .1f, 1142.f}, .6f, 0.f);
+				verify_decoration(L"desert_skeleton.mesh", 1801, {3150.f, .1f, 270.f}, .4f, .8726646f);
+				view.terrain_mix = previous_mix;
+				view.sites = prior_sites;
 				view.fit();
 			}
 #endif
@@ -2580,7 +2681,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,nine_forest_regions,tree_tint,tree_geographic_tint,tree_season,tree_lod,unpainted_canopy,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,installed_map_font,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap,territorial_country_labels,seasonal_colormaps,regional_season_light,winter_climate_snow\n" :
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,nine_forest_regions,tree_tint,tree_geographic_tint,tree_season,tree_lod,unpainted_canopy,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,installed_map_font,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap,territorial_country_labels,seasonal_colormaps,regional_season_light,winter_climate_snow,ground_landmark_transforms,ground_landmark_framebuffers\n" :
 				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,curved_border_join,province_outline,country_outline,label_components,wrapped_label_path,visibility,calendar,save_roundtrip,foliage_tiles,foliage_lod,scene_lighting,srgb_transfer,season_timeline,winter_field\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()

@@ -150,3 +150,9 @@ Release MSVC on AMD Radeon RX 9070 GRE. Each warm pair uses the same 19 camera p
 | 2560×1440, before to after | 0.129 to 0.143 ms | 0.152 to 0.163 ms | 0.535 to 0.609 ms | 0.576 to 0.573 ms | 2080 to 2088 ms | 247.3 to 250.5 MiB |
 
 The first paired run at 1440p measured 0.530 to 0.596 ms for political GPU time and 0.559 to 0.586 ms for terrain. At the fixed 1440p Agan camera, January averaged 0.764 ms with snow and 0.679 ms with snow disabled. The same site in July averaged 0.669 ms. Individual modes and runs varied. These spot measurements describe the tested hardware and scene settings. [Seasonal rendering](SEASONAL_RENDERING.md).
+
+## Authored ground objects
+
+Release MSVC on AMD Radeon RX 9070 GRE, with 2560×1440 offscreen capture. Each warmed comparison used 19 camera presets per mode and six draws per preset. Against `d11f9a5`, median GPU time moved from 0.559 to 0.530 ms in political mode and from 0.575 to 0.689 ms in terrain mode. Median CPU submission changed from 0.136 to 0.121 ms in political mode and from 0.150 to 0.156 ms in terrain mode. Startup to ready was 2126 to 2082 ms, with a peak process working set of 248.1 to 251.5 MiB.
+
+The first terrain pair measured 0.574 to 0.606 ms. The standard terrain presets had equal draw counts before and after. In separate fixed-camera measurements, the ground layer added one draw in Cairo and one in Kalahari. Cairo measured 0.459 to 0.585 ms with the layer enabled and Kalahari measured 0.374 to 0.302 ms. These samples include normal GPU timing variability and exclude framebuffer readback and presentation. [Map object compatibility](MODEL_COMPATIBILITY.md).

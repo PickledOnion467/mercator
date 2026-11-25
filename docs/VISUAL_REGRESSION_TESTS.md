@@ -53,6 +53,8 @@ ctest --test-dir build-engine -C Release --output-on-failure -R '^(mercator_gpu_
 
 Set `MERCATOR_SEASON_CAPTURE=1` with `--eu4-map-parity` for four fixed-date Agan views, January snow and lighting toggles, and Inner Kongo controls. The installed test checks the original province IDs and climate classes at the two anchors, then compares the rendered pixels while independently toggling snow and regional light. The synthetic test checks the date timeline and field averaging. [Seasonal rendering](SEASONAL_RENDERING.md).
 
+Set `MERCATOR_GROUND_CAPTURE=1` to capture Cairo and Kalahari with the ground-object layer toggled at the same camera. The installed fixture compares their framebuffers and checks the original province IDs. The mod smoke test can use the same option to verify a mod-supplied geometry and material binding. [Map object compatibility](MODEL_COMPATIBILITY.md).
+
 ## Installed total conversion smoke test
 
 ```powershell

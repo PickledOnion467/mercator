@@ -5,6 +5,7 @@
 #include "eu4_preview_sites.hpp"
 #include "eu4_preview_sprites.hpp"
 #include "eu4_preview_model_definitions.hpp"
+#include "eu4_preview_ambient.hpp"
 #include "eu4_preview_seasons.hpp"
 #include "eu4_preview_foliage.hpp"
 #include "world_preview_static_modes.hpp"
@@ -184,6 +185,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	}
 	build_preview_palettes(files, sdk, new_to_old, colors, catalog);
 	collect_preview_models(files, sdk, catalog);
+	collect_preview_ground_objects(files, map, catalog);
 	collect_preview_foliage(files, map, sdk.owner, catalog);
 	// Find a real owned land pixel near the area-weighted, wrap-aware territory center.
 	struct territory_center {

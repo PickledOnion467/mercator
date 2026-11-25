@@ -61,3 +61,8 @@
 
 - Compared the native November 1444 and January 1492 lobby palettes and inspected the installed colormaps, date windows, regional light and winter severity lists.
 - Added deterministic colormap transitions, seasonal surface lighting with regional profiles, and climate-driven terrain and canopy snow. Added synthetic and local framebuffer checks and fixed-date capture presets. [Seasonal rendering](SEASONAL_RENDERING.md).
+
+## Authored ground objects
+
+- Inspected Cairo and Alexandria in the native lobby and traced positions through ambient type, entity, mesh and texture declarations. Corrected the backslash path interpretation and moved fort height sampling to the displayed anchor.
+- Added depth-tested stationary ground objects in the existing mesh batch and resolved mesh materials through the same directory layers. [Map object compatibility](MODEL_COMPATIBILITY.md).
