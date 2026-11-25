@@ -7,7 +7,7 @@ struct preview_mesh_scene {
 	glm::vec2 center;
 	bool sites, foliage, all_foliage, finest_foliage;
 	GLuint tint, geographic, seasonal;
-	float season_column;
+	float season_column, season_mix, winter_snow;
 };
 
 class preview_meshes {
@@ -197,12 +197,14 @@ void main() {
 		if(use_foliage_tint)
 			texture_color.rgb += .5 * scene_overlay_delta(texture_color.rgb, textureLod(foliage_tint, tint_out, 0.0).rgb);
 		if(use_foliage_geography)
-			texture_color.rgb += .25 * scene_overlay_delta(texture_color.rgb, texture(foliage_geography, geography_uv).rgb);
+			texture_color.rgb += .25 * scene_overlay_delta(texture_color.rgb,
+				seasonal_tint(foliage_geography, geography_uv, dFdx(geography_uv), dFdy(geography_uv)));
 		if(use_foliage_season) {
 			float northern = clamp((.5 - geography_uv.y) * 2.5, 0.0, 1.0);
 			vec2 at = vec2((season_column + .5) / 8.0, tint_out.y);
 			texture_color.rgb += (textureLod(foliage_season, at, 0.0).rgb - .5) * northern;
 		}
+		if(winter_snow > 0.0) texture_color.rgb = snow_foliage(texture_color.rgb, normal, geography_uv);
 	}
 	float gloss = 0.0;
 	if(!foliage && use_specular_map) {
@@ -213,8 +215,10 @@ void main() {
 	frag_color = vec4(clamp(lit + gloss, 0.0, 1.0), 1.0);
 }
 )GLSL";
-		program = ogl::create_program(std::string(preview_camera_glsl) + vertex, std::string(preview_lighting_glsl) + fragment);
+		program = ogl::create_program(std::string(preview_camera_glsl) + vertex,
+			std::string(preview_lighting_glsl) + preview_season_glsl + fragment);
 		lighting.bind(program);
+		configure_preview_season_samplers(program);
 		viewport_loc = glGetUniformLocation(program, "viewport");
 		diffuse_loc = glGetUniformLocation(program, "diffuse");
 		cutout_loc = glGetUniformLocation(program, "alpha_cutout");
@@ -302,6 +306,8 @@ void main() {
 		glUniform1i(geography_enabled_loc, scene.geographic != 0);
 		glUniform1i(season_enabled_loc, scene.seasonal != 0);
 		glUniform1f(column_loc, scene.season_column);
+		glUniform1f(glGetUniformLocation(program, "season_mix"), scene.season_mix);
+		glUniform1f(glGetUniformLocation(program, "winter_snow"), scene.winter_snow);
 		glUniform2fv(glGetUniformLocation(program, "map_size"), 1, &view.size.x);
 		glActiveTexture(GL_TEXTURE0 + material_unit + 3);
 		glBindTexture(GL_TEXTURE_2D, scene.tint);

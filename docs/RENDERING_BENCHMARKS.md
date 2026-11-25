@@ -139,3 +139,14 @@ Release MSVC on AMD Radeon RX 9070 GRE. The previous checkpoint is `a9d48a0`. Ea
 | 2560×1440 repeat, before to after | 0.053 to 0.115 ms | 0.055 to 0.148 ms | 0.537 to 0.617 ms | 0.522 to 0.616 ms | 2064 to 2078 ms | 242.3 to 250.6 MiB |
 
 In the separate 1440p test with the same placement and shader, adaptive levels submitted 72.3% to 81.5% fewer triangles than forcing the finest authored level across nine terrain views. The median reduction was 76.4%. Median GPU time moved from 0.692 to 0.601 ms. In Siberia at zoom 16, 506 instances went from 2,419,740 to 606,180 triangles and from 1.372 to 0.648 ms. The Canadian and Scandinavian fixtures submitted fewer triangles and recorded slightly longer GPU draws. The Siberian political panorama at zoom 6 submitted 2,292 tree instances at 0.611 ms total GPU draw time, compared with 0.412 ms with the canopy hidden. The standard 1440p pair had median draw counts of 9 to 11 for political and 8 to 12.5 for terrain. All launch and capture manifests are retained. [Vegetation rendering](VEGETATION_RENDERING.md).
+
+## Seasonal terrain
+
+Release MSVC on AMD Radeon RX 9070 GRE. Each warm pair uses the same 19 camera presets per mode and averages six GPU query draws per preset. The seasonal comparison is against `adbdebe`. Standard camera presets use 11 November 1444 and exclude readback and display presentation.
+
+| Warm offscreen run | Political CPU submit | Terrain CPU submit | Political GPU | Terrain GPU | Startup to ready | Peak working set |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1920×1080, before to after | 0.128 to 0.125 ms | 0.144 to 0.150 ms | 0.388 to 0.349 ms | 0.377 to 0.378 ms | 2104 to 2077 ms | 237.8 to 241.7 MiB |
+| 2560×1440, before to after | 0.129 to 0.143 ms | 0.152 to 0.163 ms | 0.535 to 0.609 ms | 0.576 to 0.573 ms | 2080 to 2088 ms | 247.3 to 250.5 MiB |
+
+The first paired run at 1440p measured 0.530 to 0.596 ms for political GPU time and 0.559 to 0.586 ms for terrain. At the fixed 1440p Agan camera, January averaged 0.764 ms with snow and 0.679 ms with snow disabled. The same site in July averaged 0.669 ms. Individual modes and runs varied. These spot measurements describe the tested hardware and scene settings. [Seasonal rendering](SEASONAL_RENDERING.md).

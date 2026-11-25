@@ -109,7 +109,7 @@ public:
 			struct texture_binding { char const* uniform; GLint slot; GLenum binding; GLuint handle; };
 			const std::array inputs{
 				texture_binding{"water_color", 3, GL_TEXTURE_BINDING_2D, view.map_layers[1]},
-				texture_binding{"terrain_color", 2, GL_TEXTURE_BINDING_2D, view.map_layers[0]},
+				texture_binding{"terrain_color", 2, GL_TEXTURE_BINDING_2D, view.drawn_terrain_palette},
 				texture_binding{"bathymetry", 10, GL_TEXTURE_BINDING_2D, view.relief.depth_texture()},
 				texture_binding{"waves", 11, GL_TEXTURE_BINDING_2D, view.wave_normal},
 				texture_binding{"wave_noise", 12, GL_TEXTURE_BINDING_2D, view.wave_noise},

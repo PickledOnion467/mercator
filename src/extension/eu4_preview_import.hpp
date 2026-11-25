@@ -5,6 +5,7 @@
 #include "eu4_preview_sites.hpp"
 #include "eu4_preview_sprites.hpp"
 #include "eu4_preview_model_definitions.hpp"
+#include "eu4_preview_seasons.hpp"
 #include "eu4_preview_foliage.hpp"
 #include "world_preview_static_modes.hpp"
 #include "world_preview_label_paths.hpp"
@@ -89,6 +90,14 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	auto& old_to_new = imported->source_to_map;
 	auto& new_to_old = imported->map_to_source;
 	old_to_new.resize(count);
+	const auto winter_path = files.resolve("map/climate.txt");
+	const auto winter = read_preview_winter(mercator::eu4::script::parse(read_pdx_asset(winter_path)), count);
+	const auto season_text = read_pdx_asset(files.resolve("map/seasons.txt"));
+	if(!season_text.empty()) {
+		const auto calendar = mercator::eu4::script::parse(season_text);
+		catalog.seasons = read_preview_seasons(calendar);
+		catalog.foliage_calendar = read_foliage_seasons(calendar);
+	}
 	const auto water = [&](size_t id) { return map.provinces[id].sea || map.provinces[id].lake; };
 	const auto wide = [](std::string_view text) { return simple_fs::utf8_to_native(text); };
 	const auto append = [&](bool is_water) {
@@ -105,6 +114,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			catalog.names.push_back(names[id]);
 			catalog.owners.push_back(owner);
 			catalog.lakes.push_back(geo.lake);
+			catalog.winter_zones.push_back(is_water ? uint8_t(0) : winter[id]);
 			if(!is_water && owner) ++catalog.countries[owner].owned;
 			state.world.province_set_mid_point(p, {float(geo.centroid_x), float(map.height - 1 - geo.centroid_y)});
 			if(owner) state.world.force_create_province_ownership(p, countries[owner]);

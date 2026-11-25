@@ -42,6 +42,8 @@ Each capture also records country-label count and build time in `captures.tsv`. 
 
 The live vanilla inspection and the local menu screenshots provide qualitative references in [the comparison matrix](MAP_PARITY.md). No matched vanilla screenshot set was available.
 
+Set `MERCATOR_SEASON_CAPTURE=1` with `--eu4-map-parity` for four fixed-date Agan views, January snow and lighting toggles, and Inner Kongo controls. The installed test checks the original province IDs and climate classes at the two anchors, then compares the rendered pixels while independently toggling snow and regional light. The synthetic test checks the date timeline and field averaging. [Seasonal rendering](SEASONAL_RENDERING.md).
+
 ## Installed total conversion smoke test
 
 ```powershell

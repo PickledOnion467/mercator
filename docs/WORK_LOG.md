@@ -56,3 +56,8 @@
 
 - Checked the indexed placement bitmap, original tree meshes and live native Siberian canopy. Added a wrapped tile index and selected authored mesh levels by their projected size.
 - Added terrain-aligned clusters, a geographic color overlay and the foliage season table. Isolated mesh texture slots after the live-water regression identified a binding conflict. [Vegetation rendering](VEGETATION_RENDERING.md).
+
+## Seasonal terrain, light and snow
+
+- Compared the native November 1444 and January 1492 lobby palettes and inspected the installed colormaps, date windows, regional light and winter severity lists.
+- Added deterministic colormap transitions, seasonal surface lighting with regional profiles, and climate-driven terrain and canopy snow. Added synthetic and local framebuffer checks and fixed-date capture presets. [Seasonal rendering](SEASONAL_RENDERING.md).

@@ -60,6 +60,7 @@ constexpr auto ocean = rgb(44, 83, 113);
 constexpr auto background = rgb(27, 34, 42);
 } // namespace
 } // namespace extension
+#include "world_preview_seasons.hpp"
 #include "world_preview_vegetation.hpp"
 #include "world_preview_catalog.hpp"
 #include "world_preview_clock.hpp"
@@ -75,6 +76,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_boundaries.hpp"
 #include "world_preview_contours_glsl.hpp"
 #include "world_preview_terrain_glsl.hpp"
+#include "world_preview_season_glsl.hpp"
 #include "world_preview_map_glsl.hpp"
 #include "world_preview_mesh_win.hpp"
 #include "world_preview_texture_tests.hpp"
@@ -217,6 +219,9 @@ struct preview {
 	bool outlines = true;
 	water_style water;
 	std::array<GLuint, 2> map_layers{};
+	std::array<GLuint, 4> seasonal_palettes{};
+	GLuint winter_field = 0, snow_noise = 0, drawn_terrain_palette = 0;
+	bool show_seasons = true, show_snow = true, show_season_light = true;
 	GLuint wave_normal = 0, wave_noise = 0, reflection = 0, tree_tint = 0, tree_season = 0;
 	bool use_tree_tint = true, use_tree_geography = true, finest_foliage = false;
 	float wave_time = 0.f;
@@ -258,6 +263,9 @@ struct preview {
 			glDeleteVertexArrays(1, &marker_vao);
 			glDeleteBuffers(1, &marker_vbo);
 			glDeleteTextures(GLsizei(map_layers.size()), map_layers.data());
+			glDeleteTextures(GLsizei(seasonal_palettes.size()), seasonal_palettes.data());
+			glDeleteTextures(1, &winter_field);
+			glDeleteTextures(1, &snow_noise);
 			glDeleteTextures(1, &wave_normal);
 			glDeleteTextures(1, &wave_noise);
 			glDeleteTextures(1, &reflection);
@@ -613,6 +621,33 @@ struct preview {
 		}
 		return texture;
 	}
+	void load_seasonal_materials() {
+		if(!data.catalog.seasons.loaded) return;
+		constexpr std::array colormaps{L"colormap_winter.dds", L"colormap_spring.dds", L"colormap_summer.dds", L"colormap_autumn.dds"};
+		for(unsigned i = 0; i < colormaps.size(); ++i)
+			if(i != unsigned(preview_season::summer)) seasonal_palettes[i] = load_map_dds(colormaps[i]);
+
+		const auto& raster = state.map_state.map_data;
+		if(!relief.depth_texture() || !ground_textures[0]) return;
+		const auto field = build_preview_winter_field(raster.size_x, raster.size_y, raster.province_id_map,
+			data.catalog.winter_zones, lighting.winter_strength);
+		if(field.pixels.empty()) return;
+		snow_noise = load_map_dds(L"Fogofwar.dds");
+		if(!snow_noise) return;
+		glBindTexture(GL_TEXTURE_2D, snow_noise);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+		glGenTextures(1, &winter_field);
+		glBindTexture(GL_TEXTURE_2D, winter_field);
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, GLsizei(field.width), GLsizei(field.height), 0, GL_RED, GL_UNSIGNED_BYTE, field.pixels.data());
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+		glGenerateMipmap(GL_TEXTURE_2D);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	}
+
 	void read_small_dds(std::filesystem::path const& path, std::vector<unsigned char>& pixels, uint32_t& w, uint32_t& h) {
 		const auto texture = load_preview_dds(path, w, h);
 		if(!texture) return;
@@ -718,8 +753,10 @@ struct preview {
 		// Preview colors are already authored for presentation. Keep attachment conversion explicit.
 		glDisable(GL_FRAMEBUFFER_SRGB);
 		program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + preview_relief_vertex,
-			std::string(preview_lighting_glsl) + preview_terrain_glsl + preview_contours_glsl + preview_map_fragment);
+			std::string(preview_lighting_glsl) + preview_terrain_glsl + preview_season_glsl + preview_contours_glsl + preview_map_fragment);
 		lighting.bind(program);
+		configure_preview_season_samplers(program);
+		glUniform1f(glGetUniformLocation(program, "snow_height_scale"), preview_height_code_scale);
 		glUniform1uiv(glGetUniformLocation(program, "snow_indices[0]"), GLsizei(terrain_classes.snow.size()), terrain_classes.snow.data());
 		glUniform1uiv(glGetUniformLocation(program, "water_indices[0]"), GLsizei(terrain_classes.water.size()), terrain_classes.water.data());
 		auto& raster = state.map_state.map_data;
@@ -800,6 +837,7 @@ struct preview {
 			refresh_government();
 			map_layers[0] = load_map_dds(L"colormap_summer.dds");
 			map_layers[1] = load_map_dds(L"colormap_water.dds");
+			load_seasonal_materials();
 			load_border_material();
 			if(data.catalog.occupations && (occupation_mask = load_map_dds(L"occupation.dds"))) {
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
@@ -926,12 +964,43 @@ struct preview {
 			!diagnostic_mode() && animate_water && wave_normal && wave_noise && relief.depth_texture() && terrain_available());
 		glUniform1f(glGetUniformLocation(program, "coast_height"), float(relief.coast_height()));
 		glUniform1f(glGetUniformLocation(program, "wave_time"), wave_time);
-		constexpr std::array names{"terrain_color", "water_color"};
-		for(unsigned layer = 0; layer < map_layers.size(); ++layer) {
-			glActiveTexture(GL_TEXTURE2 + layer);
-			glBindTexture(GL_TEXTURE_2D, map_layers[layer]);
-			glUniform1i(glGetUniformLocation(program, names[layer]), GLint(2 + layer));
+		const auto date = state.current_date.to_ymd(state.start_date);
+		const auto& seasons = data.catalog.seasons;
+		const bool seasonal = show_seasons && !diagnostic_mode() && seasons.loaded;
+		const auto season = seasonal ? seasons.sample(date) : preview_season_sample{};
+		const float equator = 1.f - lighting.season_equator_y / float(state.map_state.map_data.size_y);
+		const bool seasonal_light = seasonal && show_season_light && light_terrain && equator > 0.f && equator < 1.f;
+		glUniform1f(glGetUniformLocation(program, "season_equator"), seasonal_light ? equator : 0.f);
+		if(seasonal_light) {
+			constexpr std::array<char const*, 3> uniforms{"season_light[0]", "season_light[1]", "season_light[2]"};
+			for(unsigned band = 0; band < uniforms.size(); ++band) {
+				const auto color = glm::mix(seasons.balance[unsigned(season.first)][band],
+					seasons.balance[unsigned(season.second)][band], season.mix);
+				glUniform3f(glGetUniformLocation(program, uniforms[band]), color.r, color.g, color.b);
+			}
 		}
+		const auto layer = [&](preview_season kind) {
+			const auto texture = seasonal_palettes[unsigned(kind)];
+			return texture ? texture : map_layers[0];
+		};
+		drawn_terrain_palette = layer(season.first);
+		const auto second = layer(season.second);
+		const auto seasonal_mix = drawn_terrain_palette != second ? season.mix : 0.f;
+		const auto winter_amount = show_snow && winter_field ? season.snow : 0.f;
+		glUniform1f(glGetUniformLocation(program, "season_mix"), seasonal_mix);
+		glUniform1f(glGetUniformLocation(program, "winter_snow"), winter_amount);
+		glActiveTexture(GL_TEXTURE2);
+		glBindTexture(GL_TEXTURE_2D, drawn_terrain_palette);
+		glUniform1i(glGetUniformLocation(program, "terrain_color"), 2);
+		glActiveTexture(GL_TEXTURE3);
+		glBindTexture(GL_TEXTURE_2D, map_layers[1]);
+		glUniform1i(glGetUniformLocation(program, "water_color"), 3);
+		glActiveTexture(GL_TEXTURE0 + preview_second_season_unit);
+		glBindTexture(GL_TEXTURE_2D, second);
+		glActiveTexture(GL_TEXTURE0 + preview_winter_unit);
+		glBindTexture(GL_TEXTURE_2D, winter_field);
+		glActiveTexture(GL_TEXTURE0 + preview_snow_noise_unit);
+		glBindTexture(GL_TEXTURE_2D, snow_noise);
 		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D, raster.textures[0]);
 		glUniform1i(glGetUniformLocation(program, "province_raster"), 0);
@@ -956,10 +1025,9 @@ struct preview {
 			(light_terrain || all_foliage) && !data.catalog.foliage.empty();
 		if(buildings || foliage) {
 			const auto object_bounds = pose.visible_bounds(displacement * relief.peak(), 80.f);
-			const auto date = state.current_date.to_ymd(state.start_date);
 			const preview_mesh_scene scene{object_bounds, camera.pos, buildings, foliage, all_foliage, finest_foliage,
-				use_tree_tint ? tree_tint : 0, use_tree_geography ? map_layers[0] : 0, tree_season,
-				data.catalog.foliage_calendar.column(date)};
+				use_tree_tint ? tree_tint : 0, use_tree_geography ? drawn_terrain_palette : 0, tree_season,
+				data.catalog.foliage_calendar.column(date), seasonal_mix, winter_amount};
 			draw_calls += models.draw(data.catalog, [&](glm::vec2 uv, int margin) -> std::optional<glm::vec3> {
 				const auto delta = map_displacement(uv, pose);
 				if(glm::any(glm::lessThan(delta, object_bounds[0])) || glm::any(glm::greaterThan(delta, object_bounds[1])))
@@ -1484,6 +1552,33 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			verify_preview_label_paths();
 			verify_preview_terrain_materials();
 			verify_preview_lighting();
+			{
+				preview_seasons calendar;
+				calendar.loaded = true;
+				calendar.windows = {{
+					{preview_day_of_year(12, 1), preview_day_of_year(2, 28)},
+					{preview_day_of_year(4, 1), preview_day_of_year(5, 1)},
+					{preview_day_of_year(6, 1), preview_day_of_year(9, 10)},
+					{preview_day_of_year(10, 10), preview_day_of_year(10, 31)}}};
+				const auto january = calendar.sample({1445, 1, 15});
+				const auto july = calendar.sample({1445, 7, 15});
+				const auto november = calendar.sample({1444, 11, 11});
+				if(january.first != preview_season::winter || january.mix != 0.f || january.snow != 1.f ||
+						july.first != preview_season::summer || july.mix != 0.f || july.snow != 0.f ||
+						november.first != preview_season::autumn || november.second != preview_season::winter ||
+						november.mix <= 0.f || november.mix >= 1.f || november.snow != 0.f ||
+						preview_day_of_year(2, 29) != preview_day_of_year(2, 28) || preview_day_of_year(4, 31) != -1)
+					throw std::runtime_error("Synthetic season interpolation failed");
+				std::array<uint16_t, 32> ids{};
+				for(unsigned row = 0; row < 4; ++row) {
+					std::fill_n(ids.begin() + row * 8, 4, uint16_t(1));
+					std::fill_n(ids.begin() + row * 8 + 4, 2, uint16_t(2));
+				}
+				constexpr std::array<uint8_t, 3> zones{0, 1, 3};
+				const auto field = build_preview_winter_field(8, 4, ids, zones, {0, 90, 145, 255});
+				if(field.width != 2 || field.height != 1 || field.pixels != std::vector<uint8_t>{90, 128})
+					throw std::runtime_error("Synthetic winter field orientation or averaging failed");
+			}
 			{
 				std::vector<preview_foliage> trees{{{.01f, .5f}, 0, 0.f, 1, 3, true}, {{.50f, .5f}, 0, 0.f, 2, 7, true},
 					{{.99f, .5f}, 0, 0.f, 3, 4, true}};
@@ -2428,6 +2523,54 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				}
 				if(curved_cases < 3) throw std::runtime_error("Too few installed country labels followed curved paths");
 				view.captions = false;
+				if(!data.catalog.seasons.loaded || !view.winter_field || !view.snow_noise || view.lighting.season_equator_y != 671.f ||
+						!view.map_layers[0] || !view.seasonal_palettes[0] || !view.seasonal_palettes[1] || !view.seasonal_palettes[3] ||
+						data.catalog.seasons.balance[0][0] != glm::vec3(.8f, .8f, 1.1f))
+					throw std::runtime_error("Installed seasonal textures or lighting settings are missing");
+				const auto saved_date = state.current_date;
+				const auto previous_mix = view.terrain_mix;
+				const bool previous_light = view.light_terrain, previous_foliage = view.show_vegetation;
+				view.light_terrain = true;
+				view.show_vegetation = false;
+				view.terrain_mix = 1.f;
+				state.map_state.zoom = 28.f;
+				const auto patch = [&](sys::year_month_day day, bool snow, bool light) {
+					state.current_date = sys::date(day, state.start_date);
+					view.show_snow = snow;
+					view.show_season_light = light;
+					view.draw();
+					std::array<uint8_t, 4 * 32 * 32> sample{};
+					glReadPixels(view.width / 2 - 16, view.dock() + view.height / 2 - 16,
+						32, 32, GL_RGBA, GL_UNSIGNED_BYTE, sample.data());
+					return sample;
+				};
+				const auto sample_site = [&](glm::vec2 anchor, unsigned original, uint8_t zone) {
+					view.pin_anchor(anchor, {view.width * .5f, view.height * .5f});
+					const auto id = view.pick(view.width / 2, view.height / 2);
+					if(id != imported->source_to_map.at(original) || data.catalog.winter_zones.at(id) != zone)
+						throw std::runtime_error("Seasonal framebuffer anchor picked unexpected geography");
+				};
+				constexpr sys::year_month_day january{1445, 1, 15}, july{1445, 7, 15};
+				sample_site({.72f, .16f}, 2429, 3);
+				const auto cold_winter = patch(january, false, false);
+				const auto cold_snow = patch(january, true, false);
+				const auto cold_light = patch(january, false, true);
+				const auto cold_summer = patch(july, false, false);
+				size_t snow_pixels = 0;
+				for(size_t i = 0; i < cold_snow.size(); i += 4)
+					snow_pixels += int(cold_snow[i]) + cold_snow[i + 1] + cold_snow[i + 2] >
+						int(cold_winter[i]) + cold_winter[i + 1] + cold_winter[i + 2] + 12;
+				if(snow_pixels < 128 || cold_winter == cold_summer || cold_light == cold_winter ||
+						cold_summer != patch(july, true, false))
+					throw std::runtime_error("Installed seasonal material response failed at Agan: " + std::to_string(snow_pixels));
+				sample_site({.534f, .675f}, 1797, 0);
+				if(patch(january, true, false) != patch(january, false, false))
+					throw std::runtime_error("Winter snow leaked into the Inner Kongo control");
+				state.current_date = saved_date;
+				view.terrain_mix = previous_mix;
+				view.light_terrain = previous_light;
+				view.show_vegetation = previous_foliage;
+				view.show_snow = view.show_season_light = true;
 				view.fit();
 			}
 #endif
@@ -2437,8 +2580,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,nine_forest_regions,tree_tint,tree_geographic_tint,tree_season,tree_lod,unpainted_canopy,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,installed_map_font,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap,territorial_country_labels\n" :
-				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,curved_border_join,province_outline,country_outline,label_components,wrapped_label_path,visibility,calendar,save_roundtrip,foliage_tiles,foliage_lod,scene_lighting,srgb_transfer\n")
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,nine_forest_regions,tree_tint,tree_geographic_tint,tree_season,tree_lod,unpainted_canopy,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,installed_map_font,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap,territorial_country_labels,seasonal_colormaps,regional_season_light,winter_climate_snow\n" :
+				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,curved_border_join,province_outline,country_outline,label_components,wrapped_label_path,visibility,calendar,save_roundtrip,foliage_tiles,foliage_lod,scene_lighting,srgb_transfer,season_timeline,winter_field\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()
 				<< "\nms_world_import=" << std::chrono::duration<double, std::milli>(world_ready - began).count() << '\n'

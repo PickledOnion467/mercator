@@ -37,6 +37,7 @@ uniform samplerCube water_reflections;
 uniform bool reflect_water;
 uniform bool water_surface;
 uniform float coast_height;
+uniform float snow_height_scale;
 uniform float wave_time;
 uniform sampler2D world_normal;
 uniform bool world_light;
@@ -66,6 +67,16 @@ int read_id(ivec2 p, ivec2 size) {
 bool is_water(int id) {
 	return first_water > 0 && id >= first_water;
 }
+uniform float season_equator;
+uniform vec3 season_light[3];
+
+vec3 seasonal_light(float y) {
+	if(season_equator <= 0.0) return vec3(1.0);
+	if(y < season_equator)
+		return mix(season_light[0], season_light[1], smoothstep(0.0, season_equator, y));
+	return mix(season_light[1], season_light[2], smoothstep(season_equator, 1.0, y));
+}
+
 vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 	// The stock effect uses two RGB noise normals with different scales and scroll directions.
 	vec2 tile = uv * 300.0;
@@ -82,7 +93,7 @@ vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 	float bed_height = textureGrad(bathymetry, uv, dx, dy).r * 255.0;
 	float shallows = smoothstep(coast_height - 19.0, coast_height - 1.0, bed_height);
 	vec2 offset = normal.xz * (1.6 * shallows) / vec2(size);
-	vec3 seabed = textureGrad(terrain_color, uv - offset, dx, dy).rgb;
+	vec3 seabed = seasonal_tint(terrain_color, uv - offset, dx, dy);
 	vec3 geographic = textureGrad(water_color, uv, dx, dy).rgb;
 	vec3 refraction = mix(geographic, seabed, mix(.34, .76, shallows));
 
@@ -97,7 +108,7 @@ vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 	float diffuse = dot(normal, scene_sun) - scene_sun.y;
 	float sun = scene_highlight(normal, eye, 12.0);
 	float detail = mix(.62, 1.0, smoothstep(1.0, 12.0, zoom));
-	return surface * (1.0 + diffuse * .32 * detail) + sun * .058 * detail;
+	return surface * seasonal_light(uv.y) * (1.0 + diffuse * .32 * detail) + sun * .058 * detail;
 }
 
 ivec2 palette_index(int id) {
@@ -190,7 +201,7 @@ void main() {
 	terrain_surface land = plain_surface(vec4(0.0));
 	vec3 water = vec3(0.0);
 	if((terrain_mix > 0.0 || political_surface) && !all(water_corners)) {
-		vec3 tint = textureGrad(terrain_color, uv, dx, dy).rgb;
+		vec3 tint = seasonal_tint(terrain_color, uv, dx, dy);
 		land = ground_material(uv, dx, dy, size, tint, terrain_lighting);
 	}
 	if(any(water_corners)) {
@@ -200,9 +211,16 @@ void main() {
 	mat2x3 lighting = mat2x3(vec3(1.0), vec3(1.0));
 	if(world_light && !all(water_corners)) {
 		vec3 macro_normal = geographic_normal(textureGrad(world_normal, uv, dx, dy).rgb);
-		lighting[0] = scene_diffuse(macro_normal, map_light);
-		if(terrain_lighting)
-			lighting[1] = scene_diffuse(reorient_terrain_normal(macro_normal, land.normal), map_light);
+		vec3 seasonal = seasonal_light(uv.y);
+		lighting[0] = scene_diffuse(macro_normal, map_light) * seasonal;
+		if(terrain_lighting) {
+			vec3 normal = reorient_terrain_normal(macro_normal, land.normal);
+			if(winter_snow > 0.0) {
+				float altitude = textureGrad(bathymetry, uv, dx, dy).r * (255.0 * snow_height_scale);
+				land.diffuse.rgb = snow_surface(land.diffuse.rgb, normal, uv, dx, dy, vec2(size), altitude);
+			}
+			lighting[1] = scene_diffuse(normal, map_light) * seasonal;
+		}
 	}
 	vec2 repeat = vec2(max(1.0, round(float(size.x) / 8.0)), -float(size.y) / 8.0);
 	mat3x2 stripe = mat3x2(uv * repeat + vec2(-.0625, -repeat.y - .0625), dx * repeat, dy * repeat);

@@ -62,6 +62,8 @@ struct preview_catalog {
 	std::vector<preview_foliage> foliage;
 	preview_foliage_tiles foliage_tiles;
 	preview_foliage_calendar foliage_calendar;
+	preview_seasons seasons;
+	std::vector<uint8_t> winter_zones{0};
 	std::array<std::vector<uint32_t>, unsigned(preview_map_mode::count) - 2> palettes;
 };
 }

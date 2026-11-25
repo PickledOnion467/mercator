@@ -33,13 +33,15 @@ The same native lobby was inspected close to maximum zoom near Pavia, Genoa and 
 
 ## Remaining visual differences
 
-Mercator now has a perspective camera informed by native close-view observations in Lombardy. Exact native field of view, zoom curve and camera settings remain uncertain. Water refraction, river textures, native shadows and fog need matched comparisons. Model attachments, graphical cultures, vegetation density and seasonal transitions need coverage. [Camera and projection](CAMERA_AND_PROJECTION.md).
+Mercator now has a perspective camera informed by native close-view observations in Lombardy. Exact native field of view, zoom curve and camera settings remain uncertain. Water refraction, river textures, native shadows and fog need matched comparisons. Model attachments, graphical cultures, vegetation density and exact native seasonal transitions need coverage. [Camera and projection](CAMERA_AND_PROJECTION.md).
 
 A live 1444 political view showed curved and rotated labels over Scandinavia and the steppe, vertically oriented text in Iberia, and repeated labels on separated land. Mercator now fits scaled glyphs along ownership-derived routes, including narrow mainland Norway and Portugal, and checks each accepted glyph against the province raster. Detached territories compete for one label per country. Exact native spacing, opacity, and repetition remain open. [Country label rendering](COUNTRY_LABEL_RENDERING.md).
 
 A close native observation near Treviso, Friuli and Venezia showed strong contrast between roofs and walls, visible glints on narrow river segments and textured coastal reflections. Mercator now uses an installed light profile for terrain, water, river ribbons, trees and buildings. Native cast shadows, the river surface material and exact presentation color transfer remain open. [Lighting and materials](LIGHTING_AND_MATERIALS.md).
 
 In the native lobby, unpainted Siberia stayed densely forested at both distant and close political zoom, and the distant world view carried broad canopy coverage in Canada and the Amazon. The preview now draws the authored forest mask on unpainted political land and varies original mesh levels by apparent size. A seasonal table and geographic color affect foliage. [Vegetation rendering](VEGETATION_RENDERING.md).
+
+The seasonal preview now blends the four installed colormaps by date, applies regional light profiles and uses the installed winter lists for deterministic snow. The native January 1492 lobby showed a cooler northern band and patchy pale Siberian uplands while the tropics stayed green. The observations use different bookmarks and cameras. Ice, exact color interpolation and dynamic weather remain open. [Seasonal rendering](SEASONAL_RENDERING.md).
 
 ## Total conversion check
 

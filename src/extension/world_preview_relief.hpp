@@ -2,6 +2,8 @@
 
 namespace extension {
 namespace {
+constexpr float preview_height_code_scale = .28f;
+
 class preview_relief {
 	std::vector<float> elevations;
 	float highest = 0.f;
@@ -86,7 +88,7 @@ public:
 			for(unsigned y = 0; y < side; ++y) {
 				const float raw = sample(float(x) / sections, float(y) / sections);
 				auto& current = elevations[size_t(y) * side + x];
-				current = .28f * std::max(0.f, raw - datum);
+				current = preview_height_code_scale * std::max(0.f, raw - datum);
 				if(y) current = std::min(current, elevations[size_t(y - 1) * side + x] + maximum_step);
 			}
 			for(unsigned y = sections; y-- > 0;) {

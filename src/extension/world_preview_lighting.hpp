@@ -20,6 +20,8 @@ struct preview_lighting {
 	// Direction toward the sun in source map coordinates (east, up, north).
 	glm::vec3 sun{2.f / 3.f, 2.f / 3.f, -1.f / 3.f};
 	material map{{1.f, 1.f, 1.f}, 0.f, 1.5f}, objects{{1.f, 1.f, 1.f}, .2f, 1.2f};
+	std::array<uint8_t, 4> winter_strength{0, 90, 145, 255};
+	float season_equator_y = 0.f;
 
 	static preview_lighting from_assets(std::string_view defines, std::string_view constants) {
 		preview_lighting result;
@@ -89,6 +91,11 @@ struct preview_lighting {
 			scalar(constants, "MAP_LIGHT_INTENSITY", 1.5f, 0.f, 8.f)};
 		result.objects = {color("LIGHT_DIFFUSE"), scalar(constants, "AMBIENT", .2f, 0.f, 1.f),
 			scalar(constants, "LIGHT_INTENSITY", 1.2f, 0.f, 8.f)};
+		result.season_equator_y = scalar(defines, "EQUATOR_COORDINATE_Y", 0.f, 0.f, 65535.f);
+		result.winter_strength = {0,
+			uint8_t(scalar(defines, "MILD_WINTER_VALUE", 90.f, 0.f, 255.f)),
+			uint8_t(scalar(defines, "NORMAL_WINTER_VALUE", 145.f, 0.f, 255.f)),
+			uint8_t(scalar(defines, "SEVERE_WINTER_VALUE", 255.f, 0.f, 255.f))};
 		return result;
 	}
 

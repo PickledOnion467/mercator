@@ -4,29 +4,8 @@ namespace extension {
 inline preview_foliage_calendar read_foliage_seasons(mercator::eu4::script::Document const& document) {
 	constexpr std::array<std::string_view, 8> columns{"tree_winter", "tree_winter2", "tree_spring", "tree_spring2",
 		"tree_summer", "tree_summer2", "tree_autumn", "tree_autumn2"};
-	const auto day_of_year = [](std::string_view token) {
-		const auto year_end = token.find('.');
-		if(year_end == token.npos) return -1;
-		token.remove_prefix(year_end + 1);
-		const auto month_end = token.find('.');
-		if(month_end == token.npos) return -1;
-		unsigned month = 0, day = 0;
-		const auto a = std::from_chars(token.data(), token.data() + month_end, month);
-		const auto b = std::from_chars(token.data() + month_end + 1, token.data() + token.size(), day);
-		if(a.ec != std::errc{} || a.ptr != token.data() + month_end || b.ec != std::errc{} || b.ptr != token.data() + token.size())
-			return -1;
-		return preview_foliage_calendar::day_of_year(month, day);
-	};
 	preview_foliage_calendar calendar;
-	for(unsigned i = 0; i < columns.size(); ++i) {
-		const auto sections = document.children(0, columns[i]);
-		if(sections.empty()) return {};
-		const auto node = sections.back();
-		const auto first = day_of_year(document.scalar(node, "start_date")), last = day_of_year(document.scalar(node, "end_date"));
-		if(first < 0 || last < 0) return {};
-		calendar.dates[i] = {first, last};
-	}
-	calendar.loaded = true;
+	calendar.loaded = read_preview_season_windows(document, columns, calendar.dates);
 	return calendar;
 }
 
@@ -90,7 +69,5 @@ inline void collect_preview_foliage(mercator::eu4::DataFiles const& files, merca
 		}
 	}
 	catalog.foliage_tiles.partition(catalog.foliage);
-	const auto seasons = read_pdx_asset(files.resolve("map/seasons.txt"));
-	if(!seasons.empty()) catalog.foliage_calendar = read_foliage_seasons(mercator::eu4::script::parse(seasons));
 }
 }

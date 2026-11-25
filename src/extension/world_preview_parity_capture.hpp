@@ -199,6 +199,44 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 		view.state.current_date = original_date;
 		if(!trees) throw std::runtime_error("Cannot write vegetation capture metrics");
 	}
+	if(GetEnvironmentVariableW(L"MERCATOR_SEASON_CAPTURE", nullptr, 0)) {
+		std::ofstream seasons(directory / "seasons.tsv");
+		if(!seasons) throw std::runtime_error("Cannot open seasonal capture manifest");
+		seasons.imbue(std::locale::classic());
+		seasons << "name\tdate\tfirst_palette\tsecond_palette\tmix\twinter_envelope\tsnow_enabled\tlight_enabled\tcpu_submit_ms\tgpu_ms\n";
+		constexpr std::array<std::string_view, 4> names{"winter", "spring", "summer", "autumn"};
+		const auto original_date = view.state.current_date;
+		view.captions = view.sites = false;
+		view.show_vegetation = view.light_terrain = true;
+		view.terrain = true;
+		view.terrain_mix = 1.f;
+		view.state.map_state.zoom = 16.f;
+		const auto record = [&](wchar_t const* name, sys::year_month_day date, bool snow = true, bool light = true) {
+			view.state.current_date = sys::date(date, view.state.start_date);
+			view.show_snow = snow;
+			view.show_season_light = light;
+			const auto sample = view.data.catalog.seasons.sample(date);
+			const auto [submit, gpu] = times();
+			view.capture(directory / (std::wstring(name) + L".bmp"));
+			seasons << simple_fs::native_to_utf8(name) << '\t' << date.year << '-' << date.month << '-' << date.day << '\t'
+				<< names[unsigned(sample.first)] << '\t' << names[unsigned(sample.second)] << '\t' << sample.mix << '\t'
+				<< sample.snow << '\t' << snow << '\t' << light << '\t' << submit << '\t' << gpu << '\n';
+		};
+		view.state.map_state.pos = {.72f, .16f};
+		record(L"agan-january", {1445, 1, 15});
+		record(L"agan-january-no-snow", {1445, 1, 15}, false);
+		record(L"agan-january-neutral-light", {1445, 1, 15}, true, false);
+		record(L"agan-april", {1445, 4, 15});
+		record(L"agan-july", {1445, 7, 15});
+		record(L"agan-october", {1445, 10, 20});
+		view.state.map_state.pos = {.534f, .675f};
+		record(L"inner-kongo-january", {1445, 1, 15});
+		record(L"inner-kongo-january-no-snow", {1445, 1, 15}, false);
+		record(L"inner-kongo-july", {1445, 7, 15});
+		view.state.current_date = original_date;
+		view.show_snow = view.show_season_light = true;
+		if(!seasons) throw std::runtime_error("Cannot write seasonal capture manifest");
+	}
 	glDeleteQueries(1, &timer);
 	PROCESS_MEMORY_COUNTERS memory{};
 	K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));

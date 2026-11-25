@@ -46,20 +46,12 @@ struct preview_foliage_tiles {
 };
 
 struct preview_foliage_calendar {
-	struct transition { int first = 0, last = 0; };
-	std::array<transition, 8> dates{};
+	std::array<preview_season_window, 8> dates{};
 	bool loaded = false;
-
-	static int day_of_year(unsigned month, unsigned day) {
-		constexpr std::array<int, 13> starts{0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365};
-		if(month < 1 || month > 12 || day < 1 || day > unsigned(starts[month] - starts[month - 1]) + (month == 2 ? 1u : 0u))
-			return -1;
-		return starts[month - 1] + std::min(int(day), starts[month] - starts[month - 1]) - 1;
-	}
 
 	float column(sys::year_month_day date) const {
 		if(!loaded) return 0.f;
-		const int at = day_of_year(date.month, date.day);
+		const int at = preview_day_of_year(date.month, date.day);
 		if(at < 0) return 0.f;
 		int closest = 366;
 		float column = 0.f;
