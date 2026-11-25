@@ -80,6 +80,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_season_glsl.hpp"
 #include "world_preview_map_glsl.hpp"
 #include "world_preview_refraction.hpp"
+#include "world_preview_scene_restore.hpp"
 #include "world_preview_surface_probe.hpp"
 #include "world_preview_mesh_win.hpp"
 #include "world_preview_texture_tests.hpp"
@@ -230,6 +231,8 @@ struct preview {
 	float wave_time = 0.f;
 	bool show_rivers = true, animate_water = true, use_water_refraction = false;
 	preview_water_refraction refraction;
+	preview_scene_restore scene_restore;
+	preview_restore_mode restore_mode = preview_restore_mode::off;
 	bool study_water = false;
 	int water_study_operation = 0;
 	preview_map_mode map_mode = preview_map_mode::political;
@@ -282,6 +285,7 @@ struct preview {
 			glDeleteTextures(1, &wave_noise);
 			glDeleteTextures(1, &reflection);
 			refraction.release();
+			scene_restore.release();
 			glDeleteTextures(1, &tree_tint);
 			glDeleteTextures(1, &tree_season);
 			glDeleteTextures(1, &palette);
@@ -1162,7 +1166,10 @@ struct preview {
 		const bool seasonal = show_seasons && !diagnostic_mode() && seasons.loaded;
 		const auto season = seasonal ? seasons.sample(date) : preview_season_sample{};
 		const float equator = 1.f - lighting.season_equator_y / float(state.map_state.map_data.size_y);
-		const bool seasonal_light = seasonal && show_season_light && light_terrain && equator > 0.f && equator < 1.f;
+		const bool restore_scene = !probing && !diagnostic_mode() && restore_mode != preview_restore_mode::off;
+		const bool restore_profiles = restore_scene && restore_mode == preview_restore_mode::seasonal;
+		const bool scene_profiles = seasonal && show_season_light && equator > 0.f && equator < 1.f;
+		const bool seasonal_light = scene_profiles && light_terrain && !restore_profiles;
 		glUniform1f(glGetUniformLocation(active_program, "season_equator"), seasonal_light ? equator : 0.f);
 		if(seasonal_light) {
 			constexpr std::array<char const*, 3> uniforms{"season_light[0]", "season_light[1]", "season_light[2]"};
@@ -1261,6 +1268,10 @@ struct preview {
 			}, pose, scene);
 		}
 		glDisable(GL_DEPTH_TEST);
+		if(restore_scene) {
+			scene_restore.draw(pose, dock(), camera.pos.y, equator, seasons, season, restore_profiles && scene_profiles);
+			++draw_calls;
+		}
 		if((markers || sites) && marker_program) draw_markers(pose);
 		if(captions && (!diagnostic_mode() || map_mode == preview_map_mode::countries)) {
 			draw_calls += labels.draw(data.catalog, [&](glm::vec2 at) { return screen(at.x, at.y, pose); },
@@ -1628,6 +1639,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		view.use_water_refraction = GetEnvironmentVariableW(L"MERCATOR_WATER_REFRACTION", refraction_setting, 2) == 1 &&
 			refraction_setting[0] == L'1';
 		view.study_water = parity && GetEnvironmentVariableW(L"MERCATOR_WATER_STUDY", nullptr, 0) > 1;
+		wchar_t restore_setting[2]{};
+		if(eu4 && GetEnvironmentVariableW(L"MERCATOR_SCENE_RESTORE", restore_setting, 2) == 1 && restore_setting[0] == L'1')
+			view.restore_mode = preview_restore_mode::seasonal;
 		if(eu4 && !verify) view.water = preview_water_style();
 		wchar_t* configured_data = nullptr;
 		size_t configured_size = 0;

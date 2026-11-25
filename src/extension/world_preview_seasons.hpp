@@ -21,7 +21,7 @@ struct preview_season_sample {
 
 struct preview_seasons {
 	std::array<preview_season_window, 4> windows{};
-	std::array<std::array<glm::vec3, 3>, 4> balance{};
+	std::array<std::array<glm::vec3, 3>, 4> balance{}, hsv{};
 	bool loaded = false;
 
 	preview_season_sample sample(sys::year_month_day date) const {

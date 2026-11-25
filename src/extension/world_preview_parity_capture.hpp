@@ -445,6 +445,12 @@ void capture_reference_views(Preview& view, imported_eu4 const& imported,
 	if(!cameras || !residuals || glGetError() != GL_NO_ERROR) throw std::runtime_error("Reference capture failed");
 }
 
+// Map coordinates used in the matching Black Sea studies.
+constexpr std::array preview_water_study_sites{
+	std::pair{L"crimea-shore", glm::vec2(3366.f, 641.f)},
+	std::pair{L"black-sea", glm::vec2(3390.f, 674.f)}
+};
+
 template<class Preview>
 void capture_water_study(Preview& view, std::filesystem::path const& directory) {
 	constexpr std::array names{
@@ -455,11 +461,6 @@ void capture_water_study(Preview& view, std::filesystem::path const& directory) 
 	};
 	const auto& map = view.state.map_state.map_data;
 	const glm::vec2 size(float(map.size_x), float(map.size_y));
-	// Historical map coordinates for the separate shore and offshore samples.
-	const std::array sites{
-		std::pair{L"crimea-shore", glm::vec2(3366.f, 641.f)},
-		std::pair{L"black-sea", glm::vec2(3390.f, 674.f)}
-	};
 	view.state.map_state.zoom = preview_camera::closest_zoom;
 	view.selected = 0;
 	view.captions = view.sites = view.markers = false;
@@ -473,7 +474,7 @@ void capture_water_study(Preview& view, std::filesystem::path const& directory) 
 	manifest.imbue(std::locale::classic());
 	manifest << "view\toperation\tu\tv\tzoom\twidth\theight\twave_seconds\tgpu_ms\n";
 	const preview_frame_timer timer;
-	for(const auto& [name, center] : sites) {
+	for(const auto& [name, center] : preview_water_study_sites) {
 		view.pin_anchor(center / size, {view.width * .5f, view.height * .5f});
 		const auto pose = view.state.map_state.pos;
 		const auto folder = directory / name;
@@ -506,6 +507,36 @@ void capture_water_study(Preview& view, std::filesystem::path const& directory) 
 }
 
 template<class Preview>
+void capture_restore_study(Preview& view, std::filesystem::path const& directory) {
+	const auto& map = view.state.map_state.map_data;
+	const glm::vec2 size(float(map.size_x), float(map.size_y));
+	view.state.map_state.zoom = preview_camera::closest_zoom;
+	view.captions = view.sites = view.markers = view.outlines = view.show_rivers = false;
+	view.clock.pause(true);
+	view.set_visual_time(std::chrono::milliseconds(800));
+	std::ofstream manifest(directory / "restore.tsv");
+	manifest.imbue(std::locale::classic());
+	manifest << "view\tmode\twidth\theight\tcpu_ms\tgpu_ms\tdraw_calls\n";
+	const preview_frame_timer timer;
+	constexpr std::array modes{
+		std::pair{L"ordinary", preview_restore_mode::off},
+		std::pair{L"levels", preview_restore_mode::levels},
+		std::pair{L"seasonal", preview_restore_mode::seasonal}
+	};
+	for(const auto& [site, center] : preview_water_study_sites) {
+		view.pin_anchor(center / size, {view.width * .5f, view.height * .5f});
+		for(const auto& [name, mode] : modes) {
+			view.restore_mode = mode;
+			const auto [cpu, gpu] = timer.measure(view);
+			view.capture(directory / (std::wstring(site) + L"-" + name + L".bmp"));
+			manifest << simple_fs::native_to_utf8(site) << '\t' << simple_fs::native_to_utf8(name)
+				<< '\t' << view.width << '\t' << view.height << '\t' << cpu << '\t' << gpu << '\t' << view.draw_calls << '\n';
+		}
+	}
+	if(!manifest || glGetError() != GL_NO_ERROR) throw std::runtime_error("Scene restore capture failed");
+}
+
+template<class Preview>
 void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesystem::path const& directory,
 		std::chrono::steady_clock::duration import_time, std::chrono::steady_clock::duration init_time) {
 	parity_framebuffer target_buffer;
@@ -513,6 +544,10 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 	std::filesystem::create_directories(directory);
 	if(view.study_water) {
 		capture_water_study(view, directory);
+		return;
+	}
+	if(GetEnvironmentVariableW(L"MERCATOR_RESTORE_STUDY", nullptr, 0) > 1) {
+		capture_restore_study(view, directory);
 		return;
 	}
 	wchar_t* input = nullptr;

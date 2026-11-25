@@ -74,3 +74,5 @@ python -B .\tools\probe_eu4_glsl.py "D:\SteamLibrary\steamapps\common\Europa Uni
 ```
 
 The proof uses stock map dimensions, logical padding of 1 and loose GLSL uniforms. It establishes compiler and stage-interface feasibility. It verifies the unlit fragment's shadow comparison with controlled data. Actual ocean, lake and terrain draws still require their full host state, including the uniform packing, vertex streams, stage-specific resources, render targets and color compositor. The probe does not run from the Mercator preview or alter its shaders.
+
+Both installed scene restore variants also compile and link through the probe. The integrated preview has an independent opt-in scene restore pass with measured coastal tradeoffs. [Scene restore experiments](SCENE_RESTORE.md).

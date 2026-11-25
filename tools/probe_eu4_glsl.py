@@ -1,4 +1,4 @@
-"""Assemble five local EU4 effects in memory for a Windows OpenGL diagnostic."""
+"""Assemble selected local EU4 effects in memory for a Windows OpenGL diagnostic."""
 import argparse
 from pathlib import Path
 import re
@@ -115,6 +115,8 @@ def main():
         ("pdxwater.shader", "water", ()),
         ("pdxwater.shader", "PdxLake", ()),
         ("pdxmap.shader", "underwater", ()),
+        ("restorescene.shader", "Restore", ()),
+        ("restorescene.shader", "RestoreBloom", ()),
         ("pdxmap.shader", "terrain", ("TERRAIN_SHADER", "COLOR_SHADER")),
         ("pdxmap.shader", "terrain", ("TERRAIN_SHADER", "COLOR_SHADER", "USE_VERTEX_TEXTURE")),
     )

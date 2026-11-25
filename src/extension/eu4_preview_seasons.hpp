@@ -32,29 +32,36 @@ bool read_preview_season_windows(mercator::eu4::script::Document const& document
 
 inline preview_seasons read_preview_seasons(mercator::eu4::script::Document const& doc) {
 	constexpr std::array<std::string_view, 4> seasons{"winter", "spring", "summer", "autumn"};
-	constexpr std::array<std::string_view, 3> bands{"colorbalance_north", "colorbalance_center", "colorbalance_south"};
+	constexpr std::array<std::string_view, 3> balances{"colorbalance_north", "colorbalance_center", "colorbalance_south"};
+	constexpr std::array<std::string_view, 3> shifts{"hsv_north", "hsv_center", "hsv_south"};
 	preview_seasons calendar;
 	calendar.loaded = read_preview_season_windows(doc, seasons, calendar.windows);
 	for(auto& colors : calendar.balance) colors.fill(glm::vec3(1.f));
+	for(auto& colors : calendar.hsv) colors.fill(glm::vec3(0.f, 1.f, 1.f));
 	if(!calendar.loaded) return calendar;
 
 	for(unsigned i = 0; i < seasons.size(); ++i) {
 		const auto blocks = doc.children(0, seasons[i]);
-		for(unsigned band = 0; band < bands.size(); ++band) {
-			const auto matches = doc.children(blocks.back(), bands[band]);
-			if(matches.empty()) continue;
-			const auto channels = doc.children(matches.back());
-			if(channels.size() != 3) continue;
-			glm::vec3 color(1.f);
-			bool valid = true;
-			for(unsigned channel = 0; channel < channels.size(); ++channel) {
-				const auto& token = doc.nodes[channels[channel]].value;
-				const auto [end, error] = std::from_chars(token.data(), token.data() + token.size(), color[channel]);
-				valid = valid && error == std::errc{} && end == token.data() + token.size() &&
-					color[channel] >= 0.f && color[channel] <= 4.f;
+		const auto read_bands = [&](auto const& bands, auto& output, bool hue_shift) {
+			for(unsigned band = 0; band < bands.size(); ++band) {
+				const auto matches = doc.children(blocks.back(), bands[band]);
+				if(matches.empty()) continue;
+				const auto channels = doc.children(matches.back());
+				if(channels.size() != 3) continue;
+				glm::vec3 color(0.f);
+				bool valid = true;
+				for(unsigned channel = 0; channel < channels.size(); ++channel) {
+					const auto& token = doc.nodes[channels[channel]].value;
+					const auto [end, error] = std::from_chars(token.data(), token.data() + token.size(), color[channel]);
+					const bool hue = hue_shift && channel == 0;
+					valid = valid && error == std::errc{} && end == token.data() + token.size() &&
+						color[channel] >= (hue ? -6.f : 0.f) && color[channel] <= (hue ? 6.f : 4.f);
+				}
+				if(valid) output[band] = color;
 			}
-			if(valid) calendar.balance[i][band] = color;
-		}
+		};
+		read_bands(balances, calendar.balance[i], false);
+		read_bands(shifts, calendar.hsv[i], true);
 	}
 	return calendar;
 }

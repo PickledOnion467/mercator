@@ -37,3 +37,5 @@ Remove-Item Env:MERCATOR_WATER_STUDY,Env:MERCATOR_PARITY_SIZE
 The study substitutes individual material inputs at a fixed 0.8-second phase, repeats the baseline, then records both versions as the wave clock advances. `water-study.tsv` records poses, time and GPU duration. The ordinary GLSL variant omits study controls. The optional CTest `mercator_gpu_water_surface` tests the two compositions and verifies that motion strengthens on a fixed close-zoom view. The live GPU test checks independent wall-clock animation while the calendar is paused, including a maximum-zoom Pacific view.
 
 [Installed shader and host-binding audit](EU4_SHADER_AUDIT.md).
+
+[Scene restore comparisons](SCENE_RESTORE.md) measure how the final color transform changes close and distant water.
