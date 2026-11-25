@@ -44,7 +44,7 @@ void main() {
 			data = vec3(curved, straight, 0.0);
 			break;
 		}
-		default: {
+		case 12: {
 			int upper[4] = int[4](1, 2, 2, 1);
 			int lower[4] = int[4](1, 2, 1, 1);
 			float a = contour_distance(ivec2(1, 0), ivec2(8), vec2(.51, 1.0), 0, 2, upper, 1.0);
@@ -53,11 +53,15 @@ void main() {
 			data = vec3(a, b, crossing);
 			break;
 		}
+		default:
+			data = ground_material(vec2(.25), vec2(.5, 0.0), vec2(0.0, .5), ivec2(2), plain, false).diffuse.rgb;
+			break;
 	}
 	color = vec4(data, 1.0);
 }
 )GLSL";
-	const auto program = ogl::create_program(vertex, std::string(preview_lighting_glsl) + preview_terrain_glsl +
+	const auto program = ogl::create_program(vertex, std::string("#define MERCATOR_TERRAIN_SOURCE_LOD\n") +
+		preview_lighting_glsl + preview_terrain_glsl +
 		preview_contours_glsl + fragment);
 	std::array<GLuint, 3> textures{};
 	glGenTextures(GLsizei(textures.size()), textures.data());
@@ -92,13 +96,13 @@ void main() {
 
 	constexpr float political_green_luminance = .715160f + .072169f * .30f;
 	constexpr float political_blended_luminance = (.212671f + .072169f * 11.f) / 12.f;
-	constexpr std::array<glm::vec3, 13> expected{{
+	constexpr std::array<glm::vec3, 14> expected{{
 		{1.f, 0.f, 0.f}, {0.f, 1.f, 0.f}, {1.f / 12.f, 0.f, 11.f / 12.f},
 		{.408248f, .816497f, -.408248f}, {.3f, .6f, .8f}, {1.f, 1.f, 0.f},
 		{.7f, .7f, .7f}, {.3f, .6f, .8f}, {1.f, 0.f, 0.f},
 		(glm::vec3(.8f, .2f, .4f) * .45f + glm::vec3(political_green_luminance * .40f)) * .75f,
 		glm::vec3(political_blended_luminance),
-		{-.04146f, 0.f, 0.f}, {-.00949f, -.00950f, 0.f}
+		{-.04146f, 0.f, 0.f}, {-.00949f, -.00950f, 0.f}, {1.f, 1.f, 0.f}
 	}};
 	glActiveTexture(GL_TEXTURE3);
 	glBindTexture(GL_TEXTURE_2D, textures[2]);
@@ -115,6 +119,8 @@ void main() {
 	glUniform1i(glGetUniformLocation(program, "terrain_index"), 0);
 	glUniform1i(glGetUniformLocation(program, "diffuse_tiles"), 1);
 	glUniform1i(glGetUniformLocation(program, "normal_tiles"), 2);
+	glUniform1i(glGetUniformLocation(program, "terrain_tiles_enabled"), 1);
+	glUniform1i(glGetUniformLocation(program, "terrain_max_mip"), 1);
 	glUniform1ui(glGetUniformLocation(program, "snow_indices[0]"), 1u << 21);
 	glUniform1ui(glGetUniformLocation(program, "water_indices[0]"), 1u << 7);
 	glViewport(0, 0, GLsizei(expected.size()), 1);

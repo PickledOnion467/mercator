@@ -28,6 +28,17 @@ The 3440×1440 fitted lobby views have landmark residuals of 0.81 pixels RMS in 
 
 These captures give a quantitative target for matching the water inputs before scene restore. Preserve the native levels curve while evaluating the color target and the effect of full native water coverage at these locations. [Experimental refraction](WATER_REFRACTION.md).
 
+### Fitted political map
+
+The 11 November 1444 vanilla lobby reference and Mercator captures use the same 3440×1440 framing. The table covers only pixels inside Mercator's painted-land mask with at least 250 of 255 coverage in two predetermined crops. Errors are mean absolute differences in 8-bit RGB components of the final image, including any labels, lines, terrain and shadows within the crop. Coastline landmark registration residuals were 1.66 pixels RMS in East Asia and 0.81 in the Caribbean. The same pixels were compared before and after enabling seasonal scene restore.
+
+| Crop | Painted land pixels | Default mean error | Seasonal restore mean error |
+| --- | ---: | ---: | ---: |
+| East Asia | 129,286 | 27.930 | 24.871 |
+| Caribbean | 1,076 | 26.935 | 22.631 |
+
+The captures hold water refraction off and preserve the political coverage mask. Seasonal restore reduces the painted-land color gap in these views. The remaining error includes color and display differences, and the separate water brightness tradeoff still applies. An equivalent comparison at native terrain mode and across more camera scales is pending. [Atlas level comparison](TERRAIN_RENDERING.md#vanilla-atlas-level-comparison).
+
 ## Validation and cost
 
 - All 38 default 1920×1080 comparison frames were byte-identical to checkpoint `e7bc3c6`. Combined options preserved the raw coastline and province raster captures and all 50 CPU/GPU province picks in the two fitted views.

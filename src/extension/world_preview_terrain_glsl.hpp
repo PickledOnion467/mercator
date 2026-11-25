@@ -79,9 +79,16 @@ terrain_surface ground_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size, vec3 tint
 	// Use the map aspect for roughly square repeats, with an integral horizontal count at the wrap.
 	vec2 repeats = vec2(max(1.0, round(128.0 * float(size.x) / float(size.y))), 128.0);
 	vec2 texels_per_tile = vec2(textureSize(diffuse_tiles, 0)) * 0.25;
+#ifdef MERCATOR_TERRAIN_SOURCE_LOD
+	vec2 atlas_x = dx * repeats * texels_per_tile;
+	vec2 atlas_y = dy * repeats * texels_per_tile;
+	float level = 0.5 * log2(max(0.000001, max(dot(atlas_x, atlas_x), dot(atlas_y, atlas_y))));
+	const float strength = 1.0;
+#else
 	vec2 footprint = (abs(dx) + abs(dy)) * repeats * texels_per_tile;
 	float level = log2(max(0.001, max(footprint.x, footprint.y)));
 	float strength = 1.0 - smoothstep(float(terrain_max_mip) + 0.5, float(terrain_max_mip) + 1.5, level);
+#endif
 	if(strength <= 0.0) return plain_surface(vec4(tint, 1.0));
 	int mip = int(clamp(floor(level - 0.5), 0.0, float(terrain_max_mip)));
 	vec2 at = uv * vec2(size) - 0.5;

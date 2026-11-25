@@ -217,7 +217,7 @@ struct preview {
 	preview_boundaries boundaries;
 	std::array<GLuint, 4> ground_textures{};
 	GLint terrain_max_mip = 0;
-	bool raised_terrain = true, light_terrain = true, detail_terrain = true;
+	bool raised_terrain = true, light_terrain = true, detail_terrain = true, terrain_source_lod = false;
 	preview_camera_profile camera_settings;
 	std::optional<preview_camera> reference_camera;
 	preview_lighting lighting;
@@ -806,6 +806,7 @@ struct preview {
 		program = ogl::create_program(study_define + preview_camera_glsl + relief_glsl + preview_relief_vertex,
 			std::string(use_water_refraction ? "#define MERCATOR_WATER_REFRACTION\n" : "") + study_define +
 			(refraction.source_shading ? "#define MERCATOR_SEA_COVERAGE\n#define MERCATOR_SOURCE_WAVE_NORMAL\n" : "") +
+			(terrain_source_lod ? "#define MERCATOR_TERRAIN_SOURCE_LOD\n" : "") +
 			preview_lighting_glsl + preview_terrain_glsl + preview_season_glsl + preview_contours_glsl +
 			preview_sea_opacity_glsl + preview_map_fragment);
 		lighting.bind(program);
@@ -1012,6 +1013,7 @@ struct preview {
 		}
 		surface_program = ogl::create_program(std::string("#version 400\n") + preview_camera_glsl + relief_glsl + preview_relief_vertex,
 			std::string("#version 400\n#define MERCATOR_SURFACE_PROBE\n") +
+			(terrain_source_lod ? "#define MERCATOR_TERRAIN_SOURCE_LOD\n" : "") +
 			(refraction.source_shading ? "#define MERCATOR_SOURCE_WAVE_NORMAL\n" : "") + preview_lighting_glsl + preview_terrain_glsl + preview_season_glsl +
 			preview_contours_glsl + preview_sea_opacity_glsl + preview_map_fragment + preview_surface_probe_main);
 		if(!surface_program) throw std::runtime_error("Cannot compile the map surface probe shader");
@@ -1713,6 +1715,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		view.use_river_material = eu4 && !modded && GetEnvironmentVariableW(L"MERCATOR_RIVER_MATERIAL", river_setting, 2) == 1 &&
 			river_setting[0] == L'1';
 		view.seamless_water_reflections = modded;
+		wchar_t atlas_lod[2]{};
+		view.terrain_source_lod = eu4 && !modded && GetEnvironmentVariableW(L"MERCATOR_TERRAIN_ATLAS_SOURCE_LOD", atlas_lod, 2) == 1 &&
+			atlas_lod[0] == L'1';
 		if(modded) view.water_clock_rate = preview_legacy_wave_clock_rate;
 		view.study_water = parity && (GetEnvironmentVariableW(L"MERCATOR_WATER_STUDY", nullptr, 0) > 1 ||
 			GetEnvironmentVariableW(L"MERCATOR_WAVE_CLOCK_STUDY", nullptr, 0) > 1 ||
