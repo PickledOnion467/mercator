@@ -42,6 +42,15 @@ Each capture also records country-label count and build time in `captures.tsv`. 
 
 The live vanilla inspection and the local menu screenshots provide qualitative references in [the comparison matrix](MAP_PARITY.md). No matched vanilla screenshot set was available.
 
+## Pinned SDK tests in the Visual Studio build
+
+The engine's generated SDK subproject uses the same MSVC runtime for its library, tools and test executables. The normal Alice target still builds just the library. From a Visual Studio developer prompt, build the SDK test targets and run them with the preview tests.
+
+```powershell
+msbuild build-engine/mercator-eu4-sdk/MercatorEU4SDK.slnx '/t:map_tests;script_tests;history_tests;data_files_tests' /p:Configuration=Release /p:Platform=x64
+ctest --test-dir build-engine -C Release --output-on-failure -R '^(mercator_gpu_.*|launcher_tests|map_tests|script_tests|history_tests|data_files_tests)$'
+```
+
 Set `MERCATOR_SEASON_CAPTURE=1` with `--eu4-map-parity` for four fixed-date Agan views, January snow and lighting toggles, and Inner Kongo controls. The installed test checks the original province IDs and climate classes at the two anchors, then compares the rendered pixels while independently toggling snow and regional light. The synthetic test checks the date timeline and field averaging. [Seasonal rendering](SEASONAL_RENDERING.md).
 
 ## Installed total conversion smoke test
