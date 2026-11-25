@@ -5,12 +5,13 @@ namespace extension {
 namespace {
 enum : int {
 	country_combo = 201, use_owner, fit_map, fullscreen_map, show_capitals, toggle_clock, slower_clock, faster_clock,
-	save_preview, load_preview
+	save_preview, load_preview, toggle_sites, toggle_map_mode
 };
 
 struct preview_controls {
 	HWND combo = nullptr, owner = nullptr, fit = nullptr, fullscreen = nullptr, markers = nullptr, flag = nullptr;
 	HWND play = nullptr, slower = nullptr, faster = nullptr, save = nullptr, load = nullptr;
+	HWND sites = nullptr, map_mode = nullptr;
 	HFONT font = nullptr;
 	HBITMAP flag_bitmap = nullptr;
 	UINT dpi = 96;
@@ -38,7 +39,10 @@ struct preview_controls {
 		faster = make(L"BUTTON", L"Faster", BS_PUSHBUTTON | WS_TABSTOP, faster_clock);
 		save = make(L"BUTTON", L"Save preview", BS_PUSHBUTTON | WS_TABSTOP, save_preview);
 		load = make(L"BUTTON", L"Load preview", BS_PUSHBUTTON | WS_TABSTOP, load_preview);
-		if(!combo || !owner || !fit || !fullscreen || !markers || !flag || !play || !slower || !faster || !save || !load)
+		sites = make(L"BUTTON", L"Sites", BS_AUTOCHECKBOX | WS_TABSTOP, toggle_sites);
+		map_mode = make(L"BUTTON", L"Terrain", BS_PUSHBUTTON | WS_TABSTOP, toggle_map_mode);
+		if(!combo || !owner || !fit || !fullscreen || !markers || !flag || !play || !slower || !faster || !save || !load ||
+				!sites || !map_mode)
 			throw std::runtime_error("Cannot create preview controls");
 		SendMessageW(combo, CB_INITSTORAGE, WPARAM(catalog.countries.size()), LPARAM(catalog.countries.size() * 64));
 		for(unsigned i = 1; i < catalog.countries.size(); ++i) {
@@ -57,7 +61,7 @@ struct preview_controls {
 		const auto next = CreateFontW(-scale(15), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
 			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
 		if(!next) return;
-		for(auto handle : {panel, combo, owner, fit, fullscreen, markers, play, slower, faster, save, load})
+		for(auto handle : {panel, combo, owner, fit, fullscreen, markers, play, slower, faster, save, load, sites, map_mode})
 			if(handle) SendMessageW(handle, WM_SETFONT, reinterpret_cast<WPARAM>(next), TRUE);
 		if(font) DeleteObject(font);
 		font = next;
@@ -70,7 +74,7 @@ struct preview_controls {
 			MoveWindow(panel, left, top, inner, scale(62), TRUE);
 			return;
 		}
-		const auto total = inner - scale(388);
+		const auto total = inner - scale(488);
 		const auto combo_width = std::max(scale(110), std::min(scale(300), total));
 		MoveWindow(combo, left, top, combo_width, scale(270), TRUE);
 		int x = left + combo_width + scale(8);
@@ -81,10 +85,11 @@ struct preview_controls {
 		MoveWindow(fullscreen, x, top, scale(98), scale(27), TRUE);
 		x += scale(104);
 		MoveWindow(markers, x, top, scale(84), scale(27), TRUE);
+		MoveWindow(map_mode, x + scale(91), top, scale(94), scale(27), TRUE);
 		MoveWindow(flag, left, top + scale(38), scale(62), scale(62), TRUE);
 		MoveWindow(panel, left + scale(72), top + scale(36), std::max(1, inner - scale(72)), scale(125), TRUE);
 		int calendar_x = left;
-		for(const auto& [control, logical] : {std::pair{play, 125}, {slower, 68}, {faster, 68}, {save, 105}, {load, 105}}) {
+		for(const auto& [control, logical] : {std::pair{play, 125}, {slower, 68}, {faster, 68}, {save, 105}, {load, 105}, {sites, 70}}) {
 			MoveWindow(control, calendar_x, top + scale(166), scale(logical), scale(27), TRUE);
 			calendar_x += scale(logical + 7);
 		}

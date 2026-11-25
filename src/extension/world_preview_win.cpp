@@ -156,7 +156,8 @@ uniform vec2 pixel_size;
 uniform float diameter;
 void main() {
 	vec2 corner = vec2(gl_VertexID % 2, gl_VertexID / 2);
-	gl_Position = vec4(point.xy + (corner - 0.5) * (diameter + 4.0 * point.z) * pixel_size, 0.0, 1.0);
+	float size = point.z < 2.0 ? diameter + 4.0 * point.z : diameter - 1.0;
+	gl_Position = vec4(point.xy + (corner - 0.5) * size * pixel_size, 0.0, 1.0);
 	marker_uv = corner;
 	emphasized = point.z;
 }
@@ -166,9 +167,15 @@ in float emphasized;
 in vec2 marker_uv;
 out vec4 frag_color;
 void main() {
-	float edge = length(marker_uv - vec2(0.5));
+	vec2 delta = abs(marker_uv - vec2(0.5));
+	float edge = length(delta);
+	if(emphasized == 3.0) edge = delta.x + delta.y;
+	if(emphasized == 4.0) edge = max(delta.x, delta.y);
 	if(edge > 0.49) discard;
-	vec3 fill = mix(vec3(0.96, 0.94, 0.84), vec3(1.0, 0.74, 0.26), emphasized);
+	vec3 fill = mix(vec3(0.96, 0.94, 0.84), vec3(1.0, 0.74, 0.26), min(emphasized, 1.0));
+	if(emphasized == 2.0) fill = vec3(0.83, 0.82, 0.70);
+	if(emphasized == 3.0) fill = vec3(0.20, 0.82, 0.96);
+	if(emphasized == 4.0) fill = vec3(0.96, 0.46, 0.24);
 	frag_color = vec4(edge > 0.33 ? vec3(0.11,0.13,0.16) : fill, 1.0);
 }
 )GLSL";
@@ -182,7 +189,7 @@ struct preview {
 	std::vector<glm::vec3> marker_points;
 	unsigned country = 0;
 	bool markers = false, fullscreen = false, terrain = false, captions = false;
-	bool captions_loaded = false;
+	bool captions_loaded = false, sites = false;
 	preview_labels labels;
 	std::array<GLuint, 3> map_layers{};
 	preview_clock clock;
@@ -235,6 +242,9 @@ struct preview {
 			text += L" | F11: fullscreen";
 			if(map_layers[2]) text += terrain ? L" | M: political" : L" | M: terrain";
 			if(captions_loaded) text += L" | N: country names";
+			if(sites) text += state.map_state.zoom < 6.f ? L" | Zoom in to see sites" : L" | Sites: city, port, fort";
+			SetWindowTextW(controls.map_mode, terrain ? L"Political" : L"Terrain");
+			EnableWindow(controls.map_mode, map_layers[2] != 0);
 			text += L"\r\n" + (country ? L"Selected country: " + entry.label + L" | " + std::to_wstring(entry.owned) + L" owned land provinces"
 				: L"Choose a country or select the owner of a province.");
 			if(entry.capital && !data.catalog.names[entry.capital].empty())
@@ -342,6 +352,11 @@ struct preview {
 	}
 	void update_calendar(preview_clock::duration delta) {
 		if(clock.update(delta, [&]() { return advance_module_day(state); })) update_label();
+	}
+	void switch_map_mode() {
+		if(!map_layers[2]) return;
+		terrain = !terrain;
+		update_label();
 	}
 	void use_calendar() {
 		clock.pause(clock.running);
@@ -462,7 +477,7 @@ struct preview {
 			glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), nullptr);
 			glEnableVertexAttribArray(0);
 			glVertexAttribDivisor(0, 1);
-			marker_points.reserve(data.catalog.countries.size());
+			marker_points.reserve(data.catalog.countries.size() + data.catalog.sites.size());
 			captions_loaded = labels.initialize(data.catalog);
 			if(river_pixels) {
 				map_layers[0] = load_map_dds(L"colormap_summer.dds");
@@ -518,19 +533,27 @@ struct preview {
 			glDrawElements(GL_TRIANGLE_STRIP, GLsizei(raster.map_indices.size() - 1), GL_UNSIGNED_SHORT, nullptr);
 		}
 		glDisable(GL_PRIMITIVE_RESTART);
-		if(markers && marker_program) draw_markers();
+		if((markers || sites) && marker_program) draw_markers();
 		if(captions) labels.draw(data.catalog, [&](glm::vec2 at) { return screen(at.x, at.y); },
 			width, height, controls.scale(14), camera.zoom, country);
 	}
 	void draw_markers() {
 		marker_points.clear();
-		for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
-			const auto& entry = data.catalog.countries[id];
-			if(!entry.capital) continue;
-			const auto p = screen(entry.position.x, entry.position.y);
-			if(p.x < 0 || p.x >= width || p.y < 0 || p.y >= height) continue;
-			marker_points.emplace_back(2.f * (p.x + .5f) / width - 1.f,
-				1.f - 2.f * (p.y + .5f) / height, id == country ? 1.f : 0.f);
+		const auto add = [&](glm::vec2 pos, float type, int dy) {
+			auto p = screen(pos.x, pos.y);
+			p.y += dy;
+			if(p.x < 0 || p.x >= width || p.y < 0 || p.y >= height) return;
+			marker_points.emplace_back(2.f * (p.x + .5f) / width - 1.f, 1.f - 2.f * (p.y + .5f) / height, type);
+		};
+		if(sites && state.map_state.zoom >= 6.f) {
+			for(auto const& site : data.catalog.sites)
+				add(site.position, float(site.type), site.type == preview_site_type::fort ? -controls.scale(10) : 0);
+		}
+		if(markers) {
+			for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
+				const auto& entry = data.catalog.countries[id];
+				if(entry.capital) add(entry.position, id == country ? 1.f : 0.f, 0);
+			}
 		}
 		glUseProgram(marker_program);
 		glUniform1f(glGetUniformLocation(marker_program, "diameter"), float(controls.scale(8)));
@@ -593,7 +616,8 @@ struct preview {
 		const RECT extent{0, 0, width, dock()};
 		FillRect(dc, &extent, GetSysColorBrush(COLOR_WINDOW));
 		for(const auto handle : {controls.combo, controls.owner, controls.fit, controls.fullscreen, controls.markers,
-				controls.flag, panel, controls.play, controls.slower, controls.faster, controls.save, controls.load}) {
+				controls.flag, panel, controls.play, controls.slower, controls.faster, controls.save, controls.load,
+				controls.sites, controls.map_mode}) {
 			RECT bounds{};
 			GetWindowRect(handle, &bounds);
 			MapWindowPoints(HWND_DESKTOP, hwnd, reinterpret_cast<POINT*>(&bounds), 2);
@@ -649,6 +673,12 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		case use_owner: view->choose_country(view->data.catalog.owners.at(view->selected)); SetFocus(hwnd); return 0;
 		case fit_map: view->fit(); SetFocus(hwnd); return 0;
 		case fullscreen_map: view->toggle_fullscreen(); SetFocus(hwnd); return 0;
+		case toggle_sites:
+			view->sites = SendMessageW(view->controls.sites, BM_GETCHECK, 0, 0) == BST_CHECKED;
+			view->update_label();
+			SetFocus(hwnd);
+			return 0;
+		case toggle_map_mode: view->switch_map_mode(); SetFocus(hwnd); return 0;
 		case toggle_clock: view->use_calendar(); SetFocus(hwnd); return 0;
 		case slower_clock: view->change_speed(-1); SetFocus(hwnd); return 0;
 		case faster_clock: view->change_speed(1); SetFocus(hwnd); return 0;
@@ -677,6 +707,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		return 0;
 	case WM_MOUSEWHEEL:
 		view->zoom(std::pow(1.18f, float(GET_WHEEL_DELTA_WPARAM(key)) / WHEEL_DELTA));
+		if(view->sites) view->update_label();
 		return 0;
 	case WM_KEYDOWN:
 		switch(key) {
@@ -695,9 +726,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		case VK_OEM_MINUS: case VK_SUBTRACT: if(!view->data.synthetic) view->change_speed(-1); break;
 		case VK_OEM_PLUS: case VK_ADD: if(!view->data.synthetic) view->change_speed(1); break;
 		case 'N': if(view->captions_loaded) view->captions = !view->captions; break;
-		case 'M':
-			if(view->map_layers[2]) { view->terrain = !view->terrain; view->update_label(); }
-			break;
+		case 'M': view->switch_map_mode(); break;
 		case 'S': if(view->data.synthetic) view->remember(); else view->save_preview_state(); break;
 		case 'L': if(view->data.synthetic) view->restore(); else view->load_preview_state(); break;
 		}
@@ -917,7 +946,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					GetClientRect(view.hwnd, &client);
 					for(HWND control : {view.controls.combo, view.controls.owner, view.controls.fit,
 							view.controls.fullscreen, view.controls.markers, view.controls.flag, view.controls.play,
-							view.controls.slower, view.controls.faster, view.controls.save, view.controls.load, view.panel}) {
+							view.controls.slower, view.controls.faster, view.controls.save, view.controls.load,
+							view.controls.sites, view.controls.map_mode, view.panel}) {
 						RECT bounds{};
 						GetWindowRect(control, &bounds);
 						MapWindowPoints(HWND_DESKTOP, view.hwnd, reinterpret_cast<POINT*>(&bounds), 2);
@@ -974,7 +1004,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				SendMessageW(view.hwnd, WM_KEYDOWN, 'N', 0);
 				view.markers = false;
 				view.selected = 0;
-				SendMessageW(view.hwnd, WM_KEYDOWN, 'M', 0);
+				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(toggle_map_mode, BN_CLICKED), 0);
 				if(!view.terrain) throw std::runtime_error("Installed EU4 terrain textures could not be enabled");
 				view.draw();
 				std::array<unsigned char, 4> terrain_pixel{};
@@ -986,6 +1016,36 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.capture(interaction_output);
 				SendMessageW(view.hwnd, WM_KEYDOWN, 'M', 0);
 				if(view.terrain) throw std::runtime_error("EU4 political map did not restore");
+
+				const auto find_site = [&](unsigned id, preview_site_type type) {
+					const auto it = std::find_if(data.catalog.sites.begin(), data.catalog.sites.end(),
+						[&](auto const& site) { return site.original_id == id && site.type == type; });
+					if(it == data.catalog.sites.end())
+						throw std::runtime_error("EU4 historical site missing for province " + std::to_string(id));
+					return it->position;
+				};
+				find_site(1, preview_site_type::city);
+				find_site(1, preview_site_type::port);
+				const auto genoa_fort = find_site(101, preview_site_type::fort);
+				using mercator::eu4::script::parse;
+				if(historical_fort_level(parse("fort_15th=yes 1451.1.1={ fort_15th=yes } 1444.11.11={ fort_15th=no }"), 14441111) ||
+						historical_fort_level(parse("1444.11.11={ fort_15th=yes } 1444.10.11={ fort_15th=no }"), 14441111) != 1)
+					throw std::runtime_error("EU4 fort history date order failed");
+				state.map_state.pos = genoa_fort;
+				state.map_state.zoom = 11.f;
+				SendMessageW(view.controls.sites, BM_SETCHECK, BST_CHECKED, 0);
+				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(toggle_sites, BN_CLICKED), 0);
+				view.draw();
+				const auto fort = view.screen(genoa_fort.x, genoa_fort.y);
+				std::array<unsigned char, 4> fort_pixel{};
+				glReadPixels(fort.x, view.dock() + view.height - 1 - fort.y + view.controls.scale(10),
+					1, 1, GL_RGBA, GL_UNSIGNED_BYTE, fort_pixel.data());
+				if(fort_pixel[0] < 235 || fort_pixel[1] < 100 || fort_pixel[1] > 130 || fort_pixel[2] > 70)
+					throw std::runtime_error("EU4 fort marker was not drawn at Genoa");
+				interaction_output.replace_filename(output.stem().wstring() + L"-sites.bmp");
+				view.capture(interaction_output);
+				SendMessageW(view.controls.sites, BM_SETCHECK, BST_UNCHECKED, 0);
+				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(toggle_sites, BN_CLICKED), 0);
 				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(fit_map, BN_CLICKED), reinterpret_cast<LPARAM>(view.controls.fit));
 				if(camera.pos != glm::vec2(.5f) || camera.zoom != view.fit_zoom())
 					throw std::runtime_error("EU4 fit-map control did not restore the world view");
@@ -1023,7 +1083,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_mode,country_labels,calendar,preview_save\n" :
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_mode,country_labels,calendar,preview_save,city_port_fort\n" :
 				"passed=dimensions,orientation,colors,pan,zoom,picking,calendar,save_roundtrip\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()

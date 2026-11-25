@@ -3,8 +3,7 @@
 
 namespace extension {
 // Narrow presentation adapter. The pinned SDK has no province-name table.
-inline std::vector<std::wstring> read_province_names(std::filesystem::path const& root, size_t count) {
-	const mercator::eu4::DataFiles files(root);
+inline std::vector<std::wstring> read_province_names(mercator::eu4::DataFiles const& files, size_t count) {
 	auto paths = files.list("localisation", ".yml");
 	const auto overrides = files.list("localisation/replace", ".yml");
 	paths.insert(paths.end(), overrides.begin(), overrides.end());

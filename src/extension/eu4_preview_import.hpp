@@ -1,6 +1,7 @@
 #pragma once
 #include "mercator/eu4/scenario.hpp"
 #include "eu4_preview_localization.hpp"
+#include "eu4_preview_sites.hpp"
 
 namespace extension {
 // The SDK owns historical and geographic attributes indexed by original ID.
@@ -15,7 +16,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		std::vector<uint32_t>& colors, std::vector<std::wstring>& details, preview_catalog& catalog) {
 	auto imported = std::make_unique<imported_eu4>();
 	auto& sdk = imported->snapshot;
-	sdk = mercator::eu4::load_scenario(directory, 14441111);
+	const mercator::eu4::DataFiles files(directory);
+	sdk = mercator::eu4::load_scenario(files, 14441111);
 	const auto& map = sdk.map;
 	const auto count = map.provinces.size();
 	if(!map.width || !map.height || uint64_t(map.width) * map.height != map.pixels.size() ||
@@ -43,7 +45,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 
 	catalog.root = directory;
 	catalog.countries.resize(sdk.countries.size());
-	const auto names = read_province_names(directory, count);
+	const auto names = read_province_names(files, count);
+	read_preview_sites(files, sdk, catalog);
 	std::vector<dcon::nation_id> countries(sdk.countries.size());
 	for(size_t i = 1; i < countries.size(); ++i) {
 		const auto nation = state.world.create_nation();
