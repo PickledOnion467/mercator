@@ -1,0 +1,128 @@
+#pragma once
+#include "mercator/eu4/scenario.hpp"
+
+namespace extension {
+// The SDK owns historical and geographic attributes indexed by original ID.
+// Only the raster is moved to Alice and remapped to compact IDs in place.
+struct imported_eu4 {
+	mercator::eu4::Scenario snapshot;
+	std::vector<uint16_t> source_to_map;
+	std::vector<uint16_t> map_to_source{0};
+};
+
+inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesystem::path const& directory,
+		std::vector<uint32_t>& colors, std::vector<std::wstring>& details) {
+	auto imported = std::make_unique<imported_eu4>();
+	auto& sdk = imported->snapshot;
+	sdk = mercator::eu4::load_scenario(directory, 14441111);
+	const auto& map = sdk.map;
+	const auto count = map.provinces.size();
+	if(!map.width || !map.height || uint64_t(map.width) * map.height != map.pixels.size() ||
+			count > size_t(UINT16_MAX) + 1 || sdk.owner.size() != count || sdk.provinces.size() != count ||
+			sdk.countries.empty() || sdk.countries.size() > UINT16_MAX || !sdk.unresolved_owner_tags.empty())
+		throw std::runtime_error("Invalid EU4 snapshot dimensions, IDs or unresolved owners");
+
+	const auto validate_graph = [&](mercator::eu4::Graph const& graph) {
+		if(graph.offsets.size() != count + 1 || graph.offsets.front() != 0 ||
+				graph.offsets.back() != graph.edges.size() || !std::is_sorted(graph.offsets.begin(), graph.offsets.end()))
+			throw std::runtime_error("Invalid SDK adjacency offsets");
+		for(const auto& edge : graph.edges)
+			if(!edge.to || edge.to >= count || edge.through >= count)
+				throw std::runtime_error("Invalid SDK adjacency province ID");
+	};
+	validate_graph(map.geometry);
+	validate_graph(map.traversable);
+	for(auto id : map.pixels)
+		if(id >= count || (id && !map.provinces[id].pixel_count))
+			throw std::runtime_error("Invalid SDK raster ID");
+
+	const auto& geography = sdk.geography;
+	if(geography.terrain_indices.size() != map.pixels.size() || geography.river_indices.size() != map.pixels.size())
+		throw std::runtime_error("Invalid SDK terrain or river raster dimensions");
+
+	std::vector<dcon::nation_id> countries(sdk.countries.size());
+	for(size_t i = 1; i < countries.size(); ++i) {
+		const auto nation = state.world.create_nation();
+		countries[i] = nation;
+		const auto& color = sdk.countries[i].color;
+		state.world.nation_set_color(nation, rgb(color[0], color[1], color[2]));
+	}
+	auto& old_to_new = imported->source_to_map;
+	auto& new_to_old = imported->map_to_source;
+	old_to_new.resize(count);
+	const auto water = [&](size_t id) { return map.provinces[id].sea || map.provinces[id].lake; };
+	const auto wide = [](std::string_view text) { return simple_fs::utf8_to_native(text); };
+	const auto append = [&](bool is_water) {
+		for(size_t id = 1; id < count; ++id) {
+			const auto& geo = map.provinces[id];
+			if(!geo.pixel_count || water(id) != is_water) continue;
+			const auto owner = sdk.owner.at(id);
+			if(owner >= countries.size()) throw std::runtime_error("Invalid SDK province owner");
+			const auto p = state.world.create_province();
+			const auto map_id = province::to_map_id(p);
+			if(!map_id || map_id != new_to_old.size()) throw std::runtime_error("Engine province allocation overflow");
+			old_to_new[id] = map_id;
+			new_to_old.push_back(uint16_t(id));
+			state.world.province_set_mid_point(p, {float(geo.centroid_x), float(map.height - 1 - geo.centroid_y)});
+			if(owner) state.world.force_create_province_ownership(p, countries[owner]);
+			const auto& source = sdk.provinces[id];
+			const auto& country = sdk.countries[owner];
+			const auto& terrain = geography.terrains.at(geography.terrain.at(id));
+			const auto& area = geography.areas.at(geography.area.at(id));
+			const auto& region = geography.regions.at(geography.region.at(id));
+			colors.push_back(geo.lake ? rgb(105,153,180) : geo.sea ? ocean :
+				geo.wasteland ? rgb(105,104,100) : owner ? state.world.nation_get_color(countries[owner]) : rgb(190,184,167));
+			auto owner_label = owner ? wide(country.name) + L" (" + wide(country.tag) + L")" : L"No owner";
+			details.push_back(L"Province " + std::to_wstring(id) + L" | " + owner_label +
+				L" | " + (is_water ? (geo.lake ? L"lake" : L"sea") : geo.wasteland ? L"impassable land" : L"land") +
+				L" | " + wide(terrain) + L" | " + wide(area) + L" / " + wide(region) +
+				L"\r\nCulture " + wide(source.culture) + L" | Religion " + wide(source.religion) +
+				L" | Development " + std::to_wstring(source.base_tax) + L"/" +
+				std::to_wstring(source.base_production) + L"/" + std::to_wstring(source.base_manpower) +
+				L" | Trade good " + wide(source.trade_goods));
+		}
+	};
+	append(false);
+	const auto sea_boundary = new_to_old.size();
+	append(true);
+	if(sea_boundary < new_to_old.size())
+		state.province_definitions.first_sea_province = province::from_map_id(uint16_t(sea_boundary));
+
+	for(size_t i = 1; i < countries.size(); ++i) {
+		const auto capital = sdk.countries[i].capital;
+		if(capital && capital < count && old_to_new[capital])
+			state.world.nation_set_capital(countries[i], province::from_map_id(old_to_new[capital]));
+	}
+	// Import geometry only. Flags describe boundaries, not movement permissions.
+	for(size_t id = 1; id < count; ++id) if(old_to_new[id]) {
+		const auto p = province::from_map_id(old_to_new[id]);
+		for(auto edge = map.geometry.begin(uint16_t(id)); edge != map.geometry.end(uint16_t(id)); ++edge) {
+			const auto other = edge->to;
+			if(other <= id || !old_to_new[other]) continue;
+			const auto q = province::from_map_id(old_to_new[other]);
+			const auto adjacency = state.world.try_create_province_adjacency(p, q);
+			uint8_t flags = 0;
+			if(water(id) != water(other)) {
+				flags |= province::border::coastal_bit;
+				state.world.province_set_is_coast(water(id) ? q : p, true);
+			}
+			if(map.provinces[id].wasteland || map.provinces[other].wasteland)
+				flags |= province::border::impassible_bit;
+			if(sdk.owner[id] != sdk.owner[other]) flags |= province::border::national_bit;
+			state.world.province_adjacency_set_type(adjacency, flags);
+		}
+	}
+
+	auto& raster = state.map_state.map_data;
+	raster.size_x = map.width;
+	raster.size_y = map.height;
+	raster.province_id_map = std::move(sdk.map.pixels);
+	for(auto& id : raster.province_id_map) id = old_to_new[id];
+	const auto date = sdk.date;
+	sys::year_month_day first{int32_t(date / 10000), uint16_t(date / 100 % 100), uint16_t(date % 100)};
+	state.start_date = sys::absolute_time_point(first);
+	state.end_date = state.start_date + 1;
+	state.current_date = sys::date(first, state.start_date);
+	return imported;
+}
+}

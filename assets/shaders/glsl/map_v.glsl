@@ -44,7 +44,7 @@ vec4 flat_coords() {
 	return vec4(
 		(2. * world_pos.x - 1.f) * zoom / aspect_ratio * map_size.x / map_size.y,
 		(2. * world_pos.y - 1.f) * zoom,
-		abs(world_pos.x - 0.5) * 2.1f,
+		external_flat ? 0.0f : abs(world_pos.x - 0.5) * 2.1f,
 		1.0);
 }
 

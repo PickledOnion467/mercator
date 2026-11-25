@@ -604,7 +604,53 @@ endif()
 set_target_properties(Alice PROPERTIES OUTPUT_NAME Mercator)
 if(WIN32)
 	target_sources(Alice PRIVATE src/extension/world_preview_win.cpp)
+	if(MSVC)
+		# Preview and SDK own exception-safe resource lifetimes unlike the unity simulation target.
+		set_source_files_properties(src/extension/world_preview_win.cpp PROPERTIES COMPILE_OPTIONS /EHsc SKIP_PRECOMPILE_HEADERS ON)
+	endif()
 endif()
+set(MERCATOR_EU4_SDK "" CACHE PATH "Detached checkout of the pinned independent EU4 SDK")
+if(MERCATOR_EU4_SDK)
+	if(NOT WIN32)
+		message(FATAL_ERROR "The EU4 preview entry point is currently Windows-only")
+	endif()
+	find_package(Git REQUIRED)
+	set(MERCATOR_EU4_REVISION cfcdf6b97646281e1ef9b719b9faccc657c8a4c5)
+	file(TO_CMAKE_PATH "${MERCATOR_EU4_SDK}" _sdk_dir)
+	execute_process(COMMAND "${GIT_EXECUTABLE}" -c "safe.directory=${_sdk_dir}" -C "${_sdk_dir}" rev-parse HEAD
+		RESULT_VARIABLE _sdk_code OUTPUT_VARIABLE _sdk_revision OUTPUT_STRIP_TRAILING_WHITESPACE)
+	execute_process(COMMAND "${GIT_EXECUTABLE}" --no-optional-locks -c "safe.directory=${_sdk_dir}" -C "${_sdk_dir}" status --porcelain --untracked-files=no
+		RESULT_VARIABLE _sdk_status_code OUTPUT_VARIABLE _sdk_status OUTPUT_STRIP_TRAILING_WHITESPACE)
+	if(NOT _sdk_code EQUAL 0 OR NOT _sdk_status_code EQUAL 0 OR
+			NOT _sdk_revision STREQUAL MERCATOR_EU4_REVISION OR _sdk_status)
+		message(FATAL_ERROR "Use a clean checkout of the Mercator EU4 SDK at ${MERCATOR_EU4_REVISION}")
+	endif()
+	add_subdirectory("${_sdk_dir}" mercator-eu4-sdk EXCLUDE_FROM_ALL)
+	if(MSVC)
+		set_property(TARGET mercator_eu4 PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+		target_compile_options(mercator_eu4 PRIVATE /EHsc)
+	endif()
+	target_link_libraries(Alice PRIVATE mercator_eu4)
+	set_source_files_properties(src/extension/world_preview_win.cpp PROPERTIES COMPILE_DEFINITIONS MERCATOR_EU4_PREVIEW=1)
+endif()
+
+option(MERCATOR_GPU_TESTS "Run isolated Windows OpenGL smoke tests" OFF)
+set(MERCATOR_EU4_TEST_DATA "" CACHE PATH "Vanilla EU4 installation for the optional GPU test")
+if(WIN32 AND BUILD_TESTING AND MERCATOR_GPU_TESTS)
+	set(_gpu_dir "${CMAKE_CURRENT_BINARY_DIR}/preview-test")
+	file(MAKE_DIRECTORY "${_gpu_dir}")
+	add_test(NAME mercator_gpu_synthetic COMMAND $<TARGET_FILE:Alice> --synthetic-map
+		"${CMAKE_CURRENT_SOURCE_DIR}" "${_gpu_dir}/synthetic.bmp")
+	set_tests_properties(mercator_gpu_synthetic PROPERTIES TIMEOUT 60
+		ENVIRONMENT "ALICE_NO_DIALOGS=1;MERCATOR_DATA_DIR=${_gpu_dir};TEMP=${_gpu_dir};TMP=${_gpu_dir}")
+	if(MERCATOR_EU4_SDK AND MERCATOR_EU4_TEST_DATA)
+		add_test(NAME mercator_gpu_eu4 COMMAND $<TARGET_FILE:Alice> --eu4-map
+			"${CMAKE_CURRENT_SOURCE_DIR}" "${MERCATOR_EU4_TEST_DATA}" "${_gpu_dir}/eu4.bmp")
+		set_tests_properties(mercator_gpu_eu4 PROPERTIES TIMEOUT 60
+			ENVIRONMENT "ALICE_NO_DIALOGS=1;MERCATOR_DATA_DIR=${_gpu_dir};TEMP=${_gpu_dir};TMP=${_gpu_dir}")
+	endif()
+endif()
+
 set_target_properties(AliceIncremental PROPERTIES OUTPUT_NAME MercatorIncremental)
 if(WIN32)
 	set_target_properties(launch_alice PROPERTIES OUTPUT_NAME launch_mercator)

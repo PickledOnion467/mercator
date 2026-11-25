@@ -12,4 +12,20 @@ This opt-in path reuses Alice's WGL wrapper, tessellated land mesh, map vertex s
 
 The Windows Release smoke passed on OpenGL 4.6, AMD Radeon RX 9070 GRE. The first run initialized in 192 ms, averaged 0.167 ms per synchronized draw, and peaked at 192 MB process working set. This is an isolated map workload.
 
-Use an isolated TEMP and MERCATOR_DATA_DIR. No launcher, scenario files, audio, multiplayer or Victoria II simulation run in preview mode.
+Use an isolated TEMP and MERCATOR_DATA_DIR. The preview mode does not start the launcher, audio, multiplayer or Victoria II simulation.
+
+## EU4 snapshot
+
+The integration branch uses the independent SDK at cfcdf6b97646281e1ef9b719b9faccc657c8a4c5. Clone or export a separate Git checkout and detach it at that revision. CMake requires an exact revision with clean tracked files. The original working SDK tree is not a build dependency.
+
+    cmake -S . -B build-engine -DMERCATOR_EU4_SDK=<path-to-pinned-checkout>
+    cmake --build build-engine --config Release --target Alice
+    Mercator.exe --eu4-map ENGINE_ASSET_ROOT EU4_INSTALLATION [CAPTURE.bmp]
+
+Leave MERCATOR_EU4_SDK empty for an engine-only build. Both preview modes share the map rendering backend. The EU4 mode shows the historical date and pauses the world. Picking shows the original province ID, country name and tag, culture, religion, three development values, goods, terrain, area and region. The pinned SDK does not expose province display names.
+
+For the two GPU CTest checks configure MERCATOR_GPU_TESTS=ON and, for EU4, set MERCATOR_EU4_TEST_DATA to the vanilla installation. Run:
+
+    ctest --test-dir build-engine -C Release -R "^mercator_gpu_" --output-on-failure
+
+The tests use a hidden WGL window and read actual pixels from the back buffer. The EU4 check verifies the resolution, absence of unmapped pixels, the original-to-compact ID crosswalk, political colors at five capital positions, the date in the selection panel, and an ocean sample. Inspect the visible preview manually to confirm mouse, keyboard and panel layout on a target display and DPI setting.

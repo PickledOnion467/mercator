@@ -1,13 +1,47 @@
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cassert>
+#include <charconv>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iterator>
+#include <limits>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <type_traits>
+#include <variant>
+#include <vector>
+#ifdef _MSC_VER
+#pragma warning(push)
+// The inherited parser headers shadow locals. Keep the preview itself at /W4.
+#pragma warning(disable: 4456)
+#endif
+#include "simple_fs.hpp"
+#include "constants.hpp"
+#include "unordered_dense.h"
+#include "dcon_generated.hpp"
+#include "container_types.hpp"
+#include "parsers_declarations.hpp"
+#include "cyto_any.hpp"
+#include "date_interface.hpp"
 #include "system_state.hpp"
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
 #include "game_module.hpp"
 #include "serialization.hpp"
 #include "opengl_wrapper.hpp"
 #include "Windowsx.h"
 #include <psapi.h>
-#include <cmath>
-#include <filesystem>
-#include <fstream>
-#include <stdexcept>
 
 namespace map {
 GLuint load_province_map(std::vector<uint16_t>&, uint32_t, uint32_t);
@@ -20,6 +54,13 @@ constexpr uint32_t rgb(unsigned r, unsigned g, unsigned b) {
 }
 constexpr auto ocean = rgb(44, 83, 113);
 constexpr auto background = rgb(27, 34, 42);
+} // namespace
+} // namespace extension
+#ifdef MERCATOR_EU4_PREVIEW
+#include "eu4_preview_import.hpp"
+#endif
+namespace extension {
+namespace {
 constexpr auto start = sys::year_month_day{1444, 11, 11};
 constexpr auto end = sys::year_month_day{1445, 1, 1};
 struct preview_data {
@@ -62,18 +103,25 @@ out vec4 frag_color;
 uniform sampler2D province_raster;
 uniform sampler2D political_palette;
 uniform int selected;
+uniform float zoom;
 int read_id(ivec2 p, ivec2 size) {
 	p.x = (p.x + size.x) % size.x;
 	p.y = clamp(p.y, 0, size.y - 1);
 	ivec2 id_bytes = ivec2(round(texelFetch(province_raster, p, 0).rg * 255.0));
 	return id_bytes.x + 256 * id_bytes.y;
 }
+vec4 read_color(int id) {
+	return texelFetch(political_palette, ivec2(id % 256, id / 256), 0);
+}
 void main() {
 	ivec2 size = textureSize(province_raster, 0);
 	ivec2 p = clamp(ivec2(vec2(tex_coord.x, 1.0 - tex_coord.y) * vec2(size)), ivec2(0), size - 1);
 	int id = read_id(p, size);
-	vec4 fill = texelFetch(political_palette, ivec2(id % 256, id / 256), 0);
-	if (id != read_id(p + ivec2(1, 0), size) || id != read_id(p + ivec2(0, 1), size))
+	vec4 fill = read_color(id);
+	int right = read_id(p + ivec2(1, 0), size);
+	int below = read_id(p + ivec2(0, 1), size);
+	bool political_edge = any(notEqual(fill.rgb, read_color(right).rgb)) || any(notEqual(fill.rgb, read_color(below).rgb));
+	if (political_edge || (zoom > 2.0 && (id != right || id != below)))
 		fill.rgb *= 0.64;
 	if (id != 0 && id == selected)
 		fill.rgb = mix(fill.rgb, vec3(1.0), 0.36);
@@ -125,11 +173,13 @@ struct preview {
 		SetWindowTextW(panel, text.c_str());
 	}
 
+	float fit_zoom() const {
+		const auto& raster = state.map_state.map_data;
+		return 0.96f * std::min(1.f, float(width) * raster.size_y / (float(height) * raster.size_x));
+	}
 	void fit() {
-		auto& camera = state.map_state;
-		const auto& raster = camera.map_data;
-		camera.pos = {0.5f, 0.5f};
-		camera.zoom = 0.96f * std::min(1.f, float(width) * raster.size_y / (float(height) * raster.size_x));
+		state.map_state.pos = {0.5f, 0.5f};
+		state.map_state.zoom = fit_zoom();
 	}
 	void pan(float dx, float dy) {
 		auto& camera = state.map_state;
@@ -139,7 +189,7 @@ struct preview {
 	}
 	void zoom(float multiplier) {
 		auto& value = state.map_state.zoom;
-		value = std::clamp(value * multiplier, 0.08f, 45.f);
+		value = std::clamp(value * multiplier, fit_zoom(), 45.f);
 	}
 	uint16_t pick(int x, int y) {
 		if(x < 0 || x >= width || y < 0 || y >= height) return 0;
@@ -179,6 +229,10 @@ struct preview {
 		auto& raster = state.map_state.map_data;
 		glGenVertexArrays(map::display_data::vo_count, raster.vao_array);
 		glGenBuffers(map::display_data::vo_count, raster.vbo_array);
+		GLint texture_limit = 0;
+		glGetIntegerv(GL_MAX_TEXTURE_SIZE, &texture_limit);
+		if(texture_limit <= 0 || raster.size_x > unsigned(texture_limit) || raster.size_y > unsigned(texture_limit))
+			throw std::runtime_error("Province raster exceeds the GPU texture limit");
 		raster.create_meshes();
 		glBindVertexArray(raster.vao_array[map::display_data::vo_land]);
 		glGenBuffers(1, &elements);
@@ -313,17 +367,29 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 }
 
 int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
-	const bool verify = argc == 4;
-	const std::filesystem::path output = verify ? argv[3] : L"";
+	const bool eu4 = std::wstring_view(argv[1]) == L"--eu4-map";
+	const int normal_args = eu4 ? 4 : 3;
+	const bool verify = argc == normal_args + 1;
+	const std::filesystem::path output = verify ? argv[normal_args] : L"";
 	auto report = output;
 	report += L".txt";
 	try {
-		if(argc != 3 && !verify)
-			throw std::runtime_error("Usage: Mercator.exe --synthetic-map ENGINE_ASSET_ROOT [CAPTURE.bmp]");
+		if(argc != normal_args && !verify)
+			throw std::runtime_error("Usage: Mercator.exe --synthetic-map ASSET_ROOT [CAPTURE.bmp] or --eu4-map ASSET_ROOT EU4_ROOT [CAPTURE.bmp]");
 		const auto began = std::chrono::steady_clock::now();
 		preview_data data;
-		const game_module fixture{"synthetic-map", start, end, load_fixture, nullptr, &data};
-		if(!start_module(state, fixture)) throw std::runtime_error("Synthetic scenario initialization failed");
+		data.synthetic = !eu4;
+#ifdef MERCATOR_EU4_PREVIEW
+		std::unique_ptr<imported_eu4> imported;
+		if(eu4) imported = import_eu4(state, argv[3], data.colors, data.info);
+#else
+		if(eu4) throw std::runtime_error("This build has no pinned EU4 SDK");
+#endif
+		if(!eu4) {
+			const game_module fixture{"synthetic-map", start, end, load_fixture, nullptr, &data};
+			if(!start_module(state, fixture)) throw std::runtime_error("Synthetic scenario initialization failed");
+		}
+		const auto world_ready = std::chrono::steady_clock::now();
 		simple_fs::add_root(state.common_fs, argv[2]);
 
 		preview view{state, data};
@@ -353,6 +419,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		const auto ready = std::chrono::steady_clock::now();
 		if(verify) {
 			view.draw();
+			if(!eu4) {
 			for(unsigned i = 0; i < 6; ++i)
 				view.check((float(i % 3) + .5f) / 3.f, (float(i / 3) + .5f) / 2.f, uint16_t(i + 1));
 			view.capture(output);
@@ -372,13 +439,80 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			view.restore();
 			if(state.current_date != saved_date || !saved_hash.is_equal(state.get_save_checksum()))
 				throw std::runtime_error("Synthetic save/load changed serialized state");
+			}
+#ifdef MERCATOR_EU4_PREVIEW
+			if(eu4) {
+				view.capture(output);
+				const auto& sdk = imported->snapshot;
+				if(sdk.map.width != 5632 || sdk.map.height != 2048 ||
+					std::find(state.map_state.map_data.province_id_map.begin(), state.map_state.map_data.province_id_map.end(), uint16_t(0))
+						!= state.map_state.map_data.province_id_map.end())
+					throw std::runtime_error("Unexpected vanilla EU4 dimensions or unmapped pixels");
+				auto const& camera = state.map_state;
+				auto sample = [&](unsigned original, float x, float y) {
+					const auto compact = imported->source_to_map.at(original);
+					if(!compact || imported->map_to_source.at(compact) != original)
+						throw std::runtime_error("EU4 province crosswalk mismatch");
+					state.map_state.pos = {x, y};
+					state.map_state.zoom = 18.f;
+					const auto p = view.screen(x, y);
+					if(view.pick(p.x, p.y) != compact)
+						throw std::runtime_error("EU4 original province selection mismatch: " + std::to_string(original));
+					view.draw();
+					view.check(x, y, compact);
+					view.select(p.x, p.y);
+					if(province::to_map_id(state.map_state.get_selected_province()) != compact)
+						throw std::runtime_error("EU4 engine selection mismatch");
+					wchar_t displayed[512]{};
+					GetWindowTextW(view.panel, displayed, int(std::size(displayed)));
+					const auto label = std::wstring_view(displayed);
+					if(!label.starts_with(L"1444-11-11") || label.find(L"Province " + std::to_wstring(original)) == std::wstring_view::npos)
+						throw std::runtime_error("EU4 selection detail or date missing");
+					view.selected = 0;
+				};
+				for(const auto& [id, tag] : {std::pair{1u, "SWE"}, {183u, "FRA"}, {236u, "ENG"},
+						{151u, "BYZ"}, {735u, "KOR"}}) {
+					const auto& city = sdk.geography.city(id);
+					const auto& owner = sdk.countries.at(sdk.owner.at(id));
+					const auto compact = imported->source_to_map.at(id);
+					const auto nation = state.world.province_get_nation_from_province_ownership(province::from_map_id(compact));
+					if(owner.tag != tag || !nation || state.world.nation_get_color(nation) !=
+							rgb(owner.color[0], owner.color[1], owner.color[2]))
+						throw std::runtime_error("EU4 capital ownership mismatch");
+					sample(id, city.x / sdk.map.width, city.image_y(sdk.map.height) / sdk.map.height);
+				}
+				const auto& raster = camera.map_data;
+				bool tested_sea = false;
+				for(unsigned y = 1; y + 1 < raster.size_y && !tested_sea; ++y) {
+					for(unsigned x = 1; x + 1 < raster.size_x; ++x) {
+						const auto offset = size_t(y) * raster.size_x + x;
+						const auto compact = raster.province_id_map[offset];
+						const auto original = imported->map_to_source.at(compact);
+						if(!sdk.map.provinces[original].sea || sdk.map.provinces[original].lake ||
+								raster.province_id_map[offset + 1] != compact ||
+								raster.province_id_map[offset + raster.size_x] != compact) continue;
+						if(province::from_map_id(compact).index() < state.province_definitions.first_sea_province.index())
+							throw std::runtime_error("EU4 water classification mismatch");
+						sample(original, (x + .5f) / raster.size_x, (y + .5f) / raster.size_y);
+						tested_sea = true;
+						break;
+					}
+				}
+				if(!tested_sea) throw std::runtime_error("No EU4 sea sample was available");
+				view.fit();
+			}
+#endif
 
 			const auto begin_frames = std::chrono::steady_clock::now();
 			for(int i = 0; i < 60; ++i) { view.draw(); glFinish(); }
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << "passed=dimensions,orientation,colors,pan,zoom,picking,calendar,save_roundtrip\n"
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals\n" :
+				"passed=dimensions,orientation,colors,pan,zoom,picking,calendar,save_roundtrip\n")
+				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
+				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()
+				<< "\nms_world_import=" << std::chrono::duration<double, std::milli>(world_ready - began).count() << '\n'
 				<< "opengl=" << glGetString(GL_VERSION) << "\nrenderer=" << glGetString(GL_RENDERER)
 				<< "\nms_to_ready=" << std::chrono::duration<double, std::milli>(ready - began).count()
 				<< "\nmean_frame_ms_glfinish=" << std::chrono::duration<double, std::milli>(
