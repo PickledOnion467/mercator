@@ -3,6 +3,7 @@
 #include "eu4_preview_localization.hpp"
 #include "eu4_preview_sites.hpp"
 #include "eu4_preview_sprites.hpp"
+#include "eu4_preview_model_definitions.hpp"
 
 namespace extension {
 // The SDK owns historical and geographic attributes indexed by original ID.
@@ -133,6 +134,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		}
 		entry.capital = old_to_new[capital];
 	}
+	collect_preview_models(files, sdk, catalog);
 	// Find a real owned land pixel near the area-weighted, wrap-aware territory center.
 	struct territory_center {
 		glm::dvec2 longitude{};

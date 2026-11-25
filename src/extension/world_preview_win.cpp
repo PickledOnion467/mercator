@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cassert>
 #include <charconv>
 #include <chrono>
@@ -63,6 +64,8 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_labels_win.hpp"
 #include "world_preview_boundaries.hpp"
 #include "world_preview_map_glsl.hpp"
+#include "eu4_preview_pdx.hpp"
+#include "world_preview_mesh_win.hpp"
 #ifdef MERCATOR_EU4_PREVIEW
 #include "eu4_preview_import.hpp"
 #endif
@@ -180,6 +183,8 @@ struct preview {
 	bool captions_loaded = false, sites = false;
 	preview_labels labels;
 	preview_boundaries boundaries;
+	preview_meshes models;
+	bool show_models = true;
 	float terrain_mix = 0.f;
 	bool outlines = true;
 	water_style water;
@@ -205,6 +210,7 @@ struct preview {
 			glDeleteProgram(marker_program);
 			labels.release();
 			boundaries.release();
+			models.release();
 			glDeleteVertexArrays(1, &marker_vao);
 			glDeleteBuffers(1, &marker_vbo);
 			glDeleteTextures(GLsizei(map_layers.size()), map_layers.data());
@@ -238,7 +244,10 @@ struct preview {
 			if(map_layers[2]) text += terrain ? L" | M: political" : L" | M: terrain";
 			if(captions_loaded) text += L" | N: names";
 			text += L" | B: borders";
-			if(sites) text += state.map_state.zoom < 6.f ? L" | Zoom in to see sites" : L" | Sites: city, port, fort";
+			if(sites) {
+				text += state.map_state.zoom < 6.f ? L" | Zoom in to see sites" : L" | Sites: city, port, fort";
+				if(!data.catalog.models.empty()) text += show_models ? L" | O: hide close-up models" : L" | O: show close-up models";
+			}
 			SetWindowTextW(controls.map_mode, terrain ? L"Political" : L"Terrain");
 			EnableWindow(controls.map_mode, map_layers[2] != 0);
 			text += L"\r\n" + (country ? L"Selected country: " + entry.label + L" | " + std::to_wstring(entry.owned) + L" owned land provinces"
@@ -488,6 +497,7 @@ struct preview {
 			glVertexAttribDivisor(0, 1);
 			marker_points.reserve(data.catalog.countries.size() + data.catalog.sites.size());
 			captions_loaded = labels.initialize(data.catalog);
+			models.initialize(data.catalog.models.size());
 			const auto icon = load_preview_dds(data.catalog.development_sprite, development_width, development_height);
 			if(icon) {
 				if(development_width && development_height && development_width <= 128 && development_height <= 128) {
@@ -566,6 +576,12 @@ struct preview {
 		}
 		glDisable(GL_PRIMITIVE_RESTART);
 		if(outlines) boundaries.draw(camera.pos, camera.zoom, raster.size_x, raster.size_y, width, height, terrain_mix);
+		if(sites && show_models && camera.zoom >= preview_meshes::minimum_zoom) {
+			models.draw(data.catalog, [&](glm::vec2 p) { return screen(p.x, p.y); }, [&](auto const& path) {
+				uint32_t texture_width = 0, texture_height = 0;
+				return load_preview_dds(path, texture_width, texture_height);
+			}, width, height, height * camera.zoom / raster.size_y);
+		}
 		if((markers || sites) && marker_program) draw_markers();
 		if(captions) labels.draw(data.catalog, [&](glm::vec2 at) { return screen(at.x, at.y); },
 			width, height, controls.scale(14), camera.zoom, country);
@@ -579,8 +595,10 @@ struct preview {
 			marker_points.emplace_back(2.f * (p.x + .5f) / width - 1.f, 1.f - 2.f * (p.y + .5f) / height, type);
 		};
 		if(sites && state.map_state.zoom >= 6.f) {
-			for(auto const& site : data.catalog.sites)
+			for(auto const& site : data.catalog.sites) {
+				if(show_models && state.map_state.zoom >= preview_meshes::minimum_zoom && models.ready(site.model)) continue;
 				add(site.position, float(site.type), site.type == preview_site_type::fort ? -controls.scale(10) : 0);
+			}
 		}
 		if(markers) {
 			for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
@@ -778,6 +796,9 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		case VK_OEM_MINUS: case VK_SUBTRACT: if(!view->data.synthetic) view->change_speed(-1); break;
 		case VK_OEM_PLUS: case VK_ADD: if(!view->data.synthetic) view->change_speed(1); break;
 		case 'B': view->outlines = !view->outlines; break;
+		case 'O':
+			if(!view->data.synthetic) { view->show_models = !view->show_models; view->update_label(); }
+			break;
 		case 'N': if(view->captions_loaded) view->captions = !view->captions; break;
 		case 'M': view->switch_map_mode(); break;
 		case 'S': if(view->data.synthetic) view->remember(); else view->save_preview_state(); break;
@@ -1136,6 +1157,37 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					throw std::runtime_error("EU4 fort marker was not drawn at Genoa");
 				interaction_output.replace_filename(output.stem().wstring() + L"-sites.bmp");
 				view.capture(interaction_output);
+
+				const auto verify_mesh = [&](unsigned id, preview_site_type type) {
+					const auto match = std::find_if(data.catalog.sites.begin(), data.catalog.sites.end(),
+						[&](auto const& site) { return site.original_id == id && site.type == type; });
+					if(match == data.catalog.sites.end() || match->model >= data.catalog.models.size())
+						throw std::runtime_error("No installed building model matches province " + std::to_string(id));
+					state.map_state.pos = match->position;
+					state.map_state.zoom = 36.f;
+					const auto check_point = view.screen(match->position.x, match->position.y);
+					std::array<unsigned char, 4 * 96 * 96> plain{}, with_mesh{};
+					const auto inspect = [&](auto& pixels) {
+						glReadPixels(check_point.x - 48, view.dock() + view.height - check_point.y - 42,
+							96, 96, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+					};
+					view.sites = false;
+					view.draw();
+					inspect(plain);
+					view.sites = true;
+					view.draw();
+					if(!view.models.ready(match->model))
+						throw std::runtime_error("Installed building mesh failed for province " + std::to_string(id) +
+							": " + view.models.error(match->model));
+					inspect(with_mesh);
+					if(plain == with_mesh) throw std::runtime_error("Installed model did not render to the framebuffer");
+					return match->position;
+				};
+				verify_mesh(1, preview_site_type::city);
+				verify_mesh(1, preview_site_type::port);
+				verify_mesh(101, preview_site_type::fort);
+				interaction_output.replace_filename(output.stem().wstring() + L"-models.bmp");
+				view.capture(interaction_output);
 				SendMessageW(view.controls.sites, BM_SETCHECK, BST_UNCHECKED, 0);
 				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(toggle_sites, BN_CLICKED), 0);
 				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(fit_map, BN_CLICKED), reinterpret_cast<LPARAM>(view.controls.fit));
@@ -1175,7 +1227,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite\n" :
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes\n" :
 				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,calendar,save_roundtrip\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()

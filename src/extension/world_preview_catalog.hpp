@@ -18,6 +18,12 @@ struct preview_site {
 	glm::vec2 position;
 	unsigned original_id;
 	preview_site_type type;
+	unsigned level = 0, model = UINT_MAX;
+	float rotation = 0.f;
+};
+struct preview_model {
+	std::filesystem::path path;
+	float scale;
 };
 struct preview_catalog {
 	std::filesystem::path root, development_sprite;
@@ -26,5 +32,6 @@ struct preview_catalog {
 	std::vector<std::wstring> names{L""};
 	std::vector<int64_t> development{0};
 	std::vector<preview_site> sites;
+	std::vector<preview_model> models;
 };
 }

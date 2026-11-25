@@ -1,0 +1,159 @@
+#pragma once
+
+namespace extension {
+namespace {
+class preview_meshes {
+	struct draw_part {
+		GLuint vao = 0, vbo = 0, ebo = 0, texture = 0;
+		GLsizei index_count = 0;
+	};
+	struct draw_model {
+		std::vector<draw_part> parts;
+		std::vector<glm::vec4> placements;
+		std::string error;
+		bool requested = false, valid = false;
+	};
+	std::vector<draw_model> meshes;
+	std::vector<std::pair<std::filesystem::path, GLuint>> textures;
+	GLuint program = 0, instances = 0;
+	GLint viewport_loc = -1, diffuse_loc = -1;
+
+	template<class Texture>
+	void upload(draw_model& model, preview_model const& info, Texture load_texture) {
+		const auto input = read_pdx_asset(info.path);
+		if(input.empty()) throw std::runtime_error("Unreadable installed mesh");
+		auto parts = read_pdx_static_mesh(input);
+		model.parts.reserve(parts.size());
+		for(auto const& source : parts) {
+			const auto relative = std::filesystem::path(simple_fs::utf8_to_native(source.diffuse));
+			if(relative.filename() != relative || relative.extension() != L".dds")
+				throw std::runtime_error("Unsupported PDX diffuse texture reference");
+			const auto path = info.path.parent_path() / relative;
+			const auto known = std::find_if(textures.begin(), textures.end(), [&](auto const& texture) { return texture.first == path; });
+			auto& part = model.parts.emplace_back();
+			if(known == textures.end()) {
+				const auto texture = load_texture(path);
+				if(!texture) throw std::runtime_error("Unresolved PDX diffuse texture: " + source.diffuse);
+				textures.emplace_back(path, texture);
+				part.texture = texture;
+			} else part.texture = known->second;
+			glGenVertexArrays(1, &part.vao);
+			glBindVertexArray(part.vao);
+			glGenBuffers(1, &part.vbo);
+			glBindBuffer(GL_ARRAY_BUFFER, part.vbo);
+			glBufferData(GL_ARRAY_BUFFER, source.vertices.size() * sizeof(pdx_vertex), source.vertices.data(), GL_STATIC_DRAW);
+			glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(pdx_vertex), nullptr);
+			glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(pdx_vertex), reinterpret_cast<void*>(offsetof(pdx_vertex, normal)));
+			glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(pdx_vertex), reinterpret_cast<void*>(offsetof(pdx_vertex, uv)));
+			glBindBuffer(GL_ARRAY_BUFFER, instances);
+			glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(glm::vec4), nullptr);
+			for(GLuint attrib = 0; attrib < 4; ++attrib) glEnableVertexAttribArray(attrib);
+			glVertexAttribDivisor(3, 1);
+			glGenBuffers(1, &part.ebo);
+			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, part.ebo);
+			glBufferData(GL_ELEMENT_ARRAY_BUFFER, source.triangles.size() * sizeof(uint32_t), source.triangles.data(), GL_STATIC_DRAW);
+			part.index_count = GLsizei(source.triangles.size());
+		}
+	}
+
+public:
+	static constexpr float minimum_zoom = 19.f;
+
+	void release() {
+		for(auto& model : meshes) for(auto& part : model.parts) {
+			glDeleteBuffers(1, &part.ebo);
+			glDeleteBuffers(1, &part.vbo);
+			glDeleteVertexArrays(1, &part.vao);
+		}
+		for(auto const& item : textures) glDeleteTextures(1, &item.second);
+		glDeleteBuffers(1, &instances);
+		glDeleteProgram(program);
+	}
+	bool ready(unsigned model) const { return model < meshes.size() && meshes[model].valid; }
+	std::string const& error(unsigned model) const { return meshes.at(model).error; }
+
+	void initialize(size_t count) {
+		if(!count) return;
+		meshes.resize(count);
+		constexpr char vertex[] = R"GLSL(
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 normal;
+layout(location=2) in vec2 uv;
+layout(location=3) in vec4 placement;
+uniform vec2 viewport;
+out vec2 uv_out;
+out vec3 normal_out;
+void main() {
+	float c = cos(placement.w), s = sin(placement.w);
+	mat2 facing = mat2(c, s, -s, c);
+	vec2 plane = facing * vec2(position.x, -position.z);
+	vec2 spot = placement.xy + placement.z * vec2(plane.x, .82 * plane.y - .57 * position.y);
+	float eye = placement.y + placement.z * (.57 * plane.y + .82 * position.y);
+	float depth = clamp(.87 - eye * 1.7 / viewport.y, -.98, .98);
+	gl_Position = vec4(spot.x * 2.0 / viewport.x - 1.0, 1.0 - spot.y * 2.0 / viewport.y, depth, 1.0);
+	normal_out = vec3(facing * vec2(normal.x, -normal.z), normal.y);
+	uv_out = uv;
+}
+)GLSL";
+		constexpr char fragment[] = R"GLSL(
+uniform sampler2D diffuse;
+in vec2 uv_out;
+in vec3 normal_out;
+out vec4 frag_color;
+void main() {
+	vec3 texture_color = texture(diffuse, uv_out).rgb;
+	float cosine = dot(normal_out, vec3(-.38, -.33, .86)) / max(.01, length(normal_out));
+	frag_color = vec4(texture_color * (.66 + .34 * max(0.0, cosine)), 1.0);
+}
+)GLSL";
+		program = ogl::create_program(vertex, fragment);
+		viewport_loc = glGetUniformLocation(program, "viewport");
+		diffuse_loc = glGetUniformLocation(program, "diffuse");
+		glGenBuffers(1, &instances);
+	}
+
+	template<class Screen, class Texture>
+	void draw(preview_catalog const& catalog, Screen screen, Texture load_texture, int width, int height, float pixels_per_texel) {
+		if(!program) return;
+		for(auto& model : meshes) model.placements.clear();
+		for(auto const& site : catalog.sites) {
+			if(site.model >= meshes.size()) continue;
+			const auto point = screen(site.position);
+			if(point.x < -80 || point.y < -80 || point.x > width + 80 || point.y > height + 80) continue;
+			const auto scale = catalog.models[site.model].scale * pixels_per_texel;
+			const int offset = site.type == preview_site_type::fort ? -int(4.f * pixels_per_texel) : 0;
+			meshes[site.model].placements.emplace_back(float(point.x), float(point.y + offset), scale, site.rotation);
+		}
+		glClear(GL_DEPTH_BUFFER_BIT);
+		glEnable(GL_DEPTH_TEST);
+		glDepthFunc(GL_LESS);
+		glUseProgram(program);
+		glUniform2f(viewport_loc, float(width), float(height));
+		glUniform1i(diffuse_loc, 0);
+		glActiveTexture(GL_TEXTURE0);
+		for(unsigned i = 0; i < meshes.size(); ++i) {
+			auto& model = meshes[i];
+			if(model.placements.empty()) continue;
+			if(!model.requested) {
+				model.requested = true;
+				try {
+					upload(model, catalog.models[i], load_texture);
+					model.valid = true;
+				} catch(std::runtime_error const& e) {
+					model.error = e.what();
+				}
+			}
+			if(!model.valid) continue;
+			glBindBuffer(GL_ARRAY_BUFFER, instances);
+			glBufferData(GL_ARRAY_BUFFER, model.placements.size() * sizeof(glm::vec4), model.placements.data(), GL_STREAM_DRAW);
+			for(auto const& part : model.parts) {
+				glBindVertexArray(part.vao);
+				glBindTexture(GL_TEXTURE_2D, part.texture);
+				glDrawElementsInstanced(GL_TRIANGLES, part.index_count, GL_UNSIGNED_INT, nullptr, GLsizei(model.placements.size()));
+			}
+		}
+		glDisable(GL_DEPTH_TEST);
+	}
+};
+}
+}

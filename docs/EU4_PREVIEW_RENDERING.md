@@ -11,3 +11,9 @@ Upstream Project Alice traces province and coastline sections from its raster an
 Set `MERCATOR_WATER_COLOR` to a quoted `#RRGGBB` value to tint the water. Set `MERCATOR_WATER_SHADE` to a value from 0 to 1 to control the installed water colormap's contribution in terrain mode. Invalid values use defaults. The country label pass favors the selected country. It places other names inside their territory at lower zoom, scales text with zoom and DPI, and tries alternate anchors to avoid overlapping labels.
 
 The CTest checks compare actual framebuffer colors, verify the outline toggle on both sides of a synthetic border, and test installed-world picking, water tint and the reversible terrain fade. The optional window captures share the same camera positions across versions.
+
+## Local building models
+
+Enable **Sites** and zoom in to load the installed city, fort and port models visible in the viewport. Press **O** to toggle between the close-up mesh layer and the existing diagnostic site symbols. City models use the base city variant for each graphical culture. Fort models use dated fort levels and are offset slightly from city models for visibility. Material support covers diffuse texture plus vertex normals. Normal maps, shader-specific material masks, attached props and animation remain open. Geometry and textures are loaded on first use and shared by matching model instances.
+
+The GPLv3 [IO PDX Mesh format reference](https://github.com/ross-g/io_pdx_mesh/blob/master/pdx_data.py) informed inspection of the binary format. Mercator's bounded C++ reader has no Blender, Maya or Python dependency. Runtime checks use the installed files and retain no game assets in Git.

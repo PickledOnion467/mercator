@@ -65,7 +65,7 @@ inline void read_preview_sites(mercator::eu4::DataFiles const& files, mercator::
 				const std::string source(std::istreambuf_iterator<char>{stream}, {});
 				const auto level = historical_fort_level(mercator::eu4::script::parse(source,
 					mercator::eu4::display_path(path)), sdk.date);
-				if(level) catalog.sites.push_back({city, id, preview_site_type::fort});
+				if(level) catalog.sites.push_back({city, id, preview_site_type::fort, level});
 			}
 		}
 		const auto from = raster.geometry.begin(uint16_t(id)), to = raster.geometry.end(uint16_t(id));
