@@ -75,6 +75,8 @@ python -B .\tools\probe_eu4_glsl.py "D:\SteamLibrary\steamapps\common\Europa Uni
 
 The proof uses stock map dimensions, logical padding of 1 and loose GLSL uniforms. It establishes compiler and stage-interface feasibility. It verifies the unlit fragment's shadow comparison with controlled data. Actual ocean, lake and terrain draws still require their full host state, including the uniform packing, vertex streams, stage-specific resources, render targets and color compositor. The probe does not run from the Mercator preview or alter its shaders.
 
+The probe also links the installed border and WaterFoam effects. Its floating-point border fixture independently controls the two tint triplets, their mask blend, glow, shadow and terra incognita. [Border resources and readback](BORDER_RENDERING.md#installed-vanilla-border-pipeline).
+
 Both installed scene restore variants also compile and link through the probe. The integrated preview has an independent opt-in scene restore pass with measured coastal tradeoffs. [Scene restore experiments](SCENE_RESTORE.md).
 
 The installed sea and lake functions also matched Mercator's source-driven wave normal in a floating-point readback with the same sampler and input phase. The test checks three patch footprints at four phases and uses an unscaled-clock control. [Water normal and clock verification](WATER_WAVE_TIMING.md).

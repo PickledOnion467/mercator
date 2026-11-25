@@ -59,8 +59,9 @@ def inspect(text):
         "stages": {},
         "parameters": [
             {"buffer": int(match[1]), "base": int(match[2]), "line": line(match),
-             "fields": [{"type": field[1], "name": field[2]}
-                        for field in re.finditer(r"\b(\w+)\s+(\w+)\s*;", body)]}
+             "fields": [{"type": field[1], "name": field[2],
+                         **({"array_size": int(field[3])} if field[3] else {})}
+                        for field in re.finditer(r"\b(\w+)\s+(\w+)(?:\s*\[\s*(\d+)\s*\])?\s*;", body)]}
             for match, body in blocks(decl, r"^\s*ConstantBuffer\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)")
         ],
         "states": {},

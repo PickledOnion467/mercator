@@ -46,13 +46,44 @@ Transects cross a transition between painted owners or between land and open sea
 
 The revised deficits move closer to the native reference in all sampled groups. The borders-off frames, terrain frames, label records and all 50 fitted picking records match. Caribbean coastline brightness still differs from the native capture. One warmed six-draw run measured 1.602 to 1.906 ms in East Asia and 2.523 to 1.553 ms in Caribbean on the Radeon RX 9070 GRE.
 
+## Installed vanilla border pipeline
+
+The EU4 1.37.5 installation declares the border and WaterFoam effects in gfx/FX/border.shader. Its include list contains constants.fxh, standardfuncsgfx.fxh, pdxmap.fxh and shadow.fxh. The desktop OpenGL variant also needs defines_glsl.fxh. The border vertex stage accepts world positions and two ribbon coordinates. It floors vertex height at the water plane and uses a camera-direction offset of 0.08 to bring the projected depth forward while preserving the projected silhouette. The texture coordinates pass through unchanged.
+
+| Native border fragment input | Slot | Observed use |
+| --- | ---: | --- |
+| BorderDiffuse | 0 | Base RGB and coverage |
+| BorderData | 1 | Three RGB tint weights and an alpha selector that mixes two independent tint triplets |
+| BorderCornerDiffuse, BorderCornerData | 2, 3 | Declared. Neither inspected fragment entry point samples them. |
+| WaterFoamDiffuse | 4 | Declared. The inspected WaterFoam fragment returns constant white. |
+| FoWTexture, FoWDiffuse | 6, 7 | Discovery, visibility and animated fog |
+| ShadowMap | 8 | Projected shadow factor |
+
+Both ribbon lookups repeat along the ribbon and clamp across it. The declarations request linear magnification, minification and mip blending. The shader multiplies the along-ribbon vertex coordinate by 0.4 and passes the cross-ribbon coordinate unchanged. Each side has its own three weighted colors and opacity multiplier. A center-weighted glow can raise both RGB and output alpha. A shadow weight of 0.7 leaves 30% brightness under a fully dark shadow. Distance fog and visibility have their own contributions. Full terra incognita discards the fragment. The declared blend block composites RGB with source alpha and one minus source alpha.
+
+The installed common/defines.lua sets NGraphics.BORDER_WIDTH to 1.5 and DRAW_DETAILED_CUTOFF to 400. The DRAW_BORDERS_CUTOFF setting of 1600 is marked unused in standard builds. The installed selection tint is RGBA (1.0, 0.8, 0.0, 1.0). These are source settings. Effective widths, ribbon and province drawing thresholds, the host's material selection for each boundary class, and the host's owner and subject tint values still require native runtime evidence. The border effect receives ready-made ribbon vertices and colors. It does not derive political ownership from pdxmap.shader or sample the province palette itself.
+
+The DDS headers and payload sizes distinguish the following relevant resources. A 1×1 mask has its own contents and cannot be assumed to have the same tint behavior as a full-width mask.
+
+| Installed resource | Dimensions | Encoding | Authored levels |
+| --- | --- | --- | ---: |
+| border7.dds | 128×64 | BC2 | 1 |
+| border7data.dds | 128×64 | BGRA8 | 8 |
+| border5.dds | 128×64 | BC3 | 8 |
+| border5data.dds | 128×64 | BGRA8 | 8 |
+| border5corner.dds and border7corner.dds | 448×64 | BC3 | 9 |
+| border5cornerdata.dds and border7cornerdata.dds | 1×1 | BC3 | 1 |
+| water_border.dds | 512×512 | BC2 | 1 |
+
+The local OpenGL probe now supports fixed-size uniforms and links both installed border effects in an OpenGL 4.3 core context. A synthetic draw runs the original border fragment with controlled inputs. It tests the two tint triplets, a 50/50 mask blend, shadow, glow and terra incognita separately. In the floating-point readback, changing the mask from 0 to 1 changed alpha from 0.50 to 0.25. The shadow probe left alpha at 0.375 and multiplied RGB by 0.30. The glow probe raised alpha to 0.80. Terra incognita discarded the sample. The probe keeps the installed shader stages in memory and emits numeric results. The runtime still uses independent GLSL. [Local shader probe and reproduction](EU4_SHADER_AUDIT.md#opengl-43-proof).
+
 ## Close international border materials
 
 At close zoom, the vanilla 1444 political lobby showed paired country-colored bands with dark edges around northern Italian states. Internal borders appeared as single thin lines. The installed `gfx/FX/border.shader` identifies diffuse and weighted tint samplers with repeat along the line and clamping across the line.
 
-Mercator uses the mod-resolved `map/terrain/border7.dds` diffuse and `border7data.dds` mask. Both are 128×64 with one available level in the inspected installation. The former is BC2, and the latter is masked BGRA8. The mask has different alpha values for the two sides. Its RGB weights pick up the palette colors; the diffuse texture supplies opacity and dark edging. The shader fades in the band between eight and twelve screen pixels per texel. Both inputs are uploaded as two layers of one RGBA8 texture to use a single fragment sampler. Missing or incompatible pairs use the normal line.
+Mercator uses the mod-resolved `map/terrain/border7.dds` diffuse and `border7data.dds` mask. Both are 128×64. The BC2 diffuse has one authored level, and the BGRA8 mask has eight. Mercator currently uploads level zero of each. The mask has different alpha values for the two sides. Its RGB weights pick up the palette colors; the diffuse texture supplies opacity and dark edging. The shader fades in the band between eight and twelve screen pixels per texel. Both inputs are uploaded as two layers of one RGBA8 texture to use a single fragment sampler. Missing or incompatible pairs use the normal line.
 
-The visual and asset evidence support the style choice. Actual EU4 slot selection is still unknown. Mercator uses a continuous map-space texture phase in place of exact distance along the border, and the native corner textures remain unbound. Viewport geometry and native close-zoom scale differ. Some straight sections, junctions and isolated diagonal cuts still reveal source raster geometry.
+The visual and asset evidence support the style choice. Actual EU4 slot selection is still unknown. Mercator uses a continuous map-space texture phase. Native host arclength and any separate corner draw remain unverified. Viewport geometry and native close-zoom scale differ. Some straight sections, junctions and isolated diagonal cuts still reveal source raster geometry.
 
 ## Raster edges and the date line
 

@@ -1,3 +1,6 @@
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #include <GL/gl.h>
 #include <algorithm>
@@ -124,6 +127,93 @@ void probe_water_waves(GLuint program, char const* path) {
     }
 }
 
+void probe_border_material(GLuint program) {
+    constexpr GLenum framebuffer_target = 0x8d40, color_attachment = 0x8ce0;
+    constexpr GLenum framebuffer_complete = 0x8cd5, rgba32f = 0x8814, texture0 = 0x84c0;
+    GLuint color{}, framebuffer{}, vao{};
+    glGenTextures(1, &color);
+    glBindTexture(GL_TEXTURE_2D, color);
+    glTexImage2D(GL_TEXTURE_2D, 0, rgba32f, 1, 1, 0, GL_RGBA, GL_FLOAT, nullptr);
+    gl_proc<void(APIENTRY*)(GLsizei, GLuint*)>("glGenFramebuffers")(1, &framebuffer);
+    gl_proc<void(APIENTRY*)(GLenum, GLuint)>("glBindFramebuffer")(framebuffer_target, framebuffer);
+    gl_proc<void(APIENTRY*)(GLenum, GLenum, GLenum, GLuint, GLint)>("glFramebufferTexture2D")(
+        framebuffer_target, color_attachment, GL_TEXTURE_2D, color, 0);
+    if (gl_proc<GLenum(APIENTRY*)(GLenum)>("glCheckFramebufferStatus")(framebuffer_target) != framebuffer_complete)
+        throw std::runtime_error("Cannot allocate the floating-point border test framebuffer");
+    gl_proc<void(APIENTRY*)(GLsizei, GLuint*)>("glGenVertexArrays")(1, &vao);
+    gl_proc<void(APIENTRY*)(GLuint)>("glBindVertexArray")(vao);
+    glViewport(0, 0, 1, 1);
+
+    auto get_location = gl_proc<GLint(APIENTRY*)(GLuint, char const*)>("glGetUniformLocation");
+    const auto uniform = [&](char const* name) {
+        const auto location = get_location(program, name);
+        if (location < 0) throw std::runtime_error(std::string("Inactive border fixture uniform: ") + name);
+        return location;
+    };
+    auto set_int = gl_proc<void(APIENTRY*)(GLint, GLint)>("glUniform1i");
+    auto set_float = gl_proc<void(APIENTRY*)(GLint, GLfloat)>("glUniform1f");
+    auto set_vec4 = gl_proc<void(APIENTRY*)(GLint, GLsizei, GLfloat const*)>("glUniform4fv");
+    auto active = gl_proc<void(APIENTRY*)(GLenum)>("glActiveTexture");
+    constexpr std::array names{"BorderDiffuse", "BorderData", "FoWTexture", "FoWDiffuse", "ShadowMap"};
+    std::array<GLuint, names.size()> textures{};
+    glGenTextures(GLsizei(textures.size()), textures.data());
+    for (size_t i = 0; i < textures.size(); ++i) {
+        set_int(uniform(names[i]), GLint(i));
+        active(texture0 + GLenum(i));
+        glBindTexture(GL_TEXTURE_2D, textures[i]);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    }
+    const auto texel = [&](unsigned unit, std::array<float, 4> const& value) {
+        active(texture0 + unit);
+        glTexImage2D(GL_TEXTURE_2D, 0, rgba32f, 1, 1, 0, GL_RGBA, GL_FLOAT, value.data());
+    };
+    texel(0, {.0625f, .125f, .1875f, .625f});
+    texel(2, {0.f, 0.f, 0.f, 1.f});
+    texel(3, {.5f, 0.f, 0.f, 1.f});
+    texel(4, {1.f, 0.f, 0.f, 1.f});
+
+    auto set_vec3 = gl_proc<void(APIENTRY*)(GLint, GLfloat, GLfloat, GLfloat)>("glUniform3f");
+    set_vec3(uniform("vCamPos"), 0.f, 1.f, 0.f);
+    set_vec3(uniform("vFoWOpacity_Time"), 1.f, 0.f, 0.f);
+    constexpr std::array<GLfloat, 24> tints{
+        .5f, 0.f, 0.f, .8f, 0.f, .25f, 0.f, 0.f, 0.f, 0.f, .25f, 0.f,
+        0.f, 0.f, .5f, .4f, 0.f, .5f, 0.f, 0.f, .25f, 0.f, 0.f, 0.f,
+    };
+    set_vec4(uniform("COLOR_TINT[0]"), 6, tints.data());
+    constexpr std::array<float, 4> first{.1875f, .25f, .21875f, .5f};
+    constexpr std::array<float, 4> second{.09375f, .375f, .3125f, .25f};
+    std::cout << "case\tred\tgreen\tblue\talpha\n";
+    const auto check = [&](char const* name, std::array<float, 4> const& expected) {
+        std::array<float, 4> value{};
+        glClear(GL_COLOR_BUFFER_BIT);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glReadPixels(0, 0, 1, 1, GL_RGBA, GL_FLOAT, value.data());
+        std::cout << name;
+        for (auto channel : value) std::cout << '\t' << channel;
+        std::cout << '\n';
+        for (size_t i = 0; i < value.size(); ++i)
+            if (!std::isfinite(value[i]) || std::abs(expected[i] - value[i]) > .00001f)
+                throw std::runtime_error(std::string("Unexpected border fixture readback: ") + name);
+        if (glGetError() != GL_NO_ERROR) throw std::runtime_error("OpenGL border fixture error");
+    };
+    texel(1, {.25f, .5f, .125f, 0.f});
+    check("first_tint_triplet", first);
+    texel(1, {.25f, .5f, .125f, 1.f});
+    check("second_tint_triplet", second);
+    texel(1, {.25f, .5f, .125f, .5f});
+    check("equal_tint_mix", {.140625f, .3125f, .265625f, .375f});
+    texel(4, {0.f, 0.f, 0.f, 1.f});
+    check("shadow", {.0421875f, .09375f, .0796875f, .375f});
+    texel(4, {1.f, 0.f, 0.f, 1.f});
+    const std::array<GLfloat, 4> blue_glow{0.f, 0.f, .25f, 1.f};
+    set_vec4(uniform("GLOW_COLOR"), 1, blue_glow.data());
+    set_float(uniform("GLOW_AMOUNT"), 1.5f);
+    check("glow", {.140625f, .3125f, .4828125f, .8f});
+    texel(2, {1.f, 0.f, 0.f, 1.f});
+    check("terra_incognita", {});
+}
+
 #include "eu4_cube_sampling_probe.hpp"
 
 int main(int argc, char** argv) {
@@ -159,7 +249,8 @@ int main(int argc, char** argv) {
             return 0;
         }
         const std::string input((std::istreambuf_iterator<char>(std::cin)), std::istreambuf_iterator<char>());
-        const bool pair = argc > 1 && std::string_view(argv[1]) == "pair";
+        const std::string_view mode = argc > 1 ? argv[1] : "";
+        const bool pair = mode == "pair" || mode == "border";
         constexpr std::string_view delimiter = "\n@@MERCATOR_FRAGMENT@@\n";
         const auto separator = pair ? input.find(delimiter) : std::string::npos;
         if (pair && separator == std::string::npos)
@@ -196,9 +287,13 @@ void main() {
                 throw std::runtime_error(message.data());
             }
             std::cout << "Stages linked\n";
-            if (pair) return 0;
+            if (mode == "pair") return 0;
             use(program);
-            if (std::string_view(argv[1]) == "wave") {
+            if (mode == "border") {
+                probe_border_material(program);
+                return 0;
+            }
+            if (mode == "wave") {
                 if (argc != 3) throw std::runtime_error("Wave readback requires the local water noise DDS path");
                 std::cout << "patch\tphase_seconds\tclock_ratio\tmean_absolute_error\tmax_absolute_error\tsea_lake_error\n";
                 probe_water_waves(program, argv[2]);

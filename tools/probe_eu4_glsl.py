@@ -45,7 +45,8 @@ def assemble(fx, name, effect, flags, stage, pair=False):
     files = [fx / path for path in manifest["includes"]]
     headers = [file.read_text(encoding="utf-8-sig") for file in files]
     buffer_fields = [
-        f"uniform {field['type']} {field['name']};"
+        f"uniform {field['type']} {field['name']}" +
+        (f"[{field['array_size']}];" if "array_size" in field else ";")
         for header in [*headers, text] for buffer in inspect(header)["parameters"]
         for field in buffer["fields"]
     ]
@@ -165,6 +166,8 @@ def main():
         return result.returncode == 0
 
     tests = (
+        ("border.shader", "border", ()),
+        ("border.shader", "WaterFoam", ()),
         ("pdxwater.shader", "waterunlit", ()),
         ("pdxwater.shader", "water", ()),
         ("pdxwater.shader", "PdxLake", ()),
@@ -180,6 +183,21 @@ def main():
         vertex = assemble(fx, shader, effect, flags, "VertexShader", pair=True)
         label = " ".join((shader, effect, *flags))
         results.append(run(label, "pair", vertex + "\n@@MERCATOR_FRAGMENT@@\n" + fragment))
+    border_fragment = assemble(fx, "border.shader", "border", (), "PixelShader", pair=True)
+    border_fixture_vertex = """#version 140
+out vec3 pass_pos;
+out vec2 pass_uv;
+out vec4 pass_vScreenCoord;
+void main() {
+    ivec2 point = ivec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+    gl_Position = vec4(vec2(point) * 2.0 - 1.0, 0.0, 1.0);
+    pass_pos = vec3(0.0);
+    pass_uv = vec2(0.5);
+    pass_vScreenCoord = vec4(0.5, 0.5, 0.0, 1.0);
+}
+"""
+    results.append(run("Installed border tint, glow, shadow and visibility", "border",
+                       border_fixture_vertex + "\n@@MERCATOR_FRAGMENT@@\n" + border_fragment))
     fragment = assemble(fx, "pdxwater.shader", "waterunlit", (), "PixelShader")
     results.append(run("waterunlit synthetic inputs", "draw", fragment))
     noise = args.installation / "map" / "terrain" / "noise-2d.dds"
