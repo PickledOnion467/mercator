@@ -20,7 +20,7 @@ class preview_boundaries {
 	std::array<GLuint, kinds> vaos{}, vbos{};
 	GLuint program = 0, indirect = 0;
 	GLint transform_loc = -1, viewport_loc = -1, color_loc = -1, width_loc = -1;
-	GLint active_loc = -1, highlight_loc = -1, highlight_radius_loc = -1;
+	GLint active_loc = -1, highlight_loc = -1, highlight_radius_loc = -1, map_vertical_clip_loc = -1;
 	GLint height_grid_loc = -1, height_sections_loc = -1, relief_amount_loc = -1, map_size_loc = -1;
 	GLint shade_river_loc = -1, river_segment_loc = -1, use_river_material_loc = -1;
 
@@ -193,8 +193,10 @@ flat in vec4 line_ink;
 flat in vec2 line_map_uv;
 uniform bool shade_river;
 uniform bool use_river_material;
+uniform vec2 map_vertical_clip;
 out vec4 frag_color;
 void main() {
+	if(gl_FragCoord.y < map_vertical_clip.x || gl_FragCoord.y >= map_vertical_clip.y) discard;
 	float distance_to_line = length(vec2(line_pos.x - clamp(line_pos.x, 0.0, line_length), line_pos.y));
 	float coverage = 1.0 - smoothstep(max(0.0, line_width - 0.55), line_width + 0.55, distance_to_line);
 	vec3 color = line_ink.rgb;
@@ -232,6 +234,7 @@ void main() {
 		active_loc = glGetUniformLocation(program, "active_outline");
 		highlight_loc = glGetUniformLocation(program, "highlight[0]");
 		highlight_radius_loc = glGetUniformLocation(program, "highlight_radius");
+		map_vertical_clip_loc = glGetUniformLocation(program, "map_vertical_clip");
 		glUseProgram(program);
 		glUniform1i(glGetUniformLocation(program, "border_owners"), preview_border_texture_unit);
 		glGenVertexArrays(GLsizei(vaos.size()), vaos.data());
@@ -254,7 +257,7 @@ void main() {
 			float terrain, float displacement, unsigned sections, bool borders, bool river_lines, bool river_lighting,
 			GLuint river_tint, GLuint river_tint_second, float tint_mix, float visual_time,
 			preview_border_style const& style,
-			float vector_strength, uint16_t selected, unsigned country) {
+			float vector_strength, uint16_t selected, unsigned country, glm::vec2 map_vertical_clip) {
 		if(!program) return 0;
 		unsigned submissions = 0;
 		const float thickness = std::clamp(0.84f + 0.16f * std::log2(std::max(zoom, 1.f)), .84f, 1.65f);
@@ -267,6 +270,7 @@ void main() {
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 		glUniform2fv(viewport_loc, 1, &pose.viewport.x);
+		glUniform2fv(map_vertical_clip_loc, 1, &map_vertical_clip.x);
 		glUniform2fv(map_size_loc, 1, &pose.size.x);
 		glUniformMatrix4fv(glGetUniformLocation(program, "camera_clip"), 1, GL_FALSE, &pose.clip[0].x);
 		if(pose.perspective) glDepthMask(GL_FALSE);

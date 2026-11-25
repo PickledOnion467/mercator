@@ -37,6 +37,14 @@ Mercator uses the mod-resolved `map/terrain/border7.dds` diffuse and `border7dat
 
 The visual and asset evidence support the style choice. Actual EU4 slot selection is still unknown. Mercator uses a continuous map-space texture phase in place of exact distance along the border, and the native corner textures remain unbound. Viewport geometry and native close-zoom scale differ. Some straight sections, junctions and isolated diagonal cuts still reveal source raster geometry.
 
+## Raster edges and the date line
+
+In a level view of the flat map the overlay now clips vector fragments against the projected north and south raster edges. The clip uses framebuffer coordinates with the UI dock offset. The underlying map mesh and picking already end at those edges. Longitude remains periodic, so an overlay can continue across the nearby periodic map copy. Raised and tilted geometry use the existing depth tests and contour handling. Their raster-edge stroke caps still need separate verification.
+
+The installed check selects Alaska (1810) at the northern edge and Southern Pacific #7 (1723) at the southern edge. In a 16×16 patch at each edge, the legacy caps altered two exterior pixels. The clip removes those exterior pixels and preserves every interior pixel in the paired samples. A separate raw GPU and CPU check straddles the date line at raster row 100 and returns Bay of Anadyr (1444) west of the seam and Bering Sea (1445) east of it.
+
+Set `MERCATOR_BORDER_STUDY=1` with `MERCATOR_REFERENCE_POINTS` and `MERCATOR_SURFACE_PROBES=1`. The registered captures include borders on and off at fixed framing, a compact-to-original province and owner lookup, paired polar edge images and `map-edges.tsv`. [Camera fitting](NATIVE_REFERENCE_COMPARISONS.md#reproduce-the-captures).
+
 ## Validation
 
 The synthetic GPU test checks curvature away from the former straight chord and an agreeing signed distance at a shared edge. It also checks selected-province and selected-country framebuffer colors on both sides of the vector-to-curve transition, clearing selection, and the actual province picked on each side. The installed test disables and restores the DDS material at the same close Marwar camera and checks that the framebuffer changes. At maximum zoom, its Liguria and Lake Superior tests verify that the stroke affects the framebuffer and that both adjacent raster provinces retain their original picking IDs.
