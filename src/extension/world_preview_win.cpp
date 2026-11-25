@@ -778,7 +778,7 @@ struct preview {
 		if(outlines || show_rivers) draw_calls += boundaries.draw(camera.pos, camera.zoom, raster.size_x, raster.size_y, width, height, terrain_mix,
 			displacement, relief.subdivisions(), outlines, !diagnostic_mode() && show_rivers);
 		if(sites && show_models && camera.zoom >= preview_meshes::minimum_zoom) {
-			draw_calls += models.draw(data.catalog, [&](glm::vec2 p) { return screen(p.x, p.y); }, [&](auto const& path) {
+			draw_calls += models.draw(data.catalog, [&](glm::vec2 p) { return screen(p.x, p.y, 80); }, [&](auto const& path) {
 				uint32_t texture_width = 0, texture_height = 0;
 				return load_preview_dds(path, texture_width, texture_height);
 			}, width, height, height * camera.zoom / raster.size_y, show_vegetation && terrain_mix >= .5f,
@@ -843,14 +843,16 @@ struct preview {
 		++draw_calls;
 		glDisable(GL_BLEND);
 	}
-	POINT screen(float x, float y) const {
+	POINT screen(float x, float y, int margin = -1) const {
 		const auto& camera = state.map_state;
 		const auto& raster = camera.map_data;
 		const float dx = glm::mod(x - camera.pos.x + .5f, 1.f) - .5f;
+		const auto screen_x = LONG(width * .5f + dx * height * camera.zoom * (float(raster.size_x) / raster.size_y));
+		// Relief changes only vertical position. Skip height sampling for off-screen scenery.
+		if(margin >= 0 && (screen_x < -margin || screen_x > width + margin)) return {screen_x, 0};
 		const float amount = terrain_amount();
 		const float rise = amount > 0.f ? amount * relief.at(glm::mod(x, 1.f), y) / raster.size_y : 0.f;
-		return {LONG(width * .5f + dx * height * camera.zoom * (float(raster.size_x) / raster.size_y)),
-			LONG(height * .5f + (y - camera.pos.y - rise) * height * camera.zoom)};
+		return {screen_x, LONG(height * .5f + (y - camera.pos.y - rise) * height * camera.zoom)};
 	}
 	void check(float x, float y, uint16_t expected) {
 		const auto p = screen(x, y);

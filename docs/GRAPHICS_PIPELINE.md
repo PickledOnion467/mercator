@@ -1,0 +1,36 @@
+# EU4 graphics pipeline
+
+## Installed resource audit
+
+All reads use a local installation. The stock install has no `gfx/map/` directory. The relevant path families are `map/`, `gfx/FX/`, `gfx/models/`, `gfx/entities/`, `gfx/interface/`, `gfx/fonts/` and `interface/assets/`. No stock binaries, shader source, textures or meshes are stored in Mercator source control.
+
+| Source | Observed format and role | Mercator use |
+| --- | --- | --- |
+| `map/default.map`, `provinces.bmp` | map metadata and 5632×2048 RGB24 province raster | Pinned SDK imports and maps original IDs to compact Alice indices. The original bitmap remains authoritative for picking. |
+| `map/heightmap.bmp` | 5632×2048, indexed 8-bit BMP with grayscale palette, observed samples 0–241 | Parses the map-declared filename, validates dimensions and grayscale palette and resamples the existing 200×200 land mesh. |
+| `map/world_normal.bmp` | 2816×1024 RGB24, two slope channels with blue close to up | Macro terrain and political light. |
+| `map/terrain.bmp`, `map/terrain.txt` | 5632×2048 indexed raster and terrain configuration | Blended geographically by sampling neighboring indices in the shader. IDs 0–14 address the terrain atlas, 15 is water and 16 marks permanent snow in this installation. |
+| `map/terrain/atlas0.dds`, `atlas_normal0.dds` | 2048×2048 BC3, four-by-four sheets with mipmaps | Diffuse and normal samples per material. Tile borders are inset and geographic blending uses adjacent terrain indices. |
+| `map/terrain/colormap_*.dds` | diffuse color fields for land seasons and water, 2816×1024 BC1 for inspected summer and water | Summer tint and base water variation. Seasonal switching remains open. |
+| `map/rivers.bmp` | 5632×2048 indexed BMP, river networks and channel/source/mouth codes | Traces cardinal and unambiguous diagonal links, smooths ordinary bends through cell-edge midpoints and distinguishes two stroke widths. River rules and normal/diffuse river surfaces remain open. |
+| `map/terrain/waternormal.bmp`, `noise-2d.dds` | 512×512 RGB24 normal map, effectively flat in the stock installation, and 256×256 RGBA noise with varying channels | Two scrolling noise samples perturb water lighting. Sub-sea height and nearby land derive a shallow-water band. Sea and lake pixels remain distinct. |
+| `map/terrain/reflection.dds` | cubemap input used by the native water pipeline | Inspected; reflections pending. |
+| `map/trees.bmp`, `Tree_tint.bmp`, `Tree_season.bmp` | 704×293 indexed placement raster, 16×16 RGB tint and 8×16 RGB seasonal input | Instanced placement from the source raster. Static tree meshes use the tint texture, secondary UVs and per-instance variation. Season table pending. |
+| `map/positions.txt`, `ambient_object.txt`, `seasons.txt` | city, unit, port and other position and climate inputs | Positions feed the supported city, fort and port preview. Ambient decorations and seasonal simulation are incomplete. |
+| `gfx/models/`, `gfx/entities/`, `interface/assets/{buildings,mapitems}.gfx` | binary PDX geometry, materials and scripted entity/asset references | Static meshes sample installed diffuse, optional normal and specular textures. Tangent frames and secondary UVs are consumed when present. Existing rig previews remain available. |
+| `gfx/fonts/Mapfont.fnt`, `Mapfont.dds` | one-page text bitmap font with glyphs and kerning, 1024×1024 RGBA mipmapped atlas | Country labels are converted to the stock ANSI glyph set and cached, then rendered in one instance batch. Missing characters use the question glyph. A Win32 font is available if the stock font fails to load. |
+| `gfx/FX/{pdxmap,pdxwater,river,border,pdxmesh,tree,mapname}.shader` and `constants.fxh` | rendering setup, texture semantics, displacement and lighting evidence | Format and inputs were inspected. The renderer uses independently written GLSL. |
+| `common/defines.lua` | camera heights, look-at settings and map-lighting parameters | Native minimum/maximum heights are 50/3000 in game units. Mercator keeps its normalized camera scale and independent detail thresholds. |
+
+## Render stages
+
+1. Import geographic and 1444 data through the pinned SDK. Build the compact province texture, color palettes and existing province boundary mesh. Diagnostic palettes use the same compact index as picking. Trade mode resolves node membership through SDK data.
+2. Sample shoreline heights to choose a coast reference. Sample the height field on the existing grid and limit projected vertical slope so each screen ray has a single inverse. The CPU finds the projected grid row and inverts the same piecewise-linear triangle projection. Border, river and overlay anchors use that relief.
+3. Draw land and water from the raster. Political shading preserves the ownership palette as its base. Terrain uses diffuse and normal atlases with geographic blending and mip-aware sampling. In data inspection modes, the fill reads the chosen static palette without material lighting.
+4. Draw batched anti-aliased boundaries and river strokes. The map wraps horizontally and clamps vertically. The categorical raster remains the input to selection. Geographic adjacency still describes boundaries. Upstream Alice v1.2.2 is a technical reference for classified edge buffers and indirect drawing. Mercator retains its own marching-cell contours and coverage shader. [Upstream changelog](https://github.com/schombert/Project-Alice/blob/main/docs/Devlogs/v1.2.2/README.md), [upstream map implementation](https://github.com/schombert/Project-Alice/blob/main/src/map/map.cpp).
+5. Draw visible static meshes and vegetation with the existing OpenGL instance buffers. Sample PDX diffuse, normal and specular textures where the material declares them. Models and terrain share projected heights.
+6. Lay out names against a wrap-aware capital-connected land anchor and reject colliding rectangles. Sample baseline ownership to choose a straight orientation and optional smaller size. Selected country labels may sit beside the capital. An opt-in visibility pass composites from a compact per-province table after all layers.
+
+`M` toggles political and terrain. `F2` or right-clicking the map-mode button opens the 14-mode menu. `N` toggles names and `V` toggles vegetation. `MERCATOR_WATER_COLOR` accepts a `#RRGGBB` value and `MERCATOR_WATER_SHADE` accepts a number between zero and one.
+
+The diagnostic modes are provinces, countries, culture, religion, development, trade goods, areas, regions, superregions, continents, trade nodes and impassable terrain. Countries use SDK RGB, development uses a numerical ramp, and identifier/category modes use stable generated colors when no source palette is provided. These palettes represent the static scenario.

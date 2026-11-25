@@ -1,0 +1,43 @@
+# Rendering benchmarks
+
+## Setup
+
+Release x64, MSVC and the Visual Studio 18 2026 generator, AMD Radeon RX 9070 GRE, OpenGL 4.6 compatibility profile, driver 26.11.2.261114. All runs use the pinned SDK and stock EU4 v1.37.5.0, 11 November 1444, a hidden 1100×590 map viewport and identical camera anchors. The baseline is capture harness `cdafed9`, before relief and material changes. The final values are medians of three launches. The baseline has one launch. Each reported view averages six warmed-up frames per launch.
+
+CPU submission measures time inside the map draw call. GPU time uses an OpenGL elapsed query around the map draw, including the clear. The query result is collected outside the CPU interval. Draw counts measure OpenGL API submissions. One multi-draw indirect call counts as one submission even if it contains many tile commands. Presentation, input, swap/video pacing, actual interactive frame timings and dedicated GPU memory were outside this test. Peak working set is Windows process RAM, including textures and models first touched during captures.
+
+| Initialization and memory | Baseline | Final median |
+| --- | ---: | ---: |
+| Import, ms | 1,561.37 | 1,557.10 |
+| Time until ready, ms | 1,941.92 | 2,052.37 |
+| Peak process RAM | 211.2 MiB | 267.3 MiB |
+
+## Selected camera measurements
+
+| View | Mode | CPU baseline / final, ms | GPU baseline / final, ms | Final draw calls |
+| --- | --- | ---: | ---: | ---: |
+| Europe, maximum | Political | 0.073 / 0.137 | 0.076 / 0.064 | 10 |
+| Europe, maximum | Terrain | 0.152 / 0.363 | 0.250 / 0.145 | 13 |
+| Europe, intermediate | Political | 0.026 / 0.170 | 0.127 / 0.151 | 8 |
+| Europe, intermediate | Terrain | 0.027 / 0.037 | 0.131 / 0.163 | 7 |
+| Europe, continental | Political | 0.026 / 0.079 | 0.198 / 0.230 | 7 |
+| Europe, continental | Terrain | 0.023 / 0.033 | 0.202 / 0.230 | 6 |
+| Alps | Political | 0.055 / 0.118 | 0.140 / 0.069 | 12 |
+| Alps | Terrain | 0.125 / 0.333 | 0.112 / 0.136 | 16 |
+| Scandinavia | Terrain | 0.029 / 0.028 | 0.094 / 0.114 | 7 |
+| Pacific Ocean | Terrain | 0.026 / 0.023 | 0.165 / 0.182 | 12 |
+| International date line | Terrain | 0.038 / 0.092 | 0.051 / 0.060 | 6 |
+
+All 36 camera and mode rows are present in the capture manifests. The baseline manifest predates draw counts. Relief and materials raised startup time and working-set usage. The close-up terrain CPU cost and political label-layout cost increased. GPU timings varied by view. Six frames are useful for comparing passes under the same setup and can show scheduling noise.
+
+## Alpine scenery toggle
+
+Same terrain view at zoom 28. With the first terrain frame groups excluded, medians across the final three launches were:
+
+| Scene content | CPU submit, ms | GPU time, ms | Draw calls |
+| --- | ---: | ---: | ---: |
+| Site decorations and vegetation | 0.316 | 0.150 | 16 |
+| Site decorations only | 0.116 | 0.085 | 12 |
+| Base map, boundaries and rivers | 0.024 | 0.066 | 7 |
+
+The earlier build sampled height for every candidate object; its single run measured 0.576 ms CPU for this same full scene. The final build culls candidates outside the horizontal viewport before height sampling. All 36 final framebuffers had identical checksums to the build immediately before that optimization. The base mesh also skips wrapped copies outside the viewport, while boundaries retain the existing tile culling and indirect batches. Model and glyph instances reuse buffers and texture handles.

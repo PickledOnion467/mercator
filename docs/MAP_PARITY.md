@@ -1,0 +1,34 @@
+# EU4 map rendering parity
+
+This is a comparison of the 11 November 1444 Windows world preview against locally installed EU4 v1.37.5.0 Inca (491d). Mercator uses the pinned SDK (`cfcdf6b`) and the original 5632×2048 map. The reference inspection used the live vanilla political lobby and two existing menu terrain screenshots. The live window was 3440×1440. Camera, graphics settings and UI could not be matched to the 1100×590 Mercator framebuffer. Both shared reference images returned Content Unavailable. The Mercator before and after views use identical camera anchors, zoom and output dimensions.
+
+## View matrix
+
+Each row has before and after captures in both modes. The vanilla column describes the evidence available for that specific region. Relative scale, brightness and projection remain qualitative.
+
+| Capture | Vanilla evidence | Political comparison | Terrain comparison |
+| --- | --- | --- | --- |
+| Europe, maximum | European lobby, closer framing unavailable | Visible relief and narrower line hierarchy. Occupation visuals remain open. | Atlas adds close detail. Lighting and angle still differ. |
+| Europe, intermediate | Live 1444 lobby | Relief now reads under country RGB. Both orient labels over owned land. EU4's labels curve and use different territory sizing. | Hill and mountain shading are visible. Camera perspective differs. |
+| Europe, continental | European lobby and a menu terrain still at different zooms | Mercator keeps country colors and subdued provincial lines. Labels occupy smaller, collision-checked footprints. | Continental landform is legible. EU4 land-to-water luminance remains different. |
+| Alps | Visible in European political lobby and menu terrain | Elevated terrain shades ownership and can be picked at its elevated position. | Raised crest and snow materially improve the scene. The bounded shear compresses vertical relief. |
+| Northern Italy | Visible in European references | Historical borders still match the source raster. Subpixel coast appearance differs. | Coast and elevation separation improve. Vegetation and placement distance remain unmatched. |
+| British Isles | Visible in European references | Coastal halo and thin boundaries are distinct. Label placements differ. | Source surface detail and river lines are visible. Water reflections and seasonal effects differ. |
+| Scandinavia | Partially visible in European references | Boundaries and shoreline brighten at coast. Label scope differs. | Bitmap-driven forest patterns and tree tint are implemented when the camera is close enough. Stock forest density and silhouettes remain unmatched. |
+| Iberia | Visible in European references | Pyrenean relief now carries through political colors. | Local atlas detail is visible at close zoom. Slope brightness remains different. |
+| North Africa | Menu terrain, different camera | Historical ownership and impassable surfaces remain separate. | Desert uses installed atlas and base tint. The original camera and illumination still differ. |
+| Middle East | Menu terrain, different camera with an overlay | Rivers and country boundaries use independent geometry. | Local tint, surfaces and relief render. Asset placement has no matched comparison. |
+| Central Asia | Unmatched | Central Asian ownership and wasteland patterns visible. | Steppe and highlands visible, with snow represented by the terrain index. |
+| India | Unmatched | Owner boundaries remain separate from coast and rivers. | Ganges region tested against the installed river bitmap. |
+| China | Live northeast Asia political view, different zoom | Coast and shaded political fills present. EU4 showed denser foliage at the inspected zoom. | Atlas and relief are present. No terrain-only reference. |
+| Japan | Live northeast Asia political view, different zoom | Island coastline reads visibly above water. | Coast halo and islands are visible. Original water reflections and distant trees remain different. |
+| North America | Unmatched | Unowned land remains distinct from oceans and impassable land. No discovery mask. | Landform and shallow water are visible. No tree density comparison. |
+| South America | Unmatched | Country fills and unowned land retained. No discovery mask. | Relief is visible under land; original Amazon vegetation density unverified. |
+| Pacific Ocean | Unmatched | Sea-zone lines remain muted. | Water derives color, shallows and motion from installed inputs. Cubemap reflections remain open. |
+| International date line | Unmatched | Same camera crosses the horizontal seam and keeps province picking active. | Terrain coordinates and borders wrap. Seam exposure is recorded in both captures. |
+
+## Remaining visual differences
+
+Mercator uses a flat map camera with bounded elevation displacement. The original uses a view-projection transform and camera-dependent distortion. Exact field of view, zoom curve and water lighting have not been established. The depth-like water and river stroke parameters are Mercator rendering choices based on the available inputs and reference views. Original carving, reflection, material constants, fog and shader curves still need controlled references. Model attachments, graphical-culture selection, vegetation density and seasonal transitions need coverage. The installed label face uses kerning, uppercase, collision handling and ownership-aware rotations. Per-territory curves and full containment remain open.
+
+See [Graphics pipeline](GRAPHICS_PIPELINE.md), [Visual regression tests](VISUAL_REGRESSION_TESTS.md) and [Rendering benchmarks](RENDERING_BENCHMARKS.md).

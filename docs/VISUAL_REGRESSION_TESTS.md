@@ -1,0 +1,27 @@
+# Visual regression tests
+
+## Automated OpenGL tests
+
+Run a Release build configured with the pinned SDK and with the installed EU4 path set in CMake.
+
+```powershell
+cmake --build build-engine --config Release --target Alice --parallel 4
+ctest --test-dir build-engine -C Release --output-on-failure -R '^mercator_gpu_'
+ctest --test-dir build-engine -C Release --output-on-failure -R '^mercator_gpu_' --repeat until-fail:3
+```
+
+`mercator_gpu_synthetic` covers raster orientation, ID lookup, picking while panning and zooming, and border composition with a synthetic raster. `mercator_gpu_eu4` covers the original world dimensions, known capital and sea IDs, exact unlit historical country colors, interactive picking, camera wrapping, resize, fullscreen, simulated DPI changes at 96, 144 and 192, graphical panels and map labels. New checks use an elevated Alpine province with an authoritative bitmap ID, a close-in terrain atlas framebuffer sample, Rhine/Danube/Nile/Seine/Thames/Ganges source river pixels, a rendered Seine sample, and two times of the Pacific wave shader. A fixed projected cursor point survives a relief-aware zoom. Each of the twelve historical data modes is compared against its palette and province pick at Paris. The forest fixture compares a captured patch while tree tint is enabled and disabled. The label fixture requires the installed font and verifies a change in the Paris label region. Synthetic visibility checks cover the visible, unobserved, and unexplored states and clearing the mask. The installed test round-trips the analytical heightfield inverse across several columns and zoom displacements.
+
+Exact comparisons are used for deliberately unlit palette pixels. Other tests exercise geometry, color regions and comparisons with an individual effect disabled. Driver-specific or native-game whole-frame pixel equality has not been assumed.
+
+## Reproducible screenshots
+
+```powershell
+& .\build-engine\Release\Mercator.exe --eu4-map-parity "C:\path\to\Mercator" "D:\path\to\Europa Universalis IV" "C:\path\to\captures"
+```
+
+A hidden Win32 preview captures the map without the UI dock. The output contains 18 cameras in political and terrain modes, each 1100×590, on 11 November 1444. Every frame records its original province anchor or normalized center, zoom and scene settings in `captures.tsv`. The above command requires the same local EU4 installation used by the renderer. Save data and the renderer output directory can be isolated with `MERCATOR_DATA_DIR`.
+
+For paired Mercator runs, use the same resolution, manifest rows, driver and game installation and keep the rendered files outside source control. Review low-zoom coastlines, high-zoom terrain detail, scene borders and the date-line seam. To add a paired vanilla capture, record the original camera and graphics settings along with the date, mode, screenshot dimensions, center landmark and approximate zoom. Projection and material differences make a native-game whole-image checksum unsuitable.
+
+The live vanilla inspection and the local menu screenshots provide qualitative references in [the comparison matrix](MAP_PARITY.md). No matched vanilla screenshot set was available.
