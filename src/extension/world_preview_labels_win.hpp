@@ -2,6 +2,20 @@
 
 namespace extension {
 namespace {
+struct preview_font_sampler {
+	GLenum min_filter = GL_LINEAR_MIPMAP_NEAREST;
+	float lod_bias = 0.f;
+};
+
+// The installed mapname effect requests linear filtering within and across mip levels.
+constexpr preview_font_sampler preview_stock_font_sampler{GL_LINEAR_MIPMAP_LINEAR, -1.f};
+
+void set_preview_font_sampler(GLint last_mip, preview_font_sampler sampler) {
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, last_mip);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, last_mip ? sampler.min_filter : GL_LINEAR);
+	glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_LOD_BIAS, sampler.lod_bias);
+}
+
 struct preview_label_scene {
 	glm::vec2 center{};
 	float zoom = 0.f, displacement = 0.f, pixels_per_texel = 0.f;
@@ -57,6 +71,7 @@ class preview_labels {
 	double layout_milliseconds = 0.;
 	GLuint texture = 0, program = 0, vao = 0, buffer = 0;
 	int installed_line_height = 0;
+	GLint installed_last_mip = 0;
 	std::filesystem::path installed_atlas;
 
 	template<class Load>
@@ -118,9 +133,15 @@ class preview_labels {
 		}
 		installed_line_height = line_height;
 		installed_atlas = atlas_path;
+		glBindTexture(GL_TEXTURE_2D, texture);
+		for(auto size = std::max(width, height); size > 1; size >>= 1u) {
+			GLint mip_width = 0;
+			glGetTexLevelParameteriv(GL_TEXTURE_2D, installed_last_mip + 1, GL_TEXTURE_WIDTH, &mip_width);
+			if(!mip_width) break;
+			++installed_last_mip;
+		}
 		if(uint64_t(width) * height <= 16 * 1024 * 1024) {
 			std::vector<uint8_t> atlas(size_t(width) * height * 4);
-			glBindTexture(GL_TEXTURE_2D, texture);
 			glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, atlas.data());
 			for(auto& m : metrics) if(m.w && m.h) {
 				int left = m.w, top = m.h, right = -1, bottom = -1;
@@ -261,6 +282,15 @@ public:
 
 	bool uses_installed_font() const { return installed_line_height != 0; }
 	auto const& atlas_source() const { return installed_atlas; }
+	GLint atlas_last_mip() const { return installed_last_mip; }
+	void configure_atlas(preview_font_sampler sampler) {
+		if(!uses_installed_font()) return;
+		GLint bound = 0;
+		glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
+		glBindTexture(GL_TEXTURE_2D, texture);
+		set_preview_font_sampler(installed_last_mip, sampler);
+		glBindTexture(GL_TEXTURE_2D, GLuint(bound));
+	}
 	std::span<const preview_label_record> records() const { return placed; }
 	std::span<const preview_label_ink> glyph_ink() const { return ink; }
 	size_t layout_generation() const { return layout_count; }

@@ -429,6 +429,33 @@ void capture_fitted_water_study(Preview& view, std::string const& name, std::fil
 }
 
 template<class Preview>
+void capture_font_sampler_study(Preview& view, std::filesystem::path const& directory, std::string const& name,
+		std::ostream& report, preview_frame_timer const& timer) {
+	view.terrain = false;
+	view.terrain_mix = 0.f;
+	view.captions = false;
+	view.draw();
+	view.capture(directory / simple_fs::utf8_to_native(name + "-labels-off.bmp"));
+	view.captions = true;
+	const auto generation = view.labels.layout_generation();
+	struct sample { std::string_view name; preview_font_sampler sampler; };
+	constexpr std::array samples{
+		sample{"nearest", {}},
+		sample{"trilinear", {GL_LINEAR_MIPMAP_LINEAR, 0.f}},
+		sample{"nearest-biased", {GL_LINEAR_MIPMAP_NEAREST, -1.f}},
+		sample{"source", preview_stock_font_sampler}
+	};
+	for(const auto& sample : samples) {
+		view.labels.configure_atlas(sample.sampler);
+		const auto [submit, gpu] = timer.measure(view);
+		view.capture(directory / simple_fs::utf8_to_native(name + "-labels-" + std::string(sample.name) + ".bmp"));
+		report << name << '\t' << sample.name << '\t' << view.labels.atlas_last_mip() << '\t' << sample.sampler.lod_bias
+			<< '\t' << view.labels.records().size() << '\t' << submit << '\t' << gpu << '\n';
+	}
+	if(view.labels.layout_generation() != generation) throw std::runtime_error("Font sampling rebuilt a fixed label layout");
+}
+
+template<class Preview>
 void capture_reference_views(Preview& view, imported_eu4 const& imported,
 		std::filesystem::path const& input, std::filesystem::path const& directory) {
 	std::ifstream points(input);
@@ -443,6 +470,15 @@ void capture_reference_views(Preview& view, imported_eu4 const& imported,
 	residuals.imbue(std::locale::classic());
 	cameras << "view\tmap_mode\tscenario_date\twidth\theight\tprojection\tcenter_x\tcenter_y\tzoom\tpitch_degrees\teye_height\tlandmark_count\trms_px\tmax_px\tlabels\tcpu_submit_ms\tgpu_ms\tlabel_layout_ms\n";
 	residuals << "view\tlandmark\tmap_x\tmap_y\treference_x\treference_y\tmercator_x\tmercator_y\terror_px\n";
+	const bool study_font = GetEnvironmentVariableW(L"MERCATOR_LABEL_SAMPLER_STUDY", nullptr, 0) > 1;
+	std::ofstream font;
+	if(study_font) {
+		if(!view.labels.uses_installed_font()) throw std::runtime_error("Font sampling study needs the installed atlas");
+		font.open(directory / "font-sampler.tsv");
+		if(!font) throw std::runtime_error("Cannot create font sampling report");
+		font.imbue(std::locale::classic());
+		font << "view\tvariant\tlast_mip\tlod_bias\tlabels\tcpu_ms\tgpu_ms\n";
+	}
 	std::ofstream water;
 	if(view.study_water) {
 		water.open(directory / "fitted-water-study.tsv");
@@ -494,6 +530,7 @@ void capture_reference_views(Preview& view, imported_eu4 const& imported,
 					<< '\t' << rect.right - rect.left << '\t' << rect.bottom - rect.top << '\n';
 			}
 		}
+		if(study_font && fit.zoom < 8.f) capture_font_sampler_study(view, directory, reference.name, font, timer);
 		if(view.surface_program || view.study_water) {
 			view.terrain = false;
 			view.terrain_mix = 0.f;
@@ -504,7 +541,7 @@ void capture_reference_views(Preview& view, imported_eu4 const& imported,
 				capture_fitted_water_study(view, reference.name, directory, timer, water);
 		}
 	}
-	if(!cameras || !residuals || !labels || (view.study_water && !water) || glGetError() != GL_NO_ERROR)
+	if(!cameras || !residuals || !labels || (study_font && !font) || (view.study_water && !water) || glGetError() != GL_NO_ERROR)
 		throw std::runtime_error("Reference capture failed");
 }
 

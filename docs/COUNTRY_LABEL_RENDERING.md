@@ -8,6 +8,29 @@ Mercator uses 11 November 1444 ownership, the original province bitmap and the l
 
 The loader applies atlas advances, kerning, and fixed additional tracking to uppercase localized names. Alpha readback at initialization trims transparent padding from glyph bounds while preserving the advance. The original atlas covers ANSI characters. Missing characters use the question glyph. If the descriptor or atlas fails to load, a Windows font generates a fallback atlas for straight labels.
 
+## Glyph atlas sampling
+
+The vanilla `DiffuseTexture` sampler in the installed `gfx/FX/mapname.shader` uses linear filtering within and between mip levels with a minus-one LOD bias and clamped UVs. The generic DDS uploader had selected a single nearest mip with zero bias. The vanilla label renderer now uses linear mip blending and the declared bias for its own texture. It keeps all 11 installed atlas levels. A single-level atlas uses linear filtering. The independent text shader continues to use the atlas alpha and the existing compositing path.
+
+The fitted capture toggles mip blending and bias independently while holding the camera, layout and scene fixed. Compare each image to its labels-off frame inside the accepted label bounds. The mask includes pixels whose luma changes by at least three levels in any variant. The table aggregates selected country names from the East Asia crop. Values measure darkening relative to Mercator's own background in 8-bit luma levels. Native label rotation, placement and scene color differ, so the original screenshot serves as a visual reference.
+
+| Viewport | Sampler | Pixels darkened by at least 20 | Mean darkening | RMS darkening |
+| --- | --- | ---: | ---: | ---: |
+| 3440×1440 | Nearest mip, zero bias | 2,857 | 25.272 | 39.886 |
+| 3440×1440 | Linear mip blend, zero bias | 2,854 | 24.949 | 39.147 |
+| 3440×1440 | Nearest mip, minus-one bias | 2,818 | 28.026 | 46.076 |
+| 3440×1440 | Linear mip blend, minus-one bias | 2,824 | 27.766 | 45.547 |
+| 1440×603 | Nearest mip, zero bias | 495 | 17.303 | 28.103 |
+| 1440×603 | Linear mip blend, zero bias | 500 | 16.665 | 24.901 |
+| 1440×603 | Nearest mip, minus-one bias | 532 | 19.947 | 36.080 |
+| 1440×603 | Linear mip blend, minus-one bias | 528 | 19.024 | 33.725 |
+
+Replaying nearest-mip sampling at zero bias reproduced both previous 3440×1440 political frames byte for byte. The installed-data comparison also preserved the label records, terrain frames, raw province diagnostics and all 50 picking records. At 1920×1080 the 38-view suite verified identical label positions and confirmed that framebuffer changes occur with captions visible.
+
+At 3440×1440 the political draw measured 1.619 to 1.632 ms in East Asia and 1.587 to 1.634 ms in the Caribbean, averaging six warmed frames per setting on the Radeon RX 9070 GRE. Sampling updates texture state at setup. The renderer keeps the same label batches and atlas storage.
+
+The synthetic OpenGL fixture uses different values at each authored level and a fractional footprint. It checks nearest-mip selection, linear blending, the minus-one bias, a restricted authored chain and the single-level fallback. The installed test checks that all 11 levels are present. To reproduce the scene comparison, use `MERCATOR_LABEL_SAMPLER_STUDY=1` with `MERCATOR_REFERENCE_POINTS`. The capture writes four variants, the labels-off frame and `font-sampler.tsv`. [Reference capture commands](NATIVE_REFERENCE_COMPARISONS.md#reproduce-the-captures).
+
 ## Geography and fit
 
 - `src/extension/eu4_preview_import.hpp` prepares a compact ownership lookup from the SDK. Original raster IDs are still available at this stage. Owned passable land supplies placement input.
