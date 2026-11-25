@@ -1,0 +1,18 @@
+[package]
+name = "alice-data"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "First typed Victoria II data loaders using the Rust Project Alice script parser"
+
+[dependencies]
+alice-script = { path = "../alice-script" }
+
+[lib]
+name = "alice_data"
+path = "src/lib.rs"
+
+[[bin]]
+name = "alice-data-inspect"
+path = "src/bin/alice_data_inspect.rs"

@@ -1,0 +1,19 @@
+Project Alice v1.1.4 Rust Phase 1 - repair patch
+
+Apply inside the Project-Alice-1.1.4 project directory.
+These two existing files are overwritten:
+  rust/alice-lexer/src/lib.rs
+  rust/tools/check_lexer_parity.py
+
+Changes:
+1. Fix unit test that attempted to access next_offset on a tuple.
+2. Compare normalized token output lines instead of raw stdout bytes.
+   This permits C++ Windows CRLF output to match Rust LF output while
+   still detecting genuine token differences.
+
+In PowerShell (with this project's directory as current directory):
+  Expand-Archive -LiteralPath "$env:USERPROFILE\Downloads\Project-Alice-Rust-Phase1-Fix.zip" -DestinationPath . -Force
+  cargo test --manifest-path rust/alice-lexer/Cargo.toml
+  python rust/tools/check_lexer_parity.py
+
+No other Project Alice source files are touched.

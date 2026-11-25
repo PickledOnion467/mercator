@@ -1,0 +1,71 @@
+# Project Alice as a CasaOS app. The image is built on the server first: docker build -t alice-server:local .
+name: alice-server
+services:
+  alice-server:
+    image: alice-server:local
+    pull_policy: never
+    container_name: alice-server
+    restart: unless-stopped
+    stop_grace_period: 60s
+    network_mode: bridge
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+    environment:
+      PASSWORD: "@PASSWORD@"
+      OWNER_PASSWORD: "@OWNER@"
+      LAN_ADMIN: "on"
+      AUTOSAVE: "monthly"
+    ports:
+      - target: 1984
+        published: "1984"
+        protocol: tcp
+      - target: 8080
+        published: "18084"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: /DATA/AppData/alice-server
+        target: /data
+    x-casaos:
+      envs:
+        - container: PASSWORD
+          description:
+            en_us: Game password, up to 16 characters
+        - container: OWNER_PASSWORD
+          description:
+            en_us: Opens the owner's controls on the website; at least 12 characters, keep it to yourself
+        - container: LAN_ADMIN
+          description:
+            en_us: on = the website opens as owner on the home network
+        - container: AUTOSAVE
+          description:
+            en_us: daily, monthly, yearly or none
+      ports:
+        - container: "1984"
+          description:
+            en_us: Game (home network only)
+        - container: "8080"
+          description:
+            en_us: Website, for the Cloudflare tunnel
+      volumes:
+        - container: /data
+          description:
+            en_us: Scenarios, mods, saves
+x-casaos:
+  architectures:
+    - amd64
+  main: alice-server
+  author: self
+  category: Games
+  developer: Project Alice
+  icon: https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/steam.png
+  title:
+    en_us: Alice Server
+  tagline:
+    en_us: Victoria II multiplayer
+  description:
+    en_us: Project Alice dedicated server with website, mod downloads and login
+  index: /
+  port_map: "18084"
+  scheme: http
+  hostname: ""

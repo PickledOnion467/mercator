@@ -1,0 +1,32 @@
+services:
+  alice:
+    build: .
+    platform: linux/amd64
+    image: alice-server
+    container_name: alice-server
+    restart: unless-stopped
+    stop_grace_period: 60s
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+    environment:
+      PASSWORD: "${PASSWORD:?set a game password (up to 16 characters) in .env}"
+      OWNER_PASSWORD: "${OWNER_PASSWORD:-}"
+      LAN_ADMIN: "${LAN_ADMIN:-on}" # the website opens as owner on the home network
+      AUTOSAVE: "${AUTOSAVE:-monthly}" # daily, monthly, yearly, none
+    volumes:
+      - ./data:/data
+    ports:
+      # Joining by address inside your home; only this computer unless LAN_ADDRESS is set. Never open it in the router.
+      - "${LAN_ADDRESS:-127.0.0.1}:1984:1984"
+      # The website, for a Cloudflare tunnel that already runs on this machine
+      - "127.0.0.1:${WEB_PORT:-18084}:8080"
+
+  # Only if no tunnel runs on this machine yet: docker compose --profile tunnel up -d
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: [tunnel]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: "${TUNNEL_TOKEN:-}"
+    depends_on: [alice]

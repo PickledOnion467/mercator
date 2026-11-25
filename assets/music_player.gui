@@ -1,0 +1,177 @@
+guiTypes = {
+	windowType = {
+		name = "alice_music_strip"
+		position = { -268 4 }
+		size = { 262 58 }
+		Orientation = "UPPER_RIGHT"
+		iconType = {
+			name = "background"
+			position = { 0 0 }
+			spriteType = "alice_music_strip"
+		}
+		instantTextBoxType = {
+			name = "track"
+			position = { 10 6 }
+			font = "vic_18"
+			borderSize = { 0 0 }
+			maxsize = { 242 18 }
+			fixedsize = yes
+			format = centre
+		}
+		guiButtonType = {
+			name = "previous"
+			position = { 62 27 }
+			quadTextureSprite = "alice_music_prev"
+		}
+		guiButtonType = {
+			name = "pause"
+			position = { 96 27 }
+			quadTextureSprite = "alice_music_pause"
+		}
+		guiButtonType = {
+			name = "next"
+			position = { 130 27 }
+			quadTextureSprite = "alice_music_next"
+		}
+		guiButtonType = {
+			name = "list"
+			position = { 174 27 }
+			quadTextureSprite = "alice_music_list"
+		}
+		instantTextBoxType = {
+			name = "time"
+			position = { 10 32 }
+			font = "vic_18"
+			borderSize = { 0 0 }
+			maxsize = { 48 16 }
+			fixedsize = yes
+			format = left
+		}
+		instantTextBoxType = {
+			name = "length"
+			position = { 206 32 }
+			font = "vic_18"
+			borderSize = { 0 0 }
+			maxsize = { 48 16 }
+			fixedsize = yes
+			format = right
+		}
+	}
+
+	windowType = {
+		name = "alice_music_window"
+		position = { -378 68 }
+		size = { 360 470 }
+		moveable = 1
+		Orientation = "UPPER_RIGHT"
+		guiButtonType = {
+			name = "background"
+			position = { 0 0 }
+			quadTextureSprite = "alice_music_window"
+		}
+		guiButtonType = {
+			name = "close_button"
+			position = { -34 6 }
+			Orientation = "UPPER_RIGHT"
+			quadTextureSprite = "alice_music_close"
+		}
+		instantTextBoxType = {
+			name = "track"
+			position = { 40 10 }
+			font = "vic_22"
+			borderSize = { 0 0 }
+			maxsize = { 280 22 }
+			fixedsize = yes
+			format = centre
+		}
+		guiButtonType = {
+			name = "previous"
+			position = { 133 36 }
+			quadTextureSprite = "alice_music_prev"
+		}
+		guiButtonType = {
+			name = "pause"
+			position = { 167 36 }
+			quadTextureSprite = "alice_music_pause"
+		}
+		guiButtonType = {
+			name = "next"
+			position = { 201 36 }
+			quadTextureSprite = "alice_music_next"
+		}
+		instantTextBoxType = {
+			name = "time"
+			position = { 20 42 }
+			font = "vic_18"
+			borderSize = { 0 0 }
+			maxsize = { 80 16 }
+			fixedsize = yes
+			format = left
+		}
+		instantTextBoxType = {
+			name = "length"
+			position = { 260 42 }
+			font = "vic_18"
+			borderSize = { 0 0 }
+			maxsize = { 80 16 }
+			fixedsize = yes
+			format = right
+		}
+		scrollbarType = {
+			name = "volume"
+			slider = "slider"
+			track = "track"
+			leftbutton = "up"
+			rightbutton = "down"
+			size = { 236 16 }
+			position = { 62 76 }
+			minValue = 0
+			maxValue = 128
+			stepSize = 2
+			startValue = 128
+			horizontal = 1
+			guiButtonType = { name = "slider" quadTextureSprite = "alice_music_slider" position = { 0 0 } }
+			guiButtonType = { name = "track" quadTextureSprite = "alice_music_track" position = { 0 0 } }
+			guiButtonType = { name = "up" quadTextureSprite = "alice_music_left" position = { 0 0 } }
+			guiButtonType = { name = "down" quadTextureSprite = "alice_music_right" position = { 0 236 } }
+		}
+		listboxType = {
+			name = "tracks"
+			position = { 16 112 }
+			size = { 318 342 }
+			Orientation = "UPPER_LEFT"
+			spacing = 0
+			scrollbartype = "standardlistbox_slider"
+			borderSize = { 0 0 }
+		}
+	}
+
+	windowType = {
+		name = "alice_music_entry"
+		position = { 0 0 }
+		size = { 318 22 }
+		guiButtonType = {
+			name = "row"
+			position = { 0 0 }
+			quadTextureSprite = "alice_music_row"
+		}
+		instantTextBoxType = {
+			name = "title"
+			position = { 8 3 }
+			font = "vic_18_black"
+			borderSize = { 0 0 }
+			maxsize = { 250 16 }
+			fixedsize = yes
+			format = left
+		}
+		instantTextBoxType = {
+			name = "length"
+			position = { 262 3 }
+			font = "vic_18_black"
+			borderSize = { 0 0 }
+			maxsize = { 48 16 }
+			fixedsize = yes
+			format = right
+		}
+	}
+}

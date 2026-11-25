@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = ["common", "gateway", "connect", "setup"]
+
+[profile.release]
+lto = "thin"
+strip = true

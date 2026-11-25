@@ -1,0 +1,5 @@
+# Synthetic test data, not Victoria II assets.
+dynamic_tags = yes
+ENG = "countries/England.txt"
+FRA = "countries/France.txt"
+PRU = "countries/Prussia.txt"

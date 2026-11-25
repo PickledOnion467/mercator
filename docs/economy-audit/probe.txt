@@ -1,0 +1,46 @@
+	if(verb == "rebels" && std::getenv("ALICE_NET_TEST")) { // PROBE
+		struct row { double size=0, life=0, ev=0, lx=0, mil=0, dm=0, sep=0, ref=0, loc=0, wx=0, ov=0, need=0, ide=0, lit=0, sav=0; };
+		row g[2];
+		auto add = [&](row& r, dcon::pop_id p) {
+			double s = state.world.pop_get_size(p);
+			auto l = state.world.pop_get_province_from_pop_location(p); auto o = state.world.province_get_nation_from_province_ownership(l);
+			auto& d = state.defines; bool col = state.world.province_get_is_colonial(l);
+			double lf = state.world.pop_get_life_needs_satisfaction(p), ev = state.world.pop_get_everyday_needs_satisfaction(p), lx = state.world.pop_get_luxury_needs_satisfaction(p);
+			r.size += s; r.life += s*lf; r.ev += s*ev; r.lx += s*lx; r.mil += s*state.world.pop_get_militancy(p); r.dm += s*demographics::get_estimated_mil_change(state, p);
+			r.sep += state.world.pop_get_is_primary_or_accepted_culture(p) ? 0.0 : s*(state.world.nation_get_modifier_values(o, sys::national_mod_offsets::non_accepted_pop_militancy_modifier)+1.0)*d.mil_non_accepted;
+			r.ref += col ? 0.0 : s*(state.world.pop_get_social_reform_desire(p)+state.world.pop_get_political_reform_desire(p))*d.mil_require_reform*0.25;
+			r.loc += s*(state.world.province_get_modifier_values(l, sys::provincial_mod_offsets::pop_militancy_modifier)+state.world.nation_get_modifier_values(o, sys::national_mod_offsets::global_pop_militancy_modifier)+(col?0.0:state.world.nation_get_modifier_values(o, sys::national_mod_offsets::core_pop_militancy_modifier)));
+			r.wx += s*state.world.nation_get_war_exhaustion(o)*d.mil_war_exhaustion;
+			r.ov += province::is_overseas(state,l) ? s*d.alice_overseas_mil*2*(0.5-state.world.nation_get_overseas_penalty(o)*state.world.nation_get_spending_level(o)) : 0.0;
+			r.need += s*(-std::min(lf-0.5,0.0)*d.mil_no_life_need - std::min(0.0,ev-0.5)*d.mil_lack_everyday_need + std::max(0.0,ev-0.5)*d.mil_has_everyday_need + std::max(lx-0.5,0.0)*d.mil_has_luxury_need);
+			auto rp = state.world.political_party_get_ideology(state.world.nation_get_ruling_party(o));
+			r.ide += s*(state.world.pop_get_demographics(p, pop_demographics::to_key(state,state.culture_definitions.conservative))*d.mil_ideology + (rp?state.world.pop_get_demographics(p, pop_demographics::to_key(state,rp))*d.mil_ruling_party:0.0));
+			r.lit += s*state.world.pop_get_literacy(p); r.sav += state.world.pop_get_savings(p);
+		};
+		std::map<std::string, std::vector<double>> types, nats; double hist[11]={};
+		for(auto p : state.world.in_pop) {
+			auto o = nations::owner_of_pop(state, p); if(!o) continue;
+			add(g[0], p); hist[std::min(10,int(p.get_militancy()))] += p.get_size();
+			if(auto f = p.get_rebel_faction_from_pop_rebellion_membership(); f) {
+				add(g[1], p);
+				auto tn = std::string(text::produce_simple_string(state, state.world.rebel_type_get_title(state.world.rebel_faction_get_type(f))));
+				auto& t = types[tn]; t.resize(4); t[0] += p.get_size();
+				auto& n = nats[tag_of(state, o)]; n.resize(4); n[0] += p.get_size();
+			}
+		}
+		for(auto f : state.world.in_rebel_faction) {
+			auto tn = std::string(text::produce_simple_string(state, f.get_type().get_title()));
+			auto a = rebel::get_faction_brigades_active(state, f);
+			auto& t = types[tn]; t.resize(4); t[1] += a; t[2] += 1;
+			auto& n = nats[tag_of(state, f.get_ruler_from_rebellion_within())]; n.resize(4); n[1] += a; n[2] += 1; n[3] += f.get_possible_regiments();
+		}
+		int occ = 0; for(auto p : state.world.in_province) if(p.get_rebel_faction_from_province_rebel_control()) ++occ;
+		std::ofstream o(argument, std::ios::app); char b[600];
+		o << "== " << date_string(state) << " occupied " << occ << "\n";
+		for(int i=0;i<2;++i){auto& r=g[i]; double s=std::max(1.0,r.size); snprintf(b,600,"%s size %.0f mil %.2f dm %.3f | life %.2f ev %.2f lx %.2f need %.3f sep %.3f ref %.3f loc %.3f wx %.3f ov %.3f ideo %.3f lit %.2f\n",i?"rebels":"all   ",r.size,r.mil/s,r.dm/s,r.life/s,r.ev/s,r.lx/s,r.need/s,r.sep/s,r.ref/s,r.loc/s,r.wx/s,r.ov/s,r.ide/s,r.lit/s); o<<b;}
+		o<<"hist"; for(auto h:hist) o<<" "<<int64_t(h/1000)<<"k"; o<<"\n";
+		for(auto& [k,v]:types){snprintf(b,600,"  type %s pops %.0f active %.0f factions %.0f\n",k.c_str(),v[0],v[1],v[2]); o<<b;}
+		std::vector<std::pair<double,std::string>> sn; for(auto& [k,v]:nats){snprintf(b,600,"%s pops %.0fk active %.0f possible %.0f",k.c_str(),v[0]/1000,v[1],v[3]); sn.push_back({v[0],b});}
+		std::sort(sn.rbegin(),sn.rend()); for(size_t i=0;i<sn.size()&&i<14;++i) o<<"  nat "<<sn[i].second<<"\n";
+		return "ok";
+	}

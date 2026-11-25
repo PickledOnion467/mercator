@@ -1,0 +1,16 @@
+[package]
+name = "alice-data-ffi"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Versioned read-only C ABI for Project Alice country data cross-checks"
+
+[dependencies]
+alice-data = { path = "../alice-data" }
+
+[lib]
+name = "alice_data_ffi"
+crate-type = ["staticlib", "cdylib"]
+path = "src/lib.rs"
+

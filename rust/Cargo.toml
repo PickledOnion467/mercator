@@ -1,0 +1,19 @@
+[workspace]
+members = [
+    "alice-lexer",
+    "alice-script",
+    "alice-data",
+    "alice-data-ffi",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[profile.release]
+panic = "abort"
+lto = "thin"
+codegen-units = 1

@@ -1,0 +1,18 @@
+[package]
+name = "alice-script"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Lossless byte-span syntax tree for Victoria II/Project Alice script files"
+
+[dependencies]
+alice-lexer = { path = "../alice-lexer" }
+
+[lib]
+name = "alice_script"
+path = "src/lib.rs"
+
+[[bin]]
+name = "alice-script-inspect"
+path = "src/bin/alice_script_inspect.rs"

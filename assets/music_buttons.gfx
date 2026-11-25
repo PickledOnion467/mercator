@@ -1,0 +1,17 @@
+spriteTypes = {
+	spriteType = {
+		name = "alice_music_shuffle"
+		texturefile = "assets\\music_shuffle.png"
+		noOfFrames = 2
+	}
+	spriteType = {
+		name = "alice_music_hide"
+		texturefile = "assets\\music_hide.png"
+		noOfFrames = 1
+	}
+	spriteType = {
+		name = "alice_music_show"
+		texturefile = "assets\\music_show.png"
+		noOfFrames = 1
+	}
+}

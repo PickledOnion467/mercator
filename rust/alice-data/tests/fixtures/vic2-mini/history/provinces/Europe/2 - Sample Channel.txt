@@ -1,0 +1,4 @@
+owner = FRA
+add_core = FRA
+terrain = plains
+1837.1.1 = { is_slave = no }

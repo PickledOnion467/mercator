@@ -1,0 +1,16 @@
+[package]
+name = "alice-lexer"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Byte-compatible Paradox script tokenizer for Project Alice v1.1.4"
+
+[lib]
+name = "alice_lexer"
+crate-type = ["rlib", "staticlib"]
+
+[[bin]]
+name = "alice-lex-dump"
+path = "src/bin/alice_lex_dump.rs"
+

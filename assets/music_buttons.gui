@@ -1,0 +1,17 @@
+guiTypes = {
+	guiButtonType = {
+		name = "alice_music_shuffle_button"
+		position = { 0 0 }
+		quadTextureSprite = "alice_music_shuffle"
+	}
+	guiButtonType = {
+		name = "alice_music_hide_button"
+		position = { 0 0 }
+		quadTextureSprite = "alice_music_hide"
+	}
+	guiButtonType = {
+		name = "alice_music_show_button"
+		position = { 0 0 }
+		quadTextureSprite = "alice_music_show"
+	}
+}

@@ -1,0 +1,57 @@
+spriteTypes = {
+	spriteType = {
+		name = "alice_music_prev"
+		texturefile = "assets\\music_prev.png"
+		noOfFrames = 1
+	}
+	spriteType = {
+		name = "alice_music_next"
+		texturefile = "assets\\music_next.png"
+		noOfFrames = 1
+	}
+	spriteType = {
+		name = "alice_music_list"
+		texturefile = "assets\\music_list.png"
+		noOfFrames = 1
+	}
+	spriteType = {
+		name = "alice_music_pause"
+		texturefile = "assets\\music_pause.png"
+		noOfFrames = 2
+	}
+	spriteType = {
+		name = "alice_music_strip"
+		texturefile = "assets\\music_strip.png"
+		noOfFrames = 1
+	}
+	spriteType = {
+		name = "alice_music_window"
+		texturefile = "assets\\music_window.png"
+		noOfFrames = 1
+	}
+	spriteType = {
+		name = "alice_music_row"
+		texturefile = "assets\\music_row.png"
+		noOfFrames = 2
+	}
+	spriteType = {
+		name = "alice_music_close"
+		texturefile = "gfx\\interface\\main_close_button.dds"
+	}
+	spriteType = {
+		name = "alice_music_slider"
+		texturefile = "gfx\\interface\\slider_circle.dds"
+	}
+	spriteType = {
+		name = "alice_music_track"
+		texturefile = "gfx\\interface\\bg_horizontal_slider_180.tga"
+	}
+	spriteType = {
+		name = "alice_music_left"
+		texturefile = "gfx\\interface\\slider_left.dds"
+	}
+	spriteType = {
+		name = "alice_music_right"
+		texturefile = "gfx\\interface\\slider_right.dds"
+	}
+}

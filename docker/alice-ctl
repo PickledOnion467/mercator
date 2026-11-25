@@ -1,0 +1,6 @@
+#!/bin/bash
+# Sends one command to the server: alice-ctl status | save | autosave | speed 3 | start | lobby | kick NAME | load FILE | new | quit
+exec 3<>/dev/tcp/127.0.0.1/2985 || exit 1
+printf '%s\n' "$*" >&3
+IFS= read -r -t 60 reply <&3 || exit 1
+printf '%s\n' "$reply"
