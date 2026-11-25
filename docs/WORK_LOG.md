@@ -13,4 +13,5 @@
 - Added shallow-water shading, noise-driven waves, vector river strokes, twelve static data modes and relief-aware cursor zoom in `3d4067f`.
 - Loaded static PDX tangent and secondary-UV channels with optional normal/specular textures and installed tree tint in `66ed1c2`.
 - Loaded the installed bitmap font with kerning in `d3c4449`. Refined river bends and used actual ownership to fit country labels in `623e5b8`. Added a synthetic visibility fixture, optimized map-copy culling and picking in `3515cf7`, then validated scenery culling and recorded timings and draw calls.
+- Verified the pinned SDK against the installed Anbennar directory. Routed map graphics, fonts and flags through the same ordered file resolver and exercised the resulting engine preview in political and terrain modes.
 - Retained both preview tags and the `cfcdf6b` SDK pin. See [the comparison matrix](MAP_PARITY.md) for observed differences and [the test instructions](VISUAL_REGRESSION_TESTS.md) for the repeatable suite.

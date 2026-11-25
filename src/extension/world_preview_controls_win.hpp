@@ -151,7 +151,7 @@ struct preview_controls {
 		const auto& source = catalog.countries.at(id).flag;
 		if(!source.empty() && !source.has_root_path()) {
 			std::error_code ec;
-			const auto file = catalog.root / source;
+			const auto file = catalog.asset(source);
 			const auto bytes = std::filesystem::file_size(file, ec);
 			if(!ec && bytes && bytes < 4 * 1024 * 1024) {
 				std::vector<unsigned char> buffer(static_cast<size_t>(bytes));

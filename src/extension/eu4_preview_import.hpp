@@ -17,10 +17,11 @@ struct imported_eu4 {
 };
 
 inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesystem::path const& directory,
-		std::vector<uint32_t>& colors, std::vector<std::wstring>& details, preview_catalog& catalog) {
+		std::vector<uint32_t>& colors, std::vector<std::wstring>& details, preview_catalog& catalog, std::vector<mercator::eu4::Mod> mods) {
 	auto imported = std::make_unique<imported_eu4>();
 	auto& sdk = imported->snapshot;
-	const mercator::eu4::DataFiles files(directory);
+	const auto overlay = std::make_shared<const mercator::eu4::DataFiles>(directory, std::move(mods));
+	const auto& files = *overlay;
 	sdk = mercator::eu4::load_scenario(files, 14441111);
 	const auto& map = sdk.map;
 	const auto count = map.provinces.size();
@@ -48,6 +49,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		throw std::runtime_error("Invalid SDK terrain or river raster dimensions");
 
 	catalog.root = directory;
+	catalog.asset = [overlay](std::filesystem::path const& path) { return overlay->resolve(path); };
 	const auto development_sprite = find_preview_sprite(files, "interface/provinceview.gui", "interface/provinceview.gfx", "development_icon");
 	if(development_sprite.frames == 1) catalog.development_sprite = development_sprite.path;
 	catalog.government_sprite = find_preview_sprite(files, "interface/countryview.gui", "interface/countryview.gfx", "tab_gov");

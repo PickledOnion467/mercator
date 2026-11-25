@@ -550,7 +550,7 @@ struct preview {
 	}
 	GLuint load_map_dds(wchar_t const* name) {
 		uint32_t texture_width = 0, texture_height = 0;
-		const auto texture = load_preview_dds(data.catalog.root / L"map" / L"terrain" / name, texture_width, texture_height);
+		const auto texture = load_preview_dds(data.catalog.asset(std::filesystem::path(L"map/terrain") / name), texture_width, texture_height);
 		if(texture) ogl::set_gltex_parameters(texture, GL_TEXTURE_2D, GL_LINEAR, GL_CLAMP_TO_EDGE);
 		return texture;
 	}
@@ -597,11 +597,10 @@ struct preview {
 		return id;
 	}
 	void load_ground_tiles(std::vector<unsigned char> const& indices, unsigned w, unsigned h) {
-		const auto directory = data.catalog.root / L"map" / L"terrain";
 		uint32_t tw = 0, th = 0;
-		ground_textures[2] = load_preview_dds(directory / L"atlas0.dds", tw, th);
+		ground_textures[2] = load_preview_dds(data.catalog.asset(L"map/terrain/atlas0.dds"), tw, th);
 		if(!ground_textures[2] || tw != 2048 || th != 2048) return;
-		ground_textures[3] = load_preview_dds(directory / L"atlas_normal0.dds", tw, th);
+		ground_textures[3] = load_preview_dds(data.catalog.asset(L"map/terrain/atlas_normal0.dds"), tw, th);
 		if(!ground_textures[3] || tw != 2048 || th != 2048) return;
 		glGenTextures(1, &ground_textures[1]);
 		glBindTexture(GL_TEXTURE_2D, ground_textures[1]);
@@ -655,12 +654,11 @@ struct preview {
 				return load_preview_dds(path, font_width, font_height);
 			});
 			models.initialize(data.catalog.models.size());
-			ground_textures[0] = load_world_normals(data.catalog.root / L"map" / L"world_normal.bmp");
-			const auto water_directory = data.catalog.root / L"map" / L"terrain";
-			wave_normal = load_world_normals(water_directory / L"waternormal.bmp", true);
-			tree_tint = load_world_normals(water_directory / L"Tree_tint.bmp");
+			ground_textures[0] = load_world_normals(data.catalog.asset(L"map/world_normal.bmp"));
+			wave_normal = load_world_normals(data.catalog.asset(L"map/terrain/waternormal.bmp"), true);
+			tree_tint = load_world_normals(data.catalog.asset(L"map/terrain/Tree_tint.bmp"));
 			uint32_t noise_width = 0, noise_height = 0;
-			wave_noise = load_preview_dds(water_directory / L"noise-2d.dds", noise_width, noise_height);
+			wave_noise = load_preview_dds(data.catalog.asset(L"map/terrain/noise-2d.dds"), noise_width, noise_height);
 			if(wave_noise) {
 				glBindTexture(GL_TEXTURE_2D, wave_noise);
 				glGenerateMipmap(GL_TEXTURE_2D);
@@ -1052,22 +1050,34 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 }
 
 int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
-	const bool parity = std::wstring_view(argv[1]) == L"--eu4-map-parity";
-	const bool eu4 = parity || std::wstring_view(argv[1]) == L"--eu4-map";
+	const auto command = std::wstring_view(argv[1]);
+	const bool parity = command == L"--eu4-map-parity";
+	const bool modded = command == L"--eu4-map-mod";
+	const bool eu4 = parity || modded || command == L"--eu4-map";
 	const int normal_args = eu4 ? 4 : 3;
-	const bool verify = argc == normal_args + 1;
-	const std::filesystem::path output = verify ? argv[normal_args] : L"";
+	const bool verify = modded ? argc >= 8 && (argc - 4) % 3 == 1 : argc == normal_args + 1;
+	const std::filesystem::path output = verify ? argv[argc - 1] : L"";
 	auto report = output;
 	report += L".txt";
 	try {
-		if((argc != normal_args && !verify) || (parity && !verify))
-			throw std::runtime_error("Usage: Mercator.exe --synthetic-map ASSET_ROOT [CAPTURE.bmp], --eu4-map ASSET_ROOT EU4_ROOT [CAPTURE.bmp], or --eu4-map-parity ASSET_ROOT EU4_ROOT OUTPUT_DIRECTORY");
+		if(modded ? (argc < 7 || (!verify && (argc - 4) % 3 != 0))
+				: ((argc != normal_args && !verify) || (parity && !verify)))
+			throw std::runtime_error("Usage: Mercator.exe --synthetic-map ASSET_ROOT [CAPTURE.bmp], "
+				"--eu4-map ASSET_ROOT EU4_ROOT [CAPTURE.bmp], --eu4-map-parity ASSET_ROOT EU4_ROOT OUTPUT_DIRECTORY, "
+				"or --eu4-map-mod ASSET_ROOT EU4_ROOT --layer DESCRIPTOR PAYLOAD [--layer DESCRIPTOR PAYLOAD ...] [CAPTURE.bmp]");
 		const auto began = std::chrono::steady_clock::now();
 		preview_data data;
 		data.synthetic = !eu4;
 #ifdef MERCATOR_EU4_PREVIEW
 		std::unique_ptr<imported_eu4> imported;
-		if(eu4) imported = import_eu4(state, argv[3], data.colors, data.info, data.catalog);
+		if(eu4) {
+			std::vector<mercator::eu4::Mod> layers;
+			if(modded) for(int i = 4; i < argc - int(verify); i += 3) {
+				if(std::wstring_view(argv[i]) != L"--layer") throw std::runtime_error("Expected --layer DESCRIPTOR PAYLOAD");
+				layers.push_back(mercator::eu4::read_mounted_mod(argv[i + 1], argv[i + 2]));
+			}
+			imported = import_eu4(state, argv[3], data.colors, data.info, data.catalog, std::move(layers));
+		}
 #else
 		if(eu4) throw std::runtime_error("This build has no pinned EU4 SDK");
 #endif
@@ -1082,7 +1092,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		if(eu4 && !verify) view.water = preview_water_style();
 		wchar_t* configured_data = nullptr;
 		size_t configured_size = 0;
-		if(eu4 && _wdupenv_s(&configured_data, &configured_size, L"MERCATOR_DATA_DIR") == 0 && configured_data) {
+		if(eu4 && !modded && _wdupenv_s(&configured_data, &configured_size, L"MERCATOR_DATA_DIR") == 0 && configured_data) {
 			std::unique_ptr<wchar_t, decltype(&std::free)> configured(configured_data, std::free);
 			const std::filesystem::path folder(configured.get());
 			std::error_code error;
@@ -1119,11 +1129,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 #ifdef MERCATOR_EU4_PREVIEW
 		std::filesystem::path height_path;
 		if(imported) {
-			const auto root = data.catalog.root / L"map";
-			const auto config = mercator::eu4::script::parse(read_pdx_asset(root / L"default.map"));
+			const auto config = mercator::eu4::script::parse(read_pdx_asset(data.catalog.asset(L"map/default.map")));
 			auto path = std::filesystem::path(simple_fs::utf8_to_native(config.scalar(0, "heightmap"))).lexically_normal();
 			if(!path.empty() && !path.has_root_path() && std::find(path.begin(), path.end(), std::filesystem::path(L"..")) == path.end())
-				height_path = root / path;
+				height_path = data.catalog.asset(std::filesystem::path(L"map") / path);
 		}
 		view.initialize(imported ? &imported->snapshot.geography.river_indices : nullptr,
 			imported ? &imported->snapshot.geography.terrain_indices : nullptr, height_path);
@@ -1142,6 +1151,53 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		if(parity) {
 			capture_map_parity(view, *imported, output, world_ready - began, ready - began);
 			return 0;
+		}
+		if(modded && verify) {
+			std::ofstream out(report);
+			if(!out) throw std::runtime_error("Cannot open mod preview report");
+			const auto& map = imported->snapshot.map;
+			out << "map=" << map.width << 'x' << map.height << " rendered_provinces=" << data.colors.size() - 1
+				<< " tags=" << imported->snapshot.countries.size() - 1
+				<< " regions=" << imported->snapshot.geography.regions.size() - 1
+				<< "\nheightmap=" << mercator::eu4::display_path(height_path)
+				<< "\nterrain_atlas=" << mercator::eu4::display_path(data.catalog.asset(L"map/terrain/atlas0.dds"))
+				<< "\nterrain_tiles=" << bool(view.ground_textures[1]) << " relief=" << view.relief.available()
+				<< "\nms_to_ready=" << std::chrono::duration<double, std::milli>(ready - began).count() << '\n';
+			unsigned checked = 0;
+			for(unsigned i = 1; i < data.catalog.countries.size() && checked < 5; ++i) {
+				const auto& nation = data.catalog.countries[i];
+				if(!nation.capital || data.catalog.owners[nation.capital] != i) continue;
+				state.map_state.pos = nation.position;
+				state.map_state.zoom = 18.f;
+				const auto at = view.screen(nation.position.x, nation.position.y);
+				if(view.pick(at.x, at.y) != nation.capital) continue;
+				view.draw();
+				std::array<unsigned char, 4> color{};
+				glReadPixels(at.x, view.dock() + view.height - 1 - at.y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, color.data());
+				if(rgb(color[0], color[1], color[2]) != data.colors[nation.capital])
+					throw std::runtime_error("Mod preview historical capital color mismatch");
+				out << nation.tag << "_capital_id=" << imported->map_to_source[nation.capital] << '\n';
+				++checked;
+			}
+			if(!checked) throw std::runtime_error("No valid capital sample in the mod snapshot");
+			view.fit();
+			view.light_terrain = true;
+			view.raised_terrain = true;
+			view.animate_water = true;
+			view.show_rivers = true;
+			view.captions = view.captions_loaded;
+			view.draw();
+			view.capture(output);
+			if(view.terrain_available()) {
+				view.terrain = true;
+				view.terrain_mix = 1.f;
+				view.captions = false;
+				auto terrain_output = output;
+				terrain_output.replace_filename(output.stem().wstring() + L"-terrain.bmp");
+				view.draw();
+				view.capture(terrain_output);
+			}
+			return out && glGetError() == GL_NO_ERROR ? 0 : 1;
 		}
 #endif
 		if(verify) {

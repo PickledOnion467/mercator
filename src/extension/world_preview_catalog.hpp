@@ -44,6 +44,7 @@ inline constexpr std::array preview_map_mode_names{
 	L"Areas", L"Regions", L"Superregions", L"Continents", L"Trade nodes", L"Impassable terrain"};
 struct preview_catalog {
 	std::filesystem::path root, development_sprite;
+	std::function<std::filesystem::path(std::filesystem::path const&)> asset;
 	preview_sprite government_sprite;
 	std::vector<preview_country> countries{1};
 	std::vector<unsigned> owners{0};

@@ -10,6 +10,6 @@ Six legacy tests crash with matching exit codes in the engine and the preserved 
 - Static material support is partial. Some buildings and trees use installed textures and tangent-space normals. Attachment hierarchies, seasonal lighting and graphical-culture and DLC variants are incomplete.
 - Country labels use the installed font and sample actual ownership along candidate straight orientations. Curved baselines, complete interior fitting, original scaling and full Unicode coverage remain open.
 - A renderer-only three-state visibility pass is tested synthetically. The country-specific exploration and observation producers, original fog materials and live occupation overlays remain open.
-- Stock graphical resources are opened from the local installation. End-to-end graphical resolution of mod overlays and a rendered Anbennar engine test are pending. Terrain atlas indexing currently reflects the verified stock sheet.
+- The installed Anbennar directory layer renders in Mercator. The current SDK pin accepts ordered directory layers. ZIP mods, launcher playsets, material-only overrides beside a mesh in another layer, arbitrary atlas layouts and different-size installed maps remain outside this verification.
 - The optional random-new-world bitmap has unresolved duplicate-RGB ambiguity in the SDK. The standard historical map is the verified target.
 - See [map parity](MAP_PARITY.md), [test coverage](VISUAL_REGRESSION_TESTS.md) and [rendering measurements](RENDERING_BENCHMARKS.md).

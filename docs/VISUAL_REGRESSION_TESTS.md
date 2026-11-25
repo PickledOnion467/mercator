@@ -25,3 +25,11 @@ A hidden Win32 preview captures the map without the UI dock. The output contains
 For paired Mercator runs, use the same resolution, manifest rows, driver and game installation and keep the rendered files outside source control. Review low-zoom coastlines, high-zoom terrain detail, scene borders and the date-line seam. To add a paired vanilla capture, record the original camera and graphics settings along with the date, mode, screenshot dimensions, center landmark and approximate zoom. Projection and material differences make a native-game whole-image checksum unsuitable.
 
 The live vanilla inspection and the local menu screenshots provide qualitative references in [the comparison matrix](MAP_PARITY.md). No matched vanilla screenshot set was available.
+
+## Installed total conversion smoke test
+
+```powershell
+& .\build-engine\Release\Mercator.exe --eu4-map-mod "C:\path\to\Mercator" "D:\path\to\Europa Universalis IV" --layer "D:\path\to\mod\descriptor.mod" "D:\path\to\mod" "C:\path\to\modded.bmp"
+```
+
+Supply additional `--layer` triples with dependencies first and higher-priority overrides last. With an output argument, the hidden preview samples the historical palette and raster ID at country capitals, writes a report and captures the political and available terrain views. Omit the output argument to open the interactive modded preview. This smoke test was run with the installed Steam Workshop Anbennar layer (1385440355). After the resolver change, the 36 vanilla frames were reproduced to within one 8-bit channel step on one pixel, a difference also observed between repeated runs of the prior build.

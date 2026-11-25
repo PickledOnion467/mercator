@@ -21,8 +21,7 @@ class preview_labels {
 
 	template<class Load>
 	bool initialize_installed(preview_catalog const& catalog, Load load) {
-		const auto root = catalog.root / L"gfx" / L"fonts";
-		std::ifstream font(root / L"Mapfont.fnt");
+		std::ifstream font(catalog.asset(L"gfx/fonts/Mapfont.fnt"));
 		if(!font) return false;
 		struct metric { int x, y, w, h, left, top, advance; };
 		std::array<metric, 256> metrics{};
@@ -57,7 +56,7 @@ class preview_labels {
 		if(line_height <= 0 || line_height > 1024 || atlas_w <= 0 || atlas_h <= 0 ||
 				!metrics['?'].advance || !metrics['A'].advance) return false;
 		uint32_t width = 0, height = 0;
-		texture = load(root / L"Mapfont.dds", width, height);
+		texture = load(catalog.asset(L"gfx/fonts/Mapfont.dds"), width, height);
 		if(!texture || width != uint32_t(atlas_w) || height != uint32_t(atlas_h)) {
 			glDeleteTextures(1, &texture);
 			texture = 0;
