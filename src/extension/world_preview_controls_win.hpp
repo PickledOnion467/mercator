@@ -3,16 +3,20 @@
 
 namespace extension {
 namespace {
-enum : int { country_combo = 201, use_owner = 202, fit_map = 203, fullscreen_map = 204, show_capitals = 205 };
+enum : int {
+	country_combo = 201, use_owner, fit_map, fullscreen_map, show_capitals, toggle_clock, slower_clock, faster_clock,
+	save_preview, load_preview
+};
 
 struct preview_controls {
 	HWND combo = nullptr, owner = nullptr, fit = nullptr, fullscreen = nullptr, markers = nullptr, flag = nullptr;
+	HWND play = nullptr, slower = nullptr, faster = nullptr, save = nullptr, load = nullptr;
 	HFONT font = nullptr;
 	HBITMAP flag_bitmap = nullptr;
 	UINT dpi = 96;
 	unsigned flag_country = 0;
 	int scale(int logical) const { return MulDiv(logical, int(dpi), 96); }
-	int dock_height(bool eu4) const { return scale(eu4 ? 174 : 76); }
+	int dock_height(bool eu4) const { return scale(eu4 ? 211 : 76); }
 
 	~preview_controls() {
 		if(flag_bitmap) DeleteObject(flag_bitmap);
@@ -29,7 +33,12 @@ struct preview_controls {
 		fullscreen = make(L"BUTTON", L"Fullscreen", BS_PUSHBUTTON | WS_TABSTOP, fullscreen_map);
 		markers = make(L"BUTTON", L"Capitals", BS_AUTOCHECKBOX | WS_TABSTOP, show_capitals);
 		flag = make(L"STATIC", L"", SS_BITMAP | SS_CENTERIMAGE, 0);
-		if(!combo || !owner || !fit || !fullscreen || !markers || !flag)
+		play = make(L"BUTTON", L"Run calendar", BS_PUSHBUTTON | WS_TABSTOP, toggle_clock);
+		slower = make(L"BUTTON", L"Slower", BS_PUSHBUTTON | WS_TABSTOP, slower_clock);
+		faster = make(L"BUTTON", L"Faster", BS_PUSHBUTTON | WS_TABSTOP, faster_clock);
+		save = make(L"BUTTON", L"Save preview", BS_PUSHBUTTON | WS_TABSTOP, save_preview);
+		load = make(L"BUTTON", L"Load preview", BS_PUSHBUTTON | WS_TABSTOP, load_preview);
+		if(!combo || !owner || !fit || !fullscreen || !markers || !flag || !play || !slower || !faster || !save || !load)
 			throw std::runtime_error("Cannot create preview controls");
 		SendMessageW(combo, CB_INITSTORAGE, WPARAM(catalog.countries.size()), LPARAM(catalog.countries.size() * 64));
 		for(unsigned i = 1; i < catalog.countries.size(); ++i) {
@@ -48,7 +57,7 @@ struct preview_controls {
 		const auto next = CreateFontW(-scale(15), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
 			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
 		if(!next) return;
-		for(auto handle : {panel, combo, owner, fit, fullscreen, markers})
+		for(auto handle : {panel, combo, owner, fit, fullscreen, markers, play, slower, faster, save, load})
 			if(handle) SendMessageW(handle, WM_SETFONT, reinterpret_cast<WPARAM>(next), TRUE);
 		if(font) DeleteObject(font);
 		font = next;
@@ -74,6 +83,11 @@ struct preview_controls {
 		MoveWindow(markers, x, top, scale(84), scale(27), TRUE);
 		MoveWindow(flag, left, top + scale(38), scale(62), scale(62), TRUE);
 		MoveWindow(panel, left + scale(72), top + scale(36), std::max(1, inner - scale(72)), scale(125), TRUE);
+		int calendar_x = left;
+		for(const auto& [control, logical] : {std::pair{play, 125}, {slower, 68}, {faster, 68}, {save, 105}, {load, 105}}) {
+			MoveWindow(control, calendar_x, top + scale(166), scale(logical), scale(27), TRUE);
+			calendar_x += scale(logical + 7);
+		}
 	}
 	void combo_select(unsigned country) const {
 		const auto entries = SendMessageW(combo, CB_GETCOUNT, 0, 0);

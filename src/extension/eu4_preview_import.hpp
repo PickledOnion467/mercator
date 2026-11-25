@@ -52,6 +52,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		const auto& definition = sdk.countries[i];
 		entry.nation = nation;
 		entry.label = simple_fs::utf8_to_native(definition.name) + L" (" + simple_fs::utf8_to_native(definition.tag) + L")";
+		entry.tag = definition.tag;
 		entry.flag = definition.flag;
 		const auto& color = sdk.countries[i].color;
 		state.world.nation_set_color(nation, rgb(color[0], color[1], color[2]));
@@ -153,7 +154,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	const auto date = sdk.date;
 	sys::year_month_day first{int32_t(date / 10000), uint16_t(date / 100 % 100), uint16_t(date % 100)};
 	state.start_date = sys::absolute_time_point(first);
-	state.end_date = state.start_date + 1;
+	state.end_date = state.start_date + max_module_days;
 	state.current_date = sys::date(first, state.start_date);
 	return imported;
 }

@@ -4,6 +4,7 @@ namespace extension {
 struct preview_country {
 	dcon::nation_id nation{};
 	std::wstring label;
+	std::string tag;
 	std::filesystem::path flag;
 	uint16_t capital = 0;
 	glm::vec2 position{};

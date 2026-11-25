@@ -58,6 +58,7 @@ constexpr auto background = rgb(27, 34, 42);
 } // namespace
 } // namespace extension
 #include "world_preview_catalog.hpp"
+#include "world_preview_clock.hpp"
 #include "world_preview_controls_win.hpp"
 #ifdef MERCATOR_EU4_PREVIEW
 #include "eu4_preview_import.hpp"
@@ -181,6 +182,9 @@ struct preview {
 	unsigned country = 0;
 	bool markers = false, fullscreen = false, terrain = false;
 	std::array<GLuint, 3> map_layers{};
+	preview_clock clock;
+	std::filesystem::path preview_save;
+	wchar_t const* calendar_status = L"";
 	RECT windowed{};
 	int dock() const { return controls.dock_height(!data.synthetic); }
 	GLuint program = 0, palette = 0, elements = 0;
@@ -230,7 +234,15 @@ struct preview {
 				: L"Choose a country or select the owner of a province.");
 			if(entry.capital && !data.catalog.names[entry.capital].empty())
 				text += L" | Capital: " + data.catalog.names[entry.capital];
-			text += L" | Historical snapshot paused";
+			text += L"\r\nCalendar ";
+			text += clock.running ? L"running" : L"paused";
+			text += L" | Speed " + std::to_wstring(clock.speed) + L"/4";
+			text += calendar_status;
+			SetWindowTextW(controls.play, clock.running ? L"Pause calendar" : L"Run calendar");
+			EnableWindow(controls.slower, clock.speed > 1);
+			EnableWindow(controls.faster, clock.speed < preview_clock::periods.size());
+			EnableWindow(controls.save, !preview_save.empty());
+			EnableWindow(controls.load, !preview_save.empty());
 			const auto owner = data.catalog.owners.at(selected);
 			controls.display_flag(data.catalog, owner ? owner : country);
 			EnableWindow(controls.owner, owner != 0);
@@ -323,6 +335,67 @@ struct preview {
 		state.map_state.set_selected_province(province::from_map_id(selected));
 		update_label();
 	}
+	void update_calendar(preview_clock::duration delta) {
+		if(clock.update(delta, [&]() { return advance_module_day(state); })) update_label();
+	}
+	void use_calendar() {
+		clock.pause(clock.running);
+		calendar_status = L"";
+		update_label();
+	}
+	void change_speed(int step) {
+		const auto speed = unsigned(std::clamp(int(clock.speed) + step, 1, int(preview_clock::periods.size())));
+		if(clock.speed == speed) return;
+		clock.set_speed(speed);
+		calendar_status = L"";
+		update_label();
+	}
+	bool write_preview(std::filesystem::path const& path) const {
+		if(path.empty()) return false;
+		auto temporary = path;
+		temporary += std::to_wstring(GetCurrentProcessId()) + L".tmp";
+		std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
+		stream << "mercator-world-preview 1 14441111 " << state.current_date.to_raw_value() << ' '
+			<< (country ? data.catalog.countries.at(country).tag : "-") << ' ' << clock.speed << '\n';
+		stream.close();
+		if(stream && MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+			return true;
+		DeleteFileW(temporary.c_str());
+		return false;
+	}
+	bool read_preview(std::filesystem::path const& path) {
+		if(path.empty()) return false;
+		std::error_code error;
+		if(std::filesystem::file_size(path, error) > 256 || error) return false;
+		std::ifstream stream(path, std::ios::binary);
+		std::string magic, tag;
+		unsigned version = 0, scenario = 0, day = 0, speed = 0;
+		if(!(stream >> magic >> version >> scenario >> day >> tag >> speed) || magic != "mercator-world-preview" ||
+				version != 1 || scenario != 14441111 || day < 1 || day > max_module_days || speed < 1 ||
+				speed > preview_clock::periods.size())
+			return false;
+		stream >> std::ws;
+		if(!stream.eof()) return false;
+		const auto match = std::find_if(data.catalog.countries.begin() + 1, data.catalog.countries.end(),
+			[&](auto const& entry) { return entry.tag == tag && entry.owned != 0; });
+		if(tag != "-" && match == data.catalog.countries.end()) return false;
+		state.current_date = sys::date(uint16_t(day - 1));
+		clock.pause(true);
+		clock.set_speed(speed);
+		selected = 0;
+		state.map_state.set_selected_province({});
+		choose_country(tag == "-" ? 0u : unsigned(match - data.catalog.countries.begin()));
+		return true;
+	}
+	void save_preview_state() {
+		calendar_status = write_preview(preview_save) ? L" | Preview saved" : L" | Could not save preview";
+		update_label();
+	}
+	void load_preview_state() {
+		calendar_status = read_preview(preview_save) ? L" | Preview loaded" : L" | Could not load preview";
+		update_label();
+	}
+
 	void remember() {
 		data.save.resize(sys::sizeof_save_section(state));
 		sys::write_save_section(data.save.data(), state);
@@ -534,6 +607,11 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		case use_owner: view->choose_country(view->data.catalog.owners.at(view->selected)); SetFocus(hwnd); return 0;
 		case fit_map: view->fit(); SetFocus(hwnd); return 0;
 		case fullscreen_map: view->toggle_fullscreen(); SetFocus(hwnd); return 0;
+		case toggle_clock: view->use_calendar(); SetFocus(hwnd); return 0;
+		case slower_clock: view->change_speed(-1); SetFocus(hwnd); return 0;
+		case faster_clock: view->change_speed(1); SetFocus(hwnd); return 0;
+		case save_preview: view->save_preview_state(); SetFocus(hwnd); return 0;
+		case load_preview: view->load_preview_state(); SetFocus(hwnd); return 0;
 		case show_capitals:
 			view->markers = SendMessageW(view->controls.markers, BM_GETCHECK, 0, 0) == BST_CHECKED;
 			SetFocus(hwnd);
@@ -567,12 +645,18 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		case VK_RIGHT: view->pan(.05f, 0); break;
 		case VK_UP: view->pan(0, -.05f); break;
 		case VK_DOWN: view->pan(0, .05f); break;
-		case VK_SPACE: if(view->data.synthetic) { advance_module_day(view->state); view->update_label(); } break;
+		case VK_SPACE:
+			if(key && (value & (LPARAM(1) << 30))) break;
+			if(view->data.synthetic) { advance_module_day(view->state); view->update_label(); }
+			else view->use_calendar();
+			break;
+		case VK_OEM_MINUS: case VK_SUBTRACT: if(!view->data.synthetic) view->change_speed(-1); break;
+		case VK_OEM_PLUS: case VK_ADD: if(!view->data.synthetic) view->change_speed(1); break;
 		case 'M':
 			if(view->map_layers[2]) { view->terrain = !view->terrain; view->update_label(); }
 			break;
-		case 'S': if(view->data.synthetic) view->remember(); break;
-		case 'L': if(view->data.synthetic) view->restore(); break;
+		case 'S': if(view->data.synthetic) view->remember(); else view->save_preview_state(); break;
+		case 'L': if(view->data.synthetic) view->restore(); else view->load_preview_state(); break;
 		}
 		return 0;
 	}
@@ -607,6 +691,15 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		simple_fs::add_root(state.common_fs, argv[2]);
 
 		preview view{state, data};
+		wchar_t* configured_data = nullptr;
+		size_t configured_size = 0;
+		if(eu4 && _wdupenv_s(&configured_data, &configured_size, L"MERCATOR_DATA_DIR") == 0 && configured_data) {
+			std::unique_ptr<wchar_t, decltype(&std::free)> configured(configured_data, std::free);
+			const std::filesystem::path folder(configured.get());
+			std::error_code error;
+			if(folder.is_absolute() && std::filesystem::is_directory(folder, error))
+				view.preview_save = folder / L"world-preview.state";
+		}
 		state.win_ptr = std::make_unique<window::window_data_impl>();
 		WNDCLASSW cls{};
 		cls.style = CS_OWNDC;
@@ -779,7 +872,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					RECT client{};
 					GetClientRect(view.hwnd, &client);
 					for(HWND control : {view.controls.combo, view.controls.owner, view.controls.fit,
-							view.controls.fullscreen, view.controls.markers, view.controls.flag, view.panel}) {
+							view.controls.fullscreen, view.controls.markers, view.controls.flag, view.controls.play,
+							view.controls.slower, view.controls.faster, view.controls.save, view.controls.load, view.panel}) {
 						RECT bounds{};
 						GetWindowRect(control, &bounds);
 						MapWindowPoints(HWND_DESKTOP, view.hwnd, reinterpret_cast<POINT*>(&bounds), 2);
@@ -835,6 +929,32 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(fit_map, BN_CLICKED), reinterpret_cast<LPARAM>(view.controls.fit));
 				if(camera.pos != glm::vec2(.5f) || camera.zoom != view.fit_zoom())
 					throw std::runtime_error("EU4 fit-map control did not restore the world view");
+				const auto initial_date = state.current_date;
+				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(faster_clock, BN_CLICKED), 0);
+				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(faster_clock, BN_CLICKED), 0);
+				SendMessageW(view.hwnd, WM_KEYDOWN, VK_SPACE, 0);
+				view.update_calendar(std::chrono::milliseconds(640));
+				if(!view.clock.running || view.clock.speed != 3 || state.current_date != initial_date + 2)
+					throw std::runtime_error("EU4 calendar progression or speed controls failed");
+				auto test_save = output;
+				test_save += L".state";
+				view.preview_save = test_save;
+				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(save_preview, BN_CLICKED), 0);
+				view.update_calendar(std::chrono::milliseconds(111));
+				if(state.current_date != initial_date + 3) throw std::runtime_error("EU4 calendar lost a fractional tick");
+				view.choose_country(sdk.owner.at(236));
+				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(load_preview, BN_CLICKED), 0);
+				view.update_calendar(std::chrono::seconds(5));
+				if(view.clock.running || view.clock.speed != 3 || state.current_date != initial_date + 2 ||
+						view.country != france || state.local_player_nation != french.nation)
+					throw std::runtime_error("EU4 save/load did not recover the paused calendar and country");
+				{
+					std::ofstream invalid(test_save, std::ios::trunc);
+					invalid << "mercator-world-preview 1 14441111 0 FRA 3\n";
+				}
+				if(view.read_preview(test_save) || state.current_date != initial_date + 2 || view.country != france)
+					throw std::runtime_error("Invalid EU4 preview save changed the world");
+				DeleteFileW(test_save.c_str());
 			}
 #endif
 
@@ -843,7 +963,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_mode\n" :
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_mode,calendar,preview_save\n" :
 				"passed=dimensions,orientation,colors,pan,zoom,picking,calendar,save_roundtrip\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()
@@ -856,12 +976,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			return out && glGetError() == GL_NO_ERROR ? 0 : 1;
 		}
 		ShowWindow(view.hwnd, SW_SHOWNORMAL);
+		auto previous_frame = std::chrono::steady_clock::now();
 		while(!view.exit) {
 			MSG message{};
 			while(PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
 				TranslateMessage(&message);
 				DispatchMessageW(&message);
 			}
+			const auto now = std::chrono::steady_clock::now();
+			if(eu4) view.update_calendar(std::min(std::chrono::duration_cast<preview_clock::duration>(now - previous_frame),
+				preview_clock::duration(std::chrono::milliseconds(250))));
+			previous_frame = now;
 			if(!IsIconic(view.hwnd)) {
 				view.draw();
 				SwapBuffers(state.win_ptr->opengl_window_dc);

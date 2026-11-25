@@ -29,3 +29,9 @@ For the two GPU CTest checks configure MERCATOR_GPU_TESTS=ON and, for EU4, set M
     ctest --test-dir build-engine -C Release -R "^mercator_gpu_" --output-on-failure
 
 The tests use a hidden WGL window and read pixels from the back buffer. The EU4 check covers the original ID crosswalk, five capital locations and ownership colors, an ocean sample, localized details, selection by list and by province owner, flag decoding, mouse picking across zooms, wrap during drag, window resizing, and fullscreen restoration. It sends simulated DPI change messages at 96, 144 and 192 DPI and checks native control bounds and flag sizes. Physical display transitions are unverified. The optional capture run writes political, capital and terrain BMPs. See [EU4 preview asset compatibility](EU4_ASSET_COMPATIBILITY.md) for supported resources and open formats.
+
+## Calendar and preview saves
+
+The EU4 calendar starts paused. **Run calendar** or Space starts and pauses it. **Slower** and **Faster** select one of four day intervals from 1 s to 125 ms. The calendar advances through the isolated module entry point with no gameplay update hooks. The map and province data remain the imported 1444 snapshot as the calendar advances. The calendar stops at the range limit for Alice's 16-bit date type. The window caps elapsed catch-up to 250 ms per iteration after a stall.
+
+To enable **Save preview** and **Load preview**, set `MERCATOR_DATA_DIR` to an existing absolute folder dedicated to Mercator. The format stores the bookmark, day offset, country tag and selected speed in `world-preview.state`. Loading validates the version, bookmark, date, tag and speed and always resumes paused. This file is for the Mercator preview. The GPU regression checks pause, speed changes, sub-day timing, a persisted round trip and invalid input.
