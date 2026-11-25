@@ -103,6 +103,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			new_to_old.push_back(uint16_t(id));
 			catalog.names.push_back(names[id]);
 			catalog.owners.push_back(owner);
+			catalog.lakes.push_back(geo.lake);
 			if(!is_water && owner) ++catalog.countries[owner].owned;
 			state.world.province_set_mid_point(p, {float(geo.centroid_x), float(map.height - 1 - geo.centroid_y)});
 			if(owner) state.world.force_create_province_ownership(p, countries[owner]);

@@ -30,6 +30,8 @@ The terrain shader fixture covers four-by-four atlas cell layout, authored mip s
 
 The same fixtures verify political atlas luminance, terrain-only rendering in Central Sahara and the Falklands, exact historical controller color inside Marwar stripes, and original province IDs across those changes. The installed test emits `eu4-marwar-occupation.bmp` alongside `eu4.bmp`.
 
+The border fixture exercises shared-edge curvature, selected-province and selected-country outlines in both rendering paths, and original raster picking. The installed EU4 test compares close international border pixels with and without the resolved DDS pair and emits `eu4-international-border.bmp`. It also verifies maximum-zoom land and water picking at Liguria and Lake Superior and captures both edges.
+
 For paired Mercator runs, use the same resolution, manifest rows, driver and game installation and keep the rendered files outside source control. Review low-zoom coastlines, high-zoom terrain detail, scene borders and the date-line seam. To add a paired vanilla capture, record the original camera and graphics settings along with the date, mode, screenshot dimensions, center landmark and approximate zoom. Projection and material differences make a native-game whole-image checksum unsuitable.
 
 The live vanilla inspection and the local menu screenshots provide qualitative references in [the comparison matrix](MAP_PARITY.md). No matched vanilla screenshot set was available.

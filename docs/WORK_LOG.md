@@ -31,3 +31,8 @@
 
 - Composed installed diffuse-atlas luminance and historical RGB under geographic normal lighting. Used the SDK's original land classifications to retain the full terrain material in unowned or impassable land.
 - Confirmed three dated REB controller records in the installed scenario. Added the original occupation alpha mask and a Marwar framebuffer comparison, while retaining the raw country palette and original province ID crosswalk. [Political material and comparison](POLITICAL_MAP_RENDERING.md).
+
+## Curved borders and international ribbons
+
+- Shared a curved contour between close fill and line coverage, with the existing tiled draws at distance. Added separate lake outlines and selected province and country borders in both paths.
+- Inspected the live northern Italy lobby at close range and the installed two-sided border textures. Verified the paired texture contribution in the Mercator framebuffer. [Borders and coastlines](BORDER_RENDERING.md).

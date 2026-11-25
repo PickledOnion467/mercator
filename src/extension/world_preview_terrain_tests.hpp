@@ -11,6 +11,10 @@ void main() {
 )GLSL";
 	constexpr char fragment[] = R"GLSL(
 out vec4 color;
+int read_id(ivec2 p, ivec2 size) {
+	p.x = (p.x + size.x) % size.x;
+	return p.x >= (p.y < 2 ? 2 : 3) ? 2 : 1;
+}
 void main() {
 	vec2 last = vec2(1.0);
 	vec3 plain = vec3(0.5);
@@ -30,14 +34,30 @@ void main() {
 		case 9:
 			data = shade_political(vec3(.8, .2, .4), terrain_tile(4u, last, 0, vec2(32), tint, false).luminance, .75);
 			break;
-		default:
+		case 10:
 			data = vec3(filter_terrain(ivec2(0), ivec2(2), vec2(0.5, 0.0), last, 0, vec2(32), plain, false).luminance);
 			break;
+		case 11: {
+			int corner_ids[4] = int[4](1, 2, 1, 1);
+			float curved = contour_distance(ivec2(1), ivec2(8), vec2(.6, .1), 0, 1, corner_ids, 1.0);
+			float straight = contour_distance(ivec2(1), ivec2(8), vec2(.6, .1), 0, 1, corner_ids, 0.0);
+			data = vec3(curved, straight, 0.0);
+			break;
+		}
+		default: {
+			int upper[4] = int[4](1, 2, 2, 1);
+			int lower[4] = int[4](1, 2, 1, 1);
+			float a = contour_distance(ivec2(1, 0), ivec2(8), vec2(.51, 1.0), 0, 2, upper, 1.0);
+			float b = contour_distance(ivec2(1, 1), ivec2(8), vec2(.51, 0.0), 0, 1, lower, 1.0);
+			float crossing = contour_distance(ivec2(1), ivec2(8), vec2(.5, 0.0), 0, 1, lower, 1.0);
+			data = vec3(a, b, crossing);
+			break;
+		}
 	}
 	color = vec4(data, 1.0);
 }
 )GLSL";
-	const auto program = ogl::create_program(vertex, std::string(preview_terrain_glsl) + fragment);
+	const auto program = ogl::create_program(vertex, std::string(preview_terrain_glsl) + preview_contours_glsl + fragment);
 	std::array<GLuint, 3> textures{};
 	glGenTextures(GLsizei(textures.size()), textures.data());
 	glActiveTexture(GL_TEXTURE0);
@@ -71,12 +91,13 @@ void main() {
 
 	constexpr float political_green_luminance = .715160f + .072169f * .30f;
 	constexpr float political_blended_luminance = (.212671f + .072169f * 11.f) / 12.f;
-	constexpr std::array<glm::vec3, 11> expected{{
+	constexpr std::array<glm::vec3, 13> expected{{
 		{1.f, 0.f, 0.f}, {0.f, 1.f, 0.f}, {1.f / 12.f, 0.f, 11.f / 12.f},
 		{.408248f, .816497f, -.408248f}, {.3f, .6f, .8f}, {1.f, 1.f, 0.f},
 		{.7f, .7f, .7f}, {.3f, .6f, .8f}, {1.f, 0.f, 0.f},
 		(glm::vec3(.8f, .2f, .4f) * .45f + glm::vec3(political_green_luminance * .40f)) * .75f,
-		glm::vec3(political_blended_luminance)
+		glm::vec3(political_blended_luminance),
+		{-.04146f, 0.f, 0.f}, {-.00949f, -.00950f, 0.f}
 	}};
 	glActiveTexture(GL_TEXTURE3);
 	glBindTexture(GL_TEXTURE_2D, textures[2]);

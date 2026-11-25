@@ -80,3 +80,14 @@ Release MSVC on AMD Radeon RX 9070 GRE. Each value is the median of six-frame me
 | Political material 1440p | 0.130 | 0.473 | 0.450 | 1575 | 2078 | 269.4 |
 
 The political draw count ranged from six to thirteen at each resolution and before the change. The timings exclude capture readback, synchronization for presentation and desktop composition. These single-launch results include run-to-run GPU variability.
+
+## Close contours and border materials
+
+Release MSVC on AMD Radeon RX 9070 GRE. Each resolution compares the 18 common historical cameras at commit `3b08a20` with the curved contours and installed ribbon textures. Values are medians of six-frame means. The maximum-zoom European row is reported separately to expose the close-path cost.
+
+| Resolution | Political GPU before / after, ms | Terrain GPU before / after, ms | Europe maximum political GPU, ms | Europe maximum political draws | Ready before / after, ms | Peak working set before / after, MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1920×1080 | 0.281 / 0.309 | 0.315 / 0.312 | 0.215 / 0.447 | 10 / 6 | 2081 / 2139 | 269.4 / 271.0 |
+| 2560×1440 | 0.473 / 0.485 | 0.450 / 0.476 | 0.465 / 0.625 | 10 / 6 | 2078 / 2111 | 269.4 / 277.6 |
+
+The new pass reduces submissions at close zoom and spends more GPU time on coverage and material evaluation in that view. The 1440p maximum-zoom terrain sample rose from 0.580 to 0.990 ms. Timings are isolated draws from one run per build and size. Capture and desktop presentation are excluded. [Border design and visual evidence](BORDER_RENDERING.md).

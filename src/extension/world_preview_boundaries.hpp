@@ -3,10 +3,10 @@
 namespace extension {
 namespace {
 class preview_boundaries {
-	enum : unsigned { river_small, river_large, sea, province_line, nation_line, coast, kinds };
+	enum : unsigned { river_small, river_large, sea, province_line, nation_line, coast, lake, kinds };
 	static constexpr unsigned tile_size = 128;
 	struct point { uint16_t x, y; };
-	struct segment { point a, b; };
+	struct segment { point a, b; std::array<uint16_t, 2> ids{}; };
 	struct range { GLuint first, count; };
 	struct tile {
 		unsigned x, y;
@@ -18,6 +18,7 @@ class preview_boundaries {
 	std::array<GLuint, kinds> vaos{}, vbos{};
 	GLuint program = 0, indirect = 0;
 	GLint transform_loc = -1, viewport_loc = -1, color_loc = -1, width_loc = -1;
+	GLint active_loc = -1, highlight_loc = -1, highlight_radius_loc = -1;
 	GLint height_grid_loc = -1, height_sections_loc = -1, relief_amount_loc = -1, map_size_loc = -1;
 
 public:
@@ -29,14 +30,18 @@ public:
 	}
 
 	void initialize(std::vector<uint16_t> const& raster, unsigned width, unsigned height,
-			std::vector<unsigned> const& owners, unsigned first_water, std::vector<unsigned char> const* rivers) {
+			std::vector<unsigned> const& owners, std::vector<uint8_t> const& lakes,
+			unsigned first_water, std::vector<unsigned char> const* rivers) {
 		if(width >= UINT16_MAX / 2 || height >= UINT16_MAX / 2)
 			throw std::runtime_error("Preview boundary coordinates exceed the supported raster size");
 		using batches = std::array<std::vector<segment>, kinds>;
 		batches lines;
 		const auto water = [&](unsigned id) { return id && first_water && id >= first_water; };
 		const auto kind = [&](unsigned a, unsigned b) {
-			if(water(a) != water(b)) return coast;
+			if(water(a) != water(b)) {
+				const auto id = water(a) ? a : b;
+				return id < lakes.size() && lakes[id] ? lake : coast;
+			}
 			if(water(a)) return sea;
 			return owners[a] && owners[b] && owners[a] != owners[b] ? nation_line : province_line;
 		};
@@ -89,7 +94,8 @@ public:
 						for(unsigned edge = 0; edge < 4; ++edge)
 							if(ids[edge] != ids[(edge + 1) % 4]) changed[count++] = edge;
 						const auto emit = [&](unsigned edge, point end) {
-							lines[kind(ids[edge], ids[(edge + 1) % 4])].push_back({midpoint[edge], end});
+							const auto a = ids[edge], b = ids[(edge + 1) % 4];
+							lines[kind(a, b)].push_back({midpoint[edge], end, {a, b}});
 						};
 						if(count == 2) {
 							emit(changed[0], midpoint[changed[1]]);
@@ -110,13 +116,36 @@ public:
 		draw_calls.reserve(tiles.size());
 		constexpr char vertex[] = R"GLSL(
 layout(location=0) in uvec4 segment;
+layout(location=1) in uvec2 province_pair;
 uniform vec4 transform;
 uniform vec2 viewport;
 uniform vec2 map_size;
 uniform float half_width;
+uniform vec4 stroke;
+uniform ivec2 active_outline;
+uniform vec4 highlight[2];
+uniform vec2 highlight_radius;
+uniform usampler2D border_owners;
 out vec2 line_pos;
 flat out float line_length;
+flat out float line_width;
+flat out vec4 line_ink;
+
+uint owner(uint id) {
+	return texelFetch(border_owners, ivec2(id & 255u, id >> 8u), 0).r;
+}
+
 void main() {
+	line_width = half_width;
+	line_ink = stroke;
+	if(active_outline.x > 0 && any(equal(province_pair, uvec2(active_outline.x)))) {
+		line_width = highlight_radius.x;
+		line_ink = highlight[0];
+	} else if(active_outline.y > 0 && (owner(province_pair.x) == uint(active_outline.y)) !=
+			(owner(province_pair.y) == uint(active_outline.y))) {
+		line_width = highlight_radius.y;
+		line_ink = highlight[1];
+	}
 	vec2 a = vec2(segment.xy) * transform.x + transform.yz;
 	vec2 b = vec2(segment.zw) * transform.x + transform.yz;
 	a.y -= 2.0 * transform.x * relief_at(vec2(segment.xy) / (2.0 * map_size));
@@ -125,7 +154,7 @@ void main() {
 	float len = length(delta);
 	vec2 direction = delta / len;
 	vec2 normal = vec2(-direction.y, direction.x);
-	float margin = half_width + 1.0;
+	float margin = line_width + 1.0;
 	float along = gl_VertexID % 2 == 0 ? -margin : len + margin;
 	float across = gl_VertexID / 2 == 0 ? -margin : margin;
 	vec2 p = a + along * direction + across * normal;
@@ -137,13 +166,13 @@ void main() {
 		constexpr char fragment[] = R"GLSL(
 in vec2 line_pos;
 flat in float line_length;
-uniform float half_width;
-uniform vec4 stroke;
+flat in float line_width;
+flat in vec4 line_ink;
 out vec4 frag_color;
 void main() {
 	float distance_to_line = length(vec2(line_pos.x - clamp(line_pos.x, 0.0, line_length), line_pos.y));
-	float coverage = 1.0 - smoothstep(max(0.0, half_width - 0.55), half_width + 0.55, distance_to_line);
-	frag_color = vec4(stroke.rgb, stroke.a * coverage);
+	float coverage = 1.0 - smoothstep(max(0.0, line_width - 0.55), line_width + 0.55, distance_to_line);
+	frag_color = vec4(line_ink.rgb, line_ink.a * coverage);
 }
 )GLSL";
 		program = ogl::create_program(std::string(relief_glsl) + vertex, fragment);
@@ -155,6 +184,11 @@ void main() {
 		viewport_loc = glGetUniformLocation(program, "viewport");
 		width_loc = glGetUniformLocation(program, "half_width");
 		color_loc = glGetUniformLocation(program, "stroke");
+		active_loc = glGetUniformLocation(program, "active_outline");
+		highlight_loc = glGetUniformLocation(program, "highlight[0]");
+		highlight_radius_loc = glGetUniformLocation(program, "highlight_radius");
+		glUseProgram(program);
+		glUniform1i(glGetUniformLocation(program, "border_owners"), preview_border_texture_unit);
 		glGenVertexArrays(GLsizei(vaos.size()), vaos.data());
 		glGenBuffers(GLsizei(vbos.size()), vbos.data());
 		glGenBuffers(1, &indirect);
@@ -165,25 +199,24 @@ void main() {
 			glVertexAttribIPointer(0, 4, GL_UNSIGNED_SHORT, sizeof(segment), nullptr);
 			glEnableVertexAttribArray(0);
 			glVertexAttribDivisor(0, 1);
+			glVertexAttribIPointer(1, 2, GL_UNSIGNED_SHORT, sizeof(segment), reinterpret_cast<void const*>(offsetof(segment, ids)));
+			glEnableVertexAttribArray(1);
+			glVertexAttribDivisor(1, 1);
 		}
 	}
 
 	unsigned draw(glm::vec2 pos, float zoom, unsigned map_width, unsigned map_height, int width, int height, float terrain,
-			float displacement, unsigned sections, bool borders, bool river_lines) {
+			float displacement, unsigned sections, bool borders, bool river_lines, preview_border_style const& style,
+			float vector_strength, uint16_t selected, unsigned country) {
 		if(!program) return 0;
 		unsigned submissions = 0;
 		const float scale = float(height) * zoom / map_height;
 		const float thickness = std::clamp(0.84f + 0.16f * std::log2(std::max(zoom, 1.f)), .84f, 1.65f);
-		const std::array<float, kinds> radii{.32f + .021f * zoom, .46f + .026f * zoom, .35f, .46f, .77f, .62f};
+		const std::array river_radii{(.32f + .021f * zoom) * thickness, (.46f + .026f * zoom) * thickness};
 		const float river_alpha = std::clamp((zoom - 1.25f) / 5.f, 0.f, 1.f) * (.45f + .22f * terrain);
-		const std::array<glm::vec4, kinds> strokes{{
-			{.10f, .20f, .21f, river_alpha},
-			{.11f, .25f, .27f, river_alpha},
-			{.23f, .46f, .57f, .32f * std::clamp((zoom - 2.5f) * .27f, 0.f, 1.f)},
-			{.12f, .13f, .14f, (.45f - terrain * .13f) * std::clamp((zoom - 1.25f) * .55f, 0.f, 1.f)},
-			{.12f, .11f, .11f, .54f - terrain * .17f},
-			{.13f, .21f, .25f, .58f - terrain * .11f}
-		}};
+		const std::array river_ink{glm::vec4(.10f, .20f, .21f, river_alpha), glm::vec4(.11f, .25f, .27f, river_alpha)};
+		std::array highlight{style.ink[selected_province_border], style.ink[selected_country_border]};
+		for(auto& ink : highlight) ink.a *= vector_strength;
 		glUseProgram(program);
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -192,12 +225,19 @@ void main() {
 		glUniform1i(height_grid_loc, 5);
 		glUniform1i(height_sections_loc, GLint(sections));
 		glUniform1f(relief_amount_loc, displacement);
+		glUniform2i(active_loc, selected, GLint(country));
+		glUniform4fv(highlight_loc, GLsizei(highlight.size()), &highlight.front().x);
+		glUniform2f(highlight_radius_loc, style.radius[selected_province_border], style.radius[selected_country_border]);
 		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, indirect);
 		// The flat map is isotropic in source texels, so the same scale applies on both axes.
 		for(unsigned i = 0; i < kinds; ++i) {
-			if(strokes[i].a < .01f || (i < sea ? !river_lines : !borders)) continue;
-			glUniform1f(width_loc, radii[i] * thickness);
-			glUniform4fv(color_loc, 1, &strokes[i].x);
+			const bool river = i < sea;
+			if(river ? !river_lines : !borders || vector_strength < .01f) continue;
+			auto ink = river ? river_ink[i] : style.ink[i - sea];
+			if(!river) ink.a *= vector_strength;
+			if(ink.a < .01f && (river || (!selected && !country))) continue;
+			glUniform1f(width_loc, river ? river_radii[i] : style.radius[i - sea]);
+			glUniform4fv(color_loc, 1, &ink.x);
 			glBindVertexArray(vaos[i]);
 			for(int copy = -1; copy <= 1; ++copy) {
 				const float x0 = float(width) * .5f - (pos.x + float(copy)) * map_width * scale;

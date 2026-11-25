@@ -44,7 +44,15 @@ uniform vec3 water_tint;
 uniform float water_shade;
 uniform float terrain_mix;
 uniform float texels_per_pixel;
+uniform float contour_mix;
+uniform bool contour_strokes;
+uniform usampler2D border_owners;
+uniform sampler2DArray border_material;
+uniform bool border_material_enabled;
+uniform vec4 border_ink[7];
+uniform float border_radius[7];
 uniform int selected;
+uniform int selected_country;
 uniform int first_water;
 uniform float zoom;
 
@@ -99,6 +107,45 @@ ivec2 palette_index(int id) {
 
 vec4 province_color(int id) {
 	return texelFetch(political_palette, palette_index(id), 0);
+}
+
+vec4 country_ribbon(int a, int b, float distance, float u) {
+	const float half_width = .31;
+	float coverage = 1.0 - smoothstep(half_width - .55 * texels_per_pixel, half_width, abs(distance));
+	if(coverage <= 0.0) return vec4(0.0);
+	vec2 texel = vec2(u, .5 + distance / (2.0 * half_width));
+	vec4 diffuse = textureLod(border_material, vec3(texel, 0.0), 0.0);
+	vec4 mask = textureLod(border_material, vec3(texel, 1.0), 0.0);
+	vec3 tint = mix(province_color(a).rgb, province_color(b).rgb, mask.a);
+	vec3 band = clamp(diffuse.rgb + tint * min(1.0, dot(mask.rgb, vec3(1.0))), 0.0, 1.0);
+	return vec4(band, diffuse.a * coverage * contour_mix);
+}
+
+vec4 contour_ink(int a, int b, float distance, float u) {
+	uvec2 first = texelFetch(border_owners, palette_index(a), 0).rg;
+	uvec2 second = texelFetch(border_owners, palette_index(b), 0).rg;
+	int kind;
+	if(selected > 0 && (a == selected || b == selected)) kind = 5;
+	else if(selected_country > 0 && (first.r == uint(selected_country)) != (second.r == uint(selected_country))) kind = 6;
+	else if(is_water(a) != is_water(b)) kind = (first.g | second.g) != 0u ? 4 : 3;
+	else if(is_water(a)) kind = 0;
+	else kind = first.r != 0u && second.r != 0u && first.r != second.r ? 2 : 1;
+
+	float radius = border_radius[kind];
+	float pixels = abs(distance) / texels_per_pixel;
+	float coverage = 1.0 - smoothstep(max(0.0, radius - .55), radius + .55, pixels);
+	vec4 ink = border_ink[kind];
+	ink.a *= coverage * contour_mix;
+	if(kind == 2 && border_material_enabled && political_surface) {
+		float detail = smoothstep(8.0, 12.0, 1.0 / texels_per_pixel);
+		if(detail > 0.0) {
+			vec4 ribbon = country_ribbon(a, b, distance, u);
+			vec2 weights = vec2(ink.a * (1.0 - detail), ribbon.a * detail);
+			float total = weights.x + weights.y;
+			return vec4((ink.rgb * weights.x + ribbon.rgb * weights.y) / max(total, .00001), total);
+		}
+	}
+	return ink;
 }
 
 vec3 show_controller(vec3 color, int id, mat3x2 stripe) {
@@ -166,10 +213,8 @@ void main() {
 		return;
 	}
 
-	// Match the CPU contour within cells containing two regions. Junctions with more
-	// regions retain their original quadrants, which meet the contour at the cell centre.
-	const vec2 mid[4] = vec2[4](vec2(.5, 0.0), vec2(1.0, .5), vec2(.5, 1.0), vec2(0.0, .5));
-	const vec2 corners[4] = vec2[4](vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(1.0, 1.0), vec2(0.0, 1.0));
+	// The regular cells share curve tangents at their edge midpoints.
+	// Junctions retain their radial links and the checkerboard keeps its two discrete cuts.
 	int count = 0, first = 0, second = 0;
 	for(int edge = 0; edge < 4; ++edge) {
 		if(ids[edge] == ids[(edge + 1) % 4]) continue;
@@ -180,15 +225,15 @@ void main() {
 	float signed_distance = 0.0;
 	int inside = 0, outside = 0;
 	if(count == 2) {
-		vec2 direction = normalize(mid[second] - mid[first]);
+		signed_distance = contour_distance(p, size, f, first, second, ids, contour_mix);
+		vec2 direction = edge_mid[second] - edge_mid[first];
 		vec2 normal = vec2(-direction.y, direction.x);
-		signed_distance = dot(f - mid[first], normal);
-		bool positive = dot(corners[first] - mid[first], normal) > 0.0;
+		bool positive = dot(vec2(cell_corner[first]) - edge_mid[first], normal) > 0.0;
 		inside = ids[positive ? first : (first + 1) % 4];
 		outside = ids[positive ? (first + 1) % 4 : first];
 	} else if(count == 4 && ids[0] == ids[2] && ids[1] == ids[3]) {
 		bool cut_first = is_water(ids[0]) != is_water(ids[1]) ? !is_water(ids[0]) : ids[0] < ids[1];
-		vec2 corner = corners[cut_first ? 0 : 1];
+		vec2 corner = vec2(cell_corner[cut_first ? 0 : 1]);
 		vec2 a = abs(f - corner), b = abs(f - (vec2(1.0) - corner));
 		signed_distance = (.5 - min(a.x + a.y, b.x + b.y)) * .70710678;
 		inside = ids[cut_first ? 0 : 1];
@@ -201,6 +246,27 @@ void main() {
 		vec4 inside_color = inside == id ? palette_color : province_color(inside);
 		fill = mix(color_of(outside, outside_color, land, water, lighting, stripe),
 			color_of(inside, inside_color, land, water, lighting, stripe), coverage);
+	}
+	if(contour_strokes && contour_mix > 0.0) {
+		vec4 ink = vec4(0.0);
+		float ribbon_u = uv.x * round(float(size.x) * .4) + image.y * .247;
+		if(inside != outside) {
+			ink = contour_ink(inside, outside, signed_distance, ribbon_u);
+		} else {
+			for(int edge = 0; edge < 4; ++edge) {
+				int next = (edge + 1) & 3;
+				if(ids[edge] == ids[next]) continue;
+				vec2 from_center = f - vec2(.5);
+				vec2 axis = edge_mid[edge] - vec2(.5);
+				float t = clamp(dot(from_center, axis) * 4.0, 0.0, 1.0);
+				vec2 side = vec2(cell_corner[edge]) - edge_mid[edge];
+				float distance = length(from_center - t * axis);
+				if(dot(from_center, side) < 0.0) distance = -distance;
+				vec4 candidate = contour_ink(ids[edge], ids[next], distance, ribbon_u);
+				if(candidate.a > ink.a) ink = candidate;
+			}
+		}
+		fill = mix(fill, ink.rgb, ink.a);
 	}
 	frag_color = vec4(fill, 1.0);
 }

@@ -66,7 +66,9 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_labels_win.hpp"
 #include "eu4_preview_pdx.hpp"
 #include "world_preview_relief.hpp"
+#include "world_preview_border_style.hpp"
 #include "world_preview_boundaries.hpp"
+#include "world_preview_contours_glsl.hpp"
 #include "world_preview_terrain_glsl.hpp"
 #include "world_preview_map_glsl.hpp"
 #include "world_preview_mesh_win.hpp"
@@ -221,7 +223,7 @@ struct preview {
 	RECT windowed{};
 	int dock() const { return controls.dock_height(!data.synthetic); }
 	GLuint program = 0, palette = 0, elements = 0;
-	GLuint occupation_palette = 0, occupation_mask = 0;
+	GLuint occupation_palette = 0, occupation_mask = 0, border_owners = 0, border_material = 0;
 	GLuint visibility_program = 0, visibility_texture = 0;
 	bool visibility_enabled = false;
 	unsigned draw_calls = 0;
@@ -253,6 +255,8 @@ struct preview {
 			glDeleteTextures(1, &palette);
 			glDeleteTextures(1, &occupation_palette);
 			glDeleteTextures(1, &occupation_mask);
+			glDeleteTextures(1, &border_owners);
+			glDeleteTextures(1, &border_material);
 			glDeleteBuffers(1, &elements);
 			glDeleteTextures(1, &raster.textures[0]);
 			raster.textures[0] = 0;
@@ -582,6 +586,23 @@ struct preview {
 		}
 		glDeleteTextures(1, &texture);
 	}
+	void load_border_material() {
+		std::array<std::vector<unsigned char>, 2> pixels;
+		std::array<uint32_t, 2> w{}, h{};
+		read_small_dds(data.catalog.asset(L"map/terrain/border7.dds"), pixels[0], w[0], h[0]);
+		read_small_dds(data.catalog.asset(L"map/terrain/border7data.dds"), pixels[1], w[1], h[1]);
+		if(pixels[0].empty() || pixels[1].empty() || w[0] != w[1] || h[0] != h[1]) return;
+		glGenTextures(1, &border_material);
+		glBindTexture(GL_TEXTURE_2D_ARRAY, border_material);
+		glTexStorage3D(GL_TEXTURE_2D_ARRAY, 1, GL_RGBA8, GLsizei(w[0]), GLsizei(h[0]), 2);
+		for(GLint layer = 0; layer < 2; ++layer)
+			glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, layer, GLsizei(w[0]), GLsizei(h[0]), 1,
+				GL_RGBA, GL_UNSIGNED_BYTE, pixels[layer].data());
+		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_REPEAT);
+		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	}
 	void refresh_government() {
 		const auto& sprite = data.catalog.government_sprite;
 		if(!government_pixels.empty())
@@ -658,7 +679,7 @@ struct preview {
 			throw std::runtime_error("World preview requires OpenGL 4.3");
 		while(glGetError() != GL_NO_ERROR) {}
 		program = ogl::create_program(std::string(relief_glsl) + preview_relief_vertex,
-			std::string(preview_terrain_glsl) + preview_map_fragment);
+			std::string(preview_terrain_glsl) + preview_contours_glsl + preview_map_fragment);
 		glUseProgram(program);
 		glUniform1uiv(glGetUniformLocation(program, "snow_indices[0]"), GLsizei(terrain_classes.snow.size()), terrain_classes.snow.data());
 		glUniform1uiv(glGetUniformLocation(program, "water_indices[0]"), GLsizei(terrain_classes.water.size()), terrain_classes.water.data());
@@ -684,7 +705,18 @@ struct preview {
 		glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 256, 256);
 		ogl::set_gltex_parameters(palette, GL_TEXTURE_2D, GL_NEAREST, GL_CLAMP_TO_EDGE);
 		raster.gen_prov_color_texture(palette, data.synthetic ? data.colors : data.catalog.political_colors);
-		boundaries.initialize(raster.province_id_map, raster.size_x, raster.size_y, data.catalog.owners,
+		{
+			std::vector<std::array<uint16_t, 2>> lookup(256 * 256);
+			for(size_t i = 0; i < data.catalog.owners.size(); ++i) {
+				lookup[i][0] = uint16_t(data.catalog.owners[i]);
+				if(i < data.catalog.lakes.size()) lookup[i][1] = data.catalog.lakes[i];
+			}
+			glGenTextures(1, &border_owners);
+			glBindTexture(GL_TEXTURE_2D, border_owners);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RG16UI, 256, 256, 0, GL_RG_INTEGER, GL_UNSIGNED_SHORT, lookup.data());
+			ogl::set_gltex_parameters(border_owners, GL_TEXTURE_2D, GL_NEAREST, GL_CLAMP_TO_EDGE);
+		}
+		boundaries.initialize(raster.province_id_map, raster.size_x, raster.size_y, data.catalog.owners, data.catalog.lakes,
 			province::to_map_id(state.province_definitions.first_sea_province), river_pixels);
 		if(!data.synthetic) {
 			marker_program = ogl::create_program(marker_vertex, marker_fragment);
@@ -727,6 +759,7 @@ struct preview {
 			refresh_government();
 			map_layers[0] = load_map_dds(L"colormap_summer.dds");
 			map_layers[1] = load_map_dds(L"colormap_water.dds");
+			load_border_material();
 			if(data.catalog.occupations && (occupation_mask = load_map_dds(L"occupation.dds"))) {
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 				glGenTextures(1, &occupation_palette);
@@ -807,8 +840,23 @@ struct preview {
 			glUniform1i(glGetUniformLocation(program, ground_names[i]), GLint(6 + i));
 		}
 		glUniform1i(glGetUniformLocation(program, "selected"), selected);
+		glUniform1i(glGetUniformLocation(program, "selected_country"), GLint(country));
 		glUniform1f(glGetUniformLocation(program, "terrain_mix"), terrain_mix);
-		glUniform1f(glGetUniformLocation(program, "texels_per_pixel"), float(raster.size_y) / (height * camera.zoom));
+		const float pixels_per_texel = height * camera.zoom / float(raster.size_y);
+		const float contour_mix = std::clamp((pixels_per_texel - 4.f) / 4.f, 0.f, 1.f);
+		const auto stroke = border_style(camera.zoom, terrain_mix);
+		glUniform1f(glGetUniformLocation(program, "texels_per_pixel"), 1.f / pixels_per_texel);
+		glUniform1f(glGetUniformLocation(program, "contour_mix"), contour_mix);
+		glUniform1i(glGetUniformLocation(program, "contour_strokes"), outlines);
+		glUniform1fv(glGetUniformLocation(program, "border_radius[0]"), GLsizei(stroke.radius.size()), stroke.radius.data());
+		glUniform4fv(glGetUniformLocation(program, "border_ink[0]"), GLsizei(stroke.ink.size()), &stroke.ink.front().x);
+		glActiveTexture(GL_TEXTURE0 + preview_border_texture_unit);
+		glBindTexture(GL_TEXTURE_2D, border_owners);
+		glUniform1i(glGetUniformLocation(program, "border_owners"), preview_border_texture_unit);
+		glActiveTexture(GL_TEXTURE16);
+		glBindTexture(GL_TEXTURE_2D_ARRAY, border_material);
+		glUniform1i(glGetUniformLocation(program, "border_material"), 16);
+		glUniform1i(glGetUniformLocation(program, "border_material_enabled"), border_material != 0);
 		glUniform3fv(glGetUniformLocation(program, "water_tint"), 1, &water.color.x);
 		glUniform1f(glGetUniformLocation(program, "water_shade"), water.shade);
 		glUniform1i(glGetUniformLocation(program, "first_water"), province::to_map_id(state.province_definitions.first_sea_province));
@@ -850,7 +898,8 @@ struct preview {
 		glUniform1i(glGetUniformLocation(program, "show_occupation"), occupation_mask && occupation_palette);
 		draw_map_mesh(program);
 		if(outlines || show_rivers) draw_calls += boundaries.draw(camera.pos, camera.zoom, raster.size_x, raster.size_y, width, height, terrain_mix,
-			displacement, relief.subdivisions(), outlines, !diagnostic_mode() && show_rivers);
+			displacement, relief.subdivisions(), outlines, !diagnostic_mode() && show_rivers, stroke,
+			1.f - contour_mix, selected, country);
 		if(sites && show_models && camera.zoom >= preview_meshes::minimum_zoom) {
 			draw_calls += models.draw(data.catalog, [&](glm::vec2 p) { return screen(p.x, p.y, 80); }, [&](auto const& path) {
 				uint32_t texture_width = 0, texture_height = 0;
@@ -1374,6 +1423,29 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					view.pick(edge.x - 3, edge.y) != 1 || view.pick(edge.x + 3, edge.y) != 2)
 				throw std::runtime_error("Synthetic boundary compositing or raster picking failed");
 			SendMessageW(view.hwnd, WM_KEYDOWN, 'B', 0);
+			for(float zoom : {.3f, 2.f}) {
+				state.map_state.pos = {43.f / 129.f, .25f};
+				state.map_state.zoom = zoom;
+				const auto at = view.screen(43.f / 129.f, .25f);
+				const auto yellow_outline = [&] {
+					view.draw();
+					std::array<std::array<uint8_t, 4>, 7> pixels{};
+					glReadPixels(at.x - 3, view.dock() + view.height - 1 - at.y, GLsizei(pixels.size()), 1,
+						GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+					return std::any_of(pixels.begin(), pixels.end(), [](auto const& pixel) {
+						return pixel[0] >= 230 && pixel[1] >= 145 && pixel[2] < 115;
+					});
+				};
+				view.selected = 1;
+				if(!yellow_outline()) throw std::runtime_error("Selected province outline missing");
+				view.selected = 0;
+				view.country = 1;
+				if(!yellow_outline()) throw std::runtime_error("Selected country outline missing");
+				view.country = 0;
+				if(yellow_outline() || view.pick(at.x - 2, at.y) != 1 || view.pick(at.x + 2, at.y) != 2)
+					throw std::runtime_error("Outline selection affected geometry or persisted after deselection");
+			}
+			view.fit();
 			view.pan(.11f, 0);
 			view.zoom(1.22f);
 			view.draw();
@@ -1902,6 +1974,92 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				auto occupation_output = output;
 				occupation_output.replace_filename(output.stem().wstring() + L"-marwar-occupation.bmp");
 				view.capture(occupation_output);
+
+				if(!view.border_material) throw std::runtime_error("Installed international border DDS pair did not load");
+				const auto earlier_zoom = state.map_state.zoom;
+				state.map_state.zoom = 45.f;
+				std::vector<uint8_t> plain_border(size_t(view.width) * view.height * 4), textured_border(plain_border.size());
+				const auto border_pixels = [&](auto& pixels) {
+					view.draw();
+					glReadPixels(0, view.dock(), view.width, view.height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+				};
+				const auto saved_border_material = std::exchange(view.border_material, 0);
+				border_pixels(plain_border);
+				view.border_material = saved_border_material;
+				border_pixels(textured_border);
+				if(plain_border == textured_border)
+					throw std::runtime_error("Installed international border masks did not affect the close map");
+				occupation_output.replace_filename(output.stem().wstring() + L"-international-border.bmp");
+				view.capture(occupation_output);
+
+				const auto first_water = province::to_map_id(state.province_definitions.first_sea_province);
+				const auto had_sites = std::exchange(view.sites, false);
+				const auto had_outlines = std::exchange(view.outlines, true);
+				for(unsigned original : {101u, 1663u}) {
+					const auto& geography = sdk.map.provinces.at(original);
+					const auto compact = imported->source_to_map.at(original);
+					const bool lake_edge = original == 1663;
+					if(!compact || geography.lake != lake_edge || bool(data.catalog.lakes.at(compact)) != lake_edge)
+						throw std::runtime_error("Unexpected water edge regression province");
+					std::optional<glm::uvec2> crossing;
+					glm::uvec2 direction{};
+					for(unsigned y = unsigned(std::max(1, int(geography.min_y) - 1)); y <= geography.max_y &&
+							y + 2 < raster.size_y && !crossing; ++y) {
+						for(unsigned x = unsigned(std::max(1, int(geography.min_x) - 1)); x <= geography.max_x &&
+								x + 2 < raster.size_x && !crossing; ++x) {
+							const auto index = size_t(y) * raster.size_x + x;
+							const auto& ids = raster.province_id_map;
+							for(const auto step : {glm::uvec2(1, 0), glm::uvec2(0, 1)}) {
+								const auto advance = step.x + step.y * raster.size_x;
+								const auto across = step.y + step.x * raster.size_x;
+								const auto a = ids[index], b = ids[index + advance];
+								if(a == b || (a != compact && b != compact)) continue;
+								const auto neighbor = a == compact ? b : a;
+								if(!neighbor || (neighbor >= first_water) == lake_edge ||
+										(!lake_edge && data.catalog.lakes.at(neighbor))) continue;
+								if(ids[index + across] == a && ids[index + across + advance] == b &&
+										ids[index - across] == a && ids[index - across + advance] == b) {
+									crossing = glm::uvec2(x, y);
+									direction = step;
+									break;
+								}
+							}
+						}
+					}
+					if(!crossing) throw std::runtime_error("No two-sided water edge sample in province " + std::to_string(original));
+
+					const glm::vec2 dimensions(raster.size_x, raster.size_y);
+					const glm::vec2 first_center = glm::vec2(*crossing) + .5f;
+					const glm::vec2 edge_uv = (first_center + .5f * glm::vec2(direction)) / dimensions;
+					state.map_state.pos = edge_uv;
+					const auto edge_screen = view.screen(edge_uv.x, edge_uv.y);
+					const auto probe_side = [&](unsigned side) {
+						const auto uv_side = (first_center + float(side) * glm::vec2(direction)) / dimensions;
+						const auto at_side = view.screen(uv_side.x, uv_side.y);
+						return view.pick(at_side.x, at_side.y);
+					};
+					const auto offset = size_t(crossing->y) * raster.size_x + crossing->x;
+					const auto advance = direction.x + direction.y * raster.size_x;
+					if(probe_side(0) != raster.province_id_map[offset] || probe_side(1) != raster.province_id_map[offset + advance])
+						throw std::runtime_error("Close water edge province picking changed");
+					std::array<uint8_t, 12 * 12 * 4> no_edge{}, with_edge{};
+					const auto read_edge = [&](auto& pixels) {
+						view.draw();
+						glReadPixels(edge_screen.x - 6, view.dock() + view.height - 6 - edge_screen.y,
+							12, 12, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+					};
+					view.outlines = false;
+					read_edge(no_edge);
+					view.outlines = true;
+					read_edge(with_edge);
+					if(no_edge == with_edge) throw std::runtime_error("Close water edge stroke did not render");
+					occupation_output.replace_filename(output.stem().wstring() +
+						(lake_edge ? L"-lake-shore.bmp" : L"-coastline.bmp"));
+					view.capture(occupation_output);
+				}
+				view.outlines = had_outlines;
+				view.sites = had_sites;
+				state.map_state.zoom = earlier_zoom;
 				const auto city = sdk.geography.city(165);
 				state.map_state.pos = {city.x / sdk.map.width, city.image_y(sdk.map.height) / sdk.map.height};
 				view.terrain_mix = 1.f;
@@ -2010,8 +2168,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,tree_tint,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,installed_map_font,political_terrain_material,unpainted_terrain,historical_occupation_mask\n" :
-				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,visibility,calendar,save_roundtrip\n")
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,tree_tint,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,installed_map_font,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking\n" :
+				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,curved_border_join,province_outline,country_outline,visibility,calendar,save_roundtrip\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()
 				<< "\nms_world_import=" << std::chrono::duration<double, std::milli>(world_ready - began).count() << '\n'

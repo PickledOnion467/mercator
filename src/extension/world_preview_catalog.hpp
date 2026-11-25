@@ -48,6 +48,7 @@ struct preview_catalog {
 	preview_sprite government_sprite;
 	std::vector<preview_country> countries{1};
 	std::vector<unsigned> owners{0};
+	std::vector<uint8_t> lakes{0};
 	std::vector<uint32_t> political_colors, occupation_colors;
 	unsigned occupations = 0, unresolved_controllers = 0;
 	std::vector<std::wstring> names{L""};
