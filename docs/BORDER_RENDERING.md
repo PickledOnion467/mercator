@@ -10,6 +10,16 @@ An owner and lake lookup identifies international, internal, sea and lake edges 
 
 Upstream Alice v1.2.2 documents improved province borders. Its current map code uses classified draw batches and a close-scale overlay for large raster pixels. Mercator retains the preview's indirect tile batches and implements its own continuous fill and stroke coverage. [Upstream changelog](https://github.com/schombert/Project-Alice/blob/main/docs/Devlogs/v1.2.2/README.md), [upstream map drawing](https://github.com/schombert/Project-Alice/blob/main/src/map/map.cpp).
 
+## Subpixel coastline and country contours
+
+The earlier cubic curves still crossed the raster faces at their exact midpoints. Along a run of horizontal and vertical steps, those fixed points preserved much of the source staircase. The preview now estimates a signed subpixel offset for each shared crossing from nearby samples of the two adjoining province IDs. Immediate samples have more influence than the outer samples. The offset is capped at 0.28125 source texels and at 0.125 texels on narrow tips and single-texel islands. Three-province joins and disconnected diagonal cuts retain their midpoint topology.
+
+The preview texture keeps the original compact IDs in red and green and packs the two visual crossing offsets into blue and alpha. The vector pass and fragment contour use the same offsets. Close political fill and ink come from the same curved distance field. The effect fades in between 1 and 2.5 screen pixels per texel. The river pass, CPU picking and geographical adjacency continue to use their existing data. The expanded vanilla raster adds 22 MiB of GPU texture storage. The upload uses a 96-row staging strip of about 2.06 MiB.
+
+The test matrix uses the 1444 vanilla map around Tunis, Genoa and Venice at 3 and 11 screen pixels per map texel. At 1920×1080 and 2560×1440, all 12 fixed-camera pairs changed visibly. The raw GPU province frames matched byte for byte across all 34,560,000 pixels, and all 7,800 CPU/GPU picking samples agreed. The synthetic checks cover a rounded step, a straight run, the longitude seam, a three-province join and a single-texel island. Existing raised and tilted polar edge tests still pass. The images are Mercator before-and-after captures. The precise native shape and material treatment of junctions remain unresolved.
+
+Set `MERCATOR_CONTOUR_STUDY=1` to reproduce the paired captures and timing table. The time elapsed queries use six warmed draws per view. The smoothed views measured 0.296 to 0.917 ms on the GPU and 0.022 to 0.084 ms in CPU submission on the Radeon RX 9070 GRE. Paired GPU timings varied in both directions while a separate interactive window was running, so this run does not isolate the incremental GPU cost.
+
 ## Vanilla overview sea-zone borders
 
 The native 1444 lobby shows faint, dark subdivision lines offshore at overview zoom. Mercator's former opacity gate suppressed its sea-zone geometry at these camera scales. Vanilla now shades the existing sea-to-sea boundary geometry with a soft dark stroke at overview scales and blends into its close-view style by zoom 5.5. Political and terrain modes share the style and the border toggle. The geometry comes from adjacent water province IDs and uses the existing indirect draw batches and horizontal wrap.

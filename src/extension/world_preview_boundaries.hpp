@@ -24,6 +24,7 @@ class preview_boundaries {
 	GLuint program = 0, indirect = 0;
 	GLint transform_loc = -1, viewport_loc = -1, color_loc = -1, width_loc = -1;
 	GLint active_loc = -1, highlight_loc = -1, highlight_radius_loc = -1, map_vertical_clip_loc = -1;
+	GLint contour_offset_loc = -1;
 	GLint height_grid_loc = -1, height_sections_loc = -1, relief_amount_loc = -1, map_size_loc = -1;
 	GLint shade_river_loc = -1, river_segment_loc = -1, use_river_material_loc = -1;
 
@@ -217,6 +218,16 @@ uint owner(uint id) {
 	return texelFetch(border_owners, ivec2(id & 255u, id >> 8u), 0).r;
 }
 
+vec2 contour_segment_point(uvec2 point) {
+	vec2 center = vec2(point) * .5;
+	uvec2 odd = point & uvec2(1);
+	if(odd.x == odd.y || river_segment || contour_offset_strength == 0.0) return center;
+	bool horizontal = odd.y != 0u;
+	ivec2 source = ivec2(point / 2u) - (horizontal ? ivec2(1, 0) : ivec2(0, 1));
+	float offset = contour_crossing_offset(source, ivec2(map_size), horizontal);
+	return center + (horizontal ? vec2(offset, 0.0) : vec2(0.0, offset));
+}
+
 void main() {
 	line_width = half_width;
 	line_ink = stroke;
@@ -228,8 +239,8 @@ void main() {
 		line_width = highlight_radius.y;
 		line_ink = highlight[1];
 	}
-	vec2 map_a = vec2(segment.xy) * .5;
-	vec2 map_b = vec2(segment.zw) * .5;
+	vec2 map_a = contour_segment_point(segment.xy);
+	vec2 map_b = contour_segment_point(segment.zw);
 	line_map_uv = (map_a + map_b) * .5 / map_size;
 	float height_a = relief_at(map_a / map_size);
 	float height_b = relief_at(map_b / map_size);
@@ -287,7 +298,7 @@ void main() {
 	frag_color = vec4(color, line_ink.a * coverage);
 }
 )GLSL";
-		program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + vertex,
+		program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + preview_contour_raster_glsl + vertex,
 			std::string(preview_lighting_glsl) + preview_river_glsl + fragment);
 		lighting.bind(program);
 		shade_river_loc = glGetUniformLocation(program, "shade_river");
@@ -312,6 +323,8 @@ void main() {
 		map_vertical_clip_loc = glGetUniformLocation(program, "map_vertical_clip");
 		glUseProgram(program);
 		glUniform1i(glGetUniformLocation(program, "border_owners"), preview_border_texture_unit);
+		glUniform1i(glGetUniformLocation(program, "province_raster"), 0);
+		contour_offset_loc = glGetUniformLocation(program, "contour_offset_strength");
 		glGenVertexArrays(GLsizei(vaos.size()), vaos.data());
 		glGenBuffers(GLsizei(vbos.size()), vbos.data());
 		glGenBuffers(1, &indirect);
@@ -334,7 +347,7 @@ void main() {
 			float terrain, float displacement, unsigned sections, bool borders, bool river_lines, bool river_lighting,
 			GLuint river_tint, GLuint river_tint_second, float tint_mix, float visual_time,
 			preview_border_style const& style,
-			float vector_strength, uint16_t selected, unsigned country, glm::vec2 map_vertical_clip) {
+			float vector_strength, float contour_offset, uint16_t selected, unsigned country, glm::vec2 map_vertical_clip) {
 		if(!program) return 0;
 		unsigned submissions = 0;
 		const float thickness = std::clamp(0.84f + 0.16f * std::log2(std::max(zoom, 1.f)), .84f, 1.65f);
@@ -346,6 +359,7 @@ void main() {
 		glUseProgram(program);
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		glUniform1f(contour_offset_loc, contour_offset);
 		glUniform2fv(viewport_loc, 1, &pose.viewport.x);
 		glUniform2fv(map_vertical_clip_loc, 1, &map_vertical_clip.x);
 		glUniform2fv(map_size_loc, 1, &pose.size.x);

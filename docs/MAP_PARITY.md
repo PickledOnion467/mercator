@@ -65,6 +65,8 @@ Border strokes stop at the northern and southern raster edges in flat, raised an
 
 Vanilla political overview borders now leave more of the original fill and shoreline visible. The registered comparisons isolate the country and coast stroke contributions and measure them against EU4's composed boundary bands. [Political overview borders and coasts](BORDER_RENDERING.md#vanilla-political-overview-borders-and-coasts).
 
+Vanilla coastline and country contours now round raster steps using shared subpixel crossings. Fixed-camera comparisons at Tunis, Genoa and Venice show the visual change and verify that the raw province IDs stay fixed. [Contour geometry and verification](BORDER_RENDERING.md#subpixel-coastline-and-country-contours).
+
 ## Total conversion check
 
 The installed Steam Workshop Anbennar layer overrides the 1444 province raster, definitions, heightmap, normal map, atlases, country history and regional hierarchy. With the pinned SDK, the standalone snapshot resolved 1,464 country tags, 271 regions, 57 superregions, 10 continents and zero unmapped province pixels on its 5632×2048 raster. The engine rendered 6,661 provinces and opened the mod-provided heightmap and atlas. It verified five capital pixels against their historical colors and original IDs (A01/67, A02/113, A03/115, A04/10, A05/138). The hidden build was ready in 2,970 ms in this run. This covered a stock-sized replacement world with a much larger definition set. Elder Scrolls Universalis rendered with a different 4608×2304 raster, 9,709 provinces and mod-provided terrain and water resources. Custom atlas layouts and native launcher playsets still need separate verification.

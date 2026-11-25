@@ -933,6 +933,67 @@ void capture_river_study(Preview& view, imported_eu4 const& imported, std::files
 
 
 template<class Preview>
+void capture_contour_study(Preview& view, imported_eu4 const& imported, std::filesystem::path const& directory) {
+	struct location { wchar_t const* name; unsigned original_id; };
+	constexpr std::array sites{location{L"tunis", 341}, location{L"genoa", 101}, location{L"venice", 112}};
+	std::ofstream manifest(directory / "contour-study.tsv");
+	manifest.imbue(std::locale::classic());
+	manifest << "region\tpath\tpixels_per_texel\tbefore_cpu_ms\tafter_cpu_ms\tbefore_gpu_ms\tafter_gpu_ms"
+		"\tchanged_color_pixels\tchanged_raster_ids\tpicking_samples\n";
+	const preview_frame_timer timer;
+	view.perspective_view = view.raised_terrain = false;
+	view.animate_water = view.sites = view.markers = false;
+	view.selected = 0;
+	view.country = 0;
+	view.clock.pause(true);
+	const auto& map = imported.snapshot.map;
+	auto& camera = view.state.map_state;
+	using pixel = std::array<uint8_t, 4>;
+	std::vector<pixel> before(size_t(view.width) * view.height), after(before.size()), ids(before.size()), revised_ids(before.size());
+	const auto read = [&](auto& dest) {
+		glReadPixels(0, view.dock(), view.width, view.height, GL_RGBA, GL_UNSIGNED_BYTE, dest.data());
+	};
+	for(const auto& site : sites) for(const float coverage : {3.f, 11.f}) {
+		const auto path = coverage > 4.f ? L"close" : L"medium";
+		const auto label = std::wstring(site.name) + L"-" + path;
+		auto const& area = map.provinces.at(site.original_id);
+		camera.zoom = std::min(preview_camera::closest_zoom, coverage * map.height / view.height);
+		camera.pos = {float(area.centroid_x) / map.width, float(area.centroid_y) / map.height};
+		const auto pose = view.camera_pose();
+		view.smooth_contours = false;
+		const auto [before_cpu, before_gpu] = timer.measure(view);
+		view.capture(directory / (label + L"-before.bmp"));
+		read(before);
+		view.draw(nullptr, preview_surface_probe::province);
+		read(ids);
+		view.smooth_contours = true;
+		const auto [after_cpu, after_gpu] = timer.measure(view);
+		view.capture(directory / (label + L"-after.bmp"));
+		read(after);
+		view.draw(nullptr, preview_surface_probe::province);
+		read(revised_ids);
+		unsigned changed = 0, changed_ids = 0, checks = 0;
+		for(size_t i = 0; i < before.size(); ++i) {
+			changed += before[i] != after[i];
+			changed_ids += ids[i] != revised_ids[i];
+		}
+		for(int y = 30; y < view.height; y += 67) for(int x = 30; x < view.width; x += 67) {
+			const auto& gpu = ids[size_t(view.height - 1 - y) * view.width + x];
+			if(view.pick(x, y, pose) != uint16_t(gpu[0] | (unsigned(gpu[1]) << 8u)))
+				throw std::runtime_error("Smoothing fixture CPU and GPU province picking disagreed");
+			++checks;
+		}
+		if(!changed || changed_ids)
+			throw std::runtime_error("Smoothing fixture failed to change its contours while preserving raw raster IDs");
+		manifest << simple_fs::native_to_utf8(site.name) << '\t' << simple_fs::native_to_utf8(path) << '\t'
+			<< pose.pixels_per_texel << '\t' << before_cpu << '\t' << after_cpu << '\t' << before_gpu << '\t' << after_gpu
+			<< '\t' << changed << '\t' << changed_ids << '\t' << checks << '\n';
+	}
+	if(!manifest || glGetError() != GL_NO_ERROR) throw std::runtime_error("Contour capture failed");
+}
+
+
+template<class Preview>
 void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesystem::path const& directory,
 		std::chrono::steady_clock::duration import_time, std::chrono::steady_clock::duration init_time) {
 	parity_framebuffer target_buffer;
@@ -942,6 +1003,10 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 		view.captions = view.sites = view.markers = view.show_models = false;
 		verify_preview_map_edges(view, imported, directory);
 		if(glGetError() != GL_NO_ERROR) throw std::runtime_error("Map edge study OpenGL error");
+		return;
+	}
+	if(GetEnvironmentVariableW(L"MERCATOR_CONTOUR_STUDY", nullptr, 0) > 1) {
+		capture_contour_study(view, imported, directory);
 		return;
 	}
 	if(GetEnvironmentVariableW(L"MERCATOR_RIVER_STUDY", nullptr, 0) > 1) {

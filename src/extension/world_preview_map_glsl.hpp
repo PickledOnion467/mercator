@@ -66,7 +66,6 @@ constexpr char preview_map_fragment[] = R"GLSL(
 in vec2 tex_coord;
 in vec3 view_direction;
 out vec4 frag_color;
-uniform sampler2D province_raster;
 uniform sampler2D political_palette;
 uniform sampler2D occupation_palette;
 uniform sampler2D occupation_mask;

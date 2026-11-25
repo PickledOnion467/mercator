@@ -47,10 +47,6 @@
 #include "Windowsx.h"
 #include <psapi.h>
 
-namespace map {
-GLuint load_province_map(std::vector<uint16_t>&, uint32_t, uint32_t);
-}
-
 namespace extension {
 namespace {
 constexpr uint32_t rgb(unsigned r, unsigned g, unsigned b) {
@@ -75,6 +71,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_relief.hpp"
 #include "world_preview_border_style.hpp"
 #include "world_preview_lighting.hpp"
+#include "world_preview_contour_raster.hpp"
 #include "world_preview_boundaries.hpp"
 #include "world_preview_contours_glsl.hpp"
 #include "world_preview_terrain_glsl.hpp"
@@ -237,7 +234,7 @@ struct preview {
 	preview_meshes models;
 	bool show_models = true, country_panel = false, show_vegetation = true, show_ground_objects = true;
 	float terrain_mix = 0.f;
-	bool outlines = true, overview_sea_borders = false, clip_map_edges = true;
+	bool outlines = true, overview_sea_borders = false, clip_map_edges = true, smooth_contours = true;
 	water_style water;
 	std::array<GLuint, 2> map_layers{};
 	std::array<GLuint, 4> seasonal_palettes{};
@@ -940,7 +937,7 @@ struct preview {
 			std::string(use_water_refraction ? "#define MERCATOR_WATER_REFRACTION\n" : "") + study_define +
 			(refraction.source_shading ? "#define MERCATOR_SEA_COVERAGE\n#define MERCATOR_SOURCE_WAVE_NORMAL\n" : "") +
 			(terrain_source_lod ? "#define MERCATOR_TERRAIN_SOURCE_LOD\n" : "") +
-			preview_lighting_glsl + preview_terrain_glsl + preview_season_glsl + preview_contours_glsl +
+			preview_lighting_glsl + preview_terrain_glsl + preview_season_glsl + preview_contour_raster_glsl + preview_contours_glsl +
 			preview_sea_opacity_glsl + preview_map_fragment);
 		lighting.bind(program);
 		configure_preview_season_samplers(program);
@@ -961,9 +958,7 @@ struct preview {
 		glGenBuffers(1, &elements);
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, elements);
 		glBufferData(GL_ELEMENT_ARRAY_BUFFER, raster.map_indices.size() * sizeof(uint16_t), raster.map_indices.data(), GL_STATIC_DRAW);
-		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-		raster.textures[0] = map::load_province_map(raster.province_id_map, raster.size_x, raster.size_y);
-		glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+		raster.textures[0] = upload_preview_province_raster(raster.province_id_map, int(raster.size_x), int(raster.size_y));
 		glGenTextures(1, &palette);
 		glBindTexture(GL_TEXTURE_2D, palette);
 		glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 256, 256);
@@ -1148,7 +1143,7 @@ struct preview {
 			std::string("#version 400\n#define MERCATOR_SURFACE_PROBE\n") +
 			(terrain_source_lod ? "#define MERCATOR_TERRAIN_SOURCE_LOD\n" : "") +
 			(refraction.source_shading ? "#define MERCATOR_SOURCE_WAVE_NORMAL\n" : "") + preview_lighting_glsl + preview_terrain_glsl + preview_season_glsl +
-			preview_contours_glsl + preview_sea_opacity_glsl + preview_map_fragment + preview_surface_probe_main);
+			preview_contour_raster_glsl + preview_contours_glsl + preview_sea_opacity_glsl + preview_map_fragment + preview_surface_probe_main);
 		if(!surface_program) throw std::runtime_error("Cannot compile the map surface probe shader");
 		lighting.bind(surface_program);
 		configure_preview_season_samplers(surface_program);
@@ -1289,6 +1284,8 @@ struct preview {
 		glUniform1f(glGetUniformLocation(active_program, "terrain_mix"), terrain_mix);
 		const float pixels_per_texel = pose.pixels_per_texel;
 		const float contour_mix = std::clamp((pixels_per_texel - 4.f) / 4.f, 0.f, 1.f);
+		const float contour_offset = smooth_contours ? glm::smoothstep(1.f, 2.5f, pixels_per_texel) : 0.f;
+		glUniform1f(glGetUniformLocation(active_program, "contour_offset_strength"), contour_offset);
 		const auto stroke = border_style(camera.zoom, terrain_mix, pixels_per_texel, overview_sea_borders && !diagnostic_mode());
 		glUniform1f(glGetUniformLocation(active_program, "texels_per_pixel"), 1.f / pixels_per_texel);
 		glUniform1f(glGetUniformLocation(active_program, "contour_mix"), contour_mix);
@@ -1473,7 +1470,7 @@ struct preview {
 			draw_calls += boundaries.draw(pose, limits, camera.pos, camera.zoom, terrain_mix,
 				displacement, relief.subdivisions(), outlines, !diagnostic_mode() && show_rivers, light_terrain && ground_textures[0],
 				drawn_terrain_palette, second, seasonal_mix, animate_water ? wave_time : 0.f, stroke,
-				1.f - contour_mix, selected, country, vertical_clip);
+				1.f - contour_mix, contour_offset, selected, country, vertical_clip);
 		}
 		if(clip_with_stencil) {
 			glDisable(GL_STENCIL_TEST);
@@ -1693,6 +1690,27 @@ struct preview {
 		DeleteDC(dc);
 	}
 };
+
+void verify_contour_crossings() {
+	constexpr int size = 7;
+	std::array<uint16_t, size * size> cells{};
+	for(int y = 0; y < size; ++y) for(int x = 0; x < size; ++x) cells[y * size + x] = x < (y < 3 ? 3 : 4) ? 1 : 2;
+	const auto crossing = [&](int x, int y) {
+		return contour_crossing(cells, size, size, x, y, 1, 0, cells[y * size + x], cells[y * size + (x + 1) % size]);
+	};
+	if(crossing(2, 2) != 152 || crossing(3, 3) != 104 || crossing(3, 5) != 128)
+		throw std::runtime_error("Shallow coastline stair did not round toward its adjoining steps");
+	const auto original = cells;
+	for(int y = 0; y < size; ++y) for(int x = 0; x < size; ++x) cells[y * size + (x + 4) % size] = original[y * size + x];
+	if(crossing(6, 2) != 152) throw std::runtime_error("A shifted coastline crossing failed to wrap at the raster seam");
+	cells = original;
+	cells[size + 2] = 3;
+	if(crossing(2, 2) != 128) throw std::runtime_error("A three-province junction moved away from its fixed join");
+	cells.fill(2);
+	cells[3 * size + 3] = 1;
+	if(crossing(2, 3) != 144 || crossing(3, 3) != 112)
+		throw std::runtime_error("Single-texel island smoothing exceeded the narrow-feature limit");
+}
 
 std::array<uint8_t, 4> ownership_sample(preview const& view, POINT point) {
 	std::array<uint8_t, 4> pixel{};
@@ -2211,7 +2229,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 #ifdef MERCATOR_EU4_PREVIEW
 		if(parity) {
 			if(GetEnvironmentVariableW(L"MERCATOR_SURFACE_PROBES", nullptr, 0) ||
-					GetEnvironmentVariableW(L"MERCATOR_MAP_EDGE_STUDY", nullptr, 0) > 1)
+					GetEnvironmentVariableW(L"MERCATOR_MAP_EDGE_STUDY", nullptr, 0) > 1 ||
+					GetEnvironmentVariableW(L"MERCATOR_CONTOUR_STUDY", nullptr, 0) > 1)
 				view.prepare_surface_probes(read_pdx_asset(height_path), imported->snapshot.geography.river_indices, terrain_classes);
 			capture_map_parity(view, *imported, output, world_ready - began, ready - began);
 			return 0;
@@ -2367,6 +2386,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 #endif
 			view.draw();
 			if(!eu4) {
+					verify_contour_crossings();
 			verify_preview_dds_cube();
 			verify_preview_label_paths();
 			verify_preview_font_sampler();
@@ -3657,7 +3677,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
 			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,nine_forest_regions,tree_tint,tree_geographic_tint,tree_season,tree_lod,unpainted_canopy,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,authored_map_colors,development_components,overlapping_climates,diagnostic_sea_memberships,installed_map_font_mips,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,overview_sea_borders,polar_border_clipping,raised_polar_border_clipping,tilted_polar_border_clipping,international_date_line_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap,territorial_country_labels,low_province_count_label,seasonal_colormaps,regional_season_light,winter_climate_snow,ground_landmark_transforms,ground_landmark_framebuffers,installed_fog_animation,stable_terra_incognita,raised_visibility_picking,incremental_troyes_ownership,ownership_color_update,ownership_label_invalidation\n" :
-				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,curved_border_join,province_outline,country_outline,label_components,wrapped_label_path,map_font_mip_filter,visibility,discovery_transition,observer_switch,calendar,save_roundtrip,foliage_tiles,foliage_lod,scene_lighting,srgb_transfer,season_timeline,winter_field,incremental_ownership\n")
+				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,curved_border_join,subpixel_crossing_geometry,province_outline,country_outline,label_components,wrapped_label_path,map_font_mip_filter,visibility,discovery_transition,observer_switch,calendar,save_roundtrip,foliage_tiles,foliage_lod,scene_lighting,srgb_transfer,season_timeline,winter_field,incremental_ownership\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()
 				<< "\nms_world_import=" << std::chrono::duration<double, std::milli>(world_ready - began).count() << '\n'
@@ -3671,7 +3691,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				<< "label_cases=" << label_cases << " curved_label_cases=" << curved_cases << '\n'
 				<< "sun_east=" << view.lighting.sun.x << " sun_up=" << view.lighting.sun.y << " sun_north=" << view.lighting.sun.z
 				<< "\ncolor_attachment=" << preview_color_attachment() << " framebuffer_srgb=" << unsigned(glIsEnabled(GL_FRAMEBUFFER_SRGB)) << '\n';
-			return out && glGetError() == GL_NO_ERROR ? 0 : 1;
+			const auto error = glGetError();
+			out << "gl_error=" << error << '\n';
+			return out && error == GL_NO_ERROR ? 0 : 1;
 		}
 #ifdef MERCATOR_EU4_PREVIEW
 		std::optional<preview_water_capture> water_capture;

@@ -9,11 +9,18 @@ const ivec2 across_edge[4] = ivec2[4](ivec2(0, -1), ivec2(1, 0), ivec2(0, 1), iv
 
 int read_id(ivec2 p, ivec2 size);
 
+vec2 contour_crossing_point(ivec2 p, ivec2 size, int edge) {
+	bool horizontal = (edge & 1) == 0;
+	ivec2 start = p + ivec2(edge == 1 ? 1 : 0, edge == 2 ? 1 : 0);
+	float offset = contour_crossing_offset(start, size, horizontal);
+	return edge_mid[edge] + (horizontal ? vec2(offset, 0.0) : vec2(0.0, offset));
+}
+
 vec2 preceding_midpoint(ivec2 p, ivec2 size, int edge, int before, int after, vec2 other) {
 	ivec2 offset = across_edge[edge];
 	ivec2 neighbor = p + offset;
 	// Reflect the local direction when the neighboring edge terminates at a junction.
-	vec2 fallback = 2.0 * edge_mid[edge] - other;
+	vec2 fallback = 2.0 * contour_crossing_point(p, size, edge) - other;
 	if(neighbor.y < 0 || neighbor.y >= size.y - 1) return fallback;
 	int opposite_face = (edge + 2) & 3;
 	int ids[4];
@@ -31,11 +38,11 @@ vec2 preceding_midpoint(ivec2 p, ivec2 size, int edge, int before, int after, ve
 		if(next >= 0) return fallback;
 		next = candidate;
 	}
-	return next >= 0 ? vec2(offset) + edge_mid[next] : fallback;
+	return next >= 0 ? vec2(offset) + contour_crossing_point(neighbor, size, next) : fallback;
 }
 
 float contour_distance(ivec2 p, ivec2 size, vec2 f, int first, int second, int ids[4], float amount) {
-	vec2 a = edge_mid[first], b = edge_mid[second];
+	vec2 a = contour_crossing_point(p, size, first), b = contour_crossing_point(p, size, second);
 	vec2 chord = b - a;
 	vec2 direction = normalize(chord);
 	vec2 normal = vec2(-direction.y, direction.x);

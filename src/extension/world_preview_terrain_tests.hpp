@@ -62,7 +62,7 @@ void main() {
 )GLSL";
 	const auto program = ogl::create_program(vertex, std::string("#define MERCATOR_TERRAIN_SOURCE_LOD\n") +
 		preview_lighting_glsl + preview_terrain_glsl +
-		preview_contours_glsl + fragment);
+		preview_contour_raster_glsl + preview_contours_glsl + fragment);
 	std::array<GLuint, 3> textures{};
 	glGenTextures(GLsizei(textures.size()), textures.data());
 	glActiveTexture(GL_TEXTURE0);
@@ -117,6 +117,7 @@ void main() {
 	glBindVertexArray(vao);
 	glUseProgram(program);
 	glUniform1i(glGetUniformLocation(program, "terrain_index"), 0);
+	glUniform1i(glGetUniformLocation(program, "province_raster"), 4);
 	glUniform1i(glGetUniformLocation(program, "diffuse_tiles"), 1);
 	glUniform1i(glGetUniformLocation(program, "normal_tiles"), 2);
 	glUniform1i(glGetUniformLocation(program, "terrain_tiles_enabled"), 1);
