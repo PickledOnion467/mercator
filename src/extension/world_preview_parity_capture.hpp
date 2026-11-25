@@ -55,6 +55,61 @@ public:
 	}
 };
 
+class preview_frame_timer {
+	GLuint query = 0;
+
+public:
+	preview_frame_timer() { glGenQueries(1, &query); }
+	~preview_frame_timer() { glDeleteQueries(1, &query); }
+	preview_frame_timer(preview_frame_timer const&) = delete;
+	preview_frame_timer& operator=(preview_frame_timer const&) = delete;
+
+	template<class Preview>
+	std::pair<double, double> measure(Preview& view) const {
+		view.draw();
+		glFinish();
+		double submit = 0., gpu = 0.;
+		constexpr int frames = 6;
+		for(int frame = 0; frame < frames; ++frame) {
+			glBeginQuery(GL_TIME_ELAPSED, query);
+			const auto before = std::chrono::steady_clock::now();
+			view.draw();
+			submit += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - before).count();
+			glEndQuery(GL_TIME_ELAPSED);
+			GLuint64 nanos = 0;
+			glGetQueryObjectui64v(query, GL_QUERY_RESULT, &nanos);
+			gpu += double(nanos) / 1'000'000.;
+		}
+		return std::pair{submit / frames, gpu / frames};
+	}
+};
+
+template<class Preview>
+void capture_static_map_modes(Preview& view, std::filesystem::path const& directory, preview_frame_timer const& timer) {
+	std::filesystem::create_directories(directory);
+	std::ofstream modes(directory / "static-modes.tsv");
+	modes.imbue(std::locale::classic());
+	modes << "frame\tmode\twidth\theight\tcpu_submit_ms\tgpu_ms\n";
+	view.perspective_view = view.raised_terrain = view.captions = view.sites = false;
+	view.show_rivers = view.outlines = false;
+	view.fit();
+	for(unsigned id = 0; id < preview_map_mode_names.size(); ++id) {
+		const std::wstring label(preview_map_mode_names[id]);
+		auto name = label;
+		for(auto& c : name) {
+			if(c == L' ') c = L'-';
+			else if(c >= L'A' && c <= L'Z') c = wchar_t(c - L'A' + L'a');
+		}
+		view.select_map_mode(preview_map_mode(id));
+		view.terrain_mix = view.terrain ? 1.f : 0.f;
+		const auto [submit, gpu] = timer.measure(view);
+		view.capture(directory / (name + L".bmp"));
+		modes << simple_fs::native_to_utf8(name) << '\t' << simple_fs::native_to_utf8(label) << '\t'
+			<< view.width << '\t' << view.height << '\t' << submit << '\t' << gpu << '\n';
+	}
+	if(!modes) throw std::runtime_error("Cannot write static map mode capture metrics");
+}
+
 template<class Preview>
 void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesystem::path const& directory,
 		std::chrono::steady_clock::duration import_time, std::chrono::steady_clock::duration init_time) {
@@ -86,27 +141,10 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 		target{L"pacific", 0, 1.55f, {.98f, .54f}}, target{L"wrap-seam", 0, 9.f, {.002f, .47f}},
 		target{L"lombardy-close", 0, 45.f, {2940.94f / 5632.f, 629.41f / 2048.f}}};
 	const auto& sdk = imported.snapshot;
-	GLuint timer = 0;
-	glGenQueries(1, &timer);
+	preview_frame_timer timer;
 	view.markers = false;
 	view.sites = true;
-	const auto times = [&] {
-		view.draw();
-		glFinish();
-		double submit = 0., gpu = 0.;
-		constexpr int frames = 6;
-		for(int frame = 0; frame < frames; ++frame) {
-			glBeginQuery(GL_TIME_ELAPSED, timer);
-			const auto before = std::chrono::steady_clock::now();
-			view.draw();
-			submit += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - before).count();
-			glEndQuery(GL_TIME_ELAPSED);
-			GLuint64 nanos = 0;
-			glGetQueryObjectui64v(timer, GL_QUERY_RESULT, &nanos);
-			gpu += double(nanos) / 1'000'000.;
-		}
-		return std::pair{submit / frames, gpu / frames};
-	};
+	const auto times = [&] { return timer.measure(view); };
 	for(auto const& entry : cases) {
 		glm::vec2 anchor = entry.center;
 		if(entry.id) {
@@ -261,7 +299,8 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 		}
 		if(!objects) throw std::runtime_error("Cannot write ground-object capture metrics");
 	}
-	glDeleteQueries(1, &timer);
+	if(GetEnvironmentVariableW(L"MERCATOR_STATIC_CAPTURE", nullptr, 0))
+		capture_static_map_modes(view, directory, timer);
 	PROCESS_MEMORY_COUNTERS memory{};
 	K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 	manifest << "# peak_working_set_bytes=" << memory.PeakWorkingSetSize << '\n';

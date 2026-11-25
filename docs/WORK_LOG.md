@@ -66,3 +66,8 @@
 
 - Inspected Cairo and Alexandria in the native lobby and traced positions through ambient type, entity, mesh and texture declarations. Corrected the backslash path interpretation and moved fort height sampling to the displayed anchor.
 - Added depth-tested stationary ground objects in the existing mesh batch and resolved mesh materials through the same directory layers. [Map object compatibility](MODEL_COMPATIBILITY.md).
+
+## Static map modes and authored colors
+
+- Added component development, terrain categories and separate climate, winter and monsoon modes. Exposed assigned water members in geography and trade diagnostics.
+- Resolved original palettes and verified representative colors and original IDs in the Release framebuffer. Compared the native 1444 religion and trade views and produced repeatable captures for all modes. [Static map modes](MAP_MODE_SUPPORT.md).

@@ -46,11 +46,15 @@ struct preview_sprite {
 };
 enum class preview_map_mode : unsigned {
 	political, terrain, province_ids, countries, cultures, religions, development, goods, areas, regions,
-	superregions, continents, trade, impassable, count
+	superregions, continents, trade, impassable, administrative, diplomatic, military, terrain_types,
+	climate, winter, monsoon, count
 };
 inline constexpr std::array preview_map_mode_names{
 	L"Political", L"Terrain", L"Province IDs", L"Countries", L"Culture", L"Religion", L"Development", L"Trade goods",
-	L"Areas", L"Regions", L"Superregions", L"Continents", L"Trade nodes", L"Impassable terrain"};
+	L"Areas", L"Regions", L"Superregions", L"Continents", L"Trade nodes", L"Impassable terrain",
+	L"Administrative development", L"Diplomatic development", L"Military development", L"Terrain categories",
+	L"Climate", L"Winter severity", L"Monsoon severity"};
+static_assert(preview_map_mode_names.size() == unsigned(preview_map_mode::count));
 struct preview_catalog {
 	std::filesystem::path root, development_sprite;
 	std::function<std::filesystem::path(std::filesystem::path const&)> asset;
@@ -71,7 +75,7 @@ struct preview_catalog {
 	preview_foliage_tiles foliage_tiles;
 	preview_foliage_calendar foliage_calendar;
 	preview_seasons seasons;
-	std::vector<uint8_t> winter_zones{0};
+	std::vector<uint8_t> climate_zones{0}, winter_zones{0}, monsoon_zones{0};
 	std::array<std::vector<uint32_t>, unsigned(preview_map_mode::count) - 2> palettes;
 };
 }

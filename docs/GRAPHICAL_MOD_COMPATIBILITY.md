@@ -6,6 +6,8 @@ For an authored ground decoration, the active map configuration selects the plac
 
 ## Verified scenarios
 
+The Anbennar capture exercised all 21 map views at one camera. The religion framebuffer matched the installed Regent Court color in province 67, and the three development views matched its base values. A color-only fixture demonstrated higher-layer religion palette precedence and preserved the political framebuffer. [Static map modes](MAP_MODE_SUPPORT.md).
+
 The installed Workshop Anbennar map resolved 78 stationary ground placements under the current support rules. The renderer uploaded the mod's `ED_Temple.mesh` and rendered its material in Eduz-Vacyn (631). With the layer disabled at the same camera, the model pixels disappeared. Picking returned 631 with the layer active. The standard mod preview also checked five historical capital IDs and colors against the snapshot.
 
 The local texture fixture adds only a 4×4 test DDS at the pyramids' diffuse path. Both runs resolve the same base mesh and original province ID. In the center sample, the override added 918 magenta pixels where the stock material produced zero. The sample with the ground layer hidden was unchanged. This verifies a texture-only override in the rendered framebuffer.

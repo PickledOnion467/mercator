@@ -310,7 +310,17 @@ struct preview {
 			text += L" | F11: fullscreen";
 			if(terrain_available()) text += terrain ? L" | M: political" : L" | M: terrain";
 			text += L" | F2: modes";
-			if(diagnostic_mode()) text += L" | " + std::wstring(preview_map_mode_names[unsigned(map_mode)]);
+			if(diagnostic_mode()) {
+				text += L" | " + std::wstring(preview_map_mode_names[unsigned(map_mode)]);
+				const auto sea = province::to_map_id(state.province_definitions.first_sea_province);
+				if(selected && (!sea || selected < sea)) {
+					constexpr std::array climates{L"Temperate", L"Tropical", L"Arid", L"Arctic"};
+					constexpr std::array severity{L"None", L"Mild", L"Normal", L"Severe"};
+					if(map_mode == preview_map_mode::climate) text += L" / " + std::wstring(climates[data.catalog.climate_zones.at(selected)]);
+					if(map_mode == preview_map_mode::winter) text += L" / " + std::wstring(severity[data.catalog.winter_zones.at(selected)]);
+					if(map_mode == preview_map_mode::monsoon) text += L" / " + std::wstring(severity[data.catalog.monsoon_zones.at(selected)]);
+				}
+			}
 			if(captions_loaded) text += L" | N: names";
 			text += L" | B: borders";
 			if(relief.available()) text += L" | G: relief";
@@ -944,7 +954,8 @@ struct preview {
 		glBindTexture(GL_TEXTURE_2D_ARRAY, border_material);
 		glUniform1i(glGetUniformLocation(program, "border_material"), 16);
 		glUniform1i(glGetUniformLocation(program, "border_material_enabled"), border_material != 0);
-		glUniform3fv(glGetUniformLocation(program, "water_tint"), 1, &water.color.x);
+		const auto water_color = diagnostic_mode() ? water_style{}.color : water.color;
+		glUniform3fv(glGetUniformLocation(program, "water_tint"), 1, &water_color.x);
 		glUniform1f(glGetUniformLocation(program, "water_shade"), water.shade);
 		glUniform1i(glGetUniformLocation(program, "first_water"), province::to_map_id(state.province_definitions.first_sea_province));
 		glActiveTexture(GL_TEXTURE10);
@@ -1050,7 +1061,7 @@ struct preview {
 		}
 		glDisable(GL_DEPTH_TEST);
 		if((markers || sites) && marker_program) draw_markers(pose);
-		if(captions) {
+		if(captions && (!diagnostic_mode() || map_mode == preview_map_mode::countries)) {
 			const auto first_water = province::to_map_id(state.province_definitions.first_sea_province);
 			draw_calls += labels.draw(data.catalog, [&](glm::vec2 at) { return screen(at.x, at.y, pose); },
 				[&](int x, int y) {
@@ -1581,6 +1592,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				}
 				if(!verified) throw std::runtime_error("No resolved mod-preview landmark reached the framebuffer");
 			}
+			if(GetEnvironmentVariableW(L"MERCATOR_STATIC_CAPTURE", nullptr, 0)) {
+				parity_framebuffer target;
+				if(const auto size = parity_capture_size()) target.resize(view, *size);
+				const preview_frame_timer timer;
+				capture_static_map_modes(view, output.parent_path() / (output.stem().wstring() + L"-modes"), timer);
+				out << "static_modes=" << preview_map_mode_names.size() << '\n';
+			}
 			return out && glGetError() == GL_NO_ERROR ? 0 : 1;
 		}
 #endif
@@ -1594,6 +1612,23 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			verify_preview_lighting();
 #ifdef MERCATOR_EU4_PREVIEW
 			{
+				const auto weather = mercator::eu4::script::parse("arid={ 1 token=2 } mild_winter={ 1 } severe_winter={ 1 99 } normal_monsoon={ 1 2 } impassable={ 1 }");
+				const auto primary = read_preview_climate_group(weather, 3, climate_groups);
+				const auto winters = read_preview_climate_group(weather, 3, winter_groups);
+				const auto monsoons = read_preview_climate_group(weather, 3, monsoon_groups);
+				if(primary != std::vector<uint8_t>{0,2,0} || winters != std::vector<uint8_t>{0,3,0} ||
+						monsoons != std::vector<uint8_t>{0,2,2})
+					throw std::runtime_error("Synthetic climate groups lost an overlap or accepted malformed membership");
+				preview_mode_colors authored;
+				append_preview_colors(authored, mercator::eu4::script::parse(
+					"group={ valid={ color={ 0 1 0 } } invalid={ color={ 0 -1 0 } } extra={ color={ 0 1 0 1 } } }"), 1.f, true);
+				append_preview_colors(authored, mercator::eu4::script::parse(
+					"valid={ color={ 2 12 0 } } black={ color={ 0 0 0 } }"), 255.f);
+				if(authored.size() != 2 || mode_authored_color(authored, "valid") != rgb(2, 12, 0) ||
+						mode_authored_color(authored, "black") != rgb(0, 0, 0) ||
+						mode_authored_color(authored, "invalid") != mode_category("invalid"))
+					throw std::runtime_error("Synthetic authored color validation or precedence failed");
+
 				const auto objects = mercator::eu4::script::parse(R"(
 					type = { type = building use_animation = no scale = .5f
 					  object = { name = other hidden_on_start = no position = { 1 .25 3 } rotation = { 0 -90 0 } }
@@ -2486,6 +2521,69 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					if(rgb(color[0], color[1], color[2]) != data.catalog.palettes[i - 2].at(paris) || view.pick(pt.x, pt.y) != paris)
 						throw std::runtime_error("Historical map mode color or original picking mismatch");
 				}
+				{
+					using mode = preview_map_mode;
+					// Use a stable interior pixel so the contour samples cannot mix adjacent categories.
+					const auto anchor = [&](unsigned original) {
+						const auto& bounds = sdk.map.provinces.at(original);
+						const auto compact = imported->source_to_map.at(original);
+						for(unsigned y = bounds.min_y + 2; y + 2 <= bounds.max_y; ++y)
+							for(unsigned x = bounds.min_x + 2; x + 2 <= bounds.max_x; ++x) {
+								const auto at = size_t(y) * raster.size_x + x;
+								if(raster.province_id_map[at] != compact || raster.province_id_map[at - 2] != compact ||
+										raster.province_id_map[at + 2] != compact || raster.province_id_map[at - 2 * raster.size_x] != compact ||
+										raster.province_id_map[at + 2 * raster.size_x] != compact) continue;
+								return glm::vec2((x + .5f) / raster.size_x, (y + .5f) / raster.size_y);
+							}
+						throw std::runtime_error("No interior sample for diagnostic map province " + std::to_string(original));
+					};
+					const auto sample_mode = [&](mode active, unsigned original, glm::vec2 at, uint32_t expected) {
+						const auto compact = imported->source_to_map.at(original);
+						view.select_map_mode(active);
+						view.pin_anchor(at, {view.width * .5f, view.height * .5f});
+						view.draw();
+						const auto pt = view.screen(at.x, at.y);
+						std::array<uint8_t, 4> pixel{};
+						glReadPixels(pt.x, view.dock() + view.height - 1 - pt.y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
+						if(view.pick(pt.x, pt.y) != compact || rgb(pixel[0], pixel[1], pixel[2]) != expected)
+							throw std::runtime_error("Diagnostic map data disagrees for mode " + std::to_string(unsigned(active)) +
+								" at source province " + std::to_string(original));
+					};
+					const auto paris_anchor = anchor(183);
+					for(const auto& [active, color] : {
+							std::pair{mode::province_ids, mode_category("183")},
+							std::pair{mode::countries, data.colors.at(paris)},
+							std::pair{mode::cultures, mode_category("cosmopolitan_french")},
+							std::pair{mode::religions, rgb(204, 204, 0)},
+							std::pair{mode::development, rgb(153, 145, 58)},
+							std::pair{mode::administrative, rgb(125, 124, 72)},
+							std::pair{mode::diplomatic, rgb(125, 124, 72)},
+							std::pair{mode::military, rgb(117, 118, 76)},
+							std::pair{mode::goods, rgb(230, 219, 181)},
+							std::pair{mode::areas, mode_category("ile_de_france_area")},
+							std::pair{mode::regions, mode_category("france_region")},
+							std::pair{mode::superregions, mode_category("europe_superregion")},
+							std::pair{mode::continents, mode_category("europe")},
+							std::pair{mode::terrain_types, rgb(179, 255, 64)},
+							std::pair{mode::winter, winter_colors[1]}})
+						sample_mode(active, 183, paris_anchor, color);
+					sample_mode(mode::areas, 177, anchor(177), rgb(231, 143, 5));
+					sample_mode(mode::impassable, 1801, anchor(1801), rgb(172, 89, 56));
+					sample_mode(mode::climate, 1797, anchor(1797), climate_colors[1]);
+					sample_mode(mode::climate, 2429, anchor(2429), climate_colors[3]);
+					sample_mode(mode::winter, 2429, anchor(2429), winter_colors[3]);
+					sample_mode(mode::monsoon, 585, anchor(585), monsoon_colors[1]);
+					const auto prior_water_style = view.water;
+					view.water.color = glm::vec3(.95f, .1f, .45f);
+					const auto holland = anchor(1269);
+					sample_mode(mode::province_ids, 1269, holland, mode_category("1269"));
+					sample_mode(mode::areas, 1269, holland, mode_category("north_sea_area"));
+					sample_mode(mode::regions, 1269, holland, mode_category("north_atlantic_region"));
+					sample_mode(mode::superregions, 1269, holland, mode_category("north_european_sea_superregion"));
+					sample_mode(mode::trade, 1269, holland, rgb(220, 138, 57));
+					sample_mode(mode::climate, 1269, holland, ocean);
+					view.water = prior_water_style;
+				}
 				view.select_map_mode(preview_map_mode::political);
 				view.fit();
 
@@ -2681,7 +2779,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,nine_forest_regions,tree_tint,tree_geographic_tint,tree_season,tree_lod,unpainted_canopy,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,installed_map_font,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap,territorial_country_labels,seasonal_colormaps,regional_season_light,winter_climate_snow,ground_landmark_transforms,ground_landmark_framebuffers\n" :
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,nine_forest_regions,tree_tint,tree_geographic_tint,tree_season,tree_lod,unpainted_canopy,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,authored_map_colors,development_components,overlapping_climates,diagnostic_sea_memberships,installed_map_font,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap,territorial_country_labels,seasonal_colormaps,regional_season_light,winter_climate_snow,ground_landmark_transforms,ground_landmark_framebuffers\n" :
 				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,curved_border_join,province_outline,country_outline,label_components,wrapped_label_path,visibility,calendar,save_roundtrip,foliage_tiles,foliage_lod,scene_lighting,srgb_transfer,season_timeline,winter_field\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()

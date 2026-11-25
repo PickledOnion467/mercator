@@ -59,18 +59,4 @@ inline preview_seasons read_preview_seasons(mercator::eu4::script::Document cons
 	return calendar;
 }
 
-inline std::vector<uint8_t> read_preview_winter(mercator::eu4::script::Document const& doc, size_t count) {
-	constexpr std::array<std::string_view, 3> classes{"mild_winter", "normal_winter", "severe_winter"};
-	std::vector<uint8_t> result(count);
-	for(unsigned zone = 0; zone < classes.size(); ++zone) {
-		for(const auto block : doc.children(0, classes[zone])) for(const auto child : doc.children(block)) {
-			const auto& token = doc.nodes[child].value;
-			unsigned original = 0;
-			const auto [end, error] = std::from_chars(token.data(), token.data() + token.size(), original);
-			if(error == std::errc{} && end == token.data() + token.size() && original && original < count)
-				result[original] = uint8_t(zone + 1);
-		}
-	}
-	return result;
-}
 }

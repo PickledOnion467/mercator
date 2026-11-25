@@ -156,3 +156,19 @@ The first paired run at 1440p measured 0.530 to 0.596 ms for political GPU time 
 Release MSVC on AMD Radeon RX 9070 GRE, with 2560×1440 offscreen capture. Each warmed comparison used 19 camera presets per mode and six draws per preset. Against `d11f9a5`, median GPU time moved from 0.559 to 0.530 ms in political mode and from 0.575 to 0.689 ms in terrain mode. Median CPU submission changed from 0.136 to 0.121 ms in political mode and from 0.150 to 0.156 ms in terrain mode. Startup to ready was 2126 to 2082 ms, with a peak process working set of 248.1 to 251.5 MiB.
 
 The first terrain pair measured 0.574 to 0.606 ms. The standard terrain presets had equal draw counts before and after. In separate fixed-camera measurements, the ground layer added one draw in Cairo and one in Kalahari. Cairo measured 0.459 to 0.585 ms with the layer enabled and Kalahari measured 0.374 to 0.302 ms. These samples include normal GPU timing variability and exclude framebuffer readback and presentation. [Map object compatibility](MODEL_COMPATIBILITY.md).
+
+## Static map modes
+
+MSVC Release on AMD Radeon RX 9070 GRE. The warm 2560×1440 comparison uses 19 fixed presets per ordinary map mode, with six warmed draws per preset. The baseline is `b43b934`.
+
+| Metric | Baseline | Current |
+| --- | ---: | ---: |
+| World import | 1585 ms | 1624 ms |
+| Startup to ready | 2073 ms | 2118 ms |
+| Peak process working set | 248.1 MiB | 251.1 MiB |
+| Median political GPU time | 0.596 ms | 0.549 ms |
+| Median terrain GPU time | 0.582 ms | 0.604 ms |
+| Median political CPU submission | 0.130 ms | 0.133 ms |
+| Median terrain CPU submission | 0.160 ms | 0.160 ms |
+
+The 19 diagnostic views averaged six warmed draws each at a single overhead world camera. The median was 0.198 ms at 2560×1440 for vanilla and 0.142 ms at 1920×1080 for Anbennar. Framebuffer readback and display presentation are excluded. A first paired run recorded 0.552 to 0.567 ms for political GPU time and 0.577 to 0.586 ms for terrain. Both pairs are retained in the verification archive. [Static map modes](MAP_MODE_SUPPORT.md).
