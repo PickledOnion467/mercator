@@ -53,4 +53,18 @@ One paired 1100×590 comparison with the `55f62d7` capture and the new material 
 | British Isles terrain | 0.116 / 0.142 | 8 |
 | Japan terrain | 0.084 / 0.116 | 8 |
 
-This is an isolated six-frame GPU draw comparison from one paired launch. Driver scheduling and cold resource effects remain possible. [The paused runtime capture](WATER_ANIMATION_VALIDATION.md) has separate presentation-call and framebuffer motion evidence. Full present pacing and 1920×1080 or 2560×1440 benchmarks remain open.
+This is an isolated six-frame GPU draw comparison from one paired launch. Driver scheduling and cold resource effects remain possible. [The paused runtime capture](WATER_ANIMATION_VALIDATION.md) has separate presentation-call and framebuffer motion evidence.
+
+## Installed terrain material benchmarks
+
+Release MSVC build on the AMD Radeon RX 9070 GRE. Each row reports the median of the six-frame means for 18 fixed cameras per mode. The default window and each offscreen resolution were measured in a single launch. The views retain their center and zoom; aspect-ratio changes expose different horizontal regions.
+
+| Capture | Political GPU, ms | Terrain GPU, ms | Import, ms | Ready, ms | Peak system working set, MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1100×590 previous materials | 0.122 | 0.139 | 1540 | 2039 | 267.8 |
+| 1100×590 installed material blend | 0.123 | 0.167 | 1554 | 2061 | 268.7 |
+| 1920×1080 offscreen | 0.211 | 0.299 | 1695 | 2214 | 269.3 |
+| 2560×1440 offscreen | 0.306 | 0.493 | 1586 | 2102 | 269.4 |
+| 3440×1440 offscreen | 0.401 | 0.587 | 1576 | 2082 | 269.7 |
+
+GPU timings cover the isolated scene draw and exclude capture readback and window presentation. Ready times precede offscreen framebuffer allocation. The working set is process CPU memory; GPU memory and desktop presentation pacing are still unmeasured. Per-camera results are recorded by the capture command. [Reproduction instructions](VISUAL_REGRESSION_TESTS.md).

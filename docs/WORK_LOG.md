@@ -21,3 +21,8 @@
 - Inventoried 25,400 installed graphical resources including Anbennar and 122 DLC archives. Added a compressed DDS cubemap fixture and recorded the original stationary water in `0c44d27`.
 - Observed stock Mediterranean and Atlantic shallows and muted open water in the live 1444 lobby. The Mercator baseline responds to its clock but rarely changes by more than one encoded RGB level.
 - Wired the stock cubemap, two-layer RGB water normals and height-based original color fields into the preview. The contrast remained too faint until the texture's authored mip levels were preserved. Verified the live clock, submitted texture handles and water-only framebuffer changes at three ocean regions and one inland lake across five camera views. See [water validation](WATER_ANIMATION_VALIDATION.md).
+
+## Installed terrain materials
+
+- Read the resolved terrain roles and used the installed diffuse alpha, RGB normals and authored atlas mips in the terrain shader. Validated fixed-camera terrain captures in vanilla and a close-up using Anbennar's material 13.
+- Added an isolated GPU terrain fixture and verified the original province picking regressions. Added offscreen capture sizing for repeatable higher-resolution benchmarks. [Terrain details](TERRAIN_RENDERING.md), [capture instructions](VISUAL_REGRESSION_TESTS.md).

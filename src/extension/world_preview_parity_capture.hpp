@@ -3,9 +3,63 @@
 namespace extension {
 namespace {
 #ifdef MERCATOR_EU4_PREVIEW
+std::optional<glm::ivec2> parity_capture_size() {
+	char* requested = nullptr;
+	size_t length = 0;
+	if(_dupenv_s(&requested, &length, "MERCATOR_PARITY_SIZE") != 0 || !requested) return std::nullopt;
+	const std::unique_ptr<char, decltype(&std::free)> setting(requested, std::free);
+	const std::string_view text(setting.get(), length - 1);
+	const auto split = text.find('x');
+	if(split == text.npos) throw std::invalid_argument("MERCATOR_PARITY_SIZE expects WIDTHxHEIGHT");
+	glm::ivec2 size{};
+	const auto w = std::from_chars(text.data(), text.data() + split, size.x);
+	const auto h = std::from_chars(text.data() + split + 1, text.data() + text.size(), size.y);
+	if(w.ec != std::errc{} || h.ec != std::errc{} || w.ptr != text.data() + split || h.ptr != text.data() + text.size() ||
+			size.x < 640 || size.x > 4096 || size.y < 360 || size.y > 2160)
+		throw std::invalid_argument("MERCATOR_PARITY_SIZE is outside the supported capture bounds");
+	return size;
+}
+
+class parity_framebuffer {
+	GLuint framebuffer = 0;
+	std::array<GLuint, 2> buffers{};
+
+public:
+	~parity_framebuffer() {
+		if(!framebuffer) return;
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		glDeleteFramebuffers(1, &framebuffer);
+		glDeleteRenderbuffers(GLsizei(buffers.size()), buffers.data());
+	}
+
+	template<class Preview>
+	void resize(Preview& view, glm::ivec2 size) {
+		const auto buffer_height = size.y + view.dock();
+		GLint limit = 0;
+		glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &limit);
+		if(size.x > limit || buffer_height > limit) throw std::runtime_error("Parity capture exceeds the renderbuffer limit");
+		glGenFramebuffers(1, &framebuffer);
+		glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+		glGenRenderbuffers(GLsizei(buffers.size()), buffers.data());
+		glBindRenderbuffer(GL_RENDERBUFFER, buffers[0]);
+		glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, size.x, buffer_height);
+		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, buffers[0]);
+		glBindRenderbuffer(GL_RENDERBUFFER, buffers[1]);
+		glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, size.x, buffer_height);
+		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, buffers[1]);
+		glBindRenderbuffer(GL_RENDERBUFFER, 0);
+		if(glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+			throw std::runtime_error("Cannot allocate the parity capture framebuffer");
+		view.width = size.x;
+		view.height = size.y;
+	}
+};
+
 template<class Preview>
 void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesystem::path const& directory,
 		std::chrono::steady_clock::duration import_time, std::chrono::steady_clock::duration init_time) {
+	parity_framebuffer target_buffer;
+	if(const auto size = parity_capture_size()) target_buffer.resize(view, *size);
 	std::filesystem::create_directories(directory);
 	std::ofstream manifest(directory / "captures.tsv");
 	if(!manifest) throw std::runtime_error("Cannot open map parity capture manifest");

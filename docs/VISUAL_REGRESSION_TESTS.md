@@ -24,6 +24,10 @@ Exact comparisons are used for deliberately unlit palette pixels. Other tests ex
 
 A hidden Win32 preview captures the map without the UI dock. The output contains 18 cameras in political and terrain modes, each 1100×590, on 11 November 1444. Every frame records its original province anchor or normalized center, zoom and scene settings in `captures.tsv`. The above command requires the same local EU4 installation used by the renderer. Save data and the renderer output directory can be isolated with `MERCATOR_DATA_DIR`.
 
+Set `MERCATOR_PARITY_SIZE` to a value such as `2560x1440` for an offscreen color and depth framebuffer at that map size. The renderer records the dimensions in every manifest row. These measurements exclude desktop presentation. Leave the setting unset for the default window back buffer.
+
+The terrain shader fixture covers four-by-four atlas cell layout, authored mip selection, diffuse-alpha blend weights, normal direction, wrapping and special terrain roles. The installed vanilla regression checks Alpine material detail. The installed total conversion command also emits a terrain close-up when it finds a visible atlas material and can verify both diffuse and normal contributions.
+
 For paired Mercator runs, use the same resolution, manifest rows, driver and game installation and keep the rendered files outside source control. Review low-zoom coastlines, high-zoom terrain detail, scene borders and the date-line seam. To add a paired vanilla capture, record the original camera and graphics settings along with the date, mode, screenshot dimensions, center landmark and approximate zoom. Projection and material differences make a native-game whole-image checksum unsuitable.
 
 The live vanilla inspection and the local menu screenshots provide qualitative references in [the comparison matrix](MAP_PARITY.md). No matched vanilla screenshot set was available.

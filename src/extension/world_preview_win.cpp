@@ -67,9 +67,11 @@ constexpr auto background = rgb(27, 34, 42);
 #include "eu4_preview_pdx.hpp"
 #include "world_preview_relief.hpp"
 #include "world_preview_boundaries.hpp"
+#include "world_preview_terrain_glsl.hpp"
 #include "world_preview_map_glsl.hpp"
 #include "world_preview_mesh_win.hpp"
 #include "world_preview_texture_tests.hpp"
+#include "world_preview_terrain_tests.hpp"
 #ifdef MERCATOR_EU4_PREVIEW
 #include "eu4_preview_import.hpp"
 #include <glm/gtc/quaternion.hpp>
@@ -77,6 +79,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_parity_capture.hpp"
 #include "world_preview_water_capture.hpp"
 #endif
+#include "world_preview_terrain_assets.hpp"
 namespace extension {
 namespace {
 constexpr auto start = sys::year_month_day{1444, 11, 11};
@@ -195,6 +198,7 @@ struct preview {
 	preview_relief relief;
 	preview_boundaries boundaries;
 	std::array<GLuint, 4> ground_textures{};
+	GLint terrain_max_mip = 0;
 	bool raised_terrain = true, light_terrain = true, detail_terrain = true;
 	preview_meshes models;
 	bool show_models = true, country_panel = false, show_vegetation = true;
@@ -609,9 +613,32 @@ struct preview {
 	void load_ground_tiles(std::vector<unsigned char> const& indices, unsigned w, unsigned h) {
 		uint32_t tw = 0, th = 0;
 		ground_textures[2] = load_preview_dds(data.catalog.asset(L"map/terrain/atlas0.dds"), tw, th);
-		if(!ground_textures[2] || tw != 2048 || th != 2048) return;
-		ground_textures[3] = load_preview_dds(data.catalog.asset(L"map/terrain/atlas_normal0.dds"), tw, th);
-		if(!ground_textures[3] || tw != 2048 || th != 2048) return;
+		if(!ground_textures[2] || tw < 4 || th < 4 || tw % 4 || th % 4) return;
+		uint32_t nw = 0, nh = 0;
+		ground_textures[3] = load_preview_dds(data.catalog.asset(L"map/terrain/atlas_normal0.dds"), nw, nh);
+		if(ground_textures[3] && (nw != tw || nh != th)) {
+			glDeleteTextures(1, &ground_textures[3]);
+			ground_textures[3] = 0;
+		}
+		const auto last_tile_mip = [&](GLuint handle) {
+			glBindTexture(GL_TEXTURE_2D, handle);
+			GLint mip = 0;
+			while(mip < 6) {
+				GLint mw = 0, mh = 0;
+				glGetTexLevelParameteriv(GL_TEXTURE_2D, mip + 1, GL_TEXTURE_WIDTH, &mw);
+				glGetTexLevelParameteriv(GL_TEXTURE_2D, mip + 1, GL_TEXTURE_HEIGHT, &mh);
+				if(mw < 32 || mh < 32 || mw % 4 || mh % 4) break;
+				++mip;
+			}
+			return mip;
+		};
+		terrain_max_mip = last_tile_mip(ground_textures[2]);
+		if(ground_textures[3]) terrain_max_mip = std::min(terrain_max_mip, last_tile_mip(ground_textures[3]));
+		for(GLuint atlas : {ground_textures[2], ground_textures[3]}) if(atlas) {
+			glBindTexture(GL_TEXTURE_2D, atlas);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, terrain_max_mip);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, terrain_max_mip > 0 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+		}
 		glGenTextures(1, &ground_textures[1]);
 		glBindTexture(GL_TEXTURE_2D, ground_textures[1]);
 		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
@@ -620,12 +647,17 @@ struct preview {
 		ogl::set_gltex_parameters(ground_textures[1], GL_TEXTURE_2D, GL_NEAREST, GL_CLAMP_TO_EDGE);
 	}
 	void initialize(std::vector<unsigned char> const* river_pixels = nullptr,
-			std::vector<unsigned char> const* terrain_pixels = nullptr, std::filesystem::path const& height_path = {}) {
+			std::vector<unsigned char> const* terrain_pixels = nullptr, std::filesystem::path const& height_path = {},
+			preview_terrain_classes const& terrain_classes = {}) {
 		ogl::create_opengl_context(state);
 		if(!state.open_gl.context || !GLEW_VERSION_4_3)
 			throw std::runtime_error("World preview requires OpenGL 4.3");
 		while(glGetError() != GL_NO_ERROR) {}
-		program = ogl::create_program(std::string(relief_glsl) + preview_relief_vertex, preview_map_fragment);
+		program = ogl::create_program(std::string(relief_glsl) + preview_relief_vertex,
+			std::string(preview_terrain_glsl) + preview_map_fragment);
+		glUseProgram(program);
+		glUniform1uiv(glGetUniformLocation(program, "snow_indices[0]"), GLsizei(terrain_classes.snow.size()), terrain_classes.snow.data());
+		glUniform1uiv(glGetUniformLocation(program, "water_indices[0]"), GLsizei(terrain_classes.water.size()), terrain_classes.water.data());
 		auto& raster = state.map_state.map_data;
 		glGenVertexArrays(map::display_data::vo_count, raster.vao_array);
 		glGenBuffers(map::display_data::vo_count, raster.vbo_array);
@@ -752,6 +784,8 @@ struct preview {
 		glBindTexture(GL_TEXTURE_2D, relief.handle());
 		glUniform1i(glGetUniformLocation(program, "world_light"), !diagnostic_mode() && light_terrain && ground_textures[0]);
 		glUniform1i(glGetUniformLocation(program, "terrain_tiles_enabled"), detail_terrain && ground_textures[1]);
+		glUniform1i(glGetUniformLocation(program, "terrain_normals_enabled"), light_terrain && ground_textures[3]);
+		glUniform1i(glGetUniformLocation(program, "terrain_max_mip"), terrain_max_mip);
 		constexpr std::array ground_names{"world_normal", "terrain_index", "diffuse_tiles", "normal_tiles"};
 		for(unsigned i = 0; i < ground_textures.size(); ++i) {
 			glActiveTexture(GL_TEXTURE6 + i);
@@ -1162,14 +1196,18 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		if(view.controls.markers) SendMessageW(view.controls.markers, BM_SETCHECK, view.markers ? BST_CHECKED : BST_UNCHECKED, 0);
 #ifdef MERCATOR_EU4_PREVIEW
 		std::filesystem::path height_path;
+		preview_terrain_classes terrain_classes;
 		if(imported) {
 			const auto config = mercator::eu4::script::parse(read_pdx_asset(data.catalog.asset(L"map/default.map")));
 			auto path = std::filesystem::path(simple_fs::utf8_to_native(config.scalar(0, "heightmap"))).lexically_normal();
 			if(!path.empty() && !path.has_root_path() && std::find(path.begin(), path.end(), std::filesystem::path(L"..")) == path.end())
 				height_path = data.catalog.asset(std::filesystem::path(L"map") / path);
+			const auto terrain_path = data.catalog.asset(L"map/terrain.txt");
+			terrain_classes = terrain_classes_from(mercator::eu4::script::parse(
+				read_pdx_asset(terrain_path), mercator::eu4::display_path(terrain_path)));
 		}
 		view.initialize(imported ? &imported->snapshot.geography.river_indices : nullptr,
-			imported ? &imported->snapshot.geography.terrain_indices : nullptr, height_path);
+			imported ? &imported->snapshot.geography.terrain_indices : nullptr, height_path, terrain_classes);
 #else
 		view.initialize();
 #endif
@@ -1230,6 +1268,49 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				terrain_output.replace_filename(output.stem().wstring() + L"-terrain.bmp");
 				view.draw();
 				view.capture(terrain_output);
+				if(view.ground_textures[1]) {
+					const auto& ids = imported->snapshot.geography.terrain_indices;
+					const auto& provinces = state.map_state.map_data.province_id_map;
+					const unsigned first_water = province::to_map_id(state.province_definitions.first_sea_province);
+					int material = -1;
+					size_t point = 0;
+					for(unsigned y = 1; y + 1 < map.height; ++y) for(unsigned x = 1; x + 1 < map.width; ++x) {
+						const size_t i = size_t(y) * map.width + x;
+						const int id = ids[i];
+						if(id <= material || id >= 16 || !provinces[i] || (first_water && provinces[i] >= first_water)) continue;
+						const auto mask = terrain_classes.snow[0] | terrain_classes.water[0];
+						if((mask & (1u << id)) || ids[i - 1] != id || ids[i + 1] != id ||
+								ids[i - map.width] != id || ids[i + map.width] != id) continue;
+						material = id;
+						point = i;
+					}
+					if(material >= 0) {
+						const glm::vec2 anchor{(float(point % map.width) + .5f) / map.width,
+							(float(point / map.width) + .5f) / map.height};
+						state.map_state.zoom = 25.f;
+						state.map_state.pos = anchor;
+						if(view.relief.available())
+							state.map_state.pos.y -= view.terrain_amount() * view.relief.at(anchor.x, anchor.y) / map.height;
+						std::array<uint8_t, 4 * 32 * 32> base{}, detailed{}, without_normals{};
+						const auto read = [&](auto& sample) {
+							view.draw();
+							glReadPixels(view.width / 2 - 16, view.dock() + view.height / 2 - 16,
+								32, 32, GL_RGBA, GL_UNSIGNED_BYTE, sample.data());
+						};
+						view.detail_terrain = false;
+						read(base);
+						view.detail_terrain = true;
+						const auto terrain_normals = std::exchange(view.ground_textures[3], 0);
+						read(without_normals);
+						view.ground_textures[3] = terrain_normals;
+						read(detailed);
+						terrain_output.replace_filename(output.stem().wstring() + L"-terrain-detail.bmp");
+						view.capture(terrain_output);
+						out << "detail_atlas_index=" << material << " original_province=" << imported->map_to_source[provinces[point]]
+							<< " mip_limit=" << view.terrain_max_mip << " diffuse_visible=" << (base != without_normals)
+							<< " normal_visible=" << (without_normals != detailed) << '\n';
+					}
+				}
 			}
 			return out && glGetError() == GL_NO_ERROR ? 0 : 1;
 		}
@@ -1238,6 +1319,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			view.draw();
 			if(!eu4) {
 			verify_preview_dds_cube();
+			verify_preview_terrain_materials();
+			view.draw();
 			for(unsigned i = 0; i < 6; ++i)
 				view.check((float(i % 3) + .5f) / 3.f, (float(i / 3) + .5f) / 2.f, uint16_t(i + 1));
 			view.capture(output);
@@ -1720,6 +1803,14 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.draw();
 				detail_sample(detailed_ground);
 				if(plain_ground == detailed_ground) throw std::runtime_error("Installed terrain atlas did not affect the Alpine pixels");
+				const auto material_normals = std::exchange(view.ground_textures[3], 0);
+				view.draw();
+				detail_sample(plain_ground);
+				view.ground_textures[3] = material_normals;
+				if(plain_ground == detailed_ground) throw std::runtime_error("Installed terrain normals did not affect the Alpine lighting");
+				if(view.terrain_max_mip != 6 || !(terrain_classes.snow[0] & (1u << 16)) ||
+						!(terrain_classes.water[0] & (1u << 15)) || !(terrain_classes.water[0] & (1u << 17)))
+					throw std::runtime_error("Installed atlas mip chain or terrain classifications did not load");
 				for(unsigned id : {78u, 134u, 361u, 183u, 236u, 2095u}) {
 					const auto place = sdk.geography.city(id);
 					const auto x = int(place.x), y = int(place.image_y(sdk.map.height));

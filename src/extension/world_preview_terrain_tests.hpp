@@ -1,0 +1,109 @@
+#pragma once
+
+namespace extension {
+namespace {
+void verify_preview_terrain_materials() {
+	constexpr char vertex[] = R"GLSL(
+void main() {
+	vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+	gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+)GLSL";
+	constexpr char fragment[] = R"GLSL(
+out vec4 color;
+void main() {
+	vec2 last = vec2(1.0);
+	vec3 plain = vec3(0.5);
+	vec3 tint = vec3(0.3, 0.6, 0.8);
+	vec3 data;
+	switch(int(gl_FragCoord.x)) {
+		case 0: data = terrain_tile(0u, last, 0, vec2(32.0), plain).diffuse.rgb; break;
+		case 1: data = terrain_tile(4u, vec2(0.0), 0, vec2(32.0), plain).diffuse.rgb; break;
+		case 2: data = filter_terrain(ivec2(0), ivec2(2), vec2(0.5, 0.0), last, 0, vec2(32), plain).diffuse.rgb; break;
+		case 3: data = reorient_terrain_normal(decode_terrain_normal(vec3(0.5, 0.5, 1.0)),
+			decode_terrain_normal(vec3(0.75, 0.25, 1.0))); break;
+		case 4: data = terrain_tile(35u, last, 0, vec2(32.0), tint).diffuse.rgb; break;
+		case 5: data = terrain_tile(0u, last, 1, vec2(16.0), plain).diffuse.rgb; break;
+		case 6: data = terrain_tile(21u, last, 0, vec2(32.0), tint).diffuse.rgb; break;
+		case 7: data = terrain_tile(7u, last, 0, vec2(32.0), tint).diffuse.rgb; break;
+		default: data = vec3(float(terrain_id(ivec2(-1, 0), ivec2(2))), 0.0, 0.0); break;
+	}
+	color = vec4(data, 1.0);
+}
+)GLSL";
+	const auto program = ogl::create_program(vertex, std::string(preview_terrain_glsl) + fragment);
+	std::array<GLuint, 3> textures{};
+	glGenTextures(GLsizei(textures.size()), textures.data());
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, textures[0]);
+	constexpr std::array<uint8_t, 4> ids{0, 1, 4, 1};
+	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_R8UI, 2, 2, 0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, ids.data());
+	glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+	glActiveTexture(GL_TEXTURE1);
+	glBindTexture(GL_TEXTURE_2D, textures[1]);
+	glTexStorage2D(GL_TEXTURE_2D, 2, GL_RGBA8, 32, 32);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 1);
+	for(int mip = 0; mip < 2; ++mip) {
+		const int width = 32 >> mip, span = width / 4;
+		std::vector<std::array<uint8_t, 4>> texels(size_t(width * width));
+		for(int y = 0; y < width; ++y) for(int x = 0; x < width; ++x) {
+			const int tile = y / span * 4 + x / span;
+			auto& pixel = texels[size_t(y * width + x)];
+			pixel = {0, 255, 255, 255};
+			if(tile == 0) pixel = {255, uint8_t(mip ? 255 : 0), 0, 0};
+			if(tile == 1) pixel = {0, 0, 255, 255};
+			if(tile == 4) pixel = {0, 255, 0, 255};
+		}
+		glTexSubImage2D(GL_TEXTURE_2D, mip, 0, 0, width, width, GL_RGBA, GL_UNSIGNED_BYTE, texels.data());
+	}
+
+	constexpr std::array<glm::vec3, 9> expected{{
+		{1.f, 0.f, 0.f}, {0.f, 1.f, 0.f}, {1.f / 12.f, 0.f, 11.f / 12.f},
+		{.408248f, .816497f, -.408248f}, {.3f, .6f, .8f}, {1.f, 1.f, 0.f},
+		{.7f, .7f, .7f}, {.3f, .6f, .8f}, {1.f, 0.f, 0.f}
+	}};
+	glActiveTexture(GL_TEXTURE3);
+	glBindTexture(GL_TEXTURE_2D, textures[2]);
+	glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA32F, GLsizei(expected.size()), 1);
+
+	GLuint framebuffer = 0, vao = 0;
+	glGenFramebuffers(1, &framebuffer);
+	glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, textures[2], 0);
+	const bool complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+	glGenVertexArrays(1, &vao);
+	glBindVertexArray(vao);
+	glUseProgram(program);
+	glUniform1i(glGetUniformLocation(program, "terrain_index"), 0);
+	glUniform1i(glGetUniformLocation(program, "diffuse_tiles"), 1);
+	glUniform1i(glGetUniformLocation(program, "normal_tiles"), 2);
+	glUniform1ui(glGetUniformLocation(program, "snow_indices[0]"), 1u << 21);
+	glUniform1ui(glGetUniformLocation(program, "water_indices[0]"), 1u << 7);
+	glViewport(0, 0, GLsizei(expected.size()), 1);
+	std::array<std::array<float, 3>, expected.size()> observed{};
+	if(complete) {
+		glDrawArrays(GL_TRIANGLES, 0, 3);
+		glReadPixels(0, 0, GLsizei(expected.size()), 1, GL_RGB, GL_FLOAT, observed.data());
+	}
+
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glUseProgram(0);
+	glDeleteFramebuffers(1, &framebuffer);
+	glDeleteVertexArrays(1, &vao);
+	glDeleteTextures(GLsizei(textures.size()), textures.data());
+	glDeleteProgram(program);
+	if(!complete || glGetError() != GL_NO_ERROR) throw std::runtime_error("Terrain material fixture failed to render");
+	for(size_t i = 0; i < expected.size(); ++i) {
+		const glm::vec3 value{observed[i][0], observed[i][1], observed[i][2]};
+		if(glm::length(value - expected[i]) > .002f)
+			throw std::runtime_error("Terrain material fixture mismatch at sample " + std::to_string(i));
+	}
+}
+}
+}
