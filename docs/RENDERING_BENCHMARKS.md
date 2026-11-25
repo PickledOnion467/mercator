@@ -203,3 +203,7 @@ The mod water times average six warmed draws at a fixed open-water camera in the
 ## Landmark-fitted captures
 
 The optional reference mode renders 3440×1440 frames on the AMD Radeon RX 9070 GRE. The fixed Caribbean view measured 1.744 ms in political mode and 2.186 ms in terrain mode on the GPU. The closer Mediterranean camera measured 0.838 and 1.705 ms. These are six-draw means, without readback or desktop presentation. A separate ordinary 1920×1080 run reproduced all 38 images from `8b40581` byte for byte. Median ordinary political and terrain GPU time was 0.345 and 0.356 ms, compared with 0.321 and 0.355 ms at the previous checkpoint. Startup to ready was 2090 ms and peak process working set was 241.6 MiB. [Native reference comparisons](NATIVE_REFERENCE_COMPARISONS.md).
+
+## Surface probes
+
+Both ordinary 1920×1080 comparisons against `549484e` produced 38 byte-identical frames. In the warm run, median political GPU time was 0.338 to 0.331 ms and median terrain GPU time was 0.357 ms in both builds. Median CPU submission was 0.123 ms for political and 0.159 to 0.161 ms for terrain. Startup was 2091 to 2122 ms and peak process working set was 239.0 to 241.9 MiB. The diagnostic textures and shader are outside this ordinary run. [Surface diagnostics](SURFACE_DIAGNOSTICS.md).

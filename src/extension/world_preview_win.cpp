@@ -79,6 +79,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_terrain_glsl.hpp"
 #include "world_preview_season_glsl.hpp"
 #include "world_preview_map_glsl.hpp"
+#include "world_preview_surface_probe.hpp"
 #include "world_preview_mesh_win.hpp"
 #include "world_preview_texture_tests.hpp"
 #include "world_preview_terrain_tests.hpp"
@@ -238,6 +239,8 @@ struct preview {
 	RECT windowed{};
 	int dock() const { return controls.dock_height(!data.synthetic); }
 	GLuint program = 0, palette = 0, elements = 0;
+	GLuint surface_program = 0;
+	std::array<GLuint, 2> surface_inputs{};
 	GLuint occupation_palette = 0, occupation_mask = 0, border_owners = 0, border_material = 0;
 	GLuint visibility_program = 0, visibility_texture = 0, visibility_scene = 0;
 	glm::ivec2 visibility_scene_size{};
@@ -254,6 +257,8 @@ struct preview {
 			auto& raster = state.map_state.map_data;
 			glUseProgram(0);
 			glDeleteProgram(program);
+			glDeleteProgram(surface_program);
+			glDeleteTextures(GLsizei(surface_inputs.size()), surface_inputs.data());
 			glDeleteProgram(marker_program);
 			glDeleteProgram(visibility_program);
 			glDeleteTextures(1, &visibility_texture);
@@ -929,7 +934,75 @@ struct preview {
 		}
 		glDisable(GL_PRIMITIVE_RESTART);
 	}
-	void draw() {
+	void prepare_surface_probes(std::string_view height_source, std::span<const uint8_t> rivers,
+			preview_terrain_classes const& classes) {
+		if(surface_program) return;
+		const auto& raster = state.map_state.map_data;
+		const auto upload = [&](GLuint& texture, std::span<const uint8_t> cells) {
+			glGenTextures(1, &texture);
+			glBindTexture(GL_TEXTURE_2D, texture);
+			glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_R8UI, GLsizei(raster.size_x), GLsizei(raster.size_y), 0, GL_RED_INTEGER,
+				GL_UNSIGNED_BYTE, cells.data());
+			glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+			ogl::set_gltex_parameters(texture, GL_TEXTURE_2D, GL_NEAREST, GL_CLAMP_TO_EDGE);
+		};
+		if(!height_source.empty()) {
+			const auto source = preview_height_bitmap::decode(height_source, raster.size_x, raster.size_y);
+			if(!source) throw std::runtime_error("Unsupported heightmap for surface probes");
+			std::vector<uint8_t> heights(raster.province_id_map.size());
+			for(unsigned y = 0; y < raster.size_y; ++y)
+				for(unsigned x = 0; x < raster.size_x; ++x)
+					heights[size_t(y) * raster.size_x + x] = uint8_t(source->at(x, y));
+			upload(surface_inputs[0], heights);
+		}
+		if(!rivers.empty()) {
+			if(rivers.size() != raster.province_id_map.size()) throw std::runtime_error("Invalid river raster dimensions for surface probes");
+			upload(surface_inputs[1], rivers);
+		}
+		surface_program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + preview_relief_vertex,
+			std::string("#define MERCATOR_SURFACE_PROBE\n") + preview_lighting_glsl + preview_terrain_glsl + preview_season_glsl +
+			preview_contours_glsl + preview_map_fragment + preview_surface_probe_main);
+		if(!surface_program) throw std::runtime_error("Cannot compile the map surface probe shader");
+		lighting.bind(surface_program);
+		configure_preview_season_samplers(surface_program);
+		glUniform1uiv(glGetUniformLocation(surface_program, "snow_indices[0]"), GLsizei(classes.snow.size()), classes.snow.data());
+		glUniform1uiv(glGetUniformLocation(surface_program, "water_indices[0]"), GLsizei(classes.water.size()), classes.water.data());
+	}
+
+	static void report_surface_bindings(GLuint shader, std::ostream& out) {
+		constexpr std::array samplers{"province_raster", "political_palette", "terrain_color", "water_color",
+			"occupation_mask", "occupation_palette", "height_grid", "world_normal", "terrain_index", "diffuse_tiles",
+			"normal_tiles", "bathymetry", "waves", "wave_noise", "border_owners", "water_reflections", "border_material",
+			"season_color_second", "winter_field", "snow_noise"};
+		GLint active = 0;
+		glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
+		out << "sampler\tunit\ttarget\ttexture\twidth\theight\tinternal_format\n";
+		for(auto name : samplers) {
+			const auto location = glGetUniformLocation(shader, name);
+			if(location < 0) continue;
+			const std::string_view sampler(name);
+			const bool cube = sampler == "water_reflections", array = sampler == "border_material";
+			const GLenum binding = cube ? GL_TEXTURE_BINDING_CUBE_MAP : array ? GL_TEXTURE_BINDING_2D_ARRAY : GL_TEXTURE_BINDING_2D;
+			const GLenum target = cube ? GL_TEXTURE_CUBE_MAP_POSITIVE_X : array ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D;
+			GLint unit = 0, texture = 0, w = 0, h = 0, format = 0;
+			glGetUniformiv(shader, location, &unit);
+			glActiveTexture(GL_TEXTURE0 + GLenum(unit));
+			glGetIntegerv(binding, &texture);
+			if(texture) {
+				glGetTexLevelParameteriv(target, 0, GL_TEXTURE_WIDTH, &w);
+				glGetTexLevelParameteriv(target, 0, GL_TEXTURE_HEIGHT, &h);
+				glGetTexLevelParameteriv(target, 0, GL_TEXTURE_INTERNAL_FORMAT, &format);
+			}
+			out << name << '\t' << unit << '\t' << (cube ? "cube" : array ? "array" : "2D") << '\t'
+				<< texture << '\t' << w << '\t' << h << '\t' << format << '\n';
+		}
+		glActiveTexture(GLenum(active));
+	}
+
+	void draw(std::ostream* sampler_report = nullptr, preview_surface_probe probe = preview_surface_probe::none) {
+		const bool probing = probe != preview_surface_probe::none;
+		const auto active_program = probing ? surface_program : program;
 		draw_calls = 0;
 		const auto& camera = state.map_state;
 		const auto& raster = camera.map_data;
@@ -945,77 +1018,77 @@ struct preview {
 			glDepthFunc(GL_LESS);
 		} else glDisable(GL_DEPTH_TEST);
 		glDisable(GL_CULL_FACE);
-		glUseProgram(program);
-		glUniform1f(glGetUniformLocation(program, "zoom"), camera.zoom);
-		glUniform1i(glGetUniformLocation(program, "height_grid"), 5);
-		glUniform1i(glGetUniformLocation(program, "height_sections"), GLint(relief.subdivisions()));
-		glUniform1f(glGetUniformLocation(program, "relief_amount"), displacement);
+		glUseProgram(active_program);
+		glUniform1f(glGetUniformLocation(active_program, "zoom"), camera.zoom);
+		glUniform1i(glGetUniformLocation(active_program, "height_grid"), 5);
+		glUniform1i(glGetUniformLocation(active_program, "height_sections"), GLint(relief.subdivisions()));
+		glUniform1f(glGetUniformLocation(active_program, "relief_amount"), displacement);
 		glActiveTexture(GL_TEXTURE5);
 		glBindTexture(GL_TEXTURE_2D, relief.handle());
-		glUniform1i(glGetUniformLocation(program, "world_light"), !diagnostic_mode() && light_terrain && ground_textures[0]);
-		glUniform1i(glGetUniformLocation(program, "political_surface"),
+		glUniform1i(glGetUniformLocation(active_program, "world_light"), !diagnostic_mode() && light_terrain && ground_textures[0]);
+		glUniform1i(glGetUniformLocation(active_program, "political_surface"),
 			!diagnostic_mode() && light_terrain && map_layers[0] && terrain_mix < 1.f);
-		glUniform1i(glGetUniformLocation(program, "terrain_tiles_enabled"), detail_terrain && ground_textures[1]);
-		glUniform1i(glGetUniformLocation(program, "terrain_normals_enabled"), light_terrain && ground_textures[3]);
-		glUniform1i(glGetUniformLocation(program, "terrain_max_mip"), terrain_max_mip);
+		glUniform1i(glGetUniformLocation(active_program, "terrain_tiles_enabled"), detail_terrain && ground_textures[1]);
+		glUniform1i(glGetUniformLocation(active_program, "terrain_normals_enabled"), light_terrain && ground_textures[3]);
+		glUniform1i(glGetUniformLocation(active_program, "terrain_max_mip"), terrain_max_mip);
 		constexpr std::array ground_names{"world_normal", "terrain_index", "diffuse_tiles", "normal_tiles"};
 		for(unsigned i = 0; i < ground_textures.size(); ++i) {
 			glActiveTexture(GL_TEXTURE0 + preview_world_normal_unit + i);
 			glBindTexture(GL_TEXTURE_2D, ground_textures[i]);
-			glUniform1i(glGetUniformLocation(program, ground_names[i]), GLint(preview_world_normal_unit + i));
+			glUniform1i(glGetUniformLocation(active_program, ground_names[i]), GLint(preview_world_normal_unit + i));
 		}
-		glUniform1i(glGetUniformLocation(program, "selected"), selected);
-		glUniform1i(glGetUniformLocation(program, "selected_country"), GLint(country));
-		glUniform1f(glGetUniformLocation(program, "terrain_mix"), terrain_mix);
+		glUniform1i(glGetUniformLocation(active_program, "selected"), selected);
+		glUniform1i(glGetUniformLocation(active_program, "selected_country"), GLint(country));
+		glUniform1f(glGetUniformLocation(active_program, "terrain_mix"), terrain_mix);
 		const float pixels_per_texel = pose.pixels_per_texel;
 		const float contour_mix = std::clamp((pixels_per_texel - 4.f) / 4.f, 0.f, 1.f);
 		const auto stroke = border_style(camera.zoom, terrain_mix);
-		glUniform1f(glGetUniformLocation(program, "texels_per_pixel"), 1.f / pixels_per_texel);
-		glUniform1f(glGetUniformLocation(program, "contour_mix"), contour_mix);
-		glUniform1i(glGetUniformLocation(program, "contour_strokes"), outlines);
-		glUniform1fv(glGetUniformLocation(program, "border_radius[0]"), GLsizei(stroke.radius.size()), stroke.radius.data());
-		glUniform4fv(glGetUniformLocation(program, "border_ink[0]"), GLsizei(stroke.ink.size()), &stroke.ink.front().x);
+		glUniform1f(glGetUniformLocation(active_program, "texels_per_pixel"), 1.f / pixels_per_texel);
+		glUniform1f(glGetUniformLocation(active_program, "contour_mix"), contour_mix);
+		glUniform1i(glGetUniformLocation(active_program, "contour_strokes"), outlines);
+		glUniform1fv(glGetUniformLocation(active_program, "border_radius[0]"), GLsizei(stroke.radius.size()), stroke.radius.data());
+		glUniform4fv(glGetUniformLocation(active_program, "border_ink[0]"), GLsizei(stroke.ink.size()), &stroke.ink.front().x);
 		glActiveTexture(GL_TEXTURE0 + preview_border_texture_unit);
 		glBindTexture(GL_TEXTURE_2D, border_owners);
-		glUniform1i(glGetUniformLocation(program, "border_owners"), preview_border_texture_unit);
+		glUniform1i(glGetUniformLocation(active_program, "border_owners"), preview_border_texture_unit);
 		glActiveTexture(GL_TEXTURE16);
 		glBindTexture(GL_TEXTURE_2D_ARRAY, border_material);
-		glUniform1i(glGetUniformLocation(program, "border_material"), 16);
-		glUniform1i(glGetUniformLocation(program, "border_material_enabled"), border_material != 0);
+		glUniform1i(glGetUniformLocation(active_program, "border_material"), 16);
+		glUniform1i(glGetUniformLocation(active_program, "border_material_enabled"), border_material != 0);
 		const auto water_color = diagnostic_mode() ? water_style{}.color : water.color;
-		glUniform3fv(glGetUniformLocation(program, "water_tint"), 1, &water_color.x);
-		glUniform1f(glGetUniformLocation(program, "water_shade"), water.shade);
-		glUniform1i(glGetUniformLocation(program, "first_water"), province::to_map_id(state.province_definitions.first_sea_province));
+		glUniform3fv(glGetUniformLocation(active_program, "water_tint"), 1, &water_color.x);
+		glUniform1f(glGetUniformLocation(active_program, "water_shade"), water.shade);
+		glUniform1i(glGetUniformLocation(active_program, "first_water"), province::to_map_id(state.province_definitions.first_sea_province));
 		glActiveTexture(GL_TEXTURE10);
 		glBindTexture(GL_TEXTURE_2D, relief.depth_texture());
-		glUniform1i(glGetUniformLocation(program, "bathymetry"), 10);
+		glUniform1i(glGetUniformLocation(active_program, "bathymetry"), 10);
 		glActiveTexture(GL_TEXTURE11);
 		glBindTexture(GL_TEXTURE_2D, wave_normal);
-		glUniform1i(glGetUniformLocation(program, "waves"), 11);
+		glUniform1i(glGetUniformLocation(active_program, "waves"), 11);
 		glActiveTexture(GL_TEXTURE12);
 		glBindTexture(GL_TEXTURE_2D, wave_noise);
-		glUniform1i(glGetUniformLocation(program, "wave_noise"), 12);
+		glUniform1i(glGetUniformLocation(active_program, "wave_noise"), 12);
 		glActiveTexture(GL_TEXTURE14);
 		glBindTexture(GL_TEXTURE_CUBE_MAP, reflection);
-		glUniform1i(glGetUniformLocation(program, "water_reflections"), 14);
-		glUniform1i(glGetUniformLocation(program, "reflect_water"), reflection != 0);
-		glUniform1i(glGetUniformLocation(program, "water_surface"),
+		glUniform1i(glGetUniformLocation(active_program, "water_reflections"), 14);
+		glUniform1i(glGetUniformLocation(active_program, "reflect_water"), reflection != 0);
+		glUniform1i(glGetUniformLocation(active_program, "water_surface"),
 			!diagnostic_mode() && animate_water && wave_normal && wave_noise && relief.depth_texture() && terrain_available());
-		glUniform1f(glGetUniformLocation(program, "coast_height"), float(relief.coast_height()));
-		glUniform1f(glGetUniformLocation(program, "wave_time"), wave_time);
+		glUniform1f(glGetUniformLocation(active_program, "coast_height"), float(relief.coast_height()));
+		glUniform1f(glGetUniformLocation(active_program, "wave_time"), wave_time);
 		const auto date = state.current_date.to_ymd(state.start_date);
 		const auto& seasons = data.catalog.seasons;
 		const bool seasonal = show_seasons && !diagnostic_mode() && seasons.loaded;
 		const auto season = seasonal ? seasons.sample(date) : preview_season_sample{};
 		const float equator = 1.f - lighting.season_equator_y / float(state.map_state.map_data.size_y);
 		const bool seasonal_light = seasonal && show_season_light && light_terrain && equator > 0.f && equator < 1.f;
-		glUniform1f(glGetUniformLocation(program, "season_equator"), seasonal_light ? equator : 0.f);
+		glUniform1f(glGetUniformLocation(active_program, "season_equator"), seasonal_light ? equator : 0.f);
 		if(seasonal_light) {
 			constexpr std::array<char const*, 3> uniforms{"season_light[0]", "season_light[1]", "season_light[2]"};
 			for(unsigned band = 0; band < uniforms.size(); ++band) {
 				const auto color = glm::mix(seasons.balance[unsigned(season.first)][band],
 					seasons.balance[unsigned(season.second)][band], season.mix);
-				glUniform3f(glGetUniformLocation(program, uniforms[band]), color.r, color.g, color.b);
+				glUniform3f(glGetUniformLocation(active_program, uniforms[band]), color.r, color.g, color.b);
 			}
 		}
 		const auto layer = [&](preview_season kind) {
@@ -1026,14 +1099,14 @@ struct preview {
 		const auto second = layer(season.second);
 		const auto seasonal_mix = drawn_terrain_palette != second ? season.mix : 0.f;
 		const auto winter_amount = show_snow && winter_field ? season.snow : 0.f;
-		glUniform1f(glGetUniformLocation(program, "season_mix"), seasonal_mix);
-		glUniform1f(glGetUniformLocation(program, "winter_snow"), winter_amount);
+		glUniform1f(glGetUniformLocation(active_program, "season_mix"), seasonal_mix);
+		glUniform1f(glGetUniformLocation(active_program, "winter_snow"), winter_amount);
 		glActiveTexture(GL_TEXTURE2);
 		glBindTexture(GL_TEXTURE_2D, drawn_terrain_palette);
-		glUniform1i(glGetUniformLocation(program, "terrain_color"), 2);
+		glUniform1i(glGetUniformLocation(active_program, "terrain_color"), 2);
 		glActiveTexture(GL_TEXTURE3);
 		glBindTexture(GL_TEXTURE_2D, map_layers[1]);
-		glUniform1i(glGetUniformLocation(program, "water_color"), 3);
+		glUniform1i(glGetUniformLocation(active_program, "water_color"), 3);
 		glActiveTexture(GL_TEXTURE0 + preview_second_season_unit);
 		glBindTexture(GL_TEXTURE_2D, second);
 		glActiveTexture(GL_TEXTURE0 + preview_winter_unit);
@@ -1042,18 +1115,36 @@ struct preview {
 		glBindTexture(GL_TEXTURE_2D, snow_noise);
 		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D, raster.textures[0]);
-		glUniform1i(glGetUniformLocation(program, "province_raster"), 0);
+		glUniform1i(glGetUniformLocation(active_program, "province_raster"), 0);
 		glActiveTexture(GL_TEXTURE1);
 		glBindTexture(GL_TEXTURE_2D, palette);
-		glUniform1i(glGetUniformLocation(program, "political_palette"), 1);
+		glUniform1i(glGetUniformLocation(active_program, "political_palette"), 1);
 		glActiveTexture(GL_TEXTURE4);
 		glBindTexture(GL_TEXTURE_2D, occupation_mask);
-		glUniform1i(glGetUniformLocation(program, "occupation_mask"), 4);
+		glUniform1i(glGetUniformLocation(active_program, "occupation_mask"), 4);
 		glActiveTexture(GL_TEXTURE15);
 		glBindTexture(GL_TEXTURE_2D, occupation_palette);
-		glUniform1i(glGetUniformLocation(program, "occupation_palette"), 15);
-		glUniform1i(glGetUniformLocation(program, "show_occupation"), occupation_mask && occupation_palette);
-		draw_map_mesh(program, pose, limits);
+		glUniform1i(glGetUniformLocation(active_program, "occupation_palette"), 15);
+		glUniform1i(glGetUniformLocation(active_program, "show_occupation"), occupation_mask && occupation_palette);
+		if(probing) {
+			glUniform1i(glGetUniformLocation(active_program, "surface_probe"), GLint(probe));
+			glUniform1i(glGetUniformLocation(active_program, "probe_has_terrain"), ground_textures[1] != 0);
+			glUniform1i(glGetUniformLocation(active_program, "probe_has_height"), surface_inputs[0] != 0);
+			glUniform1i(glGetUniformLocation(active_program, "probe_has_river"), surface_inputs[1] != 0);
+			glUniform1i(glGetUniformLocation(active_program, "probe_has_depth"), relief.depth_texture() != 0);
+			glUniform1i(glGetUniformLocation(active_program, "probe_has_water_color"), map_layers[1] != 0);
+			for(size_t i = 0; i < surface_inputs.size(); ++i) {
+				glActiveTexture(GL_TEXTURE28 + GLenum(i));
+				glBindTexture(GL_TEXTURE_2D, surface_inputs[i]);
+			}
+			glUniform1i(glGetUniformLocation(active_program, "probe_height"), 28);
+			glUniform1i(glGetUniformLocation(active_program, "probe_river"), 29);
+			draw_map_mesh(active_program, pose, limits);
+			glDisable(GL_DEPTH_TEST);
+			return;
+		}
+		if(sampler_report) report_surface_bindings(active_program, *sampler_report);
+		draw_map_mesh(active_program, pose, limits);
 		if(outlines || show_rivers) draw_calls += boundaries.draw(pose, limits, camera.pos, camera.zoom, terrain_mix,
 			displacement, relief.subdivisions(), outlines, !diagnostic_mode() && show_rivers, light_terrain && ground_textures[0], stroke,
 			1.f - contour_mix, selected, country);
@@ -1524,6 +1615,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		const auto ready = std::chrono::steady_clock::now();
 #ifdef MERCATOR_EU4_PREVIEW
 		if(parity) {
+			if(GetEnvironmentVariableW(L"MERCATOR_SURFACE_PROBES", nullptr, 0))
+				view.prepare_surface_probes(read_pdx_asset(height_path), imported->snapshot.geography.river_indices, terrain_classes);
 			capture_map_parity(view, *imported, output, world_ready - began, ready - began);
 			return 0;
 		}
@@ -1673,6 +1766,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 #endif
 		if(verify) {
 			unsigned label_cases = 0, curved_cases = 0;
+#ifdef MERCATOR_EU4_PREVIEW
+			verify_surface_probes(view, imported.get(), read_pdx_asset(height_path), terrain_classes);
+#endif
 			view.draw();
 			if(!eu4) {
 			verify_preview_dds_cube();

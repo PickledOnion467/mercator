@@ -86,3 +86,8 @@
 
 - Added an optional capture path that fits Mercator's existing camera projections to native screenshot landmarks and reports the residual for each point.
 - Compared actual Caribbean and East Asian political views at 3440×1440 and recorded a closer native Mediterranean menu terrain view. The comparison exposes coastal lighting, outline and typography differences independently of the observed low-zoom framing. [Native reference comparisons](NATIVE_REFERENCE_COMPARISONS.md).
+
+## Map surface probes
+
+- Added 18 optional GPU views for raw raster values, terrain and water normals, water depth, coast classes, authored color and light terms. Recorded the live texture bindings and compared CPU and GPU province coordinates at two cameras.
+- Quantified the reduced coastal contrast in the fitted Caribbean view with samples from the native lobby, the installed water colormap and the composed scene. [Surface diagnostics](SURFACE_DIAGNOSTICS.md).

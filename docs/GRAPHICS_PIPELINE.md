@@ -23,6 +23,8 @@ All reads use a local installation. The stock install has no `gfx/map/` director
 | `gfx/FX/{pdxmap,pdxwater,river,border,pdxmesh,tree,mapname}.shader` and `constants.fxh` | rendering setup, texture semantics, displacement and lighting evidence | Format and inputs were inspected. The renderer uses independently written GLSL. |
 | `common/defines.lua` | camera heights, look-at settings and map-lighting parameters | Native minimum/maximum heights are 50/3000 in game units. Mercator keeps its normalized camera scale and independent detail thresholds. |
 
+The optional GPU probes expose raw raster values, height, sampled normals, shallow-water weight, and the textures actually bound during the map draw. [Surface diagnostics](SURFACE_DIAGNOSTICS.md).
+
 ## Render stages
 
 1. Import geographic and 1444 data through the pinned SDK. Build the compact province texture, color palettes and existing province boundary mesh. Diagnostic palettes use the same compact index as picking. Trade mode resolves node membership through SDK data.

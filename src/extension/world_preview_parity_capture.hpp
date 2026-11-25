@@ -1,6 +1,7 @@
 #pragma once
 #ifdef MERCATOR_EU4_PREVIEW
 #include "world_preview_reference.hpp"
+#include "world_preview_terrain_assets.hpp"
 #endif
 
 namespace extension {
@@ -230,7 +231,114 @@ void capture_mod_graphics(Preview& view, imported_eu4 const& imported, std::file
 }
 
 template<class Preview>
-void capture_reference_views(Preview& view, std::filesystem::path const& input, std::filesystem::path const& directory) {
+void verify_surface_probes(Preview& view, imported_eu4 const* imported, std::string_view heights,
+		preview_terrain_classes const& classes) {
+	const auto* geography = imported ? &imported->snapshot.geography : nullptr;
+	view.prepare_surface_probes(heights, geography ? std::span<const uint8_t>(geography->river_indices) : std::span<const uint8_t>{}, classes);
+	const auto& raster = view.state.map_state.map_data;
+	const auto heightmap = preview_height_bitmap::decode(heights, raster.size_x, raster.size_y);
+	const auto pixel = [&](int x, int y) {
+		std::array<uint8_t, 4> rgba{};
+		glReadPixels(x, view.dock() + view.height - 1 - y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+		return rgba;
+	};
+	const auto verify = [&](preview_surface_probe probe, auto expected) {
+		view.draw(nullptr, probe);
+		unsigned tested = 0;
+		for(int row = 1; row < 7; ++row) for(int column = 1; column < 10; ++column) {
+			const int x = view.width * column / 10, y = view.height * row / 7;
+			const auto uv = view.map_under_cursor(x, y);
+			if(!uv) continue;
+			const auto at = glm::vec2(*uv) * glm::vec2(raster.size_x, raster.size_y);
+			const auto cell = glm::uvec2(at);
+			// Exact texel comparisons use points away from roundoff at raster boundaries.
+			const auto frac = glm::fract(at);
+			if(frac.x < .03f || frac.x > .97f || frac.y < .03f || frac.y > .97f) continue;
+			if(pixel(x, y) != expected(cell.x, cell.y)) throw std::runtime_error("GPU surface probe returned unexpected source bytes");
+			++tested;
+		}
+		if(tested < 12) throw std::runtime_error("Too few usable GPU surface probe samples");
+	};
+	verify(preview_surface_probe::province, [&](unsigned x, unsigned y) {
+		const auto id = raster.province_id_map[size_t(y) * raster.size_x + x];
+		return std::array<uint8_t, 4>{uint8_t(id), uint8_t(id >> 8), 0, 255};
+	});
+	if(!geography) return;
+	const auto gray = [](uint8_t v) { return std::array<uint8_t, 4>{v, v, v, 255}; };
+	if(!heightmap) throw std::runtime_error("Installed surface probe heightmap unavailable");
+	verify(preview_surface_probe::terrain_raster, [&](unsigned x, unsigned y) {
+		return gray(geography->terrain_indices[size_t(y) * raster.size_x + x]);
+	});
+	verify(preview_surface_probe::river_raster, [&](unsigned x, unsigned y) {
+		return gray(geography->river_indices[size_t(y) * raster.size_x + x]);
+	});
+	verify(preview_surface_probe::heightmap, [&](unsigned x, unsigned y) { return gray(uint8_t(heightmap->at(x, y))); });
+
+	const int center_x = view.width / 2, center_y = view.height / 2;
+	const auto& atlantic = imported->snapshot.map.provinces.at(1580);
+	const float prior_zoom = view.state.map_state.zoom;
+	const auto prior_pos = view.state.map_state.pos;
+	const bool prior_water = view.animate_water;
+	view.animate_water = true;
+	view.state.map_state.zoom = 12.f;
+	view.pin_anchor({float(atlantic.centroid_x) / raster.size_x, float(atlantic.centroid_y) / raster.size_y}, {float(center_x), float(center_y)});
+	const auto id = view.pick(center_x, center_y);
+	if(!id || !imported->snapshot.map.provinces.at(imported->map_to_source.at(id)).sea)
+		throw std::runtime_error("Water normal probe did not resolve open sea");
+	const auto normal_at = [&](std::chrono::seconds timestamp) {
+		view.set_visual_time(timestamp);
+		view.draw(nullptr, preview_surface_probe::water_normal);
+		std::array<uint8_t, 12 * 12 * 4> patch{};
+		glReadPixels(center_x - 6, view.dock() + view.height - center_y - 6, 12, 12, GL_RGBA, GL_UNSIGNED_BYTE, patch.data());
+		return patch;
+	};
+	if(normal_at(std::chrono::seconds(2)) == normal_at(std::chrono::seconds(6)))
+		throw std::runtime_error("Water normal probe returned a stationary sampled field");
+	view.set_visual_time({});
+	view.animate_water = prior_water;
+	view.state.map_state.pos = prior_pos;
+	view.state.map_state.zoom = prior_zoom;
+	view.draw();
+}
+
+template<class Preview>
+void capture_surface_probe_set(Preview& view, imported_eu4 const& imported, std::filesystem::path const& directory) {
+	std::filesystem::create_directories(directory);
+	std::ofstream bindings(directory / "texture-bindings.tsv"), picking(directory / "province-picking.tsv");
+	if(!bindings || !picking) throw std::runtime_error("Cannot open surface probe manifests");
+	picking.imbue(std::locale::classic());
+	picking << "screen_x\tscreen_y\tu\tv\tcpu_compact\tgpu_compact\toriginal_id\tagree\n";
+	view.draw(&bindings);
+	view.capture(directory / "scene.bmp");
+	for(size_t i = 0; i < preview_surface_probe_names.size(); ++i) {
+		const auto probe = preview_surface_probe(i + 1);
+		view.draw(nullptr, probe);
+		view.capture(directory / (std::wstring(preview_surface_probe_names[i]) + L".bmp"));
+		if(probe != preview_surface_probe::province) continue;
+		for(int row : {1, 2, 3, 4, 5}) for(int column : {1, 2, 3, 4, 5}) {
+			const int x = view.width * column / 6, y = view.height * row / 6;
+			const auto uv = view.map_under_cursor(x, y);
+			if(!uv) continue;
+			const auto cpu = view.pick(x, y);
+			std::array<uint8_t, 4> pixel{};
+			glReadPixels(x, view.dock() + view.height - 1 - y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
+			const unsigned gpu = unsigned(pixel[0]) + 256u * pixel[1];
+			picking << x << '\t' << y << '\t' << uv->x << '\t' << uv->y << '\t' << cpu << '\t' << gpu
+				<< '\t' << imported.map_to_source.at(cpu) << '\t' << (cpu == gpu) << '\n';
+		}
+	}
+	std::ofstream scene(directory / "probe-camera.tsv");
+	scene.imbue(std::locale::classic());
+	auto const& camera = view.state.map_state;
+	scene << "width\theight\tcenter_u\tcenter_v\tzoom\tperspective\tcoast_height\twave_seconds\n"
+		<< view.width << '\t' << view.height << '\t' << camera.pos.x << '\t' << camera.pos.y << '\t' << camera.zoom
+		<< '\t' << view.perspective_view << '\t' << view.relief.coast_height() << '\t' << view.wave_time << '\n';
+	if(!scene || !bindings || !picking || glGetError() != GL_NO_ERROR) throw std::runtime_error("Surface probe capture failed");
+}
+
+template<class Preview>
+void capture_reference_views(Preview& view, imported_eu4 const& imported,
+		std::filesystem::path const& input, std::filesystem::path const& directory) {
 	std::ifstream points(input);
 	const auto& raster = view.state.map_state.map_data;
 	const glm::vec2 size(float(raster.size_x), float(raster.size_y)), viewport(float(view.width), float(view.height));
@@ -276,6 +384,12 @@ void capture_reference_views(Preview& view, std::filesystem::path const& input, 
 				<< '\t' << fit.zoom << '\t' << std::asin(pose.sine) * 57.2957795f << '\t' << pose.eye().z << '\t' << reference.landmarks.size()
 				<< '\t' << rms << '\t' << max_error << '\t' << view.labels.records().size() * size_t(view.captions) << '\t' << submit << '\t' << gpu << '\n';
 		}
+		if(view.surface_program) {
+			view.terrain = false;
+			view.terrain_mix = 0.f;
+			view.captions = view.captions_loaded && fit.zoom < 8.f;
+			capture_surface_probe_set(view, imported, directory / (simple_fs::utf8_to_native(reference.name) + L"-probes"));
+		}
 	}
 	if(!cameras || !residuals || glGetError() != GL_NO_ERROR) throw std::runtime_error("Reference capture failed");
 }
@@ -291,9 +405,16 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 	if(_wdupenv_s(&input, &path_size, L"MERCATOR_REFERENCE_POINTS") == 0 && input) {
 		const std::unique_ptr<wchar_t, decltype(&std::free)> path(input, std::free);
 		if(*path.get()) {
-			capture_reference_views(view, path.get(), directory);
+			capture_reference_views(view, imported, path.get(), directory);
 			return;
 		}
+	}
+	if(view.surface_program) {
+		view.state.map_state.pos = {1670.f / 5632.f, 870.f / 2048.f};
+		view.state.map_state.zoom = 11.f;
+		view.captions = view.sites = false;
+		capture_surface_probe_set(view, imported, directory);
+		return;
 	}
 	std::ofstream manifest(directory / "captures.tsv");
 	std::ofstream labels_manifest(directory / "labels.tsv");

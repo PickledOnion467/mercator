@@ -112,7 +112,7 @@ vec3 seasonal_light(float y) {
 	return mix(season_light[1], season_light[2], smoothstep(season_equator, 1.0, y));
 }
 
-vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
+vec3 water_wave_normal(vec2 uv, vec2 dx, vec2 dy) {
 	// The stock effect uses two RGB noise normals with different scales and scroll directions.
 	vec2 tile = uv * 300.0;
 	vec2 dx_tile = dx * 300.0, dy_tile = dy * 300.0;
@@ -121,12 +121,23 @@ vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 		dx_tile * 1.3, dy_tile * 1.3).rgb;
 	vec2 base = textureGrad(waves, tile, dx_tile, dy_tile).rg * 2.0 - 1.0;
 	vec3 wave = first + second - vec3(1.0);
-	vec3 normal = normalize(vec3(wave.x + base.x * .12, 1.5 + wave.z, wave.y + base.y * .12));
+	return normalize(vec3(wave.x + base.x * .12, 1.5 + wave.z, wave.y + base.y * .12));
+}
 
+float water_shallows(float bed_height) {
+	return smoothstep(coast_height - 19.0, coast_height - 1.0, bed_height);
+}
+
+float water_detail() {
+	return mix(.62, 1.0, smoothstep(1.0, 12.0, zoom));
+}
+
+vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
+	vec3 normal = water_wave_normal(uv, dx, dy);
 	// Blend original color fields at the shoreline. The height field supplies coverage,
 	// so shore pixels reveal the bed color without adding a separate blue glow.
 	float bed_height = textureGrad(bathymetry, uv, dx, dy).r * 255.0;
-	float shallows = smoothstep(coast_height - 19.0, coast_height - 1.0, bed_height);
+	float shallows = water_shallows(bed_height);
 	vec2 offset = normal.xz * (1.6 * shallows) / vec2(size);
 	vec3 seabed = seasonal_tint(terrain_color, uv - offset, dx, dy);
 	vec3 geographic = textureGrad(water_color, uv, dx, dy).rgb;
@@ -142,7 +153,7 @@ vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 	vec3 surface = mix(refraction, reflected, fresnel);
 	float diffuse = dot(normal, scene_sun) - scene_sun.y;
 	float sun = scene_highlight(normal, eye, 12.0);
-	float detail = mix(.62, 1.0, smoothstep(1.0, 12.0, zoom));
+	float detail = water_detail();
 	return surface * seasonal_light(uv.y) * (1.0 + diffuse * .32 * detail) + sun * .058 * detail;
 }
 
@@ -218,6 +229,7 @@ vec3 color_of(int id, vec4 palette_color, terrain_surface land, vec3 water, mat2
 	return color;
 }
 
+#ifndef MERCATOR_SURFACE_PROBE
 void main() {
 	ivec2 size = textureSize(province_raster, 0);
 	vec2 uv = vec2(tex_coord.x, 1.0 - tex_coord.y);
@@ -322,6 +334,7 @@ void main() {
 	}
 	frag_color = vec4(fill, 1.0);
 }
+#endif
 )GLSL";
 }
 }

@@ -42,6 +42,8 @@ Each capture also records country-label count and build time in `captures.tsv`. 
 
 The live vanilla inspection and the local menu screenshots provide qualitative references in [the comparison matrix](MAP_PARITY.md). The landmark-fitted Caribbean and East Asia comparisons now use the same 3440×1440 image dimensions and the 11 November 1444 political scenario. The optional reference dataset records residuals and includes an unmatched-date Mediterranean menu terrain capture at a closer scale. [Native reference comparisons](NATIVE_REFERENCE_COMPARISONS.md).
 
+Set `MERCATOR_SURFACE_PROBES=1` with `--eu4-map-parity` to produce 18 OpenGL diagnostic layers, texture bindings, and CPU/GPU picking samples. The synthetic case exercises compact province IDs, and the installed-map test checks exact height, terrain and river bytes and moving water normals. The capture can also use a native-landmark-fitted camera. [Surface diagnostics](SURFACE_DIAGNOSTICS.md).
+
 ## Pinned SDK tests in the Visual Studio build
 
 The engine's generated SDK subproject uses the same MSVC runtime for its library, tools and test executables. The normal Alice target still builds just the library. From a Visual Studio developer prompt, build the SDK test targets and run them with the preview tests.

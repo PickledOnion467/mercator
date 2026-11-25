@@ -4,6 +4,40 @@ namespace extension {
 namespace {
 constexpr float preview_height_code_scale = .28f;
 
+struct preview_height_bitmap {
+	std::string_view bytes;
+	unsigned width = 0, height = 0, stride = 0, offset = 0;
+	bool top_down = false;
+	std::array<uint8_t, 256> palette{};
+
+	static std::optional<preview_height_bitmap> decode(std::string_view bmp, unsigned map_width, unsigned map_height) {
+		if(bmp.size() < 54 || !bmp.starts_with("BM") || pdx_binary::word(bmp, 14) < 40 ||
+				pdx_binary::word(bmp, 26) != 0x80001 || pdx_binary::word(bmp, 30) != 0) return std::nullopt;
+		const auto offset = pdx_binary::word(bmp, 10);
+		const auto width = pdx_binary::word(bmp, 18);
+		const auto signed_height = std::bit_cast<int32_t>(pdx_binary::word(bmp, 22));
+		if(!width || width > 32768 || !signed_height || signed_height < -32768 || signed_height > 32768) return std::nullopt;
+		const auto height = unsigned(std::abs(signed_height));
+		if(width != map_width || height != map_height) return std::nullopt;
+		const auto stride = (width + 3) & ~3u;
+		if(offset > bmp.size() || size_t(stride) * height > bmp.size() - offset) return std::nullopt;
+		const size_t palette_start = 14ull + pdx_binary::word(bmp, 14);
+		if(palette_start > offset || offset - palette_start < 256 * 4) return std::nullopt;
+		preview_height_bitmap result{bmp, width, height, stride, offset, signed_height < 0, {}};
+		for(size_t i = 0; i < result.palette.size(); ++i) {
+			const auto at = palette_start + i * 4;
+			if(bmp[at] != bmp[at + 1] || bmp[at] != bmp[at + 2]) return std::nullopt;
+			result.palette[i] = static_cast<uint8_t>(bmp[at]);
+		}
+		return result;
+	}
+
+	unsigned at(unsigned x, unsigned y) const {
+		const auto row = size_t(top_down ? y : height - 1 - y) * stride;
+		return palette[static_cast<uint8_t>(bytes[offset + row + x])];
+	}
+};
+
 class preview_relief {
 	std::vector<float> elevations;
 	float highest = 0.f;
@@ -24,33 +58,15 @@ public:
 
 	bool load(std::string_view bmp, unsigned map_width, unsigned map_height, unsigned vertices,
 			std::vector<uint16_t> const& provinces, unsigned first_water) {
-		if(bmp.size() < 54 || !bmp.starts_with("BM") || pdx_binary::word(bmp, 14) < 40 ||
-				pdx_binary::word(bmp, 26) != 0x80001 || pdx_binary::word(bmp, 30) != 0) return false;
-		const auto offset = pdx_binary::word(bmp, 10);
-		const auto width = pdx_binary::word(bmp, 18);
-		const auto signed_height = std::bit_cast<int32_t>(pdx_binary::word(bmp, 22));
-		if(!width || width > 32768 || !signed_height || signed_height < -32768 || signed_height > 32768) return false;
-		const auto height = unsigned(std::abs(signed_height));
-		if(width != map_width || height != map_height) return false;
-		const auto stride = (width + 3) & ~3u;
-		if(offset > bmp.size() || size_t(stride) * height > bmp.size() - offset) return false;
-		const size_t palette_start = 14ull + pdx_binary::word(bmp, 14);
-		if(palette_start > offset || offset - palette_start < 256 * 4) return false;
-		std::array<unsigned char, 256> heights{};
-		for(size_t i = 0; i < heights.size(); ++i) {
-			const auto at = palette_start + i * 4;
-			if(bmp[at] != bmp[at + 1] || bmp[at] != bmp[at + 2]) return false;
-			heights[i] = static_cast<unsigned char>(bmp[at]);
-		}
+		const auto bitmap = preview_height_bitmap::decode(bmp, map_width, map_height);
+		if(!bitmap) return false;
+		const auto width = bitmap->width, height = bitmap->height;
 		const unsigned side = unsigned(std::sqrt(double(vertices)));
 		if(side < 2 || side * side != vertices) return false;
 		sections = side - 1;
 		elevations.resize(size_t(side) * side);
 
-		const auto pixel = [&](unsigned x, unsigned y) -> unsigned {
-			const size_t row = size_t(signed_height < 0 ? y : height - 1 - y) * stride;
-			return heights[static_cast<unsigned char>(bmp[offset + row + x])];
-		};
+		const auto pixel = [&](unsigned x, unsigned y) { return bitmap->at(x, y); };
 		const auto sea = [&](unsigned id) { return first_water && id >= first_water; };
 		std::array<unsigned, 256> shore{};
 		for(unsigned y = 0; y < height; ++y) {
