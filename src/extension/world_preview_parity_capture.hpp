@@ -322,6 +322,8 @@ void verify_surface_probes(Preview& view, imported_eu4 const* imported, std::str
 		throw std::runtime_error("Water normal probe returned a stationary sampled field");
 	if(view.use_water_refraction) {
 		if(!view.refraction.tile) throw std::runtime_error("Installed underwater terrain texture is unavailable");
+		const bool prior_light = view.light_terrain;
+		if(view.refraction.source_shading) view.light_terrain = true;
 		view.draw(nullptr, preview_surface_probe::water_refraction);
 		const auto bed = pixel(center_x, center_y);
 		const auto bed_passes = view.refraction.passes;
@@ -343,6 +345,7 @@ void verify_surface_probes(Preview& view, imported_eu4 const* imported, std::str
 		view.draw(nullptr, preview_surface_probe::water_refraction);
 		if(view.refraction.passes != bed_passes + 1)
 			throw std::runtime_error("Refraction target did not rebuild after camera movement");
+		view.light_terrain = prior_light;
 	}
 	view.set_visual_time({});
 	view.animate_water = prior_water;

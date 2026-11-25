@@ -18,6 +18,7 @@ struct preview_water_refraction {
 	glm::ivec2 target_size{};
 	std::optional<preview_refraction_key> cached;
 	unsigned passes = 0;
+	bool source_shading = false;
 
 	void release() {
 		glDeleteProgram(program);
@@ -82,16 +83,43 @@ uniform vec2 map_size;
 uniform int first_water;
 uniform float coast_height;
 uniform bool light_seabed;
+#ifdef MERCATOR_UNDERWATER_LIGHT
+uniform usampler2D border_owners;
+#endif
 
 void main() {
 	vec2 dx = dFdx(tex_coord), dy = dFdy(tex_coord);
 	ivec2 size = textureSize(province_raster, 0);
 	ivec2 cell = clamp(ivec2(tex_coord * vec2(size)), ivec2(0), size - 1);
 	vec2 bytes = round(texelFetch(province_raster, cell, 0).rg * 255.0);
-	if(bytes.x + 256.0 * bytes.y < float(first_water)) discard;
+	int id = int(bytes.x + 256.0 * bytes.y);
+	if(id < first_water) discard;
 	float bed_height = textureGrad(bathymetry, tex_coord, dx, dy).r * 255.0;
-	float tile_weight = smoothstep(coast_height - 19.0, coast_height - 1.0, bed_height);
 	vec3 tint = textureGrad(terrain_color, tex_coord, dx, dy).rgb;
+#ifdef MERCATOR_UNDERWATER_LIGHT
+	bool lake = texelFetch(border_owners, ivec2(id % 256, id / 256), 0).g != 0u;
+	if(!lake) {
+		// The installed lake comparator gives 51 world units per normalized height sample.
+		float world_height = bed_height * .2;
+		if(world_height > 22.0) discard;
+		float detail = clamp((world_height - 17.0) / 1.5, 0.0, 1.0);
+		vec3 color = tint;
+		if(detail > 0.0) {
+			vec2 repeats = max(vec2(1.0), round(map_size / 32.0));
+			vec3 tile = textureGrad(seabed_tile, tex_coord * repeats, dx * repeats, dy * repeats).rgb;
+			color = mix(tint, tile, detail);
+		}
+		if(light_seabed) {
+			vec3 normal = geographic_normal(textureGrad(world_normal, tex_coord, dx, dy).rgb);
+			float relative_height = min(world_height / 19.0, 1.0);
+			normal *= relative_height * relative_height * relative_height;
+			color *= scene_diffuse(normal, map_light);
+		}
+		frag_color = vec4(clamp(color, 0.0, 1.0), 1.0);
+		return;
+	}
+#endif
+	float tile_weight = smoothstep(coast_height - 19.0, coast_height - 1.0, bed_height);
 	vec3 geographic = textureGrad(water_color, tex_coord, dx, dy).rgb;
 	vec3 background = mix(geographic, tint, .34);
 	if(tile_weight <= 0.0) {

@@ -657,6 +657,10 @@ if(WIN32 AND BUILD_TESTING AND MERCATOR_GPU_TESTS)
 			"${CMAKE_CURRENT_SOURCE_DIR}" "${MERCATOR_EU4_TEST_DATA}" "${_gpu_dir}/refraction.bmp")
 		set_tests_properties(mercator_gpu_water_refraction PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
 			ENVIRONMENT "ALICE_NO_DIALOGS=1;MERCATOR_WATER_REFRACTION=1;MERCATOR_DATA_DIR=${_gpu_dir};TEMP=${_gpu_dir};TMP=${_gpu_dir}")
+		add_test(NAME mercator_gpu_underwater_lighting COMMAND $<TARGET_FILE:Alice> --eu4-map
+			"${CMAKE_CURRENT_SOURCE_DIR}" "${MERCATOR_EU4_TEST_DATA}" "${_gpu_dir}/underwater-light.bmp")
+		set_tests_properties(mercator_gpu_underwater_lighting PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
+			ENVIRONMENT "ALICE_NO_DIALOGS=1;MERCATOR_WATER_REFRACTION=2;MERCATOR_DATA_DIR=${_gpu_dir};TEMP=${_gpu_dir};TMP=${_gpu_dir}")
 		add_test(NAME mercator_gpu_water_runtime COMMAND $<TARGET_FILE:Alice> --eu4-map
 			"${CMAKE_CURRENT_SOURCE_DIR}" "${MERCATOR_EU4_TEST_DATA}")
 		set_tests_properties(mercator_gpu_water_runtime PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE

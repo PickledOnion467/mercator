@@ -1024,7 +1024,8 @@ struct preview {
 		if(refraction.cached && *refraction.cached == key) return true;
 		if(!refraction.program) {
 			refraction.program = ogl::create_program(std::string(preview_camera_glsl) + preview_seabed_vertex,
-				std::string(preview_lighting_glsl) + preview_seabed_fragment);
+				std::string(refraction.source_shading ? "#define MERCATOR_UNDERWATER_LIGHT\n" : "") +
+				preview_lighting_glsl + preview_seabed_fragment);
 			if(!refraction.program) return false;
 		}
 		GLint previous = 0;
@@ -1052,6 +1053,8 @@ struct preview {
 		bind("terrain_color", 2, map_layers[0]);
 		bind("water_color", 3, map_layers[1]);
 		bind("seabed_tile", preview_seabed_tile_unit, refraction.tile);
+		if(refraction.source_shading)
+			bind("border_owners", preview_border_texture_unit, border_owners);
 		glUniform1i(glGetUniformLocation(refraction.program, "first_water"), GLint(first_water));
 		glUniform1i(glGetUniformLocation(refraction.program, "light_seabed"), key.lit);
 		const float datum = float(relief.coast_height());
@@ -1636,8 +1639,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 
 		preview view{state, data};
 		wchar_t refraction_setting[2]{};
-		view.use_water_refraction = GetEnvironmentVariableW(L"MERCATOR_WATER_REFRACTION", refraction_setting, 2) == 1 &&
-			refraction_setting[0] == L'1';
+		if(eu4 && GetEnvironmentVariableW(L"MERCATOR_WATER_REFRACTION", refraction_setting, 2) == 1) {
+			view.refraction.source_shading = refraction_setting[0] == L'2';
+			view.use_water_refraction = refraction_setting[0] == L'1' || view.refraction.source_shading;
+		}
 		view.study_water = parity && GetEnvironmentVariableW(L"MERCATOR_WATER_STUDY", nullptr, 0) > 1;
 		wchar_t restore_setting[2]{};
 		if(eu4 && GetEnvironmentVariableW(L"MERCATOR_SCENE_RESTORE", restore_setting, 2) == 1 && restore_setting[0] == L'1')
