@@ -29,3 +29,5 @@ Set `MERCATOR_WAVE_REFERENCE_CAMERA` to `tools/eu4_kerch_camera.tsv`, `MERCATOR_
 The updated standalone readback agreed with the installed sea and lake wave functions at clock ratio 1 over all 12,288 matched samples. Maximum component error was `1.8e-7`. All eight vanilla GPU tests and five data tests passed. The live GPU test reads back the active clock rate and checks continued framebuffer changes with the calendar paused. All 38 zero-phase 1920×1080 captures matched the preceding checkpoint byte for byte.
 
 On the Radeon RX 9070 GRE, median synchronized GPU time for the 3440×1440 matched draws was 0.467 ms at the legacy rate and 0.474 ms at the vanilla rate. The 1080p comparison run imported the world in 1.65 s, reached a ready preview in 2.43 s, and recorded a 322.6 MiB peak process working set. The user-facing preview was open during these measurements.
+
+The subsequent same-camera comparison measures the loss of surface contrast from automatic cubemap mip selection and tests the installed 4× anisotropy setting. [Close-water reflection filtering](WATER_REFLECTION_FILTERING.md).

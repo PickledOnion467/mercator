@@ -202,11 +202,20 @@ vec2 water_screen_uv() {
 }
 #endif
 
+vec3 water_reflection_ray(vec3 eye, vec3 normal) {
+	return reflect(-eye, normal);
+}
+
 vec3 water_reflection(vec3 eye, vec3 normal) {
 	// The uploaded DDS +Y face is the sky in our Y-up water lighting basis.
-	vec3 ray = reflect(-eye, normal);
+	vec3 ray = water_reflection_ray(eye, normal);
 #ifdef MERCATOR_WATER_STUDY
 	if(water_study == 13) ray.y = -ray.y;
+	if(water_study == 19) return textureLod(water_reflections, ray, 0.0).rgb;
+	if(water_study == 20) return texture(water_reflections, ray, -1.0).rgb;
+	if(water_study == 21) return texture(water_reflections, ray, 1.0).rgb;
+	if(water_study == 22) ray.x = -ray.x;
+	if(water_study == 23) ray.z = -ray.z;
 #endif
 	return texture(water_reflections, ray).rgb;
 }

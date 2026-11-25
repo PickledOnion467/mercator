@@ -5,16 +5,16 @@ namespace {
 enum class preview_surface_probe {
 	none, province, terrain_raster, terrain_atlas, heightmap, terrain_normal, water_normal,
 	water_depth, shallows, coastline, river_raster, river_classes, coordinates, ambient,
-	diffuse, specular, political_coverage, water_colormap, water_reflection, water_refraction, sea_opacity
+	diffuse, specular, political_coverage, water_colormap, water_reflection, water_refraction, sea_opacity, water_reflection_lod
 };
 
 constexpr std::array preview_surface_probe_names{
 	L"province-raster", L"terrain-raster", L"terrain-atlas-index", L"heightmap", L"terrain-normal",
 	L"water-normal", L"water-depth", L"shallow-water-weight", L"coastline-mask", L"river-raster",
 	L"river-classes", L"texture-coordinates", L"ambient-contribution", L"diffuse-contribution",
-	L"water-specular-contribution", L"political-coverage", L"water-colormap", L"water-reflection", L"water-refraction", L"sea-opacity"
+	L"water-specular-contribution", L"political-coverage", L"water-colormap", L"water-reflection", L"water-refraction", L"sea-opacity", L"water-reflection-lod"
 };
-static_assert(preview_surface_probe_names.size() == unsigned(preview_surface_probe::sea_opacity));
+static_assert(preview_surface_probe_names.size() == unsigned(preview_surface_probe::water_reflection_lod));
 
 constexpr char preview_surface_probe_main[] = R"GLSL(
 uniform int surface_probe;
@@ -59,7 +59,7 @@ vec3 surface_probe_color(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 		vec3 season = seasonal_light(uv.y);
 		return season * (surface_probe == 13 ? ambient : scene_diffuse(normal, map_light) - ambient);
 	}
-	case 6: case 15: case 18: {
+	case 6: case 15: case 18: case 21: {
 		if(!sea) return vec3(0.0);
 		if(!water_surface) return unavailable;
 		vec3 normal = water_wave_normal(uv, dx, dy);
@@ -67,6 +67,11 @@ vec3 surface_probe_color(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 		vec3 eye = normalize(view_direction);
 		if(surface_probe == 15) return vec3(water_specular(normal, eye, size.x));
 		if(!reflect_water) return unavailable;
+		if(surface_probe == 21) {
+			vec3 ray = water_reflection_ray(eye, normal);
+			vec2 lod = textureQueryLod(water_reflections, ray);
+			return vec3(clamp((lod + 4.0) / 16.0, 0.0, 1.0), ray.y > max(abs(ray.x), abs(ray.z)) ? 1.0 : 0.0);
+		}
 		return water_reflection(eye, normal);
 	}
 	case 7: case 8: {

@@ -25,3 +25,5 @@ See [live validation](WATER_ANIMATION_VALIDATION.md) and [texture formats](TEXTU
 [Close-zoom water surface measurements](WATER_SURFACE.md) cover the corrected sky lookup and near-camera composition.
 
 The source-driven refraction mode omits the constant legacy normal texture. Its moving noise matches the installed source function at equivalent phase. Vanilla now advances the original phase law at one source clock unit per wall second. [Kerch water calibration](KERCH_WATER_CALIBRATION.md). [Water normal and clock verification](WATER_WAVE_TIMING.md).
+
+Automatic close-water filtering commonly selects cubemap levels 5–6 in the registered Kerch comparison. The preview supports an optional close-zoom mip limit for testing original reflection texture detail. [Close-water reflection filtering](WATER_REFLECTION_FILTERING.md).

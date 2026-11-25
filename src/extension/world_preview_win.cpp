@@ -136,7 +136,7 @@ bool load_fixture(sys::state& state, void* context) {
 
 struct water_style {
 	glm::vec3 color{44.f / 255.f, 83.f / 255.f, 113.f / 255.f};
-	std::optional<float> shade;
+	std::optional<float> shade, reflection_mip_limit;
 };
 water_style preview_water_style() {
 	water_style style;
@@ -154,11 +154,15 @@ water_style preview_water_style() {
 		if(ec == std::errc{} && last == tint.data() + tint.size())
 			style.color = glm::vec3((color >> 16) & 255u, (color >> 8) & 255u, color & 255u) / 255.f;
 	}
-	const auto shading = setting("MERCATOR_WATER_SHADE");
-	float shade = 0;
-	const auto [last, ec] = std::from_chars(shading.data(), shading.data() + shading.size(), shade);
-	if(ec == std::errc{} && last == shading.data() + shading.size() && shade >= 0.f && shade <= 1.f)
-		style.shade = shade;
+	const auto bounded = [&](char const* key, float maximum) -> std::optional<float> {
+		const auto text = setting(key);
+		float value = 0.f;
+		const auto [last, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
+		if(ec == std::errc{} && last == text.data() + text.size() && value >= 0.f && value <= maximum) return value;
+		return {};
+	};
+	style.shade = bounded("MERCATOR_WATER_SHADE", 1.f);
+	style.reflection_mip_limit = bounded("MERCATOR_WATER_REFLECTION_MAX_LOD", 10.f);
 	return style;
 }
 
@@ -228,6 +232,13 @@ struct preview {
 	GLuint winter_field = 0, snow_noise = 0, drawn_terrain_palette = 0;
 	bool show_seasons = true, show_snow = true, show_season_light = true;
 	GLuint wave_normal = 0, wave_noise = 0, reflection = 0, tree_tint = 0, tree_season = 0;
+	GLint reflection_last_mip = 0;
+	std::optional<float> bound_reflection_mip_limit;
+	float close_reflection_mip_limit(float zoom) const {
+		const float authored_last = float(reflection_last_mip);
+		const float detail = glm::smoothstep(8.f, 26.f, zoom);
+		return glm::mix(authored_last, std::min(authored_last, water.reflection_mip_limit.value_or(authored_last)), detail);
+	}
 	bool use_tree_tint = true, use_tree_geography = true, finest_foliage = false;
 	float wave_time = 0.f, water_clock_rate = 1.f;
 	bool show_rivers = true, animate_water = true, use_water_refraction = false;
@@ -873,7 +884,10 @@ struct preview {
 			uint32_t cube_width = 0, cube_height = 0;
 			reflection = load_preview_dds(data.catalog.asset(L"map/terrain/reflection.dds"), cube_width, cube_height,
 				ogl::SOIL_FLAG_DDS_CUBEMAP);
-			if(reflection) glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
+			if(reflection) {
+				glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
+				glGetTexParameteriv(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAX_LEVEL, &reflection_last_mip);
+			}
 			if(wave_noise) {
 				glBindTexture(GL_TEXTURE_2D, wave_noise);
 				GLint mip_width = 0;
@@ -993,8 +1007,8 @@ struct preview {
 			if(rivers.size() != raster.province_id_map.size()) throw std::runtime_error("Invalid river raster dimensions for surface probes");
 			upload(surface_inputs[1], rivers);
 		}
-		surface_program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + preview_relief_vertex,
-			std::string("#define MERCATOR_SURFACE_PROBE\n") +
+		surface_program = ogl::create_program(std::string("#version 400\n") + preview_camera_glsl + relief_glsl + preview_relief_vertex,
+			std::string("#version 400\n#define MERCATOR_SURFACE_PROBE\n") +
 			(refraction.source_shading ? "#define MERCATOR_SOURCE_WAVE_NORMAL\n" : "") + preview_lighting_glsl + preview_terrain_glsl + preview_season_glsl +
 			preview_contours_glsl + preview_sea_opacity_glsl + preview_map_fragment + preview_surface_probe_main);
 		if(!surface_program) throw std::runtime_error("Cannot compile the map surface probe shader");
@@ -1172,6 +1186,13 @@ struct preview {
 		glUniform1i(glGetUniformLocation(active_program, "wave_noise"), 12);
 		glActiveTexture(GL_TEXTURE14);
 		glBindTexture(GL_TEXTURE_CUBE_MAP, reflection);
+		if(reflection && water.reflection_mip_limit) {
+			const float limit = close_reflection_mip_limit(camera.zoom);
+			if(bound_reflection_mip_limit != limit) {
+				glTexParameterf(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAX_LOD, limit);
+				bound_reflection_mip_limit = limit;
+			}
+		}
 		glUniform1i(glGetUniformLocation(active_program, "water_reflections"), 14);
 		glUniform1i(glGetUniformLocation(active_program, "reflect_water"), reflection != 0);
 		glUniform1i(glGetUniformLocation(active_program, "water_surface"), water_surface);
@@ -1690,11 +1711,16 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			river_setting[0] == L'1';
 		if(modded) view.water_clock_rate = preview_legacy_wave_clock_rate;
 		view.study_water = parity && (GetEnvironmentVariableW(L"MERCATOR_WATER_STUDY", nullptr, 0) > 1 ||
-			GetEnvironmentVariableW(L"MERCATOR_WAVE_CLOCK_STUDY", nullptr, 0) > 1);
+			GetEnvironmentVariableW(L"MERCATOR_WAVE_CLOCK_STUDY", nullptr, 0) > 1 ||
+			GetEnvironmentVariableW(L"MERCATOR_WATER_REFLECTION_STUDY", nullptr, 0) > 1);
 		wchar_t restore_setting[2]{};
 		if(eu4 && GetEnvironmentVariableW(L"MERCATOR_SCENE_RESTORE", restore_setting, 2) == 1 && restore_setting[0] == L'1')
 			view.restore_mode = preview_restore_mode::seasonal;
-		if(eu4 && !verify) view.water = preview_water_style();
+		if(eu4 && (!verify || parity)) {
+			const auto style = preview_water_style();
+			if(parity) view.water.reflection_mip_limit = style.reflection_mip_limit;
+			else view.water = style;
+		}
 		wchar_t* configured_data = nullptr;
 		size_t configured_size = 0;
 		if(eu4 && !modded && _wdupenv_s(&configured_data, &configured_size, L"MERCATOR_DATA_DIR") == 0 && configured_data) {

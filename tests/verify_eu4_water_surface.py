@@ -35,6 +35,8 @@ def check(captures):
     fixed = sea / "baseline.bmp"
     assert fixed.read_bytes() == (sea / "baseline-repeat.bmp").read_bytes(), "Water capture is unstable at fixed phase"
     assert fixed.read_bytes() == (sea / "motion-100.bmp").read_bytes(), "Animation must begin at the baseline phase"
+    assert fixed.read_bytes() != (sea / "reflection-base-level.bmp").read_bytes()
+    assert (sea / "reflection-finer-mip.bmp").read_bytes() != (sea / "reflection-coarser-mip.bmp").read_bytes()
 
     upward = center_luma(fixed)
     downward = center_luma(sea / "legacy-water.bmp")
@@ -98,6 +100,7 @@ def main():
     env.pop("MERCATOR_REFERENCE_POINTS", None)
     env.pop("MERCATOR_RESTORE_STUDY", None)
     env.pop("MERCATOR_WAVE_CLOCK_STUDY", None)
+    env.pop("MERCATOR_WATER_REFLECTION_STUDY", None)
     env.pop("MERCATOR_WAVE_REFERENCE_CAMERA", None)
     with tempfile.TemporaryDirectory(prefix="water-surface-", dir=scratch) as tmp:
         destination = Path(tmp) / "renders"

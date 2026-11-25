@@ -44,9 +44,11 @@ GLint compile_shader(std::string_view source, GLenum type) {
 		notify_user_of_fatal_opengl_error("shader creation failed");
 	}
 
-	std::string s_source(source);
+	const auto version_end = source.starts_with("#version ") ? source.find('\n') : source.npos;
+	const std::string version(version_end == source.npos ? "#version 140\r\n" : source.substr(0, version_end + 1));
+	const std::string s_source(version_end == source.npos ? source : source.substr(version_end + 1));
 	GLchar const* texts[] = {
-		"#version 140\r\n",
+		version.c_str(),
 		"#extension GL_ARB_explicit_uniform_location : enable\r\n",
 		"#extension GL_ARB_explicit_attrib_location : enable\r\n",
 		"#extension GL_ARB_shader_subroutine : enable\r\n",

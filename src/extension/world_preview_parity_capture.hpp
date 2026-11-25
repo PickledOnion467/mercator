@@ -497,6 +497,8 @@ void capture_reference_views(Preview& view, imported_eu4 const& imported,
 		throw std::runtime_error("Reference capture failed");
 }
 
+enum class preview_water_study_mode { material, clock, reflection };
+
 // Map coordinates used in the matching Black Sea studies.
 constexpr std::array preview_water_study_sites{
 	std::pair{L"crimea-shore", glm::vec2(3366.f, 641.f)},
@@ -504,13 +506,21 @@ constexpr std::array preview_water_study_sites{
 };
 
 template<class Preview>
-void capture_water_study(Preview& view, std::filesystem::path const& directory, bool clock_study,
+void capture_water_study(Preview& view, std::filesystem::path const& directory, preview_water_study_mode mode,
 		std::optional<preview_reference_camera> calibrated) {
 	constexpr std::array names{
 		L"baseline", L"without-wave-first", L"without-wave-second", L"without-static-normal",
 		L"without-bed-colormap", L"without-cubemap", L"constant-fresnel", L"without-wave-diffuse",
 		L"without-specular", L"legacy-palette-blend", L"narrow-specular", L"steeper-fresnel",
 		L"without-waves", L"legacy-water"
+	};
+	struct variant {
+		wchar_t const* name;
+		int operation;
+		float reflection_anisotropy = 1.f, noise_anisotropy = 1.f;
+	};
+	constexpr std::array reflection_filters{
+		variant{L"reflection-base-level", 19}, variant{L"reflection-finer-mip", 20}, variant{L"reflection-coarser-mip", 21}
 	};
 	const auto& map = view.state.map_state.map_data;
 	const glm::vec2 size(float(map.size_x), float(map.size_y));
@@ -540,7 +550,7 @@ void capture_water_study(Preview& view, std::filesystem::path const& directory, 
 				<< '\t' << pose.x << '\t' << pose.y << '\t' << view.state.map_state.zoom << '\t' << view.width
 				<< '\t' << view.height << '\t' << view.wave_time << '\t' << view.water_clock_rate << '\t' << times.second << '\n';
 		};
-		if(clock_study) {
+		if(mode == preview_water_study_mode::clock) {
 			constexpr std::array rates{
 				std::pair{L"clock-legacy", preview_legacy_wave_clock_rate}, std::pair{L"clock-one-unit", 1.f},
 				std::pair{L"clock-one-and-half-units", 1.5f}
@@ -557,10 +567,58 @@ void capture_water_study(Preview& view, std::filesystem::path const& directory, 
 			view.water_clock_rate = live_rate;
 			return;
 		}
+		if(mode == preview_water_study_mode::reflection) {
+			constexpr std::array comparisons{
+				variant{L"baseline", 0}, variant{L"without-cubemap", 5},
+				reflection_filters[0], reflection_filters[1], reflection_filters[2],
+				variant{L"reflection-mirror-east", 22}, variant{L"reflection-mirror-north", 23},
+				variant{L"source-fresnel", 11}, variant{L"source-lighting", 14},
+				variant{L"reflection-anisotropy-four", 0, 4.f}, variant{L"noise-anisotropy-four", 0, 1.f, 4.f}
+			};
+			const bool anisotropic_filtering = GLEW_EXT_texture_filter_anisotropic || GLEW_ARB_texture_filter_anisotropic;
+			GLfloat max_anisotropy = 1.f;
+			if(anisotropic_filtering) glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &max_anisotropy);
+			const auto set_anisotropy = [](GLenum unit, GLenum target, GLuint texture, GLfloat amount) {
+				GLint prior_unit = 0;
+				glGetIntegerv(GL_ACTIVE_TEXTURE, &prior_unit);
+				glActiveTexture(unit);
+				glBindTexture(target, texture);
+				glTexParameterf(target, GL_TEXTURE_MAX_ANISOTROPY_EXT, amount);
+				glActiveTexture(GLenum(prior_unit));
+			};
+			for(unsigned frame = 0; frame < 6; ++frame) {
+				view.set_visual_time(std::chrono::milliseconds(800 + 234 * frame));
+				const auto suffix = L"-" + std::to_wstring(100 + frame);
+				for(auto const& sample : comparisons) {
+					if(std::max(sample.reflection_anisotropy, sample.noise_anisotropy) > max_anisotropy) continue;
+					view.water_study_operation = sample.operation;
+					if(sample.reflection_anisotropy > 1.f)
+						set_anisotropy(GL_TEXTURE14, GL_TEXTURE_CUBE_MAP, view.reflection, sample.reflection_anisotropy);
+					if(sample.noise_anisotropy > 1.f)
+						set_anisotropy(GL_TEXTURE12, GL_TEXTURE_2D, view.wave_noise, sample.noise_anisotropy);
+					const auto name_with_phase = sample.name + suffix;
+					capture(name_with_phase.c_str());
+					if(sample.reflection_anisotropy > 1.f) set_anisotropy(GL_TEXTURE14, GL_TEXTURE_CUBE_MAP, view.reflection, 1.f);
+					if(sample.noise_anisotropy > 1.f) set_anisotropy(GL_TEXTURE12, GL_TEXTURE_2D, view.wave_noise, 1.f);
+				}
+				view.water_study_operation = 0;
+				if(view.surface_program) {
+					view.draw(nullptr, preview_surface_probe::water_reflection);
+					view.capture(folder / (L"raw-reflection" + suffix + L".bmp"));
+					view.draw(nullptr, preview_surface_probe::water_reflection_lod);
+					view.capture(folder / (L"reflection-lod" + suffix + L".bmp"));
+				}
+			}
+			return;
+		}
 		view.set_visual_time(std::chrono::milliseconds(800));
 		for(size_t i = 0; i < names.size(); ++i) {
 			view.water_study_operation = int(i);
 			capture(names[i]);
+		}
+		for(auto const& sample : reflection_filters) {
+			view.water_study_operation = sample.operation;
+			capture(sample.name);
 		}
 		view.water_study_operation = 0;
 		capture(L"baseline-repeat");
@@ -701,7 +759,10 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 			const auto& map = view.state.map_state.map_data;
 			camera = read_preview_camera(values, {float(map.size_x), float(map.size_y)}, {float(view.width), float(view.height)});
 		}
-		capture_water_study(view, directory, GetEnvironmentVariableW(L"MERCATOR_WAVE_CLOCK_STUDY", nullptr, 0) > 1, camera);
+		auto mode = preview_water_study_mode::material;
+		if(GetEnvironmentVariableW(L"MERCATOR_WAVE_CLOCK_STUDY", nullptr, 0) > 1) mode = preview_water_study_mode::clock;
+		if(GetEnvironmentVariableW(L"MERCATOR_WATER_REFLECTION_STUDY", nullptr, 0) > 1) mode = preview_water_study_mode::reflection;
+		capture_water_study(view, directory, mode, camera);
 		return;
 	}
 	if(view.surface_program) {

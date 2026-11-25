@@ -23,7 +23,7 @@ class preview_water_capture {
 	size_t camera_index = 0;
 	unsigned sample = 0;
 	size_t multi_step_pixels = 0;
-	float prior_wave_time = 0.f;
+	float prior_wave_time = 0.f, reflection_mip_limit = 0.f;
 	int half_width = 0, half_height = 0;
 	glm::vec2 position{};
 	real_clock::time_point start{}, deadline{};
@@ -36,7 +36,7 @@ public:
 		if(!manifest) throw std::runtime_error("Cannot open water capture manifest");
 		manifest.imbue(std::locale::classic());
 		manifest << "view\tframe\toriginal_province\tu\tv\tzoom\tviewport_width\tviewport_height\troi_width\troi_height\telapsed_ms"
-			"\twave_seconds\tclock_units_per_second\tchanged_pixels\tchanged_2plus\tmean_abs_rgb\tmax_abs_rgb\tcpu_draw_ms\tswap_ms\n";
+			"\twave_seconds\tclock_units_per_second\treflection_max_lod\tchanged_pixels\tchanged_2plus\tmean_abs_rgb\tmax_abs_rgb\tcpu_draw_ms\tswap_ms\n";
 	}
 
 	template<class Preview>
@@ -131,6 +131,11 @@ public:
 				glGetIntegerv(input.binding, &bound);
 				if(!input.handle || unit != input.slot || GLuint(bound) != input.handle)
 					throw std::runtime_error(std::string("Water texture binding mismatch: ") + input.uniform);
+				if(input.binding == GL_TEXTURE_BINDING_CUBE_MAP) {
+					glGetTexParameterfv(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAX_LOD, &reflection_mip_limit);
+					if(view.water.reflection_mip_limit && reflection_mip_limit != view.close_reflection_mip_limit(camera.zoom))
+						throw std::runtime_error("Water reflection sampler did not use the selected mip limit");
+				}
 			}
 			glActiveTexture(GLenum(old_slot));
 		}
@@ -160,7 +165,7 @@ public:
 			<< position.x << '\t' << position.y << '\t' << camera.zoom << '\t' << view.width << '\t' << view.height << '\t'
 			<< 2 * half_width << '\t' << 2 * half_height << '\t'
 			<< std::chrono::duration<double, std::milli>(now - start).count() << '\t' << view.wave_time << '\t'
-			<< view.water_clock_rate << '\t' << changed << '\t' << changed_2plus << '\t' << double(absolute) / (3 * (pixels.size() / 4))
+			<< view.water_clock_rate << '\t' << reflection_mip_limit << '\t' << changed << '\t' << changed_2plus << '\t' << double(absolute) / (3 * (pixels.size() / 4))
 			<< '\t' << peak << '\t' << cpu_draw << '\t' << swap << '\n';
 		if(!manifest) throw std::runtime_error("Cannot write water capture metrics");
 		multi_step_pixels += changed_2plus;
