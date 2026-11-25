@@ -11,7 +11,7 @@ class preview_water_capture {
 		int row_offset = 0;
 	};
 	static constexpr std::array cameras{
-		camera{L"pacific-mid", 1675, 6.f}, camera{L"pacific-close", 1675, 18.f},
+		camera{L"pacific-mid", 1675, 6.f}, camera{L"pacific-max", 1675, preview_camera::closest_zoom},
 		camera{L"atlantic", 1567, 12.f}, camera{L"mediterranean", 1300, 8.f},
 		camera{L"lake-superior", 1663, 22.f, -9}
 	};

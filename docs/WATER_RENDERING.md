@@ -18,6 +18,8 @@ The original `gfx/FX/pdxwater.shader` describes an RGB noise function with two s
 
 `world_preview_win.cpp` uses a monotonic steady-clock epoch for wave time. Calendar speed and terrain-mode blending are separate. When a modal event delays drawing, the visual clock catches up from the elapsed timestamp. Static diagnostic map modes intentionally use unanimated data colors.
 
-An aligned Caribbean sample measured 27.2 luma levels of near-to-far contrast in the native lobby and 8.2 in the current Mercator scene. The installed water colormap sampled by Mercator carries 20.2 levels across the same screen bands. [Surface diagnostics](SURFACE_DIAGNOSTICS.md).
+An aligned Caribbean sample measured 27.2 luma levels of near-to-far contrast in the native lobby and 8.2 in the earlier Mercator scene. The installed water colormap sampled by Mercator carries 20.2 levels across the same screen bands. [Surface diagnostics](SURFACE_DIAGNOSTICS.md).
 
 See [live validation](WATER_ANIMATION_VALIDATION.md) and [texture formats](TEXTURE_FORMATS.md).
+
+[Close-zoom water surface measurements](WATER_SURFACE.md) cover the corrected sky lookup and near-camera composition.

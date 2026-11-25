@@ -446,11 +446,75 @@ void capture_reference_views(Preview& view, imported_eu4 const& imported,
 }
 
 template<class Preview>
+void capture_water_study(Preview& view, std::filesystem::path const& directory) {
+	constexpr std::array names{
+		L"baseline", L"without-wave-first", L"without-wave-second", L"without-static-normal",
+		L"without-bed-colormap", L"without-cubemap", L"constant-fresnel", L"without-wave-diffuse",
+		L"without-specular", L"legacy-palette-blend", L"narrow-specular", L"steeper-fresnel",
+		L"without-waves", L"legacy-water"
+	};
+	const auto& map = view.state.map_state.map_data;
+	const glm::vec2 size(float(map.size_x), float(map.size_y));
+	// Historical map coordinates for the separate shore and offshore samples.
+	const std::array sites{
+		std::pair{L"crimea-shore", glm::vec2(3366.f, 641.f)},
+		std::pair{L"black-sea", glm::vec2(3390.f, 674.f)}
+	};
+	view.state.map_state.zoom = preview_camera::closest_zoom;
+	view.selected = 0;
+	view.captions = view.sites = view.markers = false;
+	view.show_rivers = view.outlines = false;
+	view.terrain = false;
+	view.terrain_mix = 0.f;
+	view.clock.pause(true);
+	if(!view.wave_noise || !view.wave_normal || !view.reflection || !view.relief.depth_texture())
+		throw std::runtime_error("Water study requires the installed wave, reflection and depth assets");
+	std::ofstream manifest(directory / "water-study.tsv");
+	manifest.imbue(std::locale::classic());
+	manifest << "view\toperation\tu\tv\tzoom\twidth\theight\twave_seconds\tgpu_ms\n";
+	const preview_frame_timer timer;
+	for(const auto& [name, center] : sites) {
+		view.pin_anchor(center / size, {view.width * .5f, view.height * .5f});
+		const auto pose = view.state.map_state.pos;
+		const auto folder = directory / name;
+		std::filesystem::create_directories(folder);
+		const auto capture = [&](wchar_t const* operation) {
+			const auto times = timer.measure(view);
+			view.capture(folder / (std::wstring(operation) + L".bmp"));
+			manifest << simple_fs::native_to_utf8(name) << '\t' << simple_fs::native_to_utf8(operation)
+				<< '\t' << pose.x << '\t' << pose.y << '\t' << view.state.map_state.zoom << '\t' << view.width
+				<< '\t' << view.height << '\t' << view.wave_time << '\t' << times.second << '\n';
+		};
+		view.set_visual_time(std::chrono::milliseconds(800));
+		for(size_t i = 0; i < names.size(); ++i) {
+			view.water_study_operation = int(i);
+			capture(names[i]);
+		}
+		view.water_study_operation = 0;
+		capture(L"baseline-repeat");
+		for(unsigned frame = 0; frame < 15; ++frame) {
+			view.set_visual_time(std::chrono::milliseconds(800 + 160 * frame));
+			const auto number = std::to_wstring(frame + 100);
+			view.water_study_operation = 0;
+			capture((L"motion-" + number).c_str());
+			view.water_study_operation = 13;
+			capture((L"legacy-motion-" + number).c_str());
+		}
+		view.water_study_operation = 0;
+	}
+	if(!manifest || glGetError() != GL_NO_ERROR) throw std::runtime_error("Water study capture failed");
+}
+
+template<class Preview>
 void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesystem::path const& directory,
 		std::chrono::steady_clock::duration import_time, std::chrono::steady_clock::duration init_time) {
 	parity_framebuffer target_buffer;
 	if(const auto size = parity_capture_size()) target_buffer.resize(view, *size);
 	std::filesystem::create_directories(directory);
+	if(view.study_water) {
+		capture_water_study(view, directory);
+		return;
+	}
 	wchar_t* input = nullptr;
 	size_t path_size = 0;
 	if(_wdupenv_s(&input, &path_size, L"MERCATOR_REFERENCE_POINTS") == 0 && input) {

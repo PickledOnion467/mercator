@@ -67,9 +67,7 @@ vec3 surface_probe_color(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 		vec3 eye = normalize(view_direction);
 		if(surface_probe == 15) return vec3(scene_highlight(normal, eye, 12.0) * .058 * water_detail());
 		if(!reflect_water) return unavailable;
-		vec3 mirror = reflect(-eye, normal);
-		mirror.y = -mirror.y;
-		return texture(water_reflections, mirror).rgb;
+		return water_reflection(eye, normal);
 	}
 	case 7: case 8: {
 		if(!sea) return vec3(0.0);

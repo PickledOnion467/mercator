@@ -80,11 +80,18 @@ uniform bool water_surface;
 uniform float coast_height;
 uniform float snow_height_scale;
 uniform float wave_time;
+#ifdef MERCATOR_WATER_STUDY
+// Individual substitutions for a fixed-camera capture of the real material.
+uniform int water_study;
+#endif
 uniform sampler2D world_normal;
 uniform bool world_light;
 uniform bool political_surface;
 uniform vec3 water_tint;
-uniform float water_shade;
+uniform float water_weight;
+#ifdef MERCATOR_WATER_STUDY
+uniform float study_legacy_water_weight;
+#endif
 uniform float terrain_mix;
 uniform float texels_per_pixel;
 uniform float contour_mix;
@@ -126,6 +133,11 @@ vec3 water_wave_normal(vec2 uv, vec2 dx, vec2 dy) {
 	vec3 second = textureGrad(wave_noise, tile * 1.3 - wave_time * vec2(.168, .042),
 		dx_tile * 1.3, dy_tile * 1.3).rgb;
 	vec2 base = textureGrad(waves, tile, dx_tile, dy_tile).rg * 2.0 - 1.0;
+#ifdef MERCATOR_WATER_STUDY
+	if(water_study == 1 || water_study == 12) first = vec3(.5);
+	if(water_study == 2 || water_study == 12) second = vec3(.5);
+	if(water_study == 3 || water_study == 12) base = vec2(0.0);
+#endif
 	vec3 wave = first + second - vec3(1.0);
 	return normalize(vec3(wave.x + base.x * .12, 1.5 + wave.z, wave.y + base.y * .12));
 }
@@ -143,6 +155,15 @@ vec2 water_screen_uv() {
 	return (gl_FragCoord.xy - vec2(0.0, water_viewport_bottom)) * inv_water_viewport;
 }
 #endif
+
+vec3 water_reflection(vec3 eye, vec3 normal) {
+	// The uploaded DDS +Y face is the sky in our Y-up water lighting basis.
+	vec3 ray = reflect(-eye, normal);
+#ifdef MERCATOR_WATER_STUDY
+	if(water_study == 13) ray.y = -ray.y;
+#endif
+	return texture(water_reflections, ray).rgb;
+}
 
 vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 	vec3 normal = water_wave_normal(uv, dx, dy);
@@ -167,17 +188,29 @@ vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 	}
 #endif
 
-	// The stock cubemap's vertical direction is reversed relative to this normal basis.
 	vec3 eye = normalize(view_direction);
 	float incidence = clamp(dot(eye, normal), 0.0, 1.0);
 	float fresnel = .24 + .52 * pow(1.0 - incidence, 4.0);
-	vec3 mirror = reflect(-eye, normal);
-	mirror.y = -mirror.y;
-	vec3 reflected = reflect_water ? texture(water_reflections, mirror).rgb : refraction;
+	vec3 reflected = reflect_water ? water_reflection(eye, normal) : refraction;
+#ifdef MERCATOR_WATER_STUDY
+	if(water_study == 4) {
+		refraction = geographic;
+		if(!reflect_water) reflected = refraction;
+	}
+	if(water_study == 5) reflected = refraction;
+	if(water_study == 6) fresnel = .24;
+	if(water_study == 11) fresnel = .25 + .75 * pow(1.0 - .5 * incidence, 10.0);
+#endif
 	vec3 surface = mix(refraction, reflected, fresnel);
 	float diffuse = dot(normal, scene_sun) - scene_sun.y;
 	float sun = scene_highlight(normal, eye, 12.0);
 	float detail = water_detail();
+#ifdef MERCATOR_WATER_STUDY
+	if(water_study == 7) diffuse = 0.0;
+	if(water_study == 8) sun = 0.0;
+	if(water_study == 10) return surface * seasonal_light(uv.y) * (1.0 + diffuse * .32 * detail)
+		+ min(1.0, 3.0 * scene_highlight(normal, eye, float(size.x) * .9));
+#endif
 	return surface * seasonal_light(uv.y) * (1.0 + diffuse * .32 * detail) + sun * .058 * detail;
 }
 
@@ -241,11 +274,11 @@ vec3 color_of(int id, vec4 palette_color, terrain_surface land, vec3 water, mat2
 	if(id == 0) return color;
 	if(is_water(id)) {
 		vec3 tint = water_tint / vec3(44.0 / 255.0, 83.0 / 255.0, 113.0 / 255.0);
-		float weight = water_surface ? mix(.89, 1.0, terrain_mix) : terrain_mix;
-#ifdef MERCATOR_WATER_REFRACTION
-		if(refract_water && water_surface) weight = 1.0;
+		float material_weight = water_weight;
+#ifdef MERCATOR_WATER_STUDY
+		if(water_study == 9 || water_study == 13) material_weight = study_legacy_water_weight;
 #endif
-		color = clamp(mix(color, water, weight * water_shade) * tint, 0.0, 1.0);
+		color = clamp(mix(color, water, material_weight) * tint, 0.0, 1.0);
 	} else {
 		vec3 lit_terrain = min(land.diffuse.rgb * lighting[1], 1.0);
 		if(political_surface)

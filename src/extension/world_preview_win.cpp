@@ -135,7 +135,7 @@ bool load_fixture(sys::state& state, void* context) {
 
 struct water_style {
 	glm::vec3 color{44.f / 255.f, 83.f / 255.f, 113.f / 255.f};
-	float shade = .72f;
+	std::optional<float> shade;
 };
 water_style preview_water_style() {
 	water_style style;
@@ -230,6 +230,8 @@ struct preview {
 	float wave_time = 0.f;
 	bool show_rivers = true, animate_water = true, use_water_refraction = false;
 	preview_water_refraction refraction;
+	bool study_water = false;
+	int water_study_operation = 0;
 	preview_map_mode map_mode = preview_map_mode::political;
 	bool diagnostic_mode() const { return unsigned(map_mode) >= 2; }
 	bool terrain_available() const { return map_layers[0] && map_layers[1]; }
@@ -783,6 +785,7 @@ struct preview {
 		glDisable(GL_FRAMEBUFFER_SRGB);
 		program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + preview_relief_vertex,
 			std::string(use_water_refraction ? "#define MERCATOR_WATER_REFRACTION\n" : "") +
+			(study_water ? "#define MERCATOR_WATER_STUDY\n" : "") +
 			preview_lighting_glsl + preview_terrain_glsl + preview_season_glsl + preview_contours_glsl + preview_map_fragment);
 		lighting.bind(program);
 		configure_preview_season_samplers(program);
@@ -1119,7 +1122,14 @@ struct preview {
 		glUniform1i(glGetUniformLocation(active_program, "border_material_enabled"), border_material != 0);
 		const auto water_color = diagnostic_mode() ? water_style{}.color : water.color;
 		glUniform3fv(glGetUniformLocation(active_program, "water_tint"), 1, &water_color.x);
-		glUniform1f(glGetUniformLocation(active_program, "water_shade"), water.shade);
+		const float material_weight = water_surface
+			? (use_refraction ? 1.f : glm::mix(.89f, 1.f, terrain_mix)) : terrain_mix;
+		const float legacy_water_weight = material_weight * water.shade.value_or(.72f);
+		// Keep the overview blend. At close range the palette otherwise mutes moving surface detail.
+		const float local_detail = water_surface && !water.shade ? glm::smoothstep(8.f, 26.f, camera.zoom) : 0.f;
+		glUniform1f(glGetUniformLocation(active_program, "water_weight"), glm::mix(legacy_water_weight, 1.f, local_detail));
+		if(study_water && !probing)
+			glUniform1f(glGetUniformLocation(active_program, "study_legacy_water_weight"), legacy_water_weight);
 		glUniform1i(glGetUniformLocation(active_program, "first_water"), first_water);
 		glActiveTexture(GL_TEXTURE10);
 		glBindTexture(GL_TEXTURE_2D, relief.depth_texture());
@@ -1145,6 +1155,8 @@ struct preview {
 		}
 		glUniform1f(glGetUniformLocation(active_program, "coast_height"), float(relief.coast_height()));
 		glUniform1f(glGetUniformLocation(active_program, "wave_time"), wave_time);
+		if(study_water && !probing)
+			glUniform1i(glGetUniformLocation(active_program, "water_study"), water_study_operation);
 		const auto date = state.current_date.to_ymd(state.start_date);
 		const auto& seasons = data.catalog.seasons;
 		const bool seasonal = show_seasons && !diagnostic_mode() && seasons.loaded;
@@ -1615,6 +1627,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		wchar_t refraction_setting[2]{};
 		view.use_water_refraction = GetEnvironmentVariableW(L"MERCATOR_WATER_REFRACTION", refraction_setting, 2) == 1 &&
 			refraction_setting[0] == L'1';
+		view.study_water = parity && GetEnvironmentVariableW(L"MERCATOR_WATER_STUDY", nullptr, 0) > 1;
 		if(eu4 && !verify) view.water = preview_water_style();
 		wchar_t* configured_data = nullptr;
 		size_t configured_size = 0;
