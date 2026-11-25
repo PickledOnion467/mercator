@@ -518,6 +518,7 @@ void capture_water_study(Preview& view, std::filesystem::path const& directory, 
 		wchar_t const* name;
 		int operation;
 		float reflection_anisotropy = 1.f, noise_anisotropy = 1.f;
+		bool seamless_edges = false;
 	};
 	constexpr std::array reflection_filters{
 		variant{L"reflection-base-level", 19}, variant{L"reflection-finer-mip", 20}, variant{L"reflection-coarser-mip", 21}
@@ -573,6 +574,7 @@ void capture_water_study(Preview& view, std::filesystem::path const& directory, 
 				reflection_filters[0], reflection_filters[1], reflection_filters[2],
 				variant{L"reflection-mirror-east", 22}, variant{L"reflection-mirror-north", 23},
 				variant{L"source-fresnel", 11}, variant{L"source-lighting", 14},
+				variant{L"reflection-seamless", 0, 1.f, 1.f, true},
 				variant{L"reflection-anisotropy-four", 0, 4.f}, variant{L"noise-anisotropy-four", 0, 1.f, 4.f}
 			};
 			const bool anisotropic_filtering = GLEW_EXT_texture_filter_anisotropic || GLEW_ARB_texture_filter_anisotropic;
@@ -597,7 +599,9 @@ void capture_water_study(Preview& view, std::filesystem::path const& directory, 
 					if(sample.noise_anisotropy > 1.f)
 						set_anisotropy(GL_TEXTURE12, GL_TEXTURE_2D, view.wave_noise, sample.noise_anisotropy);
 					const auto name_with_phase = sample.name + suffix;
+					if(sample.seamless_edges) glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
 					capture(name_with_phase.c_str());
+					if(sample.seamless_edges && !view.seamless_water_reflections) glDisable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
 					if(sample.reflection_anisotropy > 1.f) set_anisotropy(GL_TEXTURE14, GL_TEXTURE_CUBE_MAP, view.reflection, 1.f);
 					if(sample.noise_anisotropy > 1.f) set_anisotropy(GL_TEXTURE12, GL_TEXTURE_2D, view.wave_noise, 1.f);
 				}

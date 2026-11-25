@@ -132,6 +132,8 @@ public:
 				if(!input.handle || unit != input.slot || GLuint(bound) != input.handle)
 					throw std::runtime_error(std::string("Water texture binding mismatch: ") + input.uniform);
 				if(input.binding == GL_TEXTURE_BINDING_CUBE_MAP) {
+					if(bool(glIsEnabled(GL_TEXTURE_CUBE_MAP_SEAMLESS)) != view.seamless_water_reflections)
+						throw std::runtime_error("Water reflection sampler used the wrong cube edge filtering");
 					glGetTexParameterfv(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAX_LOD, &reflection_mip_limit);
 					if(view.water.reflection_mip_limit && reflection_mip_limit != view.close_reflection_mip_limit(camera.zoom))
 						throw std::runtime_error("Water reflection sampler did not use the selected mip limit");

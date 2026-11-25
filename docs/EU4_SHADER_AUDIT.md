@@ -78,3 +78,5 @@ The proof uses stock map dimensions, logical padding of 1 and loose GLSL uniform
 Both installed scene restore variants also compile and link through the probe. The integrated preview has an independent opt-in scene restore pass with measured coastal tradeoffs. [Scene restore experiments](SCENE_RESTORE.md).
 
 The installed sea and lake functions also matched Mercator's source-driven wave normal in a floating-point readback with the same sampler and input phase. The test checks three patch footprints at four phases and uses an unscaled-clock control. [Water normal and clock verification](WATER_WAVE_TIMING.md).
+
+The standalone probe now compares D3D9 and OpenGL cubemap sampling on identical uploaded blocks, mip levels and sample rays. [Cross-API cubemap sampling](WATER_CUBEMAP_API.md).

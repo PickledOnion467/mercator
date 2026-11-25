@@ -29,3 +29,5 @@ To repeat the comparison, set `MERCATOR_WATER_REFLECTION_STUDY=1`, `MERCATOR_SUR
 Median synchronized GPU draw time on Radeon RX 9070 GRE was 0.474 ms for ordinary automatic filtering and 0.466 ms when the diagnostic sampled level zero. The experimental refraction and scene restore path measured 1.015 and 1.011 ms. These are six-phase GPU draw medians from a local capture session.
 
 The Release build passed all eight vanilla GPU tests and five data tests. The paused runtime captured 15 animated frames at each of five cameras. Its sampler readback reported LOD limits of 10 at zooms 6 and 8, about 8.74 at zoom 12, about 1.26 at zoom 22, and 0 at zoom 45 with the base-level option enabled. The 28 views at zoom 8 or lower produced identical framebuffers with the limit enabled. All 38 default reference framebuffers matched the preceding checkpoint.
+
+The follow-up D3D9 and OpenGL replay verified the cube face order and identified a smaller seam-filter mismatch in the vanilla preview. [Cross-API cubemap sampling](WATER_CUBEMAP_API.md).

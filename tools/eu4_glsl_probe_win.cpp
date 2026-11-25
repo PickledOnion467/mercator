@@ -124,6 +124,8 @@ void probe_water_waves(GLuint program, char const* path) {
     }
 }
 
+#include "eu4_cube_sampling_probe.hpp"
+
 int main(int argc, char** argv) {
     HWND window = CreateWindowExW(0, L"STATIC", L"Local OpenGL shader compile probe",
         WS_POPUP | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, 0, 0, 32, 32, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
@@ -151,6 +153,11 @@ int main(int argc, char** argv) {
         wglDeleteContext(context);
         context = core;
         std::cout << "Renderer " << glGetString(GL_RENDERER) << ", OpenGL " << glGetString(GL_VERSION) << '\n';
+        if (argc > 1 && std::string_view(argv[1]) == "cube-api") {
+            if (argc != 4) throw std::runtime_error("cube-api requires a cubemap DDS and RAY1 fixture");
+            cube_probe::run(window, argv[2], argv[3]);
+            return 0;
+        }
         const std::string input((std::istreambuf_iterator<char>(std::cin)), std::istreambuf_iterator<char>());
         const bool pair = argc > 1 && std::string_view(argv[1]) == "pair";
         constexpr std::string_view delimiter = "\n@@MERCATOR_FRAGMENT@@\n";

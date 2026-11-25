@@ -233,6 +233,7 @@ struct preview {
 	bool show_seasons = true, show_snow = true, show_season_light = true;
 	GLuint wave_normal = 0, wave_noise = 0, reflection = 0, tree_tint = 0, tree_season = 0;
 	GLint reflection_last_mip = 0;
+	bool seamless_water_reflections = false;
 	std::optional<float> bound_reflection_mip_limit;
 	float close_reflection_mip_limit(float zoom) const {
 		const float authored_last = float(reflection_last_mip);
@@ -885,7 +886,9 @@ struct preview {
 			reflection = load_preview_dds(data.catalog.asset(L"map/terrain/reflection.dds"), cube_width, cube_height,
 				ogl::SOIL_FLAG_DDS_CUBEMAP);
 			if(reflection) {
-				glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
+				// The vanilla Direct3D 9 sampler filters within a cubemap face.
+				if(seamless_water_reflections) glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
+				else glDisable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
 				glGetTexParameteriv(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAX_LEVEL, &reflection_last_mip);
 			}
 			if(wave_noise) {
@@ -1709,6 +1712,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		wchar_t river_setting[2]{};
 		view.use_river_material = eu4 && !modded && GetEnvironmentVariableW(L"MERCATOR_RIVER_MATERIAL", river_setting, 2) == 1 &&
 			river_setting[0] == L'1';
+		view.seamless_water_reflections = modded;
 		if(modded) view.water_clock_rate = preview_legacy_wave_clock_rate;
 		view.study_water = parity && (GetEnvironmentVariableW(L"MERCATOR_WATER_STUDY", nullptr, 0) > 1 ||
 			GetEnvironmentVariableW(L"MERCATOR_WAVE_CLOCK_STUDY", nullptr, 0) > 1 ||
