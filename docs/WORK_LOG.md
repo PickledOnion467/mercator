@@ -81,3 +81,8 @@
 
 - Used import tracing and an independent raster count to locate the alternate-size crash at the 28,000-entry generated adjacency table. Retained the full SDK graph and verified Elder Scrolls Universalis with 30,065 pairs.
 - Shared the layer-ordered entity and mesh resolver, followed the bitmap font's declared page, and added graphical probes for terrain, water, labels and site meshes. Tested both installed total conversions and added a procedural two-layer CTest regression. [Graphical mod compatibility](GRAPHICAL_MOD_COMPATIBILITY.md).
+
+## Landmark-fitted native references
+
+- Added an optional capture path that fits Mercator's existing camera projections to native screenshot landmarks and reports the residual for each point.
+- Compared actual Caribbean and East Asian political views at 3440×1440 and recorded a closer native Mediterranean menu terrain view. The comparison exposes coastal lighting, outline and typography differences independently of the observed low-zoom framing. [Native reference comparisons](NATIVE_REFERENCE_COMPARISONS.md).

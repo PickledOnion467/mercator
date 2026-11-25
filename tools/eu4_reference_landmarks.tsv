@@ -1,0 +1,23 @@
+view	landmark	map_x	map_y	screen_x	screen_y
+# 11 November 1444 political lobby. Original window 3440 x 1440.
+# Correspondences are centroids of visible island silhouettes. See docs/NATIVE_REFERENCE_COMPARISONS.md.
+caribbean	cuba	1573.14	828.1	758.16	631.9
+caribbean	hispaniola	1693.86	873.14	830.71	657.85
+caribbean	jamaica	1598.98	885.74	772.45	665.9
+caribbean	puerto-rico	1767.65	884.38	872.89	665.22
+east-asia	hainan	4518.77	1088.38	2477	784.24
+east-asia	taiwan	4693.81	1011.8	2579.28	741.22
+east-asia	kyushu	4848.49	859.47	2669.65	647.74
+intercontinental	cuba	1573.14	828.1	758.16	631.9
+intercontinental	hispaniola	1693.86	873.14	830.71	657.85
+intercontinental	jamaica	1598.98	885.74	772.45	665.9
+intercontinental	puerto-rico	1767.65	884.38	872.89	665.22
+intercontinental	hainan	4518.77	1088.38	2477	784.24
+intercontinental	taiwan	4693.81	1011.8	2579.28	741.22
+intercontinental	kyushu	4848.49	859.47	2669.65	647.74
+# Existing native 3440 x 1440 main-menu terrain screenshot. A scenario date is unavailable.
+menu-mediterranean	corsica	2948.03	682.85	1705.21	969.8
+menu-mediterranean	sardinia	2946.71	721.66	1708.82	1062.86
+menu-mediterranean	sicily	3026.43	768.38	1893.64	1150.76
+menu-mediterranean	crete	3192.98	811.52	2276.29	1214.27
+menu-mediterranean	cyprus	3323.94	815.21	2568.52	1195.29

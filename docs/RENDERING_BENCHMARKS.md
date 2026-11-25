@@ -199,3 +199,7 @@ Release MSVC on AMD Radeon RX 9070 GRE. The untouched stock world produced 38 by
 | Elder Scrolls Universalis | 3581 ms | 241.9 MiB | 0.038 ms | 0.101 ms |
 
 The mod water times average six warmed draws at a fixed open-water camera in the 1100×590 hidden preview. These small regional draws exclude framebuffer readback and presentation. Mod sizes and graphics inputs differ. [Graphical mod compatibility](GRAPHICAL_MOD_COMPATIBILITY.md).
+
+## Landmark-fitted captures
+
+The optional reference mode renders 3440×1440 frames on the AMD Radeon RX 9070 GRE. The fixed Caribbean view measured 1.744 ms in political mode and 2.186 ms in terrain mode on the GPU. The closer Mediterranean camera measured 0.838 and 1.705 ms. These are six-draw means, without readback or desktop presentation. A separate ordinary 1920×1080 run reproduced all 38 images from `8b40581` byte for byte. Median ordinary political and terrain GPU time was 0.345 and 0.356 ms, compared with 0.321 and 0.355 ms at the previous checkpoint. Startup to ready was 2090 ms and peak process working set was 241.6 MiB. [Native reference comparisons](NATIVE_REFERENCE_COMPARISONS.md).

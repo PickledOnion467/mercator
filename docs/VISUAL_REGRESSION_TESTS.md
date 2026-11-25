@@ -40,7 +40,7 @@ For paired Mercator runs, use the same resolution, manifest rows, driver and gam
 
 Each capture also records country-label count and build time in `captures.tsv`. The accepted country tags, label size, total turn, glyph count and screen bounds appear in `labels.tsv`. The synthetic GPU test exercises bent territories, disconnected islands and the wrapped route. The installed GPU test checks the France framebuffer and fixed-camera reuse, then checks land containment and collision for 18 historical countries across up to five zoom levels. [Country label rendering](COUNTRY_LABEL_RENDERING.md).
 
-The live vanilla inspection and the local menu screenshots provide qualitative references in [the comparison matrix](MAP_PARITY.md). No matched vanilla screenshot set was available.
+The live vanilla inspection and the local menu screenshots provide qualitative references in [the comparison matrix](MAP_PARITY.md). The landmark-fitted Caribbean and East Asia comparisons now use the same 3440×1440 image dimensions and the 11 November 1444 political scenario. The optional reference dataset records residuals and includes an unmatched-date Mediterranean menu terrain capture at a closer scale. [Native reference comparisons](NATIVE_REFERENCE_COMPARISONS.md).
 
 ## Pinned SDK tests in the Visual Studio build
 

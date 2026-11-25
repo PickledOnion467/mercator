@@ -2,6 +2,10 @@
 
 This is a comparison of the 11 November 1444 Windows world preview against locally installed EU4 v1.37.5.0 Inca (491d). Mercator uses the pinned SDK (`cfcdf6b`) and the original 5632×2048 map. The reference inspection used the live vanilla political lobby and two existing menu terrain screenshots. The live window was 3440×1440. Camera, graphics settings and UI could not be matched to the 1100×590 Mercator framebuffer. Both shared reference images returned Content Unavailable. The Mercator before and after views use identical camera anchors, zoom and output dimensions.
 
+## Landmark-fitted native references
+
+Mercator now fits its camera to points from actual 3440×1440 native screenshots. The live 1444 lobby comparison aligned the Caribbean and East Asia at 0.81 and 1.66 pixels RMS. It confirmed stronger native shallow-water highlights and finer native political outlines at this scale. The closer main-menu Mediterranean terrain reference has 30.40 pixels RMS and an unknown native scenario date. [Native reference comparisons](NATIVE_REFERENCE_COMPARISONS.md).
+
 ## View matrix
 
 Each row has before and after captures in both modes. The vanilla column describes the evidence available for that specific region. Relative scale, brightness and projection remain qualitative.

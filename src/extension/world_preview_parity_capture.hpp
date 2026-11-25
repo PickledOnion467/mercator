@@ -1,4 +1,7 @@
 #pragma once
+#ifdef MERCATOR_EU4_PREVIEW
+#include "world_preview_reference.hpp"
+#endif
 
 namespace extension {
 namespace {
@@ -227,11 +230,71 @@ void capture_mod_graphics(Preview& view, imported_eu4 const& imported, std::file
 }
 
 template<class Preview>
+void capture_reference_views(Preview& view, std::filesystem::path const& input, std::filesystem::path const& directory) {
+	std::ifstream points(input);
+	const auto& raster = view.state.map_state.map_data;
+	const glm::vec2 size(float(raster.size_x), float(raster.size_y)), viewport(float(view.width), float(view.height));
+	const auto views = read_preview_reference(points, size, viewport);
+	std::ofstream cameras(directory / "reference-cameras.tsv"), residuals(directory / "reference-landmarks.tsv");
+	cameras.imbue(std::locale::classic());
+	residuals.imbue(std::locale::classic());
+	cameras << "view\tmap_mode\tscenario_date\twidth\theight\tprojection\tcenter_x\tcenter_y\tzoom\tpitch_degrees\teye_height\tlandmark_count\trms_px\tmax_px\tlabels\tcpu_submit_ms\tgpu_ms\n";
+	residuals << "view\tlandmark\tmap_x\tmap_y\treference_x\treference_y\tmercator_x\tmercator_y\terror_px\n";
+	view.markers = false;
+	view.sites = true;
+	const auto height = [&](float zoom, glm::dvec2 point) {
+		const float weight = view.terrain_amount_at(zoom);
+		return weight > 0.f ? weight * view.relief.at(float(point.x / size.x), float(point.y / size.y)) : 0.f;
+	};
+	const auto peak = [&](float zoom) { return view.terrain_amount_at(zoom) * view.relief.peak(); };
+	const preview_frame_timer timer;
+	for(auto const& reference : views) {
+		const auto fit = fit_preview_reference(view.camera_settings, size, viewport, view.fit_zoom(), reference.landmarks, height, peak);
+		view.perspective_view = fit.perspective;
+		view.state.map_state.pos = fit.center;
+		view.state.map_state.zoom = fit.zoom;
+		const auto pose = view.camera_pose();
+		double max_error = 0.;
+		for(auto const& point : reference.landmarks) {
+			const auto projected = project_preview_reference(pose, fit, point.map, height);
+			const auto error = glm::distance(glm::dvec2(projected), point.pixel);
+			max_error = std::max(max_error, error);
+			residuals << reference.name << '\t' << point.name << '\t' << point.map.x << '\t' << point.map.y
+				<< '\t' << point.pixel.x << '\t' << point.pixel.y << '\t' << projected.x << '\t' << projected.y << '\t' << error << '\n';
+		}
+		const auto rms = std::sqrt(fit.squared_error / double(reference.landmarks.size()));
+		for(bool terrain : {false, true}) {
+			const auto mode = terrain ? "terrain" : "political";
+			view.terrain = terrain;
+			view.terrain_mix = terrain ? 1.f : 0.f;
+			view.captions = !terrain && view.captions_loaded && fit.zoom < 8.f;
+			const auto [submit, gpu] = timer.measure(view);
+			const auto name = reference.name + "-" + mode + ".bmp";
+			view.capture(directory / simple_fs::utf8_to_native(name));
+			cameras << reference.name << '\t' << mode << "\t1444-11-11\t" << view.width << '\t' << view.height
+				<< '\t' << (fit.perspective ? "perspective" : "overhead") << '\t' << fit.center.x << '\t' << fit.center.y
+				<< '\t' << fit.zoom << '\t' << std::asin(pose.sine) * 57.2957795f << '\t' << pose.eye().z << '\t' << reference.landmarks.size()
+				<< '\t' << rms << '\t' << max_error << '\t' << view.labels.records().size() * size_t(view.captions) << '\t' << submit << '\t' << gpu << '\n';
+		}
+	}
+	if(!cameras || !residuals || glGetError() != GL_NO_ERROR) throw std::runtime_error("Reference capture failed");
+}
+
+template<class Preview>
 void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesystem::path const& directory,
 		std::chrono::steady_clock::duration import_time, std::chrono::steady_clock::duration init_time) {
 	parity_framebuffer target_buffer;
 	if(const auto size = parity_capture_size()) target_buffer.resize(view, *size);
 	std::filesystem::create_directories(directory);
+	wchar_t* input = nullptr;
+	size_t path_size = 0;
+	if(_wdupenv_s(&input, &path_size, L"MERCATOR_REFERENCE_POINTS") == 0 && input) {
+		const std::unique_ptr<wchar_t, decltype(&std::free)> path(input, std::free);
+		if(*path.get()) {
+			capture_reference_views(view, path.get(), directory);
+			return;
+		}
+	}
 	std::ofstream manifest(directory / "captures.tsv");
 	std::ofstream labels_manifest(directory / "labels.tsv");
 	if(!manifest || !labels_manifest) throw std::runtime_error("Cannot open a map parity capture manifest");

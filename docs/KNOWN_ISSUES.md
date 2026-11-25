@@ -4,7 +4,7 @@ Six legacy tests crash with matching exit codes in the engine and the preserved 
 
 ## EU4 map preview
 
-- The Mercator comparison has 18 reproducible cameras in both modes. The available vanilla inspection is qualitative, without matching field of view, zoom or image size.
+- The Mercator comparison has 19 reproducible presets in both modes. Native lobby landmarks are aligned for two regions at the original ultrawide dimensions. A full regional series, exact native projection, and matched closer terrain views remain open. [Native reference comparisons](NATIVE_REFERENCE_COMPARISONS.md).
 - The preview projects a bounded relief mesh over the source map. Native camera perspective, tilt and per-zoom projection remain open.
 - The stock reflection cubemap and live waves are active. Depth and river stroke widths remain approximations. Scene refraction, exact native water lighting, ice, river-mouth topology, seasonal vegetation and detailed geographical comparisons remain open.
 - Static material support is partial. Some buildings and trees use installed textures and tangent-space normals. Attachment hierarchies, animated scenery, detailed city sprawl, and additional graphical culture and DLC variants are incomplete. [Map object compatibility](MODEL_COMPATIBILITY.md).

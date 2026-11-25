@@ -459,11 +459,11 @@ struct preview {
 		level = std::clamp(level * multiplier, fit_zoom(), preview_camera::closest_zoom);
 		if(anchor) pin_anchor(*anchor, {x + .5f, y + .5f});
 	}
-	float terrain_amount() const {
+	float terrain_amount_at(float zoom) const {
 		if(!raised_terrain || !relief.available()) return 0.f;
-		const float zoom = state.map_state.zoom;
 		return std::clamp((zoom - 3.f) / 9.f, 0.f, 1.f);
 	}
+	float terrain_amount() const { return terrain_amount_at(state.map_state.zoom); }
 	std::optional<glm::vec2> map_under_cursor(int x, int y, preview_camera const& pose) {
 		if(x < 0 || x >= width || y < 0 || y >= height) return std::nullopt;
 		auto& camera = state.map_state;
@@ -1680,6 +1680,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			verify_preview_terrain_materials();
 			verify_preview_lighting();
 #ifdef MERCATOR_EU4_PREVIEW
+			verify_preview_reference();
 			{
 				const auto weather = mercator::eu4::script::parse("arid={ 1 token=2 } mild_winter={ 1 } severe_winter={ 1 99 } normal_monsoon={ 1 2 } impassable={ 1 }");
 				const auto primary = read_preview_climate_group(weather, 3, climate_groups);
