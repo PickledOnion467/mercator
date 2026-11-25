@@ -70,6 +70,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "eu4_preview_import.hpp"
 #include <glm/gtc/quaternion.hpp>
 #include "eu4_preview_rig.hpp"
+#include "world_preview_parity_capture.hpp"
 #endif
 namespace extension {
 namespace {
@@ -846,15 +847,16 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 }
 
 int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
-	const bool eu4 = std::wstring_view(argv[1]) == L"--eu4-map";
+	const bool parity = std::wstring_view(argv[1]) == L"--eu4-map-parity";
+	const bool eu4 = parity || std::wstring_view(argv[1]) == L"--eu4-map";
 	const int normal_args = eu4 ? 4 : 3;
 	const bool verify = argc == normal_args + 1;
 	const std::filesystem::path output = verify ? argv[normal_args] : L"";
 	auto report = output;
 	report += L".txt";
 	try {
-		if(argc != normal_args && !verify)
-			throw std::runtime_error("Usage: Mercator.exe --synthetic-map ASSET_ROOT [CAPTURE.bmp] or --eu4-map ASSET_ROOT EU4_ROOT [CAPTURE.bmp]");
+		if((argc != normal_args && !verify) || (parity && !verify))
+			throw std::runtime_error("Usage: Mercator.exe --synthetic-map ASSET_ROOT [CAPTURE.bmp], --eu4-map ASSET_ROOT EU4_ROOT [CAPTURE.bmp], or --eu4-map-parity ASSET_ROOT EU4_ROOT OUTPUT_DIRECTORY");
 		const auto began = std::chrono::steady_clock::now();
 		preview_data data;
 		data.synthetic = !eu4;
@@ -918,6 +920,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		view.captions = eu4 && !verify && view.captions_loaded;
 		view.update_label();
 		const auto ready = std::chrono::steady_clock::now();
+#ifdef MERCATOR_EU4_PREVIEW
+		if(parity) {
+			capture_map_parity(view, *imported, output, world_ready - began, ready - began);
+			return 0;
+		}
+#endif
 		if(verify) {
 			view.draw();
 			if(!eu4) {
