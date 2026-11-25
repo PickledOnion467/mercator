@@ -396,6 +396,31 @@ void capture_surface_probe_set(Preview& view, imported_eu4 const& imported, std:
 }
 
 template<class Preview>
+void capture_fitted_water_study(Preview& view, std::string const& name, std::filesystem::path const& directory,
+		preview_frame_timer const& timer, std::ostream& report) {
+	struct variant { char const* name; int operation; bool overhead_eye = false; };
+	constexpr std::array cases{
+		variant{"baseline", 0}, variant{"without-cubemap", 5}, variant{"without-wave-diffuse", 7},
+		variant{"geographic-water-only", 4}, variant{"native-specular", 10}, variant{"native-fresnel", 11},
+		variant{"native-lighting", 14}, variant{"projection-eye", 0, true},
+		variant{"native-lighting-projection-eye", 14, true}, variant{"native-fog-projection-eye", 15, true}
+	};
+	const auto pose = view.camera_pose();
+	for(const auto& sample : cases) {
+		view.water_study_operation = sample.operation;
+		view.study_overhead_eye = sample.overhead_eye;
+		const auto [cpu, gpu] = timer.measure(view);
+		view.capture(directory / simple_fs::utf8_to_native(name + "-water-" + sample.name + ".bmp"));
+		report << name << '\t' << sample.name << '\t' << pose.perspective << '\t'
+			<< (pose.perspective ? pose.eye().z :
+				(sample.overhead_eye ? pose.overhead_eye_height(view.state.map_state.zoom) : 0.f))
+			<< '\t' << cpu << '\t' << gpu << '\n';
+	}
+	view.water_study_operation = 0;
+	view.study_overhead_eye = false;
+}
+
+template<class Preview>
 void capture_reference_views(Preview& view, imported_eu4 const& imported,
 		std::filesystem::path const& input, std::filesystem::path const& directory) {
 	std::ifstream points(input);
@@ -407,6 +432,13 @@ void capture_reference_views(Preview& view, imported_eu4 const& imported,
 	residuals.imbue(std::locale::classic());
 	cameras << "view\tmap_mode\tscenario_date\twidth\theight\tprojection\tcenter_x\tcenter_y\tzoom\tpitch_degrees\teye_height\tlandmark_count\trms_px\tmax_px\tlabels\tcpu_submit_ms\tgpu_ms\n";
 	residuals << "view\tlandmark\tmap_x\tmap_y\treference_x\treference_y\tmercator_x\tmercator_y\terror_px\n";
+	std::ofstream water;
+	if(view.study_water) {
+		water.open(directory / "fitted-water-study.tsv");
+		if(!water) throw std::runtime_error("Cannot create fitted water study report");
+		water.imbue(std::locale::classic());
+		water << "view\tvariant\tperspective\toptical_eye_height\tcpu_ms\tgpu_ms\n";
+	}
 	view.markers = false;
 	view.sites = true;
 	const auto height = [&](float zoom, glm::dvec2 point) {
@@ -443,14 +475,18 @@ void capture_reference_views(Preview& view, imported_eu4 const& imported,
 				<< '\t' << fit.zoom << '\t' << std::asin(pose.sine) * 57.2957795f << '\t' << pose.eye().z << '\t' << reference.landmarks.size()
 				<< '\t' << rms << '\t' << max_error << '\t' << view.labels.records().size() * size_t(view.captions) << '\t' << submit << '\t' << gpu << '\n';
 		}
-		if(view.surface_program) {
+		if(view.surface_program || view.study_water) {
 			view.terrain = false;
 			view.terrain_mix = 0.f;
 			view.captions = view.captions_loaded && fit.zoom < 8.f;
-			capture_surface_probe_set(view, imported, directory / (simple_fs::utf8_to_native(reference.name) + L"-probes"));
+			if(view.surface_program)
+				capture_surface_probe_set(view, imported, directory / (simple_fs::utf8_to_native(reference.name) + L"-probes"));
+			if(view.study_water)
+				capture_fitted_water_study(view, reference.name, directory, timer, water);
 		}
 	}
-	if(!cameras || !residuals || glGetError() != GL_NO_ERROR) throw std::runtime_error("Reference capture failed");
+	if(!cameras || !residuals || (view.study_water && !water) || glGetError() != GL_NO_ERROR)
+		throw std::runtime_error("Reference capture failed");
 }
 
 // Map coordinates used in the matching Black Sea studies.
@@ -550,10 +586,6 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 	parity_framebuffer target_buffer;
 	if(const auto size = parity_capture_size()) target_buffer.resize(view, *size);
 	std::filesystem::create_directories(directory);
-	if(view.study_water) {
-		capture_water_study(view, directory);
-		return;
-	}
 	if(GetEnvironmentVariableW(L"MERCATOR_RESTORE_STUDY", nullptr, 0) > 1) {
 		capture_restore_study(view, directory);
 		return;
@@ -566,6 +598,10 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 			capture_reference_views(view, imported, path.get(), directory);
 			return;
 		}
+	}
+	if(view.study_water) {
+		capture_water_study(view, directory);
+		return;
 	}
 	if(view.surface_program) {
 		view.state.map_state.pos = {1670.f / 5632.f, 870.f / 2048.f};

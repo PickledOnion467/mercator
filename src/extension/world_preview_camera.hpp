@@ -30,6 +30,7 @@ struct preview_camera {
 	struct ray { glm::dvec3 origin, direction; };
 
 	static constexpr float closest_zoom = 45.f;
+	static constexpr float tan_half_fov = .26794919f;
 	glm::vec2 size, viewport;
 	glm::mat4 clip{0.f};
 	bool perspective = false;
@@ -38,9 +39,8 @@ struct preview_camera {
 
 	preview_camera(preview_camera_profile const& profile, glm::vec2 map_size, glm::vec2 window, float zoom,
 			float peak, bool allow_tilt) : size(map_size), viewport(window) {
-		constexpr float tan_half_fov = .26794919f;
 		constexpr float maximum_pitch = .75049158f; // 43 degrees from overhead.
-		const auto nominal_distance = size.y / (2.f * tan_half_fov * zoom);
+		const auto nominal_distance = overhead_eye_height(zoom);
 		const auto reference_scale = size.y / 2048.f;
 		const auto start = profile.rotate_height * reference_scale;
 		const auto last = size.y / (2.f * tan_half_fov * closest_zoom);
@@ -73,6 +73,8 @@ struct preview_camera {
 			clip[3].w = 1.f;
 		}
 	}
+
+	float overhead_eye_height(float zoom) const { return size.y / (2.f * tan_half_fov * zoom); }
 
 	glm::vec3 eye() const { return {0.f, distance * sine, focus_height + distance * cosine}; }
 

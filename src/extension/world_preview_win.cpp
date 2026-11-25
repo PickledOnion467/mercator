@@ -233,7 +233,7 @@ struct preview {
 	preview_water_refraction refraction;
 	preview_scene_restore scene_restore;
 	preview_restore_mode restore_mode = preview_restore_mode::off;
-	bool study_water = false;
+	bool study_water = false, study_overhead_eye = false;
 	int water_study_operation = 0;
 	preview_map_mode map_mode = preview_map_mode::political;
 	bool diagnostic_mode() const { return unsigned(map_mode) >= 2; }
@@ -787,9 +787,9 @@ struct preview {
 		while(glGetError() != GL_NO_ERROR) {}
 		// Preview colors are already authored for presentation. Keep attachment conversion explicit.
 		glDisable(GL_FRAMEBUFFER_SRGB);
-		program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + preview_relief_vertex,
-			std::string(use_water_refraction ? "#define MERCATOR_WATER_REFRACTION\n" : "") +
-			(study_water ? "#define MERCATOR_WATER_STUDY\n" : "") +
+		const std::string study_define = study_water ? "#define MERCATOR_WATER_STUDY\n" : "";
+		program = ogl::create_program(study_define + preview_camera_glsl + relief_glsl + preview_relief_vertex,
+			std::string(use_water_refraction ? "#define MERCATOR_WATER_REFRACTION\n" : "") + study_define +
 			(refraction.source_shading ? "#define MERCATOR_SEA_COVERAGE\n" : "") +
 			preview_lighting_glsl + preview_terrain_glsl + preview_season_glsl + preview_contours_glsl +
 			preview_sea_opacity_glsl + preview_map_fragment);
@@ -1173,8 +1173,13 @@ struct preview {
 		}
 		glUniform1f(glGetUniformLocation(active_program, "coast_height"), float(relief.coast_height()));
 		glUniform1f(glGetUniformLocation(active_program, "wave_time"), wave_time);
-		if(study_water && !probing)
+		if(study_water && !probing) {
 			glUniform1i(glGetUniformLocation(active_program, "water_study"), water_study_operation);
+			glUniform1f(glGetUniformLocation(active_program, "study_overhead_eye"),
+				study_overhead_eye ? pose.overhead_eye_height(camera.zoom) : 0.f);
+			glUniform3fv(glGetUniformLocation(active_program, "study_fog_color"), 1, &lighting.distance_fog_color.x);
+			glUniform3fv(glGetUniformLocation(active_program, "study_fog_range"), 1, &lighting.distance_fog_range.x);
+		}
 		const auto date = state.current_date.to_ymd(state.start_date);
 		const auto& seasons = data.catalog.seasons;
 		const bool seasonal = show_seasons && !diagnostic_mode() && seasons.loaded;

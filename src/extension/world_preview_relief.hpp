@@ -300,6 +300,9 @@ constexpr char preview_relief_vertex[] = R"GLSL(
 layout(location=0) in vec2 vertex_position;
 out vec2 tex_coord;
 out vec3 view_direction;
+#ifdef MERCATOR_WATER_STUDY
+uniform float study_overhead_eye;
+#endif
 uniform vec2 map_center;
 uniform vec2 map_size;
 void main() {
@@ -310,6 +313,10 @@ void main() {
 	gl_Position = project_map_point(displacement, elevation);
 	vec3 towards_eye = camera_eye - vec3(displacement, elevation);
 	view_direction = camera_perspective ? towards_eye.xzy * vec3(1.0, 1.0, -1.0) : vec3(0.0, 1.0, 0.0);
+#ifdef MERCATOR_WATER_STUDY
+	if(!camera_perspective && study_overhead_eye > 0.0)
+		view_direction = vec3(-displacement.x, study_overhead_eye - elevation, displacement.y);
+#endif
 }
 )GLSL";
 }

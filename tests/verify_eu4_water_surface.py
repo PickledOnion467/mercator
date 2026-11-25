@@ -53,10 +53,44 @@ def check(captures):
     print(f"Black Sea luma variation {down_texture:.2f} -> {up_texture:.2f}; motion {down_motion:.2f} -> {up_motion:.2f}")
 
 
+def check_fitted(executable, assets, game, root, env):
+    columns = ("view", "landmark", "map_x", "map_y", "screen_x", "screen_y")
+    points = root / "fitted.tsv"
+    original = Path(assets) / "tools" / "eu4_reference_landmarks.tsv"
+    with points.open("w", encoding="ascii", newline="") as file:
+        writer = csv.writer(file, delimiter="\t")
+        writer.writerow(columns)
+        for line in original.read_text(encoding="utf-8").splitlines():
+            if line.startswith("east-asia\t"):
+                fields = line.split("\t")
+                fields[4] = float(fields[4]) * 960 / 3440
+                fields[5] = float(fields[5]) * 402 / 1440
+                writer.writerow(fields)
+    destination = root / "wide"
+    settings = dict(env, MERCATOR_REFERENCE_POINTS=str(points), MERCATOR_PARITY_SIZE="960x402",
+                    MERCATOR_WATER_REFRACTION="2", MERCATOR_SCENE_RESTORE="1")
+    result = subprocess.run([executable, "--eu4-map-parity", assets, game, str(destination)],
+                            env=settings, timeout=45, check=False)
+    if result.returncode:
+        report = destination.with_suffix(".txt")
+        raise RuntimeError(report.read_text(encoding="utf-8") if report.exists() else result.returncode)
+
+    with (destination / "fitted-water-study.tsv").open(encoding="ascii", newline="") as file:
+        variants = {row["variant"]: row for row in csv.DictReader(file, delimiter="\t")}
+    assert variants["baseline"]["perspective"] == "0"
+    assert float(variants["projection-eye"]["optical_eye_height"]) > 1000
+    baseline = (destination / "east-asia-water-baseline.bmp").read_bytes()
+    assert baseline == (destination / "east-asia-political.bmp").read_bytes()
+    for name in ("without-cubemap", "projection-eye", "native-lighting", "native-fog-projection-eye"):
+        assert (destination / f"east-asia-water-{name}.bmp").read_bytes() != baseline, name
+
+
 def main():
     executable, assets, game, scratch = sys.argv[1:]
     env = dict(os.environ, MERCATOR_WATER_STUDY="1", MERCATOR_PARITY_SIZE="960x540",
                MERCATOR_WATER_REFRACTION="0", MERCATOR_CAMERA_ORTHO="0")
+    env.pop("MERCATOR_REFERENCE_POINTS", None)
+    env.pop("MERCATOR_RESTORE_STUDY", None)
     with tempfile.TemporaryDirectory(prefix="water-surface-", dir=scratch) as tmp:
         destination = Path(tmp) / "renders"
         result = subprocess.run([executable, "--eu4-map-parity", assets, game, str(destination)],
@@ -65,6 +99,7 @@ def main():
             report = destination.with_suffix(".txt")
             raise RuntimeError(report.read_text(encoding="utf-8") if report.exists() else result.returncode)
         check(destination)
+        check_fitted(executable, assets, game, Path(tmp), env)
 
 
 if __name__ == "__main__":

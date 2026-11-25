@@ -97,6 +97,8 @@ uniform float wave_time;
 #ifdef MERCATOR_WATER_STUDY
 // Individual substitutions for a fixed-camera capture of the real material.
 uniform int water_study;
+uniform vec3 study_fog_color;
+uniform vec3 study_fog_range;
 #endif
 uniform sampler2D world_normal;
 uniform bool world_light;
@@ -213,7 +215,8 @@ vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 	}
 	if(water_study == 5) reflected = refraction;
 	if(water_study == 6) fresnel = .24;
-	if(water_study == 11) fresnel = .25 + .75 * pow(1.0 - .5 * incidence, 10.0);
+	if(water_study == 11 || water_study == 14 || water_study == 15)
+		fresnel = .25 + .75 * pow(1.0 - .5 * incidence, 10.0);
 #endif
 	vec3 surface = mix(refraction, reflected, fresnel);
 	float diffuse = dot(normal, scene_sun) - scene_sun.y;
@@ -222,6 +225,16 @@ vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 #ifdef MERCATOR_WATER_STUDY
 	if(water_study == 7) diffuse = 0.0;
 	if(water_study == 8) sun = 0.0;
+	if(water_study == 14 || water_study == 15) {
+		if(water_study == 15) {
+			vec2 squared_bounds = study_fog_range.xy * study_fog_range.xy;
+			float falloff = (dot(view_direction, view_direction) - squared_bounds.x) / (squared_bounds.y - squared_bounds.x);
+			float fog = clamp(falloff, 0.0, study_fog_range.z) * (1.0 - abs(eye.y));
+			surface = mix(surface, study_fog_color, fog);
+		}
+		float highlight = min(1.0, 3.0 * scene_highlight(normal, eye, float(size.x) * .9));
+		return min(vec3(1.0), surface * seasonal_light(uv.y) + highlight);
+	}
 	if(water_study == 10) return surface * seasonal_light(uv.y) * (1.0 + diffuse * .32 * detail)
 		+ min(1.0, 3.0 * scene_highlight(normal, eye, float(size.x) * .9));
 #endif

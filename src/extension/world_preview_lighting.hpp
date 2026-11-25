@@ -22,6 +22,8 @@ struct preview_lighting {
 	material map{{1.f, 1.f, 1.f}, 0.f, 1.5f}, objects{{1.f, 1.f, 1.f}, .2f, 1.2f};
 	std::array<uint8_t, 4> winter_strength{0, 90, 145, 255};
 	float season_equator_y = 0.f;
+	glm::vec3 distance_fog_color{.5f, .5f, .6f};
+	glm::vec3 distance_fog_range{80.f, 150.f, .7f};
 
 	static preview_lighting from_assets(std::string_view defines, std::string_view constants) {
 		preview_lighting result;
@@ -70,18 +72,18 @@ struct preview_lighting {
 			scalar(defines, "LIGHT_DIRECTION_Y", -1.f, -100.f, 100.f),
 			scalar(defines, "LIGHT_DIRECTION_Z", .5f, -100.f, 100.f)};
 		if(glm::length(incoming) > .0001f) result.sun = -glm::normalize(incoming);
-		const auto color = [&](std::string_view key) {
+		const auto color = [&](std::string_view key, glm::vec3 fallback = glm::vec3(1.f)) {
 			auto term = value(constants, key);
-			if(!term.starts_with("float3")) return glm::vec3(1.f);
+			if(!term.starts_with("float3")) return fallback;
 			term = trim(term.substr(6));
-			if(!term.starts_with('(') || !term.ends_with(')')) return glm::vec3(1.f);
+			if(!term.starts_with('(') || !term.ends_with(')')) return fallback;
 			term = term.substr(1, term.size() - 2);
 			glm::vec3 rgb(1.f);
 			for(int i = 0; i < 3; ++i) {
 				const auto comma = term.find(',');
-				if((i < 2) != (comma != term.npos)) return glm::vec3(1.f);
+				if((i < 2) != (comma != term.npos)) return fallback;
 				const auto channel = number(trim(term.substr(0, comma)), 0.f, 4.f);
-				if(!channel) return glm::vec3(1.f);
+				if(!channel) return fallback;
 				rgb[i] = *channel;
 				if(i < 2) term.remove_prefix(comma + 1);
 			}
@@ -92,6 +94,14 @@ struct preview_lighting {
 		result.objects = {color("LIGHT_DIFFUSE"), scalar(constants, "AMBIENT", .2f, 0.f, 1.f),
 			scalar(constants, "LIGHT_INTENSITY", 1.2f, 0.f, 8.f)};
 		result.season_equator_y = scalar(defines, "EQUATOR_COORDINATE_Y", 0.f, 0.f, 65535.f);
+		const auto near_fog = scalar(constants, "FOG_BEGIN", 80.f, 0.f, 65535.f);
+		const auto far_fog = scalar(constants, "FOG_END", 150.f, 0.f, 65535.f);
+		if(far_fog > near_fog) {
+			result.distance_fog_range.x = near_fog;
+			result.distance_fog_range.y = far_fog;
+		}
+		result.distance_fog_range.z = scalar(constants, "FOG_MAX", .7f, 0.f, 1.f);
+		result.distance_fog_color = glm::clamp(color("FOG_COLOR", result.distance_fog_color), 0.f, 1.f);
 		result.winter_strength = {0,
 			uint8_t(scalar(defines, "MILD_WINTER_VALUE", 90.f, 0.f, 255.f)),
 			uint8_t(scalar(defines, "NORMAL_WINTER_VALUE", 145.f, 0.f, 255.f)),
