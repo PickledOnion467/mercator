@@ -790,7 +790,9 @@ struct preview {
 		program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + preview_relief_vertex,
 			std::string(use_water_refraction ? "#define MERCATOR_WATER_REFRACTION\n" : "") +
 			(study_water ? "#define MERCATOR_WATER_STUDY\n" : "") +
-			preview_lighting_glsl + preview_terrain_glsl + preview_season_glsl + preview_contours_glsl + preview_map_fragment);
+			(refraction.source_shading ? "#define MERCATOR_SEA_COVERAGE\n" : "") +
+			preview_lighting_glsl + preview_terrain_glsl + preview_season_glsl + preview_contours_glsl +
+			preview_sea_opacity_glsl + preview_map_fragment);
 		lighting.bind(program);
 		configure_preview_season_samplers(program);
 		glUniform1f(glGetUniformLocation(program, "snow_height_scale"), preview_height_code_scale);
@@ -805,7 +807,7 @@ struct preview {
 			throw std::runtime_error("Province raster exceeds the GPU texture limit");
 		raster.create_meshes();
 		if(!height_path.empty()) relief.load(read_pdx_asset(height_path), raster.size_x, raster.size_y, raster.land_vertex_count,
-			raster.province_id_map, province::to_map_id(state.province_definitions.first_sea_province));
+			raster.province_id_map, province::to_map_id(state.province_definitions.first_sea_province), refraction.source_shading);
 		glBindVertexArray(raster.vao_array[map::display_data::vo_land]);
 		glGenBuffers(1, &elements);
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, elements);
@@ -977,7 +979,7 @@ struct preview {
 		}
 		surface_program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + preview_relief_vertex,
 			std::string("#define MERCATOR_SURFACE_PROBE\n") + preview_lighting_glsl + preview_terrain_glsl + preview_season_glsl +
-			preview_contours_glsl + preview_map_fragment + preview_surface_probe_main);
+			preview_contours_glsl + preview_sea_opacity_glsl + preview_map_fragment + preview_surface_probe_main);
 		if(!surface_program) throw std::runtime_error("Cannot compile the map surface probe shader");
 		lighting.bind(surface_program);
 		configure_preview_season_samplers(surface_program);
@@ -989,7 +991,7 @@ struct preview {
 		constexpr std::array samplers{"province_raster", "political_palette", "terrain_color", "water_color",
 			"occupation_mask", "occupation_palette", "height_grid", "world_normal", "terrain_index", "diffuse_tiles",
 			"normal_tiles", "bathymetry", "waves", "wave_noise", "border_owners", "water_reflections", "border_material",
-			"season_color_second", "winter_field", "snow_noise", "refraction_scene"};
+			"season_color_second", "winter_field", "snow_noise", "refraction_scene", "sea_height"};
 		GLint active = 0;
 		glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
 		out << "sampler\tunit\ttarget\ttexture\twidth\theight\tinternal_format\n";
@@ -1159,6 +1161,15 @@ struct preview {
 			glUniform1f(glGetUniformLocation(active_program, "water_viewport_bottom"), float(dock()));
 			glActiveTexture(GL_TEXTURE0 + preview_refraction_unit);
 			glBindTexture(GL_TEXTURE_2D, use_refraction ? refraction.color : 0);
+		}
+		if(probing || refraction.source_shading) {
+			constexpr GLint sea_height_unit = 32;
+			glActiveTexture(GL_TEXTURE0 + sea_height_unit);
+			glBindTexture(GL_TEXTURE_2D, relief.sea_height_texture());
+			glUniform1i(glGetUniformLocation(active_program, "sea_height"), sea_height_unit);
+			glUniform1i(glGetUniformLocation(active_program, "sea_coverage_available"), relief.sea_height_texture() != 0);
+			if(!probing)
+				glUniform1i(glGetUniformLocation(active_program, "use_sea_coverage"), use_refraction && !water.shade);
 		}
 		glUniform1f(glGetUniformLocation(active_program, "coast_height"), float(relief.coast_height()));
 		glUniform1f(glGetUniformLocation(active_program, "wave_time"), wave_time);

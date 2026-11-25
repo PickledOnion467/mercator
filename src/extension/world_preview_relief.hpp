@@ -42,7 +42,7 @@ class preview_relief {
 	std::vector<float> elevations;
 	float highest = 0.f;
 	unsigned sections = 0, shore_level = 0;
-	GLuint texture = 0, bathymetry = 0;
+	GLuint texture = 0, bathymetry = 0, sea_height = 0;
 
 public:
 	bool available() const { return texture != 0; }
@@ -50,14 +50,16 @@ public:
 	unsigned subdivisions() const { return sections; }
 	float peak() const { return highest; }
 	GLuint depth_texture() const { return bathymetry; }
+	GLuint sea_height_texture() const { return sea_height; }
 	unsigned coast_height() const { return shore_level; }
 	void release() {
 		glDeleteTextures(1, &texture);
 		glDeleteTextures(1, &bathymetry);
+		glDeleteTextures(1, &sea_height);
 	}
 
 	bool load(std::string_view bmp, unsigned map_width, unsigned map_height, unsigned vertices,
-			std::vector<uint16_t> const& provinces, unsigned first_water) {
+			std::vector<uint16_t> const& provinces, unsigned first_water, bool keep_sea_height) {
 		const auto bitmap = preview_height_bitmap::decode(bmp, map_width, map_height);
 		if(!bitmap) return false;
 		const auto width = bitmap->width, height = bitmap->height;
@@ -117,6 +119,20 @@ public:
 		glBindTexture(GL_TEXTURE_2D, texture);
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, GLsizei(side), GLsizei(side), 0, GL_RED, GL_FLOAT, elevations.data());
 		ogl::set_gltex_parameters(texture, GL_TEXTURE_2D, GL_NEAREST, GL_CLAMP_TO_EDGE);
+		if(keep_sea_height) {
+			std::vector<uint8_t> full_height(size_t(width) * height);
+			for(unsigned y = 0; y < height; ++y)
+				for(unsigned x = 0; x < width; ++x)
+					full_height[size_t(y) * width + x] = uint8_t(pixel(x, y));
+			glGenTextures(1, &sea_height);
+			glBindTexture(GL_TEXTURE_2D, sea_height);
+			glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, GLsizei(width), GLsizei(height), 0, GL_RED, GL_UNSIGNED_BYTE, full_height.data());
+			glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+			ogl::set_gltex_parameters(sea_height, GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR, GL_CLAMP_TO_EDGE);
+			glBindTexture(GL_TEXTURE_2D, sea_height);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+		}
 		const unsigned depth_width = (width + 1) / 2, depth_height = (height + 1) / 2;
 		std::vector<unsigned char> depth(size_t(depth_width) * depth_height);
 		for(unsigned y = 0; y < depth_height; ++y) {

@@ -323,7 +323,12 @@ void verify_surface_probes(Preview& view, imported_eu4 const* imported, std::str
 	if(view.use_water_refraction) {
 		if(!view.refraction.tile) throw std::runtime_error("Installed underwater terrain texture is unavailable");
 		const bool prior_light = view.light_terrain;
-		if(view.refraction.source_shading) view.light_terrain = true;
+		if(view.refraction.source_shading) {
+			view.light_terrain = true;
+			view.draw(nullptr, preview_surface_probe::sea_opacity);
+			if(pixel(center_x, center_y) != gray(255))
+				throw std::runtime_error("The full-resolution sea height probe did not show opaque open water");
+		}
 		view.draw(nullptr, preview_surface_probe::water_refraction);
 		const auto bed = pixel(center_x, center_y);
 		const auto bed_passes = view.refraction.passes;

@@ -54,6 +54,12 @@ void main() {
 }
 )GLSL";
 
+constexpr char preview_sea_opacity_glsl[] = R"GLSL(
+float sea_surface_opacity(float height_code) {
+	return 1.0 - clamp(50.0 * (height_code / 93.7 - .995), 0.0, 1.0);
+}
+)GLSL";
+
 constexpr char preview_map_fragment[] = R"GLSL(
 in vec2 tex_coord;
 in vec3 view_direction;
@@ -74,6 +80,14 @@ uniform sampler2D refraction_scene;
 uniform bool refract_water;
 uniform vec2 inv_water_viewport;
 uniform float water_viewport_bottom;
+#endif
+#if defined(MERCATOR_SEA_COVERAGE) || defined(MERCATOR_SURFACE_PROBE)
+uniform sampler2D sea_height;
+uniform bool sea_coverage_available;
+
+float sampled_sea_opacity(vec2 uv, vec2 dx, vec2 dy) {
+	return sea_surface_opacity(textureGrad(sea_height, uv, dx, dy).r * 255.0);
+}
 #endif
 uniform bool reflect_water;
 uniform bool water_surface;
@@ -269,7 +283,27 @@ vec3 show_controller(vec3 color, int id, mat3x2 stripe) {
 	return mix(color, controller.rgb, coverage);
 }
 
-vec3 color_of(int id, vec4 palette_color, terrain_surface land, vec3 water, mat2x3 lighting, mat3x2 stripe) {
+struct painted_water {
+	vec3 material;
+#ifdef MERCATOR_SEA_COVERAGE
+	vec4 covered_sea;
+#endif
+};
+
+#ifdef MERCATOR_SEA_COVERAGE
+uniform bool use_sea_coverage;
+
+vec3 cover_seabed(vec3 surface, vec2 uv, vec2 dx, vec2 dy) {
+	float opacity = sampled_sea_opacity(uv, dx, dy);
+	if(opacity >= 1.0) return surface;
+	vec4 underneath = texture(refraction_scene, water_screen_uv());
+	// The cache is premultiplied at its mask edge. Fill uncovered space from the geographic water field.
+	vec3 bed = underneath.rgb + (1.0 - underneath.a) * textureGrad(water_color, uv, dx, dy).rgb;
+	return mix(bed, surface, opacity);
+}
+#endif
+
+vec3 color_of(int id, vec4 palette_color, terrain_surface land, painted_water water, mat2x3 lighting, mat3x2 stripe) {
 	vec3 color = palette_color.rgb;
 	if(id == 0) return color;
 	if(is_water(id)) {
@@ -278,7 +312,12 @@ vec3 color_of(int id, vec4 palette_color, terrain_surface land, vec3 water, mat2
 #ifdef MERCATOR_WATER_STUDY
 		if(water_study == 9 || water_study == 13) material_weight = study_legacy_water_weight;
 #endif
-		color = clamp(mix(color, water, material_weight) * tint, 0.0, 1.0);
+		color = mix(color, water.material, material_weight);
+#ifdef MERCATOR_SEA_COVERAGE
+		if(water.covered_sea.a != 0.0 && texelFetch(border_owners, palette_index(id), 0).g == 0u)
+			color = water.covered_sea.rgb;
+#endif
+		color = clamp(color * tint, 0.0, 1.0);
 	} else {
 		vec3 lit_terrain = min(land.diffuse.rgb * lighting[1], 1.0);
 		if(political_surface)
@@ -306,14 +345,23 @@ void main() {
 	vec2 dx = dFdx(uv), dy = dFdy(uv);
 	bvec4 water_corners = bvec4(is_water(ids[0]), is_water(ids[1]), is_water(ids[2]), is_water(ids[3]));
 	terrain_surface land = plain_surface(vec4(0.0));
-	vec3 water = vec3(0.0);
+	painted_water water;
+	water.material = vec3(0.0);
+#ifdef MERCATOR_SEA_COVERAGE
+	water.covered_sea = vec4(0.0);
+#endif
 	if((terrain_mix > 0.0 || political_surface) && !all(water_corners)) {
 		vec3 tint = seasonal_tint(terrain_color, uv, dx, dy);
 		land = ground_material(uv, dx, dy, size, tint, terrain_lighting);
 	}
 	if(any(water_corners)) {
-		if(water_surface) water = water_material(uv, dx, dy, size);
-		else if(terrain_mix > 0.0) water = textureGrad(water_color, uv, dx, dy).rgb;
+		if(water_surface) {
+			water.material = water_material(uv, dx, dy, size);
+#ifdef MERCATOR_SEA_COVERAGE
+			if(sea_coverage_available && use_sea_coverage)
+				water.covered_sea = vec4(cover_seabed(water.material, uv, dx, dy), 1.0);
+#endif
+		} else if(terrain_mix > 0.0) water.material = textureGrad(water_color, uv, dx, dy).rgb;
 	}
 	mat2x3 lighting = mat2x3(vec3(1.0), vec3(1.0));
 	if(world_light && !all(water_corners)) {

@@ -55,15 +55,19 @@ void main() {
 	case 8:
 		rgb = vec3(dot(camera_to_lighting_axes(vec3(0.0, -1.0, 0.0)), north), 0.0, 0.0);
 		break;
+	case 9: case 10: case 11: case 12:
+		rgb = vec3(sea_surface_opacity(84.0 + floor(gl_FragCoord.x)));
+		break;
 	default: break;
 	}
 	color = vec4(rgb, 1.0);
 }
 )GLSL";
-	const auto program = ogl::create_program(vertex, std::string(preview_lighting_glsl) + fragment);
-	constexpr std::array<std::array<uint8_t, 4>, 9> expected{{
+	const auto program = ogl::create_program(vertex, std::string(preview_lighting_glsl) + preview_sea_opacity_glsl + fragment);
+	constexpr std::array<std::array<uint8_t, 4>, 13> expected{{
 		{89, 179, 134, 255}, {22, 45, 33, 255}, {24, 28, 31, 255}, {128, 64, 191, 255},
-		{0, 128, 0, 255}, {255, 8, 0, 255}, {128, 242, 185, 255}, {128, 242, 70, 255}, {255, 0, 0, 255}
+		{0, 128, 0, 255}, {255, 8, 0, 255}, {128, 242, 185, 255}, {128, 242, 70, 255}, {255, 0, 0, 255},
+		{255, 255, 255, 255}, {150, 150, 150, 255}, {14, 14, 14, 255}, {0, 0, 0, 255}
 	}};
 	GLuint vao = 0, framebuffer = 0, attachment = 0;
 	glGenVertexArrays(1, &vao);

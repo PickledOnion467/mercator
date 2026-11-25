@@ -31,3 +31,5 @@ Applying the installed sea opacity equation to the aligned raw height codes pred
 - The warmed 1920×1080 study measured 0.303 ms for the stationary source-variant GPU draw, including scene restore, and 0.319 ms during camera changes. This is the isolated world draw on the Radeon RX 9070 GRE. The stock experimental donor measured 0.305 and 0.525 ms in a separate sample. Comparable no-refraction controls varied from 0.286 to 0.443 ms, so the measurements do not establish a speedup.
 
 For the fitted study, set `MERCATOR_SURFACE_PROBES=1`, provide the capture's landmarks via `MERCATOR_REFERENCE_POINTS`, and run `--eu4-map-parity`. The probe exposes the undisplaced donor in `water-refraction.bmp`. See [native reference capture](NATIVE_REFERENCE_COMPARISONS.md) and [GPU refraction controls](WATER_REFRACTION.md).
+
+The later [height-driven sea coverage](SEA_COVERAGE.md) checkpoint measures the next change to the same experimental path. The table above records the original fixed-blend results.

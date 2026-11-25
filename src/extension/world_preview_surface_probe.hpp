@@ -5,16 +5,16 @@ namespace {
 enum class preview_surface_probe {
 	none, province, terrain_raster, terrain_atlas, heightmap, terrain_normal, water_normal,
 	water_depth, shallows, coastline, river_raster, river_classes, coordinates, ambient,
-	diffuse, specular, political_coverage, water_colormap, water_reflection, water_refraction
+	diffuse, specular, political_coverage, water_colormap, water_reflection, water_refraction, sea_opacity
 };
 
 constexpr std::array preview_surface_probe_names{
 	L"province-raster", L"terrain-raster", L"terrain-atlas-index", L"heightmap", L"terrain-normal",
 	L"water-normal", L"water-depth", L"shallow-water-weight", L"coastline-mask", L"river-raster",
 	L"river-classes", L"texture-coordinates", L"ambient-contribution", L"diffuse-contribution",
-	L"water-specular-contribution", L"political-coverage", L"water-colormap", L"water-reflection", L"water-refraction"
+	L"water-specular-contribution", L"political-coverage", L"water-colormap", L"water-reflection", L"water-refraction", L"sea-opacity"
 };
-static_assert(preview_surface_probe_names.size() == unsigned(preview_surface_probe::water_refraction));
+static_assert(preview_surface_probe_names.size() == unsigned(preview_surface_probe::sea_opacity));
 
 constexpr char preview_surface_probe_main[] = R"GLSL(
 uniform int surface_probe;
@@ -101,6 +101,9 @@ vec3 surface_probe_color(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 		if(!sea) return vec3(0.0);
 		if(!refract_water) return unavailable;
 		return texture(refraction_scene, water_screen_uv()).rgb;
+	case 20:
+		if(!sea || texelFetch(border_owners, palette_index(id), 0).g != 0u) return vec3(0.0);
+		return sea_coverage_available ? vec3(sampled_sea_opacity(uv, dx, dy)) : unavailable;
 	default:
 		return unavailable;
 	}
