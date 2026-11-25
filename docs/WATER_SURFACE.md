@@ -21,7 +21,7 @@ Luma uses displayed 8-bit RGB. Fine detail is the RMS residual from each pixel's
 | Offshore fine detail | 5.56 | 0.40 | 2.78 | 4.33 |
 | Offshore motion | 7.98 | 0.55 | 3.74 | 5.85 |
 
-On the corrected Mercator offshore view, omitting the cubemap lowers fine detail from 4.33 to 0.41. Disabling both moving normal samples lowers it to 0.33. Disabling either sample alone lowers it to 2.07 or 1.79. The static normal accounts for only 0.01 of offshore fine detail. Removing specular changes mean luma by 0.04. Fixing Fresnel at its 0.24 base changes mean luma by 0.32. The depth-weighted bed colormap accounts for 20.86 levels of mean shore brightness in the same isolation test. Removing the preview's wave diffuse multiplier raises shore luma by 4.85 and offshore luma by 3.76. This makes the diffusely lit shore closer in that sample and the offshore color farther away. These are changes to the composed framebuffer, so effects are not additive.
+On the corrected Mercator offshore view, omitting the cubemap lowers fine detail from 4.33 to 0.41. Disabling both moving normal samples lowers it to 0.33. Disabling either sample alone lowers it to 2.07 or 1.79. The static normal accounts for only 0.01 of offshore fine detail. Removing specular changes mean luma by 0.04. Fixing Fresnel at its 0.24 base changes mean luma by 0.32. The depth-weighted bed colormap accounts for 20.86 levels of mean shore brightness in the same isolation test. Removing the preview's wave diffuse multiplier raises shore luma by 4.85 and offshore luma by 3.76. This makes the diffusely lit shore closer in that sample and the offshore color farther away. These changes interact in the composed framebuffer.
 
 Two interleaved 1920×1080 runs on Radeon RX 9070 GRE put median GPU time across political views at 0.331–0.356 ms before and 0.353–0.363 ms after. The terrain range was 0.379–0.410 ms before and 0.356–0.376 ms after. Peak working set was 239.2 MiB before and 241.8–241.9 MiB after. This is a small capture benchmark with the native game paused on the same machine.
 
@@ -35,3 +35,5 @@ Remove-Item Env:MERCATOR_WATER_STUDY,Env:MERCATOR_PARITY_SIZE
 ```
 
 The study substitutes individual material inputs at a fixed 0.8-second phase, repeats the baseline, then records both versions as the wave clock advances. `water-study.tsv` records poses, time and GPU duration. The ordinary GLSL variant omits study controls. The optional CTest `mercator_gpu_water_surface` tests the two compositions and verifies that motion strengthens on a fixed close-zoom view. The live GPU test checks independent wall-clock animation while the calendar is paused, including a maximum-zoom Pacific view.
+
+[Installed shader and host-binding audit](EU4_SHADER_AUDIT.md).
