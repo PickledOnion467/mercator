@@ -39,3 +39,5 @@ The study substitutes individual material inputs at a fixed 0.8-second phase, re
 [Installed shader and host-binding audit](EU4_SHADER_AUDIT.md).
 
 [Scene restore comparisons](SCENE_RESTORE.md) measure how the final color transform changes close and distant water.
+
+The newer matched-cadence Black Sea study measures screen displacement and fine-detail contrast independently. [Water normal and clock verification](WATER_WAVE_TIMING.md).

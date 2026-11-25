@@ -98,6 +98,7 @@ uniform float wave_time;
 #ifdef MERCATOR_WATER_STUDY
 // Individual substitutions for a fixed-camera capture of the real material.
 uniform int water_study;
+uniform float study_wave_clock_scale;
 uniform vec3 study_fog_color;
 uniform vec3 study_fog_range;
 #endif
@@ -146,10 +147,19 @@ vec3 water_wave_normal(vec2 uv, vec2 dx, vec2 dy) {
 	// The stock effect uses two RGB noise normals with different scales and scroll directions.
 	vec2 tile = uv * 300.0;
 	vec2 dx_tile = dx * 300.0, dy_tile = dy * 300.0;
-	vec3 first = textureGrad(wave_noise, tile + wave_time * vec2(.084, .196), dx_tile, dy_tile).rgb;
-	vec3 second = textureGrad(wave_noise, tile * 1.3 - wave_time * vec2(.168, .042),
+	float seconds = wave_time;
+#ifdef MERCATOR_WATER_STUDY
+	seconds *= study_wave_clock_scale;
+#endif
+	vec3 first = textureGrad(wave_noise, tile + seconds * vec2(.084, .196), dx_tile, dy_tile).rgb;
+	vec3 second = textureGrad(wave_noise, tile * 1.3 - seconds * vec2(.168, .042),
 		dx_tile * 1.3, dy_tile * 1.3).rgb;
-	vec2 base = textureGrad(waves, tile, dx_tile, dy_tile).rg * 2.0 - 1.0;
+	vec2 base = vec2(0.0);
+#if !defined(MERCATOR_SOURCE_WAVE_NORMAL)
+	base = textureGrad(waves, tile, dx_tile, dy_tile).rg * 2.0 - 1.0;
+#elif defined(MERCATOR_WATER_STUDY)
+	if(water_study == 18) base = textureGrad(waves, tile, dx_tile, dy_tile).rg * 2.0 - 1.0;
+#endif
 #ifdef MERCATOR_WATER_STUDY
 	if(water_study == 1 || water_study == 12) first = vec3(.5);
 	if(water_study == 2 || water_study == 12) second = vec3(.5);

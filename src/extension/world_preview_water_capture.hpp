@@ -119,6 +119,10 @@ public:
 			glGetIntegerv(GL_ACTIVE_TEXTURE, &old_slot);
 			for(auto const& input : inputs) {
 				const auto location = glGetUniformLocation(view.program, input.uniform);
+				if(view.refraction.source_shading && input.slot == 11) {
+					if(location >= 0 || input.handle) throw std::runtime_error("Source wave shader still uses the flat water normal");
+					continue;
+				}
 				GLint unit = -1, bound = 0;
 				if(location >= 0) glGetUniformiv(view.program, location, &unit);
 				glActiveTexture(GL_TEXTURE0 + input.slot);

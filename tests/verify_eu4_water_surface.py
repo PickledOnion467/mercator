@@ -86,7 +86,7 @@ def check_fitted(executable, assets, game, root, env):
     assert bed == (destination / "east-asia-bed-baseline-repeat.bmp").read_bytes()
     assert bed != (destination / "east-asia-bed-water-colormap-bed.bmp").read_bytes()
     for name in ("without-cubemap", "projection-eye", "native-lighting", "native-fog-projection-eye",
-                 "legacy-specular", "water-colormap-bed"):
+                 "legacy-specular", "legacy-static-normal", "water-colormap-bed"):
         assert (destination / f"east-asia-water-{name}.bmp").read_bytes() != baseline, name
 
 
@@ -96,6 +96,7 @@ def main():
                MERCATOR_WATER_REFRACTION="0", MERCATOR_CAMERA_ORTHO="0")
     env.pop("MERCATOR_REFERENCE_POINTS", None)
     env.pop("MERCATOR_RESTORE_STUDY", None)
+    env.pop("MERCATOR_WAVE_CLOCK_STUDY", None)
     with tempfile.TemporaryDirectory(prefix="water-surface-", dir=scratch) as tmp:
         destination = Path(tmp) / "renders"
         result = subprocess.run([executable, "--eu4-map-parity", assets, game, str(destination)],

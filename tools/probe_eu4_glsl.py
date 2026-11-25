@@ -95,6 +95,60 @@ def assemble(fx, name, effect, flags, stage, pair=False):
     ))
 
 
+def function_body(text, name, return_type):
+    signature = re.search(rf"\b{return_type}\s+{name}\s*\([^)]*\)\s*\{{", text)
+    if not signature:
+        raise ValueError(f"Missing shader function {name}")
+    depth = 1
+    for end, char in enumerate(text[signature.end():], signature.end()):
+        depth += (char == "{") - (char == "}")
+        if not depth:
+            return text[signature.start():end + 1]
+    raise ValueError(f"Unclosed shader function {name}")
+
+
+def wave_comparison(fx):
+    """Run the source functions alongside Mercator's normal calculation on the same sampler."""
+    shader = (fx / "pdxwater.shader").read_text(encoding="utf-8-sig")
+    manifest = inspect(shader)
+    references = []
+    for effect in ("water", "PdxLake"):
+        entry = manifest["effects"][effect]["PixelShader"]
+        block = re.search(r"\bMainCode\s+" + re.escape(entry) + r"\s*\[\[(.*?)\]\]", shader, re.S)[1]
+        references.append(function_body(block, "CalcWaterNormal", "float3").replace("CalcWaterNormal", f"reference_{effect}", 1))
+
+    def constant(file, name):
+        source = (fx / file).read_text(encoding="utf-8-sig")
+        return re.search(rf"\b{name}\s*=\s*([^;]+);", source)[1]
+
+    engine = Path(__file__).resolve().parents[1] / "src" / "extension" / "world_preview_map_glsl.hpp"
+    implementation = function_body(engine.read_text(encoding="utf-8"), "water_wave_normal", "vec3")
+    return "\n".join((
+        version, "#define PIXEL_SHADER", "#define MERCATOR_WATER_STUDY", "#define MERCATOR_SOURCE_WAVE_NORMAL",
+        (fx / "defines_glsl.fxh").read_text(encoding="utf-8-sig"),
+        "uniform sampler2D wave_noise, waves;",
+        "uniform float wave_time, probe_clock_multiplier;",
+        "uniform int probe_patch;",
+        "const int water_study = 0;", "const float study_wave_clock_scale = 1.0;",
+        "#define WaterNoise wave_noise",
+        "#define vTime_HalfPixelOffset (vec3(wave_time * probe_clock_multiplier, 0.0, 0.0))",
+        f"const float source_tile = {constant('constants.fxh', 'WATER_TILE')};",
+        f"const float source_time_scale = ({constant('pdxmap.fxh', 'vTimeScale')}) * ({constant('constants.fxh', 'WATER_TIME_SCALE')});",
+        *references, implementation,
+        """out vec4 result_color;
+void main() {
+    vec2 local = gl_FragCoord.xy / 32.0 - 0.5;
+    vec2 uv = vec2(0.598, 0.313) + local * vec2(0.002, 0.004);
+    if (probe_patch == 1) uv = vec2(0.3, 0.76) + local * vec2(0.025, 0.018);
+    if (probe_patch == 2) uv = vec2(1.0, 0.51) + local * 0.004;
+    vec3 sea = reference_water(uv * source_tile, source_time_scale);
+    vec3 lake = reference_PdxLake(uv * source_tile, source_time_scale);
+    vec3 mercator = water_wave_normal(uv, dFdx(uv), dFdy(uv));
+    result_color = vec4(abs(sea - mercator), length(sea - lake));
+}""",
+    ))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("installation", type=Path)
@@ -103,8 +157,8 @@ def main():
     fx = (args.installation / "gfx" / "FX").resolve(strict=True)
     diagnostic = str(args.gl_probe_executable.resolve(strict=True))
 
-    def run(label, mode, source):
-        result = subprocess.run([diagnostic, mode], input=source, text=True, timeout=30,
+    def run(label, mode, source, *arguments):
+        result = subprocess.run([diagnostic, mode, *arguments], input=source, text=True, timeout=30,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         print(f"{label} ({result.returncode})")
         print(result.stdout.strip())
@@ -128,6 +182,8 @@ def main():
         results.append(run(label, "pair", vertex + "\n@@MERCATOR_FRAGMENT@@\n" + fragment))
     fragment = assemble(fx, "pdxwater.shader", "waterunlit", (), "PixelShader")
     results.append(run("waterunlit synthetic inputs", "draw", fragment))
+    noise = args.installation / "map" / "terrain" / "noise-2d.dds"
+    results.append(run("Installed sea and lake wave normals against Mercator", "wave", wave_comparison(fx), str(noise)))
     return 0 if all(results) else 1
 
 

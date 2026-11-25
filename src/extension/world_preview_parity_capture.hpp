@@ -405,7 +405,7 @@ void capture_fitted_water_study(Preview& view, std::string const& name, std::fil
 		variant{"native-fresnel", 11},
 		variant{"native-lighting", 14}, variant{"projection-eye", 0, true},
 		variant{"native-lighting-projection-eye", 14, true}, variant{"native-fog-projection-eye", 15, true},
-		variant{"water-colormap-bed", preview_water_study_bed_tint}, variant{"baseline-repeat", 0}
+		variant{"water-colormap-bed", preview_water_study_bed_tint}, variant{"legacy-static-normal", 18}, variant{"baseline-repeat", 0}
 	};
 	const auto pose = view.camera_pose();
 	for(const auto& sample : cases) {
@@ -504,7 +504,7 @@ constexpr std::array preview_water_study_sites{
 };
 
 template<class Preview>
-void capture_water_study(Preview& view, std::filesystem::path const& directory) {
+void capture_water_study(Preview& view, std::filesystem::path const& directory, bool clock_study) {
 	constexpr std::array names{
 		L"baseline", L"without-wave-first", L"without-wave-second", L"without-static-normal",
 		L"without-bed-colormap", L"without-cubemap", L"constant-fresnel", L"without-wave-diffuse",
@@ -524,7 +524,7 @@ void capture_water_study(Preview& view, std::filesystem::path const& directory) 
 		throw std::runtime_error("Water study requires the installed wave, reflection and depth assets");
 	std::ofstream manifest(directory / "water-study.tsv");
 	manifest.imbue(std::locale::classic());
-	manifest << "view\toperation\tu\tv\tzoom\twidth\theight\twave_seconds\tgpu_ms\n";
+	manifest << "view\toperation\tu\tv\tzoom\twidth\theight\twave_seconds\tclock_scale\tgpu_ms\n";
 	const preview_frame_timer timer;
 	for(const auto& [name, center] : preview_water_study_sites) {
 		view.pin_anchor(center / size, {view.width * .5f, view.height * .5f});
@@ -536,8 +536,24 @@ void capture_water_study(Preview& view, std::filesystem::path const& directory) 
 			view.capture(folder / (std::wstring(operation) + L".bmp"));
 			manifest << simple_fs::native_to_utf8(name) << '\t' << simple_fs::native_to_utf8(operation)
 				<< '\t' << pose.x << '\t' << pose.y << '\t' << view.state.map_state.zoom << '\t' << view.width
-				<< '\t' << view.height << '\t' << view.wave_time << '\t' << times.second << '\n';
+				<< '\t' << view.height << '\t' << view.wave_time << '\t' << view.water_study_clock_scale << '\t' << times.second << '\n';
 		};
+		if(clock_study) {
+			constexpr std::array rates{
+				std::pair{L"clock-current", 1.f}, std::pair{L"clock-one-unit", 3.f / 14.f},
+				std::pair{L"clock-one-and-half-units", 9.f / 28.f}
+			};
+			for(auto const& [label, multiplier] : rates) {
+				view.water_study_clock_scale = multiplier;
+				for(unsigned frame = 0; frame < 15; ++frame) {
+					view.set_visual_time(std::chrono::milliseconds(800 + 234 * frame));
+					auto file = std::wstring(label) + L"-" + std::to_wstring(100 + frame);
+					capture(file.c_str());
+				}
+			}
+			view.water_study_clock_scale = 1.f;
+			continue;
+		}
 		view.set_visual_time(std::chrono::milliseconds(800));
 		for(size_t i = 0; i < names.size(); ++i) {
 			view.water_study_operation = int(i);
@@ -664,7 +680,7 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 		}
 	}
 	if(view.study_water) {
-		capture_water_study(view, directory);
+		capture_water_study(view, directory, GetEnvironmentVariableW(L"MERCATOR_WAVE_CLOCK_STUDY", nullptr, 0) > 1);
 		return;
 	}
 	if(view.surface_program) {

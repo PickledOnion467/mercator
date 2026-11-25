@@ -1,11 +1,16 @@
 #include <windows.h>
 #include <GL/gl.h>
+#include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdint>
+#include <fstream>
 #include <iostream>
 #include <iterator>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 constexpr GLenum vertex_shader = 0x8B31;
 constexpr GLenum fragment_shader = 0x8B30;
@@ -37,6 +42,86 @@ GLuint compile(GLenum stage, std::string const& text) {
         throw std::runtime_error(message.data());
     }
     return shader;
+}
+
+// The water shader's stock noise currently uses this single-level legacy DDS layout.
+void probe_water_waves(GLuint program, char const* path) {
+    std::ifstream input(path, std::ios::binary);
+    std::array<unsigned char, 128> header{};
+    if (!input.read(reinterpret_cast<char*>(header.data()), header.size()))
+        throw std::runtime_error("Cannot read the installed water noise DDS");
+    const auto word = [&](unsigned offset) {
+        return uint32_t(header[offset]) | (uint32_t(header[offset + 1]) << 8u) |
+            (uint32_t(header[offset + 2]) << 16u) | (uint32_t(header[offset + 3]) << 24u);
+    };
+    if (word(0) != 0x20534444 || word(4) != 124 || word(12) != 256 || word(16) != 256 ||
+            word(28) > 1 || word(84) != 0 || word(88) != 32 || word(92) != 0xff0000 ||
+            word(96) != 0xff00 || word(100) != 0xff || word(104) != 0xff000000)
+        throw std::runtime_error("Expected the stock 256x256 one-level BGRA water noise DDS");
+    std::vector<unsigned char> image(256 * 256 * 4);
+    if (!input.read(reinterpret_cast<char*>(image.data()), image.size()) || input.peek() != std::istream::traits_type::eof())
+        throw std::runtime_error("Unexpected water noise payload size");
+    GLuint noise{}, color{}, framebuffer{};
+    glGenTextures(1, &noise);
+    glBindTexture(GL_TEXTURE_2D, noise);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 256, 256, 0, GL_BGRA_EXT, GL_UNSIGNED_BYTE, image.data());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glGenTextures(1, &color);
+    glBindTexture(GL_TEXTURE_2D, color);
+    constexpr GLenum rgba32f = 0x8814, framebuffer_target = 0x8d40, color_attachment = 0x8ce0;
+    constexpr GLenum framebuffer_complete = 0x8cd5;
+    glTexImage2D(GL_TEXTURE_2D, 0, rgba32f, 32, 32, 0, GL_RGBA, GL_FLOAT, nullptr);
+    auto bind_framebuffer = gl_proc<void(APIENTRY*)(GLenum, GLuint)>("glBindFramebuffer");
+    gl_proc<void(APIENTRY*)(GLsizei, GLuint*)>("glGenFramebuffers")(1, &framebuffer);
+    bind_framebuffer(framebuffer_target, framebuffer);
+    gl_proc<void(APIENTRY*)(GLenum, GLenum, GLenum, GLuint, GLint)>("glFramebufferTexture2D")(
+        framebuffer_target, color_attachment, GL_TEXTURE_2D, color, 0);
+    if (gl_proc<GLenum(APIENTRY*)(GLenum)>("glCheckFramebufferStatus")(framebuffer_target) != framebuffer_complete)
+        throw std::runtime_error("Cannot allocate the floating-point water test framebuffer");
+    glBindTexture(GL_TEXTURE_2D, noise);
+    glViewport(0, 0, 32, 32);
+    auto uniform = gl_proc<GLint(APIENTRY*)(GLuint, char const*)>("glGetUniformLocation");
+    auto set_float = gl_proc<void(APIENTRY*)(GLint, GLfloat)>("glUniform1f");
+    auto set_int = gl_proc<void(APIENTRY*)(GLint, GLint)>("glUniform1i");
+    const auto time = uniform(program, "wave_time");
+    const auto patch = uniform(program, "probe_patch");
+    const auto clock = uniform(program, "probe_clock_multiplier");
+    if (time < 0 || patch < 0 || clock < 0) throw std::runtime_error("Water test uniforms are inactive");
+    set_int(uniform(program, "wave_noise"), 0);
+    GLuint vao{};
+    gl_proc<void(APIENTRY*)(GLsizei, GLuint*)>("glGenVertexArrays")(1, &vao);
+    gl_proc<void(APIENTRY*)(GLuint)>("glBindVertexArray")(vao);
+    std::array<float, 32 * 32 * 4> values{};
+    for (int area = 0; area < 3; ++area) {
+        set_int(patch, area);
+        for (const float phase : {0.f, .8f, 2.12f, 13.7f}) {
+            set_float(time, phase);
+            for (const float ratio : {14.f / 3.f, 1.f}) {
+                set_float(clock, ratio);
+                glDrawArrays(GL_TRIANGLES, 0, 3);
+                glReadPixels(0, 0, 32, 32, GL_RGBA, GL_FLOAT, values.data());
+                float maximum = 0.f, lake_error = 0.f;
+                double sum = 0.;
+                for (size_t i = 0; i < values.size(); i += 4) {
+                    for (size_t channel = 0; channel < 3; ++channel) {
+                        const auto delta = values[i + channel];
+                        if (!std::isfinite(delta)) throw std::runtime_error("Non-finite water normal difference");
+                        maximum = std::max(maximum, delta);
+                        sum += delta;
+                    }
+                    lake_error = std::max(lake_error, values[i + 3]);
+                }
+                const auto mean = sum / (32 * 32 * 3);
+                if (glGetError() != GL_NO_ERROR || lake_error > .000001f ||
+                        ((ratio != 1.f || phase == 0.f) ? maximum > .001f : mean < .003))
+                    throw std::runtime_error("Water wave texture readback differs from the expected relationship");
+                std::cout << area << '\t' << phase << '\t' << ratio << '\t' << mean << '\t' << maximum << '\t' << lake_error << '\n';
+            }
+        }
+    }
 }
 
 int main(int argc, char** argv) {
@@ -106,6 +191,12 @@ void main() {
             std::cout << "Stages linked\n";
             if (pair) return 0;
             use(program);
+            if (std::string_view(argv[1]) == "wave") {
+                if (argc != 3) throw std::runtime_error("Wave readback requires the local water noise DDS path");
+                std::cout << "patch\tphase_seconds\tclock_ratio\tmean_absolute_error\tmax_absolute_error\tsea_lake_error\n";
+                probe_water_waves(program, argv[2]);
+                return 0;
+            }
 
             GLuint sample{};
             glGenTextures(1, &sample);

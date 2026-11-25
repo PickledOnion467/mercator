@@ -236,6 +236,7 @@ struct preview {
 	preview_restore_mode restore_mode = preview_restore_mode::off;
 	bool study_water = false, study_overhead_eye = false;
 	int water_study_operation = 0;
+	float water_study_clock_scale = 1.f;
 	preview_map_mode map_mode = preview_map_mode::political;
 	bool diagnostic_mode() const { return unsigned(map_mode) >= 2; }
 	bool terrain_available() const { return map_layers[0] && map_layers[1]; }
@@ -791,7 +792,7 @@ struct preview {
 		const std::string study_define = study_water ? "#define MERCATOR_WATER_STUDY\n" : "";
 		program = ogl::create_program(study_define + preview_camera_glsl + relief_glsl + preview_relief_vertex,
 			std::string(use_water_refraction ? "#define MERCATOR_WATER_REFRACTION\n" : "") + study_define +
-			(refraction.source_shading ? "#define MERCATOR_SEA_COVERAGE\n" : "") +
+			(refraction.source_shading ? "#define MERCATOR_SEA_COVERAGE\n#define MERCATOR_SOURCE_WAVE_NORMAL\n" : "") +
 			preview_lighting_glsl + preview_terrain_glsl + preview_season_glsl + preview_contours_glsl +
 			preview_sea_opacity_glsl + preview_map_fragment);
 		lighting.bind(program);
@@ -861,7 +862,8 @@ struct preview {
 			});
 			models.initialize(data.catalog.models.size(), lighting);
 			ground_textures[0] = load_world_normals(data.catalog.asset(L"map/world_normal.bmp"));
-			wave_normal = load_world_normals(data.catalog.asset(L"map/terrain/waternormal.bmp"), true);
+			if(!refraction.source_shading || study_water)
+				wave_normal = load_world_normals(data.catalog.asset(L"map/terrain/waternormal.bmp"), true);
 			tree_tint = load_world_normals(data.catalog.asset(L"map/terrain/Tree_tint.bmp"), true);
 			if(data.catalog.foliage_calendar.loaded)
 				tree_season = load_world_normals(data.catalog.asset(L"map/terrain/Tree_season.bmp"), true);
@@ -991,7 +993,8 @@ struct preview {
 			upload(surface_inputs[1], rivers);
 		}
 		surface_program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + preview_relief_vertex,
-			std::string("#define MERCATOR_SURFACE_PROBE\n") + preview_lighting_glsl + preview_terrain_glsl + preview_season_glsl +
+			std::string("#define MERCATOR_SURFACE_PROBE\n") +
+			(refraction.source_shading ? "#define MERCATOR_SOURCE_WAVE_NORMAL\n" : "") + preview_lighting_glsl + preview_terrain_glsl + preview_season_glsl +
 			preview_contours_glsl + preview_sea_opacity_glsl + preview_map_fragment + preview_surface_probe_main);
 		if(!surface_program) throw std::runtime_error("Cannot compile the map surface probe shader");
 		lighting.bind(surface_program);
@@ -1097,7 +1100,8 @@ struct preview {
 		const auto limits = pose.visible_bounds(displacement * relief.peak());
 		const bool has_visibility = visibility.active();
 		const auto first_water = province::to_map_id(state.province_definitions.first_sea_province);
-		const bool water_surface = !diagnostic_mode() && animate_water && wave_normal && wave_noise && relief.depth_texture() && terrain_available();
+		const bool water_surface = !diagnostic_mode() && animate_water && (refraction.source_shading || wave_normal) &&
+			wave_noise && relief.depth_texture() && terrain_available();
 		const bool use_refraction = water_surface && (!probing || probe == preview_surface_probe::water_refraction) &&
 			prepare_water_refraction(pose, displacement, first_water);
 		glViewport(0, dock(), width, height);
@@ -1194,6 +1198,7 @@ struct preview {
 		glUniform1f(glGetUniformLocation(active_program, "wave_time"), wave_time);
 		if(study_water && !probing) {
 			glUniform1i(glGetUniformLocation(active_program, "water_study"), water_study_operation);
+			glUniform1f(glGetUniformLocation(active_program, "study_wave_clock_scale"), water_study_clock_scale);
 			glUniform1f(glGetUniformLocation(active_program, "study_overhead_eye"),
 				study_overhead_eye ? pose.overhead_eye_height(camera.zoom) : 0.f);
 			glUniform3fv(glGetUniformLocation(active_program, "study_fog_color"), 1, &lighting.distance_fog_color.x);
@@ -1682,7 +1687,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		wchar_t river_setting[2]{};
 		view.use_river_material = eu4 && !modded && GetEnvironmentVariableW(L"MERCATOR_RIVER_MATERIAL", river_setting, 2) == 1 &&
 			river_setting[0] == L'1';
-		view.study_water = parity && GetEnvironmentVariableW(L"MERCATOR_WATER_STUDY", nullptr, 0) > 1;
+		view.study_water = parity && (GetEnvironmentVariableW(L"MERCATOR_WATER_STUDY", nullptr, 0) > 1 ||
+			GetEnvironmentVariableW(L"MERCATOR_WAVE_CLOCK_STUDY", nullptr, 0) > 1);
 		wchar_t restore_setting[2]{};
 		if(eu4 && GetEnvironmentVariableW(L"MERCATOR_SCENE_RESTORE", restore_setting, 2) == 1 && restore_setting[0] == L'1')
 			view.restore_mode = preview_restore_mode::seasonal;
@@ -2823,7 +2829,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				const auto ocean_sample = [&](auto& pixels) {
 					glReadPixels(view.width / 2 - 16, view.dock() + view.height / 2 - 16, 32, 32, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
 				};
-				if(!view.wave_normal || !view.wave_noise || !view.relief.depth_texture())
+				if((!view.wave_normal && !view.refraction.source_shading) || !view.wave_noise || !view.relief.depth_texture())
 					throw std::runtime_error("Installed water inputs could not load");
 				view.animate_water = true;
 				view.draw();

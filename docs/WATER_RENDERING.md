@@ -23,3 +23,5 @@ An aligned Caribbean sample measured 27.2 luma levels of near-to-far contrast in
 See [live validation](WATER_ANIMATION_VALIDATION.md) and [texture formats](TEXTURE_FORMATS.md).
 
 [Close-zoom water surface measurements](WATER_SURFACE.md) cover the corrected sky lookup and near-camera composition.
+
+The source-driven refraction mode omits the constant legacy normal texture. Its moving noise matches the installed source function at equivalent phase. The ordinary preview retains its prior material and playback rate. [Water normal and clock verification](WATER_WAVE_TIMING.md).
