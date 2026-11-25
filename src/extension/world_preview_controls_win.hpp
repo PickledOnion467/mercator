@@ -1,19 +1,21 @@
 #pragma once
 #include "stb_image.h"
+#include <CommCtrl.h>
 
 namespace extension {
 namespace {
 enum : int {
 	country_combo = 201, use_owner, fit_map, fullscreen_map, show_capitals, toggle_clock, slower_clock, faster_clock,
-	save_preview, load_preview, toggle_sites, toggle_map_mode
+	save_preview, load_preview, toggle_sites, toggle_map_mode, country_details
 };
 
 struct preview_controls {
 	HWND combo = nullptr, owner = nullptr, fit = nullptr, fullscreen = nullptr, markers = nullptr, flag = nullptr;
 	HWND play = nullptr, slower = nullptr, faster = nullptr, save = nullptr, load = nullptr;
 	HWND sites = nullptr, map_mode = nullptr, development_icon = nullptr, development_total = nullptr;
+	HWND country_view = nullptr, government_icon = nullptr, tooltip = nullptr;
 	HFONT font = nullptr;
-	HBITMAP flag_bitmap = nullptr, development_bitmap = nullptr;
+	HBITMAP flag_bitmap = nullptr, development_bitmap = nullptr, government_bitmap = nullptr;
 	UINT dpi = 96;
 	unsigned flag_country = 0;
 	int scale(int logical) const { return MulDiv(logical, int(dpi), 96); }
@@ -22,6 +24,7 @@ struct preview_controls {
 	~preview_controls() {
 		if(flag_bitmap) DeleteObject(flag_bitmap);
 		if(development_bitmap) DeleteObject(development_bitmap);
+		if(government_bitmap) DeleteObject(government_bitmap);
 		if(font) DeleteObject(font);
 	}
 	void create(HWND parent, preview_catalog const& catalog) {
@@ -44,8 +47,10 @@ struct preview_controls {
 		map_mode = make(L"BUTTON", L"Terrain", BS_PUSHBUTTON | WS_TABSTOP, toggle_map_mode);
 		development_icon = make(L"STATIC", L"", SS_BITMAP | SS_CENTERIMAGE, 0);
 		development_total = make(L"STATIC", L"", SS_LEFT | SS_CENTERIMAGE, 0);
+		country_view = make(L"BUTTON", L"Country", BS_PUSHBUTTON | WS_TABSTOP, country_details);
+		government_icon = make(L"STATIC", L"", SS_BITMAP | SS_CENTERIMAGE, 0);
 		if(!combo || !owner || !fit || !fullscreen || !markers || !flag || !play || !slower || !faster || !save || !load ||
-				!sites || !map_mode || !development_icon || !development_total)
+				!sites || !map_mode || !development_icon || !development_total || !country_view || !government_icon)
 			throw std::runtime_error("Cannot create preview controls");
 		SendMessageW(combo, CB_INITSTORAGE, WPARAM(catalog.countries.size()), LPARAM(catalog.countries.size() * 64));
 		for(unsigned i = 1; i < catalog.countries.size(); ++i) {
@@ -59,16 +64,44 @@ struct preview_controls {
 		if(placeholder < 0) throw std::runtime_error("Cannot add country selector placeholder");
 		SendMessageW(combo, CB_SETITEMDATA, WPARAM(placeholder), 0);
 		SendMessageW(combo, CB_SETCURSEL, WPARAM(placeholder), 0);
+		const INITCOMMONCONTROLSEX common{sizeof(common), ICC_WIN95_CLASSES};
+		InitCommonControlsEx(&common);
+		tooltip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_NOPREFIX | TTS_ALWAYSTIP,
+			CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, parent, nullptr, GetModuleHandleW(nullptr), nullptr);
+		if(tooltip) {
+			SendMessageW(tooltip, TTM_SETMAXTIPWIDTH, 0, scale(270));
+			const std::array tips{
+				std::pair{combo, L"Choose a country from the 11 November 1444 snapshot."},
+				std::pair{owner, L"Select the country that owns the current province."},
+				std::pair{country_view, L"Show the selected country's historical government and ruler."},
+				std::pair{map_mode, L"Switch between political and terrain views."},
+				std::pair{play, L"Advance the calendar. The imported historical world stays fixed."},
+				std::pair{sites, L"Show cities, ports and forts. Zoom in further for installed models."},
+				std::pair{save, L"Save the preview's date, country and speed."}};
+			for(auto const& [handle, message] : tips) {
+				TOOLINFOW tool{sizeof(TOOLINFOW)};
+				tool.uFlags = TTF_SUBCLASS | TTF_IDISHWND;
+				tool.hwnd = parent;
+				tool.uId = reinterpret_cast<UINT_PTR>(handle);
+				tool.lpszText = const_cast<wchar_t*>(message);
+				if(!SendMessageW(tooltip, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tool))) {
+					tool.cbSize = TTTOOLINFOW_V1_SIZE;
+					SendMessageW(tooltip, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tool));
+				}
+			}
+		}
+		refresh_government_icon(catalog.government_sprite);
 	}
 	void set_font(HWND panel) {
 		const auto next = CreateFontW(-scale(15), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
 			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
 		if(!next) return;
 		for(auto handle : {panel, combo, owner, fit, fullscreen, markers, play, slower, faster, save, load,
-				sites, map_mode, development_total})
+				sites, map_mode, development_total, country_view})
 			if(handle) SendMessageW(handle, WM_SETFONT, reinterpret_cast<WPARAM>(next), TRUE);
 		if(font) DeleteObject(font);
 		font = next;
+		if(tooltip) SendMessageW(tooltip, TTM_SETMAXTIPWIDTH, 0, scale(270));
 	}
 	void layout(HWND panel, int width, int map_height, bool eu4) const {
 		const auto inner = std::max(1, width - scale(24));
@@ -92,10 +125,12 @@ struct preview_controls {
 		MoveWindow(map_mode, x + scale(91), top, scale(94), scale(27), TRUE);
 		MoveWindow(flag, left, top + scale(38), scale(62), scale(62), TRUE);
 		MoveWindow(development_icon, left, top + scale(103), scale(26), scale(26), TRUE);
+		MoveWindow(government_icon, left, top + scale(103), scale(26), scale(26), TRUE);
 		MoveWindow(development_total, left + scale(29), top + scale(103), scale(42), scale(26), TRUE);
 		MoveWindow(panel, left + scale(72), top + scale(36), std::max(1, inner - scale(72)), scale(125), TRUE);
 		int calendar_x = left;
-		for(const auto& [control, logical] : {std::pair{play, 125}, {slower, 68}, {faster, 68}, {save, 105}, {load, 105}, {sites, 70}}) {
+		for(const auto& [control, logical] : {std::pair{play, 125}, {slower, 62}, {faster, 62}, {save, 94}, {load, 94},
+				{sites, 65}, {country_view, 80}}) {
 			MoveWindow(control, calendar_x, top + scale(166), scale(logical), scale(27), TRUE);
 			calendar_x += scale(logical + 7);
 		}
@@ -144,6 +179,30 @@ struct preview_controls {
 		if(development_bitmap) DeleteObject(development_bitmap);
 		development_bitmap = image;
 	}
+	void refresh_government_icon(preview_sprite const& sprite) {
+		if(!government_icon || sprite.path.empty() || !sprite.frames || sprite.path.extension() != L".tga") return;
+		std::error_code ec;
+		const auto bytes = std::filesystem::file_size(sprite.path, ec);
+		if(ec || !bytes || bytes >= 4 * 1024 * 1024) return;
+		std::vector<unsigned char> input(static_cast<size_t>(bytes));
+		std::ifstream stream(sprite.path, std::ios::binary);
+		if(!stream.read(reinterpret_cast<char*>(input.data()), std::streamsize(input.size()))) return;
+		int width = 0, height = 0, channels = 0;
+		if(!stbi_info_from_memory(input.data(), int(input.size()), &width, &height, &channels) ||
+				width < int(sprite.frames) || width > 1024 || height <= 0 || height > 1024 || width % int(sprite.frames))
+			return;
+		std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(
+			stbi_load_from_memory(input.data(), int(input.size()), &width, &height, &channels, 4), stbi_image_free);
+		if(!pixels) return;
+		set_government_bitmap(pixels.get(), width, height, sprite.frames);
+	}
+	void set_government_bitmap(unsigned char const* pixels, int width, int height, unsigned frames) {
+		if(!government_icon || !pixels || !frames || width < int(frames) || width % int(frames) || height <= 0) return;
+		const auto image = make_bitmap(pixels, width / int(frames), height, scale(24), true, width);
+		SendMessageW(government_icon, STM_SETIMAGE, IMAGE_BITMAP, reinterpret_cast<LPARAM>(image));
+		if(government_bitmap) DeleteObject(government_bitmap);
+		government_bitmap = image;
+	}
 	void display_development(preview_catalog const& catalog, uint16_t selected) {
 		const bool show = development_bitmap && selected && catalog.development.at(selected) > 0;
 		ShowWindow(development_icon, show ? SW_SHOWNA : SW_HIDE);
@@ -151,7 +210,8 @@ struct preview_controls {
 		if(show) SetWindowTextW(development_total, std::to_wstring(catalog.development.at(selected)).c_str());
 	}
 private:
-	HBITMAP make_bitmap(unsigned char const* pixels, int width, int height, int extent, bool alpha) const {
+	HBITMAP make_bitmap(unsigned char const* pixels, int width, int height, int extent, bool alpha, int source_stride = 0) const {
+		if(!source_stride) source_stride = width;
 		const int w = std::max(1, extent * width / std::max(width, height));
 		const int h = std::max(1, extent * height / std::max(width, height));
 		BITMAPINFO info{};
@@ -168,7 +228,7 @@ private:
 		for(int y = 0; y < h; ++y) {
 			auto* dest = static_cast<unsigned char*>(storage) + size_t(y) * stride;
 			for(int x = 0; x < w; ++x) {
-				const auto* src = pixels + 4 * (size_t(y * height / h) * width + x * width / w);
+				const auto* src = pixels + 4 * (size_t(y * height / h) * source_stride + x * width / w);
 				const auto sample = [&](unsigned value, unsigned backdrop_channel) {
 					return static_cast<unsigned char>(alpha ? (value * src[3] + backdrop_channel * (255u - src[3]) + 127u) / 255u : value);
 				};

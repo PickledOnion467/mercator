@@ -16,13 +16,13 @@ class preview_meshes {
 	std::vector<draw_model> meshes;
 	std::vector<std::pair<std::filesystem::path, GLuint>> textures;
 	GLuint program = 0, instances = 0;
-	GLint viewport_loc = -1, diffuse_loc = -1;
+	GLint viewport_loc = -1, diffuse_loc = -1, cutout_loc = -1;
 
 	template<class Texture>
 	void upload(draw_model& model, preview_model const& info, Texture load_texture) {
 		const auto input = read_pdx_asset(info.path);
 		if(input.empty()) throw std::runtime_error("Unreadable installed mesh");
-		auto parts = read_pdx_static_mesh(input);
+		auto parts = read_pdx_static_mesh(input, info.cutout);
 		model.parts.reserve(parts.size());
 		for(auto const& source : parts) {
 			const auto relative = std::filesystem::path(simple_fs::utf8_to_native(source.diffuse));
@@ -97,23 +97,27 @@ void main() {
 )GLSL";
 		constexpr char fragment[] = R"GLSL(
 uniform sampler2D diffuse;
+uniform int alpha_cutout;
 in vec2 uv_out;
 in vec3 normal_out;
 out vec4 frag_color;
 void main() {
-	vec3 texture_color = texture(diffuse, uv_out).rgb;
+	vec4 texture_color = texture(diffuse, uv_out);
+	if(alpha_cutout != 0 && texture_color.a < .53) discard;
 	float cosine = dot(normal_out, vec3(-.38, -.33, .86)) / max(.01, length(normal_out));
-	frag_color = vec4(texture_color * (.66 + .34 * max(0.0, cosine)), 1.0);
+	frag_color = vec4(texture_color.rgb * (.66 + .34 * max(0.0, cosine)), 1.0);
 }
 )GLSL";
 		program = ogl::create_program(vertex, fragment);
 		viewport_loc = glGetUniformLocation(program, "viewport");
 		diffuse_loc = glGetUniformLocation(program, "diffuse");
+		cutout_loc = glGetUniformLocation(program, "alpha_cutout");
 		glGenBuffers(1, &instances);
 	}
 
 	template<class Screen, class Texture>
-	void draw(preview_catalog const& catalog, Screen screen, Texture load_texture, int width, int height, float pixels_per_texel) {
+	void draw(preview_catalog const& catalog, Screen screen, Texture load_texture, int width, int height,
+			float pixels_per_texel, bool vegetation) {
 		if(!program) return;
 		for(auto& model : meshes) model.placements.clear();
 		for(auto const& site : catalog.sites) {
@@ -123,6 +127,13 @@ void main() {
 			const auto scale = catalog.models[site.model].scale * pixels_per_texel;
 			const int offset = site.type == preview_site_type::fort ? -int(4.f * pixels_per_texel) : 0;
 			meshes[site.model].placements.emplace_back(float(point.x), float(point.y + offset), scale, site.rotation);
+		}
+		if(vegetation) {
+			for(auto const& tree : catalog.foliage) {
+				const auto point = screen(tree.position);
+				if(point.x < -60 || point.y < -60 || point.x > width + 60 || point.y > height + 60) continue;
+				meshes[tree.model].placements.emplace_back(float(point.x), float(point.y), pixels_per_texel, tree.rotation);
+			}
 		}
 		glClear(GL_DEPTH_BUFFER_BIT);
 		glEnable(GL_DEPTH_TEST);
@@ -144,6 +155,7 @@ void main() {
 				}
 			}
 			if(!model.valid) continue;
+			glUniform1i(cutout_loc, catalog.models[i].cutout);
 			glBindBuffer(GL_ARRAY_BUFFER, instances);
 			glBufferData(GL_ARRAY_BUFFER, model.placements.size() * sizeof(glm::vec4), model.placements.data(), GL_STREAM_DRAW);
 			for(auto const& part : model.parts) {

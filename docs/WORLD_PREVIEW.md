@@ -34,6 +34,10 @@ The province panel's development icon is resolved through the installed `provinc
 
 The Windows Release integration check passed three consecutive launches per preview mode on OpenGL 4.6, AMD Radeon RX 9070 GRE. The last EU4 run imported the 5632 by 2048 raster and 3,925 represented provinces in 1.49 s, reached the interactive window state in 1.81 s, and peaked at 211 MiB of process working set. Sixty synchronized political map draws averaged 0.39 ms with overlays disabled. The full engine suite still reports the six previously recorded Victoria II-side failures.
 
+Choose **Country** or press I for the selected country's historical profile. The profile shows capital, government, technology group, culture, religion and recorded ruler and heir, where available. Its government icon comes from the installed country-view atlas. Hover over the main controls for action-specific tooltips. Click the map or choose **Province** to return to province details.
+
+See [EU4 preview rendering](EU4_PREVIEW_RENDERING.md) for border styles, water settings, toggles and terrain model controls.
+
 ## Calendar and preview saves
 
 The EU4 calendar starts paused. **Run calendar** or Space starts and pauses it. **Slower** and **Faster** select one of four day intervals from 1 s to 125 ms. The calendar advances through the isolated module entry point with no gameplay update hooks. The map and province data remain the imported 1444 snapshot as the calendar advances. The calendar stops at the range limit for Alice's 16-bit date type. The window caps elapsed catch-up to 250 ms per iteration after a stall.

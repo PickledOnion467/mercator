@@ -85,12 +85,23 @@ inline std::string read_pdx_asset(std::filesystem::path const& path, uintmax_t m
 	return input;
 }
 
-inline std::vector<pdx_part> read_pdx_static_mesh(std::string_view asset) {
-	struct attributes { std::string_view positions, normals, uv, triangles, diffuse; };
+inline std::vector<pdx_part> read_pdx_static_mesh(std::string_view asset, bool finest_only = false) {
+	struct attributes { std::string_view positions, normals, uv, triangles, diffuse, shader; unsigned lod = 0; };
 	std::vector<attributes> forms;
+	unsigned lod = 0;
 	pdx_binary(asset).read([&](auto const& path) {
-		if(path.size() == 3 && path[0] == "object" && path[2] == "mesh") forms.emplace_back();
+		if(path.size() == 2 && path[0] == "object") {
+			lod = 0;
+			constexpr std::string_view lod_prefix = "lodShape";
+			if(path[1].starts_with(lod_prefix) && path[1].size() > lod_prefix.size()) {
+				const auto ch = path[1][lod_prefix.size()];
+				if(ch >= '0' && ch <= '9') lod = unsigned(ch - '0');
+			}
+		}
+		if(path.size() == 3 && path[0] == "object" && path[2] == "mesh") forms.emplace_back().lod = lod;
 	}, [&](auto const& path, std::string_view key, pdx_property value) {
+		if(path.size() == 2 && path[0] == "object" && key == "lod" && value.type == 'i')
+			lod = pdx_binary::word(value.bytes, 0);
 		if(forms.empty() || path.size() < 3 || path[0] != "object" || path[2] != "mesh") return;
 		auto& form = forms.back();
 		if(path.size() == 3 && value.type == 'f') {
@@ -99,10 +110,14 @@ inline std::vector<pdx_part> read_pdx_static_mesh(std::string_view asset) {
 			if(key == "u0") form.uv = value.bytes;
 		}
 		if(path.size() == 3 && value.type == 'i' && key == "tri") form.triangles = value.bytes;
-		if(path.size() == 4 && path[3] == "material" && key == "diff" && value.type == 's') form.diffuse = value.bytes;
+		if(path.size() == 4 && path[3] == "material" && value.type == 's') {
+			if(key == "diff") form.diffuse = value.bytes;
+			if(key == "shader") form.shader = value.bytes;
+		}
 	});
 	std::vector<pdx_part> parts;
 	for(auto const& form : forms) {
+		if(form.shader == "Collision" || (finest_only && form.lod)) continue;
 		const auto count = form.positions.size() / 12;
 		if(!count || count > 1'000'000 || form.positions.size() % 12 || form.normals.size() != count * 12 ||
 				form.uv.size() != count * 8 || form.triangles.empty() || form.triangles.size() % 12 || form.diffuse.empty())

@@ -68,6 +68,8 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_mesh_win.hpp"
 #ifdef MERCATOR_EU4_PREVIEW
 #include "eu4_preview_import.hpp"
+#include <glm/gtc/quaternion.hpp>
+#include "eu4_preview_rig.hpp"
 #endif
 namespace extension {
 namespace {
@@ -184,14 +186,14 @@ struct preview {
 	preview_labels labels;
 	preview_boundaries boundaries;
 	preview_meshes models;
-	bool show_models = true;
+	bool show_models = true, country_panel = false, show_vegetation = true;
 	float terrain_mix = 0.f;
 	bool outlines = true;
 	water_style water;
 	std::array<GLuint, 3> map_layers{};
 	preview_clock clock;
-	std::vector<unsigned char> development_pixels;
-	uint32_t development_width = 0, development_height = 0;
+	std::vector<unsigned char> development_pixels, government_pixels;
+	uint32_t development_width = 0, development_height = 0, government_width = 0, government_height = 0;
 	std::filesystem::path preview_save;
 	wchar_t const* calendar_status = L"";
 	RECT windowed{};
@@ -234,9 +236,15 @@ struct preview {
 	void update_label() {
 		const auto date = state.current_date.to_ymd(state.start_date);
 		const auto pad = [](unsigned v) { return (v < 10 ? L"0" : L"") + std::to_wstring(v); };
-		auto text = std::to_wstring(date.year) + L"-" + pad(date.month) + L"-" + pad(date.day) +
-			L"  |  " + data.info.at(selected) +
-			L"\r\nClick to select | Middle drag / arrows: pan | Wheel: zoom | Home: fit";
+		auto text = std::to_wstring(date.year) + L"-" + pad(date.month) + L"-" + pad(date.day) + L"  |  ";
+		const bool profile = !data.synthetic && country_panel && country;
+		if(profile) {
+			const auto& entry = data.catalog.countries.at(country);
+			text += entry.label;
+			if(entry.capital && !data.catalog.names[entry.capital].empty()) text += L" | Capital " + data.catalog.names[entry.capital];
+			text += L"\r\n" + entry.profile;
+		} else text += data.info.at(selected);
+		text += L"\r\nClick to select | Middle drag / arrows: pan | Wheel: zoom | Home: fit";
 		if(data.synthetic) text += L" | Space: advance day | S/L: save/load in memory";
 		else {
 			const auto& entry = data.catalog.countries.at(country);
@@ -246,14 +254,17 @@ struct preview {
 			text += L" | B: borders";
 			if(sites) {
 				text += state.map_state.zoom < 6.f ? L" | Zoom in to see sites" : L" | Sites: city, port, fort";
-				if(!data.catalog.models.empty()) text += show_models ? L" | O: hide close-up models" : L" | O: show close-up models";
+				if(!data.catalog.models.empty()) text += show_models ? L" | O: hide models" : L" | O: show models";
+				if(terrain && !data.catalog.foliage.empty()) text += L" | V: trees";
 			}
 			SetWindowTextW(controls.map_mode, terrain ? L"Political" : L"Terrain");
 			EnableWindow(controls.map_mode, map_layers[2] != 0);
-			text += L"\r\n" + (country ? L"Selected country: " + entry.label + L" | " + std::to_wstring(entry.owned) + L" owned land provinces"
-				: L"Choose a country or select the owner of a province.");
-			if(entry.capital && !data.catalog.names[entry.capital].empty())
-				text += L" | Capital: " + data.catalog.names[entry.capital];
+			if(!profile) {
+				text += L"\r\n" + (country ? L"Selected country: " + entry.label + L" | " + std::to_wstring(entry.owned) + L" owned land provinces"
+					: L"Choose a country or select the owner of a province.");
+				if(entry.capital && !data.catalog.names[entry.capital].empty())
+					text += L" | Capital " + data.catalog.names[entry.capital];
+			}
 			text += L"\r\nCalendar ";
 			text += clock.running ? L"running" : L"paused";
 			text += L" | Speed " + std::to_wstring(clock.speed) + L"/4";
@@ -264,8 +275,11 @@ struct preview {
 			EnableWindow(controls.save, !preview_save.empty());
 			EnableWindow(controls.load, !preview_save.empty());
 			const auto owner = data.catalog.owners.at(selected);
-			controls.display_flag(data.catalog, owner ? owner : country);
-			controls.display_development(data.catalog, selected);
+			controls.display_flag(data.catalog, profile ? country : owner ? owner : country);
+			controls.display_development(data.catalog, profile ? uint16_t(0) : selected);
+			ShowWindow(controls.government_icon, profile && controls.government_bitmap ? SW_SHOWNA : SW_HIDE);
+			EnableWindow(controls.country_view, country != 0);
+			SetWindowTextW(controls.country_view, profile ? L"Province" : L"Country");
 			EnableWindow(controls.owner, owner != 0);
 		}
 		SetWindowTextW(panel, text.c_str());
@@ -290,6 +304,7 @@ struct preview {
 		if(!data.synthetic) {
 			controls.display_flag(data.catalog, controls.flag_country, true);
 			controls.refresh_development_icon(development_pixels, development_width, development_height);
+			refresh_government();
 		}
 		resize_client();
 	}
@@ -355,12 +370,18 @@ struct preview {
 		return raster.province_id_map[size_t(py) * raster.size_x + px];
 	}
 	void select(int x, int y) {
+		if(x >= 0 && x < width && y >= 0 && y < height) country_panel = false;
 		selected = pick(x, y);
 		state.map_state.set_selected_province(province::from_map_id(selected));
 		update_label();
 	}
 	void update_calendar(preview_clock::duration delta) {
 		if(clock.update(delta, [&]() { return advance_module_day(state); })) update_label();
+	}
+	void toggle_country_panel() {
+		if(!country) return;
+		country_panel = !country_panel;
+		update_label();
 	}
 	void switch_map_mode() {
 		if(!map_layers[2]) return;
@@ -454,6 +475,22 @@ struct preview {
 		if(texture) ogl::set_gltex_parameters(texture, GL_TEXTURE_2D, GL_LINEAR, GL_CLAMP_TO_EDGE);
 		return texture;
 	}
+	void read_small_dds(std::filesystem::path const& path, std::vector<unsigned char>& pixels, uint32_t& w, uint32_t& h) {
+		const auto texture = load_preview_dds(path, w, h);
+		if(!texture) return;
+		if(w && h && w <= 256 && h <= 256) {
+			pixels.resize(size_t(w) * h * 4);
+			glBindTexture(GL_TEXTURE_2D, texture);
+			glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+		}
+		glDeleteTextures(1, &texture);
+	}
+	void refresh_government() {
+		const auto& sprite = data.catalog.government_sprite;
+		if(!government_pixels.empty())
+			controls.set_government_bitmap(government_pixels.data(), int(government_width), int(government_height), sprite.frames);
+		else controls.refresh_government_icon(sprite);
+	}
 	void initialize(std::vector<unsigned char> const* river_pixels = nullptr) {
 		ogl::create_opengl_context(state);
 		if(!state.open_gl.context || !GLEW_VERSION_4_3)
@@ -498,17 +535,11 @@ struct preview {
 			marker_points.reserve(data.catalog.countries.size() + data.catalog.sites.size());
 			captions_loaded = labels.initialize(data.catalog);
 			models.initialize(data.catalog.models.size());
-			const auto icon = load_preview_dds(data.catalog.development_sprite, development_width, development_height);
-			if(icon) {
-				if(development_width && development_height && development_width <= 128 && development_height <= 128) {
-					// The DDS helper retains CPU pixels for compressed formats. Read the uploaded sprite for the native control.
-					development_pixels.resize(size_t(development_width) * development_height * 4);
-					glBindTexture(GL_TEXTURE_2D, icon);
-					glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, development_pixels.data());
-					controls.refresh_development_icon(development_pixels, development_width, development_height);
-				}
-				glDeleteTextures(1, &icon);
-			}
+			read_small_dds(data.catalog.development_sprite, development_pixels, development_width, development_height);
+			controls.refresh_development_icon(development_pixels, development_width, development_height);
+			if(data.catalog.government_sprite.path.extension() == L".dds")
+				read_small_dds(data.catalog.government_sprite.path, government_pixels, government_width, government_height);
+			refresh_government();
 			if(river_pixels) {
 				map_layers[0] = load_map_dds(L"colormap_summer.dds");
 				map_layers[1] = load_map_dds(L"colormap_water.dds");
@@ -580,7 +611,7 @@ struct preview {
 			models.draw(data.catalog, [&](glm::vec2 p) { return screen(p.x, p.y); }, [&](auto const& path) {
 				uint32_t texture_width = 0, texture_height = 0;
 				return load_preview_dds(path, texture_width, texture_height);
-			}, width, height, height * camera.zoom / raster.size_y);
+			}, width, height, height * camera.zoom / raster.size_y, show_vegetation && terrain_mix >= .5f);
 		}
 		if((markers || sites) && marker_program) draw_markers();
 		if(captions) labels.draw(data.catalog, [&](glm::vec2 at) { return screen(at.x, at.y); },
@@ -671,7 +702,8 @@ struct preview {
 		FillRect(dc, &extent, GetSysColorBrush(COLOR_WINDOW));
 		for(const auto handle : {controls.combo, controls.owner, controls.fit, controls.fullscreen, controls.markers,
 				controls.flag, panel, controls.play, controls.slower, controls.faster, controls.save, controls.load,
-				controls.sites, controls.map_mode, controls.development_icon, controls.development_total}) {
+				controls.sites, controls.map_mode, controls.development_icon, controls.development_total, controls.country_view,
+				controls.government_icon}) {
 			if(!(GetWindowLongPtrW(handle, GWL_STYLE) & WS_VISIBLE)) continue;
 			RECT bounds{};
 			GetWindowRect(handle, &bounds);
@@ -749,6 +781,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 			SetFocus(hwnd);
 			return 0;
 		case toggle_map_mode: view->switch_map_mode(); SetFocus(hwnd); return 0;
+		case country_details: view->toggle_country_panel(); SetFocus(hwnd); return 0;
 		case toggle_clock: view->use_calendar(); SetFocus(hwnd); return 0;
 		case slower_clock: view->change_speed(-1); SetFocus(hwnd); return 0;
 		case faster_clock: view->change_speed(1); SetFocus(hwnd); return 0;
@@ -796,9 +829,11 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		case VK_OEM_MINUS: case VK_SUBTRACT: if(!view->data.synthetic) view->change_speed(-1); break;
 		case VK_OEM_PLUS: case VK_ADD: if(!view->data.synthetic) view->change_speed(1); break;
 		case 'B': view->outlines = !view->outlines; break;
+		case 'I': view->toggle_country_panel(); break;
 		case 'O':
 			if(!view->data.synthetic) { view->show_models = !view->show_models; view->update_label(); }
 			break;
+		case 'V': view->show_vegetation = !view->show_vegetation; break;
 		case 'N': if(view->captions_loaded) view->captions = !view->captions; break;
 		case 'M': view->switch_map_mode(); break;
 		case 'S': if(view->data.synthetic) view->remember(); else view->save_preview_state(); break;
@@ -1055,7 +1090,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							view.controls.fullscreen, view.controls.markers, view.controls.flag, view.controls.play,
 							view.controls.slower, view.controls.faster, view.controls.save, view.controls.load,
 							view.controls.sites, view.controls.map_mode, view.controls.development_icon,
-							view.controls.development_total, view.panel}) {
+							view.controls.development_total, view.controls.country_view, view.controls.government_icon, view.panel}) {
 						RECT bounds{};
 						GetWindowRect(control, &bounds);
 						MapWindowPoints(HWND_DESKTOP, view.hwnd, reinterpret_cast<POINT*>(&bounds), 2);
@@ -1109,6 +1144,22 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.capture(interaction_output);
 				interaction_output.replace_filename(output.stem().wstring() + L"-interface.bmp");
 				view.capture(interaction_output, true);
+				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(country_details, BN_CLICKED), 0);
+				wchar_t profile[1024]{};
+				GetWindowTextW(view.panel, profile, int(std::size(profile)));
+				const auto historical = std::wstring_view(profile);
+				if(!view.country_panel || historical.find(L"Charles VII") == historical.npos ||
+						historical.find(L"Government monarchy") == historical.npos)
+					throw std::runtime_error("Historical country panel showed the wrong information");
+				if(!view.controls.government_bitmap || data.catalog.government_sprite.frames != 2)
+					throw std::runtime_error("Installed framed government sprite did not render");
+				if(!view.controls.tooltip) throw std::runtime_error("Native tooltip window could not be initialized");
+				const auto tool_count = SendMessageW(view.controls.tooltip, TTM_GETTOOLCOUNT, 0, 0);
+				if(tool_count != 7) throw std::runtime_error("Unexpected native tooltip registration count: " + std::to_string(tool_count));
+				interaction_output.replace_filename(output.stem().wstring() + L"-profile.bmp");
+				view.capture(interaction_output, true);
+				SendMessageW(view.hwnd, WM_KEYDOWN, 'I', 0);
+				if(view.country_panel) throw std::runtime_error("Could not return to province details");
 				SendMessageW(view.hwnd, WM_KEYDOWN, 'N', 0);
 				view.markers = false;
 				view.selected = 0;
@@ -1140,6 +1191,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				find_site(1, preview_site_type::city);
 				find_site(1, preview_site_type::port);
 				const auto genoa_fort = find_site(101, preview_site_type::fort);
+				const auto& genoa = data.catalog.countries.at(sdk.owner.at(101));
+				if(!genoa.has_label_anchor || glm::distance(genoa.label_anchor, genoa_fort) > .025f)
+					throw std::runtime_error("Genoa's label anchor ignored its capital-connected territory");
 				using mercator::eu4::script::parse;
 				if(historical_fort_level(parse("fort_15th=yes 1451.1.1={ fort_15th=yes } 1444.11.11={ fort_15th=no }"), 14441111) ||
 						historical_fort_level(parse("1444.11.11={ fort_15th=yes } 1444.10.11={ fort_15th=no }"), 14441111) != 1)
@@ -1188,6 +1242,59 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				verify_mesh(101, preview_site_type::fort);
 				interaction_output.replace_filename(output.stem().wstring() + L"-models.bmp");
 				view.capture(interaction_output);
+				view.switch_map_mode();
+				view.advance_visuals(std::chrono::milliseconds(180));
+				view.draw();
+				interaction_output.replace_filename(output.stem().wstring() + L"-terrain-models.bmp");
+				view.capture(interaction_output);
+				const auto& foliage = data.catalog.foliage;
+				const glm::vec2 near_stockholm{.54f, .153f};
+				const auto nearest = std::min_element(foliage.begin(), foliage.end(), [&](auto const& a, auto const& b) {
+					return glm::distance(a.position, near_stockholm) < glm::distance(b.position, near_stockholm);
+				});
+				if(nearest == foliage.end()) throw std::runtime_error("Installed tree raster resolved no foliage");
+				state.map_state.pos = nearest->position;
+				state.map_state.zoom = 28.f;
+				const auto tree_point = view.screen(nearest->position.x, nearest->position.y);
+				std::array<unsigned char, 4 * 56 * 56> no_tree{}, with_tree{};
+				const auto tree_region = [&](auto& pixels) {
+					glReadPixels(tree_point.x - 28, view.dock() + view.height - tree_point.y - 26, 56, 56,
+						GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+				};
+				SendMessageW(view.hwnd, WM_KEYDOWN, 'V', 0);
+				view.draw();
+				tree_region(no_tree);
+				SendMessageW(view.hwnd, WM_KEYDOWN, 'V', 0);
+				view.draw();
+				tree_region(with_tree);
+				if(!view.models.ready(nearest->model))
+					throw std::runtime_error("Local tree variant could not load: " + view.models.error(nearest->model));
+				if(no_tree == with_tree) throw std::runtime_error("Local tree geometry did not change the framebuffer");
+				interaction_output.replace_filename(output.stem().wstring() + L"-trees.bmp");
+				view.capture(interaction_output);
+				view.switch_map_mode();
+				view.advance_visuals(std::chrono::milliseconds(180));
+
+				struct rig_fixture { wchar_t const* mesh; wchar_t const* motion; std::string_view attachment; };
+				const std::array fixtures{
+					rig_fixture{L"Units/western_generic_01_type1.mesh", L"Units/animation/polearm_twohanded_idle.anim", "Right_hand_node"},
+					rig_fixture{L"Units/cavalry_horse_03.mesh", L"Units/animation/cavalry_horse_moving.anim", ""},
+					rig_fixture{L"Units/artillery.mesh", L"Units/animation/artillery_attack.anim", "cannon_muzzle"},
+					rig_fixture{L"ships/early_carrack.mesh", L"ships/early_carrack_idle.anim", "gun_01"}};
+				const auto asset_root = data.catalog.root / L"gfx" / L"models";
+				for(auto const& fixture : fixtures) {
+					const auto model_path = asset_root / fixture.mesh;
+					try {
+						const auto model = read_pdx_asset(model_path);
+						const auto motion = read_pdx_asset(asset_root / fixture.motion);
+						for(auto const& part : read_pdx_static_mesh(model))
+							if(!std::filesystem::is_regular_file(model_path.parent_path() / part.diffuse))
+								throw std::runtime_error("Unresolved installed diffuse material " + part.diffuse);
+						validate_pdx_rig(model, motion, fixture.attachment);
+					} catch(std::exception const& error) {
+						throw std::runtime_error(model_path.filename().string() + ": " + error.what());
+					}
+				}
 				SendMessageW(view.controls.sites, BM_SETCHECK, BST_UNCHECKED, 0);
 				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(toggle_sites, BN_CLICKED), 0);
 				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(fit_map, BN_CLICKED), reinterpret_cast<LPARAM>(view.controls.fit));
@@ -1227,7 +1334,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes\n" :
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage\n" :
 				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,calendar,save_roundtrip\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()

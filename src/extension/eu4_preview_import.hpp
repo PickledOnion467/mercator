@@ -4,6 +4,7 @@
 #include "eu4_preview_sites.hpp"
 #include "eu4_preview_sprites.hpp"
 #include "eu4_preview_model_definitions.hpp"
+#include "eu4_preview_foliage.hpp"
 
 namespace extension {
 // The SDK owns historical and geographic attributes indexed by original ID.
@@ -46,7 +47,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		throw std::runtime_error("Invalid SDK terrain or river raster dimensions");
 
 	catalog.root = directory;
-	catalog.development_sprite = find_development_sprite(files);
+	const auto development_sprite = find_preview_sprite(files, "interface/provinceview.gui", "interface/provinceview.gfx", "development_icon");
+	if(development_sprite.frames == 1) catalog.development_sprite = development_sprite.path;
+	catalog.government_sprite = find_preview_sprite(files, "interface/countryview.gui", "interface/countryview.gfx", "tab_gov");
 	catalog.countries.resize(sdk.countries.size());
 	const auto names = read_province_names(files, count);
 	read_preview_sites(files, sdk, catalog);
@@ -59,6 +62,13 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		entry.nation = nation;
 		entry.name = simple_fs::utf8_to_native(definition.name);
 		entry.label = entry.name + L" (" + simple_fs::utf8_to_native(definition.tag) + L")";
+		const auto wide = [](std::string_view s) { return simple_fs::utf8_to_native(s); };
+		entry.profile = L"Government " + wide(definition.government);
+		if(definition.rank) entry.profile += L" | Rank " + std::to_wstring(definition.rank);
+		if(!definition.technology_group.empty()) entry.profile += L" | Technology " + wide(definition.technology_group);
+		entry.profile += L"\r\nCulture " + wide(definition.culture) + L" | State religion " + wide(definition.religion);
+		if(!definition.ruler.name.empty()) entry.profile += L"\r\nRuler " + wide(definition.ruler.name);
+		if(!definition.heir.name.empty()) entry.profile += L" | Heir " + wide(definition.heir.name);
 		entry.tag = definition.tag;
 		entry.flag = definition.flag;
 		const auto& color = sdk.countries[i].color;
@@ -135,6 +145,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		entry.capital = old_to_new[capital];
 	}
 	collect_preview_models(files, sdk, catalog);
+	collect_preview_foliage(files, map, catalog);
 	// Find a real owned land pixel near the area-weighted, wrap-aware territory center.
 	struct territory_center {
 		glm::dvec2 longitude{};
@@ -142,11 +153,33 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		glm::dvec2 target{};
 	};
 	std::vector<territory_center> centers(catalog.countries.size());
+	std::vector<bool> in_capital_component(count);
+	std::vector<uint16_t> frontier;
+	for(unsigned country = 1; country < catalog.countries.size(); ++country) {
+		if(!catalog.countries[country].capital) continue;
+		const auto id = new_to_old[catalog.countries[country].capital];
+		frontier.clear();
+		frontier.push_back(id);
+		in_capital_component[id] = true;
+		for(size_t cursor = 0; cursor < frontier.size(); ++cursor) {
+			for(auto edge = map.geometry.begin(frontier[cursor]); edge != map.geometry.end(frontier[cursor]); ++edge) {
+				const auto other = edge->to;
+				if(in_capital_component[other] || sdk.owner[other] != country || water(other) || map.provinces[other].wasteland)
+					continue;
+				in_capital_component[other] = true;
+				frontier.push_back(other);
+			}
+		}
+	}
+	const auto placement_land = [&](size_t id, unsigned owner) {
+		return owner && map.provinces[id].pixel_count && !map.provinces[id].wasteland && !water(id) &&
+			(!catalog.countries[owner].capital || in_capital_component[id]);
+	};
 	constexpr double turn = 6.283185307179586;
 	for(size_t id = 1; id < count; ++id) {
 		const auto owner = sdk.owner[id];
 		const auto& geo = map.provinces[id];
-		if(!owner || !geo.pixel_count || water(id) || geo.wasteland) continue;
+		if(!placement_land(id, owner)) continue;
 		auto& center = centers[owner];
 		const auto angle = turn * (geo.centroid_x / double(map.width));
 		center.longitude += glm::dvec2(std::cos(angle), std::sin(angle)) * double(geo.pixel_count);
@@ -160,7 +193,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	for(size_t id = 1; id < count; ++id) {
 		const auto owner = sdk.owner[id];
 		const auto& geo = map.provinces[id];
-		if(!owner || !geo.pixel_count || water(id) || geo.wasteland) continue;
+		if(!placement_land(id, owner)) continue;
 		const auto x = unsigned(geo.centroid_x), y = unsigned(geo.centroid_y);
 		if(x >= map.width || y >= map.height || map.at(x, y) != id) continue;
 		const glm::dvec2 point{(x + .5) / map.width, (y + .5) / map.height};
