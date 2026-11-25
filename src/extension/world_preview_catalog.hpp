@@ -3,7 +3,7 @@
 namespace extension {
 struct preview_country {
 	dcon::nation_id nation{};
-	std::wstring label;
+	std::wstring label, name;
 	std::string tag;
 	std::filesystem::path flag;
 	uint16_t capital = 0;

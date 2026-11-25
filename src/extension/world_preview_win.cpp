@@ -60,6 +60,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_catalog.hpp"
 #include "world_preview_clock.hpp"
 #include "world_preview_controls_win.hpp"
+#include "world_preview_labels_win.hpp"
 #ifdef MERCATOR_EU4_PREVIEW
 #include "eu4_preview_import.hpp"
 #endif
@@ -180,7 +181,9 @@ struct preview {
 	GLuint marker_program = 0, marker_vao = 0, marker_vbo = 0;
 	std::vector<glm::vec3> marker_points;
 	unsigned country = 0;
-	bool markers = false, fullscreen = false, terrain = false;
+	bool markers = false, fullscreen = false, terrain = false, captions = false;
+	bool captions_loaded = false;
+	preview_labels labels;
 	std::array<GLuint, 3> map_layers{};
 	preview_clock clock;
 	std::filesystem::path preview_save;
@@ -199,6 +202,7 @@ struct preview {
 			glUseProgram(0);
 			glDeleteProgram(program);
 			glDeleteProgram(marker_program);
+			labels.release();
 			glDeleteVertexArrays(1, &marker_vao);
 			glDeleteBuffers(1, &marker_vbo);
 			glDeleteTextures(GLsizei(map_layers.size()), map_layers.data());
@@ -230,6 +234,7 @@ struct preview {
 			const auto& entry = data.catalog.countries.at(country);
 			text += L" | F11: fullscreen";
 			if(map_layers[2]) text += terrain ? L" | M: political" : L" | M: terrain";
+			if(captions_loaded) text += L" | N: country names";
 			text += L"\r\n" + (country ? L"Selected country: " + entry.label + L" | " + std::to_wstring(entry.owned) + L" owned land provinces"
 				: L"Choose a country or select the owner of a province.");
 			if(entry.capital && !data.catalog.names[entry.capital].empty())
@@ -458,6 +463,7 @@ struct preview {
 			glEnableVertexAttribArray(0);
 			glVertexAttribDivisor(0, 1);
 			marker_points.reserve(data.catalog.countries.size());
+			captions_loaded = labels.initialize(data.catalog);
 			if(river_pixels) {
 				map_layers[0] = load_map_dds(L"colormap_summer.dds");
 				map_layers[1] = load_map_dds(L"colormap_water.dds");
@@ -513,6 +519,8 @@ struct preview {
 		}
 		glDisable(GL_PRIMITIVE_RESTART);
 		if(markers && marker_program) draw_markers();
+		if(captions) labels.draw(data.catalog, [&](glm::vec2 at) { return screen(at.x, at.y); },
+			width, height, controls.scale(14), camera.zoom, country);
 	}
 	void draw_markers() {
 		marker_points.clear();
@@ -547,10 +555,11 @@ struct preview {
 		if(rgb(rgba[0], rgba[1], rgba[2]) != data.colors.at(expected))
 			throw std::runtime_error("GPU political color mismatch for province " + std::to_string(expected));
 	}
-	void capture(std::filesystem::path const& path) {
+	void capture(std::filesystem::path const& path, bool with_panel = false) {
 		const auto stride = (width * 3 + 3) & ~3;
-		std::vector<unsigned char> pixels(size_t(stride) * height);
-		glReadPixels(0, dock(), width, height, GL_BGR, GL_UNSIGNED_BYTE, pixels.data());
+		const int dock_pixels = with_panel ? dock() : 0;
+		std::vector<unsigned char> pixels(size_t(stride) * (height + dock_pixels));
+		glReadPixels(0, dock(), width, height, GL_BGR, GL_UNSIGNED_BYTE, pixels.data() + size_t(stride) * dock_pixels);
 		BITMAPFILEHEADER file{};
 		BITMAPINFOHEADER bitmap{};
 		file.bfType = 0x4d42;
@@ -558,14 +567,47 @@ struct preview {
 		file.bfSize = file.bfOffBits + DWORD(pixels.size());
 		bitmap.biSize = sizeof(bitmap);
 		bitmap.biWidth = width;
-		bitmap.biHeight = height;
+		bitmap.biHeight = height + dock_pixels;
 		bitmap.biPlanes = 1;
 		bitmap.biBitCount = 24;
+		if(with_panel) capture_dock(bitmap, pixels, size_t(stride) * dock_pixels);
 		std::ofstream out(path, std::ios::binary);
 		out.write(reinterpret_cast<char const*>(&file), sizeof(file));
 		out.write(reinterpret_cast<char const*>(&bitmap), sizeof(bitmap));
 		out.write(reinterpret_cast<char const*>(pixels.data()), pixels.size());
 		if(!out || glGetError() != GL_NO_ERROR) throw std::runtime_error("Frame capture failed");
+	}
+	void capture_dock(BITMAPINFOHEADER header, std::vector<unsigned char>& pixels, size_t dock_bytes) {
+		const auto dc = CreateCompatibleDC(nullptr);
+		BITMAPINFO info{};
+		info.bmiHeader = header;
+		info.bmiHeader.biHeight = dock();
+		void* storage = nullptr;
+		const auto bitmap = dc ? CreateDIBSection(dc, &info, DIB_RGB_COLORS, &storage, nullptr, 0) : nullptr;
+		if(!bitmap || !storage) {
+			if(bitmap) DeleteObject(bitmap);
+			if(dc) DeleteDC(dc);
+			throw std::runtime_error("Could not allocate preview panel capture");
+		}
+		const auto previous = SelectObject(dc, bitmap);
+		const RECT extent{0, 0, width, dock()};
+		FillRect(dc, &extent, GetSysColorBrush(COLOR_WINDOW));
+		for(const auto handle : {controls.combo, controls.owner, controls.fit, controls.fullscreen, controls.markers,
+				controls.flag, panel, controls.play, controls.slower, controls.faster, controls.save, controls.load}) {
+			RECT bounds{};
+			GetWindowRect(handle, &bounds);
+			MapWindowPoints(HWND_DESKTOP, hwnd, reinterpret_cast<POINT*>(&bounds), 2);
+			const auto saved = SaveDC(dc);
+			IntersectClipRect(dc, bounds.left, bounds.top - height, bounds.right, bounds.bottom - height);
+			SetViewportOrgEx(dc, bounds.left, bounds.top - height, nullptr);
+			SendMessageW(handle, WM_PRINT, reinterpret_cast<WPARAM>(dc), PRF_NONCLIENT | PRF_CLIENT | PRF_ERASEBKGND);
+			RestoreDC(dc, saved);
+		}
+		GdiFlush();
+		std::memcpy(pixels.data(), storage, dock_bytes);
+		SelectObject(dc, previous);
+		DeleteObject(bitmap);
+		DeleteDC(dc);
 	}
 };
 
@@ -652,6 +694,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 			break;
 		case VK_OEM_MINUS: case VK_SUBTRACT: if(!view->data.synthetic) view->change_speed(-1); break;
 		case VK_OEM_PLUS: case VK_ADD: if(!view->data.synthetic) view->change_speed(1); break;
+		case 'N': if(view->captions_loaded) view->captions = !view->captions; break;
 		case 'M':
 			if(view->map_layers[2]) { view->terrain = !view->terrain; view->update_label(); }
 			break;
@@ -733,6 +776,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		view.initialize();
 #endif
 		view.fit();
+		view.captions = eu4 && !verify && view.captions_loaded;
 		view.update_label();
 		const auto ready = std::chrono::steady_clock::now();
 		if(verify) {
@@ -911,7 +955,23 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					throw std::runtime_error("EU4 capital map overlay did not render at Paris");
 				auto interaction_output = output;
 				interaction_output.replace_filename(output.stem().wstring() + L"-capitals.bmp");
+				SendMessageW(view.hwnd, WM_KEYDOWN, 'N', 0);
+				if(!view.captions) throw std::runtime_error("EU4 map typography did not load");
+				const auto caption_y = capital_pixel.y + view.controls.scale(14) / 2 + 3;
+				const int caption_x = capital_pixel.x - view.controls.scale(20);
+				std::array<unsigned char, 4 * 20 * 40> before_text{}, after_text{};
+				const auto read_caption = [&](auto& pixels) {
+					glReadPixels(caption_x, view.dock() + view.height - caption_y - 20, 40, 20,
+						GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+				};
+				read_caption(before_text);
+				view.draw();
+				read_caption(after_text);
+				if(before_text == after_text) throw std::runtime_error("EU4 country names did not affect the framebuffer");
 				view.capture(interaction_output);
+				interaction_output.replace_filename(output.stem().wstring() + L"-interface.bmp");
+				view.capture(interaction_output, true);
+				SendMessageW(view.hwnd, WM_KEYDOWN, 'N', 0);
 				view.markers = false;
 				view.selected = 0;
 				SendMessageW(view.hwnd, WM_KEYDOWN, 'M', 0);
@@ -963,7 +1023,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_mode,calendar,preview_save\n" :
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_mode,country_labels,calendar,preview_save\n" :
 				"passed=dimensions,orientation,colors,pan,zoom,picking,calendar,save_roundtrip\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()

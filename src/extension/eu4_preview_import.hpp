@@ -51,7 +51,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		auto& entry = catalog.countries[i];
 		const auto& definition = sdk.countries[i];
 		entry.nation = nation;
-		entry.label = simple_fs::utf8_to_native(definition.name) + L" (" + simple_fs::utf8_to_native(definition.tag) + L")";
+		entry.name = simple_fs::utf8_to_native(definition.name);
+		entry.label = entry.name + L" (" + simple_fs::utf8_to_native(definition.tag) + L")";
 		entry.tag = definition.tag;
 		entry.flag = definition.flag;
 		const auto& color = sdk.countries[i].color;

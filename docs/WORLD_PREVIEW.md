@@ -28,7 +28,7 @@ For the two GPU CTest checks configure MERCATOR_GPU_TESTS=ON and, for EU4, set M
 
     ctest --test-dir build-engine -C Release -R "^mercator_gpu_" --output-on-failure
 
-The tests use a hidden WGL window and read pixels from the back buffer. The EU4 check covers the original ID crosswalk, five capital locations and ownership colors, an ocean sample, localized details, selection by list and by province owner, flag decoding, mouse picking across zooms, wrap during drag, window resizing, and fullscreen restoration. It sends simulated DPI change messages at 96, 144 and 192 DPI and checks native control bounds and flag sizes. Physical display transitions are unverified. The optional capture run writes political, capital and terrain BMPs. See [EU4 preview asset compatibility](EU4_ASSET_COMPATIBILITY.md) for supported resources and open formats.
+The tests use a hidden WGL window and read pixels from the back buffer. The EU4 check covers the original ID crosswalk, five capital locations and ownership colors, an ocean sample, localized details, selection by list and by province owner, flag decoding, mouse picking across zooms, wrap during drag, window resizing, and fullscreen restoration. It sends simulated DPI change messages at 96, 144 and 192 DPI and checks native control bounds and flag sizes. Physical display transitions are unverified. The optional capture run writes political, capital, terrain and native interface BMPs. Press N in the preview to toggle country names. The GPU test verifies that the localized country label affects the framebuffer near Paris. See [EU4 preview asset compatibility](EU4_ASSET_COMPATIBILITY.md) for supported resources and open formats.
 
 ## Calendar and preview saves
 
