@@ -226,7 +226,7 @@ struct preview {
 	preview_meshes models;
 	bool show_models = true, country_panel = false, show_vegetation = true, show_ground_objects = true;
 	float terrain_mix = 0.f;
-	bool outlines = true, overview_sea_borders = false, clip_flat_map_edges = true;
+	bool outlines = true, overview_sea_borders = false, clip_map_edges = true;
 	water_style water;
 	std::array<GLuint, 2> map_layers{};
 	std::array<GLuint, 4> seasonal_palettes{};
@@ -1303,10 +1303,36 @@ struct preview {
 			return;
 		}
 		if(sampler_report) report_surface_bindings(active_program, *sampler_report);
+		const bool has_overlays = outlines || show_rivers;
+		const bool level_plane = displacement == 0.f && pose.sine == 0.f;
+		const float map_y = camera.pos.y * pose.size.y;
+		// The visibility bounds already include the terrain height range and a stroke margin.
+		const bool polar_edge_visible = map_y + limits[0].y <= 0.f || map_y + limits[1].y >= pose.size.y;
+		bool clip_with_stencil = false;
+		if(clip_map_edges && has_overlays && !level_plane && polar_edge_visible) {
+			GLint framebuffer = 0, stencil = GL_NONE;
+			glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &framebuffer);
+			glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, framebuffer ? GL_STENCIL_ATTACHMENT : GL_STENCIL,
+				GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &stencil);
+			clip_with_stencil = stencil != GL_NONE;
+		}
+		if(clip_with_stencil) {
+			glEnable(GL_STENCIL_TEST);
+			glStencilMask(1);
+			glClearStencil(0);
+			glClear(GL_STENCIL_BUFFER_BIT);
+			glStencilFunc(GL_ALWAYS, 1, 1);
+			glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+		}
 		draw_map_mesh(active_program, pose, limits);
-		if(outlines || show_rivers) {
+		if(clip_with_stencil) {
+			glStencilMask(0);
+			glStencilFunc(GL_EQUAL, 1, 1);
+			glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+		}
+		if(has_overlays) {
 			glm::vec2 vertical_clip{std::numeric_limits<float>::lowest(), std::numeric_limits<float>::max()};
-			if(clip_flat_map_edges && displacement == 0.f && pose.sine == 0.f) {
+			if(clip_map_edges && level_plane) {
 				// OpenGL viewport Y goes up. Only the longitude repeats across map copies.
 				const float center_y = dock() + .5f * pose.viewport.y;
 				const float map_height_pixels = pose.size.y * pose.pixels_per_texel;
@@ -1316,6 +1342,11 @@ struct preview {
 				displacement, relief.subdivisions(), outlines, !diagnostic_mode() && show_rivers, light_terrain && ground_textures[0],
 				drawn_terrain_palette, second, seasonal_mix, animate_water ? wave_time : 0.f, stroke,
 				1.f - contour_mix, selected, country, vertical_clip);
+		}
+		if(clip_with_stencil) {
+			glDisable(GL_STENCIL_TEST);
+			glStencilMask(~0u);
+			glStencilFunc(GL_ALWAYS, 0, ~0u);
 		}
 		models.clear_draw_stats();
 		const bool close_models = show_models && camera.zoom >= preview_meshes::minimum_zoom;
@@ -1814,7 +1845,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		const auto ready = std::chrono::steady_clock::now();
 #ifdef MERCATOR_EU4_PREVIEW
 		if(parity) {
-			if(GetEnvironmentVariableW(L"MERCATOR_SURFACE_PROBES", nullptr, 0))
+			if(GetEnvironmentVariableW(L"MERCATOR_SURFACE_PROBES", nullptr, 0) ||
+					GetEnvironmentVariableW(L"MERCATOR_MAP_EDGE_STUDY", nullptr, 0) > 1)
 				view.prepare_surface_probes(read_pdx_asset(height_path), imported->snapshot.geography.river_indices, terrain_classes);
 			capture_map_parity(view, *imported, output, world_ready - began, ready - began);
 			return 0;
@@ -3255,7 +3287,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,nine_forest_regions,tree_tint,tree_geographic_tint,tree_season,tree_lod,unpainted_canopy,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,authored_map_colors,development_components,overlapping_climates,diagnostic_sea_memberships,installed_map_font_mips,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,overview_sea_borders,polar_border_clipping,international_date_line_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap,territorial_country_labels,low_province_count_label,seasonal_colormaps,regional_season_light,winter_climate_snow,ground_landmark_transforms,ground_landmark_framebuffers,installed_fog_animation,stable_terra_incognita,raised_visibility_picking\n" :
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,nine_forest_regions,tree_tint,tree_geographic_tint,tree_season,tree_lod,unpainted_canopy,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,authored_map_colors,development_components,overlapping_climates,diagnostic_sea_memberships,installed_map_font_mips,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,overview_sea_borders,polar_border_clipping,raised_polar_border_clipping,tilted_polar_border_clipping,international_date_line_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap,territorial_country_labels,low_province_count_label,seasonal_colormaps,regional_season_light,winter_climate_snow,ground_landmark_transforms,ground_landmark_framebuffers,installed_fog_animation,stable_terra_incognita,raised_visibility_picking\n" :
 				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,curved_border_join,province_outline,country_outline,label_components,wrapped_label_path,map_font_mip_filter,visibility,discovery_transition,observer_switch,calendar,save_roundtrip,foliage_tiles,foliage_lod,scene_lighting,srgb_transfer,season_timeline,winter_field\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()

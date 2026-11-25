@@ -61,7 +61,7 @@ Vanilla overview typography now uses the installed map-name shader's linear mip 
 
 The flat overview now tests longer straight baselines inside the owning territory and preserves the direction of large angled labels. The native comparison measures size and heading for representative East Asian names. [Overview label placement](COUNTRY_LABEL_RENDERING.md#overview-label-placement).
 
-Flat-map border strokes now stop at the northern and southern raster edges. Installed fixtures preserve the selected outlines on the map and verify the original province IDs on both sides of the Pacific seam. [Raster edges and the date line](BORDER_RENDERING.md#raster-edges-and-the-date-line).
+Border strokes stop at the northern and southern raster edges in flat, raised and tilted views. Installed vanilla fixtures preserve the selected outlines on the map and verify the original province IDs on both sides of the Pacific seam. [Raster edges and the date line](BORDER_RENDERING.md#raster-edges-and-the-date-line).
 
 Vanilla political overview borders now leave more of the original fill and shoreline visible. The registered comparisons isolate the country and coast stroke contributions and measure them against EU4's composed boundary bands. [Political overview borders and coasts](BORDER_RENDERING.md#vanilla-political-overview-borders-and-coasts).
 

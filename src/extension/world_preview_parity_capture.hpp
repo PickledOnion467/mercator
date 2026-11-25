@@ -49,8 +49,8 @@ public:
 		glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, size.x, buffer_height);
 		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, buffers[0]);
 		glBindRenderbuffer(GL_RENDERBUFFER, buffers[1]);
-		glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, size.x, buffer_height);
-		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, buffers[1]);
+		glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, size.x, buffer_height);
+		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, buffers[1]);
 		glBindRenderbuffer(GL_RENDERBUFFER, 0);
 		if(glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
 			throw std::runtime_error("Cannot allocate the parity capture framebuffer");
@@ -260,79 +260,116 @@ template<class Preview>
 void verify_preview_map_edges(Preview& view, imported_eu4 const& imported, std::filesystem::path const& directory = {}) {
 	auto& camera = view.state.map_state;
 	const auto position = camera.pos;
-	const auto zoom = std::exchange(camera.zoom, 1.15f);
-	const bool perspective = std::exchange(view.perspective_view, false);
-	const bool outlines = std::exchange(view.outlines, true);
+	const auto zoom = camera.zoom;
+	const bool perspective = view.perspective_view;
+	const bool raised = view.raised_terrain;
+	const bool outlines = view.outlines;
+	const bool rivers = std::exchange(view.show_rivers, false);
 	const auto selection = view.selected;
 	const auto country = std::exchange(view.country, 0);
-	const bool clipping = view.clip_flat_map_edges;
+	const bool clipping = view.clip_map_edges;
 	const int cx = view.width / 2, cy = view.height / 2;
 	const glm::vec2 size(camera.map_data.size_x, camera.map_data.size_y);
 	std::ofstream manifest;
+	std::optional<preview_frame_timer> timer;
 	if(!directory.empty()) {
 		manifest.open(directory / "map-edges.tsv");
 		if(!manifest) throw std::runtime_error("Cannot open map edge manifest");
-		manifest << "view\tlegacy_outside_pixels\tfixed_outside_pixels\tinside_outline_pixels\twest_original_id\teast_original_id\n";
+		timer.emplace();
+		manifest << "view\tlegacy_outside_pixels\tfixed_outside_pixels\tinside_outline_pixels\twest_original_id\teast_original_id"
+			"\tscreen_x\tscreen_y\tpitch_degrees\tdisplacement\tlegacy_gpu_ms\tfixed_gpu_ms\n";
 	}
 	struct pole { wchar_t const* name; float x, v; unsigned original; };
+	struct view_mode { wchar_t const* prefix; float zoom; bool perspective; };
 	constexpr std::array poles{pole{L"north", 93.f, 0.f, 1810u}, pole{L"south", 196.f, 1.f, 1723u}};
-	for(const auto& edge : poles) {
+	constexpr std::array modes{view_mode{L"", 1.15f, false}, view_mode{L"raised-", 3.3f, false},
+		view_mode{L"tilted-", 6.4f, true}, view_mode{L"tilted-steep-", 9.5f, true}};
+	view.raised_terrain = true;
+	for(const auto& mode : modes) for(const auto& edge : poles) {
+		camera.zoom = mode.zoom;
+		view.perspective_view = mode.perspective;
 		camera.pos = {edge.x / size.x, edge.v};
 		view.selected = imported.source_to_map.at(edge.original);
+		const auto pose = view.camera_pose();
+		const auto height = view.terrain_amount();
+		if((mode.zoom > 3.f && height <= 0.f) || (mode.perspective && pose.sine <= 0.f))
+			throw std::runtime_error("Map edge test did not activate its requested terrain or pitch");
+		const auto point = view.screen(edge.x / size.x, edge.v, pose);
+		const auto name = std::wstring(mode.prefix) + edge.name;
 		constexpr int side = 16;
 		using pixels = std::array<std::array<uint8_t, 4>, side * side>;
-		const auto sample = [&] {
+		const int left = point.x - side / 2, top = point.y - side / 2;
+		if(left < 0 || top < 0 || left + side > view.width || top + side > view.height)
+			throw std::runtime_error("Map edge sample outside the viewport");
+		const auto sample = [&](preview_surface_probe probe = preview_surface_probe::none) {
 			pixels patch{};
-			view.draw();
-			glReadPixels(cx - side / 2, view.dock() + view.height - cy - side / 2, side, side, GL_RGBA, GL_UNSIGNED_BYTE, patch.data());
+			view.draw(nullptr, probe);
+			glReadPixels(left, view.dock() + view.height - top - side, side, side, GL_RGBA, GL_UNSIGNED_BYTE, patch.data());
 			return patch;
 		};
+		const auto footprint = sample(preview_surface_probe::province);
 		view.outlines = false;
 		const auto no_outline = sample();
 		view.outlines = true;
-		view.clip_flat_map_edges = false;
+		view.clip_map_edges = false;
 		const auto legacy = sample();
-		if(manifest.is_open()) view.capture(directory / (std::wstring(edge.name) + L"-legacy.bmp"));
-		view.clip_flat_map_edges = true;
+		const auto legacy_gpu = timer ? timer->measure(view).second : 0.;
+		if(manifest.is_open()) view.capture(directory / (name + L"-legacy.bmp"));
+		view.clip_map_edges = true;
 		const auto clipped = sample();
-		if(manifest.is_open()) view.capture(directory / (std::wstring(edge.name) + L"-clipped.bmp"));
-		unsigned legacy_outside = 0, clipped_outside = 0, inside = 0;
-		for(int y = 0; y < side; ++y) for(int x = 0; x < side; ++x) {
-			const int screen_x = cx - side / 2 + x, screen_y = cy + side / 2 - 1 - y;
-			if(view.map_under_cursor(screen_x, screen_y)) {
-				if(legacy[y * side + x] != clipped[y * side + x]) throw std::runtime_error("Clipping changed an interior border pixel");
-				inside += clipped[y * side + x] != no_outline[y * side + x];
+		const auto clipped_gpu = timer ? timer->measure(view).second : 0.;
+		if(manifest.is_open()) view.capture(directory / (name + L"-clipped.bmp"));
+		unsigned legacy_outside = 0, clipped_outside = 0, inside = 0, exterior = 0;
+		for(unsigned n = 0; n < footprint.size(); ++n) {
+			// The province pass puts the compact ID in R/G and zero in B. The clear color has nonzero B.
+			if(footprint[n][2] == 0) {
+				if(legacy[n] != clipped[n]) throw std::runtime_error("Clipping changed an interior border pixel");
+				inside += clipped[n] != no_outline[n];
 			} else {
-				legacy_outside += legacy[y * side + x] != no_outline[y * side + x];
-				clipped_outside += clipped[y * side + x] != no_outline[y * side + x];
+				++exterior;
+				legacy_outside += legacy[n] != no_outline[n];
+				clipped_outside += clipped[n] != no_outline[n];
 			}
 		}
-		if(manifest.is_open()) manifest << simple_fs::native_to_utf8(edge.name) << '\t' << legacy_outside << '\t' << clipped_outside << '\t' << inside << "\t0\t0\n";
-		if(!legacy_outside || clipped_outside || !inside)
-			throw std::runtime_error("Flat polar border clipping failed at " + simple_fs::native_to_utf8(edge.name) +
-				" (legacy=" + std::to_string(legacy_outside) + ", clipped=" + std::to_string(clipped_outside) + ", inside=" + std::to_string(inside) + ")");
+		const auto pitch = std::asin(pose.sine) * 57.2957795f;
+		if(manifest.is_open()) manifest << simple_fs::native_to_utf8(name) << '\t' << legacy_outside << '\t' << clipped_outside
+			<< '\t' << inside << "\t0\t0\t" << point.x << '\t' << point.y << '\t' << pitch << '\t' << height
+			<< '\t' << legacy_gpu << '\t' << clipped_gpu << '\n';
+		if((mode.zoom < 3.f && !legacy_outside) || clipped_outside || !inside || !exterior)
+			throw std::runtime_error("Polar border clipping failed at " + simple_fs::native_to_utf8(name) +
+				" (legacy=" + std::to_string(legacy_outside) + ", clipped=" + std::to_string(clipped_outside) +
+				", inside=" + std::to_string(inside) + ", exterior=" + std::to_string(exterior) + ")");
 	}
-	camera.pos = {0.f, 100.5f / size.y};
-	view.selected = imported.source_to_map.at(1444);
-	view.draw();
-	if(manifest.is_open()) view.capture(directory / "date-line-border.bmp");
-	view.draw(nullptr, preview_surface_probe::province);
-	for(const auto& [dx, original] : {std::pair{-3, 1444u}, std::pair{3, 1445u}}) {
-		const auto cpu = view.pick(cx + dx, cy);
-		std::array<uint8_t, 4> pixel{};
-		glReadPixels(cx + dx, view.dock() + view.height - cy - 1, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
-		const auto gpu = unsigned(pixel[0]) + 256u * pixel[1];
-		if(cpu != imported.source_to_map.at(original) || cpu != gpu)
-			throw std::runtime_error("Date-line seam returned the wrong province on one side");
+	for(const auto& mode : {modes.front(), modes[2]}) {
+		camera.zoom = mode.zoom;
+		view.perspective_view = mode.perspective;
+		// This raster row has both sea provinces across several screen footprints at the seam.
+		view.pin_anchor({0.f, 105.5f / size.y}, {cx + .5f, cy + .5f});
+		view.selected = imported.source_to_map.at(1444);
+		const auto name = std::wstring(mode.prefix) + L"date-line";
+		view.draw();
+		if(manifest.is_open()) view.capture(directory / (name + L"-border.bmp"));
+		view.draw(nullptr, preview_surface_probe::province);
+		for(const auto& [dx, original] : {std::pair{-3, 1444u}, std::pair{3, 1445u}}) {
+			const auto cpu = view.pick(cx + dx, cy);
+			std::array<uint8_t, 4> pixel{};
+			glReadPixels(cx + dx, view.dock() + view.height - cy - 1, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
+			const auto gpu = unsigned(pixel[0]) + 256u * pixel[1];
+			if(cpu != imported.source_to_map.at(original) || cpu != gpu)
+				throw std::runtime_error("Date-line seam returned the wrong province on one side for " + simple_fs::native_to_utf8(name));
+		}
+		if(manifest.is_open()) manifest << simple_fs::native_to_utf8(name) << "\t0\t0\t0\t1444\t1445\t"
+			<< cx << '\t' << cy << '\t' << std::asin(view.camera_pose().sine) * 57.2957795f << '\t' << view.terrain_amount() << "\t0\t0\n";
 	}
-	if(manifest.is_open()) manifest << "date-line\t0\t0\t0\t1444\t1445\n";
 	camera.pos = position;
 	camera.zoom = zoom;
 	view.perspective_view = perspective;
+	view.raised_terrain = raised;
 	view.outlines = outlines;
+	view.show_rivers = rivers;
 	view.selected = selection;
 	view.country = country;
-	view.clip_flat_map_edges = clipping;
+	view.clip_map_edges = clipping;
 }
 
 template<class Preview>
@@ -901,6 +938,12 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 	parity_framebuffer target_buffer;
 	if(const auto size = parity_capture_size()) target_buffer.resize(view, *size);
 	std::filesystem::create_directories(directory);
+	if(GetEnvironmentVariableW(L"MERCATOR_MAP_EDGE_STUDY", nullptr, 0) > 1) {
+		view.captions = view.sites = view.markers = view.show_models = false;
+		verify_preview_map_edges(view, imported, directory);
+		if(glGetError() != GL_NO_ERROR) throw std::runtime_error("Map edge study OpenGL error");
+		return;
+	}
 	if(GetEnvironmentVariableW(L"MERCATOR_RIVER_STUDY", nullptr, 0) > 1) {
 		capture_river_study(view, imported, directory, import_time, init_time);
 		return;
