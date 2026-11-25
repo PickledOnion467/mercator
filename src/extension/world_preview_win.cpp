@@ -69,11 +69,13 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_boundaries.hpp"
 #include "world_preview_map_glsl.hpp"
 #include "world_preview_mesh_win.hpp"
+#include "world_preview_texture_tests.hpp"
 #ifdef MERCATOR_EU4_PREVIEW
 #include "eu4_preview_import.hpp"
 #include <glm/gtc/quaternion.hpp>
 #include "eu4_preview_rig.hpp"
 #include "world_preview_parity_capture.hpp"
+#include "world_preview_water_capture.hpp"
 #endif
 namespace extension {
 namespace {
@@ -1059,7 +1061,20 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 	const std::filesystem::path output = verify ? argv[argc - 1] : L"";
 	auto report = output;
 	report += L".txt";
+#ifdef MERCATOR_EU4_PREVIEW
+	std::filesystem::path water_output;
+#endif
 	try {
+#ifdef MERCATOR_EU4_PREVIEW
+		if(eu4 && !modded && !verify) {
+			wchar_t* requested = nullptr;
+			size_t count = 0;
+			if(_wdupenv_s(&requested, &count, L"MERCATOR_WATER_CAPTURE") == 0 && requested) {
+				std::unique_ptr<wchar_t, decltype(&std::free)> path(requested, std::free);
+				water_output = path.get();
+			}
+		}
+#endif
 		if(modded ? (argc < 7 || (!verify && (argc - 4) % 3 != 0))
 				: ((argc != normal_args && !verify) || (parity && !verify)))
 			throw std::runtime_error("Usage: Mercator.exe --synthetic-map ASSET_ROOT [CAPTURE.bmp], "
@@ -1203,6 +1218,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		if(verify) {
 			view.draw();
 			if(!eu4) {
+			verify_preview_dds_cube();
 			for(unsigned i = 0; i < 6; ++i)
 				view.check((float(i % 3) + .5f) / 3.f, (float(i / 3) + .5f) / 2.f, uint16_t(i + 1));
 			view.capture(output);
@@ -1777,6 +1793,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				<< "\nworking_set_bytes=" << memory.WorkingSetSize << "\npeak_working_set_bytes=" << memory.PeakWorkingSetSize << '\n';
 			return out && glGetError() == GL_NO_ERROR ? 0 : 1;
 		}
+#ifdef MERCATOR_EU4_PREVIEW
+		std::optional<preview_water_capture> water_capture;
+		if(!water_output.empty()) {
+			water_capture.emplace(water_output);
+			water_capture->prepare(view, *imported);
+		}
+#endif
 		ShowWindow(view.hwnd, SW_SHOWNORMAL);
 		auto previous_frame = std::chrono::steady_clock::now();
 		while(!view.exit) {
@@ -1795,12 +1818,29 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			previous_frame = now;
 			if(!IsIconic(view.hwnd)) {
 				view.draw();
+#ifdef MERCATOR_EU4_PREVIEW
+				if(water_capture && water_capture->due(now)) {
+					const auto drawn = std::chrono::steady_clock::now();
+					const auto date = state.current_date;
+					water_capture->read(view);
+					const auto before_swap = std::chrono::steady_clock::now();
+					if(!SwapBuffers(state.win_ptr->opengl_window_dc) || state.current_date != date)
+						throw std::runtime_error("Paused water capture could not present a frame at the starting date");
+					const auto presented = std::chrono::steady_clock::now();
+					const auto ms = [](auto elapsed) { return std::chrono::duration<double, std::milli>(elapsed).count(); };
+					if(water_capture->presented(view, *imported, now, ms(drawn - now), ms(presented - before_swap))) return 0;
+					continue;
+				}
+#endif
 				SwapBuffers(state.win_ptr->opengl_window_dc);
 			} else Sleep(20);
 		}
 		return 0;
 	} catch(std::exception const& error) {
 		if(verify) std::ofstream(report) << error.what() << '\n';
+#ifdef MERCATOR_EU4_PREVIEW
+		else if(!water_output.empty()) std::ofstream(water_output / "water-capture-error.txt") << error.what() << '\n';
+#endif
 		else window::emit_error_message(error.what(), false);
 		return 1;
 	}

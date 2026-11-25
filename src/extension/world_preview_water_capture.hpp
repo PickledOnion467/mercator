@@ -1,0 +1,143 @@
+#pragma once
+
+namespace extension {
+namespace {
+class preview_water_capture {
+	using real_clock = std::chrono::steady_clock;
+	struct camera {
+		wchar_t const* name;
+		uint16_t province;
+		float zoom;
+		int row_offset = 0;
+	};
+	static constexpr std::array cameras{
+		camera{L"pacific-mid", 1675, 6.f}, camera{L"pacific-close", 1675, 18.f},
+		camera{L"atlantic", 1567, 12.f}, camera{L"mediterranean", 1300, 8.f},
+		camera{L"lake-superior", 1663, 22.f, -9}
+	};
+	static constexpr unsigned sample_count = 15;
+	static constexpr auto period = std::chrono::milliseconds(160);
+
+	std::filesystem::path directory;
+	std::ofstream manifest;
+	size_t camera_index = 0;
+	unsigned sample = 0;
+	int half_width = 0, half_height = 0;
+	glm::vec2 position{};
+	real_clock::time_point start{}, deadline{};
+	std::vector<uint8_t> previous, pixels;
+
+public:
+	explicit preview_water_capture(std::filesystem::path output) : directory(std::move(output)) {
+		std::filesystem::create_directories(directory);
+		manifest.open(directory / "water.tsv");
+		if(!manifest) throw std::runtime_error("Cannot open water capture manifest");
+		manifest.imbue(std::locale::classic());
+		manifest << "view\tframe\toriginal_province\tu\tv\tzoom\tviewport_width\tviewport_height\troi_width\troi_height\telapsed_ms"
+			"\twave_seconds\tchanged_pixels\tchanged_2plus\tmean_abs_rgb\tmax_abs_rgb\tcpu_draw_ms\tswap_ms\n";
+	}
+
+	template<class Preview>
+	void prepare(Preview& view, imported_eu4 const& imported) {
+		const auto& camera = cameras.at(camera_index);
+		const auto& map = imported.snapshot.map;
+		const auto& province = map.provinces.at(camera.province);
+		if(!province.pixel_count || camera.province >= imported.source_to_map.size())
+			throw std::runtime_error("Water capture province is missing");
+		const auto compact = imported.source_to_map[camera.province];
+		if(!compact || compact < province::to_map_id(view.state.province_definitions.first_sea_province))
+			throw std::runtime_error("Water capture province is not water");
+		const auto x = unsigned(province.centroid_x), y = unsigned(province.centroid_y);
+		view.state.map_state.zoom = camera.zoom;
+		position = {(x + .5f) / map.width, (float(y) + camera.row_offset + .5f) / map.height};
+		if(const auto relief = view.terrain_amount(); relief > 0.f)
+			position.y -= relief * view.relief.at(position.x, position.y) / map.height;
+		view.state.map_state.pos = position;
+		view.markers = false;
+		view.captions = false;
+		view.sites = false;
+		view.outlines = false;
+		view.show_rivers = false;
+		view.terrain = false;
+		view.terrain_mix = 0.f;
+		view.clock.pause(true);
+		view.selected = 0;
+		if(view.country || view.state.local_player_nation)
+			throw std::runtime_error("Water capture requires an unselected country");
+
+		// Every compared pixel must resolve to the chosen water province.
+		half_width = 112;
+		half_height = 64;
+		const auto regions_are_water = [&] {
+			for(int dy = -half_height; dy < half_height; ++dy)
+				for(int dx = -half_width; dx < half_width; ++dx)
+					if(view.pick(view.width / 2 + dx, view.height / 2 + dy) != compact) return false;
+			return true;
+		};
+		while(half_width >= 28 && !regions_are_water()) {
+			half_width /= 2;
+			half_height /= 2;
+		}
+		if(half_width < 28) throw std::runtime_error("Cannot isolate all-water capture for province " + std::to_string(camera.province));
+		pixels.resize(size_t(2 * half_width) * (2 * half_height) * 4);
+		previous.clear();
+		sample = 0;
+		start = real_clock::now();
+		deadline = start + period;
+	}
+
+	bool due(real_clock::time_point now) const { return now >= deadline; }
+
+	template<class Preview>
+	void read(Preview& view) {
+		auto const& camera = cameras.at(camera_index);
+		if(view.state.map_state.pos != position || view.state.map_state.zoom != camera.zoom ||
+				view.clock.running || view.country || view.selected || view.terrain_mix != 0.f)
+			throw std::runtime_error("Camera or scenario changed during water capture");
+		const auto enabled = glGetUniformLocation(view.program, "water_surface");
+		const auto time = glGetUniformLocation(view.program, "wave_time");
+		GLint active = 0;
+		GLfloat shader_time = -1.f;
+		if(enabled >= 0) glGetUniformiv(view.program, enabled, &active);
+		if(time >= 0) glGetUniformfv(view.program, time, &shader_time);
+		if(!active || shader_time != view.wave_time) throw std::runtime_error("Live water material or clock is inactive");
+		glReadPixels(view.width / 2 - half_width, view.dock() + view.height / 2 - half_height,
+			2 * half_width, 2 * half_height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+		const auto file = std::wstring(camera.name) + L"-" + std::to_wstring(sample) + L".bmp";
+		view.capture(directory / file);
+	}
+
+	template<class Preview>
+	bool presented(Preview& view, imported_eu4 const& imported, real_clock::time_point now, double cpu_draw, double swap) {
+		size_t changed = 0, changed_2plus = 0, absolute = 0;
+		int peak = 0;
+		if(!previous.empty()) for(size_t i = 0; i < pixels.size(); i += 4) {
+			int pixel_peak = 0;
+			for(size_t c = 0; c < 3; ++c) {
+				const auto diff = std::abs(int(pixels[i + c]) - int(previous[i + c]));
+				absolute += diff;
+				pixel_peak = std::max(pixel_peak, diff);
+			}
+			changed += pixel_peak != 0;
+			changed_2plus += pixel_peak >= 2;
+			peak = std::max(peak, pixel_peak);
+		}
+		auto const& camera = cameras.at(camera_index);
+		manifest << simple_fs::native_to_utf8(camera.name) << '\t' << sample << '\t' << camera.province << '\t'
+			<< position.x << '\t' << position.y << '\t' << camera.zoom << '\t' << view.width << '\t' << view.height << '\t'
+			<< 2 * half_width << '\t' << 2 * half_height << '\t'
+			<< std::chrono::duration<double, std::milli>(now - start).count() << '\t' << view.wave_time << '\t'
+			<< changed << '\t' << changed_2plus << '\t' << double(absolute) / (3 * (pixels.size() / 4))
+			<< '\t' << peak << '\t' << cpu_draw << '\t' << swap << '\n';
+		if(!manifest) throw std::runtime_error("Cannot write water capture metrics");
+		previous.swap(pixels);
+		pixels.resize(previous.size());
+		deadline = now + period;
+		if(++sample != sample_count) return false;
+		if(++camera_index == cameras.size()) return true;
+		prepare(view, imported);
+		return false;
+	}
+};
+}
+}

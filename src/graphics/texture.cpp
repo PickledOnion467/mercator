@@ -234,8 +234,19 @@ GLuint SOIL_direct_load_DDS_from_memory(unsigned char const* const buffer, uint3
 	if((header.sCaps.dwCaps1 & ALICE_DDSCAPS_TEXTURE) == 0) {
 		return 0;
 	}
-	if((header.sCaps.dwCaps2 & ALICE_DDSCAPS2_CUBEMAP) != 0) {
-		return 0;
+	const bool cube = (header.sCaps.dwCaps2 & ALICE_DDSCAPS2_CUBEMAP) != 0;
+	if(cube != ((soil_flags & SOIL_FLAG_DDS_CUBEMAP) != 0)) return 0;
+	if(cube) {
+		constexpr uint32_t all_faces = ALICE_DDSCAPS2_CUBEMAP_POSITIVEX | ALICE_DDSCAPS2_CUBEMAP_NEGATIVEX |
+			ALICE_DDSCAPS2_CUBEMAP_POSITIVEY | ALICE_DDSCAPS2_CUBEMAP_NEGATIVEY |
+			ALICE_DDSCAPS2_CUBEMAP_POSITIVEZ | ALICE_DDSCAPS2_CUBEMAP_NEGATIVEZ;
+		GLint limit = 0;
+		glGetIntegerv(GL_MAX_CUBE_MAP_TEXTURE_SIZE, &limit);
+		if((header.sCaps.dwCaps2 & all_faces) != all_faces || header.dwWidth != header.dwHeight ||
+				header.dwWidth < 4 || header.dwWidth % 4 || limit <= 0 || header.dwWidth > unsigned(limit) ||
+				header.dwWidth > 32768 || header.dwMipMapCount > unsigned(std::bit_width(header.dwWidth)) ||
+				buffer_index != sizeof(DDS_header) || !(header.sPixelFormat.dwFlags & ALICE_DDPF_FOURCC) || pixels)
+			return 0;
 	}
 	/*	OK, validated the header, let's load the image data	*/
 	width = header.dwWidth;
@@ -307,7 +318,31 @@ GLuint SOIL_direct_load_DDS_from_memory(unsigned char const* const buffer, uint3
 			}
 		}
 	}
-	/*	do this for each face of the cubemap!	*/
+	if(cube) {
+		if(uint64_t(dds_full_size) * 6 > buffer_length - buffer_index) return 0;
+		if(s3tc_format == SOIL_RGBA_S3TC_DXT1 && !(header.sPixelFormat.dwFlags & ALICE_DDPF_ALPHAPIXELS))
+			s3tc_format = SOIL_RGB_S3TC_DXT1;
+		GLuint texture = 0;
+		glGenTextures(1, &texture);
+		if(!texture) return 0;
+		glBindTexture(GL_TEXTURE_CUBE_MAP, texture);
+		for(unsigned face = 0; face < 6; ++face) {
+			for(unsigned mip = 0; mip <= mipmaps; ++mip) {
+				const auto side = std::max(width >> mip, 1u);
+				const auto blocks = (side + 3) / 4;
+				const auto bytes = blocks * blocks * block_size;
+				glCompressedTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, mip, s3tc_format,
+					side, side, 0, bytes, buffer + buffer_index);
+				buffer_index += bytes;
+			}
+		}
+		glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAX_LEVEL, mipmaps);
+		glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, mipmaps ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		for(GLenum wrap : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_TEXTURE_WRAP_R})
+			glTexParameteri(GL_TEXTURE_CUBE_MAP, wrap, GL_CLAMP_TO_EDGE);
+		return texture;
+	}
 	if(buffer_index + dds_full_size <= uint32_t(buffer_length)) {
 		/*	got the image data RAM, create or use an existing OpenGL texture handle	*/
 		GLuint texid = 0;

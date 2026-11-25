@@ -18,6 +18,7 @@ GLuint load_file_and_return_handle(native_string const& native_name, simple_fs::
 
 enum {
 	SOIL_FLAG_TEXTURE_REPEATS = 4,
+	SOIL_FLAG_DDS_CUBEMAP = 8,
 };
 
 std::vector<uint8_t> decode_dxt(uint8_t const* source, uint32_t width, uint32_t height, int32_t variant);
