@@ -39,9 +39,9 @@ fn game_folder() -> PathBuf {
     chosen.unwrap_or_else(|| std::env::current_exe().unwrap().parent().unwrap().to_path_buf())
 }
 fn data_folder(default: Option<PathBuf>) -> PathBuf {
-    match std::env::var_os("ALICE_ENGINE_DATA_DIR") {
+    match std::env::var_os("MERCATOR_DATA_DIR") {
         Some(path) if !path.is_empty() => PathBuf::from(path),
-        _ => default.unwrap_or_default().join("Project Alice Engine"),
+        _ => default.unwrap_or_default().join("Project Mercator"),
     }
 }
 fn settings_folder() -> PathBuf {
@@ -233,7 +233,7 @@ impl Site {
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(8))
             .timeout(Duration::from_secs(600))
-            .user_agent("alice_engine_connect")
+            .user_agent("mercator_connect")
             .build()
             .map_err(|e| e.to_string())?;
         let key = encode(&std::env::var("ALICE_CONNECT_PASSWORD").unwrap_or_default());
@@ -523,7 +523,7 @@ fn join(address: &str, name: &str) -> Result<()> {
         }
     });
 
-    let mut command = std::process::Command::new(game.join("AliceEngine.exe"));
+    let mut command = std::process::Command::new(game.join("Mercator.exe"));
     command.current_dir(&game).arg(&scenario).args(["-join", &format!("127.0.0.1:{port}"), "-name", name]);
     let password = std::env::var("ALICE_CONNECT_PASSWORD").unwrap_or_default();
     if !password.is_empty() {
@@ -600,14 +600,14 @@ fn publish(args: &[String]) -> Result<()> {
             }
         }
     }
-    for name in ["AliceEngine.exe", "launch_alice_engine.exe", "alice_engine_connect.exe", "dbg_alice_engine.exe"] {
+    for name in ["Mercator.exe", "launch_mercator.exe", "mercator_connect.exe", "dbg_mercator.exe"] {
         if game.join(name).is_file() {
             local.push((format!("client/{name}"), game.join(name)));
         }
     }
-    let setup = game.join("Project Alice Engine Setup.exe");
+    let setup = game.join("Project Mercator Setup.exe");
     if setup.is_file() {
-        local.push(("setup/Project Alice Engine Setup.exe".into(), setup));
+        local.push(("setup/Project Mercator Setup.exe".into(), setup));
     }
     for file in list_files(&game.join("assets")) {
         if let Some(path) = relative(&game, &file).map(|p| format!("client/{p}")).filter(|p| is_safe_path(p) && !is_leftover(p)) {

@@ -3955,6 +3955,8 @@ void state::single_game_tick() {
 
 	auto ymd_date = current_date.to_ymd(start_date);
 
+	tick_hooks.run(extension::tick_phase::before_update, *this);
+
 	diplomatic_message::update_pending(*this);
 
 	auto month_start = sys::year_month_day{ ymd_date.year, ymd_date.month, uint16_t(1) };
@@ -4455,6 +4457,7 @@ void state::single_game_tick() {
 	province::update_connected_regions(*this);
 	province::update_cached_values(*this);
 	nations::update_cached_values(*this);
+	tick_hooks.run(extension::tick_phase::after_update, *this);
 	/*
 	 * END OF DAY: update cached data
 	 */

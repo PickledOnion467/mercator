@@ -2,8 +2,8 @@ services:
   alice:
     build: .
     platform: linux/amd64
-    image: alice-engine-server
-    container_name: alice-engine-server
+    image: mercator-server
+    container_name: mercator-server
     restart: unless-stopped
     stop_grace_period: 60s
     labels:

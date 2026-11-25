@@ -1,5 +1,5 @@
 [package]
-name = "alice_engine_connect"
+name = "mercator_connect"
 version = "0.1.0"
 edition = "2021"
 

@@ -549,7 +549,7 @@ async fn download(State(app): State<Shared>, Query(q): Query<Ticket>) -> Answer<
         return Ok((
             [
                 (header::CONTENT_TYPE, "application/octet-stream".to_string()),
-                (header::CONTENT_DISPOSITION, "attachment; filename=\"Project Alice Engine Setup.exe\"".to_string()),
+                (header::CONTENT_DISPOSITION, "attachment; filename=\"Project Mercator Setup.exe\"".to_string()),
                 (header::CONTENT_LENGTH, length.to_string()),
             ],
             Body::from_stream(tokio_util::io::ReaderStream::with_capacity(file, 1 << 18)),

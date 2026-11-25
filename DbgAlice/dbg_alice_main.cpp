@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <wchar.h>
 #include <vector>
+#include <string>
 #include <tlhelp32.h>
 #include "Memoryapi.h"
 #include "Shlobj.h"
@@ -40,7 +41,7 @@ static void minidump_generate(HANDLE hProcess) {
 	wchar_t* local_path_out = nullptr;
 	std::wstring base_path;
 	if(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &local_path_out) == S_OK) {
-		base_path = std::wstring(local_path_out) + L"\\Project Alice";
+		base_path = std::wstring(local_path_out) + L"\\Project Mercator";
 	}
 	CoTaskMemFree(local_path_out);
 	if(!base_path.empty()) {

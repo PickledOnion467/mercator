@@ -211,6 +211,7 @@ endif()
 target_include_directories(AliceCommon INTERFACE
 	${PROJECT_SOURCE_DIR}/src
 	${PROJECT_SOURCE_DIR}/src/ai
+	${PROJECT_SOURCE_DIR}/src/extension
 	${PROJECT_SOURCE_DIR}/src/common_types
 	${PROJECT_SOURCE_DIR}/src/filesystem
 	${PROJECT_SOURCE_DIR}/src/gamestate
@@ -600,9 +601,9 @@ endif()
 
 # Distinct binary names, so this fork can never be confused with or overwrite
 # the Victoria II build it was copied from.
-set_target_properties(Alice PROPERTIES OUTPUT_NAME AliceEngine)
-set_target_properties(AliceIncremental PROPERTIES OUTPUT_NAME AliceEngineIncremental)
+set_target_properties(Alice PROPERTIES OUTPUT_NAME Mercator)
+set_target_properties(AliceIncremental PROPERTIES OUTPUT_NAME MercatorIncremental)
 if(WIN32)
-	set_target_properties(launch_alice PROPERTIES OUTPUT_NAME launch_alice_engine)
-	set_target_properties(dbg_alice PROPERTIES OUTPUT_NAME dbg_alice_engine)
+	set_target_properties(launch_alice PROPERTIES OUTPUT_NAME launch_mercator)
+	set_target_properties(dbg_alice PROPERTIES OUTPUT_NAME dbg_mercator)
 endif()

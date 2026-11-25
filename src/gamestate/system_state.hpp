@@ -1,5 +1,6 @@
 #pragma once
 
+#include "tick_hooks.hpp"
 #include <memory>
 #include <stdint.h>
 #include <atomic>
@@ -474,6 +475,8 @@ struct player_data { // currently this data is serialized via memcpy, to make su
 
 struct alignas(64) state {
 	dcon::data_container world;
+	extension::tick_hooks tick_hooks; // registered by the program, never saved
+
 
 	// The country definition's graphical_culture is not presentation-only data:
 	// Victoria II uses it to resolve the actor in interface/avatars.gfx.  Keep it

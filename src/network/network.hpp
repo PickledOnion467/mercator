@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine_identity.hpp"
 #include <array>
 #include <chrono>
 #include <string>
@@ -24,7 +25,7 @@ struct state;
 
 namespace network {
 
-inline constexpr short default_server_port = 19840;
+inline constexpr short default_server_port = engine::default_port;
 // 2: the client introduces itself first, so that the server can return a known player to their country
 inline constexpr uint8_t protocol_version = 2;
 

@@ -54,7 +54,7 @@ while [ -z "$stopping" ]; do
 	scenario="$(cat "$data/active.txt" 2>/dev/null)"
 	[ -f "$data/scenarios/$scenario" ] || scenario=
 	[ -n "$scenario" ] || scenario="${SCENARIO:-$(newest "$data/scenarios")}"
-	if [ -z "$scenario" ] || [ ! -f "$data/scenarios/$scenario" ] || [ ! -f "$data/client/AliceEngine.exe" ]; then
+	if [ -z "$scenario" ] || [ ! -f "$data/scenarios/$scenario" ] || [ ! -f "$data/client/Mercator.exe" ]; then
 		[ -n "$waiting" ] || echo "Waiting for Alice and a scenario: run publish.ps1 on the Windows PC."
 		waiting=1
 		sleep 3 & wait $!
@@ -76,7 +76,7 @@ while [ -z "$stopping" ]; do
 	[ -n "$save" ] && args+=(-save "$save")
 	echo "Scenario: $scenario   save: ${save:-none, a new game}"
 
-	ALICE_ENGINE_DATA_DIR="$win_data" run "$data/client/AliceEngine.exe" "${args[@]}" &
+	MERCATOR_DATA_DIR="$win_data" run "$data/client/Mercator.exe" "${args[@]}" &
 	server=$!
 	# a signal ends "wait" early, so look whether the game has really ended
 	while kill -0 "$server" 2>/dev/null && [ -z "$stopping" ]; do wait "$server"; done

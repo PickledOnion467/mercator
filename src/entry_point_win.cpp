@@ -139,9 +139,9 @@ int WINAPI wWinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPWSTR
 			STARTUPINFOW startup_info{};
 			startup_info.cb = sizeof(startup_info);
 			PROCESS_INFORMATION process_info{};
-			if(CreateProcessW(L"launch_alice.exe", nullptr, nullptr, nullptr, FALSE, 0,
+			if(CreateProcessW(L"launch_mercator.exe", nullptr, nullptr, nullptr, FALSE, 0,
 				nullptr, nullptr, &startup_info, &process_info) == 0) {
-				window::emit_error_message("Unable to start launch_alice.exe. Run it from the Victoria 2 folder.", true);
+				window::emit_error_message("Unable to start launch_mercator.exe. Run it from the Victoria 2 folder.", true);
 			} else {
 				CloseHandle(process_info.hProcess);
 				CloseHandle(process_info.hThread);
@@ -266,7 +266,7 @@ int WINAPI wWinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPWSTR
 						game_state.network_state.identity[k] = uint8_t(text[k]);
 					has_identity = true;
 				} else if(native_string(parsed_cmd[i]) == NATIVE("-log") && i + 1 < num_params) {
-					_wputenv_s(L"ALICE_SERVER_LOG", parsed_cmd[++i]);
+					_wputenv_s(L"MERCATOR_SERVER_LOG", parsed_cmd[++i]);
 				} else if(native_string(parsed_cmd[i]) == NATIVE("-daily-check")) {
 					game_state.network_state.daily_check = true;
 				} else if(native_string(parsed_cmd[i]) == NATIVE("-name")) {

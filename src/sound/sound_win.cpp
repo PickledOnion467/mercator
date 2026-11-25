@@ -53,7 +53,7 @@ static std::wstring playable_file(std::wstring const& name) {
 	auto const total = fs::file_size(fs::path(name), ec);
 	if(ec || total <= tag)
 		return name;
-	auto const folder = fs::temp_directory_path(ec) / L"Victoria II (Rust) music";
+	auto const folder = fs::temp_directory_path(ec) / L"Project Mercator music";
 	fs::create_directories(folder, ec);
 	auto const copy = folder / fs::path(name).filename();
 	if(fs::exists(copy, ec) && fs::file_size(copy, ec) == total - tag)

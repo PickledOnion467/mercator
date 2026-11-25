@@ -1,10 +1,10 @@
-# Project Alice as a CasaOS app. The image is built on the server first: docker build -t alice-engine-server:local .
-name: alice-engine-server
+# Project Alice as a CasaOS app. The image is built on the server first: docker build -t mercator-server:local .
+name: mercator-server
 services:
-  alice-engine-server:
-    image: alice-engine-server:local
+  mercator-server:
+    image: mercator-server:local
     pull_policy: never
-    container_name: alice-engine-server
+    container_name: mercator-server
     restart: unless-stopped
     stop_grace_period: 60s
     network_mode: bridge
@@ -24,7 +24,7 @@ services:
         protocol: tcp
     volumes:
       - type: bind
-        source: /DATA/AppData/alice-engine-server
+        source: /DATA/AppData/mercator-server
         target: /data
     x-casaos:
       envs:
@@ -54,7 +54,7 @@ services:
 x-casaos:
   architectures:
     - amd64
-  main: alice-engine-server
+  main: mercator-server
   author: self
   category: Games
   developer: Project Alice

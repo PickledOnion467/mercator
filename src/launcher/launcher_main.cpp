@@ -411,7 +411,7 @@ void start_game() {
 	remember_mods();
 	wchar_t folder[4096] = { 0 };
 	GetCurrentDirectoryW(4095, folder);
-	native_string const program = native_string(folder) + NATIVE("\\AliceEngine.exe");
+	native_string const program = native_string(folder) + NATIVE("\\Mercator.exe");
 	native_string command = NATIVE("\"") + program + NATIVE("\" ") + selected_scenario_file;
 	STARTUPINFO si;
 	ZeroMemory(&si, sizeof(si));
@@ -423,7 +423,7 @@ void start_game() {
 		CloseHandle(pi.hThread);
 		PostMessageW(m_hwnd, WM_CLOSE, 0, 0);
 	} else {
-		MessageBoxW(m_hwnd, L"AliceEngine.exe could not be started. It belongs in the same folder as this launcher.", L"VIC 2 Launcher", MB_OK | MB_ICONERROR);
+		MessageBoxW(m_hwnd, L"Mercator.exe could not be started. It belongs in the same folder as this launcher.", L"Project Mercator Launcher", MB_OK | MB_ICONERROR);
 	}
 }
 
@@ -452,7 +452,7 @@ void prepared(native_string const& name) {
 	find_scenario_file();
 	if(!name.empty() && selected_scenario_file == name) {
 		start_game();
-	} else if(MessageBoxW(m_hwnd, L"The game could not be prepared with these mods. Do you want to see what went wrong?", L"VIC 2 Launcher", MB_YESNO | MB_ICONERROR) == IDYES) {
+	} else if(MessageBoxW(m_hwnd, L"The game could not be prepared with these mods. Do you want to see what went wrong?", L"Project Mercator Launcher", MB_YESNO | MB_ICONERROR) == IDYES) {
 		auto const report = simple_fs::get_full_name(simple_fs::get_or_create_settings_directory()) + NATIVE("\\scenario_errors.txt");
 		ShellExecuteW(nullptr, L"open", report.c_str(), nullptr, nullptr, SW_NORMAL);
 	}
@@ -954,7 +954,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
 	wchar_t program[4096] = { 0 };
 	GetModuleFileNameW(nullptr, program, 4095);
 	std::error_code ec;
-	if(auto const folder = std::filesystem::path(program).parent_path(); std::filesystem::exists(folder / L"AliceEngine.exe", ec))
+	if(auto const folder = std::filesystem::path(program).parent_path(); std::filesystem::exists(folder / L"Mercator.exe", ec))
 		SetCurrentDirectoryW(folder.c_str());
 
 	if(launcher::preview())
@@ -966,11 +966,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
 	wcex.hInstance = GetModuleHandle(nullptr);
 	wcex.hIcon = (HICON)LoadImage(GetModuleHandleW(nullptr), MAKEINTRESOURCE(IDI_ICON1), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), 0);
 	wcex.hCursor = LoadCursor(NULL, IDC_ARROW);
-	wcex.lpszClassName = NATIVE("alice_launcher_class");
+	wcex.lpszClassName = NATIVE("mercator_launcher_class");
 	if(RegisterClassEx(&wcex) == 0)
 		window::emit_error_message("Unable to register window class", true);
 
-	auto const hwnd = CreateWindowEx(0, L"alice_launcher_class", L"VIC 2 Launcher", WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX, 0, 0, 0, 0, NULL, NULL, GetModuleHandle(nullptr), nullptr);
+	auto const hwnd = CreateWindowEx(0, L"mercator_launcher_class", L"Project Mercator Launcher", WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX, 0, 0, 0, 0, NULL, NULL, GetModuleHandle(nullptr), nullptr);
 	if(hwnd) {
 		POINT cursor{ 0, 0 };
 		GetCursorPos(&cursor);

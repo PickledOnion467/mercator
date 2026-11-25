@@ -10,8 +10,8 @@ BEGIN
 	BEGIN
 		BLOCK "040904b0"
 		BEGIN
-			VALUE "FileDescription", "Victoria II (Rust)"
-			VALUE "ProductName", "Victoria II (Rust)"
+			VALUE "FileDescription", "Project Mercator"
+			VALUE "ProductName", "Project Mercator"
 		END
 	END
 	BLOCK "VarFileInfo"

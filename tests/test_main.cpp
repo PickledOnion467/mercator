@@ -49,6 +49,7 @@ std::unique_ptr<sys::state> load_testing_scenario_file() {
 #include "dcon_tests.cpp"
 #include "determinism_tests.cpp"
 #include "event_tests.cpp"
+#include "extension_tests.cpp"
 
 TEST_CASE("Dummy test", "[dummy test instance]") {
 	REQUIRE(1 + 1 == 2);

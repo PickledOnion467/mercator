@@ -180,7 +180,7 @@ void port_forwarder::start_forwarding() {
 			IStaticPortMapping* opened_port = nullptr;
 
 			BSTR proto = SysAllocString(L"TCP");
-			BSTR desc = SysAllocString(L"Project Alice Engine Host");
+			BSTR desc = SysAllocString(L"Project Mercator Host");
 			auto tmpwstr = simple_fs::utf8_to_native(found_locals[0].address);
 			BSTR local_host = SysAllocString(tmpwstr.c_str());
 			VARIANT_BOOL enabled = VARIANT_TRUE;
@@ -498,7 +498,7 @@ static socket_t socket_init_client(bool& as_v6, struct sockaddr_storage& client_
 void log(sys::state& state, std::string const& text) {
 	if(!state.network_state.as_dedicated && !state.network_state.headless)
 		return;
-	if(auto path = std::getenv("ALICE_SERVER_LOG"); path) {
+	if(auto path = std::getenv("MERCATOR_SERVER_LOG"); path) {
 		std::ofstream file(path, std::ios::app);
 		auto const now = std::time(nullptr);
 		char stamp[32] = { 0 };
@@ -1690,9 +1690,9 @@ void send_and_receive_commands(sys::state& state) {
 							"scenario file and it should work. Or you haven't clicked on 'Make scenario'!";
 						msg += "\n";
 						msg += "Host should give you the scenario from:\n"
-							"'My Documents\\Project Alice\\scenarios\\<Most recent scenario>'";
+							"'My Documents\\Project Mercator\\scenarios\\<Most recent scenario>'";
 						msg += "And you place it on:\n"
-							"'My Documents\\Project Alice\\scenarios\\'\n";
+							"'My Documents\\Project Mercator\\scenarios\\'\n";
 
 						window::emit_error_message(msg.c_str(), true);
 					}

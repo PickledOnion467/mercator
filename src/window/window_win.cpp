@@ -314,7 +314,7 @@ void create_window(sys::state& game_state, creation_parameters const& params) {
 	wcex.hCursor = LoadCursor(NULL, IDC_ARROW);
 	wcex.hIcon = (HICON)LoadImage(GetModuleHandleW(nullptr), MAKEINTRESOURCE(IDI_ICON1), IMAGE_ICON,
 		GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), 0);
-	wcex.lpszClassName = L"project_alice_class";
+	wcex.lpszClassName = L"project_mercator_class";
 	if(RegisterClassExW(&wcex) == 0) {
 		window::emit_error_message("Unable to register window class", true);
 	}
@@ -323,7 +323,7 @@ void create_window(sys::state& game_state, creation_parameters const& params) {
 																												 WS_SYSMENU | WS_CLIPCHILDREN | WS_CLIPSIBLINGS)
 																									 : WS_VISIBLE | WS_BORDER | WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS;
 
-	game_state.win_ptr->hwnd = CreateWindowExW(0, L"project_alice_class", L"Victoria II (Rust)", win32Style, CW_USEDEFAULT,
+	game_state.win_ptr->hwnd = CreateWindowExW(0, L"project_mercator_class", L"Project Mercator", win32Style, CW_USEDEFAULT,
 			CW_USEDEFAULT, 0, 0, NULL, NULL, GetModuleHandleW(nullptr), &game_state);
 
 	if(!game_state.win_ptr->hwnd)
@@ -481,7 +481,7 @@ void emit_error_message(std::string const& content, bool fatal) {
 	static const char* msg1 = "The game has encountered a fatal error";
 	static const char* msg2 = "The game has encountered the following problems";
 	if(std::getenv("ALICE_NO_DIALOGS")) { // servers have nobody to dismiss a dialog
-		if(auto log = std::getenv("ALICE_SERVER_LOG"); log) {
+		if(auto log = std::getenv("MERCATOR_SERVER_LOG"); log) {
 			std::ofstream file(log, std::ios::app);
 			file << (fatal ? "fatal: " : "problem: ") << content << std::endl;
 		}

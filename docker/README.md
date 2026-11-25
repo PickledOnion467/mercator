@@ -16,7 +16,7 @@ https will do). No port of the router is opened.
 Twelve wrong passwords from one address lock that address out for ten minutes.
 
 ## Install
-CasaOS: build the image on the server (`DOCKER_BUILDKIT=1 docker compose build`, then `docker tag alice-engine-server alice-engine-server:local`),
+CasaOS: build the image on the server (`DOCKER_BUILDKIT=1 docker compose build`, then `docker tag mercator-server mercator-server:local`),
 fill in the two passwords in `casaos-compose.yml`, and `casaos-cli app-management install -f casaos-compose.yml`.
 Plain Docker: copy `.env.example` to `.env`, fill it in, `mkdir -p data && sudo chown -R 1000:1000 data`,
 `docker compose up -d --build`.
@@ -31,7 +31,7 @@ Make the scenario in the launcher as usual, then in this folder:
 It asks for the owner password, uploads Alice, the newest scenario and its mods (only what is different), and plays it.
 
 ## Friends
-Open the website, enter the game password, *Download Alice*, unpack it into their Victoria II folder, start `launch_alice_engine.exe`.
+Open the website, enter the game password, *Download Alice*, unpack it into their Victoria II folder, start `launch_mercator.exe`.
 The first time, *Make scenario* is needed once to get to the main menu. Then *Multi Player*, the domain, the game password, *Join
 server*. Before a new version of Alice is installed they are asked; replaced files are kept in `alice-backup`.
 

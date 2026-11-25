@@ -10,8 +10,8 @@ BEGIN
 	BEGIN
 		BLOCK "040904b0"
 		BEGIN
-			VALUE "FileDescription", "VIC 2 Launcher"
-			VALUE "ProductName", "VIC 2 Launcher"
+			VALUE "FileDescription", "Project Mercator Launcher"
+			VALUE "ProductName", "Project Mercator Launcher"
 		END
 	END
 	BLOCK "VarFileInfo"

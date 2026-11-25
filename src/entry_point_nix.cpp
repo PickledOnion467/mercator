@@ -149,7 +149,7 @@ void build_scenario_file() {
 		//system(xdg-open fnamepath);
 		window::emit_error_message("Some errors were found during generation of scenario file. Please open " + NATIVE(fnamepath) + " to check the errors.\n", false);
 	}
-	window::emit_error_message("Scenario file had been generated and saved to " + native_string(getenv("HOME")) + "/.local/share/Alice/\n", false);
+	window::emit_error_message("Scenario file had been generated and saved to " + native_string(getenv("HOME")) + "/.local/share/ProjectMercator/\n", false);
 }
 
 //The function below would better be implemented in a launcher

@@ -5,7 +5,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev m
  && cargo build --release --locked -p alice-gateway
 
 # Project Alice dedicated server.
-# Runs the very same AliceEngine.exe as the players (under Wine), because multiplayer only stays in sync when everybody
+# Runs the very same Mercator.exe as the players (under Wine), because multiplayer only stays in sync when everybody
 # calculates with identical code. The server draws nothing: it needs no Victoria II files, fonts or graphics.
 FROM debian:trixie-slim
 
