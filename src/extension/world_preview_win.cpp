@@ -15,6 +15,7 @@
 #include <memory>
 #include <numeric>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -176,6 +177,8 @@ void main() {
 }
 )GLSL";
 
+enum class preview_visibility : uint8_t { visible, unobserved, unexplored };
+
 struct preview {
 	sys::state& state;
 	preview_data& data;
@@ -212,6 +215,9 @@ struct preview {
 	RECT windowed{};
 	int dock() const { return controls.dock_height(!data.synthetic); }
 	GLuint program = 0, palette = 0, elements = 0;
+	GLuint visibility_program = 0, visibility_texture = 0;
+	bool visibility_enabled = false;
+	unsigned draw_calls = 0;
 	int width = 1100, height = 590;
 	bool exit = false, dragging = false;
 	POINT last{};
@@ -223,6 +229,8 @@ struct preview {
 			glUseProgram(0);
 			glDeleteProgram(program);
 			glDeleteProgram(marker_program);
+			glDeleteProgram(visibility_program);
+			glDeleteTextures(1, &visibility_texture);
 			labels.release();
 			boundaries.release();
 			relief.release();
@@ -671,7 +679,45 @@ struct preview {
 		}
 		if(glGetError() != GL_NO_ERROR) throw std::runtime_error("Preview mesh or texture upload failed");
 	}
+	void set_visibility(std::span<const preview_visibility> provinces) {
+		if(provinces.empty()) {
+			visibility_enabled = false;
+			return;
+		}
+		if(provinces.size() != data.colors.size() || provinces.size() > 65536)
+			throw std::invalid_argument("Visibility snapshot must use the compact province palette indices");
+		if(!visibility_program) {
+			visibility_program = ogl::create_program(std::string(relief_glsl) + preview_relief_vertex, preview_visibility_fragment);
+			glGenTextures(1, &visibility_texture);
+			glBindTexture(GL_TEXTURE_2D, visibility_texture);
+			glTexStorage2D(GL_TEXTURE_2D, 1, GL_R8UI, 256, 256);
+			ogl::set_gltex_parameters(visibility_texture, GL_TEXTURE_2D, GL_NEAREST, GL_CLAMP_TO_EDGE);
+		}
+		std::vector<uint8_t> padded(256 * 256);
+		for(size_t i = 1; i < provinces.size(); ++i) padded[i] = uint8_t(provinces[i]);
+		glBindTexture(GL_TEXTURE_2D, visibility_texture);
+		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 256, GL_RED_INTEGER, GL_UNSIGNED_BYTE, padded.data());
+		visibility_enabled = true;
+	}
+	void draw_map_mesh(GLuint mesh_program) {
+		const auto& camera = state.map_state;
+		const auto& raster = camera.map_data;
+		const auto offset = glGetUniformLocation(mesh_program, "offset");
+		const float half_span = .5f * width / height * raster.size_y / (camera.zoom * raster.size_x);
+		glBindVertexArray(raster.vao_array[map::display_data::vo_land]);
+		glEnable(GL_PRIMITIVE_RESTART);
+		glPrimitiveRestartIndex(UINT16_MAX);
+		for(int copy = -1; copy <= 1; ++copy) {
+			const float center = camera.pos.x + float(copy);
+			if(center + half_span < 0.f || center - half_span > 1.f) continue;
+			glUniform2f(offset, center - .5f, camera.pos.y - .5f);
+			glDrawElements(GL_TRIANGLE_STRIP, GLsizei(raster.map_indices.size() - 1), GL_UNSIGNED_SHORT, nullptr);
+			++draw_calls;
+		}
+		glDisable(GL_PRIMITIVE_RESTART);
+	}
 	void draw() {
+		draw_calls = 0;
 		const auto& camera = state.map_state;
 		const auto& raster = camera.map_data;
 		glViewport(0, dock(), width, height);
@@ -728,28 +774,41 @@ struct preview {
 		glActiveTexture(GL_TEXTURE1);
 		glBindTexture(GL_TEXTURE_2D, palette);
 		glUniform1i(glGetUniformLocation(program, "political_palette"), 1);
-		glBindVertexArray(raster.vao_array[map::display_data::vo_land]);
-		glEnable(GL_PRIMITIVE_RESTART);
-		glPrimitiveRestartIndex(UINT16_MAX);
-		// Render adjacent copies to wrap without stretching triangles over the flat-map seam.
-		for(int copy = -1; copy <= 1; ++copy) {
-			glUniform2f(glGetUniformLocation(program, "offset"), camera.pos.x - .5f + float(copy), camera.pos.y - .5f);
-			glDrawElements(GL_TRIANGLE_STRIP, GLsizei(raster.map_indices.size() - 1), GL_UNSIGNED_SHORT, nullptr);
-		}
-		glDisable(GL_PRIMITIVE_RESTART);
-		if(outlines || show_rivers) boundaries.draw(camera.pos, camera.zoom, raster.size_x, raster.size_y, width, height, terrain_mix,
+		draw_map_mesh(program);
+		if(outlines || show_rivers) draw_calls += boundaries.draw(camera.pos, camera.zoom, raster.size_x, raster.size_y, width, height, terrain_mix,
 			displacement, relief.subdivisions(), outlines, !diagnostic_mode() && show_rivers);
 		if(sites && show_models && camera.zoom >= preview_meshes::minimum_zoom) {
-			models.draw(data.catalog, [&](glm::vec2 p) { return screen(p.x, p.y); }, [&](auto const& path) {
+			draw_calls += models.draw(data.catalog, [&](glm::vec2 p) { return screen(p.x, p.y); }, [&](auto const& path) {
 				uint32_t texture_width = 0, texture_height = 0;
 				return load_preview_dds(path, texture_width, texture_height);
 			}, width, height, height * camera.zoom / raster.size_y, show_vegetation && terrain_mix >= .5f,
 				use_tree_tint ? tree_tint : 0);
 		}
 		if((markers || sites) && marker_program) draw_markers();
-		if(captions) labels.draw(data.catalog, [&](glm::vec2 at) { return screen(at.x, at.y); },
+		if(captions) draw_calls += labels.draw(data.catalog, [&](glm::vec2 at) { return screen(at.x, at.y); },
 			[&](int x, int y) { const auto p = pick(x, y); return p < data.catalog.owners.size() ? data.catalog.owners[p] : 0u; },
 			width, height, controls.scale(14), camera.zoom, country);
+		if(visibility_enabled) {
+			glUseProgram(visibility_program);
+			glUniform1f(glGetUniformLocation(visibility_program, "aspect_ratio"), float(width) / height);
+			glUniform1f(glGetUniformLocation(visibility_program, "zoom"), camera.zoom);
+			glUniform2f(glGetUniformLocation(visibility_program, "map_size"), float(raster.size_x), float(raster.size_y));
+			glUniform1i(glGetUniformLocation(visibility_program, "height_grid"), 5);
+			glUniform1i(glGetUniformLocation(visibility_program, "height_sections"), GLint(relief.subdivisions()));
+			glUniform1f(glGetUniformLocation(visibility_program, "relief_amount"), displacement);
+			glActiveTexture(GL_TEXTURE0);
+			glBindTexture(GL_TEXTURE_2D, raster.textures[0]);
+			glActiveTexture(GL_TEXTURE5);
+			glBindTexture(GL_TEXTURE_2D, relief.handle());
+			glUniform1i(glGetUniformLocation(visibility_program, "province_raster"), 0);
+			glUniform1i(glGetUniformLocation(visibility_program, "visibility"), 13);
+			glActiveTexture(GL_TEXTURE13);
+			glBindTexture(GL_TEXTURE_2D, visibility_texture);
+			glEnable(GL_BLEND);
+			glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+			draw_map_mesh(visibility_program);
+			glDisable(GL_BLEND);
+		}
 	}
 	void draw_markers() {
 		marker_points.clear();
@@ -771,6 +830,7 @@ struct preview {
 				if(entry.capital) add(entry.position, id == country ? 1.f : 0.f, 0);
 			}
 		}
+		if(marker_points.empty()) return;
 		glUseProgram(marker_program);
 		glUniform1f(glGetUniformLocation(marker_program, "diameter"), float(controls.scale(8)));
 		glUniform2f(glGetUniformLocation(marker_program, "pixel_size"), 2.f / width, 2.f / height);
@@ -780,6 +840,7 @@ struct preview {
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 		glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, GLsizei(marker_points.size()));
+		++draw_calls;
 		glDisable(GL_BLEND);
 	}
 	POINT screen(float x, float y) const {
@@ -1087,6 +1148,25 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			for(unsigned i = 0; i < 6; ++i)
 				view.check((float(i % 3) + .5f) / 3.f, (float(i / 3) + .5f) / 2.f, uint16_t(i + 1));
 			view.capture(output);
+			std::array<preview_visibility, 7> fog{};
+			fog[1] = preview_visibility::unexplored;
+			fog[2] = preview_visibility::unobserved;
+			const auto sample_fog = [&](unsigned id) {
+				const auto point = view.screen((float(id) - .5f) / 3.f, .25f);
+				std::array<uint8_t, 4> pixel{};
+				glReadPixels(point.x, view.dock() + view.height - 1 - point.y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
+				return glm::ivec3(pixel[0], pixel[1], pixel[2]);
+			};
+			const auto observed = sample_fog(2), visible = sample_fog(3);
+			view.set_visibility(fog);
+			view.draw();
+			const auto unknown = sample_fog(1), unobserved = sample_fog(2);
+			if(glm::any(glm::greaterThan(glm::abs(unknown - glm::ivec3(33, 38, 43)), glm::ivec3(1))) ||
+					observed == unobserved || unobserved.g >= observed.g || sample_fog(3) != visible)
+				throw std::runtime_error("Synthetic per-province visibility compositing failed");
+			view.set_visibility({});
+			view.draw();
+			if(sample_fog(2) != observed) throw std::runtime_error("Clearing visibility did not restore the map");
 			const auto edge = view.screen(43.f / 129.f, .25f);
 			std::array<unsigned char, 36> on{}, off{};
 			glReadPixels(edge.x - 4, view.dock() + view.height - 1 - edge.y, 9, 1, GL_RGBA, GL_UNSIGNED_BYTE, on.data());
@@ -1522,6 +1602,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				const auto raised = view.screen(ridge.x, ridge.y);
 				if(raised.y >= flat.y - 3 || view.pick(raised.x, raised.y) != wallis)
 					throw std::runtime_error("Elevation projection did not preserve Alpine province picking");
+				for(float u : {0.f, .113f, ridge.x, .5f, .9997f, 1.f}) for(float v : {.0001f, .068f, ridge.y, .5f, .996f}) {
+					for(float scale : {.16f / float(sdk.map.height), 1.f / float(sdk.map.height)}) {
+						const auto projected = v - scale * view.relief.at(u, v);
+						if(std::abs(view.relief.unproject_y(u, projected, scale) - v) > .000002f)
+							throw std::runtime_error("Displaced grid inversion did not round trip");
+					}
+				}
 				view.selected = 0;
 				view.draw();
 				view.check(ridge.x, ridge.y, wallis);
@@ -1620,8 +1707,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,heightmap_picking,terrain_atlas,major_river_presence,seine_framebuffer,water_normal_animation\n" :
-				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,calendar,save_roundtrip\n")
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,tree_tint,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,installed_map_font\n" :
+				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,visibility,calendar,save_roundtrip\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()
 				<< "\nms_world_import=" << std::chrono::duration<double, std::milli>(world_ready - began).count() << '\n'

@@ -2,6 +2,23 @@
 
 namespace extension {
 namespace {
+constexpr char preview_visibility_fragment[] = R"GLSL(
+in vec2 tex_coord;
+out vec4 frag_color;
+uniform sampler2D province_raster;
+uniform usampler2D visibility;
+
+void main() {
+	vec2 uv = vec2(tex_coord.x, 1.0 - tex_coord.y);
+	ivec2 size = textureSize(province_raster, 0);
+	ivec2 p = clamp(ivec2(uv * vec2(size)), ivec2(0), size - 1);
+	ivec2 bytes = ivec2(round(texelFetch(province_raster, p, 0).rg * 255.0));
+	uint state = texelFetch(visibility, bytes, 0).r;
+	if(state == 0u) discard;
+	frag_color = state == 1u ? vec4(.083, .100, .132, .53) : vec4(.129, .149, .169, 1.0);
+}
+)GLSL";
+
 constexpr char preview_map_fragment[] = R"GLSL(
 in vec2 tex_coord;
 out vec4 frag_color;

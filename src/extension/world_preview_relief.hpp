@@ -30,6 +30,14 @@ public:
 		if(width != map_width || height != map_height) return false;
 		const auto stride = (width + 3) & ~3u;
 		if(offset > bmp.size() || size_t(stride) * height > bmp.size() - offset) return false;
+		const size_t palette_start = 14ull + pdx_binary::word(bmp, 14);
+		if(palette_start > offset || offset - palette_start < 256 * 4) return false;
+		std::array<unsigned char, 256> heights{};
+		for(size_t i = 0; i < heights.size(); ++i) {
+			const auto at = palette_start + i * 4;
+			if(bmp[at] != bmp[at + 1] || bmp[at] != bmp[at + 2]) return false;
+			heights[i] = static_cast<unsigned char>(bmp[at]);
+		}
 		const unsigned side = unsigned(std::sqrt(double(vertices)));
 		if(side < 2 || side * side != vertices) return false;
 		sections = side - 1;
@@ -37,7 +45,7 @@ public:
 
 		const auto pixel = [&](unsigned x, unsigned y) -> unsigned {
 			const size_t row = size_t(signed_height < 0 ? y : height - 1 - y) * stride;
-			return static_cast<unsigned char>(bmp[offset + row + x]);
+			return heights[static_cast<unsigned char>(bmp[offset + row + x])];
 		};
 		const auto sea = [&](unsigned id) { return first_water && id >= first_water; };
 		std::array<unsigned, 256> shore{};
@@ -123,15 +131,33 @@ public:
 	}
 
 	float unproject_y(float u, float projected, float elevation_scale) const {
-		if(projected < -elevation_scale * at(u, 0.f) || projected >= 1.f - elevation_scale * at(u, 1.f)) return -1.f;
-		float lo = 0.f, hi = 1.f;
-		// Vertical displacement is slope-limited, so there is exactly one solution for a screen pixel.
-		for(unsigned step = 0; step < 21; ++step) {
-			const float y = (lo + hi) * .5f;
-			if(y - elevation_scale * at(u, y) < projected) lo = y;
-			else hi = y;
+		const float gx = std::clamp(u, 0.f, 1.f) * sections;
+		const auto col = std::min(unsigned(gx), sections - 1);
+		const auto side = sections + 1;
+		const float fx = gx - col;
+		const auto edge = [&](unsigned row) {
+			const float* values = elevations.data() + size_t(row) * side + col;
+			return float(row) / sections - elevation_scale * glm::mix(values[0], values[1], fx);
+		};
+		unsigned lo = 0, hi = sections;
+		float min_y = edge(lo), max_y = edge(hi);
+		if(projected < min_y || projected >= max_y) return -1.f;
+		// The slope limit orders the projected grid rows. A row interval has two linear pieces.
+		while(hi - lo > 1) {
+			const auto mid = (lo + hi) / 2;
+			const auto y = edge(mid);
+			if(y <= projected) { lo = mid; min_y = y; }
+			else { hi = mid; max_y = y; }
 		}
-		return (lo + hi) * .5f;
+		const float clipped = 1.f - fx;
+		const float* row = elevations.data() + size_t(lo) * side + col;
+		const auto diagonal = (lo + clipped) / sections - elevation_scale * glm::mix(row[1], row[side], clipped);
+		if(diagonal <= min_y || diagonal >= max_y)
+			return (lo + (projected - min_y) / (max_y - min_y)) / sections;
+		const float fraction = projected < diagonal
+			? clipped * (projected - min_y) / (diagonal - min_y)
+			: clipped + fx * (projected - diagonal) / (max_y - diagonal);
+		return (lo + fraction) / sections;
 	}
 };
 

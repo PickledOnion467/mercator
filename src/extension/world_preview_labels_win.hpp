@@ -242,9 +242,9 @@ void main() {
 	}
 
 	template<class Screen, class Owner>
-	void draw(preview_catalog const& catalog, Screen screen, Owner owner_at, int width, int height, int scale,
+	unsigned draw(preview_catalog const& catalog, Screen screen, Owner owner_at, int width, int height, int scale,
 			float zoom, unsigned selected) {
-		if(!program) return;
+		if(!program) return 0;
 		occupied.clear();
 		sprites.clear();
 		const auto place = [&](unsigned id) {
@@ -326,7 +326,7 @@ void main() {
 			if(catalog.countries[id].owned < minimum) break;
 			if(id != selected) place(id);
 		}
-		if(sprites.empty()) return;
+		if(sprites.empty()) return 0;
 		glUseProgram(program);
 		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D, texture);
@@ -339,6 +339,7 @@ void main() {
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 		glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, GLsizei(sprites.size()));
 		glDisable(GL_BLEND);
+		return 1;
 	}
 };
 }

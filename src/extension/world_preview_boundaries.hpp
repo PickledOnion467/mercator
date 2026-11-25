@@ -168,9 +168,10 @@ void main() {
 		}
 	}
 
-	void draw(glm::vec2 pos, float zoom, unsigned map_width, unsigned map_height, int width, int height, float terrain,
+	unsigned draw(glm::vec2 pos, float zoom, unsigned map_width, unsigned map_height, int width, int height, float terrain,
 			float displacement, unsigned sections, bool borders, bool river_lines) {
-		if(!program) return;
+		if(!program) return 0;
+		unsigned submissions = 0;
 		const float scale = float(height) * zoom / map_height;
 		const float thickness = std::clamp(0.84f + 0.16f * std::log2(std::max(zoom, 1.f)), .84f, 1.65f);
 		const std::array<float, kinds> radii{.32f + .021f * zoom, .46f + .026f * zoom, .35f, .46f, .77f, .62f};
@@ -214,10 +215,12 @@ void main() {
 				glUniform4f(transform_loc, .5f * scale, x0, y0, 0.f);
 				glBufferData(GL_DRAW_INDIRECT_BUFFER, draw_calls.size() * sizeof(draw_call), draw_calls.data(), GL_STREAM_DRAW);
 				glMultiDrawArraysIndirect(GL_TRIANGLE_STRIP, nullptr, GLsizei(draw_calls.size()), 0);
+				++submissions;
 			}
 		}
 		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
 		glDisable(GL_BLEND);
+		return submissions;
 	}
 };
 }

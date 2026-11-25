@@ -154,9 +154,10 @@ void main() {
 	}
 
 	template<class Screen, class Texture>
-	void draw(preview_catalog const& catalog, Screen screen, Texture load_texture, int width, int height,
+	unsigned draw(preview_catalog const& catalog, Screen screen, Texture load_texture, int width, int height,
 			float pixels_per_texel, bool vegetation, GLuint tint) {
-		if(!program) return;
+		if(!program) return 0;
+		unsigned submissions = 0;
 		for(auto& model : meshes) model.placements.clear();
 		for(auto const& site : catalog.sites) {
 			if(site.model >= meshes.size()) continue;
@@ -213,9 +214,11 @@ void main() {
 				glUniform1i(has_normal_loc, part.normal != 0);
 				glUniform1i(has_specular_loc, part.specular != 0);
 				glDrawElementsInstanced(GL_TRIANGLES, part.index_count, GL_UNSIGNED_INT, nullptr, GLsizei(model.placements.size()));
+				++submissions;
 			}
 		}
 		glDisable(GL_DEPTH_TEST);
+		return submissions;
 	}
 };
 }
