@@ -11,6 +11,7 @@ uniform float zoom;
 uniform vec2 map_size;
 uniform mat3 rotation;
 uniform uint subroutines_index;
+uniform bool external_flat;
 
 vec4 globe_coords() {
 	vec3 new_world_pos;
@@ -37,7 +38,8 @@ vec4 globe_coords() {
 
 vec4 flat_coords() {
 	vec2 world_pos = vertex_position + vec2(-offset.x, offset.y);
-	world_pos.x = mod(world_pos.x, 1.0f);
+	if (!external_flat)
+		world_pos.x = mod(world_pos.x, 1.0f);
 
 	return vec4(
 		(2. * world_pos.x - 1.f) * zoom / aspect_ratio * map_size.x / map_size.y,

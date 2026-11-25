@@ -19,6 +19,8 @@
 #pragma comment(lib, "Shell32.lib")
 #pragma comment(lib, "icu.lib")
 
+namespace extension { int run_world_preview(sys::state&, int, wchar_t**); }
+
 static sys::state game_state; // too big for the stack
 static CRITICAL_SECTION guard_abort_handler;
 
@@ -134,6 +136,12 @@ int WINAPI wWinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPWSTR
 
 		int num_params = 0;
 		auto parsed_cmd = CommandLineToArgvW(GetCommandLineW(), &num_params);
+		if(parsed_cmd && num_params > 1 && std::wstring_view(parsed_cmd[1]) == L"--synthetic-map") {
+			auto const result = extension::run_world_preview(game_state, num_params, parsed_cmd);
+			LocalFree(parsed_cmd);
+			CoUninitialize();
+			return result;
+		}
 
 		int headless_speed = 6;
 		bool headless_repeat = false;

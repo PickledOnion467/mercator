@@ -602,6 +602,9 @@ endif()
 # Distinct binary names, so this fork can never be confused with or overwrite
 # the Victoria II build it was copied from.
 set_target_properties(Alice PROPERTIES OUTPUT_NAME Mercator)
+if(WIN32)
+	target_sources(Alice PRIVATE src/extension/world_preview_win.cpp)
+endif()
 set_target_properties(AliceIncremental PROPERTIES OUTPUT_NAME MercatorIncremental)
 if(WIN32)
 	set_target_properties(launch_alice PROPERTIES OUTPUT_NAME launch_mercator)
