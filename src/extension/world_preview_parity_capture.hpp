@@ -70,6 +70,8 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 	manifest << "# scenario=1444-11-11\timport_ms=" << std::chrono::duration<double, std::milli>(import_time).count()
 		<< "\tready_ms=" << std::chrono::duration<double, std::milli>(init_time).count()
 		<< "\trenderer=" << glGetString(GL_RENDERER) << "\tcamera=" << (view.perspective_view ? "perspective" : "overhead") << "\n"
+		<< "# sun_east=" << view.lighting.sun.x << "\tsun_up=" << view.lighting.sun.y << "\tsun_north=" << view.lighting.sun.z
+		<< "\tcolor_attachment=" << preview_color_attachment() << "\tframebuffer_srgb=" << unsigned(glIsEnabled(GL_FRAMEBUFFER_SRGB)) << "\n"
 		<< "name\tmode\tprovince_anchor\tu\tv\tzoom\twidth\theight\tlabels\tsites\tcpu_submit_ms\tgpu_ms\tdraw_calls\tview_pitch_deg\teye_height_map_texels\tlabel_count\tlabel_layout_ms\n";
 	struct target { wchar_t const* name; unsigned id; float zoom; glm::vec2 center{}; };
 	const std::array cases{

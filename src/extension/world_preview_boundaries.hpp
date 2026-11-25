@@ -20,6 +20,7 @@ class preview_boundaries {
 	GLint transform_loc = -1, viewport_loc = -1, color_loc = -1, width_loc = -1;
 	GLint active_loc = -1, highlight_loc = -1, highlight_radius_loc = -1;
 	GLint height_grid_loc = -1, height_sections_loc = -1, relief_amount_loc = -1, map_size_loc = -1;
+	GLint shade_river_loc = -1;
 
 public:
 	void release() {
@@ -31,7 +32,7 @@ public:
 
 	void initialize(std::vector<uint16_t> const& raster, unsigned width, unsigned height,
 			std::vector<unsigned> const& owners, std::vector<uint8_t> const& lakes,
-			unsigned first_water, std::vector<unsigned char> const* rivers) {
+			unsigned first_water, std::vector<unsigned char> const* rivers, preview_lighting const& lighting) {
 		if(width >= UINT16_MAX / 2 || height >= UINT16_MAX / 2)
 			throw std::runtime_error("Preview boundary coordinates exceed the supported raster size");
 		using batches = std::array<std::vector<segment>, kinds>;
@@ -130,6 +131,7 @@ out vec2 line_pos;
 flat out float line_length;
 flat out float line_width;
 flat out vec4 line_ink;
+flat out vec2 line_map_uv;
 
 uint owner(uint id) {
 	return texelFetch(border_owners, ivec2(id & 255u, id >> 8u), 0).r;
@@ -148,6 +150,7 @@ void main() {
 	}
 	vec2 map_a = vec2(segment.xy) * .5;
 	vec2 map_b = vec2(segment.zw) * .5;
+	line_map_uv = (map_a + map_b) * .5 / map_size;
 	vec4 clip_a = project_map_point(map_a - map_center, relief_at(map_a / map_size));
 	vec4 clip_b = project_map_point(map_b - map_center, relief_at(map_b / map_size));
 	if(clip_a.w <= .001 || clip_b.w <= .001) {
@@ -177,14 +180,26 @@ in vec2 line_pos;
 flat in float line_length;
 flat in float line_width;
 flat in vec4 line_ink;
+flat in vec2 line_map_uv;
+uniform bool shade_river;
+uniform sampler2D river_ground_normal;
 out vec4 frag_color;
 void main() {
 	float distance_to_line = length(vec2(line_pos.x - clamp(line_pos.x, 0.0, line_length), line_pos.y));
 	float coverage = 1.0 - smoothstep(max(0.0, line_width - 0.55), line_width + 0.55, distance_to_line);
-	frag_color = vec4(line_ink.rgb, line_ink.a * coverage);
+	vec3 color = line_ink.rgb;
+	if(shade_river) {
+		vec3 bed = geographic_normal(textureLod(river_ground_normal, line_map_uv, 0.0).rgb);
+		color *= scene_diffuse(bed, object_light);
+	}
+	frag_color = vec4(color, line_ink.a * coverage);
 }
 )GLSL";
-		program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + vertex, fragment);
+		program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + vertex,
+			std::string(preview_lighting_glsl) + fragment);
+		lighting.bind(program);
+		shade_river_loc = glGetUniformLocation(program, "shade_river");
+		glUniform1i(glGetUniformLocation(program, "river_ground_normal"), preview_world_normal_unit);
 		height_grid_loc = glGetUniformLocation(program, "height_grid");
 		height_sections_loc = glGetUniformLocation(program, "height_sections");
 		relief_amount_loc = glGetUniformLocation(program, "relief_amount");
@@ -215,7 +230,8 @@ void main() {
 	}
 
 	unsigned draw(preview_camera const& pose, std::array<glm::vec2, 2> const& limits, glm::vec2 pos, float zoom,
-			float terrain, float displacement, unsigned sections, bool borders, bool river_lines, preview_border_style const& style,
+			float terrain, float displacement, unsigned sections, bool borders, bool river_lines, bool river_lighting,
+			preview_border_style const& style,
 			float vector_strength, uint16_t selected, unsigned country) {
 		if(!program) return 0;
 		unsigned submissions = 0;
@@ -246,6 +262,7 @@ void main() {
 			auto ink = river ? river_ink[i] : style.ink[i - sea];
 			if(!river) ink.a *= vector_strength;
 			if(ink.a < .01f && (river || (!selected && !country))) continue;
+			glUniform1i(shade_river_loc, river && river_lighting);
 			glUniform1f(width_loc, river ? river_radii[i] : style.radius[i - sea]);
 			glUniform4fv(color_loc, 1, &ink.x);
 			glBindVertexArray(vaos[i]);

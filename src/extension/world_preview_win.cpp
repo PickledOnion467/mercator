@@ -70,6 +70,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_camera.hpp"
 #include "world_preview_relief.hpp"
 #include "world_preview_border_style.hpp"
+#include "world_preview_lighting.hpp"
 #include "world_preview_boundaries.hpp"
 #include "world_preview_contours_glsl.hpp"
 #include "world_preview_terrain_glsl.hpp"
@@ -77,6 +78,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_mesh_win.hpp"
 #include "world_preview_texture_tests.hpp"
 #include "world_preview_terrain_tests.hpp"
+#include "world_preview_lighting_tests.hpp"
 #ifdef MERCATOR_EU4_PREVIEW
 #include "eu4_preview_import.hpp"
 #include <glm/gtc/quaternion.hpp>
@@ -206,6 +208,7 @@ struct preview {
 	GLint terrain_max_mip = 0;
 	bool raised_terrain = true, light_terrain = true, detail_terrain = true;
 	preview_camera_profile camera_settings;
+	preview_lighting lighting;
 	bool perspective_view = false;
 	preview_meshes models;
 	bool show_models = true, country_panel = false, show_vegetation = true;
@@ -710,9 +713,11 @@ struct preview {
 		if(!state.open_gl.context || !GLEW_VERSION_4_3)
 			throw std::runtime_error("World preview requires OpenGL 4.3");
 		while(glGetError() != GL_NO_ERROR) {}
+		// Preview colors are already authored for presentation. Keep attachment conversion explicit.
+		glDisable(GL_FRAMEBUFFER_SRGB);
 		program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + preview_relief_vertex,
-			std::string(preview_terrain_glsl) + preview_contours_glsl + preview_map_fragment);
-		glUseProgram(program);
+			std::string(preview_lighting_glsl) + preview_terrain_glsl + preview_contours_glsl + preview_map_fragment);
+		lighting.bind(program);
 		glUniform1uiv(glGetUniformLocation(program, "snow_indices[0]"), GLsizei(terrain_classes.snow.size()), terrain_classes.snow.data());
 		glUniform1uiv(glGetUniformLocation(program, "water_indices[0]"), GLsizei(terrain_classes.water.size()), terrain_classes.water.data());
 		auto& raster = state.map_state.map_data;
@@ -749,7 +754,7 @@ struct preview {
 			ogl::set_gltex_parameters(border_owners, GL_TEXTURE_2D, GL_NEAREST, GL_CLAMP_TO_EDGE);
 		}
 		boundaries.initialize(raster.province_id_map, raster.size_x, raster.size_y, data.catalog.owners, data.catalog.lakes,
-			province::to_map_id(state.province_definitions.first_sea_province), river_pixels);
+			province::to_map_id(state.province_definitions.first_sea_province), river_pixels, lighting);
 		if(!data.synthetic) {
 			marker_program = ogl::create_program(marker_vertex, marker_fragment);
 			glGenVertexArrays(1, &marker_vao);
@@ -763,7 +768,7 @@ struct preview {
 			captions_loaded = labels.initialize(data.catalog, [&](auto const& path, auto& font_width, auto& font_height) {
 				return load_preview_dds(path, font_width, font_height);
 			});
-			models.initialize(data.catalog.models.size());
+			models.initialize(data.catalog.models.size(), lighting);
 			ground_textures[0] = load_world_normals(data.catalog.asset(L"map/world_normal.bmp"));
 			wave_normal = load_world_normals(data.catalog.asset(L"map/terrain/waternormal.bmp"), true);
 			tree_tint = load_world_normals(data.catalog.asset(L"map/terrain/Tree_tint.bmp"));
@@ -875,9 +880,9 @@ struct preview {
 		glUniform1i(glGetUniformLocation(program, "terrain_max_mip"), terrain_max_mip);
 		constexpr std::array ground_names{"world_normal", "terrain_index", "diffuse_tiles", "normal_tiles"};
 		for(unsigned i = 0; i < ground_textures.size(); ++i) {
-			glActiveTexture(GL_TEXTURE6 + i);
+			glActiveTexture(GL_TEXTURE0 + preview_world_normal_unit + i);
 			glBindTexture(GL_TEXTURE_2D, ground_textures[i]);
-			glUniform1i(glGetUniformLocation(program, ground_names[i]), GLint(6 + i));
+			glUniform1i(glGetUniformLocation(program, ground_names[i]), GLint(preview_world_normal_unit + i));
 		}
 		glUniform1i(glGetUniformLocation(program, "selected"), selected);
 		glUniform1i(glGetUniformLocation(program, "selected_country"), GLint(country));
@@ -938,7 +943,7 @@ struct preview {
 		glUniform1i(glGetUniformLocation(program, "show_occupation"), occupation_mask && occupation_palette);
 		draw_map_mesh(program, pose, limits);
 		if(outlines || show_rivers) draw_calls += boundaries.draw(pose, limits, camera.pos, camera.zoom, terrain_mix,
-			displacement, relief.subdivisions(), outlines, !diagnostic_mode() && show_rivers, stroke,
+			displacement, relief.subdivisions(), outlines, !diagnostic_mode() && show_rivers, light_terrain && ground_textures[0], stroke,
 			1.f - contour_mix, selected, country);
 		if(sites && show_models && camera.zoom >= preview_meshes::minimum_zoom) {
 			const auto object_bounds = pose.visible_bounds(displacement * relief.peak(), 80.f);
@@ -1333,7 +1338,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		std::filesystem::path height_path;
 		preview_terrain_classes terrain_classes;
 		if(imported) {
-			view.camera_settings = preview_camera_profile::from_defines(read_pdx_asset(data.catalog.asset(L"common/defines.lua")));
+			const auto graphics_defines = read_pdx_asset(data.catalog.asset(L"common/defines.lua"));
+			view.camera_settings = preview_camera_profile::from_defines(graphics_defines);
+			view.lighting = preview_lighting::from_assets(graphics_defines,
+				read_pdx_asset(data.catalog.asset(L"gfx/FX/constants.fxh")));
 			const auto config = mercator::eu4::script::parse(read_pdx_asset(data.catalog.asset(L"map/default.map")));
 			auto path = std::filesystem::path(simple_fs::utf8_to_native(config.scalar(0, "heightmap"))).lexically_normal();
 			if(!path.empty() && !path.has_root_path() && std::find(path.begin(), path.end(), std::filesystem::path(L"..")) == path.end())
@@ -1371,7 +1379,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				<< "\nheightmap=" << mercator::eu4::display_path(height_path)
 				<< "\nterrain_atlas=" << mercator::eu4::display_path(data.catalog.asset(L"map/terrain/atlas0.dds"))
 				<< "\nterrain_tiles=" << bool(view.ground_textures[1]) << " relief=" << view.relief.available()
-				<< "\nms_to_ready=" << std::chrono::duration<double, std::milli>(ready - began).count() << '\n';
+				<< "\nms_to_ready=" << std::chrono::duration<double, std::milli>(ready - began).count()
+				<< "\nsun_east=" << view.lighting.sun.x << " sun_up=" << view.lighting.sun.y << " sun_north=" << view.lighting.sun.z << '\n';
 			unsigned checked = 0;
 			for(unsigned i = 1; i < data.catalog.countries.size() && checked < 5; ++i) {
 				const auto& nation = data.catalog.countries[i];
@@ -1458,6 +1467,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			verify_preview_dds_cube();
 			verify_preview_label_paths();
 			verify_preview_terrain_materials();
+			verify_preview_lighting();
 			view.draw();
 			for(unsigned i = 0; i < 6; ++i)
 				view.check((float(i % 3) + .5f) / 3.f, (float(i / 3) + .5f) / 2.f, uint16_t(i + 1));
@@ -1931,6 +1941,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				DeleteFileW(test_save.c_str());
 				if(!view.relief.available() || !view.ground_textures[0] || !view.ground_textures[1])
 					throw std::runtime_error("Installed heightmap, world normals or material atlas did not load");
+				if(std::abs(glm::length(view.lighting.sun) - 1.f) > .0001f || glIsEnabled(GL_FRAMEBUFFER_SRGB))
+					throw std::runtime_error("EU4 directional lighting or framebuffer color state is invalid");
 				const auto wallis = imported->source_to_map.at(1871);
 				const auto& limits = sdk.map.provinces.at(1871);
 				glm::vec2 ridge{};
@@ -2355,7 +2367,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
 			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,tree_tint,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,installed_map_font,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap,territorial_country_labels\n" :
-				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,curved_border_join,province_outline,country_outline,label_components,wrapped_label_path,visibility,calendar,save_roundtrip\n")
+				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,curved_border_join,province_outline,country_outline,label_components,wrapped_label_path,visibility,calendar,save_roundtrip,scene_lighting,srgb_transfer\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()
 				<< "\nms_world_import=" << std::chrono::duration<double, std::milli>(world_ready - began).count() << '\n'
@@ -2366,7 +2378,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				<< "\nworking_set_bytes=" << memory.WorkingSetSize << "\npeak_working_set_bytes=" << memory.PeakWorkingSetSize << '\n';
 			if(eu4) out << "historical_occupations=" << data.catalog.occupations
 				<< " unresolved_controllers=" << data.catalog.unresolved_controllers << '\n'
-				<< "label_cases=" << label_cases << " curved_label_cases=" << curved_cases << '\n';
+				<< "label_cases=" << label_cases << " curved_label_cases=" << curved_cases << '\n'
+				<< "sun_east=" << view.lighting.sun.x << " sun_up=" << view.lighting.sun.y << " sun_north=" << view.lighting.sun.z
+				<< "\ncolor_attachment=" << preview_color_attachment() << " framebuffer_srgb=" << unsigned(glIsEnabled(GL_FRAMEBUFFER_SRGB)) << '\n';
 			return out && glGetError() == GL_NO_ERROR ? 0 : 1;
 		}
 #ifdef MERCATOR_EU4_PREVIEW

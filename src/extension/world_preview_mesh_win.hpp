@@ -84,7 +84,7 @@ public:
 	bool ready(unsigned model) const { return model < meshes.size() && meshes[model].valid; }
 	std::string const& error(unsigned model) const { return meshes.at(model).error; }
 
-	void initialize(size_t count) {
+	void initialize(size_t count, preview_lighting const& lighting) {
 		if(!count) return;
 		meshes.resize(count);
 		constexpr char vertex[] = R"GLSL(
@@ -100,20 +100,26 @@ out vec2 uv_out;
 out vec2 tint_out;
 out vec3 normal_out;
 out vec4 tangent_out;
+out vec3 light_view;
 void main() {
 	float c = cos(placement.w), s = sin(placement.w);
 	mat2 facing = mat2(c, s, -s, c);
 	vec2 plane = facing * vec2(position.x, -position.z);
+	vec3 world = vec3(placement.xy + placement.z * plane, elevation + placement.z * position.y);
 	if(camera_perspective) {
-		gl_Position = project_map_point(placement.xy + placement.z * plane, elevation + placement.z * position.y);
+		gl_Position = project_map_point(world.xy, world.z);
+		light_view = camera_eye - world;
 	} else {
 		vec2 spot = placement.xy + placement.z * vec2(plane.x, .82 * plane.y - .57 * position.y);
 		float depth_hint = placement.y + placement.z * (.57 * plane.y + .82 * position.y);
 		float depth = clamp(.87 - depth_hint * 1.7 / viewport.y, -.98, .98);
 		gl_Position = vec4(spot.x * 2.0 / viewport.x - 1.0, 1.0 - spot.y * 2.0 / viewport.y, depth, 1.0);
+		light_view = vec3(0.0, .57, .82);
 	}
-	normal_out = vec3(facing * vec2(normal.x, -normal.z), normal.y);
-	tangent_out = vec4(facing * vec2(tangent.x, -tangent.z), tangent.y, tangent.w);
+	vec2 rotated_normal = facing * vec2(normal.x, -normal.z);
+	vec2 rotated_tangent = facing * vec2(tangent.x, -tangent.z);
+	normal_out = vec3(rotated_normal.x, normal.y, -rotated_normal.y);
+	tangent_out = vec4(rotated_tangent.x, tangent.y, -rotated_tangent.y, tangent.w);
 	tint_out = vec2(tint_uv.x + placement.w / 6.2831853, tint_uv.y);
 	uv_out = uv;
 }
@@ -131,27 +137,28 @@ in vec2 uv_out;
 in vec2 tint_out;
 in vec3 normal_out;
 in vec4 tangent_out;
+in vec3 light_view;
 out vec4 frag_color;
 void main() {
 	vec4 texture_color = texture(diffuse, uv_out);
-	if(alpha_cutout != 0 && texture_color.a < .53) discard;
-	vec3 normal = normal_out / max(.01, length(normal_out));
-	if(use_normal_map && length(tangent_out.xyz) > .01) {
-		vec3 tangent = normalize(tangent_out.xyz);
-		vec3 bitangent = cross(tangent, normal) * tangent_out.w;
-		vec3 encoded = texture(normal_map, uv_out).rgb * 2.0 - 1.0;
-		normal = normalize(mat3(tangent, bitangent, normal) * encoded);
+	bool foliage = alpha_cutout != 0;
+	if(foliage && texture_color.a < .5) discard;
+	vec3 normal = length(normal_out) > .01 ? normalize(normal_out) : vec3(0.0, 1.0, 0.0);
+	if(use_normal_map && length(tangent_out.xyz) > .01)
+		normal = scene_mesh_normal(normal, tangent_out, texture(normal_map, uv_out).rgb, foliage);
+	if(foliage && use_foliage_tint)
+		texture_color.rgb += .5 * scene_overlay_delta(texture_color.rgb, texture(foliage_tint, tint_out).rgb);
+	float gloss = 0.0;
+	if(!foliage && use_specular_map) {
+		float intensity = mesh_reflectivity(texture(specular_map, uv_out), foliage);
+		gloss = min(1.0, 2.0 * scene_highlight(normal, normalize(camera_to_lighting_axes(light_view)), 10.0)) * intensity;
 	}
-	if(alpha_cutout != 0 && use_foliage_tint) {
-		vec3 tint = texture(foliage_tint, tint_out).rgb;
-		texture_color.rgb = mix(texture_color.rgb, texture_color.rgb * (.44 + tint * 1.55), .84);
-	}
-	float cosine = max(0.0, dot(normal, vec3(.666667, -.333333, .666667)));
-	float gloss = use_specular_map ? texture(specular_map, uv_out).r * pow(max(0.0, dot(normal, vec3(.355, -.178, .918))), 18.0) : 0.0;
-	frag_color = vec4(texture_color.rgb * (.70 + .37 * cosine) + gloss * .11, 1.0);
+	vec3 lit = texture_color.rgb * scene_diffuse(normal, object_light);
+	frag_color = vec4(clamp(lit + gloss, 0.0, 1.0), 1.0);
 }
 )GLSL";
-		program = ogl::create_program(std::string(preview_camera_glsl) + vertex, fragment);
+		program = ogl::create_program(std::string(preview_camera_glsl) + vertex, std::string(preview_lighting_glsl) + fragment);
+		lighting.bind(program);
 		viewport_loc = glGetUniformLocation(program, "viewport");
 		diffuse_loc = glGetUniformLocation(program, "diffuse");
 		cutout_loc = glGetUniformLocation(program, "alpha_cutout");
@@ -192,6 +199,8 @@ void main() {
 		glUseProgram(program);
 		glUniform2fv(viewport_loc, 1, &view.viewport.x);
 		glUniformMatrix4fv(glGetUniformLocation(program, "camera_clip"), 1, GL_FALSE, &view.clip[0].x);
+		const auto eye = view.eye();
+		glUniform3fv(glGetUniformLocation(program, "camera_eye"), 1, &eye.x);
 		glUniform1i(glGetUniformLocation(program, "camera_perspective"), view.perspective);
 		glUniform1i(diffuse_loc, 0);
 		glUniform1i(normal_map_loc, 1);

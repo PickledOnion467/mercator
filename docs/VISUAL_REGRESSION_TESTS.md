@@ -28,6 +28,8 @@ Set `MERCATOR_PARITY_SIZE` to a value such as `2560x1440` for an offscreen color
 
 The terrain shader fixture covers four-by-four atlas cell layout, authored mip selection, diffuse-alpha blend weights, normal direction, wrapping and special terrain roles. The installed vanilla regression checks Alpine material detail. The installed total conversion command also emits a terrain close-up when it finds a visible atlas material and can verify both diffuse and normal contributions.
 
+The shared lighting fixture verifies directional and ambient diffuse terms, geographic and object normal axes, mask alpha, camera-dependent highlights and OpenGL sRGB readback. Stock capture manifests record the resolved sun and attachment encoding. [Lighting and materials](LIGHTING_AND_MATERIALS.md).
+
 The same fixtures verify political atlas luminance, terrain-only rendering in Central Sahara and the Falklands, exact historical controller color inside Marwar stripes, and original province IDs across those changes. The installed test emits `eu4-marwar-occupation.bmp` alongside `eu4.bmp`.
 
 The border fixture exercises shared-edge curvature, selected-province and selected-country outlines in both rendering paths, and original raster picking. The installed EU4 test compares close international border pixels with and without the resolved DDS pair and emits `eu4-international-border.bmp`. It also verifies maximum-zoom land and water picking at Liguria and Lake Superior and captures both edges.

@@ -46,3 +46,8 @@
 
 - Inspected the live 1444 lobby at distant political zoom and the installed Trajan Pro bitmap font. The old straight baseline used five ownership probes and could skip them for the selected country.
 - Derived paths across connected owned land, trimmed transparent atlas padding and checked projected glyph bounds against picking. The stationary camera reuses the layout and GPU buffer. [Country label rendering](COUNTRY_LABEL_RENDERING.md).
+
+## Shared map lighting and materials
+
+- Inspected the live 1444 political lobby around the Venetian coast and checked the installed map, water, terrain, tree, river and object lighting inputs.
+- Replaced hardcoded light vectors and the fixed red-channel mesh highlight with resolved diffuse profiles, packed alpha reflectivity and a camera-dependent specular term. Documented the framebuffer transfer and tested both conversion states on the GPU. [Lighting and materials](LIGHTING_AND_MATERIALS.md).

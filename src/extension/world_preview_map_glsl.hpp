@@ -88,15 +88,14 @@ vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 
 	// The stock cubemap's vertical direction is reversed relative to this normal basis.
 	vec3 eye = normalize(view_direction);
-	const vec3 light = vec3(.666667, .666667, -.333333);
 	float incidence = clamp(dot(eye, normal), 0.0, 1.0);
 	float fresnel = .24 + .52 * pow(1.0 - incidence, 4.0);
 	vec3 mirror = reflect(-eye, normal);
 	mirror.y = -mirror.y;
 	vec3 reflected = reflect_water ? texture(water_reflections, mirror).rgb : refraction;
 	vec3 surface = mix(refraction, reflected, fresnel);
-	float diffuse = dot(normal, light) - light.y;
-	float sun = pow(max(0.0, dot(normalize(light + eye), normal)), 12.0);
+	float diffuse = dot(normal, scene_sun) - scene_sun.y;
+	float sun = scene_highlight(normal, eye, 12.0);
 	float detail = mix(.62, 1.0, smoothstep(1.0, 12.0, zoom));
 	return surface * (1.0 + diffuse * .32 * detail) + sun * .058 * detail;
 }
@@ -156,7 +155,7 @@ vec3 show_controller(vec3 color, int id, mat3x2 stripe) {
 	return mix(color, controller.rgb, coverage);
 }
 
-vec3 color_of(int id, vec4 palette_color, terrain_surface land, vec3 water, vec2 lighting, mat3x2 stripe) {
+vec3 color_of(int id, vec4 palette_color, terrain_surface land, vec3 water, mat2x3 lighting, mat3x2 stripe) {
 	vec3 color = palette_color.rgb;
 	if(id == 0) return color;
 	if(is_water(id)) {
@@ -164,9 +163,9 @@ vec3 color_of(int id, vec4 palette_color, terrain_surface land, vec3 water, vec2
 		float weight = water_surface ? mix(.89, 1.0, terrain_mix) : terrain_mix;
 		color = clamp(mix(color, water, weight * water_shade) * tint, 0.0, 1.0);
 	} else {
-		vec3 lit_terrain = min(land.diffuse.rgb * lighting.y, 1.0);
+		vec3 lit_terrain = min(land.diffuse.rgb * lighting[1], 1.0);
 		if(political_surface)
-			color = palette_color.a > .5 ? show_controller(shade_political(color, land.luminance, lighting.x), id, stripe) : lit_terrain;
+			color = palette_color.a > .5 ? show_controller(shade_political(color, land.luminance, lighting[0]), id, stripe) : lit_terrain;
 		color = mix(color, lit_terrain, terrain_mix);
 	}
 	if(id == selected) color = mix(color, vec3(1.0), .36);
@@ -198,12 +197,12 @@ void main() {
 		if(water_surface) water = water_material(uv, dx, dy, size);
 		else if(terrain_mix > 0.0) water = textureGrad(water_color, uv, dx, dy).rgb;
 	}
-	vec2 lighting = vec2(1.0);
+	mat2x3 lighting = mat2x3(vec3(1.0), vec3(1.0));
 	if(world_light && !all(water_corners)) {
-		vec3 macro_normal = decode_terrain_normal(textureGrad(world_normal, uv, dx, dy).rgb);
-		lighting.x = terrain_diffuse_light(macro_normal);
+		vec3 macro_normal = geographic_normal(textureGrad(world_normal, uv, dx, dy).rgb);
+		lighting[0] = scene_diffuse(macro_normal, map_light);
 		if(terrain_lighting)
-			lighting.y = terrain_diffuse_light(reorient_terrain_normal(macro_normal, land.normal));
+			lighting[1] = scene_diffuse(reorient_terrain_normal(macro_normal, land.normal), map_light);
 	}
 	vec2 repeat = vec2(max(1.0, round(float(size.x) / 8.0)), -float(size.y) / 8.0);
 	mat3x2 stripe = mat3x2(uv * repeat + vec2(-.0625, -repeat.y - .0625), dx * repeat, dy * repeat);

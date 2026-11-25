@@ -117,3 +117,14 @@ Release MSVC, AMD Radeon RX 9070 GRE, and the same 18 shared 11 November 1444 ca
 | 3440×1440 | 0.137 → 0.059 ms | 0.759 → 0.729 ms | 0.704 → 0.698 ms | 0.587 / 2.441 ms | 1567 → 1608 ms | 2074 → 2107 ms | 270.5 → 250.3 MiB |
 
 Both maximum layout measurements were in the British Isles view, where 95 and 101 labels fitted at the two respective resolutions. Before and after results come from one launch each. Startup, GPU and working-set differences include launch and scene variability. The timings do not isolate the memory footprint of the labels. [Country label rendering](COUNTRY_LABEL_RENDERING.md).
+
+## Shared lighting
+
+Release MSVC on AMD Radeon RX 9070 GRE. Before is checkpoint `d293fb0`. Each median uses the same 18 political or terrain cameras, with six warmed draws per camera. Readback and desktop presentation are excluded.
+
+| Offscreen size | Political GPU, before â†’ after | Terrain GPU, before â†’ after | Political CPU submit, before â†’ after | Import, before â†’ after | Ready, before â†’ after | Peak process working set, before â†’ after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2560Ã—1440 repeat | 0.518 â†’ 0.518 ms | 0.519 â†’ 0.523 ms | 0.052 â†’ 0.052 ms | 1594 â†’ 1605 ms | 2073 â†’ 2096 ms | 241.5 â†’ 244.2 MiB |
+| 3440Ã—1440 | 0.710 â†’ 0.712 ms | 0.703 â†’ 0.689 ms | 0.048 â†’ 0.051 ms | 1602 â†’ 1589 ms | 2086 â†’ 2069 ms | 249.0 â†’ 251.9 MiB |
+
+The additional 1440p Lombardy terrain camera was 0.474 ms before and 0.502 ms after on the repeat pair. The first 1440p pair measured 0.545 â†’ 0.531 ms for median political GPU time and had considerably higher process working-set peaks. Both sets of manifests are retained. The figures are spot measurements. They do not isolate shader compiler memory or predict display frame rate. [Lighting and materials](LIGHTING_AND_MATERIALS.md).

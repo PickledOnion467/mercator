@@ -24,15 +24,15 @@ void main() {
 		case 0: data = terrain_tile(0u, last, 0, vec2(32.0), plain, false).diffuse.rgb; break;
 		case 1: data = terrain_tile(4u, vec2(0.0), 0, vec2(32.0), plain, false).diffuse.rgb; break;
 		case 2: data = filter_terrain(ivec2(0), ivec2(2), vec2(0.5, 0.0), last, 0, vec2(32), plain, false).diffuse.rgb; break;
-		case 3: data = reorient_terrain_normal(decode_terrain_normal(vec3(0.5, 0.5, 1.0)),
-			decode_terrain_normal(vec3(0.75, 0.25, 1.0))); break;
+		case 3: data = reorient_terrain_normal(geographic_normal(vec3(0.5, 0.5, 1.0)),
+			geographic_normal(vec3(0.75, 0.25, 1.0))); break;
 		case 4: data = terrain_tile(35u, last, 0, vec2(32.0), tint, false).diffuse.rgb; break;
 		case 5: data = terrain_tile(0u, last, 1, vec2(16.0), plain, false).diffuse.rgb; break;
 		case 6: data = terrain_tile(21u, last, 0, vec2(32.0), tint, false).diffuse.rgb; break;
 		case 7: data = terrain_tile(7u, last, 0, vec2(32.0), tint, false).diffuse.rgb; break;
 		case 8: data = vec3(float(terrain_id(ivec2(-1, 0), ivec2(2))), 0.0, 0.0); break;
 		case 9:
-			data = shade_political(vec3(.8, .2, .4), terrain_tile(4u, last, 0, vec2(32), tint, false).luminance, .75);
+			data = shade_political(vec3(.8, .2, .4), terrain_tile(4u, last, 0, vec2(32), tint, false).luminance, vec3(.75));
 			break;
 		case 10:
 			data = vec3(filter_terrain(ivec2(0), ivec2(2), vec2(0.5, 0.0), last, 0, vec2(32), plain, false).luminance);
@@ -57,7 +57,8 @@ void main() {
 	color = vec4(data, 1.0);
 }
 )GLSL";
-	const auto program = ogl::create_program(vertex, std::string(preview_terrain_glsl) + preview_contours_glsl + fragment);
+	const auto program = ogl::create_program(vertex, std::string(preview_lighting_glsl) + preview_terrain_glsl +
+		preview_contours_glsl + fragment);
 	std::array<GLuint, 3> textures{};
 	glGenTextures(GLsizei(textures.size()), textures.data());
 	glActiveTexture(GL_TEXTURE0);
