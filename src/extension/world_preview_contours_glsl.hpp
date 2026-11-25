@@ -51,11 +51,11 @@ vec2 preceding_midpoint(ivec2 p, ivec2 size, int edge, int before, int after, ve
 	return next >= 0 ? vec2(offset) + contour_crossing_point(neighbor, size, next) : fallback;
 }
 
-float contour_distance(ivec2 p, ivec2 size, vec2 f, int first, int second, int ids[4], float amount) {
+float contour_distance(ivec2 p, ivec2 size, vec2 f, int first, int second, int ids[4], float amount, out vec2 normal) {
 	vec2 a = contour_crossing_point(p, size, first), b = contour_crossing_point(p, size, second);
 	vec2 chord = b - a;
 	vec2 direction = normalize(chord);
-	vec2 normal = vec2(-direction.y, direction.x);
+	normal = vec2(-direction.y, direction.x);
 	if(amount <= 0.0) return dot(f - a, normal);
 	vec2 before = preceding_midpoint(p, size, first, ids[first], ids[(first + 1) & 3], b);
 	vec2 after = preceding_midpoint(p, size, second, ids[second], ids[(second + 1) & 3], a);
@@ -71,8 +71,8 @@ float contour_distance(ivec2 p, ivec2 size, vec2 f, int first, int second, int i
 		tangent = p1 - p0;
 		if(step < 2) t = clamp(t + dot(f - point, direction) / max(.00001, 3.0 * dot(tangent, direction)), 0.0, 1.0);
 	}
-	vec2 perpendicular = normalize(vec2(-tangent.y, tangent.x));
-	return dot(f - point, perpendicular);
+	normal = normalize(vec2(-tangent.y, tangent.x));
+	return dot(f - point, normal);
 }
 )GLSL";
 }

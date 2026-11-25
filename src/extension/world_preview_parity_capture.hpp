@@ -932,11 +932,17 @@ void capture_river_study(Preview& view, imported_eu4 const& imported, std::files
 }
 
 
+enum class contour_study { geometry, junctions, border_mips };
+
 template<class Preview>
-void capture_contour_study(Preview& view, imported_eu4 const& imported, std::filesystem::path const& directory, bool junctions) {
+void capture_contour_study(Preview& view, imported_eu4 const& imported, std::filesystem::path const& directory, contour_study study) {
 	struct location { wchar_t const* name; unsigned original_id; };
-	constexpr std::array sites{location{L"tunis", 341}, location{L"genoa", 101}, location{L"venice", 112}};
-	std::ofstream manifest(directory / (junctions ? "junction-study.tsv" : "contour-study.tsv"));
+	const bool materials = study == contour_study::border_mips;
+	constexpr std::array geography{location{L"tunis", 341}, location{L"genoa", 101}, location{L"venice", 112}};
+	constexpr std::array ribbon_sites{location{L"marwar", 514}, location{L"genoa", 101}, location{L"venice", 112}};
+	const auto& sites = materials ? ribbon_sites : geography;
+	auto const* report = materials ? "border-mips.tsv" : study == contour_study::junctions ? "junction-study.tsv" : "contour-study.tsv";
+	std::ofstream manifest(directory / report);
 	manifest.imbue(std::locale::classic());
 	manifest << "region\tpath\tpixels_per_texel\tbefore_cpu_ms\tafter_cpu_ms\tbefore_gpu_ms\tafter_gpu_ms"
 		"\tchanged_color_pixels\tchanged_raster_ids\tpicking_samples\n";
@@ -957,7 +963,7 @@ void capture_contour_study(Preview& view, imported_eu4 const& imported, std::fil
 	constexpr std::array transitions{framing{L"medium", 3.f}, framing{L"close", 11.f}};
 	constexpr std::array junction_views{framing{L"minimum", -1.f}, framing{L"overview", 1.f},
 		framing{L"close", 11.f}, framing{L"maximum", 0.f}};
-	const auto views = junctions ? std::span<const framing>(junction_views) : std::span<const framing>(transitions);
+	const auto views = study == contour_study::geometry ? std::span<const framing>(transitions) : std::span<const framing>(junction_views);
 	for(const auto& site : sites) for(const auto& [path, coverage] : views) {
 		const bool minimum = coverage < 0.f;
 		if(minimum && site.original_id != sites.front().original_id) continue;
@@ -971,7 +977,8 @@ void capture_contour_study(Preview& view, imported_eu4 const& imported, std::fil
 			camera.pos = {float(area.centroid_x) / map.width, float(area.centroid_y) / map.height};
 		}
 		const auto pose = view.camera_pose();
-		auto& enabled = junctions ? view.refine_border_junctions : view.smooth_contours;
+		auto& enabled = materials ? view.border_mip_filtering : study == contour_study::junctions ?
+			view.refine_border_junctions : view.smooth_contours;
 		enabled = false;
 		const auto [before_cpu, before_gpu] = timer.measure(view);
 		view.capture(directory / (label + L"-before.bmp"));
@@ -998,7 +1005,7 @@ void capture_contour_study(Preview& view, imported_eu4 const& imported, std::fil
 					simple_fs::native_to_utf8(label) + " at " + std::to_string(x) + "," + std::to_string(y));
 			++checks;
 		}
-		const bool expect_change = !junctions || coverage == 0.f || coverage > 4.f;
+		const bool expect_change = study == contour_study::geometry || coverage == 0.f || coverage > 4.f;
 		if((changed != 0) != expect_change || changed_ids)
 			throw std::runtime_error("Smoothing fixture changed unexpected pixels or raw province IDs");
 		manifest << simple_fs::native_to_utf8(region) << '\t' << simple_fs::native_to_utf8(path) << '\t'
@@ -1021,9 +1028,11 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 		if(glGetError() != GL_NO_ERROR) throw std::runtime_error("Map edge study OpenGL error");
 		return;
 	}
+	const bool materials = GetEnvironmentVariableW(L"MERCATOR_BORDER_MIPS_STUDY", nullptr, 0) > 1;
 	const bool junctions = GetEnvironmentVariableW(L"MERCATOR_JUNCTION_STUDY", nullptr, 0) > 1;
-	if(junctions || GetEnvironmentVariableW(L"MERCATOR_CONTOUR_STUDY", nullptr, 0) > 1) {
-		capture_contour_study(view, imported, directory, junctions);
+	if(materials || junctions || GetEnvironmentVariableW(L"MERCATOR_CONTOUR_STUDY", nullptr, 0) > 1) {
+		capture_contour_study(view, imported, directory, materials ? contour_study::border_mips :
+			junctions ? contour_study::junctions : contour_study::geometry);
 		return;
 	}
 	if(GetEnvironmentVariableW(L"MERCATOR_RIVER_STUDY", nullptr, 0) > 1) {

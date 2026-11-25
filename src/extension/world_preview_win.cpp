@@ -272,7 +272,10 @@ struct preview {
 	GLuint program = 0, palette = 0, elements = 0;
 	GLuint surface_program = 0;
 	std::array<GLuint, 2> surface_inputs{};
-	GLuint occupation_palette = 0, occupation_mask = 0, border_owners = 0, border_material = 0;
+	GLuint occupation_palette = 0, occupation_mask = 0, border_owners = 0;
+	std::array<GLuint, 2> border_material{};
+	std::array<GLint, 2> border_last_level{};
+	bool border_mip_filtering = true;
 	GLuint visibility_program = 0, visibility_texture = 0, visibility_scene = 0;
 	glm::ivec2 visibility_scene_size{};
 	preview_visibility_state visibility;
@@ -316,7 +319,7 @@ struct preview {
 			glDeleteTextures(1, &occupation_palette);
 			glDeleteTextures(1, &occupation_mask);
 			glDeleteTextures(1, &border_owners);
-			glDeleteTextures(1, &border_material);
+			glDeleteTextures(GLsizei(border_material.size()), border_material.data());
 			glDeleteBuffers(1, &elements);
 			glDeleteTextures(1, &raster.textures[0]);
 			raster.textures[0] = 0;
@@ -840,21 +843,34 @@ struct preview {
 		glDeleteTextures(1, &texture);
 	}
 	void load_border_material() {
-		std::array<std::vector<unsigned char>, 2> pixels;
-		std::array<uint32_t, 2> w{}, h{};
-		read_small_dds(data.catalog.asset(L"map/terrain/border7.dds"), pixels[0], w[0], h[0]);
-		read_small_dds(data.catalog.asset(L"map/terrain/border7data.dds"), pixels[1], w[1], h[1]);
-		if(pixels[0].empty() || pixels[1].empty() || w[0] != w[1] || h[0] != h[1]) return;
-		glGenTextures(1, &border_material);
-		glBindTexture(GL_TEXTURE_2D_ARRAY, border_material);
-		glTexStorage3D(GL_TEXTURE_2D_ARRAY, 1, GL_RGBA8, GLsizei(w[0]), GLsizei(h[0]), 2);
-		for(GLint layer = 0; layer < 2; ++layer)
-			glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, layer, GLsizei(w[0]), GLsizei(h[0]), 1,
-				GL_RGBA, GL_UNSIGNED_BYTE, pixels[layer].data());
-		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_REPEAT);
-		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		constexpr std::array names{L"map/terrain/border7.dds", L"map/terrain/border7data.dds"};
+		std::array<uint32_t, 2> widths{}, heights{};
+		for(size_t i = 0; i < names.size(); ++i)
+			border_material[i] = load_preview_dds(data.catalog.asset(names[i]), widths[i], heights[i]);
+		if(!border_material[0] || !border_material[1] || !widths[0] || !heights[0] ||
+				widths[0] > 256 || heights[0] > 256 || widths[0] != widths[1] || heights[0] != heights[1]) {
+			glDeleteTextures(GLsizei(border_material.size()), border_material.data());
+			border_material = {};
+			return;
+		}
+		for(size_t i = 0; i < names.size(); ++i) {
+			glBindTexture(GL_TEXTURE_2D, border_material[i]);
+			const auto levels = std::bit_width(std::max(widths[i], heights[i]));
+			GLint last_mip = 0;
+			for(GLint mip = 1; mip < GLint(levels); ++mip) {
+				GLint w = 0, h = 0;
+				glGetTexLevelParameteriv(GL_TEXTURE_2D, mip, GL_TEXTURE_WIDTH, &w);
+				glGetTexLevelParameteriv(GL_TEXTURE_2D, mip, GL_TEXTURE_HEIGHT, &h);
+				if(w != GLint(std::max(1u, widths[i] >> mip)) || h != GLint(std::max(1u, heights[i] >> mip))) break;
+				last_mip = mip;
+			}
+			border_last_level[i] = last_mip;
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, last_mip);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, last_mip ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		}
 	}
 	void refresh_government() {
 		const auto& sprite = data.catalog.government_sprite;
@@ -1155,7 +1171,7 @@ struct preview {
 	static void report_surface_bindings(GLuint shader, std::ostream& out) {
 		constexpr std::array samplers{"province_raster", "political_palette", "terrain_color", "water_color",
 			"occupation_mask", "occupation_palette", "height_grid", "world_normal", "terrain_index", "diffuse_tiles",
-			"normal_tiles", "bathymetry", "waves", "wave_noise", "border_owners", "water_reflections", "border_material",
+			"normal_tiles", "bathymetry", "waves", "wave_noise", "border_owners", "water_reflections", "border_diffuse", "border_tint_mask",
 			"season_color_second", "winter_field", "snow_noise", "refraction_scene", "sea_height"};
 		GLint active = 0;
 		glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
@@ -1164,9 +1180,9 @@ struct preview {
 			const auto location = glGetUniformLocation(shader, name);
 			if(location < 0) continue;
 			const std::string_view sampler(name);
-			const bool cube = sampler == "water_reflections", array = sampler == "border_material";
-			const GLenum binding = cube ? GL_TEXTURE_BINDING_CUBE_MAP : array ? GL_TEXTURE_BINDING_2D_ARRAY : GL_TEXTURE_BINDING_2D;
-			const GLenum target = cube ? GL_TEXTURE_CUBE_MAP_POSITIVE_X : array ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D;
+			const bool cube = sampler == "water_reflections";
+			const GLenum binding = cube ? GL_TEXTURE_BINDING_CUBE_MAP : GL_TEXTURE_BINDING_2D;
+			const GLenum target = cube ? GL_TEXTURE_CUBE_MAP_POSITIVE_X : GL_TEXTURE_2D;
 			GLint unit = 0, texture = 0, w = 0, h = 0, format = 0;
 			glGetUniformiv(shader, location, &unit);
 			glActiveTexture(GL_TEXTURE0 + GLenum(unit));
@@ -1176,7 +1192,7 @@ struct preview {
 				glGetTexLevelParameteriv(target, 0, GL_TEXTURE_HEIGHT, &h);
 				glGetTexLevelParameteriv(target, 0, GL_TEXTURE_INTERNAL_FORMAT, &format);
 			}
-			out << name << '\t' << unit << '\t' << (cube ? "cube" : array ? "array" : "2D") << '\t'
+			out << name << '\t' << unit << '\t' << (cube ? "cube" : "2D") << '\t'
 				<< texture << '\t' << w << '\t' << h << '\t' << format << '\n';
 		}
 		glActiveTexture(GLenum(active));
@@ -1298,9 +1314,13 @@ struct preview {
 		glBindTexture(GL_TEXTURE_2D, border_owners);
 		glUniform1i(glGetUniformLocation(active_program, "border_owners"), preview_border_texture_unit);
 		glActiveTexture(GL_TEXTURE16);
-		glBindTexture(GL_TEXTURE_2D_ARRAY, border_material);
-		glUniform1i(glGetUniformLocation(active_program, "border_material"), 16);
-		glUniform1i(glGetUniformLocation(active_program, "border_material_enabled"), border_material != 0);
+		glBindTexture(GL_TEXTURE_2D, border_material[0]);
+		glUniform1i(glGetUniformLocation(active_program, "border_diffuse"), 16);
+		glActiveTexture(GL_TEXTURE17);
+		glBindTexture(GL_TEXTURE_2D, border_material[1]);
+		glUniform1i(glGetUniformLocation(active_program, "border_tint_mask"), 17);
+		glUniform1i(glGetUniformLocation(active_program, "border_material_enabled"), border_material[0] != 0);
+		glUniform1i(glGetUniformLocation(active_program, "border_mip_filtering"), border_mip_filtering);
 		const auto water_color = diagnostic_mode() ? water_style{}.color : water.color;
 		glUniform3fv(glGetUniformLocation(active_program, "water_tint"), 1, &water_color.x);
 		const float material_weight = water_surface
@@ -2233,7 +2253,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			if(GetEnvironmentVariableW(L"MERCATOR_SURFACE_PROBES", nullptr, 0) ||
 					GetEnvironmentVariableW(L"MERCATOR_MAP_EDGE_STUDY", nullptr, 0) > 1 ||
 					GetEnvironmentVariableW(L"MERCATOR_CONTOUR_STUDY", nullptr, 0) > 1 ||
-					GetEnvironmentVariableW(L"MERCATOR_JUNCTION_STUDY", nullptr, 0) > 1)
+					GetEnvironmentVariableW(L"MERCATOR_JUNCTION_STUDY", nullptr, 0) > 1 ||
+					GetEnvironmentVariableW(L"MERCATOR_BORDER_MIPS_STUDY", nullptr, 0) > 1)
 				view.prepare_surface_probes(read_pdx_asset(height_path), imported->snapshot.geography.river_indices, terrain_classes);
 			capture_map_parity(view, *imported, output, world_ready - began, ready - began);
 			return 0;
@@ -3155,7 +3176,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				occupation_output.replace_filename(output.stem().wstring() + L"-marwar-occupation.bmp");
 				view.capture(occupation_output);
 
-				if(!view.border_material) throw std::runtime_error("Installed international border DDS pair did not load");
+				if(!view.border_material[0] || !view.border_material[1] || view.border_last_level != std::array<GLint, 2>{0, 7})
+					throw std::runtime_error("Installed international border DDS mip chains did not load");
 				const auto earlier_zoom = state.map_state.zoom;
 				state.map_state.zoom = 45.f;
 				std::vector<uint8_t> plain_border(size_t(view.width) * view.height * 4), textured_border(plain_border.size());
@@ -3163,7 +3185,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					view.draw();
 					glReadPixels(0, view.dock(), view.width, view.height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
 				};
-				const auto saved_border_material = std::exchange(view.border_material, 0);
+				const auto saved_border_material = std::exchange(view.border_material, {});
 				border_pixels(plain_border);
 				view.border_material = saved_border_material;
 				border_pixels(textured_border);

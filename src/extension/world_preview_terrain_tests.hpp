@@ -39,18 +39,20 @@ void main() {
 			data = vec3(filter_terrain(ivec2(0), ivec2(2), vec2(0.5, 0.0), last, 0, vec2(32), plain, false).luminance);
 			break;
 		case 11: {
+			vec2 axis;
 			int corner_ids[4] = int[4](1, 2, 1, 1);
-			float curved = contour_distance(ivec2(1), ivec2(8), vec2(.6, .1), 0, 1, corner_ids, 1.0);
-			float straight = contour_distance(ivec2(1), ivec2(8), vec2(.6, .1), 0, 1, corner_ids, 0.0);
+			float curved = contour_distance(ivec2(1), ivec2(8), vec2(.6, .1), 0, 1, corner_ids, 1.0, axis);
+			float straight = contour_distance(ivec2(1), ivec2(8), vec2(.6, .1), 0, 1, corner_ids, 0.0, axis);
 			data = vec3(curved, straight, 0.0);
 			break;
 		}
 		case 12: {
+			vec2 axis;
 			int upper[4] = int[4](1, 2, 2, 1);
 			int lower[4] = int[4](1, 2, 1, 1);
-			float a = contour_distance(ivec2(1, 0), ivec2(8), vec2(.51, 1.0), 0, 2, upper, 1.0);
-			float b = contour_distance(ivec2(1, 1), ivec2(8), vec2(.51, 0.0), 0, 1, lower, 1.0);
-			float crossing = contour_distance(ivec2(1), ivec2(8), vec2(.5, 0.0), 0, 1, lower, 1.0);
+			float a = contour_distance(ivec2(1, 0), ivec2(8), vec2(.51, 1.0), 0, 2, upper, 1.0, axis);
+			float b = contour_distance(ivec2(1, 1), ivec2(8), vec2(.51, 0.0), 0, 1, lower, 1.0, axis);
+			float crossing = contour_distance(ivec2(1), ivec2(8), vec2(.5, 0.0), 0, 1, lower, 1.0, axis);
 			data = vec3(a, b, crossing);
 			break;
 		}

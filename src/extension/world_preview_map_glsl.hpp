@@ -116,8 +116,8 @@ uniform float texels_per_pixel;
 uniform float contour_mix;
 uniform bool contour_strokes;
 uniform usampler2D border_owners;
-uniform sampler2DArray border_material;
-uniform bool border_material_enabled;
+uniform sampler2D border_diffuse, border_tint_mask;
+uniform bool border_material_enabled, border_mip_filtering;
 uniform vec4 border_ink[7];
 uniform float border_radius[7];
 uniform int selected;
@@ -291,19 +291,22 @@ vec4 province_color(int id) {
 	return texelFetch(political_palette, palette_index(id), 0);
 }
 
-vec4 country_ribbon(int a, int b, float distance, float u) {
+vec4 country_ribbon(int a, int b, float distance, float u, vec2 normal, mat2 footprint, vec2 along) {
 	const float half_width = .31;
 	float coverage = 1.0 - smoothstep(half_width - .55 * texels_per_pixel, half_width, abs(distance));
 	if(coverage <= 0.0) return vec4(0.0);
 	vec2 texel = vec2(u, .5 + distance / (2.0 * half_width));
-	vec4 diffuse = textureLod(border_material, vec3(texel, 0.0), 0.0);
-	vec4 mask = textureLod(border_material, vec3(texel, 1.0), 0.0);
+	vec2 across = normal / (2.0 * half_width);
+	vec2 dx = vec2(dot(along, footprint[0]), dot(across, footprint[0]));
+	vec2 dy = vec2(dot(along, footprint[1]), dot(across, footprint[1]));
+	vec4 diffuse = border_mip_filtering ? textureGrad(border_diffuse, texel, dx, dy) : textureLod(border_diffuse, texel, 0.0);
+	vec4 mask = border_mip_filtering ? textureGrad(border_tint_mask, texel, dx, dy) : textureLod(border_tint_mask, texel, 0.0);
 	vec3 tint = mix(province_color(a).rgb, province_color(b).rgb, mask.a);
 	vec3 band = clamp(diffuse.rgb + tint * min(1.0, dot(mask.rgb, vec3(1.0))), 0.0, 1.0);
 	return vec4(band, diffuse.a * coverage * contour_mix);
 }
 
-vec4 contour_ink(int a, int b, float distance, float u) {
+vec4 contour_ink(int a, int b, float distance, float u, vec2 normal, mat2 footprint, vec2 along) {
 	uvec2 first = texelFetch(border_owners, palette_index(a), 0).rg;
 	uvec2 second = texelFetch(border_owners, palette_index(b), 0).rg;
 	int kind;
@@ -321,7 +324,7 @@ vec4 contour_ink(int a, int b, float distance, float u) {
 	if(kind == 2 && border_material_enabled && political_surface) {
 		float detail = smoothstep(8.0, 12.0, 1.0 / texels_per_pixel);
 		if(detail > 0.0) {
-			vec4 ribbon = country_ribbon(a, b, distance, u);
+			vec4 ribbon = country_ribbon(a, b, distance, u, normal, footprint, along);
 			vec2 weights = vec2(ink.a * (1.0 - detail), ribbon.a * detail);
 			float total = weights.x + weights.y;
 			return vec4((ink.rgb * weights.x + ribbon.rgb * weights.y) / max(total, .00001), total);
@@ -460,9 +463,10 @@ void main() {
 		++count;
 	}
 	float signed_distance = 0.0;
+	vec2 ribbon_normal;
 	int inside = 0, outside = 0;
 	if(count == 2) {
-		signed_distance = contour_distance(p, size, f, first, second, ids, contour_mix);
+		signed_distance = contour_distance(p, size, f, first, second, ids, contour_mix, ribbon_normal);
 		vec2 direction = edge_mid[second] - edge_mid[first];
 		vec2 normal = vec2(-direction.y, direction.x);
 		bool positive = dot(vec2(cell_corner[first]) - edge_mid[first], normal) > 0.0;
@@ -472,7 +476,9 @@ void main() {
 		bool cut_first = is_water(ids[0]) != is_water(ids[1]) ? !is_water(ids[0]) : ids[0] < ids[1];
 		vec2 corner = vec2(cell_corner[cut_first ? 0 : 1]);
 		vec2 a = abs(f - corner), b = abs(f - (vec2(1.0) - corner));
+		bool closer_a = a.x + a.y < b.x + b.y;
 		signed_distance = (.5 - min(a.x + a.y, b.x + b.y)) * .70710678;
+		ribbon_normal = -.70710678 * sign(f - (closer_a ? corner : vec2(1.0) - corner));
 		inside = ids[cut_first ? 0 : 1];
 		outside = ids[cut_first ? 1 : 0];
 	}
@@ -495,9 +501,12 @@ void main() {
 	}
 	if(contour_strokes && contour_mix > 0.0) {
 		vec4 ink = vec4(0.0);
-		float ribbon_u = uv.x * round(float(size.x) * .4) + image.y * .247;
+		float periods = round(float(size.x) * .4);
+		float ribbon_u = uv.x * periods + image.y * .247;
+		mat2 footprint = mat2(dx * vec2(size), dy * vec2(size));
+		vec2 along = vec2(periods / float(size.x), .247);
 		if(inside != outside) {
-			ink = contour_ink(inside, outside, signed_distance, ribbon_u);
+			ink = contour_ink(inside, outside, signed_distance, ribbon_u, ribbon_normal, footprint, along);
 		} else {
 			vec4 merged = vec4(0.0);
 			for(int edge = 0; edge < 4; ++edge) {
@@ -509,7 +518,7 @@ void main() {
 				vec2 side = vec2(cell_corner[edge]) - edge_mid[edge];
 				float distance = length(from_center - t * axis);
 				if(dot(from_center, side) < 0.0) distance = -distance;
-				vec4 candidate = contour_ink(ids[edge], ids[next], distance, ribbon_u);
+				vec4 candidate = contour_ink(ids[edge], ids[next], distance, ribbon_u, normalize(side), footprint, along);
 				if(candidate.a > ink.a) ink = candidate;
 				if(junction) merged += vec4(candidate.rgb, 1.0) * (candidate.a * candidate.a);
 			}
