@@ -26,3 +26,8 @@
 
 - Read the resolved terrain roles and used the installed diffuse alpha, RGB normals and authored atlas mips in the terrain shader. Validated fixed-camera terrain captures in vanilla and a close-up using Anbennar's material 13.
 - Added an isolated GPU terrain fixture and verified the original province picking regressions. Added offscreen capture sizing for repeatable higher-resolution benchmarks. [Terrain details](TERRAIN_RENDERING.md), [capture instructions](VISUAL_REGRESSION_TESTS.md).
+
+## Political material and 1444 occupations
+
+- Composed installed diffuse-atlas luminance and historical RGB under geographic normal lighting. Used the SDK's original land classifications to retain the full terrain material in unowned or impassable land.
+- Confirmed three dated REB controller records in the installed scenario. Added the original occupation alpha mask and a Marwar framebuffer comparison, while retaining the raw country palette and original province ID crosswalk. [Political material and comparison](POLITICAL_MAP_RENDERING.md).

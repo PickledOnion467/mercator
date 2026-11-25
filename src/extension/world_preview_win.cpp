@@ -221,6 +221,7 @@ struct preview {
 	RECT windowed{};
 	int dock() const { return controls.dock_height(!data.synthetic); }
 	GLuint program = 0, palette = 0, elements = 0;
+	GLuint occupation_palette = 0, occupation_mask = 0;
 	GLuint visibility_program = 0, visibility_texture = 0;
 	bool visibility_enabled = false;
 	unsigned draw_calls = 0;
@@ -250,6 +251,8 @@ struct preview {
 			glDeleteTextures(1, &reflection);
 			glDeleteTextures(1, &tree_tint);
 			glDeleteTextures(1, &palette);
+			glDeleteTextures(1, &occupation_palette);
+			glDeleteTextures(1, &occupation_mask);
 			glDeleteBuffers(1, &elements);
 			glDeleteTextures(1, &raster.textures[0]);
 			raster.textures[0] = 0;
@@ -449,7 +452,8 @@ struct preview {
 		terrain = mode == preview_map_mode::terrain;
 		if(diagnostic_mode() || previous_diagnostic) {
 			auto& raster = state.map_state.map_data;
-			raster.gen_prov_color_texture(palette, diagnostic_mode() ? data.catalog.palettes[unsigned(mode) - 2] : data.colors);
+			raster.gen_prov_color_texture(palette,
+				diagnostic_mode() ? data.catalog.palettes[unsigned(mode) - 2] : data.catalog.political_colors);
 			terrain_mix = 0.f;
 		}
 		update_label();
@@ -679,7 +683,7 @@ struct preview {
 		glBindTexture(GL_TEXTURE_2D, palette);
 		glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 256, 256);
 		ogl::set_gltex_parameters(palette, GL_TEXTURE_2D, GL_NEAREST, GL_CLAMP_TO_EDGE);
-		raster.gen_prov_color_texture(palette, data.colors);
+		raster.gen_prov_color_texture(palette, data.synthetic ? data.colors : data.catalog.political_colors);
 		boundaries.initialize(raster.province_id_map, raster.size_x, raster.size_y, data.catalog.owners,
 			province::to_map_id(state.province_definitions.first_sea_province), river_pixels);
 		if(!data.synthetic) {
@@ -723,6 +727,14 @@ struct preview {
 			refresh_government();
 			map_layers[0] = load_map_dds(L"colormap_summer.dds");
 			map_layers[1] = load_map_dds(L"colormap_water.dds");
+			if(data.catalog.occupations && (occupation_mask = load_map_dds(L"occupation.dds"))) {
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+				glGenTextures(1, &occupation_palette);
+				glBindTexture(GL_TEXTURE_2D, occupation_palette);
+				glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 256, 256);
+				ogl::set_gltex_parameters(occupation_palette, GL_TEXTURE_2D, GL_NEAREST, GL_CLAMP_TO_EDGE);
+				raster.gen_prov_color_texture(occupation_palette, data.catalog.occupation_colors);
+			}
 		}
 		if(glGetError() != GL_NO_ERROR) throw std::runtime_error("Preview mesh or texture upload failed");
 	}
@@ -783,6 +795,8 @@ struct preview {
 		glActiveTexture(GL_TEXTURE5);
 		glBindTexture(GL_TEXTURE_2D, relief.handle());
 		glUniform1i(glGetUniformLocation(program, "world_light"), !diagnostic_mode() && light_terrain && ground_textures[0]);
+		glUniform1i(glGetUniformLocation(program, "political_surface"),
+			!diagnostic_mode() && light_terrain && map_layers[0] && terrain_mix < 1.f);
 		glUniform1i(glGetUniformLocation(program, "terrain_tiles_enabled"), detail_terrain && ground_textures[1]);
 		glUniform1i(glGetUniformLocation(program, "terrain_normals_enabled"), light_terrain && ground_textures[3]);
 		glUniform1i(glGetUniformLocation(program, "terrain_max_mip"), terrain_max_mip);
@@ -827,6 +841,13 @@ struct preview {
 		glActiveTexture(GL_TEXTURE1);
 		glBindTexture(GL_TEXTURE_2D, palette);
 		glUniform1i(glGetUniformLocation(program, "political_palette"), 1);
+		glActiveTexture(GL_TEXTURE4);
+		glBindTexture(GL_TEXTURE_2D, occupation_mask);
+		glUniform1i(glGetUniformLocation(program, "occupation_mask"), 4);
+		glActiveTexture(GL_TEXTURE15);
+		glBindTexture(GL_TEXTURE_2D, occupation_palette);
+		glUniform1i(glGetUniformLocation(program, "occupation_palette"), 15);
+		glUniform1i(glGetUniformLocation(program, "show_occupation"), occupation_mask && occupation_palette);
 		draw_map_mesh(program);
 		if(outlines || show_rivers) draw_calls += boundaries.draw(camera.pos, camera.zoom, raster.size_x, raster.size_y, width, height, terrain_mix,
 			displacement, relief.subdivisions(), outlines, !diagnostic_mode() && show_rivers);
@@ -1789,6 +1810,98 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.draw();
 				view.check(ridge.x, ridge.y, wallis);
 				view.light_terrain = true;
+				view.draw();
+				const auto political_sample = [&](auto& pixels) {
+					glReadPixels(raised.x - 8, view.dock() + view.height - 8 - raised.y,
+						16, 16, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+				};
+				std::array<uint8_t, 4 * 16 * 16> with_atlas{}, without_atlas{}, without_normals{};
+				political_sample(with_atlas);
+				view.detail_terrain = false;
+				view.draw();
+				political_sample(without_atlas);
+				view.detail_terrain = true;
+				const auto detail_normals = std::exchange(view.ground_textures[3], 0);
+				view.draw();
+				political_sample(without_normals);
+				view.ground_textures[3] = detail_normals;
+				if(with_atlas == without_atlas || with_atlas != without_normals || view.pick(raised.x, raised.y) != wallis)
+					throw std::runtime_error("Political terrain contribution or relief picking mismatch");
+				for(const auto original : {1794u, 1095u}) {
+					const auto& geo = sdk.map.provinces.at(original);
+					const auto compact = imported->source_to_map.at(original);
+					if(!compact || geo.wasteland != (original == 1794) || sdk.owner.at(original) ||
+							data.catalog.political_colors[compact] >> 24 != 0)
+						throw std::runtime_error("Political map lost unpainted province classification");
+
+					std::optional<glm::vec2> interior;
+					for(unsigned y = geo.min_y + 1; y < geo.max_y && !interior; ++y)
+						for(unsigned x = geo.min_x + 1; x < geo.max_x && !interior; ++x) {
+							const auto& ids = raster.province_id_map;
+							const auto offset = size_t(y) * raster.size_x + x;
+							if(ids[offset] == compact && ids[offset - 1] == compact && ids[offset + 1] == compact &&
+									ids[offset - raster.size_x] == compact && ids[offset + raster.size_x] == compact)
+								interior = glm::vec2((x + .5f) / raster.size_x, (y + .5f) / raster.size_y);
+						}
+					if(!interior) throw std::runtime_error("No interior terrain sample for province " + std::to_string(original));
+					state.map_state.pos = *interior;
+					const auto center = view.screen(interior->x, interior->y);
+					const auto read = [&] {
+						view.draw();
+						std::array<uint8_t, 4> pixel{};
+						glReadPixels(center.x, view.dock() + view.height - 1 - center.y,
+							1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
+						return pixel;
+					};
+					const auto political = read();
+					view.terrain_mix = 1.f;
+					const auto natural_terrain = read();
+					view.terrain_mix = 0.f;
+					if(view.pick(center.x, center.y) != compact || political != natural_terrain ||
+							rgb(political[0], political[1], political[2]) == data.colors[compact])
+						throw std::runtime_error("Political view failed to preserve unpainted terrain or province picking");
+				}
+
+				for(const auto [original, owner_tag] : {std::pair{514u, "MER"}, {2771u, "ETH"}, {4282u, "RAS"}}) {
+					const auto compact = imported->source_to_map.at(original);
+					const auto& history = sdk.provinces.at(original);
+					if(!compact || history.owner != owner_tag || history.controller != "REB" ||
+							data.catalog.occupation_colors.at(compact) != rgb(30, 30, 30))
+						throw std::runtime_error("Historical occupation mismatch at " + std::to_string(original));
+				}
+				if(data.catalog.occupations != 3 || data.catalog.unresolved_controllers || !view.occupation_mask || !view.occupation_palette)
+					throw std::runtime_error("Installed historical occupations or mask did not load");
+				const auto marwar = imported->source_to_map.at(514);
+				const auto& marwar_area = sdk.map.provinces.at(514);
+				const glm::vec2 marwar_center{float(marwar_area.centroid_x) / sdk.map.width,
+					float(marwar_area.centroid_y) / sdk.map.height};
+				state.map_state.pos = marwar_center;
+				const auto marwar_screen = view.screen(marwar_center.x, marwar_center.y);
+				if(view.pick(marwar_screen.x, marwar_screen.y) != marwar)
+					throw std::runtime_error("Occupation sample does not pick Marwar");
+				constexpr int occupation_sample_size = 48;
+				std::array<std::array<uint8_t, 4>, occupation_sample_size * occupation_sample_size> striped{}, plain{};
+				const auto read_occupation = [&](auto& pixels) {
+					view.draw();
+					glReadPixels(marwar_screen.x - occupation_sample_size / 2,
+						view.dock() + view.height - marwar_screen.y - occupation_sample_size / 2,
+						occupation_sample_size, occupation_sample_size, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+				};
+				const auto mask = std::exchange(view.occupation_mask, 0);
+				read_occupation(plain);
+				view.occupation_mask = mask;
+				read_occupation(striped);
+				unsigned controller_pixels = 0, owner_pixels = 0;
+				for(size_t i = 0; i < striped.size(); ++i) {
+					const auto& px = striped[i];
+					if(rgb(px[0], px[1], px[2]) == rgb(30, 30, 30) && striped[i] != plain[i]) ++controller_pixels;
+					if(striped[i] == plain[i]) ++owner_pixels;
+				}
+				if(controller_pixels < 20 || owner_pixels < 20)
+					throw std::runtime_error("Installed occupation alpha did not preserve alternating owner and controller color");
+				auto occupation_output = output;
+				occupation_output.replace_filename(output.stem().wstring() + L"-marwar-occupation.bmp");
+				view.capture(occupation_output);
 				const auto city = sdk.geography.city(165);
 				state.map_state.pos = {city.x / sdk.map.width, city.image_y(sdk.map.height) / sdk.map.height};
 				view.terrain_mix = 1.f;
@@ -1897,7 +2010,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,tree_tint,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,installed_map_font\n" :
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,tree_tint,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,installed_map_font,political_terrain_material,unpainted_terrain,historical_occupation_mask\n" :
 				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,visibility,calendar,save_roundtrip\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()
@@ -1907,6 +2020,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				<< "\nmean_frame_ms_glfinish=" << std::chrono::duration<double, std::milli>(
 					std::chrono::steady_clock::now() - begin_frames).count() / 60
 				<< "\nworking_set_bytes=" << memory.WorkingSetSize << "\npeak_working_set_bytes=" << memory.PeakWorkingSetSize << '\n';
+			if(eu4) out << "historical_occupations=" << data.catalog.occupations
+				<< " unresolved_controllers=" << data.catalog.unresolved_controllers << '\n';
 			return out && glGetError() == GL_NO_ERROR ? 0 : 1;
 		}
 #ifdef MERCATOR_EU4_PREVIEW

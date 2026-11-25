@@ -27,6 +27,8 @@ Each row has before and after captures in both modes. The vanilla column describ
 | Pacific Ocean | Unmatched | Sea-zone lines remain muted. | Water uses the installed color fields, noise normals and reflection cubemap. Fixed paused Pacific framebuffer motion was verified at zoom 6 and 18. |
 | International date line | Unmatched | Same camera crosses the horizontal seam and keeps province picking active. | Terrain coordinates and borders wrap. Seam exposure is recorded in both captures. |
 
+A later vanilla lobby observation confirmed the main political material differences in Europe, the Sahara and western India. Mercator now shows terrain-colored unowned and impassable land, reduced fill saturation, and diagonal occupation at Marwar. The camera and display composition still differ from the native lobby. [Political material and verification](POLITICAL_MAP_RENDERING.md).
+
 ## Remaining visual differences
 
 Mercator uses a flat map camera with bounded elevation displacement. The original uses a view-projection transform and camera-dependent distortion. Exact field of view, zoom curve and water lighting have not been established. The depth-like water and river stroke parameters are Mercator rendering choices based on the available inputs and reference views. Original carving, reflection, material constants, fog and shader curves still need controlled references. Model attachments, graphical-culture selection, vegetation density and seasonal transitions need coverage. The installed label face uses kerning, uppercase, collision handling and ownership-aware rotations. Per-territory curves and full containment remain open.

@@ -68,3 +68,15 @@ Release MSVC build on the AMD Radeon RX 9070 GRE. Each row reports the median of
 | 3440×1440 offscreen | 0.401 | 0.587 | 1576 | 2082 | 269.7 |
 
 GPU timings cover the isolated scene draw and exclude capture readback and window presentation. Ready times precede offscreen framebuffer allocation. The working set is process CPU memory; GPU memory and desktop presentation pacing are still unmeasured. Per-camera results are recorded by the capture command. [Reproduction instructions](VISUAL_REGRESSION_TESTS.md).
+
+## Political terrain material and occupation
+
+Release MSVC on AMD Radeon RX 9070 GRE. Each value is the median of six-frame means from the same 18 historical camera targets. Each row is one offscreen launch. Terrain-mode timings are included as a control.
+
+| Capture | Political CPU submit, ms | Political GPU, ms | Terrain GPU, ms | Import, ms | Ready, ms | Peak process working set, MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Previous 1080p | 0.124 | 0.205 | 0.298 | 1556 | 2073 | 269.8 |
+| Political material 1080p | 0.115 | 0.281 | 0.315 | 1574 | 2081 | 269.4 |
+| Political material 1440p | 0.130 | 0.473 | 0.450 | 1575 | 2078 | 269.4 |
+
+The political draw count ranged from six to thirteen at each resolution and before the change. The timings exclude capture readback, synchronization for presentation and desktop composition. These single-launch results include run-to-run GPU variability.

@@ -24,6 +24,9 @@ in vec2 tex_coord;
 out vec4 frag_color;
 uniform sampler2D province_raster;
 uniform sampler2D political_palette;
+uniform sampler2D occupation_palette;
+uniform sampler2D occupation_mask;
+uniform bool show_occupation;
 uniform sampler2D terrain_color;
 uniform sampler2D water_color;
 uniform sampler2D bathymetry;
@@ -36,6 +39,7 @@ uniform float coast_height;
 uniform float wave_time;
 uniform sampler2D world_normal;
 uniform bool world_light;
+uniform bool political_surface;
 uniform vec3 water_tint;
 uniform float water_shade;
 uniform float terrain_mix;
@@ -89,15 +93,34 @@ vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 	return surface * (1.0 + diffuse * .32 * detail) + sun * .058 * detail;
 }
 
-vec3 color_of(int id, vec3 land, vec3 water, vec2 lighting) {
-	vec3 color = texelFetch(political_palette, ivec2(id % 256, id / 256), 0).rgb;
+ivec2 palette_index(int id) {
+	return ivec2(id % 256, id / 256);
+}
+
+vec4 province_color(int id) {
+	return texelFetch(political_palette, palette_index(id), 0);
+}
+
+vec3 show_controller(vec3 color, int id, mat3x2 stripe) {
+	if(!show_occupation) return color;
+	vec4 controller = texelFetch(occupation_palette, palette_index(id), 0);
+	if(controller.a == 0.0) return color;
+	float coverage = textureGrad(occupation_mask, stripe[0], stripe[1], stripe[2]).a;
+	return mix(color, controller.rgb, coverage);
+}
+
+vec3 color_of(int id, vec4 palette_color, terrain_surface land, vec3 water, vec2 lighting, mat3x2 stripe) {
+	vec3 color = palette_color.rgb;
 	if(id == 0) return color;
 	if(is_water(id)) {
 		vec3 tint = water_tint / vec3(44.0 / 255.0, 83.0 / 255.0, 113.0 / 255.0);
 		float weight = water_surface ? mix(.89, 1.0, terrain_mix) : terrain_mix;
 		color = clamp(mix(color, water, weight * water_shade) * tint, 0.0, 1.0);
 	} else {
-		color = mix(min(color * lighting.x, 1.0), min(land * lighting.y, 1.0), terrain_mix);
+		vec3 lit_terrain = min(land.diffuse.rgb * lighting.y, 1.0);
+		if(political_surface)
+			color = palette_color.a > .5 ? show_controller(shade_political(color, land.luminance, lighting.x), id, stripe) : lit_terrain;
+		color = mix(color, lit_terrain, terrain_mix);
 	}
 	if(id == selected) color = mix(color, vec3(1.0), .36);
 	return color;
@@ -113,15 +136,16 @@ void main() {
 		read_id(p + ivec2(1, 1), size), read_id(p + ivec2(0, 1), size));
 	int near_corner = f.y < .5 ? (f.x < .5 ? 0 : 1) : (f.x < .5 ? 3 : 2);
 	int id = ids[near_corner];
+	vec4 palette_color = province_color(id);
+	bool one_province = ids[0] == ids[1] && ids[0] == ids[2] && ids[0] == ids[3];
+	bool terrain_lighting = terrain_mix > 0.0 || (political_surface && (palette_color.a < .5 || !one_province));
 	vec2 dx = dFdx(uv), dy = dFdy(uv);
 	bvec4 water_corners = bvec4(is_water(ids[0]), is_water(ids[1]), is_water(ids[2]), is_water(ids[3]));
-	vec3 land = vec3(0.0), water = vec3(0.0);
-	vec3 local_normal = terrain_up;
-	if(terrain_mix > 0.0 && !all(water_corners)) {
+	terrain_surface land = plain_surface(vec4(0.0));
+	vec3 water = vec3(0.0);
+	if((terrain_mix > 0.0 || political_surface) && !all(water_corners)) {
 		vec3 tint = textureGrad(terrain_color, uv, dx, dy).rgb;
-		terrain_surface material = ground_material(uv, dx, dy, size, tint);
-		land = material.diffuse.rgb;
-		local_normal = material.normal;
+		land = ground_material(uv, dx, dy, size, tint, terrain_lighting);
 	}
 	if(any(water_corners)) {
 		if(water_surface) water = water_material(uv, dx, dy, size);
@@ -130,13 +154,14 @@ void main() {
 	vec2 lighting = vec2(1.0);
 	if(world_light && !all(water_corners)) {
 		vec3 macro_normal = decode_terrain_normal(textureGrad(world_normal, uv, dx, dy).rgb);
-		float cosine = dot(macro_normal, vec3(.666667, .666667, -.333333));
-		lighting.x = clamp(1.0 + (cosine - .666667) * .84, .51, 1.29);
-		if(terrain_mix > 0.0)
-			lighting.y = terrain_diffuse_light(reorient_terrain_normal(macro_normal, local_normal));
+		lighting.x = terrain_diffuse_light(macro_normal);
+		if(terrain_lighting)
+			lighting.y = terrain_diffuse_light(reorient_terrain_normal(macro_normal, land.normal));
 	}
-	vec3 fill = color_of(id, land, water, lighting);
-	if(ids[0] == ids[1] && ids[0] == ids[2] && ids[0] == ids[3]) {
+	vec2 repeat = vec2(max(1.0, round(float(size.x) / 8.0)), -float(size.y) / 8.0);
+	mat3x2 stripe = mat3x2(uv * repeat + vec2(-.0625, -repeat.y - .0625), dx * repeat, dy * repeat);
+	vec3 fill = color_of(id, palette_color, land, water, lighting, stripe);
+	if(one_province) {
 		frag_color = vec4(fill, 1.0);
 		return;
 	}
@@ -172,7 +197,10 @@ void main() {
 	if(inside != outside) {
 		float aa = min(.24, .68 * texels_per_pixel);
 		float coverage = smoothstep(-aa, aa, signed_distance);
-		fill = mix(color_of(outside, land, water, lighting), color_of(inside, land, water, lighting), coverage);
+		vec4 outside_color = outside == id ? palette_color : province_color(outside);
+		vec4 inside_color = inside == id ? palette_color : province_color(inside);
+		fill = mix(color_of(outside, outside_color, land, water, lighting, stripe),
+			color_of(inside, inside_color, land, water, lighting, stripe), coverage);
 	}
 	frag_color = vec4(fill, 1.0);
 }

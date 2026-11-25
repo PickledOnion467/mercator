@@ -17,16 +17,22 @@ void main() {
 	vec3 tint = vec3(0.3, 0.6, 0.8);
 	vec3 data;
 	switch(int(gl_FragCoord.x)) {
-		case 0: data = terrain_tile(0u, last, 0, vec2(32.0), plain).diffuse.rgb; break;
-		case 1: data = terrain_tile(4u, vec2(0.0), 0, vec2(32.0), plain).diffuse.rgb; break;
-		case 2: data = filter_terrain(ivec2(0), ivec2(2), vec2(0.5, 0.0), last, 0, vec2(32), plain).diffuse.rgb; break;
+		case 0: data = terrain_tile(0u, last, 0, vec2(32.0), plain, false).diffuse.rgb; break;
+		case 1: data = terrain_tile(4u, vec2(0.0), 0, vec2(32.0), plain, false).diffuse.rgb; break;
+		case 2: data = filter_terrain(ivec2(0), ivec2(2), vec2(0.5, 0.0), last, 0, vec2(32), plain, false).diffuse.rgb; break;
 		case 3: data = reorient_terrain_normal(decode_terrain_normal(vec3(0.5, 0.5, 1.0)),
 			decode_terrain_normal(vec3(0.75, 0.25, 1.0))); break;
-		case 4: data = terrain_tile(35u, last, 0, vec2(32.0), tint).diffuse.rgb; break;
-		case 5: data = terrain_tile(0u, last, 1, vec2(16.0), plain).diffuse.rgb; break;
-		case 6: data = terrain_tile(21u, last, 0, vec2(32.0), tint).diffuse.rgb; break;
-		case 7: data = terrain_tile(7u, last, 0, vec2(32.0), tint).diffuse.rgb; break;
-		default: data = vec3(float(terrain_id(ivec2(-1, 0), ivec2(2))), 0.0, 0.0); break;
+		case 4: data = terrain_tile(35u, last, 0, vec2(32.0), tint, false).diffuse.rgb; break;
+		case 5: data = terrain_tile(0u, last, 1, vec2(16.0), plain, false).diffuse.rgb; break;
+		case 6: data = terrain_tile(21u, last, 0, vec2(32.0), tint, false).diffuse.rgb; break;
+		case 7: data = terrain_tile(7u, last, 0, vec2(32.0), tint, false).diffuse.rgb; break;
+		case 8: data = vec3(float(terrain_id(ivec2(-1, 0), ivec2(2))), 0.0, 0.0); break;
+		case 9:
+			data = shade_political(vec3(.8, .2, .4), terrain_tile(4u, last, 0, vec2(32), tint, false).luminance, .75);
+			break;
+		default:
+			data = vec3(filter_terrain(ivec2(0), ivec2(2), vec2(0.5, 0.0), last, 0, vec2(32), plain, false).luminance);
+			break;
 	}
 	color = vec4(data, 1.0);
 }
@@ -63,10 +69,14 @@ void main() {
 		glTexSubImage2D(GL_TEXTURE_2D, mip, 0, 0, width, width, GL_RGBA, GL_UNSIGNED_BYTE, texels.data());
 	}
 
-	constexpr std::array<glm::vec3, 9> expected{{
+	constexpr float political_green_luminance = .715160f + .072169f * .30f;
+	constexpr float political_blended_luminance = (.212671f + .072169f * 11.f) / 12.f;
+	constexpr std::array<glm::vec3, 11> expected{{
 		{1.f, 0.f, 0.f}, {0.f, 1.f, 0.f}, {1.f / 12.f, 0.f, 11.f / 12.f},
 		{.408248f, .816497f, -.408248f}, {.3f, .6f, .8f}, {1.f, 1.f, 0.f},
-		{.7f, .7f, .7f}, {.3f, .6f, .8f}, {1.f, 0.f, 0.f}
+		{.7f, .7f, .7f}, {.3f, .6f, .8f}, {1.f, 0.f, 0.f},
+		(glm::vec3(.8f, .2f, .4f) * .45f + glm::vec3(political_green_luminance * .40f)) * .75f,
+		glm::vec3(political_blended_luminance)
 	}};
 	glActiveTexture(GL_TEXTURE3);
 	glBindTexture(GL_TEXTURE_2D, textures[2]);

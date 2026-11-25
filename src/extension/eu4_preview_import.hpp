@@ -1,5 +1,6 @@
 #pragma once
 #include "mercator/eu4/scenario.hpp"
+#include <unordered_map>
 #include "eu4_preview_localization.hpp"
 #include "eu4_preview_sites.hpp"
 #include "eu4_preview_sprites.hpp"
@@ -54,6 +55,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	if(development_sprite.frames == 1) catalog.development_sprite = development_sprite.path;
 	catalog.government_sprite = find_preview_sprite(files, "interface/countryview.gui", "interface/countryview.gfx", "tab_gov");
 	catalog.countries.resize(sdk.countries.size());
+	catalog.political_colors.reserve(count);
+	catalog.political_colors.push_back(colors.front());
+	catalog.occupation_colors.reserve(count);
+	catalog.occupation_colors.push_back(0);
+	std::unordered_map<std::string_view, unsigned> tags;
+	tags.reserve(sdk.countries.size());
 	const auto names = read_province_names(files, count);
 	read_preview_sites(files, sdk, catalog);
 	std::vector<dcon::nation_id> countries(sdk.countries.size());
@@ -73,6 +80,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		if(!definition.ruler.name.empty()) entry.profile += L"\r\nRuler " + wide(definition.ruler.name);
 		if(!definition.heir.name.empty()) entry.profile += L" | Heir " + wide(definition.heir.name);
 		entry.tag = definition.tag;
+		tags.emplace(definition.tag, unsigned(i));
 		entry.flag = definition.flag;
 		const auto& color = sdk.countries[i].color;
 		state.world.nation_set_color(nation, rgb(color[0], color[1], color[2]));
@@ -104,9 +112,24 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			const auto& terrain = geography.terrains.at(geography.terrain.at(id));
 			const auto& area = geography.areas.at(geography.area.at(id));
 			const auto& region = geography.regions.at(geography.region.at(id));
-			colors.push_back(geo.lake ? rgb(105,153,180) : geo.sea ? ocean :
-				geo.wasteland ? rgb(105,104,100) : owner ? state.world.nation_get_color(countries[owner]) : rgb(190,184,167));
+			const auto color = geo.lake ? rgb(105,153,180) : geo.sea ? ocean :
+				geo.wasteland ? rgb(105,104,100) : owner ? state.world.nation_get_color(countries[owner]) : rgb(190,184,167);
+			colors.push_back(color);
+			// Alpha controls where a political layer covers the original ground material.
+			const bool painted = owner && !is_water && !geo.wasteland;
+			catalog.political_colors.push_back(is_water || painted ? color : color & 0x00ffffffu);
+			uint32_t occupation = 0;
+			if(painted && !source.controller.empty() && source.controller != "---" && source.controller != country.tag) {
+				if(auto controller = tags.find(source.controller); controller != tags.end()) {
+					occupation = state.world.nation_get_color(countries[controller->second]);
+					++catalog.occupations;
+				} else {
+					++catalog.unresolved_controllers;
+				}
+			}
+			catalog.occupation_colors.push_back(occupation);
 			auto owner_label = owner ? wide(country.name) + L" (" + wide(country.tag) + L")" : L"No owner";
+			if(occupation) owner_label += L" | Controlled by " + wide(source.controller);
 			details.push_back((names[id].empty() ? L"" : names[id] + L" | ") + L"Province " + std::to_wstring(id) + L" | " + owner_label +
 				L" | " + (is_water ? (geo.lake ? L"lake" : L"sea") : geo.wasteland ? L"impassable land" : L"land") +
 				L" | " + wide(terrain) + L" | " + wide(area) + L" / " + wide(region) +
