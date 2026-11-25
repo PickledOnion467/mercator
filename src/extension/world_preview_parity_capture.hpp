@@ -589,11 +589,67 @@ void capture_restore_study(Preview& view, std::filesystem::path const& directory
 }
 
 template<class Preview>
+void capture_river_study(Preview& view, imported_eu4 const& imported, std::filesystem::path const& directory,
+		std::chrono::steady_clock::duration import_time, std::chrono::steady_clock::duration init_time) {
+	auto& material = view.boundaries.river_material;
+	if(!material.ready()) throw std::runtime_error("River study needs MERCATOR_RIVER_MATERIAL=1 and four installed material textures");
+	view.captions = view.markers = view.sites = view.outlines = view.show_models = false;
+	view.terrain = view.animate_water = true;
+	view.terrain_mix = 1.f;
+	view.clock.pause(true);
+	view.state.map_state.zoom = preview_camera::closest_zoom;
+	std::ofstream manifest(directory / "river-study.tsv");
+	manifest.imbue(std::locale::classic());
+	manifest << "# import_ms=" << std::chrono::duration<double, std::milli>(import_time).count()
+		<< "\tready_ms=" << std::chrono::duration<double, std::milli>(init_time).count() << '\n';
+	manifest << "site\tmode\tzoom\twave_seconds\tcpu_ms\tgpu_ms\tdraw_calls\tpeak_working_set_bytes\n";
+	const preview_frame_timer timer;
+	auto const& map = imported.snapshot.map;
+	constexpr std::array sites{std::pair{L"seine", 183u}, std::pair{L"rhine", 78u}};
+	for(const auto& [site, province_id] : sites) {
+		const auto city = imported.snapshot.geography.city(province_id);
+		view.pin_anchor({city.x / map.width, city.image_y(map.height) / map.height}, {view.width * .5f, view.height * .5f});
+		const auto capture = [&](wchar_t const* name) {
+			const auto [cpu, gpu] = timer.measure(view);
+			view.capture(directory / (std::wstring(site) + L"-" + name + L".bmp"));
+			PROCESS_MEMORY_COUNTERS memory{};
+			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
+			manifest << simple_fs::native_to_utf8(site) << '\t' << simple_fs::native_to_utf8(name)
+				<< '\t' << view.state.map_state.zoom << '\t' << view.wave_time << '\t' << cpu << '\t' << gpu
+				<< '\t' << view.draw_calls << '\t' << memory.PeakWorkingSetSize << '\n';
+		};
+		view.set_visual_time(std::chrono::milliseconds(800));
+		view.show_rivers = false;
+		capture(L"no-river");
+		view.show_rivers = true;
+		material.visible = false;
+		capture(L"stroke");
+		material.visible = true;
+		capture(L"animated-100");
+		capture(L"repeat");
+		for(unsigned frame = 1; frame < 12; ++frame) {
+			view.set_visual_time(std::chrono::milliseconds(800 + 120 * frame));
+			const auto name = L"animated-" + std::to_wstring(100 + frame);
+			capture(name.c_str());
+		}
+		view.set_visual_time(std::chrono::milliseconds(1280));
+		view.show_rivers = false;
+		capture(L"no-river-later");
+	}
+	if(!manifest || glGetError() != GL_NO_ERROR) throw std::runtime_error("River material capture failed");
+}
+
+
+template<class Preview>
 void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesystem::path const& directory,
 		std::chrono::steady_clock::duration import_time, std::chrono::steady_clock::duration init_time) {
 	parity_framebuffer target_buffer;
 	if(const auto size = parity_capture_size()) target_buffer.resize(view, *size);
 	std::filesystem::create_directories(directory);
+	if(GetEnvironmentVariableW(L"MERCATOR_RIVER_STUDY", nullptr, 0) > 1) {
+		capture_river_study(view, imported, directory, import_time, init_time);
+		return;
+	}
 	if(GetEnvironmentVariableW(L"MERCATOR_RESTORE_STUDY", nullptr, 0) > 1) {
 		capture_restore_study(view, directory);
 		return;

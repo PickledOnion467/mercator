@@ -677,6 +677,11 @@ if(WIN32 AND BUILD_TESTING AND MERCATOR_GPU_TESTS)
 				"$<TARGET_FILE:Alice>" "${CMAKE_CURRENT_SOURCE_DIR}" "${MERCATOR_EU4_TEST_DATA}" "${_gpu_dir}")
 			set_tests_properties(mercator_gpu_water_surface PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
 				ENVIRONMENT "ALICE_NO_DIALOGS=1;MERCATOR_DATA_DIR=${_gpu_dir};TEMP=${_gpu_dir};TMP=${_gpu_dir}")
+			add_test(NAME mercator_gpu_river_material
+				COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/verify_eu4_river_material.py"
+				"$<TARGET_FILE:Alice>" "${CMAKE_CURRENT_SOURCE_DIR}" "${MERCATOR_EU4_TEST_DATA}" "${_gpu_dir}")
+			set_tests_properties(mercator_gpu_river_material PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
+				ENVIRONMENT "ALICE_NO_DIALOGS=1;MERCATOR_DATA_DIR=${_gpu_dir};TEMP=${_gpu_dir};TMP=${_gpu_dir}")
 			add_test(NAME mercator_gpu_mod_graphics
 				COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/verify_eu4_mod_graphics.py"
 				$<TARGET_FILE:Alice> "${CMAKE_CURRENT_SOURCE_DIR}" "${MERCATOR_EU4_TEST_DATA}" "${_gpu_dir}")

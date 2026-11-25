@@ -230,6 +230,7 @@ struct preview {
 	bool use_tree_tint = true, use_tree_geography = true, finest_foliage = false;
 	float wave_time = 0.f;
 	bool show_rivers = true, animate_water = true, use_water_refraction = false;
+	bool use_river_material = false;
 	preview_water_refraction refraction;
 	preview_scene_restore scene_restore;
 	preview_restore_mode restore_mode = preview_restore_mode::off;
@@ -831,6 +832,18 @@ struct preview {
 			glTexImage2D(GL_TEXTURE_2D, 0, GL_RG16UI, 256, 256, 0, GL_RG_INTEGER, GL_UNSIGNED_SHORT, lookup.data());
 			ogl::set_gltex_parameters(border_owners, GL_TEXTURE_2D, GL_NEAREST, GL_CLAMP_TO_EDGE);
 		}
+		if(use_river_material && river_pixels) {
+			using material = preview_river_material;
+			auto& textures = boundaries.river_material.textures;
+			textures[material::bottom] = load_map_dds(L"Riverbottom_Diffuse.dds");
+			textures[material::surface] = load_map_dds(L"RiverSurface_diffuse.dds");
+			textures[material::bottom_normal] = load_world_normals(data.catalog.asset(L"map/terrain/River_normal.bmp"));
+			textures[material::surface_normal] = load_map_dds(L"RiverSurface_normal.dds");
+			for(unsigned i = 0; i < textures.size(); ++i) if(textures[i]) {
+				glBindTexture(GL_TEXTURE_2D, textures[i]);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, i == material::surface_normal ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+			}
+		}
 		boundaries.initialize(raster.province_id_map, raster.size_x, raster.size_y, data.catalog.owners, data.catalog.lakes,
 			province::to_map_id(state.province_definitions.first_sea_province), river_pixels, lighting);
 		if(!data.synthetic) {
@@ -1259,7 +1272,8 @@ struct preview {
 		if(sampler_report) report_surface_bindings(active_program, *sampler_report);
 		draw_map_mesh(active_program, pose, limits);
 		if(outlines || show_rivers) draw_calls += boundaries.draw(pose, limits, camera.pos, camera.zoom, terrain_mix,
-			displacement, relief.subdivisions(), outlines, !diagnostic_mode() && show_rivers, light_terrain && ground_textures[0], stroke,
+			displacement, relief.subdivisions(), outlines, !diagnostic_mode() && show_rivers, light_terrain && ground_textures[0],
+			drawn_terrain_palette, second, seasonal_mix, animate_water ? wave_time : 0.f, stroke,
 			1.f - contour_mix, selected, country);
 		models.clear_draw_stats();
 		const bool close_models = show_models && camera.zoom >= preview_meshes::minimum_zoom;
@@ -1665,6 +1679,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			view.refraction.source_shading = refraction_setting[0] == L'2';
 			view.use_water_refraction = refraction_setting[0] == L'1' || view.refraction.source_shading;
 		}
+		wchar_t river_setting[2]{};
+		view.use_river_material = eu4 && !modded && GetEnvironmentVariableW(L"MERCATOR_RIVER_MATERIAL", river_setting, 2) == 1 &&
+			river_setting[0] == L'1';
 		view.study_water = parity && GetEnvironmentVariableW(L"MERCATOR_WATER_STUDY", nullptr, 0) > 1;
 		wchar_t restore_setting[2]{};
 		if(eu4 && GetEnvironmentVariableW(L"MERCATOR_SCENE_RESTORE", restore_setting, 2) == 1 && restore_setting[0] == L'1')

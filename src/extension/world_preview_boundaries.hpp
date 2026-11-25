@@ -1,12 +1,14 @@
 #pragma once
 
+#include "world_preview_rivers.hpp"
+
 namespace extension {
 namespace {
 class preview_boundaries {
 	enum : unsigned { river_small, river_large, sea, province_line, nation_line, coast, lake, kinds };
 	static constexpr unsigned tile_size = 128;
 	struct point { uint16_t x, y; };
-	struct segment { point a, b; std::array<uint16_t, 2> ids{}; };
+	struct segment { point a, b; std::array<uint16_t, 2> attributes{}; };
 	struct range { GLuint first, count; };
 	struct tile {
 		unsigned x, y;
@@ -20,10 +22,13 @@ class preview_boundaries {
 	GLint transform_loc = -1, viewport_loc = -1, color_loc = -1, width_loc = -1;
 	GLint active_loc = -1, highlight_loc = -1, highlight_radius_loc = -1;
 	GLint height_grid_loc = -1, height_sections_loc = -1, relief_amount_loc = -1, map_size_loc = -1;
-	GLint shade_river_loc = -1;
+	GLint shade_river_loc = -1, river_segment_loc = -1, use_river_material_loc = -1;
 
 public:
+	preview_river_material river_material;
+
 	void release() {
+		river_material.release();
 		glDeleteProgram(program);
 		glDeleteBuffers(1, &indirect);
 		glDeleteBuffers(GLsizei(vbos.size()), vbos.data());
@@ -37,6 +42,8 @@ public:
 			throw std::runtime_error("Preview boundary coordinates exceed the supported raster size");
 		using batches = std::array<std::vector<segment>, kinds>;
 		batches lines;
+		const auto river_distances = rivers && river_material.ready() ? trace_river_distances(*rivers, width, height - 1)
+			: std::vector<uint16_t>{};
 		const auto water = [&](unsigned id) { return id && first_water && id >= first_water; };
 		const auto kind = [&](unsigned a, unsigned b) {
 			if(water(a) != water(b)) {
@@ -60,28 +67,22 @@ public:
 							const auto code = (*rivers)[size_t(y) * width + x];
 							const int rx = 2 * int(x) + 1, ry = 2 * int(y) + 1;
 							const point center{uint16_t(rx), uint16_t(ry)};
-							struct link { point at; unsigned type; };
+							struct link { point at; unsigned type; uint16_t distance; };
 							std::array<link, 8> links{};
 							unsigned neighbors = 0;
-							const auto sample = [&](int dx, int dy) -> unsigned {
-								const int v = int(y) + dy;
-								if(v < 0 || v >= int(height) - 1) return 255;
-								const auto u = (int(x) + dx + int(width)) % int(width);
-								return (*rivers)[size_t(v) * width + u];
-							};
-							for(int dy = -1; dy <= 1; ++dy) for(int dx = -1; dx <= 1; ++dx) {
-								if(!dx && !dy) continue;
-								const auto other = sample(dx, dy);
-								if(other > 11 || (dx && dy && (sample(dx, 0) <= 11 || sample(0, dy) <= 11))) continue;
+							const uint16_t distance = river_distances.empty() ? 0 : river_distances[size_t(y) * width + x];
+							visit_river_neighbors(*rivers, width, height - 1, x, y, [&](int dx, int dy, unsigned next_cell) {
+								const auto other = (*rivers)[next_cell];
+								const uint16_t midpoint = river_distances.empty() ? 0 : uint16_t((unsigned(distance) + river_distances[next_cell]) / 2);
 								links[neighbors++] = {{uint16_t(rx + dx), uint16_t(ry + dy)},
-									std::max(unsigned(code), other) >= 6 ? river_large : river_small};
-							}
+									std::max(code, other) >= 6 ? river_large : river_small, midpoint};
+							});
 							// Join edge midpoints through ordinary channels. Sources and confluences meet at the cell center.
 							if(neighbors == 2 && code > 2 && links[0].type == links[1].type) {
-								lines[links[0].type].push_back({links[0].at, links[1].at});
+								lines[links[0].type].push_back({links[0].at, links[1].at, {links[0].distance, links[1].distance}});
 							} else {
 								for(unsigned n = 0; n < neighbors; ++n)
-									lines[links[n].type].push_back({center, links[n].at});
+									lines[links[n].type].push_back({center, links[n].at, {distance, links[n].distance}});
 							}
 						}
 						const std::array ids{top[x], top[next], bottom[next], bottom[x]};
@@ -117,7 +118,8 @@ public:
 		draw_calls.reserve(tiles.size());
 		constexpr char vertex[] = R"GLSL(
 layout(location=0) in uvec4 segment;
-layout(location=1) in uvec2 province_pair;
+layout(location=1) in uvec2 attributes;
+uniform bool river_segment;
 uniform vec2 map_center;
 uniform vec2 viewport;
 uniform vec2 map_size;
@@ -132,6 +134,9 @@ flat out float line_length;
 flat out float line_width;
 flat out vec4 line_ink;
 flat out vec2 line_map_uv;
+flat out vec4 river_endpoints;
+flat out vec2 river_distance;
+flat out float river_height;
 
 uint owner(uint id) {
 	return texelFetch(border_owners, ivec2(id & 255u, id >> 8u), 0).r;
@@ -140,19 +145,24 @@ uint owner(uint id) {
 void main() {
 	line_width = half_width;
 	line_ink = stroke;
-	if(active_outline.x > 0 && any(equal(province_pair, uvec2(active_outline.x)))) {
+	if(!river_segment && active_outline.x > 0 && any(equal(attributes, uvec2(active_outline.x)))) {
 		line_width = highlight_radius.x;
 		line_ink = highlight[0];
-	} else if(active_outline.y > 0 && (owner(province_pair.x) == uint(active_outline.y)) !=
-			(owner(province_pair.y) == uint(active_outline.y))) {
+	} else if(!river_segment && active_outline.y > 0 && (owner(attributes.x) == uint(active_outline.y)) !=
+			(owner(attributes.y) == uint(active_outline.y))) {
 		line_width = highlight_radius.y;
 		line_ink = highlight[1];
 	}
 	vec2 map_a = vec2(segment.xy) * .5;
 	vec2 map_b = vec2(segment.zw) * .5;
 	line_map_uv = (map_a + map_b) * .5 / map_size;
-	vec4 clip_a = project_map_point(map_a - map_center, relief_at(map_a / map_size));
-	vec4 clip_b = project_map_point(map_b - map_center, relief_at(map_b / map_size));
+	float height_a = relief_at(map_a / map_size);
+	float height_b = relief_at(map_b / map_size);
+	river_endpoints = vec4(map_a, map_b);
+	river_distance = vec2(attributes) * .25;
+	river_height = (height_a + height_b) * .5;
+	vec4 clip_a = project_map_point(map_a - map_center, height_a);
+	vec4 clip_b = project_map_point(map_b - map_center, height_b);
 	if(clip_a.w <= .001 || clip_b.w <= .001) {
 		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 		return;
@@ -182,12 +192,17 @@ flat in float line_width;
 flat in vec4 line_ink;
 flat in vec2 line_map_uv;
 uniform bool shade_river;
-uniform sampler2D river_ground_normal;
+uniform bool use_river_material;
 out vec4 frag_color;
 void main() {
 	float distance_to_line = length(vec2(line_pos.x - clamp(line_pos.x, 0.0, line_length), line_pos.y));
 	float coverage = 1.0 - smoothstep(max(0.0, line_width - 0.55), line_width + 0.55, distance_to_line);
 	vec3 color = line_ink.rgb;
+	if(use_river_material) {
+		vec4 material = shade_river_material(line_pos, line_length, line_width);
+		frag_color = vec4(material.rgb, material.a * line_ink.a * coverage);
+		return;
+	}
 	if(shade_river) {
 		vec3 bed = geographic_normal(textureLod(river_ground_normal, line_map_uv, 0.0).rgb);
 		color *= scene_diffuse(bed, object_light);
@@ -196,9 +211,15 @@ void main() {
 }
 )GLSL";
 		program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + vertex,
-			std::string(preview_lighting_glsl) + fragment);
+			std::string(preview_lighting_glsl) + preview_river_glsl + fragment);
 		lighting.bind(program);
 		shade_river_loc = glGetUniformLocation(program, "shade_river");
+		river_segment_loc = glGetUniformLocation(program, "river_segment");
+		use_river_material_loc = glGetUniformLocation(program, "use_river_material");
+		for(unsigned i = 0; i < preview_river_material::count; ++i)
+			glUniform1i(glGetUniformLocation(program, preview_river_material::names[i]), preview_river_material::first_unit + GLint(i));
+		glUniform1i(glGetUniformLocation(program, "river_geographic_tint"), preview_river_material::first_unit + preview_river_material::count);
+		glUniform1i(glGetUniformLocation(program, "river_geographic_tint_second"), preview_river_material::first_unit + preview_river_material::count + 1);
 		glUniform1i(glGetUniformLocation(program, "river_ground_normal"), preview_world_normal_unit);
 		height_grid_loc = glGetUniformLocation(program, "height_grid");
 		height_sections_loc = glGetUniformLocation(program, "height_sections");
@@ -223,7 +244,7 @@ void main() {
 			glVertexAttribIPointer(0, 4, GL_UNSIGNED_SHORT, sizeof(segment), nullptr);
 			glEnableVertexAttribArray(0);
 			glVertexAttribDivisor(0, 1);
-			glVertexAttribIPointer(1, 2, GL_UNSIGNED_SHORT, sizeof(segment), reinterpret_cast<void const*>(offsetof(segment, ids)));
+			glVertexAttribIPointer(1, 2, GL_UNSIGNED_SHORT, sizeof(segment), reinterpret_cast<void const*>(offsetof(segment, attributes)));
 			glEnableVertexAttribArray(1);
 			glVertexAttribDivisor(1, 1);
 		}
@@ -231,6 +252,7 @@ void main() {
 
 	unsigned draw(preview_camera const& pose, std::array<glm::vec2, 2> const& limits, glm::vec2 pos, float zoom,
 			float terrain, float displacement, unsigned sections, bool borders, bool river_lines, bool river_lighting,
+			GLuint river_tint, GLuint river_tint_second, float tint_mix, float visual_time,
 			preview_border_style const& style,
 			float vector_strength, uint16_t selected, unsigned country) {
 		if(!program) return 0;
@@ -254,6 +276,23 @@ void main() {
 		glUniform2i(active_loc, selected, GLint(country));
 		glUniform4fv(highlight_loc, GLsizei(highlight.size()), &highlight.front().x);
 		glUniform2f(highlight_radius_loc, style.radius[selected_province_border], style.radius[selected_country_border]);
+		const bool textured_river = river_lines && river_lighting && river_tint && river_material.visible && river_material.ready();
+		if(textured_river) {
+			for(unsigned i = 0; i < preview_river_material::count; ++i) {
+				glActiveTexture(GL_TEXTURE0 + preview_river_material::first_unit + i);
+				glBindTexture(GL_TEXTURE_2D, river_material.textures[i]);
+			}
+			glActiveTexture(GL_TEXTURE0 + preview_river_material::first_unit + preview_river_material::count);
+			glBindTexture(GL_TEXTURE_2D, river_tint);
+			glActiveTexture(GL_TEXTURE0 + preview_river_material::first_unit + preview_river_material::count + 1);
+			glBindTexture(GL_TEXTURE_2D, river_tint_second);
+			glUniform1f(glGetUniformLocation(program, "river_tint_mix"), tint_mix);
+			const auto eye = pose.eye();
+			glUniform3f(glGetUniformLocation(program, "river_eye"), eye.x, eye.z, -eye.y);
+			glUniform3f(glGetUniformLocation(program, "river_look"), 0.f, -pose.cosine, pose.sine);
+			glUniform1i(glGetUniformLocation(program, "river_perspective"), pose.perspective);
+			glUniform1f(glGetUniformLocation(program, "river_time"), visual_time);
+		}
 		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, indirect);
 		// The flat map is isotropic in source texels, so the same scale applies on both axes.
 		for(unsigned i = 0; i < kinds; ++i) {
@@ -263,6 +302,8 @@ void main() {
 			if(!river) ink.a *= vector_strength;
 			if(ink.a < .01f && (river || (!selected && !country))) continue;
 			glUniform1i(shade_river_loc, river && river_lighting);
+			glUniform1i(river_segment_loc, river);
+			glUniform1i(use_river_material_loc, river && textured_river);
 			glUniform1f(width_loc, river ? river_radii[i] : style.radius[i - sea]);
 			glUniform4fv(color_loc, 1, &ink.x);
 			glBindVertexArray(vaos[i]);
