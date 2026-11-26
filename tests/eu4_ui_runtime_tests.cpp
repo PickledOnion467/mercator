@@ -1,4 +1,5 @@
 #include "eu4_ui_parse.hpp"
+#include "eu4_preview_history.hpp"
 #include "gui_bitmap_font.hpp"
 #include "gui_text_bindings.hpp"
 #include <iostream>
@@ -121,6 +122,45 @@ int main(int argc, char** argv) {
 		expect(ui::fitted_scale(1.5f, {0, 0, 590, 590}, 4, -458, 488, 454) < 1.5f &&
 			ui::fitted_scale(1.f, {0, 0, 3440, 1440}, 4, -458, 488, 454) == 1.f,
 			"Fitted scale must only ever shrink a window");
+		// A fit margin keeps a lower-anchored window clear of a strip along the top of its parent.
+		expect(ui::fitted_scale(1.f, {0, 0, 1100, 590}, 0, -730, 830, 730, 0, 96) == (590.f - 96.f) / 730.f &&
+			ui::fitted_scale(1.f, {0, 0, 1920, 1080}, 0, -730, 830, 730, 0, 96) == 1.f &&
+			ui::fitted_scale(1.5f, {0, 0, 3440, 1440}, 0, -730, 830, 730, 0, 96) == 1.5f,
+			"Fit margin was not reserved, or shrank a window that already fits");
+		{
+			const auto responsive = parse_preview_ui(mercator::eu4::script::parse(
+				"guiTypes = { windowType = { name = host size = { x = 400 y = 300 } mercator_fit = yes "
+				"mercator_fit_margin = { x = 0 y = 96 } mercator_fill = \"10 20 30 128\" "
+				"containerWindowType = { name = pane mercator_min_viewport = { x = 1280 y = 0 } "
+				"iconType = { name = slot size = { x = 48 y = 48 } mercator_sprite_binding = province_building_1 "
+				"mercator_when = province_building_1 } } } }", "responsive-ui"));
+			const auto host = responsive.find(0, "host"), pane = responsive.find(host, "pane"), slot = responsive.find(pane, "slot");
+			expect(responsive.widgets[host].fit_margin_y == 96 && responsive.widgets[host].fit_margin_x == 0,
+				"Fit margin not parsed");
+			expect(responsive.widgets[host].fill == std::optional<uint32_t>{10u | 20u << 8 | 30u << 16} &&
+				responsive.widgets[host].fill_alpha == 128, "Translucent panel fill not parsed");
+			expect(responsive.widgets[pane].min_viewport_x == 1280 && responsive.widgets[pane].min_viewport_y == 0,
+				"Responsive minimum viewport not parsed");
+			expect(responsive.widgets[slot].sprite_binding == "province_building_1" && responsive.widgets[slot].sprite.empty(),
+				"Data-named sprite binding not parsed");
+			uint8_t alpha = 0;
+			expect(preview_ui_color("1 2 3", &alpha) && alpha == 255 && preview_ui_color("1 2 3 4", &alpha) && alpha == 4 &&
+				!preview_ui_color("1 2 3 256", &alpha), "Optional alpha component handled incorrectly");
+		}
+		{
+			// Dated history replay: undated facts, then dated blocks up to the start date in order.
+			const auto history = mercator::eu4::script::parse(
+				"capital = \"Londinium\" fort_15th = yes center_of_trade = 1 seat_in_parliament = yes marketplace = no "
+				"1300.1.1 = { capital = \"London\" center_of_trade = 2 } "
+				"1444.11.11 = { marketplace = yes } 1444.11.12 = { fort_15th = no seat_in_parliament = no }", "history");
+			const std::vector<std::string> buildings{"marketplace", "fort_15th", "temple"};
+			const auto record = historical_province_record(history, 14441111, buildings);
+			expect(record.capital == "London" && record.center_of_trade == 2 && record.parliament &&
+				record.buildings == std::vector<std::string>{"marketplace", "fort_15th"},
+				"Province history replay applied the wrong dated capital, trade centre, parliament or buildings");
+			expect(historical_fort_level(history, 14441111) == 1 && historical_fort_level(history, 14441112) == 0,
+				"Fort level ignored a later dated removal");
+		}
 		const auto bound = ui::expand_bindings(std::wstring_view(L"Religion: {religion} {missing} {"),
 			[](std::wstring_view key) -> std::optional<std::wstring_view> {
 				if(key == L"religion") return std::wstring_view(L"Catholic");
@@ -132,7 +172,8 @@ int main(int argc, char** argv) {
 		expect(font.load(metrics, 32, 32) && font.measure(L"AB") == 13 && font.measure(L"Z") < 0,
 			"Bitmap font advances, kerning, or missing-glyph behavior failed");
 		std::cout << "Synthetic external layouts, layering, bindings, input, scrolling, atlas, bitmap font, "
-			"subtree scale, fitting, sprite regions, text styling and tooltip bindings passed\n";
+			"subtree scale, fitting, fit margins, sprite regions, data-named sprites, translucent fills, responsive panes, "
+			"text styling, tooltip bindings and province history replay passed\n";
 		return 0;
 	} catch(std::exception const& error) {
 		std::cerr << error.what() << '\n';

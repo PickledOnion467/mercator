@@ -55,13 +55,22 @@ bool fits_parent(Widget const& node) {
 	if constexpr(requires { node.fit_parent; }) return node.fit_parent;
 	else return false;
 }
-inline float fitted_scale(float scale, layout_rect parent, int x, int y, int width, int height) {
+// A fit margin reserves parent space (in the parent's units, so at the unfitted scale) that the
+// fitted subtree must leave free, e.g. a HUD strip along the opposite edge.
+template<class Widget>
+std::pair<int, int> fit_margin_of(Widget const& node) {
+	if constexpr(requires { node.fit_margin_x; node.fit_margin_y; }) return {node.fit_margin_x, node.fit_margin_y};
+	else return {0, 0};
+}
+inline float fitted_scale(float scale, layout_rect parent, int x, int y, int width, int height, int margin_x = 0, int margin_y = 0) {
 	const auto limit = [](int available, int units) {
 		return units > 0 ? float(std::max(0, available)) / float(units) : 1e9f;
 	};
 	// Extent measured from the anchored edge: a negative offset already includes the size.
 	const auto extent = [](int offset, int size) { return offset >= 0 ? offset + size : std::max(-offset, size); };
-	return std::min({scale, limit(parent.width(), extent(x, width)), limit(parent.height(), extent(y, height))});
+	const int reserved_x = int(std::lround(margin_x * scale)), reserved_y = int(std::lround(margin_y * scale));
+	return std::min({scale, limit(parent.width() - reserved_x, extent(x, width)),
+		limit(parent.height() - reserved_y, extent(y, height))});
 }
 
 // Widget indices are stable, in declaration order, with parents before children.
@@ -79,9 +88,11 @@ void layout_subtree(std::span<const Widget> widgets, size_t root, layout_item ho
 		auto local = parent.scale * subtree_scale_of(node);
 		parent.scale = local;
 		const auto extent = measure(i, parent);
-		if(fits_parent(node))
+		if(fits_parent(node)) {
+			const auto [margin_x, margin_y] = fit_margin_of(node);
 			local = fitted_scale(local, parent.bounds, node.x, node.y, int(std::ceil(extent.width * node.scale)),
-				int(std::ceil(extent.height * node.scale)));
+				int(std::ceil(extent.height * node.scale)), margin_x, margin_y);
+		}
 		parent.bounds.top -= extent.scroll_y;
 		parent.bounds.bottom -= extent.scroll_y;
 		auto& item = result[i - root];

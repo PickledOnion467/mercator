@@ -23,19 +23,23 @@ inline std::string preview_ui_fold(std::string_view s) {
 	return lower;
 }
 
-// "R G B" with components 0..255, returned in Windows COLORREF order (0x00BBGGRR).
-inline std::optional<uint32_t> preview_ui_color(std::string_view text) {
-	std::array<int, 3> rgb{};
+// "R G B" (or "R G B A" when `alpha` is given) with components 0..255, returned in Windows
+// COLORREF order (0x00BBGGRR). A missing alpha component reads as opaque.
+inline std::optional<uint32_t> preview_ui_color(std::string_view text, uint8_t* alpha = nullptr) {
+	std::array<int, 4> rgba{0, 0, 0, 255};
 	size_t at = 0;
-	for(auto& component : rgb) {
-		while(at < text.size() && (text[at] == ' ' || text[at] == ',' || text[at] == '\t')) ++at;
-		const auto parsed = std::from_chars(text.data() + at, text.data() + text.size(), component);
-		if(parsed.ec != std::errc{} || component < 0 || component > 255) return std::nullopt;
+	const auto skip = [&] { while(at < text.size() && (text[at] == ' ' || text[at] == ',' || text[at] == '\t')) ++at; };
+	for(size_t i = 0; i < rgba.size(); ++i) {
+		skip();
+		if(i == 3 && (!alpha || at == text.size())) break;
+		const auto parsed = std::from_chars(text.data() + at, text.data() + text.size(), rgba[i]);
+		if(parsed.ec != std::errc{} || rgba[i] < 0 || rgba[i] > 255) return std::nullopt;
 		at = size_t(parsed.ptr - text.data());
 	}
-	while(at < text.size() && text[at] == ' ') ++at;
+	skip();
 	if(at != text.size()) return std::nullopt;
-	return uint32_t(rgb[0]) | uint32_t(rgb[1]) << 8 | uint32_t(rgb[2]) << 16;
+	if(alpha) *alpha = uint8_t(rgba[3]);
+	return uint32_t(rgba[0]) | uint32_t(rgba[1]) << 8 | uint32_t(rgba[2]) << 16;
 }
 
 inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document const& script) {
@@ -103,6 +107,8 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 			else if(key == "mercator_source") { widget.source.left = x; widget.source.top = y; }
 			else if(key == "mercator_source_size") { source_w = std::max(0, x); source_h = std::max(0, y); }
 			else if(key == "mercator_padding") { widget.padding_x = std::max(0, x); widget.padding_y = std::max(0, y); }
+			else if(key == "mercator_fit_margin") { widget.fit_margin_x = std::max(0, x); widget.fit_margin_y = std::max(0, y); }
+			else if(key == "mercator_min_viewport") { widget.min_viewport_x = std::max(0, x); widget.min_viewport_y = std::max(0, y); }
 		}
 		widget.source.right = widget.source.left + source_w;
 		widget.source.bottom = widget.source.top + source_h;
@@ -128,6 +134,8 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 		const auto fit = preview_ui_fold(read("mercator_fit"));
 		widget.fit_parent = fit == "yes" || fit == "1";
 		widget.color = preview_ui_color(read("mercator_color"));
+		widget.fill = preview_ui_color(read("mercator_fill"), &widget.fill_alpha);
+		widget.sprite_binding = read("mercator_sprite_binding");
 		const auto shadow = preview_ui_fold(read("mercator_shadow"));
 		widget.shadow = shadow == "yes" || shadow == "1";
 		const auto anchor = preview_ui_fold(read("orientation"));

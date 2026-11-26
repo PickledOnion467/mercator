@@ -615,6 +615,7 @@ struct preview {
 			state.map_state.set_selected_province(province::from_map_id(0));
 			update_label();
 			break;
+		case preview_ui_action::toggle: frontend.toggle_widget(target.argument); break;
 		case preview_ui_action::zoom_in: zoom(1.18f); break;
 		case preview_ui_action::zoom_out: zoom(1.f / 1.18f); break;
 		default: break;
@@ -2680,6 +2681,20 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						if(view.width == 3440) view.capture(capture.parent_path() / (capture.stem().wstring() + L"-province-tooltip.bmp"));
 						SendMessageW(view.hwnd, WM_MOUSELEAVE, 0, 0);
 					}
+					// The buildings pane's close button collapses it; the edge tab restores it.
+					if(const auto pane = campaign_ui.find(window, "buildings_pane")) {
+						if(const auto hide = view.frontend.point({preview_ui_action::toggle, pane})) {
+							click(*hide);
+							view.draw();
+							const auto show = view.frontend.point({preview_ui_action::toggle, pane});
+							require(view.frontend.widget_collapsed(pane) && view.frontend.province_open() && show.has_value() &&
+								view.selected == other.capital, "The buildings pane close button did not collapse only the pane");
+							click(*show);
+							view.draw();
+							require(!view.frontend.widget_collapsed(pane) && view.selected == other.capital,
+								"The buildings tab did not restore the pane");
+						}
+					}
 					click(*close);
 					require(!view.frontend.province_open() && view.selected == 0 && view.frontend.playing_country() == france,
 						"The close control did not dismiss the province window");
@@ -2695,6 +2710,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					label_view(london_profile.culture) == L"English" && label_view(london_profile.religion) == L"Catholic" &&
 					label_view(london_profile.goods) == L"Cloth" && label_view(london_profile.cores).find(other.name) != std::wstring::npos,
 					"London geography, localization or cores did not reach the province inspector");
+			require(label_view(london_profile.capital_name) == L"London" && label_view(london_profile.trade_node) == L"English Channel" &&
+				london_profile.center_of_trade == 2 && london_profile.parliament && london_profile.coastal &&
+				std::ranges::find(london_profile.buildings, "fort_15th") != london_profile.buildings.end() &&
+				!london_profile.building_names.empty() && label_view(london_profile.building_names.front()) == L"Castle",
+				"London's dated history (capital, trade node, centre of trade, parliament, buildings) did not reach the province window");
 				const auto owner_button = view.frontend.point({preview_ui_action::inspect_owner});
 				require(owner_button.has_value(), "The external province owner action is missing");
 				click(*owner_button);

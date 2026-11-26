@@ -79,6 +79,13 @@ struct preview_province_profile {
 	uint32_t terrain = 0, terrain_key = 0, area = 0, region = 0, culture = 0, religion = 0, goods = 0, cores = 0, claims = 0;
 	// 1-based frames in the installed religion and trade-good icon strips; 0 when unknown.
 	unsigned religion_icon = 0, goods_icon = 0;
+	// From the dated province history (start date): the capital city's name, the trade node,
+	// installed building keys in their common/buildings declaration order, and their labels.
+	uint32_t capital_name = 0, trade_node = 0;
+	unsigned center_of_trade = 0;
+	bool parliament = false, coastal = false;
+	std::vector<std::string> buildings;
+	std::vector<uint32_t> building_names;
 };
 
 struct preview_catalog {

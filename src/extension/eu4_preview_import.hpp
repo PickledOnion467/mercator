@@ -78,7 +78,15 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	std::unordered_map<std::string_view, unsigned> tags;
 	tags.reserve(sdk.countries.size());
 	const auto names = read_province_names(files, count);
-	const auto ui_terms = frontend_ui ? read_preview_ui_terms(files, sdk) : std::unordered_map<std::string, std::wstring>{};
+	// Province-window facts outside the SDK scenario: dated history extras and trade-node membership.
+	const auto building_keys = frontend_ui ? read_preview_building_keys(files) : std::vector<std::string>{};
+	const auto province_records = frontend_ui ? read_preview_province_records(files, sdk, building_keys) :
+		std::vector<preview_province_record>{};
+	const auto trade_network = frontend_ui ? mercator::eu4::load_trade(files, unsigned(count - 1)) : mercator::eu4::TradeNetwork{};
+	std::vector<std::string> extra_terms;
+	for(auto const& key : building_keys) extra_terms.push_back("building_" + key);
+	for(auto const& node : trade_network.nodes) extra_terms.push_back(node.name);
+	const auto ui_terms = frontend_ui ? read_preview_ui_terms(files, sdk, extra_terms) : std::unordered_map<std::string, std::wstring>{};
 	const auto term = [&](std::string const& key, bool government = false) {
 		auto found = ui_terms.find(key);
 		if(government && (found == ui_terms.end() || found->second.empty()))
@@ -201,7 +209,20 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				profile.goods_icon = preview_icon_lookup(goods_order, source.trade_goods, 1);
 				profile.cores = named_countries(source.cores);
 				profile.claims = named_countries(source.claims);
-				catalog.province_profiles.push_back(profile);
+				if(id < province_records.size()) {
+					auto const& record = province_records[id];
+					profile.capital_name = intern_province_label(wide(record.capital));
+					profile.center_of_trade = record.center_of_trade;
+					profile.parliament = record.parliament;
+					profile.buildings = record.buildings;
+					for(auto const& key : record.buildings)
+						profile.building_names.push_back(intern_province_label(term("building_" + key)));
+				}
+				if(id < trade_network.province_node.size() && trade_network.province_node[id] < trade_network.nodes.size())
+					profile.trade_node = intern_province_label(term(trade_network.nodes[trade_network.province_node[id]].name));
+				profile.coastal = !is_water && std::any_of(map.geometry.begin(uint16_t(id)), map.geometry.end(uint16_t(id)),
+					[&](auto const& edge) { return map.provinces[edge.to].sea; });
+				catalog.province_profiles.push_back(std::move(profile));
 			}
 			const auto color = geo.lake ? rgb(105,153,180) : geo.sea ? ocean :
 				geo.wasteland ? rgb(105,104,100) : owner ? state.world.nation_get_color(countries[owner]) : rgb(190,184,167);

@@ -18,11 +18,16 @@ struct preview_widget {
 	// Mercator extensions shared by every external layout.
 	float subtree_scale = 1.f;           // mercator_scale: scales a widget and its descendants
 	bool fit_parent = false;             // mercator_fit: shrink the subtree to stay inside its parent
+	int fit_margin_x = 0, fit_margin_y = 0; // mercator_fit_margin: parent space the fitted subtree leaves free
 	ui::layout_rect source{};            // mercator_source/_size: draw only this texel rectangle of the sprite
 	int padding_x = 0, padding_y = 0;    // mercator_padding: text inset inside the widget
 	std::optional<uint32_t> color;       // mercator_color: "R G B" text ink, 0x00BBGGRR
 	bool shadow = false;                 // mercator_shadow: soft drop shadow behind text
 	int text_size = 0;                   // mercator_text_size: fallback-face pixel height in layout units
+	std::string sprite_binding;          // mercator_sprite_binding: binding whose value names the sprite to draw
+	std::optional<uint32_t> fill;        // mercator_fill: "R G B [A]" panel fill, 0x00BBGGRR
+	uint8_t fill_alpha = 255;            //   its opacity; translucent fills keep the map visible beneath
+	int min_viewport_x = 0, min_viewport_y = 0; // mercator_min_viewport: hidden on smaller viewports (layout units)
 	ui::orientation anchor = ui::orientation::upper_left;
 	ui::alignment alignment = ui::alignment::left;
 	preview_widget_kind kind{};

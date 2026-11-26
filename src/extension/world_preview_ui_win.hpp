@@ -1,11 +1,13 @@
 #pragma once
 #include "../gui/gui_bitmap_font.hpp"
 #include "../gui/gui_text_bindings.hpp"
+#include <functional>
 #include <map>
+#include <unordered_set>
 
 namespace extension {
 
-enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip };
+enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -51,9 +53,28 @@ class preview_world_interface {
 		}
 		canvas(canvas const&) = delete;
 		canvas& operator=(canvas const&) = delete;
+		// The overlay is composited premultiplied (ONE, ONE_MINUS_SRC_ALPHA). GDI leaves alpha at
+		// zero, which would add the fill colour onto the map, so transparent surfaces blend here.
 		void fill(RECT rect, COLORREF color) const {
+			if(transparent) {
+				tint(rect, color, 255);
+				return;
+			}
 			SetDCBrushColor(dc, color);
 			FillRect(dc, &rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+		}
+		// Source-over blend of a flat colour at `alpha`, keeping the surface premultiplied.
+		void tint(RECT rect, COLORREF color, unsigned alpha) const {
+			if(!pixels || !alpha) return;
+			GdiFlush();
+			const unsigned bgr[3]{GetBValue(color), GetGValue(color), GetRValue(color)};
+			for(int y = std::max(0L, rect.top); y < std::min(long(height), rect.bottom); ++y)
+				for(int x = std::max(0L, rect.left); x < std::min(long(width), rect.right); ++x) {
+					auto* out = pixels + 4 * (size_t(y) * width + x);
+					for(int c = 0; c < 3; ++c)
+						out[c] = static_cast<unsigned char>((bgr[c] * alpha + out[c] * (255 - alpha) + 127) / 255);
+					out[3] = transparent ? static_cast<unsigned char>(alpha + (out[3] * (255 - alpha) + 127) / 255) : 255;
+				}
 		}
 		void contain(image const& source, RECT rect, unsigned opacity, unsigned frame = 0) const {
 			if(source.rgba.empty()) return;
@@ -185,6 +206,16 @@ class preview_world_interface {
 		const auto found = authored_images.find(name);
 		return found == authored_images.end() ? nullptr : &found->second;
 	}
+	// Sprites named by data (mercator_sprite_binding) load on first use; misses are remembered.
+	std::function<void(std::string const&)> load_named_sprite;
+	std::unordered_set<std::string> unavailable_sprites;
+	image const* named_artwork(std::string const& name) {
+		if(name.empty() || unavailable_sprites.contains(name)) return nullptr;
+		if(!authored_images.contains(name) && load_named_sprite) load_named_sprite(name);
+		if(const auto* art = artwork(name)) return art;
+		unavailable_sprites.insert(name);
+		return nullptr;
+	}
 	std::unordered_map<unsigned, image> flag_cache;
 	image const* country_flag(preview_catalog const& catalog, unsigned id) {
 		if(!id || id >= catalog.countries.size()) return nullptr;
@@ -209,8 +240,9 @@ class preview_world_interface {
 	static bool wrapping_style(std::string_view style) { return style == "body" || style == "paper_body"; }
 	void paint_backdrop(canvas const& out, image const* art, RECT bounds, RECT clip, COLORREF base,
 			float zoom, unsigned frame = 0, unsigned opacity = 255) const {
-		out.fill(clip, base);
-		if(art) out.blit(*art, bounds, opacity, &clip, frame, zoom);
+		// Authored art keeps its own alpha; the flat base only stands in when the art is missing.
+		if(art && !art->rgba.empty()) out.blit(*art, bounds, opacity, &clip, frame, zoom);
+		else out.fill(clip, base);
 	}
 	void paint_shield(canvas const& out, image const& flag_image, RECT bounds, preview_ui_rect clip) const {
 		const auto frame_clip = native_rect(intersect(logical_rect(bounds), clip));
@@ -315,6 +347,7 @@ class preview_world_interface {
 			const bool medallion = node.style == "medallion";
 			const bool paper = node.style == "parchment";
 			auto text_rect = native_rect(placement.bounds);
+			if(node.fill) out.tint(clipped, COLORREF(*node.fill), node.fill_alpha);
 			if(paper || backdrop || node.style == "card" || node.style == "surface" || button_surface || medallion) {
 				const auto base = paper ? RGB(220, 190, 143) :
 					highlighted || style.selected ? RGB(72, 53, 34) : RGB(37, 31, 26);
@@ -323,9 +356,22 @@ class preview_world_interface {
 			}
 			// A floating window consumes input like a surface but keeps the alpha of its art,
 			// so ornaments such as ribbons and tabs can extend past a rectangular frame.
-			if(document == campaign_layout && (node.style == "surface" || node.style == "floating")) {
+			if(document == campaign_layout && node.style == "surface") {
 				campaign_surfaces.push_back(clipped);
-				if(node.style == "surface") campaign_opaque.push_back(clipped);
+				campaign_opaque.push_back(clipped);
+			} else if(document == campaign_layout && node.style == "floating") {
+				// Consumes input only where visible children are, so hidden optional panes
+				// (mercator_when, mercator_min_viewport) leave the map beneath them reachable.
+				preview_ui_rect content{};
+				for(uint32_t child = i + 1; child < node.subtree_end; child = widgets[child].subtree_end) {
+					auto const& item = items[child - root];
+					if(!item.visible) continue;
+					const auto part = intersect(item.bounds, visible);
+					if(part.empty()) continue;
+					content = content.empty() ? part : preview_ui_rect{std::min(content.left, part.left), std::min(content.top, part.top),
+						std::max(content.right, part.right), std::max(content.bottom, part.bottom)};
+				}
+				if(!content.empty()) campaign_surfaces.push_back(native_rect(content));
 			}
 			if(rendered && !rendered->rgba.empty()) {
 				const unsigned opacity = !style.enabled ? 108u : down ? 165u : highlighted || style.selected ? 255u : clickable ? 226u : 255u;
@@ -809,6 +855,34 @@ class preview_world_interface {
 			if(site != catalog.sites.end()) fort_value = site->level;
 			if(fort_value) fort_level = std::to_wstring(fort_value);
 		}
+		// History-backed province details. Sprite bindings carry installed sprite names.
+		constexpr size_t building_slots = 12;
+		static constexpr std::array<std::string_view, building_slots> building_sprite_keys{
+			"province_building_1", "province_building_2", "province_building_3", "province_building_4",
+			"province_building_5", "province_building_6", "province_building_7", "province_building_8",
+			"province_building_9", "province_building_10", "province_building_11", "province_building_12"};
+		static constexpr std::array<std::string_view, building_slots> building_name_keys{
+			"province_building_1_name", "province_building_2_name", "province_building_3_name", "province_building_4_name",
+			"province_building_5_name", "province_building_6_name", "province_building_7_name", "province_building_8_name",
+			"province_building_9_name", "province_building_10_name", "province_building_11_name", "province_building_12_name"};
+		std::array<std::wstring, building_slots> building_sprites, building_labels;
+		std::wstring fort_sprite, trade_center_sprite, trade_center_level, trade_center_name;
+		if(province_land) {
+			size_t slot = 0;
+			for(size_t i = 0; i < profile.buildings.size(); ++i) {
+				auto const& key = profile.buildings[i];
+				if(key.starts_with("fort_")) fort_sprite = simple_fs::utf8_to_native("GFX_" + key);
+				if(slot < building_slots) {
+					building_sprites[slot] = simple_fs::utf8_to_native("GFX_" + key);
+					building_labels[slot++] = i < profile.building_names.size() ? label(profile.building_names[i]) : std::wstring{};
+				}
+			}
+			if(profile.center_of_trade) {
+				trade_center_level = std::to_wstring(profile.center_of_trade);
+				trade_center_sprite = std::wstring(L"GFX_center_of_trade_") + (profile.coastal ? L"coastal_" : L"inland_") + trade_center_level;
+				trade_center_name = L"Center of Trade (level " + trade_center_level + L")";
+			}
+		}
 		if(province_panel) {
 			owner_name = owner ? catalog.countries.at(owner).name : profile.kind == preview_province_kind::land ? L"Unowned" : L"";
 			if(occupied) controller_name = catalog.countries.at(controller).name;
@@ -882,7 +956,14 @@ class preview_world_interface {
 			history = std::to_wstring(entry.owned) + L" provinces · " + std::to_wstring(entry.total_development) +
 				L" development\r\n" + entry.profile;
 		}
-		const std::array values{
+		std::vector<std::pair<std::string_view, std::wstring_view>> values{
+			std::pair<std::string_view, std::wstring_view>{"province_capital_name", province_land ? label(profile.capital_name) : std::wstring_view{}},
+			std::pair<std::string_view, std::wstring_view>{"province_trade_node", province_land ? label(profile.trade_node) : std::wstring_view{}},
+			std::pair<std::string_view, std::wstring_view>{"province_center_of_trade", trade_center_sprite},
+			std::pair<std::string_view, std::wstring_view>{"province_center_of_trade_level", trade_center_level},
+			std::pair<std::string_view, std::wstring_view>{"province_center_of_trade_name", trade_center_name},
+			std::pair<std::string_view, std::wstring_view>{"province_fort_sprite", fort_value ? std::wstring_view(fort_sprite) : std::wstring_view{}},
+			std::pair<std::string_view, std::wstring_view>{"province_parliament", province_land && profile.parliament ? L"Seat in Parliament" : L""},
 			std::pair<std::string_view, std::wstring_view>{"country_name", entry.name},
 			std::pair<std::string_view, std::wstring_view>{"player_name", catalog.countries.at(country).name},
 			std::pair<std::string_view, std::wstring_view>{"province_id", province_id},
@@ -916,11 +997,27 @@ class preview_world_interface {
 			std::pair<std::string_view, std::wstring_view>{"inspector_history", history},
 			std::pair<std::string_view, std::wstring_view>{"inspector_toggle", management ? L"Return to inspector" : province_panel ? L"Country information" : L"Province information"},
 			std::pair<std::string_view, std::wstring_view>{"terrain_toggle", terrain ? L"Political map" : L"Terrain map"}};
+		for(size_t i = 0; i < building_slots; ++i) {
+			values.emplace_back(building_sprite_keys[i], building_sprites[i]);
+			values.emplace_back(building_name_keys[i], building_labels[i]);
+		}
+		const auto bound = [&](std::string_view key) -> std::optional<std::wstring_view> {
+			const auto found = std::ranges::find_if(values, [&](auto const& member) { return member.first == key; });
+			if(found == values.end()) return std::nullopt;
+			return found->second;
+		};
 		const auto present = [&](authored_control const& control) {
 			const auto& node = campaign_layout->widgets[control.widget];
 			const auto value = std::ranges::find_if(values, [&](auto const& member) { return member.first == node.binding; });
 			auto visual = authored_presentation{};
 			visual.text = value != values.end() ? value->second : std::wstring_view(campaign_labels[control.widget - campaign_root]);
+			// Data-named sprite: hidden when the binding is empty or names no installed sprite.
+			bool sprite_bound = true;
+			if(!node.sprite_binding.empty()) {
+				const auto name = bound(node.sprite_binding);
+				visual.replacement = name && !name->empty() ? named_artwork(simple_fs::native_to_utf8(*name)) : nullptr;
+				sprite_bound = visual.replacement != nullptr;
+			}
 						if(node.binding == "country_flag" && !province_panel && panel_flag) visual.replacement = panel_flag;
 			if(node.binding == "inspector_flag") visual.replacement = panel_flag;
 			if(node.binding == "player_flag" && !flag.rgba.empty()) visual.replacement = &flag;
@@ -964,6 +1061,18 @@ class preview_world_interface {
 				(node.condition == "province_goods_icon_available" && atlas_frame(province_land ? profile.goods_icon : 0u)) ||
 				(node.condition == "province_owner_flag_available" && country_flag(catalog, owner)) ||
 				(node.condition == "province_controller_flag_available" && country_flag(catalog, occupied ? controller : 0u));
+			// Any other condition names a binding: the widget shows while that binding has a value.
+			if(!visual.visible && !node.condition.empty()) {
+				const auto named = bound(node.condition);
+				visual.visible = named && !named->empty();
+			}
+			visual.visible = visual.visible && sprite_bound && !collapsed_widgets.contains(control.widget);
+			// "collapsed:NAME" shows a widget (such as a reopen tab) while NAME is collapsed.
+			if(node.condition.starts_with("collapsed:"))
+				visual.visible = sprite_bound && collapsed_widgets.contains(campaign_layout->find(campaign_root, node.condition.substr(10)));
+			// Responsive subtrees: viewport extent in layout units at the current DPI.
+			if(node.min_viewport_x && out.width * 96 < node.min_viewport_x * int(layout_dpi)) visual.visible = false;
+			if(node.min_viewport_y && out.height * 96 < node.min_viewport_y * int(layout_dpi)) visual.visible = false;
 			if(node.binding == "province_religion_icon" || node.binding == "province_goods_icon") visual.visible = visual.visible && visual.frame;
 			return visual;
 		};
@@ -1184,6 +1293,7 @@ public:
 			return catalog.countries[lhs].label < catalog.countries[rhs].label;
 		});
 		installed_date_font = date_font.load(catalog, catalog.ui_date_font, load_dds);
+		load_named_sprite = [this, &catalog, load_dds](std::string const& name) { load_authored_image(catalog, name, load_dds); };
 		campaign_button = load_image(catalog.ui_campaign_button, load_dds);
 		development_icon = load_image({catalog.development_sprite}, load_dds);
 		shield_frame = load_image({catalog.asset("gfx/interface/shield_frame.dds")}, load_dds);
@@ -1224,7 +1334,10 @@ public:
 				for(uint32_t i = campaign_root + 1; i < campaign_layout->widgets[campaign_root].subtree_end; ++i) {
 					const auto& node = campaign_layout->widgets[i];
 					const auto action = std::ranges::find(actions, node.action, &std::pair<char const*, preview_ui_action>::first);
-					if(node.action == "open_page") {
+					if(node.action == "toggle") {
+						// Collapses or restores the named widget's subtree (e.g. an optional side pane).
+						campaign_controls.emplace_back(i, preview_ui_action::toggle, campaign_layout->find(campaign_root, node.argument));
+					} else if(node.action == "open_page") {
 						const auto found_page = std::ranges::find(page_names, node.argument);
 						campaign_controls.emplace_back(i, found_page == page_names.end() ? preview_ui_action::none : preview_ui_action::management,
 							unsigned(found_page - page_names.begin()));
@@ -1326,6 +1439,15 @@ void main() {
 	}
 	bool showing_tooltip() const { return tooltip; }
 	bool province_open() const { return campaign_country && inspect_province && management_page == preview_management_page::inspector; }
+	// Widgets collapsed by a `toggle` action stay hidden, with their subtree, until toggled again.
+	std::unordered_set<unsigned> collapsed_widgets;
+	void toggle_widget(unsigned widget) {
+		if(!widget) return;
+		if(!collapsed_widgets.erase(widget)) collapsed_widgets.insert(widget);
+		hover({});
+		invalidate();
+	}
+	bool widget_collapsed(unsigned widget) const { return collapsed_widgets.contains(widget); }
 	void close_province() {
 		inspect_province = false;
 		campaign_scroll.clear();

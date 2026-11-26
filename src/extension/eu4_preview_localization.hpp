@@ -4,8 +4,9 @@
 namespace extension {
 
 inline std::unordered_map<std::string, std::wstring> read_preview_ui_terms(mercator::eu4::DataFiles const& files,
-		mercator::eu4::Scenario const& scenario) {
+		mercator::eu4::Scenario const& scenario, std::vector<std::string> const& extra_keys = {}) {
 	std::unordered_map<std::string, std::wstring> names;
+	for(auto const& key : extra_keys) if(!key.empty()) names.try_emplace(key);
 	for(auto const& country : scenario.countries) {
 		for(auto const* key : {&country.government, &country.technology_group, &country.culture, &country.religion})
 			if(!key->empty()) names.try_emplace(*key);

@@ -1,0 +1,132 @@
+#pragma once
+#include "mercator/eu4/data_files.hpp"
+#include "mercator/eu4/scenario.hpp"
+#include "mercator/eu4/script.hpp"
+#include <algorithm>
+#include <charconv>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
+
+// Dated province history the pinned SDK leaves unevaluated (forts, buildings, capital city,
+// centres of trade, parliament seats), replayed to the scenario start date.
+namespace extension {
+// Calls `assign(node)` for every scalar assignment in effect at `date`: undated ones
+// first, then dated blocks up to and including `date` in chronological order.
+template<class Assign>
+void replay_province_history(mercator::eu4::script::Document const& document, uint32_t date, Assign assign) {
+	if(document.nodes.empty()) return;
+	const auto apply = [&](uint32_t parent) {
+		for(auto key = document.nodes[parent].first_child; key; key = document.nodes[key].next_sibling)
+			if(!document.nodes[key].block) assign(document.nodes[key]);
+	};
+	apply(0);
+	std::vector<std::pair<uint32_t, uint32_t>> dated;
+	for(auto child = document.nodes[0].first_child; child; child = document.nodes[child].next_sibling) {
+		const auto& node = document.nodes[child];
+		const auto when = mercator::eu4::script::date_key(node.key);
+		if(node.block && when && when <= date) dated.emplace_back(when, child);
+	}
+	std::stable_sort(dated.begin(), dated.end(), [](auto const& a, auto const& b) { return a.first < b.first; });
+	for(const auto& event : dated) apply(event.second);
+}
+
+inline unsigned historical_fort_level(mercator::eu4::script::Document const& document, uint32_t date) {
+	constexpr std::array<std::string_view, 4> names{"fort_15th", "fort_16th", "fort_17th", "fort_18th"};
+	std::array<bool, names.size()> active{};
+	replay_province_history(document, date, [&](mercator::eu4::script::Node const& node) {
+		const auto match = std::find(names.begin(), names.end(), node.key);
+		if(match != names.end() && (node.value == "yes" || node.value == "no"))
+			active[size_t(match - names.begin())] = node.value == "yes";
+	});
+	for(auto level = unsigned(active.size()); level; --level)
+		if(active[level - 1]) return level;
+	return 0;
+}
+
+// Province facts the pinned SDK leaves in `unhandled_history_keys`.
+struct preview_province_record {
+	std::string capital;
+	std::vector<std::string> buildings; // in `building_keys` order
+	unsigned center_of_trade = 0;
+	bool parliament = false;
+};
+
+inline preview_province_record historical_province_record(mercator::eu4::script::Document const& document, uint32_t date,
+		std::vector<std::string> const& building_keys) {
+	preview_province_record record;
+	std::vector<bool> built(building_keys.size());
+	replay_province_history(document, date, [&](mercator::eu4::script::Node const& node) {
+		const bool yes = node.value == "yes", no = node.value == "no";
+		if(node.key == "capital") {
+			std::string_view name = node.value;
+			if(name.size() >= 2 && name.front() == '"' && name.back() == '"') name = name.substr(1, name.size() - 2);
+			record.capital = name;
+		} else if(node.key == "center_of_trade") {
+			unsigned level = 0;
+			const auto parsed = std::from_chars(node.value.data(), node.value.data() + node.value.size(), level);
+			if(parsed.ec == std::errc{} && level <= 3) record.center_of_trade = level;
+		} else if(node.key == "seat_in_parliament" && (yes || no)) {
+			record.parliament = yes;
+		} else if(yes || no) {
+			const auto match = std::ranges::find(building_keys, node.key);
+			if(match != building_keys.end()) built[size_t(match - building_keys.begin())] = yes;
+		}
+	});
+	for(size_t i = 0; i < built.size(); ++i)
+		if(built[i]) record.buildings.push_back(building_keys[i]);
+	return record;
+}
+
+// Top-level definitions of common/buildings in load order.
+inline std::vector<std::string> read_preview_building_keys(mercator::eu4::DataFiles const& files) {
+	std::vector<std::string> keys;
+	for(auto const& entry : files.list("common/buildings", ".txt")) {
+		const auto path = files.resolve(entry);
+		std::ifstream stream(path, std::ios::binary);
+		if(!stream) continue;
+		const std::string source(std::istreambuf_iterator<char>{stream}, {});
+		const auto document = mercator::eu4::script::parse(source, mercator::eu4::display_path(path));
+		if(document.nodes.empty()) continue;
+		for(auto child = document.nodes[0].first_child; child; child = document.nodes[child].next_sibling) {
+			auto const& node = document.nodes[child];
+			if(node.block && !node.key.empty() && std::ranges::find(keys, node.key) == keys.end()) keys.push_back(node.key);
+		}
+	}
+	return keys;
+}
+
+inline std::vector<std::filesystem::path> preview_province_history_paths(mercator::eu4::DataFiles const& files, size_t count) {
+	std::vector<std::filesystem::path> history(count);
+	for(auto const& path : files.list("history/provinces", ".txt")) {
+		const auto filename = path.filename().native();
+		const auto prefix_end = filename.find_first_not_of(L"0123456789");
+		if(prefix_end == 0 || prefix_end == filename.npos || (filename[prefix_end] != L' ' && filename[prefix_end] != L'-'))
+			continue;
+		unsigned id = 0;
+		for(size_t i = 0; i < prefix_end && id < history.size(); ++i)
+			id = id * 10 + unsigned(filename[i] - L'0');
+		if(id < history.size()) history[id] = path;
+	}
+	return history;
+}
+
+inline std::vector<preview_province_record> read_preview_province_records(mercator::eu4::DataFiles const& files,
+		mercator::eu4::Scenario const& sdk, std::vector<std::string> const& building_keys) {
+	std::vector<preview_province_record> records(sdk.map.provinces.size());
+	const auto history = preview_province_history_paths(files, records.size());
+	for(size_t id = 1; id < records.size(); ++id) {
+		if(history[id].empty() || id >= sdk.provinces.size() || sdk.provinces[id].unhandled_history_keys.empty()) continue;
+		const auto path = files.resolve(history[id]);
+		std::ifstream stream(path, std::ios::binary);
+		if(!stream) continue;
+		const std::string source(std::istreambuf_iterator<char>{stream}, {});
+		records[id] = historical_province_record(mercator::eu4::script::parse(source, mercator::eu4::display_path(path)),
+			sdk.date, building_keys);
+	}
+	return records;
+}
+
+}
