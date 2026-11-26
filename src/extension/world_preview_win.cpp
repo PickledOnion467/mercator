@@ -2845,6 +2845,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				require(std::ranges::any_of(french.subjects, [&](auto const& subject) {
 					return subject.first == orleans && subject.second == L"Appanage";
 				}), "French subjects lost the Orleans appanage from history/diplomacy");
+				require(!french.reforms.empty() && french.reforms[0].name == L"French Feudalism" &&
+					french.reforms[0].icon == L"government_reform_feudal_france_reform" && french.accepted_cultures.size() >= 3 &&
+					french.accepted_cultures[0].development > 0, "French reforms or accepted cultures not read from the country history");
 				require(french.merchants == 2 && std::abs(french.trade_efficiency_bonus) < 1e-9,
 					"French merchants or trade efficiency not derived from base_values");
 				constexpr std::array management_pages{preview_management_page::government, preview_management_page::diplomacy,

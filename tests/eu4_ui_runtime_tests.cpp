@@ -241,6 +241,13 @@ int main(int argc, char** argv) {
 				preview_modifier_value_text("development_cost", -0.05) == "-5%" &&
 				preview_modifier_value_text("yearly_corruption", -0.05) == "-0.05", "Modifier values formatted incorrectly");
 			expect(preview_modifier_name_keys("global_unrest")[0] == "MODIFIER_GLOBAL_UNREST", "Modifier name key order changed");
+			const auto country_history = historical_country_record(mercator::eu4::script::parse(
+				"government = monarchy add_government_reform = feudalism_reform add_accepted_culture = gascon "
+				"1400.1.1 = { add_accepted_culture = occitain } 1450.1.1 = { remove_accepted_culture = gascon } "
+				"1500.1.1 = { government = republic add_government_reform = merchants_reform }", "country"), 14441111);
+			expect(country_history.reforms == std::vector<std::string>{"feudalism_reform"} &&
+				country_history.accepted_cultures == std::vector<std::string>{"gascon", "occitain"},
+				"Country history reforms or accepted cultures replayed incorrectly");
 			std::vector<preview_subject_relation> subjects;
 			read_preview_subject_relations(mercator::eu4::script::parse(
 				"dependency = { subject_type = appanage first = FRA second = ORL start_date = 1444.1.1 end_date = 1532.8.3 } "
@@ -305,6 +312,8 @@ int main(int argc, char** argv) {
 			preview_start_context frank{"FRA", &with_domination};
 			frank.facts = {{"culture_group", "french"}, {"primary_culture", "cosmopolitan_french"}};
 			frank.capital = {{"continent", "europe"}, {"region", "france_region"}, {"superregion", "europe_superregion"}};
+			const std::vector<std::string> frank_reforms{"feudal_france_reform"};
+			frank.reforms = &frank_reforms;
 			const auto picked = preview_select_missions(regional, frank);
 			expect(picked[0].size() == 1 && picked[1].empty() && picked[2].empty(),
 				"Country facts, capital scope or unknown conditions evaluated incorrectly");

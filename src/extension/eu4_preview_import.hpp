@@ -111,6 +111,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	std::vector<preview_mission_series> mission_series;
 	std::vector<preview_subject_relation> subject_relations;
 	std::unordered_map<std::string, std::string> culture_groups;
+	std::unordered_map<std::string, preview_government_reform> government_reforms;
+	std::unordered_map<std::string, std::filesystem::path> country_history_paths; // tag -> history/countries file
 	std::vector<std::string> installed_dlcs; // `name` of every dlc/*/*.dlc (has_dlc)
 	static constexpr std::array<char const*, 3> technology_trees{"adm", "dip", "mil"};
 	if(frontend_ui) {
@@ -136,10 +138,21 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			read_preview_religions(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), religions);
 		}
 		for(auto const& [key, religion] : religions) extra_terms.push_back(religion.group);
+		for(auto const& entry : files.list("common/government_reforms", ".txt")) {
+			const auto path = files.resolve(entry);
+			read_preview_government_reforms(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)),
+				government_reforms);
+		}
+		for(auto const& [key, reform] : government_reforms) extra_terms.push_back(key);
+		for(auto const& entry : files.list("history/countries", ".txt")) {
+			const auto stem = entry.stem().string();
+			if(stem.size() >= 3) country_history_paths.try_emplace(stem.substr(0, 3), files.resolve(entry));
+		}
 		for(auto const& entry : files.list("common/cultures", ".txt")) {
 			const auto path = files.resolve(entry);
 			read_preview_culture_groups(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), culture_groups);
 		}
+		for(auto const& [culture, group] : culture_groups) extra_terms.push_back(culture);
 		for(auto const& entry : files.list("history/diplomacy", ".txt")) {
 			const auto path = files.resolve(entry);
 			read_preview_subject_relations(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)),
@@ -475,8 +488,27 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			}
 			std::unordered_map<std::string_view, std::pair<unsigned, unsigned>> mission_places; // key -> (row, slot)
 			std::vector<std::pair<preview_mission const*, unsigned>> placed_missions;
+			// Starting reforms and accepted cultures from the dated country history.
+			std::vector<std::string> start_reforms;
+			bool reforms_known = false;
+			if(const auto history = country_history_paths.find(definition.tag); history != country_history_paths.end()) {
+				const auto record = historical_country_record(
+					mercator::eu4::script::parse(read_pdx_asset(history->second), mercator::eu4::display_path(history->second)), uint32_t(sdk.date));
+				start_reforms = record.reforms;
+				reforms_known = true;
+				for(auto const& key : record.reforms) {
+					const auto reform = government_reforms.find(key);
+					entry.reforms.push_back({term(key), reform == government_reforms.end() ? std::wstring{} : effect_text(reform->second.modifiers),
+						reform == government_reforms.end() || reform->second.icon.empty() ? std::wstring{} :
+							simple_fs::utf8_to_native("government_reform_" + reform->second.icon)}); // governmentreformicons.gfx sprite;
+				}
+				entry.accepted_cultures.push_back({term(definition.culture)});
+				for(auto const& key : record.accepted_cultures)
+					if(key != definition.culture) entry.accepted_cultures.push_back({term(key)});
+			}
 			// What the start date settles about this country, for mission potentials.
 			preview_start_context start{definition.tag, &installed_dlcs};
+			if(reforms_known) start.reforms = &start_reforms;
 			start.facts = {{"primary_culture", definition.culture}, {"religion", definition.religion},
 				{"technology_group", definition.technology_group}, {"government", definition.government}};
 			if(const auto group = culture_groups.find(definition.culture); group != culture_groups.end())
@@ -539,6 +571,23 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		}
 	}
 	if(frontend_ui) {
+		// Development by culture: accepted (primary first) and the other cultures of the nation's provinces.
+		for(size_t id = 1; id < catalog.owners.size() && id < catalog.province_profiles.size(); ++id) {
+			auto const& profile = catalog.province_profiles[id];
+			if(!catalog.owners[id] || profile.kind != preview_province_kind::land || !profile.culture) continue;
+			auto& country = catalog.countries[catalog.owners[id]];
+			auto const& culture = catalog.province_labels.at(profile.culture);
+			auto accepted = std::ranges::find(country.accepted_cultures, culture, &preview_country::culture_share::name);
+			auto* share = accepted != country.accepted_cultures.end() ? &*accepted : nullptr;
+			if(!share) {
+				auto other = std::ranges::find(country.other_cultures, culture, &preview_country::culture_share::name);
+				share = other != country.other_cultures.end() ? &*other : &country.other_cultures.emplace_back(preview_country::culture_share{culture});
+			}
+			share->development += profile.development[0] + profile.development[1] + profile.development[2];
+			++share->provinces;
+		}
+		for(auto& country : catalog.countries)
+			std::ranges::stable_sort(country.other_cultures, std::greater{}, &preview_country::culture_share::development);
 		// Subjects by overlord, as history/diplomacy records them for the start date.
 		std::unordered_map<std::string, unsigned> by_tag;
 		for(unsigned i = 1; i < catalog.countries.size(); ++i) by_tag.emplace(catalog.countries[i].tag, i);

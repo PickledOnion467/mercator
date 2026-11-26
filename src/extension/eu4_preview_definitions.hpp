@@ -308,6 +308,28 @@ inline void read_preview_religions(mercator::eu4::script::Document const& doc, s
 		}
 	}
 }
+// Government reforms (common/government_reforms): icon name and modifiers per reform.
+struct preview_government_reform {
+	std::string icon;
+	preview_modifier_list modifiers;
+};
+inline void read_preview_government_reforms(mercator::eu4::script::Document const& doc,
+		std::unordered_map<std::string, preview_government_reform>& reforms) {
+	if(doc.nodes.empty()) return;
+	for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
+		auto const& node = doc.nodes[top];
+		if(!node.block || node.key == "defaults_reform") continue;
+		preview_government_reform reform;
+		bool has_icon = false;
+		for(auto child = node.first_child; child; child = doc.nodes[child].next_sibling) {
+			auto const& field = doc.nodes[child];
+			if(!field.block && field.key == "icon") { reform.icon = field.value; has_icon = true; }
+			else if(field.block && field.key == "modifiers") reform.modifiers = preview_modifiers_of(doc, child);
+		}
+		if(has_icon) reforms.insert_or_assign(node.key, std::move(reform));
+	}
+}
+
 // Culture -> culture group (common/cultures: group blocks holding culture blocks; name lists are not cultures).
 inline void read_preview_culture_groups(mercator::eu4::script::Document const& doc, std::unordered_map<std::string, std::string>& groups) {
 	if(doc.nodes.empty()) return;
@@ -331,7 +353,7 @@ inline double preview_modifier_sum(preview_modifier_list const& modifiers, std::
 // A trigger reduced to what is known at a scenario start. Conditions Mercator cannot decide stay
 // `unknown`, so callers can refuse to guess.
 struct preview_start_condition {
-	enum class kind : uint8_t { all, any, none, tag, dlc, constant, fact, capital, unknown } type = kind::all;
+	enum class kind : uint8_t { all, any, none, tag, dlc, constant, fact, capital, reform, unknown } type = kind::all;
 	std::string value, key; // fact: key = value; capital: children tested against the capital's location
 	bool constant = false;
 	std::vector<preview_start_condition> children;
@@ -343,6 +365,7 @@ struct preview_start_context {
 	std::string_view tag;
 	std::vector<std::string> const* dlcs = nullptr;
 	std::unordered_map<std::string, std::string> facts, capital;
+	std::vector<std::string> const* reforms = nullptr; // starting government reforms (country history)
 };
 inline bool preview_is_country_fact(std::string_view key) {
 	return key == "primary_culture" || key == "culture_group" || key == "religion" || key == "religion_group" ||
@@ -384,6 +407,7 @@ inline preview_start_condition read_preview_start_condition(mercator::eu4::scrip
 		else if((node.key == "is_revolutionary" || node.key == "is_revolution_target") && (yes || node.value == "no"))
 			condition.children.push_back({kind::constant, {}, {}, !yes});
 		else if(preview_is_country_fact(node.key)) condition.children.push_back({kind::fact, node.value, node.key});
+		else if(node.key == "has_reform") condition.children.push_back({kind::reform, node.value});
 		else condition.children.push_back({kind::unknown, node.key});
 	}
 	return condition;
@@ -396,6 +420,9 @@ inline std::optional<bool> preview_evaluate_start_condition(preview_start_condit
 	case kind::dlc: return context.dlcs && std::ranges::find(*context.dlcs, condition.value) != context.dlcs->end();
 	case kind::constant: return condition.constant;
 	case kind::unknown: return std::nullopt;
+	case kind::reform:
+		if(!context.reforms) return std::nullopt;
+		return std::ranges::find(*context.reforms, condition.value) != context.reforms->end();
 	case kind::fact: {
 		auto const& facts = in_capital ? context.capital : context.facts;
 		const auto found = facts.find(condition.key);

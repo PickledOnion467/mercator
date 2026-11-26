@@ -1294,6 +1294,8 @@ class preview_world_interface {
 			if(list == "nations") return ledger_cache.size();
 			if(list == "subjects") return nation.subjects.size();
 			if(list == "trade_nodes") return trade_nodes.size();
+			if(list == "accepted_cultures") return nation.accepted_cultures.size();
+			if(list == "other_cultures") return nation.other_cultures.size();
 			if(const auto* items = record_list(list)) return items->size();
 			return 0;
 		};
@@ -1303,6 +1305,15 @@ class preview_world_interface {
 			return unsigned(row + 1);
 		};
 		repeat_field = [&catalog, country, subject, &record_list, &nation, &trade_nodes, home_node, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+			if(list == "accepted_cultures" || list == "other_cultures") {
+				auto const& shares = list == "accepted_cultures" ? nation.accepted_cultures : nation.other_cultures;
+				if(row >= shares.size()) return {};
+				if(field == "row_name") return shares[row].name;
+				if(field == "row_development") return std::to_wstring(shares[row].development);
+				if(field == "row_provinces") return std::to_wstring(shares[row].provinces);
+				if(field == "row_primary") return list == "accepted_cultures" && row == 0 ? L"yes" : L"";
+				return {};
+			}
 			if(list == "trade_nodes") {
 				if(row >= trade_nodes.size()) return {};
 				if(field == "row_name") return catalog.province_labels.at(trade_nodes[row].first);
@@ -1589,6 +1600,14 @@ class preview_world_interface {
 		values.emplace_back("trade_home_node", home_node_name);
 		values.emplace_back("stability_overextension", overextension);
 		values.emplace_back("stability_uncored_provinces", uncored_count);
+		static constexpr std::array<std::string_view, 3> reform_name_keys{"reform_1_name", "reform_2_name", "reform_3_name"};
+		static constexpr std::array<std::string_view, 3> reform_effect_keys{"reform_1_effect", "reform_2_effect", "reform_3_effect"};
+		static constexpr std::array<std::string_view, 3> reform_icon_keys{"reform_1_icon", "reform_2_icon", "reform_3_icon"};
+		for(size_t i = 0; i < reform_name_keys.size() && i < nation.reforms.size(); ++i) {
+			values.emplace_back(reform_name_keys[i], nation.reforms[i].name);
+			values.emplace_back(reform_effect_keys[i], nation.reforms[i].effect);
+			values.emplace_back(reform_icon_keys[i], nation.reforms[i].icon);
+		}
 		values.emplace_back("court_ruler", court_ruler);
 		values.emplace_back("court_ruler_age", court_ruler_age);
 		values.emplace_back("court_heir", court_heir);

@@ -43,6 +43,12 @@ struct preview_country {
 	std::vector<std::pair<unsigned, std::wstring>> subjects;
 	// Trade page: merchants and non-technology trade efficiency/range (base_values + national traditions).
 	double merchants = 0, trade_efficiency_bonus = 0, trade_range_bonus = 0;
+	// Government page: starting reforms (name, effects, icon sprite) and cultures by acceptance, with the
+	// development and province count of the nation's provinces of each culture.
+	struct reform { std::wstring name, effect, icon; };
+	std::vector<reform> reforms;
+	struct culture_share { std::wstring name; int64_t development = 0; unsigned provinces = 0; };
+	std::vector<culture_share> accepted_cultures, other_cultures;
 	unsigned rank = 0, religion_icon = 0, technology_level = 0, forts = 0;
 	// National ideas (common/ideas): traditions and ambition as effect text, then the seven ideas.
 	std::wstring traditions, ambition;

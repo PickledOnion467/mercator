@@ -1062,64 +1062,76 @@ guiTypes = {
 					mercator_shadow = "yes"
 					mercator_tooltip = "Government type (country history). Reforms are not simulated."
 				}
-				instantTextBoxType = {
-					name = "government_ruler"
-					position = { x = 102 y = 160 }
-					size = { x = 300 y = 22 }
-					font = "vic_18"
-					mercator_binding = "nation_ruler"
-					mercator_tooltip = "Ruler: {nation_ruler}. Heir: {nation_heir}."
+				iconType = {
+					name = "government_reform_1_icon"
+					position = { x = 54 y = 162 }
+					size = { x = 28 y = 28 }
+					mercator_sprite_binding = "reform_1_icon"
+					mercator_style = "contain"
+					mercator_when = "reform_1_icon"
+					mercator_tooltip = "Government reform: {reform_1_name}\n{reform_1_effect}\n(country history at the start date)"
 				}
 				iconType = {
-					name = "government_skill_icon_0"
-					position = { x = 82 y = 184 }
-					spriteType = "GFX_icon_powers_administrative"
-					mercator_tooltip = "Administrative skill of the ruler: {nation_ruler_adm}"
-				}
-				instantTextBoxType = {
-					name = "government_skill_0"
-					position = { x = 108 y = 188 }
-					size = { x = 26 y = 20 }
-					font = "vic_18"
-					mercator_binding = "nation_ruler_adm"
-					mercator_color = "142 201 96"
+					name = "government_reform_2_icon"
+					position = { x = 136 y = 162 }
+					size = { x = 28 y = 28 }
+					mercator_sprite_binding = "reform_2_icon"
+					mercator_style = "contain"
+					mercator_when = "reform_2_icon"
+					mercator_tooltip = "Government reform: {reform_2_name}\n{reform_2_effect}\n(country history at the start date)"
 				}
 				iconType = {
-					name = "government_skill_icon_1"
-					position = { x = 132 y = 184 }
-					spriteType = "GFX_icon_powers_diplomatic"
-					mercator_tooltip = "Diplomatic skill of the ruler: {nation_ruler_dip}"
+					name = "government_reform_3_icon"
+					position = { x = 217 y = 162 }
+					size = { x = 28 y = 28 }
+					mercator_sprite_binding = "reform_3_icon"
+					mercator_style = "contain"
+					mercator_when = "reform_3_icon"
+					mercator_tooltip = "Government reform: {reform_3_name}\n{reform_3_effect}\n(country history at the start date)"
 				}
 				instantTextBoxType = {
-					name = "government_skill_1"
-					position = { x = 158 y = 188 }
-					size = { x = 26 y = 20 }
+					name = "government_reform_name"
+					position = { x = 86 y = 169 }
+					size = { x = 220 y = 20 }
 					font = "vic_18"
-					mercator_binding = "nation_ruler_dip"
-					mercator_color = "142 201 96"
-				}
-				iconType = {
-					name = "government_skill_icon_2"
-					position = { x = 182 y = 184 }
-					spriteType = "GFX_icon_powers_military"
-					mercator_tooltip = "Military skill of the ruler: {nation_ruler_mil}"
-				}
-				instantTextBoxType = {
-					name = "government_skill_2"
-					position = { x = 208 y = 188 }
-					size = { x = 26 y = 20 }
-					font = "vic_18"
-					mercator_binding = "nation_ruler_mil"
-					mercator_color = "142 201 96"
-				}
-				instantTextBoxType = {
-					name = "government_heir"
-					position = { x = 260 y = 188 }
-					size = { x = 280 y = 20 }
-					font = "vic_18"
-					mercator_binding = "nation_heir"
+					mercator_binding = "reform_1_name"
 					mercator_color = "237 207 146"
-					mercator_tooltip = "Heir: {nation_heir}"
+					mercator_when = "reform_1_name&!reform_2_name"
+					mercator_tooltip = "{reform_1_name}\n{reform_1_effect}"
+				}
+				iconType = {
+					name = "government_absolutism_icon"
+					position = { x = 301 y = 170 }
+					spriteType = "GFX_icon_absolutism"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Absolutism: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "government_absolutism"
+					position = { x = 327 y = 170 }
+					size = { x = 40 y = 20 }
+					font = "vic_18"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Absolutism: not simulated yet."
+				}
+				iconType = {
+					name = "government_max_absolutism_icon"
+					position = { x = 301 y = 202 }
+					spriteType = "GFX_icon_max_absolutism"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Maximum absolutism: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "government_max_absolutism"
+					position = { x = 327 y = 202 }
+					size = { x = 40 y = 20 }
+					font = "vic_18"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Maximum absolutism: not simulated yet."
 				}
 				listBoxType = {
 					name = "government_history"
@@ -1146,6 +1158,117 @@ guiTypes = {
 					font = "vic_22"
 					mercator_binding = "nation_culture"
 					mercator_shadow = "yes"
+				}
+				instantTextBoxType = {
+					name = "government_accepted_label"
+					position = { x = 24 y = 410 }
+					size = { x = 230 y = 20 }
+					font = "vic_18"
+					format = "center"
+					text = "Accepted Cultures"
+				}
+				guiButtonType = {
+					name = "government_accepted_sort_name"
+					position = { x = 34 y = 440 }
+					quadTextureSprite = "GFX_culture_name_sort"
+					buttonText = "Name"
+					format = "center"
+				}
+				guiButtonType = {
+					name = "government_accepted_sort_dev"
+					position = { x = 164 y = 440 }
+					quadTextureSprite = "GFX_culture_dev_sort"
+					mercator_tooltip = "Development in the nation's provinces of this culture."
+				}
+				listBoxType = {
+					name = "government_accepted_cultures"
+					position = { x = 32 y = 460 }
+					size = { x = 226 y = 100 }
+					mercator_repeat = "accepted_cultures"
+					clipping = "yes"
+					containerWindowType = {
+						name = "government_accepted_row"
+						position = { x = 0 y = 0 }
+						size = { x = 220 y = 20 }
+						iconType = {
+							name = "government_accepted_row_bg"
+							size = { x = 218 y = 19 }
+							mercator_fill = "20 18 14 110"
+						}
+						instantTextBoxType = {
+							name = "government_accepted_row_name"
+							position = { x = 6 y = 0 }
+							size = { x = 150 y = 20 }
+							font = "vic_18"
+							mercator_binding = "row_name"
+							mercator_color = "237 207 146"
+						}
+						instantTextBoxType = {
+							name = "government_accepted_row_development"
+							position = { x = 160 y = 0 }
+							size = { x = 52 y = 20 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_development"
+							mercator_color = "142 201 96"
+							mercator_tooltip = "{row_provinces} provinces"
+						}
+					}
+				}
+				instantTextBoxType = {
+					name = "government_other_label"
+					position = { x = 284 y = 410 }
+					size = { x = 230 y = 20 }
+					font = "vic_18"
+					format = "center"
+					text = "Non-Accepted Cultures"
+				}
+				guiButtonType = {
+					name = "government_other_sort_name"
+					position = { x = 295 y = 440 }
+					quadTextureSprite = "GFX_culture_name_sort"
+					buttonText = "Name"
+					format = "center"
+				}
+				guiButtonType = {
+					name = "government_other_sort_dev"
+					position = { x = 425 y = 440 }
+					quadTextureSprite = "GFX_culture_dev_sort"
+					mercator_tooltip = "Development in the nation's provinces of this culture."
+				}
+				listBoxType = {
+					name = "government_other_cultures"
+					position = { x = 293 y = 460 }
+					size = { x = 226 y = 100 }
+					mercator_repeat = "other_cultures"
+					clipping = "yes"
+					containerWindowType = {
+						name = "government_other_row"
+						position = { x = 0 y = 0 }
+						size = { x = 220 y = 20 }
+						iconType = {
+							name = "government_other_row_bg"
+							size = { x = 218 y = 19 }
+							mercator_fill = "20 18 14 110"
+						}
+						instantTextBoxType = {
+							name = "government_other_row_name"
+							position = { x = 6 y = 0 }
+							size = { x = 150 y = 20 }
+							font = "vic_18"
+							mercator_binding = "row_name"
+						}
+						instantTextBoxType = {
+							name = "government_other_row_development"
+							position = { x = 160 y = 0 }
+							size = { x = 52 y = 20 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_development"
+							mercator_color = "142 201 96"
+							mercator_tooltip = "{row_provinces} provinces"
+						}
+					}
 				}
 			}
 			containerWindowType = {

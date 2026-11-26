@@ -34,6 +34,28 @@ void replay_province_history(mercator::eu4::script::Document const& document, ui
 	for(const auto& event : dated) apply(event.second);
 }
 
+// Country facts the SDK snapshot leaves out, replayed to the start date: government reforms (a new
+// `government` clears them) and accepted cultures.
+struct preview_country_record {
+	std::vector<std::string> reforms, accepted_cultures;
+};
+inline preview_country_record historical_country_record(mercator::eu4::script::Document const& document, uint32_t date) {
+	preview_country_record record;
+	replay_province_history(document, date, [&](mercator::eu4::script::Node const& node, uint32_t) {
+		if(node.block) return;
+		if(node.key == "government") record.reforms.clear();
+		else if(node.key == "add_government_reform" && !node.value.empty() &&
+				std::find(record.reforms.begin(), record.reforms.end(), node.value) == record.reforms.end())
+			record.reforms.push_back(node.value);
+		else if(node.key == "add_accepted_culture" && !node.value.empty() &&
+				std::find(record.accepted_cultures.begin(), record.accepted_cultures.end(), node.value) == record.accepted_cultures.end())
+			record.accepted_cultures.push_back(node.value);
+		else if(node.key == "remove_accepted_culture")
+			std::erase(record.accepted_cultures, node.value);
+	});
+	return record;
+}
+
 inline unsigned historical_fort_level(mercator::eu4::script::Document const& document, uint32_t date) {
 	constexpr std::array<std::string_view, 4> names{"fort_15th", "fort_16th", "fort_17th", "fort_18th"};
 	std::array<bool, names.size()> active{};
