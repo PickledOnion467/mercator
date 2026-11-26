@@ -200,6 +200,9 @@ int main(int argc, char** argv) {
 				"Building slots did not follow the city, per-development and building modifiers");
 			expect(rules.event_modifiers.at("estuary").picture == "estuary_icon" && rules.base_prices.at("cloth") == 3,
 				"Modifier picture or base price not read");
+			expect(parse_preview_ui(mercator::eu4::script::parse(
+				"guiTypes = { windowType = { name = pane mercator_collapsed = yes } windowType = { name = open } }", "collapsed-ui"))
+				.widgets[1].start_collapsed, "mercator_collapsed not parsed");
 			expect(rules.country_base_values.size() == 1 && rules.country_base_values.at("governing_capacity") == 200,
 				"Country base values not read from the base_values static modifier");
 			expect(preview_define("\tMAX_GARRISON = 9,\n\tGARRISON_SIZE = 1000, -- per fort level\n", "GARRISON_SIZE") == 1000 &&

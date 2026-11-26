@@ -418,6 +418,303 @@ guiTypes = {
 				format = "center"
 			}
 		}
+		# Ledger button and window (installed minimappanel.gui and ledger.gui geometry).
+		guiButtonType = {
+			name = "ledger_button"
+			position = { x = -235 y = -35 }
+			orientation = "LOWER_RIGHT"
+			quadTextureSprite = "GFX_ledger_button"
+			mercator_action = "toggle"
+			mercator_argument = "ledger"
+			mercator_tooltip = "Ledger (nations at the start date)."
+		}
+		containerWindowType = {
+			name = "ledger"
+			position = { x = -559 y = -400 }
+			size = { x = 1120 y = 768 }
+			orientation = "CENTER"
+			mercator_style = "floating"
+			mercator_collapsed = "yes"
+			mercator_fit = "yes"
+			iconType = {
+				name = "ledger_bg"
+				position = { x = 49 y = 100 }
+				spriteType = "GFX_ledger_bg"
+			}
+			guiButtonType = {
+				name = "ledger_close"
+				position = { x = 1021 y = 114 }
+				quadTextureSprite = "GFX_button_close"
+				mercator_action = "toggle"
+				mercator_argument = "ledger"
+				mercator_tooltip = "Close the ledger."
+			}
+			instantTextBoxType = {
+				name = "ledger_header"
+				position = { x = 162 y = 122 }
+				size = { x = 800 y = 36 }
+				font = "vic_29s"
+				format = "center"
+				text = "Nations"
+				mercator_shadow = "yes"
+			}
+			instantTextBoxType = {
+				name = "ledger_subheader"
+				position = { x = 162 y = 158 }
+				size = { x = 800 y = 22 }
+				font = "vic_18"
+				format = "center"
+				text = "Nations owning land at the start date, by development"
+				mercator_color = "150 140 120"
+				mercator_tooltip = "{ledger_nation_count} nations. Income, armies and scores are not simulated yet."
+			}
+			instantTextBoxType = {
+				name = "ledger_column_rank"
+				position = { x = 66 y = 203 }
+				size = { x = 30 y = 22 }
+				font = "vic_18"
+				format = "right"
+				text = "#"
+				mercator_color = "237 207 146"
+			}
+			instantTextBoxType = {
+				name = "ledger_column_country"
+				position = { x = 134 y = 203 }
+				size = { x = 196 y = 22 }
+				font = "vic_18"
+				text = "Country"
+				mercator_color = "237 207 146"
+			}
+			instantTextBoxType = {
+				name = "ledger_column_ruler"
+				position = { x = 336 y = 203 }
+				size = { x = 186 y = 22 }
+				font = "vic_18"
+				text = "Ruler"
+				mercator_color = "237 207 146"
+			}
+			instantTextBoxType = {
+				name = "ledger_column_adm"
+				position = { x = 522 y = 203 }
+				size = { x = 50 y = 22 }
+				font = "vic_18"
+				format = "center"
+				text = "ADM"
+				mercator_color = "237 207 146"
+			}
+			instantTextBoxType = {
+				name = "ledger_column_dip"
+				position = { x = 572 y = 203 }
+				size = { x = 50 y = 22 }
+				font = "vic_18"
+				format = "center"
+				text = "DIP"
+				mercator_color = "237 207 146"
+			}
+			instantTextBoxType = {
+				name = "ledger_column_mil"
+				position = { x = 622 y = 203 }
+				size = { x = 50 y = 22 }
+				font = "vic_18"
+				format = "center"
+				text = "MIL"
+				mercator_color = "237 207 146"
+			}
+			instantTextBoxType = {
+				name = "ledger_column_government"
+				position = { x = 678 y = 203 }
+				size = { x = 190 y = 22 }
+				font = "vic_18"
+				text = "Government"
+				mercator_color = "237 207 146"
+			}
+			instantTextBoxType = {
+				name = "ledger_column_development"
+				position = { x = 868 y = 203 }
+				size = { x = 96 y = 22 }
+				font = "vic_18"
+				format = "center"
+				text = "Development"
+				mercator_color = "237 207 146"
+			}
+			instantTextBoxType = {
+				name = "ledger_column_provinces"
+				position = { x = 958 y = 203 }
+				size = { x = 60 y = 22 }
+				font = "vic_18"
+				format = "center"
+				text = "Provinces"
+				mercator_color = "237 207 146"
+			}
+			listBoxType = {
+				name = "ledger_nations"
+				position = { x = 66 y = 234 }
+				size = { x = 972 y = 444 }
+				mercator_repeat = "nations"
+				clipping = "yes"
+				containerWindowType = {
+					name = "ledger_row"
+					position = { x = 0 y = 0 }
+					size = { x = 960 y = 32 }
+					iconType = {
+						name = "ledger_row_bg"
+						size = { x = 960 y = 32 }
+						spriteType = "GFX_ledger_item_bg"
+					}
+					iconType = {
+						name = "ledger_row_player"
+						size = { x = 960 y = 32 }
+						mercator_fill = "237 207 146 40"
+						mercator_when = "row_player"
+					}
+					instantTextBoxType = {
+						name = "ledger_row_rank"
+						position = { x = 0 y = 7 }
+						size = { x = 30 y = 20 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "row_rank"
+						mercator_color = "150 140 120"
+					}
+					iconType = {
+						name = "ledger_row_shield"
+						position = { x = 38 y = 1 }
+						size = { x = 26 y = 30 }
+						mercator_country_binding = "row_tag"
+						mercator_style = "shield"
+					}
+					instantTextBoxType = {
+						name = "ledger_row_name"
+						position = { x = 68 y = 7 }
+						size = { x = 196 y = 20 }
+						font = "vic_18"
+						mercator_binding = "row_name"
+					}
+					instantTextBoxType = {
+						name = "ledger_row_ruler"
+						position = { x = 270 y = 7 }
+						size = { x = 186 y = 20 }
+						font = "vic_18"
+						mercator_binding = "row_ruler"
+					}
+					instantTextBoxType = {
+						name = "ledger_row_adm"
+						position = { x = 456 y = 7 }
+						size = { x = 50 y = 20 }
+						font = "vic_18"
+						format = "center"
+						mercator_binding = "row_adm"
+						mercator_color = "142 201 96"
+					}
+					instantTextBoxType = {
+						name = "ledger_row_dip"
+						position = { x = 506 y = 7 }
+						size = { x = 50 y = 20 }
+						font = "vic_18"
+						format = "center"
+						mercator_binding = "row_dip"
+						mercator_color = "142 201 96"
+					}
+					instantTextBoxType = {
+						name = "ledger_row_mil"
+						position = { x = 556 y = 7 }
+						size = { x = 50 y = 20 }
+						font = "vic_18"
+						format = "center"
+						mercator_binding = "row_mil"
+						mercator_color = "142 201 96"
+					}
+					instantTextBoxType = {
+						name = "ledger_row_government"
+						position = { x = 612 y = 7 }
+						size = { x = 190 y = 20 }
+						font = "vic_18"
+						mercator_binding = "row_government"
+						mercator_color = "237 207 146"
+					}
+					instantTextBoxType = {
+						name = "ledger_row_development"
+						position = { x = 802 y = 7 }
+						size = { x = 96 y = 20 }
+						font = "vic_18"
+						format = "center"
+						mercator_binding = "row_development"
+						mercator_color = "142 201 96"
+					}
+					instantTextBoxType = {
+						name = "ledger_row_provinces"
+						position = { x = 892 y = 7 }
+						size = { x = 60 y = 20 }
+						font = "vic_18"
+						format = "center"
+						mercator_binding = "row_provinces"
+					}
+				}
+			}
+			guiButtonType = {
+				name = "ledger_index"
+				position = { x = 115 y = 681 }
+				quadTextureSprite = "GFX_ledger_bookmark_button_index"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Index: Mercator has one ledger page."
+			}
+			guiButtonType = {
+				name = "ledger_bookmark_country"
+				position = { x = 178 y = 681 }
+				quadTextureSprite = "GFX_ledger_bookmark_button_country"
+				mercator_tooltip = "Nations"
+			}
+			guiButtonType = {
+				name = "ledger_bookmark_military"
+				position = { x = 241 y = 681 }
+				quadTextureSprite = "GFX_ledger_bookmark_button_military"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Military: not simulated yet."
+			}
+			guiButtonType = {
+				name = "ledger_bookmark_economy"
+				position = { x = 304 y = 681 }
+				quadTextureSprite = "GFX_ledger_bookmark_button_economy"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Economy: not simulated yet."
+			}
+			guiButtonType = {
+				name = "ledger_bookmark_trade"
+				position = { x = 367 y = 681 }
+				quadTextureSprite = "GFX_ledger_bookmark_button_trade"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Trade: not simulated yet."
+			}
+			guiButtonType = {
+				name = "ledger_bookmark_relations"
+				position = { x = 430 y = 681 }
+				quadTextureSprite = "GFX_ledger_bookmark_button_relations"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Relations: not simulated yet."
+			}
+			guiButtonType = {
+				name = "ledger_prev"
+				position = { x = 646 y = 691 }
+				quadTextureSprite = "GFX_ledger_previous_button"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Other ledger pages are not simulated yet."
+			}
+			guiButtonType = {
+				name = "ledger_next"
+				position = { x = 889 y = 691 }
+				quadTextureSprite = "GFX_ledger_next_button"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Other ledger pages are not simulated yet."
+			}
+			instantTextBoxType = {
+				name = "ledger_page"
+				position = { x = 713 y = 697 }
+				size = { x = 100 y = 24 }
+				font = "vic_22"
+				format = "center"
+				text = "1"
+			}
+		}
 		# Country window for the management pages, on the installed country views' geometry.
 		containerWindowType = {
 			name = "country_window"

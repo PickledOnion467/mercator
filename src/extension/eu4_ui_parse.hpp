@@ -134,6 +134,7 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 		const auto fit = preview_ui_fold(read("mercator_fit"));
 		widget.fit_parent = fit == "yes" || fit == "1";
 		widget.fit_offset_fixed = preview_ui_fold(read("mercator_fit_offset")) == "fixed";
+		widget.start_collapsed = preview_ui_fold(read("mercator_collapsed")) == "yes";
 		widget.color = preview_ui_color(read("mercator_color"));
 		widget.fill = preview_ui_color(read("mercator_fill"), &widget.fill_alpha);
 		widget.sprite_binding = read("mercator_sprite_binding");

@@ -2864,6 +2864,23 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							"Wheel input did not scroll the diplomacy history independently of the map");
 					}
 				}
+				// The ledger starts closed; its minimap-bar button opens it and its close button hides it again.
+				if(const auto ledger = catalog.interface_layouts.at("mercator_campaign").find(0, "ledger")) {
+					require(view.frontend.widget_collapsed(ledger), "The ledger should start closed");
+					const auto open_ledger = view.frontend.point({preview_ui_action::toggle, ledger});
+					require(open_ledger.has_value(), "The ledger button is missing");
+					click(*open_ledger);
+					view.draw();
+					require(!view.frontend.widget_collapsed(ledger) && view.frontend.playing_country() == france,
+						"The ledger button did not open the ledger");
+					if(view.width == 3440 || view.width == 1100)
+						view.capture(capture.parent_path() / (capture.stem().wstring() + L"-Ledger.bmp"));
+					const auto close_ledger = view.frontend.point({preview_ui_action::toggle, ledger});
+					require(close_ledger.has_value(), "The ledger close button is missing");
+					click(*close_ledger);
+					view.draw();
+					require(view.frontend.widget_collapsed(ledger), "The ledger did not close");
+				}
 				SendMessageW(view.hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
 				require(view.frontend.playing_country() == france && view.frontend.visible_management() == preview_management_page::inspector,
 					"Escape from a management page did not return to the province inspector");

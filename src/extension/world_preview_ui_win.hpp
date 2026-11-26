@@ -199,6 +199,7 @@ class preview_world_interface {
 	std::unordered_map<uint32_t, RECT> painted_rects;
 	unsigned pending_reveal = 0;
 	std::vector<uint16_t> owned_cache;
+	std::vector<unsigned> ledger_cache; // ledger: countries owning land, by starting development
 	unsigned owned_cache_country = ~0u;
 	size_t owned_cache_size = 0;
 	uint32_t unscrolled_list = 0;
@@ -1137,11 +1138,18 @@ class preview_world_interface {
 			if(list == "leaders") return &records.leaders;
 			return nullptr;
 		};
+		if(ledger_cache.empty()) {
+			for(unsigned i = 1; i < catalog.countries.size(); ++i)
+				if(catalog.countries[i].owned) ledger_cache.push_back(i);
+			std::ranges::stable_sort(ledger_cache, std::greater{}, [&](unsigned i) { return catalog.countries[i].total_development; });
+		}
+		const std::wstring ledger_count = std::to_wstring(ledger_cache.size());
 		repeat_count = [&](std::string_view list) -> size_t {
 			if(list == "countries") return rows.size();
 			if(list == "provinces") return owned_cache.size();
 			if(list == "ideas") return nation.ideas.size();
 			if(list == "missions") return nation.mission_rows;
+			if(list == "nations") return ledger_cache.size();
 			if(const auto* items = record_list(list)) return items->size();
 			return 0;
 		};
@@ -1151,6 +1159,26 @@ class preview_world_interface {
 			return unsigned(row + 1);
 		};
 		repeat_field = [&catalog, country, subject, &record_list, &nation, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+			if(list == "nations") {
+				if(row >= ledger_cache.size()) return {};
+				auto const& other = catalog.countries[ledger_cache[row]];
+				if(field == "row_name") return other.name;
+				if(field == "row_tag") return simple_fs::utf8_to_native(other.tag);
+				if(field == "row_rank") return std::to_wstring(row + 1);
+				// Some histories (e.g. personal unions) record no ruler for the start date: no skills either.
+				if(field == "row_ruler") return other.ruler.empty() ? L"Not recorded" : other.ruler;
+				if(field == "row_adm") return other.ruler.empty() ? std::wstring{} : std::to_wstring(other.ruler_skills[0]);
+				if(field == "row_dip") return other.ruler.empty() ? std::wstring{} : std::to_wstring(other.ruler_skills[1]);
+				if(field == "row_mil") return other.ruler.empty() ? std::wstring{} : std::to_wstring(other.ruler_skills[2]);
+				if(field == "row_government") return other.government;
+				if(field == "row_development") return std::to_wstring(other.total_development);
+				if(field == "row_provinces") return std::to_wstring(other.owned);
+				if(field == "row_religion") return other.religion;
+				if(field == "row_religion_icon") return other.religion_icon ? std::to_wstring(other.religion_icon) : std::wstring{};
+				if(field == "row_technology") return other.technology_group;
+				if(field == "row_player") return ledger_cache[row] == (campaign_country ? campaign_country : country) ? L"yes" : L"";
+				return {};
+			}
 			if(list == "missions") {
 				// One tier of the starting mission tree: row_<slot>_icon / _title / _required for slots 1-5.
 				if(field.size() < 6 || field[4] < '1' || field[4] > '5' || field[5] != '_') return {};
@@ -1379,6 +1407,7 @@ class preview_world_interface {
 		values.emplace_back("nation_ruler_mil", nation_skills[2]);
 		values.emplace_back("nation_ideas", nation.national_ideas);
 		values.emplace_back("nation_traditions", nation.traditions);
+		values.emplace_back("ledger_nation_count", ledger_count);
 		values.emplace_back("nation_has_missions", nation.missions.empty() ? L"" : L"yes");
 		values.emplace_back("nation_religion_group", nation.religion_group);
 		values.emplace_back("nation_tolerance_own", religion_values[0]);
@@ -1832,6 +1861,7 @@ public:
 				for(const auto authored_root : {campaign_root, lobby_root}) for(uint32_t i = authored_root + 1;
 						authored_root && i < campaign_layout->widgets[authored_root].subtree_end; ++i) {
 					const auto& node = campaign_layout->widgets[i];
+					if(node.start_collapsed) collapsed_widgets.insert(i);
 					const auto action = std::ranges::find(actions, node.action, &std::pair<char const*, preview_ui_action>::first);
 					if(node.action == "toggle") {
 						// Collapses or restores the named widget's subtree (e.g. an optional side pane).
