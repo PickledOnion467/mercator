@@ -23,7 +23,7 @@ struct imported_eu4 {
 
 inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesystem::path const& directory,
 		std::vector<uint32_t>& colors, std::vector<std::wstring>& details, preview_catalog& catalog,
-		std::vector<mercator::eu4::Mod> mods, std::ostream* trace = nullptr) {
+		std::vector<mercator::eu4::Mod> mods, std::ostream* trace = nullptr, bool frontend_ui = false) {
 	const auto phase = [trace](std::string_view name) { if(trace) *trace << name << std::endl; };
 	auto imported = std::make_unique<imported_eu4>();
 	auto& sdk = imported->snapshot;
@@ -67,6 +67,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	const auto development_sprite = find_preview_sprite(files, "interface/provinceview.gui", "interface/provinceview.gfx", "development_icon");
 	if(development_sprite.frames == 1) catalog.development_sprite = development_sprite.path;
 	catalog.government_sprite = find_preview_sprite(files, "interface/countryview.gui", "interface/countryview.gfx", "tab_gov");
+	if(frontend_ui) read_preview_frontend_sprites(files, catalog);
 	catalog.countries.resize(sdk.countries.size());
 	catalog.political_colors.reserve(count);
 	catalog.political_colors.push_back(colors.front());
@@ -75,6 +76,19 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	std::unordered_map<std::string_view, unsigned> tags;
 	tags.reserve(sdk.countries.size());
 	const auto names = read_province_names(files, count);
+	const auto country_terms = frontend_ui ? read_preview_country_terms(files, sdk) : std::unordered_map<std::string, std::wstring>{};
+	const auto term = [&](std::string const& key, bool government = false) {
+		auto found = country_terms.find(key);
+		if(government && (found == country_terms.end() || found->second.empty()))
+			found = country_terms.find(key + "_name");
+		if(found != country_terms.end() && !found->second.empty()) return found->second;
+		auto label = simple_fs::utf8_to_native(key);
+		if(frontend_ui) {
+			std::replace(label.begin(), label.end(), L'_', L' ');
+			if(!label.empty() && label.front() >= L'a' && label.front() <= L'z') label.front() -= L'a' - L'A';
+		}
+		return label;
+	};
 	read_preview_sites(files, sdk, catalog);
 	std::vector<dcon::nation_id> countries(sdk.countries.size());
 	for(size_t i = 1; i < countries.size(); ++i) {
@@ -86,10 +100,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		entry.name = simple_fs::utf8_to_native(definition.name);
 		entry.label = entry.name + L" (" + simple_fs::utf8_to_native(definition.tag) + L")";
 		const auto wide = [](std::string_view s) { return simple_fs::utf8_to_native(s); };
-		entry.profile = L"Government " + wide(definition.government);
+		entry.profile = L"Government " + term(definition.government, true);
 		if(definition.rank) entry.profile += L" | Rank " + std::to_wstring(definition.rank);
-		if(!definition.technology_group.empty()) entry.profile += L" | Technology " + wide(definition.technology_group);
-		entry.profile += L"\r\nCulture " + wide(definition.culture) + L" | State religion " + wide(definition.religion);
+		if(!definition.technology_group.empty()) entry.profile += L" | Technology " + term(definition.technology_group);
+		entry.profile += L"\r\nCulture " + term(definition.culture) + L" | State religion " + term(definition.religion);
 		if(!definition.ruler.name.empty()) entry.profile += L"\r\nRuler " + wide(definition.ruler.name);
 		if(!definition.heir.name.empty()) entry.profile += L" | Heir " + wide(definition.heir.name);
 		entry.tag = definition.tag;
@@ -133,7 +147,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			catalog.climate_zones.push_back(is_water ? uint8_t(0) : climate[id]);
 			catalog.winter_zones.push_back(is_water ? uint8_t(0) : winter[id]);
 			catalog.monsoon_zones.push_back(is_water ? uint8_t(0) : monsoon[id]);
-			if(!is_water && owner) ++catalog.countries[owner].owned;
+			if(!is_water && owner) {
+				auto& nation = catalog.countries[owner];
+				++nation.owned;
+				const auto& history = sdk.provinces[id];
+				nation.total_development += int64_t(history.base_tax) + history.base_production + history.base_manpower;
+			}
 			state.world.province_set_mid_point(p, {float(geo.centroid_x), float(map.height - 1 - geo.centroid_y)});
 			if(owner) state.world.force_create_province_ownership(p, countries[owner]);
 			const auto& source = sdk.provinces[id];

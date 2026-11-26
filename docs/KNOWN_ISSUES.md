@@ -4,6 +4,8 @@ Six legacy tests crash with matching exit codes in the engine and the preserved 
 
 ## EU4 map preview
 
+The map checkpoint for the UI work is e7a75ef. The UI branch defers border and coastline parity changes. Native border thickness and coastline filtering at zoom transitions remain open.
+
 - The Mercator comparison has 19 reproducible presets in both modes. Native lobby landmarks are aligned for two regions at the original ultrawide dimensions. A full regional series, exact native projection, and matched closer terrain views remain open. [Native reference comparisons](NATIVE_REFERENCE_COMPARISONS.md).
 - The preview projects a bounded relief mesh over the source map. Native camera perspective, tilt and per-zoom projection remain open.
 - The stock reflection cubemap and live waves are active. Depth and river stroke widths remain approximations. The opt-in refraction path still dims nearshore water relative to the native reference. Exact native water lighting, ice, river-mouth topology, seasonal vegetation and broader geographical comparisons remain open. [Experimental water refraction](WATER_REFRACTION.md).

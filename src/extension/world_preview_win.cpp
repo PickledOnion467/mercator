@@ -62,6 +62,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_clock.hpp"
 #include "world_preview_visibility.hpp"
 #include "world_preview_controls_win.hpp"
+#include "world_preview_ui_win.hpp"
 #include "world_preview_labels_win.hpp"
 #include "world_preview_font_tests.hpp"
 #include "world_preview_label_paths.hpp"
@@ -215,6 +216,8 @@ struct preview {
 	preview_data& data;
 	HWND hwnd = nullptr, panel = nullptr;
 	preview_controls controls;
+	preview_world_interface frontend;
+	std::wstring ui_date;
 	GLuint marker_program = 0, marker_vao = 0, marker_vbo = 0;
 	std::vector<glm::vec3> marker_points;
 	unsigned country = 0;
@@ -269,7 +272,7 @@ struct preview {
 	std::filesystem::path preview_save;
 	wchar_t const* calendar_status = L"";
 	RECT windowed{};
-	int dock() const { return controls.dock_height(!data.synthetic); }
+	int dock() const { return frontend.active ? 0 : controls.dock_height(!data.synthetic); }
 	GLuint program = 0, palette = 0, elements = 0;
 	GLuint surface_program = 0;
 	std::array<GLuint, 2> surface_inputs{};
@@ -298,6 +301,7 @@ struct preview {
 			glDeleteProgram(visibility_program);
 			glDeleteTextures(1, &visibility_texture);
 			glDeleteTextures(1, &visibility_scene);
+			frontend.release();
 			labels.release();
 			boundaries.release();
 			relief.release();
@@ -339,6 +343,13 @@ struct preview {
 
 	void update_label() {
 		const auto date = state.current_date.to_ymd(state.start_date);
+		if(frontend.active) {
+			constexpr std::array months{L"January", L"February", L"March", L"April", L"May", L"June",
+				L"July", L"August", L"September", L"October", L"November", L"December"};
+			ui_date = std::to_wstring(date.day) + L" " + months.at(date.month - 1) + L" " + std::to_wstring(date.year);
+			frontend.invalidate();
+			return;
+		}
 		const auto pad = [](unsigned v) { return (v < 10 ? L"0" : L"") + std::to_wstring(v); };
 		auto text = std::to_wstring(date.year) + L"-" + pad(date.month) + L"-" + pad(date.day) + L"  |  ";
 		const bool profile = !data.synthetic && country_panel && country;
@@ -419,6 +430,7 @@ struct preview {
 	void resize(int w, int h) {
 		width = std::max(1, w);
 		height = std::max(1, h - dock());
+		if(frontend.active) frontend.resize(width, height, controls.dpi);
 		if(panel) {
 			controls.layout(panel, width, height, !data.synthetic);
 			state.map_state.zoom = std::max(state.map_state.zoom, fit_zoom());
@@ -457,13 +469,14 @@ struct preview {
 		fullscreen = !fullscreen;
 		resize_client();
 	}
-	void choose_country(unsigned id) {
+	void choose_country(unsigned id, bool focus_capital = true) {
 		if(id >= data.catalog.countries.size()) return;
 		country = id;
 		const auto& entry = data.catalog.countries[id];
 		state.local_player_nation = entry.nation;
 		controls.combo_select(id);
-		if(entry.capital) {
+		if(frontend.active) frontend.select(id);
+		if(focus_capital && entry.capital) {
 			selected = entry.capital;
 			state.map_state.set_selected_province(province::from_map_id(selected));
 			state.map_state.pos = entry.position;
@@ -556,7 +569,20 @@ struct preview {
 		selected = pick(x, y);
 		if(visibility.concealed(selected)) selected = 0;
 		state.map_state.set_selected_province(province::from_map_id(selected));
-		update_label();
+		if(frontend.active && selected && data.catalog.owners[selected])
+			choose_country(data.catalog.owners[selected], false);
+		else update_label();
+	}
+	void activate_ui(preview_ui_target target) {
+		switch(target.action) {
+		case preview_ui_action::country: choose_country(target.country); break;
+		case preview_ui_action::fit: fit(); break;
+		case preview_ui_action::terrain: switch_map_mode(); break;
+		case preview_ui_action::calendar: use_calendar(); break;
+		case preview_ui_action::slower: change_speed(-1); break;
+		case preview_ui_action::faster: change_speed(1); break;
+		default: break;
+		}
 	}
 	void update_calendar(preview_clock::duration delta) {
 		if(clock.update(delta, [&]() { return advance_module_day(state); })) update_label();
@@ -1590,6 +1616,10 @@ struct preview {
 			draw_map_mesh(visibility_program, pose, limits);
 			glDisable(GL_DEPTH_TEST);
 		}
+		if(frontend.active) {
+			frontend.draw(width, height, data.catalog, country, selected, ui_date, terrain, terrain_available(), clock.running, clock.speed);
+			++draw_calls;
+		}
 	}
 	void draw_markers(preview_camera const& pose) {
 		marker_points.clear();
@@ -2029,8 +2059,25 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		}
 		break;
 	case WM_CLOSE: view->exit = true; return 0;
-	case WM_LBUTTONUP: view->select(x, y); SetFocus(hwnd); return 0;
+	case WM_LBUTTONDOWN:
+		if(view->frontend.covers(x, y)) {
+			view->frontend.pressed = view->frontend.hit(x, y);
+			view->frontend.tracking_press = true;
+			SetCapture(hwnd);
+			return 0;
+		}
+		break;
+	case WM_LBUTTONUP:
+		if(view->frontend.tracking_press) {
+			view->frontend.tracking_press = false;
+			const auto hit = view->frontend.hit(x, y);
+			if(hit == view->frontend.pressed) view->activate_ui(hit);
+			ReleaseCapture();
+		} else if(!view->frontend.covers(x, y)) view->select(x, y);
+		SetFocus(hwnd);
+		return 0;
 	case WM_MBUTTONDOWN:
+		if(view->frontend.covers(x, y)) return 0;
 		view->dragging = true;
 		view->last = {x, y};
 		if(view->perspective_view) view->drag_anchor = view->map_under_cursor(x, y);
@@ -2038,11 +2085,20 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		return 0;
 	case WM_MBUTTONUP:
 	case WM_CAPTURECHANGED:
+		view->frontend.tracking_press = false;
 		view->dragging = false;
 		view->drag_anchor.reset();
 		if(message == WM_MBUTTONUP) ReleaseCapture();
 		return 0;
+	case WM_MOUSELEAVE:
+		view->frontend.hover({});
+		return 0;
 	case WM_MOUSEMOVE:
+		if(view->frontend.active && !view->dragging) {
+			TRACKMOUSEEVENT tracking{sizeof(tracking), TME_LEAVE, hwnd, 0};
+			TrackMouseEvent(&tracking);
+			view->frontend.hover(view->frontend.hit(x, y));
+		}
 		if(view->dragging) {
 			if(view->drag_anchor) view->pin_anchor(*view->drag_anchor, {
 				std::clamp(x, 0, view->width - 1) + .5f, std::clamp(y, 0, view->height - 1) + .5f});
@@ -2053,11 +2109,20 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 	case WM_MOUSEWHEEL: {
 		POINT cursor{x, y};
 		ScreenToClient(hwnd, &cursor);
+		if(view->frontend.covers(cursor.x, cursor.y)) {
+			view->frontend.scroll(GET_WHEEL_DELTA_WPARAM(key));
+			return 0;
+		}
 		view->zoom(std::pow(1.18f, float(GET_WHEEL_DELTA_WPARAM(key)) / WHEEL_DELTA), cursor.x, cursor.y);
 		if(view->sites) view->update_label();
 		return 0;
 	}
-	case WM_CONTEXTMENU: view->choose_map_mode(); return 0;
+	case WM_CONTEXTMENU: {
+		POINT cursor{x, y};
+		ScreenToClient(hwnd, &cursor);
+		if((x == -1 && y == -1) || !view->frontend.covers(cursor.x, cursor.y)) view->choose_map_mode();
+		return 0;
+	}
 	case WM_KEYDOWN:
 		switch(key) {
 		case VK_ESCAPE: view->exit = true; break;
@@ -2099,7 +2164,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 	const auto command = std::wstring_view(argv[1]);
 	const bool parity = command == L"--eu4-map-parity";
 	const bool modded = command == L"--eu4-map-mod";
-	const bool eu4 = parity || modded || command == L"--eu4-map";
+	const bool frontend_ui = command == L"--eu4-map-ui";
+	const bool eu4 = parity || modded || frontend_ui || command == L"--eu4-map";
 	wchar_t overhead_setting[2]{};
 	const bool overhead = GetEnvironmentVariableW(L"MERCATOR_CAMERA_ORTHO", overhead_setting, 2) == 1 && overhead_setting[0] == L'1';
 	const int normal_args = eu4 ? 4 : 3;
@@ -2126,7 +2192,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		if(modded ? (argc < 7 || (!verify && (argc - 4) % 3 != 0))
 				: ((argc != normal_args && !verify) || (parity && !verify)))
 			throw std::runtime_error("Usage: Mercator.exe --synthetic-map ASSET_ROOT [CAPTURE.bmp], "
-				"--eu4-map ASSET_ROOT EU4_ROOT [CAPTURE.bmp], --eu4-map-parity ASSET_ROOT EU4_ROOT OUTPUT_DIRECTORY, "
+				"--eu4-map ASSET_ROOT EU4_ROOT [CAPTURE.bmp], --eu4-map-ui ASSET_ROOT EU4_ROOT [CAPTURE.bmp], "
+				"--eu4-map-parity ASSET_ROOT EU4_ROOT OUTPUT_DIRECTORY, "
 				"or --eu4-map-mod ASSET_ROOT EU4_ROOT --layer DESCRIPTOR PAYLOAD [--layer DESCRIPTOR PAYLOAD ...] [CAPTURE.bmp]");
 		const auto began = std::chrono::steady_clock::now();
 		preview_data data;
@@ -2147,7 +2214,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				layers.push_back(mercator::eu4::read_mounted_mod(argv[i + 1], argv[i + 2]));
 			}
 			imported = import_eu4(state, argv[3], data.colors, data.info, data.catalog, std::move(layers),
-				mod_trace.is_open() ? &mod_trace : nullptr);
+				mod_trace.is_open() ? &mod_trace : nullptr, frontend_ui);
 			trace("preview window");
 		}
 #else
@@ -2161,6 +2228,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		simple_fs::add_root(state.common_fs, argv[2]);
 
 		preview view{state, data};
+		view.frontend.active = frontend_ui;
 		wchar_t refraction_setting[2]{};
 		if(eu4 && GetEnvironmentVariableW(L"MERCATOR_WATER_REFRACTION", refraction_setting, 2) == 1) {
 			view.refraction.source_shading = refraction_setting[0] == L'2';
@@ -2181,7 +2249,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		wchar_t restore_setting[2]{};
 		if(eu4 && GetEnvironmentVariableW(L"MERCATOR_SCENE_RESTORE", restore_setting, 2) == 1 && restore_setting[0] == L'1')
 			view.restore_mode = preview_restore_mode::seasonal;
-		if(eu4 && (!verify || parity)) {
+		if(eu4 && (!verify || parity || frontend_ui)) {
 			const auto style = preview_water_style();
 			if(parity) view.water.reflection_mip_limit = style.reflection_mip_limit;
 			else view.water = style;
@@ -2214,11 +2282,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		state.win_ptr->opengl_window_dc = GetDC(view.hwnd);
 		view.controls.dpi = GetDpiForWindow(view.hwnd);
 		if(!view.controls.dpi) view.controls.dpi = 96;
-		view.panel = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 0, 1, 1,
-			view.hwnd, nullptr, cls.hInstance, nullptr);
-		if(!view.panel) throw std::runtime_error("Cannot create preview panel");
-		if(eu4) view.controls.create(view.hwnd, data.catalog);
-		view.controls.set_font(view.panel);
+		if(!frontend_ui) {
+			view.panel = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 0, 1, 1,
+				view.hwnd, nullptr, cls.hInstance, nullptr);
+			if(!view.panel) throw std::runtime_error("Cannot create preview panel");
+			if(eu4) view.controls.create(view.hwnd, data.catalog);
+			view.controls.set_font(view.panel);
+		}
 		view.resize_client();
 		view.markers = eu4 && !verify;
 		if(view.controls.markers) SendMessageW(view.controls.markers, BM_SETCHECK, view.markers ? BST_CHECKED : BST_UNCHECKED, 0);
@@ -2246,16 +2316,111 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		view.initialize();
 #endif
 		if(eu4 && !modded) view.labels.configure_atlas(preview_stock_font_sampler);
+		if(frontend_ui) view.frontend.initialize(data.catalog, [&](auto const& path, auto& w, auto& h) {
+			return view.load_preview_dds(path, w, h);
+		});
 		view.fit();
-		view.captions = eu4 && !verify && view.captions_loaded;
-		view.raised_terrain = !verify || parity;
-		view.perspective_view = eu4 && (!verify || parity) && !overhead;
-		view.light_terrain = !verify || parity;
-		view.animate_water = !verify || parity;
-		view.show_rivers = !verify || parity;
+		view.captions = eu4 && (!verify || frontend_ui) && view.captions_loaded;
+		view.raised_terrain = !verify || parity || frontend_ui;
+		view.perspective_view = eu4 && (!verify || parity || frontend_ui) && !overhead;
+		view.light_terrain = !verify || parity || frontend_ui;
+		view.animate_water = !verify || parity || frontend_ui;
+		view.show_rivers = !verify || parity || frontend_ui;
 		view.update_label();
 		const auto ready = std::chrono::steady_clock::now();
 #ifdef MERCATOR_EU4_PREVIEW
+		if(frontend_ui && verify) {
+			std::ofstream out(report);
+			const auto& catalog = data.catalog;
+			const auto nation_id = [&](std::string_view tag) {
+				const auto found = std::ranges::find(catalog.countries, tag, &preview_country::tag);
+				if(found == catalog.countries.end()) throw std::runtime_error("UI fixture country is missing");
+				return unsigned(found - catalog.countries.begin());
+			};
+			const auto france = nation_id("FRA"), england = nation_id("ENG");
+			const auto require = [](bool condition, char const* message) {
+				if(!condition) throw std::runtime_error(message);
+			};
+			require(view.frontend.has_date_frame() && view.frontend.has_campaign_button(), "Installed UI sprites are missing");
+			require(view.frontend.has_date_font(), "Installed UI date font is missing");
+			require(view.panel == nullptr && GetWindow(view.hwnd, GW_CHILD) == nullptr, "UI preview created a legacy child panel");
+			const auto click = [&](POINT p) {
+				SendMessageW(view.hwnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(p.x, p.y));
+				SendMessageW(view.hwnd, WM_LBUTTONUP, 0, MAKELPARAM(p.x, p.y));
+			};
+			const auto size = parity_capture_size();
+			struct ui_test_layout { glm::ivec2 dimensions; UINT dpi; };
+			const std::array layouts{ui_test_layout{{1920, 1080}, 96}, ui_test_layout{{2560, 1440}, 120},
+				ui_test_layout{{3440, 1440}, 144}, ui_test_layout{{1100, 590}, 96}};
+			const auto verify_layout = [&](ui_test_layout const& layout) {
+				parity_framebuffer target;
+				target.resize(view, layout.dimensions);
+				view.frontend.resize(view.width, view.height, layout.dpi);
+				view.choose_country(england);
+				view.draw();
+				require(view.frontend.has_flag(), "The installed English flag did not load");
+				const auto retain = view.selected;
+				click({12, 12});
+				require(view.country == england && view.selected == retain, "A panel click reached the map");
+				const auto zoom = state.map_state.zoom;
+				const auto scroll = view.frontend.scroll_origin();
+				POINT wheel{view.frontend.width() / 2, view.height - 80};
+				ClientToScreen(view.hwnd, &wheel);
+				SendMessageW(view.hwnd, WM_MOUSEWHEEL, MAKEWPARAM(0, -WHEEL_DELTA), MAKELPARAM(wheel.x, wheel.y));
+				require(state.map_state.zoom == zoom && view.frontend.scroll_origin() != scroll, "Country list scroll reached the map");
+				const auto& historical = catalog.countries[france];
+				state.map_state.pos = historical.position;
+				const auto capital = view.screen(historical.position.x, historical.position.y);
+				require(capital.x >= view.frontend.width(), "UI covers the map test coordinate");
+				click(capital);
+				require(view.country == france && view.selected == historical.capital && state.map_state.zoom == zoom,
+					"Map selection did not update the UI at the original zoom");
+				view.draw();
+				const auto row = view.frontend.point({preview_ui_action::country, france});
+				require(row.has_value(), "The selected country is missing from the list");
+				state.map_state.pos = catalog.countries[england].position;
+				click(*row);
+				require(view.country == france && state.map_state.pos == historical.position,
+					"Country list did not focus the map on the selected capital");
+				const auto campaign = view.frontend.point({preview_ui_action::campaign});
+				require(campaign.has_value(), "Campaign control is missing");
+				click(*campaign);
+				require(!view.clock.running && view.country == france, "The disabled campaign control changed world state");
+				view.fit();
+				view.draw();
+				const auto date = state.current_date;
+				const auto calendar = view.frontend.point({preview_ui_action::calendar});
+				require(calendar.has_value(), "Calendar control is missing");
+				click(*calendar);
+				view.update_calendar(std::chrono::seconds(1));
+				require(view.clock.running && state.current_date != date, "Calendar control did not advance the preview");
+				click(*calendar);
+				require(!view.clock.running, "Calendar control did not pause the preview");
+				state.current_date = date;
+				view.frontend.invalidate();
+				view.choose_country(france);
+				view.draw();
+				std::array<unsigned char, 4> panel_color{};
+				glReadPixels(2, view.height - 3, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, panel_color.data());
+				require(panel_color[0] == 23 && panel_color[1] == 34 && panel_color[2] == 43,
+					"The OpenGL UI panel did not reach the framebuffer");
+				auto capture = output;
+				if(!size) capture = output.parent_path() / (output.stem().wstring() + L"-" +
+					std::to_wstring(view.width) + L"x" + std::to_wstring(view.height) + L".bmp");
+				view.capture(capture);
+				out << "layout=" << view.width << 'x' << view.height << " dpi=" << layout.dpi << " rail=" << view.frontend.width()
+					<< " country=" << historical.tag << " provinces=" << historical.owned
+					<< " development=" << historical.total_development << '\n';
+			};
+			if(size) verify_layout({*size, 96});
+			else for(auto const& layout : layouts) verify_layout(layout);
+			PROCESS_MEMORY_COUNTERS memory{};
+			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
+			out << "ms_to_ready=" << std::chrono::duration<double, std::milli>(ready - began).count()
+				<< "\nworking_set_bytes=" << memory.WorkingSetSize << "\npeak_working_set_bytes=" << memory.PeakWorkingSetSize
+				<< "\npassed=installed_dds,installed_font,installed_flag,country_list,map_selection,scroll_isolation,click_isolation,calendar,disabled_campaign,framebuffer\n";
+			return out ? 0 : 1;
+		}
 		if(parity) {
 			if(GetEnvironmentVariableW(L"MERCATOR_SURFACE_PROBES", nullptr, 0) ||
 					GetEnvironmentVariableW(L"MERCATOR_MAP_EDGE_STUDY", nullptr, 0) > 1 ||

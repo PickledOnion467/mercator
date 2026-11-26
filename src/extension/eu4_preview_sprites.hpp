@@ -1,28 +1,45 @@
 #pragma once
 
 namespace extension {
-inline preview_sprite find_preview_sprite(mercator::eu4::DataFiles const& files, char const* layout, char const* graphics,
-		std::string_view control) {
-	const auto load = [&](std::filesystem::path const& key) {
-		const auto path = files.resolve(key);
-		std::ifstream input(path, std::ios::binary);
-		if(!input) return mercator::eu4::script::Document{};
-		const std::string source(std::istreambuf_iterator<char>{input}, {});
-		return mercator::eu4::script::parse(source, mercator::eu4::display_path(path));
-	};
-	const auto gui = load(layout);
-	std::string_view sprite;
+
+inline mercator::eu4::script::Document read_preview_gui(mercator::eu4::DataFiles const& files,
+		std::filesystem::path const& key) {
+	const auto path = files.resolve(key);
+	std::ifstream input(path, std::ios::binary);
+	if(!input) return {};
+	const std::string source(std::istreambuf_iterator<char>{input}, {});
+	return mercator::eu4::script::parse(source, mercator::eu4::display_path(path));
+}
+
+inline std::string_view preview_control_sprite(mercator::eu4::script::Document const& gui, std::string_view control,
+		std::string_view container = {}) {
+	std::string_view result;
 	for(uint32_t i = 1; i < gui.nodes.size(); ++i) {
-		const auto& kind = gui.nodes[i].key;
 		if(gui.scalar(i, "name") != control) continue;
-		if(kind == "iconType") sprite = gui.scalar(i, "spriteType");
-		if(kind == "guiButtonType") sprite = gui.scalar(i, "quadTextureSprite");
-		if(!sprite.empty()) break;
+		if(!container.empty()) {
+			auto parent = gui.nodes[i].parent;
+			while(parent && gui.scalar(parent, "name") != container)
+				parent = gui.nodes[parent].parent;
+			if(!parent) continue;
+		}
+		const auto& kind = gui.nodes[i].key;
+		auto reference = kind == "iconType" ? gui.scalar(i, "spriteType") :
+			kind == "guiButtonType" ? gui.scalar(i, "quadTextureSprite") : std::string_view{};
+		if(reference.empty()) continue;
+		if(container.empty()) return reference;
+		if(!result.empty()) throw std::runtime_error(gui.source + ":" + std::to_string(gui.nodes[i].line) +
+			": ambiguous UI control " + std::string(control));
+		result = reference;
 	}
+	return result;
+}
+
+inline preview_sprite resolve_preview_sprite(mercator::eu4::DataFiles const& files,
+		mercator::eu4::script::Document const& gfx, std::string_view sprite) {
 	if(sprite.empty()) return {};
-	const auto gfx = load(graphics);
 	for(uint32_t i = 1; i < gfx.nodes.size(); ++i) {
-		if(gfx.nodes[i].key != "spriteType" || gfx.scalar(i, "name") != sprite) continue;
+		const auto& node = gfx.nodes[i];
+		if((node.key != "spriteType" && node.key != "textSpriteType") || gfx.scalar(i, "name") != sprite) continue;
 		const auto frame_value = gfx.scalar(i, "noOfFrames");
 		unsigned frames = 1;
 		if(!frame_value.empty()) {
@@ -46,5 +63,27 @@ inline preview_sprite find_preview_sprite(mercator::eu4::DataFiles const& files,
 		return {resolved, frames};
 	}
 	return {};
+}
+
+inline preview_sprite find_preview_sprite(mercator::eu4::DataFiles const& files, char const* layout, char const* graphics,
+		std::string_view control) {
+	const auto gui = read_preview_gui(files, layout);
+	const auto sprite = preview_control_sprite(gui, control);
+	return sprite.empty() ? preview_sprite{} : resolve_preview_sprite(files, read_preview_gui(files, graphics), sprite);
+}
+
+inline void read_preview_frontend_sprites(mercator::eu4::DataFiles const& files, preview_catalog& catalog) {
+	const auto gui = read_preview_gui(files, "interface/frontend.gui");
+	const auto frontend = read_preview_gui(files, "interface/frontend.gfx");
+	const auto general = read_preview_gui(files, "interface/general_stuff.gfx");
+	catalog.ui_date_frame = resolve_preview_sprite(files, frontend, preview_control_sprite(gui, "selectdate_bg", "datewidget"));
+	catalog.ui_campaign_button = resolve_preview_sprite(files, general, preview_control_sprite(gui, "play_button", "lobby"));
+	for(uint32_t i = 1; i < gui.nodes.size(); ++i) {
+		if(gui.scalar(i, "name") != "startdatelabel" || gui.scalar(gui.nodes[i].parent, "name") != "datewidget") continue;
+		const auto font = gui.scalar(i, "font");
+		if(!font.empty() && font.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") == font.npos)
+			catalog.ui_date_font = std::filesystem::path(L"gfx/fonts") / (simple_fs::utf8_to_native(font) + L".fnt");
+		break;
+	}
 }
 }

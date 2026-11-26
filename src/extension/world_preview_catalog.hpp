@@ -11,6 +11,7 @@ struct preview_country {
 	glm::vec2 label_anchor{};
 	bool has_label_anchor = false;
 	unsigned owned = 0;
+	int64_t total_development = 0;
 	uint32_t color = 0;
 	uint32_t first_path = 0, last_path = 0;
 };
@@ -57,9 +58,9 @@ inline constexpr std::array preview_map_mode_names{
 	L"Climate", L"Winter severity", L"Monsoon severity"};
 static_assert(preview_map_mode_names.size() == unsigned(preview_map_mode::count));
 struct preview_catalog {
-	std::filesystem::path root, development_sprite;
+	std::filesystem::path root, development_sprite, ui_date_font;
 	std::function<std::filesystem::path(std::filesystem::path const&)> asset;
-	preview_sprite government_sprite;
+	preview_sprite government_sprite, ui_date_frame, ui_campaign_button;
 	std::vector<preview_country> countries{1};
 	std::vector<preview_label_path> label_paths;
 	std::vector<glm::vec2> label_points;

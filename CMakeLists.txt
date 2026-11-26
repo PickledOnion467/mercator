@@ -653,6 +653,10 @@ if(WIN32 AND BUILD_TESTING AND MERCATOR_GPU_TESTS)
 			"${CMAKE_CURRENT_SOURCE_DIR}" "${MERCATOR_EU4_TEST_DATA}" "${_gpu_dir}/eu4.bmp")
 		set_tests_properties(mercator_gpu_eu4 PROPERTIES TIMEOUT 60
 			ENVIRONMENT "ALICE_NO_DIALOGS=1;MERCATOR_DATA_DIR=${_gpu_dir};TEMP=${_gpu_dir};TMP=${_gpu_dir}")
+		add_test(NAME mercator_gpu_eu4_interface COMMAND $<TARGET_FILE:Alice> --eu4-map-ui
+			"${CMAKE_CURRENT_SOURCE_DIR}" "${MERCATOR_EU4_TEST_DATA}" "${_gpu_dir}/interface.bmp")
+		set_tests_properties(mercator_gpu_eu4_interface PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
+			ENVIRONMENT "ALICE_NO_DIALOGS=1;MERCATOR_DATA_DIR=${_gpu_dir};TEMP=${_gpu_dir};TMP=${_gpu_dir}")
 		add_test(NAME mercator_gpu_water_refraction COMMAND $<TARGET_FILE:Alice> --eu4-map
 			"${CMAKE_CURRENT_SOURCE_DIR}" "${MERCATOR_EU4_TEST_DATA}" "${_gpu_dir}/refraction.bmp")
 		set_tests_properties(mercator_gpu_water_refraction PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE

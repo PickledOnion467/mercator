@@ -138,7 +138,7 @@ int WINAPI wWinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPWSTR
 		auto parsed_cmd = CommandLineToArgvW(GetCommandLineW(), &num_params);
 		if(parsed_cmd && num_params > 1 && (std::wstring_view(parsed_cmd[1]) == L"--synthetic-map" ||
 				std::wstring_view(parsed_cmd[1]) == L"--eu4-map" || std::wstring_view(parsed_cmd[1]) == L"--eu4-map-parity" ||
-				std::wstring_view(parsed_cmd[1]) == L"--eu4-map-mod")) {
+				std::wstring_view(parsed_cmd[1]) == L"--eu4-map-mod" || std::wstring_view(parsed_cmd[1]) == L"--eu4-map-ui")) {
 			auto const result = extension::run_world_preview(game_state, num_params, parsed_cmd);
 			LocalFree(parsed_cmd);
 			CoUninitialize();

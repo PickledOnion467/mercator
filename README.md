@@ -4,6 +4,8 @@ This repository is the independent Project Mercator engine fork. See the [recove
 
 The EU4 preview is documented in the [graphics audit](docs/GRAPHICS_PIPELINE_AUDIT.md), [installed asset inventory](docs/EU4_GRAPHICAL_ASSET_INVENTORY.md), and [live water validation](docs/WATER_ANIMATION_VALIDATION.md). See [map parity](docs/MAP_PARITY.md) for visual evidence and [border rendering](docs/BORDER_RENDERING.md) for the current contour and material checks. [Camera and projection](docs/CAMERA_AND_PROJECTION.md) describes the default perspective mode, controls and native comparison. [Country label rendering](docs/COUNTRY_LABEL_RENDERING.md) describes typography and placement. The supported city, port, fort and ground-decoration inputs are documented in [model compatibility](docs/MODEL_COMPATIBILITY.md) and [graphical mod compatibility](docs/GRAPHICAL_MOD_COMPATIBILITY.md). See [static map modes](docs/MAP_MODE_SUPPORT.md) for source palettes and scenario diagnostics.
 
+The in-engine 1444 country-selection preview uses local EU4 sprites, flags and bitmap date text. See the [interface resource inventory](docs/EU4_INTERFACE_INVENTORY.md) and [UI engine audit](docs/UI_ENGINE_AUDIT.md) for the command, controls and compatibility status.
+
 The text below records the upstream Project Alice project and its attribution.
 
 Project Alice is a continuation / rewrite of the Open V2 codebase (an open source "retro clone" of Victoria 2).

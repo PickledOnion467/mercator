@@ -2,6 +2,44 @@
 #include "mercator/eu4/data_files.hpp"
 
 namespace extension {
+
+inline std::unordered_map<std::string, std::wstring> read_preview_country_terms(mercator::eu4::DataFiles const& files,
+		mercator::eu4::Scenario const& scenario) {
+	std::unordered_map<std::string, std::wstring> names;
+	for(auto const& country : scenario.countries) {
+		for(auto const* key : {&country.government, &country.technology_group, &country.culture, &country.religion})
+			if(!key->empty()) names.try_emplace(*key);
+		if(!country.government.empty()) names.try_emplace(country.government + "_name");
+	}
+	auto paths = files.list("localisation", ".yml");
+	const auto overrides = files.list("localisation/replace", ".yml");
+	paths.insert(paths.end(), overrides.begin(), overrides.end());
+	for(auto const& path : paths) {
+		if(!path.stem().native().ends_with(L"_l_english")) continue;
+		std::ifstream input(files.resolve(path), std::ios::binary);
+		for(std::string line; std::getline(input, line);) {
+			const auto start = line.find_first_not_of(" \t");
+			const auto colon = start == line.npos ? line.npos : line.find(':', start);
+			if(colon == line.npos || colon - start > 70 || line[start] == '#') continue;
+			const auto entry = names.find(line.substr(start, colon - start));
+			if(entry == names.end()) continue;
+			auto pos = line.find('"', colon + 1);
+			if(pos == line.npos) continue;
+			std::string label;
+			while(++pos < line.size()) {
+				const auto c = line[pos];
+				if(c == '"') {
+					if(!label.empty()) entry->second = simple_fs::utf8_to_native(label);
+					break;
+				}
+				if(c == '\\' && pos + 1 < line.size() && (line[pos + 1] == '\\' || line[pos + 1] == '"'))
+					label += line[++pos];
+				else label += c;
+			}
+		}
+	}
+	return names;
+}
 // Narrow presentation adapter. The pinned SDK has no province-name table.
 inline std::vector<std::wstring> read_province_names(mercator::eu4::DataFiles const& files, size_t count) {
 	auto paths = files.list("localisation", ".yml");
