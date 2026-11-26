@@ -2012,7 +2012,7 @@ public:
 					std::pair{"country", preview_ui_action::country}, std::pair{"quit", preview_ui_action::quit}};
 				campaign_labels.resize(campaign_layout->widgets.size());
 				campaign_tooltips.resize(campaign_labels.size());
-				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military", "technology", "ideas", "religion", "missions", "court", "subjects", "trade", "stability"};
+				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military", "technology", "ideas", "religion", "missions", "court", "subjects", "trade", "stability", "decisions", "estates"};
 				static_assert(page_names.size() == management_page_labels.size());
 				for(const auto authored_root : {campaign_root, lobby_root}) for(uint32_t i = authored_root + 1;
 						authored_root && i < campaign_layout->widgets[authored_root].subtree_end; ++i) {

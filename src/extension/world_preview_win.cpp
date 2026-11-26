@@ -2848,14 +2848,16 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					preview_management_page::economy, preview_management_page::military, preview_management_page::technology,
 					preview_management_page::ideas, preview_management_page::religion,
 					preview_management_page::missions, preview_management_page::court, preview_management_page::subjects,
-					preview_management_page::trade, preview_management_page::stability};
+					preview_management_page::trade, preview_management_page::stability, preview_management_page::decisions,
+					preview_management_page::estates};
 				for(const auto page : management_pages) {
 					const auto tab = view.frontend.point({preview_ui_action::management, unsigned(page)});
 					// A replacement layout (MERCATOR_UI_LAYOUT) may author only the four record pages.
 					const bool optional_page = page == preview_management_page::technology || page == preview_management_page::ideas ||
 						page == preview_management_page::religion || page == preview_management_page::missions ||
 						page == preview_management_page::court || page == preview_management_page::subjects ||
-						page == preview_management_page::trade || page == preview_management_page::stability;
+						page == preview_management_page::trade || page == preview_management_page::stability ||
+						page == preview_management_page::decisions || page == preview_management_page::estates;
 					if(!tab && optional_page && std::getenv("MERCATOR_UI_LAYOUT")) continue;
 					require(tab.has_value(), "External management tab is missing");
 					click(*tab);

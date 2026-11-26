@@ -910,6 +910,16 @@ guiTypes = {
 				spriteType = "GFX_country_government_view_bg"
 				mercator_when = "page_stability"
 			}
+			iconType = {
+				name = "country_decisions_bg"
+				spriteType = "GFX_country_decision_view_bg"
+				mercator_when = "page_decisions"
+			}
+			iconType = {
+				name = "country_estates_bg"
+				spriteType = "GFX_country_estates_view_bg"
+				mercator_when = "page_estates"
+			}
 			guiButtonType = {
 				name = "country_window_close"
 				position = { x = 521 y = 9 }
@@ -994,8 +1004,9 @@ guiTypes = {
 				name = "country_tab_decisions"
 				position = { x = 330 y = 34 }
 				quadTextureSprite = "GFX_tab_decisions"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Decisions: this window is not available yet."
+				mercator_action = "open_page"
+				mercator_argument = "decisions"
+				mercator_tooltip = "Decisions"
 			}
 			guiButtonType = {
 				name = "country_tab_stability"
@@ -1033,8 +1044,9 @@ guiTypes = {
 				name = "country_tab_estates"
 				position = { x = 530 y = 34 }
 				quadTextureSprite = "GFX_tab_estates"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Estates: this window is not available yet."
+				mercator_action = "open_page"
+				mercator_argument = "estates"
+				mercator_tooltip = "Estates"
 			}
 			containerWindowType = {
 				name = "country_government"
@@ -3753,6 +3765,177 @@ guiTypes = {
 					size = { x = 480 y = 22 }
 					font = "vic_18"
 					text = "Rebel factions and their progress are not simulated yet."
+					mercator_color = "150 140 120"
+				}
+			}
+			containerWindowType = {
+				name = "country_decisions"
+				position = { x = 0 y = 0 }
+				size = { x = 582 y = 600 }
+				mercator_when = "page_decisions"
+				instantTextBoxType = {
+					name = "decisions_policies_label"
+					position = { x = 181 y = 127 }
+					size = { x = 220 y = 24 }
+					font = "vic_22"
+					format = "center"
+					text = "Policies"
+					mercator_shadow = "yes"
+				}
+				iconType = {
+					name = "decisions_adm_capacity_icon"
+					position = { x = 26 y = 147 }
+					spriteType = "GFX_policy_possible_adm"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Policy slots: not simulated yet."
+				}
+				iconType = {
+					name = "decisions_adm_cost_icon"
+					position = { x = 31 y = 171 }
+					spriteType = "GFX_icon_powers_administrative"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Policy cost: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "decisions_adm_capacity"
+					position = { x = 53 y = 155 }
+					size = { x = 40 y = 20 }
+					font = "vic_18"
+					text = "-"
+					mercator_color = "150 140 120"
+				}
+				iconType = {
+					name = "decisions_dip_capacity_icon"
+					position = { x = 26 y = 194 }
+					spriteType = "GFX_policy_possible_dip"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Policy slots: not simulated yet."
+				}
+				iconType = {
+					name = "decisions_dip_cost_icon"
+					position = { x = 31 y = 218 }
+					spriteType = "GFX_icon_powers_diplomatic"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Policy cost: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "decisions_dip_capacity"
+					position = { x = 53 y = 202 }
+					size = { x = 40 y = 20 }
+					font = "vic_18"
+					text = "-"
+					mercator_color = "150 140 120"
+				}
+				iconType = {
+					name = "decisions_mil_capacity_icon"
+					position = { x = 26 y = 239 }
+					spriteType = "GFX_policy_possible_mil"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Policy slots: not simulated yet."
+				}
+				iconType = {
+					name = "decisions_mil_cost_icon"
+					position = { x = 31 y = 263 }
+					spriteType = "GFX_icon_powers_military"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Policy cost: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "decisions_mil_capacity"
+					position = { x = 53 y = 247 }
+					size = { x = 40 y = 20 }
+					font = "vic_18"
+					text = "-"
+					mercator_color = "150 140 120"
+				}
+				instantTextBoxType = {
+					name = "decisions_policies_none"
+					position = { x = 110 y = 175 }
+					size = { x = 420 y = 40 }
+					font = "vic_18"
+					text = "Policies come from pairs of idea groups; none are chosen at the start date."
+					mercator_color = "150 140 120"
+				}
+				instantTextBoxType = {
+					name = "decisions_label"
+					position = { x = 171 y = 418 }
+					size = { x = 240 y = 24 }
+					font = "vic_22"
+					format = "center"
+					text = "National Decisions"
+					mercator_shadow = "yes"
+				}
+				instantTextBoxType = {
+					name = "decisions_none"
+					position = { x = 40 y = 456 }
+					size = { x = 500 y = 60 }
+					font = "vic_18"
+					mercator_style = "body"
+					text = "Decisions and their requirements depend on the running game state; enacting them is not simulated yet."
+					mercator_color = "150 140 120"
+				}
+			}
+			containerWindowType = {
+				name = "country_estates"
+				position = { x = 0 y = 0 }
+				size = { x = 582 y = 600 }
+				mercator_when = "page_estates"
+				iconType = {
+					name = "estates_header"
+					position = { x = 17 y = 126 }
+					spriteType = "GFX_new_estate_header"
+				}
+				instantTextBoxType = {
+					name = "estates_land_title"
+					position = { x = 39 y = 126 }
+					size = { x = 200 y = 20 }
+					font = "vic_18"
+					format = "center"
+					text = "Estate Land"
+				}
+				instantTextBoxType = {
+					name = "estates_crownland_title"
+					position = { x = 277 y = 126 }
+					size = { x = 140 y = 20 }
+					font = "vic_18"
+					format = "center"
+					text = "Crownland"
+				}
+				instantTextBoxType = {
+					name = "estates_agenda_title"
+					position = { x = 426 y = 126 }
+					size = { x = 110 y = 20 }
+					font = "vic_18"
+					format = "center"
+					text = "Agenda"
+				}
+				instantTextBoxType = {
+					name = "estates_crownland_value"
+					position = { x = 277 y = 160 }
+					size = { x = 140 y = 20 }
+					font = "vic_18"
+					format = "center"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Crownland: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "estates_agenda_value"
+					position = { x = 426 y = 160 }
+					size = { x = 110 y = 20 }
+					font = "vic_18"
+					format = "center"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Estate agendas: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "estates_none"
+					position = { x = 40 y = 260 }
+					size = { x = 500 y = 60 }
+					font = "vic_18"
+					mercator_style = "body"
+					text = "The estates a nation has depend on its government reforms, which are not simulated yet. Land shares, loyalty, influence and privileges need the running game."
 					mercator_color = "150 140 120"
 				}
 			}

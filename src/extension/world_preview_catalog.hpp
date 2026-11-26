@@ -104,8 +104,8 @@ inline constexpr std::array preview_map_mode_names{
 	L"Administrative development", L"Diplomatic development", L"Military development", L"Terrain categories",
 	L"Climate", L"Winter severity", L"Monsoon severity"};
 static_assert(preview_map_mode_names.size() == unsigned(preview_map_mode::count));
-enum class preview_management_page : unsigned { inspector, government, diplomacy, economy, military, technology, ideas, religion, missions, court, subjects, trade, stability, count };
-inline constexpr std::array management_page_labels{L"", L"Government", L"Diplomacy", L"Economy", L"Military", L"Technology", L"Ideas", L"Religion", L"Missions", L"Court", L"Subjects", L"Trade", L"Stability"};
+enum class preview_management_page : unsigned { inspector, government, diplomacy, economy, military, technology, ideas, religion, missions, court, subjects, trade, stability, decisions, estates, count };
+inline constexpr std::array management_page_labels{L"", L"Government", L"Diplomacy", L"Economy", L"Military", L"Technology", L"Ideas", L"Religion", L"Missions", L"Court", L"Subjects", L"Trade", L"Stability", L"Decisions", L"Estates"};
 static_assert(management_page_labels.size() == unsigned(preview_management_page::count));
 
 struct preview_historical_management {

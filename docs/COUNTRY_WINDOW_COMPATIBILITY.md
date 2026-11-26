@@ -2,13 +2,13 @@
 
 The management pages are the authored `country_window` in `assets/eu4-preview/campaign.gui`, on the
 installed country views (`countrygovernmentview.gui`, `countrydiplomacyview.gui`,
-`countryeconomyview.gui`, `countrymilitaryview.gui`, `countrytechnologyview.gui`, `countryideasview.gui`, `countryreligionview.gui`, `countrymissionsview.gui`, `countrycourtview.gui`, `countrysubjectsview.gui`, `countrytradeview.gui`, `countrystabilityview.gui`) and the `countryview.gui` tab strip. It opens from
+`countryeconomyview.gui`, `countrymilitaryview.gui`, `countrytechnologyview.gui`, `countryideasview.gui`, `countryreligionview.gui`, `countrymissionsview.gui`, `countrycourtview.gui`, `countrysubjectsview.gui`, `countrytradeview.gui`, `countrystabilityview.gui`, `countrydecisionsview.gui`, `countryestatesview.gui`) and the `countryview.gui` tab strip. It opens from
 the player's shield (as in the installed game) and fits below the top bar on small viewports.
 Classifications as in [PROVINCE_INTERFACE_COMPATIBILITY.md](PROVINCE_INTERFACE_COMPATIBILITY.md).
 
 | Element | EU4 resource | Mercator | Data | Status |
 |---|---|---|---|---|
-| Tab strip (14 tabs) | `GFX_tab_court` ... `GFX_tab_estates` | all tabs; Government, Diplomacy, Economy, Military, Technology, Ideas, Religion, Missions, Court, Subjects, Trade and Stability active; Decisions and Estates dimmed | | Graphical; 2 windows not implemented |
+| Tab strip (14 tabs) | `GFX_tab_court` ... `GFX_tab_estates` | all tabs; Government, Diplomacy, Economy, Military, Technology, Ideas, Religion, Missions, Court, all 14 active | | Graphical |
 | Backgrounds, close, title | `GFX_*_view_bg*`, `GFX_closebutton2`, `window_title` | per page | | Graphical |
 | Government type | `government_name` | government | country history | Historical |
 | Government type icon, reforms, absolutism | `government_type_icon`, `government_upgrade`, `absolutism_*` | none / not shown | | Simulation |
@@ -121,6 +121,19 @@ starting with Liberate Normandy, Loire Valley Châteaux and Retake Gascony.
 | Governing capacity | `govcap_progress_value` | capacity | `base_values` + administrative technology (200) | Derived; usage is Simulation |
 | Colonial range, colonial growth | `colonial_range_value`, `colonial_growth_value` | values | diplomatic technology (160, 25) | Derived |
 | Stability, war exhaustion, disasters, states and territories, unrest, rebels, native policy, administrative efficiency | `stability_*`, `warex_*`, `disasters_box`, `States`, `base_unrest_value`, `revolters_listbox` | frames with "-" or dimmed | | Simulation |
+
+## Decisions and policies, estates
+
+Both pages carry the installed art, headings and slots but no data: Mercator does not evaluate decision
+triggers, policies need chosen idea groups, and which estates a nation has depends on government reforms.
+
+| Element | EU4 resource | Mercator | Status |
+|---|---|---|---|
+| Policy capacity and costs | `policies_window` (`*_capacity`, `*_cost`) | icons dimmed, "-" | Simulation |
+| Policies list | `policies_window` | explanation (none at the start date) | Simulation |
+| National decisions | `decisions_window` | explanation | Not implemented (trigger evaluation) |
+| Estate land, crownland, agenda | `dev_share_*`, `crown_land_*`, `agenda_*` | headings, "-" | Simulation |
+| Estates list, loyalty, influence, privileges | `estates_listbox` | explanation | Not implemented (government reforms) |
 
 ## Reusable features added
 
