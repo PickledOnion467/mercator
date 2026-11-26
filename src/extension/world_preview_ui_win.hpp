@@ -3,7 +3,7 @@
 
 namespace extension {
 
-enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management };
+enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -100,6 +100,8 @@ class preview_world_interface {
 	std::chrono::steady_clock::time_point hover_since{};
 	image date_frame, campaign_button, development_icon, flag;
 	unsigned flag_country = 0;
+	unsigned inspected_country = 0, secondary_flag_country = 0;
+	image secondary_flag;
 
 	struct authored_control {
 		uint32_t widget = 0;
@@ -511,17 +513,42 @@ class preview_world_interface {
 
 	template<class Text>
 	void paint_campaign_panel(canvas const& out, preview_catalog const& catalog, unsigned country, uint16_t province,
-			std::wstring_view detail, bool terrain, bool terrain_available, Text text, COLORREF ink) {
+			bool terrain, bool terrain_available, Text text, COLORREF ink) {
 		if(!campaign_root) return;
-		const auto& entry = catalog.countries.at(country);
+		const auto subject = inspected_country ? inspected_country : country;
+		const auto& entry = catalog.countries.at(subject);
 		const bool management = management_page != preview_management_page::inspector;
 		const bool province_panel = !management && inspect_province && province;
+		const auto& profile = catalog.province_profiles.at(province_panel ? province : 0);
+		const bool province_land = province_panel && profile.kind == preview_province_kind::land;
+		const auto owner = province_panel ? catalog.owners.at(province) : 0u;
+		const auto panel_country = province_panel ? owner : subject;
+		const image* panel_flag = nullptr;
+		if(panel_country == flag_country && !flag.rgba.empty()) panel_flag = &flag;
+		else if(panel_country) {
+			if(panel_country != secondary_flag_country) {
+				auto const& path = catalog.countries.at(panel_country).flag;
+				secondary_flag = path.empty() ? image{} : load_tga(catalog.asset(path));
+				secondary_flag_country = panel_country;
+			}
+			if(!secondary_flag.rgba.empty()) panel_flag = &secondary_flag;
+		}
 		std::wstring context, history;
+		const auto province_id = province_panel ? std::to_wstring(profile.original_id) : std::wstring{};
+		std::wstring fallback_name;
 		std::wstring_view title_value = province_panel ? catalog.names.at(province) : entry.label;
+		if(province_panel && title_value.empty()) {
+			fallback_name = L"Province " + province_id;
+			title_value = fallback_name;
+		}
+		const auto label = [&](uint32_t id) -> std::wstring const& { return catalog.province_labels.at(id); };
+		std::array<std::wstring, 3> development;
+		if(province_land)
+			for(size_t i = 0; i < development.size(); ++i) development[i] = std::to_wstring(profile.development[i]);
 		if(management) {
 			title_value = management_page_labels[unsigned(management_page)];
 			context = entry.name + L" · Starting scenario";
-			auto const& reference = catalog.management.at(country);
+			auto const& reference = catalog.management.at(subject);
 			const auto add_rows = [&](auto const& rows) {
 				for(auto const& row : rows) {
 					if(!history.empty()) history += L"\r\n";
@@ -551,10 +578,28 @@ class preview_world_interface {
 			default: break;
 			}
 		} else if(province_panel) {
-			const auto owner = catalog.owners.at(province), controller = catalog.controllers.at(province);
-			context = owner ? L"Owner · " + catalog.countries.at(owner).name : L"Unowned";
+			const auto controller = catalog.controllers.at(province);
+			switch(profile.kind) {
+			case preview_province_kind::land: context = owner ? L"Owner · " + catalog.countries.at(owner).name : L"Unowned"; break;
+			case preview_province_kind::impassable: context = L"Impassable province"; break;
+			case preview_province_kind::sea: context = L"Sea zone"; break;
+			case preview_province_kind::lake: context = L"Lake"; break;
+			}
 			if(controller && controller != owner) context += L"  |  Controller · " + catalog.countries.at(controller).name;
-			history = detail;
+			const auto add_detail = [&](std::wstring_view prefix, uint32_t value) {
+				if(!value) return;
+				if(!history.empty()) history += L"\r\n";
+				history += prefix;
+				history += label(value);
+			};
+			add_detail(L"Terrain · ", profile.terrain);
+			add_detail(L"Area · ", profile.area);
+			add_detail(L"Region · ", profile.region);
+			add_detail(L"Culture · ", profile.culture);
+			add_detail(L"Religion · ", profile.religion);
+			add_detail(L"Trade good · ", profile.goods);
+			add_detail(L"Cores · ", profile.cores);
+			add_detail(L"Claims · ", profile.claims);
 		} else {
 			if(entry.capital) context = L"Capital · " + catalog.names.at(entry.capital);
 			history = std::to_wstring(entry.owned) + L" provinces · " + std::to_wstring(entry.total_development) +
@@ -562,6 +607,19 @@ class preview_world_interface {
 		}
 		const std::array values{
 			std::pair<std::string_view, std::wstring_view>{"country_name", entry.name},
+			std::pair<std::string_view, std::wstring_view>{"player_name", catalog.countries.at(country).name},
+			std::pair<std::string_view, std::wstring_view>{"province_id", province_id},
+			std::pair<std::string_view, std::wstring_view>{"province_tax", development[0]},
+			std::pair<std::string_view, std::wstring_view>{"province_production", development[1]},
+			std::pair<std::string_view, std::wstring_view>{"province_manpower", development[2]},
+			std::pair<std::string_view, std::wstring_view>{"province_terrain", label(profile.terrain)},
+			std::pair<std::string_view, std::wstring_view>{"province_area", label(profile.area)},
+			std::pair<std::string_view, std::wstring_view>{"province_region", label(profile.region)},
+			std::pair<std::string_view, std::wstring_view>{"province_culture", label(profile.culture)},
+			std::pair<std::string_view, std::wstring_view>{"province_religion", label(profile.religion)},
+			std::pair<std::string_view, std::wstring_view>{"province_goods", label(profile.goods)},
+			std::pair<std::string_view, std::wstring_view>{"province_cores", label(profile.cores)},
+			std::pair<std::string_view, std::wstring_view>{"province_claims", label(profile.claims)},
 			std::pair<std::string_view, std::wstring_view>{"inspector_title", title_value},
 			std::pair<std::string_view, std::wstring_view>{"inspector_context", context},
 			std::pair<std::string_view, std::wstring_view>{"inspector_history", history},
@@ -572,12 +630,17 @@ class preview_world_interface {
 			const auto value = std::ranges::find_if(values, [&](auto const& member) { return member.first == node.binding; });
 			auto visual = authored_presentation{};
 			visual.text = value != values.end() ? value->second : std::wstring_view(campaign_labels[control.widget - campaign_root]);
-			if(node.binding == "country_flag" && !flag.rgba.empty()) visual.replacement = &flag;
+						if(node.binding == "country_flag" && !province_panel && panel_flag) visual.replacement = panel_flag;
+			if(node.binding == "inspector_flag") visual.replacement = panel_flag;
 			visual.selected = control.target.action == preview_ui_action::management &&
 				control.target.argument == unsigned(management_page);
 			visual.visible = node.condition.empty() ||
 				(node.condition == "inspection_switch_available" && (management || province)) ||
-				(node.condition == "country_flag_available" && !province_panel && !flag.rgba.empty()) ||
+								(node.condition == "country_flag_available" && !province_panel && panel_flag) ||
+				(node.condition == "inspector_flag_available" && panel_flag) ||
+				(node.condition == "province_owner_available" && owner) ||
+				(node.condition == "province_land" && province_land) ||
+				(node.condition == "compact_history" && !province_land) ||
 				(node.condition == "province_selected" && province) ||
 				(node.condition == "terrain_available" && terrain_available) ||
 				(node.condition == "country_inspector" && !management && !province_panel) ||
@@ -616,7 +679,7 @@ class preview_world_interface {
 		}
 	}
 
-	void paint_campaign(preview_catalog const& catalog, unsigned country, uint16_t province, std::wstring_view detail,
+	void paint_campaign(preview_catalog const& catalog, unsigned country, uint16_t province,
 			bool terrain, bool terrain_available, canvas const& out, auto const& area, auto const& text, auto const& button,
 			COLORREF ink, COLORREF accent, HFONT body, HFONT title) {
 		SelectObject(out.dc, title);
@@ -625,7 +688,7 @@ class preview_world_interface {
 		const auto& entry = catalog.countries.at(country);
 		text(L"Campaign preview · " + entry.name, area(62, 84), accent);
 
-		paint_campaign_panel(out, catalog, country, province, detail, terrain, terrain_available, text, ink);
+		paint_campaign_panel(out, catalog, country, province, terrain, terrain_available, text, ink);
 		const int left = area(0, 0).left;
 		button(L"Return to country selection", {left, panel_height - scale(47), area(0, 0).right, panel_height - scale(12)},
 			preview_ui_action::back);
@@ -647,7 +710,7 @@ class preview_world_interface {
 			first_row = std::clamp(row - row_capacity() / 2, 0, final_first_row());
 	}
 
-	void rasterize(preview_catalog const& catalog, unsigned country, uint16_t province, std::wstring_view detail, std::wstring_view date,
+	void rasterize(preview_catalog const& catalog, unsigned country, uint16_t province, std::wstring_view date,
 			bool terrain, bool terrain_available, bool running, unsigned speed) {
 		canvas out(panel_width, panel_height);
 		if(!out.dc || !out.bitmap || !out.previous || !out.pixels) throw std::runtime_error("Cannot allocate Mercator UI surface");
@@ -681,7 +744,7 @@ class preview_world_interface {
 			flag_country = country;
 		}
 		if(campaign_country) {
-			paint_campaign(catalog, country, province, detail, terrain, terrain_available, out, area, text, button,
+			paint_campaign(catalog, country, province, terrain, terrain_available, out, area, text, button,
 				ink, accent, body, title);
 		} else {
 		SelectObject(out.dc, title);
@@ -805,7 +868,8 @@ public:
 			campaign_root = campaign_layout->find(0, "mercator_campaign");
 			if(campaign_root) {
 				constexpr std::array actions{
-					std::pair{"inspect", preview_ui_action::inspect}, std::pair{"map_modes", preview_ui_action::map_modes},
+										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner},
+					std::pair{"map_modes", preview_ui_action::map_modes},
 					std::pair{"terrain", preview_ui_action::terrain}, std::pair{"fit", preview_ui_action::fit},
 					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back}};
 								campaign_labels.resize(campaign_layout->widgets[campaign_root].subtree_end - campaign_root);
@@ -901,9 +965,17 @@ void main() {
 		return glm::vec2(u, v);
 	}
 	unsigned playing_country() const { return campaign_country; }
-	void enter_campaign(unsigned country) { campaign_country = country; inspect_province = false; management_page = preview_management_page::inspector; focused = {}; campaign_scroll.clear(); hover({}); invalidate(); }
-	void exit_campaign() { campaign_country = 0; inspect_province = false; management_page = preview_management_page::inspector; focused = {}; navigation_hits.clear(); clock_hits.clear(); minimap_bounds = {}; hover({}); invalidate(); }
+	void enter_campaign(unsigned country) { campaign_country = country; inspected_country = 0; inspect_province = false; management_page = preview_management_page::inspector; focused = {}; campaign_scroll.clear(); hover({}); invalidate(); }
+	void exit_campaign() { campaign_country = 0; inspected_country = 0; inspect_province = false; management_page = preview_management_page::inspector; focused = {}; navigation_hits.clear(); clock_hits.clear(); minimap_bounds = {}; hover({}); invalidate(); }
+	unsigned inspection_subject() const { return inspected_country ? inspected_country : campaign_country; }
+	void inspect_owner(unsigned country) {
+		if(!campaign_country || !country) return;
+		inspected_country = country;
+		inspect_province = false;
+		open_management(preview_management_page::inspector);
+	}
 	void show_province() {
+		inspected_country = 0;
 		inspect_province = true;
 		open_management(preview_management_page::inspector);
 	}
@@ -1043,7 +1115,7 @@ void main() {
 			dirty = true;
 		}
 	}
-	void draw(int width, int height, preview_catalog const& catalog, unsigned country, uint16_t province, std::wstring_view detail, std::wstring_view date,
+	void draw(int width, int height, preview_catalog const& catalog, unsigned country, uint16_t province, std::wstring_view date,
 			bool terrain, bool terrain_available, bool running, unsigned speed, preview_map_mode mode,
 			glm::vec2 camera) {
 		if(!active || !texture || panel_width < 40 || panel_height < 140) return;
@@ -1055,7 +1127,7 @@ void main() {
 		glActiveTexture(GL_TEXTURE0);
 		glBindSampler(0, 0);
 		if(dirty) {
-			rasterize(catalog, country, province, detail, date, terrain, terrain_available, running, speed);
+			rasterize(catalog, country, province, date, terrain, terrain_available, running, speed);
 			dirty = false;
 		}
 		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);

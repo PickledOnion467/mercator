@@ -77,12 +77,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	std::unordered_map<std::string_view, unsigned> tags;
 	tags.reserve(sdk.countries.size());
 	const auto names = read_province_names(files, count);
-	const auto country_terms = frontend_ui ? read_preview_country_terms(files, sdk) : std::unordered_map<std::string, std::wstring>{};
+	const auto ui_terms = frontend_ui ? read_preview_ui_terms(files, sdk) : std::unordered_map<std::string, std::wstring>{};
 	const auto term = [&](std::string const& key, bool government = false) {
-		auto found = country_terms.find(key);
-		if(government && (found == country_terms.end() || found->second.empty()))
-			found = country_terms.find(key + "_name");
-		if(found != country_terms.end() && !found->second.empty()) return found->second;
+		auto found = ui_terms.find(key);
+		if(government && (found == ui_terms.end() || found->second.empty()))
+			found = ui_terms.find(key + "_name");
+		if(found != ui_terms.end() && !found->second.empty()) return found->second;
 		auto label = simple_fs::utf8_to_native(key);
 		if(frontend_ui) {
 			std::replace(label.begin(), label.end(), L'_', L' ');
@@ -131,6 +131,23 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	}
 	const auto water = [&](size_t id) { return map.provinces[id].sea || map.provinces[id].lake; };
 	const auto wide = [](std::string_view text) { return simple_fs::utf8_to_native(text); };
+	std::unordered_map<std::wstring, uint32_t> province_label_ids;
+	const auto intern_province_label = [&](std::wstring text) {
+		if(text.empty()) return 0u;
+		auto [it, inserted] = province_label_ids.try_emplace(text, uint32_t(catalog.province_labels.size()));
+		if(inserted) catalog.province_labels.push_back(std::move(text));
+		return it->second;
+	};
+	const auto named_countries = [&](auto const& records) {
+		std::wstring text;
+		for(auto const& tag : records) {
+			if(!text.empty()) text += L", ";
+			const auto match = tags.find(tag);
+			if(match == tags.end() || catalog.countries[match->second].name.empty()) text += wide(tag);
+			else text += catalog.countries[match->second].name;
+		}
+		return intern_province_label(std::move(text));
+	};
 	const auto append = [&](bool is_water) {
 		for(size_t id = 1; id < count; ++id) {
 			const auto& geo = map.provinces[id];
@@ -163,6 +180,22 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			const auto& terrain = geography.terrains.at(geography.terrain.at(id));
 			const auto& area = geography.areas.at(geography.area.at(id));
 			const auto& region = geography.regions.at(geography.region.at(id));
+			if(frontend_ui) {
+				preview_province_profile profile;
+				profile.original_id = uint16_t(id);
+				profile.kind = geo.lake ? preview_province_kind::lake : geo.sea ? preview_province_kind::sea :
+					geo.wasteland ? preview_province_kind::impassable : preview_province_kind::land;
+				profile.development = {source.base_tax, source.base_production, source.base_manpower};
+				profile.terrain = intern_province_label(term(terrain));
+				profile.area = intern_province_label(term(area));
+				profile.region = intern_province_label(term(region));
+				profile.culture = intern_province_label(term(source.culture));
+				profile.religion = intern_province_label(term(source.religion));
+				profile.goods = intern_province_label(term(source.trade_goods));
+				profile.cores = named_countries(source.cores);
+				profile.claims = named_countries(source.claims);
+				catalog.province_profiles.push_back(profile);
+			}
 			const auto color = geo.lake ? rgb(105,153,180) : geo.sea ? ocean :
 				geo.wasteland ? rgb(105,104,100) : owner ? state.world.nation_get_color(countries[owner]) : rgb(190,184,167);
 			colors.push_back(color);

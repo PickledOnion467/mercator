@@ -24,7 +24,7 @@ Use ordered blocks under guiTypes. Declare a windowType or containerWindowType w
 | mercator_style | Selects card, button, tab, accent, or wrapping body presentation |
 | mercator_tooltip | Supplies delayed help for an actionable control |
 
-The campaign inspector exposes country_name, inspector_title, inspector_context, inspector_history, inspector_toggle, and terrain_toggle. Actions include inspect, map_modes, terrain, fit, calendar, and back. Conditions include province_selected, terrain_available, country_inspector, and province_inspector. Adding a new binding or gameplay action requires engine support. Any number of widgets in a loaded window can reuse an existing binding, including after changing the window's hierarchy.
+The campaign inspector exposes country_name, inspector_title, inspector_context, inspector_history, inspector_toggle, and terrain_toggle. Actions include inspect, inspect_owner, map_modes, terrain, fit, calendar, and back. See [province inspection](PROVINCE_INSPECTION_UI.md) for the individual province and flag bindings. Conditions include province_selected, terrain_available, country_inspector, and province_inspector. Adding a new binding or gameplay action requires engine support. Any number of widgets in a loaded window can reuse an existing binding, including after changing the window's hierarchy.
 
 Tab and Shift+Tab visit actionable controls. Enter activates the focused control. Mouse clicks use painted order and clip bounds. Wheel input over a campaign list scrolls its direct children inside the viewport. Existing mouse picking remains outside UI hit regions.
 
@@ -42,6 +42,6 @@ The general layout and input primitives reside in src/gui/gui_layout_runtime.hpp
 
 The standalone executable requires neither a local game installation nor a graphics context. The installed-game tests verify the calendar, foreign-province inspection, capture scaling, selection, minimap drag boundaries, camera zoom, map-mode buttons, and externally positioned controls.
 
-In the 3440×1440 capture, the independently authored replacement moved the inspector control from (310, 509) to (472, 504). The same test verified framebuffer changes at 1100×590, 1920×1080, and 2560×1440. The standalone fixtures and ten synthetic or vanilla OpenGL checks passed. The two UI runs each reached the ready point in about 2.1 seconds, with about 304 MiB peak working set including the world and graphics.
+In the 3440×1440 capture, the independently authored replacement moved the inspector control from (310, 565) to (472, 504). The same test verified framebuffer changes at 1100×590, 1920×1080, and 2560×1440. The standalone fixtures and ten synthetic or vanilla OpenGL checks passed. The two UI runs each reached the ready point in about 2.1 seconds, with about 304 MiB peak working set including the world and graphics.
 
 Native graphical scripting, arbitrary animation effects, multi-page and Unicode bitmap fonts, full localization substitution, native scrollbar themes, hot reload and automatic window discovery remain open. The campaign includes four read-only [management pages](CAMPAIGN_MANAGEMENT_UI.md). The opening lobby, complete topbar, and management simulation still need their own state and action bindings. Archive and launcher-playset override behavior depends on future SDK support.

@@ -3,19 +3,30 @@ guiTypes = {
 	windowType = {
 		name = "mercator_campaign"
 		position = { x = 22 y = 96 }
-		size = { x = 370 y = 357 }
+		size = { x = 370 y = 394 }
 		guiButtonType = {
 			name = "map_select"
-			size = { x = 370 y = 30 }
+			size = { x = 183 y = 30 }
 			mercator_style = "button"
 			mercator_action = "map_modes"
 			mercator_tooltip = "Choose a map mode."
 			buttonText = "Map modes"
 		}
+		guiButtonType = {
+			name = "inspect_province_owner"
+			position = { x = 197 y = 0 }
+			size = { x = 173 y = 30 }
+			format = "centre"
+			mercator_style = "button"
+			buttonText = "Inspect owner"
+			mercator_action = "inspect_owner"
+			mercator_when = "province_owner_available"
+			mercator_tooltip = "View the owner’s historical profile."
+		}
 		containerWindowType = {
 			name = "history_card"
 			position = { x = 0 y = 45 }
-			size = { x = 370 y = 174 }
+			size = { x = 370 y = 211 }
 			mercator_style = "card"
 			clipping = yes
 			instantTextBoxType = {
@@ -30,8 +41,8 @@ guiTypes = {
 				position = { x = -46 y = 5 }
 				size = { x = 36 y = 23 }
 				orientation = "UPPER_RIGHT"
-				mercator_binding = "country_flag"
-				mercator_when = "country_flag_available"
+				mercator_binding = "inspector_flag"
+				mercator_when = "inspector_flag_available"
 			}
 			instantTextBoxType = {
 				name = "relationship"
@@ -40,8 +51,84 @@ guiTypes = {
 				mercator_binding = "inspector_context"
 				mercator_style = "accent"
 			}
+			containerWindowType = {
+				name = "province_development"
+				position = { x = 10 y = 66 }
+				size = { x = 350 y = 27 }
+				mercator_when = "province_land"
+				iconType = {
+					name = "tax_icon"
+					position = { x = 0 y = 3 }
+					size = { x = 20 y = 20 }
+					spriteType = "GFX_icon_tax_base"
+				}
+				instantTextBoxType = {
+					name = "tax_value"
+					position = { x = 24 y = 0 }
+					size = { x = 24 y = 26 }
+					font = "vic_18"
+					mercator_binding = "province_tax"
+				}
+				instantTextBoxType = {
+					name = "tax_label"
+					position = { x = 39 y = 0 }
+					size = { x = 81 y = 26 }
+					text = "Tax"
+				}
+				iconType = {
+					name = "production_icon"
+					position = { x = 114 y = 3 }
+					size = { x = 20 y = 20 }
+					spriteType = "GFX_production_icon"
+				}
+				instantTextBoxType = {
+					name = "production_value"
+					position = { x = 138 y = 0 }
+					size = { x = 24 y = 26 }
+					font = "vic_18"
+					mercator_binding = "province_production"
+				}
+				instantTextBoxType = {
+					name = "production_label"
+					position = { x = 152 y = 0 }
+					size = { x = 81 y = 26 }
+					text = "Production"
+				}
+				iconType = {
+					name = "manpower_icon"
+					position = { x = 230 y = 3 }
+					size = { x = 20 y = 20 }
+					spriteType = "GFX_text_icon_manpower"
+				}
+				instantTextBoxType = {
+					name = "manpower_value"
+					position = { x = 254 y = 0 }
+					size = { x = 24 y = 26 }
+					font = "vic_18"
+					mercator_binding = "province_manpower"
+				}
+				instantTextBoxType = {
+					name = "manpower_label"
+					position = { x = 269 y = 0 }
+					size = { x = 81 y = 26 }
+					text = "Manpower"
+				}
+			}
+			listBoxType = {
+				name = "province_details"
+				position = { x = 10 y = 100 }
+				size = { x = 350 y = 105 }
+				mercator_when = "province_land"
+				instantTextBoxType = {
+					name = "province_history"
+					size = { x = 348 y = 105 }
+					mercator_binding = "inspector_history"
+					mercator_style = "body"
+				}
+			}
 			listBoxType = {
 				name = "history_list"
+				mercator_when = "compact_history"
 				position = { x = 10 y = 66 }
 				size = { x = 350 y = 102 }
 				instantTextBoxType = {
@@ -54,7 +141,7 @@ guiTypes = {
 		}
 		guiButtonType = {
 			name = "switch_inspector"
-			position = { x = 0 y = 228 }
+			position = { x = 0 y = 265 }
 			size = { x = 370 y = 31 }
 			format = "centre"
 			mercator_style = "button"
@@ -65,7 +152,7 @@ guiTypes = {
 		}
 		guiButtonType = {
 			name = "view_mode"
-			position = { x = 0 y = 267 }
+			position = { x = 0 y = 304 }
 			size = { x = 180 y = 31 }
 			format = "centre"
 			mercator_style = "button"
@@ -75,7 +162,7 @@ guiTypes = {
 		}
 		guiButtonType = {
 			name = "world_fit"
-			position = { x = -180 y = 267 }
+			position = { x = -180 y = 304 }
 			size = { x = 180 y = 31 }
 			orientation = "UPPER_RIGHT"
 			format = "centre"
@@ -85,7 +172,7 @@ guiTypes = {
 		}
 		containerWindowType = {
 			name = "management_tabs"
-			position = { x = 0 y = 303 }
+			position = { x = 0 y = 340 }
 			size = { x = 330 y = 57 }
 			guiButtonType = {
 				name = "government_tab"

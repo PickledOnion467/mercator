@@ -69,6 +69,15 @@ struct preview_historical_management {
 	std::array<int64_t, 3> development{};
 };
 
+enum class preview_province_kind : uint8_t { land, impassable, sea, lake };
+
+struct preview_province_profile {
+	uint16_t original_id = 0;
+	preview_province_kind kind{};
+	std::array<int, 3> development{};
+	uint32_t terrain = 0, area = 0, region = 0, culture = 0, religion = 0, goods = 0, cores = 0, claims = 0;
+};
+
 struct preview_catalog {
 	std::filesystem::path root, development_sprite, ui_date_font;
 	std::function<std::filesystem::path(std::filesystem::path const&)> asset;
@@ -86,6 +95,8 @@ struct preview_catalog {
 	std::vector<uint32_t> political_colors, occupation_colors;
 	unsigned occupations = 0, unresolved_controllers = 0;
 	std::vector<std::wstring> names{L""};
+	std::vector<preview_province_profile> province_profiles{1};
+	std::vector<std::wstring> province_labels{1};
 	std::vector<int64_t> development{0};
 	std::vector<preview_site> sites;
 	std::vector<preview_ground_object> ground_objects;

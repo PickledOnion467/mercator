@@ -3,7 +3,7 @@
 
 namespace extension {
 
-inline std::unordered_map<std::string, std::wstring> read_preview_country_terms(mercator::eu4::DataFiles const& files,
+inline std::unordered_map<std::string, std::wstring> read_preview_ui_terms(mercator::eu4::DataFiles const& files,
 		mercator::eu4::Scenario const& scenario) {
 	std::unordered_map<std::string, std::wstring> names;
 	for(auto const& country : scenario.countries) {
@@ -11,6 +11,11 @@ inline std::unordered_map<std::string, std::wstring> read_preview_country_terms(
 			if(!key->empty()) names.try_emplace(*key);
 		if(!country.government.empty()) names.try_emplace(country.government + "_name");
 	}
+	for(auto const& province : scenario.provinces)
+		for(auto const* key : {&province.culture, &province.religion, &province.trade_goods})
+			if(!key->empty()) names.try_emplace(*key);
+	for(auto const* group : {&scenario.geography.terrains, &scenario.geography.areas, &scenario.geography.regions})
+		for(auto const& key : *group) if(!key.empty()) names.try_emplace(key);
 	auto paths = files.list("localisation", ".yml");
 	const auto overrides = files.list("localisation/replace", ".yml");
 	paths.insert(paths.end(), overrides.begin(), overrides.end());

@@ -597,6 +597,10 @@ struct preview {
 			update_label();
 			break;
 		case preview_ui_action::inspect: frontend.toggle_inspector(); break;
+		case preview_ui_action::inspect_owner:
+			if(selected && selected < data.catalog.owners.size())
+				frontend.inspect_owner(data.catalog.owners[selected]);
+			break;
 		case preview_ui_action::management:
 			if(target.argument < unsigned(preview_management_page::count))
 				frontend.open_management(preview_management_page(target.argument));
@@ -1643,9 +1647,7 @@ struct preview {
 			glDisable(GL_DEPTH_TEST);
 		}
 		if(frontend.active) {
-			frontend.draw(width, height, data.catalog, country, selected,
-				selected ? std::wstring_view(data.info.at(selected)).substr(data.catalog.owner_text_offsets.at(selected) + 3) : std::wstring_view{},
-				ui_date, terrain, terrain_available(), clock.running, clock.speed, map_mode,
+			frontend.draw(width, height, data.catalog, country, selected, ui_date, terrain, terrain_available(), clock.running, clock.speed, map_mode,
 				state.map_state.pos);
 			++draw_calls;
 		}
@@ -2544,6 +2546,27 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.draw();
 				const auto campaign_capture = capture.parent_path() / (capture.stem().wstring() + L"-campaign.bmp");
 				view.capture(campaign_capture);
+				const auto& london_profile = catalog.province_profiles.at(other.capital);
+				require(london_profile.original_id == 236 && london_profile.kind == preview_province_kind::land &&
+					london_profile.development == std::array{7, 7, 6}, "London province history did not retain original ID and components");
+				const auto label_view = [&](uint32_t id) -> std::wstring const& { return catalog.province_labels.at(id); };
+				require(label_view(london_profile.terrain) == L"Farmlands" && label_view(london_profile.region) == L"Britain" &&
+					label_view(london_profile.culture) == L"English" && label_view(london_profile.religion) == L"Catholic" &&
+					label_view(london_profile.goods) == L"Cloth" && label_view(london_profile.cores).find(other.name) != std::wstring::npos,
+					"London geography, localization or cores did not reach the province inspector");
+				const auto owner_button = view.frontend.point({preview_ui_action::inspect_owner});
+				require(owner_button.has_value(), "The external province owner action is missing");
+				click(*owner_button);
+				require(view.frontend.inspection_subject() == england && view.frontend.playing_country() == france &&
+					view.country == france && view.selected == other.capital, "Inspecting a province owner changed the player or selection");
+				view.draw();
+				if(view.width == 3440 || view.width == 1100) {
+					const auto owner_capture = capture.parent_path() / (capture.stem().wstring() + L"-owner.bmp");
+					view.capture(owner_capture);
+				}
+				click(london);
+				require(view.frontend.inspection_subject() == france, "Selecting the province did not leave the owner inspector");
+				view.draw();
 				auto const& historical_management = catalog.management.at(france);
 				const auto orleans = nation_id("ORL");
 				require(historical_management.government.find(L"Charles VII") != std::wstring::npos &&
@@ -2600,7 +2623,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			for(auto const& diagnostic : catalog.interface_diagnostics) out << "ui_source_diagnostic=" << diagnostic << '\n';
 			out << "ms_to_ready=" << std::chrono::duration<double, std::milli>(ready - began).count()
 				<< "\nworking_set_bytes=" << memory.WorkingSetSize << "\npeak_working_set_bytes=" << memory.PeakWorkingSetSize
-				<< "\npassed=installed_dds,installed_font,installed_flag,country_list,map_selection,scroll_isolation,click_isolation,calendar,nested_layout,authored_clock,campaign_entry,foreign_province_inspection,campaign_return,campaign_minimap_pan,campaign_minimap_zoom,authored_map_modes,external_inspector,keyboard_focus,upper_right_clock,government_history,diplomatic_history,economic_development,military_leaders,management_window_navigation,management_list_scroll,framebuffer\n";
+				<< "\npassed=installed_dds,installed_font,installed_flag,country_list,map_selection,scroll_isolation,click_isolation,calendar,nested_layout,authored_clock,campaign_entry,foreign_province_inspection,localized_province_details,province_owner_inspection,campaign_return,campaign_minimap_pan,campaign_minimap_zoom,authored_map_modes,external_inspector,keyboard_focus,upper_right_clock,government_history,diplomatic_history,economic_development,military_leaders,management_window_navigation,management_list_scroll,framebuffer\n";
 			return out ? 0 : 1;
 		}
 		if(parity) {
