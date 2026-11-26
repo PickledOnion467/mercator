@@ -174,3 +174,25 @@ difference is not the stroke: changing the coast taper moved it by under 1 level
 band where Mercator's shore reads darker. Internal province lines match in median contrast, but EU4's are
 visibly thinner and blacker at the core. EU4's political view also draws rivers, which Mercator's does not.
 Only one view and zoom informed this calibration.
+
+## Vectorized distant borders
+
+The distant stroke pass joins the midpoints of marching-cell edges, so every boundary followed the raster
+staircase below the contour transition. `preview_boundaries::vectorize` now treats internal province,
+country, sea-zone, coast and lake segments as one graph after the tiles are built. Points with exactly two
+distinct neighbours are smoothed with eight Taubin passes (λ 0.5, μ −0.53, which avoids shrinking closed
+boundaries). Junctions, chain ends and raster-wrap ends stay fixed, and each point stays within 0.75 texels
+of its raster position. The result is stored in eighth-texel units in the same 16-bit segment format, and
+the vertex shader draws border points directly instead of applying the raster crossing offsets. Rivers keep
+their half-texel cell geometry. Ownership changes still repartition the same smoothed land segments, so
+country and province strokes share one geometry.
+
+In the registered Baltic view the sea-zone and province lines lose their stair steps while keeping their
+measured contrast (sea-zone 8.8, province 14.9, country 18.8 net luma levels against EU4's 8.9, 15.5 and
+16.1). The political fill edge is unchanged: the fragment contour still governs it from 1 to 2.5 px/texel.
+Between 4 and 8 px/texel the vector strokes crossfade into that fragment contour, which keeps the raster
+crossing offsets, so the two curves can differ by up to 0.75 texels during the handoff.
+
+From 2 to 3 px/texel the country stroke is now held at least 15% more opaque than the province stroke, so
+international edges stay heavier than internal ones closer in, as in EU4's close views. The Baltic
+calibration point (1.55 px/texel) is below that range.

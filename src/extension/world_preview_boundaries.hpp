@@ -29,6 +29,65 @@ class preview_boundaries {
 	GLint shade_river_loc = -1, river_segment_loc = -1, use_river_material_loc = -1;
 
 	static bool international(unsigned a, unsigned b) { return a && b && a != b; }
+
+public:
+	// Border vectorization: the marching cells join cell-edge midpoints, which follow the raster staircase.
+	// Chained through their shared points, each boundary is smoothed with a few shrink-free (Taubin) passes;
+	// junctions and chain ends stay fixed and every point stays within `max_shift` texels of its raster
+	// position. Input points are in half-texel units; output points are in eighth-texel units.
+	static constexpr float vector_units = 8.f;
+	static void vectorize(std::span<segment* const> segments, float max_shift = .75f, int rounds = 8) {
+		const auto key = [](point p) { return (uint32_t(p.x) << 16) | p.y; };
+		std::vector<std::pair<uint32_t, uint32_t>> links;
+		links.reserve(segments.size() * 2);
+		for(auto* edge : segments) {
+			links.emplace_back(key(edge->a), key(edge->b));
+			links.emplace_back(key(edge->b), key(edge->a));
+		}
+		std::sort(links.begin(), links.end());
+		std::vector<uint32_t> points;
+		std::vector<uint32_t> first;
+		for(size_t i = 0; i < links.size(); ++i)
+			if(i == 0 || links[i].first != links[i - 1].first) { points.push_back(links[i].first); first.push_back(uint32_t(i)); }
+		first.push_back(uint32_t(links.size()));
+		const auto index_of = [&](uint32_t k) { return uint32_t(std::lower_bound(points.begin(), points.end(), k) - points.begin()); };
+		const size_t count = points.size();
+		std::vector<glm::vec2> origin(count), position(count), next(count);
+		std::vector<std::array<uint32_t, 2>> neighbor(count);
+		std::vector<uint8_t> movable(count);
+		for(size_t i = 0; i < count; ++i) {
+			origin[i] = position[i] = glm::vec2(float(points[i] >> 16), float(points[i] & 0xffffu)) * .5f;
+			const auto degree = first[i + 1] - first[i];
+			// Distinct neighbours only: a point linked twice to the same neighbour is a spur end.
+			if(degree == 2 && links[first[i]].second != links[first[i] + 1].second) {
+				movable[i] = 1;
+				neighbor[i] = {index_of(links[first[i]].second), index_of(links[first[i] + 1].second)};
+			}
+		}
+		const auto pass = [&](float factor) {
+			for(size_t i = 0; i < count; ++i) {
+				next[i] = position[i];
+				if(!movable[i]) continue;
+				const auto average = (position[neighbor[i][0]] + position[neighbor[i][1]]) * .5f;
+				auto moved = position[i] + factor * (average - position[i]);
+				const auto shift = moved - origin[i];
+				const float length = glm::length(shift);
+				if(length > max_shift) moved = origin[i] + shift * (max_shift / length);
+				next[i] = moved;
+			}
+			position.swap(next);
+		};
+		for(int round = 0; round < rounds; ++round) { pass(.5f); pass(-.53f); }
+		const auto encode = [&](point p) {
+			const auto at = position[index_of(key(p))] * vector_units;
+			return point{uint16_t(std::clamp(std::lround(at.x), 0L, 65535L)), uint16_t(std::clamp(std::lround(at.y), 0L, 65535L))};
+		};
+		std::vector<std::pair<point, point>> encoded(segments.size());
+		for(size_t i = 0; i < segments.size(); ++i) encoded[i] = {encode(segments[i]->a), encode(segments[i]->b)};
+		for(size_t i = 0; i < segments.size(); ++i) { segments[i]->a = encoded[i].first; segments[i]->b = encoded[i].second; }
+	}
+
+private:
 	static bool international(segment const& edge, std::span<const unsigned> owners) {
 		return international(owners[edge.attributes[0]], owners[edge.attributes[1]]);
 	}
@@ -187,6 +246,16 @@ public:
 				tiles.push_back(batch);
 			}
 		}
+		{
+			std::vector<segment*> borders;
+			borders.reserve(land_segments.size() + lines[sea].size() + lines[coast].size() + lines[lake].size());
+			for(auto& edge : land_segments) borders.push_back(&edge);
+			for(const auto kind_index : {unsigned(sea), unsigned(coast), unsigned(lake)})
+				for(auto& edge : lines[kind_index]) borders.push_back(&edge);
+			vectorize(borders);
+			for(auto& batch : tiles)
+				if(batch.land.count) partition_land(batch, owners, std::span(lines[province_line]).subspan(batch.land.first));
+		}
 		std::partial_sum(province_tile_offsets.begin(), province_tile_offsets.end(), province_tile_offsets.begin());
 		auto next = province_tile_offsets;
 		province_tiles.resize(tile_refs.size());
@@ -219,6 +288,8 @@ uint owner(uint id) {
 }
 
 vec2 contour_segment_point(uvec2 point) {
+	// Border segments are vectorized on the CPU (eighth-texel units); rivers keep half-texel cell points.
+	if(!river_segment) return vec2(point) / 8.0;
 	vec2 center = vec2(point) * .5;
 	uvec2 odd = point & uvec2(1);
 	if(odd.x == odd.y || river_segment || contour_offset_strength == 0.0) return center;

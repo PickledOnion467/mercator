@@ -35,6 +35,10 @@ preview_border_style border_style(float zoom, float terrain, float pixels_per_te
 		const float coast_overview = fill_edge * (1.f - glm::smoothstep(.72f, 5.8f, pixels_per_texel));
 		style.ink[country_border].a = glm::mix(style.ink[country_border].a, .025f, country_overview);
 		style.ink[coast_border].a = glm::mix(style.ink[coast_border].a, .013f, coast_overview);
+		// Closer in, EU4's international edges read heavier than internal province lines; from 2 to 3 px/texel
+		// the country stroke is held at least 15% more opaque than the province stroke.
+		style.ink[country_border].a = std::max(style.ink[country_border].a,
+			style.ink[province_border].a * 1.15f * glm::smoothstep(2.f, 3.f, pixels_per_texel));
 		const float local = glm::smoothstep(2.5f, 5.5f, zoom);
 		const float close_width = glm::smoothstep(1.25f, 2.5f, zoom);
 		// Sea-zone lines: faint at the lobby overview; in the Baltic view EU4's are about 3 px wide at 9 luma
