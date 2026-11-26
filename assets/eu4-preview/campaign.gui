@@ -900,6 +900,11 @@ guiTypes = {
 				spriteType = "GFX_country_diplomacy_view_bg_top"
 				mercator_when = "page_subjects"
 			}
+			iconType = {
+				name = "country_trade_bg"
+				spriteType = "GFX_country_trade_view_bg"
+				mercator_when = "page_trade"
+			}
 			guiButtonType = {
 				name = "country_window_close"
 				position = { x = 521 y = 9 }
@@ -952,8 +957,9 @@ guiTypes = {
 				name = "country_tab_trade"
 				position = { x = 170 y = 34 }
 				quadTextureSprite = "GFX_tab_domestic_trade"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Trade: this window is not available yet."
+				mercator_action = "open_page"
+				mercator_argument = "trade"
+				mercator_tooltip = "Trade"
 			}
 			guiButtonType = {
 				name = "country_tab_technology"
@@ -3153,6 +3159,371 @@ guiTypes = {
 							text = "-"
 							mercator_color = "150 140 120"
 							mercator_tooltip = "Opinion, income, liberty desire and army size are not simulated yet."
+						}
+					}
+				}
+			}
+			containerWindowType = {
+				name = "country_trade"
+				position = { x = 0 y = 0 }
+				size = { x = 582 y = 600 }
+				mercator_when = "page_trade"
+				iconType = {
+					name = "trade_efficiency_icon"
+					position = { x = 45 y = 129 }
+					spriteType = "GFX_tradeview_trade_efficiency"
+					mercator_tooltip = "Trade efficiency at the start date: base_values, national traditions and diplomatic technology."
+				}
+				instantTextBoxType = {
+					name = "trade_efficiency_label"
+					position = { x = 82 y = 140 }
+					size = { x = 150 y = 20 }
+					font = "vic_18"
+					text = "Trade Efficiency"
+					mercator_tooltip = "Trade efficiency at the start date: base_values, national traditions and diplomatic technology."
+				}
+				instantTextBoxType = {
+					name = "trade_efficiency_value"
+					position = { x = 207 y = 140 }
+					size = { x = 65 y = 20 }
+					font = "vic_18"
+					format = "right"
+					mercator_binding = "trade_efficiency"
+					mercator_color = "142 201 96"
+					mercator_tooltip = "Trade efficiency at the start date: base_values, national traditions and diplomatic technology."
+				}
+				iconType = {
+					name = "trade_range_icon"
+					position = { x = 46 y = 154 }
+					spriteType = "GFX_tradeview_trade_range"
+					mercator_tooltip = "Trade range at the start date: base_values, national traditions and diplomatic technology."
+				}
+				instantTextBoxType = {
+					name = "trade_range_label"
+					position = { x = 82 y = 164 }
+					size = { x = 150 y = 20 }
+					font = "vic_18"
+					text = "Trade Range"
+					mercator_tooltip = "Trade range at the start date: base_values, national traditions and diplomatic technology."
+				}
+				instantTextBoxType = {
+					name = "trade_range_value"
+					position = { x = 207 y = 164 }
+					size = { x = 65 y = 20 }
+					font = "vic_18"
+					format = "right"
+					mercator_binding = "trade_range"
+					mercator_color = "142 201 96"
+					mercator_tooltip = "Trade range at the start date: base_values, national traditions and diplomatic technology."
+				}
+				iconType = {
+					name = "trade_steering_icon"
+					position = { x = 46 y = 176 }
+					spriteType = "GFX_tradeview_trade_steering"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Trade steering: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "trade_steering_label"
+					position = { x = 82 y = 188 }
+					size = { x = 150 y = 20 }
+					font = "vic_18"
+					text = "Trade Steering"
+					mercator_tooltip = "Trade steering: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "trade_steering_value"
+					position = { x = 207 y = 188 }
+					size = { x = 65 y = 20 }
+					font = "vic_18"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Trade steering: not simulated yet."
+				}
+				iconType = {
+					name = "trade_power_icon"
+					position = { x = 50 y = 204 }
+					spriteType = "GFX_global_trade_power_icon"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Trade power: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "trade_power_label"
+					position = { x = 82 y = 212 }
+					size = { x = 150 y = 20 }
+					font = "vic_18"
+					text = "Global Trade Power"
+					mercator_tooltip = "Trade power: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "trade_power_value"
+					position = { x = 207 y = 212 }
+					size = { x = 65 y = 20 }
+					font = "vic_18"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Trade power: not simulated yet."
+				}
+				iconType = {
+					name = "trade_mercantilism_icon"
+					position = { x = 47 y = 226 }
+					spriteType = "GFX_tradeview_mercantilism"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Mercantilism: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "trade_mercantilism_label"
+					position = { x = 82 y = 236 }
+					size = { x = 150 y = 20 }
+					font = "vic_18"
+					text = "Mercantilism"
+					mercator_tooltip = "Mercantilism: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "trade_mercantilism_value"
+					position = { x = 207 y = 236 }
+					size = { x = 65 y = 20 }
+					font = "vic_18"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Mercantilism: not simulated yet."
+				}
+				iconType = {
+					name = "trade_privateers_icon"
+					position = { x = 47 y = 251 }
+					spriteType = "GFX_privateer_efficiency"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Privateering: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "trade_privateers_label"
+					position = { x = 82 y = 261 }
+					size = { x = 150 y = 20 }
+					font = "vic_18"
+					text = "Privateer Efficiency"
+					mercator_tooltip = "Privateering: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "trade_privateers_value"
+					position = { x = 207 y = 261 }
+					size = { x = 65 y = 20 }
+					font = "vic_18"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Privateering: not simulated yet."
+				}
+				iconType = {
+					name = "trade_merchants_icon"
+					position = { x = 52 y = 282 }
+					spriteType = "GFX_icon_merchant"
+					mercator_tooltip = "Merchants at the start date: base_values and national traditions."
+				}
+				instantTextBoxType = {
+					name = "trade_merchants_label"
+					position = { x = 82 y = 286 }
+					size = { x = 150 y = 20 }
+					font = "vic_18"
+					text = "Merchants"
+					mercator_tooltip = "Merchants at the start date: base_values and national traditions."
+				}
+				instantTextBoxType = {
+					name = "trade_merchants_value"
+					position = { x = 174 y = 286 }
+					size = { x = 98 y = 20 }
+					font = "vic_18"
+					format = "right"
+					mercator_binding = "trade_merchants"
+					mercator_color = "142 201 96"
+					mercator_tooltip = "Merchants at the start date: base_values and national traditions."
+				}
+				iconType = {
+					name = "trade_income_pie"
+					position = { x = 327 y = 143 }
+					spriteType = "GFX_trade_power_chart_small"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Trade income: not simulated yet."
+				}
+				iconType = {
+					name = "trade_income_overlay"
+					position = { x = 298 y = 137 }
+					spriteType = "GFX_provinceView_chart_overlay"
+				}
+				instantTextBoxType = {
+					name = "trade_income"
+					position = { x = 381 y = 146 }
+					size = { x = 120 y = 40 }
+					font = "vic_36"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Trade income: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "trade_our_embargoes_label"
+					position = { x = 309 y = 196 }
+					size = { x = 210 y = 20 }
+					font = "vic_18"
+					text = "Our embargoes"
+				}
+				instantTextBoxType = {
+					name = "trade_our_embargoes_none"
+					position = { x = 309 y = 222 }
+					size = { x = 160 y = 20 }
+					font = "vic_18"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Our embargoes: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "trade_embargoes_on_us_label"
+					position = { x = 309 y = 248 }
+					size = { x = 210 y = 20 }
+					font = "vic_18"
+					text = "Embargoes on us"
+				}
+				instantTextBoxType = {
+					name = "trade_embargoes_on_us_none"
+					position = { x = 309 y = 274 }
+					size = { x = 160 y = 20 }
+					font = "vic_18"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Embargoes on us: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "trade_transfers_label"
+					position = { x = 309 y = 300 }
+					size = { x = 210 y = 20 }
+					font = "vic_18"
+					text = "Transferring trade power"
+				}
+				instantTextBoxType = {
+					name = "trade_transfers_none"
+					position = { x = 309 y = 326 }
+					size = { x = 160 y = 20 }
+					font = "vic_18"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Transferring trade power: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "trade_nodes_label"
+					position = { x = 172 y = 374 }
+					size = { x = 220 y = 26 }
+					font = "vic_22"
+					format = "center"
+					text = "Trade Nodes"
+					mercator_shadow = "yes"
+					mercator_tooltip = "Trade nodes holding the nation's provinces; home node: {trade_home_node}."
+				}
+				instantTextBoxType = {
+					name = "trade_nodes_header_node"
+					position = { x = 47 y = 402 }
+					size = { x = 180 y = 20 }
+					font = "vic_18"
+					text = "Node"
+					mercator_color = "237 207 146"
+				}
+				instantTextBoxType = {
+					name = "trade_nodes_header_provinces"
+					position = { x = 237 y = 402 }
+					size = { x = 80 y = 20 }
+					font = "vic_18"
+					format = "center"
+					text = "Provinces"
+					mercator_color = "237 207 146"
+				}
+				instantTextBoxType = {
+					name = "trade_nodes_header_power"
+					position = { x = 327 y = 402 }
+					size = { x = 70 y = 20 }
+					font = "vic_18"
+					format = "center"
+					text = "Power"
+					mercator_color = "237 207 146"
+				}
+				instantTextBoxType = {
+					name = "trade_nodes_header_value"
+					position = { x = 407 y = 402 }
+					size = { x = 80 y = 20 }
+					font = "vic_18"
+					format = "center"
+					text = "Value"
+					mercator_color = "237 207 146"
+				}
+				listBoxType = {
+					name = "trade_nodes_list"
+					position = { x = 37 y = 424 }
+					size = { x = 500 y = 156 }
+					mercator_repeat = "trade_nodes"
+					clipping = "yes"
+					containerWindowType = {
+						name = "trade_node_row"
+						position = { x = 0 y = 0 }
+						size = { x = 490 y = 30 }
+						iconType = {
+							name = "trade_node_row_bg"
+							position = { x = 0 y = 1 }
+							size = { x = 490 y = 28 }
+							mercator_fill = "20 18 14 110"
+						}
+						iconType = {
+							name = "trade_node_row_home"
+							position = { x = 0 y = 1 }
+							size = { x = 490 y = 28 }
+							mercator_fill = "237 207 146 40"
+							mercator_when = "row_home"
+							mercator_tooltip = "Home trade node (the capital's)."
+						}
+						instantTextBoxType = {
+							name = "trade_node_row_name"
+							position = { x = 10 y = 6 }
+							size = { x = 180 y = 20 }
+							font = "vic_18"
+							mercator_binding = "row_name"
+						}
+						instantTextBoxType = {
+							name = "trade_node_row_home_label"
+							position = { x = 120 y = 6 }
+							size = { x = 80 y = 20 }
+							font = "vic_18"
+							format = "right"
+							text = "Home"
+							mercator_color = "237 207 146"
+							mercator_when = "row_home"
+						}
+						instantTextBoxType = {
+							name = "trade_node_row_provinces"
+							position = { x = 200 y = 6 }
+							size = { x = 80 y = 20 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_provinces"
+							mercator_color = "142 201 96"
+						}
+						instantTextBoxType = {
+							name = "trade_node_row_power"
+							position = { x = 290 y = 6 }
+							size = { x = 70 y = 20 }
+							font = "vic_18"
+							format = "center"
+							text = "-"
+							mercator_color = "150 140 120"
+							mercator_tooltip = "Trade power: not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "trade_node_row_value"
+							position = { x = 370 y = 6 }
+							size = { x = 80 y = 20 }
+							font = "vic_18"
+							format = "center"
+							text = "-"
+							mercator_color = "150 140 120"
+							mercator_tooltip = "Node value: not simulated yet."
 						}
 					}
 				}

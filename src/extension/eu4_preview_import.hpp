@@ -464,6 +464,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				};
 				entry.tolerance = {total("tolerance_own"), total("tolerance_heretic"), total("tolerance_heathen")};
 				entry.missionary_strength = total("global_missionary_strength");
+				entry.merchants = total("merchants");
+				entry.trade_efficiency_bonus = total("trade_efficiency");
+				entry.trade_range_bonus = total("trade_range_modifier");
 			}
 			for(auto const& slot : preview_select_missions(mission_series, definition.tag, installed_dlcs))
 			for(auto const* series : slot) {

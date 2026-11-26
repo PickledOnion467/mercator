@@ -1121,6 +1121,30 @@ class preview_world_interface {
 			nation_development = count_text(nation.total_development), nation_forts = std::to_wstring(nation.forts),
 			nation_capital = nation.capital && nation.capital < catalog.names.size() ? catalog.names[nation.capital] : std::wstring{},
 			nation_selected = country ? L"yes" : L"";
+		// Trade page: the trade nodes holding the nation's provinces (most provinces first) and its home node, the
+		// capital's; efficiency and range add technology to the base values and traditions read at import.
+		std::vector<std::pair<uint32_t, unsigned>> trade_nodes;
+		for(size_t id = 1; id < catalog.owners.size() && id < catalog.province_profiles.size(); ++id) {
+			auto const& node = catalog.province_profiles[id].trade_node;
+			if(catalog.owners[id] != country || !node || catalog.province_profiles[id].kind != preview_province_kind::land) continue;
+			const auto found = std::ranges::find(trade_nodes, node, &std::pair<uint32_t, unsigned>::first);
+			if(found == trade_nodes.end()) trade_nodes.emplace_back(node, 1u); else ++found->second;
+		}
+		std::ranges::stable_sort(trade_nodes, std::greater{}, &std::pair<uint32_t, unsigned>::second);
+		const uint32_t home_node = nation.capital && nation.capital < catalog.province_profiles.size() ?
+			catalog.province_profiles[nation.capital].trade_node : 0;
+		const auto tree_total = [&](size_t tree, std::string_view key) {
+			double total = 0;
+			for(size_t i = 0; i <= nation.technology_level && i < catalog.technologies[tree].size(); ++i)
+				for(auto const& [name, value] : catalog.technologies[tree][i].modifiers) if(name == key) total += value;
+			return total;
+		};
+		const bool trade_known = nation.religion_known && nation.technology_level < catalog.technologies[1].size();
+		const std::wstring trade_efficiency = trade_known ?
+				number((nation.trade_efficiency_bonus + tree_total(1, "trade_efficiency")) * 100, 0) + L"%" : std::wstring{},
+			trade_range = trade_known ? number(tree_total(1, "trade_range") * (1 + nation.trade_range_bonus), 0) : std::wstring{},
+			merchants = trade_known ? number(nation.merchants, 0) : std::wstring{},
+			home_node_name = home_node ? catalog.province_labels.at(home_node) : std::wstring{};
 		// Court page: ruler and heir as recorded in the country history, ages at the start date.
 		const auto with_dynasty = [](std::wstring const& name, std::wstring const& dynasty) {
 			return dynasty.empty() || name.empty() ? name : name + L" " + dynasty;
@@ -1223,6 +1247,7 @@ class preview_world_interface {
 			if(list == "missions") return nation.mission_rows;
 			if(list == "nations") return ledger_cache.size();
 			if(list == "subjects") return nation.subjects.size();
+			if(list == "trade_nodes") return trade_nodes.size();
 			if(const auto* items = record_list(list)) return items->size();
 			return 0;
 		};
@@ -1231,7 +1256,14 @@ class preview_world_interface {
 			if(list == "provinces") return row < owned_cache.size() ? owned_cache[row] : 0;
 			return unsigned(row + 1);
 		};
-		repeat_field = [&catalog, country, subject, &record_list, &nation, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+		repeat_field = [&catalog, country, subject, &record_list, &nation, &trade_nodes, home_node, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+			if(list == "trade_nodes") {
+				if(row >= trade_nodes.size()) return {};
+				if(field == "row_name") return catalog.province_labels.at(trade_nodes[row].first);
+				if(field == "row_provinces") return std::to_wstring(trade_nodes[row].second);
+				if(field == "row_home") return trade_nodes[row].first == home_node ? L"yes" : L"";
+				return {};
+			}
 			if(list == "subjects") {
 				if(row >= nation.subjects.size()) return {};
 				auto const& [index, type] = nation.subjects[row];
@@ -1495,6 +1527,10 @@ class preview_world_interface {
 		values.emplace_back("nation_has_missions", nation.missions.empty() ? L"" : L"yes");
 		values.emplace_back("nation_religion_group", nation.religion_group);
 		values.emplace_back("nation_has_subjects", nation.subjects.empty() ? L"" : L"yes");
+		values.emplace_back("trade_efficiency", trade_efficiency);
+		values.emplace_back("trade_range", trade_range);
+		values.emplace_back("trade_merchants", merchants);
+		values.emplace_back("trade_home_node", home_node_name);
 		values.emplace_back("court_ruler", court_ruler);
 		values.emplace_back("court_ruler_age", court_ruler_age);
 		values.emplace_back("court_heir", court_heir);
@@ -1962,7 +1998,7 @@ public:
 					std::pair{"country", preview_ui_action::country}, std::pair{"quit", preview_ui_action::quit}};
 				campaign_labels.resize(campaign_layout->widgets.size());
 				campaign_tooltips.resize(campaign_labels.size());
-				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military", "technology", "ideas", "religion", "missions", "court", "subjects"};
+				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military", "technology", "ideas", "religion", "missions", "court", "subjects", "trade"};
 				static_assert(page_names.size() == management_page_labels.size());
 				for(const auto authored_root : {campaign_root, lobby_root}) for(uint32_t i = authored_root + 1;
 						authored_root && i < campaign_layout->widgets[authored_root].subtree_end; ++i) {

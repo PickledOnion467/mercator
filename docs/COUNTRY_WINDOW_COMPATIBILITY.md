@@ -2,13 +2,13 @@
 
 The management pages are the authored `country_window` in `assets/eu4-preview/campaign.gui`, on the
 installed country views (`countrygovernmentview.gui`, `countrydiplomacyview.gui`,
-`countryeconomyview.gui`, `countrymilitaryview.gui`, `countrytechnologyview.gui`, `countryideasview.gui`, `countryreligionview.gui`, `countrymissionsview.gui`, `countrycourtview.gui`, `countrysubjectsview.gui`) and the `countryview.gui` tab strip. It opens from
+`countryeconomyview.gui`, `countrymilitaryview.gui`, `countrytechnologyview.gui`, `countryideasview.gui`, `countryreligionview.gui`, `countrymissionsview.gui`, `countrycourtview.gui`, `countrysubjectsview.gui`, `countrytradeview.gui`) and the `countryview.gui` tab strip. It opens from
 the player's shield (as in the installed game) and fits below the top bar on small viewports.
 Classifications as in [PROVINCE_INTERFACE_COMPATIBILITY.md](PROVINCE_INTERFACE_COMPATIBILITY.md).
 
 | Element | EU4 resource | Mercator | Data | Status |
 |---|---|---|---|---|
-| Tab strip (14 tabs) | `GFX_tab_court` ... `GFX_tab_estates` | all tabs; Government, Diplomacy, Economy, Military, Technology, Ideas, Religion, Missions, Court and Subjects active; Trade, Decisions, Stability and Estates dimmed | | Graphical; 4 windows not implemented |
+| Tab strip (14 tabs) | `GFX_tab_court` ... `GFX_tab_estates` | all tabs; Government, Diplomacy, Economy, Military, Technology, Ideas, Religion, Missions, Court, Subjects and Trade active; Decisions, Stability and Estates dimmed | | Graphical; 3 windows not implemented |
 | Backgrounds, close, title | `GFX_*_view_bg*`, `GFX_closebutton2`, `window_title` | per page | | Graphical |
 | Government type | `government_name` | government | country history | Historical |
 | Government type icon, reforms, absolutism | `government_type_icon`, `government_upgrade`, `absolutism_*` | none / not shown | | Simulation |
@@ -100,6 +100,18 @@ starting with Liberate Normandy, Loire Valley Châteaux and Retake Gascony.
 | Sort by type, name | `sort_subjects_button`, `sort_name_button` | shown | | Graphical; sorting not implemented |
 | Opinion, income, tariffs, liberty desire, army size | `relation`, `income`, `tariff_efficiency`, `liberty_value`, `armysize` | "-" (liberty column) | | Simulation |
 | Subject type icon, interactions, military focus, treasure fleets | `subject_type_icon`, `interactions_*`, `subject_military_focus_window` | none | | Not implemented / Simulation |
+
+## Trade
+
+| Element | EU4 resource | Mercator | Data | Status |
+|---|---|---|---|---|
+| Trade efficiency | `trade_efficiency_value` | value | `base_values` + national traditions + diplomatic technology (France: 2%) | Derived |
+| Trade range | `trade_range_value` | value | technology `trade_range` x (1 + `trade_range_modifier`) (France: 200) | Derived; formula not verified |
+| Merchants | (top bar) | in the `inland_merchant` row's place | `base_values` + traditions (2) | Derived; position is Mercator's |
+| Trade steering, global trade power, mercantilism, privateers, income | `*_value`, `trade_income_from_trade_*` | "-" | | Simulation |
+| Embargoes, transferred trade power | `trade_*_list` | "-" | | Simulation |
+| Trade nodes | `trade_node_list_window` (`trade_node_item`) | nodes holding the nation's provinces, most first, home (capital's) node highlighted | province trade nodes (SDK trade network) | Derived; EU4 lists nodes with trade power, which may differ |
+| Node power, value, merchants sent | `total_power`, `current_value`, `send_merchant` | "-" | | Simulation |
 
 ## Reusable features added
 
