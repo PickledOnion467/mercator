@@ -33,13 +33,22 @@ inline std::string_view preview_control_sprite(mercator::eu4::script::Document c
 
 inline preview_sprite read_preview_sprite(mercator::eu4::DataFiles const& files,
 		mercator::eu4::script::Document const& gfx, uint32_t i) {
-		const auto frame_value = gfx.scalar(i, "noOfFrames");
+		const auto field = [&](uint32_t parent, std::string_view key) {
+			uint32_t at = gfx.nodes[parent].first_child;
+			while(at && preview_ui_fold(gfx.nodes[at].key) != key) at = gfx.nodes[at].next_sibling;
+			return at;
+		};
+		const auto scalar = [&](uint32_t parent, std::string_view key) -> std::string_view {
+			const auto at = field(parent, key);
+			return at && !gfx.nodes[at].block ? gfx.nodes[at].value : std::string_view{};
+		};
+		const auto frame_value = scalar(i, "noofframes");
 		unsigned frames = 1;
 		if(!frame_value.empty()) {
 			const auto [after, ec] = std::from_chars(frame_value.data(), frame_value.data() + frame_value.size(), frames);
 			if(ec != std::errc{} || after != frame_value.data() + frame_value.size() || frames < 1 || frames > 32) return {};
 		}
-		auto name = gfx.scalar(i, "texturefile");
+		const auto name = scalar(i, "texturefile");
 		if(name.empty()) return {};
 		auto path = std::filesystem::path(simple_fs::utf8_to_native(name)).lexically_normal();
 		if(path.has_root_path() || path.begin() == path.end() || *path.begin() != L"gfx" ||
@@ -53,7 +62,15 @@ inline preview_sprite read_preview_sprite(mercator::eu4::DataFiles const& files,
 			path.replace_extension(L".dds");
 			resolved = files.resolve(path);
 		}
-		return {resolved, frames};
+		const auto border = field(i, "bordersize");
+		const auto dimension = [&](char const* axis) {
+			const auto value = scalar(border, axis);
+			if(value.empty()) return 0;
+			int extent = 0;
+			const auto result = std::from_chars(value.data(), value.data() + value.size(), extent);
+			return result.ec == std::errc{} && result.ptr == value.data() + value.size() ? std::clamp(extent, 0, 4096) : 0;
+		};
+		return {resolved, frames, border ? dimension("x") : 0, border ? dimension("y") : 0};
 }
 
 inline preview_sprite resolve_preview_sprite(mercator::eu4::DataFiles const& files,
@@ -110,7 +127,6 @@ inline void read_preview_frontend_sprites(mercator::eu4::DataFiles const& files,
 		return sprite == catalog.interface_sprites.end() ? preview_sprite{} : sprite->second;
 	};
 	if(datewidget) {
-		catalog.ui_date_frame = sprite_for(gui.find(datewidget, "selectdate_bg"));
 		const auto& font = gui.widgets[gui.find(datewidget, "startdatelabel")].font;
 		if(!font.empty() && font.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") == font.npos)
 			catalog.ui_date_font = std::filesystem::path(L"gfx/fonts") / (simple_fs::utf8_to_native(font) + L".fnt");

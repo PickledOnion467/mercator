@@ -71,6 +71,18 @@ inline std::optional<atlas_frame> horizontal_atlas(int width, unsigned frames, u
 	return atlas_frame{int(index) * stride, stride};
 }
 
+// Map a destination pixel to a stretched slice, preserving the source caps.
+inline int sliced_axis(int offset, int destination, int source, int source_border, int destination_border) {
+	source_border = std::clamp(source_border, 0, (source - 1) / 2);
+	destination_border = std::clamp(destination_border, 0, (destination - 1) / 2);
+	if(source_border == 0 || destination_border == 0) return offset * source / destination;
+	if(offset < destination_border) return offset * source_border / destination_border;
+	if(offset >= destination - destination_border)
+		return source - 1 - (destination - 1 - offset) * source_border / destination_border;
+	return source_border + (offset - destination_border) * (source - 2 * source_border) /
+		(destination - 2 * destination_border);
+}
+
 template<class Token>
 struct target_region {
 	layout_rect area;

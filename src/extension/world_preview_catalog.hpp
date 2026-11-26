@@ -47,6 +47,7 @@ struct preview_ground_object {
 struct preview_sprite {
 	std::filesystem::path path;
 	unsigned frames = 1;
+	int border_x = 0, border_y = 0;
 };
 enum class preview_map_mode : unsigned {
 	political, terrain, province_ids, countries, cultures, religions, development, goods, areas, regions,
@@ -75,13 +76,13 @@ struct preview_province_profile {
 	uint16_t original_id = 0;
 	preview_province_kind kind{};
 	std::array<int, 3> development{};
-	uint32_t terrain = 0, area = 0, region = 0, culture = 0, religion = 0, goods = 0, cores = 0, claims = 0;
+	uint32_t terrain = 0, terrain_key = 0, area = 0, region = 0, culture = 0, religion = 0, goods = 0, cores = 0, claims = 0;
 };
 
 struct preview_catalog {
 	std::filesystem::path root, development_sprite, ui_date_font;
 	std::function<std::filesystem::path(std::filesystem::path const&)> asset;
-	preview_sprite government_sprite, ui_date_frame, ui_campaign_button;
+	preview_sprite government_sprite, ui_campaign_button;
 	std::unordered_map<std::string, preview_ui_document> interface_layouts;
 	std::unordered_map<std::string, preview_sprite> interface_sprites;
 	std::vector<std::string> interface_diagnostics;

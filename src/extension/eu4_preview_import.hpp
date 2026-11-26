@@ -187,6 +187,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					geo.wasteland ? preview_province_kind::impassable : preview_province_kind::land;
 				profile.development = {source.base_tax, source.base_production, source.base_manpower};
 				profile.terrain = intern_province_label(term(terrain));
+				profile.terrain_key = intern_province_label(wide(terrain));
 				profile.area = intern_province_label(term(area));
 				profile.region = intern_province_label(term(region));
 				profile.culture = intern_province_label(term(source.culture));

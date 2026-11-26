@@ -61,6 +61,16 @@ int main(int argc, char** argv) {
 			overlay_art.scalar(2, "noOfFrames") == "3", "GFX override did not resolve from the same layer");
 		expect(ui::horizontal_atlas(51, 3, 2) == ui::atlas_frame{34,17} &&
 			!ui::horizontal_atlas(51, 2, 1) && !ui::horizontal_atlas(51, 3, 3), "Atlas frame bounds are invalid");
+		expect(ui::sliced_axis(0, 200, 96, 32, 32) == 0 &&
+			ui::sliced_axis(31, 200, 96, 32, 32) == 31 &&
+			ui::sliced_axis(100, 200, 96, 32, 32) == 48 &&
+			ui::sliced_axis(199, 200, 96, 32, 32) == 95 &&
+			ui::sliced_axis(1, 2, 96, 32, 32) == 48,
+			"Scalable backdrop did not preserve corners or handle undersized targets");
+		const auto decorated = parse_preview_ui(script::parse(
+			"guiTypes = { windowType = { name = sample mercator_backdrop = frame mercator_style = surface } }"));
+		expect(decorated.widgets[1].backdrop == "frame" && decorated.widgets[1].style == "surface",
+			"External layout did not retain its skin declarations");
 		const std::array buttons{ui::target_region<int>{{0,0,20,20},1}, ui::target_region<int>{{5,5,25,25},2},
 			ui::target_region<int>{{5,5,25,25},3,false}};
 		expect(ui::hit_test<int>(buttons, 6, 6) == 2 && ui::hit_test<int>(buttons, 6, 6, true) == 3,

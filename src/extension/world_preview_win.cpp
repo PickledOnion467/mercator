@@ -2408,6 +2408,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			require(view.frontend.has_campaign_button(), "Installed campaign entry sprite is missing");
 			require(view.frontend.has_date_font(), "Installed UI date font is missing");
 			require(view.frontend.has_authored_clock(), "Installed campaign clock definitions or assets are missing");
+			if(view.frontend.uses_docked_layout())
+				require(view.frontend.has_historical_control_art(), "Installed historical HUD materials were not decoded");
 			const auto fixture = parse_preview_ui(mercator::eu4::script::parse(
 				"guiTypes = { windowType = { name = outer size = { x = 100 y = 80 } "
 				"containerWindowType = { name = nested orientation = LOWER_RIGHT position = { x = -45 y = -30 } "
@@ -2511,6 +2513,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				click(*campaign);
 				require(!view.clock.running && view.frontend.playing_country() == france, "Campaign preview did not enter paused");
 				view.draw();
+				if(view.frontend.uses_docked_layout()) {
+					require(view.frontend.covers(45, 45) && !view.frontend.covers(4, view.height / 3),
+						"The floating HUD obscured map input outside its windows");
+					require(view.frontend.point({preview_ui_action::back}).has_value(), "The historical HUD has no exit control");
+				}
 				const auto faster = view.frontend.point({preview_ui_action::faster});
 				require(faster.has_value(), "Authored speed button has no hit rectangle");
 				click(*faster);
@@ -2566,6 +2573,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.draw();
 				const auto campaign_capture = capture.parent_path() / (capture.stem().wstring() + L"-campaign.bmp");
 				view.capture(campaign_capture);
+				if(view.frontend.uses_docked_layout()) {
+					const auto province_action = view.frontend.point({preview_ui_action::inspect_owner});
+					require(province_action && province_action->x < view.width / 3 && province_action->y > view.height * 3 / 4,
+						"The province inspection control is outside the floating lower-left window");
+				}
 				const auto& london_profile = catalog.province_profiles.at(other.capital);
 				require(london_profile.original_id == 236 && london_profile.kind == preview_province_kind::land &&
 					london_profile.development == std::array{7, 7, 6}, "London province history did not retain original ID and components");

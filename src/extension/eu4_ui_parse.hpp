@@ -62,6 +62,7 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 		widget.argument = read("mercator_argument");
 		widget.condition = read("mercator_when");
 		widget.style = read("mercator_style");
+		widget.backdrop = read("mercator_backdrop");
 		widget.text = read("text");
 		if(widget.text.empty()) widget.text = read("buttontext");
 		widget.tooltip = read("mercator_tooltip");
