@@ -136,6 +136,11 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 		widget.color = preview_ui_color(read("mercator_color"));
 		widget.fill = preview_ui_color(read("mercator_fill"), &widget.fill_alpha);
 		widget.sprite_binding = read("mercator_sprite_binding");
+		widget.country_binding = read("mercator_country_binding");
+		widget.enabled_condition = read("mercator_enabled_when");
+		const auto flow = preview_ui_fold(read("mercator_flow"));
+		widget.flow = flow == "left" ? 1 : flow == "right" ? 2 : 0;
+		widget.flow_spacing = std::clamp(number(read("mercator_flow_spacing"), 0), 0, 1000);
 		const auto shadow = preview_ui_fold(read("mercator_shadow"));
 		widget.shadow = shadow == "yes" || shadow == "1";
 		const auto anchor = preview_ui_fold(read("orientation"));

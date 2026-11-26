@@ -27,4 +27,16 @@ std::wstring expand_bindings(std::wstring_view text, Lookup&& lookup) {
 	return result;
 }
 
+// Evaluates an authored visibility or availability condition. "a&b" requires both, a leading '!'
+// negates the term after it (binding tighter than '&'), and an empty condition holds. `atom`
+// decides each plain name.
+template<class Atom>
+bool evaluate_condition(std::string_view condition, Atom&& atom) {
+	if(condition.empty()) return true;
+	if(const auto both = condition.find('&'); both != condition.npos)
+		return evaluate_condition(condition.substr(0, both), atom) && evaluate_condition(condition.substr(both + 1), atom);
+	if(condition.front() == '!') return !evaluate_condition(condition.substr(1), atom);
+	return bool(atom(condition));
+}
+
 } // namespace ui

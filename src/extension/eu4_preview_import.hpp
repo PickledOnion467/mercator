@@ -4,6 +4,7 @@
 #include <unordered_map>
 #include "eu4_preview_localization.hpp"
 #include "eu4_preview_sites.hpp"
+#include "eu4_preview_definitions.hpp"
 #include "eu4_preview_sprites.hpp"
 #include "eu4_preview_icons.hpp"
 #include "eu4_preview_model_definitions.hpp"
@@ -83,8 +84,16 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	const auto province_records = frontend_ui ? read_preview_province_records(files, sdk, building_keys) :
 		std::vector<preview_province_record>{};
 	const auto trade_network = frontend_ui ? mercator::eu4::load_trade(files, unsigned(count - 1)) : mercator::eu4::TradeNetwork{};
+	const auto province_rules = frontend_ui ? read_preview_province_rules(files) : preview_province_rules{};
+	// River presence per province: rivers.bmp palette indices 0..11 are river pixels (sources, joins, widths).
+	std::vector<uint32_t> river_pixels(frontend_ui ? map.provinces.size() : 0);
+	if(frontend_ui)
+		for(size_t i = 0; i < map.pixels.size(); ++i)
+			if(geography.river_indices[i] <= 11 && map.pixels[i] < river_pixels.size()) ++river_pixels[map.pixels[i]];
 	std::vector<std::string> extra_terms;
 	for(auto const& key : building_keys) extra_terms.push_back("building_" + key);
+	for(auto const& record : province_records)
+		for(auto const& key : record.modifiers) extra_terms.push_back(key);
 	for(auto const& node : trade_network.nodes) extra_terms.push_back(node.name);
 	const auto ui_terms = frontend_ui ? read_preview_ui_terms(files, sdk, extra_terms) : std::unordered_map<std::string, std::wstring>{};
 	const auto term = [&](std::string const& key, bool government = false) {
@@ -208,12 +217,31 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				profile.religion_icon = preview_icon_lookup(religion_icons, source.religion, 0);
 				profile.goods_icon = preview_icon_lookup(goods_order, source.trade_goods, 1);
 				profile.cores = named_countries(source.cores);
+				const auto country_ids = [&](auto const& records) {
+					std::vector<unsigned> ids;
+					for(auto const& tag : records)
+						if(const auto match = tags.find(tag); match != tags.end()) ids.push_back(match->second);
+					return ids;
+				};
+				profile.core_countries = country_ids(source.cores);
+				profile.river = id < river_pixels.size() && river_pixels[id] > 0;
+				profile.claim_countries = country_ids(source.claims);
+				if(const auto price = province_rules.base_prices.find(source.trade_goods); price != province_rules.base_prices.end())
+					profile.goods_base_price = price->second;
 				profile.claims = named_countries(source.claims);
 				if(id < province_records.size()) {
 					auto const& record = province_records[id];
 					profile.capital_name = intern_province_label(wide(record.capital));
 					profile.center_of_trade = record.center_of_trade;
 					profile.parliament = record.parliament;
+					profile.city = record.city;
+					profile.modifiers = record.modifiers;
+					for(auto const& key : record.modifiers) {
+						profile.modifier_names.push_back(intern_province_label(term(key)));
+						const auto rule = province_rules.event_modifiers.find(key);
+						profile.modifier_pictures.push_back(rule == province_rules.event_modifiers.end() || rule->second.picture.empty() ?
+							std::string{} : "gfx/interface/ideas_EU4/" + rule->second.picture + ".dds");
+					}
 					profile.buildings = record.buildings;
 					for(auto const& key : record.buildings)
 						profile.building_names.push_back(intern_province_label(term("building_" + key)));
@@ -284,6 +312,25 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			if(!found) continue;
 		}
 		entry.capital = old_to_new[capital];
+	}
+	if(frontend_ui) {
+		// Values that depend on capitals resolve once every country's capital is known.
+		for(size_t map_id = 1; map_id < catalog.province_profiles.size(); ++map_id) {
+			auto& profile = catalog.province_profiles[map_id];
+			if(profile.kind != preview_province_kind::land) continue;
+			const auto owner = catalog.owners.at(map_id);
+			const bool capital = owner && catalog.countries.at(owner).capital == map_id;
+			const auto fort = preview_fort_level(province_rules, profile.buildings, profile.modifiers, capital);
+			profile.fort_buildings = fort.buildings;
+			profile.fort_capital = fort.capital;
+			profile.fort_modifiers = fort.modifiers;
+			profile.fort_level = fort.total();
+			profile.garrison = profile.fort_level * province_rules.garrison_size;
+			const auto slots = preview_building_slot_count(province_rules,
+				profile.development[0] + profile.development[1] + profile.development[2], profile.city, profile.buildings, profile.modifiers);
+			profile.building_slots = slots.allowed;
+			profile.next_slot_development = slots.next_development;
+		}
 	}
 	phase("map-mode palettes");
 	build_preview_palettes(files, sdk, new_to_old, colors, catalog);

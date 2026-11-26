@@ -2592,7 +2592,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				require(pause && pause->x == calendar->x && pause->y == calendar->y &&
 					faster->x == lobby_faster->x && faster->y == lobby_faster->y,
 					"The upper-right clock or speed controls shifted when entering the campaign");
+				require(!view.clock.running, "The calendar was already running before the keyboard focus check");
 				SendMessageW(view.hwnd, WM_KEYDOWN, VK_TAB, 0);
+				if(const auto focused = view.frontend.focused_action(); focused.action != preview_ui_action::calendar)
+					throw std::runtime_error("Keyboard focus landed on action " + std::to_string(int(focused.action)) +
+						" instead of the authored date control");
 				SendMessageW(view.hwnd, WM_KEYDOWN, VK_RETURN, 0);
 				require(view.clock.running, "Keyboard focus did not activate the authored date control");
 				click(*pause);
@@ -2701,6 +2705,48 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					click(london);
 					require(view.frontend.province_open() && view.selected == other.capital, "Reselecting London did not reopen the window");
 					view.draw();
+					// Representative provinces, chosen from data: the player's own capital, other historic
+					// capitals, an inland province without fort or centre of trade, and one with several cores.
+					if(view.width == 3440) {
+						const auto& profiles = catalog.province_profiles;
+						const auto find_original = [&](uint16_t original) -> uint16_t {
+							for(size_t i = 1; i < profiles.size(); ++i) if(profiles[i].original_id == original) return uint16_t(i);
+							return 0;
+						};
+						std::vector<std::pair<std::wstring, uint16_t>> samples{
+							{L"paris", find_original(183)}, {L"constantinople", find_original(151)},
+							{L"rome", find_original(118)}, {L"venice", find_original(112)}};
+						for(size_t i = 1; i < profiles.size(); ++i) {
+							auto const& p = profiles[i];
+							if(p.kind != preview_province_kind::land || !catalog.owners[i]) continue;
+							if(!p.coastal && p.fort_level == 0 && !p.center_of_trade && catalog.owners[i] == france &&
+									std::ranges::none_of(samples, [](auto const& s) { return s.first == L"inland"; }))
+								samples.emplace_back(L"inland", uint16_t(i));
+							if(p.core_countries.size() >= 2 &&
+									std::ranges::none_of(samples, [](auto const& s) { return s.first == L"cores"; }))
+								samples.emplace_back(L"cores", uint16_t(i));
+						}
+						for(auto const& [label, id] : samples) {
+							if(!id) continue;
+							view.selected = id;
+							state.map_state.set_selected_province(province::from_map_id(id));
+							view.frontend.show_province();
+							view.update_label();
+							view.draw();
+							require(view.frontend.province_open(), "Selecting a sample province did not open the window");
+							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-province-" + label + L".bmp"));
+						}
+						require(profiles[find_original(183)].fort_level >= 1 && catalog.owners[find_original(183)] == france,
+							"Paris should be a French-owned fortified capital at the 1444 start");
+						require(profiles[other.capital].fort_level == 3 && profiles[other.capital].fort_buildings == 2 &&
+							profiles[other.capital].fort_capital == 1 && profiles[other.capital].garrison == 3000,
+							"London's fort level must derive from its castle (2) and capital status (1)");
+						view.selected = other.capital;
+						state.map_state.set_selected_province(province::from_map_id(other.capital));
+						view.frontend.show_province();
+						view.update_label();
+						view.draw();
+					}
 				}
 				const auto& london_profile = catalog.province_profiles.at(other.capital);
 				require(london_profile.original_id == 236 && london_profile.kind == preview_province_kind::land &&

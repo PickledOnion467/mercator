@@ -1,5 +1,6 @@
 #include "eu4_ui_parse.hpp"
 #include "eu4_preview_history.hpp"
+#include "eu4_preview_definitions.hpp"
 #include "gui_bitmap_font.hpp"
 #include "gui_text_bindings.hpp"
 #include <iostream>
@@ -160,6 +161,68 @@ int main(int argc, char** argv) {
 				"Province history replay applied the wrong dated capital, trade centre, parliament or buildings");
 			expect(historical_fort_level(history, 14441111) == 1 && historical_fort_level(history, 14441112) == 0,
 				"Fort level ignored a later dated removal");
+			// Permanent modifiers and the city flag come from effect blocks and scalars alike.
+			const auto modified = mercator::eu4::script::parse(
+				"is_city = yes add_permanent_province_modifier = { name = estuary duration = -1 } "
+				"1400.1.1 = { add_permanent_province_modifier = { name = harbour duration = -1 } } "
+				"1500.1.1 = { remove_province_modifier = estuary }", "modifiers");
+			const auto with_modifiers = historical_province_record(modified, 14441111, buildings);
+			expect(with_modifiers.city && with_modifiers.modifiers == std::vector<std::string>{"estuary", "harbour"} &&
+				historical_province_record(modified, 15000101, buildings).modifiers == std::vector<std::string>{"harbour"},
+				"Permanent province modifiers or the city flag were not replayed");
+		}
+		{
+			// Installed rules: fort level and building slots derive from definitions, not from constants.
+			preview_province_rules rules;
+			read_preview_rules_document(mercator::eu4::script::parse(
+				"fort_15th = { cost = 200 modifier = { fort_level = 2 } } courthouse = { modifier = { allowed_num_of_buildings = 1 } }",
+				"buildings"), "common/buildings", rules);
+			read_preview_rules_document(mercator::eu4::script::parse(
+				"capital_city = { fort_level = 1 } city = { allowed_num_of_buildings = 2 } development = { allowed_num_of_buildings = 0.1 }",
+				"static"), "common/static_modifiers", rules);
+			read_preview_rules_document(mercator::eu4::script::parse(
+				"estuary = { province_trade_power_value = 10 picture = \"estuary_icon\" } bastion = { fort_level = 1 }",
+				"events"), "common/event_modifiers", rules);
+			read_preview_rules_document(mercator::eu4::script::parse("cloth = { base_price = 3 }", "prices"), "common/prices", rules);
+			const auto fort = preview_fort_level(rules, {"fort_15th"}, {"estuary"}, true);
+			expect(fort.buildings == 2 && fort.capital == 1 && fort.modifiers == 0 && fort.total() == 3 &&
+				preview_fort_level(rules, {}, {"bastion"}, false).total() == 1,
+				"Fort level did not sum building, capital and modifier contributions");
+			const auto slots = preview_building_slot_count(rules, 20, true, {"fort_15th"}, {});
+			expect(slots.allowed == preview_engine_base_building_slots + 2 + 2 && slots.next_development == 30 &&
+				preview_building_slot_count(rules, 29, false, {"courthouse"}, {}).allowed == preview_engine_base_building_slots + 2 + 1 &&
+				preview_building_slot_count(rules, 500, true, {}, {}).allowed == 12,
+				"Building slots did not follow the city, per-development and building modifiers");
+			expect(rules.event_modifiers.at("estuary").picture == "estuary_icon" && rules.base_prices.at("cloth") == 3,
+				"Modifier picture or base price not read");
+			expect(preview_define("\tMAX_GARRISON = 9,\n\tGARRISON_SIZE = 1000, -- per fort level\n", "GARRISON_SIZE") == 1000 &&
+				preview_define("NOT_GARRISON_SIZE = 5", "GARRISON_SIZE", -1) == -1, "Define lookup matched the wrong name");
+		}
+		{
+			// Flow containers pack visible children; hidden children take no room.
+			const auto flowing = parse_preview_ui(mercator::eu4::script::parse(
+				"guiTypes = { windowType = { name = host size = { x = 200 y = 40 } "
+				"containerWindowType = { name = row size = { x = 100 y = 30 } mercator_flow = left mercator_flow_spacing = 2 "
+				"iconType = { name = a size = { x = 20 y = 30 } } iconType = { name = b size = { x = 20 y = 30 } } "
+				"iconType = { name = c size = { x = 20 y = 30 } } } "
+				"containerWindowType = { name = tail position = { x = 0 y = 0 } size = { x = 100 y = 30 } mercator_flow = right "
+				"iconType = { name = d size = { x = 25 y = 30 } mercator_country_binding = province_core_1 "
+				"mercator_enabled_when = \"!simulation_available&province_land\" } } } }", "flow-ui"));
+			const auto host = flowing.find(0, "host"), row = flowing.find(host, "row"), tail = flowing.find(host, "tail");
+			const auto a = flowing.find(row, "a"), b = flowing.find(row, "b"), c = flowing.find(row, "c"), dd = flowing.find(tail, "d");
+			expect(flowing.widgets[row].flow == 1 && flowing.widgets[row].flow_spacing == 2 && flowing.widgets[tail].flow == 2 &&
+				flowing.widgets[dd].country_binding == "province_core_1" &&
+				flowing.widgets[dd].enabled_condition == "!simulation_available&province_land", "Flow or binding attributes not parsed");
+			const ui::layout_rect screen{0, 0, 200, 40};
+			std::vector<ui::layout_item> placed;
+			ui::layout_subtree(std::span<const preview_widget>(flowing.widgets), host, ui::layout_item{screen, screen}, 1.f, placed,
+				[&](size_t i, ui::layout_item) {
+					auto const& w = flowing.widgets[i];
+					return ui::widget_metrics{w.width, w.height, 0, i != b};
+				});
+			expect(placed[a - host].bounds.left == 0 && placed[c - host].bounds.left == 22 && !placed[b - host].visible,
+				"Left flow did not skip the hidden child");
+			expect(placed[dd - host].bounds.left == 75, "Right flow did not pack from the right edge");
 		}
 		const auto bound = ui::expand_bindings(std::wstring_view(L"Religion: {religion} {missing} {"),
 			[](std::wstring_view key) -> std::optional<std::wstring_view> {
@@ -167,13 +230,21 @@ int main(int argc, char** argv) {
 				return std::nullopt;
 			});
 		expect(bound == L"Religion: Catholic {missing} {", "Tooltip binding expansion failed");
+		{
+			const auto atom = [](std::string_view name) { return name == "land" || name == "capital"; };
+			expect(ui::evaluate_condition("", atom) && ui::evaluate_condition("land&capital", atom) &&
+				!ui::evaluate_condition("land&!capital", atom) && ui::evaluate_condition("!sea&land", atom) &&
+				!ui::evaluate_condition("sea", atom) && ui::evaluate_condition("!!land", atom),
+				"Condition conjunction or negation evaluated incorrectly");
+		}
 		std::ifstream metrics(root / "Synthetic.fnt");
 		ui::bitmap_font_metrics font;
 		expect(font.load(metrics, 32, 32) && font.measure(L"AB") == 13 && font.measure(L"Z") < 0,
 			"Bitmap font advances, kerning, or missing-glyph behavior failed");
 		std::cout << "Synthetic external layouts, layering, bindings, input, scrolling, atlas, bitmap font, "
 			"subtree scale, fitting, fit margins, sprite regions, data-named sprites, translucent fills, responsive panes, "
-			"text styling, tooltip bindings and province history replay passed\n";
+			"flow lists, country shields, enabled states, text styling, tooltip bindings, province history replay "
+			"and installed fort, slot, price and define rules passed\n";
 		return 0;
 	} catch(std::exception const& error) {
 		std::cerr << error.what() << '\n';

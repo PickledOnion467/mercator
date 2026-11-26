@@ -86,6 +86,17 @@ struct preview_province_profile {
 	bool parliament = false, coastal = false;
 	std::vector<std::string> buildings;
 	std::vector<uint32_t> building_names;
+	// Country indices holding a core or claim, in history order.
+	std::vector<unsigned> core_countries, claim_countries;
+	// Permanent province modifiers from history: localized names and their picture textures.
+	std::vector<std::string> modifiers, modifier_pictures;
+	std::vector<uint32_t> modifier_names;
+	bool city = false, river = false; // river: map/rivers.bmp water pixels lie inside the province
+	// Derived from installed definitions (common/buildings, static_modifiers, event_modifiers, prices).
+	double fort_level = 0, fort_buildings = 0, fort_capital = 0, fort_modifiers = 0;
+	int building_slots = 0, next_slot_development = 0;
+	double goods_base_price = 0;
+	double garrison = 0; // fort level x GARRISON_SIZE, before garrison modifiers
 };
 
 struct preview_catalog {

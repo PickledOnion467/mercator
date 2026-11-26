@@ -1,0 +1,165 @@
+#pragma once
+#include "mercator/eu4/data_files.hpp"
+#include "mercator/eu4/script.hpp"
+#include <algorithm>
+#include <charconv>
+#include <cctype>
+#include <cmath>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace extension {
+
+// Installed province rules the province window derives values from. Only modifiers whose meaning
+// is a plain sum are read; anything needing a running economy stays out.
+struct preview_modifier_effects {
+	double fort_level = 0, building_slots = 0;
+	std::string picture; // event modifiers: gfx/interface/ideas_EU4/<picture>.dds
+};
+
+struct preview_province_rules {
+	std::unordered_map<std::string, preview_modifier_effects> buildings, static_modifiers, event_modifiers;
+	std::unordered_map<std::string, double> base_prices;
+	double garrison_size = 0; // NMilitary.GARRISON_SIZE: garrison per fort level before modifiers
+
+	preview_modifier_effects const* static_modifier(std::string const& key) const {
+		const auto found = static_modifiers.find(key);
+		return found == static_modifiers.end() ? nullptr : &found->second;
+	}
+};
+
+inline double preview_script_number(std::string_view text, double fallback = 0) {
+	double value = fallback;
+	const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
+	return parsed.ec == std::errc{} && parsed.ptr == text.data() + text.size() ? value : fallback;
+}
+
+// Reads the additive effects of one modifier block (its scalar children).
+inline preview_modifier_effects read_preview_modifier(mercator::eu4::script::Document const& doc, uint32_t block) {
+	preview_modifier_effects effects;
+	for(auto child = doc.nodes[block].first_child; child; child = doc.nodes[child].next_sibling) {
+		auto const& node = doc.nodes[child];
+		if(node.block) continue;
+		if(node.key == "fort_level") effects.fort_level += preview_script_number(node.value);
+		else if(node.key == "allowed_num_of_buildings") effects.building_slots += preview_script_number(node.value);
+		else if(node.key == "picture") {
+			std::string_view name = node.value;
+			if(name.size() >= 2 && name.front() == '"' && name.back() == '"') name = name.substr(1, name.size() - 2);
+			effects.picture = name;
+		}
+	}
+	return effects;
+}
+
+// Buildings keep their effects in a nested `modifier = { }`; static and event modifiers are flat.
+inline void read_preview_rules_document(mercator::eu4::script::Document const& doc, std::string_view folder,
+		preview_province_rules& rules) {
+	if(doc.nodes.empty()) return;
+	for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
+		auto const& node = doc.nodes[top];
+		if(!node.block || node.key.empty()) continue;
+		if(folder == "common/buildings") {
+			preview_modifier_effects effects;
+			for(auto child = node.first_child; child; child = doc.nodes[child].next_sibling)
+				if(doc.nodes[child].block && doc.nodes[child].key == "modifier") {
+					const auto inner = read_preview_modifier(doc, child);
+					effects.fort_level += inner.fort_level;
+					effects.building_slots += inner.building_slots;
+				}
+			rules.buildings.insert_or_assign(node.key, effects);
+		} else if(folder == "common/static_modifiers") {
+			rules.static_modifiers.insert_or_assign(node.key, read_preview_modifier(doc, top));
+		} else if(folder == "common/event_modifiers") {
+			rules.event_modifiers.insert_or_assign(node.key, read_preview_modifier(doc, top));
+		} else if(folder == "common/prices") {
+			for(auto child = node.first_child; child; child = doc.nodes[child].next_sibling)
+				if(!doc.nodes[child].block && doc.nodes[child].key == "base_price")
+					rules.base_prices.insert_or_assign(node.key, preview_script_number(doc.nodes[child].value));
+		}
+	}
+}
+
+// Reads `NAME = number` from defines.lua text; the first assignment wins.
+inline double preview_define(std::string_view defines, std::string_view name, double fallback = 0) {
+	for(size_t at = defines.find(name); at != defines.npos; at = defines.find(name, at + 1)) {
+		const bool starts = at == 0 || !(std::isalnum((unsigned char)defines[at - 1]) || defines[at - 1] == '_');
+		size_t cursor = at + name.size();
+		if(!starts || (cursor < defines.size() && (std::isalnum((unsigned char)defines[cursor]) || defines[cursor] == '_'))) continue;
+		const auto blank = [&](size_t i) { return defines[i] == ' ' || defines[i] == '\t'; };
+		while(cursor < defines.size() && blank(cursor)) ++cursor;
+		if(cursor >= defines.size() || defines[cursor] != '=') continue;
+		++cursor;
+		while(cursor < defines.size() && blank(cursor)) ++cursor;
+		size_t end = cursor;
+		while(end < defines.size() && (std::isdigit((unsigned char)defines[end]) || defines[end] == '.' || defines[end] == '-')) ++end;
+		return preview_script_number(defines.substr(cursor, end - cursor), fallback);
+	}
+	return fallback;
+}
+
+inline preview_province_rules read_preview_province_rules(mercator::eu4::DataFiles const& files) {
+	preview_province_rules rules;
+	{
+		std::ifstream stream(files.resolve("common/defines.lua"), std::ios::binary);
+		const std::string defines(std::istreambuf_iterator<char>{stream}, {});
+		rules.garrison_size = preview_define(defines, "GARRISON_SIZE");
+	}
+	for(auto const* folder : {"common/buildings", "common/static_modifiers", "common/event_modifiers", "common/prices"}) {
+		for(auto const& entry : files.list(folder, ".txt")) {
+			const auto path = files.resolve(entry);
+			std::ifstream stream(path, std::ios::binary);
+			if(!stream) continue;
+			const std::string source(std::istreambuf_iterator<char>{stream}, {});
+			read_preview_rules_document(mercator::eu4::script::parse(source, mercator::eu4::display_path(path)), folder, rules);
+		}
+	}
+	return rules;
+}
+
+// Effective fort level: building contributions, the capital static modifier, and permanent province modifiers.
+struct preview_fort_breakdown {
+	double buildings = 0, capital = 0, modifiers = 0;
+	double total() const { return buildings + capital + modifiers; }
+};
+
+inline preview_fort_breakdown preview_fort_level(preview_province_rules const& rules, std::vector<std::string> const& buildings,
+		std::vector<std::string> const& modifiers, bool capital) {
+	preview_fort_breakdown fort;
+	for(auto const& key : buildings)
+		if(const auto found = rules.buildings.find(key); found != rules.buildings.end()) fort.buildings += found->second.fort_level;
+	if(capital) if(const auto* city = rules.static_modifier("capital_city")) fort.capital = city->fort_level;
+	for(auto const& key : modifiers)
+		if(const auto found = rules.event_modifiers.find(key); found != rules.event_modifiers.end()) fort.modifiers += found->second.fort_level;
+	return fort;
+}
+
+// Building slots: the engine's own base slot (not in any definition; observed in the installed game),
+// the `city` and per-development static modifiers, and building and province modifier contributions.
+// `next_development` is the development at which the per-development modifier adds the next slot.
+inline constexpr int preview_engine_base_building_slots = 1;
+struct preview_building_slots {
+	int allowed = 0, next_development = 0;
+};
+
+inline preview_building_slots preview_building_slot_count(preview_province_rules const& rules, int development, bool city,
+		std::vector<std::string> const& buildings, std::vector<std::string> const& modifiers, int maximum = 12) {
+	double slots = preview_engine_base_building_slots;
+	if(city) if(const auto* found = rules.static_modifier("city")) slots += found->building_slots;
+	double per_development = 0;
+	if(const auto* found = rules.static_modifier("development")) per_development = found->building_slots;
+	slots += std::floor(per_development * development + 1e-9);
+	for(auto const& key : buildings)
+		if(const auto found = rules.buildings.find(key); found != rules.buildings.end()) slots += found->second.building_slots;
+	for(auto const& key : modifiers)
+		if(const auto found = rules.event_modifiers.find(key); found != rules.event_modifiers.end()) slots += found->second.building_slots;
+	preview_building_slots result;
+	result.allowed = std::clamp(int(std::floor(slots + 1e-9)), 0, maximum);
+	if(per_development > 0 && result.allowed < maximum)
+		result.next_development = int(std::ceil((std::floor(per_development * development + 1e-9) + 1) / per_development - 1e-9));
+	return result;
+}
+
+} // namespace extension

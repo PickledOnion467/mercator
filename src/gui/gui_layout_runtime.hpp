@@ -73,6 +73,14 @@ inline float fitted_scale(float scale, layout_rect parent, int x, int y, int wid
 		limit(parent.height() - reserved_y, extent(y, height))});
 }
 
+// Flow containers place their visible children one after another along x, from the left edge
+// (flow 1) or from the right edge (flow 2), `spacing` units apart; hidden children take no room.
+template<class Widget>
+std::pair<int, int> flow_of(Widget const& node) {
+	if constexpr(requires { node.flow; node.flow_spacing; }) return {node.flow, node.flow_spacing};
+	else return {0, 0};
+}
+
 // Widget indices are stable, in declaration order, with parents before children.
 // Bindings supply measured content, visibility and scroll state independently.
 template<class Widget, class Measure>
@@ -81,6 +89,7 @@ void layout_subtree(std::span<const Widget> widgets, size_t root, layout_item ho
 	result.resize(widgets[root].subtree_end - root);
 	result[0] = host;
 	result[0].scale = scale;
+	std::vector<int> flow_cursor(result.size(), 0);
 	for(size_t i = root + 1; i < widgets[root].subtree_end; ++i) {
 		const auto& node = widgets[i];
 		auto parent = result[node.parent - root];
@@ -96,7 +105,17 @@ void layout_subtree(std::span<const Widget> widgets, size_t root, layout_item ho
 		parent.bounds.top -= extent.scroll_y;
 		parent.bounds.bottom -= extent.scroll_y;
 		auto& item = result[i - root];
-		item = place_widget(node, parent, local, extent.width, extent.height);
+		const auto [flow, spacing] = flow_of(widgets[node.parent]);
+		if(flow && node.parent >= root) {
+			auto& cursor = flow_cursor[node.parent - root];
+			auto placed = node;
+			const auto& container = widgets[node.parent];
+			placed.x = flow == 2 ? std::max(0, container.width - cursor - extent.width) : cursor;
+			item = place_widget(placed, parent, local, extent.width, extent.height);
+			if(extent.visible) cursor += extent.width + spacing;
+		} else {
+			item = place_widget(node, parent, local, extent.width, extent.height);
+		}
 		item.visible = item.visible && extent.visible;
 	}
 }

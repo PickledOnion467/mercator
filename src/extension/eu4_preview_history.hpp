@@ -13,14 +13,15 @@
 // Dated province history the pinned SDK leaves unevaluated (forts, buildings, capital city,
 // centres of trade, parliament seats), replayed to the scenario start date.
 namespace extension {
-// Calls `assign(node)` for every scalar assignment in effect at `date`: undated ones
-// first, then dated blocks up to and including `date` in chronological order.
+// Calls `assign(node, index)` for every assignment in effect at `date` (scalars and effect blocks
+// such as add_permanent_province_modifier): undated ones first, then the contents of dated blocks up
+// to and including `date` in chronological order. Dated blocks themselves are never passed.
 template<class Assign>
 void replay_province_history(mercator::eu4::script::Document const& document, uint32_t date, Assign assign) {
 	if(document.nodes.empty()) return;
 	const auto apply = [&](uint32_t parent) {
 		for(auto key = document.nodes[parent].first_child; key; key = document.nodes[key].next_sibling)
-			if(!document.nodes[key].block) assign(document.nodes[key]);
+			if(!document.nodes[key].block || !mercator::eu4::script::date_key(document.nodes[key].key)) assign(document.nodes[key], key);
 	};
 	apply(0);
 	std::vector<std::pair<uint32_t, uint32_t>> dated;
@@ -36,7 +37,7 @@ void replay_province_history(mercator::eu4::script::Document const& document, ui
 inline unsigned historical_fort_level(mercator::eu4::script::Document const& document, uint32_t date) {
 	constexpr std::array<std::string_view, 4> names{"fort_15th", "fort_16th", "fort_17th", "fort_18th"};
 	std::array<bool, names.size()> active{};
-	replay_province_history(document, date, [&](mercator::eu4::script::Node const& node) {
+	replay_province_history(document, date, [&](mercator::eu4::script::Node const& node, uint32_t) {
 		const auto match = std::find(names.begin(), names.end(), node.key);
 		if(match != names.end() && (node.value == "yes" || node.value == "no"))
 			active[size_t(match - names.begin())] = node.value == "yes";
@@ -50,17 +51,29 @@ inline unsigned historical_fort_level(mercator::eu4::script::Document const& doc
 struct preview_province_record {
 	std::string capital;
 	std::vector<std::string> buildings; // in `building_keys` order
+	std::vector<std::string> modifiers; // permanent province modifiers, in application order
 	unsigned center_of_trade = 0;
-	bool parliament = false;
+	bool parliament = false, city = false;
 };
 
 inline preview_province_record historical_province_record(mercator::eu4::script::Document const& document, uint32_t date,
 		std::vector<std::string> const& building_keys) {
 	preview_province_record record;
 	std::vector<bool> built(building_keys.size());
-	replay_province_history(document, date, [&](mercator::eu4::script::Node const& node) {
+	replay_province_history(document, date, [&](mercator::eu4::script::Node const& node, uint32_t index) {
 		const bool yes = node.value == "yes", no = node.value == "no";
-		if(node.key == "capital") {
+		if(node.block) {
+			if(node.key != "add_permanent_province_modifier") return;
+			for(auto child = node.first_child; child; child = document.nodes[child].next_sibling)
+				if(!document.nodes[child].block && document.nodes[child].key == "name" &&
+						std::ranges::find(record.modifiers, document.nodes[child].value) == record.modifiers.end())
+					record.modifiers.push_back(document.nodes[child].value);
+			(void)index;
+		} else if(node.key == "remove_province_modifier") {
+			std::erase(record.modifiers, node.value);
+		} else if(node.key == "is_city" && (yes || no)) {
+			record.city = yes;
+		} else if(node.key == "capital") {
 			std::string_view name = node.value;
 			if(name.size() >= 2 && name.front() == '"' && name.back() == '"') name = name.substr(1, name.size() - 2);
 			record.capital = name;

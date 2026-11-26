@@ -813,12 +813,6 @@ class preview_world_interface {
 		const auto numbered_province = province_panel ? L"Province " + province_id : std::wstring{};
 		const auto& realm = catalog.management.at(country);
 		std::wstring fort;
-		if(province_land) {
-			const auto site = std::ranges::find_if(catalog.sites, [&](preview_site const& item) {
-				return item.type == preview_site_type::fort && item.original_id == profile.original_id;
-			});
-			if(site != catalog.sites.end()) fort = L"Fort level " + std::to_wstring(site->level);
-		}
 		const auto join_rows = [](auto const& rows) {
 			std::wstring result;
 			for(auto const& row : rows) {
@@ -846,41 +840,94 @@ class preview_world_interface {
 		const bool occupied = province_land && controller && controller != owner;
 		const bool province_capital = province_land && owner && catalog.countries.at(owner).capital == province;
 		unsigned fort_value = 0;
+		// Number formatting shared by derived indicators: integers stay integral, others keep two decimals.
+		const auto number = [](double value, int decimals) {
+			wchar_t buffer[32];
+			swprintf(buffer, 32, L"%.*f", decimals, value);
+			return std::wstring(buffer);
+		};
+		std::wstring fort_buildings, fort_capital, fort_modifiers, goods_price, buildings_allowed, buildings_used;
 		if(province_land) {
 			for(size_t i = 0; i < development.size(); ++i) development[i] = std::to_wstring(profile.development[i]);
 			total_development = std::to_wstring(profile.development[0] + profile.development[1] + profile.development[2]);
-			const auto site = std::ranges::find_if(catalog.sites, [&](preview_site const& item) {
-				return item.type == preview_site_type::fort && item.original_id == profile.original_id;
-			});
-			if(site != catalog.sites.end()) fort_value = site->level;
-			if(fort_value) fort_level = std::to_wstring(fort_value);
+			// Effective fort level from installed definitions (buildings, capital, permanent modifiers).
+			fort_value = unsigned(std::max(0.0, std::round(profile.fort_level)));
+			if(fort_value) {
+				fort_level = std::to_wstring(fort_value);
+				fort = L"Fort Level " + fort_level;
+				fort_buildings = number(profile.fort_buildings, 0);
+				fort_capital = number(profile.fort_capital, 0);
+				fort_modifiers = number(profile.fort_modifiers, 0);
+			}
+			if(profile.goods_base_price > 0) goods_price = number(profile.goods_base_price, 2);
+			buildings_allowed = std::to_wstring(profile.building_slots);
+			buildings_used = std::to_wstring(profile.buildings.size());
 		}
-		// History-backed province details. Sprite bindings carry installed sprite names.
-		constexpr size_t building_slots = 12;
-		static constexpr std::array<std::string_view, building_slots> building_sprite_keys{
-			"province_building_1", "province_building_2", "province_building_3", "province_building_4",
-			"province_building_5", "province_building_6", "province_building_7", "province_building_8",
-			"province_building_9", "province_building_10", "province_building_11", "province_building_12"};
-		static constexpr std::array<std::string_view, building_slots> building_name_keys{
-			"province_building_1_name", "province_building_2_name", "province_building_3_name", "province_building_4_name",
-			"province_building_5_name", "province_building_6_name", "province_building_7_name", "province_building_8_name",
-			"province_building_9_name", "province_building_10_name", "province_building_11_name", "province_building_12_name"};
-		std::array<std::wstring, building_slots> building_sprites, building_labels;
+		// Building grid: occupied slots show the building, then free slots the default building,
+		// then one locked slot with the development it needs; the rest stay empty.
+		constexpr size_t grid_slots = 10;
+		static constexpr std::array<std::string_view, grid_slots> slot_sprite_keys{"province_slot_1", "province_slot_2",
+			"province_slot_3", "province_slot_4", "province_slot_5", "province_slot_6", "province_slot_7", "province_slot_8",
+			"province_slot_9", "province_slot_10"};
+		static constexpr std::array<std::string_view, grid_slots> slot_name_keys{"province_slot_1_name", "province_slot_2_name",
+			"province_slot_3_name", "province_slot_4_name", "province_slot_5_name", "province_slot_6_name", "province_slot_7_name",
+			"province_slot_8_name", "province_slot_9_name", "province_slot_10_name"};
+		static constexpr std::array<std::string_view, grid_slots> slot_requirement_keys{"province_slot_1_requires",
+			"province_slot_2_requires", "province_slot_3_requires", "province_slot_4_requires", "province_slot_5_requires",
+			"province_slot_6_requires", "province_slot_7_requires", "province_slot_8_requires", "province_slot_9_requires",
+			"province_slot_10_requires"};
+		std::array<std::wstring, grid_slots> slot_sprites, slot_names, slot_requirements;
 		std::wstring fort_sprite, trade_center_sprite, trade_center_level, trade_center_name;
 		if(province_land) {
 			size_t slot = 0;
 			for(size_t i = 0; i < profile.buildings.size(); ++i) {
 				auto const& key = profile.buildings[i];
 				if(key.starts_with("fort_")) fort_sprite = simple_fs::utf8_to_native("GFX_" + key);
-				if(slot < building_slots) {
-					building_sprites[slot] = simple_fs::utf8_to_native("GFX_" + key);
-					building_labels[slot++] = i < profile.building_names.size() ? label(profile.building_names[i]) : std::wstring{};
+				if(slot < grid_slots) {
+					slot_sprites[slot] = simple_fs::utf8_to_native("GFX_" + key);
+					slot_names[slot++] = i < profile.building_names.size() ? label(profile.building_names[i]) : std::wstring{};
 				}
+			}
+			for(; slot < grid_slots && slot < size_t(profile.building_slots); ++slot) {
+				slot_sprites[slot] = L"GFX_building_default";
+				slot_names[slot] = L"Free building slot";
+			}
+			if(slot < grid_slots && profile.next_slot_development > 0) {
+				slot_sprites[slot] = L"GFX_locked_building_slot";
+				slot_requirements[slot] = std::to_wstring(profile.next_slot_development);
+				slot_names[slot] = L"Unlocks at " + slot_requirements[slot] + L" development";
 			}
 			if(profile.center_of_trade) {
 				trade_center_level = std::to_wstring(profile.center_of_trade);
 				trade_center_sprite = std::wstring(L"GFX_center_of_trade_") + (profile.coastal ? L"coastal_" : L"inland_") + trade_center_level;
 				trade_center_name = L"Center of Trade (level " + trade_center_level + L")";
+			}
+		}
+		// Country shields for cores and claims, and permanent province modifiers.
+		constexpr size_t shield_slots = 4;
+		static constexpr std::array<std::string_view, shield_slots> core_keys{"province_core_1", "province_core_2", "province_core_3", "province_core_4"};
+		static constexpr std::array<std::string_view, shield_slots> core_name_keys{"province_core_1_name", "province_core_2_name",
+			"province_core_3_name", "province_core_4_name"};
+		static constexpr std::array<std::string_view, shield_slots> claim_keys{"province_claim_1", "province_claim_2", "province_claim_3", "province_claim_4"};
+		static constexpr std::array<std::string_view, shield_slots> claim_name_keys{"province_claim_1_name", "province_claim_2_name",
+			"province_claim_3_name", "province_claim_4_name"};
+		static constexpr std::array<std::string_view, shield_slots> modifier_keys{"province_modifier_1", "province_modifier_2",
+			"province_modifier_3", "province_modifier_4"};
+		static constexpr std::array<std::string_view, shield_slots> modifier_name_keys{"province_modifier_1_name",
+			"province_modifier_2_name", "province_modifier_3_name", "province_modifier_4_name"};
+		std::array<std::wstring, shield_slots> core_tags, core_names, claim_tags, claim_names, modifier_sprites, modifier_labels;
+		if(province_land) {
+			for(size_t i = 0; i < shield_slots && i < profile.core_countries.size(); ++i) {
+				core_tags[i] = simple_fs::utf8_to_native(catalog.countries.at(profile.core_countries[i]).tag);
+				core_names[i] = catalog.countries.at(profile.core_countries[i]).name;
+			}
+			for(size_t i = 0; i < shield_slots && i < profile.claim_countries.size(); ++i) {
+				claim_tags[i] = simple_fs::utf8_to_native(catalog.countries.at(profile.claim_countries[i]).tag);
+				claim_names[i] = catalog.countries.at(profile.claim_countries[i]).name;
+			}
+			for(size_t i = 0; i < shield_slots && i < profile.modifiers.size(); ++i) {
+				modifier_sprites[i] = i < profile.modifier_pictures.size() ? simple_fs::utf8_to_native(profile.modifier_pictures[i]) : std::wstring{};
+				modifier_labels[i] = i < profile.modifier_names.size() ? label(profile.modifier_names[i]) : std::wstring{};
 			}
 		}
 		if(province_panel) {
@@ -997,10 +1044,28 @@ class preview_world_interface {
 			std::pair<std::string_view, std::wstring_view>{"inspector_history", history},
 			std::pair<std::string_view, std::wstring_view>{"inspector_toggle", management ? L"Return to inspector" : province_panel ? L"Country information" : L"Province information"},
 			std::pair<std::string_view, std::wstring_view>{"terrain_toggle", terrain ? L"Political map" : L"Terrain map"}};
-		for(size_t i = 0; i < building_slots; ++i) {
-			values.emplace_back(building_sprite_keys[i], building_sprites[i]);
-			values.emplace_back(building_name_keys[i], building_labels[i]);
+		for(size_t i = 0; i < grid_slots; ++i) {
+			values.emplace_back(slot_sprite_keys[i], slot_sprites[i]);
+			values.emplace_back(slot_name_keys[i], slot_names[i]);
+			values.emplace_back(slot_requirement_keys[i], slot_requirements[i]);
 		}
+		for(size_t i = 0; i < shield_slots; ++i) {
+			values.emplace_back(core_keys[i], core_tags[i]);
+			values.emplace_back(core_name_keys[i], core_names[i]);
+			values.emplace_back(claim_keys[i], claim_tags[i]);
+			values.emplace_back(claim_name_keys[i], claim_names[i]);
+			values.emplace_back(modifier_keys[i], modifier_sprites[i]);
+			values.emplace_back(modifier_name_keys[i], modifier_labels[i]);
+		}
+		values.emplace_back("province_fort_buildings", fort_buildings);
+		values.emplace_back("province_fort_capital", fort_capital);
+		values.emplace_back("province_fort_modifiers", fort_modifiers);
+		values.emplace_back("province_goods_price", goods_price);
+		const std::wstring garrison = province_land && profile.garrison > 0 ? number(profile.garrison, 0) : std::wstring{};
+		values.emplace_back("province_garrison", garrison);
+		values.emplace_back("province_river", province_land && profile.river ? L"River" : L"");
+		values.emplace_back("province_buildings_allowed", buildings_allowed);
+		values.emplace_back("province_buildings_used", buildings_used);
 		const auto bound = [&](std::string_view key) -> std::optional<std::wstring_view> {
 			const auto found = std::ranges::find_if(values, [&](auto const& member) { return member.first == key; });
 			if(found == values.end()) return std::nullopt;
@@ -1036,40 +1101,57 @@ class preview_world_interface {
 				visual.replacement = artwork("GFX_provinceview_foreign_bg_new");
 			visual.selected = control.target.action == preview_ui_action::management &&
 				control.target.argument == unsigned(management_page);
-			visual.visible = node.condition.empty() ||
-				(node.condition == "inspection_switch_available" && (management || province)) ||
-								(node.condition == "country_flag_available" && !province_panel && panel_flag) ||
-				(node.condition == "inspector_flag_available" && panel_flag) ||
-				(node.condition == "province_owner_available" && owner) ||
-				(node.condition == "province_land" && province_land) ||
-				(node.condition == "compact_history" && !province_land) ||
-				(node.condition == "province_selected" && province) ||
-				(node.condition == "terrain_available" && terrain_available) ||
-				(node.condition == "country_inspector" && !management && !province_panel) ||
-				(node.condition == "province_inspector" && province_panel) ||
-				(node.condition == "archive_inspector" && !province_panel) ||
-				(node.condition == "calendar_paused" && !running) ||
-				(node.condition == "province_nonland" && province_panel && !province_land) ||
-				(node.condition == "province_landscape_available" && landscape) ||
-				(node.condition == "province_capital" && province_capital) ||
-				(node.condition == "province_fort" && fort_value) ||
-				(node.condition == "province_occupied" && occupied) ||
-				(node.condition == "province_unowned" && province_land && !owner) ||
-				(node.condition == "province_cores_available" && province_land && profile.cores) ||
-				(node.condition == "province_claims_available" && province_land && profile.claims) ||
-				(node.condition == "province_religion_icon_available" && atlas_frame(province_land ? profile.religion_icon : 0u)) ||
-				(node.condition == "province_goods_icon_available" && atlas_frame(province_land ? profile.goods_icon : 0u)) ||
-				(node.condition == "province_owner_flag_available" && country_flag(catalog, owner)) ||
-				(node.condition == "province_controller_flag_available" && country_flag(catalog, occupied ? controller : 0u));
-			// Any other condition names a binding: the widget shows while that binding has a value.
-			if(!visual.visible && !node.condition.empty()) {
-				const auto named = bound(node.condition);
-				visual.visible = named && !named->empty();
+			// Named conditions; "!NAME" negates, "collapsed:NAME" tests a toggled widget, and any other
+			// name refers to a binding that holds while its value is non-empty.
+			const auto atom = [&](std::string_view condition) -> bool {
+				if(condition.starts_with("collapsed:"))
+					return collapsed_widgets.contains(campaign_layout->find(campaign_root, condition.substr(10)));
+				if(condition == "inspection_switch_available") return management || province;
+				if(condition == "country_flag_available") return !province_panel && panel_flag;
+				if(condition == "inspector_flag_available") return panel_flag;
+				if(condition == "province_owner_available") return owner;
+				if(condition == "province_land") return province_land;
+				if(condition == "compact_history") return !province_land;
+				if(condition == "province_selected") return province;
+				if(condition == "terrain_available") return terrain_available;
+				if(condition == "country_inspector") return !management && !province_panel;
+				if(condition == "province_inspector") return province_panel;
+				if(condition == "archive_inspector") return !province_panel;
+				if(condition == "calendar_paused") return !running;
+				if(condition == "province_nonland") return province_panel && !province_land;
+				if(condition == "province_landscape_available") return landscape;
+				if(condition == "province_capital") return province_capital;
+				if(condition == "province_fort") return province_land && profile.fort_level > 0;
+				if(condition == "province_occupied") return occupied;
+				if(condition == "province_unowned") return province_land && !owner;
+				if(condition == "province_owned_by_player") return province_land && owner && owner == country;
+				if(condition == "province_foreign") return province_land && owner && owner != country;
+				if(condition == "province_cores_available") return province_land && profile.cores;
+				if(condition == "province_claims_available") return province_land && profile.claims;
+				if(condition == "province_religion_icon_available") return atlas_frame(province_land ? profile.religion_icon : 0u).has_value();
+				if(condition == "province_goods_icon_available") return atlas_frame(province_land ? profile.goods_icon : 0u).has_value();
+				if(condition == "province_owner_flag_available") return country_flag(catalog, owner);
+				if(condition == "province_controller_flag_available") return country_flag(catalog, occupied ? controller : 0u);
+				// Engine systems this preview does not simulate: their controls are always unavailable.
+				if(condition == "simulation_available") return false;
+				const auto named = bound(condition);
+				return named && !named->empty();
+			};
+			const auto holds = [&](std::string_view condition) { return ui::evaluate_condition(condition, atom); };
+			// Country shields named by data: the binding holds a country tag.
+			bool country_bound = true;
+			if(!node.country_binding.empty()) {
+				const auto tag = bound(node.country_binding);
+				unsigned id = 0;
+				if(tag && !tag->empty())
+					for(unsigned i = 1; i < catalog.countries.size() && !id; ++i)
+						if(std::ranges::equal(catalog.countries[i].tag, *tag, [](char a, wchar_t b) { return wchar_t(a) == b; })) id = i;
+				visual.replacement = country_flag(catalog, id);
+				country_bound = visual.replacement != nullptr;
 			}
-			visual.visible = visual.visible && sprite_bound && !collapsed_widgets.contains(control.widget);
-			// "collapsed:NAME" shows a widget (such as a reopen tab) while NAME is collapsed.
-			if(node.condition.starts_with("collapsed:"))
-				visual.visible = sprite_bound && collapsed_widgets.contains(campaign_layout->find(campaign_root, node.condition.substr(10)));
+			visual.visible = holds(node.condition) && sprite_bound && country_bound && !collapsed_widgets.contains(control.widget);
+			// Data-driven availability: disabled widgets draw dimmed and do not act, but still explain themselves.
+			if(!node.enabled_condition.empty()) visual.enabled = holds(node.enabled_condition);
 			// Responsive subtrees: viewport extent in layout units at the current DPI.
 			if(node.min_viewport_x && out.width * 96 < node.min_viewport_x * int(layout_dpi)) visual.visible = false;
 			if(node.min_viewport_y && out.height * 96 < node.min_viewport_y * int(layout_dpi)) visual.visible = false;
@@ -1293,7 +1375,17 @@ public:
 			return catalog.countries[lhs].label < catalog.countries[rhs].label;
 		});
 		installed_date_font = date_font.load(catalog, catalog.ui_date_font, load_dds);
-		load_named_sprite = [this, &catalog, load_dds](std::string const& name) { load_authored_image(catalog, name, load_dds); };
+		// Data may name a sprite definition (GFX_...) or an installed texture path (gfx/...), as EU4's
+		// event modifier pictures are plain textures without a sprite definition.
+		load_named_sprite = [this, &catalog, load_dds](std::string const& name) {
+			if(name.find('/') == name.npos) {
+				load_authored_image(catalog, name, load_dds);
+				return;
+			}
+			if(name.find("..") != name.npos || name.front() == '/' || name.find(':') != name.npos) return;
+			auto bitmap = load_image({catalog.asset(name), 1}, load_dds);
+			if(!bitmap.rgba.empty()) authored_images.emplace(name, std::move(bitmap));
+		};
 		campaign_button = load_image(catalog.ui_campaign_button, load_dds);
 		development_icon = load_image({catalog.development_sprite}, load_dds);
 		shield_frame = load_image({catalog.asset("gfx/interface/shield_frame.dds")}, load_dds);
