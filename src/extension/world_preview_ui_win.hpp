@@ -1,6 +1,7 @@
 #pragma once
 #include "../gui/gui_bitmap_font.hpp"
 #include "original_fonts_win.hpp"
+#include "eu4_preview_definitions.hpp"
 #include <set>
 #include "../gui/gui_text_bindings.hpp"
 #include <deque>
@@ -592,7 +593,9 @@ class preview_world_interface {
 				// Rows sit at their scrolled position; the row's own layout must not scroll again.
 				auto row_host = placement;
 				row_host.bounds.top = placement.bounds.top + int(row) * row_height - scrolled;
-				row_host.bounds.bottom = row_host.bounds.top + row_height;
+				// Rows may hang below their own slot (EU4's mission arrows span into the next tier); the list
+				// viewport still clips, and later rows paint over the overhang. Row templates size themselves.
+				row_host.bounds.bottom = std::max(row_host.bounds.top + row_height, visible.bottom);
 				row_host.clip = visible;
 				const auto previous_unscrolled = unscrolled_list;
 				unscrolled_list = list;
@@ -1349,6 +1352,16 @@ class preview_world_interface {
 					if(suffix == "title") return cell.name;
 					if(suffix == "required") return cell.required.empty() ? std::wstring{} : L"Requires: " + cell.required;
 					if(suffix == "present") return L"yes";
+				}
+				// Arrow pieces: row_<slot>_arrow_<piece> is "yes" when the cell carries that piece.
+				if(suffix.starts_with("arrow_") && row < nation.mission_arrows.size()) {
+					static constexpr std::array<std::pair<std::string_view, uint16_t>, 10> pieces{{
+						{"top", mission_arrow_top}, {"skip_tier", mission_arrow_skip_tier}, {"end_center", mission_arrow_end_center},
+						{"end_left", mission_arrow_end_left}, {"end_right", mission_arrow_end_right}, {"out_left", mission_arrow_out_left},
+						{"out_right", mission_arrow_out_right}, {"in_left", mission_arrow_in_left}, {"in_right", mission_arrow_in_right},
+						{"skip_slot", mission_arrow_skip_slot}}};
+					const auto piece = std::ranges::find(pieces, suffix.substr(6), &std::pair<std::string_view, uint16_t>::first);
+					if(piece != pieces.end() && (nation.mission_arrows[row][slot - 1] & piece->second)) return L"yes";
 				}
 				return {};
 			}

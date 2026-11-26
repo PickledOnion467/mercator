@@ -468,8 +468,14 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				entry.trade_efficiency_bonus = total("trade_efficiency");
 				entry.trade_range_bonus = total("trade_range_modifier");
 			}
+			std::unordered_map<std::string_view, std::pair<unsigned, unsigned>> mission_places; // key -> (row, slot)
+			std::vector<std::pair<preview_mission const*, unsigned>> placed_missions;
 			for(auto const& slot : preview_select_missions(mission_series, definition.tag, installed_dlcs))
 			for(auto const* series : slot) {
+				for(auto const& mission : series->missions) {
+					mission_places.emplace(mission.key, std::pair{unsigned(mission.position), unsigned(series->slot)});
+					placed_missions.emplace_back(&mission, unsigned(series->slot));
+				}
 				for(auto const& mission : series->missions) {
 					std::wstring required;
 					for(auto const& key : mission.required) {
@@ -484,6 +490,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					entry.mission_rows = std::max(entry.mission_rows, unsigned(mission.position));
 				}
 			}
+			// Prerequisite arrows between the placed missions (requirements outside the tree are left out).
+			for(auto const& [mission, slot] : placed_missions)
+				for(auto const& key : mission->required)
+					if(const auto parent = mission_places.find(key); parent != mission_places.end())
+						preview_add_mission_arrow(entry.mission_arrows, parent->second.first, parent->second.second,
+							unsigned(mission->position), slot);
 			if(const auto ideas = idea_groups.find(definition.tag); ideas != idea_groups.end()) {
 				auto const& group = ideas->second;
 				entry.national_ideas = term(group.key);

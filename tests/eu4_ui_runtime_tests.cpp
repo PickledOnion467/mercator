@@ -283,6 +283,17 @@ int main(int argc, char** argv) {
 			expect(chosen[0].size() == 2 && chosen[0][0]->key == "dom_fra" && chosen[0][1]->key == "dom_fra_next" &&
 				chosen[1].size() == 1 && chosen[1][0]->key == "generic_two" && chosen[2].empty(),
 				"Mission series selection ignored DLC, stacking, undecidable potentials or the generic fallback");
+			// Arrows: straight down, across two slots one tier down, and down a column skipping a tier.
+			std::vector<std::array<uint16_t, 5>> arrows;
+			preview_add_mission_arrow(arrows, 1, 1, 2, 1);
+			preview_add_mission_arrow(arrows, 1, 2, 2, 4);
+			preview_add_mission_arrow(arrows, 1, 5, 3, 5);
+			preview_add_mission_arrow(arrows, 2, 1, 1, 2);
+			expect(arrows.size() == 3 && (arrows[0][0] & (mission_arrow_top | mission_arrow_end_center)) == (mission_arrow_top | mission_arrow_end_center) &&
+				(arrows[0][1] & mission_arrow_out_right) && (arrows[0][2] & mission_arrow_skip_slot) &&
+				(arrows[0][3] & mission_arrow_in_left) && (arrows[0][3] & mission_arrow_end_left) &&
+				(arrows[0][4] & mission_arrow_skip_tier) && (arrows[1][4] & mission_arrow_end_center) && !(arrows[1][4] & mission_arrow_top),
+				"Mission arrow pieces placed incorrectly");
 			const auto without = preview_select_missions(series, "FRA", {});
 			expect(without[0].size() == 1 && without[0][0]->key == "old_fra", "Mission series selection ignored a missing DLC");
 		}

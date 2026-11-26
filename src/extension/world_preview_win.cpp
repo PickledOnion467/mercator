@@ -2837,6 +2837,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					std::ranges::all_of(french.missions, [](auto const& m) { return !m.name.empty() && !m.icon.empty() &&
 						m.name.find(L"title") == std::wstring::npos; }),
 					"French mission tree not selected from the installed mission series");
+				require(std::ranges::any_of(french.mission_arrows, [](auto const& tier) {
+					return std::ranges::any_of(tier, [](uint16_t cell) { return cell & mission_arrow_top; });
+				}), "French mission prerequisites produced no arrows");
 				require(french.ruler_dynasty == L"de Valois" && french.ruler_age == 41 && french.heir_age == 21,
 					"French court ages or dynasty not derived from the dated ruler and heir");
 				require(std::ranges::any_of(french.subjects, [&](auto const& subject) {

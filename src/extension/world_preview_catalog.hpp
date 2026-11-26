@@ -57,6 +57,8 @@ struct preview_country {
 	// Starting mission tree (missions/*.txt series valid at the scenario start), row-major.
 	std::vector<preview_mission_cell> missions;
 	unsigned mission_rows = 0;
+	// Prerequisite arrows per tier and slot (preview_mission_arrow bits).
+	std::vector<std::array<uint16_t, 5>> mission_arrows;
 	std::vector<preview_national_idea> ideas;
 	uint32_t color = 0;
 	uint32_t first_path = 0, last_path = 0;
