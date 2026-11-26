@@ -10,7 +10,7 @@ using preview_ui_rect = ui::layout_rect;
 
 struct preview_widget {
 	std::string name, type, sprite, font, text, tooltip;
-	std::string binding, action, condition, style;
+	std::string binding, action, argument, condition, style;
 	uint32_t parent = 0, subtree_end = 0, line = 0;
 	int x = 0, y = 0, width = 0, height = 0, frame = 1;
 	float scale = 1.f;

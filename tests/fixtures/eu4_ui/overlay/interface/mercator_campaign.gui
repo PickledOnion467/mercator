@@ -1,8 +1,8 @@
 guiTypes = {
 	windowType = {
 		name = "mercator_campaign"
-		position = { x = -365 y = 192 }
-		size = { x = 340 y = 305 }
+		position = { x = -365 y = 105 }
+		size = { x = 340 y = 318 }
 		orientation = "UPPER_RIGHT"
 		containerWindowType = {
 			name = "compact"
@@ -31,12 +31,16 @@ guiTypes = {
 				mercator_binding = "inspector_context"
 				mercator_style = "accent"
 			}
-			instantTextBoxType = {
-				name = "details"
+			listBoxType = {
+				name = "details_scroll"
 				position = { x = 10 y = 104 }
 				size = { x = 316 y = 88 }
-				mercator_binding = "inspector_history"
-				mercator_style = "body"
+				instantTextBoxType = {
+					name = "details"
+					size = { x = 316 y = 88 }
+					mercator_binding = "inspector_history"
+					mercator_style = "body"
+				}
 			}
 		}
 		guiButtonType = {
@@ -57,6 +61,59 @@ guiTypes = {
 			mercator_style = "button"
 			buttonText = "Fit world"
 			mercator_action = "fit"
+		}
+		containerWindowType = {
+			name = "management_tabs"
+			position = { x = 0 y = 255 }
+			size = { x = 330 y = 57 }
+			guiButtonType = {
+				name = "government_tab"
+				position = { x = 0 y = 0 }
+				size = { x = 166 y = 25 }
+				quadTextureSprite = "GFX_tab_local_government"
+				format = "centre"
+				buttonText = "Government"
+				mercator_style = "tab"
+				mercator_action = "open_page"
+				mercator_argument = "government"
+				mercator_tooltip = "Open the government page."
+			}
+			guiButtonType = {
+				name = "diplomacy_tab"
+				position = { x = 173 y = 0 }
+				size = { x = 166 y = 25 }
+				quadTextureSprite = "GFX_tab_policies"
+				format = "centre"
+				buttonText = "Diplomacy"
+				mercator_style = "tab"
+				mercator_action = "open_page"
+				mercator_argument = "diplomacy"
+				mercator_tooltip = "Open the diplomacy page."
+			}
+			guiButtonType = {
+				name = "economy_tab"
+				position = { x = 0 y = 28 }
+				size = { x = 166 y = 25 }
+				quadTextureSprite = "GFX_tab_economy"
+				format = "centre"
+				buttonText = "Economy"
+				mercator_style = "tab"
+				mercator_action = "open_page"
+				mercator_argument = "economy"
+				mercator_tooltip = "Open the economy page."
+			}
+			guiButtonType = {
+				name = "military_tab"
+				position = { x = 173 y = 28 }
+				size = { x = 166 y = 25 }
+				quadTextureSprite = "GFX_tab_military"
+				format = "centre"
+				buttonText = "Military"
+				mercator_style = "tab"
+				mercator_action = "open_page"
+				mercator_argument = "military"
+				mercator_tooltip = "Open the military page."
+			}
 		}
 	}
 }

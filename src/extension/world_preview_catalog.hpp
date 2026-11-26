@@ -59,6 +59,16 @@ inline constexpr std::array preview_map_mode_names{
 	L"Administrative development", L"Diplomatic development", L"Military development", L"Terrain categories",
 	L"Climate", L"Winter severity", L"Monsoon severity"};
 static_assert(preview_map_mode_names.size() == unsigned(preview_map_mode::count));
+enum class preview_management_page : unsigned { inspector, government, diplomacy, economy, military, count };
+inline constexpr std::array management_page_labels{L"", L"Government", L"Diplomacy", L"Economy", L"Military"};
+static_assert(management_page_labels.size() == unsigned(preview_management_page::count));
+
+struct preview_historical_management {
+	std::wstring government;
+	std::vector<std::wstring> relations, wars, leaders;
+	std::array<int64_t, 3> development{};
+};
+
 struct preview_catalog {
 	std::filesystem::path root, development_sprite, ui_date_font;
 	std::function<std::filesystem::path(std::filesystem::path const&)> asset;
@@ -67,6 +77,7 @@ struct preview_catalog {
 	std::unordered_map<std::string, preview_sprite> interface_sprites;
 	std::vector<std::string> interface_diagnostics;
 	std::vector<preview_country> countries{1};
+	std::vector<preview_historical_management> management;
 	std::vector<preview_label_path> label_paths;
 	std::vector<glm::vec2> label_points;
 	std::vector<unsigned> owners{0}, controllers{0};

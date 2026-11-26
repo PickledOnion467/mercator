@@ -1,5 +1,6 @@
 #pragma once
 #include "mercator/eu4/scenario.hpp"
+#include "eu4_preview_management.hpp"
 #include <unordered_map>
 #include "eu4_preview_localization.hpp"
 #include "eu4_preview_sites.hpp"
@@ -113,6 +114,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		entry.color = rgb(color[0], color[1], color[2]);
 		state.world.nation_set_color(nation, entry.color);
 	}
+	if(frontend_ui) read_preview_management(catalog, sdk, tags, term);
 	auto& old_to_new = imported->source_to_map;
 	auto& new_to_old = imported->map_to_source;
 	old_to_new.resize(count);

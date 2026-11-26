@@ -597,6 +597,10 @@ struct preview {
 			update_label();
 			break;
 		case preview_ui_action::inspect: frontend.toggle_inspector(); break;
+		case preview_ui_action::management:
+			if(target.argument < unsigned(preview_management_page::count))
+				frontend.open_management(preview_management_page(target.argument));
+			break;
 		case preview_ui_action::map_modes: choose_map_mode(); break;
 		case preview_ui_action::map_mode:
 			if(target.argument < unsigned(preview_map_mode::count)) select_map_mode(preview_map_mode(target.argument));
@@ -2159,7 +2163,9 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 	case WM_KEYDOWN:
 		switch(key) {
 		case VK_ESCAPE:
-			if(view->frontend.playing_country()) view->activate_ui({preview_ui_action::back});
+			if(view->frontend.visible_management() != preview_management_page::inspector)
+				view->frontend.open_management(preview_management_page::inspector);
+			else if(view->frontend.playing_country()) view->activate_ui({preview_ui_action::back});
 			else view->exit = true;
 			break;
 		case VK_TAB: if(view->frontend.active) view->frontend.cycle_focus(GetKeyState(VK_SHIFT) < 0); break;
@@ -2489,7 +2495,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				click(*faster);
 				require(view.clock.speed == 2, "The authored speed button did not change calendar speed");
 				const auto pause = view.frontend.point({preview_ui_action::calendar});
-				require(pause.has_value(), "Authored date button has no hit rectangle");
+				require(pause && pause->x > view.width * 3 / 4 && pause->y < view.height / 4 &&
+					faster->x > pause->x && faster->y < view.height / 4, "The clock and speed controls are outside the upper-right HUD");
 				SendMessageW(view.hwnd, WM_KEYDOWN, VK_TAB, 0);
 				SendMessageW(view.hwnd, WM_KEYDOWN, VK_RETURN, 0);
 				require(view.clock.running, "Keyboard focus did not activate the authored date control");
@@ -2537,6 +2544,46 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.draw();
 				const auto campaign_capture = capture.parent_path() / (capture.stem().wstring() + L"-campaign.bmp");
 				view.capture(campaign_capture);
+				auto const& historical_management = catalog.management.at(france);
+				const auto orleans = nation_id("ORL");
+				require(historical_management.government.find(L"Charles VII") != std::wstring::npos &&
+					historical_management.government.find(L"Louis") != std::wstring::npos,
+					"Government binding did not retain the starting ruler and heir");
+				require(std::ranges::any_of(historical_management.relations, [&](auto const& line) {
+					return line == L"Subject · " + catalog.countries[orleans].name;
+				}), "Diplomacy binding lost the historical Orleans dependency");
+				require(std::accumulate(historical_management.development.begin(), historical_management.development.end(), int64_t(0))
+					== historical.total_development, "Economy development totals do not match the copied province history");
+				require(std::ranges::any_of(historical_management.leaders, [](auto const& line) {
+					return line.find(L"Jean de Dunois") != std::wstring::npos;
+				}), "Military binding lost the dated Dunois leader record");
+				constexpr std::array management_pages{preview_management_page::government, preview_management_page::diplomacy,
+					preview_management_page::economy, preview_management_page::military};
+				for(const auto page : management_pages) {
+					const auto tab = view.frontend.point({preview_ui_action::management, unsigned(page)});
+					require(tab.has_value(), "External management tab is missing");
+					click(*tab);
+					require(view.frontend.visible_management() == page && view.selected == other.capital && view.country == france &&
+						!view.clock.running, "A management tab changed the map selection, player country, or calendar state");
+					view.draw();
+					if(view.width == 3440 || view.width == 1100) {
+						const auto detail_capture = capture.parent_path() / (capture.stem().wstring() + L"-" +
+							management_page_labels[unsigned(page)] + L".bmp");
+						view.capture(detail_capture);
+					}
+					if(page == preview_management_page::diplomacy) {
+						auto history_point = view.frontend.scrollable_history_point();
+						require(history_point.has_value(), "Diplomacy list did not overflow its external viewport");
+						ClientToScreen(view.hwnd, &*history_point);
+						const auto camera_zoom = state.map_state.zoom;
+						SendMessageW(view.hwnd, WM_MOUSEWHEEL, MAKEWPARAM(0, -WHEEL_DELTA), MAKELPARAM(history_point->x, history_point->y));
+						require(view.frontend.history_scroll_offset() > 0 && camera_zoom == state.map_state.zoom,
+							"Wheel input did not scroll the diplomacy history independently of the map");
+					}
+				}
+				SendMessageW(view.hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
+				require(view.frontend.playing_country() == france && view.frontend.visible_management() == preview_management_page::inspector,
+					"Escape from a management page did not return to the province inspector");
 				SendMessageW(view.hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
 				require(!view.frontend.playing_country() && !view.exit && !view.clock.running, "Campaign return did not restore the lobby");
 				view.clock.set_speed(1);
@@ -2553,7 +2600,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			for(auto const& diagnostic : catalog.interface_diagnostics) out << "ui_source_diagnostic=" << diagnostic << '\n';
 			out << "ms_to_ready=" << std::chrono::duration<double, std::milli>(ready - began).count()
 				<< "\nworking_set_bytes=" << memory.WorkingSetSize << "\npeak_working_set_bytes=" << memory.PeakWorkingSetSize
-				<< "\npassed=installed_dds,installed_font,installed_flag,country_list,map_selection,scroll_isolation,click_isolation,calendar,nested_layout,authored_clock,campaign_entry,foreign_province_inspection,campaign_return,campaign_minimap_pan,campaign_minimap_zoom,authored_map_modes,external_inspector,keyboard_focus,framebuffer\n";
+				<< "\npassed=installed_dds,installed_font,installed_flag,country_list,map_selection,scroll_isolation,click_isolation,calendar,nested_layout,authored_clock,campaign_entry,foreign_province_inspection,campaign_return,campaign_minimap_pan,campaign_minimap_zoom,authored_map_modes,external_inspector,keyboard_focus,upper_right_clock,government_history,diplomatic_history,economic_development,military_leaders,management_window_navigation,management_list_scroll,framebuffer\n";
 			return out ? 0 : 1;
 		}
 		if(parity) {
