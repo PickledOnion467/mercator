@@ -2476,6 +2476,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				require(calendar && lobby_faster && calendar->x > view.width * 3 / 4 && calendar->y < view.height / 4 &&
 					lobby_faster->x > calendar->x && lobby_faster->y < view.height / 4,
 					"The country selection clock and speed controls are outside the upper right");
+				require(view.frontend.covers(view.width - 1, 0), "The clock left a gutter along the client edges");
 				const auto lobby_scroll = view.frontend.scroll_origin();
 				const auto clock_zoom = state.map_state.zoom;
 				POINT clock_wheel = *calendar;
@@ -2564,6 +2565,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				const auto navigation = view.frontend.point({preview_ui_action::minimap});
 				require(navigation.has_value() && view.frontend.covers(navigation->x, navigation->y),
 					"Minimap is missing or failed to take input");
+				require(view.frontend.covers(view.width - 1, view.height - 1),
+					"The navigation panel left a gutter along the client edges");
 				const auto center = view.frontend.minimap_position(navigation->x, navigation->y);
 				require(center && glm::length(*center - glm::vec2(.5f)) < .02f, "Minimap center did not map to world center");
 				const auto selected_before_pan = view.selected;
@@ -2685,7 +2688,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			for(auto const& diagnostic : catalog.interface_diagnostics) out << "ui_source_diagnostic=" << diagnostic << '\n';
 			out << "ms_to_ready=" << std::chrono::duration<double, std::milli>(ready - began).count()
 				<< "\nworking_set_bytes=" << memory.WorkingSetSize << "\npeak_working_set_bytes=" << memory.PeakWorkingSetSize
-				<< "\npassed=installed_dds,installed_font,installed_flag,country_list,map_selection,scroll_isolation,click_isolation,calendar,five_speed_calendar,nested_layout,authored_clock,campaign_entry,foreign_province_inspection,localized_province_details,province_owner_inspection,campaign_return,campaign_minimap_pan,campaign_minimap_zoom,authored_map_modes,external_inspector,keyboard_focus,upper_right_lobby_and_campaign_clock,government_history,diplomatic_history,economic_development,military_leaders,management_window_navigation,management_list_scroll,framebuffer\n";
+				<< "\npassed=installed_dds,installed_font,installed_flag,country_list,map_selection,scroll_isolation,click_isolation,calendar,five_speed_calendar,nested_layout,authored_clock,campaign_entry,foreign_province_inspection,localized_province_details,province_owner_inspection,campaign_return,campaign_minimap_pan,campaign_minimap_zoom,authored_map_modes,external_inspector,keyboard_focus,upper_right_lobby_and_campaign_clock,edge_docked_navigation,government_history,diplomatic_history,economic_development,military_leaders,management_window_navigation,management_list_scroll,framebuffer\n";
 			return out ? 0 : 1;
 		}
 		if(parity) {

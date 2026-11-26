@@ -146,6 +146,7 @@ class preview_world_interface {
 	std::array<authored_control, 2> minimap_controls{}, zoom_controls{};
 	std::array<authored_control, 6> map_mode_controls{};
 	RECT navigation_bounds{}, minimap_bounds{}, clock_bounds{};
+	POINT minimap_frame_extent{};
 	std::vector<RECT> campaign_surfaces;
 	bool clock_dirty = true;
 	bool navigation_dirty = true;
@@ -460,6 +461,19 @@ class preview_world_interface {
 			minimap_controls = {{{menubar_layout->find(0, "minimap_bg"), preview_ui_action::none},
 				{menubar_layout->find(0, "minimap_pic"), preview_ui_action::minimap}}};
 			load_widget_images(catalog, *menubar_layout, minimap_controls, load_dds);
+			if(const auto frame = minimap_controls.front().widget) {
+				if(const auto* art = artwork(menubar_layout->widgets[frame].sprite)) {
+					// Measure the frame without the fully transparent DDS margins.
+					const int frame_width = art->frame_width();
+					for(int y = 0; y < art->height; ++y) {
+						for(int x = 0; x < frame_width; ++x) {
+							if(!art->rgba[4 * (size_t(y) * art->width + x) + 3]) continue;
+							minimap_frame_extent.x = std::max(minimap_frame_extent.x, long(x + 1));
+							minimap_frame_extent.y = std::max(minimap_frame_extent.y, long(y + 1));
+						}
+					}
+				}
+			}
 		}
 		const auto nav = catalog.interface_layouts.find("minimappanel");
 		if(nav == catalog.interface_layouts.end()) return;
@@ -499,8 +513,20 @@ class preview_world_interface {
 		navigation_hits.clear();
 		minimap_bounds = {};
 		const preview_ui_rect clip{0, 0, w, h};
-		const auto local = [&](int n) { return int(std::lround(n * navigation_scale)); };
-		const int right = w - local(13), bottom = h - local(9);
+		int right = w, bottom = h;
+		if(minimap_frame_extent.x && minimap_frame_extent.y) {
+			const auto& frame = menubar_layout->widgets[minimap_controls.front().widget];
+			const auto& art = *artwork(frame.sprite);
+			const auto sprite_width = art.frame_width();
+			const auto placed = place_widget(frame, {{0, 0, 0, 0}, clip}, navigation_scale,
+				frame.width ? frame.width : sprite_width, frame.height ? frame.height : art.height).bounds;
+			// Shift the shared origin so the visible frame reaches both client edges.
+			const auto edge = [](int pixels, int source_pixels, int visible_pixels) {
+				return int((int64_t(pixels) * visible_pixels + source_pixels - 1) / source_pixels);
+			};
+			right -= placed.left + edge(placed.width(), sprite_width, int(minimap_frame_extent.x));
+			bottom -= placed.top + edge(placed.height(), art.height, int(minimap_frame_extent.y));
+		}
 		const POINT screen_origin{navigation_bounds.left, navigation_bounds.top};
 		const preview_ui_rect origin{right, bottom, right, bottom};
 		const auto use = [&](auto definition, uint32_t root, std::span<const authored_control> bindings, auto presentation) {
@@ -1178,13 +1204,13 @@ void main() {
 		// At high DPI and a small window, keep room for the map and usable rows.
 		dpi = std::clamp(std::min({dpi, UINT(MulDiv(width, 96, 650)), UINT(MulDiv(height, 96, 533))}), 72u, 240u);
 		const int rail = std::max(1, std::min(MulDiv(414, int(dpi), 96), width * 3 / 5));
-		const auto nav_scale = std::min(float(dpi) / 96.f, float(std::max(0, width - rail - 32)) / 348.f);
+		const int available_width = std::max(0, width - rail);
+		const int clock_width = std::min(MulDiv(260, int(dpi), 96), available_width);
+		const int clock_height = std::min(MulDiv(89, int(dpi), 96), height);
+		const RECT resized_clock{width - clock_width, 0, width, clock_height};
+		const auto nav_scale = std::min({float(dpi) / 96.f, float(available_width) / 348.f, float(height - clock_height) / 247.f});
 		const int nav_w = int(std::lround(348.f * nav_scale)), nav_h = int(std::lround(247.f * nav_scale));
-		const int inset = MulDiv(12, int(dpi), 96);
-		const RECT nav_bounds{width - inset - nav_w, height - inset - nav_h, width - inset, height - inset};
-		const int clock_width = std::min(MulDiv(260, int(dpi), 96), std::max(0, width - rail - 2 * inset));
-		const int clock_height = MulDiv(89, int(dpi), 96);
-		const RECT resized_clock{width - inset - clock_width, inset, width - inset, inset + clock_height};
+		const RECT nav_bounds{width - nav_w, height - nav_h, width, height};
 		if(!EqualRect(&clock_bounds, &resized_clock)) {
 			clock_bounds = resized_clock;
 			clock_hits.clear();
