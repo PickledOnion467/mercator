@@ -1,22 +1,16 @@
 #pragma once
-#include "gui_graphics.hpp"
+#include "../gui/gui_layout_runtime.hpp"
+#include <stdexcept>
+#include <string>
 
 namespace extension {
 
 enum class preview_widget_kind : uint8_t { window, sprite, button, text, list, scrollbar, unsupported };
-struct preview_ui_rect {
-	int left = 0, top = 0, right = 0, bottom = 0;
-	int width() const { return right - left; }
-	int height() const { return bottom - top; }
-	bool empty() const { return right <= left || bottom <= top; }
-	bool operator==(preview_ui_rect const&) const = default;
-};
-inline preview_ui_rect intersect(preview_ui_rect a, preview_ui_rect b) {
-	return {std::max(a.left, b.left), std::max(a.top, b.top), std::min(a.right, b.right), std::min(a.bottom, b.bottom)};
-}
+using preview_ui_rect = ui::layout_rect;
 
 struct preview_widget {
 	std::string name, type, sprite, font, text, tooltip;
+	std::string binding, action, condition, style;
 	uint32_t parent = 0, subtree_end = 0, line = 0;
 	int x = 0, y = 0, width = 0, height = 0, frame = 1;
 	float scale = 1.f;
@@ -46,26 +40,7 @@ struct preview_ui_document {
 	}
 };
 
-struct preview_layout_item {
-	preview_ui_rect bounds, clip;
-};
-
-// Alice anchors offset a widget's origin from the parent's edge or center.
-// Negative right/bottom offsets in the installed files already include the
-// intended inset. Subtracting widget dimensions here would shift those twice.
-inline preview_layout_item place_preview_widget(preview_widget const& node, preview_layout_item parent,
-		float scale, int width, int height) {
-	const auto units = [scale](int n) { return int(std::lround(n * scale)); };
-	const auto anchor = node.anchor;
-	const int x = anchor == ui::orientation::upper_right || anchor == ui::orientation::lower_right ? parent.bounds.right :
-		anchor == ui::orientation::upper_center || anchor == ui::orientation::lower_center || anchor == ui::orientation::center ?
-			parent.bounds.left + parent.bounds.width() / 2 : parent.bounds.left;
-	const int y = anchor == ui::orientation::lower_left || anchor == ui::orientation::lower_right ||
-		anchor == ui::orientation::lower_center ? parent.bounds.bottom :
-		anchor == ui::orientation::center ? parent.bounds.top + parent.bounds.height() / 2 : parent.bounds.top;
-	const int left = x + units(node.x), top = y + units(node.y);
-	return {{left, top, left + int(std::lround(width * node.scale * scale)),
-		top + int(std::lround(height * node.scale * scale))}, parent.clip};
-}
+using preview_layout_item = ui::layout_item;
+using ui::place_widget;
 
 } // namespace extension

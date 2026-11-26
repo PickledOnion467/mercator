@@ -1,0 +1,28 @@
+guiTypes = {
+	windowType = {
+		name = "mercator_campaign"
+		position = { x = 22 y = 181 }
+		size = { x = 370 y = 310 }
+		instantTextBoxType = {
+			name = "title"
+			position = { x = 10 y = 5 }
+			size = { x = 310 y = 25 }
+			mercator_binding = "inspector_title"
+		}
+		listBoxType = {
+			name = "list"
+			position = { x = 2 y = 32 }
+			size = { x = 200 y = 75 }
+			instantTextBoxType = {
+				name = "row"
+				size = { x = 100 y = 30 }
+				text = "Synthetic row"
+			}
+		}
+		containerWindowType = {
+			name = "hidden_card"
+			mercator_when = "hidden"
+			instantTextBoxType = { name = "label" text = "Hidden by the parent" }
+		}
+	}
+}

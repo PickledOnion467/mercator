@@ -1,0 +1,4 @@
+common lineHeight=18 scaleW=32 scaleH=32 pages=1
+char id=65 x=2 y=2 width=5 height=8 xoffset=1 yoffset=1 xadvance=7 page=0
+char id=66 x=8 y=2 width=5 height=8 xoffset=1 yoffset=1 xadvance=8 page=0
+kerning first=65 second=66 amount=-2

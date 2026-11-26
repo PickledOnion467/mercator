@@ -1,7 +1,21 @@
 #pragma once
+#include "eu4_ui_layout.hpp"
+#include "mercator/eu4/data_files.hpp"
 #include "mercator/eu4/script.hpp"
+#include <array>
+#include <charconv>
+#include <fstream>
+#include <iterator>
 
 namespace extension {
+
+inline mercator::eu4::script::Document read_ui_script(std::filesystem::path const& path) {
+	if(path.empty()) return {};
+	std::ifstream input(path, std::ios::binary);
+	if(!input) return {};
+	const std::string source(std::istreambuf_iterator<char>{input}, {});
+	return mercator::eu4::script::parse(source, mercator::eu4::display_path(path));
+}
 
 inline std::string preview_ui_fold(std::string_view s) {
 	std::string lower(s);
@@ -43,9 +57,14 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 		if(widget.sprite.empty()) widget.sprite = read("spritetype");
 		widget.font = read("font");
 		if(widget.font.empty()) widget.font = read("buttonfont");
+		widget.binding = read("mercator_binding");
+		widget.action = read("mercator_action");
+		widget.condition = read("mercator_when");
+		widget.style = read("mercator_style");
 		widget.text = read("text");
 		if(widget.text.empty()) widget.text = read("buttontext");
-		widget.tooltip = read("delayedtooltiptext");
+		widget.tooltip = read("mercator_tooltip");
+		if(widget.tooltip.empty()) widget.tooltip = read("delayedtooltiptext");
 		if(widget.tooltip.empty()) widget.tooltip = read("tooltiptext");
 		if(widget.tooltip.empty()) widget.tooltip = read("tooltip");
 		const auto number = [](std::string_view value, int fallback) {

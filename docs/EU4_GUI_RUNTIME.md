@@ -18,6 +18,10 @@ For directory-based UI overrides, pass one or more layer arguments, in low-to-hi
 
 The pinned SDK resolves replacement directories and overriding copies of the imported GUI and GFX files. The sprite registry follows its file ordering for cross-file names. The earlier instruction to suspend mod testing still applies. DLC pack activation, archive mounting, and native duplicate-symbol semantics remain unverified.
 
+## External GUI layouts
+
+The campaign inspector now loads a separate layout. See [External Mercator interface layouts](EXTERNAL_INTERFACE_LAYOUTS.md) for the supported fields, binding names, and independently authored replacement fixture.
+
 ## Current coverage
 
 - The runtime imports frontend, speed controls, topbar, province view, country view, menu bar, and minimap-panel documents. GFX declarations are resolved across the installed interface directories. The lobby date widget and campaign speed controls supply positions, dimensions, artwork and text alignment to the shared renderer. The country list, side panels and overall composition use the Mercator shell.

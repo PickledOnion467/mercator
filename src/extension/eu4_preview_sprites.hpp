@@ -5,11 +5,7 @@ namespace extension {
 
 inline mercator::eu4::script::Document read_preview_gui(mercator::eu4::DataFiles const& files,
 		std::filesystem::path const& key) {
-	const auto path = files.resolve(key);
-	std::ifstream input(path, std::ios::binary);
-	if(!input) return {};
-	const std::string source(std::istreambuf_iterator<char>{input}, {});
-	return mercator::eu4::script::parse(source, mercator::eu4::display_path(path));
+	return read_ui_script(files.resolve(key));
 }
 
 inline std::string_view preview_control_sprite(mercator::eu4::script::Document const& gui, std::string_view control,

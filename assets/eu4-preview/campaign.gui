@@ -1,0 +1,79 @@
+# Mercator campaign inspector. Layout and behavior keys are independent.
+guiTypes = {
+	windowType = {
+		name = "mercator_campaign"
+		position = { x = 22 y = 183 }
+		size = { x = 370 y = 314 }
+		guiButtonType = {
+			name = "map_select"
+			size = { x = 370 y = 30 }
+			mercator_style = "button"
+			mercator_action = "map_modes"
+			mercator_tooltip = "Choose a map mode."
+			buttonText = "Map modes"
+		}
+		containerWindowType = {
+			name = "history_card"
+			position = { x = 0 y = 45 }
+			size = { x = 370 y = 174 }
+			mercator_style = "card"
+			clipping = yes
+			instantTextBoxType = {
+				name = "title"
+				position = { x = 10 y = 4 }
+				size = { x = 350 y = 28 }
+				font = "vic_18"
+				mercator_binding = "inspector_title"
+			}
+			instantTextBoxType = {
+				name = "relationship"
+				position = { x = 10 y = 32 }
+				size = { x = 350 y = 25 }
+				mercator_binding = "inspector_context"
+				mercator_style = "accent"
+			}
+			listBoxType = {
+				name = "history_list"
+				position = { x = 10 y = 66 }
+				size = { x = 350 y = 102 }
+				instantTextBoxType = {
+					name = "history"
+					size = { x = 350 y = 142 }
+					mercator_binding = "inspector_history"
+					mercator_style = "body"
+				}
+			}
+		}
+		guiButtonType = {
+			name = "switch_inspector"
+			position = { x = 0 y = 228 }
+			size = { x = 370 y = 31 }
+			format = "centre"
+			mercator_style = "button"
+			mercator_binding = "inspector_toggle"
+			mercator_action = "inspect"
+			mercator_tooltip = "Switch between province and country information."
+			mercator_when = "province_selected"
+		}
+		guiButtonType = {
+			name = "view_mode"
+			position = { x = 0 y = 267 }
+			size = { x = 180 y = 31 }
+			format = "centre"
+			mercator_style = "button"
+			mercator_binding = "terrain_toggle"
+			mercator_action = "terrain"
+			mercator_when = "terrain_available"
+		}
+		guiButtonType = {
+			name = "world_fit"
+			position = { x = -180 y = 267 }
+			size = { x = 180 y = 31 }
+			orientation = "UPPER_RIGHT"
+			format = "centre"
+			mercator_style = "button"
+			mercator_action = "fit"
+			buttonText = "Fit world"
+		}
+	}
+}

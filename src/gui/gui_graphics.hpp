@@ -1,4 +1,5 @@
 #pragma once
+#include "gui_layout_types.hpp"
 
 #include <vector>
 #include <array>
@@ -77,29 +78,11 @@ enum class element_type : uint8_t { // 3 bits
 	window = 0x00
 };
 
-enum class alignment : uint8_t { // 2 bits
-	left = 0x00,
-	right = 0x01,
-	centered = 0x02,
-	justified = 0x03
-};
-
 inline constexpr int32_t rotation_bit_offset = 3;
 enum class rotation : uint8_t { // 2 bits
 	upright = (0x00 << rotation_bit_offset),
 	r90_left = (0x01 << rotation_bit_offset),
 	r90_right = (0x02 << rotation_bit_offset)
-};
-
-inline constexpr int32_t orientation_bit_offset = 5;
-enum class orientation : uint8_t { // 3 bits
-	upper_left = (0x00 << orientation_bit_offset),
-	upper_right = (0x01 << orientation_bit_offset),
-	lower_left = (0x02 << orientation_bit_offset),
-	lower_right = (0x03 << orientation_bit_offset),
-	upper_center = (0x04 << orientation_bit_offset),
-	lower_center = (0x05 << orientation_bit_offset),
-	center = (0x06 << orientation_bit_offset)
 };
 
 struct text_base_data {

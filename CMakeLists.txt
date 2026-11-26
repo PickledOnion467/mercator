@@ -639,6 +639,18 @@ if(MERCATOR_EU4_SDK)
 	set_source_files_properties(src/extension/world_preview_win.cpp PROPERTIES COMPILE_DEFINITIONS MERCATOR_EU4_PREVIEW=1)
 endif()
 
+
+if(BUILD_TESTING AND MERCATOR_EU4_SDK)
+	add_executable(mercator_ui_runtime_tests tests/eu4_ui_runtime_tests.cpp)
+	target_include_directories(mercator_ui_runtime_tests PRIVATE src/extension src/gui)
+	target_link_libraries(mercator_ui_runtime_tests PRIVATE mercator_eu4)
+	if(MSVC)
+		target_compile_options(mercator_ui_runtime_tests PRIVATE /EHsc)
+	endif()
+	set_property(TARGET mercator_ui_runtime_tests PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+	add_test(NAME mercator_ui_runtime COMMAND mercator_ui_runtime_tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/eu4_ui")
+endif()
+
 option(MERCATOR_GPU_TESTS "Run isolated Windows OpenGL smoke tests" OFF)
 set(MERCATOR_EU4_TEST_DATA "" CACHE PATH "Vanilla EU4 installation for the optional GPU test")
 if(WIN32 AND BUILD_TESTING AND MERCATOR_GPU_TESTS)
@@ -657,6 +669,11 @@ if(WIN32 AND BUILD_TESTING AND MERCATOR_GPU_TESTS)
 			"${CMAKE_CURRENT_SOURCE_DIR}" "${MERCATOR_EU4_TEST_DATA}" "${_gpu_dir}/interface.bmp")
 		set_tests_properties(mercator_gpu_eu4_interface PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
 			ENVIRONMENT "ALICE_NO_DIALOGS=1;MERCATOR_DATA_DIR=${_gpu_dir};TEMP=${_gpu_dir};TMP=${_gpu_dir}")
+
+		add_test(NAME mercator_gpu_eu4_external_ui COMMAND $<TARGET_FILE:Alice> --eu4-map-ui
+			"${CMAKE_CURRENT_SOURCE_DIR}" "${MERCATOR_EU4_TEST_DATA}" "${_gpu_dir}/external-interface.bmp")
+		set_tests_properties(mercator_gpu_eu4_external_ui PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
+			ENVIRONMENT "ALICE_NO_DIALOGS=1;MERCATOR_DATA_DIR=${_gpu_dir};MERCATOR_UI_LAYOUT=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/eu4_ui/overlay/interface/mercator_campaign.gui;TEMP=${_gpu_dir};TMP=${_gpu_dir}")
 		add_test(NAME mercator_gpu_water_refraction COMMAND $<TARGET_FILE:Alice> --eu4-map
 			"${CMAKE_CURRENT_SOURCE_DIR}" "${MERCATOR_EU4_TEST_DATA}" "${_gpu_dir}/refraction.bmp")
 		set_tests_properties(mercator_gpu_water_refraction PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE

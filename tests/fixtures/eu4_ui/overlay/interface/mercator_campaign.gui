@@ -1,0 +1,62 @@
+guiTypes = {
+	windowType = {
+		name = "mercator_campaign"
+		position = { x = -365 y = 192 }
+		size = { x = 340 y = 305 }
+		orientation = "UPPER_RIGHT"
+		containerWindowType = {
+			name = "compact"
+			position = { x = 0 y = 4 }
+			size = { x = 340 y = 202 }
+			clipping = yes
+			mercator_style = "card"
+			instantTextBoxType = {
+				name = "title"
+				position = { x = 92 y = 38 }
+				size = { x = 240 y = 26 }
+				font = "Custom18"
+				mercator_binding = "inspector_title"
+			}
+			iconType = {
+				name = "inspector_icon"
+				position = { x = 12 y = 22 }
+				size = { x = 72 y = 60 }
+				spriteType = "GFX_frontend_small_frame"
+			}
+			instantTextBoxType = {
+				name = "subtitle"
+				position = { x = 92 y = 67 }
+				size = { x = 240 y = 24 }
+				font = "vic_18"
+				mercator_binding = "inspector_context"
+				mercator_style = "accent"
+			}
+			instantTextBoxType = {
+				name = "details"
+				position = { x = 10 y = 104 }
+				size = { x = 316 y = 88 }
+				mercator_binding = "inspector_history"
+				mercator_style = "body"
+			}
+		}
+		guiButtonType = {
+			name = "switch_inspector"
+			position = { x = -146 y = 214 }
+			size = { x = 144 y = 34 }
+			orientation = "UPPER_RIGHT"
+			format = "centre"
+			mercator_style = "button"
+			mercator_binding = "inspector_toggle"
+			mercator_action = "inspect"
+		}
+		guiButtonType = {
+			name = "world_fit"
+			position = { x = 0 y = 214 }
+			size = { x = 178 y = 34 }
+			format = "centre"
+			mercator_style = "button"
+			buttonText = "Fit world"
+			mercator_action = "fit"
+		}
+	}
+}

@@ -578,7 +578,7 @@ struct preview {
 	}
 	void activate_ui(preview_ui_target target) {
 		switch(target.action) {
-		case preview_ui_action::country: choose_country(target.country); break;
+		case preview_ui_action::country: choose_country(target.argument); break;
 		case preview_ui_action::fit: fit(); break;
 		case preview_ui_action::terrain: switch_map_mode(); break;
 		case preview_ui_action::calendar: use_calendar(); break;
@@ -598,6 +598,11 @@ struct preview {
 			break;
 		case preview_ui_action::inspect: frontend.toggle_inspector(); break;
 		case preview_ui_action::map_modes: choose_map_mode(); break;
+		case preview_ui_action::map_mode:
+			if(target.argument < unsigned(preview_map_mode::count)) select_map_mode(preview_map_mode(target.argument));
+			break;
+		case preview_ui_action::zoom_in: zoom(1.18f); break;
+		case preview_ui_action::zoom_out: zoom(1.f / 1.18f); break;
 		default: break;
 		}
 	}
@@ -1636,7 +1641,8 @@ struct preview {
 		if(frontend.active) {
 			frontend.draw(width, height, data.catalog, country, selected,
 				selected ? std::wstring_view(data.info.at(selected)).substr(data.catalog.owner_text_offsets.at(selected) + 3) : std::wstring_view{},
-				ui_date, terrain, terrain_available(), clock.running, clock.speed);
+				ui_date, terrain, terrain_available(), clock.running, clock.speed, map_mode,
+				state.map_state.pos);
 			++draw_calls;
 		}
 	}
@@ -2084,6 +2090,8 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 			view->frontend.tracking_press = true;
 			view->frontend.invalidate();
 			SetCapture(hwnd);
+			if(view->frontend.pressed.action == preview_ui_action::minimap)
+				if(auto position = view->frontend.minimap_position(x, y)) view->state.map_state.pos = *position;
 			return 0;
 		}
 		break;
@@ -2092,7 +2100,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 			view->frontend.tracking_press = false;
 			view->frontend.invalidate();
 			const auto hit = view->frontend.hit(x, y);
-			if(hit == view->frontend.pressed) view->activate_ui(hit);
+			if(hit == view->frontend.pressed && view->frontend.point(hit)) view->activate_ui(hit);
 			ReleaseCapture();
 		} else if(!view->frontend.covers(x, y)) view->select(x, y);
 		SetFocus(hwnd);
@@ -2115,6 +2123,10 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		view->frontend.hover({});
 		return 0;
 	case WM_MOUSEMOVE:
+		if(view->frontend.tracking_press && view->frontend.pressed.action == preview_ui_action::minimap) {
+			if(auto position = view->frontend.minimap_position(x, y)) view->state.map_state.pos = *position;
+			return 0;
+		}
 		if(view->frontend.active && !view->dragging) {
 			TRACKMOUSEEVENT tracking{sizeof(tracking), TME_LEAVE, hwnd, 0};
 			TrackMouseEvent(&tracking);
@@ -2131,7 +2143,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		POINT cursor{x, y};
 		ScreenToClient(hwnd, &cursor);
 		if(view->frontend.covers(cursor.x, cursor.y)) {
-			view->frontend.scroll(GET_WHEEL_DELTA_WPARAM(key));
+			view->frontend.scroll(GET_WHEEL_DELTA_WPARAM(key), cursor.x, cursor.y);
 			return 0;
 		}
 		view->zoom(std::pow(1.18f, float(GET_WHEEL_DELTA_WPARAM(key)) / WHEEL_DELTA), cursor.x, cursor.y);
@@ -2150,6 +2162,8 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 			if(view->frontend.playing_country()) view->activate_ui({preview_ui_action::back});
 			else view->exit = true;
 			break;
+		case VK_TAB: if(view->frontend.active) view->frontend.cycle_focus(GetKeyState(VK_SHIFT) < 0); break;
+		case VK_RETURN: if(view->frontend.active) view->activate_ui(view->frontend.focused_action()); break;
 		case VK_HOME: view->fit(); break;
 		case VK_F11: view->toggle_fullscreen(); break;
 		case VK_F2: view->choose_map_mode(); break;
@@ -2341,9 +2355,26 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		view.initialize();
 #endif
 		if(eu4 && !modded) view.labels.configure_atlas(preview_stock_font_sampler);
-		if(frontend_ui) view.frontend.initialize(data.catalog, [&](auto const& path, auto& w, auto& h) {
-			return view.load_preview_dds(path, w, h);
-		});
+		if(frontend_ui) {
+#ifdef MERCATOR_EU4_PREVIEW
+			auto path = data.catalog.asset(L"interface/mercator_campaign.gui");
+			if(path.empty()) path = std::filesystem::path(argv[2]) / L"assets/eu4-preview/campaign.gui";
+			wchar_t* requested = nullptr;
+			size_t requested_size = 0;
+			if(_wdupenv_s(&requested, &requested_size, L"MERCATOR_UI_LAYOUT") == 0 && requested) {
+				std::unique_ptr<wchar_t, decltype(&std::free)> value(requested, std::free);
+				if(*value.get()) path = value.get();
+			}
+			auto layout = parse_preview_ui(read_ui_script(path));
+			if(!layout.find(0, "mercator_campaign"))
+				throw std::runtime_error("Campaign GUI is missing the mercator_campaign window: " + mercator::eu4::display_path(path));
+			data.catalog.interface_layouts.insert_or_assign("mercator_campaign", std::move(layout));
+#endif
+			view.frontend.initialize(data.catalog, [&](auto const& path, auto& w, auto& h) {
+				return view.load_preview_dds(path, w, h);
+			});
+
+		}
 		view.fit();
 		view.captions = eu4 && (!verify || frontend_ui) && view.captions_loaded;
 		view.raised_terrain = !verify || parity || frontend_ui;
@@ -2381,10 +2412,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				fixture.widgets[bound_field].tooltip == "T" && fixture.widgets[bound_field].text == "B",
 				"Ordered nested UI parsing or clipping properties failed");
 			const preview_ui_rect clip{0, 0, 200, 160};
-			auto test_layout = place_preview_widget(fixture.widgets[nested], {clip, clip}, 2.f, 40, 25);
+			auto test_layout = place_widget(fixture.widgets[nested], {clip, clip}, 2.f, 40, 25);
 			require(test_layout.bounds == preview_ui_rect{110, 100, 190, 150}, "Scaled edge anchor produced the wrong coordinates");
 			test_layout.clip = intersect(test_layout.bounds, test_layout.clip);
-			const auto placed = place_preview_widget(fixture.widgets[bound_field], test_layout, 2.f, 30, 15);
+			const auto placed = place_widget(fixture.widgets[bound_field], test_layout, 2.f, 30, 15);
 			require(intersect(placed.bounds, placed.clip) == preview_ui_rect{160, 120, 190, 150}, "Nested UI clipping failed");
 			require(view.panel == nullptr && GetWindow(view.hwnd, GW_CHILD) == nullptr, "UI preview created a legacy child panel");
 			const auto click = [&](POINT p) {
@@ -2459,10 +2490,44 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				require(view.clock.speed == 2, "The authored speed button did not change calendar speed");
 				const auto pause = view.frontend.point({preview_ui_action::calendar});
 				require(pause.has_value(), "Authored date button has no hit rectangle");
-				click(*pause);
-				require(view.clock.running, "The authored date button did not unpause the calendar");
+				SendMessageW(view.hwnd, WM_KEYDOWN, VK_TAB, 0);
+				SendMessageW(view.hwnd, WM_KEYDOWN, VK_RETURN, 0);
+				require(view.clock.running, "Keyboard focus did not activate the authored date control");
 				click(*pause);
 				require(!view.clock.running, "The authored date button did not pause the calendar");
+				const auto navigation = view.frontend.point({preview_ui_action::minimap});
+				require(navigation.has_value() && view.frontend.covers(navigation->x, navigation->y),
+					"Minimap is missing or failed to take input");
+				const auto center = view.frontend.minimap_position(navigation->x, navigation->y);
+				require(center && glm::length(*center - glm::vec2(.5f)) < .02f, "Minimap center did not map to world center");
+				const auto selected_before_pan = view.selected;
+				const auto zoom_before_pan = state.map_state.zoom;
+				click(*navigation);
+				require(state.map_state.pos == *center && state.map_state.zoom == zoom_before_pan && view.selected == selected_before_pan,
+					"Minimap click changed province selection or zoom");
+				SendMessageW(view.hwnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(navigation->x, navigation->y));
+				SendMessageW(view.hwnd, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(navigation->x + 2000, navigation->y - 2000));
+				SendMessageW(view.hwnd, WM_LBUTTONUP, 0, MAKELPARAM(navigation->x, navigation->y));
+				require(state.map_state.pos.x > .98f && state.map_state.pos.x < 1.f && state.map_state.pos.y < .02f,
+					"Minimap drag clipped incorrectly at the top-right world corner");
+				const auto zoom_in = view.frontend.point({preview_ui_action::zoom_in});
+				const auto zoom_out = view.frontend.point({preview_ui_action::zoom_out});
+				require(zoom_in && zoom_out, "Authored minimap zoom controls are missing");
+				click(*zoom_in);
+				require(state.map_state.zoom > zoom_before_pan, "Minimap zoom-in did not change zoom");
+				click(*zoom_out);
+				require(std::abs(state.map_state.zoom - zoom_before_pan) < .001f, "Minimap zoom-out did not restore zoom");
+				for(const auto expected_mode : {preview_map_mode::terrain, preview_map_mode::trade, preview_map_mode::political}) {
+					view.draw();
+					const auto mapmode = view.frontend.point({preview_ui_action::map_mode, unsigned(expected_mode)});
+					require(mapmode.has_value(), "Authored map-mode button is missing");
+					click(*mapmode);
+					require(view.map_mode == expected_mode && view.selected == selected_before_pan,
+						"Authored map-mode button changed the wrong mode or interfered with picking");
+				}
+				const auto inspector = view.frontend.point({preview_ui_action::inspect});
+				require(inspector.has_value(), "External campaign inspector action was not rendered or bound");
+				out << "inspector_button=" << inspector->x << ',' << inspector->y << '\n';
 				const auto& other = catalog.countries[england];
 				state.map_state.pos = other.position;
 				const auto london = view.screen(other.position.x, other.position.y);
@@ -2488,7 +2553,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			for(auto const& diagnostic : catalog.interface_diagnostics) out << "ui_source_diagnostic=" << diagnostic << '\n';
 			out << "ms_to_ready=" << std::chrono::duration<double, std::milli>(ready - began).count()
 				<< "\nworking_set_bytes=" << memory.WorkingSetSize << "\npeak_working_set_bytes=" << memory.PeakWorkingSetSize
-				<< "\npassed=installed_dds,installed_font,installed_flag,country_list,map_selection,scroll_isolation,click_isolation,calendar,nested_layout,authored_clock,campaign_entry,foreign_province_inspection,campaign_return,framebuffer\n";
+				<< "\npassed=installed_dds,installed_font,installed_flag,country_list,map_selection,scroll_isolation,click_isolation,calendar,nested_layout,authored_clock,campaign_entry,foreign_province_inspection,campaign_return,campaign_minimap_pan,campaign_minimap_zoom,authored_map_modes,external_inspector,keyboard_focus,framebuffer\n";
 			return out ? 0 : 1;
 		}
 		if(parity) {

@@ -1,0 +1,1 @@
+spriteTypes = { spriteType = { name = "GFX_synthetic" texturefile = "gfx/interface/original.tga" noOfFrames = 2 } }
