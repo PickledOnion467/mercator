@@ -2824,13 +2824,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					std::ranges::all_of(french.ideas, [](auto const& idea) { return !idea.name.empty() && !idea.effect.empty() &&
 						idea.picture.starts_with(L"gfx/interface/ideas_EU4/"); }),
 					"French national ideas were not read from common/ideas");
+				require(french.religion_known && french.tolerance[0] == 4 && french.tolerance[1] == -2 && french.tolerance[2] == -3 &&
+					std::abs(french.missionary_strength - 0.02) < 1e-9 && !french.religion_group.empty(),
+					"French tolerance or missionary strength not derived from base_values and the Catholic modifiers");
 				constexpr std::array management_pages{preview_management_page::government, preview_management_page::diplomacy,
 					preview_management_page::economy, preview_management_page::military, preview_management_page::technology,
-					preview_management_page::ideas};
+					preview_management_page::ideas, preview_management_page::religion};
 				for(const auto page : management_pages) {
 					const auto tab = view.frontend.point({preview_ui_action::management, unsigned(page)});
 					// A replacement layout (MERCATOR_UI_LAYOUT) may author only the four record pages.
-					const bool optional_page = page == preview_management_page::technology || page == preview_management_page::ideas;
+					const bool optional_page = page == preview_management_page::technology || page == preview_management_page::ideas ||
+						page == preview_management_page::religion;
 					if(!tab && optional_page && std::getenv("MERCATOR_UI_LAYOUT")) continue;
 					require(tab.has_value(), "External management tab is missing");
 					click(*tab);

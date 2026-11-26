@@ -248,6 +248,36 @@ inline void read_preview_idea_groups(mercator::eu4::script::Document const& doc,
 	}
 }
 
+// Religions (common/religions): group and the `country` modifiers a state religion grants. A religion is
+// a block inside a group block that names an `icon`.
+struct preview_religion {
+	std::string group;
+	preview_modifier_list country;
+};
+inline void read_preview_religions(mercator::eu4::script::Document const& doc, std::unordered_map<std::string, preview_religion>& religions) {
+	if(doc.nodes.empty()) return;
+	for(auto group = doc.nodes[0].first_child; group; group = doc.nodes[group].next_sibling) {
+		if(!doc.nodes[group].block) continue;
+		for(auto child = doc.nodes[group].first_child; child; child = doc.nodes[child].next_sibling) {
+			if(!doc.nodes[child].block) continue;
+			preview_religion religion{doc.nodes[group].key};
+			bool has_icon = false;
+			for(auto field = doc.nodes[child].first_child; field; field = doc.nodes[field].next_sibling) {
+				auto const& node = doc.nodes[field];
+				if(!node.block && node.key == "icon") has_icon = true;
+				else if(node.block && node.key == "country") religion.country = preview_modifiers_of(doc, field);
+			}
+			if(has_icon) religions.insert_or_assign(doc.nodes[child].key, std::move(religion));
+		}
+	}
+}
+inline double preview_modifier_sum(preview_modifier_list const& modifiers, std::string_view key) {
+	double total = 0;
+	for(auto const& [name, value] : modifiers)
+		if(name == key) total += value;
+	return total;
+}
+
 // Whether EU4 shows a modifier as a percentage. The installed definitions do not say; this follows
 // the convention that whole-number values and the yearly/monthly accumulators are flat amounts.
 inline bool preview_modifier_is_percent(std::string_view key, double value) {

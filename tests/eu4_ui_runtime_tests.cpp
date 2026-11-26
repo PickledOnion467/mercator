@@ -238,6 +238,15 @@ int main(int argc, char** argv) {
 				preview_modifier_value_text("development_cost", -0.05) == "-5%" &&
 				preview_modifier_value_text("yearly_corruption", -0.05) == "-0.05", "Modifier values formatted incorrectly");
 			expect(preview_modifier_name_keys("global_unrest")[0] == "MODIFIER_GLOBAL_UNREST", "Modifier name key order changed");
+			std::unordered_map<std::string, preview_religion> religions;
+			read_preview_religions(mercator::eu4::script::parse(
+				"christian = { defender_of_faith = yes crusade_name = CRUSADE "
+				"catholic = { color = { 0.8 0.8 0 } icon = 1 country = { tolerance_own = 1 global_heathen_missionary_strength = 0.01 } "
+				"heretic = { BOGOMILIST } } "
+				"harmonized_modifier = harmonized_christian }", "religions"), religions);
+			expect(religions.size() == 1 && religions.at("catholic").group == "christian" &&
+				preview_modifier_sum(religions.at("catholic").country, "tolerance_own") == 1,
+				"Religions or their country modifiers read incorrectly");
 		}
 		{
 			// Flow containers pack visible children; hidden children take no room.

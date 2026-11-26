@@ -33,6 +33,12 @@ struct preview_country {
 	std::wstring traditions, ambition;
 	// The window's summary row: first and second tradition, then the ambition (icon and value).
 	std::array<std::wstring, 3> idea_summary_pictures, idea_summary_values;
+	// Religion page: group, and tolerance (own, heretic, heathen) and missionary strength from the
+	// base_values static modifier, the state religion's country modifiers and the national traditions.
+	std::wstring religion_group;
+	std::array<double, 3> tolerance{};
+	double missionary_strength = 0;
+	bool religion_known = false;
 	std::vector<preview_national_idea> ideas;
 	uint32_t color = 0;
 	uint32_t first_path = 0, last_path = 0;
@@ -80,8 +86,8 @@ inline constexpr std::array preview_map_mode_names{
 	L"Administrative development", L"Diplomatic development", L"Military development", L"Terrain categories",
 	L"Climate", L"Winter severity", L"Monsoon severity"};
 static_assert(preview_map_mode_names.size() == unsigned(preview_map_mode::count));
-enum class preview_management_page : unsigned { inspector, government, diplomacy, economy, military, technology, ideas, count };
-inline constexpr std::array management_page_labels{L"", L"Government", L"Diplomacy", L"Economy", L"Military", L"Technology", L"Ideas"};
+enum class preview_management_page : unsigned { inspector, government, diplomacy, economy, military, technology, ideas, religion, count };
+inline constexpr std::array management_page_labels{L"", L"Government", L"Diplomacy", L"Economy", L"Military", L"Technology", L"Ideas", L"Religion"};
 static_assert(management_page_labels.size() == unsigned(preview_management_page::count));
 
 struct preview_historical_management {

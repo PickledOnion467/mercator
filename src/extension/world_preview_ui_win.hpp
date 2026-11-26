@@ -1059,6 +1059,20 @@ class preview_world_interface {
 			nation_development = count_text(nation.total_development), nation_forts = std::to_wstring(nation.forts),
 			nation_capital = nation.capital && nation.capital < catalog.names.size() ? catalog.names[nation.capital] : std::wstring{},
 			nation_selected = country ? L"yes" : L"";
+		// Religion page: tolerance and missionary strength (derived at import), and how many of the
+		// realm's land provinces follow the state religion at the start date.
+		std::array<std::wstring, 5> religion_values;
+		if(nation.religion_known) {
+			for(size_t i = 0; i < 3; ++i) religion_values[i] = number(nation.tolerance[i], 0);
+			religion_values[3] = number(nation.missionary_strength * 100, 1) + L"%";
+			unsigned faithful = 0, land = 0;
+			for(size_t id = 1; id < catalog.owners.size() && id < catalog.province_profiles.size(); ++id)
+				if(catalog.owners[id] == country && catalog.province_profiles[id].kind == preview_province_kind::land) {
+					++land;
+					if(catalog.province_labels.at(catalog.province_profiles[id].religion) == nation.religion) ++faithful;
+				}
+			if(land) religion_values[4] = std::to_wstring(faithful) + L" of " + std::to_wstring(land);
+		}
 		// Technology page: each tree's level is the technology group's start level (no research is simulated);
 		// names, the next level's year and the cumulative bonuses come from common/technologies.
 		static constexpr std::array<std::string_view, 3> tech_trees{"adm", "dip", "mil"};
@@ -1135,7 +1149,7 @@ class preview_world_interface {
 			if(list == "provinces") return row < owned_cache.size() ? owned_cache[row] : 0;
 			return unsigned(row + 1);
 		};
-		repeat_field = [&catalog, country, &record_list, &nation, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+		repeat_field = [&catalog, country, subject, &record_list, &nation, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
 			if(list == "ideas") {
 				// National ideas in order: name, effect lines and the first modifier's icon; none is "taken"
 				// because idea progress needs spent monarch power.
@@ -1166,6 +1180,11 @@ class preview_world_interface {
 				if(field == "row_production") return std::to_wstring(d[1]);
 				if(field == "row_manpower") return std::to_wstring(d[2]);
 				if(field == "row_development") return std::to_wstring(d[0] + d[1] + d[2]);
+				auto const& religion = catalog.province_labels.at(catalog.province_profiles[id].religion);
+				if(field == "row_religion") return religion;
+				if(field == "row_religion_icon") return catalog.province_profiles[id].religion_icon ?
+					std::to_wstring(catalog.province_profiles[id].religion_icon) : std::wstring{};
+				if(field == "row_true_faith") return religion == catalog.countries[subject].religion ? L"yes" : L"";
 				return {};
 			}
 			const auto* items = record_list(list);
@@ -1345,6 +1364,12 @@ class preview_world_interface {
 		values.emplace_back("nation_ruler_mil", nation_skills[2]);
 		values.emplace_back("nation_ideas", nation.national_ideas);
 		values.emplace_back("nation_traditions", nation.traditions);
+		values.emplace_back("nation_religion_group", nation.religion_group);
+		values.emplace_back("nation_tolerance_own", religion_values[0]);
+		values.emplace_back("nation_tolerance_heretic", religion_values[1]);
+		values.emplace_back("nation_tolerance_heathen", religion_values[2]);
+		values.emplace_back("nation_missionary_strength", religion_values[3]);
+		values.emplace_back("nation_true_faith_provinces", religion_values[4]);
 		values.emplace_back("nation_ambition", nation.ambition);
 		static constexpr std::array<std::string_view, 3> idea_summary_picture_keys{"nation_tradition_1_picture",
 			"nation_tradition_2_picture", "nation_ambition_picture"};
@@ -1786,7 +1811,7 @@ public:
 					std::pair{"country", preview_ui_action::country}};
 				campaign_labels.resize(campaign_layout->widgets.size());
 				campaign_tooltips.resize(campaign_labels.size());
-				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military", "technology", "ideas"};
+				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military", "technology", "ideas", "religion"};
 				static_assert(page_names.size() == management_page_labels.size());
 				for(const auto authored_root : {campaign_root, lobby_root}) for(uint32_t i = authored_root + 1;
 						authored_root && i < campaign_layout->widgets[authored_root].subtree_end; ++i) {

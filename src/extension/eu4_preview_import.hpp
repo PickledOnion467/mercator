@@ -107,6 +107,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	// three technology trees, with the localisation keys of their names and modifiers.
 	std::unordered_map<std::string, preview_idea_group> idea_groups;
 	std::array<std::vector<preview_technology>, 3> technologies;
+	std::unordered_map<std::string, preview_religion> religions;
 	static constexpr std::array<char const*, 3> technology_trees{"adm", "dip", "mil"};
 	if(frontend_ui) {
 		for(auto const& entry : files.list("common/ideas", ".txt")) {
@@ -126,6 +127,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				add_modifier_terms(modifiers);
 			}
 		}
+		for(auto const& entry : files.list("common/religions", ".txt")) {
+			const auto path = files.resolve(entry);
+			read_preview_religions(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), religions);
+		}
+		for(auto const& [key, religion] : religions) extra_terms.push_back(religion.group);
 		for(size_t tree = 0; tree < technology_trees.size(); ++tree) {
 			const auto path = files.resolve(std::string("common/technologies/") + technology_trees[tree] + ".txt");
 			technologies[tree] = read_preview_technologies(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
@@ -410,6 +416,21 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			entry.religion_icon = preview_icon_lookup(religion_icons, definition.religion, 0);
 			if(const auto level = tech_levels.find(definition.technology_group); level != tech_levels.end())
 				entry.technology_level = level->second;
+			if(const auto religion = religions.find(definition.religion); religion != religions.end()) {
+				entry.religion_known = true;
+				entry.religion_group = term(religion->second.group);
+				const auto* traditions = [&]() -> preview_modifier_list const* {
+					const auto found = idea_groups.find(definition.tag);
+					return found == idea_groups.end() ? nullptr : &found->second.traditions;
+				}();
+				const auto total = [&](std::string_view key) {
+					const auto base = province_rules.country_base_values.find(std::string(key));
+					return (base == province_rules.country_base_values.end() ? 0 : base->second) +
+						preview_modifier_sum(religion->second.country, key) + (traditions ? preview_modifier_sum(*traditions, key) : 0);
+				};
+				entry.tolerance = {total("tolerance_own"), total("tolerance_heretic"), total("tolerance_heathen")};
+				entry.missionary_strength = total("global_missionary_strength");
+			}
 			if(const auto ideas = idea_groups.find(definition.tag); ideas != idea_groups.end()) {
 				auto const& group = ideas->second;
 				entry.national_ideas = term(group.key);

@@ -2,13 +2,13 @@
 
 The management pages are the authored `country_window` in `assets/eu4-preview/campaign.gui`, on the
 installed country views (`countrygovernmentview.gui`, `countrydiplomacyview.gui`,
-`countryeconomyview.gui`, `countrymilitaryview.gui`, `countrytechnologyview.gui`, `countryideasview.gui`) and the `countryview.gui` tab strip. It opens from
+`countryeconomyview.gui`, `countrymilitaryview.gui`, `countrytechnologyview.gui`, `countryideasview.gui`, `countryreligionview.gui`) and the `countryview.gui` tab strip. It opens from
 the player's shield (as in the installed game) and fits below the top bar on small viewports.
 Classifications as in [PROVINCE_INTERFACE_COMPATIBILITY.md](PROVINCE_INTERFACE_COMPATIBILITY.md).
 
 | Element | EU4 resource | Mercator | Data | Status |
 |---|---|---|---|---|
-| Tab strip (14 tabs) | `GFX_tab_court` ... `GFX_tab_estates` | all tabs; Government, Diplomacy, Economy, Military, Technology and Ideas active, the rest dimmed | | Graphical; 8 windows not implemented |
+| Tab strip (14 tabs) | `GFX_tab_court` ... `GFX_tab_estates` | all tabs; Government, Diplomacy, Economy, Military, Technology, Ideas and Religion active, the rest dimmed | | Graphical; 7 windows not implemented |
 | Backgrounds, close, title | `GFX_*_view_bg*`, `GFX_closebutton2`, `window_title` | per page | | Graphical |
 | Government type | `government_name` | government | country history | Historical |
 | Government type icon, reforms, absolutism | `government_type_icon`, `government_upgrade`, `absolutism_*` | none / not shown | | Simulation |
@@ -53,6 +53,19 @@ definitions and are not compared against a live capture.
 Modifier names use EU4's `MODIFIER_<KEY>`, `<KEY>` or `<key>` localisation. Whether a value shows as a
 percentage is not in the definitions; Mercator treats whole numbers, yearly/monthly values and a few
 known flat modifiers as flat amounts (`preview_modifier_is_percent`).
+
+## Religion
+
+| Element | EU4 resource | Mercator | Data | Status |
+|---|---|---|---|---|
+| State religion name and icon | `current_religion_name`, `current_religion_icon` | name, group, icon | country history; group from `common/religions` | Historical |
+| Tolerance of the true faith, heretics, heathens | `val_tolerance_*` | values (own icon only) | `base_values` + state religion `country` modifiers + national traditions (France: 3 + 1 = 4, -2, -3) | Derived; other sources not applied |
+| Missionary strength | `missionary_strength_value` | value | same sources (`global_missionary_strength`) | Derived |
+| Religious unity | `religiousunity_value` | provinces of the state religion ("20 of 20") | province history | Historical stand-in; unity is Simulation |
+| Province list | `province_listbox` (`countryreligionview_provincelistitem`) | every owned province with its religion and icon; other religions in red | province history | Historical |
+| Unity column, conversion progress, send missionary, automatic missionaries | | "-", empty frame, dimmed | | Simulation |
+| Change religion, secondary religion, schools | `convert_button`, `secondary_*`, `religious_school_*` | convert dimmed; others not shown | | Simulation |
+| Religion-specific panels (papacy, piety, patriarch authority, aspects, deities...) and Defender of the Faith | `*_specific_window`, `defender_of_the_faith_*` | none | | Not implemented |
 
 ## Reusable features added
 
