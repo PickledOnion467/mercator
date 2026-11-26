@@ -905,6 +905,11 @@ guiTypes = {
 				spriteType = "GFX_country_trade_view_bg"
 				mercator_when = "page_trade"
 			}
+			iconType = {
+				name = "country_stability_bg"
+				spriteType = "GFX_country_government_view_bg"
+				mercator_when = "page_stability"
+			}
 			guiButtonType = {
 				name = "country_window_close"
 				position = { x = 521 y = 9 }
@@ -996,8 +1001,9 @@ guiTypes = {
 				name = "country_tab_stability"
 				position = { x = 370 y = 34 }
 				quadTextureSprite = "GFX_tab_domestic_government"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Stability: this window is not available yet."
+				mercator_action = "open_page"
+				mercator_argument = "stability"
+				mercator_tooltip = "Stability"
 			}
 			guiButtonType = {
 				name = "country_tab_religion"
@@ -3526,6 +3532,228 @@ guiTypes = {
 							mercator_tooltip = "Node value: not simulated yet."
 						}
 					}
+				}
+			}
+			containerWindowType = {
+				name = "country_stability"
+				position = { x = 0 y = 0 }
+				size = { x = 582 y = 600 }
+				mercator_when = "page_stability"
+				instantTextBoxType = {
+					name = "stability_warex_label"
+					position = { x = 62 y = 124 }
+					size = { x = 150 y = 20 }
+					font = "vic_18"
+					text = "War Exhaustion"
+				}
+				iconType = {
+					name = "stability_warex_icon"
+					position = { x = 35 y = 120 }
+					spriteType = "GFX_icon_war_exhaustion"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "War exhaustion: not simulated yet."
+				}
+				iconType = {
+					name = "stability_warex_frame"
+					position = { x = 33 y = 150 }
+					spriteType = "GFX_progress_bar_frame"
+				}
+				instantTextBoxType = {
+					name = "stability_warex_value"
+					position = { x = 43 y = 151 }
+					size = { x = 120 y = 20 }
+					font = "vic_18"
+					format = "center"
+					text = "-"
+					mercator_color = "150 140 120"
+				}
+				instantTextBoxType = {
+					name = "stability_disasters_label"
+					position = { x = 254 y = 125 }
+					size = { x = 200 y = 20 }
+					font = "vic_18"
+					text = "Disasters"
+				}
+				iconType = {
+					name = "stability_disasters_icon"
+					position = { x = 230 y = 126 }
+					spriteType = "GFX_disaster_icon"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Disasters: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "stability_label"
+					position = { x = 66 y = 212 }
+					size = { x = 120 y = 20 }
+					font = "vic_18"
+					text = "Stability"
+				}
+				iconType = {
+					name = "stability_icon"
+					position = { x = 38 y = 210 }
+					spriteType = "GFX_icon_stability"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Stability: not simulated yet."
+				}
+				iconType = {
+					name = "stability_frame"
+					position = { x = 36 y = 240 }
+					spriteType = "GFX_stability_bar_frame"
+				}
+				instantTextBoxType = {
+					name = "stability_value"
+					position = { x = 96 y = 240 }
+					size = { x = 40 y = 20 }
+					font = "vic_18"
+					format = "center"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Stability: not simulated yet."
+				}
+				iconType = {
+					name = "stability_overext_icon"
+					position = { x = 227 y = 210 }
+					spriteType = "GFX_icon_overextension"
+					mercator_tooltip = "Overextension: development of owned provinces without a core ({stability_uncored_provinces} provinces), derived from province history."
+				}
+				instantTextBoxType = {
+					name = "stability_overext_label"
+					position = { x = 255 y = 212 }
+					size = { x = 140 y = 20 }
+					font = "vic_18"
+					text = "Overextension"
+					mercator_tooltip = "Overextension: development of owned provinces without a core ({stability_uncored_provinces} provinces), derived from province history."
+				}
+				instantTextBoxType = {
+					name = "stability_overext_value"
+					position = { x = 259 y = 236 }
+					size = { x = 60 y = 26 }
+					font = "vic_22"
+					format = "center"
+					mercator_binding = "stability_overextension"
+					mercator_color = "142 201 96"
+					mercator_tooltip = "Overextension: development of owned provinces without a core ({stability_uncored_provinces} provinces), derived from province history."
+				}
+				instantTextBoxType = {
+					name = "stability_expansion_label"
+					position = { x = 441 y = 212 }
+					size = { x = 120 y = 20 }
+					font = "vic_18"
+					text = "Colonial"
+				}
+				iconType = {
+					name = "stability_colonial_range_icon"
+					position = { x = 425 y = 228 }
+					spriteType = "GFX_colonial_range"
+					mercator_tooltip = "Colonial range: {tech_range} from diplomatic technology."
+				}
+				instantTextBoxType = {
+					name = "stability_colonial_range"
+					position = { x = 413 y = 268 }
+					size = { x = 60 y = 20 }
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "tech_range"
+					mercator_color = "142 201 96"
+					mercator_tooltip = "Colonial range: {tech_range} from diplomatic technology."
+				}
+				iconType = {
+					name = "stability_colonial_growth_icon"
+					position = { x = 481 y = 228 }
+					spriteType = "GFX_colonial_growth"
+					mercator_tooltip = "Colonial growth: {tech_global_colonial_growth} from diplomatic technology."
+				}
+				instantTextBoxType = {
+					name = "stability_colonial_growth"
+					position = { x = 476 y = 267 }
+					size = { x = 60 y = 20 }
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "tech_global_colonial_growth"
+					mercator_color = "142 201 96"
+					mercator_tooltip = "Colonial growth: {tech_global_colonial_growth} from diplomatic technology."
+				}
+				iconType = {
+					name = "stability_govcap_icon"
+					position = { x = 39 y = 300 }
+					spriteType = "GFX_governing_capacity"
+					mercator_tooltip = "Governing capacity: {tech_governing_capacity} from base_values and administrative technology; usage is not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "stability_govcap_label"
+					position = { x = 63 y = 297 }
+					size = { x = 150 y = 20 }
+					font = "vic_18"
+					text = "Governing Capacity"
+					mercator_tooltip = "Governing capacity: {tech_governing_capacity} from base_values and administrative technology; usage is not simulated yet."
+				}
+				iconType = {
+					name = "stability_govcap_frame"
+					position = { x = 40 y = 327 }
+					spriteType = "GFX_progress_bar_frame"
+				}
+				instantTextBoxType = {
+					name = "stability_govcap_value"
+					position = { x = 53 y = 326 }
+					size = { x = 120 y = 20 }
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "tech_governing_capacity"
+					mercator_color = "142 201 96"
+					mercator_tooltip = "Governing capacity: {tech_governing_capacity} from base_values and administrative technology; usage is not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "stability_states_label"
+					position = { x = 255 y = 297 }
+					size = { x = 150 y = 20 }
+					font = "vic_18"
+					text = "States and Territories"
+				}
+				iconType = {
+					name = "stability_states_icon"
+					position = { x = 227 y = 297 }
+					spriteType = "GFX_icon_states"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "States and territories: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "stability_unrest_label"
+					position = { x = 425 y = 300 }
+					size = { x = 120 y = 20 }
+					font = "vic_18"
+					text = "Unrest"
+				}
+				iconType = {
+					name = "stability_unrest_icon"
+					position = { x = 425 y = 326 }
+					spriteType = "GFX_icon_national_unrest"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "National unrest: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "stability_unrest_value"
+					position = { x = 477 y = 333 }
+					size = { x = 40 y = 20 }
+					font = "vic_18"
+					text = "-"
+					mercator_color = "150 140 120"
+				}
+				instantTextBoxType = {
+					name = "stability_rebels_title"
+					position = { x = 40 y = 372 }
+					size = { x = 260 y = 26 }
+					font = "vic_22"
+					format = "center"
+					text = "Rebels"
+					mercator_shadow = "yes"
+				}
+				instantTextBoxType = {
+					name = "stability_rebels_none"
+					position = { x = 40 y = 400 }
+					size = { x = 480 y = 22 }
+					font = "vic_18"
+					text = "Rebel factions and their progress are not simulated yet."
+					mercator_color = "150 140 120"
 				}
 			}
 		}

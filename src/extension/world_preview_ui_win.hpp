@@ -1145,6 +1145,18 @@ class preview_world_interface {
 			trade_range = trade_known ? number(tree_total(1, "trade_range") * (1 + nation.trade_range_bonus), 0) : std::wstring{},
 			merchants = trade_known ? number(nation.merchants, 0) : std::wstring{},
 			home_node_name = home_node ? catalog.province_labels.at(home_node) : std::wstring{};
+		// Stability page: overextension is the development of owned land provinces the nation has no core on.
+		unsigned uncored_provinces = 0;
+		int64_t uncored_development = 0;
+		for(size_t id = 1; id < catalog.owners.size() && id < catalog.province_profiles.size(); ++id) {
+			auto const& profile_here = catalog.province_profiles[id];
+			if(catalog.owners[id] != country || profile_here.kind != preview_province_kind::land) continue;
+			if(std::ranges::find(profile_here.core_countries, country) != profile_here.core_countries.end()) continue;
+			++uncored_provinces;
+			uncored_development += profile_here.development[0] + profile_here.development[1] + profile_here.development[2];
+		}
+		const std::wstring overextension = country ? std::to_wstring(uncored_development) + L"%" : std::wstring{},
+			uncored_count = std::to_wstring(uncored_provinces);
 		// Court page: ruler and heir as recorded in the country history, ages at the start date.
 		const auto with_dynasty = [](std::wstring const& name, std::wstring const& dynasty) {
 			return dynasty.empty() || name.empty() ? name : name + L" " + dynasty;
@@ -1531,6 +1543,8 @@ class preview_world_interface {
 		values.emplace_back("trade_range", trade_range);
 		values.emplace_back("trade_merchants", merchants);
 		values.emplace_back("trade_home_node", home_node_name);
+		values.emplace_back("stability_overextension", overextension);
+		values.emplace_back("stability_uncored_provinces", uncored_count);
 		values.emplace_back("court_ruler", court_ruler);
 		values.emplace_back("court_ruler_age", court_ruler_age);
 		values.emplace_back("court_heir", court_heir);
@@ -1998,7 +2012,7 @@ public:
 					std::pair{"country", preview_ui_action::country}, std::pair{"quit", preview_ui_action::quit}};
 				campaign_labels.resize(campaign_layout->widgets.size());
 				campaign_tooltips.resize(campaign_labels.size());
-				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military", "technology", "ideas", "religion", "missions", "court", "subjects", "trade"};
+				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military", "technology", "ideas", "religion", "missions", "court", "subjects", "trade", "stability"};
 				static_assert(page_names.size() == management_page_labels.size());
 				for(const auto authored_root : {campaign_root, lobby_root}) for(uint32_t i = authored_root + 1;
 						authored_root && i < campaign_layout->widgets[authored_root].subtree_end; ++i) {

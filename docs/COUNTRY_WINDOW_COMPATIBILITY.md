@@ -2,13 +2,13 @@
 
 The management pages are the authored `country_window` in `assets/eu4-preview/campaign.gui`, on the
 installed country views (`countrygovernmentview.gui`, `countrydiplomacyview.gui`,
-`countryeconomyview.gui`, `countrymilitaryview.gui`, `countrytechnologyview.gui`, `countryideasview.gui`, `countryreligionview.gui`, `countrymissionsview.gui`, `countrycourtview.gui`, `countrysubjectsview.gui`, `countrytradeview.gui`) and the `countryview.gui` tab strip. It opens from
+`countryeconomyview.gui`, `countrymilitaryview.gui`, `countrytechnologyview.gui`, `countryideasview.gui`, `countryreligionview.gui`, `countrymissionsview.gui`, `countrycourtview.gui`, `countrysubjectsview.gui`, `countrytradeview.gui`, `countrystabilityview.gui`) and the `countryview.gui` tab strip. It opens from
 the player's shield (as in the installed game) and fits below the top bar on small viewports.
 Classifications as in [PROVINCE_INTERFACE_COMPATIBILITY.md](PROVINCE_INTERFACE_COMPATIBILITY.md).
 
 | Element | EU4 resource | Mercator | Data | Status |
 |---|---|---|---|---|
-| Tab strip (14 tabs) | `GFX_tab_court` ... `GFX_tab_estates` | all tabs; Government, Diplomacy, Economy, Military, Technology, Ideas, Religion, Missions, Court, Subjects and Trade active; Decisions, Stability and Estates dimmed | | Graphical; 3 windows not implemented |
+| Tab strip (14 tabs) | `GFX_tab_court` ... `GFX_tab_estates` | all tabs; Government, Diplomacy, Economy, Military, Technology, Ideas, Religion, Missions, Court, Subjects, Trade and Stability active; Decisions and Estates dimmed | | Graphical; 2 windows not implemented |
 | Backgrounds, close, title | `GFX_*_view_bg*`, `GFX_closebutton2`, `window_title` | per page | | Graphical |
 | Government type | `government_name` | government | country history | Historical |
 | Government type icon, reforms, absolutism | `government_type_icon`, `government_upgrade`, `absolutism_*` | none / not shown | | Simulation |
@@ -112,6 +112,15 @@ starting with Liberate Normandy, Loire Valley Châteaux and Retake Gascony.
 | Embargoes, transferred trade power | `trade_*_list` | "-" | | Simulation |
 | Trade nodes | `trade_node_list_window` (`trade_node_item`) | nodes holding the nation's provinces, most first, home (capital's) node highlighted | province trade nodes (SDK trade network) | Derived; EU4 lists nodes with trade power, which may differ |
 | Node power, value, merchants sent | `total_power`, `current_value`, `send_merchant` | "-" | | Simulation |
+
+## Stability and expansion
+
+| Element | EU4 resource | Mercator | Data | Status |
+|---|---|---|---|---|
+| Overextension | `overex_progress_value` | value, uncored province count in the tooltip | development of owned land provinces without the nation's core (province history) | Derived; EU4's exact formula not verified |
+| Governing capacity | `govcap_progress_value` | capacity | `base_values` + administrative technology (200) | Derived; usage is Simulation |
+| Colonial range, colonial growth | `colonial_range_value`, `colonial_growth_value` | values | diplomatic technology (160, 25) | Derived |
+| Stability, war exhaustion, disasters, states and territories, unrest, rebels, native policy, administrative efficiency | `stability_*`, `warex_*`, `disasters_box`, `States`, `base_unrest_value`, `revolters_listbox` | frames with "-" or dimmed | | Simulation |
 
 ## Reusable features added
 
