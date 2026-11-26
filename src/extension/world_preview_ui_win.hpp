@@ -1,5 +1,6 @@
 #pragma once
 #include "../gui/gui_bitmap_font.hpp"
+#include "original_fonts_win.hpp"
 #include "../gui/gui_text_bindings.hpp"
 #include <deque>
 #include <functional>
@@ -303,7 +304,8 @@ class preview_world_interface {
 		pixels = std::clamp(pixels, 6, 160);
 		auto& face = gdi_faces[{pixels, heading}];
 		if(!face) face = CreateFontW(-pixels, 0, 0, 0, heading ? FW_SEMIBOLD : FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Georgia");
+			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH,
+			heading ? original_heading_face : original_body_face);
 		return face;
 	}
 	void release_faces() {
@@ -336,7 +338,13 @@ class preview_world_interface {
 				const int natural_h = !cut.empty() ? cut.height() : authored ? authored->height : 0;
 				const int w = node.width ? node.width : natural_w ? natural_w : int(parent.bounds.width() / unit);
 				int h = node.height ? node.height : natural_h ? natural_h : int(parent.bounds.height() / unit);
-				if(style.visible && wrapping_style(node.style) && !style.text.empty()) {
+				const auto* wrap_font = installed_font(node.font);
+				const int wrap_pixels = wrap_font ? int(std::lround(unit * node.scale * wrap_font->line_height)) : 0;
+				const int wrapped = style.visible && wrapping_style(node.style) && !style.text.empty() && wrap_font ?
+					wrap_font->wrapped_height(style.text, int(std::lround((w - 2 * node.padding_x) * unit * node.scale)), wrap_pixels) : -1;
+				if(wrapped >= 0) {
+					h = std::max(h, int(std::ceil(wrapped / (unit * node.scale))) + 2 * node.padding_y);
+				} else if(style.visible && wrapping_style(node.style) && !style.text.empty()) {
 					const auto pixels_per_unit = unit * node.scale;
 					RECT measured{0, 0, std::max(1L, std::lround((w - 2 * node.padding_x) * pixels_per_unit)), 0};
 					const auto previous_face = node.text_size > 0 ?
@@ -476,11 +484,7 @@ class preview_world_interface {
 			if(!style.text.empty()) {
 				const bool centered = node.alignment == ui::alignment::centered;
 				const UINT align_text = centered ? DT_CENTER : node.alignment == ui::alignment::right ? DT_RIGHT : DT_LEFT;
-				const auto* font = node.font == "vic_18" && installed_date_font ? &date_font : nullptr;
-				if(!font) {
-					const auto chosen = campaign_fonts.find(node.font);
-					if(chosen != campaign_fonts.end()) font = &chosen->second;
-				}
+				const auto* font = installed_font(node.font);
 				const bool wrap = wrapping_style(node.style);
 				const auto color = node.color ? COLORREF(*node.color) :
 					node.style == "paper_body" || node.style == "paper_ink" ? RGB(64, 38, 25) :
@@ -494,7 +498,10 @@ class preview_world_interface {
 				text_rect.bottom = std::max(text_rect.top, text_rect.bottom - pad_y);
 				const auto text_clip = native_rect(intersect(logical_rect(text_rect), visible));
 				const int glyph_pixels = font ? int(std::lround(unit * node.scale * font->line_height)) : 0;
-				if(wrap || !font || !font->draw(out, style.text, text_clip, glyph_pixels, node.alignment, color, node.shadow)) {
+				const bool drawn = font && (wrap ?
+					font->draw_lines(out, style.text, text_clip, glyph_pixels, node.alignment, color, node.shadow) :
+					font->draw(out, style.text, text_clip, glyph_pixels, node.alignment, color, node.shadow));
+				if(!drawn) {
 					const int saved = SaveDC(out.dc);
 					// Authored text sizes follow the widget's own scale; others keep the surface face.
 					const bool sized = node.text_size > 0;
@@ -578,10 +585,11 @@ class preview_world_interface {
 		if(!clock_transparent)
 			paint_backdrop(out, artwork("GFX_status_message_window_bg"), surface, surface, RGB(37, 31, 26), float(layout_dpi) / 96.f);
 		const auto font = CreateFontW(-scale(14), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Georgia");
+			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, original_body_face);
 		const auto previous = font ? SelectObject(out.dc, font) : nullptr;
 		SetBkMode(out.dc, TRANSPARENT);
 		const auto text = [&](std::wstring_view value, RECT rect, COLORREF ink, UINT format, bool = false) {
+			if(!(format & DT_WORDBREAK) && draw_installed_line(out, value, rect, ink, format, false)) return;
 			SetTextColor(out.dc, ink);
 			DrawTextW(out.dc, value.data(), int(value.size()), &rect, format | DT_NOPREFIX);
 		};
@@ -867,12 +875,16 @@ class preview_world_interface {
 			return !atlas.rgba.empty() && metrics && ui::bitmap_font_metrics::load(metrics, atlas.width, atlas.height);
 		}
 		// Glyph coverage tints `ink`; an optional soft shadow keeps text legible on textured art.
-		bool draw(canvas const& out, std::wstring_view label, RECT rect, int pixels, ui::alignment alignment = ui::alignment::centered,
+		bool draw(canvas const& out, std::wstring_view source, RECT rect, int pixels, ui::alignment alignment = ui::alignment::centered,
 				COLORREF ink = RGB(235, 231, 217), bool shadow = false) const {
+			if(atlas.rgba.empty() || pixels <= 0) return false;
+			// Too long for the box: cut with an ellipsis as EU4 does rather than leave the installed font.
+			const auto fitted = fit(source, MulDiv(int(rect.right - rect.left), line_height, pixels));
+			if(!fitted) return false;
+			const std::wstring_view label = *fitted;
 			const int width = measure(label);
-			if(width < 0 || atlas.rgba.empty() || pixels <= 0) return false;
+			if(width < 0) return false;
 			const auto scaled = [&](int value) { return MulDiv(value, pixels, line_height); };
-			if(scaled(width) > rect.right - rect.left) return false;
 			const int origin = alignment == ui::alignment::centered ? int(rect.left + rect.right - scaled(width)) / 2 :
 				alignment == ui::alignment::right ? int(rect.right - scaled(width)) : int(rect.left);
 			const int top = int(rect.top + rect.bottom - pixels) / 2;
@@ -881,7 +893,7 @@ class preview_world_interface {
 				int advance = 0;
 				unsigned previous = 0;
 				for(const auto character : label) {
-					const auto id = unsigned(character);
+					const auto id = ui::bitmap_font_code(character);
 					const auto& g = glyphs[id];
 					advance += kerning[previous * 256 + id];
 					const int left = origin + scaled(advance + g.left) + dx;
@@ -908,10 +920,45 @@ class preview_world_interface {
 			pass(0, 0, {unsigned(GetBValue(ink)), unsigned(GetGValue(ink)), unsigned(GetRValue(ink))}, 255u);
 			return true;
 		}
+		// Word-wrapped text from the top of `rect`, one line per `pixels`; false if a glyph is missing.
+		bool draw_lines(canvas const& out, std::wstring_view text, RECT rect, int pixels, ui::alignment alignment,
+				COLORREF ink, bool shadow) const {
+			if(atlas.rgba.empty() || pixels <= 0) return false;
+			const auto lines = wrap(text, MulDiv(int(std::max(1L, rect.right - rect.left)), line_height, pixels));
+			if(!lines) return false;
+			int top = int(rect.top);
+			for(auto const& line : *lines) {
+				if(top >= rect.bottom) break;
+				if(!line.empty()) draw(out, line, {rect.left, top, rect.right, std::min(rect.bottom, LONG(top + pixels))}, pixels, alignment, ink, shadow);
+				top += pixels;
+			}
+			return true;
+		}
+		// Height in pixels of the wrapped text, or -1 if a glyph is missing.
+		int wrapped_height(std::wstring_view text, int width, int pixels) const {
+			if(pixels <= 0) return -1;
+			const auto lines = wrap(text, MulDiv(std::max(1, width), line_height, pixels));
+			return lines ? int(lines->size()) * pixels : -1;
+		}
 	};
 	bitmap_font date_font;
 	bool installed_date_font = false;
 	std::unordered_map<std::string, bitmap_font> campaign_fonts;
+	// One line in an installed font (vic_22 for headings, vic_18 otherwise), aligned as DrawTextW `format` asks.
+	bool draw_installed_line(canvas const& out, std::wstring_view value, RECT rect, COLORREF ink, UINT format, bool heading) const {
+		const auto* font = heading ? installed_font("vic_22") : nullptr;
+		if(!font) font = installed_font("vic_18");
+		if(!font || value.empty()) return false;
+		const auto alignment = format & DT_CENTER ? ui::alignment::centered : format & DT_RIGHT ? ui::alignment::right : ui::alignment::left;
+		const int pixels = std::min(scale(font->line_height), int(std::max(1L, rect.bottom - rect.top)));
+		return font->draw(out, value, rect, pixels, alignment, ink, heading);
+	}
+	// The installed bitmap font a text widget uses: its own, or vic_18 (EU4's default) when none is named.
+	bitmap_font const* installed_font(std::string const& name) const {
+		if((name.empty() || name == "vic_18") && installed_date_font) return &date_font;
+		const auto chosen = campaign_fonts.find(name);
+		return chosen == campaign_fonts.end() ? nullptr : &chosen->second;
+	}
 
 	template<class Text>
 	void paint_campaign_panel(canvas const& out, preview_catalog const& catalog, unsigned country, uint16_t province,
@@ -1632,10 +1679,18 @@ class preview_world_interface {
 					const auto* icon = title.empty() ? nullptr : artwork(node.sprite);
 					const int width = std::min(host.clip.width(), scale(300));
 					const int inset = scale(12);
-					RECT measured{0, 0, std::max(1, width - 2 * inset), 0};
-					DrawTextW(out.dc, help.data(), int(help.size()), &measured, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
+					const auto* body_font = installed_font("vic_18");
+					const auto* title_font = installed_font("vic_22");
+					if(!title_font) title_font = body_font;
+					const int body_pixels = body_font ? scale(body_font->line_height) : 0;
+					int body_height = body_font ? body_font->wrapped_height(help, width - 2 * inset, body_pixels) : -1;
+					if(body_height < 0) {
+						RECT measured{0, 0, std::max(1, width - 2 * inset), 0};
+						DrawTextW(out.dc, help.data(), int(help.size()), &measured, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
+						body_height = int(measured.bottom);
+					}
 					const int heading = title.empty() ? scale(8) : scale(30);
-					const int height = std::min(host.clip.height(), heading + int(measured.bottom) + scale(10));
+					const int height = std::min(host.clip.height(), heading + body_height + scale(10));
 					// Prefer below the control; flip above when the window edge is in the way.
 					int top = region->area.bottom + scale(5);
 					if(top + height > host.clip.bottom) top = region->area.top - scale(5) - height;
@@ -1650,10 +1705,15 @@ class preview_world_interface {
 						out.contain(*icon, {x, box.top + scale(9), x + scale(20), box.top + scale(29)}, 255);
 						x += scale(25);
 					}
-					if(!title.empty())
-						text(title, {x, box.top + scale(5), box.right - scale(10), box.top + scale(28)},
-							RGB(237, 207, 146), DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-					text(help, {box.left + inset, box.top + heading, box.right - inset, box.bottom - scale(4)}, ink, DT_WORDBREAK);
+					if(!title.empty()) {
+						const RECT title_box{x, box.top + scale(5), box.right - scale(10), box.top + scale(28)};
+						if(!title_font || !title_font->draw(out, title, title_box, scale(title_font->line_height), ui::alignment::left,
+								RGB(237, 207, 146), true))
+							text(title, title_box, RGB(237, 207, 146), DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+					}
+					const RECT body_box{box.left + inset, box.top + heading, box.right - inset, box.bottom - scale(4)};
+					if(!body_font || !body_font->draw_lines(out, help, body_box, body_pixels, ui::alignment::left, ink, false))
+						text(help, body_box, ink, DT_WORDBREAK);
 				}
 			}
 		}
@@ -1696,13 +1756,14 @@ class preview_world_interface {
 			out.fill({panel_width - 1, 0, panel_width, panel_height}, line);
 		}
 		const auto body = CreateFontW(-scale(campaign_country ? 13 : 15), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, campaign_country ? L"Georgia" : L"Segoe UI");
-		const auto title = CreateFontW(-scale(campaign_country ? 18 : 33), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Georgia");
+			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, original_body_face);
+		const auto title = CreateFontW(-scale(campaign_country ? 18 : 33), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, original_heading_face);
 		const auto old_font = SelectObject(out.dc, body);
 		SetBkMode(out.dc, TRANSPARENT);
 		const auto text = [&](std::wstring_view value, RECT rect, COLORREF color,
 				UINT format = DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS, bool heading = false) {
+			if(!(format & DT_WORDBREAK) && draw_installed_line(out, value, rect, color, format, heading)) return;
 			const auto previous = heading && title ? SelectObject(out.dc, title) : nullptr;
 			SetTextColor(out.dc, color);
 			DrawTextW(out.dc, value.data(), int(value.size()), &rect, format | DT_NOPREFIX);

@@ -3,11 +3,28 @@
 #include <charconv>
 #include <cstdint>
 #include <istream>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace ui {
+// EU4's bitmap fonts index glyphs by Windows-1252 byte; maps a UTF-16 unit to that byte, or 256 if none.
+constexpr unsigned bitmap_font_code(wchar_t character) {
+	const unsigned c = unsigned(character);
+	if(c < 0x80 || (c >= 0xA0 && c <= 0xFF)) return c;
+	switch(c) {
+	case 0x20AC: return 0x80; case 0x201A: return 0x82; case 0x0192: return 0x83; case 0x201E: return 0x84;
+	case 0x2026: return 0x85; case 0x2020: return 0x86; case 0x2021: return 0x87; case 0x02C6: return 0x88;
+	case 0x2030: return 0x89; case 0x0160: return 0x8A; case 0x2039: return 0x8B; case 0x0152: return 0x8C;
+	case 0x017D: return 0x8E; case 0x2018: return 0x91; case 0x2019: return 0x92; case 0x201C: return 0x93;
+	case 0x201D: return 0x94; case 0x2022: return 0x95; case 0x2013: return 0x96; case 0x2014: return 0x97;
+	case 0x02DC: return 0x98; case 0x2122: return 0x99; case 0x0161: return 0x9A; case 0x203A: return 0x9B;
+	case 0x0153: return 0x9C; case 0x017E: return 0x9E; case 0x0178: return 0x9F;
+	default: return 256;
+	}
+}
+
 struct bitmap_glyph {
 	int x = 0, y = 0, width = 0, height = 0, left = 0, top = 0, advance = 0;
 };
@@ -55,17 +72,72 @@ struct bitmap_font_metrics {
 		return line_height && rows > 0 && columns > 0 && rows == atlas_height && columns == atlas_width;
 	}
 
+	// Width in font units, or -1 when a character has no glyph.
 	int measure(std::wstring_view label) const {
 		if(!line_height || kerning.empty()) return -1;
 		int width = 0;
 		unsigned previous = 0;
 		for(const auto character : label) {
-			const auto id = unsigned(character);
+			const auto id = bitmap_font_code(character);
 			if(id >= glyphs.size() || !glyphs[id].advance) return -1;
 			width += glyphs[id].advance + kerning[previous * 256 + id];
 			previous = id;
 		}
 		return width;
+	}
+	// The label cut to `limit` font units with a trailing ellipsis (as EU4 truncates), or nullopt if a glyph is missing.
+	std::optional<std::wstring> fit(std::wstring_view label, int limit) const {
+		const int full = measure(label);
+		if(full < 0) return std::nullopt;
+		if(full <= limit) return std::wstring(label);
+		const std::wstring_view dots = glyphs[0x85].advance ? std::wstring_view(L"\u2026") : std::wstring_view(L"...");
+		std::wstring cut(label);
+		while(!cut.empty()) {
+			cut.pop_back();
+			while(!cut.empty() && cut.back() == L' ') cut.pop_back();
+			const auto candidate = cut + std::wstring(dots);
+			if(const int width = measure(candidate); width >= 0 && width <= limit) return candidate;
+		}
+		return measure(dots) <= limit ? std::optional<std::wstring>(std::wstring(dots)) : std::optional<std::wstring>(std::wstring{});
+	}
+	// Word-wrapped lines no wider than `limit` font units; explicit line breaks are kept and words longer
+	// than a line are broken. nullopt when a character has no glyph.
+	std::optional<std::vector<std::wstring>> wrap(std::wstring_view text, int limit) const {
+		if(measure(L" ") < 0) return std::nullopt;
+		std::vector<std::wstring> lines;
+		size_t start = 0;
+		while(start <= text.size()) {
+			size_t end = text.find(L'\n', start);
+			if(end == text.npos) end = text.size();
+			std::wstring_view paragraph = text.substr(start, end - start);
+			if(!paragraph.empty() && paragraph.back() == L'\r') paragraph.remove_suffix(1);
+			std::wstring line;
+			size_t at = 0;
+			bool any = false;
+			while(at < paragraph.size()) {
+				const auto space = paragraph.find(L' ', at);
+				const auto word = paragraph.substr(at, space == paragraph.npos ? paragraph.npos : space - at);
+				at = space == paragraph.npos ? paragraph.size() : space + 1;
+				if(word.empty()) continue;
+				if(measure(word) < 0) return std::nullopt;
+				const auto joined = line.empty() ? std::wstring(word) : line + L" " + std::wstring(word);
+				if(measure(joined) <= limit) { line = joined; any = true; continue; }
+				if(!line.empty()) lines.push_back(std::move(line));
+				line.clear();
+				std::wstring piece;
+				for(const auto character : word) {
+					if(!piece.empty() && measure(piece + character) > limit) { lines.push_back(std::move(piece)); piece.clear(); }
+					piece += character;
+				}
+				line = std::move(piece);
+				any = true;
+			}
+			if(any || lines.empty() || end < text.size()) lines.push_back(std::move(line));
+			if(end >= text.size()) break;
+			start = end + 1;
+		}
+		while(!lines.empty() && lines.back().empty()) lines.pop_back();
+		return lines;
 	}
 };
 } // namespace ui

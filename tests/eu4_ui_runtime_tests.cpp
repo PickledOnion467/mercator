@@ -350,6 +350,19 @@ int main(int argc, char** argv) {
 		ui::bitmap_font_metrics font;
 		expect(font.load(metrics, 32, 32) && font.measure(L"AB") == 13 && font.measure(L"Z") < 0,
 			"Bitmap font advances, kerning, or missing-glyph behavior failed");
+		{
+			// Installed-font text: Windows-1252 punctuation, EU4-style ellipsis and word wrapping.
+			ui::bitmap_font_metrics words;
+			words.line_height = 10;
+			words.kerning.assign(256 * 256, 0);
+			for(const unsigned c : {unsigned(' '), unsigned('a'), unsigned('b'), unsigned('.'), 0x92u}) words.glyphs[c] = {0, 0, 1, 1, 0, 0, 5};
+			expect(words.measure(L"a\u2019b") == 15 && words.measure(L"a\u4e2d") < 0, "Windows-1252 glyph mapping failed");
+			expect(words.fit(L"ab", 10) == std::optional<std::wstring>(L"ab") && words.fit(L"abab", 18) == std::optional<std::wstring>(L"...") &&
+				words.fit(L"ababab", 25) == std::optional<std::wstring>(L"ab...") && !words.fit(L"z", 50), "Ellipsis fitting failed");
+			const auto lines = words.wrap(L"ab ab ab\r\nab", 25);
+			expect(lines && lines->size() == 3 && (*lines)[0] == L"ab ab" && (*lines)[1] == L"ab" && (*lines)[2] == L"ab" &&
+				words.wrap(L"aaaaaaaa", 20)->size() == 2 && !words.wrap(L"ab z", 50), "Word wrapping failed");
+		}
 		std::cout << "Synthetic external layouts, layering, bindings, input, scrolling, atlas, bitmap font, "
 			"subtree scale, fitting, fit margins, sprite regions, data-named sprites, translucent fills, responsive panes, "
 			"flow lists, country shields, enabled states, text styling, tooltip bindings, province history replay "

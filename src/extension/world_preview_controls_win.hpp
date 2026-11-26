@@ -1,6 +1,7 @@
 #pragma once
 #include "stb_image.h"
 #include <CommCtrl.h>
+#include "original_fonts_win.hpp"
 
 namespace extension {
 namespace {
@@ -94,7 +95,7 @@ struct preview_controls {
 	}
 	void set_font(HWND panel) {
 		const auto next = CreateFontW(-scale(15), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, original_body_face);
 		if(!next) return;
 		for(auto handle : {panel, combo, owner, fit, fullscreen, markers, play, slower, faster, save, load,
 				sites, map_mode, development_total, country_view})

@@ -2227,6 +2227,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 	const int normal_args = eu4 ? 4 : 3;
 	const bool verify = layered ? argc >= 8 && (argc - 4) % 3 == 1 : argc == normal_args + 1;
 	const std::filesystem::path output = verify ? argv[argc - 1] : L"";
+	// Project Alice's original fonts for text the installed EU4 fonts cannot draw (see original_fonts_win.hpp).
+	register_original_fonts(argc > 2 ? std::filesystem::path(argv[2]) : std::filesystem::path{});
 	auto report = output;
 	report += L".txt";
 #ifdef MERCATOR_EU4_PREVIEW

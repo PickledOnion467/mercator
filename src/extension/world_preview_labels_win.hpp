@@ -1,4 +1,5 @@
 #pragma once
+#include "original_fonts_win.hpp"
 
 namespace extension {
 namespace {
@@ -237,8 +238,8 @@ class preview_labels {
 
 		const auto dc = CreateCompatibleDC(nullptr);
 		if(!dc) return false;
-		const auto font = CreateFontW(-24, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+		const auto font = CreateFontW(-24, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, original_heading_face);
 		if(!font) { DeleteDC(dc); return false; }
 		const auto previous_font = SelectObject(dc, font);
 		LONG x = padding, y = padding;
