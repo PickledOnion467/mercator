@@ -2,13 +2,13 @@
 
 The management pages are the authored `country_window` in `assets/eu4-preview/campaign.gui`, on the
 installed country views (`countrygovernmentview.gui`, `countrydiplomacyview.gui`,
-`countryeconomyview.gui`, `countrymilitaryview.gui`, `countrytechnologyview.gui`, `countryideasview.gui`, `countryreligionview.gui`, `countrymissionsview.gui`) and the `countryview.gui` tab strip. It opens from
+`countryeconomyview.gui`, `countrymilitaryview.gui`, `countrytechnologyview.gui`, `countryideasview.gui`, `countryreligionview.gui`, `countrymissionsview.gui`, `countrycourtview.gui`) and the `countryview.gui` tab strip. It opens from
 the player's shield (as in the installed game) and fits below the top bar on small viewports.
 Classifications as in [PROVINCE_INTERFACE_COMPATIBILITY.md](PROVINCE_INTERFACE_COMPATIBILITY.md).
 
 | Element | EU4 resource | Mercator | Data | Status |
 |---|---|---|---|---|
-| Tab strip (14 tabs) | `GFX_tab_court` ... `GFX_tab_estates` | all tabs; Government, Diplomacy, Economy, Military, Technology, Ideas, Religion and Missions active, the rest dimmed | | Graphical; 6 windows not implemented |
+| Tab strip (14 tabs) | `GFX_tab_court` ... `GFX_tab_estates` | all tabs; Government, Diplomacy, Economy, Military, Technology, Ideas, Religion, Missions and Court active, the rest dimmed | | Graphical; 5 windows not implemented |
 | Backgrounds, close, title | `GFX_*_view_bg*`, `GFX_closebutton2`, `window_title` | per page | | Graphical |
 | Government type | `government_name` | government | country history | Historical |
 | Government type icon, reforms, absolutism | `government_type_icon`, `government_upgrade`, `absolutism_*` | none / not shown | | Simulation |
@@ -79,6 +79,18 @@ known flat modifiers as flat amounts (`preview_modifier_is_percent`).
 
 France (Domination and Emperor installed) shows the Domination tree from `DOM_French_Missions.txt`,
 starting with Liberate Normandy, Loire Valley Châteaux and Retake Gascony.
+
+## Court
+
+| Element | EU4 resource | Mercator | Data | Status |
+|---|---|---|---|---|
+| Ruler name, dynasty, age, skills | `monarch_title`, `monarch_ruler_age`, `monarch_*_value` | as EU4, without the rank title | dated country history; age from `birth_date` to the start date (Charles VII de Valois, 41) | Historical / Derived |
+| Heir name, age, skills | `monarch_heir_*` | heir banner, crown, row | same (Louis de Valois, 21) | Historical / Derived |
+| Heir claim, personalities | `monarch_heir_claim`, `*_personality_list` | crown tooltip, "Personalities: -" | | Simulation |
+| Consort | `monarch_queen_*` | "No consort recorded" | not in the SDK snapshot | Not implemented |
+| Gender icons, abdicate, regency, support heir, disinherit | `*_gender`, `abdicate_ruler_button`... | none | | Not implemented / Simulation |
+| Advisors | `abilities_listbox` | note | not in the SDK snapshot | Not implemented |
+| National focus | `national_focus_*` | dimmed | | Simulation |
 
 ## Reusable features added
 

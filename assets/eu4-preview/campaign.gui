@@ -877,6 +877,17 @@ guiTypes = {
 				spriteType = "GFX_country_mission_view_bg"
 				mercator_when = "page_missions"
 			}
+			iconType = {
+				name = "country_court_bg"
+				spriteType = "GFX_court_view_bg"
+				mercator_when = "page_court"
+			}
+			iconType = {
+				name = "country_court_heir_banner"
+				position = { x = 17 y = 188 }
+				spriteType = "GFX_court_banner_green"
+				mercator_when = "page_court&court_heir"
+			}
 			guiButtonType = {
 				name = "country_window_close"
 				position = { x = 521 y = 9 }
@@ -897,8 +908,9 @@ guiTypes = {
 				name = "country_tab_court"
 				position = { x = 10 y = 34 }
 				quadTextureSprite = "GFX_tab_court"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Court: this window is not available yet."
+				mercator_action = "open_page"
+				mercator_argument = "court"
+				mercator_tooltip = "Court"
 			}
 			guiButtonType = {
 				name = "country_tab_government"
@@ -2800,6 +2812,200 @@ guiTypes = {
 							mercator_style = "body"
 						}
 					}
+				}
+			}
+			containerWindowType = {
+				name = "country_court"
+				position = { x = 0 y = 0 }
+				size = { x = 582 y = 600 }
+				mercator_when = "page_court"
+				instantTextBoxType = {
+					name = "court_ruler"
+					position = { x = 42 y = 128 }
+					size = { x = 400 y = 20 }
+					font = "vic_18"
+					mercator_binding = "court_ruler"
+					mercator_tooltip = "Ruler at the start date (country history)."
+				}
+				instantTextBoxType = {
+					name = "court_ruler_age"
+					position = { x = 457 y = 128 }
+					size = { x = 60 y = 20 }
+					font = "vic_18"
+					format = "right"
+					mercator_binding = "court_ruler_age"
+					mercator_tooltip = "Age at the start date: {court_ruler_age}"
+				}
+				iconType = {
+					name = "court_ruler_adm_icon"
+					position = { x = 21 y = 156 }
+					spriteType = "GFX_icon_powers_administrative"
+				}
+				instantTextBoxType = {
+					name = "court_ruler_adm"
+					position = { x = 35 y = 158 }
+					size = { x = 32 y = 20 }
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "nation_ruler_adm"
+					mercator_color = "142 201 96"
+				}
+				iconType = {
+					name = "court_ruler_dip_icon"
+					position = { x = 71 y = 156 }
+					spriteType = "GFX_icon_powers_diplomatic"
+				}
+				instantTextBoxType = {
+					name = "court_ruler_dip"
+					position = { x = 85 y = 158 }
+					size = { x = 32 y = 20 }
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "nation_ruler_dip"
+					mercator_color = "142 201 96"
+				}
+				iconType = {
+					name = "court_ruler_mil_icon"
+					position = { x = 121 y = 156 }
+					spriteType = "GFX_icon_powers_military"
+				}
+				instantTextBoxType = {
+					name = "court_ruler_mil"
+					position = { x = 135 y = 158 }
+					size = { x = 32 y = 20 }
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "nation_ruler_mil"
+					mercator_color = "142 201 96"
+				}
+				instantTextBoxType = {
+					name = "court_personalities"
+					position = { x = 177 y = 158 }
+					size = { x = 240 y = 20 }
+					font = "vic_18"
+					text = "Personalities: -"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Ruler personalities are not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "court_heir"
+					position = { x = 42 y = 191 }
+					size = { x = 400 y = 20 }
+					font = "vic_18"
+					mercator_binding = "court_heir"
+					mercator_when = "court_heir"
+					mercator_tooltip = "Heir at the start date (country history)."
+				}
+				instantTextBoxType = {
+					name = "court_no_heir"
+					position = { x = 42 y = 191 }
+					size = { x = 400 y = 20 }
+					font = "vic_18"
+					text = "No heir recorded at the start date."
+					mercator_color = "150 140 120"
+					mercator_when = "!court_heir"
+				}
+				instantTextBoxType = {
+					name = "court_heir_age"
+					position = { x = 457 y = 191 }
+					size = { x = 60 y = 20 }
+					font = "vic_18"
+					format = "right"
+					mercator_binding = "court_heir_age"
+					mercator_when = "court_heir"
+				}
+				iconType = {
+					name = "court_heir_crown"
+					position = { x = 437 y = 194 }
+					spriteType = "GFX_monarch_heir_crown_icon"
+					mercator_when = "court_heir"
+					mercator_tooltip = "Claim strength: not simulated yet."
+				}
+				iconType = {
+					name = "court_heir_adm_icon"
+					position = { x = 21 y = 219 }
+					spriteType = "GFX_icon_powers_administrative"
+					mercator_when = "court_heir"
+				}
+				instantTextBoxType = {
+					name = "court_heir_adm"
+					position = { x = 35 y = 221 }
+					size = { x = 32 y = 20 }
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "court_heir_adm"
+					mercator_color = "142 201 96"
+					mercator_when = "court_heir"
+				}
+				iconType = {
+					name = "court_heir_dip_icon"
+					position = { x = 71 y = 219 }
+					spriteType = "GFX_icon_powers_diplomatic"
+					mercator_when = "court_heir"
+				}
+				instantTextBoxType = {
+					name = "court_heir_dip"
+					position = { x = 85 y = 221 }
+					size = { x = 32 y = 20 }
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "court_heir_dip"
+					mercator_color = "142 201 96"
+					mercator_when = "court_heir"
+				}
+				iconType = {
+					name = "court_heir_mil_icon"
+					position = { x = 121 y = 219 }
+					spriteType = "GFX_icon_powers_military"
+					mercator_when = "court_heir"
+				}
+				instantTextBoxType = {
+					name = "court_heir_mil"
+					position = { x = 135 y = 221 }
+					size = { x = 32 y = 20 }
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "court_heir_mil"
+					mercator_color = "142 201 96"
+					mercator_when = "court_heir"
+				}
+				instantTextBoxType = {
+					name = "court_consort"
+					position = { x = 42 y = 254 }
+					size = { x = 460 y = 20 }
+					font = "vic_18"
+					text = "No consort recorded in the country history."
+					mercator_color = "150 140 120"
+				}
+				instantTextBoxType = {
+					name = "court_advisors"
+					position = { x = 40 y = 330 }
+					size = { x = 340 y = 40 }
+					font = "vic_18"
+					mercator_style = "body"
+					text = "Advisors are not recorded in the imported history; hiring them is not simulated yet."
+					mercator_color = "150 140 120"
+				}
+				guiButtonType = {
+					name = "court_focus_adm"
+					position = { x = 407 y = 325 }
+					quadTextureSprite = "GFX_icon_national_focus_adm"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "National focus: not simulated yet."
+				}
+				guiButtonType = {
+					name = "court_focus_dip"
+					position = { x = 407 y = 412 }
+					quadTextureSprite = "GFX_icon_national_focus_dip"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "National focus: not simulated yet."
+				}
+				guiButtonType = {
+					name = "court_focus_mil"
+					position = { x = 407 y = 499 }
+					quadTextureSprite = "GFX_icon_national_focus_mil"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "National focus: not simulated yet."
 				}
 			}
 		}

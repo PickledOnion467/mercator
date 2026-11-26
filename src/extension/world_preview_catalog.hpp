@@ -35,6 +35,10 @@ struct preview_country {
 	// Selected-nation facts for the country selection screen (history and installed definitions).
 	std::wstring government, religion, culture, technology_group, ruler, heir, national_ideas;
 	std::array<int, 3> ruler_skills{};
+	// Court page: dynasties, heir skills and ages at the scenario start (-1 when no birth date is recorded).
+	std::wstring ruler_dynasty, heir_dynasty;
+	std::array<int, 3> heir_skills{};
+	int ruler_age = -1, heir_age = -1;
 	unsigned rank = 0, religion_icon = 0, technology_level = 0, forts = 0;
 	// National ideas (common/ideas): traditions and ambition as effect text, then the seven ideas.
 	std::wstring traditions, ambition;
@@ -96,8 +100,8 @@ inline constexpr std::array preview_map_mode_names{
 	L"Administrative development", L"Diplomatic development", L"Military development", L"Terrain categories",
 	L"Climate", L"Winter severity", L"Monsoon severity"};
 static_assert(preview_map_mode_names.size() == unsigned(preview_map_mode::count));
-enum class preview_management_page : unsigned { inspector, government, diplomacy, economy, military, technology, ideas, religion, missions, count };
-inline constexpr std::array management_page_labels{L"", L"Government", L"Diplomacy", L"Economy", L"Military", L"Technology", L"Ideas", L"Religion", L"Missions"};
+enum class preview_management_page : unsigned { inspector, government, diplomacy, economy, military, technology, ideas, religion, missions, court, count };
+inline constexpr std::array management_page_labels{L"", L"Government", L"Diplomacy", L"Economy", L"Military", L"Technology", L"Ideas", L"Religion", L"Missions", L"Court"};
 static_assert(management_page_labels.size() == unsigned(preview_management_page::count));
 
 struct preview_historical_management {

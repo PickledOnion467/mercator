@@ -2837,15 +2837,18 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					std::ranges::all_of(french.missions, [](auto const& m) { return !m.name.empty() && !m.icon.empty() &&
 						m.name.find(L"title") == std::wstring::npos; }),
 					"French mission tree not selected from the installed mission series");
+				require(french.ruler_dynasty == L"de Valois" && french.ruler_age == 41 && french.heir_age == 21,
+					"French court ages or dynasty not derived from the dated ruler and heir");
 				constexpr std::array management_pages{preview_management_page::government, preview_management_page::diplomacy,
 					preview_management_page::economy, preview_management_page::military, preview_management_page::technology,
 					preview_management_page::ideas, preview_management_page::religion,
-					preview_management_page::missions};
+					preview_management_page::missions, preview_management_page::court};
 				for(const auto page : management_pages) {
 					const auto tab = view.frontend.point({preview_ui_action::management, unsigned(page)});
 					// A replacement layout (MERCATOR_UI_LAYOUT) may author only the four record pages.
 					const bool optional_page = page == preview_management_page::technology || page == preview_management_page::ideas ||
-						page == preview_management_page::religion || page == preview_management_page::missions;
+						page == preview_management_page::religion || page == preview_management_page::missions ||
+						page == preview_management_page::court;
 					if(!tab && optional_page && std::getenv("MERCATOR_UI_LAYOUT")) continue;
 					require(tab.has_value(), "External management tab is missing");
 					click(*tab);

@@ -241,6 +241,9 @@ int main(int argc, char** argv) {
 				preview_modifier_value_text("development_cost", -0.05) == "-5%" &&
 				preview_modifier_value_text("yearly_corruption", -0.05) == "-0.05", "Modifier values formatted incorrectly");
 			expect(preview_modifier_name_keys("global_unrest")[0] == "MODIFIER_GLOBAL_UNREST", "Modifier name key order changed");
+			expect(preview_age_at("1403.2.22", 14441111) == 41 && preview_age_at("1423.12.1", 14441111) == 20 &&
+				preview_age_at("1444.11.11", 14441111) == 0 && preview_age_at("", 14441111) == -1 && preview_age_at("1403.x", 14441111) == -1,
+				"Ages at the start date computed incorrectly");
 			std::unordered_map<std::string, preview_religion> religions;
 			read_preview_religions(mercator::eu4::script::parse(
 				"christian = { defender_of_faith = yes crusade_name = CRUSADE "

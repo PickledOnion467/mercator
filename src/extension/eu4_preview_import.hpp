@@ -434,6 +434,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			entry.ruler = simple_fs::utf8_to_native(definition.ruler.name);
 			entry.heir = simple_fs::utf8_to_native(definition.heir.name);
 			entry.ruler_skills = definition.ruler.skills;
+			entry.heir_skills = definition.heir.skills;
+			entry.ruler_dynasty = simple_fs::utf8_to_native(definition.ruler.dynasty);
+			entry.heir_dynasty = simple_fs::utf8_to_native(definition.heir.dynasty);
+			entry.ruler_age = preview_age_at(definition.ruler.birth_date, uint32_t(sdk.date));
+			entry.heir_age = preview_age_at(definition.heir.birth_date, uint32_t(sdk.date));
 			entry.rank = definition.rank;
 			entry.religion_icon = preview_icon_lookup(religion_icons, definition.religion, 0);
 			if(const auto level = tech_levels.find(definition.technology_group); level != tech_levels.end())

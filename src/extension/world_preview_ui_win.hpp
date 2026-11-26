@@ -1121,6 +1121,17 @@ class preview_world_interface {
 			nation_development = count_text(nation.total_development), nation_forts = std::to_wstring(nation.forts),
 			nation_capital = nation.capital && nation.capital < catalog.names.size() ? catalog.names[nation.capital] : std::wstring{},
 			nation_selected = country ? L"yes" : L"";
+		// Court page: ruler and heir as recorded in the country history, ages at the start date.
+		const auto with_dynasty = [](std::wstring const& name, std::wstring const& dynasty) {
+			return dynasty.empty() || name.empty() ? name : name + L" " + dynasty;
+		};
+		const std::wstring court_ruler = with_dynasty(nation.ruler, nation.ruler_dynasty),
+			court_heir = with_dynasty(nation.heir, nation.heir_dynasty),
+			court_ruler_age = nation.ruler_age >= 0 ? std::to_wstring(nation.ruler_age) : std::wstring{},
+			court_heir_age = nation.heir_age >= 0 ? std::to_wstring(nation.heir_age) : std::wstring{};
+		const std::array<std::wstring, 3> heir_skills{nation.heir.empty() ? std::wstring{} : std::to_wstring(nation.heir_skills[0]),
+			nation.heir.empty() ? std::wstring{} : std::to_wstring(nation.heir_skills[1]),
+			nation.heir.empty() ? std::wstring{} : std::to_wstring(nation.heir_skills[2])};
 		// Religion page: tolerance and missionary strength (derived at import), and how many of the
 		// realm's land provinces follow the state religion at the start date.
 		std::array<std::wstring, 5> religion_values;
@@ -1471,6 +1482,13 @@ class preview_world_interface {
 		values.emplace_back("ledger_nation_count", ledger_count);
 		values.emplace_back("nation_has_missions", nation.missions.empty() ? L"" : L"yes");
 		values.emplace_back("nation_religion_group", nation.religion_group);
+		values.emplace_back("court_ruler", court_ruler);
+		values.emplace_back("court_ruler_age", court_ruler_age);
+		values.emplace_back("court_heir", court_heir);
+		values.emplace_back("court_heir_age", court_heir_age);
+		values.emplace_back("court_heir_adm", heir_skills[0]);
+		values.emplace_back("court_heir_dip", heir_skills[1]);
+		values.emplace_back("court_heir_mil", heir_skills[2]);
 		values.emplace_back("nation_tolerance_own", religion_values[0]);
 		values.emplace_back("nation_tolerance_heretic", religion_values[1]);
 		values.emplace_back("nation_tolerance_heathen", religion_values[2]);
@@ -1931,7 +1949,7 @@ public:
 					std::pair{"country", preview_ui_action::country}, std::pair{"quit", preview_ui_action::quit}};
 				campaign_labels.resize(campaign_layout->widgets.size());
 				campaign_tooltips.resize(campaign_labels.size());
-				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military", "technology", "ideas", "religion", "missions"};
+				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military", "technology", "ideas", "religion", "missions", "court"};
 				static_assert(page_names.size() == management_page_labels.size());
 				for(const auto authored_root : {campaign_root, lobby_root}) for(uint32_t i = authored_root + 1;
 						authored_root && i < campaign_layout->widgets[authored_root].subtree_end; ++i) {

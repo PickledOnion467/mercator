@@ -406,6 +406,23 @@ inline std::array<std::vector<preview_mission_series const*>, 5> preview_select_
 	return chosen;
 }
 
+// Whole years from a history birth date ("1403.2.22") to a yyyymmdd scenario date; -1 if unreadable.
+inline int preview_age_at(std::string_view birth, uint32_t date) {
+	int parts[3]{};
+	size_t at = 0;
+	for(int i = 0; i < 3; ++i) {
+		const auto end = birth.find('.', at);
+		const auto field = birth.substr(at, end == birth.npos ? birth.npos : end - at);
+		if(field.empty() || std::from_chars(field.data(), field.data() + field.size(), parts[i]).ec != std::errc{}) return -1;
+		if(end == birth.npos) { if(i != 2) return -1; break; }
+		at = end + 1;
+	}
+	const int year = int(date / 10000), month = int(date / 100 % 100), day = int(date % 100);
+	int age = year - parts[0];
+	if(month < parts[1] || (month == parts[1] && day < parts[2])) --age;
+	return age >= 0 && age < 150 ? age : -1;
+}
+
 // Whether EU4 shows a modifier as a percentage. The installed definitions do not say; this follows
 // the convention that whole-number values and the yearly/monthly accumulators are flat amounts.
 inline bool preview_modifier_is_percent(std::string_view key, double value) {
