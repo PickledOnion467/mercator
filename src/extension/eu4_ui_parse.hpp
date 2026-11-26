@@ -139,6 +139,7 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 		widget.country_binding = read("mercator_country_binding");
 		widget.enabled_condition = read("mercator_enabled_when");
 		widget.frame_binding = read("mercator_frame_binding");
+		widget.repeat = read("mercator_repeat");
 		widget.shield_mask = read("mercator_shield_mask");
 		widget.shield_overlay = read("mercator_shield_overlay");
 		const auto flow = preview_ui_fold(read("mercator_flow"));

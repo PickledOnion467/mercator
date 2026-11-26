@@ -14,6 +14,10 @@ struct preview_country {
 	bool has_label_anchor = false;
 	unsigned owned = 0;
 	int64_t total_development = 0;
+	// Selected-nation facts for the country selection screen (history and installed definitions).
+	std::wstring government, religion, culture, technology_group, ruler, heir, national_ideas;
+	std::array<int, 3> ruler_skills{};
+	unsigned rank = 0, religion_icon = 0, technology_level = 0, forts = 0;
 	uint32_t color = 0;
 	uint32_t first_path = 0, last_path = 0;
 };

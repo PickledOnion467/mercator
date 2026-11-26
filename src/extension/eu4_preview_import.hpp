@@ -103,6 +103,14 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				ages.push_back(std::move(age));
 		}
 	for(auto const& age : ages) extra_terms.push_back(age.key);
+	// National idea group names (e.g. ENG_ideas -> "English Ideas") for the country selection screen.
+	if(frontend_ui)
+		for(auto const& entry : files.list("common/ideas", ".txt")) {
+			const auto path = files.resolve(entry);
+			std::unordered_map<std::string, std::string> groups;
+			read_preview_national_ideas(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), groups);
+			for(auto const& [tag, key] : groups) extra_terms.push_back(key);
+		}
 	const auto ui_terms = frontend_ui ? read_preview_ui_terms(files, sdk, extra_terms) : std::unordered_map<std::string, std::wstring>{};
 	const auto term = [&](std::string const& key, bool government = false) {
 		auto found = ui_terms.find(key);
@@ -342,6 +350,32 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				profile.development[0] + profile.development[1] + profile.development[2], profile.city, profile.buildings, profile.modifiers);
 			profile.building_slots = slots.allowed;
 			profile.next_slot_development = slots.next_development;
+			if(owner && profile.fort_level > 0) ++catalog.countries.at(owner).forts;
+		}
+		// Selected-nation facts for the country selection screen.
+		const auto technology_path = files.resolve("common/technology.txt");
+		const auto tech_levels = read_preview_tech_start_levels(
+			mercator::eu4::script::parse(read_pdx_asset(technology_path), mercator::eu4::display_path(technology_path)));
+		std::unordered_map<std::string, std::string> idea_groups;
+		for(auto const& entry : files.list("common/ideas", ".txt")) {
+			const auto path = files.resolve(entry);
+			read_preview_national_ideas(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), idea_groups);
+		}
+		for(size_t i = 1; i < catalog.countries.size() && i < sdk.countries.size(); ++i) {
+			auto& entry = catalog.countries[i];
+			auto const& definition = sdk.countries[i];
+			entry.government = term(definition.government, true);
+			entry.religion = term(definition.religion);
+			entry.culture = term(definition.culture);
+			entry.technology_group = term(definition.technology_group);
+			entry.ruler = simple_fs::utf8_to_native(definition.ruler.name);
+			entry.heir = simple_fs::utf8_to_native(definition.heir.name);
+			entry.ruler_skills = definition.ruler.skills;
+			entry.rank = definition.rank;
+			entry.religion_icon = preview_icon_lookup(religion_icons, definition.religion, 0);
+			if(const auto level = tech_levels.find(definition.technology_group); level != tech_levels.end())
+				entry.technology_level = level->second;
+			if(const auto ideas = idea_groups.find(definition.tag); ideas != idea_groups.end()) entry.national_ideas = term(ideas->second);
 		}
 	}
 	phase("map-mode palettes");

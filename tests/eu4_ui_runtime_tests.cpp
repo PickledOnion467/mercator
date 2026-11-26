@@ -236,6 +236,13 @@ int main(int argc, char** argv) {
 					auto const& w = column.widgets[i];
 					return ui::widget_metrics{w.width, w.height, 0, i != r2};
 				});
+			const auto repeated = parse_preview_ui(mercator::eu4::script::parse(
+				"guiTypes = { windowType = { name = host listBoxType = { name = nations size = { x = 250 y = 280 } "
+				"mercator_repeat = countries containerWindowType = { name = row size = { x = 250 y = 26 } "
+				"guiButtonType = { name = pick mercator_action = country mercator_argument = row } } } } }", "repeat-ui"));
+			const auto nations = repeated.find(repeated.find(0, "host"), "nations");
+			expect(repeated.widgets[nations].repeat == "countries" && repeated.widgets[nations].kind == preview_widget_kind::list &&
+				repeated.widgets[repeated.find(nations, "pick")].argument == "row", "Repeated list template not parsed");
 			expect(column.widgets[list].flow == 3 && rows[r1 - list].bounds.top == 0 && rows[r3 - list].bounds.top == 18,
 				"Downward flow did not stack visible rows");
 			const auto shields = parse_preview_ui(mercator::eu4::script::parse(

@@ -1,6 +1,7 @@
 #pragma once
 #include "../gui/gui_bitmap_font.hpp"
 #include "../gui/gui_text_bindings.hpp"
+#include <deque>
 #include <functional>
 #include <map>
 #include <unordered_set>
@@ -186,6 +187,19 @@ class preview_world_interface {
 	RECT navigation_bounds{}, minimap_bounds{}, clock_bounds{};
 	POINT minimap_frame_extent{};
 	std::vector<RECT> campaign_surfaces, campaign_opaque;
+	// Repeated lists: data providers by list name, the row being painted, and where named widgets landed.
+	std::function<size_t(std::string_view)> repeat_count;
+	std::function<unsigned(std::string_view, size_t)> repeat_id;
+	std::function<std::wstring(std::string_view, size_t, std::string_view)> repeat_field;
+	std::optional<size_t> painting_row;
+	std::optional<unsigned> painting_row_id;
+	std::string painting_repeat;
+	std::deque<std::wstring> row_texts;
+	std::unordered_map<std::string, uint32_t> repeat_list_widgets;
+	std::unordered_map<uint32_t, RECT> painted_rects;
+	unsigned pending_reveal = 0;
+	uint32_t unscrolled_list = 0;
+	std::wstring current_date_text;
 	// Floating windows take input only where their rendered art is visible: the alpha of the last
 	// campaign frame inside their content rectangles decides it.
 	std::vector<RECT> campaign_floating;
@@ -199,7 +213,10 @@ class preview_world_interface {
 	preview_map_mode rendered_navigation_mode = preview_map_mode::count;
 	std::array<image const*, 6> map_mode_art{};
 	preview_ui_document const* campaign_layout = nullptr;
-	uint32_t campaign_root = 0;
+	uint32_t campaign_root = 0, lobby_root = 0;
+	// Authored mode: the campaign, or the country selection when the layout provides mercator_lobby.
+	bool authored() const { return campaign_country || lobby_root; }
+	uint32_t active_root() const { return campaign_country ? campaign_root : lobby_root; }
 	std::vector<authored_control> campaign_controls;
 	std::vector<std::wstring> campaign_labels, campaign_tooltips;
 	struct bitmap_font;
@@ -320,10 +337,22 @@ class preview_world_interface {
 					if(previous_face) SelectObject(out.dc, previous_face);
 					h = std::max(h, int(std::ceil(measured.bottom / pixels_per_unit)) + 2 * node.padding_y);
 				}
-				const auto scrolled = document == campaign_layout ? campaign_scroll.find(node.parent) : campaign_scroll.end();
+				const auto scrolled = document == campaign_layout && node.parent != unscrolled_list ?
+					campaign_scroll.find(node.parent) : campaign_scroll.end();
 				return ui::widget_metrics{w, h, scrolled == campaign_scroll.end() ? 0 : scrolled->second, style.visible};
 			});
+		// Lists repeated over data rows (mercator_repeat) paint their row template after the loop, once per row.
+		std::vector<uint32_t> repeat_lists;
+		for(uint32_t i = root + 1; i < subtree_end; ++i)
+			if(!widgets[i].repeat.empty()) {
+				repeat_lists.push_back(i);
+				i = widgets[i].subtree_end - 1;
+			}
+		const auto in_repeat = [&](uint32_t i) {
+			return std::ranges::any_of(repeat_lists, [&](uint32_t list) { return i > list && i < widgets[list].subtree_end; });
+		};
 		for(uint32_t i = root + 1; i < subtree_end; ++i) {
+			if(in_repeat(i)) continue;
 			auto const& node = widgets[i];
 			const auto control = find_binding(i);
 			if(control == bindings.end()) continue;
@@ -335,10 +364,12 @@ class preview_world_interface {
 			const auto style = present(*control);
 			const auto* rendered = style.replacement ? style.replacement : artwork(node.sprite);
 			const auto* backdrop = artwork(node.backdrop);
-			const auto target = control->target;
+			auto target = control->target;
+			if(painting_row_id && node.argument == "row") target.argument = *painting_row_id;
+			if(document == campaign_layout) painted_rects[i] = native_rect(visible);
 			const bool clickable = target.action != preview_ui_action::none && !tooltip_only(target);
 			const bool highlighted = clickable && (hovered == target || focused == target);
-			if(document == campaign_layout && node.kind == preview_widget_kind::list) {
+			if(document == campaign_layout && node.kind == preview_widget_kind::list && node.repeat.empty()) {
 				const auto scrolled = campaign_scroll.find(i);
 				const int scroll_pixels = scrolled == campaign_scroll.end() ? 0 : scrolled->second;
 				auto bottom = placement.bounds.bottom;
@@ -478,18 +509,61 @@ class preview_world_interface {
 				out.fill({clipped.left + 2, bar_top, clipped.right - 2, clipped.bottom}, RGB(221, 189, 121));
 			}
 			if(target.action != preview_ui_action::none && (style.enabled || tooltip_only(target)) &&
-					(rendered || backdrop || button_surface || !style.text.empty())) {
+					(rendered || backdrop || button_surface || !style.text.empty() || node.kind == preview_widget_kind::button)) {
 				RECT hit = clipped;
 				OffsetRect(&hit, offset.x, offset.y);
 				hits.push_back({logical_rect(hit), target});
 			}
+		}
+		for(const auto list : repeat_lists) {
+			const auto& placement = items[list - root];
+			const auto& list_node = widgets[list];
+			if(!placement.visible || list + 1 >= list_node.subtree_end || document != campaign_layout) continue;
+			const auto visible = intersect(placement.bounds, placement.clip);
+			if(visible.empty()) continue;
+			const size_t count = repeat_count ? repeat_count(list_node.repeat) : 0;
+			const float unit = placement.scale > 0 ? placement.scale : zoom;
+			const int row_height = std::max(1, int(std::lround(widgets[list + 1].height * unit)));
+			const int limit = std::max(0, int(count) * row_height - visible.height());
+			auto& scrolled = campaign_scroll[list];
+			if(pending_reveal && repeat_id)
+				for(size_t row = 0; row < count; ++row)
+					if(repeat_id(list_node.repeat, row) == pending_reveal) {
+						const int top = int(row) * row_height;
+						if(top < scrolled || top + row_height > scrolled + visible.height())
+							scrolled = top - (visible.height() - row_height) / 2;
+						pending_reveal = 0;
+						break;
+					}
+			scrolled = std::clamp(scrolled, 0, limit);
+			campaign_scroll_regions.push_back({visible, list, limit});
+			repeat_list_widgets[list_node.repeat] = list;
+			const size_t first = size_t(scrolled / row_height);
+			const size_t last = std::min(count, size_t((scrolled + visible.height()) / row_height + 1));
+			for(size_t row = first; row < last; ++row) {
+				painting_repeat = list_node.repeat;
+				painting_row = row;
+				painting_row_id = repeat_id ? std::optional<unsigned>(repeat_id(list_node.repeat, row)) : std::nullopt;
+				// Rows sit at their scrolled position; the row's own layout must not scroll again.
+				auto row_host = placement;
+				row_host.bounds.top = placement.bounds.top + int(row) * row_height - scrolled;
+				row_host.bounds.bottom = row_host.bounds.top + row_height;
+				row_host.clip = visible;
+				const auto previous_unscrolled = unscrolled_list;
+				unscrolled_list = list;
+				paint_widgets(out, document, list, bindings, row_host, zoom, offset, hits, present, paint_text, ink);
+				unscrolled_list = previous_unscrolled;
+			}
+			painting_row.reset();
+			painting_row_id.reset();
+			painting_repeat.clear();
 		}
 	}
 
 	void paint_clock(std::wstring_view date, bool running, unsigned speed) {
 		const auto bounds = logical_rect(clock_bounds);
 		// In the campaign the installed clock frame keeps its alpha over the map; elsewhere it sits on a panel.
-		clock_transparent = campaign_country != 0 && has_authored_clock();
+		clock_transparent = authored() && has_authored_clock();
 		canvas out(bounds.width(), bounds.height(), clock_transparent);
 		if(!out.dc || !out.bitmap || !out.previous || !out.pixels) throw std::runtime_error("Cannot allocate campaign clock surface");
 		const RECT surface{0, 0, out.width, out.height};
@@ -824,7 +898,7 @@ class preview_world_interface {
 	template<class Text>
 	void paint_campaign_panel(canvas const& out, preview_catalog const& catalog, unsigned country, uint16_t province,
 			bool terrain, bool terrain_available, bool running, Text text, COLORREF ink) {
-		if(!campaign_root) return;
+		if(!active_root()) return;
 		const auto subject = inspected_country ? inspected_country : country;
 		const auto& entry = catalog.countries.at(subject);
 		const bool management = management_page != preview_management_page::inspector;
@@ -972,6 +1046,31 @@ class preview_world_interface {
 			}
 		}
 		const std::wstring current_age_index = catalog.current_age_index ? std::to_wstring(catalog.current_age_index) : std::wstring{};
+		// Selected nation (country selection screen): history and installed definitions only.
+		const auto& nation = catalog.countries.at(country);
+		const auto count_text = [](auto v) { return v ? std::to_wstring(v) : std::wstring{}; };
+		const std::array<std::wstring, 3> nation_skills{count_text(nation.ruler_skills[0]), count_text(nation.ruler_skills[1]),
+			count_text(nation.ruler_skills[2])};
+		const std::wstring nation_rank = count_text(nation.rank), nation_religion_icon = count_text(nation.religion_icon),
+			nation_tech = count_text(nation.technology_level), nation_provinces = count_text(nation.owned),
+			nation_development = count_text(nation.total_development), nation_forts = std::to_wstring(nation.forts),
+			nation_capital = nation.capital && nation.capital < catalog.names.size() ? catalog.names[nation.capital] : std::wstring{},
+			nation_selected = country ? L"yes" : L"";
+		// The country list: owned countries in label order, with the selection marked.
+		repeat_count = [&](std::string_view list) -> size_t { return list == "countries" ? rows.size() : 0; };
+		repeat_id = [&](std::string_view list, size_t row) -> unsigned { return list == "countries" && row < rows.size() ? rows[row] : 0; };
+		repeat_field = [&catalog, country, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+			if(list != "countries" || row >= rows.size()) return {};
+			auto const& candidate = catalog.countries[rows[row]];
+			if(field == "row_name") return candidate.name;
+			if(field == "row_label") return candidate.label;
+			if(field == "row_tag") return simple_fs::utf8_to_native(candidate.tag);
+			if(field == "row_development") return std::to_wstring(candidate.total_development);
+			if(field == "row_selected") return rows[row] == country ? L"yes" : L"";
+			return {};
+		};
+		row_texts.clear();
+		painted_rects.clear();
 		// Country shields for cores and claims, and permanent province modifiers.
 		constexpr size_t shield_slots = 4;
 		static constexpr std::array<std::string_view, shield_slots> core_keys{"province_core_1", "province_core_2", "province_core_3", "province_core_4"};
@@ -1084,6 +1183,7 @@ class preview_world_interface {
 			std::pair<std::string_view, std::wstring_view>{"player_name", catalog.countries.at(country).name},
 			std::pair<std::string_view, std::wstring_view>{"current_age", catalog.current_age},
 			std::pair<std::string_view, std::wstring_view>{"current_age_index", current_age_index},
+			std::pair<std::string_view, std::wstring_view>{"current_date", current_date_text},
 			std::pair<std::string_view, std::wstring_view>{"province_id", province_id},
 			std::pair<std::string_view, std::wstring_view>{"numbered_province", numbered_province},
 			std::pair<std::string_view, std::wstring_view>{"outliner_relations", relations},
@@ -1122,6 +1222,25 @@ class preview_world_interface {
 			values.emplace_back(leader_name_keys[i], leader_names[i]);
 		}
 		values.emplace_back("outliner_relations_more", relations_more);
+		values.emplace_back("nation_selected", nation_selected);
+		values.emplace_back("nation_name", nation.name);
+		values.emplace_back("nation_rank", nation_rank);
+		values.emplace_back("nation_government", nation.government);
+		values.emplace_back("nation_religion", nation.religion);
+		values.emplace_back("nation_religion_icon", nation_religion_icon);
+		values.emplace_back("nation_culture", nation.culture);
+		values.emplace_back("nation_technology_group", nation.technology_group);
+		values.emplace_back("nation_technology", nation_tech);
+		values.emplace_back("nation_ruler", nation.ruler);
+		values.emplace_back("nation_heir", nation.heir);
+		values.emplace_back("nation_ruler_adm", nation_skills[0]);
+		values.emplace_back("nation_ruler_dip", nation_skills[1]);
+		values.emplace_back("nation_ruler_mil", nation_skills[2]);
+		values.emplace_back("nation_ideas", nation.national_ideas);
+		values.emplace_back("nation_provinces", nation_provinces);
+		values.emplace_back("nation_development", nation_development);
+		values.emplace_back("nation_forts", nation_forts);
+		values.emplace_back("nation_capital", nation_capital);
 		values.emplace_back("outliner_has_relations", realm.relations.empty() ? L"" : L"yes");
 		values.emplace_back("outliner_has_leaders", realm.leaders.empty() ? L"" : L"yes");
 		for(size_t i = 0; i < grid_slots; ++i) {
@@ -1148,6 +1267,11 @@ class preview_world_interface {
 		values.emplace_back("province_buildings_allowed", buildings_allowed);
 		values.emplace_back("province_buildings_used", buildings_used);
 		const auto bound = [&](std::string_view key) -> std::optional<std::wstring_view> {
+			// Inside a repeated list, row_* bindings come from the list's data provider.
+			if(painting_row && key.starts_with("row_") && repeat_field) {
+				row_texts.push_back(repeat_field(painting_repeat, *painting_row, key));
+				return std::wstring_view(row_texts.back());
+			}
 			const auto found = std::ranges::find_if(values, [&](auto const& member) { return member.first == key; });
 			if(found == values.end()) return std::nullopt;
 			return found->second;
@@ -1156,7 +1280,9 @@ class preview_world_interface {
 			const auto& node = campaign_layout->widgets[control.widget];
 			const auto value = std::ranges::find_if(values, [&](auto const& member) { return member.first == node.binding; });
 			auto visual = authored_presentation{};
-			visual.text = value != values.end() ? value->second : std::wstring_view(campaign_labels[control.widget - campaign_root]);
+			visual.text = value != values.end() ? value->second : std::wstring_view(campaign_labels[control.widget]);
+			if(node.binding.starts_with("row_") && painting_row)
+				if(const auto row_value = bound(node.binding)) visual.text = *row_value;
 			// Data-named sprite: hidden when the binding is empty or names no installed sprite.
 			bool sprite_bound = true;
 			if(!node.sprite_binding.empty()) {
@@ -1186,7 +1312,7 @@ class preview_world_interface {
 			// name refers to a binding that holds while its value is non-empty.
 			const auto atom = [&](std::string_view condition) -> bool {
 				if(condition.starts_with("collapsed:"))
-					return collapsed_widgets.contains(campaign_layout->find(campaign_root, condition.substr(10)));
+					return collapsed_widgets.contains(campaign_layout->find(active_root(), condition.substr(10)));
 				if(condition == "inspection_switch_available") return management || province;
 				if(condition == "country_flag_available") return !province_panel && panel_flag;
 				if(condition == "inspector_flag_available") return panel_flag;
@@ -1251,7 +1377,7 @@ class preview_world_interface {
 			return visual;
 		};
 		const preview_ui_rect surface{0, 0, out.width, out.height};
-		const auto& root = campaign_layout->widgets[campaign_root];
+		const auto& root = campaign_layout->widgets[active_root()];
 		const float zoom = float(layout_dpi) / 96.f;
 		auto host = place_widget(root, {surface, surface}, zoom,
 			root.width ? root.width : int(surface.width() / zoom), root.height ? root.height : int(surface.height() / zoom));
@@ -1263,7 +1389,7 @@ class preview_world_interface {
 			campaign_opaque.push_back(campaign_surfaces.back());
 			paint_backdrop(out, artwork(root.backdrop), native_rect(host.bounds), campaign_surfaces.back(), RGB(42, 34, 27), zoom);
 		}
-		paint_widgets(out, campaign_layout, campaign_root, campaign_controls, host, zoom, {}, targets, present, text, ink);
+		paint_widgets(out, campaign_layout, active_root(), campaign_controls, host, zoom, {}, targets, present, text, ink);
 		for(auto const& region : campaign_scroll_regions) {
 			if(!region.limit) continue;
 			const auto current = campaign_scroll.find(region.widget);
@@ -1277,7 +1403,7 @@ class preview_world_interface {
 		if(tooltip) {
 			const auto source = std::ranges::find(campaign_controls, hovered, &authored_control::target);
 			if(source != campaign_controls.end()) {
-				const auto help = expand_bindings(campaign_tooltips[source->widget - campaign_root], values);
+				const auto help = expand_bindings(campaign_tooltips[source->widget], values);
 				const auto region = std::ranges::find(targets, hovered, &ui::target_region<preview_ui_target>::token);
 				if(!help.empty() && region != targets.end()) {
 					const auto& node = campaign_layout->widgets[source->widget];
@@ -1317,8 +1443,8 @@ class preview_world_interface {
 
 	int scale(int n) const { return MulDiv(n, int(layout_dpi), 96); }
 	int surface_width() const {
-		if(!campaign_country || !uses_docked_layout()) return panel_width;
-		const auto& root = campaign_layout->widgets[campaign_root];
+		if(!authored() || !uses_docked_layout()) return panel_width;
+		const auto& root = campaign_layout->widgets[active_root()];
 		return root.width ? std::min(scale(root.width), window_width) : window_width;
 	}
 	int list_top() const { return scale(panel_height < scale(690) ? 339 : 356); }
@@ -1337,7 +1463,7 @@ class preview_world_interface {
 	}
 
 	void rasterize(preview_catalog const& catalog, unsigned country, uint16_t province, bool terrain, bool terrain_available, bool running) {
-		canvas out(surface_width(), panel_height, campaign_country != 0);
+		canvas out(surface_width(), panel_height, authored());
 		if(!out.dc || !out.bitmap || !out.previous || !out.pixels) throw std::runtime_error("Cannot allocate Mercator UI surface");
 		const COLORREF ink = RGB(235, 231, 217), accent = RGB(221, 189, 121), mute = RGB(163, 180, 187);
 		const COLORREF panel = RGB(23, 34, 43), card = RGB(33, 48, 57), line = RGB(53, 69, 76);
@@ -1376,8 +1502,9 @@ class preview_world_interface {
 			flag = path.empty() ? image{} : load_tga(catalog.asset(path));
 			flag_country = country;
 		}
-		if(campaign_country) {
-			paint_campaign_panel(out, catalog, country, province, terrain, terrain_available, running, text, RGB(245, 228, 194));
+		if(authored()) {
+			paint_campaign_panel(out, catalog, country, campaign_country ? province : 0, terrain, terrain_available, running, text,
+				RGB(245, 228, 194));
 		} else {
 		SelectObject(out.dc, title);
 		text(L"Mercator", area(14, 63), ink);
@@ -1435,7 +1562,7 @@ class preview_world_interface {
 		if(body) DeleteObject(body);
 		if(title) DeleteObject(title);
 		GdiFlush();
-		if(campaign_country) {
+		if(authored()) {
 			campaign_alpha.assign(size_t(out.width) * out.height, 0);
 			campaign_alpha_width = out.width;
 			for(auto const& rect : campaign_floating)
@@ -1444,13 +1571,13 @@ class preview_world_interface {
 						campaign_alpha[size_t(y) * out.width + x] = out.pixels[4 * (size_t(y) * out.width + x) + 3];
 		}
 		glBindTexture(GL_TEXTURE_2D, texture);
-		if(!campaign_country || uploaded_width != out.width || uploaded_height != out.height) {
+		if(!authored() || uploaded_width != out.width || uploaded_height != out.height) {
 			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, out.width, out.height, 0, GL_BGRA, GL_UNSIGNED_BYTE,
-				campaign_country ? nullptr : out.pixels);
+				authored() ? nullptr : out.pixels);
 			uploaded_width = out.width;
 			uploaded_height = out.height;
 		}
-		if(campaign_country) {
+		if(authored()) {
 			GLint old_row_length = 0;
 			glGetIntegerv(GL_UNPACK_ROW_LENGTH, &old_row_length);
 			glPixelStorei(GL_UNPACK_ROW_LENGTH, out.width);
@@ -1513,23 +1640,26 @@ public:
 		if(const auto found = catalog.interface_layouts.find("mercator_campaign"); found != catalog.interface_layouts.end()) {
 			campaign_layout = &found->second;
 			campaign_root = campaign_layout->find(0, "mercator_campaign");
+			lobby_root = campaign_layout->find(0, "mercator_lobby");
 			if(campaign_root) {
 				constexpr std::array actions{
 										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner},
 					std::pair{"map_modes", preview_ui_action::map_modes},
 					std::pair{"terrain", preview_ui_action::terrain}, std::pair{"fit", preview_ui_action::fit},
 					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back},
-					std::pair{"close", preview_ui_action::close}};
-								campaign_labels.resize(campaign_layout->widgets[campaign_root].subtree_end - campaign_root);
+					std::pair{"close", preview_ui_action::close}, std::pair{"campaign", preview_ui_action::campaign},
+					std::pair{"country", preview_ui_action::country}};
+				campaign_labels.resize(campaign_layout->widgets.size());
 				campaign_tooltips.resize(campaign_labels.size());
 				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military"};
 				static_assert(page_names.size() == management_page_labels.size());
-				for(uint32_t i = campaign_root + 1; i < campaign_layout->widgets[campaign_root].subtree_end; ++i) {
+				for(const auto authored_root : {campaign_root, lobby_root}) for(uint32_t i = authored_root + 1;
+						authored_root && i < campaign_layout->widgets[authored_root].subtree_end; ++i) {
 					const auto& node = campaign_layout->widgets[i];
 					const auto action = std::ranges::find(actions, node.action, &std::pair<char const*, preview_ui_action>::first);
 					if(node.action == "toggle") {
 						// Collapses or restores the named widget's subtree (e.g. an optional side pane).
-						campaign_controls.emplace_back(i, preview_ui_action::toggle, campaign_layout->find(campaign_root, node.argument));
+						campaign_controls.emplace_back(i, preview_ui_action::toggle, campaign_layout->find(authored_root, node.argument));
 					} else if(node.action == "open_page") {
 						const auto found_page = std::ranges::find(page_names, node.argument);
 						campaign_controls.emplace_back(i, found_page == page_names.end() ? preview_ui_action::none : preview_ui_action::management,
@@ -1540,10 +1670,10 @@ public:
 					} else {
 						campaign_controls.emplace_back(i, action == actions.end() ? preview_ui_action::none : action->second);
 					}
-					campaign_labels[i - campaign_root] = simple_fs::utf8_to_native(node.text);
+					campaign_labels[i] = simple_fs::utf8_to_native(node.text);
 					auto help = simple_fs::utf8_to_native(node.tooltip);
 					for(size_t at = help.find(L"\\n"); at != help.npos; at = help.find(L"\\n", at + 2)) help.replace(at, 2, L"\r\n");
-					campaign_tooltips[i - campaign_root] = std::move(help);
+					campaign_tooltips[i] = std::move(help);
 					if(node.font.empty() || node.font == "vic_18" || campaign_fonts.contains(node.font) ||
 							node.font.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") != node.font.npos) continue;
 					bitmap_font selected_font;
@@ -1551,6 +1681,7 @@ public:
 					if(selected_font.load(catalog, font_file, load_dds)) campaign_fonts.emplace(node.font, std::move(selected_font));
 				}
 				load_authored_image(catalog, campaign_layout->widgets[campaign_root].backdrop, load_dds);
+				if(lobby_root) load_authored_image(catalog, campaign_layout->widgets[lobby_root].backdrop, load_dds);
 				load_widget_images(catalog, *campaign_layout, campaign_controls, load_dds);
 			}
 		}
@@ -1697,7 +1828,7 @@ void main() {
 		const auto* source = id ? artwork(dashboard_layout->widgets[id].sprite) : nullptr;
 		return source && source->frames == 2 * preview_clock::max_speed;
 	}
-	bool uses_docked_layout() const { return campaign_root && campaign_layout->widgets[campaign_root].style == "dock"; }
+	bool uses_docked_layout() const { return active_root() && campaign_layout->widgets[active_root()].style == "dock"; }
 	bool has_historical_control_art() const {
 		return artwork("GFX_topbar_bg") && artwork("GFX_topbar_banner") && artwork("GFX_age_button") &&
 			artwork("GFX_provinceview_bg_new") && artwork("GFX_provinceview_foreign_bg_new") &&
@@ -1708,7 +1839,29 @@ void main() {
 	bool has_date_font() const { return installed_date_font; }
 	bool has_campaign_button() const { return !campaign_button.rgba.empty(); }
 	bool has_flag() const { return !flag.rgba.empty(); }
-	int scroll_origin() const { return first_row; }
+	int scroll_origin() const {
+		// The authored country list scrolls in pixels; the drawn list in rows.
+		if(!campaign_country && lobby_root)
+			if(const auto list = repeat_list_widgets.find("countries"); list != repeat_list_widgets.end()) {
+				const auto offset = campaign_scroll.find(list->second);
+				return offset == campaign_scroll.end() ? 0 : offset->second;
+			}
+		return first_row;
+	}
+	size_t target_count(preview_ui_action action) const {
+		return size_t(std::ranges::count_if(targets, [&](auto const& region) { return region.token.action == action; }));
+	}
+	// Centre of a named authored widget as last painted, for tests and keyboard aids.
+	std::optional<POINT> widget_point(std::string_view name) const {
+		if(!campaign_layout) return std::nullopt;
+		for(uint32_t i = 1; i < campaign_layout->widgets.size(); ++i) {
+			if(campaign_layout->widgets[i].name != name) continue;
+			const auto found = painted_rects.find(i);
+			if(found == painted_rects.end() || IsRectEmpty(&found->second)) continue;
+			return POINT{(found->second.left + found->second.right) / 2, (found->second.top + found->second.bottom) / 2};
+		}
+		return std::nullopt;
+	}
 	int width() const { return panel_width; }
 
 	void resize(int width, int height, UINT dpi) {
@@ -1746,12 +1899,12 @@ void main() {
 		targets.clear();
 	}
 	void invalidate() { dirty = true; navigation_dirty = true; clock_dirty = true; }
-	void select(unsigned country) { reveal(country); invalidate(); }
+	void select(unsigned country) { reveal(country); pending_reveal = country; invalidate(); }
 	bool covers(int x, int y) const {
 		if(!active) return false;
 		const POINT cursor{x, y};
 		if(PtInRect(&clock_bounds, cursor)) return true;
-		if(campaign_country) {
+		if(authored()) {
 			const auto inside = [&](RECT const& rect) { return PtInRect(&rect, cursor) != FALSE; };
 			const bool solid = std::ranges::any_of(campaign_surfaces, [&](RECT const& rect) {
 				return inside(rect) && std::ranges::find_if(campaign_floating, [&](RECT const& f) { return EqualRect(&f, &rect); }) ==
@@ -1760,7 +1913,7 @@ void main() {
 			const bool art = std::ranges::any_of(campaign_floating, inside) && campaign_alpha_width > 0 &&
 				size_t(y) * campaign_alpha_width + x < campaign_alpha.size() &&
 				campaign_alpha[size_t(y) * campaign_alpha_width + x] >= floating_hit_alpha;
-			return solid || art || (navigation_scale >= .5f && PtInRect(&navigation_bounds, cursor));
+			return solid || art || (campaign_country && navigation_scale >= .5f && PtInRect(&navigation_bounds, cursor));
 		}
 		return x >= 0 && y >= 0 && x < panel_width && y < panel_height;
 	}
@@ -1808,7 +1961,7 @@ void main() {
 		wheel_remainder += delta;
 		const int steps = wheel_remainder / WHEEL_DELTA;
 		wheel_remainder %= WHEEL_DELTA;
-		if(campaign_country) {
+		if(authored()) {
 			for(auto it = campaign_scroll_regions.rbegin(); it != campaign_scroll_regions.rend(); ++it) {
 				if(!it->bounds.contains(x, y) || !it->limit) continue;
 				auto& offset = campaign_scroll[it->widget];
@@ -1830,6 +1983,10 @@ void main() {
 			bool terrain, bool terrain_available, bool running, unsigned speed, preview_map_mode mode,
 			glm::vec2 camera) {
 		if(!active || !texture || panel_width < 40 || panel_height < 140) return;
+		if(current_date_text != date) {
+			current_date_text.assign(date);
+			if(!campaign_country && lobby_root) dirty = true; // only the country selection shows the date in its panel
+		}
 		if(!tooltip && hovered.action != preview_ui_action::none &&
 				std::chrono::steady_clock::now() - hover_since >= std::chrono::milliseconds(550)) {
 			tooltip = true;
@@ -1851,7 +2008,7 @@ void main() {
 		glUniform2f(panel_extent, float(surface_width()) / width, float(panel_height) / height);
 		glBindVertexArray(vao);
 		glBindTexture(GL_TEXTURE_2D, texture);
-		if(campaign_country) {
+		if(authored()) {
 			glUniform1i(panel_alpha, 1);
 			glEnable(GL_BLEND);
 			glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);

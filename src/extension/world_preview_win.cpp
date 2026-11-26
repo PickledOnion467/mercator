@@ -2492,24 +2492,32 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.draw();
 				require(view.frontend.has_flag(), "The installed English flag did not load");
 				const auto retain = view.selected;
-				click({12, 12});
+				// The country selection is either the authored lobby (mercator_lobby) or the drawn rail.
+				const auto panel_point = view.frontend.widget_point("lobby_date_background").value_or(POINT{12, 12});
+				click(panel_point);
 				require(view.country == england && view.selected == retain, "A panel click reached the map");
 				const auto zoom = state.map_state.zoom;
 				const auto scroll = view.frontend.scroll_origin();
-				POINT wheel{view.frontend.width() / 2, view.height - 80};
+				POINT wheel = view.frontend.widget_point("lobby_countries").value_or(POINT{view.frontend.width() / 2, view.height - 80});
 				ClientToScreen(view.hwnd, &wheel);
 				SendMessageW(view.hwnd, WM_MOUSEWHEEL, MAKEWPARAM(0, -WHEEL_DELTA), MAKELPARAM(wheel.x, wheel.y));
 				require(state.map_state.zoom == zoom && view.frontend.scroll_origin() != scroll, "Country list scroll reached the map");
 				const auto& historical = catalog.countries[france];
 				state.map_state.pos = historical.position;
 				const auto capital = view.screen(historical.position.x, historical.position.y);
-				require(capital.x >= view.frontend.width(), "UI covers the map test coordinate");
+				require(!view.frontend.covers(capital.x, capital.y), "UI covers the map test coordinate");
 				click(capital);
 				require(view.country == france && view.selected == historical.capital && state.map_state.zoom == zoom,
 					"Map selection did not update the UI at the original zoom");
 				view.draw();
 				const auto row = view.frontend.point({preview_ui_action::country, france});
-				require(row.has_value(), "The selected country is missing from the list");
+				if(!row) throw std::runtime_error("The selected country is missing from the list (country rows: " +
+					std::to_string(view.frontend.target_count(preview_ui_action::country)) + ", tooltips " +
+					std::to_string(view.frontend.target_count(preview_ui_action::tooltip)) + ", campaign " +
+					std::to_string(view.frontend.target_count(preview_ui_action::campaign)) + ", fit " +
+					std::to_string(view.frontend.target_count(preview_ui_action::fit)) + ", authored " +
+					std::to_string(view.frontend.widget_point("lobby_country_row_name").has_value()) + ", scroll " +
+					std::to_string(view.frontend.scroll_origin()) + ")");
 				state.map_state.pos = catalog.countries[england].position;
 				click(*row);
 				require(view.country == france && state.map_state.pos == historical.position,
@@ -2564,10 +2572,19 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.frontend.invalidate();
 				view.choose_country(france);
 				view.draw();
-				std::array<unsigned char, 4> panel_color{};
-				glReadPixels(2, view.height - 3, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, panel_color.data());
-				require(panel_color[0] == 23 && panel_color[1] == 34 && panel_color[2] == 43,
-					"The OpenGL UI panel did not reach the framebuffer");
+				{
+					// The UI surface must reach the framebuffer: a panel pixel changes when the UI is hidden.
+					const auto probe = view.frontend.widget_point("lobby_left_panel").value_or(POINT{2, view.height - 3});
+					std::array<unsigned char, 4> with_ui{}, without_ui{};
+					glReadPixels(probe.x, view.height - 1 - probe.y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, with_ui.data());
+					view.frontend.active = false;
+					view.draw();
+					glReadPixels(probe.x, view.height - 1 - probe.y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, without_ui.data());
+					view.frontend.active = true;
+					view.frontend.invalidate();
+					view.draw();
+					require(with_ui != without_ui, "The OpenGL UI panel did not reach the framebuffer");
+				}
 				auto capture = output;
 				if(!size) capture = output.parent_path() / (output.stem().wstring() + L"-" +
 					std::to_wstring(view.width) + L"x" + std::to_wstring(view.height) + L".bmp");

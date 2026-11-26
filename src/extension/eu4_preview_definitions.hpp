@@ -143,6 +143,41 @@ inline unsigned preview_current_age(std::vector<preview_age> const& ages, int ye
 	return current;
 }
 
+// Starting technology level per technology group (common/technology.txt `groups`).
+inline std::unordered_map<std::string, unsigned> read_preview_tech_start_levels(mercator::eu4::script::Document const& doc) {
+	std::unordered_map<std::string, unsigned> levels;
+	if(doc.nodes.empty()) return levels;
+	for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
+		if(!doc.nodes[top].block || doc.nodes[top].key != "groups") continue;
+		for(auto group = doc.nodes[top].first_child; group; group = doc.nodes[group].next_sibling) {
+			if(!doc.nodes[group].block) continue;
+			for(auto child = doc.nodes[group].first_child; child; child = doc.nodes[child].next_sibling)
+				if(!doc.nodes[child].block && doc.nodes[child].key == "start_level")
+					levels.insert_or_assign(doc.nodes[group].key, unsigned(preview_script_number(doc.nodes[child].value)));
+		}
+	}
+	return levels;
+}
+
+// National idea groups whose trigger names a single country tag directly (`trigger = { tag = XXX }`).
+inline void read_preview_national_ideas(mercator::eu4::script::Document const& doc, std::unordered_map<std::string, std::string>& by_tag) {
+	if(doc.nodes.empty()) return;
+	for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
+		auto const& group = doc.nodes[top];
+		if(!group.block) continue;
+		for(auto child = group.first_child; child; child = doc.nodes[child].next_sibling) {
+			if(!doc.nodes[child].block || doc.nodes[child].key != "trigger") continue;
+			std::string tag;
+			unsigned conditions = 0;
+			for(auto rule = doc.nodes[child].first_child; rule; rule = doc.nodes[rule].next_sibling) {
+				++conditions;
+				if(!doc.nodes[rule].block && doc.nodes[rule].key == "tag") tag = doc.nodes[rule].value;
+			}
+			if(conditions == 1 && !tag.empty()) by_tag.try_emplace(tag, group.key);
+		}
+	}
+}
+
 // Effective fort level: building contributions, the capital static modifier, and permanent province modifiers.
 struct preview_fort_breakdown {
 	double buildings = 0, capital = 0, modifiers = 0;

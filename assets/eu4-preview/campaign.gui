@@ -2545,4 +2545,623 @@ guiTypes = {
 			}
 		}
 	}
+	# Country selection on the installed frontend.gui lobby geometry. Nation facts come from history and
+	# installed definitions; the scenario date is fixed by the imported snapshot.
+	windowType = {
+		name = "mercator_lobby"
+		size = { x = 0 y = 0 }
+		mercator_style = "dock"
+		containerWindowType = {
+			name = "lobby_left"
+			position = { x = 0 y = 0 }
+			size = { x = 300 y = 565 }
+			mercator_style = "floating"
+			mercator_fit = "yes"
+			mercator_fit_margin = { x = 0 y = 150 }
+			iconType = {
+				name = "lobby_left_panel"
+				position = { x = 4 y = 31 }
+				spriteType = "GFX_lobby_left_bg"
+			}
+			instantTextBoxType = {
+				name = "lobby_nations_title"
+				position = { x = 32 y = 52 }
+				size = { x = 230 y = 26 }
+				font = "vic_22"
+				text = "Select a nation"
+				mercator_shadow = "yes"
+			}
+			instantTextBoxType = {
+				name = "lobby_nations_hint"
+				position = { x = 32 y = 76 }
+				size = { x = 230 y = 20 }
+				font = "vic_18"
+				text = "Click the map or choose below."
+				mercator_color = "150 140 120"
+			}
+			listBoxType = {
+				name = "lobby_countries"
+				position = { x = 16 y = 100 }
+				size = { x = 254 y = 287 }
+				mercator_repeat = "countries"
+				clipping = "yes"
+				containerWindowType = {
+					name = "lobby_country_row"
+					position = { x = 0 y = 0 }
+					size = { x = 250 y = 26 }
+					iconType = {
+						name = "lobby_country_row_selected"
+						size = { x = 250 y = 26 }
+						mercator_fill = "221 189 121 70"
+						mercator_when = "row_selected"
+					}
+					guiButtonType = {
+						name = "lobby_country_row_button"
+						size = { x = 250 y = 26 }
+						mercator_action = "country"
+						mercator_argument = "row"
+						mercator_tooltip = "{row_label}: select this nation and centre the map on its capital."
+					}
+					iconType = {
+						name = "lobby_country_row_shield"
+						position = { x = 4 y = 2 }
+						size = { x = 20 y = 22 }
+						mercator_style = "shield"
+						mercator_country_binding = "row_tag"
+					}
+					instantTextBoxType = {
+						name = "lobby_country_row_name"
+						position = { x = 30 y = 3 }
+						size = { x = 160 y = 20 }
+						font = "vic_18"
+						mercator_binding = "row_name"
+					}
+					instantTextBoxType = {
+						name = "lobby_country_row_development"
+						position = { x = 190 y = 3 }
+						size = { x = 52 y = 20 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "row_development"
+						mercator_color = "150 140 120"
+					}
+				}
+			}
+			containerWindowType = {
+				name = "lobby_date"
+				position = { x = 10 y = 401 }
+				size = { x = 280 y = 152 }
+				iconType = {
+					name = "lobby_date_background"
+					spriteType = "GFX_lobby_date_bg"
+				}
+				instantTextBoxType = {
+					name = "lobby_date_label"
+					position = { x = 6 y = 9 }
+					size = { x = 260 y = 20 }
+					font = "vic_18"
+					text = "Starting Date"
+					mercator_shadow = "yes"
+				}
+				instantTextBoxType = {
+					name = "lobby_date_value"
+					position = { x = 20 y = 57 }
+					size = { x = 240 y = 30 }
+					font = "vic_22"
+					format = "center"
+					mercator_binding = "current_date"
+					mercator_shadow = "yes"
+					mercator_tooltip = "The imported scenario's date. Other start dates need a new import."
+				}
+				guiButtonType = {
+					name = "lobby_date_arrow_0"
+					position = { x = 20 y = 109 }
+					quadTextureSprite = "GFX_arrow_left_big"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Changing the start date needs a new scenario import."
+				}
+				guiButtonType = {
+					name = "lobby_date_arrow_1"
+					position = { x = 237 y = 109 }
+					quadTextureSprite = "GFX_arrow_right_big"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Changing the start date needs a new scenario import."
+				}
+			}
+		}
+		containerWindowType = {
+			name = "lobby_controls"
+			position = { x = 0 y = -150 }
+			size = { x = 260 y = 150 }
+			orientation = "LOWER_LEFT"
+			mercator_style = "floating"
+			guiButtonType = {
+				name = "lobby_map_modes"
+				position = { x = 18 y = 46 }
+				quadTextureSprite = "button_type_4"
+				mercator_action = "map_modes"
+				buttonText = "Map modes"
+				font = "vic_18"
+				format = "center"
+				mercator_tooltip = "Choose a map mode."
+			}
+			guiButtonType = {
+				name = "lobby_fit"
+				position = { x = 18 y = 78 }
+				quadTextureSprite = "button_type_4"
+				mercator_action = "fit"
+				buttonText = "Fit world"
+				font = "vic_18"
+				format = "center"
+				mercator_tooltip = "Centre and fit the whole map."
+			}
+			guiButtonType = {
+				name = "lobby_terrain"
+				position = { x = 18 y = 110 }
+				quadTextureSprite = "button_type_4"
+				mercator_action = "terrain"
+				mercator_binding = "terrain_toggle"
+				font = "vic_18"
+				format = "center"
+				mercator_when = "terrain_available"
+				mercator_tooltip = "Switch between terrain and political map modes."
+			}
+		}
+		containerWindowType = {
+			name = "lobby_top"
+			position = { x = -235 y = 6 }
+			size = { x = 470 y = 120 }
+			orientation = "UPPER_CENTER"
+			mercator_style = "floating"
+			iconType = {
+				name = "lobby_top_banner"
+				spriteType = "GFX_lobby_top_bg"
+			}
+			instantTextBoxType = {
+				name = "lobby_year_label"
+				position = { x = 35 y = 12 }
+				size = { x = 400 y = 30 }
+				font = "vic_22"
+				format = "center"
+				mercator_binding = "current_date"
+				mercator_shadow = "yes"
+			}
+			instantTextBoxType = {
+				name = "lobby_select_label"
+				position = { x = 35 y = 92 }
+				size = { x = 400 y = 22 }
+				font = "vic_18"
+				format = "center"
+				text = "Select a nation to play"
+				mercator_shadow = "yes"
+			}
+		}
+		containerWindowType = {
+			name = "lobby_right"
+			position = { x = -272 y = 100 }
+			size = { x = 272 y = 610 }
+			orientation = "UPPER_RIGHT"
+			mercator_style = "floating"
+			mercator_fit = "yes"
+			mercator_fit_margin = { x = 0 y = 100 }
+			iconType = {
+				name = "lobby_right_panel"
+				position = { x = 6 y = 6 }
+				spriteType = "GFX_lobby_right_bg"
+			}
+			instantTextBoxType = {
+				name = "lobby_no_nation"
+				position = { x = 54 y = 150 }
+				size = { x = 180 y = 26 }
+				font = "vic_22"
+				format = "center"
+				text = "No nation selected"
+				mercator_when = "!nation_selected"
+			}
+			containerWindowType = {
+				name = "lobby_nation"
+				position = { x = 36 y = 30 }
+				size = { x = 230 y = 560 }
+				mercator_when = "nation_selected"
+				iconType = {
+					name = "lobby_nation_shield"
+					position = { x = 60 y = 32 }
+					size = { x = 80 y = 80 }
+					mercator_binding = "player_flag"
+					mercator_style = "shield"
+					mercator_tooltip = "{nation_name}"
+				}
+				iconType = {
+					name = "lobby_nation_rank"
+					position = { x = 12 y = 38 }
+					spriteType = "GFX_government_rank_strip"
+					mercator_frame_binding = "nation_rank"
+					mercator_when = "nation_rank"
+					mercator_tooltip = "Government rank {nation_rank} (country history)."
+				}
+				iconType = {
+					name = "lobby_nation_religion"
+					position = { x = 148 y = 26 }
+					size = { x = 48 y = 48 }
+					spriteType = "GFX_icon_religion"
+					mercator_style = "contain"
+					mercator_frame_binding = "nation_religion_icon"
+					mercator_when = "nation_religion_icon"
+					mercator_tooltip = "State religion: {nation_religion}"
+				}
+				instantTextBoxType = {
+					name = "lobby_nation_name"
+					position = { x = 0 y = 124 }
+					size = { x = 210 y = 28 }
+					font = "vic_22"
+					format = "center"
+					mercator_binding = "nation_name"
+					mercator_shadow = "yes"
+				}
+				instantTextBoxType = {
+					name = "lobby_nation_government"
+					position = { x = 0 y = 152 }
+					size = { x = 210 y = 20 }
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "nation_government"
+					mercator_color = "237 207 146"
+					mercator_tooltip = "Government: {nation_government}. Capital: {nation_capital}. Culture: {nation_culture}."
+				}
+				instantTextBoxType = {
+					name = "lobby_nation_ruler"
+					position = { x = 20 y = 180 }
+					size = { x = 190 y = 20 }
+					font = "vic_18"
+					mercator_binding = "nation_ruler"
+					mercator_when = "nation_ruler"
+					mercator_tooltip = "Ruler: {nation_ruler}. Heir: {nation_heir}."
+				}
+				iconType = {
+					name = "lobby_ruler_skill_icon_0"
+					position = { x = 20 y = 202 }
+					spriteType = "GFX_icon_powers_administrative"
+					mercator_when = "nation_ruler"
+					mercator_tooltip = "Administrative skill of the ruler: {nation_ruler_adm}"
+				}
+				instantTextBoxType = {
+					name = "lobby_ruler_skill_0"
+					position = { x = 46 y = 206 }
+					size = { x = 26 y = 20 }
+					font = "vic_18"
+					mercator_binding = "nation_ruler_adm"
+					mercator_color = "142 201 96"
+				}
+				iconType = {
+					name = "lobby_ruler_skill_icon_1"
+					position = { x = 79 y = 202 }
+					spriteType = "GFX_icon_powers_diplomatic"
+					mercator_when = "nation_ruler"
+					mercator_tooltip = "Diplomatic skill of the ruler: {nation_ruler_dip}"
+				}
+				instantTextBoxType = {
+					name = "lobby_ruler_skill_1"
+					position = { x = 105 y = 206 }
+					size = { x = 26 y = 20 }
+					font = "vic_18"
+					mercator_binding = "nation_ruler_dip"
+					mercator_color = "142 201 96"
+				}
+				iconType = {
+					name = "lobby_ruler_skill_icon_2"
+					position = { x = 129 y = 202 }
+					spriteType = "GFX_icon_powers_military"
+					mercator_when = "nation_ruler"
+					mercator_tooltip = "Military skill of the ruler: {nation_ruler_mil}"
+				}
+				instantTextBoxType = {
+					name = "lobby_ruler_skill_2"
+					position = { x = 155 y = 206 }
+					size = { x = 26 y = 20 }
+					font = "vic_18"
+					mercator_binding = "nation_ruler_mil"
+					mercator_color = "142 201 96"
+				}
+				iconType = {
+					name = "lobby_tech_icon_0"
+					position = { x = 20 y = 240 }
+					spriteType = "GFX_icon_powers_administrative_tech"
+					mercator_when = "nation_technology"
+					mercator_tooltip = "Administrative technology at the start: {nation_technology} ({nation_technology_group} start level)."
+				}
+				instantTextBoxType = {
+					name = "lobby_tech_0"
+					position = { x = 50 y = 244 }
+					size = { x = 26 y = 20 }
+					font = "vic_18"
+					mercator_binding = "nation_technology"
+					mercator_color = "142 201 96"
+				}
+				iconType = {
+					name = "lobby_tech_icon_1"
+					position = { x = 79 y = 240 }
+					spriteType = "GFX_icon_powers_diplomatic_tech"
+					mercator_when = "nation_technology"
+					mercator_tooltip = "Diplomatic technology at the start: {nation_technology} ({nation_technology_group} start level)."
+				}
+				instantTextBoxType = {
+					name = "lobby_tech_1"
+					position = { x = 109 y = 244 }
+					size = { x = 26 y = 20 }
+					font = "vic_18"
+					mercator_binding = "nation_technology"
+					mercator_color = "142 201 96"
+				}
+				iconType = {
+					name = "lobby_tech_icon_2"
+					position = { x = 129 y = 240 }
+					spriteType = "GFX_icon_powers_military_tech"
+					mercator_when = "nation_technology"
+					mercator_tooltip = "Military technology at the start: {nation_technology} ({nation_technology_group} start level)."
+				}
+				instantTextBoxType = {
+					name = "lobby_tech_2"
+					position = { x = 159 y = 244 }
+					size = { x = 26 y = 20 }
+					font = "vic_18"
+					mercator_binding = "nation_technology"
+					mercator_color = "142 201 96"
+				}
+				instantTextBoxType = {
+					name = "lobby_nation_ideas"
+					position = { x = 0 y = 284 }
+					size = { x = 210 y = 22 }
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "nation_ideas"
+					mercator_color = "237 207 146"
+					mercator_when = "nation_ideas"
+					mercator_tooltip = "National ideas: {nation_ideas}"
+				}
+				iconType = {
+					name = "lobby_count_icon_0"
+					position = { x = 6 y = 330 }
+					spriteType = "GFX_province_icon"
+					mercator_tooltip = "Provinces: {nation_provinces}"
+				}
+				instantTextBoxType = {
+					name = "lobby_count_0"
+					position = { x = 36 y = 336 }
+					size = { x = 44 y = 20 }
+					font = "vic_18"
+					mercator_binding = "nation_provinces"
+					mercator_color = "142 201 96"
+				}
+				iconType = {
+					name = "lobby_count_icon_1"
+					position = { x = 76 y = 330 }
+					spriteType = "GFX_development_icon"
+					mercator_tooltip = "Development: {nation_development}"
+				}
+				instantTextBoxType = {
+					name = "lobby_count_1"
+					position = { x = 106 y = 336 }
+					size = { x = 44 y = 20 }
+					font = "vic_18"
+					mercator_binding = "nation_development"
+					mercator_color = "142 201 96"
+				}
+				iconType = {
+					name = "lobby_count_icon_2"
+					position = { x = 150 y = 330 }
+					spriteType = "GFX_fort_defense_icon"
+					mercator_tooltip = "Forts: {nation_forts}"
+				}
+				instantTextBoxType = {
+					name = "lobby_count_2"
+					position = { x = 180 y = 336 }
+					size = { x = 44 y = 20 }
+					font = "vic_18"
+					mercator_binding = "nation_forts"
+					mercator_color = "142 201 96"
+				}
+				instantTextBoxType = {
+					name = "lobby_diplomacy_label"
+					position = { x = 0 y = 372 }
+					size = { x = 210 y = 22 }
+					font = "vic_18"
+					format = "center"
+					text = "Diplomacy"
+					mercator_shadow = "yes"
+					mercator_when = "outliner_has_relations"
+				}
+				containerWindowType = {
+					name = "lobby_diplomacy"
+					position = { x = 0 y = 398 }
+					size = { x = 210 y = 150 }
+					mercator_flow = "down"
+					containerWindowType = {
+						name = "lobby_relation_1"
+						size = { x = 210 y = 18 }
+						mercator_when = "outliner_relation_1_name"
+						instantTextBoxType = {
+							name = "lobby_relation_1_kind"
+							position = { x = 4 y = 0 }
+							size = { x = 90 y = 18 }
+							font = "vic_18"
+							mercator_binding = "outliner_relation_1_kind"
+							mercator_color = "237 207 146"
+						}
+						instantTextBoxType = {
+							name = "lobby_relation_1_name"
+							position = { x = 60 y = 0 }
+							size = { x = 146 y = 18 }
+							font = "vic_18"
+							format = "right"
+							mercator_binding = "outliner_relation_1_name"
+						}
+					}
+					containerWindowType = {
+						name = "lobby_relation_2"
+						size = { x = 210 y = 18 }
+						mercator_when = "outliner_relation_2_name"
+						instantTextBoxType = {
+							name = "lobby_relation_2_kind"
+							position = { x = 4 y = 0 }
+							size = { x = 90 y = 18 }
+							font = "vic_18"
+							mercator_binding = "outliner_relation_2_kind"
+							mercator_color = "237 207 146"
+						}
+						instantTextBoxType = {
+							name = "lobby_relation_2_name"
+							position = { x = 60 y = 0 }
+							size = { x = 146 y = 18 }
+							font = "vic_18"
+							format = "right"
+							mercator_binding = "outliner_relation_2_name"
+						}
+					}
+					containerWindowType = {
+						name = "lobby_relation_3"
+						size = { x = 210 y = 18 }
+						mercator_when = "outliner_relation_3_name"
+						instantTextBoxType = {
+							name = "lobby_relation_3_kind"
+							position = { x = 4 y = 0 }
+							size = { x = 90 y = 18 }
+							font = "vic_18"
+							mercator_binding = "outliner_relation_3_kind"
+							mercator_color = "237 207 146"
+						}
+						instantTextBoxType = {
+							name = "lobby_relation_3_name"
+							position = { x = 60 y = 0 }
+							size = { x = 146 y = 18 }
+							font = "vic_18"
+							format = "right"
+							mercator_binding = "outliner_relation_3_name"
+						}
+					}
+					containerWindowType = {
+						name = "lobby_relation_4"
+						size = { x = 210 y = 18 }
+						mercator_when = "outliner_relation_4_name"
+						instantTextBoxType = {
+							name = "lobby_relation_4_kind"
+							position = { x = 4 y = 0 }
+							size = { x = 90 y = 18 }
+							font = "vic_18"
+							mercator_binding = "outliner_relation_4_kind"
+							mercator_color = "237 207 146"
+						}
+						instantTextBoxType = {
+							name = "lobby_relation_4_name"
+							position = { x = 60 y = 0 }
+							size = { x = 146 y = 18 }
+							font = "vic_18"
+							format = "right"
+							mercator_binding = "outliner_relation_4_name"
+						}
+					}
+					containerWindowType = {
+						name = "lobby_relation_5"
+						size = { x = 210 y = 18 }
+						mercator_when = "outliner_relation_5_name"
+						instantTextBoxType = {
+							name = "lobby_relation_5_kind"
+							position = { x = 4 y = 0 }
+							size = { x = 90 y = 18 }
+							font = "vic_18"
+							mercator_binding = "outliner_relation_5_kind"
+							mercator_color = "237 207 146"
+						}
+						instantTextBoxType = {
+							name = "lobby_relation_5_name"
+							position = { x = 60 y = 0 }
+							size = { x = 146 y = 18 }
+							font = "vic_18"
+							format = "right"
+							mercator_binding = "outliner_relation_5_name"
+						}
+					}
+					containerWindowType = {
+						name = "lobby_relation_6"
+						size = { x = 210 y = 18 }
+						mercator_when = "outliner_relation_6_name"
+						instantTextBoxType = {
+							name = "lobby_relation_6_kind"
+							position = { x = 4 y = 0 }
+							size = { x = 90 y = 18 }
+							font = "vic_18"
+							mercator_binding = "outliner_relation_6_kind"
+							mercator_color = "237 207 146"
+						}
+						instantTextBoxType = {
+							name = "lobby_relation_6_name"
+							position = { x = 60 y = 0 }
+							size = { x = 146 y = 18 }
+							font = "vic_18"
+							format = "right"
+							mercator_binding = "outliner_relation_6_name"
+						}
+					}
+					containerWindowType = {
+						name = "lobby_relation_7"
+						size = { x = 210 y = 18 }
+						mercator_when = "outliner_relation_7_name"
+						instantTextBoxType = {
+							name = "lobby_relation_7_kind"
+							position = { x = 4 y = 0 }
+							size = { x = 90 y = 18 }
+							font = "vic_18"
+							mercator_binding = "outliner_relation_7_kind"
+							mercator_color = "237 207 146"
+						}
+						instantTextBoxType = {
+							name = "lobby_relation_7_name"
+							position = { x = 60 y = 0 }
+							size = { x = 146 y = 18 }
+							font = "vic_18"
+							format = "right"
+							mercator_binding = "outliner_relation_7_name"
+						}
+					}
+					containerWindowType = {
+						name = "lobby_relation_8"
+						size = { x = 210 y = 18 }
+						mercator_when = "outliner_relation_8_name"
+						instantTextBoxType = {
+							name = "lobby_relation_8_kind"
+							position = { x = 4 y = 0 }
+							size = { x = 90 y = 18 }
+							font = "vic_18"
+							mercator_binding = "outliner_relation_8_kind"
+							mercator_color = "237 207 146"
+						}
+						instantTextBoxType = {
+							name = "lobby_relation_8_name"
+							position = { x = 60 y = 0 }
+							size = { x = 146 y = 18 }
+							font = "vic_18"
+							format = "right"
+							mercator_binding = "outliner_relation_8_name"
+						}
+					}
+				}
+			}
+		}
+		containerWindowType = {
+			name = "lobby_play"
+			position = { x = -246 y = -92 }
+			size = { x = 232 y = 52 }
+			orientation = "LOWER_RIGHT"
+			mercator_style = "floating"
+			guiButtonType = {
+				name = "lobby_play_button"
+				quadTextureSprite = "GFX_big_button_232"
+				mercator_action = "campaign"
+				buttonText = "Play"
+				font = "vic_22"
+				format = "center"
+				mercator_enabled_when = "nation_selected"
+				mercator_tooltip = "Enter the historical campaign as {nation_name}, with the calendar paused."
+			}
+		}
+	}
 }
