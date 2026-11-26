@@ -26,7 +26,7 @@ class preview_boundaries {
 	GLint active_loc = -1, highlight_loc = -1, highlight_radius_loc = -1, map_vertical_clip_loc = -1;
 	GLint contour_offset_loc = -1;
 	GLint height_grid_loc = -1, height_sections_loc = -1, relief_amount_loc = -1, map_size_loc = -1;
-	GLint shade_river_loc = -1, river_segment_loc = -1, use_river_material_loc = -1;
+	GLint shade_river_loc = -1, river_segment_loc = -1, use_river_material_loc = -1, river_pass_loc = -1;
 
 	static bool international(unsigned a, unsigned b) { return a && b && a != b; }
 
@@ -253,6 +253,13 @@ public:
 			for(const auto kind_index : {unsigned(sea), unsigned(coast), unsigned(lake)})
 				for(auto& edge : lines[kind_index]) borders.push_back(&edge);
 			vectorize(borders);
+			// EU4 builds its river meshes as smoothed curves through the raster cells. River points are kept out of
+			// the border graph so a border and a river meeting at one half-texel point do not merge.
+			std::vector<segment*> channels;
+			channels.reserve(lines[river_small].size() + lines[river_large].size());
+			for(const auto kind_index : {unsigned(river_small), unsigned(river_large)})
+				for(auto& edge : lines[kind_index]) channels.push_back(&edge);
+			vectorize(channels, .9f, 12);
 			for(auto& batch : tiles)
 				if(batch.land.count) partition_land(batch, owners, std::span(lines[province_line]).subspan(batch.land.first));
 		}
@@ -288,15 +295,8 @@ uint owner(uint id) {
 }
 
 vec2 contour_segment_point(uvec2 point) {
-	// Border segments are vectorized on the CPU (eighth-texel units); rivers keep half-texel cell points.
-	if(!river_segment) return vec2(point) / 8.0;
-	vec2 center = vec2(point) * .5;
-	uvec2 odd = point & uvec2(1);
-	if(odd.x == odd.y || river_segment || contour_offset_strength == 0.0) return center;
-	bool horizontal = odd.y != 0u;
-	ivec2 source = ivec2(point / 2u) - (horizontal ? ivec2(1, 0) : ivec2(0, 1));
-	float offset = contour_crossing_offset(source, ivec2(map_size), horizontal);
-	return center + (horizontal ? vec2(offset, 0.0) : vec2(0.0, offset));
+	// Border and river segments are vectorized on the CPU in eighth-texel units.
+	return vec2(point) / 8.0;
 }
 
 void main() {
@@ -349,6 +349,7 @@ flat in float line_width;
 flat in vec4 line_ink;
 flat in vec2 line_map_uv;
 uniform bool shade_river;
+uniform int river_pass;
 uniform bool use_river_material;
 uniform vec2 map_vertical_clip;
 out vec4 frag_color;
@@ -356,6 +357,10 @@ void main() {
 	if(gl_FragCoord.y < map_vertical_clip.x || gl_FragCoord.y >= map_vertical_clip.y) discard;
 	float distance_to_line = length(vec2(line_pos.x - clamp(line_pos.x, 0.0, line_length), line_pos.y));
 	float coverage = 1.0 - smoothstep(max(0.0, line_width - 0.55), line_width + 0.55, distance_to_line);
+	// River pass 1 draws only fully covered pixels and marks them in the stencil; pass 2 adds the antialiased
+	// fringe outside them. Each covered pixel is blended once, so segment joints do not darken into beads.
+	if(river_pass == 1 && coverage < .999) discard;
+	if(river_pass == 2 && coverage >= .999) discard;
 	vec3 color = line_ink.rgb;
 	if(use_river_material) {
 		vec4 material = shade_river_material(line_pos, line_length, line_width);
@@ -375,6 +380,7 @@ void main() {
 		shade_river_loc = glGetUniformLocation(program, "shade_river");
 		river_segment_loc = glGetUniformLocation(program, "river_segment");
 		use_river_material_loc = glGetUniformLocation(program, "use_river_material");
+		river_pass_loc = glGetUniformLocation(program, "river_pass");
 		for(unsigned i = 0; i < preview_river_material::count; ++i)
 			glUniform1i(glGetUniformLocation(program, preview_river_material::names[i]), preview_river_material::first_unit + GLint(i));
 		glUniform1i(glGetUniformLocation(program, "river_geographic_tint"), preview_river_material::first_unit + preview_river_material::count);
@@ -421,10 +427,18 @@ void main() {
 			float vector_strength, float contour_offset, bool shore_strokes, uint16_t selected, unsigned country, glm::vec2 map_vertical_clip) {
 		if(!program) return 0;
 		unsigned submissions = 0;
-		const float thickness = std::clamp(0.84f + 0.16f * std::log2(std::max(zoom, 1.f)), .84f, 1.65f);
-		const std::array river_radii{(.32f + .021f * zoom) * thickness, (.46f + .026f * zoom) * thickness};
-		const float river_alpha = std::clamp((zoom - 1.25f) / 5.f, 0.f, 1.f) * (.45f + .22f * terrain);
-		const std::array river_ink{glm::vec4(.10f, .20f, .21f, river_alpha), glm::vec4(.11f, .25f, .27f, river_alpha)};
+		// EU4's river meshes have a world width, so the stroke scales with the map rather than the screen. In the
+		// registered live Baltic view (1.55 px/texel) small rivers (raster codes 3-5) were about 2 px wide and large
+		// ones about 3 px, grey and mostly opaque over the political colour, with no fade by zoom.
+		const std::array river_half_texels{.62f, .95f};
+		std::array<float, 2> river_radii{};
+		std::array<glm::vec4, 2> river_ink{glm::vec4(.34f, .33f, .38f, .50f), glm::vec4(.28f, .34f, .385f, .80f)};
+		for(unsigned i = 0; i < 2; ++i) {
+			const float radius = river_half_texels[i] * pose.pixels_per_texel;
+			river_radii[i] = std::max(radius, .5f);
+			// Below a pixel the stroke keeps its minimum width and fades instead, so its ink matches its true area.
+			river_ink[i].a *= std::min(radius / .5f, 1.f);
+		}
 		std::array highlight{style.ink[selected_province_border], style.ink[selected_country_border]};
 		for(auto& ink : highlight) ink.a *= vector_strength;
 		glUseProgram(program);
@@ -459,10 +473,39 @@ void main() {
 			glUniform1i(glGetUniformLocation(program, "river_perspective"), pose.perspective);
 			glUniform1f(glGetUniformLocation(program, "river_time"), visual_time);
 		}
+		const bool clip_stencil = glIsEnabled(GL_STENCIL_TEST);
+		bool river_stencil = false, rivers_marked = false;
+		if(river_lines) {
+			GLint framebuffer = 0, stencil = GL_NONE;
+			glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &framebuffer);
+			glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, framebuffer ? GL_STENCIL_ATTACHMENT : GL_STENCIL,
+				GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &stencil);
+			river_stencil = stencil != GL_NONE;
+			if(river_stencil) glEnable(GL_STENCIL_TEST);
+		}
+		// Clear the river marks and hand the stencil back as the caller set it, before any border is drawn.
+		const auto finish_rivers = [&] {
+			if(!river_stencil) return;
+			if(rivers_marked) {
+				glStencilMask(2);
+				glClearStencil(0);
+				glClear(GL_STENCIL_BUFFER_BIT);
+			}
+			if(clip_stencil) {
+				glStencilFunc(GL_EQUAL, 1, 1);
+				glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+				glStencilMask(0);
+			} else {
+				glDisable(GL_STENCIL_TEST);
+				glStencilMask(~0u);
+			}
+			river_stencil = rivers_marked = false;
+		};
 		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, indirect);
 		// The flat map is isotropic in source texels, so the same scale applies on both axes.
 		for(unsigned i = 0; i < kinds; ++i) {
 			const bool river = i < sea;
+			if(!river) finish_rivers();
 			if(river ? !river_lines : !borders || vector_strength < .01f) continue;
 			if(!shore_strokes && (i == coast || i == lake)) continue;
 			auto ink = river ? river_ink[i] : style.ink[i - sea];
@@ -474,6 +517,7 @@ void main() {
 			glUniform1f(width_loc, river ? river_radii[i] : style.radius[i - sea]);
 			glUniform4fv(color_loc, 1, &ink.x);
 			glBindVertexArray(vaos[i == nation_line ? province_line : i]);
+			const auto submit = [&] {
 			for(int copy = -1; copy <= 1; ++copy) {
 				const glm::vec2 center = (pos + glm::vec2(float(copy), 0.f)) * pose.size;
 				const auto lower = center + limits[0] - glm::vec2(1.f);
@@ -491,7 +535,24 @@ void main() {
 				glMultiDrawArraysIndirect(GL_TRIANGLE_STRIP, nullptr, GLsizei(draw_calls.size()), 0);
 				++submissions;
 			}
+			};
+			if(!river || !river_stencil) {
+				glUniform1i(river_pass_loc, 0);
+				submit();
+				continue;
+			}
+			// Stencil bit 2 marks drawn river interiors; bit 1 may hold the caller's map-edge clip.
+			glStencilFunc(GL_EQUAL, clip_stencil ? 1 : 0, clip_stencil ? 3u : 2u);
+			glStencilOp(GL_KEEP, GL_KEEP, GL_INVERT);
+			glStencilMask(2);
+			glUniform1i(river_pass_loc, 1);
+			submit();
+			glStencilMask(0);
+			glUniform1i(river_pass_loc, 2);
+			submit();
+			rivers_marked = true;
 		}
+		finish_rivers();
 		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
 		if(pose.perspective) glDepthMask(GL_TRUE);
 		glDisable(GL_BLEND);

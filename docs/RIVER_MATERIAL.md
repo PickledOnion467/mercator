@@ -24,3 +24,36 @@ Set `MERCATOR_RIVER_STUDY=1`, `MERCATOR_RIVER_MATERIAL=1` and `MERCATOR_PARITY_S
 | Rhine | 18,678 | 13,276 | 0.0851 ms | 0.0883 ms |
 
 The timed draws cover the complete 960×540 frame with models and borders hidden. Each timing averages six warmed draws. The textured figure is the median across twelve visual phases. The Radeon RX 9070 GRE run imported the scenario in 1.69 s, reached the preview in 2.24 s and recorded a 231.1 MiB process peak working set. The distance grid uses two bytes per raster cell while assembling river segments and is released after batching. With the feature disabled, all 38 default 1920×1080 parity images matched the preceding checkpoint byte for byte.
+
+## Default river strokes (live Baltic view, 2026-11-26)
+
+The default stroke renderer was compared with the registered live EU4 Baltic view (3440×1440, 1.55 px per map texel).
+There, EU4's rivers are smooth grey curves. Small rivers (raster codes 3–5) are about 2 px wide and partly translucent
+over the political colour; large rivers (codes 6–11) are about 3 px wide and nearly opaque. Mercator drew them as
+raster staircases, sized in screen pixels (0.7 px wide in this view) and faded by zoom to about 9% opacity, so they were
+effectively missing. The changes:
+
+- **Geometry.** River segments are smoothed with the same capped Taubin pass as the vectorized borders (up to 0.9 texel
+  of movement, 12 rounds), in a separate graph so river and border points never merge.
+- **Width.** Half-widths are 0.62 texel (small) and 0.95 texel (large), times the camera's pixels per texel. Below
+  half a pixel the stroke keeps that width and fades in proportion. The zoom fade is gone; EU4's river shader only fades
+  near a source.
+- **Single blend.** Each segment is a round-capped stroke, so caps overlapped at every joint and blended twice. On wide
+  rivers this showed as beads. Rivers now draw in two passes using stencil bit 2. The first pass draws fully covered
+  pixels and marks them. The second adds the antialiased fringe outside the marks. The bit is cleared, and the caller's
+  map-edge clip bit restored, before borders draw.
+- **Colour.** Small rivers use ink (0.34, 0.33, 0.38) at 50% opacity; large rivers (0.28, 0.34, 0.385) at 80%.
+
+`tools/map_parity/river_colour.py` finds, near each projected river cell, the least saturated pixel and reports the median
+by raster code. The figures are median RGB with saturation (max − min) in brackets, measured after scene grading.
+
+| Raster code | EU4 | Before | After |
+| --- | --- | --- | --- |
+| 3 (n = 3700) | (88, 71, 72) [14] | not visible | (87, 74, 73) [17] |
+| 4 (n = 1268) | (85, 74, 75) [10] | not visible | (87, 75, 76) [14] |
+| 6 (n = 280) | (79, 80, 79) [10] | not visible | (78, 78, 78) [1] |
+
+Open: EU4 tapers rivers at their sources and mouths and varies width per raster code (Mercator keeps two widths). Up
+close, EU4 draws the textured channel; the opt-in material above is too dark in this view (about 54 against EU4's 80),
+so close-range rivers stay flat grey bands by default. Code 9 and above could not be measured, because the registration
+error far from the landmarks is larger than the river.
