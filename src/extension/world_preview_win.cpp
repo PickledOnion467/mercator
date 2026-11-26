@@ -2741,6 +2741,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						require(profiles[other.capital].fort_level == 3 && profiles[other.capital].fort_buildings == 2 &&
 							profiles[other.capital].fort_capital == 1 && profiles[other.capital].garrison == 3000,
 							"London's fort level must derive from its castle (2) and capital status (1)");
+						// London as its owner sees it, to compare with the installed game played as England.
+						view.frontend.enter_campaign(england);
+						view.selected = other.capital;
+						state.map_state.set_selected_province(province::from_map_id(other.capital));
+						view.frontend.show_province();
+						view.update_label();
+						view.draw();
+						require(view.frontend.province_open() && view.frontend.playing_country() == england,
+							"The owner's province view did not open");
+						view.capture(capture.parent_path() / (capture.stem().wstring() + L"-province-london-owned.bmp"));
+						view.frontend.enter_campaign(france);
 						view.selected = other.capital;
 						state.map_state.set_selected_province(province::from_map_id(other.capital));
 						view.frontend.show_province();

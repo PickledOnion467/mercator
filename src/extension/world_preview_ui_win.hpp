@@ -831,6 +831,8 @@ class preview_world_interface {
 			fallback_name = L"Province " + province_id;
 			title_value = fallback_name;
 		}
+		// The playing country owns the campaign; the inspected country may differ (owner inspection).
+		const unsigned player = campaign_country ? campaign_country : country;
 		const auto label = [&](uint32_t id) -> std::wstring const& { return catalog.province_labels.at(id); };
 		const auto* landscape = profile.terrain_key ?
 			artwork("GFX_combat_terrain_" + simple_fs::native_to_utf8(label(profile.terrain_key))) : nullptr;
@@ -876,7 +878,10 @@ class preview_world_interface {
 			"province_slot_2_requires", "province_slot_3_requires", "province_slot_4_requires", "province_slot_5_requires",
 			"province_slot_6_requires", "province_slot_7_requires", "province_slot_8_requires", "province_slot_9_requires",
 			"province_slot_10_requires"};
-		std::array<std::wstring, grid_slots> slot_sprites, slot_names, slot_requirements;
+		static constexpr std::array<std::string_view, grid_slots> slot_built_keys{"province_slot_1_built", "province_slot_2_built",
+			"province_slot_3_built", "province_slot_4_built", "province_slot_5_built", "province_slot_6_built",
+			"province_slot_7_built", "province_slot_8_built", "province_slot_9_built", "province_slot_10_built"};
+		std::array<std::wstring, grid_slots> slot_sprites, slot_names, slot_requirements, slot_built;
 		std::wstring fort_sprite, trade_center_sprite, trade_center_level, trade_center_name;
 		if(province_land) {
 			size_t slot = 0;
@@ -885,6 +890,7 @@ class preview_world_interface {
 				if(key.starts_with("fort_")) fort_sprite = simple_fs::utf8_to_native("GFX_" + key);
 				if(slot < grid_slots) {
 					slot_sprites[slot] = simple_fs::utf8_to_native("GFX_" + key);
+					slot_built[slot] = L"built";
 					slot_names[slot++] = i < profile.building_names.size() ? label(profile.building_names[i]) : std::wstring{};
 				}
 			}
@@ -1048,6 +1054,7 @@ class preview_world_interface {
 			values.emplace_back(slot_sprite_keys[i], slot_sprites[i]);
 			values.emplace_back(slot_name_keys[i], slot_names[i]);
 			values.emplace_back(slot_requirement_keys[i], slot_requirements[i]);
+			values.emplace_back(slot_built_keys[i], slot_built[i]);
 		}
 		for(size_t i = 0; i < shield_slots; ++i) {
 			values.emplace_back(core_keys[i], core_tags[i]);
@@ -1097,7 +1104,7 @@ class preview_world_interface {
 			};
 			if(node.binding == "province_religion_icon") visual.frame = atlas_frame(province_land ? profile.religion_icon : 0u);
 			if(node.binding == "province_goods_icon") visual.frame = atlas_frame(province_land ? profile.goods_icon : 0u);
-			if(node.binding == "province_window_art" && owner && owner != country)
+			if(node.binding == "province_window_art" && owner && owner != player)
 				visual.replacement = artwork("GFX_provinceview_foreign_bg_new");
 			visual.selected = control.target.action == preview_ui_action::management &&
 				control.target.argument == unsigned(management_page);
@@ -1121,11 +1128,12 @@ class preview_world_interface {
 				if(condition == "province_nonland") return province_panel && !province_land;
 				if(condition == "province_landscape_available") return landscape;
 				if(condition == "province_capital") return province_capital;
+				if(condition == "province_main_trade_port") return province_capital && profile.coastal;
 				if(condition == "province_fort") return province_land && profile.fort_level > 0;
 				if(condition == "province_occupied") return occupied;
 				if(condition == "province_unowned") return province_land && !owner;
-				if(condition == "province_owned_by_player") return province_land && owner && owner == country;
-				if(condition == "province_foreign") return province_land && owner && owner != country;
+				if(condition == "province_owned_by_player") return province_land && owner && owner == player;
+				if(condition == "province_foreign") return province_land && owner && owner != player;
 				if(condition == "province_cores_available") return province_land && profile.cores;
 				if(condition == "province_claims_available") return province_land && profile.claims;
 				if(condition == "province_religion_icon_available") return atlas_frame(province_land ? profile.religion_icon : 0u).has_value();

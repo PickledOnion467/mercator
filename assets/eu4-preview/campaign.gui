@@ -286,7 +286,7 @@ guiTypes = {
 		# systems Mercator does not simulate are drawn dimmed (simulation_available) and explain themselves.
 		containerWindowType = {
 			name = "province_window"
-			position = { x = 0 y = -730 }
+			position = { x = 0 y = -713 }
 			size = { x = 830 y = 730 }
 			orientation = "LOWER_LEFT"
 			mercator_style = "floating"
@@ -336,6 +336,13 @@ guiTypes = {
 				spriteType = "GFX_have_capital"
 				mercator_when = "province_capital"
 				mercator_tooltip = "{province_capital}"
+			}
+			iconType = {
+				name = "trade_port_marker"
+				position = { x = 40 y = 51 }
+				spriteType = "GFX_have_trade_port"
+				mercator_when = "province_main_trade_port"
+				mercator_tooltip = "Main trade port: a coastal capital is the main trade port unless another port is chosen."
 			}
 			iconType = {
 				name = "parliament_marker"
@@ -644,7 +651,7 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "unrest_label"
-				position = { x = 22 y = 361 }
+				position = { x = 22 y = 355 }
 				size = { x = 60 y = 20 }
 				font = "vic_18"
 				format = "center"
@@ -653,7 +660,7 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "unrest_value"
-				position = { x = 22 y = 378 }
+				position = { x = 22 y = 372 }
 				size = { x = 60 y = 20 }
 				font = "vic_18"
 				format = "center"
@@ -683,7 +690,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "decrease_autonomy"
-				position = { x = 42 y = 409 }
+				position = { x = 35 y = 406 }
 				quadTextureSprite = "GFX_dec_autonomy_button"
 				mercator_when = "province_owned_by_player"
 				mercator_enabled_when = "simulation_available"
@@ -691,7 +698,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "increase_autonomy"
-				position = { x = 82 y = 409 }
+				position = { x = 76 y = 406 }
 				quadTextureSprite = "GFX_inc_autonomy_button"
 				mercator_when = "province_owned_by_player"
 				mercator_enabled_when = "simulation_available"
@@ -863,7 +870,7 @@ guiTypes = {
 			containerWindowType = {
 				name = "modifiers_box"
 				position = { x = 180 y = 452 }
-				size = { x = 250 y = 30 }
+				size = { x = 240 y = 30 }
 				mercator_flow = "right"
 				mercator_flow_spacing = 3
 				mercator_when = "province_land"
@@ -923,7 +930,7 @@ guiTypes = {
 			}
 			iconType = {
 				name = "queue_land_icon"
-				position = { x = 311 y = 276 }
+				position = { x = 303 y = 276 }
 				spriteType = "GFX_icon_land"
 				mercator_when = "province_owned_by_player"
 				mercator_tooltip = "Regiments in recruitment: recruitment is not simulated."
@@ -957,7 +964,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "recruit_army"
-				position = { x = 316 y = 367 }
+				position = { x = 309 y = 363 }
 				quadTextureSprite = "GFX_build_army"
 				mercator_when = "province_owned_by_player"
 				mercator_enabled_when = "simulation_available"
@@ -965,7 +972,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "build_navy"
-				position = { x = 371 y = 367 }
+				position = { x = 364 y = 363 }
 				quadTextureSprite = "GFX_build_navy"
 				mercator_when = "province_owned_by_player"
 				mercator_enabled_when = "simulation_available"
@@ -973,7 +980,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "hire_mercenaries"
-				position = { x = 426 y = 367 }
+				position = { x = 419 y = 363 }
 				quadTextureSprite = "GFX_build_merc"
 				mercator_when = "province_owned_by_player"
 				mercator_enabled_when = "simulation_available"
@@ -1126,7 +1133,7 @@ guiTypes = {
 			}
 			iconType = {
 				name = "warscore_icon"
-				position = { x = 190 y = 512 }
+				position = { x = 190 y = 529 }
 				spriteType = "GFX_ticking_war_score_icon"
 				mercator_when = "province_land"
 				mercator_enabled_when = "simulation_available"
@@ -1209,7 +1216,7 @@ guiTypes = {
 			}
 			iconType = {
 				name = "defensiveness_icon"
-				position = { x = 340 y = 528 }
+				position = { x = 334 y = 527 }
 				spriteType = "GFX_fort_defense_icon"
 				mercator_when = "province_fort"
 				mercator_enabled_when = "simulation_available"
@@ -1392,6 +1399,14 @@ guiTypes = {
 					mercator_when = "province_slot_1"
 					mercator_tooltip = "{province_slot_1_name}"
 				}
+				guiButtonType = {
+					name = "building_slot_1_demolish"
+					position = { x = 49 y = 55 }
+					quadTextureSprite = "GFX_building_destroy"
+					mercator_when = "province_slot_1_built&province_owned_by_player"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Demolish building: not simulated."
+				}
 				instantTextBoxType = {
 					name = "building_slot_1_requires"
 					position = { x = 53 y = 57 }
@@ -1409,6 +1424,14 @@ guiTypes = {
 					mercator_sprite_binding = "province_slot_2"
 					mercator_when = "province_slot_2"
 					mercator_tooltip = "{province_slot_2_name}"
+				}
+				guiButtonType = {
+					name = "building_slot_2_demolish"
+					position = { x = 113 y = 55 }
+					quadTextureSprite = "GFX_building_destroy"
+					mercator_when = "province_slot_2_built&province_owned_by_player"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Demolish building: not simulated."
 				}
 				instantTextBoxType = {
 					name = "building_slot_2_requires"
@@ -1428,6 +1451,14 @@ guiTypes = {
 					mercator_when = "province_slot_3"
 					mercator_tooltip = "{province_slot_3_name}"
 				}
+				guiButtonType = {
+					name = "building_slot_3_demolish"
+					position = { x = 177 y = 55 }
+					quadTextureSprite = "GFX_building_destroy"
+					mercator_when = "province_slot_3_built&province_owned_by_player"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Demolish building: not simulated."
+				}
 				instantTextBoxType = {
 					name = "building_slot_3_requires"
 					position = { x = 181 y = 57 }
@@ -1445,6 +1476,14 @@ guiTypes = {
 					mercator_sprite_binding = "province_slot_4"
 					mercator_when = "province_slot_4"
 					mercator_tooltip = "{province_slot_4_name}"
+				}
+				guiButtonType = {
+					name = "building_slot_4_demolish"
+					position = { x = 241 y = 55 }
+					quadTextureSprite = "GFX_building_destroy"
+					mercator_when = "province_slot_4_built&province_owned_by_player"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Demolish building: not simulated."
 				}
 				instantTextBoxType = {
 					name = "building_slot_4_requires"
@@ -1464,6 +1503,14 @@ guiTypes = {
 					mercator_when = "province_slot_5"
 					mercator_tooltip = "{province_slot_5_name}"
 				}
+				guiButtonType = {
+					name = "building_slot_5_demolish"
+					position = { x = 49 y = 120 }
+					quadTextureSprite = "GFX_building_destroy"
+					mercator_when = "province_slot_5_built&province_owned_by_player"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Demolish building: not simulated."
+				}
 				instantTextBoxType = {
 					name = "building_slot_5_requires"
 					position = { x = 53 y = 122 }
@@ -1481,6 +1528,14 @@ guiTypes = {
 					mercator_sprite_binding = "province_slot_6"
 					mercator_when = "province_slot_6"
 					mercator_tooltip = "{province_slot_6_name}"
+				}
+				guiButtonType = {
+					name = "building_slot_6_demolish"
+					position = { x = 113 y = 120 }
+					quadTextureSprite = "GFX_building_destroy"
+					mercator_when = "province_slot_6_built&province_owned_by_player"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Demolish building: not simulated."
 				}
 				instantTextBoxType = {
 					name = "building_slot_6_requires"
@@ -1500,6 +1555,14 @@ guiTypes = {
 					mercator_when = "province_slot_7"
 					mercator_tooltip = "{province_slot_7_name}"
 				}
+				guiButtonType = {
+					name = "building_slot_7_demolish"
+					position = { x = 177 y = 120 }
+					quadTextureSprite = "GFX_building_destroy"
+					mercator_when = "province_slot_7_built&province_owned_by_player"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Demolish building: not simulated."
+				}
 				instantTextBoxType = {
 					name = "building_slot_7_requires"
 					position = { x = 181 y = 122 }
@@ -1517,6 +1580,14 @@ guiTypes = {
 					mercator_sprite_binding = "province_slot_8"
 					mercator_when = "province_slot_8"
 					mercator_tooltip = "{province_slot_8_name}"
+				}
+				guiButtonType = {
+					name = "building_slot_8_demolish"
+					position = { x = 241 y = 120 }
+					quadTextureSprite = "GFX_building_destroy"
+					mercator_when = "province_slot_8_built&province_owned_by_player"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Demolish building: not simulated."
 				}
 				instantTextBoxType = {
 					name = "building_slot_8_requires"
@@ -1536,6 +1607,14 @@ guiTypes = {
 					mercator_when = "province_slot_9"
 					mercator_tooltip = "{province_slot_9_name}"
 				}
+				guiButtonType = {
+					name = "building_slot_9_demolish"
+					position = { x = 49 y = 185 }
+					quadTextureSprite = "GFX_building_destroy"
+					mercator_when = "province_slot_9_built&province_owned_by_player"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Demolish building: not simulated."
+				}
 				instantTextBoxType = {
 					name = "building_slot_9_requires"
 					position = { x = 53 y = 187 }
@@ -1553,6 +1632,14 @@ guiTypes = {
 					mercator_sprite_binding = "province_slot_10"
 					mercator_when = "province_slot_10"
 					mercator_tooltip = "{province_slot_10_name}"
+				}
+				guiButtonType = {
+					name = "building_slot_10_demolish"
+					position = { x = 113 y = 185 }
+					quadTextureSprite = "GFX_building_destroy"
+					mercator_when = "province_slot_10_built&province_owned_by_player"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Demolish building: not simulated."
 				}
 				instantTextBoxType = {
 					name = "building_slot_10_requires"

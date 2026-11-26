@@ -5,11 +5,14 @@ Mercator's external layout (`assets/eu4-preview/campaign.gui`, window `province_
 
 ## How elements were verified
 
-The reference for this pass was observed **in the background only**, at the user's request:
+The reference was observed **in the background only**, at the user's request:
 
-- Off-screen captures of the running EU4 windows with Win32 `PrintWindow` work, but neither running
-  instance had a campaign loaded (one was at the main menu, one on a loading screen), so no live
-  province, tooltip or button state could be inspected. Nothing was clicked or typed in EU4.
+- Off-screen captures of the running EU4 window with Win32 `PrintWindow` (PW_RENDERFULLCONTENT).
+  With the user's 1444 England campaign loaded and London selected, the owner's province view was
+  captured at native 3440x1440 and compared with Mercator's owner view of London pixel for pixel
+  (`build-engine/ui-review/eu4-vs-mercator-london-owned.png`).
+- Tooltips could not be read: EU4 tracks the real cursor, and a posted `WM_MOUSEMOVE` raised no
+  tooltip, so no further input was sent. Nothing was clicked or typed in EU4.
 - Element identity, sprites and positions come from the installed `provinceview.gui`/`.gfx`; names
   and tooltip wording from installed `localisation/*_l_english.yml` (`HEADER_MILITARY`,
   `CONSTRUCTION_QUEUE`, `FORT_LEVEL`, `LAND_FORCELIMIT`, `BUILD_COST`, `BUILD_TIME`, `CLAIMS`, ...);
@@ -37,7 +40,7 @@ The reference for this pass was observed **in the background only**, at the user
 | Province / area tabs | `GFX_province_tab_button` | `province_tab`, `area_tab` | province name, area | Historical, Verified |
 | Banner | `GFX_provinceview_bg_new` / `_foreign_bg_new` | `province_chrome` | owner = player selects own art | Verified |
 | Capital marker | `GFX_have_capital` | `capital_marker` | country capital | Historical, Verified |
-| Main trade port marker | `GFX_have_trade_port` | none | main trade port is a country setting not in history | Simulation (not shown) |
+| Main trade port marker | `GFX_have_trade_port` | `trade_port_marker` | shown for a coastal capital (observed for London; a player-chosen port is not simulated) | Derived (inferred from the live view) |
 | Parliament seat | `GFX_have_parliament_icon` | `parliament_marker` | `seat_in_parliament` | Historical, Verified |
 | Province, capital city name | `provincename`, `capitalname` | `province_title`, `province_capital_name` | `capital = "..."` | Historical, Verified |
 | Area, region | `area_name`, `region_name` | `province_area_title`, `province_region_title` | geography | Historical, Verified |
@@ -121,7 +124,8 @@ The reference for this pass was observed **in the background only**, at the user
 | Occupied slot | building art (`GFX_<key>`) | `building_slot_N` | history buildings | Historical, Verified |
 | Free slot | `GFX_building_default` | `building_slot_N` | slots - buildings | Derived, Verified (London) |
 | Locked slot + required development | `GFX_locked_building_slot`, `required_development` | `building_slot_N`, `building_slot_N_requires` | next development threshold of `development.allowed_num_of_buildings` | Derived, Verified (London: 30) |
-| Under construction, demolish, can-build overlays | `building_progress`, `building_destroy`, `building_canbuild` | none | | Simulation |
+| Demolish marker (owner) | `GFX_building_destroy` | `building_slot_N_demolish` (dimmed) | built slot in the player's province | Graphical, Verified position |
+| Under construction, can-build overlays | `building_progress`, `building_canbuild` | none | | Simulation |
 | Centre of trade | `GFX_center_of_trade_{coastal,inland}_N` | `center_of_trade` | history `center_of_trade`, coastal from map | Historical, Verified |
 
 Building slots = engine base 1 + `city` (2) + floor(development x 0.1) + building and permanent
