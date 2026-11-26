@@ -2294,8 +2294,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			view.use_water_refraction = refraction_setting[0] == L'1' || view.refraction.source_shading;
 		}
 		wchar_t river_setting[2]{};
-		view.use_river_material = eu4 && !modded && GetEnvironmentVariableW(L"MERCATOR_RIVER_MATERIAL", river_setting, 2) == 1 &&
-			river_setting[0] == L'1';
+		const bool river_configured = GetEnvironmentVariableW(L"MERCATOR_RIVER_MATERIAL", river_setting, 2) == 1;
+		view.use_river_material = eu4 && !modded && (river_configured ? river_setting[0] == L'1' : true);
+		wchar_t river_gain[16]{};
+		if(const auto length = GetEnvironmentVariableW(L"MERCATOR_RIVER_GAIN", river_gain, 16); length > 0 && length < 16)
+			view.boundaries.river_material.gain = std::clamp(float(_wtof(river_gain)), .1f, 4.f);
 		view.seamless_water_reflections = modded;
 		view.overview_sea_borders = eu4 && !modded;
 		wchar_t atlas_lod[2]{};

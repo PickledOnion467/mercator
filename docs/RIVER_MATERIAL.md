@@ -1,6 +1,9 @@
-# Experimental vanilla river material
+# Vanilla river material
 
-Set `MERCATOR_RIVER_MATERIAL=1` when launching the vanilla EU4 world preview to use the installed river materials. The renderer falls back to its river strokes when the settings or required assets are unavailable. The province raster, hit testing, border geometry and underlying world state share their existing paths.
+The vanilla EU4 world preview draws rivers with the installed river materials by default. Set
+`MERCATOR_RIVER_MATERIAL=0` to use the flat river strokes instead. The renderer also falls back to the strokes when
+the settings or required assets are unavailable. The province raster, hit testing, border geometry and underlying world
+state share their existing paths.
 
 ## Material and coordinates
 
@@ -53,7 +56,42 @@ by raster code. The figures are median RGB with saturation (max − min) in brac
 | 4 (n = 1268) | (85, 74, 75) [10] | not visible | (87, 75, 76) [14] |
 | 6 (n = 280) | (79, 80, 79) [10] | not visible | (78, 78, 78) [1] |
 
-Open: EU4 tapers rivers at their sources and mouths and varies width per raster code (Mercator keeps two widths). Up
-close, EU4 draws the textured channel; the opt-in material above is too dark in this view (about 54 against EU4's 80),
-so close-range rivers stay flat grey bands by default. Code 9 and above could not be measured, because the registration
-error far from the landmarks is larger than the river.
+Open: EU4 tapers rivers at their sources and mouths and varies width per raster code (Mercator keeps two widths).
+Code 9 and above could not be measured, because the registration error far from the landmarks is larger than the river.
+
+## Material by default (2026-11-26)
+
+The textured material is now the default. Several fixes make it match the live view and hold together up close.
+
+- **Opacity.** The material had also been multiplied by the flat stroke's opacity. It now uses only its riverbed alpha,
+  plus the sub-pixel fade.
+- **Brightness.** Decoded at mip 0, the installed textures give a riverbed core of about (50, 43, 27) and a surface core
+  of about (65, 97, 128) at alpha 0.75. Run through EU4's `river.shader` formula (overlay with the autumn colour map,
+  lerp by 0.8 × surface alpha, `CalculateLighting` with ambient 0.2 and intensity 1.2), they predict a river darker
+  than the live frame shows. Mercator's port gave the same darker result: luma about 57 against EU4's 80. The cause is
+  unidentified. The lighting constants, overlay blend, normal-map channels and texture colour space all match EU4's
+  code. EU4 draws rivers with one shader at every zoom, so one gain of 1.4, calibrated in this view, is applied at
+  every zoom (`MERCATOR_RIVER_GAIN` overrides it for studies).
+- **Continuity up close.** Each segment shaded its own overlap past its ends, so joints showed as blocks. Four changes
+  fix this:
+  - The coordinate along the river is the arc length of the smoothed curve, from a shortest-path pass seeded at the
+    traced sources, instead of raster step counts.
+  - Each point carries the mean flow direction of its segments, interpolated along every segment.
+  - Segments end nearly square, overlapping by 0.3 width plus half a pixel, so the stencil pass draws each pixel from
+    one segment.
+  - Coordinates in that overlap extrapolate instead of clamping.
+
+  Sources, mouths and confluences keep round ends; they are marked by a half-length tangent.
+
+| Raster code | EU4 | Material, before | Material, after | Stroke fallback |
+| --- | --- | --- | --- | --- |
+| 3 | (88, 71, 72) [14] | (55, 52, 50) [4] | (77, 74, 71) [4] | (87, 74, 74) [17] |
+| 4 | (85, 74, 75) [10] | (57, 55, 53) [3] | (79, 76, 75) [4] | (87, 75, 77) [14] |
+| 6 | (79, 80, 79) [10] | (57, 57, 56) [2] | (81, 80, 79) [2] | (78, 78, 78) [1] |
+
+Small rivers are slightly less translucent with the material than in EU4 (saturation 4 against 10–14), because the
+material gives both widths the same texture alpha.
+
+No close-range EU4 reference was captured, so the close-up look is EU4's textures and shader formula with the
+mid-zoom gain, checked only for continuity. A tributary's round end still shows a soft edge where it overlaps the main
+channel.

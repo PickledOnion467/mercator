@@ -59,6 +59,10 @@ struct preview_river_material {
 	static constexpr std::array names{"river_bottom", "river_surface", "river_bottom_normal", "river_surface_normal"};
 	std::array<GLuint, count> textures{};
 	bool visible = true;
+	// In the registered live Baltic view EU4's textured rivers were about 1.4x brighter than its river shader
+	// predicts from the installed textures and lighting constants. The cause is unidentified; one gain is used at
+	// every zoom because EU4 draws rivers with one shader. MERCATOR_RIVER_GAIN overrides it for studies.
+	float gain = 1.4f;
 
 	bool ready() const {
 		return std::all_of(textures.begin(), textures.end(), [](GLuint id) { return id != 0; });
@@ -76,6 +80,7 @@ uniform sampler2D river_geographic_tint;
 uniform sampler2D river_geographic_tint_second;
 uniform float river_tint_mix;
 uniform float river_time;
+uniform float river_gain;
 uniform vec3 river_look;
 uniform vec3 river_eye;
 uniform bool river_perspective;
@@ -84,6 +89,7 @@ uniform vec2 map_size;
 flat in vec4 river_endpoints;
 flat in vec2 river_distance;
 flat in float river_height;
+flat in vec4 river_flow_tangents;
 
 vec3 river_normal(vec3 encoded) {
 	vec3 normal = 2.0 * encoded - 1.0;
@@ -91,12 +97,18 @@ vec3 river_normal(vec3 encoded) {
 }
 
 vec4 shade_river_material(vec2 line_pos, float line_length, float line_width) {
-	float along = clamp(line_pos.x / max(line_length, .001), 0.0, 1.0);
-	vec2 map_point = mix(river_endpoints.xy, river_endpoints.zw, along);
+	// Past a segment's end (where it overlaps the next) the coordinates extrapolate rather than clamp, so the
+	// texture continues instead of smearing into a streak at every joint.
+	float reach = line_pos.x / max(line_length, .001);
+	float along = clamp(reach, 0.0, 1.0);
+	vec2 map_point = mix(river_endpoints.xy, river_endpoints.zw, reach);
 	float flow_sign = river_distance.y >= river_distance.x ? 1.0 : -1.0;
-	vec2 direction = flow_sign * normalize(river_endpoints.zw - river_endpoints.xy) * vec2(1.0, -1.0);
+	vec2 direction = flow_sign * normalize(river_endpoints.zw - river_endpoints.xy);
+	vec2 blended = mix(river_flow_tangents.xy, river_flow_tangents.zw, along);
+	if(dot(blended, blended) > .01) direction = normalize(blended);
+	direction *= vec2(1.0, -1.0);
 	float across = clamp(.5 - flow_sign * line_pos.y / (2.0 * max(line_width, .1)), 0.0, 1.0);
-	vec2 bed_uv = vec2(.05 * mix(river_distance.x, river_distance.y, along), across);
+	vec2 bed_uv = vec2(.05 * mix(river_distance.x, river_distance.y, reach), across);
 	float travel = -.05 * river_time;
 	vec4 surface = texture(river_surface, bed_uv + vec2(travel, 0.0));
 	vec3 ripple_a = river_normal(texture(river_surface_normal, bed_uv + vec2(travel, .2 * river_time)).rgb);
@@ -117,7 +129,7 @@ vec4 shade_river_material(vec2 line_pos, float line_length, float line_width) {
 		texture(river_geographic_tint_second, map_uv).rgb, river_tint_mix);
 	bed += .5 * scene_overlay_delta(bed, tint);
 	vec3 bed_normal = river_axes * river_normal(texture(river_bottom_normal, bed_uv).rgb);
-	vec3 color = mix(bed, surface.rgb, .8 * surface.a) * scene_diffuse(bed_normal, object_light);
+	vec3 color = river_gain * mix(bed, surface.rgb, .8 * surface.a) * scene_diffuse(bed_normal, object_light);
 	vec3 point = camera_to_lighting_axes(vec3(map_point - map_center, river_height));
 	vec3 eye = river_perspective ? normalize(river_eye - point) : -river_look;
 	float glint = .25 * scene_highlight(ripple, eye, 70.0) * surface.a * (1.0 - abs(2.0 * across - 1.0));

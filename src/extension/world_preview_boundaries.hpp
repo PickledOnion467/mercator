@@ -1,5 +1,7 @@
 #pragma once
 
+#include <queue>
+#include <unordered_map>
 #include "world_preview_rivers.hpp"
 
 namespace extension {
@@ -21,6 +23,9 @@ class preview_boundaries {
 	std::vector<segment> land_segments, tile_upload;
 	std::vector<unsigned> province_tile_offsets, province_tiles;
 	std::array<GLuint, kinds> vaos{}, vbos{};
+	// Per river segment, the smoothed flow direction at each end (signed bytes: a.x, a.y, b.x, b.y).
+	using river_tangent = std::array<int8_t, 4>;
+	std::array<GLuint, 2> river_tangent_vbos{};
 	GLuint program = 0, indirect = 0;
 	GLint transform_loc = -1, viewport_loc = -1, color_loc = -1, width_loc = -1;
 	GLint active_loc = -1, highlight_loc = -1, highlight_radius_loc = -1, map_vertical_clip_loc = -1;
@@ -142,6 +147,7 @@ public:
 		glDeleteProgram(program);
 		glDeleteBuffers(1, &indirect);
 		glDeleteBuffers(GLsizei(vbos.size()), vbos.data());
+		glDeleteBuffers(GLsizei(river_tangent_vbos.size()), river_tangent_vbos.data());
 		glDeleteVertexArrays(GLsizei(vaos.size()), vaos.data());
 	}
 
@@ -152,6 +158,7 @@ public:
 			throw std::runtime_error("Preview boundary coordinates exceed the supported raster size");
 		using batches = std::array<std::vector<segment>, kinds>;
 		batches lines;
+		std::array<std::vector<river_tangent>, 2> river_tangents;
 		std::vector<unsigned> seen_tile(owners.size(), UINT_MAX);
 		std::vector<std::pair<uint16_t, unsigned>> tile_refs;
 		province_tile_offsets.resize(owners.size() + 1);
@@ -260,6 +267,76 @@ public:
 			for(const auto kind_index : {unsigned(river_small), unsigned(river_large)})
 				for(auto& edge : lines[kind_index]) channels.push_back(&edge);
 			vectorize(channels, .9f, 12);
+			// Shading follows the flow direction. Each point takes the mean direction of its segments, so the
+			// texture and lighting turn smoothly through joints instead of stepping at every segment.
+			const auto key = [](point p) { return (uint32_t(p.x) << 16) | p.y; };
+			// The texture runs along the river by arc length of the smoothed curve, as on EU4's spline meshes.
+			// Raster step counts stretch it differently on each segment, which shows as blocks up close.
+			{
+				std::unordered_map<uint32_t, std::vector<std::pair<uint32_t, float>>> next;
+				std::unordered_map<uint32_t, float> distance;
+				using entry = std::pair<float, uint32_t>;
+				std::priority_queue<entry, std::vector<entry>, std::greater<entry>> open;
+				for(auto const* edge : channels) {
+					const float length = glm::distance(glm::vec2(edge->a.x, edge->a.y), glm::vec2(edge->b.x, edge->b.y)) / vector_units;
+					next[key(edge->a)].emplace_back(key(edge->b), length);
+					next[key(edge->b)].emplace_back(key(edge->a), length);
+					for(const auto& [end, traced] : {std::pair{edge->a, edge->attributes[0]}, std::pair{edge->b, edge->attributes[1]}})
+						if(traced == 0 && !distance.contains(key(end))) {
+							distance[key(end)] = 0.f;
+							open.emplace(0.f, key(end));
+						}
+				}
+				while(!open.empty()) {
+					const auto [at, here] = open.top();
+					open.pop();
+					if(at > distance[here]) continue;
+					for(const auto& [there, length] : next[here]) {
+						const auto found = distance.find(there);
+						if(found != distance.end() && found->second <= at + length) continue;
+						distance[there] = at + length;
+						open.emplace(at + length, there);
+					}
+				}
+				const auto quarter = [&](point p) {
+					const auto found = distance.find(key(p));
+					return uint16_t(found == distance.end() ? 0 : std::min(std::lround(found->second * 4.f), 65534L));
+				};
+				if(!river_distances.empty())
+					for(auto* edge : channels) edge->attributes = {quarter(edge->a), quarter(edge->b)};
+			}
+			std::unordered_map<uint32_t, glm::vec2> flow;
+			std::unordered_map<uint32_t, unsigned> degree;
+			const auto oriented = [](segment const& edge) {
+				glm::vec2 d = glm::vec2(edge.b.x, edge.b.y) - glm::vec2(edge.a.x, edge.a.y);
+				const float length = glm::length(d);
+				if(length < .0001f) return glm::vec2(0.f);
+				return (edge.attributes[1] < edge.attributes[0] ? -d : d) / length;
+			};
+			for(auto const* edge : channels) {
+				const auto d = oriented(*edge);
+				flow[key(edge->a)] += d;
+				flow[key(edge->b)] += d;
+				++degree[key(edge->a)];
+				++degree[key(edge->b)];
+			}
+			const auto pack = [&](point p, glm::vec2 fallback) {
+				auto d = flow[key(p)];
+				d = glm::length(d) > .0001f ? glm::normalize(d) : fallback;
+				// Half length marks a source, mouth or confluence, where the segment keeps a round end.
+				if(degree[key(p)] != 2) d *= .5f;
+				return std::pair{int8_t(std::lround(d.x * 127.f)), int8_t(std::lround(d.y * 127.f))};
+			};
+			for(unsigned k = 0; k < 2; ++k) {
+				river_tangents[k].resize(lines[k].size());
+				for(size_t n = 0; n < lines[k].size(); ++n) {
+					const auto& edge = lines[k][n];
+					const auto d = oriented(edge);
+					const auto [ax, ay] = pack(edge.a, d);
+					const auto [bx, by] = pack(edge.b, d);
+					river_tangents[k][n] = {ax, ay, bx, by};
+				}
+			}
 			for(auto& batch : tiles)
 				if(batch.land.count) partition_land(batch, owners, std::span(lines[province_line]).subspan(batch.land.first));
 		}
@@ -271,6 +348,7 @@ public:
 		constexpr char vertex[] = R"GLSL(
 layout(location=0) in uvec4 segment;
 layout(location=1) in uvec2 attributes;
+layout(location=2) in vec4 flow_tangents;
 uniform bool river_segment;
 uniform vec2 map_center;
 uniform vec2 viewport;
@@ -289,6 +367,8 @@ flat out vec2 line_map_uv;
 flat out vec4 river_endpoints;
 flat out vec2 river_distance;
 flat out float river_height;
+flat out vec4 river_flow_tangents;
+flat out vec4 line_end_tangents;
 
 uint owner(uint id) {
 	return texelFetch(border_owners, ivec2(id & 255u, id >> 8u), 0).r;
@@ -318,6 +398,8 @@ void main() {
 	river_endpoints = vec4(map_a, map_b);
 	river_distance = vec2(attributes) * .25;
 	river_height = (height_a + height_b) * .5;
+	river_flow_tangents = flow_tangents;
+	line_end_tangents = flow_tangents;
 	vec4 clip_a = project_map_point(map_a - map_center, height_a);
 	vec4 clip_b = project_map_point(map_b - map_center, height_b);
 	if(clip_a.w <= .001 || clip_b.w <= .001) {
@@ -348,6 +430,7 @@ flat in float line_length;
 flat in float line_width;
 flat in vec4 line_ink;
 flat in vec2 line_map_uv;
+flat in vec4 line_end_tangents;
 uniform bool shade_river;
 uniform int river_pass;
 uniform bool use_river_material;
@@ -356,6 +439,16 @@ out vec4 frag_color;
 void main() {
 	if(gl_FragCoord.y < map_vertical_clip.x || gl_FragCoord.y >= map_vertical_clip.y) discard;
 	float distance_to_line = length(vec2(line_pos.x - clamp(line_pos.x, 0.0, line_length), line_pos.y));
+	if(river_pass != 0) {
+		// River segments end nearly square, overlapping just enough to close the outside of bends. Round caps
+		// would let each joint take its texture and lighting from whichever segment drew first.
+		bool round_end = dot(line_end_tangents.xy, line_end_tangents.xy) < .5625 && line_pos.x < 0.0 ||
+			dot(line_end_tangents.zw, line_end_tangents.zw) < .5625 && line_pos.x > line_length;
+		if(!round_end) {
+			if(max(-line_pos.x, line_pos.x - line_length) > .3 * line_width + .5) discard;
+			distance_to_line = abs(line_pos.y);
+		}
+	}
 	float coverage = 1.0 - smoothstep(max(0.0, line_width - 0.55), line_width + 0.55, distance_to_line);
 	// River pass 1 draws only fully covered pixels and marks them in the stencil; pass 2 adds the antialiased
 	// fringe outside them. Each covered pixel is blended once, so segment joints do not darken into beads.
@@ -417,6 +510,14 @@ void main() {
 			glVertexAttribIPointer(1, 2, GL_UNSIGNED_SHORT, sizeof(segment), reinterpret_cast<void const*>(offsetof(segment, attributes)));
 			glEnableVertexAttribArray(1);
 			glVertexAttribDivisor(1, 1);
+			if(i < sea && river_tangents[i].size() == lines[i].size()) {
+				if(!river_tangent_vbos[i]) glGenBuffers(1, &river_tangent_vbos[i]);
+				glBindBuffer(GL_ARRAY_BUFFER, river_tangent_vbos[i]);
+				glBufferData(GL_ARRAY_BUFFER, river_tangents[i].size() * sizeof(river_tangent), river_tangents[i].data(), GL_STATIC_DRAW);
+				glVertexAttribPointer(2, 4, GL_BYTE, GL_TRUE, sizeof(river_tangent), nullptr);
+				glEnableVertexAttribArray(2);
+				glVertexAttribDivisor(2, 1);
+			}
 		}
 	}
 
@@ -433,6 +534,9 @@ void main() {
 		const std::array river_half_texels{.62f, .95f};
 		std::array<float, 2> river_radii{};
 		std::array<glm::vec4, 2> river_ink{glm::vec4(.34f, .33f, .38f, .50f), glm::vec4(.28f, .34f, .385f, .80f)};
+		// The installed material carries its own opacity in the riverbed alpha; only the sub-pixel fade applies to it.
+		const bool textured_river = river_lines && river_lighting && river_tint && river_material.visible && river_material.ready();
+		if(textured_river) river_ink[0].a = river_ink[1].a = 1.f;
 		for(unsigned i = 0; i < 2; ++i) {
 			const float radius = river_half_texels[i] * pose.pixels_per_texel;
 			river_radii[i] = std::max(radius, .5f);
@@ -456,7 +560,6 @@ void main() {
 		glUniform2i(active_loc, selected, GLint(country));
 		glUniform4fv(highlight_loc, GLsizei(highlight.size()), &highlight.front().x);
 		glUniform2f(highlight_radius_loc, style.radius[selected_province_border], style.radius[selected_country_border]);
-		const bool textured_river = river_lines && river_lighting && river_tint && river_material.visible && river_material.ready();
 		if(textured_river) {
 			for(unsigned i = 0; i < preview_river_material::count; ++i) {
 				glActiveTexture(GL_TEXTURE0 + preview_river_material::first_unit + i);
@@ -472,6 +575,7 @@ void main() {
 			glUniform3f(glGetUniformLocation(program, "river_look"), 0.f, -pose.cosine, pose.sine);
 			glUniform1i(glGetUniformLocation(program, "river_perspective"), pose.perspective);
 			glUniform1f(glGetUniformLocation(program, "river_time"), visual_time);
+			glUniform1f(glGetUniformLocation(program, "river_gain"), river_material.gain);
 		}
 		const bool clip_stencil = glIsEnabled(GL_STENCIL_TEST);
 		bool river_stencil = false, rivers_marked = false;
