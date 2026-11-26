@@ -409,11 +409,11 @@ struct preview {
 			}
 			text += L"\r\nCalendar ";
 			text += clock.running ? L"running" : L"paused";
-			text += L" | Speed " + std::to_wstring(clock.speed) + L"/4";
+			text += L" | Speed " + std::to_wstring(clock.speed) + L"/" + std::to_wstring(preview_clock::max_speed);
 			text += calendar_status;
 			SetWindowTextW(controls.play, clock.running ? L"Pause calendar" : L"Run calendar");
 			EnableWindow(controls.slower, clock.speed > 1);
-			EnableWindow(controls.faster, clock.speed < preview_clock::periods.size());
+			EnableWindow(controls.faster, clock.speed < preview_clock::max_speed);
 			EnableWindow(controls.save, !preview_save.empty());
 			EnableWindow(controls.load, !preview_save.empty());
 			const auto owner = data.catalog.owners.at(selected);
@@ -777,7 +777,7 @@ struct preview {
 		update_label();
 	}
 	void change_speed(int step) {
-		const auto speed = unsigned(std::clamp(int(clock.speed) + step, 1, int(preview_clock::periods.size())));
+		const auto speed = unsigned(std::clamp(int(clock.speed) + step, 1, int(preview_clock::max_speed)));
 		if(clock.speed == speed) return;
 		clock.set_speed(speed);
 		calendar_status = L"";
@@ -805,7 +805,7 @@ struct preview {
 		unsigned version = 0, scenario = 0, day = 0, speed = 0;
 		if(!(stream >> magic >> version >> scenario >> day >> tag >> speed) || magic != "mercator-world-preview" ||
 				version != 1 || scenario != 14441111 || day < 1 || day > max_module_days || speed < 1 ||
-				speed > preview_clock::periods.size())
+				speed > preview_clock::max_speed)
 			return false;
 		stream >> std::ws;
 		if(!stream.eof()) return false;
@@ -2408,6 +2408,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			require(view.frontend.has_campaign_button(), "Installed campaign entry sprite is missing");
 			require(view.frontend.has_date_font(), "Installed UI date font is missing");
 			require(view.frontend.has_authored_clock(), "Installed campaign clock definitions or assets are missing");
+			require(view.frontend.has_native_speed_indicator(), "The installed speed dial is missing its ten frames");
 			if(view.frontend.uses_docked_layout())
 				require(view.frontend.has_historical_control_art(), "Installed historical HUD materials were not decoded");
 			const auto fixture = parse_preview_ui(mercator::eu4::script::parse(
@@ -2489,8 +2490,23 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				const auto lobby_slower = view.frontend.point({preview_ui_action::slower});
 				require(lobby_slower && lobby_slower->x > view.width * 3 / 4 && lobby_slower->y < view.height / 4,
 					"The country selection speed-down button is missing from the upper right");
-				click(*lobby_slower);
+				for(unsigned speed = 3; speed <= preview_clock::max_speed; ++speed) {
+					click(*lobby_faster);
+					require(view.clock.speed == speed, "The lobby plus button did not reach the next calendar speed");
+				}
+				view.draw();
+				require(!view.frontend.point({preview_ui_action::faster}) && state.current_date == date,
+					"Maximum speed failed to disable the plus button or advanced while paused");
+				click(*calendar);
+				view.update_calendar(preview_clock::duration::zero());
+				require(view.clock.running && state.current_date == date + preview_clock::fast_days_per_update,
+					"Speed five waited for the calendar timer instead of advancing in a bounded batch");
+				click(*calendar);
+				require(!view.clock.running && view.clock.speed == preview_clock::max_speed, "Pause failed to retain speed five");
+				for(unsigned speed = preview_clock::max_speed; speed > 1; --speed) click(*lobby_slower);
 				require(view.clock.speed == 1, "The country selection speed-down button did not restore speed");
+				state.current_date = date;
+				view.frontend.invalidate();
 				click(*calendar);
 				view.update_calendar(std::chrono::seconds(1));
 				require(view.clock.running && state.current_date != date, "Calendar control did not advance the preview");
@@ -2533,6 +2549,18 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				require(view.clock.running, "Keyboard focus did not activate the authored date control");
 				click(*pause);
 				require(!view.clock.running, "The authored date button did not pause the calendar");
+				for(unsigned speed = 3; speed <= preview_clock::max_speed; ++speed) click(*faster);
+				view.draw();
+				require(view.clock.speed == preview_clock::max_speed && !view.frontend.point({preview_ui_action::faster}),
+					"The campaign HUD did not expose the fifth calendar speed");
+				if(view.width == 3440) {
+					const auto speed_capture = capture.parent_path() / (capture.stem().wstring() + L"-speed5.bmp");
+					view.capture(speed_capture);
+				}
+				const auto campaign_slower = view.frontend.point({preview_ui_action::slower});
+				require(campaign_slower.has_value(), "Speed five cannot be reduced from the campaign HUD");
+				for(unsigned speed = preview_clock::max_speed; speed > 2; --speed) click(*campaign_slower);
+				require(view.clock.speed == 2 && !view.clock.running, "Reducing speed five changed the paused state");
 				const auto navigation = view.frontend.point({preview_ui_action::minimap});
 				require(navigation.has_value() && view.frontend.covers(navigation->x, navigation->y),
 					"Minimap is missing or failed to take input");
@@ -2657,7 +2685,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			for(auto const& diagnostic : catalog.interface_diagnostics) out << "ui_source_diagnostic=" << diagnostic << '\n';
 			out << "ms_to_ready=" << std::chrono::duration<double, std::milli>(ready - began).count()
 				<< "\nworking_set_bytes=" << memory.WorkingSetSize << "\npeak_working_set_bytes=" << memory.PeakWorkingSetSize
-				<< "\npassed=installed_dds,installed_font,installed_flag,country_list,map_selection,scroll_isolation,click_isolation,calendar,nested_layout,authored_clock,campaign_entry,foreign_province_inspection,localized_province_details,province_owner_inspection,campaign_return,campaign_minimap_pan,campaign_minimap_zoom,authored_map_modes,external_inspector,keyboard_focus,upper_right_lobby_and_campaign_clock,government_history,diplomatic_history,economic_development,military_leaders,management_window_navigation,management_list_scroll,framebuffer\n";
+				<< "\npassed=installed_dds,installed_font,installed_flag,country_list,map_selection,scroll_isolation,click_isolation,calendar,five_speed_calendar,nested_layout,authored_clock,campaign_entry,foreign_province_inspection,localized_province_details,province_owner_inspection,campaign_return,campaign_minimap_pan,campaign_minimap_zoom,authored_map_modes,external_inspector,keyboard_focus,upper_right_lobby_and_campaign_clock,government_history,diplomatic_history,economic_development,military_leaders,management_window_navigation,management_list_scroll,framebuffer\n";
 			return out ? 0 : 1;
 		}
 		if(parity) {
@@ -3456,7 +3484,14 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				}
 				if(view.read_preview(test_save) || state.current_date != initial_date + 2 || view.country != france)
 					throw std::runtime_error("Invalid EU4 preview save changed the world");
+				view.clock.set_speed(preview_clock::max_speed);
+				if(!view.write_preview(test_save)) throw std::runtime_error("Could not save speed five");
+				view.clock.set_speed(1);
+				if(!view.read_preview(test_save) || view.clock.running || view.clock.speed != preview_clock::max_speed ||
+						state.current_date != initial_date + 2)
+					throw std::runtime_error("EU4 preview save did not restore speed five while paused");
 				DeleteFileW(test_save.c_str());
+				view.clock.set_speed(3);
 				if(!view.relief.available() || !view.ground_textures[0] || !view.ground_textures[1])
 					throw std::runtime_error("Installed heightmap, world normals or material atlas did not load");
 				if(std::abs(glm::length(view.lighting.sun) - 1.f) > .0001f || glIsEnabled(GL_FRAMEBUFFER_SRGB))

@@ -9,6 +9,7 @@ Mercator resolves these sprites from the original EU4 installation used by the l
 | Gilt shield surround | interface/topbar.gfx · GFX_topbar_big_frame | gfx/interface/topbar_big_frame.dds |
 | Flag shape and metal rim | interface/general_stuff.gfx · GFX_shield_thin | gfx/interface/shield_frame.dds and gfx/interface/shield_mask.tga |
 | Country flag | Imported country tag | gfx/flags/<TAG>.tga |
+| Speed dial | interface/speed_controls.gui and interface/speed_controls.gfx · GFX_speed_indicator | gfx/interface/speed_indicator.dds |
 | Center pause ribbon | interface/topbar.gfx · GFX_pause_banner | gfx/interface/pause_banner.dds |
 | Domestic province window | interface/provinceview.gfx · GFX_provinceview_bg_new | gfx/interface/provinceview_bg_new.dds |
 | Foreign province window | interface/provinceview.gfx · GFX_provinceview_foreign_bg_new | gfx/interface/provinceview_foreign_bg_new.dds |

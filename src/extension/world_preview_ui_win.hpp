@@ -130,11 +130,12 @@ class preview_world_interface {
 		bool enabled = true;
 		bool selected = false;
 		bool visible = true;
+		std::optional<unsigned> frame;
 	};
 	preview_ui_document const* dashboard_layout = nullptr;
 	uint32_t dashboard_root = 0;
 	preview_ui_document const* lobby_layout = nullptr;
-	std::array<authored_control, 5> dashboard_controls{};
+	std::array<authored_control, 6> dashboard_controls{};
 	std::unordered_map<std::string, image> authored_images;
 	unsigned campaign_country = 0;
 	bool inspect_province = false;
@@ -255,7 +256,7 @@ class preview_world_interface {
 			if(document == campaign_layout && node.style == "surface") campaign_surfaces.push_back(clipped);
 			if(rendered && !rendered->rgba.empty()) {
 				const unsigned opacity = !style.enabled ? 108u : down ? 165u : highlighted || style.selected ? 255u : 226u;
-				const unsigned frame = style.selected && rendered->frames == 2 ? 1 : unsigned(node.frame - 1);
+				const unsigned frame = style.frame.value_or(style.selected && rendered->frames == 2 ? 1u : unsigned(node.frame - 1));
 				auto art = native_rect(placement.bounds);
 				if(medallion) {
 					const long badge = std::min(art.right - art.left, std::lround(20.f * zoom));
@@ -335,13 +336,21 @@ class preview_world_interface {
 		const auto date_height = std::max(1, out.height - scale(23));
 		clock_hits.clear();
 		const auto ink = RGB(247, 230, 193), muted = RGB(225, 193, 125);
-		const auto maximum_speed = preview_clock::periods.size();
+		const auto maximum_speed = preview_clock::max_speed;
 		const POINT offset{clock_bounds.left, clock_bounds.top};
 		if(has_authored_clock()) {
-			const preview_ui_rect viewport{0, 0, out.width, date_height};
+			const preview_ui_rect viewport{0, 0, out.width, out.height};
 			const auto zoom = std::min(float(layout_dpi) / 96.f, float(out.width) / 254.f);
 			const auto present = [&](authored_control const& control) {
 				const auto action = control.target.action;
+				if(control.widget == dashboard_controls.back().widget) {
+					authored_presentation indicator;
+					indicator.visible = has_native_speed_indicator();
+					indicator.selected = true;
+					// The installed atlas groups running frames first, then paused frames.
+					indicator.frame = speed - 1 + (running ? 0 : maximum_speed);
+					return indicator;
+				}
 				return authored_presentation{
 					dashboard_layout->widgets[control.widget].kind == preview_widget_kind::text ? date : std::wstring_view{},
 					nullptr, action == preview_ui_action::slower ? speed > 1 : action == preview_ui_action::faster ? speed < maximum_speed : true,
@@ -365,8 +374,8 @@ class preview_world_interface {
 			control(preview_ui_action::slower, {0, 0, side, date_height}, L"−", speed > 1);
 			control(preview_ui_action::faster, {out.width - side, 0, out.width, date_height}, L"+", speed < maximum_speed);
 		}
-		const auto status = (running ? L"Calendar running" : L"Calendar paused") + std::wstring(L" · ") +
-			std::to_wstring(speed) + L"×";
+		const auto status = (running ? L"Running" : L"Paused") + std::wstring(L" · Speed ") + std::to_wstring(speed) +
+			(speed == maximum_speed ? L" (max)" : L"");
 		text(status, {scale(14), date_height, out.width - scale(12), out.height - scale(9)}, muted, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
 		if(previous) SelectObject(out.dc, previous);
 		if(font) DeleteObject(font);
@@ -998,18 +1007,13 @@ public:
 		if(const auto found = catalog.interface_layouts.find("speed_controls"); found != catalog.interface_layouts.end()) {
 			dashboard_layout = &found->second;
 			dashboard_root = dashboard_layout->find(0, "speed_controls");
-			constexpr std::array names{"icon_date_bg", "button_pause", "DateText", "button_speedup", "button_speeddown"};
+			constexpr std::array names{"icon_date_bg", "button_pause", "DateText", "button_speedup", "button_speeddown", "speed_indicator"};
 			constexpr std::array actions{preview_ui_action::none, preview_ui_action::calendar, preview_ui_action::none,
-				preview_ui_action::faster, preview_ui_action::slower};
-			for(size_t i = 0; dashboard_root && i < names.size(); ++i) {
-				const auto id = dashboard_layout->find(dashboard_root, names[i]);
-				dashboard_controls[i] = {id, actions[i]};
-				if(!id) continue;
-				const auto& sprite = dashboard_layout->widgets[id].sprite;
-				if(const auto match = catalog.interface_sprites.find(sprite); match != catalog.interface_sprites.end() && match->second.frames == 1) {
-					auto bitmap = load_image(match->second, load_dds);
-					if(!bitmap.rgba.empty()) authored_images.emplace(sprite, std::move(bitmap));
-				}
+				preview_ui_action::faster, preview_ui_action::slower, preview_ui_action::none};
+			if(dashboard_root) {
+				for(size_t i = 0; i < names.size(); ++i)
+					dashboard_controls[i] = {dashboard_layout->find(dashboard_root, names[i]), actions[i]};
+				load_widget_images(catalog, *dashboard_layout, dashboard_controls, load_dds);
 			}
 		}
 		initialize_navigation(catalog, load_dds);
@@ -1095,7 +1099,7 @@ void main() {
 	}
 	bool has_authored_clock() const {
 		if(!dashboard_root) return false;
-		return std::ranges::all_of(dashboard_controls, [&](auto const& control) {
+		return std::ranges::all_of(std::span(dashboard_controls).first(dashboard_controls.size() - 1), [&](auto const& control) {
 			if(!control.widget) return false;
 			const auto& widget = dashboard_layout->widgets[control.widget];
 			return widget.kind == preview_widget_kind::text || authored_images.contains(widget.sprite);
@@ -1149,6 +1153,11 @@ void main() {
 			campaign_scroll.clear();
 			invalidate();
 		}
+	}
+	bool has_native_speed_indicator() const {
+		const auto id = dashboard_controls.back().widget;
+		const auto* source = id ? artwork(dashboard_layout->widgets[id].sprite) : nullptr;
+		return source && source->frames == 2 * preview_clock::max_speed;
 	}
 	bool uses_docked_layout() const { return campaign_root && campaign_layout->widgets[campaign_root].style == "dock"; }
 	bool has_historical_control_art() const {

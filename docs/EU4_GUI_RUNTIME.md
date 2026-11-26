@@ -8,7 +8,7 @@ Alice's generic GUI supplies the orientation and alignment enums and the referen
 
     Mercator.exe --eu4-map-ui ASSET_ROOT EU4_ROOT
 
-Choose a historical country, then select Enter campaign preview. The calendar starts paused. The date and speed panel stays in the upper-right corner in country selection and during the campaign. Click the date to toggle pause, and use plus or minus to change speed. Map clicks inspect provinces without changing the campaign country. The country inspector shows the starting snapshot. Map Modes opens the existing diagnostic selector. Escape returns to country selection.
+Choose a historical country, then select Enter campaign preview. The calendar starts paused. The date and speed panel stays in the upper-right corner in country selection and during the campaign. Click the date to toggle pause, and use plus or minus to select speeds 1–5. Speeds 1–4 are timed. Speed 5 skips the timer and advances up to eight preview days per window update so input and rendering can run between batches. Map clicks inspect provinces without changing the campaign country. The country inspector shows the starting snapshot. Map Modes opens the existing diagnostic selector. Escape returns to country selection.
 
 The selected country stays in the imported 11 November 1444 scenario. Calendar advancement has no economy, diplomacy, military, government, or Victoria II simulation tick. The UI displays data available from the historical snapshot.
 
