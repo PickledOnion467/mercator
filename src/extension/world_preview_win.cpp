@@ -1610,14 +1610,21 @@ struct preview {
 		if((markers || sites) && marker_program) draw_markers(pose);
 		if(captions && (!diagnostic_mode() || map_mode == preview_map_mode::countries)) {
 			refresh_territory_labels();
-			draw_calls += labels.draw(data.catalog, [&](glm::vec2 at) { return screen(at.x, at.y, pose); },
+			const auto& owners_raster = state.map_state.map_data;
+			// Names fade out as the camera closes in. The installed data sets no distance for country names; this uses
+			// the province-name distance (NGraphics.PROVINCE_NAME_DRAW_DISTANCE = 500), fading out by 350.
+			const float camera_height = (pose.perspective ? pose.distance : pose.overhead_eye_height(camera.zoom)) * 2048.f / pose.size.y;
+			const float name_opacity = glm::smoothstep(350.f, 500.f, camera_height);
+			draw_calls += labels.draw(data.catalog, [&](glm::vec2 at) { return screen_point(at.x, at.y, pose); },
 				[&](int x, int y) {
-					const auto id = pick(x, y, pose);
+					const auto px = unsigned((x % int(owners_raster.size_x) + int(owners_raster.size_x)) % int(owners_raster.size_x));
+					if(y < 0 || unsigned(y) >= owners_raster.size_y) return 0u;
+					const auto id = owners_raster.province_id_map[size_t(y) * owners_raster.size_x + px];
 					return id && (!first_water || id < first_water) && id < data.catalog.political_colors.size() && !visibility.target_unexplored(id) &&
 						(data.catalog.political_colors[id] >> 24) ? data.catalog.owners[id] : 0u;
-				}, {camera.pos, camera.zoom, displacement, pose.pixels_per_texel,
-					width, height, controls.scale(14), country, pose.perspective,
-					!pose.perspective || (pose.sine == 0.f && displacement == 0.f)});
+				}, glm::ivec2(owners_raster.size_x, owners_raster.size_y), {camera.pos, camera.zoom, displacement, pose.pixels_per_texel,
+					width, height, controls.scale(14), 0, pose.perspective,
+					!pose.perspective || (pose.sine == 0.f && displacement == 0.f)}, name_opacity);
 		}
 		if(has_visibility) {
 			glActiveTexture(GL_TEXTURE26);
@@ -1700,6 +1707,11 @@ struct preview {
 		auto delta = uv - state.map_state.pos;
 		delta.x = glm::mod(delta.x + .5f, 1.f) - .5f;
 		return delta * pose.size;
+	}
+	glm::vec2 screen_point(float x, float y, preview_camera const& pose) const {
+		const float amount = terrain_amount();
+		const float rise = amount > 0.f ? amount * relief.at(glm::mod(x, 1.f), y) : 0.f;
+		return pose.screen(glm::vec3(map_displacement({x, y}, pose), rise));
 	}
 	POINT screen(float x, float y, preview_camera const& pose) const {
 		const float amount = terrain_amount();
@@ -4238,8 +4250,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				if(std::ranges::none_of(view.labels.records(), [=](auto const& item) { return item.country == solon_index; }))
 					throw std::runtime_error("Overview suppressed Solon despite its visible land area");
 				view.perspective_view = label_projection;
+				// Names keep EU4's minimum map size (a 6.5-texel line). Byzantium's and Mainz's 1444 lands, split into small
+				// pieces, hold no fit at that size and are not listed; Hesse covers the two-province case.
 				for(const std::string_view tag : {"POR", "ENG", "SCO", "FRA", "CAS", "ARA", "BUR", "HAB", "POL",
-						"LIT", "NOR", "SWE", "BYZ", "TUR", "MOS", "MNG", "HES", "MAI"}) {
+						"LIT", "NOR", "SWE", "HUN", "TUR", "MOS", "MNG", "HES"}) {
 					const auto nation = std::ranges::find_if(data.catalog.countries, [&](auto const& item) { return item.tag == tag; });
 					if(nation == data.catalog.countries.end()) throw std::runtime_error("Missing label registry tag");
 					const auto index = unsigned(nation - data.catalog.countries.begin());
@@ -4254,16 +4268,31 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						const auto glyph_shapes = view.labels.glyph_ink();
 						const auto pose = view.camera_pose();
 						const auto own_glyphs = glyph_shapes.subspan(word->first, word->last - word->first);
-						if(own_glyphs.empty() || word->line_pixels < 10.f)
-							throw std::runtime_error("Label emitted no legible ink");
-						for(const auto& glyph : own_glyphs)
+						if(own_glyphs.empty()) throw std::runtime_error("Label emitted no ink");
+						// Names keep their map size, so a small country's name is legible only closer in.
+						if(word->line_pixels < 10.f) continue;
+						// As in EU4, a name may cross a lake or overhang its border slightly: each glyph's centre must be on
+						// the country's land, and at most the layout's allowance of its nine samples may fall outside.
+						for(const auto& glyph : own_glyphs) {
+							unsigned outside = 0;
 							for(float u : {0.f, .5f, 1.f}) for(float v : {0.f, .5f, 1.f}) {
+								// The layout samples map texels; screen picks round to whole pixels, so one pixel of tolerance.
 								const auto at = glyph.at(u, v);
-								const auto province = view.pick(int(at.x), int(at.y), pose);
-								if(!province || province >= first_water || data.catalog.owners.at(province) != index ||
-										!(data.catalog.political_colors.at(province) >> 24))
-									throw std::runtime_error("Label ink left the owning country");
+								const auto owned_at = [&](int x, int y) {
+									const auto id = view.pick(x, y, pose);
+									return id && id < first_water && data.catalog.owners.at(id) == index &&
+										(data.catalog.political_colors.at(id) >> 24);
+								};
+								const int x = int(at.x), y = int(at.y);
+								const auto province = view.pick(x, y, pose);
+								const bool owned = owned_at(x, y) || owned_at(x + 1, y) || owned_at(x - 1, y) ||
+									owned_at(x, y + 1) || owned_at(x, y - 1);
+								if(!owned && ((u == .5f && v == .5f) || ++outside > 9u - preview_map_label_limits.owned_samples))
+									throw std::runtime_error("Label ink left the owning country: " + std::string(tag) + " zoom " +
+										std::to_string(level) + " sample " + std::to_string(u) + "," + std::to_string(v) + " at " +
+										std::to_string(int(at.x)) + "," + std::to_string(int(at.y)) + " province " + std::to_string(province));
 							}
+						}
 						for(const auto& other : captions) if(other.country != index)
 							for(const auto& glyph : own_glyphs)
 								for(const auto& their_glyph : glyph_shapes.subspan(other.first, other.last - other.first))

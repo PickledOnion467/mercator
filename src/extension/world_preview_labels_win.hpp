@@ -26,6 +26,23 @@ struct preview_label_scene {
 	bool operator==(preview_label_scene const&) const = default;
 };
 
+// EU4 builds each country name once as a mesh in map space and projects it with the camera, so a name keeps its
+// size on the map while zooming. Mercator lays names out once in map texels with these bounds and reprojects them.
+struct preview_label_limits {
+	float minimum_line = 0.f, maximum_line = 0.f, ordinary_line = 0.f;
+	unsigned minimum_provinces = 0;
+	// Of the nine samples across each glyph, how many must fall on the country's land. The centre always must.
+	unsigned owned_samples = 9;
+};
+// NGraphics.MIN_PROVINCES_FOR_NAME_ON_MAP in the installed defines.
+constexpr unsigned preview_label_minimum_provinces = 2;
+// Line heights in map texels, read from the registered live Baltic view (1.55 px per texel). Mapfont capitals are
+// 0.6 of its 100-unit line; the smallest name there (Rostov) has 6 px capitals, a line of about 6.5 texels. No name is
+// capped by a screen size.
+// EU4's names run across lakes and overhang their borders a little (Novgorod over Ladoga and Onega), so a glyph may
+// leave two of its nine samples off the country's land.
+constexpr preview_label_limits preview_map_label_limits{6.5f, 160.f, 22.f, preview_label_minimum_provinces, 7};
+
 struct preview_label_ink {
 	glm::vec2 corner{}, along{}, down{};
 	glm::vec2 at(float x, float y) const { return corner + along * x + down * y; }
@@ -97,6 +114,10 @@ class preview_labels {
 	std::vector<sprite> sprites, glyphs;
 	std::vector<preview_label_ink> ink, candidate_ink, fitted_ink;
 	std::vector<preview_label_record> placed;
+	// The map-space layout (texel coordinates); `placed` and `ink` hold its projection for the current camera.
+	std::vector<preview_label_record> map_placed;
+	std::vector<preview_label_ink> map_ink;
+	bool map_layout_valid = false;
 	std::optional<preview_label_scene> cached;
 	size_t layout_count = 0;
 	double layout_milliseconds = 0.;
@@ -326,7 +347,10 @@ public:
 	std::span<const preview_label_ink> glyph_ink() const { return ink; }
 	size_t layout_generation() const { return layout_count; }
 	double layout_ms() const { return layout_milliseconds; }
-	void invalidate_layout() { cached.reset(); }
+	void invalidate_layout() {
+		map_layout_valid = false;
+		cached.reset();
+	}
 	void invalidate_territory(preview_catalog const& catalog) {
 		std::stable_sort(order.begin(), order.end(), [&](auto a, auto b) {
 			return catalog.countries[a].owned > catalog.countries[b].owned;
@@ -359,11 +383,13 @@ void main() {
 		constexpr char fragment[] = R"GLSL(
 uniform sampler2D atlas;
 uniform bool installed;
+uniform float opacity;
 in vec2 uv;
 out vec4 frag_color;
 void main() {
 	if(installed) {
 		vec4 letter = texture(atlas, uv);
+		letter.a *= opacity;
 		if(letter.a < 0.025) discard;
 		frag_color = letter;
 		return;
@@ -374,7 +400,7 @@ void main() {
 		max(texture(atlas, uv + vec2(0.0, texel.y)).r, texture(atlas, uv - vec2(0.0, texel.y)).r));
 	float alpha = max(glyph, 0.9 * edge);
 	if(alpha < 0.04) discard;
-	frag_color = vec4(mix(vec3(0.07, 0.08, 0.09), vec3(0.99, 0.97, 0.90), glyph / alpha), alpha);
+	frag_color = vec4(mix(vec3(0.07, 0.08, 0.09), vec3(0.99, 0.97, 0.90), glyph / alpha), alpha * opacity);
 }
 )GLSL";
 		program = ogl::create_program(vertex, fragment);
@@ -393,7 +419,8 @@ void main() {
 	}
 
 	template<class Screen, class Owner>
-	void layout(preview_catalog const& catalog, Screen screen, Owner owner_at, preview_label_scene const& scene) {
+	void layout(preview_catalog const& catalog, Screen screen, Owner owner_at, preview_label_scene const& scene,
+			preview_label_limits const* limits = nullptr) {
 		placed.clear();
 		ink.clear();
 		sprites.clear();
@@ -409,9 +436,12 @@ void main() {
 			auto const& run = runs[id];
 			auto const& entry = catalog.countries[id];
 			if(run.size.cx <= 0 || (!uses_installed_font() && run.uv == glm::vec4{})) return;
-			const float minimum_line = std::max(10.f, scene.dpi_font * .82f);
-			const float maximum_line = std::clamp(scene.height * .046f, scene.dpi_font * 1.45f, scene.dpi_font * 5.f);
-			const float ordinary_line = std::min(maximum_line, scene.dpi_font * 1.85f);
+			if(limits && entry.owned < limits->minimum_provinces) return;
+			const unsigned required_samples = limits ? limits->owned_samples : 9u;
+			const float minimum_line = limits ? limits->minimum_line : std::max(10.f, scene.dpi_font * .82f);
+			const float maximum_line = limits ? limits->maximum_line
+				: std::clamp(scene.height * .046f, scene.dpi_font * 1.45f, scene.dpi_font * 5.f);
+			const float ordinary_line = limits ? limits->ordinary_line : std::min(maximum_line, scene.dpi_font * 1.85f);
 			const float middle_y = (run.ink_y.x + run.ink_y.y) * .5f;
 			const float minimum_scale = minimum_line / run.size.cy;
 			const float glyph_area = uses_installed_font() ? run.ink_area : float(run.size.cx) * run.size.cy;
@@ -456,9 +486,10 @@ void main() {
 					const preview_label_ink shape{center_point + down * ((box.y - middle_y) * unit) -
 						forward * ((box.z - box.x) * unit * .5f), forward * ((box.z - box.x) * unit),
 						down * ((box.w - box.y) * unit)};
+					unsigned outside = 0;
 					for(float u : {0.f, .5f, 1.f}) for(float v : {0.f, .5f, 1.f}) {
 						const auto point = shape.at(u, v);
-						if(!owns(point)) return false;
+						if(!owns(point) && ((u == .5f && v == .5f) || ++outside > 9u - required_samples)) return false;
 						lo = glm::min(lo, point);
 						hi = glm::max(hi, point);
 					}
@@ -519,7 +550,9 @@ void main() {
 				if(!owns(center)) return false;
 				constexpr std::array<glm::vec2, 6> axes{{{1.f, 0.f}, {.8660254f, -.5f}, {.8660254f, .5f},
 					{.42261826f, -.9063078f}, {.42261826f, .9063078f}, {0.f, -1.f}}};
-				for(float factor : {1.f, .82f, .62f, minimum_line / ordinary_line}) for(const auto axis : axes) {
+				const auto steps = limits ? std::initializer_list<float>{1.f, .82f, .62f, .45f, minimum_line / ordinary_line}
+					: std::initializer_list<float>{1.f, .82f, .62f, minimum_line / ordinary_line};
+				for(float factor : steps) for(const auto axis : axes) {
 					const auto sample = [&](float t) { return center + axis * t; };
 					if(fit(sample, 0.f, std::max(minimum_line, ordinary_line * factor))) return true;
 				}
@@ -577,10 +610,12 @@ void main() {
 						const float u = (nearest - arc[n - 1]) / (arc[n] - arc[n - 1]);
 						return glm::mix(projected[n - 1], projected[n], u);
 					};
-					for(float factor : {1.f, .82f, .68f}) {
+					const auto factors = limits ? std::initializer_list<float>{1.f, .9f, .8f, .7f, .6f, .5f}
+						: std::initializer_list<float>{1.f, .82f, .68f};
+					for(float factor : factors) {
 						const auto line = std::max(minimum_line, ideal * factor);
 						const float half = .5f * line * run.size.cx / run.size.cy;
-						for(const float center : {.50f, .36f, .64f}) {
+						for(const float center : {.50f, .40f, .60f, .30f, .70f}) {
 							const auto at = center * length;
 							if(at - half < 1.f || at + half > length - 1.f) continue;
 							if(fit(sample, at, line)) return true;
@@ -611,24 +646,101 @@ void main() {
 		for(const auto id : order) if(id != scene.selected) place(id);
 	}
 
-	template<class Screen, class Owner>
-	unsigned draw(preview_catalog const& catalog, Screen screen, Owner owner_at, preview_label_scene const& scene) {
+	// Lay every name out in map texels: a flat overhead "screen" one pixel per texel, sampled from the ownership raster.
+	template<class OwnerTexel>
+	void layout_map(preview_catalog const& catalog, OwnerTexel owner_texel, glm::ivec2 map_size) {
+		preview_label_scene flat{};
+		flat.width = map_size.x;
+		flat.height = map_size.y;
+		flat.pixels_per_texel = 1.f;
+		flat.uniform_scale = true;
+		layout(catalog, [&](glm::vec2 uv) { return uv * glm::vec2(map_size); },
+			[&](int x, int y) { return owner_texel(x, y); }, flat, &preview_map_label_limits);
+		map_placed.swap(placed);
+		map_ink.swap(ink);
+		placed.clear();
+		ink.clear();
+		sprites.clear();
+	}
+
+	// Project the map-space glyph quads through the current camera. Each glyph stays a parallelogram: its corner
+	// and the ends of its two edges are projected, which holds at the tilt and glyph sizes the preview uses.
+	template<class Project>
+	void project_layout(Project project, glm::vec2 map_size, preview_label_scene const& scene) {
+		placed.clear();
+		ink.clear();
+		sprites.clear();
+		const auto at = [&](glm::vec2 texel) {
+			const auto point = project(texel / map_size);
+			return glm::vec2(float(point.x), float(point.y));
+		};
+		for(const auto& source : map_placed) {
+			const auto& run = runs[source.country];
+			auto record = source;
+			record.first = uint32_t(ink.size());
+			glm::vec2 lo(std::numeric_limits<float>::max()), hi(std::numeric_limits<float>::lowest());
+			for(auto n = source.first; n < source.last; ++n) {
+				// Edges are taken symmetrically about the glyph centre, which keeps the parallelogram closest to the true
+				// projection where terrain relief bends the map.
+				const auto& quad = map_ink[n];
+				const auto middle = quad.at(.5f, .5f);
+				const auto along = at(middle + .5f * quad.along) - at(middle - .5f * quad.along);
+				const auto down = at(middle + .5f * quad.down) - at(middle - .5f * quad.down);
+				const preview_label_ink shape{at(middle) - .5f * (along + down), along, down};
+				for(float u : {0.f, 1.f}) for(float v : {0.f, 1.f}) {
+					lo = glm::min(lo, shape.at(u, v));
+					hi = glm::max(hi, shape.at(u, v));
+				}
+				ink.push_back(shape);
+			}
+			// A name wrapped to the far side of the world, or entirely outside the viewport, is not drawn.
+			const float span = glm::length(hi - lo), expected = glm::length(at(map_ink[source.first].corner + map_ink[source.first].along)
+				- at(map_ink[source.first].corner)) * float(source.last - source.first) * 3.f + 64.f;
+			if(source.last == source.first || hi.x < 0.f || hi.y < 0.f || lo.x > scene.width || lo.y > scene.height || span > expected) {
+				ink.resize(record.first);
+				continue;
+			}
+			record.last = uint32_t(ink.size());
+			record.bounds = {LONG(std::floor(lo.x)), LONG(std::floor(lo.y)), LONG(std::ceil(hi.x)), LONG(std::ceil(hi.y))};
+			const auto& first = map_ink[source.first];
+			record.line_pixels = source.line_pixels * glm::length(ink[record.first].along) / std::max(glm::length(first.along), .0001f);
+			placed.push_back(record);
+			for(auto n = record.first; n < record.last; ++n) {
+				const auto& quad = ink[n];
+				const auto uv = uses_installed_font() ? glyphs[run.first + (n - record.first)].uv : run.uv;
+				sprites.push_back({{2.f * quad.corner.x / scene.width - 1.f, 1.f - 2.f * quad.corner.y / scene.height,
+					2.f * quad.along.x / scene.width, -2.f * quad.along.y / scene.height},
+					uv, {2.f * quad.down.x / scene.width, -2.f * quad.down.y / scene.height}});
+			}
+		}
+	}
+
+	template<class Project, class OwnerTexel>
+	unsigned draw(preview_catalog const& catalog, Project project, OwnerTexel owner_texel, glm::ivec2 map_size,
+			preview_label_scene const& scene, float opacity = 1.f) {
 		if(!program) return 0;
-		if(!cached || *cached != scene) {
+		if(!map_layout_valid) {
 			const auto began = std::chrono::steady_clock::now();
-			layout(catalog, screen, owner_at, scene);
+			layout_map(catalog, owner_texel, map_size);
 			layout_milliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
 			++layout_count;
+			map_layout_valid = true;
+			cached.reset();
+		}
+		if(!cached || *cached != scene) {
+			project_layout(project, glm::vec2(map_size), scene);
 			cached = scene;
 			glBindBuffer(GL_ARRAY_BUFFER, buffer);
 			glBufferData(GL_ARRAY_BUFFER, sprites.size() * sizeof(sprite), sprites.data(), GL_DYNAMIC_DRAW);
 		}
+		if(opacity < .004f) return 0;
 		if(sprites.empty()) return 0;
 		glUseProgram(program);
 		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D, texture);
 		glUniform1i(glGetUniformLocation(program, "atlas"), 0);
 		glUniform1i(glGetUniformLocation(program, "installed"), uses_installed_font());
+		glUniform1f(glGetUniformLocation(program, "opacity"), opacity);
 		glBindVertexArray(vao);
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

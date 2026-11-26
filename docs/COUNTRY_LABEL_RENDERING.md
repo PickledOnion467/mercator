@@ -36,7 +36,7 @@ The synthetic OpenGL fixture uses different values at each authored level and a 
 - `src/extension/eu4_preview_import.hpp` prepares a compact ownership lookup from the SDK. Original raster IDs are still available at this stage. Owned passable land supplies placement input.
 - `src/extension/world_preview_label_paths.hpp` downsamples the ownership raster with center and corner probes. Four-connected components wrap horizontally. A distance field measures clearance from coasts, impassable land and neighboring countries. Up to three candidate components per country are ranked by area with a bonus for a capital component.
 - Within each candidate, the covariance principal axis locates opposite interior ends. A clearance-weighted A* search produces a route within the component. Corner cutting is excluded. A smoothed route is resampled by distance into a flat point array, with at most 32 points per path.
-- `src/extension/world_preview_labels_win.hpp` projects each route through the active camera, fits a bounded text size to its screen length, and places each glyph along the local tangent. It also tries straight placements at interior anchors. Each glyph tests a three-by-three grid using the terrain-aware picking routine. The tests exclude water, impassable land, and other countries. Overlap testing rejects nearby glyph quadrilaterals after a bounding rectangle filter.
+- `src/extension/world_preview_labels_win.hpp` lays each route out in map texels (see [Map-space names](#map-space-names)), fits a text size to its length, and places each glyph along the local tangent. It also tries straight placements at interior anchors. Each glyph tests a three-by-three grid using the terrain-aware picking routine. The tests exclude water, impassable land, and other countries. Overlap testing rejects nearby glyph quadrilaterals after a bounding rectangle filter.
 - Label eligibility uses the estimated screen area of each connected land component and the minimum size of the actual font glyphs. Province count no longer gates entry. The area estimate applies when projection scale is uniform. At tilted views, visibility and territorial glyph checks determine the fit. Ownership queries reuse repeated screen samples within one layout. A camera change rebuilds the samples.
 - Submission uses one instanced draw. The instance buffer is regenerated when the camera, viewport, DPI, terrain displacement, projection mode or selected country changes. The import retains compact path and point arrays. Component search buffers are temporary.
 
@@ -76,3 +76,37 @@ The 3440×1440 native lobby comparison uses two registered overview cameras for 
 Layout timings measure one rebuild. Across 14 ordinary 1920×1080 cameras with names enabled the median was 0.597 ms before and 1.416 ms after. Stationary draws reuse the generated label buffer. GPU timings average six warmed draws on a Radeon RX 9070 GRE. Fitted captures write `reference-labels.tsv` with tags, owned province counts, turns and pixel bounds.
 
 Future ownership changes will require rebuilding affected label routes and invalidating the cached layout. Native label repetition, exact zoom fades, variable tracking and additional writing systems remain open. The layout uses independently implemented geometry and the locally installed font inputs.
+
+## Map-space names (2026-11-26)
+
+EU4 builds each country name once, as a mesh with world positions. `gfx/FX/mapname.shader` projects it with the map
+camera and changes only its opacity. A name therefore keeps its size on the map while zooming: it grows on screen as
+the camera closes in. Mercator had refitted every name in screen pixels at each camera change, between 10 px and 4.6%
+of the viewport height. Names shrank relative to the map when zooming in, and could jump to another position.
+
+- **Layout once, in map texels.** The layout is computed in map texels against the ownership raster. It runs again only
+  when territory, visibility or the font changes (`layout_generation` counts these). Each camera change only projects
+  the stored glyph quads. Each glyph is projected about its centre as a parallelogram, with terrain relief.
+- **Sizes.** Line heights run from 6.5 to 160 texels, measured in the registered live Baltic view at 1.55 px per
+  texel. Mapfont capitals are 0.6 of its 100-unit line, and the smallest EU4 name there (Rostov) has 6 px capitals.
+  Curved fits try 1 to 0.5 of the ideal size at five positions along the route.
+- **Eligibility.** `NGraphics.MIN_PROVINCES_FOR_NAME_ON_MAP = 2` applies: one-province countries get no name.
+- **Overhang.** As in EU4, where Novgorod's name crosses Ladoga and Onega, a glyph may leave two of its nine samples
+  off the country's land. Its centre must stay on it.
+- **Fade.** The installed data gives no distance for country names. They fade out between 500 and 350 texels of camera
+  distance, borrowing `PROVINCE_NAME_DRAW_DISTANCE = 500`. This is an assumption; no close-range EU4 reference was
+  captured.
+
+The two 1920×1080 Europe cameras (zoom 2.15 and 4, same centre) show the result. Every name present in both has its
+on-screen line height scaled by 1.86 between them, the zoom ratio: for example Castile 28.0 → 52.2 px, Bohemia 15.7 →
+29.2 px.
+
+The installed containment test now applies the same rule: a glyph's centre on the owner's land, at most two of nine
+samples off it, and one pixel of tolerance for screen rounding. Small names are checked at the first tested zoom where
+they reach 10 px. Byzantium and Mainz were dropped from its tag list. Their 1444 lands are split into small pieces with
+no fit at EU4's minimum size, and what EU4 shows for them is unverified. Hungary was added.
+
+Open: EU4 runs more names along the spine of their territory (Lithuania, Great Horde, Kazan in the Baltic view). The
+straight-baseline preference from the overview placement lays them horizontally, which also makes Kazan and Perm larger
+than in EU4. EU4's letter spacing varies with the territory (Tver's letters are spread wide); Mercator's tracking is
+fixed.
