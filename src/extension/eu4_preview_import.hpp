@@ -109,6 +109,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	std::array<std::vector<preview_technology>, 3> technologies;
 	std::unordered_map<std::string, preview_religion> religions;
 	std::vector<preview_mission_series> mission_series;
+	std::vector<preview_subject_relation> subject_relations;
 	std::vector<std::string> installed_dlcs; // `name` of every dlc/*/*.dlc (has_dlc)
 	static constexpr std::array<char const*, 3> technology_trees{"adm", "dip", "mil"};
 	if(frontend_ui) {
@@ -134,6 +135,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			read_preview_religions(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), religions);
 		}
 		for(auto const& [key, religion] : religions) extra_terms.push_back(religion.group);
+		for(auto const& entry : files.list("history/diplomacy", ".txt")) {
+			const auto path = files.resolve(entry);
+			read_preview_subject_relations(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)),
+				uint32_t(sdk.date), subject_relations);
+		}
+		for(auto const& relation : subject_relations) extra_terms.push_back(relation.type + "_title");
 		for(auto const& entry : files.list("missions", ".txt")) {
 			const auto path = files.resolve(entry);
 			read_preview_mission_series(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), mission_series);
@@ -492,6 +499,16 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					entry.ideas.push_back({term(idea), effect_text(modifiers), modifiers.empty() ? std::wstring{} :
 						simple_fs::utf8_to_native("gfx/interface/ideas_EU4/" + modifiers.front().first + ".dds")});
 			}
+		}
+	}
+	if(frontend_ui) {
+		// Subjects by overlord, as history/diplomacy records them for the start date.
+		std::unordered_map<std::string, unsigned> by_tag;
+		for(unsigned i = 1; i < catalog.countries.size(); ++i) by_tag.emplace(catalog.countries[i].tag, i);
+		for(auto const& relation : subject_relations) {
+			const auto overlord = by_tag.find(relation.overlord), subject = by_tag.find(relation.subject);
+			if(overlord == by_tag.end() || subject == by_tag.end()) continue;
+			catalog.countries[overlord->second].subjects.emplace_back(subject->second, term(relation.type + "_title"));
 		}
 	}
 	phase("map-mode palettes");

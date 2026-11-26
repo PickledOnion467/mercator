@@ -2,13 +2,13 @@
 
 The management pages are the authored `country_window` in `assets/eu4-preview/campaign.gui`, on the
 installed country views (`countrygovernmentview.gui`, `countrydiplomacyview.gui`,
-`countryeconomyview.gui`, `countrymilitaryview.gui`, `countrytechnologyview.gui`, `countryideasview.gui`, `countryreligionview.gui`, `countrymissionsview.gui`, `countrycourtview.gui`) and the `countryview.gui` tab strip. It opens from
+`countryeconomyview.gui`, `countrymilitaryview.gui`, `countrytechnologyview.gui`, `countryideasview.gui`, `countryreligionview.gui`, `countrymissionsview.gui`, `countrycourtview.gui`, `countrysubjectsview.gui`) and the `countryview.gui` tab strip. It opens from
 the player's shield (as in the installed game) and fits below the top bar on small viewports.
 Classifications as in [PROVINCE_INTERFACE_COMPATIBILITY.md](PROVINCE_INTERFACE_COMPATIBILITY.md).
 
 | Element | EU4 resource | Mercator | Data | Status |
 |---|---|---|---|---|
-| Tab strip (14 tabs) | `GFX_tab_court` ... `GFX_tab_estates` | all tabs; Government, Diplomacy, Economy, Military, Technology, Ideas, Religion, Missions and Court active, the rest dimmed | | Graphical; 5 windows not implemented |
+| Tab strip (14 tabs) | `GFX_tab_court` ... `GFX_tab_estates` | all tabs; Government, Diplomacy, Economy, Military, Technology, Ideas, Religion, Missions, Court and Subjects active; Trade, Decisions, Stability and Estates dimmed | | Graphical; 4 windows not implemented |
 | Backgrounds, close, title | `GFX_*_view_bg*`, `GFX_closebutton2`, `window_title` | per page | | Graphical |
 | Government type | `government_name` | government | country history | Historical |
 | Government type icon, reforms, absolutism | `government_type_icon`, `government_upgrade`, `absolutism_*` | none / not shown | | Simulation |
@@ -91,6 +91,15 @@ starting with Liberate Normandy, Loire Valley Châteaux and Retake Gascony.
 | Gender icons, abdicate, regency, support heir, disinherit | `*_gender`, `abdicate_ruler_button`... | none | | Not implemented / Simulation |
 | Advisors | `abilities_listbox` | note | not in the SDK snapshot | Not implemented |
 | National focus | `national_focus_*` | dimmed | | Simulation |
+
+## Subjects
+
+| Element | EU4 resource | Mercator | Data | Status |
+|---|---|---|---|---|
+| Subject list | `subjects_listbox` (`subject_item`) | shield, name, type, development, provinces | `history/diplomacy` `dependency` (with `subject_type`) and `union` blocks active at the start date; type names from `<type>_title` | Historical |
+| Sort by type, name | `sort_subjects_button`, `sort_name_button` | shown | | Graphical; sorting not implemented |
+| Opinion, income, tariffs, liberty desire, army size | `relation`, `income`, `tariff_efficiency`, `liberty_value`, `armysize` | "-" (liberty column) | | Simulation |
+| Subject type icon, interactions, military focus, treasure fleets | `subject_type_icon`, `interactions_*`, `subject_military_focus_window` | none | | Not implemented / Simulation |
 
 ## Reusable features added
 

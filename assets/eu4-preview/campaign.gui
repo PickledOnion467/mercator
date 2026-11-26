@@ -888,6 +888,18 @@ guiTypes = {
 				spriteType = "GFX_court_banner_green"
 				mercator_when = "page_court&court_heir"
 			}
+			iconType = {
+				name = "country_subjects_bottom"
+				position = { x = 3 y = 0 }
+				spriteType = "GFX_country_subject_bg"
+				mercator_when = "page_subjects"
+			}
+			iconType = {
+				name = "country_subjects_top"
+				position = { x = 3 y = 0 }
+				spriteType = "GFX_country_diplomacy_view_bg_top"
+				mercator_when = "page_subjects"
+			}
 			guiButtonType = {
 				name = "country_window_close"
 				position = { x = 521 y = 9 }
@@ -1001,8 +1013,9 @@ guiTypes = {
 				name = "country_tab_subjects"
 				position = { x = 490 y = 34 }
 				quadTextureSprite = "GFX_tab_subjects"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Subjects: this window is not available yet."
+				mercator_action = "open_page"
+				mercator_argument = "subjects"
+				mercator_tooltip = "Subjects"
 			}
 			guiButtonType = {
 				name = "country_tab_estates"
@@ -3006,6 +3019,142 @@ guiTypes = {
 					quadTextureSprite = "GFX_icon_national_focus_mil"
 					mercator_enabled_when = "simulation_available"
 					mercator_tooltip = "National focus: not simulated yet."
+				}
+			}
+			containerWindowType = {
+				name = "country_subjects"
+				position = { x = 0 y = 0 }
+				size = { x = 582 y = 600 }
+				mercator_when = "page_subjects"
+				iconType = {
+					name = "subjects_overlay"
+					position = { x = 17 y = 140 }
+					spriteType = "GFX_country_subject_list_overlay_bg"
+				}
+				guiButtonType = {
+					name = "subjects_sort_subjects"
+					position = { x = 25 y = 149 }
+					quadTextureSprite = "GFX_sort_subjects_button"
+					mercator_tooltip = "Type"
+				}
+				guiButtonType = {
+					name = "subjects_sort_name"
+					position = { x = 74 y = 149 }
+					quadTextureSprite = "GFX_sort_button_128"
+					buttonText = "Name"
+					format = "center"
+					mercator_tooltip = "Name"
+				}
+				instantTextBoxType = {
+					name = "subjects_header_type"
+					position = { x = 208 y = 153 }
+					size = { x = 120 y = 20 }
+					font = "vic_18"
+					text = "Type"
+					mercator_color = "237 207 146"
+				}
+				instantTextBoxType = {
+					name = "subjects_header_development"
+					position = { x = 331 y = 153 }
+					size = { x = 50 y = 20 }
+					font = "vic_18"
+					format = "center"
+					text = "Dev."
+					mercator_color = "237 207 146"
+				}
+				instantTextBoxType = {
+					name = "subjects_header_provinces"
+					position = { x = 387 y = 153 }
+					size = { x = 40 y = 20 }
+					font = "vic_18"
+					format = "center"
+					text = "Prov."
+					mercator_color = "237 207 146"
+				}
+				instantTextBoxType = {
+					name = "subjects_header_liberty"
+					position = { x = 447 y = 153 }
+					size = { x = 50 y = 20 }
+					font = "vic_18"
+					format = "center"
+					text = "Liberty"
+					mercator_color = "237 207 146"
+				}
+				instantTextBoxType = {
+					name = "subjects_none"
+					position = { x = 40 y = 180 }
+					size = { x = 480 y = 22 }
+					font = "vic_18"
+					text = "No subjects at the start date."
+					mercator_color = "150 140 120"
+					mercator_when = "!nation_has_subjects"
+				}
+				listBoxType = {
+					name = "subjects_list"
+					position = { x = 27 y = 170 }
+					size = { x = 500 y = 248 }
+					mercator_repeat = "subjects"
+					clipping = "yes"
+					containerWindowType = {
+						name = "subjects_row"
+						position = { x = 0 y = 0 }
+						size = { x = 500 y = 30 }
+						iconType = {
+							name = "subjects_row_bg"
+							position = { x = 0 y = 2 }
+							size = { x = 490 y = 27 }
+							mercator_fill = "20 18 14 110"
+						}
+						iconType = {
+							name = "subjects_row_shield"
+							position = { x = -2 y = 1 }
+							size = { x = 26 y = 30 }
+							mercator_country_binding = "row_tag"
+							mercator_style = "shield"
+						}
+						instantTextBoxType = {
+							name = "subjects_row_name"
+							position = { x = 51 y = 7 }
+							size = { x = 132 y = 20 }
+							font = "vic_18"
+							mercator_binding = "row_name"
+						}
+						instantTextBoxType = {
+							name = "subjects_row_type"
+							position = { x = 181 y = 7 }
+							size = { x = 120 y = 20 }
+							font = "vic_18"
+							mercator_binding = "row_type"
+							mercator_color = "237 207 146"
+						}
+						instantTextBoxType = {
+							name = "subjects_row_development"
+							position = { x = 304 y = 7 }
+							size = { x = 50 y = 20 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_development"
+							mercator_color = "142 201 96"
+						}
+						instantTextBoxType = {
+							name = "subjects_row_provinces"
+							position = { x = 360 y = 7 }
+							size = { x = 40 y = 20 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_provinces"
+						}
+						instantTextBoxType = {
+							name = "subjects_row_liberty"
+							position = { x = 420 y = 7 }
+							size = { x = 50 y = 20 }
+							font = "vic_18"
+							format = "center"
+							text = "-"
+							mercator_color = "150 140 120"
+							mercator_tooltip = "Opinion, income, liberty desire and army size are not simulated yet."
+						}
+					}
 				}
 			}
 		}

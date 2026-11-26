@@ -241,6 +241,15 @@ int main(int argc, char** argv) {
 				preview_modifier_value_text("development_cost", -0.05) == "-5%" &&
 				preview_modifier_value_text("yearly_corruption", -0.05) == "-0.05", "Modifier values formatted incorrectly");
 			expect(preview_modifier_name_keys("global_unrest")[0] == "MODIFIER_GLOBAL_UNREST", "Modifier name key order changed");
+			std::vector<preview_subject_relation> subjects;
+			read_preview_subject_relations(mercator::eu4::script::parse(
+				"dependency = { subject_type = appanage first = FRA second = ORL start_date = 1444.1.1 end_date = 1532.8.3 } "
+				"dependency = { first = FRA second = BRI start_date = 1450.1.1 } "
+				"union = { first = POL second = LIT start_date = 1386.2.2 end_date = 1444.11.11 } "
+				"alliance = { first = FRA second = SCO start_date = 1400.1.1 }", "diplomacy"), 14441111, subjects);
+			expect(subjects.size() == 1 && subjects[0].subject == "ORL" && subjects[0].type == "appanage" &&
+				preview_history_date("1444.11.11") == 14441111 && preview_history_date("1444.13.1") == 0,
+				"Subjects at the start date read incorrectly");
 			expect(preview_age_at("1403.2.22", 14441111) == 41 && preview_age_at("1423.12.1", 14441111) == 20 &&
 				preview_age_at("1444.11.11", 14441111) == 0 && preview_age_at("", 14441111) == -1 && preview_age_at("1403.x", 14441111) == -1,
 				"Ages at the start date computed incorrectly");

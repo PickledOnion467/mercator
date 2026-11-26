@@ -1222,6 +1222,7 @@ class preview_world_interface {
 			if(list == "ideas") return nation.ideas.size();
 			if(list == "missions") return nation.mission_rows;
 			if(list == "nations") return ledger_cache.size();
+			if(list == "subjects") return nation.subjects.size();
 			if(const auto* items = record_list(list)) return items->size();
 			return 0;
 		};
@@ -1231,6 +1232,17 @@ class preview_world_interface {
 			return unsigned(row + 1);
 		};
 		repeat_field = [&catalog, country, subject, &record_list, &nation, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+			if(list == "subjects") {
+				if(row >= nation.subjects.size()) return {};
+				auto const& [index, type] = nation.subjects[row];
+				auto const& other = catalog.countries[index];
+				if(field == "row_name") return other.name;
+				if(field == "row_tag") return simple_fs::utf8_to_native(other.tag);
+				if(field == "row_type") return type;
+				if(field == "row_development") return std::to_wstring(other.total_development);
+				if(field == "row_provinces") return std::to_wstring(other.owned);
+				return {};
+			}
 			if(list == "nations") {
 				if(row >= ledger_cache.size()) return {};
 				auto const& other = catalog.countries[ledger_cache[row]];
@@ -1482,6 +1494,7 @@ class preview_world_interface {
 		values.emplace_back("ledger_nation_count", ledger_count);
 		values.emplace_back("nation_has_missions", nation.missions.empty() ? L"" : L"yes");
 		values.emplace_back("nation_religion_group", nation.religion_group);
+		values.emplace_back("nation_has_subjects", nation.subjects.empty() ? L"" : L"yes");
 		values.emplace_back("court_ruler", court_ruler);
 		values.emplace_back("court_ruler_age", court_ruler_age);
 		values.emplace_back("court_heir", court_heir);
@@ -1949,7 +1962,7 @@ public:
 					std::pair{"country", preview_ui_action::country}, std::pair{"quit", preview_ui_action::quit}};
 				campaign_labels.resize(campaign_layout->widgets.size());
 				campaign_tooltips.resize(campaign_labels.size());
-				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military", "technology", "ideas", "religion", "missions", "court"};
+				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military", "technology", "ideas", "religion", "missions", "court", "subjects"};
 				static_assert(page_names.size() == management_page_labels.size());
 				for(const auto authored_root : {campaign_root, lobby_root}) for(uint32_t i = authored_root + 1;
 						authored_root && i < campaign_layout->widgets[authored_root].subtree_end; ++i) {

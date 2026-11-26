@@ -406,6 +406,48 @@ inline std::array<std::vector<preview_mission_series const*>, 5> preview_select_
 	return chosen;
 }
 
+// "1444.1.1" as yyyymmdd (14440101); 0 if unreadable.
+inline uint32_t preview_history_date(std::string_view text) {
+	int parts[3]{};
+	size_t at = 0;
+	for(int i = 0; i < 3; ++i) {
+		const auto end = text.find('.', at);
+		const auto field = text.substr(at, end == text.npos ? text.npos : end - at);
+		if(field.empty() || std::from_chars(field.data(), field.data() + field.size(), parts[i]).ec != std::errc{}) return 0;
+		if(end == text.npos) { if(i != 2) return 0; break; }
+		at = end + 1;
+	}
+	return parts[0] > 0 && parts[1] >= 1 && parts[1] <= 12 && parts[2] >= 1 && parts[2] <= 31 ?
+		uint32_t(parts[0]) * 10000 + uint32_t(parts[1]) * 100 + uint32_t(parts[2]) : 0;
+}
+
+// Subjects at a date from history/diplomacy: `dependency` blocks (with their `subject_type`) and `union`
+// blocks (personal unions), active when start_date <= date < end_date.
+struct preview_subject_relation {
+	std::string overlord, subject, type;
+};
+inline void read_preview_subject_relations(mercator::eu4::script::Document const& doc, uint32_t date,
+		std::vector<preview_subject_relation>& relations) {
+	if(doc.nodes.empty()) return;
+	for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
+		auto const& block = doc.nodes[top];
+		if(!block.block || (block.key != "dependency" && block.key != "union")) continue;
+		preview_subject_relation relation{{}, {}, block.key == "union" ? "personal_union" : "vassal"};
+		uint32_t start = 0, end = 0;
+		for(auto child = block.first_child; child; child = doc.nodes[child].next_sibling) {
+			auto const& node = doc.nodes[child];
+			if(node.block) continue;
+			if(node.key == "first") relation.overlord = node.value;
+			else if(node.key == "second") relation.subject = node.value;
+			else if(node.key == "subject_type") relation.type = node.value;
+			else if(node.key == "start_date") start = preview_history_date(node.value);
+			else if(node.key == "end_date") end = preview_history_date(node.value);
+		}
+		if(!relation.overlord.empty() && !relation.subject.empty() && start && start <= date && (!end || date < end))
+			relations.push_back(std::move(relation));
+	}
+}
+
 // Whole years from a history birth date ("1403.2.22") to a yyyymmdd scenario date; -1 if unreadable.
 inline int preview_age_at(std::string_view birth, uint32_t date) {
 	int parts[3]{};
