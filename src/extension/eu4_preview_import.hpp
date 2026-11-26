@@ -108,6 +108,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	std::unordered_map<std::string, preview_idea_group> idea_groups;
 	std::array<std::vector<preview_technology>, 3> technologies;
 	std::unordered_map<std::string, preview_religion> religions;
+	std::vector<preview_mission_series> mission_series;
+	std::vector<std::string> installed_dlcs; // `name` of every dlc/*/*.dlc (has_dlc)
 	static constexpr std::array<char const*, 3> technology_trees{"adm", "dip", "mil"};
 	if(frontend_ui) {
 		for(auto const& entry : files.list("common/ideas", ".txt")) {
@@ -132,6 +134,26 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			read_preview_religions(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), religions);
 		}
 		for(auto const& [key, religion] : religions) extra_terms.push_back(religion.group);
+		for(auto const& entry : files.list("missions", ".txt")) {
+			const auto path = files.resolve(entry);
+			read_preview_mission_series(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), mission_series);
+		}
+		for(auto const& series : mission_series)
+			for(auto const& mission : series.missions) extra_terms.push_back(mission.key + "_title");
+		std::error_code dlc_error;
+		// DataFiles resolves files only; the install root is the folder holding launcher-settings.json.
+		const auto install_root = files.resolve("launcher-settings.json").parent_path();
+		if(!install_root.empty()) for(auto const& folder : std::filesystem::directory_iterator(install_root / "dlc", dlc_error)) {
+			if(!folder.is_directory()) continue;
+			for(auto const& file : std::filesystem::directory_iterator(folder.path(), dlc_error)) {
+				if(file.path().extension() != ".dlc") continue;
+				const auto text = read_pdx_asset(file.path());
+				const auto document = mercator::eu4::script::parse(text, mercator::eu4::display_path(file.path()));
+				if(document.nodes.empty()) continue;
+				for(auto field = document.nodes[0].first_child; field; field = document.nodes[field].next_sibling)
+					if(!document.nodes[field].block && document.nodes[field].key == "name") installed_dlcs.push_back(document.nodes[field].value);
+			}
+		}
 		for(size_t tree = 0; tree < technology_trees.size(); ++tree) {
 			const auto path = files.resolve(std::string("common/technologies/") + technology_trees[tree] + ".txt");
 			technologies[tree] = read_preview_technologies(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
@@ -430,6 +452,19 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				};
 				entry.tolerance = {total("tolerance_own"), total("tolerance_heretic"), total("tolerance_heathen")};
 				entry.missionary_strength = total("global_missionary_strength");
+			}
+			for(auto const& slot : preview_select_missions(mission_series, definition.tag, installed_dlcs))
+			for(auto const* series : slot) {
+				for(auto const& mission : series->missions) {
+					std::wstring required;
+					for(auto const& key : mission.required) {
+						if(!required.empty()) required += L", ";
+						required += term(key + "_title");
+					}
+					entry.missions.push_back({unsigned(series->slot), unsigned(mission.position), term(mission.key + "_title"),
+						std::move(required), mission.icon});
+					entry.mission_rows = std::max(entry.mission_rows, unsigned(mission.position));
+				}
 			}
 			if(const auto ideas = idea_groups.find(definition.tag); ideas != idea_groups.end()) {
 				auto const& group = ideas->second;

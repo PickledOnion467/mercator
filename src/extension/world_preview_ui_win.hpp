@@ -1141,6 +1141,7 @@ class preview_world_interface {
 			if(list == "countries") return rows.size();
 			if(list == "provinces") return owned_cache.size();
 			if(list == "ideas") return nation.ideas.size();
+			if(list == "missions") return nation.mission_rows;
 			if(const auto* items = record_list(list)) return items->size();
 			return 0;
 		};
@@ -1150,6 +1151,20 @@ class preview_world_interface {
 			return unsigned(row + 1);
 		};
 		repeat_field = [&catalog, country, subject, &record_list, &nation, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+			if(list == "missions") {
+				// One tier of the starting mission tree: row_<slot>_icon / _title / _required for slots 1-5.
+				if(field.size() < 6 || field[4] < '1' || field[4] > '5' || field[5] != '_') return {};
+				const unsigned slot = unsigned(field[4] - '0');
+				const auto suffix = field.substr(6);
+				for(auto const& cell : nation.missions) {
+					if(cell.slot != slot || cell.row != row + 1) continue;
+					if(suffix == "icon") return simple_fs::utf8_to_native(cell.icon);
+					if(suffix == "title") return cell.name;
+					if(suffix == "required") return cell.required.empty() ? std::wstring{} : L"Requires: " + cell.required;
+					if(suffix == "present") return L"yes";
+				}
+				return {};
+			}
 			if(list == "ideas") {
 				// National ideas in order: name, effect lines and the first modifier's icon; none is "taken"
 				// because idea progress needs spent monarch power.
@@ -1364,6 +1379,7 @@ class preview_world_interface {
 		values.emplace_back("nation_ruler_mil", nation_skills[2]);
 		values.emplace_back("nation_ideas", nation.national_ideas);
 		values.emplace_back("nation_traditions", nation.traditions);
+		values.emplace_back("nation_has_missions", nation.missions.empty() ? L"" : L"yes");
 		values.emplace_back("nation_religion_group", nation.religion_group);
 		values.emplace_back("nation_tolerance_own", religion_values[0]);
 		values.emplace_back("nation_tolerance_heretic", religion_values[1]);
@@ -1811,7 +1827,7 @@ public:
 					std::pair{"country", preview_ui_action::country}};
 				campaign_labels.resize(campaign_layout->widgets.size());
 				campaign_tooltips.resize(campaign_labels.size());
-				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military", "technology", "ideas", "religion"};
+				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military", "technology", "ideas", "religion", "missions"};
 				static_assert(page_names.size() == management_page_labels.size());
 				for(const auto authored_root : {campaign_root, lobby_root}) for(uint32_t i = authored_root + 1;
 						authored_root && i < campaign_layout->widgets[authored_root].subtree_end; ++i) {

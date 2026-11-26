@@ -2827,14 +2827,22 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				require(french.religion_known && french.tolerance[0] == 4 && french.tolerance[1] == -2 && french.tolerance[2] == -3 &&
 					std::abs(french.missionary_strength - 0.02) < 1e-9 && !french.religion_group.empty(),
 					"French tolerance or missionary strength not derived from base_values and the Catholic modifiers");
+				// France's starting tree: the Domination series (installed DLC) fill all five slots (slot 4 starts below row 1).
+				std::array<bool, 5> mission_slots{};
+				for(auto const& mission : french.missions) if(mission.slot >= 1 && mission.slot <= 5) mission_slots[mission.slot - 1] = true;
+				require(french.mission_rows >= 5 && std::ranges::all_of(mission_slots, std::identity{}) &&
+					std::ranges::all_of(french.missions, [](auto const& m) { return !m.name.empty() && !m.icon.empty() &&
+						m.name.find(L"title") == std::wstring::npos; }),
+					"French mission tree not selected from the installed mission series");
 				constexpr std::array management_pages{preview_management_page::government, preview_management_page::diplomacy,
 					preview_management_page::economy, preview_management_page::military, preview_management_page::technology,
-					preview_management_page::ideas, preview_management_page::religion};
+					preview_management_page::ideas, preview_management_page::religion,
+					preview_management_page::missions};
 				for(const auto page : management_pages) {
 					const auto tab = view.frontend.point({preview_ui_action::management, unsigned(page)});
 					// A replacement layout (MERCATOR_UI_LAYOUT) may author only the four record pages.
 					const bool optional_page = page == preview_management_page::technology || page == preview_management_page::ideas ||
-						page == preview_management_page::religion;
+						page == preview_management_page::religion || page == preview_management_page::missions;
 					if(!tab && optional_page && std::getenv("MERCATOR_UI_LAYOUT")) continue;
 					require(tab.has_value(), "External management tab is missing");
 					click(*tab);

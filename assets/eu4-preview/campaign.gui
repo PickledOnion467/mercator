@@ -480,6 +480,11 @@ guiTypes = {
 				spriteType = "GFX_country_religion_view_bg"
 				mercator_when = "page_religion"
 			}
+			iconType = {
+				name = "country_missions_bg"
+				spriteType = "GFX_country_mission_view_bg"
+				mercator_when = "page_missions"
+			}
 			guiButtonType = {
 				name = "country_window_close"
 				position = { x = 521 y = 9 }
@@ -554,8 +559,9 @@ guiTypes = {
 				name = "country_tab_missions"
 				position = { x = 290 y = 34 }
 				quadTextureSprite = "GFX_tab_domestic_mission"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Missions: this window is not available yet."
+				mercator_action = "open_page"
+				mercator_argument = "missions"
+				mercator_tooltip = "Missions"
 			}
 			guiButtonType = {
 				name = "country_tab_decisions"
@@ -1833,11 +1839,7 @@ guiTypes = {
 					font = "vic_22"
 					mercator_binding = "nation_ideas"
 					mercator_shadow = "yes"
-					mercator_tooltip = "{nation_ideas}
-Traditions:
-{nation_traditions}
-Ambition:
-{nation_ambition}"
+					mercator_tooltip = "{nation_ideas}\nTraditions:\n{nation_traditions}\nAmbition:\n{nation_ambition}"
 				}
 				instantTextBoxType = {
 					name = "ideas_none"
@@ -1855,8 +1857,7 @@ Ambition:
 					mercator_sprite_binding = "nation_tradition_1_picture"
 					mercator_style = "contain"
 					mercator_when = "nation_tradition_1_picture"
-					mercator_tooltip = "Traditions:
-{nation_traditions}"
+					mercator_tooltip = "Traditions:\n{nation_traditions}"
 				}
 				instantTextBoxType = {
 					name = "ideas_tradition_1_value"
@@ -1866,8 +1867,7 @@ Ambition:
 					mercator_binding = "nation_tradition_1_value"
 					mercator_color = "142 201 96"
 					mercator_when = "nation_tradition_1_value"
-					mercator_tooltip = "Traditions:
-{nation_traditions}"
+					mercator_tooltip = "Traditions:\n{nation_traditions}"
 				}
 				iconType = {
 					name = "ideas_tradition_2_icon"
@@ -1876,8 +1876,7 @@ Ambition:
 					mercator_sprite_binding = "nation_tradition_2_picture"
 					mercator_style = "contain"
 					mercator_when = "nation_tradition_2_picture"
-					mercator_tooltip = "Traditions:
-{nation_traditions}"
+					mercator_tooltip = "Traditions:\n{nation_traditions}"
 				}
 				instantTextBoxType = {
 					name = "ideas_tradition_2_value"
@@ -1887,8 +1886,7 @@ Ambition:
 					mercator_binding = "nation_tradition_2_value"
 					mercator_color = "142 201 96"
 					mercator_when = "nation_tradition_2_value"
-					mercator_tooltip = "Traditions:
-{nation_traditions}"
+					mercator_tooltip = "Traditions:\n{nation_traditions}"
 				}
 				iconType = {
 					name = "ideas_ambition_icon"
@@ -1897,8 +1895,7 @@ Ambition:
 					mercator_sprite_binding = "nation_ambition_picture"
 					mercator_style = "contain"
 					mercator_when = "nation_ambition_picture"
-					mercator_tooltip = "Ambition:
-{nation_ambition}"
+					mercator_tooltip = "Ambition:\n{nation_ambition}"
 				}
 				instantTextBoxType = {
 					name = "ideas_ambition_value"
@@ -1908,8 +1905,7 @@ Ambition:
 					mercator_binding = "nation_ambition_value"
 					mercator_color = "142 201 96"
 					mercator_when = "nation_ambition_value"
-					mercator_tooltip = "Ambition:
-{nation_ambition}"
+					mercator_tooltip = "Ambition:\n{nation_ambition}"
 				}
 				iconType = {
 					name = "ideas_idea_1"
@@ -1918,9 +1914,7 @@ Ambition:
 					mercator_sprite_binding = "nation_idea_1_picture"
 					mercator_style = "contain"
 					mercator_when = "nation_idea_1_picture"
-					mercator_tooltip = "{nation_idea_1_name}
-{nation_idea_1_effect}
-Not taken: idea progress is not simulated yet."
+					mercator_tooltip = "{nation_idea_1_name}\n{nation_idea_1_effect}\nNot taken: idea progress is not simulated yet."
 				}
 				iconType = {
 					name = "ideas_idea_2"
@@ -1929,9 +1923,7 @@ Not taken: idea progress is not simulated yet."
 					mercator_sprite_binding = "nation_idea_2_picture"
 					mercator_style = "contain"
 					mercator_when = "nation_idea_2_picture"
-					mercator_tooltip = "{nation_idea_2_name}
-{nation_idea_2_effect}
-Not taken: idea progress is not simulated yet."
+					mercator_tooltip = "{nation_idea_2_name}\n{nation_idea_2_effect}\nNot taken: idea progress is not simulated yet."
 				}
 				iconType = {
 					name = "ideas_idea_3"
@@ -1940,9 +1932,7 @@ Not taken: idea progress is not simulated yet."
 					mercator_sprite_binding = "nation_idea_3_picture"
 					mercator_style = "contain"
 					mercator_when = "nation_idea_3_picture"
-					mercator_tooltip = "{nation_idea_3_name}
-{nation_idea_3_effect}
-Not taken: idea progress is not simulated yet."
+					mercator_tooltip = "{nation_idea_3_name}\n{nation_idea_3_effect}\nNot taken: idea progress is not simulated yet."
 				}
 				iconType = {
 					name = "ideas_idea_4"
@@ -1951,9 +1941,7 @@ Not taken: idea progress is not simulated yet."
 					mercator_sprite_binding = "nation_idea_4_picture"
 					mercator_style = "contain"
 					mercator_when = "nation_idea_4_picture"
-					mercator_tooltip = "{nation_idea_4_name}
-{nation_idea_4_effect}
-Not taken: idea progress is not simulated yet."
+					mercator_tooltip = "{nation_idea_4_name}\n{nation_idea_4_effect}\nNot taken: idea progress is not simulated yet."
 				}
 				iconType = {
 					name = "ideas_idea_5"
@@ -1962,9 +1950,7 @@ Not taken: idea progress is not simulated yet."
 					mercator_sprite_binding = "nation_idea_5_picture"
 					mercator_style = "contain"
 					mercator_when = "nation_idea_5_picture"
-					mercator_tooltip = "{nation_idea_5_name}
-{nation_idea_5_effect}
-Not taken: idea progress is not simulated yet."
+					mercator_tooltip = "{nation_idea_5_name}\n{nation_idea_5_effect}\nNot taken: idea progress is not simulated yet."
 				}
 				iconType = {
 					name = "ideas_idea_6"
@@ -1973,9 +1959,7 @@ Not taken: idea progress is not simulated yet."
 					mercator_sprite_binding = "nation_idea_6_picture"
 					mercator_style = "contain"
 					mercator_when = "nation_idea_6_picture"
-					mercator_tooltip = "{nation_idea_6_name}
-{nation_idea_6_effect}
-Not taken: idea progress is not simulated yet."
+					mercator_tooltip = "{nation_idea_6_name}\n{nation_idea_6_effect}\nNot taken: idea progress is not simulated yet."
 				}
 				iconType = {
 					name = "ideas_idea_7"
@@ -1984,9 +1968,7 @@ Not taken: idea progress is not simulated yet."
 					mercator_sprite_binding = "nation_idea_7_picture"
 					mercator_style = "contain"
 					mercator_when = "nation_idea_7_picture"
-					mercator_tooltip = "{nation_idea_7_name}
-{nation_idea_7_effect}
-Not taken: idea progress is not simulated yet."
+					mercator_tooltip = "{nation_idea_7_name}\n{nation_idea_7_effect}\nNot taken: idea progress is not simulated yet."
 				}
 				iconType = {
 					name = "ideas_progress_frame"
@@ -2267,6 +2249,163 @@ Not taken: idea progress is not simulated yet."
 							format = "center"
 							mercator_enabled_when = "simulation_available"
 							mercator_tooltip = "Send a missionary: not simulated yet."
+						}
+					}
+				}
+			}
+			containerWindowType = {
+				name = "country_missions"
+				position = { x = 0 y = 0 }
+				size = { x = 582 y = 600 }
+				mercator_when = "page_missions"
+				instantTextBoxType = {
+					name = "missions_none"
+					position = { x = 40 y = 150 }
+					size = { x = 500 y = 22 }
+					font = "vic_18"
+					text = "No mission series apply to this nation at the start date."
+					mercator_color = "150 140 120"
+					mercator_when = "!nation_has_missions"
+				}
+				listBoxType = {
+					name = "missions_grid"
+					position = { x = 17 y = 132 }
+					size = { x = 530 y = 452 }
+					mercator_repeat = "missions"
+					clipping = "yes"
+					containerWindowType = {
+						name = "missions_tier"
+						position = { x = 0 y = 0 }
+						size = { x = 520 y = 152 }
+						iconType = {
+							name = "missions_frame_1"
+							position = { x = 0 y = 0 }
+							spriteType = "GFX_mission_icons_frame"
+							mercator_when = "row_1_present"
+							mercator_tooltip = "{row_1_title}\n{row_1_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_icon_1"
+							position = { x = 22 y = 20 }
+							size = { x = 59 y = 63 }
+							mercator_sprite_binding = "row_1_icon"
+							mercator_style = "contain"
+							mercator_when = "row_1_present"
+							mercator_tooltip = "{row_1_title}\n{row_1_required}\nConditions, effects and completion are not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "missions_title_1"
+							position = { x = 8 y = 84 }
+							size = { x = 88 y = 38 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_1_title"
+							mercator_when = "row_1_present"
+							mercator_style = "body"
+						}
+						iconType = {
+							name = "missions_frame_2"
+							position = { x = 104 y = 0 }
+							spriteType = "GFX_mission_icons_frame"
+							mercator_when = "row_2_present"
+							mercator_tooltip = "{row_2_title}\n{row_2_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_icon_2"
+							position = { x = 126 y = 20 }
+							size = { x = 59 y = 63 }
+							mercator_sprite_binding = "row_2_icon"
+							mercator_style = "contain"
+							mercator_when = "row_2_present"
+							mercator_tooltip = "{row_2_title}\n{row_2_required}\nConditions, effects and completion are not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "missions_title_2"
+							position = { x = 112 y = 84 }
+							size = { x = 88 y = 38 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_2_title"
+							mercator_when = "row_2_present"
+							mercator_style = "body"
+						}
+						iconType = {
+							name = "missions_frame_3"
+							position = { x = 208 y = 0 }
+							spriteType = "GFX_mission_icons_frame"
+							mercator_when = "row_3_present"
+							mercator_tooltip = "{row_3_title}\n{row_3_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_icon_3"
+							position = { x = 230 y = 20 }
+							size = { x = 59 y = 63 }
+							mercator_sprite_binding = "row_3_icon"
+							mercator_style = "contain"
+							mercator_when = "row_3_present"
+							mercator_tooltip = "{row_3_title}\n{row_3_required}\nConditions, effects and completion are not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "missions_title_3"
+							position = { x = 216 y = 84 }
+							size = { x = 88 y = 38 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_3_title"
+							mercator_when = "row_3_present"
+							mercator_style = "body"
+						}
+						iconType = {
+							name = "missions_frame_4"
+							position = { x = 312 y = 0 }
+							spriteType = "GFX_mission_icons_frame"
+							mercator_when = "row_4_present"
+							mercator_tooltip = "{row_4_title}\n{row_4_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_icon_4"
+							position = { x = 334 y = 20 }
+							size = { x = 59 y = 63 }
+							mercator_sprite_binding = "row_4_icon"
+							mercator_style = "contain"
+							mercator_when = "row_4_present"
+							mercator_tooltip = "{row_4_title}\n{row_4_required}\nConditions, effects and completion are not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "missions_title_4"
+							position = { x = 320 y = 84 }
+							size = { x = 88 y = 38 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_4_title"
+							mercator_when = "row_4_present"
+							mercator_style = "body"
+						}
+						iconType = {
+							name = "missions_frame_5"
+							position = { x = 416 y = 0 }
+							spriteType = "GFX_mission_icons_frame"
+							mercator_when = "row_5_present"
+							mercator_tooltip = "{row_5_title}\n{row_5_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_icon_5"
+							position = { x = 438 y = 20 }
+							size = { x = 59 y = 63 }
+							mercator_sprite_binding = "row_5_icon"
+							mercator_style = "contain"
+							mercator_when = "row_5_present"
+							mercator_tooltip = "{row_5_title}\n{row_5_required}\nConditions, effects and completion are not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "missions_title_5"
+							position = { x = 424 y = 84 }
+							size = { x = 88 y = 38 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_5_title"
+							mercator_when = "row_5_present"
+							mercator_style = "body"
 						}
 					}
 				}

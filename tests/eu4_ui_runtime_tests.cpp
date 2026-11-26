@@ -247,6 +247,26 @@ int main(int argc, char** argv) {
 			expect(religions.size() == 1 && religions.at("catholic").group == "christian" &&
 				preview_modifier_sum(religions.at("catholic").country, "tolerance_own") == 1,
 				"Religions or their country modifiers read incorrectly");
+			// Mission series: potentials decided at a start date; undecidable ones are skipped; valid series stack per slot.
+			std::vector<preview_mission_series> series;
+			read_preview_mission_series(mercator::eu4::script::parse(
+				"old_fra = { slot = 1 generic = no potential = { tag = FRA NOT = { has_dlc = \"Domination\" } } "
+				"a = { icon = mission_a } b = { icon = mission_b position = 3 required_missions = { a } } c = { icon = mission_c } } "
+				"dom_fra = { slot = 1 generic = no potential = { tag = FRA has_dlc = \"Domination\" NOT = { has_country_flag = x } "
+				"NOT = { map_setup = map_setup_random } } d = { icon = mission_d } } "
+				"dom_fra_next = { slot = 1 generic = no potential = { tag = FRA has_dlc = \"Domination\" } e = { icon = mission_e position = 2 } } "
+				"vague = { slot = 2 generic = no potential = { tag = FRA culture_group = french } f = { icon = mission_f } } "
+				"generic_one = { slot = 1 generic = yes potential = { always = yes } g = { icon = mission_g } } "
+				"generic_two = { slot = 2 generic = yes potential = { always = yes } h = { icon = mission_h } }", "missions"), series);
+			expect(series.size() == 6 && series[0].missions[1].position == 3 && series[0].missions[2].position == 4 &&
+				series[0].missions[1].required == std::vector<std::string>{"a"}, "Mission rows or prerequisites read incorrectly");
+			const std::vector<std::string> with_domination{"Domination"};
+			const auto chosen = preview_select_missions(series, "FRA", with_domination);
+			expect(chosen[0].size() == 2 && chosen[0][0]->key == "dom_fra" && chosen[0][1]->key == "dom_fra_next" &&
+				chosen[1].size() == 1 && chosen[1][0]->key == "generic_two" && chosen[2].empty(),
+				"Mission series selection ignored DLC, stacking, undecidable potentials or the generic fallback");
+			const auto without = preview_select_missions(series, "FRA", {});
+			expect(without[0].size() == 1 && without[0][0]->key == "old_fra", "Mission series selection ignored a missing DLC");
 		}
 		{
 			// Flow containers pack visible children; hidden children take no room.

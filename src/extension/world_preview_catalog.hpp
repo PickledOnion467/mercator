@@ -14,6 +14,13 @@ struct preview_technology_level {
 	std::vector<std::pair<std::string, double>> modifiers;
 };
 
+// One mission of a starting mission tree: column (slot 1-5), row, name, icon sprite and prerequisites.
+struct preview_mission_cell {
+	unsigned slot = 0, row = 0;
+	std::wstring name, required;
+	std::string icon;
+};
+
 struct preview_country {
 	dcon::nation_id nation{};
 	std::wstring label, name, profile;
@@ -39,6 +46,9 @@ struct preview_country {
 	std::array<double, 3> tolerance{};
 	double missionary_strength = 0;
 	bool religion_known = false;
+	// Starting mission tree (missions/*.txt series valid at the scenario start), row-major.
+	std::vector<preview_mission_cell> missions;
+	unsigned mission_rows = 0;
 	std::vector<preview_national_idea> ideas;
 	uint32_t color = 0;
 	uint32_t first_path = 0, last_path = 0;
@@ -86,8 +96,8 @@ inline constexpr std::array preview_map_mode_names{
 	L"Administrative development", L"Diplomatic development", L"Military development", L"Terrain categories",
 	L"Climate", L"Winter severity", L"Monsoon severity"};
 static_assert(preview_map_mode_names.size() == unsigned(preview_map_mode::count));
-enum class preview_management_page : unsigned { inspector, government, diplomacy, economy, military, technology, ideas, religion, count };
-inline constexpr std::array management_page_labels{L"", L"Government", L"Diplomacy", L"Economy", L"Military", L"Technology", L"Ideas", L"Religion"};
+enum class preview_management_page : unsigned { inspector, government, diplomacy, economy, military, technology, ideas, religion, missions, count };
+inline constexpr std::array management_page_labels{L"", L"Government", L"Diplomacy", L"Economy", L"Military", L"Technology", L"Ideas", L"Religion", L"Missions"};
 static_assert(management_page_labels.size() == unsigned(preview_management_page::count));
 
 struct preview_historical_management {

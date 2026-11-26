@@ -2,13 +2,13 @@
 
 The management pages are the authored `country_window` in `assets/eu4-preview/campaign.gui`, on the
 installed country views (`countrygovernmentview.gui`, `countrydiplomacyview.gui`,
-`countryeconomyview.gui`, `countrymilitaryview.gui`, `countrytechnologyview.gui`, `countryideasview.gui`, `countryreligionview.gui`) and the `countryview.gui` tab strip. It opens from
+`countryeconomyview.gui`, `countrymilitaryview.gui`, `countrytechnologyview.gui`, `countryideasview.gui`, `countryreligionview.gui`, `countrymissionsview.gui`) and the `countryview.gui` tab strip. It opens from
 the player's shield (as in the installed game) and fits below the top bar on small viewports.
 Classifications as in [PROVINCE_INTERFACE_COMPATIBILITY.md](PROVINCE_INTERFACE_COMPATIBILITY.md).
 
 | Element | EU4 resource | Mercator | Data | Status |
 |---|---|---|---|---|
-| Tab strip (14 tabs) | `GFX_tab_court` ... `GFX_tab_estates` | all tabs; Government, Diplomacy, Economy, Military, Technology, Ideas and Religion active, the rest dimmed | | Graphical; 7 windows not implemented |
+| Tab strip (14 tabs) | `GFX_tab_court` ... `GFX_tab_estates` | all tabs; Government, Diplomacy, Economy, Military, Technology, Ideas, Religion and Missions active, the rest dimmed | | Graphical; 6 windows not implemented |
 | Backgrounds, close, title | `GFX_*_view_bg*`, `GFX_closebutton2`, `window_title` | per page | | Graphical |
 | Government type | `government_name` | government | country history | Historical |
 | Government type icon, reforms, absolutism | `government_type_icon`, `government_upgrade`, `absolutism_*` | none / not shown | | Simulation |
@@ -66,6 +66,19 @@ known flat modifiers as flat amounts (`preview_modifier_is_percent`).
 | Unity column, conversion progress, send missionary, automatic missionaries | | "-", empty frame, dimmed | | Simulation |
 | Change religion, secondary religion, schools | `convert_button`, `secondary_*`, `religious_school_*` | convert dimmed; others not shown | | Simulation |
 | Religion-specific panels (papacy, piety, patriarch authority, aspects, deities...) and Defender of the Faith | `*_specific_window`, `defender_of_the_faith_*` | none | | Not implemented |
+
+## Missions
+
+| Element | EU4 resource | Mercator | Data | Status |
+|---|---|---|---|---|
+| Mission grid (5 slots of 104x152 per tier) | `countrymissionsview_missions_gridbox`, `countrymissionsview_missions_entry` | scrolling list of tiers; frame, icon and title per mission | `missions/*.txt` | Derived |
+| Which series | (engine) | every series whose `potential` holds at the start stacks in its slot; generic series only for slots with no national series | tag, `has_dlc` (names of the installed `dlc/*/*.dlc`), historical map setup, no country flags, no revolution | Derived; series with other conditions are skipped (undecidable), so some generic trees are missing |
+| Mission names | `mission_title` | `<mission>_title` localisation | | Derived; scripted names (`[Root...]`) of branch placeholders are not resolved |
+| Prerequisites | arrows | tooltip "Requires: ..." | `required_missions` | Derived; arrows not drawn |
+| Conditions, effects, completion, branch preview buttons | `mission_entry_conditions/rewards`, `preview_branch_*` | tooltip notes | | Simulation |
+
+France (Domination and Emperor installed) shows the Domination tree from `DOM_French_Missions.txt`,
+starting with Liberate Normandy, Loire Valley Châteaux and Retake Gascony.
 
 ## Reusable features added
 

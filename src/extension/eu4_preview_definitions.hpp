@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -276,6 +277,133 @@ inline double preview_modifier_sum(preview_modifier_list const& modifiers, std::
 	for(auto const& [name, value] : modifiers)
 		if(name == key) total += value;
 	return total;
+}
+
+// A trigger reduced to what is known at a scenario start. Conditions Mercator cannot decide stay
+// `unknown`, so callers can refuse to guess.
+struct preview_start_condition {
+	enum class kind : uint8_t { all, any, none, tag, dlc, constant, unknown } type = kind::all;
+	std::string value;
+	bool constant = false;
+	std::vector<preview_start_condition> children;
+};
+inline preview_start_condition read_preview_start_condition(mercator::eu4::script::Document const& doc, uint32_t block,
+		preview_start_condition::kind type = preview_start_condition::kind::all) {
+	using kind = preview_start_condition::kind;
+	preview_start_condition condition{type};
+	for(auto child = doc.nodes[block].first_child; child; child = doc.nodes[child].next_sibling) {
+		auto const& node = doc.nodes[child];
+		if(node.block) {
+			if(node.key == "AND") condition.children.push_back(read_preview_start_condition(doc, child, kind::all));
+			else if(node.key == "OR") condition.children.push_back(read_preview_start_condition(doc, child, kind::any));
+			else if(node.key == "NOT") condition.children.push_back(read_preview_start_condition(doc, child, kind::none));
+			else condition.children.push_back({kind::unknown, node.key});
+			continue;
+		}
+		const bool yes = node.value == "yes";
+		if(node.key == "tag") condition.children.push_back({kind::tag, node.value});
+		else if(node.key == "has_dlc") condition.children.push_back({kind::dlc, node.value});
+		else if(node.key == "always" && (yes || node.value == "no")) condition.children.push_back({kind::constant, {}, yes});
+		// A historical start: no random map, no country flags yet, no revolution.
+		else if(node.key == "map_setup") condition.children.push_back({kind::constant, {}, node.value != "map_setup_random"});
+		else if(node.key == "has_country_flag") condition.children.push_back({kind::constant, {}, false});
+		else if((node.key == "is_revolutionary" || node.key == "is_revolution_target") && (yes || node.value == "no"))
+			condition.children.push_back({kind::constant, {}, !yes});
+		else condition.children.push_back({kind::unknown, node.key});
+	}
+	return condition;
+}
+inline std::optional<bool> preview_evaluate_start_condition(preview_start_condition const& condition, std::string_view tag,
+		std::vector<std::string> const& dlcs) {
+	using kind = preview_start_condition::kind;
+	switch(condition.type) {
+	case kind::tag: return condition.value == tag;
+	case kind::dlc: return std::ranges::find(dlcs, condition.value) != dlcs.end();
+	case kind::constant: return condition.constant;
+	case kind::unknown: return std::nullopt;
+	default: break;
+	}
+	bool any_true = false, any_false = false, any_unknown = false;
+	for(auto const& child : condition.children) {
+		const auto result = preview_evaluate_start_condition(child, tag, dlcs);
+		if(!result) any_unknown = true;
+		else if(*result) any_true = true;
+		else any_false = true;
+	}
+	if(condition.type == kind::all) {
+		if(any_false) return false;
+		return any_unknown ? std::nullopt : std::optional<bool>(true);
+	}
+	// any / none (Paradox NOT is "none of")
+	if(any_true) return condition.type == kind::any;
+	if(any_unknown) return std::nullopt;
+	return condition.type == kind::none;
+}
+
+// Mission series (missions/*.txt): slot, generic flag, potential, and missions with their row
+// (`position`, defaulting to the previous mission's row + 1) and prerequisites.
+struct preview_mission {
+	std::string key, icon;
+	int position = 0;
+	std::vector<std::string> required;
+};
+struct preview_mission_series {
+	std::string key;
+	int slot = 0;
+	bool generic = false;
+	preview_start_condition potential;
+	std::vector<preview_mission> missions;
+};
+inline void read_preview_mission_series(mercator::eu4::script::Document const& doc, std::vector<preview_mission_series>& series) {
+	if(doc.nodes.empty()) return;
+	for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
+		if(!doc.nodes[top].block) continue;
+		preview_mission_series entry{doc.nodes[top].key};
+		bool has_potential = false;
+		int row = 0;
+		for(auto child = doc.nodes[top].first_child; child; child = doc.nodes[child].next_sibling) {
+			auto const& node = doc.nodes[child];
+			if(!node.block) {
+				if(node.key == "slot") entry.slot = int(preview_script_number(node.value));
+				else if(node.key == "generic") entry.generic = node.value == "yes";
+				continue;
+			}
+			if(node.key == "potential") { entry.potential = read_preview_start_condition(doc, child); has_potential = true; continue; }
+			if(node.key == "potential_on_load" || node.key == "ai") continue;
+			preview_mission mission{node.key};
+			int position = 0;
+			for(auto field = node.first_child; field; field = doc.nodes[field].next_sibling) {
+				auto const& item = doc.nodes[field];
+				if(!item.block && item.key == "icon") mission.icon = item.value;
+				else if(!item.block && item.key == "position") position = int(preview_script_number(item.value));
+				else if(item.block && item.key == "required_missions")
+					for(auto required = item.first_child; required; required = doc.nodes[required].next_sibling) {
+						auto const& name = doc.nodes[required]; // bare list items: the name is the value (or the key)
+						if(name.block) continue;
+						if(!name.value.empty()) mission.required.push_back(name.value);
+						else if(!name.key.empty()) mission.required.push_back(name.key);
+					}
+			}
+			row = position > 0 ? position : row + 1;
+			mission.position = row;
+			entry.missions.push_back(std::move(mission));
+		}
+		if(entry.slot >= 1 && entry.slot <= 5 && has_potential && !entry.missions.empty()) series.push_back(std::move(entry));
+	}
+}
+// The series a country starts with: every series whose potential is known to hold stacks in its slot
+// (continuations occupy later rows); a slot without a national series takes the valid generic ones.
+// Series with undecidable potentials are skipped.
+inline std::array<std::vector<preview_mission_series const*>, 5> preview_select_missions(
+		std::vector<preview_mission_series> const& series, std::string_view tag, std::vector<std::string> const& dlcs) {
+	std::array<std::vector<preview_mission_series const*>, 5> chosen{};
+	for(const bool generic : {false, true})
+		for(auto const& entry : series) {
+			auto& slot = chosen[size_t(entry.slot - 1)];
+			if(entry.generic != generic || (generic && !slot.empty() && !slot.front()->generic)) continue;
+			if(const auto valid = preview_evaluate_start_condition(entry.potential, tag, dlcs); valid && *valid) slot.push_back(&entry);
+		}
+	return chosen;
 }
 
 // Whether EU4 shows a modifier as a percentage. The installed definitions do not say; this follows
