@@ -123,6 +123,10 @@ int main(int argc, char** argv) {
 		expect(ui::fitted_scale(1.5f, {0, 0, 590, 590}, 4, -458, 488, 454) < 1.5f &&
 			ui::fitted_scale(1.f, {0, 0, 3440, 1440}, 4, -458, 488, 454) == 1.f,
 			"Fitted scale must only ever shrink a window");
+		// A fixed offset keeps its distance while only the window shrinks (a window below a HUD strip).
+		expect(std::abs(ui::fitted_scale(1.f, {0, 0, 1100, 590}, 8, 150, 582, 600, 0, 20, true) - (590.f - 170.f) / 600.f) < 1e-4f &&
+			ui::fitted_scale(1.f, {0, 0, 3440, 1440}, 8, 150, 582, 600, 0, 20, true) == 1.f,
+			"Fixed-offset fitting scaled the offset or shrank a window that fits");
 		// A fit margin keeps a lower-anchored window clear of a strip along the top of its parent.
 		expect(ui::fitted_scale(1.f, {0, 0, 1100, 590}, 0, -730, 830, 730, 0, 96) == (590.f - 96.f) / 730.f &&
 			ui::fitted_scale(1.f, {0, 0, 1920, 1080}, 0, -730, 830, 730, 0, 96) == 1.f &&

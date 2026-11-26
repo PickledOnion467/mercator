@@ -198,6 +198,9 @@ class preview_world_interface {
 	std::unordered_map<std::string, uint32_t> repeat_list_widgets;
 	std::unordered_map<uint32_t, RECT> painted_rects;
 	unsigned pending_reveal = 0;
+	std::vector<uint16_t> owned_cache;
+	unsigned owned_cache_country = ~0u;
+	size_t owned_cache_size = 0;
 	uint32_t unscrolled_list = 0;
 	std::wstring current_date_text;
 	// Floating windows take input only where their rendered art is visible: the alpha of the last
@@ -1056,17 +1059,67 @@ class preview_world_interface {
 			nation_development = count_text(nation.total_development), nation_forts = std::to_wstring(nation.forts),
 			nation_capital = nation.capital && nation.capital < catalog.names.size() ? catalog.names[nation.capital] : std::wstring{},
 			nation_selected = country ? L"yes" : L"";
-		// The country list: owned countries in label order, with the selection marked.
-		repeat_count = [&](std::string_view list) -> size_t { return list == "countries" ? rows.size() : 0; };
-		repeat_id = [&](std::string_view list, size_t row) -> unsigned { return list == "countries" && row < rows.size() ? rows[row] : 0; };
-		repeat_field = [&catalog, country, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
-			if(list != "countries" || row >= rows.size()) return {};
-			auto const& candidate = catalog.countries[rows[row]];
-			if(field == "row_name") return candidate.name;
-			if(field == "row_label") return candidate.label;
-			if(field == "row_tag") return simple_fs::utf8_to_native(candidate.tag);
-			if(field == "row_development") return std::to_wstring(candidate.total_development);
-			if(field == "row_selected") return rows[row] == country ? L"yes" : L"";
+		// Repeated lists. countries: owned countries in label order with the selection marked; relations,
+		// wars, leaders: the inspected realm's start-date records split into kind and name; provinces:
+		// the inspected realm's land provinces by development.
+		auto const& records = catalog.management.at(subject);
+		if(owned_cache_country != subject || owned_cache_size != catalog.owners.size()) {
+			owned_cache.clear();
+			for(size_t id = 1; id < catalog.owners.size() && id < catalog.province_profiles.size(); ++id)
+				if(catalog.owners[id] == subject && catalog.province_profiles[id].kind == preview_province_kind::land)
+					owned_cache.push_back(uint16_t(id));
+			std::ranges::stable_sort(owned_cache, std::greater{}, [&](uint16_t id) {
+				auto const& d = catalog.province_profiles[id].development;
+				return d[0] + d[1] + d[2];
+			});
+			owned_cache_country = subject;
+			owned_cache_size = catalog.owners.size();
+		}
+		const auto record_list = [&](std::string_view list) -> std::vector<std::wstring> const* {
+			if(list == "relations") return &records.relations;
+			if(list == "wars") return &records.wars;
+			if(list == "leaders") return &records.leaders;
+			return nullptr;
+		};
+		repeat_count = [&](std::string_view list) -> size_t {
+			if(list == "countries") return rows.size();
+			if(list == "provinces") return owned_cache.size();
+			if(const auto* items = record_list(list)) return items->size();
+			return 0;
+		};
+		repeat_id = [&](std::string_view list, size_t row) -> unsigned {
+			if(list == "countries") return row < rows.size() ? rows[row] : 0;
+			if(list == "provinces") return row < owned_cache.size() ? owned_cache[row] : 0;
+			return unsigned(row + 1);
+		};
+		repeat_field = [&catalog, country, &record_list, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+			if(list == "countries") {
+				if(row >= rows.size()) return {};
+				auto const& candidate = catalog.countries[rows[row]];
+				if(field == "row_name") return candidate.name;
+				if(field == "row_label") return candidate.label;
+				if(field == "row_tag") return simple_fs::utf8_to_native(candidate.tag);
+				if(field == "row_development") return std::to_wstring(candidate.total_development);
+				if(field == "row_selected") return rows[row] == country ? L"yes" : L"";
+				return {};
+			}
+			if(list == "provinces") {
+				if(row >= owned_cache.size()) return {};
+				const auto id = owned_cache[row];
+				auto const& d = catalog.province_profiles[id].development;
+				if(field == "row_name") return catalog.names.at(id);
+				if(field == "row_tax") return std::to_wstring(d[0]);
+				if(field == "row_production") return std::to_wstring(d[1]);
+				if(field == "row_manpower") return std::to_wstring(d[2]);
+				if(field == "row_development") return std::to_wstring(d[0] + d[1] + d[2]);
+				return {};
+			}
+			const auto* items = record_list(list);
+			if(!items || row >= items->size()) return {};
+			std::wstring_view record = (*items)[row];
+			const auto at = record.find(L" · ");
+			if(field == "row_kind") return at == record.npos ? std::wstring{} : std::wstring(record.substr(0, at));
+			if(field == "row_name") return std::wstring(at == record.npos ? record : record.substr(at + 3));
 			return {};
 		};
 		row_texts.clear();
@@ -1266,6 +1319,9 @@ class preview_world_interface {
 		values.emplace_back("province_river", province_land && profile.river ? L"River" : L"");
 		values.emplace_back("province_buildings_allowed", buildings_allowed);
 		values.emplace_back("province_buildings_used", buildings_used);
+		// The open management page as a lower-case key ("government"), for page_* conditions.
+		std::string page_key = simple_fs::native_to_utf8(std::wstring(management_page_labels[unsigned(management_page)]));
+		for(auto& c : page_key) c = char(std::tolower(static_cast<unsigned char>(c)));
 		const auto bound = [&](std::string_view key) -> std::optional<std::wstring_view> {
 			// Inside a repeated list, row_* bindings come from the list's data provider.
 			if(painting_row && key.starts_with("row_") && repeat_field) {
@@ -1323,6 +1379,8 @@ class preview_world_interface {
 				if(condition == "terrain_available") return terrain_available;
 				if(condition == "country_inspector") return !management && !province_panel;
 				if(condition == "province_inspector") return province_panel;
+				if(condition == "management_open") return management;
+				if(condition.starts_with("page_")) return management && condition.substr(5) == page_key;
 				if(condition == "archive_inspector") return !province_panel;
 				if(condition == "calendar_paused") return !running;
 				if(condition == "province_nonland") return province_panel && !province_land;

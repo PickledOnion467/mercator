@@ -19,6 +19,7 @@ struct preview_widget {
 	float subtree_scale = 1.f;           // mercator_scale: scales a widget and its descendants
 	bool fit_parent = false;             // mercator_fit: shrink the subtree to stay inside its parent
 	int fit_margin_x = 0, fit_margin_y = 0; // mercator_fit_margin: parent space the fitted subtree leaves free
+	bool fit_offset_fixed = false;       // mercator_fit_offset = "fixed": fitting shrinks the widget, not its offset
 	ui::layout_rect source{};            // mercator_source/_size: draw only this texel rectangle of the sprite
 	int padding_x = 0, padding_y = 0;    // mercator_padding: text inset inside the widget
 	std::optional<uint32_t> color;       // mercator_color: "R G B" text ink, 0x00BBGGRR

@@ -34,7 +34,9 @@ guiTypes = {
 				mercator_style = "masked_shield"
 				mercator_shield_mask = "gfx/interface/shield_fancy_mask.tga"
 				mercator_shield_overlay = "gfx/interface/shield_fancy_overlay.dds"
-				mercator_tooltip = "{player_name}\nRealm development: tax {realm_tax}, production {realm_production}, manpower {realm_manpower}"
+				mercator_action = "open_page"
+				mercator_argument = "government"
+				mercator_tooltip = "{player_name}: open the country window.\nRealm development: tax {realm_tax}, production {realm_production}, manpower {realm_manpower}"
 			}
 			instantTextBoxType = {
 				name = "player_country"
@@ -356,62 +358,8 @@ guiTypes = {
 			}
 		}
 		containerWindowType = {
-			name = "realm_tabs"
-			position = { x = 150 y = 86 }
-			size = { x = 181 y = 29 }
-			mercator_style = "floating"
-			clipping = "yes"
-			guiButtonType = {
-				name = "government_tab"
-				size = { x = 41 y = 29 }
-				mercator_action = "open_page"
-				mercator_style = "medallion"
-				mercator_backdrop = "GFX_province_tab_button"
-				quadTextureSprite = "GFX_tab_local_government"
-				format = "center"
-				mercator_argument = "government"
-				mercator_tooltip = "Open the historical government records."
-			}
-			guiButtonType = {
-				name = "diplomacy_tab"
-				position = { x = 45 y = 0 }
-				size = { x = 41 y = 29 }
-				mercator_action = "open_page"
-				mercator_style = "medallion"
-				mercator_backdrop = "GFX_province_tab_button"
-				quadTextureSprite = "GFX_tab_policies"
-				format = "center"
-				mercator_argument = "diplomacy"
-				mercator_tooltip = "Open the historical diplomacy records."
-			}
-			guiButtonType = {
-				name = "economy_tab"
-				position = { x = 90 y = 0 }
-				size = { x = 41 y = 29 }
-				mercator_action = "open_page"
-				mercator_style = "medallion"
-				mercator_backdrop = "GFX_province_tab_button"
-				quadTextureSprite = "GFX_tab_economy"
-				format = "center"
-				mercator_argument = "economy"
-				mercator_tooltip = "Open the historical economy records."
-			}
-			guiButtonType = {
-				name = "military_tab"
-				position = { x = 135 y = 0 }
-				size = { x = 41 y = 29 }
-				mercator_action = "open_page"
-				mercator_style = "medallion"
-				mercator_backdrop = "GFX_province_tab_button"
-				quadTextureSprite = "GFX_tab_military"
-				format = "center"
-				mercator_argument = "military"
-				mercator_tooltip = "Open the historical military records."
-			}
-		}
-		containerWindowType = {
 			name = "realm_map_tools"
-			position = { x = 336 y = 88 }
+			position = { x = 150 y = 88 }
 			size = { x = 255 y = 24 }
 			mercator_style = "floating"
 			clipping = "yes"
@@ -470,6 +418,756 @@ guiTypes = {
 				format = "center"
 			}
 		}
+		# Country window for the management pages, on the installed country views' geometry.
+		containerWindowType = {
+			name = "country_window"
+			position = { x = 8 y = 150 }
+			size = { x = 582 y = 600 }
+			mercator_style = "floating"
+			mercator_when = "management_open"
+			mercator_fit = "yes"
+			mercator_fit_offset = "fixed"
+			mercator_fit_margin = { x = 0 y = 20 }
+			iconType = {
+				name = "country_government_top"
+				spriteType = "GFX_country_gov_view_bg_top"
+				mercator_when = "page_government"
+			}
+			iconType = {
+				name = "country_government_bg"
+				spriteType = "GFX_local_government_view_bg"
+				mercator_when = "page_government"
+			}
+			iconType = {
+				name = "country_diplomacy_bottom"
+				spriteType = "GFX_country_diplomacy_view_bg_bottom_standard"
+				mercator_when = "page_diplomacy"
+			}
+			iconType = {
+				name = "country_diplomacy_top"
+				spriteType = "GFX_country_diplomacy_view_bg_top"
+				mercator_when = "page_diplomacy"
+			}
+			iconType = {
+				name = "country_economy_bg"
+				spriteType = "GFX_economy_view_bg"
+				mercator_when = "page_economy"
+			}
+			iconType = {
+				name = "country_military_bg"
+				spriteType = "GFX_country_military_view_bg"
+				mercator_when = "page_military"
+			}
+			guiButtonType = {
+				name = "country_window_close"
+				position = { x = 521 y = 9 }
+				quadTextureSprite = "GFX_closebutton"
+				mercator_action = "open_page"
+				mercator_argument = "inspector"
+				mercator_tooltip = "Close (Esc)."
+			}
+			instantTextBoxType = {
+				name = "country_window_title"
+				position = { x = 22 y = 82 }
+				size = { x = 400 y = 34 }
+				font = "vic_29s"
+				mercator_binding = "inspector_title"
+				mercator_shadow = "yes"
+			}
+			guiButtonType = {
+				name = "country_tab_court"
+				position = { x = 10 y = 34 }
+				quadTextureSprite = "GFX_tab_court"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Court: this window is not available yet."
+			}
+			guiButtonType = {
+				name = "country_tab_government"
+				position = { x = 50 y = 34 }
+				quadTextureSprite = "GFX_tab_local_government"
+				mercator_action = "open_page"
+				mercator_argument = "government"
+				mercator_tooltip = "Government"
+			}
+			guiButtonType = {
+				name = "country_tab_diplomacy"
+				position = { x = 90 y = 34 }
+				quadTextureSprite = "GFX_tab_policies"
+				mercator_action = "open_page"
+				mercator_argument = "diplomacy"
+				mercator_tooltip = "Diplomacy"
+			}
+			guiButtonType = {
+				name = "country_tab_economy"
+				position = { x = 130 y = 34 }
+				quadTextureSprite = "GFX_tab_economy"
+				mercator_action = "open_page"
+				mercator_argument = "economy"
+				mercator_tooltip = "Economy"
+			}
+			guiButtonType = {
+				name = "country_tab_trade"
+				position = { x = 170 y = 34 }
+				quadTextureSprite = "GFX_tab_domestic_trade"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Trade: this window is not available yet."
+			}
+			guiButtonType = {
+				name = "country_tab_technology"
+				position = { x = 210 y = 34 }
+				quadTextureSprite = "GFX_tab_domestic_technology"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Technology: this window is not available yet."
+			}
+			guiButtonType = {
+				name = "country_tab_ideas"
+				position = { x = 250 y = 34 }
+				quadTextureSprite = "GFX_tab_domestic_ideas"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Ideas: this window is not available yet."
+			}
+			guiButtonType = {
+				name = "country_tab_missions"
+				position = { x = 290 y = 34 }
+				quadTextureSprite = "GFX_tab_domestic_mission"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Missions: this window is not available yet."
+			}
+			guiButtonType = {
+				name = "country_tab_decisions"
+				position = { x = 330 y = 34 }
+				quadTextureSprite = "GFX_tab_decisions"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Decisions: this window is not available yet."
+			}
+			guiButtonType = {
+				name = "country_tab_stability"
+				position = { x = 370 y = 34 }
+				quadTextureSprite = "GFX_tab_domestic_government"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Stability: this window is not available yet."
+			}
+			guiButtonType = {
+				name = "country_tab_religion"
+				position = { x = 410 y = 34 }
+				quadTextureSprite = "GFX_tab_religion"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Religion: this window is not available yet."
+			}
+			guiButtonType = {
+				name = "country_tab_military"
+				position = { x = 450 y = 34 }
+				quadTextureSprite = "GFX_tab_military"
+				mercator_action = "open_page"
+				mercator_argument = "military"
+				mercator_tooltip = "Military"
+			}
+			guiButtonType = {
+				name = "country_tab_subjects"
+				position = { x = 490 y = 34 }
+				quadTextureSprite = "GFX_tab_subjects"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Subjects: this window is not available yet."
+			}
+			guiButtonType = {
+				name = "country_tab_estates"
+				position = { x = 530 y = 34 }
+				quadTextureSprite = "GFX_tab_estates"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Estates: this window is not available yet."
+			}
+			containerWindowType = {
+				name = "country_government"
+				position = { x = 0 y = 0 }
+				size = { x = 582 y = 600 }
+				mercator_when = "page_government"
+				instantTextBoxType = {
+					name = "government_type"
+					position = { x = 102 y = 128 }
+					size = { x = 420 y = 26 }
+					font = "vic_22"
+					mercator_binding = "nation_government"
+					mercator_shadow = "yes"
+					mercator_tooltip = "Government type (country history). Reforms are not simulated."
+				}
+				instantTextBoxType = {
+					name = "government_ruler"
+					position = { x = 102 y = 160 }
+					size = { x = 300 y = 22 }
+					font = "vic_18"
+					mercator_binding = "nation_ruler"
+					mercator_tooltip = "Ruler: {nation_ruler}. Heir: {nation_heir}."
+				}
+				iconType = {
+					name = "government_skill_icon_0"
+					position = { x = 82 y = 184 }
+					spriteType = "GFX_icon_powers_administrative"
+					mercator_tooltip = "Administrative skill of the ruler: {nation_ruler_adm}"
+				}
+				instantTextBoxType = {
+					name = "government_skill_0"
+					position = { x = 108 y = 188 }
+					size = { x = 26 y = 20 }
+					font = "vic_18"
+					mercator_binding = "nation_ruler_adm"
+					mercator_color = "142 201 96"
+				}
+				iconType = {
+					name = "government_skill_icon_1"
+					position = { x = 132 y = 184 }
+					spriteType = "GFX_icon_powers_diplomatic"
+					mercator_tooltip = "Diplomatic skill of the ruler: {nation_ruler_dip}"
+				}
+				instantTextBoxType = {
+					name = "government_skill_1"
+					position = { x = 158 y = 188 }
+					size = { x = 26 y = 20 }
+					font = "vic_18"
+					mercator_binding = "nation_ruler_dip"
+					mercator_color = "142 201 96"
+				}
+				iconType = {
+					name = "government_skill_icon_2"
+					position = { x = 182 y = 184 }
+					spriteType = "GFX_icon_powers_military"
+					mercator_tooltip = "Military skill of the ruler: {nation_ruler_mil}"
+				}
+				instantTextBoxType = {
+					name = "government_skill_2"
+					position = { x = 208 y = 188 }
+					size = { x = 26 y = 20 }
+					font = "vic_18"
+					mercator_binding = "nation_ruler_mil"
+					mercator_color = "142 201 96"
+				}
+				instantTextBoxType = {
+					name = "government_heir"
+					position = { x = 260 y = 188 }
+					size = { x = 280 y = 20 }
+					font = "vic_18"
+					mercator_binding = "nation_heir"
+					mercator_color = "237 207 146"
+					mercator_tooltip = "Heir: {nation_heir}"
+				}
+				listBoxType = {
+					name = "government_history"
+					position = { x = 39 y = 238 }
+					size = { x = 500 y = 120 }
+					clipping = "yes"
+					instantTextBoxType = {
+						name = "government_history_text"
+						size = { x = 490 y = 120 }
+						mercator_binding = "inspector_history"
+						mercator_style = "body"
+					}
+				}
+				iconType = {
+					name = "government_culture_icon"
+					position = { x = 22 y = 372 }
+					spriteType = "GFX_primary_culture_icon"
+					mercator_tooltip = "Primary culture: {nation_culture}"
+				}
+				instantTextBoxType = {
+					name = "government_culture"
+					position = { x = 57 y = 375 }
+					size = { x = 300 y = 26 }
+					font = "vic_22"
+					mercator_binding = "nation_culture"
+					mercator_shadow = "yes"
+				}
+			}
+			containerWindowType = {
+				name = "country_diplomacy"
+				position = { x = 0 y = 0 }
+				size = { x = 582 y = 600 }
+				mercator_when = "page_diplomacy"
+				iconType = {
+					name = "diplomacy_shield"
+					position = { x = 1 y = 134 }
+					size = { x = 64 y = 64 }
+					mercator_binding = "player_flag"
+					mercator_style = "shield"
+					mercator_tooltip = "{nation_name}"
+				}
+				iconType = {
+					name = "diplomacy_religion"
+					position = { x = 81 y = 135 }
+					size = { x = 32 y = 32 }
+					spriteType = "GFX_icon_religion"
+					mercator_style = "contain"
+					mercator_frame_binding = "nation_religion_icon"
+					mercator_when = "nation_religion_icon"
+					mercator_tooltip = "State religion: {nation_religion}"
+				}
+				instantTextBoxType = {
+					name = "diplomacy_nation"
+					position = { x = 139 y = 133 }
+					size = { x = 300 y = 26 }
+					font = "vic_22"
+					mercator_binding = "nation_name"
+					mercator_shadow = "yes"
+				}
+				instantTextBoxType = {
+					name = "diplomacy_ruler"
+					position = { x = 102 y = 183 }
+					size = { x = 260 y = 20 }
+					font = "vic_18"
+					mercator_binding = "nation_ruler"
+				}
+				iconType = {
+					name = "diplomacy_skill_icon_0"
+					position = { x = 82 y = 202 }
+					spriteType = "GFX_icon_powers_administrative"
+				}
+				instantTextBoxType = {
+					name = "diplomacy_skill_0"
+					position = { x = 110 y = 207 }
+					size = { x = 24 y = 20 }
+					font = "vic_18"
+					mercator_binding = "nation_ruler_adm"
+					mercator_color = "142 201 96"
+				}
+				iconType = {
+					name = "diplomacy_skill_icon_1"
+					position = { x = 132 y = 202 }
+					spriteType = "GFX_icon_powers_diplomatic"
+				}
+				instantTextBoxType = {
+					name = "diplomacy_skill_1"
+					position = { x = 160 y = 207 }
+					size = { x = 24 y = 20 }
+					font = "vic_18"
+					mercator_binding = "nation_ruler_dip"
+					mercator_color = "142 201 96"
+				}
+				iconType = {
+					name = "diplomacy_skill_icon_2"
+					position = { x = 182 y = 202 }
+					spriteType = "GFX_icon_powers_military"
+				}
+				instantTextBoxType = {
+					name = "diplomacy_skill_2"
+					position = { x = 210 y = 207 }
+					size = { x = 24 y = 20 }
+					font = "vic_18"
+					mercator_binding = "nation_ruler_mil"
+					mercator_color = "142 201 96"
+				}
+				iconType = {
+					name = "diplomacy_stat_icon_0"
+					position = { x = 289 y = 178 }
+					spriteType = "GFX_diplomacy_action_relation_tooltip"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Relations: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "diplomacy_stat_0"
+					position = { x = 312 y = 178 }
+					size = { x = 40 y = 16 }
+					font = "vic_18"
+					text = "-"
+					mercator_color = "150 140 120"
+				}
+				iconType = {
+					name = "diplomacy_stat_icon_1"
+					position = { x = 289 y = 194 }
+					spriteType = "GFX_diplomatic_reputation_icon"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Diplomatic reputation: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "diplomacy_stat_1"
+					position = { x = 312 y = 194 }
+					size = { x = 40 y = 16 }
+					font = "vic_18"
+					text = "-"
+					mercator_color = "150 140 120"
+				}
+				iconType = {
+					name = "diplomacy_stat_icon_2"
+					position = { x = 289 y = 210 }
+					spriteType = "GFX_improve_relation_modifier"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Improve relations: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "diplomacy_stat_2"
+					position = { x = 312 y = 210 }
+					size = { x = 40 y = 16 }
+					font = "vic_18"
+					text = "-"
+					mercator_color = "150 140 120"
+				}
+				instantTextBoxType = {
+					name = "diplomacy_relations_header"
+					position = { x = 20 y = 290 }
+					size = { x = 540 y = 22 }
+					font = "vic_18"
+					text = "Relations at the start date"
+					mercator_shadow = "yes"
+					mercator_when = "outliner_has_relations"
+				}
+				listBoxType = {
+					name = "diplomacy_relations"
+					position = { x = 20 y = 314 }
+					size = { x = 536 y = 108 }
+					mercator_repeat = "relations"
+					clipping = "yes"
+					containerWindowType = {
+						name = "diplomacy_relations_row"
+						position = { x = 0 y = 0 }
+						size = { x = 524 y = 18 }
+						iconType = {
+							name = "diplomacy_relations_row_bg"
+							size = { x = 524 y = 17 }
+							mercator_fill = "20 18 14 110"
+						}
+						instantTextBoxType = {
+							name = "diplomacy_relations_row_kind"
+							position = { x = 8 y = 0 }
+							size = { x = 150 y = 18 }
+							font = "vic_18"
+							mercator_binding = "row_kind"
+							mercator_color = "237 207 146"
+						}
+						instantTextBoxType = {
+							name = "diplomacy_relations_row_name"
+							position = { x = 150 y = 0 }
+							size = { x = 362 y = 18 }
+							font = "vic_18"
+							format = "right"
+							mercator_binding = "row_name"
+						}
+					}
+				}
+				instantTextBoxType = {
+					name = "diplomacy_wars_header"
+					position = { x = 20 y = 436 }
+					size = { x = 540 y = 22 }
+					font = "vic_18"
+					text = "Wars"
+					mercator_shadow = "yes"
+				}
+				listBoxType = {
+					name = "diplomacy_wars"
+					position = { x = 20 y = 460 }
+					size = { x = 536 y = 108 }
+					mercator_repeat = "wars"
+					clipping = "yes"
+					containerWindowType = {
+						name = "diplomacy_wars_row"
+						position = { x = 0 y = 0 }
+						size = { x = 524 y = 18 }
+						iconType = {
+							name = "diplomacy_wars_row_bg"
+							size = { x = 524 y = 17 }
+							mercator_fill = "20 18 14 110"
+						}
+						instantTextBoxType = {
+							name = "diplomacy_wars_row_kind"
+							position = { x = 8 y = 0 }
+							size = { x = 150 y = 18 }
+							font = "vic_18"
+							mercator_binding = "row_kind"
+							mercator_color = "237 207 146"
+						}
+						instantTextBoxType = {
+							name = "diplomacy_wars_row_name"
+							position = { x = 150 y = 0 }
+							size = { x = 362 y = 18 }
+							font = "vic_18"
+							format = "right"
+							mercator_binding = "row_name"
+						}
+					}
+				}
+			}
+			containerWindowType = {
+				name = "country_economy"
+				position = { x = 0 y = 0 }
+				size = { x = 582 y = 600 }
+				mercator_when = "page_economy"
+				iconType = {
+					name = "economy_development_icon_0"
+					position = { x = 30 y = 132 }
+					spriteType = "GFX_icon_tax_base"
+					mercator_tooltip = "Realm base tax: {realm_tax}"
+				}
+				instantTextBoxType = {
+					name = "economy_development_0"
+					position = { x = 64 y = 136 }
+					size = { x = 70 y = 22 }
+					font = "vic_22"
+					mercator_binding = "realm_tax"
+					mercator_color = "142 201 96"
+				}
+				iconType = {
+					name = "economy_development_icon_1"
+					position = { x = 150 y = 132 }
+					spriteType = "GFX_production_icon"
+					mercator_tooltip = "Realm base production: {realm_production}"
+				}
+				instantTextBoxType = {
+					name = "economy_development_1"
+					position = { x = 184 y = 136 }
+					size = { x = 70 y = 22 }
+					font = "vic_22"
+					mercator_binding = "realm_production"
+					mercator_color = "142 201 96"
+				}
+				iconType = {
+					name = "economy_development_icon_2"
+					position = { x = 270 y = 132 }
+					spriteType = "GFX_text_icon_manpower"
+					mercator_tooltip = "Realm base manpower: {realm_manpower}"
+				}
+				instantTextBoxType = {
+					name = "economy_development_2"
+					position = { x = 304 y = 136 }
+					size = { x = 70 y = 22 }
+					font = "vic_22"
+					mercator_binding = "realm_manpower"
+					mercator_color = "142 201 96"
+				}
+				instantTextBoxType = {
+					name = "economy_simulated_0"
+					position = { x = 30 y = 172 }
+					size = { x = 120 y = 20 }
+					font = "vic_18"
+					text = "Income: -"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Income: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "economy_simulated_1"
+					position = { x = 160 y = 172 }
+					size = { x = 120 y = 20 }
+					font = "vic_18"
+					text = "Expenses: -"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Expenses: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "economy_simulated_2"
+					position = { x = 290 y = 172 }
+					size = { x = 120 y = 20 }
+					font = "vic_18"
+					text = "Treasury: -"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Treasury: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "economy_simulated_3"
+					position = { x = 420 y = 172 }
+					size = { x = 120 y = 20 }
+					font = "vic_18"
+					text = "Inflation: -"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Inflation: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "economy_provinces_header"
+					position = { x = 20 y = 204 }
+					size = { x = 300 y = 22 }
+					font = "vic_18"
+					text = "Provinces"
+					mercator_shadow = "yes"
+				}
+				instantTextBoxType = {
+					name = "economy_column_tax"
+					position = { x = 320 y = 204 }
+					size = { x = 50 y = 22 }
+					font = "vic_18"
+					format = "center"
+					text = "Tax"
+					mercator_color = "237 207 146"
+				}
+				instantTextBoxType = {
+					name = "economy_column_production"
+					position = { x = 362 y = 204 }
+					size = { x = 84 y = 22 }
+					font = "vic_18"
+					format = "center"
+					text = "Production"
+					mercator_color = "237 207 146"
+				}
+				instantTextBoxType = {
+					name = "economy_column_manpower"
+					position = { x = 432 y = 204 }
+					size = { x = 76 y = 22 }
+					font = "vic_18"
+					format = "center"
+					text = "Manpower"
+					mercator_color = "237 207 146"
+				}
+				instantTextBoxType = {
+					name = "economy_column_total"
+					position = { x = 494 y = 204 }
+					size = { x = 52 y = 22 }
+					font = "vic_18"
+					format = "center"
+					text = "Total"
+					mercator_color = "237 207 146"
+				}
+				listBoxType = {
+					name = "economy_provinces"
+					position = { x = 20 y = 228 }
+					size = { x = 536 y = 340 }
+					mercator_repeat = "provinces"
+					clipping = "yes"
+					containerWindowType = {
+						name = "economy_province_row"
+						position = { x = 0 y = 0 }
+						size = { x = 520 y = 20 }
+						iconType = {
+							name = "economy_province_row_bg"
+							size = { x = 520 y = 19 }
+							mercator_fill = "20 18 14 110"
+						}
+						instantTextBoxType = {
+							name = "economy_province_name"
+							position = { x = 8 y = 1 }
+							size = { x = 290 y = 18 }
+							font = "vic_18"
+							mercator_binding = "row_name"
+						}
+						instantTextBoxType = {
+							name = "economy_province_row_tax"
+							position = { x = 300 y = 1 }
+							size = { x = 52 y = 18 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_tax"
+							mercator_color = "142 201 96"
+						}
+						instantTextBoxType = {
+							name = "economy_province_row_production"
+							position = { x = 360 y = 1 }
+							size = { x = 52 y = 18 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_production"
+							mercator_color = "142 201 96"
+						}
+						instantTextBoxType = {
+							name = "economy_province_row_manpower"
+							position = { x = 418 y = 1 }
+							size = { x = 52 y = 18 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_manpower"
+							mercator_color = "142 201 96"
+						}
+						instantTextBoxType = {
+							name = "economy_province_row_development"
+							position = { x = 474 y = 1 }
+							size = { x = 52 y = 18 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_development"
+							mercator_color = "142 201 96"
+						}
+					}
+				}
+			}
+			containerWindowType = {
+				name = "country_military"
+				position = { x = 0 y = 0 }
+				size = { x = 582 y = 600 }
+				mercator_when = "page_military"
+				instantTextBoxType = {
+					name = "military_simulated_0"
+					position = { x = 30 y = 132 }
+					size = { x = 124 y = 20 }
+					font = "vic_18"
+					text = "Manpower: -"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Manpower: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "military_simulated_1"
+					position = { x = 160 y = 132 }
+					size = { x = 124 y = 20 }
+					font = "vic_18"
+					text = "Force limit: -"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Force limit: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "military_simulated_2"
+					position = { x = 290 y = 132 }
+					size = { x = 124 y = 20 }
+					font = "vic_18"
+					text = "Army tradition: -"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Army tradition: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "military_simulated_3"
+					position = { x = 420 y = 132 }
+					size = { x = 124 y = 20 }
+					font = "vic_18"
+					text = "Professionalism: -"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Professionalism: not simulated yet."
+				}
+				iconType = {
+					name = "military_forts_icon"
+					position = { x = 30 y = 160 }
+					spriteType = "GFX_fort_defense_icon"
+					mercator_tooltip = "Fortified provinces at the start date (derived fort levels)."
+				}
+				instantTextBoxType = {
+					name = "military_forts"
+					position = { x = 64 y = 164 }
+					size = { x = 200 y = 20 }
+					font = "vic_18"
+					mercator_binding = "nation_forts"
+					mercator_color = "142 201 96"
+				}
+				instantTextBoxType = {
+					name = "military_leaders_header"
+					position = { x = 20 y = 200 }
+					size = { x = 540 y = 22 }
+					font = "vic_18"
+					text = "Leaders"
+					mercator_shadow = "yes"
+				}
+				listBoxType = {
+					name = "military_leaders"
+					position = { x = 20 y = 224 }
+					size = { x = 536 y = 340 }
+					mercator_repeat = "leaders"
+					clipping = "yes"
+					containerWindowType = {
+						name = "military_leaders_row"
+						position = { x = 0 y = 0 }
+						size = { x = 524 y = 20 }
+						iconType = {
+							name = "military_leaders_row_bg"
+							size = { x = 524 y = 19 }
+							mercator_fill = "20 18 14 110"
+						}
+						instantTextBoxType = {
+							name = "military_leaders_row_kind"
+							position = { x = 8 y = 0 }
+							size = { x = 150 y = 20 }
+							font = "vic_18"
+							mercator_binding = "row_kind"
+							mercator_color = "237 207 146"
+						}
+						instantTextBoxType = {
+							name = "military_leaders_row_name"
+							position = { x = 150 y = 0 }
+							size = { x = 362 y = 20 }
+							font = "vic_18"
+							format = "right"
+							mercator_binding = "row_name"
+						}
+					}
+				}
+			}
+		}
 		containerWindowType = {
 			name = "realm_window"
 			position = { x = 4 y = -254 }
@@ -478,7 +1176,7 @@ guiTypes = {
 			mercator_style = "surface"
 			mercator_backdrop = "GFX_province_view_history_bg"
 			clipping = "yes"
-			mercator_when = "archive_inspector"
+			mercator_when = "archive_inspector&!management_open"
 			containerWindowType = {
 				name = "country_titlebar"
 				position = { x = 7 y = 7 }

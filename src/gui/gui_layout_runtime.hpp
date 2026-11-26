@@ -62,7 +62,23 @@ std::pair<int, int> fit_margin_of(Widget const& node) {
 	if constexpr(requires { node.fit_margin_x; node.fit_margin_y; }) return {node.fit_margin_x, node.fit_margin_y};
 	else return {0, 0};
 }
-inline float fitted_scale(float scale, layout_rect parent, int x, int y, int width, int height, int margin_x = 0, int margin_y = 0) {
+template<class Widget>
+bool fit_offset_fixed(Widget const& node) {
+	if constexpr(requires { node.fit_offset_fixed; }) return node.fit_offset_fixed;
+	else return false;
+}
+// With `fixed_offset`, the widget's own offset keeps its unfitted size and only the widget shrinks
+// (a window below a HUD strip keeps its distance from the edge).
+inline float fitted_scale(float scale, layout_rect parent, int x, int y, int width, int height, int margin_x = 0, int margin_y = 0,
+		bool fixed_offset = false) {
+	if(fixed_offset) {
+		const auto room = [&](int available, int offset, int size, int margin) {
+			const int used = int(std::lround((std::abs(offset) + margin) * scale));
+			return size > 0 ? float(std::max(0, available - used)) / float(size) : 1e9f;
+		};
+		return std::min({scale, room(parent.width(), x < 0 ? std::max(0, -x - width) : x, width, margin_x),
+			room(parent.height(), y < 0 ? std::max(0, -y - height) : y, height, margin_y)});
+	}
 	const auto limit = [](int available, int units) {
 		return units > 0 ? float(std::max(0, available)) / float(units) : 1e9f;
 	};
@@ -101,7 +117,7 @@ void layout_subtree(std::span<const Widget> widgets, size_t root, layout_item ho
 		if(fits_parent(node)) {
 			const auto [margin_x, margin_y] = fit_margin_of(node);
 			local = fitted_scale(local, parent.bounds, node.x, node.y, int(std::ceil(extent.width * node.scale)),
-				int(std::ceil(extent.height * node.scale)), margin_x, margin_y);
+				int(std::ceil(extent.height * node.scale)), margin_x, margin_y, fit_offset_fixed(node));
 		}
 		parent.bounds.top -= extent.scroll_y;
 		parent.bounds.bottom -= extent.scroll_y;
