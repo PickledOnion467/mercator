@@ -77,6 +77,8 @@ struct preview_province_profile {
 	preview_province_kind kind{};
 	std::array<int, 3> development{};
 	uint32_t terrain = 0, terrain_key = 0, area = 0, region = 0, culture = 0, religion = 0, goods = 0, cores = 0, claims = 0;
+	// 1-based frames in the installed religion and trade-good icon strips; 0 when unknown.
+	unsigned religion_icon = 0, goods_icon = 0;
 };
 
 struct preview_catalog {

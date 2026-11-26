@@ -5,6 +5,7 @@
 #include "eu4_preview_localization.hpp"
 #include "eu4_preview_sites.hpp"
 #include "eu4_preview_sprites.hpp"
+#include "eu4_preview_icons.hpp"
 #include "eu4_preview_model_definitions.hpp"
 #include "eu4_preview_ambient.hpp"
 #include "eu4_preview_seasons.hpp"
@@ -148,6 +149,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		}
 		return intern_province_label(std::move(text));
 	};
+	const auto read_definition = [](std::filesystem::path const& path) { return read_pdx_asset(path); };
+	const auto religion_icons = frontend_ui ? read_preview_religion_icons(files, read_definition) : preview_icon_index{};
+	const auto goods_order = frontend_ui ? read_preview_trade_goods_order(files, read_definition) : preview_icon_index{};
 	const auto append = [&](bool is_water) {
 		for(size_t id = 1; id < count; ++id) {
 			const auto& geo = map.provinces[id];
@@ -193,6 +197,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				profile.culture = intern_province_label(term(source.culture));
 				profile.religion = intern_province_label(term(source.religion));
 				profile.goods = intern_province_label(term(source.trade_goods));
+				profile.religion_icon = preview_icon_lookup(religion_icons, source.religion, 0);
+				profile.goods_icon = preview_icon_lookup(goods_order, source.trade_goods, 1);
 				profile.cores = named_countries(source.cores);
 				profile.claims = named_countries(source.claims);
 				catalog.province_profiles.push_back(profile);

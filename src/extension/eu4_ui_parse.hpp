@@ -23,6 +23,21 @@ inline std::string preview_ui_fold(std::string_view s) {
 	return lower;
 }
 
+// "R G B" with components 0..255, returned in Windows COLORREF order (0x00BBGGRR).
+inline std::optional<uint32_t> preview_ui_color(std::string_view text) {
+	std::array<int, 3> rgb{};
+	size_t at = 0;
+	for(auto& component : rgb) {
+		while(at < text.size() && (text[at] == ' ' || text[at] == ',' || text[at] == '\t')) ++at;
+		const auto parsed = std::from_chars(text.data() + at, text.data() + text.size(), component);
+		if(parsed.ec != std::errc{} || component < 0 || component > 255) return std::nullopt;
+		at = size_t(parsed.ptr - text.data());
+	}
+	while(at < text.size() && text[at] == ' ') ++at;
+	if(at != text.size()) return std::nullopt;
+	return uint32_t(rgb[0]) | uint32_t(rgb[1]) << 8 | uint32_t(rgb[2]) << 16;
+}
+
 inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document const& script) {
 	preview_ui_document layout;
 	layout.source = script.source;
@@ -75,13 +90,24 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 			const auto result = std::from_chars(value.data(), value.data() + value.size(), v);
 			return result.ec == std::errc{} && result.ptr == value.data() + value.size() && v >= -1'000'000 && v <= 1'000'000 ? v : fallback;
 		};
+		int source_w = 0, source_h = 0;
 		for(auto child = node.first_child; child; child = script.nodes[child].next_sibling) {
 			auto const& block = script.nodes[child];
-			if(!block.block || (block.key != "position" && block.key != "size")) continue;
+			if(!block.block) continue;
+			const auto key = preview_ui_fold(block.key);
+			if(key != "position" && key != "size" && !key.starts_with("mercator_")) continue;
 			const int x = number(prop("x", child), 0), y = number(prop("y", child), 0);
-			if(block.key == "position") { widget.x = x; widget.y = y; }
-			else { widget.width = x; widget.height = y; }
+			if(key == "position") { widget.x = x; widget.y = y; }
+			else if(key == "size") { widget.width = x; widget.height = y; }
+			// Negative source origins count from the right or bottom edge of the sprite frame.
+			else if(key == "mercator_source") { widget.source.left = x; widget.source.top = y; }
+			else if(key == "mercator_source_size") { source_w = std::max(0, x); source_h = std::max(0, y); }
+			else if(key == "mercator_padding") { widget.padding_x = std::max(0, x); widget.padding_y = std::max(0, y); }
 		}
+		widget.source.right = widget.source.left + source_w;
+		widget.source.bottom = widget.source.top + source_h;
+		if(widget.source.empty()) widget.source = {};
+		widget.text_size = std::clamp(number(read("mercator_text_size"), 0), 0, 96);
 		widget.width = std::max(0, widget.width ? widget.width : number(read("maxwidth"), 0));
 		widget.height = std::max(0, widget.height ? widget.height : number(read("maxheight"), 0));
 		widget.frame = std::max(1, number(read("frame"), 1));
@@ -91,6 +117,19 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 			const auto parsed = std::from_chars(scale_text.data(), scale_text.data() + scale_text.size(), s);
 			if(parsed.ec == std::errc{} && parsed.ptr == scale_text.data() + scale_text.size() && s > 0 && s <= 16) widget.scale = s;
 		}
+		const auto read_float = [](std::string_view value, float minimum, float maximum) -> std::optional<float> {
+			float v = 0.f;
+			const auto parsed = std::from_chars(value.data(), value.data() + value.size(), v);
+			if(value.empty() || parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size() || v < minimum || v > maximum)
+				return std::nullopt;
+			return v;
+		};
+		if(const auto s = read_float(read("mercator_scale"), .05f, 8.f)) widget.subtree_scale = *s;
+		const auto fit = preview_ui_fold(read("mercator_fit"));
+		widget.fit_parent = fit == "yes" || fit == "1";
+		widget.color = preview_ui_color(read("mercator_color"));
+		const auto shadow = preview_ui_fold(read("mercator_shadow"));
+		widget.shadow = shadow == "yes" || shadow == "1";
 		const auto anchor = preview_ui_fold(read("orientation"));
 		constexpr std::array anchors{std::pair{"upper_left", ui::orientation::upper_left},
 			std::pair{"upper_right", ui::orientation::upper_right}, std::pair{"lower_left", ui::orientation::lower_left},

@@ -24,6 +24,8 @@ inline layout_rect intersect(layout_rect a, layout_rect b) {
 struct layout_item {
 	layout_rect bounds, clip;
 	bool visible = true;
+	// Pixels per layout unit for this widget, including inherited subtree scale.
+	float scale = 1.f;
 };
 
 struct widget_metrics {
@@ -37,7 +39,29 @@ layout_item place_widget(Widget const& node, layout_item parent, float scale, in
 	const auto origin = anchored_origin(node.anchor, parent.bounds.width(), parent.bounds.height(), units(node.x), units(node.y));
 	const int left = parent.bounds.left + origin.x, top = parent.bounds.top + origin.y;
 	return {{left, top, left + int(std::lround(width * node.scale * scale)),
-		top + int(std::lround(height * node.scale * scale))}, parent.clip, parent.visible};
+		top + int(std::lround(height * node.scale * scale))}, parent.clip, parent.visible, scale};
+}
+
+// Optional widget properties. A subtree scale multiplies the positions and sizes of a
+// widget and all descendants; fit_parent shrinks that scale so the widget, including its
+// offset from the anchor, stays inside its parent at small resolutions.
+template<class Widget>
+float subtree_scale_of(Widget const& node) {
+	if constexpr(requires { node.subtree_scale; }) return node.subtree_scale > 0.f ? node.subtree_scale : 1.f;
+	else return 1.f;
+}
+template<class Widget>
+bool fits_parent(Widget const& node) {
+	if constexpr(requires { node.fit_parent; }) return node.fit_parent;
+	else return false;
+}
+inline float fitted_scale(float scale, layout_rect parent, int x, int y, int width, int height) {
+	const auto limit = [](int available, int units) {
+		return units > 0 ? float(std::max(0, available)) / float(units) : 1e9f;
+	};
+	// Extent measured from the anchored edge: a negative offset already includes the size.
+	const auto extent = [](int offset, int size) { return offset >= 0 ? offset + size : std::max(-offset, size); };
+	return std::min({scale, limit(parent.width(), extent(x, width)), limit(parent.height(), extent(y, height))});
 }
 
 // Widget indices are stable, in declaration order, with parents before children.
@@ -47,15 +71,21 @@ void layout_subtree(std::span<const Widget> widgets, size_t root, layout_item ho
 		std::vector<layout_item>& result, Measure measure) {
 	result.resize(widgets[root].subtree_end - root);
 	result[0] = host;
+	result[0].scale = scale;
 	for(size_t i = root + 1; i < widgets[root].subtree_end; ++i) {
 		const auto& node = widgets[i];
 		auto parent = result[node.parent - root];
 		if(widgets[node.parent].clip_children) parent.clip = intersect(parent.bounds, parent.clip);
+		auto local = parent.scale * subtree_scale_of(node);
+		parent.scale = local;
 		const auto extent = measure(i, parent);
+		if(fits_parent(node))
+			local = fitted_scale(local, parent.bounds, node.x, node.y, int(std::ceil(extent.width * node.scale)),
+				int(std::ceil(extent.height * node.scale)));
 		parent.bounds.top -= extent.scroll_y;
 		parent.bounds.bottom -= extent.scroll_y;
 		auto& item = result[i - root];
-		item = place_widget(node, parent, scale, extent.width, extent.height);
+		item = place_widget(node, parent, local, extent.width, extent.height);
 		item.visible = item.visible && extent.visible;
 	}
 }

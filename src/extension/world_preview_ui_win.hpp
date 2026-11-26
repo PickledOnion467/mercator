@@ -1,9 +1,11 @@
 #pragma once
 #include "../gui/gui_bitmap_font.hpp"
+#include "../gui/gui_text_bindings.hpp"
+#include <map>
 
 namespace extension {
 
-enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner };
+enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -53,28 +55,42 @@ class preview_world_interface {
 			SetDCBrushColor(dc, color);
 			FillRect(dc, &rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
 		}
-		void contain(image const& source, RECT rect, unsigned opacity) const {
+		void contain(image const& source, RECT rect, unsigned opacity, unsigned frame = 0) const {
 			if(source.rgba.empty()) return;
 			const auto w = rect.right - rect.left, h = rect.bottom - rect.top;
 			const auto span = std::min(w, long(MulDiv(h, source.frame_width(), source.height)));
 			const auto rise = std::min(h, long(MulDiv(w, source.height, source.frame_width())));
 			const auto x = rect.left + (w - span) / 2, y = rect.top + (h - rise) / 2;
-			blit(source, {x, y, x + span, y + rise}, opacity);
+			blit(source, {x, y, x + span, y + rise}, opacity, nullptr, frame);
 		}
+		// `region` optionally selects a texel rectangle inside the chosen frame. Corner
+		// borders are only preserved when the region spans the whole frame.
 		void blit(image const& source, RECT rect, unsigned opacity = 255, RECT const* clip = nullptr, unsigned frame = 0,
-				float border_scale = 0.f, image const* mask = nullptr) const {
+				float border_scale = 0.f, image const* mask = nullptr, ui::layout_rect const* region = nullptr) const {
 			const int w = rect.right - rect.left, h = rect.bottom - rect.top;
 			if(source.rgba.empty() || w <= 0 || h <= 0) return;
 			const auto visible = clip ? *clip : rect;
 			if(IsRectEmpty(&visible)) return;
 			GdiFlush();
 			const int frame_width = source.frame_width();
-			const int frame_left = int(std::min(frame, source.frames - 1)) * frame_width;
-			const int border_x = std::lround(source.border_x * border_scale), border_y = std::lround(source.border_y * border_scale);
+			int frame_left = int(std::min(frame, source.frames - 1)) * frame_width, frame_top = 0;
+			int span_x = frame_width, span_y = source.height;
+			int edge_x = source.border_x, edge_y = source.border_y;
+			if(region && !region->empty()) {
+				const auto inside = ui::intersect(*region, {0, 0, frame_width, source.height});
+				if(inside.empty()) return;
+				frame_left += inside.left;
+				frame_top = inside.top;
+				span_x = inside.width();
+				span_y = inside.height();
+				if(span_x != frame_width) edge_x = 0;
+				if(span_y != source.height) edge_y = 0;
+			}
+			const int border_x = std::lround(edge_x * border_scale), border_y = std::lround(edge_y * border_scale);
 			for(int y = std::max(0L, visible.top); y < std::min(long(height), visible.bottom); ++y) {
-				const auto row = ui::sliced_axis(y - rect.top, h, source.height, source.border_y, border_y);
+				const auto row = frame_top + ui::sliced_axis(y - rect.top, h, span_y, edge_y, border_y);
 				for(int x = std::max(0L, visible.left); x < std::min(long(width), visible.right); ++x) {
-					const auto column = ui::sliced_axis(x - rect.left, w, frame_width, source.border_x, border_x);
+					const auto column = ui::sliced_axis(x - rect.left, w, span_x, edge_x, border_x);
 					const auto i = 4 * (size_t(row) * source.width + frame_left + column);
 					auto a = unsigned(source.rgba[i + 3]) * opacity / 255;
 					if(mask) {
@@ -147,7 +163,7 @@ class preview_world_interface {
 	std::array<authored_control, 6> map_mode_controls{};
 	RECT navigation_bounds{}, minimap_bounds{}, clock_bounds{};
 	POINT minimap_frame_extent{};
-	std::vector<RECT> campaign_surfaces;
+	std::vector<RECT> campaign_surfaces, campaign_opaque;
 	bool clock_dirty = true;
 	bool navigation_dirty = true;
 	float navigation_scale = 1.f;
@@ -169,6 +185,27 @@ class preview_world_interface {
 		const auto found = authored_images.find(name);
 		return found == authored_images.end() ? nullptr : &found->second;
 	}
+	std::unordered_map<unsigned, image> flag_cache;
+	image const* country_flag(preview_catalog const& catalog, unsigned id) {
+		if(!id || id >= catalog.countries.size()) return nullptr;
+		auto found = flag_cache.find(id);
+		if(found == flag_cache.end()) {
+			auto const& path = catalog.countries[id].flag;
+			found = flag_cache.emplace(id, path.empty() ? image{} : load_tga(catalog.asset(path))).first;
+		}
+		return found->second.rgba.empty() ? nullptr : &found->second;
+	}
+	// Expands {binding} references in authored text from a list of (ASCII name, value) pairs.
+	template<class Values>
+	static std::wstring expand_bindings(std::wstring_view text, Values const& values) {
+		return ui::expand_bindings(text, [&](std::wstring_view key) -> std::optional<std::wstring_view> {
+			const auto value = std::ranges::find_if(values, [&](auto const& member) {
+				return std::ranges::equal(member.first, key, [](char a, wchar_t b) { return wchar_t(a) == b; });
+			});
+			if(value == values.end()) return std::nullopt;
+			return value->second;
+		});
+	}
 	static bool wrapping_style(std::string_view style) { return style == "body" || style == "paper_body"; }
 	void paint_backdrop(canvas const& out, image const* art, RECT bounds, RECT clip, COLORREF base,
 			float zoom, unsigned frame = 0, unsigned opacity = 255) const {
@@ -189,6 +226,28 @@ class preview_world_interface {
 		out.blit(flag_image, crest, 255, &crest_clip, 0, 0.f, &shield_mask);
 	}
 
+	// Resolves a mercator_source rectangle against the art: negative origins count from the far edge.
+	static ui::layout_rect resolve_source(ui::layout_rect source, image const* art) {
+		if(source.empty() || !art) return {};
+		const int fw = art->frame_width(), fh = art->height;
+		if(source.left < 0) { source.right += fw; source.left += fw; }
+		if(source.top < 0) { source.bottom += fh; source.top += fh; }
+		return ui::intersect(source, {0, 0, fw, fh});
+	}
+	std::map<std::pair<int, bool>, HFONT> gdi_faces;
+	HFONT gdi_face(int pixels, bool heading) {
+		pixels = std::clamp(pixels, 6, 160);
+		auto& face = gdi_faces[{pixels, heading}];
+		if(!face) face = CreateFontW(-pixels, 0, 0, 0, heading ? FW_SEMIBOLD : FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Georgia");
+		return face;
+	}
+	void release_faces() {
+		for(auto& [key, face] : gdi_faces) if(face) DeleteObject(face);
+		gdi_faces.clear();
+	}
+	static bool tooltip_only(preview_ui_target const& target) { return target.action == preview_ui_action::tooltip; }
+
 	template<class Text, class Present>
 	void paint_widgets(canvas const& out, preview_ui_document const* document, uint32_t root,
 			std::span<const authored_control> bindings, preview_layout_item host, float zoom,
@@ -207,13 +266,20 @@ class preview_world_interface {
 				const auto control = find_binding(i);
 				const auto style = control == bindings.end() ? authored_presentation{} : present(*control);
 				const auto* authored = artwork(node.sprite);
-				const int w = node.width ? node.width : authored ? authored->frame_width() : int(parent.bounds.width() / zoom);
-				int h = node.height ? node.height : authored ? authored->height : int(parent.bounds.height() / zoom);
+				const float unit = parent.scale > 0 ? parent.scale : zoom;
+				const auto cut = resolve_source(node.source, authored);
+				const int natural_w = !cut.empty() ? cut.width() : authored ? authored->frame_width() : 0;
+				const int natural_h = !cut.empty() ? cut.height() : authored ? authored->height : 0;
+				const int w = node.width ? node.width : natural_w ? natural_w : int(parent.bounds.width() / unit);
+				int h = node.height ? node.height : natural_h ? natural_h : int(parent.bounds.height() / unit);
 				if(style.visible && wrapping_style(node.style) && !style.text.empty()) {
-					const auto pixels_per_unit = zoom * node.scale;
-					RECT measured{0, 0, std::max(1L, std::lround(w * pixels_per_unit)), 0};
+					const auto pixels_per_unit = unit * node.scale;
+					RECT measured{0, 0, std::max(1L, std::lround((w - 2 * node.padding_x) * pixels_per_unit)), 0};
+					const auto previous_face = node.text_size > 0 ?
+						SelectObject(out.dc, gdi_face(int(std::lround(node.text_size * pixels_per_unit)), node.style == "heading")) : nullptr;
 					DrawTextW(out.dc, style.text.data(), int(style.text.size()), &measured, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
-					h = std::max(h, int(std::ceil(measured.bottom / pixels_per_unit)));
+					if(previous_face) SelectObject(out.dc, previous_face);
+					h = std::max(h, int(std::ceil(measured.bottom / pixels_per_unit)) + 2 * node.padding_y);
 				}
 				const auto scrolled = document == campaign_layout ? campaign_scroll.find(node.parent) : campaign_scroll.end();
 				return ui::widget_metrics{w, h, scrolled == campaign_scroll.end() ? 0 : scrolled->second, style.visible};
@@ -226,11 +292,12 @@ class preview_world_interface {
 			if(!placement.visible) continue;
 			const auto visible = intersect(placement.bounds, placement.clip);
 			if(visible.empty()) continue;
+			const float unit = placement.scale > 0 ? placement.scale : zoom;
 			const auto style = present(*control);
 			const auto* rendered = style.replacement ? style.replacement : artwork(node.sprite);
 			const auto* backdrop = artwork(node.backdrop);
 			const auto target = control->target;
-			const bool clickable = target.action != preview_ui_action::none;
+			const bool clickable = target.action != preview_ui_action::none && !tooltip_only(target);
 			const bool highlighted = clickable && (hovered == target || focused == target);
 			if(document == campaign_layout && node.kind == preview_widget_kind::list) {
 				const auto scrolled = campaign_scroll.find(i);
@@ -251,22 +318,28 @@ class preview_world_interface {
 			if(paper || backdrop || node.style == "card" || node.style == "surface" || button_surface || medallion) {
 				const auto base = paper ? RGB(220, 190, 143) :
 					highlighted || style.selected ? RGB(72, 53, 34) : RGB(37, 31, 26);
-				const unsigned frame = backdrop && backdrop->frames == 2 && style.selected ? 1 : 0;
-				paint_backdrop(out, backdrop, text_rect, clipped, base, zoom, frame, down ? 160 : highlighted ? 225 : 255);
+				const unsigned frame = backdrop && backdrop->frames >= 2 && style.selected ? 1 : 0;
+				paint_backdrop(out, backdrop, text_rect, clipped, base, unit, frame, down ? 160 : highlighted ? 225 : 255);
 			}
-			if(document == campaign_layout && node.style == "surface") campaign_surfaces.push_back(clipped);
+			// A floating window consumes input like a surface but keeps the alpha of its art,
+			// so ornaments such as ribbons and tabs can extend past a rectangular frame.
+			if(document == campaign_layout && (node.style == "surface" || node.style == "floating")) {
+				campaign_surfaces.push_back(clipped);
+				if(node.style == "surface") campaign_opaque.push_back(clipped);
+			}
 			if(rendered && !rendered->rgba.empty()) {
-				const unsigned opacity = !style.enabled ? 108u : down ? 165u : highlighted || style.selected ? 255u : 226u;
-				const unsigned frame = style.frame.value_or(style.selected && rendered->frames == 2 ? 1u : unsigned(node.frame - 1));
+				const unsigned opacity = !style.enabled ? 108u : down ? 165u : highlighted || style.selected ? 255u : clickable ? 226u : 255u;
+				const unsigned hover_frame = clickable && rendered->frames >= 2 && (highlighted || style.selected) ? 1u : 0u;
+				const unsigned frame = style.frame.value_or(rendered->frames >= 2 && node.frame <= 1 ? hover_frame : unsigned(node.frame - 1));
 				auto art = native_rect(placement.bounds);
 				if(medallion) {
-					const long badge = std::min(art.right - art.left, std::lround(20.f * zoom));
-					const long top = art.top + std::lround(3.f * zoom);
+					const long badge = std::min(art.right - art.left, std::lround(20.f * unit));
+					const long top = art.top + std::lround(3.f * unit);
 					const long left = (art.left + art.right - badge) / 2;
 					art = {left, top, left + badge, top + badge};
 					text_rect.top = std::min(text_rect.bottom, art.bottom);
 				} else if(tab_surface) {
-					const long padding = std::max(2L, std::lround(3.f * zoom));
+					const long padding = std::max(2L, std::lround(3.f * unit));
 					art.left += padding;
 					art.top += padding;
 					art.bottom -= padding;
@@ -275,7 +348,10 @@ class preview_world_interface {
 					text_rect.left = std::min(text_rect.right, art.right + padding);
 				}
 				const auto art_clip = native_rect(intersect(logical_rect(art), visible));
+				const auto cut = resolve_source(node.source, rendered);
+				const auto* region = cut.empty() ? nullptr : &cut;
 				if(node.style == "shield") paint_shield(out, *rendered, art, visible);
+				else if(node.style == "contain") out.contain(*rendered, art, opacity, frame);
 				else if(node.style == "cover" && !IsRectEmpty(&art)) {
 					const auto w = art.right - art.left, h = art.bottom - art.top;
 					const auto sw = std::max(w, long(MulDiv(h, rendered->frame_width(), rendered->height)));
@@ -285,7 +361,7 @@ class preview_world_interface {
 					art.right = art.left + sw;
 					art.bottom = art.top + sh;
 					out.blit(*rendered, art, 255, &art_clip, frame);
-				} else out.blit(*rendered, art, opacity, &art_clip, frame, zoom);
+				} else out.blit(*rendered, art, opacity, &art_clip, frame, unit, nullptr, region);
 			}
 			if(!style.text.empty()) {
 				const bool centered = node.alignment == ui::alignment::centered;
@@ -296,15 +372,33 @@ class preview_world_interface {
 					if(chosen != campaign_fonts.end()) font = &chosen->second;
 				}
 				const bool wrap = wrapping_style(node.style);
-				const auto color = node.style == "paper_body" || node.style == "paper_ink" ? RGB(64, 38, 25) :
+				const auto color = node.color ? COLORREF(*node.color) :
+					node.style == "paper_body" || node.style == "paper_ink" ? RGB(64, 38, 25) :
 					node.style == "paper_caption" ? RGB(100, 63, 34) :
-					node.style == "accent" || node.style == "heading" ? RGB(237, 207, 146) : ink;
+					node.style == "accent" || node.style == "heading" ? RGB(237, 207, 146) :
+					!style.enabled ? RGB(150, 140, 120) : ink;
+				const long pad_x = std::lround(node.padding_x * unit), pad_y = std::lround(node.padding_y * unit);
+				text_rect.left = std::min(text_rect.right, text_rect.left + pad_x);
+				text_rect.right = std::max(text_rect.left, text_rect.right - pad_x);
+				text_rect.top = std::min(text_rect.bottom, text_rect.top + pad_y);
+				text_rect.bottom = std::max(text_rect.top, text_rect.bottom - pad_y);
 				const auto text_clip = native_rect(intersect(logical_rect(text_rect), visible));
-				if(wrap || !font || !font->draw(out, style.text, text_clip, int(std::lround(zoom * font->line_height)), node.alignment)) {
+				const int glyph_pixels = font ? int(std::lround(unit * node.scale * font->line_height)) : 0;
+				if(wrap || !font || !font->draw(out, style.text, text_clip, glyph_pixels, node.alignment, color, node.shadow)) {
 					const int saved = SaveDC(out.dc);
+					// Authored text sizes follow the widget's own scale; others keep the surface face.
+					const bool sized = node.text_size > 0;
+					if(sized) SelectObject(out.dc, gdi_face(int(std::lround(node.text_size * unit * node.scale)), node.style == "heading"));
 					if(saved) IntersectClipRect(out.dc, clipped.left, clipped.top, clipped.right, clipped.bottom);
-					paint_text(style.text, saved ? text_rect : text_clip, color,
-						wrap ? DT_WORDBREAK : align_text | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS, node.style == "heading");
+					const UINT format = wrap ? DT_WORDBREAK : align_text | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS;
+					const auto area = saved ? text_rect : text_clip;
+					if(node.shadow) {
+						auto shade = area;
+						const long step = std::max(1L, std::lround(unit));
+						OffsetRect(&shade, step, step);
+						paint_text(style.text, shade, RGB(10, 9, 8), format, !sized && node.style == "heading");
+					}
+					paint_text(style.text, area, color, format, !sized && node.style == "heading");
 					if(saved) RestoreDC(out.dc, saved);
 				}
 			}
@@ -312,7 +406,8 @@ class preview_world_interface {
 				const auto bar_top = std::max(clipped.top, clipped.bottom - 2);
 				out.fill({clipped.left + 2, bar_top, clipped.right - 2, clipped.bottom}, RGB(221, 189, 121));
 			}
-			if(clickable && style.enabled && (rendered || backdrop || button_surface || !style.text.empty())) {
+			if(target.action != preview_ui_action::none && (style.enabled || tooltip_only(target)) &&
+					(rendered || backdrop || button_surface || !style.text.empty())) {
 				RECT hit = clipped;
 				OffsetRect(&hit, offset.x, offset.y);
 				hits.push_back({logical_rect(hit), target});
@@ -598,38 +693,46 @@ class preview_world_interface {
 			std::ifstream metrics(catalog.asset(definition));
 			return !atlas.rgba.empty() && metrics && ui::bitmap_font_metrics::load(metrics, atlas.width, atlas.height);
 		}
-		bool draw(canvas const& out, std::wstring_view label, RECT rect, int pixels, ui::alignment alignment = ui::alignment::centered) const {
+		// Glyph coverage tints `ink`; an optional soft shadow keeps text legible on textured art.
+		bool draw(canvas const& out, std::wstring_view label, RECT rect, int pixels, ui::alignment alignment = ui::alignment::centered,
+				COLORREF ink = RGB(235, 231, 217), bool shadow = false) const {
 			const int width = measure(label);
-			if(width < 0 || atlas.rgba.empty()) return false;
-			unsigned previous = 0;
+			if(width < 0 || atlas.rgba.empty() || pixels <= 0) return false;
 			const auto scaled = [&](int value) { return MulDiv(value, pixels, line_height); };
 			if(scaled(width) > rect.right - rect.left) return false;
-						const int origin = alignment == ui::alignment::centered ? int(rect.left + rect.right - scaled(width)) / 2 :
+			const int origin = alignment == ui::alignment::centered ? int(rect.left + rect.right - scaled(width)) / 2 :
 				alignment == ui::alignment::right ? int(rect.right - scaled(width)) : int(rect.left);
 			const int top = int(rect.top + rect.bottom - pixels) / 2;
 			GdiFlush();
-			int advance = 0;
-			previous = 0;
-			for(const auto character : label) {
-				const auto id = unsigned(character);
-				const auto& g = glyphs[id];
-				advance += kerning[previous * 256 + id];
-				const int left = origin + scaled(advance + g.left);
-				const int y0 = top + scaled(g.top);
-				const int w = scaled(g.width), h = scaled(g.height);
-				for(int y = std::max({y0, 0, int(rect.top)}); y < std::min({y0 + h, out.height, int(rect.bottom)}); ++y) {
-					for(int x = std::max({left, 0, int(rect.left)}); x < std::min({left + w, out.width, int(rect.right)}); ++x) {
-						const auto index = size_t(g.y + (y - y0) * g.height / h) * atlas.width + g.x + (x - left) * g.width / w;
-						const auto a = unsigned(atlas.rgba[4 * index + 3]);
-						auto* dst = out.pixels + 4 * (size_t(y) * out.width + x);
-						constexpr std::array tone{217u, 231u, 235u};
-						for(int c = 0; c < 3; ++c)
-							dst[c] = static_cast<unsigned char>((tone[c] * a + dst[c] * (255 - a) + 127) / 255);
+			const auto pass = [&](int dx, int dy, std::array<unsigned, 3> tone, unsigned strength) {
+				int advance = 0;
+				unsigned previous = 0;
+				for(const auto character : label) {
+					const auto id = unsigned(character);
+					const auto& g = glyphs[id];
+					advance += kerning[previous * 256 + id];
+					const int left = origin + scaled(advance + g.left) + dx;
+					const int y0 = top + scaled(g.top) + dy;
+					const int w = scaled(g.width), h = scaled(g.height);
+					if(w > 0 && h > 0)
+					for(int y = std::max({y0, 0, int(rect.top)}); y < std::min({y0 + h, out.height, int(rect.bottom)}); ++y) {
+						for(int x = std::max({left, 0, int(rect.left)}); x < std::min({left + w, out.width, int(rect.right)}); ++x) {
+							const auto index = size_t(g.y + (y - y0) * g.height / h) * atlas.width + g.x + (x - left) * g.width / w;
+							const auto a = unsigned(atlas.rgba[4 * index + 3]) * strength / 255;
+							auto* dst = out.pixels + 4 * (size_t(y) * out.width + x);
+							for(int c = 0; c < 3; ++c)
+								dst[c] = static_cast<unsigned char>((tone[c] * a + dst[c] * (255 - a) + 127) / 255);
+						}
 					}
+					advance += g.advance;
+					previous = id;
 				}
-				advance += g.advance;
-				previous = id;
+			};
+			if(shadow) {
+				const int offset = std::max(1, pixels / 14);
+				pass(offset, offset, {8u, 10u, 12u}, 170u);
 			}
+			pass(0, 0, {unsigned(GetBValue(ink)), unsigned(GetGValue(ink)), unsigned(GetRValue(ink))}, 255u);
 			return true;
 		}
 	};
@@ -692,8 +795,31 @@ class preview_world_interface {
 		const auto* landscape = profile.terrain_key ?
 			artwork("GFX_combat_terrain_" + simple_fs::native_to_utf8(label(profile.terrain_key))) : nullptr;
 		std::array<std::wstring, 3> development;
-		if(province_land)
+		std::wstring total_development, owner_name, controller_name, capital_line, fort_level, province_kind;
+		const auto controller = province_panel ? catalog.controllers.at(province) : 0u;
+		const bool occupied = province_land && controller && controller != owner;
+		const bool province_capital = province_land && owner && catalog.countries.at(owner).capital == province;
+		unsigned fort_value = 0;
+		if(province_land) {
 			for(size_t i = 0; i < development.size(); ++i) development[i] = std::to_wstring(profile.development[i]);
+			total_development = std::to_wstring(profile.development[0] + profile.development[1] + profile.development[2]);
+			const auto site = std::ranges::find_if(catalog.sites, [&](preview_site const& item) {
+				return item.type == preview_site_type::fort && item.original_id == profile.original_id;
+			});
+			if(site != catalog.sites.end()) fort_value = site->level;
+			if(fort_value) fort_level = std::to_wstring(fort_value);
+		}
+		if(province_panel) {
+			owner_name = owner ? catalog.countries.at(owner).name : profile.kind == preview_province_kind::land ? L"Unowned" : L"";
+			if(occupied) controller_name = catalog.countries.at(controller).name;
+			if(province_capital) capital_line = L"Capital of " + catalog.countries.at(owner).name;
+			switch(profile.kind) {
+			case preview_province_kind::land: province_kind = L"Province"; break;
+			case preview_province_kind::impassable: province_kind = L"Impassable land"; break;
+			case preview_province_kind::sea: province_kind = L"Sea zone"; break;
+			case preview_province_kind::lake: province_kind = L"Lake"; break;
+			}
+		}
 		if(management) {
 			title_value = management_page_labels[unsigned(management_page)];
 			context = entry.name + L" · Starting scenario";
@@ -727,14 +853,13 @@ class preview_world_interface {
 			default: break;
 			}
 		} else if(province_panel) {
-			const auto controller = catalog.controllers.at(province);
 			switch(profile.kind) {
 			case preview_province_kind::land: context = owner ? L"Owner · " + catalog.countries.at(owner).name : L"Unowned"; break;
 			case preview_province_kind::impassable: context = L"Impassable province"; break;
 			case preview_province_kind::sea: context = L"Sea zone"; break;
 			case preview_province_kind::lake: context = L"Lake"; break;
 			}
-			if(controller && controller != owner) context += L"  |  Controller · " + catalog.countries.at(controller).name;
+			if(occupied) context += L"  |  Controller · " + controller_name;
 			const auto add_detail = [&](std::wstring_view prefix, uint32_t value) {
 				if(!value) return;
 				if(!history.empty()) history += L"\r\n";
@@ -780,6 +905,12 @@ class preview_world_interface {
 			std::pair<std::string_view, std::wstring_view>{"province_goods", label(profile.goods)},
 			std::pair<std::string_view, std::wstring_view>{"province_cores", label(profile.cores)},
 			std::pair<std::string_view, std::wstring_view>{"province_claims", label(profile.claims)},
+			std::pair<std::string_view, std::wstring_view>{"province_total_development", total_development},
+			std::pair<std::string_view, std::wstring_view>{"province_owner_name", owner_name},
+			std::pair<std::string_view, std::wstring_view>{"province_controller_name", controller_name},
+			std::pair<std::string_view, std::wstring_view>{"province_capital", capital_line},
+			std::pair<std::string_view, std::wstring_view>{"province_fort_level", fort_level},
+			std::pair<std::string_view, std::wstring_view>{"province_kind", province_kind},
 			std::pair<std::string_view, std::wstring_view>{"inspector_title", title_value},
 			std::pair<std::string_view, std::wstring_view>{"inspector_context", context},
 			std::pair<std::string_view, std::wstring_view>{"inspector_history", history},
@@ -794,6 +925,16 @@ class preview_world_interface {
 			if(node.binding == "inspector_flag") visual.replacement = panel_flag;
 			if(node.binding == "player_flag" && !flag.rgba.empty()) visual.replacement = &flag;
 			if(node.binding == "province_landscape") visual.replacement = landscape;
+			if(node.binding == "province_owner_flag") visual.replacement = country_flag(catalog, owner);
+			if(node.binding == "province_controller_flag") visual.replacement = country_flag(catalog, occupied ? controller : 0u);
+			if(node.binding == "development_icon" && !development_icon.rgba.empty()) visual.replacement = &development_icon;
+			const auto atlas_frame = [&](unsigned one_based) -> std::optional<unsigned> {
+				const auto* art = artwork(node.sprite);
+				if(!one_based || !art || one_based > art->frames) return std::nullopt;
+				return one_based - 1;
+			};
+			if(node.binding == "province_religion_icon") visual.frame = atlas_frame(province_land ? profile.religion_icon : 0u);
+			if(node.binding == "province_goods_icon") visual.frame = atlas_frame(province_land ? profile.goods_icon : 0u);
 			if(node.binding == "province_window_art" && owner && owner != country)
 				visual.replacement = artwork("GFX_provinceview_foreign_bg_new");
 			visual.selected = control.target.action == preview_ui_action::management &&
@@ -812,7 +953,18 @@ class preview_world_interface {
 				(node.condition == "archive_inspector" && !province_panel) ||
 				(node.condition == "calendar_paused" && !running) ||
 				(node.condition == "province_nonland" && province_panel && !province_land) ||
-				(node.condition == "province_landscape_available" && landscape);
+				(node.condition == "province_landscape_available" && landscape) ||
+				(node.condition == "province_capital" && province_capital) ||
+				(node.condition == "province_fort" && fort_value) ||
+				(node.condition == "province_occupied" && occupied) ||
+				(node.condition == "province_unowned" && province_land && !owner) ||
+				(node.condition == "province_cores_available" && province_land && profile.cores) ||
+				(node.condition == "province_claims_available" && province_land && profile.claims) ||
+				(node.condition == "province_religion_icon_available" && atlas_frame(province_land ? profile.religion_icon : 0u)) ||
+				(node.condition == "province_goods_icon_available" && atlas_frame(province_land ? profile.goods_icon : 0u)) ||
+				(node.condition == "province_owner_flag_available" && country_flag(catalog, owner)) ||
+				(node.condition == "province_controller_flag_available" && country_flag(catalog, occupied ? controller : 0u));
+			if(node.binding == "province_religion_icon" || node.binding == "province_goods_icon") visual.visible = visual.visible && visual.frame;
 			return visual;
 		};
 		const preview_ui_rect surface{0, 0, out.width, out.height};
@@ -825,6 +977,7 @@ class preview_world_interface {
 		if(host.clip.empty()) return;
 		if(!uses_docked_layout()) {
 			campaign_surfaces.push_back(native_rect(host.clip));
+			campaign_opaque.push_back(campaign_surfaces.back());
 			paint_backdrop(out, artwork(root.backdrop), native_rect(host.bounds), campaign_surfaces.back(), RGB(42, 34, 27), zoom);
 		}
 		paint_widgets(out, campaign_layout, campaign_root, campaign_controls, host, zoom, {}, targets, present, text, ink);
@@ -841,32 +994,42 @@ class preview_world_interface {
 		if(tooltip) {
 			const auto source = std::ranges::find(campaign_controls, hovered, &authored_control::target);
 			if(source != campaign_controls.end()) {
-				const auto& help = campaign_tooltips[source->widget - campaign_root];
+				const auto help = expand_bindings(campaign_tooltips[source->widget - campaign_root], values);
 				const auto region = std::ranges::find(targets, hovered, &ui::target_region<preview_ui_target>::token);
 				if(!help.empty() && region != targets.end()) {
-					const int height = std::min(host.clip.height(), scale(76));
-					const int top = std::clamp(region->area.bottom + scale(5), host.clip.top, host.clip.bottom - height);
-					const int width = std::min(host.clip.width(), scale(296));
-					const int left = std::clamp(region->area.left, host.clip.left, host.clip.right - width);
-					const RECT box{left, top, left + width, top + height};
-					campaign_surfaces.push_back(box);
-					paint_backdrop(out, artwork("SandboxFloaterBackground"), box, box, RGB(40, 30, 22), zoom);
 					const auto& node = campaign_layout->widgets[source->widget];
 					const auto body = present(*source);
-					const auto* icon = artwork(node.sprite);
-					int x = box.left + scale(12);
+					// Tooltip-only icons explain themselves in the body; titles belong to labelled controls.
+					const std::wstring_view title = tooltip_only(source->target) ? std::wstring_view{} : body.text;
+					const auto* icon = title.empty() ? nullptr : artwork(node.sprite);
+					const int width = std::min(host.clip.width(), scale(300));
+					const int inset = scale(12);
+					RECT measured{0, 0, std::max(1, width - 2 * inset), 0};
+					DrawTextW(out.dc, help.data(), int(help.size()), &measured, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
+					const int heading = title.empty() ? scale(8) : scale(30);
+					const int height = std::min(host.clip.height(), heading + int(measured.bottom) + scale(10));
+					// Prefer below the control; flip above when the window edge is in the way.
+					int top = region->area.bottom + scale(5);
+					if(top + height > host.clip.bottom) top = region->area.top - scale(5) - height;
+					top = std::clamp(top, host.clip.top, std::max(host.clip.top, host.clip.bottom - height));
+					const int left = std::clamp(region->area.left, host.clip.left, std::max(host.clip.left, host.clip.right - width));
+					const RECT box{left, top, left + width, top + height};
+					campaign_surfaces.push_back(box);
+					campaign_opaque.push_back(box);
+					paint_backdrop(out, artwork("SandboxFloaterBackground"), box, box, RGB(40, 30, 22), zoom);
+					int x = box.left + inset;
 					if(icon) {
 						out.contain(*icon, {x, box.top + scale(9), x + scale(20), box.top + scale(29)}, 255);
 						x += scale(25);
 					}
-					text(body.text, {x, box.top + scale(5), box.right - scale(10), box.top + scale(28)},
-						RGB(237, 207, 146), DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-					text(help, {box.left + scale(12), box.top + scale(29), box.right - scale(12), box.bottom - scale(4)},
-						ink, DT_WORDBREAK);
+					if(!title.empty())
+						text(title, {x, box.top + scale(5), box.right - scale(10), box.top + scale(28)},
+							RGB(237, 207, 146), DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+					text(help, {box.left + inset, box.top + heading, box.right - inset, box.bottom - scale(4)}, ink, DT_WORDBREAK);
 				}
 			}
 		}
-		for(auto rect : campaign_surfaces) out.make_opaque(rect);
+		for(auto rect : campaign_opaque) out.make_opaque(rect);
 	}
 
 	int scale(int n) const { return MulDiv(n, int(layout_dpi), 96); }
@@ -898,6 +1061,7 @@ class preview_world_interface {
 		const int margin = scale(22), right = panel_width - margin, mid = panel_width / 2;
 		const auto area = [&](int top, int bottom) { return RECT{margin, scale(top), right, scale(bottom)}; };
 		campaign_surfaces.clear();
+		campaign_opaque.clear();
 		if(!campaign_country) {
 			out.fill({0, 0, panel_width, panel_height}, panel);
 			out.fill({panel_width - 1, 0, panel_width, panel_height}, line);
@@ -1051,7 +1215,8 @@ public:
 										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner},
 					std::pair{"map_modes", preview_ui_action::map_modes},
 					std::pair{"terrain", preview_ui_action::terrain}, std::pair{"fit", preview_ui_action::fit},
-					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back}};
+					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back},
+					std::pair{"close", preview_ui_action::close}};
 								campaign_labels.resize(campaign_layout->widgets[campaign_root].subtree_end - campaign_root);
 				campaign_tooltips.resize(campaign_labels.size());
 				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military"};
@@ -1063,11 +1228,16 @@ public:
 						const auto found_page = std::ranges::find(page_names, node.argument);
 						campaign_controls.emplace_back(i, found_page == page_names.end() ? preview_ui_action::none : preview_ui_action::management,
 							unsigned(found_page - page_names.begin()));
+					} else if(action == actions.end() && !node.tooltip.empty()) {
+						// A tooltip without an action makes the widget hoverable but not focusable or clickable.
+						campaign_controls.emplace_back(i, preview_ui_action::tooltip, i);
 					} else {
 						campaign_controls.emplace_back(i, action == actions.end() ? preview_ui_action::none : action->second);
 					}
 					campaign_labels[i - campaign_root] = simple_fs::utf8_to_native(node.text);
-					campaign_tooltips[i - campaign_root] = simple_fs::utf8_to_native(node.tooltip);
+					auto help = simple_fs::utf8_to_native(node.tooltip);
+					for(size_t at = help.find(L"\\n"); at != help.npos; at = help.find(L"\\n", at + 2)) help.replace(at, 2, L"\r\n");
+					campaign_tooltips[i - campaign_root] = std::move(help);
 					if(node.font.empty() || node.font == "vic_18" || campaign_fonts.contains(node.font) ||
 							node.font.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") != node.font.npos) continue;
 					bitmap_font selected_font;
@@ -1117,7 +1287,8 @@ void main() {
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, navigation_marker.data());
 	}
 
-	void release() const {
+	void release() {
+		release_faces();
 		glDeleteProgram(program);
 		glDeleteVertexArrays(1, &vao);
 		const std::array release_textures{texture, navigation_texture, clock_texture, marker_texture};
@@ -1152,6 +1323,32 @@ void main() {
 		inspected_country = 0;
 		inspect_province = true;
 		open_management(preview_management_page::inspector);
+	}
+	bool showing_tooltip() const { return tooltip; }
+	bool province_open() const { return campaign_country && inspect_province && management_page == preview_management_page::inspector; }
+	void close_province() {
+		inspect_province = false;
+		campaign_scroll.clear();
+		hover({});
+		invalidate();
+	}
+	// Reports authored campaign sprites that did not resolve to decoded installed art.
+	std::vector<std::string> missing_campaign_sprites() const {
+		std::vector<std::string> missing;
+		if(!campaign_layout || !campaign_root) return missing;
+		for(uint32_t i = campaign_root; i < campaign_layout->widgets[campaign_root].subtree_end; ++i)
+			for(auto const* name : {&campaign_layout->widgets[i].sprite, &campaign_layout->widgets[i].backdrop})
+				if(!name->empty() && !artwork(*name) && std::ranges::find(missing, *name) == missing.end()) missing.push_back(*name);
+		return missing;
+	}
+	std::optional<std::pair<int, int>> sprite_extent(std::string const& name) const {
+		const auto* art = artwork(name);
+		if(!art) return std::nullopt;
+		return std::pair{art->frame_width(), art->height};
+	}
+	unsigned sprite_frames(std::string const& name) const {
+		const auto* art = artwork(name);
+		return art ? art->frames : 0u;
 	}
 	preview_management_page visible_management() const { return management_page; }
 	std::optional<POINT> scrollable_history_point() const {
@@ -1189,7 +1386,7 @@ void main() {
 	bool has_historical_control_art() const {
 		return artwork("GFX_topbar_bg") && artwork("GFX_topbar_big_frame") &&
 			artwork("GFX_provinceview_bg_new") && artwork("GFX_provinceview_foreign_bg_new") &&
-			artwork("GFX_provinceview_building_bg") && artwork("GFX_outliner_top") &&
+			artwork("GFX_outliner_top") &&
 			artwork("GFX_outliner_standard") && artwork("GFX_combat_terrain_farmlands") &&
 			!shield_frame.rgba.empty() && !shield_mask.rgba.empty();
 	}
@@ -1271,6 +1468,7 @@ void main() {
 		if(campaign_country)
 			for(auto const& region : navigation_hits)
 				if(region.token.action != preview_ui_action::minimap) choices.push_back(region);
+		std::erase_if(choices, [](auto const& region) { return tooltip_only(region.token); });
 		focused = ui::next_focus<preview_ui_target>(choices, focused, backwards);
 		invalidate();
 	}

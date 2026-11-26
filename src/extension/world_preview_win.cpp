@@ -609,6 +609,12 @@ struct preview {
 		case preview_ui_action::map_mode:
 			if(target.argument < unsigned(preview_map_mode::count)) select_map_mode(preview_map_mode(target.argument));
 			break;
+		case preview_ui_action::close:
+			frontend.close_province();
+			selected = 0;
+			state.map_state.set_selected_province(province::from_map_id(0));
+			update_label();
+			break;
 		case preview_ui_action::zoom_in: zoom(1.18f); break;
 		case preview_ui_action::zoom_out: zoom(1.f / 1.18f); break;
 		default: break;
@@ -2167,6 +2173,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		case VK_ESCAPE:
 			if(view->frontend.visible_management() != preview_management_page::inspector)
 				view->frontend.open_management(preview_management_page::inspector);
+			else if(view->frontend.province_open()) view->activate_ui({preview_ui_action::close});
 			else if(view->frontend.playing_country()) view->activate_ui({preview_ui_action::back});
 			else view->exit = true;
 			break;
@@ -2381,6 +2388,45 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			view.frontend.initialize(data.catalog, [&](auto const& path, auto& w, auto& h) {
 				return view.load_preview_dds(path, w, h);
 			});
+#ifdef MERCATOR_EU4_PREVIEW
+			// Optional layout-authoring aid: lists the installed province view geometry and the
+			// decoded size of every sprite the campaign layout references. Asset bodies are not written.
+			wchar_t* dump_path = nullptr;
+			size_t dump_size = 0;
+			if(_wdupenv_s(&dump_path, &dump_size, L"MERCATOR_UI_DUMP") == 0 && dump_path) {
+				std::unique_ptr<wchar_t, decltype(&std::free)> owned(dump_path, std::free);
+				std::ofstream dump{std::filesystem::path(owned.get()), std::ios::app};
+				dump << "== campaign layout " << mercator::eu4::display_path(path) << '\n';
+				for(auto const* name : {"provinceview"}) {
+					const auto found = data.catalog.interface_layouts.find(name);
+					if(found == data.catalog.interface_layouts.end()) continue;
+					auto const& widgets = found->second.widgets;
+					for(size_t i = 1; i < widgets.size(); ++i) {
+						auto const& w = widgets[i];
+						int depth = 0;
+						for(auto p = w.parent; p; p = widgets[p].parent) ++depth;
+						dump << name << ' ' << std::string(size_t(depth) * 2, ' ') << w.type << ' ' << w.name << " pos=" << w.x << ',' << w.y
+							<< " size=" << w.width << 'x' << w.height << " sprite=" << w.sprite << " font=" << w.font
+							<< " orient=" << int(w.anchor) << " text=" << w.text << '\n';
+					}
+				}
+				for(auto const& [sprite_name, sprite] : data.catalog.interface_sprites) {
+					const auto extent = view.frontend.sprite_extent(sprite_name);
+					if(extent) dump << "loaded " << sprite_name << ' ' << extent->first << 'x' << extent->second
+						<< " frames=" << view.frontend.sprite_frames(sprite_name) << '\n';
+				}
+				for(auto const& [sprite_name, sprite] : data.catalog.interface_sprites) {
+					const auto folded = preview_ui_fold(sprite_name);
+					for(auto const* key : {"religion", "resources", "trade_good", "fort", "capital", "close", "building", "development",
+							"provinceview", "province_", "core", "claim", "culture", "terrain"})
+						if(folded.find(key) != folded.npos) {
+							dump << "defined " << sprite_name << " frames=" << sprite.frames << " border=" << sprite.border_x << ',' << sprite.border_y << '\n';
+							break;
+						}
+				}
+				for(auto const& missing : view.frontend.missing_campaign_sprites()) dump << "missing " << missing << '\n';
+			}
+#endif
 
 		}
 		view.fit();
@@ -2608,8 +2654,38 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.capture(campaign_capture);
 				if(view.frontend.uses_docked_layout()) {
 					const auto province_action = view.frontend.point({preview_ui_action::inspect_owner});
-					require(province_action && province_action->x < view.width / 3 && province_action->y > view.height * 3 / 4,
+					require(province_action && province_action->x < view.width / 3 && province_action->y > view.height / 3,
 						"The province inspection control is outside the floating lower-left window");
+				}
+				// The province window: native art fits the viewport, consumes clicks, explains icons, and closes.
+				require(view.frontend.province_open(), "Selecting a foreign province did not open the province window");
+				if(const auto& campaign_ui = catalog.interface_layouts.at("mercator_campaign"); campaign_ui.find(0, "province_window")) {
+					const auto window = campaign_ui.find(0, "province_window");
+					const auto close = view.frontend.point({preview_ui_action::close});
+					require(close.has_value() && close->x < view.width / 2 && close->y > 0,
+						"The province window has no reachable close control");
+					const auto religion = campaign_ui.find(window, "religion_icon");
+					const auto london_religion = catalog.province_profiles.at(other.capital).religion_icon;
+					if(religion && london_religion && view.frontend.sprite_frames(campaign_ui.widgets[religion].sprite) >= london_religion) {
+						const auto icon = view.frontend.point({preview_ui_action::tooltip, religion});
+						require(icon.has_value(), "The religion icon is not a tooltip target");
+						const auto before_click = view.selected;
+						click(*icon);
+						require(view.selected == before_click && view.frontend.province_open(),
+							"Clicking inside the province window reached the map");
+						SendMessageW(view.hwnd, WM_MOUSEMOVE, 0, MAKELPARAM(icon->x, icon->y));
+						Sleep(600);
+						view.draw();
+						require(view.frontend.showing_tooltip(), "Hovering a province icon did not raise its tooltip");
+						if(view.width == 3440) view.capture(capture.parent_path() / (capture.stem().wstring() + L"-province-tooltip.bmp"));
+						SendMessageW(view.hwnd, WM_MOUSELEAVE, 0, 0);
+					}
+					click(*close);
+					require(!view.frontend.province_open() && view.selected == 0 && view.frontend.playing_country() == france,
+						"The close control did not dismiss the province window");
+					click(london);
+					require(view.frontend.province_open() && view.selected == other.capital, "Reselecting London did not reopen the window");
+					view.draw();
 				}
 				const auto& london_profile = catalog.province_profiles.at(other.capital);
 				require(london_profile.original_id == 236 && london_profile.kind == preview_province_kind::land &&
@@ -2672,6 +2748,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				SendMessageW(view.hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
 				require(view.frontend.playing_country() == france && view.frontend.visible_management() == preview_management_page::inspector,
 					"Escape from a management page did not return to the province inspector");
+				if(view.frontend.province_open()) {
+					SendMessageW(view.hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
+					require(!view.frontend.province_open() && view.frontend.playing_country() == france,
+						"Escape did not close the province window before leaving the campaign");
+				}
 				SendMessageW(view.hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
 				require(!view.frontend.playing_country() && !view.exit && !view.clock.running, "Campaign return did not restore the lobby");
 				view.clock.set_speed(1);
@@ -2685,10 +2766,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			out << "layouts=" << catalog.interface_layouts.size() << " sprite_definitions=" << catalog.interface_sprites.size()
 				<< " source_diagnostics=" << catalog.interface_diagnostics.size() << '\n';
+			for(auto const& missing : view.frontend.missing_campaign_sprites()) out << "missing_campaign_sprite=" << missing << '\n';
 			for(auto const& diagnostic : catalog.interface_diagnostics) out << "ui_source_diagnostic=" << diagnostic << '\n';
 			out << "ms_to_ready=" << std::chrono::duration<double, std::milli>(ready - began).count()
 				<< "\nworking_set_bytes=" << memory.WorkingSetSize << "\npeak_working_set_bytes=" << memory.PeakWorkingSetSize
-				<< "\npassed=installed_dds,installed_font,installed_flag,country_list,map_selection,scroll_isolation,click_isolation,calendar,five_speed_calendar,nested_layout,authored_clock,campaign_entry,foreign_province_inspection,localized_province_details,province_owner_inspection,campaign_return,campaign_minimap_pan,campaign_minimap_zoom,authored_map_modes,external_inspector,keyboard_focus,upper_right_lobby_and_campaign_clock,edge_docked_navigation,government_history,diplomatic_history,economic_development,military_leaders,management_window_navigation,management_list_scroll,framebuffer\n";
+				<< "\npassed=installed_dds,installed_font,installed_flag,country_list,map_selection,scroll_isolation,click_isolation,calendar,five_speed_calendar,nested_layout,authored_clock,campaign_entry,foreign_province_inspection,localized_province_details,province_owner_inspection,campaign_return,campaign_minimap_pan,campaign_minimap_zoom,authored_map_modes,external_inspector,keyboard_focus,upper_right_lobby_and_campaign_clock,edge_docked_navigation,government_history,diplomatic_history,economic_development,military_leaders,management_window_navigation,management_list_scroll,province_window_close,province_window_tooltip,province_window_input,framebuffer\n";
 			return out ? 0 : 1;
 		}
 		if(parity) {

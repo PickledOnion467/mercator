@@ -1,5 +1,6 @@
 #include "eu4_ui_parse.hpp"
 #include "gui_bitmap_font.hpp"
+#include "gui_text_bindings.hpp"
 #include <iostream>
 #include <sstream>
 
@@ -78,11 +79,60 @@ int main(int argc, char** argv) {
 		expect(ui::next_focus<int>(buttons, 1, false) == 2 && ui::next_focus<int>(buttons, 1, true) == 2 &&
 			ui::scroll_origin(5, 11, 4, 8) == 7 && ui::scroll_origin(5, 11, 4, -8) == 0,
 			"Keyboard navigation or list scroll bounds are incorrect");
+		// Mercator layout extensions: subtree scale, viewport fitting, sprite regions, ink and padding.
+		const auto styled = parse_preview_ui(script::parse(
+			"guiTypes = { windowType = { name = host size = { x = 400 y = 300 } "
+			"containerWindowType = { name = panel orientation = LOWER_LEFT position = { x = 10 y = -210 } size = { x = 200 y = 200 } "
+			"mercator_scale = 0.5 mercator_fit = yes "
+			"iconType = { name = art position = { x = 20 y = 40 } size = { x = 100 y = 60 } "
+			"mercator_source = { x = 0 y = -14 } mercator_source_size = { x = 4096 y = 14 } } "
+			"instantTextBoxType = { name = label size = { x = 80 y = 20 } mercator_color = \"246 232 196\" "
+			"mercator_padding = { x = 3 y = 2 } mercator_shadow = yes mercator_text_size = 15 } } "
+			"containerWindowType = { name = tall position = { x = 0 y = 0 } size = { x = 100 y = 1000 } mercator_fit = yes } } }"));
+		const auto host = styled.find(0, "host"), panel = styled.find(host, "panel");
+		const auto art = styled.find(panel, "art"), label = styled.find(panel, "label"), tall = styled.find(host, "tall");
+		expect(styled.widgets[panel].subtree_scale == .5f && styled.widgets[panel].fit_parent && !styled.widgets[art].fit_parent,
+			"Subtree scale or fit flag not parsed");
+		expect(styled.widgets[art].source == ui::layout_rect{0, -14, 4096, 0},
+			"Sprite source region not parsed with an edge-relative origin");
+		expect(styled.widgets[label].color == std::optional<uint32_t>{246u | 232u << 8 | 196u << 16} &&
+			styled.widgets[label].padding_x == 3 && styled.widgets[label].padding_y == 2 &&
+			styled.widgets[label].shadow && styled.widgets[label].text_size == 15,
+			"Text ink, padding, shadow or size not parsed");
+		expect(!preview_ui_color("300 0 0") && !preview_ui_color("1 2") && !preview_ui_color("1 2 3 4") &&
+			preview_ui_color("0, 0, 255") == std::optional<uint32_t>{255u << 16}, "Malformed colors were accepted");
+		{
+			const ui::layout_rect screen{0, 0, 400, 300};
+			std::vector<ui::layout_item> placed;
+			ui::layout_subtree(std::span<const preview_widget>(styled.widgets), host, ui::layout_item{screen, screen}, 2.f, placed,
+				[&](size_t i, ui::layout_item) {
+					auto const& w = styled.widgets[i];
+					return ui::widget_metrics{w.width, w.height, 0, true};
+				});
+			// Panel: scale 2 * 0.5 = 1 per unit, anchored to the lower-left of the 400x300 host.
+			expect(placed[panel - host].bounds == ui::layout_rect{10, 90, 210, 290} && placed[panel - host].scale == 1.f,
+				"Subtree scale did not apply to the window");
+			expect(placed[art - host].bounds == ui::layout_rect{30, 130, 130, 190} && placed[art - host].scale == 1.f,
+				"Subtree scale did not reach descendant positions and sizes");
+			// A 1000-unit window at scale 2 shrinks to the 300-pixel host height.
+			expect(placed[tall - host].bounds.height() == 300 && placed[tall - host].bounds.width() == 30,
+				"Fit-to-parent did not keep an oversized window inside its parent");
+		}
+		expect(ui::fitted_scale(1.5f, {0, 0, 590, 590}, 4, -458, 488, 454) < 1.5f &&
+			ui::fitted_scale(1.f, {0, 0, 3440, 1440}, 4, -458, 488, 454) == 1.f,
+			"Fitted scale must only ever shrink a window");
+		const auto bound = ui::expand_bindings(std::wstring_view(L"Religion: {religion} {missing} {"),
+			[](std::wstring_view key) -> std::optional<std::wstring_view> {
+				if(key == L"religion") return std::wstring_view(L"Catholic");
+				return std::nullopt;
+			});
+		expect(bound == L"Religion: Catholic {missing} {", "Tooltip binding expansion failed");
 		std::ifstream metrics(root / "Synthetic.fnt");
 		ui::bitmap_font_metrics font;
 		expect(font.load(metrics, 32, 32) && font.measure(L"AB") == 13 && font.measure(L"Z") < 0,
 			"Bitmap font advances, kerning, or missing-glyph behavior failed");
-		std::cout << "Synthetic external layouts, layering, bindings, input, scrolling, atlas and bitmap font passed\n";
+		std::cout << "Synthetic external layouts, layering, bindings, input, scrolling, atlas, bitmap font, "
+			"subtree scale, fitting, sprite regions, text styling and tooltip bindings passed\n";
 		return 0;
 	} catch(std::exception const& error) {
 		std::cerr << error.what() << '\n';
