@@ -2514,9 +2514,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				require(!view.clock.running && view.frontend.playing_country() == france, "Campaign preview did not enter paused");
 				view.draw();
 				if(view.frontend.uses_docked_layout()) {
-					require(view.frontend.covers(45, 45) && !view.frontend.covers(4, view.height / 3),
+					require(view.frontend.covers(45, 45) && !view.frontend.covers(view.width / 2, view.height / 4),
 						"The floating HUD obscured map input outside its windows");
 					require(view.frontend.point({preview_ui_action::back}).has_value(), "The historical HUD has no exit control");
+					require(view.frontend.covers(view.width - int(layout.dpi / 2), MulDiv(122, int(layout.dpi), 96)),
+						"The native-art outliner does not occupy its upper-right layout bounds");
 				}
 				const auto faster = view.frontend.point({preview_ui_action::faster});
 				require(faster.has_value(), "Authored speed button has no hit rectangle");

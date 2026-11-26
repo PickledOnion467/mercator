@@ -99,6 +99,7 @@ class preview_world_interface {
 	GLuint program = 0, vao = 0, texture = 0, navigation_texture = 0, marker_texture = 0, clock_texture = 0;
 	GLint panel_extent = -1, panel_alpha = -1;
 	int panel_width = 0, panel_height = 0, window_width = 0;
+	int uploaded_width = 0, uploaded_height = 0;
 	UINT layout_dpi = 96;
 	bool dirty = true;
 	int first_row = 0, wheel_remainder = 0;
@@ -603,7 +604,7 @@ class preview_world_interface {
 
 	template<class Text>
 	void paint_campaign_panel(canvas const& out, preview_catalog const& catalog, unsigned country, uint16_t province,
-			bool terrain, bool terrain_available, Text text, COLORREF ink) {
+			bool terrain, bool terrain_available, bool running, Text text, COLORREF ink) {
 		if(!campaign_root) return;
 		const auto subject = inspected_country ? inspected_country : country;
 		const auto& entry = catalog.countries.at(subject);
@@ -627,6 +628,23 @@ class preview_world_interface {
 		const auto province_id = province_panel ? std::to_wstring(profile.original_id) : std::wstring{};
 		const auto numbered_province = province_panel ? L"Province " + province_id : std::wstring{};
 		const auto& realm = catalog.management.at(country);
+		std::wstring fort;
+		if(province_land) {
+			const auto site = std::ranges::find_if(catalog.sites, [&](preview_site const& item) {
+				return item.type == preview_site_type::fort && item.original_id == profile.original_id;
+			});
+			if(site != catalog.sites.end()) fort = L"Fort level " + std::to_wstring(site->level);
+		}
+		const auto join_rows = [](auto const& rows) {
+			std::wstring result;
+			for(auto const& row : rows) {
+				if(!result.empty()) result += L"\r\n";
+				result += row;
+			}
+			return result;
+		};
+		const auto relations = join_rows(realm.relations);
+		const auto leaders = join_rows(realm.leaders);
 		const std::array realm_development{std::to_wstring(realm.development[0]), std::to_wstring(realm.development[1]),
 			std::to_wstring(realm.development[2])};
 		std::wstring fallback_name;
@@ -709,7 +727,10 @@ class preview_world_interface {
 			std::pair<std::string_view, std::wstring_view>{"player_name", catalog.countries.at(country).name},
 			std::pair<std::string_view, std::wstring_view>{"province_id", province_id},
 			std::pair<std::string_view, std::wstring_view>{"numbered_province", numbered_province},
+			std::pair<std::string_view, std::wstring_view>{"outliner_relations", relations},
+			std::pair<std::string_view, std::wstring_view>{"outliner_leaders", leaders},
 			std::pair<std::string_view, std::wstring_view>{"province_legal_history", legal_history},
+			std::pair<std::string_view, std::wstring_view>{"province_fort", fort},
 			std::pair<std::string_view, std::wstring_view>{"realm_tax", realm_development[0]},
 			std::pair<std::string_view, std::wstring_view>{"realm_production", realm_development[1]},
 			std::pair<std::string_view, std::wstring_view>{"realm_manpower", realm_development[2]},
@@ -738,6 +759,8 @@ class preview_world_interface {
 			if(node.binding == "inspector_flag") visual.replacement = panel_flag;
 			if(node.binding == "player_flag" && !flag.rgba.empty()) visual.replacement = &flag;
 			if(node.binding == "province_landscape") visual.replacement = landscape;
+			if(node.binding == "province_window_art" && owner && owner != country)
+				visual.replacement = artwork("GFX_provinceview_foreign_bg_new");
 			visual.selected = control.target.action == preview_ui_action::management &&
 				control.target.argument == unsigned(management_page);
 			visual.visible = node.condition.empty() ||
@@ -752,6 +775,7 @@ class preview_world_interface {
 				(node.condition == "country_inspector" && !management && !province_panel) ||
 				(node.condition == "province_inspector" && province_panel) ||
 				(node.condition == "archive_inspector" && !province_panel) ||
+				(node.condition == "calendar_paused" && !running) ||
 				(node.condition == "province_nonland" && province_panel && !province_land) ||
 				(node.condition == "province_landscape_available" && landscape);
 			return visual;
@@ -764,7 +788,7 @@ class preview_world_interface {
 		host.clip = intersect(host.clip, host.bounds);
 		campaign_scroll_regions.clear();
 		if(host.clip.empty()) return;
-		if(root.style != "dock") {
+		if(!uses_docked_layout()) {
 			campaign_surfaces.push_back(native_rect(host.clip));
 			paint_backdrop(out, artwork(root.backdrop), native_rect(host.bounds), campaign_surfaces.back(), RGB(42, 34, 27), zoom);
 		}
@@ -812,8 +836,9 @@ class preview_world_interface {
 
 	int scale(int n) const { return MulDiv(n, int(layout_dpi), 96); }
 	int surface_width() const {
-		if(!campaign_country || !campaign_root || campaign_layout->widgets[campaign_root].style != "dock") return panel_width;
-		return std::min(scale(510), window_width);
+		if(!campaign_country || !uses_docked_layout()) return panel_width;
+		const auto& root = campaign_layout->widgets[campaign_root];
+		return root.width ? std::min(scale(root.width), window_width) : window_width;
 	}
 	int list_top() const { return scale(panel_height < scale(690) ? 339 : 356); }
 	int row_height() const { return scale(30); }
@@ -830,7 +855,7 @@ class preview_world_interface {
 			first_row = std::clamp(row - row_capacity() / 2, 0, final_first_row());
 	}
 
-	void rasterize(preview_catalog const& catalog, unsigned country, uint16_t province, bool terrain, bool terrain_available) {
+	void rasterize(preview_catalog const& catalog, unsigned country, uint16_t province, bool terrain, bool terrain_available, bool running) {
 		canvas out(surface_width(), panel_height, campaign_country != 0);
 		if(!out.dc || !out.bitmap || !out.previous || !out.pixels) throw std::runtime_error("Cannot allocate Mercator UI surface");
 		const COLORREF ink = RGB(235, 231, 217), accent = RGB(221, 189, 121), mute = RGB(163, 180, 187);
@@ -842,9 +867,9 @@ class preview_world_interface {
 			out.fill({0, 0, panel_width, panel_height}, panel);
 			out.fill({panel_width - 1, 0, panel_width, panel_height}, line);
 		}
-		const auto body = CreateFontW(-scale(15), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+		const auto body = CreateFontW(-scale(campaign_country ? 13 : 15), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
 			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, campaign_country ? L"Georgia" : L"Segoe UI");
-		const auto title = CreateFontW(-scale(campaign_country ? 23 : 33), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+		const auto title = CreateFontW(-scale(campaign_country ? 18 : 33), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
 			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Georgia");
 		const auto old_font = SelectObject(out.dc, body);
 		SetBkMode(out.dc, TRANSPARENT);
@@ -869,7 +894,7 @@ class preview_world_interface {
 			flag_country = country;
 		}
 		if(campaign_country) {
-			paint_campaign_panel(out, catalog, country, province, terrain, terrain_available, text, RGB(245, 228, 194));
+			paint_campaign_panel(out, catalog, country, province, terrain, terrain_available, running, text, RGB(245, 228, 194));
 		} else {
 		SelectObject(out.dc, title);
 		text(L"Mercator", area(14, 63), ink);
@@ -928,7 +953,23 @@ class preview_world_interface {
 		if(title) DeleteObject(title);
 		GdiFlush();
 		glBindTexture(GL_TEXTURE_2D, texture);
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, out.width, out.height, 0, GL_BGRA, GL_UNSIGNED_BYTE, out.pixels);
+		if(!campaign_country || uploaded_width != out.width || uploaded_height != out.height) {
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, out.width, out.height, 0, GL_BGRA, GL_UNSIGNED_BYTE,
+				campaign_country ? nullptr : out.pixels);
+			uploaded_width = out.width;
+			uploaded_height = out.height;
+		}
+		if(campaign_country) {
+			GLint old_row_length = 0;
+			glGetIntegerv(GL_UNPACK_ROW_LENGTH, &old_row_length);
+			glPixelStorei(GL_UNPACK_ROW_LENGTH, out.width);
+			for(auto const& rect : campaign_surfaces) {
+				const auto* first = out.pixels + 4 * (size_t(rect.top) * out.width + rect.left);
+				glTexSubImage2D(GL_TEXTURE_2D, 0, rect.left, rect.top, rect.right - rect.left,
+					rect.bottom - rect.top, GL_BGRA, GL_UNSIGNED_BYTE, first);
+			}
+			glPixelStorei(GL_UNPACK_ROW_LENGTH, old_row_length);
+		}
 	}
 
 public:
@@ -948,7 +989,7 @@ public:
 		development_icon = load_image({catalog.development_sprite}, load_dds);
 		shield_frame = load_image({catalog.asset("gfx/interface/shield_frame.dds")}, load_dds);
 		shield_mask = load_tga(catalog.asset("gfx/interface/shield_mask.tga"));
-		for(auto name : {"GFX_status_message_window_bg", "SandboxFloaterBackground"})
+		for(auto name : {"GFX_status_message_window_bg", "SandboxFloaterBackground", "GFX_provinceview_foreign_bg_new"})
 			load_authored_image(catalog, name, load_dds);
 		for(auto const& [name, material] : catalog.interface_sprites)
 			if(name.starts_with("GFX_combat_terrain_")) load_authored_image(catalog, name, load_dds);
@@ -1111,9 +1152,10 @@ void main() {
 	}
 	bool uses_docked_layout() const { return campaign_root && campaign_layout->widgets[campaign_root].style == "dock"; }
 	bool has_historical_control_art() const {
-		const auto* paper = artwork("hints_tutorial_background");
-		return paper && paper->border_x > 0 && paper->border_y > 0 && artwork("GFX_province_tab_button") &&
-			artwork("GFX_province_view_history_bg") && artwork("GFX_combat_terrain_farmlands") &&
+		return artwork("GFX_topbar_bg") && artwork("GFX_topbar_big_frame") &&
+			artwork("GFX_provinceview_bg_new") && artwork("GFX_provinceview_foreign_bg_new") &&
+			artwork("GFX_provinceview_building_bg") && artwork("GFX_outliner_top") &&
+			artwork("GFX_outliner_standard") && artwork("GFX_combat_terrain_farmlands") &&
 			!shield_frame.rgba.empty() && !shield_mask.rgba.empty();
 	}
 	bool has_date_font() const { return installed_date_font; }
@@ -1240,7 +1282,7 @@ void main() {
 		glActiveTexture(GL_TEXTURE0);
 		glBindSampler(0, 0);
 		if(dirty) {
-			rasterize(catalog, country, province, terrain, terrain_available);
+			rasterize(catalog, country, province, terrain, terrain_available, running);
 			dirty = false;
 		}
 		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
@@ -1257,8 +1299,17 @@ void main() {
 			glUniform1i(panel_alpha, 1);
 			glEnable(GL_BLEND);
 			glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-		}
-		glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+			const bool had_scissor = glIsEnabled(GL_SCISSOR_TEST);
+			std::array<GLint, 4> previous_scissor{};
+			glGetIntegerv(GL_SCISSOR_BOX, previous_scissor.data());
+			glEnable(GL_SCISSOR_TEST);
+			for(auto const& rect : campaign_surfaces) {
+				glScissor(rect.left, height - rect.bottom, rect.right - rect.left, rect.bottom - rect.top);
+				glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+			}
+			glScissor(previous_scissor[0], previous_scissor[1], previous_scissor[2], previous_scissor[3]);
+			if(!had_scissor) glDisable(GL_SCISSOR_TEST);
+		} else glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 		glDisable(GL_BLEND);
 		glUniform1i(panel_alpha, 0);
 		if(!IsRectEmpty(&clock_bounds)) {

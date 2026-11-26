@@ -1,46 +1,101 @@
-# Mercator campaign. The named bindings work independently of window placement.
+# Layout from the campaign mockup using local EU4 sprite references and Mercator state bindings.
 guiTypes = {
 	windowType = {
 		name = "mercator_campaign"
 		mercator_style = "dock"
 		containerWindowType = {
 			name = "realm_hud"
-			position = { x = 9 y = 8 }
-			size = { x = 390 y = 153 }
+			size = { x = 552 y = 50 }
 			mercator_style = "surface"
-			mercator_backdrop = "GFX_province_view_history_bg"
 			clipping = "yes"
-			containerWindowType = {
-				name = "realm_cartouche"
-				position = { x = 8 y = 7 }
-				size = { x = 374 y = 66 }
-				mercator_backdrop = "GFX_status_message_window_bg"
+			iconType = {
+				name = "original_topbar"
+				size = { x = 552 y = 95 }
+				spriteType = "GFX_topbar_bg"
 			}
 			iconType = {
-				name = "player_shield"
-				position = { x = 7 y = 3 }
-				size = { x = 72 y = 70 }
-				mercator_binding = "player_flag"
-				mercator_style = "shield"
+				name = "original_banner"
+				position = { x = 62 y = 23 }
+				size = { x = 478 y = 31 }
+				spriteType = "GFX_topbar_banner"
 			}
 			instantTextBoxType = {
 				name = "player_country"
-				position = { x = 78 y = 12 }
-				size = { x = 222 y = 25 }
+				position = { x = 84 y = 26 }
+				size = { x = 201 y = 19 }
 				mercator_binding = "player_name"
-				mercator_style = "heading"
 			}
 			instantTextBoxType = {
-				name = "realm_resource_caption"
-				position = { x = 80 y = 53 }
-				size = { x = 184 y = 15 }
+				name = "snapshot_legend"
+				position = { x = 326 y = 25 }
+				size = { x = 170 y = 20 }
 				text = "Realm development"
 				mercator_style = "accent"
+				format = "right"
+			}
+			iconType = {
+				name = "realm_tax_icon"
+				position = { x = 87 y = 2 }
+				size = { x = 16 y = 16 }
+				spriteType = "GFX_icon_tax_base"
+			}
+			instantTextBoxType = {
+				name = "realm_tax_value"
+				position = { x = 106 y = 0 }
+				size = { x = 52 y = 19 }
+				mercator_binding = "realm_tax"
+			}
+			iconType = {
+				name = "realm_production_icon"
+				position = { x = 166 y = 2 }
+				size = { x = 16 y = 16 }
+				spriteType = "GFX_production_icon"
+			}
+			instantTextBoxType = {
+				name = "realm_production_value"
+				position = { x = 185 y = 0 }
+				size = { x = 52 y = 19 }
+				mercator_binding = "realm_production"
+			}
+			iconType = {
+				name = "realm_manpower_icon"
+				position = { x = 245 y = 2 }
+				size = { x = 16 y = 16 }
+				spriteType = "GFX_text_icon_manpower"
+			}
+			instantTextBoxType = {
+				name = "realm_manpower_value"
+				position = { x = 264 y = 0 }
+				size = { x = 52 y = 19 }
+				mercator_binding = "realm_manpower"
+			}
+		}
+		containerWindowType = {
+			name = "realm_heraldry"
+			size = { x = 85 y = 86 }
+			mercator_style = "surface"
+			clipping = "yes"
+			iconType = {
+				name = "original_topbar_left"
+				size = { x = 552 y = 95 }
+				spriteType = "GFX_topbar_bg"
+			}
+			iconType = {
+				name = "original_ornate_frame"
+				size = { x = 87 y = 89 }
+				spriteType = "GFX_topbar_big_frame"
+			}
+			iconType = {
+				name = "player_shield"
+				position = { x = 14 y = 13 }
+				size = { x = 59 y = 60 }
+				mercator_binding = "player_flag"
+				mercator_style = "shield"
 			}
 			guiButtonType = {
 				name = "exit_campaign"
-				position = { x = 347 y = 12 }
-				size = { x = 29 y = 25 }
+				position = { x = 1 y = 65 }
+				size = { x = 24 y = 21 }
 				mercator_action = "back"
 				buttonText = "×"
 				mercator_style = "button"
@@ -48,82 +103,17 @@ guiTypes = {
 				format = "center"
 				mercator_tooltip = "Return to country selection."
 			}
-			guiButtonType = {
-				name = "map_modes"
-				position = { x = 280 y = 37 }
-				size = { x = 96 y = 26 }
-				mercator_action = "map_modes"
-				buttonText = "Map modes"
-				mercator_style = "button"
-				mercator_backdrop = "GFX_event_button_547"
-				format = "center"
-				mercator_tooltip = "Choose a diagnostic map mode."
-			}
-			guiButtonType = {
-				name = "world_fit"
-				position = { x = 12 y = 121 }
-				size = { x = 177 y = 25 }
-				mercator_action = "fit"
-				buttonText = "Fit world"
-				mercator_style = "button"
-				mercator_backdrop = "GFX_event_button_547"
-				format = "center"
-				mercator_tooltip = "Center and fit the whole map."
-			}
-			guiButtonType = {
-				name = "view_mode"
-				position = { x = 196 y = 121 }
-				size = { x = 180 y = 25 }
-				mercator_action = "terrain"
-				mercator_binding = "terrain_toggle"
-				mercator_style = "button"
-				mercator_backdrop = "GFX_event_button_547"
-				format = "center"
-				mercator_when = "terrain_available"
-				mercator_tooltip = "Switch between terrain and political map modes."
-			}
-			iconType = {
-				name = "realm_tax_icon"
-				position = { x = 80 y = 37 }
-				size = { x = 19 y = 19 }
-				spriteType = "GFX_icon_tax_base"
-			}
-			instantTextBoxType = {
-				name = "realm_tax_value"
-				position = { x = 102 y = 36 }
-				size = { x = 40 y = 20 }
-				mercator_binding = "realm_tax"
-			}
-			iconType = {
-				name = "realm_production_icon"
-				position = { x = 143 y = 37 }
-				size = { x = 19 y = 19 }
-				spriteType = "GFX_production_icon"
-			}
-			instantTextBoxType = {
-				name = "realm_production_value"
-				position = { x = 165 y = 36 }
-				size = { x = 40 y = 20 }
-				mercator_binding = "realm_production"
-			}
-			iconType = {
-				name = "realm_manpower_icon"
-				position = { x = 206 y = 37 }
-				size = { x = 19 y = 19 }
-				spriteType = "GFX_text_icon_manpower"
-			}
-			instantTextBoxType = {
-				name = "realm_manpower_value"
-				position = { x = 228 y = 36 }
-				size = { x = 40 y = 20 }
-				mercator_binding = "realm_manpower"
-			}
+		}
+		containerWindowType = {
+			name = "realm_tabs"
+			position = { x = 86 y = 50 }
+			size = { x = 181 y = 29 }
+			mercator_style = "surface"
+			clipping = "yes"
 			guiButtonType = {
 				name = "government_tab"
-				position = { x = 12 y = 78 }
-				size = { x = 88 y = 42 }
+				size = { x = 41 y = 29 }
 				mercator_action = "open_page"
-				buttonText = "Government"
 				mercator_style = "medallion"
 				mercator_backdrop = "GFX_province_tab_button"
 				quadTextureSprite = "GFX_tab_local_government"
@@ -133,10 +123,9 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "diplomacy_tab"
-				position = { x = 104 y = 78 }
-				size = { x = 88 y = 42 }
+				position = { x = 45 y = 0 }
+				size = { x = 41 y = 29 }
 				mercator_action = "open_page"
-				buttonText = "Diplomacy"
 				mercator_style = "medallion"
 				mercator_backdrop = "GFX_province_tab_button"
 				quadTextureSprite = "GFX_tab_policies"
@@ -146,10 +135,9 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "economy_tab"
-				position = { x = 196 y = 78 }
-				size = { x = 88 y = 42 }
+				position = { x = 90 y = 0 }
+				size = { x = 41 y = 29 }
 				mercator_action = "open_page"
-				buttonText = "Economy"
 				mercator_style = "medallion"
 				mercator_backdrop = "GFX_province_tab_button"
 				quadTextureSprite = "GFX_tab_economy"
@@ -159,10 +147,9 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "military_tab"
-				position = { x = 288 y = 78 }
-				size = { x = 88 y = 42 }
+				position = { x = 135 y = 0 }
+				size = { x = 41 y = 29 }
 				mercator_action = "open_page"
-				buttonText = "Military"
 				mercator_style = "medallion"
 				mercator_backdrop = "GFX_province_tab_button"
 				quadTextureSprite = "GFX_tab_military"
@@ -172,64 +159,118 @@ guiTypes = {
 			}
 		}
 		containerWindowType = {
+			name = "realm_map_tools"
+			position = { x = 270 y = 50 }
+			size = { x = 255 y = 24 }
+			mercator_style = "surface"
+			clipping = "yes"
+			guiButtonType = {
+				name = "map_modes"
+				size = { x = 86 y = 24 }
+				mercator_action = "map_modes"
+				buttonText = "Map modes"
+				mercator_style = "button"
+				mercator_backdrop = "GFX_event_button_547"
+				format = "center"
+				mercator_tooltip = "Choose a diagnostic map mode."
+			}
+			guiButtonType = {
+				name = "world_fit"
+				position = { x = 91 y = 0 }
+				size = { x = 70 y = 24 }
+				mercator_action = "fit"
+				buttonText = "Fit world"
+				mercator_style = "button"
+				mercator_backdrop = "GFX_event_button_547"
+				format = "center"
+				mercator_tooltip = "Center and fit the whole map."
+			}
+			guiButtonType = {
+				name = "view_mode"
+				position = { x = 166 y = 0 }
+				size = { x = 87 y = 24 }
+				mercator_action = "terrain"
+				mercator_binding = "terrain_toggle"
+				mercator_style = "button"
+				mercator_backdrop = "GFX_event_button_547"
+				format = "center"
+				mercator_when = "terrain_available"
+				mercator_tooltip = "Switch between terrain and political map modes."
+			}
+		}
+		containerWindowType = {
+			name = "paused_banner"
+			position = { x = -64 y = 85 }
+			size = { x = 128 y = 25 }
+			orientation = "UPPER_CENTER"
+			mercator_style = "surface"
+			clipping = "yes"
+			mercator_when = "calendar_paused"
+			iconType = {
+				name = "installed_pause_banner"
+				size = { x = 128 y = 25 }
+				spriteType = "GFX_pause_banner"
+			}
+			instantTextBoxType = {
+				name = "paused_label"
+				size = { x = 128 y = 25 }
+				text = "Paused"
+				mercator_style = "accent"
+				format = "center"
+			}
+		}
+		containerWindowType = {
 			name = "realm_window"
-			position = { x = 9 y = -246 }
-			size = { x = 333 y = 237 }
+			position = { x = 4 y = -254 }
+			size = { x = 298 y = 249 }
 			orientation = "LOWER_LEFT"
 			mercator_style = "surface"
 			mercator_backdrop = "GFX_province_view_history_bg"
 			clipping = "yes"
 			mercator_when = "archive_inspector"
 			containerWindowType = {
-				name = "country_heading"
-				position = { x = 8 y = 7 }
-				size = { x = 316 y = 57 }
+				name = "country_titlebar"
+				position = { x = 7 y = 7 }
+				size = { x = 284 y = 48 }
 				mercator_backdrop = "GFX_status_message_window_bg"
 			}
 			instantTextBoxType = {
-				name = "country_title"
-				position = { x = 18 y = 11 }
-				size = { x = 248 y = 27 }
+				name = "archive_title"
+				position = { x = 13 y = 11 }
+				size = { x = 214 y = 21 }
 				mercator_binding = "inspector_title"
 				mercator_style = "heading"
 			}
 			instantTextBoxType = {
-				name = "country_context"
-				position = { x = 18 y = 38 }
-				size = { x = 242 y = 20 }
+				name = "archive_context"
+				position = { x = 13 y = 32 }
+				size = { x = 214 y = 19 }
 				mercator_binding = "inspector_context"
 				mercator_style = "accent"
 			}
 			iconType = {
-				name = "country_shield"
-				position = { x = 265 y = 3 }
-				size = { x = 63 y = 63 }
+				name = "archive_shield"
+				position = { x = 240 y = 3 }
+				size = { x = 49 y = 48 }
 				mercator_binding = "inspector_flag"
 				mercator_when = "inspector_flag_available"
 				mercator_style = "shield"
 			}
-			containerWindowType = {
-				name = "archive_paper"
-				position = { x = 10 y = 72 }
-				size = { x = 313 y = 123 }
-				mercator_backdrop = "hints_tutorial_background"
-				mercator_style = "parchment"
-				listBoxType = {
-					name = "archive_list"
-					position = { x = 24 y = 14 }
-					size = { x = 275 y = 94 }
-					instantTextBoxType = {
-						name = "archive_history"
-						size = { x = 268 y = 94 }
-						mercator_binding = "inspector_history"
-						mercator_style = "paper_body"
-					}
+			listBoxType = {
+				name = "archive_list"
+				position = { x = 15 y = 66 }
+				size = { x = 268 y = 80 }
+				instantTextBoxType = {
+					name = "archive_history"
+					size = { x = 261 y = 80 }
+					mercator_binding = "inspector_history"
+					mercator_style = "body"
 				}
 			}
 			guiButtonType = {
 				name = "switch_inspector"
-				position = { x = 13 y = 201 }
-				size = { x = 150 y = 28 }
+				position = { x = 13 y = 204 }
+				size = { x = 146 y = 26 }
 				mercator_action = "inspect"
 				mercator_binding = "inspector_toggle"
 				mercator_style = "button"
@@ -241,193 +282,165 @@ guiTypes = {
 		}
 		containerWindowType = {
 			name = "province_window"
-			position = { x = 9 y = -366 }
-			size = { x = 333 y = 357 }
+			position = { x = 2 y = -432 }
+			size = { x = 298 y = 427 }
 			orientation = "LOWER_LEFT"
 			mercator_style = "surface"
-			mercator_backdrop = "GFX_province_view_history_bg"
 			clipping = "yes"
 			mercator_when = "province_inspector"
+			iconType = {
+				name = "original_province_chrome"
+				position = { x = 0 y = 17 }
+				size = { x = 298 y = 410 }
+				spriteType = "GFX_provinceview_bg_new"
+				mercator_binding = "province_window_art"
+			}
 			containerWindowType = {
-				name = "province_title_strip"
-				position = { x = 8 y = 7 }
-				size = { x = 316 y = 52 }
-				mercator_backdrop = "GFX_status_message_window_bg"
+				name = "province_tab"
+				position = { x = 2 y = 0 }
+				size = { x = 145 y = 28 }
+				mercator_backdrop = "GFX_province_tab_button"
+			}
+			containerWindowType = {
+				name = "province_region_tab"
+				position = { x = 151 y = 0 }
+				size = { x = 143 y = 28 }
+				mercator_backdrop = "GFX_province_tab_button"
+			}
+			instantTextBoxType = {
+				name = "province_name_tab"
+				position = { x = 13 y = 1 }
+				size = { x = 122 y = 22 }
+				mercator_binding = "inspector_title"
+				format = "center"
+			}
+			instantTextBoxType = {
+				name = "province_region_tab_label"
+				position = { x = 159 y = 1 }
+				size = { x = 125 y = 22 }
+				mercator_binding = "province_region"
+				format = "center"
 			}
 			instantTextBoxType = {
 				name = "province_title"
-				position = { x = 18 y = 10 }
-				size = { x = 249 y = 28 }
+				position = { x = 31 y = 25 }
+				size = { x = 209 y = 20 }
 				mercator_binding = "inspector_title"
 				mercator_style = "heading"
 			}
 			instantTextBoxType = {
 				name = "province_context"
-				position = { x = 18 y = 37 }
-				size = { x = 240 y = 18 }
+				position = { x = 31 y = 44 }
+				size = { x = 211 y = 16 }
 				mercator_binding = "inspector_context"
 				mercator_style = "accent"
 			}
 			iconType = {
 				name = "province_shield"
-				position = { x = 269 y = 4 }
-				size = { x = 59 y = 58 }
+				position = { x = 4 y = 22 }
+				size = { x = 29 y = 31 }
 				mercator_binding = "inspector_flag"
 				mercator_when = "inspector_flag_available"
 				mercator_style = "shield"
 			}
 			containerWindowType = {
 				name = "landscape_frame"
-				position = { x = 10 y = 63 }
-				size = { x = 313 y = 73 }
+				position = { x = 12 y = 60 }
+				size = { x = 274 y = 61 }
 				mercator_backdrop = "GFX_status_message_window_bg"
 				clipping = "yes"
 				mercator_when = "province_landscape_available"
 				iconType = {
 					name = "province_landscape"
-					position = { x = 4 y = 4 }
-					size = { x = 305 y = 65 }
+					size = { x = 274 y = 61 }
 					mercator_binding = "province_landscape"
 					mercator_style = "cover"
 				}
 			}
-			containerWindowType = {
-				name = "province_sheet"
-				position = { x = 10 y = 143 }
-				size = { x = 313 y = 173 }
-				mercator_backdrop = "hints_tutorial_background"
-				mercator_style = "parchment"
+			instantTextBoxType = {
+				name = "province_society"
+				position = { x = 91 y = 151 }
+				size = { x = 183 y = 18 }
+				text = "Demographics"
+				mercator_style = "accent"
 				mercator_when = "province_land"
-				iconType = {
-					name = "local_tax_icon"
-					position = { x = 25 y = 10 }
-					size = { x = 18 y = 18 }
-					spriteType = "GFX_icon_tax_base"
-				}
+			}
+			instantTextBoxType = {
+				name = "culture_label"
+				position = { x = 93 y = 171 }
+				size = { x = 73 y = 18 }
+				text = "Culture"
+				mercator_when = "province_land"
+			}
+			instantTextBoxType = {
+				name = "culture_value"
+				position = { x = 170 y = 171 }
+				size = { x = 115 y = 18 }
+				mercator_binding = "province_culture"
+				mercator_when = "province_land"
+			}
+			instantTextBoxType = {
+				name = "religion_label"
+				position = { x = 93 y = 195 }
+				size = { x = 73 y = 18 }
+				text = "Religion"
+				mercator_when = "province_land"
+			}
+			instantTextBoxType = {
+				name = "religion_value"
+				position = { x = 170 y = 195 }
+				size = { x = 115 y = 18 }
+				mercator_binding = "province_religion"
+				mercator_when = "province_land"
+			}
+			listBoxType = {
+				name = "charters"
+				position = { x = 91 y = 221 }
+				size = { x = 188 y = 51 }
+				mercator_when = "province_land"
 				instantTextBoxType = {
-					name = "local_tax_value"
-					position = { x = 46 y = 7 }
-					size = { x = 22 y = 24 }
-					mercator_binding = "province_tax"
-					mercator_style = "paper_ink"
-				}
-				instantTextBoxType = {
-					name = "local_tax_label"
-					position = { x = 65 y = 7 }
-					size = { x = 71 y = 24 }
-					text = "Tax"
-					mercator_style = "paper_caption"
-				}
-				iconType = {
-					name = "local_production_icon"
-					position = { x = 113 y = 10 }
-					size = { x = 18 y = 18 }
-					spriteType = "GFX_production_icon"
-				}
-				instantTextBoxType = {
-					name = "local_production_value"
-					position = { x = 134 y = 7 }
-					size = { x = 22 y = 24 }
-					mercator_binding = "province_production"
-					mercator_style = "paper_ink"
-				}
-				instantTextBoxType = {
-					name = "local_production_label"
-					position = { x = 153 y = 7 }
-					size = { x = 71 y = 24 }
-					text = "Prod."
-					mercator_style = "paper_caption"
-				}
-				iconType = {
-					name = "local_manpower_icon"
-					position = { x = 201 y = 10 }
-					size = { x = 18 y = 18 }
-					spriteType = "GFX_text_icon_manpower"
-				}
-				instantTextBoxType = {
-					name = "local_manpower_value"
-					position = { x = 222 y = 7 }
-					size = { x = 22 y = 24 }
-					mercator_binding = "province_manpower"
-					mercator_style = "paper_ink"
-				}
-				instantTextBoxType = {
-					name = "local_manpower_label"
-					position = { x = 241 y = 7 }
-					size = { x = 71 y = 24 }
-					text = "Manpower"
-					mercator_style = "paper_caption"
-				}
-				instantTextBoxType = {
-					name = "province_society"
-					position = { x = 22 y = 32 }
-					size = { x = 284 y = 24 }
-					text = "Demographics"
-					mercator_style = "paper_ink"
-				}
-				instantTextBoxType = {
-					name = "culture_label"
-					position = { x = 22 y = 58 }
-					size = { x = 116 y = 18 }
-					text = "Culture"
-					mercator_style = "paper_caption"
-				}
-				instantTextBoxType = {
-					name = "culture_value"
-					position = { x = 135 y = 58 }
-					size = { x = 172 y = 18 }
-					mercator_binding = "province_culture"
-					mercator_style = "paper_ink"
-				}
-				instantTextBoxType = {
-					name = "religion_label"
-					position = { x = 22 y = 79 }
-					size = { x = 116 y = 18 }
-					text = "Religion"
-					mercator_style = "paper_caption"
-				}
-				instantTextBoxType = {
-					name = "religion_value"
-					position = { x = 135 y = 79 }
-					size = { x = 172 y = 18 }
-					mercator_binding = "province_religion"
-					mercator_style = "paper_ink"
-				}
-				listBoxType = {
-					name = "province_charters"
-					position = { x = 22 y = 102 }
-					size = { x = 280 y = 66 }
-					instantTextBoxType = {
-						name = "legal_history"
-						size = { x = 275 y = 62 }
-						mercator_binding = "province_legal_history"
-						mercator_style = "paper_body"
-					}
+					name = "legal_history"
+					size = { x = 182 y = 50 }
+					mercator_binding = "province_legal_history"
+					mercator_style = "body"
 				}
 			}
-			containerWindowType = {
-				name = "water_sheet"
-				position = { x = 10 y = 143 }
-				size = { x = 313 y = 173 }
-				mercator_backdrop = "hints_tutorial_background"
-				mercator_style = "parchment"
+			listBoxType = {
+				name = "nonland_notes"
+				position = { x = 20 y = 153 }
+				size = { x = 254 y = 105 }
 				mercator_when = "province_nonland"
-				listBoxType = {
-					name = "water_scroller"
-					position = { x = 13 y = 14 }
-					size = { x = 285 y = 145 }
-					instantTextBoxType = {
-						name = "water_history"
-						size = { x = 281 y = 145 }
-						mercator_binding = "inspector_history"
-						mercator_style = "paper_body"
-					}
+				instantTextBoxType = {
+					name = "nonland_history"
+					size = { x = 247 y = 96 }
+					mercator_binding = "inspector_history"
+					mercator_style = "body"
 				}
+			}
+			instantTextBoxType = {
+				name = "province_name_caption"
+				position = { x = 18 y = 286 }
+				size = { x = 260 y = 21 }
+				mercator_binding = "numbered_province"
+			}
+			instantTextBoxType = {
+				name = "terrain_caption"
+				position = { x = 18 y = 311 }
+				size = { x = 260 y = 19 }
+				mercator_binding = "province_terrain"
+				mercator_style = "accent"
+			}
+			instantTextBoxType = {
+				name = "goods_caption"
+				position = { x = 18 y = 355 }
+				size = { x = 260 y = 18 }
+				mercator_binding = "province_goods"
+				mercator_style = "accent"
 			}
 			guiButtonType = {
 				name = "switch_inspector_province"
-				position = { x = 13 y = 322 }
-				size = { x = 150 y = 27 }
+				position = { x = 9 y = 391 }
+				size = { x = 137 y = 26 }
 				mercator_action = "inspect"
 				mercator_binding = "inspector_toggle"
 				mercator_style = "button"
@@ -437,8 +450,8 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "inspect_province_owner"
-				position = { x = 171 y = 322 }
-				size = { x = 150 y = 27 }
+				position = { x = 152 y = 391 }
+				size = { x = 136 y = 26 }
 				mercator_action = "inspect_owner"
 				buttonText = "Inspect owner"
 				mercator_style = "button"
@@ -447,99 +460,190 @@ guiTypes = {
 				mercator_when = "province_owner_available"
 				mercator_tooltip = "View the owner’s historical profile."
 			}
+			iconType = {
+				name = "local_tax_icon"
+				position = { x = 19 y = 125 }
+				size = { x = 19 y = 18 }
+				spriteType = "GFX_icon_tax_base"
+				mercator_when = "province_land"
+			}
+			instantTextBoxType = {
+				name = "local_tax_value"
+				position = { x = 46 y = 124 }
+				size = { x = 30 y = 19 }
+				mercator_binding = "province_tax"
+				mercator_when = "province_land"
+			}
+			iconType = {
+				name = "local_production_icon"
+				position = { x = 87 y = 125 }
+				size = { x = 19 y = 18 }
+				spriteType = "GFX_production_icon"
+				mercator_when = "province_land"
+			}
+			instantTextBoxType = {
+				name = "local_production_value"
+				position = { x = 114 y = 124 }
+				size = { x = 30 y = 19 }
+				mercator_binding = "province_production"
+				mercator_when = "province_land"
+			}
+			iconType = {
+				name = "local_manpower_icon"
+				position = { x = 155 y = 125 }
+				size = { x = 19 y = 18 }
+				spriteType = "GFX_text_icon_manpower"
+				mercator_when = "province_land"
+			}
+			instantTextBoxType = {
+				name = "local_manpower_value"
+				position = { x = 182 y = 124 }
+				size = { x = 30 y = 19 }
+				mercator_binding = "province_manpower"
+				mercator_when = "province_land"
+			}
 		}
 		containerWindowType = {
 			name = "province_ledger"
-			position = { x = 347 y = -238 }
-			size = { x = 152 y = 229 }
+			position = { x = 302 y = -278 }
+			size = { x = 192 y = 273 }
 			orientation = "LOWER_LEFT"
 			mercator_style = "surface"
-			mercator_backdrop = "GFX_province_view_history_bg"
 			clipping = "yes"
-			mercator_when = "province_inspector"
-			containerWindowType = {
-				name = "ledger_titleplate"
-				position = { x = 8 y = 7 }
-				size = { x = 136 y = 28 }
-				mercator_backdrop = "GFX_status_message_window_bg"
+			mercator_when = "province_land"
+			iconType = {
+				name = "original_building_chrome"
+				size = { x = 192 y = 273 }
+				spriteType = "GFX_provinceview_building_bg"
+			}
+			instantTextBoxType = {
+				name = "buildings_section"
+				position = { x = 12 y = 8 }
+				size = { x = 164 y = 21 }
+				text = "Buildings"
+			}
+			instantTextBoxType = {
+				name = "building_fort"
+				position = { x = 23 y = 39 }
+				size = { x = 145 y = 19 }
+				mercator_binding = "province_fort"
+				mercator_style = "accent"
 			}
 			instantTextBoxType = {
 				name = "ledger_title"
-				position = { x = 13 y = 10 }
-				size = { x = 126 y = 22 }
-				text = "Province ledger"
+				position = { x = 13 y = 147 }
+				size = { x = 163 y = 19 }
+				text = "Province values"
 				mercator_style = "accent"
-				format = "center"
-			}
-			containerWindowType = {
-				name = "ledger_values"
-				position = { x = 11 y = 40 }
-				size = { x = 130 y = 159 }
-				mercator_backdrop = "hints_tutorial_background"
-				mercator_style = "parchment"
-				instantTextBoxType = {
-					name = "terrain_caption"
-					position = { x = 23 y = 12 }
-					size = { x = 94 y = 15 }
-					text = "Terrain"
-					mercator_style = "paper_caption"
-				}
-				instantTextBoxType = {
-					name = "terrain_field"
-					position = { x = 23 y = 26 }
-					size = { x = 94 y = 18 }
-					mercator_binding = "province_terrain"
-					mercator_style = "paper_ink"
-				}
-				instantTextBoxType = {
-					name = "area_caption"
-					position = { x = 23 y = 47 }
-					size = { x = 94 y = 15 }
-					text = "Area"
-					mercator_style = "paper_caption"
-				}
-				instantTextBoxType = {
-					name = "area_field"
-					position = { x = 23 y = 61 }
-					size = { x = 94 y = 18 }
-					mercator_binding = "province_area"
-					mercator_style = "paper_ink"
-				}
-				instantTextBoxType = {
-					name = "region_caption"
-					position = { x = 23 y = 82 }
-					size = { x = 94 y = 15 }
-					text = "Region"
-					mercator_style = "paper_caption"
-				}
-				instantTextBoxType = {
-					name = "region_field"
-					position = { x = 23 y = 96 }
-					size = { x = 94 y = 18 }
-					mercator_binding = "province_region"
-					mercator_style = "paper_ink"
-				}
-				instantTextBoxType = {
-					name = "trade_caption"
-					position = { x = 23 y = 117 }
-					size = { x = 94 y = 15 }
-					text = "Trade good"
-					mercator_style = "paper_caption"
-				}
-				instantTextBoxType = {
-					name = "trade_field"
-					position = { x = 23 y = 131 }
-					size = { x = 94 y = 18 }
-					mercator_binding = "province_goods"
-					mercator_style = "paper_ink"
-				}
 			}
 			instantTextBoxType = {
-				name = "province_number"
-				position = { x = 10 y = 203 }
-				size = { x = 134 y = 24 }
-				mercator_binding = "numbered_province"
-				format = "center"
+				name = "area_caption"
+				position = { x = 13 y = 174 }
+				size = { x = 57 y = 17 }
+				text = "Area"
+			}
+			instantTextBoxType = {
+				name = "area_field"
+				position = { x = 73 y = 174 }
+				size = { x = 107 y = 17 }
+				mercator_binding = "province_area"
+			}
+			instantTextBoxType = {
+				name = "region_caption"
+				position = { x = 13 y = 196 }
+				size = { x = 57 y = 17 }
+				text = "Region"
+			}
+			instantTextBoxType = {
+				name = "region_field"
+				position = { x = 73 y = 196 }
+				size = { x = 107 y = 17 }
+				mercator_binding = "province_region"
+			}
+			instantTextBoxType = {
+				name = "trade_caption"
+				position = { x = 13 y = 221 }
+				size = { x = 57 y = 17 }
+				text = "Trade"
+			}
+			instantTextBoxType = {
+				name = "trade_field"
+				position = { x = 73 y = 221 }
+				size = { x = 107 y = 17 }
+				mercator_binding = "province_goods"
+			}
+		}
+		containerWindowType = {
+			name = "outliner"
+			position = { x = -184 y = 101 }
+			size = { x = 182 y = 229 }
+			orientation = "UPPER_RIGHT"
+			mercator_style = "surface"
+			clipping = "yes"
+			iconType = {
+				name = "original_outliner_top"
+				size = { x = 182 y = 21 }
+				spriteType = "GFX_outliner_top"
+			}
+			iconType = {
+				name = "original_outliner_body"
+				position = { x = 0 y = 21 }
+				size = { x = 182 y = 187 }
+				spriteType = "GFX_outliner_standard"
+			}
+			iconType = {
+				name = "outliner_diplomacy_bar"
+				position = { x = 3 y = 23 }
+				size = { x = 176 y = 18 }
+				spriteType = "GFX_outliner_header"
+			}
+			instantTextBoxType = {
+				name = "outliner_diplomacy"
+				position = { x = 10 y = 23 }
+				size = { x = 157 y = 18 }
+				text = "Diplomacy"
+				mercator_style = "accent"
+			}
+			listBoxType = {
+				name = "outliner_ties"
+				position = { x = 9 y = 42 }
+				size = { x = 165 y = 82 }
+				instantTextBoxType = {
+					name = "outliner_ties_text"
+					size = { x = 160 y = 82 }
+					mercator_binding = "outliner_relations"
+					mercator_style = "body"
+				}
+			}
+			iconType = {
+				name = "outliner_leader_bar"
+				position = { x = 3 y = 128 }
+				size = { x = 176 y = 18 }
+				spriteType = "GFX_outliner_header"
+			}
+			instantTextBoxType = {
+				name = "outliner_leader_header"
+				position = { x = 10 y = 128 }
+				size = { x = 157 y = 18 }
+				text = "Historical leaders"
+				mercator_style = "accent"
+			}
+			listBoxType = {
+				name = "outliner_leader_list"
+				position = { x = 9 y = 146 }
+				size = { x = 165 y = 57 }
+				instantTextBoxType = {
+					name = "outliner_leaders_text"
+					size = { x = 160 y = 55 }
+					mercator_binding = "outliner_leaders"
+					mercator_style = "body"
+				}
+			}
+			iconType = {
+				name = "original_outliner_bottom"
+				position = { x = 0 y = 208 }
+				size = { x = 182 y = 21 }
+				spriteType = "GFX_outliner_bottom"
 			}
 		}
 	}
