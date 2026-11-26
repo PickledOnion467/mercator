@@ -49,6 +49,10 @@ struct preview_country {
 	std::vector<reform> reforms;
 	struct culture_share { std::wstring name; int64_t development = 0; unsigned provinces = 0; };
 	std::vector<culture_share> accepted_cultures, other_cultures;
+	// Estates the nation has at the start date (name, GFX_estates_icons frame); `estates_known` is false when
+	// a trigger could not be decided, so the page explains instead of listing a partial set.
+	std::vector<std::pair<std::wstring, int>> estates;
+	bool estates_known = false;
 	unsigned rank = 0, religion_icon = 0, technology_level = 0, forts = 0;
 	// National ideas (common/ideas): traditions and ambition as effect text, then the seven ideas.
 	std::wstring traditions, ambition;

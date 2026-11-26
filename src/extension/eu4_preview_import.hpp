@@ -112,6 +112,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	std::vector<preview_subject_relation> subject_relations;
 	std::unordered_map<std::string, std::string> culture_groups;
 	std::unordered_map<std::string, preview_government_reform> government_reforms;
+	std::vector<preview_estate> estates;
 	std::unordered_map<std::string, std::filesystem::path> country_history_paths; // tag -> history/countries file
 	std::vector<std::string> installed_dlcs; // `name` of every dlc/*/*.dlc (has_dlc)
 	static constexpr std::array<char const*, 3> technology_trees{"adm", "dip", "mil"};
@@ -144,6 +145,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				government_reforms);
 		}
 		for(auto const& [key, reform] : government_reforms) extra_terms.push_back(key);
+		for(auto const& entry : files.list("common/estates", ".txt")) {
+			const auto path = files.resolve(entry);
+			read_preview_estates(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), estates);
+		}
+		for(auto const& estate : estates) extra_terms.push_back(estate.key);
 		for(auto const& entry : files.list("history/countries", ".txt")) {
 			const auto stem = entry.stem().string();
 			if(stem.size() >= 3) country_history_paths.try_emplace(stem.substr(0, 3), files.resolve(entry));
@@ -489,13 +495,18 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			std::unordered_map<std::string_view, std::pair<unsigned, unsigned>> mission_places; // key -> (row, slot)
 			std::vector<std::pair<preview_mission const*, unsigned>> placed_missions;
 			// Starting reforms and accepted cultures from the dated country history.
-			std::vector<std::string> start_reforms;
-			bool reforms_known = false;
+			std::vector<std::string> start_reforms, start_attributes;
+			bool reforms_known = false, nomad = false;
 			if(const auto history = country_history_paths.find(definition.tag); history != country_history_paths.end()) {
 				const auto record = historical_country_record(
 					mercator::eu4::script::parse(read_pdx_asset(history->second), mercator::eu4::display_path(history->second)), uint32_t(sdk.date));
 				start_reforms = record.reforms;
 				reforms_known = true;
+				for(auto const& key : record.reforms)
+					if(const auto reform = government_reforms.find(key); reform != government_reforms.end()) {
+						start_attributes.insert(start_attributes.end(), reform->second.attributes.begin(), reform->second.attributes.end());
+						nomad = nomad || reform->second.nomad;
+					}
 				for(auto const& key : record.reforms) {
 					const auto reform = government_reforms.find(key);
 					entry.reforms.push_back({term(key), reform == government_reforms.end() ? std::wstring{} : effect_text(reform->second.modifiers),
@@ -508,7 +519,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			}
 			// What the start date settles about this country, for mission potentials.
 			preview_start_context start{definition.tag, &installed_dlcs};
-			if(reforms_known) start.reforms = &start_reforms;
+			if(reforms_known) {
+				start.reforms = &start_reforms;
+				start.attributes = &start_attributes;
+				start.nomad = nomad;
+			}
 			start.facts = {{"primary_culture", definition.culture}, {"religion", definition.religion},
 				{"technology_group", definition.technology_group}, {"government", definition.government}};
 			if(const auto group = culture_groups.find(definition.culture); group != culture_groups.end())
@@ -523,6 +538,27 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					{"region", location(geography.region, geography.regions)},
 					{"superregion", location(geography.superregion, geography.superregions)},
 					{"continent", location(geography.continent, geography.continents)}};
+			}
+			// Estates: triggers may test other estates (has_estate), so decide them together until nothing changes.
+			// `estates_known` stays false if any estate remains undecidable.
+			if(reforms_known) {
+				std::vector<std::string> present, absent;
+				start.estates_present = &present;
+				start.estates_absent = &absent;
+				for(bool changed = true; changed;) {
+					changed = false;
+					for(auto const& estate : estates) {
+						if(std::ranges::find(present, estate.key) != present.end() || std::ranges::find(absent, estate.key) != absent.end()) continue;
+						if(const auto has = preview_evaluate_start_condition(estate.trigger, start)) {
+							(*has ? present : absent).push_back(estate.key);
+							changed = true;
+						}
+					}
+				}
+				entry.estates_known = present.size() + absent.size() == estates.size();
+				for(auto const& estate : estates)
+					if(std::ranges::find(present, estate.key) != present.end()) entry.estates.emplace_back(term(estate.key), estate.icon);
+				start.estates_present = start.estates_absent = nullptr;
 			}
 			for(auto const& slot : preview_select_missions(mission_series, start))
 			for(auto const* series : slot) {

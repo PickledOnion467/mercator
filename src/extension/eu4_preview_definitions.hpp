@@ -312,6 +312,8 @@ inline void read_preview_religions(mercator::eu4::script::Document const& doc, s
 struct preview_government_reform {
 	std::string icon;
 	preview_modifier_list modifiers;
+	std::vector<std::string> attributes; // custom_attributes set to yes
+	bool nomad = false;
 };
 inline void read_preview_government_reforms(mercator::eu4::script::Document const& doc,
 		std::unordered_map<std::string, preview_government_reform>& reforms) {
@@ -324,7 +326,11 @@ inline void read_preview_government_reforms(mercator::eu4::script::Document cons
 		for(auto child = node.first_child; child; child = doc.nodes[child].next_sibling) {
 			auto const& field = doc.nodes[child];
 			if(!field.block && field.key == "icon") { reform.icon = field.value; has_icon = true; }
+			else if(!field.block && field.key == "nomad") reform.nomad = field.value == "yes";
 			else if(field.block && field.key == "modifiers") reform.modifiers = preview_modifiers_of(doc, child);
+			else if(field.block && field.key == "custom_attributes")
+				for(auto attribute = field.first_child; attribute; attribute = doc.nodes[attribute].next_sibling)
+					if(!doc.nodes[attribute].block && doc.nodes[attribute].value == "yes") reform.attributes.push_back(doc.nodes[attribute].key);
 		}
 		if(has_icon) reforms.insert_or_assign(node.key, std::move(reform));
 	}
@@ -353,7 +359,7 @@ inline double preview_modifier_sum(preview_modifier_list const& modifiers, std::
 // A trigger reduced to what is known at a scenario start. Conditions Mercator cannot decide stay
 // `unknown`, so callers can refuse to guess.
 struct preview_start_condition {
-	enum class kind : uint8_t { all, any, none, tag, dlc, constant, fact, capital, reform, unknown } type = kind::all;
+	enum class kind : uint8_t { all, any, none, tag, dlc, constant, fact, capital, reform, attribute, nomad, estate, conditional, unknown } type = kind::all;
 	std::string value, key; // fact: key = value; capital: children tested against the capital's location
 	bool constant = false;
 	std::vector<preview_start_condition> children;
@@ -366,6 +372,11 @@ struct preview_start_context {
 	std::vector<std::string> const* dlcs = nullptr;
 	std::unordered_map<std::string, std::string> facts, capital;
 	std::vector<std::string> const* reforms = nullptr; // starting government reforms (country history)
+	std::vector<std::string> const* attributes = nullptr; // custom_attributes of those reforms
+	std::optional<bool> nomad; // a starting reform has `nomad = yes`
+	// Estates already decided for this country (has_estate); anything else is undecided.
+	std::vector<std::string> const* estates_present = nullptr;
+	std::vector<std::string> const* estates_absent = nullptr;
 };
 inline bool preview_is_country_fact(std::string_view key) {
 	return key == "primary_culture" || key == "culture_group" || key == "religion" || key == "religion_group" ||
@@ -388,7 +399,23 @@ inline preview_start_condition read_preview_start_condition(mercator::eu4::scrip
 				auto scope = read_preview_start_condition(doc, child, kind::all, true);
 				scope.type = kind::capital;
 				condition.children.push_back(std::move(scope));
-			} else condition.children.push_back({kind::unknown, node.key});
+			} else if(node.key == "if" && !in_capital) {
+				// if = { limit = { ... } rest }: when the limit holds, the rest must hold too.
+				preview_start_condition branch{kind::conditional};
+				preview_start_condition limit{kind::all}, rest{kind::all};
+				bool has_limit = false;
+				for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+					if(doc.nodes[part].block && doc.nodes[part].key == "limit") { limit = read_preview_start_condition(doc, part); has_limit = true; }
+				rest = read_preview_start_condition(doc, child);
+				std::erase_if(rest.children, [](auto const& c) { return c.type == kind::unknown && c.value == "limit"; });
+				if(has_limit) {
+					branch.children.push_back(std::move(limit));
+					branch.children.push_back(std::move(rest));
+					condition.children.push_back(std::move(branch));
+				} else condition.children.push_back({kind::unknown, node.key});
+			} else if(node.key == "has_enabled_estate" || node.key == "has_disabled_estate" || node.key == "has_unlocked_estate")
+				condition.children.push_back({kind::constant, {}, {}, false}); // no estate changes before the start date
+			else condition.children.push_back({kind::unknown, node.key});
 			continue;
 		}
 		const bool yes = node.value == "yes";
@@ -408,6 +435,12 @@ inline preview_start_condition read_preview_start_condition(mercator::eu4::scrip
 			condition.children.push_back({kind::constant, {}, {}, !yes});
 		else if(preview_is_country_fact(node.key)) condition.children.push_back({kind::fact, node.value, node.key});
 		else if(node.key == "has_reform") condition.children.push_back({kind::reform, node.value});
+		else if(node.key == "has_government_attribute") condition.children.push_back({kind::attribute, node.value});
+		else if(node.key == "has_estate") condition.children.push_back({kind::estate, node.value});
+		else if(node.key == "is_nomad" && (yes || node.value == "no")) condition.children.push_back({kind::nomad, {}, {}, yes});
+		// No colonial nations or revolutionary republics exist at a historical start.
+		else if((node.key == "is_colonial_nation" || node.key == "is_revolutionary_republic_trigger") && (yes || node.value == "no"))
+			condition.children.push_back({kind::constant, {}, {}, !yes});
 		else condition.children.push_back({kind::unknown, node.key});
 	}
 	return condition;
@@ -423,6 +456,24 @@ inline std::optional<bool> preview_evaluate_start_condition(preview_start_condit
 	case kind::reform:
 		if(!context.reforms) return std::nullopt;
 		return std::ranges::find(*context.reforms, condition.value) != context.reforms->end();
+	case kind::attribute:
+		if(!context.attributes) return std::nullopt;
+		return std::ranges::find(*context.attributes, condition.value) != context.attributes->end();
+	case kind::nomad:
+		if(!context.nomad) return std::nullopt;
+		return *context.nomad == condition.constant;
+	case kind::estate:
+		if(context.estates_present && std::ranges::find(*context.estates_present, condition.value) != context.estates_present->end()) return true;
+		if(context.estates_absent && std::ranges::find(*context.estates_absent, condition.value) != context.estates_absent->end()) return false;
+		return std::nullopt;
+	case kind::conditional: {
+		if(condition.children.size() != 2) return std::nullopt;
+		const auto limit = preview_evaluate_start_condition(condition.children[0], context, in_capital);
+		const auto rest = preview_evaluate_start_condition(condition.children[1], context, in_capital);
+		if(limit && !*limit) return true;
+		if(limit) return rest;
+		return rest && *rest ? std::optional<bool>(true) : std::nullopt;
+	}
 	case kind::fact: {
 		auto const& facts = in_capital ? context.capital : context.facts;
 		const auto found = facts.find(condition.key);
@@ -610,6 +661,28 @@ inline void preview_add_mission_arrow(std::vector<std::array<uint16_t, 5>>& cell
 	cell(turn, slot) |= right ? mission_arrow_out_right : mission_arrow_out_left;
 	for(unsigned s = std::min(slot, child_slot) + 1; s < std::max(slot, child_slot); ++s) cell(turn, s) |= mission_arrow_skip_slot;
 	cell(turn, child_slot) |= right ? (mission_arrow_in_left | mission_arrow_end_left) : (mission_arrow_in_right | mission_arrow_end_right);
+}
+
+// Estates (common/estates): icon frame in GFX_estates_icons and the trigger deciding whether a country has it.
+struct preview_estate {
+	std::string key;
+	int icon = 0;
+	preview_start_condition trigger;
+};
+inline void read_preview_estates(mercator::eu4::script::Document const& doc, std::vector<preview_estate>& estates) {
+	if(doc.nodes.empty()) return;
+	for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
+		auto const& node = doc.nodes[top];
+		if(!node.block || node.key == "estate_special") continue;
+		preview_estate estate{node.key};
+		bool has_trigger = false;
+		for(auto child = node.first_child; child; child = doc.nodes[child].next_sibling) {
+			auto const& field = doc.nodes[child];
+			if(!field.block && field.key == "icon") estate.icon = int(preview_script_number(field.value));
+			else if(field.block && field.key == "trigger") { estate.trigger = read_preview_start_condition(doc, child); has_trigger = true; }
+		}
+		if(has_trigger) estates.push_back(std::move(estate));
+	}
 }
 
 // Whether EU4 shows a modifier as a percentage. The installed definitions do not say; this follows

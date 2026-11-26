@@ -143,7 +143,8 @@ struct atlas_frame {
 	bool operator==(atlas_frame const&) const = default;
 };
 inline std::optional<atlas_frame> horizontal_atlas(int width, unsigned frames, unsigned index) {
-	if(width <= 0 || !frames || frames > unsigned(width) || unsigned(width) % frames || index >= frames)
+	// Frames are width / frames wide; as in EU4, spare columns after the last frame are ignored.
+	if(width <= 0 || !frames || frames > unsigned(width) || index >= frames)
 		return std::nullopt;
 	const auto stride = width / int(frames);
 	return atlas_frame{int(index) * stride, stride};

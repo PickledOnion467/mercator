@@ -707,7 +707,8 @@ class preview_world_interface {
 	static image load_image(preview_sprite const& sprite, Dds load_dds) {
 		if(sprite.path.extension() == L".tga") {
 			auto bitmap = load_tga(sprite.path);
-			if(!sprite.frames || bitmap.width % sprite.frames) return {};
+			// Frames are width / noOfFrames wide; like EU4, spare columns past the last frame are ignored.
+			if(!sprite.frames || bitmap.width < int(sprite.frames)) return {};
 			bitmap.frames = sprite.frames;
 			bitmap.border_x = sprite.border_x;
 			bitmap.border_y = sprite.border_y;
@@ -722,7 +723,7 @@ class preview_world_interface {
 		const auto handle = load_dds(sprite.path, width, height);
 		glPixelStorei(GL_UNPACK_ALIGNMENT, unpack_alignment);
 		image result;
-		if(handle && width && height && width % sprite.frames == 0 && uint64_t(width) * height <= 1024 * 1024) {
+		if(handle && width && height && width >= sprite.frames && uint64_t(width) * height <= 1024 * 1024) {
 			glBindTexture(GL_TEXTURE_2D, handle);
 			result = {int(width), int(height), std::vector<unsigned char>(size_t(width) * height * 4), sprite.frames,
 				sprite.border_x, sprite.border_y};
@@ -1295,6 +1296,7 @@ class preview_world_interface {
 			if(list == "subjects") return nation.subjects.size();
 			if(list == "trade_nodes") return trade_nodes.size();
 			if(list == "accepted_cultures") return nation.accepted_cultures.size();
+			if(list == "estates") return nation.estates.size();
 			if(list == "other_cultures") return nation.other_cultures.size();
 			if(const auto* items = record_list(list)) return items->size();
 			return 0;
@@ -1305,6 +1307,12 @@ class preview_world_interface {
 			return unsigned(row + 1);
 		};
 		repeat_field = [&catalog, country, subject, &record_list, &nation, &trade_nodes, home_node, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+			if(list == "estates") {
+				if(row >= nation.estates.size()) return {};
+				if(field == "row_name") return nation.estates[row].first;
+				if(field == "row_icon") return std::to_wstring(nation.estates[row].second);
+				return {};
+			}
 			if(list == "accepted_cultures" || list == "other_cultures") {
 				auto const& shares = list == "accepted_cultures" ? nation.accepted_cultures : nation.other_cultures;
 				if(row >= shares.size()) return {};
@@ -1608,6 +1616,7 @@ class preview_world_interface {
 			values.emplace_back(reform_effect_keys[i], nation.reforms[i].effect);
 			values.emplace_back(reform_icon_keys[i], nation.reforms[i].icon);
 		}
+		values.emplace_back("nation_estates_known", nation.estates_known ? L"yes" : L"");
 		values.emplace_back("court_ruler", court_ruler);
 		values.emplace_back("court_ruler_age", court_ruler_age);
 		values.emplace_back("court_heir", court_heir);

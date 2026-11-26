@@ -63,7 +63,8 @@ int main(int argc, char** argv) {
 		expect(base_art.source != overlay_art.source && overlay_art.scalar(2, "texturefile") == "gfx/interface/replacement.tga" &&
 			overlay_art.scalar(2, "noOfFrames") == "3", "GFX override did not resolve from the same layer");
 		expect(ui::horizontal_atlas(51, 3, 2) == ui::atlas_frame{34,17} &&
-			!ui::horizontal_atlas(51, 2, 1) && !ui::horizontal_atlas(51, 3, 3), "Atlas frame bounds are invalid");
+			ui::horizontal_atlas(51, 2, 1) == ui::atlas_frame{25,25} && ui::horizontal_atlas(649, 15, 14) == ui::atlas_frame{602,43} &&
+			!ui::horizontal_atlas(51, 3, 3) && !ui::horizontal_atlas(2, 3, 0), "Atlas frame bounds are invalid");
 		expect(ui::sliced_axis(0, 200, 96, 32, 32) == 0 &&
 			ui::sliced_axis(31, 200, 96, 32, 32) == 31 &&
 			ui::sliced_axis(100, 200, 96, 32, 32) == 48 &&
@@ -317,6 +318,32 @@ int main(int argc, char** argv) {
 			const auto picked = preview_select_missions(regional, frank);
 			expect(picked[0].size() == 1 && picked[1].empty() && picked[2].empty(),
 				"Country facts, capital scope or unknown conditions evaluated incorrectly");
+			// Estates: attributes from starting reforms, nomads, and start-date estate state.
+			std::vector<preview_estate> estate_list;
+			read_preview_estates(mercator::eu4::script::parse(
+				"estate_nobles = { icon = 2 trigger = { NOT = { has_government_attribute = disables_estate_nobles } "
+				"NOT = { has_disabled_estate = { estate = estate_nobles } } } } "
+				"estate_nomadic_tribes = { icon = 5 trigger = { is_nomad = yes } } "
+				"estate_cossacks = { icon = 4 trigger = { has_unlocked_estate = { estate = estate_cossacks } } } "
+				"estate_special = { icon = 1 trigger = { always = yes } } "
+				"estate_burghers = { icon = 3 trigger = { if = { limit = { religion = catholic } NOT = { has_estate = estate_jains } } } }",
+				"estates"), estate_list);
+			const std::vector<std::string> no_attributes;
+			frank.attributes = &no_attributes;
+			frank.nomad = false;
+			const std::vector<std::string> estates_present{}, estates_absent{"estate_jains"};
+			frank.estates_present = &estates_present;
+			frank.estates_absent = &estates_absent;
+			frank.facts["religion"] = "catholic";
+			expect(preview_evaluate_start_condition(estate_list[3].trigger, frank) == std::optional<bool>(true),
+				"if/limit or has_estate evaluated incorrectly");
+			frank.estates_absent = nullptr;
+			expect(!preview_evaluate_start_condition(estate_list[3].trigger, frank), "Undecided has_estate should stay undecided");
+			expect(estate_list.size() == 4 && estate_list[0].icon == 2 &&
+				preview_evaluate_start_condition(estate_list[0].trigger, frank) == std::optional<bool>(true) &&
+				preview_evaluate_start_condition(estate_list[1].trigger, frank) == std::optional<bool>(false) &&
+				preview_evaluate_start_condition(estate_list[2].trigger, frank) == std::optional<bool>(false),
+				"Estate triggers evaluated incorrectly");
 			const auto without = preview_select_missions(series, "FRA", {});
 			expect(without[0].size() == 1 && without[0][0]->key == "old_fra", "Mission series selection ignored a missing DLC");
 		}

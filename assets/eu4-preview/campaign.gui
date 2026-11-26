@@ -4424,13 +4424,84 @@ guiTypes = {
 					mercator_tooltip = "Estate agendas: not simulated yet."
 				}
 				instantTextBoxType = {
-					name = "estates_none"
-					position = { x = 40 y = 260 }
-					size = { x = 500 y = 60 }
+					name = "estates_undecided"
+					position = { x = 40 y = 222 }
+					size = { x = 500 y = 20 }
 					font = "vic_18"
-					mercator_style = "body"
-					text = "The estates a nation has depend on its government reforms, which are not simulated yet. Land shares, loyalty, influence and privileges need the running game."
+					text = "Some estates depend on conditions Mercator cannot decide yet."
 					mercator_color = "150 140 120"
+					mercator_when = "!nation_estates_known"
+				}
+				listBoxType = {
+					name = "estates_list"
+					position = { x = 34 y = 250 }
+					size = { x = 540 y = 330 }
+					mercator_repeat = "estates"
+					clipping = "yes"
+					containerWindowType = {
+						name = "estates_row"
+						position = { x = 0 y = 0 }
+						size = { x = 540 y = 140 }
+						iconType = {
+							name = "estates_row_entry"
+							position = { x = -18 y = 20 }
+							spriteType = "GFX_estate_entry_new"
+						}
+						iconType = {
+							name = "estates_row_icon"
+							position = { x = 2 y = 20 }
+							spriteType = "GFX_estates_icons"
+							mercator_frame_binding = "row_icon"
+							mercator_tooltip = "{row_name}"
+						}
+						instantTextBoxType = {
+							name = "estates_row_name"
+							position = { x = 46 y = 35 }
+							size = { x = 300 y = 20 }
+							font = "vic_18"
+							mercator_binding = "row_name"
+							mercator_color = "237 207 146"
+							mercator_shadow = "yes"
+						}
+						iconType = {
+							name = "estates_row_loyalty_icon"
+							position = { x = 17 y = 73 }
+							spriteType = "GFX_text_estate_loyalty"
+							mercator_tooltip = "Loyalty: not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "estates_row_loyalty"
+							position = { x = 37 y = 67 }
+							size = { x = 60 y = 20 }
+							font = "vic_18"
+							text = "-"
+							mercator_color = "150 140 120"
+							mercator_tooltip = "Loyalty: not simulated yet."
+						}
+						iconType = {
+							name = "estates_row_influence_icon"
+							position = { x = 117 y = 73 }
+							spriteType = "GFX_text_estate_influence"
+							mercator_tooltip = "Influence: not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "estates_row_influence"
+							position = { x = 138 y = 67 }
+							size = { x = 60 y = 20 }
+							font = "vic_18"
+							text = "-"
+							mercator_color = "150 140 120"
+							mercator_tooltip = "Influence: not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "estates_row_privileges"
+							position = { x = 30 y = 100 }
+							size = { x = 480 y = 20 }
+							font = "vic_18"
+							text = "Privileges are chosen in play; none at the start date."
+							mercator_color = "150 140 120"
+						}
+					}
 				}
 			}
 		}

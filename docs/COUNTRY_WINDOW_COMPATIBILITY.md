@@ -126,8 +126,8 @@ starting with Liberate Normandy, Loire Valley Châteaux and Retake Gascony.
 
 ## Decisions and policies, estates
 
-Both pages carry the installed art, headings and slots but no data: Mercator does not evaluate decision
-triggers, policies need chosen idea groups, and which estates a nation has depends on government reforms.
+Decisions and policies carry the installed art and slots but no data: Mercator does not evaluate decision
+triggers and policies need chosen idea groups. Estates are listed where their triggers can be decided.
 
 | Element | EU4 resource | Mercator | Status |
 |---|---|---|---|
@@ -135,7 +135,8 @@ triggers, policies need chosen idea groups, and which estates a nation has depen
 | Policies list | `policies_window` | explanation (none at the start date) | Simulation |
 | National decisions | `decisions_window` | explanation | Not implemented (trigger evaluation) |
 | Estate land, crownland, agenda | `dev_share_*`, `crown_land_*`, `agenda_*` | headings, "-" | Simulation |
-| Estates list, loyalty, influence, privileges | `estates_listbox` | explanation | Not implemented (government reforms) |
+| Estates list | `estates_listbox` (`estate_item`: `GFX_estate_entry_new`, `GFX_estates_icons`) | the nation's estates with icon and name (France: Clergy, Nobility, Burghers); a note when some estate cannot be decided | Derived: `common/estates` triggers with starting reforms, their `custom_attributes`, `nomad`, culture, religion and DLC; `has_estate` resolved together; no estate state changes before the start |
+| Loyalty, influence, privileges | `loyalty`, `influence`, `privileges_list` | "-", note | Simulation |
 
 ## Reusable features added
 
