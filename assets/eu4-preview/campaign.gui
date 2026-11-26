@@ -2719,13 +2719,6 @@ guiTypes = {
 						position = { x = 0 y = 0 }
 						size = { x = 520 y = 152 }
 						iconType = {
-							name = "missions_frame_1"
-							position = { x = 0 y = 0 }
-							spriteType = "GFX_mission_icons_frame"
-							mercator_when = "row_1_present"
-							mercator_tooltip = "{row_1_title}\n{row_1_required}\nConditions, effects and completion are not simulated yet."
-						}
-						iconType = {
 							name = "missions_icon_1"
 							position = { x = 22 y = 20 }
 							size = { x = 59 y = 63 }
@@ -2733,6 +2726,27 @@ guiTypes = {
 							mercator_style = "contain"
 							mercator_when = "row_1_present"
 							mercator_tooltip = "{row_1_title}\n{row_1_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_frame_1"
+							position = { x = 0 y = 0 }
+							spriteType = "GFX_mission_icons_frame"
+							mercator_when = "row_1_present"
+							mercator_tooltip = "{row_1_title}\n{row_1_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_conditions_1"
+							position = { x = 0 y = 7 }
+							spriteType = "gfx_mission_trigger"
+							mercator_when = "row_1_present"
+							mercator_tooltip = "{row_1_title}: conditions are not simulated yet."
+						}
+						iconType = {
+							name = "missions_rewards_1"
+							position = { x = 70 y = 7 }
+							spriteType = "gfx_mission_effect"
+							mercator_when = "row_1_present"
+							mercator_tooltip = "{row_1_title}: rewards are not simulated yet."
 						}
 						instantTextBoxType = {
 							name = "missions_title_1"
@@ -2745,13 +2759,6 @@ guiTypes = {
 							mercator_style = "body"
 						}
 						iconType = {
-							name = "missions_frame_2"
-							position = { x = 104 y = 0 }
-							spriteType = "GFX_mission_icons_frame"
-							mercator_when = "row_2_present"
-							mercator_tooltip = "{row_2_title}\n{row_2_required}\nConditions, effects and completion are not simulated yet."
-						}
-						iconType = {
 							name = "missions_icon_2"
 							position = { x = 126 y = 20 }
 							size = { x = 59 y = 63 }
@@ -2759,6 +2766,27 @@ guiTypes = {
 							mercator_style = "contain"
 							mercator_when = "row_2_present"
 							mercator_tooltip = "{row_2_title}\n{row_2_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_frame_2"
+							position = { x = 104 y = 0 }
+							spriteType = "GFX_mission_icons_frame"
+							mercator_when = "row_2_present"
+							mercator_tooltip = "{row_2_title}\n{row_2_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_conditions_2"
+							position = { x = 104 y = 7 }
+							spriteType = "gfx_mission_trigger"
+							mercator_when = "row_2_present"
+							mercator_tooltip = "{row_2_title}: conditions are not simulated yet."
+						}
+						iconType = {
+							name = "missions_rewards_2"
+							position = { x = 174 y = 7 }
+							spriteType = "gfx_mission_effect"
+							mercator_when = "row_2_present"
+							mercator_tooltip = "{row_2_title}: rewards are not simulated yet."
 						}
 						instantTextBoxType = {
 							name = "missions_title_2"
@@ -2771,13 +2799,6 @@ guiTypes = {
 							mercator_style = "body"
 						}
 						iconType = {
-							name = "missions_frame_3"
-							position = { x = 208 y = 0 }
-							spriteType = "GFX_mission_icons_frame"
-							mercator_when = "row_3_present"
-							mercator_tooltip = "{row_3_title}\n{row_3_required}\nConditions, effects and completion are not simulated yet."
-						}
-						iconType = {
 							name = "missions_icon_3"
 							position = { x = 230 y = 20 }
 							size = { x = 59 y = 63 }
@@ -2785,6 +2806,27 @@ guiTypes = {
 							mercator_style = "contain"
 							mercator_when = "row_3_present"
 							mercator_tooltip = "{row_3_title}\n{row_3_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_frame_3"
+							position = { x = 208 y = 0 }
+							spriteType = "GFX_mission_icons_frame"
+							mercator_when = "row_3_present"
+							mercator_tooltip = "{row_3_title}\n{row_3_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_conditions_3"
+							position = { x = 208 y = 7 }
+							spriteType = "gfx_mission_trigger"
+							mercator_when = "row_3_present"
+							mercator_tooltip = "{row_3_title}: conditions are not simulated yet."
+						}
+						iconType = {
+							name = "missions_rewards_3"
+							position = { x = 278 y = 7 }
+							spriteType = "gfx_mission_effect"
+							mercator_when = "row_3_present"
+							mercator_tooltip = "{row_3_title}: rewards are not simulated yet."
 						}
 						instantTextBoxType = {
 							name = "missions_title_3"
@@ -2797,13 +2839,6 @@ guiTypes = {
 							mercator_style = "body"
 						}
 						iconType = {
-							name = "missions_frame_4"
-							position = { x = 312 y = 0 }
-							spriteType = "GFX_mission_icons_frame"
-							mercator_when = "row_4_present"
-							mercator_tooltip = "{row_4_title}\n{row_4_required}\nConditions, effects and completion are not simulated yet."
-						}
-						iconType = {
 							name = "missions_icon_4"
 							position = { x = 334 y = 20 }
 							size = { x = 59 y = 63 }
@@ -2811,6 +2846,27 @@ guiTypes = {
 							mercator_style = "contain"
 							mercator_when = "row_4_present"
 							mercator_tooltip = "{row_4_title}\n{row_4_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_frame_4"
+							position = { x = 312 y = 0 }
+							spriteType = "GFX_mission_icons_frame"
+							mercator_when = "row_4_present"
+							mercator_tooltip = "{row_4_title}\n{row_4_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_conditions_4"
+							position = { x = 312 y = 7 }
+							spriteType = "gfx_mission_trigger"
+							mercator_when = "row_4_present"
+							mercator_tooltip = "{row_4_title}: conditions are not simulated yet."
+						}
+						iconType = {
+							name = "missions_rewards_4"
+							position = { x = 382 y = 7 }
+							spriteType = "gfx_mission_effect"
+							mercator_when = "row_4_present"
+							mercator_tooltip = "{row_4_title}: rewards are not simulated yet."
 						}
 						instantTextBoxType = {
 							name = "missions_title_4"
@@ -2823,13 +2879,6 @@ guiTypes = {
 							mercator_style = "body"
 						}
 						iconType = {
-							name = "missions_frame_5"
-							position = { x = 416 y = 0 }
-							spriteType = "GFX_mission_icons_frame"
-							mercator_when = "row_5_present"
-							mercator_tooltip = "{row_5_title}\n{row_5_required}\nConditions, effects and completion are not simulated yet."
-						}
-						iconType = {
 							name = "missions_icon_5"
 							position = { x = 438 y = 20 }
 							size = { x = 59 y = 63 }
@@ -2837,6 +2886,27 @@ guiTypes = {
 							mercator_style = "contain"
 							mercator_when = "row_5_present"
 							mercator_tooltip = "{row_5_title}\n{row_5_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_frame_5"
+							position = { x = 416 y = 0 }
+							spriteType = "GFX_mission_icons_frame"
+							mercator_when = "row_5_present"
+							mercator_tooltip = "{row_5_title}\n{row_5_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_conditions_5"
+							position = { x = 416 y = 7 }
+							spriteType = "gfx_mission_trigger"
+							mercator_when = "row_5_present"
+							mercator_tooltip = "{row_5_title}: conditions are not simulated yet."
+						}
+						iconType = {
+							name = "missions_rewards_5"
+							position = { x = 486 y = 7 }
+							spriteType = "gfx_mission_effect"
+							mercator_when = "row_5_present"
+							mercator_tooltip = "{row_5_title}: rewards are not simulated yet."
 						}
 						instantTextBoxType = {
 							name = "missions_title_5"
@@ -3853,6 +3923,7 @@ guiTypes = {
 					position = { x = 110 y = 175 }
 					size = { x = 420 y = 40 }
 					font = "vic_18"
+					mercator_style = "body"
 					text = "Policies come from pairs of idea groups; none are chosen at the start date."
 					mercator_color = "150 140 120"
 				}
@@ -4732,9 +4803,10 @@ guiTypes = {
 				size = { x = 140 y = 20 }
 				font = "vic_18"
 				format = "center"
-				mercator_binding = "province_capital"
+				text = "Capital"
 				mercator_color = "237 207 146"
 				mercator_when = "province_capital&!province_owned_by_player"
+				mercator_tooltip = "{province_capital}"
 			}
 			iconType = {
 				name = "controller_shield"

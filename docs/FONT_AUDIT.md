@@ -24,6 +24,28 @@ Rule: Mercator's interface uses only original fonts. These are the installed EU4
 `original_fonts_win.hpp` registers them for the Mercator process only (`AddFontResourceExW` with `FR_PRIVATE`).
 They are found beside the executable or under the asset root.
 
+## Audit tool and second pass (2026-11-26)
+
+`MERCATOR_FONT_AUDIT=<file>` makes Mercator append, once each and tab-separated, every text that:
+- leaves the installed fonts (`fallback`);
+- is cut to fit its box (`truncated`);
+- wraps past its box (`overflow`);
+- is a visible control's tooltip, bindings filled in, with a character vic_18 lacks (`tooltip`).
+
+It also checks every name and text the data can show (`glyph`): provinces, countries, rulers,
+dynasties, ideas, missions, subject types, technologies and history records. The map labels log a
+`fallback` if `Mapfont` cannot load.
+
+Running the interface test pass (all four viewports, every menu) with it found:
+
+| Finding | Cause | Fix |
+|---|---|---|
+| 194 names such as "Link�ping", "Fran�ois I", "J�nos Hunyadi" | Windows-1252 history files decoded as UTF-8, so accented letters became U+FFFD, which vic_18 lacks; they fell back to a TTF | `preview_script_text` decodes non-UTF-8 script text as Windows-1252 |
+| "Capital of The Papal State" truncated | Mercator's own line under the owner name, too long for the box | reads "Capital"; the full text is in its tooltip |
+| Decisions policy note truncated | single-line box | wraps |
+
+After the fixes the audit log is empty.
+
 ## Not covered
 
 - GDI font linking may still pick a system font for scripts the original faces lack. The original

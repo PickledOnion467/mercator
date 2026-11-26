@@ -1,6 +1,7 @@
 #pragma once
 #include "../gui/gui_bitmap_font.hpp"
 #include "original_fonts_win.hpp"
+#include <set>
 #include "../gui/gui_text_bindings.hpp"
 #include <deque>
 #include <functional>
@@ -8,6 +9,27 @@
 #include <unordered_set>
 
 namespace extension {
+
+// Font audit (MERCATOR_FONT_AUDIT=<file>): every text that leaves the installed EU4 fonts ("fallback") or is cut
+// to fit its box ("truncated") is appended once, tab-separated with where it was drawn.
+inline std::wstring const& font_audit_path() {
+	static const std::wstring path = [] {
+		wchar_t buffer[MAX_PATH]{};
+		const auto length = GetEnvironmentVariableW(L"MERCATOR_FONT_AUDIT", buffer, MAX_PATH);
+		return length && length < MAX_PATH ? std::wstring(buffer, length) : std::wstring{};
+	}();
+	return path;
+}
+inline bool font_audit_enabled() { return !font_audit_path().empty(); }
+inline void font_audit_note(std::string_view kind, std::string_view where, std::wstring_view text) {
+	auto const& path = font_audit_path();
+	if(path.empty() || text.empty()) return;
+	static std::set<std::string> seen;
+	auto line = std::string(kind) + "\t" + std::string(where) + "\t" + simple_fs::native_to_utf8(std::wstring(text));
+	for(auto& c : line) if(c == '\r' || c == '\n') c = ' ';
+	if(!seen.insert(line).second) return;
+	std::ofstream(std::filesystem::path(path), std::ios::app | std::ios::binary) << line << '\n';
+}
 
 enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit };
 
@@ -501,6 +523,14 @@ class preview_world_interface {
 				const bool drawn = font && (wrap ?
 					font->draw_lines(out, style.text, text_clip, glyph_pixels, node.alignment, color, node.shadow) :
 					font->draw(out, style.text, text_clip, glyph_pixels, node.alignment, color, node.shadow));
+				if(!drawn) font_audit_note("fallback", node.name, style.text);
+				else if(wrap && glyph_pixels > 0) {
+					if(font->wrapped_height(style.text, int(text_rect.right - text_rect.left), glyph_pixels) > text_rect.bottom - text_rect.top)
+						font_audit_note("overflow", node.name, style.text);
+				} else if(!wrap && glyph_pixels > 0)
+					if(const int width = font->measure(style.text);
+							width >= 0 && MulDiv(width, glyph_pixels, font->line_height) > text_rect.right - text_rect.left)
+						font_audit_note("truncated", node.name, style.text);
 				if(!drawn) {
 					const int saved = SaveDC(out.dc);
 					// Authored text sizes follow the widget's own scale; others keep the surface face.
@@ -590,6 +620,7 @@ class preview_world_interface {
 		SetBkMode(out.dc, TRANSPARENT);
 		const auto text = [&](std::wstring_view value, RECT rect, COLORREF ink, UINT format, bool = false) {
 			if(!(format & DT_WORDBREAK) && draw_installed_line(out, value, rect, ink, format, false)) return;
+			font_audit_note("fallback", "clock", value);
 			SetTextColor(out.dc, ink);
 			DrawTextW(out.dc, value.data(), int(value.size()), &rect, format | DT_NOPREFIX);
 		};
@@ -1747,6 +1778,15 @@ class preview_world_interface {
 			out.fill({x, region.bounds.top, region.bounds.right, region.bounds.bottom}, RGB(101, 74, 49));
 			out.fill({x, top, region.bounds.right, top + grip}, RGB(194, 148, 82));
 		}
+		// Font audit: every on-screen control's tooltip, bindings filled in, must be drawable in vic_18.
+		if(font_audit_enabled())
+			if(const auto* audit_font = installed_font("vic_18"))
+				for(auto const& region : targets) {
+					const auto source = std::ranges::find(campaign_controls, region.token, &authored_control::target);
+					if(source == campaign_controls.end() || campaign_tooltips[source->widget].empty()) continue;
+					const auto help = expand_bindings(campaign_tooltips[source->widget], values);
+					if(!audit_font->wrap(help, 1 << 20)) font_audit_note("tooltip", campaign_layout->widgets[source->widget].name, help);
+				}
 		if(tooltip) {
 			const auto source = std::ranges::find(campaign_controls, hovered, &authored_control::target);
 			if(source != campaign_controls.end()) {
@@ -1790,11 +1830,16 @@ class preview_world_interface {
 						const RECT title_box{x, box.top + scale(5), box.right - scale(10), box.top + scale(28)};
 						if(!title_font || !title_font->draw(out, title, title_box, scale(title_font->line_height), ui::alignment::left,
 								RGB(237, 207, 146), true))
+						{
+							font_audit_note("fallback", "tooltip title", title);
 							text(title, title_box, RGB(237, 207, 146), DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+						}
 					}
 					const RECT body_box{box.left + inset, box.top + heading, box.right - inset, box.bottom - scale(4)};
-					if(!body_font || !body_font->draw_lines(out, help, body_box, body_pixels, ui::alignment::left, ink, false))
+					if(!body_font || !body_font->draw_lines(out, help, body_box, body_pixels, ui::alignment::left, ink, false)) {
+						font_audit_note("fallback", "tooltip", help);
 						text(help, body_box, ink, DT_WORDBREAK);
+					}
 				}
 			}
 		}
@@ -1845,6 +1890,7 @@ class preview_world_interface {
 		const auto text = [&](std::wstring_view value, RECT rect, COLORREF color,
 				UINT format = DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS, bool heading = false) {
 			if(!(format & DT_WORDBREAK) && draw_installed_line(out, value, rect, color, format, heading)) return;
+			font_audit_note("fallback", "panel", value);
 			const auto previous = heading && title ? SelectObject(out.dc, title) : nullptr;
 			SetTextColor(out.dc, color);
 			DrawTextW(out.dc, value.data(), int(value.size()), &rect, format | DT_NOPREFIX);
@@ -1964,6 +2010,28 @@ public:
 			return catalog.countries[lhs].label < catalog.countries[rhs].label;
 		});
 		installed_date_font = date_font.load(catalog, catalog.ui_date_font, load_dds);
+		// Font audit: every name and text the interface can show, checked against vic_18's glyphs.
+		if(font_audit_enabled() && installed_date_font) {
+			const auto check = [&](std::string_view where, std::wstring_view value) {
+				if(!value.empty() && !date_font.wrap(value, 1 << 20)) font_audit_note("glyph", where, value);
+			};
+			for(auto const& name : catalog.names) check("province name", name);
+			for(auto const& label : catalog.province_labels) check("province label", label);
+			for(auto const& country : catalog.countries) {
+				for(auto const* value : {&country.name, &country.ruler, &country.heir, &country.ruler_dynasty, &country.heir_dynasty,
+						&country.government, &country.religion, &country.culture, &country.national_ideas, &country.traditions,
+						&country.ambition, &country.religion_group})
+					check(country.tag, *value);
+				for(auto const& idea : country.ideas) { check(country.tag, idea.name); check(country.tag, idea.effect); }
+				for(auto const& mission : country.missions) { check(country.tag, mission.name); check(country.tag, mission.required); }
+				for(auto const& [index, type] : country.subjects) check(country.tag, type);
+			}
+			for(auto const& tree : catalog.technologies) for(auto const& level : tree) check("technology", level.name);
+			for(auto const& records : catalog.management) {
+				for(auto const* list : {&records.relations, &records.wars, &records.leaders}) for(auto const& line : *list) check("records", line);
+				check("records", records.government);
+			}
+		}
 		// Data may name a sprite definition (GFX_...) or an installed texture path (gfx/...), as EU4's
 		// event modifier pictures are plain textures without a sprite definition.
 		load_named_sprite = [this, &catalog, load_dds](std::string const& name) {

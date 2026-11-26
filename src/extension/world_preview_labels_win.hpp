@@ -338,7 +338,9 @@ public:
 	bool initialize(preview_catalog const& catalog, Load load) {
 		runs.resize(catalog.countries.size());
 		order.reserve(catalog.countries.size());
-		if(!initialize_installed(catalog, load) && !initialize_fallback(catalog)) return false;
+		const bool installed = initialize_installed(catalog, load);
+		if(!installed) font_audit_note("fallback", "map labels", L"Mapfont unavailable");
+		if(!installed && !initialize_fallback(catalog)) return false;
 		invalidate_territory(catalog);
 		sprites.reserve(uses_installed_font() ? glyphs.size() : order.size());
 		placed.reserve(order.size());

@@ -17,6 +17,42 @@
 
 namespace extension {
 
+// Text from EU4 script and history files. Those files are Windows-1252 (only localisation is UTF-8), so a
+// string that is not valid UTF-8 is decoded as Windows-1252 instead of turning accents into U+FFFD.
+inline std::wstring preview_script_text(std::string_view text) {
+	std::wstring out;
+	out.reserve(text.size());
+	bool utf8 = true;
+	for(size_t i = 0; i < text.size() && utf8;) {
+		const auto c = static_cast<unsigned char>(text[i]);
+		const size_t length = c < 0x80 ? 1 : (c >> 5) == 0x6 ? 2 : (c >> 4) == 0xE ? 3 : (c >> 3) == 0x1E ? 4 : 0;
+		if(!length || i + length > text.size()) { utf8 = false; break; }
+		char32_t code = length == 1 ? c : length == 2 ? c & 0x1F : length == 3 ? c & 0x0F : c & 0x07;
+		for(size_t k = 1; k < length; ++k) {
+			const auto next = static_cast<unsigned char>(text[i + k]);
+			if((next & 0xC0) != 0x80) { utf8 = false; break; }
+			code = (code << 6) | (next & 0x3F);
+		}
+		if(!utf8) break;
+		if(code >= 0x10000) {
+			code -= 0x10000;
+			out += wchar_t(0xD800 + (code >> 10));
+			out += wchar_t(0xDC00 + (code & 0x3FF));
+		} else out += wchar_t(code);
+		i += length;
+	}
+	if(utf8) return out;
+	static constexpr char16_t high[32]{0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
+		0x2039, 0x0152, 0x8D, 0x017D, 0x8F, 0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122,
+		0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178};
+	out.clear();
+	for(const char raw : text) {
+		const auto c = static_cast<unsigned char>(raw);
+		out += c >= 0x80 && c < 0xA0 ? wchar_t(high[c - 0x80]) : wchar_t(c);
+	}
+	return out;
+}
+
 // Installed province rules the province window derives values from. Only modifiers whose meaning
 // is a plain sum are read; anything needing a running economy stays out.
 struct preview_modifier_effects {

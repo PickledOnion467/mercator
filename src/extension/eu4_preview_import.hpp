@@ -174,7 +174,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		if(government && (found == ui_terms.end() || found->second.empty()))
 			found = ui_terms.find(key + "_name");
 		if(found != ui_terms.end() && !found->second.empty()) return found->second;
-		auto label = simple_fs::utf8_to_native(key);
+		auto label = preview_script_text(key);
 		if(frontend_ui) {
 			std::replace(label.begin(), label.end(), L'_', L' ');
 			if(!label.empty() && label.front() >= L'a' && label.front() <= L'z') label.front() -= L'a' - L'A';
@@ -193,9 +193,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		auto& entry = catalog.countries[i];
 		const auto& definition = sdk.countries[i];
 		entry.nation = nation;
-		entry.name = simple_fs::utf8_to_native(definition.name);
+		entry.name = preview_script_text(definition.name);
 		entry.label = entry.name + L" (" + simple_fs::utf8_to_native(definition.tag) + L")";
-		const auto wide = [](std::string_view s) { return simple_fs::utf8_to_native(s); };
+		const auto wide = [](std::string_view s) { return preview_script_text(s); };
 		entry.profile = L"Government " + term(definition.government, true);
 		if(definition.rank) entry.profile += L" | Rank " + std::to_wstring(definition.rank);
 		if(!definition.technology_group.empty()) entry.profile += L" | Technology " + term(definition.technology_group);
@@ -225,7 +225,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		catalog.foliage_calendar = read_foliage_seasons(calendar);
 	}
 	const auto water = [&](size_t id) { return map.provinces[id].sea || map.provinces[id].lake; };
-	const auto wide = [](std::string_view text) { return simple_fs::utf8_to_native(text); };
+	const auto wide = [](std::string_view text) { return preview_script_text(text); };
 	std::unordered_map<std::wstring, uint32_t> province_label_ids;
 	const auto intern_province_label = [&](std::wstring text) {
 		if(text.empty()) return 0u;
@@ -438,12 +438,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			entry.religion = term(definition.religion);
 			entry.culture = term(definition.culture);
 			entry.technology_group = term(definition.technology_group);
-			entry.ruler = simple_fs::utf8_to_native(definition.ruler.name);
-			entry.heir = simple_fs::utf8_to_native(definition.heir.name);
+			entry.ruler = preview_script_text(definition.ruler.name);
+			entry.heir = preview_script_text(definition.heir.name);
 			entry.ruler_skills = definition.ruler.skills;
 			entry.heir_skills = definition.heir.skills;
-			entry.ruler_dynasty = simple_fs::utf8_to_native(definition.ruler.dynasty);
-			entry.heir_dynasty = simple_fs::utf8_to_native(definition.heir.dynasty);
+			entry.ruler_dynasty = preview_script_text(definition.ruler.dynasty);
+			entry.heir_dynasty = preview_script_text(definition.heir.dynasty);
 			entry.ruler_age = preview_age_at(definition.ruler.birth_date, uint32_t(sdk.date));
 			entry.heir_age = preview_age_at(definition.heir.birth_date, uint32_t(sdk.date));
 			entry.rank = definition.rank;

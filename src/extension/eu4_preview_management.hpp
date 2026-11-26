@@ -1,4 +1,5 @@
 #pragma once
+#include "eu4_preview_definitions.hpp"
 
 namespace extension {
 
@@ -14,8 +15,8 @@ inline void read_preview_management(preview_catalog& catalog, mercator::eu4::Sce
 			if(person.name.empty()) return;
 			panel.government += L"\r\n";
 			panel.government += label;
-			panel.government += simple_fs::utf8_to_native(person.name);
-			if(!person.dynasty.empty()) panel.government += L" · " + simple_fs::utf8_to_native(person.dynasty);
+			panel.government += preview_script_text(person.name);
+			if(!person.dynasty.empty()) panel.government += L" · " + preview_script_text(person.dynasty);
 		};
 		named_person(L"Ruler · ", country.ruler);
 		named_person(L"Heir · ", country.heir);
@@ -28,7 +29,7 @@ inline void read_preview_management(preview_catalog& catalog, mercator::eu4::Sce
 			if(leader.name.empty() || leader.from > snapshot.date || (leader.death && leader.death <= snapshot.date)) continue;
 			auto title = local_name(leader.type, false);
 			if(!title.empty()) title += L" · ";
-			panel.leaders.push_back(title + simple_fs::utf8_to_native(leader.name));
+			panel.leaders.push_back(title + preview_script_text(leader.name));
 		}
 	}
 	for(size_t id = 1; id < snapshot.provinces.size(); ++id) {
@@ -67,7 +68,7 @@ inline void read_preview_management(preview_catalog& catalog, mercator::eu4::Sce
 		const auto add_wars = [&](std::vector<std::string> const& side, std::wstring_view role) {
 			for(auto const& tag : side) if(const auto id = country_id(tag)) {
 				auto label = std::wstring(role) + L" · " +
-					(war.name.empty() ? L"Unnamed war" : simple_fs::utf8_to_native(war.name));
+					(war.name.empty() ? L"Unnamed war" : preview_script_text(war.name));
 				catalog.management[id].wars.push_back(std::move(label));
 			}
 		};

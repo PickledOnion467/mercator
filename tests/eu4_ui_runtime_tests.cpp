@@ -250,6 +250,9 @@ int main(int argc, char** argv) {
 			expect(subjects.size() == 1 && subjects[0].subject == "ORL" && subjects[0].type == "appanage" &&
 				preview_history_date("1444.11.11") == 14441111 && preview_history_date("1444.13.1") == 0,
 				"Subjects at the start date read incorrectly");
+			expect(preview_script_text("Link\xf6ping") == L"Link\u00f6ping" && preview_script_text("K\xc3\xb6ln") == L"K\u00f6ln" &&
+				preview_script_text("Fran\xe7ois \x96 \x80") == L"Fran\u00e7ois \u2013 \u20ac" && preview_script_text("plain") == L"plain",
+				"Script text not decoded as UTF-8 or Windows-1252");
 			expect(preview_age_at("1403.2.22", 14441111) == 41 && preview_age_at("1423.12.1", 14441111) == 20 &&
 				preview_age_at("1444.11.11", 14441111) == 0 && preview_age_at("", 14441111) == -1 && preview_age_at("1403.x", 14441111) == -1,
 				"Ages at the start date computed incorrectly");
