@@ -12,7 +12,7 @@ struct preview_border_style {
 	std::array<glm::vec4, preview_border_kinds> ink;
 };
 
-preview_border_style border_style(float zoom, float terrain, float pixels_per_texel, bool vanilla_overview) {
+preview_border_style border_style(float zoom, float terrain, float pixels_per_texel, bool vanilla_overview, bool graded = false) {
 	const float scale = std::clamp(.84f + .16f * std::log2(std::max(zoom, 1.f)), .84f, 1.65f);
 	const float internal_visibility = std::clamp((zoom - 1.25f) * .55f, 0.f, 1.f);
 	const float sea_visibility = std::clamp((zoom - 2.5f) * .27f, 0.f, 1.f);
@@ -48,6 +48,10 @@ preview_border_style border_style(float zoom, float terrain, float pixels_per_te
 		style.ink[sea_border] = glm::mix(overview_ink, style.ink[sea_border], local);
 		style.ink[sea_border].a = std::max(style.ink[sea_border].a, .10f * close_width);
 	}
+	// EU4's scene grading (Levels 0.04-0.8) stretches contrast by about 1.3x; the stroke calibrations above
+	// were measured without it, so ordinary strokes are scaled back when the grading pass runs.
+	if(graded)
+		for(const auto kind : {sea_border, province_border, country_border, coast_border, lake_border}) style.ink[kind].a *= .8f;
 	for(auto& width : style.radius) width *= scale;
 	return style;
 }

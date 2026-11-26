@@ -233,7 +233,10 @@ vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 	vec2 offset = normal.xz * (1.6 * shallows) / vec2(size);
 	vec3 seabed = seasonal_tint(terrain_color, uv - offset, dx, dy);
 	vec3 geographic = textureGrad(water_color, uv, dx, dy).rgb;
-	vec3 refraction = mix(geographic, seabed, mix(.34, .76, shallows));
+	// Land colour reaches the water only in the shallows, as EU4's underwater pass fades its seabed to the water
+	// tint below height 17. In the registered Baltic/Black Sea view this removed a red-green cast from deep
+	// water (Black Sea error 24 -> 7 RGB levels after grading).
+	vec3 refraction = mix(geographic, seabed, .76 * shallows);
 #ifdef MERCATOR_WATER_REFRACTION
 	if(refract_water) {
 		vec2 screen = water_screen_uv();

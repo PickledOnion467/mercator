@@ -1369,7 +1369,8 @@ struct preview {
 		const float contour_offset = smooth_contours ? glm::smoothstep(1.f, 2.5f, pixels_per_texel) : 0.f;
 		glUniform1f(glGetUniformLocation(active_program, "contour_offset_strength"), contour_offset);
 		glUniform1i(glGetUniformLocation(active_program, "refine_border_junctions"), refine_border_junctions);
-		const auto stroke = border_style(camera.zoom, terrain_mix, pixels_per_texel, overview_sea_borders && !diagnostic_mode());
+		const auto stroke = border_style(camera.zoom, terrain_mix, pixels_per_texel, overview_sea_borders && !diagnostic_mode(),
+			restore_mode != preview_restore_mode::off && !diagnostic_mode());
 		glUniform1f(glGetUniformLocation(active_program, "texels_per_pixel"), 1.f / pixels_per_texel);
 		glUniform1f(glGetUniformLocation(active_program, "contour_mix"), contour_mix);
 		glUniform1i(glGetUniformLocation(active_program, "contour_strokes"), outlines);
@@ -2304,8 +2305,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		view.study_water = parity && (GetEnvironmentVariableW(L"MERCATOR_WATER_STUDY", nullptr, 0) > 1 ||
 			GetEnvironmentVariableW(L"MERCATOR_WAVE_CLOCK_STUDY", nullptr, 0) > 1 ||
 			GetEnvironmentVariableW(L"MERCATOR_WATER_REFLECTION_STUDY", nullptr, 0) > 1);
+		// EU4 grades every frame with restorescene.shader (seasonal HSV and colour balance by latitude, then
+		// Levels 0.04-0.8). It is on by default for the installed map; MERCATOR_SCENE_RESTORE=0 turns it off.
 		wchar_t restore_setting[2]{};
-		if(eu4 && GetEnvironmentVariableW(L"MERCATOR_SCENE_RESTORE", restore_setting, 2) == 1 && restore_setting[0] == L'1')
+		const bool restore_configured = GetEnvironmentVariableW(L"MERCATOR_SCENE_RESTORE", restore_setting, 2) == 1;
+		if(eu4 && (restore_configured ? restore_setting[0] == L'1' : (!verify || parity || frontend_ui)))
 			view.restore_mode = preview_restore_mode::seasonal;
 		if(eu4 && (!verify || parity || frontend_ui)) {
 			const auto style = preview_water_style();

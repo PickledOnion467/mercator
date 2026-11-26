@@ -37,3 +37,36 @@ whole sea: EU4's Baltic is about (96, 102, 114) offshore against Mercator's (64,
 (71, 86, 107) against (59, 88, 114). Blue matches; EU4 adds red and green, more in the north. Both use the
 installed water colour map, so the difference lies in shading (reflection, seasonal light). It is recorded,
 not changed: one view at one zoom is not enough to retune the Kerch-calibrated water model.
+
+### Changes from the registered view (2026-11-26)
+
+The installed `pdxwater.shader`, `pdxmap.shader` (`PixelShaderUnderwater`), `restorescene.shader` and
+`standardfuncsgfx.fxh` were read to compare the composition. Two differences were changed; the measurement
+is `tools/map_parity/water_grain.py` (mean RGB and 7×7 high-pass luma RMS in fixed offshore boxes).
+
+1. EU4 grades every frame with `restorescene.shader`: seasonal HSV and colour balance interpolated by
+   latitude, then `Levels(0.04, 0.8)`. Mercator's existing port of that pass is now on by default for the
+   installed map (`MERCATOR_SCENE_RESTORE=0` disables it). Undoing EU4's grading for 11 November recovers
+   its pre-grade water: Baltic (77, 92, 126), Black Sea (52, 79, 106).
+2. EU4's underwater pass fades the seabed to the water tint below height 17, so deep water carries no land
+   colour. Mercator blended at least 34% of the land colour map into all water; land colour now appears only
+   in the shallows.
+
+| Box (EU4 screen) | EU4 RGB / grain | Before RGB / grain | After RGB / grain |
+| --- | --- | --- | --- |
+| Baltic, open | (101, 99, 112) / 7.7 | (75, 89, 113) / 5.0 | (88, 93, 106) / 5.8 |
+| Baltic, south | (101, 106, 117) / 5.5 | (73, 94, 115) / 3.5 | (88, 98, 110) / 4.1 |
+| Black Sea | (73, 87, 102) / 6.8 | (65, 88, 104) / 6.8 | (72, 90, 99) / 7.5 |
+
+Because grading stretches contrast by about 1.3×, ordinary border opacities are scaled by 0.8 while it runs,
+which keeps the measured border contrasts from the mid-zoom calibration.
+
+Tried and not kept, because they measured worse here: a literal port of EU4's seabed lighting (tile in the
+17–18.5 band, normal scaled by (h/19)³; total error 92 against 60), the optional seabed refraction modes
+(`MERCATOR_WATER_REFRACTION=1/2`), and snow on water. EU4 does apply `ApplySnow` to water (its surface at
+height 19 is above `SNOW_START_HEIGHT` 18), but 11 November is outside the authored winter window.
+
+Open: the Baltic stays 6–13 levels darker with less grain. EU4's frame also carries fog of war for
+provinces France cannot see (`GetFoW` scales water and adds animated noise) and a screen-space refraction
+offset of up to 0.15 of the viewport (`vRefractionScale * 0.15`) that depends on EU4's depth buffer. The
+Mercator capture is fully visible and overhead. Only one view, date and zoom informed these changes.
