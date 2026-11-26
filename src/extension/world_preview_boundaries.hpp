@@ -347,7 +347,7 @@ void main() {
 			float terrain, float displacement, unsigned sections, bool borders, bool river_lines, bool river_lighting,
 			GLuint river_tint, GLuint river_tint_second, float tint_mix, float visual_time,
 			preview_border_style const& style,
-			float vector_strength, float contour_offset, uint16_t selected, unsigned country, glm::vec2 map_vertical_clip) {
+			float vector_strength, float contour_offset, bool shore_strokes, uint16_t selected, unsigned country, glm::vec2 map_vertical_clip) {
 		if(!program) return 0;
 		unsigned submissions = 0;
 		const float thickness = std::clamp(0.84f + 0.16f * std::log2(std::max(zoom, 1.f)), .84f, 1.65f);
@@ -393,6 +393,7 @@ void main() {
 		for(unsigned i = 0; i < kinds; ++i) {
 			const bool river = i < sea;
 			if(river ? !river_lines : !borders || vector_strength < .01f) continue;
+			if(!shore_strokes && (i == coast || i == lake)) continue;
 			auto ink = river ? river_ink[i] : style.ink[i - sea];
 			if(!river) ink.a *= vector_strength;
 			if(ink.a < .01f && (river || (!selected && !country))) continue;

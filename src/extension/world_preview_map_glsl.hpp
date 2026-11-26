@@ -115,6 +115,7 @@ uniform float terrain_mix;
 uniform float texels_per_pixel;
 uniform float contour_mix;
 uniform bool contour_strokes;
+uniform float shore_contour_strength;
 uniform usampler2D border_owners;
 uniform sampler2D border_diffuse, border_tint_mask;
 uniform bool border_material_enabled, border_mip_filtering;
@@ -309,10 +310,13 @@ vec4 country_ribbon(int a, int b, float distance, float u, vec2 normal, mat2 foo
 vec4 contour_ink(int a, int b, float distance, float u, vec2 normal, mat2 footprint, vec2 along) {
 	uvec2 first = texelFetch(border_owners, palette_index(a), 0).rg;
 	uvec2 second = texelFetch(border_owners, palette_index(b), 0).rg;
+	bool shore = is_water(a) != is_water(b);
+	float strength = shore ? shore_contour_strength : contour_mix;
+	if(strength <= 0.0) return vec4(0.0);
 	int kind;
 	if(selected > 0 && (a == selected || b == selected)) kind = 5;
 	else if(selected_country > 0 && (first.r == uint(selected_country)) != (second.r == uint(selected_country))) kind = 6;
-	else if(is_water(a) != is_water(b)) kind = (first.g | second.g) != 0u ? 4 : 3;
+	else if(shore) kind = (first.g | second.g) != 0u ? 4 : 3;
 	else if(is_water(a)) kind = 0;
 	else kind = first.r != 0u && second.r != 0u && first.r != second.r ? 2 : 1;
 
@@ -320,7 +324,8 @@ vec4 contour_ink(int a, int b, float distance, float u, vec2 normal, mat2 footpr
 	float pixels = abs(distance) / texels_per_pixel;
 	float coverage = 1.0 - smoothstep(max(0.0, radius - .55), radius + .55, pixels);
 	vec4 ink = border_ink[kind];
-	ink.a *= coverage * contour_mix;
+	float alpha = ink.a * coverage;
+	ink.a = shore && strength > contour_mix ? combined_shore_opacity(alpha, contour_mix) : alpha * strength;
 	if(kind == 2 && border_material_enabled && political_surface) {
 		float detail = smoothstep(8.0, 12.0, 1.0 / texels_per_pixel);
 		if(detail > 0.0) {
@@ -499,7 +504,7 @@ void main() {
 			fill += coverage[corner] * (color_of(ids[corner], province_color(ids[corner]), land, water, lighting, stripe) - nearest);
 		}
 	}
-	if(contour_strokes && contour_mix > 0.0) {
+	if(contour_strokes && (contour_mix > 0.0 || shore_contour_strength > 0.0)) {
 		vec4 ink = vec4(0.0);
 		float periods = round(float(size.x) * .4);
 		float ribbon_u = uv.x * periods + image.y * .247;

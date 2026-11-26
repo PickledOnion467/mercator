@@ -11,6 +11,11 @@ uniform bool refine_border_junctions;
 
 int read_id(ivec2 p, ivec2 size);
 
+float combined_shore_opacity(float alpha, float fragment_fraction) {
+	// The single stroke matches source-over blending when both original strokes coincide.
+	return alpha * (1.0 - alpha * fragment_fraction * (1.0 - fragment_fraction));
+}
+
 vec4 junction_coverage(vec2 f, float width) {
 	vec2 side = smoothstep(vec2(-width), vec2(width), f - vec2(.5));
 	return vec4((1.0 - side.x) * (1.0 - side.y), side.x * (1.0 - side.y), side.x * side.y, (1.0 - side.x) * side.y);

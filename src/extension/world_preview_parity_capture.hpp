@@ -1017,6 +1017,77 @@ void capture_contour_study(Preview& view, imported_eu4 const& imported, std::fil
 
 
 template<class Preview>
+void capture_coast_layers(Preview& view, imported_eu4 const& imported, std::filesystem::path const& directory) {
+	struct place { wchar_t const* name; unsigned province_id; };
+	constexpr std::array sites{place{L"gibraltar", 226}, place{L"venice", 112}, place{L"tunis", 341}};
+	struct layer { wchar_t const* name; bool fragment, vector, water, river, aligned = false; };
+	constexpr std::array layers{
+		layer{L"no-shore-strokes", false, false, true, false},
+		layer{L"complete", true, true, true, false},
+		layer{L"fragment-only", true, false, true, false},
+		layer{L"vector-only", false, true, true, false},
+		layer{L"flat-water", false, false, false, false},
+		layer{L"with-rivers", true, true, true, true},
+		layer{L"aligned", true, true, true, false, true},
+		layer{L"aligned-single-path", true, false, true, false, true},
+	};
+	std::ofstream manifest(directory / "coast-layers.tsv");
+	if(!manifest) throw std::runtime_error("Cannot open coast-layer capture manifest");
+	manifest.imbue(std::locale::classic());
+	manifest << "# first_water=" << province::to_map_id(view.state.province_definitions.first_sea_province) << '\n'
+		<< "view\tlayer\tpixels_per_texel\tpixels_changed_from_no_shore_strokes\tcpu_ms\tgpu_ms\tdraw_calls\n";
+	view.perspective_view = view.raised_terrain = false;
+	view.sites = view.markers = view.captions = view.show_vegetation = false;
+	view.selected = 0;
+	view.country = 0;
+	view.clock.pause(true);
+	view.set_visual_time(std::chrono::seconds(2));
+	const auto& map = imported.snapshot.map;
+	auto& camera = view.state.map_state;
+	const preview_frame_timer timer;
+	using pixel = std::array<uint8_t, 4>;
+	std::vector<pixel> reference(size_t(view.width) * view.height), frame(reference.size());
+	std::vector<pixel> original(reference.size()), aligned(reference.size());
+	for(const auto& site : sites) for(const bool maximum : {false, true}) {
+		const auto name = std::wstring(site.name) + (maximum ? L"-maximum" : L"-transition");
+		const auto& area = map.provinces.at(site.province_id);
+		camera.zoom = maximum ? preview_camera::closest_zoom : 6.f * map.height / view.height;
+		camera.pos = {float(area.centroid_x) / map.width, float(area.centroid_y) / map.height};
+		view.draw(nullptr, preview_surface_probe::province);
+		view.capture(directory / (name + L"-province.bmp"));
+		for(const auto& choice : layers) {
+			view.align_shore_strokes = choice.aligned;
+			view.fragment_shore_strokes = choice.fragment;
+			view.vector_shore_strokes = choice.vector;
+			view.animate_water = choice.water;
+			view.show_rivers = choice.river;
+			const auto [cpu, gpu] = timer.measure(view);
+			view.capture(directory / (name + L"-" + choice.name + L".bmp"));
+			glReadPixels(0, view.dock(), view.width, view.height, GL_RGBA, GL_UNSIGNED_BYTE, frame.data());
+			const std::wstring_view mode(choice.name);
+			if(mode == layers.front().name) reference = frame;
+			if(mode == L"complete") original = frame;
+			if(mode == L"aligned") {
+				if((original == frame) != maximum)
+					throw std::runtime_error("Shoreline alignment affected the wrong zoom range");
+				aligned = frame;
+			}
+			if(mode == L"aligned-single-path" && aligned != frame)
+				throw std::runtime_error("Aligned shoreline still depends on a second stroke pass");
+			unsigned changed = 0;
+			for(size_t i = 0; i < frame.size(); ++i) changed += frame[i] != reference[i];
+			if((mode == L"vector-only" && (maximum == (changed != 0))) ||
+					((mode == L"complete" || mode == L"fragment-only" || mode == L"flat-water") && !changed))
+				throw std::runtime_error("Unexpected coastline layer contribution in " + simple_fs::native_to_utf8(name) +
+					" / " + simple_fs::native_to_utf8(mode));
+			manifest << simple_fs::native_to_utf8(name) << '\t' << simple_fs::native_to_utf8(mode)
+				<< '\t' << view.camera_pose().pixels_per_texel << '\t' << changed << '\t' << cpu << '\t' << gpu << '\t' << view.draw_calls << '\n';
+		}
+	}
+	if(!manifest || glGetError() != GL_NO_ERROR) throw std::runtime_error("Coast-layer study failed");
+}
+
+template<class Preview>
 void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesystem::path const& directory,
 		std::chrono::steady_clock::duration import_time, std::chrono::steady_clock::duration init_time) {
 	parity_framebuffer target_buffer;
@@ -1026,6 +1097,10 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 		view.captions = view.sites = view.markers = view.show_models = false;
 		verify_preview_map_edges(view, imported, directory);
 		if(glGetError() != GL_NO_ERROR) throw std::runtime_error("Map edge study OpenGL error");
+		return;
+	}
+	if(GetEnvironmentVariableW(L"MERCATOR_COAST_LAYER_STUDY", nullptr, 0) > 1) {
+		capture_coast_layers(view, imported, directory);
 		return;
 	}
 	const bool materials = GetEnvironmentVariableW(L"MERCATOR_BORDER_MIPS_STUDY", nullptr, 0) > 1;

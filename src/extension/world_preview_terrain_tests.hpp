@@ -68,6 +68,9 @@ void main() {
 			data = vec3(normalize(other - arm), 0.0);
 			break;
 		}
+		case 17:
+			data = vec3(combined_shore_opacity(.6, 0.0), combined_shore_opacity(.6, .5), combined_shore_opacity(.6, 1.0));
+			break;
 		default:
 			data = ground_material(vec2(.25), vec2(.5, 0.0), vec2(0.0, .5), ivec2(2), plain, false).diffuse.rgb;
 			break;
@@ -111,14 +114,14 @@ void main() {
 
 	constexpr float political_green_luminance = .715160f + .072169f * .30f;
 	constexpr float political_blended_luminance = (.212671f + .072169f * 11.f) / 12.f;
-	constexpr std::array<glm::vec3, 17> expected{{
+	constexpr std::array<glm::vec3, 18> expected{{
 		{1.f, 0.f, 0.f}, {0.f, 1.f, 0.f}, {1.f / 12.f, 0.f, 11.f / 12.f},
 		{.408248f, .816497f, -.408248f}, {.3f, .6f, .8f}, {1.f, 1.f, 0.f},
 		{.7f, .7f, .7f}, {.3f, .6f, .8f}, {1.f, 0.f, 0.f},
 		(glm::vec3(.8f, .2f, .4f) * .45f + glm::vec3(political_green_luminance * .40f)) * .75f,
 		glm::vec3(political_blended_luminance),
 		{-.04146f, 0.f, 0.f}, {-.00949f, -.00950f, 0.f}, {1.f, 1.f, 0.f},
-		{.25f, .25f, .25f}, {.5f, .5f, 0.f}, {0.f, -1.f, 0.f}
+		{.25f, .25f, .25f}, {.5f, .5f, 0.f}, {0.f, -1.f, 0.f}, {.6f, .51f, .6f}
 	}};
 	glActiveTexture(GL_TEXTURE3);
 	glBindTexture(GL_TEXTURE_2D, textures[2]);

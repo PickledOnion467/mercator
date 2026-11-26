@@ -28,6 +28,16 @@ The synthetic OpenGL fixture verifies four-way center coverage, a two-sector edg
 
 Set `MERCATOR_JUNCTION_STUDY=1` to capture the paired views and `junction-study.tsv`. Each timing is the mean of six warmed frames on the Radeon RX 9070 GRE. The close views with the new joins measured 0.217 to 1.401 ms on the GPU and 0.028 to 0.096 ms in CPU submission. Paired timings varied in both directions while a separate preview window was open.
 
+## One contour for the shore fill and stroke
+
+The shore-layer study isolates the vector shore, the fragment shore, the combined draw, the water material and the rivers on the same vanilla camera. At six screen pixels per map texel, both strokes contributed at 27,849 sampled land-water transects. Their darkening peaks were at least two pixels apart in 1,020 samples. The median separation was zero. Near maximum zoom the vector-only isolation matched the no-stroke frame in every pixel. This identifies a localized double stroke during the handoff and a separate water-material difference at maximum zoom.
+
+Coast and lake strokes now use the vector path below four screen pixels per map texel and the fragment path from four onward. At that boundary the fragment curve still uses the same straight crossings as the vector geometry. As zoom increases, the shore stroke follows the same signed-distance contour as the land-water fill. This removes the intermediate crossfade between displaced shoreline strokes. The single coverage value retains the previous source-over opacity for two coincident strokes. The same rule applies to the selected province and country outline when it passes over a shore. Land and sea-zone boundaries retain their existing transition.
+
+The 3440×1440 study confirms the new frames are identical with the unused vector shore disabled at six pixels per texel. All three maximum-zoom views match the old composite exactly. The transition cases dropped from six to four draw submissions. CPU submission was 0.031 to 0.035 ms and GPU time was 0.626 to 0.825 ms across the aligned transition views on the Radeon RX 9070 GRE. The synthetic fragment test also checks the combined opacity at both endpoints and the midpoint of the former handoff. The separate water treatment still affects coastline luminance at maximum zoom. The current analysis uses paired Mercator frames, so the native EU4 shore profile remains open.
+
+Set `MERCATOR_COAST_LAYER_STUDY=1` to reproduce the isolations and `coast-layers.tsv`. It records timings from six warmed frames per view.
+
 ## Vanilla overview sea-zone borders
 
 The native 1444 lobby shows faint, dark subdivision lines offshore at overview zoom. Mercator's former opacity gate suppressed its sea-zone geometry at these camera scales. Vanilla now shades the existing sea-to-sea boundary geometry with a soft dark stroke at overview scales and blends into its close-view style by zoom 5.5. Political and terrain modes share the style and the border toggle. The geometry comes from adjacent water province IDs and uses the existing indirect draw batches and horizontal wrap.

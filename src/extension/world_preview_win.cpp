@@ -236,6 +236,7 @@ struct preview {
 	float terrain_mix = 0.f;
 	bool outlines = true, overview_sea_borders = false, clip_map_edges = true;
 	bool smooth_contours = true, refine_border_junctions = true;
+	bool fragment_shore_strokes = true, vector_shore_strokes = true, align_shore_strokes = true;
 	water_style water;
 	std::array<GLuint, 2> map_layers{};
 	std::array<GLuint, 4> seasonal_palettes{};
@@ -1308,6 +1309,11 @@ struct preview {
 		glUniform1f(glGetUniformLocation(active_program, "texels_per_pixel"), 1.f / pixels_per_texel);
 		glUniform1f(glGetUniformLocation(active_program, "contour_mix"), contour_mix);
 		glUniform1i(glGetUniformLocation(active_program, "contour_strokes"), outlines);
+		// At this scale the contour still has the same straight geometry as the tiled stroke.
+		// Give the shore to one path at a time as the fill starts to curve.
+		const bool fragment_owns_shore = pixels_per_texel >= 4.f;
+		const float shore_strength = align_shore_strokes ? float(fragment_owns_shore) : contour_mix;
+		glUniform1f(glGetUniformLocation(active_program, "shore_contour_strength"), fragment_shore_strokes ? shore_strength : 0.f);
 		glUniform1fv(glGetUniformLocation(active_program, "border_radius[0]"), GLsizei(stroke.radius.size()), stroke.radius.data());
 		glUniform4fv(glGetUniformLocation(active_program, "border_ink[0]"), GLsizei(stroke.ink.size()), &stroke.ink.front().x);
 		glActiveTexture(GL_TEXTURE0 + preview_border_texture_unit);
@@ -1492,7 +1498,8 @@ struct preview {
 			draw_calls += boundaries.draw(pose, limits, camera.pos, camera.zoom, terrain_mix,
 				displacement, relief.subdivisions(), outlines, !diagnostic_mode() && show_rivers, light_terrain && ground_textures[0],
 				drawn_terrain_palette, second, seasonal_mix, animate_water ? wave_time : 0.f, stroke,
-				1.f - contour_mix, contour_offset, selected, country, vertical_clip);
+				1.f - contour_mix, contour_offset, vector_shore_strokes && (!align_shore_strokes || !fragment_owns_shore),
+				selected, country, vertical_clip);
 		}
 		if(clip_with_stencil) {
 			glDisable(GL_STENCIL_TEST);
@@ -2254,7 +2261,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					GetEnvironmentVariableW(L"MERCATOR_MAP_EDGE_STUDY", nullptr, 0) > 1 ||
 					GetEnvironmentVariableW(L"MERCATOR_CONTOUR_STUDY", nullptr, 0) > 1 ||
 					GetEnvironmentVariableW(L"MERCATOR_JUNCTION_STUDY", nullptr, 0) > 1 ||
-					GetEnvironmentVariableW(L"MERCATOR_BORDER_MIPS_STUDY", nullptr, 0) > 1)
+					GetEnvironmentVariableW(L"MERCATOR_BORDER_MIPS_STUDY", nullptr, 0) > 1 ||
+					GetEnvironmentVariableW(L"MERCATOR_COAST_LAYER_STUDY", nullptr, 0) > 1)
 				view.prepare_surface_probes(read_pdx_asset(height_path), imported->snapshot.geography.river_indices, terrain_classes);
 			capture_map_parity(view, *imported, output, world_ready - began, ready - began);
 			return 0;
