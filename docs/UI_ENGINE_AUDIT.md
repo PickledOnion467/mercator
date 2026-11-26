@@ -16,6 +16,8 @@ To use the preview, pass the engine source/asset root and the vanilla EU4 root t
 
 The optional final BMP path selects the hidden regression/capture mode. The default captures cover 1920×1080 at 100%, 2560×1440 at 125%, 3440×1440 at 150%, and the default 1100×590 window. Use the mercator_gpu_eu4_interface CTest in an engine build configured with MERCATOR_GPU_TESTS and MERCATOR_EU4_TEST_DATA.
 
+This section records the original country-selection milestone. The [current GUI runtime](EU4_GUI_RUNTIME.md) documents the campaign preview and the shared definition loader.
+
 The first screen uses Mercator's own layout and identity with selected installed EU4 artwork. Country selection, mouse wheel, map fitting, terrain switching, and the preview calendar and speed are operational. The campaign control is disabled and has a delayed explanatory tooltip. The engine still needs bookmark changes, main menu and back navigation, a full province panel and in-game HUD, generic anchoring and widget construction, rich tooltips, localized text substitutions, DLC/UI override verification, and the other game windows. No campaign systems are started by this preview.
 
 ## Verified first milestone

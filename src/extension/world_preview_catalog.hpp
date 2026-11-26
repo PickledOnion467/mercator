@@ -1,4 +1,6 @@
 #pragma once
+#include "eu4_ui_layout.hpp"
+#include <unordered_map>
 
 namespace extension {
 struct preview_country {
@@ -61,6 +63,9 @@ struct preview_catalog {
 	std::filesystem::path root, development_sprite, ui_date_font;
 	std::function<std::filesystem::path(std::filesystem::path const&)> asset;
 	preview_sprite government_sprite, ui_date_frame, ui_campaign_button;
+	std::unordered_map<std::string, preview_ui_document> interface_layouts;
+	std::unordered_map<std::string, preview_sprite> interface_sprites;
+	std::vector<std::string> interface_diagnostics;
 	std::vector<preview_country> countries{1};
 	std::vector<preview_label_path> label_paths;
 	std::vector<glm::vec2> label_points;

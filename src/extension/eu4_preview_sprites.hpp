@@ -1,4 +1,5 @@
 #pragma once
+#include "eu4_ui_parse.hpp"
 
 namespace extension {
 
@@ -34,12 +35,8 @@ inline std::string_view preview_control_sprite(mercator::eu4::script::Document c
 	return result;
 }
 
-inline preview_sprite resolve_preview_sprite(mercator::eu4::DataFiles const& files,
-		mercator::eu4::script::Document const& gfx, std::string_view sprite) {
-	if(sprite.empty()) return {};
-	for(uint32_t i = 1; i < gfx.nodes.size(); ++i) {
-		const auto& node = gfx.nodes[i];
-		if((node.key != "spriteType" && node.key != "textSpriteType") || gfx.scalar(i, "name") != sprite) continue;
+inline preview_sprite read_preview_sprite(mercator::eu4::DataFiles const& files,
+		mercator::eu4::script::Document const& gfx, uint32_t i) {
 		const auto frame_value = gfx.scalar(i, "noOfFrames");
 		unsigned frames = 1;
 		if(!frame_value.empty()) {
@@ -61,6 +58,15 @@ inline preview_sprite resolve_preview_sprite(mercator::eu4::DataFiles const& fil
 			resolved = files.resolve(path);
 		}
 		return {resolved, frames};
+}
+
+inline preview_sprite resolve_preview_sprite(mercator::eu4::DataFiles const& files,
+		mercator::eu4::script::Document const& gfx, std::string_view sprite) {
+	if(sprite.empty()) return {};
+	for(uint32_t i = 1; i < gfx.nodes.size(); ++i) {
+		const auto& node = gfx.nodes[i];
+		if((node.key == "spriteType" || node.key == "textSpriteType") && gfx.scalar(i, "name") == sprite)
+			return read_preview_sprite(files, gfx, i);
 	}
 	return {};
 }
@@ -73,17 +79,46 @@ inline preview_sprite find_preview_sprite(mercator::eu4::DataFiles const& files,
 }
 
 inline void read_preview_frontend_sprites(mercator::eu4::DataFiles const& files, preview_catalog& catalog) {
-	const auto gui = read_preview_gui(files, "interface/frontend.gui");
-	const auto frontend = read_preview_gui(files, "interface/frontend.gfx");
-	const auto general = read_preview_gui(files, "interface/general_stuff.gfx");
-	catalog.ui_date_frame = resolve_preview_sprite(files, frontend, preview_control_sprite(gui, "selectdate_bg", "datewidget"));
-	catalog.ui_campaign_button = resolve_preview_sprite(files, general, preview_control_sprite(gui, "play_button", "lobby"));
-	for(uint32_t i = 1; i < gui.nodes.size(); ++i) {
-		if(gui.scalar(i, "name") != "startdatelabel" || gui.scalar(gui.nodes[i].parent, "name") != "datewidget") continue;
-		const auto font = gui.scalar(i, "font");
+	auto& diagnostics = catalog.interface_diagnostics;
+	for(auto const& path : files.list("interface", ".gfx")) {
+		try {
+			const auto gfx = read_preview_gui(files, path);
+			for(uint32_t i = 1; i < gfx.nodes.size(); ++i) {
+				const auto kind = preview_ui_fold(gfx.nodes[i].key);
+				if(kind != "spritetype" && kind != "textspritetype" && kind != "corneredtilespritetype" &&
+						kind != "frameanimatedspritetype") continue;
+				const auto name = gfx.scalar(i, "name");
+				if(name.empty()) continue;
+				auto material = read_preview_sprite(files, gfx, i);
+				// Retain the highest-priority declaration, including unresolved
+				// textures. Falling back here would hide an invalid override.
+				catalog.interface_sprites.insert_or_assign(std::string(name), std::move(material));
+			}
+		} catch(std::runtime_error const& error) { diagnostics.emplace_back(error.what()); }
+	}
+	for(auto name : {"frontend", "speed_controls", "topbar", "provinceview", "countryview", "menubar", "minimappanel"}) {
+		const auto path = std::filesystem::path("interface") / (std::string(name) + ".gui");
+		try {
+			auto definition = read_preview_gui(files, path);
+			if(definition.nodes.empty()) diagnostics.push_back("Missing UI layout " + mercator::eu4::display_path(path));
+			catalog.interface_layouts.emplace(name, parse_preview_ui(definition));
+		} catch(std::runtime_error const& error) { diagnostics.emplace_back(error.what()); }
+	}
+	const auto file = catalog.interface_layouts.find("frontend");
+	if(file == catalog.interface_layouts.end()) return;
+	const auto& gui = file->second;
+	const auto datewidget = gui.find(0, "datewidget");
+	const auto lobby = gui.find(0, "lobby");
+	auto sprite_for = [&](uint32_t i) {
+		const auto sprite = catalog.interface_sprites.find(gui.widgets.at(i).sprite);
+		return sprite == catalog.interface_sprites.end() ? preview_sprite{} : sprite->second;
+	};
+	if(datewidget) {
+		catalog.ui_date_frame = sprite_for(gui.find(datewidget, "selectdate_bg"));
+		const auto& font = gui.widgets[gui.find(datewidget, "startdatelabel")].font;
 		if(!font.empty() && font.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") == font.npos)
 			catalog.ui_date_font = std::filesystem::path(L"gfx/fonts") / (simple_fs::utf8_to_native(font) + L".fnt");
-		break;
 	}
+	if(lobby) catalog.ui_campaign_button = sprite_for(gui.find(lobby, "play_button"));
 }
 }

@@ -2,7 +2,7 @@
 
 namespace extension {
 
-enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign };
+enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -56,12 +56,14 @@ class preview_world_interface {
 			const auto x = rect.left + (w - span) / 2, y = rect.top + (h - rise) / 2;
 			blit(source, {x, y, x + span, y + rise}, opacity);
 		}
-		void blit(image const& source, RECT rect, unsigned opacity = 255) const {
+		void blit(image const& source, RECT rect, unsigned opacity = 255, RECT const* clip = nullptr) const {
 			if(source.rgba.empty()) return;
 			GdiFlush();
-			for(int y = std::max(0L, rect.top); y < std::min(long(height), rect.bottom); ++y) {
+			if(clip && (clip->left >= clip->right || clip->top >= clip->bottom)) return;
+			const auto visible = clip ? *clip : rect;
+			for(int y = std::max(0L, visible.top); y < std::min(long(height), visible.bottom); ++y) {
 				const auto row = size_t(y - rect.top) * source.height / (rect.bottom - rect.top);
-				for(int x = std::max(0L, rect.left); x < std::min(long(width), rect.right); ++x) {
+				for(int x = std::max(0L, visible.left); x < std::min(long(width), visible.right); ++x) {
 					const auto i = 4 * (row * source.width + size_t(x - rect.left) * source.width / (rect.right - rect.left));
 					const auto a = unsigned(source.rgba[i + 3]) * opacity / 255;
 					auto* out = pixels + 4 * (size_t(y) * width + x);
@@ -85,6 +87,73 @@ class preview_world_interface {
 	std::chrono::steady_clock::time_point hover_since{};
 	image date_frame, campaign_button, development_icon, flag;
 	unsigned flag_country = 0;
+
+	struct authored_control {
+		uint32_t widget = 0;
+		preview_ui_action action{};
+	};
+	preview_ui_document const* dashboard_layout = nullptr;
+	uint32_t dashboard_root = 0;
+	preview_ui_document const* lobby_layout = nullptr;
+	uint32_t lobby_date_root = 0;
+	std::array<authored_control, 2> lobby_date_controls{};
+	std::array<authored_control, 5> dashboard_controls{};
+	std::unordered_map<std::string, image> authored_images;
+	unsigned campaign_country = 0;
+	bool inspect_province = false;
+
+	static RECT native_rect(preview_ui_rect r) { return {r.left, r.top, r.right, r.bottom}; }
+	static preview_ui_rect logical_rect(RECT r) { return {r.left, r.top, r.right, r.bottom}; }
+
+	template<class Text>
+	void paint_widgets(canvas const& out, preview_ui_document const* document, uint32_t root,
+			std::span<const authored_control> bindings, RECT host, int logical_width,
+			std::wstring_view date, bool running, unsigned speed, Text text, COLORREF ink) {
+		if(!document || !root || host.right <= host.left || host.bottom <= host.top) return;
+		const auto& widgets = document->widgets;
+		const auto subtree_end = widgets[root].subtree_end;
+		std::vector<preview_layout_item> items(subtree_end - root);
+		const auto viewport = logical_rect(host);
+		items[0] = {viewport, viewport};
+		const float zoom = std::min(float(layout_dpi) / 96.f, float(viewport.width()) / logical_width);
+		for(uint32_t i = root + 1; i < subtree_end; ++i) {
+			const auto& node = widgets[i];
+			auto parent = items[node.parent - root];
+			if(widgets[node.parent].clip_children) parent.clip = intersect(parent.bounds, parent.clip);
+			const auto bitmap = authored_images.find(node.sprite);
+			const auto* image_data = bitmap == authored_images.end() ? nullptr : &bitmap->second;
+			const int w = node.width ? node.width : image_data ? image_data->width : int(parent.bounds.width() / zoom);
+			const int h = node.height ? node.height : image_data ? image_data->height : int(parent.bounds.height() / zoom);
+			auto& placement = items[i - root];
+			placement = place_preview_widget(node, parent, zoom, w, h);
+			const auto visible = intersect(placement.bounds, placement.clip);
+			if(visible.empty()) continue;
+			const auto control = std::ranges::find(bindings, i, &authored_control::widget);
+			if(control == bindings.end()) continue;
+			const preview_ui_target target{control->action};
+			const bool enabled = target.action == preview_ui_action::slower ? speed > 1 :
+				target.action == preview_ui_action::faster ? speed < 4 : true;
+						const bool down = target.action != preview_ui_action::none && pressed == target && tracking_press && hovered == target;
+			const bool highlighted = target.action != preview_ui_action::none && hovered == target;
+			const auto clipped = native_rect(visible);
+			if(image_data) {
+				const auto opacity = !enabled ? 110 : down ? 165 : highlighted ? 255 : 218;
+				out.blit(*image_data, native_rect(placement.bounds), unsigned(opacity), &clipped);
+			}
+			if(node.kind == preview_widget_kind::text) {
+				const auto size = int(std::lround(zoom * 18.f));
+				const bool centered = node.alignment == ui::alignment::centered;
+				const UINT align_text = centered ? DT_CENTER : node.alignment == ui::alignment::right ? DT_RIGHT : DT_LEFT;
+				if(!centered || !installed_date_font || !date_font.draw(out, date, clipped, size))
+					text(date, clipped, ink, align_text | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+			}
+			if(target.action == preview_ui_action::calendar && !running) {
+				const auto bar_top = clipped.top + 3, bar_bottom = clipped.bottom - 3;
+				if(bar_top < bar_bottom) out.fill({clipped.left + 2, bar_top, clipped.left + 4, bar_bottom}, RGB(221, 189, 121));
+			}
+			if(target.action != preview_ui_action::none && enabled) targets.emplace_back(clipped, target);
+		}
+	}
 
 	static image load_tga(std::filesystem::path const& path) {
 		std::error_code error;
@@ -190,8 +259,8 @@ class preview_world_interface {
 				const int left = origin + scaled(advance + g.left);
 				const int y0 = top + scaled(g.top);
 				const int w = scaled(g.width), h = scaled(g.height);
-				for(int y = std::max(y0, 0); y < std::min(y0 + h, out.height); ++y) {
-					for(int x = std::max(left, 0); x < std::min(left + w, out.width); ++x) {
+				for(int y = std::max({y0, 0, int(rect.top)}); y < std::min({y0 + h, out.height, int(rect.bottom)}); ++y) {
+					for(int x = std::max({left, 0, int(rect.left)}); x < std::min({left + w, out.width, int(rect.right)}); ++x) {
 						const auto index = size_t(g.y + (y - y0) * g.height / h) * atlas.width + g.x + (x - left) * g.width / w;
 						const auto a = unsigned(atlas.rgba[4 * index + 3]);
 						auto* dst = out.pixels + 4 * (size_t(y) * out.width + x);
@@ -209,6 +278,48 @@ class preview_world_interface {
 	bitmap_font date_font;
 	bool installed_date_font = false;
 
+	void paint_campaign(preview_catalog const& catalog, unsigned country, uint16_t province, std::wstring_view detail,
+			std::wstring_view date, bool terrain, bool terrain_available, bool running, unsigned speed,
+			canvas const& out, auto const& area, auto const& text, auto const& button,
+			COLORREF ink, COLORREF accent, COLORREF mute, COLORREF card, HFONT body, HFONT title) {
+		SelectObject(out.dc, title);
+		text(L"Mercator", area(14, 63), ink);
+		SelectObject(out.dc, body);
+		const auto& entry = catalog.countries.at(country);
+		text(L"Campaign preview · " + entry.name, area(62, 84), accent);
+		paint_widgets(out, dashboard_layout, dashboard_root, dashboard_controls, area(88, 154),
+			254, date, running, speed, text, ink);
+		text((running ? L"Calendar running" : L"Calendar paused") + std::wstring(L" · ") + std::to_wstring(speed) + L"×",
+			area(150, 173), mute);
+		button(L"Map modes", area(184, 214), preview_ui_action::map_modes);
+		out.fill(area(228, 404), card);
+		const int left = area(0, 0).left;
+		const int inset = left + scale(10);
+		const int edge = area(0, 0).right - scale(10);
+		if(inspect_province && province) {
+			const auto owner = catalog.owners.at(province), controller = catalog.controllers.at(province);
+			const auto& name = catalog.names.at(province);
+			text(name.empty() ? L"Province" : name, {inset, scale(233), edge, scale(259)}, ink);
+			text(owner ? L"Owner · " + catalog.countries[owner].name : L"Unowned",
+				{inset, scale(260), edge, scale(278)}, accent);
+			if(controller && controller != owner)
+				text(L"Controller · " + catalog.countries[controller].name, {inset, scale(278), edge, scale(297)}, ink);
+			text(detail, {inset, scale(controller && controller != owner ? 299 : 281), edge, scale(400)}, mute, DT_WORDBREAK);
+		} else {
+			out.contain(flag, {inset, scale(235), inset + scale(38), scale(273)}, 255);
+			text(entry.label, {inset + scale(48), scale(235), edge, scale(259)}, ink);
+			if(entry.capital) text(L"Capital · " + catalog.names.at(entry.capital), {inset + scale(48), scale(257), edge, scale(278)}, accent);
+			text(std::to_wstring(entry.owned) + L" provinces · " + std::to_wstring(entry.total_development) + L" development",
+				{inset, scale(279), edge, scale(298)}, ink);
+			text(entry.profile, {inset, scale(300), edge, scale(373)}, mute, DT_WORDBREAK);
+		}
+		button(inspect_province ? L"Country information" : L"Province information", area(411, 442),
+			preview_ui_action::inspect, province != 0);
+		button(terrain ? L"Political map" : L"Terrain map", area(450, 481), preview_ui_action::terrain, terrain_available);
+		button(L"Return to country selection", {left, panel_height - scale(47), area(0, 0).right, panel_height - scale(12)},
+			preview_ui_action::back);
+	}
+
 	int scale(int n) const { return MulDiv(n, int(layout_dpi), 96); }
 	int list_top() const { return scale(panel_height < scale(690) ? 415 : 432); }
 	int row_height() const { return scale(30); }
@@ -225,7 +336,7 @@ class preview_world_interface {
 			first_row = std::clamp(row - row_capacity() / 2, 0, final_first_row());
 	}
 
-	void rasterize(preview_catalog const& catalog, unsigned country, uint16_t province, std::wstring_view date,
+	void rasterize(preview_catalog const& catalog, unsigned country, uint16_t province, std::wstring_view detail, std::wstring_view date,
 			bool terrain, bool terrain_available, bool running, unsigned speed) {
 		canvas out(panel_width, panel_height);
 		if(!out.dc || !out.bitmap || !out.previous || !out.pixels) throw std::runtime_error("Cannot allocate Mercator UI surface");
@@ -253,15 +364,28 @@ class preview_world_interface {
 			text(label, rect, enabled ? ink : mute, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 			if(enabled || action == preview_ui_action::campaign) targets.emplace_back(rect, target);
 		};
+		if(country && flag_country != country) {
+			auto const& path = catalog.countries.at(country).flag;
+			flag = path.empty() ? image{} : load_tga(catalog.asset(path));
+			flag_country = country;
+		}
+		if(campaign_country) {
+			paint_campaign(catalog, country, province, detail, date, terrain, terrain_available, running, speed,
+				out, area, text, button, ink, accent, mute, card, body, title);
+		} else {
 		SelectObject(out.dc, title);
 		text(L"Mercator", area(14, 63), ink);
 		SelectObject(out.dc, body);
 		text(L"Choose a country", area(62, 84), accent);
 		const auto date_rect = area(90, 122);
 		out.fill(date_rect, card);
-		out.contain(date_frame, date_rect, 145);
-		if(!installed_date_font || !date_font.draw(out, date, date_rect, scale(18)))
+		const auto date_half = std::min(scale(140), int(date_rect.right - date_rect.left) / 2);
+		if(lobby_date_root) {
+			paint_widgets(out, lobby_layout, lobby_date_root, lobby_date_controls,
+				{mid - date_half, date_rect.top, mid + date_half, date_rect.bottom}, 280, date, running, speed, text, ink);
+		} else if(!installed_date_font || !date_font.draw(out, date, date_rect, scale(18))) {
 			text(date, date_rect, ink, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+		}
 		button(L"Fit world", {margin, scale(131), mid - scale(4), scale(160)}, preview_ui_action::fit);
 		button(terrain ? L"Political map" : L"Terrain map", {mid + scale(4), scale(131), right, scale(160)},
 			preview_ui_action::terrain, terrain_available);
@@ -275,10 +399,7 @@ class preview_world_interface {
 		const bool compact = panel_height < scale(690);
 		if(country) {
 			out.fill(area(208, compact ? 365 : 379), card);
-			if(flag_country != country) {
-				flag = entry.flag.empty() ? image{} : load_tga(catalog.asset(entry.flag));
-				flag_country = country;
-			}
+
 			const auto inset = margin + scale(11), name_left = inset + scale(flag.rgba.empty() ? 0 : 53);
 			out.contain(flag, {inset, scale(214), inset + scale(42), scale(254)}, 255);
 			text(entry.name, {name_left, scale(213), right - scale(8), scale(236)}, ink);
@@ -309,12 +430,14 @@ class preview_world_interface {
 			targets.emplace_back(bounds, target);
 		}
 		const RECT campaign{mid - scale(116), panel_height - scale(46), mid + scale(116), panel_height - scale(12)};
-		out.contain(campaign_button, campaign, 137);
-		button(L"Start campaign", campaign, preview_ui_action::campaign, false);
+		out.contain(campaign_button, campaign, country ? 255 : 137);
+		button(L"Enter campaign preview", campaign, preview_ui_action::campaign, country != 0);
 		if(tooltip && hovered.action == preview_ui_action::campaign) {
 			const RECT tip{margin, campaign.top - scale(45), right, campaign.top - scale(5)};
 			out.fill(tip, RGB(10, 18, 24));
-			text(L"Campaign simulation is unavailable.", tip, ink, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+						text(country ? L"Open the historical world with the calendar paused." : L"Choose a country to enter the preview.",
+				tip, ink, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+		}
 		}
 		SelectObject(out.dc, old_font);
 		if(body) DeleteObject(body);
@@ -340,6 +463,33 @@ public:
 		installed_date_font = date_font.load(catalog);
 		campaign_button = load_image(catalog.ui_campaign_button, load_dds);
 		development_icon = load_image({catalog.development_sprite}, load_dds);
+		if(const auto found = catalog.interface_layouts.find("frontend"); found != catalog.interface_layouts.end()) {
+			lobby_layout = &found->second;
+			lobby_date_root = lobby_layout->find(0, "datewidget");
+			if(lobby_date_root) {
+				lobby_date_controls = {{{lobby_layout->find(lobby_date_root, "selectdate_bg"), preview_ui_action::none},
+					{lobby_layout->find(lobby_date_root, "startdatelabel"), preview_ui_action::none}}};
+			}
+		}
+		if(const auto found = catalog.interface_layouts.find("speed_controls"); found != catalog.interface_layouts.end()) {
+			dashboard_layout = &found->second;
+			dashboard_root = dashboard_layout->find(0, "speed_controls");
+			constexpr std::array names{"icon_date_bg", "button_pause", "DateText", "button_speedup", "button_speeddown"};
+			constexpr std::array actions{preview_ui_action::none, preview_ui_action::calendar, preview_ui_action::none,
+				preview_ui_action::faster, preview_ui_action::slower};
+			for(size_t i = 0; dashboard_root && i < names.size(); ++i) {
+				const auto id = dashboard_layout->find(dashboard_root, names[i]);
+				dashboard_controls[i] = {id, actions[i]};
+				if(!id) continue;
+				const auto& sprite = dashboard_layout->widgets[id].sprite;
+				if(const auto match = catalog.interface_sprites.find(sprite); match != catalog.interface_sprites.end() && match->second.frames == 1) {
+					auto bitmap = load_image(match->second, load_dds);
+					if(!bitmap.rgba.empty()) authored_images.emplace(sprite, std::move(bitmap));
+				}
+			}
+		}
+		if(lobby_date_controls[0].widget)
+			authored_images.emplace(lobby_layout->widgets[lobby_date_controls[0].widget].sprite, std::move(date_frame));
 		program = ogl::create_program(R"(#version 330 core
 uniform vec2 panel_extent;
 out vec2 uv;
@@ -372,7 +522,17 @@ void main() { color = vec4(texture(panel, uv).rgb, 1.0); }
 		glDeleteVertexArrays(1, &vao);
 		glDeleteTextures(1, &texture);
 	}
-	bool has_date_frame() const { return !date_frame.rgba.empty(); }
+	bool has_date_frame() const {
+		if(!lobby_date_controls[0].widget) return false;
+		const auto found = authored_images.find(lobby_layout->widgets[lobby_date_controls[0].widget].sprite);
+		return found != authored_images.end() && !found->second.rgba.empty();
+	}
+	bool has_authored_clock() const { return dashboard_root && authored_images.size() >= 5; }
+	unsigned playing_country() const { return campaign_country; }
+	void enter_campaign(unsigned country) { campaign_country = country; inspect_province = false; hover({}); invalidate(); }
+	void exit_campaign() { campaign_country = 0; inspect_province = false; hover({}); invalidate(); }
+	void show_province() { inspect_province = true; invalidate(); }
+	void toggle_inspector() { inspect_province = !inspect_province; invalidate(); }
 	bool has_date_font() const { return installed_date_font; }
 	bool has_campaign_button() const { return !campaign_button.rgba.empty(); }
 	bool has_flag() const { return !flag.rgba.empty(); }
@@ -396,8 +556,8 @@ void main() { color = vec4(texture(panel, uv).rgb, 1.0); }
 	bool covers(int x, int y) const { return active && x >= 0 && y >= 0 && x < panel_width && y < panel_height; }
 	preview_ui_target hit(int x, int y) const {
 		const POINT point{x, y};
-		for(auto const& [bounds, target] : targets)
-			if(PtInRect(&bounds, point)) return target;
+		for(auto it = targets.rbegin(); it != targets.rend(); ++it)
+			if(PtInRect(&it->first, point)) return it->second;
 		return {};
 	}
 	std::optional<POINT> point(preview_ui_target target) const {
@@ -413,6 +573,7 @@ void main() { color = vec4(texture(panel, uv).rgb, 1.0); }
 		dirty = true;
 	}
 	void scroll(int delta) {
+		if(campaign_country) return;
 		wheel_remainder += delta;
 		const int steps = wheel_remainder / WHEEL_DELTA;
 		wheel_remainder %= WHEEL_DELTA;
@@ -424,7 +585,7 @@ void main() { color = vec4(texture(panel, uv).rgb, 1.0); }
 			dirty = true;
 		}
 	}
-	void draw(int width, int height, preview_catalog const& catalog, unsigned country, uint16_t province, std::wstring_view date,
+	void draw(int width, int height, preview_catalog const& catalog, unsigned country, uint16_t province, std::wstring_view detail, std::wstring_view date,
 			bool terrain, bool terrain_available, bool running, unsigned speed) {
 		if(!active || !texture || panel_width < 40 || panel_height < 140) return;
 		if(!tooltip && hovered.action == preview_ui_action::campaign &&
@@ -435,7 +596,7 @@ void main() { color = vec4(texture(panel, uv).rgb, 1.0); }
 		glActiveTexture(GL_TEXTURE0);
 		glBindSampler(0, 0);
 		if(dirty) {
-			rasterize(catalog, country, province, date, terrain, terrain_available, running, speed);
+			rasterize(catalog, country, province, detail, date, terrain, terrain_available, running, speed);
 			dirty = false;
 		}
 		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);

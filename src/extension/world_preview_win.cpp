@@ -569,9 +569,12 @@ struct preview {
 		selected = pick(x, y);
 		if(visibility.concealed(selected)) selected = 0;
 		state.map_state.set_selected_province(province::from_map_id(selected));
-		if(frontend.active && selected && data.catalog.owners[selected])
+		if(frontend.playing_country()) {
+			frontend.show_province();
+			update_label();
+		} else if(frontend.active && selected && data.catalog.owners[selected]) {
 			choose_country(data.catalog.owners[selected], false);
-		else update_label();
+		} else update_label();
 	}
 	void activate_ui(preview_ui_target target) {
 		switch(target.action) {
@@ -581,6 +584,20 @@ struct preview {
 		case preview_ui_action::calendar: use_calendar(); break;
 		case preview_ui_action::slower: change_speed(-1); break;
 		case preview_ui_action::faster: change_speed(1); break;
+		case preview_ui_action::campaign:
+			if(country) {
+				clock.pause(true);
+				frontend.enter_campaign(country);
+				update_label();
+			}
+			break;
+		case preview_ui_action::back:
+			clock.pause(true);
+			frontend.exit_campaign();
+			update_label();
+			break;
+		case preview_ui_action::inspect: frontend.toggle_inspector(); break;
+		case preview_ui_action::map_modes: choose_map_mode(); break;
 		default: break;
 		}
 	}
@@ -1617,7 +1634,9 @@ struct preview {
 			glDisable(GL_DEPTH_TEST);
 		}
 		if(frontend.active) {
-			frontend.draw(width, height, data.catalog, country, selected, ui_date, terrain, terrain_available(), clock.running, clock.speed);
+			frontend.draw(width, height, data.catalog, country, selected,
+				selected ? std::wstring_view(data.info.at(selected)).substr(data.catalog.owner_text_offsets.at(selected) + 3) : std::wstring_view{},
+				ui_date, terrain, terrain_available(), clock.running, clock.speed);
 			++draw_calls;
 		}
 	}
@@ -2063,6 +2082,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		if(view->frontend.covers(x, y)) {
 			view->frontend.pressed = view->frontend.hit(x, y);
 			view->frontend.tracking_press = true;
+			view->frontend.invalidate();
 			SetCapture(hwnd);
 			return 0;
 		}
@@ -2070,6 +2090,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 	case WM_LBUTTONUP:
 		if(view->frontend.tracking_press) {
 			view->frontend.tracking_press = false;
+			view->frontend.invalidate();
 			const auto hit = view->frontend.hit(x, y);
 			if(hit == view->frontend.pressed) view->activate_ui(hit);
 			ReleaseCapture();
@@ -2125,7 +2146,10 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 	}
 	case WM_KEYDOWN:
 		switch(key) {
-		case VK_ESCAPE: view->exit = true; break;
+		case VK_ESCAPE:
+			if(view->frontend.playing_country()) view->activate_ui({preview_ui_action::back});
+			else view->exit = true;
+			break;
 		case VK_HOME: view->fit(); break;
 		case VK_F11: view->toggle_fullscreen(); break;
 		case VK_F2: view->choose_map_mode(); break;
@@ -2165,11 +2189,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 	const bool parity = command == L"--eu4-map-parity";
 	const bool modded = command == L"--eu4-map-mod";
 	const bool frontend_ui = command == L"--eu4-map-ui";
+	const bool layered = modded || (frontend_ui && argc > 4 && std::wstring_view(argv[4]) == L"--layer");
 	const bool eu4 = parity || modded || frontend_ui || command == L"--eu4-map";
 	wchar_t overhead_setting[2]{};
 	const bool overhead = GetEnvironmentVariableW(L"MERCATOR_CAMERA_ORTHO", overhead_setting, 2) == 1 && overhead_setting[0] == L'1';
 	const int normal_args = eu4 ? 4 : 3;
-	const bool verify = modded ? argc >= 8 && (argc - 4) % 3 == 1 : argc == normal_args + 1;
+	const bool verify = layered ? argc >= 8 && (argc - 4) % 3 == 1 : argc == normal_args + 1;
 	const std::filesystem::path output = verify ? argv[argc - 1] : L"";
 	auto report = output;
 	report += L".txt";
@@ -2189,7 +2214,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			}
 		}
 #endif
-		if(modded ? (argc < 7 || (!verify && (argc - 4) % 3 != 0))
+		if(layered ? (argc < 7 || (!verify && (argc - 4) % 3 != 0))
 				: ((argc != normal_args && !verify) || (parity && !verify)))
 			throw std::runtime_error("Usage: Mercator.exe --synthetic-map ASSET_ROOT [CAPTURE.bmp], "
 				"--eu4-map ASSET_ROOT EU4_ROOT [CAPTURE.bmp], --eu4-map-ui ASSET_ROOT EU4_ROOT [CAPTURE.bmp], "
@@ -2209,7 +2234,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			}
 			trace("mod layers");
 			std::vector<mercator::eu4::Mod> layers;
-			if(modded) for(int i = 4; i < argc - int(verify); i += 3) {
+			if(layered) for(int i = 4; i < argc - int(verify); i += 3) {
 				if(std::wstring_view(argv[i]) != L"--layer") throw std::runtime_error("Expected --layer DESCRIPTOR PAYLOAD");
 				layers.push_back(mercator::eu4::read_mounted_mod(argv[i + 1], argv[i + 2]));
 			}
@@ -2343,6 +2368,24 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			};
 			require(view.frontend.has_date_frame() && view.frontend.has_campaign_button(), "Installed UI sprites are missing");
 			require(view.frontend.has_date_font(), "Installed UI date font is missing");
+			require(view.frontend.has_authored_clock(), "Installed campaign clock definitions or assets are missing");
+			const auto fixture = parse_preview_ui(mercator::eu4::script::parse(
+				"guiTypes = { windowType = { name = outer size = { x = 100 y = 80 } "
+				"containerWindowType = { name = nested orientation = LOWER_RIGHT position = { x = -45 y = -30 } "
+				"size = { x = 40 y = 25 } clipping = yes guiButtonType = { name = field position = { x = 25 y = 10 } "
+				"size = { x = 30 y = 15 } buttonText = B tooltipText = T } } guiButtonType = { name = field } } }",
+				"synthetic-ui"));
+			const auto outer = fixture.find(0, "outer"), nested = fixture.find(outer, "nested");
+			const auto bound_field = fixture.find(nested, "field");
+			require(fixture.widgets[bound_field].parent == nested && fixture.widgets[nested].clip_children &&
+				fixture.widgets[bound_field].tooltip == "T" && fixture.widgets[bound_field].text == "B",
+				"Ordered nested UI parsing or clipping properties failed");
+			const preview_ui_rect clip{0, 0, 200, 160};
+			auto test_layout = place_preview_widget(fixture.widgets[nested], {clip, clip}, 2.f, 40, 25);
+			require(test_layout.bounds == preview_ui_rect{110, 100, 190, 150}, "Scaled edge anchor produced the wrong coordinates");
+			test_layout.clip = intersect(test_layout.bounds, test_layout.clip);
+			const auto placed = place_preview_widget(fixture.widgets[bound_field], test_layout, 2.f, 30, 15);
+			require(intersect(placed.bounds, placed.clip) == preview_ui_rect{160, 120, 190, 150}, "Nested UI clipping failed");
 			require(view.panel == nullptr && GetWindow(view.hwnd, GW_CHILD) == nullptr, "UI preview created a legacy child panel");
 			const auto click = [&](POINT p) {
 				SendMessageW(view.hwnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(p.x, p.y));
@@ -2382,10 +2425,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				click(*row);
 				require(view.country == france && state.map_state.pos == historical.position,
 					"Country list did not focus the map on the selected capital");
-				const auto campaign = view.frontend.point({preview_ui_action::campaign});
-				require(campaign.has_value(), "Campaign control is missing");
-				click(*campaign);
-				require(!view.clock.running && view.country == france, "The disabled campaign control changed world state");
+
 				view.fit();
 				view.draw();
 				const auto date = state.current_date;
@@ -2408,6 +2448,33 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				if(!size) capture = output.parent_path() / (output.stem().wstring() + L"-" +
 					std::to_wstring(view.width) + L"x" + std::to_wstring(view.height) + L".bmp");
 				view.capture(capture);
+				const auto campaign = view.frontend.point({preview_ui_action::campaign});
+				require(campaign.has_value(), "Campaign control is missing");
+				click(*campaign);
+				require(!view.clock.running && view.frontend.playing_country() == france, "Campaign preview did not enter paused");
+				view.draw();
+				const auto faster = view.frontend.point({preview_ui_action::faster});
+				require(faster.has_value(), "Authored speed button has no hit rectangle");
+				click(*faster);
+				require(view.clock.speed == 2, "The authored speed button did not change calendar speed");
+				const auto pause = view.frontend.point({preview_ui_action::calendar});
+				require(pause.has_value(), "Authored date button has no hit rectangle");
+				click(*pause);
+				require(view.clock.running, "The authored date button did not unpause the calendar");
+				click(*pause);
+				require(!view.clock.running, "The authored date button did not pause the calendar");
+				const auto& other = catalog.countries[england];
+				state.map_state.pos = other.position;
+				const auto london = view.screen(other.position.x, other.position.y);
+				click(london);
+				require(view.frontend.playing_country() == france && view.country == france && view.selected == other.capital,
+					"Inspecting foreign land changed the active campaign country");
+				view.draw();
+				const auto campaign_capture = capture.parent_path() / (capture.stem().wstring() + L"-campaign.bmp");
+				view.capture(campaign_capture);
+				SendMessageW(view.hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
+				require(!view.frontend.playing_country() && !view.exit && !view.clock.running, "Campaign return did not restore the lobby");
+				view.clock.set_speed(1);
 				out << "layout=" << view.width << 'x' << view.height << " dpi=" << layout.dpi << " rail=" << view.frontend.width()
 					<< " country=" << historical.tag << " provinces=" << historical.owned
 					<< " development=" << historical.total_development << '\n';
@@ -2416,9 +2483,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			else for(auto const& layout : layouts) verify_layout(layout);
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
+			out << "layouts=" << catalog.interface_layouts.size() << " sprite_definitions=" << catalog.interface_sprites.size()
+				<< " source_diagnostics=" << catalog.interface_diagnostics.size() << '\n';
+			for(auto const& diagnostic : catalog.interface_diagnostics) out << "ui_source_diagnostic=" << diagnostic << '\n';
 			out << "ms_to_ready=" << std::chrono::duration<double, std::milli>(ready - began).count()
 				<< "\nworking_set_bytes=" << memory.WorkingSetSize << "\npeak_working_set_bytes=" << memory.PeakWorkingSetSize
-				<< "\npassed=installed_dds,installed_font,installed_flag,country_list,map_selection,scroll_isolation,click_isolation,calendar,disabled_campaign,framebuffer\n";
+				<< "\npassed=installed_dds,installed_font,installed_flag,country_list,map_selection,scroll_isolation,click_isolation,calendar,nested_layout,authored_clock,campaign_entry,foreign_province_inspection,campaign_return,framebuffer\n";
 			return out ? 0 : 1;
 		}
 		if(parity) {

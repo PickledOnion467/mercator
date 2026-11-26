@@ -1,0 +1,101 @@
+#pragma once
+#include "mercator/eu4/script.hpp"
+
+namespace extension {
+
+inline std::string preview_ui_fold(std::string_view s) {
+	std::string lower(s);
+	for(auto& c : lower) if(c >= 'A' && c <= 'Z') c = char(c + ('a' - 'A'));
+	return lower;
+}
+
+inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document const& script) {
+	preview_ui_document layout;
+	layout.source = script.source;
+	if(script.nodes.empty()) return layout;
+	std::vector<uint32_t> mapped(script.nodes.size());
+	for(uint32_t i = 1; i < script.nodes.size(); ++i) {
+		const auto& node = script.nodes[i];
+		mapped[i] = mapped[node.parent];
+		if(!node.block) continue;
+		preview_widget widget;
+		widget.type = node.key;
+		const auto type = preview_ui_fold(widget.type);
+		if(type == "guitypes") continue;
+		const auto prop = [&](std::string_view key, uint32_t index) -> std::string_view {
+			for(auto child = script.nodes[index].first_child; child; child = script.nodes[child].next_sibling)
+				if(!script.nodes[child].block && preview_ui_fold(script.nodes[child].key) == key) return script.nodes[child].value;
+			return {};
+		};
+		const auto read = [&](std::string_view key) { return prop(key, i); };
+		widget.name = read("name");
+		if(widget.name.empty()) continue;
+		if(type == "windowtype" || type == "containerwindowtype") widget.kind = preview_widget_kind::window;
+		else if(type == "icontype") widget.kind = preview_widget_kind::sprite;
+		else if(type == "guibuttontype" || type == "buttontype" || type == "checkboxtype") widget.kind = preview_widget_kind::button;
+		else if(type == "instanttextboxtype" || type == "textboxtype" || type == "editboxtype") widget.kind = preview_widget_kind::text;
+		else if(type == "listboxtype" || type == "smoothlistboxtype" || type == "overlappingelementsboxtype") widget.kind = preview_widget_kind::list;
+		else if(type == "scrollbartype" || type == "extendedscrollbartype") widget.kind = preview_widget_kind::scrollbar;
+		else widget.kind = preview_widget_kind::unsupported;
+		widget.parent = mapped[node.parent];
+		widget.line = node.line;
+		widget.sprite = read("quadtexturesprite");
+		if(widget.sprite.empty()) widget.sprite = read("spritetype");
+		widget.font = read("font");
+		if(widget.font.empty()) widget.font = read("buttonfont");
+		widget.text = read("text");
+		if(widget.text.empty()) widget.text = read("buttontext");
+		widget.tooltip = read("delayedtooltiptext");
+		if(widget.tooltip.empty()) widget.tooltip = read("tooltiptext");
+		if(widget.tooltip.empty()) widget.tooltip = read("tooltip");
+		const auto number = [](std::string_view value, int fallback) {
+			if(value.empty()) return fallback;
+			int v = 0;
+			const auto result = std::from_chars(value.data(), value.data() + value.size(), v);
+			return result.ec == std::errc{} && result.ptr == value.data() + value.size() && v >= -1'000'000 && v <= 1'000'000 ? v : fallback;
+		};
+		for(auto child = node.first_child; child; child = script.nodes[child].next_sibling) {
+			auto const& block = script.nodes[child];
+			if(!block.block || (block.key != "position" && block.key != "size")) continue;
+			const int x = number(prop("x", child), 0), y = number(prop("y", child), 0);
+			if(block.key == "position") { widget.x = x; widget.y = y; }
+			else { widget.width = x; widget.height = y; }
+		}
+		widget.width = std::max(0, widget.width ? widget.width : number(read("maxwidth"), 0));
+		widget.height = std::max(0, widget.height ? widget.height : number(read("maxheight"), 0));
+		widget.frame = std::max(1, number(read("frame"), 1));
+		const auto scale_text = read("scale");
+		if(!scale_text.empty()) {
+			float s = 1.f;
+			const auto parsed = std::from_chars(scale_text.data(), scale_text.data() + scale_text.size(), s);
+			if(parsed.ec == std::errc{} && parsed.ptr == scale_text.data() + scale_text.size() && s > 0 && s <= 16) widget.scale = s;
+		}
+		const auto anchor = preview_ui_fold(read("orientation"));
+		constexpr std::array anchors{std::pair{"upper_left", ui::orientation::upper_left},
+			std::pair{"upper_right", ui::orientation::upper_right}, std::pair{"lower_left", ui::orientation::lower_left},
+			std::pair{"lower_right", ui::orientation::lower_right}, std::pair{"upper_center", ui::orientation::upper_center},
+			std::pair{"lower_center", ui::orientation::lower_center}, std::pair{"center", ui::orientation::center},
+			std::pair{"centre", ui::orientation::center}, std::pair{"center_middle", ui::orientation::center},
+			std::pair{"center_up", ui::orientation::upper_center}, std::pair{"center_down", ui::orientation::lower_center},
+			std::pair{"bottom_right", ui::orientation::lower_right}};
+		const auto position = std::ranges::find(anchors, anchor, &std::pair<char const*, ui::orientation>::first);
+		if(position != anchors.end()) widget.anchor = position->second;
+		else widget.anchor_known = anchor.empty();
+		const auto alignment = preview_ui_fold(read("format"));
+		if(alignment == "center" || alignment == "centre") widget.alignment = ui::alignment::centered;
+		if(alignment == "right") widget.alignment = ui::alignment::right;
+		const auto clipping = preview_ui_fold(read("clipping"));
+		widget.clip_children = widget.kind == preview_widget_kind::list || clipping == "yes" || clipping == "1";
+		mapped[i] = uint32_t(layout.widgets.size());
+		layout.widgets.push_back(std::move(widget));
+	}
+	for(auto i = uint32_t(layout.widgets.size()); i-- > 1;) {
+		auto& node = layout.widgets[i];
+		node.subtree_end = std::max(node.subtree_end, i + 1);
+		auto& parent = layout.widgets[node.parent];
+		parent.subtree_end = std::max(parent.subtree_end, node.subtree_end);
+	}
+	return layout;
+}
+
+} // namespace extension

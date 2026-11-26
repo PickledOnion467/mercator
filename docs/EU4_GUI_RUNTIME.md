@@ -1,0 +1,32 @@
+# EU4 GUI definition compatibility
+
+The Windows world preview loads ordered Clausewitz GUI and GFX data through the pinned SDK. The widget model stores names, source lines, parent indices, subtree ranges, dimensions, orientation, sprite and font names, text keys, and tooltip keys. Scoped bindings distinguish identical names in different containers. Unsupported named elements remain in the tree so their position and hierarchy are available for future adapters.
+
+Alice's generic GUI supplies the orientation and alignment enums and the reference behavior for edge-relative origins. Its standard window factory and mouse probe use Victoria II localization, global UI definitions, and concrete gameplay classes. The preview shares one widget layout and hit-test path across its independent EU4 bindings. The existing Windows canvas supplies glyph fallbacks and uploads the panel through Alice's OpenGL context.
+
+## Running the campaign preview
+
+    Mercator.exe --eu4-map-ui ASSET_ROOT EU4_ROOT
+
+Choose a historical country, then select Enter campaign preview. The calendar starts paused. The date panel toggles pause, and its plus and minus buttons change speed. Map clicks inspect provinces without changing the campaign country. The country inspector shows the starting snapshot. Map Modes opens the existing diagnostic selector. Escape returns to country selection.
+
+The selected country stays in the imported 11 November 1444 scenario. Calendar advancement has no economy, diplomacy, military, government, or Victoria II simulation tick. The UI displays data available from the historical snapshot.
+
+For directory-based UI overrides, pass one or more layer arguments, in low-to-high priority order.
+
+    Mercator.exe --eu4-map-ui ASSET_ROOT EU4_ROOT --layer DESCRIPTOR PAYLOAD
+
+The pinned SDK resolves replacement directories and overriding copies of the imported GUI and GFX files. The sprite registry follows its file ordering for cross-file names. The earlier instruction to suspend mod testing still applies. DLC pack activation, archive mounting, and native duplicate-symbol semantics remain unverified.
+
+## Current coverage
+
+- The runtime imports frontend, speed controls, topbar, province view, country view, menu bar, and minimap-panel documents. GFX declarations are resolved across the installed interface directories. The lobby date widget and campaign speed controls supply positions, dimensions, artwork and text alignment to the shared renderer. The country list, side panels and overall composition use the Mercator shell.
+- The rendering path supports clipped bounds, left/right/center anchors, display scaling, declaration-order compositing and reverse-order pointer hits. The active buttons support hover, pressed and disabled visuals. Country lists retain bounded scrolling. The source font used by the lobby date also covers the campaign date. General font mappings, localization substitutions, sprite slicing and animation remain open.
+- The campaign province inspector shows the province name, owner and controller when available, classification, terrain, regional membership, culture, religion, development and trade goods. Some fields still use SDK identifiers. The province and country documents are available to bind additional controls. Their full original widget hierarchies, the minimap, and the government, diplomacy, economy and military windows remain open.
+- The regression covers nested parsing, repeated names under separate parents, scaled anchor arithmetic, clipping, cross-sprite loading, both directions of selection, campaign entry and return, clock input, and the active country staying fixed during foreign province inspection. It captures 1920×1080, 2560×1440, 3440×1440 and 1100×590 at several layout DPI settings.
+
+The validated Release build ingested seven GUI documents and 6,619 named sprite definitions without source parse diagnostics. One run reached ready in 2.09 seconds and recorded a 303 MiB peak working set across map import, OpenGL resources and the UI captures. All nine synthetic and vanilla OpenGL tests passed.
+
+## Native comparison
+
+The local comparison pairs the saved native 11 November 1444 lobby capture with an OpenGL render at the same 3440×1440 viewport. Native EU4 places bookmarks and date on the upper left, country details on the upper right, and the entry action at the lower right. Mercator currently groups those actions in its left rail. The two captures use different cameras and countries. An unrelated desktop dialog overlays the center of the saved native frame. The native campaign reference places the clock at the upper right and includes resource indicators and an outliner. Mercator mounts the supported clock controls within its rail, with the native child offsets intact.
