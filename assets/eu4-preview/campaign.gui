@@ -2043,77 +2043,505 @@ guiTypes = {
 				}
 			}
 		}
+		# Outliner on the installed outliner.gui geometry: a top cap, then 18-unit rows packed downwards
+		# (headers on GFX_outliner_header, entries on GFX_outliner_standard), closed by the bottom cap.
+		# Rows hold historical records; EU4's simulated sections (envoys, armies, estates) are not shown.
 		containerWindowType = {
 			name = "outliner"
-			position = { x = -184 y = 101 }
-			size = { x = 182 y = 229 }
+			position = { x = -256 y = 80 }
+			size = { x = 256 y = 420 }
 			orientation = "UPPER_RIGHT"
 			mercator_style = "floating"
-			clipping = "yes"
 			iconType = {
-				name = "original_outliner_top"
-				size = { x = 182 y = 21 }
+				name = "outliner_top_cap"
+				position = { x = 0 y = 9 }
 				spriteType = "GFX_outliner_top"
 			}
-			iconType = {
-				name = "original_outliner_body"
-				position = { x = 0 y = 21 }
-				size = { x = 182 y = 187 }
-				spriteType = "GFX_outliner_standard"
+			guiButtonType = {
+				name = "outliner_options"
+				position = { x = 14 y = 9 }
+				quadTextureSprite = "GFX_button_plus"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Outliner sections: configuration is not available yet."
 			}
-			iconType = {
-				name = "outliner_diplomacy_bar"
-				position = { x = 3 y = 23 }
-				size = { x = 176 y = 18 }
-				spriteType = "GFX_outliner_header"
-			}
-			instantTextBoxType = {
-				name = "outliner_diplomacy"
-				position = { x = 10 y = 23 }
-				size = { x = 157 y = 18 }
-				text = "Diplomacy"
-				mercator_style = "accent"
-			}
-			listBoxType = {
-				name = "outliner_ties"
-				position = { x = 9 y = 42 }
-				size = { x = 165 y = 82 }
-				instantTextBoxType = {
-					name = "outliner_ties_text"
-					size = { x = 160 y = 82 }
-					mercator_binding = "outliner_relations"
-					mercator_style = "body"
+			containerWindowType = {
+				name = "outliner_list"
+				position = { x = 0 y = 33 }
+				size = { x = 256 y = 380 }
+				mercator_flow = "down"
+				containerWindowType = {
+					name = "outliner_diplomacy_header"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_has_relations"
+					iconType = {
+						name = "outliner_diplomacy_header_bar"
+						position = { x = -9 y = -6 }
+						spriteType = "GFX_outliner_header"
+					}
+					instantTextBoxType = {
+						name = "outliner_diplomacy_header_text"
+						position = { x = 28 y = 1 }
+						size = { x = 200 y = 18 }
+						font = "vic_18"
+						text = "Diplomacy"
+						mercator_shadow = "yes"
+					}
 				}
-			}
-			iconType = {
-				name = "outliner_leader_bar"
-				position = { x = 3 y = 128 }
-				size = { x = 176 y = 18 }
-				spriteType = "GFX_outliner_header"
-			}
-			instantTextBoxType = {
-				name = "outliner_leader_header"
-				position = { x = 10 y = 128 }
-				size = { x = 157 y = 18 }
-				text = "Historical leaders"
-				mercator_style = "accent"
-			}
-			listBoxType = {
-				name = "outliner_leader_list"
-				position = { x = 9 y = 146 }
-				size = { x = 165 y = 57 }
-				instantTextBoxType = {
-					name = "outliner_leaders_text"
-					size = { x = 160 y = 55 }
-					mercator_binding = "outliner_leaders"
-					mercator_style = "body"
+				containerWindowType = {
+					name = "outliner_relation_1"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_relation_1_name"
+					iconType = {
+						name = "outliner_relation_1_bg"
+						spriteType = "GFX_outliner_standard"
+						mercator_tooltip = "{outliner_relation_1_kind}: {outliner_relation_1_name} (start-date diplomacy)"
+					}
+					instantTextBoxType = {
+						name = "outliner_relation_1_info"
+						position = { x = 36 y = 0 }
+						size = { x = 90 y = 18 }
+						font = "vic_18"
+						mercator_binding = "outliner_relation_1_kind"
+						mercator_color = "237 207 146"
+					}
+					instantTextBoxType = {
+						name = "outliner_relation_1_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 160 y = 18 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_relation_1_name"
+					}
 				}
-			}
-			iconType = {
-				name = "original_outliner_bottom"
-				position = { x = 0 y = 208 }
-				size = { x = 182 y = 21 }
-				spriteType = "GFX_outliner_bottom"
+				containerWindowType = {
+					name = "outliner_relation_2"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_relation_2_name"
+					iconType = {
+						name = "outliner_relation_2_bg"
+						spriteType = "GFX_outliner_standard"
+						mercator_tooltip = "{outliner_relation_2_kind}: {outliner_relation_2_name} (start-date diplomacy)"
+					}
+					instantTextBoxType = {
+						name = "outliner_relation_2_info"
+						position = { x = 36 y = 0 }
+						size = { x = 90 y = 18 }
+						font = "vic_18"
+						mercator_binding = "outliner_relation_2_kind"
+						mercator_color = "237 207 146"
+					}
+					instantTextBoxType = {
+						name = "outliner_relation_2_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 160 y = 18 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_relation_2_name"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_relation_3"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_relation_3_name"
+					iconType = {
+						name = "outliner_relation_3_bg"
+						spriteType = "GFX_outliner_standard"
+						mercator_tooltip = "{outliner_relation_3_kind}: {outliner_relation_3_name} (start-date diplomacy)"
+					}
+					instantTextBoxType = {
+						name = "outliner_relation_3_info"
+						position = { x = 36 y = 0 }
+						size = { x = 90 y = 18 }
+						font = "vic_18"
+						mercator_binding = "outliner_relation_3_kind"
+						mercator_color = "237 207 146"
+					}
+					instantTextBoxType = {
+						name = "outliner_relation_3_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 160 y = 18 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_relation_3_name"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_relation_4"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_relation_4_name"
+					iconType = {
+						name = "outliner_relation_4_bg"
+						spriteType = "GFX_outliner_standard"
+						mercator_tooltip = "{outliner_relation_4_kind}: {outliner_relation_4_name} (start-date diplomacy)"
+					}
+					instantTextBoxType = {
+						name = "outliner_relation_4_info"
+						position = { x = 36 y = 0 }
+						size = { x = 90 y = 18 }
+						font = "vic_18"
+						mercator_binding = "outliner_relation_4_kind"
+						mercator_color = "237 207 146"
+					}
+					instantTextBoxType = {
+						name = "outliner_relation_4_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 160 y = 18 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_relation_4_name"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_relation_5"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_relation_5_name"
+					iconType = {
+						name = "outliner_relation_5_bg"
+						spriteType = "GFX_outliner_standard"
+						mercator_tooltip = "{outliner_relation_5_kind}: {outliner_relation_5_name} (start-date diplomacy)"
+					}
+					instantTextBoxType = {
+						name = "outliner_relation_5_info"
+						position = { x = 36 y = 0 }
+						size = { x = 90 y = 18 }
+						font = "vic_18"
+						mercator_binding = "outliner_relation_5_kind"
+						mercator_color = "237 207 146"
+					}
+					instantTextBoxType = {
+						name = "outliner_relation_5_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 160 y = 18 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_relation_5_name"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_relation_6"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_relation_6_name"
+					iconType = {
+						name = "outliner_relation_6_bg"
+						spriteType = "GFX_outliner_standard"
+						mercator_tooltip = "{outliner_relation_6_kind}: {outliner_relation_6_name} (start-date diplomacy)"
+					}
+					instantTextBoxType = {
+						name = "outliner_relation_6_info"
+						position = { x = 36 y = 0 }
+						size = { x = 90 y = 18 }
+						font = "vic_18"
+						mercator_binding = "outliner_relation_6_kind"
+						mercator_color = "237 207 146"
+					}
+					instantTextBoxType = {
+						name = "outliner_relation_6_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 160 y = 18 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_relation_6_name"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_relation_7"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_relation_7_name"
+					iconType = {
+						name = "outliner_relation_7_bg"
+						spriteType = "GFX_outliner_standard"
+						mercator_tooltip = "{outliner_relation_7_kind}: {outliner_relation_7_name} (start-date diplomacy)"
+					}
+					instantTextBoxType = {
+						name = "outliner_relation_7_info"
+						position = { x = 36 y = 0 }
+						size = { x = 90 y = 18 }
+						font = "vic_18"
+						mercator_binding = "outliner_relation_7_kind"
+						mercator_color = "237 207 146"
+					}
+					instantTextBoxType = {
+						name = "outliner_relation_7_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 160 y = 18 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_relation_7_name"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_relation_8"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_relation_8_name"
+					iconType = {
+						name = "outliner_relation_8_bg"
+						spriteType = "GFX_outliner_standard"
+						mercator_tooltip = "{outliner_relation_8_kind}: {outliner_relation_8_name} (start-date diplomacy)"
+					}
+					instantTextBoxType = {
+						name = "outliner_relation_8_info"
+						position = { x = 36 y = 0 }
+						size = { x = 90 y = 18 }
+						font = "vic_18"
+						mercator_binding = "outliner_relation_8_kind"
+						mercator_color = "237 207 146"
+					}
+					instantTextBoxType = {
+						name = "outliner_relation_8_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 160 y = 18 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_relation_8_name"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_relations_more_row"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_relations_more"
+					iconType = {
+						name = "outliner_relations_more_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_relations_more_text"
+						position = { x = 36 y = 0 }
+						size = { x = 200 y = 18 }
+						font = "vic_18"
+						mercator_binding = "outliner_relations_more"
+						mercator_color = "150 140 120"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_leader_header"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_has_leaders"
+					iconType = {
+						name = "outliner_leader_header_bar"
+						position = { x = -9 y = -6 }
+						spriteType = "GFX_outliner_header"
+					}
+					instantTextBoxType = {
+						name = "outliner_leader_header_text"
+						position = { x = 28 y = 1 }
+						size = { x = 200 y = 18 }
+						font = "vic_18"
+						text = "Leaders"
+						mercator_shadow = "yes"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_leader_1"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_leader_1_name"
+					iconType = {
+						name = "outliner_leader_1_bg"
+						spriteType = "GFX_outliner_standard"
+						mercator_tooltip = "{outliner_leader_1_kind}: {outliner_leader_1_name} (historical leader)"
+					}
+					instantTextBoxType = {
+						name = "outliner_leader_1_info"
+						position = { x = 36 y = 0 }
+						size = { x = 90 y = 18 }
+						font = "vic_18"
+						mercator_binding = "outliner_leader_1_kind"
+						mercator_color = "237 207 146"
+					}
+					instantTextBoxType = {
+						name = "outliner_leader_1_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 160 y = 18 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_leader_1_name"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_leader_2"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_leader_2_name"
+					iconType = {
+						name = "outliner_leader_2_bg"
+						spriteType = "GFX_outliner_standard"
+						mercator_tooltip = "{outliner_leader_2_kind}: {outliner_leader_2_name} (historical leader)"
+					}
+					instantTextBoxType = {
+						name = "outliner_leader_2_info"
+						position = { x = 36 y = 0 }
+						size = { x = 90 y = 18 }
+						font = "vic_18"
+						mercator_binding = "outliner_leader_2_kind"
+						mercator_color = "237 207 146"
+					}
+					instantTextBoxType = {
+						name = "outliner_leader_2_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 160 y = 18 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_leader_2_name"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_leader_3"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_leader_3_name"
+					iconType = {
+						name = "outliner_leader_3_bg"
+						spriteType = "GFX_outliner_standard"
+						mercator_tooltip = "{outliner_leader_3_kind}: {outliner_leader_3_name} (historical leader)"
+					}
+					instantTextBoxType = {
+						name = "outliner_leader_3_info"
+						position = { x = 36 y = 0 }
+						size = { x = 90 y = 18 }
+						font = "vic_18"
+						mercator_binding = "outliner_leader_3_kind"
+						mercator_color = "237 207 146"
+					}
+					instantTextBoxType = {
+						name = "outliner_leader_3_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 160 y = 18 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_leader_3_name"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_leader_4"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_leader_4_name"
+					iconType = {
+						name = "outliner_leader_4_bg"
+						spriteType = "GFX_outliner_standard"
+						mercator_tooltip = "{outliner_leader_4_kind}: {outliner_leader_4_name} (historical leader)"
+					}
+					instantTextBoxType = {
+						name = "outliner_leader_4_info"
+						position = { x = 36 y = 0 }
+						size = { x = 90 y = 18 }
+						font = "vic_18"
+						mercator_binding = "outliner_leader_4_kind"
+						mercator_color = "237 207 146"
+					}
+					instantTextBoxType = {
+						name = "outliner_leader_4_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 160 y = 18 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_leader_4_name"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_leader_5"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_leader_5_name"
+					iconType = {
+						name = "outliner_leader_5_bg"
+						spriteType = "GFX_outliner_standard"
+						mercator_tooltip = "{outliner_leader_5_kind}: {outliner_leader_5_name} (historical leader)"
+					}
+					instantTextBoxType = {
+						name = "outliner_leader_5_info"
+						position = { x = 36 y = 0 }
+						size = { x = 90 y = 18 }
+						font = "vic_18"
+						mercator_binding = "outliner_leader_5_kind"
+						mercator_color = "237 207 146"
+					}
+					instantTextBoxType = {
+						name = "outliner_leader_5_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 160 y = 18 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_leader_5_name"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_leader_6"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_leader_6_name"
+					iconType = {
+						name = "outliner_leader_6_bg"
+						spriteType = "GFX_outliner_standard"
+						mercator_tooltip = "{outliner_leader_6_kind}: {outliner_leader_6_name} (historical leader)"
+					}
+					instantTextBoxType = {
+						name = "outliner_leader_6_info"
+						position = { x = 36 y = 0 }
+						size = { x = 90 y = 18 }
+						font = "vic_18"
+						mercator_binding = "outliner_leader_6_kind"
+						mercator_color = "237 207 146"
+					}
+					instantTextBoxType = {
+						name = "outliner_leader_6_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 160 y = 18 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_leader_6_name"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_leader_7"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_leader_7_name"
+					iconType = {
+						name = "outliner_leader_7_bg"
+						spriteType = "GFX_outliner_standard"
+						mercator_tooltip = "{outliner_leader_7_kind}: {outliner_leader_7_name} (historical leader)"
+					}
+					instantTextBoxType = {
+						name = "outliner_leader_7_info"
+						position = { x = 36 y = 0 }
+						size = { x = 90 y = 18 }
+						font = "vic_18"
+						mercator_binding = "outliner_leader_7_kind"
+						mercator_color = "237 207 146"
+					}
+					instantTextBoxType = {
+						name = "outliner_leader_7_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 160 y = 18 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_leader_7_name"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_leader_8"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_leader_8_name"
+					iconType = {
+						name = "outliner_leader_8_bg"
+						spriteType = "GFX_outliner_standard"
+						mercator_tooltip = "{outliner_leader_8_kind}: {outliner_leader_8_name} (historical leader)"
+					}
+					instantTextBoxType = {
+						name = "outliner_leader_8_info"
+						position = { x = 36 y = 0 }
+						size = { x = 90 y = 18 }
+						font = "vic_18"
+						mercator_binding = "outliner_leader_8_kind"
+						mercator_color = "237 207 146"
+					}
+					instantTextBoxType = {
+						name = "outliner_leader_8_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 160 y = 18 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_leader_8_name"
+					}
+				}
+				iconType = {
+					name = "outliner_bottom_cap"
+					spriteType = "GFX_outliner_bottom"
+				}
 			}
 		}
 	}

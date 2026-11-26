@@ -36,3 +36,20 @@ Reference: an off-screen capture of the running EU4 campaign (England, 11 Novemb
 
 Tooltips and hover states (EU4 reads the real cursor; no input was sent), the great-power and reform
 button art states, and the pause banner's exact position.
+
+## Outliner and clock
+
+Compared in `build-engine/ui-review/eu4-vs-mercator-topright.png` and `eu4-vs-mercator-clock.png`.
+
+| Element | EU4 resource | Mercator | Data | Status |
+|---|---|---|---|---|
+| Outliner caps and rows | `outliner.gui`: `GFX_outliner_top`, `GFX_outliner_standard` (18-unit rows), `GFX_outliner_header`, `GFX_outliner_bottom` | `outliner` with a downward flow list | | Graphical, Verified (row grid and header positions) |
+| Diplomacy rows | (EU4 lists envoys and merchants) | kind in the info column, country in the entry column | start-date relations | Historical |
+| Leader rows | | kind and name | dated leader history | Historical |
+| Diplomats, merchants, armies, navies, estates sections | `outliner_*_entry` | none | EU4 creates armies at game start; no `history/units` exists | Simulation |
+| Outliner options | `GFX_button_plus` | dimmed | | Not implemented |
+| Clock frame, date, speed controls | `speed_controls` layout | authored clock on a transparent surface | calendar | Verified |
+| Clock second row (rank, score) | | Mercator's run state and speed | | Mercator-specific |
+| Music, ledger, score buttons | | none | | Not implemented |
+
+`mercator_flow = "down"` packs rows vertically so empty rows take no room.

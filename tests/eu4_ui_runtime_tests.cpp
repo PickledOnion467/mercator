@@ -223,6 +223,21 @@ int main(int argc, char** argv) {
 			expect(placed[a - host].bounds.left == 0 && placed[c - host].bounds.left == 22 && !placed[b - host].visible,
 				"Left flow did not skip the hidden child");
 			expect(placed[dd - host].bounds.left == 75, "Right flow did not pack from the right edge");
+			const auto column = parse_preview_ui(mercator::eu4::script::parse(
+				"guiTypes = { windowType = { name = list size = { x = 100 y = 100 } mercator_flow = down "
+				"iconType = { name = r1 size = { x = 100 y = 18 } } iconType = { name = r2 size = { x = 100 y = 18 } } "
+				"iconType = { name = r3 size = { x = 100 y = 18 } } } }", "column-ui"));
+			const auto list = column.find(0, "list"), r1 = column.find(list, "r1"), r2 = column.find(list, "r2"),
+				r3 = column.find(list, "r3");
+			std::vector<ui::layout_item> rows;
+			const ui::layout_rect area{0, 0, 100, 100};
+			ui::layout_subtree(std::span<const preview_widget>(column.widgets), list, ui::layout_item{area, area}, 1.f, rows,
+				[&](size_t i, ui::layout_item) {
+					auto const& w = column.widgets[i];
+					return ui::widget_metrics{w.width, w.height, 0, i != r2};
+				});
+			expect(column.widgets[list].flow == 3 && rows[r1 - list].bounds.top == 0 && rows[r3 - list].bounds.top == 18,
+				"Downward flow did not stack visible rows");
 			const auto shields = parse_preview_ui(mercator::eu4::script::parse(
 				"guiTypes = { windowType = { name = bar iconType = { name = age spriteType = GFX_icon_age_s "
 				"mercator_frame_binding = current_age_index } iconType = { name = shield mercator_style = masked_shield "

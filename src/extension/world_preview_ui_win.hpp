@@ -134,6 +134,7 @@ class preview_world_interface {
 	};
 
 	GLuint program = 0, vao = 0, texture = 0, navigation_texture = 0, marker_texture = 0, clock_texture = 0;
+	bool clock_transparent = false;
 	GLint panel_extent = -1, panel_alpha = -1;
 	int panel_width = 0, panel_height = 0, window_width = 0;
 	int uploaded_width = 0, uploaded_height = 0;
@@ -487,10 +488,13 @@ class preview_world_interface {
 
 	void paint_clock(std::wstring_view date, bool running, unsigned speed) {
 		const auto bounds = logical_rect(clock_bounds);
-		canvas out(bounds.width(), bounds.height());
+		// In the campaign the installed clock frame keeps its alpha over the map; elsewhere it sits on a panel.
+		clock_transparent = campaign_country != 0 && has_authored_clock();
+		canvas out(bounds.width(), bounds.height(), clock_transparent);
 		if(!out.dc || !out.bitmap || !out.previous || !out.pixels) throw std::runtime_error("Cannot allocate campaign clock surface");
 		const RECT surface{0, 0, out.width, out.height};
-		paint_backdrop(out, artwork("GFX_status_message_window_bg"), surface, surface, RGB(37, 31, 26), float(layout_dpi) / 96.f);
+		if(!clock_transparent)
+			paint_backdrop(out, artwork("GFX_status_message_window_bg"), surface, surface, RGB(37, 31, 26), float(layout_dpi) / 96.f);
 		const auto font = CreateFontW(-scale(14), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
 			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Georgia");
 		const auto previous = font ? SelectObject(out.dc, font) : nullptr;
@@ -542,7 +546,14 @@ class preview_world_interface {
 		}
 		const auto status = (running ? L"Running" : L"Paused") + std::wstring(L" · Speed ") + std::to_wstring(speed) +
 			(speed == maximum_speed ? L" (max)" : L"");
-		text(status, {scale(14), date_height, out.width - scale(12), out.height - scale(9)}, muted, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+		if(clock_transparent) {
+			// Inside the installed frame's second row, where the game shows its own status line.
+			const auto unit = std::min(float(layout_dpi) / 96.f, float(out.width) / 254.f);
+			const auto at = [&](float v) { return long(std::lround(v * unit)); };
+			text(status, {at(44), at(43), at(168), at(66)}, muted, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+		} else {
+			text(status, {scale(14), date_height, out.width - scale(12), out.height - scale(9)}, muted, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+		}
 		if(previous) SelectObject(out.dc, previous);
 		if(font) DeleteObject(font);
 		GdiFlush();
@@ -847,6 +858,33 @@ class preview_world_interface {
 		};
 		const auto relations = join_rows(realm.relations);
 		const auto leaders = join_rows(realm.leaders);
+		// Outliner rows: "Kind · Name" records split into the installed outliner's info and entry columns.
+		constexpr size_t outliner_rows = 8;
+		static constexpr std::array<std::string_view, outliner_rows> relation_kind_keys{"outliner_relation_1_kind",
+			"outliner_relation_2_kind", "outliner_relation_3_kind", "outliner_relation_4_kind", "outliner_relation_5_kind",
+			"outliner_relation_6_kind", "outliner_relation_7_kind", "outliner_relation_8_kind"};
+		static constexpr std::array<std::string_view, outliner_rows> relation_name_keys{"outliner_relation_1_name",
+			"outliner_relation_2_name", "outliner_relation_3_name", "outliner_relation_4_name", "outliner_relation_5_name",
+			"outliner_relation_6_name", "outliner_relation_7_name", "outliner_relation_8_name"};
+		static constexpr std::array<std::string_view, outliner_rows> leader_kind_keys{"outliner_leader_1_kind",
+			"outliner_leader_2_kind", "outliner_leader_3_kind", "outliner_leader_4_kind", "outliner_leader_5_kind",
+			"outliner_leader_6_kind", "outliner_leader_7_kind", "outliner_leader_8_kind"};
+		static constexpr std::array<std::string_view, outliner_rows> leader_name_keys{"outliner_leader_1_name",
+			"outliner_leader_2_name", "outliner_leader_3_name", "outliner_leader_4_name", "outliner_leader_5_name",
+			"outliner_leader_6_name", "outliner_leader_7_name", "outliner_leader_8_name"};
+		std::array<std::wstring, outliner_rows> relation_kinds, relation_names, leader_kinds, leader_names;
+		const auto split_rows = [](auto const& rows, auto& kinds, auto& names) {
+			for(size_t i = 0; i < kinds.size() && i < rows.size(); ++i) {
+				std::wstring_view row = rows[i];
+				const auto at = row.find(L" · ");
+				kinds[i] = at == row.npos ? std::wstring{} : std::wstring(row.substr(0, at));
+				names[i] = std::wstring(at == row.npos ? row : row.substr(at + 3));
+			}
+		};
+		split_rows(realm.relations, relation_kinds, relation_names);
+		split_rows(realm.leaders, leader_kinds, leader_names);
+		const std::wstring relations_more = realm.relations.size() > outliner_rows ?
+			L"+" + std::to_wstring(realm.relations.size() - outliner_rows) + L" more" : std::wstring{};
 		const std::array realm_development{std::to_wstring(realm.development[0]), std::to_wstring(realm.development[1]),
 			std::to_wstring(realm.development[2])};
 		std::wstring fallback_name;
@@ -1077,6 +1115,15 @@ class preview_world_interface {
 			std::pair<std::string_view, std::wstring_view>{"inspector_history", history},
 			std::pair<std::string_view, std::wstring_view>{"inspector_toggle", management ? L"Return to inspector" : province_panel ? L"Country information" : L"Province information"},
 			std::pair<std::string_view, std::wstring_view>{"terrain_toggle", terrain ? L"Political map" : L"Terrain map"}};
+		for(size_t i = 0; i < outliner_rows; ++i) {
+			values.emplace_back(relation_kind_keys[i], relation_kinds[i]);
+			values.emplace_back(relation_name_keys[i], relation_names[i]);
+			values.emplace_back(leader_kind_keys[i], leader_kinds[i]);
+			values.emplace_back(leader_name_keys[i], leader_names[i]);
+		}
+		values.emplace_back("outliner_relations_more", relations_more);
+		values.emplace_back("outliner_has_relations", realm.relations.empty() ? L"" : L"yes");
+		values.emplace_back("outliner_has_leaders", realm.leaders.empty() ? L"" : L"yes");
 		for(size_t i = 0; i < grid_slots; ++i) {
 			values.emplace_back(slot_sprite_keys[i], slot_sprites[i]);
 			values.emplace_back(slot_name_keys[i], slot_names[i]);
@@ -1827,7 +1874,16 @@ void main() {
 				clock_bounds.right - clock_bounds.left, clock_bounds.bottom - clock_bounds.top);
 			glUniform2f(panel_extent, 1.f, 1.f);
 			glBindTexture(GL_TEXTURE_2D, clock_texture);
+			if(clock_transparent) {
+				glUniform1i(panel_alpha, 1);
+				glEnable(GL_BLEND);
+				glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+			}
 			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+			if(clock_transparent) {
+				glDisable(GL_BLEND);
+				glUniform1i(panel_alpha, 0);
+			}
 			glViewport(0, 0, width, height);
 		}
 		if(campaign_country && navigation_scale >= .5f) {

@@ -32,7 +32,7 @@ struct preview_widget {
 	std::optional<uint32_t> fill;        // mercator_fill: "R G B [A]" panel fill, 0x00BBGGRR
 	uint8_t fill_alpha = 255;            //   its opacity; translucent fills keep the map visible beneath
 	int min_viewport_x = 0, min_viewport_y = 0; // mercator_min_viewport: hidden on smaller viewports (layout units)
-	int flow = 0, flow_spacing = 0;      // mercator_flow: "left"/"right" packs visible children; mercator_flow_spacing
+	int flow = 0, flow_spacing = 0;      // mercator_flow: "left"/"right"/"down" packs visible children; mercator_flow_spacing
 	ui::orientation anchor = ui::orientation::upper_left;
 	ui::alignment alignment = ui::alignment::left;
 	preview_widget_kind kind{};
