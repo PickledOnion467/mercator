@@ -103,6 +103,9 @@ struct preview_catalog {
 	std::filesystem::path root, development_sprite, ui_date_font;
 	std::function<std::filesystem::path(std::filesystem::path const&)> asset;
 	preview_sprite government_sprite, ui_campaign_button;
+	// The age in effect at the scenario date (common/ages `start`), localized, and its 1-based order.
+	std::wstring current_age;
+	unsigned current_age_index = 0;
 	std::unordered_map<std::string, preview_ui_document> interface_layouts;
 	std::unordered_map<std::string, preview_sprite> interface_sprites;
 	std::vector<std::string> interface_diagnostics;

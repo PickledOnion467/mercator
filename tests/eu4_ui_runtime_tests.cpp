@@ -223,6 +223,20 @@ int main(int argc, char** argv) {
 			expect(placed[a - host].bounds.left == 0 && placed[c - host].bounds.left == 22 && !placed[b - host].visible,
 				"Left flow did not skip the hidden child");
 			expect(placed[dd - host].bounds.left == 75, "Right flow did not pack from the right edge");
+			const auto shields = parse_preview_ui(mercator::eu4::script::parse(
+				"guiTypes = { windowType = { name = bar iconType = { name = age spriteType = GFX_icon_age_s "
+				"mercator_frame_binding = current_age_index } iconType = { name = shield mercator_style = masked_shield "
+				"mercator_shield_mask = \"gfx/interface/shield_fancy_mask.tga\" "
+				"mercator_shield_overlay = \"gfx/interface/shield_fancy_overlay.dds\" } } }", "topbar-ui"));
+			const auto bar = shields.find(0, "bar");
+			const auto& age = shields.widgets[shields.find(bar, "age")];
+			const auto& shield = shields.widgets[shields.find(bar, "shield")];
+			expect(age.frame_binding == "current_age_index" && shield.style == "masked_shield" &&
+				shield.shield_mask == "gfx/interface/shield_fancy_mask.tga" &&
+				shield.shield_overlay == "gfx/interface/shield_fancy_overlay.dds", "Frame binding or masked shield not parsed");
+			expect(preview_current_age({{"discovery", 1400}, {"reformation", 1530}, {"absolutism", 1620}}, 1444) == 1 &&
+				preview_current_age({{"discovery", 1400}, {"reformation", 1530}}, 1530) == 2 &&
+				preview_current_age({{"discovery", 1400}}, 1300) == 0, "Current age chose the wrong age for the year");
 		}
 		const auto bound = ui::expand_bindings(std::wstring_view(L"Religion: {religion} {missing} {"),
 			[](std::wstring_view key) -> std::optional<std::wstring_view> {

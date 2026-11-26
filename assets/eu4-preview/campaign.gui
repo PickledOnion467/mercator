@@ -3,110 +3,361 @@ guiTypes = {
 	windowType = {
 		name = "mercator_campaign"
 		mercator_style = "dock"
+		# Top bar on the installed topbar.gui geometry at native scale. Indicators the scenario does not
+		# record (treasury, manpower, stability, monarch power, envoys...) show "-" and explain themselves;
+		# the shield, country name and current age are bound to data.
 		containerWindowType = {
 			name = "realm_hud"
-			size = { x = 552 y = 50 }
+			size = { x = 927 y = 160 }
 			mercator_style = "floating"
-			clipping = "yes"
+			mercator_fit = "yes"
+			mercator_fit_margin = { x = 270 y = 0 }
 			iconType = {
-				name = "original_topbar"
-				size = { x = 552 y = 95 }
+				name = "topbar_background"
 				spriteType = "GFX_topbar_bg"
 			}
 			iconType = {
-				name = "original_banner"
-				position = { x = 62 y = 23 }
-				size = { x = 478 y = 31 }
+				name = "topbar_envoy_background"
+				position = { x = 676 y = 20 }
+				spriteType = "GFX_brown_bg"
+			}
+			iconType = {
+				name = "topbar_banner"
+				position = { x = 70 y = 40 }
 				spriteType = "GFX_topbar_banner"
-			}
-			instantTextBoxType = {
-				name = "player_country"
-				position = { x = 84 y = 26 }
-				size = { x = 201 y = 19 }
-				mercator_binding = "player_name"
-			}
-			instantTextBoxType = {
-				name = "snapshot_legend"
-				position = { x = 326 y = 25 }
-				size = { x = 170 y = 20 }
-				text = "Realm development"
-				mercator_style = "accent"
-				format = "right"
-			}
-			iconType = {
-				name = "realm_tax_icon"
-				position = { x = 87 y = 2 }
-				size = { x = 16 y = 16 }
-				spriteType = "GFX_icon_tax_base"
-			}
-			instantTextBoxType = {
-				name = "realm_tax_value"
-				position = { x = 106 y = 0 }
-				size = { x = 52 y = 19 }
-				mercator_binding = "realm_tax"
-			}
-			iconType = {
-				name = "realm_production_icon"
-				position = { x = 166 y = 2 }
-				size = { x = 16 y = 16 }
-				spriteType = "GFX_production_icon"
-			}
-			instantTextBoxType = {
-				name = "realm_production_value"
-				position = { x = 185 y = 0 }
-				size = { x = 52 y = 19 }
-				mercator_binding = "realm_production"
-			}
-			iconType = {
-				name = "realm_manpower_icon"
-				position = { x = 245 y = 2 }
-				size = { x = 16 y = 16 }
-				spriteType = "GFX_text_icon_manpower"
-			}
-			instantTextBoxType = {
-				name = "realm_manpower_value"
-				position = { x = 264 y = 0 }
-				size = { x = 52 y = 19 }
-				mercator_binding = "realm_manpower"
-			}
-		}
-		containerWindowType = {
-			name = "realm_heraldry"
-			size = { x = 85 y = 86 }
-			mercator_style = "floating"
-			clipping = "yes"
-			iconType = {
-				name = "original_topbar_left"
-				size = { x = 552 y = 95 }
-				spriteType = "GFX_topbar_bg"
-			}
-			iconType = {
-				name = "original_ornate_frame"
-				size = { x = 87 y = 89 }
-				spriteType = "GFX_topbar_big_frame"
 			}
 			iconType = {
 				name = "player_shield"
-				position = { x = 14 y = 13 }
-				size = { x = 59 y = 60 }
+				position = { x = -5 y = 2 }
+				size = { x = 152 y = 152 }
 				mercator_binding = "player_flag"
-				mercator_style = "shield"
+				mercator_style = "masked_shield"
+				mercator_shield_mask = "gfx/interface/shield_fancy_mask.tga"
+				mercator_shield_overlay = "gfx/interface/shield_fancy_overlay.dds"
+				mercator_tooltip = "{player_name}\nRealm development: tax {realm_tax}, production {realm_production}, manpower {realm_manpower}"
+			}
+			instantTextBoxType = {
+				name = "player_country"
+				position = { x = 151 y = 50 }
+				size = { x = 330 y = 26 }
+				font = "vic_22"
+				mercator_binding = "player_name"
+				mercator_shadow = "yes"
+			}
+			iconType = {
+				name = "treasury_icon"
+				position = { x = 146 y = 10 }
+				spriteType = "GFX_icon_gold_strip"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Treasury: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			instantTextBoxType = {
+				name = "treasury_value"
+				position = { x = 178 y = 13 }
+				size = { x = 44 y = 20 }
+				font = "vic_18"
+				format = "center"
+				text = "-"
+				mercator_color = "150 140 120"
+				mercator_tooltip = "Treasury: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			iconType = {
+				name = "manpower_icon"
+				position = { x = 228 y = 11 }
+				spriteType = "GFX_icon_manpower"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Manpower: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			instantTextBoxType = {
+				name = "manpower_value"
+				position = { x = 261 y = 13 }
+				size = { x = 44 y = 20 }
+				font = "vic_18"
+				format = "center"
+				text = "-"
+				mercator_color = "150 140 120"
+				mercator_tooltip = "Manpower: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			iconType = {
+				name = "sailors_icon"
+				position = { x = 311 y = 14 }
+				spriteType = "GFX_icon_sailors"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Sailors: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			instantTextBoxType = {
+				name = "sailors_value"
+				position = { x = 343 y = 13 }
+				size = { x = 44 y = 20 }
+				font = "vic_18"
+				format = "center"
+				text = "-"
+				mercator_color = "150 140 120"
+				mercator_tooltip = "Sailors: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			iconType = {
+				name = "stability_icon"
+				position = { x = 394 y = 10 }
+				spriteType = "GFX_icon_stability"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Stability: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			instantTextBoxType = {
+				name = "stability_value"
+				position = { x = 415 y = 13 }
+				size = { x = 44 y = 20 }
+				font = "vic_18"
+				format = "center"
+				text = "-"
+				mercator_color = "150 140 120"
+				mercator_tooltip = "Stability: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			iconType = {
+				name = "corruption_icon"
+				position = { x = 458 y = 11 }
+				spriteType = "GFX_icon_corruption_small"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Corruption: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			instantTextBoxType = {
+				name = "corruption_value"
+				position = { x = 456 y = 13 }
+				size = { x = 44 y = 20 }
+				font = "vic_18"
+				format = "center"
+				text = "-"
+				mercator_color = "150 140 120"
+				mercator_tooltip = "Corruption: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			iconType = {
+				name = "prestige_icon"
+				position = { x = 524 y = 10 }
+				spriteType = "GFX_icon_prestige"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Prestige: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			instantTextBoxType = {
+				name = "prestige_value"
+				position = { x = 519 y = 13 }
+				size = { x = 44 y = 20 }
+				font = "vic_18"
+				format = "center"
+				text = "-"
+				mercator_color = "150 140 120"
+				mercator_tooltip = "Prestige: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			iconType = {
+				name = "legitimacy_icon"
+				position = { x = 590 y = 10 }
+				spriteType = "GFX_icon_legitimacy"
+				frame = 1
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Legitimacy: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			instantTextBoxType = {
+				name = "legitimacy_value"
+				position = { x = 611 y = 13 }
+				size = { x = 44 y = 20 }
+				font = "vic_18"
+				format = "center"
+				text = "-"
+				mercator_color = "150 140 120"
+				mercator_tooltip = "Legitimacy: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			iconType = {
+				name = "power_projection_icon"
+				position = { x = 666 y = 10 }
+				spriteType = "GFX_icon_powerprojection"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Power Projection: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			instantTextBoxType = {
+				name = "power_projection_value"
+				position = { x = 683 y = 13 }
+				size = { x = 44 y = 20 }
+				font = "vic_18"
+				format = "center"
+				text = "-"
+				mercator_color = "150 140 120"
+				mercator_tooltip = "Power Projection: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			iconType = {
+				name = "adm_icon"
+				position = { x = 498 y = 49 }
+				spriteType = "GFX_icon_powers_administrative"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Administrative power: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			instantTextBoxType = {
+				name = "adm_value"
+				position = { x = 513 y = 52 }
+				size = { x = 36 y = 20 }
+				font = "vic_18"
+				format = "center"
+				text = "-"
+				mercator_color = "150 140 120"
+				mercator_tooltip = "Administrative power: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			iconType = {
+				name = "dip_icon"
+				position = { x = 558 y = 49 }
+				spriteType = "GFX_icon_powers_diplomatic"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Diplomatic power: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			instantTextBoxType = {
+				name = "dip_value"
+				position = { x = 573 y = 52 }
+				size = { x = 36 y = 20 }
+				font = "vic_18"
+				format = "center"
+				text = "-"
+				mercator_color = "150 140 120"
+				mercator_tooltip = "Diplomatic power: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			iconType = {
+				name = "mil_icon"
+				position = { x = 616 y = 49 }
+				spriteType = "GFX_icon_powers_military"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Military power: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			instantTextBoxType = {
+				name = "mil_value"
+				position = { x = 631 y = 52 }
+				size = { x = 36 y = 20 }
+				font = "vic_18"
+				format = "center"
+				text = "-"
+				mercator_color = "150 140 120"
+				mercator_tooltip = "Military power: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			iconType = {
+				name = "envoy_values_background"
+				position = { x = 731 y = 30 }
+				spriteType = "GFX_topbar_portrait_value_bg"
+			}
+			iconType = {
+				name = "merchants_icon"
+				position = { x = 739 y = 9 }
+				spriteType = "GFX_icon_merchant"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Merchants: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			instantTextBoxType = {
+				name = "merchants_value"
+				position = { x = 732 y = 32 }
+				size = { x = 41 y = 18 }
+				font = "vic_18"
+				format = "center"
+				text = "-"
+				mercator_color = "150 140 120"
+				mercator_tooltip = "Merchants: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			iconType = {
+				name = "colonists_icon"
+				position = { x = 780 y = 9 }
+				spriteType = "GFX_icon_settler"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Colonists: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			instantTextBoxType = {
+				name = "colonists_value"
+				position = { x = 773 y = 32 }
+				size = { x = 41 y = 18 }
+				font = "vic_18"
+				format = "center"
+				text = "-"
+				mercator_color = "150 140 120"
+				mercator_tooltip = "Colonists: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			iconType = {
+				name = "diplomats_icon"
+				position = { x = 821 y = 9 }
+				spriteType = "GFX_icon_diplomat"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Diplomats: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			instantTextBoxType = {
+				name = "diplomats_value"
+				position = { x = 814 y = 32 }
+				size = { x = 41 y = 18 }
+				font = "vic_18"
+				format = "center"
+				text = "-"
+				mercator_color = "150 140 120"
+				mercator_tooltip = "Diplomats: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			iconType = {
+				name = "missionaries_icon"
+				position = { x = 862 y = 9 }
+				spriteType = "GFX_icon_missionary"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Missionaries: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			instantTextBoxType = {
+				name = "missionaries_value"
+				position = { x = 855 y = 32 }
+				size = { x = 41 y = 18 }
+				font = "vic_18"
+				format = "center"
+				text = "-"
+				mercator_color = "150 140 120"
+				mercator_tooltip = "Missionaries: not simulated: it needs the running economy, which Mercator does not model yet."
+			}
+			iconType = {
+				name = "age_frame"
+				position = { x = 690 y = 30 }
+				spriteType = "GFX_age_frame_addon"
+				mercator_frame_binding = "current_age_index"
+				mercator_when = "current_age_index"
+			}
+			iconType = {
+				name = "age_button"
+				position = { x = 722 y = 32 }
+				spriteType = "GFX_age_button"
+				mercator_when = "current_age_index"
+				mercator_tooltip = "{current_age}: the age in effect at the scenario date (common/ages). Age abilities and objectives are not simulated."
+			}
+			iconType = {
+				name = "age_icon"
+				position = { x = 705 y = 47 }
+				spriteType = "GFX_icon_age_s"
+				mercator_frame_binding = "current_age_index"
+				mercator_when = "current_age_index"
+				mercator_tooltip = "{current_age}"
+			}
+			instantTextBoxType = {
+				name = "age_title"
+				position = { x = 740 y = 52 }
+				size = { x = 170 y = 22 }
+				font = "vic_18"
+				mercator_binding = "current_age"
+				mercator_when = "current_age"
 			}
 			guiButtonType = {
 				name = "exit_campaign"
-				position = { x = 1 y = 65 }
-				size = { x = 24 y = 21 }
+				position = { x = 8 y = 111 }
+				quadTextureSprite = "GFX_closebutton"
 				mercator_action = "back"
-				buttonText = "×"
-				mercator_style = "button"
-				mercator_backdrop = "GFX_event_button_547"
-				format = "center"
 				mercator_tooltip = "Return to country selection."
+			}
+			iconType = {
+				name = "government_reforms_base"
+				position = { x = 93 y = 104 }
+				spriteType = "GFX_government_reforms_button_base"
+			}
+			guiButtonType = {
+				name = "government_reforms"
+				position = { x = 100 y = 110 }
+				quadTextureSprite = "GFX_government_reforms_button"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Government reforms: reform progress is not simulated."
 			}
 		}
 		containerWindowType = {
 			name = "realm_tabs"
-			position = { x = 86 y = 50 }
+			position = { x = 150 y = 86 }
 			size = { x = 181 y = 29 }
 			mercator_style = "floating"
 			clipping = "yes"
@@ -160,7 +411,7 @@ guiTypes = {
 		}
 		containerWindowType = {
 			name = "realm_map_tools"
-			position = { x = 270 y = 50 }
+			position = { x = 336 y = 88 }
 			size = { x = 255 y = 24 }
 			mercator_style = "floating"
 			clipping = "yes"
@@ -200,7 +451,7 @@ guiTypes = {
 		}
 		containerWindowType = {
 			name = "paused_banner"
-			position = { x = -64 y = 85 }
+			position = { x = -64 y = 118 }
 			size = { x = 128 y = 25 }
 			orientation = "UPPER_CENTER"
 			mercator_style = "floating"
@@ -291,7 +542,7 @@ guiTypes = {
 			orientation = "LOWER_LEFT"
 			mercator_style = "floating"
 			mercator_fit = "yes"
-			mercator_fit_margin = { x = 0 y = 96 }
+			mercator_fit_margin = { x = 0 y = 150 }
 			mercator_when = "province_inspector"
 			containerWindowType = {
 				name = "province_tab"

@@ -185,6 +185,12 @@ class preview_world_interface {
 	RECT navigation_bounds{}, minimap_bounds{}, clock_bounds{};
 	POINT minimap_frame_extent{};
 	std::vector<RECT> campaign_surfaces, campaign_opaque;
+	// Floating windows take input only where their rendered art is visible: the alpha of the last
+	// campaign frame inside their content rectangles decides it.
+	std::vector<RECT> campaign_floating;
+	std::vector<uint8_t> campaign_alpha;
+	int campaign_alpha_width = 0;
+	static constexpr uint8_t floating_hit_alpha = 24;
 	bool clock_dirty = true;
 	bool navigation_dirty = true;
 	float navigation_scale = 1.f;
@@ -371,7 +377,10 @@ class preview_world_interface {
 					content = content.empty() ? part : preview_ui_rect{std::min(content.left, part.left), std::min(content.top, part.top),
 						std::max(content.right, part.right), std::max(content.bottom, part.bottom)};
 				}
-				if(!content.empty()) campaign_surfaces.push_back(native_rect(content));
+				if(!content.empty()) {
+					campaign_surfaces.push_back(native_rect(content));
+					campaign_floating.push_back(campaign_surfaces.back());
+				}
 			}
 			if(rendered && !rendered->rgba.empty()) {
 				const unsigned opacity = !style.enabled ? 108u : down ? 165u : highlighted || style.selected ? 255u : clickable ? 226u : 255u;
@@ -397,6 +406,21 @@ class preview_world_interface {
 				const auto cut = resolve_source(node.source, rendered);
 				const auto* region = cut.empty() ? nullptr : &cut;
 				if(node.style == "shield") paint_shield(out, *rendered, art, visible);
+				else if(node.style == "masked_shield") {
+					// EU4 maskedShieldType: the flag is cut by a mask centred in the overlay, then the overlay
+					// (frame and ornaments) is drawn over it.
+					const auto* mask = named_artwork(node.shield_mask);
+					const auto* overlay = named_artwork(node.shield_overlay);
+					const long w = art.right - art.left, h = art.bottom - art.top;
+					RECT crest = art;
+					if(mask && overlay && overlay->frame_width() > 0 && overlay->height > 0) {
+						const long cw = w * mask->width / overlay->frame_width(), ch = h * mask->height / overlay->height;
+						crest = {art.left + (w - cw) / 2, art.top + (h - ch) / 2, art.left + (w - cw) / 2 + cw, art.top + (h - ch) / 2 + ch};
+					}
+					const auto crest_clip = native_rect(intersect(logical_rect(crest), visible));
+					out.blit(*rendered, crest, 255, &crest_clip, 0, 0.f, mask);
+					if(overlay) out.blit(*overlay, art, 255, &art_clip);
+				}
 				else if(node.style == "contain") out.contain(*rendered, art, opacity, frame);
 				else if(node.style == "cover" && !IsRectEmpty(&art)) {
 					const auto w = art.right - art.left, h = art.bottom - art.top;
@@ -909,6 +933,7 @@ class preview_world_interface {
 				trade_center_name = L"Center of Trade (level " + trade_center_level + L")";
 			}
 		}
+		const std::wstring current_age_index = catalog.current_age_index ? std::to_wstring(catalog.current_age_index) : std::wstring{};
 		// Country shields for cores and claims, and permanent province modifiers.
 		constexpr size_t shield_slots = 4;
 		static constexpr std::array<std::string_view, shield_slots> core_keys{"province_core_1", "province_core_2", "province_core_3", "province_core_4"};
@@ -1019,6 +1044,8 @@ class preview_world_interface {
 			std::pair<std::string_view, std::wstring_view>{"province_parliament", province_land && profile.parliament ? L"Seat in Parliament" : L""},
 			std::pair<std::string_view, std::wstring_view>{"country_name", entry.name},
 			std::pair<std::string_view, std::wstring_view>{"player_name", catalog.countries.at(country).name},
+			std::pair<std::string_view, std::wstring_view>{"current_age", catalog.current_age},
+			std::pair<std::string_view, std::wstring_view>{"current_age_index", current_age_index},
 			std::pair<std::string_view, std::wstring_view>{"province_id", province_id},
 			std::pair<std::string_view, std::wstring_view>{"numbered_province", numbered_province},
 			std::pair<std::string_view, std::wstring_view>{"outliner_relations", relations},
@@ -1157,7 +1184,17 @@ class preview_world_interface {
 				visual.replacement = country_flag(catalog, id);
 				country_bound = visual.replacement != nullptr;
 			}
-			visual.visible = holds(node.condition) && sprite_bound && country_bound && !collapsed_widgets.contains(control.widget);
+			// Frames named by data: the binding holds a 1-based frame of the widget's sprite atlas.
+			bool frame_bound = true;
+			if(!node.frame_binding.empty()) {
+				const auto text = bound(node.frame_binding);
+				unsigned one_based = 0;
+				if(text) for(const auto c : *text) { if(c < L'0' || c > L'9') { one_based = 0; break; } one_based = one_based * 10 + unsigned(c - L'0'); }
+				visual.frame = atlas_frame(one_based);
+				frame_bound = visual.frame.has_value();
+			}
+			visual.visible = holds(node.condition) && sprite_bound && country_bound && frame_bound &&
+				!collapsed_widgets.contains(control.widget);
 			// Data-driven availability: disabled widgets draw dimmed and do not act, but still explain themselves.
 			if(!node.enabled_condition.empty()) visual.enabled = holds(node.enabled_condition);
 			// Responsive subtrees: viewport extent in layout units at the current DPI.
@@ -1261,6 +1298,7 @@ class preview_world_interface {
 		const auto area = [&](int top, int bottom) { return RECT{margin, scale(top), right, scale(bottom)}; };
 		campaign_surfaces.clear();
 		campaign_opaque.clear();
+		campaign_floating.clear();
 		if(!campaign_country) {
 			out.fill({0, 0, panel_width, panel_height}, panel);
 			out.fill({panel_width - 1, 0, panel_width, panel_height}, line);
@@ -1350,6 +1388,14 @@ class preview_world_interface {
 		if(body) DeleteObject(body);
 		if(title) DeleteObject(title);
 		GdiFlush();
+		if(campaign_country) {
+			campaign_alpha.assign(size_t(out.width) * out.height, 0);
+			campaign_alpha_width = out.width;
+			for(auto const& rect : campaign_floating)
+				for(int y = std::max(0L, rect.top); y < std::min(long(out.height), rect.bottom); ++y)
+					for(int x = std::max(0L, rect.left); x < std::min(long(out.width), rect.right); ++x)
+						campaign_alpha[size_t(y) * out.width + x] = out.pixels[4 * (size_t(y) * out.width + x) + 3];
+		}
 		glBindTexture(GL_TEXTURE_2D, texture);
 		if(!campaign_country || uploaded_width != out.width || uploaded_height != out.height) {
 			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, out.width, out.height, 0, GL_BGRA, GL_UNSIGNED_BYTE,
@@ -1606,7 +1652,7 @@ void main() {
 	}
 	bool uses_docked_layout() const { return campaign_root && campaign_layout->widgets[campaign_root].style == "dock"; }
 	bool has_historical_control_art() const {
-		return artwork("GFX_topbar_bg") && artwork("GFX_topbar_big_frame") &&
+		return artwork("GFX_topbar_bg") && artwork("GFX_topbar_banner") && artwork("GFX_age_button") &&
 			artwork("GFX_provinceview_bg_new") && artwork("GFX_provinceview_foreign_bg_new") &&
 			artwork("GFX_outliner_top") &&
 			artwork("GFX_outliner_standard") && artwork("GFX_combat_terrain_farmlands") &&
@@ -1658,9 +1704,17 @@ void main() {
 		if(!active) return false;
 		const POINT cursor{x, y};
 		if(PtInRect(&clock_bounds, cursor)) return true;
-		if(campaign_country)
-			return std::ranges::any_of(campaign_surfaces, [&](RECT const& rect) { return PtInRect(&rect, cursor); }) ||
-				(navigation_scale >= .5f && PtInRect(&navigation_bounds, cursor));
+		if(campaign_country) {
+			const auto inside = [&](RECT const& rect) { return PtInRect(&rect, cursor) != FALSE; };
+			const bool solid = std::ranges::any_of(campaign_surfaces, [&](RECT const& rect) {
+				return inside(rect) && std::ranges::find_if(campaign_floating, [&](RECT const& f) { return EqualRect(&f, &rect); }) ==
+					campaign_floating.end();
+			});
+			const bool art = std::ranges::any_of(campaign_floating, inside) && campaign_alpha_width > 0 &&
+				size_t(y) * campaign_alpha_width + x < campaign_alpha.size() &&
+				campaign_alpha[size_t(y) * campaign_alpha_width + x] >= floating_hit_alpha;
+			return solid || art || (navigation_scale >= .5f && PtInRect(&navigation_bounds, cursor));
+		}
 		return x >= 0 && y >= 0 && x < panel_width && y < panel_height;
 	}
 	preview_ui_target hit(int x, int y) const {

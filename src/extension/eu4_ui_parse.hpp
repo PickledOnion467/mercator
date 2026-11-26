@@ -138,6 +138,9 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 		widget.sprite_binding = read("mercator_sprite_binding");
 		widget.country_binding = read("mercator_country_binding");
 		widget.enabled_condition = read("mercator_enabled_when");
+		widget.frame_binding = read("mercator_frame_binding");
+		widget.shield_mask = read("mercator_shield_mask");
+		widget.shield_overlay = read("mercator_shield_overlay");
 		const auto flow = preview_ui_fold(read("mercator_flow"));
 		widget.flow = flow == "left" ? 1 : flow == "right" ? 2 : 0;
 		widget.flow_spacing = std::clamp(number(read("mercator_flow_spacing"), 0), 0, 1000);

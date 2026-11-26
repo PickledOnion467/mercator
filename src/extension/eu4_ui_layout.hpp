@@ -27,6 +27,8 @@ struct preview_widget {
 	std::string sprite_binding;          // mercator_sprite_binding: binding whose value names the sprite to draw
 	std::string country_binding;         // mercator_country_binding: binding whose value is a country tag (shield art)
 	std::string enabled_condition;       // mercator_enabled_when: condition for an enabled (not dimmed) widget
+	std::string frame_binding;           // mercator_frame_binding: binding holding a 1-based sprite frame
+	std::string shield_mask, shield_overlay; // mercator_shield_mask/_overlay: textures of a masked shield (style masked_shield)
 	std::optional<uint32_t> fill;        // mercator_fill: "R G B [A]" panel fill, 0x00BBGGRR
 	uint8_t fill_alpha = 255;            //   its opacity; translucent fills keep the map visible beneath
 	int min_viewport_x = 0, min_viewport_y = 0; // mercator_min_viewport: hidden on smaller viewports (layout units)

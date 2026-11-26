@@ -7,6 +7,7 @@
 #include <cmath>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -117,6 +118,29 @@ inline preview_province_rules read_preview_province_rules(mercator::eu4::DataFil
 		}
 	}
 	return rules;
+}
+
+// Ages in definition order with their start years; the current age is the last one started.
+struct preview_age { std::string key; int start = 0; };
+inline std::vector<preview_age> read_preview_ages(mercator::eu4::script::Document const& doc) {
+	std::vector<preview_age> ages;
+	if(doc.nodes.empty()) return ages;
+	for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
+		auto const& node = doc.nodes[top];
+		if(!node.block || node.key.empty()) continue;
+		for(auto child = node.first_child; child; child = doc.nodes[child].next_sibling)
+			if(!doc.nodes[child].block && doc.nodes[child].key == "start")
+				ages.push_back({node.key, int(preview_script_number(doc.nodes[child].value))});
+	}
+	return ages;
+}
+// Returns the 1-based index of the age in effect in `year`, or 0 before the first.
+inline unsigned preview_current_age(std::vector<preview_age> const& ages, int year) {
+	unsigned current = 0;
+	int best = std::numeric_limits<int>::min();
+	for(size_t i = 0; i < ages.size(); ++i)
+		if(ages[i].start <= year && ages[i].start >= best) { best = ages[i].start; current = unsigned(i + 1); }
+	return current;
 }
 
 // Effective fort level: building contributions, the capital static modifier, and permanent province modifiers.

@@ -95,6 +95,14 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	for(auto const& record : province_records)
 		for(auto const& key : record.modifiers) extra_terms.push_back(key);
 	for(auto const& node : trade_network.nodes) extra_terms.push_back(node.name);
+	std::vector<preview_age> ages;
+	if(frontend_ui)
+		for(auto const& entry : files.list("common/ages", ".txt")) {
+			const auto path = files.resolve(entry);
+			for(auto& age : read_preview_ages(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path))))
+				ages.push_back(std::move(age));
+		}
+	for(auto const& age : ages) extra_terms.push_back(age.key);
 	const auto ui_terms = frontend_ui ? read_preview_ui_terms(files, sdk, extra_terms) : std::unordered_map<std::string, std::wstring>{};
 	const auto term = [&](std::string const& key, bool government = false) {
 		auto found = ui_terms.find(key);
@@ -109,6 +117,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		return label;
 	};
 	read_preview_sites(files, sdk, catalog);
+	if(frontend_ui) {
+		catalog.current_age_index = preview_current_age(ages, int(sdk.date / 10000));
+		if(catalog.current_age_index) catalog.current_age = term(ages[catalog.current_age_index - 1].key);
+	}
 	std::vector<dcon::nation_id> countries(sdk.countries.size());
 	for(size_t i = 1; i < countries.size(); ++i) {
 		const auto nation = state.world.create_nation();
