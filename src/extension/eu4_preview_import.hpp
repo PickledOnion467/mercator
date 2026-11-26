@@ -461,7 +461,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						if(!required.empty()) required += L", ";
 						required += term(key + "_title");
 					}
-					entry.missions.push_back({unsigned(series->slot), unsigned(mission.position), term(mission.key + "_title"),
+					// Scripted names ([Root.GetSelected...]) depend on choices made in play.
+					auto title = term(mission.key + "_title");
+					if(title.find(L'[') != std::wstring::npos) title = L"Branch chosen in play";
+					entry.missions.push_back({unsigned(series->slot), unsigned(mission.position), std::move(title),
 						std::move(required), mission.icon});
 					entry.mission_rows = std::max(entry.mission_rows, unsigned(mission.position));
 				}

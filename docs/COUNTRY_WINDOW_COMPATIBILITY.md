@@ -73,7 +73,7 @@ known flat modifiers as flat amounts (`preview_modifier_is_percent`).
 |---|---|---|---|---|
 | Mission grid (5 slots of 104x152 per tier) | `countrymissionsview_missions_gridbox`, `countrymissionsview_missions_entry` | scrolling list of tiers; frame, icon and title per mission | `missions/*.txt` | Derived |
 | Which series | (engine) | every series whose `potential` holds at the start stacks in its slot; generic series only for slots with no national series | tag, `has_dlc` (names of the installed `dlc/*/*.dlc`), historical map setup, no country flags, no revolution | Derived; series with other conditions are skipped (undecidable), so some generic trees are missing |
-| Mission names | `mission_title` | `<mission>_title` localisation | | Derived; scripted names (`[Root...]`) of branch placeholders are not resolved |
+| Mission names | `mission_title` | `<mission>_title` localisation | | Derived; scripted names (`[Root...]`) of branch placeholders show "Branch chosen in play" |
 | Prerequisites | arrows | tooltip "Requires: ..." | `required_missions` | Derived; arrows not drawn |
 | Conditions, effects, completion, branch preview buttons | `mission_entry_conditions/rewards`, `preview_branch_*` | tooltip notes | | Simulation |
 
