@@ -308,6 +308,19 @@ inline void read_preview_religions(mercator::eu4::script::Document const& doc, s
 		}
 	}
 }
+// Culture -> culture group (common/cultures: group blocks holding culture blocks; name lists are not cultures).
+inline void read_preview_culture_groups(mercator::eu4::script::Document const& doc, std::unordered_map<std::string, std::string>& groups) {
+	if(doc.nodes.empty()) return;
+	for(auto group = doc.nodes[0].first_child; group; group = doc.nodes[group].next_sibling) {
+		if(!doc.nodes[group].block) continue;
+		for(auto child = doc.nodes[group].first_child; child; child = doc.nodes[child].next_sibling) {
+			auto const& node = doc.nodes[child];
+			if(!node.block || node.key == "male_names" || node.key == "female_names" || node.key == "dynasty_names" ||
+					node.key == "country" || node.key == "province") continue;
+			groups.insert_or_assign(node.key, doc.nodes[group].key);
+		}
+	}
+}
 inline double preview_modifier_sum(preview_modifier_list const& modifiers, std::string_view key) {
 	double total = 0;
 	for(auto const& [name, value] : modifiers)
@@ -318,55 +331,88 @@ inline double preview_modifier_sum(preview_modifier_list const& modifiers, std::
 // A trigger reduced to what is known at a scenario start. Conditions Mercator cannot decide stay
 // `unknown`, so callers can refuse to guess.
 struct preview_start_condition {
-	enum class kind : uint8_t { all, any, none, tag, dlc, constant, unknown } type = kind::all;
-	std::string value;
+	enum class kind : uint8_t { all, any, none, tag, dlc, constant, fact, capital, unknown } type = kind::all;
+	std::string value, key; // fact: key = value; capital: children tested against the capital's location
 	bool constant = false;
 	std::vector<preview_start_condition> children;
 };
+// What is known about a country at the start date: its tag, the installed DLCs, country facts
+// (primary_culture, culture_group, religion, religion_group, technology_group, government) and its
+// capital's location (continent, superregion, region, area).
+struct preview_start_context {
+	std::string_view tag;
+	std::vector<std::string> const* dlcs = nullptr;
+	std::unordered_map<std::string, std::string> facts, capital;
+};
+inline bool preview_is_country_fact(std::string_view key) {
+	return key == "primary_culture" || key == "culture_group" || key == "religion" || key == "religion_group" ||
+		key == "technology_group" || key == "government";
+}
+inline bool preview_is_capital_fact(std::string_view key) {
+	return key == "continent" || key == "superregion" || key == "region" || key == "area";
+}
 inline preview_start_condition read_preview_start_condition(mercator::eu4::script::Document const& doc, uint32_t block,
-		preview_start_condition::kind type = preview_start_condition::kind::all) {
+		preview_start_condition::kind type = preview_start_condition::kind::all, bool in_capital = false) {
 	using kind = preview_start_condition::kind;
 	preview_start_condition condition{type};
 	for(auto child = doc.nodes[block].first_child; child; child = doc.nodes[child].next_sibling) {
 		auto const& node = doc.nodes[child];
 		if(node.block) {
-			if(node.key == "AND") condition.children.push_back(read_preview_start_condition(doc, child, kind::all));
-			else if(node.key == "OR") condition.children.push_back(read_preview_start_condition(doc, child, kind::any));
-			else if(node.key == "NOT") condition.children.push_back(read_preview_start_condition(doc, child, kind::none));
-			else condition.children.push_back({kind::unknown, node.key});
+			if(node.key == "AND") condition.children.push_back(read_preview_start_condition(doc, child, kind::all, in_capital));
+			else if(node.key == "OR") condition.children.push_back(read_preview_start_condition(doc, child, kind::any, in_capital));
+			else if(node.key == "NOT") condition.children.push_back(read_preview_start_condition(doc, child, kind::none, in_capital));
+			else if(node.key == "capital_scope" && !in_capital) {
+				auto scope = read_preview_start_condition(doc, child, kind::all, true);
+				scope.type = kind::capital;
+				condition.children.push_back(std::move(scope));
+			} else condition.children.push_back({kind::unknown, node.key});
 			continue;
 		}
 		const bool yes = node.value == "yes";
+		if(in_capital) {
+			if(preview_is_capital_fact(node.key)) condition.children.push_back({kind::fact, node.value, node.key});
+			else condition.children.push_back({kind::unknown, node.key});
+			continue;
+		}
 		if(node.key == "tag") condition.children.push_back({kind::tag, node.value});
 		else if(node.key == "has_dlc") condition.children.push_back({kind::dlc, node.value});
-		else if(node.key == "always" && (yes || node.value == "no")) condition.children.push_back({kind::constant, {}, yes});
-		// A historical start: no random map, no country flags yet, no revolution.
-		else if(node.key == "map_setup") condition.children.push_back({kind::constant, {}, node.value != "map_setup_random"});
-		else if(node.key == "has_country_flag") condition.children.push_back({kind::constant, {}, false});
+		else if(node.key == "always" && (yes || node.value == "no")) condition.children.push_back({kind::constant, {}, {}, yes});
+		// A historical start: no random map or New World, no country flags, no revolution and no tag changes yet.
+		else if(node.key == "map_setup") condition.children.push_back({kind::constant, {}, {}, node.value != "map_setup_random"});
+		else if(node.key == "is_random_new_world" && (yes || node.value == "no")) condition.children.push_back({kind::constant, {}, {}, !yes});
+		else if(node.key == "has_country_flag" || node.key == "was_tag") condition.children.push_back({kind::constant, {}, {}, false});
 		else if((node.key == "is_revolutionary" || node.key == "is_revolution_target") && (yes || node.value == "no"))
-			condition.children.push_back({kind::constant, {}, !yes});
+			condition.children.push_back({kind::constant, {}, {}, !yes});
+		else if(preview_is_country_fact(node.key)) condition.children.push_back({kind::fact, node.value, node.key});
 		else condition.children.push_back({kind::unknown, node.key});
 	}
 	return condition;
 }
-inline std::optional<bool> preview_evaluate_start_condition(preview_start_condition const& condition, std::string_view tag,
-		std::vector<std::string> const& dlcs) {
+inline std::optional<bool> preview_evaluate_start_condition(preview_start_condition const& condition, preview_start_context const& context,
+		bool in_capital = false) {
 	using kind = preview_start_condition::kind;
 	switch(condition.type) {
-	case kind::tag: return condition.value == tag;
-	case kind::dlc: return std::ranges::find(dlcs, condition.value) != dlcs.end();
+	case kind::tag: return condition.value == context.tag;
+	case kind::dlc: return context.dlcs && std::ranges::find(*context.dlcs, condition.value) != context.dlcs->end();
 	case kind::constant: return condition.constant;
 	case kind::unknown: return std::nullopt;
+	case kind::fact: {
+		auto const& facts = in_capital ? context.capital : context.facts;
+		const auto found = facts.find(condition.key);
+		if(found == facts.end() || found->second.empty()) return std::nullopt;
+		return found->second == condition.value;
+	}
 	default: break;
 	}
+	const bool capital = in_capital || condition.type == kind::capital;
 	bool any_true = false, any_false = false, any_unknown = false;
 	for(auto const& child : condition.children) {
-		const auto result = preview_evaluate_start_condition(child, tag, dlcs);
+		const auto result = preview_evaluate_start_condition(child, context, capital);
 		if(!result) any_unknown = true;
 		else if(*result) any_true = true;
 		else any_false = true;
 	}
-	if(condition.type == kind::all) {
+	if(condition.type == kind::all || condition.type == kind::capital) {
 		if(any_false) return false;
 		return any_unknown ? std::nullopt : std::optional<bool>(true);
 	}
@@ -374,6 +420,10 @@ inline std::optional<bool> preview_evaluate_start_condition(preview_start_condit
 	if(any_true) return condition.type == kind::any;
 	if(any_unknown) return std::nullopt;
 	return condition.type == kind::none;
+}
+inline std::optional<bool> preview_evaluate_start_condition(preview_start_condition const& condition, std::string_view tag,
+		std::vector<std::string> const& dlcs) {
+	return preview_evaluate_start_condition(condition, preview_start_context{tag, &dlcs});
 }
 
 // Mission series (missions/*.txt): slot, generic flag, potential, and missions with their row
@@ -431,15 +481,19 @@ inline void read_preview_mission_series(mercator::eu4::script::Document const& d
 // (continuations occupy later rows); a slot without a national series takes the valid generic ones.
 // Series with undecidable potentials are skipped.
 inline std::array<std::vector<preview_mission_series const*>, 5> preview_select_missions(
-		std::vector<preview_mission_series> const& series, std::string_view tag, std::vector<std::string> const& dlcs) {
+		std::vector<preview_mission_series> const& series, preview_start_context const& context) {
 	std::array<std::vector<preview_mission_series const*>, 5> chosen{};
 	for(const bool generic : {false, true})
 		for(auto const& entry : series) {
 			auto& slot = chosen[size_t(entry.slot - 1)];
 			if(entry.generic != generic || (generic && !slot.empty() && !slot.front()->generic)) continue;
-			if(const auto valid = preview_evaluate_start_condition(entry.potential, tag, dlcs); valid && *valid) slot.push_back(&entry);
+			if(const auto valid = preview_evaluate_start_condition(entry.potential, context); valid && *valid) slot.push_back(&entry);
 		}
 	return chosen;
+}
+inline std::array<std::vector<preview_mission_series const*>, 5> preview_select_missions(
+		std::vector<preview_mission_series> const& series, std::string_view tag, std::vector<std::string> const& dlcs) {
+	return preview_select_missions(series, preview_start_context{tag, &dlcs});
 }
 
 // "1444.1.1" as yyyymmdd (14440101); 0 if unreadable.

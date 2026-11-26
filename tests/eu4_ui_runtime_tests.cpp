@@ -294,6 +294,20 @@ int main(int argc, char** argv) {
 				(arrows[0][3] & mission_arrow_in_left) && (arrows[0][3] & mission_arrow_end_left) &&
 				(arrows[0][4] & mission_arrow_skip_tier) && (arrows[1][4] & mission_arrow_end_center) && !(arrows[1][4] & mission_arrow_top),
 				"Mission arrow pieces placed incorrectly");
+			// Country facts and the capital's location decide regional series; unknown facts still refuse to guess.
+			std::vector<preview_mission_series> regional;
+			read_preview_mission_series(mercator::eu4::script::parse(
+				"euro = { slot = 1 generic = no potential = { culture_group = french capital_scope = { continent = europe } "
+				"NOT = { was_tag = BUR } is_random_new_world = no } a = { icon = mission_a } } "
+				"asia = { slot = 2 generic = no potential = { capital_scope = { OR = { region = india_region superregion = india_superregion } } } "
+				"b = { icon = mission_b } } "
+				"hre = { slot = 3 generic = no potential = { is_part_of_hre = yes } c = { icon = mission_c } }", "regional"), regional);
+			preview_start_context frank{"FRA", &with_domination};
+			frank.facts = {{"culture_group", "french"}, {"primary_culture", "cosmopolitan_french"}};
+			frank.capital = {{"continent", "europe"}, {"region", "france_region"}, {"superregion", "europe_superregion"}};
+			const auto picked = preview_select_missions(regional, frank);
+			expect(picked[0].size() == 1 && picked[1].empty() && picked[2].empty(),
+				"Country facts, capital scope or unknown conditions evaluated incorrectly");
 			const auto without = preview_select_missions(series, "FRA", {});
 			expect(without[0].size() == 1 && without[0][0]->key == "old_fra", "Mission series selection ignored a missing DLC");
 		}

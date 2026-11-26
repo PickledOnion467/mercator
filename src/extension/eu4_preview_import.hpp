@@ -110,6 +110,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	std::unordered_map<std::string, preview_religion> religions;
 	std::vector<preview_mission_series> mission_series;
 	std::vector<preview_subject_relation> subject_relations;
+	std::unordered_map<std::string, std::string> culture_groups;
 	std::vector<std::string> installed_dlcs; // `name` of every dlc/*/*.dlc (has_dlc)
 	static constexpr std::array<char const*, 3> technology_trees{"adm", "dip", "mil"};
 	if(frontend_ui) {
@@ -135,6 +136,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			read_preview_religions(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), religions);
 		}
 		for(auto const& [key, religion] : religions) extra_terms.push_back(religion.group);
+		for(auto const& entry : files.list("common/cultures", ".txt")) {
+			const auto path = files.resolve(entry);
+			read_preview_culture_groups(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), culture_groups);
+		}
 		for(auto const& entry : files.list("history/diplomacy", ".txt")) {
 			const auto path = files.resolve(entry);
 			read_preview_subject_relations(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)),
@@ -470,7 +475,24 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			}
 			std::unordered_map<std::string_view, std::pair<unsigned, unsigned>> mission_places; // key -> (row, slot)
 			std::vector<std::pair<preview_mission const*, unsigned>> placed_missions;
-			for(auto const& slot : preview_select_missions(mission_series, definition.tag, installed_dlcs))
+			// What the start date settles about this country, for mission potentials.
+			preview_start_context start{definition.tag, &installed_dlcs};
+			start.facts = {{"primary_culture", definition.culture}, {"religion", definition.religion},
+				{"technology_group", definition.technology_group}, {"government", definition.government}};
+			if(const auto group = culture_groups.find(definition.culture); group != culture_groups.end())
+				start.facts["culture_group"] = group->second;
+			if(const auto faith = religions.find(definition.religion); faith != religions.end())
+				start.facts["religion_group"] = faith->second.group;
+			if(const auto capital = definition.capital; capital && capital < geography.area.size()) {
+				const auto location = [&](std::vector<unsigned> const& index, std::vector<std::string> const& names) {
+					return capital < index.size() && index[capital] && index[capital] < names.size() ? names[index[capital]] : std::string{};
+				};
+				start.capital = {{"area", location(geography.area, geography.areas)},
+					{"region", location(geography.region, geography.regions)},
+					{"superregion", location(geography.superregion, geography.superregions)},
+					{"continent", location(geography.continent, geography.continents)}};
+			}
+			for(auto const& slot : preview_select_missions(mission_series, start))
 			for(auto const* series : slot) {
 				for(auto const& mission : series->missions) {
 					mission_places.emplace(mission.key, std::pair{unsigned(mission.position), unsigned(series->slot)});
