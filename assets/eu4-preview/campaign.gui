@@ -419,15 +419,6 @@ guiTypes = {
 			}
 		}
 		# Ledger button and window (installed minimappanel.gui and ledger.gui geometry).
-		guiButtonType = {
-			name = "ledger_button"
-			position = { x = -235 y = -35 }
-			orientation = "LOWER_RIGHT"
-			quadTextureSprite = "GFX_ledger_button"
-			mercator_action = "toggle"
-			mercator_argument = "ledger"
-			mercator_tooltip = "Ledger (nations at the start date)."
-		}
 		containerWindowType = {
 			name = "ledger"
 			position = { x = -559 y = -400 }
@@ -713,6 +704,110 @@ guiTypes = {
 				font = "vic_22"
 				format = "center"
 				text = "1"
+			}
+		}
+		containerWindowType = {
+			name = "ingame_menu"
+			position = { x = -224 y = -262 }
+			size = { x = 473 y = 524 }
+			orientation = "CENTER"
+			mercator_style = "floating"
+			mercator_collapsed = "yes"
+			mercator_fit = "yes"
+			iconType = {
+				name = "ingame_menu_bg"
+				position = { x = -10 y = -6 }
+				spriteType = "GFX_menu"
+			}
+			guiButtonType = {
+				name = "ingame_menu_load"
+				position = { x = 132 y = 104 }
+				quadTextureSprite = "button_type_8"
+				buttonText = "Load Game"
+				buttonFont = "vic_18"
+				format = "center"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Saved games are not simulated yet."
+			}
+			guiButtonType = {
+				name = "ingame_menu_save"
+				position = { x = 132 y = 139 }
+				quadTextureSprite = "button_type_8"
+				buttonText = "Save Game"
+				buttonFont = "vic_18"
+				format = "center"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Saving is not simulated yet."
+			}
+			guiButtonType = {
+				name = "ingame_menu_options"
+				position = { x = 132 y = 174 }
+				quadTextureSprite = "button_type_8"
+				buttonText = "Game Options"
+				buttonFont = "vic_18"
+				format = "center"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Game options are not available yet."
+			}
+			guiButtonType = {
+				name = "ingame_menu_messages"
+				position = { x = 132 y = 209 }
+				quadTextureSprite = "button_type_8"
+				buttonText = "Message Settings"
+				buttonFont = "vic_18"
+				format = "center"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Messages are not simulated yet."
+			}
+			guiButtonType = {
+				name = "ingame_menu_ai"
+				position = { x = 132 y = 244 }
+				quadTextureSprite = "button_type_8"
+				buttonText = "AI Settings"
+				buttonFont = "vic_18"
+				format = "center"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "AI is not simulated yet."
+			}
+			guiButtonType = {
+				name = "ingame_menu_statistics"
+				position = { x = 132 y = 279 }
+				quadTextureSprite = "button_type_8"
+				buttonText = "Statistics"
+				buttonFont = "vic_18"
+				format = "center"
+				mercator_enabled_when = "simulation_available"
+				mercator_tooltip = "Use the ledger button for the nations table."
+			}
+			guiButtonType = {
+				name = "ingame_menu_resign"
+				position = { x = 132 y = 314 }
+				quadTextureSprite = "button_type_8"
+				buttonText = "Exit to Menu"
+				buttonFont = "vic_18"
+				format = "center"
+				mercator_action = "back"
+				mercator_tooltip = "Return to country selection."
+			}
+			guiButtonType = {
+				name = "ingame_menu_quit"
+				position = { x = 132 y = 349 }
+				quadTextureSprite = "button_type_8"
+				buttonText = "Exit Game"
+				buttonFont = "vic_18"
+				format = "center"
+				mercator_action = "quit"
+				mercator_tooltip = "Close Mercator."
+			}
+			guiButtonType = {
+				name = "ingame_menu_close"
+				position = { x = 188 y = 419 }
+				quadTextureSprite = "button_type_6"
+				buttonText = "Close"
+				buttonFont = "vic_18"
+				format = "center"
+				mercator_action = "toggle"
+				mercator_argument = "ingame_menu"
 			}
 		}
 		# Country window for the management pages, on the installed country views' geometry.

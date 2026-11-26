@@ -616,6 +616,7 @@ struct preview {
 			update_label();
 			break;
 		case preview_ui_action::toggle: frontend.toggle_widget(target.argument); break;
+		case preview_ui_action::quit: PostMessageW(hwnd, WM_CLOSE, 0, 0); break;
 		case preview_ui_action::zoom_in: zoom(1.18f); break;
 		case preview_ui_action::zoom_out: zoom(1.f / 1.18f); break;
 		default: break;
@@ -2880,6 +2881,21 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					click(*close_ledger);
 					view.draw();
 					require(view.frontend.widget_collapsed(ledger), "The ledger did not close");
+				}
+				// The in-game menu opens from the minimap bar and offers exit to menu and exit game; Close hides it.
+				if(const auto menu = catalog.interface_layouts.at("mercator_campaign").find(0, "ingame_menu")) {
+					require(view.frontend.widget_collapsed(menu), "The in-game menu should start closed");
+					const auto open_menu = view.frontend.point({preview_ui_action::toggle, menu});
+					require(open_menu.has_value(), "The menu button is missing");
+					click(*open_menu);
+					view.draw();
+					require(!view.frontend.widget_collapsed(menu) && view.frontend.point({preview_ui_action::quit}).has_value() &&
+						view.frontend.point({preview_ui_action::back}).has_value(), "The in-game menu lacks its exit controls");
+					if(view.width == 3440 || view.width == 1100)
+						view.capture(capture.parent_path() / (capture.stem().wstring() + L"-Menu.bmp"));
+					click(*view.frontend.point({preview_ui_action::toggle, menu}));
+					view.draw();
+					require(view.frontend.widget_collapsed(menu) && view.frontend.playing_country() == france, "The in-game menu did not close");
 				}
 				SendMessageW(view.hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
 				require(view.frontend.playing_country() == france && view.frontend.visible_management() == preview_management_page::inspector,

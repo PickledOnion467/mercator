@@ -8,7 +8,7 @@
 
 namespace extension {
 
-enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle };
+enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -183,6 +183,10 @@ class preview_world_interface {
 	preview_ui_document const* navigation_layout = nullptr;
 	uint32_t navigation_root = 0;
 	std::array<authored_control, 2> minimap_controls{}, zoom_controls{};
+	// The installed minimap bar's ledger and menu buttons; they toggle the authored `ledger` / `ingame_menu`.
+	std::array<authored_control, 2> menu_bar_controls{};
+	static constexpr std::array<std::pair<char const*, char const*>, 2> menu_bar_windows{
+		std::pair{"ledger_button", "ledger"}, std::pair{"menu_button", "ingame_menu"}};
 	std::array<authored_control, 6> map_mode_controls{};
 	RECT navigation_bounds{}, minimap_bounds{}, clock_bounds{};
 	POINT minimap_frame_extent{};
@@ -737,6 +741,9 @@ class preview_world_interface {
 		zoom_controls = {{{navigation_layout->find(navigation_root, "zoom_in"), preview_ui_action::zoom_in},
 			{navigation_layout->find(navigation_root, "zoom_out"), preview_ui_action::zoom_out}}};
 		load_widget_images(catalog, *navigation_layout, zoom_controls, load_dds);
+		for(size_t i = 0; i < menu_bar_windows.size(); ++i)
+			menu_bar_controls[i] = {navigation_layout->find(navigation_root, menu_bar_windows[i].first), preview_ui_action::none};
+		load_widget_images(catalog, *navigation_layout, menu_bar_controls, load_dds);
 		if(!lobby_layout) return;
 		const auto lobby = lobby_layout->find(0, "lobby");
 		const auto source_root = lobby ? lobby_layout->find(lobby, "top") : 0;
@@ -792,6 +799,13 @@ class preview_world_interface {
 		use(menubar_layout, 0, minimap_controls, standard);
 		if(navigation_root) {
 			use(navigation_layout, navigation_root, zoom_controls, standard);
+			// Bar buttons only where the authored layout has the window they open.
+			std::vector<authored_control> bar;
+			for(size_t i = 0; i < menu_bar_windows.size(); ++i)
+				if(const auto window = campaign_layout && campaign_root ? campaign_layout->find(campaign_root, menu_bar_windows[i].second) : 0;
+						window && menu_bar_controls[i].widget)
+					bar.emplace_back(menu_bar_controls[i].widget, preview_ui_action::toggle, window);
+			if(!bar.empty()) use(navigation_layout, navigation_root, std::span<const authored_control>(bar), standard);
 			use(navigation_layout, navigation_root, map_mode_controls, [&](authored_control const& control) {
 				const auto desired = preview_map_mode(control.target.argument);
 				const auto index = size_t(&control - map_mode_controls.data());
@@ -1853,7 +1867,7 @@ public:
 					std::pair{"terrain", preview_ui_action::terrain}, std::pair{"fit", preview_ui_action::fit},
 					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back},
 					std::pair{"close", preview_ui_action::close}, std::pair{"campaign", preview_ui_action::campaign},
-					std::pair{"country", preview_ui_action::country}};
+					std::pair{"country", preview_ui_action::country}, std::pair{"quit", preview_ui_action::quit}};
 				campaign_labels.resize(campaign_layout->widgets.size());
 				campaign_tooltips.resize(campaign_labels.size());
 				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military", "technology", "ideas", "religion", "missions"};
@@ -1861,7 +1875,7 @@ public:
 				for(const auto authored_root : {campaign_root, lobby_root}) for(uint32_t i = authored_root + 1;
 						authored_root && i < campaign_layout->widgets[authored_root].subtree_end; ++i) {
 					const auto& node = campaign_layout->widgets[i];
-					if(node.start_collapsed) collapsed_widgets.insert(i);
+					if(node.start_collapsed) { start_collapsed_widgets.insert(i); collapsed_widgets.insert(i); }
 					const auto action = std::ranges::find(actions, node.action, &std::pair<char const*, preview_ui_action>::first);
 					if(node.action == "toggle") {
 						// Collapses or restores the named widget's subtree (e.g. an optional side pane).
@@ -1953,8 +1967,8 @@ void main() {
 		return glm::vec2(u, v);
 	}
 	unsigned playing_country() const { return campaign_country; }
-	void enter_campaign(unsigned country) { campaign_country = country; inspected_country = 0; inspect_province = false; management_page = preview_management_page::inspector; focused = {}; campaign_scroll.clear(); hover({}); invalidate(); }
-	void exit_campaign() { campaign_country = 0; inspected_country = 0; inspect_province = false; management_page = preview_management_page::inspector; focused = {}; navigation_hits.clear(); clock_hits.clear(); minimap_bounds = {}; hover({}); invalidate(); }
+	void enter_campaign(unsigned country) { collapsed_widgets = start_collapsed_widgets; campaign_country = country; inspected_country = 0; inspect_province = false; management_page = preview_management_page::inspector; focused = {}; campaign_scroll.clear(); hover({}); invalidate(); }
+	void exit_campaign() { collapsed_widgets = start_collapsed_widgets; campaign_country = 0; inspected_country = 0; inspect_province = false; management_page = preview_management_page::inspector; focused = {}; navigation_hits.clear(); clock_hits.clear(); minimap_bounds = {}; hover({}); invalidate(); }
 	unsigned inspection_subject() const { return inspected_country ? inspected_country : campaign_country; }
 	void inspect_owner(unsigned country) {
 		if(!campaign_country || !country) return;
@@ -1971,6 +1985,7 @@ void main() {
 	bool province_open() const { return campaign_country && inspect_province && management_page == preview_management_page::inspector; }
 	// Widgets collapsed by a `toggle` action stay hidden, with their subtree, until toggled again.
 	std::unordered_set<unsigned> collapsed_widgets;
+	std::unordered_set<unsigned> start_collapsed_widgets; // mercator_collapsed: hidden again whenever a campaign starts or ends
 	void toggle_widget(unsigned widget) {
 		if(!widget) return;
 		if(!collapsed_widgets.erase(widget)) collapsed_widgets.insert(widget);
