@@ -27,15 +27,22 @@ preview_border_style border_style(float zoom, float terrain, float pixels_per_te
 		glm::vec4(.96f, .67f, .11f, .78f)}
 	};
 	if(vanilla_overview) {
-		// At overview scale the raster fill carries the edge and the stroke adds only a faint line.
-		const float overview = (1.f - terrain) * (1.f - glm::smoothstep(.72f, 2.4f, pixels_per_texel));
-		style.ink[country_border].a = glm::mix(style.ink[country_border].a, .025f, overview);
-		style.ink[coast_border].a = glm::mix(style.ink[coast_border].a, .013f, overview);
+		// At overview scale the raster fill carries the edge and the stroke adds only a faint line. The tapers
+		// toward the close style are calibrated twice: the lobby overview (0.84 zoom) and the registered live
+		// Baltic view (1.55 px/texel), where EU4's country and coast contrasts were 16 and 6 luma levels.
+		const float fill_edge = 1.f - terrain;
+		const float country_overview = fill_edge * (1.f - glm::smoothstep(.72f, 5.4f, pixels_per_texel));
+		const float coast_overview = fill_edge * (1.f - glm::smoothstep(.72f, 5.8f, pixels_per_texel));
+		style.ink[country_border].a = glm::mix(style.ink[country_border].a, .025f, country_overview);
+		style.ink[coast_border].a = glm::mix(style.ink[coast_border].a, .013f, coast_overview);
 		const float local = glm::smoothstep(2.5f, 5.5f, zoom);
 		const float close_width = glm::smoothstep(1.25f, 2.5f, zoom);
-		style.radius[sea_border] = glm::mix(1.55f, style.radius[sea_border], close_width);
-		const auto overview_ink = glm::mix(glm::vec4(.01f, .04f, .07f, .010f), glm::vec4(.08f, .10f, .17f, .070f), close_width);
+		// Sea-zone lines: faint at the lobby overview; in the Baltic view EU4's are about 3 px wide at 9 luma
+		// levels. That width and opacity hold through the blend into the close style.
+		style.radius[sea_border] = glm::mix(glm::mix(1.55f, .9f, close_width), style.radius[sea_border], local);
+		const auto overview_ink = glm::mix(glm::vec4(.01f, .04f, .07f, .010f), glm::vec4(.08f, .10f, .17f, .10f), close_width);
 		style.ink[sea_border] = glm::mix(overview_ink, style.ink[sea_border], local);
+		style.ink[sea_border].a = std::max(style.ink[sea_border].a, .10f * close_width);
 	}
 	for(auto& width : style.radius) width *= scale;
 	return style;

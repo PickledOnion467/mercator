@@ -27,3 +27,13 @@ See [live validation](WATER_ANIMATION_VALIDATION.md) and [texture formats](TEXTU
 The source-driven refraction mode omits the constant legacy normal texture. Its moving noise matches the installed source function at equivalent phase. Vanilla now advances the original phase law at one source clock unit per wall second. [Kerch water calibration](KERCH_WATER_CALIBRATION.md). [Water normal and clock verification](WATER_WAVE_TIMING.md).
 
 Automatic close-water filtering commonly selects cubemap levels 5–6 in the registered Kerch comparison. The preview supports an optional close-zoom mip limit for testing original reflection texture detail. [Close-water reflection filtering](WATER_REFLECTION_FILTERING.md).
+
+## Registered Baltic and Black Sea colour (live view)
+
+In the registered live Baltic view (see [mid-zoom borders](BORDER_RENDERING.md#mid-zoom-political-borders-live-baltic-view)),
+`tools/map_parity/water_profile.py` averages water colour by distance to the nearest land texel. Both
+renderers brighten within about 3 texels of the shore by a similar amount. The gap is an offset over the
+whole sea: EU4's Baltic is about (96, 102, 114) offshore against Mercator's (64, 91, 117), and the Black Sea
+(71, 86, 107) against (59, 88, 114). Blue matches; EU4 adds red and green, more in the north. Both use the
+installed water colour map, so the difference lies in shading (reflection, seasonal light). It is recorded,
+not changed: one view at one zoom is not enough to retune the Kerch-calibrated water model.

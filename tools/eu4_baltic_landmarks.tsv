@@ -1,0 +1,7 @@
+view	landmark	map_x	map_y	screen_x	screen_y
+# Live 11 November 1444 France campaign, Baltic view (2026-11-26), 3440 x 1440, off-screen capture.
+# Gotland and Bornholm are island centroids; Ladoga and Onega are lake centroids.
+baltic-live	gotland	3095.29	370.22	378.65	697.29
+baltic-live	ladoga	3296.59	294.10	701.34	578.78
+baltic-live	onega	3352.00	262.12	790.51	529.01
+baltic-live	bornholm	3038.41	421.97	283.37	775.76

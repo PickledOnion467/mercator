@@ -144,3 +144,33 @@ Set `MERCATOR_OWNERSHIP_CAPTURE=1` on the vanilla verification command to save t
 The synthetic GPU test checks curvature away from the former straight chord and an agreeing signed distance at a shared edge. It also checks selected-province and selected-country framebuffer colors on both sides of the vector-to-curve transition, clearing selection, and the actual province picked on each side. The installed test disables and restores the DDS material at the same close Marwar camera and checks that the framebuffer changes. At maximum zoom, its Liguria and Lake Superior tests verify that the stroke affects the framebuffer and that both adjacent raster provinces retain their original picking IDs.
 
 Fixed-camera comparisons use the same Mercator views and resolutions. The native northern Italy check supplies a qualitative style reference. [Capture instructions](VISUAL_REGRESSION_TESTS.md), [benchmarks](RENDERING_BENCHMARKS.md).
+
+## Mid-zoom political borders (live Baltic view)
+
+The lobby-scale calibration above left the intermediate zoom unmeasured. A live 11 November 1444 France
+campaign was captured off-screen at 3440×1440 looking at the Baltic and Muscovy, about 1.55 viewport pixels
+per map texel. Four landmarks (Gotland and Bornholm island centroids, Lakes Ladoga and Onega) are in
+`tools/eu4_baltic_landmarks.tsv`; the fitter placed Mercator's overhead camera at zoom 2.276 with
+4.07 px RMS (6.37 px max, Bornholm).
+
+`tools/map_parity/border_transects.py` takes every horizontal source-raster boundary in map window
+x 2900–3500, y 250–800 with four clean texels on both sides, classes it as sea-zone, internal province,
+country (different 1444 owners from province history) or coast, projects it into both images with each
+image's affine landmark fit, and records the darkest luma within ±8 px against 5-px flanks at ±10–14 px.
+Control samples 12 texels inside a province give each image's texture noise floor (EU4 11.6, Mercator 5.6),
+which is subtracted. Median net depth in luma levels:
+
+| Boundary | Samples | EU4 | Mercator before | Mercator after |
+| --- | ---: | ---: | ---: | ---: |
+| Sea-zone | 359 | 8.9 (3 px) | 2.2 (3 px) | 8.8 (3 px) |
+| Internal province | 3,416 | 15.5 | 14.8 | 14.7 |
+| Country | 2,410 | 16.1 | 35.6 | 19.0 |
+| Coast | 1,557 | 6.4 | 17.6 | 12.5 |
+
+The vanilla overview taper now reaches the close country style at 5.4 instead of 2.4 px/texel and the close
+coast style at 5.8; the lobby endpoint values are unchanged. Sea-zone lines keep a 0.10 opacity floor and a
+0.9 px radius from zoom 2.5 into the close style, instead of 0.07 at 0.45 px. Most of the remaining coast
+difference is not the stroke: changing the coast taper moved it by under 1 level. EU4 shows a pale coastal
+band where Mercator's shore reads darker. Internal province lines match in median contrast, but EU4's are
+visibly thinner and blacker at the core. EU4's political view also draws rivers, which Mercator's does not.
+Only one view and zoom informed this calibration.
