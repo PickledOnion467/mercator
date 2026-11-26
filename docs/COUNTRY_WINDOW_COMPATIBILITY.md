@@ -2,13 +2,13 @@
 
 The management pages are the authored `country_window` in `assets/eu4-preview/campaign.gui`, on the
 installed country views (`countrygovernmentview.gui`, `countrydiplomacyview.gui`,
-`countryeconomyview.gui`, `countrymilitaryview.gui`) and the `countryview.gui` tab strip. It opens from
+`countryeconomyview.gui`, `countrymilitaryview.gui`, `countrytechnologyview.gui`, `countryideasview.gui`) and the `countryview.gui` tab strip. It opens from
 the player's shield (as in the installed game) and fits below the top bar on small viewports.
 Classifications as in [PROVINCE_INTERFACE_COMPATIBILITY.md](PROVINCE_INTERFACE_COMPATIBILITY.md).
 
 | Element | EU4 resource | Mercator | Data | Status |
 |---|---|---|---|---|
-| Tab strip (14 tabs) | `GFX_tab_court` ... `GFX_tab_estates` | all tabs; Government, Diplomacy, Economy and Military active, the rest dimmed | | Graphical; 10 windows not implemented |
+| Tab strip (14 tabs) | `GFX_tab_court` ... `GFX_tab_estates` | all tabs; Government, Diplomacy, Economy, Military, Technology and Ideas active, the rest dimmed | | Graphical; 8 windows not implemented |
 | Backgrounds, close, title | `GFX_*_view_bg*`, `GFX_closebutton2`, `window_title` | per page | | Graphical |
 | Government type | `government_name` | government | country history | Historical |
 | Government type icon, reforms, absolutism | `government_type_icon`, `government_upgrade`, `absolutism_*` | none / not shown | | Simulation |
@@ -25,7 +25,36 @@ Classifications as in [PROVINCE_INTERFACE_COMPATIBILITY.md](PROVINCE_INTERFACE_C
 | Forts | | fortified provinces | derived fort levels | Derived |
 | Leaders | military view | repeated rows | dated leader history | Historical |
 
+## Technology
+
+Tables at the installed `countrytechnologyview_table_*_tech` coordinates (three 536x148 tables from
+(0, 115)). The installed game cannot be shown on this page without input, so positions follow the GUI
+definitions and are not compared against a live capture.
+
+| Element | EU4 resource | Mercator | Data | Status |
+|---|---|---|---|---|
+| Level per tree | `current_tech_level` | `technology_*_level` | technology group `start_level` (`common/technology.txt`); no research is simulated | Derived |
+| Current and next technology name | `tech`, `tech_research_name` | name; next on the dimmed research button | `<tree>_tech_cs_<n>_name` localisation | Derived |
+| Next technology year | (tooltip) | research button tooltip | `year` in `common/technologies` | Derived |
+| Tree bonuses (idea groups, efficiencies, trade, naval, unit fire/shock, morale, tactics, width...) | `tech_*_value` | cumulative values | `base_values` static modifier and `BASE_COMBAT_WIDTH`, plus `common/technologies` levels 0..n | Derived; other modifier sources are not applied |
+| Ahead-of-time cost, power progress, innovativeness, institutions | `time_value`, `power_progress`, `innovativeness_text`, `institutions_window` | "-", empty frame, dimmed | | Simulation |
+| Unit and government unlock icons | `tech_unit_*`, `tech_gov_*` | none | | Not implemented |
+
+## Ideas
+
+| Element | EU4 resource | Mercator | Data | Status |
+|---|---|---|---|---|
+| National idea group, shield | `unique_ideas_idea_title`, `unique_ideas_category` | title, shield | `common/ideas` group whose trigger is the tag (plus `is_revolutionary = no` / `is_revolution_target = no`, true at any start) | Derived |
+| Traditions and ambition | `unique_ideas_start_*`, `unique_ideas_bonus_*` | icon and value; full text in the tooltip | `start` and `bonus` blocks | Derived |
+| Seven ideas | `unique_ideas` (`countryideaview_uniqueideaitem`) | 64x64 icons, centred strip | idea blocks; icon is `ideas_EU4/<first modifier>.dds` | Derived; icon rule not verified |
+| Idea progress | `idea_unique_progress` | empty frame | | Simulation |
+| Idea groups | `ideagroups_listbox_*` | allowed count from technology; list of national ideas with effects instead of group slots | | Simulation (group choice) |
+
+Modifier names use EU4's `MODIFIER_<KEY>`, `<KEY>` or `<key>` localisation. Whether a value shows as a
+percentage is not in the definitions; Mercator treats whole numbers, yearly/monthly values and a few
+known flat modifiers as flat amounts (`preview_modifier_is_percent`).
+
 ## Reusable features added
 
 - `mercator_fit_offset = "fixed"`: fitting shrinks a window but keeps its offset from the edge.
-- `page_*` and `management_open` conditions; repeated lists for relations, wars, leaders and provinces.
+- `page_*` and `management_open` conditions; repeated lists for relations, wars, leaders, provinces and ideas.

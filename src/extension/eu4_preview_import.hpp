@@ -103,14 +103,36 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				ages.push_back(std::move(age));
 		}
 	for(auto const& age : ages) extra_terms.push_back(age.key);
-	// National idea group names (e.g. ENG_ideas -> "English Ideas") for the country selection screen.
-	if(frontend_ui)
+	// National idea groups (e.g. ENG_ideas -> "English Ideas", its traditions, ideas and ambition) and the
+	// three technology trees, with the localisation keys of their names and modifiers.
+	std::unordered_map<std::string, preview_idea_group> idea_groups;
+	std::array<std::vector<preview_technology>, 3> technologies;
+	static constexpr std::array<char const*, 3> technology_trees{"adm", "dip", "mil"};
+	if(frontend_ui) {
 		for(auto const& entry : files.list("common/ideas", ".txt")) {
 			const auto path = files.resolve(entry);
-			std::unordered_map<std::string, std::string> groups;
-			read_preview_national_ideas(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), groups);
-			for(auto const& [tag, key] : groups) extra_terms.push_back(key);
+			read_preview_idea_groups(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), idea_groups);
 		}
+		const auto add_modifier_terms = [&](preview_modifier_list const& modifiers) {
+			for(auto const& [key, value] : modifiers)
+				for(auto& name : preview_modifier_name_keys(key)) extra_terms.push_back(std::move(name));
+		};
+		for(auto const& [tag, group] : idea_groups) {
+			for(auto const* suffix : {"", "_start", "_bonus"}) extra_terms.push_back(group.key + suffix);
+			add_modifier_terms(group.traditions);
+			add_modifier_terms(group.ambition);
+			for(auto const& [idea, modifiers] : group.ideas) {
+				extra_terms.push_back(idea);
+				add_modifier_terms(modifiers);
+			}
+		}
+		for(size_t tree = 0; tree < technology_trees.size(); ++tree) {
+			const auto path = files.resolve(std::string("common/technologies/") + technology_trees[tree] + ".txt");
+			technologies[tree] = read_preview_technologies(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			for(size_t level = 0; level < technologies[tree].size(); ++level)
+				extra_terms.push_back(std::string(technology_trees[tree]) + "_tech_cs_" + std::to_string(level) + "_name");
+		}
+	}
 	const auto ui_terms = frontend_ui ? read_preview_ui_terms(files, sdk, extra_terms) : std::unordered_map<std::string, std::wstring>{};
 	const auto term = [&](std::string const& key, bool government = false) {
 		auto found = ui_terms.find(key);
@@ -356,11 +378,24 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		const auto technology_path = files.resolve("common/technology.txt");
 		const auto tech_levels = read_preview_tech_start_levels(
 			mercator::eu4::script::parse(read_pdx_asset(technology_path), mercator::eu4::display_path(technology_path)));
-		std::unordered_map<std::string, std::string> idea_groups;
-		for(auto const& entry : files.list("common/ideas", ".txt")) {
-			const auto path = files.resolve(entry);
-			read_preview_national_ideas(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), idea_groups);
-		}
+		// "Production Efficiency +10%" lines, one per modifier, under EU4's own modifier names.
+		const auto effect_text = [&](preview_modifier_list const& modifiers) {
+			std::wstring text;
+			for(auto const& [key, value] : modifiers) {
+				std::wstring name;
+				for(auto const& candidate : preview_modifier_name_keys(key))
+					if(const auto found = ui_terms.find(candidate); found != ui_terms.end() && !found->second.empty()) { name = found->second; break; }
+				if(name.empty()) name = term(key);
+				if(!text.empty()) text += L"\r\n";
+				text += name + L" " + simple_fs::utf8_to_native(preview_modifier_value_text(key, value));
+			}
+			return text;
+		};
+		catalog.country_base_values = province_rules.country_base_values;
+		for(size_t tree = 0; tree < technologies.size(); ++tree)
+			for(size_t level = 0; level < technologies[tree].size(); ++level)
+				catalog.technologies[tree].push_back({term(std::string(technology_trees[tree]) + "_tech_cs_" + std::to_string(level) + "_name"),
+					technologies[tree][level].year, technologies[tree][level].modifiers});
 		for(size_t i = 1; i < catalog.countries.size() && i < sdk.countries.size(); ++i) {
 			auto& entry = catalog.countries[i];
 			auto const& definition = sdk.countries[i];
@@ -375,7 +410,24 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			entry.religion_icon = preview_icon_lookup(religion_icons, definition.religion, 0);
 			if(const auto level = tech_levels.find(definition.technology_group); level != tech_levels.end())
 				entry.technology_level = level->second;
-			if(const auto ideas = idea_groups.find(definition.tag); ideas != idea_groups.end()) entry.national_ideas = term(ideas->second);
+			if(const auto ideas = idea_groups.find(definition.tag); ideas != idea_groups.end()) {
+				auto const& group = ideas->second;
+				entry.national_ideas = term(group.key);
+				entry.traditions = effect_text(group.traditions);
+				entry.ambition = effect_text(group.ambition);
+				const auto summarize = [&](size_t slot, preview_modifier_list const& modifiers, size_t index) {
+					if(index >= modifiers.size()) return;
+					auto const& [key, value] = modifiers[index];
+					entry.idea_summary_pictures[slot] = simple_fs::utf8_to_native("gfx/interface/ideas_EU4/" + key + ".dds");
+					entry.idea_summary_values[slot] = simple_fs::utf8_to_native(preview_modifier_value_text(key, value));
+				};
+				summarize(0, group.traditions, 0);
+				summarize(1, group.traditions, 1);
+				summarize(2, group.ambition, 0);
+				for(auto const& [idea, modifiers] : group.ideas)
+					entry.ideas.push_back({term(idea), effect_text(modifiers), modifiers.empty() ? std::wstring{} :
+						simple_fs::utf8_to_native("gfx/interface/ideas_EU4/" + modifiers.front().first + ".dds")});
+			}
 		}
 	}
 	phase("map-mode palettes");

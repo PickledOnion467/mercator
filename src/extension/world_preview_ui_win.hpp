@@ -1059,6 +1059,48 @@ class preview_world_interface {
 			nation_development = count_text(nation.total_development), nation_forts = std::to_wstring(nation.forts),
 			nation_capital = nation.capital && nation.capital < catalog.names.size() ? catalog.names[nation.capital] : std::wstring{},
 			nation_selected = country ? L"yes" : L"";
+		// Technology page: each tree's level is the technology group's start level (no research is simulated);
+		// names, the next level's year and the cumulative bonuses come from common/technologies.
+		static constexpr std::array<std::string_view, 3> tech_trees{"adm", "dip", "mil"};
+		static constexpr std::array<std::pair<size_t, std::string_view>, 24> tech_stats{{
+			{0, "allowed_idea_groups"}, {0, "production_efficiency"}, {0, "administrative_efficiency"}, {0, "development_cost_modifier"},
+			{0, "governing_capacity"}, {1, "trade_efficiency"}, {1, "trade_range"}, {1, "naval_maintenance"}, {1, "range"},
+			{1, "naval_morale"}, {1, "global_colonial_growth"}, {1, "num_accepted_cultures"}, {1, "naval_engagement_width"},
+			{2, "military_tactics"}, {2, "maneuver_value"}, {2, "supply_limit"}, {2, "combat_width"}, {2, "land_morale"},
+			{2, "infantry_fire"}, {2, "infantry_shock"}, {2, "cavalry_fire"}, {2, "cavalry_shock"}, {2, "artillery_fire"},
+			{2, "artillery_shock"}}};
+		std::vector<std::pair<std::string, std::wstring>> tech_values;
+		const unsigned tech_level = nation.technology_level;
+		for(size_t tree = 0; tree < tech_trees.size(); ++tree) {
+			auto const& levels = catalog.technologies[tree];
+			const std::string prefix = "tech_" + std::string(tech_trees[tree]) + "_";
+			const bool known = tech_level < levels.size() && nation.technology_group.size();
+			tech_values.emplace_back(prefix + "level", known ? std::to_wstring(tech_level) : std::wstring{});
+			tech_values.emplace_back(prefix + "name", known ? levels[tech_level].name : std::wstring{});
+			const bool next = known && tech_level + 1 < levels.size();
+			tech_values.emplace_back(prefix + "next", next ? levels[tech_level + 1].name : std::wstring{});
+			tech_values.emplace_back(prefix + "next_year", next ? std::to_wstring(levels[tech_level + 1].year) : std::wstring{});
+		}
+		for(auto const& [tree, key] : tech_stats) {
+			auto const& levels = catalog.technologies[tree];
+			const auto base = catalog.country_base_values.find(std::string(key));
+			double total = base == catalog.country_base_values.end() ? 0 : base->second;
+			for(size_t i = 0; i <= tech_level && i < levels.size(); ++i)
+				for(auto const& [name, value] : levels[i].modifiers)
+					if(name == key) total += value;
+			const bool percent = key.ends_with("efficiency") || key.ends_with("_modifier") || key == "naval_maintenance";
+			std::wstring shown;
+			if(tech_level < levels.size() && nation.technology_group.size()) {
+				wchar_t buffer[32];
+				std::swprintf(buffer, 32, percent ? L"%.0f%%" : L"%.2f", percent ? total * 100 : total);
+				shown = buffer;
+				if(!percent) {
+					while(shown.back() == L'0') shown.pop_back();
+					if(shown.back() == L'.') shown.pop_back();
+				}
+			}
+			tech_values.emplace_back("tech_" + std::string(key), std::move(shown));
+		}
 		// Repeated lists. countries: owned countries in label order with the selection marked; relations,
 		// wars, leaders: the inspected realm's start-date records split into kind and name; provinces:
 		// the inspected realm's land provinces by development.
@@ -1084,6 +1126,7 @@ class preview_world_interface {
 		repeat_count = [&](std::string_view list) -> size_t {
 			if(list == "countries") return rows.size();
 			if(list == "provinces") return owned_cache.size();
+			if(list == "ideas") return nation.ideas.size();
 			if(const auto* items = record_list(list)) return items->size();
 			return 0;
 		};
@@ -1092,7 +1135,18 @@ class preview_world_interface {
 			if(list == "provinces") return row < owned_cache.size() ? owned_cache[row] : 0;
 			return unsigned(row + 1);
 		};
-		repeat_field = [&catalog, country, &record_list, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+		repeat_field = [&catalog, country, &record_list, &nation, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+			if(list == "ideas") {
+				// National ideas in order: name, effect lines and the first modifier's icon; none is "taken"
+				// because idea progress needs spent monarch power.
+				if(row >= nation.ideas.size()) return {};
+				auto const& idea = nation.ideas[row];
+				if(field == "row_name") return idea.name;
+				if(field == "row_effect") return idea.effect;
+				if(field == "row_picture") return idea.picture;
+				if(field == "row_number") return std::to_wstring(row + 1);
+				return {};
+			}
 			if(list == "countries") {
 				if(row >= rows.size()) return {};
 				auto const& candidate = catalog.countries[rows[row]];
@@ -1290,6 +1344,29 @@ class preview_world_interface {
 		values.emplace_back("nation_ruler_dip", nation_skills[1]);
 		values.emplace_back("nation_ruler_mil", nation_skills[2]);
 		values.emplace_back("nation_ideas", nation.national_ideas);
+		values.emplace_back("nation_traditions", nation.traditions);
+		values.emplace_back("nation_ambition", nation.ambition);
+		static constexpr std::array<std::string_view, 3> idea_summary_picture_keys{"nation_tradition_1_picture",
+			"nation_tradition_2_picture", "nation_ambition_picture"};
+		static constexpr std::array<std::string_view, 3> idea_summary_value_keys{"nation_tradition_1_value",
+			"nation_tradition_2_value", "nation_ambition_value"};
+		// The seven-idea strip under the title.
+		static constexpr std::array<std::string_view, 7> idea_picture_keys{"nation_idea_1_picture", "nation_idea_2_picture",
+			"nation_idea_3_picture", "nation_idea_4_picture", "nation_idea_5_picture", "nation_idea_6_picture", "nation_idea_7_picture"};
+		static constexpr std::array<std::string_view, 7> idea_name_keys{"nation_idea_1_name", "nation_idea_2_name", "nation_idea_3_name",
+			"nation_idea_4_name", "nation_idea_5_name", "nation_idea_6_name", "nation_idea_7_name"};
+		static constexpr std::array<std::string_view, 7> idea_effect_keys{"nation_idea_1_effect", "nation_idea_2_effect",
+			"nation_idea_3_effect", "nation_idea_4_effect", "nation_idea_5_effect", "nation_idea_6_effect", "nation_idea_7_effect"};
+		for(size_t i = 0; i < idea_picture_keys.size() && i < nation.ideas.size(); ++i) {
+			values.emplace_back(idea_picture_keys[i], nation.ideas[i].picture);
+			values.emplace_back(idea_name_keys[i], nation.ideas[i].name);
+			values.emplace_back(idea_effect_keys[i], nation.ideas[i].effect);
+		}
+		for(size_t i = 0; i < 3; ++i) {
+			values.emplace_back(idea_summary_picture_keys[i], nation.idea_summary_pictures[i]);
+			values.emplace_back(idea_summary_value_keys[i], nation.idea_summary_values[i]);
+		}
+		for(auto const& [key, shown] : tech_values) values.emplace_back(key, shown);
 		values.emplace_back("nation_provinces", nation_provinces);
 		values.emplace_back("nation_development", nation_development);
 		values.emplace_back("nation_forts", nation_forts);
@@ -1709,7 +1786,7 @@ public:
 					std::pair{"country", preview_ui_action::country}};
 				campaign_labels.resize(campaign_layout->widgets.size());
 				campaign_tooltips.resize(campaign_labels.size());
-				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military"};
+				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military", "technology", "ideas"};
 				static_assert(page_names.size() == management_page_labels.size());
 				for(const auto authored_root : {campaign_root, lobby_root}) for(uint32_t i = authored_root + 1;
 						authored_root && i < campaign_layout->widgets[authored_root].subtree_end; ++i) {

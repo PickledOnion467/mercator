@@ -2,9 +2,11 @@
 #include "mercator/eu4/data_files.hpp"
 #include "mercator/eu4/script.hpp"
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <fstream>
 #include <iterator>
 #include <limits>
@@ -25,6 +27,8 @@ struct preview_province_rules {
 	std::unordered_map<std::string, preview_modifier_effects> buildings, static_modifiers, event_modifiers;
 	std::unordered_map<std::string, double> base_prices;
 	double garrison_size = 0; // NMilitary.GARRISON_SIZE: garrison per fort level before modifiers
+	// Country-wide starting values: the `base_values` static modifier and NMilitary.BASE_COMBAT_WIDTH.
+	std::unordered_map<std::string, double> country_base_values;
 
 	preview_modifier_effects const* static_modifier(std::string const& key) const {
 		const auto found = static_modifiers.find(key);
@@ -73,6 +77,11 @@ inline void read_preview_rules_document(mercator::eu4::script::Document const& d
 			rules.buildings.insert_or_assign(node.key, effects);
 		} else if(folder == "common/static_modifiers") {
 			rules.static_modifiers.insert_or_assign(node.key, read_preview_modifier(doc, top));
+			if(node.key == "base_values")
+				for(auto child = node.first_child; child; child = doc.nodes[child].next_sibling)
+					if(auto const& entry = doc.nodes[child]; !entry.block && !entry.value.empty() &&
+							(std::isdigit(static_cast<unsigned char>(entry.value.front())) || entry.value.front() == '-' || entry.value.front() == '.'))
+						rules.country_base_values.insert_or_assign(doc.nodes[child].key, preview_script_number(doc.nodes[child].value));
 		} else if(folder == "common/event_modifiers") {
 			rules.event_modifiers.insert_or_assign(node.key, read_preview_modifier(doc, top));
 		} else if(folder == "common/prices") {
@@ -107,6 +116,7 @@ inline preview_province_rules read_preview_province_rules(mercator::eu4::DataFil
 		std::ifstream stream(files.resolve("common/defines.lua"), std::ios::binary);
 		const std::string defines(std::istreambuf_iterator<char>{stream}, {});
 		rules.garrison_size = preview_define(defines, "GARRISON_SIZE");
+		if(const auto width = preview_define(defines, "BASE_COMBAT_WIDTH"); width > 0) rules.country_base_values["combat_width"] = width;
 	}
 	for(auto const* folder : {"common/buildings", "common/static_modifiers", "common/event_modifiers", "common/prices"}) {
 		for(auto const& entry : files.list(folder, ".txt")) {
@@ -159,23 +169,113 @@ inline std::unordered_map<std::string, unsigned> read_preview_tech_start_levels(
 	return levels;
 }
 
-// National idea groups whose trigger names a single country tag directly (`trigger = { tag = XXX }`).
-inline void read_preview_national_ideas(mercator::eu4::script::Document const& doc, std::unordered_map<std::string, std::string>& by_tag) {
+// The tag a national idea group is for: its trigger is `tag = XXX`, optionally with conditions that hold
+// for every nation at a scenario start (no revolution has happened yet). Anything else returns "".
+inline std::string preview_national_idea_tag(mercator::eu4::script::Document const& doc, uint32_t trigger) {
+	std::string tag;
+	for(auto rule = doc.nodes[trigger].first_child; rule; rule = doc.nodes[rule].next_sibling) {
+		auto const& node = doc.nodes[rule];
+		if(node.block) return {};
+		if(node.key == "tag" && tag.empty()) tag = node.value;
+		else if(!((node.key == "is_revolutionary" || node.key == "is_revolution_target") && node.value == "no")) return {};
+	}
+	return tag;
+}
+// A modifier list in script order (`key = number` children of a block); nested blocks are skipped.
+using preview_modifier_list = std::vector<std::pair<std::string, double>>;
+inline preview_modifier_list preview_modifiers_of(mercator::eu4::script::Document const& doc, uint32_t block) {
+	preview_modifier_list modifiers;
+	for(auto child = doc.nodes[block].first_child; child; child = doc.nodes[child].next_sibling) {
+		auto const& node = doc.nodes[child];
+		if(node.block || node.key.empty() || node.value.empty()) continue;
+		const char c = node.value.front();
+		if(c != '-' && c != '+' && c != '.' && !std::isdigit(static_cast<unsigned char>(c))) continue; // yes/no unlocks
+		modifiers.emplace_back(node.key, preview_script_number(node.value));
+	}
+	return modifiers;
+}
+
+// One technology level (common/technologies/<adm|dip|mil>.txt): its year and its numeric modifiers.
+struct preview_technology {
+	int year = 0;
+	preview_modifier_list modifiers;
+};
+inline std::vector<preview_technology> read_preview_technologies(mercator::eu4::script::Document const& doc) {
+	std::vector<preview_technology> levels;
+	if(doc.nodes.empty()) return levels;
+	for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
+		if(!doc.nodes[top].block || doc.nodes[top].key != "technology") continue;
+		auto& level = levels.emplace_back();
+		for(auto& modifier : preview_modifiers_of(doc, top)) {
+			if(modifier.first == "year") level.year = int(modifier.second);
+			else level.modifiers.push_back(std::move(modifier));
+		}
+	}
+	return levels;
+}
+// Sum of a modifier over technology levels 0..level (technology bonuses are cumulative).
+inline double preview_technology_total(std::vector<preview_technology> const& levels, unsigned level, std::string_view key) {
+	double total = 0;
+	for(size_t i = 0; i <= level && i < levels.size(); ++i)
+		for(auto const& [name, value] : levels[i].modifiers)
+			if(name == key) total += value;
+	return total;
+}
+
+// A national idea group: traditions (`start`), seven ideas in order, and the ambition (`bonus`).
+struct preview_idea_group {
+	std::string key;
+	preview_modifier_list traditions, ambition;
+	std::vector<std::pair<std::string, preview_modifier_list>> ideas;
+};
+// National idea groups keyed by tag (see preview_national_idea_tag).
+inline void read_preview_idea_groups(mercator::eu4::script::Document const& doc, std::unordered_map<std::string, preview_idea_group>& by_tag) {
 	if(doc.nodes.empty()) return;
 	for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
 		auto const& group = doc.nodes[top];
 		if(!group.block) continue;
+		std::string tag;
+		preview_idea_group parsed{group.key};
 		for(auto child = group.first_child; child; child = doc.nodes[child].next_sibling) {
-			if(!doc.nodes[child].block || doc.nodes[child].key != "trigger") continue;
-			std::string tag;
-			unsigned conditions = 0;
-			for(auto rule = doc.nodes[child].first_child; rule; rule = doc.nodes[rule].next_sibling) {
-				++conditions;
-				if(!doc.nodes[rule].block && doc.nodes[rule].key == "tag") tag = doc.nodes[rule].value;
-			}
-			if(conditions == 1 && !tag.empty()) by_tag.try_emplace(tag, group.key);
+			auto const& node = doc.nodes[child];
+			if(!node.block) continue;
+			if(node.key == "trigger") tag = preview_national_idea_tag(doc, child);
+			else if(node.key == "start") parsed.traditions = preview_modifiers_of(doc, child);
+			else if(node.key == "bonus") parsed.ambition = preview_modifiers_of(doc, child);
+			else if(node.key != "ai_will_do") parsed.ideas.emplace_back(node.key, preview_modifiers_of(doc, child));
 		}
+		if(!tag.empty()) by_tag.try_emplace(tag, std::move(parsed));
 	}
+}
+
+// Whether EU4 shows a modifier as a percentage. The installed definitions do not say; this follows
+// the convention that whole-number values and the yearly/monthly accumulators are flat amounts.
+inline bool preview_modifier_is_percent(std::string_view key, double value) {
+	static constexpr std::string_view flat[]{"navy_tradition", "army_tradition", "prestige", "legitimacy", "devotion",
+		"horde_unity", "republican_tradition", "meritocracy", "inflation_reduction", "papal_influence", "max_absolutism",
+		"land_morale", "naval_morale", "military_tactics", "supply_limit", "maneuver_value", "infantry_fire", "infantry_shock",
+		"cavalry_fire", "cavalry_shock", "artillery_fire", "artillery_shock"};
+	if(key.starts_with("yearly_") || key.starts_with("monthly_")) return false;
+	if(std::ranges::find(flat, key) != std::end(flat)) return key == "land_morale" || key == "naval_morale" ? std::abs(value) < 1 : false;
+	return value != std::floor(value);
+}
+// "+10%", "-1", "+0.25": sign always shown, two decimals at most.
+inline std::string preview_modifier_value_text(std::string_view key, double value) {
+	const bool percent = preview_modifier_is_percent(key, value);
+	double shown = percent ? value * 100 : value;
+	char buffer[32];
+	std::snprintf(buffer, sizeof buffer, "%+.2f", shown);
+	std::string text = buffer;
+	while(text.back() == '0') text.pop_back();
+	if(text.back() == '.') text.pop_back();
+	if(percent) text += '%';
+	return text;
+}
+// Localisation keys EU4 uses for a modifier's display name, most specific first.
+inline std::array<std::string, 3> preview_modifier_name_keys(std::string const& key) {
+	std::string upper = key;
+	for(auto& c : upper) c = char(std::toupper(static_cast<unsigned char>(c)));
+	return {"MODIFIER_" + upper, upper, key};
 }
 
 // Effective fort level: building contributions, the capital static modifier, and permanent province modifiers.

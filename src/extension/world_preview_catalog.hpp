@@ -3,6 +3,17 @@
 #include <unordered_map>
 
 namespace extension {
+struct preview_national_idea {
+	std::wstring name, effect;
+	std::wstring picture; // gfx/interface/ideas_EU4/<first modifier>.dds
+};
+// A technology level as the technology page shows it.
+struct preview_technology_level {
+	std::wstring name;
+	int year = 0;
+	std::vector<std::pair<std::string, double>> modifiers;
+};
+
 struct preview_country {
 	dcon::nation_id nation{};
 	std::wstring label, name, profile;
@@ -18,6 +29,11 @@ struct preview_country {
 	std::wstring government, religion, culture, technology_group, ruler, heir, national_ideas;
 	std::array<int, 3> ruler_skills{};
 	unsigned rank = 0, religion_icon = 0, technology_level = 0, forts = 0;
+	// National ideas (common/ideas): traditions and ambition as effect text, then the seven ideas.
+	std::wstring traditions, ambition;
+	// The window's summary row: first and second tradition, then the ambition (icon and value).
+	std::array<std::wstring, 3> idea_summary_pictures, idea_summary_values;
+	std::vector<preview_national_idea> ideas;
 	uint32_t color = 0;
 	uint32_t first_path = 0, last_path = 0;
 };
@@ -64,8 +80,8 @@ inline constexpr std::array preview_map_mode_names{
 	L"Administrative development", L"Diplomatic development", L"Military development", L"Terrain categories",
 	L"Climate", L"Winter severity", L"Monsoon severity"};
 static_assert(preview_map_mode_names.size() == unsigned(preview_map_mode::count));
-enum class preview_management_page : unsigned { inspector, government, diplomacy, economy, military, count };
-inline constexpr std::array management_page_labels{L"", L"Government", L"Diplomacy", L"Economy", L"Military"};
+enum class preview_management_page : unsigned { inspector, government, diplomacy, economy, military, technology, ideas, count };
+inline constexpr std::array management_page_labels{L"", L"Government", L"Diplomacy", L"Economy", L"Military", L"Technology", L"Ideas"};
 static_assert(management_page_labels.size() == unsigned(preview_management_page::count));
 
 struct preview_historical_management {
@@ -110,6 +126,8 @@ struct preview_catalog {
 	// The age in effect at the scenario date (common/ages `start`), localized, and its 1-based order.
 	std::wstring current_age;
 	unsigned current_age_index = 0;
+	std::array<std::vector<preview_technology_level>, 3> technologies; // adm, dip, mil
+	std::unordered_map<std::string, double> country_base_values; // base_values static modifier and base defines
 	std::unordered_map<std::string, preview_ui_document> interface_layouts;
 	std::unordered_map<std::string, preview_sprite> interface_sprites;
 	std::vector<std::string> interface_diagnostics;

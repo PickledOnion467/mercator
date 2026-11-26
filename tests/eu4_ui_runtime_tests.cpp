@@ -182,7 +182,8 @@ int main(int argc, char** argv) {
 				"fort_15th = { cost = 200 modifier = { fort_level = 2 } } courthouse = { modifier = { allowed_num_of_buildings = 1 } }",
 				"buildings"), "common/buildings", rules);
 			read_preview_rules_document(mercator::eu4::script::parse(
-				"capital_city = { fort_level = 1 } city = { allowed_num_of_buildings = 2 } development = { allowed_num_of_buildings = 0.1 }",
+				"capital_city = { fort_level = 1 } city = { allowed_num_of_buildings = 2 } development = { allowed_num_of_buildings = 0.1 } "
+				"base_values = { governing_capacity = 200 has_marines = yes }",
 				"static"), "common/static_modifiers", rules);
 			read_preview_rules_document(mercator::eu4::script::parse(
 				"estuary = { province_trade_power_value = 10 picture = \"estuary_icon\" } bastion = { fort_level = 1 }",
@@ -199,8 +200,44 @@ int main(int argc, char** argv) {
 				"Building slots did not follow the city, per-development and building modifiers");
 			expect(rules.event_modifiers.at("estuary").picture == "estuary_icon" && rules.base_prices.at("cloth") == 3,
 				"Modifier picture or base price not read");
+			expect(rules.country_base_values.size() == 1 && rules.country_base_values.at("governing_capacity") == 200,
+				"Country base values not read from the base_values static modifier");
 			expect(preview_define("\tMAX_GARRISON = 9,\n\tGARRISON_SIZE = 1000, -- per fort level\n", "GARRISON_SIZE") == 1000 &&
 				preview_define("NOT_GARRISON_SIZE = 5", "GARRISON_SIZE", -1) == -1, "Define lookup matched the wrong name");
+		}
+		{
+			// Technology levels: year and top-level numeric modifiers only (institution blocks and unlocks skipped).
+			const auto techs = read_preview_technologies(mercator::eu4::script::parse(
+				"monarch_power = ADM ahead_of_time = { production_efficiency = 0.2 } "
+				"technology = { year = 1350 feudal_monarchy = yes } "
+				"technology = { year = 1440 expects_institution = { feudalism = 0.5 } production_efficiency = 0.02 } "
+				"technology = { year = 1466 allowed_idea_groups = 1 production_efficiency = 0.02 }", "adm"));
+			expect(techs.size() == 3 && techs[1].year == 1440 && techs[0].modifiers.empty() && techs[1].modifiers.size() == 1,
+				"Technology levels read the wrong year, unlock or institution entries");
+			expect(std::abs(preview_technology_total(techs, 1, "production_efficiency") - 0.02) < 1e-9 &&
+				std::abs(preview_technology_total(techs, 2, "production_efficiency") - 0.04) < 1e-9 &&
+				preview_technology_total(techs, 9, "allowed_idea_groups") == 1, "Technology bonuses are not cumulative");
+			// National idea groups: tag-only trigger, traditions, ideas in order, ambition.
+			std::unordered_map<std::string, preview_idea_group> groups;
+			read_preview_idea_groups(mercator::eu4::script::parse(
+				"ENG_ideas = { start = { infantry_power = 0.10 global_unrest = -1 } bonus = { naval_morale = 0.1 } "
+				"trigger = { tag = ENG } free = yes royal_navy = { navy_tradition = 0.25 } eltham_ordinance = { production_efficiency = 0.1 } "
+				"ai_will_do = { factor = 1 } } "
+				"shared_ideas = { trigger = { tag = FRA primary_culture = x } start = { prestige = 1 } } "
+				"FRA_ideas = { trigger = { tag = FRA is_revolutionary = no is_revolution_target = no } start = { prestige = 1 } } "
+				"FRA_ideas_2 = { trigger = { tag = FRA OR = { is_revolution_target = yes } } }", "ideas"), groups);
+			expect(groups.size() == 2 && groups.contains("ENG") && groups.at("FRA").key == "FRA_ideas",
+				"National ideas must be the tag's groups valid at a scenario start");
+			auto const& english = groups.at("ENG");
+			expect(english.key == "ENG_ideas" && english.traditions.size() == 2 && english.ambition.size() == 1 &&
+				english.ideas.size() == 2 && english.ideas[0].first == "royal_navy" && english.ideas[1].first == "eltham_ordinance",
+				"Idea group traditions, ideas or ambition read incorrectly");
+			expect(preview_modifier_value_text("infantry_power", 0.1) == "+10%" &&
+				preview_modifier_value_text("global_unrest", -1) == "-1" &&
+				preview_modifier_value_text("navy_tradition", 0.25) == "+0.25" &&
+				preview_modifier_value_text("development_cost", -0.05) == "-5%" &&
+				preview_modifier_value_text("yearly_corruption", -0.05) == "-0.05", "Modifier values formatted incorrectly");
+			expect(preview_modifier_name_keys("global_unrest")[0] == "MODIFIER_GLOBAL_UNREST", "Modifier name key order changed");
 		}
 		{
 			// Flow containers pack visible children; hidden children take no room.

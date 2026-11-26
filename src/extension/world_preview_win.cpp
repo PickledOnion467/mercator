@@ -2815,10 +2815,23 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				require(std::ranges::any_of(historical_management.leaders, [](auto const& line) {
 					return line.find(L"Jean de Dunois") != std::wstring::npos;
 				}), "Military binding lost the dated Dunois leader record");
+				// Technology and ideas pages: start levels, names and national ideas from the installed definitions.
+				auto const& french = catalog.countries[france];
+				require(french.technology_level == 3 && catalog.technologies[0].size() > 4 && !catalog.technologies[0][3].name.empty() &&
+					catalog.technologies[0][3].name.find(L"tech") == std::wstring::npos && catalog.technologies[0][4].year > 1440,
+					"Technology levels lost their localised names or years");
+				require(french.ideas.size() == 7 && !french.traditions.empty() && !french.ambition.empty() &&
+					std::ranges::all_of(french.ideas, [](auto const& idea) { return !idea.name.empty() && !idea.effect.empty() &&
+						idea.picture.starts_with(L"gfx/interface/ideas_EU4/"); }),
+					"French national ideas were not read from common/ideas");
 				constexpr std::array management_pages{preview_management_page::government, preview_management_page::diplomacy,
-					preview_management_page::economy, preview_management_page::military};
+					preview_management_page::economy, preview_management_page::military, preview_management_page::technology,
+					preview_management_page::ideas};
 				for(const auto page : management_pages) {
 					const auto tab = view.frontend.point({preview_ui_action::management, unsigned(page)});
+					// A replacement layout (MERCATOR_UI_LAYOUT) may author only the four record pages.
+					const bool optional_page = page == preview_management_page::technology || page == preview_management_page::ideas;
+					if(!tab && optional_page && std::getenv("MERCATOR_UI_LAYOUT")) continue;
 					require(tab.has_value(), "External management tab is missing");
 					click(*tab);
 					require(view.frontend.visible_management() == page && view.selected == other.capital && view.country == france &&
