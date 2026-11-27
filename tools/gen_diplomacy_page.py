@@ -87,17 +87,32 @@ for i, (name, sprite, tip) in enumerate((("actions", "GFX_diplomatic_actions_but
         ("feedback", "GFX_diplomatic_feedback_button", "Diplomatic feedback: not simulated yet."))):
     add("guiButtonType", f"diplomacy_show_{name}", [at(360 + 40 * i, 297), f'quadTextureSprite = "{sprite}"',
         'mercator_enabled_when = "simulation_available"' if i else 'mercator_style = "button"', f'mercator_tooltip = "{tip}"'])
-actions = [("declare_war", "Declare War", "GFX_diplomacy_action_declarewar"), ("alliance", "Alliance actions", "GFX_diplomacy_action_alliance"),
-    ("influence", "Influence actions", "GFX_diplomacy_action_influence"), ("relations", "Relations actions", "GFX_diplomacy_action_relation"),
-    ("dynastic", "Dynastic actions", "GFX_diplomacy_action_dynasty"), ("covert", "Covert actions", "GFX_diplomacy_action_covert"),
-    ("economy", "Economy actions", "GFX_diplomacy_action_economy"), ("access", "Access actions", "GFX_diplomacy_action_access"),
-    ("great_power", "Great Power actions", "GFX_diplomacy_action_great_powers")]
-for i, (key, label, sprite) in enumerate(actions):
-    y = 340 + 23 * i
-    add("guiButtonType", f"diplomacy_action_{key}", [at(311, y), 'quadTextureSprite = "GFX_list_button"', f'buttonText = "{label}"',
-        'font = "vic_18"', 'format = "center"', 'mercator_when = "diplomacy_foreign"', 'mercator_enabled_when = "simulation_available"',
-        f'mercator_tooltip = "{label}: diplomacy is not simulated yet."'])
-    icon(f"diplomacy_action_{key}_icon", 491, y + 5, sprite, None, ['mercator_when = "diplomacy_foreign"'])
+# The action list: Declare War, then EU4's eight categories; a category opens to list its actions beneath it.
+NL, TAB = chr(10), chr(9)
+R = T + TAB * 2
+def row_element(kind, name, lines):
+    body = [f"{R}{kind} = {{", f'{R}{TAB}name = "{name}"'] + [R + TAB + l for l in lines] + [R + "}"]
+    return NL.join(body) + NL
+template = "".join([
+    row_element("guiButtonType", "diplomacy_action_declare", ['position = { x = 4 y = 0 }', 'size = { x = 196 y = 22 }', 'quadTextureSprite = "GFX_list_button"',
+        'font = "vic_18"', 'format = "center"', 'mercator_binding = "row_label"', 'mercator_when = "row_heading&!row_category"',
+        'mercator_enabled_when = "simulation_available"', 'mercator_tooltip = "Declare War: war is not simulated yet."']),
+    row_element("guiButtonType", "diplomacy_action_category", ['position = { x = 4 y = 0 }', 'size = { x = 196 y = 22 }', 'quadTextureSprite = "GFX_list_button"',
+        'font = "vic_18"', 'format = "center"', 'mercator_binding = "row_label"', 'mercator_when = "row_category"',
+        'mercator_action = "diplomacy_category"', 'mercator_argument = "row"', 'mercator_tooltip = "{row_label}: show or hide its actions."']),
+    row_element("iconType", "diplomacy_action_expand", ['position = { x = 14 y = 6 }', 'spriteType = "GFX_diplo_expand_contract"',
+        'mercator_frame_binding = "row_expand"', 'mercator_when = "row_category"']),
+    row_element("iconType", "diplomacy_action_icon", ['position = { x = 177 y = 1 }', 'size = { x = 22 y = 20 }', 'mercator_style = "contain"',
+        'mercator_sprite_binding = "row_icon"', 'mercator_when = "row_heading"']),
+    row_element("guiButtonType", "diplomacy_action_entry", ['position = { x = 18 y = 0 }', 'size = { x = 182 y = 22 }', 'quadTextureSprite = "GFX_diploaction_sub_buttons"',
+        'font = "vic_18"', 'format = "center"', 'mercator_binding = "row_label"', 'mercator_when = "row_entry"',
+        'mercator_enabled_when = "simulation_available"', 'mercator_tooltip = "{row_label}: diplomacy is not simulated yet."']),
+])
+list_lines = [f"{T}listBoxType = {{", f'{T}{TAB}name = "diplomacy_actions"', f"{T}{TAB}{at(300, 338)}",
+    f"{T}{TAB}size = {{ x = 220 y = 216 }}", f'{T}{TAB}mercator_repeat = "diplomacy_actions"', f'{T}{TAB}clipping = "yes"',
+    f'{T}{TAB}mercator_when = "diplomacy_foreign"', f"{T}{TAB}containerWindowType = {{", f'{T}{TAB*2}name = "diplomacy_actions_row"',
+    f"{T}{TAB*2}position = {{ x = 0 y = 0 }}", f"{T}{TAB*2}size = {{ x = 220 y = 23 }}"]
+out.append(NL.join(list_lines) + NL + template + f"{T}{TAB}}}" + NL + f"{T}}}" + NL)
 body = "".join(out)
 s = open(P, encoding="utf-8").read()
 a = s.index('name = "country_diplomacy"\n')

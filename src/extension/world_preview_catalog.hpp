@@ -135,6 +135,13 @@ enum class preview_management_page : unsigned { inspector, government, diplomacy
 inline constexpr std::array management_page_labels{L"", L"Government", L"Diplomacy", L"Economy", L"Military", L"Technology", L"Ideas", L"Religion", L"Missions", L"Court", L"Subjects", L"Trade", L"Stability", L"Decisions", L"Estates"};
 static_assert(management_page_labels.size() == unsigned(preview_management_page::count));
 
+// A diplomatic action listed under one of the diplomacy view's eight categories. `hidden` marks the countries for
+// which its installed is_visible condition is false at the start date (scripted actions only).
+struct preview_diplomatic_action {
+	unsigned category = 0;
+	std::wstring name;
+	std::vector<uint8_t> hidden;
+};
 // One row of the diplomacy view: EU4's row sprite, its label, and the other countries in it.
 struct preview_diplomacy_row {
 	std::string sprite;
@@ -193,6 +200,10 @@ struct preview_catalog {
 	std::vector<std::string> interface_diagnostics;
 	std::vector<preview_country> countries{1};
 	std::vector<preview_historical_management> management;
+	// The diplomacy view's action categories (alliance, influence, relation, dynasty, covert, economy, access,
+	// great powers), localized, and the actions under them.
+	std::array<std::wstring, 8> diplomatic_categories;
+	std::vector<preview_diplomatic_action> diplomatic_actions;
 	std::vector<preview_label_path> label_paths;
 	std::vector<glm::vec2> label_points;
 	std::vector<unsigned> owners{0}, controllers{0};

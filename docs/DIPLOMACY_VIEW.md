@@ -49,5 +49,35 @@ The relations rows follow EU4's order, each with its own installed sprite:
 The installed interface test right-clicks England while playing France. It checks that the diplomacy view opens on
 England while France stays the player, and captures it.
 
+## Action sub-menus
+
+The action list follows EU4's: Declare War, then the eight categories, each with its installed name
+(`DIPLOMACYACTION_CATEGORY_*`), icon and expand marker (`GFX_diplo_expand_contract`). Clicking a category opens it,
+listing its actions beneath it on `GFX_diploaction_sub_buttons` and pushing the following categories down; the list
+scrolls. Categories start closed whenever the view opens. Every action is disabled, with a tooltip: diplomacy needs the
+simulation.
+
+- **Scripted actions.** The 39 actions in `common/new_diplomatic_actions` name their own category. Each is named by
+  `<key>_title` (or `<key>`), and its `is_visible` condition is evaluated for every country at the start date with
+  the mission condition evaluator. An action is hidden for the player only when that condition is definitely false;
+  EU4 hides invisible actions too. The Ottoman eyalet actions, for example, do not appear for France.
+- **Built-in actions.** The engine places its own actions in categories in code, which the data files do not record,
+  so Mercator authors that grouping and names each action by its installed localisation title:
+
+| Category | Built-in actions (localisation key) |
+| --- | --- |
+| Alliance | ALLIANCETITLE, BREAKALLIANCETITLE, CALLTITLE |
+| Influence | WEINFLUENCE_TITLE, GUARANTEETITLE, WARNTITLE, THREATENWARTITLE, VASSALTITLE, ASKFORMARCHTITLE, ANNEXTITLE, INTEGRATETITLE, ABANDONUNIONTITLE |
+| Relations | HINT_IMPROVERELATIONS_TITLE, WEINSU_1 |
+| Dynastic | ROYALMARRIAGETITLE, BREAKRMTITLE, CLAIMTITLE |
+| Covert | FABRICATE_CLAIM, BUILDSPYNETWORKTITLE, SUPPORTREBELSTITLE |
+| Economy | SENDGIFTTITLE, OFFERLOANTITLE, SELLPROVTITLE, TRANSFER_TRADE_POWER, knowledge_sharing |
+| Access | MILACCTITLE, OFFERMILACCTITLE, NAVALACCTITLE, OFFERNAVALACCTITLE |
+| Great Power | ENFORCEPEACETITLE, BREAKALLIANCE_FAVORTITLE |
+
+The installed interface test opens England's view, clicks Alliance actions and checks that it opens. Row buttons are
+22 px tall within their 23 px rows; the taller native sprite had made each row's click area overlap the next.
+
 Open: EU4 chooses rank names through culture rules in `common/government_names`; Mercator uses the generic names. The
-technology-group icon, the opinion and feedback panels, and the action sub-menus are not built.
+built-in grouping above is authored, not read from the game; a few titles are EU4's notification titles ("A Call to
+Arms!"). The technology-group icon and the opinion and feedback panels are not built.

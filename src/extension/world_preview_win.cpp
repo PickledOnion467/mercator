@@ -636,6 +636,7 @@ struct preview {
 			update_label();
 			break;
 		case preview_ui_action::inspect: frontend.toggle_inspector(); break;
+		case preview_ui_action::diplomacy_category: if(target.argument) frontend.toggle_diplomacy_category(target.argument - 1); break;
 		case preview_ui_action::inspect_owner:
 			if(selected && selected < data.catalog.owners.size())
 				frontend.inspect_owner(data.catalog.owners[selected]);
@@ -3026,6 +3027,18 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					require(view.frontend.visible_management() == preview_management_page::diplomacy &&
 						view.frontend.diplomacy_country() == england && view.frontend.playing_country() == france,
 						"Right-clicking England did not open its diplomacy view");
+					// A category opens to list its actions beneath it, and closes again.
+					if(catalog.interface_layouts.at("mercator_campaign").find(0, "diplomacy_actions")) {
+						const auto alliance = view.frontend.point({preview_ui_action::diplomacy_category, 1});
+						require(alliance.has_value(), "The diplomacy view has no Alliance actions category");
+						click(*alliance);
+						view.draw();
+						const auto landed = view.frontend.hit(alliance->x, alliance->y);
+						const auto opened_message = "The Alliance actions category did not open (hit " + std::to_string(int(landed.action)) + "/" +
+							std::to_string(landed.argument) + " at " + std::to_string(alliance->x) + "," + std::to_string(alliance->y) + ")";
+						require(view.frontend.diplomacy_category_open(0) && view.frontend.visible_management() == preview_management_page::diplomacy,
+							opened_message.c_str());
+					}
 					if(view.width == 3440 || view.width == 1100)
 						view.capture(capture.parent_path() / (capture.stem().wstring() + L"-diplomacy-england.bmp"));
 				}

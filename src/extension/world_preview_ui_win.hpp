@@ -32,7 +32,7 @@ inline void font_audit_note(std::string_view kind, std::string_view where, std::
 	std::ofstream(std::filesystem::path(path), std::ios::app | std::ios::binary) << line << '\n';
 }
 
-enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit };
+enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -182,6 +182,10 @@ class preview_world_interface {
 	// The country the diplomacy page describes: another country after a right-click on its land, else the player's.
 	unsigned diplomacy_target = 0;
 	std::vector<std::wstring> diplomacy_texts, diplomacy_enemy_tags;
+	// The action list: Declare War, then each category, its actions listed under it while it is open, as in EU4.
+	std::array<bool, 8> diplomacy_open_categories{};
+	struct diplomacy_action_row { int category = -1; bool action = false; std::wstring label; std::string sprite; };
+	std::vector<diplomacy_action_row> diplomacy_action_rows;
 	image secondary_flag;
 
 	struct authored_control {
@@ -1305,15 +1309,31 @@ class preview_world_interface {
 			if(list == "estates") return nation.estates.size();
 			if(list == "other_cultures") return nation.other_cultures.size();
 			if(list == "diplomacy_rows") return catalog.management.at(nation_country).diplomacy.size();
+			if(list == "diplomacy_actions") return diplomacy_action_rows.size();
 			if(const auto* items = record_list(list)) return items->size();
 			return 0;
 		};
 		repeat_id = [&](std::string_view list, size_t row) -> unsigned {
 			if(list == "countries") return row < rows.size() ? rows[row] : 0;
 			if(list == "provinces") return row < owned_cache.size() ? owned_cache[row] : 0;
+			// A category row's argument is its category, one-based.
+			if(list == "diplomacy_actions")
+				return row < diplomacy_action_rows.size() && !diplomacy_action_rows[row].action ? unsigned(diplomacy_action_rows[row].category + 1) : 0u;
 			return unsigned(row + 1);
 		};
 		repeat_field = [&catalog, country, subject, nation_country, &record_list, &nation, &trade_nodes, home_node, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+			if(list == "diplomacy_actions") {
+				if(row >= diplomacy_action_rows.size()) return {};
+				auto const& entry = diplomacy_action_rows[row];
+				const bool category_row = !entry.action && entry.category >= 0;
+				if(field == "row_label") return entry.label;
+				if(field == "row_icon") return simple_fs::utf8_to_native(entry.sprite);
+				if(field == "row_heading") return entry.action ? std::wstring{} : L"yes";
+				if(field == "row_category") return category_row ? L"yes" : std::wstring{};
+				if(field == "row_entry") return entry.action ? L"yes" : std::wstring{};
+				if(field == "row_expand") return category_row ? (diplomacy_open_categories[unsigned(entry.category)] ? L"2" : L"1") : std::wstring{};
+				return {};
+			}
 			if(list == "diplomacy_rows") {
 				auto const& rows_here = catalog.management.at(nation_country).diplomacy;
 				if(row >= rows_here.size()) return {};
@@ -1650,6 +1670,19 @@ class preview_world_interface {
 		static constexpr std::array<std::string_view, 8> enemy_keys{"diplomacy_enemy_1", "diplomacy_enemy_2", "diplomacy_enemy_3",
 			"diplomacy_enemy_4", "diplomacy_enemy_5", "diplomacy_enemy_6", "diplomacy_enemy_7", "diplomacy_enemy_8"};
 		for(size_t i = 0; i < enemy_keys.size(); ++i) values.emplace_back(enemy_keys[i], diplomacy_enemy_tags[i]);
+		static constexpr std::array<std::string_view, 8> category_sprites{"GFX_diplomacy_action_alliance", "GFX_diplomacy_action_influence",
+			"GFX_diplomacy_action_relation", "GFX_diplomacy_action_dynasty", "GFX_diplomacy_action_covert", "GFX_diplomacy_action_economy",
+			"GFX_diplomacy_action_access", "GFX_diplomacy_action_great_powers"};
+		diplomacy_action_rows.clear();
+		diplomacy_action_rows.push_back({-1, false, L"Declare War", "GFX_diplomacy_action_declarewar"});
+		for(unsigned c = 0; c < category_sprites.size(); ++c) {
+			diplomacy_action_rows.push_back({int(c), false, catalog.diplomatic_categories[c], std::string(category_sprites[c])});
+			if(!diplomacy_open_categories[c]) continue;
+			// Actions the player's country cannot see at the start date are left out, as EU4 hides them.
+			for(auto const& action : catalog.diplomatic_actions)
+				if(action.category == c && !(country < action.hidden.size() && action.hidden[country]))
+					diplomacy_action_rows.push_back({int(c), true, action.name, {}});
+		}
 		values.emplace_back("nation_name", nation.name);
 		values.emplace_back("nation_rank", nation_rank);
 		values.emplace_back("nation_government", nation.government);
@@ -2182,7 +2215,7 @@ public:
 			lobby_root = campaign_layout->find(0, "mercator_lobby");
 			if(campaign_root) {
 				constexpr std::array actions{
-										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner},
+										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category},
 					std::pair{"map_modes", preview_ui_action::map_modes},
 					std::pair{"terrain", preview_ui_action::terrain}, std::pair{"fit", preview_ui_action::fit},
 					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back},
@@ -2355,10 +2388,19 @@ void main() {
 		open_management(preview_management_page::diplomacy);
 		diplomacy_target = target == campaign_country ? 0 : target;
 	}
+	void toggle_diplomacy_category(unsigned category) {
+		if(category >= diplomacy_open_categories.size()) return;
+		diplomacy_open_categories[category] = !diplomacy_open_categories[category];
+		invalidate();
+	}
+	bool diplomacy_category_open(unsigned category) const {
+		return category < diplomacy_open_categories.size() && diplomacy_open_categories[category];
+	}
 	unsigned diplomacy_country() const { return diplomacy_target ? diplomacy_target : campaign_country; }
 	void open_management(preview_management_page page) {
 		if(!campaign_country || page >= preview_management_page::count) return;
 		diplomacy_target = 0;
+		diplomacy_open_categories = {};
 		management_page = page;
 		campaign_scroll.clear();
 		hover({});

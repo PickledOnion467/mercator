@@ -115,6 +115,24 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	std::vector<preview_estate> estates;
 	std::unordered_map<std::string, std::filesystem::path> country_history_paths; // tag -> history/countries file
 	std::vector<std::string> installed_dlcs; // `name` of every dlc/*/*.dlc (has_dlc)
+	// The diplomacy view's actions. Scripted ones (common/new_diplomatic_actions) name their category and carry an
+	// is_visible condition. The engine places its built-in actions itself; Mercator lists them under the category
+	// EU4 shows them in, named by their installed localisation.
+	static constexpr std::array<std::string_view, 8> action_categories{"alliance", "influence", "relation", "dynasty", "covert",
+		"economy", "access", "great_powers"};
+	struct builtin_action { unsigned category; std::string_view key; };
+	static constexpr std::array<builtin_action, 31> builtin_actions{{
+		{0, "ALLIANCETITLE"}, {0, "BREAKALLIANCETITLE"}, {0, "CALLTITLE"},
+		{1, "WEINFLUENCE_TITLE"}, {1, "GUARANTEETITLE"}, {1, "WARNTITLE"}, {1, "THREATENWARTITLE"}, {1, "VASSALTITLE"},
+		{1, "ASKFORMARCHTITLE"}, {1, "ANNEXTITLE"}, {1, "INTEGRATETITLE"}, {1, "ABANDONUNIONTITLE"},
+		{2, "HINT_IMPROVERELATIONS_TITLE"}, {2, "WEINSU_1"},
+		{3, "ROYALMARRIAGETITLE"}, {3, "BREAKRMTITLE"}, {3, "CLAIMTITLE"},
+		{4, "FABRICATE_CLAIM"}, {4, "BUILDSPYNETWORKTITLE"}, {4, "SUPPORTREBELSTITLE"},
+		{5, "SENDGIFTTITLE"}, {5, "OFFERLOANTITLE"}, {5, "SELLPROVTITLE"}, {5, "TRANSFER_TRADE_POWER"}, {5, "knowledge_sharing"},
+		{6, "MILACCTITLE"}, {6, "OFFERMILACCTITLE"}, {6, "NAVALACCTITLE"}, {6, "OFFERNAVALACCTITLE"},
+		{7, "ENFORCEPEACETITLE"}, {7, "BREAKALLIANCE_FAVORTITLE"}}};
+	struct scripted_action { std::string key; unsigned category; preview_start_condition visible; };
+	std::vector<scripted_action> scripted_actions;
 	static constexpr std::array<char const*, 3> technology_trees{"adm", "dip", "mil"};
 	if(frontend_ui) {
 		for(auto const& entry : files.list("common/ideas", ".txt")) {
@@ -190,6 +208,26 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			technologies[tree] = read_preview_technologies(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
 			for(size_t level = 0; level < technologies[tree].size(); ++level)
 				extra_terms.push_back(std::string(technology_trees[tree]) + "_tech_cs_" + std::to_string(level) + "_name");
+		}
+	}
+	if(frontend_ui) {
+		for(auto const& category : action_categories) extra_terms.push_back("DIPLOMACYACTION_CATEGORY_" + std::string(category));
+		for(auto const& action : builtin_actions) extra_terms.emplace_back(action.key);
+		for(auto const& entry : files.list("common/new_diplomatic_actions", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(uint32_t node = document.nodes[0].first_child; node; node = document.nodes[node].next_sibling) {
+				auto const& block = document.nodes[node];
+				if(!block.block || block.key == "static_actions") continue;
+				const auto category = std::ranges::find(action_categories, document.scalar(node, "category"));
+				if(category == action_categories.end()) continue;
+				scripted_action action{block.key, unsigned(category - action_categories.begin()), {}};
+				for(const auto child : document.children(node, "is_visible"))
+					action.visible = read_preview_start_condition(document, child);
+				extra_terms.push_back(block.key + "_title");
+				extra_terms.push_back(block.key);
+				scripted_actions.push_back(std::move(action));
+			}
 		}
 	}
 	const auto ui_terms = frontend_ui ? read_preview_ui_terms(files, sdk, extra_terms) : std::unordered_map<std::string, std::wstring>{};
@@ -510,6 +548,14 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			for(size_t level = 0; level < technologies[tree].size(); ++level)
 				catalog.technologies[tree].push_back({term(std::string(technology_trees[tree]) + "_tech_cs_" + std::to_string(level) + "_name"),
 					technologies[tree][level].year, technologies[tree][level].modifiers});
+		for(size_t c = 0; c < action_categories.size(); ++c)
+			catalog.diplomatic_categories[c] = term("DIPLOMACYACTION_CATEGORY_" + std::string(action_categories[c]));
+		for(auto const& action : builtin_actions) catalog.diplomatic_actions.push_back({action.category, term(std::string(action.key)), {}});
+		for(auto const& action : scripted_actions) {
+			const auto titled = ui_terms.find(action.key + "_title");
+			catalog.diplomatic_actions.push_back({action.category,
+				titled != ui_terms.end() && !titled->second.empty() ? titled->second : term(action.key), {}});
+		}
 		for(size_t i = 1; i < catalog.countries.size() && i < sdk.countries.size(); ++i) {
 			auto& entry = catalog.countries[i];
 			auto const& definition = sdk.countries[i];
@@ -615,6 +661,13 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(std::ranges::find(present, estate.key) != present.end()) entry.estates.emplace_back(term(estate.key), estate.icon);
 				start.estates_present = start.estates_absent = nullptr;
 			}
+			// Scripted diplomatic actions this country cannot see at the start date (is_visible definitely false).
+			for(size_t a = 0; a < scripted_actions.size(); ++a)
+				if(preview_evaluate_start_condition(scripted_actions[a].visible, start) == false) {
+					auto& hidden = catalog.diplomatic_actions.at(builtin_actions.size() + a).hidden;
+					if(hidden.size() <= i) hidden.resize(catalog.countries.size());
+					hidden[i] = 1;
+				}
 			for(auto const& slot : preview_select_missions(mission_series, start))
 			for(auto const* series : slot) {
 				for(auto const& mission : series->missions) {

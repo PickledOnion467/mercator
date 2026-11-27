@@ -1814,158 +1814,70 @@ guiTypes = {
 					mercator_enabled_when = "simulation_available"
 					mercator_tooltip = "Diplomatic feedback: not simulated yet."
 				}
-				guiButtonType = {
-					name = "diplomacy_action_declare_war"
-					position = { x = 318 y = 350 }
-					quadTextureSprite = "GFX_list_button"
-					buttonText = "Declare War"
-					font = "vic_18"
-					format = "center"
+				listBoxType = {
+					name = "diplomacy_actions"
+					position = { x = 307 y = 348 }
+					size = { x = 220 y = 216 }
+					mercator_repeat = "diplomacy_actions"
+					clipping = "yes"
 					mercator_when = "diplomacy_foreign"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Declare War: diplomacy is not simulated yet."
-				}
-				iconType = {
-					name = "diplomacy_action_declare_war_icon"
-					position = { x = 498 y = 355 }
-					spriteType = "GFX_diplomacy_action_declarewar"
-					mercator_when = "diplomacy_foreign"
-				}
-				guiButtonType = {
-					name = "diplomacy_action_alliance"
-					position = { x = 318 y = 373 }
-					quadTextureSprite = "GFX_list_button"
-					buttonText = "Alliance actions"
-					font = "vic_18"
-					format = "center"
-					mercator_when = "diplomacy_foreign"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Alliance actions: diplomacy is not simulated yet."
-				}
-				iconType = {
-					name = "diplomacy_action_alliance_icon"
-					position = { x = 498 y = 378 }
-					spriteType = "GFX_diplomacy_action_alliance"
-					mercator_when = "diplomacy_foreign"
-				}
-				guiButtonType = {
-					name = "diplomacy_action_influence"
-					position = { x = 318 y = 396 }
-					quadTextureSprite = "GFX_list_button"
-					buttonText = "Influence actions"
-					font = "vic_18"
-					format = "center"
-					mercator_when = "diplomacy_foreign"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Influence actions: diplomacy is not simulated yet."
-				}
-				iconType = {
-					name = "diplomacy_action_influence_icon"
-					position = { x = 498 y = 401 }
-					spriteType = "GFX_diplomacy_action_influence"
-					mercator_when = "diplomacy_foreign"
-				}
-				guiButtonType = {
-					name = "diplomacy_action_relations"
-					position = { x = 318 y = 419 }
-					quadTextureSprite = "GFX_list_button"
-					buttonText = "Relations actions"
-					font = "vic_18"
-					format = "center"
-					mercator_when = "diplomacy_foreign"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Relations actions: diplomacy is not simulated yet."
-				}
-				iconType = {
-					name = "diplomacy_action_relations_icon"
-					position = { x = 498 y = 424 }
-					spriteType = "GFX_diplomacy_action_relation"
-					mercator_when = "diplomacy_foreign"
-				}
-				guiButtonType = {
-					name = "diplomacy_action_dynastic"
-					position = { x = 318 y = 442 }
-					quadTextureSprite = "GFX_list_button"
-					buttonText = "Dynastic actions"
-					font = "vic_18"
-					format = "center"
-					mercator_when = "diplomacy_foreign"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Dynastic actions: diplomacy is not simulated yet."
-				}
-				iconType = {
-					name = "diplomacy_action_dynastic_icon"
-					position = { x = 498 y = 447 }
-					spriteType = "GFX_diplomacy_action_dynasty"
-					mercator_when = "diplomacy_foreign"
-				}
-				guiButtonType = {
-					name = "diplomacy_action_covert"
-					position = { x = 318 y = 465 }
-					quadTextureSprite = "GFX_list_button"
-					buttonText = "Covert actions"
-					font = "vic_18"
-					format = "center"
-					mercator_when = "diplomacy_foreign"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Covert actions: diplomacy is not simulated yet."
-				}
-				iconType = {
-					name = "diplomacy_action_covert_icon"
-					position = { x = 498 y = 470 }
-					spriteType = "GFX_diplomacy_action_covert"
-					mercator_when = "diplomacy_foreign"
-				}
-				guiButtonType = {
-					name = "diplomacy_action_economy"
-					position = { x = 318 y = 488 }
-					quadTextureSprite = "GFX_list_button"
-					buttonText = "Economy actions"
-					font = "vic_18"
-					format = "center"
-					mercator_when = "diplomacy_foreign"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Economy actions: diplomacy is not simulated yet."
-				}
-				iconType = {
-					name = "diplomacy_action_economy_icon"
-					position = { x = 498 y = 493 }
-					spriteType = "GFX_diplomacy_action_economy"
-					mercator_when = "diplomacy_foreign"
-				}
-				guiButtonType = {
-					name = "diplomacy_action_access"
-					position = { x = 318 y = 511 }
-					quadTextureSprite = "GFX_list_button"
-					buttonText = "Access actions"
-					font = "vic_18"
-					format = "center"
-					mercator_when = "diplomacy_foreign"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Access actions: diplomacy is not simulated yet."
-				}
-				iconType = {
-					name = "diplomacy_action_access_icon"
-					position = { x = 498 y = 516 }
-					spriteType = "GFX_diplomacy_action_access"
-					mercator_when = "diplomacy_foreign"
-				}
-				guiButtonType = {
-					name = "diplomacy_action_great_power"
-					position = { x = 318 y = 534 }
-					quadTextureSprite = "GFX_list_button"
-					buttonText = "Great Power actions"
-					font = "vic_18"
-					format = "center"
-					mercator_when = "diplomacy_foreign"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Great Power actions: diplomacy is not simulated yet."
-				}
-				iconType = {
-					name = "diplomacy_action_great_power_icon"
-					position = { x = 498 y = 539 }
-					spriteType = "GFX_diplomacy_action_great_powers"
-					mercator_when = "diplomacy_foreign"
+					containerWindowType = {
+						name = "diplomacy_actions_row"
+						position = { x = 0 y = 0 }
+						size = { x = 220 y = 23 }
+						guiButtonType = {
+							name = "diplomacy_action_declare"
+							position = { x = 4 y = 0 }
+							size = { x = 196 y = 22 }
+							quadTextureSprite = "GFX_list_button"
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_label"
+							mercator_when = "row_heading&!row_category"
+							mercator_enabled_when = "simulation_available"
+							mercator_tooltip = "Declare War: war is not simulated yet."
+						}
+						guiButtonType = {
+							name = "diplomacy_action_category"
+							position = { x = 4 y = 0 }
+							size = { x = 196 y = 22 }
+							quadTextureSprite = "GFX_list_button"
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_label"
+							mercator_when = "row_category"
+							mercator_action = "diplomacy_category"
+							mercator_argument = "row"
+							mercator_tooltip = "{row_label}: show or hide its actions."
+						}
+						iconType = {
+							name = "diplomacy_action_expand"
+							position = { x = 14 y = 6 }
+							spriteType = "GFX_diplo_expand_contract"
+							mercator_frame_binding = "row_expand"
+							mercator_when = "row_category"
+						}
+						iconType = {
+							name = "diplomacy_action_icon"
+							position = { x = 177 y = 1 }
+							size = { x = 22 y = 20 }
+							mercator_style = "contain"
+							mercator_sprite_binding = "row_icon"
+							mercator_when = "row_heading"
+						}
+						guiButtonType = {
+							name = "diplomacy_action_entry"
+							position = { x = 18 y = 0 }
+							size = { x = 182 y = 22 }
+							quadTextureSprite = "GFX_diploaction_sub_buttons"
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_label"
+							mercator_when = "row_entry"
+							mercator_enabled_when = "simulation_available"
+							mercator_tooltip = "{row_label}: diplomacy is not simulated yet."
+						}
+					}
 				}
 			}
 			containerWindowType = {
