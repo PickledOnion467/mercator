@@ -339,15 +339,8 @@ vec4 contour_ink(int a, int b, float distance, float u, vec2 normal, mat2 footpr
 	vec4 ink = border_ink[kind];
 	float alpha = ink.a * coverage;
 	ink.a = shore && strength > contour_mix ? combined_shore_opacity(alpha, contour_mix) : alpha * strength;
-	if(kind == 2 && border_material_enabled && political_surface) {
-		float detail = smoothstep(8.0, 12.0, 1.0 / texels_per_pixel);
-		if(detail > 0.0) {
-			vec4 ribbon = country_ribbon(a, b, distance, u, normal, footprint, along);
-			vec2 weights = vec2(ink.a * (1.0 - detail), ribbon.a * detail);
-			float total = weights.x + weights.y;
-			return vec4((ink.rgb * weights.x + ribbon.rgb * weights.y) / max(total, .00001), total);
-		}
-	}
+	// Close in, the tiled vector pass draws EU4's country ribbon at its full width; this stroke hands over to it.
+	if(kind == 2 && border_material_enabled) ink.a *= 1.0 - smoothstep(8.0, 12.0, 1.0 / texels_per_pixel);
 	return ink;
 }
 

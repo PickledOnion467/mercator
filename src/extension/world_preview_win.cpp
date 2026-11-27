@@ -966,7 +966,8 @@ struct preview {
 		glDeleteTextures(1, &texture);
 	}
 	void load_border_material() {
-		constexpr std::array names{L"map/terrain/border7.dds", L"map/terrain/border7data.dds"};
+		// EU4's country border: border5 (two tinted bands with black edges and a clear centre), as in the live view.
+		constexpr std::array names{L"map/terrain/border5.dds", L"map/terrain/border5data.dds"};
 		std::array<uint32_t, 2> widths{}, heights{};
 		for(size_t i = 0; i < names.size(); ++i)
 			border_material[i] = load_preview_dds(data.catalog.asset(names[i]), widths[i], heights[i]);
@@ -1185,6 +1186,7 @@ struct preview {
 			}
 			load_seasonal_materials();
 			load_border_material();
+			boundaries.ribbon_available = border_material[0] && border_material[1];
 			if((occupation_mask = load_map_dds(L"occupation.dds"))) {
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 				glGenTextures(1, &occupation_palette);
@@ -4115,7 +4117,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				occupation_output.replace_filename(output.stem().wstring() + L"-marwar-occupation.bmp");
 				view.capture(occupation_output);
 
-				if(!view.border_material[0] || !view.border_material[1] || view.border_last_level != std::array<GLint, 2>{0, 7})
+				if(!view.border_material[0] || !view.border_material[1] || view.border_last_level != std::array<GLint, 2>{7, 7})
 					throw std::runtime_error("Installed international border DDS mip chains did not load");
 				const auto earlier_zoom = state.map_state.zoom;
 				state.map_state.zoom = 45.f;
