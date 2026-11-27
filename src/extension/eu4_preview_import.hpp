@@ -107,6 +107,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	// three technology trees, with the localisation keys of their names and modifiers.
 	std::unordered_map<std::string, preview_idea_group> idea_groups;
 	std::array<std::vector<preview_technology>, 3> technologies;
+	// common/units: each unit's kind (infantry ... transport) and, for land units, the unit type it belongs to.
+	struct preview_unit_definition { std::string kind, unit_type; };
+	std::unordered_map<std::string, preview_unit_definition> unit_definitions;
 	std::unordered_map<std::string, preview_religion> religions;
 	std::vector<preview_mission_series> mission_series;
 	std::vector<preview_subject_relation> subject_relations;
@@ -202,6 +205,20 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				for(auto field = document.nodes[0].first_child; field; field = document.nodes[field].next_sibling)
 					if(!document.nodes[field].block && document.nodes[field].key == "name") installed_dlcs.push_back(document.nodes[field].value);
 			}
+		}
+		for(auto const& entry : files.list("common/units", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			if(document.nodes.empty()) continue;
+			preview_unit_definition unit;
+			for(auto field = document.nodes[0].first_child; field; field = document.nodes[field].next_sibling) {
+				if(document.nodes[field].block) continue;
+				if(document.nodes[field].key == "type") unit.kind = document.nodes[field].value;
+				if(document.nodes[field].key == "unit_type") unit.unit_type = document.nodes[field].value;
+			}
+			const auto key = path.stem().string();
+			extra_terms.push_back(key);
+			unit_definitions.insert_or_assign(key, std::move(unit));
 		}
 		for(size_t tree = 0; tree < technology_trees.size(); ++tree) {
 			const auto path = files.resolve(std::string("common/technologies/") + technology_trees[tree] + ".txt");
@@ -575,6 +592,45 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			entry.religion_icon = preview_icon_lookup(religion_icons, definition.religion, 0);
 			if(const auto level = tech_levels.find(definition.technology_group); level != tech_levels.end())
 				entry.technology_level = level->second;
+			{
+				// EU4 takes the unit type from the country history, else from the technology group of the same
+				// name (western, eastern, ottoman, ...). Ships belong to no unit type. Each kind shows the newest
+				// unit unlocked by the military (land) or diplomatic (naval) levels reached.
+				const auto& unit_type = definition.unit_type.empty() ? definition.technology_group : definition.unit_type;
+				static constexpr std::array<std::string_view, 7> kinds{
+					"infantry", "cavalry", "artillery", "heavy_ship", "light_ship", "galley", "transport"};
+				const auto known = tech_levels.find(definition.technology_group) != tech_levels.end();
+				// The country definition's historical_units are the ones it fields when they are available (France:
+				// western_medieval_infantry and chevauchee, though halberd_infantry and western_medieval_knights unlock
+				// at the same level); otherwise the newest unit of the kind.
+				std::vector<std::string> historical;
+				if(known && entry.owned && !definition.definition.empty()) {
+					const auto local = files.resolve(std::filesystem::path("common") / std::filesystem::path(definition.definition));
+					if(!local.empty()) {
+						const auto document = mercator::eu4::script::parse(read_pdx_asset(local));
+						if(!document.nodes.empty())
+							for(auto field = document.nodes[0].first_child; field; field = document.nodes[field].next_sibling)
+								if(document.nodes[field].block && document.nodes[field].key == "historical_units")
+									for(auto item = document.nodes[field].first_child; item; item = document.nodes[item].next_sibling)
+										historical.emplace_back(document.nodes[item].value);
+					}
+				}
+				std::array<std::pair<std::string, bool>, 7> chosen{};
+				for(size_t tree : {size_t(1), size_t(2)})
+					for(size_t level = 0; known && level <= entry.technology_level && level < technologies[tree].size(); ++level)
+						for(auto const& unit : technologies[tree][level].enables) {
+							const auto found = unit_definitions.find(unit);
+							if(found == unit_definitions.end()) continue;
+							const auto kind = std::ranges::find(kinds, std::string_view(found->second.kind));
+							if(kind == kinds.end()) continue;
+							if(!found->second.unit_type.empty() && found->second.unit_type != unit_type) continue;
+							const bool listed = std::ranges::find(historical, unit) != historical.end();
+							auto& slot = chosen[size_t(kind - kinds.begin())];
+							if(listed || !slot.second) slot = {unit, listed};
+						}
+				for(size_t k = 0; k < chosen.size(); ++k)
+					if(!chosen[k].first.empty()) entry.units[k] = term(chosen[k].first);
+			}
 			if(const auto religion = religions.find(definition.religion); religion != religions.end()) {
 				entry.religion_known = true;
 				entry.religion_group = term(religion->second.group);

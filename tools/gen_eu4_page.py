@@ -71,7 +71,7 @@ def clean(text):
 
 class Page:
     def __init__(self, key, eu4_file, window, skip=(), bind=None, literal=None, tooltip=None, lists=None, frames=None,
-                 rows=None, flatten=(), templates=None, place=None, sizes=None, as_icon=(), set_frames=None, wrap=(), colours=None):
+                 rows=None, flatten=(), templates=None, place=None, sizes=None, as_icon=(), set_frames=None, wrap=(), colours=None, stack=None):
         self.key, self.eu4_file, self.window = key, eu4_file, window
         self.skip = set(skip) | {"background", "close_button", "window_title", "bg_top", "bg_bottom", "bg"}
         self.bind = bind or {}          # eu4 element name -> Mercator binding
@@ -88,6 +88,7 @@ class Page:
         self.viewport_lines = {}
         self.set_frames = set_frames or {}  # eu4 icon -> the frame the game picks in code
         self.as_icon = set(as_icon)     # eu4 buttons drawn as plain icons (display only)
+        self.stack = stack or {}        # eu4 listbox -> [(row window, scope)] the game fills once each, top to bottom
         self.templates = templates or {}  # eu4 listbox name -> (repeat list, eu4 row window, {element: binding}, size)
 
 
@@ -100,8 +101,11 @@ def scaled(p, sprite, lines):
 
 def emit(page, element, loc, indent, out, top, root=None):
     kind = element.kind
-    name = element.name
-    if name in page.skip or kind in ("positionType",):
+    # Inside a stacked row window (see `stack`), settings are keyed "<scope>.<element>" and names get the scope.
+    scope = getattr(page, "scope", None)
+    name = f"{scope}.{element.name}" if scope and element.name else element.name
+    out_name = f"{scope}_{element.name}" if scope and element.name else element.name
+    if name in page.skip or element.name in page.skip or kind in ("positionType",):
         return
     p = element.props
     lines = []
@@ -120,7 +124,7 @@ def emit(page, element, loc, indent, out, top, root=None):
         ax, ay = element.absolute()
         pos = (ax - wx + DX, ay - wy + DY)
         orientation = "UPPER_LEFT"
-    lines.append(f'name = "{page.key}_{name}"' if name else 'name = ""')
+    lines.append(f'name = "{page.key}_{out_name}"' if name else 'name = ""')
     lines.append(f"position = {{ x = {int(pos[0])} y = {int(pos[1])} }}")
     if orientation != "UPPER_LEFT": lines.append(f'orientation = "{orientation}"')
     lower = kind.lower()
@@ -158,7 +162,12 @@ def emit(page, element, loc, indent, out, top, root=None):
         if label:
             lines.append(f'buttonText = "{clean(loc.get(label, label))}"')
             if "buttonFont" in p: lines.append(f'font = "{p["buttonFont"]}"')
-        lines.append('mercator_enabled_when = "simulation_available"')
+        if name in page.bind:
+            lines.append(f'mercator_binding = "{page.bind[name]}"')
+            lines.append('font = "vic_18"')
+            lines.append('format = "center"')
+        # A bound button shows data as EU4 draws it (not dimmed); it has no action, so it does nothing.
+        if name not in page.bind: lines.append('mercator_enabled_when = "simulation_available"')
         tip = page.tooltip.get(name) or f"{clean(loc.get(label, label)) if label else name.replace('_', ' ').capitalize()}: not simulated yet."
         lines.append(f'mercator_tooltip = "{tip}"')
         kind_out = "guiButtonType"
@@ -199,6 +208,24 @@ def emit(page, element, loc, indent, out, top, root=None):
             return
         if name in page.templates:
             emit_template(page, name, page.templates[name], loc, indent, out, lines)
+            return
+        if name in page.stack:
+            # A list the game fills with a fixed sequence of row windows: each row becomes a container at the
+            # list's position plus the heights of the rows above it.
+            y = pos[1]
+            for row_window, scope in page.stack[name]:
+                row = audit.find(page.tree, row_window)
+                size = row.props.get("size")
+                out.append(f"{indent}containerWindowType = {{")
+                out.append(f'{indent}	name = "{page.key}_{scope}"')
+                out.append(f"{indent}	position = {{ x = {int(pos[0])} y = {int(y)} }}")
+                out.append(f"{indent}	size = {{ x = {int(size[0])} y = {int(size[1])} }}")
+                page.scope = scope
+                for child in row.children:
+                    if child.kind and child.kind.endswith("Type"): emit(page, child, loc, indent + chr(9), out, False)
+                page.scope = None
+                out.append(f"{indent}}}")
+                y += size[1]
             return
         repeat = page.lists.get(name)
         out.append(f"{indent}listBoxType = {{")
@@ -344,8 +371,19 @@ PAGES = {
     "military": Page("military", "countrymilitaryview.gui", "countrymilitaryview",
         skip={"CoCbackground", "army_professionalism", "naval_doctrine_button"},
         flatten={"leaderlist_window"},
-        bind={"unit_types_label": "nation_unit_tech", "mothball_label": "nation_forts_active"},
+        bind={"unit_types_label": "nation_unit_tech", "mothball_label": "nation_forts_active",
+              "infantry_type_button": "nation_unit_infantry", "cavalry_type_button": "nation_unit_cavalry",
+              "artillery_type_button": "nation_unit_artillery", "ship1_type_label": "nation_unit_heavy_ship",
+              "ship2_type_label": "nation_unit_light_ship", "ship3_type_label": "nation_unit_galley",
+              "ship4_type_label": "nation_unit_transport"},
         tooltip={"mothball_label": "Forts at the start date; every fort starts active.",
+                 "infantry_type_button": "The newest infantry the country's unit type has unlocked. Changing units is not simulated yet.",
+                 "cavalry_type_button": "The newest cavalry the country's unit type has unlocked. Changing units is not simulated yet.",
+                 "artillery_type_button": "The newest artillery unlocked. Changing units is not simulated yet.",
+                 "ship1_type_label": "The newest heavy ship unlocked at the start technology level.",
+                 "ship2_type_label": "The newest light ship unlocked at the start technology level.",
+                 "ship3_type_label": "The newest galley unlocked at the start technology level.",
+                 "ship4_type_label": "The newest transport unlocked at the start technology level.",
                  "button_recruit_general": "Recruit a general: not simulated yet.",
                  "button_recruit_conquistador": "Recruit a conquistador: not simulated yet.",
                  "button_recruit_admiral": "Recruit an admiral: not simulated yet.",
@@ -378,6 +416,26 @@ PAGES = {
         templates={"leaderlist": ("leaders", "leader_list_entry", {"leader_name": "row_name"}, (360, 170),
                                   {"leader_banner2", "leader_types", "leader_fire", "leader_shock",
                                    "leader_maneuever", "leader_siege"})}),
+    "technology": Page("technology", "countrytechnologyview.gui", "countrytechnologyview",
+        skip={"countrytechnologyview_bg", "institutions_window", "power_progress", "tech_researchitems",
+              "required_institutions_box", "tech_gov_monarchy_unlock", "tech_gov_monarchy", "tech_gov_monarchy_name",
+              "tech_gov_republic_unlock", "tech_gov_republic", "tech_gov_republic_name", "tech_gov_tribal_unlock",
+              "tech_gov_tribal", "tech_gov_tribal_name", "tech_nav_heavy_ship_unlock", "tech_nav_light_ship_unlock",
+              "tech_nav_galley_unlock", "tech_nav_transport_unlock", "tech_unit_infantry_unlock",
+              "tech_unit_cavalry_unlock", "tech_unit_artillery_unlock"},
+        # EU4 fills `tables` with its three row windows in this order (countrytechnologyview_table_*_tech).
+        stack={"tables": [("countrytechnologyview_table_adm_tech", "adm"), ("countrytechnologyview_table_dip_tech", "dip"),
+                          ("countrytechnologyview_table_mil_tech", "mil")]},
+        # The research box is drawn as EU4 shows it (not dimmed); research itself is not simulated.
+        as_icon={"adm.tech_research", "dip.tech_research", "mil.tech_research"},
+        bind={'adm.tech_allowed_idea_groups_value': 'tech_allowed_idea_groups', 'adm.tech_production_efficiency_value': 'tech_production_efficiency', 'adm.tech_administrative_efficiency_value': 'tech_administrative_efficiency', 'adm.tech_development_cost_modifier_value': 'tech_development_cost_modifier', 'adm.tech_governing_capacity_value': 'tech_governing_capacity', 'dip.tech_accepted_cultures_value': 'tech_num_accepted_cultures', 'dip.tech_engagement_value': 'tech_naval_engagement_width', 'dip.tech_naval_morale_value': 'tech_naval_morale', 'dip.tech_maintenance_value': 'tech_naval_maintenance', 'dip.tech_trade_efficiency_value': 'tech_trade_efficiency', 'dip.tech_trade_range_value': 'tech_trade_range', 'dip.tech_range_value': 'tech_range', 'dip.tech_colonial_growth_value': 'tech_global_colonial_growth', 'mil.tech_inf_fire_value': 'tech_infantry_fire', 'mil.tech_inf_shock_value': 'tech_infantry_shock', 'mil.tech_cav_fire_value': 'tech_cavalry_fire', 'mil.tech_cav_shock_value': 'tech_cavalry_shock', 'mil.tech_art_fire_value': 'tech_artillery_fire', 'mil.tech_art_shock_value': 'tech_artillery_shock', 'mil.tech_land_morale_value': 'tech_land_morale', 'mil.tech_supply_limit_value': 'tech_supply_limit', 'mil.tech_military_tactics_value': 'tech_military_tactics', 'mil.tech_combatwidth_value': 'tech_combat_width', 'mil.tech_maneuver_value': 'tech_maneuver_value', 'adm.current_tech_level': 'tech_adm_level', 'adm.tech_research_name': 'tech_adm_research', 'dip.current_tech_level': 'tech_dip_level', 'dip.tech_research_name': 'tech_dip_research', 'mil.current_tech_level': 'tech_mil_level', 'mil.tech_research_name': 'tech_mil_research', 'dip.tech_nav_heavy_ship_name': 'nation_unit_heavy_ship', 'dip.tech_nav_light_ship_name': 'nation_unit_light_ship', 'dip.tech_nav_galley_name': 'nation_unit_galley', 'dip.tech_nav_transport_name': 'nation_unit_transport', 'mil.tech_unit_infantry_name': 'nation_unit_infantry', 'mil.tech_unit_cavalry_name': 'nation_unit_cavalry', 'mil.tech_unit_artillery_name': 'nation_unit_artillery'},
+        colours={'dip.tech_naval_morale_value': '142 201 96', 'mil.tech_land_morale_value': '142 201 96', 'dip.tech_maintenance_value': '214 75 66'},
+        tooltip={**{'adm.tech_allowed_idea_groups_value': "Idea groups allowed: {tech_allowed_idea_groups}: what common/technologies adds up to level {tech_adm_level}, as EU4's technology view shows it.", 'adm.tech_production_efficiency_value': "Production efficiency: {tech_production_efficiency}: what common/technologies adds up to level {tech_adm_level}, as EU4's technology view shows it.", 'adm.tech_administrative_efficiency_value': "Administrative efficiency: {tech_administrative_efficiency}: what common/technologies adds up to level {tech_adm_level}, as EU4's technology view shows it.", 'adm.tech_development_cost_modifier_value': "Development cost: {tech_development_cost_modifier}: what common/technologies adds up to level {tech_adm_level}, as EU4's technology view shows it.", 'adm.tech_governing_capacity_value': "Governing capacity: {tech_governing_capacity}: what common/technologies adds up to level {tech_adm_level}, as EU4's technology view shows it.", 'dip.tech_accepted_cultures_value': "Accepted cultures: {tech_num_accepted_cultures}: what common/technologies adds up to level {tech_dip_level}, as EU4's technology view shows it.", 'dip.tech_engagement_value': "Naval engagement width: {tech_naval_engagement_width}: what common/technologies adds up to level {tech_dip_level}, as EU4's technology view shows it.", 'dip.tech_naval_morale_value': "Naval morale: {tech_naval_morale}: what common/technologies adds up to level {tech_dip_level}, as EU4's technology view shows it.", 'dip.tech_maintenance_value': "Naval maintenance: {tech_naval_maintenance}: what common/technologies adds up to level {tech_dip_level}, as EU4's technology view shows it.", 'dip.tech_trade_efficiency_value': "Trade efficiency: {tech_trade_efficiency}: what common/technologies adds up to level {tech_dip_level}, as EU4's technology view shows it.", 'dip.tech_trade_range_value': "Trade range: {tech_trade_range}: what common/technologies adds up to level {tech_dip_level}, as EU4's technology view shows it.", 'dip.tech_range_value': "Colonial range: {tech_range}: what common/technologies adds up to level {tech_dip_level}, as EU4's technology view shows it.", 'dip.tech_colonial_growth_value': "Colonial growth: {tech_global_colonial_growth}: what common/technologies adds up to level {tech_dip_level}, as EU4's technology view shows it.", 'mil.tech_inf_fire_value': "Infantry fire: {tech_infantry_fire}: what common/technologies adds up to level {tech_mil_level}, as EU4's technology view shows it.", 'mil.tech_inf_shock_value': "Infantry shock: {tech_infantry_shock}: what common/technologies adds up to level {tech_mil_level}, as EU4's technology view shows it.", 'mil.tech_cav_fire_value': "Cavalry fire: {tech_cavalry_fire}: what common/technologies adds up to level {tech_mil_level}, as EU4's technology view shows it.", 'mil.tech_cav_shock_value': "Cavalry shock: {tech_cavalry_shock}: what common/technologies adds up to level {tech_mil_level}, as EU4's technology view shows it.", 'mil.tech_art_fire_value': "Artillery fire: {tech_artillery_fire}: what common/technologies adds up to level {tech_mil_level}, as EU4's technology view shows it.", 'mil.tech_art_shock_value': "Artillery shock: {tech_artillery_shock}: what common/technologies adds up to level {tech_mil_level}, as EU4's technology view shows it.", 'mil.tech_land_morale_value': "Land morale: {tech_land_morale}: what common/technologies adds up to level {tech_mil_level}, as EU4's technology view shows it.", 'mil.tech_supply_limit_value': "Supply limit: {tech_supply_limit}: what common/technologies adds up to level {tech_mil_level}, as EU4's technology view shows it.", 'mil.tech_military_tactics_value': 'Military tactics: {tech_military_tactics}: the engine base of 0.5 plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet.', 'mil.tech_combatwidth_value': "Combat width: {tech_combat_width}: what common/technologies adds up to level {tech_mil_level}, as EU4's technology view shows it.", 'mil.tech_maneuver_value': "Maneuver: {tech_maneuver_value}: what common/technologies adds up to level {tech_mil_level}, as EU4's technology view shows it.", 'adm.current_tech_level': 'Administrative technology level {tech_adm_level}: the start level of the technology group ({nation_technology_group}).', 'adm.tech_research_name': 'Next: {tech_adm_next} (from {tech_adm_next_year}). Research needs monarch power, which is not simulated yet.', 'adm.time_value': 'Ahead-of-time cost: not simulated yet.', 'dip.current_tech_level': 'Diplomatic technology level {tech_dip_level}: the start level of the technology group ({nation_technology_group}).', 'dip.tech_research_name': 'Next: {tech_dip_next} (from {tech_dip_next_year}). Research needs monarch power, which is not simulated yet.', 'dip.time_value': 'Ahead-of-time cost: not simulated yet.', 'mil.current_tech_level': 'Military technology level {tech_mil_level}: the start level of the technology group ({nation_technology_group}).', 'mil.tech_research_name': 'Next: {tech_mil_next} (from {tech_mil_next_year}). Research needs monarch power, which is not simulated yet.', 'mil.time_value': 'Ahead-of-time cost: not simulated yet.', 'dip.tech_nav_heavy_ship_name': 'The newest unit of this kind unlocked at the start technology level.', 'dip.tech_nav_light_ship_name': 'The newest unit of this kind unlocked at the start technology level.', 'dip.tech_nav_galley_name': 'The newest unit of this kind unlocked at the start technology level.', 'dip.tech_nav_transport_name': 'The newest unit of this kind unlocked at the start technology level.', 'mil.tech_unit_infantry_name': "The newest unit of this kind the country's unit type has unlocked at the start technology level.", 'mil.tech_unit_cavalry_name': "The newest unit of this kind the country's unit type has unlocked at the start technology level.", 'mil.tech_unit_artillery_name': "The newest unit of this kind the country's unit type has unlocked at the start technology level."},
+                 "show_institutions": "Institutions: spread and embracement are not simulated yet.",
+                 "innovativeness_text": "Innovativeness: not simulated yet.",
+                 "adm.tech_research": "Research needs monarch power, which is not simulated yet.",
+                 "dip.tech_research": "Research needs monarch power, which is not simulated yet.",
+                 "mil.tech_research": "Research needs monarch power, which is not simulated yet."}),
 }
 
 

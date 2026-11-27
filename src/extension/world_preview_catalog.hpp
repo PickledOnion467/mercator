@@ -57,6 +57,9 @@ struct preview_country {
 	std::vector<std::pair<std::wstring, int>> estates;
 	bool estates_known = false;
 	unsigned rank = 0, religion_icon = 0, technology_level = 0, forts = 0;
+	// The newest unit of each kind the start technology has unlocked, as EU4's military and technology views list
+	// them: infantry, cavalry, artillery, heavy ship, light ship, galley, transport (empty when none).
+	std::array<std::wstring, 7> units;
 	// National ideas (common/ideas): traditions and ambition as effect text, then the seven ideas.
 	std::wstring traditions, ambition;
 	// The window's summary row: first and second tradition, then the ambition (icon and value).

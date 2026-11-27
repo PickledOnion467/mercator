@@ -236,6 +236,7 @@ inline preview_modifier_list preview_modifiers_of(mercator::eu4::script::Documen
 struct preview_technology {
 	int year = 0;
 	preview_modifier_list modifiers;
+	std::vector<std::string> enables; // units the level unlocks (`enable = <unit>`)
 };
 inline std::vector<preview_technology> read_preview_technologies(mercator::eu4::script::Document const& doc) {
 	std::vector<preview_technology> levels;
@@ -243,6 +244,8 @@ inline std::vector<preview_technology> read_preview_technologies(mercator::eu4::
 	for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
 		if(!doc.nodes[top].block || doc.nodes[top].key != "technology") continue;
 		auto& level = levels.emplace_back();
+		for(auto child = doc.nodes[top].first_child; child; child = doc.nodes[child].next_sibling)
+			if(!doc.nodes[child].block && doc.nodes[child].key == "enable") level.enables.emplace_back(doc.nodes[child].value);
 		for(auto& modifier : preview_modifiers_of(doc, top)) {
 			if(modifier.first == "year") level.year = int(modifier.second);
 			else level.modifiers.push_back(std::move(modifier));

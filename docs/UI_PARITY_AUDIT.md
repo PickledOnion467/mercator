@@ -105,18 +105,33 @@ fact is bound. Buttons are drawn but disabled.
   590, 743 and 928 px tall for screens up to 867, 868–1047 and from 1048 px tall. The recruit row was only seen on
   the 928 px layout, so it only appears there.
 
+- **Technology** (`countrytechnologyview`). EU4's `tables` list holds its three row windows
+  (`countrytechnologyview_table_adm/dip/mil_tech`, 148 px each), stacked as EU4 fills them. Details:
+  - The headers read "Administrative Technology" and so on, and the research box reads the next level, "Temples (4)".
+  - The ship and land columns show the country's current units. For each kind, that is the newest unit the start
+    level unlocks for the country's unit type (history `unit_type`, else the technology group), preferring the
+    definition's `historical_units`. For France that gives Latin Medieval Infantry and Chevauchée, not the
+    Halberd Infantry or Latin Knights unlocked at the same level.
+  - The stat panel shows what technology adds, in EU4's formats ("2%", "+10%" in red, "+2.10" in green, "+5",
+    "200"). Base values are left out, as EU4 does (combat width +5, accepted cultures 0, governing capacity 0).
+    Military tactics is the exception, shown whole from the engine's 0.5 base, which no file defines.
+  - Every value matched the live capture for France.
+  - The military page's unit buttons and ship rows use the same unit names.
+
 Supporting engine changes: `mercator_max_viewport`, the counterpart of `mercator_min_viewport`; floating windows now
 keep pixels their children draw past the declared window size; and list rows can bind leader frames
 (`row_leader_type`, `row_leader_fire`, …).
 
 ## Not at parity
 
-- **Built differently.** Missions, technology, ideas and subjects follow EU4's positions for the parts they have, but
+- **Technology gaps.** EU4 fills some elements in code, and these are not drawn:
+  - the unlock icons inside the research box;
+  - the monarch-power progress fill;
+  - the required-institution icons in the headers;
+  - the ahead-of-time percentage.
+- **Built differently.** Missions, ideas and subjects follow EU4's positions for the parts they have, but
   EU4 builds their content from row templates in code, so a live capture of each is needed to confirm them. The
   outliner matches EU4's three window-level elements but none of its entry templates.
-- **Unit names.** The military table's unit buttons (for example "Latin Medieval Infantry") are blank. EU4 picks the
-  newest unit the country's unit type has unlocked; deriving that from `common/units` and the military technologies
-  is not done yet.
 - **Military layout below 1048 px.** The fort controls keep their huge-layout positions on the 590 and 743 px
   backgrounds. That is unverified, because only the huge layout was captured.
 - **List rows.** Rows inside repeated lists are excluded; EU4 defines them as separate item windows.
@@ -124,6 +139,6 @@ keep pixels their children draw past the declared window size; and list rows can
   position types), which the audit does not apply.
 - **Interface scale.** At 3440×1440 the test suite runs Mercator at DPI 144 (1.5×), while the live EU4 frame is at 1×,
   so the two are not comparable at that size without matching the scale.
-- **Live captures.** Only the economy and military pages have been checked against a live capture
-  (`build-engine/ui-review/eu4-reference/eu4-economy.png`, `eu4-military.png`). The other pages rest on the installed
+- **Live captures.** Only the economy, military and technology pages have been checked against a live capture
+  (`build-engine/ui-review/eu4-reference/eu4-economy.png`, `eu4-military.png`, `eu4-technology.png`). The other pages rest on the installed
   files alone.

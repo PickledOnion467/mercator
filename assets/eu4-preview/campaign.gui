@@ -2742,8 +2742,10 @@ guiTypes = {
 					name = "military_infantry_type_button"
 					position = { x = 64 y = 144 }
 					quadTextureSprite = "GFX_military_view_change_unit"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Infantry type button: not simulated yet."
+					mercator_binding = "nation_unit_infantry"
+					font = "vic_18"
+					format = "center"
+					mercator_tooltip = "The newest infantry the country's unit type has unlocked. Changing units is not simulated yet."
 				}
 				instantTextBoxType = {
 					name = "military_infantry_cost"
@@ -2806,8 +2808,10 @@ guiTypes = {
 					name = "military_cavalry_type_button"
 					position = { x = 64 y = 165 }
 					quadTextureSprite = "GFX_military_view_change_unit"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Cavalry type button: not simulated yet."
+					mercator_binding = "nation_unit_cavalry"
+					font = "vic_18"
+					format = "center"
+					mercator_tooltip = "The newest cavalry the country's unit type has unlocked. Changing units is not simulated yet."
 				}
 				instantTextBoxType = {
 					name = "military_cavalry_cost"
@@ -2870,8 +2874,10 @@ guiTypes = {
 					name = "military_artillery_type_button"
 					position = { x = 64 y = 186 }
 					quadTextureSprite = "GFX_military_view_change_unit"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Artillery type button: not simulated yet."
+					mercator_binding = "nation_unit_artillery"
+					font = "vic_18"
+					format = "center"
+					mercator_tooltip = "The newest artillery unlocked. Changing units is not simulated yet."
 				}
 				instantTextBoxType = {
 					name = "military_artillery_cost"
@@ -2936,9 +2942,8 @@ guiTypes = {
 					size = { x = 220 y = 22 }
 					font = "vic_18"
 					format = "centre"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "nation_unit_heavy_ship"
+					mercator_tooltip = "The newest heavy ship unlocked at the start technology level."
 				}
 				instantTextBoxType = {
 					name = "military_ship1_cost"
@@ -3003,9 +3008,8 @@ guiTypes = {
 					size = { x = 220 y = 22 }
 					font = "vic_18"
 					format = "centre"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "nation_unit_light_ship"
+					mercator_tooltip = "The newest light ship unlocked at the start technology level."
 				}
 				instantTextBoxType = {
 					name = "military_ship2_cost"
@@ -3070,9 +3074,8 @@ guiTypes = {
 					size = { x = 220 y = 22 }
 					font = "vic_18"
 					format = "centre"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "nation_unit_galley"
+					mercator_tooltip = "The newest galley unlocked at the start technology level."
 				}
 				instantTextBoxType = {
 					name = "military_ship3_cost"
@@ -3137,9 +3140,8 @@ guiTypes = {
 					size = { x = 220 y = 22 }
 					font = "vic_18"
 					format = "centre"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "nation_unit_transport"
+					mercator_tooltip = "The newest transport unlocked at the start technology level."
 				}
 				instantTextBoxType = {
 					name = "military_ship4_cost"
@@ -3612,8 +3614,703 @@ guiTypes = {
 				position = { x = 0 y = 0 }
 				size = { x = 582 y = 600 }
 				mercator_when = "page_technology"
+				containerWindowType = {
+					name = "technology_adm"
+					position = { x = 7 y = 125 }
+					size = { x = 536 y = 148 }
+					instantTextBoxType = {
+						name = "technology_adm_tech"
+						position = { x = 84 y = 32 }
+						size = { x = 256 y = 32 }
+						font = "vic_18"
+						format = "left"
+						text = "Administrative Technology"
+					}
+					iconType = {
+						name = "technology_adm_current_techlevel_bg"
+						position = { x = 55 y = 27 }
+						spriteType = "GFX_prov_modifier_bg"
+					}
+					instantTextBoxType = {
+						name = "technology_adm_current_tech_level"
+						position = { x = 52 y = 29 }
+						size = { x = 30 y = 32 }
+						font = "vic_22"
+						format = "centre"
+						mercator_binding = "tech_adm_level"
+						mercator_tooltip = "Administrative technology level {tech_adm_level}: the start level of the technology group ({nation_technology_group})."
+					}
+					iconType = {
+						name = "technology_adm_tech_research"
+						position = { x = 25 y = 53 }
+						spriteType = "GFX_technology_view_research"
+						mercator_tooltip = "Research needs monarch power, which is not simulated yet."
+					}
+					iconType = {
+						name = "technology_adm_tech_icon"
+						position = { x = 28 y = 29 }
+						spriteType = "GFX_icon_powers_administrative_tech"
+						size = { x = 36 y = 36 }
+					}
+					instantTextBoxType = {
+						name = "technology_adm_tech_research_name"
+						position = { x = 35 y = 60 }
+						size = { x = 165 y = 42 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "tech_adm_research"
+						mercator_tooltip = "Next: {tech_adm_next} (from {tech_adm_next_year}). Research needs monarch power, which is not simulated yet."
+					}
+					iconType = {
+						name = "technology_adm_power_progress_frame"
+						position = { x = 33 y = 142 }
+						spriteType = "GFX_technologyView_progress_frame_long"
+					}
+					iconType = {
+						name = "technology_adm_time_icon"
+						position = { x = 402 y = 28 }
+						spriteType = "GFX_icon_time"
+					}
+					instantTextBoxType = {
+						name = "technology_adm_time_value"
+						position = { x = 430 y = 29 }
+						size = { x = 64 y = 32 }
+						font = "vic_22"
+						format = "left"
+						text = "-"
+						mercator_color = "150 140 120"
+						mercator_tooltip = "Ahead-of-time cost: not simulated yet."
+					}
+					iconType = {
+						name = "technology_adm_tech_allowed_idea_groups"
+						position = { x = 478 y = 67 }
+						spriteType = "GFX_icon_number_of_allowed_idea_groups"
+					}
+					instantTextBoxType = {
+						name = "technology_adm_tech_allowed_idea_groups_value"
+						position = { x = 492 y = 68 }
+						size = { x = 42 y = 32 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "tech_allowed_idea_groups"
+						mercator_tooltip = "Idea groups allowed: {tech_allowed_idea_groups}: what common/technologies adds up to level {tech_adm_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_adm_tech_production_efficiency"
+						position = { x = 480 y = 97 }
+						spriteType = "GFX_icon_production_efficiency"
+					}
+					instantTextBoxType = {
+						name = "technology_adm_tech_production_efficiency_value"
+						position = { x = 496 y = 98 }
+						size = { x = 42 y = 32 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "tech_production_efficiency"
+						mercator_tooltip = "Production efficiency: {tech_production_efficiency}: what common/technologies adds up to level {tech_adm_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_adm_tech_administrative_efficiency"
+						position = { x = 408 y = 65 }
+						spriteType = "GFX_icon_administrative_efficiency"
+						size = { x = 32 y = 32 }
+					}
+					instantTextBoxType = {
+						name = "technology_adm_tech_administrative_efficiency_value"
+						position = { x = 430 y = 68 }
+						size = { x = 42 y = 32 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "tech_administrative_efficiency"
+						mercator_tooltip = "Administrative efficiency: {tech_administrative_efficiency}: what common/technologies adds up to level {tech_adm_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_adm_tech_development_cost_modifier"
+						position = { x = 408 y = 97 }
+						spriteType = "GFX_development_icon"
+						size = { x = 31 y = 28 }
+					}
+					instantTextBoxType = {
+						name = "technology_adm_tech_development_cost_modifier_value"
+						position = { x = 430 y = 98 }
+						size = { x = 42 y = 32 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "tech_development_cost_modifier"
+						mercator_tooltip = "Development cost: {tech_development_cost_modifier}: what common/technologies adds up to level {tech_adm_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_adm_buildings"
+						position = { x = 408 y = 124 }
+						spriteType = "GFX_technologyView_show_buildings"
+						size = { x = 32 y = 32 }
+					}
+					iconType = {
+						name = "technology_adm_tech_enable"
+						position = { x = 440 y = 130 }
+						spriteType = "GFX_unitpanel_forced_march"
+					}
+					iconType = {
+						name = "technology_adm_tech_governing_capacity"
+						position = { x = 478 y = 125 }
+						spriteType = "GFX_icon_states"
+						size = { x = 27 y = 26 }
+					}
+					instantTextBoxType = {
+						name = "technology_adm_tech_governing_capacity_value"
+						position = { x = 492 y = 125 }
+						size = { x = 42 y = 32 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "tech_governing_capacity"
+						mercator_tooltip = "Governing capacity: {tech_governing_capacity}: what common/technologies adds up to level {tech_adm_level}, as EU4's technology view shows it."
+					}
+				}
+				containerWindowType = {
+					name = "technology_dip"
+					position = { x = 7 y = 273 }
+					size = { x = 536 y = 148 }
+					instantTextBoxType = {
+						name = "technology_dip_tech"
+						position = { x = 84 y = 13 }
+						size = { x = 256 y = 32 }
+						font = "vic_18"
+						format = "left"
+						text = "Diplomatic Technology"
+					}
+					iconType = {
+						name = "technology_dip_current_techlevel_bg"
+						position = { x = 55 y = 8 }
+						spriteType = "GFX_prov_modifier_bg"
+					}
+					instantTextBoxType = {
+						name = "technology_dip_current_tech_level"
+						position = { x = 52 y = 10 }
+						size = { x = 30 y = 32 }
+						font = "vic_22"
+						format = "centre"
+						mercator_binding = "tech_dip_level"
+						mercator_tooltip = "Diplomatic technology level {tech_dip_level}: the start level of the technology group ({nation_technology_group})."
+					}
+					iconType = {
+						name = "technology_dip_tech_research"
+						position = { x = 25 y = 42 }
+						spriteType = "GFX_technology_view_research"
+						mercator_tooltip = "Research needs monarch power, which is not simulated yet."
+					}
+					iconType = {
+						name = "technology_dip_diplo_tech_icon"
+						position = { x = 28 y = 13 }
+						spriteType = "GFX_icon_powers_diplomatic_tech"
+						size = { x = 34 y = 34 }
+					}
+					instantTextBoxType = {
+						name = "technology_dip_tech_research_name"
+						position = { x = 35 y = 49 }
+						size = { x = 165 y = 42 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "tech_dip_research"
+						mercator_tooltip = "Next: {tech_dip_next} (from {tech_dip_next_year}). Research needs monarch power, which is not simulated yet."
+					}
+					iconType = {
+						name = "technology_dip_power_progress_frame"
+						position = { x = 33 y = 134 }
+						spriteType = "GFX_technologyView_progress_frame_long"
+					}
+					iconType = {
+						name = "technology_dip_time_icon"
+						position = { x = 402 y = 9 }
+						spriteType = "GFX_icon_time"
+					}
+					instantTextBoxType = {
+						name = "technology_dip_time_value"
+						position = { x = 430 y = 10 }
+						size = { x = 64 y = 32 }
+						font = "vic_22"
+						format = "left"
+						text = "-"
+						mercator_color = "150 140 120"
+						mercator_tooltip = "Ahead-of-time cost: not simulated yet."
+					}
+					iconType = {
+						name = "technology_dip_tech_nav_heavy_ship"
+						position = { x = 206 y = 39 }
+						spriteType = "GFX_unit_types_strip_mil_view"
+						size = { x = 33 y = 33 }
+						frame = 4
+					}
+					instantTextBoxType = {
+						name = "technology_dip_tech_nav_heavy_ship_name"
+						position = { x = 237 y = 43 }
+						size = { x = 160 y = 32 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "nation_unit_heavy_ship"
+						mercator_tooltip = "The newest unit of this kind unlocked at the start technology level."
+					}
+					iconType = {
+						name = "technology_dip_tech_nav_light_ship"
+						position = { x = 205 y = 68 }
+						spriteType = "GFX_unit_types_strip_mil_view"
+						size = { x = 33 y = 33 }
+						frame = 5
+					}
+					instantTextBoxType = {
+						name = "technology_dip_tech_nav_light_ship_name"
+						position = { x = 237 y = 73 }
+						size = { x = 160 y = 32 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "nation_unit_light_ship"
+						mercator_tooltip = "The newest unit of this kind unlocked at the start technology level."
+					}
+					iconType = {
+						name = "technology_dip_tech_nav_galley"
+						position = { x = 205 y = 95 }
+						spriteType = "GFX_unit_types_strip_mil_view"
+						size = { x = 33 y = 33 }
+						frame = 6
+					}
+					instantTextBoxType = {
+						name = "technology_dip_tech_nav_galley_name"
+						position = { x = 237 y = 102 }
+						size = { x = 160 y = 32 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "nation_unit_galley"
+						mercator_tooltip = "The newest unit of this kind unlocked at the start technology level."
+					}
+					iconType = {
+						name = "technology_dip_tech_nav_transport"
+						position = { x = 205 y = 124 }
+						spriteType = "GFX_unit_types_strip_mil_view"
+						size = { x = 33 y = 33 }
+						frame = 7
+					}
+					instantTextBoxType = {
+						name = "technology_dip_tech_nav_transport_name"
+						position = { x = 237 y = 131 }
+						size = { x = 160 y = 32 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "nation_unit_transport"
+						mercator_tooltip = "The newest unit of this kind unlocked at the start technology level."
+					}
+					iconType = {
+						name = "technology_dip_tech_enable"
+						position = { x = 440 y = 130 }
+						spriteType = "GFX_spy_actions_icon"
+					}
+					iconType = {
+						name = "technology_dip_tech_accepted_cultures"
+						position = { x = 478 y = 130 }
+						spriteType = "GFX_accepted_cultures"
+					}
+					instantTextBoxType = {
+						name = "technology_dip_tech_accepted_cultures_value"
+						position = { x = 500 y = 130 }
+						size = { x = 42 y = 32 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "tech_num_accepted_cultures"
+						mercator_tooltip = "Accepted cultures: {tech_num_accepted_cultures}: what common/technologies adds up to level {tech_dip_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_dip_tech_engagement"
+						position = { x = 330 y = 130 }
+						spriteType = "GFX_engagement_width_icon"
+					}
+					instantTextBoxType = {
+						name = "technology_dip_tech_engagement_value"
+						position = { x = 352 y = 130 }
+						size = { x = 44 y = 32 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "tech_naval_engagement_width"
+						mercator_tooltip = "Naval engagement width: {tech_naval_engagement_width}: what common/technologies adds up to level {tech_dip_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_dip_tech_naval_morale"
+						position = { x = 407 y = 98 }
+						spriteType = "GFX_icon_naval_moral"
+						size = { x = 32 y = 32 }
+					}
+					instantTextBoxType = {
+						name = "technology_dip_tech_naval_morale_value"
+						position = { x = 426 y = 102 }
+						size = { x = 48 y = 32 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "tech_naval_morale"
+						mercator_color = "142 201 96"
+						mercator_tooltip = "Naval morale: {tech_naval_morale}: what common/technologies adds up to level {tech_dip_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_dip_tech_maintenance"
+						position = { x = 411 y = 72 }
+						spriteType = "GFX_icon_maintenance"
+					}
+					instantTextBoxType = {
+						name = "technology_dip_tech_maintenance_value"
+						position = { x = 426 y = 74 }
+						size = { x = 48 y = 32 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "tech_naval_maintenance"
+						mercator_color = "214 75 66"
+						mercator_tooltip = "Naval maintenance: {tech_naval_maintenance}: what common/technologies adds up to level {tech_dip_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_dip_tech_trade_efficiency"
+						position = { x = 410 y = 44 }
+						spriteType = "GFX_icon_trade_efficiency"
+					}
+					instantTextBoxType = {
+						name = "technology_dip_tech_trade_efficiency_value"
+						position = { x = 426 y = 44 }
+						size = { x = 48 y = 32 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "tech_trade_efficiency"
+						mercator_tooltip = "Trade efficiency: {tech_trade_efficiency}: what common/technologies adds up to level {tech_dip_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_dip_tech_trade_range"
+						position = { x = 478 y = 44 }
+						spriteType = "GFX_icon_trade_range"
+					}
+					instantTextBoxType = {
+						name = "technology_dip_tech_trade_range_value"
+						position = { x = 492 y = 44 }
+						size = { x = 48 y = 32 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "tech_trade_range"
+						mercator_tooltip = "Trade range: {tech_trade_range}: what common/technologies adds up to level {tech_dip_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_dip_tech_range"
+						position = { x = 478 y = 74 }
+						spriteType = "GFX_icon_tech_range"
+					}
+					instantTextBoxType = {
+						name = "technology_dip_tech_range_value"
+						position = { x = 492 y = 74 }
+						size = { x = 48 y = 32 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "tech_range"
+						mercator_tooltip = "Colonial range: {tech_range}: what common/technologies adds up to level {tech_dip_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_dip_tech_colonial_growth"
+						position = { x = 474 y = 98 }
+						spriteType = "GFX_colonial_growth"
+						size = { x = 32 y = 32 }
+					}
+					instantTextBoxType = {
+						name = "technology_dip_tech_colonial_growth_value"
+						position = { x = 492 y = 102 }
+						size = { x = 48 y = 32 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "tech_global_colonial_growth"
+						mercator_tooltip = "Colonial growth: {tech_global_colonial_growth}: what common/technologies adds up to level {tech_dip_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_dip_buildings"
+						position = { x = 408 y = 128 }
+						spriteType = "GFX_technologyView_show_buildings"
+						size = { x = 32 y = 32 }
+					}
+				}
+				containerWindowType = {
+					name = "technology_mil"
+					position = { x = 7 y = 421 }
+					size = { x = 536 y = 148 }
+					instantTextBoxType = {
+						name = "technology_mil_tech"
+						position = { x = 84 y = 12 }
+						size = { x = 256 y = 32 }
+						font = "vic_18"
+						format = "left"
+						text = "Military Technology"
+					}
+					iconType = {
+						name = "technology_mil_current_techlevel_bg"
+						position = { x = 55 y = 7 }
+						spriteType = "GFX_prov_modifier_bg"
+					}
+					instantTextBoxType = {
+						name = "technology_mil_current_tech_level"
+						position = { x = 52 y = 9 }
+						size = { x = 30 y = 32 }
+						font = "vic_22"
+						format = "centre"
+						mercator_binding = "tech_mil_level"
+						mercator_tooltip = "Military technology level {tech_mil_level}: the start level of the technology group ({nation_technology_group})."
+					}
+					iconType = {
+						name = "technology_mil_tech_research"
+						position = { x = 25 y = 41 }
+						spriteType = "GFX_technology_view_research"
+						mercator_tooltip = "Research needs monarch power, which is not simulated yet."
+					}
+					iconType = {
+						name = "technology_mil_tech_icon"
+						position = { x = 28 y = 9 }
+						spriteType = "GFX_icon_powers_military_tech"
+						size = { x = 34 y = 34 }
+					}
+					instantTextBoxType = {
+						name = "technology_mil_tech_research_name"
+						position = { x = 35 y = 48 }
+						size = { x = 165 y = 42 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "tech_mil_research"
+						mercator_tooltip = "Next: {tech_mil_next} (from {tech_mil_next_year}). Research needs monarch power, which is not simulated yet."
+					}
+					iconType = {
+						name = "technology_mil_power_progress_frame"
+						position = { x = 33 y = 132 }
+						spriteType = "GFX_technologyView_progress_frame_long"
+					}
+					iconType = {
+						name = "technology_mil_time_icon"
+						position = { x = 402 y = 8 }
+						spriteType = "GFX_icon_time"
+					}
+					instantTextBoxType = {
+						name = "technology_mil_time_value"
+						position = { x = 430 y = 9 }
+						size = { x = 64 y = 32 }
+						font = "vic_22"
+						format = "left"
+						text = "-"
+						mercator_color = "150 140 120"
+						mercator_tooltip = "Ahead-of-time cost: not simulated yet."
+					}
+					iconType = {
+						name = "technology_mil_tech_unit_infantry"
+						position = { x = 206 y = 38 }
+						spriteType = "GFX_unit_types_strip_mil_view"
+						size = { x = 33 y = 33 }
+						frame = 1
+					}
+					instantTextBoxType = {
+						name = "technology_mil_tech_unit_infantry_name"
+						position = { x = 238 y = 34 }
+						size = { x = 164 y = 32 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "nation_unit_infantry"
+						mercator_tooltip = "The newest unit of this kind the country's unit type has unlocked at the start technology level."
+					}
+					iconType = {
+						name = "technology_mil_tech_inf_fire"
+						position = { x = 241 y = 50 }
+						spriteType = "GFX_icon_fire"
+						size = { x = 27 y = 27 }
+					}
+					instantTextBoxType = {
+						name = "technology_mil_tech_inf_fire_value"
+						position = { x = 264 y = 52 }
+						size = { x = 48 y = 32 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "tech_infantry_fire"
+						mercator_tooltip = "Infantry fire: {tech_infantry_fire}: what common/technologies adds up to level {tech_mil_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_mil_tech_inf_shock"
+						position = { x = 314 y = 51 }
+						spriteType = "GFX_icon_shock"
+						size = { x = 27 y = 27 }
+					}
+					instantTextBoxType = {
+						name = "technology_mil_tech_inf_shock_value"
+						position = { x = 336 y = 52 }
+						size = { x = 48 y = 32 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "tech_infantry_shock"
+						mercator_tooltip = "Infantry shock: {tech_infantry_shock}: what common/technologies adds up to level {tech_mil_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_mil_tech_unit_cavalry"
+						position = { x = 206 y = 77 }
+						spriteType = "GFX_unit_types_strip_mil_view"
+						size = { x = 33 y = 33 }
+						frame = 2
+					}
+					instantTextBoxType = {
+						name = "technology_mil_tech_unit_cavalry_name"
+						position = { x = 238 y = 73 }
+						size = { x = 164 y = 32 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "nation_unit_cavalry"
+						mercator_tooltip = "The newest unit of this kind the country's unit type has unlocked at the start technology level."
+					}
+					iconType = {
+						name = "technology_mil_tech_cav_fire"
+						position = { x = 241 y = 89 }
+						spriteType = "GFX_icon_fire"
+						size = { x = 27 y = 27 }
+					}
+					instantTextBoxType = {
+						name = "technology_mil_tech_cav_fire_value"
+						position = { x = 264 y = 91 }
+						size = { x = 48 y = 32 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "tech_cavalry_fire"
+						mercator_tooltip = "Cavalry fire: {tech_cavalry_fire}: what common/technologies adds up to level {tech_mil_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_mil_tech_cav_shock"
+						position = { x = 314 y = 90 }
+						spriteType = "GFX_icon_shock"
+						size = { x = 27 y = 27 }
+					}
+					instantTextBoxType = {
+						name = "technology_mil_tech_cav_shock_value"
+						position = { x = 336 y = 91 }
+						size = { x = 48 y = 32 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "tech_cavalry_shock"
+						mercator_tooltip = "Cavalry shock: {tech_cavalry_shock}: what common/technologies adds up to level {tech_mil_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_mil_tech_unit_artillery"
+						position = { x = 206 y = 114 }
+						spriteType = "GFX_unit_types_strip_mil_view"
+						size = { x = 33 y = 33 }
+						frame = 3
+					}
+					instantTextBoxType = {
+						name = "technology_mil_tech_unit_artillery_name"
+						position = { x = 238 y = 112 }
+						size = { x = 164 y = 32 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "nation_unit_artillery"
+						mercator_tooltip = "The newest unit of this kind the country's unit type has unlocked at the start technology level."
+					}
+					iconType = {
+						name = "technology_mil_tech_art_fire"
+						position = { x = 241 y = 128 }
+						spriteType = "GFX_icon_fire"
+						size = { x = 27 y = 27 }
+					}
+					instantTextBoxType = {
+						name = "technology_mil_tech_art_fire_value"
+						position = { x = 264 y = 131 }
+						size = { x = 48 y = 32 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "tech_artillery_fire"
+						mercator_tooltip = "Artillery fire: {tech_artillery_fire}: what common/technologies adds up to level {tech_mil_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_mil_tech_art_shock"
+						position = { x = 314 y = 128 }
+						spriteType = "GFX_icon_shock"
+						size = { x = 27 y = 27 }
+					}
+					instantTextBoxType = {
+						name = "technology_mil_tech_art_shock_value"
+						position = { x = 336 y = 132 }
+						size = { x = 48 y = 32 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "tech_artillery_shock"
+						mercator_tooltip = "Artillery shock: {tech_artillery_shock}: what common/technologies adds up to level {tech_mil_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_mil_tech_land_morale"
+						position = { x = 406 y = 78 }
+						spriteType = "GFX_icon_land_moral"
+						size = { x = 32 y = 32 }
+					}
+					instantTextBoxType = {
+						name = "technology_mil_tech_land_morale_value"
+						position = { x = 420 y = 84 }
+						size = { x = 52 y = 25 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "tech_land_morale"
+						mercator_color = "142 201 96"
+						mercator_tooltip = "Land morale: {tech_land_morale}: what common/technologies adds up to level {tech_mil_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_mil_tech_supply_limit"
+						position = { x = 408 y = 112 }
+						spriteType = "GFX_icon_supply_limit"
+					}
+					instantTextBoxType = {
+						name = "technology_mil_tech_supply_limit_value"
+						position = { x = 420 y = 114 }
+						size = { x = 52 y = 25 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "tech_supply_limit"
+						mercator_tooltip = "Supply limit: {tech_supply_limit}: what common/technologies adds up to level {tech_mil_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_mil_tech_military_tactics"
+						position = { x = 477 y = 54 }
+						spriteType = "GFX_icon_military_tactics"
+					}
+					instantTextBoxType = {
+						name = "technology_mil_tech_military_tactics_value"
+						position = { x = 493 y = 54 }
+						size = { x = 44 y = 32 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "tech_military_tactics"
+						mercator_tooltip = "Military tactics: {tech_military_tactics}: the engine base of 0.5 plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
+					}
+					iconType = {
+						name = "technology_mil_tech_combatwidth"
+						position = { x = 476 y = 84 }
+						spriteType = "GFX_icon_combat_width"
+					}
+					instantTextBoxType = {
+						name = "technology_mil_tech_combatwidth_value"
+						position = { x = 492 y = 84 }
+						size = { x = 44 y = 32 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "tech_combat_width"
+						mercator_tooltip = "Combat width: {tech_combat_width}: what common/technologies adds up to level {tech_mil_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_mil_tech_maneuver"
+						position = { x = 408 y = 55 }
+						spriteType = "GFX_icon_maneuver"
+					}
+					instantTextBoxType = {
+						name = "technology_mil_tech_maneuver_value"
+						position = { x = 420 y = 54 }
+						size = { x = 54 y = 25 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "tech_maneuver_value"
+						mercator_tooltip = "Maneuver: {tech_maneuver_value}: what common/technologies adds up to level {tech_mil_level}, as EU4's technology view shows it."
+					}
+					iconType = {
+						name = "technology_mil_buildings"
+						position = { x = 472 y = 112 }
+						spriteType = "GFX_technologyView_show_buildings"
+						size = { x = 32 y = 32 }
+					}
+				}
 				guiButtonType = {
-					name = "technology_institutions"
+					name = "technology_show_institutions"
 					position = { x = 21 y = 114 }
 					quadTextureSprite = "GFX_institutions_large_icon"
 					mercator_enabled_when = "simulation_available"
@@ -3623,609 +4320,16 @@ guiTypes = {
 					name = "technology_innovativeness_icon"
 					position = { x = 502 y = 125 }
 					spriteType = "GFX_innovativeness_icon"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Innovativeness: not simulated yet."
 				}
 				instantTextBoxType = {
-					name = "technology_innovativeness"
+					name = "technology_innovativeness_text"
 					position = { x = 453 y = 125 }
-					size = { x = 50 y = 24 }
+					size = { x = 50 y = 32 }
 					font = "vic_22"
 					format = "right"
 					text = "-"
 					mercator_color = "150 140 120"
 					mercator_tooltip = "Innovativeness: not simulated yet."
-				}
-				containerWindowType = {
-					name = "technology_adm"
-					position = { x = 7 y = 125 }
-					size = { x = 536 y = 148 }
-					iconType = {
-						name = "technology_adm_icon"
-						position = { x = 28 y = 29 }
-						spriteType = "GFX_icon_powers_administrative_tech"
-						mercator_tooltip = "Administrative technology"
-					}
-					iconType = {
-						name = "technology_adm_level_bg"
-						position = { x = 55 y = 27 }
-						spriteType = "GFX_prov_modifier_bg"
-					}
-					instantTextBoxType = {
-						name = "technology_adm_level"
-						position = { x = 52 y = 29 }
-						size = { x = 30 y = 26 }
-						font = "vic_22"
-						format = "center"
-						mercator_binding = "tech_adm_level"
-						mercator_tooltip = "Administrative technology level {tech_adm_level}: the start level of the technology group ({nation_technology_group})."
-					}
-					instantTextBoxType = {
-						name = "technology_adm_name"
-						position = { x = 84 y = 32 }
-						size = { x = 256 y = 20 }
-						font = "vic_18"
-						mercator_binding = "tech_adm_name"
-						mercator_color = "237 207 146"
-					}
-					guiButtonType = {
-						name = "technology_adm_research"
-						position = { x = 25 y = 53 }
-						quadTextureSprite = "GFX_technology_view_research"
-						mercator_enabled_when = "simulation_available"
-						mercator_tooltip = "Next: {tech_adm_next} (from {tech_adm_next_year}). Research needs monarch power, which is not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_adm_next"
-						position = { x = 35 y = 60 }
-						size = { x = 165 y = 40 }
-						font = "vic_18"
-						mercator_binding = "tech_adm_next"
-						mercator_color = "150 140 120"
-					}
-					iconType = {
-						name = "technology_adm_time_icon"
-						position = { x = 402 y = 28 }
-						spriteType = "GFX_icon_time"
-						mercator_enabled_when = "simulation_available"
-						mercator_tooltip = "Ahead-of-time cost: not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_adm_time"
-						position = { x = 430 y = 29 }
-						size = { x = 64 y = 24 }
-						font = "vic_22"
-						text = "-"
-						mercator_color = "150 140 120"
-					}
-					iconType = {
-						name = "technology_adm_progress_frame"
-						position = { x = 33 y = 142 }
-						spriteType = "GFX_technologyView_progress_frame_long"
-						mercator_tooltip = "Administrative power progress: not simulated yet."
-					}
-					iconType = {
-						name = "technology_allowed_idea_groups_icon"
-						position = { x = 478 y = 67 }
-						spriteType = "GFX_icon_number_of_allowed_idea_groups"
-						mercator_tooltip = "Idea groups allowed: {tech_allowed_idea_groups}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_adm_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_allowed_idea_groups"
-						position = { x = 492 y = 68 }
-						size = { x = 42 y = 20 }
-						font = "vic_18"
-						format = "right"
-						mercator_binding = "tech_allowed_idea_groups"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Idea groups allowed: {tech_allowed_idea_groups}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_adm_level}. Other modifiers are not simulated yet."
-					}
-					iconType = {
-						name = "technology_production_efficiency_icon"
-						position = { x = 480 y = 97 }
-						spriteType = "GFX_icon_production_efficiency"
-						mercator_tooltip = "Production efficiency: {tech_production_efficiency}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_adm_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_production_efficiency"
-						position = { x = 496 y = 98 }
-						size = { x = 42 y = 20 }
-						font = "vic_18"
-						format = "right"
-						mercator_binding = "tech_production_efficiency"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Production efficiency: {tech_production_efficiency}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_adm_level}. Other modifiers are not simulated yet."
-					}
-					iconType = {
-						name = "technology_administrative_efficiency_icon"
-						position = { x = 408 y = 65 }
-						spriteType = "GFX_icon_administrative_efficiency"
-						mercator_tooltip = "Administrative efficiency: {tech_administrative_efficiency}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_adm_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_administrative_efficiency"
-						position = { x = 430 y = 68 }
-						size = { x = 42 y = 20 }
-						font = "vic_18"
-						format = "right"
-						mercator_binding = "tech_administrative_efficiency"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Administrative efficiency: {tech_administrative_efficiency}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_adm_level}. Other modifiers are not simulated yet."
-					}
-					iconType = {
-						name = "technology_development_cost_modifier_icon"
-						position = { x = 408 y = 97 }
-						spriteType = "GFX_development_icon"
-						mercator_tooltip = "Development cost: {tech_development_cost_modifier}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_adm_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_development_cost_modifier"
-						position = { x = 430 y = 98 }
-						size = { x = 42 y = 20 }
-						font = "vic_18"
-						format = "right"
-						mercator_binding = "tech_development_cost_modifier"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Development cost: {tech_development_cost_modifier}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_adm_level}. Other modifiers are not simulated yet."
-					}
-					iconType = {
-						name = "technology_governing_capacity_icon"
-						position = { x = 478 y = 125 }
-						spriteType = "GFX_icon_states"
-						mercator_tooltip = "Governing capacity: {tech_governing_capacity}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_adm_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_governing_capacity"
-						position = { x = 492 y = 125 }
-						size = { x = 42 y = 20 }
-						font = "vic_18"
-						format = "right"
-						mercator_binding = "tech_governing_capacity"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Governing capacity: {tech_governing_capacity}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_adm_level}. Other modifiers are not simulated yet."
-					}
-				}
-				containerWindowType = {
-					name = "technology_dip"
-					position = { x = 7 y = 273 }
-					size = { x = 536 y = 148 }
-					iconType = {
-						name = "technology_dip_icon"
-						position = { x = 28 y = 13 }
-						spriteType = "GFX_icon_powers_diplomatic_tech"
-						mercator_tooltip = "Diplomatic technology"
-					}
-					iconType = {
-						name = "technology_dip_level_bg"
-						position = { x = 55 y = 8 }
-						spriteType = "GFX_prov_modifier_bg"
-					}
-					instantTextBoxType = {
-						name = "technology_dip_level"
-						position = { x = 52 y = 10 }
-						size = { x = 30 y = 26 }
-						font = "vic_22"
-						format = "center"
-						mercator_binding = "tech_dip_level"
-						mercator_tooltip = "Diplomatic technology level {tech_dip_level}: the start level of the technology group ({nation_technology_group})."
-					}
-					instantTextBoxType = {
-						name = "technology_dip_name"
-						position = { x = 84 y = 13 }
-						size = { x = 256 y = 20 }
-						font = "vic_18"
-						mercator_binding = "tech_dip_name"
-						mercator_color = "237 207 146"
-					}
-					guiButtonType = {
-						name = "technology_dip_research"
-						position = { x = 25 y = 42 }
-						quadTextureSprite = "GFX_technology_view_research"
-						mercator_enabled_when = "simulation_available"
-						mercator_tooltip = "Next: {tech_dip_next} (from {tech_dip_next_year}). Research needs monarch power, which is not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_dip_next"
-						position = { x = 35 y = 49 }
-						size = { x = 165 y = 40 }
-						font = "vic_18"
-						mercator_binding = "tech_dip_next"
-						mercator_color = "150 140 120"
-					}
-					iconType = {
-						name = "technology_dip_time_icon"
-						position = { x = 402 y = 9 }
-						spriteType = "GFX_icon_time"
-						mercator_enabled_when = "simulation_available"
-						mercator_tooltip = "Ahead-of-time cost: not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_dip_time"
-						position = { x = 430 y = 10 }
-						size = { x = 64 y = 24 }
-						font = "vic_22"
-						text = "-"
-						mercator_color = "150 140 120"
-					}
-					iconType = {
-						name = "technology_dip_progress_frame"
-						position = { x = 33 y = 134 }
-						spriteType = "GFX_technologyView_progress_frame_long"
-						mercator_tooltip = "Diplomatic power progress: not simulated yet."
-					}
-					iconType = {
-						name = "technology_trade_efficiency_icon"
-						position = { x = 410 y = 44 }
-						spriteType = "GFX_icon_trade_efficiency"
-						mercator_tooltip = "Trade efficiency: {tech_trade_efficiency}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_dip_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_trade_efficiency"
-						position = { x = 426 y = 44 }
-						size = { x = 48 y = 20 }
-						font = "vic_18"
-						format = "right"
-						mercator_binding = "tech_trade_efficiency"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Trade efficiency: {tech_trade_efficiency}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_dip_level}. Other modifiers are not simulated yet."
-					}
-					iconType = {
-						name = "technology_trade_range_icon"
-						position = { x = 478 y = 44 }
-						spriteType = "GFX_icon_trade_range"
-						mercator_tooltip = "Trade range: {tech_trade_range}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_dip_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_trade_range"
-						position = { x = 492 y = 44 }
-						size = { x = 48 y = 20 }
-						font = "vic_18"
-						format = "right"
-						mercator_binding = "tech_trade_range"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Trade range: {tech_trade_range}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_dip_level}. Other modifiers are not simulated yet."
-					}
-					iconType = {
-						name = "technology_naval_maintenance_icon"
-						position = { x = 411 y = 72 }
-						spriteType = "GFX_icon_maintenance"
-						mercator_tooltip = "Naval maintenance: {tech_naval_maintenance}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_dip_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_naval_maintenance"
-						position = { x = 426 y = 74 }
-						size = { x = 48 y = 20 }
-						font = "vic_18"
-						format = "right"
-						mercator_binding = "tech_naval_maintenance"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Naval maintenance: {tech_naval_maintenance}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_dip_level}. Other modifiers are not simulated yet."
-					}
-					iconType = {
-						name = "technology_range_icon"
-						position = { x = 478 y = 74 }
-						spriteType = "GFX_icon_tech_range"
-						mercator_tooltip = "Colonial range: {tech_range}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_dip_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_range"
-						position = { x = 492 y = 74 }
-						size = { x = 48 y = 20 }
-						font = "vic_18"
-						format = "right"
-						mercator_binding = "tech_range"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Colonial range: {tech_range}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_dip_level}. Other modifiers are not simulated yet."
-					}
-					iconType = {
-						name = "technology_naval_morale_icon"
-						position = { x = 407 y = 98 }
-						spriteType = "GFX_icon_naval_moral"
-						mercator_tooltip = "Naval morale: {tech_naval_morale}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_dip_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_naval_morale"
-						position = { x = 426 y = 102 }
-						size = { x = 48 y = 20 }
-						font = "vic_18"
-						format = "right"
-						mercator_binding = "tech_naval_morale"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Naval morale: {tech_naval_morale}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_dip_level}. Other modifiers are not simulated yet."
-					}
-					iconType = {
-						name = "technology_global_colonial_growth_icon"
-						position = { x = 474 y = 98 }
-						spriteType = "GFX_colonial_growth"
-						mercator_tooltip = "Colonial growth: {tech_global_colonial_growth}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_dip_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_global_colonial_growth"
-						position = { x = 492 y = 102 }
-						size = { x = 48 y = 20 }
-						font = "vic_18"
-						format = "right"
-						mercator_binding = "tech_global_colonial_growth"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Colonial growth: {tech_global_colonial_growth}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_dip_level}. Other modifiers are not simulated yet."
-					}
-					iconType = {
-						name = "technology_naval_engagement_width_icon"
-						position = { x = 330 y = 130 }
-						spriteType = "GFX_engagement_width_icon"
-						mercator_tooltip = "Naval engagement width: {tech_naval_engagement_width}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_dip_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_naval_engagement_width"
-						position = { x = 352 y = 130 }
-						size = { x = 44 y = 20 }
-						font = "vic_18"
-						format = "right"
-						mercator_binding = "tech_naval_engagement_width"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Naval engagement width: {tech_naval_engagement_width}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_dip_level}. Other modifiers are not simulated yet."
-					}
-					iconType = {
-						name = "technology_num_accepted_cultures_icon"
-						position = { x = 478 y = 130 }
-						spriteType = "GFX_accepted_cultures"
-						mercator_tooltip = "Accepted cultures: {tech_num_accepted_cultures}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_dip_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_num_accepted_cultures"
-						position = { x = 500 y = 130 }
-						size = { x = 42 y = 20 }
-						font = "vic_18"
-						format = "right"
-						mercator_binding = "tech_num_accepted_cultures"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Accepted cultures: {tech_num_accepted_cultures}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_dip_level}. Other modifiers are not simulated yet."
-					}
-				}
-				containerWindowType = {
-					name = "technology_mil"
-					position = { x = 7 y = 421 }
-					size = { x = 536 y = 148 }
-					iconType = {
-						name = "technology_mil_icon"
-						position = { x = 28 y = 9 }
-						spriteType = "GFX_icon_powers_military_tech"
-						mercator_tooltip = "Military technology"
-					}
-					iconType = {
-						name = "technology_mil_level_bg"
-						position = { x = 55 y = 7 }
-						spriteType = "GFX_prov_modifier_bg"
-					}
-					instantTextBoxType = {
-						name = "technology_mil_level"
-						position = { x = 52 y = 9 }
-						size = { x = 30 y = 26 }
-						font = "vic_22"
-						format = "center"
-						mercator_binding = "tech_mil_level"
-						mercator_tooltip = "Military technology level {tech_mil_level}: the start level of the technology group ({nation_technology_group})."
-					}
-					instantTextBoxType = {
-						name = "technology_mil_name"
-						position = { x = 84 y = 12 }
-						size = { x = 256 y = 20 }
-						font = "vic_18"
-						mercator_binding = "tech_mil_name"
-						mercator_color = "237 207 146"
-					}
-					guiButtonType = {
-						name = "technology_mil_research"
-						position = { x = 25 y = 41 }
-						quadTextureSprite = "GFX_technology_view_research"
-						mercator_enabled_when = "simulation_available"
-						mercator_tooltip = "Next: {tech_mil_next} (from {tech_mil_next_year}). Research needs monarch power, which is not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_mil_next"
-						position = { x = 35 y = 48 }
-						size = { x = 165 y = 40 }
-						font = "vic_18"
-						mercator_binding = "tech_mil_next"
-						mercator_color = "150 140 120"
-					}
-					iconType = {
-						name = "technology_mil_time_icon"
-						position = { x = 402 y = 8 }
-						spriteType = "GFX_icon_time"
-						mercator_enabled_when = "simulation_available"
-						mercator_tooltip = "Ahead-of-time cost: not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_mil_time"
-						position = { x = 430 y = 9 }
-						size = { x = 64 y = 24 }
-						font = "vic_22"
-						text = "-"
-						mercator_color = "150 140 120"
-					}
-					iconType = {
-						name = "technology_mil_progress_frame"
-						position = { x = 33 y = 132 }
-						spriteType = "GFX_technologyView_progress_frame_long"
-						mercator_tooltip = "Military power progress: not simulated yet."
-					}
-					iconType = {
-						name = "technology_infantry_fire_icon"
-						position = { x = 241 y = 50 }
-						spriteType = "GFX_icon_fire"
-						mercator_tooltip = "Infantry fire: {tech_infantry_fire}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_infantry_fire"
-						position = { x = 264 y = 52 }
-						size = { x = 48 y = 20 }
-						font = "vic_18"
-						format = "left"
-						mercator_binding = "tech_infantry_fire"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Infantry fire: {tech_infantry_fire}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
-					iconType = {
-						name = "technology_infantry_shock_icon"
-						position = { x = 314 y = 51 }
-						spriteType = "GFX_icon_shock"
-						mercator_tooltip = "Infantry shock: {tech_infantry_shock}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_infantry_shock"
-						position = { x = 336 y = 52 }
-						size = { x = 48 y = 20 }
-						font = "vic_18"
-						format = "left"
-						mercator_binding = "tech_infantry_shock"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Infantry shock: {tech_infantry_shock}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
-					iconType = {
-						name = "technology_cavalry_fire_icon"
-						position = { x = 241 y = 89 }
-						spriteType = "GFX_icon_fire"
-						mercator_tooltip = "Cavalry fire: {tech_cavalry_fire}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_cavalry_fire"
-						position = { x = 264 y = 91 }
-						size = { x = 48 y = 20 }
-						font = "vic_18"
-						format = "left"
-						mercator_binding = "tech_cavalry_fire"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Cavalry fire: {tech_cavalry_fire}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
-					iconType = {
-						name = "technology_cavalry_shock_icon"
-						position = { x = 314 y = 90 }
-						spriteType = "GFX_icon_shock"
-						mercator_tooltip = "Cavalry shock: {tech_cavalry_shock}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_cavalry_shock"
-						position = { x = 336 y = 91 }
-						size = { x = 48 y = 20 }
-						font = "vic_18"
-						format = "left"
-						mercator_binding = "tech_cavalry_shock"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Cavalry shock: {tech_cavalry_shock}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
-					iconType = {
-						name = "technology_artillery_fire_icon"
-						position = { x = 241 y = 128 }
-						spriteType = "GFX_icon_fire"
-						mercator_tooltip = "Artillery fire: {tech_artillery_fire}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_artillery_fire"
-						position = { x = 264 y = 131 }
-						size = { x = 48 y = 20 }
-						font = "vic_18"
-						format = "left"
-						mercator_binding = "tech_artillery_fire"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Artillery fire: {tech_artillery_fire}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
-					iconType = {
-						name = "technology_artillery_shock_icon"
-						position = { x = 314 y = 128 }
-						spriteType = "GFX_icon_shock"
-						mercator_tooltip = "Artillery shock: {tech_artillery_shock}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_artillery_shock"
-						position = { x = 336 y = 132 }
-						size = { x = 48 y = 20 }
-						font = "vic_18"
-						format = "left"
-						mercator_binding = "tech_artillery_shock"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Artillery shock: {tech_artillery_shock}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
-					iconType = {
-						name = "technology_land_morale_icon"
-						position = { x = 400 y = 118 }
-						spriteType = "GFX_icon_land_moral"
-						mercator_tooltip = "Land morale: {tech_land_morale}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_land_morale"
-						position = { x = 420 y = 123 }
-						size = { x = 52 y = 20 }
-						font = "vic_18"
-						format = "right"
-						mercator_binding = "tech_land_morale"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Land morale: {tech_land_morale}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
-					iconType = {
-						name = "technology_supply_limit_icon"
-						position = { x = 402 y = 81 }
-						spriteType = "GFX_icon_supply_limit"
-						mercator_tooltip = "Supply limit: {tech_supply_limit}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_supply_limit"
-						position = { x = 400 y = 84 }
-						size = { x = 52 y = 20 }
-						font = "vic_18"
-						format = "right"
-						mercator_binding = "tech_supply_limit"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Supply limit: {tech_supply_limit}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
-					iconType = {
-						name = "technology_military_tactics_icon"
-						position = { x = 402 y = 47 }
-						spriteType = "GFX_icon_military_tactics"
-						mercator_tooltip = "Military tactics: {tech_military_tactics}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_military_tactics"
-						position = { x = 410 y = 46 }
-						size = { x = 44 y = 20 }
-						font = "vic_18"
-						format = "right"
-						mercator_binding = "tech_military_tactics"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Military tactics: {tech_military_tactics}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
-					iconType = {
-						name = "technology_combat_width_icon"
-						position = { x = 476 y = 84 }
-						spriteType = "GFX_icon_combat_width"
-						mercator_tooltip = "Combat width: {tech_combat_width}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_combat_width"
-						position = { x = 492 y = 84 }
-						size = { x = 44 y = 20 }
-						font = "vic_18"
-						format = "right"
-						mercator_binding = "tech_combat_width"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Combat width: {tech_combat_width}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
-					iconType = {
-						name = "technology_maneuver_value_icon"
-						position = { x = 469 y = 48 }
-						spriteType = "GFX_icon_maneuver"
-						mercator_tooltip = "Maneuver: {tech_maneuver_value}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
-					instantTextBoxType = {
-						name = "technology_maneuver_value"
-						position = { x = 468 y = 46 }
-						size = { x = 54 y = 20 }
-						font = "vic_18"
-						format = "right"
-						mercator_binding = "tech_maneuver_value"
-						mercator_color = "142 201 96"
-						mercator_tooltip = "Maneuver: {tech_maneuver_value}: the starting base value (base_values, defines), if any, plus the common/technologies bonuses up to level {tech_mil_level}. Other modifiers are not simulated yet."
-					}
 				}
 			}
 			containerWindowType = {

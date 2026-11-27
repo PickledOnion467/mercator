@@ -1250,21 +1250,49 @@ class preview_world_interface {
 			const bool next = known && tech_level + 1 < levels.size();
 			tech_values.emplace_back(prefix + "next", next ? levels[tech_level + 1].name : std::wstring{});
 			tech_values.emplace_back(prefix + "next_year", next ? std::to_wstring(levels[tech_level + 1].year) : std::wstring{});
+			// The research button names the next level with its number, as EU4 does: "Temples (4)".
+			tech_values.emplace_back(prefix + "research", next ? levels[tech_level + 1].name + L" (" + std::to_wstring(tech_level + 1) + L")" : std::wstring{});
 		}
+		// EU4's technology view shows what the technologies add, not the country's base values (combat width +5,
+		// not 20), except military tactics, which it shows whole. Formats follow the live view: plain percentages
+		// for efficiencies, signed ones for maintenance, maneuver and supply, two signed decimals for morale and
+		// unit fire/shock, signed integers for widths, plain integers otherwise.
+		enum class tech_format { percent, signed_percent, signed_decimal, decimal, signed_integer, integer };
+		const auto format_of = [](std::string_view key) {
+			if(key == "naval_maintenance" || key == "maneuver_value" || key == "supply_limit") return tech_format::signed_percent;
+			if(key.ends_with("efficiency") || key.ends_with("_modifier")) return tech_format::percent;
+			if(key.ends_with("morale") || key.ends_with("_fire") || key.ends_with("_shock")) return tech_format::signed_decimal;
+			if(key == "military_tactics") return tech_format::decimal;
+			if(key.ends_with("width")) return tech_format::signed_integer;
+			return tech_format::integer;
+		};
 		for(auto const& [tree, key] : tech_stats) {
 			auto const& levels = catalog.technologies[tree];
-			const auto base = catalog.country_base_values.find(std::string(key));
-			double total = base == catalog.country_base_values.end() ? 0 : base->second;
+			double total = 0;
+			if(key == "military_tactics") {
+				// No installed file sets the base; EU4's engine starts every country at 0.5, which its technology
+				// view shows at military technology 3 (live capture, 1.37.5) before the first tactics level.
+				const auto base = catalog.country_base_values.find(std::string(key));
+				total = base != catalog.country_base_values.end() ? base->second : 0.5;
+			}
 			for(size_t i = 0; i <= tech_level && i < levels.size(); ++i)
 				for(auto const& [name, value] : levels[i].modifiers)
 					if(name == key) total += value;
-			const bool percent = key.ends_with("efficiency") || key.ends_with("_modifier") || key == "naval_maintenance";
 			std::wstring shown;
 			if(tech_level < levels.size() && nation.technology_group.size()) {
 				wchar_t buffer[32];
-				std::swprintf(buffer, 32, percent ? L"%.0f%%" : L"%.2f", percent ? total * 100 : total);
+				switch(format_of(key)) {
+				case tech_format::percent: std::swprintf(buffer, 32, L"%.0f%%", total * 100); break;
+				case tech_format::signed_percent: std::swprintf(buffer, 32, L"%+.0f%%", total * 100); break;
+				case tech_format::signed_decimal: std::swprintf(buffer, 32, L"%+.2f", total); break;
+				case tech_format::signed_integer: std::swprintf(buffer, 32, L"%+.0f", total); break;
+				case tech_format::integer: std::swprintf(buffer, 32, L"%.0f", total); break;
+				case tech_format::decimal:
+					std::swprintf(buffer, 32, L"%.2f", total);
+					break;
+				}
 				shown = buffer;
-				if(!percent) {
+				if(format_of(key) == tech_format::decimal) {
 					while(shown.back() == L'0') shown.pop_back();
 					if(shown.back() == L'.') shown.pop_back();
 				}
@@ -1702,6 +1730,9 @@ class preview_world_interface {
 		values.emplace_back("nation_culture", nation.culture);
 		values.emplace_back("nation_technology_group", nation.technology_group);
 		values.emplace_back("nation_unit_tech", nation_unit_tech);
+		static constexpr std::array<std::string_view, 7> unit_keys{"nation_unit_infantry", "nation_unit_cavalry",
+			"nation_unit_artillery", "nation_unit_heavy_ship", "nation_unit_light_ship", "nation_unit_galley", "nation_unit_transport"};
+		for(size_t k = 0; k < unit_keys.size(); ++k) values.emplace_back(unit_keys[k], nation.units[k]);
 		values.emplace_back("nation_technology", nation_tech);
 		values.emplace_back("nation_ruler", nation.ruler);
 		values.emplace_back("nation_heir", nation.heir);
