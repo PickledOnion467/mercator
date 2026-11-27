@@ -1,4 +1,5 @@
 #pragma once
+#include <unordered_set>
 #include "mercator/eu4/data_files.hpp"
 #include "mercator/eu4/script.hpp"
 #include <algorithm>
@@ -711,6 +712,43 @@ inline std::string preview_modifier_value_text(std::string_view key, double valu
 	if(percent) text += '%';
 	return text;
 }
+// EU4 lists a set of modifiers (a group's traditions, the icon an idea shows) in its engine's own modifier order,
+// not the script's: French traditions show manpower before diplomatic reputation, and "Lessons of the Hundred
+// Years' War" shows the land morale icon, not army tradition's. No script file records that order. The engine's
+// modifier names sit in eu4.exe's string data in definition order, so each key's (last) offset there ranks it.
+// The executable is only read. Keys it does not contain, or a missing executable, keep the script order.
+inline std::unordered_map<std::string, size_t> preview_engine_modifier_order(std::filesystem::path const& executable,
+		std::unordered_set<std::string> const& keys) {
+	std::unordered_map<std::string, size_t> order;
+	std::ifstream stream(executable, std::ios::binary);
+	if(!stream || keys.empty()) return order;
+	const std::string data(std::istreambuf_iterator<char>{stream}, {});
+	size_t start = 0;
+	for(size_t i = 0; i <= data.size(); ++i) {
+		if(i < data.size() && data[i] != '\0') continue;
+		if(i > start && i - start < 96) {
+			const std::string_view token(data.data() + start, i - start);
+			if(const auto found = keys.find(std::string(token)); found != keys.end()) order[*found] = start;
+		}
+		start = i + 1;
+	}
+	return order;
+}
+inline void preview_sort_modifiers(preview_modifier_list& modifiers, std::unordered_map<std::string, size_t> const& order) {
+	std::ranges::stable_sort(modifiers, [&](auto const& a, auto const& b) {
+		const auto x = order.find(a.first), y = order.find(b.first);
+		if(x == order.end() || y == order.end()) return x != order.end() && y == order.end();
+		return x->second < y->second;
+	});
+}
+// EU4's tradition and ambition figures: one decimal for percentages ("+20.0%"), two otherwise ("+1.00").
+inline std::string preview_tradition_value_text(std::string_view key, double value) {
+	const bool percent = preview_modifier_is_percent(key, value);
+	char buffer[32];
+	std::snprintf(buffer, sizeof buffer, percent ? "%+.1f%%" : "%+.2f", percent ? value * 100 : value);
+	return buffer;
+}
+
 // Localisation keys EU4 uses for a modifier's display name, most specific first.
 inline std::array<std::string, 3> preview_modifier_name_keys(std::string const& key) {
 	std::string upper = key;

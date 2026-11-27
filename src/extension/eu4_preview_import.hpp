@@ -573,6 +573,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			catalog.diplomatic_actions.push_back({action.category,
 				titled != ui_terms.end() && !titled->second.empty() ? titled->second : term(action.key), {}});
 		}
+		bool modifier_order_read = false;
+		std::unordered_map<std::string, size_t> modifier_order;
 		for(size_t i = 1; i < catalog.countries.size() && i < sdk.countries.size(); ++i) {
 			auto& entry = catalog.countries[i];
 			auto const& definition = sdk.countries[i];
@@ -751,7 +753,20 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						preview_add_mission_arrow(entry.mission_arrows, parent->second.first, parent->second.second,
 							unsigned(mission->position), slot);
 			if(const auto ideas = idea_groups.find(definition.tag); ideas != idea_groups.end()) {
-				auto const& group = ideas->second;
+				if(!modifier_order_read) {
+					modifier_order_read = true;
+					std::unordered_set<std::string> keys;
+					for(auto const& [tag, any] : idea_groups) {
+						for(auto const& m : any.traditions) keys.insert(m.first);
+						for(auto const& m : any.ambition) keys.insert(m.first);
+						for(auto const& idea : any.ideas) for(auto const& m : idea.second) keys.insert(m.first);
+					}
+					const auto root = files.resolve("launcher-settings.json").parent_path();
+					if(!root.empty()) modifier_order = preview_engine_modifier_order(root / "eu4.exe", keys);
+				}
+				auto group = ideas->second;
+				preview_sort_modifiers(group.traditions, modifier_order);
+				for(auto& idea : group.ideas) preview_sort_modifiers(idea.second, modifier_order);
 				entry.national_ideas = term(group.key);
 				entry.traditions = effect_text(group.traditions);
 				entry.ambition = effect_text(group.ambition);
@@ -759,7 +774,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(index >= modifiers.size()) return;
 					auto const& [key, value] = modifiers[index];
 					entry.idea_summary_pictures[slot] = simple_fs::utf8_to_native("gfx/interface/ideas_EU4/" + key + ".dds");
-					entry.idea_summary_values[slot] = simple_fs::utf8_to_native(preview_modifier_value_text(key, value));
+					entry.idea_summary_values[slot] = simple_fs::utf8_to_native(preview_tradition_value_text(key, value));
 				};
 				summarize(0, group.traditions, 0);
 				summarize(1, group.traditions, 1);

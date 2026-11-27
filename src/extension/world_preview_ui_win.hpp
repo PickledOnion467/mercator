@@ -56,6 +56,9 @@ class preview_world_interface {
 		unsigned char* pixels = nullptr;
 		int width, height;
 		bool transparent;
+		// EU4 draws a disabled button's art in greyscale at full opacity (its luma: a locked idea slot's blue
+		// 34 44 58 becomes 43 43 43 in the live view); blits use it while set.
+		mutable bool greyscale = false;
 
 		canvas(int w, int h, bool alpha = false) : width(w), height(h), transparent(alpha) {
 			BITMAPINFO info{};
@@ -145,6 +148,10 @@ class preview_world_interface {
 					}
 					auto* out = pixels + 4 * (size_t(y) * width + x);
 					if(transparent) out[3] = static_cast<unsigned char>(a + (out[3] * (255 - a) + 127) / 255);
+					if(greyscale) {
+						const unsigned luma = (299u * source.rgba[i] + 587u * source.rgba[i + 1] + 114u * source.rgba[i + 2] + 500u) / 1000u;
+						for(int c = 0; c < 3; ++c) out[c] = static_cast<unsigned char>((luma * a + out[c] * (255 - a) + 127) / 255);
+					} else
 					for(int c = 0; c < 3; ++c)
 						out[c] = static_cast<unsigned char>((source.rgba[i + 2 - c] * a + out[c] * (255 - a) + 127) / 255);
 				}
@@ -462,7 +469,9 @@ class preview_world_interface {
 				}
 			}
 			if(rendered && !rendered->rgba.empty()) {
-				const unsigned opacity = !style.enabled ? 108u : down ? 165u : highlighted || style.selected ? 255u : clickable ? 226u : 255u;
+				const unsigned opacity = !style.enabled ? 255u : down ? 165u : highlighted || style.selected ? 255u : clickable ? 226u : 255u;
+				out.greyscale = !style.enabled;
+				const struct reset_greyscale { canvas const& c; ~reset_greyscale() { c.greyscale = false; } } greyscale_guard{out};
 				const unsigned hover_frame = clickable && rendered->frames >= 2 && (highlighted || style.selected) ? 1u : 0u;
 				const unsigned frame = style.frame.value_or(rendered->frames >= 2 && node.frame <= 1 ? hover_frame : unsigned(node.frame - 1));
 				auto art = native_rect(placement.bounds);
@@ -1252,6 +1261,25 @@ class preview_world_interface {
 			tech_values.emplace_back(prefix + "next_year", next ? std::to_wstring(levels[tech_level + 1].year) : std::wstring{});
 			// The research button names the next level with its number, as EU4 does: "Temples (4)".
 			tech_values.emplace_back(prefix + "research", next ? levels[tech_level + 1].name + L" (" + std::to_wstring(tech_level + 1) + L")" : std::wstring{});
+		}
+		// Ideas page: EU4's eight idea-group slots. Each opens at the administrative level that raises
+		// allowed_idea_groups past it; open slots read "Free Slot", the others "Unlocked at" over "<level name> (<level>)".
+		{
+			auto const& adm = catalog.technologies[0];
+			double allowed = 0;
+			size_t slot = 0;
+			for(size_t level = 0; level < adm.size() && slot < 8; ++level)
+				for(auto const& [name, value] : adm[level].modifiers) {
+					if(name != "allowed_idea_groups") continue;
+					allowed = std::max(allowed, value); // each level states the running total
+					while(slot < 8 && double(slot) < allowed - 1e-9) {
+						const bool open = nation.technology_group.size() && tech_level < adm.size() && level <= tech_level;
+						tech_values.emplace_back("idea_slot_" + std::to_string(slot + 1) + "_free", open ? std::wstring(L"yes") : std::wstring{});
+						tech_values.emplace_back("idea_slot_" + std::to_string(slot + 1), open ? std::wstring(L"Free Slot") :
+							L"Unlocked at\n" + adm[level].name + L" (" + std::to_wstring(level) + L")");
+						++slot;
+					}
+				}
 		}
 		// EU4's technology view shows what the technologies add, not the country's base values (combat width +5,
 		// not 20), except military tactics, which it shows whole. Formats follow the live view: plain percentages

@@ -4405,26 +4405,6 @@ guiTypes = {
 					mercator_tooltip = "Traditions:\n{nation_traditions}"
 				}
 				iconType = {
-					name = "ideas_ambition_icon"
-					position = { x = 459 y = 137 }
-					size = { x = 22 y = 22 }
-					mercator_sprite_binding = "nation_ambition_picture"
-					mercator_style = "contain"
-					mercator_when = "nation_ambition_picture"
-					mercator_tooltip = "Ambition:\n{nation_ambition}"
-				}
-				instantTextBoxType = {
-					name = "ideas_ambition_value"
-					position = { x = 482 y = 140 }
-					format = "left"
-					size = { x = 60 y = 20 }
-					font = "vic_18"
-					mercator_binding = "nation_ambition_value"
-					mercator_color = "142 201 96"
-					mercator_when = "nation_ambition_value"
-					mercator_tooltip = "Ambition:\n{nation_ambition}"
-				}
-				iconType = {
 					name = "ideas_idea_1"
 					position = { x = 106 y = 171 }
 					size = { x = 64 y = 64 }
@@ -4494,62 +4474,135 @@ guiTypes = {
 					mercator_when = "nation_ideas"
 					mercator_tooltip = "National idea progress: not simulated yet."
 				}
-				instantTextBoxType = {
-					name = "ideas_groups_count"
+				# EU4's idea-group slots (countryideaview_ideagroupunlockitem, 255x80) in its two lists,
+				# ideagroups_listbox_left/right at (25, 243) and (276, 243), filled alternately.
+				guiButtonType = {
+					name = "ideas_slot_1"
 					position = { x = 32 y = 253 }
-					size = { x = 30 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "tech_allowed_idea_groups"
-					mercator_color = "142 201 96"
+					quadTextureSprite = "GFX_ideaView_free_slot_button"
+					mercator_enabled_when = "idea_slot_1_free"
+					mercator_tooltip = "Choosing idea groups and spending monarch power is not simulated yet."
 				}
 				instantTextBoxType = {
-					name = "ideas_groups"
-					position = { x = 68 y = 253 }
-					size = { x = 480 y = 22 }
+					name = "ideas_slot_1_text"
+					position = { x = 47 y = 272 }
+					size = { x = 220 y = 44 }
 					font = "vic_18"
-					text = "idea groups allowed by technology; none chosen at the start date."
-					mercator_shadow = "yes"
-					mercator_tooltip = "Idea groups allowed by administrative technology (common/technologies). Choosing groups and spending monarch power is not simulated yet."
+					format = "centre"
+					mercator_style = "body"
+					mercator_binding = "idea_slot_1"
 				}
-				listBoxType = {
-					name = "ideas_list"
-					position = { x = 32 y = 280 }
-					size = { x = 520 y = 300 }
-					mercator_repeat = "ideas"
-					clipping = "yes"
-					containerWindowType = {
-						name = "ideas_row"
-						position = { x = 0 y = 0 }
-						size = { x = 506 y = 42 }
-						iconType = {
-							name = "ideas_row_bg"
-							size = { x = 506 y = 41 }
-							mercator_fill = "20 18 14 110"
-						}
-						iconType = {
-							name = "ideas_row_icon"
-							position = { x = 4 y = 3 }
-							size = { x = 36 y = 36 }
-							mercator_sprite_binding = "row_picture"
-							mercator_style = "contain"
-						}
-						instantTextBoxType = {
-							name = "ideas_row_name"
-							position = { x = 48 y = 2 }
-							size = { x = 232 y = 20 }
-							font = "vic_18"
-							mercator_binding = "row_name"
-							mercator_color = "237 207 146"
-						}
-						instantTextBoxType = {
-							name = "ideas_row_effect"
-							position = { x = 284 y = 2 }
-							size = { x = 218 y = 40 }
-							mercator_binding = "row_effect"
-							mercator_style = "body"
-						}
-					}
+				guiButtonType = {
+					name = "ideas_slot_2"
+					position = { x = 283 y = 253 }
+					quadTextureSprite = "GFX_ideaView_free_slot_button"
+					mercator_enabled_when = "idea_slot_2_free"
+					mercator_tooltip = "Choosing idea groups and spending monarch power is not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "ideas_slot_2_text"
+					position = { x = 298 y = 272 }
+					size = { x = 220 y = 44 }
+					font = "vic_18"
+					format = "centre"
+					mercator_style = "body"
+					mercator_binding = "idea_slot_2"
+				}
+				guiButtonType = {
+					name = "ideas_slot_3"
+					position = { x = 32 y = 333 }
+					quadTextureSprite = "GFX_ideaView_free_slot_button"
+					mercator_enabled_when = "idea_slot_3_free"
+					mercator_tooltip = "Choosing idea groups and spending monarch power is not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "ideas_slot_3_text"
+					position = { x = 47 y = 352 }
+					size = { x = 220 y = 44 }
+					font = "vic_18"
+					format = "centre"
+					mercator_style = "body"
+					mercator_binding = "idea_slot_3"
+				}
+				guiButtonType = {
+					name = "ideas_slot_4"
+					position = { x = 283 y = 333 }
+					quadTextureSprite = "GFX_ideaView_free_slot_button"
+					mercator_enabled_when = "idea_slot_4_free"
+					mercator_tooltip = "Choosing idea groups and spending monarch power is not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "ideas_slot_4_text"
+					position = { x = 298 y = 352 }
+					size = { x = 220 y = 44 }
+					font = "vic_18"
+					format = "centre"
+					mercator_style = "body"
+					mercator_binding = "idea_slot_4"
+				}
+				guiButtonType = {
+					name = "ideas_slot_5"
+					position = { x = 32 y = 413 }
+					quadTextureSprite = "GFX_ideaView_free_slot_button"
+					mercator_enabled_when = "idea_slot_5_free"
+					mercator_tooltip = "Choosing idea groups and spending monarch power is not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "ideas_slot_5_text"
+					position = { x = 47 y = 432 }
+					size = { x = 220 y = 44 }
+					font = "vic_18"
+					format = "centre"
+					mercator_style = "body"
+					mercator_binding = "idea_slot_5"
+				}
+				guiButtonType = {
+					name = "ideas_slot_6"
+					position = { x = 283 y = 413 }
+					quadTextureSprite = "GFX_ideaView_free_slot_button"
+					mercator_enabled_when = "idea_slot_6_free"
+					mercator_tooltip = "Choosing idea groups and spending monarch power is not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "ideas_slot_6_text"
+					position = { x = 298 y = 432 }
+					size = { x = 220 y = 44 }
+					font = "vic_18"
+					format = "centre"
+					mercator_style = "body"
+					mercator_binding = "idea_slot_6"
+				}
+				guiButtonType = {
+					name = "ideas_slot_7"
+					position = { x = 32 y = 493 }
+					quadTextureSprite = "GFX_ideaView_free_slot_button"
+					mercator_enabled_when = "idea_slot_7_free"
+					mercator_tooltip = "Choosing idea groups and spending monarch power is not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "ideas_slot_7_text"
+					position = { x = 47 y = 512 }
+					size = { x = 220 y = 44 }
+					font = "vic_18"
+					format = "centre"
+					mercator_style = "body"
+					mercator_binding = "idea_slot_7"
+				}
+				guiButtonType = {
+					name = "ideas_slot_8"
+					position = { x = 283 y = 493 }
+					quadTextureSprite = "GFX_ideaView_free_slot_button"
+					mercator_enabled_when = "idea_slot_8_free"
+					mercator_tooltip = "Choosing idea groups and spending monarch power is not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "ideas_slot_8_text"
+					position = { x = 298 y = 512 }
+					size = { x = 220 y = 44 }
+					font = "vic_18"
+					format = "centre"
+					mercator_style = "body"
+					mercator_binding = "idea_slot_8"
 				}
 			}
 			containerWindowType = {

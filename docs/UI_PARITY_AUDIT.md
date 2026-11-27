@@ -118,6 +118,24 @@ fact is bound. Buttons are drawn but disabled.
   - Every value matched the live capture for France.
   - The military page's unit buttons and ship rows use the same unit names.
 
+- **Ideas** (`countryideasview`). The page now matches EU4's at the start date:
+  - **Slots:** EU4's eight idea-group slots (`countryideaview_ideagroupunlockitem`, 255×80) alternate between its
+    two lists. Each locked slot names the administrative level that opens it, for example "Unlocked at" over
+    "National Ideas (5)". `allowed_idea_groups` in the technology files is a running total, not an increment.
+    These replace Mercator's own list of national ideas; the idea icons' tooltips still give each idea's
+    effects.
+  - **Traditions and ambition:** traditions show in EU4's format ("+20.0%", "+1.00"). The ambition is left out,
+    as EU4 shows it only once every idea is taken.
+  - **Modifier order:** EU4 orders modifiers by its engine's modifier table, not the script. That order sets the
+    traditions' order and the modifier whose icon an idea shows: France shows manpower before diplomatic
+    reputation, and land morale's icon for "Lessons of the Hundred Years' War". No script file records the table.
+    Its names sit in `eu4.exe`'s string data in definition order, and the import reads them from there, read only.
+    All seven contested pairs on the page agree with the live view. A missing executable falls back to script
+    order.
+- **Disabled buttons.** EU4 draws them in greyscale at full opacity (the luma of the art; a locked idea slot's
+  34 44 58 blue reads 43 43 43 in the live view). Mercator now does the same on every page, where it used to dim
+  them.
+
 Supporting engine changes: `mercator_max_viewport`, the counterpart of `mercator_min_viewport`; floating windows now
 keep pixels their children draw past the declared window size; and list rows can bind leader frames
 (`row_leader_type`, `row_leader_fire`, …).
@@ -129,7 +147,9 @@ keep pixels their children draw past the declared window size; and list rows can
   - the monarch-power progress fill;
   - the required-institution icons in the headers;
   - the ahead-of-time percentage.
-- **Built differently.** Missions, ideas and subjects follow EU4's positions for the parts they have, but
+- **Ideas gaps.** In the capture, EU4 draws the first locked slot blue. That is probably the mouse hovering over it,
+  but it is unconfirmed.
+- **Built differently.** Missions and subjects follow EU4's positions for the parts they have, but
   EU4 builds their content from row templates in code, so a live capture of each is needed to confirm them. The
   outliner matches EU4's three window-level elements but none of its entry templates.
 - **Military layout below 1048 px.** The fort controls keep their huge-layout positions on the 590 and 743 px
@@ -139,6 +159,6 @@ keep pixels their children draw past the declared window size; and list rows can
   position types), which the audit does not apply.
 - **Interface scale.** At 3440×1440 the test suite runs Mercator at DPI 144 (1.5×), while the live EU4 frame is at 1×,
   so the two are not comparable at that size without matching the scale.
-- **Live captures.** Only the economy, military and technology pages have been checked against a live capture
-  (`build-engine/ui-review/eu4-reference/eu4-economy.png`, `eu4-military.png`, `eu4-technology.png`). The other pages rest on the installed
+- **Live captures.** Only the economy, military, technology and ideas pages have been checked against a live capture
+  (`build-engine/ui-review/eu4-reference/eu4-economy.png`, `eu4-military.png`, `eu4-technology.png`, `eu4-ideas.png`). The other pages rest on the installed
   files alone.
