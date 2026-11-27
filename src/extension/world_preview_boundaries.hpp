@@ -709,14 +709,14 @@ uniform vec2 map_vertical_clip;
 out vec4 frag_color;
 void main() {
 	if(gl_FragCoord.y < map_vertical_clip.x || gl_FragCoord.y >= map_vertical_clip.y) discard;
-	// EU4 border.shader: colour = diffuse + data.r * tint, the tint chosen by side (data.a), alpha = diffuse.a.
-	// border5 is uniform along its length, but its tint texture only holds both sides' bands in the middle of the
-	// tile (x 0.375-0.66), so the ribbon samples there, as EU4's continuous bands show it does.
-	vec2 uv = vec2(.5, ribbon_uv.y);
-	vec4 diffuse = texture(ribbon_diffuse, uv);
-	vec4 data = texture(ribbon_data, uv);
-	vec3 tint = mix(minus_color, plus_color, data.a);
-	frag_color = vec4(clamp(diffuse.rgb + data.r * tint, 0.0, 1.0), diffuse.a * ribbon_strength);
+	// EU4 border.shader: colour = diffuse + lerp(r*T0 + g*T1 + b*T2, r*T3 + g*T4 + b*T5, data.a), alpha = diffuse.a.
+	// border5data's three channels are grainy bands that take turns along the tile (blue, red, green on one side;
+	// green, red, blue on the other), so together they run the whole length. EU4's plain country bands are
+	// continuous, so each side's three tints are its owner colour: the band carries the channels' grain.
+	vec4 diffuse = texture(ribbon_diffuse, ribbon_uv);
+	vec4 data = texture(ribbon_data, ribbon_uv);
+	vec3 tint = mix(minus_color, plus_color, data.a) * (data.r + data.g + data.b);
+	frag_color = vec4(clamp(diffuse.rgb + tint, 0.0, 1.0), diffuse.a * ribbon_strength);
 }
 )GLSL";
 			ribbon_program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + ribbon_vertex_glsl, ribbon_fragment_glsl);
@@ -823,7 +823,7 @@ void main() {
 	// the province on either side, read from the raster, for the tint.
 	// State borders use the same strips, state_half texels to either side, between provinces of one owner whose EU4
 	// areas differ.
-	static constexpr float ribbon_half = .72f, ribbon_tile = 2.f, state_half = .5f;
+	static constexpr float ribbon_half = .72f, ribbon_tile = 2.5f, state_half = .5f; // ribbon_tile: 1 / BORDER_TILE (0.4)
 	static int ribbon_smoothing() {
 		static const int rounds = [] {
 			wchar_t value[8]{};
