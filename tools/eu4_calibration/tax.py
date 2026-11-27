@@ -9,7 +9,7 @@ def province_local(d, b, key):
         if name in d.event_modifiers: total += M.modifiers_of(d.event_modifiers[name]).get(key, 0)
     return total
 
-def country_tax(d, P, owner, glob, mode='mult', flat=10.0):
+def country_tax(d, P, owner, glob, mode='mult', flat=12.0):
     """Monthly tax: provinces' base_tax x (1 + local + global) x (1 - autonomy), occupied ones excluded, plus a flat
     national tax of `flat` ducats a year x (1 + global)."""
     total = flat * (1 + glob)

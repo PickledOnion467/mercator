@@ -46,6 +46,9 @@ def modifiers_of(items, inline=True):
 # Mod layers, in load order after the base game: (root, replace_paths). Set with use_mods(); a mod's file replaces the
 # same-named file below it, and a replace_path drops everything below it in that folder (as EU4 loads them).
 LAYERS = []
+# Estate effects scale with loyalty and power (influence). Influence is not saved; on the vanilla 1445 save a mean
+# power of 0.3 fitted best (median tax error 2.17%, 188 of 665 countries within 0.5%). Replace with computed influence.
+ESTATE_POWER = 0.3
 
 def use_mods(descriptor_paths):
     """Reads EU4 .mod descriptors (path= or archive=, replace_path=) and layers them in the given order."""
@@ -148,7 +151,7 @@ def country_modifiers(d, country, advisors=None):
         if kind not in d.estates: continue
         key = 'country_modifier_happy' if loyalty >= 60 else 'country_modifier_angry' if loyalty < 30 else 'country_modifier_neutral'
         block = dict((k, v) for k, v in d.estates[kind] if k == key).get(key)
-        if block: add('estate:%s %s' % (kind, key), collections.Counter({k: v * loyalty / 100 for k, v in modifiers_of(block).items()}))
+        if block: add('estate:%s %s' % (kind, key), collections.Counter({k: v * loyalty / 100 * ESTATE_POWER for k, v in modifiers_of(block).items()}))
     for m in get('modifier'):
         name = dict((k, v) for k, v in m if k).get('modifier')
         if name in d.event_modifiers: add('event:' + name, modifiers_of(d.event_modifiers[name]))

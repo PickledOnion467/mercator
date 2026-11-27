@@ -150,3 +150,31 @@ Government ranks and country triggered modifiers have no production effects.
 Production: Poland −41.7%, Scandinavia −32.3%, Italy −18.3%, Persia −13.4%, France −3.8%, Britain +4.0%.
 
 **Conclusion: this save is a converted world, not vanilla EU4.** Its remaining gaps (and the fitted constants: the 10-ducat national tax and the 2× manufactory) may come from the converter's rules rather than EU4's. The near-vanilla `England1444_11_13.eu4` (The Great Exhibition only) is two days in, and its ledgers are not monthly figures. **Calibration needs a vanilla save at least a few months past 1444**, played without mods and saved non-ironman.
+
+## Round 7: vanilla ground truth (`France1445_02_02.eu4`)
+
+You made a vanilla, non-Ironman, mod-free text save at 1445.2.2. Your EU4 writes it to `OneDrive/Documents/Paradox Interactive/Europa Universalis IV/save games`. Autosaves go to Steam Cloud (`Steam/userdata/<id>/236850/remote/save games`) and are binary. Its ledgers are clean monthly figures: income sums equal `estimated_monthly_income`, and France's tax of 8.702 matches the live Economy tab's 8.69.
+
+**Flat national tax: 12 ducats a year × (1 + global tax modifier), confirmed.**
+
+| Flat tax | Within 0.5% | Within 1% | Within 5% |
+|---|---|---|---|
+| 11.5 | 77 | 179 | 456 |
+| **12** | **122** | 141 | 397 |
+| 12.5 | 10 | 15 | 234 |
+
+The 122 countries within 0.5% at 12, and the sharp drop either side, mark 12 as EU4's value. The 1577 save's fit of 10 came from the converter mod's world.
+
+**Estate effects:** with no estate tax effect, median error is 3.25%; scaled by loyalty alone, 4.09%; at full strength, 16.6%.
+
+| Scale | Median error | Within 0.5% |
+|---|---|---|
+| constant 0.1 | 2.11% | 172 |
+| loyalty × territory / 10⁴ | 2.54% | 177 |
+| **loyalty / 100 × 0.3** | **2.17%** | **188** |
+
+The files say the effects "scale with loyalty & power". `ESTATE_POWER = 0.3` stands in for estate influence (power), which the save does not store. It should become the computed influence.
+
+**Results on this save:**
+- **Tax:** median |error| 1.8%; 235 of 607 within 1%, 449 within 5%. France −1.3%, Venice +1.8%, Castile −5.2%, Ottomans −5.8%, England −8.0%, Austria −22.3% (Austria is likely the HRE emperor's modifiers, not modelled).
+- **Production:** median 7.5%; 31 of 71 within 5%. Castile +0.3%, Poland −0.8%, France −4.2%, Ottomans −6.1%, Austria −7.5%, England −9.6%, Venice −10.2%, Muscovy −12.4%. Few manufactories exist at 1445, so the 2-goods manufactory rule (fitted on the modded save) is not confirmed by this save.
