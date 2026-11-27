@@ -87,6 +87,13 @@ struct preview_site {
 	unsigned level = 0, model = UINT_MAX;
 	float rotation = 0.f;
 };
+// A province's name placement from map/positions.txt (the third, text slot): map texels from the top, the
+// rotation in radians as authored (counter-clockwise on the map), and the authored height entry.
+struct preview_province_text {
+	glm::vec2 position{};
+	float rotation = 0.f, height = 1.f;
+	bool authored = false;
+};
 struct preview_model {
 	std::filesystem::path path, asset_path;
 	float scale;
@@ -179,6 +186,8 @@ struct preview_catalog {
 	std::vector<std::wstring> names{L""};
 	std::vector<preview_province_profile> province_profiles{1};
 	std::vector<std::wstring> province_labels{1};
+	// Indexed by compact province id.
+	std::vector<preview_province_text> province_texts;
 	std::vector<int64_t> development{0};
 	std::vector<preview_site> sites;
 	std::vector<preview_ground_object> ground_objects;

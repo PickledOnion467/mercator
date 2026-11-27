@@ -213,3 +213,30 @@ Open:
 - **Norway** runs up its long northern coast; EU4 sets it on the wider south.
 - **Muscovy** is nearly straight; EU4's arches.
 - **Byzantium**, whose Constantinople strip is narrow, gets no name. EU4 fits a small one there.
+
+## Province names (2026-11-26)
+
+Close in, EU4 shows each province's name. `NGraphics.PROVINCE_NAME_DRAW_DISTANCE = 500` removes them beyond that
+camera distance. Mercator now draws them as a second map-space layer with the same Mapfont atlas, program and
+per-camera projection as country names. They fade in between camera distances of 500 and 450, as the country names
+fade out, and **N** toggles both.
+
+- **Source.** `map/positions.txt` gives each province seven placements. The third (text) slot's position, rotation and
+  height entry are read into `catalog.province_texts`, indexed by compact province id. Names are the localized
+  province names in their own case; Mapfont's lower case is Trajan's small capitals.
+- **Curve.** Each name follows one smooth arc fitted to its own province. It is the weighted least-squares quadratic of
+  the province's texels in its principal-axis frame, weighted by distance from the province edge. The arc runs between
+  the 5th and 95th percentiles along the axis, with its bow held to 12% of the chord. A nearly round province
+  (elongation under 1.25) uses its authored text rotation instead.
+- **Containment.** A name never leaves its province. It takes the largest size, up to a 5.5-texel line times the
+  authored height entry, at which all nine samples of every letter lie inside the province, at three positions along
+  the arc. Failing that, a straight line through the province's deepest point is tried. A province with no fit gets no
+  name, rather than spilling over its border. Water counts as outside.
+- **Cost.** The layout scans the province raster once, when names are first needed. Each camera change only projects
+  the stored glyphs that are near the viewport.
+
+The parity captures now draw names at every zoom, since both layers fade with camera distance. Before, captions were
+off from zoom 8.
+
+Open: no close-range EU4 reference has been captured. The 5.5-texel cap, the 1.5-texel floor and EU4's own province
+name curves are unverified.

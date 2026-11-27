@@ -640,7 +640,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		const preview_model_definitions entities(files, "gfx/entities", ".asset", "entity");
 		const preview_model_definitions bindings(files, "interface/assets", ".gfx", "pdxmesh");
 		phase("site models");
-		collect_preview_models(files, sdk, entities, bindings, catalog);
+		collect_preview_models(files, sdk, entities, bindings, catalog, new_to_old, float(map.height));
 		phase("ground decorations");
 		collect_preview_ground_objects(files, map, entities, bindings, catalog);
 	}

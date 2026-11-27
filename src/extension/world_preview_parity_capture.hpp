@@ -662,7 +662,7 @@ void capture_reference_views(Preview& view, imported_eu4 const& imported,
 			const auto mode = terrain ? "terrain" : "political";
 			view.terrain = terrain;
 			view.terrain_mix = terrain ? 1.f : 0.f;
-			view.captions = !terrain && view.captions_loaded && fit.zoom < 8.f;
+			view.captions = !terrain && view.captions_loaded; // names fade with camera distance themselves
 			const auto [submit, gpu] = timer.measure(view);
 			const auto name = reference.name + "-" + mode + ".bmp";
 			view.capture(directory / simple_fs::utf8_to_native(name));
@@ -1217,7 +1217,7 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 		for(bool terrain : {false, true}) {
 			view.terrain = terrain;
 			view.terrain_mix = terrain ? 1.f : 0.f;
-			view.captions = !terrain && view.captions_loaded && entry.zoom < 8.f;
+			view.captions = !terrain && view.captions_loaded; // names fade with camera distance themselves
 			const auto [submit, gpu] = times();
 			const auto mode = terrain ? L"terrain" : L"political";
 			view.capture(directory / (std::wstring(entry.name) + L"-" + mode + L".bmp"));

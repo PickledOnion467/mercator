@@ -113,6 +113,14 @@ class preview_labels {
 		glm::vec2 y_axis{};
 	};
 	std::vector<glyph_run> runs;
+	// Province names: glyph runs in font units, their glyphs laid out once in map texels, and the projection.
+	std::vector<glyph_run> province_runs;
+	std::vector<sprite> province_glyph_source, province_sprites;
+	std::vector<preview_label_ink> province_map_ink;
+	std::vector<glm::vec4> province_map_uv;
+	bool province_layout_valid = false;
+	std::optional<preview_label_scene> province_cached;
+	GLuint province_vao = 0, province_buffer = 0;
 	std::vector<unsigned> order;
 	std::vector<sprite> sprites, glyphs;
 	std::vector<preview_label_ink> ink, candidate_ink, fitted_ink;
@@ -212,17 +220,14 @@ class preview_labels {
 				m.h = bottom - top + 1;
 			}
 		}
-		for(unsigned i = 1; i < catalog.countries.size(); ++i) {
-			auto const& entry = catalog.countries[i];
-			if((!entry.capital && !entry.has_label_anchor && entry.first_path == entry.last_path) || entry.name.empty()) continue;
-			auto uppercase = entry.name;
-			CharUpperBuffW(uppercase.data(), DWORD(uppercase.size()));
-			std::string narrow(uppercase.size(), '?');
-			const auto size = WideCharToMultiByte(1252, WC_NO_BEST_FIT_CHARS, uppercase.data(), int(uppercase.size()),
+		// Lays a name's glyphs out in font units along one baseline starting at zero.
+		const auto build_run = [&](std::wstring text, bool uppercase, glyph_run& run, std::vector<sprite>& out) {
+			if(uppercase) CharUpperBuffW(text.data(), DWORD(text.size()));
+			std::string narrow(text.size(), '?');
+			const auto size = WideCharToMultiByte(1252, WC_NO_BEST_FIT_CHARS, text.data(), int(text.size()),
 				narrow.data(), int(narrow.size()), "?", nullptr);
-			if(size <= 0) continue;
-			auto& run = runs[i];
-			run.first = glyphs.size();
+			if(size <= 0) return false;
+			run.first = out.size();
 			run.ink_y = {std::numeric_limits<int>::max(), std::numeric_limits<int>::lowest()};
 			int x = 0, lo = 0, hi = 0, previous = 0;
 			for(int j = 0; j < size; ++j) {
@@ -237,21 +242,32 @@ class preview_labels {
 					hi = std::max(hi, left + m.w);
 					run.ink_y.x = std::min(run.ink_y.x, m.top);
 					run.ink_y.y = std::max(run.ink_y.y, m.top + m.h);
-					glyphs.push_back({{left, m.top, left + m.w, m.top + m.h},
+					out.push_back({{left, m.top, left + m.w, m.top + m.h},
 						{float(m.x) / atlas_w, float(m.y) / atlas_h, float(m.x + m.w) / atlas_w, float(m.y + m.h) / atlas_h}});
 				}
 				x += m.advance;
 				previous = int(id);
 			}
-			run.last = glyphs.size();
-			if(run.first == run.last) continue;
+			run.last = out.size();
+			if(run.first == run.last) return false;
 			for(auto n = run.first; n < run.last; ++n) {
-				glyphs[n].screen.x -= float(lo);
-				glyphs[n].screen.z -= float(lo);
+				out[n].screen.x -= float(lo);
+				out[n].screen.z -= float(lo);
 			}
 			run.size = {std::max(x, hi) - lo, line_height};
-			order.push_back(i);
+			return true;
+		};
+		for(unsigned i = 1; i < catalog.countries.size(); ++i) {
+			auto const& entry = catalog.countries[i];
+			if((!entry.capital && !entry.has_label_anchor && entry.first_path == entry.last_path) || entry.name.empty()) continue;
+			if(build_run(entry.name, true, runs[i], glyphs)) order.push_back(i);
 		}
+		// Province names keep their localized case; Mapfont's lower case is Trajan's small capitals.
+		province_runs.assign(catalog.names.size(), {});
+		for(size_t id = 1; id < catalog.names.size() && id < catalog.province_texts.size(); ++id)
+			if(catalog.province_texts[id].authored && id < catalog.paintable_land.size() && catalog.paintable_land[id] &&
+					!catalog.names[id].empty())
+				build_run(catalog.names[id], false, province_runs[id], province_glyph_source);
 		return true;
 	}
 
@@ -333,6 +349,8 @@ public:
 		glDeleteProgram(program);
 		glDeleteVertexArrays(1, &vao);
 		glDeleteBuffers(1, &buffer);
+		glDeleteVertexArrays(1, &province_vao);
+		glDeleteBuffers(1, &province_buffer);
 	}
 
 	bool uses_installed_font() const { return installed_line_height != 0; }
@@ -418,8 +436,234 @@ void main() {
 			glEnableVertexAttribArray(attribute);
 			glVertexAttribDivisor(attribute, 1);
 		}
+		glGenVertexArrays(1, &province_vao);
+		glGenBuffers(1, &province_buffer);
+		glBindVertexArray(province_vao);
+		glBindBuffer(GL_ARRAY_BUFFER, province_buffer);
+		glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(sprite), nullptr);
+		glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(sprite), reinterpret_cast<void*>(offsetof(sprite, uv)));
+		glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(sprite), reinterpret_cast<void*>(offsetof(sprite, y_axis)));
+		for(GLuint attribute : {0u, 1u, 2u}) {
+			glEnableVertexAttribArray(attribute);
+			glVertexAttribDivisor(attribute, 1);
+		}
 		return true;
 	}
+
+	// Province names follow one smooth arc fitted to their own province and never leave it. The arc is the
+	// weighted least-squares quadratic of the province's texels in its principal-axis frame (weights: distance from
+	// the province edge), between the 5th and 95th percentiles along the axis, with the bow held to 12% of the chord.
+	// A nearly round province (elongation under 1.25) uses its authored text rotation from map/positions.txt.
+	// The name takes the largest size, up to a 5.5-texel line times the authored height entry, at which all nine
+	// samples of every letter lie inside the province; failing that, a straight line through the deepest point is
+	// tried, and a province with no fit gets no name. These size bounds are not measured against EU4.
+	template<class ProvinceTexel>
+	void layout_province_names(preview_catalog const& catalog, ProvinceTexel province_at, glm::ivec2 map_size) {
+		province_map_ink.clear();
+		province_map_uv.clear();
+		if(!uses_installed_font()) return;
+		const size_t count = std::min(province_runs.size(), catalog.province_texts.size());
+		std::vector<glm::ivec4> bounds(count, glm::ivec4(INT_MAX, INT_MAX, INT_MIN, INT_MIN));
+		for(int y = 0; y < map_size.y; ++y) for(int x = 0; x < map_size.x; ++x) {
+			const size_t id = province_at(x, y);
+			if(id >= count || province_runs[id].first == province_runs[id].last) continue;
+			auto& box = bounds[id];
+			box = {std::min(box.x, x), std::min(box.y, y), std::max(box.z, x), std::max(box.w, y)};
+		}
+		std::vector<uint16_t> depth;
+		std::vector<float> reach;
+		for(size_t id = 1; id < count; ++id) {
+			const auto& run = province_runs[id];
+			const auto box = bounds[id];
+			if(run.first == run.last || box.z < box.x || box.z - box.x > map_size.x / 2) continue;
+			const int w = box.z - box.x + 3, h = box.w - box.y + 3;
+			// Distance from the province edge (city-block), with a one-texel border outside it.
+			depth.assign(size_t(w) * h, 0);
+			for(int y = 1; y + 1 < h; ++y) for(int x = 1; x + 1 < w; ++x)
+				if(province_at(box.x + x - 1, box.y + y - 1) == id) depth[size_t(y) * w + x] = UINT16_MAX;
+			for(int y = 1; y < h; ++y) for(int x = 1; x < w; ++x) {
+				auto& d = depth[size_t(y) * w + x];
+				if(d) d = uint16_t(std::min<int>(d, std::min(depth[size_t(y - 1) * w + x], depth[size_t(y) * w + x - 1]) + 1));
+			}
+			for(int y = h - 2; y >= 0; --y) for(int x = w - 2; x >= 0; --x) {
+				auto& d = depth[size_t(y) * w + x];
+				if(d) d = uint16_t(std::min<int>(d, std::min(depth[size_t(y + 1) * w + x], depth[size_t(y) * w + x + 1]) + 1));
+			}
+			const glm::vec2 origin(float(box.x - 1), float(box.y - 1));
+			const auto inside = [&](glm::vec2 point) {
+				const auto local = point - origin;
+				const int x = int(std::floor(local.x)), y = int(std::floor(local.y));
+				return x >= 0 && y >= 0 && x < w && y < h && depth[size_t(y) * w + x] > 0;
+			};
+			double total = 0.;
+			glm::dvec2 mean{}, deepest{};
+			uint16_t deepest_value = 0;
+			for(int y = 0; y < h; ++y) for(int x = 0; x < w; ++x) if(const auto d = depth[size_t(y) * w + x]) {
+				mean += double(d) * glm::dvec2(x + .5, y + .5);
+				total += d;
+				if(d > deepest_value) { deepest_value = d; deepest = {x + .5, y + .5}; }
+			}
+			if(total <= 0.) continue;
+			mean /= total;
+			double sxx = 0., syy = 0., sxy = 0.;
+			for(int y = 0; y < h; ++y) for(int x = 0; x < w; ++x) if(const auto d = depth[size_t(y) * w + x]) {
+				const auto p = glm::dvec2(x + .5, y + .5) - mean;
+				sxx += d * p.x * p.x; syy += d * p.y * p.y; sxy += d * p.x * p.y;
+			}
+			const double spread = std::sqrt(.25 * (sxx - syy) * (sxx - syy) + sxy * sxy);
+			const double major = .5 * (sxx + syy) + spread, minor = .5 * (sxx + syy) - spread;
+			const auto& text = catalog.province_texts[id];
+			glm::dvec2 axis = minor <= 0. || std::sqrt(major / minor) >= 1.25
+				? glm::dvec2(std::cos(.5 * std::atan2(2. * sxy, sxx - syy)), std::sin(.5 * std::atan2(2. * sxy, sxx - syy)))
+				: glm::dvec2(std::cos(text.rotation), -std::sin(text.rotation));
+			if(axis.x < 0.) axis = -axis;
+			const glm::dvec2 normal(-axis.y, axis.x);
+			std::array<double, 9> m{};
+			std::array<double, 3> r{};
+			reach.clear();
+			for(int y = 0; y < h; ++y) for(int x = 0; x < w; ++x) if(const auto d = depth[size_t(y) * w + x]) {
+				const auto p = glm::dvec2(x + .5, y + .5) - mean;
+				const double u = glm::dot(p, axis), v = glm::dot(p, normal);
+				reach.push_back(float(u));
+				const std::array<double, 3> basis{u * u, u, 1.};
+				for(unsigned i = 0; i < 3; ++i) {
+					r[i] += d * basis[i] * v;
+					for(unsigned j = 0; j < 3; ++j) m[i * 3 + j] += d * basis[i] * basis[j];
+				}
+			}
+			bool solved = true;
+			for(unsigned c = 0; c < 3 && solved; ++c) {
+				unsigned pivot = c;
+				for(unsigned k = c + 1; k < 3; ++k) if(std::abs(m[k * 3 + c]) > std::abs(m[pivot * 3 + c])) pivot = k;
+				if(std::abs(m[pivot * 3 + c]) < 1e-9) { solved = false; break; }
+				for(unsigned j = 0; j < 3; ++j) std::swap(m[c * 3 + j], m[pivot * 3 + j]);
+				std::swap(r[c], r[pivot]);
+				for(unsigned k = 0; k < 3; ++k) if(k != c) {
+					const double f = m[k * 3 + c] / m[c * 3 + c];
+					for(unsigned j = 0; j < 3; ++j) m[k * 3 + j] -= f * m[c * 3 + j];
+					r[k] -= f * r[c];
+				}
+			}
+			std::sort(reach.begin(), reach.end());
+			const double u0 = reach[size_t(.05 * (reach.size() - 1))], u1 = reach[size_t(.95 * (reach.size() - 1))];
+			const double chord = u1 - u0;
+			const float aspect = float(run.size.cx) / float(run.size.cy);
+			const float middle_y = .5f * float(run.ink_y.x + run.ink_y.y);
+			// Lay the name out along a curve given as points; true when every letter stays inside the province.
+			std::vector<preview_label_ink> candidate;
+			const auto place = [&](std::span<const glm::vec2> curve, float line) {
+				std::array<float, 65> arc{};
+				const size_t points = std::min(curve.size(), arc.size());
+				for(size_t i = 1; i < points; ++i) arc[i] = arc[i - 1] + glm::length(curve[i] - curve[i - 1]);
+				const float length = arc[points - 1];
+				const float unit = line / float(run.size.cy), width = unit * float(run.size.cx);
+				if(width > length) return false;
+				const auto at = [&](float t) {
+					t = std::clamp(t, 0.f, length);
+					const auto it = std::lower_bound(arc.begin() + 1, arc.begin() + points, t);
+					const auto n = std::min<size_t>(points - 1, size_t(it - arc.begin()));
+					const float f = (t - arc[n - 1]) / std::max(arc[n] - arc[n - 1], .0001f);
+					return glm::mix(curve[n - 1], curve[n], f);
+				};
+				for(const float share : {.5f, .42f, .58f}) {
+					const float lead = std::clamp(share * length - .5f * width, 0.f, length - width);
+					candidate.clear();
+					bool fits = true;
+					for(auto n = run.first; n < run.last && fits; ++n) {
+						const auto glyph = province_glyph_source[n].screen;
+						const float x = lead + .5f * (glyph.x + glyph.z) * unit;
+						const float radius = std::max(.5f, .5f * unit * (glyph.z - glyph.x));
+						auto forward = at(x + radius) - at(x - radius);
+						if(glm::length(forward) < .0001f) { fits = false; break; }
+						forward = glm::normalize(forward);
+						const glm::vec2 down{-forward.y, forward.x};
+						const preview_label_ink shape{at(x) + down * ((glyph.y - middle_y) * unit) - forward * (.5f * (glyph.z - glyph.x) * unit),
+							forward * ((glyph.z - glyph.x) * unit), down * ((glyph.w - glyph.y) * unit)};
+						for(float u : {0.f, .5f, 1.f}) for(float v : {0.f, .5f, 1.f}) if(!inside(shape.at(u, v))) fits = false;
+						candidate.push_back(shape);
+					}
+					if(fits) return true;
+				}
+				return false;
+			};
+			std::array<glm::vec2, 65> curve{};
+			bool fitted_name = false;
+			const float largest = std::min(5.5f * text.height, solved && chord > 1. ? .9f * float(chord) / aspect : 5.5f * text.height);
+			if(solved && chord > 1.) {
+				const double bend = std::clamp(r[0] / m[0], -.48 / chord, .48 / chord), slope = r[1] / m[4], offset = r[2] / m[8];
+				for(size_t i = 0; i < curve.size(); ++i) {
+					const double u = glm::mix(u0, u1, double(i) / (curve.size() - 1));
+					const auto p = mean + u * axis + ((bend * u + slope) * u + offset) * normal;
+					curve[i] = origin + glm::vec2(p);
+				}
+				for(float line = largest; line >= 1.5f && !fitted_name; line *= .9f) fitted_name = place(curve, line);
+			}
+			if(!fitted_name) {
+				// A straight line along the axis through the province's deepest point.
+				const auto centre = origin + glm::vec2(deepest);
+				const auto direction = glm::vec2(axis);
+				const auto chord_through = trace_label_chord(centre, direction, float(std::max(w, h)), inside);
+				for(size_t i = 0; i < curve.size(); ++i)
+					curve[i] = chord_through.center + direction * ((float(i) / (curve.size() - 1) - .5f) * chord_through.width);
+				for(float line = std::min(5.5f * text.height, .9f * chord_through.width / aspect); line >= 1.5f && !fitted_name; line *= .9f)
+					fitted_name = place(curve, line);
+			}
+			if(!fitted_name) continue;
+			for(size_t n = 0; n < candidate.size(); ++n) {
+				province_map_ink.push_back(candidate[n]);
+				province_map_uv.push_back(province_glyph_source[run.first + n].uv);
+			}
+		}
+	}
+
+	template<class Project, class ProvinceTexel>
+	unsigned draw_province_names(preview_catalog const& catalog, Project project, ProvinceTexel province_at, glm::ivec2 map_size,
+			preview_label_scene const& scene, float opacity) {
+		if(!program || !uses_installed_font() || opacity < .004f) return 0;
+		if(!province_layout_valid) {
+			layout_province_names(catalog, province_at, map_size);
+			province_layout_valid = true;
+			province_cached.reset();
+		}
+		if(!province_cached || *province_cached != scene) {
+			province_sprites.clear();
+			const glm::vec2 size(map_size);
+			const auto at = [&](glm::vec2 texel) {
+				const auto point = project(texel / size);
+				return glm::vec2(float(point.x), float(point.y));
+			};
+			for(size_t n = 0; n < province_map_ink.size(); ++n) {
+				const auto& quad = province_map_ink[n];
+				const auto middle = quad.at(.5f, .5f);
+				const auto centre = at(middle);
+				if(centre.x < -64.f || centre.y < -64.f || centre.x > scene.width + 64.f || centre.y > scene.height + 64.f) continue;
+				const auto along = at(middle + .5f * quad.along) - at(middle - .5f * quad.along);
+				const auto down = at(middle + .5f * quad.down) - at(middle - .5f * quad.down);
+				if(glm::length(along) > float(scene.width)) continue;
+				const auto corner = centre - .5f * (along + down);
+				province_sprites.push_back({{2.f * corner.x / scene.width - 1.f, 1.f - 2.f * corner.y / scene.height,
+					2.f * along.x / scene.width, -2.f * along.y / scene.height},
+					province_map_uv[n], {2.f * down.x / scene.width, -2.f * down.y / scene.height}});
+			}
+			province_cached = scene;
+			glBindBuffer(GL_ARRAY_BUFFER, province_buffer);
+			glBufferData(GL_ARRAY_BUFFER, province_sprites.size() * sizeof(sprite), province_sprites.data(), GL_DYNAMIC_DRAW);
+		}
+		if(province_sprites.empty()) return 0;
+		glUseProgram(program);
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, texture);
+		glUniform1i(glGetUniformLocation(program, "atlas"), 0);
+		glUniform1i(glGetUniformLocation(program, "installed"), 1);
+		glUniform1f(glGetUniformLocation(program, "opacity"), opacity);
+		glBindVertexArray(province_vao);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, GLsizei(province_sprites.size()));
+		glDisable(GL_BLEND);
+		return 1;
+	}
+	size_t province_glyph_count() const { return province_sprites.size(); }
 
 	template<class Screen, class Owner>
 	void layout(preview_catalog const& catalog, Screen screen, Owner owner_at, preview_label_scene const& scene,

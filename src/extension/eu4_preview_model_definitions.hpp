@@ -99,7 +99,8 @@ unsigned resolve_preview_model(mercator::eu4::DataFiles const& files, FindEntity
 	return index;
 }
 inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercator::eu4::Scenario const& sdk,
-		preview_model_definitions const& entities, preview_model_definitions const& bindings, preview_catalog& catalog) {
+		preview_model_definitions const& entities, preview_model_definitions const& bindings, preview_catalog& catalog,
+		std::span<const uint16_t> compact_to_source = {}, float map_height = 0.f) {
 	const auto parse = [&](std::filesystem::path const& path) {
 		const auto local = files.resolve(path);
 		const auto text = local.empty() ? std::string{} : read_pdx_asset(local);
@@ -114,11 +115,36 @@ inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercat
 	}
 	struct rotations { float city = 0.f, port = 0.f; };
 	std::vector<rotations> angles(sdk.owner.size());
+	std::vector<preview_province_text> texts(sdk.owner.size());
+	const auto numbers = [&](uint32_t list) {
+		std::vector<float> values;
+		for(uint32_t item = positions.nodes[list].first_child; item; item = positions.nodes[item].next_sibling) {
+			const auto& token = positions.nodes[item].value;
+			float value = 0.f;
+			const auto [after, ec] = std::from_chars(token.data(), token.data() + token.size(), value);
+			values.push_back(ec == std::errc{} && after == token.data() + token.size() && std::isfinite(value) ? value : NAN);
+		}
+		return values;
+	};
 	for(uint32_t id = positions.nodes[0].first_child; id; id = positions.nodes[id].next_sibling) {
 		const auto& key = positions.nodes[id].key;
 		unsigned original = 0;
 		const auto [last, error] = std::from_chars(key.data(), key.data() + key.size(), original);
 		if(error != std::errc{} || last != key.data() + key.size() || original >= angles.size()) continue;
+		// The third slot of position, rotation and height places the province's name.
+		for(uint32_t child = positions.nodes[id].first_child; child; child = positions.nodes[child].next_sibling) {
+			const auto& field = positions.nodes[child].key;
+			const auto values = field == "position" || field == "rotation" || field == "height" ? numbers(child) : std::vector<float>{};
+			auto& text = texts[original];
+			if(field == "position" && values.size() >= 6 && std::isfinite(values[4]) && std::isfinite(values[5])) {
+				text.position = {values[4], map_height - values[5]};
+				text.authored = map_height > 0.f;
+			} else if(field == "rotation" && values.size() >= 3 && std::isfinite(values[2])) {
+				text.rotation = values[2];
+			} else if(field == "height" && values.size() >= 3 && std::isfinite(values[2]) && values[2] > 0.f) {
+				text.height = values[2];
+			}
+		}
 		for(uint32_t child = positions.nodes[id].first_child; child; child = positions.nodes[child].next_sibling) {
 			if(positions.nodes[child].key != "rotation") continue;
 			unsigned slot = 0;
@@ -135,6 +161,10 @@ inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercat
 			break;
 		}
 	}
+
+	catalog.province_texts.assign(compact_to_source.size(), {});
+	for(size_t id = 1; id < compact_to_source.size(); ++id)
+		if(compact_to_source[id] < texts.size()) catalog.province_texts[id] = texts[compact_to_source[id]];
 
 	std::vector<std::pair<std::string, unsigned>> lookups;
 	const auto model_for = [&](std::string const& entity) {

@@ -1629,6 +1629,15 @@ struct preview {
 				}, glm::ivec2(owners_raster.size_x, owners_raster.size_y), {camera.pos, camera.zoom, displacement, pose.pixels_per_texel,
 					width, height, controls.scale(14), 0, pose.perspective,
 					!pose.perspective || (pose.sine == 0.f && displacement == 0.f)}, name_opacity);
+			// Province names appear inside PROVINCE_NAME_DRAW_DISTANCE (500), fading in by 450.
+			const float province_opacity = 1.f - glm::smoothstep(450.f, 500.f, camera_height);
+			draw_calls += labels.draw_province_names(data.catalog, [&](glm::vec2 at) { return screen_point(at.x, at.y, pose); },
+				[&](int x, int y) -> size_t {
+					const auto px = unsigned((x % int(owners_raster.size_x) + int(owners_raster.size_x)) % int(owners_raster.size_x));
+					return owners_raster.province_id_map[size_t(y) * owners_raster.size_x + px];
+				}, glm::ivec2(owners_raster.size_x, owners_raster.size_y), {camera.pos, camera.zoom, displacement, pose.pixels_per_texel,
+					width, height, controls.scale(14), 0, pose.perspective,
+					!pose.perspective || (pose.sine == 0.f && displacement == 0.f)}, province_opacity);
 		}
 		if(has_visibility) {
 			glActiveTexture(GL_TEXTURE26);
