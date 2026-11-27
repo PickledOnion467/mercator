@@ -1080,6 +1080,7 @@ class preview_world_interface {
 		const std::array realm_development{std::to_wstring(realm.development[0]), std::to_wstring(realm.development[1]),
 			std::to_wstring(realm.development[2])};
 		std::wstring fallback_name;
+		std::wstring adjective_title;
 		std::wstring_view title_value = province_panel ? catalog.province_name(province) : entry.label;
 		if(province_panel && title_value.empty()) {
 			fallback_name = L"Province " + province_id;
@@ -1580,6 +1581,11 @@ class preview_world_interface {
 		}
 		if(management) {
 			title_value = management_page_labels[unsigned(management_page)];
+			// EU4 titles the missions view with the country's adjective ("French Missions").
+			if(management_page == preview_management_page::missions && !catalog.countries[subject].adjective.empty()) {
+				adjective_title = catalog.countries[subject].adjective + L" " + std::wstring(title_value);
+				title_value = adjective_title;
+			}
 			context = entry.name + L" · Starting scenario";
 			auto const& reference = catalog.management.at(subject);
 			const auto add_rows = [&](auto const& rows) {

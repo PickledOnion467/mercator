@@ -1,4 +1,5 @@
 #pragma once
+#include <shlobj.h>
 #include "mercator/eu4/scenario.hpp"
 #include "eu4_preview_management.hpp"
 #include <unordered_map>
@@ -218,6 +219,36 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(!document.nodes[field].block && document.nodes[field].key == "name") installed_dlcs.push_back(document.nodes[field].value);
 			}
 		}
+		// Installed is not active: Steam installs DLC data the player may not own. EU4 writes the DLCs it ran with to
+		// <Documents>/Paradox Interactive/Europa Universalis IV/logs/game.log ("Setting up DLC <name> : Enabled"), so
+		// when that log exists only the DLCs it enabled count for has_dlc (France then gets its base mission tree
+		// without Domination, as the game shows it). Without a log, every installed DLC counts.
+		{
+			PWSTR documents = nullptr;
+			if(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &documents))) {
+				const auto log = std::filesystem::path(documents) / L"Paradox Interactive" / L"Europa Universalis IV" / L"logs" / L"game.log";
+				CoTaskMemFree(documents);
+				std::ifstream stream(log, std::ios::binary);
+				std::unordered_map<std::string, bool> logged;
+				for(std::string line; std::getline(stream, line);) {
+					constexpr std::string_view marker = "Setting up DLC ";
+					const auto at = line.find(marker);
+					if(at == std::string::npos) continue;
+					const auto rest = std::string_view(line).substr(at + marker.size());
+					const auto split = rest.rfind(" : ");
+					if(split == std::string_view::npos) continue;
+					auto dlc_state = rest.substr(split + 3);
+					while(!dlc_state.empty() && (dlc_state.back() == '\r' || dlc_state.back() == ' ')) dlc_state.remove_suffix(1);
+					logged[std::string(rest.substr(0, split))] = dlc_state == "Enabled";
+				}
+				if(!logged.empty())
+					std::erase_if(installed_dlcs, [&](std::string const& name) {
+						const auto found = logged.find(name);
+						return found != logged.end() && !found->second;
+					});
+			}
+		}
+		for(size_t i = 1; i < sdk.countries.size(); ++i) extra_terms.push_back(sdk.countries[i].tag + "_ADJ");
 		for(auto const& entry : files.list("common/units", ".txt")) {
 			const auto path = files.resolve(entry);
 			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
@@ -594,6 +625,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			entry.religion = term(definition.religion);
 			entry.culture = term(definition.culture);
 			entry.technology_group = term(definition.technology_group);
+			if(const auto adjective = ui_terms.find(definition.tag + "_ADJ"); adjective != ui_terms.end() && !adjective->second.empty())
+				entry.adjective = adjective->second;
 			entry.ruler = preview_script_text(definition.ruler.name);
 			entry.heir = preview_script_text(definition.heir.name);
 			entry.ruler_skills = definition.ruler.skills;

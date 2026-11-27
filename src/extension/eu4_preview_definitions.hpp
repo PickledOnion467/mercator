@@ -565,10 +565,20 @@ inline void read_preview_mission_series(mercator::eu4::script::Document const& d
 inline std::array<std::vector<preview_mission_series const*>, 5> preview_select_missions(
 		std::vector<preview_mission_series> const& series, preview_start_context const& context) {
 	std::array<std::vector<preview_mission_series const*>, 5> chosen{};
+	// A country's own series displaces a generic one only where their rows collide: France without Domination keeps
+	// the generic military and administrative series in rows 1-5 of slots 2 and 4, above its own series there,
+	// which start at row 6 (live view, 1.37.5).
+	const auto collides = [&](std::vector<preview_mission_series const*> const& slot, preview_mission_series const& entry) {
+		for(auto const* other : slot)
+			for(auto const& a : other->missions)
+				for(auto const& b : entry.missions)
+					if(a.position == b.position) return true;
+		return false;
+	};
 	for(const bool generic : {false, true})
 		for(auto const& entry : series) {
 			auto& slot = chosen[size_t(entry.slot - 1)];
-			if(entry.generic != generic || (generic && !slot.empty() && !slot.front()->generic)) continue;
+			if(entry.generic != generic || (generic && collides(slot, entry))) continue;
 			if(const auto valid = preview_evaluate_start_condition(entry.potential, context); valid && *valid) slot.push_back(&entry);
 		}
 	return chosen;

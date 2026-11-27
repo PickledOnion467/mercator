@@ -963,9 +963,10 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "country_window_title"
-				position = { x = 22 y = 82 }
-				size = { x = 400 y = 34 }
+				position = { x = 22 y = 88 }
+				size = { x = 512 y = 34 }
 				font = "vic_29s"
+				format = "centre"
 				mercator_binding = "inspector_title"
 				mercator_shadow = "yes"
 			}

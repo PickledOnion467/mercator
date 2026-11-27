@@ -37,6 +37,7 @@ struct preview_country {
 	std::array<uint32_t, 3> province_name_sets{UINT32_MAX, UINT32_MAX, UINT32_MAX};
 	// Selected-nation facts for the country selection screen (history and installed definitions).
 	std::wstring government, religion, culture, technology_group, ruler, heir, national_ideas;
+	std::wstring adjective; // <TAG>_ADJ ("French"), as EU4 titles the missions view
 	std::array<int, 3> ruler_skills{};
 	// Court page: dynasties, heir skills and ages at the scenario start (-1 when no birth date is recorded).
 	std::wstring ruler_dynasty, heir_dynasty;
