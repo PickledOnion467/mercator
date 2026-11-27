@@ -24,7 +24,9 @@ def country_production(d, P, owner, mods, price):
         aut = e.num(b, 'local_autonomy') / 100
         size_local = T.province_local(d, b, 'trade_goods_size_modifier')
         flat = T.province_local(d, b, 'trade_goods_size')
-        produced = e.num(b, 'base_production') * 0.2 * (1 + size_local + size_global) + flat
+        # Manufactories act as 2 goods scaled with the province's goods size: least squares over 60 countries gave
+        # 1.998 per manufactory goods unit (the building's modifier says 1.0).
+        produced = (e.num(b, 'base_production') * 0.2 + 2 * flat) * (1 + size_local + size_global)
         eff = 1 + eff_global + T.province_local(d, b, 'local_production_efficiency')
         total += produced * price.get(goods.group(1), 0) * eff * (1 - aut)
     return total / 12

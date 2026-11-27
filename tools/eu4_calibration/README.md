@@ -101,3 +101,31 @@ Not settled: the fitted 2.15 is a measurement, not yet an EU4 rule. Other produc
 - some religions (+10% goods), one ruler personality (+10% goods), and province triggered modifiers (10 entries).
 
 Government ranks and country triggered modifiers have no production effects.
+
+## Round 5: manufactories as 2 scaled goods
+
+- **Manufactory development is not in the saved base_production.** French manufactory provinces keep their history value (Hainaut: textile built, base_production 6.0, history 6.0). So the +2 production development from `add_development_from_building` does not explain the gap through base_production.
+- **No manufactory-specific rule** turned up in `defines.lua`, `static_modifiers` or `tradegoods`; trade goods have no production effects.
+- **Fit variants:**
+
+  | Manufactory term | Coefficients (base production, manufactory) | Median error |
+  |---|---|---|
+  | goods × goods size × efficiency × (1 − autonomy) | 0.227, **1.998** | 9.2% |
+  | without production efficiency | 0.238, 2.719 | 10.9% |
+  | without autonomy | 0.225, 1.984 | 9.3% |
+
+- **Rule adopted:** goods = (0.2 × base_production + 2 × manufactory goods) × (1 + goods-size modifiers). This is measured; whether EU4 applies the manufactory modifier twice, or uses a separate rule, is not known.
+- **Survey (124 countries):** median error 16.5%, 15 within 5%.
+
+  | Country | Error |
+  |---|---|
+  | Britain | +0.2% |
+  | France | −3.8% |
+  | Persia | −4.8% |
+  | Bohemia | −11.8% |
+  | Japan | −17.4% |
+  | Italy | −25.7% |
+  | Scandinavia | −31.5% |
+  | Poland | −41.7% |
+
+  The base production weight in the fit (0.227 against 0.2) points to about 13% of global goods size still missing on average. The countries far under have country-specific sources not yet modelled.
