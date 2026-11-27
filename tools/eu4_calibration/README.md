@@ -2,6 +2,7 @@
 
 - `modifiers.py`: a minimal Clausewitz parser and a per-country modifier sum. It covers national and idea groups, policies, government reforms, estate privileges, country event and static modifiers, the age ability, stability, hired advisors and `base_values`.
 - `tax.py`: the tax model, and `survey(save)` to measure it against every country's ledger.
+- `fit.py`: least squares without numpy, for fitting model terms against the ledgers.
 - `production.py`: the production model, goods prices from the save's `change_price` section, and `survey(save)`.
 
 Python helpers for working out EU4's income, manpower and force-limit formulas against real EU4 saves, before porting the rules to Mercator.
@@ -76,3 +77,27 @@ Monthly production = Σ over controlled owned provinces of goods produced × pri
   The large countries now come out slightly high (Britain +3.2%, Italy +3.5%, Poland +4.1%, France +6.0%), which suggests an estate-power factor below 1.
 - **Crown land** (`common/estate_crown_land`) only cuts tax below 30% crown land. France's estates hold 6.3% of the land, so it has no effect there.
 - **Production is unchanged** (median 27%, about 1.37× short). Its missing sources are not estates. Two production structure variants (autonomy not applied, flat goods scaled) did not narrow the spread.
+
+## Round 4: production structure by least squares (1577 save, 60 countries with at least 3 ducats of production)
+
+Production income × 12 was fitted against per-country sums of three terms, each × price × (1 + production efficiency) × (1 − autonomy):
+- base_production × (1 + goods-size modifiers);
+- manufactory goods (`trade_goods_size`);
+- a per-province constant.
+
+| Terms | Coefficients | Median error | Within 5% |
+|---|---|---|---|
+| base production only | 0.35 | 20.3% | 9 |
+| + manufactory goods | 0.225, 2.15 | 9.6% | 19 |
+| + per-province constant | 0.272, 2.176, −0.22 | 8.6% | 20 |
+
+**The base production weight (0.225) is close to EU4's documented 0.2 goods per point. Each manufactory acts like about 2.15 goods, not the 1.0 in `manufactory`'s modifier.** The shortfall in round 1 is therefore mostly manufactories. Candidate causes:
+- the +2 production development manufactories add when built (`add_development_from_building`), if `base_production` in the save does not include it;
+- goods-size modifiers scaling the manufactory's goods;
+- a manufactory-specific multiplier.
+
+Not settled: the fitted 2.15 is a measurement, not yet an EU4 rule. Other production sources found in the files:
+- the manufactories institution (+10% goods), not yet spread by 1577;
+- some religions (+10% goods), one ruler personality (+10% goods), and province triggered modifiers (10 entries).
+
+Government ranks and country triggered modifiers have no production effects.
