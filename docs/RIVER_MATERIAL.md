@@ -95,3 +95,9 @@ material gives both widths the same texture alpha.
 No close-range EU4 reference was captured, so the close-up look is EU4's textures and shader formula with the
 mid-zoom gain, checked only for continuity. A tributary's round end still shows a soft edge where it overlaps the main
 channel.
+
+## Tapered upstream ends (live Aragon/Castile view, 2026-11-27)
+
+EU4 narrows a river to a thin line at its upstream end. This applies at `rivers.bmp` source markers (code 0) and also at plain free ends. The Manzanares above Madrid has no source pixel and ends at (2746, 1349), yet EU4 draws it thin there. At about 22 px per texel, EU4 drew it as a 2-3 px line for about 1.8 texels, reaching full width by about 3.5 texels. River mouths at the sea or a lake keep their width.
+
+Mercator records, for each vectorised river point, its distance along the channel from the nearest free end that is not next to water. The search stops at 15 texels, and the value is packed per segment end in a vertex attribute (texels × 16, one byte). The fragment pass scales the stroke's half width by `mix(0.15, 1, smoothstep(taper/2, taper, distance))`, with `taper` = 4 texels. The textured material maps across the narrowed width. `MERCATOR_RIVER_TAPER` overrides the length for study. `MERCATOR_COAST_PROVINCE=217` centres the coast study on Madrid for the comparison.

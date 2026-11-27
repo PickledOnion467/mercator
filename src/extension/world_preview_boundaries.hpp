@@ -26,7 +26,7 @@ class preview_boundaries {
 	std::array<GLuint, kinds> vaos{}, vbos{};
 	// Per river segment, the smoothed flow direction at each end (signed bytes: a.x, a.y, b.x, b.y).
 	using river_tangent = std::array<int8_t, 4>;
-	std::array<GLuint, 2> river_tangent_vbos{};
+	std::array<GLuint, 2> river_tangent_vbos{}, river_taper_vbos{};
 	GLuint program = 0, indirect = 0;
 	GLint transform_loc = -1, viewport_loc = -1, color_loc = -1, width_loc = -1;
 	// EU4's strait crossings (map/adjacencies.csv, type sea): dashed strips, drawn with the line program.
@@ -39,6 +39,7 @@ class preview_boundaries {
 	// EU4's state borders (draw_state_borders): a soft dark band where one owner's provinces in different areas meet.
 	GLuint state_program = 0, state_vao = 0, state_vbo = 0;
 	GLsizei state_vertices = 0;
+	bool river_tapers_built = false; // river segments carry their distance from an upstream end (for the taper)
 	GLint active_loc = -1, highlight_loc = -1, highlight_radius_loc = -1, map_vertical_clip_loc = -1;
 	GLint contour_offset_loc = -1;
 	GLint height_grid_loc = -1, height_sections_loc = -1, relief_amount_loc = -1, map_size_loc = -1;
@@ -166,6 +167,7 @@ public:
 		glDeleteBuffers(1, &indirect);
 		glDeleteBuffers(GLsizei(vbos.size()), vbos.data());
 		glDeleteBuffers(GLsizei(river_tangent_vbos.size()), river_tangent_vbos.data());
+		glDeleteBuffers(GLsizei(river_taper_vbos.size()), river_taper_vbos.data());
 		glDeleteVertexArrays(GLsizei(vaos.size()), vaos.data());
 		if(strait_vao) glDeleteVertexArrays(1, &strait_vao);
 		if(ribbon_vao) glDeleteVertexArrays(1, &ribbon_vao);
@@ -186,6 +188,7 @@ public:
 		using batches = std::array<std::vector<segment>, kinds>;
 		batches lines;
 		std::array<std::vector<river_tangent>, 2> river_tangents;
+		std::array<std::vector<std::array<uint8_t, 2>>, 2> river_tapers; // texels from an upstream end x16, per segment end
 		std::vector<unsigned> seen_tile(owners.size(), UINT_MAX);
 		std::vector<std::pair<uint16_t, unsigned>> tile_refs;
 		province_tile_offsets.resize(owners.size() + 1);
@@ -536,6 +539,56 @@ public:
 					river_tangents[k][n] = {ax, ay, bx, by};
 				}
 			}
+			// EU4 narrows a river to a thin line at its upstream ends: at source markers and also at plain free ends,
+			// as on the Manzanares above Madrid, which has no source pixel. Ends at the sea or a lake are mouths and
+			// keep their width. Each point records its distance along the channel from the nearest upstream end.
+			{
+				std::unordered_map<uint32_t, std::vector<std::pair<uint32_t, float>>> links;
+				for(auto const* edge : channels) {
+					const float length = glm::distance(glm::vec2(edge->a.x, edge->a.y), glm::vec2(edge->b.x, edge->b.y)) / vector_units;
+					links[key(edge->a)].emplace_back(key(edge->b), length);
+					links[key(edge->b)].emplace_back(key(edge->a), length);
+				}
+				const auto near_water = [&](uint32_t k) {
+					const int cx = int(float(k >> 16) / vector_units), cy = int(float(k & 0xffffu) / vector_units);
+					for(int dy = -2; dy <= 1; ++dy)
+						for(int dx = -2; dx <= 1; ++dx) {
+							const int sx = (cx + dx + int(width)) % int(width), sy = std::clamp(cy + dy, 0, int(height) - 1);
+							if(water(raster[size_t(sy) * width + size_t(sx)])) return true;
+						}
+					return false;
+				};
+				constexpr float reach = 15.f; // texels; beyond this the taper is complete
+				std::unordered_map<uint32_t, float> upstream;
+				using entry = std::pair<float, uint32_t>;
+				std::priority_queue<entry, std::vector<entry>, std::greater<entry>> open;
+				for(auto const& [k, around] : links)
+					if(around.size() == 1 && !near_water(k)) {
+						upstream[k] = 0.f;
+						open.emplace(0.f, k);
+					}
+				while(!open.empty()) {
+					const auto [at, here] = open.top();
+					open.pop();
+					if(at > upstream[here] || at > reach) continue;
+					for(const auto& [there, length] : links[here]) {
+						const auto found = upstream.find(there);
+						if(found != upstream.end() && found->second <= at + length) continue;
+						upstream[there] = at + length;
+						open.emplace(at + length, there);
+					}
+				}
+				const auto encode = [&](point p) {
+					const auto found = upstream.find(key(p));
+					return uint8_t(found == upstream.end() ? 255 : std::min(std::lround(found->second * 16.f), 255L));
+				};
+				for(unsigned k = 0; k < 2; ++k) {
+					river_tapers[k].resize(lines[k].size());
+					for(size_t n = 0; n < lines[k].size(); ++n)
+						river_tapers[k][n] = {encode(lines[k][n].a), encode(lines[k][n].b)};
+				}
+				river_tapers_built = true;
+			}
 			for(auto& batch : tiles)
 				if(batch.land.count) partition_land(batch, owners, std::span(lines[province_line]).subspan(batch.land.first));
 			ribbon_mesh = build_strips(owners, false, ribbon_half);
@@ -550,6 +603,7 @@ public:
 layout(location=0) in uvec4 segment;
 layout(location=1) in uvec2 attributes;
 layout(location=2) in vec4 flow_tangents;
+layout(location=3) in vec2 upstream_ends; // texels x16 from the nearest upstream end, 255 beyond
 uniform bool river_segment;
 uniform vec2 map_center;
 uniform vec2 viewport;
@@ -570,6 +624,7 @@ flat out vec2 river_distance;
 flat out float river_height;
 flat out vec4 river_flow_tangents;
 flat out vec4 line_end_tangents;
+flat out vec2 line_upstream;
 
 uint owner(uint id) {
 	return texelFetch(border_owners, ivec2(id & 255u, id >> 8u), 0).r;
@@ -601,6 +656,7 @@ void main() {
 	river_height = (height_a + height_b) * .5;
 	river_flow_tangents = flow_tangents;
 	line_end_tangents = flow_tangents;
+	line_upstream = upstream_ends / 16.0;
 	vec4 clip_a = project_map_point(map_a - map_center, height_a);
 	vec4 clip_b = project_map_point(map_b - map_center, height_b);
 	if(clip_a.w <= .001 || clip_b.w <= .001) {
@@ -632,6 +688,7 @@ flat in float line_width;
 flat in vec4 line_ink;
 flat in vec2 line_map_uv;
 flat in vec4 line_end_tangents;
+flat in vec2 line_upstream;
 uniform bool river_segment;
 uniform bool strait_segment;
 uniform vec2 strait_dash; // period and dash length, in screen pixels
@@ -639,10 +696,17 @@ uniform bool shade_river;
 uniform int river_pass;
 uniform bool use_river_material;
 uniform vec2 map_vertical_clip;
+uniform float river_taper; // texels from a source over which a river widens to full width (0: off)
 out vec4 frag_color;
 void main() {
 	if(gl_FragCoord.y < map_vertical_clip.x || gl_FragCoord.y >= map_vertical_clip.y) discard;
 	float distance_to_line = length(vec2(line_pos.x - clamp(line_pos.x, 0.0, line_length), line_pos.y));
+	// EU4's rivers run as a thin line from their upstream ends, then widen to full width (see river_taper).
+	float width = line_width;
+	if(river_segment && river_taper > 0.0) {
+		float upstream = mix(line_upstream.x, line_upstream.y, clamp(line_pos.x / max(line_length, .001), 0.0, 1.0));
+		width *= mix(.15, 1.0, smoothstep(river_taper * .5, river_taper, upstream));
+	}
 	if(strait_segment) {
 		// EU4's strait texture: square dashes along the crossing (map/terrain/strait.dds, tinted).
 		if(line_pos.x < 0.0 || line_pos.x > line_length || mod(line_pos.x, strait_dash.x) > strait_dash.y) discard;
@@ -654,18 +718,18 @@ void main() {
 		bool round_end = dot(line_end_tangents.xy, line_end_tangents.xy) < .5625 && line_pos.x < 0.0 ||
 			dot(line_end_tangents.zw, line_end_tangents.zw) < .5625 && line_pos.x > line_length;
 		if(!round_end) {
-			if(max(-line_pos.x, line_pos.x - line_length) > .3 * line_width + .5) discard;
+			if(max(-line_pos.x, line_pos.x - line_length) > .3 * width + .5) discard;
 			distance_to_line = abs(line_pos.y);
 		}
 	}
-	float coverage = 1.0 - smoothstep(max(0.0, line_width - 0.55), line_width + 0.55, distance_to_line);
+	float coverage = 1.0 - smoothstep(max(0.0, width - 0.55), width + 0.55, distance_to_line);
 	// River pass 1 draws only fully covered pixels and marks them in the stencil; pass 2 adds the antialiased
 	// fringe outside them. Each covered pixel is blended once, so segment joints do not darken into beads.
 	if(river_pass == 1 && coverage < .999) discard;
 	if(river_pass == 2 && coverage >= .999) discard;
 	vec3 color = line_ink.rgb;
 	if(use_river_material) {
-		vec4 material = shade_river_material(line_pos, line_length, line_width);
+		vec4 material = shade_river_material(line_pos, line_length, width);
 		frag_color = vec4(material.rgb, material.a * line_ink.a * coverage);
 		return;
 	}
@@ -809,6 +873,14 @@ void main() {
 				glVertexAttribPointer(2, 4, GL_BYTE, GL_TRUE, sizeof(river_tangent), nullptr);
 				glEnableVertexAttribArray(2);
 				glVertexAttribDivisor(2, 1);
+			}
+			if(i < sea && river_tapers[i].size() == lines[i].size()) {
+				if(!river_taper_vbos[i]) glGenBuffers(1, &river_taper_vbos[i]);
+				glBindBuffer(GL_ARRAY_BUFFER, river_taper_vbos[i]);
+				glBufferData(GL_ARRAY_BUFFER, river_tapers[i].size() * 2, river_tapers[i].data(), GL_STATIC_DRAW);
+				glVertexAttribPointer(3, 2, GL_UNSIGNED_BYTE, GL_FALSE, 2, nullptr);
+				glEnableVertexAttribArray(3);
+				glVertexAttribDivisor(3, 1);
 			}
 		}
 	}
@@ -1075,6 +1147,13 @@ public:
 			glUniform1i(shade_river_loc, river && river_lighting);
 			glUniform1i(river_segment_loc, river);
 			glUniform1i(use_river_material_loc, river && textured_river);
+			// Measured on the Manzanares's upper end by Segovia (about 22 px per texel): a line about 2-3 px wide for
+			// a little over a texel, widening to full width by about 3 texels.
+			static const float taper_texels = [] {
+				wchar_t value[16]{};
+				return GetEnvironmentVariableW(L"MERCATOR_RIVER_TAPER", value, 16) > 0 ? float(_wtof(value)) : 4.f;
+			}();
+			glUniform1f(glGetUniformLocation(program, "river_taper"), river && river_tapers_built ? taper_texels : 0.f);
 			glUniform1f(width_loc, river ? river_radii[i] : style.radius[i - sea]);
 			glUniform4fv(color_loc, 1, &ink.x);
 			glBindVertexArray(vaos[i == nation_line ? province_line : i]);
