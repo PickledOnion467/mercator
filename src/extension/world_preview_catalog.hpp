@@ -218,6 +218,7 @@ struct preview_catalog {
 	std::vector<unsigned> owners{0}, controllers{0};
 	std::vector<size_t> owner_text_offsets{0};
 	std::vector<uint8_t> lakes{0}, paintable_land{0};
+	std::vector<uint16_t> areas; // EU4 area (state) index per compact province, 0 for none
 	std::vector<uint32_t> political_colors, occupation_colors;
 	unsigned occupations = 0, unresolved_controllers = 0;
 	std::vector<std::wstring> names{L""};

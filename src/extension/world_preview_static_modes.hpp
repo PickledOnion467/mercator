@@ -95,6 +95,7 @@ inline void build_preview_palettes(mercator::eu4::DataFiles const& files, mercat
 	const auto terrain = geography_colors("map/terrain.txt", "categories");
 	for(auto& palette : catalog.palettes) palette = political;
 	const auto& geo = sdk.geography;
+	catalog.areas.assign(original_ids.size(), 0);
 	for(size_t compact = 1; compact < original_ids.size(); ++compact) {
 		const unsigned id = original_ids[compact];
 		const auto& p = sdk.map.provinces[id];
@@ -106,6 +107,7 @@ inline void build_preview_palettes(mercator::eu4::DataFiles const& files, mercat
 		};
 		set(mode::province_ids, mode_category(std::to_string(id)));
 		category(mode::areas, areas, geo.areas.at(geo.area.at(id)));
+		if(!water && !geo.areas.at(geo.area.at(id)).empty()) catalog.areas[compact] = uint16_t(geo.area.at(id));
 		category(mode::regions, regions, geo.regions.at(geo.region.at(id)));
 		category(mode::superregions, superregions, geo.superregions.at(geo.superregion.at(id)));
 		category(mode::continents, continents, geo.continents.at(geo.continent.at(id)));

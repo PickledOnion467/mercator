@@ -36,6 +36,9 @@ class preview_boundaries {
 	// EU4's country border ribbon (border.shader with border7 / border7data): a mesh along each country border.
 	GLuint ribbon_program = 0, ribbon_vao = 0, ribbon_vbo = 0;
 	GLsizei ribbon_vertices = 0;
+	// EU4's state borders (draw_state_borders): a soft dark band where one owner's provinces in different areas meet.
+	GLuint state_program = 0, state_vao = 0, state_vbo = 0;
+	GLsizei state_vertices = 0;
 	GLint active_loc = -1, highlight_loc = -1, highlight_radius_loc = -1, map_vertical_clip_loc = -1;
 	GLint contour_offset_loc = -1;
 	GLint height_grid_loc = -1, height_sections_loc = -1, relief_amount_loc = -1, map_size_loc = -1;
@@ -142,9 +145,11 @@ public:
 		}
 		// The ribbon follows the new international edges. It is rebuilt whole: its chains run across tiles.
 		if(result.tiles && ribbon_vao) {
-			build_ribbon(owners);
-			upload_ribbon();
+			ribbon_vertices = upload_strips(ribbon_vbo, build_strips(owners, false, ribbon_half));
 		}
+		// State borders change with the same edges, and also where a province gains or loses its only owner.
+		if((result.tiles || !old_owner || !owners[id]) && state_vao)
+			state_vertices = upload_strips(state_vbo, build_strips(owners, true, state_half));
 		return result;
 	}
 
@@ -166,6 +171,9 @@ public:
 		if(ribbon_vao) glDeleteVertexArrays(1, &ribbon_vao);
 		if(ribbon_vbo) glDeleteBuffers(1, &ribbon_vbo);
 		if(ribbon_program) glDeleteProgram(ribbon_program);
+		if(state_vao) glDeleteVertexArrays(1, &state_vao);
+		if(state_vbo) glDeleteBuffers(1, &state_vbo);
+		if(state_program) glDeleteProgram(state_program);
 		if(strait_vbo) glDeleteBuffers(1, &strait_vbo);
 	}
 
@@ -530,7 +538,8 @@ public:
 			}
 			for(auto& batch : tiles)
 				if(batch.land.count) partition_land(batch, owners, std::span(lines[province_line]).subspan(batch.land.first));
-			build_ribbon(owners);
+			ribbon_mesh = build_strips(owners, false, ribbon_half);
+			state_mesh = build_strips(owners, true, state_half);
 		}
 		std::partial_sum(province_tile_offsets.begin(), province_tile_offsets.end(), province_tile_offsets.begin());
 		auto next = province_tile_offsets;
@@ -715,6 +724,26 @@ void main() {
 			glUniform1i(glGetUniformLocation(ribbon_program, "political_palette"), 1);
 			glUniform1i(glGetUniformLocation(ribbon_program, "ribbon_diffuse"), 16);
 			glUniform1i(glGetUniformLocation(ribbon_program, "ribbon_data"), 17);
+			// EU4's state border, measured in a live view of Aragon and Valencia at about 22 px per map texel: a dark band
+			// about 13 px (0.6 texels) wide at half depth, flat for its middle 8 px, where the land falls from about 48 to
+			// 14 luma (near-black at 0.7), with soft shoulders; province lines there are about 3 px wide.
+			constexpr char state_fragment_glsl[] = R"GLSL(
+in vec2 ribbon_uv;
+uniform float state_strength;
+uniform float state_half;
+uniform vec2 map_vertical_clip;
+out vec4 frag_color;
+void main() {
+	if(gl_FragCoord.y < map_vertical_clip.x || gl_FragCoord.y >= map_vertical_clip.y) discard;
+	float across = abs(ribbon_uv.y * 2.0 - 1.0) * state_half; // texels from the border
+	float aa = fwidth(across);
+	float depth = 1.0 - smoothstep(.17 - aa * .5, .42 + aa * .5, across);
+	frag_color = vec4(.02, .02, .03, .7 * depth * state_strength);
+}
+)GLSL";
+			state_program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + ribbon_vertex_glsl, state_fragment_glsl);
+			glUseProgram(state_program);
+			glUniform1i(glGetUniformLocation(state_program, "political_palette"), 1);
 			glUseProgram(program);
 		}
 		lighting.bind(program);
@@ -748,16 +777,19 @@ void main() {
 		glGenVertexArrays(GLsizei(vaos.size()), vaos.data());
 		glGenBuffers(GLsizei(vbos.size()), vbos.data());
 		glGenBuffers(1, &indirect);
-		glGenVertexArrays(1, &ribbon_vao);
-		glGenBuffers(1, &ribbon_vbo);
-		glBindVertexArray(ribbon_vao);
-		glBindBuffer(GL_ARRAY_BUFFER, ribbon_vbo);
-		glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(ribbon_vertex), nullptr);
-		glEnableVertexAttribArray(0);
-		glVertexAttribIPointer(1, 2, GL_UNSIGNED_INT, sizeof(ribbon_vertex), reinterpret_cast<void const*>(offsetof(ribbon_vertex, plus)));
-		glEnableVertexAttribArray(1);
+		for(auto [vao, vbo] : {std::pair{&ribbon_vao, &ribbon_vbo}, std::pair{&state_vao, &state_vbo}}) {
+			glGenVertexArrays(1, vao);
+			glGenBuffers(1, vbo);
+			glBindVertexArray(*vao);
+			glBindBuffer(GL_ARRAY_BUFFER, *vbo);
+			glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(ribbon_vertex), nullptr);
+			glEnableVertexAttribArray(0);
+			glVertexAttribIPointer(1, 2, GL_UNSIGNED_INT, sizeof(ribbon_vertex), reinterpret_cast<void const*>(offsetof(ribbon_vertex, plus)));
+			glEnableVertexAttribArray(1);
+		}
 		glBindVertexArray(0);
-		upload_ribbon();
+		ribbon_vertices = upload_strips(ribbon_vbo, std::exchange(ribbon_mesh, {}));
+		state_vertices = upload_strips(state_vbo, std::exchange(state_mesh, {}));
 		for(unsigned i = 0; i < kinds; ++i) {
 			if(i == nation_line) continue;
 			glBindVertexArray(vaos[i]);
@@ -782,22 +814,28 @@ void main() {
 	}
 
 	struct ribbon_vertex { float x, y, u, v; uint32_t plus, minus; };
-	std::vector<ribbon_vertex> ribbon_mesh;
+	std::vector<ribbon_vertex> ribbon_mesh, state_mesh;
 
 	// EU4 draws country borders as meshes along each border with its border texture across them. The vectorised
 	// land borders between different owners are chained into polylines; each becomes a strip ribbon_half texels to
 	// either side, mitred at its joints, with the texture running along the arc length (one repeat per
 	// ribbon_tile texels) and across from the strip's + side (v = 0) to its - side (v = 1). Each section records
 	// the province on either side, read from the raster, for the tint.
-	static constexpr float ribbon_half = .72f, ribbon_tile = 2.f;
-	void upload_ribbon() {
-		glBindBuffer(GL_ARRAY_BUFFER, ribbon_vbo);
-		glBufferData(GL_ARRAY_BUFFER, ribbon_mesh.size() * sizeof(ribbon_vertex), ribbon_mesh.data(), GL_STATIC_DRAW);
-		ribbon_vertices = GLsizei(ribbon_mesh.size());
-		ribbon_mesh = {};
+	// State borders use the same strips, state_half texels to either side, between provinces of one owner whose EU4
+	// areas differ.
+	static constexpr float ribbon_half = .72f, ribbon_tile = 2.f, state_half = .5f;
+	static GLsizei upload_strips(GLuint vbo, std::vector<ribbon_vertex> const& mesh) {
+		glBindBuffer(GL_ARRAY_BUFFER, vbo);
+		glBufferData(GL_ARRAY_BUFFER, mesh.size() * sizeof(ribbon_vertex), mesh.data(), GL_STATIC_DRAW);
+		return GLsizei(mesh.size());
 	}
-	void build_ribbon(std::span<const unsigned> owners) {
-		ribbon_mesh.clear();
+	bool state_edge(segment const& edge, std::span<const unsigned> owners) const {
+		const auto [a, b] = edge.attributes;
+		if(std::max(a, b) >= province_areas.size() || !owners[a] || owners[a] != owners[b]) return false;
+		return province_areas[a] && province_areas[b] && province_areas[a] != province_areas[b];
+	}
+	std::vector<ribbon_vertex> build_strips(std::span<const unsigned> owners, bool state, float half) const {
+		std::vector<ribbon_vertex> mesh;
 		const auto key = [](point p) { return (uint32_t(p.x) << 16) | p.y; };
 		std::unordered_map<uint32_t, std::vector<uint32_t>> next;
 		// The two provinces each edge divides, keyed by its direction: the marching cells emit every stroke with its
@@ -805,7 +843,7 @@ void main() {
 		std::unordered_map<uint64_t, std::array<uint16_t, 2>> provinces;
 		const auto edge_key = [](uint32_t a, uint32_t b) { return a < b ? (uint64_t(a) << 32) | b : (uint64_t(b) << 32) | a; };
 		for(auto const& edge : land_segments) {
-			if(!international(edge, owners) || key(edge.a) == key(edge.b)) continue;
+			if(!(state ? state_edge(edge, owners) : international(edge, owners)) || key(edge.a) == key(edge.b)) continue;
 			next[key(edge.a)].push_back(key(edge.b));
 			next[key(edge.b)].push_back(key(edge.a));
 			provinces[(uint64_t(key(edge.a)) << 32) | key(edge.b)] = edge.attributes;
@@ -865,7 +903,7 @@ void main() {
 				auto d = p[index(long(i) + 2)] - p[index(long(i) - 2)];
 				const float len = glm::length(d);
 				const glm::vec2 m = len > 1e-5f ? glm::vec2(-d.y, d.x) / len : (i + 1 < n ? normal[i] : normal[n - 2]);
-				offset[i] = m * ribbon_half;
+				offset[i] = m * half;
 			}
 			// Each section is tinted by the two provinces its edge divides, taken in the direction the chain runs.
 			// (Reading the raster beside the line instead swaps sides wherever the smoothed line crosses a stair.)
@@ -879,7 +917,7 @@ void main() {
 				const ribbon_vertex b0{p[i].x - offset[i].x, p[i].y - offset[i].y, u0, 1.f, plus, minus};
 				const ribbon_vertex a1{p[i + 1].x + offset[i + 1].x, p[i + 1].y + offset[i + 1].y, u1, 0.f, plus, minus};
 				const ribbon_vertex b1{p[i + 1].x - offset[i + 1].x, p[i + 1].y - offset[i + 1].y, u1, 1.f, plus, minus};
-				ribbon_mesh.insert(ribbon_mesh.end(), {a0, b0, a1, a1, b0, b1});
+				mesh.insert(mesh.end(), {a0, b0, a1, a1, b0, b1});
 				u += len;
 			}
 		};
@@ -891,9 +929,11 @@ void main() {
 		for(auto const& [k, links] : next)
 			for(const auto other : links)
 				if(!used.contains(edge_key(k, other))) walk(k, other);
+		return mesh;
 	}
 
 public:
+	std::vector<uint16_t> province_areas; // EU4 area per compact province (0 for none), for state borders; set before initialize
 	bool ribbon_available = false; // EU4's border textures loaded (the map pass binds them)
 
 	// Crossing ends in map texels (top-down, like the province raster).
@@ -1090,6 +1130,30 @@ public:
 			rivers_marked = true;
 		}
 		finish_rivers();
+		if(state_vertices && borders) {
+			// State borders fade in from 1 to 2 px per texel, where the band is still about a pixel wide.
+			const float strength = glm::smoothstep(1.f, 2.f, pose.pixels_per_texel);
+			if(strength > .01f) {
+				glUseProgram(state_program);
+				glUniform2fv(glGetUniformLocation(state_program, "viewport"), 1, &pose.viewport.x);
+				glUniform2fv(glGetUniformLocation(state_program, "map_vertical_clip"), 1, &map_vertical_clip.x);
+				glUniform2fv(glGetUniformLocation(state_program, "map_size"), 1, &pose.size.x);
+				glUniformMatrix4fv(glGetUniformLocation(state_program, "camera_clip"), 1, GL_FALSE, &pose.clip[0].x);
+				glUniform1i(glGetUniformLocation(state_program, "height_grid"), 5);
+				glUniform1i(glGetUniformLocation(state_program, "height_sections"), GLint(sections));
+				glUniform1f(glGetUniformLocation(state_program, "relief_amount"), displacement);
+				glUniform1f(glGetUniformLocation(state_program, "state_strength"), strength);
+				glUniform1f(glGetUniformLocation(state_program, "state_half"), state_half);
+				glBindVertexArray(state_vao);
+				for(int copy = -1; copy <= 1; ++copy) {
+					const glm::vec2 center = (pos + glm::vec2(float(copy), 0.f)) * pose.size;
+					glUniform2fv(glGetUniformLocation(state_program, "map_center"), 1, &center.x);
+					glDrawArrays(GL_TRIANGLES, 0, state_vertices);
+					++submissions;
+				}
+				glUseProgram(program);
+			}
+		}
 		if(ribbon_vertices && borders && ribbon_available) {
 			// Country borders are EU4's ribbon at every zoom, as in EU4: it keeps its map-space width, so from a distance it
 			// narrows with the map and its mipmaps blend the bands, edges and centre into a thin owner-tinted line.

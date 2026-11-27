@@ -1128,6 +1128,7 @@ struct preview {
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, i == material::surface_normal ? GL_REPEAT : GL_CLAMP_TO_EDGE);
 			}
 		}
+		boundaries.province_areas = data.catalog.areas;
 		boundaries.initialize(raster.province_id_map, raster.size_x, raster.size_y, data.catalog.owners, data.catalog.lakes,
 			province::to_map_id(state.province_definitions.first_sea_province), river_pixels, lighting,
 			use_height_coast && relief.heights.size() == size_t(raster.size_x) * raster.size_y ? &relief.heights : nullptr, height_coast_level);
@@ -2066,7 +2067,9 @@ void verify_vanilla_ownership(preview& view, imported_eu4 const& imported, std::
 				catalog.political_colors[troyes] != catalog.countries[burgundy].color)
 			throw std::runtime_error("Ownership transfer did not update the compact political snapshot");
 		const auto [after, france_international, burgundy_internal] = snapshot(L"after", true);
-		if(before == after || (!fragment_path && (france_international <= france_internal || burgundy_internal >= burgundy_international)))
+		// Troyes (Champagne area) and Auxerrois (West Burgundy) are in different EU4 areas, so under one owner their edge
+		// becomes a state border: it changes, but it is darker than the country border it replaces, not lighter.
+		if(before == after || (!fragment_path && (france_international <= france_internal || burgundy_internal == burgundy_international)))
 			throw std::runtime_error("Troyes fill or ordinary boundary styles did not update: " +
 				std::to_string(france_internal) + "/" + std::to_string(france_international) + " " +
 				std::to_string(burgundy_international) + "/" + std::to_string(burgundy_internal));
