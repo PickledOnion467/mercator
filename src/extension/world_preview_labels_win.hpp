@@ -34,9 +34,9 @@ struct preview_label_limits {
 	// Of the nine samples across each glyph, how many must fall on the country's land. The centre always must.
 	unsigned owned_samples = 9;
 };
-// Owner value for lake water in the map-space layout: EU4 writes names straight across lakes (Novgorod over Ladoga
-// and Onega), so lake samples never count against a glyph.
-constexpr uint32_t preview_label_lake = UINT32_MAX - 1;
+// Owner value for water in the map-space layout: EU4 writes names straight across lakes and seas (Novgorod over Ladoga
+// and Onega, Sweden over the Gulf of Bothnia), so water samples never count against a glyph.
+constexpr uint32_t preview_label_water = UINT32_MAX - 1;
 // NGraphics.MIN_PROVINCES_FOR_NAME_ON_MAP in the installed defines.
 constexpr unsigned preview_label_minimum_provinces = 2;
 // Line heights in map texels, read from the registered live Baltic view (1.55 px per texel). Mapfont capitals are
@@ -455,10 +455,13 @@ void main() {
 			const auto visible = [&](glm::vec2 point, float margin = 0.f) {
 				return point.x >= -margin && point.y >= -margin && point.x < scene.width + margin && point.y < scene.height + margin;
 			};
+			// Straight names in map space must stand on the country's land alone; only names on its arc or route may
+			// cross water.
+			bool land_only = false;
 			const auto owns = [&](glm::vec2 point) {
 				if(!visible(point)) return false;
 				const auto owner = sample_owner(int(point.x), int(point.y));
-				return owner == id || (limits && owner == preview_label_lake);
+				return owner == id || (limits && !land_only && owner == preview_label_water);
 			};
 			const auto screen_uv = [&](glm::vec2 uv) {
 				const auto point = screen(uv);
@@ -474,12 +477,14 @@ void main() {
 				const float baseline_start = center - .5f * width;
 				glm::vec2 previous{};
 				float turn = 0.f;
+				unsigned on_land = 0;
 				glm::vec2 lo(std::numeric_limits<float>::max()), hi(std::numeric_limits<float>::lowest());
 				const auto check = [&](glm::vec4 box) {
 					const float x = baseline_start + (box.x + box.z) * .5f * unit;
 					const float radius = std::max(3.f, .48f * unit * (box.z - box.x));
 					const auto center_point = sample(x);
 					if(!owns(center_point)) return false;
+					on_land += sample_owner(int(center_point.x), int(center_point.y)) == id;
 					const auto tangent = sample(x + radius) - sample(x - radius);
 					const auto length = glm::length(tangent);
 					if(length < .01f) return false;
@@ -508,6 +513,9 @@ void main() {
 					return false;
 				}
 				if(turn > 2.05f) return false;
+				// Water does not count against a name, but most of its letters stand on the country's land (60%), so a
+				// name crosses a gulf without drifting out to sea.
+				if(limits && on_land * 5 < unsigned(candidate_ink.size()) * 3) return false;
 
 				const RECT bounds{LONG(std::floor(lo.x)), LONG(std::floor(lo.y)),
 					LONG(std::ceil(hi.x)), LONG(std::ceil(hi.y))};
@@ -694,12 +702,20 @@ void main() {
 					if(count && glm::distance(projected[count - 1], point) < .75f) continue;
 					projected[count++] = point;
 				}
-				if(fit_curve() || fit_straight(interior) || (count && fit_straight(projected[count / 2]))) {
+				// A name too long for its land is left out, as EU4 leaves out the Papal State's: a straight placement in map
+				// space may not cross water, so it cannot hang out over the sea.
+				const auto fit_straight_on_land = [&](glm::vec2 at) {
+					land_only = limits != nullptr;
+					const bool placed = fit_straight(at);
+					land_only = false;
+					return placed;
+				};
+				if(fit_curve() || fit_straight_on_land(interior) || (count && fit_straight_on_land(projected[count / 2]))) {
 					submit_region();
 					return;
 				}
 			}
-			if(!can_fit) return;
+			if(!can_fit || limits) return;
 			if((entry.has_label_anchor && fit_straight(screen_uv(entry.label_anchor))) ||
 					(entry.capital && fit_straight(screen_uv(entry.position)))) submit();
 		};

@@ -583,6 +583,21 @@ void capture_reference_views(Preview& view, imported_eu4 const& imported,
 	std::ofstream labels(directory / "reference-labels.tsv");
 	// Every glyph's centre and height, for comparing name curves letter by letter with the reference.
 	std::ofstream letters(directory / "reference-glyphs.tsv");
+	// Every candidate path a name can follow, in map texels, in the order the layout tries them.
+	{
+		std::ofstream paths(directory / "reference-label-paths.tsv");
+		paths.imbue(std::locale::classic());
+		paths << "country\tpath\tpoint\tx\ty\n";
+		const auto& catalog = view.data.catalog;
+		for(const auto& country : catalog.countries)
+			for(auto i = country.first_path; i < country.last_path; ++i) {
+				const auto& path = catalog.label_paths[i];
+				for(uint32_t n = 0; n < path.point_count; ++n) {
+					const auto point = catalog.label_points[path.first_point + n] * size;
+					paths << country.tag << '\t' << i - country.first_path << '\t' << n << '\t' << point.x << '\t' << point.y << '\n';
+				}
+			}
+	}
 	letters.imbue(std::locale::classic());
 	letters << "view\tcountry\tglyph\tx\ty\theight_px\n";
 	labels.imbue(std::locale::classic());

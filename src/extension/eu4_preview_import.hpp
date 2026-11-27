@@ -710,7 +710,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	std::vector<uint16_t> label_land(count);
 	for(size_t id = 1; id < count; ++id)
 		if(!map.provinces[id].wasteland && !water(id)) label_land[id] = uint16_t(sdk.owner[id]);
-	build_preview_label_paths(catalog, map.width, map.height, map.pixels, label_land);
+	std::vector<uint8_t> label_water(count);
+	for(size_t id = 1; id < count; ++id) label_water[id] = water(id);
+	build_preview_label_paths(catalog, map.width, map.height, map.pixels, label_land, label_water);
 
 	phase("province geometry");
 	// The renderer derives boundaries from the raster. Keep the complete SDK graph

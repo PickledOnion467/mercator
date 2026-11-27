@@ -182,3 +182,34 @@ Open, so the curves are not at exact parity:
 - **Muscovy and Ottomans.** Both are shorter than in EU4.
 - **The algorithm itself.** EU4's placement code is not available. This model was inferred from one registered view
   and should be checked against more.
+
+### Names across water
+
+EU4 writes names across water: Novgorod over Ladoga and Onega, Sweden over the Gulf of Bothnia, and Ottomans from the
+Balkans over the Aegean into Anatolia. Mercator's names now work the same way:
+
+- **Water is neutral.** Sea and lake water no longer count against a name's arc or its letters.
+- **Arcs stay on land.** A territory arc is kept when 80% of its land samples are the country's own and the country's
+  land holds at least 40% of the arc.
+- **Letters stay on land.** At least 60% of a name's letter centres must stand on the country's own land, so it
+  crosses a gulf without drifting out to sea.
+- **Straight names.** A straight placement in map space may not touch water at all. Names too long for their land are
+  left out, as EU4 leaves out the Papal State's.
+- **Capital's territory.** The capital's territory is preferred again. The Ottoman arc now spans its land across the
+  Aegean, as EU4's does. EU4 writes Byzantium on Constantinople's strip rather than the Morea.
+
+| Name | EU4 bow | Mercator bow | EU4 heading | Mercator heading | EU4 length | Mercator length |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Novgorod | −0.066 | −0.066 | −1 | 1 | 284 | 285 |
+| Ottomans | +0.070 | +0.066 | 13 | 12 | 249 | 289 |
+| Sweden | +0.022 | −0.028 | −55 | −45 | 302 | 335 |
+| Kazan | −0.083 | −0.060 | −13 | −10 | 205 | 223 |
+| Lithuania | −0.036 | −0.064 | 23 | 36 | 259 | 255 |
+| Perm | −0.035 | −0.055 | 18 | 21 | 164 | 159 |
+| Norway | +0.032 | −0.065 | −39 | −54 | 208 | 318 |
+| Muscovy | −0.077 | −0.008 | −13 | −24 | 198 | 169 |
+
+Open:
+- **Norway** runs up its long northern coast; EU4 sets it on the wider south.
+- **Muscovy** is nearly straight; EU4's arches.
+- **Byzantium**, whose Constantinople strip is narrow, gets no name. EU4 fits a small one there.

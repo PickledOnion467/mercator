@@ -710,7 +710,10 @@ struct preview {
 		std::vector<std::pair<uint32_t, uint32_t>> old_ranges;
 		old_ranges.reserve(catalog.countries.size());
 		for(auto const& entry : catalog.countries) old_ranges.emplace_back(entry.first_path, entry.last_path);
-		build_preview_label_paths(catalog, raster.size_x, raster.size_y, raster.province_id_map, territory);
+		std::vector<uint8_t> water_provinces(catalog.owners.size());
+		const auto first_water = province::to_map_id(state.province_definitions.first_sea_province);
+		for(size_t id = 1; id < water_provinces.size(); ++id) water_provinces[id] = first_water && id >= first_water;
+		build_preview_label_paths(catalog, raster.size_x, raster.size_y, raster.province_id_map, territory, water_provinces);
 		for(size_t i = 1; i < catalog.countries.size(); ++i) {
 			auto& entry = catalog.countries[i];
 			if(dirty_label_countries[i]) {
@@ -1620,7 +1623,7 @@ struct preview {
 					const auto px = unsigned((x % int(owners_raster.size_x) + int(owners_raster.size_x)) % int(owners_raster.size_x));
 					if(y < 0 || unsigned(y) >= owners_raster.size_y) return 0u;
 					const auto id = owners_raster.province_id_map[size_t(y) * owners_raster.size_x + px];
-					if(id && first_water && id >= first_water && id < data.catalog.lakes.size() && data.catalog.lakes[id]) return preview_label_lake;
+					if(id && first_water && id >= first_water) return preview_label_water;
 					return id && (!first_water || id < first_water) && id < data.catalog.political_colors.size() && !visibility.target_unexplored(id) &&
 						(data.catalog.political_colors[id] >> 24) ? data.catalog.owners[id] : 0u;
 				}, glm::ivec2(owners_raster.size_x, owners_raster.size_y), {camera.pos, camera.zoom, displacement, pose.pixels_per_texel,
@@ -4279,10 +4282,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							for(float u : {0.f, .5f, 1.f}) for(float v : {0.f, .5f, 1.f}) {
 								// The layout samples map texels; screen picks round to whole pixels, so one pixel of tolerance.
 								const auto at = glyph.at(u, v);
-								// Lakes do not count against a name, as in the layout.
+								// Water does not count against a name, as in the layout.
 								const auto owned_at = [&](int x, int y) {
 									const auto id = view.pick(x, y, pose);
-									if(id && id >= first_water && id < data.catalog.lakes.size() && data.catalog.lakes[id]) return true;
+									if(id && id >= first_water) return true;
 									return id && id < first_water && data.catalog.owners.at(id) == index &&
 										(data.catalog.political_colors.at(id) >> 24);
 								};

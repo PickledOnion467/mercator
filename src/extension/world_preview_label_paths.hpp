@@ -35,8 +35,10 @@ struct label_grid {
 	}
 };
 
+// `water` flags sea and lake provinces by raster id; EU4's names cross water freely (Sweden over the Gulf of Bothnia,
+// Novgorod over Ladoga), so it is neutral when an arc is tested against the land.
 void build_preview_label_paths(preview_catalog& catalog, unsigned width, unsigned height,
-		std::span<const uint16_t> raster, std::span<const uint16_t> territory) {
+		std::span<const uint16_t> raster, std::span<const uint16_t> territory, std::span<const uint8_t> water = {}) {
 	catalog.label_paths.clear();
 	catalog.label_points.clear();
 	for(auto& country : catalog.countries) country.first_path = country.last_path = 0;
@@ -110,8 +112,8 @@ void build_preview_label_paths(preview_catalog& catalog, unsigned width, unsigne
 	}
 	const auto weight = [](component const& item) {
 		const auto area = item.last - item.first;
-		// EU4 names a country on its largest territory, not around its capital (Ottomans on Anatolia in 1444).
-		return area;
+		// The capital's territory is preferred, as EU4 writes Byzantium on Constantinople's strip, not the Morea.
+		return area + (item.capital ? area / 3 : 0);
 	};
 	std::stable_sort(components.begin(), components.end(), [&](auto const& a, auto const& b) {
 		return a.owner == b.owner ? weight(a) > weight(b) : a.owner < b.owner;
@@ -166,8 +168,8 @@ void build_preview_label_paths(preview_catalog& catalog, unsigned width, unsigne
 				}
 				// EU4 bends a name with the shape of the whole territory. Offer first one arc: the quadratic
 				// v = a u^2 + b u + c in the principal-axis frame, least-squares over the component's cells weighted by
-				// their distance from its edge, between the route's two ends. It is kept only when at least 80% of it
-				// lies on the country's land; horseshoe territories fall back to the route below.
+				// their distance from its edge. It is kept when it lies on the country's land apart from water;
+				// otherwise the route below is used.
 				{
 					const glm::dvec2 normal(-axis.y, axis.x);
 					std::array<double, 9> m{};
@@ -207,7 +209,7 @@ void build_preview_label_paths(preview_catalog& catalog, unsigned width, unsigne
 						const double slope = r[1] / m[4], offset = r[2] / m[8];
 						constexpr unsigned nodes = 31;
 						std::array<glm::vec2, nodes + 1> points{};
-						unsigned on_land = 0;
+						unsigned on_land = 0, foreign = 0;
 						for(unsigned i = 0; i <= nodes; ++i) {
 							const double u = glm::mix(u0, u1, double(i) / nodes);
 							const double v = (bend * u + slope) * u + offset;
@@ -215,13 +217,15 @@ void build_preview_label_paths(preview_catalog& catalog, unsigned width, unsigne
 							points[i] = grid.center(body.deepest) + glm::vec2(float(cells.x * grid.step / width), float(cells.y * grid.step / height));
 							auto wrapped = points[i];
 							wrapped.x -= std::floor(wrapped.x);
-							if(wrapped.y < 0.f || wrapped.y >= 1.f) continue;
-							// Lakes count as the country's own, as EU4 writes names across them.
+							if(wrapped.y < 0.f || wrapped.y >= 1.f) { ++foreign; continue; }
 							const auto id = raster[size_t(std::min(unsigned(wrapped.y * height), height - 1)) * width +
 								std::min(unsigned(wrapped.x * width), width - 1)];
-							on_land += owners[grid.cell(wrapped)] == body.owner || (id < catalog.lakes.size() && catalog.lakes[id]);
+							if(owners[grid.cell(wrapped)] == body.owner) ++on_land;
+							else if(!(id < water.size() && water[id]) && !(id < catalog.lakes.size() && catalog.lakes[id])) ++foreign;
 						}
-						if(on_land * 5 >= (nodes + 1) * 4) {
+						// Water is neutral: of the samples on land, 80% must be the country's, and the country's land must
+						// hold at least 40% of the arc so a name does not drift out to sea.
+						if(on_land * 5 >= (on_land + foreign) * 4 && on_land * 5 >= (nodes + 1) * 2) {
 							auto arc_path = path;
 							arc_path.first_point = uint32_t(catalog.label_points.size());
 							arc_path.point_count = nodes + 1;
