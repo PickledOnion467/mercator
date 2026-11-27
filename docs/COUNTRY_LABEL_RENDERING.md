@@ -263,3 +263,21 @@ changes hands its map name is rebuilt and relaid, so it takes the new owner's na
 In 1444, Lithuanian Kovno is Kaunas and Polish Krakow is Kraków. In northern Italy, Turin is Torino, Milan Milano and
 Genoa Genova. The installed test checks Kaunas, Kraków and the unchanged Paris. Some names look like errors but are
 EU4's own data: Austrian Steiermark is "Steiamoak" and Lienz is "Lianz".
+
+### Footing on land and smoother fades
+
+Counting only letter centres let Norway's name float over the sea, held by its coastal islands. Now every sample of
+every letter counts: at least 70% must stand on the country's land or its lakes, and each letter needs at least three of
+its nine samples there. Open sea is still crossed (Sweden over the Gulf of Bothnia), and lakes count as land.
+
+The fades now overlap as a cross-fade:
+
+- country names fade out between camera distances of 550 and 300;
+- province names fade in between 520 and 380.
+
+The interactive view eases both opacities toward these targets with a 0.2 s time constant, so a zoom step no longer
+snaps them. Captures, which do not advance visuals, draw the targets directly.
+
+The campaign's country summary panel (`realm_window`: name, capital, province and development counts, and a "Province
+information" button) is removed from `assets/eu4-preview/campaign.gui`. The inspector switch remains in the province
+window, and the external-layout test now probes it there.

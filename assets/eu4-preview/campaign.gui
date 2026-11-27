@@ -4505,67 +4505,6 @@ guiTypes = {
 				}
 			}
 		}
-		containerWindowType = {
-			name = "realm_window"
-			position = { x = 4 y = -254 }
-			size = { x = 298 y = 249 }
-			orientation = "LOWER_LEFT"
-			mercator_style = "surface"
-			mercator_backdrop = "GFX_province_view_history_bg"
-			clipping = "yes"
-			mercator_when = "archive_inspector&!management_open"
-			containerWindowType = {
-				name = "country_titlebar"
-				position = { x = 7 y = 7 }
-				size = { x = 284 y = 48 }
-				mercator_backdrop = "GFX_status_message_window_bg"
-			}
-			instantTextBoxType = {
-				name = "archive_title"
-				position = { x = 13 y = 11 }
-				size = { x = 214 y = 21 }
-				mercator_binding = "inspector_title"
-				mercator_style = "heading"
-			}
-			instantTextBoxType = {
-				name = "archive_context"
-				position = { x = 13 y = 32 }
-				size = { x = 214 y = 19 }
-				mercator_binding = "inspector_context"
-				mercator_style = "accent"
-			}
-			iconType = {
-				name = "archive_shield"
-				position = { x = 240 y = 3 }
-				size = { x = 49 y = 48 }
-				mercator_binding = "inspector_flag"
-				mercator_when = "inspector_flag_available"
-				mercator_style = "shield"
-			}
-			listBoxType = {
-				name = "archive_list"
-				position = { x = 15 y = 66 }
-				size = { x = 268 y = 80 }
-				instantTextBoxType = {
-					name = "archive_history"
-					size = { x = 261 y = 80 }
-					mercator_binding = "inspector_history"
-					mercator_style = "body"
-				}
-			}
-			guiButtonType = {
-				name = "switch_inspector"
-				position = { x = 13 y = 204 }
-				size = { x = 146 y = 26 }
-				mercator_action = "inspect"
-				mercator_binding = "inspector_toggle"
-				mercator_style = "button"
-				mercator_backdrop = "GFX_event_button_547"
-				format = "center"
-				mercator_when = "inspection_switch_available"
-				mercator_tooltip = "Return to the province or country inspector."
-			}
-		}
 		# Province information, laid out on the installed province view's own geometry (EU4 provinceview
 		# (x, y) sits at (x + 2, y + 121) here), fine-aligned against native 1:1 captures of the installed
 		# game. Values come from scenario history or are derived from installed definitions; controls for

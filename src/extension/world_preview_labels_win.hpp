@@ -37,6 +37,8 @@ struct preview_label_limits {
 // Owner value for water in the map-space layout: EU4 writes names straight across lakes and seas (Novgorod over Ladoga
 // and Onega, Sweden over the Gulf of Bothnia), so water samples never count against a glyph.
 constexpr uint32_t preview_label_water = UINT32_MAX - 1;
+// Lake water: crossed freely, and counted with the country's land when judging how much of a name stands on it.
+constexpr uint32_t preview_label_lake = UINT32_MAX - 2;
 // NGraphics.MIN_PROVINCES_FOR_NAME_ON_MAP in the installed defines.
 constexpr unsigned preview_label_minimum_provinces = 2;
 // Line heights in map texels, read from the registered live Baltic view (1.55 px per texel). Mapfont capitals are
@@ -731,7 +733,7 @@ void main() {
 			const auto owns = [&](glm::vec2 point) {
 				if(!visible(point)) return false;
 				const auto owner = sample_owner(int(point.x), int(point.y));
-				return owner == id || (limits && !land_only && owner == preview_label_water);
+				return owner == id || (limits && (owner == preview_label_lake || (!land_only && owner == preview_label_water)));
 			};
 			const auto screen_uv = [&](glm::vec2 uv) {
 				const auto point = screen(uv);
@@ -747,14 +749,13 @@ void main() {
 				const float baseline_start = center - .5f * width;
 				glm::vec2 previous{};
 				float turn = 0.f;
-				unsigned on_land = 0;
+				unsigned on_land = 0, samples = 0;
 				glm::vec2 lo(std::numeric_limits<float>::max()), hi(std::numeric_limits<float>::lowest());
 				const auto check = [&](glm::vec4 box) {
 					const float x = baseline_start + (box.x + box.z) * .5f * unit;
 					const float radius = std::max(3.f, .48f * unit * (box.z - box.x));
 					const auto center_point = sample(x);
 					if(!owns(center_point)) return false;
-					on_land += sample_owner(int(center_point.x), int(center_point.y)) == id;
 					const auto tangent = sample(x + radius) - sample(x - radius);
 					const auto length = glm::length(tangent);
 					if(length < .01f) return false;
@@ -766,13 +767,21 @@ void main() {
 					const preview_label_ink shape{center_point + down * ((box.y - middle_y) * unit) -
 						forward * ((box.z - box.x) * unit * .5f), forward * ((box.z - box.x) * unit),
 						down * ((box.w - box.y) * unit)};
-					unsigned outside = 0;
+					unsigned outside = 0, grounded = 0;
 					for(float u : {0.f, .5f, 1.f}) for(float v : {0.f, .5f, 1.f}) {
 						const auto point = shape.at(u, v);
 						if(!owns(point) && ((u == .5f && v == .5f) || ++outside > 9u - required_samples)) return false;
+						if(limits && visible(point)) {
+							const auto owner = sample_owner(int(point.x), int(point.y));
+							grounded += owner == id || owner == preview_label_lake;
+						}
 						lo = glm::min(lo, point);
 						hi = glm::max(hi, point);
 					}
+					// Every letter keeps a footing on the country's land (three of its nine samples).
+					if(limits && grounded < 3) return false;
+					on_land += grounded;
+					samples += 9;
 					candidate_ink.push_back(shape);
 					return true;
 				};
@@ -783,9 +792,9 @@ void main() {
 					return false;
 				}
 				if(turn > 2.05f) return false;
-				// Water does not count against a name, but most of its letters stand on the country's land (60%), so a
-				// name crosses a gulf without drifting out to sea.
-				if(limits && on_land * 5 < unsigned(candidate_ink.size()) * 3) return false;
+				// Sea does not count against a name, but 70% of all its letter samples stand on the country's land or
+				// lakes, so a name crosses a gulf without drifting out to sea (Norway along its coast).
+				if(limits && on_land * 10 < samples * 7) return false;
 
 				const RECT bounds{LONG(std::floor(lo.x)), LONG(std::floor(lo.y)),
 					LONG(std::ceil(hi.x)), LONG(std::ceil(hi.y))};

@@ -256,6 +256,10 @@ struct preview {
 	}
 	bool use_tree_tint = true, use_tree_geography = true, finest_foliage = false;
 	float wave_time = 0.f, water_clock_rate = 1.f;
+	// Country and province name opacities. The interactive loop eases them toward the camera's targets; a capture,
+	// which never advances visuals, draws the targets directly.
+	float country_name_fade = 1.f, province_name_fade = 0.f, country_name_target = 1.f, province_name_target = 0.f;
+	bool ease_name_fades = false;
 	bool show_rivers = true, animate_water = true, use_water_refraction = false;
 	bool use_river_material = false;
 	preview_water_refraction refraction;
@@ -776,6 +780,15 @@ struct preview {
 	}
 	void advance_visuals(preview_clock::duration delta) {
 		visibility.advance(delta);
+		// Names ease toward their target opacity with a 0.2 s time constant, so a zoom step does not snap them.
+		const float ease = 1.f - std::exp(-std::chrono::duration<float>(delta).count() / .2f);
+		if(!ease_name_fades) {
+			country_name_fade = country_name_target;
+			province_name_fade = province_name_target;
+		}
+		country_name_fade += (country_name_target - country_name_fade) * ease;
+		province_name_fade += (province_name_target - province_name_fade) * ease;
+		ease_name_fades = true;
 		clear_hidden_selection();
 		const float progress = float(delta.count()) / 180000.f;
 		terrain_mix = std::clamp(terrain_mix + (terrain ? progress : -progress), 0.f, 1.f);
@@ -1615,23 +1628,26 @@ struct preview {
 		if(captions && (!diagnostic_mode() || map_mode == preview_map_mode::countries)) {
 			refresh_territory_labels();
 			const auto& owners_raster = state.map_state.map_data;
-			// Names fade out as the camera closes in. The installed data sets no distance for country names; this uses
-			// the province-name distance (NGraphics.PROVINCE_NAME_DRAW_DISTANCE = 500), fading out by 350.
+			// Names cross-fade as the camera closes in. The installed data sets no distance for country names; around the
+			// province-name distance (NGraphics.PROVINCE_NAME_DRAW_DISTANCE = 500) country names fade out from 550 to 300
+			// while province names fade in from 520 to 380.
 			const float camera_height = (pose.perspective ? pose.distance : pose.overhead_eye_height(camera.zoom)) * 2048.f / pose.size.y;
-			const float name_opacity = glm::smoothstep(350.f, 500.f, camera_height);
+			country_name_target = glm::smoothstep(300.f, 550.f, camera_height);
+			province_name_target = 1.f - glm::smoothstep(380.f, 520.f, camera_height);
+			const float name_opacity = ease_name_fades ? country_name_fade : country_name_target;
 			draw_calls += labels.draw(data.catalog, [&](glm::vec2 at) { return screen_point(at.x, at.y, pose); },
 				[&](int x, int y) {
 					const auto px = unsigned((x % int(owners_raster.size_x) + int(owners_raster.size_x)) % int(owners_raster.size_x));
 					if(y < 0 || unsigned(y) >= owners_raster.size_y) return 0u;
 					const auto id = owners_raster.province_id_map[size_t(y) * owners_raster.size_x + px];
-					if(id && first_water && id >= first_water) return preview_label_water;
+					if(id && first_water && id >= first_water)
+						return id < data.catalog.lakes.size() && data.catalog.lakes[id] ? preview_label_lake : preview_label_water;
 					return id && (!first_water || id < first_water) && id < data.catalog.political_colors.size() && !visibility.target_unexplored(id) &&
 						(data.catalog.political_colors[id] >> 24) ? data.catalog.owners[id] : 0u;
 				}, glm::ivec2(owners_raster.size_x, owners_raster.size_y), {camera.pos, camera.zoom, displacement, pose.pixels_per_texel,
 					width, height, controls.scale(14), 0, pose.perspective,
 					!pose.perspective || (pose.sine == 0.f && displacement == 0.f)}, name_opacity);
-			// Province names appear inside PROVINCE_NAME_DRAW_DISTANCE (500), fading in by 450.
-			const float province_opacity = 1.f - glm::smoothstep(450.f, 500.f, camera_height);
+			const float province_opacity = ease_name_fades ? province_name_fade : province_name_target;
 			draw_calls += labels.draw_province_names(data.catalog, [&](glm::vec2 at) { return screen_point(at.x, at.y, pose); },
 				[&](int x, int y) -> size_t {
 					const auto px = unsigned((x % int(owners_raster.size_x) + int(owners_raster.size_x)) % int(owners_raster.size_x));
@@ -2698,9 +2714,6 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					require(view.map_mode == expected_mode && view.selected == selected_before_pan,
 						"Authored map-mode button changed the wrong mode or interfered with picking");
 				}
-				const auto inspector = view.frontend.point({preview_ui_action::inspect});
-				require(inspector.has_value(), "External campaign inspector action was not rendered or bound");
-				out << "inspector_button=" << inspector->x << ',' << inspector->y << '\n';
 				const auto& other = catalog.countries[england];
 				state.map_state.pos = other.position;
 				const auto london = view.screen(other.position.x, other.position.y);
@@ -2708,6 +2721,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				require(view.frontend.playing_country() == france && view.country == france && view.selected == other.capital,
 					"Inspecting foreign land changed the active campaign country");
 				view.draw();
+				// The country summary panel is gone; the inspector switch now lives in the province window.
+				const auto inspector = view.frontend.point({preview_ui_action::inspect});
+				require(inspector.has_value(), "External campaign inspector action was not rendered or bound");
+				out << "inspector_button=" << inspector->x << ',' << inspector->y << '\n';
 				const auto campaign_capture = capture.parent_path() / (capture.stem().wstring() + L"-campaign.bmp");
 				view.capture(campaign_capture);
 				if(view.frontend.uses_docked_layout()) {
