@@ -60,3 +60,19 @@ Monthly production = Σ over controlled owned provinces of goods produced × pri
   - the production leader bonus.
 
   `production_leader_tag` lists each good's leading producer.
+
+## Round 3: estates (1577 save)
+
+- **Estate loyalty effects** (`common/estates` `country_modifier_happy/neutral/angry`, chosen by `ESTATE_HAPPY_THRESHOLD` 60 and `ESTATE_ANGRY_THRESHOLD` 30) are added for every modifier key, scaled by loyalty / 100. The files say they "scale with loyalty & power". Loyalty scaling fitted best; power (influence) is not yet known.
+  - Clergy: +20% tax.
+  - Burghers: +20% trade efficiency.
+- **The flat national tax was refitted with them, at 10 ducats a year.**
+
+  | | Median tax error | Within 5% | Within 1% |
+  |---|---|---|---|
+  | Before | 8.5% | 98 | 21 |
+  | After | 7.9% | 106 | 32 |
+
+  The large countries now come out slightly high (Britain +3.2%, Italy +3.5%, Poland +4.1%, France +6.0%), which suggests an estate-power factor below 1.
+- **Crown land** (`common/estate_crown_land`) only cuts tax below 30% crown land. France's estates hold 6.3% of the land, so it has no effect there.
+- **Production is unchanged** (median 27%, about 1.37× short). Its missing sources are not estates. Two production structure variants (autonomy not applied, flat goods scaled) did not narrow the spread.

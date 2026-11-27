@@ -60,6 +60,7 @@ class Definitions:
         self.ages = folder('common/ages')
         self.ranks = folder('common/government_ranks')
         self.advisor_types = folder('common/advisortypes')
+        self.estates = folder('common/estates')
         # Technology levels in file order (level 0 is the first `technology` block).
         self.tech = {}
         for kind in ('adm', 'dip', 'mil'):
@@ -113,6 +114,16 @@ def country_modifiers(d, country, advisors=None):
                 for _, pair in v:
                     name = pair[0][1] if pair else None
                     if name in d.privileges: add('privilege:' + name, modifiers_of(d.privileges[name], inline=False))
+    # Estate loyalty effects (common/estates country_modifier_happy/neutral/angry, by ESTATE_HAPPY_THRESHOLD 60 and
+    # ESTATE_ANGRY_THRESHOLD 30). The files say they "scale with loyalty & power"; scaling by loyalty / 100 fitted the
+    # 1577 tax ledgers best (median error 7.9% against 8.5% without and 10.1% at full strength). Power is not known.
+    for est in get('estate'):
+        fields = dict((k, v) for k, v in est if k and not isinstance(v, list))
+        kind = fields.get('type'); loyalty = number(fields.get('loyalty')) or 30.0
+        if kind not in d.estates: continue
+        key = 'country_modifier_happy' if loyalty >= 60 else 'country_modifier_angry' if loyalty < 30 else 'country_modifier_neutral'
+        block = dict((k, v) for k, v in d.estates[kind] if k == key).get(key)
+        if block: add('estate:%s %s' % (kind, key), collections.Counter({k: v * loyalty / 100 for k, v in modifiers_of(block).items()}))
     for m in get('modifier'):
         name = dict((k, v) for k, v in m if k).get('modifier')
         if name in d.event_modifiers: add('event:' + name, modifiers_of(d.event_modifiers[name]))

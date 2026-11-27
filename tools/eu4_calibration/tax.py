@@ -9,7 +9,7 @@ def province_local(d, b, key):
         if name in d.event_modifiers: total += M.modifiers_of(d.event_modifiers[name]).get(key, 0)
     return total
 
-def country_tax(d, P, owner, glob, mode='mult', flat=12.0):
+def country_tax(d, P, owner, glob, mode='mult', flat=10.0):
     """Monthly tax: provinces' base_tax x (1 + local + global) x (1 - autonomy), occupied ones excluded, plus a flat
     national tax of `flat` ducats a year x (1 + global)."""
     total = flat * (1 + glob)
@@ -25,13 +25,13 @@ def country_tax(d, P, owner, glob, mode='mult', flat=12.0):
     return total / 12
 
 def survey(save, show=()):
-    d = M.Definitions(); t, P, C = c.load(save)
+    d = M.Definitions(); t, P, C = c.load(save); A = M.advisor_index(t)
     errs = []
     for tag, block in C.items():
         led = c.ledger(block)
         if not led or led[0] < 1: continue
-        mods, _ = M.country_modifiers(d, M.parse(block))
-        model = country_tax(d, P, tag, mods['global_tax_modifier'], 'mult')
+        mods, _ = M.country_modifiers(d, M.parse(block), A)
+        model = country_tax(d, P, tag, mods['global_tax_modifier'])
         if model <= 0: continue
         errs.append((model / led[0] - 1, tag, led[0], model))
     errs.sort()
