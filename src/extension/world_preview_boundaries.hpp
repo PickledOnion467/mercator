@@ -338,7 +338,9 @@ public:
 			{
 				// Sea coasts: EU4's line lies on its heightmap coast, about 0.45 texels inside the province map's edge
 				// (registered live Denmark view). Lakes keep their line 0.4 texels out on the water.
-				const auto offset_of = [&](unsigned shore_kind) { return shore_kind == coast && !traced_coast ? -.45f : .45f; };
+				// The province-map coast's outline sits 0.15 texels out on the water, as EU4's does (registered live view);
+				// a traced heightmap coast and lake shores sit 0.45 and 0.4 out.
+				const auto offset_of = [&](unsigned shore_kind) { return shore_kind == coast ? (traced_coast ? .45f : .15f) : .4f; };
 				const auto key = [](point p) { return (uint32_t(p.x) << 16) | p.y; };
 				const auto province_at = [&](glm::vec2 m) {
 					const int x = (int(std::floor(m.x)) % int(width) + int(width)) % int(width);

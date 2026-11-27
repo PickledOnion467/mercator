@@ -121,6 +121,8 @@ uniform float height_coast_level;
 uniform float height_coast_offset;
 uniform float height_coast_strength;
 uniform float height_coast_spread;
+uniform float shore_inset;
+uniform float shore_inset_width;
 uniform float contour_mix;
 uniform bool contour_strokes;
 uniform float shore_contour_strength;
@@ -557,6 +559,15 @@ void main() {
 	bool junction = inside == outside && refine_border_junctions && contour_mix > 0.0;
 	if(inside != outside) {
 		float coverage = smoothstep(-aa, aa, signed_distance);
+		// EU4 stops the land colour short of the sea: the province map's coast keeps its shape, but the colour
+		// fades in from shore_inset - shore_inset_width to shore_inset + shore_inset_width texels inside it, so
+		// open water shows between the land and its outline (live Denmark view, about 20 px per texel).
+		if(is_water(inside) != is_water(outside) && shore_inset > 0.0) {
+			float into_land = is_water(inside) ? -signed_distance : signed_distance;
+			float half_width = max(shore_inset_width, aa);
+			float land_weight = smoothstep(shore_inset - half_width, shore_inset + half_width, into_land);
+			coverage = is_water(inside) ? 1.0 - land_weight : land_weight;
+		}
 		vec4 outside_color = outside == id ? palette_color : province_color(outside);
 		vec4 inside_color = inside == id ? palette_color : province_color(inside);
 		fill = mix(color_of(outside, outside_color, land, water, lighting, stripe),

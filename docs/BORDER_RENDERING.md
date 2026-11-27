@@ -267,3 +267,20 @@ the registered scale.
 - **93.7:** Sjælland's southern coast ran into the island below it, where EU4 keeps open water between them.
 - **93.4:** coasts merged and the lines broke.
 - **93.8:** sizes Langeland, Ærø and Fyn like EU4's and keeps every coast apart.
+
+### Correction: the province map's shapes, with a colour inset
+
+Compared island by island, the heightmap coast distorts EU4's shapes. Samsø's eastern prong rounds away into a
+triangle, while EU4 keeps the province map's outline. The 13 px "inset" measured above is EU4's land colour
+stopping short of its coast, not a different coastline. The heightmap coast is therefore off (`use_height_coast`
+in `world_preview_win.cpp`, kept for study).
+
+Sea coasts are now drawn like this:
+- **Shape:** the province map's coast, with the outline traced from it as before. The outline is smoothed and
+  sits 0.15 texels out on the water.
+- **Colour:** in the map shader the land colour fades in between 0.19 and 0.45 texels inside the coast
+  (`shore_inset` 0.32 ± 0.13, at least the antialiasing width). Open water shows inside the outline, as in EU4.
+- **Override:** `MERCATOR_SHORE_INSET` sets the inset for calibration.
+
+Side by side at the registered scale, Fyn, Sjælland, Samsø, Ærø and Langeland keep EU4's shapes. Fyn's outline
+is within about 3 px of EU4's width. Lakes keep their earlier shore.

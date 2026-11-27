@@ -171,6 +171,12 @@ def main():
         e_in = [q for q in eu4_points if inside(q)]
         m_in = [q for q in mapped if inside(q)]
         print("box: EU4 line -> nearest Mercator line (px):", cp.summary(cp.nearest(e_in, m_in, 25.0)))
+        # Land shape: EU4 land edge -> nearest Mercator land edge, both ways.
+        e_edges = [q for q in cp.boundary(eu4_land, ew, eh, (bx0, by0, bx1, by1))]
+        m_edges = [to_eu4(x, y) for x, y in cp.boundary(mer_land, mw, mh, (0, 0, mw, mh))]
+        m_edges = [q for q in m_edges if inside(q)]
+        print("box: EU4 land edge -> Mercator land edge (px):", cp.summary(cp.nearest(e_edges, m_edges, 25.0)))
+        print("box: Mercator land edge -> EU4 land edge (px):", cp.summary(cp.nearest(m_edges, e_edges, 25.0)))
         print("box: Mercator line -> nearest EU4 line (px):", cp.summary(cp.nearest(m_in, e_in, 25.0)))
     d = cp.nearest(eu4_points, mapped, 25.0)
     print("EU4 line -> nearest Mercator line (px):", cp.summary(d))

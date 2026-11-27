@@ -240,6 +240,8 @@ struct preview {
 	bool outlines = true, overview_sea_borders = false, clip_map_edges = true;
 	bool smooth_contours = true, refine_border_junctions = true;
 	bool fragment_shore_strokes = true, vector_shore_strokes = true, align_shore_strokes = true;
+	bool use_height_coast = false; // see the shore inset: EU4's coast follows the province map
+	float shore_inset = .32f, shore_inset_width = .13f; // land colour fades in this far inside the coast (texels)
 	float height_coast_level = 93.8f, height_coast_offset = .55f, height_coast_spread = 1.f; // EU4's water plane in height codes; line offset in texels
 	water_style water;
 	std::array<GLuint, 2> map_layers{};
@@ -1126,7 +1128,7 @@ struct preview {
 		}
 		boundaries.initialize(raster.province_id_map, raster.size_x, raster.size_y, data.catalog.owners, data.catalog.lakes,
 			province::to_map_id(state.province_definitions.first_sea_province), river_pixels, lighting,
-			relief.heights.size() == size_t(raster.size_x) * raster.size_y ? &relief.heights : nullptr, height_coast_level);
+			use_height_coast && relief.heights.size() == size_t(raster.size_x) * raster.size_y ? &relief.heights : nullptr, height_coast_level);
 		if(!data.synthetic) {
 			marker_program = ogl::create_program(marker_vertex, marker_fragment);
 			glGenVertexArrays(1, &marker_vao);
@@ -1443,7 +1445,11 @@ struct preview {
 			glActiveTexture(GL_TEXTURE0 + coast_heightmap_unit);
 			glBindTexture(GL_TEXTURE_2D, relief.sea_height_texture());
 			glUniform1i(glGetUniformLocation(active_program, "coast_heightmap"), coast_heightmap_unit);
-			glUniform1i(glGetUniformLocation(active_program, "height_coast"), relief.sea_height_texture() != 0);
+			// Off: compared with the live view, EU4's coast keeps the province map's shapes (Samso's eastern prong),
+			// which the heightmap contour rounds away. EU4's gap between land and outline is a colour inset instead.
+			glUniform1i(glGetUniformLocation(active_program, "height_coast"), use_height_coast && relief.sea_height_texture() != 0);
+			glUniform1f(glGetUniformLocation(active_program, "shore_inset"), shore_inset);
+			glUniform1f(glGetUniformLocation(active_program, "shore_inset_width"), shore_inset_width);
 			glUniform1f(glGetUniformLocation(active_program, "height_coast_level"), height_coast_level);
 			glUniform1f(glGetUniformLocation(active_program, "height_coast_offset"), height_coast_offset);
 			glUniform1f(glGetUniformLocation(active_program, "height_coast_spread"), height_coast_spread);
@@ -2404,6 +2410,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			view.height_coast_level = std::clamp(float(_wtof(coast_value)), 80.f, 110.f);
 		if(const auto length = GetEnvironmentVariableW(L"MERCATOR_COAST_OFFSET", coast_value, 16); length > 0 && length < 16)
 			view.height_coast_offset = std::clamp(float(_wtof(coast_value)), -1.f, 2.f);
+		if(const auto length = GetEnvironmentVariableW(L"MERCATOR_SHORE_INSET", coast_value, 16); length > 0 && length < 16)
+			view.shore_inset = std::clamp(float(_wtof(coast_value)), 0.f, 1.f);
 		if(const auto length = GetEnvironmentVariableW(L"MERCATOR_COAST_SPREAD", coast_value, 16); length > 0 && length < 16)
 			view.height_coast_spread = std::clamp(float(_wtof(coast_value)), 0.f, 4.f);
 		view.seamless_water_reflections = modded;
