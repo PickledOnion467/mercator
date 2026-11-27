@@ -178,3 +178,25 @@ The files say the effects "scale with loyalty & power". `ESTATE_POWER = 0.3` sta
 **Results on this save:**
 - **Tax:** median |error| 1.8%; 235 of 607 within 1%, 449 within 5%. France −1.3%, Venice +1.8%, Castile −5.2%, Ottomans −5.8%, England −8.0%, Austria −22.3% (Austria is likely the HRE emperor's modifiers, not modelled).
 - **Production:** median 7.5%; 31 of 71 within 5%. Castile +0.3%, Poland −0.8%, France −4.2%, Ottomans −6.1%, Austria −7.5%, England −9.6%, Venice −10.2%, Muscovy −12.4%. Few manufactories exist at 1445, so the 2-goods manufactory rule (fitted on the modded save) is not confirmed by this save.
+
+## Round 8: estate influence and the HRE (vanilla 1445 save)
+
+**The wiki could not be read.** eu4.paradoxwikis.com returns HTTP 427 to automated fetches and to the app browser, and Claude in Chrome was not available. The rules below come from the game files.
+
+**Estate influence, computed:** base_influence + 100 × granted privileges' `influence` + the save's `influence_modifier` values + land weight × territory, with loyalty/100 × influence/100 scaling.
+
+| Land weight | Median error | Within 0.5% |
+|---|---|---|
+| 0 | 2.36% | 173 |
+| 0.5 | 2.07% | 162 |
+| 1 | 1.95% | 157 |
+
+This does not beat the constant `ESTATE_POWER = 0.3` (2.17%, 188 within 0.5%), because the estates' conditional `influence_modifier` blocks, which need trigger evaluation, are missing. The constant stays for now.
+
+**Flat tax income (`global_tax_income`, yearly) now joins the national 12:** (12 + income) × (1 + global tax modifier). It comes from:
+- event modifiers;
+- the HRE static modifiers. The emperor gets `free_cities_in_hre` (+2 a year per free city) and each free city gets `free_city_in_hre` (+3). A free city is a country whose capital province has `hre=yes` and whose reforms include `free_city`. There are 12 at 1445.2.2, so Austria gets +24 a year.
+
+**Results:** Austria went from −22.3% to +3.2%. Tax now has a median |error| of 1.7%; 243 of 607 countries are within 1% and 459 within 5%.
+
+Large countries still off: Mamluks −12.9%, England −8.0%, Ottomans −5.8%, Castile −5.2%, Jaunpur +10.9%, Vijayanagar +13.7%. These are likely religion, government or triggered modifiers not yet modelled.
