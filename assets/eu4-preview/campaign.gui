@@ -888,10 +888,26 @@ guiTypes = {
 				spriteType = "GFX_country_religion_view_bg"
 				mercator_when = "page_religion"
 			}
+			# EU4 sizes the missions view in code from countrymissionsview_scaling_large/huge_min_inc: from 900 px
+			# tall the tree grows by 155 px, from 1080 px by 335 px, with the _large and _huge backgrounds.
 			iconType = {
 				name = "country_missions_bg"
 				spriteType = "GFX_country_mission_view_bg"
 				mercator_when = "page_missions"
+				mercator_max_viewport = { x = 0 y = 899 }
+			}
+			iconType = {
+				name = "country_missions_bg_large"
+				spriteType = "GFX_country_mission_view_bg_large"
+				mercator_when = "page_missions"
+				mercator_min_viewport = { x = 0 y = 900 }
+				mercator_max_viewport = { x = 0 y = 1079 }
+			}
+			iconType = {
+				name = "country_missions_bg_huge"
+				spriteType = "GFX_country_mission_view_bg_huge"
+				mercator_when = "page_missions"
+				mercator_min_viewport = { x = 0 y = 1080 }
 			}
 			iconType = {
 				name = "country_court_bg"
@@ -4859,6 +4875,7 @@ guiTypes = {
 				}
 				listBoxType = {
 					name = "missions_grid"
+					mercator_max_viewport = { x = 0 y = 899 }
 					position = { x = 17 y = 132 }
 					size = { x = 518 y = 402 }
 					mercator_repeat = "missions"
@@ -4934,6 +4951,7 @@ guiTypes = {
 							mercator_sprite_binding = "row_1_icon"
 							mercator_style = "contain"
 							mercator_when = "row_1_present"
+							mercator_enabled_when = "row_1_available"
 							mercator_tooltip = "{row_1_title}\n{row_1_required}\nConditions, effects and completion are not simulated yet."
 						}
 						iconType = {
@@ -4941,7 +4959,17 @@ guiTypes = {
 							position = { x = 0 y = 0 }
 							spriteType = "GFX_mission_icons_frame"
 							mercator_when = "row_1_present"
+							mercator_enabled_when = "row_1_available"
 							mercator_tooltip = "{row_1_title}\n{row_1_required}\nConditions, effects and completion are not simulated yet."
+						}
+						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
+						iconType = {
+							name = "missions_shield_1"
+							position = { x = 39 y = 3 }
+							size = { x = 21 y = 28 }
+							mercator_country_binding = "row_1_shield"
+							mercator_style = "shield"
+							mercator_when = "row_1_shield"
 						}
 						iconType = {
 							name = "missions_conditions_1"
@@ -5034,6 +5062,7 @@ guiTypes = {
 							mercator_sprite_binding = "row_2_icon"
 							mercator_style = "contain"
 							mercator_when = "row_2_present"
+							mercator_enabled_when = "row_2_available"
 							mercator_tooltip = "{row_2_title}\n{row_2_required}\nConditions, effects and completion are not simulated yet."
 						}
 						iconType = {
@@ -5041,7 +5070,17 @@ guiTypes = {
 							position = { x = 104 y = 0 }
 							spriteType = "GFX_mission_icons_frame"
 							mercator_when = "row_2_present"
+							mercator_enabled_when = "row_2_available"
 							mercator_tooltip = "{row_2_title}\n{row_2_required}\nConditions, effects and completion are not simulated yet."
+						}
+						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
+						iconType = {
+							name = "missions_shield_2"
+							position = { x = 143 y = 3 }
+							size = { x = 21 y = 28 }
+							mercator_country_binding = "row_2_shield"
+							mercator_style = "shield"
+							mercator_when = "row_2_shield"
 						}
 						iconType = {
 							name = "missions_conditions_2"
@@ -5134,6 +5173,7 @@ guiTypes = {
 							mercator_sprite_binding = "row_3_icon"
 							mercator_style = "contain"
 							mercator_when = "row_3_present"
+							mercator_enabled_when = "row_3_available"
 							mercator_tooltip = "{row_3_title}\n{row_3_required}\nConditions, effects and completion are not simulated yet."
 						}
 						iconType = {
@@ -5141,7 +5181,17 @@ guiTypes = {
 							position = { x = 208 y = 0 }
 							spriteType = "GFX_mission_icons_frame"
 							mercator_when = "row_3_present"
+							mercator_enabled_when = "row_3_available"
 							mercator_tooltip = "{row_3_title}\n{row_3_required}\nConditions, effects and completion are not simulated yet."
+						}
+						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
+						iconType = {
+							name = "missions_shield_3"
+							position = { x = 247 y = 3 }
+							size = { x = 21 y = 28 }
+							mercator_country_binding = "row_3_shield"
+							mercator_style = "shield"
+							mercator_when = "row_3_shield"
 						}
 						iconType = {
 							name = "missions_conditions_3"
@@ -5234,6 +5284,7 @@ guiTypes = {
 							mercator_sprite_binding = "row_4_icon"
 							mercator_style = "contain"
 							mercator_when = "row_4_present"
+							mercator_enabled_when = "row_4_available"
 							mercator_tooltip = "{row_4_title}\n{row_4_required}\nConditions, effects and completion are not simulated yet."
 						}
 						iconType = {
@@ -5241,7 +5292,17 @@ guiTypes = {
 							position = { x = 312 y = 0 }
 							spriteType = "GFX_mission_icons_frame"
 							mercator_when = "row_4_present"
+							mercator_enabled_when = "row_4_available"
 							mercator_tooltip = "{row_4_title}\n{row_4_required}\nConditions, effects and completion are not simulated yet."
+						}
+						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
+						iconType = {
+							name = "missions_shield_4"
+							position = { x = 351 y = 3 }
+							size = { x = 21 y = 28 }
+							mercator_country_binding = "row_4_shield"
+							mercator_style = "shield"
+							mercator_when = "row_4_shield"
 						}
 						iconType = {
 							name = "missions_conditions_4"
@@ -5334,6 +5395,7 @@ guiTypes = {
 							mercator_sprite_binding = "row_5_icon"
 							mercator_style = "contain"
 							mercator_when = "row_5_present"
+							mercator_enabled_when = "row_5_available"
 							mercator_tooltip = "{row_5_title}\n{row_5_required}\nConditions, effects and completion are not simulated yet."
 						}
 						iconType = {
@@ -5341,7 +5403,17 @@ guiTypes = {
 							position = { x = 416 y = 0 }
 							spriteType = "GFX_mission_icons_frame"
 							mercator_when = "row_5_present"
+							mercator_enabled_when = "row_5_available"
 							mercator_tooltip = "{row_5_title}\n{row_5_required}\nConditions, effects and completion are not simulated yet."
+						}
+						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
+						iconType = {
+							name = "missions_shield_5"
+							position = { x = 455 y = 3 }
+							size = { x = 21 y = 28 }
+							mercator_country_binding = "row_5_shield"
+							mercator_style = "shield"
+							mercator_when = "row_5_shield"
 						}
 						iconType = {
 							name = "missions_conditions_5"
@@ -5359,6 +5431,1143 @@ guiTypes = {
 						}
 						instantTextBoxType = {
 							name = "missions_title_5"
+							position = { x = 424 y = 84 }
+							size = { x = 88 y = 38 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_5_title"
+							mercator_when = "row_5_present"
+							mercator_style = "body"
+						}
+					}
+				}
+				listBoxType = {
+					name = "missions_grid_large"
+					mercator_min_viewport = { x = 0 y = 900 }
+					mercator_max_viewport = { x = 0 y = 1079 }
+					position = { x = 17 y = 132 }
+					size = { x = 518 y = 557 }
+					mercator_repeat = "missions"
+					clipping = "yes"
+					containerWindowType = {
+						name = "missions_tier_large"
+						position = { x = 0 y = 0 }
+						size = { x = 520 y = 152 }
+						iconType = {
+							name = "missions_arrow_top_1_large"
+							position = { x = 46 y = 121 }
+							spriteType = "gfx_arrow_verticall_tile"
+							mercator_when = "row_1_arrow_top"
+						}
+						iconType = {
+							name = "missions_arrow_skip_tier_1_large"
+							position = { x = 46 y = 141 }
+							spriteType = "gfx_arrow_verticall_skip_tier"
+							mercator_when = "row_1_arrow_skip_tier"
+						}
+						iconType = {
+							name = "missions_arrow_end_center_1_large"
+							position = { x = 38 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_1_arrow_end_center"
+						}
+						iconType = {
+							name = "missions_arrow_end_left_1_large"
+							position = { x = 15 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_1_arrow_end_left"
+						}
+						iconType = {
+							name = "missions_arrow_end_right_1_large"
+							position = { x = 61 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_1_arrow_end_right"
+						}
+						iconType = {
+							name = "missions_arrow_out_left_1_large"
+							position = { x = 4 y = 122 }
+							spriteType = "gfx_arrow_left_out"
+							mercator_when = "row_1_arrow_out_left"
+						}
+						iconType = {
+							name = "missions_arrow_out_right_1_large"
+							position = { x = 60 y = 122 }
+							spriteType = "gfx_arrow_right_out"
+							mercator_when = "row_1_arrow_out_right"
+						}
+						iconType = {
+							name = "missions_arrow_in_left_1_large"
+							position = { x = -5 y = 127 }
+							spriteType = "gfx_arrow_right_in"
+							mercator_when = "row_1_arrow_in_left"
+						}
+						iconType = {
+							name = "missions_arrow_in_right_1_large"
+							position = { x = 69 y = 125 }
+							spriteType = "gfx_arrow_left_in"
+							mercator_when = "row_1_arrow_in_right"
+						}
+						iconType = {
+							name = "missions_arrow_skip_slot_1_large"
+							position = { x = -6 y = 127 }
+							spriteType = "gfx_arrow_horizontal_skip_slot"
+							mercator_when = "row_1_arrow_skip_slot"
+						}
+						iconType = {
+							name = "missions_icon_1_large"
+							position = { x = 22 y = 20 }
+							size = { x = 59 y = 63 }
+							mercator_sprite_binding = "row_1_icon"
+							mercator_style = "contain"
+							mercator_when = "row_1_present"
+							mercator_enabled_when = "row_1_available"
+							mercator_tooltip = "{row_1_title}\n{row_1_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_frame_1_large"
+							position = { x = 0 y = 0 }
+							spriteType = "GFX_mission_icons_frame"
+							mercator_when = "row_1_present"
+							mercator_enabled_when = "row_1_available"
+							mercator_tooltip = "{row_1_title}\n{row_1_required}\nConditions, effects and completion are not simulated yet."
+						}
+						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
+						iconType = {
+							name = "missions_shield_1_large"
+							position = { x = 39 y = 3 }
+							size = { x = 21 y = 28 }
+							mercator_country_binding = "row_1_shield"
+							mercator_style = "shield"
+							mercator_when = "row_1_shield"
+						}
+						iconType = {
+							name = "missions_conditions_1_large"
+							position = { x = 0 y = 7 }
+							spriteType = "gfx_mission_trigger"
+							mercator_when = "row_1_present"
+							mercator_tooltip = "{row_1_title}: conditions are not simulated yet."
+						}
+						iconType = {
+							name = "missions_rewards_1_large"
+							position = { x = 70 y = 7 }
+							spriteType = "gfx_mission_effect"
+							mercator_when = "row_1_present"
+							mercator_tooltip = "{row_1_title}: rewards are not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "missions_title_1_large"
+							position = { x = 8 y = 84 }
+							size = { x = 88 y = 38 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_1_title"
+							mercator_when = "row_1_present"
+							mercator_style = "body"
+						}
+						iconType = {
+							name = "missions_arrow_top_2_large"
+							position = { x = 150 y = 121 }
+							spriteType = "gfx_arrow_verticall_tile"
+							mercator_when = "row_2_arrow_top"
+						}
+						iconType = {
+							name = "missions_arrow_skip_tier_2_large"
+							position = { x = 150 y = 141 }
+							spriteType = "gfx_arrow_verticall_skip_tier"
+							mercator_when = "row_2_arrow_skip_tier"
+						}
+						iconType = {
+							name = "missions_arrow_end_center_2_large"
+							position = { x = 142 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_2_arrow_end_center"
+						}
+						iconType = {
+							name = "missions_arrow_end_left_2_large"
+							position = { x = 119 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_2_arrow_end_left"
+						}
+						iconType = {
+							name = "missions_arrow_end_right_2_large"
+							position = { x = 165 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_2_arrow_end_right"
+						}
+						iconType = {
+							name = "missions_arrow_out_left_2_large"
+							position = { x = 108 y = 122 }
+							spriteType = "gfx_arrow_left_out"
+							mercator_when = "row_2_arrow_out_left"
+						}
+						iconType = {
+							name = "missions_arrow_out_right_2_large"
+							position = { x = 164 y = 122 }
+							spriteType = "gfx_arrow_right_out"
+							mercator_when = "row_2_arrow_out_right"
+						}
+						iconType = {
+							name = "missions_arrow_in_left_2_large"
+							position = { x = 99 y = 127 }
+							spriteType = "gfx_arrow_right_in"
+							mercator_when = "row_2_arrow_in_left"
+						}
+						iconType = {
+							name = "missions_arrow_in_right_2_large"
+							position = { x = 173 y = 125 }
+							spriteType = "gfx_arrow_left_in"
+							mercator_when = "row_2_arrow_in_right"
+						}
+						iconType = {
+							name = "missions_arrow_skip_slot_2_large"
+							position = { x = 98 y = 127 }
+							spriteType = "gfx_arrow_horizontal_skip_slot"
+							mercator_when = "row_2_arrow_skip_slot"
+						}
+						iconType = {
+							name = "missions_icon_2_large"
+							position = { x = 126 y = 20 }
+							size = { x = 59 y = 63 }
+							mercator_sprite_binding = "row_2_icon"
+							mercator_style = "contain"
+							mercator_when = "row_2_present"
+							mercator_enabled_when = "row_2_available"
+							mercator_tooltip = "{row_2_title}\n{row_2_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_frame_2_large"
+							position = { x = 104 y = 0 }
+							spriteType = "GFX_mission_icons_frame"
+							mercator_when = "row_2_present"
+							mercator_enabled_when = "row_2_available"
+							mercator_tooltip = "{row_2_title}\n{row_2_required}\nConditions, effects and completion are not simulated yet."
+						}
+						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
+						iconType = {
+							name = "missions_shield_2_large"
+							position = { x = 143 y = 3 }
+							size = { x = 21 y = 28 }
+							mercator_country_binding = "row_2_shield"
+							mercator_style = "shield"
+							mercator_when = "row_2_shield"
+						}
+						iconType = {
+							name = "missions_conditions_2_large"
+							position = { x = 104 y = 7 }
+							spriteType = "gfx_mission_trigger"
+							mercator_when = "row_2_present"
+							mercator_tooltip = "{row_2_title}: conditions are not simulated yet."
+						}
+						iconType = {
+							name = "missions_rewards_2_large"
+							position = { x = 174 y = 7 }
+							spriteType = "gfx_mission_effect"
+							mercator_when = "row_2_present"
+							mercator_tooltip = "{row_2_title}: rewards are not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "missions_title_2_large"
+							position = { x = 112 y = 84 }
+							size = { x = 88 y = 38 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_2_title"
+							mercator_when = "row_2_present"
+							mercator_style = "body"
+						}
+						iconType = {
+							name = "missions_arrow_top_3_large"
+							position = { x = 254 y = 121 }
+							spriteType = "gfx_arrow_verticall_tile"
+							mercator_when = "row_3_arrow_top"
+						}
+						iconType = {
+							name = "missions_arrow_skip_tier_3_large"
+							position = { x = 254 y = 141 }
+							spriteType = "gfx_arrow_verticall_skip_tier"
+							mercator_when = "row_3_arrow_skip_tier"
+						}
+						iconType = {
+							name = "missions_arrow_end_center_3_large"
+							position = { x = 246 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_3_arrow_end_center"
+						}
+						iconType = {
+							name = "missions_arrow_end_left_3_large"
+							position = { x = 223 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_3_arrow_end_left"
+						}
+						iconType = {
+							name = "missions_arrow_end_right_3_large"
+							position = { x = 269 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_3_arrow_end_right"
+						}
+						iconType = {
+							name = "missions_arrow_out_left_3_large"
+							position = { x = 212 y = 122 }
+							spriteType = "gfx_arrow_left_out"
+							mercator_when = "row_3_arrow_out_left"
+						}
+						iconType = {
+							name = "missions_arrow_out_right_3_large"
+							position = { x = 268 y = 122 }
+							spriteType = "gfx_arrow_right_out"
+							mercator_when = "row_3_arrow_out_right"
+						}
+						iconType = {
+							name = "missions_arrow_in_left_3_large"
+							position = { x = 203 y = 127 }
+							spriteType = "gfx_arrow_right_in"
+							mercator_when = "row_3_arrow_in_left"
+						}
+						iconType = {
+							name = "missions_arrow_in_right_3_large"
+							position = { x = 277 y = 125 }
+							spriteType = "gfx_arrow_left_in"
+							mercator_when = "row_3_arrow_in_right"
+						}
+						iconType = {
+							name = "missions_arrow_skip_slot_3_large"
+							position = { x = 202 y = 127 }
+							spriteType = "gfx_arrow_horizontal_skip_slot"
+							mercator_when = "row_3_arrow_skip_slot"
+						}
+						iconType = {
+							name = "missions_icon_3_large"
+							position = { x = 230 y = 20 }
+							size = { x = 59 y = 63 }
+							mercator_sprite_binding = "row_3_icon"
+							mercator_style = "contain"
+							mercator_when = "row_3_present"
+							mercator_enabled_when = "row_3_available"
+							mercator_tooltip = "{row_3_title}\n{row_3_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_frame_3_large"
+							position = { x = 208 y = 0 }
+							spriteType = "GFX_mission_icons_frame"
+							mercator_when = "row_3_present"
+							mercator_enabled_when = "row_3_available"
+							mercator_tooltip = "{row_3_title}\n{row_3_required}\nConditions, effects and completion are not simulated yet."
+						}
+						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
+						iconType = {
+							name = "missions_shield_3_large"
+							position = { x = 247 y = 3 }
+							size = { x = 21 y = 28 }
+							mercator_country_binding = "row_3_shield"
+							mercator_style = "shield"
+							mercator_when = "row_3_shield"
+						}
+						iconType = {
+							name = "missions_conditions_3_large"
+							position = { x = 208 y = 7 }
+							spriteType = "gfx_mission_trigger"
+							mercator_when = "row_3_present"
+							mercator_tooltip = "{row_3_title}: conditions are not simulated yet."
+						}
+						iconType = {
+							name = "missions_rewards_3_large"
+							position = { x = 278 y = 7 }
+							spriteType = "gfx_mission_effect"
+							mercator_when = "row_3_present"
+							mercator_tooltip = "{row_3_title}: rewards are not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "missions_title_3_large"
+							position = { x = 216 y = 84 }
+							size = { x = 88 y = 38 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_3_title"
+							mercator_when = "row_3_present"
+							mercator_style = "body"
+						}
+						iconType = {
+							name = "missions_arrow_top_4_large"
+							position = { x = 358 y = 121 }
+							spriteType = "gfx_arrow_verticall_tile"
+							mercator_when = "row_4_arrow_top"
+						}
+						iconType = {
+							name = "missions_arrow_skip_tier_4_large"
+							position = { x = 358 y = 141 }
+							spriteType = "gfx_arrow_verticall_skip_tier"
+							mercator_when = "row_4_arrow_skip_tier"
+						}
+						iconType = {
+							name = "missions_arrow_end_center_4_large"
+							position = { x = 350 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_4_arrow_end_center"
+						}
+						iconType = {
+							name = "missions_arrow_end_left_4_large"
+							position = { x = 327 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_4_arrow_end_left"
+						}
+						iconType = {
+							name = "missions_arrow_end_right_4_large"
+							position = { x = 373 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_4_arrow_end_right"
+						}
+						iconType = {
+							name = "missions_arrow_out_left_4_large"
+							position = { x = 316 y = 122 }
+							spriteType = "gfx_arrow_left_out"
+							mercator_when = "row_4_arrow_out_left"
+						}
+						iconType = {
+							name = "missions_arrow_out_right_4_large"
+							position = { x = 372 y = 122 }
+							spriteType = "gfx_arrow_right_out"
+							mercator_when = "row_4_arrow_out_right"
+						}
+						iconType = {
+							name = "missions_arrow_in_left_4_large"
+							position = { x = 307 y = 127 }
+							spriteType = "gfx_arrow_right_in"
+							mercator_when = "row_4_arrow_in_left"
+						}
+						iconType = {
+							name = "missions_arrow_in_right_4_large"
+							position = { x = 381 y = 125 }
+							spriteType = "gfx_arrow_left_in"
+							mercator_when = "row_4_arrow_in_right"
+						}
+						iconType = {
+							name = "missions_arrow_skip_slot_4_large"
+							position = { x = 306 y = 127 }
+							spriteType = "gfx_arrow_horizontal_skip_slot"
+							mercator_when = "row_4_arrow_skip_slot"
+						}
+						iconType = {
+							name = "missions_icon_4_large"
+							position = { x = 334 y = 20 }
+							size = { x = 59 y = 63 }
+							mercator_sprite_binding = "row_4_icon"
+							mercator_style = "contain"
+							mercator_when = "row_4_present"
+							mercator_enabled_when = "row_4_available"
+							mercator_tooltip = "{row_4_title}\n{row_4_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_frame_4_large"
+							position = { x = 312 y = 0 }
+							spriteType = "GFX_mission_icons_frame"
+							mercator_when = "row_4_present"
+							mercator_enabled_when = "row_4_available"
+							mercator_tooltip = "{row_4_title}\n{row_4_required}\nConditions, effects and completion are not simulated yet."
+						}
+						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
+						iconType = {
+							name = "missions_shield_4_large"
+							position = { x = 351 y = 3 }
+							size = { x = 21 y = 28 }
+							mercator_country_binding = "row_4_shield"
+							mercator_style = "shield"
+							mercator_when = "row_4_shield"
+						}
+						iconType = {
+							name = "missions_conditions_4_large"
+							position = { x = 312 y = 7 }
+							spriteType = "gfx_mission_trigger"
+							mercator_when = "row_4_present"
+							mercator_tooltip = "{row_4_title}: conditions are not simulated yet."
+						}
+						iconType = {
+							name = "missions_rewards_4_large"
+							position = { x = 382 y = 7 }
+							spriteType = "gfx_mission_effect"
+							mercator_when = "row_4_present"
+							mercator_tooltip = "{row_4_title}: rewards are not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "missions_title_4_large"
+							position = { x = 320 y = 84 }
+							size = { x = 88 y = 38 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_4_title"
+							mercator_when = "row_4_present"
+							mercator_style = "body"
+						}
+						iconType = {
+							name = "missions_arrow_top_5_large"
+							position = { x = 462 y = 121 }
+							spriteType = "gfx_arrow_verticall_tile"
+							mercator_when = "row_5_arrow_top"
+						}
+						iconType = {
+							name = "missions_arrow_skip_tier_5_large"
+							position = { x = 462 y = 141 }
+							spriteType = "gfx_arrow_verticall_skip_tier"
+							mercator_when = "row_5_arrow_skip_tier"
+						}
+						iconType = {
+							name = "missions_arrow_end_center_5_large"
+							position = { x = 454 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_5_arrow_end_center"
+						}
+						iconType = {
+							name = "missions_arrow_end_left_5_large"
+							position = { x = 431 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_5_arrow_end_left"
+						}
+						iconType = {
+							name = "missions_arrow_end_right_5_large"
+							position = { x = 477 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_5_arrow_end_right"
+						}
+						iconType = {
+							name = "missions_arrow_out_left_5_large"
+							position = { x = 420 y = 122 }
+							spriteType = "gfx_arrow_left_out"
+							mercator_when = "row_5_arrow_out_left"
+						}
+						iconType = {
+							name = "missions_arrow_out_right_5_large"
+							position = { x = 476 y = 122 }
+							spriteType = "gfx_arrow_right_out"
+							mercator_when = "row_5_arrow_out_right"
+						}
+						iconType = {
+							name = "missions_arrow_in_left_5_large"
+							position = { x = 411 y = 127 }
+							spriteType = "gfx_arrow_right_in"
+							mercator_when = "row_5_arrow_in_left"
+						}
+						iconType = {
+							name = "missions_arrow_in_right_5_large"
+							position = { x = 485 y = 125 }
+							spriteType = "gfx_arrow_left_in"
+							mercator_when = "row_5_arrow_in_right"
+						}
+						iconType = {
+							name = "missions_arrow_skip_slot_5_large"
+							position = { x = 410 y = 127 }
+							spriteType = "gfx_arrow_horizontal_skip_slot"
+							mercator_when = "row_5_arrow_skip_slot"
+						}
+						iconType = {
+							name = "missions_icon_5_large"
+							position = { x = 438 y = 20 }
+							size = { x = 59 y = 63 }
+							mercator_sprite_binding = "row_5_icon"
+							mercator_style = "contain"
+							mercator_when = "row_5_present"
+							mercator_enabled_when = "row_5_available"
+							mercator_tooltip = "{row_5_title}\n{row_5_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_frame_5_large"
+							position = { x = 416 y = 0 }
+							spriteType = "GFX_mission_icons_frame"
+							mercator_when = "row_5_present"
+							mercator_enabled_when = "row_5_available"
+							mercator_tooltip = "{row_5_title}\n{row_5_required}\nConditions, effects and completion are not simulated yet."
+						}
+						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
+						iconType = {
+							name = "missions_shield_5_large"
+							position = { x = 455 y = 3 }
+							size = { x = 21 y = 28 }
+							mercator_country_binding = "row_5_shield"
+							mercator_style = "shield"
+							mercator_when = "row_5_shield"
+						}
+						iconType = {
+							name = "missions_conditions_5_large"
+							position = { x = 416 y = 7 }
+							spriteType = "gfx_mission_trigger"
+							mercator_when = "row_5_present"
+							mercator_tooltip = "{row_5_title}: conditions are not simulated yet."
+						}
+						iconType = {
+							name = "missions_rewards_5_large"
+							position = { x = 486 y = 7 }
+							spriteType = "gfx_mission_effect"
+							mercator_when = "row_5_present"
+							mercator_tooltip = "{row_5_title}: rewards are not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "missions_title_5_large"
+							position = { x = 424 y = 84 }
+							size = { x = 88 y = 38 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_5_title"
+							mercator_when = "row_5_present"
+							mercator_style = "body"
+						}
+					}
+				}
+				listBoxType = {
+					name = "missions_grid_huge"
+					mercator_min_viewport = { x = 0 y = 1080 }
+					position = { x = 17 y = 132 }
+					size = { x = 518 y = 737 }
+					mercator_repeat = "missions"
+					clipping = "yes"
+					containerWindowType = {
+						name = "missions_tier_huge"
+						position = { x = 0 y = 0 }
+						size = { x = 520 y = 152 }
+						iconType = {
+							name = "missions_arrow_top_1_huge"
+							position = { x = 46 y = 121 }
+							spriteType = "gfx_arrow_verticall_tile"
+							mercator_when = "row_1_arrow_top"
+						}
+						iconType = {
+							name = "missions_arrow_skip_tier_1_huge"
+							position = { x = 46 y = 141 }
+							spriteType = "gfx_arrow_verticall_skip_tier"
+							mercator_when = "row_1_arrow_skip_tier"
+						}
+						iconType = {
+							name = "missions_arrow_end_center_1_huge"
+							position = { x = 38 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_1_arrow_end_center"
+						}
+						iconType = {
+							name = "missions_arrow_end_left_1_huge"
+							position = { x = 15 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_1_arrow_end_left"
+						}
+						iconType = {
+							name = "missions_arrow_end_right_1_huge"
+							position = { x = 61 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_1_arrow_end_right"
+						}
+						iconType = {
+							name = "missions_arrow_out_left_1_huge"
+							position = { x = 4 y = 122 }
+							spriteType = "gfx_arrow_left_out"
+							mercator_when = "row_1_arrow_out_left"
+						}
+						iconType = {
+							name = "missions_arrow_out_right_1_huge"
+							position = { x = 60 y = 122 }
+							spriteType = "gfx_arrow_right_out"
+							mercator_when = "row_1_arrow_out_right"
+						}
+						iconType = {
+							name = "missions_arrow_in_left_1_huge"
+							position = { x = -5 y = 127 }
+							spriteType = "gfx_arrow_right_in"
+							mercator_when = "row_1_arrow_in_left"
+						}
+						iconType = {
+							name = "missions_arrow_in_right_1_huge"
+							position = { x = 69 y = 125 }
+							spriteType = "gfx_arrow_left_in"
+							mercator_when = "row_1_arrow_in_right"
+						}
+						iconType = {
+							name = "missions_arrow_skip_slot_1_huge"
+							position = { x = -6 y = 127 }
+							spriteType = "gfx_arrow_horizontal_skip_slot"
+							mercator_when = "row_1_arrow_skip_slot"
+						}
+						iconType = {
+							name = "missions_icon_1_huge"
+							position = { x = 22 y = 20 }
+							size = { x = 59 y = 63 }
+							mercator_sprite_binding = "row_1_icon"
+							mercator_style = "contain"
+							mercator_when = "row_1_present"
+							mercator_enabled_when = "row_1_available"
+							mercator_tooltip = "{row_1_title}\n{row_1_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_frame_1_huge"
+							position = { x = 0 y = 0 }
+							spriteType = "GFX_mission_icons_frame"
+							mercator_when = "row_1_present"
+							mercator_enabled_when = "row_1_available"
+							mercator_tooltip = "{row_1_title}\n{row_1_required}\nConditions, effects and completion are not simulated yet."
+						}
+						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
+						iconType = {
+							name = "missions_shield_1_huge"
+							position = { x = 39 y = 3 }
+							size = { x = 21 y = 28 }
+							mercator_country_binding = "row_1_shield"
+							mercator_style = "shield"
+							mercator_when = "row_1_shield"
+						}
+						iconType = {
+							name = "missions_conditions_1_huge"
+							position = { x = 0 y = 7 }
+							spriteType = "gfx_mission_trigger"
+							mercator_when = "row_1_present"
+							mercator_tooltip = "{row_1_title}: conditions are not simulated yet."
+						}
+						iconType = {
+							name = "missions_rewards_1_huge"
+							position = { x = 70 y = 7 }
+							spriteType = "gfx_mission_effect"
+							mercator_when = "row_1_present"
+							mercator_tooltip = "{row_1_title}: rewards are not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "missions_title_1_huge"
+							position = { x = 8 y = 84 }
+							size = { x = 88 y = 38 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_1_title"
+							mercator_when = "row_1_present"
+							mercator_style = "body"
+						}
+						iconType = {
+							name = "missions_arrow_top_2_huge"
+							position = { x = 150 y = 121 }
+							spriteType = "gfx_arrow_verticall_tile"
+							mercator_when = "row_2_arrow_top"
+						}
+						iconType = {
+							name = "missions_arrow_skip_tier_2_huge"
+							position = { x = 150 y = 141 }
+							spriteType = "gfx_arrow_verticall_skip_tier"
+							mercator_when = "row_2_arrow_skip_tier"
+						}
+						iconType = {
+							name = "missions_arrow_end_center_2_huge"
+							position = { x = 142 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_2_arrow_end_center"
+						}
+						iconType = {
+							name = "missions_arrow_end_left_2_huge"
+							position = { x = 119 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_2_arrow_end_left"
+						}
+						iconType = {
+							name = "missions_arrow_end_right_2_huge"
+							position = { x = 165 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_2_arrow_end_right"
+						}
+						iconType = {
+							name = "missions_arrow_out_left_2_huge"
+							position = { x = 108 y = 122 }
+							spriteType = "gfx_arrow_left_out"
+							mercator_when = "row_2_arrow_out_left"
+						}
+						iconType = {
+							name = "missions_arrow_out_right_2_huge"
+							position = { x = 164 y = 122 }
+							spriteType = "gfx_arrow_right_out"
+							mercator_when = "row_2_arrow_out_right"
+						}
+						iconType = {
+							name = "missions_arrow_in_left_2_huge"
+							position = { x = 99 y = 127 }
+							spriteType = "gfx_arrow_right_in"
+							mercator_when = "row_2_arrow_in_left"
+						}
+						iconType = {
+							name = "missions_arrow_in_right_2_huge"
+							position = { x = 173 y = 125 }
+							spriteType = "gfx_arrow_left_in"
+							mercator_when = "row_2_arrow_in_right"
+						}
+						iconType = {
+							name = "missions_arrow_skip_slot_2_huge"
+							position = { x = 98 y = 127 }
+							spriteType = "gfx_arrow_horizontal_skip_slot"
+							mercator_when = "row_2_arrow_skip_slot"
+						}
+						iconType = {
+							name = "missions_icon_2_huge"
+							position = { x = 126 y = 20 }
+							size = { x = 59 y = 63 }
+							mercator_sprite_binding = "row_2_icon"
+							mercator_style = "contain"
+							mercator_when = "row_2_present"
+							mercator_enabled_when = "row_2_available"
+							mercator_tooltip = "{row_2_title}\n{row_2_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_frame_2_huge"
+							position = { x = 104 y = 0 }
+							spriteType = "GFX_mission_icons_frame"
+							mercator_when = "row_2_present"
+							mercator_enabled_when = "row_2_available"
+							mercator_tooltip = "{row_2_title}\n{row_2_required}\nConditions, effects and completion are not simulated yet."
+						}
+						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
+						iconType = {
+							name = "missions_shield_2_huge"
+							position = { x = 143 y = 3 }
+							size = { x = 21 y = 28 }
+							mercator_country_binding = "row_2_shield"
+							mercator_style = "shield"
+							mercator_when = "row_2_shield"
+						}
+						iconType = {
+							name = "missions_conditions_2_huge"
+							position = { x = 104 y = 7 }
+							spriteType = "gfx_mission_trigger"
+							mercator_when = "row_2_present"
+							mercator_tooltip = "{row_2_title}: conditions are not simulated yet."
+						}
+						iconType = {
+							name = "missions_rewards_2_huge"
+							position = { x = 174 y = 7 }
+							spriteType = "gfx_mission_effect"
+							mercator_when = "row_2_present"
+							mercator_tooltip = "{row_2_title}: rewards are not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "missions_title_2_huge"
+							position = { x = 112 y = 84 }
+							size = { x = 88 y = 38 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_2_title"
+							mercator_when = "row_2_present"
+							mercator_style = "body"
+						}
+						iconType = {
+							name = "missions_arrow_top_3_huge"
+							position = { x = 254 y = 121 }
+							spriteType = "gfx_arrow_verticall_tile"
+							mercator_when = "row_3_arrow_top"
+						}
+						iconType = {
+							name = "missions_arrow_skip_tier_3_huge"
+							position = { x = 254 y = 141 }
+							spriteType = "gfx_arrow_verticall_skip_tier"
+							mercator_when = "row_3_arrow_skip_tier"
+						}
+						iconType = {
+							name = "missions_arrow_end_center_3_huge"
+							position = { x = 246 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_3_arrow_end_center"
+						}
+						iconType = {
+							name = "missions_arrow_end_left_3_huge"
+							position = { x = 223 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_3_arrow_end_left"
+						}
+						iconType = {
+							name = "missions_arrow_end_right_3_huge"
+							position = { x = 269 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_3_arrow_end_right"
+						}
+						iconType = {
+							name = "missions_arrow_out_left_3_huge"
+							position = { x = 212 y = 122 }
+							spriteType = "gfx_arrow_left_out"
+							mercator_when = "row_3_arrow_out_left"
+						}
+						iconType = {
+							name = "missions_arrow_out_right_3_huge"
+							position = { x = 268 y = 122 }
+							spriteType = "gfx_arrow_right_out"
+							mercator_when = "row_3_arrow_out_right"
+						}
+						iconType = {
+							name = "missions_arrow_in_left_3_huge"
+							position = { x = 203 y = 127 }
+							spriteType = "gfx_arrow_right_in"
+							mercator_when = "row_3_arrow_in_left"
+						}
+						iconType = {
+							name = "missions_arrow_in_right_3_huge"
+							position = { x = 277 y = 125 }
+							spriteType = "gfx_arrow_left_in"
+							mercator_when = "row_3_arrow_in_right"
+						}
+						iconType = {
+							name = "missions_arrow_skip_slot_3_huge"
+							position = { x = 202 y = 127 }
+							spriteType = "gfx_arrow_horizontal_skip_slot"
+							mercator_when = "row_3_arrow_skip_slot"
+						}
+						iconType = {
+							name = "missions_icon_3_huge"
+							position = { x = 230 y = 20 }
+							size = { x = 59 y = 63 }
+							mercator_sprite_binding = "row_3_icon"
+							mercator_style = "contain"
+							mercator_when = "row_3_present"
+							mercator_enabled_when = "row_3_available"
+							mercator_tooltip = "{row_3_title}\n{row_3_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_frame_3_huge"
+							position = { x = 208 y = 0 }
+							spriteType = "GFX_mission_icons_frame"
+							mercator_when = "row_3_present"
+							mercator_enabled_when = "row_3_available"
+							mercator_tooltip = "{row_3_title}\n{row_3_required}\nConditions, effects and completion are not simulated yet."
+						}
+						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
+						iconType = {
+							name = "missions_shield_3_huge"
+							position = { x = 247 y = 3 }
+							size = { x = 21 y = 28 }
+							mercator_country_binding = "row_3_shield"
+							mercator_style = "shield"
+							mercator_when = "row_3_shield"
+						}
+						iconType = {
+							name = "missions_conditions_3_huge"
+							position = { x = 208 y = 7 }
+							spriteType = "gfx_mission_trigger"
+							mercator_when = "row_3_present"
+							mercator_tooltip = "{row_3_title}: conditions are not simulated yet."
+						}
+						iconType = {
+							name = "missions_rewards_3_huge"
+							position = { x = 278 y = 7 }
+							spriteType = "gfx_mission_effect"
+							mercator_when = "row_3_present"
+							mercator_tooltip = "{row_3_title}: rewards are not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "missions_title_3_huge"
+							position = { x = 216 y = 84 }
+							size = { x = 88 y = 38 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_3_title"
+							mercator_when = "row_3_present"
+							mercator_style = "body"
+						}
+						iconType = {
+							name = "missions_arrow_top_4_huge"
+							position = { x = 358 y = 121 }
+							spriteType = "gfx_arrow_verticall_tile"
+							mercator_when = "row_4_arrow_top"
+						}
+						iconType = {
+							name = "missions_arrow_skip_tier_4_huge"
+							position = { x = 358 y = 141 }
+							spriteType = "gfx_arrow_verticall_skip_tier"
+							mercator_when = "row_4_arrow_skip_tier"
+						}
+						iconType = {
+							name = "missions_arrow_end_center_4_huge"
+							position = { x = 350 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_4_arrow_end_center"
+						}
+						iconType = {
+							name = "missions_arrow_end_left_4_huge"
+							position = { x = 327 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_4_arrow_end_left"
+						}
+						iconType = {
+							name = "missions_arrow_end_right_4_huge"
+							position = { x = 373 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_4_arrow_end_right"
+						}
+						iconType = {
+							name = "missions_arrow_out_left_4_huge"
+							position = { x = 316 y = 122 }
+							spriteType = "gfx_arrow_left_out"
+							mercator_when = "row_4_arrow_out_left"
+						}
+						iconType = {
+							name = "missions_arrow_out_right_4_huge"
+							position = { x = 372 y = 122 }
+							spriteType = "gfx_arrow_right_out"
+							mercator_when = "row_4_arrow_out_right"
+						}
+						iconType = {
+							name = "missions_arrow_in_left_4_huge"
+							position = { x = 307 y = 127 }
+							spriteType = "gfx_arrow_right_in"
+							mercator_when = "row_4_arrow_in_left"
+						}
+						iconType = {
+							name = "missions_arrow_in_right_4_huge"
+							position = { x = 381 y = 125 }
+							spriteType = "gfx_arrow_left_in"
+							mercator_when = "row_4_arrow_in_right"
+						}
+						iconType = {
+							name = "missions_arrow_skip_slot_4_huge"
+							position = { x = 306 y = 127 }
+							spriteType = "gfx_arrow_horizontal_skip_slot"
+							mercator_when = "row_4_arrow_skip_slot"
+						}
+						iconType = {
+							name = "missions_icon_4_huge"
+							position = { x = 334 y = 20 }
+							size = { x = 59 y = 63 }
+							mercator_sprite_binding = "row_4_icon"
+							mercator_style = "contain"
+							mercator_when = "row_4_present"
+							mercator_enabled_when = "row_4_available"
+							mercator_tooltip = "{row_4_title}\n{row_4_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_frame_4_huge"
+							position = { x = 312 y = 0 }
+							spriteType = "GFX_mission_icons_frame"
+							mercator_when = "row_4_present"
+							mercator_enabled_when = "row_4_available"
+							mercator_tooltip = "{row_4_title}\n{row_4_required}\nConditions, effects and completion are not simulated yet."
+						}
+						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
+						iconType = {
+							name = "missions_shield_4_huge"
+							position = { x = 351 y = 3 }
+							size = { x = 21 y = 28 }
+							mercator_country_binding = "row_4_shield"
+							mercator_style = "shield"
+							mercator_when = "row_4_shield"
+						}
+						iconType = {
+							name = "missions_conditions_4_huge"
+							position = { x = 312 y = 7 }
+							spriteType = "gfx_mission_trigger"
+							mercator_when = "row_4_present"
+							mercator_tooltip = "{row_4_title}: conditions are not simulated yet."
+						}
+						iconType = {
+							name = "missions_rewards_4_huge"
+							position = { x = 382 y = 7 }
+							spriteType = "gfx_mission_effect"
+							mercator_when = "row_4_present"
+							mercator_tooltip = "{row_4_title}: rewards are not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "missions_title_4_huge"
+							position = { x = 320 y = 84 }
+							size = { x = 88 y = 38 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_4_title"
+							mercator_when = "row_4_present"
+							mercator_style = "body"
+						}
+						iconType = {
+							name = "missions_arrow_top_5_huge"
+							position = { x = 462 y = 121 }
+							spriteType = "gfx_arrow_verticall_tile"
+							mercator_when = "row_5_arrow_top"
+						}
+						iconType = {
+							name = "missions_arrow_skip_tier_5_huge"
+							position = { x = 462 y = 141 }
+							spriteType = "gfx_arrow_verticall_skip_tier"
+							mercator_when = "row_5_arrow_skip_tier"
+						}
+						iconType = {
+							name = "missions_arrow_end_center_5_huge"
+							position = { x = 454 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_5_arrow_end_center"
+						}
+						iconType = {
+							name = "missions_arrow_end_left_5_huge"
+							position = { x = 431 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_5_arrow_end_left"
+						}
+						iconType = {
+							name = "missions_arrow_end_right_5_huge"
+							position = { x = 477 y = 141 }
+							spriteType = "gfx_arrow_end"
+							mercator_when = "row_5_arrow_end_right"
+						}
+						iconType = {
+							name = "missions_arrow_out_left_5_huge"
+							position = { x = 420 y = 122 }
+							spriteType = "gfx_arrow_left_out"
+							mercator_when = "row_5_arrow_out_left"
+						}
+						iconType = {
+							name = "missions_arrow_out_right_5_huge"
+							position = { x = 476 y = 122 }
+							spriteType = "gfx_arrow_right_out"
+							mercator_when = "row_5_arrow_out_right"
+						}
+						iconType = {
+							name = "missions_arrow_in_left_5_huge"
+							position = { x = 411 y = 127 }
+							spriteType = "gfx_arrow_right_in"
+							mercator_when = "row_5_arrow_in_left"
+						}
+						iconType = {
+							name = "missions_arrow_in_right_5_huge"
+							position = { x = 485 y = 125 }
+							spriteType = "gfx_arrow_left_in"
+							mercator_when = "row_5_arrow_in_right"
+						}
+						iconType = {
+							name = "missions_arrow_skip_slot_5_huge"
+							position = { x = 410 y = 127 }
+							spriteType = "gfx_arrow_horizontal_skip_slot"
+							mercator_when = "row_5_arrow_skip_slot"
+						}
+						iconType = {
+							name = "missions_icon_5_huge"
+							position = { x = 438 y = 20 }
+							size = { x = 59 y = 63 }
+							mercator_sprite_binding = "row_5_icon"
+							mercator_style = "contain"
+							mercator_when = "row_5_present"
+							mercator_enabled_when = "row_5_available"
+							mercator_tooltip = "{row_5_title}\n{row_5_required}\nConditions, effects and completion are not simulated yet."
+						}
+						iconType = {
+							name = "missions_frame_5_huge"
+							position = { x = 416 y = 0 }
+							spriteType = "GFX_mission_icons_frame"
+							mercator_when = "row_5_present"
+							mercator_enabled_when = "row_5_available"
+							mercator_tooltip = "{row_5_title}\n{row_5_required}\nConditions, effects and completion are not simulated yet."
+						}
+						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
+						iconType = {
+							name = "missions_shield_5_huge"
+							position = { x = 455 y = 3 }
+							size = { x = 21 y = 28 }
+							mercator_country_binding = "row_5_shield"
+							mercator_style = "shield"
+							mercator_when = "row_5_shield"
+						}
+						iconType = {
+							name = "missions_conditions_5_huge"
+							position = { x = 416 y = 7 }
+							spriteType = "gfx_mission_trigger"
+							mercator_when = "row_5_present"
+							mercator_tooltip = "{row_5_title}: conditions are not simulated yet."
+						}
+						iconType = {
+							name = "missions_rewards_5_huge"
+							position = { x = 486 y = 7 }
+							spriteType = "gfx_mission_effect"
+							mercator_when = "row_5_present"
+							mercator_tooltip = "{row_5_title}: rewards are not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "missions_title_5_huge"
 							position = { x = 424 y = 84 }
 							size = { x = 88 y = 38 }
 							font = "vic_18"

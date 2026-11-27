@@ -147,6 +147,23 @@ fact is bound. Buttons are drawn but disabled.
   - **Overlord toggle:** EU4 hides it on an overlord's own view, so Mercator does too.
   - **Dropped:** Mercator's own type, development and province columns, which EU4 doesn't have. A row's tooltip
     still names its type.
+- **Missions** (`countrymissionsview`). Checked against the live view of France (EU4 1.37.5, Domination not
+  enabled):
+  - **DLCs:** `has_dlc` now counts only the DLCs that EU4's own `game.log` says it enabled. Steam installs DLC data
+    the player may not own; without a log, every installed DLC counts. France then shows its base tree, as the game
+    does.
+  - **Generic series:** a country's own series displaces a generic one only where their rows collide. France keeps
+    the generic military and administrative series ("Build to Force Limit", "High Income") above its own series,
+    which start at row 6 in slots 2 and 4.
+  - **Greyscale:** at the start date no mission is complete, so missions with prerequisites draw in greyscale.
+  - **Shields:** series with `has_country_shield` carry the country's shield at EU4's `country_icon` position.
+  - **Scripted titles:** `[Root.GetName]` and `[Root.GetAdjective]` resolve ("Expand France"). Preview colour
+    wrappers are dropped. Other script expressions still read "Branch chosen in play".
+  - **Title:** the view is titled with the country adjective, "French Missions".
+  - **Sizes:** from 900 px tall the tree grows by 155 px, and from 1080 px by 335 px, with the _large and _huge
+    backgrounds (`countrymissionsview_scaling_*_min_inc`).
+- **Page titles.** Every country page's title now sits at EU4's `window_title` position, centred over 512 px, as all
+  the live captures show. It used to be left-aligned.
 - **Disabled buttons.** EU4 draws them in greyscale at full opacity (the luma of the art; a locked idea slot's
   34 44 58 blue reads 43 43 43 in the live view). Mercator now does the same on every page, where it used to dim
   them.
@@ -164,9 +181,10 @@ keep pixels their children draw past the declared window size; and list rows can
   - the ahead-of-time percentage.
 - **Ideas gaps.** In the capture, EU4 draws the first locked slot blue. That is probably the mouse hovering over it,
   but it is unconfirmed.
-- **Built differently.** Missions follow EU4's positions for the parts they have, but
-  EU4 builds their content from row templates in code, so a live capture of each is needed to confirm them. The
-  outliner matches EU4's three window-level elements but none of its entry templates.
+- **Missions gaps.** These are not drawn:
+  - EU4's bottom row of country shields, which switches between the trees of the country and its subjects;
+  - its own scrollbar art.
+- **Outliner.** It matches EU4's three window-level elements but none of its entry templates.
 - **Military layout below 1048 px.** The fort controls keep their huge-layout positions on the 590 and 743 px
   backgrounds. That is unverified, because only the huge layout was captured.
 - **List rows.** Rows inside repeated lists are excluded; EU4 defines them as separate item windows.
@@ -174,6 +192,6 @@ keep pixels their children draw past the declared window size; and list rows can
   position types), which the audit does not apply.
 - **Interface scale.** At 3440×1440 the test suite runs Mercator at DPI 144 (1.5×), while the live EU4 frame is at 1×,
   so the two are not comparable at that size without matching the scale.
-- **Live captures.** Only the economy, military, technology, ideas and subjects pages have been checked against a live capture
-  (`build-engine/ui-review/eu4-reference/eu4-economy.png`, `eu4-military.png`, `eu4-technology.png`, `eu4-ideas.png`, `eu4-subjects.png`). The other pages rest on the installed
+- **Live captures.** The economy, military, technology, ideas, subjects and missions pages have been checked against a live capture
+  (`build-engine/ui-review/eu4-reference/eu4-economy.png`, `eu4-military.png`, `eu4-technology.png`, `eu4-ideas.png`, `eu4-subjects.png`, `eu4-missions.png`). The other pages rest on the installed
   files alone.

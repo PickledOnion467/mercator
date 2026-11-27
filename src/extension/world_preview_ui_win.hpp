@@ -1474,6 +1474,10 @@ class preview_world_interface {
 					if(suffix == "title") return cell.name;
 					if(suffix == "required") return cell.required.empty() ? std::wstring{} : L"Requires: " + cell.required;
 					if(suffix == "present") return L"yes";
+					// At the start date no mission is complete, so only missions without prerequisites are
+					// available; EU4 draws the others in greyscale.
+					if(suffix == "available") return cell.required.empty() ? L"yes" : std::wstring{};
+					if(suffix == "shield") return cell.shield ? simple_fs::utf8_to_native(catalog.countries[nation_country].tag) : std::wstring{};
 				}
 				// Arrow pieces: row_<slot>_arrow_<piece> is "yes" when the cell carries that piece.
 				if(suffix.starts_with("arrow_") && row < nation.mission_arrows.size()) {

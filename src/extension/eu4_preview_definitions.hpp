@@ -518,7 +518,7 @@ struct preview_mission {
 struct preview_mission_series {
 	std::string key;
 	int slot = 0;
-	bool generic = false;
+	bool generic = false, country_shield = false; // has_country_shield: EU4 marks each mission with the country's shield
 	preview_start_condition potential;
 	std::vector<preview_mission> missions;
 };
@@ -534,6 +534,7 @@ inline void read_preview_mission_series(mercator::eu4::script::Document const& d
 			if(!node.block) {
 				if(node.key == "slot") entry.slot = int(preview_script_number(node.value));
 				else if(node.key == "generic") entry.generic = node.value == "yes";
+				else if(node.key == "has_country_shield") entry.country_shield = node.value == "yes";
 				continue;
 			}
 			if(node.key == "potential") { entry.potential = read_preview_start_condition(doc, child); has_potential = true; continue; }

@@ -19,6 +19,7 @@ struct preview_mission_cell {
 	unsigned slot = 0, row = 0;
 	std::wstring name, required;
 	std::string icon;
+	bool shield = false; // the series has has_country_shield
 };
 
 struct preview_country {

@@ -783,11 +783,24 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						if(!required.empty()) required += L", ";
 						required += term(key + "_title");
 					}
-					// Scripted names ([Root.GetSelected...]) depend on choices made in play.
+					// Scripted names: the country's own name and adjective resolve at the start date ("Expand
+					// [Root.GetName]" is "Expand France"); EU4's preview colour wrappers are dropped. Others
+					// ([Root.GetSelectableMissionTitle], ...) depend on choices made in play.
 					auto title = term(mission.key + "_title");
+					const auto replace_all = [&](std::wstring_view from, std::wstring const& to) {
+						for(size_t at = title.find(from); at != std::wstring::npos; at = title.find(from, at + to.size()))
+							title.replace(at, from.size(), to);
+					};
+					replace_all(L"[Root.GetName]", entry.name);
+					if(!entry.adjective.empty()) replace_all(L"[Root.GetAdjective]", entry.adjective);
+					for(size_t open = title.find(L"[Root.GetPreviewColor"); open != std::wstring::npos; open = title.find(L"[Root.GetPreviewColor")) {
+						const auto close = title.find(L']', open);
+						if(close == std::wstring::npos) break;
+						title.erase(open, close - open + 1);
+					}
 					if(title.find(L'[') != std::wstring::npos) title = L"Branch chosen in play";
 					entry.missions.push_back({unsigned(series->slot), unsigned(mission.position), std::move(title),
-						std::move(required), mission.icon});
+						std::move(required), mission.icon, series->country_shield});
 					entry.mission_rows = std::max(entry.mission_rows, unsigned(mission.position));
 				}
 			}
