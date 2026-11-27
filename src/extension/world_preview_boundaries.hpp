@@ -261,9 +261,10 @@ public:
 				for(auto& edge : lines[kind_index]) borders.push_back(&edge);
 			vectorize(borders);
 			// EU4 draws the shore line out on the water, with open water between it and the land colour: in a live view
-			// of Denmark (about 21 px per map texel) the line's centre lay 0.38 to 0.48 texels off the land edge. Each
-			// shore point moves that far into the water along the mean of its segments' water-side normals (mitred, so
-			// corners stay closed). The water side is read from the province raster on either side of each segment.
+			// of Denmark (about 21 px per map texel) the line's centre lay 0.38 to 0.48 texels off the land edge, and the
+			// line runs as a smooth curve. Each shore chain is first smoothed (Taubin), so its normals no longer follow
+			// the raster's half-texel steps; every point then moves 0.4 texels along its smoothed normal, toward the
+			// water side read from the province raster, and a last light pass evens the result.
 			{
 				constexpr float shore_offset = .4f;
 				const auto key = [](point p) { return (uint32_t(p.x) << 16) | p.y; };
@@ -272,60 +273,76 @@ public:
 					const int y = std::clamp(int(std::floor(m.y)), 0, int(height) - 1);
 					return unsigned(raster[size_t(y) * width + size_t(x)]);
 				};
-				for(const auto shore_kind : {unsigned(coast), unsigned(lake)}) {
-					auto& shore = lines[shore_kind];
-					std::unordered_map<uint32_t, std::pair<glm::vec2, unsigned>> normals;
-					for(auto const& edge : shore) {
-						const glm::vec2 a = glm::vec2(edge.a.x, edge.a.y) / vector_units, b = glm::vec2(edge.b.x, edge.b.y) / vector_units;
-						const auto d = b - a;
-						const float length = glm::length(d);
-						if(length < .0001f) continue;
-						const glm::vec2 n{-d.y / length, d.x / length};
-						const auto middle = (a + b) * .5f;
-						const bool plus = water(province_at(middle + n * .35f)), minus = water(province_at(middle - n * .35f));
-						if(plus == minus) continue;
-						const auto toward_water = plus ? n : -n;
-						for(const auto end : {edge.a, edge.b}) {
-							auto& [sum, count] = normals[key(end)];
-							sum += toward_water;
-							++count;
-						}
-					}
-					std::unordered_map<uint32_t, glm::vec2> offset_points;
-					for(auto const& [at, entry] : normals) {
-						const auto& [sum, count] = entry;
-						const float squared = glm::dot(sum, sum);
-						if(squared < .0001f) continue;
-						// Two unit normals n1, n2: the mitred offset is (n1 + n2) / (1 + n1.n2) = 2 s / |s|^2.
-						glm::vec2 shift = count == 2 ? sum * (2.f / squared) : glm::normalize(sum);
-						if(glm::length(shift) > 2.f) shift = glm::normalize(shift) * 2.f;
-						offset_points[at] = glm::vec2(float(at >> 16), float(at & 0xffffu)) + shift * (shore_offset * vector_units);
-					}
-					// The offset follows the raster's staircase; smooth it along each chain (Taubin, as the shared
-					// border graph is) so the line runs as a curve.
-					std::unordered_map<uint32_t, std::vector<uint32_t>> chain;
-					for(auto const& edge : shore) {
-						chain[key(edge.a)].push_back(key(edge.b));
-						chain[key(edge.b)].push_back(key(edge.a));
-					}
-					for(int round = 0; round < 6; ++round)
-						for(const float factor : {.5f, -.53f}) {
-							auto next = offset_points;
+				const auto smooth = [](std::unordered_map<uint32_t, glm::vec2>& points,
+						std::unordered_map<uint32_t, std::vector<uint32_t>> const& chain, int rounds, float max_drift) {
+					const auto anchored = points;
+					for(int round = 0; round < rounds; ++round)
+						for(const float factor : {.6f, -.63f}) {
+							auto next = points;
 							for(auto& [at, p] : next) {
 								const auto linked = chain.find(at);
 								if(linked == chain.end() || linked->second.size() != 2) continue;
-								const auto first = offset_points.find(linked->second[0]), second = offset_points.find(linked->second[1]);
-								if(first == offset_points.end() || second == offset_points.end()) continue;
-								p += factor * ((first->second + second->second) * .5f - offset_points[at]);
+								const auto first = points.find(linked->second[0]), second = points.find(linked->second[1]);
+								if(first == points.end() || second == points.end()) continue;
+								p += factor * ((first->second + second->second) * .5f - points.at(at));
+								const auto drift = p - anchored.at(at);
+								const float length = glm::length(drift);
+								if(length > max_drift) p = anchored.at(at) + drift * (max_drift / length);
 							}
-							offset_points.swap(next);
+							points.swap(next);
 						}
+				};
+				for(const auto shore_kind : {unsigned(coast), unsigned(lake)}) {
+					auto& shore = lines[shore_kind];
+					std::unordered_map<uint32_t, std::vector<uint32_t>> chain;
+					std::unordered_map<uint32_t, glm::vec2> points;
+					for(auto const& edge : shore) {
+						chain[key(edge.a)].push_back(key(edge.b));
+						chain[key(edge.b)].push_back(key(edge.a));
+						points[key(edge.a)] = glm::vec2(edge.a.x, edge.a.y) / vector_units;
+						points[key(edge.b)] = glm::vec2(edge.b.x, edge.b.y) / vector_units;
+					}
+					// 1. The coast itself, smoothed in map texels (within 0.35 texels of the traced edge).
+					smooth(points, chain, 24, .35f);
+					// 2. Each point's normal from its smoothed neighbours, turned toward the water.
+					std::unordered_map<uint32_t, glm::vec2> moved_points;
+					for(auto const& [at, p] : points) {
+						auto const& linked = chain.at(at);
+						glm::vec2 tangent{0.f};
+						for(const auto other : linked) {
+							const auto d = points.at(other) - p;
+							const float length = glm::length(d);
+							if(length > .0001f) tangent += (other == linked.front() ? -d : d) / length;
+						}
+						if(linked.size() == 1) tangent = points.at(linked.front()) - p;
+						if(glm::length(tangent) < .0001f) continue;
+						tangent = glm::normalize(tangent);
+						const glm::vec2 n{-tangent.y, tangent.x};
+						const bool plus = water(province_at(p + n * .5f)), minus = water(province_at(p - n * .5f));
+						if(plus == minus) continue;
+						moved_points[at] = p + (plus ? n : -n) * shore_offset;
+					}
+					// Points whose side was ambiguous (a strait one texel wide) follow their neighbours.
+					for(auto const& [at, p] : points)
+						if(!moved_points.contains(at)) {
+							glm::vec2 sum{0.f};
+							unsigned count = 0;
+							for(const auto other : chain.at(at))
+								if(const auto found = moved_points.find(other); found != moved_points.end()) {
+									sum += found->second - points.at(other);
+									++count;
+								}
+							moved_points[at] = p + (count ? sum / float(count) : glm::vec2(0.f));
+						}
+					// 3. A light pass evens the offset curve.
+					smooth(moved_points, chain, 4, .15f);
 					std::unordered_map<uint32_t, point> moved;
-					for(auto const& [at, p] : offset_points)
-						moved[at] = {uint16_t(std::clamp(std::lround(p.x), 0L, 65535L)), uint16_t(std::clamp(std::lround(p.y), 0L, 65535L))};
+					for(auto const& [at, p] : moved_points)
+						moved[at] = {uint16_t(std::clamp(std::lround(p.x * vector_units), 0L, 65535L)),
+							uint16_t(std::clamp(std::lround(p.y * vector_units), 0L, 65535L))};
 					for(auto& edge : shore) {
-						if(const auto found = moved.find(key(edge.a)); found != moved.end()) edge.a = found->second;
-						if(const auto found = moved.find(key(edge.b)); found != moved.end()) edge.b = found->second;
+						edge.a = moved.at(key(edge.a));
+						edge.b = moved.at(key(edge.b));
 					}
 				}
 			}

@@ -218,10 +218,14 @@ EU4's shore line is not on the land edge but out on the water, with open water b
 Colour transects of the live Denmark view (about 21 px per texel) put the line's centre 8–10 px from the first
 land-coloured pixel, 0.38–0.48 map texels, with 5–7 px of water between them.
 
-After the border graph is vectorised, every coast and lake point moves 0.4 texels into the water. It moves along
-the mean of its segments' water-side normals, read from the province raster 0.35 texels to each side, mitred so
-corners stay closed. The offset chain is then Taubin-smoothed (6 rounds) so it runs as a curve rather than
-following the raster's staircase. The fragment contour can only reach the 2×2 texel cell a shore crosses, so it no
+The line is shaped in three steps after the border graph is vectorised:
+1. Each coast and lake chain is smoothed: 24 Taubin rounds, with each point staying within 0.35 texels of the
+   traced edge. This lets its normals follow the coast's shape rather than the raster's half-texel steps.
+2. Every point moves 0.4 texels along its smoothed normal, toward the water side read from the province raster
+   0.5 texels to each side. A point whose side is ambiguous, in a one-texel strait, follows its neighbours.
+3. A light final pass (4 rounds, 0.15 texels) evens the offset curve.
+
+The fragment contour can only reach the 2×2 texel cell a shore crosses, so it no
 longer strokes shores. The tiled vector path draws them at every zoom, in the same two stencil passes as rivers,
 so overlapping segment ends blend once instead of darkening into beads.
 
