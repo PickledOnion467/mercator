@@ -110,7 +110,8 @@ void build_preview_label_paths(preview_catalog& catalog, unsigned width, unsigne
 	}
 	const auto weight = [](component const& item) {
 		const auto area = item.last - item.first;
-		return area + (item.capital ? area / 3 : 0);
+		// EU4 names a country on its largest territory, not around its capital (Ottomans on Anatolia in 1444).
+		return area;
 	};
 	std::stable_sort(components.begin(), components.end(), [&](auto const& a, auto const& b) {
 		return a.owner == b.owner ? weight(a) > weight(b) : a.owner < b.owner;
@@ -122,7 +123,7 @@ void build_preview_label_paths(preview_catalog& catalog, unsigned width, unsigne
 	std::vector<float> arc;
 	for(const auto& body : components) {
 		auto& country = catalog.countries[body.owner];
-		if(country.last_path > country.first_path && country.last_path - country.first_path >= 3) continue;
+		if(country.last_path > country.first_path && country.last_path - country.first_path >= 6) continue;
 		if(country.first_path == country.last_path) country.first_path = uint32_t(catalog.label_paths.size());
 		const auto regional = std::span<const uint32_t>(members).subspan(body.first, body.last - body.first);
 		preview_label_path path{grid.center(body.deepest), uint32_t(catalog.label_points.size()), 0,
@@ -140,7 +141,12 @@ void build_preview_label_paths(preview_catalog& catalog, unsigned width, unsigne
 			mean /= n;
 			squares = squares / n - mean * mean;
 			mixed = mixed / n - mean.x * mean.y;
-			const auto angle = .5 * std::atan2(2. * mixed, squares.x - squares.y);
+			// EU4 sets a name level when its territory is about as wide as it is long (Novgorod in the live Baltic view,
+			// 254 x 248 texels): below an elongation of 1.25 the axis is horizontal.
+			const double spread = std::sqrt(std::max(0., .25 * (squares.x - squares.y) * (squares.x - squares.y) + mixed * mixed));
+			const double major = .5 * (squares.x + squares.y) + spread, minor = .5 * (squares.x + squares.y) - spread;
+			const bool elongated = minor <= 0. || std::sqrt(major / minor) >= 1.25;
+			const auto angle = elongated ? .5 * std::atan2(2. * mixed, squares.x - squares.y) : 0.;
 			const glm::dvec2 axis(std::cos(angle), std::sin(angle));
 			const auto along = [&](uint32_t at) { return glm::dot(grid.relative(at, body.deepest), axis); };
 			const auto extents = std::minmax_element(regional.begin(), regional.end(),
@@ -156,6 +162,73 @@ void build_preview_label_paths(preview_catalog& catalog, unsigned width, unsigne
 						if(from_end > .29) continue;
 						const double rating = clearance[at] - 9. * std::abs(from_end - .14);
 						if(rating > best[side]) { best[side] = rating; ends[side] = at; }
+					}
+				}
+				// EU4 bends a name with the shape of the whole territory. Offer first one arc: the quadratic
+				// v = a u^2 + b u + c in the principal-axis frame, least-squares over the component's cells weighted by
+				// their distance from its edge, between the route's two ends. It is kept only when at least 80% of it
+				// lies on the country's land; horseshoe territories fall back to the route below.
+				{
+					const glm::dvec2 normal(-axis.y, axis.x);
+					std::array<double, 9> m{};
+					std::array<double, 3> r{};
+					for(const auto at : regional) {
+						const auto p = grid.relative(at, body.deepest) - mean;
+						const double u = glm::dot(p, axis), v = glm::dot(p, normal), w = double(clearance[at]);
+						const std::array<double, 3> basis{u * u, u, 1.};
+						for(unsigned i = 0; i < 3; ++i) {
+							r[i] += w * basis[i] * v;
+							for(unsigned j = 0; j < 3; ++j) m[i * 3 + j] += w * basis[i] * basis[j];
+						}
+					}
+					bool solved = true;
+					for(unsigned c = 0; c < 3 && solved; ++c) {
+						unsigned pivot = c;
+						for(unsigned k = c + 1; k < 3; ++k) if(std::abs(m[k * 3 + c]) > std::abs(m[pivot * 3 + c])) pivot = k;
+						if(std::abs(m[pivot * 3 + c]) < 1e-9) { solved = false; break; }
+						for(unsigned j = 0; j < 3; ++j) std::swap(m[c * 3 + j], m[pivot * 3 + j]);
+						std::swap(r[c], r[pivot]);
+						for(unsigned k = 0; k < 3; ++k) if(k != c) {
+							const double f = m[k * 3 + c] / m[c * 3 + c];
+							for(unsigned j = 0; j < 3; ++j) m[k * 3 + j] -= f * m[c * 3 + j];
+							r[k] -= f * r[c];
+						}
+					}
+					// EU4's names reach most of the way across the territory: the arc runs between the 6th and 94th
+					// percentiles of the cells along the axis.
+					std::vector<double> reach;
+					reach.reserve(regional.size());
+					for(const auto at : regional) reach.push_back(glm::dot(grid.relative(at, body.deepest) - mean, axis));
+					std::sort(reach.begin(), reach.end());
+					const double u0 = reach[size_t(.06 * (reach.size() - 1))], u1 = reach[size_t(.94 * (reach.size() - 1))];
+					const double chord = u1 - u0;
+					if(solved && chord >= 3.) {
+						const double bend = std::clamp(r[0] / m[0], -.34 / chord, .34 / chord);
+						const double slope = r[1] / m[4], offset = r[2] / m[8];
+						constexpr unsigned nodes = 31;
+						std::array<glm::vec2, nodes + 1> points{};
+						unsigned on_land = 0;
+						for(unsigned i = 0; i <= nodes; ++i) {
+							const double u = glm::mix(u0, u1, double(i) / nodes);
+							const double v = (bend * u + slope) * u + offset;
+							const auto cells = mean + u * axis + v * normal;
+							points[i] = grid.center(body.deepest) + glm::vec2(float(cells.x * grid.step / width), float(cells.y * grid.step / height));
+							auto wrapped = points[i];
+							wrapped.x -= std::floor(wrapped.x);
+							if(wrapped.y < 0.f || wrapped.y >= 1.f) continue;
+							// Lakes count as the country's own, as EU4 writes names across them.
+							const auto id = raster[size_t(std::min(unsigned(wrapped.y * height), height - 1)) * width +
+								std::min(unsigned(wrapped.x * width), width - 1)];
+							on_land += owners[grid.cell(wrapped)] == body.owner || (id < catalog.lakes.size() && catalog.lakes[id]);
+						}
+						if(on_land * 5 >= (nodes + 1) * 4) {
+							auto arc_path = path;
+							arc_path.first_point = uint32_t(catalog.label_points.size());
+							arc_path.point_count = nodes + 1;
+							catalog.label_points.insert(catalog.label_points.end(), points.begin(), points.end());
+							catalog.label_paths.push_back(arc_path);
+							path.first_point = uint32_t(catalog.label_points.size());
+						}
 					}
 				}
 				using candidate = std::pair<float, uint32_t>;

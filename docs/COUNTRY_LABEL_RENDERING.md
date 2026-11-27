@@ -131,3 +131,54 @@ tilted camera foreshortens the vertical slightly.
 Open: Novgorod and Muscovy now follow the diagonal main axis of their land, where EU4 keeps them nearly level.
 Individual sizes still differ by up to about 40% either way, with no common scale. EU4's letter spacing varies with the
 territory (Tver's letters are spread wide); Mercator's tracking is fixed.
+
+### Name curves
+
+Bow is the sagitta (the arc's furthest point from the straight line between its ends) divided by that line's length.
+Negative values arch upward. In the live Baltic view, every EU4 name sits on one smooth arc. A single quadratic
+fits its letter centres to within 1–4 px, with bows between about −0.08 and +0.07. Mercator's names followed a
+smoothed A* route, which could bend more than once. Name curves now work as follows:
+
+- **Territory arc.** Each territory first offers an arc: a quadratic v = a u² + b u + c in its principal-axis frame,
+  least-squares over its cells weighted by distance from the edge. The arc runs between the 6th and 94th percentiles
+  of the cells along the axis, with its bow capped at 0.085, the strongest measured (Kazan, 0.083). It is used when at
+  least 80% of it lies on the country's land or its lakes.
+- **Route fallback.** Horseshoe territories (Sweden with Finland, Norway) fall back to the route. The stretch under the
+  name is still replaced by its own least-squares quadratic, so every name sits on a single arc.
+- **Level names.** A territory less than 1.25 times as long as it is wide gets a level axis; EU4 sets Novgorod
+  (elongation 1.05) level.
+- **Lakes.** Lake water does not count against a glyph or an arc, as EU4 writes Novgorod across Ladoga and Onega.
+- **Which territory.** A country's largest territory is preferred, without a bonus for the capital's; EU4 names the
+  Ottomans on Anatolia, not around Edirne.
+- **Straight chords.** Map-space names are no longer replaced by a straight chord.
+
+A name whose letters were spread to keep its span (smaller letters, wider spacing) was tried and dropped: it made
+names shorter than EU4's (Lithuania 147 against 259 px). Plain sizing on the arc matched better.
+
+EU4's figures come from its frame, using thick dark-ink components (`tools/map_parity/name_letters.py`). They are
+approximate, since letters can split into several components. Mercator's come from exact glyph centres, which the
+fitted capture now writes to `reference-glyphs.tsv` (`tools/map_parity/glyph_arcs.py`). Headings are in degrees;
+lengths are the distance between the first and last letter, in pixels.
+
+| Name | EU4 bow | Mercator bow | EU4 heading | Mercator heading | EU4 length | Mercator length |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Kazan | −0.083 | −0.060 | −13 | −10 | 205 | 223 |
+| Lithuania | −0.036 | −0.064 | 23 | 36 | 259 | 255 |
+| Perm | −0.035 | −0.055 | 18 | 21 | 164 | 159 |
+| Ottomans | +0.070 | +0.039 | 13 | 8 | 249 | 175 |
+| Sweden | +0.022 | −0.067 | −55 | −57 | 302 | 291 |
+| Muscovy | −0.077 | −0.008 | −13 | −24 | 198 | 169 |
+| Novgorod | −0.066 | 0.000 | −1 | −65 | 284 | 186 |
+| Norway | +0.032 | 0.000 | −39 | −30 | 208 | 105 |
+
+Great Horde (−0.062 at 62°) and Crimea (−0.065 at −37°) also arch, as EU4's do, but their EU4 letters could not be
+separated from borders for measurement.
+
+Open, so the curves are not at exact parity:
+- **Novgorod.** Its level arc crosses other countries' land at letter centres, so it falls back to a straight diagonal.
+  EU4 sets it level across the north.
+- **Norway.** Its thin coast holds no arc, so it falls back to a straight, short name.
+- **Sweden.** It bows the opposite way to EU4.
+- **Muscovy and Ottomans.** Both are shorter than in EU4.
+- **The algorithm itself.** EU4's placement code is not available. This model was inferred from one registered view
+  and should be checked against more.

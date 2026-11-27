@@ -581,6 +581,10 @@ void capture_reference_views(Preview& view, imported_eu4 const& imported,
 	const auto views = read_preview_reference(points, size, viewport);
 	std::ofstream cameras(directory / "reference-cameras.tsv"), residuals(directory / "reference-landmarks.tsv");
 	std::ofstream labels(directory / "reference-labels.tsv");
+	// Every glyph's centre and height, for comparing name curves letter by letter with the reference.
+	std::ofstream letters(directory / "reference-glyphs.tsv");
+	letters.imbue(std::locale::classic());
+	letters << "view\tcountry\tglyph\tx\ty\theight_px\n";
 	labels.imbue(std::locale::classic());
 	labels << "view\tcountry\towned_provinces\tlabel_px\tturn_degrees\tx\ty\twidth\theight\tink_span_px\theading_degrees\n";
 	cameras.imbue(std::locale::classic());
@@ -665,6 +669,11 @@ void capture_reference_views(Preview& view, imported_eu4 const& imported,
 					hi = std::max(hi, position);
 				}
 				const float heading = std::atan2(axis.y, axis.x) * 57.2957795f;
+				for(size_t n = 0; n < ink.size(); ++n) {
+					const auto centre = ink[n].at(.5f, .5f);
+					letters << reference.name << '\t' << country.tag << '\t' << n << '\t' << centre.x << '\t' << centre.y
+						<< '\t' << glm::length(ink[n].down) << '\n';
+				}
 				labels << reference.name << '\t' << country.tag << '\t' << country.owned << '\t' << record.line_pixels
 					<< '\t' << record.turn_degrees << '\t' << rect.left << '\t' << rect.top
 					<< '\t' << rect.right - rect.left << '\t' << rect.bottom - rect.top << '\t' << hi - lo << '\t' << heading << '\n';

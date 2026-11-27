@@ -1620,6 +1620,7 @@ struct preview {
 					const auto px = unsigned((x % int(owners_raster.size_x) + int(owners_raster.size_x)) % int(owners_raster.size_x));
 					if(y < 0 || unsigned(y) >= owners_raster.size_y) return 0u;
 					const auto id = owners_raster.province_id_map[size_t(y) * owners_raster.size_x + px];
+					if(id && first_water && id >= first_water && id < data.catalog.lakes.size() && data.catalog.lakes[id]) return preview_label_lake;
 					return id && (!first_water || id < first_water) && id < data.catalog.political_colors.size() && !visibility.target_unexplored(id) &&
 						(data.catalog.political_colors[id] >> 24) ? data.catalog.owners[id] : 0u;
 				}, glm::ivec2(owners_raster.size_x, owners_raster.size_y), {camera.pos, camera.zoom, displacement, pose.pixels_per_texel,
@@ -4278,8 +4279,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							for(float u : {0.f, .5f, 1.f}) for(float v : {0.f, .5f, 1.f}) {
 								// The layout samples map texels; screen picks round to whole pixels, so one pixel of tolerance.
 								const auto at = glyph.at(u, v);
+								// Lakes do not count against a name, as in the layout.
 								const auto owned_at = [&](int x, int y) {
 									const auto id = view.pick(x, y, pose);
+									if(id && id >= first_water && id < data.catalog.lakes.size() && data.catalog.lakes[id]) return true;
 									return id && id < first_water && data.catalog.owners.at(id) == index &&
 										(data.catalog.political_colors.at(id) >> 24);
 								};

@@ -27,14 +27,23 @@ void verify_preview_label_paths() {
 	build_preview_label_paths(fixture, width, height, pixels, owners);
 	const auto& crescent = fixture.countries[1];
 	const auto& wrapped = fixture.countries[2];
-	if(crescent.last_path - crescent.first_path != 2 || wrapped.last_path - wrapped.first_path != 1)
+	// A component may carry two candidates (its territory arc, then its route); both share its interior point.
+	const auto components = [&](preview_country const& country) {
+		std::vector<glm::vec2> seen;
+		for(auto i = country.first_path; i < country.last_path; ++i)
+			if(std::ranges::find(seen, fixture.label_paths[i].interior) == seen.end()) seen.push_back(fixture.label_paths[i].interior);
+		return seen.size();
+	};
+	if(components(crescent) != 2 || components(wrapped) != 1)
 		throw std::runtime_error("Label component extraction joined disconnected land or broke wrapping");
 	const auto primary = fixture.label_paths.at(crescent.first_path);
 	const auto curve = std::span<const glm::vec2>(fixture.label_points).subspan(primary.first_point, primary.point_count);
 	if(curve.size() < 12 || (curve.front().y + curve.back().y) * .5f - curve[curve.size() / 2].y < .075f)
 		throw std::runtime_error("Territorial label path failed to follow the curved inland route");
 	const auto seam = fixture.label_paths.at(wrapped.first_path);
-	const auto island = fixture.label_paths.at(crescent.first_path + 1);
+	auto island = primary;
+	for(auto i = crescent.first_path; i < crescent.last_path; ++i)
+		if(fixture.label_paths[i].interior != primary.interior) island = fixture.label_paths[i];
 	if(primary.land_texels <= island.land_texels || !island.land_texels || seam.land_texels != 54 * 22)
 		throw std::runtime_error("Label footprints lost component area or counted the map seam twice");
 	const auto across = std::span<const glm::vec2>(fixture.label_points).subspan(seam.first_point, seam.point_count);

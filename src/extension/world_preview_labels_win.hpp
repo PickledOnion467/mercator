@@ -34,6 +34,9 @@ struct preview_label_limits {
 	// Of the nine samples across each glyph, how many must fall on the country's land. The centre always must.
 	unsigned owned_samples = 9;
 };
+// Owner value for lake water in the map-space layout: EU4 writes names straight across lakes (Novgorod over Ladoga
+// and Onega), so lake samples never count against a glyph.
+constexpr uint32_t preview_label_lake = UINT32_MAX - 1;
 // NGraphics.MIN_PROVINCES_FOR_NAME_ON_MAP in the installed defines.
 constexpr unsigned preview_label_minimum_provinces = 2;
 // Line heights in map texels, read from the registered live Baltic view (1.55 px per texel). Mapfont capitals are
@@ -453,7 +456,9 @@ void main() {
 				return point.x >= -margin && point.y >= -margin && point.x < scene.width + margin && point.y < scene.height + margin;
 			};
 			const auto owns = [&](glm::vec2 point) {
-				return visible(point) && sample_owner(int(point.x), int(point.y)) == id;
+				if(!visible(point)) return false;
+				const auto owner = sample_owner(int(point.x), int(point.y));
+				return owner == id || (limits && owner == preview_label_lake);
 			};
 			const auto screen_uv = [&](glm::vec2 uv) {
 				const auto point = screen(uv);
@@ -570,7 +575,8 @@ void main() {
 				unsigned count = 0;
 				const auto interior = screen_uv(region.interior);
 				const auto submit_region = [&] {
-					if(uses_installed_font() && scene.uniform_scale && scene.displacement == 0.f && count >= 2) {
+					// The map-space layout keeps each name on its arc, as EU4 does, instead of trading it for a straight chord.
+					if(!limits && uses_installed_font() && scene.uniform_scale && scene.displacement == 0.f && count >= 2) {
 						const auto middle = projected[count / 2];
 						const auto direction = projected[count - 1] - projected[0];
 						const bool second_center = glm::distance(interior, middle) >= 12.f;
@@ -592,6 +598,60 @@ void main() {
 						}
 					}
 					submit();
+				};
+				// EU4 sets each name on one smooth arc. The stretch of route under the name is replaced by its
+				// least-squares quadratic in the chord frame, with the bow held to 8.5% of the chord, the strongest in the live Baltic view (Kazan).
+				std::array<glm::vec2, 65> bent{};
+				std::array<float, 65> bent_arc{};
+				const auto fit_arc = [&](auto const& route, float at, float half, float line) {
+					constexpr unsigned samples = 16;
+					const float pad = .06f * half, from = at - half - pad, to = at + half + pad;
+					std::array<glm::vec2, samples + 1> points{};
+					for(unsigned i = 0; i <= samples; ++i) points[i] = route(glm::mix(from, to, float(i) / samples));
+					const auto origin = points.front(), chord = points.back() - origin;
+					const float chord_length = glm::length(chord);
+					if(chord_length < 1.f) return false;
+					const auto forward = chord / chord_length;
+					const glm::vec2 side{-forward.y, forward.x};
+					std::array<double, 9> m{};
+					std::array<double, 3> r{};
+					for(const auto& point : points) {
+						const double u = glm::dot(point - origin, forward) / chord_length, v = glm::dot(point - origin, side);
+						const std::array<double, 3> basis{u * u, u, 1.};
+						for(unsigned i = 0; i < 3; ++i) {
+							r[i] += basis[i] * v;
+							for(unsigned j = 0; j < 3; ++j) m[i * 3 + j] += basis[i] * basis[j];
+						}
+					}
+					for(unsigned c = 0; c < 3; ++c) {
+						unsigned pivot = c;
+						for(unsigned k = c + 1; k < 3; ++k) if(std::abs(m[k * 3 + c]) > std::abs(m[pivot * 3 + c])) pivot = k;
+						if(std::abs(m[pivot * 3 + c]) < 1e-9) return false;
+						for(unsigned j = 0; j < 3; ++j) std::swap(m[c * 3 + j], m[pivot * 3 + j]);
+						std::swap(r[c], r[pivot]);
+						for(unsigned k = 0; k < 3; ++k) if(k != c) {
+							const double f = m[k * 3 + c] / m[c * 3 + c];
+							for(unsigned j = 0; j < 3; ++j) m[k * 3 + j] -= f * m[c * 3 + j];
+							r[k] -= f * r[c];
+						}
+					}
+					// v = a u^2 + b u + c; the sagitta over u in [0, 1] is a / 4.
+					const double limit = 4. * .085 * chord_length;
+					const double a = std::clamp(r[0] / m[0], -limit, limit), b = r[1] / m[4], c = r[2] / m[8];
+					for(unsigned i = 0; i < bent.size(); ++i) {
+						const double u = double(i) / (bent.size() - 1);
+						bent[i] = origin + forward * float(u * chord_length) + side * float((a * u + b) * u + c);
+						bent_arc[i] = i ? bent_arc[i - 1] + glm::length(bent[i] - bent[i - 1]) : 0.f;
+					}
+					const float total = bent_arc.back();
+					const auto on_arc = [&](float t) {
+						const auto nearest = std::clamp(t, 0.f, total);
+						const auto it = std::lower_bound(bent_arc.begin() + 1, bent_arc.end(), nearest);
+						const auto n = std::min<size_t>(bent.size() - 1, size_t(it - bent_arc.begin()));
+						const float u = (nearest - bent_arc[n - 1]) / std::max(bent_arc[n] - bent_arc[n - 1], .0001f);
+						return glm::mix(bent[n - 1], bent[n], u);
+					};
+					return fit(on_arc, .5f * total, line);
 				};
 				const auto fit_curve = [&]() {
 					if(count < 2 || !uses_installed_font()) return false;
@@ -619,7 +679,7 @@ void main() {
 						for(const float center : {.50f, .40f, .60f, .30f, .70f}) {
 							const auto at = center * length;
 							if(at - half < 1.f || at + half > length - 1.f) continue;
-							if(fit(sample, at, line)) return true;
+							if(limits ? fit_arc(sample, at, half, line) : fit(sample, at, line)) return true;
 						}
 					}
 					return false;
