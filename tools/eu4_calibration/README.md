@@ -2,6 +2,7 @@
 
 - `modifiers.py`: a minimal Clausewitz parser and a per-country modifier sum. It covers national and idea groups, policies, government reforms, estate privileges, country event and static modifiers, the age ability, stability, hired advisors and `base_values`.
 - `tax.py`: the tax model, and `survey(save)` to measure it against every country's ledger.
+- `manpower.py`: the maximum manpower model.
 - `fit.py`: least squares without numpy, for fitting model terms against the ledgers.
 - `production.py`: the production model, goods prices from the save's `change_price` section, and `survey(save)`.
 
@@ -200,3 +201,20 @@ This does not beat the constant `ESTATE_POWER = 0.3` (2.17%, 188 within 0.5%), b
 **Results:** Austria went from −22.3% to +3.2%. Tax now has a median |error| of 1.7%; 243 of 607 countries are within 1% and 459 within 5%.
 
 Large countries still off: Mamluks −12.9%, England −8.0%, Ottomans −5.8%, Castile −5.2%, Jaunpur +10.9%, Vijayanagar +13.7%. These are likely religion, government or triggered modifiers not yet modelled.
+
+## Round 9: manpower and force limits (vanilla 1445 save)
+
+**Maximum manpower (thousands, `max_manpower` in the save)** = (Σ owned provinces' base_manpower × 250 × (1 + local manpower modifiers from buildings and province modifiers) × (1 − autonomy) + global_manpower × 1000) × (1 + global_manpower_modifier) / 1000. `global_manpower` comes from base_values (+10) and other sources.
+
+- **Fit:** median |error| 0.00%; 567 of 665 land-owning countries within 1%, 638 within 5%. France 0.0%, Muscovy −1.0%, Castile +1.2%, Ottomans +1.3%, England +2.0%, Venice +2.9%.
+- **The static `land_province` (+25%) and `core` (+75%) local manpower modifiers do not apply** in this form. With them France is +16% and +65%.
+- **Austria, the Emperor, needs 44.8k more.** `states_in_hre` (+0.5k each, "each non-free city with capital in HRE") and `free_cities_in_hre` (+1k each) over 102 states and 12 free cities give 63k. Two narrower counts give 44.5k: non-free, non-subject members × 0.5, or members owning their own capital × 0.5 + free cities. One emperor cannot separate them, so this is unresolved.
+- **Poland is −25.9%** (6.9k missing), source unknown.
+
+**Force limits** are not in the save. From `static_modifiers`:
+- `all_nations`: land_forcelimit +6, naval_forcelimit +12;
+- `development`: land_forcelimit +0.1 per development point ("special case, affected by autonomy"), naval_forcelimit +0.1;
+- `vassal_subject` and `march_subject`: land_forcelimit +1;
+- `states_in_hre` and `free_cities_in_hre`: +0.5 each for the emperor.
+
+France at 1445.2.2: 6 + 0.1 × 246.6 (development × (1 − autonomy)) + 5 vassals = 35.66. The live Military tab at 1445.2.5 showed land 25/35, consistent if EU4 shows the limit rounded down. Checked on France only. Naval force limit (France 14/16) still needs which provinces count (probably coastal ones).
