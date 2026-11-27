@@ -36,6 +36,9 @@ class preview_meshes {
 	std::vector<draw_model> meshes;
 	std::vector<std::pair<std::filesystem::path, GLuint>> textures;
 	GLuint program = 0, instances = 0;
+	// Owner flags for the flag map item: one atlas, a cell (u, v, size, 1) per catalog country (w = 0: none).
+	GLuint flag_atlas = 0;
+	std::vector<glm::vec4> flag_cells;
 	GLint viewport_loc = -1, diffuse_loc = -1, cutout_loc = -1, normal_map_loc = -1, specular_map_loc = -1;
 	GLint has_normal_loc = -1, has_specular_loc = -1, tint_map_loc = -1, has_tint_loc = -1;
 	GLint geography_loc = -1, geography_enabled_loc = -1, season_loc = -1, season_enabled_loc = -1, column_loc = -1;
@@ -47,6 +50,11 @@ class preview_meshes {
 		const auto input = read_pdx_asset(info.path);
 		if(input.empty()) throw std::runtime_error("Unreadable installed mesh");
 		auto parts = read_pdx_static_mesh(input);
+		if(!info.pose_animation.empty()) {
+			const auto clip = read_pdx_asset(info.pose_animation);
+			if(clip.empty()) throw std::runtime_error("Unreadable map item animation");
+			pose_pdx_parts(parts, input, clip, info.pose_frame);
+		}
 		if(info.cutout) for(auto& part : parts) {
 			if(part.has_tint_uv) continue;
 			const auto sibling = std::find_if(parts.begin(), parts.end(), [&](auto const& item) {
@@ -111,12 +119,18 @@ public:
 		}
 		for(auto const& item : textures) glDeleteTextures(1, &item.second);
 		glDeleteBuffers(1, &instances);
+		if(flag_atlas) glDeleteTextures(1, &flag_atlas);
 		glDeleteProgram(program);
 	}
 	preview_foliage_draw const& foliage_stats() const { return last_foliage; }
 	unsigned ground_object_count() const { return last_ground_objects; }
 	void clear_draw_stats() { last_foliage = {}; last_ground_objects = 0; }
 	bool ready(unsigned model) const { return model < meshes.size() && meshes[model].valid; }
+	void set_flags(GLuint atlas, std::vector<glm::vec4> cells) {
+		if(flag_atlas) glDeleteTextures(1, &flag_atlas);
+		flag_atlas = atlas;
+		flag_cells = std::move(cells);
+	}
 	std::string const& error(unsigned model) const { return meshes.at(model).error; }
 
 	void initialize(size_t count, preview_lighting const& lighting) {
@@ -140,7 +154,9 @@ out vec3 normal_out;
 out vec4 tangent_out;
 out vec3 light_view;
 out vec2 geography_uv;
+out vec2 flag_uv;
 void main() {
+	flag_uv = foliage_site.xy + tint_uv * foliage_site.z;
 	float c = cos(placement.w), s = sin(placement.w);
 	mat2 facing = mat2(c, s, -s, c);
 	vec2 plane = facing * vec2(position.x, -position.z);
@@ -181,6 +197,9 @@ uniform bool use_foliage_season;
 uniform bool use_normal_map;
 uniform bool use_specular_map;
 uniform bool use_foliage_tint;
+uniform bool use_flag_atlas;
+uniform sampler2D flag_atlas;
+in vec2 flag_uv;
 in vec2 uv_out;
 in vec2 tint_out;
 in vec3 normal_out;
@@ -193,6 +212,8 @@ void main() {
 	float mip_bias = foliage ? -1.0 : 0.0;
 	vec4 texture_color = texture(diffuse, uv_out, mip_bias);
 	if(foliage && texture_color.a < .5) discard;
+	// pdxmesh.shader PdxMeshTextureAtlas: colour = lerp(diffuse, flag * diffuse, diffuse.a).
+	if(use_flag_atlas) texture_color.rgb = mix(texture_color.rgb, texture(flag_atlas, flag_uv).rgb * texture_color.rgb, texture_color.a);
 	vec3 normal = length(normal_out) > .01 ? normalize(normal_out) : vec3(0.0, 1.0, 0.0);
 	if(use_normal_map && length(tangent_out.xyz) > .01)
 		normal = scene_mesh_normal(normal, tangent_out, texture(normal_map, uv_out, mip_bias).rgb, foliage);
@@ -263,13 +284,18 @@ void main() {
 		};
 		if(scene.sites) for(auto const& site : catalog.sites) {
 			if(site.model >= meshes.size()) continue;
+			glm::vec4 cell{};
+			if(site.type == preview_site_type::flag) {
+				if(!flag_atlas || site.level >= flag_cells.size() || flag_cells[site.level].w == 0.f) continue;
+				cell = flag_cells[site.level];
+			}
 			auto at = site.position;
 			if(site.type == preview_site_type::fort) at.y = std::max(0.f, at.y - 4.f / view.size.y);
 			const auto point = place(at, 80);
 			if(!point) continue;
 			const auto scale = catalog.models[site.model].scale * scale_factor;
 			auto& model = ensure(site.model);
-			if(model.valid) model.placements[0].push_back({{point->x, point->y, scale, site.rotation}, point->z});
+			if(model.valid) model.placements[0].push_back({{point->x, point->y, scale, site.rotation}, point->z, cell});
 		}
 		if(scene.ground_objects) for(auto const& item : catalog.ground_objects) {
 			const auto point = place(item.position, 120);
@@ -329,11 +355,16 @@ void main() {
 		glBindTexture(GL_TEXTURE_2D, scene.geographic);
 		glActiveTexture(GL_TEXTURE0 + material_unit + 5);
 		glBindTexture(GL_TEXTURE_2D, scene.seasonal);
+		glActiveTexture(GL_TEXTURE0 + material_unit + 6);
+		glBindTexture(GL_TEXTURE_2D, flag_atlas);
+		glUniform1i(glGetUniformLocation(program, "flag_atlas"), material_unit + 6);
+		const auto flag_loc = glGetUniformLocation(program, "use_flag_atlas");
 		for(unsigned i = 0; i < meshes.size(); ++i) {
 			auto& model = meshes[i];
 			if(!model.valid) continue;
 			const auto foliage = catalog.models[i].cutout;
 			glUniform1i(cutout_loc, foliage);
+			glUniform1i(flag_loc, flag_atlas && i == catalog.flag_model);
 			for(unsigned lod = 0; lod < model.placements.size(); ++lod) {
 				const auto& placement = model.placements[lod];
 				if(placement.empty()) continue;

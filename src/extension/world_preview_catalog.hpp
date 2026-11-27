@@ -93,8 +93,9 @@ struct preview_label_path {
 	float max_line = 0.f, centre_share = .5f;
 };
 
-// sprawl: the houses and development buildings around a city (models only; no marker).
-enum class preview_site_type : unsigned { city = 2, port, fort, sprawl };
+// sprawl: the houses and development buildings around a city; flag: the owner's flagpole at the city, with the
+// owner's catalog country id in `level` (both models only; no marker).
+enum class preview_site_type : unsigned { city = 2, port, fort, sprawl, flag };
 struct preview_site {
 	glm::vec2 position;
 	unsigned original_id;
@@ -113,6 +114,8 @@ struct preview_model {
 	std::filesystem::path path, asset_path;
 	float scale;
 	bool cutout = false;
+	std::filesystem::path pose_animation; // a skinned map item is drawn posed at one frame of this clip
+	unsigned pose_frame = 0;
 };
 
 struct preview_ground_object {
@@ -220,6 +223,7 @@ struct preview_catalog {
 	std::vector<size_t> owner_text_offsets{0};
 	std::vector<uint8_t> lakes{0}, paintable_land{0};
 	std::vector<uint16_t> areas; // EU4 area (state) index per compact province, 0 for none
+	unsigned flag_model = UINT_MAX; // the flag map item's model, drawn with the owner's flag
 	std::vector<uint32_t> political_colors, occupation_colors;
 	unsigned occupations = 0, unresolved_controllers = 0;
 	std::vector<std::wstring> names{L""};

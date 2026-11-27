@@ -266,5 +266,19 @@ inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercat
 		site.rotation = site.type == preview_site_type::port ? rot.port : rot.city;
 	}
 	add_preview_city_sprawl(sdk, cultures, model_for, catalog);
+	// EU4 stands its animated `flag` map item (gfx/models/Mapitems/flag.mesh) at each owned province's city; the
+	// cloth's second UV set samples the owner's flag (pdxmesh.shader PdxMeshTextureAtlas).
+	if(const auto flag = model_for("flag"); flag != UINT_MAX) {
+		catalog.flag_model = flag;
+		// The binding's idle animation (interface/assets/mapitems.gfx: type flag_idle) is flag_idle.anim beside the mesh
+		// (gfx/models/Mapitems/mapitemes_animation.asset). The flag is posed at the clip's first frame.
+		auto& model = catalog.models[flag];
+		model.pose_animation = files.resolve(model.asset_path.parent_path() / "flag_idle.anim");
+		std::vector<preview_site> flags;
+		for(auto const& site : catalog.sites)
+			if(site.type == preview_site_type::city && site.original_id < sdk.owner.size() && sdk.owner[site.original_id])
+				flags.push_back({site.position, site.original_id, preview_site_type::flag, unsigned(sdk.owner[site.original_id]), flag, 0.f});
+		catalog.sites.insert(catalog.sites.end(), flags.begin(), flags.end());
+	}
 }
 }

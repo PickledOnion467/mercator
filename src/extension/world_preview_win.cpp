@@ -69,6 +69,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_label_paths.hpp"
 #include "world_preview_label_paths_tests.hpp"
 #include "eu4_preview_pdx.hpp"
+#include "eu4_preview_rig.hpp"
 #include "world_preview_camera.hpp"
 #include "world_preview_relief.hpp"
 #include "world_preview_border_style.hpp"
@@ -89,7 +90,6 @@ constexpr auto background = rgb(27, 34, 42);
 #ifdef MERCATOR_EU4_PREVIEW
 #include "eu4_preview_import.hpp"
 #include <glm/gtc/quaternion.hpp>
-#include "eu4_preview_rig.hpp"
 #include "world_preview_parity_capture.hpp"
 #include "world_preview_water_capture.hpp"
 #endif
@@ -965,6 +965,57 @@ struct preview {
 		}
 		glDeleteTextures(1, &texture);
 	}
+	// Owner flags for the flag map item: every owning country's flag (gfx/flags TGA) reduced to a 64-pixel cell of
+	// one atlas. Each cell's UVs are inset half a texel so bilinear sampling does not bleed into neighbours.
+	void build_flag_atlas() {
+		constexpr int cell = 64;
+		auto const& catalog = data.catalog;
+		std::vector<unsigned> owners;
+		for(unsigned id = 1; id < catalog.countries.size(); ++id)
+			if(catalog.countries[id].owned && !catalog.countries[id].flag.empty()) owners.push_back(id);
+		if(owners.empty()) return;
+		const int columns = int(std::ceil(std::sqrt(double(owners.size()))));
+		const int size = columns * cell;
+		std::vector<unsigned char> pixels(size_t(size) * size * 4, 0);
+		std::vector<glm::vec4> cells(catalog.countries.size());
+		for(size_t n = 0; n < owners.size(); ++n) {
+			const auto path = catalog.asset(catalog.countries[owners[n]].flag);
+			std::ifstream input(path, std::ios::binary);
+			const std::string bytes{std::istreambuf_iterator<char>(input), {}};
+			if(bytes.empty()) continue;
+			int w = 0, h = 0, channels = 0;
+			std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> source(stbi_load_from_memory(
+				reinterpret_cast<stbi_uc const*>(bytes.data()), int(bytes.size()), &w, &h, &channels, 4), stbi_image_free);
+			if(!source || w <= 0 || h <= 0) continue;
+			const int cx = int(n % size_t(columns)) * cell, cy = int(n / size_t(columns)) * cell;
+			for(int y = 0; y < cell; ++y)
+				for(int x = 0; x < cell; ++x) {
+					// Box filter over the source pixels this cell pixel covers.
+					const int x0 = x * w / cell, x1 = std::max(x0 + 1, (x + 1) * w / cell);
+					const int y0 = y * h / cell, y1 = std::max(y0 + 1, (y + 1) * h / cell);
+					std::array<unsigned, 4> sum{};
+					for(int sy = y0; sy < y1; ++sy)
+						for(int sx = x0; sx < x1; ++sx)
+							for(int c = 0; c < 4; ++c) sum[c] += source.get()[(size_t(sy) * w + sx) * 4 + c];
+					const unsigned count = unsigned((x1 - x0) * (y1 - y0));
+					for(int c = 0; c < 4; ++c)
+						pixels[(size_t(cy + y) * size + cx + x) * 4 + c] = static_cast<unsigned char>(sum[c] / count);
+				}
+			const float texel = 1.f / float(size);
+			cells[owners[n]] = {float(cx) / float(size) + .5f * texel, float(cy) / float(size) + .5f * texel,
+				float(cell - 1) / float(size), 1.f};
+		}
+		GLuint atlas = 0;
+		glGenTextures(1, &atlas);
+		glBindTexture(GL_TEXTURE_2D, atlas);
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		models.set_flags(atlas, std::move(cells));
+	}
 	void load_border_material() {
 		// EU4's country border: border5 (two tinted bands with black edges and a clear centre), as in the live view.
 		constexpr std::array names{L"map/terrain/border5.dds", L"map/terrain/border5data.dds"};
@@ -1146,6 +1197,7 @@ struct preview {
 				return load_preview_dds(path, font_width, font_height);
 			});
 			models.initialize(data.catalog.models.size(), lighting);
+			if(data.catalog.flag_model != UINT_MAX) build_flag_atlas();
 			ground_textures[0] = load_world_normals(data.catalog.asset(L"map/world_normal.bmp"));
 			if(!refraction.source_shading || study_water)
 				wave_normal = load_world_normals(data.catalog.asset(L"map/terrain/waternormal.bmp"), true);
@@ -1774,7 +1826,7 @@ struct preview {
 		};
 		if(sites && state.map_state.zoom >= 6.f) {
 			for(auto const& site : data.catalog.sites) {
-				if(site.type == preview_site_type::sprawl) continue;
+				if(site.type == preview_site_type::sprawl || site.type == preview_site_type::flag) continue;
 				if(show_models && state.map_state.zoom >= preview_meshes::minimum_zoom && models.ready(site.model)) continue;
 				add(site.position, float(site.type), site.type == preview_site_type::fort ? -controls.scale(10) : 0);
 			}

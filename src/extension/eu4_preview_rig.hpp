@@ -1,4 +1,5 @@
 #pragma once
+#include <glm/gtc/quaternion.hpp>
 
 namespace extension {
 namespace {
@@ -71,6 +72,72 @@ inline pdx_motion read_pdx_motion(std::string_view input) {
 		if(motion.data[i].size() != motion.bytes_per_frame[i] * motion.frames)
 			throw std::runtime_error("Invalid PDX animation sample array length");
 	return motion;
+}
+
+// Poses a skinned mesh on the CPU at one frame of an animation clip, for map items drawn as static meshes (the flag).
+// Bones without a track keep their bind pose; vertices without weights stay where they are.
+inline void pose_pdx_parts(std::vector<pdx_part>& parts, std::string_view model, std::string_view animation, unsigned frame) {
+	struct bone { std::string_view name, bind; uint32_t index = UINT32_MAX, parent = UINT32_MAX; };
+	std::vector<bone> bones;
+	std::string_view shape;
+	pdx_binary(model).read([&](auto const& path) {
+		if(path.size() != 4 || path[0] != "object" || path[2] != "skeleton") return;
+		if(shape.empty()) shape = path[1];
+		if(path[1] == shape) bones.push_back({path[3], {}});
+	}, [&](auto const& path, std::string_view key, pdx_property value) {
+		if(path.size() == 4 && path[0] == "object" && path[1] == shape && path[2] == "skeleton") {
+			auto& current = bones.back();
+			if(key == "ix" && value.type == 'i') current.index = pdx_binary::word(value.bytes, 0);
+			if(key == "pa" && value.type == 'i') current.parent = pdx_binary::word(value.bytes, 0);
+			if(key == "tx" && value.type == 'f') current.bind = value.bytes;
+		}
+	});
+	if(bones.empty() || bones.size() > 1024) throw std::runtime_error("Invalid PDX rig");
+	std::sort(bones.begin(), bones.end(), [](auto const& a, auto const& b) { return a.index < b.index; });
+	const auto motion = read_pdx_motion(animation);
+	frame = std::min(frame, motion.frames - 1);
+	std::vector<glm::mat4> inverse_bind(bones.size(), glm::mat4(1.f)), pose(bones.size(), glm::mat4(1.f));
+	constexpr auto none = UINT32_MAX;
+	for(size_t i = 0; i < bones.size(); ++i) {
+		const auto& current = bones[i];
+		if(current.index != i || current.bind.size() != 48 || (current.parent != none && current.parent >= i))
+			throw std::runtime_error("Invalid PDX bind hierarchy");
+		for(unsigned col = 0; col < 4; ++col) for(unsigned row = 0; row < 3; ++row)
+			inverse_bind[i][col][row] = pdx_number(current.bind, col * 3 + row);
+		const auto track = std::find_if(motion.tracks.begin(), motion.tracks.end(), [&](auto const& t) { return t.name == current.name; });
+		glm::mat4 local;
+		if(track != motion.tracks.end()) local = motion.sample(*track, frame);
+		else {
+			const auto rest = glm::inverse(inverse_bind[i]);
+			local = current.parent == none ? rest : inverse_bind[current.parent] * rest;
+		}
+		pose[i] = current.parent == none ? local : pose[current.parent] * local;
+	}
+	std::vector<glm::mat4> skin(bones.size());
+	for(size_t i = 0; i < bones.size(); ++i) skin[i] = pose[i] * inverse_bind[i];
+	for(auto& part : parts) {
+		if(part.skin_bones.size() != part.vertices.size()) continue;
+		for(size_t v = 0; v < part.vertices.size(); ++v) {
+			glm::mat4 blend(0.f);
+			float total = 0.f;
+			for(int k = 0; k < 4; ++k) {
+				const auto b = part.skin_bones[v][k];
+				const float w = part.skin_weights[v][k];
+				if(b >= skin.size() || w <= 0.f) continue;
+				blend += w * skin[b];
+				total += w;
+			}
+			if(total <= 0.f) continue;
+			blend /= total;
+			auto& vertex = part.vertices[v];
+			vertex.position = glm::vec3(blend * glm::vec4(vertex.position, 1.f));
+			const glm::mat3 linear(blend);
+			const auto normal = linear * vertex.normal;
+			if(glm::dot(normal, normal) > 1e-12f) vertex.normal = glm::normalize(normal);
+			const auto tangent = linear * glm::vec3(vertex.tangent);
+			if(glm::dot(tangent, tangent) > 1e-12f) vertex.tangent = glm::vec4(glm::normalize(tangent), vertex.tangent.w);
+		}
+	}
 }
 
 inline void validate_pdx_rig(std::string_view model, std::string_view animation, std::string_view attachment) {

@@ -9,6 +9,9 @@ struct pdx_part {
 	std::string diffuse, normal, specular;
 	unsigned lod = 0;
 	bool has_tint_uv = false;
+	// Skinned meshes: up to four bone indices (UINT32_MAX for none) and weights per vertex.
+	std::vector<glm::uvec4> skin_bones;
+	std::vector<glm::vec4> skin_weights;
 };
 struct pdx_property { char type = 0; std::string_view bytes; };
 
@@ -90,7 +93,8 @@ inline std::string read_pdx_asset(std::filesystem::path const& path, uintmax_t m
 inline std::vector<pdx_part> read_pdx_static_mesh(std::string_view asset, bool finest_only = false) {
 	struct attributes {
 		std::string_view positions, normals, uv, tint_uv, tangents, triangles, diffuse, normal, specular, shader;
-		unsigned lod = 0;
+		std::string_view skin_ix, skin_w;
+		unsigned lod = 0, influences = 0;
 	};
 	std::vector<attributes> forms;
 	unsigned lod = 0;
@@ -117,6 +121,11 @@ inline std::vector<pdx_part> read_pdx_static_mesh(std::string_view asset, bool f
 			if(key == "ta") form.tangents = value.bytes;
 		}
 		if(path.size() == 3 && value.type == 'i' && key == "tri") form.triangles = value.bytes;
+		if(path.size() == 4 && path[3] == "skin") {
+			if(key == "bones" && value.type == 'i') form.influences = pdx_binary::word(value.bytes, 0);
+			if(key == "ix" && value.type == 'i') form.skin_ix = value.bytes;
+			if(key == "w" && value.type == 'f') form.skin_w = value.bytes;
+		}
 		if(path.size() == 4 && path[3] == "material" && value.type == 's') {
 			if(key == "diff") form.diffuse = value.bytes;
 			if(key == "n") form.normal = value.bytes;
@@ -158,6 +167,17 @@ inline std::vector<pdx_part> read_pdx_static_mesh(std::string_view asset, bool f
 			if(!std::isfinite(glm::dot(tint_uv, tint_uv)) || !std::isfinite(glm::dot(tangent, tangent)))
 				throw std::runtime_error("Nonfinite PDX material input");
 			part.vertices.push_back({point, normal, uv, tint_uv, tangent});
+		}
+		// `bones` is the most influences any vertex uses; the index and weight arrays keep four slots per vertex.
+		const size_t influences = 4;
+		if(form.influences && form.influences <= 4 && form.skin_ix.size() == count * influences * 4 && form.skin_w.size() == count * influences * 4) {
+			part.skin_bones.assign(count, glm::uvec4(UINT32_MAX));
+			part.skin_weights.assign(count, glm::vec4(0.f));
+			for(size_t i = 0; i < count; ++i)
+				for(size_t k = 0; k < influences; ++k) {
+					part.skin_bones[i][int(k)] = pdx_binary::word(form.skin_ix, (i * influences + k) * 4);
+					part.skin_weights[i][int(k)] = pdx_binary::real(form.skin_w, (i * influences + k) * 4);
+				}
 		}
 		part.triangles.reserve(form.triangles.size() / 4);
 		for(size_t j = 0; j < form.triangles.size(); j += 4) {

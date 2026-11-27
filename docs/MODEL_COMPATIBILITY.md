@@ -37,6 +37,22 @@ Open:
 - the shrink and draw distances (`CITY_SPRAWL_SHRINK_DISTANCE` 150, `CITY_SPRAWL_DRAW_DISTANCE` 200);
 - updates when development changes during play.
 
+## Province flags (2026-11-27)
+
+EU4 stands its `flag` map item at every owned province's city. The item is `gfx/models/Mapitems/flag.mesh`, scale 0.35, skinned to five bones and driven by `flag_idle.anim`. Its material uses `PdxMeshTextureAtlas`: the second UV set samples the owner's flag from an atlas, and the colour is `lerp(diffuse, flag × diffuse, diffuse.a)`.
+
+Mercator adds a `flag` site at each owned city, carrying the owner's catalog id. At load, every owning country's flag (`gfx/flags` TGA) is box-filtered into a 64-pixel cell of one atlas, with each cell's UVs inset half a texel. The mesh shader applies the same blend.
+
+The flag is drawn as a static mesh, CPU-skinned at the idle clip's first frame. The mesh reader now keeps skin indices and weights. The skin arrays hold four slots per vertex even when the `bones` field says fewer: the flag declares 3.
+
+In the live Aragon view, the flags' size and position match EU4's. EU4's poles lean outward away from the screen centre; that is its camera's perspective, not the model.
+
+Open:
+- the waving animation, which needs GPU skinning or per-frame poses;
+- the flag's ground shadow;
+- the capital crown above the flag;
+- occupation (EU4 may fly the controller's flag).
+
 ## Ground decorations
 
 The adapter reads the `ambient_object` filename declared in `map/default.map`. It indexes named `.asset` entries from `gfx/entities` and `.gfx` mesh bindings from `interface/assets` in resolved layer order. The last visible named definition wins, and short clone chains are followed. A stock placement file is suppressed if the province raster comes from a different layer. An independently supplied placement file can decorate the underlying map.
