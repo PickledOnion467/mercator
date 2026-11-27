@@ -17,9 +17,14 @@ def strip(t): return re.sub(r'#[^\n]*','',t)
 B={}
 for f in os.listdir(E+'/common/buildings'): B.update(blocks(strip(open(E+'/common/buildings/'+f,encoding='latin-1').read())))
 def bmod(name,key):
-    b=B.get(name,''); m=re.search(r'modifier\s*=\s*\{([^}]*)\}',b)
-    if not m: return 0.0
-    v=re.search(key+r'\s*=\s*([\d.\-]+)',m.group(1)); return float(v.group(1)) if v else 0.0
+    b=B.get(name,''); total=0.0
+    m=re.search(r'modifier\s*=\s*\{([^}]*)\}',b)
+    if m:
+        v=re.search(key+r'\s*=\s*([\d.\-]+)',m.group(1))
+        if v: total+=float(v.group(1))
+    # Manufactories (a `manufactory = { goods }` list) also carry the shared `manufactory` building's modifier.
+    if name!='manufactory' and re.search(r'manufactory\s*=\s*\{',b): total+=bmod('manufactory',key)
+    return total
 def load(save):
     t,P=e.provinces(save)
     cs=t.index('\ncountries={'); ce=t.index('\n}\n',cs); sec=t[cs:ce]; C={}

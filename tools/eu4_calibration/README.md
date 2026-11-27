@@ -2,6 +2,7 @@
 
 - `modifiers.py`: a minimal Clausewitz parser and a per-country modifier sum. It covers national and idea groups, policies, government reforms, estate privileges, country event and static modifiers, the age ability, stability, hired advisors and `base_values`.
 - `tax.py`: the tax model, and `survey(save)` to measure it against every country's ledger.
+- `production.py`: the production model, goods prices from the save's `change_price` section, and `survey(save)`.
 
 Python helpers for working out EU4's income, manpower and force-limit formulas against real EU4 saves, before porting the rules to Mercator.
 
@@ -43,3 +44,19 @@ Monthly tax = (Σ over controlled owned provinces of base_tax × (1 + local_tax_
   - religion and church aspects, the papacy, the HRE;
   - native and tribal income (natives are still about −40%);
   - colonial nations (Cxx) and custom nations (Zxx).
+
+## Production model, round 1 (1577 save, 124 countries with at least 1 ducat of production)
+
+Monthly production = Σ over controlled owned provinces of goods produced × price × (1 + production_efficiency + local_production_efficiency) × (1 − local_autonomy) / 12.
+
+- Goods produced = base_production × 0.2 × (1 + local trade_goods_size_modifier + global_trade_goods_size_modifier) + flat trade_goods_size.
+- **Manufactories inherit the shared `manufactory` building's `trade_goods_size = 1.0`.** They are buildings with a `manufactory = { goods }` list (textile, weapons, wharf and others).
+- **Prices:** the save's `change_price` `current_price` already includes its change entries (cloth: 3.0 base, 3.6 with +20%).
+- Technology modifiers are now summed per level from `common/technologies/{adm,dip,mil}.txt` (France and Italy at adm 14: +8% production efficiency).
+- **Result:** median |error| 27.5%. Real production is a median of 1.37× the model (10th to 90th percentile 1.1 to 1.6×; France 1.33×, Italy 1.58×, Britain 1.52×, Poland 1.85×).
+- The spread points to missing country-level production efficiency or goods-size sources:
+  - estates and burghers effects (influence and land), triggered modifiers;
+  - ruler personalities, government rank, prosperity, trade-company and state edicts;
+  - the production leader bonus.
+
+  `production_leader_tag` lists each good's leading producer.

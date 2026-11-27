@@ -60,6 +60,11 @@ class Definitions:
         self.ages = folder('common/ages')
         self.ranks = folder('common/government_ranks')
         self.advisor_types = folder('common/advisortypes')
+        # Technology levels in file order (level 0 is the first `technology` block).
+        self.tech = {}
+        for kind in ('adm', 'dip', 'mil'):
+            items = parse(strip(open(os.path.join(E, 'common/technologies', kind + '.txt'), encoding='latin-1').read()))
+            self.tech[kind] = [v for k, v in items if k == 'technology']
         self.abilities = {}
         for age, items in self.ages.items():
             for k, v in items:
@@ -119,6 +124,13 @@ def country_modifiers(d, country, advisors=None):
         key = 'positive_stability' if st > 0 else 'negative_stability'
         add('static:stability x%g' % st, collections.Counter({k: v * abs(st) for k, v in modifiers_of(d.static.get('stability', [])).items()}))
         add('static:' + key + ' x%g' % abs(st), collections.Counter({k: v * abs(st) for k, v in modifiers_of(d.static.get(key, [])).items()}))
+    for t in get('technology'):
+        levels = dict((k, v) for k, v in t if k)
+        for kind in ('adm', 'dip', 'mil'):
+            n = int(float(levels.get(kind + '_tech', 0)))
+            mods = collections.Counter()
+            for level in d.tech[kind][:n + 1]: mods.update(modifiers_of(level))
+            add('tech:%s %d' % (kind, n), mods)
     if advisors is not None:
         for a in get('advisor'):
             aid = dict((k, v) for k, v in a if k).get('id')
