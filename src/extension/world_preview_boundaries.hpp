@@ -338,9 +338,9 @@ public:
 			{
 				// Sea coasts: EU4's line lies on its heightmap coast, about 0.45 texels inside the province map's edge
 				// (registered live Denmark view). Lakes keep their line 0.4 texels out on the water.
-				// The province-map coast's outline sits 0.15 texels out on the water, as EU4's does (registered live view);
+				// The province-map coast's outline sits 0.05 texels out on the water, hugging it, as EU4's does (registered live view);
 				// a traced heightmap coast and lake shores sit 0.45 and 0.4 out.
-				const auto offset_of = [&](unsigned shore_kind) { return shore_kind == coast ? (traced_coast ? .45f : .15f) : .4f; };
+				const auto offset_of = [&](unsigned shore_kind) { return shore_kind == coast ? (traced_coast ? .45f : .05f) : .4f; };
 				const auto key = [](point p) { return (uint32_t(p.x) << 16) | p.y; };
 				const auto province_at = [&](glm::vec2 m) {
 					const int x = (int(std::floor(m.x)) % int(width) + int(width)) % int(width);
@@ -377,7 +377,9 @@ public:
 						points[key(edge.b)] = glm::vec2(edge.b.x, edge.b.y) / vector_units;
 					}
 					// 1. The coast itself, smoothed in map texels (within 0.35 texels of the traced edge).
-					smooth(points, chain, 24, .35f);
+					// Sea coasts are smoothed lightly so the line hugs bays and prongs; lakes as before.
+					if(shore_kind == coast) smooth(points, chain, 10, .2f);
+					else smooth(points, chain, 24, .35f);
 					// 2. Each point's normal from its smoothed neighbours, turned toward the water.
 					std::unordered_map<uint32_t, glm::vec2> moved_points;
 					for(auto const& [at, p] : points) {

@@ -276,8 +276,9 @@ stopping short of its coast, not a different coastline. The heightmap coast is t
 in `world_preview_win.cpp`, kept for study).
 
 Sea coasts are now drawn like this:
-- **Shape:** the province map's coast, with the outline traced from it as before. The outline is smoothed and
-  sits 0.15 texels out on the water.
+- **Shape:** the province map's coast, with the outline traced from it as before. Sea-coast chains are smoothed
+  lightly, 10 rounds with points staying within 0.2 texels, so the outline follows bays and prongs. It sits 0.05
+  texels out on the water.
 - **Colour:** in the map shader the land colour fades in between 0.19 and 0.45 texels inside the coast
   (`shore_inset` 0.32 ± 0.13, at least the antialiasing width). Open water shows inside the outline, as in EU4.
 - **Override:** `MERCATOR_SHORE_INSET` sets the inset for calibration.
