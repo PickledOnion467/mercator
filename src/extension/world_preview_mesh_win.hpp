@@ -8,6 +8,8 @@ struct preview_mesh_scene {
 	bool sites, ground_objects, foliage, all_foliage, finest_foliage;
 	GLuint tint, geographic, seasonal;
 	float season_column, season_mix, winter_snow;
+	int flag_pass = 0;                        // 0: everything; 1: all but flags and crowns; 2: only flags and crowns
+	float time = 0.f;                         // seconds, for animated map items
 };
 
 class preview_meshes {
@@ -24,6 +26,10 @@ class preview_meshes {
 	struct draw_model {
 		std::array<std::vector<draw_part>, preview_foliage_lod_count> parts;
 		std::array<std::vector<model_instance>, preview_foliage_lod_count> placements;
+		// Animated map items: the mesh posed at evenly sampled frames of its clip, and the instances showing each frame.
+		std::vector<std::vector<draw_part>> frames;
+		std::vector<std::vector<model_instance>> frame_placements;
+		float fps = 0.f;
 		std::string error;
 		bool requested = false, valid = false;
 
@@ -50,10 +56,20 @@ class preview_meshes {
 		const auto input = read_pdx_asset(info.path);
 		if(input.empty()) throw std::runtime_error("Unreadable installed mesh");
 		auto parts = read_pdx_static_mesh(input);
+		if(info.lift != 0.f) for(auto& part : parts) for(auto& vertex : part.vertices) vertex.position.y += info.lift;
+		std::vector<std::vector<pdx_part>> poses;
 		if(!info.pose_animation.empty()) {
 			const auto clip = read_pdx_asset(info.pose_animation);
 			if(clip.empty()) throw std::runtime_error("Unreadable map item animation");
-			pose_pdx_parts(parts, input, clip, info.pose_frame);
+			const auto motion = read_pdx_motion(clip);
+			const unsigned count = std::min(motion.frames, 48u);
+			for(unsigned k = 0; k < count; ++k) {
+				auto posed = parts;
+				pose_pdx_parts(posed, input, clip, k * motion.frames / count);
+				poses.push_back(std::move(posed));
+			}
+			model.fps = motion.fps * float(count) / float(motion.frames);
+			parts = poses.front();
 		}
 		if(info.cutout) for(auto& part : parts) {
 			if(part.has_tint_uv) continue;
@@ -62,7 +78,8 @@ class preview_meshes {
 			});
 			if(sibling != parts.end()) for(auto& vertex : part.vertices) vertex.tint_uv = sibling->vertices.front().tint_uv;
 		}
-		for(auto const& source : parts) {
+		const auto create_parts = [&](std::vector<pdx_part> const& sources, std::vector<draw_part>* target) {
+		for(auto const& source : sources) {
 			const unsigned lod = info.cutout ? source.lod : 0;
 			if(lod >= model.parts.size()) continue;
 			const auto material_texture = [&](std::string_view reference) -> GLuint {
@@ -76,7 +93,7 @@ class preview_meshes {
 				textures.emplace_back(path, texture);
 				return texture;
 			};
-			auto& part = model.parts[lod].emplace_back();
+			auto& part = (target ? *target : model.parts[lod]).emplace_back();
 			part.texture = material_texture(source.diffuse);
 			if(!part.texture) throw std::runtime_error("Unresolved PDX diffuse texture: " + source.diffuse);
 			part.normal = material_texture(source.normal);
@@ -104,6 +121,11 @@ class preview_meshes {
 			glBufferData(GL_ELEMENT_ARRAY_BUFFER, source.triangles.size() * sizeof(uint32_t), source.triangles.data(), GL_STATIC_DRAW);
 			part.index_count = GLsizei(source.triangles.size());
 		}
+		};
+		create_parts(parts, nullptr);
+		model.frames.resize(poses.size());
+		for(size_t k = 0; k < poses.size(); ++k) create_parts(poses[k], &model.frames[k]);
+		model.frame_placements.resize(model.frames.size());
 		if(std::ranges::all_of(model.parts, [](auto const& level) { return level.empty(); }))
 			throw std::runtime_error("No preview-compatible mesh levels");
 	}
@@ -148,7 +170,11 @@ layout(location=7) in vec4 foliage_site;
 uniform vec2 viewport;
 uniform vec2 map_size;
 uniform int alpha_cutout;
+uniform bool shadow_pass;
+uniform vec2 shadow_offset; // ground offset per unit of height (east, south)
+uniform vec2 shadow_jitter; // model units, for the soft shadow's samples
 out vec2 uv_out;
+out float model_x;
 out vec2 tint_out;
 out vec3 normal_out;
 out vec4 tangent_out;
@@ -163,6 +189,12 @@ void main() {
 	float variation = tint_uv.x + placement.w / 6.2831853;
 	float height = position.y;
 	if(alpha_cutout != 0) height = position.y * mix(.75, 1.25, fract(variation)) + dot(plane, foliage_site.zw);
+	// Ground shadow: each point is projected along the sun direction onto the ground just under the model.
+	model_x = position.x;
+	if(shadow_pass) {
+		plane += height * shadow_offset + shadow_jitter;
+		height = .02;
+	}
 	vec3 world = vec3(placement.xy + placement.z * plane, elevation + placement.z * height);
 	geography_uv = foliage_site.xy + plane / map_size;
 	if(camera_perspective) {
@@ -199,6 +231,9 @@ uniform bool use_specular_map;
 uniform bool use_foliage_tint;
 uniform bool use_flag_atlas;
 uniform sampler2D flag_atlas;
+uniform bool shadow_pass;
+uniform float shadow_alpha;
+in float model_x;
 in vec2 flag_uv;
 in vec2 uv_out;
 in vec2 tint_out;
@@ -208,6 +243,14 @@ in vec3 light_view;
 in vec2 geography_uv;
 out vec4 frag_color;
 void main() {
+	// EU4 multiplies shadowed ground by 0.3 (border.shader's 0.7 shadow weight; the flag shadows in a live view of
+	// Aragon fell to about 0.25-0.3 of the land's luma). Its soft shadow map loses the thin pole, so only the cloth
+	// (beyond the pole's 0.35-unit radius) casts one here.
+	if(shadow_pass) {
+		if(model_x < .4) discard;
+		frag_color = vec4(0.0, 0.0, 0.0, shadow_alpha);
+		return;
+	}
 	bool foliage = alpha_cutout != 0;
 	float mip_bias = foliage ? -1.0 : 0.0;
 	vec4 texture_color = texture(diffuse, uv_out, mip_bias);
@@ -268,7 +311,10 @@ void main() {
 		// Keep map material slots live for subsequent renderer diagnostics and passes.
 		glActiveTexture(GL_TEXTURE0 + material_unit);
 		const float scale_factor = view.perspective ? 1.f : view.pixels_per_texel;
-		for(auto& model : meshes) for(auto& level : model.placements) level.clear();
+		for(auto& model : meshes) {
+			for(auto& level : model.placements) level.clear();
+			for(auto& frame : model.frame_placements) frame.clear();
+		}
 		const auto ensure = [&](unsigned index) -> draw_model& {
 			auto& model = meshes[index];
 			if(!model.requested) {
@@ -284,6 +330,8 @@ void main() {
 		};
 		if(scene.sites) for(auto const& site : catalog.sites) {
 			if(site.model >= meshes.size()) continue;
+			const bool flag_item = site.type == preview_site_type::flag || site.type == preview_site_type::crown;
+			if((scene.flag_pass == 1 && flag_item) || (scene.flag_pass == 2 && !flag_item)) continue;
 			glm::vec4 cell{};
 			if(site.type == preview_site_type::flag) {
 				if(!flag_atlas || site.level >= flag_cells.size() || flag_cells[site.level].w == 0.f) continue;
@@ -295,9 +343,16 @@ void main() {
 			if(!point) continue;
 			const auto scale = catalog.models[site.model].scale * scale_factor;
 			auto& model = ensure(site.model);
-			if(model.valid) model.placements[0].push_back({{point->x, point->y, scale, site.rotation}, point->z, cell});
+			if(!model.valid) continue;
+			const model_instance instance{{point->x, point->y, scale, site.rotation}, point->z, cell};
+			if(!model.frames.empty()) {
+				// Each flag waves through the idle clip from its own phase.
+				const float phase = float((site.original_id * 2654435761u) >> 8 & 0xffffu) / 65536.f;
+				const auto frame = unsigned(std::floor(scene.time * model.fps + phase * float(model.frames.size()))) % model.frames.size();
+				model.frame_placements[frame].push_back(instance);
+			} else model.placements[0].push_back(instance);
 		}
-		if(scene.ground_objects) for(auto const& item : catalog.ground_objects) {
+		if(scene.ground_objects && scene.flag_pass != 2) for(auto const& item : catalog.ground_objects) {
 			const auto point = place(item.position, 120);
 			if(!point) continue;
 			auto& model = ensure(item.model);
@@ -307,7 +362,7 @@ void main() {
 			model.placements[0].push_back({{point->x, point->y, scale, item.yaw}, point->z + lift});
 			++last_ground_objects;
 		}
-		if(scene.foliage) {
+		if(scene.foliage && scene.flag_pass != 2) {
 			const auto low = scene.center + scene.bounds[0] / view.size;
 			const auto high = scene.center + scene.bounds[1] / view.size;
 			last_foliage.candidates = catalog.foliage_tiles.visit(catalog.foliage, low, high, [&](auto const& tree) {
@@ -349,6 +404,12 @@ void main() {
 		glUniform1f(glGetUniformLocation(program, "season_mix"), scene.season_mix);
 		glUniform1f(glGetUniformLocation(program, "winter_snow"), scene.winter_snow);
 		glUniform2fv(glGetUniformLocation(program, "map_size"), 1, &view.size.x);
+		// EU4's flag shadows fall north-north-west: in the live Aragon view the cloth's shadow lay about 0.37 of its
+		// height west and 0.82 north of it (allowing for the camera's foreshortening), steeper and further north than the
+		// lighting sun. This is the shadow camera's direction, measured, not derived.
+		glUniform2f(glGetUniformLocation(program, "shadow_offset"), -.37f, -.82f);
+		const auto shadow_loc = glGetUniformLocation(program, "shadow_pass");
+		glUniform1i(shadow_loc, 0);
 		glActiveTexture(GL_TEXTURE0 + material_unit + 3);
 		glBindTexture(GL_TEXTURE_2D, scene.tint);
 		glActiveTexture(GL_TEXTURE0 + material_unit + 4);
@@ -384,6 +445,51 @@ void main() {
 					if(foliage) last_foliage.triangles += uint64_t(part.index_count / 3) * placement.size();
 					++submissions;
 				}
+			}
+			if(!model.frames.empty()) {
+				// The shadow first (blended, no depth writes), then the model itself.
+				for(const bool shadow : {true, false}) {
+					glUniform1i(shadow_loc, shadow);
+					if(shadow) {
+						glEnable(GL_BLEND);
+						glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+						glDepthMask(GL_FALSE);
+						glDisable(GL_DEPTH_TEST); // lies on the ground; relief would otherwise hide it
+					}
+					// EU4's shadow is soft (its edge spreads over about 0.25 texels): four samples offset half a model unit,
+					// each 0.26 opaque, so where all overlap the ground falls to 0.3 (1 - 0.74^4).
+					constexpr std::array<glm::vec2, 4> jitter{{{.5f, 0.f}, {-.5f, 0.f}, {0.f, .5f}, {0.f, -.5f}}};
+					glUniform1f(glGetUniformLocation(program, "shadow_alpha"), .26f);
+					for(unsigned sample = 0; sample < (shadow ? 4u : 1u); ++sample) {
+					const auto offset = shadow ? jitter[sample] : glm::vec2(0.f);
+					glUniform2f(glGetUniformLocation(program, "shadow_jitter"), offset.x, offset.y);
+					for(size_t f = 0; f < model.frames.size(); ++f) {
+						const auto& placement = model.frame_placements[f];
+						if(placement.empty()) continue;
+						glBindBuffer(GL_ARRAY_BUFFER, instances);
+						glBufferData(GL_ARRAY_BUFFER, placement.size() * sizeof(model_instance), placement.data(), GL_STREAM_DRAW);
+						for(auto const& part : model.frames[f]) {
+							glBindVertexArray(part.vao);
+							glActiveTexture(GL_TEXTURE0 + material_unit + 1);
+							glBindTexture(GL_TEXTURE_2D, part.normal);
+							glActiveTexture(GL_TEXTURE0 + material_unit + 2);
+							glBindTexture(GL_TEXTURE_2D, part.specular);
+							glActiveTexture(GL_TEXTURE0 + material_unit);
+							glBindTexture(GL_TEXTURE_2D, part.texture);
+							glUniform1i(has_normal_loc, part.normal != 0);
+							glUniform1i(has_specular_loc, part.specular != 0);
+							glDrawElementsInstanced(GL_TRIANGLES, part.index_count, GL_UNSIGNED_INT, nullptr, GLsizei(placement.size()));
+							++submissions;
+						}
+					}
+					}
+					if(shadow) {
+						glDisable(GL_BLEND);
+						glDepthMask(GL_TRUE);
+						glEnable(GL_DEPTH_TEST);
+					}
+				}
+				glUniform1i(shadow_loc, 0);
 			}
 		}
 		glDisable(GL_DEPTH_TEST);

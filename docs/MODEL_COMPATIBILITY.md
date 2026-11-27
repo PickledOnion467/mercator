@@ -43,15 +43,18 @@ EU4 stands its `flag` map item at every owned province's city. The item is `gfx/
 
 Mercator adds a `flag` site at each owned city, carrying the owner's catalog id. At load, every owning country's flag (`gfx/flags` TGA) is box-filtered into a 64-pixel cell of one atlas, with each cell's UVs inset half a texel. The mesh shader applies the same blend.
 
-The flag is drawn as a static mesh, CPU-skinned at the idle clip's first frame. The mesh reader now keeps skin indices and weights. The skin arrays hold four slots per vertex even when the `bones` field says fewer: the flag declares 3.
+The flag waves through `flag_idle`. At load the skinned mesh is posed on the CPU at up to 48 evenly sampled frames, and each flag plays them from its own phase. The mesh reader keeps skin indices and weights; the skin arrays hold four slots per vertex even when the `bones` field says fewer (the flag declares 3). `MERCATOR_COAST_TIME_MS` sets the clock for the coast-study frames.
 
-In the live Aragon view, the flags' size and position match EU4's. EU4's poles lean outward away from the screen centre; that is its camera's perspective, not the model.
+Flags are drawn a quarter larger than the binding's 0.35. You judged them short against EU4; EU4's own on-map scale has not been measured at more than one zoom. Flags and crowns are drawn in a second model pass after the province and country names, so they stand over the names as in EU4.
+
+**Shadow.** In the live Aragon view each flag cast a soft shadow of its cloth. The shadow lay north-north-west: about 0.37 × the cloth's height to the west and 0.82 × to the north, allowing for the camera's foreshortening. Its core fell to 0.25–0.3 of the land's luma, matching the 0.7 shadow weight in `border.shader`. Mercator projects the cloth along that measured offset onto the ground under the flag, without depth testing so that relief cannot hide it. The thin pole is left out, as EU4's soft shadow loses it. Four samples offset half a model unit, each 0.26 opaque, soften the edge. The direction is measured, not derived from EU4's shadow camera.
+
+**Crown.** Each capital's flag carries the `capital_indicator` crown (`gfx/models/Mapitems/capital_indicator.mesh`, scale 1.5), lifted to the top of the pole (18.57 flag units).
 
 Open:
-- the waving animation, which needs GPU skinning or per-frame poses;
-- the flag's ground shadow;
-- the capital crown above the flag;
-- occupation (EU4 may fly the controller's flag).
+- EU4's real shadow filter and direction at other camera angles;
+- occupation (EU4 may fly the controller's flag);
+- the flag's on-map scale at other zooms.
 
 ## Ground decorations
 

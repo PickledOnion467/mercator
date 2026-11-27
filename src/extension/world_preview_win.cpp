@@ -1712,11 +1712,14 @@ struct preview {
 		const bool all_foliage = terrain_mix >= .5f;
 		const bool foliage = show_models && show_vegetation && !diagnostic_mode() &&
 			(light_terrain || all_foliage) && !data.catalog.foliage.empty();
-		if(buildings || ground_objects || foliage) {
+		// Province flags and capital crowns are drawn in a second pass after the province names, which EU4 draws them over.
+		const auto draw_models = [&](int flag_pass) {
 			const auto object_bounds = pose.visible_bounds(displacement * relief.peak(), ground_objects ? 120.f : 80.f);
-			const preview_mesh_scene scene{object_bounds, camera.pos, buildings, ground_objects, foliage, all_foliage, finest_foliage,
+			preview_mesh_scene scene{object_bounds, camera.pos, buildings, ground_objects, foliage, all_foliage, finest_foliage,
 				use_tree_tint ? tree_tint : 0, use_tree_geography ? drawn_terrain_palette : 0, tree_season,
 				data.catalog.foliage_calendar.column(date), seasonal_mix, winter_amount};
+			scene.flag_pass = flag_pass;
+			scene.time = wave_time;
 			draw_calls += models.draw(data.catalog, [&](glm::vec2 uv, int margin) -> std::optional<glm::vec3> {
 				if(has_visibility && visibility.concealed(province_at(uv))) return std::nullopt;
 				const auto delta = map_displacement(uv, pose);
@@ -1735,7 +1738,8 @@ struct preview {
 				uint32_t texture_width = 0, texture_height = 0;
 				return load_preview_dds(path, texture_width, texture_height);
 			}, pose, scene);
-		}
+		};
+		if(buildings || ground_objects || foliage) draw_models(1);
 		glDisable(GL_DEPTH_TEST);
 		if(restore_scene) {
 			scene_restore.draw(pose, dock(), camera.pos.y, equator, seasons, season, restore_profiles && scene_profiles);
@@ -1772,6 +1776,10 @@ struct preview {
 				}, glm::ivec2(owners_raster.size_x, owners_raster.size_y), {camera.pos, camera.zoom, displacement, pose.pixels_per_texel,
 					width, height, controls.scale(14), 0, pose.perspective,
 					!pose.perspective || (pose.sine == 0.f && displacement == 0.f)}, province_opacity);
+		}
+		if(buildings) {
+			draw_models(2);
+			glDisable(GL_DEPTH_TEST);
 		}
 		if(has_visibility) {
 			glActiveTexture(GL_TEXTURE26);
@@ -1826,7 +1834,7 @@ struct preview {
 		};
 		if(sites && state.map_state.zoom >= 6.f) {
 			for(auto const& site : data.catalog.sites) {
-				if(site.type == preview_site_type::sprawl || site.type == preview_site_type::flag) continue;
+				if(site.type == preview_site_type::sprawl || site.type == preview_site_type::flag || site.type == preview_site_type::crown) continue;
 				if(show_models && state.map_state.zoom >= preview_meshes::minimum_zoom && models.ready(site.model)) continue;
 				add(site.position, float(site.type), site.type == preview_site_type::fort ? -controls.scale(10) : 0);
 			}

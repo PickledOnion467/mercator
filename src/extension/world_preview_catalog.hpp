@@ -94,8 +94,8 @@ struct preview_label_path {
 };
 
 // sprawl: the houses and development buildings around a city; flag: the owner's flagpole at the city, with the
-// owner's catalog country id in `level` (both models only; no marker).
-enum class preview_site_type : unsigned { city = 2, port, fort, sprawl, flag };
+// owner's catalog country id in `level`; crown: the capital indicator above a capital's flag (all models only; no marker).
+enum class preview_site_type : unsigned { city = 2, port, fort, sprawl, flag, crown };
 struct preview_site {
 	glm::vec2 position;
 	unsigned original_id;
@@ -114,8 +114,8 @@ struct preview_model {
 	std::filesystem::path path, asset_path;
 	float scale;
 	bool cutout = false;
-	std::filesystem::path pose_animation; // a skinned map item is drawn posed at one frame of this clip
-	unsigned pose_frame = 0;
+	std::filesystem::path pose_animation; // a skinned map item is posed through this clip (frames sampled at load)
+	float lift = 0.f;                     // model units added to every vertex height (the crown sits on the flagpole)
 };
 
 struct preview_ground_object {

@@ -176,6 +176,8 @@ void add_preview_city_sprawl(mercator::eu4::Scenario const& sdk, std::vector<std
 	catalog.sites.insert(catalog.sites.end(), sprawl.begin(), sprawl.end());
 }
 
+inline constexpr float preview_flag_enlargement = 1.25f;
+
 inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercator::eu4::Scenario const& sdk,
 		preview_model_definitions const& entities, preview_model_definitions const& bindings, preview_catalog& catalog,
 		std::span<const uint16_t> compact_to_source = {}, float map_height = 0.f) {
@@ -274,10 +276,29 @@ inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercat
 		// (gfx/models/Mapitems/mapitemes_animation.asset). The flag is posed at the clip's first frame.
 		auto& model = catalog.models[flag];
 		model.pose_animation = files.resolve(model.asset_path.parent_path() / "flag_idle.anim");
+		// The flags looked short against EU4's in the live game, so they are drawn a quarter larger than the binding's
+		// 0.35 (user-directed; EU4's own on-map flag scale has not been measured at more than one zoom).
+		model.scale *= preview_flag_enlargement;
 		std::vector<preview_site> flags;
 		for(auto const& site : catalog.sites)
 			if(site.type == preview_site_type::city && site.original_id < sdk.owner.size() && sdk.owner[site.original_id])
 				flags.push_back({site.position, site.original_id, preview_site_type::flag, unsigned(sdk.owner[site.original_id]), flag, 0.f});
+		// The capital indicator (a crown, interface/assets/mapitems.gfx: scale 1.5) sits on top of each capital's
+		// flagpole: the flag mesh's top is 18.57 units at the flag's scale.
+		if(const auto crown = model_for("capital_indicator"); crown != UINT_MAX) {
+			auto& crown_model = catalog.models[crown];
+			crown_model.lift = 18.57f * catalog.models[flag].scale / crown_model.scale;
+			std::vector<preview_site> crowns;
+			for(size_t country = 1; country < catalog.countries.size(); ++country) {
+				const auto capital = catalog.countries[country].capital;
+				if(!capital || capital >= compact_to_source.size()) continue;
+				const auto original = compact_to_source[capital];
+				for(auto const& site : flags)
+					if(site.original_id == original && site.level == country)
+						crowns.push_back({site.position, original, preview_site_type::crown, unsigned(country), crown, 0.f});
+			}
+			flags.insert(flags.end(), crowns.begin(), crowns.end());
+		}
 		catalog.sites.insert(catalog.sites.end(), flags.begin(), flags.end());
 	}
 }

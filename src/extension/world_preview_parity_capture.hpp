@@ -1181,7 +1181,10 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 		for(const float zoom : zooms) {
 			view.state.map_state.zoom = zoom;
 			view.pin_anchor({city.x / map.width, city.image_y(map.height) / map.height}, {view.width * .5f, view.height * .5f});
-			view.set_visual_time(std::chrono::milliseconds(800));
+			// MERCATOR_COAST_TIME_MS sets the animation clock (flags, water) for the frames.
+			long time_ms = 800;
+			if(wchar_t value[16]{}; GetEnvironmentVariableW(L"MERCATOR_COAST_TIME_MS", value, 16) > 0) time_ms = std::wcstol(value, nullptr, 10);
+			view.set_visual_time(std::chrono::milliseconds(time_ms));
 			timer.measure(view);
 			view.capture(directory / (L"coast-" + std::to_wstring(int(zoom)) + L".bmp"));
 			manifest << zoom << '\t' << view.camera_pose().pixels_per_texel << '\n';
