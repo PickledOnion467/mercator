@@ -1140,7 +1140,13 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 	}
 	if(GetEnvironmentVariableW(L"MERCATOR_COAST_STUDY", nullptr, 0) > 1) {
 		// Fyn (province 14) in the political mode at a range of zooms, for comparison with EU4's coastline outline.
-		view.captions = view.markers = view.sites = view.show_models = false;
+		// MERCATOR_COAST_STUDY=2 keeps names on (country and province) for a presentation frame.
+		const bool names = GetEnvironmentVariableW(L"MERCATOR_COAST_STUDY", nullptr, 0) > 1 && [] {
+			wchar_t mode[4]{};
+			return GetEnvironmentVariableW(L"MERCATOR_COAST_STUDY", mode, 4) > 0 && mode[0] == L'2';
+		}();
+		view.captions = names;
+		view.markers = view.sites = view.show_models = false;
 		view.select_map_mode(preview_map_mode::political);
 		view.clock.pause(true);
 		auto const& map = imported.snapshot.map;

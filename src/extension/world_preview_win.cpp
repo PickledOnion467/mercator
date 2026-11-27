@@ -1,3 +1,4 @@
+#include <sstream>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -2492,6 +2493,66 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		trace("OpenGL initialization");
 		view.initialize(imported ? &imported->snapshot.geography.river_indices : nullptr,
 			imported ? &imported->snapshot.geography.terrain_indices : nullptr, height_path, terrain_classes);
+		if(imported) {
+			// EU4's strait crossings: map/adjacencies.csv rows of type sea. A row's start and stop points (map pixels,
+			// y up) are the crossing's ends; rows without them join the two provinces' closest coastal texels.
+			trace("strait crossings");
+			auto const& raster = view.state.map_state.map_data;
+			auto const& ids = raster.province_id_map;
+			const auto width = int(raster.size_x), height = int(raster.size_y);
+			const auto config = mercator::eu4::script::parse(read_pdx_asset(data.catalog.asset(L"map/default.map")));
+			const auto adjacency_name = config.scalar(0, "adjacencies");
+			std::vector<std::pair<glm::vec2, glm::vec2>> crossings;
+			if(!adjacency_name.empty() && ids.size() == size_t(width) * height) {
+				const auto text = read_pdx_asset(data.catalog.asset(std::filesystem::path(L"map") /
+					std::filesystem::path(simple_fs::utf8_to_native(adjacency_name))));
+				const auto coastal = [&](unsigned original) {
+					std::vector<glm::vec2> out;
+					if(original >= imported->snapshot.map.provinces.size() || original >= imported->source_to_map.size()) return out;
+					auto const& geo = imported->snapshot.map.provinces[original];
+					const auto compact = imported->source_to_map[original];
+					if(!compact) return out;
+					for(int y = std::max(0, int(geo.min_y)); y <= std::min(height - 1, int(geo.max_y)); ++y)
+						for(int x = std::max(0, int(geo.min_x)); x <= std::min(width - 1, int(geo.max_x)); ++x) {
+							if(ids[size_t(y) * width + x] != compact) continue;
+							bool edge = false;
+							for(const auto [dx, dy] : {std::pair{1, 0}, std::pair{-1, 0}, std::pair{0, 1}, std::pair{0, -1}}) {
+								const int nx = (x + dx + width) % width, ny = std::clamp(y + dy, 0, height - 1);
+								if(ids[size_t(ny) * width + nx] != compact) edge = true;
+							}
+							if(edge) out.emplace_back(float(x) + .5f, float(y) + .5f);
+						}
+					return out;
+				};
+				std::istringstream lines{std::string(text)};
+				for(std::string line; std::getline(lines, line);) {
+					std::vector<std::string> field;
+					std::string cell;
+					std::istringstream row(line);
+					while(std::getline(row, cell, ';')) field.push_back(cell);
+					if(field.size() < 8 || field[2] != "sea") continue;
+					const auto number = [](std::string const& v) { char* parsed = nullptr; const long r = std::strtol(v.c_str(), &parsed, 10); return parsed != v.c_str() ? r : -1L; };
+					const long from = number(field[0]), to = number(field[1]);
+					const long sx = number(field[4]), sy = number(field[5]), ex = number(field[6]), ey = number(field[7]);
+					if(from <= 0 || to <= 0) continue;
+					if(sx >= 0 && sy >= 0 && ex >= 0 && ey >= 0) {
+						crossings.emplace_back(glm::vec2(float(sx), float(height - sy)), glm::vec2(float(ex), float(height - ey)));
+						continue;
+					}
+					const auto a = coastal(unsigned(from)), b = coastal(unsigned(to));
+					if(a.empty() || b.empty()) continue;
+					float best = std::numeric_limits<float>::max();
+					std::pair<glm::vec2, glm::vec2> ends;
+					for(auto const& p : a)
+						for(auto const& q : b) {
+							const auto d = glm::distance(p, q);
+							if(d < best) { best = d; ends = {p, q}; }
+						}
+					crossings.push_back(ends);
+				}
+			}
+			view.boundaries.set_straits(crossings);
+		}
 #else
 		view.initialize();
 #endif

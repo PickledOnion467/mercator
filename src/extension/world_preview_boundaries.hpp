@@ -28,6 +28,10 @@ class preview_boundaries {
 	std::array<GLuint, 2> river_tangent_vbos{};
 	GLuint program = 0, indirect = 0;
 	GLint transform_loc = -1, viewport_loc = -1, color_loc = -1, width_loc = -1;
+	// EU4's strait crossings (map/adjacencies.csv, type sea): dashed strips, drawn with the line program.
+	GLuint strait_vao = 0, strait_vbo = 0;
+	GLsizei strait_count = 0;
+	GLint strait_loc = -1, strait_dash_loc = -1;
 	GLint active_loc = -1, highlight_loc = -1, highlight_radius_loc = -1, map_vertical_clip_loc = -1;
 	GLint contour_offset_loc = -1;
 	GLint height_grid_loc = -1, height_sections_loc = -1, relief_amount_loc = -1, map_size_loc = -1;
@@ -149,6 +153,8 @@ public:
 		glDeleteBuffers(GLsizei(vbos.size()), vbos.data());
 		glDeleteBuffers(GLsizei(river_tangent_vbos.size()), river_tangent_vbos.data());
 		glDeleteVertexArrays(GLsizei(vaos.size()), vaos.data());
+		if(strait_vao) glDeleteVertexArrays(1, &strait_vao);
+		if(strait_vbo) glDeleteBuffers(1, &strait_vbo);
 	}
 
 	void initialize(std::vector<uint16_t> const& raster, unsigned width, unsigned height,
@@ -605,6 +611,8 @@ flat in vec4 line_ink;
 flat in vec2 line_map_uv;
 flat in vec4 line_end_tangents;
 uniform bool river_segment;
+uniform bool strait_segment;
+uniform vec2 strait_dash; // period and dash length, in screen pixels
 uniform bool shade_river;
 uniform int river_pass;
 uniform bool use_river_material;
@@ -613,6 +621,11 @@ out vec4 frag_color;
 void main() {
 	if(gl_FragCoord.y < map_vertical_clip.x || gl_FragCoord.y >= map_vertical_clip.y) discard;
 	float distance_to_line = length(vec2(line_pos.x - clamp(line_pos.x, 0.0, line_length), line_pos.y));
+	if(strait_segment) {
+		// EU4's strait texture: square dashes along the crossing (map/terrain/strait.dds, tinted).
+		if(line_pos.x < 0.0 || line_pos.x > line_length || mod(line_pos.x, strait_dash.x) > strait_dash.y) discard;
+		distance_to_line = abs(line_pos.y);
+	}
 	if(river_pass != 0 && river_segment) {
 		// River segments end nearly square, overlapping just enough to close the outside of bends. Round caps
 		// would let each joint take its texture and lighting from whichever segment drew first.
@@ -658,6 +671,8 @@ void main() {
 		relief_amount_loc = glGetUniformLocation(program, "relief_amount");
 		map_size_loc = glGetUniformLocation(program, "map_size");
 		transform_loc = glGetUniformLocation(program, "map_center");
+		strait_loc = glGetUniformLocation(program, "strait_segment");
+		strait_dash_loc = glGetUniformLocation(program, "strait_dash");
 		viewport_loc = glGetUniformLocation(program, "viewport");
 		width_loc = glGetUniformLocation(program, "half_width");
 		color_loc = glGetUniformLocation(program, "stroke");
@@ -693,6 +708,29 @@ void main() {
 				glVertexAttribDivisor(2, 1);
 			}
 		}
+	}
+
+	// Crossing ends in map texels (top-down, like the province raster).
+	void set_straits(std::vector<std::pair<glm::vec2, glm::vec2>> const& ends) {
+		std::vector<segment> segments;
+		const auto encode = [](glm::vec2 p) {
+			return point{uint16_t(std::clamp(std::lround(p.x * vector_units), 0L, 65535L)),
+				uint16_t(std::clamp(std::lround(p.y * vector_units), 0L, 65535L))};
+		};
+		for(auto const& [a, b] : ends) segments.push_back({encode(a), encode(b), {0, 0}});
+		if(!strait_vao) glGenVertexArrays(1, &strait_vao);
+		if(!strait_vbo) glGenBuffers(1, &strait_vbo);
+		glBindVertexArray(strait_vao);
+		glBindBuffer(GL_ARRAY_BUFFER, strait_vbo);
+		glBufferData(GL_ARRAY_BUFFER, segments.size() * sizeof(segment), segments.data(), GL_STATIC_DRAW);
+		glVertexAttribIPointer(0, 4, GL_UNSIGNED_SHORT, sizeof(segment), nullptr);
+		glEnableVertexAttribArray(0);
+		glVertexAttribDivisor(0, 1);
+		glVertexAttribIPointer(1, 2, GL_UNSIGNED_SHORT, sizeof(segment), reinterpret_cast<void const*>(offsetof(segment, attributes)));
+		glEnableVertexAttribArray(1);
+		glVertexAttribDivisor(1, 1);
+		glBindVertexArray(0);
+		strait_count = GLsizei(segments.size());
 	}
 
 	unsigned draw(preview_camera const& pose, std::array<glm::vec2, 2> const& limits, glm::vec2 pos, float zoom,
@@ -864,6 +902,28 @@ void main() {
 			rivers_marked = true;
 		}
 		finish_rivers();
+		if(strait_count && borders) {
+			// Measured on EU4's Fyn-Sjaelland crossing at about 20.5 px per texel: 18 px dashes every 25.5 px, 14 px
+			// wide, a deep red at 0.8 opacity (the texture's alpha).
+			const float ppt = pose.pixels_per_texel;
+			const glm::vec4 strait_ink(150.f / 255.f, 45.f / 255.f, 55.f / 255.f, .8f);
+			glUniform1i(strait_loc, 1);
+			glUniform1i(river_segment_loc, 0);
+			glUniform1i(river_pass_loc, 0);
+			glUniform1i(shade_river_loc, 0);
+			glUniform1i(use_river_material_loc, 0);
+			glUniform2f(strait_dash_loc, std::max(1.24f * ppt, 3.f), std::max(.88f * ppt, 2.f));
+			glUniform1f(width_loc, std::max(.34f * ppt, .6f));
+			glUniform4fv(color_loc, 1, &strait_ink.x);
+			glBindVertexArray(strait_vao);
+			for(int copy = -1; copy <= 1; ++copy) {
+				const glm::vec2 center = (pos + glm::vec2(float(copy), 0.f)) * pose.size;
+				glUniform2fv(transform_loc, 1, &center.x);
+				glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, strait_count);
+				++submissions;
+			}
+			glUniform1i(strait_loc, 0);
+		}
 		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
 		if(pose.perspective) glDepthMask(GL_TRUE);
 		glDisable(GL_BLEND);

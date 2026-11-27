@@ -285,3 +285,17 @@ Sea coasts are now drawn like this:
 
 Side by side at the registered scale, Fyn, Sjælland, Samsø, Ærø and Langeland keep EU4's shapes. Fyn's outline
 is within about 3 px of EU4's width. Lakes keep their earlier shore.
+
+## Strait crossings
+
+EU4 marks its sea crossings with red dashes (`strait.shader` with `map/terrain/strait.dds`, a white texture with
+the dash in its alpha, tinted per vertex). Mercator reads the crossings from `map/adjacencies.csv` (the file named
+by `default.map`), using only rows of type `sea`. A row's start and stop points are the crossing's ends, in map
+pixels with y up. For example, Sjælland–Fyn's are 5 texels apart, matching the length of EU4's dashes. Rows
+without them (`-1`) join the two provinces' closest coastal texels.
+
+The tiled border program draws them as a dashed pass. The dashes measured on EU4's Fyn–Sjælland crossing at about
+20.5 px per texel were 18 px long, every 25.5 px, and 14 px wide. That is 0.88, 1.24 and 0.68 texels, in a deep
+red (150, 45, 55) at 0.8 opacity. Square ends, drawn with the border toggle.
+
+`MERCATOR_COAST_STUDY=2` captures the coast study with country and province names on.
