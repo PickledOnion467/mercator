@@ -340,7 +340,7 @@ vec4 contour_ink(int a, int b, float distance, float u, vec2 normal, mat2 footpr
 	float alpha = ink.a * coverage;
 	ink.a = shore && strength > contour_mix ? combined_shore_opacity(alpha, contour_mix) : alpha * strength;
 	// Close in, the tiled vector pass draws EU4's country ribbon at its full width; this stroke hands over to it.
-	if(kind == 2 && border_material_enabled) ink.a *= 1.0 - smoothstep(8.0, 12.0, 1.0 / texels_per_pixel);
+	if(kind == 2 && border_material_enabled) ink.a = 0.0; // the ribbon draws country borders at every zoom
 	return ink;
 }
 

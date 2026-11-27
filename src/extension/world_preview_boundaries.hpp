@@ -140,6 +140,11 @@ public:
 			++result.tiles;
 			result.segments += batch.land.count;
 		}
+		// The ribbon follows the new international edges. It is rebuilt whole: its chains run across tiles.
+		if(result.tiles && ribbon_vao) {
+			build_ribbon(owners);
+			upload_ribbon();
+		}
 		return result;
 	}
 
@@ -747,14 +752,12 @@ void main() {
 		glGenBuffers(1, &ribbon_vbo);
 		glBindVertexArray(ribbon_vao);
 		glBindBuffer(GL_ARRAY_BUFFER, ribbon_vbo);
-		glBufferData(GL_ARRAY_BUFFER, ribbon_mesh.size() * sizeof(ribbon_vertex), ribbon_mesh.data(), GL_STATIC_DRAW);
 		glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(ribbon_vertex), nullptr);
 		glEnableVertexAttribArray(0);
 		glVertexAttribIPointer(1, 2, GL_UNSIGNED_INT, sizeof(ribbon_vertex), reinterpret_cast<void const*>(offsetof(ribbon_vertex, plus)));
 		glEnableVertexAttribArray(1);
 		glBindVertexArray(0);
-		ribbon_vertices = GLsizei(ribbon_mesh.size());
-		ribbon_mesh = {};
+		upload_ribbon();
 		for(unsigned i = 0; i < kinds; ++i) {
 			if(i == nation_line) continue;
 			glBindVertexArray(vaos[i]);
@@ -787,7 +790,13 @@ void main() {
 	// ribbon_tile texels) and across from the strip's + side (v = 0) to its - side (v = 1). Each section records
 	// the province on either side, read from the raster, for the tint.
 	static constexpr float ribbon_half = .72f, ribbon_tile = 2.f;
-	void build_ribbon(std::vector<unsigned> const& owners) {
+	void upload_ribbon() {
+		glBindBuffer(GL_ARRAY_BUFFER, ribbon_vbo);
+		glBufferData(GL_ARRAY_BUFFER, ribbon_mesh.size() * sizeof(ribbon_vertex), ribbon_mesh.data(), GL_STATIC_DRAW);
+		ribbon_vertices = GLsizei(ribbon_mesh.size());
+		ribbon_mesh = {};
+	}
+	void build_ribbon(std::span<const unsigned> owners) {
 		ribbon_mesh.clear();
 		const auto key = [](point p) { return (uint32_t(p.x) << 16) | p.y; };
 		std::unordered_map<uint32_t, std::vector<uint32_t>> next;
@@ -1009,6 +1018,8 @@ public:
 			if(!shore_strokes && shore_line) continue;
 			auto ink = river ? river_ink[i] : style.ink[i - sea];
 			if(!river && !shore_line) ink.a *= vector_strength;
+			// Where EU4's ribbon is drawn it is the country border at every zoom; the plain stroke would double it.
+			if(i == nation_line && ribbon_vertices && ribbon_available) ink.a = 0.f;
 			if(ink.a < .01f && (river || (!selected && !country))) continue;
 			glUniform1i(shade_river_loc, river && river_lighting);
 			glUniform1i(river_segment_loc, river);
@@ -1080,8 +1091,9 @@ public:
 		}
 		finish_rivers();
 		if(ribbon_vertices && borders && ribbon_available) {
-			// Close in, country borders are EU4's ribbon, fading in from 8 to 12 px per texel as the stroke fades out.
-			const float strength = glm::smoothstep(8.f, 12.f, pose.pixels_per_texel);
+			// Country borders are EU4's ribbon at every zoom, as in EU4: it keeps its map-space width, so from a distance it
+			// narrows with the map and its mipmaps blend the bands, edges and centre into a thin owner-tinted line.
+			const float strength = 1.f;
 			if(strength > .01f) {
 				glUseProgram(ribbon_program);
 				glUniform2fv(glGetUniformLocation(ribbon_program, "viewport"), 1, &pose.viewport.x);

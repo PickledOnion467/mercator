@@ -1150,12 +1150,33 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 		view.select_map_mode(preview_map_mode::political);
 		view.clock.pause(true);
 		auto const& map = imported.snapshot.map;
-		const auto city = imported.snapshot.geography.city(14);
+		// MERCATOR_COAST_PROVINCE centres the study on another province (EU4 id), e.g. 153 for Pest.
+		unsigned centre = 14;
+		{
+			wchar_t value[16]{};
+			if(GetEnvironmentVariableW(L"MERCATOR_COAST_PROVINCE", value, 16) > 0) centre = unsigned(std::wcstoul(value, nullptr, 10));
+		}
+		const auto city = imported.snapshot.geography.city(centre);
 		std::ofstream manifest(directory / "coast-study.tsv");
 		manifest.imbue(std::locale::classic());
 		manifest << "zoom\tpixels_per_texel\n";
 		const preview_frame_timer timer;
-		for(const float zoom : {8.f, 12.f, 16.f, 22.f, 28.f, 33.f}) {
+		// MERCATOR_COAST_ZOOMS replaces the zoom list (comma-separated), e.g. "2,4,6" for distant views.
+		std::vector<float> zooms{8.f, 12.f, 16.f, 22.f, 28.f, 33.f};
+		{
+			wchar_t value[128]{};
+			if(GetEnvironmentVariableW(L"MERCATOR_COAST_ZOOMS", value, 128) > 0) {
+				zooms.clear();
+				for(wchar_t* at = value; *at;) {
+					wchar_t* parsed = nullptr;
+					const float zoom = std::wcstof(at, &parsed);
+					if(parsed == at) break;
+					if(zoom > 0.f) zooms.push_back(zoom);
+					at = *parsed == L',' ? parsed + 1 : parsed;
+				}
+			}
+		}
+		for(const float zoom : zooms) {
 			view.state.map_state.zoom = zoom;
 			view.pin_anchor({city.x / map.width, city.image_y(map.height) / map.height}, {view.width * .5f, view.height * .5f});
 			view.set_visual_time(std::chrono::milliseconds(800));
