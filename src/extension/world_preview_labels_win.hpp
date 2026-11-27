@@ -579,7 +579,8 @@ void main() {
 						const bool steep_baseline = std::abs(baseline.y) > 1.75f * std::abs(baseline.x);
 						// Keep the direction of an established steep label or a prominent angled label.
 						bool horizontal = false;
-						if(!steep_baseline && (nearly_horizontal || fitted.line_pixels < .5f * maximum_line)) {
+						// EU4 runs map names along the territory, so the map-space layout keeps the route's direction.
+						if(!limits && !steep_baseline && (nearly_horizontal || fitted.line_pixels < .5f * maximum_line)) {
 							horizontal = try_wider_chord(interior, {1.f, 0.f});
 							if(second_center && try_wider_chord(middle, {1.f, 0.f})) horizontal = true;
 						}

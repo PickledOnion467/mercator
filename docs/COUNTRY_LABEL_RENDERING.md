@@ -106,7 +106,28 @@ samples off it, and one pixel of tolerance for screen rounding. Small names are 
 they reach 10 px. Byzantium and Mainz were dropped from its tag list. Their 1444 lands are split into small pieces with
 no fit at EU4's minimum size, and what EU4 shows for them is unverified. Hungary was added.
 
-Open: EU4 runs more names along the spine of their territory (Lithuania, Great Horde, Kazan in the Baltic view). The
-straight-baseline preference from the overview placement lays them horizontally, which also makes Kazan and Perm larger
-than in EU4. EU4's letter spacing varies with the territory (Tver's letters are spread wide); Mercator's tracking is
-fixed.
+### Names along their territory
+
+The overview placement's preference for horizontal baselines is no longer applied in map space. Names keep the
+direction of their route, or of a wider straight chord along that direction. The registered Baltic view below compares
+headings in degrees (positive runs down to the right) and ink spans in pixels. EU4's are read from its frame, whose
+tilted camera foreshortens the vertical slightly.
+
+| Name | EU4 heading | Horizontal preference | Along territory | EU4 span | Span now |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Lithuania | 28 | 0 | 30 | 318 | 409 |
+| Kazan | -20 | 0 | -17 | 234 | 258 |
+| Great Horde | 66 | 0 | 56 | 250 | 284 |
+| Perm | 21 | 0 | 24 | 190 | 272 |
+| Hungary | 12 | 0 | 9 | 184 | 111 |
+| Ottomans | 17 | 5 | 5 | 272 | 259 |
+| Poland | 28 | 30 | 30 | 226 | 182 |
+| Crimea | -24 | -25 | -25 | 120 | 167 |
+| Sweden | -52 | -45 | -45 | 370 | 301 |
+| Norway | -40 | -44 | -44 | 262 | 181 |
+| Muscovy | -18 | 0 | -33 | 230 | 276 |
+| Novgorod | 0 | 0 | -33 | 310 | 244 |
+
+Open: Novgorod and Muscovy now follow the diagonal main axis of their land, where EU4 keeps them nearly level.
+Individual sizes still differ by up to about 40% either way, with no common scale. EU4's letter spacing varies with the
+territory (Tver's letters are spread wide); Mercator's tracking is fixed.
