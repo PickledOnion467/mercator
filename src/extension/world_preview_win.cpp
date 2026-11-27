@@ -240,6 +240,7 @@ struct preview {
 	bool outlines = true, overview_sea_borders = false, clip_map_edges = true;
 	bool smooth_contours = true, refine_border_junctions = true;
 	bool fragment_shore_strokes = true, vector_shore_strokes = true, align_shore_strokes = true;
+	float height_coast_level = 94.7f, height_coast_offset = .55f, height_coast_spread = 1.f; // EU4's water plane in height codes; line offset in texels
 	water_style water;
 	std::array<GLuint, 2> map_layers{};
 	std::array<GLuint, 4> seasonal_palettes{};
@@ -1089,7 +1090,7 @@ struct preview {
 			throw std::runtime_error("Province raster exceeds the GPU texture limit");
 		raster.create_meshes();
 		if(!height_path.empty()) relief.load(read_pdx_asset(height_path), raster.size_x, raster.size_y, raster.land_vertex_count,
-			raster.province_id_map, province::to_map_id(state.province_definitions.first_sea_province), refraction.source_shading);
+			raster.province_id_map, province::to_map_id(state.province_definitions.first_sea_province), true);
 		glBindVertexArray(raster.vao_array[map::display_data::vo_land]);
 		glGenBuffers(1, &elements);
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, elements);
@@ -1124,7 +1125,8 @@ struct preview {
 			}
 		}
 		boundaries.initialize(raster.province_id_map, raster.size_x, raster.size_y, data.catalog.owners, data.catalog.lakes,
-			province::to_map_id(state.province_definitions.first_sea_province), river_pixels, lighting);
+			province::to_map_id(state.province_definitions.first_sea_province), river_pixels, lighting,
+			relief.heights.size() == size_t(raster.size_x) * raster.size_y ? &relief.heights : nullptr, height_coast_level);
 		if(!data.synthetic) {
 			marker_program = ogl::create_program(marker_vertex, marker_fragment);
 			glGenVertexArrays(1, &marker_vao);
@@ -1433,6 +1435,21 @@ struct preview {
 		const bool fragment_owns_shore = false;
 		const float shore_strength = align_shore_strokes ? float(fragment_owns_shore) : contour_mix;
 		glUniform1f(glGetUniformLocation(active_program, "shore_contour_strength"), fragment_shore_strokes && align_shore_strokes ? shore_strength : 0.f);
+		// EU4's sea coast follows the heightmap: land below the water plane (height code 95) shows the sea, and the
+		// coast line runs 0.17 texels outside that contour (registered against a live EU4 view of Denmark). The
+		// tiled vector coast line carries it at overview scales, where the heightmap is finer than a pixel.
+		{
+			constexpr GLint coast_heightmap_unit = 34;
+			glActiveTexture(GL_TEXTURE0 + coast_heightmap_unit);
+			glBindTexture(GL_TEXTURE_2D, relief.sea_height_texture());
+			glUniform1i(glGetUniformLocation(active_program, "coast_heightmap"), coast_heightmap_unit);
+			glUniform1i(glGetUniformLocation(active_program, "height_coast"), relief.sea_height_texture() != 0);
+			glUniform1f(glGetUniformLocation(active_program, "height_coast_level"), height_coast_level);
+			glUniform1f(glGetUniformLocation(active_program, "height_coast_offset"), height_coast_offset);
+			glUniform1f(glGetUniformLocation(active_program, "height_coast_spread"), height_coast_spread);
+			// The coast outline is the traced vector line; the fragment line stays off.
+			glUniform1f(glGetUniformLocation(active_program, "height_coast_strength"), 0.f);
+		}
 		glUniform1fv(glGetUniformLocation(active_program, "border_radius[0]"), GLsizei(stroke.radius.size()), stroke.radius.data());
 		glUniform4fv(glGetUniformLocation(active_program, "border_ink[0]"), GLsizei(stroke.ink.size()), &stroke.ink.front().x);
 		glActiveTexture(GL_TEXTURE0 + preview_border_texture_unit);
@@ -1614,9 +1631,10 @@ struct preview {
 				const float map_height_pixels = pose.size.y * pose.pixels_per_texel;
 				vertical_clip = center_y + (camera.pos.y - glm::vec2(1.f, 0.f)) * map_height_pixels;
 			}
+			const auto& vector_stroke = stroke;
 			draw_calls += boundaries.draw(pose, limits, camera.pos, camera.zoom, terrain_mix,
 				displacement, relief.subdivisions(), outlines, !diagnostic_mode() && show_rivers, light_terrain && ground_textures[0],
-				drawn_terrain_palette, second, seasonal_mix, animate_water ? wave_time : 0.f, stroke,
+				drawn_terrain_palette, second, seasonal_mix, animate_water ? wave_time : 0.f, vector_stroke,
 				1.f - contour_mix, contour_offset, vector_shore_strokes && (!align_shore_strokes || !fragment_owns_shore),
 				selected, country, vertical_clip);
 		}
@@ -2380,6 +2398,14 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		wchar_t river_gain[16]{};
 		if(const auto length = GetEnvironmentVariableW(L"MERCATOR_RIVER_GAIN", river_gain, 16); length > 0 && length < 16)
 			view.boundaries.river_material.gain = std::clamp(float(_wtof(river_gain)), .1f, 4.f);
+		// Calibration overrides for the heightmap coast (water plane height code; line offset in texels).
+		wchar_t coast_value[16]{};
+		if(const auto length = GetEnvironmentVariableW(L"MERCATOR_COAST_LEVEL", coast_value, 16); length > 0 && length < 16)
+			view.height_coast_level = std::clamp(float(_wtof(coast_value)), 80.f, 110.f);
+		if(const auto length = GetEnvironmentVariableW(L"MERCATOR_COAST_OFFSET", coast_value, 16); length > 0 && length < 16)
+			view.height_coast_offset = std::clamp(float(_wtof(coast_value)), -1.f, 2.f);
+		if(const auto length = GetEnvironmentVariableW(L"MERCATOR_COAST_SPREAD", coast_value, 16); length > 0 && length < 16)
+			view.height_coast_spread = std::clamp(float(_wtof(coast_value)), 0.f, 4.f);
 		view.seamless_water_reflections = modded;
 		view.overview_sea_borders = eu4 && !modded;
 		wchar_t atlas_lod[2]{};
@@ -3951,7 +3977,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						for(unsigned x = geo.min_x + 1; x < geo.max_x && !interior; ++x) {
 							const auto& ids = raster.province_id_map;
 							const auto offset = size_t(y) * raster.size_x + x;
-							if(ids[offset] == compact && ids[offset - 1] == compact && ids[offset + 1] == compact &&
+							// Land under EU4's water plane shows the sea (the Falklands are a quarter submerged), so the
+							// sample is a texel standing well above it, away from the traced coast.
+							const auto& heights = view.relief.heights;
+							const bool dry = heights.empty() || (heights[offset] >= 96 && heights[offset - 1] >= 96 &&
+								heights[offset + 1] >= 96 && heights[offset - raster.size_x] >= 96 && heights[offset + raster.size_x] >= 96);
+							if(dry && ids[offset] == compact && ids[offset - 1] == compact && ids[offset + 1] == compact &&
 									ids[offset - raster.size_x] == compact && ids[offset + raster.size_x] == compact)
 								interior = glm::vec2((x + .5f) / raster.size_x, (y + .5f) / raster.size_y);
 						}

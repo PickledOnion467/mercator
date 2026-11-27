@@ -1149,7 +1149,7 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 		manifest.imbue(std::locale::classic());
 		manifest << "zoom\tpixels_per_texel\n";
 		const preview_frame_timer timer;
-		for(const float zoom : {8.f, 12.f, 16.f, 22.f}) {
+		for(const float zoom : {8.f, 12.f, 16.f, 22.f, 28.f, 33.f}) {
 			view.state.map_state.zoom = zoom;
 			view.pin_anchor({city.x / map.width, city.image_y(map.height) / map.height}, {view.width * .5f, view.height * .5f});
 			view.set_visual_time(std::chrono::milliseconds(800));

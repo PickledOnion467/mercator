@@ -52,6 +52,8 @@ public:
 	GLuint depth_texture() const { return bathymetry; }
 	GLuint sea_height_texture() const { return sea_height; }
 	unsigned coast_height() const { return shore_level; }
+	// The raw heightmap (height codes, row-major like the province raster), kept for the sea coast outline.
+	std::vector<uint8_t> heights;
 	void release() {
 		glDeleteTextures(1, &texture);
 		glDeleteTextures(1, &bathymetry);
@@ -124,6 +126,7 @@ public:
 			for(unsigned y = 0; y < height; ++y)
 				for(unsigned x = 0; x < width; ++x)
 					full_height[size_t(y) * width + x] = uint8_t(pixel(x, y));
+			heights = full_height;
 			glGenTextures(1, &sea_height);
 			glBindTexture(GL_TEXTURE_2D, sea_height);
 			glPixelStorei(GL_UNPACK_ALIGNMENT, 1);

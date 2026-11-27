@@ -153,7 +153,8 @@ public:
 
 	void initialize(std::vector<uint16_t> const& raster, unsigned width, unsigned height,
 			std::vector<unsigned> const& owners, std::vector<uint8_t> const& lakes,
-			unsigned first_water, std::vector<unsigned char> const* rivers, preview_lighting const& lighting) {
+			unsigned first_water, std::vector<unsigned char> const* rivers, preview_lighting const& lighting,
+			std::vector<uint8_t> const* heightmap = nullptr, float sea_level = 94.7f) {
 		if(width >= UINT16_MAX / 2 || height >= UINT16_MAX / 2)
 			throw std::runtime_error("Preview boundary coordinates exceed the supported raster size");
 		using batches = std::array<std::vector<segment>, kinds>;
@@ -172,6 +173,31 @@ public:
 			}
 			if(water(a)) return sea;
 			return province_line;
+		};
+		// EU4's sea coast is where its terrain meets the water plane, not the province map's edge. With a heightmap,
+		// the coast line is traced on the same smoothed height field the map shader clips land with (1-2-1 weights
+		// over 3x3 texels, then bilinear): marching squares at the sea level, in cells within two texels of the sea.
+		const bool traced_coast = heightmap && heightmap->size() == size_t(width) * height;
+		const auto smoothed = [&](int x, int y) {
+			float sum = 0.f;
+			for(int dy = -1; dy <= 1; ++dy)
+				for(int dx = -1; dx <= 1; ++dx) {
+					const int sx = (x + dx + int(width)) % int(width), sy = std::clamp(y + dy, 0, int(height) - 1);
+					sum += float((*heightmap)[size_t(sy) * width + size_t(sx)]) * float((2 - std::abs(dx)) * (2 - std::abs(dy)));
+				}
+			return sum / 16.f;
+		};
+		const auto sea_province = [&](unsigned id) { return water(id) && !(id < lakes.size() && lakes[id]); };
+		const auto near_sea = [&](int x, int y, unsigned& sea_id, unsigned& land_id) {
+			sea_id = land_id = 0;
+			for(int dy = -1; dy <= 2; ++dy)
+				for(int dx = -1; dx <= 2; ++dx) {
+					const int sx = (x + dx + int(width)) % int(width), sy = std::clamp(y + dy, 0, int(height) - 1);
+					const unsigned id = raster[size_t(sy) * width + size_t(sx)];
+					if(sea_province(id)) { if(!sea_id) sea_id = id; }
+					else if(id && !water(id) && !land_id) land_id = id;
+				}
+			return sea_id != 0;
 		};
 		for(unsigned ty = 0; ty + 1 < height; ty += tile_size) {
 			for(unsigned tx = 0; tx < width; tx += tile_size) {
@@ -207,6 +233,47 @@ public:
 									lines[links[n].type].push_back({center, links[n].at, {distance, links[n].distance}});
 							}
 						}
+						if(traced_coast) {
+							// Raw heights first: most cells are nowhere near the water plane.
+							const auto raw = [&](unsigned cx, unsigned cy) { return float((*heightmap)[size_t(cy) * width + cx]); };
+							const float lo = std::min({raw(x, y), raw(next, y), raw(next, y + 1), raw(x, y + 1)});
+							const float hi = std::max({raw(x, y), raw(next, y), raw(next, y + 1), raw(x, y + 1)});
+							unsigned sea_id = 0, land_id = 0;
+							if(lo <= sea_level + 2.f && hi >= sea_level - 2.f && near_sea(int(x), int(y), sea_id, land_id) && land_id) {
+								// Corners: texel centres (x+.5, y+.5) ... in texel units; edges 0 top, 1 right, 2 bottom, 3 left.
+								const std::array<float, 4> h{smoothed(int(x), int(y)), smoothed(int(next), int(y)),
+									smoothed(int(next), int(y) + 1), smoothed(int(x), int(y) + 1)};
+								const std::array<glm::vec2, 4> corner{glm::vec2(x + .5f, y + .5f), glm::vec2(x + 1.5f, y + .5f),
+									glm::vec2(x + 1.5f, y + 1.5f), glm::vec2(x + .5f, y + 1.5f)};
+								std::array<glm::vec2, 4> crossing{};
+								std::array<bool, 4> crosses{};
+								for(unsigned e = 0; e < 4; ++e) {
+									const unsigned f = (e + 1) % 4;
+									const bool above_e = h[e] >= sea_level, above_f = h[f] >= sea_level;
+									if(above_e == above_f) continue;
+									crosses[e] = true;
+									const float t = (sea_level - h[e]) / (h[f] - h[e]);
+									crossing[e] = glm::mix(corner[e], corner[f], t);
+								}
+								const auto encode = [](glm::vec2 p) {
+									return point{uint16_t(std::clamp(std::lround(p.x * vector_units), 0L, 65535L)),
+										uint16_t(std::clamp(std::lround(p.y * vector_units), 0L, 65535L))};
+								};
+								const auto add = [&](unsigned a, unsigned b) {
+									lines[coast].push_back({encode(crossing[a]), encode(crossing[b]), {uint16_t(land_id), uint16_t(sea_id)}});
+								};
+								std::array<unsigned, 4> at{};
+								unsigned n = 0;
+								for(unsigned e = 0; e < 4; ++e) if(crosses[e]) at[n++] = e;
+								if(n == 2) add(at[0], at[1]);
+								else if(n == 4) {
+									// Saddle: the cell centre decides which corners connect.
+									const bool centre_above = (h[0] + h[1] + h[2] + h[3]) * .25f >= sea_level;
+									if(centre_above == (h[0] >= sea_level)) { add(0, 1); add(2, 3); }
+									else { add(3, 0); add(1, 2); }
+								}
+							}
+						}
 						const std::array ids{top[x], top[next], bottom[next], bottom[x]};
 						if(ids[0] == ids[1] && ids[0] == ids[2] && ids[0] == ids[3]) continue;
 						const auto hx = uint16_t(x * 2 + 2), hy = uint16_t(y * 2 + 2);
@@ -221,6 +288,8 @@ public:
 							const auto a = ids[edge], b = ids[(edge + 1) % 4];
 							const segment stroke{midpoint[edge], end, {a, b}};
 							const auto type = kind(a, b);
+							// The traced height coast replaces the province map's sea coast.
+							if(traced_coast && type == coast) return;
 							if(type != province_line) {
 								lines[type].push_back(stroke);
 								return;
@@ -258,7 +327,8 @@ public:
 			borders.reserve(land_segments.size() + lines[sea].size() + lines[coast].size() + lines[lake].size());
 			for(auto& edge : land_segments) borders.push_back(&edge);
 			for(const auto kind_index : {unsigned(sea), unsigned(coast), unsigned(lake)})
-				for(auto& edge : lines[kind_index]) borders.push_back(&edge);
+				if(!(traced_coast && kind_index == coast))
+					for(auto& edge : lines[kind_index]) borders.push_back(&edge);
 			vectorize(borders);
 			// EU4 draws the shore line out on the water, with open water between it and the land colour: in a live view
 			// of Denmark (about 21 px per map texel) the line's centre lay 0.38 to 0.48 texels off the land edge, and the
@@ -266,7 +336,9 @@ public:
 			// the raster's half-texel steps; every point then moves 0.4 texels along its smoothed normal, toward the
 			// water side read from the province raster, and a last light pass evens the result.
 			{
-				constexpr float shore_offset = .4f;
+				// Sea coasts: EU4's line lies on its heightmap coast, about 0.45 texels inside the province map's edge
+				// (registered live Denmark view). Lakes keep their line 0.4 texels out on the water.
+				const auto offset_of = [&](unsigned shore_kind) { return shore_kind == coast && !traced_coast ? -.45f : .45f; };
 				const auto key = [](point p) { return (uint32_t(p.x) << 16) | p.y; };
 				const auto province_at = [&](glm::vec2 m) {
 					const int x = (int(std::floor(m.x)) % int(width) + int(width)) % int(width);
@@ -318,9 +390,20 @@ public:
 						if(glm::length(tangent) < .0001f) continue;
 						tangent = glm::normalize(tangent);
 						const glm::vec2 n{-tangent.y, tangent.x};
-						const bool plus = water(province_at(p + n * .5f)), minus = water(province_at(p - n * .5f));
+						bool plus, minus;
+						if(traced_coast && shore_kind == coast) {
+							// The traced coast's water side is downhill.
+							const auto height_at = [&](glm::vec2 m) { return smoothed(int(std::floor(m.x)), int(std::floor(m.y))); };
+							const float ahead = height_at(p + n * .6f), behind = height_at(p - n * .6f);
+							plus = ahead < behind;
+							minus = !plus;
+							if(std::abs(ahead - behind) < .01f) continue;
+						} else {
+							plus = water(province_at(p + n * .5f));
+							minus = water(province_at(p - n * .5f));
+						}
 						if(plus == minus) continue;
-						moved_points[at] = p + (plus ? n : -n) * shore_offset;
+						moved_points[at] = p + (plus ? n : -n) * offset_of(shore_kind);
 					}
 					// Points whose side was ambiguous (a strait one texel wide) follow their neighbours.
 					for(auto const& [at, p] : points)

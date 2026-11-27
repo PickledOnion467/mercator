@@ -233,3 +233,32 @@ At 16.5 px per texel the Mercator line's centre lies 7.5 px (0.45 texels) off th
 between, and the line is 3–4 px wide.
 
 The selection outline still follows the coast segments, so along a shore it now sits on the offset line too.
+
+### The heightmap coast
+
+A registered comparison with the live Denmark view showed EU4's sea coast is not the province map's edge. Islands
+were matched by centroid, which an inset does not move: 10 islands, affine fit, 1.3–5 px residual. EU4's
+land colour ends about 13 px (0.65 texels) inside Mercator's province-map coast. Its outline keeps a steady
+distance from that colour edge: ±3–4 px per island, against ±6–9 px from the province edge.
+
+EU4's terrain is clipped where its heightmap meets the water plane (`pdxmap.shader`, `WATER_HEIGHT`). In the
+heightmap every sea texel is 94 or lower, and the coastal land texels have a median of 95. So EU4's coast is the
+sea-level contour of the heightmap, which runs inside the coastal land texels.
+
+Mercator now does the same for sea coasts:
+- **Land clip:** the map shader smooths the heightmap (bilinear taps on a 3×3 grid, weights 1-2-1, in floating
+  point). Land below height 94.7 shows the neighbouring sea, with an antialiased edge. This also hides islets
+  that lie wholly under the water, as EU4 does.
+- **Outline:** the border builder traces the same smoothed field at the same level by marching squares, in
+  cells within two texels of a sea province. This replaces the province-map sea coast. The chain is smoothed and
+  moved 0.45 texels downhill, onto the water, so open water shows between the land and the line. It is drawn by
+  the tiled vector pass at every zoom.
+- **Lakes:** they keep the province-map shore with its 0.4 texel offset.
+
+`MERCATOR_COAST_LEVEL`, `MERCATOR_COAST_OFFSET` and `MERCATOR_COAST_SPREAD` override the shader's level, offset
+and smoothing spread for calibration. The traced outline uses the level set at start-up.
+`tools/map_parity/coast_islands.py` registers a live frame by island centroids and compares land and line radii;
+`coast_path.py` is the earlier mask-based version.
+
+Not yet matched: a few small islands come out smaller than EU4's, Langeland most of all, which suggests EU4's
+effective level is slightly lower. A few submerged single texels still show as land specks at sea.

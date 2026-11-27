@@ -113,6 +113,14 @@ uniform float study_legacy_water_weight;
 #endif
 uniform float terrain_mix;
 uniform float texels_per_pixel;
+// EU4's sea coast: its terrain is clipped where the heightmap lies below the water plane (height code 95), so the
+// coast it shows is that contour, inside the province map's land edge; its coast line runs just outside it.
+uniform sampler2D coast_heightmap;
+uniform bool height_coast;
+uniform float height_coast_level;
+uniform float height_coast_offset;
+uniform float height_coast_strength;
+uniform float height_coast_spread;
 uniform float contour_mix;
 uniform bool contour_strokes;
 uniform float shore_contour_strength;
@@ -394,6 +402,26 @@ vec3 color_of(int id, vec4 palette_color, terrain_surface land, painted_water wa
 	return color;
 }
 
+// Land pixels under the water plane show the sea. below_px is the distance below the contour in screen pixels.
+// Land shows only above the water plane: a crisp, antialiased edge on the smoothed height field, so the strip between
+// the coast and its outline (traced on the same field and drawn by the tiled vector pass) is open water.
+vec3 height_coast_fill(vec3 fill, vec3 sea, bool coastal, float below_px) {
+	if(!height_coast || !coastal) return fill;
+	return mix(fill, sea, clamp(below_px + .5, 0.0, 1.0));
+}
+
+// The coast line: the coast ink at the coast radius, centred height_coast_offset texels out on the water.
+vec3 height_coast_line(vec3 fill, float below_px, bool near_land) {
+	// Every sea texel lies below the water plane, so the contour only exists in cells that touch land; elsewhere
+	// the distance estimate would draw phantom lines over shallows.
+	if(!height_coast || height_coast_strength <= 0.0 || !near_land) return fill;
+	float centre = height_coast_offset / texels_per_pixel;
+	float radius = border_radius[3];
+	float coverage = 1.0 - smoothstep(max(0.0, radius - .55), radius + .55, abs(below_px - centre));
+	vec4 ink = border_ink[3];
+	return mix(fill, ink.rgb, ink.a * coverage * height_coast_strength);
+}
+
 #ifndef MERCATOR_SURFACE_PROBE
 void main() {
 	ivec2 size = textureSize(province_raster, 0);
@@ -426,7 +454,21 @@ void main() {
 	vec3 normal = water_surface ? water_wave_normal(uv, dx, dy) : vec3(0.0, 1.0, 0.0);
 	vec3 cube = water_surface && reflect_water ? water_reflection(normalize(view_direction), normal) : vec3(0.0);
 #endif
-	if(any(water_corners)) {
+	// The heightmap is sampled in every lane so its screen derivatives are defined. A tent of four bilinear taps half
+	// a texel apart rounds the contour: the raw 8-bit field makes angular coasts and thin tongues at shore corners.
+	float coast_h = 255.0;
+	if(height_coast) {
+		// Smoothed in floating point: a 3x3 grid of bilinear taps, weighted 1-2-1, height_coast_spread texels apart.
+		vec2 step = height_coast_spread / vec2(textureSize(coast_heightmap, 0));
+		float sum = 0.0;
+		for(int oy = -1; oy <= 1; ++oy)
+			for(int ox = -1; ox <= 1; ++ox)
+				sum += textureGrad(coast_heightmap, uv + step * vec2(ox, oy), dx, dy).r * float((2 - abs(ox)) * (2 - abs(oy)));
+		coast_h = sum * (255.0 / 16.0);
+	}
+	float coast_slope = max(length(vec2(dFdx(coast_h), dFdy(coast_h))), .0001);
+	float below_px = (height_coast_level - coast_h) / coast_slope;
+	if(any(water_corners) || (height_coast && below_px > -1.0)) {
 		if(water_surface) {
 #ifdef MERCATOR_SEA_COVERAGE
 			water.material = water_material(uv, dx, dy, size, normal, cube);
@@ -456,7 +498,28 @@ void main() {
 	vec2 repeat = vec2(max(1.0, round(float(size.x) / 8.0)), -float(size.y) / 8.0);
 	mat3x2 stripe = mat3x2(uv * repeat + vec2(-.0625, -repeat.y - .0625), dx * repeat, dy * repeat);
 	vec3 fill = color_of(id, palette_color, land, water, lighting, stripe);
+	// The sea colour a submerged land pixel shows: its cell's own sea province where it has one.
+	bool coastal = height_coast && below_px > -1.0;
+	bool crosses = false;
+	vec3 sea_fill = fill;
+	if(coastal) {
+		int sea_id = 0;
+		for(int corner = 0; corner < 4; ++corner) if(sea_id == 0 && water_corners[corner]) sea_id = ids[corner];
+		if(sea_id != 0) sea_fill = color_of(sea_id, province_color(sea_id), land, water, lighting, stripe);
+		else {
+			vec3 base = vec3(44.0, 83.0, 113.0) / 255.0;
+			sea_fill = clamp(mix(base, water.material, water_weight) * (water_tint / base), 0.0, 1.0);
+		}
+		// The coast line belongs only near heights that really reach the water plane: a texel at or above it within
+		// the surrounding 6x6 (the line, out on the water, can lie two cells over).
+		float highest = 0.0;
+		for(int oy = -2; oy <= 3; ++oy)
+			for(int ox = -2; ox <= 3; ++ox)
+				highest = max(highest, texelFetch(coast_heightmap, ivec2((p.x + ox + size.x) % size.x, clamp(p.y + oy, 0, size.y - 1)), 0).r);
+		crosses = highest * 255.0 >= height_coast_level;
+	}
 	if(one_province) {
+		fill = height_coast_line(height_coast_fill(fill, sea_fill, coastal, below_px), below_px, crosses);
 		frag_color = vec4(fill, 1.0);
 		return;
 	}
@@ -535,6 +598,7 @@ void main() {
 		}
 		fill = mix(fill, ink.rgb, ink.a);
 	}
+	fill = height_coast_line(height_coast_fill(fill, sea_fill, coastal, below_px), below_px, crosses);
 	frag_color = vec4(fill, 1.0);
 }
 #endif
