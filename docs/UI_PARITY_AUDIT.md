@@ -48,8 +48,8 @@ coincide.
 | `country_window` | `countryview.gui` | 14 / 35 | 15 | 0 | 1 |
 | `country_government` | `countrygovernmentview.gui` | 13 / 20 | 67 | 2 | 54 |
 | `country_diplomacy` | `countrydiplomacyview.gui` | 53 / 63 | 143 | 0 | 90 |
-| `country_economy` | `countryeconomyview.gui` | 0 / 16 | 38 | 0 | 38 |
-| `country_military` | `countrymilitaryview.gui` | 1 / 8 | 118 | 3 | 117 |
+| `country_economy` | `countryeconomyview.gui` | 27 / 94 | 38 | 0 | 11 |
+| `country_military` | `countrymilitaryview.gui` | 100 / 102 | 118 | 4 | 18 |
 | `country_technology` | `countrytechnologyview.gui` | 4 / 78 | 27 | 3 | 23 |
 | `country_ideas` | `countryideasview.gui` | 5 / 20 | 26 | 0 | 21 |
 | `country_religion` | `countryreligionview.gui` | 17 / 18 | 196 | 3 | 179 |
@@ -78,15 +78,52 @@ How to read the table:
   government's interactions) and every simulation-driven control, so they overstate the gap. Even so, they show where
   menus are not yet at parity.
 
+The economy and military counts above include their row and slider elements, which the audit lists as extra because
+EU4 keeps them in separate row windows. The military's four remaining differences are elements EU4 places in code,
+positioned from the live capture (below), not from the file.
+
+## Rebuilt from EU4's windows
+
+`tools/gen_eu4_page.py` writes a country page from the EU4 window it reproduces. Each element keeps EU4's position
+(+7, +10 into the page), sprite, font, alignment and width, and `scale` becomes an explicit size. Text keys are
+localized from the installed English files. Values the engine computes show "-" with a tooltip, unless a start-date
+fact is bound. Buttons are drawn but disabled.
+
+- **Economy** (`countryeconomyview`). The 11 income rows and 10 expense rows, in EU4's order, use EU4's row template
+  (`countryeconomyview_listitem`, 17 px) and slider template. They were read from a live capture of EU4 1.37.5, since
+  the engine fills these lists in code. New games start with every maintenance slider full and corruption spending at
+  nothing. Development is bound (252 for France, the same as EU4).
+- **Military** (`countrymilitaryview`). It has:
+  - the unit table with EU4's unit-type strip frames, and the land header from the technology group ("Western Unit
+    Tech");
+  - the leader list on EU4's `leader_list_entry`, showing each leader's type icon and fire, shock, maneuver and siege
+    pips from history;
+  - the forts count as active over total.
+
+  The fort buttons, forts icon, maintenance checkbox and recruit row are placed in code. They were measured from the
+  live capture: each sprite's visible centre minus half its texture. The background follows EU4's `if_resolution`:
+  590, 743 and 928 px tall for screens up to 867, 868–1047 and from 1048 px tall. The recruit row was only seen on
+  the 928 px layout, so it only appears there.
+
+Supporting engine changes: `mercator_max_viewport`, the counterpart of `mercator_min_viewport`; floating windows now
+keep pixels their children draw past the declared window size; and list rows can bind leader frames
+(`row_leader_type`, `row_leader_fire`, …).
+
 ## Not at parity
 
-- **Built differently.** Economy, military, missions, technology, ideas and subjects were built as Mercator's own
-  summaries rather than EU4's layouts, so few or none of their elements correspond. The outliner matches EU4's three
-  window-level elements but none of its entry templates.
+- **Built differently.** Missions, technology, ideas and subjects follow EU4's positions for the parts they have, but
+  EU4 builds their content from row templates in code, so a live capture of each is needed to confirm them. The
+  outliner matches EU4's three window-level elements but none of its entry templates.
+- **Unit names.** The military table's unit buttons (for example "Latin Medieval Infantry") are blank. EU4 picks the
+  newest unit the country's unit type has unlocked; deriving that from `common/units` and the military technologies
+  is not done yet.
+- **Military layout below 1048 px.** The fort controls keep their huge-layout positions on the 590 and 743 px
+  backgrounds. That is unverified, because only the huge layout was captured.
 - **List rows.** Rows inside repeated lists are excluded; EU4 defines them as separate item windows.
 - **Resolution adjustments.** The installed files define resolution adjustments (`*_scaling_large/huge_min_inc`
   position types), which the audit does not apply.
 - **Interface scale.** At 3440×1440 the test suite runs Mercator at DPI 144 (1.5×), while the live EU4 frame is at 1×,
   so the two are not comparable at that size without matching the scale.
-- **No live captures.** There are none of the country window pages, so their exactness rests on the installed files
-  alone.
+- **Live captures.** Only the economy and military pages have been checked against a live capture
+  (`build-engine/ui-review/eu4-reference/eu4-economy.png`, `eu4-military.png`). The other pages rest on the installed
+  files alone.

@@ -109,6 +109,7 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 			else if(key == "mercator_padding") { widget.padding_x = std::max(0, x); widget.padding_y = std::max(0, y); }
 			else if(key == "mercator_fit_margin") { widget.fit_margin_x = std::max(0, x); widget.fit_margin_y = std::max(0, y); }
 			else if(key == "mercator_min_viewport") { widget.min_viewport_x = std::max(0, x); widget.min_viewport_y = std::max(0, y); }
+			else if(key == "mercator_max_viewport") { widget.max_viewport_x = std::max(0, x); widget.max_viewport_y = std::max(0, y); }
 		}
 		widget.source.right = widget.source.left + source_w;
 		widget.source.bottom = widget.source.top + source_h;

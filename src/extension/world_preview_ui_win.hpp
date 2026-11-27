@@ -447,10 +447,11 @@ class preview_world_interface {
 				// Consumes input only where visible children are, so hidden optional panes
 				// (mercator_when, mercator_min_viewport) leave the map beneath them reachable.
 				preview_ui_rect content{};
-				for(uint32_t child = i + 1; child < node.subtree_end; child = widgets[child].subtree_end) {
+				for(uint32_t child = i + 1; child < node.subtree_end; ++child) {
 					auto const& item = items[child - root];
 					if(!item.visible) continue;
-					const auto part = intersect(item.bounds, visible);
+					// Descendants may extend past the declared window size (EU4's taller page backgrounds), so only the window's clip bounds them.
+					const auto part = intersect(item.bounds, placement.clip);
 					if(part.empty()) continue;
 					content = content.empty() ? part : preview_ui_rect{std::min(content.left, part.left), std::min(content.top, part.top),
 						std::max(content.right, part.right), std::max(content.bottom, part.bottom)};
@@ -1322,7 +1323,7 @@ class preview_world_interface {
 				return row < diplomacy_action_rows.size() && !diplomacy_action_rows[row].action ? unsigned(diplomacy_action_rows[row].category + 1) : 0u;
 			return unsigned(row + 1);
 		};
-		repeat_field = [&catalog, country, subject, nation_country, &record_list, &nation, &trade_nodes, home_node, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+		repeat_field = [&catalog, country, subject, nation_country, &record_list, &records, &nation, &trade_nodes, home_node, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
 			if(list == "diplomacy_actions") {
 				if(row >= diplomacy_action_rows.size()) return {};
 				auto const& entry = diplomacy_action_rows[row];
@@ -1467,6 +1468,13 @@ class preview_world_interface {
 			}
 			const auto* items = record_list(list);
 			if(!items || row >= items->size()) return {};
+			if(list == "leaders" && field.starts_with("row_leader_") && row < records.leader_frames.size()) {
+				static constexpr std::array<std::string_view, 5> frame_fields{
+					"row_leader_type", "row_leader_fire", "row_leader_shock", "row_leader_maneuver", "row_leader_siege"};
+				for(size_t i = 0; i < frame_fields.size(); ++i)
+					if(field == frame_fields[i]) return std::to_wstring(records.leader_frames[row][i]);
+				return {};
+			}
 			std::wstring_view record = (*items)[row];
 			const auto at = record.find(L" · ");
 			if(field == "row_kind") return at == record.npos ? std::wstring{} : std::wstring(record.substr(0, at));
@@ -1684,6 +1692,8 @@ class preview_world_interface {
 				if(action.category == c && !(country < action.hidden.size() && action.hidden[country]))
 					diplomacy_action_rows.push_back({int(c), true, action.name, {}});
 		}
+		// The military view's land header: EU4 writes the technology group before UNIT_TECH ("Western Unit Tech").
+		const std::wstring nation_unit_tech = nation.technology_group.empty() ? std::wstring{} : nation.technology_group + L" Unit Tech";
 		values.emplace_back("nation_name", nation.name);
 		values.emplace_back("nation_rank", nation_rank);
 		values.emplace_back("nation_government", nation.government);
@@ -1691,6 +1701,7 @@ class preview_world_interface {
 		values.emplace_back("nation_religion_icon", nation_religion_icon);
 		values.emplace_back("nation_culture", nation.culture);
 		values.emplace_back("nation_technology_group", nation.technology_group);
+		values.emplace_back("nation_unit_tech", nation_unit_tech);
 		values.emplace_back("nation_technology", nation_tech);
 		values.emplace_back("nation_ruler", nation.ruler);
 		values.emplace_back("nation_heir", nation.heir);
@@ -1755,6 +1766,9 @@ class preview_world_interface {
 		values.emplace_back("nation_provinces", nation_provinces);
 		values.emplace_back("nation_development", nation_development);
 		values.emplace_back("nation_forts", nation_forts);
+		// The military view's fort count, active over total; every fort starts active.
+		const std::wstring nation_forts_active = nation_forts + L"/" + nation_forts;
+		values.emplace_back("nation_forts_active", nation_forts_active);
 		values.emplace_back("nation_capital", nation_capital);
 		values.emplace_back("outliner_has_relations", realm.relations.empty() ? L"" : L"yes");
 		values.emplace_back("outliner_has_leaders", realm.leaders.empty() ? L"" : L"yes");
@@ -1893,6 +1907,8 @@ class preview_world_interface {
 			// Responsive subtrees: viewport extent in layout units at the current DPI.
 			if(node.min_viewport_x && out.width * 96 < node.min_viewport_x * int(layout_dpi)) visual.visible = false;
 			if(node.min_viewport_y && out.height * 96 < node.min_viewport_y * int(layout_dpi)) visual.visible = false;
+			if(node.max_viewport_x && out.width * 96 > node.max_viewport_x * int(layout_dpi)) visual.visible = false;
+			if(node.max_viewport_y && out.height * 96 > node.max_viewport_y * int(layout_dpi)) visual.visible = false;
 			if(node.binding == "province_religion_icon" || node.binding == "province_goods_icon") visual.visible = visual.visible && visual.frame;
 			return visual;
 		};

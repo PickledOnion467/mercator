@@ -151,6 +151,9 @@ struct preview_diplomacy_row {
 struct preview_historical_management {
 	std::wstring government;
 	std::vector<std::wstring> relations, wars, leaders;
+	// Per leader record: 1-based frames of EU4's GFX_leader_types (general, admiral, conquistador, explorer) and
+	// GFX_stars_small (pips + 1) for fire, shock, maneuver and siege.
+	std::vector<std::array<uint8_t, 5>> leader_frames;
 	std::array<int64_t, 3> development{};
 	// Start-date relations grouped as EU4's diplomacy view lists them, and the countries this one is at war with.
 	std::vector<preview_diplomacy_row> diplomacy;
