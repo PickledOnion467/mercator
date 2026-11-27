@@ -25,21 +25,22 @@ add("iconType", "diplomacy_shield", [at(-6, 124), "size = { x = 64 y = 64 }", 'm
 add("iconType", "diplomacy_religion", [at(74, 125), "size = { x = 32 y = 32 }", 'spriteType = "GFX_icon_religion"', 'mercator_style = "contain"',
     'mercator_frame_binding = "nation_religion_icon"', 'mercator_when = "nation_religion_icon"', 'mercator_tooltip = "State religion: {nation_religion}"'])
 text("diplomacy_nation", 132, 123, 200, 26, "nation_name", font="vic_22", extra=['mercator_shadow = "yes"'])
-text("diplomacy_rank", 132, 147, 170, 20, "diplomacy_rank")
+text("diplomacy_rank", 132, 145, 170, 20, "diplomacy_rank")
 add("iconType", "diplomacy_rank_icon", [at(285, 128), 'spriteType = "GFX_government_rank_strip"', 'mercator_frame_binding = "diplomacy_rank_frame"',
     'mercator_tooltip = "Government rank: {diplomacy_rank}"'])
 text("diplomacy_ruler", 95, 173, 190, 20, "diplomacy_ruler")
 for i, (axis, sprite) in enumerate((("adm", "administrative"), ("dip", "diplomatic"), ("mil", "military"))):
     icon(f"diplomacy_skill_icon_{i}", 75 + 50 * i, 192, f"GFX_icon_powers_{sprite}")
     text(f"diplomacy_skill_{i}", 90 + 50 * i, 197, 32, 20, f"diplomacy_ruler_{axis}", fmt="centre", color="142 201 96")
-text("diplomacy_heir_label", 17, 243, 60, 20, literal="Heir:")
-text("diplomacy_heir", 32, 257, 300, 20, "diplomacy_heir")
-# Opinion and reputation: simulated
-for i, (name, sprite, y, tip) in enumerate((("opinion", "GFX_diplomacy_action_relation_tooltip", 168, "Opinion: not simulated yet."),
-        ("reputation", "GFX_diplomatic_reputation_icon", 186, "Diplomatic reputation: not simulated yet."),
-        ("improve", "GFX_improve_relation_modifier", 202, "Improve relations: not simulated yet."))):
-    icon(f"diplomacy_{name}_icon", 282 if i < 2 else 277, y, sprite, tip, ['mercator_enabled_when = "simulation_available"'])
-    text(f"diplomacy_{name}_value", 304, y + 2, 44, 20, literal="-", fmt="centre", color=UNSIM)
+text("diplomacy_heir_label", 17, 243, 60, 20, literal="Heir")
+text("diplomacy_heir", 32, 257, 200, 20, "diplomacy_heir")
+# Opinion and reputation: simulated. EU4's num_relations, reputation and improve_relation icons and values.
+for name, sprite, (ix, iy), (vx, vy), w, fmt, tip in (
+        ("opinion", "GFX_diplomacy_action_relation_tooltip", (282, 168), (305, 168), 44, "center", "Opinion: not simulated yet."),
+        ("reputation", "GFX_diplomatic_reputation_icon", (282, 184), (305, 186), 44, "center", "Diplomatic reputation: not simulated yet."),
+        ("improve", "GFX_improve_relation_modifier", (277, 198), (285, 204), 64, "right", "Improve relations: not simulated yet.")):
+    icon(f"diplomacy_{name}_icon", ix, iy, sprite, tip, ['mercator_enabled_when = "simulation_available"'])
+    text(f"diplomacy_{name}_value", vx, vy, w, 20, literal="-", fmt=fmt, color=UNSIM)
 # Stats grid: (name, icon sprite, icon pos, value pos, value width, binding or literal, tooltip)
 grid = [
     ("cultures", "GFX_monarch_cultures_icon", (362, 126), (382, 130), 30, ("diplomacy_cultures", None), "Accepted cultures, the primary included."),
@@ -62,13 +63,13 @@ for name, sprite, (ix, iy), (vx, vy), w, (binding, literal), tip in grid:
     icon(f"diplomacy_{name}_icon", ix, iy, sprite, tip)
     text(f"diplomacy_{name}_value", vx, vy, w, 20, binding, literal, fmt="right", color=UNSIM if literal == "-" else None)
 # Enemies and rivals
-text("diplomacy_enemies_label", 40, 312, 60, 20, literal="Enemies:")
+# EU4 leaves the enemies and rivals boxes empty when there are none.
+text("diplomacy_enemies_label", 40, 312, 64, 20, literal="Enemies:")
 for i in range(6):
     add("iconType", f"diplomacy_enemy_{i + 1}", [at(100 + 28 * i, 305), "size = { x = 26 y = 30 }",
         f'mercator_country_binding = "diplomacy_enemy_{i + 1}"', 'mercator_style = "shield"'])
-text("diplomacy_enemies_none", 100, 312, 180, 20, "diplomacy_no_enemies", color=UNSIM)
-text("diplomacy_rivals_label", 40, 346, 60, 20, literal="Rivals:")
-text("diplomacy_rivals_none", 100, 346, 180, 20, literal="Chosen in play; none at the start", color=UNSIM)
+text("diplomacy_rivals_label", 40, 346, 64, 20, literal="Rivals:",
+     extra=['mercator_tooltip = "Rivals are chosen in play; none are chosen at the start date."'])
 # Relations list: EU4's rows, icon then shields
 rows = [f"{T}listBoxType = {{\n{T}\tname = \"diplomacy_relations\"\n{T}\t{at(35, 385)}\n{T}\tsize = {{ x = 243 y = 190 }}\n"
         f"{T}\tmercator_repeat = \"diplomacy_rows\"\n{T}\tclipping = \"yes\"\n"

@@ -41,7 +41,7 @@ guiTypes = {
 			instantTextBoxType = {
 				name = "player_country"
 				position = { x = 151 y = 50 }
-				size = { x = 330 y = 26 }
+				size = { x = 340 y = 26 }
 				font = "vic_22"
 				mercator_binding = "player_name"
 				mercator_shadow = "yes"
@@ -72,10 +72,10 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "manpower_value"
-				position = { x = 261 y = 13 }
-				size = { x = 44 y = 20 }
+				position = { x = 248 y = 13 }
+				size = { x = 50 y = 20 }
 				font = "vic_18"
-				format = "center"
+				format = "right"
 				text = "-"
 				mercator_color = "150 140 120"
 				mercator_tooltip = "Manpower: not simulated: it needs the running economy, which Mercator does not model yet."
@@ -89,10 +89,10 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "sailors_value"
-				position = { x = 343 y = 13 }
-				size = { x = 44 y = 20 }
+				position = { x = 331 y = 13 }
+				size = { x = 50 y = 20 }
 				font = "vic_18"
-				format = "center"
+				format = "right"
 				text = "-"
 				mercator_color = "150 140 120"
 				mercator_tooltip = "Sailors: not simulated: it needs the running economy, which Mercator does not model yet."
@@ -106,10 +106,10 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "stability_value"
-				position = { x = 415 y = 13 }
-				size = { x = 44 y = 20 }
+				position = { x = 405 y = 13 }
+				size = { x = 40 y = 20 }
 				font = "vic_18"
-				format = "center"
+				format = "right"
 				text = "-"
 				mercator_color = "150 140 120"
 				mercator_tooltip = "Stability: not simulated: it needs the running economy, which Mercator does not model yet."
@@ -123,10 +123,10 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "corruption_value"
-				position = { x = 456 y = 13 }
-				size = { x = 44 y = 20 }
+				position = { x = 463 y = 13 }
+				size = { x = 46 y = 20 }
 				font = "vic_18"
-				format = "center"
+				format = "right"
 				text = "-"
 				mercator_color = "150 140 120"
 				mercator_tooltip = "Corruption: not simulated: it needs the running economy, which Mercator does not model yet."
@@ -140,10 +140,10 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "prestige_value"
-				position = { x = 519 y = 13 }
-				size = { x = 44 y = 20 }
+				position = { x = 536 y = 13 }
+				size = { x = 40 y = 20 }
 				font = "vic_18"
-				format = "center"
+				format = "right"
 				text = "-"
 				mercator_color = "150 140 120"
 				mercator_tooltip = "Prestige: not simulated: it needs the running economy, which Mercator does not model yet."
@@ -158,10 +158,10 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "legitimacy_value"
-				position = { x = 611 y = 13 }
-				size = { x = 44 y = 20 }
+				position = { x = 606 y = 13 }
+				size = { x = 40 y = 20 }
 				font = "vic_18"
-				format = "center"
+				format = "right"
 				text = "-"
 				mercator_color = "150 140 120"
 				mercator_tooltip = "Legitimacy: not simulated: it needs the running economy, which Mercator does not model yet."
@@ -175,10 +175,10 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "power_projection_value"
-				position = { x = 683 y = 13 }
-				size = { x = 44 y = 20 }
+				position = { x = 675 y = 13 }
+				size = { x = 40 y = 20 }
 				font = "vic_18"
-				format = "center"
+				format = "right"
 				text = "-"
 				mercator_color = "150 140 120"
 				mercator_tooltip = "Power Projection: not simulated: it needs the running economy, which Mercator does not model yet."
@@ -192,10 +192,10 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "adm_value"
-				position = { x = 513 y = 52 }
+				position = { x = 520 y = 52 }
 				size = { x = 36 y = 20 }
 				font = "vic_18"
-				format = "center"
+				format = "left"
 				text = "-"
 				mercator_color = "150 140 120"
 				mercator_tooltip = "Administrative power: not simulated: it needs the running economy, which Mercator does not model yet."
@@ -209,10 +209,10 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "dip_value"
-				position = { x = 573 y = 52 }
+				position = { x = 581 y = 52 }
 				size = { x = 36 y = 20 }
 				font = "vic_18"
-				format = "center"
+				format = "left"
 				text = "-"
 				mercator_color = "150 140 120"
 				mercator_tooltip = "Diplomatic power: not simulated: it needs the running economy, which Mercator does not model yet."
@@ -226,10 +226,10 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "mil_value"
-				position = { x = 631 y = 52 }
+				position = { x = 639 y = 52 }
 				size = { x = 36 y = 20 }
 				font = "vic_18"
-				format = "center"
+				format = "left"
 				text = "-"
 				mercator_color = "150 140 120"
 				mercator_tooltip = "Military power: not simulated: it needs the running economy, which Mercator does not model yet."
@@ -248,9 +248,9 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "merchants_value"
-				position = { x = 732 y = 32 }
+				position = { x = 732 y = 34 }
 				size = { x = 41 y = 18 }
-				font = "vic_18"
+				font = "ToolTip_Font"
 				format = "center"
 				text = "-"
 				mercator_color = "150 140 120"
@@ -282,9 +282,9 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "diplomats_value"
-				position = { x = 814 y = 32 }
+				position = { x = 814 y = 34 }
 				size = { x = 41 y = 18 }
-				font = "vic_18"
+				font = "ToolTip_Font"
 				format = "center"
 				text = "-"
 				mercator_color = "150 140 120"
@@ -299,9 +299,9 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "missionaries_value"
-				position = { x = 855 y = 32 }
+				position = { x = 855 y = 34 }
 				size = { x = 41 y = 18 }
-				font = "vic_18"
+				font = "ToolTip_Font"
 				format = "center"
 				text = "-"
 				mercator_color = "150 140 120"
@@ -332,7 +332,8 @@ guiTypes = {
 			instantTextBoxType = {
 				name = "age_title"
 				position = { x = 740 y = 52 }
-				size = { x = 170 y = 22 }
+				format = "left"
+				size = { x = 160 y = 22 }
 				font = "vic_18"
 				mercator_binding = "current_age"
 				mercator_when = "current_age"
@@ -699,8 +700,8 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "ledger_page"
-				position = { x = 713 y = 697 }
-				size = { x = 100 y = 24 }
+				position = { x = 763 y = 697 }
+				size = { x = 135 y = 24 }
 				font = "vic_22"
 				format = "center"
 				text = "1"
@@ -938,7 +939,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "country_tab_court"
-				position = { x = 10 y = 34 }
+				position = { x = 13 y = 41 }
 				quadTextureSprite = "GFX_tab_court"
 				mercator_action = "open_page"
 				mercator_argument = "court"
@@ -946,7 +947,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "country_tab_government"
-				position = { x = 50 y = 34 }
+				position = { x = 51 y = 41 }
 				quadTextureSprite = "GFX_tab_local_government"
 				mercator_action = "open_page"
 				mercator_argument = "government"
@@ -954,7 +955,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "country_tab_diplomacy"
-				position = { x = 90 y = 34 }
+				position = { x = 89 y = 41 }
 				quadTextureSprite = "GFX_tab_policies"
 				mercator_action = "open_page"
 				mercator_argument = "diplomacy"
@@ -962,7 +963,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "country_tab_economy"
-				position = { x = 130 y = 34 }
+				position = { x = 128 y = 41 }
 				quadTextureSprite = "GFX_tab_economy"
 				mercator_action = "open_page"
 				mercator_argument = "economy"
@@ -970,7 +971,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "country_tab_trade"
-				position = { x = 170 y = 34 }
+				position = { x = 166 y = 41 }
 				quadTextureSprite = "GFX_tab_domestic_trade"
 				mercator_action = "open_page"
 				mercator_argument = "trade"
@@ -978,7 +979,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "country_tab_technology"
-				position = { x = 210 y = 34 }
+				position = { x = 204 y = 41 }
 				quadTextureSprite = "GFX_tab_domestic_technology"
 				mercator_action = "open_page"
 				mercator_argument = "technology"
@@ -986,7 +987,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "country_tab_ideas"
-				position = { x = 250 y = 34 }
+				position = { x = 243 y = 41 }
 				quadTextureSprite = "GFX_tab_domestic_ideas"
 				mercator_action = "open_page"
 				mercator_argument = "ideas"
@@ -994,7 +995,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "country_tab_missions"
-				position = { x = 290 y = 34 }
+				position = { x = 280 y = 41 }
 				quadTextureSprite = "GFX_tab_domestic_mission"
 				mercator_action = "open_page"
 				mercator_argument = "missions"
@@ -1002,7 +1003,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "country_tab_decisions"
-				position = { x = 330 y = 34 }
+				position = { x = 319 y = 41 }
 				quadTextureSprite = "GFX_tab_decisions"
 				mercator_action = "open_page"
 				mercator_argument = "decisions"
@@ -1010,7 +1011,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "country_tab_stability"
-				position = { x = 370 y = 34 }
+				position = { x = 356 y = 41 }
 				quadTextureSprite = "GFX_tab_domestic_government"
 				mercator_action = "open_page"
 				mercator_argument = "stability"
@@ -1018,7 +1019,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "country_tab_religion"
-				position = { x = 410 y = 34 }
+				position = { x = 395 y = 41 }
 				quadTextureSprite = "GFX_tab_religion"
 				mercator_action = "open_page"
 				mercator_argument = "religion"
@@ -1026,7 +1027,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "country_tab_military"
-				position = { x = 450 y = 34 }
+				position = { x = 433 y = 41 }
 				quadTextureSprite = "GFX_tab_military"
 				mercator_action = "open_page"
 				mercator_argument = "military"
@@ -1034,7 +1035,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "country_tab_subjects"
-				position = { x = 490 y = 34 }
+				position = { x = 472 y = 41 }
 				quadTextureSprite = "GFX_tab_subjects"
 				mercator_action = "open_page"
 				mercator_argument = "subjects"
@@ -1042,7 +1043,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "country_tab_estates"
-				position = { x = 530 y = 34 }
+				position = { x = 510 y = 41 }
 				quadTextureSprite = "GFX_tab_estates"
 				mercator_action = "open_page"
 				mercator_argument = "estates"
@@ -1056,7 +1057,8 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "government_type"
 					position = { x = 102 y = 128 }
-					size = { x = 420 y = 26 }
+					format = "left"
+					size = { x = 200 y = 26 }
 					font = "vic_22"
 					mercator_binding = "nation_government"
 					mercator_shadow = "yes"
@@ -1109,7 +1111,7 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "government_absolutism"
 					position = { x = 327 y = 170 }
-					size = { x = 40 y = 20 }
+					size = { x = 42 y = 20 }
 					font = "vic_18"
 					format = "right"
 					text = "-"
@@ -1126,7 +1128,7 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "government_max_absolutism"
 					position = { x = 327 y = 202 }
-					size = { x = 40 y = 20 }
+					size = { x = 42 y = 20 }
 					font = "vic_18"
 					format = "right"
 					text = "-"
@@ -1154,15 +1156,16 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "government_culture"
 					position = { x = 57 y = 375 }
-					size = { x = 300 y = 26 }
+					format = "left"
+					size = { x = 350 y = 26 }
 					font = "vic_22"
 					mercator_binding = "nation_culture"
 					mercator_shadow = "yes"
 				}
 				instantTextBoxType = {
 					name = "government_accepted_label"
-					position = { x = 24 y = 410 }
-					size = { x = 230 y = 20 }
+					position = { x = 64 y = 410 }
+					size = { x = 180 y = 20 }
 					font = "vic_18"
 					format = "center"
 					text = "Accepted Cultures"
@@ -1305,7 +1308,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "diplomacy_rank"
-					position = { x = 139 y = 157 }
+					position = { x = 139 y = 155 }
 					size = { x = 170 y = 20 }
 					font = "vic_18"
 					format = "left"
@@ -1374,12 +1377,12 @@ guiTypes = {
 					size = { x = 60 y = 20 }
 					font = "vic_18"
 					format = "left"
-					text = "Heir:"
+					text = "Heir"
 				}
 				instantTextBoxType = {
 					name = "diplomacy_heir"
 					position = { x = 39 y = 267 }
-					size = { x = 300 y = 20 }
+					size = { x = 200 y = 20 }
 					font = "vic_18"
 					format = "left"
 					mercator_binding = "diplomacy_heir"
@@ -1393,42 +1396,42 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "diplomacy_opinion_value"
-					position = { x = 311 y = 180 }
+					position = { x = 312 y = 178 }
 					size = { x = 44 y = 20 }
 					font = "vic_18"
-					format = "centre"
+					format = "center"
 					text = "-"
 					mercator_color = "150 140 120"
 				}
 				iconType = {
 					name = "diplomacy_reputation_icon"
-					position = { x = 289 y = 196 }
+					position = { x = 289 y = 194 }
 					spriteType = "GFX_diplomatic_reputation_icon"
 					mercator_enabled_when = "simulation_available"
 					mercator_tooltip = "Diplomatic reputation: not simulated yet."
 				}
 				instantTextBoxType = {
 					name = "diplomacy_reputation_value"
-					position = { x = 311 y = 198 }
+					position = { x = 312 y = 196 }
 					size = { x = 44 y = 20 }
 					font = "vic_18"
-					format = "centre"
+					format = "center"
 					text = "-"
 					mercator_color = "150 140 120"
 				}
 				iconType = {
 					name = "diplomacy_improve_icon"
-					position = { x = 284 y = 212 }
+					position = { x = 284 y = 208 }
 					spriteType = "GFX_improve_relation_modifier"
 					mercator_enabled_when = "simulation_available"
 					mercator_tooltip = "Improve relations: not simulated yet."
 				}
 				instantTextBoxType = {
 					name = "diplomacy_improve_value"
-					position = { x = 311 y = 214 }
-					size = { x = 44 y = 20 }
+					position = { x = 292 y = 214 }
+					size = { x = 64 y = 20 }
 					font = "vic_18"
-					format = "centre"
+					format = "right"
 					text = "-"
 					mercator_color = "150 140 120"
 				}
@@ -1651,7 +1654,7 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "diplomacy_enemies_label"
 					position = { x = 47 y = 322 }
-					size = { x = 60 y = 20 }
+					size = { x = 64 y = 20 }
 					font = "vic_18"
 					format = "left"
 					text = "Enemies:"
@@ -1699,30 +1702,13 @@ guiTypes = {
 					mercator_style = "shield"
 				}
 				instantTextBoxType = {
-					name = "diplomacy_enemies_none"
-					position = { x = 107 y = 322 }
-					size = { x = 180 y = 20 }
-					font = "vic_18"
-					format = "left"
-					mercator_binding = "diplomacy_no_enemies"
-					mercator_color = "150 140 120"
-				}
-				instantTextBoxType = {
 					name = "diplomacy_rivals_label"
 					position = { x = 47 y = 356 }
-					size = { x = 60 y = 20 }
+					size = { x = 64 y = 20 }
 					font = "vic_18"
 					format = "left"
 					text = "Rivals:"
-				}
-				instantTextBoxType = {
-					name = "diplomacy_rivals_none"
-					position = { x = 107 y = 356 }
-					size = { x = 180 y = 20 }
-					font = "vic_18"
-					format = "left"
-					text = "Chosen in play; none at the start"
-					mercator_color = "150 140 120"
+					mercator_tooltip = "Rivals are chosen in play; none are chosen at the start date."
 				}
 				listBoxType = {
 					name = "diplomacy_relations"
@@ -2802,7 +2788,8 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "ideas_title"
 					position = { x = 92 y = 138 }
-					size = { x = 200 y = 26 }
+					format = "left"
+					size = { x = 212 y = 26 }
 					font = "vic_22"
 					mercator_binding = "nation_ideas"
 					mercator_shadow = "yes"
@@ -2829,7 +2816,8 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "ideas_tradition_1_value"
 					position = { x = 327 y = 140 }
-					size = { x = 52 y = 20 }
+					format = "left"
+					size = { x = 60 y = 20 }
 					font = "vic_18"
 					mercator_binding = "nation_tradition_1_value"
 					mercator_color = "142 201 96"
@@ -2848,7 +2836,8 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "ideas_tradition_2_value"
 					position = { x = 405 y = 140 }
-					size = { x = 52 y = 20 }
+					format = "left"
+					size = { x = 60 y = 20 }
 					font = "vic_18"
 					mercator_binding = "nation_tradition_2_value"
 					mercator_color = "142 201 96"
@@ -2867,7 +2856,8 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "ideas_ambition_value"
 					position = { x = 482 y = 140 }
-					size = { x = 52 y = 20 }
+					format = "left"
+					size = { x = 60 y = 20 }
 					font = "vic_18"
 					mercator_binding = "nation_ambition_value"
 					mercator_color = "142 201 96"
@@ -3091,7 +3081,8 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "religion_unity"
 					position = { x = 57 y = 347 }
-					size = { x = 50 y = 20 }
+					format = "centre"
+					size = { x = 40 y = 20 }
 					font = "vic_18"
 					mercator_binding = "nation_true_faith_provinces"
 					mercator_color = "142 201 96"
@@ -3106,6 +3097,7 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "religion_missionary"
 					position = { x = 135 y = 347 }
+					format = "centre"
 					size = { x = 60 y = 20 }
 					font = "vic_18"
 					mercator_binding = "nation_missionary_strength"
@@ -3905,7 +3897,8 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "court_consort"
 					position = { x = 42 y = 254 }
-					size = { x = 460 y = 20 }
+					format = "left"
+					size = { x = 400 y = 20 }
 					font = "vic_18"
 					text = "No consort recorded in the country history."
 					mercator_color = "150 140 120"
@@ -4247,7 +4240,7 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "trade_merchants_value"
 					position = { x = 174 y = 286 }
-					size = { x = 98 y = 20 }
+					size = { x = 96 y = 20 }
 					font = "vic_18"
 					format = "right"
 					mercator_binding = "trade_merchants"
@@ -4279,18 +4272,17 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "trade_our_embargoes_label"
 					position = { x = 309 y = 196 }
-					size = { x = 210 y = 20 }
+					size = { x = 160 y = 20 }
 					font = "vic_18"
 					text = "Our embargoes"
 				}
 				instantTextBoxType = {
 					name = "trade_our_embargoes_none"
-					position = { x = 309 y = 222 }
+					position = { x = 309 y = 224 }
 					size = { x = 160 y = 20 }
-					font = "vic_18"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Our embargoes: not simulated yet."
+					font = "vic_18_grey"
+					text = "None"
+					mercator_tooltip = "Our embargoes: none at the start date."
 				}
 				instantTextBoxType = {
 					name = "trade_embargoes_on_us_label"
@@ -4301,12 +4293,11 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "trade_embargoes_on_us_none"
-					position = { x = 309 y = 274 }
+					position = { x = 309 y = 276 }
 					size = { x = 160 y = 20 }
-					font = "vic_18"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Embargoes on us: not simulated yet."
+					font = "vic_18_grey"
+					text = "None"
+					mercator_tooltip = "Embargoes on us: none at the start date."
 				}
 				instantTextBoxType = {
 					name = "trade_transfers_label"
@@ -4317,12 +4308,11 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "trade_transfers_none"
-					position = { x = 309 y = 326 }
+					position = { x = 309 y = 328 }
 					size = { x = 160 y = 20 }
-					font = "vic_18"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Transferring trade power: not simulated yet."
+					font = "vic_18_grey"
+					text = "None"
+					mercator_tooltip = "Trade power transfers: none at the start date."
 				}
 				instantTextBoxType = {
 					name = "trade_nodes_label"
@@ -4450,7 +4440,8 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "stability_warex_label"
 					position = { x = 62 y = 124 }
-					size = { x = 150 y = 20 }
+					format = "left"
+					size = { x = 145 y = 20 }
 					font = "vic_18"
 					text = "War Exhaustion"
 				}
@@ -4478,7 +4469,8 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "stability_disasters_label"
 					position = { x = 254 y = 125 }
-					size = { x = 200 y = 20 }
+					format = "left"
+					size = { x = 145 y = 20 }
 					font = "vic_18"
 					text = "Disasters"
 				}
@@ -4492,7 +4484,8 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "stability_label"
 					position = { x = 66 y = 212 }
-					size = { x = 120 y = 20 }
+					format = "left"
+					size = { x = 130 y = 20 }
 					font = "vic_18"
 					text = "Stability"
 				}
@@ -4511,7 +4504,7 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "stability_value"
 					position = { x = 96 y = 240 }
-					size = { x = 40 y = 20 }
+					size = { x = 22 y = 20 }
 					font = "vic_18"
 					format = "center"
 					text = "-"
@@ -4527,7 +4520,8 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "stability_overext_label"
 					position = { x = 255 y = 212 }
-					size = { x = 140 y = 20 }
+					format = "left"
+					size = { x = 128 y = 20 }
 					font = "vic_18"
 					text = "Overextension"
 					mercator_tooltip = "Overextension: development of owned provinces without a core ({stability_uncored_provinces} provinces), derived from province history."
@@ -4545,7 +4539,8 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "stability_expansion_label"
 					position = { x = 441 y = 212 }
-					size = { x = 120 y = 20 }
+					format = "left"
+					size = { x = 140 y = 20 }
 					font = "vic_18"
 					text = "Colonial"
 				}
@@ -4558,7 +4553,7 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "stability_colonial_range"
 					position = { x = 413 y = 268 }
-					size = { x = 60 y = 20 }
+					size = { x = 64 y = 20 }
 					font = "vic_18"
 					format = "center"
 					mercator_binding = "tech_range"
@@ -4574,7 +4569,7 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "stability_colonial_growth"
 					position = { x = 476 y = 267 }
-					size = { x = 60 y = 20 }
+					size = { x = 54 y = 20 }
 					font = "vic_18"
 					format = "center"
 					mercator_binding = "tech_global_colonial_growth"
@@ -4590,7 +4585,8 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "stability_govcap_label"
 					position = { x = 63 y = 297 }
-					size = { x = 150 y = 20 }
+					format = "left"
+					size = { x = 130 y = 20 }
 					font = "vic_18"
 					text = "Governing Capacity"
 					mercator_tooltip = "Governing capacity: {tech_governing_capacity} from base_values and administrative technology; usage is not simulated yet."
@@ -4613,7 +4609,8 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "stability_states_label"
 					position = { x = 255 y = 297 }
-					size = { x = 150 y = 20 }
+					format = "left"
+					size = { x = 128 y = 20 }
 					font = "vic_18"
 					text = "States and Territories"
 				}
@@ -4641,7 +4638,8 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "stability_unrest_value"
 					position = { x = 477 y = 333 }
-					size = { x = 40 y = 20 }
+					format = "left"
+					size = { x = 60 y = 20 }
 					font = "vic_18"
 					text = "-"
 					mercator_color = "150 140 120"
@@ -4695,8 +4693,9 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "decisions_adm_capacity"
 					position = { x = 53 y = 155 }
-					size = { x = 40 y = 20 }
-					font = "vic_18"
+					format = "centre"
+					size = { x = 30 y = 20 }
+					font = "vic_22"
 					text = "-"
 					mercator_color = "150 140 120"
 				}
@@ -4716,9 +4715,10 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "decisions_dip_capacity"
-					position = { x = 53 y = 202 }
-					size = { x = 40 y = 20 }
-					font = "vic_18"
+					position = { x = 53 y = 200 }
+					format = "centre"
+					size = { x = 30 y = 20 }
+					font = "vic_22"
 					text = "-"
 					mercator_color = "150 140 120"
 				}
@@ -4739,8 +4739,9 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "decisions_mil_capacity"
 					position = { x = 53 y = 247 }
-					size = { x = 40 y = 20 }
-					font = "vic_18"
+					format = "centre"
+					size = { x = 30 y = 20 }
+					font = "vic_22"
 					text = "-"
 					mercator_color = "150 140 120"
 				}
@@ -4793,7 +4794,7 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "estates_crownland_title"
 					position = { x = 277 y = 126 }
-					size = { x = 140 y = 20 }
+					size = { x = 130 y = 20 }
 					font = "vic_18"
 					format = "center"
 					text = "Crownland"
@@ -4801,7 +4802,7 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "estates_agenda_title"
 					position = { x = 426 y = 126 }
-					size = { x = 110 y = 20 }
+					size = { x = 100 y = 20 }
 					font = "vic_18"
 					format = "center"
 					text = "Agenda"

@@ -986,6 +986,7 @@ class preview_world_interface {
 	bitmap_font date_font;
 	bool installed_date_font = false;
 	std::unordered_map<std::string, bitmap_font> campaign_fonts;
+	std::unordered_map<std::string, std::string> font_aliases; // EU4 bitmapfont name -> font path without extension
 	// One line in an installed font (vic_22 for headings, vic_18 otherwise), aligned as DrawTextW `format` asks.
 	bool draw_installed_line(canvas const& out, std::wstring_view value, RECT rect, COLORREF ink, UINT format, bool heading) const {
 		const auto* font = heading ? installed_font("vic_22") : nullptr;
@@ -2250,7 +2251,30 @@ public:
 					if(node.font.empty() || node.font == "vic_18" || campaign_fonts.contains(node.font) ||
 							node.font.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") != node.font.npos) continue;
 					bitmap_font selected_font;
-					const auto font_file = std::filesystem::path(L"gfx/fonts") / (simple_fs::utf8_to_native(node.font) + L".fnt");
+					// EU4 names fonts in its bitmapfont definitions (interface/core.gfx: ToolTip_Font is garamond_16);
+					// a name without one is the file name itself.
+					if(font_aliases.empty()) {
+						std::ifstream definitions(catalog.asset(L"interface/core.gfx"));
+						std::string text((std::istreambuf_iterator<char>(definitions)), std::istreambuf_iterator<char>());
+						for(size_t at = text.find("bitmapfont"); at != text.npos; at = text.find("bitmapfont", at + 10)) {
+							const auto open = text.find('{', at), close = open == text.npos ? text.npos : text.find('}', open);
+							if(close == text.npos) break;
+							const std::string_view block(text.data() + open, close - open);
+							const auto quoted = [&](std::string_view key) -> std::string {
+								const auto k = block.find(key);
+								if(k == block.npos) return {};
+								const auto a = block.find('"', k), b = a == block.npos ? block.npos : block.find('"', a + 1);
+								return b == block.npos ? std::string{} : std::string(block.substr(a + 1, b - a - 1));
+							};
+							if(auto name = quoted("name"), path = quoted("path"); !name.empty() && !path.empty())
+								font_aliases.emplace(std::move(name), std::move(path));
+						}
+						if(font_aliases.empty()) font_aliases.emplace("", "");
+					}
+					const auto alias = font_aliases.find(node.font);
+					const auto font_file = alias != font_aliases.end() && !alias->second.empty()
+						? std::filesystem::path(simple_fs::utf8_to_native(alias->second + ".fnt"))
+						: std::filesystem::path(L"gfx/fonts") / (simple_fs::utf8_to_native(node.font) + L".fnt");
 					if(selected_font.load(catalog, font_file, load_dds)) campaign_fonts.emplace(node.font, std::move(selected_font));
 				}
 				load_authored_image(catalog, campaign_layout->widgets[campaign_root].backdrop, load_dds);
