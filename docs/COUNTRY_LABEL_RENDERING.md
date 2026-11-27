@@ -240,3 +240,26 @@ off from zoom 8.
 
 Open: no close-range EU4 reference has been captured. The 5.5-texel cap, the 1.5-texel floor and EU4's own province
 name curves are unverified.
+
+### Province names by owner
+
+EU4 names a province after its owner. `common/province_names` holds 100 files of `id = "name"` entries, named
+after a tag (`TUR.txt`), a culture (`swedish.txt`) or a culture group (`latin.txt`). A province takes its name from
+the first file that names it, in this order:
+
+1. its owner's tag file;
+2. its owner's primary culture file;
+3. its owner's culture group file;
+4. its localized `PROV<id>` name.
+
+All files are loaded at import into `catalog.province_name_sets`, keyed by original province id. Each country carries
+its three set indices, and `catalog.province_name(id)` resolves a name by the current owner. 84 entries name a
+localisation key instead of a name (for example `PROVINCE132CATALAN`, "Estíria"); these are resolved through the
+English localisation.
+
+The map's province names use it, and so do the province window title, capital mentions and tooltips. When a province
+changes hands its map name is rebuilt and relaid, so it takes the new owner's name.
+
+In 1444, Lithuanian Kovno is Kaunas and Polish Krakow is Kraków. In northern Italy, Turin is Torino, Milan Milano and
+Genoa Genova. The installed test checks Kaunas, Kraków and the unchanged Paris. Some names look like errors but are
+EU4's own data: Austrian Steiermark is "Steiamoak" and Lienz is "Lianz".

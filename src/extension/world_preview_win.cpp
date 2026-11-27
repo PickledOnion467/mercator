@@ -356,7 +356,7 @@ struct preview {
 		if(profile) {
 			const auto& entry = data.catalog.countries.at(country);
 			text += entry.label;
-			if(entry.capital && !data.catalog.names[entry.capital].empty()) text += L" | Capital " + data.catalog.names[entry.capital];
+			if(entry.capital && !data.catalog.province_name(entry.capital).empty()) text += L" | Capital " + data.catalog.province_name(entry.capital);
 			text += L"\r\n" + entry.profile;
 		} else if(!selected || data.synthetic) {
 			text += data.info.at(selected);
@@ -404,8 +404,8 @@ struct preview {
 			if(!profile) {
 				text += L"\r\n" + (country ? L"Selected country: " + entry.label + L" | " + std::to_wstring(entry.owned) + L" owned land provinces"
 					: L"Choose a country or select the owner of a province.");
-				if(entry.capital && !data.catalog.names[entry.capital].empty())
-					text += L" | Capital " + data.catalog.names[entry.capital];
+				if(entry.capital && !data.catalog.province_name(entry.capital).empty())
+					text += L" | Capital " + data.catalog.province_name(entry.capital);
 			}
 			text += L"\r\nCalendar ";
 			text += clock.running ? L"running" : L"paused";
@@ -650,6 +650,7 @@ struct preview {
 				if(former) dirty_label_countries[former] = true;
 				if(owner) dirty_label_countries[owner] = true;
 				labels.invalidate_layout();
+				labels.rename_province(catalog, id);
 			}
 		}
 		if(!data.synthetic && (selected == id || (country && (country == former || country == owner)))) update_label();
@@ -3419,6 +3420,14 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				if(view.country != france || state.local_player_nation != french.nation || view.selected != paris ||
 						french.label.find(L"France") == std::wstring::npos || data.catalog.names.at(paris) != L"Paris")
 					throw std::runtime_error("EU4 country selector did not focus the localized French capital");
+				// EU4 names a province after its owner: Lithuanian Kovno is Kaunas (lithuanian.txt), Polish Krakow is
+				// Kraków (polish.txt); France keeps the localized Paris.
+				{
+					const auto kovno = imported->source_to_map.at(1936), krakow = imported->source_to_map.at(262);
+					if(data.catalog.names.at(kovno) != L"Kovno" || data.catalog.province_name(kovno) != L"Kaunas" ||
+							data.catalog.province_name(krakow) != L"Krak\u00f3w" || data.catalog.province_name(paris) != L"Paris")
+						throw std::runtime_error("Province names did not follow their owner's province name files");
+				}
 				BITMAP flag{};
 				wchar_t development[16]{};
 				GetWindowTextW(view.controls.development_total, development, int(std::size(development)));

@@ -1062,7 +1062,7 @@ class preview_world_interface {
 		const std::array realm_development{std::to_wstring(realm.development[0]), std::to_wstring(realm.development[1]),
 			std::to_wstring(realm.development[2])};
 		std::wstring fallback_name;
-		std::wstring_view title_value = province_panel ? catalog.names.at(province) : entry.label;
+		std::wstring_view title_value = province_panel ? catalog.province_name(province) : entry.label;
 		if(province_panel && title_value.empty()) {
 			fallback_name = L"Province " + province_id;
 			title_value = fallback_name;
@@ -1154,7 +1154,7 @@ class preview_world_interface {
 		const std::wstring nation_rank = count_text(nation.rank), nation_religion_icon = count_text(nation.religion_icon),
 			nation_tech = count_text(nation.technology_level), nation_provinces = count_text(nation.owned),
 			nation_development = count_text(nation.total_development), nation_forts = std::to_wstring(nation.forts),
-			nation_capital = nation.capital && nation.capital < catalog.names.size() ? catalog.names[nation.capital] : std::wstring{},
+			nation_capital = nation.capital && nation.capital < catalog.names.size() ? catalog.province_name(nation.capital) : std::wstring{},
 			nation_selected = country ? L"yes" : L"";
 		// Trade page: the trade nodes holding the nation's provinces (most provinces first) and its home node, the
 		// capital's; efficiency and range add technology to the base values and traditions read at import.
@@ -1409,7 +1409,7 @@ class preview_world_interface {
 				if(row >= owned_cache.size()) return {};
 				const auto id = owned_cache[row];
 				auto const& d = catalog.province_profiles[id].development;
-				if(field == "row_name") return catalog.names.at(id);
+				if(field == "row_name") return catalog.province_name(id);
 				if(field == "row_tax") return std::to_wstring(d[0]);
 				if(field == "row_production") return std::to_wstring(d[1]);
 				if(field == "row_manpower") return std::to_wstring(d[2]);
@@ -1527,7 +1527,7 @@ class preview_world_interface {
 			if(history.size() > geography_and_society)
 				legal_history = history.substr(geography_and_society ? geography_and_society + 2 : 0);
 		} else {
-			if(entry.capital) context = L"Capital · " + catalog.names.at(entry.capital);
+			if(entry.capital) context = L"Capital · " + catalog.province_name(entry.capital);
 			history = std::to_wstring(entry.owned) + L" provinces · " + std::to_wstring(entry.total_development) +
 				L" development\r\n" + entry.profile;
 		}
@@ -1976,13 +1976,13 @@ class preview_world_interface {
 			if(!development_icon.rgba.empty()) out.blit(development_icon, {inset, scale(181), inset + scale(15), scale(196)});
 			text(facts, {inset + scale(development_icon.rgba.empty() ? 0 : 20), scale(177), right - scale(8), scale(202)}, ink);
 			if(entry.capital && entry.capital < catalog.names.size())
-				text(L"Capital · " + catalog.names[entry.capital], {inset, scale(200), right - scale(8), scale(221)}, ink);
+				text(L"Capital · " + catalog.province_name(entry.capital), {inset, scale(200), right - scale(8), scale(221)}, ink);
 			text(entry.profile, {inset, scale(223), right - scale(9), scale(compact ? 287 : 299)}, mute, DT_WORDBREAK);
 		} else {
 			text(L"Select on the map or in the country list.", area(132, 170), mute);
 		}
 		if(province && province < catalog.names.size())
-			text(L"Province · " + catalog.names[province], area(compact ? 291 : 305, compact ? 313 : 329), mute);
+			text(L"Province · " + catalog.province_name(province), area(compact ? 291 : 305, compact ? 313 : 329), mute);
 		text(L"Countries", area(compact ? 314 : 330, compact ? 338 : 355), accent);
 		first_row = std::clamp(first_row, 0, final_first_row());
 		for(int row = 0; row < row_capacity() && row + first_row < int(rows.size()); ++row) {
@@ -2057,6 +2057,8 @@ public:
 				if(!value.empty() && !date_font.wrap(value, 1 << 20)) font_audit_note("glyph", where, value);
 			};
 			for(auto const& name : catalog.names) check("province name", name);
+			for(auto const& set : catalog.province_name_sets)
+				for(auto const& [original, name] : set) check("owner province name", name);
 			for(auto const& label : catalog.province_labels) check("province label", label);
 			for(auto const& country : catalog.countries) {
 				for(auto const* value : {&country.name, &country.ruler, &country.heir, &country.ruler_dynasty, &country.heir_dynasty,

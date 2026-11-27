@@ -112,6 +112,11 @@ class preview_labels {
 		glm::vec4 screen, uv;
 		glm::vec2 y_axis{};
 	};
+	struct font_metric { int x, y, w, h, left, top, advance; };
+	// The installed font's metrics, kept so province names can be relaid when a province changes hands.
+	std::array<font_metric, 256> font_metrics{};
+	std::vector<int8_t> font_kerning;
+	int font_atlas_w = 0, font_atlas_h = 0;
 	std::vector<glyph_run> runs;
 	// Province names: glyph runs in font units, their glyphs laid out once in map texels, and the projection.
 	std::vector<glyph_run> province_runs;
@@ -142,7 +147,7 @@ class preview_labels {
 		const std::filesystem::path definition = L"gfx/fonts/Mapfont.fnt";
 		std::ifstream font(catalog.asset(definition));
 		if(!font) return false;
-		struct metric { int x, y, w, h, left, top, advance; };
+		using metric = font_metric;
 		std::array<metric, 256> metrics{};
 		std::vector<int8_t> kern(256 * 256);
 		int atlas_w = 0, atlas_h = 0, line_height = 0;
@@ -220,42 +225,12 @@ class preview_labels {
 				m.h = bottom - top + 1;
 			}
 		}
-		// Lays a name's glyphs out in font units along one baseline starting at zero.
+		font_metrics = metrics;
+		font_kerning = kern;
+		font_atlas_w = atlas_w;
+		font_atlas_h = atlas_h;
 		const auto build_run = [&](std::wstring text, bool uppercase, glyph_run& run, std::vector<sprite>& out) {
-			if(uppercase) CharUpperBuffW(text.data(), DWORD(text.size()));
-			std::string narrow(text.size(), '?');
-			const auto size = WideCharToMultiByte(1252, WC_NO_BEST_FIT_CHARS, text.data(), int(text.size()),
-				narrow.data(), int(narrow.size()), "?", nullptr);
-			if(size <= 0) return false;
-			run.first = out.size();
-			run.ink_y = {std::numeric_limits<int>::max(), std::numeric_limits<int>::lowest()};
-			int x = 0, lo = 0, hi = 0, previous = 0;
-			for(int j = 0; j < size; ++j) {
-				unsigned id = static_cast<unsigned char>(narrow[j]);
-				if(!metrics[id].advance) id = '?';
-				const auto& m = metrics[id];
-				if(previous) x += kern[previous * 256 + id] + line_height / 13;
-				if(m.w && m.h) {
-					run.ink_area += float(m.w) * m.h;
-					const int left = x + m.left;
-					lo = std::min(lo, left);
-					hi = std::max(hi, left + m.w);
-					run.ink_y.x = std::min(run.ink_y.x, m.top);
-					run.ink_y.y = std::max(run.ink_y.y, m.top + m.h);
-					out.push_back({{left, m.top, left + m.w, m.top + m.h},
-						{float(m.x) / atlas_w, float(m.y) / atlas_h, float(m.x + m.w) / atlas_w, float(m.y + m.h) / atlas_h}});
-				}
-				x += m.advance;
-				previous = int(id);
-			}
-			run.last = out.size();
-			if(run.first == run.last) return false;
-			for(auto n = run.first; n < run.last; ++n) {
-				out[n].screen.x -= float(lo);
-				out[n].screen.z -= float(lo);
-			}
-			run.size = {std::max(x, hi) - lo, line_height};
-			return true;
+			return build_glyph_run(std::move(text), uppercase, run, out);
 		};
 		for(unsigned i = 1; i < catalog.countries.size(); ++i) {
 			auto const& entry = catalog.countries[i];
@@ -267,7 +242,48 @@ class preview_labels {
 		for(size_t id = 1; id < catalog.names.size() && id < catalog.province_texts.size(); ++id)
 			if(catalog.province_texts[id].authored && id < catalog.paintable_land.size() && catalog.paintable_land[id] &&
 					!catalog.names[id].empty())
-				build_run(catalog.names[id], false, province_runs[id], province_glyph_source);
+				build_run(catalog.province_name(id), false, province_runs[id], province_glyph_source);
+		return true;
+	}
+
+	// Lays a name's glyphs out in font units along one baseline starting at zero.
+	bool build_glyph_run(std::wstring text, bool uppercase, glyph_run& run, std::vector<sprite>& out) const {
+		const int line_height = installed_line_height;
+		if(!line_height) return false;
+		if(uppercase) CharUpperBuffW(text.data(), DWORD(text.size()));
+		std::string narrow(text.size(), '?');
+		const auto size = WideCharToMultiByte(1252, WC_NO_BEST_FIT_CHARS, text.data(), int(text.size()),
+			narrow.data(), int(narrow.size()), "?", nullptr);
+		if(size <= 0) return false;
+		run = {};
+		run.first = out.size();
+		run.ink_y = {std::numeric_limits<int>::max(), std::numeric_limits<int>::lowest()};
+		int x = 0, lo = 0, hi = 0, previous = 0;
+		for(int j = 0; j < size; ++j) {
+			unsigned id = static_cast<unsigned char>(narrow[j]);
+			if(!font_metrics[id].advance) id = '?';
+			const auto& m = font_metrics[id];
+			if(previous) x += font_kerning[previous * 256 + id] + line_height / 13;
+			if(m.w && m.h) {
+				run.ink_area += float(m.w) * m.h;
+				const int left = x + m.left;
+				lo = std::min(lo, left);
+				hi = std::max(hi, left + m.w);
+				run.ink_y.x = std::min(run.ink_y.x, m.top);
+				run.ink_y.y = std::max(run.ink_y.y, m.top + m.h);
+				out.push_back({{left, m.top, left + m.w, m.top + m.h}, {float(m.x) / font_atlas_w, float(m.y) / font_atlas_h,
+					float(m.x + m.w) / font_atlas_w, float(m.y + m.h) / font_atlas_h}});
+			}
+			x += m.advance;
+			previous = int(id);
+		}
+		run.last = out.size();
+		if(run.first == run.last) return false;
+		for(auto n = run.first; n < run.last; ++n) {
+			out[n].screen.x -= float(lo);
+			out[n].screen.z -= float(lo);
+		}
+		run.size = {std::max(x, hi) - lo, line_height};
 		return true;
 	}
 
@@ -664,6 +680,16 @@ void main() {
 		return 1;
 	}
 	size_t province_glyph_count() const { return province_sprites.size(); }
+	// A province changed hands: EU4 renames it after its new owner, so its map name is rebuilt.
+	void rename_province(preview_catalog const& catalog, size_t id) {
+		if(!uses_installed_font() || id >= province_runs.size() || id >= catalog.province_texts.size()) return;
+		auto& run = province_runs[id];
+		run = {};
+		if(catalog.province_texts[id].authored && id < catalog.paintable_land.size() && catalog.paintable_land[id])
+			build_glyph_run(catalog.province_name(id), false, run, province_glyph_source);
+		province_layout_valid = false;
+		province_cached.reset();
+	}
 
 	template<class Screen, class Owner>
 	void layout(preview_catalog const& catalog, Screen screen, Owner owner_at, preview_label_scene const& scene,

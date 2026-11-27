@@ -32,6 +32,9 @@ struct preview_country {
 	bool has_label_anchor = false;
 	unsigned owned = 0;
 	int64_t total_development = 0;
+	// Province name sets this country uses, in EU4's order: its tag's, its primary culture's, its culture group's
+	// (indices into preview_catalog::province_name_sets; UINT32_MAX when absent).
+	std::array<uint32_t, 3> province_name_sets{UINT32_MAX, UINT32_MAX, UINT32_MAX};
 	// Selected-nation facts for the country selection screen (history and installed definitions).
 	std::wstring government, religion, culture, technology_group, ruler, heir, national_ideas;
 	std::array<int, 3> ruler_skills{};
@@ -188,6 +191,19 @@ struct preview_catalog {
 	std::vector<std::wstring> province_labels{1};
 	// Indexed by compact province id.
 	std::vector<preview_province_text> province_texts;
+	// common/province_names files, keyed by original province id, and each compact province's original id.
+	std::vector<std::unordered_map<uint16_t, std::wstring>> province_name_sets;
+	std::vector<uint16_t> source_ids;
+	// The province's name as its owner calls it (EU4: the owner's tag file, then its primary culture's, then its
+	// culture group's), or its localized name.
+	std::wstring const& province_name(size_t id) const {
+		if(id < owners.size() && id < source_ids.size() && owners[id] < countries.size())
+			for(const auto set : countries[owners[id]].province_name_sets)
+				if(set < province_name_sets.size())
+					if(const auto found = province_name_sets[set].find(source_ids[id]); found != province_name_sets[set].end())
+						return found->second;
+		return names.at(id);
+	}
 	std::vector<int64_t> development{0};
 	std::vector<preview_site> sites;
 	std::vector<preview_ground_object> ground_objects;

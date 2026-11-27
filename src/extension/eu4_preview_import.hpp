@@ -388,6 +388,61 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	append(true);
 	if(sea_boundary < new_to_old.size())
 		state.province_definitions.first_sea_province = province::from_map_id(uint16_t(sea_boundary));
+	{
+		// EU4 names a province after its owner: common/province_names/<TAG>.txt, then the owner's primary culture's
+		// file, then its culture group's, then the localized name.
+		phase("owner province names");
+		auto groups = culture_groups;
+		if(groups.empty())
+			for(auto const& entry : files.list("common/cultures", ".txt")) {
+				const auto path = files.resolve(entry);
+				read_preview_culture_groups(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), groups);
+			}
+		std::unordered_map<std::string, uint32_t> set_of;
+		// Some entries name a localisation key instead (PROVINCE132CATALAN -> "Estíria"); those are resolved below.
+		struct keyed { uint32_t set; uint16_t province; std::string key; };
+		std::vector<keyed> keyed_names;
+		const auto is_key = [](std::string const& value) {
+			return value.size() >= 6 && std::all_of(value.begin(), value.end(),
+				[](char c) { return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'; });
+		};
+		for(auto const& entry : files.list("common/province_names", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			std::unordered_map<uint16_t, std::wstring> set;
+			for(uint32_t node = document.nodes[0].first_child; node; node = document.nodes[node].next_sibling) {
+				const auto& item = document.nodes[node];
+				unsigned original = 0;
+				const auto [last, error] = std::from_chars(item.key.data(), item.key.data() + item.key.size(), original);
+				if(error != std::errc{} || last != item.key.data() + item.key.size() || !original || original > UINT16_MAX ||
+						item.block || item.value.empty()) continue;
+				set[uint16_t(original)] = preview_script_text(item.value);
+				if(is_key(item.value)) keyed_names.push_back({uint32_t(catalog.province_name_sets.size()), uint16_t(original), item.value});
+			}
+			if(set.empty()) continue;
+			set_of[entry.stem().string()] = uint32_t(catalog.province_name_sets.size());
+			catalog.province_name_sets.push_back(std::move(set));
+		}
+		if(!keyed_names.empty()) {
+			std::vector<std::string> keys;
+			for(auto const& item : keyed_names) keys.push_back(item.key);
+			const auto localized = read_preview_ui_terms(files, sdk, keys);
+			for(auto const& item : keyed_names)
+				if(const auto found = localized.find(item.key); found != localized.end() && !found->second.empty())
+					catalog.province_name_sets[item.set][item.province] = found->second;
+		}
+		const auto set_for = [&](std::string const& key) {
+			const auto found = key.empty() ? set_of.end() : set_of.find(key);
+			return found == set_of.end() ? UINT32_MAX : found->second;
+		};
+		for(size_t i = 1; i < countries.size() && i < catalog.countries.size(); ++i) {
+			const auto& definition = sdk.countries[i];
+			const auto group = groups.find(definition.culture);
+			catalog.countries[i].province_name_sets = {set_for(definition.tag), set_for(definition.culture),
+				set_for(group == groups.end() ? std::string{} : group->second)};
+		}
+		catalog.source_ids = new_to_old;
+	}
 
 	for(size_t i = 1; i < countries.size(); ++i) {
 		const auto capital = sdk.countries[i].capital;
