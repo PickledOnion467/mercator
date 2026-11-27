@@ -824,6 +824,13 @@ void main() {
 	// State borders use the same strips, state_half texels to either side, between provinces of one owner whose EU4
 	// areas differ.
 	static constexpr float ribbon_half = .72f, ribbon_tile = 2.f, state_half = .5f;
+	static int ribbon_smoothing() {
+		static const int rounds = [] {
+			wchar_t value[8]{};
+			return GetEnvironmentVariableW(L"MERCATOR_RIBBON_SMOOTH", value, 8) > 0 ? _wtoi(value) : 0;
+		}();
+		return rounds;
+	}
 	static GLsizei upload_strips(GLuint vbo, std::vector<ribbon_vertex> const& mesh) {
 		glBindBuffer(GL_ARRAY_BUFFER, vbo);
 		glBufferData(GL_ARRAY_BUFFER, mesh.size() * sizeof(ribbon_vertex), mesh.data(), GL_STATIC_DRAW);
@@ -872,9 +879,9 @@ void main() {
 			const bool closed = n > 3 && chain.front() == chain.back();
 			{
 				const auto origin = p;
-				// State lines keep the province map's wiggle, as EU4's do: they skip this pass and keep the border's own
-				// light smoothing (vectorize).
-				const int rounds = state ? 0 : 16;
+				// EU4's state and country borders keep the province map's wiggle, so this pass is off for both (they keep the
+				// border's own light smoothing from vectorize); MERCATOR_RIBBON_SMOOTH sets the ribbon's rounds for study.
+				const int rounds = state ? 0 : ribbon_smoothing();
 				for(int round = 0; round < rounds; ++round)
 					for(const float factor : {.6f, -.63f}) {
 						auto moved = p;
@@ -903,7 +910,7 @@ void main() {
 					if(closed) return size_t(((k % long(n - 1)) + long(n - 1)) % long(n - 1));
 					return size_t(std::clamp(k, 0L, long(n) - 1));
 				};
-				const long reach = state ? 1 : 2;
+				const long reach = state || !ribbon_smoothing() ? 1 : 2;
 				auto d = p[index(long(i) + reach)] - p[index(long(i) - reach)];
 				const float len = glm::length(d);
 				const glm::vec2 m = len > 1e-5f ? glm::vec2(-d.y, d.x) / len : (i + 1 < n ? normal[i] : normal[n - 2]);
