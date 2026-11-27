@@ -80,6 +80,11 @@ struct preview_country {
 struct preview_label_path {
 	glm::vec2 interior{};
 	uint32_t first_point = 0, point_count = 0, land_texels = 0;
+	// An arc over all of a country's territory (EU4 writes Aragon from its mainland across the sea to Sardinia): its
+	// largest line height in map texels, set by the territory's width across the arc, and where along the arc
+	// (0-1) the weight of the land lies, where the name is centred.
+	bool whole_country = false;
+	float max_line = 0.f, centre_share = .5f;
 };
 
 enum class preview_site_type : unsigned { city = 2, port, fort };

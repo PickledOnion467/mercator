@@ -123,10 +123,165 @@ void build_preview_label_paths(preview_catalog& catalog, unsigned width, unsigne
 	std::vector<uint32_t> parent(size);
 	std::vector<glm::vec2> shape;
 	std::vector<float> arc;
+	// One arc per country over all of its territory, offered before its separate pieces. EU4 lays a name over the
+	// whole country: Aragon runs from its mainland across the Balearic Sea towards Sardinia, and Norway sits on the
+	// southern bulk of its land rather than along its coast.
+	// The pieces joined into one region are those that border a common sea zone, grouped around the country's
+	// largest piece: Aragon's mainland, Balearics and Sardinia share the western Mediterranean, while Norway's Iceland
+	// shares no sea with its mainland.
+	std::vector<uint8_t> in_region(size);
+	{
+		std::vector<std::vector<uint16_t>> seas(components.size());
+		std::vector<uint32_t> slot_of(components.size() + 1);
+		for(uint32_t c = 0; c < components.size(); ++c) slot_of[components[c].index] = c;
+		const auto water_at = [&](uint32_t cell) -> uint16_t {
+			const auto uv = grid.center(cell);
+			const auto id = raster[size_t(std::min(unsigned(uv.y * height), height - 1)) * width + std::min(unsigned(uv.x * width), width - 1)];
+			return id < water.size() && water[id] ? id : uint16_t(0);
+		};
+		for(uint32_t c = 0; c < components.size(); ++c) {
+			const auto& body = components[c];
+			for(const auto at : std::span<const uint32_t>(members).subspan(body.first, body.last - body.first)) {
+				if(clearance[at] != 1) continue;
+				for(unsigned d = 0; d < 4; ++d) {
+					const auto next = grid.adjacent(at, d);
+					if(next == label_grid::missing || owners[next] == body.owner) continue;
+					if(const auto sea = water_at(next)) seas[c].push_back(sea);
+				}
+			}
+			std::sort(seas[c].begin(), seas[c].end());
+			seas[c].erase(std::unique(seas[c].begin(), seas[c].end()), seas[c].end());
+		}
+		std::vector<uint32_t> group(components.size());
+		for(uint32_t c = 0; c < group.size(); ++c) group[c] = c;
+		const auto root = [&](uint32_t c) { while(group[c] != c) c = group[c] = group[group[c]]; return c; };
+		for(uint32_t a = 0; a < components.size(); ++a)
+			for(uint32_t b = a + 1; b < components.size() && components[b].owner == components[a].owner; ++b) {
+				std::vector<uint16_t> shared;
+				std::set_intersection(seas[a].begin(), seas[a].end(), seas[b].begin(), seas[b].end(), std::back_inserter(shared));
+				if(!shared.empty()) group[root(a)] = root(b);
+			}
+		std::vector<uint32_t> largest(catalog.countries.size(), UINT32_MAX);
+		for(uint32_t c = 0; c < components.size(); ++c) {
+			auto& best = largest[components[c].owner];
+			if(best == UINT32_MAX || components[c].last - components[c].first > components[best].last - components[best].first) best = c;
+		}
+		for(uint32_t at = 0; at < size; ++at)
+			if(owners[at] && component_at[at]) {
+				const auto c = slot_of[component_at[at]];
+				in_region[at] = root(c) == root(largest[components[c].owner]);
+			}
+	}
+	struct moments {
+		uint32_t origin = label_grid::missing;
+		double weight = 0., xx = 0., yy = 0., xy = 0.;
+		glm::dvec2 sum{};
+	};
+	std::vector<moments> country_moments(catalog.countries.size());
+	for(uint32_t at = 0; at < size; ++at) {
+		const auto owner = owners[at];
+		if(!owner || owner >= country_moments.size() || !in_region[at]) continue;
+		auto& m = country_moments[owner];
+		if(m.origin == label_grid::missing) m.origin = at;
+		const auto p = grid.relative(at, m.origin);
+		const double w = clearance[at];
+		m.weight += w;
+		m.sum += w * p;
+		m.xx += w * p.x * p.x;
+		m.yy += w * p.y * p.y;
+		m.xy += w * p.x * p.y;
+	}
+	struct frame { glm::dvec2 mean{}, axis{1., 0.}; std::array<double, 9> m{}; std::array<double, 3> r{}; };
+	std::vector<frame> frames(catalog.countries.size());
+	for(size_t owner = 1; owner < frames.size(); ++owner) {
+		const auto& m = country_moments[owner];
+		if(m.weight <= 0.) continue;
+		auto& f = frames[owner];
+		f.mean = m.sum / m.weight;
+		const double sxx = m.xx / m.weight - f.mean.x * f.mean.x, syy = m.yy / m.weight - f.mean.y * f.mean.y;
+		const double sxy = m.xy / m.weight - f.mean.x * f.mean.y;
+		const double spread = std::sqrt(std::max(0., .25 * (sxx - syy) * (sxx - syy) + sxy * sxy));
+		const double major = .5 * (sxx + syy) + spread, minor = .5 * (sxx + syy) - spread;
+		const double angle = minor <= 0. || std::sqrt(major / minor) >= 1.25 ? .5 * std::atan2(2. * sxy, sxx - syy) : 0.;
+		f.axis = {std::cos(angle), std::sin(angle)};
+	}
+	std::vector<std::vector<glm::vec2>> country_cells(catalog.countries.size());
+	for(uint32_t at = 0; at < size; ++at) {
+		const auto owner = owners[at];
+		if(!owner || owner >= frames.size() || country_moments[owner].weight <= 0. || !in_region[at]) continue;
+		auto& f = frames[owner];
+		const glm::dvec2 normal(-f.axis.y, f.axis.x);
+		const auto p = grid.relative(at, country_moments[owner].origin) - f.mean;
+		const double u = glm::dot(p, f.axis), v = glm::dot(p, normal), w = clearance[at];
+		const std::array<double, 3> basis{u * u, u, 1.};
+		for(unsigned i = 0; i < 3; ++i) {
+			f.r[i] += w * basis[i] * v;
+			for(unsigned j = 0; j < 3; ++j) f.m[i * 3 + j] += w * basis[i] * basis[j];
+		}
+		country_cells[owner].push_back({float(u), float(v)});
+	}
+	const auto whole_country_path = [&](uint16_t owner) -> bool {
+		auto& f = frames[owner];
+		auto& cells = country_cells[owner];
+		if(cells.size() < 6) return false;
+		auto m = f.m;
+		auto r = f.r;
+		for(unsigned c = 0; c < 3; ++c) {
+			unsigned pivot = c;
+			for(unsigned k = c + 1; k < 3; ++k) if(std::abs(m[k * 3 + c]) > std::abs(m[pivot * 3 + c])) pivot = k;
+			if(std::abs(m[pivot * 3 + c]) < 1e-9) return false;
+			for(unsigned j = 0; j < 3; ++j) std::swap(m[c * 3 + j], m[pivot * 3 + j]);
+			std::swap(r[c], r[pivot]);
+			for(unsigned k = 0; k < 3; ++k) if(k != c) {
+				const double factor = m[k * 3 + c] / m[c * 3 + c];
+				for(unsigned j = 0; j < 3; ++j) m[k * 3 + j] -= factor * m[c * 3 + j];
+				r[k] -= factor * r[c];
+			}
+		}
+		std::vector<float> along(cells.size()), across(cells.size());
+		for(size_t i = 0; i < cells.size(); ++i) along[i] = cells[i].x;
+		std::sort(along.begin(), along.end());
+		const double u0 = along[size_t(.06 * (along.size() - 1))], u1 = along[size_t(.94 * (along.size() - 1))];
+		const double chord = u1 - u0;
+		if(chord < 3.) return false;
+		const double bend = std::clamp(r[0] / m[0], -.34 / chord, .34 / chord), slope = r[1] / m[4], offset = r[2] / m[8];
+		for(size_t i = 0; i < cells.size(); ++i) {
+			const double u = cells[i].x;
+			across[i] = float(cells[i].y - ((bend * u + slope) * u + offset));
+		}
+		std::sort(across.begin(), across.end());
+		const double thickness = (across[size_t(.95 * (across.size() - 1))] - across[size_t(.05 * (across.size() - 1))]) * grid.step;
+		const glm::dvec2 normal(-f.axis.y, f.axis.x);
+		preview_label_path path{};
+		path.whole_country = true;
+		// Line height up to 0.45 of the width across the arc (EU4's Kazan measured 0.42, Norway and Sweden about 0.3),
+		// centred halfway between the arc's middle and the weight of the land (Aragon sits out over the Balearics,
+		// Norway on its southern bulk).
+		path.max_line = float(.45 * thickness);
+		path.centre_share = float(std::clamp(.5 * (.5 + (0. - u0) / chord), .2, .8));
+		path.first_point = uint32_t(catalog.label_points.size());
+		constexpr unsigned nodes = 31;
+		const auto origin = grid.center(country_moments[owner].origin);
+		for(unsigned i = 0; i <= nodes; ++i) {
+			const double u = glm::mix(u0, u1, double(i) / nodes);
+			const auto cellsat = f.mean + u * f.axis + ((bend * u + slope) * u + offset) * normal;
+			catalog.label_points.push_back(origin + glm::vec2(float(cellsat.x * grid.step / width), float(cellsat.y * grid.step / height)));
+		}
+		path.point_count = nodes + 1;
+		path.interior = catalog.label_points[path.first_point + nodes / 2];
+		path.land_texels = uint32_t(cells.size()) * grid.step * grid.step;
+		catalog.label_paths.push_back(path);
+		cells.clear();
+		cells.shrink_to_fit();
+		return true;
+	};
 	for(const auto& body : components) {
 		auto& country = catalog.countries[body.owner];
-		if(country.last_path > country.first_path && country.last_path - country.first_path >= 6) continue;
-		if(country.first_path == country.last_path) country.first_path = uint32_t(catalog.label_paths.size());
+		if(country.last_path > country.first_path && country.last_path - country.first_path >= 7) continue;
+		if(country.first_path == country.last_path) {
+			country.first_path = uint32_t(catalog.label_paths.size());
+			whole_country_path(body.owner);
+		}
 		const auto regional = std::span<const uint32_t>(members).subspan(body.first, body.last - body.first);
 		preview_label_path path{grid.center(body.deepest), uint32_t(catalog.label_points.size()), 0,
 			uint32_t(regional.size()) * grid.step * grid.step};

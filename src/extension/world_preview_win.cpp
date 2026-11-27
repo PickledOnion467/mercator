@@ -260,6 +260,9 @@ struct preview {
 	// which never advances visuals, draws the targets directly.
 	float country_name_fade = 1.f, province_name_fade = 0.f, country_name_target = 1.f, province_name_target = 0.f;
 	bool ease_name_fades = false;
+	float zoom_target = 0.f;
+	std::optional<glm::vec2> zoom_anchor;
+	glm::vec2 zoom_cursor{};
 	bool show_rivers = true, animate_water = true, use_water_refraction = false;
 	bool use_river_material = false;
 	preview_water_refraction refraction;
@@ -493,6 +496,7 @@ struct preview {
 		return 0.96f * std::min(1.f, float(width) * raster.size_y / (float(height) * raster.size_x));
 	}
 	void fit() {
+		zoom_target = 0.f;
 		state.map_state.pos = {0.5f, 0.5f};
 		state.map_state.zoom = fit_zoom();
 	}
@@ -526,7 +530,29 @@ struct preview {
 		if(anchor) pin_anchor(*anchor, glm::vec2(middle) + .5f);
 		update_label();
 	}
+	// The mouse wheel eases the camera toward its target zoom, as EU4's does, keeping the map point under the cursor
+	// pinned; each further notch moves the target.
+	void zoom_smoothly(float multiplier, int x, int y) {
+		auto& level = state.map_state.zoom;
+		if(zoom_target <= 0.f) zoom_target = level;
+		zoom_target = std::clamp(zoom_target * multiplier, fit_zoom(), preview_camera::closest_zoom);
+		zoom_anchor = map_under_cursor(x, y);
+		zoom_cursor = {x + .5f, y + .5f};
+	}
+	void ease_zoom(float seconds) {
+		if(zoom_target <= 0.f) return;
+		auto& level = state.map_state.zoom;
+		const float ease = 1.f - std::exp(-seconds / .12f);
+		level = std::exp(glm::mix(std::log(level), std::log(zoom_target), ease));
+		if(std::abs(std::log(level / zoom_target)) < .002f) {
+			level = zoom_target;
+			zoom_target = 0.f;
+		}
+		if(zoom_anchor) pin_anchor(*zoom_anchor, zoom_cursor);
+		if(sites) update_label();
+	}
 	void zoom(float multiplier, int x = -1, int y = -1) {
+		zoom_target = 0.f;
 		const auto anchor = map_under_cursor(x, y);
 		auto& level = state.map_state.zoom;
 		level = std::clamp(level * multiplier, fit_zoom(), preview_camera::closest_zoom);
@@ -780,6 +806,7 @@ struct preview {
 	}
 	void advance_visuals(preview_clock::duration delta) {
 		visibility.advance(delta);
+		ease_zoom(std::chrono::duration<float>(delta).count());
 		// Names ease toward their target opacity with a 0.2 s time constant, so a zoom step does not snap them.
 		const float ease = 1.f - std::exp(-std::chrono::duration<float>(delta).count() / .2f);
 		if(!ease_name_fades) {
@@ -2203,8 +2230,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 			view->frontend.scroll(GET_WHEEL_DELTA_WPARAM(key), cursor.x, cursor.y);
 			return 0;
 		}
-		view->zoom(std::pow(1.18f, float(GET_WHEEL_DELTA_WPARAM(key)) / WHEEL_DELTA), cursor.x, cursor.y);
-		if(view->sites) view->update_label();
+		view->zoom_smoothly(std::pow(1.18f, float(GET_WHEEL_DELTA_WPARAM(key)) / WHEEL_DELTA), cursor.x, cursor.y);
 		return 0;
 	}
 	case WM_CONTEXTMENU: {
@@ -3474,6 +3500,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				for(int i = 0; i < 2; ++i) {
 					const auto before = camera.zoom;
 					SendMessageW(view.hwnd, WM_MOUSEWHEEL, MAKEWPARAM(0, WHEEL_DELTA), 0);
+					// The wheel eases toward its target zoom; a second of visual time settles it.
+					view.ease_zoom(1.f);
 					const auto pt = view.screen(french.position.x, french.position.y);
 					SendMessageW(view.hwnd, WM_LBUTTONUP, 0, MAKELPARAM(pt.x, pt.y));
 					if(camera.zoom <= before || view.selected != paris)

@@ -281,3 +281,32 @@ snaps them. Captures, which do not advance visuals, draw the targets directly.
 The campaign's country summary panel (`realm_window`: name, capital, province and development counts, and a "Province
 information" button) is removed from `assets/eu4-preview/campaign.gui`. The inspector switch remains in the province
 window, and the external-layout test now probes it there.
+
+### Names over the whole country, and smooth zoom
+
+EU4 lays a name over a country as a whole: Aragon runs from its mainland across the Balearic Sea to Sardinia, while
+Norway sits on the southern bulk of its land. Each country now first offers one arc over a single region, built like
+this:
+
+- **Region.** The region is the country's largest piece of land plus every piece that borders a sea zone it borders,
+  directly or through another piece. Aragon's mainland, Balearics and Sardinia join; Norway's Iceland, which shares no
+  sea with the mainland, does not.
+- **Arc.** The arc is the weighted least-squares quadratic over the region's cells, as for single pieces.
+- **Size.** The line height is capped at 0.45 of the region's width across the arc (5th to 95th percentile).
+- **Centre.** The name is centred halfway between the arc's middle and where the land's weight lies.
+- **Water.** On this arc a name crosses water freely; only other countries' land counts against it.
+
+If the whole-country arc fits nothing, the per-piece candidates follow as before.
+
+| Name | EU4 heading | Mercator heading | EU4 length | Mercator length |
+| --- | ---: | ---: | ---: | ---: |
+| Novgorod | −1 | 1 | 284 | 285 |
+| Ottomans | 13 | 14 | 249 | 289 |
+| Norway | −39 | −54 | 208 | 148 |
+| Sweden | −55 | −46 | 302 | 373 |
+| Kazan | −13 | −9 | 205 | 184 |
+| Perm | 18 | 22 | 164 | 148 |
+
+The mouse wheel now eases the camera toward its target zoom over about 0.12 s, in log scale, keeping the map point
+under the cursor pinned; each further notch moves the target. Other zooms (fit, minimap, keys) stay immediate and
+cancel the easing.

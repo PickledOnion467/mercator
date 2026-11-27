@@ -730,6 +730,9 @@ void main() {
 			// Straight names in map space must stand on the country's land alone; only names on its arc or route may
 			// cross water.
 			bool land_only = false;
+			// On a whole-country arc a name crosses water freely (Aragon over the Balearic Sea); only other countries'
+			// land counts against it.
+			bool water_free = false;
 			const auto owns = [&](glm::vec2 point) {
 				if(!visible(point)) return false;
 				const auto owner = sample_owner(int(point.x), int(point.y));
@@ -779,7 +782,7 @@ void main() {
 						hi = glm::max(hi, point);
 					}
 					// Every letter keeps a footing on the country's land (three of its nine samples).
-					if(limits && grounded < 3) return false;
+					if(limits && !water_free && grounded < 3) return false;
 					on_land += grounded;
 					samples += 9;
 					candidate_ink.push_back(shape);
@@ -794,7 +797,7 @@ void main() {
 				if(turn > 2.05f) return false;
 				// Sea does not count against a name, but 70% of all its letter samples stand on the country's land or
 				// lakes, so a name crosses a gulf without drifting out to sea (Norway along its coast).
-				if(limits && on_land * 10 < samples * 7) return false;
+				if(limits && !water_free && on_land * 10 < samples * 7) return false;
 
 				const RECT bounds{LONG(std::floor(lo.x)), LONG(std::floor(lo.y)),
 					LONG(std::ceil(hi.x)), LONG(std::ceil(hi.y))};
@@ -943,12 +946,15 @@ void main() {
 				const auto fit_curve = [&]() {
 					if(count < 2 || !uses_installed_font()) return false;
 					const auto direction = projected[count - 1] - projected[0];
-					if(std::abs(direction.x) > .17f * std::abs(direction.y) ? direction.x < 0.f : direction.y > 0.f)
-						std::reverse(projected.begin(), projected.begin() + count);
+					const bool reversed = std::abs(direction.x) > .17f * std::abs(direction.y) ? direction.x < 0.f : direction.y > 0.f;
+					if(reversed) std::reverse(projected.begin(), projected.begin() + count);
 					for(unsigned i = 1; i < count; ++i)
 						arc[i] = arc[i - 1] + glm::length(projected[i] - projected[i - 1]);
 					const float length = arc[count - 1];
-					const float ideal = std::min(maximum_line, .87f * length * run.size.cy / run.size.cx);
+					const bool whole = limits && region.whole_country;
+					// A whole-country name is no taller than the territory's width allows, and centred where its land lies.
+					const float cap = whole ? std::min(maximum_line, region.max_line) : maximum_line;
+					const float ideal = std::min(cap, .87f * length * run.size.cy / run.size.cx);
 					if(ideal < minimum_line) return false;
 
 					const auto sample = [&](float t) {
@@ -960,6 +966,21 @@ void main() {
 					};
 					const auto factors = limits ? std::initializer_list<float>{1.f, .9f, .8f, .7f, .6f, .5f}
 						: std::initializer_list<float>{1.f, .82f, .68f};
+					if(whole) {
+						const float share = reversed ? 1.f - region.centre_share : region.centre_share;
+						water_free = true;
+						for(float factor : factors) {
+							const auto line = std::max(minimum_line, ideal * factor);
+							const float half = .5f * line * run.size.cx / run.size.cy;
+							for(const float offset : {0.f, -.08f, .08f, -.16f, .16f}) {
+								const auto at = std::clamp((share + offset) * length, half + 1.f, length - half - 1.f);
+								if(at - half < 1.f || at + half > length - 1.f) continue;
+								if(fit_arc(sample, at, half, line)) { water_free = false; return true; }
+							}
+						}
+						water_free = false;
+						return false;
+					}
 					for(float factor : factors) {
 						const auto line = std::max(minimum_line, ideal * factor);
 						const float half = .5f * line * run.size.cx / run.size.cy;
