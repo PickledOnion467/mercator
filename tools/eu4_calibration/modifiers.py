@@ -43,10 +43,35 @@ def modifiers_of(items, inline=True):
             if n is not None: out[k] += n
     return out
 
+# Mod layers, in load order after the base game: (root, replace_paths). Set with use_mods(); a mod's file replaces the
+# same-named file below it, and a replace_path drops everything below it in that folder (as EU4 loads them).
+LAYERS = []
+
+def use_mods(descriptor_paths):
+    """Reads EU4 .mod descriptors (path= or archive=, replace_path=) and layers them in the given order."""
+    LAYERS.clear()
+    for desc in descriptor_paths:
+        text = open(desc, encoding='latin-1').read()
+        root = re.search(r'^path\s*=\s*"([^"]+)"', text, re.M)
+        if not root: continue
+        LAYERS.append((root.group(1), [r.rstrip('/') for r in re.findall(r'^replace_path\s*=\s*"([^"]+)"', text, re.M)]))
+
+def files(rel):
+    """Resolved .txt files of a folder: name -> path, after mod layering."""
+    out = {}
+    roots = [(E, [])] + LAYERS
+    for root, replaced in roots:
+        if rel.rstrip('/') in replaced: out = {}
+        d = os.path.join(root, rel)
+        if os.path.isdir(d):
+            for f in os.listdir(d):
+                if f.endswith('.txt'): out[f] = os.path.join(d, f)
+    return dict(sorted(out.items()))
+
 def folder(rel):
-    d = os.path.join(E, rel); out = {}
-    for f in sorted(os.listdir(d)):
-        if f.endswith('.txt'): out.update({k: v for k, v in parse(strip(open(os.path.join(d, f), encoding='latin-1').read())) if k})
+    out = {}
+    for f, path in files(rel).items():
+        out.update({k: v for k, v in parse(strip(open(path, encoding='latin-1').read())) if k})
     return out
 
 class Definitions:
@@ -64,7 +89,7 @@ class Definitions:
         # Technology levels in file order (level 0 is the first `technology` block).
         self.tech = {}
         for kind in ('adm', 'dip', 'mil'):
-            items = parse(strip(open(os.path.join(E, 'common/technologies', kind + '.txt'), encoding='latin-1').read()))
+            items = parse(strip(open(files('common/technologies')[kind + '.txt'], encoding='latin-1').read()))
             self.tech[kind] = [v for k, v in items if k == 'technology']
         self.abilities = {}
         for age, items in self.ages.items():

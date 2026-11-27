@@ -129,3 +129,24 @@ Government ranks and country triggered modifiers have no production effects.
   | Poland | −41.7% |
 
   The base production weight in the fit (0.227 against 0.2) points to about 13% of global goods size still missing on average. The countries far under have country-specific sources not yet modelled.
+
+## Round 6: the 1577 save is modded
+
+`Italy1577_02_11.eu4`'s meta lists three mods:
+- **Ages Reformed** (workshop 2896451151): ages, event_modifiers (the `bns_md_*` age-objective modifiers), triggered_modifiers.
+- **The Great Exhibition** (2016264376): no `common` files.
+- **A CK2 converter mod**, `King_Giuvanni_IX_of_Sardegna_e_Napoli_1263_10_31`. It replaces:
+  - history/countries, provinces, diplomacy and wars;
+  - common/countries, country_tags, bookmarks and technologies;
+  - ages, cultures, custom_ideas, defines, disasters, estates, estate_privileges, event_modifiers, government_reforms, ideas, religions, and triggered and province triggered modifiers.
+
+`modifiers.use_mods([...descriptors])` now layers mods as EU4 does: same-named files override, and `replace_path` drops the folder below. With the three mods loaded, the results barely change:
+
+| | Median tax error | Within 5% |
+|---|---|---|
+| Tax (flat 10) | 8.0% | 106 of 284 |
+| Production | 16.0% | 15 of 124 |
+
+Production: Poland −41.7%, Scandinavia −32.3%, Italy −18.3%, Persia −13.4%, France −3.8%, Britain +4.0%.
+
+**Conclusion: this save is a converted world, not vanilla EU4.** Its remaining gaps (and the fitted constants: the 10-ducat national tax and the 2× manufactory) may come from the converter's rules rather than EU4's. The near-vanilla `England1444_11_13.eu4` (The Great Exhibition only) is two days in, and its ledgers are not monthly figures. **Calibration needs a vanilla save at least a few months past 1444**, played without mods and saved non-ironman.
