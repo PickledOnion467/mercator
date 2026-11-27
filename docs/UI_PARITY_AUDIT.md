@@ -132,6 +132,21 @@ fact is bound. Buttons are drawn but disabled.
     Its names sit in `eu4.exe`'s string data in definition order, and the import reads them from there, read only.
     All seven contested pairs on the page agree with the live view. A missing executable falls back to script
     order.
+- **Subjects** (`countrysubjectview`):
+  - **Header:** EU4's icon sort buttons (opinion, income, tariffs, liberty desire, army size, bonus,
+    "Interactions") replace Mercator's text headers.
+  - **Rows:** each row uses EU4's `subject_item`: row tile, shield, the subject type's own `sprite` from
+    `common/subject_types` (appanage's crown), and the name, then opinion, income, liberty desire and army size
+    as "-" (not simulated).
+  - **Order:** EU4 lists subjects in reverse country-tag order. France's live view shows Orleans, Foix,
+    Bourbonnais, Auvergne, Armagnac, the reverse of both tag and history order. This rests on that one live view.
+  - **Sizes:** EU4 sizes this view in code from its `scaling_large/huge_min_inc` position types. From 900 px tall
+    the list grows by 148 px and the income panel moves down as much, from 1080 px by 328 px, with the _large and
+    _huge background and list overlay. Mercator switches the three the same way. The huge layout's panel
+    position matched the live capture.
+  - **Overlord toggle:** EU4 hides it on an overlord's own view, so Mercator does too.
+  - **Dropped:** Mercator's own type, development and province columns, which EU4 doesn't have. A row's tooltip
+    still names its type.
 - **Disabled buttons.** EU4 draws them in greyscale at full opacity (the luma of the art; a locked idea slot's
   34 44 58 blue reads 43 43 43 in the live view). Mercator now does the same on every page, where it used to dim
   them.
@@ -149,7 +164,7 @@ keep pixels their children draw past the declared window size; and list rows can
   - the ahead-of-time percentage.
 - **Ideas gaps.** In the capture, EU4 draws the first locked slot blue. That is probably the mouse hovering over it,
   but it is unconfirmed.
-- **Built differently.** Missions and subjects follow EU4's positions for the parts they have, but
+- **Built differently.** Missions follow EU4's positions for the parts they have, but
   EU4 builds their content from row templates in code, so a live capture of each is needed to confirm them. The
   outliner matches EU4's three window-level elements but none of its entry templates.
 - **Military layout below 1048 px.** The fort controls keep their huge-layout positions on the 590 and 743 px
@@ -159,6 +174,6 @@ keep pixels their children draw past the declared window size; and list rows can
   position types), which the audit does not apply.
 - **Interface scale.** At 3440×1440 the test suite runs Mercator at DPI 144 (1.5×), while the live EU4 frame is at 1×,
   so the two are not comparable at that size without matching the scale.
-- **Live captures.** Only the economy, military, technology and ideas pages have been checked against a live capture
-  (`build-engine/ui-review/eu4-reference/eu4-economy.png`, `eu4-military.png`, `eu4-technology.png`, `eu4-ideas.png`). The other pages rest on the installed
+- **Live captures.** Only the economy, military, technology, ideas and subjects pages have been checked against a live capture
+  (`build-engine/ui-review/eu4-reference/eu4-economy.png`, `eu4-military.png`, `eu4-technology.png`, `eu4-ideas.png`, `eu4-subjects.png`). The other pages rest on the installed
   files alone.

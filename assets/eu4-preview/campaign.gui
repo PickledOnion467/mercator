@@ -904,11 +904,28 @@ guiTypes = {
 				spriteType = "GFX_court_banner_green"
 				mercator_when = "page_court&court_heir"
 			}
+			# EU4 picks the subjects background in code: standard, then _large from 900 px and _huge from 1080 px tall.
 			iconType = {
 				name = "country_subjects_bottom"
 				position = { x = 3 y = 0 }
 				spriteType = "GFX_country_subject_bg"
 				mercator_when = "page_subjects"
+				mercator_max_viewport = { x = 0 y = 899 }
+			}
+			iconType = {
+				name = "country_subjects_bottom_large"
+				position = { x = 3 y = 0 }
+				spriteType = "GFX_country_subject_bg_large"
+				mercator_when = "page_subjects"
+				mercator_min_viewport = { x = 0 y = 900 }
+				mercator_max_viewport = { x = 0 y = 1079 }
+			}
+			iconType = {
+				name = "country_subjects_bottom_huge"
+				position = { x = 3 y = 0 }
+				spriteType = "GFX_country_subject_bg_huge"
+				mercator_when = "page_subjects"
+				mercator_min_viewport = { x = 0 y = 1080 }
 			}
 			iconType = {
 				name = "country_subjects_top"
@@ -5552,16 +5569,32 @@ guiTypes = {
 				position = { x = 0 y = 0 }
 				size = { x = 582 y = 600 }
 				mercator_when = "page_subjects"
+				# EU4 sizes this view in code from countrysubjectsview_scaling_large/huge_min_inc: from 900 px tall the list
+				# grows by 148 px and the income panel moves down as much, from 1080 px by 328 px.
 				iconType = {
-					name = "subjects_overlay"
+					name = "subjects_overlay_standard"
 					position = { x = 17 y = 140 }
 					spriteType = "GFX_country_subject_list_overlay_bg"
+					mercator_max_viewport = { x = 0 y = 899 }
+				}
+				iconType = {
+					name = "subjects_overlay_large"
+					position = { x = 17 y = 140 }
+					spriteType = "GFX_country_subject_list_overlay_bg_large"
+					mercator_min_viewport = { x = 0 y = 900 }
+					mercator_max_viewport = { x = 0 y = 1079 }
+				}
+				iconType = {
+					name = "subjects_overlay_huge"
+					position = { x = 17 y = 140 }
+					spriteType = "GFX_country_subject_list_overlay_bg_huge"
+					mercator_min_viewport = { x = 0 y = 1080 }
 				}
 				guiButtonType = {
 					name = "subjects_sort_subjects"
 					position = { x = 25 y = 149 }
 					quadTextureSprite = "GFX_sort_subjects_button"
-					mercator_tooltip = "Type"
+					mercator_tooltip = "Sort by subject type"
 				}
 				guiButtonType = {
 					name = "subjects_sort_name"
@@ -5569,42 +5602,51 @@ guiTypes = {
 					quadTextureSprite = "GFX_sort_button_128"
 					buttonText = "Name"
 					format = "center"
-					mercator_tooltip = "Name"
+					mercator_tooltip = "Sort by name"
 				}
-				instantTextBoxType = {
-					name = "subjects_header_type"
-					position = { x = 208 y = 153 }
-					size = { x = 120 y = 20 }
-					font = "vic_18"
-					text = "Type"
-					mercator_color = "237 207 146"
+				guiButtonType = {
+					name = "subjects_sort_relation"
+					position = { x = 210 y = 149 }
+					quadTextureSprite = "GFX_sort_opinion_button"
+					mercator_tooltip = "Opinion"
 				}
-				instantTextBoxType = {
-					name = "subjects_header_development"
-					position = { x = 331 y = 153 }
-					size = { x = 50 y = 20 }
-					font = "vic_18"
+				guiButtonType = {
+					name = "subjects_sort_income"
+					position = { x = 249 y = 149 }
+					quadTextureSprite = "GFX_sort_income_button"
+					mercator_tooltip = "Income"
+				}
+				guiButtonType = {
+					name = "subjects_sort_tariff"
+					position = { x = 300 y = 149 }
+					quadTextureSprite = "GFX_sort_tariff_button"
+					mercator_tooltip = "Tariffs"
+				}
+				guiButtonType = {
+					name = "subjects_sort_liberty_desire"
+					position = { x = 338 y = 149 }
+					quadTextureSprite = "GFX_sort_union_break_button"
+					mercator_tooltip = "Liberty desire"
+				}
+				guiButtonType = {
+					name = "subjects_sort_armysize"
+					position = { x = 376 y = 149 }
+					quadTextureSprite = "GFX_sort_armysize_button"
+					mercator_tooltip = "Army size"
+				}
+				guiButtonType = {
+					name = "subjects_sort_bonus"
+					position = { x = 402 y = 149 }
+					quadTextureSprite = "GFX_sort_bonus_button"
+					mercator_tooltip = "Bonus"
+				}
+				guiButtonType = {
+					name = "subjects_sort_action"
+					position = { x = 440 y = 149 }
+					quadTextureSprite = "GFX_sort_button_100"
+					buttonText = "Interactions"
 					format = "center"
-					text = "Dev."
-					mercator_color = "237 207 146"
-				}
-				instantTextBoxType = {
-					name = "subjects_header_provinces"
-					position = { x = 387 y = 153 }
-					size = { x = 40 y = 20 }
-					font = "vic_18"
-					format = "center"
-					text = "Prov."
-					mercator_color = "237 207 146"
-				}
-				instantTextBoxType = {
-					name = "subjects_header_liberty"
-					position = { x = 447 y = 153 }
-					size = { x = 50 y = 20 }
-					font = "vic_18"
-					format = "center"
-					text = "Liberty"
-					mercator_color = "237 207 146"
+					mercator_tooltip = "Interactions"
 				}
 				instantTextBoxType = {
 					name = "subjects_none"
@@ -5616,71 +5658,593 @@ guiTypes = {
 					mercator_when = "!nation_has_subjects"
 				}
 				listBoxType = {
-					name = "subjects_list"
+					name = "subjects_list_standard"
 					position = { x = 27 y = 170 }
 					size = { x = 500 y = 248 }
 					mercator_repeat = "subjects"
 					clipping = "yes"
+					mercator_max_viewport = { x = 0 y = 899 }
 					containerWindowType = {
 						name = "subjects_row"
 						position = { x = 0 y = 0 }
 						size = { x = 500 y = 30 }
 						iconType = {
 							name = "subjects_row_bg"
-							position = { x = 0 y = 2 }
-							size = { x = 490 y = 27 }
-							mercator_fill = "20 18 14 110"
+							position = { x = -2 y = 6 }
+							spriteType = "GFX_subject_bg_tile"
+							mercator_tooltip = "{row_name}: {row_type}. Opinion, income, liberty desire and army size are not simulated yet."
 						}
 						iconType = {
 							name = "subjects_row_shield"
-							position = { x = -2 y = 1 }
-							size = { x = 26 y = 30 }
+							position = { x = 2 y = 5 }
+							size = { x = 21 y = 28 }
 							mercator_country_binding = "row_tag"
 							mercator_style = "shield"
 						}
+						iconType = {
+							name = "subjects_row_type_icon"
+							position = { x = 13 y = 5 }
+							size = { x = 34 y = 31 }
+							mercator_style = "contain"
+							mercator_sprite_binding = "row_sprite"
+							mercator_tooltip = "{row_type}"
+						}
 						instantTextBoxType = {
 							name = "subjects_row_name"
-							position = { x = 51 y = 7 }
-							size = { x = 132 y = 20 }
+							position = { x = 51 y = 9 }
+							size = { x = 132 y = 22 }
 							font = "vic_18"
+							format = "left"
 							mercator_binding = "row_name"
 						}
 						instantTextBoxType = {
-							name = "subjects_row_type"
-							position = { x = 181 y = 7 }
-							size = { x = 120 y = 20 }
-							font = "vic_18"
-							mercator_binding = "row_type"
-							mercator_color = "237 207 146"
-						}
-						instantTextBoxType = {
-							name = "subjects_row_development"
-							position = { x = 304 y = 7 }
-							size = { x = 50 y = 20 }
-							font = "vic_18"
-							format = "center"
-							mercator_binding = "row_development"
-							mercator_color = "142 201 96"
-						}
-						instantTextBoxType = {
-							name = "subjects_row_provinces"
-							position = { x = 360 y = 7 }
-							size = { x = 40 y = 20 }
-							font = "vic_18"
-							format = "center"
-							mercator_binding = "row_provinces"
-						}
-						instantTextBoxType = {
-							name = "subjects_row_liberty"
-							position = { x = 420 y = 7 }
-							size = { x = 50 y = 20 }
+							name = "subjects_row_relation"
+							position = { x = 181 y = 9 }
+							size = { x = 40 y = 22 }
 							font = "vic_18"
 							format = "center"
 							text = "-"
 							mercator_color = "150 140 120"
-							mercator_tooltip = "Opinion, income, liberty desire and army size are not simulated yet."
+							mercator_tooltip = "Not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "subjects_row_income"
+							position = { x = 220 y = 9 }
+							size = { x = 57 y = 22 }
+							font = "vic_18"
+							format = "center"
+							text = "-"
+							mercator_color = "150 140 120"
+							mercator_tooltip = "Not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "subjects_row_liberty"
+							position = { x = 304 y = 9 }
+							size = { x = 50 y = 22 }
+							font = "vic_18"
+							format = "center"
+							text = "-"
+							mercator_color = "150 140 120"
+							mercator_tooltip = "Not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "subjects_row_armysize"
+							position = { x = 345 y = 9 }
+							size = { x = 30 y = 22 }
+							font = "vic_18"
+							format = "center"
+							text = "-"
+							mercator_color = "150 140 120"
+							mercator_tooltip = "Not simulated yet."
 						}
 					}
+				}
+				listBoxType = {
+					name = "subjects_list_large"
+					position = { x = 27 y = 170 }
+					size = { x = 500 y = 396 }
+					mercator_repeat = "subjects"
+					clipping = "yes"
+					mercator_min_viewport = { x = 0 y = 900 }
+					mercator_max_viewport = { x = 0 y = 1079 }
+					containerWindowType = {
+						name = "subjects_row_large"
+						position = { x = 0 y = 0 }
+						size = { x = 500 y = 30 }
+						iconType = {
+							name = "subjects_row_bg_large"
+							position = { x = -2 y = 6 }
+							spriteType = "GFX_subject_bg_tile"
+							mercator_tooltip = "{row_name}: {row_type}. Opinion, income, liberty desire and army size are not simulated yet."
+						}
+						iconType = {
+							name = "subjects_row_shield_large"
+							position = { x = 2 y = 5 }
+							size = { x = 21 y = 28 }
+							mercator_country_binding = "row_tag"
+							mercator_style = "shield"
+						}
+						iconType = {
+							name = "subjects_row_type_icon_large"
+							position = { x = 13 y = 5 }
+							size = { x = 34 y = 31 }
+							mercator_style = "contain"
+							mercator_sprite_binding = "row_sprite"
+							mercator_tooltip = "{row_type}"
+						}
+						instantTextBoxType = {
+							name = "subjects_row_name_large"
+							position = { x = 51 y = 9 }
+							size = { x = 132 y = 22 }
+							font = "vic_18"
+							format = "left"
+							mercator_binding = "row_name"
+						}
+						instantTextBoxType = {
+							name = "subjects_row_relation_large"
+							position = { x = 181 y = 9 }
+							size = { x = 40 y = 22 }
+							font = "vic_18"
+							format = "center"
+							text = "-"
+							mercator_color = "150 140 120"
+							mercator_tooltip = "Not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "subjects_row_income_large"
+							position = { x = 220 y = 9 }
+							size = { x = 57 y = 22 }
+							font = "vic_18"
+							format = "center"
+							text = "-"
+							mercator_color = "150 140 120"
+							mercator_tooltip = "Not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "subjects_row_liberty_large"
+							position = { x = 304 y = 9 }
+							size = { x = 50 y = 22 }
+							font = "vic_18"
+							format = "center"
+							text = "-"
+							mercator_color = "150 140 120"
+							mercator_tooltip = "Not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "subjects_row_armysize_large"
+							position = { x = 345 y = 9 }
+							size = { x = 30 y = 22 }
+							font = "vic_18"
+							format = "center"
+							text = "-"
+							mercator_color = "150 140 120"
+							mercator_tooltip = "Not simulated yet."
+						}
+					}
+				}
+				listBoxType = {
+					name = "subjects_list_huge"
+					position = { x = 27 y = 170 }
+					size = { x = 500 y = 576 }
+					mercator_repeat = "subjects"
+					clipping = "yes"
+					mercator_min_viewport = { x = 0 y = 1080 }
+					containerWindowType = {
+						name = "subjects_row_huge"
+						position = { x = 0 y = 0 }
+						size = { x = 500 y = 30 }
+						iconType = {
+							name = "subjects_row_bg_huge"
+							position = { x = -2 y = 6 }
+							spriteType = "GFX_subject_bg_tile"
+							mercator_tooltip = "{row_name}: {row_type}. Opinion, income, liberty desire and army size are not simulated yet."
+						}
+						iconType = {
+							name = "subjects_row_shield_huge"
+							position = { x = 2 y = 5 }
+							size = { x = 21 y = 28 }
+							mercator_country_binding = "row_tag"
+							mercator_style = "shield"
+						}
+						iconType = {
+							name = "subjects_row_type_icon_huge"
+							position = { x = 13 y = 5 }
+							size = { x = 34 y = 31 }
+							mercator_style = "contain"
+							mercator_sprite_binding = "row_sprite"
+							mercator_tooltip = "{row_type}"
+						}
+						instantTextBoxType = {
+							name = "subjects_row_name_huge"
+							position = { x = 51 y = 9 }
+							size = { x = 132 y = 22 }
+							font = "vic_18"
+							format = "left"
+							mercator_binding = "row_name"
+						}
+						instantTextBoxType = {
+							name = "subjects_row_relation_huge"
+							position = { x = 181 y = 9 }
+							size = { x = 40 y = 22 }
+							font = "vic_18"
+							format = "center"
+							text = "-"
+							mercator_color = "150 140 120"
+							mercator_tooltip = "Not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "subjects_row_income_huge"
+							position = { x = 220 y = 9 }
+							size = { x = 57 y = 22 }
+							font = "vic_18"
+							format = "center"
+							text = "-"
+							mercator_color = "150 140 120"
+							mercator_tooltip = "Not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "subjects_row_liberty_huge"
+							position = { x = 304 y = 9 }
+							size = { x = 50 y = 22 }
+							font = "vic_18"
+							format = "center"
+							text = "-"
+							mercator_color = "150 140 120"
+							mercator_tooltip = "Not simulated yet."
+						}
+						instantTextBoxType = {
+							name = "subjects_row_armysize_huge"
+							position = { x = 345 y = 9 }
+							size = { x = 30 y = 22 }
+							font = "vic_18"
+							format = "center"
+							text = "-"
+							mercator_color = "150 140 120"
+							mercator_tooltip = "Not simulated yet."
+						}
+					}
+				}
+				iconType = {
+					name = "subjects_tariff_income_icon_standard"
+					position = { x = 216 y = 449 }
+					spriteType = "GFX_tariff_income"
+					mercator_max_viewport = { x = 0 y = 899 }
+				}
+				iconType = {
+					name = "subjects_vassal_income_icon_standard"
+					position = { x = 216 y = 487 }
+					spriteType = "GFX_vassal_income"
+					mercator_max_viewport = { x = 0 y = 899 }
+				}
+				instantTextBoxType = {
+					name = "subjects_colony_income_label_standard"
+					position = { x = 72 y = 447 }
+					size = { x = 150 y = 26 }
+					font = "vic_22"
+					format = "centre"
+					text = "Colony Income:"
+					mercator_max_viewport = { x = 0 y = 899 }
+				}
+				instantTextBoxType = {
+					name = "subjects_vassal_income_label_standard"
+					position = { x = 72 y = 485 }
+					size = { x = 150 y = 26 }
+					font = "vic_22"
+					format = "centre"
+					text = "Vassal Income:"
+					mercator_max_viewport = { x = 0 y = 899 }
+				}
+				instantTextBoxType = {
+					name = "subjects_total_subjects_income_label_standard"
+					position = { x = 143 y = 533 }
+					size = { x = 180 y = 26 }
+					font = "vic_22"
+					format = "centre"
+					text = "Total Subject Income:"
+					mercator_max_viewport = { x = 0 y = 899 }
+				}
+				instantTextBoxType = {
+					name = "subjects_colony_income_efficiency_value_standard"
+					position = { x = 215 y = 449 }
+					size = { x = 90 y = 26 }
+					font = "vic_22"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Subject income: not simulated yet."
+					mercator_max_viewport = { x = 0 y = 899 }
+				}
+				instantTextBoxType = {
+					name = "subjects_colony_income_value_standard"
+					position = { x = 330 y = 449 }
+					size = { x = 110 y = 26 }
+					font = "vic_22"
+					format = "centre"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Subject income: not simulated yet."
+					mercator_max_viewport = { x = 0 y = 899 }
+				}
+				instantTextBoxType = {
+					name = "subjects_vassal_income_efficiency_value_standard"
+					position = { x = 215 y = 485 }
+					size = { x = 90 y = 26 }
+					font = "vic_22"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Subject income: not simulated yet."
+					mercator_max_viewport = { x = 0 y = 899 }
+				}
+				instantTextBoxType = {
+					name = "subjects_vassal_income_value_standard"
+					position = { x = 330 y = 484 }
+					size = { x = 110 y = 26 }
+					font = "vic_22"
+					format = "centre"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Subject income: not simulated yet."
+					mercator_max_viewport = { x = 0 y = 899 }
+				}
+				instantTextBoxType = {
+					name = "subjects_total_subjects_income_standard"
+					position = { x = 330 y = 534 }
+					size = { x = 110 y = 26 }
+					font = "vic_22"
+					format = "centre"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Subject income: not simulated yet."
+					mercator_max_viewport = { x = 0 y = 899 }
+				}
+				guiButtonType = {
+					name = "subjects_release_colony_standard"
+					position = { x = 472 y = 510 }
+					quadTextureSprite = "GFX_release_colony_button"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Release a colonial nation: not simulated yet."
+					mercator_max_viewport = { x = 0 y = 899 }
+				}
+				guiButtonType = {
+					name = "subjects_subject_military_focus_standard"
+					position = { x = 472 y = 460 }
+					quadTextureSprite = "GFX_subject_military_focus_button"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Subject military focus: not simulated yet."
+					mercator_max_viewport = { x = 0 y = 899 }
+				}
+				iconType = {
+					name = "subjects_tariff_income_icon_large"
+					position = { x = 216 y = 597 }
+					spriteType = "GFX_tariff_income"
+					mercator_min_viewport = { x = 0 y = 900 }
+					mercator_max_viewport = { x = 0 y = 1079 }
+				}
+				iconType = {
+					name = "subjects_vassal_income_icon_large"
+					position = { x = 216 y = 635 }
+					spriteType = "GFX_vassal_income"
+					mercator_min_viewport = { x = 0 y = 900 }
+					mercator_max_viewport = { x = 0 y = 1079 }
+				}
+				instantTextBoxType = {
+					name = "subjects_colony_income_label_large"
+					position = { x = 72 y = 595 }
+					size = { x = 150 y = 26 }
+					font = "vic_22"
+					format = "centre"
+					text = "Colony Income:"
+					mercator_min_viewport = { x = 0 y = 900 }
+					mercator_max_viewport = { x = 0 y = 1079 }
+				}
+				instantTextBoxType = {
+					name = "subjects_vassal_income_label_large"
+					position = { x = 72 y = 633 }
+					size = { x = 150 y = 26 }
+					font = "vic_22"
+					format = "centre"
+					text = "Vassal Income:"
+					mercator_min_viewport = { x = 0 y = 900 }
+					mercator_max_viewport = { x = 0 y = 1079 }
+				}
+				instantTextBoxType = {
+					name = "subjects_total_subjects_income_label_large"
+					position = { x = 143 y = 681 }
+					size = { x = 180 y = 26 }
+					font = "vic_22"
+					format = "centre"
+					text = "Total Subject Income:"
+					mercator_min_viewport = { x = 0 y = 900 }
+					mercator_max_viewport = { x = 0 y = 1079 }
+				}
+				instantTextBoxType = {
+					name = "subjects_colony_income_efficiency_value_large"
+					position = { x = 215 y = 597 }
+					size = { x = 90 y = 26 }
+					font = "vic_22"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Subject income: not simulated yet."
+					mercator_min_viewport = { x = 0 y = 900 }
+					mercator_max_viewport = { x = 0 y = 1079 }
+				}
+				instantTextBoxType = {
+					name = "subjects_colony_income_value_large"
+					position = { x = 330 y = 597 }
+					size = { x = 110 y = 26 }
+					font = "vic_22"
+					format = "centre"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Subject income: not simulated yet."
+					mercator_min_viewport = { x = 0 y = 900 }
+					mercator_max_viewport = { x = 0 y = 1079 }
+				}
+				instantTextBoxType = {
+					name = "subjects_vassal_income_efficiency_value_large"
+					position = { x = 215 y = 633 }
+					size = { x = 90 y = 26 }
+					font = "vic_22"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Subject income: not simulated yet."
+					mercator_min_viewport = { x = 0 y = 900 }
+					mercator_max_viewport = { x = 0 y = 1079 }
+				}
+				instantTextBoxType = {
+					name = "subjects_vassal_income_value_large"
+					position = { x = 330 y = 632 }
+					size = { x = 110 y = 26 }
+					font = "vic_22"
+					format = "centre"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Subject income: not simulated yet."
+					mercator_min_viewport = { x = 0 y = 900 }
+					mercator_max_viewport = { x = 0 y = 1079 }
+				}
+				instantTextBoxType = {
+					name = "subjects_total_subjects_income_large"
+					position = { x = 330 y = 682 }
+					size = { x = 110 y = 26 }
+					font = "vic_22"
+					format = "centre"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Subject income: not simulated yet."
+					mercator_min_viewport = { x = 0 y = 900 }
+					mercator_max_viewport = { x = 0 y = 1079 }
+				}
+				guiButtonType = {
+					name = "subjects_release_colony_large"
+					position = { x = 472 y = 658 }
+					quadTextureSprite = "GFX_release_colony_button"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Release a colonial nation: not simulated yet."
+					mercator_min_viewport = { x = 0 y = 900 }
+					mercator_max_viewport = { x = 0 y = 1079 }
+				}
+				guiButtonType = {
+					name = "subjects_subject_military_focus_large"
+					position = { x = 472 y = 608 }
+					quadTextureSprite = "GFX_subject_military_focus_button"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Subject military focus: not simulated yet."
+					mercator_min_viewport = { x = 0 y = 900 }
+					mercator_max_viewport = { x = 0 y = 1079 }
+				}
+				iconType = {
+					name = "subjects_tariff_income_icon_huge"
+					position = { x = 216 y = 777 }
+					spriteType = "GFX_tariff_income"
+					mercator_min_viewport = { x = 0 y = 1080 }
+				}
+				iconType = {
+					name = "subjects_vassal_income_icon_huge"
+					position = { x = 216 y = 815 }
+					spriteType = "GFX_vassal_income"
+					mercator_min_viewport = { x = 0 y = 1080 }
+				}
+				instantTextBoxType = {
+					name = "subjects_colony_income_label_huge"
+					position = { x = 72 y = 775 }
+					size = { x = 150 y = 26 }
+					font = "vic_22"
+					format = "centre"
+					text = "Colony Income:"
+					mercator_min_viewport = { x = 0 y = 1080 }
+				}
+				instantTextBoxType = {
+					name = "subjects_vassal_income_label_huge"
+					position = { x = 72 y = 813 }
+					size = { x = 150 y = 26 }
+					font = "vic_22"
+					format = "centre"
+					text = "Vassal Income:"
+					mercator_min_viewport = { x = 0 y = 1080 }
+				}
+				instantTextBoxType = {
+					name = "subjects_total_subjects_income_label_huge"
+					position = { x = 143 y = 861 }
+					size = { x = 180 y = 26 }
+					font = "vic_22"
+					format = "centre"
+					text = "Total Subject Income:"
+					mercator_min_viewport = { x = 0 y = 1080 }
+				}
+				instantTextBoxType = {
+					name = "subjects_colony_income_efficiency_value_huge"
+					position = { x = 215 y = 777 }
+					size = { x = 90 y = 26 }
+					font = "vic_22"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Subject income: not simulated yet."
+					mercator_min_viewport = { x = 0 y = 1080 }
+				}
+				instantTextBoxType = {
+					name = "subjects_colony_income_value_huge"
+					position = { x = 330 y = 777 }
+					size = { x = 110 y = 26 }
+					font = "vic_22"
+					format = "centre"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Subject income: not simulated yet."
+					mercator_min_viewport = { x = 0 y = 1080 }
+				}
+				instantTextBoxType = {
+					name = "subjects_vassal_income_efficiency_value_huge"
+					position = { x = 215 y = 813 }
+					size = { x = 90 y = 26 }
+					font = "vic_22"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Subject income: not simulated yet."
+					mercator_min_viewport = { x = 0 y = 1080 }
+				}
+				instantTextBoxType = {
+					name = "subjects_vassal_income_value_huge"
+					position = { x = 330 y = 812 }
+					size = { x = 110 y = 26 }
+					font = "vic_22"
+					format = "centre"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Subject income: not simulated yet."
+					mercator_min_viewport = { x = 0 y = 1080 }
+				}
+				instantTextBoxType = {
+					name = "subjects_total_subjects_income_huge"
+					position = { x = 330 y = 862 }
+					size = { x = 110 y = 26 }
+					font = "vic_22"
+					format = "centre"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_tooltip = "Subject income: not simulated yet."
+					mercator_min_viewport = { x = 0 y = 1080 }
+				}
+				guiButtonType = {
+					name = "subjects_release_colony_huge"
+					position = { x = 472 y = 838 }
+					quadTextureSprite = "GFX_release_colony_button"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Release a colonial nation: not simulated yet."
+					mercator_min_viewport = { x = 0 y = 1080 }
+				}
+				guiButtonType = {
+					name = "subjects_subject_military_focus_huge"
+					position = { x = 472 y = 788 }
+					quadTextureSprite = "GFX_subject_military_focus_button"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Subject military focus: not simulated yet."
+					mercator_min_viewport = { x = 0 y = 1080 }
 				}
 			}
 			containerWindowType = {

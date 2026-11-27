@@ -1437,6 +1437,7 @@ class preview_world_interface {
 				if(field == "row_name") return other.name;
 				if(field == "row_tag") return simple_fs::utf8_to_native(other.tag);
 				if(field == "row_type") return type;
+				if(field == "row_sprite") return row < nation.subject_sprites.size() ? simple_fs::utf8_to_native(nation.subject_sprites[row]) : std::wstring{};
 				if(field == "row_development") return std::to_wstring(other.total_development);
 				if(field == "row_provinces") return std::to_wstring(other.owned);
 				return {};

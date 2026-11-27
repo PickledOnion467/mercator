@@ -113,6 +113,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	std::unordered_map<std::string, preview_religion> religions;
 	std::vector<preview_mission_series> mission_series;
 	std::vector<preview_subject_relation> subject_relations;
+	std::unordered_map<std::string, std::string> subject_type_sprites; // common/subject_types: type -> sprite
 	std::unordered_map<std::string, std::string> culture_groups;
 	std::unordered_map<std::string, preview_government_reform> government_reforms;
 	std::vector<preview_estate> estates;
@@ -180,6 +181,17 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			read_preview_culture_groups(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), culture_groups);
 		}
 		for(auto const& [culture, group] : culture_groups) extra_terms.push_back(culture);
+		for(auto const& entry : files.list("common/subject_types", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			if(document.nodes.empty()) continue;
+			for(auto top = document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling)
+					if(!document.nodes[field].block && document.nodes[field].key == "sprite")
+						subject_type_sprites.insert_or_assign(document.nodes[top].key, document.nodes[field].value);
+			}
+		}
 		for(auto const& entry : files.list("history/diplomacy", ".txt")) {
 			const auto path = files.resolve(entry);
 			read_preview_subject_relations(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)),
@@ -810,6 +822,20 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			const auto overlord = by_tag.find(relation.overlord), subject = by_tag.find(relation.subject);
 			if(overlord == by_tag.end() || subject == by_tag.end()) continue;
 			catalog.countries[overlord->second].subjects.emplace_back(subject->second, term(relation.type + "_title"));
+			const auto sprite = subject_type_sprites.find(relation.type);
+			catalog.countries[overlord->second].subject_sprites.push_back(sprite == subject_type_sprites.end() ? std::string{} : sprite->second);
+		}
+		// EU4's subjects view lists them in reverse country-tag order (France: Orleans, Foix, Bourbonnais,
+		// Auvergne, Armagnac in the live view; history and tag order run the other way).
+		for(auto& country : catalog.countries) {
+			std::vector<size_t> order(country.subjects.size());
+			for(size_t k = 0; k < order.size(); ++k) order[k] = k;
+			std::ranges::stable_sort(order, std::greater{}, [&](size_t k) { return country.subjects[k].first; });
+			decltype(country.subjects) subjects;
+			std::vector<std::string> sprites;
+			for(const auto k : order) { subjects.push_back(country.subjects[k]); sprites.push_back(country.subject_sprites[k]); }
+			country.subjects = std::move(subjects);
+			country.subject_sprites = std::move(sprites);
 		}
 	}
 	phase("map-mode palettes");

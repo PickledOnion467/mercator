@@ -44,6 +44,7 @@ struct preview_country {
 	int ruler_age = -1, heir_age = -1;
 	// Subjects at the start date (history/diplomacy): country index and localised subject type.
 	std::vector<std::pair<unsigned, std::wstring>> subjects;
+	std::vector<std::string> subject_sprites; // per subject: its subject type's `sprite` (common/subject_types)
 	// Trade page: merchants and non-technology trade efficiency/range (base_values + national traditions).
 	double merchants = 0, trade_efficiency_bonus = 0, trade_range_bonus = 0;
 	// Government page: starting reforms (name, effects, icon sprite) and cultures by acceptance, with the
