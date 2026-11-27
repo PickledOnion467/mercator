@@ -872,7 +872,10 @@ void main() {
 			const bool closed = n > 3 && chain.front() == chain.back();
 			{
 				const auto origin = p;
-				for(int round = 0; round < 16; ++round)
+				// State lines keep the province map's wiggle, as EU4's do: they skip this pass and keep the border's own
+				// light smoothing (vectorize).
+				const int rounds = state ? 0 : 16;
+				for(int round = 0; round < rounds; ++round)
 					for(const float factor : {.6f, -.63f}) {
 						auto moved = p;
 						for(size_t i = 0; i < n; ++i) {
@@ -900,7 +903,8 @@ void main() {
 					if(closed) return size_t(((k % long(n - 1)) + long(n - 1)) % long(n - 1));
 					return size_t(std::clamp(k, 0L, long(n) - 1));
 				};
-				auto d = p[index(long(i) + 2)] - p[index(long(i) - 2)];
+				const long reach = state ? 1 : 2;
+				auto d = p[index(long(i) + reach)] - p[index(long(i) - reach)];
 				const float len = glm::length(d);
 				const glm::vec2 m = len > 1e-5f ? glm::vec2(-d.y, d.x) / len : (i + 1 < n ? normal[i] : normal[n - 2]);
 				offset[i] = m * half;
