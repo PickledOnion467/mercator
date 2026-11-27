@@ -179,6 +179,9 @@ class preview_world_interface {
 	image campaign_button, development_icon, flag, shield_frame, shield_mask;
 	unsigned flag_country = 0;
 	unsigned inspected_country = 0, secondary_flag_country = 0;
+	// The country the diplomacy page describes: another country after a right-click on its land, else the player's.
+	unsigned diplomacy_target = 0;
+	std::vector<std::wstring> diplomacy_texts, diplomacy_enemy_tags;
 	image secondary_flag;
 
 	struct authored_control {
@@ -1146,8 +1149,11 @@ class preview_world_interface {
 			}
 		}
 		const std::wstring current_age_index = catalog.current_age_index ? std::to_wstring(catalog.current_age_index) : std::wstring{};
-		// Selected nation (country selection screen): history and installed definitions only.
-		const auto& nation = catalog.countries.at(country);
+		// Selected nation (country selection screen): history and installed definitions only. The diplomacy page
+		// describes its target instead, when one was right-clicked on the map.
+		const unsigned nation_country = management_page == preview_management_page::diplomacy && diplomacy_target &&
+			diplomacy_target < catalog.countries.size() ? diplomacy_target : country;
+		const auto& nation = catalog.countries.at(nation_country);
 		const auto count_text = [](auto v) { return v ? std::to_wstring(v) : std::wstring{}; };
 		const std::array<std::wstring, 3> nation_skills{count_text(nation.ruler_skills[0]), count_text(nation.ruler_skills[1]),
 			count_text(nation.ruler_skills[2])};
@@ -1298,6 +1304,7 @@ class preview_world_interface {
 			if(list == "accepted_cultures") return nation.accepted_cultures.size();
 			if(list == "estates") return nation.estates.size();
 			if(list == "other_cultures") return nation.other_cultures.size();
+			if(list == "diplomacy_rows") return catalog.management.at(nation_country).diplomacy.size();
 			if(const auto* items = record_list(list)) return items->size();
 			return 0;
 		};
@@ -1306,7 +1313,23 @@ class preview_world_interface {
 			if(list == "provinces") return row < owned_cache.size() ? owned_cache[row] : 0;
 			return unsigned(row + 1);
 		};
-		repeat_field = [&catalog, country, subject, &record_list, &nation, &trade_nodes, home_node, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+		repeat_field = [&catalog, country, subject, nation_country, &record_list, &nation, &trade_nodes, home_node, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+			if(list == "diplomacy_rows") {
+				auto const& rows_here = catalog.management.at(nation_country).diplomacy;
+				if(row >= rows_here.size()) return {};
+				auto const& entry = rows_here[row];
+				if(field == "row_sprite") return simple_fs::utf8_to_native(entry.sprite);
+				if(field == "row_label") return entry.label;
+				if(field.starts_with("row_flag_")) {
+					unsigned slot = 0;
+					for(const auto c : field.substr(9)) slot = slot * 10 + unsigned(c - '0');
+					if(!slot || slot > entry.countries.size()) return {};
+					const auto id = entry.countries[slot - 1];
+					return id < catalog.countries.size() ? simple_fs::utf8_to_native(catalog.countries[id].tag) : std::wstring{};
+				}
+				if(field == "row_more") return entry.countries.size() > 7 ? L"+" + std::to_wstring(entry.countries.size() - 7) : std::wstring{};
+				return {};
+			}
 			if(list == "estates") {
 				if(row >= nation.estates.size()) return {};
 				if(field == "row_name") return nation.estates[row].first;
@@ -1583,6 +1606,50 @@ class preview_world_interface {
 		}
 		values.emplace_back("outliner_relations_more", relations_more);
 		values.emplace_back("nation_selected", nation_selected);
+		// Diplomacy page: the described country's start-date facts. Opinions, rivals and force limits need the
+		// simulation and stay unavailable.
+		auto const& diplomacy = catalog.management.at(nation_country);
+		const auto tag_text = [&](unsigned id) {
+			return id && id < catalog.countries.size() ? simple_fs::utf8_to_native(catalog.countries[id].tag) : std::wstring{};
+		};
+		static constexpr std::array<std::wstring_view, 4> rank_names{L"", L"Duchy", L"Kingdom", L"Empire"};
+		const std::wstring government_name = nation.government;
+		const bool monarchy = government_name.find(L"onarch") != std::wstring::npos;
+		// History files mark duchies (government_rank = 1) and empires; an unset rank is a kingdom (Scotland, Norway,
+		// Poland), as EU4 shows them.
+		const unsigned diplomacy_rank = nation.rank ? nation.rank : 2u;
+		const bool ruled = !nation.ruler.empty();
+		diplomacy_texts = {
+			tag_text(nation_country),
+			monarchy && diplomacy_rank < rank_names.size() ? std::wstring(rank_names[diplomacy_rank]) : government_name,
+			nation.ruler.empty() ? std::wstring(L"(Interregnum)") : with_dynasty(nation.ruler, nation.ruler_dynasty),
+			nation.heir.empty() ? std::wstring(L"No Legal Heir") : with_dynasty(nation.heir, nation.heir_dynasty),
+			nation.technology_level ? std::to_wstring(nation.technology_level) : std::wstring{},
+			std::to_wstring(nation.accepted_cultures.size()),
+			diplomacy.enemies.empty() ? std::wstring(L"None") : std::wstring{},
+			nation_country != country ? std::wstring(L"yes") : std::wstring{},
+			std::to_wstring(diplomacy_rank),
+			ruled ? std::to_wstring(nation.ruler_skills[0]) : std::wstring{},
+			ruled ? std::to_wstring(nation.ruler_skills[1]) : std::wstring{},
+			ruled ? std::to_wstring(nation.ruler_skills[2]) : std::wstring{}};
+		values.emplace_back("diplomacy_tag", diplomacy_texts[0]);
+		values.emplace_back("diplomacy_rank", diplomacy_texts[1]);
+		values.emplace_back("diplomacy_ruler", diplomacy_texts[2]);
+		values.emplace_back("diplomacy_heir", diplomacy_texts[3]);
+		values.emplace_back("diplomacy_technology", diplomacy_texts[4]);
+		values.emplace_back("diplomacy_cultures", diplomacy_texts[5]);
+		values.emplace_back("diplomacy_no_enemies", diplomacy_texts[6]);
+		values.emplace_back("diplomacy_foreign", diplomacy_texts[7]);
+		values.emplace_back("diplomacy_rank_frame", diplomacy_texts[8]);
+		values.emplace_back("diplomacy_ruler_adm", diplomacy_texts[9]);
+		values.emplace_back("diplomacy_ruler_dip", diplomacy_texts[10]);
+		values.emplace_back("diplomacy_ruler_mil", diplomacy_texts[11]);
+		diplomacy_enemy_tags.clear();
+		for(size_t i = 0; i < 8; ++i)
+			diplomacy_enemy_tags.push_back(i < diplomacy.enemies.size() ? tag_text(diplomacy.enemies[i]) : std::wstring{});
+		static constexpr std::array<std::string_view, 8> enemy_keys{"diplomacy_enemy_1", "diplomacy_enemy_2", "diplomacy_enemy_3",
+			"diplomacy_enemy_4", "diplomacy_enemy_5", "diplomacy_enemy_6", "diplomacy_enemy_7", "diplomacy_enemy_8"};
+		for(size_t i = 0; i < enemy_keys.size(); ++i) values.emplace_back(enemy_keys[i], diplomacy_enemy_tags[i]);
 		values.emplace_back("nation_name", nation.name);
 		values.emplace_back("nation_rank", nation_rank);
 		values.emplace_back("nation_government", nation.government);
@@ -2282,8 +2349,16 @@ void main() {
 		for(auto const& item : campaign_scroll) offset = std::max(offset, item.second);
 		return offset;
 	}
+	// Right-clicking a country on the map opens its diplomacy view, as in EU4; the player's own opens theirs.
+	void open_diplomacy(unsigned target) {
+		if(!campaign_country) return;
+		open_management(preview_management_page::diplomacy);
+		diplomacy_target = target == campaign_country ? 0 : target;
+	}
+	unsigned diplomacy_country() const { return diplomacy_target ? diplomacy_target : campaign_country; }
 	void open_management(preview_management_page page) {
 		if(!campaign_country || page >= preview_management_page::count) return;
+		diplomacy_target = 0;
 		management_page = page;
 		campaign_scroll.clear();
 		hover({});

@@ -1280,7 +1280,7 @@ guiTypes = {
 					name = "diplomacy_shield"
 					position = { x = 1 y = 134 }
 					size = { x = 64 y = 64 }
-					mercator_binding = "player_flag"
+					mercator_country_binding = "diplomacy_tag"
 					mercator_style = "shield"
 					mercator_tooltip = "{nation_name}"
 				}
@@ -1297,17 +1297,34 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "diplomacy_nation"
 					position = { x = 139 y = 133 }
-					size = { x = 300 y = 26 }
+					size = { x = 200 y = 26 }
 					font = "vic_22"
+					format = "left"
 					mercator_binding = "nation_name"
 					mercator_shadow = "yes"
 				}
 				instantTextBoxType = {
+					name = "diplomacy_rank"
+					position = { x = 139 y = 157 }
+					size = { x = 170 y = 20 }
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "diplomacy_rank"
+				}
+				iconType = {
+					name = "diplomacy_rank_icon"
+					position = { x = 292 y = 138 }
+					spriteType = "GFX_government_rank_strip"
+					mercator_frame_binding = "diplomacy_rank_frame"
+					mercator_tooltip = "Government rank: {diplomacy_rank}"
+				}
+				instantTextBoxType = {
 					name = "diplomacy_ruler"
 					position = { x = 102 y = 183 }
-					size = { x = 260 y = 20 }
+					size = { x = 190 y = 20 }
 					font = "vic_18"
-					mercator_binding = "nation_ruler"
+					format = "left"
+					mercator_binding = "diplomacy_ruler"
 				}
 				iconType = {
 					name = "diplomacy_skill_icon_0"
@@ -1316,10 +1333,11 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "diplomacy_skill_0"
-					position = { x = 110 y = 207 }
-					size = { x = 24 y = 20 }
+					position = { x = 97 y = 207 }
+					size = { x = 32 y = 20 }
 					font = "vic_18"
-					mercator_binding = "nation_ruler_adm"
+					format = "centre"
+					mercator_binding = "diplomacy_ruler_adm"
 					mercator_color = "142 201 96"
 				}
 				iconType = {
@@ -1329,10 +1347,11 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "diplomacy_skill_1"
-					position = { x = 160 y = 207 }
-					size = { x = 24 y = 20 }
+					position = { x = 147 y = 207 }
+					size = { x = 32 y = 20 }
 					font = "vic_18"
-					mercator_binding = "nation_ruler_dip"
+					format = "centre"
+					mercator_binding = "diplomacy_ruler_dip"
 					mercator_color = "142 201 96"
 				}
 				iconType = {
@@ -1342,139 +1361,611 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "diplomacy_skill_2"
-					position = { x = 210 y = 207 }
-					size = { x = 24 y = 20 }
+					position = { x = 197 y = 207 }
+					size = { x = 32 y = 20 }
 					font = "vic_18"
-					mercator_binding = "nation_ruler_mil"
+					format = "centre"
+					mercator_binding = "diplomacy_ruler_mil"
 					mercator_color = "142 201 96"
 				}
+				instantTextBoxType = {
+					name = "diplomacy_heir_label"
+					position = { x = 24 y = 253 }
+					size = { x = 60 y = 20 }
+					font = "vic_18"
+					format = "left"
+					text = "Heir:"
+				}
+				instantTextBoxType = {
+					name = "diplomacy_heir"
+					position = { x = 39 y = 267 }
+					size = { x = 300 y = 20 }
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "diplomacy_heir"
+				}
 				iconType = {
-					name = "diplomacy_stat_icon_0"
+					name = "diplomacy_opinion_icon"
 					position = { x = 289 y = 178 }
 					spriteType = "GFX_diplomacy_action_relation_tooltip"
 					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Relations: not simulated yet."
+					mercator_tooltip = "Opinion: not simulated yet."
 				}
 				instantTextBoxType = {
-					name = "diplomacy_stat_0"
-					position = { x = 312 y = 178 }
-					size = { x = 40 y = 16 }
+					name = "diplomacy_opinion_value"
+					position = { x = 311 y = 180 }
+					size = { x = 44 y = 20 }
 					font = "vic_18"
+					format = "centre"
 					text = "-"
 					mercator_color = "150 140 120"
 				}
 				iconType = {
-					name = "diplomacy_stat_icon_1"
-					position = { x = 289 y = 194 }
+					name = "diplomacy_reputation_icon"
+					position = { x = 289 y = 196 }
 					spriteType = "GFX_diplomatic_reputation_icon"
 					mercator_enabled_when = "simulation_available"
 					mercator_tooltip = "Diplomatic reputation: not simulated yet."
 				}
 				instantTextBoxType = {
-					name = "diplomacy_stat_1"
-					position = { x = 312 y = 194 }
-					size = { x = 40 y = 16 }
+					name = "diplomacy_reputation_value"
+					position = { x = 311 y = 198 }
+					size = { x = 44 y = 20 }
 					font = "vic_18"
+					format = "centre"
 					text = "-"
 					mercator_color = "150 140 120"
 				}
 				iconType = {
-					name = "diplomacy_stat_icon_2"
-					position = { x = 289 y = 210 }
+					name = "diplomacy_improve_icon"
+					position = { x = 284 y = 212 }
 					spriteType = "GFX_improve_relation_modifier"
 					mercator_enabled_when = "simulation_available"
 					mercator_tooltip = "Improve relations: not simulated yet."
 				}
 				instantTextBoxType = {
-					name = "diplomacy_stat_2"
-					position = { x = 312 y = 210 }
-					size = { x = 40 y = 16 }
+					name = "diplomacy_improve_value"
+					position = { x = 311 y = 214 }
+					size = { x = 44 y = 20 }
 					font = "vic_18"
+					format = "centre"
+					text = "-"
+					mercator_color = "150 140 120"
+				}
+				iconType = {
+					name = "diplomacy_cultures_icon"
+					position = { x = 369 y = 136 }
+					spriteType = "GFX_monarch_cultures_icon"
+					mercator_tooltip = "Accepted cultures, the primary included."
+				}
+				instantTextBoxType = {
+					name = "diplomacy_cultures_value"
+					position = { x = 389 y = 140 }
+					size = { x = 30 y = 20 }
+					font = "vic_18"
+					format = "right"
+					mercator_binding = "diplomacy_cultures"
+				}
+				iconType = {
+					name = "diplomacy_stability_icon"
+					position = { x = 429 y = 138 }
+					spriteType = "GFX_icon_stability"
+					mercator_tooltip = "Stability: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "diplomacy_stability_value"
+					position = { x = 451 y = 140 }
+					size = { x = 30 y = 20 }
+					font = "vic_18"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+				}
+				iconType = {
+					name = "diplomacy_adm_tech_icon"
+					position = { x = 489 y = 140 }
+					spriteType = "GFX_icon_powers_administrative_tech"
+					mercator_tooltip = "Administrative technology at the start date."
+				}
+				instantTextBoxType = {
+					name = "diplomacy_adm_tech_value"
+					position = { x = 511 y = 140 }
+					size = { x = 30 y = 20 }
+					font = "vic_18"
+					format = "right"
+					mercator_binding = "diplomacy_technology"
+				}
+				iconType = {
+					name = "diplomacy_policies_icon"
+					position = { x = 369 y = 173 }
+					spriteType = "GFX_policies_icon"
+					mercator_tooltip = "Policies: none are enacted at the start date."
+				}
+				instantTextBoxType = {
+					name = "diplomacy_policies_value"
+					position = { x = 389 y = 170 }
+					size = { x = 30 y = 20 }
+					font = "vic_18"
+					format = "right"
+					text = "0"
+				}
+				iconType = {
+					name = "diplomacy_prestige_icon"
+					position = { x = 428 y = 168 }
+					spriteType = "GFX_icon_prestige"
+					mercator_tooltip = "Prestige: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "diplomacy_prestige_value"
+					position = { x = 446 y = 170 }
+					size = { x = 35 y = 20 }
+					font = "vic_18"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+				}
+				iconType = {
+					name = "diplomacy_dip_tech_icon"
+					position = { x = 489 y = 170 }
+					spriteType = "GFX_icon_powers_diplomatic_tech"
+					mercator_tooltip = "Diplomatic technology at the start date."
+				}
+				instantTextBoxType = {
+					name = "diplomacy_dip_tech_value"
+					position = { x = 511 y = 170 }
+					size = { x = 30 y = 20 }
+					font = "vic_18"
+					format = "right"
+					mercator_binding = "diplomacy_technology"
+				}
+				iconType = {
+					name = "diplomacy_spies_icon"
+					position = { x = 367 y = 198 }
+					spriteType = "GFX_diplomacy_spy_icon"
+					mercator_tooltip = "Spy networks: none at the start date."
+				}
+				instantTextBoxType = {
+					name = "diplomacy_spies_value"
+					position = { x = 379 y = 200 }
+					size = { x = 44 y = 20 }
+					font = "vic_18"
+					format = "right"
+					text = "0"
+				}
+				iconType = {
+					name = "diplomacy_ideas_icon"
+					position = { x = 428 y = 200 }
+					spriteType = "GFX_icon_ideas"
+					mercator_tooltip = "Idea groups: none are taken at the start date."
+				}
+				instantTextBoxType = {
+					name = "diplomacy_ideas_value"
+					position = { x = 451 y = 200 }
+					size = { x = 30 y = 20 }
+					font = "vic_18"
+					format = "right"
+					text = "0"
+				}
+				iconType = {
+					name = "diplomacy_mil_tech_icon"
+					position = { x = 489 y = 200 }
+					spriteType = "GFX_icon_powers_military_tech"
+					mercator_tooltip = "Military technology at the start date."
+				}
+				instantTextBoxType = {
+					name = "diplomacy_mil_tech_value"
+					position = { x = 511 y = 200 }
+					size = { x = 30 y = 20 }
+					font = "vic_18"
+					format = "right"
+					mercator_binding = "diplomacy_technology"
+				}
+				iconType = {
+					name = "diplomacy_revanchism_icon"
+					position = { x = 370 y = 232 }
+					spriteType = "GFX_revanchism_icon"
+					mercator_tooltip = "Revanchism: none at the start date."
+				}
+				instantTextBoxType = {
+					name = "diplomacy_revanchism_value"
+					position = { x = 379 y = 230 }
+					size = { x = 44 y = 20 }
+					font = "vic_18"
+					format = "right"
+					text = "0%"
+				}
+				iconType = {
+					name = "diplomacy_score_icon"
+					position = { x = 429 y = 232 }
+					spriteType = "GFX_icon_score"
+					mercator_tooltip = "Great power score: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "diplomacy_score_value"
+					position = { x = 437 y = 230 }
+					size = { x = 44 y = 20 }
+					font = "vic_18"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+				}
+				iconType = {
+					name = "diplomacy_corruption_icon"
+					position = { x = 490 y = 229 }
+					spriteType = "GFX_icon_corruption_small"
+					mercator_tooltip = "Corruption: none at the start date."
+				}
+				instantTextBoxType = {
+					name = "diplomacy_corruption_value"
+					position = { x = 496 y = 230 }
+					size = { x = 44 y = 20 }
+					font = "vic_18"
+					format = "right"
+					text = "0"
+				}
+				iconType = {
+					name = "diplomacy_land_forcelimit_icon"
+					position = { x = 370 y = 270 }
+					spriteType = "GFX_land_forcelimit_icon"
+					mercator_tooltip = "Land force limit: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "diplomacy_land_forcelimit_value"
+					position = { x = 387 y = 269 }
+					size = { x = 36 y = 20 }
+					font = "vic_18"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+				}
+				iconType = {
+					name = "diplomacy_naval_forcelimit_icon"
+					position = { x = 430 y = 270 }
+					spriteType = "GFX_naval_forcelimit_icon"
+					mercator_tooltip = "Naval force limit: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "diplomacy_naval_forcelimit_value"
+					position = { x = 437 y = 269 }
+					size = { x = 44 y = 20 }
+					font = "vic_18"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+				}
+				iconType = {
+					name = "diplomacy_manpower_icon"
+					position = { x = 489 y = 269 }
+					spriteType = "GFX_icon_manpower"
+					mercator_tooltip = "Manpower: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "diplomacy_manpower_value"
+					position = { x = 496 y = 269 }
+					size = { x = 44 y = 20 }
+					font = "vic_18"
+					format = "right"
 					text = "-"
 					mercator_color = "150 140 120"
 				}
 				instantTextBoxType = {
-					name = "diplomacy_relations_header"
-					position = { x = 20 y = 290 }
-					size = { x = 540 y = 22 }
+					name = "diplomacy_enemies_label"
+					position = { x = 47 y = 322 }
+					size = { x = 60 y = 20 }
 					font = "vic_18"
-					text = "Relations at the start date"
-					mercator_shadow = "yes"
-					mercator_when = "outliner_has_relations"
+					format = "left"
+					text = "Enemies:"
+				}
+				iconType = {
+					name = "diplomacy_enemy_1"
+					position = { x = 107 y = 315 }
+					size = { x = 26 y = 30 }
+					mercator_country_binding = "diplomacy_enemy_1"
+					mercator_style = "shield"
+				}
+				iconType = {
+					name = "diplomacy_enemy_2"
+					position = { x = 135 y = 315 }
+					size = { x = 26 y = 30 }
+					mercator_country_binding = "diplomacy_enemy_2"
+					mercator_style = "shield"
+				}
+				iconType = {
+					name = "diplomacy_enemy_3"
+					position = { x = 163 y = 315 }
+					size = { x = 26 y = 30 }
+					mercator_country_binding = "diplomacy_enemy_3"
+					mercator_style = "shield"
+				}
+				iconType = {
+					name = "diplomacy_enemy_4"
+					position = { x = 191 y = 315 }
+					size = { x = 26 y = 30 }
+					mercator_country_binding = "diplomacy_enemy_4"
+					mercator_style = "shield"
+				}
+				iconType = {
+					name = "diplomacy_enemy_5"
+					position = { x = 219 y = 315 }
+					size = { x = 26 y = 30 }
+					mercator_country_binding = "diplomacy_enemy_5"
+					mercator_style = "shield"
+				}
+				iconType = {
+					name = "diplomacy_enemy_6"
+					position = { x = 247 y = 315 }
+					size = { x = 26 y = 30 }
+					mercator_country_binding = "diplomacy_enemy_6"
+					mercator_style = "shield"
+				}
+				instantTextBoxType = {
+					name = "diplomacy_enemies_none"
+					position = { x = 107 y = 322 }
+					size = { x = 180 y = 20 }
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "diplomacy_no_enemies"
+					mercator_color = "150 140 120"
+				}
+				instantTextBoxType = {
+					name = "diplomacy_rivals_label"
+					position = { x = 47 y = 356 }
+					size = { x = 60 y = 20 }
+					font = "vic_18"
+					format = "left"
+					text = "Rivals:"
+				}
+				instantTextBoxType = {
+					name = "diplomacy_rivals_none"
+					position = { x = 107 y = 356 }
+					size = { x = 180 y = 20 }
+					font = "vic_18"
+					format = "left"
+					text = "Chosen in play; none at the start"
+					mercator_color = "150 140 120"
 				}
 				listBoxType = {
 					name = "diplomacy_relations"
-					position = { x = 20 y = 314 }
-					size = { x = 536 y = 108 }
-					mercator_repeat = "relations"
+					position = { x = 42 y = 395 }
+					size = { x = 243 y = 190 }
+					mercator_repeat = "diplomacy_rows"
 					clipping = "yes"
 					containerWindowType = {
 						name = "diplomacy_relations_row"
 						position = { x = 0 y = 0 }
-						size = { x = 524 y = 18 }
+						size = { x = 243 y = 38 }
 						iconType = {
-							name = "diplomacy_relations_row_bg"
-							size = { x = 524 y = 17 }
-							mercator_fill = "20 18 14 110"
+							name = "diplomacy_relations_row_icon"
+							position = { x = 0 y = 2 }
+							size = { x = 30 y = 30 }
+							mercator_style = "contain"
+							mercator_sprite_binding = "row_sprite"
+							mercator_tooltip = "{row_label}"
 						}
-						instantTextBoxType = {
-							name = "diplomacy_relations_row_kind"
-							position = { x = 8 y = 0 }
-							size = { x = 150 y = 18 }
-							font = "vic_18"
-							mercator_binding = "row_kind"
-							mercator_color = "237 207 146"
+						iconType = {
+							name = "diplomacy_relations_row_flag_1"
+							position = { x = 32 y = 3 }
+							size = { x = 26 y = 30 }
+							mercator_country_binding = "row_flag_1"
+							mercator_style = "shield"
 						}
-						instantTextBoxType = {
-							name = "diplomacy_relations_row_name"
-							position = { x = 150 y = 0 }
-							size = { x = 362 y = 18 }
-							font = "vic_18"
-							format = "right"
-							mercator_binding = "row_name"
+						iconType = {
+							name = "diplomacy_relations_row_flag_2"
+							position = { x = 60 y = 3 }
+							size = { x = 26 y = 30 }
+							mercator_country_binding = "row_flag_2"
+							mercator_style = "shield"
+						}
+						iconType = {
+							name = "diplomacy_relations_row_flag_3"
+							position = { x = 88 y = 3 }
+							size = { x = 26 y = 30 }
+							mercator_country_binding = "row_flag_3"
+							mercator_style = "shield"
+						}
+						iconType = {
+							name = "diplomacy_relations_row_flag_4"
+							position = { x = 116 y = 3 }
+							size = { x = 26 y = 30 }
+							mercator_country_binding = "row_flag_4"
+							mercator_style = "shield"
+						}
+						iconType = {
+							name = "diplomacy_relations_row_flag_5"
+							position = { x = 144 y = 3 }
+							size = { x = 26 y = 30 }
+							mercator_country_binding = "row_flag_5"
+							mercator_style = "shield"
+						}
+						iconType = {
+							name = "diplomacy_relations_row_flag_6"
+							position = { x = 172 y = 3 }
+							size = { x = 26 y = 30 }
+							mercator_country_binding = "row_flag_6"
+							mercator_style = "shield"
+						}
+						iconType = {
+							name = "diplomacy_relations_row_flag_7"
+							position = { x = 200 y = 3 }
+							size = { x = 26 y = 30 }
+							mercator_country_binding = "row_flag_7"
+							mercator_style = "shield"
 						}
 					}
 				}
-				instantTextBoxType = {
-					name = "diplomacy_wars_header"
-					position = { x = 20 y = 436 }
-					size = { x = 540 y = 22 }
+				guiButtonType = {
+					name = "diplomacy_show_actions"
+					position = { x = 367 y = 307 }
+					quadTextureSprite = "GFX_diplomatic_actions_button"
+					mercator_style = "button"
+					mercator_tooltip = "Diplomatic actions"
+				}
+				guiButtonType = {
+					name = "diplomacy_show_opinions"
+					position = { x = 407 y = 307 }
+					quadTextureSprite = "GFX_diplomatic_opinions_button"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Opinions: not simulated yet."
+				}
+				guiButtonType = {
+					name = "diplomacy_show_feedback"
+					position = { x = 447 y = 307 }
+					quadTextureSprite = "GFX_diplomatic_feedback_button"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Diplomatic feedback: not simulated yet."
+				}
+				guiButtonType = {
+					name = "diplomacy_action_declare_war"
+					position = { x = 318 y = 350 }
+					quadTextureSprite = "GFX_list_button"
+					buttonText = "Declare War"
 					font = "vic_18"
-					text = "Wars"
-					mercator_shadow = "yes"
+					format = "center"
+					mercator_when = "diplomacy_foreign"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Declare War: diplomacy is not simulated yet."
 				}
-				listBoxType = {
-					name = "diplomacy_wars"
-					position = { x = 20 y = 460 }
-					size = { x = 536 y = 108 }
-					mercator_repeat = "wars"
-					clipping = "yes"
-					containerWindowType = {
-						name = "diplomacy_wars_row"
-						position = { x = 0 y = 0 }
-						size = { x = 524 y = 18 }
-						iconType = {
-							name = "diplomacy_wars_row_bg"
-							size = { x = 524 y = 17 }
-							mercator_fill = "20 18 14 110"
-						}
-						instantTextBoxType = {
-							name = "diplomacy_wars_row_kind"
-							position = { x = 8 y = 0 }
-							size = { x = 150 y = 18 }
-							font = "vic_18"
-							mercator_binding = "row_kind"
-							mercator_color = "237 207 146"
-						}
-						instantTextBoxType = {
-							name = "diplomacy_wars_row_name"
-							position = { x = 150 y = 0 }
-							size = { x = 362 y = 18 }
-							font = "vic_18"
-							format = "right"
-							mercator_binding = "row_name"
-						}
-					}
+				iconType = {
+					name = "diplomacy_action_declare_war_icon"
+					position = { x = 498 y = 355 }
+					spriteType = "GFX_diplomacy_action_declarewar"
+					mercator_when = "diplomacy_foreign"
+				}
+				guiButtonType = {
+					name = "diplomacy_action_alliance"
+					position = { x = 318 y = 373 }
+					quadTextureSprite = "GFX_list_button"
+					buttonText = "Alliance actions"
+					font = "vic_18"
+					format = "center"
+					mercator_when = "diplomacy_foreign"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Alliance actions: diplomacy is not simulated yet."
+				}
+				iconType = {
+					name = "diplomacy_action_alliance_icon"
+					position = { x = 498 y = 378 }
+					spriteType = "GFX_diplomacy_action_alliance"
+					mercator_when = "diplomacy_foreign"
+				}
+				guiButtonType = {
+					name = "diplomacy_action_influence"
+					position = { x = 318 y = 396 }
+					quadTextureSprite = "GFX_list_button"
+					buttonText = "Influence actions"
+					font = "vic_18"
+					format = "center"
+					mercator_when = "diplomacy_foreign"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Influence actions: diplomacy is not simulated yet."
+				}
+				iconType = {
+					name = "diplomacy_action_influence_icon"
+					position = { x = 498 y = 401 }
+					spriteType = "GFX_diplomacy_action_influence"
+					mercator_when = "diplomacy_foreign"
+				}
+				guiButtonType = {
+					name = "diplomacy_action_relations"
+					position = { x = 318 y = 419 }
+					quadTextureSprite = "GFX_list_button"
+					buttonText = "Relations actions"
+					font = "vic_18"
+					format = "center"
+					mercator_when = "diplomacy_foreign"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Relations actions: diplomacy is not simulated yet."
+				}
+				iconType = {
+					name = "diplomacy_action_relations_icon"
+					position = { x = 498 y = 424 }
+					spriteType = "GFX_diplomacy_action_relation"
+					mercator_when = "diplomacy_foreign"
+				}
+				guiButtonType = {
+					name = "diplomacy_action_dynastic"
+					position = { x = 318 y = 442 }
+					quadTextureSprite = "GFX_list_button"
+					buttonText = "Dynastic actions"
+					font = "vic_18"
+					format = "center"
+					mercator_when = "diplomacy_foreign"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Dynastic actions: diplomacy is not simulated yet."
+				}
+				iconType = {
+					name = "diplomacy_action_dynastic_icon"
+					position = { x = 498 y = 447 }
+					spriteType = "GFX_diplomacy_action_dynasty"
+					mercator_when = "diplomacy_foreign"
+				}
+				guiButtonType = {
+					name = "diplomacy_action_covert"
+					position = { x = 318 y = 465 }
+					quadTextureSprite = "GFX_list_button"
+					buttonText = "Covert actions"
+					font = "vic_18"
+					format = "center"
+					mercator_when = "diplomacy_foreign"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Covert actions: diplomacy is not simulated yet."
+				}
+				iconType = {
+					name = "diplomacy_action_covert_icon"
+					position = { x = 498 y = 470 }
+					spriteType = "GFX_diplomacy_action_covert"
+					mercator_when = "diplomacy_foreign"
+				}
+				guiButtonType = {
+					name = "diplomacy_action_economy"
+					position = { x = 318 y = 488 }
+					quadTextureSprite = "GFX_list_button"
+					buttonText = "Economy actions"
+					font = "vic_18"
+					format = "center"
+					mercator_when = "diplomacy_foreign"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Economy actions: diplomacy is not simulated yet."
+				}
+				iconType = {
+					name = "diplomacy_action_economy_icon"
+					position = { x = 498 y = 493 }
+					spriteType = "GFX_diplomacy_action_economy"
+					mercator_when = "diplomacy_foreign"
+				}
+				guiButtonType = {
+					name = "diplomacy_action_access"
+					position = { x = 318 y = 511 }
+					quadTextureSprite = "GFX_list_button"
+					buttonText = "Access actions"
+					font = "vic_18"
+					format = "center"
+					mercator_when = "diplomacy_foreign"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Access actions: diplomacy is not simulated yet."
+				}
+				iconType = {
+					name = "diplomacy_action_access_icon"
+					position = { x = 498 y = 516 }
+					spriteType = "GFX_diplomacy_action_access"
+					mercator_when = "diplomacy_foreign"
+				}
+				guiButtonType = {
+					name = "diplomacy_action_great_power"
+					position = { x = 318 y = 534 }
+					quadTextureSprite = "GFX_list_button"
+					buttonText = "Great Power actions"
+					font = "vic_18"
+					format = "center"
+					mercator_when = "diplomacy_foreign"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Great Power actions: diplomacy is not simulated yet."
+				}
+				iconType = {
+					name = "diplomacy_action_great_power_icon"
+					position = { x = 498 y = 539 }
+					spriteType = "GFX_diplomacy_action_great_powers"
+					mercator_when = "diplomacy_foreign"
 				}
 			}
 			containerWindowType = {

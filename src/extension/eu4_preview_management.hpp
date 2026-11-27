@@ -46,6 +46,38 @@ inline void read_preview_management(preview_catalog& catalog, mercator::eu4::Sce
 		const auto found = tags.find(tag);
 		return found != tags.end() ? found->second : 0u;
 	};
+	// EU4's diplomacy rows, in its order. In history files `first` is the ally, overlord, senior partner, guarantor.
+	struct row_kind { std::string_view key, sprite; std::wstring_view label; };
+	static constexpr std::array<row_kind, 9> rows{{
+		{"allies", "GFX_diplomacy_alliances", L"Allies"},
+		{"marriages", "GFX_diplomacy_royalmarriage", L"Royal marriages"},
+		{"senior", "GFX_diplomacy_inunion", L"Senior union partner"},
+		{"juniors", "GFX_diplomacy_leadunions", L"Junior union partners"},
+		{"overlord", "GFX_diplomacy_amvassal", L"Overlord"},
+		{"subjects", "GFX_diplomacy_leadvassal", L"Subjects"},
+		{"guaranteeing", "GFX_diplomacy_guaranting", L"Guaranteeing"},
+		{"guaranteed", "GFX_diplomacy_guaranteed", L"Guaranteed by"},
+		{"marches", "GFX_diplomacy_leadmarch", L"Marches"}}};
+	const auto link = [&](unsigned subject, unsigned other, std::string_view key) {
+		if(!subject || !other || subject == other) return;
+		auto& panel = catalog.management.at(subject);
+		const auto kind = std::ranges::find(rows, key, &row_kind::key);
+		auto row = std::ranges::find(panel.diplomacy, kind->sprite, &preview_diplomacy_row::sprite);
+		if(row == panel.diplomacy.end()) {
+			panel.diplomacy.push_back({std::string(kind->sprite), std::wstring(kind->label), {}});
+			row = panel.diplomacy.end() - 1;
+		}
+		if(std::ranges::find(row->countries, other) == row->countries.end()) row->countries.push_back(other);
+	};
+	for(auto const& relation : snapshot.international.active_relations) {
+		const auto first = country_id(relation.first), second = country_id(relation.second);
+		if(relation.kind == "alliance") { link(first, second, "allies"); link(second, first, "allies"); }
+		else if(relation.kind == "royal_marriage") { link(first, second, "marriages"); link(second, first, "marriages"); }
+		else if(relation.kind == "union") { link(first, second, "juniors"); link(second, first, "senior"); }
+		else if(relation.kind == "march") { link(first, second, "marches"); link(second, first, "overlord"); }
+		else if(relation.kind == "vassal" || relation.kind == "dependency") { link(first, second, "subjects"); link(second, first, "overlord"); }
+		else if(relation.kind == "guarantee") { link(first, second, "guaranteeing"); link(second, first, "guaranteed"); }
+	}
 	for(auto const& relation : snapshot.international.active_relations) {
 		const auto first = country_id(relation.first), second = country_id(relation.second);
 		const auto type = [&](bool first_party) -> std::wstring {
@@ -74,7 +106,20 @@ inline void read_preview_management(preview_catalog& catalog, mercator::eu4::Sce
 		};
 		add_wars(war.attackers, L"Attacker");
 		add_wars(war.defenders, L"Defender");
+		for(auto const& attacker : war.attackers)
+			for(auto const& defender : war.defenders) {
+				const auto a = country_id(attacker), d = country_id(defender);
+				if(!a || !d) continue;
+				auto& a_enemies = catalog.management[a].enemies;
+				auto& d_enemies = catalog.management[d].enemies;
+				if(std::ranges::find(a_enemies, d) == a_enemies.end()) a_enemies.push_back(d);
+				if(std::ranges::find(d_enemies, a) == d_enemies.end()) d_enemies.push_back(a);
+			}
 	}
+	for(auto& panel : catalog.management)
+		std::ranges::stable_sort(panel.diplomacy, {}, [&](preview_diplomacy_row const& row) {
+			return std::ranges::find(rows, row.sprite, &row_kind::sprite) - rows.begin();
+		});
 	for(auto& panel : catalog.management) {
 		std::ranges::sort(panel.relations);
 		panel.relations.erase(std::unique(panel.relations.begin(), panel.relations.end()), panel.relations.end());

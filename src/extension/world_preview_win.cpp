@@ -594,6 +594,15 @@ struct preview {
 		return raster.province_id_map[size_t(py) * raster.size_x + px];
 	}
 	uint16_t pick(int x, int y) { return pick(x, y, camera_pose()); }
+	bool open_diplomacy_at(int x, int y) {
+		if(!frontend.playing_country()) return false;
+		const auto id = pick(x, y);
+		const auto owner = id && id < data.catalog.owners.size() ? data.catalog.owners[id] : 0u;
+		if(!owner || (first_water_id() && id >= first_water_id())) return false;
+		frontend.open_diplomacy(owner);
+		return true;
+	}
+	unsigned first_water_id() const { return province::to_map_id(state.province_definitions.first_sea_province); }
 	void select(int x, int y) {
 		if(x >= 0 && x < width && y >= 0 && y < height) country_panel = false;
 		selected = pick(x, y);
@@ -2236,7 +2245,10 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 	case WM_CONTEXTMENU: {
 		POINT cursor{x, y};
 		ScreenToClient(hwnd, &cursor);
-		if((x == -1 && y == -1) || !view->frontend.covers(cursor.x, cursor.y)) view->choose_map_mode();
+		if(x != -1 && y != -1 && view->frontend.covers(cursor.x, cursor.y)) return 0;
+		// In a campaign, right-clicking a country's land opens its diplomacy view, as in EU4.
+		if(x != -1 && y != -1 && view->open_diplomacy_at(cursor.x, cursor.y)) return 0;
+		view->choose_map_mode();
 		return 0;
 	}
 	case WM_KEYDOWN:
@@ -2955,13 +2967,18 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						view.capture(detail_capture);
 					}
 					if(page == preview_management_page::diplomacy) {
+						// The relations list follows EU4's rows; it scrolls when a country's rows overflow it, and the
+						// wheel over it never reaches the map.
 						auto history_point = view.frontend.scrollable_history_point();
-						require(history_point.has_value(), "Diplomacy list did not overflow its external viewport");
+						if(!history_point) history_point = view.frontend.widget_point("diplomacy_relations");
+						require(history_point.has_value(), "The diplomacy relations list is missing");
+						const bool overflows = view.frontend.scrollable_history_point().has_value();
 						ClientToScreen(view.hwnd, &*history_point);
 						const auto camera_zoom = state.map_state.zoom;
 						SendMessageW(view.hwnd, WM_MOUSEWHEEL, MAKEWPARAM(0, -WHEEL_DELTA), MAKELPARAM(history_point->x, history_point->y));
-						require(view.frontend.history_scroll_offset() > 0 && camera_zoom == state.map_state.zoom,
-							"Wheel input did not scroll the diplomacy history independently of the map");
+						view.ease_zoom(1.f);
+						require((!overflows || view.frontend.history_scroll_offset() > 0) && camera_zoom == state.map_state.zoom,
+							"Wheel input over the diplomacy list reached the map or did not scroll it");
 					}
 				}
 				// The ledger starts closed; its minimap-bar button opens it and its close button hides it again.
@@ -2995,6 +3012,22 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					click(*view.frontend.point({preview_ui_action::toggle, menu}));
 					view.draw();
 					require(view.frontend.widget_collapsed(menu) && view.frontend.playing_country() == france, "The in-game menu did not close");
+				}
+				// Right-clicking a foreign country's land opens its diplomacy view, as in EU4; the capture shows it.
+				{
+					auto const& english = catalog.countries[england];
+					state.map_state.pos = english.position;
+					view.draw();
+					const auto london_point = view.screen(english.position.x, english.position.y);
+					POINT on_screen{london_point.x, london_point.y};
+					ClientToScreen(view.hwnd, &on_screen);
+					SendMessageW(view.hwnd, WM_CONTEXTMENU, WPARAM(view.hwnd), MAKELPARAM(on_screen.x, on_screen.y));
+					view.draw();
+					require(view.frontend.visible_management() == preview_management_page::diplomacy &&
+						view.frontend.diplomacy_country() == england && view.frontend.playing_country() == france,
+						"Right-clicking England did not open its diplomacy view");
+					if(view.width == 3440 || view.width == 1100)
+						view.capture(capture.parent_path() / (capture.stem().wstring() + L"-diplomacy-england.bmp"));
 				}
 				SendMessageW(view.hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
 				require(view.frontend.playing_country() == france && view.frontend.visible_management() == preview_management_page::inspector,

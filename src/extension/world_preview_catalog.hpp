@@ -135,10 +135,19 @@ enum class preview_management_page : unsigned { inspector, government, diplomacy
 inline constexpr std::array management_page_labels{L"", L"Government", L"Diplomacy", L"Economy", L"Military", L"Technology", L"Ideas", L"Religion", L"Missions", L"Court", L"Subjects", L"Trade", L"Stability", L"Decisions", L"Estates"};
 static_assert(management_page_labels.size() == unsigned(preview_management_page::count));
 
+// One row of the diplomacy view: EU4's row sprite, its label, and the other countries in it.
+struct preview_diplomacy_row {
+	std::string sprite;
+	std::wstring label;
+	std::vector<unsigned> countries;
+};
 struct preview_historical_management {
 	std::wstring government;
 	std::vector<std::wstring> relations, wars, leaders;
 	std::array<int64_t, 3> development{};
+	// Start-date relations grouped as EU4's diplomacy view lists them, and the countries this one is at war with.
+	std::vector<preview_diplomacy_row> diplomacy;
+	std::vector<unsigned> enemies;
 };
 
 enum class preview_province_kind : uint8_t { land, impassable, sea, lake };
