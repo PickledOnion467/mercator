@@ -211,3 +211,21 @@ luma over 3–4 px, against EU4's 33–40%.
 
 `MERCATOR_COAST_STUDY=1` with `--eu4-map-parity` writes Fyn at zooms 8, 12, 16 and 22 to `coast-<zoom>.bmp`, with
 each frame's pixels per texel in `coast-study.tsv`.
+
+### Offset onto the water
+
+EU4's shore line is not on the land edge but out on the water, with open water between it and the land colour.
+Colour transects of the live Denmark view (about 21 px per texel) put the line's centre 8–10 px from the first
+land-coloured pixel, 0.38–0.48 map texels, with 5–7 px of water between them.
+
+After the border graph is vectorised, every coast and lake point moves 0.4 texels into the water. It moves along
+the mean of its segments' water-side normals, read from the province raster 0.35 texels to each side, mitred so
+corners stay closed. The offset chain is then Taubin-smoothed (6 rounds) so it runs as a curve rather than
+following the raster's staircase. The fragment contour can only reach the 2×2 texel cell a shore crosses, so it no
+longer strokes shores. The tiled vector path draws them at every zoom, in the same two stencil passes as rivers,
+so overlapping segment ends blend once instead of darkening into beads.
+
+At 16.5 px per texel the Mercator line's centre lies 7.5 px (0.45 texels) off the land, with 5 px of water
+between, and the line is 3–4 px wide.
+
+The selection outline still follows the coast segments, so along a shore it now sits on the offset line too.

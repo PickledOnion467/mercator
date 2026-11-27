@@ -260,6 +260,75 @@ public:
 			for(const auto kind_index : {unsigned(sea), unsigned(coast), unsigned(lake)})
 				for(auto& edge : lines[kind_index]) borders.push_back(&edge);
 			vectorize(borders);
+			// EU4 draws the shore line out on the water, with open water between it and the land colour: in a live view
+			// of Denmark (about 21 px per map texel) the line's centre lay 0.38 to 0.48 texels off the land edge. Each
+			// shore point moves that far into the water along the mean of its segments' water-side normals (mitred, so
+			// corners stay closed). The water side is read from the province raster on either side of each segment.
+			{
+				constexpr float shore_offset = .4f;
+				const auto key = [](point p) { return (uint32_t(p.x) << 16) | p.y; };
+				const auto province_at = [&](glm::vec2 m) {
+					const int x = (int(std::floor(m.x)) % int(width) + int(width)) % int(width);
+					const int y = std::clamp(int(std::floor(m.y)), 0, int(height) - 1);
+					return unsigned(raster[size_t(y) * width + size_t(x)]);
+				};
+				for(const auto shore_kind : {unsigned(coast), unsigned(lake)}) {
+					auto& shore = lines[shore_kind];
+					std::unordered_map<uint32_t, std::pair<glm::vec2, unsigned>> normals;
+					for(auto const& edge : shore) {
+						const glm::vec2 a = glm::vec2(edge.a.x, edge.a.y) / vector_units, b = glm::vec2(edge.b.x, edge.b.y) / vector_units;
+						const auto d = b - a;
+						const float length = glm::length(d);
+						if(length < .0001f) continue;
+						const glm::vec2 n{-d.y / length, d.x / length};
+						const auto middle = (a + b) * .5f;
+						const bool plus = water(province_at(middle + n * .35f)), minus = water(province_at(middle - n * .35f));
+						if(plus == minus) continue;
+						const auto toward_water = plus ? n : -n;
+						for(const auto end : {edge.a, edge.b}) {
+							auto& [sum, count] = normals[key(end)];
+							sum += toward_water;
+							++count;
+						}
+					}
+					std::unordered_map<uint32_t, glm::vec2> offset_points;
+					for(auto const& [at, entry] : normals) {
+						const auto& [sum, count] = entry;
+						const float squared = glm::dot(sum, sum);
+						if(squared < .0001f) continue;
+						// Two unit normals n1, n2: the mitred offset is (n1 + n2) / (1 + n1.n2) = 2 s / |s|^2.
+						glm::vec2 shift = count == 2 ? sum * (2.f / squared) : glm::normalize(sum);
+						if(glm::length(shift) > 2.f) shift = glm::normalize(shift) * 2.f;
+						offset_points[at] = glm::vec2(float(at >> 16), float(at & 0xffffu)) + shift * (shore_offset * vector_units);
+					}
+					// The offset follows the raster's staircase; smooth it along each chain (Taubin, as the shared
+					// border graph is) so the line runs as a curve.
+					std::unordered_map<uint32_t, std::vector<uint32_t>> chain;
+					for(auto const& edge : shore) {
+						chain[key(edge.a)].push_back(key(edge.b));
+						chain[key(edge.b)].push_back(key(edge.a));
+					}
+					for(int round = 0; round < 6; ++round)
+						for(const float factor : {.5f, -.53f}) {
+							auto next = offset_points;
+							for(auto& [at, p] : next) {
+								const auto linked = chain.find(at);
+								if(linked == chain.end() || linked->second.size() != 2) continue;
+								const auto first = offset_points.find(linked->second[0]), second = offset_points.find(linked->second[1]);
+								if(first == offset_points.end() || second == offset_points.end()) continue;
+								p += factor * ((first->second + second->second) * .5f - offset_points[at]);
+							}
+							offset_points.swap(next);
+						}
+					std::unordered_map<uint32_t, point> moved;
+					for(auto const& [at, p] : offset_points)
+						moved[at] = {uint16_t(std::clamp(std::lround(p.x), 0L, 65535L)), uint16_t(std::clamp(std::lround(p.y), 0L, 65535L))};
+					for(auto& edge : shore) {
+						if(const auto found = moved.find(key(edge.a)); found != moved.end()) edge.a = found->second;
+						if(const auto found = moved.find(key(edge.b)); found != moved.end()) edge.b = found->second;
+					}
+				}
+			}
 			// EU4 builds its river meshes as smoothed curves through the raster cells. River points are kept out of
 			// the border graph so a border and a river meeting at one half-texel point do not merge.
 			std::vector<segment*> channels;
@@ -431,6 +500,7 @@ flat in float line_width;
 flat in vec4 line_ink;
 flat in vec2 line_map_uv;
 flat in vec4 line_end_tangents;
+uniform bool river_segment;
 uniform bool shade_river;
 uniform int river_pass;
 uniform bool use_river_material;
@@ -439,7 +509,7 @@ out vec4 frag_color;
 void main() {
 	if(gl_FragCoord.y < map_vertical_clip.x || gl_FragCoord.y >= map_vertical_clip.y) discard;
 	float distance_to_line = length(vec2(line_pos.x - clamp(line_pos.x, 0.0, line_length), line_pos.y));
-	if(river_pass != 0) {
+	if(river_pass != 0 && river_segment) {
 		// River segments end nearly square, overlapping just enough to close the outside of bends. Round caps
 		// would let each joint take its texture and lighting from whichever segment drew first.
 		bool round_end = dot(line_end_tangents.xy, line_end_tangents.xy) < .5625 && line_pos.x < 0.0 ||
@@ -578,13 +648,16 @@ void main() {
 			glUniform1f(glGetUniformLocation(program, "river_gain"), river_material.gain);
 		}
 		const bool clip_stencil = glIsEnabled(GL_STENCIL_TEST);
-		bool river_stencil = false, rivers_marked = false;
-		if(river_lines) {
+		bool river_stencil = false, rivers_marked = false, has_stencil = false;
+		{
 			GLint framebuffer = 0, stencil = GL_NONE;
 			glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &framebuffer);
 			glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, framebuffer ? GL_STENCIL_ATTACHMENT : GL_STENCIL,
 				GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &stencil);
-			river_stencil = stencil != GL_NONE;
+			has_stencil = stencil != GL_NONE;
+		}
+		if(river_lines) {
+			river_stencil = has_stencil;
 			if(river_stencil) glEnable(GL_STENCIL_TEST);
 		}
 		// Clear the river marks and hand the stencil back as the caller set it, before any border is drawn.
@@ -610,10 +683,13 @@ void main() {
 		for(unsigned i = 0; i < kinds; ++i) {
 			const bool river = i < sea;
 			if(!river) finish_rivers();
-			if(river ? !river_lines : !borders || vector_strength < .01f) continue;
-			if(!shore_strokes && (i == coast || i == lake)) continue;
+			// The shore keeps its vector line at every zoom: it is offset onto the water, which the fragment contour
+			// (bounded by the 2x2 texel cell the shore crosses) cannot follow.
+			const bool shore_line = i == coast || i == lake;
+			if(river ? !river_lines : !borders || (vector_strength < .01f && !shore_line)) continue;
+			if(!shore_strokes && shore_line) continue;
 			auto ink = river ? river_ink[i] : style.ink[i - sea];
-			if(!river) ink.a *= vector_strength;
+			if(!river && !shore_line) ink.a *= vector_strength;
 			if(ink.a < .01f && (river || (!selected && !country))) continue;
 			glUniform1i(shade_river_loc, river && river_lighting);
 			glUniform1i(river_segment_loc, river);
@@ -640,6 +716,33 @@ void main() {
 				++submissions;
 			}
 			};
+			// Shore lines are short overlapping segments of one translucent ink: drawn like rivers, in two stencil
+			// passes, so their joints are blended once instead of darkening into beads.
+			const bool shore_pass = shore_line && has_stencil;
+			if(shore_pass) {
+				glEnable(GL_STENCIL_TEST);
+				glStencilFunc(GL_EQUAL, clip_stencil ? 1 : 0, clip_stencil ? 3u : 2u);
+				glStencilOp(GL_KEEP, GL_KEEP, GL_INVERT);
+				glStencilMask(2);
+				glUniform1i(river_pass_loc, 1);
+				submit();
+				glStencilMask(0);
+				glUniform1i(river_pass_loc, 2);
+				submit();
+				glStencilMask(2);
+				glClearStencil(0);
+				glClear(GL_STENCIL_BUFFER_BIT);
+				if(clip_stencil) {
+					glStencilFunc(GL_EQUAL, 1, 1);
+					glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+					glStencilMask(0);
+				} else {
+					glDisable(GL_STENCIL_TEST);
+					glStencilMask(~0u);
+				}
+				glUniform1i(river_pass_loc, 0);
+				continue;
+			}
 			if(!river || !river_stencil) {
 				glUniform1i(river_pass_loc, 0);
 				submit();

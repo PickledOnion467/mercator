@@ -1428,11 +1428,11 @@ struct preview {
 		glUniform1f(glGetUniformLocation(active_program, "texels_per_pixel"), 1.f / pixels_per_texel);
 		glUniform1f(glGetUniformLocation(active_program, "contour_mix"), contour_mix);
 		glUniform1i(glGetUniformLocation(active_program, "contour_strokes"), outlines);
-		// At this scale the contour still has the same straight geometry as the tiled stroke.
-		// Give the shore to one path at a time as the fill starts to curve.
-		const bool fragment_owns_shore = pixels_per_texel >= 4.f;
+		// The shore line is drawn by the tiled vector path at every zoom, offset onto the water as EU4 draws it; the
+		// fragment contour no longer strokes shores.
+		const bool fragment_owns_shore = false;
 		const float shore_strength = align_shore_strokes ? float(fragment_owns_shore) : contour_mix;
-		glUniform1f(glGetUniformLocation(active_program, "shore_contour_strength"), fragment_shore_strokes ? shore_strength : 0.f);
+		glUniform1f(glGetUniformLocation(active_program, "shore_contour_strength"), fragment_shore_strokes && align_shore_strokes ? shore_strength : 0.f);
 		glUniform1fv(glGetUniformLocation(active_program, "border_radius[0]"), GLsizei(stroke.radius.size()), stroke.radius.data());
 		glUniform4fv(glGetUniformLocation(active_program, "border_ink[0]"), GLsizei(stroke.ink.size()), &stroke.ink.front().x);
 		glActiveTexture(GL_TEXTURE0 + preview_border_texture_unit);
