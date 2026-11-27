@@ -12,6 +12,31 @@ Mesh and texture lookups both follow the SDK layer order. A DDS resolves from th
 
 The country definition's graphical culture selects the city center, coastal port and historically dated fort models from the stock building registry. The adapter verifies city anchors against their province and ports against the coastal adjacency, then applies the authored city and port yaw. The old fort preview sampled terrain height at the city and subsequently moved the mesh north. The renderer now samples height at the fort's displayed position. The approximate northward separation, building footprints, city sprawl and the native fort anchor rules remain open. The Sites controls retain the optional province and capital markers for inspection.
 
+## City sprawl (first version, 2026-11-27)
+
+EU4 builds each city from three parts:
+- a culture's city centre (`<culture>_city_0`-`3`; `city_0` and `city_1` share a mesh in `interface/assets/buildings.gfx`);
+- sixteen houses (`<culture>_house_<tier>_<variant>`, tiers 1-4, variants 1-4);
+- the culture-independent development buildings (`tax_`, `production_` and `manpower_building_01`-`04`).
+
+All eight stock graphical cultures define the full set. `defines.lua` has only `CITY_SPRAWL_AMOUNT = 3.0` and draw distances. The selection and placement rules are compiled into `eu4.exe` (`provincegraphics.cpp`) and have not been read.
+
+The first version uses estimates from one live 1445 view of Aragon at about 22 px per texel. In that view, cities of total development 7, 9, 10, 14 and 15 showed about 12, 15, 20, 30 and 35 houses within about 1-2 texels of the centre, and a single large building appeared only at Valencia, Barcelona and Zaragoza. `preview_sprawl_rules` in `eu4_preview_model_definitions.hpp` holds every estimate:
+- 2 houses per development point, up to 60;
+- city centre tier 1 below 10 development, tier 2 below 20 and tier 3 from 20;
+- house tier 1 + development / 10, up to 4;
+- one development building for the largest component when it reaches 5, at level component / 5, up to 4.
+
+Houses scatter uniformly by area between 0.4 texels and 0.7 + 0.26 × √houses texels from the city position. They are kept inside the province, with a random yaw, from a per-province seed. They are `sprawl` sites: models only, with no marker. `MERCATOR_COAST_MODELS=1` keeps models on in the coast study for city comparisons.
+
+Open:
+- the tier rules (era, technology or development);
+- EU4's real house count and layout, which looks directional rather than a disc;
+- which component or components produce development buildings;
+- per-component building levels;
+- the shrink and draw distances (`CITY_SPRAWL_SHRINK_DISTANCE` 150, `CITY_SPRAWL_DRAW_DISTANCE` 200);
+- updates when development changes during play.
+
 ## Ground decorations
 
 The adapter reads the `ambient_object` filename declared in `map/default.map`. It indexes named `.asset` entries from `gfx/entities` and `.gfx` mesh bindings from `interface/assets` in resolved layer order. The last visible named definition wins, and short clone chains are followed. A stock placement file is suppressed if the province raster comes from a different layer. An independently supplied placement file can decorate the underlying map.

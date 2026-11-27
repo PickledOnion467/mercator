@@ -93,7 +93,8 @@ struct preview_label_path {
 	float max_line = 0.f, centre_share = .5f;
 };
 
-enum class preview_site_type : unsigned { city = 2, port, fort };
+// sprawl: the houses and development buildings around a city (models only; no marker).
+enum class preview_site_type : unsigned { city = 2, port, fort, sprawl };
 struct preview_site {
 	glm::vec2 position;
 	unsigned original_id;

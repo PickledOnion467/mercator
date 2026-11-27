@@ -1774,6 +1774,7 @@ struct preview {
 		};
 		if(sites && state.map_state.zoom >= 6.f) {
 			for(auto const& site : data.catalog.sites) {
+				if(site.type == preview_site_type::sprawl) continue;
 				if(show_models && state.map_state.zoom >= preview_meshes::minimum_zoom && models.ready(site.model)) continue;
 				add(site.position, float(site.type), site.type == preview_site_type::fort ? -controls.scale(10) : 0);
 			}

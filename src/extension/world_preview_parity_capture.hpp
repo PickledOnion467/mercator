@@ -1147,6 +1147,8 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 		}();
 		view.captions = names;
 		view.markers = view.sites = view.show_models = false;
+		// MERCATOR_COAST_MODELS=1 keeps the city, port, fort and sprawl models on, for comparing cities.
+		if(GetEnvironmentVariableW(L"MERCATOR_COAST_MODELS", nullptr, 0) > 1) view.sites = view.show_models = true;
 		view.select_map_mode(preview_map_mode::political);
 		view.clock.pause(true);
 		auto const& map = imported.snapshot.map;
