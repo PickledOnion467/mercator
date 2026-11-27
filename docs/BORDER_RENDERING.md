@@ -247,7 +247,7 @@ sea-level contour of the heightmap, which runs inside the coastal land texels.
 
 Mercator now does the same for sea coasts:
 - **Land clip:** the map shader smooths the heightmap (bilinear taps on a 3×3 grid, weights 1-2-1, in floating
-  point). Land below height 94.7 shows the neighbouring sea, with an antialiased edge. This also hides islets
+  point). Land below height 93.8 shows the neighbouring sea, with an antialiased edge. This also hides islets
   that lie wholly under the water, as EU4 does.
 - **Outline:** the border builder traces the same smoothed field at the same level by marching squares, in
   cells within two texels of a sea province. This replaces the province-map sea coast. The chain is smoothed and
@@ -260,5 +260,10 @@ and smoothing spread for calibration. The traced outline uses the level set at s
 `tools/map_parity/coast_islands.py` registers a live frame by island centroids and compares land and line radii;
 `coast_path.py` is the earlier mask-based version.
 
-Not yet matched: a few small islands come out smaller than EU4's, Langeland most of all, which suggests EU4's
-effective level is slightly lower. A few submerged single texels still show as land specks at sea.
+The level was chosen against the live view: 94.7, 94.3, 94.0, 93.7, 93.8 and 93.4 were each compared by eye at
+the registered scale.
+- **94.7:** Langeland was a small blob and Ærø was missing.
+- **94.0:** Langeland and Ærø appeared, still smaller than EU4's.
+- **93.7:** Sjælland's southern coast ran into the island below it, where EU4 keeps open water between them.
+- **93.4:** coasts merged and the lines broke.
+- **93.8:** sizes Langeland, Ærø and Fyn like EU4's and keeps every coast apart.

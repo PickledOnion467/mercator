@@ -240,7 +240,7 @@ struct preview {
 	bool outlines = true, overview_sea_borders = false, clip_map_edges = true;
 	bool smooth_contours = true, refine_border_junctions = true;
 	bool fragment_shore_strokes = true, vector_shore_strokes = true, align_shore_strokes = true;
-	float height_coast_level = 94.7f, height_coast_offset = .55f, height_coast_spread = 1.f; // EU4's water plane in height codes; line offset in texels
+	float height_coast_level = 93.8f, height_coast_offset = .55f, height_coast_spread = 1.f; // EU4's water plane in height codes; line offset in texels
 	water_style water;
 	std::array<GLuint, 2> map_layers{};
 	std::array<GLuint, 4> seasonal_palettes{};
