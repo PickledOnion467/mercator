@@ -26,6 +26,12 @@ preview_border_style border_style(float zoom, float terrain, float pixels_per_te
 		glm::vec4(1.f, .8f, 0.f, .92f),
 		glm::vec4(.96f, .67f, .11f, .78f)}
 	};
+	// Close in, EU4 outlines land against sea and lakes with a thin near-black line. In a live view of Denmark at about
+	// 21 px per map texel, four shore transects fell from about 48 to 16-20 luma over about 4 px (FWHM), the
+	// darkening of a near-black ink at about 0.67 opacity. The overview tapers below still apply.
+	const float close_shore = glm::smoothstep(2.f, 6.f, pixels_per_texel);
+	for(const auto kind : {coast_border, lake_border})
+		style.ink[kind] = glm::mix(style.ink[kind], glm::vec4(.02f, .02f, .03f, .76f - terrain * .11f), close_shore);
 	if(vanilla_overview) {
 		// At overview scale the raster fill carries the edge and the stroke adds only a faint line. The tapers
 		// toward the close style are calibrated twice: the lobby overview (0.84 zoom) and the registered live
@@ -53,6 +59,9 @@ preview_border_style border_style(float zoom, float terrain, float pixels_per_te
 	if(graded)
 		for(const auto kind : {sea_border, province_border, country_border, coast_border, lake_border}) style.ink[kind].a *= .8f;
 	for(auto& width : style.radius) width *= scale;
+	// The shore line keeps a width in map space, about 0.095 texels each side of the shore (2 px at 21 px/texel).
+	for(const auto kind : {coast_border, lake_border})
+		style.radius[kind] = std::max(style.radius[kind], .095f * pixels_per_texel);
 	return style;
 }
 }

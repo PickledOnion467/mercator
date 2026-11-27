@@ -196,3 +196,18 @@ crossing offsets, so the two curves can differ by up to 0.75 texels during the h
 From 2 to 3 px/texel the country stroke is now held at least 15% more opaque than the province stroke, so
 international edges stay heavier than internal ones closer in, as in EU4's close views. The Baltic
 calibration point (1.55 px/texel) is below that range.
+
+## Close-zoom shore outline
+
+Close in, EU4 outlines every coast and lake shore with a thin near-black line. In a live view of Denmark at about
+21 px per map texel, four shore transects (Fyn, Sjælland, Jutland) fell from about 48 to 16–20 luma over about
+4 px at half depth. That is a near-black ink keeping about a third of the background at its centre.
+
+The coast and lake strokes now blend from their previous teal ink to a near-black ink, (0.02, 0.02, 0.03) at
+0.76 opacity, between 2 and 6 px per map texel, ahead of the existing overview tapers. Their half-width is at
+least 0.095 map texels, so the line keeps a width in map space: 2 px each side at 21 px per texel, under 1 px at
+overview scales. At 16.5 px per texel, Mercator's transects through Fyn's shores keep 30–35% of the flank
+luma over 3–4 px, against EU4's 33–40%.
+
+`MERCATOR_COAST_STUDY=1` with `--eu4-map-parity` writes Fyn at zooms 8, 12, 16 and 22 to `coast-<zoom>.bmp`, with
+each frame's pixels per texel in `coast-study.tsv`.

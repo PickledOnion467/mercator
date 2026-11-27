@@ -1138,6 +1138,27 @@ void capture_map_parity(Preview& view, imported_eu4 const& imported, std::filesy
 		capture_river_study(view, imported, directory, import_time, init_time);
 		return;
 	}
+	if(GetEnvironmentVariableW(L"MERCATOR_COAST_STUDY", nullptr, 0) > 1) {
+		// Fyn (province 14) in the political mode at a range of zooms, for comparison with EU4's coastline outline.
+		view.captions = view.markers = view.sites = view.show_models = false;
+		view.select_map_mode(preview_map_mode::political);
+		view.clock.pause(true);
+		auto const& map = imported.snapshot.map;
+		const auto city = imported.snapshot.geography.city(14);
+		std::ofstream manifest(directory / "coast-study.tsv");
+		manifest.imbue(std::locale::classic());
+		manifest << "zoom\tpixels_per_texel\n";
+		const preview_frame_timer timer;
+		for(const float zoom : {8.f, 12.f, 16.f, 22.f}) {
+			view.state.map_state.zoom = zoom;
+			view.pin_anchor({city.x / map.width, city.image_y(map.height) / map.height}, {view.width * .5f, view.height * .5f});
+			view.set_visual_time(std::chrono::milliseconds(800));
+			timer.measure(view);
+			view.capture(directory / (L"coast-" + std::to_wstring(int(zoom)) + L".bmp"));
+			manifest << zoom << '\t' << view.camera_pose().pixels_per_texel << '\n';
+		}
+		return;
+	}
 	if(GetEnvironmentVariableW(L"MERCATOR_RESTORE_STUDY", nullptr, 0) > 1) {
 		capture_restore_study(view, directory);
 		return;
