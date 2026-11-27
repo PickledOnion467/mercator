@@ -12,6 +12,8 @@ struct preview_border_style {
 	std::array<glm::vec4, preview_border_kinds> ink;
 };
 
+inline float province_close_alpha = .7f;
+
 preview_border_style border_style(float zoom, float terrain, float pixels_per_texel, bool vanilla_overview, bool graded = false) {
 	const float scale = std::clamp(.84f + .16f * std::log2(std::max(zoom, 1.f)), .84f, 1.65f);
 	const float internal_visibility = std::clamp((zoom - 1.25f) * .55f, 0.f, 1.f);
@@ -32,6 +34,10 @@ preview_border_style border_style(float zoom, float terrain, float pixels_per_te
 	const float close_shore = glm::smoothstep(2.f, 6.f, pixels_per_texel);
 	for(const auto kind : {coast_border, lake_border})
 		style.ink[kind] = glm::mix(style.ink[kind], glm::vec4(.02f, .02f, .03f, .76f - terrain * .11f), close_shore);
+	// Province lines close in are near-black too. Transects of EU4's live views gave a core falling to 0.32-0.38 of
+	// the land's luma (Vestjylland-Kolding: 42 to 13; Teruel-Calatayud: 43 to 16; core RGB (24,11,15) over
+	// (58,37,43)) and a full width at half depth of about 4.0 px at 21.6 px/texel (0.185 texels).
+	style.ink[province_border] = glm::mix(style.ink[province_border], glm::vec4(.02f, .02f, .03f, (province_close_alpha - terrain * .1f) * internal_visibility), close_shore);
 	if(vanilla_overview) {
 		// At overview scale the raster fill carries the edge and the stroke adds only a faint line. The tapers
 		// toward the close style are calibrated twice: the lobby overview (0.84 zoom) and the registered live
@@ -62,6 +68,8 @@ preview_border_style border_style(float zoom, float terrain, float pixels_per_te
 	// The shore line keeps a width in map space, about 0.095 texels each side of the shore (2 px at 21 px/texel).
 	for(const auto kind : {coast_border, lake_border})
 		style.radius[kind] = std::max(style.radius[kind], .095f * pixels_per_texel);
+	// Province lines keep EU4's map-space width close in: half of 0.185 texels each side.
+	style.radius[province_border] = std::max(style.radius[province_border], .135f * pixels_per_texel);
 	return style;
 }
 }
