@@ -32,7 +32,7 @@ inline void font_audit_note(std::string_view kind, std::string_view where, std::
 	std::ofstream(std::filesystem::path(path), std::ios::app | std::ios::binary) << line << '\n';
 }
 
-enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close };
+enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -1913,7 +1913,7 @@ class preview_world_interface {
 		std::wstring army_selected, army_name, army_owner, army_owner_tag, army_status, army_men, army_morale, army_quality;
 		std::wstring army_infantry, army_cavalry, army_artillery;
 		std::wstring army_infantry_men, army_cavalry_men, army_artillery_men, army_total, army_leader, army_location, army_morale_share;
-		std::wstring army_attrition, army_supply;
+		std::wstring army_attrition, army_supply, army_can_assault;
 		std::wstring army_suppression, army_selection = std::to_wstring(std::max(1u, selected_count)) + L" Armies";
 		const std::wstring army_morale_texture = L"gfx/interface/unitpanel_progressbar_w10_h39_green_v.dds";
 		const preview_army* army_shown = selected_army >= 0 && size_t(selected_army) < catalog.armies.size() &&
@@ -1931,6 +1931,7 @@ class preview_world_interface {
 				army_status = L"Standing in " + place(army.location);
 				const auto siege = std::ranges::find(catalog.sieges, army.location, &preview_catalog::siege::province);
 				if(siege != catalog.sieges.end() && siege->besieger == army.owner) {
+					if(siege->breaches > 0) army_can_assault = L"yes";
 					const int level = army.location < catalog.fort_levels.size() ? catalog.fort_levels[army.location] : 0;
 					army_status = L"Besieging " + place(army.location) + (level ? L" (fort level " + std::to_wstring(level) + L")" : std::wstring{}) +
 						L" · phase " + std::to_wstring(siege->phases + 1) + L", day " + std::to_wstring(siege->days) + L"/30 · status +" +
@@ -2012,6 +2013,7 @@ class preview_world_interface {
 		values.emplace_back("army_total", army_total);
 		values.emplace_back("army_suppression", army_suppression);
 		values.emplace_back("army_attrition", army_attrition);
+		values.emplace_back("army_can_assault", army_can_assault);
 		values.emplace_back("army_supply", army_supply);
 		values.emplace_back("army_selection", army_selection);
 		values.emplace_back("army_leader", army_leader);
@@ -2038,16 +2040,21 @@ class preview_world_interface {
 		values.emplace_back("province_land_queue", province_land_queue);
 		values.emplace_back("nation_manpower", nation_manpower);
 		std::wstring nation_treasury = L"-", nation_manpower_grouped = L"-", nation_max_manpower = L"-";
+		std::wstring nation_sailors = L"-", nation_max_sailors = L"-";
 		if(nation.military.known) {
 			nation_treasury = std::to_wstring(std::lround(nation.military.treasury));
 			nation_manpower_grouped = grouped(std::llround(nation.military.manpower));
 			nation_max_manpower = grouped(std::llround(nation.economy.max_manpower));
+			nation_sailors = grouped(std::llround(nation.military.sailors));
+			nation_max_sailors = grouped(std::llround(nation.economy.max_sailors));
 		}
 		recruit_title = L"Recruit · " + nation_treasury + L" ducats · manpower " + nation_manpower_grouped;
 		ship_title = L"Build ships · " + nation_treasury + L" ducats";
 		values.emplace_back("nation_treasury", nation_treasury);
 		values.emplace_back("nation_manpower_grouped", nation_manpower_grouped);
 		values.emplace_back("nation_max_manpower", nation_max_manpower);
+		values.emplace_back("nation_sailors", nation_sailors);
+		values.emplace_back("nation_max_sailors", nation_max_sailors);
 		values.emplace_back("ship_title", ship_title);
 		values.emplace_back("recruit_title", recruit_title);
 		values.emplace_back("recruit_message", recruit_message);
@@ -2526,7 +2533,7 @@ public:
 			lobby_root = campaign_layout->find(0, "mercator_lobby");
 			if(campaign_root) {
 				constexpr std::array actions{
-										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close},
+										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault},
 					std::pair{"map_modes", preview_ui_action::map_modes},
 					std::pair{"terrain", preview_ui_action::terrain}, std::pair{"fit", preview_ui_action::fit},
 					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back},

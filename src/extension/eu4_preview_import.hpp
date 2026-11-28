@@ -997,12 +997,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			if(wchar_t* dump = nullptr; _wdupenv_s(&dump, nullptr, L"MERCATOR_ECONOMY_DUMP") == 0 && dump) {
 				const std::unique_ptr<wchar_t, decltype(&std::free)> path(dump, std::free);
 				std::ofstream out{std::filesystem::path(path.get())};
-				out << "tag\ttax\tproduction\tmax_manpower\tmonthly_manpower\tland_force_limit\tnaval_force_limit\n";
+				out << "tag\ttax\tproduction\tmax_manpower\tmonthly_manpower\tland_force_limit\tnaval_force_limit\tmax_sailors\n";
 				for(auto const& country : catalog.countries)
 					if(country.economy.known)
 						out << country.tag << '\t' << country.economy.monthly_tax << '\t' << country.economy.monthly_production << '\t' <<
 							country.economy.max_manpower << '\t' << country.economy.monthly_manpower << '\t' <<
-							country.economy.land_force_limit << '\t' << country.economy.naval_force_limit << '\n';
+							country.economy.land_force_limit << '\t' << country.economy.naval_force_limit << '\t' << country.economy.max_sailors << '\n';
 			}
 		}
 		// EU4's subjects view lists them in reverse country-tag order (France: Orleans, Foix, Bourbonnais,

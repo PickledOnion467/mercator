@@ -762,6 +762,14 @@ struct preview {
 			break;
 		case preview_ui_action::inspect: frontend.toggle_inspector(); break;
 		case preview_ui_action::diplomacy_category: if(target.argument) frontend.toggle_diplomacy_category(target.argument - 1); break;
+		case preview_ui_action::assault:
+			if(selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size()) {
+				auto const& army = data.catalog.armies[size_t(selected_army)];
+				for(auto& s : data.catalog.sieges)
+					if(s.province == army.location && s.besieger == army.owner && s.breaches > 0) s.assaulting = !s.assaulting;
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::army_close:
 			selected_army = -1;
 			selected_armies.clear();

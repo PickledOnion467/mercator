@@ -54,7 +54,7 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 	const double vassal_land_limit = static_value("vassal_subject", "land_forcelimit");
 	for(auto& country : catalog.countries) country.economy = {};
 	std::vector<double> tax(catalog.countries.size()), production(catalog.countries.size()), men(catalog.countries.size()),
-		land_dev(catalog.countries.size()), coastal_dev(catalog.countries.size());
+		land_dev(catalog.countries.size()), coastal_dev(catalog.countries.size()), sailors(catalog.countries.size());
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
 		const unsigned owner = catalog.owners[p];
 		if(!owner || owner >= catalog.countries.size()) continue;
@@ -63,7 +63,11 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 		const auto [base_tax, base_production, base_manpower] = profile.development;
 		const double development = double(base_tax + base_production + base_manpower);
 		land_dev[owner] += development;
-		if(profile.coastal) coastal_dev[owner] += development;
+		if(profile.coastal) {
+			coastal_dev[owner] += development;
+			// The development static modifier's local_sailors (60 per point, ports only).
+			sailors[owner] += development * 60.0 * (1 + preview_province_local(rules, profile, "local_sailors_modifier"));
+		}
 		// An occupied province pays its owner no tax (France 1577: -1.1% with, +19% at the `occupied` -50%).
 		const bool occupied = p < catalog.controllers.size() && catalog.controllers[p] && catalog.controllers[p] != owner;
 		if(occupied) continue;
@@ -92,6 +96,10 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 			(1 + preview_country_modifier(country, "global_manpower_modifier"));
 		// The pool refills over NMilitary.MAX_MANPOWER (10) years, at least MIN_MONTHLY_MANPOWER (0.1 thousand) a month.
 		e.monthly_manpower = std::max(100.0, e.max_manpower / 120.0) * (1 + preview_country_modifier(country, "manpower_recovery_speed"));
+		e.max_sailors = (sailors[id] + preview_country_modifier(country, "global_sailors")) *
+			(1 + preview_country_modifier(country, "global_sailors_modifier"));
+		// Like manpower: NMilitary.MAX_SAILORS (10) years to refill, at least MIN_MONTHLY_SAILORS (5) a month.
+		e.monthly_sailors = std::max(5.0, e.max_sailors / 120.0) * (1 + preview_country_modifier(country, "sailors_recovery_speed"));
 		// all_nations (+6 land, +12 naval, in the country modifiers), development (+0.1 each), vassal_subject and
 		// march_subject (+1 each). France 1445 (five appanages, which add nothing): 31.2 here against the live 35, open.
 		e.land_force_limit = (development_land_limit * land_dev[id] +

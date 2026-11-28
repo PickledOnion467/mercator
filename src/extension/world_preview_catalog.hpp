@@ -98,7 +98,8 @@ struct preview_country {
 		// Ducats. EU4 generates the start treasury; a fit to the 1444 save (665 countries) gives 47.4 + 0.19 x monthly
 		// tax and production, median error 7.7%. It grows by tax and production and pays land upkeep monthly: trade,
 		// advisors, state upkeep and naval upkeep are not modelled, so it is approximate.
-		double treasury = 0;  // 0-100; the start value is 5 + 2 x the ruler's military skill
+		double treasury = 0;
+		double sailors = 0; // the sailor pool; starts full like manpower (approximate)  // 0-100; the start value is 5 + 2 x the ruler's military skill
 		// Damage multipliers: infantry, cavalry, artillery x fire, shock (technology plus modifiers).
 		std::array<double, 3> fire{}, shock{};
 	} military;
@@ -106,6 +107,7 @@ struct preview_country {
 		bool known = false;
 		double monthly_tax = 0, monthly_production = 0;        // ducats per month
 		double max_manpower = 0, monthly_manpower = 0;         // men
+		double max_sailors = 0, monthly_sailors = 0;           // sailors
 		double land_force_limit = 0, naval_force_limit = 0;    // regiments, ships
 	} economy;
 };
@@ -303,7 +305,7 @@ struct preview_catalog {
 	std::vector<battle> battles;
 	// A siege: the besieging side's owner, days in the current phase, the accumulated status bonus and breaches, and the
 	// garrison (men).
-	struct siege { uint16_t province = 0; unsigned besieger = 0; unsigned days = 0, phases = 0; int bonus = 0, breaches = 0; double garrison = 0; };
+	struct siege { uint16_t province = 0; unsigned besieger = 0; unsigned days = 0, phases = 0; int bonus = 0, breaches = 0; double garrison = 0; bool assaulting = false; };
 	std::vector<siege> sieges;
 	// A regiment being recruited: where, for whom, its unit type and the days left.
 	struct recruitment { uint16_t province = 0; unsigned owner = 0; uint16_t type = 0; unsigned days_left = 0; };

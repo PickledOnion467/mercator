@@ -212,9 +212,16 @@ The study's siege run: a second French army marched into Maine and took it on da
 - **Attrition:** an owner's regiments in a province weigh against its supply limit. Over the limit, each regiment loses 10% x (weight / limit - 1) of its strength a month, up to `max_attrition` (5%). The slope is an approximation, because EU4's formula is compiled in. The troop card shows the attrition, and its tooltip shows the supply and weight.
 - **Movement:** days per step = distance in texels x 0.253 x the destination terrain's `movement_cost` / unit speed. From Paris, EU4's arrival dates give Chartres 6 days (Mercator 6.5), Nemours 6 (5.6) and Reims 9 (8.9). Before, Mercator's marches were about 30% too slow.
 
+**Sailors:** maximum sailors are 60 per development point in ports (the development static modifier's `local_sailors`) x (1 + `local_sailors_modifier`), plus `global_sailors`. Against the vanilla 1445 save that gives a median error of 1.3%, with 137 of 282 countries within 1% (Venice is 42% low: its bonuses are not modelled). The pool refills over `MAX_SAILORS` (10) years, at least `MIN_MONTHLY_SAILORS` (5) a month. Ships cost `*_SAILORS_COST` (200 heavy, 50 others). The pool starts full (approximate), and the top bar shows it.
+
+**Assaults:** besiegers can assault through a breach from the troop card's assault button. Each day, garrison losses are `ASSAULT_DEFENDER_LOSS` x the usable attackers (up to `ASSAULT_WIDTH_LIMIT` x the full garrison) x (d10 + `ASSAULT_DICE_MODIFIER` x breaches) / 10, and attacker losses are `ASSAULT_ATTACKER_LOSS` x the garrison x d10 / 10. The fort falls under `SIEGE_GARRISON_SURRENDER`. The defines are EU4's; how they combine is my approximation.
+
+**Blockades:** enemy fleets in the neighbouring sea zones blockade a coastal province by (total sail speed / `BLOCKADE_FACTOR`) / development, up to full. A fully blockaded province recruits 20% slower (the `blockaded` modifier). Sieges against it get +1, which is from EU4's siege tooltip, not the files.
+
+**Winners' losses:** both kinds of damage now scale with the attacker's current share of its maximum morale, so a breaking side hurts its opponent less. In the 15-against-15 calibration battle, the loser loses 37.7% and the winner 20.0% (1577 save: 38% and 21%). Naval: loser 33% (36%), winner 8% (0%). Battles last longer: about 20 days in the calibration battle and 40 in the study's uneven one, against EU4's usual week or two.
+
 **Open:**
-- Battles still run long, and winners lose too much.
-- Assaults, blockades and sailors are not modelled.
+- Battles run long (about 20 days when even).
 - Recruiting charges no ducats, and there is no shipbuilding.
 - No selection ring on the ground under the selected army.
 - The AI is a placeholder.

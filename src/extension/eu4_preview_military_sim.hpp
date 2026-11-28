@@ -124,6 +124,13 @@ inline preview_hit preview_regiment_hit(preview_unit_type const& attacker, previ
 	// 33% (save 21%), over about 14 days.
 	const double morale_base = std::max(0.0, 15.0 + 5.0 * (die + attacker.pips[1] - defender.pips[2]));
 	hit.morale = morale_base * from.strength * attacker_country.military.land_morale / 540.0;
+	// Damage of both kinds scales with the attacking regiment's current share of its maximum morale, so a breaking side
+	// hurts the other less. With it, the 15-against-15 calibration battle gives the loser 37.7% losses and the winner
+	// 20.0% (1577 save: 38% and 21%), over about 20 days; without it the winner lost 33%.
+	const double share = attacker_country.military.land_morale > 0 ?
+		std::clamp(double(from.morale) / attacker_country.military.land_morale, 0.0, 1.0) : 1.0;
+	hit.men *= share;
+	hit.morale *= share;
 	return hit;
 }
 
@@ -133,7 +140,7 @@ inline preview_hit preview_regiment_hit(preview_unit_type const& attacker, previ
 // compiled in. Mercator's: each ship in the line hits a random enemy ship in its line for (15 + 5 x die) x cannons x
 // strength / (target hull x 300) of its hull, and the enemy fleet's morale for (15 + 5 x die) x cannons x strength / 800,
 // spread over its ships. Calibrated against the 38 evenly matched naval battles in the 1577 save: a 12-against-12
-// battle lasts about 10 days and the loser loses a median 33% of its ships (save 36%); the winner 17% (save 0%).
+// battle lasts about 14 days and the loser loses a median 33% of its ships (save 36%); the winner 8% (save 0%).
 inline void preview_naval_battle_day(preview_catalog& catalog, preview_catalog::battle& b, std::mt19937& dice,
 		preview_military_sim_rules const& rules, int attacker_die, int defender_die) {
 	const auto line_of = [&](preview_catalog::battle_side const& side) {
@@ -161,7 +168,9 @@ inline void preview_naval_battle_day(preview_catalog& catalog, preview_catalog::
 		for(const auto a : target_side.armies) fleet_ships += catalog.armies[a].units.size();
 		for(auto const& ref : from_line) {
 			auto const& ship = catalog.armies[ref.first].units[ref.second];
-			const double cannons = catalog.unit_types[ship.type].base_cannons;
+			// As on land, damage scales with the firing ship's share of its maximum morale.
+			const double maximum = catalog.countries[catalog.armies[ref.first].owner].military.naval_morale;
+			const double cannons = catalog.unit_types[ship.type].base_cannons * (maximum > 0 ? std::clamp(double(ship.morale) / maximum, 0.0, 1.0) : 1.0);
 			const double base = 15.0 + 5.0 * die;
 			auto const& target_ref = to_line[pick(dice)];
 			auto& target = catalog.armies[target_ref.first].units[target_ref.second];
@@ -331,6 +340,7 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 		auto& country = catalog.countries[id];
 		if(!country.economy.known) continue;
 		country.military.manpower = std::min(country.economy.max_manpower, country.military.manpower + country.economy.monthly_manpower);
+		country.military.sailors = std::min(country.economy.max_sailors, country.military.sailors + country.economy.monthly_sailors);
 		country.military.treasury += country.economy.monthly_tax + country.economy.monthly_production - preview_land_upkeep(catalog, unsigned(id));
 	}
 	// Attrition: the regiments an owner has in a province weigh against its supply limit. Over the limit, each regiment
@@ -360,6 +370,22 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 			unit.strength = float(std::min(1.0, unit.strength + taken / 1000.0));
 		}
 	}
+}
+
+// Blockade of a coastal province: enemy fleets in the neighbouring sea zones, (total sail speed / NMilitary.BLOCKADE_FACTOR
+// (3)) x blockade efficiency (1) / the province's development, at most 1.
+inline double preview_blockade(preview_catalog const& catalog, uint16_t province) {
+	if(province >= catalog.province_profiles.size() || !catalog.province_profiles[province].coastal) return 0;
+	const unsigned holder = province < catalog.controllers.size() && catalog.controllers[province] ? catalog.controllers[province] :
+		province < catalog.owners.size() ? catalog.owners[province] : 0u;
+	double speed = 0;
+	for(auto const& fleet : catalog.armies) {
+		if(!fleet.navy || fleet.units.empty() || !preview_at_war(catalog, fleet.owner, holder)) continue;
+		if(std::ranges::find(catalog.neighbors[province], fleet.location) == catalog.neighbors[province].end()) continue;
+		for(auto const& ship : fleet.units) speed += catalog.unit_types[ship.type].sail_speed;
+	}
+	auto const& d = catalog.province_profiles[province].development;
+	return std::min(1.0, speed / 3.0 / std::max(1, d[0] + d[1] + d[2]));
 }
 
 // Sieges, daily. An army standing idle in a province whose controller it is at war with besieges it, if it has
@@ -396,6 +422,26 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 			found = catalog.sieges.end() - 1;
 		}
 		auto& s = *found;
+		// Assaults (only through a breach): each day the usable attackers (up to ASSAULT_WIDTH_LIMIT x a full garrison) and
+		// the garrison exchange losses. ASSAULT_DEFENDER_LOSS (0.05) of the usable attackers x (d10 + ASSAULT_DICE_MODIFIER
+		// (5) x breaches) / 10 fall on the garrison, ASSAULT_ATTACKER_LOSS (1.0) x the garrison x d10 / 10 on the attackers.
+		// The defines are EU4's; how they combine is compiled in, so the formula is Mercator's approximation.
+		if(s.assaulting && s.breaches > 0 && level > 0) {
+			std::uniform_int_distribution<int> d10(1, 10);
+			const double usable = std::min(force.second, 5.0 * garrison_full);
+			s.garrison = std::max(0.0, s.garrison - .05 * usable * (d10(dice) + 5.0 * s.breaches) / 10.0);
+			double attacker_loss = 1.0 * s.garrison * d10(dice) / 10.0;
+			for(auto& army : catalog.armies) {
+				if(army.location != province || army.owner != s.besieger || army.navy) continue;
+				for(auto& unit : army.units) {
+					const double take = std::min<double>(attacker_loss, unit.strength * 1000.0);
+					unit.strength -= float(take / 1000.0);
+					attacker_loss -= take;
+				}
+				std::erase_if(army.units, [](auto const& u) { return u.strength <= .001f; });
+			}
+			if(s.garrison < rules.garrison_surrender) { changed.emplace_back(province, s.besieger); continue; }
+		}
 		if(++s.days < rules.siege_phase_days) continue;
 		s.days = 0;
 		++s.phases;
@@ -413,7 +459,9 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 			for(auto& army : catalog.armies)
 				if(army.location == province && army.owner == s.besieger && !army.navy)
 					for(auto& unit : army.units) unit.strength = float(unit.strength * (1.0 - rules.siege_attrition));
-			taken = roll + s.bonus + s.breaches - level >= rules.siege_win || s.garrison < rules.garrison_surrender;
+			// A fully blockaded coastal fort: +1 (from the live game's siege tooltip; not in the installed files).
+			const int blockade = preview_blockade(catalog, province) >= 1.0 ? 1 : 0;
+			taken = roll + s.bonus + s.breaches + blockade - level >= rules.siege_win || s.garrison < rules.garrison_surrender;
 		}
 		if(taken) changed.emplace_back(province, s.besieger);
 	}
@@ -456,10 +504,16 @@ inline std::wstring preview_recruit(preview_catalog& catalog, uint16_t province,
 	const bool ship = kind >= 3;
 	if(ship && (province >= catalog.province_profiles.size() || !catalog.province_profiles[province].coastal)) return L"Ships are built in coastal provinces";
 	if(!ship && country.military.manpower < 1000) return L"Not enough manpower (1,000 needed)";
+	// NMilitary.HEAVY_SHIP_SAILORS_COST 200; LIGHT_SHIP, GALLEY_SHIP, TRANSPORT_SHIP_SAILORS_COST 50.
+	const double crew = kind == 3 ? 200.0 : 50.0;
+	if(ship && country.military.sailors < crew) return L"Not enough sailors";
 	if(country.military.treasury < preview_recruit_ducats[kind]) return L"Not enough ducats";
 	if(!ship) country.military.manpower -= 1000;
+	else country.military.sailors -= crew;
 	country.military.treasury -= preview_recruit_ducats[kind];
-	catalog.recruitments.push_back({province, owner, uint16_t(type - catalog.unit_types.begin()), preview_recruit_days[kind]});
+	// The blockaded static modifier: regiment_recruit_speed and ship_recruit_speed +0.2 (20% longer).
+	const double slower = preview_blockade(catalog, province) >= 1.0 ? 1.2 : 1.0;
+	catalog.recruitments.push_back({province, owner, uint16_t(type - catalog.unit_types.begin()), unsigned(std::lround(preview_recruit_days[kind] * slower))});
 	return {};
 }
 // Finished regiments join an idle army of their owner in the province, or form a new one.
