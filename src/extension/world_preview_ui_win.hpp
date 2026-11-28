@@ -1839,6 +1839,27 @@ class preview_world_interface {
 		// The military view's fort count, active over total; every fort starts active.
 		const std::wstring nation_forts_active = nation_forts + L"/" + nation_forts;
 		values.emplace_back("nation_forts_active", nation_forts_active);
+		// Start-date economy (eu4_preview_economy.hpp): incomes with two decimals as EU4's economy view shows them, force
+		// limits rounded down as the military view shows them, and the exact limits for the tooltips.
+		const auto fixed = [](double value, int decimals) {
+			std::wostringstream out;
+			out.imbue(std::locale::classic());
+			out << std::fixed << std::setprecision(decimals) << value;
+			return out.str();
+		};
+		const auto& economy = nation.economy;
+		const std::wstring nation_tax_income = economy.known ? fixed(economy.monthly_tax, 2) : std::wstring{L"-"};
+		const std::wstring nation_production_income = economy.known ? fixed(economy.monthly_production, 2) : std::wstring{L"-"};
+		const std::wstring nation_land_force_limit = economy.known ? std::to_wstring(int(std::floor(economy.land_force_limit))) : std::wstring{L"-"};
+		const std::wstring nation_naval_force_limit = economy.known ? std::to_wstring(int(std::floor(economy.naval_force_limit))) : std::wstring{L"-"};
+		const std::wstring nation_land_force_limit_exact = economy.known ? fixed(economy.land_force_limit, 2) : std::wstring{L"-"};
+		const std::wstring nation_naval_force_limit_exact = economy.known ? fixed(economy.naval_force_limit, 2) : std::wstring{L"-"};
+		values.emplace_back("nation_tax_income", nation_tax_income);
+		values.emplace_back("nation_production_income", nation_production_income);
+		values.emplace_back("nation_land_force_limit", nation_land_force_limit);
+		values.emplace_back("nation_naval_force_limit", nation_naval_force_limit);
+		values.emplace_back("nation_land_force_limit_exact", nation_land_force_limit_exact);
+		values.emplace_back("nation_naval_force_limit_exact", nation_naval_force_limit_exact);
 		values.emplace_back("nation_capital", nation_capital);
 		values.emplace_back("outliner_has_relations", realm.relations.empty() ? L"" : L"yes");
 		values.emplace_back("outliner_has_leaders", realm.leaders.empty() ? L"" : L"yes");

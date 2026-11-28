@@ -83,3 +83,31 @@ Your save `England1444_11_13.eu4` (Documents/Paradox Interactive/Europa Universa
 - each province's base development, `local_autonomy` (stored only when non-zero), cores, city status and garrison.
 
 **Tax is not a minimal formula.** For the 613 countries with income, monthly tax divided by Σ base_tax × (1 − autonomy) / 12 ranges from 0.8 to 2.4. The median is 1.18; France 1.13, Castile 0.96, Sweden 1.55. The spread comes from EU4's country and province modifiers: ideas and traditions, government reforms, estates, advisors, ruler, buildings, stability and events. Static values alone (cores, cities) cannot reproduce it. Income that matches EU4 therefore needs a modifier system that adds up every source per country and province, calibrated against these ledger values.
+
+## Start economy in Mercator (2026-11-28)
+
+`eu4_preview_economy.hpp` computes each owning country's start-date economy at import, from the installed rules and the formulas calibrated in `tools/eu4_calibration`:
+- monthly tax and production;
+- maximum manpower and monthly recovery;
+- land and naval force limits.
+
+**Country modifiers** (`preview_country::start_modifiers`) are the static `all_nations` and `base_values`, national traditions (no ideas unlocked at the start), the starting government reforms, and every technology level up to the group's start level. The static `all_nations` is the source of the flat national tax (`global_tax_income = 12`) the calibration had fitted. `subject_nation` (−6 tax income) is left out, because applying it made the 1444 appanages 24-31% low. Province rules now keep every numeric modifier of buildings, static modifiers and event modifiers, and manufactories carry the shared `manufactory` building.
+
+`MERCATOR_ECONOMY_DUMP=<file>` (interface mode) writes the values. Against the vanilla 1445.2.2 save:
+
+| Value | Median error | Within 1% | Within 5% |
+|---|---|---|---|
+| Max manpower | 0.00% | 485 of 665 | 577 |
+| Tax | 2.8% | 169 | 449 |
+| Production | 6.5% | 28 of 157 | 67 |
+
+France: tax 8.50 (save 8.70), production 4.15 (4.24), naval force limit 16.8 (live 16). Its land force limit is 31.2 against the live 35, which is open: France's five appanages add nothing.
+
+**Interface:**
+- The Economy page's Taxation and Production values and the Military and Diplomacy pages' land and naval force limits are bound.
+- The economy income list was widened from 180 to 230. Its values (x 170-224) were clipped, which had hidden every income value since the page rebuild.
+
+**Not modelled yet:**
+- autonomy at the start;
+- estates, the HRE, events and advisors at the start;
+- the treasury and the current manpower pool. In the 1444 save these depend on EU4's generated starting armies: large countries hold 15-35% of their maximum manpower, small ones about 93%. So they wait for phase 3.

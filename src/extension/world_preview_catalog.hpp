@@ -81,6 +81,15 @@ struct preview_country {
 	std::vector<preview_national_idea> ideas;
 	uint32_t color = 0;
 	uint32_t first_path = 0, last_path = 0;
+	// Start-date country modifiers (base_values, national traditions, government reforms, technology) summed by key,
+	// and the monthly economy and military values derived from them (eu4_preview_economy.hpp).
+	std::unordered_map<std::string, double> start_modifiers;
+	struct economy_values {
+		bool known = false;
+		double monthly_tax = 0, monthly_production = 0;        // ducats per month
+		double max_manpower = 0, monthly_manpower = 0;         // men
+		double land_force_limit = 0, naval_force_limit = 0;    // regiments, ships
+	} economy;
 };
 
 struct preview_label_path {

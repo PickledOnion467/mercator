@@ -1667,8 +1667,7 @@ guiTypes = {
 					size = { x = 36 y = 20 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
+					mercator_binding = "nation_land_force_limit"
 				}
 				iconType = {
 					name = "diplomacy_naval_forcelimit_icon"
@@ -1682,8 +1681,7 @@ guiTypes = {
 					size = { x = 44 y = 20 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
+					mercator_binding = "nation_naval_force_limit"
 				}
 				iconType = {
 					name = "diplomacy_manpower_icon"
@@ -1936,7 +1934,9 @@ guiTypes = {
 				containerWindowType = {
 					name = "economy_incomes_listbox"
 					position = { x = 47 y = 155 }
-					size = { x = 180 y = 300 }
+					# EU4's incomes_listbox is 180 wide, but its entries' values (x 170-224) show past that edge; the
+					# container is widened so its clipping keeps them (the expenses list starts at x 294).
+					size = { x = 230 y = 300 }
 					clipping = "yes"
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_0_name"
@@ -1962,9 +1962,8 @@ guiTypes = {
 						size = { x = 54 y = 20 }
 						font = "vic_18"
 						format = "right"
-						text = "-"
-						mercator_color = "150 140 120"
-						mercator_tooltip = "Taxation: not simulated yet."
+						mercator_binding = "nation_tax_income"
+						mercator_tooltip = "Taxation: {nation_tax_income} a month at the start date (base tax, buildings, national traditions, reforms and technology; autonomy and estates are not modelled yet)."
 					}
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_1_name"
@@ -1990,9 +1989,8 @@ guiTypes = {
 						size = { x = 54 y = 20 }
 						font = "vic_18"
 						format = "right"
-						text = "-"
-						mercator_color = "150 140 120"
-						mercator_tooltip = "Production: not simulated yet."
+						mercator_binding = "nation_production_income"
+						mercator_tooltip = "Production: {nation_production_income} a month at the start date (goods produced at base prices)."
 					}
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_2_name"
@@ -3421,9 +3419,8 @@ guiTypes = {
 					size = { x = 80 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "nation_land_force_limit"
+					mercator_tooltip = "Land force limit: {nation_land_force_limit_exact}. Regiments are not simulated yet."
 				}
 				iconType = {
 					name = "military_navy_tradition_icon"
@@ -3469,9 +3466,8 @@ guiTypes = {
 					size = { x = 80 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "nation_naval_force_limit"
+					mercator_tooltip = "Naval force limit: {nation_naval_force_limit_exact}. Ships are not simulated yet."
 				}
 				iconType = {
 					name = "military_ship_durability_icon"

@@ -59,6 +59,14 @@ inline std::wstring preview_script_text(std::string_view text) {
 struct preview_modifier_effects {
 	double fort_level = 0, building_slots = 0;
 	std::string picture; // event modifiers: gfx/interface/ideas_EU4/<picture>.dds
+	// Every numeric `key = value` of the block (buildings: of their `modifier` blocks), for the economy model.
+	std::vector<std::pair<std::string, double>> modifiers;
+	bool manufactory = false; // a building with a `manufactory = { goods }` list (inherits the `manufactory` building)
+	double value(std::string_view key) const {
+		double total = 0;
+		for(auto const& [name, amount] : modifiers) if(name == key) total += amount;
+		return total;
+	}
 };
 
 struct preview_province_rules {
@@ -88,7 +96,10 @@ inline preview_modifier_effects read_preview_modifier(mercator::eu4::script::Doc
 		if(node.block) continue;
 		if(node.key == "fort_level") effects.fort_level += preview_script_number(node.value);
 		else if(node.key == "allowed_num_of_buildings") effects.building_slots += preview_script_number(node.value);
-		else if(node.key == "picture") {
+		else if(!node.value.empty() && (std::isdigit(static_cast<unsigned char>(node.value.front())) || node.value.front() == '-' ||
+				node.value.front() == '.'))
+			effects.modifiers.emplace_back(node.key, preview_script_number(node.value));
+		if(node.key == "picture") {
 			std::string_view name = node.value;
 			if(name.size() >= 2 && name.front() == '"' && name.back() == '"') name = name.substr(1, name.size() - 2);
 			effects.picture = name;
@@ -111,7 +122,8 @@ inline void read_preview_rules_document(mercator::eu4::script::Document const& d
 					const auto inner = read_preview_modifier(doc, child);
 					effects.fort_level += inner.fort_level;
 					effects.building_slots += inner.building_slots;
-				}
+					effects.modifiers.insert(effects.modifiers.end(), inner.modifiers.begin(), inner.modifiers.end());
+				} else if(doc.nodes[child].block && doc.nodes[child].key == "manufactory") effects.manufactory = true;
 			rules.buildings.insert_or_assign(node.key, effects);
 		} else if(folder == "common/static_modifiers") {
 			rules.static_modifiers.insert_or_assign(node.key, read_preview_modifier(doc, top));

@@ -9,6 +9,7 @@
 #include "eu4_preview_sprites.hpp"
 #include "eu4_preview_icons.hpp"
 #include "eu4_preview_model_definitions.hpp"
+#include "eu4_preview_economy.hpp"
 #include "eu4_preview_ambient.hpp"
 #include "eu4_preview_seasons.hpp"
 #include "eu4_preview_climate.hpp"
@@ -639,6 +640,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			entry.religion_icon = preview_icon_lookup(religion_icons, definition.religion, 0);
 			if(const auto level = tech_levels.find(definition.technology_group); level != tech_levels.end())
 				entry.technology_level = level->second;
+			// Start-date country modifiers for the economy model: base_values, then each technology tree's levels up to
+			// the group's start level (traditions and reforms are added below where they are read).
+			for(auto const& [key, value] : province_rules.country_base_values) entry.start_modifiers[key] += value;
+			for(auto const& tree : technologies)
+				for(size_t lvl = 0; lvl <= entry.technology_level && lvl < tree.size(); ++lvl)
+					for(auto const& [key, value] : tree[lvl].modifiers) entry.start_modifiers[key] += value;
 			{
 				// EU4 takes the unit type from the country history, else from the technology group of the same
 				// name (western, eastern, ottoman, ...). Ships belong to no unit type. Each kind shows the newest
@@ -706,6 +713,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					mercator::eu4::script::parse(read_pdx_asset(history->second), mercator::eu4::display_path(history->second)), uint32_t(sdk.date));
 				start_reforms = record.reforms;
 				reforms_known = true;
+				for(auto const& key : record.reforms)
+					if(const auto reform = government_reforms.find(key); reform != government_reforms.end())
+						for(auto const& [name, value] : reform->second.modifiers) entry.start_modifiers[name] += value;
 				for(auto const& key : record.reforms)
 					if(const auto reform = government_reforms.find(key); reform != government_reforms.end()) {
 						start_attributes.insert(start_attributes.end(), reform->second.attributes.begin(), reform->second.attributes.end());
@@ -823,6 +833,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(!root.empty()) modifier_order = preview_engine_modifier_order(root / "eu4.exe", keys);
 				}
 				auto group = ideas->second;
+				for(auto const& [key, value] : group.traditions) entry.start_modifiers[key] += value; // no ideas unlocked at the start
 				preview_sort_modifiers(group.traditions, modifier_order);
 				for(auto& idea : group.ideas) preview_sort_modifiers(idea.second, modifier_order);
 				entry.national_ideas = term(group.key);
@@ -870,6 +881,28 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			catalog.countries[overlord->second].subjects.emplace_back(subject->second, term(relation.type + "_title"));
 			const auto sprite = subject_type_sprites.find(relation.type);
 			catalog.countries[overlord->second].subject_sprites.push_back(sprite == subject_type_sprites.end() ? std::string{} : sprite->second);
+		}
+		// Vassals and marches each add the overlord's land force limit (vassal_subject / march_subject).
+		{
+			std::vector<unsigned> vassals(catalog.countries.size());
+			std::vector<bool> subjects(catalog.countries.size());
+			for(auto const& relation : subject_relations) {
+				const auto overlord = by_tag.find(relation.overlord), subject = by_tag.find(relation.subject);
+				if(overlord != by_tag.end() && (relation.type == "vassal" || relation.type == "march")) ++vassals[overlord->second];
+				if(subject != by_tag.end()) subjects[subject->second] = true;
+			}
+			compute_preview_economy(catalog, {&province_rules}, vassals, subjects);
+			// MERCATOR_ECONOMY_DUMP=<file> writes each owning country's start economy (tab-separated) for calibration.
+			if(wchar_t* dump = nullptr; _wdupenv_s(&dump, nullptr, L"MERCATOR_ECONOMY_DUMP") == 0 && dump) {
+				const std::unique_ptr<wchar_t, decltype(&std::free)> path(dump, std::free);
+				std::ofstream out{std::filesystem::path(path.get())};
+				out << "tag\ttax\tproduction\tmax_manpower\tmonthly_manpower\tland_force_limit\tnaval_force_limit\n";
+				for(auto const& country : catalog.countries)
+					if(country.economy.known)
+						out << country.tag << '\t' << country.economy.monthly_tax << '\t' << country.economy.monthly_production << '\t' <<
+							country.economy.max_manpower << '\t' << country.economy.monthly_manpower << '\t' <<
+							country.economy.land_force_limit << '\t' << country.economy.naval_force_limit << '\n';
+			}
 		}
 		// EU4's subjects view lists them in reverse country-tag order (France: Orleans, Foix, Bourbonnais,
 		// Auvergne, Armagnac in the live view; history and tag order run the other way).

@@ -1,0 +1,106 @@
+#pragma once
+
+// EU4's monthly economy and military capacity at the start date, from the installed rules. Every formula here was
+// measured against EU4's own saves (tools/eu4_calibration/README.md); the accuracy notes give the result.
+namespace extension {
+namespace {
+struct preview_economy_inputs {
+	preview_province_rules const* rules = nullptr;
+	double manufactory_goods_factor = 2.0; // measured on a modded 1577 save (fit 1.998); not confirmed on vanilla
+};
+
+inline double preview_country_modifier(preview_country const& country, std::string const& key) {
+	const auto found = country.start_modifiers.find(key);
+	return found == country.start_modifiers.end() ? 0.0 : found->second;
+}
+
+// Sums a province's local modifiers from its buildings (manufactories also carry the `manufactory` building) and its
+// permanent province modifiers.
+inline double preview_province_local(preview_province_rules const& rules, preview_province_profile const& profile,
+		std::string_view key, bool manufactory_only = false) {
+	double total = 0;
+	const auto shared = rules.buildings.find("manufactory");
+	for(auto const& name : profile.buildings) {
+		const auto building = rules.buildings.find(name);
+		if(building == rules.buildings.end()) continue;
+		if(!manufactory_only) total += building->second.value(key);
+		if(building->second.manufactory && shared != rules.buildings.end()) total += shared->second.value(key);
+	}
+	if(!manufactory_only)
+		for(auto const& name : profile.modifiers)
+			if(const auto modifier = rules.event_modifiers.find(name); modifier != rules.event_modifiers.end()) total += modifier->second.value(key);
+	return total;
+}
+
+// Fills catalog.countries[*].economy from owned, controlled provinces at the start date. Autonomy at the start is 0
+// (Mercator does not yet model it); local autonomy lowers tax, production and manpower in EU4.
+inline void compute_preview_economy(preview_catalog& catalog, preview_economy_inputs const& inputs,
+		std::vector<unsigned> const& vassal_counts, std::vector<bool> const& is_subject) {
+	if(!inputs.rules) return;
+	auto const& rules = *inputs.rules;
+	// Every country has the static `all_nations` (global_tax_income 12, land_forcelimit 6, naval_forcelimit 12); the 12 is
+	// the flat national tax the calibration found by fitting. `subject_nation` (-6, -3, -6) is not applied: with it the
+	// 1444 appanages' tax was 24-31% low against the vanilla 1445 save, and the subjects fit without it.
+	(void)is_subject;
+	for(size_t id = 1; id < catalog.countries.size(); ++id)
+		if(const auto found = rules.static_modifiers.find("all_nations"); found != rules.static_modifiers.end())
+			for(auto const& [key, value] : found->second.modifiers) catalog.countries[id].start_modifiers[key] += value;
+	const auto static_value = [&](char const* name, char const* key) {
+		const auto found = rules.static_modifiers.find(name);
+		return found == rules.static_modifiers.end() ? 0.0 : found->second.value(key);
+	};
+	const double development_land_limit = static_value("development", "land_forcelimit");
+	const double development_naval_limit = static_value("development", "naval_forcelimit");
+	const double vassal_land_limit = static_value("vassal_subject", "land_forcelimit");
+	for(auto& country : catalog.countries) country.economy = {};
+	std::vector<double> tax(catalog.countries.size()), production(catalog.countries.size()), men(catalog.countries.size()),
+		land_dev(catalog.countries.size()), coastal_dev(catalog.countries.size());
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+		const unsigned owner = catalog.owners[p];
+		if(!owner || owner >= catalog.countries.size()) continue;
+		auto const& country = catalog.countries[owner];
+		auto const& profile = catalog.province_profiles[p];
+		const auto [base_tax, base_production, base_manpower] = profile.development;
+		const double development = double(base_tax + base_production + base_manpower);
+		land_dev[owner] += development;
+		if(profile.coastal) coastal_dev[owner] += development;
+		// An occupied province pays its owner no tax (France 1577: -1.1% with, +19% at the `occupied` -50%).
+		const bool occupied = p < catalog.controllers.size() && catalog.controllers[p] && catalog.controllers[p] != owner;
+		if(occupied) continue;
+		tax[owner] += base_tax * (1 + preview_province_local(rules, profile, "local_tax_modifier") +
+			preview_country_modifier(country, "global_tax_modifier"));
+		const double goods = (base_production * 0.2 + inputs.manufactory_goods_factor *
+			preview_province_local(rules, profile, "trade_goods_size", true)) *
+			(1 + preview_province_local(rules, profile, "trade_goods_size_modifier") +
+				preview_country_modifier(country, "trade_goods_size_modifier") +
+				preview_country_modifier(country, "global_trade_goods_size_modifier"));
+		production[owner] += goods * profile.goods_base_price * (1 + preview_country_modifier(country, "production_efficiency") +
+			preview_province_local(rules, profile, "local_production_efficiency"));
+		men[owner] += base_manpower * 250.0 * (1 + preview_province_local(rules, profile, "local_manpower_modifier"));
+	}
+	for(size_t id = 1; id < catalog.countries.size(); ++id) {
+		auto& country = catalog.countries[id];
+		if(!country.owned) continue;
+		auto& e = country.economy;
+		const double tax_modifier = preview_country_modifier(country, "global_tax_modifier");
+		// Flat yearly tax income (all_nations' 12, subject_nation's -6, events) scaled by the tax modifier: vanilla 1445 save,
+		// 122 of 665 countries within 0.5% with 12, 10 with 12.5.
+		e.monthly_tax = (tax[id] + preview_country_modifier(country, "global_tax_income") * (1 + tax_modifier)) / 12.0;
+		e.monthly_production = production[id] / 12.0;
+		// 250 men per base manpower plus global_manpower thousands (base_values: 10): vanilla 1445, 567 of 665 within 1%.
+		e.max_manpower = (men[id] + preview_country_modifier(country, "global_manpower") * 1000.0) *
+			(1 + preview_country_modifier(country, "global_manpower_modifier"));
+		// The pool refills over NMilitary.MAX_MANPOWER (10) years, at least MIN_MONTHLY_MANPOWER (0.1 thousand) a month.
+		e.monthly_manpower = std::max(100.0, e.max_manpower / 120.0) * (1 + preview_country_modifier(country, "manpower_recovery_speed"));
+		// all_nations (+6 land, +12 naval, in the country modifiers), development (+0.1 each), vassal_subject and
+		// march_subject (+1 each). France 1445 (five appanages, which add nothing): 31.2 here against the live 35, open.
+		e.land_force_limit = (development_land_limit * land_dev[id] +
+			vassal_land_limit * (id < vassal_counts.size() ? vassal_counts[id] : 0) + preview_country_modifier(country, "land_forcelimit")) *
+			(1 + preview_country_modifier(country, "land_forcelimit_modifier"));
+		e.naval_force_limit = (development_naval_limit * coastal_dev[id] + preview_country_modifier(country, "naval_forcelimit")) *
+			(1 + preview_country_modifier(country, "naval_forcelimit_modifier"));
+		e.known = true;
+	}
+}
+}
+}
