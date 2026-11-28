@@ -98,6 +98,54 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	for(auto const& record : province_records)
 		for(auto const& key : record.modifiers) extra_terms.push_back(key);
 	for(auto const& node : trade_network.nodes) extra_terms.push_back(node.name);
+	// Terrain rules (map/terrain.txt categories): movement_cost and supply_limit per terrain key, read as plain text.
+	std::unordered_map<std::string, std::pair<float, float>> terrain_rules;
+	if(frontend_ui)
+		if(const auto path = files.resolve("map/terrain.txt"); !path.empty()) {
+			const auto text = read_pdx_asset(path);
+			const auto categories = text.find("categories");
+			if(categories != std::string::npos) {
+				size_t at = text.find('{', categories) + 1;
+				int depth = 1;
+				std::string key;
+				size_t block_start = 0;
+				for(size_t i = at; i < text.size() && depth > 0; ++i) {
+					const char c = text[i];
+					if(c == '#') { i = text.find(char(10), i); if(i == std::string::npos) break; continue; }
+					if(c == '{') {
+						if(depth == 1) {
+							size_t e = text.rfind('=', i);
+							size_t k1 = text.find_last_not_of(" \t\r\n", e - 1), k0 = text.find_last_of(" \t\r\n{}", k1);
+							key = text.substr(k0 + 1, k1 - k0);
+							block_start = i;
+						}
+						++depth;
+					} else if(c == '}') {
+						--depth;
+						if(depth == 1 && !key.empty()) {
+							const auto block = std::string_view(text).substr(block_start, i - block_start);
+							const auto value = [&](std::string_view name, float fallback) {
+								size_t p = 0;
+								while((p = block.find(name, p)) != std::string_view::npos) {
+									const bool start = p == 0 || std::isspace(static_cast<unsigned char>(block[p - 1]));
+									size_t q = p + name.size();
+									while(q < block.size() && std::isspace(static_cast<unsigned char>(block[q]))) ++q;
+									if(start && q < block.size() && block[q] == '=') {
+										++q;
+										while(q < block.size() && std::isspace(static_cast<unsigned char>(block[q]))) ++q;
+										return std::strtof(std::string(block.substr(q, 16)).c_str(), nullptr);
+									}
+									p = q;
+								}
+								return fallback;
+							};
+							terrain_rules[key] = {value("movement_cost", 1.f), value("supply_limit", 5.f)};
+							key.clear();
+						}
+					}
+				}
+			}
+		}
 	std::vector<preview_age> ages;
 	if(frontend_ui)
 		for(auto const& entry : files.list("common/ages", ".txt")) {
@@ -423,6 +471,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				profile.development = {source.base_tax, source.base_production, source.base_manpower};
 				profile.terrain = intern_province_label(term(terrain));
 				profile.terrain_key = intern_province_label(wide(terrain));
+				if(const auto rule = terrain_rules.find(terrain); rule != terrain_rules.end()) {
+					profile.movement_cost = rule->second.first;
+					profile.terrain_supply = rule->second.second;
+				}
 				profile.area = intern_province_label(term(area));
 				profile.region = intern_province_label(term(region));
 				profile.culture = intern_province_label(term(source.culture));

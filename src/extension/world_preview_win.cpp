@@ -63,6 +63,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_clock.hpp"
 #include "world_preview_visibility.hpp"
 #include "world_preview_controls_win.hpp"
+#include "eu4_preview_military_sim.hpp"
 #include "world_preview_ui_win.hpp"
 #include "world_preview_labels_win.hpp"
 #include "world_preview_font_tests.hpp"
@@ -89,7 +90,6 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_lighting_tests.hpp"
 #ifdef MERCATOR_EU4_PREVIEW
 #include "eu4_preview_import.hpp"
-#include "eu4_preview_military_sim.hpp"
 #include <glm/gtc/quaternion.hpp>
 #include "world_preview_parity_capture.hpp"
 #include "world_preview_water_capture.hpp"
@@ -2922,6 +2922,24 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			view.capture(output);
 			std::ofstream study_report(report);
 			study_report << "army_study=" << original << " armies=" << catalog.armies.size() << "\n";
+			// Distances (map texels between army positions) from the study province to listed provinces, for calibrating
+			// movement against EU4's arrival dates: MERCATOR_ARMY_DISTANCES=186,4388,185.
+			if(wchar_t list[256]{}; GetEnvironmentVariableW(L"MERCATOR_ARMY_DISTANCES", list, 256) > 0) {
+				for(wchar_t* at = list; *at;) {
+					const auto id = unsigned(std::wcstoul(at, &at, 10));
+					if(!id) break;
+					while(*at == L',') ++at;
+					for(size_t p = 1; p < catalog.province_profiles.size(); ++p)
+						if(catalog.province_profiles[p].original_id == id) {
+							const auto path = preview_find_path(catalog, compact, uint16_t(p), false, view.map_size_texels());
+							float total = 0;
+							uint16_t from = compact;
+							for(const auto step : path) { total += preview_province_distance(catalog, from, step, view.map_size_texels()); from = step; }
+							study_report << "distance_to=" << id << " steps=" << path.size() << " texels=" << total << " days=" << (path.empty() ? 0.f : preview_step_days(catalog, compact, path.front(), view.map_size_texels())) <<
+								" supply=" << preview_supply_limit(catalog, uint16_t(p), catalog.owners[compact]) << std::endl;
+						}
+				}
+			}
 			// MERCATOR_ARMY_PANEL=1: also the troop panel, the military ledger, a march and a battle, each written next
 			// to the output as <name>-panel, -ledger, -march, -battle and -after.
 			if(GetEnvironmentVariableW(L"MERCATOR_ARMY_PANEL", nullptr, 0) > 1) {

@@ -8723,7 +8723,7 @@ guiTypes = {
 				name = "army_card_attrition_icon"
 				position = { x = 309 y = 296 }
 				spriteType = "GFX_unit_attrition_icon"
-				mercator_tooltip = "Attrition: supply limits are not simulated."
+				mercator_tooltip = "{army_supply}"
 			}
 			instantTextBoxType = {
 				name = "army_card_attrition"
@@ -8731,8 +8731,9 @@ guiTypes = {
 				size = { x = 49 y = 20 }
 				font = "vic_18"
 				format = "right"
-				text = "-"
-				mercator_color = "150 140 120"
+				mercator_binding = "army_attrition"
+				mercator_color = "142 201 96"
+				mercator_tooltip = "{army_supply}"
 			}
 			iconType = {
 				name = "army_regiment_bg"

@@ -1913,6 +1913,7 @@ class preview_world_interface {
 		std::wstring army_selected, army_name, army_owner, army_owner_tag, army_status, army_men, army_morale, army_quality;
 		std::wstring army_infantry, army_cavalry, army_artillery;
 		std::wstring army_infantry_men, army_cavalry_men, army_artillery_men, army_total, army_leader, army_location, army_morale_share;
+		std::wstring army_attrition, army_supply;
 		std::wstring army_suppression, army_selection = std::to_wstring(std::max(1u, selected_count)) + L" Armies";
 		const std::wstring army_morale_texture = L"gfx/interface/unitpanel_progressbar_w10_h39_green_v.dds";
 		const preview_army* army_shown = selected_army >= 0 && size_t(selected_army) < catalog.armies.size() &&
@@ -1959,6 +1960,20 @@ class preview_world_interface {
 			army_cavalry_men = grouped(std::llround(kind_men[1]));
 			army_artillery_men = grouped(std::llround(kind_men[2]));
 			army_total = grouped(std::llround(men));
+			{
+				std::wostringstream o;
+				o.imbue(std::locale::classic());
+				o << std::fixed << std::setprecision(1) << army.attrition << L"%";
+				army_attrition = o.str();
+				double weight = 0;
+				for(auto const& other : catalog.armies)
+					if(!other.navy && other.owner == army.owner && other.location == army.location) weight += double(other.units.size());
+				std::wostringstream t;
+				t.imbue(std::locale::classic());
+				t << L"Supply limit " << std::fixed << std::setprecision(0) << preview_supply_limit(catalog, army.location, army.owner) <<
+					L" · weight " << weight << L". Monthly attrition over the limit: 10% x (weight / limit - 1), at most 5% (approximate).";
+				army_supply = t.str();
+			}
 			// NMilitary.INF/CAV/ART_SUPPRESSION: each regiment lowers unrest where it stands by 0.25, up to MAX_REBEL_SUPPRESSION (5).
 			if(!army.navy) {
 				std::wostringstream o;
@@ -1996,6 +2011,8 @@ class preview_world_interface {
 		values.emplace_back("army_artillery_men", army_artillery_men);
 		values.emplace_back("army_total", army_total);
 		values.emplace_back("army_suppression", army_suppression);
+		values.emplace_back("army_attrition", army_attrition);
+		values.emplace_back("army_supply", army_supply);
 		values.emplace_back("army_selection", army_selection);
 		values.emplace_back("army_leader", army_leader);
 		values.emplace_back("army_location", army_location);

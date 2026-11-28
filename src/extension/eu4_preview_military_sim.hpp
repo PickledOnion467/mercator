@@ -24,9 +24,10 @@ struct preview_military_sim_rules {
 	double siege_attrition = .01;     // NMilitary.SIEGE_ATTRITION: 1% of the besiegers a month
 	double low_morale = .5;           // NMilitary.LOW_MORALE_THRESHOLD: below half morale a beaten army retreats shattered
 	double unit_speed = .7;           // NMilitary.INFANTRY_SPEED / CAVALRY_SPEED / ARTILLERY_SPEED
-	// Approximation: days to cross one map texel at speed 1. EU4's distance scale is compiled in; this gives about
-	// 10-15 days between neighbouring provinces as in play.
-	double days_per_texel_at_speed_one = .35;
+	// Days to cross one map texel at speed 1, times the destination terrain's movement_cost (map/terrain.txt). Fitted to
+	// the live game's arrival dates for the Armée royale (infantry speed 0.7) leaving Paris: Chartres (farmlands, 16.3
+	// texels) and Nemours (grasslands, 15.6) in 6 days, Reims (farmlands, 22.5) in 9. EU4's distance scale is compiled in.
+	double days_per_texel_at_speed_one = .253;
 };
 
 inline bool preview_at_war(preview_catalog const& catalog, unsigned a, unsigned b) {
@@ -77,14 +78,29 @@ inline std::vector<uint16_t> preview_find_path(preview_catalog const& catalog, u
 	return path;
 }
 
+inline float preview_step_days(preview_catalog const& catalog, uint16_t from, uint16_t to, glm::vec2 map_size,
+		preview_military_sim_rules const& rules = {}) {
+	const float cost = to < catalog.province_profiles.size() ? catalog.province_profiles[to].movement_cost : 1.f;
+	return float(preview_province_distance(catalog, from, to, map_size) * rules.days_per_texel_at_speed_one * cost / rules.unit_speed);
+}
+// Supply limit: 6 + the terrain's supply_limit x (1 + development's supply_limit_modifier 0.02 per point), x 1.29 in the
+// army owner's own (controlled) land. Fitted to seven live-game tooltips in February 1445: Paris 25, Reims 23, Chartres 23,
+// Troyes 22, Nemours 20 (France's), Blois 15 (Orleans, with access); England's Caux showed 27, which the fit does not
+// explain. Seasons, buildings and other modifiers are not modelled.
+inline double preview_supply_limit(preview_catalog const& catalog, uint16_t province, unsigned owner) {
+	if(province >= catalog.province_profiles.size()) return 0;
+	auto const& profile = catalog.province_profiles[province];
+	const double development = profile.development[0] + profile.development[1] + profile.development[2];
+	const bool own = province < catalog.controllers.size() && catalog.controllers[province] == owner;
+	return 6.0 + profile.terrain_supply * (1.0 + .02 * development) * (own ? 1.29 : 1.0);
+}
 inline void preview_order_move(preview_catalog& catalog, unsigned army_index, uint16_t target, glm::vec2 map_size,
 		preview_military_sim_rules const& rules = {}) {
 	auto& army = catalog.armies.at(army_index);
 	if(army.state == preview_army::activity::fighting) return;
 	army.path = preview_find_path(catalog, army.location, target, army.navy, map_size);
 	army.progress = 0;
-	army.travel_days = army.path.empty() ? 0.f : float(preview_province_distance(catalog, army.location, army.path.front(), map_size) *
-		rules.days_per_texel_at_speed_one / rules.unit_speed);
+	army.travel_days = army.path.empty() ? 0.f : preview_step_days(catalog, army.location, army.path.front(), map_size, rules);
 	army.state = army.path.empty() ? preview_army::activity::idle : preview_army::activity::moving;
 }
 
@@ -317,6 +333,19 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 		country.military.manpower = std::min(country.economy.max_manpower, country.military.manpower + country.economy.monthly_manpower);
 		country.military.treasury += country.economy.monthly_tax + country.economy.monthly_production - preview_land_upkeep(catalog, unsigned(id));
 	}
+	// Attrition: the regiments an owner has in a province weigh against its supply limit. Over the limit, each regiment
+	// loses 10% x (weight / limit - 1) of its strength a month, up to the land_province static modifier's max_attrition
+	// (5%). The slope is an approximation: EU4's formula is compiled in.
+	std::map<std::pair<uint16_t, unsigned>, double> weight;
+	for(auto const& army : catalog.armies)
+		if(!army.navy && !army.units.empty()) weight[{army.location, army.owner}] += double(army.units.size());
+	for(auto& army : catalog.armies) {
+		if(army.navy || army.units.empty()) continue;
+		const double limit = preview_supply_limit(catalog, army.location, army.owner);
+		const double load = weight[{army.location, army.owner}];
+		army.attrition = limit > 0 && load > limit ? float(std::min(5.0, 10.0 * (load / limit - 1.0))) : 0.f;
+		for(auto& unit : army.units) unit.strength = float(unit.strength * (1.0 - army.attrition / 100.0));
+	}
 	for(auto& army : catalog.armies) {
 		if(army.units.empty() || army.navy || army.state == preview_army::activity::fighting) continue;
 		auto& owner = catalog.countries[army.owner];
@@ -522,8 +551,7 @@ inline void preview_advance_military_day(preview_catalog& catalog, std::mt19937&
 		army.progress = 0;
 		const bool retreating = army.state == preview_army::activity::retreating;
 		if(army.path.empty()) army.state = preview_army::activity::idle;
-		else army.travel_days = float(preview_province_distance(catalog, army.location, army.path.front(), map_size) *
-			rules.days_per_texel_at_speed_one / rules.unit_speed);
+		else army.travel_days = preview_step_days(catalog, army.location, army.path.front(), map_size, rules);
 		if(retreating) continue;
 		// Enemies here (armies meet armies, fleets meet fleets): battle.
 		std::vector<unsigned> enemies;

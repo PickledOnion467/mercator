@@ -152,6 +152,7 @@ struct preview_army {
 	unsigned battle = UINT_MAX;     // index into preview_catalog::battles while fighting
 	std::wstring general;           // its general (an admiral for a fleet), empty when none
 	std::array<int, 4> general_pips{}; // fire, shock, maneuver, siege
+	float attrition = 0.f;          // last month's attrition, percent of strength
 };
 enum class preview_site_type : unsigned { city = 2, port, fort, sprawl, flag, crown };
 struct preview_site {
@@ -240,6 +241,7 @@ struct preview_province_profile {
 	preview_province_kind kind{};
 	std::array<int, 3> development{};
 	uint32_t terrain = 0, terrain_key = 0, area = 0, region = 0, culture = 0, religion = 0, goods = 0, cores = 0, claims = 0;
+	float movement_cost = 1.f, terrain_supply = 5.f; // map/terrain.txt: the terrain's movement_cost and supply_limit
 	// 1-based frames in the installed religion and trade-good icon strips; 0 when unknown.
 	unsigned religion_icon = 0, goods_icon = 0;
 	// From the dated province history (start date): the capital city's name, the trade node,

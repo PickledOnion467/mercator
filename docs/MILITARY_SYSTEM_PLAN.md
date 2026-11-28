@@ -195,9 +195,26 @@ The study's siege run: a second French army marched into Maine and took it on da
 - Recruiting now charges ducats. The province window's build-navy button builds heavy ships, light ships, galleys and transports with `*_COST` and `*_TIME` (50, 20, 10, 12 ducats; 730, 365, 365, 365 days) in coastal provinces. Sailors are not modelled.
 - The top bar shows the treasury and manpower.
 
+**Supply, attrition and movement, measured in the live game (2026-11-28):** with the Armée royale selected, I hovered EU4's provinces and read their tooltips, with your permission and without changing the game.
+- **Supply limit:** 6 + terrain supply_limit (map/terrain.txt) x (1 + 0.02 per development point), x 1.29 in the owner's own land.
+
+  | Province | Mercator | EU4 |
+  |---|---|---|
+  | Paris | 24.8 | 25 |
+  | Reims | 23.0 | 23 |
+  | Chartres | 23.0 | 23 |
+  | Troyes | 22.3 | 22 |
+  | Nemours | 19.4 | 20 |
+  | Blois (Orléans) | 15.8 | 15 |
+  | Caux (England) | 18.4 | 27 |
+
+  Caux isn't explained by the fit, and seasons and buildings are not modelled.
+- **Attrition:** an owner's regiments in a province weigh against its supply limit. Over the limit, each regiment loses 10% x (weight / limit - 1) of its strength a month, up to `max_attrition` (5%). The slope is an approximation, because EU4's formula is compiled in. The troop card shows the attrition, and its tooltip shows the supply and weight.
+- **Movement:** days per step = distance in texels x 0.253 x the destination terrain's `movement_cost` / unit speed. From Paris, EU4's arrival dates give Chartres 6 days (Mercator 6.5), Nemours 6 (5.6) and Reims 9 (8.9). Before, Mercator's marches were about 30% too slow.
+
 **Open:**
 - Battles still run long, and winners lose too much.
-- Attrition from supply limits, assaults and naval blockades are not modelled. EU4's supply formula isn't in the installed files.
+- Assaults, blockades and sailors are not modelled.
 - Recruiting charges no ducats, and there is no shipbuilding.
 - No selection ring on the ground under the selected army.
 - The AI is a placeholder.
