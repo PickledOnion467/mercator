@@ -109,6 +109,12 @@ inline void read_preview_management(preview_catalog& catalog, mercator::eu4::Sce
 		};
 		add_wars(war.attackers, L"Attacker");
 		add_wars(war.defenders, L"Defender");
+		// The war itself, for the military simulation (who may fight whom).
+		preview_catalog::war active;
+		active.name = war.name.empty() ? L"Unnamed war" : preview_script_text(war.name);
+		for(auto const& tag : war.attackers) if(const auto id = country_id(tag)) active.attackers.push_back(id);
+		for(auto const& tag : war.defenders) if(const auto id = country_id(tag)) active.defenders.push_back(id);
+		if(!active.attackers.empty() && !active.defenders.empty()) catalog.wars.push_back(std::move(active));
 		for(auto const& attacker : war.attackers)
 			for(auto const& defender : war.defenders) {
 				const auto a = country_id(attacker), d = country_id(defender);

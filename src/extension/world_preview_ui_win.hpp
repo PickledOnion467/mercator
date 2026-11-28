@@ -616,7 +616,7 @@ class preview_world_interface {
 				row_host.clip = visible;
 				const auto previous_unscrolled = unscrolled_list;
 				unscrolled_list = list;
-				paint_widgets(out, document, list, bindings, row_host, zoom, offset, hits, present, paint_text, ink);
+				paint_widgets(out, document, list, bindings, row_host, unit, offset, hits, present, paint_text, ink);
 				unscrolled_list = previous_unscrolled;
 			}
 			painting_row.reset();
@@ -1362,6 +1362,7 @@ class preview_world_interface {
 			if(list == "ideas") return nation.ideas.size();
 			if(list == "missions") return nation.mission_rows;
 			if(list == "nations") return ledger_cache.size();
+			if(list == "regiments") return selected_army >= 0 && size_t(selected_army) < catalog.armies.size() ? catalog.armies[size_t(selected_army)].units.size() : 0;
 			if(list == "subjects") return nation.subjects.size();
 			if(list == "trade_nodes") return trade_nodes.size();
 			if(list == "accepted_cultures") return nation.accepted_cultures.size();
@@ -1375,6 +1376,7 @@ class preview_world_interface {
 		repeat_id = [&](std::string_view list, size_t row) -> unsigned {
 			if(list == "countries") return row < rows.size() ? rows[row] : 0;
 			if(list == "provinces") return row < owned_cache.size() ? owned_cache[row] : 0;
+			if(list == "nations") return row < ledger_cache.size() ? ledger_cache[row] : 0;
 			// A category row's argument is its category, one-based.
 			if(list == "diplomacy_actions")
 				return row < diplomacy_action_rows.size() && !diplomacy_action_rows[row].action ? unsigned(diplomacy_action_rows[row].category + 1) : 0u;
@@ -1443,6 +1445,16 @@ class preview_world_interface {
 				if(field == "row_provinces") return std::to_wstring(other.owned);
 				return {};
 			}
+			if(list == "regiments") {
+				if(selected_army < 0 || size_t(selected_army) >= catalog.armies.size()) return {};
+				auto const& army = catalog.armies[size_t(selected_army)];
+				if(row >= army.units.size()) return {};
+				auto const& unit = army.units[row];
+				if(field == "row_name") return catalog.unit_types[unit.type].name;
+				if(field == "row_men") return std::to_wstring(int(std::lround(unit.strength * 1000.f)));
+				if(field == "row_morale") { std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(2) << unit.morale; return o.str(); }
+				return {};
+			}
 			if(list == "nations") {
 				if(row >= ledger_cache.size()) return {};
 				auto const& other = catalog.countries[ledger_cache[row]];
@@ -1460,6 +1472,20 @@ class preview_world_interface {
 				if(field == "row_religion") return other.religion;
 				if(field == "row_religion_icon") return other.religion_icon ? std::to_wstring(other.religion_icon) : std::wstring{};
 				if(field == "row_technology") return other.technology_group;
+				// The military ledger: starting forces and quality.
+				if(field == "row_regiments" || field == "row_ships") {
+					const unsigned id = ledger_cache[row];
+					unsigned count = 0;
+					for(auto const& army : catalog.armies)
+						if(army.owner == id && army.navy == (field == "row_ships")) count += unsigned(army.units.size());
+					return std::to_wstring(count);
+				}
+				const auto fixed2 = [](double v) { std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(2) << v; return o.str(); };
+				if(field == "row_max_manpower") return other.economy.known ? std::to_wstring(int(std::lround(other.economy.max_manpower))) : std::wstring{L"-"};
+				if(field == "row_land_limit") return other.economy.known ? std::to_wstring(int(std::floor(other.economy.land_force_limit))) : std::wstring{L"-"};
+				if(field == "row_morale") return other.military.known ? fixed2(other.military.land_morale) : std::wstring{L"-"};
+				if(field == "row_discipline") return other.military.known ? fixed2(other.military.discipline * 100.0) + L"%" : std::wstring{L"-"};
+				if(field == "row_tactics") return other.military.known ? fixed2(other.military.military_tactics) : std::wstring{L"-"};
 				if(field == "row_player") return ledger_cache[row] == (campaign_country ? campaign_country : country) ? L"yes" : L"";
 				return {};
 			}
@@ -1854,6 +1880,57 @@ class preview_world_interface {
 		const std::wstring nation_naval_force_limit = economy.known ? std::to_wstring(int(std::floor(economy.naval_force_limit))) : std::wstring{L"-"};
 		const std::wstring nation_land_force_limit_exact = economy.known ? fixed(economy.land_force_limit, 2) : std::wstring{L"-"};
 		const std::wstring nation_naval_force_limit_exact = economy.known ? fixed(economy.naval_force_limit, 2) : std::wstring{L"-"};
+		// The troop panel (army_panel): the selected army's state, composition, strength, morale and owner's quality.
+		std::wstring army_selected, army_name, army_owner, army_owner_tag, army_status, army_men, army_morale, army_quality;
+		std::wstring army_infantry, army_cavalry, army_artillery;
+		const preview_army* army_shown = selected_army >= 0 && size_t(selected_army) < catalog.armies.size() &&
+			!catalog.armies[size_t(selected_army)].units.empty() ? &catalog.armies[size_t(selected_army)] : nullptr;
+		if(army_shown) {
+			auto const& army = *army_shown;
+			auto const& owner_country = catalog.countries[army.owner];
+			const auto place = [&](uint16_t p) { return p < catalog.names.size() ? catalog.names[p] : std::wstring{}; };
+			army_selected = L"yes";
+			army_name = army.name;
+			army_owner = owner_country.name;
+			army_owner_tag = simple_fs::utf8_to_native(owner_country.tag);
+			switch(army.state) {
+			case preview_army::activity::idle: army_status = L"Standing in " + place(army.location); break;
+			case preview_army::activity::moving:
+				army_status = L"Marching to " + (army.path.empty() ? place(army.location) : place(army.path.back())) + L" · next " +
+					(army.path.empty() ? std::wstring{} : place(army.path.front())) + L" in " +
+					std::to_wstring(int(std::ceil(std::max(0.f, army.travel_days - army.progress)))) + L" days";
+				break;
+			case preview_army::activity::fighting: army_status = L"Fighting at " + place(army.location); break;
+			case preview_army::activity::retreating: army_status = L"Retreating from " + place(army.location); break;
+			}
+			unsigned counts[3]{};
+			double men = 0, morale = 0;
+			for(auto const& unit : army.units) {
+				auto const& type = catalog.unit_types[unit.type];
+				++counts[type.kind == "cavalry" ? 1 : type.kind == "artillery" ? 2 : 0];
+				men += unit.strength * 1000.0;
+				morale += unit.morale;
+			}
+			army_infantry = std::to_wstring(counts[0]);
+			army_cavalry = std::to_wstring(counts[1]);
+			army_artillery = std::to_wstring(counts[2]);
+			army_men = std::to_wstring(int(std::lround(men))) + L" men";
+			const auto two = [](double v) { std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(2) << v; return o.str(); };
+			army_morale = L"Morale " + two(morale / std::max<size_t>(1, army.units.size())) + L" / " + two(owner_country.military.land_morale);
+			army_quality = L"Discipline " + two(owner_country.military.discipline * 100.0) + L"% · Military tactics " +
+				two(owner_country.military.military_tactics) + L" · Combat width " + std::to_wstring(int(owner_country.military.combat_width));
+		}
+		values.emplace_back("army_selected", army_selected);
+		values.emplace_back("army_name", army_name);
+		values.emplace_back("army_owner", army_owner);
+		values.emplace_back("army_owner_tag", army_owner_tag);
+		values.emplace_back("army_status", army_status);
+		values.emplace_back("army_infantry", army_infantry);
+		values.emplace_back("army_cavalry", army_cavalry);
+		values.emplace_back("army_artillery", army_artillery);
+		values.emplace_back("army_men", army_men);
+		values.emplace_back("army_morale", army_morale);
+		values.emplace_back("army_quality", army_quality);
 		values.emplace_back("nation_tax_income", nation_tax_income);
 		values.emplace_back("nation_production_income", nation_production_income);
 		values.emplace_back("nation_land_force_limit", nation_land_force_limit);
@@ -2247,6 +2324,7 @@ class preview_world_interface {
 	}
 
 public:
+	int selected_army = -1; // the army the troop panel shows (index into the catalog's armies)
 	bool active = false;
 	preview_ui_target pressed{};
 	bool tracking_press = false;
@@ -2477,6 +2555,10 @@ void main() {
 		invalidate();
 	}
 	bool widget_collapsed(unsigned widget) const { return collapsed_widgets.contains(widget); }
+	// Toggles a campaign widget by name (the ledger, the military ledger switch).
+	void toggle_named(std::string_view name) {
+		if(campaign_layout && campaign_root) toggle_widget(campaign_layout->find(campaign_root, name));
+	}
 	void close_province() {
 		inspect_province = false;
 		campaign_scroll.clear();

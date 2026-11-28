@@ -1,0 +1,130 @@
+#pragma once
+
+// EU4's land and naval quality and the starting armies and fleets, from the installed rules. See
+// docs/MILITARY_SYSTEM_PLAN.md for what each rule was checked against.
+namespace extension {
+namespace {
+struct preview_military_rules {
+	double starting_army_size = 0.75;  // NCountry.STARTING_ARMY_SIZE: share of the land force limit
+	double starting_fleet_size = 0.9;  // NCountry.STARTING_FLEET_SIZE: share of the naval force limit
+	// Measured in the 1444 save (France, England, Castile, Ottomans, Austria, Portugal, Orleans): armies of up to about
+	// 15 regiments, about 2 cavalry per 7 regiments, fleets about 15% heavy ships and 28% light ships, the rest
+	// transports. EU4's own split is compiled into the game.
+	unsigned army_split = 15;
+	double cavalry_share = 2.0 / 7.0, heavy_share = .15, light_share = .28;
+};
+
+// Sum of an absolute technology value (land_morale, military_tactics, infantry_fire ...) over levels 0..level.
+inline double preview_tech_sum(std::vector<preview_technology> const& tree, unsigned level, std::string_view key) {
+	double total = 0;
+	for(size_t i = 0; i <= level && i < tree.size(); ++i)
+		for(auto const& [name, value] : tree[i].modifiers) if(name == key) total += value;
+	return total;
+}
+
+// Discipline, morale, tactics, combat width and damage multipliers. Technology gives absolute land and naval morale
+// (2.0 at military level 0, +0.5 at levels 3 and 4); ideas and other sources add percentages on top. Starting
+// regiments stand at that maximum morale (1444 save: France 2.78 from 2.5 base).
+inline void compute_preview_military(preview_catalog& catalog, std::array<std::vector<preview_technology>, 3> const& tech) {
+	for(auto& country : catalog.countries) {
+		if(!country.owned) continue;
+		auto& m = country.military;
+		const auto level = country.technology_level;
+		const auto mod = [&](char const* key) { return preview_country_modifier(country, key); };
+		const double land_base = preview_tech_sum(tech[2], level, "land_morale");
+		const double naval_base = preview_tech_sum(tech[1], level, "naval_morale");
+		m.discipline = 1 + mod("discipline");
+		m.land_morale = land_base * (1 + (mod("land_morale") - land_base));
+		m.naval_morale = naval_base * (1 + (mod("naval_morale") - naval_base));
+		// EU4 multiplies military tactics by discipline. The data defines no base; the live France Military tab at military
+		// technology 3 showed 0.5 where technology adds nothing until level 4, so the base is 0.5.
+		m.military_tactics = (.5 + preview_tech_sum(tech[2], level, "military_tactics")) * m.discipline;
+		m.combat_width = mod("combat_width");
+		m.fire = {mod("infantry_fire"), mod("cavalry_fire"), mod("artillery_fire")};
+		m.shock = {mod("infantry_shock"), mod("cavalry_shock"), mod("artillery_shock")};
+		m.known = true;
+	}
+}
+
+inline void generate_preview_armies(preview_catalog& catalog, preview_military_rules const& rules = {}) {
+	catalog.armies.clear();
+	std::unordered_map<std::string, uint16_t> by_key;
+	for(size_t i = 0; i < catalog.unit_types.size(); ++i) by_key.emplace(catalog.unit_types[i].key, uint16_t(i));
+	const auto type_of = [&](preview_country const& country, size_t kind) -> int {
+		const auto found = by_key.find(country.unit_keys[kind]);
+		return found == by_key.end() ? -1 : found->second;
+	};
+	// Owned, controlled provinces per country by development (most first); the capital leads.
+	std::vector<std::vector<uint16_t>> provinces(catalog.countries.size());
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+		const auto owner = catalog.owners[p];
+		if(owner && owner < provinces.size() && (p >= catalog.controllers.size() || !catalog.controllers[p] || catalog.controllers[p] == owner))
+			provinces[owner].push_back(uint16_t(p));
+	}
+	const auto development = [&](uint16_t p) {
+		auto const& d = catalog.province_profiles[p].development;
+		return d[0] + d[1] + d[2];
+	};
+	for(size_t id = 1; id < catalog.countries.size(); ++id) {
+		auto& country = catalog.countries[id];
+		auto& owned = provinces[id];
+		if(!country.owned || !country.economy.known || owned.empty()) continue;
+		std::ranges::stable_sort(owned, std::greater{}, development);
+		if(const auto capital = std::ranges::find(owned, country.capital); capital != owned.end()) std::rotate(owned.begin(), capital, capital + 1);
+		unsigned names_used = 0;
+		const auto next_name = [&](std::vector<std::wstring> const& names, wchar_t const* fallback) {
+			const auto n = names_used++;
+			if(n < names.size()) return names[n];
+			return std::wstring(fallback) + L" " + std::to_wstring(n + 1);
+		};
+		// Land: STARTING_ARMY_SIZE x force limit, split into armies of up to `army_split` at the capital and the
+		// next most developed provinces.
+		const int infantry = type_of(country, 0), cavalry = type_of(country, 1);
+		const unsigned regiments = unsigned(std::floor(rules.starting_army_size * country.economy.land_force_limit));
+		if(infantry >= 0 && regiments) {
+			const unsigned armies = (regiments + rules.army_split - 1) / rules.army_split;
+			for(unsigned a = 0, left = regiments; a < armies; ++a) {
+				const unsigned size = std::min(left, (regiments + armies - 1) / armies);
+				left -= size;
+				preview_army army;
+				army.owner = unsigned(id);
+				army.location = owned[std::min<size_t>(a, owned.size() - 1)];
+				army.name = next_name(country.army_names, L"Army");
+				const unsigned horse = cavalry >= 0 ? unsigned(std::lround(size * rules.cavalry_share)) : 0;
+				for(unsigned r = 0; r < size; ++r)
+					army.units.push_back({uint16_t(r < size - horse ? infantry : cavalry), 1.f, float(country.military.land_morale)});
+				catalog.armies.push_back(std::move(army));
+			}
+		}
+		// Naval: STARTING_FLEET_SIZE x force limit at the capital if coastal, else the most developed coastal province.
+		names_used = 0;
+		const auto port = std::ranges::find_if(owned, [&](uint16_t p) { return catalog.province_profiles[p].coastal; });
+		const int heavy = type_of(country, 3) >= 0 ? type_of(country, 3) : type_of(country, 5), light = type_of(country, 4),
+			transport = type_of(country, 6);
+		const unsigned ships = unsigned(std::floor(rules.starting_fleet_size * country.economy.naval_force_limit));
+		if(port != owned.end() && ships && transport >= 0) {
+			const unsigned heavy_count = heavy >= 0 ? unsigned(std::lround(ships * rules.heavy_share)) : 0;
+			const unsigned light_count = light >= 0 ? unsigned(std::lround(ships * rules.light_share)) : 0;
+			const unsigned transports = ships - std::min(ships, heavy_count + light_count);
+			preview_army main;
+			main.owner = unsigned(id);
+			main.location = *port;
+			main.navy = true;
+			main.name = next_name(country.fleet_names, L"Fleet");
+			for(unsigned s = 0; s < heavy_count; ++s) main.units.push_back({uint16_t(heavy), 1.f, float(country.military.naval_morale)});
+			for(unsigned s = 0; s < transports; ++s) main.units.push_back({uint16_t(transport), 1.f, float(country.military.naval_morale)});
+			if(!main.units.empty()) catalog.armies.push_back(std::move(main));
+			if(light_count) {
+				preview_army scouts;
+				scouts.owner = unsigned(id);
+				scouts.location = *port;
+				scouts.navy = true;
+				scouts.name = next_name(country.fleet_names, L"Fleet");
+				for(unsigned s = 0; s < light_count; ++s) scouts.units.push_back({uint16_t(light), 1.f, float(country.military.naval_morale)});
+				catalog.armies.push_back(std::move(scouts));
+			}
+		}
+	}
+}
+}
+}

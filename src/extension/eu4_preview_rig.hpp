@@ -76,11 +76,16 @@ inline pdx_motion read_pdx_motion(std::string_view input) {
 
 // Poses a skinned mesh on the CPU at one frame of an animation clip, for map items drawn as static meshes (the flag).
 // Bones without a track keep their bind pose; vertices without weights stay where they are.
-inline void pose_pdx_parts(std::vector<pdx_part>& parts, std::string_view model, std::string_view animation, unsigned frame) {
+using pdx_attachments = std::vector<std::pair<std::string, std::vector<pdx_part>>>; // locator -> attached mesh parts
+inline void pose_pdx_parts(std::vector<pdx_part>& parts, std::string_view model, std::string_view animation, unsigned frame,
+		pdx_attachments const* attached = nullptr) {
 	struct bone { std::string_view name, bind; uint32_t index = UINT32_MAX, parent = UINT32_MAX; };
 	std::vector<bone> bones;
+	struct locator { std::string_view name, parent, p, q; };
+	std::vector<locator> locators;
 	std::string_view shape;
 	pdx_binary(model).read([&](auto const& path) {
+		if(path.size() == 2 && path[0] == "locator") locators.push_back({path[1], {}, {}, {}});
 		if(path.size() != 4 || path[0] != "object" || path[2] != "skeleton") return;
 		if(shape.empty()) shape = path[1];
 		if(path[1] == shape) bones.push_back({path[3], {}});
@@ -90,6 +95,11 @@ inline void pose_pdx_parts(std::vector<pdx_part>& parts, std::string_view model,
 			if(key == "ix" && value.type == 'i') current.index = pdx_binary::word(value.bytes, 0);
 			if(key == "pa" && value.type == 'i') current.parent = pdx_binary::word(value.bytes, 0);
 			if(key == "tx" && value.type == 'f') current.bind = value.bytes;
+		}
+		if(path.size() == 2 && path[0] == "locator" && !locators.empty()) {
+			if(key == "pa" && value.type == 's') locators.back().parent = value.bytes;
+			if(key == "p" && value.type == 'f') locators.back().p = value.bytes;
+			if(key == "q" && value.type == 'f') locators.back().q = value.bytes;
 		}
 	});
 	if(bones.empty() || bones.size() > 1024) throw std::runtime_error("Invalid PDX rig");
@@ -138,6 +148,34 @@ inline void pose_pdx_parts(std::vector<pdx_part>& parts, std::string_view model,
 			if(glm::dot(tangent, tangent) > 1e-12f) vertex.tangent = glm::vec4(glm::normalize(tangent), vertex.tangent.w);
 		}
 	}
+	// Attached meshes (a weapon in the right hand) follow their locator's bone: bone pose x locator offset.
+	if(attached)
+		for(auto const& [name, meshes] : *attached) {
+			const auto found = std::find_if(locators.begin(), locators.end(), [&](auto const& l) { return l.name == name; });
+			// The attach point is a locator (offset from its parent bone) or, as for a unit's Right_hand_node, a bone itself.
+			glm::mat4 world(1.f);
+			if(found != locators.end() && found->p.size() == 12 && found->q.size() == 16) {
+				const auto bone_at = std::find_if(bones.begin(), bones.end(), [&](auto const& b) { return b.name == found->parent; });
+				world = (bone_at == bones.end() ? glm::mat4(1.f) : pose[size_t(bone_at - bones.begin())]) * pdx_transform(found->p, found->q, {});
+			} else {
+				const auto bone_at = std::find_if(bones.begin(), bones.end(), [&](auto const& b) { return b.name == name; });
+				if(bone_at == bones.end()) continue;
+				world = pose[size_t(bone_at - bones.begin())];
+			}
+			const glm::mat3 linear(world);
+			for(auto part : meshes) {
+				for(auto& vertex : part.vertices) {
+					vertex.position = glm::vec3(world * glm::vec4(vertex.position, 1.f));
+					const auto normal = linear * vertex.normal;
+					if(glm::dot(normal, normal) > 1e-12f) vertex.normal = glm::normalize(normal);
+					const auto tangent = linear * glm::vec3(vertex.tangent);
+					if(glm::dot(tangent, tangent) > 1e-12f) vertex.tangent = glm::vec4(glm::normalize(tangent), vertex.tangent.w);
+				}
+				part.skin_bones.clear();
+				part.skin_weights.clear();
+				parts.push_back(std::move(part));
+			}
+		}
 }
 
 inline void validate_pdx_rig(std::string_view model, std::string_view animation, std::string_view attachment) {

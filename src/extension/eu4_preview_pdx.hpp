@@ -6,7 +6,7 @@ struct pdx_vertex { glm::vec3 position, normal; glm::vec2 uv, tint_uv; glm::vec4
 struct pdx_part {
 	std::vector<pdx_vertex> vertices;
 	std::vector<uint32_t> triangles;
-	std::string diffuse, normal, specular;
+	std::string diffuse, normal, specular, shader;
 	unsigned lod = 0;
 	bool has_tint_uv = false;
 	// Skinned meshes: up to four bone indices (UINT32_MAX for none) and weights per vertex.
@@ -144,6 +144,7 @@ inline std::vector<pdx_part> read_pdx_static_mesh(std::string_view asset, bool f
 		part.diffuse = form.diffuse;
 		part.normal = form.normal;
 		part.specular = form.specular;
+		part.shader = form.shader;
 		part.lod = form.lod;
 		part.has_tint_uv = !form.tint_uv.empty();
 		if((!form.tint_uv.empty() && form.tint_uv.size() != count * 8) ||

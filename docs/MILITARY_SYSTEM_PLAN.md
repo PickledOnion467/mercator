@@ -111,3 +111,33 @@ France: tax 8.50 (save 8.70), production 4.15 (4.24), naval force limit 16.8 (li
 - autonomy at the start;
 - estates, the HRE, events and advisors at the start;
 - the treasury and the current manpower pool. In the 1444 save these depend on EU4's generated starting armies: large countries hold 15-35% of their maximum manpower, small ones about 93%. So they wait for phase 3.
+
+## Armies, movement, battles and the troop interface (2026-11-28)
+
+**Starting forces** (`eu4_preview_military.hpp`): each owning country gets `STARTING_ARMY_SIZE` (0.75) of its land force limit in regiments and `STARTING_FLEET_SIZE` (0.9) of its naval force limit in ships. They sit at the capital and the next most developed provinces, with EU4's army and fleet names. The infantry/cavalry split and armies of up to 15 regiments were measured in the 1444 save; EU4's own split is compiled in. France has 23 regiments (save: 25) and England 29 (save: 27).
+
+**Land quality**: morale from technology (2.0 at level 0, +0.5 at levels 3 and 4) times percentage bonuses, discipline, military tactics `(0.5 + tech) x discipline`, combat width, and fire and shock per unit kind.
+
+**On the map** (`world_preview_mesh_win.hpp`):
+- Each army is drawn with its owner's culture unit model at the province's army position (positions.txt), in the owner's country colours.
+- The model plays EU4's own clips: idle, walk while marching (sliding between army positions and facing where it goes), attack in battle and retreat.
+- In battle the two sides stand apart and face each other on the east-west axis. EU4 uses a battle line, so this is an approximation.
+
+**Gameplay** (`eu4_preview_military_sim.hpp`), daily on the calendar:
+- Left click an army to select it (only while playing a country; in country selection a click picks the country). Right click a province to march there along the shortest land route.
+- Entering a province held by an enemy at war starts a battle.
+- Battles alternate fire and shock every `DAYS_PER_PHASE` with `COMBAT_DICE_SIDE` dice. Each regiment deals `15 + 5 x (die + offensive pip - defensive pip)` times its strength, its fire or shock multiplier and discipline, over the defender's tactics. Damage grows by `WAR_LENGTH_DAMAGE_MODIFIER` each day, and deployed troops lose `BATTLE_DAILY_MORALE_DAMAGE` each day.
+- The side out of morale or men loses and retreats to a neighbour the enemy does not hold.
+
+**Interface** (`campaign.gui`):
+- The troop panel (EU4's `GFX_unitpanel_bg`) shows the army name, status ("Marching to Bordeaux, next Orleanais in 9 days", "Fighting at Bordeaux", "Retreating from Bordeaux") and the infantry, cavalry and artillery counts. It also shows men, morale against the maximum, discipline, tactics and combat width, plus each regiment's men and morale.
+- The ledger's Military page (its bookmark or the Military button) lists every nation's regiments, ships, maximum manpower, land force limit, morale, discipline and tactics.
+
+**Check:** `MERCATOR_ARMY_STUDY=183 MERCATOR_ARMY_PANEL=1` (interface mode) captures Paris's army, the panel and the military ledger. It then declares a war on England, marches the Armée royale on the nearest English army and captures `-march`, `-battle` and `-after`. The report lists the battle days and the losses. In the current run, the French army met England's at Bordeaux on day 54, lost after 34 days, and lost 11,550 men against 6,859.
+
+**Open:**
+- **Battles last too long.** 34 days at about 95% losses, against EU4's usual week or two, with the loser breaking on morale well before that. EU4's morale damage formula is not in the installed files and has not been checked against the game yet.
+- Fleets are not drawn.
+- No unit counters on the map yet.
+- No sieges, attrition, reinforcement, recruiting or AI.
+- Starting morale misses the percentage bonuses from army tradition (France 2.50 against the save's 2.78).

@@ -10,6 +10,7 @@
 #include "eu4_preview_icons.hpp"
 #include "eu4_preview_model_definitions.hpp"
 #include "eu4_preview_economy.hpp"
+#include "eu4_preview_military.hpp"
 #include "eu4_preview_ambient.hpp"
 #include "eu4_preview_seasons.hpp"
 #include "eu4_preview_climate.hpp"
@@ -110,7 +111,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	std::unordered_map<std::string, preview_idea_group> idea_groups;
 	std::array<std::vector<preview_technology>, 3> technologies;
 	// common/units: each unit's kind (infantry ... transport) and, for land units, the unit type it belongs to.
-	struct preview_unit_definition { std::string kind, unit_type; };
+	struct preview_unit_definition {
+		std::string kind, unit_type;
+		// maneuver, offensive/defensive morale, fire and shock pips (land); hull size, cannons, sail speed (ships)
+		std::array<float, 7> pips{};
+		float hull_size = 0, base_cannons = 0, sail_speed = 0;
+	};
 	std::unordered_map<std::string, preview_unit_definition> unit_definitions;
 	std::unordered_map<std::string, preview_religion> religions;
 	std::vector<preview_mission_series> mission_series;
@@ -257,8 +263,16 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			preview_unit_definition unit;
 			for(auto field = document.nodes[0].first_child; field; field = document.nodes[field].next_sibling) {
 				if(document.nodes[field].block) continue;
-				if(document.nodes[field].key == "type") unit.kind = document.nodes[field].value;
-				if(document.nodes[field].key == "unit_type") unit.unit_type = document.nodes[field].value;
+				auto const& node = document.nodes[field];
+				if(node.key == "type") unit.kind = node.value;
+				if(node.key == "unit_type") unit.unit_type = node.value;
+				static constexpr std::array<std::string_view, 7> pip_keys{"maneuver", "offensive_morale", "defensive_morale",
+					"offensive_fire", "defensive_fire", "offensive_shock", "defensive_shock"};
+				if(const auto pip = std::ranges::find(pip_keys, std::string_view(node.key)); pip != pip_keys.end())
+					unit.pips[size_t(pip - pip_keys.begin())] = float(preview_script_number(node.value));
+				if(node.key == "hull_size") unit.hull_size = float(preview_script_number(node.value));
+				if(node.key == "base_cannons") unit.base_cannons = float(preview_script_number(node.value));
+				if(node.key == "sail_speed") unit.sail_speed = float(preview_script_number(node.value));
 			}
 			const auto key = path.stem().string();
 			extra_terms.push_back(key);
@@ -663,10 +677,21 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(!local.empty()) {
 						const auto document = mercator::eu4::script::parse(read_pdx_asset(local));
 						if(!document.nodes.empty())
-							for(auto field = document.nodes[0].first_child; field; field = document.nodes[field].next_sibling)
-								if(document.nodes[field].block && document.nodes[field].key == "historical_units")
-									for(auto item = document.nodes[field].first_child; item; item = document.nodes[item].next_sibling)
+							for(auto field = document.nodes[0].first_child; field; field = document.nodes[field].next_sibling) {
+								auto const& node = document.nodes[field];
+								if(node.block && node.key == "historical_units")
+									for(auto item = node.first_child; item; item = document.nodes[item].next_sibling)
 										historical.emplace_back(document.nodes[item].value);
+								// The country's own army and fleet names (common/countries: army_names, fleet_names).
+								if(node.block && (node.key == "army_names" || node.key == "fleet_names"))
+									for(auto item = node.first_child; item; item = document.nodes[item].next_sibling) {
+										std::string_view name = document.nodes[item].value;
+										if(name.size() >= 2 && name.front() == '"' && name.back() == '"') name = name.substr(1, name.size() - 2);
+										if(name.empty()) continue;
+										auto& list = node.key == "army_names" ? entry.army_names : entry.fleet_names;
+										list.push_back(preview_script_text(std::string(name)));
+									}
+							}
 					}
 				}
 				std::array<std::pair<std::string, bool>, 7> chosen{};
@@ -683,7 +708,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 							if(listed || !slot.second) slot = {unit, listed};
 						}
 				for(size_t k = 0; k < chosen.size(); ++k)
-					if(!chosen[k].first.empty()) entry.units[k] = term(chosen[k].first);
+					if(!chosen[k].first.empty()) {
+						entry.units[k] = term(chosen[k].first);
+						entry.unit_keys[k] = chosen[k].first;
+					}
 			}
 			if(const auto religion = religions.find(definition.religion); religion != religions.end()) {
 				entry.religion_known = true;
@@ -892,6 +920,27 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(subject != by_tag.end()) subjects[subject->second] = true;
 			}
 			compute_preview_economy(catalog, {&province_rules}, vassals, subjects);
+			// Unit types, the countries' military values and their starting armies and fleets.
+			catalog.unit_types.clear();
+			for(auto const& [key, unit] : unit_definitions)
+				catalog.unit_types.push_back({key, unit.kind, unit.unit_type, term(key), unit.pips, unit.hull_size, unit.base_cannons, unit.sail_speed});
+			std::ranges::sort(catalog.unit_types, {}, &preview_unit_type::key);
+			compute_preview_military(catalog, technologies);
+			generate_preview_armies(catalog);
+			// MERCATOR_ARMY_DUMP=<file>: each starting army and fleet (owner, location, units) and the owner's land morale.
+			if(wchar_t* dump = nullptr; _wdupenv_s(&dump, nullptr, L"MERCATOR_ARMY_DUMP") == 0 && dump) {
+				const std::unique_ptr<wchar_t, decltype(&std::free)> path(dump, std::free);
+				std::ofstream out{std::filesystem::path(path.get())};
+				for(auto const& army : catalog.armies) {
+					auto const& owner = catalog.countries[army.owner];
+					out << owner.tag << '\t' << (army.navy ? "fleet" : "army") << '\t' << catalog.province_profiles[army.location].original_id << '\t' <<
+						army.units.size() << '\t' << owner.military.land_morale << '\t' << owner.military.discipline << '\t' << owner.military.combat_width;
+					std::map<std::string, int> counts;
+					for(auto const& unit : army.units) ++counts[catalog.unit_types[unit.type].key];
+					for(auto const& [key, n] : counts) out << '\t' << key << '=' << n;
+					out << '\n';
+				}
+			}
 			// MERCATOR_ECONOMY_DUMP=<file> writes each owning country's start economy (tab-separated) for calibration.
 			if(wchar_t* dump = nullptr; _wdupenv_s(&dump, nullptr, L"MERCATOR_ECONOMY_DUMP") == 0 && dump) {
 				const std::unique_ptr<wchar_t, decltype(&std::free)> path(dump, std::free);
@@ -1003,6 +1052,20 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	// for all worlds, and mirror it into the legacy table when its fixed capacity permits.
 	constexpr size_t alice_geometry_capacity = 28000;
 	const bool mirror_geometry = map.geometry.edges.size() / 2 <= alice_geometry_capacity;
+	// The movement graph: every geometry edge between two non-wasteland provinces, in compact ids.
+	catalog.neighbors.assign(new_to_old.size(), {});
+	catalog.water_province.assign(new_to_old.size(), 0);
+	catalog.impassable.assign(new_to_old.size(), 0);
+	for(size_t id = 1; id < count; ++id) if(old_to_new[id]) {
+		catalog.water_province[old_to_new[id]] = uint8_t(water(id));
+		catalog.impassable[old_to_new[id]] = uint8_t(map.provinces[id].wasteland);
+		for(auto edge = map.geometry.begin(uint16_t(id)); edge != map.geometry.end(uint16_t(id)); ++edge) {
+			const auto other = edge->to;
+			if(other == id || !old_to_new[other] || map.provinces[id].wasteland || map.provinces[other].wasteland) continue;
+			auto& list = catalog.neighbors[old_to_new[id]];
+			if(std::ranges::find(list, old_to_new[other]) == list.end()) list.push_back(old_to_new[other]);
+		}
+	}
 	for(size_t id = 1; id < count; ++id) if(old_to_new[id]) {
 		const auto p = province::from_map_id(old_to_new[id]);
 		for(auto edge = map.geometry.begin(uint16_t(id)); edge != map.geometry.end(uint16_t(id)); ++edge) {

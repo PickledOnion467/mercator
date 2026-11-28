@@ -22,6 +22,7 @@ class preview_meshes {
 	struct draw_part {
 		GLuint vao = 0, vbo = 0, ebo = 0, texture = 0, normal = 0, specular = 0;
 		GLsizei index_count = 0;
+		bool country_colors = false; // PdxMeshColor: the specular texture's rgb masks the owner's three unit colours
 	};
 	struct draw_model {
 		std::array<std::vector<draw_part>, preview_foliage_lod_count> parts;
@@ -30,6 +31,13 @@ class preview_meshes {
 		std::vector<std::vector<draw_part>> frames;
 		std::vector<std::vector<model_instance>> frame_placements;
 		float fps = 0.f;
+		// Named clips (idle, walk, attack, retreat) as ranges of `frames`; the flag has one, "idle".
+		struct clip_range { std::string name; size_t first = 0, count = 0; float fps = 0.f; };
+		std::vector<clip_range> clip_ranges;
+		clip_range const* clip(std::string_view name) const {
+			for(auto const& c : clip_ranges) if(c.name == name) return &c;
+			return clip_ranges.empty() ? nullptr : &clip_ranges.front();
+		}
 		std::string error;
 		bool requested = false, valid = false;
 
@@ -45,6 +53,7 @@ class preview_meshes {
 	// Owner flags for the flag map item: one atlas, a cell (u, v, size, 1) per catalog country (w = 0: none).
 	GLuint flag_atlas = 0;
 	std::vector<glm::vec4> flag_cells;
+	GLuint unit_colors = 0; // countries x 3 texels: each country's color1-3
 	GLint viewport_loc = -1, diffuse_loc = -1, cutout_loc = -1, normal_map_loc = -1, specular_map_loc = -1;
 	GLint has_normal_loc = -1, has_specular_loc = -1, tint_map_loc = -1, has_tint_loc = -1;
 	GLint geography_loc = -1, geography_enabled_loc = -1, season_loc = -1, season_enabled_loc = -1, column_loc = -1;
@@ -58,17 +67,32 @@ class preview_meshes {
 		auto parts = read_pdx_static_mesh(input);
 		if(info.lift != 0.f) for(auto& part : parts) for(auto& vertex : part.vertices) vertex.position.y += info.lift;
 		std::vector<std::vector<pdx_part>> poses;
-		if(!info.pose_animation.empty()) {
-			const auto clip = read_pdx_asset(info.pose_animation);
-			if(clip.empty()) throw std::runtime_error("Unreadable map item animation");
-			const auto motion = read_pdx_motion(clip);
-			const unsigned count = std::min(motion.frames, 48u);
+		auto clips = info.clips;
+		if(!info.pose_animation.empty()) clips.insert(clips.begin(), {"idle", info.pose_animation});
+		// Attached meshes (weapons), scaled by their own binding scale relative to the unit's.
+		pdx_attachments attached;
+		for(auto const& a : info.attachments) {
+			const auto source = read_pdx_asset(a.mesh);
+			if(source.empty()) continue;
+			auto weapon = read_pdx_static_mesh(source, true);
+			const float relative = a.scale / std::max(info.scale, .001f);
+			for(auto& part : weapon) for(auto& vertex : part.vertices) vertex.position *= relative;
+			attached.emplace_back(a.locator, std::move(weapon));
+		}
+		for(auto const& [name, path] : clips) {
+			const auto data = read_pdx_asset(path);
+			if(data.empty()) throw std::runtime_error("Unreadable map item animation");
+			const auto motion = read_pdx_motion(data);
+			const unsigned count = std::min(motion.frames, 32u);
+			model.clip_ranges.push_back({name, poses.size(), count, motion.fps * float(count) / float(motion.frames)});
 			for(unsigned k = 0; k < count; ++k) {
 				auto posed = parts;
-				pose_pdx_parts(posed, input, clip, k * motion.frames / count);
+				pose_pdx_parts(posed, input, data, k * motion.frames / count, attached.empty() ? nullptr : &attached);
 				poses.push_back(std::move(posed));
 			}
-			model.fps = motion.fps * float(count) / float(motion.frames);
+		}
+		if(!poses.empty()) {
+			model.fps = model.clip_ranges.front().fps;
 			parts = poses.front();
 		}
 		if(info.cutout) for(auto& part : parts) {
@@ -98,6 +122,7 @@ class preview_meshes {
 			if(!part.texture) throw std::runtime_error("Unresolved PDX diffuse texture: " + source.diffuse);
 			part.normal = material_texture(source.normal);
 			part.specular = material_texture(source.specular);
+			part.country_colors = source.shader.starts_with("PdxMeshColor");
 			glGenVertexArrays(1, &part.vao);
 			glBindVertexArray(part.vao);
 			glGenBuffers(1, &part.vbo);
@@ -148,6 +173,19 @@ public:
 	unsigned ground_object_count() const { return last_ground_objects; }
 	void clear_draw_stats() { last_foliage = {}; last_ground_objects = 0; }
 	bool ready(unsigned model) const { return model < meshes.size() && meshes[model].valid; }
+	void set_unit_colors(std::vector<preview_country> const& countries) {
+		std::vector<float> texels(countries.size() * 3 * 4, 1.f);
+		for(size_t c = 0; c < countries.size(); ++c)
+			for(size_t k = 0; k < 3; ++k) {
+				auto* t = &texels[(k * countries.size() + c) * 4];
+				t[0] = countries[c].unit_colors[k].r; t[1] = countries[c].unit_colors[k].g; t[2] = countries[c].unit_colors[k].b;
+			}
+		if(!unit_colors) glGenTextures(1, &unit_colors);
+		glBindTexture(GL_TEXTURE_2D, unit_colors);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, GLsizei(countries.size()), 3, 0, GL_RGBA, GL_FLOAT, texels.data());
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	}
 	void set_flags(GLuint atlas, std::vector<glm::vec4> cells) {
 		if(flag_atlas) glDeleteTextures(1, &flag_atlas);
 		flag_atlas = atlas;
@@ -231,7 +269,10 @@ uniform bool use_specular_map;
 uniform bool use_foliage_tint;
 uniform bool use_flag_atlas;
 uniform sampler2D flag_atlas;
+uniform bool use_unit_colors;
+uniform sampler2D unit_colors;
 uniform bool shadow_pass;
+uniform bool shadow_cloth_only;
 uniform float shadow_alpha;
 in float model_x;
 in vec2 flag_uv;
@@ -247,7 +288,7 @@ void main() {
 	// Aragon fell to about 0.25-0.3 of the land's luma). Its soft shadow map loses the thin pole, so only the cloth
 	// (beyond the pole's 0.35-unit radius) casts one here.
 	if(shadow_pass) {
-		if(model_x < .4) discard;
+		if(shadow_cloth_only && model_x < .4) discard;
 		frag_color = vec4(0.0, 0.0, 0.0, shadow_alpha);
 		return;
 	}
@@ -257,6 +298,16 @@ void main() {
 	if(foliage && texture_color.a < .5) discard;
 	// pdxmesh.shader PdxMeshTextureAtlas: colour = lerp(diffuse, flag * diffuse, diffuse.a).
 	if(use_flag_atlas) texture_color.rgb = mix(texture_color.rgb, texture(flag_atlas, flag_uv).rgb * texture_color.rgb, texture_color.a);
+	// pdxmesh.shader PixelPdxMeshColor: the specular texture's r, g, b mask the owner's primary, secondary and tertiary
+	// colours (the country index arrives in flag_uv.x).
+	if(use_unit_colors) {
+		vec3 mask = texture(specular_map, uv_out).rgb;
+		int owner = int(flag_uv.x + .5);
+		for(int k = 0; k < 3; ++k) {
+			vec3 tint = texelFetch(unit_colors, ivec2(owner, k), 0).rgb;
+			texture_color.rgb = mix(texture_color.rgb, texture_color.rgb * (mask[k] * tint), mask[k]);
+		}
+	}
 	vec3 normal = length(normal_out) > .01 ? normalize(normal_out) : vec3(0.0, 1.0, 0.0);
 	if(use_normal_map && length(tangent_out.xyz) > .01)
 		normal = scene_mesh_normal(normal, tangent_out, texture(normal_map, uv_out, mip_bias).rgb, foliage);
@@ -328,6 +379,13 @@ void main() {
 			}
 			return model;
 		};
+		// An animated model's instance goes to the frame of `clip_name` it shows now, from its own phase.
+		const auto place_animated = [&](draw_model& model, std::string_view clip_name, float phase, model_instance const& instance) {
+			const auto* c = model.clip(clip_name);
+			if(!c || !c->count) return;
+			const auto frame = c->first + unsigned(std::floor(scene.time * c->fps + phase * float(c->count))) % c->count;
+			model.frame_placements[frame].push_back(instance);
+		};
 		if(scene.sites) for(auto const& site : catalog.sites) {
 			if(site.model >= meshes.size()) continue;
 			const bool flag_item = site.type == preview_site_type::flag || site.type == preview_site_type::crown;
@@ -348,9 +406,42 @@ void main() {
 			if(!model.frames.empty()) {
 				// Each flag waves through the idle clip from its own phase.
 				const float phase = float((site.original_id * 2654435761u) >> 8 & 0xffffu) / 65536.f;
-				const auto frame = unsigned(std::floor(scene.time * model.fps + phase * float(model.frames.size()))) % model.frames.size();
-				model.frame_placements[frame].push_back(instance);
+				place_animated(model, "idle", phase, instance);
 			} else model.placements[0].push_back(instance);
+		}
+		// Armies: their owner's unit model at the province's army position, or on the way to the next province, playing
+		// the clip for what they are doing and facing where they are going.
+		if(scene.sites && scene.flag_pass != 2) for(size_t a = 0; a < catalog.armies.size(); ++a) {
+			auto const& army = catalog.armies[a];
+			if(army.navy || army.units.empty() || army.owner >= catalog.country_army_model.size()) continue;
+			const auto index = catalog.country_army_model[army.owner];
+			if(index >= meshes.size() || army.location >= catalog.army_positions.size()) continue;
+			glm::vec2 at = catalog.army_positions[army.location];
+			float yaw = 0.f;
+			if(!army.path.empty() && army.path.front() < catalog.army_positions.size()) {
+				const auto next = catalog.army_positions[army.path.front()];
+				const float t = army.travel_days > 0.f ? std::clamp(army.progress / army.travel_days, 0.f, 1.f) : 0.f;
+				if(army.state == preview_army::activity::moving) at = glm::mix(at, next, t);
+				const auto d = (next - at) * view.size;
+				if(glm::dot(d, d) > 1e-6f) yaw = std::atan2(d.x, -d.y);
+			}
+			// In battle the two sides stand apart and face each other: the attacker west of the army position, the
+			// defender east (EU4 places them on a battle line; Mercator uses the east-west axis).
+			if(army.state == preview_army::activity::fighting && army.battle < catalog.battles.size() && at.x >= 0.f) {
+				auto const& attackers = catalog.battles[army.battle].attacker.armies;
+				const bool attacker = std::ranges::find(attackers, unsigned(a)) != attackers.end();
+				at.x += (attacker ? -1.4f : 1.4f) / view.size.x;
+				yaw = attacker ? 1.5707963f : -1.5707963f;
+			}
+			if(at.x < 0.f) continue;
+			const auto point = place(at, 80);
+			if(!point) continue;
+			auto& model = ensure(index);
+			if(!model.valid) continue;
+			const auto scale = catalog.models[index].scale * scale_factor;
+			const model_instance instance{{point->x, point->y, scale, yaw}, point->z, {float(army.owner), 0.f, 0.f, 0.f}};
+			static constexpr std::array<std::string_view, 4> clips{"idle", "walk", "attack", "retreat"};
+			place_animated(model, clips[size_t(army.state)], float((a * 2654435761u) >> 8 & 0xffffu) / 65536.f, instance);
 		}
 		if(scene.ground_objects && scene.flag_pass != 2) for(auto const& item : catalog.ground_objects) {
 			const auto point = place(item.position, 120);
@@ -420,6 +511,10 @@ void main() {
 		glBindTexture(GL_TEXTURE_2D, flag_atlas);
 		glUniform1i(glGetUniformLocation(program, "flag_atlas"), material_unit + 6);
 		const auto flag_loc = glGetUniformLocation(program, "use_flag_atlas");
+		glActiveTexture(GL_TEXTURE0 + material_unit + 7);
+		glBindTexture(GL_TEXTURE_2D, unit_colors);
+		glUniform1i(glGetUniformLocation(program, "unit_colors"), material_unit + 7);
+		const auto unit_colors_loc = glGetUniformLocation(program, "use_unit_colors");
 		for(unsigned i = 0; i < meshes.size(); ++i) {
 			auto& model = meshes[i];
 			if(!model.valid) continue;
@@ -441,6 +536,7 @@ void main() {
 					glBindTexture(GL_TEXTURE_2D, part.texture);
 					glUniform1i(has_normal_loc, part.normal != 0);
 					glUniform1i(has_specular_loc, part.specular != 0);
+						glUniform1i(unit_colors_loc, unit_colors && part.country_colors);
 					glDrawElementsInstanced(GL_TRIANGLES, part.index_count, GL_UNSIGNED_INT, nullptr, GLsizei(placement.size()));
 					if(foliage) last_foliage.triangles += uint64_t(part.index_count / 3) * placement.size();
 					++submissions;
@@ -450,6 +546,7 @@ void main() {
 				// The shadow first (blended, no depth writes), then the model itself.
 				for(const bool shadow : {true, false}) {
 					glUniform1i(shadow_loc, shadow);
+					glUniform1i(glGetUniformLocation(program, "shadow_cloth_only"), i == catalog.flag_model);
 					if(shadow) {
 						glEnable(GL_BLEND);
 						glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -478,6 +575,7 @@ void main() {
 							glBindTexture(GL_TEXTURE_2D, part.texture);
 							glUniform1i(has_normal_loc, part.normal != 0);
 							glUniform1i(has_specular_loc, part.specular != 0);
+						glUniform1i(unit_colors_loc, unit_colors && part.country_colors);
 							glDrawElementsInstanced(GL_TRIANGLES, part.index_count, GL_UNSIGNED_INT, nullptr, GLsizei(placement.size()));
 							++submissions;
 						}

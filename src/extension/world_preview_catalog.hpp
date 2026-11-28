@@ -84,6 +84,16 @@ struct preview_country {
 	// Start-date country modifiers (base_values, national traditions, government reforms, technology) summed by key,
 	// and the monthly economy and military values derived from them (eu4_preview_economy.hpp).
 	std::unordered_map<std::string, double> start_modifiers;
+	std::array<glm::vec3, 3> unit_colors{glm::vec3(1.f), glm::vec3(1.f), glm::vec3(1.f)}; // common/country_colors color1-3
+	std::array<std::string, 7> unit_keys;        // the unit type keys behind `units` (common/units file stems)
+	std::vector<std::wstring> army_names, fleet_names; // common/countries army_names / fleet_names
+	// Land and naval quality at the start date (eu4_preview_military.hpp).
+	struct military_values {
+		bool known = false;
+		double discipline = 1, land_morale = 0, naval_morale = 0, military_tactics = 0, combat_width = 0;
+		// Damage multipliers: infantry, cavalry, artillery x fire, shock (technology plus modifiers).
+		std::array<double, 3> fire{}, shock{};
+	} military;
 	struct economy_values {
 		bool known = false;
 		double monthly_tax = 0, monthly_production = 0;        // ducats per month
@@ -104,6 +114,33 @@ struct preview_label_path {
 
 // sprawl: the houses and development buildings around a city; flag: the owner's flagpole at the city, with the
 // owner's catalog country id in `level`; crown: the capital indicator above a capital's flag (all models only; no marker).
+// A unit type from common/units: its kind, pips (maneuver, offensive/defensive morale, fire, shock) and ship values.
+struct preview_unit_type {
+	std::string key, kind, unit_type;
+	std::wstring name;
+	std::array<float, 7> pips{};
+	float hull_size = 0, base_cannons = 0, sail_speed = 0;
+	bool land() const { return kind == "infantry" || kind == "cavalry" || kind == "artillery"; }
+};
+// One regiment (1,000 men at full strength) or ship.
+struct preview_regiment {
+	uint16_t type = 0;      // index into preview_catalog::unit_types
+	float strength = 1.f;   // regiments: fraction of 1,000 men; ships: hull
+	float morale = 0.f;     // current morale
+};
+// An army or fleet: its owner, where it stands and where it is going (compact province ids).
+struct preview_army {
+	unsigned owner = 0;
+	uint16_t location = 0;
+	bool navy = false;
+	std::wstring name;
+	std::vector<preview_regiment> units;
+	std::vector<uint16_t> path;     // provinces still to enter, next first
+	float progress = 0.f;           // days spent toward path.front()
+	float travel_days = 0.f;        // days the current step takes
+	enum class activity : uint8_t { idle, moving, fighting, retreating } state = activity::idle;
+	unsigned battle = UINT_MAX;     // index into preview_catalog::battles while fighting
+};
 enum class preview_site_type : unsigned { city = 2, port, fort, sprawl, flag, crown };
 struct preview_site {
 	glm::vec2 position;
@@ -125,6 +162,10 @@ struct preview_model {
 	bool cutout = false;
 	std::filesystem::path pose_animation; // a skinned map item is posed through this clip (frames sampled at load)
 	float lift = 0.f;                     // model units added to every vertex height (the crown sits on the flagpole)
+	// Animated units: named state clips (idle, walk, attack, retreat) and meshes attached at locators (weapons).
+	std::vector<std::pair<std::string, std::filesystem::path>> clips;
+	struct attachment { std::string locator; std::filesystem::path mesh; float scale = 1.f; };
+	std::vector<attachment> attachments;
 };
 
 struct preview_ground_object {
@@ -232,6 +273,21 @@ struct preview_catalog {
 	std::vector<size_t> owner_text_offsets{0};
 	std::vector<uint8_t> lakes{0}, paintable_land{0};
 	std::vector<uint16_t> areas; // EU4 area (state) index per compact province, 0 for none
+	std::vector<preview_unit_type> unit_types;
+	std::vector<preview_army> armies;
+	// Province graph (compact ids) for movement: land neighbours exclude wasteland; sea zones link to sea zones and
+	// to the coastal land they touch. water: sea or lake.
+	std::vector<std::vector<uint16_t>> neighbors;
+	std::vector<uint8_t> water_province, impassable;
+	// Wars at the start date and declared in play: each side's country indices.
+	struct war { std::vector<unsigned> attackers, defenders; std::wstring name; };
+	std::vector<war> wars;
+	// Battles in progress (eu4_preview_military_sim.hpp).
+	struct battle_side { std::vector<unsigned> armies; double start_strength = 0; double losses = 0; };
+	struct battle { uint16_t province = 0; battle_side attacker, defender; unsigned days = 0; bool over = false; std::wstring result; };
+	std::vector<battle> battles;
+	std::vector<glm::vec2> army_positions; // per compact province: where its army stands (map/positions.txt), normalized
+	std::vector<unsigned> country_army_model; // per country: its infantry unit model (UINT_MAX when none)
 	unsigned flag_model = UINT_MAX; // the flag map item's model, drawn with the owner's flag
 	std::vector<uint32_t> political_colors, occupation_colors;
 	unsigned occupations = 0, unresolved_controllers = 0;

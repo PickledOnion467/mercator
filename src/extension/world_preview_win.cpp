@@ -89,6 +89,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_lighting_tests.hpp"
 #ifdef MERCATOR_EU4_PREVIEW
 #include "eu4_preview_import.hpp"
+#include "eu4_preview_military_sim.hpp"
 #include <glm/gtc/quaternion.hpp>
 #include "world_preview_parity_capture.hpp"
 #include "world_preview_water_capture.hpp"
@@ -300,6 +301,8 @@ struct preview {
 	POINT last{};
 	std::optional<glm::vec2> drag_anchor;
 	uint16_t selected = 0;
+	int selected_army = -1;            // index into data.catalog.armies, -1 when none
+	std::mt19937 military_dice{1444u}; // battle dice (fixed seed: replays the same)
 
 	~preview() {
 		if(hwnd && state.open_gl.context) {
@@ -607,8 +610,54 @@ struct preview {
 		return true;
 	}
 	unsigned first_water_id() const { return province::to_map_id(state.province_definitions.first_sea_province); }
+	glm::vec2 map_size_texels() const {
+		return {float(state.map_state.map_data.size_x), float(state.map_state.map_data.size_y)};
+	}
+	// Where an army stands on screen: its province's army position, or between provinces while it moves.
+	std::optional<POINT> army_screen_point(preview_army const& army) const {
+		auto const& positions = data.catalog.army_positions;
+		if(army.units.empty() || army.location >= positions.size() || positions[army.location].x < 0.f) return std::nullopt;
+		glm::vec2 at = positions[army.location];
+		if(army.state == preview_army::activity::moving && !army.path.empty() && army.path.front() < positions.size() && army.travel_days > 0.f)
+			at = glm::mix(at, positions[army.path.front()], std::clamp(army.progress / army.travel_days, 0.f, 1.f));
+		return screen(at.x, at.y);
+	}
+	// The army whose figure is under the cursor: the model stands up from its ground point, about six texels tall.
+	int army_at(int x, int y) const {
+		const float tall = std::max(18.f, 6.f * camera_pose().pixels_per_texel), wide = std::max(10.f, 1.8f * camera_pose().pixels_per_texel);
+		int best = -1;
+		float best_distance = std::numeric_limits<float>::infinity();
+		for(size_t i = 0; i < data.catalog.armies.size(); ++i) {
+			const auto point = army_screen_point(data.catalog.armies[i]);
+			if(!point) continue;
+			const float dx = float(x - point->x), dy = float(point->y - y);
+			if(std::abs(dx) > wide || dy < -wide * .5f || dy > tall) continue;
+			const float d = std::abs(dx) + std::abs(dy - tall * .5f);
+			if(d < best_distance) { best_distance = d; best = int(i); }
+		}
+		return best;
+	}
+	// Right click with an army selected: march (or sail) it to the province under the cursor.
+	bool order_selected_army(int x, int y) {
+		if(selected_army < 0 || size_t(selected_army) >= data.catalog.armies.size()) return false;
+		const auto target = pick(x, y);
+		if(!target) return false;
+		preview_order_move(data.catalog, unsigned(selected_army), target, map_size_texels());
+		frontend.invalidate();
+		return true;
+	}
 	void select(int x, int y) {
 		if(x >= 0 && x < width && y >= 0 && y < height) country_panel = false;
+		// While playing, an army under the cursor takes the click; otherwise the province does and the army selection
+		// clears. In the country selection a click always chooses the country.
+		if(const int army = frontend.playing_country() ? army_at(x, y) : -1; army >= 0) {
+			selected_army = army;
+			frontend.selected_army = army;
+			frontend.invalidate();
+			return;
+		}
+		selected_army = -1;
+		frontend.selected_army = -1;
 		selected = pick(x, y);
 		if(visibility.concealed(selected)) selected = 0;
 		state.map_state.set_selected_province(province::from_map_id(selected));
@@ -667,7 +716,11 @@ struct preview {
 		}
 	}
 	void update_calendar(preview_clock::duration delta) {
-		if(clock.update(delta, [&]() { return advance_module_day(state); })) update_label();
+		if(clock.update(delta, [&]() {
+			if(!advance_module_day(state)) return false;
+			preview_advance_military_day(data.catalog, military_dice, map_size_texels());
+			return true;
+		})) update_label();
 	}
 	// Applied on the render thread by a caller supplying compact preview identifiers.
 	// These updates leave the imported historical snapshot and simulation state intact.
@@ -1198,6 +1251,7 @@ struct preview {
 			});
 			models.initialize(data.catalog.models.size(), lighting);
 			if(data.catalog.flag_model != UINT_MAX) build_flag_atlas();
+			models.set_unit_colors(data.catalog.countries);
 			ground_textures[0] = load_world_normals(data.catalog.asset(L"map/world_normal.bmp"));
 			if(!refraction.source_shading || study_water)
 				wave_normal = load_world_normals(data.catalog.asset(L"map/terrain/waternormal.bmp"), true);
@@ -2290,6 +2344,9 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		} else if(!view->frontend.covers(x, y)) view->select(x, y);
 		SetFocus(hwnd);
 		return 0;
+	case WM_RBUTTONUP:
+		if(!view->frontend.covers(x, y) && view->order_selected_army(x, y)) return 0;
+		break;
 	case WM_MBUTTONDOWN:
 		if(view->frontend.covers(x, y)) return 0;
 		view->dragging = true;
@@ -2692,6 +2749,121 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		view.update_label();
 		const auto ready = std::chrono::steady_clock::now();
 #ifdef MERCATOR_EU4_PREVIEW
+		// MERCATOR_ARMY_STUDY=<EU4 province id> (interface mode): a close frame of that province's army position with the
+		// starting armies drawn, written to the output path, then the run ends. MERCATOR_ARMY_STATE sets every army's
+		// activity (idle, walk, attack, retreat) and MERCATOR_ARMY_ZOOM the zoom (28).
+		if(frontend_ui && verify && GetEnvironmentVariableW(L"MERCATOR_ARMY_STUDY", nullptr, 0) > 1) {
+			wchar_t value[32]{};
+			GetEnvironmentVariableW(L"MERCATOR_ARMY_STUDY", value, 32);
+			const auto original = unsigned(std::wcstoul(value, nullptr, 10));
+			auto const& catalog = data.catalog;
+			uint16_t compact = 0;
+			for(size_t p = 1; p < catalog.province_profiles.size(); ++p)
+				if(catalog.province_profiles[p].original_id == original) compact = uint16_t(p);
+			if(!compact || compact >= catalog.army_positions.size() || catalog.army_positions[compact].x < 0.f)
+				throw std::runtime_error("Army study province has no army position");
+			wchar_t state_text[16]{};
+			if(GetEnvironmentVariableW(L"MERCATOR_ARMY_STATE", state_text, 16) > 0) {
+				const std::wstring_view wanted(state_text);
+				const auto activity = wanted == L"walk" ? preview_army::activity::moving : wanted == L"attack" ? preview_army::activity::fighting :
+					wanted == L"retreat" ? preview_army::activity::retreating : preview_army::activity::idle;
+				for(auto& army : data.catalog.armies) army.state = activity;
+			}
+			wchar_t zoom_text[16]{};
+			view.state.map_state.zoom = GetEnvironmentVariableW(L"MERCATOR_ARMY_ZOOM", zoom_text, 16) > 0 ? std::wcstof(zoom_text, nullptr) : 28.f;
+			view.sites = view.show_models = true;
+			view.pin_anchor(catalog.army_positions[compact], {view.width * .5f, view.height * .5f});
+			view.set_visual_time(std::chrono::milliseconds(800));
+			view.draw();
+			view.capture(output);
+			std::ofstream study_report(report);
+			study_report << "army_study=" << original << " armies=" << catalog.armies.size() << "\n";
+			// MERCATOR_ARMY_PANEL=1: also the troop panel, the military ledger, a march and a battle, each written next
+			// to the output as <name>-panel, -ledger, -march, -battle and -after.
+			if(GetEnvironmentVariableW(L"MERCATOR_ARMY_PANEL", nullptr, 0) > 1) {
+				const auto sibling = [&](char const* suffix) {
+					auto path = output;
+					path.replace_filename(output.stem().string() + suffix + output.extension().string());
+					return path;
+				};
+				const auto snap = [&](char const* suffix, int ms) {
+					view.set_visual_time(std::chrono::milliseconds(ms));
+					view.frontend.invalidate();
+					view.draw();
+					view.capture(sibling(suffix));
+				};
+				const unsigned owner = compact < catalog.owners.size() ? catalog.owners[compact] : 0;
+				int own_army = -1;
+				for(size_t i = 0; i < catalog.armies.size(); ++i)
+					if(catalog.armies[i].owner == owner && !catalog.armies[i].navy && !catalog.armies[i].units.empty()) {
+						if(own_army < 0 || catalog.armies[i].location == compact) own_army = int(i);
+					}
+				if(!owner || own_army < 0) throw std::runtime_error("Army study province's owner has no army");
+				for(auto& army : data.catalog.armies) army.state = preview_army::activity::idle;
+				view.choose_country(owner, false);
+				view.frontend.enter_campaign(owner);
+				view.selected_army = own_army;
+				view.frontend.selected_army = own_army;
+				view.frontend.invalidate();
+				snap("-panel", 900);
+				view.frontend.selected_army = -1;
+				view.frontend.toggle_named("ledger");
+				view.frontend.toggle_named("ledger_military_switch");
+				snap("-ledger", 950);
+				view.frontend.toggle_named("ledger_military_switch");
+				view.frontend.toggle_named("ledger");
+				view.frontend.selected_army = own_army;
+				// A war with England (France when the owner is England), then march on the nearest of its armies.
+				const auto tag = catalog.countries[owner].tag;
+				const auto enemy_tag = tag == "ENG" ? std::string("FRA") : std::string("ENG");
+				const auto enemy = unsigned(std::ranges::find(catalog.countries, enemy_tag, &preview_country::tag) - catalog.countries.begin());
+				data.catalog.wars.push_back({{owner}, {enemy}, L"Army study war"});
+				const auto map_size = view.map_size_texels();
+				int target = -1;
+				size_t best = SIZE_MAX;
+				auto const& here = catalog.armies[size_t(own_army)];
+				for(size_t i = 0; i < catalog.armies.size(); ++i) {
+					auto const& other = catalog.armies[i];
+					if(other.owner != enemy || other.navy || other.units.empty()) continue;
+					const auto path = preview_find_path(catalog, here.location, other.location, false, map_size);
+					if(!path.empty() && path.size() < best) { best = path.size(); target = int(i); }
+				}
+				if(target < 0) throw std::runtime_error("No reachable enemy army for the army study");
+				// The enemy stands still: it should not walk away while we march on it.
+				preview_order_move(data.catalog, unsigned(own_army), catalog.armies[size_t(target)].location, map_size);
+				study_report << "march_from=" << here.location << " to=" << catalog.armies[size_t(target)].location << " steps=" << best << "\n";
+				const auto follow = [&](preview_army const& army) {
+					auto const& p = catalog.army_positions[army.location];
+					if(p.x >= 0.f) view.pin_anchor(p, {view.width * .5f, view.height * .5f});
+				};
+				for(int day = 0; day < 3; ++day) preview_advance_military_day(data.catalog, view.military_dice, map_size);
+				follow(catalog.armies[size_t(own_army)]);
+				snap("-march", 1100);
+				int days = 3;
+				while(catalog.armies[size_t(own_army)].state != preview_army::activity::fighting && days < 400) {
+					preview_advance_military_day(data.catalog, view.military_dice, map_size);
+					++days;
+				}
+				if(catalog.armies[size_t(own_army)].state != preview_army::activity::fighting)
+					throw std::runtime_error("The army study march never reached a battle");
+				const auto battle_index = catalog.armies[size_t(own_army)].battle;
+				preview_advance_military_day(data.catalog, view.military_dice, map_size);
+				follow(catalog.armies[size_t(own_army)]);
+				snap("-battle", 1300);
+				study_report << "battle_started_day=" << days << " province=" << catalog.battles[battle_index].province << "\n";
+				int fight = 0;
+				while(!catalog.battles[battle_index].over && fight < 200) {
+					preview_advance_military_day(data.catalog, view.military_dice, map_size);
+					++fight;
+				}
+				auto const& battle = catalog.battles[battle_index];
+				study_report << "battle_days=" << battle.days << " result=" << (battle.over ? "over" : "running")
+					<< " attacker_losses=" << battle.attacker.losses << " defender_losses=" << battle.defender.losses << "\n";
+				for(int day = 0; day < 2; ++day) preview_advance_military_day(data.catalog, view.military_dice, map_size);
+				snap("-after", 1500);
+			}
+			return 0;
+		}
 		if(frontend_ui && verify) {
 			std::ofstream out(report);
 			const auto& catalog = data.catalog;
@@ -2736,6 +2908,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			struct ui_test_layout { glm::ivec2 dimensions; UINT dpi; };
 			const std::array layouts{ui_test_layout{{1920, 1080}, 96}, ui_test_layout{{2560, 1440}, 120},
 				ui_test_layout{{3440, 1440}, 144}, ui_test_layout{{1100, 590}, 96}};
+			std::vector<preview_army> parked_armies;
 			const auto verify_layout = [&](ui_test_layout const& layout) {
 				parity_framebuffer target;
 				target.resize(view, layout.dimensions);
@@ -2917,7 +3090,16 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				const auto& other = catalog.countries[england];
 				state.map_state.pos = other.position;
 				const auto london = view.screen(other.position.x, other.position.y);
+				// An army standing on the clicked point takes the click and opens the troop panel.
+				if(view.army_at(london.x, london.y) >= 0) {
+					click(london);
+					require(view.selected_army >= 0 && view.frontend.selected_army == view.selected_army, "Clicking an army did not select it");
+				}
+				// Without armies the same click inspects the province; the remaining checks pick provinces, so the armies stay
+				// parked until every layout is verified.
+				if(!data.catalog.armies.empty()) parked_armies = std::exchange(data.catalog.armies, {});
 				click(london);
+				require(view.selected_army < 0, "A province click kept the army selected");
 				require(view.frontend.playing_country() == france && view.country == france && view.selected == other.capital,
 					"Inspecting foreign land changed the active campaign country");
 				view.draw();
@@ -3220,6 +3402,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			};
 			if(size) verify_layout({*size, 96});
 			else for(auto const& layout : layouts) verify_layout(layout);
+			if(!parked_armies.empty()) data.catalog.armies = std::move(parked_armies);
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			out << "layouts=" << catalog.interface_layouts.size() << " sprite_definitions=" << catalog.interface_sprites.size()

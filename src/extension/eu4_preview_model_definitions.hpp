@@ -176,6 +176,80 @@ void add_preview_city_sprawl(mercator::eu4::Scenario const& sdk, std::vector<std
 	catalog.sites.insert(catalog.sites.end(), sprawl.begin(), sprawl.end());
 }
 
+// Animation clips by type name (`animation = { name file }` in gfx/models .asset files), resolved beside their asset.
+inline std::unordered_map<std::string, std::filesystem::path> read_preview_animation_index(mercator::eu4::DataFiles const& files) {
+	std::unordered_map<std::string, std::filesystem::path> index;
+	for(auto const* folder : {"gfx/models/Units/animation", "gfx/models/Units", "gfx/models/ships", "gfx/models/Mapitems"}) {
+		for(auto const& relative : files.list(folder, ".asset")) {
+			const auto doc = mercator::eu4::script::parse(read_pdx_asset(files.resolve(relative)));
+			if(doc.nodes.empty()) continue;
+			for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
+				if(!doc.nodes[top].block || doc.nodes[top].key != "animation") continue;
+				const auto name = doc.scalar(top, "name"), file = doc.scalar(top, "file");
+				if(name.empty() || file.empty()) continue;
+				const auto path = files.resolve(std::filesystem::path(relative).parent_path() / std::filesystem::path(simple_fs::utf8_to_native(file)));
+				if(!path.empty()) index.emplace(std::string(name), path);
+			}
+		}
+	}
+	return index;
+}
+
+// An animated unit entity (westerngfx_INFANTRY_1): its mesh, its state clips (state -> the mesh binding's animation id ->
+// the animation type's .anim file) and the meshes attached at its locators (attach = { Right_hand_node = weapon }).
+template<class FindEntity, class FindBinding>
+unsigned resolve_preview_unit_model(mercator::eu4::DataFiles const& files, FindEntity find_entity, FindBinding find_binding,
+		std::unordered_map<std::string, std::filesystem::path> const& animations, std::string_view entity, preview_catalog& catalog) {
+	const auto [edoc, enode] = find_entity(entity);
+	if(!edoc) return UINT_MAX;
+	const auto mesh_name = edoc->scalar(enode, "pdxmesh");
+	const auto [bdoc, bnode] = find_binding(mesh_name);
+	if(!bdoc) return UINT_MAX;
+	const auto relative = std::filesystem::path(simple_fs::utf8_to_native(bdoc->scalar(bnode, "file"))).lexically_normal();
+	const auto path = files.resolve(relative);
+	if(path.empty() || relative.extension() != L".mesh") return UINT_MAX;
+	const auto scale_token = bdoc->scalar(bnode, "scale");
+	preview_model model{path, relative, scale_token.empty() ? 1.f : preview_asset_number(scale_token).value_or(1.f)};
+	// The binding's animation ids -> types.
+	std::unordered_map<std::string, std::string> types;
+	for(auto child = bdoc->nodes[bnode].first_child; child; child = bdoc->nodes[child].next_sibling)
+		if(bdoc->nodes[child].block && bdoc->nodes[child].key == "animation")
+			types.emplace(std::string(bdoc->scalar(child, "id")), std::string(bdoc->scalar(child, "type")));
+	for(auto child = edoc->nodes[enode].first_child; child; child = edoc->nodes[child].next_sibling) {
+		auto const& node = edoc->nodes[child];
+		if(node.block && node.key == "state") {
+			const auto state = edoc->scalar(child, "name"), id = edoc->scalar(child, "animation");
+			const auto type = types.find(std::string(id));
+			if(type == types.end()) continue;
+			const auto clip = animations.find(type->second);
+			if(clip != animations.end()) model.clips.emplace_back(std::string(state), clip->second);
+		}
+		if(node.block && node.key == "attach")
+			for(auto item = node.first_child; item; item = edoc->nodes[item].next_sibling) {
+				auto const& at = edoc->nodes[item];
+				if(at.block || at.key.empty() || at.value.empty()) continue;
+				std::string_view weapon = at.value;
+				if(weapon.size() >= 2 && weapon.front() == '"') weapon = weapon.substr(1, weapon.size() - 2);
+				const auto [wdoc, wnode] = find_entity(weapon);
+				if(!wdoc) continue;
+				const auto [wb, wbn] = find_binding(wdoc->scalar(wnode, "pdxmesh"));
+				if(!wb) continue;
+				const auto wrel = std::filesystem::path(simple_fs::utf8_to_native(wb->scalar(wbn, "file"))).lexically_normal();
+				const auto wpath = files.resolve(wrel);
+				// Only static meshes attach here; animated attachments (a cavalry rider) are left out.
+				bool animated = false;
+				for(auto c = wb->nodes[wbn].first_child; c; c = wb->nodes[c].next_sibling)
+					animated = animated || (wb->nodes[c].block && wb->nodes[c].key == "animation");
+				if(wpath.empty() || animated) continue;
+				const auto wscale = wb->scalar(wbn, "scale");
+				model.attachments.push_back({std::string(at.key), wpath, wscale.empty() ? 1.f : preview_asset_number(wscale).value_or(1.f)});
+			}
+	}
+	if(model.clips.empty()) return UINT_MAX;
+	catalog.models.push_back(std::move(model));
+	return unsigned(catalog.models.size() - 1);
+}
+
 inline constexpr float preview_flag_enlargement = 1.25f;
 
 inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercator::eu4::Scenario const& sdk,
@@ -196,6 +270,7 @@ inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercat
 	struct rotations { float city = 0.f, port = 0.f; };
 	std::vector<rotations> angles(sdk.owner.size());
 	std::vector<preview_province_text> texts(sdk.owner.size());
+	std::vector<glm::vec2> unit_positions(sdk.owner.size(), glm::vec2(-1.f)); // positions.txt unit slot, map texels from the top
 	const auto numbers = [&](uint32_t list) {
 		std::vector<float> values;
 		for(uint32_t item = positions.nodes[list].first_child; item; item = positions.nodes[item].next_sibling) {
@@ -216,6 +291,8 @@ inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercat
 			const auto& field = positions.nodes[child].key;
 			const auto values = field == "position" || field == "rotation" || field == "height" ? numbers(child) : std::vector<float>{};
 			auto& text = texts[original];
+			if(field == "position" && values.size() >= 4 && std::isfinite(values[2]) && std::isfinite(values[3]))
+				unit_positions[original] = {values[2], map_height - values[3]};
 			if(field == "position" && values.size() >= 6 && std::isfinite(values[4]) && std::isfinite(values[5])) {
 				text.position = {values[4], map_height - values[5]};
 				text.authored = map_height > 0.f;
@@ -242,6 +319,11 @@ inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercat
 		}
 	}
 
+	// Where each province's army stands (positions.txt's second slot), normalized like site positions.
+	catalog.army_positions.assign(compact_to_source.size(), glm::vec2(-1.f));
+	for(size_t id = 1; id < compact_to_source.size(); ++id)
+		if(compact_to_source[id] < unit_positions.size() && unit_positions[compact_to_source[id]].x >= 0.f && map_height > 0.f)
+			catalog.army_positions[id] = unit_positions[compact_to_source[id]] / glm::vec2(float(sdk.map.width), map_height);
 	catalog.province_texts.assign(compact_to_source.size(), {});
 	for(size_t id = 1; id < compact_to_source.size(); ++id)
 		if(compact_to_source[id] < texts.size()) catalog.province_texts[id] = texts[compact_to_source[id]];
@@ -267,7 +349,42 @@ inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercat
 		const auto rot = angles[site.original_id];
 		site.rotation = site.type == preview_site_type::port ? rot.port : rot.city;
 	}
+	// Unit colours (common/country_colors: color1-3 per tag), for PdxMeshColor units.
+	for(auto const& relative : files.list("common/country_colors", ".txt")) {
+		const auto doc = mercator::eu4::script::parse(read_pdx_asset(files.resolve(relative)));
+		if(doc.nodes.empty()) continue;
+		std::unordered_map<std::string_view, uint32_t> blocks;
+		for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling)
+			if(doc.nodes[top].block) blocks.insert_or_assign(doc.nodes[top].key, top);
+		for(auto& country : catalog.countries) {
+			const auto found = blocks.find(country.tag);
+			if(found == blocks.end()) continue;
+			for(uint32_t child = doc.nodes[found->second].first_child; child; child = doc.nodes[child].next_sibling) {
+				auto const& node = doc.nodes[child];
+				const int slot = node.key == "color1" ? 0 : node.key == "color2" ? 1 : node.key == "color3" ? 2 : -1;
+				if(slot < 0 || !node.block) continue;
+				std::array<float, 3> rgb{};
+				unsigned n = 0;
+				for(auto item = node.first_child; item && n < 3; item = doc.nodes[item].next_sibling, ++n)
+					rgb[n] = float(preview_asset_number(doc.nodes[item].value).value_or(255.f)) / 255.f;
+				if(n == 3) country.unit_colors[size_t(slot)] = {rgb[0], rgb[1], rgb[2]};
+			}
+		}
+	}
 	add_preview_city_sprawl(sdk, cultures, model_for, catalog);
+	// Each country's army model: its graphical culture's first infantry entity (EU4 raises the level with technology).
+	{
+		const auto animations = read_preview_animation_index(files);
+		std::unordered_map<std::string, unsigned> by_culture;
+		catalog.country_army_model.assign(catalog.countries.size(), UINT_MAX);
+		for(size_t id = 1; id < catalog.countries.size() && id < cultures.size(); ++id) {
+			if(!catalog.countries[id].owned || cultures[id].empty()) continue;
+			auto [it, fresh] = by_culture.try_emplace(cultures[id], UINT_MAX);
+			if(fresh) it->second = resolve_preview_unit_model(files, std::cref(entities), std::cref(bindings), animations,
+				cultures[id] + "_INFANTRY_1", catalog);
+			catalog.country_army_model[id] = it->second;
+		}
+	}
 	// EU4 stands its animated `flag` map item (gfx/models/Mapitems/flag.mesh) at each owned province's city; the
 	// cloth's second UV set samples the owner's flag (pdxmesh.shader PdxMeshTextureAtlas).
 	if(const auto flag = model_for("flag"); flag != UINT_MAX) {

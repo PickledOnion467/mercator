@@ -443,6 +443,7 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "ledger_header"
+				mercator_when = "!collapsed:ledger_military_switch"
 				position = { x = 162 y = 122 }
 				size = { x = 800 y = 36 }
 				font = "vic_29s"
@@ -452,6 +453,7 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "ledger_subheader"
+				mercator_when = "!collapsed:ledger_military_switch"
 				position = { x = 162 y = 158 }
 				size = { x = 800 y = 22 }
 				font = "vic_18"
@@ -462,6 +464,7 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "ledger_column_rank"
+				mercator_when = "!collapsed:ledger_military_switch"
 				position = { x = 66 y = 203 }
 				size = { x = 30 y = 22 }
 				font = "vic_18"
@@ -471,6 +474,7 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "ledger_column_country"
+				mercator_when = "!collapsed:ledger_military_switch"
 				position = { x = 134 y = 203 }
 				size = { x = 196 y = 22 }
 				font = "vic_18"
@@ -479,6 +483,7 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "ledger_column_ruler"
+				mercator_when = "!collapsed:ledger_military_switch"
 				position = { x = 336 y = 203 }
 				size = { x = 186 y = 22 }
 				font = "vic_18"
@@ -487,6 +492,7 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "ledger_column_adm"
+				mercator_when = "!collapsed:ledger_military_switch"
 				position = { x = 522 y = 203 }
 				size = { x = 50 y = 22 }
 				font = "vic_18"
@@ -496,6 +502,7 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "ledger_column_dip"
+				mercator_when = "!collapsed:ledger_military_switch"
 				position = { x = 572 y = 203 }
 				size = { x = 50 y = 22 }
 				font = "vic_18"
@@ -505,6 +512,7 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "ledger_column_mil"
+				mercator_when = "!collapsed:ledger_military_switch"
 				position = { x = 622 y = 203 }
 				size = { x = 50 y = 22 }
 				font = "vic_18"
@@ -514,6 +522,7 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "ledger_column_government"
+				mercator_when = "!collapsed:ledger_military_switch"
 				position = { x = 678 y = 203 }
 				size = { x = 190 y = 22 }
 				font = "vic_18"
@@ -522,6 +531,7 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "ledger_column_development"
+				mercator_when = "!collapsed:ledger_military_switch"
 				position = { x = 868 y = 203 }
 				size = { x = 96 y = 22 }
 				font = "vic_18"
@@ -531,6 +541,7 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "ledger_column_provinces"
+				mercator_when = "!collapsed:ledger_military_switch"
 				position = { x = 958 y = 203 }
 				size = { x = 60 y = 22 }
 				font = "vic_18"
@@ -540,6 +551,7 @@ guiTypes = {
 			}
 			listBoxType = {
 				name = "ledger_nations"
+				mercator_when = "!collapsed:ledger_military_switch"
 				position = { x = 66 y = 234 }
 				size = { x = 972 y = 444 }
 				mercator_repeat = "nations"
@@ -643,6 +655,211 @@ guiTypes = {
 					}
 				}
 			}
+			# The military ledger: every nation's starting forces, manpower, force limit and land quality.
+			guiButtonType = {
+				name = "ledger_military_button"
+				position = { x = 900 y = 160 }
+				quadTextureSprite = "GFX_standard_button_105"
+				buttonText = "Military"
+				buttonFont = "vic_18"
+				mercator_action = "toggle"
+				mercator_argument = "ledger_military_switch"
+				mercator_tooltip = "Switch between the nations overview and the military ledger."
+			}
+			iconType = {
+				name = "ledger_military_switch"
+				position = { x = 0 y = 0 }
+				size = { x = 1 y = 1 }
+			}
+			containerWindowType = {
+				name = "ledger_military"
+				position = { x = 0 y = 0 }
+				size = { x = 1100 y = 700 }
+				mercator_when = "collapsed:ledger_military_switch"
+				instantTextBoxType = {
+					name = "ledger_military_header"
+					position = { x = 162 y = 122 }
+					size = { x = 800 y = 36 }
+					font = "vic_29s"
+					format = "center"
+					text = "Military"
+					mercator_shadow = "yes"
+				}
+				instantTextBoxType = {
+					name = "ledger_military_subheader"
+					position = { x = 162 y = 158 }
+					size = { x = 800 y = 22 }
+					font = "vic_18"
+					format = "center"
+					text = "Starting forces, manpower and land quality, by development"
+					mercator_color = "150 140 120"
+				}
+				instantTextBoxType = {
+					name = "ledger_military_column_0"
+					position = { x = 134 y = 203 }
+					size = { x = 196 y = 22 }
+					font = "vic_18"
+					text = "Country"
+					mercator_color = "237 207 146"
+				}
+				instantTextBoxType = {
+					name = "ledger_military_column_1"
+					position = { x = 340 y = 203 }
+					size = { x = 100 y = 22 }
+					font = "vic_18"
+					format = "center"
+					text = "Regiments"
+					mercator_color = "237 207 146"
+				}
+				instantTextBoxType = {
+					name = "ledger_military_column_2"
+					position = { x = 440 y = 203 }
+					size = { x = 80 y = 22 }
+					font = "vic_18"
+					format = "center"
+					text = "Ships"
+					mercator_color = "237 207 146"
+				}
+				instantTextBoxType = {
+					name = "ledger_military_column_3"
+					position = { x = 520 y = 203 }
+					size = { x = 130 y = 22 }
+					font = "vic_18"
+					format = "center"
+					text = "Max manpower"
+					mercator_color = "237 207 146"
+				}
+				instantTextBoxType = {
+					name = "ledger_military_column_4"
+					position = { x = 650 y = 203 }
+					size = { x = 100 y = 22 }
+					font = "vic_18"
+					format = "center"
+					text = "Land limit"
+					mercator_color = "237 207 146"
+				}
+				instantTextBoxType = {
+					name = "ledger_military_column_5"
+					position = { x = 750 y = 203 }
+					size = { x = 90 y = 22 }
+					font = "vic_18"
+					format = "center"
+					text = "Morale"
+					mercator_color = "237 207 146"
+				}
+				instantTextBoxType = {
+					name = "ledger_military_column_6"
+					position = { x = 840 y = 203 }
+					size = { x = 100 y = 22 }
+					font = "vic_18"
+					format = "center"
+					text = "Discipline"
+					mercator_color = "237 207 146"
+				}
+				instantTextBoxType = {
+					name = "ledger_military_column_7"
+					position = { x = 940 y = 203 }
+					size = { x = 90 y = 22 }
+					font = "vic_18"
+					format = "center"
+					text = "Tactics"
+					mercator_color = "237 207 146"
+				}
+				listBoxType = {
+					name = "ledger_military_nations"
+					position = { x = 66 y = 234 }
+					size = { x = 972 y = 444 }
+					mercator_repeat = "nations"
+					clipping = "yes"
+					containerWindowType = {
+						name = "ledger_military_row"
+						position = { x = 0 y = 0 }
+						size = { x = 960 y = 32 }
+						iconType = {
+							name = "ledger_military_row_bg"
+							size = { x = 960 y = 32 }
+							spriteType = "GFX_ledger_item_bg"
+						}
+						iconType = {
+							name = "ledger_military_row_shield"
+							position = { x = 38 y = 1 }
+							size = { x = 26 y = 30 }
+							mercator_country_binding = "row_tag"
+							mercator_style = "shield"
+						}
+						instantTextBoxType = {
+							name = "ledger_military_row_name"
+							position = { x = 68 y = 7 }
+							size = { x = 196 y = 20 }
+							font = "vic_18"
+							mercator_binding = "row_name"
+						}
+						instantTextBoxType = {
+							name = "ledger_military_row_regiments"
+							position = { x = 274 y = 7 }
+							size = { x = 100 y = 20 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_regiments"
+							mercator_color = "142 201 96"
+						}
+						instantTextBoxType = {
+							name = "ledger_military_row_ships"
+							position = { x = 374 y = 7 }
+							size = { x = 80 y = 20 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_ships"
+							mercator_color = "142 201 96"
+						}
+						instantTextBoxType = {
+							name = "ledger_military_row_max_manpower"
+							position = { x = 454 y = 7 }
+							size = { x = 130 y = 20 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_max_manpower"
+							mercator_color = "142 201 96"
+						}
+						instantTextBoxType = {
+							name = "ledger_military_row_land_limit"
+							position = { x = 584 y = 7 }
+							size = { x = 100 y = 20 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_land_limit"
+							mercator_color = "142 201 96"
+						}
+						instantTextBoxType = {
+							name = "ledger_military_row_morale"
+							position = { x = 684 y = 7 }
+							size = { x = 90 y = 20 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_morale"
+							mercator_color = "142 201 96"
+						}
+						instantTextBoxType = {
+							name = "ledger_military_row_discipline"
+							position = { x = 774 y = 7 }
+							size = { x = 100 y = 20 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_discipline"
+							mercator_color = "142 201 96"
+						}
+						instantTextBoxType = {
+							name = "ledger_military_row_tactics"
+							position = { x = 874 y = 7 }
+							size = { x = 90 y = 20 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_tactics"
+							mercator_color = "142 201 96"
+						}
+					}
+				}
+			}
 			guiButtonType = {
 				name = "ledger_index"
 				position = { x = 115 y = 681 }
@@ -660,8 +877,9 @@ guiTypes = {
 				name = "ledger_bookmark_military"
 				position = { x = 241 y = 681 }
 				quadTextureSprite = "GFX_ledger_bookmark_button_military"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Military: not simulated yet."
+				mercator_action = "toggle"
+				mercator_argument = "ledger_military_switch"
+				mercator_tooltip = "Military: every nation's starting forces, manpower and land quality."
 			}
 			guiButtonType = {
 				name = "ledger_bookmark_economy"
@@ -8288,6 +8506,186 @@ guiTypes = {
 							text = "Privileges are chosen in play; none at the start date."
 							mercator_color = "150 140 120"
 						}
+					}
+				}
+			}
+		}
+		# The troop panel: the selected army (EU4 unitpanel art), its state, strength, morale and quality, and its
+		# regiments. Left click an army's figure on the map to select it; right click a province to march there.
+		containerWindowType = {
+			name = "army_panel"
+			position = { x = 0 y = -330 }
+			size = { x = 520 y = 330 }
+			orientation = "LOWER_LEFT"
+			mercator_style = "floating"
+			mercator_when = "army_selected"
+			iconType = {
+				name = "army_panel_list_bg"
+				position = { x = 0 y = 0 }
+				size = { x = 515 y = 330 }
+				mercator_fill = "20 24 30 230"
+			}
+			iconType = {
+				name = "army_panel_bg"
+				position = { x = 0 y = 0 }
+				spriteType = "GFX_unitpanel_bg"
+			}
+			iconType = {
+				name = "army_panel_shield"
+				position = { x = 14 y = 10 }
+				size = { x = 34 y = 40 }
+				mercator_country_binding = "army_owner_tag"
+				mercator_style = "shield"
+			}
+			instantTextBoxType = {
+				name = "army_panel_name"
+				position = { x = 56 y = 8 }
+				size = { x = 300 y = 26 }
+				font = "vic_22"
+				mercator_binding = "army_name"
+				mercator_tooltip = "{army_name} of {army_owner}"
+			}
+			instantTextBoxType = {
+				name = "army_panel_status"
+				position = { x = 56 y = 34 }
+				size = { x = 440 y = 20 }
+				font = "vic_18"
+				mercator_binding = "army_status"
+				mercator_color = "237 207 146"
+			}
+			iconType = {
+				name = "army_panel_infantry_icon"
+				position = { x = 20 y = 60 }
+				spriteType = "GFX_unit_types_strip_nontransp"
+				frame = 1
+				mercator_tooltip = "Infantry regiments"
+			}
+			instantTextBoxType = {
+				name = "army_panel_infantry"
+				position = { x = 50 y = 66 }
+				size = { x = 40 y = 20 }
+				font = "vic_18"
+				mercator_binding = "army_infantry"
+			}
+			iconType = {
+				name = "army_panel_cavalry_icon"
+				position = { x = 100 y = 60 }
+				spriteType = "GFX_unit_types_strip_nontransp"
+				frame = 2
+				mercator_tooltip = "Cavalry regiments"
+			}
+			instantTextBoxType = {
+				name = "army_panel_cavalry"
+				position = { x = 146 y = 66 }
+				size = { x = 40 y = 20 }
+				font = "vic_18"
+				mercator_binding = "army_cavalry"
+			}
+			iconType = {
+				name = "army_panel_artillery_icon"
+				position = { x = 180 y = 60 }
+				spriteType = "GFX_unit_types_strip_nontransp"
+				frame = 3
+				mercator_tooltip = "Artillery regiments"
+			}
+			instantTextBoxType = {
+				name = "army_panel_artillery"
+				position = { x = 222 y = 66 }
+				size = { x = 40 y = 20 }
+				font = "vic_18"
+				mercator_binding = "army_artillery"
+			}
+			instantTextBoxType = {
+				name = "army_panel_men"
+				position = { x = 262 y = 60 }
+				size = { x = 240 y = 20 }
+				font = "vic_18"
+				mercator_binding = "army_men"
+				mercator_tooltip = "Men: current strength of every regiment (1,000 at full strength)."
+			}
+			instantTextBoxType = {
+				name = "army_panel_morale"
+				position = { x = 262 y = 78 }
+				size = { x = 240 y = 20 }
+				font = "vic_18"
+				mercator_binding = "army_morale"
+				mercator_color = "142 201 96"
+				mercator_tooltip = "Morale: average current over the owner's maximum land morale."
+			}
+			instantTextBoxType = {
+				name = "army_panel_quality"
+				position = { x = 20 y = 104 }
+				size = { x = 480 y = 20 }
+				font = "vic_18"
+				mercator_binding = "army_quality"
+				mercator_color = "150 140 120"
+				mercator_tooltip = "Discipline multiplies damage dealt; military tactics divides damage taken; combat width caps the front line."
+			}
+			instantTextBoxType = {
+				name = "army_panel_column_unit"
+				position = { x = 20 y = 130 }
+				size = { x = 240 y = 20 }
+				font = "vic_18"
+				text = "Regiment"
+				mercator_color = "237 207 146"
+			}
+			instantTextBoxType = {
+				name = "army_panel_column_strength"
+				position = { x = 280 y = 130 }
+				size = { x = 100 y = 20 }
+				font = "vic_18"
+				format = "right"
+				text = "Men"
+				mercator_color = "237 207 146"
+			}
+			instantTextBoxType = {
+				name = "army_panel_column_morale"
+				position = { x = 390 y = 130 }
+				size = { x = 100 y = 20 }
+				font = "vic_18"
+				format = "right"
+				text = "Morale"
+				mercator_color = "237 207 146"
+			}
+			listBoxType = {
+				name = "army_panel_regiments"
+				position = { x = 14 y = 152 }
+				size = { x = 490 y = 168 }
+				mercator_repeat = "regiments"
+				clipping = "yes"
+				containerWindowType = {
+					name = "army_panel_regiment"
+					position = { x = 0 y = 0 }
+					size = { x = 480 y = 20 }
+					iconType = {
+						name = "army_panel_regiment_bg"
+						size = { x = 480 y = 20 }
+						spriteType = "GFX_ledger_item_bg"
+					}
+					instantTextBoxType = {
+						name = "army_panel_regiment_name"
+						position = { x = 6 y = 1 }
+						size = { x = 250 y = 20 }
+						font = "vic_18"
+						mercator_binding = "row_name"
+					}
+					instantTextBoxType = {
+						name = "army_panel_regiment_men"
+						position = { x = 266 y = 1 }
+						size = { x = 100 y = 20 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "row_men"
+						mercator_color = "142 201 96"
+					}
+					instantTextBoxType = {
+						name = "army_panel_regiment_morale"
+						position = { x = 376 y = 1 }
+						size = { x = 100 y = 20 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "row_morale"
+						mercator_color = "142 201 96"
 					}
 				}
 			}
