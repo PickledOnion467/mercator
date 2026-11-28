@@ -3137,6 +3137,62 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					follow(catalog.armies[size_t(besieger)]);
 					snap("-ai", 2100);
 				}
+				// An assault: the nearest enemy-held fort, besieged by the owner's strongest army with a breach opened, then
+				// assaulted until it falls (or 120 days pass).
+				{
+					uint16_t fort = 0;
+					size_t nearest = SIZE_MAX;
+					int stormer = -1;
+					double strongest = 0;
+					for(size_t i = 0; i < catalog.armies.size(); ++i) {
+						auto const& a = catalog.armies[i];
+						if(a.owner != owner || a.navy || a.units.empty()) continue;
+						double men = 0;
+						for(auto const& u : a.units) men += u.strength * 1000.0;
+						if(men > strongest) { strongest = men; stormer = int(i); }
+					}
+					if(stormer < 0) throw std::runtime_error("No army for the assault study");
+					for(size_t p = 1; p < catalog.controllers.size() && p < catalog.fort_levels.size(); ++p) {
+						if(catalog.controllers[p] != enemy || !catalog.fort_levels[p]) continue;
+						const auto path = preview_find_path(catalog, catalog.armies[size_t(stormer)].location, uint16_t(p), false, map_size);
+						if(!path.empty() && path.size() < nearest) { nearest = path.size(); fort = uint16_t(p); }
+					}
+					if(!fort) throw std::runtime_error("No enemy fort for the assault study");
+					auto& stormers = data.catalog.armies[size_t(stormer)];
+					stormers.location = fort;
+					stormers.path.clear();
+					stormers.state = preview_army::activity::idle;
+					for(auto& u : stormers.units) { u.strength = 1.f; u.morale = float(catalog.countries[owner].military.land_morale); }
+					// Other armies leave the province so the siege is the stormers' alone.
+					for(auto& a : data.catalog.armies) if(&a != &stormers && a.location == fort && !a.navy) a.units.clear();
+					preview_advance_sieges(data.catalog, view.military_dice);
+					auto siege = std::ranges::find(data.catalog.sieges, fort, &preview_catalog::siege::province);
+					if(siege == data.catalog.sieges.end()) throw std::runtime_error("The assault study's siege did not start");
+					siege->breaches = 1;
+					siege->assaulting = true;
+					double men_before = 0;
+					for(auto const& u : stormers.units) men_before += u.strength * 1000.0;
+					const double garrison = siege->garrison;
+					int assault_days = 0;
+					bool taken = false;
+					view.selected_army = stormer;
+					view.frontend.selected_army = stormer;
+					view.selected_armies = {stormer};
+					follow(stormers);
+					snap("-assault", 2300);
+					while(assault_days < 120 && !taken) {
+						for(const auto [province, controller] : preview_advance_sieges(data.catalog, view.military_dice)) {
+							view.set_province_ownership(province, catalog.owners[province], controller);
+							taken = taken || province == fort;
+						}
+						++assault_days;
+					}
+					double men_after = 0;
+					for(auto const& u : catalog.armies[size_t(stormer)].units) men_after += u.strength * 1000.0;
+					study_report << "assault_province=" << catalog.province_profiles[fort].original_id << " fort_level=" << int(catalog.fort_levels[fort]) <<
+						" garrison=" << garrison << " days=" << assault_days << " taken=" << taken << " attacker_losses=" << (men_before - men_after) << std::endl;
+					if(!taken) throw std::runtime_error("The assault did not take the fort");
+				}
 				study_report << "siege_province=" << catalog.province_profiles[objective].original_id << " fort_level=" <<
 					int(objective < catalog.fort_levels.size() ? catalog.fort_levels[objective] : 0) << " taken_after_days=" << taken_day <<
 					" controller=" << catalog.countries[catalog.controllers[objective]].tag << std::endl;

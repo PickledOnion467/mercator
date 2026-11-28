@@ -443,7 +443,10 @@ void main() {
 			if(!point) continue;
 			auto& model = ensure(index);
 			if(!model.valid) continue;
-			const auto scale = catalog.models[index].scale * scale_factor;
+			// Measured against the live game (3440x1440, the Armée royale at Paris): EU4's soldier stands about 3.9 times the
+			// height of the province name's letters, Mercator's was 3.3 at the bindings' 0.5 scale, while the selection rings
+			// agreed within 6%. Units are drawn 1.2 times larger to match; the cause is not in the installed files.
+			const auto scale = catalog.models[index].scale * scale_factor * (army.navy ? 1.f : 1.2f);
 			const model_instance instance{{point->x, point->y, scale, yaw}, point->z, {float(army.owner), 0.f, 0.f, 0.f}};
 			// The selection ring lies on the ground under the selected army or fleet.
 			if(std::ranges::find(scene.selected_armies, int(a)) != scene.selected_armies.end())

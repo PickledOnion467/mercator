@@ -129,8 +129,11 @@ inline preview_hit preview_regiment_hit(preview_unit_type const& attacker, previ
 	// 20.0% (1577 save: 38% and 21%), over about 20 days; without it the winner lost 33%.
 	const double share = attacker_country.military.land_morale > 0 ?
 		std::clamp(double(from.morale) / attacker_country.military.land_morale, 0.0, 1.0) : 1.0;
-	hit.men *= share;
-	hit.morale *= share;
+	// Both kinds of damage x 1.5: a tuning factor, not from the installed files. It brings the calibration battle to about
+	// 13 days, within EU4's usual one to two weeks (the saves record no durations), with the loser losing 40% and the winner
+	// 18% (1577 save: 38% and 21%).
+	hit.men *= share * 1.5;
+	hit.morale *= share * 1.5;
 	return hit;
 }
 

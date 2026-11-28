@@ -220,6 +220,12 @@ The study's siege run: a second French army marched into Maine and took it on da
 
 **Winners' losses:** both kinds of damage now scale with the attacker's current share of its maximum morale, so a breaking side hurts its opponent less. In the 15-against-15 calibration battle, the loser loses 37.7% and the winner 20.0% (1577 save: 38% and 21%). Naval: loser 33% (36%), winner 8% (0%). Battles last longer: about 20 days in the calibration battle and 40 in the study's uneven one, against EU4's usual week or two.
 
+**Battle length:** both kinds of damage are multiplied by 1.5, a tuning factor rather than a value from the files. The even calibration battle now lasts about 13 days, within EU4's usual one to two weeks; the saves record no durations. Losses stay close to the save: the loser loses 40% and the winner 18% (save 38% and 21%). The study's uneven battle at Bordeaux took 23 days.
+
+**Assault, tested:** the study besieges the nearest English fort with France's strongest army, opens a breach and assaults. A level-1 fort with 1,000 defenders fell in 5 days, and the attackers lost 1,470 men. The troop card shows the assault button.
+
+**Soldier size:** units are drawn 1.2 times larger. Measured against province-name letters, EU4's soldier at Paris is 3.9 letters tall and Mercator's was 3.3, while the selection rings agreed within 6%. Now soldier to ring is 1.33 here against 1.3 in EU4.
+
 **Open:**
 - Battles run long (about 20 days when even).
 - Recruiting charges no ducats, and there is no shipbuilding.
