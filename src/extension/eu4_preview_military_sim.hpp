@@ -566,9 +566,28 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 		for(auto const& unit : army.units) total += unit.strength * 1000.0;
 		return total;
 	};
+	// Recruiting: a country at war below its land force limit raises a regiment a month in its capital while it has the
+	// manpower and ducats (EU4's AI weighs far more).
+	for(size_t id = 1; id < catalog.countries.size(); ++id) {
+		auto const& country = catalog.countries[id];
+		if(id == player || !country.owned || !country.economy.known || !country.capital) continue;
+		bool at_war = false;
+		for(auto const& war : catalog.wars)
+			at_war = at_war || std::ranges::find(war.attackers, unsigned(id)) != war.attackers.end() ||
+				std::ranges::find(war.defenders, unsigned(id)) != war.defenders.end();
+		if(!at_war) continue;
+		size_t regiments = 0;
+		for(auto const& army : catalog.armies) if(army.owner == id && !army.navy) regiments += army.units.size();
+		for(auto const& r : catalog.recruitments) regiments += r.owner == id && catalog.unit_types[r.type].land();
+		if(double(regiments) < std::floor(country.economy.land_force_limit))
+			(void)preview_recruit(catalog, country.capital, unsigned(id), 0);
+	}
 	for(size_t i = 0; i < catalog.armies.size(); ++i) {
 		auto& army = catalog.armies[i];
 		if(army.navy || army.units.empty() || army.owner == player || army.state != preview_army::activity::idle) continue;
+		// A worn army (under half strength) waits in its own land to reinforce.
+		if(men(army) < 500.0 * army.units.size() && army.location < catalog.controllers.size() && catalog.controllers[army.location] == army.owner)
+			continue;
 		if(std::ranges::any_of(catalog.sieges, [&](auto const& s) { return s.province == army.location && s.besieger == army.owner; })) continue;
 		bool at_war = false;
 		for(auto const& war : catalog.wars)
@@ -592,9 +611,18 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 		for(auto const& other : catalog.armies)
 			if(!other.navy && !other.units.empty() && other.location < steps.size() && steps[other.location] < best &&
 					preview_at_war(catalog, army.owner, other.owner) && men(other) < strength) { best = steps[other.location]; target = other.location; }
+		// Siege targets next to a stronger enemy army are skipped.
+		const auto threatened = [&](uint16_t p) {
+			for(auto const& other : catalog.armies) {
+				if(other.navy || other.units.empty() || !preview_at_war(catalog, army.owner, other.owner) || men(other) <= strength) continue;
+				if(other.location == p || std::ranges::find(catalog.neighbors[p], other.location) != catalog.neighbors[p].end()) return true;
+			}
+			return false;
+		};
 		if(!target)
 			for(size_t p = 1; p < catalog.controllers.size() && p < steps.size(); ++p)
-				if(steps[p] < best && steps[p] && catalog.controllers[p] && preview_at_war(catalog, army.owner, catalog.controllers[p])) {
+				if(steps[p] < best && steps[p] && catalog.controllers[p] && preview_at_war(catalog, army.owner, catalog.controllers[p]) &&
+						!threatened(uint16_t(p))) {
 					best = steps[p];
 					target = uint16_t(p);
 				}

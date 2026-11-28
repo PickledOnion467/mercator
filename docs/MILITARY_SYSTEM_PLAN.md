@@ -240,6 +240,8 @@ The study's siege run: a second French army marched into Maine and took it on da
 
 Caux is coastal, which the first fit missed: it was 18.4.
 
+**AI, extended:** each month, a country at war below its land force limit raises a regiment in its capital while it has the manpower and ducats. Armies under half strength wait in their own land to reinforce. Siege targets next to a stronger enemy army are skipped. It is still far simpler than EU4's AI: no alliances, war goals or naval planning.
+
 **Open:**
 - Battles run long (about 20 days when even).
 - Recruiting charges no ducats, and there is no shipbuilding.
