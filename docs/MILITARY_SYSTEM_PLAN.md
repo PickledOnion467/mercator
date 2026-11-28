@@ -158,7 +158,31 @@ The pool starts full. That is an approximation: EU4's 1444 pools, which depend o
 
 The study's siege run: a second French army marched into Maine and took it on day 76, march included.
 
+**Battle calibration (2026-11-28):** the 1577 save records 2,953 battles with sizes, losses and winners. In its 363 evenly matched land battles (both sides over 5,000 and within 1.5x, not stackwiped), the loser loses a median 38% of its men and the winner 21%. Morale damage now rolls the same die against the morale pips (offensive_morale against defensive_morale) and scales with the attacker's maximum morale over 540, without the fire or shock multiplier. In a 15-against-15 battle at technology 3 that gives about 14 days, with the loser losing 42% and the winner 33%. The study battle went from 34 days to 19. Winners still lose too much.
+
+**Generals:** the start-date generals lead the first land armies and the admirals the first fleets. The side whose best general has more fire (shock) pips adds the difference to its fire (shock) rolls.
+
+**Recruiting:** the province window's recruit button opens a chooser for infantry, cavalry and artillery. A regiment costs `*_REGIMENT_MANPOWER_COST` (1,000 men) and takes `*_TIME` (60, 90 or 120 days). The ducat cost (`*_COST`: 10, 25, 30) is shown but not charged, because there is no treasury yet. A finished regiment joins an idle army of its owner in the province, or forms a new one. The queue count is shown in the province window.
+
+**Naval battles:** fleets meeting enemy fleets fight. The engagement width is `NAVAL_BASE_ENGAGEMENT_WIDTH` (5), with heavy ships taking `HEAVY_SHIP_COMBAT_WIDTH` (3). Damaged losing ships are captured at `CAPTURED_SHIP_STRENGTH` and `CAPTURED_SHIP_MORALE`. The damage scale comes from the save's 38 evenly matched naval battles: the loser loses a median 33% of its ships (save 36%), the winner 17% (save 0%). It's an approximation, and the winner's losses are too high.
+
+**AI:** monthly, an idle army of a country at war (not the player's) attacks the nearest enemy army it outnumbers within 12 provinces, or else marches on the nearest enemy-held province to besiege it. In the study, England's AI took a French province within three months. This is a placeholder for EU4's AI.
+
+**Troop panel, rebuilt on EU4's own panel:**
+- The card is `unitpanel_card.gui`'s `unitpanel` at (x + 20, y + 191).
+- The regiment window is `unitpanel_main.gui`'s `single_unitpanel` at (x + 23, y + 261).
+- The selection bar is `multi_unitpanel`.
+- Both origins were measured against the live game's panel for the Armée royale at 3440x1440. Every element checked lands within 3 pixels.
+- EU4 picks textures by army professionalism; at 0 they are `GFX_unitpanel_bg_ap1`, `GFX_regiment_bg_ap1` and the rank icon `GFX_pa_rank_0`. The card's unit icons are drawn at `scale = 0.6`.
+- The morale bar uses EU4's 10x39 green texture, cropped by a new `mercator_progress` layout property.
+- Regiments are named after their home province ("Paris's 1st Regiment"). Mercator assigns homes from the owner's provinces in turn, most manpower first. That's an approximation: EU4's assignment is compiled in, and France's live list reads Paris, Reims, Chartres, Haut-Poitou.
+- Rebel suppression is 0.25 per regiment, up to 5 (`INF/CAV/ART_SUPPRESSION`, `MAX_REBEL_SUPPRESSION`); the live panel shows -3.50 for 14 regiments.
+- The map counters write strength as EU4 does ("14k").
+- Buttons for orders Mercator does not simulate are dimmed and explain themselves.
+
 **Open:**
-- **Battles last too long.** 34 days at about 95% losses, against EU4's usual week or two, with the loser breaking on morale well before that. EU4's casualty and morale damage formulas are not in the installed files. The 1.34 developer diary confirms only that the 1% daily morale loss uses the other side's average maximum morale.
-- Attrition from supply limits is not modelled; EU4's supply formula isn't in the files either.
-- No recruiting, naval combat, assaults, generals in battle or AI.
+- Battles still run long, and winners lose too much.
+- Attrition from supply limits, assaults and naval blockades are not modelled. EU4's supply formula isn't in the installed files.
+- Recruiting charges no ducats, and there is no shipbuilding.
+- No selection ring on the ground under the selected army.
+- The AI is a placeholder.

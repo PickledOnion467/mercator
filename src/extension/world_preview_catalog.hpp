@@ -131,6 +131,8 @@ struct preview_regiment {
 	uint16_t type = 0;      // index into preview_catalog::unit_types
 	float strength = 1.f;   // regiments: fraction of 1,000 men; ships: hull
 	float morale = 0.f;     // current morale
+	uint16_t home = 0;      // the province it was raised in (EU4 names regiments "<home>'s 1st Regiment")
+	uint8_t number = 0;     // its ordinal among that province's regiments (1 for "1st")
 };
 // An army or fleet: its owner, where it stands and where it is going (compact province ids).
 struct preview_army {
@@ -144,6 +146,8 @@ struct preview_army {
 	float travel_days = 0.f;        // days the current step takes
 	enum class activity : uint8_t { idle, moving, fighting, retreating } state = activity::idle;
 	unsigned battle = UINT_MAX;     // index into preview_catalog::battles while fighting
+	std::wstring general;           // its general (an admiral for a fleet), empty when none
+	std::array<int, 4> general_pips{}; // fire, shock, maneuver, siege
 };
 enum class preview_site_type : unsigned { city = 2, port, fort, sprawl, flag, crown };
 struct preview_site {
@@ -288,12 +292,15 @@ struct preview_catalog {
 	std::vector<war> wars;
 	// Battles in progress (eu4_preview_military_sim.hpp).
 	struct battle_side { std::vector<unsigned> armies; double start_strength = 0; double losses = 0; };
-	struct battle { uint16_t province = 0; battle_side attacker, defender; unsigned days = 0; bool over = false; std::wstring result; };
+	struct battle { uint16_t province = 0; battle_side attacker, defender; unsigned days = 0; bool over = false; bool naval = false; std::wstring result; };
 	std::vector<battle> battles;
 	// A siege: the besieging side's owner, days in the current phase, the accumulated status bonus and breaches, and the
 	// garrison (men).
 	struct siege { uint16_t province = 0; unsigned besieger = 0; unsigned days = 0, phases = 0; int bonus = 0, breaches = 0; double garrison = 0; };
 	std::vector<siege> sieges;
+	// A regiment being recruited: where, for whom, its unit type and the days left.
+	struct recruitment { uint16_t province = 0; unsigned owner = 0; uint16_t type = 0; unsigned days_left = 0; };
+	std::vector<recruitment> recruitments;
 	std::vector<uint8_t> fort_levels; // per compact province: 0 none, 1-4 fort_15th-fort_18th
 	std::vector<glm::vec2> army_positions; // per compact province: where its army stands (map/positions.txt), normalized
 	std::vector<unsigned> country_army_model; // per country: its infantry unit model (UINT_MAX when none)

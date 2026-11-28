@@ -90,7 +90,7 @@ inline void preview_order_move(preview_catalog& catalog, unsigned army_index, ui
 
 // One regiment's daily damage to its opponent, after EU4's structure: 15 + 5 x (die + attacker's offensive pip - the
 // defender's defensive pip for the phase), times the attacker's strength, its damage multiplier for the phase, and
-// discipline over the defender's military tactics. Morale damage scales with the attacker's maximum morale.
+// discipline over the defender's military tactics.
 struct preview_hit { double men = 0, morale = 0; };
 inline preview_hit preview_regiment_hit(preview_unit_type const& attacker, preview_regiment const& from, preview_country const& attacker_country,
 		preview_unit_type const& defender, preview_country const& defender_country, bool shock, int die) {
@@ -102,8 +102,108 @@ inline preview_hit preview_regiment_hit(preview_unit_type const& attacker, previ
 	const double tactics = std::max(.25, defender_country.military.military_tactics);
 	preview_hit hit;
 	hit.men = base * from.strength * multiplier * attacker_country.military.discipline / tactics;
-	hit.morale = base * from.strength * multiplier * attacker_country.military.land_morale / 540.0;
+	// Morale damage rolls the same die against the morale pips and scales with the attacker's maximum morale over 540,
+	// without the fire or shock multiplier. Calibrated against the 363 evenly matched land battles in the 1577 save: in
+	// a 15-against-15 battle at military technology 3 the loser loses a median 42% of its men (save 38%) and the winner
+	// 33% (save 21%), over about 14 days.
+	const double morale_base = std::max(0.0, 15.0 + 5.0 * (die + attacker.pips[1] - defender.pips[2]));
+	hit.morale = morale_base * from.strength * attacker_country.military.land_morale / 540.0;
 	return hit;
+}
+
+// A naval battle day. From the defines: NAVAL_BASE_ENGAGEMENT_WIDTH (5) ships' worth fire, heavy ships taking
+// HEAVY_SHIP_COMBAT_WIDTH (3) and the others 1; a die per side every DAYS_PER_PHASE; BATTLE_DAILY_MORALE_DAMAGE; damaged
+// losers' ships are captured at CAPTURED_SHIP_STRENGTH and CAPTURED_SHIP_MORALE (0.3). EU4's naval damage formula is
+// compiled in. Mercator's: each ship in the line hits a random enemy ship in its line for (15 + 5 x die) x cannons x
+// strength / (target hull x 300) of its hull, and the enemy fleet's morale for (15 + 5 x die) x cannons x strength / 800,
+// spread over its ships. Calibrated against the 38 evenly matched naval battles in the 1577 save: a 12-against-12
+// battle lasts about 10 days and the loser loses a median 33% of its ships (save 36%); the winner 17% (save 0%).
+inline void preview_naval_battle_day(preview_catalog& catalog, preview_catalog::battle& b, std::mt19937& dice,
+		preview_military_sim_rules const& rules, int attacker_die, int defender_die) {
+	const auto line_of = [&](preview_catalog::battle_side const& side) {
+		std::vector<std::pair<unsigned, unsigned>> ships;
+		for(const auto a : side.armies)
+			for(unsigned s = 0; s < catalog.armies[a].units.size(); ++s)
+				if(catalog.armies[a].units[s].strength > 0.f) ships.emplace_back(a, s);
+		const auto heavy = [&](auto const& ref) { return catalog.unit_types[catalog.armies[ref.first].units[ref.second].type].kind == "heavy_ship"; };
+		std::ranges::stable_partition(ships, heavy);
+		std::vector<std::pair<unsigned, unsigned>> line;
+		unsigned width = 0;
+		for(auto const& ref : ships) {
+			const unsigned w = heavy(ref) ? 3u : 1u;
+			if(width + w > 5 && !line.empty()) continue;
+			line.push_back(ref);
+			width += w;
+		}
+		return line;
+	};
+	auto attackers = line_of(b.attacker), defenders = line_of(b.defender);
+	if(attackers.empty() || defenders.empty()) { b.over = true; return; }
+	const auto fire = [&](auto const& from_line, auto const& to_line, preview_catalog::battle_side& target_side, int die) {
+		std::uniform_int_distribution<size_t> pick(0, to_line.size() - 1);
+		size_t fleet_ships = 0;
+		for(const auto a : target_side.armies) fleet_ships += catalog.armies[a].units.size();
+		for(auto const& ref : from_line) {
+			auto const& ship = catalog.armies[ref.first].units[ref.second];
+			const double cannons = catalog.unit_types[ship.type].base_cannons;
+			const double base = 15.0 + 5.0 * die;
+			auto const& target_ref = to_line[pick(dice)];
+			auto& target = catalog.armies[target_ref.first].units[target_ref.second];
+			const double hull = std::max(1.f, catalog.unit_types[target.type].hull_size);
+			target.strength = float(std::max(0.0, target.strength - base * cannons * ship.strength / (hull * 300.0)));
+			target_side.losses += 0; // ships are counted when the battle ends
+			const double morale = base * cannons * ship.strength / 800.0 / std::max<size_t>(1, fleet_ships);
+			for(const auto a : target_side.armies)
+				for(auto& unit : catalog.armies[a].units) unit.morale = float(std::max(0.0, unit.morale - morale));
+		}
+	};
+	fire(attackers, defenders, b.defender, attacker_die);
+	fire(defenders, attackers, b.attacker, defender_die);
+	for(auto const* side : {&b.attacker, &b.defender})
+		for(const auto a : side->armies) {
+			auto& fleet = catalog.armies[a];
+			const auto max_morale = catalog.countries[fleet.owner].military.naval_morale;
+			for(auto& unit : fleet.units) unit.morale = float(std::max(0.0, unit.morale - rules.daily_morale_damage * max_morale));
+		}
+	++b.days;
+	const auto beaten = [&](preview_catalog::battle_side const& side) {
+		double morale = 0, hull = 0;
+		size_t count = 0;
+		for(const auto a : side.armies)
+			for(auto const& unit : catalog.armies[a].units) { morale += unit.morale; hull += unit.strength; ++count; }
+		return !count || hull <= .01 || morale / count <= .01;
+	};
+	const bool attacker_lost = beaten(b.attacker), defender_lost = beaten(b.defender);
+	if(!attacker_lost && !defender_lost) return;
+	b.over = true;
+	auto& loser = attacker_lost ? b.attacker : b.defender;
+	auto& winner = attacker_lost ? b.defender : b.attacker;
+	b.result = std::wstring(attacker_lost ? L"Defender" : L"Attacker") + L" won";
+	// Damaged losing ships are captured by the winner's first fleet; sunk ships are gone.
+	auto& captor = catalog.armies[winner.armies.front()];
+	for(const auto a : winner.armies) {
+		auto& fleet = catalog.armies[a];
+		winner.losses += double(std::erase_if(fleet.units, [](auto const& u) { return u.strength <= 0.f; }));
+		fleet.state = preview_army::activity::idle;
+		fleet.battle = UINT_MAX;
+	}
+	for(const auto a : loser.armies) {
+		auto& fleet = catalog.armies[a];
+		for(auto const& unit : fleet.units)
+			if(unit.strength > 0.f && unit.strength < .3f) captor.units.push_back({unit.type, .3f, float(.3 * catalog.countries[captor.owner].military.naval_morale)});
+		loser.losses += double(std::erase_if(fleet.units, [](auto const& u) { return u.strength < .3f; }));
+		fleet.battle = UINT_MAX;
+		fleet.path.clear();
+		uint16_t refuge = 0;
+		for(const auto q : catalog.neighbors[fleet.location])
+			if(q < catalog.water_province.size() && catalog.water_province[q]) { refuge = q; break; }
+		if(refuge && !fleet.units.empty()) {
+			fleet.path.push_back(refuge);
+			fleet.progress = 0;
+			fleet.travel_days = 4.f;
+			fleet.state = preview_army::activity::retreating;
+		} else fleet.state = preview_army::activity::idle;
+	}
 }
 
 inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice, preview_military_sim_rules const& rules) {
@@ -132,6 +232,10 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 		const auto width_of = [&](preview_catalog::battle_side const& side) {
 			return side.armies.empty() ? 15u : unsigned(std::max(1.0, catalog.countries[catalog.armies[side.armies.front()].owner].military.combat_width));
 		};
+		if(b.naval) {
+			preview_naval_battle_day(catalog, b, dice, rules, attacker_die, defender_die);
+			continue;
+		}
 		auto attackers = front(b.attacker, width_of(b.attacker)), defenders = front(b.defender, width_of(b.defender));
 		if(attackers.empty() || defenders.empty()) { b.over = true; continue; }
 		const auto strike = [&](auto const& from_line, auto const& to_line, int die, double& losses) {
@@ -150,8 +254,15 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 				target.morale = float(std::max(0.0, target.morale - hit.morale * lengthening));
 			}
 		};
-		strike(attackers, defenders, attacker_die, b.defender.losses);
-		strike(defenders, attackers, defender_die, b.attacker.losses);
+		// Generals: the side whose best general has more fire (shock) pips adds the difference to its fire (shock) rolls.
+		const auto general = [&](preview_catalog::battle_side const& side) {
+			int best = 0;
+			for(const auto a : side.armies) best = std::max(best, catalog.armies[a].general_pips[shock ? 1 : 0]);
+			return best;
+		};
+		const int attacker_general = general(b.attacker), defender_general = general(b.defender);
+		strike(attackers, defenders, attacker_die + std::max(0, attacker_general - defender_general), b.defender.losses);
+		strike(defenders, attackers, defender_die + std::max(0, defender_general - attacker_general), b.attacker.losses);
 		// Everyone deployed loses BATTLE_DAILY_MORALE_DAMAGE of their maximum morale each day.
 		for(auto const* side : {&b.attacker, &b.defender})
 			for(const auto a : side->armies) {
@@ -279,6 +390,95 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 	return changed;
 }
 
+// Recruiting a regiment in an owned, controlled province: NMilitary.INF/CAV/ART_REGIMENT_MANPOWER_COST (1,000 men) from
+// the pool and INFANTRY/CAVALRY/ARTILLERY_TIME days (60, 90, 120). The ducat cost (INFANTRY/CAVALRY/ARTILLERY_COST:
+// 10, 25, 30 before modifiers) is shown but not charged: Mercator has no treasury yet. Returns why it was refused, or
+// an empty string.
+inline constexpr std::array<unsigned, 3> preview_recruit_days{60, 90, 120};
+inline constexpr std::array<double, 3> preview_recruit_ducats{10, 25, 30};
+inline std::wstring preview_recruit(preview_catalog& catalog, uint16_t province, unsigned owner, size_t kind) {
+	if(kind > 2 || !owner || owner >= catalog.countries.size()) return L"Nothing to recruit";
+	if(province >= catalog.owners.size() || catalog.owners[province] != owner) return L"Regiments are recruited in your own provinces";
+	if(province < catalog.controllers.size() && catalog.controllers[province] && catalog.controllers[province] != owner)
+		return L"The province is occupied";
+	auto& country = catalog.countries[owner];
+	const auto type = std::ranges::find(catalog.unit_types, country.unit_keys[kind], &preview_unit_type::key);
+	if(type == catalog.unit_types.end()) return L"No unit of that kind is available";
+	if(country.military.manpower < 1000) return L"Not enough manpower (1,000 needed)";
+	country.military.manpower -= 1000;
+	catalog.recruitments.push_back({province, owner, uint16_t(type - catalog.unit_types.begin()), preview_recruit_days[kind]});
+	return {};
+}
+// Finished regiments join an idle army of their owner in the province, or form a new one.
+inline void preview_advance_recruitment(preview_catalog& catalog) {
+	for(auto& r : catalog.recruitments) if(r.days_left) --r.days_left;
+	for(auto const& r : catalog.recruitments) {
+		if(r.days_left) continue;
+		auto const& country = catalog.countries[r.owner];
+		unsigned number = 1;
+		for(auto const& army : catalog.armies)
+			for(auto const& unit : army.units) number += !army.navy && unit.home == r.province;
+		preview_regiment regiment{r.type, 1.f, float(country.military.land_morale), r.province, uint8_t(std::min(255u, number))};
+		auto joined = std::ranges::find_if(catalog.armies, [&](auto const& a) {
+			return a.owner == r.owner && !a.navy && a.location == r.province && !a.units.empty() && a.state == preview_army::activity::idle;
+		});
+		if(joined != catalog.armies.end()) { joined->units.push_back(regiment); continue; }
+		preview_army army;
+		army.owner = r.owner;
+		army.location = r.province;
+		const auto existing = size_t(std::ranges::count_if(catalog.armies, [&](auto const& a) { return a.owner == r.owner && !a.navy; }));
+		army.name = existing < country.army_names.size() ? country.army_names[existing] : L"Army " + std::to_wstring(existing + 1);
+		army.units.push_back(regiment);
+		catalog.armies.push_back(std::move(army));
+	}
+	std::erase_if(catalog.recruitments, [](auto const& r) { return !r.days_left; });
+}
+
+// Basic AI, monthly: an idle army of a country at war (not the player's) attacks the nearest enemy army it outnumbers
+// within `reach` provinces, otherwise marches on the nearest province an enemy controls, so wars progress. Armies already
+// besieging stay. EU4's AI weighs much more (forts, allies, supply, war goals); this is a placeholder for it.
+inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::vec2 map_size, size_t reach = 12) {
+	const auto men = [&](preview_army const& army) {
+		double total = 0;
+		for(auto const& unit : army.units) total += unit.strength * 1000.0;
+		return total;
+	};
+	for(size_t i = 0; i < catalog.armies.size(); ++i) {
+		auto& army = catalog.armies[i];
+		if(army.navy || army.units.empty() || army.owner == player || army.state != preview_army::activity::idle) continue;
+		if(std::ranges::any_of(catalog.sieges, [&](auto const& s) { return s.province == army.location && s.besieger == army.owner; })) continue;
+		bool at_war = false;
+		for(auto const& war : catalog.wars)
+			at_war = at_war || std::ranges::find(war.attackers, army.owner) != war.attackers.end() ||
+				std::ranges::find(war.defenders, army.owner) != war.defenders.end();
+		if(!at_war) continue;
+		const double strength = men(army);
+		// One shortest-path search from the army over land, by steps, out to `reach`.
+		std::vector<uint16_t> steps(catalog.neighbors.size(), UINT16_MAX);
+		std::vector<uint16_t> frontier{army.location};
+		steps[army.location] = 0;
+		for(size_t depth = 0; depth < reach && !frontier.empty(); ++depth) {
+			std::vector<uint16_t> next;
+			for(const auto p : frontier)
+				for(const auto q : catalog.neighbors[p])
+					if(steps[q] == UINT16_MAX && !catalog.impassable[q] && !catalog.water_province[q]) { steps[q] = uint16_t(depth + 1); next.push_back(q); }
+			frontier = std::move(next);
+		}
+		uint16_t target = 0;
+		unsigned best = UINT16_MAX;
+		for(auto const& other : catalog.armies)
+			if(!other.navy && !other.units.empty() && other.location < steps.size() && steps[other.location] < best &&
+					preview_at_war(catalog, army.owner, other.owner) && men(other) < strength) { best = steps[other.location]; target = other.location; }
+		if(!target)
+			for(size_t p = 1; p < catalog.controllers.size() && p < steps.size(); ++p)
+				if(steps[p] < best && steps[p] && catalog.controllers[p] && preview_at_war(catalog, army.owner, catalog.controllers[p])) {
+					best = steps[p];
+					target = uint16_t(p);
+				}
+		if(target) preview_order_move(catalog, unsigned(i), target, map_size);
+	}
+}
+
 // One day: armies on the move advance (entering a province when their step completes) and a hostile army entering a
 // province with enemies starts a battle there; then battles fight.
 inline void preview_advance_military_day(preview_catalog& catalog, std::mt19937& dice, glm::vec2 map_size,
@@ -296,17 +496,18 @@ inline void preview_advance_military_day(preview_catalog& catalog, std::mt19937&
 		if(army.path.empty()) army.state = preview_army::activity::idle;
 		else army.travel_days = float(preview_province_distance(catalog, army.location, army.path.front(), map_size) *
 			rules.days_per_texel_at_speed_one / rules.unit_speed);
-		if(army.navy || retreating) continue;
-		// Enemies here: battle.
+		if(retreating) continue;
+		// Enemies here (armies meet armies, fleets meet fleets): battle.
 		std::vector<unsigned> enemies;
 		for(size_t j = 0; j < catalog.armies.size(); ++j) {
 			auto const& other = catalog.armies[j];
-			if(j != i && !other.navy && other.location == army.location && other.state != preview_army::activity::retreating &&
+			if(j != i && other.navy == army.navy && !other.units.empty() && other.location == army.location && other.state != preview_army::activity::retreating &&
 					preview_at_war(catalog, army.owner, other.owner)) enemies.push_back(unsigned(j));
 		}
 		if(enemies.empty()) continue;
 		preview_catalog::battle b;
 		b.province = army.location;
+		b.naval = army.navy;
 		b.attacker.armies.push_back(unsigned(i));
 		b.defender.armies = enemies;
 		const unsigned index = unsigned(catalog.battles.size());
@@ -315,6 +516,7 @@ inline void preview_advance_military_day(preview_catalog& catalog, std::mt19937&
 		catalog.battles.push_back(std::move(b));
 	}
 	preview_advance_battles(catalog, dice, rules);
+	preview_advance_recruitment(catalog);
 }
 }
 }

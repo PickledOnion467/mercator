@@ -32,7 +32,7 @@ inline void font_audit_note(std::string_view kind, std::string_view where, std::
 	std::ofstream(std::filesystem::path(path), std::ios::app | std::ios::binary) << line << '\n';
 }
 
-enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category };
+enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -208,6 +208,7 @@ class preview_world_interface {
 		bool selected = false;
 		bool visible = true;
 		std::optional<unsigned> frame;
+		std::optional<float> progress; // mercator_progress: the share of the widget drawn
 	};
 	preview_ui_document const* dashboard_layout = nullptr;
 	uint32_t dashboard_root = 0;
@@ -268,6 +269,12 @@ class preview_world_interface {
 	struct bitmap_font;
 
 	static RECT native_rect(preview_ui_rect r) { return {r.left, r.top, r.right, r.bottom}; }
+	// 14000 -> "14,000", as EU4 writes men.
+	static std::wstring grouped(long long value) {
+		auto digits = std::to_wstring(value < 0 ? -value : value);
+		for(int at = int(digits.size()) - 3; at > 0; at -= 3) digits.insert(size_t(at), L",");
+		return value < 0 ? L"-" + digits : digits;
+	}
 	static preview_ui_rect logical_rect(RECT r) { return {r.left, r.top, r.right, r.bottom}; }
 
 
@@ -411,10 +418,16 @@ class preview_world_interface {
 			if(control == bindings.end()) continue;
 			const auto& placement = items[i - root];
 			if(!placement.visible) continue;
-			const auto visible = intersect(placement.bounds, placement.clip);
+			auto visible = intersect(placement.bounds, placement.clip);
 			if(visible.empty()) continue;
 			const float unit = placement.scale > 0 ? placement.scale : zoom;
 			const auto style = present(*control);
+			if(style.progress) {
+				auto const& b = placement.bounds;
+				if(node.progress_vertical) visible.top = std::max(visible.top, b.bottom - int(std::lround((b.bottom - b.top) * *style.progress)));
+				else visible.right = std::min(visible.right, b.left + int(std::lround((b.right - b.left) * *style.progress)));
+				if(visible.empty()) continue;
+			}
 			const auto* rendered = style.replacement ? style.replacement : artwork(node.sprite);
 			const auto* backdrop = artwork(node.backdrop);
 			auto target = control->target;
@@ -1450,8 +1463,24 @@ class preview_world_interface {
 				auto const& army = catalog.armies[size_t(selected_army)];
 				if(row >= army.units.size()) return {};
 				auto const& unit = army.units[row];
-				if(field == "row_name") return catalog.unit_types[unit.type].name;
-				if(field == "row_men") return std::to_wstring(int(std::lround(unit.strength * 1000.f)));
+				if(field == "row_name") {
+					if(army.navy || !unit.home || unit.home >= catalog.names.size()) return catalog.unit_types[unit.type].name;
+					const unsigned n = unit.number ? unit.number : 1;
+					const auto suffix = n % 100 >= 11 && n % 100 <= 13 ? L"th" : n % 10 == 1 ? L"st" : n % 10 == 2 ? L"nd" : n % 10 == 3 ? L"rd" : L"th";
+					return catalog.names[unit.home] + L"'s " + std::to_wstring(n) + suffix + L" Regiment";
+				}
+				if(field == "row_type") return catalog.unit_types[unit.type].name;
+				if(field == "row_frame") {
+					auto const& kind = catalog.unit_types[unit.type].kind;
+					return kind == "cavalry" ? L"2" : kind == "artillery" ? L"3" : L"1";
+				}
+				if(field == "row_men") return army.navy ? std::to_wstring(int(std::lround(unit.strength * 100.f))) + L"%" : grouped(std::lround(unit.strength * 1000.f));
+				if(field == "row_tooltip") {
+					std::wostringstream o;
+					o.imbue(std::locale::classic());
+					o << L"Morale " << std::fixed << std::setprecision(2) << unit.morale << L" / " << catalog.countries[army.owner].military.land_morale;
+					return o.str();
+				}
 				if(field == "row_morale") { std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(2) << unit.morale; return o.str(); }
 				return {};
 			}
@@ -1883,6 +1912,9 @@ class preview_world_interface {
 		// The troop panel (army_panel): the selected army's state, composition, strength, morale and owner's quality.
 		std::wstring army_selected, army_name, army_owner, army_owner_tag, army_status, army_men, army_morale, army_quality;
 		std::wstring army_infantry, army_cavalry, army_artillery;
+		std::wstring army_infantry_men, army_cavalry_men, army_artillery_men, army_total, army_leader, army_location, army_morale_share;
+		std::wstring army_suppression, army_selection = L"1 Armies";
+		const std::wstring army_morale_texture = L"gfx/interface/unitpanel_progressbar_w10_h39_green_v.dds";
 		const preview_army* army_shown = selected_army >= 0 && size_t(selected_army) < catalog.armies.size() &&
 			!catalog.armies[size_t(selected_army)].units.empty() ? &catalog.armies[size_t(selected_army)] : nullptr;
 		if(army_shown) {
@@ -1914,12 +1946,34 @@ class preview_world_interface {
 			case preview_army::activity::retreating: army_status = L"Retreating from " + place(army.location); break;
 			}
 			unsigned counts[3]{};
-			double men = 0, morale = 0;
+			double men = 0, morale = 0, kind_men[3]{};
 			for(auto const& unit : army.units) {
 				auto const& type = catalog.unit_types[unit.type];
-				++counts[type.kind == "cavalry" ? 1 : type.kind == "artillery" ? 2 : 0];
+				const size_t kind = type.kind == "cavalry" ? 1 : type.kind == "artillery" ? 2 : 0;
+				++counts[kind];
+				kind_men[kind] += unit.strength * 1000.0;
 				men += unit.strength * 1000.0;
 				morale += unit.morale;
+			}
+			army_infantry_men = grouped(std::llround(kind_men[0]));
+			army_cavalry_men = grouped(std::llround(kind_men[1]));
+			army_artillery_men = grouped(std::llround(kind_men[2]));
+			army_total = grouped(std::llround(men));
+			// NMilitary.INF/CAV/ART_SUPPRESSION: each regiment lowers unrest where it stands by 0.25, up to MAX_REBEL_SUPPRESSION (5).
+			if(!army.navy) {
+				std::wostringstream o;
+				o.imbue(std::locale::classic());
+				o << std::fixed << std::setprecision(2) << -std::min(5.0, .25 * double(army.units.size()));
+				army_suppression = o.str();
+			}
+			army_leader = army.general.empty() ? std::wstring(L"No Leader") : army.general;
+			army_location = place(army.location);
+			{
+				const double maximum = army.navy ? owner_country.military.naval_morale : owner_country.military.land_morale;
+				std::wostringstream o;
+				o.imbue(std::locale::classic());
+				o << (maximum > 0 ? morale / std::max<size_t>(1, army.units.size()) / maximum : 0.0);
+				army_morale_share = o.str();
 			}
 			army_infantry = std::to_wstring(counts[0]);
 			army_cavalry = std::to_wstring(counts[1]);
@@ -1930,9 +1984,23 @@ class preview_world_interface {
 			army_quality = L"Discipline " + two(owner_country.military.discipline * 100.0) + L"% · Military tactics " +
 				two(owner_country.military.military_tactics) + L" · Combat width " + std::to_wstring(int(owner_country.military.combat_width)) +
 				L" · Tradition " + two(owner_country.military.army_tradition);
+			if(!army.general.empty())
+				army_status += L" · " + std::wstring(army.navy ? L"Admiral " : L"General ") + army.general + L" (" +
+					std::to_wstring(army.general_pips[0]) + L"/" + std::to_wstring(army.general_pips[1]) + L"/" +
+					std::to_wstring(army.general_pips[2]) + L"/" + std::to_wstring(army.general_pips[3]) + L")";
 		}
 		values.emplace_back("army_selected", army_selected);
 		values.emplace_back("army_name", army_name);
+		values.emplace_back("army_infantry_men", army_infantry_men);
+		values.emplace_back("army_cavalry_men", army_cavalry_men);
+		values.emplace_back("army_artillery_men", army_artillery_men);
+		values.emplace_back("army_total", army_total);
+		values.emplace_back("army_suppression", army_suppression);
+		values.emplace_back("army_selection", army_selection);
+		values.emplace_back("army_leader", army_leader);
+		values.emplace_back("army_location", army_location);
+		values.emplace_back("army_morale_share", army_morale_share);
+		values.emplace_back("army_morale_texture", army_morale_texture);
 		values.emplace_back("army_owner", army_owner);
 		values.emplace_back("army_owner_tag", army_owner_tag);
 		values.emplace_back("army_status", army_status);
@@ -1942,6 +2010,19 @@ class preview_world_interface {
 		values.emplace_back("army_men", army_men);
 		values.emplace_back("army_morale", army_morale);
 		values.emplace_back("army_quality", army_quality);
+		// Recruitment: the selected province's queue, the player's manpower pool and the last recruit result.
+		std::wstring province_land_queue = L"0", nation_manpower = L"-", recruit_title;
+		{
+			unsigned queued = 0;
+			for(auto const& r : catalog.recruitments) queued += r.province == province;
+			province_land_queue = std::to_wstring(queued);
+			if(nation.military.known) nation_manpower = std::to_wstring(int(std::lround(nation.military.manpower)));
+		}
+		values.emplace_back("province_land_queue", province_land_queue);
+		values.emplace_back("nation_manpower", nation_manpower);
+		recruit_title = L"Recruit · manpower " + nation_manpower;
+		values.emplace_back("recruit_title", recruit_title);
+		values.emplace_back("recruit_message", recruit_message);
 		values.emplace_back("nation_tax_income", nation_tax_income);
 		values.emplace_back("nation_production_income", nation_production_income);
 		values.emplace_back("nation_land_force_limit", nation_land_force_limit);
@@ -2079,6 +2160,9 @@ class preview_world_interface {
 				visual.frame = atlas_frame(one_based);
 				frame_bound = visual.frame.has_value();
 			}
+			if(!node.progress_binding.empty())
+				if(const auto text = bound(node.progress_binding); text && !text->empty())
+					visual.progress = std::clamp(float(std::wcstod(std::wstring(*text).c_str(), nullptr)), 0.f, 1.f);
 			visual.visible = holds(node.condition) && sprite_bound && country_bound && frame_bound &&
 				!collapsed_widgets.contains(control.widget);
 			// Data-driven availability: disabled widgets draw dimmed and do not act, but still explain themselves.
@@ -2336,6 +2420,7 @@ class preview_world_interface {
 
 public:
 	int selected_army = -1; // the army the troop panel shows (index into the catalog's armies)
+	std::wstring recruit_message; // the last recruitment's result, shown in the recruit chooser
 	bool active = false;
 	preview_ui_target pressed{};
 	bool tracking_press = false;
@@ -2412,7 +2497,7 @@ public:
 			lobby_root = campaign_layout->find(0, "mercator_lobby");
 			if(campaign_root) {
 				constexpr std::array actions{
-										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category},
+										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close},
 					std::pair{"map_modes", preview_ui_action::map_modes},
 					std::pair{"terrain", preview_ui_action::terrain}, std::pair{"fit", preview_ui_action::fit},
 					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back},
@@ -2430,6 +2515,9 @@ public:
 					if(node.action == "toggle") {
 						// Collapses or restores the named widget's subtree (e.g. an optional side pane).
 						campaign_controls.emplace_back(i, preview_ui_action::toggle, campaign_layout->find(authored_root, node.argument));
+					} else if(node.action == "recruit") {
+						// mercator_argument: 1 infantry, 2 cavalry, 3 artillery.
+						campaign_controls.emplace_back(i, preview_ui_action::recruit, unsigned(std::max(0, std::atoi(node.argument.c_str()))));
 					} else if(node.action == "open_page") {
 						const auto found_page = std::ranges::find(page_names, node.argument);
 						campaign_controls.emplace_back(i, found_page == page_names.end() ? preview_ui_action::none : preview_ui_action::management,
@@ -2562,9 +2650,10 @@ void main() {
 				const double thousands = std::round(men / 100.0) / 10.0;
 				std::wostringstream o;
 				o.imbue(std::locale::classic());
+				// EU4 writes thousands with a k ("14k" under the Armée royale in a live 3440x1440 view).
 				if(thousands == std::floor(thousands)) o << int(thousands);
 				else o << std::fixed << std::setprecision(1) << thousands;
-				strength = o.str();
+				strength = o.str() + L"k";
 			}
 			const int relation = army.owner == player ? 1 : enemy(army.owner) ? 2 : 0;
 			const bool chosen = int(index) == selected_army;

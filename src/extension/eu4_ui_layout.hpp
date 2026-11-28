@@ -30,6 +30,8 @@ struct preview_widget {
 	std::string country_binding;         // mercator_country_binding: binding whose value is a country tag (shield art)
 	std::string enabled_condition;       // mercator_enabled_when: condition for an enabled (not dimmed) widget
 	std::string frame_binding;           // mercator_frame_binding: binding holding a 1-based sprite frame
+	std::string progress_binding;        // mercator_progress: binding holding 0-1; the widget is drawn cropped to that share
+	bool progress_vertical = false;      // mercator_progress_axis = "vertical": fills from the bottom (EU4's morale bars)
 	std::string repeat;                  // mercator_repeat: a list whose first child is a row template repeated per data row
 	std::string shield_mask, shield_overlay; // mercator_shield_mask/_overlay: textures of a masked shield (style masked_shield)
 	std::optional<uint32_t> fill;        // mercator_fill: "R G B [A]" panel fill, 0x00BBGGRR

@@ -706,6 +706,20 @@ struct preview {
 			break;
 		case preview_ui_action::inspect: frontend.toggle_inspector(); break;
 		case preview_ui_action::diplomacy_category: if(target.argument) frontend.toggle_diplomacy_category(target.argument - 1); break;
+		case preview_ui_action::army_close:
+			selected_army = -1;
+			frontend.selected_army = -1;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::recruit:
+			if(const auto player = frontend.playing_country(); player && selected && target.argument >= 1 && target.argument <= 3) {
+				const auto refused = preview_recruit(data.catalog, selected, player, target.argument - 1);
+				static constexpr std::array<wchar_t const*, 3> kinds{L"Infantry", L"Cavalry", L"Artillery"};
+				frontend.recruit_message = refused.empty() ? std::wstring(kinds[target.argument - 1]) + L" regiment queued: " +
+					std::to_wstring(preview_recruit_days[target.argument - 1]) + L" days" : refused;
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::inspect_owner:
 			if(selected && selected < data.catalog.owners.size())
 				frontend.inspect_owner(data.catalog.owners[selected]);
@@ -737,7 +751,10 @@ struct preview {
 			preview_advance_military_day(data.catalog, military_dice, map_size_texels());
 			for(const auto [province, controller] : preview_advance_sieges(data.catalog, military_dice))
 				set_province_ownership(province, data.catalog.owners[province], controller);
-			if(state.current_date.to_ymd(state.start_date).day == 1) preview_advance_military_month(data.catalog);
+			if(state.current_date.to_ymd(state.start_date).day == 1) {
+				preview_advance_military_month(data.catalog);
+				preview_advance_ai(data.catalog, frontend.playing_country(), map_size_texels());
+			}
 			return true;
 		})) update_label();
 	}
@@ -2806,6 +2823,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					wanted == L"retreat" ? preview_army::activity::retreating : preview_army::activity::idle;
 				for(auto& army : data.catalog.armies) army.state = activity;
 			}
+			// MERCATOR_PARITY_SIZE=WxH renders at that size and 96 DPI (EU4's interface scale 1), to compare with live captures.
+			parity_framebuffer study_target;
+			if(const auto size = parity_capture_size()) {
+				study_target.resize(view, *size);
+				view.frontend.resize(view.width, view.height, 96);
+			}
 			wchar_t zoom_text[16]{};
 			view.state.map_state.zoom = GetEnvironmentVariableW(L"MERCATOR_ARMY_ZOOM", zoom_text, 16) > 0 ? std::wcstof(zoom_text, nullptr) : 28.f;
 			view.sites = view.show_models = true;
@@ -2850,6 +2873,24 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.frontend.toggle_named("ledger_military_switch");
 				view.frontend.toggle_named("ledger");
 				view.frontend.selected_army = own_army;
+				// Recruiting: the province window of the army's province, the recruit chooser and one infantry regiment.
+				{
+					view.selected = compact;
+					state.map_state.set_selected_province(province::from_map_id(compact));
+					view.frontend.selected_army = -1;
+					view.frontend.show_province();
+					view.frontend.toggle_named("recruit_chooser");
+					const auto before = catalog.recruitments.size();
+					view.activate_ui({preview_ui_action::recruit, 1});
+					if(catalog.recruitments.size() != before + 1) throw std::runtime_error("Recruiting in the army study failed");
+					snap("-recruit", 1000);
+					view.frontend.toggle_named("recruit_chooser");
+					view.frontend.close_province();
+					const auto units_before = catalog.armies[size_t(own_army)].units.size();
+					for(int day = 0; day < 60; ++day) preview_advance_military_day(data.catalog, view.military_dice, view.map_size_texels());
+					study_report << "recruited=" << (catalog.armies[size_t(own_army)].units.size() - units_before) << " queue=" << catalog.recruitments.size() << std::endl;
+					view.frontend.selected_army = own_army;
+				}
 				// A war with England (France when the owner is England), then march on the nearest of its armies.
 				const auto tag = catalog.countries[owner].tag;
 				const auto enemy_tag = tag == "ENG" ? std::string("FRA") : std::string("ENG");
@@ -2936,6 +2977,29 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				}
 				follow(catalog.armies[size_t(besieger)]);
 				snap("-occupied", 1900);
+				// Three months of the AI: England's armies seek battles and sieges on their own.
+				{
+					const auto battles_before = catalog.battles.size();
+					size_t english_moves = 0, english_occupations = 0;
+					for(int day = 0; day < 90; ++day) {
+						if(day % 30 == 0) {
+							preview_advance_military_month(data.catalog);
+							preview_advance_ai(data.catalog, owner, map_size);
+							for(auto const& a : catalog.armies) english_moves += a.owner == enemy && a.state == preview_army::activity::moving;
+						}
+						preview_advance_military_day(data.catalog, view.military_dice, map_size);
+						for(const auto [province, controller] : preview_advance_sieges(data.catalog, view.military_dice)) {
+							view.set_province_ownership(province, catalog.owners[province], controller);
+							english_occupations += controller == enemy;
+						}
+					}
+					study_report << "ai_battles=" << (catalog.battles.size() - battles_before) << " english_orders=" << english_moves <<
+						" english_occupations=" << english_occupations << std::endl;
+					view.frontend.selected_army = -1;
+					view.state.map_state.zoom = 9.f;
+					follow(catalog.armies[size_t(besieger)]);
+					snap("-ai", 2100);
+				}
 				study_report << "siege_province=" << catalog.province_profiles[objective].original_id << " fort_level=" <<
 					int(objective < catalog.fort_levels.size() ? catalog.fort_levels[objective] : 0) << " taken_after_days=" << taken_day <<
 					" controller=" << catalog.countries[catalog.controllers[objective]].tag << std::endl;

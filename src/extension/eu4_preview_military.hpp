@@ -83,6 +83,10 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 		// Land: STARTING_ARMY_SIZE x force limit, split into armies of up to `army_split` at the capital and the
 		// next most developed provinces.
 		const int infantry = type_of(country, 0), cavalry = type_of(country, 1);
+		auto by_manpower = owned;
+		std::ranges::stable_sort(by_manpower, std::greater{}, [&](uint16_t p) { return catalog.province_profiles[p].development[2]; });
+		size_t raised = 0;
+		std::unordered_map<uint16_t, unsigned> raised_in;
 		const unsigned regiments = unsigned(std::floor(rules.starting_army_size * country.economy.land_force_limit));
 		country.military.manpower = country.economy.max_manpower;
 		if(infantry >= 0 && regiments) {
@@ -95,8 +99,13 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 				army.location = owned[std::min<size_t>(a, owned.size() - 1)];
 				army.name = next_name(country.army_names, L"Army");
 				const unsigned horse = cavalry >= 0 ? unsigned(std::lround(size * rules.cavalry_share)) : 0;
-				for(unsigned r = 0; r < size; ++r)
-					army.units.push_back({uint16_t(r < size - horse ? infantry : cavalry), 1.f, float(country.military.land_morale)});
+				for(unsigned r = 0; r < size; ++r) {
+					// Each regiment's home: the owner's provinces in turn, most manpower first (in the 1445 save France's
+					// Armée royale lists Paris, Reims, Chartres, Haut-Poitou ...; EU4's own assignment is compiled in).
+					const auto home = by_manpower[raised++ % by_manpower.size()];
+					army.units.push_back({uint16_t(r < size - horse ? infantry : cavalry), 1.f, float(country.military.land_morale), home,
+						uint8_t(std::min(255u, ++raised_in[home]))});
+				}
 				catalog.armies.push_back(std::move(army));
 			}
 		}
@@ -127,6 +136,25 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 				for(unsigned s = 0; s < light_count; ++s) scouts.units.push_back({uint16_t(light), 1.f, float(country.military.naval_morale)});
 				catalog.armies.push_back(std::move(scouts));
 			}
+		}
+	}
+	// The start-date generals lead the first armies and the admirals the first fleets, in their history order.
+	for(size_t id = 1; id < catalog.countries.size() && id < catalog.management.size(); ++id) {
+		auto const& record = catalog.management[id];
+		size_t next_general = 0, next_admiral = 0;
+		const auto take = [&](uint8_t type, size_t& from) -> int {
+			for(; from < record.leader_frames.size(); ++from)
+				if(record.leader_frames[from][0] == type) return int(from++);
+			return -1;
+		};
+		for(auto& army : catalog.armies) {
+			if(army.owner != id) continue;
+			const int leader = army.navy ? take(2, next_admiral) : take(1, next_general);
+			if(leader < 0 || size_t(leader) >= record.leaders.size()) continue;
+			auto name = record.leaders[size_t(leader)];
+			if(const auto dot = name.find(L" · "); dot != std::wstring::npos) name = name.substr(dot + 3);
+			army.general = name;
+			for(size_t i = 0; i < 4; ++i) army.general_pips[i] = record.leader_frames[size_t(leader)][i + 1] - 1;
 		}
 	}
 }
