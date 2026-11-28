@@ -113,36 +113,31 @@ inline void preview_order_move(preview_catalog& catalog, unsigned army_index, ui
 	army.state = army.path.empty() ? preview_army::activity::idle : preview_army::activity::moving;
 }
 
-// One regiment's daily damage to its opponent, after EU4's structure: 15 + 5 x (die + attacker's offensive pip - the
-// defender's defensive pip for the phase), times the attacker's strength, its damage multiplier for the phase, and
-// discipline over the defender's military tactics.
+// One regiment's daily damage to its opponent, as EU4 computes it (combat.cpp, decompiled from eu4.exe 1.37: the function
+// that reads WAR_LENGTH_DAMAGE_MODIFIER). Values there are fixed point (1000 = 1.0).
+//  - The roll: x = die + the attacker's offensive pip for the phase - the target's defensive pip (+ the general's pip
+//    difference, which the caller adds to the die). Base = 25 + 25 x clamp(x + 2, 0, 21) ("Combat Str Dice Roll").
+//  - Men lost = 0.2 x base x FRONT_LINE_MODIFIER (1) x discipline x the attacking regiment's strength x its unit type's
+//    fire or shock value / the target country's military tactics, x 2 when the target is artillery.
+//  - Morale lost = base' x FRONT_LINE_MODIFIER x discipline x strength x (the attacker's maximum morale / 2.7) x the fire
+//    or shock value / tactics / 1000, where base' rolls x + the attacker's offensive morale pip - the target's defensive
+//    morale pip ("Combat Mor Roll").
+//  The caller multiplies both by 1 + WAR_LENGTH_DAMAGE_MODIFIER x battle days. Damage dealt and received modifiers
+//  (fire_damage, shock_damage and their _received) and combat ability are 0 at the start date and not applied.
 struct preview_hit { double men = 0, morale = 0; };
 inline preview_hit preview_regiment_hit(preview_unit_type const& attacker, preview_regiment const& from, preview_country const& attacker_country,
 		preview_unit_type const& defender, preview_country const& defender_country, bool shock, int die) {
 	const size_t kind = attacker.kind == "cavalry" ? 1 : attacker.kind == "artillery" ? 2 : 0;
-	const float offensive = shock ? attacker.pips[5] : attacker.pips[3];
-	const float defensive = shock ? defender.pips[6] : defender.pips[4];
-	const double base = std::max(0.0, 15.0 + 5.0 * (die + offensive - defensive));
+	const int offensive = int(shock ? attacker.pips[5] : attacker.pips[3]);
+	const int defensive = int(shock ? defender.pips[6] : defender.pips[4]);
+	const auto roll = [](int x) { return 25.0 + 25.0 * std::clamp(x + 2, 0, 21); };
 	const double multiplier = shock ? attacker_country.military.shock[kind] : attacker_country.military.fire[kind];
-	const double tactics = std::max(.25, defender_country.military.military_tactics);
+	const double tactics = std::max(.05, defender_country.military.military_tactics);
+	const double common = attacker_country.military.discipline * from.strength * multiplier / tactics;
 	preview_hit hit;
-	hit.men = base * from.strength * multiplier * attacker_country.military.discipline / tactics;
-	// Morale damage rolls the same die against the morale pips and scales with the attacker's maximum morale over 540,
-	// without the fire or shock multiplier. Calibrated against the 363 evenly matched land battles in the 1577 save: in
-	// a 15-against-15 battle at military technology 3 the loser loses a median 42% of its men (save 38%) and the winner
-	// 33% (save 21%), over about 14 days.
-	const double morale_base = std::max(0.0, 15.0 + 5.0 * (die + attacker.pips[1] - defender.pips[2]));
-	hit.morale = morale_base * from.strength * attacker_country.military.land_morale / 540.0;
-	// Damage of both kinds scales with the attacking regiment's current share of its maximum morale, so a breaking side
-	// hurts the other less. With it, the 15-against-15 calibration battle gives the loser 37.7% losses and the winner
-	// 20.0% (1577 save: 38% and 21%), over about 20 days; without it the winner lost 33%.
-	const double share = attacker_country.military.land_morale > 0 ?
-		std::clamp(double(from.morale) / attacker_country.military.land_morale, 0.0, 1.0) : 1.0;
-	// Both kinds of damage x 1.5: a tuning factor, not from the installed files. It brings the calibration battle to about
-	// 13 days, within EU4's usual one to two weeks (the saves record no durations), with the loser losing 40% and the winner
-	// 18% (1577 save: 38% and 21%).
-	hit.men *= share * 1.5;
-	hit.morale *= share * 1.5;
+	hit.men = .2 * roll(die + offensive - defensive) * common * (defender.kind == "artillery" ? 2.0 : 1.0);
+	hit.morale = roll(die + offensive - defensive + int(attacker.pips[1]) - int(defender.pips[2])) * common *
+		(attacker_country.military.land_morale / 2.7) / 1000.0;
 	return hit;
 }
 
@@ -259,7 +254,8 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 			std::vector<std::pair<unsigned, unsigned>> line; // (army, regiment)
 			for(const auto a : side.armies)
 				for(unsigned r = 0; r < catalog.armies[a].units.size(); ++r)
-					if(catalog.armies[a].units[r].strength > 0.f) line.emplace_back(a, r);
+					// EU4 takes a regiment out of the battle once it has under 1 man or under 0.01 morale (combat.cpp).
+					if(catalog.armies[a].units[r].strength >= .001f && catalog.armies[a].units[r].morale >= .01f) line.emplace_back(a, r);
 			std::ranges::stable_sort(line, {}, [&](auto const& u) {
 				return catalog.unit_types[catalog.armies[u.first].units[u.second].type].kind == "artillery";
 			});
@@ -300,21 +296,28 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 		const int attacker_general = general(b.attacker), defender_general = general(b.defender);
 		strike(attackers, defenders, attacker_die + std::max(0, attacker_general - defender_general), b.defender.losses);
 		strike(defenders, attackers, defender_die + std::max(0, defender_general - attacker_general), b.attacker.losses);
-		// Everyone deployed loses BATTLE_DAILY_MORALE_DAMAGE of their maximum morale each day.
-		for(auto const* side : {&b.attacker, &b.defender})
+		// Regiments in the line lose BATTLE_DAILY_MORALE_DAMAGE of the maximum morale each day, those waiting in reserve
+		// RESERVE_DAILY_MORALE_DAMAGE (0.02; reserves_organisation, 0 at the start, would reduce it).
+		for(auto const* side : {&b.attacker, &b.defender}) {
+			auto const& line = side == &b.attacker ? attackers : defenders;
 			for(const auto a : side->armies) {
 				auto& army = catalog.armies[a];
 				const auto max_morale = catalog.countries[army.owner].military.land_morale;
-				for(auto& unit : army.units) unit.morale = float(std::max(0.0, unit.morale - rules.daily_morale_damage * max_morale));
+				for(unsigned r = 0; r < army.units.size(); ++r) {
+					const bool fighting = std::ranges::find(line, std::pair<unsigned, unsigned>{a, r}) != line.end();
+					auto& unit = army.units[r];
+					unit.morale = float(std::max(0.0, unit.morale - (fighting ? rules.daily_morale_damage : .02) * max_morale));
+				}
 			}
+		}
 		++b.days;
-		// A side whose morale or men are gone loses; its armies retreat (EU4 keeps the first days locked; not modelled).
+		// A side with no regiment left able to fight (men and at least 0.01 morale) loses; its armies retreat (EU4 keeps the
+		// first days locked; not modelled).
 		const auto beaten = [&](preview_catalog::battle_side const& side) {
-			double morale = 0, strength = 0;
-			unsigned count = 0;
 			for(const auto a : side.armies)
-				for(auto const& unit : catalog.armies[a].units) { morale += unit.morale; strength += unit.strength; ++count; }
-			return !count || strength <= .01 || morale / count <= .01;
+				for(auto const& unit : catalog.armies[a].units)
+					if(unit.strength >= .001f && unit.morale >= .01f) return false;
+			return true;
 		};
 		const bool attacker_lost = beaten(b.attacker), defender_lost = beaten(b.defender);
 		if(!attacker_lost && !defender_lost) continue;
