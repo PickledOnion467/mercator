@@ -180,6 +180,21 @@ The study's siege run: a second French army marched into Maine and took it on da
 - The map counters write strength as EU4 does ("14k").
 - Buttons for orders Mercator does not simulate are dimmed and explain themselves.
 
+**Selecting armies (2026-11-28):**
+- A plain click selects an army only when it lands on its counter's plate or on the soldier itself, and only when unit models and counters are drawn (close in). Anywhere else, including the rest of the province the army stands in, the click selects the province.
+- A left drag draws EU4's selection box and selects every army of yours whose ground point is inside it. The selection bar reads "N Armies", and a right click marches them all.
+- EU4's `selection` ring (gfx/entities/mapitems.asset) lies under each selected army, drawn with a new alpha test for transparent map items.
+- The study checks a click beside the soldier (Paris), a click on the counter (the Armée royale) and a box around it.
+
+**Country unit models:** a country's own entity (`FRA_INFANTRY_1`; 91 countries have one) comes before its graphical culture's, so France's soldiers wear the blue tabard with fleurs-de-lis, as in the live game. Next to the selection ring, EU4's soldier still stands about 1.3x taller than Mercator's, while both use the bindings' scales (0.5 and 0.7). The difference is not in the installed files.
+
+**Treasury and shipbuilding:**
+- The treasury starts at 47.4 + 0.19 x monthly tax and production, a fit to the 1444 save (median error 7.7%).
+- Each month it gains tax and production and pays land upkeep: unit cost (10, 25, 30) x `LAND_MAINTENANCE_FACTOR` (0.25) / 12 x (1 + `LAND_TECH_MAINTENANCE_IMPACT` x military technology). That matches the save's land maintenance: France 7.84 (7.817), England 8.28 (8.257), the Ottomans 9.05 (9.028).
+- Naval upkeep didn't fit one factor across countries, so it is left out. So are trade, advisors and state upkeep.
+- Recruiting now charges ducats. The province window's build-navy button builds heavy ships, light ships, galleys and transports with `*_COST` and `*_TIME` (50, 20, 10, 12 ducats; 730, 365, 365, 365 days) in coastal provinces. Sailors are not modelled.
+- The top bar shows the treasury and manpower.
+
 **Open:**
 - Battles still run long, and winners lose too much.
 - Attrition from supply limits, assaults and naval blockades are not modelled. EU4's supply formula isn't in the installed files.

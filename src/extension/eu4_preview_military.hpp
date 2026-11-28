@@ -89,6 +89,7 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 		std::unordered_map<uint16_t, unsigned> raised_in;
 		const unsigned regiments = unsigned(std::floor(rules.starting_army_size * country.economy.land_force_limit));
 		country.military.manpower = country.economy.max_manpower;
+		country.military.treasury = 47.4 + .19 * (country.economy.monthly_tax + country.economy.monthly_production);
 		if(infantry >= 0 && regiments) {
 			const unsigned armies = (regiments + rules.army_split - 1) / rules.army_split;
 			for(unsigned a = 0, left = regiments; a < armies; ++a) {

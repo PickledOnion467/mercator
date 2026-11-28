@@ -307,12 +307,16 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 	// Destroyed armies keep their slot (battles and the selection refer to armies by index); they have no units.
 }
 
+inline double preview_land_upkeep(preview_catalog const& catalog, unsigned owner);
 // Monthly: regiments outside battle refill MONTHLY_REINFORCE of their strength from their owner's manpower pool, morale
 // recovers MORALE_RECOVERY_SPEED of the maximum (more at home), and pools refill with the monthly recovery.
 inline void preview_advance_military_month(preview_catalog& catalog, preview_military_sim_rules const& rules = {}) {
-	for(auto& country : catalog.countries)
-		if(country.economy.known)
-			country.military.manpower = std::min(country.economy.max_manpower, country.military.manpower + country.economy.monthly_manpower);
+	for(size_t id = 1; id < catalog.countries.size(); ++id) {
+		auto& country = catalog.countries[id];
+		if(!country.economy.known) continue;
+		country.military.manpower = std::min(country.economy.max_manpower, country.military.manpower + country.economy.monthly_manpower);
+		country.military.treasury += country.economy.monthly_tax + country.economy.monthly_production - preview_land_upkeep(catalog, unsigned(id));
+	}
 	for(auto& army : catalog.armies) {
 		if(army.units.empty() || army.navy || army.state == preview_army::activity::fighting) continue;
 		auto& owner = catalog.countries[army.owner];
@@ -394,18 +398,38 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 // the pool and INFANTRY/CAVALRY/ARTILLERY_TIME days (60, 90, 120). The ducat cost (INFANTRY/CAVALRY/ARTILLERY_COST:
 // 10, 25, 30 before modifiers) is shown but not charged: Mercator has no treasury yet. Returns why it was refused, or
 // an empty string.
-inline constexpr std::array<unsigned, 3> preview_recruit_days{60, 90, 120};
-inline constexpr std::array<double, 3> preview_recruit_ducats{10, 25, 30};
+// Kinds 0-2 are infantry, cavalry and artillery; 3-6 heavy ships, light ships, galleys and transports (NMilitary
+// HEAVY_SHIP/LIGHT_SHIP/GALLEY/TRANSPORT _COST and _TIME: 50, 20, 10, 12 ducats; 730, 365, 365, 365 days), built in a
+// coastal province.
+inline constexpr std::array<unsigned, 7> preview_recruit_days{60, 90, 120, 730, 365, 365, 365};
+inline constexpr std::array<double, 7> preview_recruit_ducats{10, 25, 30, 50, 20, 10, 12};
+// NMilitary.LAND_MAINTENANCE_FACTOR (0.25) of each regiment's cost a year, +LAND_TECH_MAINTENANCE_IMPACT (2%) per military
+// technology level. Matches the 1444 save's land maintenance: France 7.84 (save 7.817), England 8.28 (8.257), the
+// Ottomans 9.05 (9.028).
+inline double preview_land_upkeep(preview_catalog const& catalog, unsigned owner) {
+	double cost = 0;
+	for(auto const& army : catalog.armies)
+		if(army.owner == owner && !army.navy)
+			for(auto const& unit : army.units) {
+				auto const& kind = catalog.unit_types[unit.type].kind;
+				cost += kind == "cavalry" ? 25.0 : kind == "artillery" ? 30.0 : 10.0;
+			}
+	return cost * .25 / 12.0 * (1.0 + .02 * catalog.countries[owner].technology_level);
+}
 inline std::wstring preview_recruit(preview_catalog& catalog, uint16_t province, unsigned owner, size_t kind) {
-	if(kind > 2 || !owner || owner >= catalog.countries.size()) return L"Nothing to recruit";
+	if(kind > 6 || !owner || owner >= catalog.countries.size()) return L"Nothing to recruit";
 	if(province >= catalog.owners.size() || catalog.owners[province] != owner) return L"Regiments are recruited in your own provinces";
 	if(province < catalog.controllers.size() && catalog.controllers[province] && catalog.controllers[province] != owner)
 		return L"The province is occupied";
 	auto& country = catalog.countries[owner];
 	const auto type = std::ranges::find(catalog.unit_types, country.unit_keys[kind], &preview_unit_type::key);
 	if(type == catalog.unit_types.end()) return L"No unit of that kind is available";
-	if(country.military.manpower < 1000) return L"Not enough manpower (1,000 needed)";
-	country.military.manpower -= 1000;
+	const bool ship = kind >= 3;
+	if(ship && (province >= catalog.province_profiles.size() || !catalog.province_profiles[province].coastal)) return L"Ships are built in coastal provinces";
+	if(!ship && country.military.manpower < 1000) return L"Not enough manpower (1,000 needed)";
+	if(country.military.treasury < preview_recruit_ducats[kind]) return L"Not enough ducats";
+	if(!ship) country.military.manpower -= 1000;
+	country.military.treasury -= preview_recruit_ducats[kind];
 	catalog.recruitments.push_back({province, owner, uint16_t(type - catalog.unit_types.begin()), preview_recruit_days[kind]});
 	return {};
 }
@@ -415,19 +439,23 @@ inline void preview_advance_recruitment(preview_catalog& catalog) {
 	for(auto const& r : catalog.recruitments) {
 		if(r.days_left) continue;
 		auto const& country = catalog.countries[r.owner];
+		const bool ship = !catalog.unit_types[r.type].land();
 		unsigned number = 1;
 		for(auto const& army : catalog.armies)
-			for(auto const& unit : army.units) number += !army.navy && unit.home == r.province;
-		preview_regiment regiment{r.type, 1.f, float(country.military.land_morale), r.province, uint8_t(std::min(255u, number))};
+			for(auto const& unit : army.units) number += army.navy == ship && unit.home == r.province;
+		preview_regiment regiment{r.type, 1.f, float(ship ? country.military.naval_morale : country.military.land_morale), r.province,
+			uint8_t(std::min(255u, number))};
 		auto joined = std::ranges::find_if(catalog.armies, [&](auto const& a) {
-			return a.owner == r.owner && !a.navy && a.location == r.province && !a.units.empty() && a.state == preview_army::activity::idle;
+			return a.owner == r.owner && a.navy == ship && a.location == r.province && !a.units.empty() && a.state == preview_army::activity::idle;
 		});
 		if(joined != catalog.armies.end()) { joined->units.push_back(regiment); continue; }
 		preview_army army;
 		army.owner = r.owner;
 		army.location = r.province;
-		const auto existing = size_t(std::ranges::count_if(catalog.armies, [&](auto const& a) { return a.owner == r.owner && !a.navy; }));
-		army.name = existing < country.army_names.size() ? country.army_names[existing] : L"Army " + std::to_wstring(existing + 1);
+		army.navy = ship;
+		auto const& names = ship ? country.fleet_names : country.army_names;
+		const auto existing = size_t(std::ranges::count_if(catalog.armies, [&](auto const& a) { return a.owner == r.owner && a.navy == ship; }));
+		army.name = existing < names.size() ? names[existing] : std::wstring(ship ? L"Fleet " : L"Army ") + std::to_wstring(existing + 1);
 		army.units.push_back(regiment);
 		catalog.armies.push_back(std::move(army));
 	}

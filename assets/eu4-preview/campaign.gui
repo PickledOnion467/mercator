@@ -50,8 +50,7 @@ guiTypes = {
 				name = "treasury_icon"
 				position = { x = 146 y = 10 }
 				spriteType = "GFX_icon_gold_strip"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Treasury: not simulated: it needs the running economy, which Mercator does not model yet."
+				mercator_tooltip = "Treasury: {nation_treasury} ducats. Approximate: tax and production come in and land upkeep goes out each month; trade, advisors, state and naval upkeep are not modelled."
 			}
 			instantTextBoxType = {
 				name = "treasury_value"
@@ -59,16 +58,14 @@ guiTypes = {
 				size = { x = 44 y = 20 }
 				font = "vic_18"
 				format = "center"
-				text = "-"
-				mercator_color = "150 140 120"
-				mercator_tooltip = "Treasury: not simulated: it needs the running economy, which Mercator does not model yet."
+				mercator_binding = "nation_treasury"
+				mercator_tooltip = "Treasury: {nation_treasury} ducats. Approximate: tax and production come in and land upkeep goes out each month; trade, advisors, state and naval upkeep are not modelled."
 			}
 			iconType = {
 				name = "manpower_icon"
 				position = { x = 228 y = 11 }
 				spriteType = "GFX_icon_manpower"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Manpower: not simulated: it needs the running economy, which Mercator does not model yet."
+				mercator_tooltip = "Manpower: {nation_manpower_grouped} of {nation_max_manpower}. The pool starts full (EU4's start pools are not derivable) and recovers monthly."
 			}
 			instantTextBoxType = {
 				name = "manpower_value"
@@ -76,9 +73,8 @@ guiTypes = {
 				size = { x = 50 y = 20 }
 				font = "vic_18"
 				format = "right"
-				text = "-"
-				mercator_color = "150 140 120"
-				mercator_tooltip = "Manpower: not simulated: it needs the running economy, which Mercator does not model yet."
+				mercator_binding = "nation_manpower_grouped"
+				mercator_tooltip = "Manpower: {nation_manpower_grouped} of {nation_max_manpower}. The pool starts full (EU4's start pools are not derivable) and recovers monthly."
 			}
 			iconType = {
 				name = "sailors_icon"
@@ -9715,7 +9711,7 @@ guiTypes = {
 					buttonFont = "vic_18"
 					mercator_action = "recruit"
 					mercator_argument = "1"
-					mercator_tooltip = "Recruit a infantry regiment here: 1,000 manpower, 60 days. EU4 also charges 10 ducats before modifiers; Mercator has no treasury yet, so the cost is not charged."
+					mercator_tooltip = "Recruit an infantry regiment here: 1,000 manpower, 60 days. 10 ducats."
 				}
 				instantTextBoxType = {
 					name = "recruit_infantry_cost"
@@ -9733,7 +9729,7 @@ guiTypes = {
 					buttonFont = "vic_18"
 					mercator_action = "recruit"
 					mercator_argument = "2"
-					mercator_tooltip = "Recruit a cavalry regiment here: 1,000 manpower, 90 days. EU4 also charges 25 ducats before modifiers; Mercator has no treasury yet, so the cost is not charged."
+					mercator_tooltip = "Recruit a cavalry regiment here: 1,000 manpower, 90 days. 25 ducats."
 				}
 				instantTextBoxType = {
 					name = "recruit_cavalry_cost"
@@ -9751,7 +9747,7 @@ guiTypes = {
 					buttonFont = "vic_18"
 					mercator_action = "recruit"
 					mercator_argument = "3"
-					mercator_tooltip = "Recruit a artillery regiment here: 1,000 manpower, 120 days. EU4 also charges 30 ducats before modifiers; Mercator has no treasury yet, so the cost is not charged."
+					mercator_tooltip = "Recruit an artillery regiment here: 1,000 manpower, 120 days. 30 ducats."
 				}
 				instantTextBoxType = {
 					name = "recruit_artillery_cost"
@@ -9775,8 +9771,110 @@ guiTypes = {
 				position = { x = 364 y = 363 }
 				quadTextureSprite = "GFX_build_navy"
 				mercator_when = "province_owned_by_player"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Build ships: not simulated."
+				mercator_action = "toggle"
+				mercator_argument = "ship_chooser"
+				mercator_tooltip = "Build ships in this province (coastal provinces only)."
+			}
+			containerWindowType = {
+				name = "ship_chooser"
+				position = { x = 480 y = 300 }
+				size = { x = 300 y = 240 }
+				mercator_collapsed = "yes"
+				mercator_when = "province_owned_by_player"
+				iconType = {
+					name = "ship_chooser_bg"
+					position = { x = 0 y = 0 }
+					size = { x = 290 y = 236 }
+					mercator_fill = "28 30 36 235"
+				}
+				instantTextBoxType = {
+					name = "ship_chooser_title"
+					position = { x = 12 y = 8 }
+					size = { x = 270 y = 24 }
+					font = "vic_22"
+					mercator_binding = "ship_title"
+					mercator_shadow = "yes"
+				}
+				guiButtonType = {
+					name = "build_heavy"
+					position = { x = 12 y = 40 }
+					quadTextureSprite = "GFX_standard_button_105"
+					buttonText = "Heavy ship"
+					buttonFont = "vic_18"
+					mercator_action = "recruit"
+					mercator_argument = "4"
+					mercator_tooltip = "Build a heavy ship here: 50 ducats, 730 days. Sailors are not modelled."
+				}
+				instantTextBoxType = {
+					name = "build_heavy_cost"
+					position = { x = 124 y = 47 }
+					size = { x = 150 y = 20 }
+					font = "vic_18"
+					text = "730 days · 50 ducats"
+					mercator_color = "150 140 120"
+				}
+				guiButtonType = {
+					name = "build_light"
+					position = { x = 12 y = 78 }
+					quadTextureSprite = "GFX_standard_button_105"
+					buttonText = "Light ship"
+					buttonFont = "vic_18"
+					mercator_action = "recruit"
+					mercator_argument = "5"
+					mercator_tooltip = "Build a light ship here: 20 ducats, 365 days. Sailors are not modelled."
+				}
+				instantTextBoxType = {
+					name = "build_light_cost"
+					position = { x = 124 y = 85 }
+					size = { x = 150 y = 20 }
+					font = "vic_18"
+					text = "365 days · 20 ducats"
+					mercator_color = "150 140 120"
+				}
+				guiButtonType = {
+					name = "build_galley"
+					position = { x = 12 y = 116 }
+					quadTextureSprite = "GFX_standard_button_105"
+					buttonText = "Galley"
+					buttonFont = "vic_18"
+					mercator_action = "recruit"
+					mercator_argument = "6"
+					mercator_tooltip = "Build a galley here: 10 ducats, 365 days. Sailors are not modelled."
+				}
+				instantTextBoxType = {
+					name = "build_galley_cost"
+					position = { x = 124 y = 123 }
+					size = { x = 150 y = 20 }
+					font = "vic_18"
+					text = "365 days · 10 ducats"
+					mercator_color = "150 140 120"
+				}
+				guiButtonType = {
+					name = "build_transport"
+					position = { x = 12 y = 154 }
+					quadTextureSprite = "GFX_standard_button_105"
+					buttonText = "Transport"
+					buttonFont = "vic_18"
+					mercator_action = "recruit"
+					mercator_argument = "7"
+					mercator_tooltip = "Build a transport here: 12 ducats, 365 days. Sailors are not modelled."
+				}
+				instantTextBoxType = {
+					name = "build_transport_cost"
+					position = { x = 124 y = 161 }
+					size = { x = 150 y = 20 }
+					font = "vic_18"
+					text = "365 days · 12 ducats"
+					mercator_color = "150 140 120"
+				}
+				instantTextBoxType = {
+					name = "ship_chooser_message"
+					position = { x = 12 y = 196 }
+					size = { x = 270 y = 20 }
+					font = "vic_18"
+					mercator_binding = "recruit_message"
+					mercator_color = "237 207 146"
+				}
 			}
 			guiButtonType = {
 				name = "hire_mercenaries"

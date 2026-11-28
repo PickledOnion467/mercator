@@ -10,6 +10,7 @@ struct preview_mesh_scene {
 	float season_column, season_mix, winter_snow;
 	int flag_pass = 0;                        // 0: everything; 1: all but flags and crowns; 2: only flags and crowns
 	float time = 0.f;                         // seconds, for animated map items
+	std::vector<int> selected_armies;         // the armies whose selection rings are drawn
 };
 
 class preview_meshes {
@@ -256,6 +257,7 @@ void main() {
 		constexpr char fragment[] = R"GLSL(
 uniform sampler2D diffuse;
 uniform int alpha_cutout;
+uniform bool alpha_test;
 uniform sampler2D normal_map;
 uniform sampler2D specular_map;
 uniform sampler2D foliage_tint;
@@ -295,7 +297,7 @@ void main() {
 	bool foliage = alpha_cutout != 0;
 	float mip_bias = foliage ? -1.0 : 0.0;
 	vec4 texture_color = texture(diffuse, uv_out, mip_bias);
-	if(foliage && texture_color.a < .5) discard;
+	if((foliage || alpha_test) && texture_color.a < .5) discard;
 	// pdxmesh.shader PdxMeshTextureAtlas: colour = lerp(diffuse, flag * diffuse, diffuse.a).
 	if(use_flag_atlas) texture_color.rgb = mix(texture_color.rgb, texture(flag_atlas, flag_uv).rgb * texture_color.rgb, texture_color.a);
 	// pdxmesh.shader PixelPdxMeshColor: the specular texture's r, g, b mask the owner's primary, secondary and tertiary
@@ -443,6 +445,11 @@ void main() {
 			if(!model.valid) continue;
 			const auto scale = catalog.models[index].scale * scale_factor;
 			const model_instance instance{{point->x, point->y, scale, yaw}, point->z, {float(army.owner), 0.f, 0.f, 0.f}};
+			// The selection ring lies on the ground under the selected army or fleet.
+			if(std::ranges::find(scene.selected_armies, int(a)) != scene.selected_armies.end())
+				if(const auto ring = catalog.selection_models[army.navy ? 1 : 0]; ring < meshes.size())
+					if(auto& ring_model = ensure(ring); ring_model.valid)
+						ring_model.placements[0].push_back({{point->x, point->y, catalog.models[ring].scale * scale_factor, 0.f}, point->z});
 			static constexpr std::array<std::string_view, 4> clips{"idle", "walk", "attack", "retreat"};
 			place_animated(model, clips[size_t(army.state)], float((a * 2654435761u) >> 8 & 0xffffu) / 65536.f, instance);
 		}
@@ -523,6 +530,7 @@ void main() {
 			if(!model.valid) continue;
 			const auto foliage = catalog.models[i].cutout;
 			glUniform1i(cutout_loc, foliage);
+			glUniform1i(glGetUniformLocation(program, "alpha_test"), catalog.models[i].alpha_test);
 			glUniform1i(flag_loc, flag_atlas && i == catalog.flag_model);
 			for(unsigned lod = 0; lod < model.placements.size(); ++lod) {
 				const auto& placement = model.placements[lod];

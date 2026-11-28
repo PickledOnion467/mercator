@@ -94,7 +94,11 @@ struct preview_country {
 		double army_tradition = 0;
 		// The manpower pool. EU4's 1444 pools come from its generated armies (15-93% of the maximum in the save); Mercator
 		// starts it full, an approximation, and refills it monthly with the recovery.
-		double manpower = 0;  // 0-100; the start value is 5 + 2 x the ruler's military skill
+		double manpower = 0;
+		// Ducats. EU4 generates the start treasury; a fit to the 1444 save (665 countries) gives 47.4 + 0.19 x monthly
+		// tax and production, median error 7.7%. It grows by tax and production and pays land upkeep monthly: trade,
+		// advisors, state upkeep and naval upkeep are not modelled, so it is approximate.
+		double treasury = 0;  // 0-100; the start value is 5 + 2 x the ruler's military skill
 		// Damage multipliers: infantry, cavalry, artillery x fire, shock (technology plus modifiers).
 		std::array<double, 3> fire{}, shock{};
 	} military;
@@ -168,6 +172,7 @@ struct preview_model {
 	std::filesystem::path path, asset_path;
 	float scale;
 	bool cutout = false;
+	bool alpha_test = false;              // discard texels under half alpha (map items such as the selection ring)
 	std::filesystem::path pose_animation; // a skinned map item is posed through this clip (frames sampled at load)
 	float lift = 0.f;                     // model units added to every vertex height (the crown sits on the flagpole)
 	// Animated units: named state clips (idle, walk, attack, retreat) and meshes attached at locators (weapons).
@@ -307,6 +312,7 @@ struct preview_catalog {
 	std::vector<unsigned> unit_type_model;    // per unit type: its ship model (UINT_MAX for land units or none)
 	std::vector<glm::vec2> port_positions;    // per compact province: its port (positions.txt), normalized; -1 when none
 	unsigned flag_model = UINT_MAX; // the flag map item's model, drawn with the owner's flag
+	std::array<unsigned, 2> selection_models{UINT_MAX, UINT_MAX}; // EU4's "selection" and "selection_navy" rings
 	std::vector<uint32_t> political_colors, occupation_colors;
 	unsigned occupations = 0, unresolved_controllers = 0;
 	std::vector<std::wstring> names{L""};

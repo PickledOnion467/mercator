@@ -379,6 +379,14 @@ inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercat
 		catalog.country_army_model.assign(catalog.countries.size(), UINT_MAX);
 		for(size_t id = 1; id < catalog.countries.size() && id < cultures.size(); ++id) {
 			if(!catalog.countries[id].owned || cultures[id].empty()) continue;
+			// A country's own unit entity (FRA_INFANTRY_1: France's blue tabard with fleurs-de-lis, as in the live game)
+			// comes before its graphical culture's.
+			const auto own = catalog.countries[id].tag + "_INFANTRY_1";
+			if(entities(own).first) {
+				auto [it, fresh] = by_culture.try_emplace(own, UINT_MAX);
+				if(fresh) it->second = resolve_preview_unit_model(files, std::cref(entities), std::cref(bindings), animations, own, catalog);
+				if(it->second != UINT_MAX) { catalog.country_army_model[id] = it->second; continue; }
+			}
 			auto [it, fresh] = by_culture.try_emplace(cultures[id], UINT_MAX);
 			if(fresh) it->second = resolve_preview_unit_model(files, std::cref(entities), std::cref(bindings), animations,
 				cultures[id] + "_INFANTRY_1", catalog);
@@ -409,6 +417,15 @@ inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercat
 	}
 	// EU4 stands its animated `flag` map item (gfx/models/Mapitems/flag.mesh) at each owned province's city; the
 	// cloth's second UV set samples the owner's flag (pdxmesh.shader PdxMeshTextureAtlas).
+	// The ring under the selected army or fleet (gfx/entities/mapitems.asset "selection", "selection_navy"), posed at
+	// its idle clip's first frame (gfx/models/Mapitems/mapitemes_animation.asset: selection_idle.anim).
+	for(size_t k = 0; k < 2; ++k)
+		if(const auto ring = model_for(k ? "selection_navy" : "selection"); ring != UINT_MAX) {
+			catalog.selection_models[k] = ring;
+			auto& model = catalog.models[ring];
+			if(const auto clip = files.resolve(model.asset_path.parent_path() / "selection_idle.anim"); !clip.empty()) model.pose_animation = clip;
+			model.alpha_test = true; // the ring's texture is mostly transparent
+		}
 	if(const auto flag = model_for("flag"); flag != UINT_MAX) {
 		catalog.flag_model = flag;
 		// The binding's idle animation (interface/assets/mapitems.gfx: type flag_idle) is flag_idle.anim beside the mesh

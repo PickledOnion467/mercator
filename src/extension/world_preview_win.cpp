@@ -301,7 +301,11 @@ struct preview {
 	POINT last{};
 	std::optional<glm::vec2> drag_anchor;
 	uint16_t selected = 0;
-	int selected_army = -1;            // index into data.catalog.armies, -1 when none
+	int selected_army = -1;            // index into data.catalog.armies, -1 when none (the troop panel's army)
+	std::vector<int> selected_armies;  // every selected army (a drag box can select several); selected_army is the first
+	std::optional<POINT> box_start;    // left button pressed on the map: where, for EU4's drag selection box
+	POINT box_end{};
+	bool boxing = false;               // the drag has moved far enough to be a selection box
 	std::mt19937 military_dice{1444u}; // battle dice (fixed seed: replays the same)
 
 	~preview() {
@@ -638,27 +642,77 @@ struct preview {
 		}
 		return screen(at.x, at.y);
 	}
-	// The army whose figure is under the cursor: the model stands up from its ground point, about six texels tall.
+	// Armies are drawn (models and counters) only close in; elsewhere a click always reaches the province.
+	bool armies_drawn() const {
+		return frontend.active && sites && show_models && state.map_state.zoom >= preview_meshes::minimum_zoom;
+	}
+	// The army under the cursor: on its counter's plate or on the soldier's body (about 0.8 texels either side of its
+	// ground point and six texels up). Everywhere else, including the rest of the province it stands in, the click
+	// selects the province.
 	int army_at(int x, int y) const {
-		const float tall = std::max(18.f, 6.f * camera_pose().pixels_per_texel), wide = std::max(10.f, 1.8f * camera_pose().pixels_per_texel);
+		if(!armies_drawn()) return -1;
+		const float ppt = camera_pose().pixels_per_texel;
+		const float tall = 6.f * ppt, wide = std::max(4.f, .8f * ppt);
+		const auto slots = preview_army_slots(data.catalog);
 		int best = -1;
 		float best_distance = std::numeric_limits<float>::infinity();
 		for(size_t i = 0; i < data.catalog.armies.size(); ++i) {
 			const auto point = army_screen_point(data.catalog.armies[i]);
 			if(!point) continue;
 			const float dx = float(x - point->x), dy = float(point->y - y);
-			if(std::abs(dx) > wide || dy < -wide * .5f || dy > tall) continue;
-			const float d = std::abs(dx) + std::abs(dy - tall * .5f);
+			// The counter (world_preview_ui_win.hpp draw_army_counters): its plate spans 56 x 28 layout units centred under
+			// the army, stepped down by its slot.
+			const long plate_top = point->y + controls.scale(3) + long(slots[i]) * controls.scale(22);
+			const bool on_counter = std::abs(dx) <= controls.scale(30) && y >= plate_top && y <= plate_top + controls.scale(28);
+			const bool on_model = std::abs(dx) <= wide && dy >= 0.f && dy <= tall;
+			if(!on_counter && !on_model) continue;
+			const float d = on_counter ? 0.f : std::abs(dx) + std::abs(dy - tall * .5f);
 			if(d < best_distance) { best_distance = d; best = int(i); }
 		}
 		return best;
+	}
+	// EU4's drag selection: every army of the player's with its ground point inside the box.
+	void select_box(POINT a, POINT b) {
+		const auto player = frontend.playing_country();
+		if(!player || !armies_drawn()) return;
+		const RECT box{std::min(a.x, b.x), std::min(a.y, b.y), std::max(a.x, b.x), std::max(a.y, b.y)};
+		selected_armies.clear();
+		for(size_t i = 0; i < data.catalog.armies.size(); ++i) {
+			auto const& army = data.catalog.armies[i];
+			if(army.owner != player || army.units.empty()) continue;
+			if(const auto point = army_screen_point(army); point && PtInRect(&box, *point)) selected_armies.push_back(int(i));
+		}
+		selected_army = selected_armies.empty() ? -1 : selected_armies.front();
+		frontend.selected_army = selected_army;
+		frontend.selected_count = unsigned(selected_armies.size());
+		frontend.invalidate();
+	}
+	// The selection box outline, drawn over the map (scissored clears: two pixels wide, EU4's pale gold).
+	void draw_selection_box() {
+		if(!boxing || !box_start) return;
+		const int left = std::clamp(int(std::min(box_start->x, box_end.x)), 0, width - 1), right = std::clamp(int(std::max(box_start->x, box_end.x)), 0, width - 1);
+		const int top = std::clamp(int(std::min(box_start->y, box_end.y)), 0, height - 1), bottom = std::clamp(int(std::max(box_start->y, box_end.y)), 0, height - 1);
+		const bool had_scissor = glIsEnabled(GL_SCISSOR_TEST);
+		glEnable(GL_SCISSOR_TEST);
+		glClearColor(237.f / 255.f, 207.f / 255.f, 146.f / 255.f, 1.f);
+		const auto edge = [&](int x0, int y0, int x1, int y1) {
+			glScissor(x0, height - 1 - y1, std::max(1, x1 - x0 + 1), std::max(1, y1 - y0 + 1));
+			glClear(GL_COLOR_BUFFER_BIT);
+		};
+		edge(left, top, right, top + 1);
+		edge(left, bottom - 1, right, bottom);
+		edge(left, top, left + 1, bottom);
+		edge(right - 1, top, right, bottom);
+		if(!had_scissor) glDisable(GL_SCISSOR_TEST);
 	}
 	// Right click with an army selected: march (or sail) it to the province under the cursor.
 	bool order_selected_army(int x, int y) {
 		if(selected_army < 0 || size_t(selected_army) >= data.catalog.armies.size()) return false;
 		const auto target = pick(x, y);
 		if(!target) return false;
-		preview_order_move(data.catalog, unsigned(selected_army), target, map_size_texels());
+		if(selected_armies.empty()) selected_armies.push_back(selected_army);
+		for(const auto army : selected_armies)
+			if(army >= 0 && size_t(army) < data.catalog.armies.size()) preview_order_move(data.catalog, unsigned(army), target, map_size_texels());
 		frontend.invalidate();
 		return true;
 	}
@@ -668,7 +722,9 @@ struct preview {
 		// clears. In the country selection a click always chooses the country.
 		if(const int army = frontend.playing_country() ? army_at(x, y) : -1; army >= 0) {
 			selected_army = army;
+			selected_armies = {army};
 			frontend.selected_army = army;
+			frontend.selected_count = 1;
 			frontend.invalidate();
 			return;
 		}
@@ -708,14 +764,16 @@ struct preview {
 		case preview_ui_action::diplomacy_category: if(target.argument) frontend.toggle_diplomacy_category(target.argument - 1); break;
 		case preview_ui_action::army_close:
 			selected_army = -1;
+			selected_armies.clear();
 			frontend.selected_army = -1;
 			frontend.invalidate();
 			break;
 		case preview_ui_action::recruit:
-			if(const auto player = frontend.playing_country(); player && selected && target.argument >= 1 && target.argument <= 3) {
+			if(const auto player = frontend.playing_country(); player && selected && target.argument >= 1 && target.argument <= 7) {
 				const auto refused = preview_recruit(data.catalog, selected, player, target.argument - 1);
-				static constexpr std::array<wchar_t const*, 3> kinds{L"Infantry", L"Cavalry", L"Artillery"};
-				frontend.recruit_message = refused.empty() ? std::wstring(kinds[target.argument - 1]) + L" regiment queued: " +
+				static constexpr std::array<wchar_t const*, 7> kinds{L"Infantry regiment", L"Cavalry regiment", L"Artillery regiment",
+					L"Heavy ship", L"Light ship", L"Galley", L"Transport"};
+				frontend.recruit_message = refused.empty() ? std::wstring(kinds[target.argument - 1]) + L" queued: " +
 					std::to_wstring(preview_recruit_days[target.argument - 1]) + L" days" : refused;
 				frontend.invalidate();
 			}
@@ -1810,6 +1868,7 @@ struct preview {
 				data.catalog.foliage_calendar.column(date), seasonal_mix, winter_amount};
 			scene.flag_pass = flag_pass;
 			scene.time = wave_time;
+			scene.selected_armies = selected_armies.empty() && selected_army >= 0 ? std::vector<int>{selected_army} : selected_armies;
 			draw_calls += models.draw(data.catalog, [&](glm::vec2 uv, int margin) -> std::optional<glm::vec3> {
 				if(has_visibility && visibility.concealed(province_at(uv))) return std::nullopt;
 				const auto delta = map_displacement(uv, pose);
@@ -1925,6 +1984,7 @@ struct preview {
 			frontend.draw_army_counters(width, height, data.catalog, placed,
 				[&](unsigned owner) { return player && preview_at_war(data.catalog, player, owner); });
 		}
+		draw_selection_box();
 		if(frontend.active) {
 			frontend.draw(width, height, data.catalog, country, selected, ui_date, terrain, terrain_available(), clock.running, clock.speed, map_mode,
 				state.map_state.pos);
@@ -2378,6 +2438,13 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		break;
 	case WM_CLOSE: view->exit = true; return 0;
 	case WM_LBUTTONDOWN:
+		if(!view->frontend.covers(x, y)) {
+			view->box_start = POINT{x, y};
+			view->box_end = {x, y};
+			view->boxing = false;
+			SetCapture(hwnd);
+			return 0;
+		}
 		if(view->frontend.covers(x, y)) {
 			view->frontend.pressed = view->frontend.hit(x, y);
 			view->frontend.tracking_press = true;
@@ -2395,6 +2462,14 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 			const auto hit = view->frontend.hit(x, y);
 			if(hit == view->frontend.pressed && view->frontend.point(hit)) view->activate_ui(hit);
 			ReleaseCapture();
+		} else if(view->box_start) {
+			const auto pressed_at = *view->box_start;
+			const bool boxed = view->boxing;
+			view->box_start.reset();
+			view->boxing = false;
+			ReleaseCapture();
+			if(boxed) view->select_box(pressed_at, {x, y});
+			else view->select(pressed_at.x, pressed_at.y);
 		} else if(!view->frontend.covers(x, y)) view->select(x, y);
 		SetFocus(hwnd);
 		return 0;
@@ -2410,6 +2485,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		return 0;
 	case WM_MBUTTONUP:
 	case WM_CAPTURECHANGED:
+		if(message == WM_CAPTURECHANGED && view->box_start) { view->box_start.reset(); view->boxing = false; }
 		view->frontend.tracking_press = false;
 		view->dragging = false;
 		view->drag_anchor.reset();
@@ -2419,6 +2495,14 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		view->frontend.hover({});
 		return 0;
 	case WM_MOUSEMOVE:
+		if(view->box_start) {
+			view->box_end = {x, y};
+			// A press that moves more than a few pixels becomes a selection box (only while playing).
+			if(!view->boxing && view->frontend.playing_country() &&
+					std::max(std::abs(x - view->box_start->x), std::abs(y - view->box_start->y)) > view->controls.scale(5))
+				view->boxing = true;
+			return 0;
+		}
 		if(view->frontend.tracking_press && view->frontend.pressed.action == preview_ui_action::minimap) {
 			if(auto position = view->frontend.minimap_position(x, y)) view->state.map_state.pos = *position;
 			return 0;
@@ -2866,6 +2950,33 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.frontend.selected_army = own_army;
 				view.frontend.invalidate();
 				snap("-panel", 900);
+				// Clicking: beside the soldier selects the province it stands in; on its counter, the army. A drag box
+				// around it selects it (-box shows the box mid-drag).
+				{
+					const auto point = view.army_screen_point(catalog.armies[size_t(own_army)]);
+					if(!point) throw std::runtime_error("The study army is off screen");
+					const float ppt = view.camera_pose().pixels_per_texel;
+					const int beside_x = point->x + int(std::lround(2.5f * ppt)), beside_y = point->y - int(std::lround(2.f * ppt));
+					view.select(beside_x, beside_y);
+					const bool province_click = view.selected_army < 0 && view.selected == compact;
+					view.select(point->x, point->y + view.controls.scale(16));
+					const bool counter_click = view.selected_army == own_army;
+					view.box_start = POINT{point->x - view.controls.scale(120), point->y - view.controls.scale(160)};
+					view.box_end = POINT{point->x + view.controls.scale(120), point->y + view.controls.scale(60)};
+					view.boxing = true;
+					snap("-box", 920);
+					view.boxing = false;
+					view.select_box(*view.box_start, view.box_end);
+					view.box_start.reset();
+					const bool box_select = std::ranges::find(view.selected_armies, own_army) != view.selected_armies.end();
+					study_report << "province_click=" << province_click << " counter_click=" << counter_click << " box_select=" << box_select <<
+						" box_armies=" << view.selected_armies.size() << std::endl;
+					if(!province_click || !counter_click || !box_select) throw std::runtime_error("Army or province selection by click or box failed");
+					view.selected_army = own_army;
+					view.selected_armies = {own_army};
+					view.frontend.selected_army = own_army;
+					view.frontend.selected_count = 1;
+				}
 				view.frontend.selected_army = -1;
 				view.frontend.toggle_named("ledger");
 				view.frontend.toggle_named("ledger_military_switch");
