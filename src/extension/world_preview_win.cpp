@@ -814,6 +814,10 @@ struct preview {
 	void update_calendar(preview_clock::duration delta) {
 		if(clock.update(delta, [&]() {
 			if(!advance_module_day(state)) return false;
+			{
+				const auto month = state.current_date.to_ymd(state.start_date).month;
+				data.catalog.winter_season = month == 12 || month <= 2;
+			}
 			preview_advance_military_day(data.catalog, military_dice, map_size_texels());
 			for(const auto [province, controller] : preview_advance_sieges(data.catalog, military_dice))
 				set_province_ownership(province, data.catalog.owners[province], controller);
@@ -2933,6 +2937,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			// Distances (map texels between army positions) from the study province to listed provinces, for calibrating
 			// movement against EU4's arrival dates: MERCATOR_ARMY_DISTANCES=186,4388,185.
 			if(wchar_t list[256]{}; GetEnvironmentVariableW(L"MERCATOR_ARMY_DISTANCES", list, 256) > 0) {
+				data.catalog.winter_season = true; // the live tooltips were read in February
 				for(wchar_t* at = list; *at;) {
 					const auto id = unsigned(std::wcstoul(at, &at, 10));
 					if(!id) break;

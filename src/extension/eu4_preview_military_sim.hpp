@@ -83,16 +83,25 @@ inline float preview_step_days(preview_catalog const& catalog, uint16_t from, ui
 	const float cost = to < catalog.province_profiles.size() ? catalog.province_profiles[to].movement_cost : 1.f;
 	return float(preview_province_distance(catalog, from, to, map_size) * rules.days_per_texel_at_speed_one * cost / rules.unit_speed);
 }
-// Supply limit: 6 + the terrain's supply_limit x (1 + development's supply_limit_modifier 0.02 per point), x 1.29 in the
-// army owner's own (controlled) land. Fitted to seven live-game tooltips in February 1445: Paris 25, Reims 23, Chartres 23,
-// Troyes 22, Nemours 20 (France's), Blois 15 (Orleans, with access); England's Caux showed 27, which the fit does not
-// explain. Seasons, buildings and other modifiers are not modelled.
+// Supply limit: (6 + the terrain's supply_limit) x (1 + the supply_limit_modifier sum): development (0.02 a point), the
+// coastal static modifier (0.5), climate (tropical -0.3, arid -0.2, arctic -0.4), winter while it lasts (mild -0.1, normal
+// -0.2, severe -0.3; map/seasons.txt: 1 December - 28 February), and +0.2 in the army owner's own provinces. The last term
+// is measured, its source not found in the installed files. Against seven live-game tooltips in February 1445: Paris 25.0
+// (EU4 25), Reims and Chartres 22.7 (23), Troyes 21.8 (22), Nemours 19.6 (20), Blois 15.7 (15), Caux 26.2 (27).
 inline double preview_supply_limit(preview_catalog const& catalog, uint16_t province, unsigned owner) {
 	if(province >= catalog.province_profiles.size()) return 0;
 	auto const& profile = catalog.province_profiles[province];
 	const double development = profile.development[0] + profile.development[1] + profile.development[2];
-	const bool own = province < catalog.controllers.size() && catalog.controllers[province] == owner;
-	return 6.0 + profile.terrain_supply * (1.0 + .02 * development) * (own ? 1.29 : 1.0);
+	double modifier = .02 * development + (profile.coastal ? .5 : 0.0);
+	if(province < catalog.climate_zones.size()) {
+		static constexpr std::array<double, 4> climate{0, -.3, -.2, -.4};
+		modifier += climate[std::min<size_t>(3, catalog.climate_zones[province])];
+	}
+	if(catalog.winter_season && province < catalog.winter_zones.size()) modifier -= .1 * std::min<int>(3, catalog.winter_zones[province]);
+	if(province < catalog.owners.size() && catalog.owners[province] == owner &&
+			(province >= catalog.controllers.size() || !catalog.controllers[province] || catalog.controllers[province] == owner))
+		modifier += .2;
+	return (6.0 + profile.terrain_supply) * std::max(0.0, 1.0 + modifier);
 }
 inline void preview_order_move(preview_catalog& catalog, unsigned army_index, uint16_t target, glm::vec2 map_size,
 		preview_military_sim_rules const& rules = {}) {

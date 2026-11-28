@@ -226,6 +226,20 @@ The study's siege run: a second French army marched into Maine and took it on da
 
 **Soldier size:** units are drawn 1.2 times larger. Measured against province-name letters, EU4's soldier at Paris is 3.9 letters tall and Mercator's was 3.3, while the selection rings agreed within 6%. Now soldier to ring is 1.33 here against 1.3 in EU4.
 
+**Supply limit, refit (2026-11-28):** the static modifiers add up, so the supply limit is (6 + terrain supply_limit) x (1 + the supply_limit_modifier sum). The sum is development 0.02 a point, `coastal` 0.5, climate (tropical -0.3, arid -0.2, arctic -0.4) and winter while it lasts (mild -0.1, normal -0.2, severe -0.3, from 1 December to 28 February per map/seasons.txt). France's own provinces need a further +0.2, measured but with no source found in the files.
+
+| Province | Mercator | EU4 |
+|---|---|---|
+| Paris | 25.0 | 25 |
+| Reims | 22.7 | 23 |
+| Chartres | 22.7 | 23 |
+| Troyes | 21.8 | 22 |
+| Nemours | 19.6 | 20 |
+| Blois | 15.7 | 15 |
+| Caux | 26.2 | 27 |
+
+Caux is coastal, which the first fit missed: it was 18.4.
+
 **Open:**
 - Battles run long (about 20 days when even).
 - Recruiting charges no ducats, and there is no shipbuilding.

@@ -346,6 +346,7 @@ struct preview_catalog {
 	preview_foliage_calendar foliage_calendar;
 	preview_seasons seasons;
 	std::vector<uint8_t> climate_zones{0}, winter_zones{0}, monsoon_zones{0};
+	bool winter_season = false; // map/seasons.txt winter (1 December - 28 February), set by the calendar
 	std::array<std::vector<uint32_t>, unsigned(preview_map_mode::count) - 2> palettes;
 };
 // Where an army or fleet stands in a province (normalized map position, x < 0 when none): an army at the province's
