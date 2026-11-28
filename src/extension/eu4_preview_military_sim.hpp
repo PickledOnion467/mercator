@@ -358,17 +358,34 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 		country.military.sailors = std::min(country.economy.max_sailors, country.military.sailors + country.economy.monthly_sailors);
 		country.military.treasury += country.economy.monthly_tax + country.economy.monthly_production - preview_land_upkeep(catalog, unsigned(id));
 	}
-	// Attrition: the regiments an owner has in a province weigh against its supply limit. Over the limit, each regiment
-	// loses 10% x (weight / limit - 1) of its strength a month, up to the land_province static modifier's max_attrition
-	// (5%). The slope is an approximation: EU4's formula is compiled in.
+	// Attrition, as EU4 computes it (decompiled from eu4.exe; docs/EU4_DECOMPILED_RULES.md), in percent of strength a month:
+	//  - supply: the owner's regiments in the province (its weight) over the supply limit, weight / limit when the weight
+	//    is larger, else 0;
+	//  - hostile: in a province held by a foreign power it is at war with, and still controlled by its owner, the owner's
+	//    hostile_attrition (0 at the start) + the province's local_hostile_attrition (static modifiers: tropical 2, arctic
+	//    and arid 1, mild/normal/severe winter 1/2/3 while winter lasts; monsoons, whose season is not in the files, are
+	//    left out) + SIEGE_ATTRITION (1) while the province is besieged;
+	//  - total = max(supply + hostile, hostile) x (1 + land_attrition, at least 0.1; 0 at the start), at most the
+	//    land_province static modifier's max_attrition (5).
 	std::map<std::pair<uint16_t, unsigned>, double> weight;
 	for(auto const& army : catalog.armies)
 		if(!army.navy && !army.units.empty()) weight[{army.location, army.owner}] += double(army.units.size());
 	for(auto& army : catalog.armies) {
 		if(army.navy || army.units.empty()) continue;
-		const double limit = preview_supply_limit(catalog, army.location, army.owner);
-		const double load = weight[{army.location, army.owner}];
-		army.attrition = limit > 0 && load > limit ? float(std::min(5.0, 10.0 * (load / limit - 1.0))) : 0.f;
+		const auto p = army.location;
+		const double limit = preview_supply_limit(catalog, p, army.owner);
+		const double load = weight[{p, army.owner}];
+		const double supply = limit > 0 && load > limit ? load / limit : 0.0;
+		double hostile = 0;
+		const unsigned controller = p < catalog.controllers.size() ? catalog.controllers[p] : 0u;
+		const unsigned owner = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+		if(controller && controller != army.owner && controller == owner && preview_at_war(catalog, army.owner, controller)) {
+			static constexpr std::array<double, 4> climate{0, 2, 1, 1};
+			if(p < catalog.climate_zones.size()) hostile += climate[std::min<size_t>(3, catalog.climate_zones[p])];
+			if(catalog.winter_season && p < catalog.winter_zones.size()) hostile += std::min<int>(3, catalog.winter_zones[p]);
+			if(std::ranges::any_of(catalog.sieges, [&](auto const& s) { return s.province == p; })) hostile += 1.0;
+		}
+		army.attrition = float(std::min(5.0, std::max(supply + hostile, hostile)));
 		for(auto& unit : army.units) unit.strength = float(unit.strength * (1.0 - army.attrition / 100.0));
 	}
 	for(auto& army : catalog.armies) {
@@ -469,11 +486,7 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 						for(auto& unit : army.units) unit.strength = float(unit.strength * (1.0 - rules.siege_disease));
 			} else if(roll == 14) s.breaches = std::min(rules.max_breach, s.breaches + 1);
 			else s.bonus = std::max(s.bonus, roll >= 12 ? 3 : roll >= 9 ? 2 : roll >= 5 ? 1 : 0);
-			// Siege attrition among the besiegers. Assaults (which wear the garrison down) are not modelled, so the
-			// garrison stays full.
-			for(auto& army : catalog.armies)
-				if(army.location == province && army.owner == s.besieger && !army.navy)
-					for(auto& unit : army.units) unit.strength = float(unit.strength * (1.0 - rules.siege_attrition));
+			// Siege attrition (SIEGE_ATTRITION) is part of the besiegers' monthly attrition (preview_advance_military_month).
 			// A fully blockaded coastal fort: +1 (from the live game's siege tooltip; not in the installed files).
 			const int blockade = preview_blockade(catalog, province) >= 1.0 ? 1 : 0;
 			taken = roll + s.bonus + s.breaches + blockade - level >= rules.siege_win || s.garrison < rules.garrison_surrender;

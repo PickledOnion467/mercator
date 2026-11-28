@@ -52,11 +52,35 @@ This replaces two earlier approximations: damage scaled by morale share, and a 1
 
 ## Supply limit
 
-`FUN_1409facf0` returns the province's value of modifier slot 0x52, passed through an optional game-rule hook, plus `SUPPLYLIMIT_BASE_MULTIPLIER` (6). The 6 is added at the end. Where slot 0x52 is built (terrain, development and the percentage modifiers) is not traced yet. Mercator keeps its fitted formula, which matches seven live tooltips within 1.
+`FUN_1409fbce0` computes a province's supply limit for a country: (`SUPPLYLIMIT_BASE_MULTIPLIER` 6 + the flat `supply_limit` modifier + the terrain's `supply_limit`, labelled "TERRAIN_COLON") × (1 + a modifier sum from `FUN_1409fad90`).
+
+The modifier sum's parts, with the labels the game uses for them:
+- **`SUPPLY_OWNER`:** +0.25 when the country owns and controls the province.
+- **`SUPPLY_CORE`:** +0.1 on its cores.
+- **`SUPPLY_ACCESS`:** +0.1 with military access.
+- **`SUPPLY_ALLIED`** and **`SUPPLY_CONTROLLER`:** a float constant, for allied land and for land it occupies.
+- **`FROM_TECHNOLOGY`:** a technology term. mil.txt has `supply_limit = 0.5` at several levels.
+- **Province modifiers:** the province's own `supply_limit_modifier` (development 0.02 a point, coastal, climate, winter).
+- **Country modifier:** the controller's global supply limit modifier.
+
+Read literally, these give France about 2 more supply than the live tooltips (Paris 27 against 25). A term is still unexplained, possibly how the technology value enters. So Mercator keeps its fitted formula: (6 + terrain) × (1 + development, coastal, climate and winter + 0.2 in the owner's provinces), which matches all seven tooltips within 1.
+
+## Attrition
+
+**Weight against supply (`FUN_1401a4d70`, tooltip "ATTRITION_FROM_SUPPLY_LIMIT" with WEIGHT and SUPPLY):** when the country's weight in the province (its regiments) exceeds the supply limit, this part is weight / supply in percent; otherwise 0. For example, 30 regiments on a limit of 20 lose 1.5% a month.
+
+**Province attrition (`FUN_1409fc360`):**
+- The province's own attrition modifier (unless exempt).
+- Hostile attrition, when the province is held by a foreign, non-allied country that also owns it: the owner's `hostile_attrition`, plus the province's `local_hostile_attrition`, plus `SIEGE_ATTRITION` (1) while the province is besieged.
+- The static modifiers give `local_hostile_attrition`: tropical 2, arctic and arid 1, mild/normal/severe winter 1/2/3, mild/normal/severe monsoon 0.5/1/1.5.
+
+**Total (`FUN_1401a5080`):** max(supply + province, hostile part (`FUN_1409fc8d0`)) × (1 + land attrition, at least 0.1), capped at the province's maximum attrition (`max_attrition`, 5). Ships at sea or on the coast use `ARMY_ATTRITION_AT_SEA` (10) or `ARMY_ATTRITION_AT_COAST` (1) instead.
+
+**Mercator:** `preview_advance_military_month` applies this monthly. It treats "foreign, non-allied" as "at war with the owner", since there are no alliances yet. Winter uses the northern December–February window. Monsoons are left out because their season is not in the files. My earlier guessed slope, 10% × (weight / limit − 1), is replaced.
 
 ## Still to trace
 
-- Where supply-limit slot 0x52 is built, and the attrition formula.
+- The missing supply-limit term for a country's own provinces.
 - The per-side combat modifier (`param_1 + 0x18`, which probably includes terrain and crossing).
 - The flank branch.
 - Naval combat.
