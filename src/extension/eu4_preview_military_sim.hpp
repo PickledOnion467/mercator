@@ -11,6 +11,17 @@ struct preview_military_sim_rules {
 	int dice_sides = 10;              // NMilitary.COMBAT_DICE_SIDE
 	double daily_morale_damage = .01; // NMilitary.BATTLE_DAILY_MORALE_DAMAGE: deployed troops lose 1% of max morale a day
 	double war_length_damage = .01;   // NMilitary.WAR_LENGTH_DAMAGE_MODIFIER: damage dealt grows 1% for each day of the battle
+	double monthly_reinforce = .1;    // NMilitary.MONTHLY_REINFORCE: share of a regiment's strength refilled each month
+	double morale_recovery = .15;     // NMilitary.MORALE_RECOVERY_SPEED: share of maximum morale recovered each month
+	double morale_recovery_home = .05;// NMilitary.MORALE_RECOVERY_SPEED_OWN_TERRITORY: extra in controlled territory
+	unsigned siege_phase_days = 30;   // NMilitary.DAYS_PER_SIEGE_PHASE
+	int siege_win = 20;               // NMilitary.SIEGE_WIN: a phase roll plus bonuses reaching this takes the fort
+	double garrison_size = 1000;      // NMilitary.GARRISON_SIZE: men per fort level
+	double siege_force_needed = 3;    // NMilitary.SIEGE_FORCE_NEEDED_MULTIPLIER: besiegers needed per defender
+	double garrison_surrender = 100;  // NMilitary.SIEGE_GARRISON_SURRENDER
+	double siege_disease = .05;       // NMilitary.SIEGE_DISEASE_IMPACT: besiegers lost to a disease outbreak
+	int max_breach = 3;               // NMilitary.MAX_BREACH
+	double siege_attrition = .01;     // NMilitary.SIEGE_ATTRITION: 1% of the besiegers a month
 	double low_morale = .5;           // NMilitary.LOW_MORALE_THRESHOLD: below half morale a beaten army retreats shattered
 	double unit_speed = .7;           // NMilitary.INFANTRY_SPEED / CAVALRY_SPEED / ARTILLERY_SPEED
 	// Approximation: days to cross one map texel at speed 1. EU4's distance scale is compiled in; this gives about
@@ -183,6 +194,89 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 		}
 	}
 	// Destroyed armies keep their slot (battles and the selection refer to armies by index); they have no units.
+}
+
+// Monthly: regiments outside battle refill MONTHLY_REINFORCE of their strength from their owner's manpower pool, morale
+// recovers MORALE_RECOVERY_SPEED of the maximum (more at home), and pools refill with the monthly recovery.
+inline void preview_advance_military_month(preview_catalog& catalog, preview_military_sim_rules const& rules = {}) {
+	for(auto& country : catalog.countries)
+		if(country.economy.known)
+			country.military.manpower = std::min(country.economy.max_manpower, country.military.manpower + country.economy.monthly_manpower);
+	for(auto& army : catalog.armies) {
+		if(army.units.empty() || army.navy || army.state == preview_army::activity::fighting) continue;
+		auto& owner = catalog.countries[army.owner];
+		const bool home = army.location < catalog.controllers.size() && catalog.controllers[army.location] == army.owner;
+		const double max_morale = owner.military.land_morale;
+		const double recovery = (rules.morale_recovery + (home ? rules.morale_recovery_home : 0.0)) * max_morale;
+		for(auto& unit : army.units) {
+			unit.morale = float(std::min(max_morale, unit.morale + recovery));
+			const double wanted = std::min<double>(rules.monthly_reinforce, 1.0 - unit.strength) * 1000.0;
+			const double taken = std::min(wanted, std::max(0.0, owner.military.manpower));
+			owner.military.manpower -= taken;
+			unit.strength = float(std::min(1.0, unit.strength + taken / 1000.0));
+		}
+	}
+}
+
+// Sieges, daily. An army standing idle in a province whose controller it is at war with besieges it, if it has
+// SIEGE_FORCE_NEEDED_MULTIPLIER times the garrison (fort level x GARRISON_SIZE). Every DAYS_PER_SIEGE_PHASE a d14 is
+// rolled: 1 is a disease outbreak among the besiegers, 14 breaches the walls, other rolls raise the siege status bonus
+// (Mercator's mapping of rolls to EU4's supplies, food and water shortages and desertions is an approximation;
+// SIEGE_BONUS_* give their values). Roll + bonus + breaches - fort level reaching SIEGE_WIN, or the garrison below
+// SIEGE_GARRISON_SURRENDER, takes the province. Unfortified provinces fall after one phase. Returns the taken provinces
+// and their new controllers; the caller applies them (the map recolours occupied land).
+inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview_catalog& catalog, std::mt19937& dice,
+		preview_military_sim_rules const& rules = {}) {
+	std::vector<std::pair<uint16_t, unsigned>> changed;
+	// Besiegers per province.
+	std::unordered_map<uint16_t, std::pair<unsigned, double>> besiegers; // province -> (owner, men)
+	for(auto const& army : catalog.armies) {
+		if(army.navy || army.units.empty() || army.state != preview_army::activity::idle) continue;
+		const auto p = army.location;
+		if(p >= catalog.controllers.size() || !catalog.controllers[p] || !preview_at_war(catalog, army.owner, catalog.controllers[p])) continue;
+		double men = 0;
+		for(auto const& unit : army.units) men += unit.strength * 1000.0;
+		auto& entry = besiegers[p];
+		if(!entry.first) entry.first = army.owner;
+		if(entry.first == army.owner || !preview_at_war(catalog, entry.first, army.owner)) entry.second += men;
+	}
+	// Lift sieges nobody holds any more.
+	std::erase_if(catalog.sieges, [&](auto const& s) { return !besiegers.contains(s.province); });
+	for(auto const& [province, force] : besiegers) {
+		const int level = province < catalog.fort_levels.size() ? catalog.fort_levels[province] : 0;
+		const double garrison_full = level * rules.garrison_size;
+		if(force.second < rules.siege_force_needed * garrison_full) continue;
+		auto found = std::ranges::find(catalog.sieges, province, &preview_catalog::siege::province);
+		if(found == catalog.sieges.end()) {
+			catalog.sieges.push_back({province, force.first, 0, 0, 0, 0, garrison_full});
+			found = catalog.sieges.end() - 1;
+		}
+		auto& s = *found;
+		if(++s.days < rules.siege_phase_days) continue;
+		s.days = 0;
+		++s.phases;
+		bool taken = !level;
+		if(level) {
+			const int roll = std::uniform_int_distribution<int>(1, 14)(dice);
+			if(roll == 1) {
+				for(auto& army : catalog.armies)
+					if(army.location == province && army.owner == s.besieger && !army.navy)
+						for(auto& unit : army.units) unit.strength = float(unit.strength * (1.0 - rules.siege_disease));
+			} else if(roll == 14) s.breaches = std::min(rules.max_breach, s.breaches + 1);
+			else s.bonus = std::max(s.bonus, roll >= 12 ? 3 : roll >= 9 ? 2 : roll >= 5 ? 1 : 0);
+			// Siege attrition among the besiegers. Assaults (which wear the garrison down) are not modelled, so the
+			// garrison stays full.
+			for(auto& army : catalog.armies)
+				if(army.location == province && army.owner == s.besieger && !army.navy)
+					for(auto& unit : army.units) unit.strength = float(unit.strength * (1.0 - rules.siege_attrition));
+			taken = roll + s.bonus + s.breaches - level >= rules.siege_win || s.garrison < rules.garrison_surrender;
+		}
+		if(taken) changed.emplace_back(province, s.besieger);
+	}
+	std::erase_if(catalog.sieges, [&](auto const& s) {
+		return std::ranges::find(changed, s.province, &std::pair<uint16_t, unsigned>::first) != changed.end();
+	});
+	return changed;
 }
 
 // One day: armies on the move advance (entering a province when their step completes) and a hostile army entering a

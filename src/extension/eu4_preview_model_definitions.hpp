@@ -384,6 +384,28 @@ inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercat
 				cultures[id] + "_INFANTRY_1", catalog);
 			catalog.country_army_model[id] = it->second;
 		}
+		// Each ship type's model: EU4 names the ship entity after the unit (gfx/entities/ships.asset: early_carrack,
+		// cog, barque, galley), with idle, walk and attack clips.
+		catalog.unit_type_model.assign(catalog.unit_types.size(), UINT_MAX);
+		for(size_t t = 0; t < catalog.unit_types.size(); ++t)
+			if(!catalog.unit_types[t].land())
+				catalog.unit_type_model[t] = resolve_preview_unit_model(files, std::cref(entities), std::cref(bindings), animations,
+					catalog.unit_types[t].key, catalog);
+	}
+	// Ports: where a fleet docked in the province rides.
+	{
+		std::unordered_map<unsigned, uint16_t> compact_of;
+		for(size_t id = 1; id < compact_to_source.size(); ++id) compact_of.emplace(compact_to_source[id], uint16_t(id));
+		catalog.port_positions.assign(catalog.army_positions.size(), glm::vec2(-1.f));
+		catalog.fort_levels.assign(catalog.army_positions.size(), 0);
+		for(auto const& site : catalog.sites)
+			if(site.type == preview_site_type::fort)
+				if(const auto found = compact_of.find(site.original_id); found != compact_of.end() && found->second < catalog.fort_levels.size())
+					catalog.fort_levels[found->second] = uint8_t(std::min(4u, site.level));
+		for(auto const& site : catalog.sites)
+			if(site.type == preview_site_type::port)
+				if(const auto found = compact_of.find(site.original_id); found != compact_of.end() && found->second < catalog.port_positions.size())
+					catalog.port_positions[found->second] = site.position;
 	}
 	// EU4 stands its animated `flag` map item (gfx/models/Mapitems/flag.mesh) at each owned province's city; the
 	// cloth's second UV set samples the owner's flag (pdxmesh.shader PdxMeshTextureAtlas).

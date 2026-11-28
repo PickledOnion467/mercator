@@ -411,15 +411,18 @@ void main() {
 		}
 		// Armies: their owner's unit model at the province's army position, or on the way to the next province, playing
 		// the clip for what they are doing and facing where they are going.
+		const auto army_slots = scene.sites && scene.flag_pass != 2 ? preview_army_slots(catalog) : std::vector<uint8_t>{};
 		if(scene.sites && scene.flag_pass != 2) for(size_t a = 0; a < catalog.armies.size(); ++a) {
 			auto const& army = catalog.armies[a];
-			if(army.navy || army.units.empty() || army.owner >= catalog.country_army_model.size()) continue;
-			const auto index = catalog.country_army_model[army.owner];
+			if(army.units.empty() || army.owner >= catalog.country_army_model.size()) continue;
+			// Armies show their owner's infantry; fleets their first (strongest) ship's model.
+			const auto index = army.navy ? (army.units.front().type < catalog.unit_type_model.size() ?
+				catalog.unit_type_model[army.units.front().type] : UINT_MAX) : catalog.country_army_model[army.owner];
 			if(index >= meshes.size() || army.location >= catalog.army_positions.size()) continue;
-			glm::vec2 at = catalog.army_positions[army.location];
+			glm::vec2 at = preview_army_anchor(catalog, army, army.location);
 			float yaw = 0.f;
 			if(!army.path.empty() && army.path.front() < catalog.army_positions.size()) {
-				const auto next = catalog.army_positions[army.path.front()];
+				const auto next = preview_army_anchor(catalog, army, army.path.front());
 				const float t = army.travel_days > 0.f ? std::clamp(army.progress / army.travel_days, 0.f, 1.f) : 0.f;
 				if(army.state == preview_army::activity::moving) at = glm::mix(at, next, t);
 				const auto d = (next - at) * view.size;
@@ -432,7 +435,7 @@ void main() {
 				const bool attacker = std::ranges::find(attackers, unsigned(a)) != attackers.end();
 				at.x += (attacker ? -1.4f : 1.4f) / view.size.x;
 				yaw = attacker ? 1.5707963f : -1.5707963f;
-			}
+			} else if(a < army_slots.size() && army_slots[a] && at.x >= 0.f) at.x += army_slots[a] * preview_army_slot_texels / view.size.x;
 			if(at.x < 0.f) continue;
 			const auto point = place(at, 80);
 			if(!point) continue;
@@ -544,7 +547,10 @@ void main() {
 			}
 			if(!model.frames.empty()) {
 				// The shadow first (blended, no depth writes), then the model itself.
+				// Only the flag cloth (one layer, measured against EU4) casts this shadow: on layered models (soldiers, sails)
+				// the blended samples stack into solid black.
 				for(const bool shadow : {true, false}) {
+					if(shadow && i != catalog.flag_model) continue;
 					glUniform1i(shadow_loc, shadow);
 					glUniform1i(glGetUniformLocation(program, "shadow_cloth_only"), i == catalog.flag_model);
 					if(shadow) {

@@ -33,8 +33,11 @@ inline void compute_preview_military(preview_catalog& catalog, std::array<std::v
 		const auto mod = [&](char const* key) { return preview_country_modifier(country, key); };
 		const double land_base = preview_tech_sum(tech[2], level, "land_morale");
 		const double naval_base = preview_tech_sum(tech[1], level, "naval_morale");
+		// Army tradition at the start is 5 + 2 x the ruler's military skill: 1444 save, every country with a ruler
+		// (France 11.07 two days in). The army_tradition static modifier scales with it: +25% land morale at 100.
+		m.army_tradition = 5.0 + 2.0 * (country.ruler.empty() ? 0 : country.ruler_skills[2]);
 		m.discipline = 1 + mod("discipline");
-		m.land_morale = land_base * (1 + (mod("land_morale") - land_base));
+		m.land_morale = land_base * (1 + (mod("land_morale") - land_base) + .25 * m.army_tradition / 100.0);
 		m.naval_morale = naval_base * (1 + (mod("naval_morale") - naval_base));
 		// EU4 multiplies military tactics by discipline. The data defines no base; the live France Military tab at military
 		// technology 3 showed 0.5 where technology adds nothing until level 4, so the base is 0.5.
@@ -81,6 +84,7 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 		// next most developed provinces.
 		const int infantry = type_of(country, 0), cavalry = type_of(country, 1);
 		const unsigned regiments = unsigned(std::floor(rules.starting_army_size * country.economy.land_force_limit));
+		country.military.manpower = country.economy.max_manpower;
 		if(infantry >= 0 && regiments) {
 			const unsigned armies = (regiments + rules.army_split - 1) / rules.army_split;
 			for(unsigned a = 0, left = regiments; a < armies; ++a) {

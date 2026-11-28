@@ -135,9 +135,30 @@ France: tax 8.50 (save 8.70), production 4.15 (4.24), naval force limit 16.8 (li
 
 **Check:** `MERCATOR_ARMY_STUDY=183 MERCATOR_ARMY_PANEL=1` (interface mode) captures Paris's army, the panel and the military ledger. It then declares a war on England, marches the Armée royale on the nearest English army and captures `-march`, `-battle` and `-after`. The report lists the battle days and the losses. In the current run, the French army met England's at Bordeaux on day 54, lost after 34 days, and lost 11,550 men against 6,859.
 
+**Morale and army tradition:** starting army tradition is 5 + 2 x the ruler's military skill. Every country in the 1444 save with a ruler takes one of these values; France has 11.07 two days in. The `army_tradition` static modifier gives +25% land morale at 100. With it, starting regiment morale matches the 1444 save to a median of 0.54% (399 of 665 countries within 1%, 516 within 3%; before, the median error was about 3%). France has 2.58 against 2.78; its remaining gap and the other outliers (Austria +12%, Arles +20%) come from sources not modelled yet (ruler personalities, events).
+
+**Unit counters:** EU4's `unit_mapicon` (interface/mapicons.gui) sits under each army and fleet. It shows the owner's shield, the `Unit_Panel_bg` plate with the strength in thousands (ships for a fleet) in Arial, and a vertical morale bar. The plate's magenta field is recoloured: green for the player's own stacks, red for enemies at war, grey otherwise. The colours are from play, not files. A gold edge marks the selected stack. Stacks in the same province stand 3 texels apart, and their counters step down.
+
+**Fleets:** ship models come from `gfx/entities/ships.asset`, named after the unit (early_carrack, cog, barque, galley). A fleet shows its first, strongest ship and plays that ship's idle, walk and attack clips. A docked fleet rides at its province's port; at sea it uses the sea zone's unit position. The soft ground shadow is limited to the flag cloth, because on layered models (sails, soldiers) its blended samples stacked into solid black.
+
+**Monthly** (`preview_advance_military_month`, on the 1st):
+- regiments outside battle refill `MONTHLY_REINFORCE` (10%) of their strength from the owner's manpower pool;
+- morale recovers `MORALE_RECOVERY_SPEED` (15%) of the maximum, +5% in controlled territory;
+- pools refill with the monthly manpower recovery.
+
+The pool starts full. That is an approximation: EU4's 1444 pools, which depend on its generated armies, range from 15 to 93% of the maximum.
+
+**Sieges** (`preview_advance_sieges`, daily):
+- An army standing in a province controlled by an enemy at war besieges it if it has `SIEGE_FORCE_NEEDED_MULTIPLIER` (3) times the garrison (fort level x `GARRISON_SIZE`).
+- Every `DAYS_PER_SIEGE_PHASE` (30) a d14 is rolled. A 1 is disease (`SIEGE_DISEASE_IMPACT`, 5% of the besiegers). A 14 breaches the walls (up to `MAX_BREACH`). Other rolls raise the status bonus by 1 to 3; the mapping of rolls to EU4's shortages and desertion is an approximation.
+- Besiegers lose `SIEGE_ATTRITION` (1%) each phase.
+- Roll + bonus + breaches - fort level reaching `SIEGE_WIN` (20) takes the province, and the map shows the occupation.
+- Unfortified provinces fall after one phase. Assaults are not modelled.
+- The troop panel shows "Besieging Maine · phase 1, day 10/30 · status +0".
+
+The study's siege run: a second French army marched into Maine and took it on day 76, march included.
+
 **Open:**
-- **Battles last too long.** 34 days at about 95% losses, against EU4's usual week or two, with the loser breaking on morale well before that. EU4's morale damage formula is not in the installed files and has not been checked against the game yet.
-- Fleets are not drawn.
-- No unit counters on the map yet.
-- No sieges, attrition, reinforcement, recruiting or AI.
-- Starting morale misses the percentage bonuses from army tradition (France 2.50 against the save's 2.78).
+- **Battles last too long.** 34 days at about 95% losses, against EU4's usual week or two, with the loser breaking on morale well before that. EU4's casualty and morale damage formulas are not in the installed files. The 1.34 developer diary confirms only that the 1% daily morale loss uses the other side's average maximum morale.
+- Attrition from supply limits is not modelled; EU4's supply formula isn't in the files either.
+- No recruiting, naval combat, assaults, generals in battle or AI.

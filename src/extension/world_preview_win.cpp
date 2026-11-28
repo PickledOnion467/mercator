@@ -616,10 +616,26 @@ struct preview {
 	// Where an army stands on screen: its province's army position, or between provinces while it moves.
 	std::optional<POINT> army_screen_point(preview_army const& army) const {
 		auto const& positions = data.catalog.army_positions;
-		if(army.units.empty() || army.location >= positions.size() || positions[army.location].x < 0.f) return std::nullopt;
-		glm::vec2 at = positions[army.location];
+		if(army.units.empty() || army.location >= positions.size()) return std::nullopt;
+		glm::vec2 at = preview_army_anchor(data.catalog, army, army.location);
+		if(at.x < 0.f) return std::nullopt;
 		if(army.state == preview_army::activity::moving && !army.path.empty() && army.path.front() < positions.size() && army.travel_days > 0.f)
-			at = glm::mix(at, positions[army.path.front()], std::clamp(army.progress / army.travel_days, 0.f, 1.f));
+			at = glm::mix(at, preview_army_anchor(data.catalog, army, army.path.front()), std::clamp(army.progress / army.travel_days, 0.f, 1.f));
+		// Battle sides stand apart as the models do (world_preview_mesh_win.hpp).
+		if(army.state == preview_army::activity::fighting && army.battle < data.catalog.battles.size()) {
+			auto const& attackers = data.catalog.battles[army.battle].attacker.armies;
+			const auto index = unsigned(&army - data.catalog.armies.data());
+			at.x += (std::ranges::find(attackers, index) != attackers.end() ? -1.4f : 1.4f) / map_size_texels().x;
+		} else if(army.state != preview_army::activity::moving) {
+			// Side by side with the other stacks in the province (world_preview_mesh_win.hpp).
+			unsigned slot = 0;
+			for(auto const& other : data.catalog.armies) {
+				if(&other == &army) break;
+				if(!other.units.empty() && other.location == army.location && other.state != preview_army::activity::moving &&
+						other.state != preview_army::activity::fighting) ++slot;
+			}
+			at.x += slot * preview_army_slot_texels / map_size_texels().x;
+		}
 		return screen(at.x, at.y);
 	}
 	// The army whose figure is under the cursor: the model stands up from its ground point, about six texels tall.
@@ -719,6 +735,9 @@ struct preview {
 		if(clock.update(delta, [&]() {
 			if(!advance_module_day(state)) return false;
 			preview_advance_military_day(data.catalog, military_dice, map_size_texels());
+			for(const auto [province, controller] : preview_advance_sieges(data.catalog, military_dice))
+				set_province_ownership(province, data.catalog.owners[province], controller);
+			if(state.current_date.to_ymd(state.start_date).day == 1) preview_advance_military_month(data.catalog);
 			return true;
 		})) update_label();
 	}
@@ -1871,6 +1890,24 @@ struct preview {
 			draw_map_mesh(visibility_program, pose, limits);
 			glDisable(GL_DEPTH_TEST);
 		}
+		// EU4's unit counters under each army: wherever the unit models are drawn, and in the campaign.
+		if(frontend.active && sites && show_models && state.map_state.zoom >= preview_meshes::minimum_zoom) {
+			std::vector<std::pair<unsigned, POINT>> placed;
+			// Counters of stacks sharing a province step down so each stays readable.
+			const auto slots = preview_army_slots(data.catalog);
+			for(size_t i = 0; i < data.catalog.armies.size(); ++i) {
+				auto const& army = data.catalog.armies[i];
+				if(army.units.empty()) continue;
+				if(visibility.active() && visibility.concealed(army.location)) continue;
+				if(auto point = army_screen_point(army)) {
+					point->y += long(slots[i]) * controls.scale(22);
+					placed.emplace_back(unsigned(i), *point);
+				}
+			}
+			const unsigned player = frontend.playing_country();
+			frontend.draw_army_counters(width, height, data.catalog, placed,
+				[&](unsigned owner) { return player && preview_at_war(data.catalog, player, owner); });
+		}
 		if(frontend.active) {
 			frontend.draw(width, height, data.catalog, country, selected, ui_date, terrain, terrain_available(), clock.running, clock.speed, map_mode,
 				state.map_state.pos);
@@ -2861,6 +2898,47 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					<< " attacker_losses=" << battle.attacker.losses << " defender_losses=" << battle.defender.losses << "\n";
 				for(int day = 0; day < 2; ++day) preview_advance_military_day(data.catalog, view.military_dice, map_size);
 				snap("-after", 1500);
+				// A siege: the owner's next army marches into the nearest province the enemy controls with no enemy army in
+				// it, besieges it (-siege, ten days in) and takes it (-occupied).
+				int besieger = -1;
+				for(size_t i = 0; i < catalog.armies.size() && besieger < 0; ++i)
+					if(int(i) != own_army && catalog.armies[i].owner == owner && !catalog.armies[i].navy && !catalog.armies[i].units.empty())
+						besieger = int(i);
+				if(besieger < 0) besieger = own_army;
+				uint16_t objective = 0;
+				size_t shortest = SIZE_MAX;
+				for(size_t p = 1; p < catalog.controllers.size(); ++p) {
+					if(catalog.controllers[p] != enemy || (p < catalog.water_province.size() && catalog.water_province[p])) continue;
+					if(std::ranges::any_of(catalog.armies, [&](auto const& a) { return a.location == p && a.owner == enemy && !a.units.empty(); })) continue;
+					const auto path = preview_find_path(catalog, catalog.armies[size_t(besieger)].location, uint16_t(p), false, map_size);
+					if(!path.empty() && path.size() < shortest) { shortest = path.size(); objective = uint16_t(p); }
+				}
+				if(!objective) throw std::runtime_error("No enemy province to besiege in the army study");
+				data.catalog.armies[size_t(besieger)].state = preview_army::activity::idle;
+				preview_order_move(data.catalog, unsigned(besieger), objective, map_size);
+				view.selected_army = besieger;
+				view.frontend.selected_army = besieger;
+				int siege_days = 0, taken_day = -1;
+				bool siege_shot = false;
+				while(siege_days < 800 && taken_day < 0) {
+					preview_advance_military_day(data.catalog, view.military_dice, map_size);
+					for(const auto [province, controller] : preview_advance_sieges(data.catalog, view.military_dice)) {
+						view.set_province_ownership(province, catalog.owners[province], controller);
+						if(province == objective) taken_day = siege_days;
+					}
+					++siege_days;
+					const auto siege = std::ranges::find(catalog.sieges, objective, &preview_catalog::siege::province);
+					if(!siege_shot && siege != catalog.sieges.end() && siege->days == 10) {
+						follow(catalog.armies[size_t(besieger)]);
+						snap("-siege", 1700);
+						siege_shot = true;
+					}
+				}
+				follow(catalog.armies[size_t(besieger)]);
+				snap("-occupied", 1900);
+				study_report << "siege_province=" << catalog.province_profiles[objective].original_id << " fort_level=" <<
+					int(objective < catalog.fort_levels.size() ? catalog.fort_levels[objective] : 0) << " taken_after_days=" << taken_day <<
+					" controller=" << catalog.countries[catalog.controllers[objective]].tag << std::endl;
 			}
 			return 0;
 		}

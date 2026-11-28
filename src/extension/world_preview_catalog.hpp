@@ -91,6 +91,10 @@ struct preview_country {
 	struct military_values {
 		bool known = false;
 		double discipline = 1, land_morale = 0, naval_morale = 0, military_tactics = 0, combat_width = 0;
+		double army_tradition = 0;
+		// The manpower pool. EU4's 1444 pools come from its generated armies (15-93% of the maximum in the save); Mercator
+		// starts it full, an approximation, and refills it monthly with the recovery.
+		double manpower = 0;  // 0-100; the start value is 5 + 2 x the ruler's military skill
 		// Damage multipliers: infantry, cavalry, artillery x fire, shock (technology plus modifiers).
 		std::array<double, 3> fire{}, shock{};
 	} military;
@@ -286,8 +290,15 @@ struct preview_catalog {
 	struct battle_side { std::vector<unsigned> armies; double start_strength = 0; double losses = 0; };
 	struct battle { uint16_t province = 0; battle_side attacker, defender; unsigned days = 0; bool over = false; std::wstring result; };
 	std::vector<battle> battles;
+	// A siege: the besieging side's owner, days in the current phase, the accumulated status bonus and breaches, and the
+	// garrison (men).
+	struct siege { uint16_t province = 0; unsigned besieger = 0; unsigned days = 0, phases = 0; int bonus = 0, breaches = 0; double garrison = 0; };
+	std::vector<siege> sieges;
+	std::vector<uint8_t> fort_levels; // per compact province: 0 none, 1-4 fort_15th-fort_18th
 	std::vector<glm::vec2> army_positions; // per compact province: where its army stands (map/positions.txt), normalized
 	std::vector<unsigned> country_army_model; // per country: its infantry unit model (UINT_MAX when none)
+	std::vector<unsigned> unit_type_model;    // per unit type: its ship model (UINT_MAX for land units or none)
+	std::vector<glm::vec2> port_positions;    // per compact province: its port (positions.txt), normalized; -1 when none
 	unsigned flag_model = UINT_MAX; // the flag map item's model, drawn with the owner's flag
 	std::vector<uint32_t> political_colors, occupation_colors;
 	unsigned occupations = 0, unresolved_controllers = 0;
@@ -320,4 +331,25 @@ struct preview_catalog {
 	std::vector<uint8_t> climate_zones{0}, winter_zones{0}, monsoon_zones{0};
 	std::array<std::vector<uint32_t>, unsigned(preview_map_mode::count) - 2> palettes;
 };
+// Where an army or fleet stands in a province (normalized map position, x < 0 when none): an army at the province's
+// unit position; a fleet docked in a land province at its port, at sea at the sea zone's unit position.
+inline glm::vec2 preview_army_anchor(preview_catalog const& catalog, preview_army const& army, uint16_t province) {
+	if(army.navy && province < catalog.port_positions.size() && catalog.port_positions[province].x >= 0.f &&
+			(province >= catalog.water_province.size() || !catalog.water_province[province]))
+		return catalog.port_positions[province];
+	return province < catalog.army_positions.size() ? catalog.army_positions[province] : glm::vec2(-1.f);
+}
+// Stacks standing in the same province sit side by side, as in EU4: each stationary army or fleet's place in its
+// province (0 for the first), in army order.
+inline std::vector<uint8_t> preview_army_slots(preview_catalog const& catalog) {
+	std::vector<uint8_t> slots(catalog.armies.size(), 0);
+	std::unordered_map<uint16_t, uint8_t> used;
+	for(size_t i = 0; i < catalog.armies.size(); ++i) {
+		auto const& army = catalog.armies[i];
+		if(army.units.empty() || army.state == preview_army::activity::moving || army.state == preview_army::activity::fighting) continue;
+		slots[i] = used[army.location]++;
+	}
+	return slots;
+}
+inline constexpr float preview_army_slot_texels = 3.f; // spacing between stacks in one province, map texels
 }

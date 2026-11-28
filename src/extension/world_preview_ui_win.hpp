@@ -1894,7 +1894,17 @@ class preview_world_interface {
 			army_owner = owner_country.name;
 			army_owner_tag = simple_fs::utf8_to_native(owner_country.tag);
 			switch(army.state) {
-			case preview_army::activity::idle: army_status = L"Standing in " + place(army.location); break;
+			case preview_army::activity::idle: {
+				army_status = L"Standing in " + place(army.location);
+				const auto siege = std::ranges::find(catalog.sieges, army.location, &preview_catalog::siege::province);
+				if(siege != catalog.sieges.end() && siege->besieger == army.owner) {
+					const int level = army.location < catalog.fort_levels.size() ? catalog.fort_levels[army.location] : 0;
+					army_status = L"Besieging " + place(army.location) + (level ? L" (fort level " + std::to_wstring(level) + L")" : std::wstring{}) +
+						L" · phase " + std::to_wstring(siege->phases + 1) + L", day " + std::to_wstring(siege->days) + L"/30 · status +" +
+						std::to_wstring(siege->bonus) + (siege->breaches ? L" · breaches " + std::to_wstring(siege->breaches) : std::wstring{});
+				}
+				break;
+			}
 			case preview_army::activity::moving:
 				army_status = L"Marching to " + (army.path.empty() ? place(army.location) : place(army.path.back())) + L" · next " +
 					(army.path.empty() ? std::wstring{} : place(army.path.front())) + L" in " +
@@ -1918,7 +1928,8 @@ class preview_world_interface {
 			const auto two = [](double v) { std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(2) << v; return o.str(); };
 			army_morale = L"Morale " + two(morale / std::max<size_t>(1, army.units.size())) + L" / " + two(owner_country.military.land_morale);
 			army_quality = L"Discipline " + two(owner_country.military.discipline * 100.0) + L"% · Military tactics " +
-				two(owner_country.military.military_tactics) + L" · Combat width " + std::to_wstring(int(owner_country.military.combat_width));
+				two(owner_country.military.military_tactics) + L" · Combat width " + std::to_wstring(int(owner_country.military.combat_width)) +
+				L" · Tradition " + two(owner_country.military.army_tradition);
 		}
 		values.emplace_back("army_selected", army_selected);
 		values.emplace_back("army_name", army_name);
@@ -2506,12 +2517,149 @@ void main() {
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, navigation_marker.data());
 	}
 
+	// EU4's unit map icon (interface/mapicons.gui unit_mapicon): the owner's small shield at (0, 22), the Unit_Panel_bg
+	// plate at (23, 21) with the strength in thousands (ships for a fleet) and the vertical morale bar at (75, 19-33).
+	// The plate's tint (green for the player's own, red for enemies at war) follows the live game; the installed
+	// relation frames are not mapped yet. Each counter is rasterized when its contents change and drawn as a quad
+	// centred under its army, below the interface panels.
+	struct army_counter_texture { std::wstring key; GLuint texture = 0; int width = 0, height = 0; };
+	std::unordered_map<unsigned, army_counter_texture> army_counter_textures;
+	void draw_army_counters(int viewport_width, int viewport_height, preview_catalog const& catalog,
+			std::span<const std::pair<unsigned, POINT>> placed, std::function<bool(unsigned)> const& enemy) {
+		if(!active || !program || placed.empty()) return;
+		const float z = float(layout_dpi) / 96.f;
+		const auto u = [z](float v) { return long(std::lround(v * z)); };
+		const int w = int(u(86)), h = int(u(50));
+		const auto* plate = named_artwork("GFX_unit_panel_bg");
+		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_CULL_FACE);
+		glUseProgram(program);
+		glBindVertexArray(vao);
+		glActiveTexture(GL_TEXTURE0);
+		glBindSampler(0, 0);
+		glUniform2f(panel_extent, 1.f, 1.f);
+		glUniform1i(panel_alpha, 1);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		const unsigned player = campaign_country;
+		for(auto const& [index, at] : placed) {
+			if(index >= catalog.armies.size()) continue;
+			// Centred on the plate under the army's feet; off-screen counters are neither painted nor drawn.
+			const long left = at.x - u(51), top = at.y - u(18);
+			if(left + w < 0 || top + h < 0 || left >= viewport_width || top >= viewport_height) continue;
+			auto const& army = catalog.armies[index];
+			if(army.units.empty() || army.owner >= catalog.countries.size()) continue;
+			double men = 0, morale = 0;
+			for(auto const& unit : army.units) { men += unit.strength * 1000.0; morale += unit.morale; }
+			auto const& owner = catalog.countries[army.owner];
+			const double max_morale = army.navy ? owner.military.naval_morale : owner.military.land_morale;
+			const double share = max_morale > 0 ? std::clamp(morale / army.units.size() / max_morale, 0.0, 1.0) : 0.0;
+			std::wstring strength;
+			if(army.navy) strength = std::to_wstring(army.units.size());
+			else {
+				const double thousands = std::round(men / 100.0) / 10.0;
+				std::wostringstream o;
+				o.imbue(std::locale::classic());
+				if(thousands == std::floor(thousands)) o << int(thousands);
+				else o << std::fixed << std::setprecision(1) << thousands;
+				strength = o.str();
+			}
+			const int relation = army.owner == player ? 1 : enemy(army.owner) ? 2 : 0;
+			const bool chosen = int(index) == selected_army;
+			std::wstring key = strength + L'|' + std::to_wstring(relation) + L'|' + std::to_wstring(int(share * 28)) + L'|' +
+				std::to_wstring(army.owner) + (chosen ? L"|s" : L"");
+			auto& entry = army_counter_textures[index];
+			if(!entry.texture) {
+				glGenTextures(1, &entry.texture);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			}
+			if(entry.key != key || entry.width != w || entry.height != h) {
+				canvas out(w, h, true);
+				if(!out.pixels) continue;
+				const RECT whole{0, 0, w, h};
+				const RECT plate_rect{u(23), u(21), u(79), u(49)};
+				if(plate) out.blit(*plate, plate_rect); // blit walks its clip: the plate itself
+				else out.fill(plate_rect, RGB(52, 52, 60));
+				// Unit_Panel_bg's field is a magenta mask the game recolours by relation; the gold frame keeps its colour.
+				// Colours: green for the player's own, red for enemies at war, grey otherwise (from play).
+				const std::array<int, 3> field = relation == 1 ? std::array{60, 160, 56} : relation == 2 ? std::array{190, 40, 36} :
+					std::array{128, 128, 132};
+				GdiFlush();
+				for(long y = std::max(0L, plate_rect.top); y < std::min(long(h), plate_rect.bottom); ++y)
+					for(long x = std::max(0L, plate_rect.left); x < std::min(long(w), plate_rect.right); ++x) {
+						auto* p = out.pixels + 4 * (size_t(y) * w + x);
+						const int b = p[0], g = p[1], r = p[2];
+						if(r < g + 24 || b < g + 24) continue;
+						const int level = (r + b) / 2;
+						p[0] = static_cast<unsigned char>(std::min(255, field[2] * level / 160));
+						p[1] = static_cast<unsigned char>(std::min(255, field[1] * level / 160));
+						p[2] = static_cast<unsigned char>(std::min(255, field[0] * level / 160));
+					}
+				if(chosen) {
+					out.tint({plate_rect.left, plate_rect.top, plate_rect.right, plate_rect.top + u(2)}, RGB(237, 207, 146), 255);
+					out.tint({plate_rect.left, plate_rect.bottom - u(2), plate_rect.right, plate_rect.bottom}, RGB(237, 207, 146), 255);
+				}
+				const RECT text_rect{u(26), u(25), u(74), u(45)};
+				// EU4 writes the strength in Arial12 (mapicons.gui unit_strength). GDI clears alpha where it draws, and the
+				// plate under the text is opaque, so alpha is restored there.
+				{
+					GdiFlush();
+					const auto font = CreateFontW(-int(u(13)), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+						CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Arial");
+					const auto before = font ? SelectObject(out.dc, font) : nullptr;
+					SetBkMode(out.dc, TRANSPARENT);
+					SetTextColor(out.dc, RGB(255, 255, 255));
+					RECT r = text_rect;
+					DrawTextW(out.dc, strength.data(), int(strength.size()), &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+					if(before) SelectObject(out.dc, before);
+					if(font) DeleteObject(font);
+					GdiFlush();
+					for(long y = text_rect.top; y < std::min(long(h), text_rect.bottom); ++y)
+						for(long x = text_rect.left; x < std::min(long(w), text_rect.right); ++x) out.pixels[4 * (size_t(y) * w + x) + 3] = 255;
+				}
+				if(const auto* flag_art = country_flag(catalog, army.owner))
+					paint_shield(out, *flag_art, {0, u(20), u(28), u(48)}, logical_rect(whole));
+				// The morale bar: dark track, green fill rising with average morale over the owner's maximum.
+				const RECT track{u(79), u(22), u(85), u(48)};
+				out.tint(track, RGB(28, 22, 20), 230);
+				const long fill = long(std::lround((track.bottom - track.top - u(2)) * share));
+				out.tint({track.left + u(1), track.bottom - u(1) - fill, track.right - u(1), track.bottom - u(1)}, RGB(64, 168, 72), 255);
+				GdiFlush();
+				// Other uploads (map textures, the flag atlas) may leave unpack state behind; the canvas is tightly packed.
+				glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+				glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+				glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+				glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, out.pixels);
+				entry.key = std::move(key);
+				entry.width = w;
+				entry.height = h;
+			}
+			glViewport(left, viewport_height - (top + h), w, h);
+			glBindTexture(GL_TEXTURE_2D, entry.texture);
+			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+		}
+		glDisable(GL_BLEND);
+		glUniform1i(panel_alpha, 0);
+		glViewport(0, 0, viewport_width, viewport_height);
+		if(srgb) glEnable(GL_FRAMEBUFFER_SRGB);
+	}
+
 	void release() {
 		release_faces();
 		glDeleteProgram(program);
 		glDeleteVertexArrays(1, &vao);
 		const std::array release_textures{texture, navigation_texture, clock_texture, marker_texture};
 		glDeleteTextures(GLsizei(release_textures.size()), release_textures.data());
+		for(auto& [index, entry] : army_counter_textures) if(entry.texture) glDeleteTextures(1, &entry.texture);
+		army_counter_textures.clear();
 	}
 	bool has_authored_clock() const {
 		if(!dashboard_root) return false;
