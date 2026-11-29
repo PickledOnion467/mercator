@@ -121,6 +121,11 @@ struct preview_country {
 		double land_force_limit = 0, naval_force_limit = 0;    // regiments, ships
 	} economy;
 };
+// Administrative power to boost stability by one: PS_BOOST_STABILITY (100) x (1 + stability_cost_modifier).
+inline double preview_stability_cost(preview_country const& country) {
+	const auto found = country.start_modifiers.find("stability_cost_modifier");
+	return 100.0 * std::max(0.0, 1.0 + (found == country.start_modifiers.end() ? 0.0 : found->second));
+}
 // A month's monarch power of one kind (0 adm, 1 dip, 2 mil): BASE_POWER_INCREASE + the ruler's skill, +2 in the national
 // focus and -1 in the others; advisors are not modelled.
 inline double preview_monthly_power(preview_country const& country, size_t kind) {

@@ -773,6 +773,17 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::boost_stability:
+			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
+				auto& nation = data.catalog.countries[player];
+				const double cost = preview_stability_cost(nation);
+				if(nation.stability < 3.0 && nation.military.power[0] >= cost) {
+					nation.military.power[0] -= cost;
+					nation.stability += 1.0;
+				}
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::declare_war:
 			if(const auto player = frontend.playing_country(), target_country = frontend.diplomacy_country();
 					player && target_country && target_country != player && target_country < data.catalog.countries.size()) {
@@ -3146,6 +3157,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					study_report << "declare_day31=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << " wars=" << (catalog.wars.size() - wars_before) << "\n";
 					view.activate_ui({preview_ui_action::declare_war, 0});
 					study_report << "declare_again=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
+					auto& player_nation = data.catalog.countries[view.frontend.playing_country()];
+					view.activate_ui({preview_ui_action::boost_stability, 0});
+					study_report << "boost_short=" << player_nation.stability << " adm=" << player_nation.military.power[0] << "\n";
+					player_nation.military.power[0] += 150.0;
+					view.activate_ui({preview_ui_action::boost_stability, 0});
+					study_report << "boost=" << player_nation.stability << " adm=" << player_nation.military.power[0] << "\n";
 				}
 				// A war with England (France when the owner is England), then march on the nearest of its armies.
 				const auto tag = catalog.countries[owner].tag;

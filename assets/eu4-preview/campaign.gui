@@ -8031,8 +8031,7 @@ guiTypes = {
 					name = "stability_icon"
 					position = { x = 38 y = 210 }
 					spriteType = "GFX_icon_stability"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Stability: not simulated yet."
+					mercator_tooltip = "Stability: {nation_stability} (from -3 to +3)."
 				}
 				iconType = {
 					name = "stability_frame"
@@ -8045,9 +8044,18 @@ guiTypes = {
 					size = { x = 22 y = 20 }
 					font = "vic_18"
 					format = "center"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Stability: not simulated yet."
+					mercator_binding = "nation_stability"
+					mercator_tooltip = "Stability: {nation_stability} (from -3 to +3)."
+				}
+				guiButtonType = {
+					name = "stability_boost"
+					position = { x = 58 y = 265 }
+					quadTextureSprite = "GFX_standard_button_105"
+					font = "vic_18"
+					format = "center"
+					text = "Boost"
+					mercator_action = "boost_stability"
+					mercator_tooltip = "Boost stability by 1 for {nation_stability_cost} administrative power (PS_BOOST_STABILITY 100 x (1 + stability cost modifier)); at most +3."
 				}
 				iconType = {
 					name = "stability_overext_icon"
