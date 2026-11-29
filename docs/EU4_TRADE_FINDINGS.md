@@ -17,21 +17,53 @@ A node's `local_value` is the sum, over its provinces, of goods produced × the 
 
 Venice (+9%), Lübeck (+20%) and the English Channel run higher. Goods-size or centre-of-trade modifiers are not yet applied.
 
-## Province trade power
+## Province trade power (exact)
 
-Countries in Champagne without a centre of trade have power 0.24 × development: Liège 15 → 3.6, Geneva 13 → 3.12. A level-1 centre of trade adds 6 (Switzerland, Lorraine), so the form looks like 1.2 × (0.2 × development + centre of trade).
+Province trade power = (0.2 × development + centre-of-trade value + the goods' `province_trade_power_value`) × (1 + modifiers) × (1 − 0.5 × local autonomy / 100).
+- **Development:** the static modifier gives `province_trade_power_value` 0.2.
+- **Centres of trade** (`common/centers_of_trade`): 5, 10 and 25 for levels 1–3.
+- **Modifiers:**
+  - coastal +25%;
+  - mercantilism × 2% (`global_prov_trade_power_modifier` 2.0 at 100 mercantilism; every country starts at 10, which gives +20%);
+  - goods (fur, tobacco, dyes +10%, cloves +20%, silk +2 flat);
+  - occupied −50%, under siege −25%, blockaded −100%, in a trade company +100%.
+- **Autonomy:** `local_autonomy_multiplicative` (−0.5), applied as a separate factor.
 
-Centre-of-trade values: level 1 = 5, level 2 = 10. France's three level-2 centres give 30.
+With these, France in Champagne comes out 65.053 against the save's 65.051, and Burgundy 36.098, exactly.
 
-The ×1.2 and the effect of autonomy are not settled:
-- France is 65.051, against 65.13 with development scaled by (1 − autonomy);
-- Burgundy is 36.098, against 35.48 with (1 − autonomy) and 36.1 with (1 − autonomy / 2).
+## A country's power in a node
 
-The trade-power function in `eu4.exe` should be traced next; trace it from the `province_trade_power` modifiers and the `TRADE_*` defines.
+The tooltip builder is `FUN_140b57890`. Its terms are:
+- `TP_PROVINCE_POWER`: from provinces;
+- `TP_SHIP_POWER`: from light ships;
+- `TRADE_POWER_CAPITAL`, "Main Trade City in area": +`TRADE_CAPITAL_POWER` 5 in the node holding the trade capital;
+- `CARAVAN_POWER` (`FUN_1403edb90`): raw development ÷ `CARAVAN_FACTOR` (3), clamped to `CARAVAN_POWER_MIN` 2 – `CARAVAN_POWER_MAX` 50, × (1 + caravan power modifier), in the capital's node;
+- `MERCHANT_MAX_POWER_BONUS`: a merchant present;
+- power transferred upstream or downstream.
+
+Capital (5) plus caravan power accounts for every Champagne country with its capital there:
+
+| Country | Gap in save | Capital + caravan |
+|---|---|---|
+| Liège | 14 | 5 + 27 ÷ 3 = 14 |
+| Nevers | 14 | 14 |
+| Switzerland | 22 | 22 |
+| Geneva | 9.33 | 9.33 |
+| Orléans | 21.67 | 21.67 |
+| Savoy | 30 | 30 |
+| France | 55 | 5 + 50 (capped) = 55 |
+
+Lorraine and Burgundy are about 2.1–2.2 higher than this, and Provence (capital elsewhere) has +6.53; these are not explained yet.
+
+The save's `val` drifts toward `max_pow` over time; that is the save's smoothing, not a rule found here.
+
+## Collection
+
+A collector's `power_fraction` = its power ÷ the node's `collector_power`; France has 126.893 ÷ 417.109 = 0.304. Its `total` = fraction × the node's `current` value: 0.304 × 8.411 = 2.556. Its `money` (2.734) is `total` × about 1.07, which is likely trade efficiency.
 
 ## Still to work out
 
-- Incoming value: how upstream nodes pass value down.
+- Incoming value: how upstream nodes pass value down (`TRADE_PROPAGATE_DIVIDER` 5, `TRADE_PROPAGATE_THRESHOLD` 2, `TRADE_ADDED_VALUE_MODIFER` 0.05).
 - Retention against steering.
 - The home-node bonus: France's `val` of 126.9 against 65.1 from provinces.
 - Merchants.
