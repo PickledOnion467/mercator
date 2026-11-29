@@ -127,7 +127,7 @@ inline double preview_peace_province_cost(preview_catalog const& catalog, uint16
 // Enforced peace at 100% war score: this side takes the enemy war leader's provinces it occupies, the dearest first,
 // while their peace cost (preview_peace_province_cost) fits in 100; then
 // the war ends. Returns the provinces whose owner or controller changed. Peace below 100% needs the AI to accept, which is not
-// simulated. Aggressive expansion, prestige and the diplomatic power cost are not modelled; the caller records the truce.
+// simulated. Aggressive expansion and the diplomatic power cost are not modelled; the caller records the truce.
 inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, size_t war_index, bool attacking, double* score_taken = nullptr) {
 	std::vector<uint16_t> taken;
 	if(war_index >= catalog.wars.size()) return taken;
@@ -144,6 +144,15 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 	double spent = 0;
 	for(auto const& [cost, p] : held)
 		if(spent + cost <= 100.0) { spent += cost; taken.push_back(p); }
+	// Prestige (eu4.exe FUN_1409a6e10), per province: min(development, AE_PROVINCE_CAP 30) x PO_DEMAND_PROVINCES_PRESTIGE
+	// (0.25) x the war goal's prestige_factor (1), at most MAX_PEACE_TREATY_PRESTIGE (100); the winner gains it and the
+	// loser loses it. Not modelled: a /10 under a condition not identified (FUN_1409fabe0) and a x(1 - a country value).
+	for(const auto p : taken) {
+		auto const& d = catalog.province_profiles[p].development;
+		const double prestige = std::min(100.0, std::min(30.0, double(d[0] + d[1] + d[2])) * .25);
+		catalog.countries[winner].prestige = std::clamp(catalog.countries[winner].prestige + prestige, -100.0, 100.0);
+		catalog.countries[loser].prestige = std::clamp(catalog.countries[loser].prestige - prestige, -100.0, 100.0);
+	}
 	for(const auto p : taken) { catalog.owners[p] = winner; catalog.controllers[p] = winner; }
 	if(score_taken) *score_taken = spent;
 	// Everything else the two sides hold of each other goes back to its owner.

@@ -3283,6 +3283,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							castile_after << " player_provinces=" << player_before << "->" << player_after << " wars_left=" << (catalog.wars.size() - wars_before) << "\n";
 						view.activate_ui({preview_ui_action::declare_war, 0});
 						study_report << "after_peace=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
+						study_report << "prestige_after_peace player=" << data.catalog.countries[view.frontend.playing_country()].prestige << " castile=" << data.catalog.countries[castile].prestige << "\n";
 					}
 					auto& player_nation = data.catalog.countries[view.frontend.playing_country()];
 					view.activate_ui({preview_ui_action::boost_stability, 0});
