@@ -3026,6 +3026,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					view.activate_ui({preview_ui_action::recruit, 1});
 					if(catalog.recruitments.size() != before + 1) throw std::runtime_error("Recruiting in the army study failed");
 					snap("-recruit", 1000);
+					// The Military and Economy pages with the values the start economy and military compute.
+					view.frontend.open_management(preview_management_page::military);
+					snap("-military-page", 1010);
+					view.frontend.open_management(preview_management_page::economy);
+					snap("-economy-page", 1020);
+					view.frontend.show_province();
 					view.frontend.toggle_named("recruit_chooser");
 					view.frontend.close_province();
 					const auto units_before = catalog.armies[size_t(own_army)].units.size();

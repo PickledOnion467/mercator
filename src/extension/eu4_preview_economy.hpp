@@ -53,6 +53,10 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 	const double development_naval_limit = static_value("development", "naval_forcelimit");
 	const double vassal_land_limit = static_value("vassal_subject", "land_forcelimit");
 	for(auto& country : catalog.countries) country.economy = {};
+	catalog.province_tax.assign(catalog.owners.size(), 0.0);
+	catalog.province_production.assign(catalog.owners.size(), 0.0);
+	catalog.province_manpower.assign(catalog.owners.size(), 0.0);
+	catalog.province_sailors.assign(catalog.owners.size(), 0.0);
 	std::vector<double> tax(catalog.countries.size()), production(catalog.countries.size()), men(catalog.countries.size()),
 		land_dev(catalog.countries.size()), coastal_dev(catalog.countries.size()), sailors(catalog.countries.size());
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
@@ -66,21 +70,25 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 		if(profile.coastal) {
 			coastal_dev[owner] += development;
 			// The development static modifier's local_sailors (60 per point, ports only).
-			sailors[owner] += development * 60.0 * (1 + preview_province_local(rules, profile, "local_sailors_modifier"));
+			catalog.province_sailors[p] = development * 60.0 * (1 + preview_province_local(rules, profile, "local_sailors_modifier"));
+			sailors[owner] += catalog.province_sailors[p];
 		}
 		// An occupied province pays its owner no tax (France 1577: -1.1% with, +19% at the `occupied` -50%).
 		const bool occupied = p < catalog.controllers.size() && catalog.controllers[p] && catalog.controllers[p] != owner;
 		if(occupied) continue;
-		tax[owner] += base_tax * (1 + preview_province_local(rules, profile, "local_tax_modifier") +
+		catalog.province_tax[p] = base_tax * (1 + preview_province_local(rules, profile, "local_tax_modifier") +
 			preview_country_modifier(country, "global_tax_modifier"));
+		tax[owner] += catalog.province_tax[p];
 		const double goods = (base_production * 0.2 + inputs.manufactory_goods_factor *
 			preview_province_local(rules, profile, "trade_goods_size", true)) *
 			(1 + preview_province_local(rules, profile, "trade_goods_size_modifier") +
 				preview_country_modifier(country, "trade_goods_size_modifier") +
 				preview_country_modifier(country, "global_trade_goods_size_modifier"));
-		production[owner] += goods * profile.goods_base_price * (1 + preview_country_modifier(country, "production_efficiency") +
+		catalog.province_production[p] = goods * profile.goods_base_price * (1 + preview_country_modifier(country, "production_efficiency") +
 			preview_province_local(rules, profile, "local_production_efficiency"));
-		men[owner] += base_manpower * 250.0 * (1 + preview_province_local(rules, profile, "local_manpower_modifier"));
+		production[owner] += catalog.province_production[p];
+		catalog.province_manpower[p] = base_manpower * 250.0 * (1 + preview_province_local(rules, profile, "local_manpower_modifier"));
+		men[owner] += catalog.province_manpower[p];
 	}
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
 		auto& country = catalog.countries[id];

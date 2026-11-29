@@ -1907,8 +1907,8 @@ guiTypes = {
 					size = { x = 44 y = 20 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
+					mercator_binding = "diplomacy_manpower_value"
+					mercator_tooltip = "Manpower pool."
 				}
 				instantTextBoxType = {
 					name = "diplomacy_enemies_label"
@@ -2666,9 +2666,8 @@ guiTypes = {
 						size = { x = 54 y = 20 }
 						font = "vic_18"
 						format = "right"
-						text = "-"
-						mercator_color = "150 140 120"
-						mercator_tooltip = "Army Maintenance: not simulated yet."
+						mercator_binding = "economy_expenses_listbox_8_value"
+						mercator_tooltip = "Army maintenance: each regiment's cost x 0.25 a year x (1 + 2% per military technology level)."
 					}
 					iconType = {
 						name = "economy_expenses_listbox_8_track"
@@ -2997,9 +2996,8 @@ guiTypes = {
 					size = { x = 35 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_infantry_cost"
+					mercator_tooltip = "Infantry regiment cost in ducats (NMilitary)."
 				}
 				instantTextBoxType = {
 					name = "military_infantry_power"
@@ -3007,9 +3005,8 @@ guiTypes = {
 					size = { x = 52 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_infantry_power"
+					mercator_tooltip = "Combat ability: 0 at the start."
 				}
 				instantTextBoxType = {
 					name = "military_infantry_fire"
@@ -3017,9 +3014,8 @@ guiTypes = {
 					size = { x = 40 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_infantry_fire"
+					mercator_tooltip = "Infantry fire: technology plus modifiers."
 				}
 				instantTextBoxType = {
 					name = "military_infantry_shock"
@@ -3027,9 +3023,8 @@ guiTypes = {
 					size = { x = 40 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_infantry_shock"
+					mercator_tooltip = "Infantry shock: technology plus modifiers."
 				}
 				instantTextBoxType = {
 					name = "military_infantry_count"
@@ -3037,9 +3032,8 @@ guiTypes = {
 					size = { x = 30 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_infantry_count"
+					mercator_tooltip = "Infantry regiments."
 				}
 				iconType = {
 					name = "military_unit_type_cavalry"
@@ -3063,9 +3057,8 @@ guiTypes = {
 					size = { x = 32 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_cavalry_cost"
+					mercator_tooltip = "Cavalry regiment cost in ducats (NMilitary)."
 				}
 				instantTextBoxType = {
 					name = "military_cavalry_power"
@@ -3073,9 +3066,8 @@ guiTypes = {
 					size = { x = 52 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_cavalry_power"
+					mercator_tooltip = "Combat ability: 0 at the start."
 				}
 				instantTextBoxType = {
 					name = "military_cavalry_fire"
@@ -3083,9 +3075,8 @@ guiTypes = {
 					size = { x = 40 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_cavalry_fire"
+					mercator_tooltip = "Cavalry fire: technology plus modifiers."
 				}
 				instantTextBoxType = {
 					name = "military_cavalry_shock"
@@ -3093,9 +3084,8 @@ guiTypes = {
 					size = { x = 40 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_cavalry_shock"
+					mercator_tooltip = "Cavalry shock: technology plus modifiers."
 				}
 				instantTextBoxType = {
 					name = "military_cavalry_count"
@@ -3103,9 +3093,8 @@ guiTypes = {
 					size = { x = 30 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_cavalry_count"
+					mercator_tooltip = "Cavalry regiments."
 				}
 				iconType = {
 					name = "military_unit_type_artillery"
@@ -3129,9 +3118,8 @@ guiTypes = {
 					size = { x = 42 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_artillery_cost"
+					mercator_tooltip = "Artillery regiment cost in ducats (NMilitary)."
 				}
 				instantTextBoxType = {
 					name = "military_artillery_power"
@@ -3139,9 +3127,8 @@ guiTypes = {
 					size = { x = 52 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_artillery_power"
+					mercator_tooltip = "Combat ability: 0 at the start."
 				}
 				instantTextBoxType = {
 					name = "military_artillery_fire"
@@ -3149,9 +3136,8 @@ guiTypes = {
 					size = { x = 40 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_artillery_fire"
+					mercator_tooltip = "Artillery fire: technology plus modifiers."
 				}
 				instantTextBoxType = {
 					name = "military_artillery_shock"
@@ -3159,9 +3145,8 @@ guiTypes = {
 					size = { x = 40 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_artillery_shock"
+					mercator_tooltip = "Artillery shock: technology plus modifiers."
 				}
 				instantTextBoxType = {
 					name = "military_artillery_count"
@@ -3169,9 +3154,8 @@ guiTypes = {
 					size = { x = 30 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_artillery_count"
+					mercator_tooltip = "Artillery regiments."
 				}
 				iconType = {
 					name = "military_unit_type_bigship"
@@ -3195,9 +3179,8 @@ guiTypes = {
 					size = { x = 32 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_ship1_cost"
+					mercator_tooltip = "Heavy ship cost in ducats (NMilitary)."
 				}
 				instantTextBoxType = {
 					name = "military_ship1_power"
@@ -3205,9 +3188,8 @@ guiTypes = {
 					size = { x = 52 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_ship1_power"
+					mercator_tooltip = "Combat ability: 0 at the start."
 				}
 				instantTextBoxType = {
 					name = "military_ship1_fire"
@@ -3235,9 +3217,8 @@ guiTypes = {
 					size = { x = 30 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_ship1_count"
+					mercator_tooltip = "Heavy ships."
 				}
 				iconType = {
 					name = "military_unit_type_smallship"
@@ -3261,9 +3242,8 @@ guiTypes = {
 					size = { x = 32 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_ship2_cost"
+					mercator_tooltip = "Light ship cost in ducats (NMilitary)."
 				}
 				instantTextBoxType = {
 					name = "military_ship2_power"
@@ -3271,9 +3251,8 @@ guiTypes = {
 					size = { x = 52 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_ship2_power"
+					mercator_tooltip = "Combat ability: 0 at the start."
 				}
 				instantTextBoxType = {
 					name = "military_ship2_fire"
@@ -3301,9 +3280,8 @@ guiTypes = {
 					size = { x = 30 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_ship2_count"
+					mercator_tooltip = "Light ships."
 				}
 				iconType = {
 					name = "military_unit_type_galley"
@@ -3327,9 +3305,8 @@ guiTypes = {
 					size = { x = 32 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_ship3_cost"
+					mercator_tooltip = "Galley cost in ducats (NMilitary)."
 				}
 				instantTextBoxType = {
 					name = "military_ship3_power"
@@ -3337,9 +3314,8 @@ guiTypes = {
 					size = { x = 52 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_ship3_power"
+					mercator_tooltip = "Combat ability: 0 at the start."
 				}
 				instantTextBoxType = {
 					name = "military_ship3_fire"
@@ -3367,9 +3343,8 @@ guiTypes = {
 					size = { x = 30 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_ship3_count"
+					mercator_tooltip = "Galleys."
 				}
 				iconType = {
 					name = "military_unit_type_transport"
@@ -3393,9 +3368,8 @@ guiTypes = {
 					size = { x = 32 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_ship4_cost"
+					mercator_tooltip = "Transport cost in ducats (NMilitary)."
 				}
 				instantTextBoxType = {
 					name = "military_ship4_power"
@@ -3403,9 +3377,8 @@ guiTypes = {
 					size = { x = 52 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_ship4_power"
+					mercator_tooltip = "Combat ability: 0 at the start."
 				}
 				instantTextBoxType = {
 					name = "military_ship4_fire"
@@ -3433,9 +3406,8 @@ guiTypes = {
 					size = { x = 30 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_ship4_count"
+					mercator_tooltip = "Transports."
 				}
 				guiButtonType = {
 					name = "military_button_recruit_general"
@@ -3491,9 +3463,8 @@ guiTypes = {
 					size = { x = 128 y = 22 }
 					font = "vic_18"
 					format = "centre"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_army_label"
+					mercator_tooltip = "Regiments / land force limit."
 				}
 				instantTextBoxType = {
 					name = "military_navy_label"
@@ -3501,9 +3472,8 @@ guiTypes = {
 					size = { x = 128 y = 22 }
 					font = "vic_18"
 					format = "centre"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_navy_label"
+					mercator_tooltip = "Ships / naval force limit."
 				}
 				guiButtonType = {
 					name = "military_icon_leader_fire"
@@ -3599,9 +3569,8 @@ guiTypes = {
 					size = { x = 80 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_army_tradition_value"
+					mercator_tooltip = "Army tradition: 5 + 2 x the ruler's military skill at the start; +25% land morale at 100."
 				}
 				iconType = {
 					name = "military_land_morale_icon"
@@ -3615,9 +3584,8 @@ guiTypes = {
 					size = { x = 80 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_land_morale_value"
+					mercator_tooltip = "Maximum land morale: technology x (1 + bonuses)."
 				}
 				iconType = {
 					name = "military_land_support_limit_icon"
@@ -3662,9 +3630,8 @@ guiTypes = {
 					size = { x = 80 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_naval_morale_value"
+					mercator_tooltip = "Maximum naval morale: technology x (1 + bonuses)."
 				}
 				iconType = {
 					name = "military_naval_support_limit_icon"
@@ -3708,9 +3675,8 @@ guiTypes = {
 					size = { x = 80 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_military_tactics_value"
+					mercator_tooltip = "Military tactics: divides the damage regiments take."
 				}
 				iconType = {
 					name = "military_discipline_icon"
@@ -3724,9 +3690,8 @@ guiTypes = {
 					size = { x = 80 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_discipline_value"
+					mercator_tooltip = "Discipline: multiplies the damage regiments deal."
 				}
 				iconType = {
 					name = "military_defensiveness_icon"
@@ -3769,9 +3734,8 @@ guiTypes = {
 					size = { x = 80 y = 22 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "military_combat_width_value"
+					mercator_tooltip = "Combat width: regiments that fight in the front line."
 				}
 				iconType = {
 					name = "military_cavalry_ratio_icon"
@@ -7151,9 +7115,8 @@ guiTypes = {
 							size = { x = 30 y = 22 }
 							font = "vic_18"
 							format = "center"
-							text = "-"
-							mercator_color = "150 140 120"
-							mercator_tooltip = "Not simulated yet."
+							mercator_binding = "row_armysize"
+							mercator_tooltip = "The subject's regiments."
 						}
 					}
 				}
@@ -7234,9 +7197,8 @@ guiTypes = {
 							size = { x = 30 y = 22 }
 							font = "vic_18"
 							format = "center"
-							text = "-"
-							mercator_color = "150 140 120"
-							mercator_tooltip = "Not simulated yet."
+							mercator_binding = "row_armysize"
+							mercator_tooltip = "The subject's regiments."
 						}
 					}
 				}
@@ -7316,9 +7278,8 @@ guiTypes = {
 							size = { x = 30 y = 22 }
 							font = "vic_18"
 							format = "center"
-							text = "-"
-							mercator_color = "150 140 120"
-							mercator_tooltip = "Not simulated yet."
+							mercator_binding = "row_armysize"
+							mercator_tooltip = "The subject's regiments."
 						}
 					}
 				}
@@ -9326,10 +9287,9 @@ guiTypes = {
 				size = { x = 50 y = 20 }
 				font = "vic_18"
 				format = "right"
-				text = "-"
-				mercator_color = "150 140 120"
 				mercator_when = "province_land"
-				mercator_tooltip = "Tax income: Not simulated: this value needs the running economy, which Mercator does not model yet."
+				mercator_binding = "income_tax_value"
+				mercator_tooltip = "Monthly tax from this province, before the country's flat tax."
 			}
 			instantTextBoxType = {
 				name = "income_production_label"
@@ -9345,10 +9305,9 @@ guiTypes = {
 				size = { x = 50 y = 20 }
 				font = "vic_18"
 				format = "right"
-				text = "-"
-				mercator_color = "150 140 120"
 				mercator_when = "province_land"
-				mercator_tooltip = "Production income: Not simulated: this value needs the running economy, which Mercator does not model yet."
+				mercator_binding = "income_production_value"
+				mercator_tooltip = "Monthly production income from this province."
 			}
 			instantTextBoxType = {
 				name = "income_total_label"
@@ -9364,10 +9323,9 @@ guiTypes = {
 				size = { x = 50 y = 20 }
 				font = "vic_18"
 				format = "right"
-				text = "-"
-				mercator_color = "150 140 120"
 				mercator_when = "province_land"
-				mercator_tooltip = "Total income: Not simulated: this value needs the running economy, which Mercator does not model yet."
+				mercator_binding = "income_total_value"
+				mercator_tooltip = "Monthly tax and production from this province (trade is not simulated)."
 			}
 			instantTextBoxType = {
 				name = "unrest_label"
@@ -9677,9 +9635,9 @@ guiTypes = {
 				size = { x = 32 y = 20 }
 				font = "vic_18"
 				format = "center"
-				text = "-"
-				mercator_color = "150 140 120"
 				mercator_when = "province_owned_by_player"
+				mercator_binding = "province_naval_queue"
+				mercator_tooltip = "Ships being built in this province."
 			}
 			guiButtonType = {
 				name = "recruit_army"
@@ -9994,10 +9952,9 @@ guiTypes = {
 				size = { x = 64 y = 20 }
 				font = "vic_18"
 				format = "right"
-				text = "-"
-				mercator_color = "150 140 120"
 				mercator_when = "province_land"
-				mercator_tooltip = "Provincial manpower: not simulated. Base manpower development is {province_manpower}."
+				mercator_binding = "military_manpower_value"
+				mercator_tooltip = "Manpower this province adds to its owner's maximum: 250 per base manpower x (1 + local modifiers)."
 			}
 			instantTextBoxType = {
 				name = "military_supply_label"
@@ -10013,10 +9970,9 @@ guiTypes = {
 				size = { x = 64 y = 20 }
 				font = "vic_18"
 				format = "right"
-				text = "-"
-				mercator_color = "150 140 120"
 				mercator_when = "province_land"
-				mercator_tooltip = "Supply Limit: Not simulated: this value needs the running economy, which Mercator does not model yet."
+				mercator_binding = "military_supply_value"
+				mercator_tooltip = "Supply limit for your armies here: (6 + terrain) x (1 + modifiers), whole part as EU4 shows it."
 			}
 			instantTextBoxType = {
 				name = "military_sailors_label"
@@ -10032,10 +9988,9 @@ guiTypes = {
 				size = { x = 64 y = 20 }
 				font = "vic_18"
 				format = "right"
-				text = "-"
-				mercator_color = "150 140 120"
 				mercator_when = "province_land"
-				mercator_tooltip = "Sailors: Not simulated: this value needs the running economy, which Mercator does not model yet."
+				mercator_binding = "military_sailors_value"
+				mercator_tooltip = "Sailors this port adds: 60 per development x (1 + local modifiers)."
 			}
 			iconType = {
 				name = "warscore_icon"
@@ -10627,8 +10582,7 @@ guiTypes = {
 					name = "naval_force_limit_icon"
 					position = { x = 38 y = 320 }
 					spriteType = "GFX_naval_forcelimit_icon"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Naval Force Limit: not simulated."
+					mercator_tooltip = "Naval force limit from this province: 0.1 per development in ports."
 				}
 				instantTextBoxType = {
 					name = "naval_force_limit_value"
@@ -10636,16 +10590,14 @@ guiTypes = {
 					size = { x = 40 y = 20 }
 					font = "vic_18"
 					format = "center"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Naval Force Limit: not simulated."
+					mercator_binding = "naval_force_limit_value"
+					mercator_tooltip = "Naval force limit from this province: 0.1 per development in ports."
 				}
 				iconType = {
 					name = "land_force_limit_icon"
 					position = { x = 135 y = 320 }
 					spriteType = "GFX_land_forcelimit_icon"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Land Force Limit: not simulated."
+					mercator_tooltip = "Land force limit from this province: 0.1 per development."
 				}
 				instantTextBoxType = {
 					name = "land_force_limit_value"
@@ -10653,9 +10605,8 @@ guiTypes = {
 					size = { x = 60 y = 20 }
 					font = "vic_18"
 					format = "center"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Land Force Limit: not simulated."
+					mercator_binding = "land_force_limit_value"
+					mercator_tooltip = "Land force limit from this province: 0.1 per development."
 				}
 				iconType = {
 					name = "governing_cost_icon"

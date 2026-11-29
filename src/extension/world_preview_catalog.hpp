@@ -310,6 +310,9 @@ struct preview_catalog {
 	struct recruitment { uint16_t province = 0; unsigned owner = 0; uint16_t type = 0; unsigned days_left = 0; };
 	std::vector<recruitment> recruitments;
 	std::vector<uint8_t> fort_levels; // per compact province: 0 none, 1-4 fort_15th-fort_18th
+	// Per compact province, from the start economy: yearly tax and production before the country's flat terms, and the
+	// men and sailors it adds to its owner's maximum (the province view's income and military values).
+	std::vector<double> province_tax, province_production, province_manpower, province_sailors;
 	std::vector<glm::vec2> army_positions; // per compact province: where its army stands (map/positions.txt), normalized
 	std::vector<unsigned> country_army_model; // per country: its infantry unit model (UINT_MAX when none)
 	std::vector<unsigned> unit_type_model;    // per unit type: its ship model (UINT_MAX for land units or none)

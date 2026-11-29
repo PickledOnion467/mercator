@@ -1454,6 +1454,11 @@ class preview_world_interface {
 				if(field == "row_tag") return simple_fs::utf8_to_native(other.tag);
 				if(field == "row_type") return type;
 				if(field == "row_sprite") return row < nation.subject_sprites.size() ? simple_fs::utf8_to_native(nation.subject_sprites[row]) : std::wstring{};
+				if(field == "row_armysize") {
+					unsigned regiments = 0;
+					for(auto const& army : catalog.armies) if(army.owner == index && !army.navy) regiments += unsigned(army.units.size());
+					return std::to_wstring(regiments);
+				}
 				if(field == "row_development") return std::to_wstring(other.total_development);
 				if(field == "row_provinces") return std::to_wstring(other.owned);
 				return {};
@@ -2058,6 +2063,78 @@ class preview_world_interface {
 		values.emplace_back("ship_title", ship_title);
 		values.emplace_back("recruit_title", recruit_title);
 		values.emplace_back("recruit_message", recruit_message);
+		// Values the start economy and military already compute (docs/UI_AUDIT_FROM_EXE.md, list A).
+		std::vector<std::pair<std::string, std::wstring>> owned_values;
+		{
+			const auto fixed2 = [](double v) { std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(2) << v; return o.str(); };
+			const auto fixed1 = [](double v) { std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(1) << v; return o.str(); };
+			auto const& m = nation.military;
+			const unsigned viewed = unsigned(&nation - catalog.countries.data());
+			// Regiments and ships of each kind, and the land and naval totals against the force limits.
+			std::array<unsigned, 3> land{};
+			std::array<unsigned, 4> ships{};
+			unsigned regiments = 0, fleet = 0;
+			for(auto const& army : catalog.armies) {
+				if(army.owner != viewed) continue;
+				for(auto const& unit : army.units) {
+					auto const& kind = catalog.unit_types[unit.type].kind;
+					if(army.navy) {
+						++fleet;
+						if(kind == "heavy_ship") ++ships[0]; else if(kind == "light_ship") ++ships[1]; else if(kind == "galley") ++ships[2]; else ++ships[3];
+					} else {
+						++regiments;
+						++land[kind == "cavalry" ? 1 : kind == "artillery" ? 2 : 0];
+					}
+				}
+			}
+			static constexpr std::array<char const*, 3> land_names{"infantry", "cavalry", "artillery"};
+			static constexpr std::array<double, 3> land_cost{10, 25, 30};
+			static constexpr std::array<double, 4> ship_cost{50, 20, 10, 12};
+			for(size_t k = 0; k < 3; ++k) {
+				const std::string n = std::string("military_") + land_names[k];
+				owned_values.emplace_back(n + "_cost", m.known ? fixed1(land_cost[k]) : L"-");
+				owned_values.emplace_back(n + "_power", m.known ? L"0%" : L"-");
+				owned_values.emplace_back(n + "_fire", m.known ? fixed2(m.fire[k]) : L"-");
+				owned_values.emplace_back(n + "_shock", m.known ? fixed2(m.shock[k]) : L"-");
+				owned_values.emplace_back(n + "_count", std::to_wstring(land[k]));
+			}
+			for(size_t k = 0; k < 4; ++k) {
+				const std::string n = "military_ship" + std::to_string(k + 1);
+				owned_values.emplace_back(n + "_cost", m.known ? fixed1(ship_cost[k]) : L"-");
+				owned_values.emplace_back(n + "_power", m.known ? L"0%" : L"-");
+				owned_values.emplace_back(n + "_count", std::to_wstring(ships[k]));
+			}
+			const auto& e = nation.economy;
+			owned_values.emplace_back("military_army_label", e.known ? std::to_wstring(regiments) + L"/" + std::to_wstring(int(std::floor(e.land_force_limit))) : L"-");
+			owned_values.emplace_back("military_navy_label", e.known ? std::to_wstring(fleet) + L"/" + std::to_wstring(int(std::floor(e.naval_force_limit))) : L"-");
+			owned_values.emplace_back("military_army_tradition_value", m.known ? fixed1(m.army_tradition) : L"-");
+			owned_values.emplace_back("military_land_morale_value", m.known ? fixed2(m.land_morale) : L"-");
+			owned_values.emplace_back("military_naval_morale_value", m.known ? fixed2(m.naval_morale) : L"-");
+			owned_values.emplace_back("military_discipline_value", m.known ? fixed1(m.discipline * 100.0) + L"%" : L"-");
+			owned_values.emplace_back("military_military_tactics_value", m.known ? fixed2(m.military_tactics) : L"-");
+			owned_values.emplace_back("military_combat_width_value", m.known ? std::to_wstring(int(m.combat_width)) : L"-");
+			owned_values.emplace_back("economy_expenses_listbox_8_value", e.known ? fixed2(preview_land_upkeep(catalog, viewed)) : L"-");
+			owned_values.emplace_back("diplomacy_manpower_value", m.known ? grouped(std::llround(m.manpower)) : L"-");
+			// The selected province's military and income values (EU4's province view).
+			const bool has = province && province < catalog.province_tax.size();
+			const unsigned viewer = campaign_country ? campaign_country : viewed;
+			const unsigned province_owner = province < catalog.owners.size() ? catalog.owners[province] : 0u;
+			const bool land_province = has && province_owner;
+			owned_values.emplace_back("military_supply_value", land_province ? std::to_wstring(int(std::floor(preview_supply_limit(catalog, province, viewer)))) : L"-");
+			owned_values.emplace_back("military_manpower_value", land_province ? grouped(std::llround(catalog.province_manpower[province])) : L"-");
+			owned_values.emplace_back("military_sailors_value", land_province ? grouped(std::llround(catalog.province_sailors[province])) : L"-");
+			const auto& shown_profile = catalog.province_profiles[has ? province : 0];
+			const double shown_development = double(shown_profile.development[0] + shown_profile.development[1] + shown_profile.development[2]);
+			owned_values.emplace_back("land_force_limit_value", land_province ? fixed2(.1 * shown_development) : L"-");
+			owned_values.emplace_back("naval_force_limit_value", land_province ? fixed2(shown_profile.coastal ? .1 * shown_development : 0.0) : L"-");
+			owned_values.emplace_back("income_tax_value", land_province ? fixed2(catalog.province_tax[province] / 12.0) : L"-");
+			owned_values.emplace_back("income_production_value", land_province ? fixed2(catalog.province_production[province] / 12.0) : L"-");
+			owned_values.emplace_back("income_total_value", land_province ? fixed2((catalog.province_tax[province] + catalog.province_production[province]) / 12.0) : L"-");
+			unsigned ships_queued = 0;
+			for(auto const& r : catalog.recruitments) ships_queued += r.province == province && !catalog.unit_types[r.type].land();
+			owned_values.emplace_back("province_naval_queue", std::to_wstring(ships_queued));
+		}
+		for(auto const& [key, value] : owned_values) values.emplace_back(key, value);
 		values.emplace_back("nation_tax_income", nation_tax_income);
 		values.emplace_back("nation_production_income", nation_production_income);
 		values.emplace_back("nation_land_force_limit", nation_land_force_limit);
