@@ -886,6 +886,14 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			}
 			// What the start date settles about this country, for mission potentials.
 			preview_start_context start{definition.tag, &installed_dlcs};
+			std::vector<std::pair<int, int>> owned_provinces;
+			for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p)
+				if(catalog.owners[p] == i) {
+					auto const& d = catalog.province_profiles[p].development;
+					owned_provinces.emplace_back(d[0] + d[1] + d[2], int(catalog.province_profiles[p].center_of_trade));
+				}
+			start.owned_provinces = &owned_provinces;
+			start.capital_id = definition.capital;
 			if(reforms_known) {
 				start.reforms = &start_reforms;
 				start.attributes = &start_attributes;

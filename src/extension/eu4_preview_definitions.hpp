@@ -377,7 +377,8 @@ inline double preview_modifier_sum(preview_modifier_list const& modifiers, std::
 // A trigger reduced to what is known at a scenario start. Conditions Mercator cannot decide stay
 // `unknown`, so callers can refuse to guess.
 struct preview_start_condition {
-	enum class kind : uint8_t { all, any, none, tag, dlc, constant, fact, capital, reform, attribute, nomad, estate, conditional, unknown } type = kind::all;
+	enum class kind : uint8_t { all, any, none, tag, dlc, constant, fact, capital, reform, attribute, nomad, estate, conditional, capital_id,
+		owned_development, owned_center_of_trade, unknown } type = kind::all;
 	std::string value, key; // fact: key = value; capital: children tested against the capital's location
 	bool constant = false;
 	std::vector<preview_start_condition> children;
@@ -395,6 +396,9 @@ struct preview_start_context {
 	// Estates already decided for this country (has_estate); anything else is undecided.
 	std::vector<std::string> const* estates_present = nullptr;
 	std::vector<std::string> const* estates_absent = nullptr;
+	// The capital's province id and the owned provinces' development and centre-of-trade level (0 when unknown).
+	unsigned capital_id = 0;
+	std::vector<std::pair<int, int>> const* owned_provinces = nullptr;
 };
 inline bool preview_is_country_fact(std::string_view key) {
 	return key == "primary_culture" || key == "culture_group" || key == "religion" || key == "religion_group" ||
@@ -431,6 +435,18 @@ inline preview_start_condition read_preview_start_condition(mercator::eu4::scrip
 					branch.children.push_back(std::move(rest));
 					condition.children.push_back(std::move(branch));
 				} else condition.children.push_back({kind::unknown, node.key});
+			} else if(node.key == "any_owned_province" && !in_capital) {
+				// Only `development = N` and `province_has_center_of_trade_of_level = N` are read; anything else is unknown.
+				std::vector<preview_start_condition> tests;
+				bool readable = true;
+				for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+					auto const& test = doc.nodes[part];
+					if(!test.block && test.key == "development") tests.push_back({kind::owned_development, test.value});
+					else if(!test.block && test.key == "province_has_center_of_trade_of_level") tests.push_back({kind::owned_center_of_trade, test.value});
+					else readable = false;
+				}
+				if(readable && tests.size() == 1) condition.children.push_back(std::move(tests.front()));
+				else condition.children.push_back({kind::unknown, node.key});
 			} else if(node.key == "has_enabled_estate" || node.key == "has_disabled_estate" || node.key == "has_unlocked_estate")
 				condition.children.push_back({kind::constant, {}, {}, false}); // no estate changes before the start date
 			else condition.children.push_back({kind::unknown, node.key});
@@ -443,6 +459,8 @@ inline preview_start_condition read_preview_start_condition(mercator::eu4::scrip
 			continue;
 		}
 		if(node.key == "tag") condition.children.push_back({kind::tag, node.value});
+		else if(node.key == "capital" && !node.value.empty() && std::isdigit(static_cast<unsigned char>(node.value.front())))
+			condition.children.push_back({kind::capital_id, node.value});
 		else if(node.key == "has_dlc") condition.children.push_back({kind::dlc, node.value});
 		else if(node.key == "always" && (yes || node.value == "no")) condition.children.push_back({kind::constant, {}, {}, yes});
 		// A historical start: no random map or New World, no country flags, no revolution and no tag changes yet.
@@ -484,6 +502,17 @@ inline std::optional<bool> preview_evaluate_start_condition(preview_start_condit
 		if(context.estates_present && std::ranges::find(*context.estates_present, condition.value) != context.estates_present->end()) return true;
 		if(context.estates_absent && std::ranges::find(*context.estates_absent, condition.value) != context.estates_absent->end()) return false;
 		return std::nullopt;
+	case kind::capital_id:
+		if(!context.capital_id) return std::nullopt;
+		return std::to_string(context.capital_id) == condition.value;
+	case kind::owned_development:
+	case kind::owned_center_of_trade: {
+		if(!context.owned_provinces) return std::nullopt;
+		const int threshold = std::atoi(condition.value.c_str());
+		return std::ranges::any_of(*context.owned_provinces, [&](auto const& p) {
+			return (condition.type == kind::owned_development ? p.first : p.second) >= threshold;
+		});
+	}
 	case kind::conditional: {
 		if(condition.children.size() != 2) return std::nullopt;
 		const auto limit = preview_evaluate_start_condition(condition.children[0], context, in_capital);
