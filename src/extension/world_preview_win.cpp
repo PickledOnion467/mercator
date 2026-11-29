@@ -2973,6 +2973,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				auto const& c = catalog.countries[owner];
 				study_report << "monarch_power=" << c.military.power[0] << "," << c.military.power[1] << "," << c.military.power[2] <<
 					" ruler_skills=" << c.ruler_skills[0] << "," << c.ruler_skills[1] << "," << c.ruler_skills[2] << "\n";
+				study_report << "supply_tooltip=" << simple_fs::native_to_utf8(preview_supply_breakdown(catalog, compact, owner)) << "\n";
 			}
 			// MERCATOR_COUNTRY_DUMP=1: every country's start-date values, next to the output as <name>-countries.tsv, for
 			// comparing with a save.

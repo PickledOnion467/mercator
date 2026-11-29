@@ -2335,6 +2335,7 @@ class preview_world_interface {
 			const unsigned province_owner = province < catalog.owners.size() ? catalog.owners[province] : 0u;
 			const bool land_province = has && province_owner;
 			owned_values.emplace_back("military_supply_value", land_province ? std::to_wstring(int(std::floor(preview_supply_limit(catalog, province, viewer)))) : L"-");
+			owned_values.emplace_back("military_supply_tooltip", land_province ? preview_supply_breakdown(catalog, province, viewer) : std::wstring(L"Supply Limit"));
 			owned_values.emplace_back("military_manpower_value", land_province ? grouped(std::llround(catalog.province_manpower[province])) : L"-");
 			owned_values.emplace_back("military_sailors_value", land_province ? grouped(std::llround(catalog.province_sailors[province])) : L"-");
 			const auto& shown_profile = catalog.province_profiles[has ? province : 0];

@@ -12220,6 +12220,7 @@ guiTypes = {
 				font = "vic_18"
 				text = "Supply Limit"
 				mercator_when = "province_land"
+				mercator_tooltip = "{military_supply_tooltip}"
 			}
 			instantTextBoxType = {
 				name = "military_supply_value"
@@ -12229,7 +12230,7 @@ guiTypes = {
 				format = "right"
 				mercator_when = "province_land"
 				mercator_binding = "military_supply_value"
-				mercator_tooltip = "Supply limit for your armies here: (6 + terrain) x (1 + modifiers), whole part as EU4 shows it."
+				mercator_tooltip = "{military_supply_tooltip}"
 			}
 			instantTextBoxType = {
 				name = "military_sailors_label"

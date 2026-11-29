@@ -109,6 +109,46 @@ inline double preview_supply_limit(preview_catalog const& catalog, uint16_t prov
 	else if(core || holder == owner) modifier += .1;
 	return (6.0 + profile.terrain_supply) * std::max(0.0, 1.0 + modifier);
 }
+// The supply limit's terms as EU4's tooltip lists them, with its localisation labels (SUPPLY_LIMIT, TERRAIN_COLON,
+// SUPPLY_OWNER, SUPPLY_CORE, SUPPLY_CONTROLLER and the static modifiers' names): the base and terrain, then each
+// percentage, then the total EU4 shows (its whole part).
+inline std::wstring preview_supply_breakdown(preview_catalog const& catalog, uint16_t province, unsigned owner) {
+	if(province >= catalog.province_profiles.size()) return {};
+	auto const& profile = catalog.province_profiles[province];
+	const auto number = [](double v, int digits) {
+		std::wostringstream o;
+		o.imbue(std::locale::classic());
+		o << std::fixed << std::setprecision(digits) << v;
+		return o.str();
+	};
+	const auto percent = [&](double v) { return (v >= 0 ? L"+" : L"") + number(v * 100.0, 0) + L"%"; };
+	std::wstring text = L"Supply Limit: " + number(std::floor(preview_supply_limit(catalog, province, owner)), 0) + L"\n";
+	text += L"Base: 6.00\n";
+	text += L"Terrain: " + std::wstring(profile.terrain_supply >= 0 ? L"+" : L"") + number(profile.terrain_supply, 2) + L"\n";
+	const double development = profile.development[0] + profile.development[1] + profile.development[2];
+	text += L"Development: " + percent(.02 * development) + L"\n";
+	if(profile.coastal) text += L"Coastal: " + percent(.5) + L"\n";
+	if(province < catalog.climate_zones.size() && catalog.climate_zones[province]) {
+		static constexpr std::array<wchar_t const*, 4> names{L"", L"Tropical", L"Arid", L"Arctic"};
+		static constexpr std::array<double, 4> climate{0, -.3, -.2, -.4};
+		const auto zone = std::min<size_t>(3, catalog.climate_zones[province]);
+		text += std::wstring(names[zone]) + L": " + percent(climate[zone]) + L"\n";
+	}
+	if(catalog.winter_season && province < catalog.winter_zones.size() && catalog.winter_zones[province]) {
+		static constexpr std::array<wchar_t const*, 4> names{L"", L"Mild Winter", L"Normal Winter", L"Severe Winter"};
+		const auto zone = std::min<size_t>(3, catalog.winter_zones[province]);
+		text += std::wstring(names[zone]) + L": " + percent(-.1 * double(zone)) + L"\n";
+	}
+	const unsigned holder = province < catalog.controllers.size() && catalog.controllers[province] ? catalog.controllers[province] :
+		province < catalog.owners.size() ? catalog.owners[province] : 0u;
+	const bool owns = province < catalog.owners.size() && catalog.owners[province] == owner && holder == owner;
+	const bool core = std::ranges::find(profile.core_countries, owner) != profile.core_countries.end();
+	if(owns) text += L"Owner: " + percent(.25) + L"\n";
+	else if(core) text += L"Core: " + percent(.1) + L"\n";
+	else if(holder == owner) text += L"Controlled: " + percent(.1) + L"\n";
+	text += L"Maximum unit weight that the province can supply without causing attrition. Actual attrition depends on various other factors as well.";
+	return text;
+}
 inline void preview_order_move(preview_catalog& catalog, unsigned army_index, uint16_t target, glm::vec2 map_size,
 		preview_military_sim_rules const& rules = {}) {
 	auto& army = catalog.armies.at(army_index);
