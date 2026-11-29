@@ -5,7 +5,7 @@
 namespace extension {
 namespace {
 // A province's war score cost before the owner-wide scaling (eu4.exe FUN_140a19330), in development points:
-//  - development, at most AE_PROVINCE_CAP (30);
+//  - WARSCORE_COST_BASE 5, plus development (at most AE_PROVINCE_CAP, 30);
 //  - x PEACE_COST_DEMAND_CAPITAL_MULT (1.2) for the owner's capital;
 //  - + the province's trade power / 5;
 //  - + 20% per building;
@@ -19,7 +19,7 @@ inline double preview_province_war_cost(preview_catalog const& catalog, uint16_t
 	if(p >= catalog.province_profiles.size() || p >= catalog.owners.size()) return 0;
 	auto const& profile = catalog.province_profiles[p];
 	if(profile.kind != preview_province_kind::land || !catalog.owners[p]) return 0;
-	double cost = std::min(30.0, double(profile.development[0] + profile.development[1] + profile.development[2]));
+	double cost = 5.0 + std::min(30.0, double(profile.development[0] + profile.development[1] + profile.development[2]));
 	const auto owner = catalog.owners[p];
 	if(owner < catalog.countries.size() && catalog.countries[owner].capital == p) cost *= 1.2;
 	cost += preview_province_trade_power(catalog, p) / 5.0;

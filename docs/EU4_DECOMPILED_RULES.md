@@ -185,7 +185,7 @@ Inland seas are the `inland_sea` terrain of `map/terrain.txt`: its `terrain_over
 ## War score (partly traced)
 
 **Province war-score cost (`FUN_140a19330`).** The tooltip lines (`WARSCORE_COST_*`) follow the code's order. The cost:
-- starts as development, capped at `AE_PROVINCE_CAP` (30);
+- starts at 5 (`WARSCORE_COST_BASE`, the tooltip's first line) plus development, capped at `AE_PROVINCE_CAP` (30);
 - × `PEACE_COST_DEMAND_CAPITAL_MULT` (1.2) for the owner's capital;
 - adds the province's trade power ÷ 5 (`WARSCORE_COST_TRADE_POWER`);
 - adds 20% of the cost per building (the game counts buildings with a flag at offset 0x6b, not identified);
@@ -202,11 +202,14 @@ Every province of one owner is then scaled by the same factor: 0.1, or (4 − 3 
 
 **Mercator.** `eu4_preview_war.hpp` implements these, and the province view's `warscore_value` shows the share in percent: Paris 10.7% of France, Ulm 100%. It counts every owned province and every building, and has no great projects or autonomy.
 
-**Battle war score (`FUN_1401dd600`).** Two forms:
-- 0.1 + (one side's losses + a quarter of the other's) ÷ 20, in thousandths;
-- with a flag (probably naval, or the battle setting): losses ÷ twice the enemy's land force limit × `WARSCORE_MAX_FROM_BATTLES` ÷ 2.
+**Battle war score (`FUN_1401dd600`).** The function reads a battle record. A flag at offset 0x108 picks the side, and two values sit at offsets 0x64 and 0xdc.
+- **With the location flag set:** this branch uses the land force limit, so it is the land form. The loser's losses ÷ (2 × the larger of its land force limit in men and those losses) × `WARSCORE_MAX_FROM_BATTLES` (40) ÷ 2. That gives at most 10 per battle.
+- **Otherwise (probably naval):** 0.1 + (one value + a quarter of the other) ÷ 20, in units not identified.
+- **Either way:** at least 0.1, plus the difference of two fields at offsets 0x84 and 0xfc, not identified.
 
-The battle fields (offsets 0x64, 0xdc, 0x84, 0xfc) are not yet identified. Not modelled.
+**Mercator.** Each land battle adds the land form to every war the two owners fight on opposite sides (`war.battle_score`, within ±40). The diplomacy page's war rows show occupation plus land battles; naval battles, the unknown term and the war goal's ticking score are left out.
+- **Army study:** England lost 7,084 men and France gained 1.8.
+- **The cost's base:** `WARSCORE_COST_BASE` 5 was added to the province cost. Paris is now 8.5% of France and the study's occupation 8.5%.
 
 ## Still to trace
 

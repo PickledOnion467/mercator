@@ -3306,6 +3306,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					<< " attacker_losses=" << battle.attacker.losses << " defender_losses=" << battle.defender.losses << "\n";
 				for(int day = 0; day < 2; ++day) preview_advance_military_day(data.catalog, view.military_dice, map_size);
 				snap("-after", 1500);
+				for(auto const& war : catalog.wars)
+					if(war.name == L"Army study war") study_report << "battle_warscore=" << war.battle_score << "\n";
 				// A siege: the owner's next army marches into the nearest province the enemy controls with no enemy army in
 				// it, besieges it (-siege, ten days in) and takes it (-occupied).
 				int besieger = -1;

@@ -335,7 +335,9 @@ struct preview_catalog {
 	std::vector<std::vector<uint16_t>> neighbors;
 	std::vector<uint8_t> water_province, impassable;
 	// Wars at the start date and declared in play: each side's country indices.
-	struct war { std::vector<unsigned> attackers, defenders; std::wstring name; };
+	// battle_score: war score from land battles, for the attackers (negative favours the defenders), within
+	// +-WARSCORE_MAX_FROM_BATTLES (40); eu4_preview_military_sim.hpp.
+	struct war { std::vector<unsigned> attackers, defenders; std::wstring name; double battle_score = 0; };
 	std::vector<war> wars;
 	// Battles in progress (eu4_preview_military_sim.hpp).
 	struct battle_side { std::vector<unsigned> armies; double start_strength = 0; double losses = 0; };

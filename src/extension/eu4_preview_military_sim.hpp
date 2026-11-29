@@ -380,6 +380,21 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 		auto& loser = attacker_lost ? b.attacker : b.defender;
 		auto& winner = attacker_lost ? b.defender : b.attacker;
 		b.result = std::wstring(attacker_lost ? L"Defender" : L"Attacker") + L" won";
+		// Battle war score (eu4.exe FUN_1401dd600, land): WARSCORE_MAX_FROM_BATTLES / 2 (20) x the loser's losses /
+		// (2 x the larger of the loser's land force limit in men and those losses), at least 0.1, for every war the
+		// two owners fight on opposite sides; a war's battle score stays within +-40. The function's last term (two
+		// battle fields, offsets 0x84 and 0xfc) is not identified and is left out.
+		if(!winner.armies.empty() && !loser.armies.empty()) {
+			const auto winner_owner = catalog.armies[winner.armies.front()].owner, loser_owner = catalog.armies[loser.armies.front()].owner;
+			const double limit = loser_owner < catalog.countries.size() ? catalog.countries[loser_owner].economy.land_force_limit * 1000.0 : 0.0;
+			const double denominator = 2.0 * std::max(limit, loser.losses);
+			const double score = std::max(.1, denominator > 0 ? 20.0 * loser.losses / denominator : .1);
+			for(auto& war : catalog.wars) {
+				const auto on = [&](std::vector<unsigned> const& side, unsigned c) { return std::ranges::find(side, c) != side.end(); };
+				if(on(war.attackers, winner_owner) && on(war.defenders, loser_owner)) war.battle_score = std::min(40.0, war.battle_score + score);
+				else if(on(war.defenders, winner_owner) && on(war.attackers, loser_owner)) war.battle_score = std::max(-40.0, war.battle_score - score);
+			}
+		}
 		for(const auto a : winner.armies) { catalog.armies[a].state = preview_army::activity::idle; catalog.armies[a].battle = UINT_MAX; }
 		for(const auto a : loser.armies) {
 			auto& army = catalog.armies[a];
