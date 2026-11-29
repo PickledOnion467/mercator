@@ -40,6 +40,26 @@ inline double preview_province_war_score(preview_catalog const& catalog, uint16_
 	const double total = preview_country_war_value(catalog, catalog.owners[p]);
 	return total > 0 ? 100.0 * preview_province_war_cost(catalog, p) / total : 0;
 }
+// Ticking war score (eu4.exe FUN_14075d690, monthly): for a province war goal (FUN_140d9b8e0), the side whose members
+// control the goal province gains DEFAULT_WARGOAL_TICKINGWARSCORE_BONUS (0.4) x the goal's factor (1.0) a month, up to
+// WARGOAL_MAX_BONUS (25), and the other side's ticking score falls by as much, not below 0. Nobody ticks when a third
+// country holds it. Wars without a goal province (Mercator's declared wars have no casus belli yet) do not tick.
+inline void preview_tick_war_goals(preview_catalog& catalog) {
+	std::unordered_map<uint16_t, uint16_t> compact;
+	for(size_t p = 1; p < catalog.province_profiles.size(); ++p) compact.emplace(catalog.province_profiles[p].original_id, uint16_t(p));
+	for(auto& war : catalog.wars) {
+		const auto found = compact.find(war.goal_province);
+		if(!war.goal_province || found == compact.end() || found->second >= catalog.controllers.size()) continue;
+		auto controller = catalog.controllers[found->second];
+		if(!controller && found->second < catalog.owners.size()) controller = catalog.owners[found->second];
+		const auto on = [&](std::vector<unsigned> const& side) { return std::ranges::find(side, controller) != side.end(); };
+		double* gaining = on(war.attackers) ? &war.attacker_ticking : on(war.defenders) ? &war.defender_ticking : nullptr;
+		if(!gaining) continue;
+		double* losing = gaining == &war.attacker_ticking ? &war.defender_ticking : &war.attacker_ticking;
+		*gaining = std::min(25.0, *gaining + .4);
+		*losing = std::max(0.0, *losing - .4);
+	}
+}
 // War score from occupation, in percent, of `against`'s provinces held by `by` or its side (eu4.exe FUN_14036ed30:
 // occupied cost / total cost x 100).
 inline double preview_occupation_war_score(preview_catalog const& catalog, unsigned against, std::vector<unsigned> const& by) {

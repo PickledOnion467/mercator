@@ -1749,7 +1749,7 @@ class preview_world_interface {
 				{
 					// Wars now (imported and declared), with the war score from this country's side: the war leaders'
 					// occupation (eu4_preview_war.hpp: enemy leader's land held by our side, less our leader's land held by
-					// theirs) plus land battles (war.battle_score). Naval battles and the war goal's ticking score are not
+					// theirs) plus land battles (war.battle_score) and the war goal's ticking score. Naval battles are not
 					// modelled.
 					std::vector<std::wstring> war_rows;
 					for(auto const& war : catalog.wars) {
@@ -1759,10 +1759,11 @@ class preview_world_interface {
 						auto const& ours = attacking ? war.attackers : war.defenders;
 						auto const& theirs = attacking ? war.defenders : war.attackers;
 						const double score = preview_occupation_war_score(catalog, theirs.front(), ours) -
-							preview_occupation_war_score(catalog, ours.front(), theirs) + (attacking ? war.battle_score : -war.battle_score);
+							preview_occupation_war_score(catalog, ours.front(), theirs) + (attacking ? war.battle_score : -war.battle_score) +
+							(attacking ? 1.0 : -1.0) * (war.attacker_ticking - war.defender_ticking);
 						std::wostringstream war_text;
 						war_text.imbue(std::locale::classic());
-						war_text << (attacking ? L"Attacker" : L"Defender") << L" · " << war.name << L" (war score, occupation and land battles: " << std::fixed <<
+						war_text << (attacking ? L"Attacker" : L"Defender") << L" · " << war.name << L" (war score, occupation, land battles and war goal: " << std::fixed <<
 							std::setprecision(0) << score << L"%)";
 						war_rows.push_back(war_text.str());
 					}

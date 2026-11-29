@@ -337,7 +337,10 @@ struct preview_catalog {
 	// Wars at the start date and declared in play: each side's country indices.
 	// battle_score: war score from land battles, for the attackers (negative favours the defenders), within
 	// +-WARSCORE_MAX_FROM_BATTLES (40); eu4_preview_military_sim.hpp.
-	struct war { std::vector<unsigned> attackers, defenders; std::wstring name; double battle_score = 0; };
+	// goal_province: the war goal's province (original id, history/wars `war_goal = { province = N }`; 0 when none), and
+	// each side's ticking war score (0-25, eu4_preview_war.hpp).
+	struct war { std::vector<unsigned> attackers, defenders; std::wstring name; double battle_score = 0;
+		uint16_t goal_province = 0; double attacker_ticking = 0, defender_ticking = 0; };
 	std::vector<war> wars;
 	// Battles in progress (eu4_preview_military_sim.hpp).
 	struct battle_side { std::vector<unsigned> armies; double start_strength = 0; double losses = 0; };

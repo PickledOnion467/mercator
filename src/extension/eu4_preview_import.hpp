@@ -494,6 +494,25 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		state.world.nation_set_color(nation, entry.color);
 	}
 	if(frontend_ui) read_preview_management(catalog, sdk, tags, term);
+	// War goal provinces of the wars in progress (history/wars: `name` and `war_goal = { province = N }`).
+	if(frontend_ui && !catalog.wars.empty())
+		for(auto const& entry : files.list("history/wars", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			if(document.nodes.empty()) continue;
+			std::wstring name;
+			unsigned province = 0;
+			for(auto node = document.nodes[0].first_child; node; node = document.nodes[node].next_sibling) {
+				auto const& n = document.nodes[node];
+				if(!n.block && n.key == "name") name = preview_script_text(n.value);
+				else if(n.block && n.key == "war_goal")
+					for(auto part = n.first_child; part; part = document.nodes[part].next_sibling)
+						if(!document.nodes[part].block && document.nodes[part].key == "province")
+							province = unsigned(std::atoi(document.nodes[part].value.c_str()));
+			}
+			if(!province || province > 0xffff) continue;
+			for(auto& war : catalog.wars) if(war.name == name) war.goal_province = uint16_t(province);
+		}
 	auto& old_to_new = imported->source_to_map;
 	auto& new_to_old = imported->map_to_source;
 	old_to_new.resize(count);

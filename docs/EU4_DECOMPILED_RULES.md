@@ -211,11 +211,20 @@ Every province of one owner is then scaled by the same factor: 0.1, or (4 − 3 
 - **Army study:** England lost 7,084 men and France gained 1.8.
 - **The cost's base:** `WARSCORE_COST_BASE` 5 was added to the province cost. Paris is now 9.4% of France (10.7% without it), London 6.9% of England, and the study's occupation 8.5%.
 
-**Ticking war score (`FUN_14075d690`, part of the monthly update; not modelled).**
-- **Which wars:** for each war whose war goal ticks (a virtual call at offset 0x78), another virtual call at offset 0x88 decides which side ticks this month.
-- **The amount:** that side's ticking score grows by `DEFAULT_WARGOAL_TICKINGWARSCORE_BONUS` (0.4) × the goal's factor (a virtual call at offset 0x98), up to `WARGOAL_MAX_BONUS` (25). The other side's ticking score falls by the same amount, floored at 0.
-- **The decision:** one implementation of the 0x88 call (`FUN_140da11c0` → `FUN_140da15d0`) counts, for each war leader, its provinces carrying flag 0x40 at offset 0x958 that it still controls. The defender ticks when it holds more than the attacker, or when the attacker holds none. Equal counts tick for neither side.
-- **Still unknown:** which war goal type (`common/wargoal_types`) uses this implementation, and the implementation for `take_province`. Mapping the types to their code needs the war goal vtables.
+**Ticking war score (`FUN_14075d690`, part of the monthly update).**
+- **Each month:** for each war whose war goal ticks (virtual call 0x78), the side picked by virtual call 0x88 gains `DEFAULT_WARGOAL_TICKINGWARSCORE_BONUS` (0.4) × the goal's factor (virtual call 0x98). It is capped at `WARGOAL_MAX_BONUS` (25), and the other side's ticking score falls by as much, floored at 0.
+- **The classes:** the war goal vtables sit in a row at 0x141d1fc68 … 0x141d207f8, 0x128 bytes apart, eleven classes. The 0x88 implementations carry these tooltips:
+  - `WAR_GOAL_CONTROLLER_*` (`FUN_140d9b8e0`, `FUN_140d9f3e0`, `FUN_140da0dd0`);
+  - `*_DEFEND` (`FUN_140d9f870`);
+  - `*_NAVAL_SUP` (`FUN_140d9ff40`);
+  - `*_SUP` (`FUN_140da09d0`);
+  - the province-count version (`FUN_140da15d0`).
+- **Province goals (`FUN_140d9b8e0`):** the side whose members control the war goal province ticks. Until the attacker takes it, that is the defender. Nobody ticks when a third country holds it.
+- **The factor:** the common factor function is `mov dword [rdx], 1000`, which is 1.0. Only one class has its own factor function, which is not read yet.
+- **Mercator:** `preview_tick_war_goals` (`eu4_preview_war.hpp`) runs this monthly for wars with a goal province, read from `history/wars` `war_goal = { province }`.
+  - No war in `history/wars` is active at 1444.11.11.
+  - Mercator's declared wars have no casus belli yet, and EU4 builds the no-casus-belli war goal internally (none is listed in `common/cb_types`).
+  - So nothing ticks yet in practice. The diplomacy page's war score adds ticking once wars carry goals.
 
 ## Still to trace
 

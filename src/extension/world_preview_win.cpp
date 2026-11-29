@@ -899,6 +899,7 @@ struct preview {
 				set_province_ownership(province, data.catalog.owners[province], controller);
 			if(state.current_date.to_ymd(state.start_date).day == 1) {
 				preview_advance_military_month(data.catalog);
+				preview_tick_war_goals(data.catalog);
 				// Trade: each country's monthly income from its home node (eu4_preview_trade.hpp).
 				preview_refresh_trade(data.catalog);
 				for(size_t c = 1; c < data.catalog.countries.size() && c < data.catalog.country_trade_income.size(); ++c)
@@ -3366,6 +3367,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					}
 					study_report << "ai_battles=" << (catalog.battles.size() - battles_before) << " english_orders=" << english_moves <<
 						" english_occupations=" << english_occupations << std::endl;
+					for(auto const& war : catalog.wars)
+						if(war.goal_province)
+							study_report << "war_goal " << simple_fs::native_to_utf8(war.name) << " province=" << war.goal_province << " attacker_ticking=" <<
+								war.attacker_ticking << " defender_ticking=" << war.defender_ticking << "\n";
 					view.frontend.selected_army = -1;
 					view.state.map_state.zoom = 9.f;
 					follow(catalog.armies[size_t(besieger)]);
