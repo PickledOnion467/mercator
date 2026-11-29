@@ -73,6 +73,19 @@ These rules are checked on the save's own node values:
 - **Splitting:** what is sent splits over the outgoing links by `steer_power`, which is 0.5 / 0.5 for Champagne with no merchants steering. Each downstream node's incoming is the sum of its upstream nodes' `value_added_outgoing` × that share; the English Channel matches exactly (3.958).
 - **Added value:** `value_added_outgoing` equals `outgoing` at the start. `TRADE_ADDED_VALUE_MODIFER` (5%) applies when merchants steer.
 
+## Trade income
+
+**Income in a node (`FUN_140b58e90`):** power share × the node's value × (1 + trade efficiency + `TRADE_MERCHANT_PRESENT` 0.1 when the country has a merchant there or the node is its home).
+
+**Trade efficiency (`FUN_140333070`):** the technology value plus the country's `trade_efficiency` modifier.
+- Technology: diplomatic technology 3 gives 0.02.
+- In the save, money ÷ total is 1.0698 for France, Burgundy, Castile and the Ottomans: 0.02 from technology plus 0.05.
+- The 0.05 matches the Burghers estate's `country_modifier_neutral` (`trade_efficiency` 0.2), which scales with the estate's influence: 0.2 × about 25%.
+- Countries without Burghers (natives, tribes) come out near 1.005; England and Geneva at 1.12, and Venice at 1.22.
+- Estate influence is therefore an input to trade income, and Mercator does not model it yet.
+
+Side finding: diplomatic technology 3 also gives `naval_maintenance` +0.1, which fleet upkeep should include.
+
 ## Still to work out
 
 - Incoming value: how upstream nodes pass value down (`TRADE_PROPAGATE_DIVIDER` 5, `TRADE_PROPAGATE_THRESHOLD` 2, `TRADE_ADDED_VALUE_MODIFER` 0.05).
