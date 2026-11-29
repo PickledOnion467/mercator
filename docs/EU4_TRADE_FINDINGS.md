@@ -115,7 +115,7 @@ These rules are checked on the save's own node values:
 - **Total trade income:** about half the save's, because the AI places merchants at the start. England and Venice are high in the save because their merchants steer trade home.
 - **Treasury:** trade is added monthly, and the Economy page shows it.
 
-Side finding: diplomatic technology 3 also gives `naval_maintenance` +0.1, which fleet upkeep should include.
+Side finding: diplomatic technology 3 also lists `naval_maintenance` +0.1. The traced fleet upkeep (`FUN_1403c6010`) uses `NAVAL_TECH_MAINTENANCE_IMPACT` 0.02 x the technology level instead, which matches the save within 1% for France and England; it is not a separate term.
 
 ## Still to work out
 

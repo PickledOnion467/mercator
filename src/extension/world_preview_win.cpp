@@ -816,7 +816,7 @@ struct preview {
 				const double cost = preview_stability_cost(nation);
 				if(nation.stability < 3.0 && nation.military.power[0] >= cost) {
 					nation.military.power[0] -= cost;
-					nation.stability += 1.0;
+					preview_set_stability(data.catalog, unsigned(player), nation.stability + 1.0);
 				}
 				frontend.invalidate();
 			}
@@ -3225,8 +3225,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					view.activate_ui({preview_ui_action::boost_stability, 0});
 					study_report << "boost_short=" << player_nation.stability << " adm=" << player_nation.military.power[0] << "\n";
 					player_nation.military.power[0] += 150.0;
+					const double tax_before = player_nation.economy.monthly_tax;
 					view.activate_ui({preview_ui_action::boost_stability, 0});
-					study_report << "boost=" << player_nation.stability << " adm=" << player_nation.military.power[0] << "\n";
+					study_report << "boost=" << player_nation.stability << " adm=" << player_nation.military.power[0] << " tax=" << tax_before << "->" <<
+						player_nation.economy.monthly_tax << " next_cost=" << preview_stability_cost(player_nation) << "\n";
 					// A merchant in Bordeaux: collecting, then steering downstream.
 					const auto player_id = view.frontend.playing_country();
 					const auto channel = unsigned(std::ranges::find(catalog.trade_node_names, std::wstring(L"bordeaux")) - catalog.trade_node_names.begin());

@@ -51,6 +51,8 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 	};
 	// Every country starts as the AI's: ai_nation gives it an extra diplomat (the player's country gives it back on entry).
 	catalog.ai_nation_diplomats = static_value("ai_nation", "diplomats");
+	for(auto const& [name, terms] : {std::pair{"positive_stability", &catalog.positive_stability}, std::pair{"negative_stability", &catalog.negative_stability}})
+		if(const auto found = rules.static_modifiers.find(name); found != rules.static_modifiers.end()) *terms = found->second.modifiers;
 	for(size_t id = 1; id < catalog.countries.size(); ++id) catalog.countries[id].diplomats += catalog.ai_nation_diplomats;
 	const double development_land_limit = static_value("development", "land_forcelimit");
 	const double development_naval_limit = static_value("development", "naval_forcelimit");
@@ -125,6 +127,32 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 		e.naval_force_limit = std::max(1.0, std::floor(e.naval_force_limit));
 		e.known = true;
 	}
+}
+
+// Moves a country to a new stability level (EU4: positive_stability once per point above 0, negative_stability once per
+// point below). Takes the old level's terms off its modifiers and adds the new level's, then updates the tax the
+// changed global_tax_modifier gives: owned, unoccupied provinces' base tax and the flat global_tax_income.
+inline void preview_set_stability(preview_catalog& catalog, unsigned id, double level) {
+	if(id >= catalog.countries.size()) return;
+	auto& country = catalog.countries[id];
+	const double before = preview_country_modifier(country, "global_tax_modifier");
+	const auto apply = [&](double stability, double sign) {
+		auto const& terms = stability > 0 ? catalog.positive_stability : catalog.negative_stability;
+		for(auto const& [key, value] : terms) country.start_modifiers[key] += sign * std::abs(stability) * value;
+	};
+	apply(country.stability, -1.0);
+	country.stability = level;
+	apply(country.stability, 1.0);
+	const double change = preview_country_modifier(country, "global_tax_modifier") - before;
+	if(change == 0.0 || !country.economy.known) return;
+	double base = preview_country_modifier(country, "global_tax_income");
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size() && p < catalog.province_tax.size(); ++p) {
+		if(catalog.owners[p] != id || (p < catalog.controllers.size() && catalog.controllers[p] && catalog.controllers[p] != id)) continue;
+		const double province_base = catalog.province_profiles[p].development[0];
+		catalog.province_tax[p] += province_base * change;
+		base += province_base;
+	}
+	country.economy.monthly_tax += base * change / 12.0;
 }
 }
 }
