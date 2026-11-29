@@ -123,7 +123,13 @@ These stay dimmed. Unit panel buttons the exe shows only in some states (for exa
   Still "-": fort defence and garrison morale (not simulated). The regiment list in the troop panel hides while it is open, so both stay readable.
 
   The original note on this window: garrison, fort level, breaches, the siege roll and its modifiers (artillery, leader, blockade, progress), chance per phase, regiments needed, and the assault and barrage buttons. Mercator has all of that data now (sieges, breaches, blockades, assaults) but only shows a status line on the troop card.
-- **Combat window (`combat.gui`, 78):** both sides' armies, morale and maximum morale, discipline, tactics, combat width, terrain, dice, leaders and the battle modifiers. Mercator's battles have no window; the troop card only says "Fighting at …".
+- **Combat window (`combat.gui`): built 2026-11-28.** EU4's layout and art, shown while the selected army fights a land battle:
+  - the battle name, the terrain picture, the phase (fire or shock) and its day, and combat width;
+  - per side: the shield, the best general with pips, the morale bar (the average share of maximum morale), discipline, maximum morale, tactics, and men by type;
+  - the modifier row: the phase's die and the general's bonus;
+  - the regiment counters, with each line nearest the phase strip and the second row beyond it.
+
+  Not yet: naval battles, the retreat marker, and the terrain and crossing modifiers (the per-side modifier is not traced).
 - **Map icon states (`mapicons.gui`):**
   - siege progress with breach and garrison icons;
   - attrition indicator;
@@ -144,6 +150,6 @@ The game builds its tooltips from localisation keys whose names are in the exe, 
 
 1. **The A list:** the Military page, Economy army maintenance and income total, and the province window's supply, manpower, sailors and force limits. These are bindings only.
 2. **The siege window:** the data exists, so this is a window.
-3. **The combat window and the combat map icon.**
+3. **The combat window** (done) **and the combat map icon.**
 4. **Tooltips from EU4's localisation keys.**
 5. **The B list**, one formula at a time.
