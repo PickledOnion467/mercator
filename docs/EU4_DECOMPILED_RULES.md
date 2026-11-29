@@ -191,6 +191,7 @@ Inland seas are the `inland_sea` terrain of `map/terrain.txt`: its `terrain_over
     | Cavalry | 549 | 626 |
     | Fleet sizes | 589 | 626 |
     | Prestige | 4 | 12 |
+  - **Tax (`tax` column) against the save's `lastmonthincometable`:** median error 3.8% for vassals and 4.3% for independent countries, so `subject_nation`'s −6 tax income fits vassals.
 - **Province force limit terms (2026-11-29):** force limits now add each owned province's own terms. These are the trade good's `province` block (grain: land +0.5; naval supplies: naval +0.5, counted in every owned province, not only ports) and buildings / province modifiers (`land_forcelimit`, `naval_forcelimit`).
   - **Against the save:** land upkeep exact for 447 countries (416 before), infantry 464 (450), cavalry 542 (533), fleet sizes 577 (566), naval upkeep 46 (36).
   - **Sweden** now matches exactly.
