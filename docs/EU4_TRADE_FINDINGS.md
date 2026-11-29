@@ -108,6 +108,21 @@ These rules are checked on the save's own node values:
   - conditions such as `dominant_religion`, `is_part_of_hre`, `has_ruler_modifier` and other estates' influence. No country decides all its conditions yet, so `estate_influence_known` is false everywhere.
 - **France:** Church 10, Nobles 10 + 10 (privilege), Burghers 10 + 5 (centre of trade) − 5 (low trade income) give land 1 : 2 : 1 before the 1444.11.12 land seizure, against 1 : 1.82 : 1 in the save. The seizure's rule is not traced.
 
+**Influence conditions decided (2026-11-29).** The start evaluator now also decides these conditions:
+- `janissary_percentage`, `num_of_janissaries` and `num_of_qizilbash`: false above 0, since the 1444 save has no such regiments;
+- `dominant_religion`: the religion with the most owned development, and `= ROOT` for the state religion;
+- `is_part_of_hre`: the capital's history `hre = yes`;
+- `has_ruler_modifier`: the history's `add_ruler_modifier` since the last `monarch`;
+- `owns = N`.
+
+**Coverage:** 520 of the 665 living countries now decide every estate influence condition, against 0 before. What is still undecided (`MERCATOR_UNDECIDED_LOG=<file>` lists it) belongs to countries that do not exist in 1444.
+
+**Land against the save is still poor:** of 1,267 estates, 13 are within 0.6 points, and the median error is 4.5. Two causes are visible:
+- **Estate sets differ:** Kano has Dhimmi in the save, while Mercator gives it Clergy.
+- **Government-specific influence is missing:** free cities such as Rothenburg, Ravensburg and Ulm have Burghers at 3 × the other estates (39.06 against 12.97 each), where Mercator gives them half.
+
+Identical save values across countries of the same kind show that start land depends on influence alone.
+
 **History land changes (2026-11-29, not applied).** 28 country histories carry undated `change_estate_land_share` blocks; France has Nobles +10, Church −5, Burghers −5. Applied after Mercator's start distribution, they make France worse: 12.5 / 45 / 12.5 against the save's 17.0 / 31.0 / 17.0, where the distribution alone gives 17.5 / 35 / 17.5. So the game must apply them before `DistributeDevelopmentToEstates`, which then blends or overrides them. Other cases from the save, all three estates in %:
 - Castile, Nobles +10 and Church −10: 12.4 / 41.8 / 10.8;
 - Denmark, Church −15: Church 0.5;

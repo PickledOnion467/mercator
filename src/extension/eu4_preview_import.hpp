@@ -885,13 +885,15 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			std::unordered_map<std::string_view, std::pair<unsigned, unsigned>> mission_places; // key -> (row, slot)
 			std::vector<std::pair<preview_mission const*, unsigned>> placed_missions;
 			// Starting reforms and accepted cultures from the dated country history.
-			std::vector<std::string> start_reforms, start_attributes, start_privileges;
+			std::vector<std::string> start_reforms, start_attributes, start_privileges, start_ruler_modifiers;
+			bool history_read = false;
 			bool reforms_known = false, nomad = false;
 			if(const auto history = country_history_paths.find(definition.tag); history != country_history_paths.end()) {
 				const auto record = historical_country_record(
 					mercator::eu4::script::parse(read_pdx_asset(history->second), mercator::eu4::display_path(history->second)), uint32_t(sdk.date));
 				start_reforms = record.reforms;
 				start_privileges = record.privileges;
+				start_ruler_modifiers = record.ruler_modifiers;
 				// A history without government_rank leaves the game's default: kingdom (2), except where the basic reform fixes
 				// the rank (native_basic_reform: fixed_rank = 1). In the 1444 save 195 such countries are rank 2.
 				if(read_pdx_asset(history->second).find("government_rank") == std::string::npos)
@@ -901,6 +903,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(const auto reform = government_reforms.find(basic->second); reform != government_reforms.end())
 						for(auto const& [name, value] : reform->second.modifiers) entry.start_modifiers[name] += value;
 				reforms_known = true;
+				history_read = true;
 				for(auto const& key : record.reforms)
 					if(const auto reform = government_reforms.find(key); reform != government_reforms.end())
 						for(auto const& [name, value] : reform->second.modifiers) entry.start_modifiers[name] += value;
@@ -931,6 +934,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					owned_provinces.emplace_back(d[0] + d[1] + d[2], int(catalog.province_profiles[p].center_of_trade));
 				}
 			start.owned_provinces = &owned_provinces;
+			std::vector<unsigned> owned_ids;
+			for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p)
+				if(catalog.owners[p] == i) owned_ids.push_back(catalog.province_profiles[p].original_id);
+			start.owned_ids = &owned_ids;
+			if(history_read) start.ruler_modifiers = &start_ruler_modifiers;
 			start.capital_id = definition.capital;
 			if(!entry.ruler.empty()) start.ruler_skills = entry.ruler_skills;
 			if(reforms_known) {
@@ -940,6 +948,24 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			}
 			start.facts = {{"primary_culture", definition.culture}, {"religion", definition.religion},
 				{"technology_group", definition.technology_group}, {"government", definition.government}};
+			// dominant_religion: the religion of the most development among owned provinces. is_part_of_hre: the capital
+			// is in the Empire (province history `hre = yes`).
+			{
+				std::unordered_map<std::string, int> faith_development;
+				for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
+					const auto original = catalog.province_profiles[p].original_id;
+					if(catalog.owners[p] != i || original >= sdk.provinces.size() || sdk.provinces[original].religion.empty()) continue;
+					auto const& d = catalog.province_profiles[p].development;
+					faith_development[sdk.provinces[original].religion] += d[0] + d[1] + d[2];
+				}
+				std::string dominant;
+				int most = -1;
+				for(auto const& [faith, development] : faith_development)
+					if(development > most || (development == most && faith < dominant)) { dominant = faith; most = development; }
+				if(!dominant.empty()) start.facts["dominant_religion"] = dominant;
+				if(frontend_ui && definition.capital && definition.capital < province_records.size())
+					start.facts["is_part_of_hre"] = province_records[definition.capital].hre ? "yes" : "no";
+			}
 			if(const auto group = culture_groups.find(definition.culture); group != culture_groups.end())
 				start.facts["culture_group"] = group->second;
 			if(const auto faith = religions.find(definition.religion); faith != religions.end())
@@ -986,7 +1012,20 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 							value += 100.0 * found->second.second;
 					for(auto const& [condition, amount] : estate.influence_modifiers) {
 						const auto holds = preview_evaluate_start_condition(condition, start);
-						if(!holds) influence_known = false;
+						if(!holds) {
+							influence_known = false;
+							// MERCATOR_UNDECIDED_LOG=<file>: which leaf conditions leave estate influence undecided.
+							if(const auto* log = std::getenv("MERCATOR_UNDECIDED_LOG")) {
+								static std::ofstream undecided(log, std::ios::binary);
+								const auto leaf = [&](auto&& self, preview_start_condition const& c) -> std::string {
+									if(preview_evaluate_start_condition(c, start)) return {};
+									if(c.children.empty()) return std::string(c.key.empty() ? c.value : c.key) + "=" + c.value;
+									for(auto const& child : c.children) if(auto k = self(self, child); !k.empty()) return k;
+									return "?";
+								};
+								undecided << definition.tag << '\t' << estate.key << '\t' << leaf(leaf, condition) << '\n';
+							}
+						}
 						else if(*holds) value += amount;
 					}
 					influence.push_back(std::clamp(value, 0.0, 100.0));

@@ -390,7 +390,7 @@ inline double preview_modifier_sum(preview_modifier_list const& modifiers, std::
 // `unknown`, so callers can refuse to guess.
 struct preview_start_condition {
 	enum class kind : uint8_t { all, any, none, tag, dlc, constant, fact, capital, reform, attribute, nomad, estate, conditional, capital_id,
-		owned_development, owned_center_of_trade, ruler_skill, unknown } type = kind::all;
+		owned_development, owned_center_of_trade, ruler_skill, ruler_modifier, owns, unknown } type = kind::all;
 	std::string value, key; // fact: key = value; capital: children tested against the capital's location
 	bool constant = false;
 	std::vector<preview_start_condition> children;
@@ -412,10 +412,12 @@ struct preview_start_context {
 	unsigned capital_id = 0;
 	std::optional<std::array<int, 3>> ruler_skills; // adm, dip, mil of the ruler at the start date
 	std::vector<std::pair<int, int>> const* owned_provinces = nullptr;
+	std::vector<std::string> const* ruler_modifiers = nullptr; // add_ruler_modifier names of the start-date ruler
+	std::vector<unsigned> const* owned_ids = nullptr;          // original ids of the owned provinces
 };
 inline bool preview_is_country_fact(std::string_view key) {
 	return key == "primary_culture" || key == "culture_group" || key == "religion" || key == "religion_group" ||
-		key == "technology_group" || key == "government";
+		key == "technology_group" || key == "government" || key == "dominant_religion" || key == "is_part_of_hre";
 }
 inline bool preview_is_capital_fact(std::string_view key) {
 	return key == "continent" || key == "superregion" || key == "region" || key == "area";
@@ -487,6 +489,9 @@ inline preview_start_condition read_preview_start_condition(mercator::eu4::scrip
 		else if(node.key == "has_global_flag") condition.children.push_back({kind::constant, {}, {}, false});
 		else if(node.key == "trade_income_percentage") condition.children.push_back({kind::constant, {}, {}, std::atof(node.value.c_str()) <= 0.0});
 		else if(node.key == "stability") condition.children.push_back({kind::constant, {}, {}, std::atof(node.value.c_str()) <= 0.0});
+		// No janissary or qizilbash regiments exist at the start (none in the 1444 save), so any share or count above 0 is false.
+		else if(node.key == "janissary_percentage" || node.key == "num_of_janissaries" || node.key == "num_of_qizilbash")
+			condition.children.push_back({kind::constant, {}, {}, std::atof(node.value.c_str()) <= 0.0});
 		else if(node.key == "is_year") condition.children.push_back({kind::constant, {}, {}, std::atoi(node.value.c_str()) <= 1444});
 		else if((node.key == "adm" || node.key == "dip" || node.key == "mil") && !node.value.empty() && std::isdigit(static_cast<unsigned char>(node.value.front())))
 			condition.children.push_back({kind::ruler_skill, node.value, node.key});
@@ -494,6 +499,9 @@ inline preview_start_condition read_preview_start_condition(mercator::eu4::scrip
 			condition.children.push_back({kind::constant, {}, {}, !yes});
 		else if(preview_is_country_fact(node.key)) condition.children.push_back({kind::fact, node.value, node.key});
 		else if(node.key == "has_reform") condition.children.push_back({kind::reform, node.value});
+		else if(node.key == "has_ruler_modifier") condition.children.push_back({kind::ruler_modifier, node.value});
+		else if(node.key == "owns" && !node.value.empty() && std::isdigit(static_cast<unsigned char>(node.value.front())))
+			condition.children.push_back({kind::owns, node.value});
 		else if(node.key == "has_government_attribute") condition.children.push_back({kind::attribute, node.value});
 		else if(node.key == "has_estate") condition.children.push_back({kind::estate, node.value});
 		else if(node.key == "is_nomad" && (yes || node.value == "no")) condition.children.push_back({kind::nomad, {}, {}, yes});
@@ -549,10 +557,22 @@ inline std::optional<bool> preview_evaluate_start_condition(preview_start_condit
 		if(limit) return rest;
 		return rest && *rest ? std::optional<bool>(true) : std::nullopt;
 	}
+	case kind::ruler_modifier:
+		if(!context.ruler_modifiers) return std::nullopt;
+		return std::ranges::find(*context.ruler_modifiers, condition.value) != context.ruler_modifiers->end();
+	case kind::owns:
+		if(!context.owned_ids) return std::nullopt;
+		return std::ranges::find(*context.owned_ids, unsigned(std::atoi(condition.value.c_str()))) != context.owned_ids->end();
 	case kind::fact: {
 		auto const& facts = in_capital ? context.capital : context.facts;
 		const auto found = facts.find(condition.key);
 		if(found == facts.end() || found->second.empty()) return std::nullopt;
+		if(condition.value == "ROOT") { // dominant_religion = ROOT: the state religion
+			if(condition.key != "dominant_religion") return std::nullopt;
+			const auto own = facts.find("religion");
+			if(own == facts.end() || own->second.empty()) return std::nullopt;
+			return found->second == own->second;
+		}
 		return found->second == condition.value;
 	}
 	default: break;

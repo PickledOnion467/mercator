@@ -39,11 +39,19 @@ void replay_province_history(mercator::eu4::script::Document const& document, ui
 struct preview_country_record {
 	std::vector<std::string> reforms, accepted_cultures;
 	std::vector<std::string> privileges; // set_estate_privilege before the date
+	std::vector<std::string> ruler_modifiers; // add_ruler_modifier names since the last `monarch`
 };
 inline preview_country_record historical_country_record(mercator::eu4::script::Document const& document, uint32_t date) {
 	preview_country_record record;
-	replay_province_history(document, date, [&](mercator::eu4::script::Node const& node, uint32_t) {
-		if(node.block) return;
+	replay_province_history(document, date, [&](mercator::eu4::script::Node const& node, uint32_t index) {
+		if(node.block) {
+			if(node.key == "monarch") record.ruler_modifiers.clear();
+			else if(node.key == "add_ruler_modifier")
+				for(auto child = node.first_child; child; child = document.nodes[child].next_sibling)
+					if(!document.nodes[child].block && document.nodes[child].key == "name") record.ruler_modifiers.push_back(document.nodes[child].value);
+			(void)index;
+			return;
+		}
 		if(node.key == "government") record.reforms.clear();
 		else if(node.key == "add_government_reform" && !node.value.empty() &&
 				std::find(record.reforms.begin(), record.reforms.end(), node.value) == record.reforms.end())
@@ -81,7 +89,7 @@ struct preview_province_record {
 	std::vector<std::string> buildings; // in `building_keys` order
 	std::vector<std::string> modifiers; // permanent province modifiers, in application order
 	unsigned center_of_trade = 0;
-	bool parliament = false, city = false;
+	bool parliament = false, city = false, hre = false;
 };
 
 inline preview_province_record historical_province_record(mercator::eu4::script::Document const& document, uint32_t date,
@@ -109,6 +117,8 @@ inline preview_province_record historical_province_record(mercator::eu4::script:
 			unsigned level = 0;
 			const auto parsed = std::from_chars(node.value.data(), node.value.data() + node.value.size(), level);
 			if(parsed.ec == std::errc{} && level <= 3) record.center_of_trade = level;
+		} else if(node.key == "hre" && (yes || no)) {
+			record.hre = yes;
 		} else if(node.key == "seat_in_parliament" && (yes || no)) {
 			record.parliament = yes;
 		} else if(yes || no) {
