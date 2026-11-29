@@ -7616,7 +7616,7 @@ guiTypes = {
 					name = "trade_efficiency_icon"
 					position = { x = 45 y = 129 }
 					spriteType = "GFX_tradeview_trade_efficiency"
-					mercator_tooltip = "Trade efficiency at the start date: base_values, national traditions and diplomatic technology."
+					mercator_tooltip = "Trade efficiency: base values, national traditions, diplomatic technology and the Burghers (20% x their influence)."
 				}
 				instantTextBoxType = {
 					name = "trade_efficiency_label"
@@ -7624,7 +7624,7 @@ guiTypes = {
 					size = { x = 150 y = 20 }
 					font = "vic_18"
 					text = "Trade Efficiency"
-					mercator_tooltip = "Trade efficiency at the start date: base_values, national traditions and diplomatic technology."
+					mercator_tooltip = "Trade efficiency: base values, national traditions, diplomatic technology and the Burghers (20% x their influence)."
 				}
 				instantTextBoxType = {
 					name = "trade_efficiency_value"
@@ -7634,7 +7634,7 @@ guiTypes = {
 					format = "right"
 					mercator_binding = "trade_efficiency"
 					mercator_color = "142 201 96"
-					mercator_tooltip = "Trade efficiency at the start date: base_values, national traditions and diplomatic technology."
+					mercator_tooltip = "Trade efficiency: base values, national traditions, diplomatic technology and the Burghers (20% x their influence)."
 				}
 				iconType = {
 					name = "trade_range_icon"
@@ -7714,8 +7714,7 @@ guiTypes = {
 					name = "trade_mercantilism_icon"
 					position = { x = 47 y = 226 }
 					spriteType = "GFX_tradeview_mercantilism"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Mercantilism: not simulated yet."
+					mercator_tooltip = "Mercantilism: 10 at the start, giving +20% provincial trade power (2% a point)."
 				}
 				instantTextBoxType = {
 					name = "trade_mercantilism_label"
@@ -7723,7 +7722,7 @@ guiTypes = {
 					size = { x = 150 y = 20 }
 					font = "vic_18"
 					text = "Mercantilism"
-					mercator_tooltip = "Mercantilism: not simulated yet."
+					mercator_tooltip = "Mercantilism: 10 at the start, giving +20% provincial trade power (2% a point)."
 				}
 				instantTextBoxType = {
 					name = "trade_mercantilism_value"
@@ -7731,9 +7730,9 @@ guiTypes = {
 					size = { x = 65 y = 20 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Mercantilism: not simulated yet."
+					text = "10%"
+					mercator_color = "142 201 96"
+					mercator_tooltip = "Mercantilism: 10 at the start, giving +20% provincial trade power (2% a point)."
 				}
 				iconType = {
 					name = "trade_privateers_icon"

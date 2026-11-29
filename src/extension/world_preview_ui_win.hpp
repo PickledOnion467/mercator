@@ -2,6 +2,7 @@
 #include "../gui/gui_bitmap_font.hpp"
 #include "original_fonts_win.hpp"
 #include "eu4_preview_definitions.hpp"
+#include "eu4_preview_trade.hpp"
 #include <set>
 #include "../gui/gui_text_bindings.hpp"
 #include <deque>
@@ -1216,7 +1217,7 @@ class preview_world_interface {
 		};
 		const bool trade_known = nation.religion_known && nation.technology_level < catalog.technologies[1].size();
 		const std::wstring trade_efficiency = trade_known ?
-				number((nation.trade_efficiency_bonus + tree_total(1, "trade_efficiency")) * 100, 0) + L"%" : std::wstring{},
+				number(preview_trade_efficiency(nation) * 100, 1) + L"%" : std::wstring{},
 			trade_range = trade_known ? number(tree_total(1, "trade_range") * (1 + nation.trade_range_bonus), 0) : std::wstring{},
 			merchants = trade_known ? number(nation.merchants, 0) : std::wstring{},
 			home_node_name = home_node ? catalog.province_labels.at(home_node) : std::wstring{};

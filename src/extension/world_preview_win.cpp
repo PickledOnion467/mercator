@@ -3177,6 +3177,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					snap("-military-page", 1010);
 					view.frontend.open_management(preview_management_page::economy);
 					snap("-economy-page", 1020);
+					view.frontend.open_management(preview_management_page::trade);
+					snap("-trade-page", 1030);
 					view.frontend.show_province();
 					view.frontend.toggle_named("recruit_chooser");
 					view.frontend.close_province();
