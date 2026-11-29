@@ -11206,7 +11206,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "army_button_show_siege"
-				mercator_when = "!lower_window_shown"
+				mercator_when = "!army_navy&!lower_window_shown"
 				position = { x = 444 y = 330 }
 				quadTextureSprite = "GFX_button_show_siege_l"
 				mercator_enabled_when = "simulation_available"
@@ -11238,7 +11238,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "army_button_force_march"
-				mercator_when = "!lower_window_shown"
+				mercator_when = "!army_navy&!lower_window_shown"
 				position = { x = 401 y = 498 }
 				quadTextureSprite = "GFX_unitpanel_button_force_march"
 				mercator_enabled_when = "simulation_available"
@@ -11246,7 +11246,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "army_button_attack_natives"
-				mercator_when = "!lower_window_shown"
+				mercator_when = "!army_navy&!lower_window_shown"
 				position = { x = 444 y = 498 }
 				quadTextureSprite = "GFX_unitpanel_button_attack_natives"
 				mercator_enabled_when = "simulation_available"
@@ -11254,7 +11254,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "army_button_scorch"
-				mercator_when = "!lower_window_shown"
+				mercator_when = "!army_navy&!lower_window_shown"
 				position = { x = 401 y = 542 }
 				quadTextureSprite = "GFX_unitpanel_button_scorch_land"
 				mercator_enabled_when = "simulation_available"
@@ -11262,7 +11262,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "army_button_burn_colony"
-				mercator_when = "!lower_window_shown"
+				mercator_when = "!army_navy&!lower_window_shown"
 				position = { x = 444 y = 542 }
 				quadTextureSprite = "GFX_unitpanel_button_burn_colony"
 				mercator_enabled_when = "simulation_available"
@@ -11270,7 +11270,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "army_button_hunt_rebels"
-				mercator_when = "!lower_window_shown"
+				mercator_when = "!army_navy&!lower_window_shown"
 				position = { x = 401 y = 586 }
 				quadTextureSprite = "GFX_unitpanel_button_hunt_rebels"
 				mercator_enabled_when = "simulation_available"
@@ -11278,7 +11278,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "army_button_seize_colony"
-				mercator_when = "!lower_window_shown"
+				mercator_when = "!army_navy&!lower_window_shown"
 				position = { x = 444 y = 586 }
 				quadTextureSprite = "GFX_unitpanel_button_seize_colony"
 				mercator_enabled_when = "simulation_available"
@@ -11286,14 +11286,14 @@ guiTypes = {
 			}
 			iconType = {
 				name = "army_suppression_icon"
-				mercator_when = "!lower_window_shown"
+				mercator_when = "!army_navy&!lower_window_shown"
 				position = { x = 405 y = 466 }
 				spriteType = "GFX_unit_unrest_suppression_icon"
 				mercator_tooltip = "Rebel suppression: each regiment lowers unrest in its province by 0.25, up to 5."
 			}
 			instantTextBoxType = {
 				name = "army_suppression"
-				mercator_when = "!lower_window_shown"
+				mercator_when = "!army_navy&!lower_window_shown"
 				position = { x = 433 y = 473 }
 				size = { x = 52 y = 20 }
 				font = "vic_18"
