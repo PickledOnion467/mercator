@@ -211,6 +211,12 @@ Every province of one owner is then scaled by the same factor: 0.1, or (4 − 3 
 - **Army study:** England lost 7,084 men and France gained 1.8.
 - **The cost's base:** `WARSCORE_COST_BASE` 5 was added to the province cost. Paris is now 9.4% of France (10.7% without it), London 6.9% of England, and the study's occupation 8.5%.
 
+**Ticking war score (`FUN_14075d690`, part of the monthly update; not modelled).**
+- **Which wars:** for each war whose war goal ticks (a virtual call at offset 0x78), another virtual call at offset 0x88 decides which side ticks this month.
+- **The amount:** that side's ticking score grows by `DEFAULT_WARGOAL_TICKINGWARSCORE_BONUS` (0.4) × the goal's factor (a virtual call at offset 0x98), up to `WARGOAL_MAX_BONUS` (25). The other side's ticking score falls by the same amount, floored at 0.
+- **The decision:** one implementation of the 0x88 call (`FUN_140da11c0` → `FUN_140da15d0`) counts, for each war leader, its provinces carrying flag 0x40 at offset 0x958 that it still controls. The defender ticks when it holds more than the attacker, or when the attacker holds none. Equal counts tick for neither side.
+- **Still unknown:** which war goal type (`common/wargoal_types`) uses this implementation, and the implementation for `take_province`. Mapping the types to their code needs the war goal vtables.
+
 ## Still to trace
 
 - Military access and alliances, for the supply bonus.
