@@ -1007,6 +1007,19 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				for(auto const& estate : estates) {
 					if(std::ranges::find(present, estate.key) == present.end()) continue;
 					double value = estate.base_influence;
+					// Country modifiers <estate>_influence_modifier and all_estate_influence_modifier (reforms, base values and
+					// national traditions; the traditions are added to start_modifiers further down): free_city's
+					// burghers_influence_modifier 0.1 is +10 influence.
+					{
+						const std::string own = (estate.key.starts_with("estate_") ? estate.key.substr(7) : estate.key) + "_influence_modifier";
+						double share = 0;
+						for(auto const& key : {own, std::string("all_estate_influence_modifier")}) {
+							if(const auto found = entry.start_modifiers.find(key); found != entry.start_modifiers.end()) share += found->second;
+							if(const auto ideas = idea_groups.find(definition.tag); ideas != idea_groups.end())
+								for(auto const& [name, amount] : ideas->second.traditions) if(name == key) share += amount;
+						}
+						value += 100.0 * share;
+					}
 					for(auto const& privilege : start_privileges)
 						if(const auto found = privilege_influence.find(privilege); found != privilege_influence.end() && privilege.starts_with(estate.key + "_"))
 							value += 100.0 * found->second.second;

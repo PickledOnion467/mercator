@@ -123,6 +123,16 @@ These rules are checked on the save's own node values:
 
 Identical save values across countries of the same kind show that start land depends on influence alone.
 
+**Country influence modifiers (2026-11-29).** `<estate>_influence_modifier` and `all_estate_influence_modifier` from reforms, base values and national traditions add 100 × their value to influence; free_city's `burghers_influence_modifier` 0.1 is +10.
+
+**Comparison method:** the save is two days into the game, and the AI has already seized land, raising crown land to 35% in 408 countries (`ESTATE_MIN_WANTED_CROWNLAND` 33). So the check compares each estate's share of the estates' land, which the seizure leaves alone.
+
+**Results against the save,** for the 367 countries whose estate set matches (1,077 estates):
+- shares within 1.5 points: 685, against 299 before;
+- median error: 0.03 points, against 6.7.
+
+The largest remaining errors are the countries with history land changes (Denmark, Granada, Zimbabwe, Tunis, France). 162 countries still have a different estate set.
+
 **History land changes (2026-11-29, not applied).** 28 country histories carry undated `change_estate_land_share` blocks; France has Nobles +10, Church −5, Burghers −5. Applied after Mercator's start distribution, they make France worse: 12.5 / 45 / 12.5 against the save's 17.0 / 31.0 / 17.0, where the distribution alone gives 17.5 / 35 / 17.5. So the game must apply them before `DistributeDevelopmentToEstates`, which then blends or overrides them. Other cases from the save, all three estates in %:
 - Castile, Nobles +10 and Church −10: 12.4 / 41.8 / 10.8;
 - Denmark, Church −15: Church 0.5;
