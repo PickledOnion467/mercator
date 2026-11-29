@@ -2519,9 +2519,8 @@ guiTypes = {
 						size = { x = 54 y = 20 }
 						font = "vic_18"
 						format = "right"
-						text = "-"
-						mercator_color = "150 140 120"
-						mercator_tooltip = "Fort Maintenance: not simulated yet."
+						mercator_binding = "economy_expenses_listbox_4_value"
+						mercator_tooltip = "Fort maintenance: 1 ducat a month per fort level of each fort building (fort_15th 1 to fort_18th 4); fort maintenance modifiers from ideas are not modelled."
 					}
 					instantTextBoxType = {
 						name = "economy_expenses_listbox_5_name"
@@ -2708,9 +2707,8 @@ guiTypes = {
 						size = { x = 54 y = 20 }
 						font = "vic_18"
 						format = "right"
-						text = "-"
-						mercator_color = "150 140 120"
-						mercator_tooltip = "Fleet Maintenance: not simulated yet."
+						mercator_binding = "economy_expenses_listbox_9_value"
+						mercator_tooltip = "Fleet maintenance: each ship's cost x its maintenance factor (heavy 0.10, light 0.03, galley 0.04, transport 0.04) a year x (1 + 2% per technology level); ship cost modifiers from ideas are not modelled."
 					}
 					iconType = {
 						name = "economy_expenses_listbox_9_track"

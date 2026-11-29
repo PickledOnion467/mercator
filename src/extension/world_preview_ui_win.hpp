@@ -2267,6 +2267,8 @@ class preview_world_interface {
 			owned_values.emplace_back("military_military_tactics_value", m.known ? fixed2(m.military_tactics) : L"-");
 			owned_values.emplace_back("military_combat_width_value", m.known ? std::to_wstring(int(m.combat_width)) : L"-");
 			owned_values.emplace_back("economy_expenses_listbox_8_value", e.known ? fixed2(preview_land_upkeep(catalog, viewed)) : L"-");
+			owned_values.emplace_back("economy_expenses_listbox_9_value", e.known ? fixed2(preview_naval_upkeep(catalog, viewed)) : L"-");
+			owned_values.emplace_back("economy_expenses_listbox_4_value", e.known ? fixed2(preview_fort_upkeep(catalog, viewed)) : L"-");
 			owned_values.emplace_back("diplomacy_manpower_value", m.known ? grouped(std::llround(m.manpower)) : L"-");
 			// The selected province's military and income values (EU4's province view).
 			const bool has = province && province < catalog.province_tax.size();

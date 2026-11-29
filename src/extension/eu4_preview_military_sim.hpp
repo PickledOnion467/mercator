@@ -354,6 +354,8 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 }
 
 inline double preview_land_upkeep(preview_catalog const& catalog, unsigned owner);
+inline double preview_naval_upkeep(preview_catalog const& catalog, unsigned owner);
+inline double preview_fort_upkeep(preview_catalog const& catalog, unsigned owner);
 // Monthly: regiments outside battle refill MONTHLY_REINFORCE of their strength from their owner's manpower pool, morale
 // recovers MORALE_RECOVERY_SPEED of the maximum (more at home), and pools refill with the monthly recovery.
 inline void preview_advance_military_month(preview_catalog& catalog, preview_military_sim_rules const& rules = {}) {
@@ -362,7 +364,8 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 		if(!country.economy.known) continue;
 		country.military.manpower = std::min(country.economy.max_manpower, country.military.manpower + country.economy.monthly_manpower);
 		country.military.sailors = std::min(country.economy.max_sailors, country.military.sailors + country.economy.monthly_sailors);
-		country.military.treasury += country.economy.monthly_tax + country.economy.monthly_production - preview_land_upkeep(catalog, unsigned(id));
+		country.military.treasury += country.economy.monthly_tax + country.economy.monthly_production - preview_land_upkeep(catalog, unsigned(id)) -
+			preview_naval_upkeep(catalog, unsigned(id)) - preview_fort_upkeep(catalog, unsigned(id));
 	}
 	// Attrition, as EU4 computes it (decompiled from eu4.exe; docs/EU4_DECOMPILED_RULES.md), in percent of strength a month:
 	//  - supply: the owner's regiments in the province (its weight) over the supply limit, weight / limit when the weight
@@ -531,6 +534,35 @@ inline double preview_land_upkeep(preview_catalog const& catalog, unsigned owner
 				cost += kind == "cavalry" ? 25.0 : kind == "artillery" ? 30.0 : 10.0;
 			}
 	return cost * .25 / 12.0 * (1.0 + .02 * catalog.countries[owner].technology_level);
+}
+// Fleet maintenance (eu4.exe FUN_1403c6010): each ship type's cost (heavy 50, light 20, galley 10, transport 12) x its
+// *_MAINT_FACTOR (0.10, 0.03, 0.04, 0.04) a year, / 12 a month, x (1 + NAVAL_TECH_MAINTENANCE_IMPACT 0.02 per technology
+// level). The game's unit cost also carries each country's ship cost modifiers (ideas, traditions), which Mercator does
+// not model: against the 1444 save this is within 2% where heavy ships dominate and runs high for light-ship navies.
+inline double preview_naval_upkeep(preview_catalog const& catalog, unsigned owner) {
+	double cost = 0;
+	for(auto const& army : catalog.armies)
+		if(army.owner == owner && army.navy)
+			for(auto const& unit : army.units) {
+				auto const& kind = catalog.unit_types[unit.type].kind;
+				cost += kind == "heavy_ship" ? 50.0 * .10 : kind == "light_ship" ? 20.0 * .03 : kind == "galley" ? 10.0 * .04 : 12.0 * .04;
+			}
+	return cost / 12.0 * (1.0 + .02 * catalog.countries[owner].technology_level);
+}
+// Fort maintenance: 1 ducat a month per fort level of each fort building the country owns (fort_15th 1 up to fort_18th 4),
+// x (1 + fort_maintenance_modifier, not modelled). Exact for 128 of the 154 countries paying for forts in the 1444 save;
+// the rest carry modifiers from ideas or government.
+inline double preview_fort_upkeep(preview_catalog const& catalog, unsigned owner) {
+	double cost = 0;
+	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
+		if(catalog.owners[p] != owner) continue;
+		for(auto const& building : catalog.province_profiles[p].buildings)
+			if(building == "fort_15th") cost += 1;
+			else if(building == "fort_16th") cost += 2;
+			else if(building == "fort_17th") cost += 3;
+			else if(building == "fort_18th") cost += 4;
+	}
+	return cost;
 }
 inline std::wstring preview_recruit(preview_catalog& catalog, uint16_t province, unsigned owner, size_t kind) {
 	if(kind > 6 || !owner || owner >= catalog.countries.size()) return L"Nothing to recruit";
