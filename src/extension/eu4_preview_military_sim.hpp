@@ -366,6 +366,15 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 		country.military.manpower = std::min(country.economy.max_manpower, country.military.manpower + country.economy.monthly_manpower);
 		country.military.sailors = std::min(country.economy.max_sailors, country.military.sailors + country.economy.monthly_sailors);
 		for(size_t k = 0; k < 3; ++k) country.military.power[k] = std::min(999.0, country.military.power[k] + preview_monthly_power(country, k));
+		// Prestige: the yearly `prestige` modifier, less `prestige_decay` (base_values 5%) of the current prestige a year, a
+		// twelfth each month, kept within -100 and 100.
+		{
+			const auto modifier = [&](char const* key) {
+				const auto found = country.start_modifiers.find(key);
+				return found == country.start_modifiers.end() ? 0.0 : found->second;
+			};
+			country.prestige = std::clamp(country.prestige + (modifier("prestige") - country.prestige * modifier("prestige_decay")) / 12.0, -100.0, 100.0);
+		}
 		country.military.treasury += country.economy.monthly_tax + country.economy.monthly_production - preview_land_upkeep(catalog, unsigned(id)) -
 			preview_naval_upkeep(catalog, unsigned(id)) - preview_fort_upkeep(catalog, unsigned(id)) - preview_state_upkeep(catalog, unsigned(id), 5632.f);
 	}

@@ -127,7 +127,7 @@ guiTypes = {
 				name = "prestige_icon"
 				position = { x = 524 y = 10 }
 				spriteType = "GFX_icon_prestige"
-				mercator_tooltip = "Prestige: {nation_prestige}. +5 for an independent country, -5 for a subject at the start (as in the 1444 save); its yearly change is not simulated yet."
+				mercator_tooltip = "Prestige: {nation_prestige}. +5 for an independent country, -5 for a subject at the start (as in the 1444 save); each month it moves by a twelfth of the yearly prestige modifier and loses a twelfth of 5% (prestige_decay)."
 			}
 			instantTextBoxType = {
 				name = "prestige_value"
@@ -137,7 +137,7 @@ guiTypes = {
 				format = "right"
 				mercator_binding = "nation_prestige"
 				mercator_padding = { x = 4 y = 0 } # EU4 borderSize
-				mercator_tooltip = "Prestige: {nation_prestige}. +5 for an independent country, -5 for a subject at the start (as in the 1444 save); its yearly change is not simulated yet."
+				mercator_tooltip = "Prestige: {nation_prestige}. +5 for an independent country, -5 for a subject at the start (as in the 1444 save); each month it moves by a twelfth of the yearly prestige modifier and loses a twelfth of 5% (prestige_decay)."
 			}
 			iconType = {
 				name = "legitimacy_icon"
