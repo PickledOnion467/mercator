@@ -145,7 +145,7 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 		// EU4's start fleet (eu4.exe FUN_1402e8ed0), in thousandths as the game counts: STARTING_FLEET_SIZE (0.9) x the naval
 		// force limit, at most the limit; TRANSPORT_FRACTION (0.5) of it reserved for transports, at most half the land
 		// force limit and 30; BIGSHIP_FRACTION (0.4) of the rest heavy ships and the remainder light ships. A navy under 20
-		// ships of a country with under 10 ports takes light ships for its heavy ones. Where at least
+		// ships of a country with under 10 provinces takes light ships for its heavy ones. Where at least
 		// GALLEY_INLAND_SEA_COAST_RATIO (0.75) of the ports lie on inland seas, the heavy share becomes galleys and takes half
 		// the light ships too (half the galleys turn back into heavy ships from 50 ships). Ships are then raised galleys
 		// first, then heavy, then light, and transports fill the rest. Against the 1444 save this gives England 6 heavy, 9
@@ -169,7 +169,7 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 				heavy_milli = 0;
 				if(fleet_milli >= 50000) { heavy_milli = galley_milli / 2; galley_milli -= galley_milli / 2; }
 			}
-			if(fleet_milli < 20000 && ports < 10) { light_milli += heavy_milli; heavy_milli = 0; }
+			if(fleet_milli < 20000 && owned.size() < 10) { light_milli += heavy_milli; heavy_milli = 0; }
 			if(heavy < 0) { light_milli += heavy_milli; heavy_milli = 0; }
 			if(light < 0) light_milli = 0;
 			for(long n = fleet_milli / 1000; n > 0; --n) {
