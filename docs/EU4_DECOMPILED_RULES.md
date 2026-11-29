@@ -263,13 +263,18 @@ Every province of one owner is then scaled by the same factor: 0.1, or (4 − 3 
 - **Mercator:** charges it and refuses the peace without enough diplomatic power. Rivals, the modifiers and primitives are not separated.
 - **Declare study:** 200 (the cap) for the 7 Castilian provinces.
 
+**Economy after a peace.**
+- **The split:** `compute_preview_economy` now keeps each province's owner-independent terms (local tax, raw goods, local goods size, local production efficiency, manpower, sailors). `preview_aggregate_economy` rebuilds every country's totals from the provinces it owns and controls now.
+- **When it runs:** after an enforced peace and at each new month, so occupied provinces stop paying their owner tax.
+- **Import is unchanged:** the country dump is byte-identical.
+- **Declare study:** the player's tax goes from 8.5 to 11.17 a month after taking 7 Castilian provinces, and Castile's from 9.75 to 7.08.
+
 **Aggressive expansion** is computed per observing country by `FUN_140385d40` (about 1,000 lines; tooltip keys `AGGRESSIVE_EXPANSION_*`). It acts through opinion and coalitions, which belong to the AI, so it is not modelled yet.
 
 **Not modelled yet:**
 - the peace window itself (`interface/peaceview.gui`) and other peace options (gold, subjugation, release …);
 - aggressive expansion;
 - EU4's rules on full annexation;
-- refreshing the countries' economy after provinces change hands.
 
 ## Still to trace
 

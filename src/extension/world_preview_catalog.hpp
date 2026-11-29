@@ -362,6 +362,15 @@ struct preview_catalog {
 	// Per compact province, from the start economy: yearly tax and production before the country's flat terms, and the
 	// men and sailors it adds to its owner's maximum (the province view's income and military values).
 	std::vector<double> province_tax, province_production, province_manpower, province_sailors;
+	// The owner-independent parts of each province's economy (eu4_preview_economy.hpp), kept so the countries' totals
+	// can be recomputed when provinces change hands: local tax modifier, goods before the owner's goods-size modifiers,
+	// local goods-size modifier, local production efficiency.
+	std::vector<double> province_local_tax, province_raw_goods, province_local_goods, province_local_efficiency;
+	struct economy_constants {
+		double development_land = 0, development_naval = 0, vassal_land = 0, subject_naval = 0;
+		std::vector<unsigned> vassal_counts;
+		std::vector<bool> is_subject;
+	} economy_constants;
 	std::vector<double> province_trade_value; // goods produced x base price, yearly (the province's local trade value x 12)
 	// The trade network (common/tradenodes): each node's outgoing nodes (index 0 unused), and its name.
 	std::vector<std::vector<uint16_t>> trade_outgoing;

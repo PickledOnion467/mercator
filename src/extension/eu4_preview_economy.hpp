@@ -36,39 +36,16 @@ inline double preview_static_value(preview_province_rules const& rules, char con
 	const auto found = rules.static_modifiers.find(name);
 	return found == rules.static_modifiers.end() ? 0.0 : found->second.value(key);
 }
-// Fills catalog.countries[*].economy from owned, controlled provinces at the start date. Autonomy at the start is 0
-// (Mercator does not yet model it); local autonomy lowers tax, production and manpower in EU4.
-inline void compute_preview_economy(preview_catalog& catalog, preview_economy_inputs const& inputs,
-		std::vector<unsigned> const& vassal_counts, std::vector<bool> const& is_subject) {
-	if(!inputs.rules) return;
-	auto const& rules = *inputs.rules;
-	// Every country has the static `all_nations` (global_tax_income 12, land_forcelimit 6, naval_forcelimit 12); the 12 is
-	// the flat national tax the calibration found by fitting. `subject_nation` (-6, -3, -6) is not applied: with it the
-	// 1444 appanages' tax was 24-31% low against the vanilla 1445 save, and the subjects fit without it.
-	// Its naval force limit does apply: with naval_forcelimit -6 the 1444 subjects' start fleets (0.9 x the limit) match
-	// the save, where 40 of them were 5 ships high without it. Its land -3 does not (start armies exact
-	// for 401 countries with it, 423 without).
-	const double subject_naval_limit = preview_static_value(rules, "subject_nation", "naval_forcelimit");
-	for(size_t id = 1; id < catalog.countries.size(); ++id)
-		if(const auto found = rules.static_modifiers.find("all_nations"); found != rules.static_modifiers.end())
-			for(auto const& [key, value] : found->second.modifiers) catalog.countries[id].start_modifiers[key] += value;
-	const auto static_value = [&](char const* name, char const* key) {
-		const auto found = rules.static_modifiers.find(name);
-		return found == rules.static_modifiers.end() ? 0.0 : found->second.value(key);
-	};
-	// Every country starts as the AI's: ai_nation gives it an extra diplomat (the player's country gives it back on entry).
-	catalog.ai_nation_diplomats = static_value("ai_nation", "diplomats");
-	for(auto const& [name, terms] : {std::pair{"positive_stability", &catalog.positive_stability}, std::pair{"negative_stability", &catalog.negative_stability}})
-		if(const auto found = rules.static_modifiers.find(name); found != rules.static_modifiers.end()) *terms = found->second.modifiers;
-	for(size_t id = 1; id < catalog.countries.size(); ++id) catalog.countries[id].diplomats += catalog.ai_nation_diplomats;
-	const double development_land_limit = static_value("development", "land_forcelimit");
-	const double development_naval_limit = static_value("development", "naval_forcelimit");
-	const double vassal_land_limit = static_value("vassal_subject", "land_forcelimit");
+// Each country's economy from the provinces it owns now (run at import and again when provinces change hands).
+inline void preview_aggregate_economy(preview_catalog& catalog) {
+	auto const& k = catalog.economy_constants;
+	const double development_land_limit = k.development_land, development_naval_limit = k.development_naval,
+		vassal_land_limit = k.vassal_land, subject_naval_limit = k.subject_naval;
+	auto const& vassal_counts = k.vassal_counts;
+	auto const& is_subject = k.is_subject;
 	for(auto& country : catalog.countries) country.economy = {};
 	catalog.province_tax.assign(catalog.owners.size(), 0.0);
 	catalog.province_production.assign(catalog.owners.size(), 0.0);
-	catalog.province_manpower.assign(catalog.owners.size(), 0.0);
-	catalog.province_sailors.assign(catalog.owners.size(), 0.0);
 	catalog.province_trade_value.assign(catalog.owners.size(), 0.0);
 	std::vector<double> tax(catalog.countries.size()), production(catalog.countries.size()), men(catalog.countries.size()),
 		land_dev(catalog.countries.size()), coastal_dev(catalog.countries.size()), sailors(catalog.countries.size());
@@ -82,26 +59,22 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 		land_dev[owner] += development;
 		if(profile.coastal) {
 			coastal_dev[owner] += development;
-			// The development static modifier's local_sailors (60 per point, ports only).
-			catalog.province_sailors[p] = development * 60.0 * (1 + preview_province_local(rules, profile, "local_sailors_modifier"));
 			sailors[owner] += catalog.province_sailors[p];
 		}
 		// An occupied province pays its owner no tax (France 1577: -1.1% with, +19% at the `occupied` -50%).
 		const bool occupied = p < catalog.controllers.size() && catalog.controllers[p] && catalog.controllers[p] != owner;
 		if(occupied) continue;
-		catalog.province_tax[p] = base_tax * (1 + preview_province_local(rules, profile, "local_tax_modifier") +
+		catalog.province_tax[p] = base_tax * (1 + catalog.province_local_tax[p] +
 			preview_country_modifier(country, "global_tax_modifier"));
 		tax[owner] += catalog.province_tax[p];
-		const double goods = (base_production * 0.2 + inputs.manufactory_goods_factor *
-			preview_province_local(rules, profile, "trade_goods_size", true)) *
-			(1 + preview_province_local(rules, profile, "trade_goods_size_modifier") +
+		const double goods = catalog.province_raw_goods[p] *
+			(1 + catalog.province_local_goods[p] +
 				preview_country_modifier(country, "trade_goods_size_modifier") +
 				preview_country_modifier(country, "global_trade_goods_size_modifier"));
 		catalog.province_trade_value[p] = goods * profile.goods_base_price;
 		catalog.province_production[p] = goods * profile.goods_base_price * (1 + preview_country_modifier(country, "production_efficiency") +
-			preview_province_local(rules, profile, "local_production_efficiency"));
+			catalog.province_local_efficiency[p]);
 		production[owner] += catalog.province_production[p];
-		catalog.province_manpower[p] = base_manpower * 250.0 * (1 + preview_province_local(rules, profile, "local_manpower_modifier"));
 		men[owner] += catalog.province_manpower[p];
 	}
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
@@ -136,6 +109,57 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 		e.naval_force_limit = std::max(1.0, std::floor(e.naval_force_limit));
 		e.known = true;
 	}
+}
+
+// Fills catalog.countries[*].economy from owned, controlled provinces at the start date. Autonomy at the start is 0
+// (Mercator does not yet model it); local autonomy lowers tax, production and manpower in EU4.
+inline void compute_preview_economy(preview_catalog& catalog, preview_economy_inputs const& inputs,
+		std::vector<unsigned> const& vassal_counts, std::vector<bool> const& is_subject) {
+	if(!inputs.rules) return;
+	auto const& rules = *inputs.rules;
+	// Every country has the static `all_nations` (global_tax_income 12, land_forcelimit 6, naval_forcelimit 12); the 12 is
+	// the flat national tax the calibration found by fitting. `subject_nation` (-6, -3, -6) is not applied: with it the
+	// 1444 appanages' tax was 24-31% low against the vanilla 1445 save, and the subjects fit without it.
+	// Its naval force limit does apply: with naval_forcelimit -6 the 1444 subjects' start fleets (0.9 x the limit) match
+	// the save, where 40 of them were 5 ships high without it. Its land -3 does not (start armies exact
+	// for 401 countries with it, 423 without).
+	const double subject_naval_limit = preview_static_value(rules, "subject_nation", "naval_forcelimit");
+	for(size_t id = 1; id < catalog.countries.size(); ++id)
+		if(const auto found = rules.static_modifiers.find("all_nations"); found != rules.static_modifiers.end())
+			for(auto const& [key, value] : found->second.modifiers) catalog.countries[id].start_modifiers[key] += value;
+	const auto static_value = [&](char const* name, char const* key) {
+		const auto found = rules.static_modifiers.find(name);
+		return found == rules.static_modifiers.end() ? 0.0 : found->second.value(key);
+	};
+	// Every country starts as the AI's: ai_nation gives it an extra diplomat (the player's country gives it back on entry).
+	catalog.ai_nation_diplomats = static_value("ai_nation", "diplomats");
+	for(auto const& [name, terms] : {std::pair{"positive_stability", &catalog.positive_stability}, std::pair{"negative_stability", &catalog.negative_stability}})
+		if(const auto found = rules.static_modifiers.find(name); found != rules.static_modifiers.end()) *terms = found->second.modifiers;
+	for(size_t id = 1; id < catalog.countries.size(); ++id) catalog.countries[id].diplomats += catalog.ai_nation_diplomats;
+	const double development_land_limit = static_value("development", "land_forcelimit");
+	const double development_naval_limit = static_value("development", "naval_forcelimit");
+	const double vassal_land_limit = static_value("vassal_subject", "land_forcelimit");
+	catalog.economy_constants = {development_land_limit, development_naval_limit, vassal_land_limit, subject_naval_limit, vassal_counts, is_subject};
+	const size_t provinces = catalog.owners.size();
+	catalog.province_local_tax.assign(provinces, 0.0);
+	catalog.province_raw_goods.assign(provinces, 0.0);
+	catalog.province_local_goods.assign(provinces, 0.0);
+	catalog.province_local_efficiency.assign(provinces, 0.0);
+	catalog.province_manpower.assign(provinces, 0.0);
+	catalog.province_sailors.assign(provinces, 0.0);
+	for(size_t p = 1; p < provinces && p < catalog.province_profiles.size(); ++p) {
+		auto const& profile = catalog.province_profiles[p];
+		const auto [base_tax, base_production, base_manpower] = profile.development;
+		const double development = double(base_tax + base_production + base_manpower);
+		catalog.province_local_tax[p] = preview_province_local(rules, profile, "local_tax_modifier");
+		catalog.province_raw_goods[p] = base_production * 0.2 + inputs.manufactory_goods_factor * preview_province_local(rules, profile, "trade_goods_size", true);
+		catalog.province_local_goods[p] = preview_province_local(rules, profile, "trade_goods_size_modifier");
+		catalog.province_local_efficiency[p] = preview_province_local(rules, profile, "local_production_efficiency");
+		catalog.province_manpower[p] = base_manpower * 250.0 * (1 + preview_province_local(rules, profile, "local_manpower_modifier"));
+		// The development static modifier's local_sailors (60 per point, ports only).
+		if(profile.coastal) catalog.province_sailors[p] = development * 60.0 * (1 + preview_province_local(rules, profile, "local_sailors_modifier"));
+	}
+	preview_aggregate_economy(catalog);
 }
 
 // Moves a country to a new stability level (EU4: positive_stability once per point above 0, negative_stability once per

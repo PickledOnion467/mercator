@@ -857,6 +857,7 @@ struct preview {
 							double taken = 0;
 							const auto changed = preview_enforce_peace(c, index, attacking, &taken);
 							for(const auto p : changed) set_province_ownership(p, c.owners[p], c.controllers[p]);
+							preview_aggregate_economy(c); // the countries' economies from their new provinces
 							// The truce runs from today for preview_truce_months.
 							auto ymd = state.current_date.to_ymd(state.start_date);
 							const int months = preview_truce_months(taken);
@@ -945,6 +946,8 @@ struct preview {
 			for(const auto [province, controller] : preview_advance_sieges(data.catalog, military_dice))
 				set_province_ownership(province, data.catalog.owners[province], controller);
 			if(state.current_date.to_ymd(state.start_date).day == 1) {
+				// Economies from the provinces owned and controlled now (occupied provinces pay their owner no tax).
+				preview_aggregate_economy(data.catalog);
 				preview_advance_military_month(data.catalog);
 				preview_tick_war_goals(data.catalog);
 				// Trade: each country's monthly income from its home node (eu4_preview_trade.hpp).
@@ -3282,6 +3285,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						study_report << "peace_short_of_dip=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
 						data.catalog.countries[player_id].military.power[1] += 300.0;
 						const double dip_before = data.catalog.countries[player_id].military.power[1];
+						const double tax_before_peace = data.catalog.countries[player_id].economy.monthly_tax, castile_tax_before = data.catalog.countries[castile].economy.monthly_tax;
 						view.activate_ui({preview_ui_action::declare_war, 0});
 						for(size_t p = 1; p < data.catalog.owners.size(); ++p) {
 							castile_after += data.catalog.owners[p] == castile;
@@ -3293,6 +3297,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						study_report << "after_peace=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
 						study_report << "prestige_after_peace player=" << data.catalog.countries[view.frontend.playing_country()].prestige << " castile=" << data.catalog.countries[castile].prestige << "\n";
 						study_report << "dip_spent=" << (dip_before - data.catalog.countries[player_id].military.power[1]) << "\n";
+						study_report << "tax_after_peace player=" << tax_before_peace << "->" << data.catalog.countries[player_id].economy.monthly_tax << " castile=" << castile_tax_before << "->" << data.catalog.countries[castile].economy.monthly_tax << "\n";
 					}
 					auto& player_nation = data.catalog.countries[view.frontend.playing_country()];
 					view.activate_ui({preview_ui_action::boost_stability, 0});
