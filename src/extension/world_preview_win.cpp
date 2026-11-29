@@ -3344,6 +3344,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				}
 				follow(catalog.armies[size_t(besieger)]);
 				snap("-occupied", 1900);
+				study_report << "occupation_warscore=" << preview_occupation_war_score(catalog, enemy, {owner}) << " province_share=" <<
+					preview_province_war_score(catalog, uint16_t(catalog.armies[size_t(besieger)].location)) << "\n";
 				// Three months of the AI: England's armies seek battles and sieges on their own.
 				{
 					const auto battles_before = catalog.battles.size();

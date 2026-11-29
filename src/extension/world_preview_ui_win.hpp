@@ -1746,7 +1746,27 @@ class preview_world_interface {
 			case preview_management_page::diplomacy:
 				if(reference.relations.empty()) history = L"No diplomatic ties recorded in the imported snapshot.";
 				else add_rows(reference.relations);
-				if(!reference.wars.empty()) add_rows(reference.wars);
+				{
+					// Wars now (imported and declared), with the war leaders' occupation war score from this country's side
+					// (eu4_preview_war.hpp: enemy leader's land held by our side, less our leader's land held by theirs).
+					// Battles and the war goal's ticking score are not modelled, so this is occupation only.
+					std::vector<std::wstring> war_rows;
+					for(auto const& war : catalog.wars) {
+						const bool attacking = std::ranges::find(war.attackers, unsigned(subject)) != war.attackers.end();
+						const bool defending = std::ranges::find(war.defenders, unsigned(subject)) != war.defenders.end();
+						if(!attacking && !defending) continue;
+						auto const& ours = attacking ? war.attackers : war.defenders;
+						auto const& theirs = attacking ? war.defenders : war.attackers;
+						const double score = preview_occupation_war_score(catalog, theirs.front(), ours) -
+							preview_occupation_war_score(catalog, ours.front(), theirs);
+						std::wostringstream war_text;
+						war_text.imbue(std::locale::classic());
+						war_text << (attacking ? L"Attacker" : L"Defender") << L" · " << war.name << L" (occupation war score " << std::fixed <<
+							std::setprecision(0) << score << L"%)";
+						war_rows.push_back(war_text.str());
+					}
+					if(!war_rows.empty()) add_rows(war_rows);
+				}
 				break;
 			case preview_management_page::economy:
 				history = L"Starting province development\r\nTax · " + std::to_wstring(reference.development[0]) +
