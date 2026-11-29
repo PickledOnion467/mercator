@@ -48,6 +48,18 @@ inline void preview_tick_war_goals(preview_catalog& catalog) {
 	std::unordered_map<uint16_t, uint16_t> compact;
 	for(size_t p = 1; p < catalog.province_profiles.size(); ++p) compact.emplace(catalog.province_profiles[p].original_id, uint16_t(p));
 	for(auto& war : catalog.wars) {
+		if(war.superiority) {
+			// Superiority goals (FUN_140da09d0): the attacker ticks while the war's battle score is above
+			// SUPERIORITY_WARGOAL_WARSCORE_THRESHOLD (10), the defender while it is below -10.
+			// FUN_140d91550 sums the battles' scores (positive when the attacker won) and truncates to whole points.
+			const double whole = std::trunc(war.battle_score);
+			double* gaining = whole > 10.0 ? &war.attacker_ticking : whole < -10.0 ? &war.defender_ticking : nullptr;
+			if(!gaining) continue;
+			double* losing = gaining == &war.attacker_ticking ? &war.defender_ticking : &war.attacker_ticking;
+			*gaining = std::min(25.0, *gaining + .4);
+			*losing = std::max(0.0, *losing - .4);
+			continue;
+		}
 		const auto found = compact.find(war.goal_province);
 		if(!war.goal_province || found == compact.end() || found->second >= catalog.controllers.size()) continue;
 		auto controller = catalog.controllers[found->second];

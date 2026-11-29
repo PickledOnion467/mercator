@@ -832,7 +832,9 @@ struct preview {
 				else if(preview_allied(c, player, target_country) || subject) frontend.recruit_message = L"You cannot declare war on an ally or a subject.";
 				else if(preview_at_war(c, player, target_country)) frontend.recruit_message = L"Already at war.";
 				else {
+					// No casus belli yet: EU4's fallback_wargoal (common/wargoal_types), a superiority goal.
 					c.wars.push_back({{player}, {target_country}, c.countries[player].name + L" against " + c.countries[target_country].name});
+					c.wars.back().superiority = true;
 					frontend.recruit_message = L"War declared on " + c.countries[target_country].name + L".";
 				}
 				frontend.invalidate();

@@ -340,7 +340,8 @@ struct preview_catalog {
 	// goal_province: the war goal's province (original id, history/wars `war_goal = { province = N }`; 0 when none), and
 	// each side's ticking war score (0-25, eu4_preview_war.hpp).
 	struct war { std::vector<unsigned> attackers, defenders; std::wstring name; double battle_score = 0;
-		uint16_t goal_province = 0; double attacker_ticking = 0, defender_ticking = 0; };
+		uint16_t goal_province = 0; double attacker_ticking = 0, defender_ticking = 0;
+		bool superiority = false; }; // a superiority war goal (fallback_wargoal: wars declared without a casus belli)
 	std::vector<war> wars;
 	// Battles in progress (eu4_preview_military_sim.hpp).
 	struct battle_side { std::vector<unsigned> armies; double start_strength = 0; double losses = 0; };

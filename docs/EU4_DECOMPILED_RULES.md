@@ -220,11 +220,13 @@ Every province of one owner is then scaled by the same factor: 0.1, or (4 − 3 
   - `*_SUP` (`FUN_140da09d0`);
   - the province-count version (`FUN_140da15d0`).
 - **Province goals (`FUN_140d9b8e0`):** the side whose members control the war goal province ticks. Until the attacker takes it, that is the defender. Nobody ticks when a third country holds it.
+- **Superiority goals (`FUN_140da09d0`):** the attacker ticks while the war's battle score (`FUN_140d91550`: the sum of the battles' `FUN_1401dd600` values, positive when the attacker won, truncated to whole points) is above `SUPERIORITY_WARGOAL_WARSCORE_THRESHOLD` (10). The defender ticks while it is below −10. So the flag at offset 0x108 of a battle record means "the attacker won".
+- **Wars without a casus belli:** `common/wargoal_types` has `fallback_wargoal` (type `superiority`). Mercator gives it to wars declared in play, which have no casus belli yet. EU4's choice of war goal for such wars is not traced.
 - **The factor:** the common factor function is `mov dword [rdx], 1000`, which is 1.0. Only one class has its own factor function, which is not read yet.
 - **Mercator:** `preview_tick_war_goals` (`eu4_preview_war.hpp`) runs this monthly for wars with a goal province, read from `history/wars` `war_goal = { province }`.
   - No war in `history/wars` is active at 1444.11.11.
   - Mercator's declared wars have no casus belli yet, and EU4 builds the no-casus-belli war goal internally (none is listed in `common/cb_types`).
-  - So nothing ticks yet in practice. The diplomacy page's war score adds ticking once wars carry goals.
+  - Declared wars tick through their superiority goal. The diplomacy page's war score includes ticking.
 
 ## Still to trace
 
