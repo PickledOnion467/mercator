@@ -249,12 +249,12 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 		if(b.over) continue;
 		const bool shock = (b.days / rules.days_per_phase) % 2 == 1;
 		const bool new_phase = b.days % rules.days_per_phase == 0;
-		static thread_local int attacker_die = 0, defender_die = 0;
 		if(new_phase) {
 			std::uniform_int_distribution<int> roll(0, rules.dice_sides - 1);
-			attacker_die = roll(dice);
-			defender_die = roll(dice);
+			b.attacker_die = roll(dice);
+			b.defender_die = roll(dice);
 		}
+		const int attacker_die = b.attacker_die, defender_die = b.defender_die;
 		// Each side's front line: up to the combat width of regiments with strength left, infantry and cavalry first.
 		const auto front = [&](preview_catalog::battle_side const& side, unsigned width) {
 			std::vector<std::pair<unsigned, unsigned>> line; // (army, regiment)

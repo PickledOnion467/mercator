@@ -300,7 +300,8 @@ struct preview_catalog {
 	std::vector<war> wars;
 	// Battles in progress (eu4_preview_military_sim.hpp).
 	struct battle_side { std::vector<unsigned> armies; double start_strength = 0; double losses = 0; };
-	struct battle { uint16_t province = 0; battle_side attacker, defender; unsigned days = 0; bool over = false; bool naval = false; std::wstring result; };
+	struct battle { uint16_t province = 0; battle_side attacker, defender; unsigned days = 0; bool over = false; bool naval = false; std::wstring result;
+		int attacker_die = 0, defender_die = 0; }; // the dice rolled for the current phase (0-9)
 	std::vector<battle> battles;
 	// A siege: the besieging side's owner, days in the current phase, the accumulated status bonus and breaches, and the
 	// garrison (men).

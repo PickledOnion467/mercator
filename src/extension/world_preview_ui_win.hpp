@@ -2085,6 +2085,93 @@ class preview_world_interface {
 			}
 		}
 		for(auto const& [key, value] : siege_values) values.emplace_back(key, value);
+		// The battle window (EU4 combat.gui) for the selected army's land battle: per side its shield, best general, the
+		// share of maximum morale its regiments keep, discipline, maximum morale, tactics, men by type and the phase's die
+		// with the general's bonus (the side with more fire or shock pips adds the difference).
+		std::vector<std::pair<std::string, std::wstring>> battle_values;
+		if(army_shown && army_shown->battle < catalog.battles.size() && !catalog.battles[army_shown->battle].naval &&
+				!catalog.battles[army_shown->battle].over) {
+			auto const& b = catalog.battles[army_shown->battle];
+			const bool shock = (b.days / 3) % 2 == 1;
+			const auto best_pips = [&](preview_catalog::battle_side const& side, int pip) {
+				int best = 0;
+				for(const auto a : side.armies) best = std::max(best, catalog.armies[a].general_pips[pip]);
+				return best;
+			};
+			const int phase_pip = shock ? 1 : 0;
+			const int attacker_general = best_pips(b.attacker, phase_pip), defender_general = best_pips(b.defender, phase_pip);
+			const auto side_values = [&](std::string const& prefix, preview_catalog::battle_side const& side, int die, int general_bonus) {
+				if(side.armies.empty()) return;
+				auto const& lead = catalog.armies[side.armies.front()];
+				auto const& military = catalog.countries[lead.owner].military;
+				std::array<double, 3> men{};
+				double morale = 0;
+				size_t count = 0;
+				std::wstring general;
+				int general_total = -1;
+				for(const auto a : side.armies) {
+					auto const& army = catalog.armies[a];
+					const int total = army.general_pips[0] + army.general_pips[1] + army.general_pips[2] + army.general_pips[3];
+					if(!army.general.empty() && total > general_total) {
+						general_total = total;
+						general = army.general + L" (" + std::to_wstring(army.general_pips[0]) + L"/" + std::to_wstring(army.general_pips[1]) +
+							L"/" + std::to_wstring(army.general_pips[2]) + L"/" + std::to_wstring(army.general_pips[3]) + L")";
+					}
+					for(auto const& unit : army.units) {
+						if(unit.strength < .001f) continue;
+						auto const& kind = catalog.unit_types[unit.type].kind;
+						men[kind == "cavalry" ? 1 : kind == "artillery" ? 2 : 0] += unit.strength * 1000.0;
+						morale += unit.morale;
+						++count;
+					}
+				}
+				const double average = count ? morale / count : 0.0;
+				battle_values.emplace_back(prefix + "tag", simple_fs::utf8_to_native(catalog.countries[lead.owner].tag));
+				battle_values.emplace_back(prefix + "leader", general.empty() ? std::wstring(L"No leader") : general);
+				battle_values.emplace_back(prefix + "morale", military.land_morale > 0 ? std::to_wstring(std::clamp(average / military.land_morale, 0.0, 1.0)) : L"0");
+				battle_values.emplace_back(prefix + "morale_text", fixed(average, 2) + L"/" + fixed(military.land_morale, 2));
+				battle_values.emplace_back(prefix + "discipline", std::to_wstring(int(std::lround(military.discipline * 100.0))) + L"%");
+				battle_values.emplace_back(prefix + "max_morale", fixed(military.land_morale, 2));
+				battle_values.emplace_back(prefix + "tactics", fixed(military.military_tactics, 2));
+				battle_values.emplace_back(prefix + "infantry", grouped(std::llround(men[0])));
+				battle_values.emplace_back(prefix + "cavalry", grouped(std::llround(men[1])));
+				battle_values.emplace_back(prefix + "artillery", grouped(std::llround(men[2])));
+				battle_values.emplace_back(prefix + "die", std::to_wstring(die));
+				battle_values.emplace_back(prefix + "general_bonus", general_bonus > 0 ? L"+" + std::to_wstring(general_bonus) : L"");
+				battle_values.emplace_back(prefix + "has_general_bonus", general_bonus > 0 ? L"yes" : L"");
+				// Counters: the regiments able to fight (men and at least 0.01 morale), infantry and cavalry before artillery;
+				// the first combat-width of them hold the line, the rest wait in the second row.
+				std::vector<unsigned> kinds;
+				for(const auto a : side.armies)
+					for(auto const& unit : catalog.armies[a].units)
+						if(unit.strength >= .001f && unit.morale >= .01f) {
+							auto const& kind = catalog.unit_types[unit.type].kind;
+							kinds.push_back(kind == "cavalry" ? 2u : kind == "artillery" ? 3u : 1u);
+						}
+				std::ranges::stable_sort(kinds, {}, [](unsigned k) { return k == 3u; });
+				const size_t width = size_t(std::max(1.0, military.combat_width));
+				for(size_t i = 0; i < 80; ++i) {
+					const bool front = i < 40;
+					const size_t slot = front ? i : i - 40;
+					const size_t index = front ? slot : width + slot;
+					const bool shown = front ? slot < std::min(width, kinds.size()) : index < kinds.size();
+					battle_values.emplace_back(prefix + (front ? "front_" : "back_") + std::to_string(slot + 1), shown ? std::to_wstring(kinds[index]) : L"");
+				}
+			};
+			battle_values.emplace_back("battle_shown", L"yes");
+			battle_values.emplace_back("army_morale_bar_texture", L"gfx/interface/default_progressbar_w256_h32_green.dds");
+			battle_values.emplace_back("battle_name", L"Battle of " + (b.province < catalog.names.size() ? catalog.names[b.province] : std::wstring{}));
+			battle_values.emplace_back("battle_terrain_sprite", b.province < catalog.province_profiles.size() && catalog.province_profiles[b.province].terrain_key ?
+				L"GFX_combat_terrain_" + catalog.province_labels.at(catalog.province_profiles[b.province].terrain_key) : std::wstring{});
+			battle_values.emplace_back("battle_phase", std::wstring(shock ? L"Shock" : L"Fire") + L" (day " + std::to_wstring(b.days + 1) + L")");
+			battle_values.emplace_back("battle_width", std::to_wstring(int(std::lround(catalog.countries[catalog.armies[b.attacker.armies.front()].owner].military.combat_width))));
+			side_values("battle_attacker_", b.attacker, b.attacker_die, std::max(0, attacker_general - defender_general));
+			side_values("battle_defender_", b.defender, b.defender_die, std::max(0, defender_general - attacker_general));
+		}
+		for(auto const& [key, value] : battle_values) values.emplace_back(key, value);
+		// The regiment list in the troop panel gives way to the siege or battle window in the lower left.
+		if(std::ranges::any_of(values, [](auto const& v) { return v.first == "siege_shown" || v.first == "battle_shown"; }))
+			values.emplace_back("lower_window_shown", L"yes");
 		values.emplace_back("army_supply", army_supply);
 		values.emplace_back("army_selection", army_selection);
 		values.emplace_back("army_leader", army_leader);
