@@ -143,7 +143,11 @@ DLC-conditional reform attributes now need every `has_dlc` in their `allow` and 
 
 **Remaining estate-set mismatches:**
 - 8 theocracies and prince-bishoprics (Augsburg, Bamberg, Liège …) have no Nobles in the save. Their other estates' land matches exactly (Augsburg: Church 35.0, Burghers 11.67), and the Nobles' share went to the crown. So the estate was removed after the start split.
-- Cossacks are missing for Lithuania, Muscovy and three others.
+- Cossacks were missing for Lithuania, Muscovy and three others; fixed. Two parts:
+  - `unit_type` is now a country fact: the history's value, or else the technology group's name, which holds for every country in the save;
+  - `any_owned_province = { has_terrain = X }` is now read.
+
+  Self-referencing `has_estate` tests count as absent once nothing else changes, since no estate is held before the start. 18 countries now differ.
 - Janissaries are missing for the Ottomans, and Eunuchs for Ming.
 
 **History land changes (2026-11-29, not applied).** 28 country histories carry undated `change_estate_land_share` blocks; France has Nobles +10, Church −5, Burghers −5. Applied after Mercator's start distribution, they make France worse: 12.5 / 45 / 12.5 against the save's 17.0 / 31.0 / 17.0, where the distribution alone gives 17.5 / 35 / 17.5. So the game must apply them before `DistributeDevelopmentToEstates`, which then blends or overrides them. Other cases from the save, all three estates in %:

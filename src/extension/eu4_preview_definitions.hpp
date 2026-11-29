@@ -401,7 +401,7 @@ inline double preview_modifier_sum(preview_modifier_list const& modifiers, std::
 // `unknown`, so callers can refuse to guess.
 struct preview_start_condition {
 	enum class kind : uint8_t { all, any, none, tag, dlc, constant, fact, capital, reform, attribute, nomad, estate, conditional, capital_id,
-		owned_development, owned_center_of_trade, ruler_skill, ruler_modifier, owns, unknown } type = kind::all;
+		owned_development, owned_center_of_trade, ruler_skill, ruler_modifier, owns, owned_terrain, unknown } type = kind::all;
 	std::string value, key; // fact: key = value; capital: children tested against the capital's location
 	bool constant = false;
 	std::vector<preview_start_condition> children;
@@ -425,10 +425,11 @@ struct preview_start_context {
 	std::vector<std::pair<int, int>> const* owned_provinces = nullptr;
 	std::vector<std::string> const* ruler_modifiers = nullptr; // add_ruler_modifier names of the start-date ruler
 	std::vector<unsigned> const* owned_ids = nullptr;          // original ids of the owned provinces
+	std::vector<std::string> const* owned_terrains = nullptr;  // map/terrain.txt terrain of each owned province
 };
 inline bool preview_is_country_fact(std::string_view key) {
 	return key == "primary_culture" || key == "culture_group" || key == "religion" || key == "religion_group" ||
-		key == "technology_group" || key == "government" || key == "dominant_religion" || key == "is_part_of_hre";
+		key == "technology_group" || key == "government" || key == "dominant_religion" || key == "is_part_of_hre" || key == "unit_type";
 }
 inline bool preview_is_capital_fact(std::string_view key) {
 	return key == "continent" || key == "superregion" || key == "region" || key == "area";
@@ -469,6 +470,7 @@ inline preview_start_condition read_preview_start_condition(mercator::eu4::scrip
 					auto const& test = doc.nodes[part];
 					if(!test.block && test.key == "development") tests.push_back({kind::owned_development, test.value});
 					else if(!test.block && test.key == "province_has_center_of_trade_of_level") tests.push_back({kind::owned_center_of_trade, test.value});
+					else if(!test.block && test.key == "has_terrain") tests.push_back({kind::owned_terrain, test.value});
 					else readable = false;
 				}
 				if(readable && tests.size() == 1) condition.children.push_back(std::move(tests.front()));
@@ -571,6 +573,9 @@ inline std::optional<bool> preview_evaluate_start_condition(preview_start_condit
 	case kind::ruler_modifier:
 		if(!context.ruler_modifiers) return std::nullopt;
 		return std::ranges::find(*context.ruler_modifiers, condition.value) != context.ruler_modifiers->end();
+	case kind::owned_terrain:
+		if(!context.owned_terrains) return std::nullopt;
+		return std::ranges::find(*context.owned_terrains, condition.value) != context.owned_terrains->end();
 	case kind::owns:
 		if(!context.owned_ids) return std::nullopt;
 		return std::ranges::find(*context.owned_ids, unsigned(std::atoi(condition.value.c_str()))) != context.owned_ids->end();

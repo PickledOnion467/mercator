@@ -952,6 +952,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p)
 				if(catalog.owners[p] == i) owned_ids.push_back(catalog.province_profiles[p].original_id);
 			start.owned_ids = &owned_ids;
+			std::vector<std::string> owned_terrains;
+			for(const auto original : owned_ids)
+				if(original < geography.terrain.size() && geography.terrain[original] < geography.terrains.size())
+					owned_terrains.push_back(geography.terrains[geography.terrain[original]]);
+			start.owned_terrains = &owned_terrains;
 			if(history_read) start.ruler_modifiers = &start_ruler_modifiers;
 			start.capital_id = definition.capital;
 			if(!entry.ruler.empty()) start.ruler_skills = entry.ruler_skills;
@@ -961,7 +966,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				start.nomad = nomad;
 			}
 			start.facts = {{"primary_culture", definition.culture}, {"religion", definition.religion},
-				{"technology_group", definition.technology_group}, {"government", definition.government}};
+				{"technology_group", definition.technology_group}, {"government", definition.government}, // unit_type: the history's, else the technology group's name (the 1444 save: 1,003 of 1,003 countries)
+				{"unit_type", definition.unit_type.empty() ? definition.technology_group : definition.unit_type}};
 			// dominant_religion: the religion of the most development among owned provinces. is_part_of_hre: the capital
 			// is in the Empire (province history `hre = yes`).
 			{
@@ -1009,7 +1015,36 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						}
 					}
 				}
+				// Triggers that test has_estate on an estate still undecided (Cossacks test themselves): no estate is held
+				// before the start, so those references count as absent for one more pass.
+				{
+					std::vector<std::string> assumed = absent;
+					for(auto const& estate : estates)
+						if(std::ranges::find(present, estate.key) == present.end() && std::ranges::find(absent, estate.key) == absent.end())
+							assumed.push_back(estate.key);
+					start.estates_absent = &assumed;
+					std::vector<std::pair<std::string, bool>> decided;
+					for(auto const& estate : estates)
+						if(std::ranges::find(present, estate.key) == present.end() && std::ranges::find(absent, estate.key) == absent.end())
+							if(const auto has = preview_evaluate_start_condition(estate.trigger, start)) decided.emplace_back(estate.key, *has);
+					start.estates_absent = &absent;
+					for(auto const& [key, has] : decided) (has ? present : absent).push_back(key);
+				}
 				entry.estates_known = present.size() + absent.size() == estates.size();
+				// MERCATOR_WHY=<TAG>:<estate> writes how that estate's trigger evaluates, node by node, to MERCATOR_UNDECIDED_LOG.why.
+				if(const auto* why_spec = std::getenv("MERCATOR_WHY"), *log = std::getenv("MERCATOR_UNDECIDED_LOG"); why_spec && log &&
+						std::string_view(why_spec).starts_with(definition.tag + ":")) {
+					static std::ofstream why(std::string(log) + ".why", std::ios::binary);
+					const auto path = [&](auto&& self, preview_start_condition const& c, int depth) -> void {
+						for(auto const& child : c.children) {
+							const auto v = preview_evaluate_start_condition(child, start);
+							why << std::string(size_t(depth), ' ') << int(child.type) << ' ' << child.key << '=' << child.value << " -> " << (v ? (*v ? "T" : "F") : "?") << '\n';
+							if(depth < 10) self(self, child, depth + 1);
+						}
+					};
+					const auto wanted = std::string_view(why_spec).substr(definition.tag.size() + 1);
+					for(auto const& estate : estates) if(estate.key == wanted) path(path, estate.trigger, 0);
+				}
 				if(const auto* log = std::getenv("MERCATOR_UNDECIDED_LOG"); log && !entry.estates_known) {
 					static std::ofstream undecided_estates(std::string(log) + ".estates", std::ios::binary);
 					const auto leaf = [&](auto&& self, preview_start_condition const& c) -> std::string {
