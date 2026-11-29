@@ -91,6 +91,13 @@ inline float preview_step_days(preview_catalog const& catalog, uint16_t from, ui
 // integer part. Against seven live-game tooltips in February 1445 (France's army): Paris 25, Reims 23, Chartres 23,
 // Troyes 22, Nemours 20, Caux 27 exactly; Blois 17 against 15 (EU4 draws each winter's severity per province, and a
 // normal winter there would give 15). EU4 rolls winter severity each year; Mercator uses the climate file's zone.
+// Whether two countries are allied at the start date (history/diplomacy alliances, the diplomacy view's Allies row).
+inline bool preview_allied(preview_catalog const& catalog, unsigned a, unsigned b) {
+	if(!a || !b || a == b || a >= catalog.management.size()) return false;
+	for(auto const& row : catalog.management[a].diplomacy)
+		if(row.sprite == "GFX_diplomacy_alliances") return std::ranges::find(row.countries, b) != row.countries.end();
+	return false;
+}
 inline double preview_supply_limit(preview_catalog const& catalog, uint16_t province, unsigned owner) {
 	if(province >= catalog.province_profiles.size()) return 0;
 	auto const& profile = catalog.province_profiles[province];
@@ -105,8 +112,9 @@ inline double preview_supply_limit(preview_catalog const& catalog, uint16_t prov
 		province < catalog.owners.size() ? catalog.owners[province] : 0u;
 	const bool owns = province < catalog.owners.size() && catalog.owners[province] == owner && holder == owner;
 	const bool core = std::ranges::find(profile.core_countries, owner) != profile.core_countries.end();
+	// EU4 gives the owner +25% and otherwise the first of access, core, allied (SUPPLY_ALLIED) or controlled +10%.
 	if(owns) modifier += .25;
-	else if(core || holder == owner) modifier += .1;
+	else if(core || holder == owner || preview_allied(catalog, owner, holder)) modifier += .1;
 	return (6.0 + profile.terrain_supply) * std::max(0.0, 1.0 + modifier);
 }
 // The supply limit's terms as EU4's tooltip lists them, with its localisation labels (SUPPLY_LIMIT, TERRAIN_COLON,
@@ -146,6 +154,7 @@ inline std::wstring preview_supply_breakdown(preview_catalog const& catalog, uin
 	if(owns) text += L"Owner: " + percent(.25) + L"\n";
 	else if(core) text += L"Core: " + percent(.1) + L"\n";
 	else if(holder == owner) text += L"Controlled: " + percent(.1) + L"\n";
+	else if(preview_allied(catalog, owner, holder)) text += L"Allied: " + percent(.1) + L"\n";
 	text += L"Maximum unit weight that the province can supply without causing attrition. Actual attrition depends on various other factors as well.";
 	return text;
 }
