@@ -796,7 +796,7 @@ struct preview {
 				if(home) frontend.recruit_message = L"Your home node collects without a merchant.";
 				else if(found == placed.end()) {
 					if(double(placed.size()) + 1 > nation.merchants) frontend.recruit_message = L"No merchant is free.";
-					else placed.push_back({node, false, 0});
+					else placed.push_back({node, false, 0, preview_merchant_days(data.catalog, player, node)});
 				} else if(!found->steer) {
 					if(out.empty()) placed.erase(found);
 					else { found->steer = true; found->direction = 0; }
@@ -883,6 +883,14 @@ struct preview {
 				data.catalog.winter_season = month == 12 || month <= 2;
 			}
 			preview_advance_military_day(data.catalog, military_dice, map_size_texels());
+			// Merchants on their way arrive when their days run out; trade then counts them.
+			{
+				bool arrived = false;
+				for(auto& c : data.catalog.countries)
+					for(auto& m : c.merchants_placed)
+						if(m.days_left && --m.days_left == 0) arrived = true;
+				if(arrived) preview_refresh_trade(data.catalog);
+			}
 			for(const auto [province, controller] : preview_advance_sieges(data.catalog, military_dice))
 				set_province_ownership(province, data.catalog.owners[province], controller);
 			if(state.current_date.to_ymd(state.start_date).day == 1) {
@@ -3220,6 +3228,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					const auto channel = unsigned(std::ranges::find(catalog.trade_node_names, std::wstring(L"bordeaux")) - catalog.trade_node_names.begin());
 					study_report << "trade_before=" << catalog.country_trade_income[player_id];
 					view.activate_ui({preview_ui_action::merchant, channel});
+					if(!player_nation.merchants_placed.empty()) {
+						study_report << " travel_days=" << player_nation.merchants_placed.back().days_left << " on_the_way=" << catalog.country_trade_income[player_id];
+						player_nation.merchants_placed.back().days_left = 0; // arrived
+						preview_refresh_trade(data.catalog);
+					}
 					study_report << " collecting=" << catalog.country_trade_income[player_id];
 					view.activate_ui({preview_ui_action::merchant, channel});
 					study_report << " steering=" << catalog.country_trade_income[player_id] << " merchants=" << player_nation.merchants_placed.size() << "\n";

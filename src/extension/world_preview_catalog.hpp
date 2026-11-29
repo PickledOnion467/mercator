@@ -68,7 +68,7 @@ struct preview_country {
 	// influence condition could be decided (otherwise the influence is a lower bound and the shares are approximate).
 	std::vector<std::string> estate_keys; // common/estates keys of `estates`, same order
 	// Merchants the player has placed: the node, and whether it collects there or steers trade to outgoing link `direction`.
-	struct merchant { uint16_t node = 0; bool steer = false; uint16_t direction = 0; };
+	struct merchant { uint16_t node = 0; bool steer = false; uint16_t direction = 0; uint16_t days_left = 0; }; // days_left: still travelling
 	std::vector<merchant> merchants_placed;
 	std::vector<double> estate_influence, estate_land;
 	bool estate_influence_known = false;

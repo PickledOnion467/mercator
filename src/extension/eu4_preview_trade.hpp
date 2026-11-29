@@ -90,7 +90,7 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 	std::vector<std::unordered_map<unsigned, uint16_t>> steering(nodes);
 	for(size_t c = 1; c < countries; ++c)
 		for(auto const& m : catalog.countries[c].merchants_placed) {
-			if(!m.node || m.node >= nodes || m.node == home[c]) continue;
+			if(!m.node || m.node >= nodes || m.node == home[c] || m.days_left) continue;
 			power[m.node][unsigned(c)] += 2.0;
 			if(m.steer) steering[m.node][unsigned(c)] = m.direction;
 			else collecting[m.node][unsigned(c)] = true;
@@ -152,6 +152,27 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 	}
 	result.power = std::move(power);
 	return result;
+}
+// Days a merchant takes from the capital to a node (eu4.exe FUN_14025c560): the great-circle distance in map pixels between
+// the capital and the node's location / MERCHANT_SPEED (20), x (1 + envoy travel time), at least 1 and at most 100.
+inline uint16_t preview_merchant_days(preview_catalog const& catalog, unsigned country, uint16_t node) {
+	if(country >= catalog.countries.size() || node >= catalog.trade_node_location.size()) return 1;
+	const auto capital = catalog.countries[country].capital;
+	uint16_t target = 0;
+	for(size_t p = 1; p < catalog.province_profiles.size(); ++p)
+		if(catalog.province_profiles[p].original_id == catalog.trade_node_location[node]) { target = uint16_t(p); break; }
+	if(!capital || !target || capital >= catalog.army_positions.size() || target >= catalog.army_positions.size()) return 1;
+	const auto where = [&](uint16_t p) {
+		const auto at = catalog.army_positions[p];
+		return glm::vec2(glm::radians(72.f - at.y * 132.f), glm::radians(at.x * 360.f - 180.f));
+	};
+	const auto a = where(capital), b = where(target);
+	const double h = std::pow(std::sin((b.x - a.x) / 2.0), 2.0) + std::cos(a.x) * std::cos(b.x) * std::pow(std::sin((b.y - a.y) / 2.0), 2.0);
+	const double pixels = 2.0 * std::asin(std::sqrt(std::clamp(h, 0.0, 1.0))) * 5632.0 / (2.0 * 3.14159265358979323846);
+	double modifier = 0;
+	if(const auto found = catalog.countries[country].start_modifiers.find("envoy_travel_time"); found != catalog.countries[country].start_modifiers.end())
+		modifier = found->second;
+	return uint16_t(std::clamp(pixels / 20.0 * (1.0 + modifier), 1.0, 100.0));
 }
 // Stores this month's trade in the catalog (income per country, node values, power per node).
 inline void preview_refresh_trade(preview_catalog& catalog) {

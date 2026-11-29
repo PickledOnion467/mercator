@@ -1504,6 +1504,7 @@ class preview_world_interface {
 					if(trade_nodes[row].first == home_node) return L"Home: collecting";
 					for(auto const& m : catalog.countries[country].merchants_placed)
 						if(m.node == node) {
+							if(m.days_left) return L"Merchant: travelling, " + std::to_wstring(m.days_left) + L" days";
 							if(!m.steer) return L"Merchant: collecting";
 							const auto& out = node < catalog.trade_outgoing.size() ? catalog.trade_outgoing[node] : std::vector<uint16_t>{};
 							return L"Merchant: steering to " + (m.direction < out.size() && out[m.direction] < catalog.trade_node_names.size() ?
