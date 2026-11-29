@@ -2991,6 +2991,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				study_report << "monarch_power=" << c.military.power[0] << "," << c.military.power[1] << "," << c.military.power[2] <<
 					" ruler_skills=" << c.ruler_skills[0] << "," << c.ruler_skills[1] << "," << c.ruler_skills[2] << "\n";
 				study_report << "supply_tooltip=" << simple_fs::native_to_utf8(preview_supply_breakdown(catalog, compact, owner)) << "\n";
+
 			}
 			// MERCATOR_COUNTRY_DUMP=1: every country's start-date values, next to the output as <name>-countries.tsv, for
 			// comparing with a save.
@@ -3132,6 +3133,19 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					for(int day = 0; day < 60; ++day) preview_advance_military_day(data.catalog, view.military_dice, view.map_size_texels());
 					study_report << "recruited=" << (catalog.armies[size_t(own_army)].units.size() - units_before) << " queue=" << catalog.recruitments.size() << std::endl;
 					view.frontend.selected_army = own_army;
+				}
+				// Declare War from the diplomacy view (MERCATOR_DECLARE_STUDY=1): refused on the first day, accepted after 31.
+				if(GetEnvironmentVariableW(L"MERCATOR_DECLARE_STUDY", nullptr, 0) > 1 && view.frontend.playing_country()) {
+					const auto castile = unsigned(std::ranges::find(catalog.countries, std::string("CAS"), &preview_country::tag) - catalog.countries.begin());
+					view.frontend.open_diplomacy(castile);
+					const auto wars_before = catalog.wars.size();
+					view.activate_ui({preview_ui_action::declare_war, 0});
+					study_report << "declare_day0=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
+					view.state.current_date = sys::date(uint16_t(view.state.current_date.value + 30));
+					view.activate_ui({preview_ui_action::declare_war, 0});
+					study_report << "declare_day31=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << " wars=" << (catalog.wars.size() - wars_before) << "\n";
+					view.activate_ui({preview_ui_action::declare_war, 0});
+					study_report << "declare_again=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
 				}
 				// A war with England (France when the owner is England), then march on the nearest of its armies.
 				const auto tag = catalog.countries[owner].tag;
