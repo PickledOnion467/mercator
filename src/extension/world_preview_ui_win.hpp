@@ -1998,7 +1998,7 @@ class preview_world_interface {
 		std::wstring army_infantry, army_cavalry, army_artillery;
 		std::wstring army_infantry_men, army_cavalry_men, army_artillery_men, army_total, army_leader, army_location, army_morale_share;
 		std::wstring army_attrition, army_supply, army_can_assault;
-		std::wstring army_suppression, army_selection = std::to_wstring(std::max(1u, selected_count)) + L" Armies";
+		std::wstring army_suppression, army_selection = std::to_wstring(std::max(1u, selected_count)) + (selected_army >= 0 && size_t(selected_army) < catalog.armies.size() && catalog.armies[size_t(selected_army)].navy ? L" Fleets" : L" Armies");
 		const std::wstring army_morale_texture = L"gfx/interface/unitpanel_progressbar_w10_h39_green_v.dds";
 		const preview_army* army_shown = selected_army >= 0 && size_t(selected_army) < catalog.armies.size() &&
 			!catalog.armies[size_t(selected_army)].units.empty() ? &catalog.armies[size_t(selected_army)] : nullptr;

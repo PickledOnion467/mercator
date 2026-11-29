@@ -11105,6 +11105,81 @@ guiTypes = {
 				format = "right"
 				mercator_binding = "army_artillery_men"
 			}
+			# Fleets: unitpanel_main.gui's naval slots (nu_unit_type_1-4), at the same (x + 23, y + 261) as the land slots.
+			iconType = {
+				name = "army_navy_slots_bg"
+				position = { x = 37 y = 335 }
+				spriteType = "GFX_unitpanel_nu_top_bg"
+				mercator_when = "army_navy"
+			}
+			iconType = {
+				name = "army_navy_type_1"
+				position = { x = 43 y = 336 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 4
+				mercator_when = "army_navy"
+				mercator_tooltip = "Heavy ships: {fleet_heavy}"
+			}
+			instantTextBoxType = {
+				name = "army_navy_type_1_count"
+				position = { x = 47 y = 381 }
+				size = { x = 60 y = 20 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "fleet_heavy"
+				mercator_when = "army_navy"
+			}
+			iconType = {
+				name = "army_navy_type_2"
+				position = { x = 127 y = 333 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 5
+				mercator_when = "army_navy"
+				mercator_tooltip = "Light ships: {fleet_light}"
+			}
+			instantTextBoxType = {
+				name = "army_navy_type_2_count"
+				position = { x = 131 y = 381 }
+				size = { x = 60 y = 20 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "fleet_light"
+				mercator_when = "army_navy"
+			}
+			iconType = {
+				name = "army_navy_type_3"
+				position = { x = 213 y = 331 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 6
+				mercator_when = "army_navy"
+				mercator_tooltip = "Galleys: {fleet_galley}"
+			}
+			instantTextBoxType = {
+				name = "army_navy_type_3_count"
+				position = { x = 215 y = 381 }
+				size = { x = 60 y = 20 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "fleet_galley"
+				mercator_when = "army_navy"
+			}
+			iconType = {
+				name = "army_navy_type_4"
+				position = { x = 295 y = 331 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 7
+				mercator_when = "army_navy"
+				mercator_tooltip = "Transports: {fleet_transport}"
+			}
+			instantTextBoxType = {
+				name = "army_navy_type_4_count"
+				position = { x = 299 y = 381 }
+				size = { x = 60 y = 20 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "fleet_transport"
+				mercator_when = "army_navy"
+			}
 			guiButtonType = {
 				name = "army_next"
 				mercator_when = "!lower_window_shown"
