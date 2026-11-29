@@ -112,7 +112,17 @@ These stay dimmed. Unit panel buttons the exe shows only in some states (for exa
 
 ## Windows and map elements the game drives that Mercator lacks
 
-- **Siege window (`siege.gui`, 63 driven widgets):** garrison, fort level, breaches, the siege roll and its modifiers (artillery, leader, blockade, progress), chance per phase, regiments needed, and the assault and barrage buttons. Mercator has all of that data now (sieges, breaches, blockades, assaults) but only shows a status line on the troop card.
+- **Siege window (`siege.gui`): built 2026-11-28.** EU4's layout and art, shown while the selected army besieges:
+  - the town picture, with breach and assault art;
+  - defender and attacker shields, garrison, fort level and regiments needed;
+  - the status icon;
+  - the modifier row: progress, leader siege pips, artillery, blockade, fort, breach and last roll;
+  - the chance to take the fort at the next roll;
+  - the besiegers' units, morale and attrition, and the assault button.
+
+  Still "-": fort defence and garrison morale (not simulated). The regiment list in the troop panel hides while it is open, so both stay readable.
+
+  The original note on this window: garrison, fort level, breaches, the siege roll and its modifiers (artillery, leader, blockade, progress), chance per phase, regiments needed, and the assault and barrage buttons. Mercator has all of that data now (sieges, breaches, blockades, assaults) but only shows a status line on the troop card.
 - **Combat window (`combat.gui`, 78):** both sides' armies, morale and maximum morale, discipline, tactics, combat width, terrain, dice, leaders and the battle modifiers. Mercator's battles have no window; the troop card only says "Fighting at …".
 - **Map icon states (`mapicons.gui`):**
   - siege progress with breach and garrison icons;

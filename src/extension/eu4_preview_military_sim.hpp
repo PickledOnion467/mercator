@@ -486,6 +486,7 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 		bool taken = !level;
 		if(level) {
 			const int roll = std::uniform_int_distribution<int>(1, 14)(dice);
+			s.last_roll = roll;
 			if(roll == 1) {
 				for(auto& army : catalog.armies)
 					if(army.location == province && army.owner == s.besieger && !army.navy)
@@ -495,7 +496,11 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 			// Siege attrition (SIEGE_ATTRITION) is part of the besiegers' monthly attrition (preview_advance_military_month).
 			// A fully blockaded coastal fort: +1 (from the live game's siege tooltip; not in the installed files).
 			const int blockade = preview_blockade(catalog, province) >= 1.0 ? 1 : 0;
-			taken = roll + s.bonus + s.breaches + blockade - level >= rules.siege_win || s.garrison < rules.garrison_surrender;
+			// The besieging general's siege pips add to the roll.
+			int leader = 0;
+			for(auto const& a : catalog.armies)
+				if(a.location == province && a.owner == s.besieger && !a.navy) leader = std::max(leader, a.general_pips[3]);
+			taken = roll + s.bonus + s.breaches + blockade + leader - level >= rules.siege_win || s.garrison < rules.garrison_surrender;
 		}
 		if(taken) changed.emplace_back(province, s.besieger);
 	}

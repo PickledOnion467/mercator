@@ -8465,6 +8465,381 @@ guiTypes = {
 				}
 			}
 		}
+		# The siege window, on EU4's own (interface/siege.gui "siege": LOWER_LEFT at (-10, -568), positions unchanged). Shown
+		# while the selected army besieges a province. Values come from Mercator's siege (docs/MILITARY_SYSTEM_PLAN.md):
+		# the chance is the share of d14 rolls (2-14) that reach SIEGE_WIN with the bonuses; the status icon stands for
+		# the accumulated status bonus (Mercator does not record which shortage it was).
+		containerWindowType = {
+			name = "siege_window"
+			position = { x = -10 y = -568 }
+			size = { x = 498 y = 495 }
+			orientation = "LOWER_LEFT"
+			mercator_style = "floating"
+			mercator_when = "siege_shown"
+			iconType = {
+				name = "siege_window_bg"
+				position = { x = -6 y = -18 }
+				spriteType = "GFX_siege_defender_bg"
+			}
+			iconType = {
+				name = "siege_window_attacker_bg"
+				position = { x = -6 y = -18 }
+				spriteType = "GFX_siege_attacker_bg"
+			}
+			guiButtonType = {
+				name = "siege_window_close"
+				position = { x = 462 y = -10 }
+				quadTextureSprite = "GFX_closebutton2"
+				mercator_action = "army_close"
+				mercator_tooltip = "Close: deselects the army."
+			}
+			instantTextBoxType = {
+				name = "siege_window_name"
+				position = { x = 135 y = 0 }
+				size = { x = 240 y = 26 }
+				font = "vic_22"
+				format = "center"
+				mercator_binding = "siege_name"
+			}
+			iconType = {
+				name = "siege_window_town"
+				position = { x = 47 y = 52 }
+				spriteType = "gfx_siege_town"
+				mercator_frame_binding = "siege_town_frame"
+				mercator_when = "siege_walls"
+			}
+			iconType = {
+				name = "siege_window_town_no_walls"
+				position = { x = 47 y = 52 }
+				spriteType = "gfx_siege_town_no_walls"
+				frame = 1
+				mercator_when = "siege_no_walls"
+			}
+			iconType = {
+				name = "siege_window_assault_art"
+				position = { x = 47 y = 52 }
+				spriteType = "GFX_assault"
+				mercator_when = "siege_assaulting"
+				mercator_tooltip = "The fort is being assaulted."
+			}
+			iconType = {
+				name = "siege_window_breach_art"
+				position = { x = 50 y = 52 }
+				spriteType = "GFX_breach"
+				mercator_when = "siege_breached"
+				mercator_tooltip = "The walls are breached."
+			}
+			iconType = {
+				name = "siege_window_frame"
+				position = { x = 40 y = 44 }
+				spriteType = "GFX_siege_image_frame"
+			}
+			iconType = {
+				name = "siege_window_regiments_icon"
+				position = { x = 320 y = 220 }
+				spriteType = "GFX_regiments_needed_icon"
+				mercator_tooltip = "Regiments needed to besiege: 3 x the garrison in thousands (SIEGE_FORCE_NEEDED_MULTIPLIER)."
+			}
+			instantTextBoxType = {
+				name = "siege_window_regiments"
+				position = { x = 358 y = 225 }
+				size = { x = 50 y = 26 }
+				font = "vic_22"
+				format = "right"
+				mercator_binding = "siege_regiments_needed"
+			}
+			iconType = {
+				name = "siege_window_status"
+				position = { x = 280 y = 219 }
+				spriteType = "GFX_siege_status_strip"
+				mercator_frame_binding = "siege_status_frame"
+				mercator_tooltip = "Siege status: +{siege_progress} to every roll."
+			}
+			iconType = {
+				name = "siege_window_defender_shield"
+				position = { x = 5 y = 185 }
+				size = { x = 70 y = 80 }
+				mercator_country_binding = "siege_defender_tag"
+				mercator_style = "shield"
+			}
+			iconType = {
+				name = "siege_window_attacker_shield"
+				position = { x = 5 y = 415 }
+				size = { x = 70 y = 80 }
+				mercator_country_binding = "siege_attacker_tag"
+				mercator_style = "shield"
+			}
+			instantTextBoxType = {
+				name = "siege_window_defender_title"
+				position = { x = 92 y = 192 }
+				size = { x = 100 y = 26 }
+				font = "vic_22"
+				format = "left"
+				text = "Defender"
+			}
+			iconType = {
+				name = "siege_window_garrison_icon"
+				position = { x = 86 y = 250 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 1
+				mercator_tooltip = "Garrison: 1,000 men per fort level (GARRISON_SIZE)."
+			}
+			instantTextBoxType = {
+				name = "siege_window_garrison"
+				position = { x = 135 y = 267 }
+				size = { x = 60 y = 26 }
+				font = "vic_22"
+				format = "right"
+				mercator_binding = "siege_garrison"
+			}
+			iconType = {
+				name = "siege_window_fort_icon"
+				position = { x = 217 y = 263 }
+				spriteType = "GFX_fort_icon"
+				mercator_tooltip = "Fort level."
+			}
+			instantTextBoxType = {
+				name = "siege_window_fort_level"
+				position = { x = 275 y = 267 }
+				size = { x = 32 y = 26 }
+				font = "vic_22"
+				format = "left"
+				mercator_binding = "siege_fort_level"
+			}
+			iconType = {
+				name = "siege_window_fort_def_icon"
+				position = { x = 320 y = 262 }
+				spriteType = "GFX_fort_defense_icon"
+				mercator_tooltip = "Fort defence: not traced yet."
+			}
+			instantTextBoxType = {
+				name = "siege_window_fort_def"
+				position = { x = 377 y = 267 }
+				size = { x = 32 y = 26 }
+				font = "vic_22"
+				format = "right"
+				text = "-"
+				mercator_color = "150 140 120"
+			}
+			iconType = {
+				name = "siege_window_defender_morale_frame"
+				position = { x = 86 y = 221 }
+				spriteType = "GFX_combat_morale_frame"
+				mercator_tooltip = "Garrison morale: not simulated."
+			}
+			iconType = {
+				name = "siege_window_mod_progress"
+				position = { x = 68 y = 331 }
+				spriteType = "GFX_siege_modifiers_strip"
+				frame = 1
+				mercator_tooltip = "Siege status bonus."
+			}
+			instantTextBoxType = {
+				name = "siege_window_mod_progress_value"
+				position = { x = 68 y = 362 }
+				size = { x = 32 y = 26 }
+				font = "vic_22"
+				format = "center"
+				mercator_binding = "siege_progress"
+			}
+			iconType = {
+				name = "siege_window_mod_leader"
+				position = { x = 115 y = 331 }
+				spriteType = "GFX_siege_modifiers_strip"
+				frame = 2
+				mercator_tooltip = "The besieging general's siege pips."
+			}
+			instantTextBoxType = {
+				name = "siege_window_mod_leader_value"
+				position = { x = 115 y = 362 }
+				size = { x = 32 y = 26 }
+				font = "vic_22"
+				format = "center"
+				mercator_binding = "siege_leader"
+			}
+			iconType = {
+				name = "siege_window_mod_artillery"
+				position = { x = 150 y = 331 }
+				spriteType = "GFX_siege_modifiers_strip"
+				frame = 3
+				mercator_tooltip = "Artillery: not simulated yet."
+			}
+			instantTextBoxType = {
+				name = "siege_window_mod_artillery_value"
+				position = { x = 150 y = 362 }
+				size = { x = 32 y = 26 }
+				font = "vic_22"
+				format = "center"
+				mercator_binding = "siege_artillery"
+			}
+			iconType = {
+				name = "siege_window_mod_blockade"
+				position = { x = 186 y = 331 }
+				spriteType = "GFX_siege_modifiers_strip"
+				frame = 5
+				mercator_tooltip = "Blockade: +1 when the port is fully blockaded."
+			}
+			instantTextBoxType = {
+				name = "siege_window_mod_blockade_value"
+				position = { x = 186 y = 362 }
+				size = { x = 32 y = 26 }
+				font = "vic_22"
+				format = "center"
+				mercator_binding = "siege_blockade"
+			}
+			iconType = {
+				name = "siege_window_mod_fort"
+				position = { x = 221 y = 331 }
+				spriteType = "GFX_siege_modifiers_strip"
+				frame = 6
+				mercator_tooltip = "Fort level, taken from the roll."
+			}
+			instantTextBoxType = {
+				name = "siege_window_mod_fort_value"
+				position = { x = 221 y = 362 }
+				size = { x = 32 y = 26 }
+				font = "vic_22"
+				format = "center"
+				mercator_binding = "siege_fort"
+			}
+			iconType = {
+				name = "siege_window_mod_breach"
+				position = { x = 268 y = 331 }
+				spriteType = "GFX_siege_modifiers_strip"
+				frame = 4
+				mercator_tooltip = "Breaches (MAX_BREACH 3)."
+			}
+			instantTextBoxType = {
+				name = "siege_window_mod_breach_value"
+				position = { x = 268 y = 362 }
+				size = { x = 32 y = 26 }
+				font = "vic_22"
+				format = "center"
+				mercator_binding = "siege_breach"
+			}
+			iconType = {
+				name = "siege_window_mod_roll"
+				position = { x = 313 y = 331 }
+				spriteType = "GFX_siege_modifiers_strip"
+				frame = 7
+				mercator_tooltip = "The last roll (d14)."
+			}
+			instantTextBoxType = {
+				name = "siege_window_mod_roll_value"
+				position = { x = 313 y = 362 }
+				size = { x = 32 y = 26 }
+				font = "vic_22"
+				format = "center"
+				mercator_binding = "siege_roll"
+			}
+			instantTextBoxType = {
+				name = "siege_window_day"
+				position = { x = 60 y = 392 }
+				size = { x = 250 y = 26 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "siege_day"
+			}
+			iconType = {
+				name = "siege_window_chance_icon"
+				position = { x = 373 y = 344 }
+				spriteType = "GFX_siege_chance_icon"
+				mercator_tooltip = "Chance to take the fort at the next roll: rolls of 2-14 (1 is disease) whose total with the bonuses reaches SIEGE_WIN (20)."
+			}
+			instantTextBoxType = {
+				name = "siege_window_chance"
+				position = { x = 412 y = 345 }
+				size = { x = 64 y = 26 }
+				font = "vic_29"
+				format = "right"
+				mercator_binding = "siege_chance"
+			}
+			instantTextBoxType = {
+				name = "siege_window_attacker_title"
+				position = { x = 92 y = 421 }
+				size = { x = 100 y = 26 }
+				font = "vic_22"
+				format = "left"
+				text = "Attacker"
+			}
+			iconType = {
+				name = "siege_window_attacker_morale"
+				position = { x = 94 y = 455 }
+				size = { x = 136 y = 18 }
+				mercator_sprite_binding = "army_morale_bar_texture"
+				mercator_progress = "siege_attacker_morale"
+				mercator_tooltip = "The besiegers' morale."
+			}
+			iconType = {
+				name = "siege_window_attacker_morale_frame"
+				position = { x = 86 y = 450 }
+				spriteType = "GFX_combat_morale_frame"
+			}
+			iconType = {
+				name = "siege_window_unit_1"
+				position = { x = 86 y = 480 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 1
+			}
+			instantTextBoxType = {
+				name = "siege_window_unit_1_value"
+				position = { x = 132 y = 494 }
+				size = { x = 70 y = 26 }
+				font = "vic_22"
+				format = "center"
+				mercator_binding = "siege_infantry"
+			}
+			iconType = {
+				name = "siege_window_unit_2"
+				position = { x = 205 y = 480 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 2
+			}
+			instantTextBoxType = {
+				name = "siege_window_unit_2_value"
+				position = { x = 240 y = 494 }
+				size = { x = 70 y = 26 }
+				font = "vic_22"
+				format = "center"
+				mercator_binding = "siege_cavalry"
+			}
+			iconType = {
+				name = "siege_window_unit_3"
+				position = { x = 312 y = 480 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 3
+			}
+			instantTextBoxType = {
+				name = "siege_window_unit_3_value"
+				position = { x = 345 y = 494 }
+				size = { x = 70 y = 26 }
+				font = "vic_22"
+				format = "center"
+				mercator_binding = "siege_artillery_men"
+			}
+			iconType = {
+				name = "siege_window_attrition_icon"
+				position = { x = 225 y = 535 }
+				spriteType = "GFX_siege_attrition_icon"
+				mercator_tooltip = "The besiegers' monthly attrition, including SIEGE_ATTRITION."
+			}
+			instantTextBoxType = {
+				name = "siege_window_attrition"
+				position = { x = 236 y = 536 }
+				size = { x = 64 y = 26 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "siege_attrition"
+			}
+			guiButtonType = {
+				name = "siege_window_assault"
+				position = { x = 318 y = 446 }
+				quadTextureSprite = "GFX_button_assault"
+				mercator_when = "siege_breached"
+				mercator_action = "assault"
+				mercator_tooltip = "Assault the breached fort (click again to stop)."
+			}
+		}
 		# The troop panel, on EU4's own unit panel: the army card (interface/unitpanel_card.gui "unitpanel", whose (x, y)
 		# sits at (x + 20, y + 191) here) above the regiment window (unitpanel_main.gui "single_unitpanel", at (x + 23,
 		# y + 261)). Both origins were measured against the live game's panel for the Armée royale at 3440x1440; every
@@ -8704,17 +9079,20 @@ guiTypes = {
 			}
 			iconType = {
 				name = "army_regiment_bg"
+				mercator_when = "!siege_shown"
 				position = { x = 11 y = 318 }
 				spriteType = "GFX_regiment_bg_ap1"
 			}
 			iconType = {
 				name = "army_type_infantry"
+				mercator_when = "!siege_shown"
 				position = { x = 43 y = 347 }
 				spriteType = "GFX_unit_types_strip"
 				frame = 1
 			}
 			instantTextBoxType = {
 				name = "army_type_infantry_count"
+				mercator_when = "!siege_shown"
 				position = { x = 44 y = 365 }
 				size = { x = 100 y = 20 }
 				font = "vic_18"
@@ -8723,6 +9101,7 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "army_type_infantry_men"
+				mercator_when = "!siege_shown"
 				position = { x = 44 y = 384 }
 				size = { x = 100 y = 20 }
 				font = "vic_18"
@@ -8731,12 +9110,14 @@ guiTypes = {
 			}
 			iconType = {
 				name = "army_type_cavalry"
+				mercator_when = "!siege_shown"
 				position = { x = 155 y = 349 }
 				spriteType = "GFX_unit_types_strip"
 				frame = 2
 			}
 			instantTextBoxType = {
 				name = "army_type_cavalry_count"
+				mercator_when = "!siege_shown"
 				position = { x = 156 y = 365 }
 				size = { x = 100 y = 20 }
 				font = "vic_18"
@@ -8745,6 +9126,7 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "army_type_cavalry_men"
+				mercator_when = "!siege_shown"
 				position = { x = 156 y = 384 }
 				size = { x = 100 y = 20 }
 				font = "vic_18"
@@ -8753,12 +9135,14 @@ guiTypes = {
 			}
 			iconType = {
 				name = "army_type_artillery"
+				mercator_when = "!siege_shown"
 				position = { x = 267 y = 345 }
 				spriteType = "GFX_unit_types_strip"
 				frame = 3
 			}
 			instantTextBoxType = {
 				name = "army_type_artillery_count"
+				mercator_when = "!siege_shown"
 				position = { x = 287 y = 365 }
 				size = { x = 80 y = 20 }
 				font = "vic_18"
@@ -8767,6 +9151,7 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "army_type_artillery_men"
+				mercator_when = "!siege_shown"
 				position = { x = 287 y = 383 }
 				size = { x = 80 y = 20 }
 				font = "vic_18"
@@ -8775,6 +9160,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "army_next"
+				mercator_when = "!siege_shown"
 				position = { x = 376 y = 346 }
 				quadTextureSprite = "GFX_button_next"
 				mercator_enabled_when = "simulation_available"
@@ -8782,6 +9168,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "army_prev"
+				mercator_when = "!siege_shown"
 				position = { x = 376 y = 370 }
 				quadTextureSprite = "GFX_button_prev"
 				mercator_enabled_when = "simulation_available"
@@ -8789,6 +9176,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "army_button_allow_attach"
+				mercator_when = "!siege_shown"
 				position = { x = 401 y = 330 }
 				quadTextureSprite = "GFX_unitpanel_button_allow_attach"
 				mercator_enabled_when = "simulation_available"
@@ -8796,6 +9184,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "army_button_show_siege"
+				mercator_when = "!siege_shown"
 				position = { x = 444 y = 330 }
 				quadTextureSprite = "GFX_button_show_siege_l"
 				mercator_enabled_when = "simulation_available"
@@ -8803,6 +9192,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "army_button_attach"
+				mercator_when = "!siege_shown"
 				position = { x = 401 y = 374 }
 				quadTextureSprite = "GFX_unitpanel_button_attach"
 				mercator_enabled_when = "simulation_available"
@@ -8810,6 +9200,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "army_button_reorganize"
+				mercator_when = "!siege_shown"
 				position = { x = 444 y = 374 }
 				quadTextureSprite = "GFX_reorganize_units_button"
 				mercator_enabled_when = "simulation_available"
@@ -8817,6 +9208,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "army_button_consolidate"
+				mercator_when = "!siege_shown"
 				position = { x = 444 y = 418 }
 				quadTextureSprite = "GFX_unitpanel_button_consolidate"
 				mercator_enabled_when = "simulation_available"
@@ -8824,6 +9216,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "army_button_force_march"
+				mercator_when = "!siege_shown"
 				position = { x = 401 y = 498 }
 				quadTextureSprite = "GFX_unitpanel_button_force_march"
 				mercator_enabled_when = "simulation_available"
@@ -8831,6 +9224,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "army_button_attack_natives"
+				mercator_when = "!siege_shown"
 				position = { x = 444 y = 498 }
 				quadTextureSprite = "GFX_unitpanel_button_attack_natives"
 				mercator_enabled_when = "simulation_available"
@@ -8838,6 +9232,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "army_button_scorch"
+				mercator_when = "!siege_shown"
 				position = { x = 401 y = 542 }
 				quadTextureSprite = "GFX_unitpanel_button_scorch_land"
 				mercator_enabled_when = "simulation_available"
@@ -8845,6 +9240,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "army_button_burn_colony"
+				mercator_when = "!siege_shown"
 				position = { x = 444 y = 542 }
 				quadTextureSprite = "GFX_unitpanel_button_burn_colony"
 				mercator_enabled_when = "simulation_available"
@@ -8852,6 +9248,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "army_button_hunt_rebels"
+				mercator_when = "!siege_shown"
 				position = { x = 401 y = 586 }
 				quadTextureSprite = "GFX_unitpanel_button_hunt_rebels"
 				mercator_enabled_when = "simulation_available"
@@ -8859,6 +9256,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "army_button_seize_colony"
+				mercator_when = "!siege_shown"
 				position = { x = 444 y = 586 }
 				quadTextureSprite = "GFX_unitpanel_button_seize_colony"
 				mercator_enabled_when = "simulation_available"
@@ -8866,12 +9264,14 @@ guiTypes = {
 			}
 			iconType = {
 				name = "army_suppression_icon"
+				mercator_when = "!siege_shown"
 				position = { x = 405 y = 466 }
 				spriteType = "GFX_unit_unrest_suppression_icon"
 				mercator_tooltip = "Rebel suppression: each regiment lowers unrest in its province by 0.25, up to 5."
 			}
 			instantTextBoxType = {
 				name = "army_suppression"
+				mercator_when = "!siege_shown"
 				position = { x = 433 y = 473 }
 				size = { x = 52 y = 20 }
 				font = "vic_18"
@@ -8915,6 +9315,7 @@ guiTypes = {
 			}
 			listBoxType = {
 				name = "army_regiments"
+				mercator_when = "!siege_shown"
 				position = { x = 40 y = 410 }
 				size = { x = 330 y = 300 }
 				mercator_repeat = "regiments"

@@ -2019,6 +2019,72 @@ class preview_world_interface {
 		values.emplace_back("army_suppression", army_suppression);
 		values.emplace_back("army_attrition", army_attrition);
 		values.emplace_back("army_can_assault", army_can_assault);
+		// The siege window (EU4 siege.gui) for the selected army's siege.
+		std::vector<std::pair<std::string, std::wstring>> siege_values;
+		if(army_shown && !army_shown->navy) {
+			auto const& army = *army_shown;
+			const auto found = std::ranges::find_if(catalog.sieges, [&](auto const& s) { return s.province == army.location && s.besieger == army.owner; });
+			if(found != catalog.sieges.end()) {
+				auto const& s = *found;
+				const auto p = s.province;
+				const int level = p < catalog.fort_levels.size() ? catalog.fort_levels[p] : 0;
+				const unsigned defender = p < catalog.controllers.size() && catalog.controllers[p] ? catalog.controllers[p] : catalog.owners[p];
+				int leader = 0;
+				std::array<double, 3> men{};
+				double morale = 0, max_morale = catalog.countries[army.owner].military.land_morale;
+				size_t count = 0;
+				for(auto const& a : catalog.armies) {
+					if(a.location != p || a.owner != s.besieger || a.navy) continue;
+					leader = std::max(leader, a.general_pips[3]);
+					for(auto const& unit : a.units) {
+						auto const& kind = catalog.unit_types[unit.type].kind;
+						men[kind == "cavalry" ? 1 : kind == "artillery" ? 2 : 0] += unit.strength * 1000.0;
+						morale += unit.morale;
+						++count;
+					}
+				}
+				const int blockade = preview_blockade(catalog, p) >= 1.0 ? 1 : 0;
+				// The chance the next phase takes the fort: a d14 roll of 2-14 (1 is disease) with the bonuses reaching
+				// SIEGE_WIN (20); an unfortified province falls after one phase.
+				int winning = 0;
+				for(int roll = 2; roll <= 14; ++roll) winning += roll + s.bonus + s.breaches + blockade + leader - level >= 20;
+				const double chance = level ? winning / 14.0 : 1.0;
+				const auto place = p < catalog.names.size() ? catalog.names[p] : std::wstring{};
+				const auto pct = [](double v) { return std::to_wstring(int(std::lround(v * 100.0))) + L"%"; };
+				const auto sign = [](int v) { return (v > 0 ? L"+" : L"") + std::to_wstring(v); };
+				siege_values = {
+					{"army_morale_bar_texture", L"gfx/interface/default_progressbar_w256_h32_green.dds"},
+					{"siege_shown", L"yes"},
+					{"siege_name", L"Siege of " + place},
+					{"siege_walls", level ? L"yes" : L""},
+					{"siege_no_walls", level ? L"" : L"yes"},
+					{"siege_town_frame", std::to_wstring(std::clamp(level, 1, 4))},
+					{"siege_breached", s.breaches ? L"yes" : L""},
+					{"siege_assaulting", s.assaulting ? L"yes" : L""},
+					{"siege_defender_tag", simple_fs::utf8_to_native(catalog.countries[defender].tag)},
+					{"siege_attacker_tag", simple_fs::utf8_to_native(catalog.countries[army.owner].tag)},
+					{"siege_garrison", grouped(std::llround(s.garrison))},
+					{"siege_fort_level", std::to_wstring(level)},
+					{"siege_regiments_needed", std::to_wstring(int(std::ceil(3.0 * s.garrison / 1000.0)))},
+					{"siege_status_frame", std::to_wstring(s.bonus >= 3 ? 2 : s.bonus == 2 ? 3 : s.bonus == 1 ? 6 : 1)},
+					{"siege_progress", sign(s.bonus)},
+					{"siege_leader", sign(leader)},
+					{"siege_artillery", L"0"},
+					{"siege_blockade", sign(blockade)},
+					{"siege_fort", sign(-level)},
+					{"siege_breach", sign(s.breaches)},
+					{"siege_roll", s.last_roll ? std::to_wstring(s.last_roll) : std::wstring(L"-")},
+					{"siege_chance", pct(chance)},
+					{"siege_day", L"Day " + std::to_wstring(s.days) + L" of 30 · phase " + std::to_wstring(s.phases + 1)},
+					{"siege_infantry", grouped(std::llround(men[0]))},
+					{"siege_cavalry", grouped(std::llround(men[1]))},
+					{"siege_artillery_men", grouped(std::llround(men[2]))},
+					{"siege_attacker_morale", max_morale > 0 && count ? std::to_wstring(std::clamp(morale / count / max_morale, 0.0, 1.0)) : L"0"},
+					{"siege_attrition", [&] { std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(1) << army.attrition << L"%"; return o.str(); }()},
+				};
+			}
+		}
+		for(auto const& [key, value] : siege_values) values.emplace_back(key, value);
 		values.emplace_back("army_supply", army_supply);
 		values.emplace_back("army_selection", army_selection);
 		values.emplace_back("army_leader", army_leader);
