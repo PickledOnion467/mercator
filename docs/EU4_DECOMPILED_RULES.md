@@ -228,6 +228,21 @@ Every province of one owner is then scaled by the same factor: 0.1, or (4 − 3 
   - Mercator's declared wars have no casus belli yet, and EU4 builds the no-casus-belli war goal internally (none is listed in `common/cb_types`).
   - Declared wars tick through their superiority goal. The diplomacy page's war score includes ticking.
 
+## Peace (first step)
+
+**At war, the diplomacy view's Declare War row becomes Offer Peace.**
+- **Below 100% war score:** the enemy must accept, which is the AI's decision, and the AI is not simulated. So Mercator only shows the war score and says so.
+- **At 100%:** the demands are enforced (`preview_enforce_peace`, `eu4_preview_war.hpp`). Your side takes the enemy leader's provinces it occupies, dearest first, while their war score shares fit in 100%. Everything else either side holds goes back to its owner, and the war ends.
+- **Province cost:** its war score share. A war goal's `peace_cost_factor` applies only to the peace options its block lists. The fallback goal's attacker has no `po_demand_provinces` and its defender lists it at 1, so Mercator's demands cost 1.0 × share.
+- **Declare study:** holding all of Castile, the player takes its 33 provinces.
+
+**Not modelled yet:**
+- the peace window itself (`interface/peaceview.gui`) and other peace options (gold, subjugation, release …);
+- aggressive expansion, prestige and the diplomatic power cost;
+- truces;
+- EU4's rules on full annexation;
+- refreshing the countries' economy after provinces change hands.
+
 ## Still to trace
 
 - Military access and alliances, for the supply bonus.

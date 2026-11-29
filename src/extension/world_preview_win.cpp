@@ -828,9 +828,36 @@ struct preview {
 				const bool early = state.current_date.value < sys::date({1444, 11, 11}, state.start_date).value + 30; // DAYS_TO_DECLARE_WAR
 				const bool subject = std::ranges::any_of(c.countries[player].subjects, [&](auto const& s) { return s.first == target_country; }) ||
 					std::ranges::any_of(c.countries[target_country].subjects, [&](auto const& s) { return s.first == player; });
-				if(early) frontend.recruit_message = L"No war may be declared in the first 30 days.";
+				// At war: the button is EU4's peace offer. At 100% war score the demands are enforced; below that the
+				// enemy must accept, which is the AI's decision (not simulated).
+				if(preview_at_war(c, player, target_country)) {
+					size_t index = c.wars.size();
+					bool attacking = false;
+					for(size_t w = 0; w < c.wars.size(); ++w) {
+						auto const& war = c.wars[w];
+						const bool a_side = std::ranges::find(war.attackers, unsigned(player)) != war.attackers.end() &&
+							std::ranges::find(war.defenders, unsigned(target_country)) != war.defenders.end();
+						const bool d_side = std::ranges::find(war.defenders, unsigned(player)) != war.defenders.end() &&
+							std::ranges::find(war.attackers, unsigned(target_country)) != war.attackers.end();
+						if(a_side || d_side) { index = w; attacking = a_side; break; }
+					}
+					if(index < c.wars.size()) {
+						const double score = preview_war_score(c, c.wars[index], attacking);
+						if(score < 100.0) {
+							std::wostringstream text;
+							text.imbue(std::locale::classic());
+							text << L"War score " << std::fixed << std::setprecision(0) << score << L"%: a peace offer needs the enemy to accept, "
+								L"which the AI decides (not simulated). At 100% the demands are enforced.";
+							frontend.recruit_message = text.str();
+						} else {
+							const auto changed = preview_enforce_peace(c, index, attacking);
+							for(const auto p : changed) set_province_ownership(p, c.owners[p], c.controllers[p]);
+							frontend.recruit_message = L"Peace enforced on " + c.countries[target_country].name + L".";
+						}
+					}
+				}
+				else if(early) frontend.recruit_message = L"No war may be declared in the first 30 days.";
 				else if(preview_allied(c, player, target_country) || subject) frontend.recruit_message = L"You cannot declare war on an ally or a subject.";
-				else if(preview_at_war(c, player, target_country)) frontend.recruit_message = L"Already at war.";
 				else {
 					// No casus belli yet: EU4's fallback_wargoal (common/wargoal_types), a superiority goal.
 					c.wars.push_back({{player}, {target_country}, c.countries[player].name + L" against " + c.countries[target_country].name});
@@ -3224,6 +3251,23 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					study_report << "declare_day31=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << " wars=" << (catalog.wars.size() - wars_before) << "\n";
 					view.activate_ui({preview_ui_action::declare_war, 0});
 					study_report << "declare_again=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
+					// Peace: the player's side holds all of Castile, so war score reaches 100 and the demands are enforced.
+					{
+						const auto player_id = view.frontend.playing_country();
+						size_t castile_before = 0, player_before = 0, castile_after = 0, player_after = 0;
+						for(size_t p = 1; p < data.catalog.owners.size(); ++p) {
+							castile_before += data.catalog.owners[p] == castile;
+							player_before += data.catalog.owners[p] == player_id;
+							if(data.catalog.owners[p] == castile) data.catalog.controllers[p] = player_id;
+						}
+						view.activate_ui({preview_ui_action::declare_war, 0});
+						for(size_t p = 1; p < data.catalog.owners.size(); ++p) {
+							castile_after += data.catalog.owners[p] == castile;
+							player_after += data.catalog.owners[p] == player_id;
+						}
+						study_report << "peace=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << " castile_provinces=" << castile_before << "->" <<
+							castile_after << " player_provinces=" << player_before << "->" << player_after << " wars_left=" << (catalog.wars.size() - wars_before) << "\n";
+					}
 					auto& player_nation = data.catalog.countries[view.frontend.playing_country()];
 					view.activate_ui({preview_ui_action::boost_stability, 0});
 					study_report << "boost_short=" << player_nation.stability << " adm=" << player_nation.military.power[0] << "\n";

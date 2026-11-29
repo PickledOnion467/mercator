@@ -83,5 +83,47 @@ inline double preview_occupation_war_score(preview_catalog const& catalog, unsig
 			held += preview_province_war_cost(catalog, uint16_t(p));
 	return 100.0 * held / total;
 }
+// A war's score from one side, in percent (-100 to 100): the war leaders' occupation (the enemy leader's land held by
+// this side, less this side's leader's land held by the enemy), plus battles and the war goal's ticking score, from
+// that side.
+inline double preview_war_score(preview_catalog const& catalog, preview_catalog::war const& war, bool attacking) {
+	auto const& ours = attacking ? war.attackers : war.defenders;
+	auto const& theirs = attacking ? war.defenders : war.attackers;
+	if(ours.empty() || theirs.empty()) return 0;
+	const double score = preview_occupation_war_score(catalog, theirs.front(), ours) - preview_occupation_war_score(catalog, ours.front(), theirs) +
+		(attacking ? 1.0 : -1.0) * (war.battle_score + war.attacker_ticking - war.defender_ticking);
+	return std::clamp(score, -100.0, 100.0);
+}
+// Enforced peace at 100% war score: this side takes the enemy war leader's provinces it occupies, the dearest first,
+// while their cost fits in 100% (a province costs its war score share, eu4.exe FUN_140a192c0; the war goals' peace cost
+// factors apply only to the peace options they list, and Mercator's goals list provinces at 1.0 or not at all); then
+// the war ends. Returns the provinces whose owner or controller changed. Peace below 100% needs the AI to accept, which is not
+// simulated. Aggressive expansion, prestige, the diplomatic power cost and the truce are not modelled.
+inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, size_t war_index, bool attacking) {
+	std::vector<uint16_t> taken;
+	if(war_index >= catalog.wars.size()) return taken;
+	auto const& war = catalog.wars[war_index];
+	if(preview_war_score(catalog, war, attacking) < 100.0) return taken;
+	auto const& ours = attacking ? war.attackers : war.defenders;
+	auto const& theirs = attacking ? war.defenders : war.attackers;
+	const unsigned winner = ours.front(), loser = theirs.front();
+	std::vector<std::pair<double, uint16_t>> held;
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p)
+		if(catalog.owners[p] == loser && std::ranges::find(ours, catalog.controllers[p]) != ours.end())
+			held.emplace_back(preview_province_war_score(catalog, uint16_t(p)), uint16_t(p));
+	std::ranges::sort(held, std::greater<>{});
+	double spent = 0;
+	for(auto const& [cost, p] : held)
+		if(spent + cost <= 100.0) { spent += cost; taken.push_back(p); }
+	for(const auto p : taken) { catalog.owners[p] = winner; catalog.controllers[p] = winner; }
+	// Everything else the two sides hold of each other goes back to its owner.
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p) {
+		const bool ours_held = std::ranges::find(ours, catalog.owners[p]) != ours.end() && std::ranges::find(theirs, catalog.controllers[p]) != theirs.end();
+		const bool theirs_held = std::ranges::find(theirs, catalog.owners[p]) != theirs.end() && std::ranges::find(ours, catalog.controllers[p]) != ours.end();
+		if(ours_held || theirs_held) { catalog.controllers[p] = catalog.owners[p]; taken.push_back(uint16_t(p)); }
+	}
+	catalog.wars.erase(catalog.wars.begin() + std::ptrdiff_t(war_index));
+	return taken;
+}
 }
 }

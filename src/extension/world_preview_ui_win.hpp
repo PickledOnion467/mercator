@@ -1755,11 +1755,7 @@ class preview_world_interface {
 						const bool attacking = std::ranges::find(war.attackers, unsigned(subject)) != war.attackers.end();
 						const bool defending = std::ranges::find(war.defenders, unsigned(subject)) != war.defenders.end();
 						if(!attacking && !defending) continue;
-						auto const& ours = attacking ? war.attackers : war.defenders;
-						auto const& theirs = attacking ? war.defenders : war.attackers;
-						const double score = preview_occupation_war_score(catalog, theirs.front(), ours) -
-							preview_occupation_war_score(catalog, ours.front(), theirs) + (attacking ? war.battle_score : -war.battle_score) +
-							(attacking ? 1.0 : -1.0) * (war.attacker_ticking - war.defender_ticking);
+						const double score = preview_war_score(catalog, war, attacking);
 						std::wostringstream war_text;
 						war_text.imbue(std::locale::classic());
 						war_text << (attacking ? L"Attacker" : L"Defender") << L" · " << war.name << L" (war score, occupation, battles and war goal: " << std::fixed <<
@@ -1912,7 +1908,9 @@ class preview_world_interface {
 			"GFX_diplomacy_action_relation", "GFX_diplomacy_action_dynasty", "GFX_diplomacy_action_covert", "GFX_diplomacy_action_economy",
 			"GFX_diplomacy_action_access", "GFX_diplomacy_action_great_powers"};
 		diplomacy_action_rows.clear();
-		diplomacy_action_rows.push_back({-1, false, L"Declare War", "GFX_diplomacy_action_declarewar"});
+		// At war with the viewed country, EU4's Declare War button becomes the peace offer.
+		diplomacy_action_rows.push_back({-1, false, campaign_country && diplomacy_target && preview_at_war(catalog, campaign_country, diplomacy_target) ?
+			L"Offer Peace" : L"Declare War", "GFX_diplomacy_action_declarewar"});
 		for(unsigned c = 0; c < category_sprites.size(); ++c) {
 			diplomacy_action_rows.push_back({int(c), false, catalog.diplomatic_categories[c], std::string(category_sprites[c])});
 			if(!diplomacy_open_categories[c]) continue;
