@@ -754,12 +754,16 @@ struct preview {
 		case preview_ui_action::campaign:
 			if(country) {
 				clock.pause(true);
+				// The player's country is not the AI's: it loses ai_nation's extra diplomat.
+				if(country < data.catalog.countries.size()) data.catalog.countries[country].diplomats -= data.catalog.ai_nation_diplomats;
 				frontend.enter_campaign(country);
 				update_label();
 			}
 			break;
 		case preview_ui_action::back:
 			clock.pause(true);
+			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size())
+				data.catalog.countries[player].diplomats += data.catalog.ai_nation_diplomats;
 			frontend.exit_campaign();
 			update_label();
 			break;

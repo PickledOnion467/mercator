@@ -357,6 +357,7 @@ struct preview_catalog {
 	std::vector<std::vector<uint16_t>> trade_outgoing;
 	std::vector<std::wstring> trade_node_names;
 	std::vector<uint16_t> trade_node_location; // per node: its location province, original id (common/tradenodes)
+	double ai_nation_diplomats = 0; // static_modifiers ai_nation: the AI's extra diplomat (removed from the player's country)
 	std::vector<double> country_trade_income; // per country, ducats a month (eu4_preview_trade.hpp), refreshed monthly
 	std::vector<double> trade_node_value;      // per node: local + incoming, ducats a month
 	std::vector<std::unordered_map<unsigned, double>> trade_node_power; // per node: country -> trade power

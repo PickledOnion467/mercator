@@ -49,6 +49,9 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 		const auto found = rules.static_modifiers.find(name);
 		return found == rules.static_modifiers.end() ? 0.0 : found->second.value(key);
 	};
+	// Every country starts as the AI's: ai_nation gives it an extra diplomat (the player's country gives it back on entry).
+	catalog.ai_nation_diplomats = static_value("ai_nation", "diplomats");
+	for(size_t id = 1; id < catalog.countries.size(); ++id) catalog.countries[id].diplomats += catalog.ai_nation_diplomats;
 	const double development_land_limit = static_value("development", "land_forcelimit");
 	const double development_naval_limit = static_value("development", "naval_forcelimit");
 	const double vassal_land_limit = static_value("vassal_subject", "land_forcelimit");
