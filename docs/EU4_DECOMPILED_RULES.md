@@ -178,6 +178,19 @@ Inland seas are the `inland_sea` terrain of `map/terrain.txt`: its `terrain_over
 
 **Check against the 1444 save** (`MERCATOR_COUNTRY_DUMP`):
 - **Fleets:** every country's fleet size and mix follow the save wherever the force limit agrees. England (6 heavy, 9 light, 18 transports), Denmark and the Ottomans are exact.
+- **Subjects (2026-11-29).**
+  - **The missing blocks:** `history/diplomacy` records vassals and marches as `vassal = { }` (403) and `march = { }` (8) blocks, which Mercator did not read, so no vassal or march existed. They are read now.
+  - **The quotes:** `subject_type` values lose their quotes, so the sprites, the titles and the vassal count for `vassal_subject` match.
+  - **Type modifiers:** each subject type's `modifier_subject` static modifiers (with `copy_from` and `clear`; blocks with a trigger left out) go into the subject's country modifiers, replacing the earlier blanket `subject_nation` naval −6. Vassals, marches, unions and daimyo get `subject_nation`, appanages get `appanage_subject` and `subject_tax_modifier`, and tributaries get only conditional ones.
+  - **Against the save:**
+
+    | Exact matches | Before | After |
+    |---|---|---|
+    | Land upkeep | 456 | 553 |
+    | Infantry | 473 | 569 |
+    | Cavalry | 549 | 626 |
+    | Fleet sizes | 589 | 626 |
+    | Prestige | 4 | 12 |
 - **Province force limit terms (2026-11-29):** force limits now add each owned province's own terms. These are the trade good's `province` block (grain: land +0.5; naval supplies: naval +0.5, counted in every owned province, not only ports) and buildings / province modifiers (`land_forcelimit`, `naval_forcelimit`).
   - **Against the save:** land upkeep exact for 447 countries (416 before), infantry 464 (450), cavalry 542 (533), fleet sizes 577 (566), naval upkeep 46 (36).
   - **Sweden** now matches exactly.

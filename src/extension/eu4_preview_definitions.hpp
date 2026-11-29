@@ -727,15 +727,16 @@ inline void read_preview_subject_relations(mercator::eu4::script::Document const
 	if(doc.nodes.empty()) return;
 	for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
 		auto const& block = doc.nodes[top];
-		if(!block.block || (block.key != "dependency" && block.key != "union")) continue;
-		preview_subject_relation relation{{}, {}, block.key == "union" ? "personal_union" : "vassal"};
+		// history/diplomacy: `vassal`, `march`, `union` (personal union) and `dependency` (with subject_type) blocks.
+		if(!block.block || (block.key != "dependency" && block.key != "union" && block.key != "vassal" && block.key != "march")) continue;
+		preview_subject_relation relation{{}, {}, block.key == "union" ? "personal_union" : block.key == "march" ? "march" : "vassal"};
 		uint32_t start = 0, end = 0;
 		for(auto child = block.first_child; child; child = doc.nodes[child].next_sibling) {
 			auto const& node = doc.nodes[child];
 			if(node.block) continue;
 			if(node.key == "first") relation.overlord = node.value;
 			else if(node.key == "second") relation.subject = node.value;
-			else if(node.key == "subject_type") relation.type = node.value;
+			else if(node.key == "subject_type") { relation.type = node.value; std::erase(relation.type, '"'); }
 			else if(node.key == "start_date") start = preview_history_date(node.value);
 			else if(node.key == "end_date") end = preview_history_date(node.value);
 		}

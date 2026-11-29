@@ -195,6 +195,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	std::vector<preview_mission_series> mission_series;
 	std::vector<preview_subject_relation> subject_relations;
 	std::unordered_map<std::string, std::string> subject_type_sprites; // common/subject_types: type -> sprite
+	// common/subject_types: each type's unconditional modifier_subject static modifiers (copy_from and `clear` applied;
+	// blocks with a trigger are left out).
+	std::unordered_map<std::string, std::vector<std::string>> subject_type_modifiers;
 	std::unordered_map<std::string, std::string> culture_groups;
 	std::unordered_map<std::string, preview_government_reform> government_reforms;
 	std::unordered_map<std::string, std::string> basic_reforms; // government -> its basic reform
@@ -329,10 +332,27 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
 			if(document.nodes.empty()) continue;
 			for(auto top = document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
-				if(!document.nodes[top].block) continue;
+				if(!document.nodes[top].block || !document.nodes[top].first_child) continue;
 				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling)
 					if(!document.nodes[field].block && document.nodes[field].key == "sprite")
 						subject_type_sprites.insert_or_assign(document.nodes[top].key, document.nodes[field].value);
+				std::vector<std::string> modifiers;
+				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
+					auto const& f = document.nodes[field];
+					if(!f.block && f.key == "copy_from") {
+						if(const auto base = subject_type_modifiers.find(f.value); base != subject_type_modifiers.end()) modifiers = base->second;
+					} else if(!f.block && f.key == "modifier_subject" && f.value == "clear") modifiers.clear();
+					else if(f.block && f.key == "modifier_subject") {
+						bool conditional = false;
+						std::string name;
+						for(auto part = f.first_child; part; part = document.nodes[part].next_sibling) {
+							if(document.nodes[part].key == "trigger") conditional = true;
+							else if(!document.nodes[part].block && document.nodes[part].key == "modifier") name = document.nodes[part].value;
+						}
+						if(!conditional && !name.empty()) modifiers.push_back(name);
+					}
+				}
+				subject_type_modifiers.insert_or_assign(document.nodes[top].key, std::move(modifiers));
 			}
 		}
 		for(auto const& entry : files.list("history/diplomacy", ".txt")) {
@@ -1264,6 +1284,16 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				const auto overlord = by_tag.find(relation.overlord), subject = by_tag.find(relation.subject);
 				if(overlord != by_tag.end() && (relation.type == "vassal" || relation.type == "march")) ++vassals[overlord->second];
 				if(subject != by_tag.end()) subjects[subject->second] = true;
+			}
+			// Each subject's type adds its modifier_subject static modifiers (vassal, march, personal union, daimyo:
+			// subject_nation; appanage: appanage_subject and subject_tax_modifier; tributaries: conditional ones only).
+			for(auto const& relation : subject_relations) {
+				const auto subject = by_tag.find(relation.subject);
+				const auto type = subject_type_modifiers.find(relation.type);
+				if(subject == by_tag.end() || type == subject_type_modifiers.end()) continue;
+				for(auto const& name : type->second)
+					if(const auto found = province_rules.static_modifiers.find(name); found != province_rules.static_modifiers.end())
+						for(auto const& [key, value] : found->second.modifiers) catalog.countries[subject->second].start_modifiers[key] += value;
 			}
 			compute_preview_economy(catalog, {&province_rules}, vassals, subjects);
 			// Unit types, the countries' military values and their starting armies and fleets.

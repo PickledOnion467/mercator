@@ -125,7 +125,7 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 	// Its naval force limit does apply: with naval_forcelimit -6 the 1444 subjects' start fleets (0.9 x the limit) match
 	// the save, where 40 of them were 5 ships high without it. Its land -3 does not (start armies exact
 	// for 401 countries with it, 423 without).
-	const double subject_naval_limit = preview_static_value(rules, "subject_nation", "naval_forcelimit");
+	const double subject_naval_limit = 0.0; // subject types' modifier_subject now come in through start_modifiers (import)
 	for(size_t id = 1; id < catalog.countries.size(); ++id)
 		if(const auto found = rules.static_modifiers.find("all_nations"); found != rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) catalog.countries[id].start_modifiers[key] += value;
