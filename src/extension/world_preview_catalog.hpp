@@ -54,6 +54,7 @@ struct preview_country {
 	std::vector<std::string> subject_sprites; // per subject: its subject type's `sprite` (common/subject_types)
 	// Trade page: merchants and non-technology trade efficiency/range (base_values + national traditions).
 	double merchants = 0, trade_efficiency_bonus = 0, trade_range_bonus = 0;
+	double diplomats = 0, missionaries = 0, colonists = 0; // envoys: base_values + religion + national traditions
 	// Government page: starting reforms (name, effects, icon sprite) and cultures by acceptance, with the
 	// development and province count of the nation's provinces of each culture.
 	struct reform { std::wstring name, effect, icon; };

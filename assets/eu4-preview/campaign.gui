@@ -230,8 +230,7 @@ guiTypes = {
 				name = "merchants_icon"
 				position = { x = 739 y = 9 }
 				spriteType = "GFX_icon_merchant"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Merchants: not simulated: it needs the running economy, which Mercator does not model yet."
+				mercator_tooltip = "Merchants: {nation_merchants} (base 2, plus religion and national traditions). Sending them is not simulated yet."
 			}
 			instantTextBoxType = {
 				name = "merchants_value"
@@ -239,16 +238,14 @@ guiTypes = {
 				size = { x = 41 y = 18 }
 				font = "ToolTip_Font"
 				format = "center"
-				text = "-"
-				mercator_color = "150 140 120"
-				mercator_tooltip = "Merchants: not simulated: it needs the running economy, which Mercator does not model yet."
+				mercator_binding = "nation_merchants"
+				mercator_tooltip = "Merchants: {nation_merchants} (base 2, plus religion and national traditions). Sending them is not simulated yet."
 			}
 			iconType = {
 				name = "colonists_icon"
 				position = { x = 780 y = 9 }
 				spriteType = "GFX_icon_settler"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Colonists: not simulated: it needs the running economy, which Mercator does not model yet."
+				mercator_tooltip = "Colonists: {nation_colonists} (from religion and national traditions). Colonising is not simulated yet."
 			}
 			instantTextBoxType = {
 				name = "colonists_value"
@@ -256,16 +253,14 @@ guiTypes = {
 				size = { x = 41 y = 18 }
 				font = "vic_18"
 				format = "center"
-				text = "-"
-				mercator_color = "150 140 120"
-				mercator_tooltip = "Colonists: not simulated: it needs the running economy, which Mercator does not model yet."
+				mercator_binding = "nation_colonists"
+				mercator_tooltip = "Colonists: {nation_colonists} (from religion and national traditions). Colonising is not simulated yet."
 			}
 			iconType = {
 				name = "diplomats_icon"
 				position = { x = 821 y = 9 }
 				spriteType = "GFX_icon_diplomat"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Diplomats: not simulated: it needs the running economy, which Mercator does not model yet."
+				mercator_tooltip = "Diplomats: {nation_diplomats} (base 2, plus religion and national traditions; government reforms and the AI's own extra diplomat are not counted). Diplomacy is not simulated yet."
 			}
 			instantTextBoxType = {
 				name = "diplomats_value"
@@ -273,16 +268,14 @@ guiTypes = {
 				size = { x = 41 y = 18 }
 				font = "ToolTip_Font"
 				format = "center"
-				text = "-"
-				mercator_color = "150 140 120"
-				mercator_tooltip = "Diplomats: not simulated: it needs the running economy, which Mercator does not model yet."
+				mercator_binding = "nation_diplomats"
+				mercator_tooltip = "Diplomats: {nation_diplomats} (base 2, plus religion and national traditions; government reforms and the AI's own extra diplomat are not counted). Diplomacy is not simulated yet."
 			}
 			iconType = {
 				name = "missionaries_icon"
 				position = { x = 862 y = 9 }
 				spriteType = "GFX_icon_missionary"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Missionaries: not simulated: it needs the running economy, which Mercator does not model yet."
+				mercator_tooltip = "Missionaries: {nation_missionaries} (base 1, plus religion and national traditions). Conversion is not simulated yet."
 			}
 			instantTextBoxType = {
 				name = "missionaries_value"
@@ -290,9 +283,8 @@ guiTypes = {
 				size = { x = 41 y = 18 }
 				font = "ToolTip_Font"
 				format = "center"
-				text = "-"
-				mercator_color = "150 140 120"
-				mercator_tooltip = "Missionaries: not simulated: it needs the running economy, which Mercator does not model yet."
+				mercator_binding = "nation_missionaries"
+				mercator_tooltip = "Missionaries: {nation_missionaries} (base 1, plus religion and national traditions). Conversion is not simulated yet."
 			}
 			iconType = {
 				name = "age_frame"

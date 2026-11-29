@@ -2222,6 +2222,14 @@ class preview_world_interface {
 		values.emplace_back("nation_corruption", realm_texts[1]);
 		values.emplace_back("nation_prestige", realm_texts[2]);
 		values.emplace_back("nation_legitimacy", realm_texts[3]);
+		std::array<std::wstring, 4> envoy_texts{L"-", L"-", L"-", L"-"};
+		if(nation.religion_known)
+			envoy_texts = {std::to_wstring(std::lround(nation.merchants)), std::to_wstring(std::lround(nation.colonists)),
+				std::to_wstring(std::lround(nation.diplomats)), std::to_wstring(std::lround(nation.missionaries))};
+		values.emplace_back("nation_merchants", envoy_texts[0]);
+		values.emplace_back("nation_colonists", envoy_texts[1]);
+		values.emplace_back("nation_diplomats", envoy_texts[2]);
+		values.emplace_back("nation_missionaries", envoy_texts[3]);
 		std::array<std::wstring, 3> power_texts, power_gain_texts;
 		for(size_t k = 0; k < 3; ++k) {
 			power_texts[k] = nation.military.known ? std::to_wstring(std::lround(nation.military.power[k])) : std::wstring(L"-");
