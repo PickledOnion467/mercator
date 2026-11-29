@@ -32,6 +32,10 @@ inline double preview_province_local(preview_province_rules const& rules, previe
 	return total;
 }
 
+inline double preview_static_value(preview_province_rules const& rules, char const* name, char const* key) {
+	const auto found = rules.static_modifiers.find(name);
+	return found == rules.static_modifiers.end() ? 0.0 : found->second.value(key);
+}
 // Fills catalog.countries[*].economy from owned, controlled provinces at the start date. Autonomy at the start is 0
 // (Mercator does not yet model it); local autonomy lowers tax, production and manpower in EU4.
 inline void compute_preview_economy(preview_catalog& catalog, preview_economy_inputs const& inputs,
@@ -41,7 +45,10 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 	// Every country has the static `all_nations` (global_tax_income 12, land_forcelimit 6, naval_forcelimit 12); the 12 is
 	// the flat national tax the calibration found by fitting. `subject_nation` (-6, -3, -6) is not applied: with it the
 	// 1444 appanages' tax was 24-31% low against the vanilla 1445 save, and the subjects fit without it.
-	(void)is_subject;
+	// Its naval force limit does apply: with naval_forcelimit -6 the 1444 subjects' start fleets (0.9 x the limit) match
+	// the save, where 40 of them were 5 ships high without it. Its land -3 does not (start armies exact
+	// for 401 countries with it, 423 without).
+	const double subject_naval_limit = preview_static_value(rules, "subject_nation", "naval_forcelimit");
 	for(size_t id = 1; id < catalog.countries.size(); ++id)
 		if(const auto found = rules.static_modifiers.find("all_nations"); found != rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) catalog.countries[id].start_modifiers[key] += value;
@@ -101,6 +108,7 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 		auto& country = catalog.countries[id];
 		if(!country.owned) continue;
 		auto& e = country.economy;
+		const bool subject = id < is_subject.size() && is_subject[id];
 		const double tax_modifier = preview_country_modifier(country, "global_tax_modifier");
 		// Flat yearly tax income (all_nations' 12, subject_nation's -6, events) scaled by the tax modifier: vanilla 1445 save,
 		// 122 of 665 countries within 0.5% with 12, 10 with 12.5.
@@ -120,7 +128,8 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 		e.land_force_limit = (development_land_limit * land_dev[id] +
 			vassal_land_limit * (id < vassal_counts.size() ? vassal_counts[id] : 0) + preview_country_modifier(country, "land_forcelimit")) *
 			(1 + preview_country_modifier(country, "land_forcelimit_modifier"));
-		e.naval_force_limit = (development_naval_limit * coastal_dev[id] + preview_country_modifier(country, "naval_forcelimit")) *
+		e.naval_force_limit = (development_naval_limit * coastal_dev[id] + preview_country_modifier(country, "naval_forcelimit") +
+			(subject ? subject_naval_limit : 0.0)) *
 			(1 + preview_country_modifier(country, "naval_forcelimit_modifier"));
 		// The game keeps whole force limits, at least 1 (eu4.exe FUN_140347b60 and FUN_140347dd0 floor the modified sum).
 		e.land_force_limit = std::max(1.0, std::floor(e.land_force_limit));

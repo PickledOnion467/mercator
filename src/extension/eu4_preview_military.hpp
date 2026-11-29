@@ -163,19 +163,19 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 			const long transport_cap = std::min(30000L, long(std::floor(country.economy.land_force_limit * 1000.0)) / 2);
 			const long reserved = std::min(fleet_milli / 2, transport_cap);
 			long heavy_milli = (fleet_milli - reserved) * 400 / 1000, light_milli = (fleet_milli - reserved) - heavy_milli, galley_milli = 0;
-			if(galley >= 0 && ports && inland_ports * 4 >= ports * 3) {
+			if(ports && inland_ports * 4 >= ports * 3) {
 				galley_milli = heavy_milli + light_milli / 2;
 				light_milli /= 2;
 				heavy_milli = 0;
 				if(fleet_milli >= 50000) { heavy_milli = galley_milli / 2; galley_milli -= galley_milli / 2; }
 			}
 			if(fleet_milli < 20000 && owned.size() < 10) { light_milli += heavy_milli; heavy_milli = 0; }
-			if(heavy < 0) { light_milli += heavy_milli; heavy_milli = 0; }
-			if(light < 0) light_milli = 0;
+			// Each slot picks its type first and is raised only if the country has that type: natives without warships
+			// keep just their transports (1444 save: 2-3 transports each, as here).
 			for(long n = fleet_milli / 1000; n > 0; --n) {
-				if(galley_milli >= 1000) { ++galley_count; galley_milli -= 1000; }
-				else if(heavy_milli >= 1000) { ++heavy_count; heavy_milli -= 1000; }
-				else if(light_milli >= 1000) { ++light_count; light_milli -= 1000; }
+				if(galley_milli >= 1000) { galley_milli -= 1000; if(galley >= 0) ++galley_count; }
+				else if(heavy_milli >= 1000) { heavy_milli -= 1000; if(heavy >= 0) ++heavy_count; }
+				else if(light_milli >= 1000) { light_milli -= 1000; if(light >= 0) ++light_count; }
 				else ++transports;
 			}
 		}

@@ -170,12 +170,14 @@ The distance (`FUN_14088a390`) is great-circle, converted to map pixels (5632 to
 - **Galleys:** apply when `GALLEY_INLAND_SEA_COAST_RATIO` (0.75) of the ports lie on inland seas. The heavy share and half the light ships become galleys; from 50 ships, half the galleys turn back into heavy ships.
 - **Small navies:** a navy under 20 ships of a country with under 10 ports takes light ships in place of heavy ones.
 - **Raising order:** galleys first, then heavy, then light; transports fill the rest.
+- **Missing types:** each slot picks its type first and is raised only if the country has that unit. Natives without warships keep just their transports (2–3 each in the save).
+- **Subjects:** the `subject_nation` static modifier's `naval_forcelimit` −6 applies, so a subject's start fleet is 5 ships smaller. Its land −3 does not fit the start armies (401 exact with it, 416 without).
 
 Inland seas are the `inland_sea` terrain of `map/terrain.txt`: its `terrain_override` list, plus `inland_ocean` sea zones.
 
 **Check against the 1444 save** (`MERCATOR_COUNTRY_DUMP`):
 - **Fleets:** every country's fleet size and mix follow the save wherever the force limit agrees. England (6 heavy, 9 light, 18 transports), Denmark and the Ottomans are exact.
-- **Exact counts:** fleet sizes for 532 of 665 countries, army sizes for 301, and cavalry for 533.
+- **Exact counts:** fleet sizes for 566 of 665 countries (532 before the two rules above), army sizes for 301, and cavalry for 533.
 - **The rest:** these come from Mercator's force limits. Many are one or two regiments high, and France is two low (31 against at least 34). The force-limit inputs, development and autonomy among them, are not settled.
 
 ## War score (partly traced)
