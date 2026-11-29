@@ -50,6 +50,7 @@ struct preview_country {
 	// an event), corruption 0, legitimacy 100 for monarchies (republican tradition and devotion are not modelled), and
 	// prestige +5 for independent countries and -5 for subjects (598 of 665 countries; the rest moved by events).
 	bool monarchy = false;
+	bool trade_posts = false; // a reform with can_use_trade_post (merchant republics, plutocracies): start fleets keep light ships
 	double stability = 0, corruption = 0, legitimacy = 0, prestige = 0;
 	std::vector<std::string> subject_sprites; // per subject: its subject type's `sprite` (common/subject_types)
 	// Trade page: merchants and non-technology trade efficiency/range (base_values + national traditions).

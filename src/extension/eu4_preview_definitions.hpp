@@ -329,6 +329,8 @@ struct preview_government_reform {
 	std::string icon;
 	preview_modifier_list modifiers;
 	std::vector<std::string> attributes; // custom_attributes set to yes
+	// `conditional = { allow = { has_dlc = X } key = yes }`: (X, key), in effect where the DLC is installed.
+	std::vector<std::pair<std::string, std::string>> dlc_attributes;
 	bool nomad = false;
 };
 inline void read_preview_government_reforms(mercator::eu4::script::Document const& doc,
@@ -344,9 +346,19 @@ inline void read_preview_government_reforms(mercator::eu4::script::Document cons
 			if(!field.block && field.key == "icon") { reform.icon = field.value; has_icon = true; }
 			else if(!field.block && field.key == "nomad") reform.nomad = field.value == "yes";
 			else if(field.block && field.key == "modifiers") reform.modifiers = preview_modifiers_of(doc, child);
-			else if(field.block && field.key == "custom_attributes")
+			else if(field.block && field.key == "custom_attributes") {
 				for(auto attribute = field.first_child; attribute; attribute = doc.nodes[attribute].next_sibling)
 					if(!doc.nodes[attribute].block && doc.nodes[attribute].value == "yes") reform.attributes.push_back(doc.nodes[attribute].key);
+			} else if(field.block && field.key == "conditional") {
+				std::string dlc;
+				for(auto part = field.first_child; part; part = doc.nodes[part].next_sibling)
+					if(doc.nodes[part].block && doc.nodes[part].key == "allow")
+						for(auto test = doc.nodes[part].first_child; test; test = doc.nodes[test].next_sibling)
+							if(!doc.nodes[test].block && doc.nodes[test].key == "has_dlc") dlc = doc.nodes[test].value; // as installed_dlcs holds it
+				if(dlc.empty()) continue;
+				for(auto part = field.first_child; part; part = doc.nodes[part].next_sibling)
+					if(!doc.nodes[part].block && doc.nodes[part].value == "yes") reform.dlc_attributes.emplace_back(dlc, doc.nodes[part].key);
+			}
 		}
 		// Basic reforms (monarchy_mechanic, native_basic_reform ...) have no icon but carry modifiers every such country has.
 		(void)has_icon;

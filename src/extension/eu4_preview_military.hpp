@@ -164,8 +164,11 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 			const long reserved = std::min(fleet_milli / 2, transport_cap);
 			long heavy_milli = (fleet_milli - reserved) * 400 / 1000, light_milli = (fleet_milli - reserved) - heavy_milli, galley_milli = 0;
 			if(ports && inland_ports * 4 >= ports * 3) {
-				galley_milli = heavy_milli + light_milli / 2;
-				light_milli /= 2;
+				// eu4.exe FUN_14037efe0, a government attribute: in the 1444 save every galley navy keeps all its light ships
+				// exactly where a reform has can_use_trade_post (Venice, Genoa, Ragusa, the Hansa, the plutocracies), and
+				// gives half of them to galleys elsewhere.
+				galley_milli = heavy_milli;
+				if(!country.trade_posts) { galley_milli += light_milli / 2; light_milli /= 2; }
 				heavy_milli = 0;
 				if(fleet_milli >= 50000) { heavy_milli = galley_milli / 2; galley_milli -= galley_milli / 2; }
 			}

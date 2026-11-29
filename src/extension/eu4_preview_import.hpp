@@ -908,7 +908,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(const auto reform = government_reforms.find(key); reform != government_reforms.end()) {
 						start_attributes.insert(start_attributes.end(), reform->second.attributes.begin(), reform->second.attributes.end());
 						nomad = nomad || reform->second.nomad;
+						for(auto const& [dlc, attribute] : reform->second.dlc_attributes)
+							if(std::ranges::find(installed_dlcs, dlc) != installed_dlcs.end()) start_attributes.push_back(attribute);
 					}
+				entry.trade_posts = std::ranges::find(start_attributes, std::string("can_use_trade_post")) != start_attributes.end();
 				for(auto const& key : record.reforms) {
 					const auto reform = government_reforms.find(key);
 					entry.reforms.push_back({term(key), reform == government_reforms.end() ? std::wstring{} : effect_text(reform->second.modifiers),
