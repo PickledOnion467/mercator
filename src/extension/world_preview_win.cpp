@@ -2750,6 +2750,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		view.resize_client();
 		view.markers = eu4 && !verify;
 		if(view.controls.markers) SendMessageW(view.controls.markers, BM_SETCHECK, view.markers ? BST_CHECKED : BST_UNCHECKED, 0);
+		// EU4 always shows cities, forts, armies and their flags; the live window starts with them on (tests set their own).
+		view.sites = eu4 && !verify;
+		if(view.controls.sites) SendMessageW(view.controls.sites, BM_SETCHECK, view.sites ? BST_CHECKED : BST_UNCHECKED, 0);
 #ifdef MERCATOR_EU4_PREVIEW
 		std::filesystem::path height_path;
 		preview_terrain_classes terrain_classes;
