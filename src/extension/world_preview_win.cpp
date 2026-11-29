@@ -685,6 +685,7 @@ struct preview {
 		selected_army = selected_armies.empty() ? -1 : selected_armies.front();
 		frontend.selected_army = selected_army;
 		frontend.selected_count = unsigned(selected_armies.size());
+		if(selected_army >= 0) frontend.close_province();
 		frontend.invalidate();
 	}
 	// The selection box outline, drawn over the map (scissored clears: two pixels wide, EU4's pale gold).
@@ -725,6 +726,8 @@ struct preview {
 			selected_armies = {army};
 			frontend.selected_army = army;
 			frontend.selected_count = 1;
+			// As in EU4, selecting an army closes the province view; the troop panel takes its place.
+			frontend.close_province();
 			frontend.invalidate();
 			return;
 		}
@@ -2990,8 +2993,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					const int beside_x = point->x + int(std::lround(2.5f * ppt)), beside_y = point->y - int(std::lround(2.f * ppt));
 					view.select(beside_x, beside_y);
 					const bool province_click = view.selected_army < 0 && view.selected == compact;
+					const bool province_window_opened = view.frontend.province_open();
 					view.select(point->x, point->y + view.controls.scale(16));
-					const bool counter_click = view.selected_army == own_army;
+					const bool counter_click = view.selected_army == own_army && !view.frontend.province_open();
+					study_report << "province_window_opened=" << province_window_opened << " closed_by_army_select=" << !view.frontend.province_open() << std::endl;
 					view.box_start = POINT{point->x - view.controls.scale(120), point->y - view.controls.scale(160)};
 					view.box_end = POINT{point->x + view.controls.scale(120), point->y + view.controls.scale(60)};
 					view.boxing = true;
