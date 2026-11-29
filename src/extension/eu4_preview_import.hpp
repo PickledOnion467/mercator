@@ -186,6 +186,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	std::unordered_map<std::string, std::string> subject_type_sprites; // common/subject_types: type -> sprite
 	std::unordered_map<std::string, std::string> culture_groups;
 	std::unordered_map<std::string, preview_government_reform> government_reforms;
+	std::unordered_map<std::string, std::string> basic_reforms; // government -> its basic reform
+	std::unordered_map<unsigned, preview_modifier_list> rank_modifiers; // government rank -> its modifiers
 	std::vector<preview_estate> estates;
 	std::unordered_map<std::string, std::filesystem::path> country_history_paths; // tag -> history/countries file
 	std::vector<std::string> installed_dlcs; // `name` of every dlc/*/*.dlc (has_dlc)
@@ -231,12 +233,51 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			read_preview_religions(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), religions);
 		}
 		for(auto const& [key, religion] : religions) extra_terms.push_back(religion.group);
+		// Government ranks (common/government_ranks: `2 = { diplomats = 1 ... }`): the modifiers each rank gives.
+		for(auto const& entry : files.list("common/government_ranks", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto doc = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			if(doc.nodes.empty()) continue;
+			for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling)
+				if(doc.nodes[top].block) {
+					unsigned rank = 0;
+					std::from_chars(doc.nodes[top].key.data(), doc.nodes[top].key.data() + doc.nodes[top].key.size(), rank);
+					if(rank) rank_modifiers[rank] = preview_modifiers_of(doc, top);
+				}
+		}
 		for(auto const& entry : files.list("common/government_reforms", ".txt")) {
 			const auto path = files.resolve(entry);
 			read_preview_government_reforms(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)),
 				government_reforms);
 		}
 		for(auto const& [key, reform] : government_reforms) extra_terms.push_back(key);
+		// Each government's basic reform (common/governments: `basic_reform = ...`), which every country of that government
+		// has without its history listing it (native_basic_reform carries -30% land force limit, for example).
+		for(auto const& entry : files.list("common/governments", ".txt")) {
+			const auto text = read_pdx_asset(files.resolve(entry));
+			std::string current;
+			int depth = 0;
+			for(size_t i = 0; i < text.size(); ++i) {
+				const char c = text[i];
+				if(c == '#') { i = text.find(char(10), i); if(i == std::string::npos) break; continue; }
+				if(c == '{') {
+					if(depth == 0) {
+						const size_t e = text.rfind('=', i);
+						const size_t k1 = text.find_last_not_of(" \t\r\n", e - 1), k0 = text.find_last_of(" \t\r\n{}", k1);
+						current = text.substr(k0 + 1, k1 - k0);
+					}
+					++depth;
+				} else if(c == '}') --depth;
+				else if(depth == 1 && text.compare(i, 12, "basic_reform") == 0 && (i == 0 || std::isspace(static_cast<unsigned char>(text[i - 1])))) {
+					size_t q = text.find('=', i);
+					if(q == std::string::npos) break;
+					q = text.find_first_not_of(" \t", q + 1);
+					const size_t end = text.find_first_of(" \t\r\n#}", q);
+					if(!current.empty() && q != std::string::npos) basic_reforms[current] = text.substr(q, end - q);
+					i = end == std::string::npos ? text.size() : end - 1;
+				}
+			}
+		}
 		for(auto const& entry : files.list("common/estates", ".txt")) {
 			const auto path = files.resolve(entry);
 			read_preview_estates(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), estates);
@@ -816,6 +857,14 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				const auto record = historical_country_record(
 					mercator::eu4::script::parse(read_pdx_asset(history->second), mercator::eu4::display_path(history->second)), uint32_t(sdk.date));
 				start_reforms = record.reforms;
+				// A history without government_rank leaves the game's default: kingdom (2), except where the basic reform fixes
+				// the rank (native_basic_reform: fixed_rank = 1). In the 1444 save 195 such countries are rank 2.
+				if(read_pdx_asset(history->second).find("government_rank") == std::string::npos)
+					entry.rank = definition.government == "native" ? 1u : 2u;
+				if(const auto basic = basic_reforms.find(definition.government); basic != basic_reforms.end() &&
+						std::ranges::find(record.reforms, basic->second) == record.reforms.end())
+					if(const auto reform = government_reforms.find(basic->second); reform != government_reforms.end())
+						for(auto const& [name, value] : reform->second.modifiers) entry.start_modifiers[name] += value;
 				reforms_known = true;
 				for(auto const& key : record.reforms)
 					if(const auto reform = government_reforms.find(key); reform != government_reforms.end())
@@ -956,6 +1005,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					entry.ideas.push_back({term(idea), effect_text(modifiers), modifiers.empty() ? std::wstring{} :
 						simple_fs::utf8_to_native("gfx/interface/ideas_EU4/" + modifiers.front().first + ".dds")});
 			}
+			if(const auto ranked = rank_modifiers.find(entry.rank); ranked != rank_modifiers.end())
+				for(auto const& [key, value] : ranked->second) entry.start_modifiers[key] += value;
 			for(auto [field, key] : {std::pair{&entry.diplomats, "diplomats"}, std::pair{&entry.missionaries, "missionaries"},
 					std::pair{&entry.colonists, "colonists"}})
 				if(const auto found = entry.start_modifiers.find(key); found != entry.start_modifiers.end()) *field += found->second;

@@ -348,7 +348,9 @@ inline void read_preview_government_reforms(mercator::eu4::script::Document cons
 				for(auto attribute = field.first_child; attribute; attribute = doc.nodes[attribute].next_sibling)
 					if(!doc.nodes[attribute].block && doc.nodes[attribute].value == "yes") reform.attributes.push_back(doc.nodes[attribute].key);
 		}
-		if(has_icon) reforms.insert_or_assign(node.key, std::move(reform));
+		// Basic reforms (monarchy_mechanic, native_basic_reform ...) have no icon but carry modifiers every such country has.
+		(void)has_icon;
+		reforms.insert_or_assign(node.key, std::move(reform));
 	}
 }
 
