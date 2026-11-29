@@ -76,6 +76,15 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 		if(const auto found = country.start_modifiers.find("caravan_power"); found != country.start_modifiers.end()) caravan *= 1.0 + found->second;
 		power[node][unsigned(c)] += 5.0 + caravan;
 	}
+	// Light ships protecting trade (TP_SHIP_POWER): each ship's trade_power x its hull strength, in the node of its sea zone.
+	for(auto const& fleet : catalog.armies) {
+		if(!fleet.navy || !fleet.protect_trade || fleet.owner >= countries || fleet.location >= catalog.province_profiles.size()) continue;
+		const auto node = catalog.province_profiles[fleet.location].trade_node_index;
+		if(!node || node >= nodes) continue;
+		double ships = 0;
+		for(auto const& ship : fleet.units) ships += catalog.unit_types[ship.type].trade_power * ship.strength;
+		if(ships > 0) power[node][fleet.owner] += ships;
+	}
 	// Merchants: (country, node) -> collecting outside home, and steering power per node and link.
 	std::vector<std::unordered_map<unsigned, bool>> collecting(nodes);
 	std::vector<std::unordered_map<unsigned, uint16_t>> steering(nodes);

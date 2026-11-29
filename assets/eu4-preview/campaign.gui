@@ -10784,6 +10784,7 @@ guiTypes = {
 				scale = 0.6
 				frame = 1
 				mercator_tooltip = "Infantry: {army_infantry} regiments"
+				mercator_when = "!army_navy"
 			}
 			instantTextBoxType = {
 				name = "army_card_infantry_men"
@@ -10792,6 +10793,7 @@ guiTypes = {
 				font = "vic_18"
 				format = "left"
 				mercator_binding = "army_infantry_men"
+				mercator_when = "!army_navy"
 			}
 			iconType = {
 				name = "army_card_cavalry_icon"
@@ -10800,6 +10802,7 @@ guiTypes = {
 				scale = 0.6
 				frame = 2
 				mercator_tooltip = "Cavalry: {army_cavalry} regiments"
+				mercator_when = "!army_navy"
 			}
 			instantTextBoxType = {
 				name = "army_card_cavalry_men"
@@ -10808,6 +10811,7 @@ guiTypes = {
 				font = "vic_18"
 				format = "left"
 				mercator_binding = "army_cavalry_men"
+				mercator_when = "!army_navy"
 			}
 			iconType = {
 				name = "army_card_artillery_icon"
@@ -10816,6 +10820,7 @@ guiTypes = {
 				scale = 0.6
 				frame = 3
 				mercator_tooltip = "Artillery: {army_artillery} regiments"
+				mercator_when = "!army_navy"
 			}
 			instantTextBoxType = {
 				name = "army_card_artillery_men"
@@ -10824,6 +10829,80 @@ guiTypes = {
 				font = "vic_18"
 				format = "left"
 				mercator_binding = "army_artillery_men"
+				mercator_when = "!army_navy"
+			}
+			# Fleets: unitpanel_card.gui naval_units at (20, 67) on the card: heavy, light, galley and transport slots.
+			iconType = {
+				name = "army_card_ship_1_icon"
+				position = { x = 45 y = 265 }
+				spriteType = "GFX_unit_types_strip_nontransp"
+				scale = 0.7
+				frame = 4
+				mercator_when = "army_navy"
+				mercator_tooltip = "Heavy ships: {fleet_heavy}"
+			}
+			instantTextBoxType = {
+				name = "army_card_ship_1_count"
+				position = { x = 80 y = 274 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "fleet_heavy"
+				mercator_when = "army_navy"
+			}
+			iconType = {
+				name = "army_card_ship_2_icon"
+				position = { x = 110 y = 265 }
+				spriteType = "GFX_unit_types_strip_nontransp"
+				scale = 0.7
+				frame = 5
+				mercator_when = "army_navy"
+				mercator_tooltip = "Light ships: {fleet_light}"
+			}
+			instantTextBoxType = {
+				name = "army_card_ship_2_count"
+				position = { x = 145 y = 274 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "fleet_light"
+				mercator_when = "army_navy"
+			}
+			iconType = {
+				name = "army_card_ship_3_icon"
+				position = { x = 175 y = 265 }
+				spriteType = "GFX_unit_types_strip_nontransp"
+				scale = 0.7
+				frame = 6
+				mercator_when = "army_navy"
+				mercator_tooltip = "Galleys: {fleet_galley}"
+			}
+			instantTextBoxType = {
+				name = "army_card_ship_3_count"
+				position = { x = 208 y = 274 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "fleet_galley"
+				mercator_when = "army_navy"
+			}
+			iconType = {
+				name = "army_card_ship_4_icon"
+				position = { x = 240 y = 265 }
+				spriteType = "GFX_unit_types_strip_nontransp"
+				scale = 0.7
+				frame = 7
+				mercator_when = "army_navy"
+				mercator_tooltip = "Transports: {fleet_transport}"
+			}
+			instantTextBoxType = {
+				name = "army_card_ship_4_count"
+				position = { x = 272 y = 274 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "fleet_transport"
+				mercator_when = "army_navy"
 			}
 			instantTextBoxType = {
 				name = "army_card_total"
@@ -11180,6 +11259,17 @@ guiTypes = {
 				quadTextureSprite = "GFX_remove_unit_button"
 				mercator_action = "army_close"
 				mercator_tooltip = "Deselect all."
+			}
+			# EU4's naval mission button (unitpanel_main.gui select_mission_button at (378, 333); the main panel sits at (x + 23,
+			# y + 261) here). Frame 2 of GFX_naval_mission_buttons is Protect Trade.
+			guiButtonType = {
+				name = "fleet_protect_trade"
+				position = { x = 401 y = 594 }
+				quadTextureSprite = "GFX_naval_mission_buttons"
+				frame = 2
+				mercator_when = "fleet_selected"
+				mercator_action = "protect_trade"
+				mercator_tooltip = "{fleet_protecting}. Click to start or stop protecting trade: the fleet's light ships add their trade power ({fleet_trade_power}) to its owner in the trade node of the sea zone it is in."
 			}
 			listBoxType = {
 				name = "army_regiments"

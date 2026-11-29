@@ -773,6 +773,16 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::protect_trade:
+			if(selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size()) {
+				auto& fleet = data.catalog.armies[size_t(selected_army)];
+				if(fleet.navy && fleet.owner == frontend.playing_country()) {
+					fleet.protect_trade = !fleet.protect_trade;
+					preview_refresh_trade(data.catalog);
+					frontend.invalidate();
+				}
+			}
+			break;
 		case preview_ui_action::merchant:
 			// Cycle a merchant in the clicked node: none -> collect -> steer along each outgoing link -> recalled.
 			if(const auto player = frontend.playing_country(); player && target.argument && target.argument < data.catalog.trade_outgoing.size()) {
@@ -3213,6 +3223,21 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					study_report << " collecting=" << catalog.country_trade_income[player_id];
 					view.activate_ui({preview_ui_action::merchant, channel});
 					study_report << " steering=" << catalog.country_trade_income[player_id] << " merchants=" << player_nation.merchants_placed.size() << "\n";
+					// A fleet with light ships protecting trade where it lies.
+					for(size_t f = 0; f < catalog.armies.size(); ++f) {
+						auto const& fleet = catalog.armies[f];
+						if(fleet.owner != player_id || !fleet.navy || std::ranges::none_of(fleet.units, [&](auto const& u) { return catalog.unit_types[u.type].trade_power > 0; })) continue;
+						view.selected_army = int(f);
+						view.frontend.selected_army = int(f);
+						view.selected_armies = {int(f)};
+						const double before = catalog.country_trade_income[player_id];
+						view.activate_ui({preview_ui_action::protect_trade, 0});
+						study_report << "protect_trade fleet=" << f << " node=" << simple_fs::native_to_utf8(catalog.trade_node_names[catalog.province_profiles[fleet.location].trade_node_index]) <<
+							" before=" << before << " after=" << catalog.country_trade_income[player_id] << "\n";
+						view.frontend.open_management(preview_management_page::inspector);
+						snap("-fleet", 1040);
+						break;
+					}
 				}
 				// A war with England (France when the owner is England), then march on the nearest of its armies.
 				const auto tag = catalog.countries[owner].tag;

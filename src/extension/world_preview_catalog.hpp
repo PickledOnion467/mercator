@@ -161,6 +161,7 @@ struct preview_unit_type {
 	std::wstring name;
 	std::array<float, 7> pips{};
 	float hull_size = 0, base_cannons = 0, sail_speed = 0;
+	float trade_power = 0; // light ships: trade power when protecting trade (common/units)
 	bool land() const { return kind == "infantry" || kind == "cavalry" || kind == "artillery"; }
 };
 // One regiment (1,000 men at full strength) or ship.
@@ -186,6 +187,7 @@ struct preview_army {
 	std::wstring general;           // its general (an admiral for a fleet), empty when none
 	std::array<int, 4> general_pips{}; // fire, shock, maneuver, siege
 	float attrition = 0.f;          // last month's attrition, percent of strength
+	bool protect_trade = false;     // a fleet on EU4's protect-trade mission in the node of its sea zone
 };
 enum class preview_site_type : unsigned { city = 2, port, fort, sprawl, flag, crown };
 struct preview_site {

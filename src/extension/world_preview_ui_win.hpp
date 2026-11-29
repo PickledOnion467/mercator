@@ -33,7 +33,7 @@ inline void font_audit_note(std::string_view kind, std::string_view where, std::
 	std::ofstream(std::filesystem::path(path), std::ios::app | std::ios::binary) << line << '\n';
 }
 
-enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant };
+enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -2044,7 +2044,7 @@ class preview_world_interface {
 			army_infantry_men = grouped(std::llround(kind_men[0]));
 			army_cavalry_men = grouped(std::llround(kind_men[1]));
 			army_artillery_men = grouped(std::llround(kind_men[2]));
-			army_total = grouped(std::llround(men));
+			army_total = army.navy ? std::to_wstring(army.units.size()) : grouped(std::llround(men));
 			{
 				std::wostringstream o;
 				o.imbue(std::locale::classic());
@@ -2090,6 +2090,36 @@ class preview_world_interface {
 					std::to_wstring(army.general_pips[2]) + L"/" + std::to_wstring(army.general_pips[3]) + L")";
 		}
 		values.emplace_back("army_selected", army_selected);
+		static std::array<std::wstring, 4> fleet_ships;
+		static std::wstring army_navy;
+		army_navy = army_shown && army_shown->navy ? L"yes" : L"";
+		fleet_ships = {L"0", L"0", L"0", L"0"};
+		if(army_shown && army_shown->navy) {
+			std::array<unsigned, 4> count{};
+			for(auto const& ship : army_shown->units) {
+				auto const& kind = catalog.unit_types[ship.type].kind;
+				++count[kind == "heavy_ship" ? 0 : kind == "light_ship" ? 1 : kind == "galley" ? 2 : 3];
+			}
+			for(size_t k = 0; k < 4; ++k) fleet_ships[k] = std::to_wstring(count[k]);
+		}
+		values.emplace_back("army_navy", army_navy);
+		values.emplace_back("fleet_heavy", fleet_ships[0]);
+		values.emplace_back("fleet_light", fleet_ships[1]);
+		values.emplace_back("fleet_galley", fleet_ships[2]);
+		values.emplace_back("fleet_transport", fleet_ships[3]);
+		static std::wstring fleet_selected, fleet_protecting, fleet_trade_power;
+		fleet_selected = army_shown && army_shown->navy && army_shown->owner == campaign_country ? L"yes" : L"";
+		fleet_protecting = army_shown && army_shown->navy && army_shown->protect_trade ? L"Protecting trade" : L"Not on a mission";
+		{
+			double ships = 0;
+			if(army_shown && army_shown->navy)
+				for(auto const& ship : army_shown->units) ships += catalog.unit_types[ship.type].trade_power * ship.strength;
+			std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(1) << ships;
+			fleet_trade_power = o.str();
+		}
+		values.emplace_back("fleet_selected", fleet_selected);
+		values.emplace_back("fleet_protecting", fleet_protecting);
+		values.emplace_back("fleet_trade_power", fleet_trade_power);
 		values.emplace_back("army_name", army_name);
 		values.emplace_back("army_infantry_men", army_infantry_men);
 		values.emplace_back("army_cavalry_men", army_cavalry_men);
@@ -2886,7 +2916,7 @@ public:
 			lobby_root = campaign_layout->find(0, "mercator_lobby");
 			if(campaign_root) {
 				constexpr std::array actions{
-										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant},
+										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade},
 					std::pair{"map_modes", preview_ui_action::map_modes},
 					std::pair{"terrain", preview_ui_action::terrain}, std::pair{"fit", preview_ui_action::fit},
 					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back},
