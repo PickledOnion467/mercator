@@ -108,6 +108,13 @@ These rules are checked on the save's own node values:
   - conditions such as `dominant_religion`, `is_part_of_hre`, `has_ruler_modifier` and other estates' influence. No country decides all its conditions yet, so `estate_influence_known` is false everywhere.
 - **France:** Church 10, Nobles 10 + 10 (privilege), Burghers 10 + 5 (centre of trade) − 5 (low trade income) give land 1 : 2 : 1 before the 1444.11.12 land seizure, against 1 : 1.82 : 1 in the save. The seizure's rule is not traced.
 
+**History land changes (2026-11-29, not applied).** 28 country histories carry undated `change_estate_land_share` blocks; France has Nobles +10, Church −5, Burghers −5. Applied after Mercator's start distribution, they make France worse: 12.5 / 45 / 12.5 against the save's 17.0 / 31.0 / 17.0, where the distribution alone gives 17.5 / 35 / 17.5. So the game must apply them before `DistributeDevelopmentToEstates`, which then blends or overrides them. Other cases from the save, all three estates in %:
+- Castile, Nobles +10 and Church −10: 12.4 / 41.8 / 10.8;
+- Denmark, Church −15: Church 0.5;
+- Riga, Burghers +20: Burghers 40.
+
+For 20 of the 28 countries, Mercator cannot yet decide all the influence conditions, so it falls back to equal shares and these cases cannot be checked. Both are open.
+
 **Mercator's trade (2026-11-29).** `preview_compute_trade` runs these rules over the trade network: every country collects in its capital's node.
 - **Check against the 1444 save** (home-node income, where the save's AI has merchants placed):
   - France 2.685 against 2.734; Burgundy 2.032 against 2.024; Liège and Nevers within 5%;
