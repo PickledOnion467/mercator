@@ -291,6 +291,18 @@ inline void preview_naval_battle_day(preview_catalog& catalog, preview_catalog::
 			fleet.state = preview_army::activity::retreating;
 		} else fleet.state = preview_army::activity::idle;
 	}
+	// Naval battle war score (eu4.exe FUN_1401dd600, the branch without the land flag): 0.1 + (the loser's losses + a
+	// quarter of the winner's) / 20, counted in ships here; the record's units for sea battles are not confirmed. Its
+	// last term (offsets 0x84 and 0xfc) is left out, as for land battles.
+	if(!winner.armies.empty() && !loser.armies.empty()) {
+		const auto winner_owner = catalog.armies[winner.armies.front()].owner, loser_owner = catalog.armies[loser.armies.front()].owner;
+		const double score = .1 + (loser.losses + winner.losses / 4.0) / 20.0;
+		for(auto& war : catalog.wars) {
+			const auto on = [&](std::vector<unsigned> const& side, unsigned c) { return std::ranges::find(side, c) != side.end(); };
+			if(on(war.attackers, winner_owner) && on(war.defenders, loser_owner)) war.battle_score = std::min(40.0, war.battle_score + score);
+			else if(on(war.defenders, winner_owner) && on(war.attackers, loser_owner)) war.battle_score = std::max(-40.0, war.battle_score - score);
+		}
+	}
 }
 
 inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice, preview_military_sim_rules const& rules) {

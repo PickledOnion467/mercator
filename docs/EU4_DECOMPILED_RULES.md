@@ -204,10 +204,10 @@ Every province of one owner is then scaled by the same factor: 0.1, or (4 − 3 
 
 **Battle war score (`FUN_1401dd600`).** The function reads a battle record. A flag at offset 0x108 picks the side, and two values sit at offsets 0x64 and 0xdc.
 - **With the location flag set:** this branch uses the land force limit, so it is the land form. The loser's losses ÷ (2 × the larger of its land force limit in men and those losses) × `WARSCORE_MAX_FROM_BATTLES` (40) ÷ 2. That gives at most 10 per battle.
-- **Otherwise (probably naval):** 0.1 + (one value + a quarter of the other) ÷ 20, in units not identified.
+- **Otherwise (sea battles):** 0.1 + (the loser's losses + a quarter of the winner's) ÷ 20. The flag at offset 0x108 means "the attacker won" (`FUN_140d91550`), which fixes which side is which. For land battles the record holds men; for sea battles Mercator counts ships, which is not confirmed.
 - **Either way:** at least 0.1, plus the difference of two fields at offsets 0x84 and 0xfc, not identified.
 
-**Mercator.** Each land battle adds the land form to every war the two owners fight on opposite sides (`war.battle_score`, within ±40). The diplomacy page's war rows show occupation plus land battles; naval battles, the unknown term and the war goal's ticking score are left out.
+**Mercator.** Each land battle adds the land form to every war the two owners fight on opposite sides (`war.battle_score`, within ±40). Naval battles add the sea form. The diplomacy page's war rows show occupation, battles and ticking; the unknown term is left out.
 - **Army study:** England lost 7,084 men and France gained 1.8.
 - **The cost's base:** `WARSCORE_COST_BASE` 5 was added to the province cost. Paris is now 9.4% of France (10.7% without it), London 6.9% of England, and the study's occupation 8.5%.
 
