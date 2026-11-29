@@ -136,9 +136,9 @@ These stay dimmed. Unit panel buttons the exe shows only in some states (for exa
   - retreat, shattered retreat and exile icons;
   - leader stars;
   - forced-march icon;
-  - the combat icon (`combat_mapicon`), with attacker and defender strength, morale bars and modifier strips.
+  - the combat icon (`combat_mapicon`), with attacker and defender strength, morale bars and modifier strips. **Built 2026-11-28**, without the modifier strips and leader stars. It replaces the two armies' counters while they fight.
 
-  Mercator's counter shows only the shield, strength and morale.
+  Mercator's unit counter shows only the shield, strength and morale.
 - **Outliner (`outliner.gui`):** unit, siege, combat and building entries. Mercator's outliner lists armies and navies by name.
 - **Top bar (`topbar.gui`):** treasury, manpower and sailors are now live. Stability, prestige, monarch power, corruption and the others stay C.
 

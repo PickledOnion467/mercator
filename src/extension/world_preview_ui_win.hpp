@@ -3007,6 +3007,143 @@ void main() {
 		if(srgb) glEnable(GL_FRAMEBUFFER_SRGB);
 	}
 
+	// EU4's battle map icon (interface/mapicons.gui combat_mapicon, 140 x 40, centred): relation plates
+	// (GFX_unit_battle_relation: own, ally, neutral, enemy) at (16, 7) and (70, 7) under the GFX_unit_panel_combat_bg_2
+	// frame with its crossed swords; each side's men in thousands in Arial12 at (18, 16) and (74, 16), 50 wide; morale
+	// bars (32 x 8) at (29, 29) and (82, 29); small shields at (-3, 9) and (113, 9). Drawn in place of the two armies'
+	// own counters while they fight.
+	std::unordered_map<unsigned, army_counter_texture> battle_counter_textures;
+	void draw_battle_counters(int viewport_width, int viewport_height, preview_catalog const& catalog,
+			std::span<const std::pair<unsigned, POINT>> placed, std::function<bool(unsigned)> const& enemy) {
+		if(!active || !program || placed.empty()) return;
+		const float z = float(layout_dpi) / 96.f;
+		const auto u = [z](float v) { return long(std::lround(v * z)); };
+		const long pad = u(6);
+		const int w = int(u(140) + 2 * pad), h = int(u(48));
+		const auto* frame_art = named_artwork("GFX_unit_panel_combat_bg_2");
+		const auto* relation_art = named_artwork("GFX_unit_battle_relation");
+		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_CULL_FACE);
+		glUseProgram(program);
+		glBindVertexArray(vao);
+		glActiveTexture(GL_TEXTURE0);
+		glBindSampler(0, 0);
+		glUniform2f(panel_extent, 1.f, 1.f);
+		glUniform1i(panel_alpha, 1);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		const unsigned player = campaign_country;
+		for(auto const& [index, at] : placed) {
+			if(index >= catalog.battles.size()) continue;
+			auto const& b = catalog.battles[index];
+			if(b.over || b.attacker.armies.empty() || b.defender.armies.empty()) continue;
+			const long left = at.x - u(70) - pad, top = at.y - u(18);
+			if(left + w < 0 || top + h < 0 || left >= viewport_width || top >= viewport_height) continue;
+			struct side_summary { unsigned owner = 0; double men = 0, share = 0; int relation = 2; std::wstring text; };
+			const auto summarize = [&](preview_catalog::battle_side const& side) {
+				side_summary s;
+				s.owner = catalog.armies[side.armies.front()].owner;
+				double morale = 0;
+				size_t count = 0;
+				for(const auto a : side.armies)
+					for(auto const& unit : catalog.armies[a].units) {
+						s.men += unit.strength * (b.naval ? 1.0 : 1000.0);
+						morale += unit.morale;
+						++count;
+					}
+				auto const& military = catalog.countries[s.owner].military;
+				const double max_morale = b.naval ? military.naval_morale : military.land_morale;
+				s.share = max_morale > 0 && count ? std::clamp(morale / count / max_morale, 0.0, 1.0) : 0.0;
+				s.relation = s.owner == player ? 0 : enemy(s.owner) ? 3 : 2;
+				std::wostringstream o;
+				o.imbue(std::locale::classic());
+				if(b.naval) o << count;
+				else {
+					const double thousands = std::round(s.men / 100.0) / 10.0;
+					if(thousands == std::floor(thousands)) o << int(thousands);
+					else o << std::fixed << std::setprecision(1) << thousands;
+					o << L"k";
+				}
+				s.text = o.str();
+				return s;
+			};
+			const auto sides = std::array{summarize(b.attacker), summarize(b.defender)};
+			std::wstring key;
+			for(auto const& s : sides)
+				key += s.text + L'|' + std::to_wstring(s.relation) + L'|' + std::to_wstring(int(s.share * 32)) + L'|' + std::to_wstring(s.owner) + L'|';
+			auto& entry = battle_counter_textures[index];
+			if(!entry.texture) {
+				glGenTextures(1, &entry.texture);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			}
+			if(entry.key != key || entry.width != w || entry.height != h) {
+				canvas out(w, h, true);
+				if(!out.pixels) continue;
+				const RECT whole{0, 0, w, h};
+				const auto at_icon = [&](float x, float y, float rw, float rh) {
+					return RECT{pad + u(x), u(y), pad + u(x + rw), u(y + rh)};
+				};
+				for(size_t i = 0; i < 2; ++i) {
+					const RECT plate = at_icon(i ? 70.f : 16.f, 7.f, 64.f, 32.f);
+					if(relation_art) out.blit(*relation_art, plate, 255, &plate, unsigned(sides[i].relation));
+					// Morale: the green bar over a dark track (GFX_unitpanel_moralebar_on_map_in_battle_2, 32 x 8).
+					const RECT track = at_icon(i ? 82.f : 29.f, 29.f, 32.f, 8.f);
+					out.tint(track, RGB(28, 22, 20), 230);
+					const long fill = long(std::lround((track.right - track.left - u(2)) * sides[i].share));
+					out.tint({track.left + u(1), track.top + u(1), track.left + u(1) + fill, track.bottom - u(1)}, RGB(64, 168, 72), 255);
+				}
+				if(frame_art) {
+					const RECT frame_rect = at_icon(0.f, 0.f, 140.f, 48.f);
+					out.blit(*frame_art, frame_rect, 255, &frame_rect);
+				}
+				GdiFlush();
+				const auto font = CreateFontW(-int(u(13)), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+					CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Arial");
+				const auto before = font ? SelectObject(out.dc, font) : nullptr;
+				SetBkMode(out.dc, TRANSPARENT);
+				SetTextColor(out.dc, RGB(255, 255, 255));
+				const std::array<RECT, 2> text_rects{at_icon(18.f, 13.f, 50.f, 16.f), at_icon(74.f, 13.f, 50.f, 16.f)};
+				for(size_t i = 0; i < 2; ++i) {
+					RECT r = text_rects[i];
+					DrawTextW(out.dc, sides[i].text.data(), int(sides[i].text.size()), &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+				}
+				if(before) SelectObject(out.dc, before);
+				if(font) DeleteObject(font);
+				GdiFlush();
+				// GDI clears alpha where it draws; the plates under the text are opaque.
+				for(auto const& r : text_rects)
+					for(long y = std::max(0L, r.top); y < std::min(long(h), r.bottom); ++y)
+						for(long x = std::max(0L, r.left); x < std::min(long(w), r.right); ++x) out.pixels[4 * (size_t(y) * w + x) + 3] = 255;
+				for(size_t i = 0; i < 2; ++i)
+					if(const auto* flag_art = country_flag(catalog, sides[i].owner))
+						paint_shield(out, *flag_art, at_icon(i ? 113.f : -3.f, 9.f, 30.f, 30.f), logical_rect(whole));
+				GdiFlush();
+				glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+				glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+				glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+				glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, out.pixels);
+				entry.key = std::move(key);
+				entry.width = w;
+				entry.height = h;
+			}
+			glViewport(left, viewport_height - (top + h), w, h);
+			glBindTexture(GL_TEXTURE_2D, entry.texture);
+			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+		}
+		glDisable(GL_BLEND);
+		glUniform1i(panel_alpha, 0);
+		glViewport(0, 0, viewport_width, viewport_height);
+		if(srgb) glEnable(GL_FRAMEBUFFER_SRGB);
+	}
+
 	void release() {
 		release_faces();
 		glDeleteProgram(program);
@@ -3015,6 +3152,8 @@ void main() {
 		glDeleteTextures(GLsizei(release_textures.size()), release_textures.data());
 		for(auto& [index, entry] : army_counter_textures) if(entry.texture) glDeleteTextures(1, &entry.texture);
 		army_counter_textures.clear();
+		for(auto& [index, entry] : battle_counter_textures) if(entry.texture) glDeleteTextures(1, &entry.texture);
+		battle_counter_textures.clear();
 	}
 	bool has_authored_clock() const {
 		if(!dashboard_root) return false;

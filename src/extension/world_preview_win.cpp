@@ -1986,9 +1986,20 @@ struct preview {
 			std::vector<std::pair<unsigned, POINT>> placed;
 			// Counters of stacks sharing a province step down so each stays readable.
 			const auto slots = preview_army_slots(data.catalog);
+			// Armies in a battle share EU4's battle icon (combat_mapicon) at the battle, centred between their positions.
+			std::vector<std::pair<unsigned, POINT>> battles_placed;
+			for(size_t i = 0; i < data.catalog.battles.size(); ++i) {
+				auto const& b = data.catalog.battles[i];
+				if(b.over || b.attacker.armies.empty() || b.defender.armies.empty()) continue;
+				if(visibility.active() && visibility.concealed(b.province)) continue;
+				const auto attacker_at = army_screen_point(data.catalog.armies[b.attacker.armies.front()]);
+				const auto defender_at = army_screen_point(data.catalog.armies[b.defender.armies.front()]);
+				if(attacker_at && defender_at) battles_placed.emplace_back(unsigned(i), POINT{(attacker_at->x + defender_at->x) / 2, (attacker_at->y + defender_at->y) / 2});
+			}
 			for(size_t i = 0; i < data.catalog.armies.size(); ++i) {
 				auto const& army = data.catalog.armies[i];
 				if(army.units.empty()) continue;
+				if(army.battle < data.catalog.battles.size() && !data.catalog.battles[army.battle].over) continue;
 				if(visibility.active() && visibility.concealed(army.location)) continue;
 				if(auto point = army_screen_point(army)) {
 					point->y += long(slots[i]) * controls.scale(22);
@@ -1996,8 +2007,9 @@ struct preview {
 				}
 			}
 			const unsigned player = frontend.playing_country();
-			frontend.draw_army_counters(width, height, data.catalog, placed,
-				[&](unsigned owner) { return player && preview_at_war(data.catalog, player, owner); });
+			const auto at_war = [&](unsigned owner) { return player && preview_at_war(data.catalog, player, owner); };
+			frontend.draw_army_counters(width, height, data.catalog, placed, at_war);
+			frontend.draw_battle_counters(width, height, data.catalog, battles_placed, at_war);
 		}
 		draw_selection_box();
 		if(frontend.active) {
