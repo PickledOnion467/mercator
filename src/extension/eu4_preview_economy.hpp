@@ -115,6 +115,9 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 			(1 + preview_country_modifier(country, "land_forcelimit_modifier"));
 		e.naval_force_limit = (development_naval_limit * coastal_dev[id] + preview_country_modifier(country, "naval_forcelimit")) *
 			(1 + preview_country_modifier(country, "naval_forcelimit_modifier"));
+		// The game keeps whole force limits, at least 1 (eu4.exe FUN_140347b60 and FUN_140347dd0 floor the modified sum).
+		e.land_force_limit = std::max(1.0, std::floor(e.land_force_limit));
+		e.naval_force_limit = std::max(1.0, std::floor(e.naval_force_limit));
 		e.known = true;
 	}
 }

@@ -11,7 +11,6 @@ struct preview_military_rules {
 	// 15 regiments, about 2 cavalry per 7 regiments, fleets about 15% heavy ships and 28% light ships, the rest
 	// transports. EU4's own split is compiled into the game.
 	unsigned army_split = 15;
-	double cavalry_share = 2.0 / 7.0;
 };
 
 // Sum of an absolute technology value (land_morale, military_tactics, infantry_fire ...) over levels 0..level.
@@ -87,7 +86,25 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 		std::ranges::stable_sort(by_manpower, std::greater{}, [&](uint16_t p) { return catalog.province_profiles[p].development[2]; });
 		size_t raised = 0;
 		std::unordered_map<uint16_t, unsigned> raised_in;
-		const unsigned regiments = unsigned(std::floor(rules.starting_army_size * country.economy.land_force_limit));
+		// EU4's start army (eu4.exe FUN_1403771b0), in thousandths: STARTING_ARMY_SIZE (0.75; STARTING_ARMY_SIZE_AT_WAR 1.0 at
+		// war) x the land force limit, at least one regiment and at most the whole limit. The first infantry cost /
+		// (infantry + cavalry cost) of them are cavalry (2/7 at base costs; cost modifiers shift it), the rest infantry;
+		// artillery would take the next tenth, but no country has it at the start.
+		const bool at_war = std::ranges::any_of(catalog.wars, [&](auto const& war) {
+			return std::ranges::find(war.attackers, unsigned(id)) != war.attackers.end() || std::ranges::find(war.defenders, unsigned(id)) != war.defenders.end();
+		});
+		const long limit_milli = long(std::floor(country.economy.land_force_limit * 1000.0));
+		const long regiments_milli = std::min(std::max(1000L, long(std::floor((at_war ? 1.0 : rules.starting_army_size) * limit_milli))),
+			std::max(1000L, limit_milli / 1000 * 1000));
+		const unsigned regiments = unsigned(regiments_milli / 1000);
+		const auto start_modifier = [&](char const* key) {
+			const auto found = country.start_modifiers.find(key);
+			return found == country.start_modifiers.end() ? 0.0 : found->second;
+		};
+		const double infantry_cost = 10.0 * std::max(.2, 1.0 + start_modifier("infantry_cost") + start_modifier("global_regiment_cost"));
+		const double cavalry_cost = 25.0 * std::max(.2, 1.0 + start_modifier("cavalry_cost") + start_modifier("global_regiment_cost"));
+		const long cavalry_share_milli = long(std::floor(infantry_cost * 1000.0 / (infantry_cost + cavalry_cost)));
+		const unsigned cavalry_total = cavalry >= 0 ? unsigned(cavalry_share_milli * regiments_milli / 1000 / 1000) : 0;
 		country.military.manpower = country.economy.max_manpower;
 		country.military.sailors = country.economy.max_sailors;
 		// EU4's game start (decompiled: SetTreasury 0, then ChangeTreasury by max(2 x the country's tax figure, 50 ducats)).
@@ -100,6 +117,7 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 		country.prestige = subject ? -5.0 : 5.0;
 		if(infantry >= 0 && regiments) {
 			const unsigned armies = (regiments + rules.army_split - 1) / rules.army_split;
+			unsigned placed = 0;
 			for(unsigned a = 0, left = regiments; a < armies; ++a) {
 				const unsigned size = std::min(left, (regiments + armies - 1) / armies);
 				left -= size;
@@ -107,7 +125,9 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 				army.owner = unsigned(id);
 				army.location = owned[std::min<size_t>(a, owned.size() - 1)];
 				army.name = next_name(country.army_names, L"Army");
-				const unsigned horse = cavalry >= 0 ? unsigned(std::lround(size * rules.cavalry_share)) : 0;
+				// The country's cavalry spread over its armies in proportion to their size.
+				const unsigned horse = unsigned(uint64_t(cavalry_total) * (placed + size) / regiments - uint64_t(cavalry_total) * placed / regiments);
+				placed += size;
 				for(unsigned r = 0; r < size; ++r) {
 					// Each regiment's home: the owner's provinces in turn, most manpower first (in the 1445 save France's
 					// Armée royale lists Paris, Reims, Chartres, Haut-Poitou ...; EU4's own assignment is compiled in).
