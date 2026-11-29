@@ -99,11 +99,35 @@ inline double preview_war_score(preview_catalog const& catalog, preview_catalog:
 inline int preview_truce_months(double score_taken) {
 	return int(std::ceil((5.0 + std::floor(score_taken) * 10.0 / 100.0) * 12.0 + 1.0 - 1e-9));
 }
+// The war score a peace treaty charges for demanding a province (eu4.exe FUN_1409a83f0 over FUN_140a18540):
+//  - the province's base cost (FUN_140a19330 without the owner-wide scaling: preview_province_war_cost);
+//  - less WARSCORE_COST_ENEMY_SIZE: the owner's total development (its overlord's for a subject) / 1500, at most 33%;
+//  - x (1 + the WARSCORE_COST_MODIFIER and WARSCORE_COST_ADM_EFF terms; not modelled, 0 at the start);
+//  - clamped to 1-100;
+//  - x PEACE_COST_DEMAND_PROVINCE (0.8) x the war goal's peace_cost_factor (1.0 for Mercator's goals' province
+//    demands) x WARGOAL_PEACE_FRACTION (0.66) for the war goal province itself (FUN_14099d210).
+// Not modelled: ALLY_PEACE_COST_MULT (a condition not identified), coalition size, and a second x0.8 that
+// FUN_14040d2b0 gates on DLCs and a country condition not identified.
+inline double preview_peace_province_cost(preview_catalog const& catalog, uint16_t p, preview_catalog::war const& war) {
+	if(p >= catalog.owners.size() || !catalog.owners[p]) return 100.0;
+	unsigned owner = catalog.owners[p];
+	for(size_t c = 1; c < catalog.countries.size(); ++c)
+		if(std::ranges::any_of(catalog.countries[c].subjects, [&](auto const& s) { return s.first == owner; })) { owner = unsigned(c); break; }
+	double development = 0;
+	for(size_t q = 1; q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q)
+		if(catalog.owners[q] == owner) {
+			auto const& d = catalog.province_profiles[q].development;
+			development += d[0] + d[1] + d[2];
+		}
+	double cost = preview_province_war_cost(catalog, p) * (1.0 - std::min(.33, development / 1500.0));
+	cost = std::clamp(cost, 1.0, 100.0) * .8;
+	if(war.goal_province && p < catalog.province_profiles.size() && catalog.province_profiles[p].original_id == war.goal_province) cost *= .66;
+	return cost;
+}
 // Enforced peace at 100% war score: this side takes the enemy war leader's provinces it occupies, the dearest first,
-// while their cost fits in 100% (a province costs its war score share, eu4.exe FUN_140a192c0; the war goals' peace cost
-// factors apply only to the peace options they list, and Mercator's goals list provinces at 1.0 or not at all); then
+// while their peace cost (preview_peace_province_cost) fits in 100; then
 // the war ends. Returns the provinces whose owner or controller changed. Peace below 100% needs the AI to accept, which is not
-// simulated. Aggressive expansion, prestige, the diplomatic power cost and the truce are not modelled.
+// simulated. Aggressive expansion, prestige and the diplomatic power cost are not modelled; the caller records the truce.
 inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, size_t war_index, bool attacking, double* score_taken = nullptr) {
 	std::vector<uint16_t> taken;
 	if(war_index >= catalog.wars.size()) return taken;
@@ -115,7 +139,7 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 	std::vector<std::pair<double, uint16_t>> held;
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p)
 		if(catalog.owners[p] == loser && std::ranges::find(ours, catalog.controllers[p]) != ours.end())
-			held.emplace_back(preview_province_war_score(catalog, uint16_t(p)), uint16_t(p));
+			held.emplace_back(preview_peace_province_cost(catalog, uint16_t(p), war), uint16_t(p));
 	std::ranges::sort(held, std::greater<>{});
 	double spent = 0;
 	for(auto const& [cost, p] : held)

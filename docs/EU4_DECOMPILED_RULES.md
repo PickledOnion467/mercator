@@ -233,12 +233,23 @@ Every province of one owner is then scaled by the same factor: 0.1, or (4 − 3 
 **At war, the diplomacy view's Declare War row becomes Offer Peace.**
 - **Below 100% war score:** the enemy must accept, which is the AI's decision, and the AI is not simulated. So Mercator only shows the war score and says so.
 - **At 100%:** the demands are enforced (`preview_enforce_peace`, `eu4_preview_war.hpp`). Your side takes the enemy leader's provinces it occupies, dearest first, while their war score shares fit in 100%. Everything else either side holds goes back to its owner, and the war ends.
-- **Province cost:** its war score share. A war goal's `peace_cost_factor` applies only to the peace options its block lists. The fallback goal's attacker has no `po_demand_provinces` and its defender lists it at 1, so Mercator's demands cost 1.0 × share.
-- **Declare study:** holding all of Castile, the player takes its 33 provinces.
+- **Province cost:** see "Demanding a province" below.
 
 **Truces (`FUN_140a6fd50`).** A truce lasts (`TRUCE_YEARS` 5 + the war score taken, a whole number, × `SCALED_TRUCE_YEARS` 10 ÷ 100) × 12 + 1 months, rounded up. Mercator records one at an enforced peace and refuses a declaration of war while it lasts. In the declare study, taking all of Castile (just under 100%) gives 180 months, and declaring again is refused.
 
-`PEACE_COST_DEMAND_PROVINCE` (0.8) is read by `FUN_14099d920` (peace option set-up), `FUN_1409a83f0`, `FUN_1409a85b0` and others; whether it multiplies a demanded province's cost is not traced yet.
+**Demanding a province (`FUN_1409a83f0` over `FUN_140a18540`).** The peace cost is not the occupation share. It is:
+- the base cost (`FUN_140a19330` without the owner-wide scaling);
+- less `WARSCORE_COST_ENEMY_SIZE`: the owner's total development (its overlord's for a subject, plus coalition members) ÷ 1,500, at most 33%;
+- × (1 + `WARSCORE_COST_MODIFIER` + `WARSCORE_COST_ADM_EFF`; not modelled);
+- clamped to 1–100;
+- × `PEACE_COST_DEMAND_PROVINCE` 0.8 × the war goal side's `peace_cost_factor`;
+- × `WARGOAL_PEACE_FRACTION` 0.66 for the war goal province (`FUN_14099d210`).
+
+**Left out:**
+- `ALLY_PEACE_COST_MULT`, under a condition not identified;
+- a second × 0.8 that `FUN_14040d2b0` gates on a list of DLCs and a country condition.
+
+**Declare study:** with all of Castile occupied, 100% buys 7 of its 33 provinces (about 95 points, truce 174 months).
 
 **Not modelled yet:**
 - the peace window itself (`interface/peaceview.gui`) and other peace options (gold, subjugation, release …);
