@@ -83,11 +83,14 @@ inline float preview_step_days(preview_catalog const& catalog, uint16_t from, ui
 	const float cost = to < catalog.province_profiles.size() ? catalog.province_profiles[to].movement_cost : 1.f;
 	return float(preview_province_distance(catalog, from, to, map_size) * rules.days_per_texel_at_speed_one * cost / rules.unit_speed);
 }
-// Supply limit: (6 + the terrain's supply_limit) x (1 + the supply_limit_modifier sum): development (0.02 a point), the
-// coastal static modifier (0.5), climate (tropical -0.3, arid -0.2, arctic -0.4), winter while it lasts (mild -0.1, normal
-// -0.2, severe -0.3; map/seasons.txt: 1 December - 28 February), and +0.2 in the army owner's own provinces. The last term
-// is measured, its source not found in the installed files. Against seven live-game tooltips in February 1445: Paris 25.0
-// (EU4 25), Reims and Chartres 22.7 (23), Troyes 21.8 (22), Nemours 19.6 (20), Blois 15.7 (15), Caux 26.2 (27).
+// Supply limit, as EU4 computes it (decompiled: docs/EU4_DECOMPILED_RULES.md): (SUPPLYLIMIT_BASE_MULTIPLIER 6 + the
+// terrain's supply_limit) x (1 + the sum of supply_limit_modifier): the province's static modifiers (development 0.02 a
+// point, coastal 0.5, climate: tropical -0.3, arid -0.2, arctic -0.4, winter while it lasts: mild -0.1, normal -0.2,
+// severe -0.3), and for the army's country +0.25 where it owns and controls the province, otherwise +0.1 on its cores or
+// where it occupies the province (military access and alliances, which also give +0.1, are not modelled). EU4 shows the
+// integer part. Against seven live-game tooltips in February 1445 (France's army): Paris 25, Reims 23, Chartres 23,
+// Troyes 22, Nemours 20, Caux 27 exactly; Blois 17 against 15 (EU4 draws each winter's severity per province, and a
+// normal winter there would give 15). EU4 rolls winter severity each year; Mercator uses the climate file's zone.
 inline double preview_supply_limit(preview_catalog const& catalog, uint16_t province, unsigned owner) {
 	if(province >= catalog.province_profiles.size()) return 0;
 	auto const& profile = catalog.province_profiles[province];
@@ -98,9 +101,12 @@ inline double preview_supply_limit(preview_catalog const& catalog, uint16_t prov
 		modifier += climate[std::min<size_t>(3, catalog.climate_zones[province])];
 	}
 	if(catalog.winter_season && province < catalog.winter_zones.size()) modifier -= .1 * std::min<int>(3, catalog.winter_zones[province]);
-	if(province < catalog.owners.size() && catalog.owners[province] == owner &&
-			(province >= catalog.controllers.size() || !catalog.controllers[province] || catalog.controllers[province] == owner))
-		modifier += .2;
+	const unsigned holder = province < catalog.controllers.size() && catalog.controllers[province] ? catalog.controllers[province] :
+		province < catalog.owners.size() ? catalog.owners[province] : 0u;
+	const bool owns = province < catalog.owners.size() && catalog.owners[province] == owner && holder == owner;
+	const bool core = std::ranges::find(profile.core_countries, owner) != profile.core_countries.end();
+	if(owns) modifier += .25;
+	else if(core || holder == owner) modifier += .1;
 	return (6.0 + profile.terrain_supply) * std::max(0.0, 1.0 + modifier);
 }
 inline void preview_order_move(preview_catalog& catalog, unsigned army_index, uint16_t target, glm::vec2 map_size,

@@ -1971,8 +1971,8 @@ class preview_world_interface {
 					if(!other.navy && other.owner == army.owner && other.location == army.location) weight += double(other.units.size());
 				std::wostringstream t;
 				t.imbue(std::locale::classic());
-				t << L"Supply limit " << std::fixed << std::setprecision(0) << preview_supply_limit(catalog, army.location, army.owner) <<
-					L" · weight " << weight << L". Monthly attrition over the limit: 10% x (weight / limit - 1), at most 5% (approximate).";
+				t << L"Supply limit " << int(std::floor(preview_supply_limit(catalog, army.location, army.owner))) <<
+					L" · weight " << weight << L". Over the limit, attrition is weight / limit percent a month, at most 5%.";
 				army_supply = t.str();
 			}
 			// NMilitary.INF/CAV/ART_SUPPRESSION: each regiment lowers unrest where it stands by 0.25, up to MAX_REBEL_SUPPRESSION (5).

@@ -63,7 +63,25 @@ The modifier sum's parts, with the labels the game uses for them:
 - **Province modifiers:** the province's own `supply_limit_modifier` (development 0.02 a point, coastal, climate, winter).
 - **Country modifier:** the controller's global supply limit modifier.
 
-Read literally, these give France about 2 more supply than the live tooltips (Paris 27 against 25). A term is still unexplained, possibly how the technology value enters. So Mercator keeps its fitted formula: (6 + terrain) × (1 + development, coastal, climate and winter + 0.2 in the owner's provinces), which matches all seven tooltips within 1.
+The owner bonus and the rest are exclusive in the code. Where the country owns and controls the province, it gets +0.25 and nothing more. Otherwise the first of access, core, allied or occupied gives +0.1 (a float constant, 0.1). The game shows the integer part.
+
+With the province modifiers (development, coastal, climate, winter) and no technology term (military technology's `supply_limit` starts at level 5; France is at 3), this matches all seven live tooltips from February 1445 exactly:
+
+| Province | Mercator | EU4 |
+|---|---|---|
+| Paris | 25 | 25 |
+| Reims | 23 | 23 |
+| Chartres | 23 | 23 |
+| Troyes | 22 | 22 |
+| Nemours | 20 | 20 |
+| Blois | 15 | 15 |
+| Caux | 27 | 27 |
+
+Two notes on that match:
+- **Caux:** a French core held by England, so France gets the +0.1 core bonus there.
+- **Blois:** Mercator doesn't model military access, so Blois gets no bonus and shows 15. With France's access there it would be 17, unless that winter was normal there. EU4 rolls winter severity each year, and a normal winter gives 15.
+
+Mercator applies the climate file's winter zone throughout winter.
 
 ## Attrition
 
@@ -86,7 +104,7 @@ Taking X as Mercator's monthly tax, the rule matches the 1444 save two days in: 
 
 ## Still to trace
 
-- The missing supply-limit term for a country's own provinces.
+- Military access and alliances, for the supply bonus.
 - The per-side combat modifier (`param_1 + 0x18`, which probably includes terrain and crossing).
 - The flank branch.
 - Naval combat.
