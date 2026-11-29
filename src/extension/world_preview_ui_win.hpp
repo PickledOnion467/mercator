@@ -3,6 +3,7 @@
 #include "original_fonts_win.hpp"
 #include "eu4_preview_definitions.hpp"
 #include "eu4_preview_trade.hpp"
+#include "eu4_preview_war.hpp"
 #include <set>
 #include "../gui/gui_text_bindings.hpp"
 #include <deque>
@@ -2426,6 +2427,8 @@ class preview_world_interface {
 			owned_values.emplace_back("military_supply_value", land_province ? std::to_wstring(int(std::floor(preview_supply_limit(catalog, province, viewer)))) : L"-");
 			owned_values.emplace_back("military_supply_tooltip", land_province ? preview_supply_breakdown(catalog, province, viewer) : std::wstring(L"Supply Limit"));
 			owned_values.emplace_back("military_manpower_value", land_province ? grouped(std::llround(catalog.province_manpower[province])) : L"-");
+			// The province view's war score cost: its share of its owner's war score value, in percent (eu4_preview_war.hpp).
+			owned_values.emplace_back("warscore_value", land_province ? fixed1(preview_province_war_score(catalog, uint16_t(province))) + L"%" : L"-");
 			owned_values.emplace_back("military_sailors_value", land_province ? grouped(std::llround(catalog.province_sailors[province])) : L"-");
 			const auto& shown_profile = catalog.province_profiles[has ? province : 0];
 			const double shown_development = double(shown_profile.development[0] + shown_profile.development[1] + shown_profile.development[2]);

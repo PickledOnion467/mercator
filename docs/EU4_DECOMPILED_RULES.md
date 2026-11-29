@@ -184,17 +184,23 @@ Inland seas are the `inland_sea` terrain of `map/terrain.txt`: its `terrain_over
 
 ## War score (partly traced)
 
-**Province war-score cost (`FUN_140a19330`).** Its tooltip labels are `WARSCORE_COST_*`. The cost:
+**Province war-score cost (`FUN_140a19330`).** The tooltip lines (`WARSCORE_COST_*`) follow the code's order. The cost:
 - starts as development, capped at `AE_PROVINCE_CAP` (30);
-- is raised for a capital (`PEACE_COST_DEMAND_CAPITAL_MULT`);
-- adds a fifth of a province value (likely fort level);
-- adds 20% of the cost per building;
+- × `PEACE_COST_DEMAND_CAPITAL_MULT` (1.2) for the owner's capital;
+- adds the province's trade power ÷ 5 (`WARSCORE_COST_TRADE_POWER`);
+- adds 20% of the cost per building (the game counts buildings with a flag at offset 0x6b, not identified);
 - adds `GREAT_PROJECT_WARSCORE_COST_MODIFIER` (33%) per great project;
-- is reduced by autonomy × `AUTONOMY_WARSCORE_COST_MODIFIER` (0.33);
-- takes −75% for a colony;
-- is scaled by the enemy's size.
+- loses autonomy × `AUTONOMY_WARSCORE_COST_MODIFIER` (0.33);
+- loses 75% for a colony.
 
-The scaling's units are unsure: one branch would multiply by 0.1. A live tooltip would settle it.
+Every province of one owner is then scaled by the same factor: 0.1, or (4 − 3 × a ratio) × 0.1 for owners with fewer than 10 of something at offset 0x1fd4.
+
+**War score is a share, so the scaling cancels.**
+- `FUN_140a192c0`: a province's war score % = its cost ÷ a total × 100.
+- `FUN_14036ed30`: occupation war score = the cost of the provinces held by the enemy ÷ the cost of all the owner's provinces × 100. It only counts provinces whose field at offset 0x560 matches the capital's; that field is not identified.
+- `FUN_1403747b0`: sums the same costs, counting non-cores at half.
+
+**Mercator.** `eu4_preview_war.hpp` implements these, and the province view's `warscore_value` shows the share in percent: Paris 10.7% of France, Ulm 100%. It counts every owned province and every building, and has no great projects or autonomy.
 
 **Battle war score (`FUN_1401dd600`).** Two forms:
 - 0.1 + (one side's losses + a quarter of the other's) ÷ 20, in thousandths;
