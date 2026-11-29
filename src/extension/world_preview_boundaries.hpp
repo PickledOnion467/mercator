@@ -39,6 +39,13 @@ class preview_boundaries {
 	// EU4's state borders (draw_state_borders): a soft dark band where one owner's provinces in different areas meet.
 	GLuint state_program = 0, state_vao = 0, state_vbo = 0;
 	GLsizei state_vertices = 0;
+	// EU4's selected-province glow (border.shader's GLOW_COLOR and GLOW_AMOUNT): a strip along the selected province's
+	// borders, rebuilt when the selection changes. Shore segments are kept for coastal provinces.
+	GLuint selection_program = 0, selection_vao = 0, selection_vbo = 0;
+	GLsizei selection_vertices = 0;
+	uint16_t selection_built = 0;
+	std::vector<segment> shore_segments;
+	std::vector<unsigned> selection_owners;
 	bool river_tapers_built = false; // river segments carry their distance from an upstream end (for the taper)
 	GLint active_loc = -1, highlight_loc = -1, highlight_radius_loc = -1, map_vertical_clip_loc = -1;
 	GLint contour_offset_loc = -1;
@@ -123,6 +130,8 @@ public:
 	struct update_result { unsigned tiles = 0, segments = 0; };
 
 	update_result update_province_owner(uint16_t id, unsigned old_owner, std::span<const unsigned> owners) {
+		selection_owners.assign(owners.begin(), owners.end());
+		selection_built = 0;
 		const auto refs = std::span(province_tiles).subspan(province_tile_offsets[id],
 			province_tile_offsets[id + 1] - province_tile_offsets[id]);
 		update_result result;
@@ -176,6 +185,10 @@ public:
 		if(state_vao) glDeleteVertexArrays(1, &state_vao);
 		if(state_vbo) glDeleteBuffers(1, &state_vbo);
 		if(state_program) glDeleteProgram(state_program);
+		if(selection_vao) glDeleteVertexArrays(1, &selection_vao);
+		if(selection_vbo) glDeleteBuffers(1, &selection_vbo);
+		if(selection_program) glDeleteProgram(selection_program);
+		selection_built = 0;
 		if(strait_vbo) glDeleteBuffers(1, &strait_vbo);
 	}
 
@@ -636,16 +649,9 @@ vec2 contour_segment_point(uvec2 point) {
 }
 
 void main() {
+	// The selected province is drawn by the glow strip (selection_program), not by recolouring its lines.
 	line_width = half_width;
 	line_ink = stroke;
-	if(!river_segment && active_outline.x > 0 && any(equal(attributes, uvec2(active_outline.x)))) {
-		line_width = highlight_radius.x;
-		line_ink = highlight[0];
-	} else if(!river_segment && active_outline.y > 0 && (owner(attributes.x) == uint(active_outline.y)) !=
-			(owner(attributes.y) == uint(active_outline.y))) {
-		line_width = highlight_radius.y;
-		line_ink = highlight[1];
-	}
 	vec2 map_a = contour_segment_point(segment.xy);
 	vec2 map_b = contour_segment_point(segment.zw);
 	line_map_uv = (map_a + map_b) * .5 / map_size;
@@ -808,6 +814,52 @@ void main() {
 			state_program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + ribbon_vertex_glsl, state_fragment_glsl);
 			glUseProgram(state_program);
 			glUniform1i(glGetUniformLocation(state_program, "political_palette"), 1);
+			// EU4 border.shader's glow on the selected province's border strip, with no border texture under it:
+			//   glow = smoothstep(0, 1, GLOW_AMOUNT - |v - 0.5|) * GLOW_COLOR.a
+			//   colour = GLOW_COLOR.rgb * glow, alpha = glow - 0.2
+			// GLOW_COLOR is BORDER_COLOR_SELECTION (defines.lua: 1, 0.8, 0, 1). eu4.exe (FUN_1412ddf00) sets GLOW_AMOUNT
+			// to 0.8 + 0.15 sin(2.5 t) for the selection, so the band swells and fades every 2.5 seconds.
+			// glow_lift stands in for EU4's bloom, which washes the band's core toward pale yellow.
+			//
+			// Matched to live EU4 views of Paris and Troyes (about 20 px per texel), where bloom and grading spread it:
+			// on internal edges a band about one texel wide, golden at its edges and pale yellow in its core, nearly
+			// opaque at the peak and about half as wide at the trough; on country edges the glow lands on the
+			// country ribbon (its diffuse alpha takes 0.35 off the glow), leaving a narrow pale core line over it.
+			constexpr char selection_vertex_glsl[] = R"GLSL(
+layout(location=0) in vec4 point_uv;
+layout(location=1) in uvec2 sides;
+uniform vec2 map_center;
+uniform vec2 map_size;
+out vec2 ribbon_uv;
+flat out float country_edge;
+void main() {
+	vec2 map_point = point_uv.xy;
+	vec4 clip = project_map_point(map_point - map_center, relief_at(map_point / map_size));
+	clip.z -= .0008 * clip.w;
+	gl_Position = clip;
+	ribbon_uv = point_uv.zw;
+	country_edge = float(sides.x);
+}
+)GLSL";
+			constexpr char selection_fragment_glsl[] = R"GLSL(
+in vec2 ribbon_uv;
+flat in float country_edge;
+uniform float glow_amount;
+uniform vec4 glow_color;
+uniform float glow_lift;
+uniform vec2 map_vertical_clip;
+out vec4 frag_color;
+void main() {
+	if(gl_FragCoord.y < map_vertical_clip.x || gl_FragCoord.y >= map_vertical_clip.y) discard;
+	float across = abs(ribbon_uv.y - .5) * mix(1.0, 2.4, country_edge);
+	float glow = smoothstep(0.0, 1.0, glow_amount - across) * glow_color.a;
+	float coverage = clamp((glow - .2) / .65, 0.0, 1.0);
+	vec3 gold = mix(glow_color.rgb, vec3(.8, .72, .9), .25) * .9;
+	vec3 color = mix(gold, vec3(1.0, .93, .65), glow_lift * smoothstep(.7, 1.0, glow));
+	frag_color = vec4(color, coverage * mix(1.0, .9, country_edge));
+}
+)GLSL";
+			selection_program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + selection_vertex_glsl, selection_fragment_glsl);
 			glUseProgram(program);
 		}
 		lighting.bind(program);
@@ -841,7 +893,7 @@ void main() {
 		glGenVertexArrays(GLsizei(vaos.size()), vaos.data());
 		glGenBuffers(GLsizei(vbos.size()), vbos.data());
 		glGenBuffers(1, &indirect);
-		for(auto [vao, vbo] : {std::pair{&ribbon_vao, &ribbon_vbo}, std::pair{&state_vao, &state_vbo}}) {
+		for(auto [vao, vbo] : {std::pair{&ribbon_vao, &ribbon_vbo}, std::pair{&state_vao, &state_vbo}, std::pair{&selection_vao, &selection_vbo}}) {
 			glGenVertexArrays(1, vao);
 			glGenBuffers(1, vbo);
 			glBindVertexArray(*vao);
@@ -854,6 +906,10 @@ void main() {
 		glBindVertexArray(0);
 		ribbon_vertices = upload_strips(ribbon_vbo, std::exchange(ribbon_mesh, {}));
 		state_vertices = upload_strips(state_vbo, std::exchange(state_mesh, {}));
+		selection_owners = owners;
+		shore_segments.clear();
+		for(const auto shore_kind : {unsigned(coast), unsigned(lake)})
+			shore_segments.insert(shore_segments.end(), lines[shore_kind].begin(), lines[shore_kind].end());
 		for(unsigned i = 0; i < kinds; ++i) {
 			if(i == nation_line) continue;
 			glBindVertexArray(vaos[i]);
@@ -895,7 +951,10 @@ void main() {
 	// the province on either side, read from the raster, for the tint.
 	// State borders use the same strips, state_half texels to either side, between provinces of one owner whose EU4
 	// areas differ.
-	static constexpr float ribbon_half = .72f, ribbon_tile = 2.5f, state_half = .5f; // ribbon_tile: 1 / BORDER_TILE (0.4)
+	static constexpr float ribbon_half = .72f, ribbon_tile = 2.5f, state_half = .5f;
+	// The selection strip's half width in texels, and how far EU4's bloom lifts its core (see selection_program).
+	static constexpr float selection_half = .5f;
+	static inline float selection_bloom = .2f; // ribbon_tile: 1 / BORDER_TILE (0.4)
 	static int ribbon_smoothing() {
 		static const int rounds = [] {
 			wchar_t value[8]{};
@@ -913,7 +972,7 @@ void main() {
 		if(std::max(a, b) >= province_areas.size() || !owners[a] || owners[a] != owners[b]) return false;
 		return province_areas[a] && province_areas[b] && province_areas[a] != province_areas[b];
 	}
-	std::vector<ribbon_vertex> build_strips(std::span<const unsigned> owners, bool state, float half) const {
+	std::vector<ribbon_vertex> build_strips(std::span<const unsigned> owners, bool state, float half, uint16_t selection = 0) const {
 		std::vector<ribbon_vertex> mesh;
 		const auto key = [](point p) { return (uint32_t(p.x) << 16) | p.y; };
 		std::unordered_map<uint32_t, std::vector<uint32_t>> next;
@@ -921,8 +980,17 @@ void main() {
 		// first province on the left of travel, the side the strip's + normal (-dy, dx) points to.
 		std::unordered_map<uint64_t, std::array<uint16_t, 2>> provinces;
 		const auto edge_key = [](uint32_t a, uint32_t b) { return a < b ? (uint64_t(a) << 32) | b : (uint64_t(b) << 32) | a; };
+		const auto wanted = [&](segment const& edge) {
+			if(selection) return edge.attributes[0] == selection || edge.attributes[1] == selection;
+			return state ? state_edge(edge, owners) : international(edge, owners);
+		};
+		for(auto const& edge : selection ? std::span(shore_segments) : std::span<const segment>()) {
+			if(!wanted(edge) || key(edge.a) == key(edge.b)) continue;
+			next[key(edge.a)].push_back(key(edge.b));
+			next[key(edge.b)].push_back(key(edge.a));
+		}
 		for(auto const& edge : land_segments) {
-			if(!(state ? state_edge(edge, owners) : international(edge, owners)) || key(edge.a) == key(edge.b)) continue;
+			if(!wanted(edge) || key(edge.a) == key(edge.b)) continue;
 			next[key(edge.a)].push_back(key(edge.b));
 			next[key(edge.b)].push_back(key(edge.a));
 			provinces[(uint64_t(key(edge.a)) << 32) | key(edge.b)] = edge.attributes;
@@ -953,7 +1021,7 @@ void main() {
 				const auto origin = p;
 				// EU4's state and country borders keep the province map's wiggle, so this pass is off for both (they keep the
 				// border's own light smoothing from vectorize); MERCATOR_RIBBON_SMOOTH sets the ribbon's rounds for study.
-				const int rounds = state ? 0 : ribbon_smoothing();
+				const int rounds = state || selection ? 0 : ribbon_smoothing();
 				for(int round = 0; round < rounds; ++round)
 					for(const float factor : {.6f, -.63f}) {
 						auto moved = p;
@@ -982,7 +1050,7 @@ void main() {
 					if(closed) return size_t(((k % long(n - 1)) + long(n - 1)) % long(n - 1));
 					return size_t(std::clamp(k, 0L, long(n) - 1));
 				};
-				const long reach = state || !ribbon_smoothing() ? 1 : 2;
+				const long reach = state || selection || !ribbon_smoothing() ? 1 : 2;
 				auto d = p[index(long(i) + reach)] - p[index(long(i) - reach)];
 				const float len = glm::length(d);
 				const glm::vec2 m = len > 1e-5f ? glm::vec2(-d.y, d.x) / len : (i + 1 < n ? normal[i] : normal[n - 2]);
@@ -994,7 +1062,13 @@ void main() {
 			for(size_t i = 0; i + 1 < n; ++i) {
 				const float len = glm::distance(p[i], p[i + 1]);
 				const auto pair = provinces[(uint64_t(chain[i]) << 32) | chain[i + 1]];
-				const uint32_t plus = pair[0], minus = pair[1];
+				uint32_t plus = pair[0], minus = pair[1];
+				// The selection strip records instead whether the edge is a country border (EU4 glows over the ribbon there).
+				if(selection) {
+					const auto owner = [&](uint32_t id) { return id < owners.size() ? owners[id] : 0u; };
+					plus = international(owner(plus), owner(minus)) ? 1u : 0u;
+					minus = 0;
+				}
 				const float u0 = u / ribbon_tile, u1 = (u + len) / ribbon_tile;
 				const ribbon_vertex a0{p[i].x + offset[i].x, p[i].y + offset[i].y, u0, 0.f, plus, minus};
 				const ribbon_vertex b0{p[i].x - offset[i].x, p[i].y - offset[i].y, u0, 1.f, plus, minus};
@@ -1046,7 +1120,8 @@ public:
 			float terrain, float displacement, unsigned sections, bool borders, bool river_lines, bool river_lighting,
 			GLuint river_tint, GLuint river_tint_second, float tint_mix, float visual_time,
 			preview_border_style const& style,
-			float vector_strength, float contour_offset, bool shore_strokes, uint16_t selected, unsigned country, glm::vec2 map_vertical_clip) {
+			float vector_strength, float contour_offset, bool shore_strokes, uint16_t selected, unsigned country, glm::vec2 map_vertical_clip,
+			float pulse_time = 0.f) {
 		if(!program) return 0;
 		unsigned submissions = 0;
 		// EU4's river meshes have a world width, so the stroke scales with the map rather than the screen. In the
@@ -1289,6 +1364,31 @@ public:
 				++submissions;
 			}
 			glUniform1i(strait_loc, 0);
+		}
+		if(selection_vao && selected != selection_built) {
+			selection_vertices = selected ? upload_strips(selection_vbo, build_strips(selection_owners, false, selection_half, selected)) : 0;
+			selection_built = selected;
+		}
+		if(selection_program && selected && selection_vertices) {
+			glUseProgram(selection_program);
+			glUniform2fv(glGetUniformLocation(selection_program, "viewport"), 1, &pose.viewport.x);
+			glUniform2fv(glGetUniformLocation(selection_program, "map_vertical_clip"), 1, &map_vertical_clip.x);
+			glUniform2fv(glGetUniformLocation(selection_program, "map_size"), 1, &pose.size.x);
+			glUniformMatrix4fv(glGetUniformLocation(selection_program, "camera_clip"), 1, GL_FALSE, &pose.clip[0].x);
+			glUniform1i(glGetUniformLocation(selection_program, "height_grid"), 5);
+			glUniform1i(glGetUniformLocation(selection_program, "height_sections"), GLint(sections));
+			glUniform1f(glGetUniformLocation(selection_program, "relief_amount"), displacement);
+			glUniform1f(glGetUniformLocation(selection_program, "glow_amount"), .8f + .15f * std::sin(2.5f * pulse_time));
+			glUniform4f(glGetUniformLocation(selection_program, "glow_color"), 1.f, .8f, 0.f, 1.f);
+			glUniform1f(glGetUniformLocation(selection_program, "glow_lift"), selection_bloom);
+			glBindVertexArray(selection_vao);
+			for(int copy = -1; copy <= 1; ++copy) {
+				const glm::vec2 center = (pos + glm::vec2(float(copy), 0.f)) * pose.size;
+				glUniform2fv(glGetUniformLocation(selection_program, "map_center"), 1, &center.x);
+				glDrawArrays(GL_TRIANGLES, 0, selection_vertices);
+				++submissions;
+			}
+			glUseProgram(program);
 		}
 		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
 		if(pose.perspective) glDepthMask(GL_TRUE);

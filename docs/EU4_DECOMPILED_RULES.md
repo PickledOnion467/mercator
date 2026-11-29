@@ -102,6 +102,21 @@ At game start (`FUN_1402e64f0`), the game sets each country's treasury to 0 (`Se
 
 Taking X as Mercator's monthly tax, the rule matches the 1444 save two days in: median error 3.3%, with 449 of 665 countries within 5%. The earlier fit had a median of 7.7%, with 73 within 5%. Most countries sit at the 50 minimum; France has 50.26. Misses come from early spending (Ottomans 40, Castile 36, both at war) and from Ming, the only country above the minimum: 74 here against 106. That suggests X is a little more than monthly tax. Mercator uses max(2 × monthly tax, 50).
 
+## Selected province glow
+
+EU4 doesn't recolour the selected province's borders or outline the selected country. The border pass (`FUN_1412ddf00`, which feeds `gfx/FX/border.shader`) gives each border mesh a glow:
+- **Colour (`GLOW_COLOR`):** from a table filled by `FUN_1412dca80`. Entry 1, the selection, is `BORDER_COLOR_SELECTION` (1, 0.8, 0, 1).
+- **Strength (`GLOW_AMOUNT`):** for the selection, 0.8 + 0.15 × sin(2.5 × t), with t in seconds. The band swells and fades over a period of about 2.5 seconds.
+- **Other glows:** types 8–10 (temporary highlights) fade out over a second, and type 11 is a steady 0.9.
+
+In the shader, glow = smoothstep(0, 1, GLOW_AMOUNT − |v − 0.5|) across the strip. It is added to the border texture's colour, less 0.35 × that texture's alpha, and the alpha becomes max(texture alpha, glow − 0.2).
+
+**Where it lands:**
+- **Internal edges:** a gold band about one map texel wide.
+- **Country edges:** the glow falls on the country ribbon and leaves a narrow pale core over it.
+
+**Mercator:** `selection_program` in `world_preview_boundaries.hpp` draws a strip half a texel to each side of the selected province's land, coast and lake edges, with EU4's pulse and colour. Bloom and grading are not reproduced, so the edge softness and the paler core were fitted by eye to live views of Paris and Troyes at about 20 px per texel. `MERCATOR_ARMY_SELECT=1`, added to the army study, captures the glow at its low and high points.
+
 ## Still to trace
 
 - Military access and alliances, for the supply bonus.

@@ -1861,7 +1861,7 @@ struct preview {
 				displacement, relief.subdivisions(), outlines, !diagnostic_mode() && show_rivers, light_terrain && ground_textures[0],
 				drawn_terrain_palette, second, seasonal_mix, animate_water ? wave_time : 0.f, vector_stroke,
 				1.f - contour_mix, contour_offset, vector_shore_strokes && (!align_shore_strokes || !fragment_owns_shore),
-				selected, country, vertical_clip);
+				selected, country, vertical_clip, wave_time);
 		}
 		if(clip_with_stencil) {
 			glDisable(GL_STENCIL_TEST);
@@ -2276,9 +2276,10 @@ void verify_vanilla_ownership(preview& view, imported_eu4 const& imported, std::
 			const int burgundy_stroke = ownership_stroke(view, screen(south), true, 0);
 			const int france_highlight = ownership_stroke(view, screen(north), true, france);
 			const int burgundy_highlight = ownership_stroke(view, screen(south), true, france);
-			if(after ? france_highlight < 25 || burgundy_highlight != 0 :
-					france_highlight != 0 || burgundy_highlight < 25)
-				throw std::runtime_error("The selected-country highlight did not follow the Province of Troyes: " +
+			// EU4 draws no outline around a selected country, whichever way Troyes changes hands.
+			(void)after;
+			if(france_highlight > 4 || burgundy_highlight > 4)
+				throw std::runtime_error("Selecting a country outlined its border at the Province of Troyes: " +
 					std::to_string(france_highlight) + "/" + std::to_string(burgundy_highlight));
 			expect_pick(north - glm::vec2(0.f, .7f), champagne);
 			expect_pick(north + glm::vec2(0.f, .7f), troyes);
@@ -2935,6 +2936,22 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			view.set_visual_time(std::chrono::milliseconds(800));
 			view.draw();
 			view.capture(output);
+			// MERCATOR_ARMY_SELECT=1: the study province selected, at the selection glow's low and high points (EU4's
+			// GLOW_AMOUNT 0.8 + 0.15 sin(2.5 t)), written as <name>-glow-low and -glow-high.
+			if(GetEnvironmentVariableW(L"MERCATOR_ARMY_SELECT", nullptr, 0) > 1) {
+				view.selected = compact;
+				view.state.map_state.set_selected_province(province::from_map_id(compact));
+				for(const auto& [suffix, ms] : {std::pair{"-glow-low", 1885}, std::pair{"-glow-high", 628}}) {
+					auto path = output;
+					path.replace_filename(output.stem().string() + suffix + output.extension().string());
+					view.set_visual_time(std::chrono::milliseconds(ms));
+					view.frontend.invalidate();
+					view.draw();
+					view.capture(path);
+				}
+				view.selected = 0;
+				view.state.map_state.set_selected_province(province::from_map_id(0));
+			}
 			std::ofstream study_report(report);
 			study_report << "army_study=" << original << " armies=" << catalog.armies.size() << "\n";
 			// Distances (map texels between army positions) from the study province to listed provinces, for calibrating
@@ -4091,14 +4108,21 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					glReadPixels(at.x - 3, view.dock() + view.height - 1 - at.y, GLsizei(pixels.size()), 1,
 						GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
 					return std::any_of(pixels.begin(), pixels.end(), [](auto const& pixel) {
-						return pixel[0] >= 230 && pixel[1] >= 145 && pixel[2] < 115;
+						return pixel[0] >= 200 && pixel[1] >= 170 && pixel[2] < 130 && pixel[0] - pixel[2] > 90; // EU4's gold glow
 					});
 				};
+				// The selection glow keeps EU4's map-space width, so it is checked close in; a selected country is not outlined.
 				view.selected = 1;
-				if(!yellow_outline()) throw std::runtime_error("Selected province outline missing");
+				if(zoom > 1.f && !yellow_outline()) {
+					std::array<std::array<uint8_t, 4>, 7> pixels{};
+					glReadPixels(at.x - 3, view.dock() + view.height - 1 - at.y, GLsizei(pixels.size()), 1, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+					std::string seen;
+					for(auto const& pixel : pixels) seen += " " + std::to_string(pixel[0]) + "," + std::to_string(pixel[1]) + "," + std::to_string(pixel[2]);
+					throw std::runtime_error("Selected province glow missing:" + seen);
+				}
 				view.selected = 0;
 				view.country = 1;
-				if(!yellow_outline()) throw std::runtime_error("Selected country outline missing");
+				if(yellow_outline()) throw std::runtime_error("Selecting a country outlined it (EU4 draws no country outline)");
 				view.country = 0;
 				if(yellow_outline() || view.pick(at.x - 2, at.y) != 1 || view.pick(at.x + 2, at.y) != 2)
 					throw std::runtime_error("Outline selection affected geometry or persisted after deselection");

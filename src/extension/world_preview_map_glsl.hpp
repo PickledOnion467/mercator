@@ -327,9 +327,9 @@ vec4 contour_ink(int a, int b, float distance, float u, vec2 normal, mat2 footpr
 	float strength = shore ? shore_contour_strength : contour_mix;
 	if(strength <= 0.0) return vec4(0.0);
 	int kind;
-	if(selected > 0 && (a == selected || b == selected)) kind = 5;
-	else if(selected_country > 0 && (first.r == uint(selected_country)) != (second.r == uint(selected_country))) kind = 6;
-	else if(shore) kind = (first.g | second.g) != 0u ? 4 : 3;
+	// EU4 marks neither the selected province nor its country by recolouring borders; the province glows instead
+	// (the boundary pass's selection strip).
+	if(shore) kind = (first.g | second.g) != 0u ? 4 : 3;
 	else if(is_water(a)) kind = 0;
 	else kind = first.r != 0u && second.r != 0u && first.r != second.r ? 2 : 1;
 
@@ -393,7 +393,6 @@ vec3 color_of(int id, vec4 palette_color, terrain_surface land, painted_water wa
 			color = palette_color.a > .5 ? show_controller(shade_political(color, land.luminance, lighting[0]), id, stripe) : lit_terrain;
 		color = mix(color, lit_terrain, terrain_mix);
 	}
-	if(id == selected) color = mix(color, vec3(1.0), .36);
 	return color;
 }
 
