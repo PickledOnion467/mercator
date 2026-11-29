@@ -101,6 +101,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	for(auto const& node : trade_network.nodes) extra_terms.push_back(node.name);
 	catalog.trade_outgoing.assign(trade_network.nodes.size(), {});
 	catalog.trade_node_names.assign(trade_network.nodes.size(), {});
+	catalog.trade_node_location.assign(trade_network.nodes.size(), 0);
+	for(size_t n = 1; n < trade_network.nodes.size(); ++n) catalog.trade_node_location[n] = uint16_t(trade_network.nodes[n].location);
 	for(size_t n = 1; n < trade_network.nodes.size(); ++n) {
 		catalog.trade_node_names[n] = simple_fs::utf8_to_native(trade_network.nodes[n].name);
 		if(n + 1 < trade_network.outgoing_offsets.size())

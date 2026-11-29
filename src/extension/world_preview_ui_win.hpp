@@ -1205,6 +1205,35 @@ class preview_world_interface {
 			if(found == trade_nodes.end()) trade_nodes.emplace_back(node, 1u); else ++found->second;
 		}
 		std::ranges::stable_sort(trade_nodes, std::greater{}, &std::pair<uint32_t, unsigned>::second);
+		// Nodes within trade range (EU4: a node whose location lies within the country's trade range of one of its provinces,
+		// in map pixels) are listed too, where a merchant can be sent.
+		{
+			static std::unordered_map<unsigned, uint16_t> compact_of;
+			if(compact_of.empty())
+				for(size_t p = 1; p < catalog.province_profiles.size(); ++p) compact_of.emplace(catalog.province_profiles[p].original_id, uint16_t(p));
+			double range = 0;
+			for(size_t i = 0; i <= nation.technology_level && i < catalog.technologies[1].size(); ++i)
+				for(auto const& [name, value] : catalog.technologies[1][i].modifiers) if(name == "trade_range") range += value;
+			range *= 1 + nation.trade_range_bonus;
+			const auto pixels = [&](uint16_t p) {
+				const auto at = p < catalog.army_positions.size() ? catalog.army_positions[p] : glm::vec2(-1.f);
+				return glm::vec2(at.x * 5632.f, at.y * 2048.f);
+			};
+			std::vector<glm::vec2> own;
+			for(size_t p = 1; p < catalog.owners.size() && p < catalog.army_positions.size(); ++p)
+				if(catalog.owners[p] == country && catalog.army_positions[p].x >= 0.f) own.push_back(pixels(uint16_t(p)));
+			for(size_t n = 1; n < catalog.trade_node_location.size(); ++n) {
+				if(std::ranges::any_of(trade_node_index, [&](auto const& e) { return e.second == n; })) continue;
+				const auto found = compact_of.find(catalog.trade_node_location[n]);
+				if(found == compact_of.end() || catalog.army_positions[found->second].x < 0.f) continue;
+				const auto at = pixels(found->second);
+				if(!std::ranges::any_of(own, [&](glm::vec2 o) { return glm::distance(o, at) <= range; })) continue;
+				const uint32_t range_label = catalog.province_profiles[found->second].trade_node;
+				if(!range_label) continue;
+				trade_node_index[range_label] = uint16_t(n);
+				trade_nodes.emplace_back(range_label, 0u);
+			}
+		}
 		trade_row_nodes.clear();
 		for(auto const& [node_label, node_count] : trade_nodes) trade_row_nodes.push_back(trade_node_index[node_label]);
 		const uint32_t home_node = nation.capital && nation.capital < catalog.province_profiles.size() ?
