@@ -94,12 +94,17 @@ inline double preview_war_score(preview_catalog const& catalog, preview_catalog:
 		(attacking ? 1.0 : -1.0) * (war.battle_score + war.attacker_ticking - war.defender_ticking);
 	return std::clamp(score, -100.0, 100.0);
 }
+// A truce's length in months (eu4.exe FUN_140a6fd50): (TRUCE_YEARS 5 + the war score taken in the peace x
+// SCALED_TRUCE_YEARS 10 / 100) x 12 + 1, rounded up.
+inline int preview_truce_months(double score_taken) {
+	return int(std::ceil((5.0 + std::floor(score_taken) * 10.0 / 100.0) * 12.0 + 1.0 - 1e-9));
+}
 // Enforced peace at 100% war score: this side takes the enemy war leader's provinces it occupies, the dearest first,
 // while their cost fits in 100% (a province costs its war score share, eu4.exe FUN_140a192c0; the war goals' peace cost
 // factors apply only to the peace options they list, and Mercator's goals list provinces at 1.0 or not at all); then
 // the war ends. Returns the provinces whose owner or controller changed. Peace below 100% needs the AI to accept, which is not
 // simulated. Aggressive expansion, prestige, the diplomatic power cost and the truce are not modelled.
-inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, size_t war_index, bool attacking) {
+inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, size_t war_index, bool attacking, double* score_taken = nullptr) {
 	std::vector<uint16_t> taken;
 	if(war_index >= catalog.wars.size()) return taken;
 	auto const& war = catalog.wars[war_index];
@@ -116,6 +121,7 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 	for(auto const& [cost, p] : held)
 		if(spent + cost <= 100.0) { spent += cost; taken.push_back(p); }
 	for(const auto p : taken) { catalog.owners[p] = winner; catalog.controllers[p] = winner; }
+	if(score_taken) *score_taken = spent;
 	// Everything else the two sides hold of each other goes back to its owner.
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p) {
 		const bool ours_held = std::ranges::find(ours, catalog.owners[p]) != ours.end() && std::ranges::find(theirs, catalog.controllers[p]) != theirs.end();

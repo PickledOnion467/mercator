@@ -850,13 +850,27 @@ struct preview {
 								L"which the AI decides (not simulated). At 100% the demands are enforced.";
 							frontend.recruit_message = text.str();
 						} else {
-							const auto changed = preview_enforce_peace(c, index, attacking);
+							double taken = 0;
+							const auto changed = preview_enforce_peace(c, index, attacking, &taken);
 							for(const auto p : changed) set_province_ownership(p, c.owners[p], c.controllers[p]);
-							frontend.recruit_message = L"Peace enforced on " + c.countries[target_country].name + L".";
+							// The truce runs from today for preview_truce_months.
+							auto ymd = state.current_date.to_ymd(state.start_date);
+							const int months = preview_truce_months(taken);
+							const int total = int(ymd.month) - 1 + months;
+							ymd.year = uint16_t(ymd.year + total / 12);
+							ymd.month = uint16_t(total % 12 + 1);
+							const auto until = sys::date(ymd, state.start_date);
+							c.truces.push_back({unsigned(player), unsigned(target_country), until.value});
+							frontend.recruit_message = L"Peace enforced on " + c.countries[target_country].name + L"; truce for " +
+								std::to_wstring(months) + L" months.";
 						}
 					}
 				}
 				else if(early) frontend.recruit_message = L"No war may be declared in the first 30 days.";
+				else if(std::ranges::any_of(c.truces, [&](auto const& t) {
+						return ((t.first == player && t.second == target_country) || (t.first == target_country && t.second == player)) &&
+							state.current_date.value < t.until; }))
+					frontend.recruit_message = L"There is a truce with " + c.countries[target_country].name + L".";
 				else if(preview_allied(c, player, target_country) || subject) frontend.recruit_message = L"You cannot declare war on an ally or a subject.";
 				else {
 					// No casus belli yet: EU4's fallback_wargoal (common/wargoal_types), a superiority goal.
@@ -3267,6 +3281,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						}
 						study_report << "peace=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << " castile_provinces=" << castile_before << "->" <<
 							castile_after << " player_provinces=" << player_before << "->" << player_after << " wars_left=" << (catalog.wars.size() - wars_before) << "\n";
+						view.activate_ui({preview_ui_action::declare_war, 0});
+						study_report << "after_peace=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
 					}
 					auto& player_nation = data.catalog.countries[view.frontend.playing_country()];
 					view.activate_ui({preview_ui_action::boost_stability, 0});

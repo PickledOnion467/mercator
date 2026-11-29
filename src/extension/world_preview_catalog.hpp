@@ -343,6 +343,9 @@ struct preview_catalog {
 		uint16_t goal_province = 0; double attacker_ticking = 0, defender_ticking = 0;
 		bool superiority = false; }; // a superiority war goal (fallback_wargoal: wars declared without a casus belli)
 	std::vector<war> wars;
+	// Truces after a peace: the two countries and the date (sys::date value) until which neither may declare war.
+	struct truce { unsigned first = 0, second = 0; uint16_t until = 0; };
+	std::vector<truce> truces;
 	// Battles in progress (eu4_preview_military_sim.hpp).
 	struct battle_side { std::vector<unsigned> armies; double start_strength = 0; double losses = 0; };
 	struct battle { uint16_t province = 0; battle_side attacker, defender; unsigned days = 0; bool over = false; bool naval = false; std::wstring result;
