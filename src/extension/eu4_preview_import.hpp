@@ -188,6 +188,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	std::unordered_map<std::string, preview_government_reform> government_reforms;
 	std::unordered_map<std::string, std::string> basic_reforms; // government -> its basic reform
 	std::unordered_map<unsigned, preview_modifier_list> rank_modifiers; // government rank -> its modifiers
+	std::unordered_map<std::string, std::pair<std::string, double>> privilege_influence; // privilege -> (estate, influence)
 	std::vector<preview_estate> estates;
 	std::unordered_map<std::string, std::filesystem::path> country_history_paths; // tag -> history/countries file
 	std::vector<std::string> installed_dlcs; // `name` of every dlc/*/*.dlc (has_dlc)
@@ -233,6 +234,26 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			read_preview_religions(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), religions);
 		}
 		for(auto const& [key, religion] : religions) extra_terms.push_back(religion.group);
+		// Estate privileges (common/estate_privileges): the estate each belongs to and the influence it gives.
+		for(auto const& entry : files.list("common/estate_privileges", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto doc = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			if(doc.nodes.empty()) continue;
+			for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
+				if(!doc.nodes[top].block) continue;
+				std::string estate;
+				double influence = 0;
+				for(auto field = doc.nodes[top].first_child; field; field = doc.nodes[field].next_sibling) {
+					auto const& f = doc.nodes[field];
+					if(f.block) continue;
+					if(f.key == "estate") estate = f.value;
+					else if(f.key == "influence") influence = preview_script_number(f.value);
+				}
+				// Privileges carry no estate field: the estate is the key's prefix (estate_nobles_french_strong_duchies).
+				(void)estate;
+				privilege_influence[doc.nodes[top].key] = {std::string{}, influence};
+			}
+		}
 		// Government ranks (common/government_ranks: `2 = { diplomats = 1 ... }`): the modifiers each rank gives.
 		for(auto const& entry : files.list("common/government_ranks", ".txt")) {
 			const auto path = files.resolve(entry);
@@ -851,12 +872,13 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			std::unordered_map<std::string_view, std::pair<unsigned, unsigned>> mission_places; // key -> (row, slot)
 			std::vector<std::pair<preview_mission const*, unsigned>> placed_missions;
 			// Starting reforms and accepted cultures from the dated country history.
-			std::vector<std::string> start_reforms, start_attributes;
+			std::vector<std::string> start_reforms, start_attributes, start_privileges;
 			bool reforms_known = false, nomad = false;
 			if(const auto history = country_history_paths.find(definition.tag); history != country_history_paths.end()) {
 				const auto record = historical_country_record(
 					mercator::eu4::script::parse(read_pdx_asset(history->second), mercator::eu4::display_path(history->second)), uint32_t(sdk.date));
 				start_reforms = record.reforms;
+				start_privileges = record.privileges;
 				// A history without government_rank leaves the game's default: kingdom (2), except where the basic reform fixes
 				// the rank (native_basic_reform: fixed_rank = 1). In the 1444 save 195 such countries are rank 2.
 				if(read_pdx_asset(history->second).find("government_rank") == std::string::npos)
@@ -943,6 +965,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				for(auto const& estate : estates) {
 					if(std::ranges::find(present, estate.key) == present.end()) continue;
 					double value = estate.base_influence;
+					for(auto const& privilege : start_privileges)
+						if(const auto found = privilege_influence.find(privilege); found != privilege_influence.end() && privilege.starts_with(estate.key + "_"))
+							value += 100.0 * found->second.second;
 					for(auto const& [condition, amount] : estate.influence_modifiers) {
 						const auto holds = preview_evaluate_start_condition(condition, start);
 						if(!holds) influence_known = false;

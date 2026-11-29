@@ -38,6 +38,7 @@ void replay_province_history(mercator::eu4::script::Document const& document, ui
 // `government` clears them) and accepted cultures.
 struct preview_country_record {
 	std::vector<std::string> reforms, accepted_cultures;
+	std::vector<std::string> privileges; // set_estate_privilege before the date
 };
 inline preview_country_record historical_country_record(mercator::eu4::script::Document const& document, uint32_t date) {
 	preview_country_record record;
@@ -52,6 +53,11 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 			record.accepted_cultures.push_back(node.value);
 		else if(node.key == "remove_accepted_culture")
 			std::erase(record.accepted_cultures, node.value);
+		else if(node.key == "set_estate_privilege" && !node.value.empty()) {
+			std::string privilege(node.value);
+			std::erase(privilege, '"');
+			if(std::find(record.privileges.begin(), record.privileges.end(), privilege) == record.privileges.end()) record.privileges.push_back(privilege);
+		}
 	});
 	return record;
 }
