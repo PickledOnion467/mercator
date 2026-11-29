@@ -390,6 +390,17 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					});
 			}
 		}
+		// Studies: MERCATOR_DLCS=<a save's meta file> uses that save's dlc_enabled list instead, so Mercator's start can be
+		// compared with a save made under other DLCs.
+		if(const auto* meta_path = std::getenv("MERCATOR_DLCS"); meta_path && *meta_path) {
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(meta_path), meta_path);
+			for(auto field = document.nodes.empty() ? 0 : document.nodes[0].first_child; field; field = document.nodes[field].next_sibling)
+				if(document.nodes[field].block && document.nodes[field].key == "dlc_enabled") {
+					installed_dlcs.clear();
+					for(auto item = document.nodes[field].first_child; item; item = document.nodes[item].next_sibling)
+						installed_dlcs.push_back(!document.nodes[item].key.empty() ? document.nodes[item].key : document.nodes[item].value);
+				}
+		}
 		for(size_t i = 1; i < sdk.countries.size(); ++i) extra_terms.push_back(sdk.countries[i].tag + "_ADJ");
 		for(auto const& entry : files.list("common/units", ".txt")) {
 			const auto path = files.resolve(entry);
@@ -911,8 +922,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(const auto reform = government_reforms.find(key); reform != government_reforms.end()) {
 						start_attributes.insert(start_attributes.end(), reform->second.attributes.begin(), reform->second.attributes.end());
 						nomad = nomad || reform->second.nomad;
-						for(auto const& [dlc, attribute] : reform->second.dlc_attributes)
-							if(std::ranges::find(installed_dlcs, dlc) != installed_dlcs.end()) start_attributes.push_back(attribute);
+						for(auto const& conditional : reform->second.dlc_attributes) {
+							const auto active = [&](std::string const& dlc) { return std::ranges::find(installed_dlcs, dlc) != installed_dlcs.end(); };
+							if(std::ranges::all_of(conditional.required, active) && std::ranges::none_of(conditional.forbidden, active))
+								start_attributes.push_back(conditional.attribute);
+						}
 					}
 				entry.trade_posts = std::ranges::find(start_attributes, std::string("can_use_trade_post")) != start_attributes.end();
 				for(auto const& key : record.reforms) {
@@ -996,6 +1010,18 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					}
 				}
 				entry.estates_known = present.size() + absent.size() == estates.size();
+				if(const auto* log = std::getenv("MERCATOR_UNDECIDED_LOG"); log && !entry.estates_known) {
+					static std::ofstream undecided_estates(std::string(log) + ".estates", std::ios::binary);
+					const auto leaf = [&](auto&& self, preview_start_condition const& c) -> std::string {
+						if(preview_evaluate_start_condition(c, start)) return {};
+						if(c.children.empty()) return std::string(c.key.empty() ? c.value : c.key) + "=" + c.value;
+						for(auto const& child : c.children) if(auto k = self(self, child); !k.empty()) return k;
+						return "?";
+					};
+					for(auto const& estate : estates)
+						if(std::ranges::find(present, estate.key) == present.end() && std::ranges::find(absent, estate.key) == absent.end())
+							undecided_estates << definition.tag << '\t' << estate.key << '\t' << leaf(leaf, estate.trigger) << '\n';
+				}
 				for(auto const& estate : estates)
 					if(std::ranges::find(present, estate.key) != present.end()) { entry.estates.emplace_back(term(estate.key), estate.icon); entry.estate_keys.push_back(estate.key); }
 				// Start-date influence and land (eu4.exe DistributeDevelopmentToEstates, FUN_14040e450): each estate's land is

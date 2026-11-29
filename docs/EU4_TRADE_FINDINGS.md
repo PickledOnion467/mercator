@@ -133,6 +133,19 @@ Identical save values across countries of the same kind show that start land dep
 
 The largest remaining errors are the countries with history land changes (Denmark, Granada, Zimbabwe, Tunis, France). 162 countries still have a different estate set.
 
+**DLCs and the comparison save (2026-11-29).** Mercator follows the DLCs enabled in the player's last EU4 run (`game.log`). There, The Cossacks, King of Kings, Dharma, Res Publica and Leviathan are disabled, so countries get no Dhimmi or Indian estates, as EU4 would give them.
+
+`England1444_11_13.eu4` was made with nearly every DLC. `MERCATOR_DLCS=<save>/meta` makes a study run use the save's `dlc_enabled` list. With it:
+- estate-set mismatches fall from 162 countries to 23;
+- estate shares within 1.5 points: 732 of 1,158.
+
+DLC-conditional reform attributes now need every `has_dlc` in their `allow` and none of the `NOT = { has_dlc }`. Before, only the last `has_dlc` was read.
+
+**Remaining estate-set mismatches:**
+- 8 theocracies and prince-bishoprics (Augsburg, Bamberg, Liège …) have no Nobles in the save. Their other estates' land matches exactly (Augsburg: Church 35.0, Burghers 11.67), and the Nobles' share went to the crown. So the estate was removed after the start split.
+- Cossacks are missing for Lithuania, Muscovy and three others.
+- Janissaries are missing for the Ottomans, and Eunuchs for Ming.
+
 **History land changes (2026-11-29, not applied).** 28 country histories carry undated `change_estate_land_share` blocks; France has Nobles +10, Church −5, Burghers −5. Applied after Mercator's start distribution, they make France worse: 12.5 / 45 / 12.5 against the save's 17.0 / 31.0 / 17.0, where the distribution alone gives 17.5 / 35 / 17.5. So the game must apply them before `DistributeDevelopmentToEstates`, which then blends or overrides them. Other cases from the save, all three estates in %:
 - Castile, Nobles +10 and Church −10: 12.4 / 41.8 / 10.8;
 - Denmark, Church −15: Church 0.5;

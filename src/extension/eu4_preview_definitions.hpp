@@ -329,8 +329,10 @@ struct preview_government_reform {
 	std::string icon;
 	preview_modifier_list modifiers;
 	std::vector<std::string> attributes; // custom_attributes set to yes
-	// `conditional = { allow = { has_dlc = X } key = yes }`: (X, key), in effect where the DLC is installed.
-	std::vector<std::pair<std::string, std::string>> dlc_attributes;
+	// `conditional = { allow = { has_dlc = X  NOT = { has_dlc = Y } } key = yes }`: in effect when every X is active
+	// and no Y is.
+	struct dlc_attribute { std::vector<std::string> required, forbidden; std::string attribute; };
+	std::vector<dlc_attribute> dlc_attributes;
 	bool nomad = false;
 };
 inline void read_preview_government_reforms(mercator::eu4::script::Document const& doc,
@@ -350,14 +352,23 @@ inline void read_preview_government_reforms(mercator::eu4::script::Document cons
 				for(auto attribute = field.first_child; attribute; attribute = doc.nodes[attribute].next_sibling)
 					if(!doc.nodes[attribute].block && doc.nodes[attribute].value == "yes") reform.attributes.push_back(doc.nodes[attribute].key);
 			} else if(field.block && field.key == "conditional") {
-				std::string dlc;
+				std::vector<std::string> required, forbidden;
+				bool readable = false;
+				for(auto part = field.first_child; part; part = doc.nodes[part].next_sibling) {
+					if(!doc.nodes[part].block || doc.nodes[part].key != "allow") continue;
+					readable = true;
+					for(auto test = doc.nodes[part].first_child; test; test = doc.nodes[test].next_sibling) {
+						auto const& t = doc.nodes[test];
+						if(!t.block && t.key == "has_dlc") required.push_back(t.value); // as installed_dlcs holds it
+						else if(t.block && t.key == "NOT" && t.first_child && !doc.nodes[t.first_child].next_sibling &&
+								!doc.nodes[t.first_child].block && doc.nodes[t.first_child].key == "has_dlc")
+							forbidden.push_back(doc.nodes[t.first_child].value);
+						else readable = false;
+					}
+				}
+				if(!readable) continue;
 				for(auto part = field.first_child; part; part = doc.nodes[part].next_sibling)
-					if(doc.nodes[part].block && doc.nodes[part].key == "allow")
-						for(auto test = doc.nodes[part].first_child; test; test = doc.nodes[test].next_sibling)
-							if(!doc.nodes[test].block && doc.nodes[test].key == "has_dlc") dlc = doc.nodes[test].value; // as installed_dlcs holds it
-				if(dlc.empty()) continue;
-				for(auto part = field.first_child; part; part = doc.nodes[part].next_sibling)
-					if(!doc.nodes[part].block && doc.nodes[part].value == "yes") reform.dlc_attributes.emplace_back(dlc, doc.nodes[part].key);
+					if(!doc.nodes[part].block && doc.nodes[part].value == "yes") reform.dlc_attributes.push_back({required, forbidden, doc.nodes[part].key});
 			}
 		}
 		// Basic reforms (monarchy_mechanic, native_basic_reform ...) have no icon but carry modifiers every such country has.
