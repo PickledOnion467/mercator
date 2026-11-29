@@ -2974,6 +2974,40 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				study_report << "monarch_power=" << c.military.power[0] << "," << c.military.power[1] << "," << c.military.power[2] <<
 					" ruler_skills=" << c.ruler_skills[0] << "," << c.ruler_skills[1] << "," << c.ruler_skills[2] << "\n";
 			}
+			// MERCATOR_COUNTRY_DUMP=1: every country's start-date values, next to the output as <name>-countries.tsv, for
+			// comparing with a save.
+			if(GetEnvironmentVariableW(L"MERCATOR_COUNTRY_DUMP", nullptr, 0) > 1) {
+				auto path = output;
+				path.replace_filename(output.stem().string() + "-countries.tsv");
+				std::ofstream dump(path);
+				{
+					size_t inland = 0, sea_neighbors = 0;
+					for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+						inland += catalog.province_profiles[p].inland_sea;
+						if(p < catalog.neighbors.size())
+							for(const auto q : catalog.neighbors[p]) sea_neighbors += catalog.province_profiles[q].kind == preview_province_kind::sea;
+					}
+					study_report << "inland_sea_zones=" << inland << " sea_neighbor_links=" << sea_neighbors << "\n";
+				}
+				dump << "tag\tland\tnaval\tfort\tstate\tdiplomats\tmerchants\tmissionaries\tcolonists\tadm\tdip\tmil\tprestige\ttreasury\tland_fl\tnaval_fl\tports\tinfantry\tcavalry\tartillery\theavy_ship\tlight_ship\tgalley\ttransport\n";
+				for(size_t id = 1; id < catalog.countries.size(); ++id) {
+					auto const& c = catalog.countries[id];
+					if(!c.economy.known) continue;
+					dump << c.tag << '\t' << preview_land_upkeep(catalog, unsigned(id)) << '\t' << preview_naval_upkeep(catalog, unsigned(id)) << '\t' <<
+						preview_fort_upkeep(catalog, unsigned(id)) << '\t' << preview_state_upkeep(catalog, unsigned(id), 5632.f) << '\t' <<
+						c.diplomats << '\t' << c.merchants << '\t' << c.missionaries << '\t' << c.colonists << '\t' <<
+						c.military.power[0] << '\t' << c.military.power[1] << '\t' << c.military.power[2] << '\t' << c.prestige << '\t' <<
+						c.military.treasury << '\t' << c.economy.land_force_limit << '\t' << c.economy.naval_force_limit << '\t';
+					unsigned ports = 0;
+					for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+						ports += catalog.owners[p] == id && catalog.province_profiles[p].coastal;
+					std::map<std::string, unsigned> kinds;
+					for(auto const& army : catalog.armies)
+						if(army.owner == id) for(auto const& unit : army.units) ++kinds[catalog.unit_types[unit.type].kind];
+					dump << ports << '\t' << kinds["infantry"] << '\t' << kinds["cavalry"] << '\t' << kinds["artillery"] << '\t' << kinds["heavy_ship"] << '\t' <<
+						kinds["light_ship"] << '\t' << kinds["galley"] << '\t' << kinds["transport"] << '\n';
+				}
+			}
 			// Distances (map texels between army positions) from the study province to listed provinces, for calibrating
 			// movement against EU4's arrival dates: MERCATOR_ARMY_DISTANCES=186,4388,185.
 			if(wchar_t list[256]{}; GetEnvironmentVariableW(L"MERCATOR_ARMY_DISTANCES", list, 256) > 0) {

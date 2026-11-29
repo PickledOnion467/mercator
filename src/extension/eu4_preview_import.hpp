@@ -100,6 +100,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	for(auto const& node : trade_network.nodes) extra_terms.push_back(node.name);
 	// Terrain rules (map/terrain.txt categories): movement_cost and supply_limit per terrain key, read as plain text.
 	std::unordered_map<std::string, std::pair<float, float>> terrain_rules;
+	std::unordered_set<unsigned> inland_sea_ids; // sea zones in an `inland_sea = yes` category's terrain_override (galley waters)
 	if(frontend_ui)
 		if(const auto path = files.resolve("map/terrain.txt"); !path.empty()) {
 			const auto text = read_pdx_asset(path);
@@ -140,6 +141,19 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 								return fallback;
 							};
 							terrain_rules[key] = {value("movement_cost", 1.f), value("supply_limit", 5.f)};
+							if(const auto flag = block.find("inland_sea"); flag != std::string_view::npos &&
+									block.substr(flag, 40).find("yes") != std::string_view::npos)
+								if(const auto list = block.find("terrain_override"); list != std::string_view::npos) {
+									const auto open = block.find('{', list), close = block.find('}', open);
+									if(open != std::string_view::npos && close != std::string_view::npos)
+										for(size_t q = open + 1; q < close;) {
+											while(q < close && !std::isdigit(static_cast<unsigned char>(block[q]))) ++q;
+											size_t e = q;
+											while(e < close && std::isdigit(static_cast<unsigned char>(block[e]))) ++e;
+											if(e > q) inland_sea_ids.insert(unsigned(std::stoul(std::string(block.substr(q, e - q)))));
+											q = e;
+										}
+								}
 							key.clear();
 						}
 					}
@@ -476,6 +490,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					profile.terrain_supply = rule->second.second;
 				}
 				profile.area = intern_province_label(term(area));
+				profile.inland_sea = inland_sea_ids.contains(unsigned(id)) || terrain == "inland_ocean";
 				profile.region = intern_province_label(term(region));
 				if(id < geography.continent.size() && geography.continent[id] && geography.continent[id] < geography.continents.size())
 					profile.continent = intern_province_label(wide(geography.continents[geography.continent[id]]));
@@ -784,9 +799,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				entry.tolerance = {total("tolerance_own"), total("tolerance_heretic"), total("tolerance_heathen")};
 				entry.missionary_strength = total("global_missionary_strength");
 				entry.merchants = total("merchants");
-				entry.diplomats = total("diplomats");
-				entry.missionaries = total("missionaries");
-				entry.colonists = total("colonists");
+				// Envoys besides merchants: the religion's part here; base values, reforms and traditions are added from
+				// start_modifiers once those are all read (below).
+				entry.diplomats = preview_modifier_sum(religion->second.country, "diplomats");
+				entry.missionaries = preview_modifier_sum(religion->second.country, "missionaries");
+				entry.colonists = preview_modifier_sum(religion->second.country, "colonists");
 				entry.trade_efficiency_bonus = total("trade_efficiency");
 				entry.trade_range_bonus = total("trade_range_modifier");
 			}
@@ -939,6 +956,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					entry.ideas.push_back({term(idea), effect_text(modifiers), modifiers.empty() ? std::wstring{} :
 						simple_fs::utf8_to_native("gfx/interface/ideas_EU4/" + modifiers.front().first + ".dds")});
 			}
+			for(auto [field, key] : {std::pair{&entry.diplomats, "diplomats"}, std::pair{&entry.missionaries, "missionaries"},
+					std::pair{&entry.colonists, "colonists"}})
+				if(const auto found = entry.start_modifiers.find(key); found != entry.start_modifiers.end()) *field += found->second;
 		}
 	}
 	if(frontend_ui) {
@@ -985,6 +1005,15 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				catalog.unit_types.push_back({key, unit.kind, unit.unit_type, term(key), unit.pips, unit.hull_size, unit.base_cannons, unit.sail_speed});
 			std::ranges::sort(catalog.unit_types, {}, &preview_unit_type::key);
 			compute_preview_military(catalog, technologies);
+			// Ports on inland seas (galley waters): a province with a map edge to an inland sea zone.
+			std::unordered_set<unsigned> inland_waters;
+			for(auto const& profile : catalog.province_profiles) if(profile.inland_sea) inland_waters.insert(profile.original_id);
+			for(auto& profile : catalog.province_profiles) {
+				const auto id = profile.original_id;
+				if(!id || id >= map.provinces.size()) continue;
+				for(auto edge = map.geometry.begin(id); edge != map.geometry.end(id); ++edge)
+					if(inland_waters.contains(unsigned(edge->to))) { profile.inland_port = true; break; }
+			}
 			generate_preview_armies(catalog);
 			// MERCATOR_ARMY_DUMP=<file>: each starting army and fleet (owner, location, units) and the owner's land morale.
 			if(wchar_t* dump = nullptr; _wdupenv_s(&dump, nullptr, L"MERCATOR_ARMY_DUMP") == 0 && dump) {

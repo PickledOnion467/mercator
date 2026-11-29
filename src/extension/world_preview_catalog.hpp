@@ -269,6 +269,8 @@ struct preview_province_profile {
 	uint32_t capital_name = 0, trade_node = 0;
 	unsigned center_of_trade = 0;
 	bool parliament = false, coastal = false;
+	bool inland_sea = false; // a sea zone of an inland_sea terrain (map/terrain.txt terrain_override): galley waters
+	bool inland_port = false; // a land province bordering an inland sea zone
 	std::vector<std::string> buildings;
 	std::vector<uint32_t> building_names;
 	// Country indices holding a core or claim, in history order.

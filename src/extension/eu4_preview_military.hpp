@@ -11,7 +11,7 @@ struct preview_military_rules {
 	// 15 regiments, about 2 cavalry per 7 regiments, fleets about 15% heavy ships and 28% light ships, the rest
 	// transports. EU4's own split is compiled into the game.
 	unsigned army_split = 15;
-	double cavalry_share = 2.0 / 7.0, heavy_share = .15, light_share = .28;
+	double cavalry_share = 2.0 / 7.0;
 };
 
 // Sum of an absolute technology value (land_morale, military_tactics, infantry_fire ...) over levels 0..level.
@@ -121,19 +121,53 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 		// Naval: STARTING_FLEET_SIZE x force limit at the capital if coastal, else the most developed coastal province.
 		names_used = 0;
 		const auto port = std::ranges::find_if(owned, [&](uint16_t p) { return catalog.province_profiles[p].coastal; });
-		const int heavy = type_of(country, 3) >= 0 ? type_of(country, 3) : type_of(country, 5), light = type_of(country, 4),
-			transport = type_of(country, 6);
-		const unsigned ships = unsigned(std::floor(rules.starting_fleet_size * country.economy.naval_force_limit));
+		const int heavy = type_of(country, 3), light = type_of(country, 4), galley = type_of(country, 5), transport = type_of(country, 6);
+		// EU4's start fleet (eu4.exe FUN_1402e8ed0), in thousandths as the game counts: STARTING_FLEET_SIZE (0.9) x the naval
+		// force limit, at most the limit; TRANSPORT_FRACTION (0.5) of it reserved for transports, at most half the land
+		// force limit and 30; BIGSHIP_FRACTION (0.4) of the rest heavy ships and the remainder light ships. A navy under 20
+		// ships of a country with under 10 ports takes light ships for its heavy ones. Where at least
+		// GALLEY_INLAND_SEA_COAST_RATIO (0.75) of the ports lie on inland seas, the heavy share becomes galleys and takes half
+		// the light ships too (half the galleys turn back into heavy ships from 50 ships). Ships are then raised galleys
+		// first, then heavy, then light, and transports fill the rest. Against the 1444 save this gives England 6 heavy, 9
+		// light and 18 transports and the Ottomans 7 galleys, 3 light and 12 transports, as there.
+		const long fleet_milli = std::min(long(std::floor(rules.starting_fleet_size * country.economy.naval_force_limit * 1000.0)),
+			long(std::floor(country.economy.naval_force_limit * 1000.0)));
+		unsigned heavy_count = 0, light_count = 0, galley_count = 0, transports = 0;
+		unsigned ports = 0, inland_ports = 0;
+		for(const auto p : owned) {
+			if(!catalog.province_profiles[p].coastal) continue;
+			++ports;
+			if(catalog.province_profiles[p].inland_port) ++inland_ports;
+		}
+		if(fleet_milli >= 1000) {
+			const long transport_cap = std::min(30000L, long(std::floor(country.economy.land_force_limit * 1000.0)) / 2);
+			const long reserved = std::min(fleet_milli / 2, transport_cap);
+			long heavy_milli = (fleet_milli - reserved) * 400 / 1000, light_milli = (fleet_milli - reserved) - heavy_milli, galley_milli = 0;
+			if(galley >= 0 && ports && inland_ports * 4 >= ports * 3) {
+				galley_milli = heavy_milli + light_milli / 2;
+				light_milli /= 2;
+				heavy_milli = 0;
+				if(fleet_milli >= 50000) { heavy_milli = galley_milli / 2; galley_milli -= galley_milli / 2; }
+			}
+			if(fleet_milli < 20000 && ports < 10) { light_milli += heavy_milli; heavy_milli = 0; }
+			if(heavy < 0) { light_milli += heavy_milli; heavy_milli = 0; }
+			if(light < 0) light_milli = 0;
+			for(long n = fleet_milli / 1000; n > 0; --n) {
+				if(galley_milli >= 1000) { ++galley_count; galley_milli -= 1000; }
+				else if(heavy_milli >= 1000) { ++heavy_count; heavy_milli -= 1000; }
+				else if(light_milli >= 1000) { ++light_count; light_milli -= 1000; }
+				else ++transports;
+			}
+		}
+		const unsigned ships = heavy_count + light_count + galley_count + transports;
 		if(port != owned.end() && ships && transport >= 0) {
-			const unsigned heavy_count = heavy >= 0 ? unsigned(std::lround(ships * rules.heavy_share)) : 0;
-			const unsigned light_count = light >= 0 ? unsigned(std::lround(ships * rules.light_share)) : 0;
-			const unsigned transports = ships - std::min(ships, heavy_count + light_count);
 			preview_army main;
 			main.owner = unsigned(id);
 			main.location = *port;
 			main.navy = true;
 			main.name = next_name(country.fleet_names, L"Fleet");
 			for(unsigned s = 0; s < heavy_count; ++s) main.units.push_back({uint16_t(heavy), 1.f, float(country.military.naval_morale)});
+			for(unsigned s = 0; s < galley_count; ++s) main.units.push_back({uint16_t(galley), 1.f, float(country.military.naval_morale)});
 			for(unsigned s = 0; s < transports; ++s) main.units.push_back({uint16_t(transport), 1.f, float(country.military.naval_morale)});
 			if(!main.units.empty()) catalog.armies.push_back(std::move(main));
 			if(light_count) {

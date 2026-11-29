@@ -527,29 +527,48 @@ inline constexpr std::array<double, 7> preview_recruit_ducats{10, 25, 30, 50, 20
 // NMilitary.LAND_MAINTENANCE_FACTOR (0.25) of each regiment's cost a year, +LAND_TECH_MAINTENANCE_IMPACT (2%) per military
 // technology level. Matches the 1444 save's land maintenance: France 7.84 (save 7.817), England 8.28 (8.257), the
 // Ottomans 9.05 (9.028).
+// A country modifier at the start (base values, technology, reforms, traditions; preview_country::start_modifiers).
+inline double preview_start_modifier(preview_country const& country, char const* key) {
+	const auto found = country.start_modifiers.find(key);
+	return found == country.start_modifiers.end() ? 0.0 : found->second;
+}
+// The unit cost the maintenance formulas start from (eu4.exe FUN_140348330): the base cost x (1 + the type's cost
+// modifier + the global regiment or ship cost modifier), at least 20% of the base.
+inline double preview_unit_cost(preview_country const& country, std::string const& kind) {
+	double base = 10.0, modifier = 0.0;
+	if(kind == "cavalry") { base = 25.0; modifier = preview_start_modifier(country, "cavalry_cost"); }
+	else if(kind == "artillery") { base = 30.0; modifier = preview_start_modifier(country, "artillery_cost"); }
+	else if(kind == "heavy_ship") { base = 50.0; modifier = preview_start_modifier(country, "heavy_ship_cost"); }
+	else if(kind == "light_ship") { base = 20.0; modifier = preview_start_modifier(country, "light_ship_cost"); }
+	else if(kind == "galley") { base = 10.0; modifier = preview_start_modifier(country, "galley_cost"); }
+	else if(kind == "transport") { base = 12.0; modifier = preview_start_modifier(country, "transport_cost"); }
+	else modifier = preview_start_modifier(country, "infantry_cost");
+	const bool ship = kind == "heavy_ship" || kind == "light_ship" || kind == "galley" || kind == "transport";
+	modifier += preview_start_modifier(country, ship ? "global_ship_cost" : "global_regiment_cost");
+	return base * std::max(.2, 1.0 + modifier);
+}
 inline double preview_land_upkeep(preview_catalog const& catalog, unsigned owner) {
+	auto const& country = catalog.countries[owner];
 	double cost = 0;
 	for(auto const& army : catalog.armies)
 		if(army.owner == owner && !army.navy)
-			for(auto const& unit : army.units) {
-				auto const& kind = catalog.unit_types[unit.type].kind;
-				cost += kind == "cavalry" ? 25.0 : kind == "artillery" ? 30.0 : 10.0;
-			}
-	return cost * .25 / 12.0 * (1.0 + .02 * catalog.countries[owner].technology_level);
+			for(auto const& unit : army.units) cost += preview_unit_cost(country, catalog.unit_types[unit.type].kind);
+	return cost * .25 / 12.0 * (1.0 + preview_start_modifier(country, "land_maintenance_modifier")) * (1.0 + .02 * country.technology_level);
 }
 // Fleet maintenance (eu4.exe FUN_1403c6010): each ship type's cost (heavy 50, light 20, galley 10, transport 12) x its
 // *_MAINT_FACTOR (0.10, 0.03, 0.04, 0.04) a year, / 12 a month, x (1 + NAVAL_TECH_MAINTENANCE_IMPACT 0.02 per technology
 // level). The game's unit cost also carries each country's ship cost modifiers (ideas, traditions), which Mercator does
 // not model: against the 1444 save this is within 2% where heavy ships dominate and runs high for light-ship navies.
 inline double preview_naval_upkeep(preview_catalog const& catalog, unsigned owner) {
+	auto const& country = catalog.countries[owner];
 	double cost = 0;
 	for(auto const& army : catalog.armies)
 		if(army.owner == owner && army.navy)
 			for(auto const& unit : army.units) {
 				auto const& kind = catalog.unit_types[unit.type].kind;
-				cost += kind == "heavy_ship" ? 50.0 * .10 : kind == "light_ship" ? 20.0 * .03 : kind == "galley" ? 10.0 * .04 : 12.0 * .04;
+				cost += preview_unit_cost(country, kind) * (kind == "heavy_ship" ? .10 : kind == "light_ship" ? .03 : .04);
 			}
-	return cost / 12.0 * (1.0 + .02 * catalog.countries[owner].technology_level);
+	return cost / 12.0 * (1.0 + preview_start_modifier(country, "naval_maintenance_modifier")) * (1.0 + .02 * country.technology_level);
 }
 // State maintenance (eu4.exe FUN_140a27d90), a month for each owned province: STATE_MAINTENANCE_DEV_FACTOR (0.007) x its
 // development x (1 + its modifiers + STATE_MAINTENANCE_CONTINENT_FACTOR (0.25) off the capital's continent
@@ -580,7 +599,7 @@ inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owne
 		auto const& profile = catalog.province_profiles[p];
 		if(profile.kind != preview_province_kind::land) continue;
 		const double development = profile.development[0] + profile.development[1] + profile.development[2];
-		double factor = 1.0;
+		double factor = 1.0 + preview_start_modifier(country, "state_maintenance_modifier");
 		if(profile.area && profile.area == home.area) factor -= .5;
 		if(profile.continent != home.continent) factor += .25;
 		if(!accepted(profile.culture)) factor += .25;
@@ -604,7 +623,7 @@ inline double preview_fort_upkeep(preview_catalog const& catalog, unsigned owner
 			else if(building == "fort_17th") cost += 3;
 			else if(building == "fort_18th") cost += 4;
 	}
-	return cost;
+	return cost * std::max(0.0, 1.0 + preview_start_modifier(catalog.countries[owner], "fort_maintenance_modifier"));
 }
 inline std::wstring preview_recruit(preview_catalog& catalog, uint16_t province, unsigned owner, size_t kind) {
 	if(kind > 6 || !owner || owner >= catalog.countries.size()) return L"Nothing to recruit";
