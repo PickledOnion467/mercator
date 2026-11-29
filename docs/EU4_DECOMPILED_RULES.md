@@ -178,7 +178,10 @@ Inland seas are the `inland_sea` terrain of `map/terrain.txt`: its `terrain_over
 
 **Check against the 1444 save** (`MERCATOR_COUNTRY_DUMP`):
 - **Fleets:** every country's fleet size and mix follow the save wherever the force limit agrees. England (6 heavy, 9 light, 18 transports), Denmark and the Ottomans are exact.
-- **Exact counts:** fleet sizes for 566 of 665 countries (532 before the two rules above), army sizes for 301, and cavalry for 533.
+- **Province force limit terms (2026-11-29):** force limits now add each owned province's own terms. These are the trade good's `province` block (grain: land +0.5; naval supplies: naval +0.5, counted in every owned province, not only ports) and buildings / province modifiers (`land_forcelimit`, `naval_forcelimit`).
+  - **Against the save:** land upkeep exact for 447 countries (416 before), infantry 464 (450), cavalry 542 (533), fleet sizes 577 (566), naval upkeep 46 (36).
+  - **Sweden** now matches exactly.
+- **Exact counts:** fleet sizes for 566 of 665 countries before the province terms (532 before the two rules above), army sizes for 301, and cavalry for 533.
 - **Fleet upkeep per ship, still open:** with the ship mix now matching, differences between countries in the save give, per ship at technology 3, about 0.466 a month for a heavy ship (early carrack), 0.046 for a light ship (barque) and 0.041 for a transport (cog). The traced costs give 0.442, 0.053 and 0.042. The earlier exact upkeep matches for galley navies came from the wrong mix (46 exact before, 36 now). What makes the cost differ by unit type is not found yet.
 - **The rest:** these come from Mercator's force limits. Many are one or two regiments high, and France is two low (31 against at least 34). The force-limit inputs, development and autonomy among them, are not settled.
 

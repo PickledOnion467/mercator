@@ -48,7 +48,7 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 	catalog.province_production.assign(catalog.owners.size(), 0.0);
 	catalog.province_trade_value.assign(catalog.owners.size(), 0.0);
 	std::vector<double> tax(catalog.countries.size()), production(catalog.countries.size()), men(catalog.countries.size()),
-		land_dev(catalog.countries.size()), coastal_dev(catalog.countries.size()), sailors(catalog.countries.size());
+		land_extra(catalog.countries.size()), naval_extra(catalog.countries.size()), land_dev(catalog.countries.size()), coastal_dev(catalog.countries.size()), sailors(catalog.countries.size());
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
 		const unsigned owner = catalog.owners[p];
 		if(!owner || owner >= catalog.countries.size()) continue;
@@ -57,6 +57,8 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		const auto [base_tax, base_production, base_manpower] = profile.development;
 		const double development = double(base_tax + base_production + base_manpower);
 		land_dev[owner] += development;
+		if(p < catalog.province_land_forcelimit.size()) land_extra[owner] += catalog.province_land_forcelimit[p];
+		if(p < catalog.province_naval_forcelimit.size()) naval_extra[owner] += catalog.province_naval_forcelimit[p];
 		if(profile.coastal) {
 			coastal_dev[owner] += development;
 			sailors[owner] += catalog.province_sailors[p];
@@ -98,10 +100,10 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		e.monthly_sailors = std::max(5.0, e.max_sailors / 120.0) * (1 + preview_country_modifier(country, "sailors_recovery_speed"));
 		// all_nations (+6 land, +12 naval, in the country modifiers), development (+0.1 each), vassal_subject and
 		// march_subject (+1 each). France 1445 (five appanages, which add nothing): 31.2 here against the live 35, open.
-		e.land_force_limit = (development_land_limit * land_dev[id] +
+		e.land_force_limit = (development_land_limit * land_dev[id] + land_extra[id] +
 			vassal_land_limit * (id < vassal_counts.size() ? vassal_counts[id] : 0) + preview_country_modifier(country, "land_forcelimit")) *
 			(1 + preview_country_modifier(country, "land_forcelimit_modifier"));
-		e.naval_force_limit = (development_naval_limit * coastal_dev[id] + preview_country_modifier(country, "naval_forcelimit") +
+		e.naval_force_limit = (development_naval_limit * coastal_dev[id] + naval_extra[id] + preview_country_modifier(country, "naval_forcelimit") +
 			(subject ? subject_naval_limit : 0.0)) *
 			(1 + preview_country_modifier(country, "naval_forcelimit_modifier"));
 		// The game keeps whole force limits, at least 1 (eu4.exe FUN_140347b60 and FUN_140347dd0 floor the modified sum).
@@ -145,6 +147,8 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 	catalog.province_raw_goods.assign(provinces, 0.0);
 	catalog.province_local_goods.assign(provinces, 0.0);
 	catalog.province_local_efficiency.assign(provinces, 0.0);
+	catalog.province_land_forcelimit.assign(provinces, 0.0);
+	catalog.province_naval_forcelimit.assign(provinces, 0.0);
 	catalog.province_manpower.assign(provinces, 0.0);
 	catalog.province_sailors.assign(provinces, 0.0);
 	for(size_t p = 1; p < provinces && p < catalog.province_profiles.size(); ++p) {
@@ -155,6 +159,9 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 		catalog.province_raw_goods[p] = base_production * 0.2 + inputs.manufactory_goods_factor * preview_province_local(rules, profile, "trade_goods_size", true);
 		catalog.province_local_goods[p] = preview_province_local(rules, profile, "trade_goods_size_modifier");
 		catalog.province_local_efficiency[p] = preview_province_local(rules, profile, "local_production_efficiency");
+		// Province-scope force limit terms: the trade good's province block and buildings / province modifiers.
+		catalog.province_land_forcelimit[p] = profile.goods_land_forcelimit + preview_province_local(rules, profile, "land_forcelimit");
+		catalog.province_naval_forcelimit[p] = profile.goods_naval_forcelimit + preview_province_local(rules, profile, "naval_forcelimit");
 		catalog.province_manpower[p] = base_manpower * 250.0 * (1 + preview_province_local(rules, profile, "local_manpower_modifier"));
 		// The development static modifier's local_sailors (60 per point, ports only).
 		if(profile.coastal) catalog.province_sailors[p] = development * 60.0 * (1 + preview_province_local(rules, profile, "local_sailors_modifier"));

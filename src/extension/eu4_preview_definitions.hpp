@@ -72,6 +72,8 @@ struct preview_modifier_effects {
 struct preview_province_rules {
 	std::unordered_map<std::string, preview_modifier_effects> buildings, static_modifiers, event_modifiers;
 	std::unordered_map<std::string, double> base_prices;
+	// common/tradegoods: each good's `province = { ... }` block (grain: land_forcelimit 0.5; naval supplies: naval_forcelimit 0.5).
+	std::unordered_map<std::string, preview_modifier_effects> goods_province;
 	double garrison_size = 0; // NMilitary.GARRISON_SIZE: garrison per fort level before modifiers
 	// Country-wide starting values: the `base_values` static modifier and NMilitary.BASE_COMBAT_WIDTH.
 	std::unordered_map<std::string, double> country_base_values;
@@ -134,6 +136,10 @@ inline void read_preview_rules_document(mercator::eu4::script::Document const& d
 						rules.country_base_values.insert_or_assign(doc.nodes[child].key, preview_script_number(doc.nodes[child].value));
 		} else if(folder == "common/event_modifiers") {
 			rules.event_modifiers.insert_or_assign(node.key, read_preview_modifier(doc, top));
+		} else if(folder == "common/tradegoods") {
+			for(auto child = node.first_child; child; child = doc.nodes[child].next_sibling)
+				if(doc.nodes[child].block && doc.nodes[child].key == "province")
+					rules.goods_province.insert_or_assign(node.key, read_preview_modifier(doc, child));
 		} else if(folder == "common/prices") {
 			for(auto child = node.first_child; child; child = doc.nodes[child].next_sibling)
 				if(!doc.nodes[child].block && doc.nodes[child].key == "base_price")
@@ -168,7 +174,7 @@ inline preview_province_rules read_preview_province_rules(mercator::eu4::DataFil
 		rules.garrison_size = preview_define(defines, "GARRISON_SIZE");
 		if(const auto width = preview_define(defines, "BASE_COMBAT_WIDTH"); width > 0) rules.country_base_values["combat_width"] = width;
 	}
-	for(auto const* folder : {"common/buildings", "common/static_modifiers", "common/event_modifiers", "common/prices"}) {
+	for(auto const* folder : {"common/buildings", "common/static_modifiers", "common/event_modifiers", "common/prices", "common/tradegoods"}) {
 		for(auto const& entry : files.list(folder, ".txt")) {
 			const auto path = files.resolve(entry);
 			std::ifstream stream(path, std::ios::binary);

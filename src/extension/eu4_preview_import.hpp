@@ -615,6 +615,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				profile.claim_countries = country_ids(source.claims);
 				if(const auto price = province_rules.base_prices.find(source.trade_goods); price != province_rules.base_prices.end())
 					profile.goods_base_price = price->second;
+				if(const auto goods = province_rules.goods_province.find(source.trade_goods); goods != province_rules.goods_province.end()) {
+					profile.goods_land_forcelimit = goods->second.value("land_forcelimit");
+					profile.goods_naval_forcelimit = goods->second.value("naval_forcelimit");
+				}
 				profile.claims = named_countries(source.claims);
 				if(id < province_records.size()) {
 					auto const& record = province_records[id];

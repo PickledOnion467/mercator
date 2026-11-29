@@ -301,6 +301,7 @@ struct preview_province_profile {
 	double fort_level = 0, fort_buildings = 0, fort_capital = 0, fort_modifiers = 0;
 	int building_slots = 0, next_slot_development = 0;
 	double goods_base_price = 0;
+	double goods_land_forcelimit = 0, goods_naval_forcelimit = 0; // the trade good's province block
 	double garrison = 0; // fort level x GARRISON_SIZE, before garrison modifiers
 };
 
@@ -366,6 +367,7 @@ struct preview_catalog {
 	// can be recomputed when provinces change hands: local tax modifier, goods before the owner's goods-size modifiers,
 	// local goods-size modifier, local production efficiency.
 	std::vector<double> province_local_tax, province_raw_goods, province_local_goods, province_local_efficiency;
+	std::vector<double> province_land_forcelimit, province_naval_forcelimit; // the province's own force limit terms (goods, buildings)
 	struct economy_constants {
 		double development_land = 0, development_naval = 0, vassal_land = 0, subject_naval = 0;
 		std::vector<unsigned> vassal_counts;
