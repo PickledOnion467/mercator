@@ -11,6 +11,7 @@
 #include "eu4_preview_model_definitions.hpp"
 #include "eu4_preview_economy.hpp"
 #include "eu4_preview_military.hpp"
+#include "eu4_preview_trade.hpp"
 #include "eu4_preview_ambient.hpp"
 #include "eu4_preview_seasons.hpp"
 #include "eu4_preview_climate.hpp"
@@ -98,6 +99,14 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	for(auto const& record : province_records)
 		for(auto const& key : record.modifiers) extra_terms.push_back(key);
 	for(auto const& node : trade_network.nodes) extra_terms.push_back(node.name);
+	catalog.trade_outgoing.assign(trade_network.nodes.size(), {});
+	catalog.trade_node_names.assign(trade_network.nodes.size(), {});
+	for(size_t n = 1; n < trade_network.nodes.size(); ++n) {
+		catalog.trade_node_names[n] = simple_fs::utf8_to_native(trade_network.nodes[n].name);
+		if(n + 1 < trade_network.outgoing_offsets.size())
+			for(unsigned r = trade_network.outgoing_offsets[n]; r < trade_network.outgoing_offsets[n + 1] && r < trade_network.routes.size(); ++r)
+				catalog.trade_outgoing[n].push_back(uint16_t(trade_network.routes[r].destination));
+	}
 	// Terrain rules (map/terrain.txt categories): movement_cost and supply_limit per terrain key, read as plain text.
 	std::unordered_map<std::string, std::pair<float, float>> terrain_rules;
 	std::unordered_set<unsigned> inland_sea_ids; // sea zones in an `inland_sea = yes` category's terrain_override (galley waters)
@@ -593,6 +602,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				}
 				if(id < trade_network.province_node.size() && trade_network.province_node[id] < trade_network.nodes.size())
 					profile.trade_node = intern_province_label(term(trade_network.nodes[trade_network.province_node[id]].name));
+					profile.trade_node_index = uint16_t(trade_network.province_node[id]);
 				profile.coastal = !is_water && std::any_of(map.geometry.begin(uint16_t(id)), map.geometry.end(uint16_t(id)),
 					[&](auto const& edge) { return map.provinces[edge.to].sea; });
 				catalog.province_profiles.push_back(std::move(profile));
@@ -955,7 +965,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				}
 				entry.estates_known = present.size() + absent.size() == estates.size();
 				for(auto const& estate : estates)
-					if(std::ranges::find(present, estate.key) != present.end()) entry.estates.emplace_back(term(estate.key), estate.icon);
+					if(std::ranges::find(present, estate.key) != present.end()) { entry.estates.emplace_back(term(estate.key), estate.icon); entry.estate_keys.push_back(estate.key); }
 				// Start-date influence and land (eu4.exe DistributeDevelopmentToEstates, FUN_14040e450): each estate's land is
 				// its influence over ESTATE_START_CROWNLAND_INFLUENCE (10) + every estate's influence; crown land is then raised
 				// to ESTATE_MIN_DISTRIBUTED_CROWNLAND (30), the estates keeping their ratio. Influence then gains
@@ -1299,6 +1309,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	state.start_date = sys::absolute_time_point(first);
 	state.end_date = state.start_date + max_module_days;
 	state.current_date = sys::date(first, state.start_date);
+	if(frontend_ui) catalog.country_trade_income = preview_compute_trade(catalog).income;
 	return imported;
 }
 }

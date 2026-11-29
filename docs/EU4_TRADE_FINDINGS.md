@@ -1,6 +1,6 @@
 # EU4 trade: findings so far (1444 save, 2026-11-29)
 
-Trade is not modelled in Mercator yet. Notes toward it, checked against `England1444_11_13.eu4`, whose `trade` section records, per node:
+Mercator models trade from its home node in `src/extension/eu4_preview_trade.hpp`: no merchants, steering or light ships yet. Notes toward it, checked against `England1444_11_13.eu4`, whose `trade` section records, per node:
 - `local_value`, `current` (local plus incoming), `outgoing` and `retention`;
 - per country: power from provinces (`province_power`), total power (`val`), `power_fraction`, and the money it takes.
 
@@ -107,6 +107,13 @@ These rules are checked on the save's own node values:
   - privileges granted in history: France's Nobles have `estate_nobles_french_strong_duchies` (+10 influence, granted 1444.10.1);
   - conditions such as `dominant_religion`, `is_part_of_hre`, `has_ruler_modifier` and other estates' influence. No country decides all its conditions yet, so `estate_influence_known` is false everywhere.
 - **France:** Church 10, Nobles 10 + 10 (privilege), Burghers 10 + 5 (centre of trade) − 5 (low trade income) give land 1 : 2 : 1 before the 1444.11.12 land seizure, against 1 : 1.82 : 1 in the save. The seizure's rule is not traced.
+
+**Mercator's trade (2026-11-29).** `preview_compute_trade` runs these rules over the trade network: every country collects in its capital's node.
+- **Check against the 1444 save** (home-node income, where the save's AI has merchants placed):
+  - France 2.685 against 2.734; Burgundy 2.032 against 2.024; Liège and Nevers within 5%;
+  - median error over 658 countries 16%.
+- **Total trade income:** about half the save's, because the AI places merchants at the start. England and Venice are high in the save because their merchants steer trade home.
+- **Treasury:** trade is added monthly, and the Economy page shows it.
 
 Side finding: diplomatic technology 3 also gives `naval_maintenance` +0.1, which fleet upkeep should include.
 

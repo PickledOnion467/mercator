@@ -57,6 +57,7 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 	catalog.province_production.assign(catalog.owners.size(), 0.0);
 	catalog.province_manpower.assign(catalog.owners.size(), 0.0);
 	catalog.province_sailors.assign(catalog.owners.size(), 0.0);
+	catalog.province_trade_value.assign(catalog.owners.size(), 0.0);
 	std::vector<double> tax(catalog.countries.size()), production(catalog.countries.size()), men(catalog.countries.size()),
 		land_dev(catalog.countries.size()), coastal_dev(catalog.countries.size()), sailors(catalog.countries.size());
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
@@ -84,6 +85,7 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 			(1 + preview_province_local(rules, profile, "trade_goods_size_modifier") +
 				preview_country_modifier(country, "trade_goods_size_modifier") +
 				preview_country_modifier(country, "global_trade_goods_size_modifier"));
+		catalog.province_trade_value[p] = goods * profile.goods_base_price;
 		catalog.province_production[p] = goods * profile.goods_base_price * (1 + preview_country_modifier(country, "production_efficiency") +
 			preview_province_local(rules, profile, "local_production_efficiency"));
 		production[owner] += catalog.province_production[p];

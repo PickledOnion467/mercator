@@ -2354,6 +2354,9 @@ class preview_world_interface {
 		}
 		for(auto const& [key, value] : owned_values) values.emplace_back(key, value);
 		values.emplace_back("nation_tax_income", nation_tax_income);
+		static std::wstring nation_trade_income;
+		nation_trade_income = nation_country < catalog.country_trade_income.size() ? fixed(catalog.country_trade_income[nation_country], 2) : std::wstring(L"-");
+		values.emplace_back("nation_trade_income", nation_trade_income);
 		values.emplace_back("nation_production_income", nation_production_income);
 		values.emplace_back("nation_land_force_limit", nation_land_force_limit);
 		values.emplace_back("nation_naval_force_limit", nation_naval_force_limit);

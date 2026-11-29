@@ -66,6 +66,7 @@ struct preview_country {
 	std::vector<std::pair<std::wstring, int>> estates;
 	// Per estate (same order): its start-date influence (percent) and land share (percent of development), and whether every
 	// influence condition could be decided (otherwise the influence is a lower bound and the shares are approximate).
+	std::vector<std::string> estate_keys; // common/estates keys of `estates`, same order
 	std::vector<double> estate_influence, estate_land;
 	bool estate_influence_known = false;
 	double crown_land = 100;
@@ -281,6 +282,7 @@ struct preview_province_profile {
 	bool parliament = false, coastal = false;
 	bool inland_sea = false; // a sea zone of an inland_sea terrain (map/terrain.txt terrain_override): galley waters
 	bool inland_port = false; // a land province bordering an inland sea zone
+	uint16_t trade_node_index = 0; // index into preview_catalog::trade_outgoing (0: none)
 	std::vector<std::string> buildings;
 	std::vector<uint32_t> building_names;
 	// Country indices holding a core or claim, in history order.
@@ -345,6 +347,11 @@ struct preview_catalog {
 	// Per compact province, from the start economy: yearly tax and production before the country's flat terms, and the
 	// men and sailors it adds to its owner's maximum (the province view's income and military values).
 	std::vector<double> province_tax, province_production, province_manpower, province_sailors;
+	std::vector<double> province_trade_value; // goods produced x base price, yearly (the province's local trade value x 12)
+	// The trade network (common/tradenodes): each node's outgoing nodes (index 0 unused), and its name.
+	std::vector<std::vector<uint16_t>> trade_outgoing;
+	std::vector<std::wstring> trade_node_names;
+	std::vector<double> country_trade_income; // per country, ducats a month (eu4_preview_trade.hpp), refreshed monthly
 	std::vector<glm::vec2> army_positions; // per compact province: where its army stands (map/positions.txt), normalized
 	std::vector<unsigned> country_army_model; // per country: its infantry unit model (UINT_MAX when none)
 	std::vector<unsigned> unit_type_model;    // per unit type: its ship model (UINT_MAX for land units or none)

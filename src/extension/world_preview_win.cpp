@@ -854,6 +854,10 @@ struct preview {
 				set_province_ownership(province, data.catalog.owners[province], controller);
 			if(state.current_date.to_ymd(state.start_date).day == 1) {
 				preview_advance_military_month(data.catalog);
+				// Trade: each country's monthly income from its home node (eu4_preview_trade.hpp).
+				data.catalog.country_trade_income = preview_compute_trade(data.catalog).income;
+				for(size_t c = 1; c < data.catalog.countries.size() && c < data.catalog.country_trade_income.size(); ++c)
+					data.catalog.countries[c].military.treasury += data.catalog.country_trade_income[c];
 				preview_advance_ai(data.catalog, frontend.playing_country(), map_size_texels());
 			}
 			return true;
@@ -3031,7 +3035,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								'\t' << c.estate_influence[e] << '\t' << c.estate_land[e] << '\n';
 					}
 				}
-				dump << "tag\tland\tnaval\tfort\tstate\tdiplomats\tmerchants\tmissionaries\tcolonists\tadm\tdip\tmil\tprestige\ttreasury\tland_fl\tnaval_fl\tports\tinfantry\tcavalry\tartillery\theavy_ship\tlight_ship\tgalley\ttransport\n";
+				dump << "tag\tland\tnaval\tfort\tstate\tdiplomats\tmerchants\tmissionaries\tcolonists\tadm\tdip\tmil\tprestige\ttreasury\tland_fl\tnaval_fl\tports\tinfantry\tcavalry\tartillery\theavy_ship\tlight_ship\tgalley\ttransport\ttrade\n";
+				const auto trade = preview_compute_trade(catalog);
 				for(size_t id = 1; id < catalog.countries.size(); ++id) {
 					auto const& c = catalog.countries[id];
 					if(!c.economy.known) continue;
@@ -3047,7 +3052,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					for(auto const& army : catalog.armies)
 						if(army.owner == id) for(auto const& unit : army.units) ++kinds[catalog.unit_types[unit.type].kind];
 					dump << ports << '\t' << kinds["infantry"] << '\t' << kinds["cavalry"] << '\t' << kinds["artillery"] << '\t' << kinds["heavy_ship"] << '\t' <<
-						kinds["light_ship"] << '\t' << kinds["galley"] << '\t' << kinds["transport"] << '\n';
+						kinds["light_ship"] << '\t' << kinds["galley"] << '\t' << kinds["transport"] << '\t' << trade.income[id] << '\n';
 				}
 			}
 			// Distances (map texels between army positions) from the study province to listed provinces, for calibrating

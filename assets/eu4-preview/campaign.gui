@@ -2213,9 +2213,8 @@ guiTypes = {
 						size = { x = 54 y = 20 }
 						font = "vic_18"
 						format = "right"
-						text = "-"
-						mercator_color = "150 140 120"
-						mercator_tooltip = "Trade: not simulated yet."
+						mercator_binding = "nation_trade_income"
+						mercator_tooltip = "Trade: {nation_trade_income} a month from the home trade node: power share x the value the node keeps x (1 + trade efficiency). Merchants, steering and light ships protecting trade are not simulated yet."
 					}
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_3_name"
