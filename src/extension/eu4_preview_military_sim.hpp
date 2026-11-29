@@ -356,6 +356,7 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 inline double preview_land_upkeep(preview_catalog const& catalog, unsigned owner);
 inline double preview_naval_upkeep(preview_catalog const& catalog, unsigned owner);
 inline double preview_fort_upkeep(preview_catalog const& catalog, unsigned owner);
+inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owner, float map_width);
 // Monthly: regiments outside battle refill MONTHLY_REINFORCE of their strength from their owner's manpower pool, morale
 // recovers MORALE_RECOVERY_SPEED of the maximum (more at home), and pools refill with the monthly recovery.
 inline void preview_advance_military_month(preview_catalog& catalog, preview_military_sim_rules const& rules = {}) {
@@ -365,7 +366,7 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 		country.military.manpower = std::min(country.economy.max_manpower, country.military.manpower + country.economy.monthly_manpower);
 		country.military.sailors = std::min(country.economy.max_sailors, country.military.sailors + country.economy.monthly_sailors);
 		country.military.treasury += country.economy.monthly_tax + country.economy.monthly_production - preview_land_upkeep(catalog, unsigned(id)) -
-			preview_naval_upkeep(catalog, unsigned(id)) - preview_fort_upkeep(catalog, unsigned(id));
+			preview_naval_upkeep(catalog, unsigned(id)) - preview_fort_upkeep(catalog, unsigned(id)) - preview_state_upkeep(catalog, unsigned(id), 5632.f);
 	}
 	// Attrition, as EU4 computes it (decompiled from eu4.exe; docs/EU4_DECOMPILED_RULES.md), in percent of strength a month:
 	//  - supply: the owner's regiments in the province (its weight) over the supply limit, weight / limit when the weight
@@ -548,6 +549,46 @@ inline double preview_naval_upkeep(preview_catalog const& catalog, unsigned owne
 				cost += kind == "heavy_ship" ? 50.0 * .10 : kind == "light_ship" ? 20.0 * .03 : kind == "galley" ? 10.0 * .04 : 12.0 * .04;
 			}
 	return cost / 12.0 * (1.0 + .02 * catalog.countries[owner].technology_level);
+}
+// State maintenance (eu4.exe FUN_140a27d90), a month for each owned province: STATE_MAINTENANCE_DEV_FACTOR (0.007) x its
+// development x (1 + its modifiers + STATE_MAINTENANCE_CONTINENT_FACTOR (0.25) off the capital's continent
+// + STATE_MAINTENANCE_CULTURE_FACTOR (0.25) for a culture the owner does not accept + STATE_MAINTENANCE_DISTANCE_FACTOR
+// (0.001) x the great-circle distance to the capital in map pixels), at least 0. Of the modifiers, in_capital_state
+// (-0.5 in the capital's area) is applied; reforms, ideas and buildings are not modelled. Against the 1444 save the
+// median country comes out 1.3% high (France 1.678 against 1.626).
+inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owner, float map_width = 5632.f) {
+	if(!owner || owner >= catalog.countries.size()) return 0;
+	auto const& country = catalog.countries[owner];
+	const uint16_t capital = country.capital;
+	if(!capital || capital >= catalog.province_profiles.size()) return 0;
+	auto const& home = catalog.province_profiles[capital];
+	const auto where = [&](uint16_t p) {
+		const auto at = p < catalog.army_positions.size() ? catalog.army_positions[p] : glm::vec2(-1.f);
+		// Normalized map position (y from the top) to latitude and longitude on EU4's map (MIN/MAX_LATITUDE_FOR_MAP -60/72).
+		return glm::vec2(glm::radians(72.f - at.y * 132.f), glm::radians(at.x * 360.f - 180.f));
+	};
+	const auto home_at = where(capital);
+	const auto accepted = [&](uint32_t culture) {
+		if(!culture || culture >= catalog.province_labels.size()) return true;
+		auto const& name = catalog.province_labels[culture];
+		return std::ranges::any_of(country.accepted_cultures, [&](auto const& c) { return c.name == name; });
+	};
+	double cost = 0;
+	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
+		if(catalog.owners[p] != owner) continue;
+		auto const& profile = catalog.province_profiles[p];
+		if(profile.kind != preview_province_kind::land) continue;
+		const double development = profile.development[0] + profile.development[1] + profile.development[2];
+		double factor = 1.0;
+		if(profile.area && profile.area == home.area) factor -= .5;
+		if(profile.continent != home.continent) factor += .25;
+		if(!accepted(profile.culture)) factor += .25;
+		const auto at = where(uint16_t(p));
+		const double h = std::pow(std::sin((at.x - home_at.x) / 2.0), 2.0) + std::cos(at.x) * std::cos(home_at.x) * std::pow(std::sin((at.y - home_at.y) / 2.0), 2.0);
+		factor += .001 * 2.0 * std::asin(std::sqrt(std::clamp(h, 0.0, 1.0))) * map_width / (2.0 * 3.14159265358979323846);
+		cost += .007 * development * std::max(0.0, factor);
+	}
+	return cost;
 }
 // Fort maintenance: 1 ducat a month per fort level of each fort building the country owns (fort_15th 1 up to fort_18th 4),
 // x (1 + fort_maintenance_modifier, not modelled). Exact for 128 of the 154 countries paying for forts in the 1444 save;

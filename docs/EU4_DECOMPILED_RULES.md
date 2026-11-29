@@ -136,6 +136,20 @@ The land cost (`FUN_1403c6970`) has the same shape, with `LAND_MAINTENANCE_FACTO
 
 Mercator charges both every month, alongside land upkeep (`preview_naval_upkeep`, `preview_fort_upkeep`).
 
+## State maintenance
+
+`FUN_140a27d90` computes each owned province's monthly cost as `STATE_MAINTENANCE_DEV_FACTOR` (0.007) × development, times one plus the sum of:
+- the province's and the country's state-maintenance modifiers (`in_capital_state` −0.5 in the capital's area, reforms, ideas, buildings);
+- `STATE_MAINTENANCE_CONTINENT_FACTOR` 0.25 when the province is on another continent from the capital;
+- `STATE_MAINTENANCE_CULTURE_FACTOR` 0.25 when its culture is not accepted;
+- `STATE_MAINTENANCE_DISTANCE_FACTOR` 0.001 × the distance to the capital.
+
+The result is at least 0. The province edicts' `EDICTS_COST_INCREASE` multiplies the base when an edict is set.
+
+The distance (`FUN_14088a390`) is great-circle, converted to map pixels (5632 to 360°). It becomes the straight-line pixel distance when the game is set to Cartesian distances.
+
+**Check against the 1444 save:** with `in_capital_state` the only modifier applied, the median country is 1.3% high and 169 of 665 are within 1%. Poland is exact; France is 1.678 against 1.626. Mercator uses `preview_state_upkeep`, with positions from `positions.txt`.
+
 ## Still to trace
 
 - Military access and alliances, for the supply bonus.

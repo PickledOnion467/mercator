@@ -477,6 +477,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				}
 				profile.area = intern_province_label(term(area));
 				profile.region = intern_province_label(term(region));
+				if(id < geography.continent.size() && geography.continent[id] && geography.continent[id] < geography.continents.size())
+					profile.continent = intern_province_label(wide(geography.continents[geography.continent[id]]));
 				profile.culture = intern_province_label(term(source.culture));
 				profile.religion = intern_province_label(term(source.religion));
 				profile.goods = intern_province_label(term(source.trade_goods));

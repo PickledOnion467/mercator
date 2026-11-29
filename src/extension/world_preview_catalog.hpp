@@ -242,6 +242,7 @@ struct preview_province_profile {
 	preview_province_kind kind{};
 	std::array<int, 3> development{};
 	uint32_t terrain = 0, terrain_key = 0, area = 0, region = 0, culture = 0, religion = 0, goods = 0, cores = 0, claims = 0;
+	uint32_t continent = 0; // map/continent.txt key (interned label), 0 when none
 	float movement_cost = 1.f, terrain_supply = 5.f; // map/terrain.txt: the terrain's movement_cost and supply_limit
 	// 1-based frames in the installed religion and trade-good icon strips; 0 when unknown.
 	unsigned religion_icon = 0, goods_icon = 0;

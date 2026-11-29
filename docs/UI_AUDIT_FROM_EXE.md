@@ -90,7 +90,7 @@ The original list:
 | Province window `defensiveness_value` (fort defence) | fort defence |
 | `warscore_value` | war score cost (peace deals) |
 | Military page `military_defensiveness_value`, `military_siegeability_value`, `military_ship_durability_value`, `military_naval_engagement_value`, `military_cavalry_ratio_label` | country modifiers; cavalry ratio uses `INSUFFICIENT_SUPPORT` |
-| Economy page `economy_expenses_listbox_1_value` (State Maintenance) | the `STATE_MAINTENANCE_*` defines exist; the formula is in code |
+| Economy page `economy_expenses_listbox_1_value` (State Maintenance) | **done 2026-11-28**: traced; the median country is 1.3% high |
 | Economy page `economy_expenses_listbox_9_value` (Fleet Maintenance) | **done 2026-11-28**: a factor per ship type, traced (see EU4_DECOMPILED_RULES.md) |
 | Economy page `economy_expenses_listbox_4_value` (Fort Maintenance) | **done 2026-11-28**: 1 a month per fort level, exact for 128 of 154 countries |
 

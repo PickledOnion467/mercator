@@ -2465,9 +2465,8 @@ guiTypes = {
 						size = { x = 54 y = 20 }
 						font = "vic_18"
 						format = "right"
-						text = "-"
-						mercator_color = "150 140 120"
-						mercator_tooltip = "State Maintenance: not simulated yet."
+						mercator_binding = "economy_expenses_listbox_1_value"
+						mercator_tooltip = "State maintenance: 0.007 x development a month for each province, x (1 - 50% in the capital's area + 25% off its continent + 25% for a non-accepted culture + 0.1% per map pixel from the capital); reform, idea and building modifiers are not modelled."
 					}
 					instantTextBoxType = {
 						name = "economy_expenses_listbox_2_name"
