@@ -61,6 +61,18 @@ The save's `val` drifts toward `max_pow` over time; that is the save's smoothing
 
 A collector's `power_fraction` = its power ÷ the node's `collector_power`; France has 126.893 ÷ 417.109 = 0.304. Its `total` = fraction × the node's `current` value: 0.304 × 8.411 = 2.556. Its `money` (2.734) is `total` × about 1.07, which is likely trade efficiency.
 
+## Value flow between nodes
+
+These rules are checked on the save's own node values:
+- **Total and retained value:** a node's total value is local + incoming. It keeps (`current`) total × retention and sends total × (1 − retention) on.
+  - Bordeaux: 4.308 × 0.492 = 2.12 kept and 2.188 sent.
+  - Champagne: (7.43 + 2.953) × 0.19 = 1.972 sent.
+- **Retention:** `retain_power` ÷ (`retain_power` + `pull_power`); Champagne gives 417.109 ÷ (417.109 + 98.315) = 0.809.
+  - `retain_power` is the collectors' power.
+  - `pull_power` is the power of non-collecting countries whose home node (trade port) lies downstream. In Champagne that is every non-collector except Provence (home Bordeaux) and Aragon (home Valencia): 115.642 − 17.327 = 98.315.
+- **Splitting:** what is sent splits over the outgoing links by `steer_power`, which is 0.5 / 0.5 for Champagne with no merchants steering. Each downstream node's incoming is the sum of its upstream nodes' `value_added_outgoing` × that share; the English Channel matches exactly (3.958).
+- **Added value:** `value_added_outgoing` equals `outgoing` at the start. `TRADE_ADDED_VALUE_MODIFER` (5%) applies when merchants steer.
+
 ## Still to work out
 
 - Incoming value: how upstream nodes pass value down (`TRADE_PROPAGATE_DIVIDER` 5, `TRADE_PROPAGATE_THRESHOLD` 2, `TRADE_ADDED_VALUE_MODIFER` 0.05).
