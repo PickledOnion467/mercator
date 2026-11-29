@@ -200,7 +200,7 @@ Every province of one owner is then scaled by the same factor: 0.1, or (4 − 3 
 - `FUN_14036ed30`: occupation war score = the cost of the provinces held by the enemy ÷ the cost of all the owner's provinces × 100. It only counts provinces whose field at offset 0x560 matches the capital's; that field is not identified.
 - `FUN_1403747b0`: sums the same costs, counting non-cores at half.
 
-**Mercator.** `eu4_preview_war.hpp` implements these, and the province view's `warscore_value` shows the share in percent: Paris 10.7% of France, Ulm 100%. It counts every owned province and every building, and has no great projects or autonomy.
+**Mercator.** `eu4_preview_war.hpp` implements these, and the province view's `warscore_value` shows the share in percent (Ulm, one province, 100%). It counts every owned province and every building, and has no great projects or autonomy.
 
 **Battle war score (`FUN_1401dd600`).** The function reads a battle record. A flag at offset 0x108 picks the side, and two values sit at offsets 0x64 and 0xdc.
 - **With the location flag set:** this branch uses the land force limit, so it is the land form. The loser's losses ÷ (2 × the larger of its land force limit in men and those losses) × `WARSCORE_MAX_FROM_BATTLES` (40) ÷ 2. That gives at most 10 per battle.
@@ -209,7 +209,7 @@ Every province of one owner is then scaled by the same factor: 0.1, or (4 − 3 
 
 **Mercator.** Each land battle adds the land form to every war the two owners fight on opposite sides (`war.battle_score`, within ±40). The diplomacy page's war rows show occupation plus land battles; naval battles, the unknown term and the war goal's ticking score are left out.
 - **Army study:** England lost 7,084 men and France gained 1.8.
-- **The cost's base:** `WARSCORE_COST_BASE` 5 was added to the province cost. Paris is now 8.5% of France and the study's occupation 8.5%.
+- **The cost's base:** `WARSCORE_COST_BASE` 5 was added to the province cost. Paris is now 9.4% of France (10.7% without it), London 6.9% of England, and the study's occupation 8.5%.
 
 ## Still to trace
 
