@@ -93,6 +93,14 @@ These rules are checked on the save's own node values:
 
 **Estate land at the start.** At game start (`FUN_1402e64f0`, `GenerateNonHistoricalAttributes`), crown land below `ESTATE_MIN_DISTRIBUTED_CROWNLAND` (30) is raised to 30. The estates' own shares are dealt out elsewhere (`FUN_14040da10` or `FUN_14037c730`, not traced yet). France in the save: Church 17.0%, Nobles 31.0%, Burghers 17.0%, crown 35%.
 
+**Estate land shares (`FUN_14040da10` DistributeDevelopmentToEstates → `FUN_14040e450`).**
+- **Share:** an estate's share of distributed development = its influence (clamped to 0–100%) ÷ (the crown weight + every estate's influence).
+- **Crown weight:** `ESTATE_START_CROWNLAND_INFLUENCE` 0.10 at the start of a new game, or `ESTATE_CROWNLAND_INFLUENCE` 0.60 plus absolutism later.
+- **New development:** shares blend with existing land, (share × new + old share × old) ÷ total.
+- **Minimum crown land:** raised to 30% afterwards (`GenerateNonHistoricalAttributes`); the estates' 70% keeps their influence ratio.
+- **France in the save:** Church : Nobles : Burghers = 17.0 : 31.0 : 17.0 (1 : 1.82 : 1), consistent with Burgher influence 15 (10 base + 5 for a centre of trade). Crown land is 35% after the 1444.11.12 land seizure.
+- **Still needed:** each estate's influence triggers evaluated at the start date.
+
 Side finding: diplomatic technology 3 also gives `naval_maintenance` +0.1, which fleet upkeep should include.
 
 ## Still to work out
