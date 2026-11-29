@@ -84,6 +84,13 @@ These rules are checked on the save's own node values:
 - Countries without Burghers (natives, tribes) come out near 1.005; England and Geneva at 1.12, and Venice at 1.22.
 - Estate influence is therefore an input to trade income, and Mercator does not model it yet.
 
+**Estate influence (`common/estates/*`, defines).**
+- **Influence:** `base_influence` (Burghers 10), plus each `influence_modifier` whose trigger holds (Burghers: +5 with a centre of trade, +5 with a province of 30+ development, −5 when trade is under 25% of income …), plus `ESTATE_INFLUENCE_PER_DEV` (0.5) per percent of land the estate holds, plus privileges.
+- **France's Burghers:** 10 + 5 (centre of trade) + 0.5 × 17.0 (its land in the save) = 23.5, which gives 0.2 × 23.5% = 0.047 against the 0.05 in the save. The remainder is open.
+- **Still needed:**
+  - the land each estate holds at the start, which the game distributes at startup (`ESTATE_MIN_DISTRIBUTED_CROWNLAND` 30, `ESTATE_START_CROWNLAND_INFLUENCE` 10);
+  - how the `country_modifier_*` scale "with loyalty and power".
+
 Side finding: diplomatic technology 3 also gives `naval_maintenance` +0.1, which fleet upkeep should include.
 
 ## Still to work out
