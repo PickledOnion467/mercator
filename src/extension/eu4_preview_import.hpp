@@ -894,6 +894,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				}
 			start.owned_provinces = &owned_provinces;
 			start.capital_id = definition.capital;
+			if(!entry.ruler.empty()) start.ruler_skills = entry.ruler_skills;
 			if(reforms_known) {
 				start.reforms = &start_reforms;
 				start.attributes = &start_attributes;
@@ -933,6 +934,36 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				entry.estates_known = present.size() + absent.size() == estates.size();
 				for(auto const& estate : estates)
 					if(std::ranges::find(present, estate.key) != present.end()) entry.estates.emplace_back(term(estate.key), estate.icon);
+				// Start-date influence and land (eu4.exe DistributeDevelopmentToEstates, FUN_14040e450): each estate's land is
+				// its influence over ESTATE_START_CROWNLAND_INFLUENCE (10) + every estate's influence; crown land is then raised
+				// to ESTATE_MIN_DISTRIBUTED_CROWNLAND (30), the estates keeping their ratio. Influence then gains
+				// ESTATE_INFLUENCE_PER_DEV (0.5) per percent of land.
+				bool influence_known = entry.estates_known;
+				std::vector<double> influence;
+				for(auto const& estate : estates) {
+					if(std::ranges::find(present, estate.key) == present.end()) continue;
+					double value = estate.base_influence;
+					for(auto const& [condition, amount] : estate.influence_modifiers) {
+						const auto holds = preview_evaluate_start_condition(condition, start);
+						if(!holds) influence_known = false;
+						else if(*holds) value += amount;
+					}
+					influence.push_back(std::clamp(value, 0.0, 100.0));
+				}
+				double total = 10.0;
+				for(const auto v : influence) total += v;
+				std::vector<double> land;
+				for(const auto v : influence) land.push_back(100.0 * v / total);
+				double crown = 100.0 * 10.0 / total;
+				if(crown < 30.0 && crown < 100.0) {
+					for(auto& l : land) l *= (100.0 - 30.0) / (100.0 - crown);
+					crown = 30.0;
+				}
+				entry.estate_land = land;
+				entry.crown_land = crown;
+				entry.estate_influence.clear();
+				for(size_t e = 0; e < influence.size(); ++e) entry.estate_influence.push_back(std::min(100.0, influence[e] + .5 * land[e]));
+				entry.estate_influence_known = influence_known;
 				start.estates_present = start.estates_absent = nullptr;
 			}
 			// Scripted diplomatic actions this country cannot see at the start date (is_visible definitely false).

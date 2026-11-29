@@ -3019,6 +3019,18 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					}
 					study_report << "inland_sea_zones=" << inland << " sea_neighbor_links=" << sea_neighbors << "\n";
 				}
+				{
+					auto estates_path = output;
+					estates_path.replace_filename(output.stem().string() + "-estates.tsv");
+					std::ofstream estates_dump(estates_path);
+					estates_dump << "tag\tknown\tcrown\testate\tinfluence\tland\n";
+					for(size_t id = 1; id < catalog.countries.size(); ++id) {
+						auto const& c = catalog.countries[id];
+						for(size_t e = 0; e < c.estates.size() && e < c.estate_land.size(); ++e)
+							estates_dump << c.tag << '\t' << c.estate_influence_known << '\t' << c.crown_land << '\t' << simple_fs::native_to_utf8(c.estates[e].first) <<
+								'\t' << c.estate_influence[e] << '\t' << c.estate_land[e] << '\n';
+					}
+				}
 				dump << "tag\tland\tnaval\tfort\tstate\tdiplomats\tmerchants\tmissionaries\tcolonists\tadm\tdip\tmil\tprestige\ttreasury\tland_fl\tnaval_fl\tports\tinfantry\tcavalry\tartillery\theavy_ship\tlight_ship\tgalley\ttransport\n";
 				for(size_t id = 1; id < catalog.countries.size(); ++id) {
 					auto const& c = catalog.countries[id];

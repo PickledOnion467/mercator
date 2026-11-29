@@ -378,7 +378,7 @@ inline double preview_modifier_sum(preview_modifier_list const& modifiers, std::
 // `unknown`, so callers can refuse to guess.
 struct preview_start_condition {
 	enum class kind : uint8_t { all, any, none, tag, dlc, constant, fact, capital, reform, attribute, nomad, estate, conditional, capital_id,
-		owned_development, owned_center_of_trade, unknown } type = kind::all;
+		owned_development, owned_center_of_trade, ruler_skill, unknown } type = kind::all;
 	std::string value, key; // fact: key = value; capital: children tested against the capital's location
 	bool constant = false;
 	std::vector<preview_start_condition> children;
@@ -398,6 +398,7 @@ struct preview_start_context {
 	std::vector<std::string> const* estates_absent = nullptr;
 	// The capital's province id and the owned provinces' development and centre-of-trade level (0 when unknown).
 	unsigned capital_id = 0;
+	std::optional<std::array<int, 3>> ruler_skills; // adm, dip, mil of the ruler at the start date
 	std::vector<std::pair<int, int>> const* owned_provinces = nullptr;
 };
 inline bool preview_is_country_fact(std::string_view key) {
@@ -467,6 +468,16 @@ inline preview_start_condition read_preview_start_condition(mercator::eu4::scrip
 		else if(node.key == "map_setup") condition.children.push_back({kind::constant, {}, {}, node.value != "map_setup_random"});
 		else if(node.key == "is_random_new_world" && (yes || node.value == "no")) condition.children.push_back({kind::constant, {}, {}, !yes});
 		else if(node.key == "has_country_flag" || node.key == "was_tag") condition.children.push_back({kind::constant, {}, {}, false});
+		// At the start date: no estate disaster runs, no global flag is set, trade has brought no income yet (so
+		// trade_income_percentage = X is false for any X > 0), stability is 0 and the year is 1444.
+		else if(node.key == "has_any_estate_disaster_active" && (yes || node.value == "no")) condition.children.push_back({kind::constant, {}, {}, !yes});
+		else if(node.key == "has_not_own_estate_disaster_active" && (yes || node.value == "no")) condition.children.push_back({kind::constant, {}, {}, yes});
+		else if(node.key == "has_global_flag") condition.children.push_back({kind::constant, {}, {}, false});
+		else if(node.key == "trade_income_percentage") condition.children.push_back({kind::constant, {}, {}, std::atof(node.value.c_str()) <= 0.0});
+		else if(node.key == "stability") condition.children.push_back({kind::constant, {}, {}, std::atof(node.value.c_str()) <= 0.0});
+		else if(node.key == "is_year") condition.children.push_back({kind::constant, {}, {}, std::atoi(node.value.c_str()) <= 1444});
+		else if((node.key == "adm" || node.key == "dip" || node.key == "mil") && !node.value.empty() && std::isdigit(static_cast<unsigned char>(node.value.front())))
+			condition.children.push_back({kind::ruler_skill, node.value, node.key});
 		else if((node.key == "is_revolutionary" || node.key == "is_revolution_target") && (yes || node.value == "no"))
 			condition.children.push_back({kind::constant, {}, {}, !yes});
 		else if(preview_is_country_fact(node.key)) condition.children.push_back({kind::fact, node.value, node.key});
@@ -502,6 +513,11 @@ inline std::optional<bool> preview_evaluate_start_condition(preview_start_condit
 		if(context.estates_present && std::ranges::find(*context.estates_present, condition.value) != context.estates_present->end()) return true;
 		if(context.estates_absent && std::ranges::find(*context.estates_absent, condition.value) != context.estates_absent->end()) return false;
 		return std::nullopt;
+	case kind::ruler_skill: {
+		if(!context.ruler_skills) return std::nullopt;
+		const size_t k = condition.key == "adm" ? 0 : condition.key == "dip" ? 1 : 2;
+		return (*context.ruler_skills)[k] >= std::atoi(condition.value.c_str());
+	}
 	case kind::capital_id:
 		if(!context.capital_id) return std::nullopt;
 		return std::to_string(context.capital_id) == condition.value;
@@ -726,6 +742,9 @@ struct preview_estate {
 	std::string key;
 	int icon = 0;
 	preview_start_condition trigger;
+	// Influence: base_influence plus each influence_modifier whose trigger holds.
+	double base_influence = 0;
+	std::vector<std::pair<preview_start_condition, double>> influence_modifiers;
 };
 inline void read_preview_estates(mercator::eu4::script::Document const& doc, std::vector<preview_estate>& estates) {
 	if(doc.nodes.empty()) return;
@@ -738,6 +757,17 @@ inline void read_preview_estates(mercator::eu4::script::Document const& doc, std
 			auto const& field = doc.nodes[child];
 			if(!field.block && field.key == "icon") estate.icon = int(preview_script_number(field.value));
 			else if(field.block && field.key == "trigger") { estate.trigger = read_preview_start_condition(doc, child); has_trigger = true; }
+			else if(!field.block && field.key == "base_influence") estate.base_influence = preview_script_number(field.value);
+			else if(field.block && field.key == "influence_modifier") {
+				preview_start_condition condition{preview_start_condition::kind::unknown, "influence_modifier"};
+				double value = 0;
+				for(auto part = field.first_child; part; part = doc.nodes[part].next_sibling) {
+					auto const& item = doc.nodes[part];
+					if(item.block && item.key == "trigger") condition = read_preview_start_condition(doc, part);
+					else if(!item.block && item.key == "influence") value = preview_script_number(item.value);
+				}
+				estate.influence_modifiers.emplace_back(std::move(condition), value);
+			}
 		}
 		if(has_trigger) estates.push_back(std::move(estate));
 	}

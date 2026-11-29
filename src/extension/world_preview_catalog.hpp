@@ -64,6 +64,11 @@ struct preview_country {
 	// Estates the nation has at the start date (name, GFX_estates_icons frame); `estates_known` is false when
 	// a trigger could not be decided, so the page explains instead of listing a partial set.
 	std::vector<std::pair<std::wstring, int>> estates;
+	// Per estate (same order): its start-date influence (percent) and land share (percent of development), and whether every
+	// influence condition could be decided (otherwise the influence is a lower bound and the shares are approximate).
+	std::vector<double> estate_influence, estate_land;
+	bool estate_influence_known = false;
+	double crown_land = 100;
 	bool estates_known = false;
 	unsigned rank = 0, religion_icon = 0, technology_level = 0, forts = 0;
 	// The newest unit of each kind the start technology has unlocked, as EU4's military and technology views list

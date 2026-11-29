@@ -101,6 +101,13 @@ These rules are checked on the save's own node values:
 - **France in the save:** Church : Nobles : Burghers = 17.0 : 31.0 : 17.0 (1 : 1.82 : 1), consistent with Burgher influence 15 (10 base + 5 for a centre of trade). Crown land is 35% after the 1444.11.12 land seizure.
 - **Still needed:** each estate's influence triggers evaluated at the start date.
 
+**Mercator (2026-11-29).** The import now computes each estate's start-date influence and land (`estate_influence`, `estate_land`, `crown_land`).
+- **Influence conditions:** the evaluator decides `capital = N`, `any_owned_province` (development and centre-of-trade level), ruler skills, and the start-date constants (no estate disaster, no global flags, no trade income yet, stability 0, the year 1444).
+- **Still missing:**
+  - privileges granted in history: France's Nobles have `estate_nobles_french_strong_duchies` (+10 influence, granted 1444.10.1);
+  - conditions such as `dominant_religion`, `is_part_of_hre`, `has_ruler_modifier` and other estates' influence. No country decides all its conditions yet, so `estate_influence_known` is false everywhere.
+- **France:** Church 10, Nobles 10 + 10 (privilege), Burghers 10 + 5 (centre of trade) − 5 (low trade income) give land 1 : 2 : 1 before the 1444.11.12 land seizure, against 1 : 1.82 : 1 in the save. The seizure's rule is not traced.
+
 Side finding: diplomatic technology 3 also gives `naval_maintenance` +0.1, which fleet upkeep should include.
 
 ## Still to work out
