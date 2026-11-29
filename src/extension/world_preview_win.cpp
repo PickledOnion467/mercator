@@ -849,7 +849,11 @@ struct preview {
 							text << L"War score " << std::fixed << std::setprecision(0) << score << L"%: a peace offer needs the enemy to accept, "
 								L"which the AI decides (not simulated). At 100% the demands are enforced.";
 							frontend.recruit_message = text.str();
+						} else if(const double dip = preview_peace_dip_cost(preview_peace_demands(c, c.wars[index], attacking));
+								c.countries[player].military.power[1] < dip) {
+							frontend.recruit_message = L"The peace costs " + std::to_wstring(int(dip)) + L" diplomatic power.";
 						} else {
+							c.countries[player].military.power[1] -= preview_peace_dip_cost(preview_peace_demands(c, c.wars[index], attacking));
 							double taken = 0;
 							const auto changed = preview_enforce_peace(c, index, attacking, &taken);
 							for(const auto p : changed) set_province_ownership(p, c.owners[p], c.controllers[p]);
@@ -3275,6 +3279,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							if(data.catalog.owners[p] == castile) data.catalog.controllers[p] = player_id;
 						}
 						view.activate_ui({preview_ui_action::declare_war, 0});
+						study_report << "peace_short_of_dip=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
+						data.catalog.countries[player_id].military.power[1] += 300.0;
+						const double dip_before = data.catalog.countries[player_id].military.power[1];
+						view.activate_ui({preview_ui_action::declare_war, 0});
 						for(size_t p = 1; p < data.catalog.owners.size(); ++p) {
 							castile_after += data.catalog.owners[p] == castile;
 							player_after += data.catalog.owners[p] == player_id;
@@ -3284,6 +3292,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						view.activate_ui({preview_ui_action::declare_war, 0});
 						study_report << "after_peace=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
 						study_report << "prestige_after_peace player=" << data.catalog.countries[view.frontend.playing_country()].prestige << " castile=" << data.catalog.countries[castile].prestige << "\n";
+						study_report << "dip_spent=" << (dip_before - data.catalog.countries[player_id].military.power[1]) << "\n";
 					}
 					auto& player_nation = data.catalog.countries[view.frontend.playing_country()];
 					view.activate_ui({preview_ui_action::boost_stability, 0});

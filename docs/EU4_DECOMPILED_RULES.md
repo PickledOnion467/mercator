@@ -257,11 +257,17 @@ Every province of one owner is then scaled by the same factor: 0.1, or (4 − 3 
 - **Left out:** a ÷ 10 under a condition not identified (`FUN_1409fabe0`), and a × (1 − a country value from `FUN_1403fa4b0`).
 - **Declare study:** taking 7 Castilian provinces moves the player from 5 to 26.75 and Castile from 5 to −16.75.
 
+**Diplomatic power cost (`FUN_1409526d0`, case 0xe).**
+- **The cost:** the war score demanded outside the war goal (whole points) × `PS_DEMAND_NON_WARGOAL_PEACE` 2.5 × (1 + two country modifiers, − `RIVAL_PEACE_COST_REDUCTION` 0.33 against a rival; the multiplier at least 0.01), at most `MAX_PEACE_TREATY_COST` 200. It is 0 when demanding from primitives (`PS_DEMAND_NON_WARGOAL_PEACE_PRIMITIVES`).
+- **Not read anywhere in eu4.exe:** `CLAIM_PEACE_COST_DIP_FRACTION` and `CORE_PEACE_COST_DIP_FRACTION`.
+- **Mercator:** charges it and refuses the peace without enough diplomatic power. Rivals, the modifiers and primitives are not separated.
+- **Declare study:** 200 (the cap) for the 7 Castilian provinces.
+
 **Aggressive expansion** is computed per observing country by `FUN_140385d40` (about 1,000 lines; tooltip keys `AGGRESSIVE_EXPANSION_*`). It acts through opinion and coalitions, which belong to the AI, so it is not modelled yet.
 
 **Not modelled yet:**
 - the peace window itself (`interface/peaceview.gui`) and other peace options (gold, subjugation, release …);
-- aggressive expansion and the diplomatic power cost;
+- aggressive expansion;
 - EU4's rules on full annexation;
 - refreshing the countries' economy after provinces change hands.
 

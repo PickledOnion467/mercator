@@ -128,6 +128,34 @@ inline double preview_peace_province_cost(preview_catalog const& catalog, uint16
 // while their peace cost (preview_peace_province_cost) fits in 100; then
 // the war ends. Returns the provinces whose owner or controller changed. Peace below 100% needs the AI to accept, which is not
 // simulated. Aggressive expansion and the diplomatic power cost are not modelled; the caller records the truce.
+// The provinces an enforced peace would take (the enemy leader's provinces this side occupies, the dearest first, while
+// their peace cost fits in 100), with their total cost and the part outside the war goal.
+struct preview_peace_terms { std::vector<uint16_t> provinces; double cost = 0, non_goal_cost = 0; };
+inline preview_peace_terms preview_peace_demands(preview_catalog const& catalog, preview_catalog::war const& war, bool attacking) {
+	preview_peace_terms terms;
+	auto const& ours = attacking ? war.attackers : war.defenders;
+	auto const& theirs = attacking ? war.defenders : war.attackers;
+	if(ours.empty() || theirs.empty()) return terms;
+	std::vector<std::pair<double, uint16_t>> held;
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p)
+		if(catalog.owners[p] == theirs.front() && std::ranges::find(ours, catalog.controllers[p]) != ours.end())
+			held.emplace_back(preview_peace_province_cost(catalog, uint16_t(p), war), uint16_t(p));
+	std::ranges::sort(held, std::greater<>{});
+	for(auto const& [cost, p] : held)
+		if(terms.cost + cost <= 100.0) {
+			terms.cost += cost;
+			terms.provinces.push_back(p);
+			if(!war.goal_province || catalog.province_profiles[p].original_id != war.goal_province) terms.non_goal_cost += cost;
+		}
+	return terms;
+}
+// The diplomatic power a peace costs (eu4.exe FUN_1409526d0, case 0xe): the war score demanded outside the war goal
+// (whole points) x PS_DEMAND_NON_WARGOAL_PEACE (2.5) x (1 + two country modifiers, - RIVAL_PEACE_COST_REDUCTION 0.33
+// against a rival; the multiplier at least 0.01), at most MAX_PEACE_TREATY_COST (200). Rivals and those modifiers are
+// not modelled (0 at the start); demands on primitives (PS_DEMAND_NON_WARGOAL_PEACE_PRIMITIVES, 0) are not separated.
+inline double preview_peace_dip_cost(preview_peace_terms const& terms) {
+	return std::min(200.0, std::floor(terms.non_goal_cost) * 2.5);
+}
 inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, size_t war_index, bool attacking, double* score_taken = nullptr) {
 	std::vector<uint16_t> taken;
 	if(war_index >= catalog.wars.size()) return taken;
@@ -136,14 +164,9 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 	auto const& ours = attacking ? war.attackers : war.defenders;
 	auto const& theirs = attacking ? war.defenders : war.attackers;
 	const unsigned winner = ours.front(), loser = theirs.front();
-	std::vector<std::pair<double, uint16_t>> held;
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p)
-		if(catalog.owners[p] == loser && std::ranges::find(ours, catalog.controllers[p]) != ours.end())
-			held.emplace_back(preview_peace_province_cost(catalog, uint16_t(p), war), uint16_t(p));
-	std::ranges::sort(held, std::greater<>{});
-	double spent = 0;
-	for(auto const& [cost, p] : held)
-		if(spent + cost <= 100.0) { spent += cost; taken.push_back(p); }
+	const auto terms = preview_peace_demands(catalog, war, attacking);
+	const double spent = terms.cost;
+	taken = terms.provinces;
 	// Prestige (eu4.exe FUN_1409a6e10), per province: min(development, AE_PROVINCE_CAP 30) x PO_DEMAND_PROVINCES_PRESTIGE
 	// (0.25) x the war goal's prestige_factor (1), at most MAX_PEACE_TREATY_PRESTIGE (100); the winner gains it and the
 	// loser loses it. Not modelled: a /10 under a condition not identified (FUN_1409fabe0) and a x(1 - a country value).
