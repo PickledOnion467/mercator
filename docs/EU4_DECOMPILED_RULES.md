@@ -178,6 +178,26 @@ Inland seas are the `inland_sea` terrain of `map/terrain.txt`: its `terrain_over
 - **Exact counts:** fleet sizes for 532 of 665 countries, army sizes for 301, and cavalry for 533.
 - **The rest:** these come from Mercator's force limits. Many are one or two regiments high, and France is two low (31 against at least 34). The force-limit inputs, development and autonomy among them, are not settled.
 
+## War score (partly traced)
+
+**Province war-score cost (`FUN_140a19330`).** Its tooltip labels are `WARSCORE_COST_*`. The cost:
+- starts as development, capped at `AE_PROVINCE_CAP` (30);
+- is raised for a capital (`PEACE_COST_DEMAND_CAPITAL_MULT`);
+- adds a fifth of a province value (likely fort level);
+- adds 20% of the cost per building;
+- adds `GREAT_PROJECT_WARSCORE_COST_MODIFIER` (33%) per great project;
+- is reduced by autonomy × `AUTONOMY_WARSCORE_COST_MODIFIER` (0.33);
+- takes −75% for a colony;
+- is scaled by the enemy's size.
+
+The scaling's units are unsure: one branch would multiply by 0.1. A live tooltip would settle it.
+
+**Battle war score (`FUN_1401dd600`).** Two forms:
+- 0.1 + (one side's losses + a quarter of the other's) ÷ 20, in thousandths;
+- with a flag (probably naval, or the battle setting): losses ÷ twice the enemy's land force limit × `WARSCORE_MAX_FROM_BATTLES` ÷ 2.
+
+The battle fields (offsets 0x64, 0xdc, 0x84, 0xfc) are not yet identified. Not modelled.
+
 ## Still to trace
 
 - Military access and alliances, for the supply bonus.
