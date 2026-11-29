@@ -8838,17 +8838,26 @@ guiTypes = {
 				name = "battle_window_bg"
 				position = { x = -6 y = -3 }
 				spriteType = "GFX_combat_bg"
+				mercator_when = "battle_land"
+			}
+			iconType = {
+				name = "battle_window_naval_bg"
+				position = { x = -6 y = -3 }
+				spriteType = "GFX_naval_combat_bg"
+				mercator_when = "battle_naval"
 			}
 			iconType = {
 				name = "battle_window_terrain"
 				position = { x = 21 y = 67 }
 				spriteType = "GFX_combat_terrain_hills"
 				mercator_sprite_binding = "battle_terrain_sprite"
+				mercator_when = "battle_land"
 			}
 			iconType = {
 				name = "battle_window_terrain_frame"
 				position = { x = 13 y = 60 }
 				spriteType = "GFX_combat_terrain_frame"
+				mercator_when = "battle_land"
 			}
 			iconType = {
 				name = "battle_window_banner"
@@ -9999,6 +10008,7 @@ guiTypes = {
 				font = "vic_22"
 				format = "center"
 				mercator_binding = "battle_phase"
+				mercator_when = "battle_land"
 				mercator_tooltip = "Fire and shock phases alternate every 3 days (DAYS_PER_PHASE)."
 			}
 			iconType = {
@@ -10014,6 +10024,7 @@ guiTypes = {
 				mercator_country_binding = "battle_attacker_tag"
 				mercator_style = "shield"
 				mercator_tooltip = "Attacker"
+				mercator_when = "battle_land"
 			}
 			instantTextBoxType = {
 				name = "battle_attacker_leader"
@@ -10023,6 +10034,7 @@ guiTypes = {
 				format = "left"
 				mercator_binding = "battle_attacker_leader"
 				mercator_tooltip = "General (fire/shock/manoeuvre/siege)."
+				mercator_when = "battle_land"
 			}
 			iconType = {
 				name = "battle_attacker_morale"
@@ -10031,11 +10043,13 @@ guiTypes = {
 				mercator_sprite_binding = "army_morale_bar_texture"
 				mercator_progress = "battle_attacker_morale"
 				mercator_tooltip = "Average morale of the side's regiments: {battle_attacker_morale_text}"
+				mercator_when = "battle_land"
 			}
 			iconType = {
 				name = "battle_attacker_morale_frame"
 				position = { x = 81 y = 243 }
 				spriteType = "GFX_combat_morale_frame"
+				mercator_when = "battle_land"
 			}
 			instantTextBoxType = {
 				name = "battle_attacker_morale_label"
@@ -10044,12 +10058,14 @@ guiTypes = {
 				font = "vic_18"
 				format = "center"
 				mercator_binding = "battle_attacker_morale_text"
+				mercator_when = "battle_land"
 			}
 			iconType = {
 				name = "battle_attacker_discipline_icon"
 				position = { x = 234 y = 179 }
 				spriteType = "GFX_icon_discipline"
 				mercator_tooltip = "Discipline: multiplies the damage the side deals."
+				mercator_when = "battle_land"
 			}
 			instantTextBoxType = {
 				name = "battle_attacker_discipline"
@@ -10058,12 +10074,14 @@ guiTypes = {
 				font = "vic_18"
 				format = "right"
 				mercator_binding = "battle_attacker_discipline"
+				mercator_when = "battle_land"
 			}
 			iconType = {
 				name = "battle_attacker_max_morale_icon"
 				position = { x = 238 y = 213 }
 				spriteType = "GFX_icon_morale"
 				mercator_tooltip = "Maximum morale."
+				mercator_when = "battle_land"
 			}
 			instantTextBoxType = {
 				name = "battle_attacker_max_morale"
@@ -10072,12 +10090,14 @@ guiTypes = {
 				font = "vic_18"
 				format = "right"
 				mercator_binding = "battle_attacker_max_morale"
+				mercator_when = "battle_land"
 			}
 			iconType = {
 				name = "battle_attacker_tactics_icon"
 				position = { x = 240 y = 240 }
 				spriteType = "GFX_icon_military_tactics"
 				mercator_tooltip = "Military tactics: divides the damage the side takes."
+				mercator_when = "battle_land"
 			}
 			instantTextBoxType = {
 				name = "battle_attacker_tactics"
@@ -10086,6 +10106,7 @@ guiTypes = {
 				font = "vic_18"
 				format = "right"
 				mercator_binding = "battle_attacker_tactics"
+				mercator_when = "battle_land"
 			}
 			iconType = {
 				name = "battle_attacker_unit_1"
@@ -10094,6 +10115,7 @@ guiTypes = {
 				frame = 1
 				scale = 0.8
 				mercator_tooltip = "Infantry still in the battle."
+				mercator_when = "battle_land"
 			}
 			instantTextBoxType = {
 				name = "battle_attacker_unit_1_value"
@@ -10102,6 +10124,7 @@ guiTypes = {
 				font = "vic_18"
 				format = "right"
 				mercator_binding = "battle_attacker_infantry"
+				mercator_when = "battle_land"
 			}
 			iconType = {
 				name = "battle_attacker_unit_2"
@@ -10110,6 +10133,7 @@ guiTypes = {
 				frame = 2
 				scale = 0.8
 				mercator_tooltip = "Cavalry still in the battle."
+				mercator_when = "battle_land"
 			}
 			instantTextBoxType = {
 				name = "battle_attacker_unit_2_value"
@@ -10118,6 +10142,7 @@ guiTypes = {
 				font = "vic_18"
 				format = "right"
 				mercator_binding = "battle_attacker_cavalry"
+				mercator_when = "battle_land"
 			}
 			iconType = {
 				name = "battle_attacker_unit_3"
@@ -10126,6 +10151,7 @@ guiTypes = {
 				frame = 3
 				scale = 0.8
 				mercator_tooltip = "Artillery still in the battle."
+				mercator_when = "battle_land"
 			}
 			instantTextBoxType = {
 				name = "battle_attacker_unit_3_value"
@@ -10134,6 +10160,7 @@ guiTypes = {
 				font = "vic_18"
 				format = "right"
 				mercator_binding = "battle_attacker_artillery"
+				mercator_when = "battle_land"
 			}
 			iconType = {
 				name = "battle_attacker_dice"
@@ -10141,6 +10168,7 @@ guiTypes = {
 				spriteType = "gfx_battlemodifiers"
 				frame = 1
 				mercator_tooltip = "This phase's die roll (0-9, COMBAT_DICE_SIDE)."
+				mercator_when = "battle_land"
 			}
 			instantTextBoxType = {
 				name = "battle_attacker_dice_value"
@@ -10149,6 +10177,7 @@ guiTypes = {
 				font = "vic_22"
 				format = "center"
 				mercator_binding = "battle_attacker_die"
+				mercator_when = "battle_land"
 			}
 			iconType = {
 				name = "battle_attacker_general_bonus"
@@ -10254,6 +10283,7 @@ guiTypes = {
 				frame = 1
 				scale = 0.8
 				mercator_tooltip = "Infantry still in the battle."
+				mercator_when = "battle_land"
 			}
 			instantTextBoxType = {
 				name = "battle_defender_unit_1_value"
@@ -10262,6 +10292,7 @@ guiTypes = {
 				font = "vic_18"
 				format = "right"
 				mercator_binding = "battle_defender_infantry"
+				mercator_when = "battle_land"
 			}
 			iconType = {
 				name = "battle_defender_unit_2"
@@ -10270,6 +10301,7 @@ guiTypes = {
 				frame = 2
 				scale = 0.8
 				mercator_tooltip = "Cavalry still in the battle."
+				mercator_when = "battle_land"
 			}
 			instantTextBoxType = {
 				name = "battle_defender_unit_2_value"
@@ -10278,6 +10310,7 @@ guiTypes = {
 				font = "vic_18"
 				format = "right"
 				mercator_binding = "battle_defender_cavalry"
+				mercator_when = "battle_land"
 			}
 			iconType = {
 				name = "battle_defender_unit_3"
@@ -10286,6 +10319,7 @@ guiTypes = {
 				frame = 3
 				scale = 0.8
 				mercator_tooltip = "Artillery still in the battle."
+				mercator_when = "battle_land"
 			}
 			instantTextBoxType = {
 				name = "battle_defender_unit_3_value"
@@ -10294,6 +10328,7 @@ guiTypes = {
 				font = "vic_18"
 				format = "right"
 				mercator_binding = "battle_defender_artillery"
+				mercator_when = "battle_land"
 			}
 			iconType = {
 				name = "battle_defender_dice"
@@ -10326,6 +10361,339 @@ guiTypes = {
 				format = "center"
 				mercator_binding = "battle_defender_general_bonus"
 				mercator_when = "battle_defender_has_general_bonus"
+			}
+					iconType = {
+				name = "battle_attacker_naval_unit_1"
+				position = { x = 313 y = 77 }
+				spriteType = "GFX_unit_types_strip_nontransp"
+				frame = 4
+				scale = 0.75
+				mercator_when = "battle_naval"
+			}
+			instantTextBoxType = {
+				name = "battle_attacker_naval_unit_1_value"
+				position = { x = 333 y = 88 }
+				size = { x = 70 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "battle_attacker_ships_1"
+				mercator_when = "battle_naval"
+			}
+			iconType = {
+				name = "battle_attacker_naval_unit_2"
+				position = { x = 313 y = 103 }
+				spriteType = "GFX_unit_types_strip_nontransp"
+				frame = 5
+				scale = 0.75
+				mercator_when = "battle_naval"
+			}
+			instantTextBoxType = {
+				name = "battle_attacker_naval_unit_2_value"
+				position = { x = 333 y = 114 }
+				size = { x = 70 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "battle_attacker_ships_2"
+				mercator_when = "battle_naval"
+			}
+			iconType = {
+				name = "battle_attacker_naval_unit_3"
+				position = { x = 313 y = 129 }
+				spriteType = "GFX_unit_types_strip_nontransp"
+				frame = 6
+				scale = 0.75
+				mercator_when = "battle_naval"
+			}
+			instantTextBoxType = {
+				name = "battle_attacker_naval_unit_3_value"
+				position = { x = 333 y = 140 }
+				size = { x = 70 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "battle_attacker_ships_3"
+				mercator_when = "battle_naval"
+			}
+			iconType = {
+				name = "battle_attacker_naval_unit_4"
+				position = { x = 313 y = 155 }
+				spriteType = "GFX_unit_types_strip_nontransp"
+				frame = 7
+				scale = 0.75
+				mercator_when = "battle_naval"
+			}
+			instantTextBoxType = {
+				name = "battle_attacker_naval_unit_4_value"
+				position = { x = 333 y = 166 }
+				size = { x = 70 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "battle_attacker_ships_4"
+				mercator_when = "battle_naval"
+			}
+			iconType = {
+				name = "battle_defender_naval_unit_1"
+				position = { x = 313 y = 388 }
+				spriteType = "GFX_unit_types_strip_nontransp"
+				frame = 4
+				scale = 0.75
+				mercator_when = "battle_naval"
+			}
+			instantTextBoxType = {
+				name = "battle_defender_naval_unit_1_value"
+				position = { x = 333 y = 399 }
+				size = { x = 70 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "battle_defender_ships_1"
+				mercator_when = "battle_naval"
+			}
+			iconType = {
+				name = "battle_defender_naval_unit_2"
+				position = { x = 313 y = 414 }
+				spriteType = "GFX_unit_types_strip_nontransp"
+				frame = 5
+				scale = 0.75
+				mercator_when = "battle_naval"
+			}
+			instantTextBoxType = {
+				name = "battle_defender_naval_unit_2_value"
+				position = { x = 333 y = 425 }
+				size = { x = 70 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "battle_defender_ships_2"
+				mercator_when = "battle_naval"
+			}
+			iconType = {
+				name = "battle_defender_naval_unit_3"
+				position = { x = 313 y = 440 }
+				spriteType = "GFX_unit_types_strip_nontransp"
+				frame = 6
+				scale = 0.75
+				mercator_when = "battle_naval"
+			}
+			instantTextBoxType = {
+				name = "battle_defender_naval_unit_3_value"
+				position = { x = 333 y = 451 }
+				size = { x = 70 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "battle_defender_ships_3"
+				mercator_when = "battle_naval"
+			}
+			iconType = {
+				name = "battle_defender_naval_unit_4"
+				position = { x = 313 y = 466 }
+				spriteType = "GFX_unit_types_strip_nontransp"
+				frame = 7
+				scale = 0.75
+				mercator_when = "battle_naval"
+			}
+			instantTextBoxType = {
+				name = "battle_defender_naval_unit_4_value"
+				position = { x = 333 y = 477 }
+				size = { x = 70 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "battle_defender_ships_4"
+				mercator_when = "battle_naval"
+			}
+			listBoxType = {
+				name = "battle_attacker_ships"
+				position = { x = 19 y = 209 }
+				size = { x = 153 y = 162 }
+				mercator_repeat = "battle_attacker_ships"
+				mercator_when = "battle_naval"
+				clipping = "yes"
+				containerWindowType = {
+					name = "battle_attacker_ship"
+					position = { x = 0 y = 0 }
+					size = { x = 130 y = 18 }
+					iconType = {
+						name = "battle_attacker_ship_bg"
+						position = { x = 0 y = 0 }
+						spriteType = "GFX_build_unit_entry_combat"
+						scale = 0.4
+					}
+					iconType = {
+						name = "battle_attacker_ship_icon"
+						position = { x = 0 y = -3 }
+						spriteType = "GFX_unit_types_strip"
+						scale = 0.5
+						mercator_frame_binding = "row_frame"
+					}
+					instantTextBoxType = {
+						name = "battle_attacker_ship_name"
+						position = { x = 25 y = 2 }
+						size = { x = 90 y = 18 }
+						font = "vic_18"
+						mercator_binding = "row_name"
+					}
+					instantTextBoxType = {
+						name = "battle_attacker_ship_str"
+						position = { x = 115 y = 2 }
+						size = { x = 38 y = 18 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "row_str"
+					}
+				}
+			}
+			listBoxType = {
+				name = "battle_defender_ships"
+				position = { x = 240 y = 209 }
+				size = { x = 153 y = 162 }
+				mercator_repeat = "battle_defender_ships"
+				mercator_when = "battle_naval"
+				clipping = "yes"
+				containerWindowType = {
+					name = "battle_defender_ship"
+					position = { x = 0 y = 0 }
+					size = { x = 130 y = 18 }
+					iconType = {
+						name = "battle_defender_ship_bg"
+						position = { x = 0 y = 0 }
+						spriteType = "GFX_build_unit_entry_combat"
+						scale = 0.4
+					}
+					iconType = {
+						name = "battle_defender_ship_icon"
+						position = { x = 0 y = -3 }
+						spriteType = "GFX_unit_types_strip"
+						scale = 0.5
+						mercator_frame_binding = "row_frame"
+					}
+					instantTextBoxType = {
+						name = "battle_defender_ship_name"
+						position = { x = 25 y = 2 }
+						size = { x = 90 y = 18 }
+						font = "vic_18"
+						mercator_binding = "row_name"
+					}
+					instantTextBoxType = {
+						name = "battle_defender_ship_str"
+						position = { x = 115 y = 2 }
+						size = { x = 38 y = 18 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "row_str"
+					}
+				}
+			}
+			iconType = {
+				name = "battle_attacker_naval_shield"
+				position = { x = 1 y = 102 }
+				size = { x = 70 y = 80 }
+				mercator_country_binding = "battle_attacker_tag"
+				mercator_style = "shield"
+				mercator_tooltip = "Attacker"
+				mercator_when = "battle_naval"
+			}
+			instantTextBoxType = {
+				name = "battle_attacker_naval_leader"
+				position = { x = 90 y = 83 }
+				size = { x = 150 y = 22 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "battle_attacker_leader"
+				mercator_tooltip = "General (fire/shock/manoeuvre/siege)."
+				mercator_when = "battle_naval"
+			}
+			iconType = {
+				name = "battle_attacker_naval_morale"
+				position = { x = 89 y = 169 }
+				size = { x = 136 y = 18 }
+				mercator_sprite_binding = "army_morale_bar_texture"
+				mercator_progress = "battle_attacker_morale"
+				mercator_tooltip = "Average morale of the side's regiments: {battle_attacker_morale_text}"
+				mercator_when = "battle_naval"
+			}
+			iconType = {
+				name = "battle_attacker_naval_morale_frame"
+				position = { x = 81 y = 164 }
+				spriteType = "GFX_combat_morale_frame"
+				mercator_when = "battle_naval"
+			}
+			instantTextBoxType = {
+				name = "battle_attacker_naval_morale_label"
+				position = { x = 106 y = 170 }
+				size = { x = 100 y = 22 }
+				font = "vic_18"
+				format = "center"
+				mercator_binding = "battle_attacker_morale_text"
+				mercator_when = "battle_naval"
+			}
+			iconType = {
+				name = "battle_attacker_naval_discipline_icon"
+				position = { x = 234 y = 100 }
+				spriteType = "GFX_icon_discipline"
+				mercator_tooltip = "Discipline: multiplies the damage the side deals."
+				mercator_when = "battle_naval"
+			}
+			instantTextBoxType = {
+				name = "battle_attacker_naval_discipline"
+				position = { x = 245 y = 115 }
+				size = { x = 60 y = 22 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "battle_attacker_discipline"
+				mercator_when = "battle_naval"
+			}
+			iconType = {
+				name = "battle_attacker_naval_max_morale_icon"
+				position = { x = 238 y = 134 }
+				spriteType = "GFX_icon_morale"
+				mercator_tooltip = "Maximum morale."
+				mercator_when = "battle_naval"
+			}
+			instantTextBoxType = {
+				name = "battle_attacker_naval_max_morale"
+				position = { x = 240 y = 140 }
+				size = { x = 60 y = 22 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "battle_attacker_max_morale"
+				mercator_when = "battle_naval"
+			}
+			iconType = {
+				name = "battle_attacker_naval_tactics_icon"
+				position = { x = 240 y = 161 }
+				spriteType = "GFX_icon_military_tactics"
+				mercator_tooltip = "Military tactics: divides the damage the side takes."
+				mercator_when = "battle_naval"
+			}
+			instantTextBoxType = {
+				name = "battle_attacker_naval_tactics"
+				position = { x = 240 y = 165 }
+				size = { x = 60 y = 22 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "battle_attacker_tactics"
+				mercator_when = "battle_naval"
+			}
+			iconType = {
+				name = "battle_attacker_naval_dice"
+				position = { x = 92 y = 107 }
+				spriteType = "gfx_battlemodifiers"
+				frame = 1
+				mercator_tooltip = "This phase's die roll (0-9, COMBAT_DICE_SIDE)."
+				mercator_when = "battle_naval"
+			}
+			instantTextBoxType = {
+				name = "battle_attacker_naval_dice_value"
+				position = { x = 91 y = 135 }
+				size = { x = 32 y = 22 }
+				font = "vic_22"
+				format = "center"
+				mercator_binding = "battle_attacker_die"
+				mercator_when = "battle_naval"
+			}
+			iconType = {
+				name = "battle_window_phase_naval"
+				position = { x = 200 y = 275 }
+				spriteType = "GFX_naval_combat_phase_strip"
+				mercator_when = "battle_naval"
+				mercator_tooltip = "Naval battle, day {battle_day}."
 			}
 		}
 		# The troop panel, on EU4's own unit panel: the army card (interface/unitpanel_card.gui "unitpanel", whose (x, y)

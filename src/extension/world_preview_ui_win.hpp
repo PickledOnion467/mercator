@@ -1369,6 +1369,17 @@ class preview_world_interface {
 			std::ranges::stable_sort(ledger_cache, std::greater{}, [&](unsigned i) { return catalog.countries[i].total_development; });
 		}
 		const std::wstring ledger_count = std::to_wstring(ledger_cache.size());
+		// The ships still afloat on one side of the selected army's naval battle (the battle window's ship lists).
+		const auto battle_ships = [&](bool attacker) {
+			std::vector<preview_regiment const*> ships;
+			if(selected_army < 0 || size_t(selected_army) >= catalog.armies.size()) return ships;
+			const auto battle = catalog.armies[size_t(selected_army)].battle;
+			if(battle >= catalog.battles.size() || !catalog.battles[battle].naval) return ships;
+			auto const& side = attacker ? catalog.battles[battle].attacker : catalog.battles[battle].defender;
+			for(const auto a : side.armies)
+				for(auto const& unit : catalog.armies[a].units) if(unit.strength > .001f) ships.push_back(&unit);
+			return ships;
+		};
 		repeat_count = [&](std::string_view list) -> size_t {
 			if(list == "countries") return rows.size();
 			if(list == "provinces") return owned_cache.size();
@@ -1376,6 +1387,7 @@ class preview_world_interface {
 			if(list == "missions") return nation.mission_rows;
 			if(list == "nations") return ledger_cache.size();
 			if(list == "regiments") return selected_army >= 0 && size_t(selected_army) < catalog.armies.size() ? catalog.armies[size_t(selected_army)].units.size() : 0;
+			if(list == "battle_attacker_ships" || list == "battle_defender_ships") return battle_ships(list == "battle_attacker_ships").size();
 			if(list == "subjects") return nation.subjects.size();
 			if(list == "trade_nodes") return trade_nodes.size();
 			if(list == "accepted_cultures") return nation.accepted_cultures.size();
@@ -1395,7 +1407,7 @@ class preview_world_interface {
 				return row < diplomacy_action_rows.size() && !diplomacy_action_rows[row].action ? unsigned(diplomacy_action_rows[row].category + 1) : 0u;
 			return unsigned(row + 1);
 		};
-		repeat_field = [&catalog, country, subject, nation_country, &record_list, &records, &nation, &trade_nodes, home_node, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+		repeat_field = [&catalog, country, subject, nation_country, &record_list, &records, &nation, &trade_nodes, home_node, battle_ships, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
 			if(list == "diplomacy_actions") {
 				if(row >= diplomacy_action_rows.size()) return {};
 				auto const& entry = diplomacy_action_rows[row];
@@ -1463,6 +1475,16 @@ class preview_world_interface {
 				if(field == "row_provinces") return std::to_wstring(other.owned);
 				return {};
 			}
+			if(list == "battle_attacker_ships" || list == "battle_defender_ships") {
+				const auto ships = battle_ships(list == "battle_attacker_ships");
+				if(row >= ships.size()) return {};
+				auto const& unit = *ships[row];
+				auto const& kind = catalog.unit_types[unit.type].kind;
+				if(field == "row_frame") return kind == "heavy_ship" ? L"4" : kind == "light_ship" ? L"5" : kind == "galley" ? L"6" : L"7";
+				if(field == "row_name") return catalog.unit_types[unit.type].name;
+				if(field == "row_str") return std::to_wstring(int(std::lround(unit.strength * 100.f))) + L"%";
+				return {};
+			}
 			if(list == "regiments") {
 				if(selected_army < 0 || size_t(selected_army) >= catalog.armies.size()) return {};
 				auto const& army = catalog.armies[size_t(selected_army)];
@@ -1476,8 +1498,10 @@ class preview_world_interface {
 				}
 				if(field == "row_type") return catalog.unit_types[unit.type].name;
 				if(field == "row_frame") {
+					// GFX_unit_types_strip: infantry, cavalry, artillery, heavy, light, galley, transport.
 					auto const& kind = catalog.unit_types[unit.type].kind;
-					return kind == "cavalry" ? L"2" : kind == "artillery" ? L"3" : L"1";
+					return kind == "cavalry" ? L"2" : kind == "artillery" ? L"3" : kind == "heavy_ship" ? L"4" : kind == "light_ship" ? L"5" :
+						kind == "galley" ? L"6" : kind == "transport" ? L"7" : L"1";
 				}
 				if(field == "row_men") return army.navy ? std::to_wstring(int(std::lround(unit.strength * 100.f))) + L"%" : grouped(std::lround(unit.strength * 1000.f));
 				if(field == "row_tooltip") {
@@ -2089,9 +2113,9 @@ class preview_world_interface {
 		// share of maximum morale its regiments keep, discipline, maximum morale, tactics, men by type and the phase's die
 		// with the general's bonus (the side with more fire or shock pips adds the difference).
 		std::vector<std::pair<std::string, std::wstring>> battle_values;
-		if(army_shown && army_shown->battle < catalog.battles.size() && !catalog.battles[army_shown->battle].naval &&
-				!catalog.battles[army_shown->battle].over) {
+		if(army_shown && army_shown->battle < catalog.battles.size() && !catalog.battles[army_shown->battle].over) {
 			auto const& b = catalog.battles[army_shown->battle];
+			const bool naval = b.naval;
 			const bool shock = (b.days / 3) % 2 == 1;
 			const auto best_pips = [&](preview_catalog::battle_side const& side, int pip) {
 				int best = 0;
@@ -2104,7 +2128,9 @@ class preview_world_interface {
 				if(side.armies.empty()) return;
 				auto const& lead = catalog.armies[side.armies.front()];
 				auto const& military = catalog.countries[lead.owner].military;
+				const double max_morale = naval ? military.naval_morale : military.land_morale;
 				std::array<double, 3> men{};
+				std::array<unsigned, 4> ships{}; // heavy, light, galley, transport
 				double morale = 0;
 				size_t count = 0;
 				std::wstring general;
@@ -2120,18 +2146,20 @@ class preview_world_interface {
 					for(auto const& unit : army.units) {
 						if(unit.strength < .001f) continue;
 						auto const& kind = catalog.unit_types[unit.type].kind;
-						men[kind == "cavalry" ? 1 : kind == "artillery" ? 2 : 0] += unit.strength * 1000.0;
+						if(naval) ++ships[kind == "heavy_ship" ? 0 : kind == "light_ship" ? 1 : kind == "galley" ? 2 : 3];
+						else men[kind == "cavalry" ? 1 : kind == "artillery" ? 2 : 0] += unit.strength * 1000.0;
 						morale += unit.morale;
 						++count;
 					}
 				}
 				const double average = count ? morale / count : 0.0;
+				for(size_t k = 0; k < 4; ++k) battle_values.emplace_back(prefix + "ships_" + std::to_string(k + 1), std::to_wstring(ships[k]));
 				battle_values.emplace_back(prefix + "tag", simple_fs::utf8_to_native(catalog.countries[lead.owner].tag));
 				battle_values.emplace_back(prefix + "leader", general.empty() ? std::wstring(L"No leader") : general);
-				battle_values.emplace_back(prefix + "morale", military.land_morale > 0 ? std::to_wstring(std::clamp(average / military.land_morale, 0.0, 1.0)) : L"0");
-				battle_values.emplace_back(prefix + "morale_text", fixed(average, 2) + L"/" + fixed(military.land_morale, 2));
+				battle_values.emplace_back(prefix + "morale", max_morale > 0 ? std::to_wstring(std::clamp(average / max_morale, 0.0, 1.0)) : L"0");
+				battle_values.emplace_back(prefix + "morale_text", fixed(average, 2) + L"/" + fixed(max_morale, 2));
 				battle_values.emplace_back(prefix + "discipline", std::to_wstring(int(std::lround(military.discipline * 100.0))) + L"%");
-				battle_values.emplace_back(prefix + "max_morale", fixed(military.land_morale, 2));
+				battle_values.emplace_back(prefix + "max_morale", fixed(max_morale, 2));
 				battle_values.emplace_back(prefix + "tactics", fixed(military.military_tactics, 2));
 				battle_values.emplace_back(prefix + "infantry", grouped(std::llround(men[0])));
 				battle_values.emplace_back(prefix + "cavalry", grouped(std::llround(men[1])));
@@ -2142,7 +2170,7 @@ class preview_world_interface {
 				// Counters: the regiments able to fight (men and at least 0.01 morale), infantry and cavalry before artillery;
 				// the first combat-width of them hold the line, the rest wait in the second row.
 				std::vector<unsigned> kinds;
-				for(const auto a : side.armies)
+				if(!naval) for(const auto a : side.armies)
 					for(auto const& unit : catalog.armies[a].units)
 						if(unit.strength >= .001f && unit.morale >= .01f) {
 							auto const& kind = catalog.unit_types[unit.type].kind;
@@ -2159,8 +2187,10 @@ class preview_world_interface {
 				}
 			};
 			battle_values.emplace_back("battle_shown", L"yes");
+			battle_values.emplace_back(naval ? "battle_naval" : "battle_land", L"yes");
+			battle_values.emplace_back("battle_day", std::to_wstring(b.days + 1));
 			battle_values.emplace_back("army_morale_bar_texture", L"gfx/interface/default_progressbar_w256_h32_green.dds");
-			battle_values.emplace_back("battle_name", L"Battle of " + (b.province < catalog.names.size() ? catalog.names[b.province] : std::wstring{}));
+			battle_values.emplace_back("battle_name", std::wstring(naval ? L"Naval Battle of " : L"Battle of ") + (b.province < catalog.names.size() ? catalog.names[b.province] : std::wstring{}));
 			battle_values.emplace_back("battle_terrain_sprite", b.province < catalog.province_profiles.size() && catalog.province_profiles[b.province].terrain_key ?
 				L"GFX_combat_terrain_" + catalog.province_labels.at(catalog.province_profiles[b.province].terrain_key) : std::wstring{});
 			battle_values.emplace_back("battle_phase", std::wstring(shock ? L"Shock" : L"Fire") + L" (day " + std::to_wstring(b.days + 1) + L")");

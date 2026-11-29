@@ -3280,6 +3280,41 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						" garrison=" << garrison << " days=" << assault_days << " taken=" << taken << " attacker_losses=" << (men_before - men_after) << std::endl;
 					if(!taken) throw std::runtime_error("The assault did not take the fort");
 				}
+				// A naval battle: the owner's largest fleet meets the enemy's at the owner's fleet (written as -naval).
+				{
+					const auto largest = [&](unsigned who) {
+						int best_fleet = -1;
+						for(size_t i = 0; i < catalog.armies.size(); ++i)
+							if(catalog.armies[i].owner == who && catalog.armies[i].navy && !catalog.armies[i].units.empty() &&
+									(best_fleet < 0 || catalog.armies[i].units.size() > catalog.armies[size_t(best_fleet)].units.size()))
+								best_fleet = int(i);
+						return best_fleet;
+					};
+					const int ours = largest(owner), theirs = largest(enemy);
+					if(ours >= 0 && theirs >= 0 && catalog.armies[size_t(ours)].battle == UINT_MAX && catalog.armies[size_t(theirs)].battle == UINT_MAX) {
+						auto& c = data.catalog;
+						c.armies[size_t(theirs)].location = c.armies[size_t(ours)].location;
+						preview_catalog::battle naval_battle;
+						naval_battle.province = c.armies[size_t(ours)].location;
+						naval_battle.naval = true;
+						naval_battle.attacker.armies = {unsigned(ours)};
+						naval_battle.defender.armies = {unsigned(theirs)};
+						const auto index = unsigned(c.battles.size());
+						for(const int f : {ours, theirs}) {
+							c.armies[size_t(f)].state = preview_army::activity::fighting;
+							c.armies[size_t(f)].battle = index;
+							c.armies[size_t(f)].path.clear();
+						}
+						c.battles.push_back(std::move(naval_battle));
+						for(int day = 0; day < 4; ++day) preview_advance_military_day(c, view.military_dice, map_size);
+						view.selected_army = ours;
+						view.frontend.selected_army = ours;
+						view.selected_armies = {ours};
+						follow(c.armies[size_t(ours)]);
+						snap("-naval", 2500);
+						study_report << "naval_battle_days=" << c.battles[index].days << " over=" << c.battles[index].over << "\n";
+					}
+				}
 				study_report << "siege_province=" << catalog.province_profiles[objective].original_id << " fort_level=" <<
 					int(objective < catalog.fort_levels.size() ? catalog.fort_levels[objective] : 0) << " taken_after_days=" << taken_day <<
 					" controller=" << catalog.countries[catalog.controllers[objective]].tag << std::endl;
