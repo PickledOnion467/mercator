@@ -3542,6 +3542,19 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						follow(c.armies[size_t(ours)]);
 						snap("-naval", 2500);
 						study_report << "naval_battle_days=" << c.battles[index].days << " over=" << c.battles[index].over << "\n";
+						// Fight it out to see the naval war score (eu4_preview_military_sim.hpp).
+						double score_before = 0;
+						for(auto const& war : c.wars) if(war.name == L"Army study war") score_before = war.battle_score;
+						std::vector<bool> was_over;
+						for(auto const& other : c.battles) was_over.push_back(other.over);
+						for(int day = 0; day < 60 && !c.battles[index].over; ++day) preview_advance_military_day(c, view.military_dice, map_size);
+						for(size_t other = 0; other < c.battles.size(); ++other)
+							if(c.battles[other].over && (other >= was_over.size() || !was_over[other]))
+								study_report << "ended_meanwhile naval=" << c.battles[other].naval << " attacker_losses=" << c.battles[other].attacker.losses << " defender_losses=" << c.battles[other].defender.losses << " result=" << simple_fs::native_to_utf8(c.battles[other].result) << "\n";
+						for(auto const& war : c.wars) if(war.name == L"Army study war")
+							study_report << "naval_battle_end days=" << c.battles[index].days << " result=" << simple_fs::native_to_utf8(c.battles[index].result) <<
+								" attacker_losses=" << c.battles[index].attacker.losses << " defender_losses=" << c.battles[index].defender.losses <<
+								" battle_score=" << score_before << "->" << war.battle_score << "\n";
 					}
 				}
 				study_report << "siege_province=" << catalog.province_profiles[objective].original_id << " fort_level=" <<

@@ -209,6 +209,7 @@ Every province of one owner is then scaled by the same factor: 0.1, or (4 − 3 
 
 **Mercator.** Each land battle adds the land form to every war the two owners fight on opposite sides (`war.battle_score`, within ±40). Naval battles add the sea form. The diplomacy page's war rows show occupation, battles and ticking; the unknown term is left out.
 - **Army study:** England lost 7,084 men and France gained 1.8.
+- **Army study, fought to the end:** the sea battle ends with the attacker winning, 2 ships lost against 5, worth 0.1 + (5 + 2 ÷ 4) ÷ 20 = 0.375. A land battle that ends meanwhile (4,283 men lost) is worth 1.098. Battle score rises by exactly their sum, 1.473.
 - **The cost's base:** `WARSCORE_COST_BASE` 5 was added to the province cost. Paris is now 9.4% of France (10.7% without it), London 6.9% of England, and the study's occupation 8.5%.
 
 **Ticking war score (`FUN_14075d690`, part of the monthly update).**
