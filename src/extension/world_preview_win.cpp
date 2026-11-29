@@ -773,6 +773,23 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::declare_war:
+			if(const auto player = frontend.playing_country(), target_country = frontend.diplomacy_country();
+					player && target_country && target_country != player && target_country < data.catalog.countries.size()) {
+				auto& c = data.catalog;
+				const bool early = state.current_date.value < sys::date({1444, 11, 11}, state.start_date).value + 30; // DAYS_TO_DECLARE_WAR
+				const bool subject = std::ranges::any_of(c.countries[player].subjects, [&](auto const& s) { return s.first == target_country; }) ||
+					std::ranges::any_of(c.countries[target_country].subjects, [&](auto const& s) { return s.first == player; });
+				if(early) frontend.recruit_message = L"No war may be declared in the first 30 days.";
+				else if(preview_allied(c, player, target_country) || subject) frontend.recruit_message = L"You cannot declare war on an ally or a subject.";
+				else if(preview_at_war(c, player, target_country)) frontend.recruit_message = L"Already at war.";
+				else {
+					c.wars.push_back({{player}, {target_country}, c.countries[player].name + L" against " + c.countries[target_country].name});
+					frontend.recruit_message = L"War declared on " + c.countries[target_country].name + L".";
+				}
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::army_close:
 			selected_army = -1;
 			selected_armies.clear();

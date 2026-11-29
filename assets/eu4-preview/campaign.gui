@@ -2064,8 +2064,8 @@ guiTypes = {
 							format = "center"
 							mercator_binding = "row_label"
 							mercator_when = "row_heading&!row_category"
-							mercator_enabled_when = "simulation_available"
-							mercator_tooltip = "Declare War: war is not simulated yet."
+							mercator_action = "declare_war"
+							mercator_tooltip = "Declare War: start a war with this country. Not in the first 30 days (DAYS_TO_DECLARE_WAR), nor on an ally or a subject. Casus belli, war goals and calls to arms (allies decide by the AI, which is not simulated) are not modelled: only the two countries fight."
 						}
 						guiButtonType = {
 							name = "diplomacy_action_category"
