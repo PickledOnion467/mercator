@@ -96,8 +96,13 @@ struct preview_country {
 		// starts it full, an approximation, and refills it monthly with the recovery.
 		double manpower = 0;
 		// Ducats. The start treasury is EU4's max(2 x monthly tax, 50) (docs/EU4_DECOMPILED_RULES.md). It grows by tax and
-		// production and pays land upkeep monthly: trade, advisors, state upkeep and naval upkeep are not modelled.
+		// production and pays land, naval, fort and state upkeep monthly: trade and advisors are not modelled.
 		double treasury = 0;
+		// Monarch power (administrative, diplomatic, military). Each month: BASE_POWER_INCREASE (3) + the ruler's skill,
+		// +2 in the national focus and -1 in the other two (no focus at the start), up to POWER_MAX (999). The start
+		// is 14 months of that gain (matches 592 of 737 countries in the 1444 save; the rest had spent or had advisors).
+		std::array<double, 3> power{};
+		int focus = -1; // national focus: 0 adm, 1 dip, 2 mil, -1 none
 		double sailors = 0; // the sailor pool; starts full like manpower (approximate)  // 0-100; the start value is 5 + 2 x the ruler's military skill
 		// Damage multipliers: infantry, cavalry, artillery x fire, shock (technology plus modifiers).
 		std::array<double, 3> fire{}, shock{};
@@ -110,6 +115,13 @@ struct preview_country {
 		double land_force_limit = 0, naval_force_limit = 0;    // regiments, ships
 	} economy;
 };
+// A month's monarch power of one kind (0 adm, 1 dip, 2 mil): BASE_POWER_INCREASE + the ruler's skill, +2 in the national
+// focus and -1 in the others; advisors are not modelled.
+inline double preview_monthly_power(preview_country const& country, size_t kind) {
+	double gain = 3.0 + (country.ruler.empty() ? 0 : country.ruler_skills[kind]);
+	if(country.military.focus >= 0) gain += int(kind) == country.military.focus ? 2.0 : -1.0;
+	return std::max(0.0, gain);
+}
 
 struct preview_label_path {
 	glm::vec2 interior{};

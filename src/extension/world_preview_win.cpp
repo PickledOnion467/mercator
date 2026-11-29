@@ -2969,6 +2969,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			}
 			std::ofstream study_report(report);
 			study_report << "army_study=" << original << " armies=" << catalog.armies.size() << "\n";
+			if(const unsigned owner = compact < catalog.owners.size() ? catalog.owners[compact] : 0u) {
+				auto const& c = catalog.countries[owner];
+				study_report << "monarch_power=" << c.military.power[0] << "," << c.military.power[1] << "," << c.military.power[2] <<
+					" ruler_skills=" << c.ruler_skills[0] << "," << c.ruler_skills[1] << "," << c.ruler_skills[2] << "\n";
+			}
 			// Distances (map texels between army positions) from the study province to listed provinces, for calibrating
 			// movement against EU4's arrival dates: MERCATOR_ARMY_DISTANCES=186,4388,185.
 			if(wchar_t list[256]{}; GetEnvironmentVariableW(L"MERCATOR_ARMY_DISTANCES", list, 256) > 0) {

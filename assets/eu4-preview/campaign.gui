@@ -181,8 +181,7 @@ guiTypes = {
 				name = "adm_icon"
 				position = { x = 498 y = 49 }
 				spriteType = "GFX_icon_powers_administrative"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Administrative power: not simulated: it needs the running economy, which Mercator does not model yet."
+				mercator_tooltip = "Administrative power: {nation_adm_power} ({nation_adm_gain} a month: 3 + the ruler's skill; +2 in the national focus, -1 in the others). Advisors are not modelled."
 			}
 			instantTextBoxType = {
 				name = "adm_value"
@@ -190,16 +189,15 @@ guiTypes = {
 				size = { x = 36 y = 20 }
 				font = "vic_18"
 				format = "left"
-				text = "-"
-				mercator_color = "150 140 120"
-				mercator_tooltip = "Administrative power: not simulated: it needs the running economy, which Mercator does not model yet."
+				mercator_binding = "nation_adm_power"
+				mercator_padding = { x = 4 y = 0 } # EU4 borderSize: the text starts 4 px in
+				mercator_tooltip = "Administrative power: {nation_adm_power} ({nation_adm_gain} a month: 3 + the ruler's skill; +2 in the national focus, -1 in the others). Advisors are not modelled."
 			}
 			iconType = {
 				name = "dip_icon"
 				position = { x = 558 y = 49 }
 				spriteType = "GFX_icon_powers_diplomatic"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Diplomatic power: not simulated: it needs the running economy, which Mercator does not model yet."
+				mercator_tooltip = "Diplomatic power: {nation_dip_power} ({nation_dip_gain} a month: 3 + the ruler's skill; +2 in the national focus, -1 in the others). Advisors are not modelled."
 			}
 			instantTextBoxType = {
 				name = "dip_value"
@@ -207,16 +205,15 @@ guiTypes = {
 				size = { x = 36 y = 20 }
 				font = "vic_18"
 				format = "left"
-				text = "-"
-				mercator_color = "150 140 120"
-				mercator_tooltip = "Diplomatic power: not simulated: it needs the running economy, which Mercator does not model yet."
+				mercator_binding = "nation_dip_power"
+				mercator_padding = { x = 4 y = 0 } # EU4 borderSize: the text starts 4 px in
+				mercator_tooltip = "Diplomatic power: {nation_dip_power} ({nation_dip_gain} a month: 3 + the ruler's skill; +2 in the national focus, -1 in the others). Advisors are not modelled."
 			}
 			iconType = {
 				name = "mil_icon"
 				position = { x = 616 y = 49 }
 				spriteType = "GFX_icon_powers_military"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Military power: not simulated: it needs the running economy, which Mercator does not model yet."
+				mercator_tooltip = "Military power: {nation_mil_power} ({nation_mil_gain} a month: 3 + the ruler's skill; +2 in the national focus, -1 in the others). Advisors are not modelled."
 			}
 			instantTextBoxType = {
 				name = "mil_value"
@@ -224,9 +221,9 @@ guiTypes = {
 				size = { x = 36 y = 20 }
 				font = "vic_18"
 				format = "left"
-				text = "-"
-				mercator_color = "150 140 120"
-				mercator_tooltip = "Military power: not simulated: it needs the running economy, which Mercator does not model yet."
+				mercator_binding = "nation_mil_power"
+				mercator_padding = { x = 4 y = 0 } # EU4 borderSize: the text starts 4 px in
+				mercator_tooltip = "Military power: {nation_mil_power} ({nation_mil_gain} a month: 3 + the ruler's skill; +2 in the national focus, -1 in the others). Advisors are not modelled."
 			}
 			iconType = {
 				name = "envoy_values_background"

@@ -2209,6 +2209,16 @@ class preview_world_interface {
 		recruit_title = L"Recruit · " + nation_treasury + L" ducats · manpower " + nation_manpower_grouped;
 		ship_title = L"Build ships · " + nation_treasury + L" ducats";
 		values.emplace_back("nation_treasury", nation_treasury);
+		static const std::array<char const*, 3> power_keys{"nation_adm_power", "nation_dip_power", "nation_mil_power"};
+		static const std::array<char const*, 3> power_gain_keys{"nation_adm_gain", "nation_dip_gain", "nation_mil_gain"};
+		// values holds views: the texts live in arrays that outlast it.
+		std::array<std::wstring, 3> power_texts, power_gain_texts;
+		for(size_t k = 0; k < 3; ++k) {
+			power_texts[k] = nation.military.known ? std::to_wstring(std::lround(nation.military.power[k])) : std::wstring(L"-");
+			power_gain_texts[k] = nation.military.known ? L"+" + std::to_wstring(std::lround(preview_monthly_power(nation, k))) : std::wstring(L"-");
+			values.emplace_back(power_keys[k], power_texts[k]);
+			values.emplace_back(power_gain_keys[k], power_gain_texts[k]);
+		}
 		values.emplace_back("nation_manpower_grouped", nation_manpower_grouped);
 		values.emplace_back("nation_max_manpower", nation_max_manpower);
 		values.emplace_back("nation_sailors", nation_sailors);
