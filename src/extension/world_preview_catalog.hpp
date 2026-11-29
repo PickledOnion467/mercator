@@ -95,9 +95,8 @@ struct preview_country {
 		// The manpower pool. EU4's 1444 pools come from its generated armies (15-93% of the maximum in the save); Mercator
 		// starts it full, an approximation, and refills it monthly with the recovery.
 		double manpower = 0;
-		// Ducats. EU4 generates the start treasury; a fit to the 1444 save (665 countries) gives 47.4 + 0.19 x monthly
-		// tax and production, median error 7.7%. It grows by tax and production and pays land upkeep monthly: trade,
-		// advisors, state upkeep and naval upkeep are not modelled, so it is approximate.
+		// Ducats. The start treasury is EU4's max(2 x monthly tax, 50) (docs/EU4_DECOMPILED_RULES.md). It grows by tax and
+		// production and pays land upkeep monthly: trade, advisors, state upkeep and naval upkeep are not modelled.
 		double treasury = 0;
 		double sailors = 0; // the sailor pool; starts full like manpower (approximate)  // 0-100; the start value is 5 + 2 x the ruler's military skill
 		// Damage multipliers: infantry, cavalry, artillery x fire, shock (technology plus modifiers).

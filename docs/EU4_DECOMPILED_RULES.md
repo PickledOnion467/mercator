@@ -78,11 +78,17 @@ Read literally, these give France about 2 more supply than the live tooltips (Pa
 
 **Mercator:** `preview_advance_military_month` applies this monthly. It treats "foreign, non-allied" as "at war with the owner", since there are no alliances yet. Winter uses the northern December–February window. Monsoons are left out because their season is not in the files. My earlier guessed slope, 10% × (weight / limit − 1), is replaced.
 
+## Starting treasury
+
+At game start (`FUN_1402e64f0`), the game sets each country's treasury to 0 (`SetTreasury`, country.cpp, which stores it at offset 0xbb0). It then adds max(2 × X, 50 ducats) (`ChangeTreasury`). X (`FUN_140339690`) is the country's modifier slot 0x18 plus a per-province tax value summed over the provinces it owns and controls. Newly released countries (dynamiccountries.cpp) get exactly 50.
+
+Taking X as Mercator's monthly tax, the rule matches the 1444 save two days in: median error 3.3%, with 449 of 665 countries within 5%. The earlier fit had a median of 7.7%, with 73 within 5%. Most countries sit at the 50 minimum; France has 50.26. Misses come from early spending (Ottomans 40, Castile 36, both at war) and from Ming, the only country above the minimum: 74 here against 106. That suggests X is a little more than monthly tax. Mercator uses max(2 × monthly tax, 50).
+
 ## Still to trace
 
 - The missing supply-limit term for a country's own provinces.
 - The per-side combat modifier (`param_1 + 0x18`, which probably includes terrain and crossing).
 - The flank branch.
 - Naval combat.
-- The starting treasury.
+- The starting treasury's X for large countries (Ming).
 - The AI.
