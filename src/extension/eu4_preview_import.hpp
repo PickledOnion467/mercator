@@ -1309,7 +1309,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	state.start_date = sys::absolute_time_point(first);
 	state.end_date = state.start_date + max_module_days;
 	state.current_date = sys::date(first, state.start_date);
-	if(frontend_ui) catalog.country_trade_income = preview_compute_trade(catalog).income;
+	if(frontend_ui) preview_refresh_trade(catalog);
 	return imported;
 }
 }

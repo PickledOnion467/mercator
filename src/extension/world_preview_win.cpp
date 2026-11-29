@@ -773,6 +773,29 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::merchant:
+			// Cycle a merchant in the clicked node: none -> collect -> steer along each outgoing link -> recalled.
+			if(const auto player = frontend.playing_country(); player && target.argument && target.argument < data.catalog.trade_outgoing.size()) {
+				auto& nation = data.catalog.countries[player];
+				const auto node = uint16_t(target.argument);
+				const bool home = nation.capital && nation.capital < data.catalog.province_profiles.size() &&
+					data.catalog.province_profiles[nation.capital].trade_node_index == node;
+				auto& placed = nation.merchants_placed;
+				const auto found = std::ranges::find(placed, node, &preview_country::merchant::node);
+				const auto& out = data.catalog.trade_outgoing[node];
+				if(home) frontend.recruit_message = L"Your home node collects without a merchant.";
+				else if(found == placed.end()) {
+					if(double(placed.size()) + 1 > nation.merchants) frontend.recruit_message = L"No merchant is free.";
+					else placed.push_back({node, false, 0});
+				} else if(!found->steer) {
+					if(out.empty()) placed.erase(found);
+					else { found->steer = true; found->direction = 0; }
+				} else if(size_t(found->direction) + 1 < out.size()) ++found->direction;
+				else placed.erase(found);
+				preview_refresh_trade(data.catalog);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::boost_stability:
 			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
 				auto& nation = data.catalog.countries[player];
@@ -855,7 +878,7 @@ struct preview {
 			if(state.current_date.to_ymd(state.start_date).day == 1) {
 				preview_advance_military_month(data.catalog);
 				// Trade: each country's monthly income from its home node (eu4_preview_trade.hpp).
-				data.catalog.country_trade_income = preview_compute_trade(data.catalog).income;
+				preview_refresh_trade(data.catalog);
 				for(size_t c = 1; c < data.catalog.countries.size() && c < data.catalog.country_trade_income.size(); ++c)
 					data.catalog.countries[c].military.treasury += data.catalog.country_trade_income[c];
 				preview_advance_ai(data.catalog, frontend.playing_country(), map_size_texels());
@@ -3180,6 +3203,14 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					player_nation.military.power[0] += 150.0;
 					view.activate_ui({preview_ui_action::boost_stability, 0});
 					study_report << "boost=" << player_nation.stability << " adm=" << player_nation.military.power[0] << "\n";
+					// A merchant in Bordeaux: collecting, then steering downstream.
+					const auto player_id = view.frontend.playing_country();
+					const auto channel = unsigned(std::ranges::find(catalog.trade_node_names, std::wstring(L"bordeaux")) - catalog.trade_node_names.begin());
+					study_report << "trade_before=" << catalog.country_trade_income[player_id];
+					view.activate_ui({preview_ui_action::merchant, channel});
+					study_report << " collecting=" << catalog.country_trade_income[player_id];
+					view.activate_ui({preview_ui_action::merchant, channel});
+					study_report << " steering=" << catalog.country_trade_income[player_id] << " merchants=" << player_nation.merchants_placed.size() << "\n";
 				}
 				// A war with England (France when the owner is England), then march on the nearest of its armies.
 				const auto tag = catalog.countries[owner].tag;

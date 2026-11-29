@@ -8,8 +8,12 @@
 //  - a node keeps collectors' power / (collectors' + pull power) of its total (local + incoming), where pull power is the
 //    power of non-collectors whose home node lies downstream; the rest is split evenly over its outgoing links;
 //  - each collector takes its power share of what is kept, x (1 + trade efficiency), where trade efficiency is the
-//    country's modifier (technology included) plus the Burghers' 20% x their influence.
-// Not modelled: merchants and steering, light ships protecting trade, trade companies, goods' trade power modifiers.
+//    country's modifier (technology included) plus the Burghers' 20% x their influence;
+//  - a merchant outside the home node adds MERCHANT_MAX_POWER_BONUS (2) power. Collecting there halves the country's power
+//    (TRADE_NON_CAPITAL_OFFICE -0.5) and adds TRADE_MERCHANT_PRESENT (10%) to its income there; steering counts its power
+//    as pull and sends the outgoing value along its link, the links sharing in proportion to the steering power (evenly
+//    when nobody steers), with TRADE_ADDED_VALUE_MODIFER (5%) added to steered value.
+// Not modelled: light ships protecting trade, trade companies, goods' trade power modifiers, merchant travel time.
 #include <queue>
 
 namespace extension {
@@ -18,6 +22,7 @@ struct preview_trade_result {
 	std::vector<double> income;        // per country, ducats a month
 	std::vector<double> node_value;    // per node: local + incoming
 	std::vector<double> node_retained; // per node: what its collectors share
+	std::vector<std::unordered_map<unsigned, double>> power; // per node: country -> trade power
 };
 
 inline double preview_province_trade_power(preview_catalog const& catalog, uint16_t p) {
@@ -71,6 +76,18 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 		if(const auto found = country.start_modifiers.find("caravan_power"); found != country.start_modifiers.end()) caravan *= 1.0 + found->second;
 		power[node][unsigned(c)] += 5.0 + caravan;
 	}
+	// Merchants: (country, node) -> collecting outside home, and steering power per node and link.
+	std::vector<std::unordered_map<unsigned, bool>> collecting(nodes);
+	std::vector<std::unordered_map<unsigned, uint16_t>> steering(nodes);
+	for(size_t c = 1; c < countries; ++c)
+		for(auto const& m : catalog.countries[c].merchants_placed) {
+			if(!m.node || m.node >= nodes || m.node == home[c]) continue;
+			power[m.node][unsigned(c)] += 2.0;
+			if(m.steer) steering[m.node][unsigned(c)] = m.direction;
+			else collecting[m.node][unsigned(c)] = true;
+		}
+	const auto collects = [&](uint16_t n, unsigned c) { return home[c] == n || collecting[n].contains(c); };
+	const auto effective = [&](uint16_t n, unsigned c, double value) { return home[c] != n && collecting[n].contains(c) ? value * .5 : value; };
 	// Downstream reachability, for pull power.
 	std::vector<std::vector<uint8_t>> downstream(nodes, std::vector<uint8_t>(nodes, 0));
 	for(size_t n = 1; n < nodes; ++n) {
@@ -94,27 +111,45 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 		const auto n = ready.front();
 		ready.pop();
 		double collectors = 0, pull = 0;
+		const auto& out = catalog.trade_outgoing[n];
+		std::vector<double> steer(out.size(), 0.0);
 		for(auto const& [c, value] : power[n]) {
-			if(home[c] == n) collectors += value;
-			else if(home[c] && downstream[n][home[c]]) pull += value;
+			if(collects(n, c)) collectors += effective(n, c, value);
+			else if(const auto s = steering[n].find(c); s != steering[n].end()) {
+				pull += value;
+				if(s->second < steer.size()) steer[s->second] += value;
+			} else if(home[c] && downstream[n][home[c]]) pull += value;
 		}
 		const double total = local[n] + incoming[n];
-		const auto& out = catalog.trade_outgoing[n];
 		const double retention = out.empty() ? 1.0 : collectors + pull > 0 ? collectors / (collectors + pull) : 0.0;
 		const double kept = total * retention;
 		result.node_value[n] = total;
 		result.node_retained[n] = kept;
 		if(!out.empty()) {
-			const double share = total * (1.0 - retention) / double(out.size());
-			for(const auto m : out) if(m < nodes) incoming[m] += share;
+			const double sent = total * (1.0 - retention);
+			double steered = 0;
+			for(const auto v : steer) steered += v;
+			for(size_t k = 0; k < out.size(); ++k)
+				if(out[k] < nodes)
+					incoming[out[k]] += steered > 0 ? sent * steer[k] / steered * 1.05 : sent / double(out.size());
 		}
 		if(collectors > 0)
 			for(auto const& [c, value] : power[n])
-				if(home[c] == n) result.income[c] += value / collectors * kept * (1.0 + preview_trade_efficiency(catalog.countries[c]));
+				if(collects(n, c))
+					result.income[c] += effective(n, c, value) / collectors * kept *
+						(1.0 + preview_trade_efficiency(catalog.countries[c]) + (home[c] != n ? .1 : 0.0));
 		for(const auto m : out)
 			if(m < nodes && --incoming_links[m] == 0) ready.push(m);
 	}
+	result.power = std::move(power);
 	return result;
+}
+// Stores this month's trade in the catalog (income per country, node values, power per node).
+inline void preview_refresh_trade(preview_catalog& catalog) {
+	auto result = preview_compute_trade(catalog);
+	catalog.country_trade_income = std::move(result.income);
+	catalog.trade_node_value = std::move(result.node_value);
+	catalog.trade_node_power = std::move(result.power);
 }
 }
 }

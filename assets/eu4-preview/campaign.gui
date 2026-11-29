@@ -7952,9 +7952,8 @@ guiTypes = {
 							size = { x = 70 y = 20 }
 							font = "vic_18"
 							format = "center"
-							text = "-"
-							mercator_color = "150 140 120"
-							mercator_tooltip = "Trade power: not simulated yet."
+							mercator_binding = "row_power"
+							mercator_tooltip = "Your trade power here: provinces (0.2 x development + centres of trade, x (1 + coastal 25% + mercantilism)), +5 and caravan power in your home node, +2 with a merchant."
 						}
 						instantTextBoxType = {
 							name = "trade_node_row_value"
@@ -7962,9 +7961,16 @@ guiTypes = {
 							size = { x = 80 y = 20 }
 							font = "vic_18"
 							format = "center"
-							text = "-"
-							mercator_color = "150 140 120"
-							mercator_tooltip = "Node value: not simulated yet."
+							mercator_binding = "row_value"
+							mercator_tooltip = "Node value a month: its provinces' goods x price / 12 plus what flows in from upstream."
+						}
+						guiButtonType = {
+							name = "trade_node_row_merchant"
+							position = { x = 455 y = 0 }
+							quadTextureSprite = "GFX_icon_merchant"
+							mercator_action = "merchant"
+							mercator_argument = "row"
+							mercator_tooltip = "{row_merchant}. Click to send a merchant here, switch it between collecting and steering to each downstream node, or recall it. Collecting outside the home node halves your power there but adds 10% income; steering pulls trade downstream and adds 5% to the steered value."
 						}
 					}
 				}

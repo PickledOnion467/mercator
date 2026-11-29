@@ -67,6 +67,9 @@ struct preview_country {
 	// Per estate (same order): its start-date influence (percent) and land share (percent of development), and whether every
 	// influence condition could be decided (otherwise the influence is a lower bound and the shares are approximate).
 	std::vector<std::string> estate_keys; // common/estates keys of `estates`, same order
+	// Merchants the player has placed: the node, and whether it collects there or steers trade to outgoing link `direction`.
+	struct merchant { uint16_t node = 0; bool steer = false; uint16_t direction = 0; };
+	std::vector<merchant> merchants_placed;
 	std::vector<double> estate_influence, estate_land;
 	bool estate_influence_known = false;
 	double crown_land = 100;
@@ -352,6 +355,8 @@ struct preview_catalog {
 	std::vector<std::vector<uint16_t>> trade_outgoing;
 	std::vector<std::wstring> trade_node_names;
 	std::vector<double> country_trade_income; // per country, ducats a month (eu4_preview_trade.hpp), refreshed monthly
+	std::vector<double> trade_node_value;      // per node: local + incoming, ducats a month
+	std::vector<std::unordered_map<unsigned, double>> trade_node_power; // per node: country -> trade power
 	std::vector<glm::vec2> army_positions; // per compact province: where its army stands (map/positions.txt), normalized
 	std::vector<unsigned> country_army_model; // per country: its infantry unit model (UINT_MAX when none)
 	std::vector<unsigned> unit_type_model;    // per unit type: its ship model (UINT_MAX for land units or none)

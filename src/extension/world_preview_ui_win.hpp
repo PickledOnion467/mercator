@@ -32,7 +32,7 @@ inline void font_audit_note(std::string_view kind, std::string_view where, std::
 	std::ofstream(std::filesystem::path(path), std::ios::app | std::ios::binary) << line << '\n';
 }
 
-enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability };
+enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -188,6 +188,7 @@ class preview_world_interface {
 	unsigned inspected_country = 0, secondary_flag_country = 0;
 	// The country the diplomacy page describes: another country after a right-click on its land, else the player's.
 	unsigned diplomacy_target = 0;
+	std::vector<uint16_t> trade_row_nodes; // the trade page's rows: their node indices
 	std::vector<std::wstring> diplomacy_texts, diplomacy_enemy_tags;
 	// The action list: Declare War, then each category, its actions listed under it while it is open, as in EU4.
 	std::array<bool, 8> diplomacy_open_categories{};
@@ -1194,13 +1195,17 @@ class preview_world_interface {
 		// Trade page: the trade nodes holding the nation's provinces (most provinces first) and its home node, the
 		// capital's; efficiency and range add technology to the base values and traditions read at import.
 		std::vector<std::pair<uint32_t, unsigned>> trade_nodes;
+		std::unordered_map<uint32_t, uint16_t> trade_node_index; // label -> index into catalog.trade_outgoing
 		for(size_t id = 1; id < catalog.owners.size() && id < catalog.province_profiles.size(); ++id) {
 			auto const& node = catalog.province_profiles[id].trade_node;
 			if(catalog.owners[id] != country || !node || catalog.province_profiles[id].kind != preview_province_kind::land) continue;
+			trade_node_index[node] = catalog.province_profiles[id].trade_node_index;
 			const auto found = std::ranges::find(trade_nodes, node, &std::pair<uint32_t, unsigned>::first);
 			if(found == trade_nodes.end()) trade_nodes.emplace_back(node, 1u); else ++found->second;
 		}
 		std::ranges::stable_sort(trade_nodes, std::greater{}, &std::pair<uint32_t, unsigned>::second);
+		trade_row_nodes.clear();
+		for(auto const& [node_label, node_count] : trade_nodes) trade_row_nodes.push_back(trade_node_index[node_label]);
 		const uint32_t home_node = nation.capital && nation.capital < catalog.province_profiles.size() ?
 			catalog.province_profiles[nation.capital].trade_node : 0;
 		const auto tree_total = [&](size_t tree, std::string_view key) {
@@ -1400,6 +1405,7 @@ class preview_world_interface {
 		};
 		repeat_id = [&](std::string_view list, size_t row) -> unsigned {
 			if(list == "countries") return row < rows.size() ? rows[row] : 0;
+			if(list == "trade_nodes") return row < trade_row_nodes.size() ? trade_row_nodes[row] : 0u;
 			if(list == "provinces") return row < owned_cache.size() ? owned_cache[row] : 0;
 			if(list == "nations") return row < ledger_cache.size() ? ledger_cache[row] : 0;
 			// A category row's argument is its category, one-based.
@@ -1456,6 +1462,25 @@ class preview_world_interface {
 				if(field == "row_name") return catalog.province_labels.at(trade_nodes[row].first);
 				if(field == "row_provinces") return std::to_wstring(trade_nodes[row].second);
 				if(field == "row_home") return trade_nodes[row].first == home_node ? L"yes" : L"";
+				const auto node = row < trade_row_nodes.size() ? trade_row_nodes[row] : uint16_t(0);
+				const auto two = [](double v) { std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(2) << v; return o.str(); };
+				if(field == "row_power") {
+					if(node >= catalog.trade_node_power.size()) return L"-";
+					const auto found = catalog.trade_node_power[node].find(country);
+					return found == catalog.trade_node_power[node].end() ? std::wstring(L"0.00") : two(found->second);
+				}
+				if(field == "row_value") return node < catalog.trade_node_value.size() ? two(catalog.trade_node_value[node]) : std::wstring(L"-");
+				if(field == "row_merchant") {
+					if(trade_nodes[row].first == home_node) return L"Home: collecting";
+					for(auto const& m : catalog.countries[country].merchants_placed)
+						if(m.node == node) {
+							if(!m.steer) return L"Merchant: collecting";
+							const auto& out = node < catalog.trade_outgoing.size() ? catalog.trade_outgoing[node] : std::vector<uint16_t>{};
+							return L"Merchant: steering to " + (m.direction < out.size() && out[m.direction] < catalog.trade_node_names.size() ?
+								catalog.trade_node_names[out[m.direction]] : std::wstring(L"?"));
+						}
+					return L"No merchant";
+				}
 				return {};
 			}
 			if(list == "subjects") {
@@ -2831,7 +2856,7 @@ public:
 			lobby_root = campaign_layout->find(0, "mercator_lobby");
 			if(campaign_root) {
 				constexpr std::array actions{
-										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability},
+										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant},
 					std::pair{"map_modes", preview_ui_action::map_modes},
 					std::pair{"terrain", preview_ui_action::terrain}, std::pair{"fit", preview_ui_action::fit},
 					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back},
