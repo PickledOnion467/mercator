@@ -150,6 +150,34 @@ The distance (`FUN_14088a390`) is great-circle, converted to map pixels (5632 to
 
 **Check against the 1444 save:** with `in_capital_state` the only modifier applied, the median country is 1.3% high and 169 of 665 are within 1%. Poland is exact; France is 1.678 against 1.626. Mercator uses `preview_state_upkeep`, with positions from `positions.txt`.
 
+## Force limits and the starting armies and fleets
+
+**Force limits (`FUN_140347b60` land, `FUN_140347dd0` naval).** The country's `land_forcelimit` (or `naval_forcelimit`) modifier sum × (1 + the matching `_modifier`), floored to a whole number, at least 1.
+
+**Starting army (`FUN_1403771b0`).** The game counts in thousandths:
+- **Regiments:** n = `STARTING_ARMY_SIZE` (0.75, or `STARTING_ARMY_SIZE_AT_WAR` 1.0 at war) × the land force limit.
+  - Rebel threat adds `STARTING_ARMY_SIZE_REBEL_THREAT`; a game setting can cut a percentage.
+  - n is at least 1 and at most the force limit.
+- **Cavalry:** the first floor(n × infantry cost / (infantry cost + cavalry cost)), which is 2/7 at base costs.
+- **Artillery:** the next tenth, but only where artillery is unlocked (none in 1444).
+- **Infantry:** the rest.
+- **Placement:** regiments are placed round the country's provinces in turn.
+
+**Starting fleet (`FUN_1402e8ed0`).**
+- **Ships:** `STARTING_FLEET_SIZE` (0.9) × the naval force limit, at most the limit.
+- **Transports:** `TRANSPORT_FRACTION` (0.5) of the ships are reserved for them, at most half the land force limit and at most 30.
+- **Heavy and light:** `BIGSHIP_FRACTION` (0.4) of the rest are heavy ships and the remainder light ships.
+- **Galleys:** apply when `GALLEY_INLAND_SEA_COAST_RATIO` (0.75) of the ports lie on inland seas. The heavy share and half the light ships become galleys; from 50 ships, half the galleys turn back into heavy ships.
+- **Small navies:** a navy under 20 ships of a country with under 10 ports takes light ships in place of heavy ones.
+- **Raising order:** galleys first, then heavy, then light; transports fill the rest.
+
+Inland seas are the `inland_sea` terrain of `map/terrain.txt`: its `terrain_override` list, plus `inland_ocean` sea zones.
+
+**Check against the 1444 save** (`MERCATOR_COUNTRY_DUMP`):
+- **Fleets:** every country's fleet size and mix follow the save wherever the force limit agrees. England (6 heavy, 9 light, 18 transports), Denmark and the Ottomans are exact.
+- **Exact counts:** fleet sizes for 532 of 665 countries, army sizes for 301, and cavalry for 533.
+- **The rest:** these come from Mercator's force limits. Many are one or two regiments high, and France is two low (31 against at least 34). The force-limit inputs, development and autonomy among them, are not settled.
+
 ## Still to trace
 
 - Military access and alliances, for the supply bonus.
