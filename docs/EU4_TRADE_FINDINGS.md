@@ -91,6 +91,8 @@ These rules are checked on the save's own node values:
   - the land each estate holds at the start, which the game distributes at startup (`ESTATE_MIN_DISTRIBUTED_CROWNLAND` 30, `ESTATE_START_CROWNLAND_INFLUENCE` 10);
   - how the `country_modifier_*` scale "with loyalty and power".
 
+**Estate land at the start.** At game start (`FUN_1402e64f0`, `GenerateNonHistoricalAttributes`), crown land below `ESTATE_MIN_DISTRIBUTED_CROWNLAND` (30) is raised to 30. The estates' own shares are dealt out elsewhere (`FUN_14040da10` or `FUN_14037c730`, not traced yet). France in the save: Church 17.0%, Nobles 31.0%, Burghers 17.0%, crown 35%.
+
 Side finding: diplomatic technology 3 also gives `naval_maintenance` +0.1, which fleet upkeep should include.
 
 ## Still to work out
