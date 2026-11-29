@@ -2212,6 +2212,16 @@ class preview_world_interface {
 		static const std::array<char const*, 3> power_keys{"nation_adm_power", "nation_dip_power", "nation_mil_power"};
 		static const std::array<char const*, 3> power_gain_keys{"nation_adm_gain", "nation_dip_gain", "nation_mil_gain"};
 		// values holds views: the texts live in arrays that outlast it.
+		std::array<std::wstring, 4> realm_texts{L"-", L"-", L"-", L"-"};
+		if(nation.military.known) {
+			const auto two = [](double v) { std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(2) << v; return o.str(); };
+			realm_texts = {std::to_wstring(std::lround(nation.stability)), two(nation.corruption), std::to_wstring(std::lround(nation.prestige)),
+				nation.monarchy ? std::to_wstring(std::lround(nation.legitimacy)) : std::wstring(L"-")};
+		}
+		values.emplace_back("nation_stability", realm_texts[0]);
+		values.emplace_back("nation_corruption", realm_texts[1]);
+		values.emplace_back("nation_prestige", realm_texts[2]);
+		values.emplace_back("nation_legitimacy", realm_texts[3]);
 		std::array<std::wstring, 3> power_texts, power_gain_texts;
 		for(size_t k = 0; k < 3; ++k) {
 			power_texts[k] = nation.military.known ? std::to_wstring(std::lround(nation.military.power[k])) : std::wstring(L"-");

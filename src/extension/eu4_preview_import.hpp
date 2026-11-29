@@ -691,6 +691,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			auto& entry = catalog.countries[i];
 			auto const& definition = sdk.countries[i];
 			entry.government = term(definition.government, true);
+			entry.monarchy = definition.government == "monarchy";
+			entry.legitimacy = entry.monarchy ? 100.0 : 0.0;
 			entry.religion = term(definition.religion);
 			entry.culture = term(definition.culture);
 			entry.technology_group = term(definition.technology_group);

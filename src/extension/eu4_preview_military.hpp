@@ -94,6 +94,10 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 		// Against the 1444 save two days in: median error 3.3%, 449 of 665 countries within 5%.
 		country.military.treasury = std::max(2.0 * country.economy.monthly_tax, 50.0);
 		for(size_t k = 0; k < 3; ++k) country.military.power[k] = 14.0 * preview_monthly_power(country, k);
+		const bool subject = std::ranges::any_of(catalog.countries, [&](auto const& other) {
+			return std::ranges::any_of(other.subjects, [&](auto const& s) { return s.first < catalog.countries.size() && &catalog.countries[s.first] == &country; });
+		});
+		country.prestige = subject ? -5.0 : 5.0;
 		if(infantry >= 0 && regiments) {
 			const unsigned armies = (regiments + rules.army_split - 1) / rules.army_split;
 			for(unsigned a = 0, left = regiments; a < armies; ++a) {

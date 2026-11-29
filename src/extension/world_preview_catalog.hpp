@@ -46,6 +46,11 @@ struct preview_country {
 	int ruler_age = -1, heir_age = -1;
 	// Subjects at the start date (history/diplomacy): country index and localised subject type.
 	std::vector<std::pair<unsigned, std::wstring>> subjects;
+	// The realm's standing at the start date, as in the 1444 save: stability 0 for every country (England's 1 comes from
+	// an event), corruption 0, legitimacy 100 for monarchies (republican tradition and devotion are not modelled), and
+	// prestige +5 for independent countries and -5 for subjects (598 of 665 countries; the rest moved by events).
+	bool monarchy = false;
+	double stability = 0, corruption = 0, legitimacy = 0, prestige = 0;
 	std::vector<std::string> subject_sprites; // per subject: its subject type's `sprite` (common/subject_types)
 	// Trade page: merchants and non-technology trade efficiency/range (base_values + national traditions).
 	double merchants = 0, trade_efficiency_bonus = 0, trade_range_bonus = 0;
