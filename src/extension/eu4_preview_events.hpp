@@ -949,6 +949,20 @@ inline void preview_opinion_year_tick(preview_catalog& catalog) {
 		});
 	}
 }
+// Power projection entries decay towards 0 by their yearly_decay at the year tick (inferred: the timing of this decay
+// is not traced; opinions decay at the year tick). Entries at 0 are dropped.
+inline void preview_power_projection_year_tick(preview_catalog& catalog) {
+	for(auto& c : catalog.countries) {
+		for(auto& [type, value] : c.power_projection) {
+			const auto def = catalog.power_projection_defs.find(type);
+			if(def == catalog.power_projection_defs.end()) continue;
+			const double decay = def->second.decay;
+			value = value > 0 ? std::max(0.0, value - decay) : std::min(0.0, value + decay);
+			value = std::clamp(value, def->second.min, def->second.max);
+		}
+		std::erase_if(c.power_projection, [](auto const& e) { return e.second == 0; });
+	}
+}
 // Opinion modifiers whose months have run out are removed (daily).
 inline void preview_expire_opinions(preview_catalog& catalog) {
 	for(auto& c : catalog.countries)
@@ -1769,6 +1783,21 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			}
 		subject.overlord = 0;
 		subject.subject_type.clear();
+		return;
+	}
+	// add_power_projection = { type amount }: the type's entry gains amount x its power, kept within its min and max.
+	if(key == "add_power_projection" && node.block) {
+		std::string type;
+		double amount = 0;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			if(doc.nodes[part].key == "type") { type = doc.nodes[part].value; std::erase(type, '"'); }
+			else if(doc.nodes[part].key == "amount") amount = std::atof(doc.nodes[part].value.c_str());
+		}
+		const auto def = catalog.power_projection_defs.find(type);
+		if(def == catalog.power_projection_defs.end()) { ++ctx.unhandled; return; }
+		auto entry = std::ranges::find(c.power_projection, type, &std::pair<std::string, double>::first);
+		if(entry == c.power_projection.end()) { c.power_projection.emplace_back(type, 0.0); entry = c.power_projection.end() - 1; }
+		entry->second = std::clamp(entry->second + amount * def->second.power, def->second.min, def->second.max);
 		return;
 	}
 	// change_personal_deity = X: the old deity's modifiers come off, X's go on.

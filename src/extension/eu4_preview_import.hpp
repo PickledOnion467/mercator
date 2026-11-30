@@ -1208,6 +1208,24 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling)
 				if(document.nodes[top].block) catalog.event_texts.try_emplace(document.nodes[top].key);
 		}
+		// Power projection types (common/powerprojection).
+		for(auto const& entry : files.list("common/powerprojection", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				preview_catalog::power_projection_def def;
+				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
+					auto const& f = document.nodes[field];
+					const double v = std::atof(f.value.c_str());
+					if(f.key == "power") def.power = v;
+					else if(f.key == "min") def.min = v;
+					else if(f.key == "max") def.max = v;
+					else if(f.key == "yearly_decay") def.decay = v;
+				}
+				catalog.power_projection_defs.insert_or_assign(document.nodes[top].key, def);
+			}
+		}
 		// Personal deities (common/personal_deities): their country modifiers.
 		for(auto const& entry : files.list("common/personal_deities", ".txt")) {
 			const auto path = files.resolve(entry);

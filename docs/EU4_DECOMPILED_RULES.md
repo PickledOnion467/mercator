@@ -827,7 +827,14 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   country's unit of the kind in the province. It joins the country's idle army there or forms a new one.
 - **`free_vassal = <country>`** ends the subject relation: the overlord's list entry and the subject type's static
   modifiers go.
-- Not ported (no state in the preview): `add_splendor` and `add_power_projection`.
+- **Power projection, dynamic part.** `add_power_projection = { type amount }` adds amount x the type's `power`
+  (common/powerprojection) to the country's entry of that type, kept within its min and max.
+  - Entries decay by `yearly_decay` towards 0 at the year tick. That timing is inferred: opinions decay at the year
+    tick.
+  - The fixed part, recalculated every update (great-power rank, age, hegemony, rivals), is not ported, so the
+    `power_projection` trigger stays undecided.
+  - Study: 25 twice gives 50, and 49 after a year.
+- Not ported: `add_splendor`; the preview has no ages' splendor.
 - **`declare_war_with_cb = { who }`** declares war when the player is one side (`preview_declare_war`, which the
   declare-war button now uses too).
   - It is one attacker against one defender, with a superiority goal; casus belli war goals and allies joining are not

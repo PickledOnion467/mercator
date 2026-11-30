@@ -1147,7 +1147,10 @@ struct preview {
 			}
 			preview_run_ai_events(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); // the AI's events that are due
 			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
+			{
 				preview_opinion_year_tick(data.catalog); // yearly opinion decay at the year tick
+				preview_power_projection_year_tick(data.catalog);
+			}
 			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
 				preview_institutions_year(data.catalog, event_dice); // institutions spawn at the year tick
 			preview_expire_province_modifiers(data.catalog, uint16_t(state.current_date.value)); // timed province modifiers run out
@@ -4042,6 +4045,16 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										player_nation.subject_sprites = saved_sprites;
 									}
 									study_report << "\n";
+								}
+								{
+									// add_power_projection (eu4_preview_events.hpp): twice 25, then a year tick's decay.
+									const auto pp = [&] { double v = 0; for(auto const& [t, x] : player_nation.power_projection) if(t == "mission_rewards_power_projection") v = x; return v; };
+									const auto unhandled_pp = run("add_power_projection = { type = mission_rewards_power_projection amount = 25 } add_power_projection = { type = mission_rewards_power_projection amount = 25 }");
+									const double added = pp();
+									const auto saved_pp = player_nation.power_projection;
+									preview_power_projection_year_tick(data.catalog);
+									study_report << "power_projection added=" << added << " after_year=" << pp() << " unhandled=" << unhandled_pp << "\n";
+									player_nation.power_projection.clear();
 								}
 								const auto ruler_before = simple_fs::native_to_utf8(player_nation.ruler);
 								const auto heir_before = simple_fs::native_to_utf8(player_nation.heir);

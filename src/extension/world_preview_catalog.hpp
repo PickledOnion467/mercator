@@ -69,6 +69,8 @@ struct preview_country {
 	struct opinion { unsigned target = 0; std::string modifier; double value = 0; int expires = INT_MAX; };
 	std::vector<opinion> opinions;
 	std::string personal_deity; // common/personal_deities key (change_personal_deity), empty when none
+	// Dynamic power projection (add_power_projection): type -> current value (eu4_preview_events.hpp).
+	std::vector<std::pair<std::string, double>> power_projection;
 	bool gov_term_election = false;
 	bool gov_foreign_slave_rulers = false, gov_royal_marriage = true; // defaults_reform: royal_marriage = yes
 	int gov_term_years = 0, last_election = 0;
@@ -534,6 +536,9 @@ struct preview_catalog {
 	struct opinion_modifier { int opinion = 0, months = -1, min = -200, max = 200, max_vassal = 0; double decay = 0; };
 	std::unordered_map<std::string, opinion_modifier> opinion_modifiers;
 	std::unordered_map<std::string, bool> personal_union_groups;
+	// common/powerprojection: power, min, max and yearly_decay of each type (no min/max: unbounded; decay = no: 0).
+	struct power_projection_def { double power = 0, min = -1e9, max = 1e9, decay = 0; };
+	std::unordered_map<std::string, power_projection_def> power_projection_defs;
 	// common/personal_deities: each deity's country modifiers (its numeric top-level keys but `sprite`).
 	std::unordered_map<std::string, std::vector<std::pair<std::string, double>>> deity_modifiers;
 	// Government reforms for changes during play (add_government_reform; eu4_preview_government.hpp): each reform's
