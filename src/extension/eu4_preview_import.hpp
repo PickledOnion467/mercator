@@ -1980,6 +1980,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			catalog.religion_names.insert_or_assign(faith, term(faith));
 			catalog.religion_enabled.insert_or_assign(faith, !info.dated);
 			if(info.papacy) catalog.papacy_active.insert_or_assign(faith, true);
+			if(info.misguided_heretic) catalog.religion_misguided.insert(faith);
 			catalog.religion_names.insert_or_assign(info.group, term(info.group));
 			auto& modifiers = catalog.religion_country_modifiers[faith];
 			for(auto const& [key, value] : info.country) modifiers.emplace_back(key, value);

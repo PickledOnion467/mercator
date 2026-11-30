@@ -6,6 +6,7 @@
 #include <array>
 #include <memory>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace extension {
 struct preview_national_idea {
@@ -573,6 +574,10 @@ struct preview_catalog {
 	// Religions for change_religion: the localised names of religions and groups, and each religion's `country` modifiers.
 	std::unordered_map<std::string, std::wstring> religion_names;
 	std::unordered_map<std::string, bool> religion_enabled; // false for a dated religion no one has held yet
+	std::unordered_set<std::string> religion_misguided; // religions with misguided_heretic = yes
+	// Countries each country borders by land (owned provinces adjacent), rebuilt once a day when asked (has_opinion).
+	mutable std::vector<std::vector<unsigned>> border_countries;
+	mutable int border_countries_day = -1;
 	// Religions with a papacy: whether it is active (save religion data `papacy_active`; on at the start,
 	// set_religion_papacy_active switches it).
 	std::unordered_map<std::string, bool> papacy_active;

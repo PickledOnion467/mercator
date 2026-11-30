@@ -95,6 +95,160 @@ inline bool preview_at_war_with(preview_catalog const& catalog, unsigned a, unsi
 		return (a_att && b_def) || (a_def && b_att);
 	});
 }
+// Countries a country borders by land: an owned province next to one the other owns (the border bitset +0x1af0 that
+// FUN_14040e770 fills from the province neighbours). Rebuilt once a day.
+inline std::vector<unsigned> const& preview_border_countries(preview_catalog const& catalog, unsigned country) {
+	if(catalog.border_countries_day != int(catalog.today) || catalog.border_countries.size() != catalog.countries.size()) {
+		catalog.border_countries.assign(catalog.countries.size(), {});
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.neighbors.size(); ++p) {
+			const unsigned a = catalog.owners[p];
+			if(!a || a >= catalog.countries.size()) continue;
+			for(const auto q : catalog.neighbors[p]) {
+				const unsigned b = q < catalog.owners.size() ? catalog.owners[q] : 0u;
+				if(b && b != a && b < catalog.countries.size()) catalog.border_countries[a].push_back(b);
+			}
+		}
+		for(auto& list : catalog.border_countries) { std::ranges::sort(list); list.erase(std::unique(list.begin(), list.end()), list.end()); }
+		catalog.border_countries_day = int(catalog.today);
+	}
+	return catalog.border_countries[country];
+}
+// A country's opinion of another (eu4.exe FUN_1403d32b0), as a range: the parts the preview cannot tell widen it.
+// - Religion modifiers: same religion: the holder's relation_with_same_religion + the other's
+//   reverse_relation_with_same_religion; same group: relation_with_heretics + reverse_relation_with_heretic_religion;
+//   else relation_with_heathens + reverse_relation_with_heathen_religion (each rounded to a whole number).
+// - Religion: same religion: same_religion (republic_same_religion for a republic holder). Same group: misguided_heretic
+//   when either religion is misguided_heretic, else different_religion_same_group; different groups:
+//   different_religions_group; each with a _border variant when they border, and a republic_ variant when the holder is
+//   a republic or a third condition holds (FUN_1402ffc60 on the other's religion, not identified: both values stay in
+//   the range). The Mandate of Heaven and Res Publica parts (syncretic faiths, dictatorships) are off without the DLCs.
+// - Culture modifiers: relation_with_same_culture, _same_culture_group, _accepted_culture or _other_culture.
+// - Relations: enemy (at war), same_dynasty (a holder with heirs and both rulers of one dynasty), at_war, royal_marriage,
+//   guaranteed (the list's direction is not traced: one-way guarantees widen the range), alliance, in_war_together,
+//   have_core / have_claim (the holder has a core / claim on a province the other owns; read from the tooltip text
+//   "Have a Core"), consort_marriage_ties (either consort comes from the other), the opinion modifiers held, and
+//   historical_friend / historical_rival from the holder's own list.
+// - None in the preview's world: rivals (and enemy_of_my_enemy, allied_to_rival), hegemons, defenders of the faith,
+//   secondary religions, accesses, embargoes, trade power transfers, trade leagues, subsidies, support of independence,
+//   excommunication, invasion nations and aggressive expansion (no province changes hands by conquest yet).
+// - A subject and its overlord: the subject relation's part (liberty desire and subject type) is not ported: undecided.
+inline std::optional<std::pair<double, double>> preview_opinion_range(preview_catalog const& catalog, unsigned holder, unsigned other) {
+	if(!holder || !other || holder >= catalog.countries.size() || other >= catalog.countries.size()) return std::nullopt;
+	auto const& a = catalog.countries[holder];
+	auto const& b = catalog.countries[other];
+	if(a.overlord == other || b.overlord == holder) return std::nullopt;
+	const auto op = [&](char const* name) -> double {
+		const auto found = catalog.opinion_modifiers.find(name);
+		return found == catalog.opinion_modifiers.end() ? 0.0 : double(found->second.opinion);
+	};
+	const auto whole = [](double v) { return v < 0 ? std::ceil(v - 0.5) : std::floor(v + 0.5); };
+	double lo = 0, hi = 0;
+	const auto add = [&](double v) { lo += v; hi += v; };
+	const auto either = [&](double x, double y) { lo += std::min(x, y); hi += std::max(x, y); };
+	auto const& borders = preview_border_countries(catalog, holder);
+	const bool border = std::ranges::binary_search(borders, other);
+	// Religion.
+	const bool same_religion = !a.religion_key.empty() && a.religion_key == b.religion_key;
+	const bool same_group = !a.religion_group_key.empty() && a.religion_group_key == b.religion_group_key;
+	if(same_religion)
+		add(whole(preview_country_modifier(a, "relation_with_same_religion")) + whole(preview_country_modifier(b, "reverse_relation_with_same_religion")));
+	else if(same_group)
+		add(whole(preview_country_modifier(a, "relation_with_heretics")) + whole(preview_country_modifier(b, "reverse_relation_with_heretic_religion")));
+	else
+		add(whole(preview_country_modifier(a, "relation_with_heathens")) + whole(preview_country_modifier(b, "reverse_relation_with_heathen_religion")));
+	if(same_religion) add(op(a.gov_republic ? "republic_same_religion" : "same_religion"));
+	else {
+		std::string key = same_group ? (catalog.religion_misguided.contains(a.religion_key) || catalog.religion_misguided.contains(b.religion_key) ?
+			"misguided_heretic" : "different_religion_same_group") : "different_religions_group";
+		if(border) key += "_border";
+		if(a.gov_republic) add(op(("republic_" + key).c_str()));
+		else either(op(key.c_str()), op(("republic_" + key).c_str()));
+	}
+	// Culture.
+	if(!a.culture_key.empty() && a.culture_key == b.culture_key) add(whole(preview_country_modifier(a, "relation_with_same_culture")));
+	else if(!a.culture_group_key.empty() && a.culture_group_key == b.culture_group_key) add(whole(preview_country_modifier(a, "relation_with_same_culture_group")));
+	else if(std::ranges::find(a.accepted_culture_keys, b.culture_key) != a.accepted_culture_keys.end()) add(whole(preview_country_modifier(a, "relation_with_accepted_culture")));
+	else add(whole(preview_country_modifier(a, "relation_with_other_culture")));
+	// Relations.
+	const bool war = preview_at_war_with(catalog, holder, other);
+	if(war) add(op("enemy"));
+	if(a.gov_heir && !a.ruler_dynasty.empty() && a.ruler_dynasty == b.ruler_dynasty) add(op("same_dynasty"));
+	if(war) add(op("at_war"));
+	if(std::ranges::find(a.royal_marriages, other) != a.royal_marriages.end() || std::ranges::find(b.royal_marriages, holder) != b.royal_marriages.end()) add(op("royal_marriage"));
+	{
+		const bool by = std::ranges::find(a.guaranteed_by, other) != a.guaranteed_by.end();
+		const bool of = std::ranges::find(b.guaranteed_by, holder) != b.guaranteed_by.end();
+		if(by && of) add(op("guaranteed"));
+		else if(by || of) either(0, op("guaranteed"));
+	}
+	if(std::ranges::find(a.allies, other) != a.allies.end() || std::ranges::find(b.allies, holder) != b.allies.end()) add(op("alliance"));
+	if(std::ranges::any_of(catalog.wars, [&](auto const& w) {
+		const auto in = [&](std::vector<unsigned> const& side, unsigned x) { return std::ranges::find(side, x) != side.end(); };
+		return (in(w.attackers, holder) && in(w.attackers, other)) || (in(w.defenders, holder) && in(w.defenders, other));
+	})) add(op("in_war_together"));
+	{
+		bool core = false, claim = false;
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+			if(catalog.owners[p] != other) continue;
+			auto const& profile = catalog.province_profiles[p];
+			if(std::ranges::find(profile.core_countries, holder) != profile.core_countries.end()) { core = true; break; }
+			if(std::ranges::find(profile.claim_countries, holder) != profile.claim_countries.end()) claim = true;
+		}
+		if(core) add(op("have_core"));
+		else if(claim) add(op("have_claim"));
+	}
+	{
+		double ties = 0;
+		if(a.has_consort && a.consort_country == b.tag) ties += op("consort_marriage_ties");
+		if(b.has_consort && b.consort_country == a.tag) ties += op("consort_marriage_ties");
+		add(ties);
+	}
+	{
+		double held = 0;
+		for(auto const& o : a.opinions) if(o.target == other) held += o.value;
+		add(whole(held));
+	}
+	if(std::ranges::find(a.historical_friends, b.tag) != a.historical_friends.end()) add(op("historical_friend"));
+	if(std::ranges::find(a.historical_rivals, b.tag) != a.historical_rivals.end()) add(op("historical_rival"));
+	// Border friction (when they border): the other's friction towards the holder is the fort level (province +0x3e4 plus
+	// the capital's, FUN_140a26b90) of the first of its provinces FUN_14040e770 finds next to the holder (the order is not
+	// traced: the range spans the bordering provinces' levels). x1.25 when the holder's capital borders the other; times
+	// border_friction's opinion (-1); /5 for a historical friend; /1.5 for the same culture group and /1.25 more for the
+	// same culture; /1.25 for the same religion; whole numbers (rounding not traced: both ways), within the modifier's
+	// min and max. A country flag (+0x18f7, not identified) on either side turns it off, so 0 stays in the range.
+	if(border) {
+		double fort_lo = 1e9, fort_hi = 0;
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.neighbors.size() && p < catalog.province_profiles.size(); ++p) {
+			if(catalog.owners[p] != other) continue;
+			if(!std::ranges::any_of(catalog.neighbors[p], [&](uint16_t q) { return q < catalog.owners.size() && catalog.owners[q] == holder; })) continue;
+			fort_lo = std::min(fort_lo, catalog.province_profiles[p].fort_level);
+			fort_hi = std::max(fort_hi, catalog.province_profiles[p].fort_level);
+		}
+		if(fort_lo > fort_hi) fort_lo = fort_hi = 0;
+		const bool capital_borders = a.capital && a.capital < catalog.neighbors.size() &&
+			std::ranges::any_of(catalog.neighbors[a.capital], [&](uint16_t q) { return q < catalog.owners.size() && catalog.owners[q] == other; });
+		const auto found = catalog.opinion_modifiers.find("border_friction");
+		const double per = found == catalog.opinion_modifiers.end() ? -1.0 : double(found->second.opinion);
+		const double floor_v = found == catalog.opinion_modifiers.end() ? -200.0 : double(found->second.min);
+		const double ceil_v = found == catalog.opinion_modifiers.end() ? 200.0 : double(found->second.max);
+		const bool friend_listed = std::ranges::find(a.historical_friends, b.tag) != a.historical_friends.end();
+		const auto friction = [&](double fort) {
+			double x = (capital_borders ? fort * 1.25 : fort) * per;
+			if(friend_listed) x /= 5;
+			if(!a.culture_group_key.empty() && a.culture_group_key == b.culture_group_key) {
+				x /= 1.5;
+				if(a.culture_key == b.culture_key) x /= 1.25;
+			}
+			if(same_religion) x /= 1.25;
+			return std::pair{std::clamp(std::trunc(x), floor_v, ceil_v), std::clamp(std::round(x), floor_v, ceil_v)};
+		};
+		const auto [t1, r1] = friction(fort_lo);
+		const auto [t2, r2] = friction(fort_hi);
+		lo += std::min({0.0, t1, r1, t2, r2});
+		hi += std::max({0.0, t1, r1, t2, r2});
+	}
+	return std::pair{lo, hi};
+}
 inline std::optional<bool> preview_eval_trigger(mercator::eu4::script::Document const& doc, uint32_t block, preview_trigger_scope const& scope, bool any = false);
 // An event fires for a country: the player's goes to the event window's queue; any other country's to ai_events, where
 // the AI chooses its option when it is due (preview_run_ai_events).
@@ -292,6 +446,25 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			auto const& holder = reverse ? catalog.countries[*other] : c;
 			const unsigned target = reverse ? scope.country : *other;
 			return std::ranges::any_of(holder.opinions, [&](auto const& o) { return o.target == target && o.modifier == modifier; });
+		}
+		// has_opinion = { who value }: the scope's opinion of `who` is at least `value` (reverse_has_opinion: `who`'s of the
+		// scope); decided when the whole range of preview_opinion_range is on one side.
+		if(node.block && (node.key == "has_opinion" || node.key == "reverse_has_opinion")) {
+			std::string who;
+			double threshold = 0;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+				if(doc.nodes[part].key == "who") who = doc.nodes[part].value;
+				else if(doc.nodes[part].key == "value") threshold = std::atof(doc.nodes[part].value.c_str());
+			}
+			std::erase(who, '"');
+			const auto other = preview_scope_country(scope, who);
+			if(!other || !*other) return std::nullopt;
+			const bool reverse = node.key.starts_with("reverse_");
+			const auto range = reverse ? preview_opinion_range(catalog, *other, scope.country) : preview_opinion_range(catalog, scope.country, *other);
+			if(!range) return std::nullopt;
+			if(range->first >= threshold) return true;
+			if(range->second < threshold) return false;
+			return std::nullopt;
 		}
 		if(node.key == "any_rival_country") return false; // rivals are the player's or the AI's choice, none here
 		// any_country / any_known_country stay undecided: testing every country inside every country's monthly event roll

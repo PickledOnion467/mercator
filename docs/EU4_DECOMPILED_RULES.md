@@ -733,10 +733,52 @@ Ported in `src/extension/eu4_preview_events.hpp` (`preview_add_opinion`, `previe
 - **Expiry:** a modifier with months expires that many calendar months after it was added. One without months and
   with decay is gone once it reaches 0.
 - **Not ported:**
-  - `has_opinion`: a country's total opinion also has the fixed-state parts (rivals, religion, alliances ...), which
-    are not traced, so the trigger stays undecided;
   - the scoped pair modifier in the decay;
   - delayed_decay, which improving relations sets.
+
+## Total opinion (has_opinion)
+
+`preview_opinion_range` in src/extension/eu4_preview_events.hpp ports eu4.exe FUN_1403d32b0 (a country's opinion of
+another). Parts the preview cannot tell widen a range; `has_opinion = { who value }` (and `reverse_has_opinion`) decide
+only when the whole range is on one side of `value`.
+- **Religion modifiers** (each rounded to a whole number):
+  - same religion: the holder's relation_with_same_religion + the other's reverse_relation_with_same_religion;
+  - same group: relation_with_heretics + reverse_relation_with_heretic_religion;
+  - else relation_with_heathens + reverse_relation_with_heathen_religion.
+- **Religion opinions:**
+  - same religion: same_religion, or republic_same_religion when the holder is a republic;
+  - same group: misguided_heretic when either religion has `misguided_heretic = yes`, else different_religion_same_group;
+  - different groups: different_religions_group;
+  - each of these has a `_border` variant when the two border, and a `republic_` variant when the holder is a republic
+    or a third condition holds (FUN_1402ffc60 on the other's religion, not identified: both values stay in the range);
+  - the Mandate of Heaven (syncretic faiths) and Res Publica (dictatorships) parts are off without those DLCs.
+- **Culture modifiers:** relation_with_same_culture, relation_with_same_culture_group, relation_with_accepted_culture
+  or relation_with_other_culture.
+- **Relations:**
+  - enemy and at_war when at war; in_war_together on one side of a war;
+  - same_dynasty for a holder whose government has heirs and whose ruler's dynasty is the other's;
+  - royal_marriage, alliance;
+  - guaranteed (the list's direction is not traced, so a one-way guarantee widens the range);
+  - have_core / have_claim when the holder has a core / claim on a province the other owns (the direction is inferred
+    from the tooltip text "Have a Core");
+  - consort_marriage_ties when either consort comes from the other;
+  - the opinion modifiers held (rounded);
+  - historical_friend / historical_rival from the holder's own list (+0x2148 / +0x2178, FUN_1403c4e90 / FUN_1403c4e40).
+- **Border friction** (FUN_14040e770 fills it):
+  - the other's friction towards the holder is the fort level (province +0x3e4 plus the capital's, FUN_140a26b90) of the
+    first of its provinces next to the holder; the order is not traced, so the range spans the bordering provinces' levels;
+  - x1.25 when the holder's capital borders the other, times border_friction's opinion (-1);
+  - /5 for a historical friend, /1.5 for the same culture group (/1.25 more for the same culture), /1.25 for the same
+    religion;
+  - whole numbers (the rounding is not traced: both ways), within the modifier's min and max;
+  - a country flag (+0x18f7, not identified) on either side turns it off, so 0 stays in the range.
+- **Absent in the preview's world** (0): rivals (and enemy_of_my_enemy, allied_to_rival), hegemons, defenders of the
+  faith, secondary religions, accesses, embargoes, trade power transfers, trade leagues, subsidies, support of
+  independence, excommunication, invasion nations, and aggressive expansion (no province changes hands by conquest yet;
+  once peace deals take provinces, FUN_140426b40's part must be ported).
+- **Not ported:** a subject and its overlord (the subject relation's part, from liberty desire and the subject type):
+  `has_opinion` stays undecided between them.
+- **Bordering** is a country owning a province next to one the other owns, rebuilt once a day.
 
 ## Religion changes
 
