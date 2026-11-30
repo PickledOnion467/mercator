@@ -2671,6 +2671,12 @@ inline void preview_war_exhaustion_month(preview_catalog& catalog) {
 		});
 		double change = preview_country_modifier(k, "war_exhaustion") + (at_war ? 0.0 : peace);
 		k.war_exhaustion = std::clamp(k.war_exhaustion + change, 0.0, 20.0);
+		// The static modifier `war_exhaustion` scaled by the value (global_unrest +1 per point ...; the scaling by the
+		// value is taken from the modifier's purpose, its attachment is not traced). Applied as the change since last month.
+		if(const double delta = k.war_exhaustion - k.war_exhaustion_applied; delta != 0) {
+			for(auto const& [key, value] : catalog.war_exhaustion_modifiers) k.start_modifiers[key] += value * delta;
+			k.war_exhaustion_applied = k.war_exhaustion;
+		}
 		if(at_war)
 			for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p)
 				if(catalog.owners[p] == id && catalog.controllers[p] && catalog.controllers[p] != id) { k.war_exhaustion_lower_bound = true; break; }

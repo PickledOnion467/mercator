@@ -108,6 +108,7 @@ struct preview_country {
 	// (occupation adds war exhaustion in EU4 in a way not traced, so the value is then only a lower bound).
 	double war_exhaustion = 0;
 	bool war_exhaustion_lower_bound = false;
+	double war_exhaustion_applied = 0; // the war exhaustion whose static modifier is in start_modifiers
 	// Government and religious values events change. Start values as the 1444 save shows them: mercantilism 10 (or the
 	// history's), republican tradition 100 for republics, horde unity 100 for steppe hordes, piety and army
 	// professionalism from the history, the rest 0. Ranges: piety -1..1, army professionalism 0..1, others 0..100
@@ -646,6 +647,7 @@ struct preview_catalog {
 	// provinces in a peace (aggressive expansion, not modelled, may count against them).
 	std::unordered_set<unsigned> war_veterans, conquerors;
 	double peace_war_exhaustion = -0.1; // the static modifier `peace`'s war_exhaustion
+	std::vector<std::pair<std::string, double>> war_exhaustion_modifiers; // the static modifier `war_exhaustion`, per point
 	// Truces after a peace: the two countries and the date (sys::date value) until which neither may declare war.
 	struct truce { unsigned first = 0, second = 0; uint16_t until = 0; };
 	std::vector<truce> truces;

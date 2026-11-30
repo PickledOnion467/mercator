@@ -928,7 +928,9 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
     WAREXHAUSTION_REDUCTION). Not ported yet.
   - Occupation (`total_occupation`, +0.005) and blockades (`total_blockaded`) add more in a way not traced. A country
     whose provinces an enemy has held keeps its value only as a lower bound for `war_exhaustion = X`.
-  - The `war_exhaustion` static modifier's effects (global_unrest +1 per point and the rest) are not applied yet.
+  - The `war_exhaustion` static modifier (global_unrest +1, recruit speed +2%, manpower recovery -1% ... per point) is
+    applied scaled by the value, updated monthly. The scaling is inferred from the modifier's purpose, not traced.
+  - `add_war_exhaustion` (FUN_1405f9bf0) adds, keeping it at 0 or more.
 - **Casus belli from scripts:**
   - `add_casus_belli` / `reverse_add_casus_belli = { target type months }` give the holder a casus belli of the type
     against the target, for `months` (else the type's months in common/cb_types; none: until removed);
