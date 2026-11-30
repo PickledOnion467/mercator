@@ -192,6 +192,21 @@ Inland seas are the `inland_sea` terrain of `map/terrain.txt`: its `terrain_over
     | Fleet sizes | 589 | 626 |
     | Prestige | 4 | 12 |
   - **Tax (`tax` column) against the save's `lastmonthincometable`:** median error 3.8% for vassals and 4.3% for independent countries, so `subject_nation`'s −6 tax income fits vassals.
+- **Generic national ideas (2026-11-29).** Mercator only read national ideas whose trigger is one tag. A country without its own now takes the first `free = yes` group whose trigger holds at the start (`zz_group_ideas.txt`: culture or technology groups), else `default_ideas`, and gains its traditions.
+  - **Against the save:**
+
+    | Measure | Before | After |
+    |---|---|---|
+    | Land upkeep exact | 553 | 564 |
+    | Fleet sizes exact | 626 | 631 |
+    | Naval upkeep exact | 49 | 52 |
+    | Missionaries exact | 655 | 659 |
+    | Diplomats exact | 622 | 624 |
+    | Forts exact | 141 | 143 |
+    | Independent tax, median error | 3.8% | 3.5% |
+    | Independent tax, within 1% | 57 | 77 |
+
+  - **Worse:** vassals' tax (3.8% → 4.3%) and tributaries' (3.5% → 3.7%).
 - **Imperial free cities (2026-11-29).** A country whose capital has history `hre = yes` and whose reform has `free_city = yes` gets `free_city_in_hre` (`global_tax_income` +3). The free cities' tax now matches the save (Rothenburg, Ulm, Regensburg, Aachen and others were +3 a year short), and the independent countries' median tax error falls from 4.3% to 4.1%.
   - **The emperor** is read from `history/diplomacy/hre.txt` (Austria at 1444.11.11). Its `states_in_hre` / `free_cities_in_hre` bonuses are not applied: with them Austria's force limit would be 63 and its starting army 47 regiments, against 18 in the save, so EU4 does not count them when raising start armies.
 - **Local autonomy (2026-11-29).** Province history's `add_local_autonomy` (186 provinces) is now applied as the static `local_autonomy_multiplicative`: tax, production, manpower and sailors × (1 − autonomy).

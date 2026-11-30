@@ -223,13 +223,37 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		{6, "MILACCTITLE"}, {6, "OFFERMILACCTITLE"}, {6, "NAVALACCTITLE"}, {6, "OFFERNAVALACCTITLE"},
 		{7, "ENFORCEPEACETITLE"}, {7, "BREAKALLIANCE_FAVORTITLE"}}};
 	struct scripted_action { std::string key; unsigned category; preview_start_condition visible; };
+	// Generic national idea groups (common/ideas, `free = yes` with a trigger that is not one tag, in load order, then
+	// default_ideas): a country without its own national ideas takes the first whose trigger holds.
+	struct generic_ideas { preview_idea_group group; preview_start_condition trigger; bool always = false; };
+	std::vector<generic_ideas> generic_idea_groups;
 	std::vector<scripted_action> scripted_actions;
 	static constexpr std::array<char const*, 3> technology_trees{"adm", "dip", "mil"};
 	if(frontend_ui) {
 		for(auto const& entry : files.list("common/ideas", ".txt")) {
 			const auto path = files.resolve(entry);
-			read_preview_idea_groups(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), idea_groups);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			read_preview_idea_groups(document, idea_groups);
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				auto const& group = document.nodes[top];
+				if(!group.block) continue;
+				bool free = false;
+				uint32_t trigger = 0;
+				preview_idea_group parsed{group.key};
+				for(auto child = group.first_child; child; child = document.nodes[child].next_sibling) {
+					auto const& node = document.nodes[child];
+					if(!node.block) { if(node.key == "free" && node.value == "yes") free = true; continue; }
+					if(node.key == "trigger") trigger = child;
+					else if(node.key == "start") parsed.traditions = preview_modifiers_of(document, child);
+					else if(node.key == "bonus") parsed.ambition = preview_modifiers_of(document, child);
+					else if(node.key != "ai_will_do") parsed.ideas.emplace_back(node.key, preview_modifiers_of(document, child));
+				}
+				if(!free || (trigger && !preview_national_idea_tag(document, trigger).empty())) continue;
+				generic_idea_groups.push_back({std::move(parsed), trigger ? read_preview_start_condition(document, trigger) : preview_start_condition{}, !trigger});
+			}
 		}
+		// default_ideas is loaded last (zzz_default_idea.txt); keep the trigger-less groups at the end.
+		std::stable_partition(generic_idea_groups.begin(), generic_idea_groups.end(), [](auto const& g) { return !g.always; });
 		const auto add_modifier_terms = [&](preview_modifier_list const& modifiers) {
 			for(auto const& [key, value] : modifiers)
 				for(auto& name : preview_modifier_name_keys(key)) extra_terms.push_back(std::move(name));
@@ -1044,6 +1068,13 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					{"superregion", location(geography.superregion, geography.superregions)},
 					{"continent", location(geography.continent, geography.continents)}};
 			}
+			// National ideas: the country's own group, else the first generic group whose trigger holds at the start (an
+			// undecided trigger skips the group), else default_ideas.
+			preview_idea_group const* chosen_ideas = nullptr;
+			if(const auto own = idea_groups.find(definition.tag); own != idea_groups.end()) chosen_ideas = &own->second;
+			else
+				for(auto const& generic : generic_idea_groups)
+					if(generic.always || preview_evaluate_start_condition(generic.trigger, start) == true) { chosen_ideas = &generic.group; break; }
 			// Estates: triggers may test other estates (has_estate), so decide them together until nothing changes.
 			// `estates_known` stays false if any estate remains undecidable.
 			if(reforms_known) {
@@ -1121,8 +1152,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						double share = 0;
 						for(auto const& key : {own, std::string("all_estate_influence_modifier")}) {
 							if(const auto found = entry.start_modifiers.find(key); found != entry.start_modifiers.end()) share += found->second;
-							if(const auto ideas = idea_groups.find(definition.tag); ideas != idea_groups.end())
-								for(auto const& [name, amount] : ideas->second.traditions) if(name == key) share += amount;
+							if(chosen_ideas)
+								for(auto const& [name, amount] : chosen_ideas->traditions) if(name == key) share += amount;
 						}
 						value += 100.0 * share;
 					}
@@ -1211,7 +1242,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(const auto parent = mission_places.find(key); parent != mission_places.end())
 						preview_add_mission_arrow(entry.mission_arrows, parent->second.first, parent->second.second,
 							unsigned(mission->position), slot);
-			if(const auto ideas = idea_groups.find(definition.tag); ideas != idea_groups.end()) {
+			if(chosen_ideas) {
 				if(!modifier_order_read) {
 					modifier_order_read = true;
 					std::unordered_set<std::string> keys;
@@ -1223,7 +1254,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					const auto root = files.resolve("launcher-settings.json").parent_path();
 					if(!root.empty()) modifier_order = preview_engine_modifier_order(root / "eu4.exe", keys);
 				}
-				auto group = ideas->second;
+				auto group = *chosen_ideas;
 				for(auto const& [key, value] : group.traditions) entry.start_modifiers[key] += value; // no ideas unlocked at the start
 				preview_sort_modifiers(group.traditions, modifier_order);
 				for(auto& idea : group.ideas) preview_sort_modifiers(idea.second, modifier_order);
