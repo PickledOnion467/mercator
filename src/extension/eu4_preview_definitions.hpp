@@ -316,14 +316,19 @@ inline void read_preview_idea_groups(mercator::eu4::script::Document const& doc,
 struct preview_religion {
 	std::string group;
 	preview_modifier_list country;
+	bool personal_unions = false; // the group's can_form_personal_unions (only christian in vanilla)
 };
 inline void read_preview_religions(mercator::eu4::script::Document const& doc, std::unordered_map<std::string, preview_religion>& religions) {
 	if(doc.nodes.empty()) return;
 	for(auto group = doc.nodes[0].first_child; group; group = doc.nodes[group].next_sibling) {
 		if(!doc.nodes[group].block) continue;
+		bool personal_unions = false;
+		for(auto child = doc.nodes[group].first_child; child; child = doc.nodes[child].next_sibling)
+			if(!doc.nodes[child].block && doc.nodes[child].key == "can_form_personal_unions") personal_unions = doc.nodes[child].value == "yes";
 		for(auto child = doc.nodes[group].first_child; child; child = doc.nodes[child].next_sibling) {
 			if(!doc.nodes[child].block) continue;
 			preview_religion religion{doc.nodes[group].key};
+			religion.personal_unions = personal_unions;
 			bool has_icon = false;
 			for(auto field = doc.nodes[child].first_child; field; field = doc.nodes[field].next_sibling) {
 				auto const& node = doc.nodes[field];
@@ -364,7 +369,8 @@ inline void read_preview_government_reforms(mercator::eu4::script::Document cons
 			else if(!field.block && field.key == "free_city") reform.free_city = field.value == "yes";
 			else if(!field.block && (field.key == "heir" || field.key == "monarchy" || field.key == "is_elective" || field.key == "has_harem" ||
 					field.key == "religion" || field.key == "republic" || field.key == "dictatorship" || field.key == "has_meritocracy" || field.key == "papacy" ||
-					field.key == "maintain_dynasty" || field.key == "has_term_election"))
+					field.key == "maintain_dynasty" || field.key == "has_term_election" || field.key == "foreign_slave_rulers" ||
+					field.key == "royal_marriage"))
 				reform.flags.emplace_back(field.key, field.value == "yes");
 			else if(!field.block && field.key == "duration") reform.duration = std::atoi(field.value.c_str());
 			else if(field.block && field.key == "modifiers") reform.modifiers = preview_modifiers_of(doc, child);

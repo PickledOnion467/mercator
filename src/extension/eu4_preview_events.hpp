@@ -756,6 +756,65 @@ inline void preview_new_monarch(preview_catalog& catalog, unsigned country, std:
 	if(c.gov_monarchy && !c.gov_elective && !was_regent && c.ruler_dynasty != old_dynasty) c.legitimacy = 20;
 	preview_fire_succession(catalog, country, &dice);
 }
+// A country becomes `overlord`'s subject of `type` during play: the overlord's subject list (with the type's title and
+// sprite, as the import fills them) and the type's static modifiers on the subject.
+inline void preview_make_subject(preview_catalog& catalog, unsigned overlord, unsigned subject, std::string const& type) {
+	auto& s = catalog.countries[subject];
+	auto& o = catalog.countries[overlord];
+	s.overlord = overlord;
+	s.subject_type = type;
+	const auto info = catalog.subject_types.find(type);
+	o.subjects.emplace_back(subject, info == catalog.subject_types.end() ? simple_fs::utf8_to_native(type) : info->second.title);
+	o.subject_sprites.push_back(info == catalog.subject_types.end() ? std::string{} : info->second.sprite);
+	if(info != catalog.subject_types.end())
+		for(auto const& [key, value] : info->second.modifiers) s.start_modifiers[key] += value;
+}
+// The dynasty ruling a country (FUN_14030fa50): the ruler's when there is a ruler who is not a regent, else the heir's.
+inline std::wstring const& preview_ruling_dynasty(preview_country const& c) {
+	return !c.ruler.empty() && !c.regency ? c.ruler_dynasty : c.heir_dynasty;
+}
+// Whether a country can take part in personal unions (FUN_14036e4a0): its religion group has
+// can_form_personal_unions and its government does not have foreign_slave_rulers.
+inline bool preview_can_form_unions(preview_catalog const& catalog, preview_country const& c) {
+	const auto group = catalog.personal_union_groups.find(catalog.religion_group_of(c.religion_key));
+	return group != catalog.personal_union_groups.end() && group->second && !c.gov_foreign_slave_rulers;
+}
+// Inheritance by personal union when a monarch dies without an heir (FUN_14031c890, the branch after the heir checks).
+// - The country must be able to form unions, not be a union junior and not be a union senior.
+// - The game goes on when FUN_140318740, a value 0..99 hashed from the year and the monarch, heir and tag ids, is 75 or
+//   more, or when some country holds a claim on the throne (relation bit 0x46 & 1, not modelled). The hash cannot be
+//   reproduced here, so a uniform roll stands in for it: a 25% chance.
+// - The claimant (FUN_14031a040) is another monarchy, not a union junior (+0x18f0), with a ruling dynasty and either
+//   a royal marriage with the country or the country's ruling dynasty, of the highest prestige (+1000000 with a claim on
+//   the throne). It must be able to form unions too. (FUN_14031a040 also skips countries in a relation list at +0x50
+//   that is not identified.)
+// - It becomes the senior of a personal union (FUN_1404e5630 with the "personal_union" subject type), and the junior
+//   takes its ruler, heir and consort.
+// Not ported: the war of succession instead of a union (FUN_140317b30, for a hash of 75-79 when the claimant is at least
+// twice as large by a measure at +0x1344) and the claimant list (FUN_140319c50) of countries with claims.
+inline bool preview_inherit_union(preview_catalog& catalog, unsigned country, std::mt19937& dice) {
+	auto& c = catalog.countries[country];
+	if(!c.gov_monarchy || c.gov_term_election || !preview_can_form_unions(catalog, c)) return false;
+	if(c.subject_type == "personal_union") return false;
+	for(auto const& k : catalog.countries) if(k.owned && k.overlord == country && k.subject_type == "personal_union") return false;
+	if(int(dice() >> 1) % 100 < 75) return false;
+	unsigned best = 0;
+	double best_score = -1e18;
+	auto const& dynasty = preview_ruling_dynasty(c);
+	for(unsigned x = 1; x < catalog.countries.size(); ++x) {
+		auto const& k = catalog.countries[x];
+		if(x == country || !k.owned || !k.gov_known || !k.gov_monarchy || k.subject_type == "personal_union") continue;
+		auto const& their = preview_ruling_dynasty(k);
+		if(their.empty()) continue;
+		const bool married = std::ranges::find(c.royal_marriages, x) != c.royal_marriages.end();
+		if(!married && their != dynasty) continue;
+		if(k.prestige > best_score) { best_score = k.prestige; best = x; }
+	}
+	if(!best || !preview_can_form_unions(catalog, catalog.countries[best])) return false;
+	preview_make_subject(catalog, best, country, "personal_union");
+	preview_copy_ruler(catalog.countries[best], c);
+	return true;
+}
 // The ruler dies (kill_ruler, a natural death; FUN_14031c890 after the roll). The ruler's modifiers, personalities
 // and flags go, and the consort. Stability drops by MONARCH_DEATH_STABILITY_PENALTY (1) (FUN_14031db30) unless
 // no_stability_loss_on_monarch_death or a religious government (+ MONARCH_DEATH_LEADER_STABILITY_PENALTY for a
@@ -802,6 +861,8 @@ inline void preview_kill_ruler(preview_catalog& catalog, unsigned country, std::
 		c.ruler.clear();
 		c.regency = true; // a regency council until the heir is of age; its skills are not modelled (0)
 		preview_fire_succession(catalog, country, dice);
+	} else if(dice && preview_inherit_union(catalog, country, *dice)) {
+		// the country is now the junior of a personal union with the claimant's ruler
 	} else if(c.gov_harem || !dice) {
 		c.ruler.clear();
 		c.regency = true;

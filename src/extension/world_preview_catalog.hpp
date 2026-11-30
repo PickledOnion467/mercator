@@ -65,6 +65,7 @@ struct preview_country {
 	// Term elections (has_term_election, the reform's duration in years; the last election, days from the start: the
 	// start date for every country, as EU4's saves show).
 	bool gov_term_election = false;
+	bool gov_foreign_slave_rulers = false, gov_royal_marriage = true; // defaults_reform: royal_marriage = yes
 	int gov_term_years = 0, last_election = 0;
 	// common/countries monarch_names: name (regnal number dropped) and weight; a negative weight is a female name.
 	std::vector<std::pair<std::wstring, int>> monarch_names;
@@ -497,6 +498,10 @@ struct preview_catalog {
 	std::unordered_map<std::string, std::string> culture_groups, religion_groups; // culture -> group, religion -> group
 	std::string culture_group_of(std::string const& culture) const { const auto f = culture_groups.find(culture); return f == culture_groups.end() ? std::string{} : f->second; }
 	std::string religion_group_of(std::string const& religion) const { const auto f = religion_groups.find(religion); return f == religion_groups.end() ? std::string{} : f->second; }
+	std::unordered_map<std::string, bool> personal_union_groups; // religion groups with can_form_personal_unions
+	// Subject types (common/subject_types) for subjects made during play: localized title, sprite, static modifiers.
+	struct subject_type_info { std::wstring title; std::string sprite; std::vector<std::pair<std::string, double>> modifiers; };
+	std::unordered_map<std::string, subject_type_info> subject_types;
 	// common/cultures name lists, in file order: per culture and per culture group.
 	struct name_lists { std::vector<std::wstring> male, female, dynasty; };
 	std::unordered_map<std::string, name_lists> culture_names, culture_group_names;

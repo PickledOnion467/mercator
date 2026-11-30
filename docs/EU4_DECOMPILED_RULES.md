@@ -506,7 +506,33 @@ the ruler's death (FUN_14031a2d0 -> FUN_14031c890) and runs UpdateHeir (FUN_1403
       SetCurrentMonarch (FUN_1403118a0) sets legitimacy to LEGITIMACY_DYNASTY_CHANGE (20) only when the dynasty
       changed. There is no reset if the old ruler was a regent, for elective monarchies, or under a further condition
       (FUN_1407ad290) that is not identified. A regent is compared through the heir's dynasty.
-    - Not ported: royal-marriage claimants (FUN_14031a040) and the personal unions they create.
+    - With no heir, a monarchy may first be inherited in a personal union (below).
+    - For governments with elections (has_term_election, election_on_death, or a dictatorship with tradition of 50 or
+      more) and no heir, the game creates no ruler at the death: the election event (on_death_election) defines one.
+      The preview lets a generated ruler stand in, since AI events are not simulated.
+- **Personal-union inheritance** (FUN_14031c890, after the heir checks; `preview_inherit_union`):
+  - The dying monarch's country must be able to form unions (FUN_14036e4a0). That needs a religion group with
+    can_form_personal_unions (only christian in vanilla) and no foreign_slave_rulers in the government.
+  - The country must not be a union junior or a union senior.
+  - The game goes on when FUN_140318740 is 75 or more, or when some country holds a claim on the throne (relation flag
+    +0x46 bit 0, which the preview does not model). FUN_140318740 is a value 0..99 hashed from the year number, the
+    monarch, heir and tag ids and the player's monarch id. It cannot be reproduced, so a uniform roll stands in: a 25%
+    chance.
+  - The claimant (FUN_14031a040) is another monarchy that is not a union junior and has a ruling dynasty
+    (FUN_14030fa50: the ruler's, or the heir's under a regency). It needs either a royal marriage with the country or
+    the same ruling dynasty. The highest prestige wins, with +1000000 for a claim on the throne. It must be able to form
+    unions too.
+  - The claimant becomes senior of a "personal_union" subject (FUN_1404e5630). The junior takes its ruler and gets the
+    subject type's static modifiers.
+  - Government accessor offsets beyond has_harem follow defaults_reform when its blocks are skipped: 0x1b0
+    foreign_slave_rulers, 0x1b8 royal_marriage. This fits their use here.
+  - Not ported:
+    - the war of succession that replaces the union for a hash of 75-79 when the claimant is at least twice as large
+      by a measure at +0x1344 (FUN_140317b30);
+    - the claimant list of countries with claims (FUN_140319c50);
+    - a relation list (+0x50) that FUN_14031a040 skips, not identified.
+  - In the 100-year study no union formed. 315 rulers died without an heir; 29 were christian monarchies; 7 passed the
+    roll; none had a claimant, because royal marriages are only the history's (the AI makes new ones in EU4).
 - **Personal-union juniors share the senior's ruler.** In the 1444 save, NOR and SWE carry DAN's monarch id, and FLA,
   HOL and BRB carry BUR's monarch and heir ids. All 10 unions are like this.
   - A junior has no rolls of its own: the death roll (FUN_14031c890) and UpdateHeir return early for it

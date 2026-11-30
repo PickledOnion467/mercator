@@ -400,6 +400,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				uint32_t(sdk.date), subject_relations);
 		}
 		for(auto const& relation : subject_relations) extra_terms.push_back(relation.type + "_title");
+		extra_terms.push_back("personal_union_title");
 		for(auto const& entry : files.list("missions", ".txt")) {
 			const auto path = files.resolve(entry);
 			read_preview_mission_series(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), mission_series);
@@ -1414,6 +1415,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 							else if(flag == "papacy") entry.gov_papacy = on;
 							else if(flag == "maintain_dynasty") entry.gov_maintain_dynasty = on;
 							else if(flag == "has_term_election") entry.gov_term_election = on;
+							else if(flag == "foreign_slave_rulers") entry.gov_foreign_slave_rulers = on;
+							else if(flag == "royal_marriage") entry.gov_royal_marriage = on;
 						}
 						if(reform.duration >= 0) entry.gov_term_years = reform.duration;
 					};
@@ -1785,7 +1788,25 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		catalog.culture_groups = culture_groups;
 		catalog.culture_names = std::move(culture_names);
 		catalog.culture_group_names = std::move(culture_group_names);
-		for(auto const& [faith, info] : religions) catalog.religion_groups.emplace(faith, info.group);
+		for(auto const& [faith, info] : religions) {
+			catalog.religion_groups.emplace(faith, info.group);
+			if(info.personal_unions) catalog.personal_union_groups[info.group] = true;
+		}
+		// Subject types for subjects made during play: the title, sprite and the static modifiers the subject gets.
+		{
+			std::vector<std::string> types{"personal_union"};
+			for(auto const& relation : subject_relations) types.push_back(relation.type);
+			for(auto const& type : types) {
+				auto& info = catalog.subject_types[type];
+				info.title = term(type + "_title");
+				if(const auto sprite = subject_type_sprites.find(type); sprite != subject_type_sprites.end()) info.sprite = sprite->second;
+				info.modifiers.clear();
+				if(const auto listed = subject_type_modifiers.find(type); listed != subject_type_modifiers.end())
+					for(auto const& name : listed->second)
+						if(const auto found = province_rules.static_modifiers.find(name); found != province_rules.static_modifiers.end())
+							for(auto const& [key, value] : found->second.modifiers) info.modifiers.emplace_back(key, value);
+			}
+		}
 		for(auto const& relation : subject_relations) {
 			const auto overlord = by_tag.find(relation.overlord), subject = by_tag.find(relation.subject);
 			if(overlord == by_tag.end() || subject == by_tag.end()) continue;
