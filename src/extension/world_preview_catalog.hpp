@@ -686,6 +686,8 @@ struct preview_catalog {
 	preview_foliage_calendar foliage_calendar;
 	preview_seasons seasons;
 	std::vector<uint8_t> climate_zones{0}, winter_zones{0}, monsoon_zones{0};
+	// map/region.txt monsoon seasons: region key -> (first, last) day of the year (0-364), one pair per `monsoon` block.
+	std::unordered_map<std::string, std::vector<std::pair<int, int>>> monsoon_seasons;
 	bool winter_season = false; // map/seasons.txt winter (1 December - 28 February), set by the calendar
 	std::array<std::vector<uint32_t>, unsigned(preview_map_mode::count) - 2> palettes;
 };

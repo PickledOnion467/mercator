@@ -602,6 +602,32 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	auto& old_to_new = imported->source_to_map;
 	auto& new_to_old = imported->map_to_source;
 	old_to_new.resize(count);
+	// Monsoon seasons per region (map/region.txt: monsoon = { 00.06.01 00.09.30 }).
+	if(const auto region_path = files.resolve("map/region.txt"); !region_path.empty()) {
+		const auto document = mercator::eu4::script::parse(read_pdx_asset(region_path), mercator::eu4::display_path(region_path));
+		const auto day_of_year = [](std::string_view text) {
+			static constexpr std::array<int, 12> before{0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
+			int parts[3]{};
+			size_t at = 0;
+			for(int k = 0; k < 3; ++k) {
+				const auto end = text.find('.', at);
+				parts[k] = std::atoi(std::string(text.substr(at, end == text.npos ? text.npos : end - at)).c_str());
+				if(end == text.npos) break;
+				at = end + 1;
+			}
+			return (parts[1] >= 1 && parts[1] <= 12 ? before[size_t(parts[1] - 1)] : 0) + std::max(0, parts[2] - 1);
+		};
+		for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+			if(!document.nodes[top].block) continue;
+			for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling) {
+				if(!document.nodes[part].block || document.nodes[part].key != "monsoon") continue;
+				std::vector<std::string> dates;
+				for(auto d = document.nodes[part].first_child; d; d = document.nodes[d].next_sibling)
+					dates.push_back(document.nodes[d].key.empty() ? document.nodes[d].value : document.nodes[d].key);
+				if(dates.size() == 2) catalog.monsoon_seasons[document.nodes[top].key].emplace_back(day_of_year(dates[0]), day_of_year(dates[1]));
+			}
+		}
+	}
 	const auto climate_path = files.resolve("map/climate.txt");
 	const auto climate_file = mercator::eu4::script::parse(read_pdx_asset(climate_path), mercator::eu4::display_path(climate_path));
 	const auto climate = read_preview_climate_group(climate_file, count, climate_groups);

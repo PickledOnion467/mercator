@@ -383,6 +383,21 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "is_city" && (yes || no)) return yes; // every owned province in 1444 is a city (colonies are not modelled)
 		if(node.key == "has_province_flag") return profile.flags.contains(value);
 		if(node.key == "fort_level") return profile.fort_level >= number();
+		// has_monsoon = X: the province's current monsoon (FUN_14095d970 sets it): its climate.txt monsoon zone, while its
+		// region's map/region.txt monsoon season covers today. The game gates this on a DLC flag (0x14233ff98), taken to be
+		// Dharma's (monsoons came with it; not traced).
+		if(node.key == "has_monsoon") {
+			const size_t level = value == "mild_monsoon" ? 1 : value == "normal_monsoon" ? 2 : value == "severe_monsoon" ? 3 : 0;
+			if(!level) return std::nullopt;
+			if(std::ranges::find(catalog.active_dlcs, std::string("Dharma")) == catalog.active_dlcs.end()) return false;
+			if(scope.province >= catalog.monsoon_zones.size() || catalog.monsoon_zones[scope.province] != level) return false;
+			const auto seasons = catalog.monsoon_seasons.find(profile.region_key);
+			if(seasons == catalog.monsoon_seasons.end()) return false;
+			const int today = (catalog.start_days + int(catalog.today)) % 365;
+			for(auto const& [first, last] : seasons->second)
+				if(first <= last ? (today >= first && today <= last) : (today >= first || today <= last)) return true;
+			return false;
+		}
 		// Institutions: `<institution> = N` holds when its presence here is N or more.
 		if(!catalog.institution_keys.empty())
 			if(const auto at = std::ranges::find(catalog.institution_keys, node.key); at != catalog.institution_keys.end()) {
