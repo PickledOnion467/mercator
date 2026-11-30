@@ -9142,7 +9142,7 @@ guiTypes = {
 						font = "vic_18"
 						format = "left"
 						mercator_binding = "row_overex"
-						mercator_tooltip = "Overextension: not modelled"
+						mercator_tooltip = "Overextension this province adds: 0.8% per development (at most 30) unless you have a core on it."
 					}
 					instantTextBoxType = {
 						name = "peace_window_entry_score"
@@ -9229,8 +9229,8 @@ guiTypes = {
 				size = { x = 64 y = 24 }
 				font = "vic_18"
 				format = "right"
-				text = "-"
-				mercator_tooltip = "Overextension: not modelled"
+				mercator_binding = "peace_overex_value"
+				mercator_tooltip = "Overextension these provinces add: 0.8% per development (at most 30) of provinces you have no core on."
 			}
 			iconType = {
 				name = "peace_window_adm_icon"

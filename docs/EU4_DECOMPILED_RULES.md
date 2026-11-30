@@ -367,7 +367,11 @@ Opening it closes the management view and the army selection, as EU4's peace vie
   - m (`FUN_14099b7b0`) is the war goal's `badboy_factor` when its peace options cover the demand, `DEFENDER_AE_MULT` 0.75 for a defender when they do not, else 1. `fallback_wargoal` lets only its defender demand provinces, with badboy_factor 1, so m = 1 in Mercator's wars.
   - The peace window's summary shows the total. Declare study: 6 Castilian provinces, AE 43.8.
   - Each observer's share (`FUN_140385d40`: culture, religion, distance, development) and the opinion it costs are not modelled.
-- **Not modelled:** the Offer tab, the other options and overextension. They are drawn with "-" or a tooltip.
+- **Overextension of a demand** (`FUN_1409a76d0`, the province list's column): for a province the demander has no core on, min(development, 30) × `OVEREXTENSION_FACTOR` 0.8 %, × (1 − X).
+  - X (`FUN_1403fa4b0`) is a cached country value plus modifier 0x111, at most 0.9; it is not identified.
+  - X is 0 for every country in the 1444 save: its `overextension_percentage` is exactly 0.8% per uncored development for all 18 overextended countries.
+  - A country's own overextension (`FUN_1403cf2e0`) has no development cap and is × `OVEREXTENSION_OVERSEAS_FACTOR` 0.5 for overseas provinces. It is not shown yet.
+- **Not modelled:** the Offer tab and the other options. They are drawn with "-" or a tooltip.
 - **Declare study (capture `-peace`):** 7 Castilian provinces, war score 100%, offer 95%, prestige 22, diplomatic power 200, truce 174 months.
 
 **Not modelled yet:**

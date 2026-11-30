@@ -141,6 +141,17 @@ inline double preview_peace_province_ae(preview_catalog const& catalog, uint16_t
 			if(std::ranges::find(profile.core_countries, subject) != profile.core_countries.end()) subject_core = true;
 	return std::min(50.0, development * (subject_core ? 0.4 : 0.6));
 }
+// Overextension a demanded province adds, in percent (FUN_1409a76d0, the peace view's column): for a province the
+// demander has no core on, min(development, AE_PROVINCE_CAP 30) x OVEREXTENSION_FACTOR (0.8) x (1 - X), where X is a
+// cached country value plus modifier 0x111, at most 0.9 (FUN_1403fa4b0). X is not identified; it is 0 for every country
+// in the 1444 save, whose overextension_percentage is exactly 0.8% per uncored development for all 18 overextended
+// countries. (The country's own overextension, FUN_1403cf2e0, has no development cap and x0.5 overseas.)
+inline double preview_peace_province_overextension(preview_catalog const& catalog, uint16_t p, unsigned demander) {
+	if(p >= catalog.province_profiles.size()) return 0.0;
+	auto const& profile = catalog.province_profiles[p];
+	if(std::ranges::find(profile.core_countries, demander) != profile.core_countries.end()) return 0.0;
+	return std::min(30.0, double(profile.development[0] + profile.development[1] + profile.development[2])) * 0.8;
+}
 // A country's loan in ducats: the save's loan_size (6, the byte at country offset 0x1105, set in the constructor
 // FUN_1402e1a30) x estimated_loan (0.085 x raw development in every country of the 1444 save; the value at offset
 // 0xe3c that the take-loan text FUN_140ec4c50 multiplies by it, inferred from the save's key order).

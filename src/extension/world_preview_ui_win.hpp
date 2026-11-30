@@ -192,7 +192,7 @@ class preview_world_interface {
 	// The country the diplomacy page describes: another country after a right-click on its land, else the player's.
 	unsigned diplomacy_target = 0;
 	std::vector<std::wstring> peace_rows; // province name, peace cost, diplomatic power, prestige
-	std::array<std::wstring, 8> peace_texts; // owned storage for the peace window's values (values holds views)
+	std::array<std::wstring, 9> peace_texts; // owned storage for the peace window's values (values holds views)
 	// The event window (EU4's EventWindow): the player's first pending event; options are the visible ones.
 	std::array<std::wstring, 3> event_window_texts; // title, description, picture sprite
 	std::vector<std::wstring> event_option_rows, event_option_tooltips;
@@ -1472,7 +1472,7 @@ class preview_world_interface {
 				if(field == "row_value") return part(1);
 				if(field == "row_dip") return part(2);
 				if(field == "row_prestige") return part(3);
-				if(field == "row_overex") return std::wstring(L"-");
+				if(field == "row_overex") return part(4);
 				// GFX_peace_list_button: frame 1 normal, frame 3 ticked.
 				if(field == "row_frame") return row < peace_row_provinces.size() &&
 					std::ranges::find(peace_selected, peace_row_provinces[row]) != peace_selected.end() ? std::wstring(L"3") : std::wstring(L"1");
@@ -2374,7 +2374,8 @@ class preview_world_interface {
 					const bool goal = war.goal_province && catalog.province_profiles[p].original_id == war.goal_province;
 					row << (p < catalog.names.size() ? catalog.names[p] : std::wstring{}) << L'	' << std::fixed << std::setprecision(0) <<
 						cost << L'%' << L'	' << (goal ? 0.0 : std::floor(cost) * 2.5) << L'	' <<
-						std::min(100.0, std::min(30.0, double(d[0] + d[1] + d[2])) * .25);
+						std::min(100.0, std::min(30.0, double(d[0] + d[1] + d[2])) * .25) << L'	' <<
+						preview_peace_province_overextension(catalog, p, campaign_country) << L'%';
 					peace_rows.push_back(row.str());
 				}
 				const auto whole = [](double v) { std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(0) << v; return o.str(); };
@@ -2393,6 +2394,12 @@ class preview_world_interface {
 					o.imbue(std::locale::classic());
 					o << std::fixed << std::setprecision(1) << ae;
 					peace_texts[7] = o.str();
+					double added_overextension = 0;
+					for(const auto p : terms.provinces) added_overextension += preview_peace_province_overextension(catalog, p, campaign_country);
+					std::wostringstream x;
+					x.imbue(std::locale::classic());
+					x << std::fixed << std::setprecision(0) << added_overextension << L'%';
+					peace_texts[8] = x.str();
 				}
 				{
 					// The summary line: the truce the deal would establish (preview_truce_months).
@@ -2419,6 +2426,7 @@ class preview_world_interface {
 				values.emplace_back("peace_desc", peace_texts[5]);
 				values.emplace_back("peace_cash", peace_texts[6]);
 				values.emplace_back("peace_ae_value", peace_texts[7]);
+				values.emplace_back("peace_overex_value", peace_texts[8]);
 				break;
 			}
 		}
