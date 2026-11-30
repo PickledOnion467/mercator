@@ -614,11 +614,59 @@ inline void preview_change_development(preview_catalog& catalog, uint16_t provin
 	if(province < catalog.province_sailors.size() && total_before > 0) catalog.province_sailors[province] *= double(total_after) / total_before;
 }
 inline void preview_fire_on_action(preview_catalog& catalog, std::string const& name, unsigned country, std::mt19937* dice);
+// A personal union's junior partner shares its senior's ruler, heir and consort (the 1444 save: NOR and SWE carry DAN's
+// monarch id, FLA, HOL and BRB BUR's monarch and heir ids).
+inline bool preview_union_junior(preview_country const& c, unsigned senior) {
+	return c.overlord == senior && c.subject_type == "personal_union";
+}
+inline void preview_copy_heir(preview_country const& from, preview_country& to) {
+	to.heir = from.heir;
+	to.heir_dynasty = from.heir_dynasty;
+	to.heir_skills = from.heir_skills;
+	to.heir_birth = from.heir_birth;
+	to.heir_age = from.heir_age;
+	to.heir_female = from.heir_female;
+	to.heir_claim = from.heir_claim;
+}
+inline void preview_copy_ruler(preview_country const& from, preview_country& to) {
+	to.ruler = from.ruler;
+	to.ruler_dynasty = from.ruler_dynasty;
+	to.ruler_skills = from.ruler_skills;
+	to.ruler_birth = from.ruler_birth;
+	to.ruler_age = from.ruler_age;
+	to.ruler_female = from.ruler_female;
+	to.ruler_inauguration = from.ruler_inauguration;
+	to.regency = from.regency;
+	to.has_consort = from.has_consort;
+	to.consort_name = from.consort_name;
+	to.consort_dynasty = from.consort_dynasty;
+	to.consort_skills = from.consort_skills;
+	to.consort_birth = from.consort_birth;
+	to.consort_female = from.consort_female;
+	preview_copy_heir(from, to);
+}
 // A new ruler takes over (CreateNewMonarch FUN_14031ead0, which every succession goes through): after the ruler is set
 // it fires on_monarch_death, then on_regent for a regency (a regency council or a consort regent) or on_new_monarch.
+// It then runs again for every personal-union junior of the country (the loop over countries whose union senior, +0x18f0,
+// is this one): the junior takes the same ruler, and with it the heir (FUN_14030f530) and consort (FUN_14030f6a0). For the
+// junior that is a succession of its own: the old ruler's modifiers, personalities and flags go, stability drops by
+// MONARCH_DEATH_STABILITY_PENALTY under the same rule as preview_kill_ruler (FUN_14031db30 runs inside CreateNewMonarch),
+// and its on_actions fire. (The junior's legitimacy handling inside CreateNewMonarch is not traced and left as it was.)
 inline void preview_fire_succession(preview_catalog& catalog, unsigned country, std::mt19937* dice) {
 	preview_fire_on_action(catalog, "on_monarch_death", country, dice);
 	preview_fire_on_action(catalog, catalog.countries[country].regency ? "on_regent" : "on_new_monarch", country, dice);
+	for(unsigned j = 1; j < catalog.countries.size(); ++j) {
+		if(j == country || !preview_union_junior(catalog.countries[j], country)) continue;
+		auto& junior = catalog.countries[j];
+		for(auto const& m : junior.ruler_modifiers) preview_remove_country_modifier(catalog, j, m);
+		junior.ruler_modifiers.clear();
+		junior.ruler_personalities.clear();
+		junior.ruler_flags.clear();
+		if(preview_country_modifier(junior, "no_stability_loss_on_monarch_death") <= 0 && !junior.gov_religion && !junior.regency)
+			preview_set_stability(catalog, j, std::clamp(junior.stability - 1.0, -3.0, 3.0));
+		preview_copy_ruler(catalog.countries[country], junior);
+		preview_fire_succession(catalog, j, dice);
+	}
 }
 // Monarch generation shared by new rulers and heirs.
 // Skills (FUN_140a4b6a0): base = MONARCH_MIN_SKILL (0) + floor(monarch_admin/diplomatic/military_power); below

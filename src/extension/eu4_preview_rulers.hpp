@@ -108,6 +108,12 @@ inline void preview_advance_rulers(preview_catalog& catalog, std::mt19937& dice)
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& c = catalog.countries[id];
 		if(!c.owned || !c.gov_known) continue;
+		// A personal-union junior has no rolls of its own (FUN_14031c890 and UpdateHeir return early for it): it shares
+		// the senior's ruler, heir and consort, and the senior's successions run for it (preview_fire_succession).
+		const auto junior = [&](preview_country const& k) {
+			return k.subject_type == "personal_union" && k.overlord && k.overlord < catalog.countries.size() && catalog.countries[k.overlord].owned;
+		};
+		if(junior(c)) continue;
 		// A monarchy's ruler without a dynasty gets one (FUN_1402ee280, before the heir update): preview_draw_dynasty.
 		if(c.gov_monarchy && !c.ruler.empty() && c.ruler_dynasty.empty()) c.ruler_dynasty = preview_draw_dynasty(catalog, c, dice);
 		// The ruler (FUN_14031c890), every government; succession in preview_kill_ruler.
@@ -164,6 +170,10 @@ inline void preview_advance_rulers(preview_catalog& catalog, std::mt19937& dice)
 			if(c.heir.empty() && c.regency && c.ruler.empty() && !c.gov_harem) preview_new_monarch(catalog, id, dice);
 		}
 	}
+	// The juniors' shared ruler, heir and consort, after the seniors' updates of the day.
+	for(auto& c : catalog.countries)
+		if(c.owned && c.subject_type == "personal_union" && c.overlord && c.overlord < catalog.countries.size() && catalog.countries[c.overlord].owned)
+			preview_copy_ruler(catalog.countries[c.overlord], c);
 }
 }
 }

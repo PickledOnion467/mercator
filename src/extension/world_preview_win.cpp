@@ -3846,6 +3846,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										size_t republics = 0, term = 0;
 										for(auto const& c : data.catalog.countries) if(c.owned && c.gov_republic) { ++republics; if(c.gov_term_election) ++term; }
 										const auto venice = data.catalog.tag_index.find("VEN");
+										size_t juniors = 0, shared = 0;
+										for(auto const& c : data.catalog.countries)
+											if(c.owned && c.subject_type == "personal_union" && c.overlord) { ++juniors; if(c.ruler == data.catalog.countries[c.overlord].ruler && c.heir == data.catalog.countries[c.overlord].heir) ++shared; }
+										study_report << " | union_juniors=" << juniors << " sharing_ruler_and_heir=" << shared;
 										study_report << " | republics=" << republics << " term_election=" << term << " venice_term=" <<
 											(venice == data.catalog.tag_index.end() ? -1 : preview_term_years(data.catalog.countries[venice->second])) << "\n";
 									}

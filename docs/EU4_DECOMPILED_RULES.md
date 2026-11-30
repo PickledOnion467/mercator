@@ -506,7 +506,24 @@ the ruler's death (FUN_14031a2d0 -> FUN_14031c890) and runs UpdateHeir (FUN_1403
       SetCurrentMonarch (FUN_1403118a0) sets legitimacy to LEGITIMACY_DYNASTY_CHANGE (20) only when the dynasty
       changed. There is no reset if the old ruler was a regent, for elective monarchies, or under a further condition
       (FUN_1407ad290) that is not identified. A regent is compared through the heir's dynasty.
-    - Not ported: royal-marriage claimants (FUN_14031a040), personal unions and harem succession.
+    - Not ported: royal-marriage claimants (FUN_14031a040) and the personal unions they create.
+- **Personal-union juniors share the senior's ruler.** In the 1444 save, NOR and SWE carry DAN's monarch id, and FLA,
+  HOL and BRB carry BUR's monarch and heir ids. All 10 unions are like this.
+  - A junior has no rolls of its own: the death roll (FUN_14031c890) and UpdateHeir return early for it
+    (FUN_1403d79f0 +0x118).
+  - A junior whose ruler is missing takes the senior's monarch, heir (FUN_14030f530) and consort (FUN_14030f6a0).
+  - CreateNewMonarch repeats each succession for every country whose union senior (+0x18f0) is this one. That makes it
+    a succession for the junior too: modifiers, personalities and flags go, stability drops under the usual rule, and
+    its on_actions fire. The junior's legitimacy inside CreateNewMonarch is not traced and is left unchanged.
+  - The preview copies the senior's ruler, heir and consort to the juniors after each day's update.
+- **Harem governments** (has_harem, accessor 0x178) have no heir births of their own.
+  - Their heirs come from the scripted harem_events.1, a mean-time-to-happen event with define_heir.
+  - At SELECT_HEIR_FROM_HAREM_AT_MONARCH_AGE (30) the day update fires on_select_heir_from_harem, which is empty in
+    vanilla.
+  - A ruler's death fires on_death_has_harem: harem_events.2 when there is no heir.
+  - The preview runs these events for the player only, so AI harem countries (the Ottomans with Domination) get no
+    heirs; when their ruler dies without an heir they wait in a regency. This is the general limit that AI events are
+    not simulated.
 - **on_actions of succession.** CreateNewMonarch fires them once the new ruler is set, and every succession goes
   through it: crowning an heir, a new monarch, a consort regent or a regency council.
   - The order is on_monarch_death, then on_regent for a regency or on_new_monarch otherwise. In the on_actions
@@ -582,13 +599,14 @@ the ruler's death (FUN_14031a2d0 -> FUN_14031c890) and runs UpdateHeir (FUN_1403
     dynasty. Otherwise it also draws from FUN_1402d07e0.
   - maintain_dynasty is set only by Ottoman, Persian, Chinese and Japanese reforms (and a few others), so ordinary
     monarchies draw from the culture.
-- **Study** (100 years of daily rolls for every country from 1444): 1461 ruler deaths, 1454 heir births and 76 heir
-  deaths; 38 regencies remain at the end (3 rulers are consort regents).
-  - on_monarch_death fired 1849 times: on_new_monarch 1524 + on_regent 325.
-  - Term elections fired 656 times and death elections 59 times. 31 of 32 republics hold term elections; Venice's
+- **Study** (100 years of daily rolls for every country from 1444; counts include the union juniors' shared
+  changes): 1467 ruler changes, 1454 heir births and 75 heir deaths; 35 regencies remain at the end.
+  - on_monarch_death fired 1873 times: on_new_monarch 1538 + on_regent 335.
+  - Term elections fired 652 times and death elections 62 times. 31 of 32 republics hold term elections; Venice's
     term is 4 years.
-  - 10 changes left a ruler without a dynasty: 6 were history heirs without one being crowned, and 4 had a culture
-    without dynasty_names (the country fallback list is not identified).
+  - 2 changes left a ruler without a dynasty, both with a culture without dynasty_names (the country fallback list is
+    not identified).
+  - All 10 union juniors still share their senior's ruler and heir at the end.
 - **Check against a real game:** between the 1444 save and an 83-day-later save (France1445_02_02), the formula
   expects 2.0 natural deaths among 322 monarchs with real birth dates.
   - 10 monarchs changed, 7 of them independently: Burgundy's death also changed Brabant, Flanders and Holland.
