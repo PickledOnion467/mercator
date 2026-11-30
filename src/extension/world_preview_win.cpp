@@ -4009,6 +4009,24 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									run("add_government_reform = feudalism_reform");
 									study_report << " back max_absolutism=" << preview_country_modifier(player_nation, "max_absolutism") << "\n";
 								}
+								{
+									// infantry = ROOT in the capital, and free_vassal of France's first subject (eu4_preview_events.hpp).
+									const size_t armies_before = data.catalog.armies.size();
+									size_t regiments_before = 0;
+									for(auto const& a : data.catalog.armies) if(a.owner == unsigned(player_id)) regiments_before += a.units.size();
+									const auto unhandled_units = run("capital_scope = { infantry = ROOT cavalry = ROOT }");
+									size_t regiments_after = 0;
+									for(auto const& a : data.catalog.armies) if(a.owner == unsigned(player_id)) regiments_after += a.units.size();
+									study_report << "effects regiments " << regiments_before << "->" << regiments_after << " armies " << armies_before << "->" << data.catalog.armies.size() << " unhandled=" << unhandled_units;
+									if(!player_nation.subjects.empty()) {
+										const auto subject = player_nation.subjects.front().first;
+										const auto tag = data.catalog.countries[subject].tag;
+										const auto type = data.catalog.countries[subject].subject_type;
+										const auto unhandled_free = run(("free_vassal = " + tag).c_str());
+										study_report << " free_vassal " << tag << " (" << type << ") overlord_now=" << data.catalog.countries[subject].overlord << " subjects_left=" << player_nation.subjects.size() << " unhandled=" << unhandled_free;
+									}
+									study_report << "\n";
+								}
 								const auto ruler_before = simple_fs::native_to_utf8(player_nation.ruler);
 								const auto heir_before = simple_fs::native_to_utf8(player_nation.heir);
 								const double stability_before = player_nation.stability;

@@ -821,6 +821,12 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   - legitimacy is reset;
   - republican tradition, devotion and horde unity are raised to 50 where they apply;
   - which reforms the new government gets is not established.
+- **Units from events:** `infantry`, `cavalry` and `artillery = <country>` (province scope) add a full regiment of that
+  country's unit of the kind in the province. It joins the country's idle army there or forms a new one.
+- **`free_vassal = <country>`** ends the subject relation: the overlord's list entry and the subject type's static
+  modifiers go.
+- Not ported (no state in the preview): `add_splendor` and `add_power_projection`. Also not ported:
+  `declare_war_with_cb`, because declaring war lives in the window's UI code.
 - **Study now:** 92 AI events a year, with 17 effects unhandled. The most common are units in provinces (infantry,
   cavalry), declare_war_with_cb, free_vassal, add_splendor and add_power_projection.
 - **Event window:** EU4's `interface/eventwindow.gui` positions and sprites; the event's own picture.

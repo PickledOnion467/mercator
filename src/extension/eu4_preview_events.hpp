@@ -1455,6 +1455,33 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		if(key == "add_base_tax") { preview_change_development(catalog, ctx.province, 0, number); return; }
 		if(key == "add_base_production") { preview_change_development(catalog, ctx.province, 1, number); return; }
 		if(key == "add_base_manpower") { preview_change_development(catalog, ctx.province, 2, number); return; }
+		// infantry / cavalry / artillery = <country>: a full regiment of that country's unit of the kind (unit_keys 0, 1, 2)
+		// appears in the province, joining that country's idle army there or forming a new one.
+		if((key == "infantry" || key == "cavalry" || key == "artillery") && !node.block) {
+			const auto who = preview_scope_country({&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from}, value);
+			if(!who || !*who || *who >= catalog.countries.size()) { ++ctx.unhandled; return; }
+			auto const& owner = catalog.countries[*who];
+			const size_t kind = key == "infantry" ? 0 : key == "cavalry" ? 1 : 2;
+			const auto type = std::ranges::find(catalog.unit_types, owner.unit_keys[kind], &preview_unit_type::key);
+			if(type == catalog.unit_types.end()) { ++ctx.unhandled; return; }
+			unsigned ordinal = 1;
+			for(auto const& army : catalog.armies)
+				for(auto const& unit : army.units) ordinal += !army.navy && unit.home == ctx.province;
+			preview_regiment regiment{uint16_t(type - catalog.unit_types.begin()), 1.f, float(owner.military.land_morale), ctx.province,
+				uint8_t(std::min(255u, ordinal))};
+			auto joined = std::ranges::find_if(catalog.armies, [&](auto const& a) {
+				return a.owner == *who && !a.navy && a.location == ctx.province && !a.units.empty() && a.state == preview_army::activity::idle;
+			});
+			if(joined != catalog.armies.end()) { joined->units.push_back(regiment); return; }
+			preview_army army;
+			army.owner = *who;
+			army.location = ctx.province;
+			const auto existing = size_t(std::ranges::count_if(catalog.armies, [&](auto const& a) { return a.owner == *who && !a.navy; }));
+			army.name = existing < owner.army_names.size() ? owner.army_names[existing] : L"Army " + std::to_wstring(existing + 1);
+			army.units.push_back(regiment);
+			catalog.armies.push_back(std::move(army));
+			return;
+		}
 		if(key == "change_religion" && !node.block) {
 			std::string religion = value;
 			if(!catalog.religion_country_modifiers.contains(religion)) {
@@ -1702,6 +1729,26 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	}
 	// country_event / province_event = { id days }: queued for the scope's country (only the player's events are run;
 	// other countries' are chosen by the AI, not simulated). FROM in the new event is this event's country.
+	// free_vassal = <country>: the country's subject becomes independent: the relation, the overlord's list entry and the
+	// subject type's static modifiers go.
+	if(key == "free_vassal" && !node.block) {
+		const auto who = preview_scope_country({&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from}, value);
+		if(!who) { ++ctx.unhandled; return; }
+		if(!*who || *who >= catalog.countries.size() || catalog.countries[*who].overlord != ctx.country) return;
+		auto& subject = catalog.countries[*who];
+		if(const auto info = catalog.subject_types.find(subject.subject_type); info != catalog.subject_types.end())
+			for(auto const& [name, v] : info->second.modifiers) subject.start_modifiers[name] -= v;
+		auto& overlord = catalog.countries[ctx.country];
+		for(size_t k = 0; k < overlord.subjects.size(); ++k)
+			if(overlord.subjects[k].first == *who) {
+				overlord.subjects.erase(overlord.subjects.begin() + std::ptrdiff_t(k));
+				if(k < overlord.subject_sprites.size()) overlord.subject_sprites.erase(overlord.subject_sprites.begin() + std::ptrdiff_t(k));
+				break;
+			}
+		subject.overlord = 0;
+		subject.subject_type.clear();
+		return;
+	}
 	// change_personal_deity = X: the old deity's modifiers come off, X's go on.
 	if(key == "change_personal_deity" && !node.block) {
 		const auto found = catalog.deity_modifiers.find(value);
