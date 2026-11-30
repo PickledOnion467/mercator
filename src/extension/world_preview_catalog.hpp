@@ -1,6 +1,9 @@
 #pragma once
 #include "eu4_ui_layout.hpp"
 #include "mercator/eu4/script.hpp"
+#include <climits>
+#include <optional>
+#include <array>
 #include <memory>
 #include <unordered_map>
 
@@ -47,6 +50,26 @@ struct preview_country {
 	std::wstring ruler_dynasty, heir_dynasty;
 	std::array<int, 3> heir_skills{};
 	int ruler_age = -1, heir_age = -1;
+	// Birth days relative to the start (negative: before it), for ages that advance with the date; INT_MIN when unknown.
+	int ruler_birth = INT_MIN, heir_birth = INT_MIN, consort_birth = INT_MIN;
+	bool heir_female = false;
+	double heir_claim = 0;
+	// The consort (history `queen`, define_consort).
+	bool has_consort = false, consort_female = true;
+	std::wstring consort_name, consort_dynasty;
+	std::array<int, 3> consort_skills{};
+	std::string consort_country;
+	// Advisors: one seat per category (0 adm, 1 dip, 2 mil) and the pool to hire from (eu4_preview_advisors.hpp).
+	struct advisor {
+		std::wstring name;
+		std::string type, culture, religion;
+		unsigned category = 0;
+		int skill = 1;
+		bool female = false, discount = false;
+		uint16_t hired = 0;
+	};
+	std::array<std::optional<advisor>, 3> advisors;
+	std::vector<advisor> advisor_pool;
 	// Subjects at the start date (history/diplomacy): country index and localised subject type.
 	std::vector<std::pair<unsigned, std::wstring>> subjects;
 	bool is_emperor = false; // the Holy Roman Emperor at the start (history/diplomacy)
@@ -195,11 +218,16 @@ inline double preview_stability_cost(preview_country const& country) {
 	const auto found = country.start_modifiers.find("stability_cost_modifier");
 	return 100.0 * std::max(0.0, 1.0 + (found == country.start_modifiers.end() ? 0.0 : found->second));
 }
-// A month's monarch power of one kind (0 adm, 1 dip, 2 mil): BASE_POWER_INCREASE + the ruler's skill, +2 in the national
-// focus and -1 in the others; advisors are not modelled.
+// A month's monarch power of one kind (0 adm, 1 dip, 2 mil), as eu4.exe FUN_14037f5f0 sums it: BASE_POWER_INCREASE (3) +
+// the ruler's skill + the employed advisor's skill in that category + the national focus (+2 in it, -1 in the others)
+// + the country_admin/diplomatic/military_power modifier (whole points). Not modelled: +1 at current_power_projection 50
+// (power projection is not simulated; no country nears 50 at the start) and a cached country term.
 inline double preview_monthly_power(preview_country const& country, size_t kind) {
 	double gain = 3.0 + (country.ruler.empty() ? 0 : country.ruler_skills[kind]);
+	if(kind < 3 && country.advisors[kind]) gain += country.advisors[kind]->skill;
 	if(country.military.focus >= 0) gain += int(kind) == country.military.focus ? 2.0 : -1.0;
+	static constexpr std::array<char const*, 3> keys{"country_admin_power", "country_diplomatic_power", "country_military_power"};
+	if(kind < 3) if(const auto found = country.start_modifiers.find(keys[kind]); found != country.start_modifiers.end()) gain += std::floor(found->second);
 	return std::max(0.0, gain);
 }
 
@@ -435,6 +463,13 @@ struct preview_catalog {
 		int unlock_tree = -1; unsigned unlock_level = 0; // the technology that allows it; -1: none found (not buildable)
 	};
 	std::vector<building_def> building_defs;
+	// common/advisortypes: category (monarch_power) and the type's modifiers (skill_scaled_modifier blocks, which depend on
+	// conditions, are not applied).
+	struct advisor_type { std::string key; unsigned category = 0; std::vector<std::pair<std::string, double>> modifiers; std::wstring name, effect; };
+	std::vector<advisor_type> advisor_types;
+	// history/advisors: each joins the pool of its location's owner from its date until its death_date (days since the start).
+	struct historical_advisor { preview_country::advisor advisor; uint16_t province = 0; int from = 0, until = INT_MAX; bool placed = false; };
+	std::vector<historical_advisor> historical_advisors;
 	struct construction { uint16_t province = 0; uint16_t building = 0; uint16_t months_left = 0; unsigned country = 0; };
 	std::vector<construction> constructions;
 	double manufactory_goods_factor = 2.0; // trade goods per manufactory trade_goods_size (eu4_preview_economy.hpp)

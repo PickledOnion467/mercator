@@ -775,6 +775,12 @@ inline std::array<std::vector<preview_mission_series const*>, 5> preview_select_
 }
 
 // "1444.1.1" as yyyymmdd (14440101); 0 if unreadable.
+// Days since year 0 of a yyyymmdd date in EU4's calendar (365-day years, no leap days).
+inline int preview_calendar_days(uint32_t yyyymmdd) {
+	static constexpr std::array<int, 12> before{0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
+	const int year = int(yyyymmdd / 10000), month = int(yyyymmdd / 100 % 100), day = int(yyyymmdd % 100);
+	return year * 365 + (month >= 1 && month <= 12 ? before[size_t(month - 1)] : 0) + std::max(0, day - 1);
+}
 inline uint32_t preview_history_date(std::string_view text) {
 	int parts[3]{};
 	size_t at = 0;

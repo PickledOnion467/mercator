@@ -216,6 +216,27 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			const auto found = flags->find(flag);
 			return found != flags->end() && double(catalog.today) - double(found->second) >= days;
 		}
+		if(node.key == "employed_advisor" && !scope.province) {
+			for(auto const& a : c.advisors) {
+				if(!a) continue;
+				bool all = true, undecided = false;
+				for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+					auto const& p = doc.nodes[part];
+					std::string v = p.value;
+					std::erase(v, '"');
+					if(p.key == "category") all = all && a->category == (v == "DIP" ? 1u : v == "MIL" ? 2u : 0u);
+					else if(p.key == "type") all = all && a->type == v;
+					else if(p.key == "is_female") all = all && a->female == (v == "yes");
+					else if(p.key == "is_male") all = all && a->female != (v == "yes");
+					else if(p.key == "culture") all = all && (v == "ROOT" || v == "PREV" ? a->culture == c.culture_key : a->culture == v);
+					else if(p.key == "religion") all = all && (v == "ROOT" || v == "PREV" ? a->religion == c.religion_key : a->religion == v);
+					else undecided = true;
+				}
+				if(all && !undecided) return true;
+				if(all && undecided) return std::nullopt;
+			}
+			return false;
+		}
 		// custom_trigger_tooltip = { tooltip = X <conditions> }: the conditions.
 		if(node.key == "custom_trigger_tooltip") return preview_eval_trigger(doc, index, scope);
 		if(node.key == "capital_scope" && !scope.province && c.capital) {
@@ -396,6 +417,42 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	}
 	// Personalities from the country history; a ruler may have others EU4 gives at the start, so a missing one is undecided.
 	if(node.key == "ruler_has_personality" && std::ranges::find(c.ruler_personalities, value) != c.ruler_personalities.end()) return true;
+	// Rulers, heirs and consorts: ages advance from their birth days; skills, gender, claim, dynasty.
+	{
+		const auto age_of = [&](int birth, int start_age) -> std::optional<int> {
+			if(birth != INT_MIN) return (int(catalog.today) - birth) / 365;
+			if(start_age >= 0) return start_age + int(catalog.today) / 365;
+			return std::nullopt;
+		};
+		if((node.key == "ruler_age" || node.key == "heir_age" || node.key == "consort_age") && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
+			if(node.key == "ruler_age" && c.ruler.empty()) return false;
+			if(node.key == "heir_age" && c.heir.empty()) return false;
+			if(node.key == "consort_age" && !c.has_consort) return false;
+			const auto age = node.key == "ruler_age" ? age_of(c.ruler_birth, c.ruler_age) : node.key == "heir_age" ? age_of(c.heir_birth, c.heir_age) : age_of(c.consort_birth, -1);
+			if(!age) return std::nullopt;
+			return double(*age) >= number();
+		}
+		if(node.key == "is_female" && (yes || no)) return !c.ruler.empty() && c.ruler_female == yes;
+		if(node.key == "has_consort" && (yes || no)) return c.has_consort == yes;
+		if(node.key == "has_female_heir" && (yes || no)) return !c.heir.empty() && c.heir_female == yes;
+		if(node.key == "has_female_consort" && (yes || no)) return c.has_consort && c.consort_female == yes;
+		if(node.key == "heir_claim" && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) return !c.heir.empty() && c.heir_claim >= number();
+		if((node.key == "heir_adm" || node.key == "heir_dip" || node.key == "heir_mil") && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0])))
+			return !c.heir.empty() && double(c.heir_skills[node.key == "heir_adm" ? 0 : node.key == "heir_dip" ? 1 : 2]) >= number();
+		if(node.key == "dynasty") {
+			if(c.ruler.empty()) return false;
+			if(value == "ROOT" || value == "FROM" || value == "THIS") {
+				const auto who = preview_scope_country(scope, value);
+				if(!who || !*who) return std::nullopt;
+				return !catalog.countries[*who].ruler.empty() && catalog.countries[*who].ruler_dynasty == c.ruler_dynasty;
+			}
+			return c.ruler_dynasty == simple_fs::utf8_to_native(value);
+		}
+	}
+	// Advisors: an employed one of a type; has_adm/dip/mil_advisor; employed_advisor = { category type culture religion is_female/is_male }.
+	if(node.key == "advisor") return std::ranges::any_of(c.advisors, [&](auto const& a) { return a && a->type == value; });
+	if((node.key == "has_adm_advisor" || node.key == "has_dip_advisor" || node.key == "has_mil_advisor") && (yes || no))
+		return c.advisors[node.key == "has_adm_advisor" ? 0 : node.key == "has_dip_advisor" ? 1 : 2].has_value() == yes;
 	if(node.key == "has_ruler" && (yes || no)) return !c.ruler.empty() == yes;
 	if(node.key == "has_heir" && (yes || no)) return !c.heir.empty() == yes;
 	if(node.key == "is_emperor" && (yes || no)) return c.is_emperor == yes;
@@ -813,6 +870,154 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(key == "set_ruler_flag") { if(std::ranges::find(c.ruler_flags, value) == c.ruler_flags.end()) c.ruler_flags.push_back(value); return; }
 	if(key == "clr_ruler_flag") { std::erase(c.ruler_flags, value); return; }
 	if(key == "clr_country_flag") { preview_clear_country_flag(c, value); c.flag_dates.erase(value); return; }
+	// Rulers, heirs and consorts. define_ruler / define_heir / define_consort read name, dynasty, adm/dip/mil (a missing
+	// skill is drawn between MONARCH_MIN_SKILL 0 and MONARCH_MAX_SKILL 6, or up to max_random_* when given), age, female and
+	// claim. A new ruler drops the old ruler's modifiers, personalities and flags and ends a regency; with a claim, it is
+	// the legitimacy. kill_ruler crowns the heir (legitimacy = the heir's claim) or leaves a regency council, and costs
+	// MONARCH_DEATH_STABILITY_PENALTY (1) stability. Names and dynasties the script leaves out are not generated (kept).
+	if((key == "define_ruler" || key == "define_heir" || key == "define_consort") && node.block) {
+		std::string name, dynasty;
+		std::array<int, 3> skills{-1, -1, -1};
+		std::array<int, 3> max_random{6, 6, 6};
+		int age = -1;
+		std::optional<bool> female;
+		double claim = -1;
+		static constexpr std::array<char const*, 3> skill_keys{"adm", "dip", "mil"};
+		static constexpr std::array<char const*, 3> max_keys{"max_random_adm", "max_random_dip", "max_random_mil"};
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			auto const& p = doc.nodes[part];
+			std::string v = p.value;
+			std::erase(v, '"');
+			if(p.key == "name") name = v;
+			else if(p.key == "dynasty") dynasty = v;
+			else if(p.key == "age") age = std::atoi(v.c_str());
+			else if(p.key == "female") female = v == "yes";
+			else if(p.key == "male") female = v != "yes";
+			else if(p.key == "claim") claim = std::atof(v.c_str());
+			for(size_t k = 0; k < 3; ++k) {
+				if(p.key == skill_keys[k]) skills[k] = std::atoi(v.c_str());
+				if(p.key == max_keys[k]) max_random[k] = std::atoi(v.c_str());
+			}
+		}
+		for(size_t k = 0; k < 3; ++k)
+			if(skills[k] < 0) skills[k] = ctx.random ? std::uniform_int_distribution<int>(0, std::max(0, max_random[k]))(*ctx.random) : 0;
+		const int birth = age >= 0 ? int(ctx.today) - age * 365 : INT_MIN;
+		if(dynasty == "ROOT" || dynasty == "original_dynasty") dynasty.clear();
+		if(key == "define_ruler") {
+			for(auto const& m : c.ruler_modifiers) preview_remove_country_modifier(catalog, ctx.country, m);
+			c.ruler_modifiers.clear();
+			c.ruler_personalities.clear();
+			c.ruler_flags.clear();
+			c.regency = false;
+			if(!name.empty()) c.ruler = simple_fs::utf8_to_native(name);
+			else if(c.ruler.empty()) c.ruler = L"-";
+			if(!dynasty.empty()) c.ruler_dynasty = simple_fs::utf8_to_native(dynasty);
+			c.ruler_skills = skills;
+			c.ruler_birth = birth;
+			c.ruler_age = age;
+			if(female) c.ruler_female = *female;
+			if(claim >= 0) c.legitimacy = std::clamp(claim, 0.0, 100.0);
+		} else if(key == "define_heir") {
+			c.heir = name.empty() ? (c.heir.empty() ? std::wstring(L"-") : c.heir) : simple_fs::utf8_to_native(name);
+			if(!dynasty.empty()) c.heir_dynasty = simple_fs::utf8_to_native(dynasty);
+			else if(c.heir_dynasty.empty()) c.heir_dynasty = c.ruler_dynasty;
+			c.heir_skills = skills;
+			c.heir_birth = birth;
+			c.heir_age = age;
+			c.heir_female = female.value_or(false);
+			c.heir_claim = claim >= 0 ? claim : 0.0;
+		} else {
+			c.has_consort = true;
+			if(!name.empty()) c.consort_name = simple_fs::utf8_to_native(name);
+			if(!dynasty.empty()) c.consort_dynasty = simple_fs::utf8_to_native(dynasty);
+			c.consort_skills = skills;
+			c.consort_birth = birth;
+			c.consort_female = female.value_or(!c.ruler_female);
+		}
+		return;
+	}
+	if(key == "kill_ruler" && (value == "yes" || node.block)) {
+		for(auto const& m : c.ruler_modifiers) preview_remove_country_modifier(catalog, ctx.country, m);
+		c.ruler_modifiers.clear();
+		c.ruler_personalities.clear();
+		c.ruler_flags.clear();
+		if(!c.heir.empty()) {
+			c.ruler = c.heir;
+			c.ruler_dynasty = c.heir_dynasty;
+			c.ruler_skills = c.heir_skills;
+			c.ruler_birth = c.heir_birth;
+			c.ruler_age = c.heir_age;
+			c.ruler_female = c.heir_female;
+			c.legitimacy = std::clamp(c.heir_claim, 0.0, 100.0);
+			c.regency = false;
+			c.heir.clear();
+			c.heir_birth = INT_MIN;
+		} else {
+			c.ruler.clear();
+			c.regency = true; // a regency council; its skills are not modelled (0)
+		}
+		c.has_consort = false;
+		preview_set_stability(catalog, ctx.country, std::clamp(c.stability - 1.0, -3.0, 3.0));
+		return;
+	}
+	if(key == "kill_heir" && (value == "yes" || node.block)) { c.heir.clear(); c.heir_birth = INT_MIN; c.heir_claim = 0; return; }
+	if((key == "remove_consort" || key == "kill_consort") && (value == "yes" || node.block)) { c.has_consort = false; return; }
+	if(key == "change_adm" || key == "change_dip" || key == "change_mil") {
+		auto& skill = c.ruler_skills[key == "change_adm" ? 0 : key == "change_dip" ? 1 : 2];
+		skill = std::clamp(skill + int(std::lround(number)), 0, 6);
+		return;
+	}
+	if(key == "change_heir_adm" || key == "change_heir_dip" || key == "change_heir_mil") {
+		auto& skill = c.heir_skills[key == "change_heir_adm" ? 0 : key == "change_heir_dip" ? 1 : 2];
+		skill = std::clamp(skill + int(std::lround(number)), 0, 6);
+		return;
+	}
+	if(key == "add_ruler_personality") { if(std::ranges::find(c.ruler_personalities, value) == c.ruler_personalities.end()) c.ruler_personalities.push_back(value); return; }
+	if(key == "remove_ruler_personality") { std::erase(c.ruler_personalities, value); return; }
+	// Advisors. define_advisor puts an advisor in the pool to hire (type, skill (1 when not given), name, female,
+	// discount, culture and religion (the country's when not given)); kill_advisor / remove_advisor = type and
+	// remove_advisor_by_category = ADM/DIP/MIL empty the seat.
+	if(key == "define_advisor" && node.block) {
+		preview_country::advisor a;
+		a.culture = c.culture_key;
+		a.religion = c.religion_key;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			auto const& p = doc.nodes[part];
+			std::string v = p.value;
+			std::erase(v, '"');
+			if(p.key == "type") a.type = v;
+			else if(p.key == "skill") a.skill = std::clamp(std::atoi(v.c_str()), 1, 5);
+			else if(p.key == "name") a.name = simple_fs::utf8_to_native(v);
+			else if(p.key == "female") a.female = v == "yes";
+			else if(p.key == "discount") a.discount = v == "yes";
+			else if(p.key == "culture" && v != "ROOT" && v != "owner") a.culture = v;
+			else if(p.key == "religion" && v != "ROOT" && v != "owner") a.religion = v;
+		}
+		bool known = false;
+		for(auto const& t : catalog.advisor_types) if(t.key == a.type) { a.category = t.category; known = true; }
+		if(!known) { ++ctx.unhandled; return; }
+		if(a.name.empty()) a.name = L"-";
+		c.advisor_pool.push_back(std::move(a));
+		return;
+	}
+	if(key == "kill_advisor" || key == "remove_advisor") {
+		for(size_t k = 0; k < 3; ++k)
+			if(c.advisors[k] && (c.advisors[k]->type == value || value == "random")) {
+				for(auto const& t : catalog.advisor_types)
+					if(t.key == c.advisors[k]->type) for(auto const& [mk, mv] : t.modifiers) c.start_modifiers[mk] -= mv;
+				c.advisors[k].reset();
+			}
+		return;
+	}
+	if(key == "remove_advisor_by_category") {
+		const size_t k = value == "DIP" ? 1 : value == "MIL" ? 2 : 0;
+		if(c.advisors[k]) {
+			for(auto const& t : catalog.advisor_types)
+				if(t.key == c.advisors[k]->type) for(auto const& [mk, mv] : t.modifiers) c.start_modifiers[mk] -= mv;
+			c.advisors[k].reset();
+		}
+		return;
+	}
 	// A ruler modifier (common/event_modifiers) for the current ruler, timed like a country modifier.
 	if(key == "add_ruler_modifier" && node.block) {
 		std::string name;

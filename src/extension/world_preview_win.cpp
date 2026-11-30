@@ -860,6 +860,21 @@ struct preview {
 			frontend.peace_suggest_pending = true;
 			frontend.invalidate();
 			break;
+		case preview_ui_action::advisor_hire:
+			// Hire an advisor from the player's pool (argument: row + 1); it takes its category's seat.
+			if(const auto player = frontend.playing_country(); player && target.argument >= 1) {
+				preview_hire_advisor(data.catalog, data.catalog.countries[player], target.argument - 1, uint16_t(state.current_date.value));
+				preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::advisor_fire:
+			if(const auto player = frontend.playing_country(); player && target.argument >= 1 && target.argument <= 3) {
+				preview_fire_advisor(data.catalog, data.catalog.countries[player], target.argument - 1);
+				preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::build_open:
 			// A building slot of the player's own province: open the build list (eu4_preview_buildings.hpp).
 			if(const auto player = frontend.playing_country(); player && selected && selected < data.catalog.owners.size() && data.catalog.owners[selected] == player) {
@@ -1103,6 +1118,7 @@ struct preview {
 				set_province_ownership(province, data.catalog.owners[province], controller);
 			preview_expire_country_modifiers(data.catalog, state.current_date.value); // timed country modifiers run out
 			data.catalog.today = uint16_t(state.current_date.value);
+			preview_place_historical_advisors(data.catalog, int(state.current_date.value)); // history/advisors join pools
 			preview_expire_province_modifiers(data.catalog, uint16_t(state.current_date.value)); // timed province modifiers run out
 			for(auto& country : data.catalog.countries) // timed estate influence modifiers run out
 				std::erase_if(country.estate_influence_modifiers, [&](auto const& m) { return m.until && m.until <= state.current_date.value; });
@@ -1119,6 +1135,7 @@ struct preview {
 				preview_advance_loans(data.catalog); // interest, loans due, loans for a negative treasury
 				if(preview_advance_coring(data.catalog)) preview_aggregate_economy(data.catalog); // cores finished: less overextension
 				if(preview_advance_construction(data.catalog)) preview_aggregate_economy(data.catalog); // buildings finished
+				preview_pay_advisors(data.catalog, state.current_date.to_ymd(state.start_date).year); // advisor salaries
 				preview_advance_ai(data.catalog, frontend.playing_country(), map_size_texels());
 				// Events for the player: mean-time-to-happen rolls and the on_actions pulses (eu4_preview_events.hpp).
 				// Only the player's country rolls events; the AI's events are not simulated.
@@ -3749,6 +3766,45 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							" first_modifier=" << tradition_before << "->" << (first ? preview_country_modifier(player_nation, data.catalog.idea_groups[first - 1].idea_modifiers[0].front().first) : 0.0) << "\n";
 						player_nation.military.power[power_kind] = saved_power;
 						player_nation.tech[0] = adm_level_saved;
+							{
+								// Advisors: France's historical pool at the start, one hired (salary, monthly power).
+								preview_place_historical_advisors(data.catalog, 0);
+								std::string pool;
+								for(auto const& a : player_nation.advisor_pool) pool += a.type + ":" + std::to_string(a.skill) + (a.discount ? "d " : " ");
+								const size_t pool_size = player_nation.advisor_pool.size();
+								const double adm_gain_before = preview_monthly_power(player_nation, 0);
+								size_t hire = player_nation.advisor_pool.size();
+								for(size_t k = 0; k < player_nation.advisor_pool.size(); ++k) if(player_nation.advisor_pool[k].category == 0) { hire = k; break; }
+								double salary = 0;
+								if(hire < player_nation.advisor_pool.size()) {
+									preview_hire_advisor(data.catalog, player_nation, hire, 0);
+									salary = preview_advisor_salary(data.catalog, player_nation, *player_nation.advisors[0], 1444);
+								}
+								study_report << "advisors pool=" << pool_size << " [" << pool << "] hired_adm=" <<
+									(player_nation.advisors[0] ? player_nation.advisors[0]->type : std::string("-")) << " salary=" << salary <<
+									" adm_gain=" << adm_gain_before << "->" << preview_monthly_power(player_nation, 0) << "\n";
+								preview_fire_advisor(data.catalog, player_nation, 0);
+								// Rulers: kill_ruler crowns the heir; define_ruler sets a new ruler.
+								static std::vector<std::shared_ptr<mercator::eu4::script::Document>> study_scripts;
+								const auto run = [&](char const* text) {
+									study_scripts.push_back(std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(text, "study")));
+									std::mt19937 dice(7);
+									preview_effect_context ctx{&data.catalog, unsigned(player_id), uint16_t(0), 1444, &data.catalog.pending_events};
+									ctx.random = &dice;
+									preview_run_effects(*study_scripts.back(), 0, ctx);
+									return ctx.unhandled;
+								};
+								const auto ruler_before = simple_fs::native_to_utf8(player_nation.ruler);
+								const auto heir_before = simple_fs::native_to_utf8(player_nation.heir);
+								const double stability_before = player_nation.stability;
+								run("kill_ruler = yes");
+								study_report << "rulers killed=" << ruler_before << " new=" << simple_fs::native_to_utf8(player_nation.ruler) << " (heir was " << heir_before << ") skills=" <<
+									player_nation.ruler_skills[0] << "/" << player_nation.ruler_skills[1] << "/" << player_nation.ruler_skills[2] << " legitimacy=" << player_nation.legitimacy <<
+									" stability=" << stability_before << "->" << player_nation.stability << " heir_now=" << (player_nation.heir.empty() ? "none" : "some");
+								const auto unhandled = run("define_ruler = { name = \"Test\" adm = 5 dip = 4 age = 30 }");
+								study_report << " defined=" << simple_fs::native_to_utf8(player_nation.ruler) << " " << player_nation.ruler_skills[0] << "/" << player_nation.ruler_skills[1] << "/" <<
+									player_nation.ruler_skills[2] << " unhandled=" << unhandled << "\n";
+							}
 						{
 							// Buildings: the build list in the selected province, the first option started and finished.
 							view.activate_ui({preview_ui_action::build_open, 0});

@@ -46,6 +46,11 @@ struct preview_country_record {
 	bool elector = false; // `elector = yes` (a Holy Roman Empire elector)
 	bool ruler_regent = false; // the last `monarch` has regent = yes (a regency council)
 	double mercantilism = 10; // `mercantilism = N` (the game's start value is 10)
+	// The last heir block (female, claim) and the consort (queen block) since the last monarch.
+	bool heir_female = false;
+	double heir_claim = 0;
+	struct person { std::string name, dynasty, birth, country; std::array<int, 3> skills{}; bool female = true; bool present = false; };
+	person consort;
 	double piety = 0, army_professionalism = 0; // add_piety / add_army_professionalism sums
 };
 inline preview_country_record historical_country_record(mercator::eu4::script::Document const& document, uint32_t date) {
@@ -58,9 +63,30 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 				record.ruler_flags.clear();
 				record.ruler_female = false;
 				record.ruler_regent = false;
+				record.consort = {};
 				for(auto child = node.first_child; child; child = document.nodes[child].next_sibling)
 					if(document.nodes[child].key == "female") record.ruler_female = document.nodes[child].value == "yes";
 					else if(document.nodes[child].key == "regent") record.ruler_regent = document.nodes[child].value == "yes";
+			}
+			else if(node.key == "heir" || node.key == "queen") {
+				preview_country_record::person p;
+				p.present = true;
+				p.female = node.key == "queen";
+				for(auto child = node.first_child; child; child = document.nodes[child].next_sibling) {
+					auto const& f = document.nodes[child];
+					if(f.key == "name") p.name = f.value;
+					else if(f.key == "dynasty") p.dynasty = f.value;
+					else if(f.key == "birth_date") p.birth = f.value;
+					else if(f.key == "country_of_origin") p.country = f.value;
+					else if(f.key == "female") p.female = f.value == "yes";
+					else if(f.key == "adm") p.skills[0] = std::atoi(f.value.c_str());
+					else if(f.key == "dip") p.skills[1] = std::atoi(f.value.c_str());
+					else if(f.key == "mil") p.skills[2] = std::atoi(f.value.c_str());
+					else if(f.key == "claim" && node.key == "heir") record.heir_claim = std::atof(f.value.c_str());
+					else if(f.key == "death_date" && mercator::eu4::script::date_key(f.value) && mercator::eu4::script::date_key(f.value) <= date) p.present = false;
+				}
+				if(node.key == "heir") record.heir_female = p.female;
+				else record.consort = std::move(p);
 			}
 			else if(node.key == "add_ruler_modifier")
 				for(auto child = node.first_child; child; child = document.nodes[child].next_sibling)

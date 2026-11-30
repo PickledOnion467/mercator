@@ -488,6 +488,16 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		}
 	}
 	if(frontend_ui) {
+		// Advisor type names and their modifiers' names (court page).
+		for(auto const& entry : files.list("common/advisortypes", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				extra_terms.push_back(document.nodes[top].key);
+				for(auto const& [k, v] : preview_modifiers_of(document, top)) for(auto const& candidate : preview_modifier_name_keys(k)) extra_terms.push_back(candidate);
+			}
+		}
 		// Event modifier names and their modifiers' names, for the event window's option tooltips.
 		for(auto const& [name, effects] : province_rules.event_modifiers) {
 			extra_terms.push_back(name);
@@ -999,6 +1009,51 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				def.effect = effect_text(def.modifiers);
 			}
 		}
+		// Advisor types (common/advisortypes): category and modifiers.
+		for(auto const& entry : files.list("common/advisortypes", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				preview_catalog::advisor_type t{document.nodes[top].key};
+				const auto power = document.scalar(top, "monarch_power");
+				t.category = power == "DIP" ? 1u : power == "MIL" ? 2u : 0u;
+				for(auto const& [k, v] : preview_modifiers_of(document, top)) t.modifiers.emplace_back(k, v);
+				t.name = term(t.key);
+				t.effect = effect_text(t.modifiers);
+				catalog.advisor_types.push_back(std::move(t));
+			}
+		}
+		// Historical advisors (history/advisors), placed into pools by preview_place_historical_advisors.
+		{
+			std::unordered_map<unsigned, uint16_t> compact_of;
+			for(size_t p = 1; p < catalog.province_profiles.size(); ++p) compact_of.emplace(catalog.province_profiles[p].original_id, uint16_t(p));
+			const int start_days = preview_calendar_days(uint32_t(sdk.date));
+			for(auto const& entry : files.list("history/advisors", ".txt")) {
+				const auto path = files.resolve(entry);
+				const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+				for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+					if(!document.nodes[top].block || document.nodes[top].key != "advisor") continue;
+					preview_catalog::historical_advisor h;
+					for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling) {
+						auto const& p = document.nodes[part];
+						if(p.key == "name") h.advisor.name = preview_script_text(p.value);
+						else if(p.key == "type") h.advisor.type = p.value;
+						else if(p.key == "skill") h.advisor.skill = std::clamp(std::atoi(p.value.c_str()), 1, 5);
+						else if(p.key == "discount") h.advisor.discount = p.value == "yes";
+						else if(p.key == "female") h.advisor.female = p.value == "yes";
+						else if(p.key == "culture") h.advisor.culture = p.value;
+						else if(p.key == "religion") h.advisor.religion = p.value;
+						else if(p.key == "location") { const auto f = compact_of.find(unsigned(std::atoi(p.value.c_str()))); if(f != compact_of.end()) h.province = f->second; }
+						else if(p.key == "date") { if(const auto d = preview_history_date(p.value)) h.from = preview_calendar_days(d) - start_days; }
+						else if(p.key == "death_date") { if(const auto d = preview_history_date(p.value)) h.until = preview_calendar_days(d) - start_days; }
+					}
+					bool known = false;
+					for(auto const& t : catalog.advisor_types) if(t.key == h.advisor.type) { h.advisor.category = t.category; known = true; }
+					if(known && h.province) catalog.historical_advisors.push_back(std::move(h));
+				}
+			}
+		}
 		// Idea groups with a category (common/ideas), for choosing and buying ideas (eu4_preview_ideas.hpp).
 		for(auto const& entry : files.list("common/ideas", ".txt")) {
 			const auto path = files.resolve(entry);
@@ -1169,6 +1224,15 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			entry.heir_dynasty = preview_script_text(definition.heir.dynasty);
 			entry.ruler_age = preview_age_at(definition.ruler.birth_date, uint32_t(sdk.date));
 			entry.heir_age = preview_age_at(definition.heir.birth_date, uint32_t(sdk.date));
+			{
+				const int start_days = preview_calendar_days(uint32_t(sdk.date));
+				const auto birth = [&](std::string_view text) {
+					const auto date = preview_history_date(text);
+					return date ? preview_calendar_days(date) - start_days : INT_MIN;
+				};
+				if(!entry.ruler.empty()) entry.ruler_birth = birth(definition.ruler.birth_date);
+				if(!entry.heir.empty()) entry.heir_birth = birth(definition.heir.birth_date);
+			}
 			entry.rank = definition.rank;
 			entry.religion_icon = preview_icon_lookup(religion_icons, definition.religion, 0);
 			if(const auto level = tech_levels.find(definition.technology_group); level != tech_levels.end())
@@ -1274,6 +1338,18 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				entry.ruler_flags = record.ruler_flags;
 				entry.is_elector = record.elector;
 				entry.regency = record.ruler_regent;
+				entry.heir_female = record.heir_female;
+				entry.heir_claim = record.heir_claim;
+				if(record.consort.present) {
+					entry.has_consort = true;
+					entry.consort_female = record.consort.female;
+					entry.consort_name = preview_script_text(record.consort.name);
+					entry.consort_dynasty = preview_script_text(record.consort.dynasty);
+					entry.consort_skills = record.consort.skills;
+					entry.consort_country = record.consort.country;
+					if(const auto date = preview_history_date(record.consort.birth); date)
+						entry.consort_birth = preview_calendar_days(date) - preview_calendar_days(uint32_t(sdk.date));
+				}
 				entry.mercantilism = record.mercantilism;
 				entry.piety = std::clamp(record.piety, -1.0, 1.0);
 				entry.army_professionalism = std::clamp(record.army_professionalism, 0.0, 1.0);

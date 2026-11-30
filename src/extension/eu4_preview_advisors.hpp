@@ -1,0 +1,69 @@
+#pragma once
+// Advisors: types (common/advisortypes), the pool, hiring and firing, salary (eu4.exe FUN_1401ac650) and the monarch power
+// they give (FUN_14037f5f0: the employed advisor of a category adds its skill to that category's monthly power).
+#include "world_preview_catalog.hpp"
+#include "eu4_preview_economy.hpp"
+#include <algorithm>
+#include <cmath>
+
+namespace extension {
+namespace {
+inline preview_catalog::advisor_type const* preview_advisor_type(preview_catalog const& catalog, std::string_view key) {
+	for(auto const& t : catalog.advisor_types) if(t.key == key) return &t;
+	return nullptr;
+}
+// Monthly salary: skill^2 x ADVISOR_COST (1) x (1 + ADVISOR_COST_INCREASE_PER_YEAR 0.005 per year since 1444)
+// x max(0, 1 + advisor_cost + adm/dip/mil_advisor_cost + same_culture_advisor_cost (advisor of the ruler's culture; the
+// primary culture here) + same_religion_advisor_cost (of the ruler's religion; the state religion here)), x 0.5 for an
+// advisor scripted with discount = yes (SCRIPTED_ADVISOR_DISCOUNT).
+inline double preview_advisor_salary(preview_catalog const& catalog, preview_country const& c, preview_country::advisor const& a, int year) {
+	static constexpr std::array<char const*, 3> category{"adm_advisor_cost", "dip_advisor_cost", "mil_advisor_cost"};
+	double modifiers = preview_country_modifier(c, "advisor_cost") + preview_country_modifier(c, category[std::min<size_t>(2, a.category)]);
+	if(!a.culture.empty() && a.culture == c.culture_key) modifiers += preview_country_modifier(c, "same_culture_advisor_cost");
+	if(!a.religion.empty() && a.religion == c.religion_key) modifiers += preview_country_modifier(c, "same_religion_advisor_cost");
+	const double base = double(a.skill * a.skill) * (1.0 + 0.005 * double(std::max(0, year - 1444)));
+	(void)catalog;
+	return base * std::max(0.0, 1.0 + modifiers) * (a.discount ? 0.5 : 1.0);
+}
+// Hiring: an advisor from the pool takes its category's seat (replacing the one there); its type's modifiers apply.
+inline void preview_apply_advisor(preview_catalog const& catalog, preview_country& c, preview_country::advisor const& a, double sign) {
+	if(const auto* t = preview_advisor_type(catalog, a.type))
+		for(auto const& [key, value] : t->modifiers) c.start_modifiers[key] += sign * value;
+}
+inline void preview_fire_advisor(preview_catalog const& catalog, preview_country& c, size_t category) {
+	if(category > 2 || !c.advisors[category]) return;
+	preview_apply_advisor(catalog, c, *c.advisors[category], -1.0);
+	c.advisors[category].reset();
+}
+inline bool preview_hire_advisor(preview_catalog const& catalog, preview_country& c, size_t pool_index, uint16_t today) {
+	if(pool_index >= c.advisor_pool.size()) return false;
+	auto a = c.advisor_pool[pool_index];
+	c.advisor_pool.erase(c.advisor_pool.begin() + std::ptrdiff_t(pool_index));
+	preview_fire_advisor(catalog, c, a.category);
+	a.hired = today;
+	preview_apply_advisor(catalog, c, a, 1.0);
+	c.advisors[a.category] = std::move(a);
+	return true;
+}
+// Historical advisors (history/advisors) join their location owner's pool once their date has come, unless already dead;
+// culture and religion default to the province's. Called at the start and monthly.
+inline void preview_place_historical_advisors(preview_catalog& catalog, int today) {
+	for(auto& h : catalog.historical_advisors) {
+		if(h.placed || h.from > today || h.until <= today) continue;
+		if(h.province >= catalog.owners.size() || !catalog.owners[h.province]) continue;
+		h.placed = true;
+		auto a = h.advisor;
+		auto const& profile = catalog.province_profiles[h.province];
+		if(a.culture.empty()) a.culture = profile.culture_key;
+		if(a.religion.empty()) a.religion = profile.religion_key;
+		catalog.countries[catalog.owners[h.province]].advisor_pool.push_back(std::move(a));
+	}
+}
+// Monthly: the employed advisors' salaries are paid from the treasury.
+inline void preview_pay_advisors(preview_catalog& catalog, int year) {
+	for(auto& c : catalog.countries)
+		for(auto const& a : c.advisors)
+			if(a) c.military.treasury -= preview_advisor_salary(catalog, c, *a, year);
+}
+}
+}

@@ -447,6 +447,23 @@ Opening it closes the management view and the army selection, as EU4's peace vie
 - **Movement check** (`FUN_140d45250(army, from, to)`): ignores non-land steps and some unit types. Leaving the province the army came from, or a province with a fort friendly to it, is free. Entering a province in a hostile zone is blocked unless the army steps from that zone's fort province itself, with further exceptions for the destination's own fort and controller (allies, rebels).
 - **Open:** how the list at 0xb8 is built (adjacency, fort level, mothballing) and the relation test `FUN_140374a70`. The EU4 wiki was not reachable to cross-check (HTTP 427), so nothing is applied until these are traced.
 
+## Monarch power, rulers and advisors
+
+- **Monthly power** (`FUN_14037f5f0`): `BASE_POWER_INCREASE` 3 + the ruler's skill (the monarch object at country offset 0x1280) + the skill of the employed advisor of that category + the national focus (+2 / −1) + `country_admin_power` / `country_diplomatic_power` / `country_military_power` (modifiers 0x124–0x126, whole points). It also adds a cached country term and +1 at `current_power_projection` 50 (offset 0x227c); neither is modelled.
+- **Advisor salary** (`FUN_1401ac650`): skill² × `ADVISOR_COST` 1 × (1 + `ADVISOR_COST_INCREASE_PER_YEAR` 0.005 per year since 1444) × max(0, 1 + `advisor_cost` (0x73) + `adm/dip/mil_advisor_cost` (0x144–0x146) + `same_culture_advisor_cost` (0x137) and `same_religion_advisor_cost` (0x1f0) when the advisor shares the ruler's culture or religion), × 0.5 for an advisor scripted with discount (`SCRIPTED_ADVISOR_DISCOUNT`). Mercator compares with the primary culture and state religion.
+- **Advisors in Mercator:**
+  - one seat per category;
+  - types and their modifiers from `common/advisortypes` (the conditional `skill_scaled_modifier` blocks are not applied);
+  - historical advisors from `history/advisors` join their province owner's pool from their date until their death;
+  - `define_advisor` adds to the pool; hiring and dismissing are on the court page.
+  - EU4's random advisor generation is not traced; France starts with its 2 historical advisors (artist and diplomat, skill 2, discounted).
+- **Rulers:** the ruler, heir and consort keep birth days, so ages advance (365-day years, no leap days).
+  - `define_ruler`, `define_heir`, `define_consort`: missing skills are drawn between `MONARCH_MIN_SKILL` 0 and `MONARCH_MAX_SKILL` 6 (or `max_random_*`). A claim sets legitimacy.
+  - `kill_ruler` crowns the heir, with the heir's claim as legitimacy, or leaves a regency council. It costs `MONARCH_DEATH_STABILITY_PENALTY` 1 stability.
+  - Also: `kill_heir`, consort removal, `change_adm`/`dip`/`mil` (0–6), and ruler personalities.
+  - Not modelled: natural death and heir birth (`FUN_140309720` is the reign change; the death chance is not traced), names and dynasties that a script leaves for the game to generate, and regency council skills.
+- **Declare study:** kill_ruler on France crowns Louis (4/3/2) with legitimacy 95 and −1 stability. Hiring the skill-2 artist costs 2.01 a month and raises administrative power from 7 to 9 a month.
+
 ## Events (from the script files, not from eu4.exe)
 
 Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/event_modifiers`. The code is in `src/extension/eu4_preview_events.hpp`.
