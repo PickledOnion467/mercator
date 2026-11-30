@@ -442,15 +442,21 @@ struct preview_catalog {
 	std::vector<std::shared_ptr<mercator::eu4::script::Document>> event_documents;
 	struct event_entry { std::string id; uint32_t document = 0, node = 0, trigger = 0; bool triggered_only = false; double mtth_months = 0; bool province = false; };
 	std::vector<event_entry> country_events;
+	// Per country event (same order), the tag its trigger requires at the top level (`tag = X`), empty when none: a
+	// filter that skips the trigger for every other country (filled on first use).
+	std::vector<std::string> event_required_tags;
 	// The player's events waiting: id, FROM (the country of the event that fired it), the province of a province event,
 	// and the day it is due (country_event = { id days = N }).
 	struct pending_event {
 		std::string id;
 		unsigned from = 0;
 		uint16_t province = 0, day = 0;
+		unsigned country = 0; // the country the event is for (ai_events; the player's are in pending_events)
 		pending_event(std::string i = {}, unsigned f = 0, uint16_t p = 0, uint16_t d = 0) : id(std::move(i)), from(f), province(p), day(d) {}
 	};
 	std::vector<pending_event> pending_events;
+	std::vector<pending_event> ai_events; // other countries' events, chosen by the AI when due (eu4_preview_events.hpp)
+	size_t ai_events_run = 0, ai_events_unhandled = 0; // counts, for studies
 	// Event targets (save_event_target_as / save_global_event_target_as): a country, or a province (country 0).
 	std::unordered_map<std::string, std::pair<unsigned, uint16_t>> event_targets;
 	// common/scripted_effects: name -> (document in event_documents, the effect's block).

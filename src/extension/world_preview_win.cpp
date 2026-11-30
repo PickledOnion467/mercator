@@ -1123,6 +1123,19 @@ struct preview {
 			preview_place_historical_advisors(data.catalog, int(state.current_date.value)); // history/advisors join pools
 			preview_advance_rulers(data.catalog, event_dice); // natural deaths of rulers and heirs, heir births
 			preview_expire_opinions(data.catalog); // opinion modifiers whose months ran out
+			{
+				// Mean-time-to-happen events: each country rolls once a month, on day (its index mod 28) + 1 (the month's work
+				// spread over its days). The player's events go to the event window, the others' to the AI.
+				const auto ymd = state.current_date.to_ymd(state.start_date);
+				for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
+					if(!data.catalog.countries[id].owned || int(id % 28) + 1 != ymd.day) continue;
+					preview_roll_events(data.catalog, id, ymd.year, event_dice);
+					preview_roll_province_events(data.catalog, id, ymd.year, event_dice);
+				}
+				std::erase_if(data.catalog.pending_events, [&](auto const& p) { return !preview_find_event(data.catalog, p.id); });
+				if(!data.catalog.pending_events.empty()) frontend.invalidate();
+			}
+			preview_run_ai_events(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); // the AI's events that are due
 			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
 				preview_opinion_year_tick(data.catalog); // yearly opinion decay at the year tick
 			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
@@ -1146,16 +1159,14 @@ struct preview {
 				preview_pay_advisors(data.catalog, state.current_date.to_ymd(state.start_date).year); // advisor salaries
 				preview_advance_ai(data.catalog, frontend.playing_country(), map_size_texels());
 				preview_institutions_month(data.catalog); // institution presence grows in provinces
-				// Events for the player: mean-time-to-happen rolls and the on_actions pulses (eu4_preview_events.hpp).
-				// Only the player's country rolls events; the AI's events are not simulated.
-				if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
+				// The on_actions pulses for every country (eu4_preview_events.hpp). The player's events go to the event
+				// window; other countries' are chosen by the AI (preview_run_ai_events).
+				{
 					const int year = state.current_date.to_ymd(state.start_date).year;
 					frontend.event_year = year;
-					preview_roll_events(data.catalog, unsigned(player), year, event_dice);
-					preview_run_pulses(data.catalog, unsigned(player), ++event_months, year, event_dice);
-					preview_roll_province_events(data.catalog, unsigned(player), year, event_dice);
-					std::erase_if(data.catalog.pending_events, [&](auto const& p) { return !preview_find_event(data.catalog, p.id); });
-					if(!data.catalog.pending_events.empty()) frontend.invalidate();
+					++event_months;
+					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
+						if(data.catalog.countries[id].owned) preview_run_pulses(data.catalog, id, event_months, year, event_dice);
 				}
 			}
 			return true;
@@ -3814,6 +3825,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									const auto saved_countries = data.catalog.countries;
 									const auto saved_today = data.catalog.today;
 									const auto saved_pending = data.catalog.pending_events;
+									const auto saved_ai_events = data.catalog.ai_events;
 									const auto saved_global_flags = data.catalog.global_flags;
 									const auto saved_targets = data.catalog.event_targets;
 									const auto saved_profiles = data.catalog.province_profiles;
@@ -3868,6 +3880,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									data.catalog.countries = saved_countries;
 									data.catalog.today = saved_today;
 									data.catalog.pending_events = saved_pending;
+									data.catalog.ai_events = saved_ai_events;
 									data.catalog.global_flags = saved_global_flags;
 									data.catalog.event_targets = saved_targets;
 									data.catalog.province_profiles = saved_profiles;
@@ -4291,6 +4304,50 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				study_report << "siege_province=" << catalog.province_profiles[objective].original_id << " fort_level=" <<
 					int(objective < catalog.fort_levels.size() ? catalog.fort_levels[objective] : 0) << " taken_after_days=" << taken_day <<
 					" controller=" << catalog.countries[catalog.controllers[objective]].tag << std::endl;
+			}
+			{
+				// AI events (eu4_preview_events.hpp): a year of monthly event rolls for every country, the AI choosing,
+				// on a copy of the catalog (restored afterwards; this study runs last).
+				auto backup = data.catalog;
+				auto& c = data.catalog;
+				c.ai_events.clear();
+				c.ai_events_run = 0;
+				c.ai_events_unhandled = 0;
+				std::mt19937 dice(1444);
+				const auto t0 = std::chrono::steady_clock::now();
+				double roll_ms = 0;
+				std::array<double, 3> part_ms{};
+				const uint16_t start_day = c.today;
+				std::unordered_map<std::string, unsigned> fired;
+				for(int month = 1; month <= 12; ++month) {
+					const auto t1 = std::chrono::steady_clock::now();
+					c.today = uint16_t(start_day + month * 30);
+					const int year = 1444 + (month + 10) / 12;
+					for(unsigned id = 1; id < c.countries.size(); ++id) {
+						if(!c.countries[id].owned) continue;
+						auto ta = std::chrono::steady_clock::now();
+						preview_roll_events(c, id, year, dice);
+						auto tb = std::chrono::steady_clock::now();
+						preview_run_pulses(c, id, unsigned(month), year, dice);
+						auto tc = std::chrono::steady_clock::now();
+						preview_roll_province_events(c, id, year, dice);
+						auto td = std::chrono::steady_clock::now();
+						part_ms[0] += std::chrono::duration<double, std::milli>(tb - ta).count();
+						part_ms[1] += std::chrono::duration<double, std::milli>(tc - tb).count();
+						part_ms[2] += std::chrono::duration<double, std::milli>(td - tc).count();
+					}
+					roll_ms += double(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t1).count()) / 1000.0;
+					for(auto const& e : c.ai_events) ++fired[e.id];
+					preview_run_ai_events(c, year, dice);
+				}
+				std::vector<std::pair<unsigned, std::string>> top;
+				for(auto const& [id, n] : fired) top.emplace_back(n, id);
+				std::ranges::sort(top, std::greater{});
+				study_report << "ai_events year: run=" << c.ai_events_run << " unhandled_effects=" << c.ai_events_unhandled << " left=" << c.ai_events.size() <<
+					" roll_ms_per_month=" << roll_ms / 12 << " (country " << part_ms[0] / 12 << " pulses " << part_ms[1] / 12 << " province " << part_ms[2] / 12 << ")" << " total_ms=" << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count() << " top:";
+				for(size_t k = 0; k < top.size() && k < 10; ++k) study_report << " " << top[k].second << "=" << top[k].first;
+				study_report << "\n";
+				data.catalog = std::move(backup);
 			}
 			return 0;
 		}

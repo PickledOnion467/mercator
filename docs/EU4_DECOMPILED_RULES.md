@@ -759,7 +759,28 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   - Mean time to happen: a monthly chance of 1 / months, with each `modifier { factor }` whose trigger holds.
   - on_actions pulses (yearly to five-yearly): the `events` whose trigger holds fire, and one of `random_events` is picked by weight.
   - Approximation: all countries share one pulse phase; EU4 spreads countries across the period.
-  - Only the player's country rolls events; the AI's events are not simulated.
+  - Every country rolls events. Mean-time-to-happen events are spread over the month: each country rolls once, on
+    day (its index mod 28) + 1. An event whose trigger requires `tag = X` at its top level is skipped for every other
+    country.
+  - The player's events go to the event window. Every other country's go to an AI queue (`preview_queue_event`):
+    on_actions, pulses, chained `country_event` and the institutions' on_start events alike.
+- **AI choices** (eu4.exe; `preview_ai_event_option`, `preview_run_ai_events`):
+  - **Timing:** TriggerEvent (FUN_1406f4f40) runs the immediate block. For a country no human plays, it chooses the
+    option at once (FUN_1406f0180) and executes it (CSelectEventOptionCommand). The preview runs the due AI events
+    daily.
+  - **Which options count:** an option counts when its `trigger` holds.
+  - **Weight:** its weight (FUN_1408becc0) is ai_chance's factor times each `modifier` factor whose conditions hold,
+    capped at 300000. An option without ai_chance weighs 1; that default is inferred, not traced.
+  - **Pick:** with T = total weight / 100 (in thousandths), each counted option in order takes
+    (weight x 1000 / T) / 1000 whole percent. The first whose running sum reaches rand % 100 is chosen. With no weight,
+    or when the truncated percentages fall short, the first option is chosen.
+  - **Study** (one year, every country): 43 AI events ran, with 28 effects left unhandled. The most frequent were
+    flavor_may.2, mercantilism_events.3 and polynesian.14. Many triggers are still undecided, so many events never
+    fire.
+  - **Cost:** rolling every country's events once a month costs about 1.2 s. Spread over the month, that is about
+    40 ms a day.
+  - The AI's harem heirs (harem_events.1), elections (events 700/701) and the other choices that depend on events now
+    run. Each still depends on its triggers and effects being decidable.
 - **Event window:** EU4's `interface/eventwindow.gui` positions and sprites; the event's own picture.
   - Text: the title, the first `desc` whose trigger holds, and the options whose `trigger` holds.
   - Localisation: the `\n` line breaks become new lines, and the colour codes and icon marks are removed. `[Root.GetName]` and `[Root.GetAdjective]` are filled in; other placeholders are shown as written.

@@ -174,7 +174,7 @@ inline bool preview_embrace_institution(preview_catalog& catalog, unsigned count
 }
 // The year tick (FUN_14075e260): each institution not yet spawned tries the owned provinces in a random order; the
 // first whose can_start holds and that passes rand % 100 < start_chance (FUN_140852b30) gets it at 100. Its on_start
-// event fires for the province's owner (queued when that is the player). Not ported: a spawn at historical_start_province
+// event fires for the province's owner. Not ported: a spawn at historical_start_province
 // on historical_start_date.
 inline void preview_institutions_year(preview_catalog& catalog, std::mt19937& dice) {
 	preview_start_institutions(catalog);
@@ -192,8 +192,7 @@ inline void preview_institutions_year(preview_catalog& catalog, std::mt19937& di
 			catalog.province_institutions[p][k] = 100.f;
 			catalog.institution_spawned[k] = 1;
 			catalog.institution_origin[k] = p;
-			if(!def.on_start.empty() && catalog.owners[p] == catalog.player)
-				catalog.pending_events.push_back({def.on_start, 0, p, catalog.today});
+			if(!def.on_start.empty()) preview_queue_event(catalog, catalog.owners[p], def.on_start, 0, p, catalog.today);
 			break;
 		}
 	}

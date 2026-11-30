@@ -91,6 +91,15 @@ inline bool preview_at_war_with(preview_catalog const& catalog, unsigned a, unsi
 	});
 }
 inline std::optional<bool> preview_eval_trigger(mercator::eu4::script::Document const& doc, uint32_t block, preview_trigger_scope const& scope, bool any = false);
+// An event fires for a country: the player's goes to the event window's queue; any other country's to ai_events, where
+// the AI chooses its option when it is due (preview_run_ai_events).
+inline void preview_queue_event(preview_catalog& catalog, unsigned country, std::string const& id, unsigned from, uint16_t province, uint16_t day) {
+	if(!country || country >= catalog.countries.size()) return;
+	if(catalog.player && country == catalog.player) { catalog.pending_events.push_back({id, from, province, day}); return; }
+	preview_catalog::pending_event event{id, from, province, day};
+	event.country = country;
+	catalog.ai_events.push_back(std::move(event));
+}
 inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Document const& doc, uint32_t index, preview_trigger_scope const& scope) {
 	auto const& node = doc.nodes[index];
 	auto const& catalog = *scope.catalog;
@@ -1531,9 +1540,11 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			else if(doc.nodes[part].key == "days") days = std::atoi(doc.nodes[part].value.c_str());
 		}
 		const unsigned target = key == "province_event" ? (ctx.province < catalog.owners.size() ? catalog.owners[ctx.province] : 0u) : ctx.country;
+		const auto due = uint16_t(std::min(65535, int(ctx.today) + std::max(0, days)));
 		if(ctx.queued_events && target && target == catalog.player)
-			ctx.queued_events->push_back({id, ctx.root ? ctx.root : ctx.country, key == "province_event" ? ctx.province : uint16_t(0),
-				uint16_t(std::min(65535, int(ctx.today) + std::max(0, days)))});
+			ctx.queued_events->push_back({id, ctx.root ? ctx.root : ctx.country, key == "province_event" ? ctx.province : uint16_t(0), due});
+		else if(target)
+			preview_queue_event(catalog, target, id, ctx.root ? ctx.root : ctx.country, key == "province_event" ? ctx.province : uint16_t(0), due);
 		return;
 	}
 	// Event targets: the current scope under a name, for event_target:name later in the chain.
@@ -1582,16 +1593,14 @@ inline preview_catalog::event_entry const* preview_find_event(preview_catalog co
 	return nullptr;
 }
 // An on_action fires for a country (eu4.exe FUN_140943d00 with the on_action's slot): its effects run in the country's
-// scope (country_event queues only the player's events), its `events` whose trigger holds are queued, and one of its
-// `random_events` is picked by weight among those whose trigger holds, the id 0 standing for no event. The events are
-// queued for the player's country only: other countries' events are chosen by the AI, which is not simulated.
+// scope, its `events` whose trigger holds are queued, and one of its `random_events` is picked by weight among those
+// whose trigger holds, the id 0 standing for no event (preview_queue_event: the player's window or the AI).
 inline void preview_fire_on_action(preview_catalog& catalog, std::string const& name, unsigned country, std::mt19937* dice) {
 	const auto found = catalog.on_actions.find(name);
 	if(found == catalog.on_actions.end() || !country || country >= catalog.countries.size()) return;
 	++catalog.on_actions_fired[name];
 	const int days = catalog.start_days + int(catalog.today);
 	const int year = days >= 0 ? days / 365 : -((-days + 364) / 365);
-	const bool player = country == catalog.player;
 	const auto valid = [&](std::string const& id) {
 		const auto* e = preview_find_event(catalog, id);
 		if(!e) return false;
@@ -1607,13 +1616,12 @@ inline void preview_fire_on_action(preview_catalog& catalog, std::string const& 
 		for(auto child = doc.nodes[block].first_child; child; child = doc.nodes[child].next_sibling) {
 			auto const& node = doc.nodes[child];
 			if(node.block && node.key == "events") {
-				if(!player) continue;
 				for(auto item = node.first_child; item; item = doc.nodes[item].next_sibling) {
 					const std::string id = doc.nodes[item].key.empty() ? doc.nodes[item].value : doc.nodes[item].key;
-					if(valid(id)) catalog.pending_events.push_back({id, 0, 0, catalog.today});
+					if(valid(id)) preview_queue_event(catalog, country, id, 0, 0, catalog.today);
 				}
 			} else if(node.block && node.key == "random_events") {
-				if(!player || !dice) continue;
+				if(!dice) continue;
 				std::vector<std::pair<double, std::string>> choices;
 				double total = 0;
 				for(auto item = node.first_child; item; item = doc.nodes[item].next_sibling) {
@@ -1624,7 +1632,7 @@ inline void preview_fire_on_action(preview_catalog& catalog, std::string const& 
 				if(total <= 0) continue;
 				double pick = std::uniform_real_distribution<double>(0.0, total)(*dice);
 				for(auto const& [weight, id] : choices)
-					if((pick -= weight) <= 0) { if(id != "0") catalog.pending_events.push_back({id, 0, 0, catalog.today}); break; }
+					if((pick -= weight) <= 0) { if(id != "0") preview_queue_event(catalog, country, id, 0, 0, catalog.today); break; }
 			} else {
 				preview_run_effect(doc, child, ctx, previous);
 			}
@@ -1656,6 +1664,87 @@ inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned coun
 		if(doc.nodes[field].block && doc.nodes[field].key == "after") preview_run_effects(doc, field, ctx);
 	return ctx.unhandled;
 }
+// The AI's option (eu4.exe FUN_1406f0180, called by TriggerEvent FUN_1406f4f40 for a country no human plays):
+// - an option counts when its `trigger` holds (an undecided one does not);
+// - its weight (FUN_1408becc0) is ai_chance's factor x each `modifier`'s factor whose conditions hold, capped at 300000.
+//   An option without ai_chance weighs 1 (its default is not traced);
+// - in thousandths, T = total / 100, and each counted option takes (weight x 1000 / T) / 1000 whole percent, in order;
+//   the first option whose running sum reaches rand % 100 is chosen. When none is (no weight, or the truncated
+//   percentages fall short), the first option (index 0).
+inline size_t preview_ai_event_option(preview_catalog const& catalog, preview_catalog::event_entry const& e, unsigned country, uint16_t province,
+		unsigned from, int year, std::mt19937& dice) {
+	auto const& doc = *catalog.event_documents[e.document];
+	const preview_trigger_scope scope{&catalog, country, year, province, 0, from};
+	std::vector<std::pair<size_t, long long>> options;
+	size_t index = 0;
+	for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling) {
+		if(!doc.nodes[field].block || doc.nodes[field].key != "option") continue;
+		const size_t k = index++;
+		bool valid = true;
+		double weight = 1;
+		for(auto part = doc.nodes[field].first_child; part; part = doc.nodes[part].next_sibling) {
+			auto const& p = doc.nodes[part];
+			if(p.block && p.key == "trigger" && preview_eval_trigger(doc, part, scope) != true) valid = false;
+			if(p.block && p.key == "ai_chance") {
+				weight = 1;
+				for(auto f = p.first_child; f; f = doc.nodes[f].next_sibling) {
+					auto const& fn = doc.nodes[f];
+					if(!fn.block && fn.key == "factor") weight = std::atof(fn.value.c_str());
+					else if(fn.block && fn.key == "modifier") {
+						double factor = 1;
+						for(auto m = fn.first_child; m; m = doc.nodes[m].next_sibling)
+							if(doc.nodes[m].key == "factor") factor = std::atof(doc.nodes[m].value.c_str());
+						if(preview_eval_trigger(doc, f, scope) == true) weight *= factor;
+					}
+				}
+			}
+		}
+		if(valid) options.emplace_back(k, std::llround(std::clamp(weight, -300000.0, 300000.0) * 1000.0));
+	}
+	long long total = 0;
+	for(auto const& [k, w] : options) total += w;
+	if(total <= 0) return 0;
+	const long long t = total * 1000 / 100000;
+	const int roll = int(dice() >> 1) % 100;
+	long long sum = 0;
+	for(auto const& [k, w] : options) {
+		const long long share = t == 0 ? -1 : w * 1000 / t;
+		sum += share / 1000;
+		if(roll <= sum) return k;
+	}
+	return 0;
+}
+// The AI's events that are due run now, each as TriggerEvent does for an AI country: the immediate block, then the
+// chosen option and `after` (preview_apply_event_option). Events the options fire join the queue and run in turn the same
+// day when due.
+inline void preview_run_ai_events(preview_catalog& catalog, int year, std::mt19937& dice) {
+	for(size_t guard = 0; guard < 100000; ++guard) {
+		const auto due = std::ranges::find_if(catalog.ai_events, [&](auto const& p) { return p.day <= catalog.today; });
+		if(due == catalog.ai_events.end()) return;
+		const auto event = *due;
+		catalog.ai_events.erase(due);
+		if(event.country >= catalog.countries.size() || !catalog.countries[event.country].owned) continue;
+		const auto* e = preview_find_event(catalog, event.id);
+		if(!e) continue;
+		const size_t k = preview_ai_event_option(catalog, *e, event.country, event.province, event.from, year, dice);
+		catalog.ai_events_unhandled += preview_apply_event_option(catalog, event.country, *e, k, catalog.today, year, event.from, event.province);
+		++catalog.ai_events_run;
+	}
+}
+// The tag an event's trigger requires at its top level (`tag = X` directly in the trigger block), empty when none.
+inline std::string const& preview_event_required_tag(preview_catalog& catalog, size_t index) {
+	if(catalog.event_required_tags.size() != catalog.country_events.size()) {
+		catalog.event_required_tags.assign(catalog.country_events.size(), std::string{});
+		for(size_t k = 0; k < catalog.country_events.size(); ++k) {
+			auto const& e = catalog.country_events[k];
+			if(!e.trigger) continue;
+			auto const& doc = *catalog.event_documents[e.document];
+			for(auto part = doc.nodes[e.trigger].first_child; part; part = doc.nodes[part].next_sibling)
+				if(!doc.nodes[part].block && doc.nodes[part].key == "tag") { catalog.event_required_tags[k] = doc.nodes[part].value; break; }
+		}
+	}
+	return catalog.event_required_tags[index];
+}
 // The months a random event takes on average for a country: mean_time_to_happen's months x each `modifier { factor }`
 // whose trigger holds (undecided ones are ignored).
 inline double preview_event_mtth(preview_catalog const& catalog, preview_catalog::event_entry const& e, unsigned country, int year) {
@@ -1679,15 +1768,17 @@ inline double preview_event_mtth(preview_catalog const& catalog, preview_catalog
 template<class Random>
 inline void preview_roll_events(preview_catalog& catalog, unsigned country, int year, Random& random) {
 	std::uniform_real_distribution<double> roll(0.0, 1.0);
-	for(auto const& e : catalog.country_events) {
+	for(size_t index = 0; index < catalog.country_events.size(); ++index) {
+		auto const& e = catalog.country_events[index];
 		if(e.triggered_only || e.mtth_months <= 0 || !e.trigger) continue;
+		if(auto const& tag = preview_event_required_tag(catalog, index); !tag.empty() && tag != catalog.countries[country].tag) continue;
 		if(std::ranges::find(catalog.fired_once, e.id) != catalog.fired_once.end()) continue;
 		auto const& doc = *catalog.event_documents[e.document];
 		if(e.province) continue; // province events roll per province (preview_roll_province_events)
 		if(preview_eval_trigger(doc, e.trigger, {&catalog, country, year}) != true) continue;
 		const double months = std::max(1.0, preview_event_mtth(catalog, e, country, year));
 		if(roll(random) >= 1.0 / months) continue;
-		catalog.pending_events.push_back({e.id, 0, 0, catalog.today});
+		preview_queue_event(catalog, country, e.id, 0, 0, catalog.today);
 		for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling)
 			if(!doc.nodes[field].block && doc.nodes[field].key == "fire_only_once" && doc.nodes[field].value == "yes") catalog.fired_once.push_back(e.id);
 	}
@@ -1697,11 +1788,14 @@ inline void preview_roll_events(preview_catalog& catalog, unsigned country, int 
 template<class Random>
 inline void preview_roll_province_events(preview_catalog& catalog, unsigned country, int year, Random& random) {
 	std::uniform_real_distribution<double> roll(0.0, 1.0);
-	for(auto const& e : catalog.country_events) {
+	std::vector<uint16_t> owned;
+	for(size_t p = 1; p < catalog.owners.size(); ++p) if(catalog.owners[p] == country) owned.push_back(uint16_t(p));
+	if(owned.empty()) return;
+	for(size_t index = 0; index < catalog.country_events.size(); ++index) {
+		auto const& e = catalog.country_events[index];
 		if(!e.province || e.triggered_only || e.mtth_months <= 0 || !e.trigger) continue;
 		auto const& doc = *catalog.event_documents[e.document];
-		for(size_t p = 1; p < catalog.owners.size(); ++p) {
-			if(catalog.owners[p] != country) continue;
+		for(const auto p : owned) {
 			if(preview_eval_trigger(doc, e.trigger, {&catalog, country, year, uint16_t(p)}) != true) continue;
 			double months = e.mtth_months;
 			for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling) {
@@ -1714,7 +1808,7 @@ inline void preview_roll_province_events(preview_catalog& catalog, unsigned coun
 					if(preview_eval_trigger(doc, part, {&catalog, country, year, uint16_t(p)}) == true) months *= factor;
 				}
 			}
-			if(roll(random) < 1.0 / std::max(1.0, months)) catalog.pending_events.push_back({e.id, 0, uint16_t(p), catalog.today});
+			if(roll(random) < 1.0 / std::max(1.0, months)) preview_queue_event(catalog, country, e.id, 0, uint16_t(p), catalog.today);
 		}
 	}
 }
@@ -1732,7 +1826,7 @@ inline void preview_run_pulses(preview_catalog& catalog, unsigned country, unsig
 	};
 	for(auto const& pulse : catalog.pulses) {
 		if(!month || month % pulse.months) continue;
-		for(auto const& id : pulse.events) if(valid(id)) catalog.pending_events.push_back({id, 0, 0, catalog.today});
+		for(auto const& id : pulse.events) if(valid(id)) preview_queue_event(catalog, country, id, 0, 0, catalog.today);
 		std::vector<std::pair<double, std::string>> choices;
 		double total = 0;
 		for(auto const& [weight, id] : pulse.random_events)
@@ -1740,7 +1834,7 @@ inline void preview_run_pulses(preview_catalog& catalog, unsigned country, unsig
 		if(total <= 0) continue;
 		double pick = std::uniform_real_distribution<double>(0.0, total)(random);
 		for(auto const& [weight, id] : choices) {
-			if((pick -= weight) <= 0) { if(id != "0") catalog.pending_events.push_back({id, 0, 0, catalog.today}); break; }
+			if((pick -= weight) <= 0) { if(id != "0") preview_queue_event(catalog, country, id, 0, 0, catalog.today); break; }
 		}
 	}
 }
