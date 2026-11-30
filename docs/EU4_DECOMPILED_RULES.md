@@ -368,6 +368,24 @@ Opening it closes the management view and the army selection, as EU4's peace vie
 - aggressive expansion;
 - EU4's rules on full annexation;
 
+## Events (from the script files, not from eu4.exe)
+
+Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/event_modifiers`. The code is in `src/extension/eu4_preview_events.hpp`.
+
+- **State:** country flags and timed country modifiers. A modifier's effects come from `common/event_modifiers` and last for its duration.
+- **Triggers:** evaluated against the running game. A trigger the evaluator cannot decide stays undecided, and the event does not fire.
+- **Effects:** handled for prestige, treasury, stability, the three powers, years of income, flags, country modifiers, chained `country_event`, `if` / `else_if` / `else` with `limit`, and `hidden_effect`. Others are skipped and counted.
+- **Firing:**
+  - Mean time to happen: a monthly chance of 1 / months, with each `modifier { factor }` whose trigger holds.
+  - on_actions pulses (yearly to five-yearly): the `events` whose trigger holds fire, and one of `random_events` is picked by weight.
+  - Approximation: all countries share one pulse phase; EU4 spreads countries across the period.
+  - Only the player's country rolls events; the AI's events are not simulated.
+- **Event window:** EU4's `interface/eventwindow.gui` positions and sprites; the event's own picture.
+  - Text: the title, the first `desc` whose trigger holds, and the options whose `trigger` holds.
+  - Localisation: the `\n` line breaks become new lines, and the colour codes and icon marks are removed. `[Root.GetName]` and `[Root.GetAdjective]` are filled in; other placeholders are shown as written.
+  - Approximations: EU4 sizes the background to the text; Mercator uses a fixed size, room for about eleven lines. The immediate block runs when the option is chosen, not when the event fires. Option effect tooltips are not shown yet.
+- **Ten-year study (France, fixed seed):** 12 events fired, for example corruption_event.20, trade.12 and 865.
+
 ## Still to trace
 
 - Military access and alliances, for the supply bonus.

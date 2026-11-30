@@ -339,6 +339,7 @@ struct preview_catalog {
 	struct event_entry { std::string id; uint32_t document = 0, node = 0, trigger = 0; bool triggered_only = false; double mtth_months = 0; };
 	std::vector<event_entry> country_events;
 	std::vector<std::string> pending_events; // the player's events waiting for a choice (ids)
+	std::unordered_map<std::string, std::wstring> event_texts; // English localisation of event titles, descriptions, options
 	std::vector<std::string> fired_once;     // fire_only_once events that have fired
 	// common/on_actions pulses: every `months` (12 yearly ... 60 five-yearly), the `events` whose trigger holds fire and
 	// one of `random_events` (weight, id) is picked among those whose trigger holds.

@@ -35,7 +35,7 @@ inline void font_audit_note(std::string_view kind, std::string_view where, std::
 	std::ofstream(std::filesystem::path(path), std::ios::app | std::ios::binary) << line << '\n';
 }
 
-enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans };
+enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -193,6 +193,9 @@ class preview_world_interface {
 	unsigned diplomacy_target = 0;
 	std::vector<std::wstring> peace_rows; // province name, peace cost, diplomatic power, prestige
 	std::array<std::wstring, 7> peace_texts; // owned storage for the peace window's values (values holds views)
+	// The event window (EU4's EventWindow): the player's first pending event; options are the visible ones.
+	std::array<std::wstring, 3> event_window_texts; // title, description, picture sprite
+	std::vector<std::wstring> event_option_rows;
 	std::vector<uint16_t> trade_row_nodes; // the trade page's rows: their node indices
 	std::vector<std::wstring> diplomacy_texts, diplomacy_enemy_tags;
 	// The action list: Declare War, then each category, its actions listed under it while it is open, as in EU4.
@@ -1435,6 +1438,7 @@ class preview_world_interface {
 			if(list == "diplomacy_rows") return catalog.management.at(nation_country).diplomacy.size();
 			if(list == "diplomacy_actions") return diplomacy_action_rows.size();
 			if(list == "peace_provinces") return peace_rows.size();
+			if(list == "event_options") return event_option_rows.size();
 			if(const auto* items = record_list(list)) return items->size();
 			return 0;
 		};
@@ -1449,6 +1453,7 @@ class preview_world_interface {
 			return unsigned(row + 1);
 		};
 		repeat_field = [&catalog, country, subject, nation_country, &record_list, &records, &nation, &trade_nodes, home_node, battle_ships, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+			if(list == "event_options") return row < event_option_rows.size() && field == "row_label" ? event_option_rows[row] : std::wstring{};
 			if(list == "peace_provinces") {
 				if(row >= peace_rows.size()) return {};
 				std::vector<std::wstring> parts;
@@ -2403,6 +2408,20 @@ class preview_world_interface {
 				break;
 			}
 		}
+		event_option_rows.clear();
+		event_option_indices.clear();
+		if(campaign_country && !catalog.pending_events.empty())
+			if(const auto* e = preview_find_event(catalog, catalog.pending_events.front())) {
+				auto shown = preview_present_event(catalog, *e, campaign_country, event_year);
+				event_window_texts = {std::move(shown.title), std::move(shown.desc), simple_fs::utf8_to_native(shown.picture)};
+				event_option_rows = std::move(shown.option_names);
+				event_option_indices = std::move(shown.options);
+				if(event_option_rows.empty()) { event_option_rows.push_back(L"OK"); event_option_indices.push_back(0); }
+				values.emplace_back("event_shown", L"yes");
+				values.emplace_back("event_title", event_window_texts[0]);
+				values.emplace_back("event_desc", event_window_texts[1]);
+				values.emplace_back("event_picture", event_window_texts[2]);
+			}
 		// The regiment list in the troop panel gives way to the siege or battle window in the lower left.
 		if(std::ranges::any_of(values, [](auto const& v) { return v.first == "siege_shown" || v.first == "battle_shown"; }))
 			values.emplace_back("lower_window_shown", L"yes");
@@ -2966,6 +2985,8 @@ public:
 	unsigned selected_count = 1; // armies in the selection (a drag box can select several)
 	// The peace window (EU4's peace_view, simplified): the country the player is offering peace to; 0 when closed.
 	unsigned peace_target = 0;
+	std::vector<size_t> event_option_indices; // the event's option index for each row
+	int event_year = 1444; // the year triggers are evaluated in (set by the monthly tick)
 	std::vector<uint16_t> peace_selected; // the provinces ticked in the peace window
 	std::vector<uint16_t> peace_row_provinces; // the window's rows: the enemy leader's provinces, dearest first
 	unsigned peace_gold_steps = 0; // loans of gold demanded
@@ -3047,7 +3068,7 @@ public:
 			lobby_root = campaign_layout->find(0, "mercator_lobby");
 			if(campaign_root) {
 				constexpr std::array actions{
-										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade}, std::pair{"peace_send", preview_ui_action::peace_send}, std::pair{"peace_close", preview_ui_action::peace_close}, std::pair{"peace_toggle", preview_ui_action::peace_toggle}, std::pair{"peace_clear", preview_ui_action::peace_clear}, std::pair{"peace_suggest", preview_ui_action::peace_suggest}, std::pair{"peace_gold_more", preview_ui_action::peace_gold_more}, std::pair{"peace_gold_less", preview_ui_action::peace_gold_less}, std::pair{"take_loan", preview_ui_action::take_loan}, std::pair{"repay_loan", preview_ui_action::repay_loan}, std::pair{"repay_all_loans", preview_ui_action::repay_all_loans},
+										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade}, std::pair{"peace_send", preview_ui_action::peace_send}, std::pair{"peace_close", preview_ui_action::peace_close}, std::pair{"peace_toggle", preview_ui_action::peace_toggle}, std::pair{"peace_clear", preview_ui_action::peace_clear}, std::pair{"peace_suggest", preview_ui_action::peace_suggest}, std::pair{"peace_gold_more", preview_ui_action::peace_gold_more}, std::pair{"peace_gold_less", preview_ui_action::peace_gold_less}, std::pair{"take_loan", preview_ui_action::take_loan}, std::pair{"repay_loan", preview_ui_action::repay_loan}, std::pair{"repay_all_loans", preview_ui_action::repay_all_loans}, std::pair{"event_choose", preview_ui_action::event_choose},
 					std::pair{"map_modes", preview_ui_action::map_modes},
 					std::pair{"terrain", preview_ui_action::terrain}, std::pair{"fit", preview_ui_action::fit},
 					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back},

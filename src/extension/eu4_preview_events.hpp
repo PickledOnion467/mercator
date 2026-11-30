@@ -304,5 +304,69 @@ inline void preview_run_pulses(preview_catalog& catalog, unsigned country, unsig
 		}
 	}
 }
+// An event's text for the event window: its localisation with EU4's formatting removed (\n -> line break, the §X
+// colour codes and £icon£ marks dropped) and the country names [Root.GetName] / [Root.GetAdjective] filled in. Other
+// [..] and $..$ placeholders are left as written (not modelled). A missing key shows the key, as EU4 does.
+inline std::wstring preview_event_text(preview_catalog const& catalog, std::string const& key, unsigned country) {
+	const auto found = catalog.event_texts.find(key);
+	std::wstring text = found != catalog.event_texts.end() && !found->second.empty() ? found->second : simple_fs::utf8_to_native(key);
+	std::wstring out;
+	for(size_t k = 0; k < text.size(); ++k) {
+		const auto c = text[k];
+		if(c == L'\\' && k + 1 < text.size() && text[k + 1] == L'n') { out += L'\n'; ++k; continue; }
+		if(c == L'§') { ++k; continue; } // the section-sign colour codes: start and end (!)
+		if(c == L'£') { const auto end = text.find(L'£', k + 1); if(end != text.npos) { k = end; continue; } }
+		out += c;
+	}
+	if(country && country < catalog.countries.size()) {
+		auto const& nation = catalog.countries[country];
+		for(auto const& [from, to] : {std::pair<std::wstring_view, std::wstring const*>{L"[Root.GetName]", &nation.name},
+				{L"[This.GetName]", &nation.name}, {L"[Root.GetAdjective]", &nation.adjective}, {L"[This.GetAdjective]", &nation.adjective}})
+			for(size_t at; (at = out.find(from)) != out.npos;) out.replace(at, from.size(), *to);
+	}
+	return out;
+}
+// What the event window shows for an event: title, description (the first `desc = { trigger desc }` whose trigger
+// holds, else the plain desc), picture sprite, and the options whose `trigger` holds (undecided ones are shown).
+struct preview_event_presentation {
+	std::wstring title, desc;
+	std::string picture;
+	std::vector<size_t> options; // option indices (preview_event_option)
+	std::vector<std::wstring> option_names;
+};
+inline preview_event_presentation preview_present_event(preview_catalog const& catalog, preview_catalog::event_entry const& e, unsigned country, int year) {
+	auto const& doc = *catalog.event_documents[e.document];
+	preview_event_presentation shown;
+	std::string title, plain_desc, chosen_desc;
+	size_t option_index = 0;
+	for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling) {
+		auto const& f = doc.nodes[field];
+		if(!f.block && f.key == "title") title = f.value;
+		else if(!f.block && f.key == "desc") plain_desc = f.value;
+		else if(!f.block && f.key == "picture" && shown.picture.empty()) shown.picture = f.value;
+		else if(f.block && f.key == "desc" && chosen_desc.empty()) {
+			std::string key;
+			uint32_t trigger = 0;
+			for(auto part = f.first_child; part; part = doc.nodes[part].next_sibling) {
+				if(!doc.nodes[part].block && doc.nodes[part].key == "desc") key = doc.nodes[part].value;
+				if(doc.nodes[part].block && doc.nodes[part].key == "trigger") trigger = part;
+			}
+			if(!key.empty() && (!trigger || preview_eval_trigger(doc, trigger, {&catalog, country, year}) != false)) chosen_desc = key;
+		} else if(f.block && f.key == "option") {
+			std::string name;
+			bool visible = true;
+			for(auto part = f.first_child; part; part = doc.nodes[part].next_sibling) {
+				if(!doc.nodes[part].block && doc.nodes[part].key == "name") name = doc.nodes[part].value;
+				if(doc.nodes[part].block && doc.nodes[part].key == "trigger")
+					visible = preview_eval_trigger(doc, part, {&catalog, country, year}) != false;
+			}
+			if(visible) { shown.options.push_back(option_index); shown.option_names.push_back(preview_event_text(catalog, name, country)); }
+			++option_index;
+		}
+	}
+	shown.title = preview_event_text(catalog, title, country);
+	shown.desc = preview_event_text(catalog, chosen_desc.empty() ? plain_desc : chosen_desc, country);
+	return shown;
+}
 }
 }

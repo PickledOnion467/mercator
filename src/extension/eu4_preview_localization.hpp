@@ -3,6 +3,36 @@
 
 namespace extension {
 
+// Fills `names` (keys already present) with their English localisation; keys not found stay empty.
+inline void fill_preview_localisation(mercator::eu4::DataFiles const& files, std::unordered_map<std::string, std::wstring>& names) {
+	auto paths = files.list("localisation", ".yml");
+	const auto overrides = files.list("localisation/replace", ".yml");
+	paths.insert(paths.end(), overrides.begin(), overrides.end());
+	for(auto const& path : paths) {
+		if(!path.stem().native().ends_with(L"_l_english")) continue;
+		std::ifstream input(files.resolve(path), std::ios::binary);
+		for(std::string line; std::getline(input, line);) {
+			const auto start = line.find_first_not_of(" \t");
+			const auto colon = start == line.npos ? line.npos : line.find(':', start);
+			if(colon == line.npos || colon - start > 90 || line[start] == '#') continue;
+			const auto entry = names.find(line.substr(start, colon - start));
+			if(entry == names.end()) continue;
+			auto pos = line.find('"', colon + 1);
+			if(pos == line.npos) continue;
+			const auto last = line.rfind('"');
+			if(last <= pos) continue;
+			std::string label;
+			while(++pos < last) {
+				const auto c = line[pos];
+				if(c == '\\' && pos + 1 < last && (line[pos + 1] == '\\' || line[pos + 1] == '"'))
+					label += line[++pos];
+				else label += c;
+			}
+			if(!label.empty()) entry->second = simple_fs::utf8_to_native(label);
+		}
+	}
+}
+
 inline std::unordered_map<std::string, std::wstring> read_preview_ui_terms(mercator::eu4::DataFiles const& files,
 		mercator::eu4::Scenario const& scenario, std::vector<std::string> const& extra_keys = {}) {
 	std::unordered_map<std::string, std::wstring> names;

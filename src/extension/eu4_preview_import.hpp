@@ -897,9 +897,20 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						}
 				}
 				catalog.country_events.push_back(std::move(event));
+				// Localisation keys: title, desc (or desc = { trigger desc }), each option's name.
+				for(auto field = node.first_child; field; field = document->nodes[field].next_sibling) {
+					auto const& f = document->nodes[field];
+					if(!f.block && (f.key == "title" || f.key == "desc")) catalog.event_texts.try_emplace(f.value);
+					else if(f.block && (f.key == "desc" || f.key == "option" || f.key == "title"))
+						for(auto part = f.first_child; part; part = document->nodes[part].next_sibling) {
+							auto const& p = document->nodes[part];
+							if(!p.block && (p.key == "desc" || p.key == "name" || p.key == "title")) catalog.event_texts.try_emplace(p.value);
+						}
+				}
 			}
 			catalog.event_documents.push_back(std::move(document));
 		}
+		fill_preview_localisation(files, catalog.event_texts);
 		for(auto const& [name, effects] : province_rules.static_modifiers) catalog.named_modifiers.try_emplace(name, effects.modifiers);
 		for(size_t tree = 0; tree < technologies.size(); ++tree)
 			for(size_t level = 0; level < technologies[tree].size(); ++level)

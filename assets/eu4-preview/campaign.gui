@@ -8836,6 +8836,98 @@ guiTypes = {
 		# block at (0, 156) and the defender's at (0, 388), positions inside them unchanged). Shown while the selected army
 		# fights a land battle. Values come from Mercator's battle (docs/EU4_DECOMPILED_RULES.md): each side's die for the
 		# phase and its general's bonus, the share of maximum morale its regiments keep, discipline, tactics and men by type.
+		# The event window: EU4 interface/eventwindow.gui `EventWindow` (564 x 620, centred; sprites, fonts and the title,
+		# picture and description positions from that file). EU4 stacks the middle and bottom backgrounds to fit the text
+		# and options at run time; here four middles (room for about eleven lines) and the medium bottom are fixed, and the option list's x (centred) is
+		# Mercator's. Shown while the player has a pending event; an option runs the event's immediate block and the option.
+		containerWindowType = {
+			name = "event_window"
+			position = { x = -282 y = -325 }
+			size = { x = 564 y = 650 }
+			orientation = "CENTER"
+			mercator_style = "floating"
+			mercator_when = "event_shown"
+			iconType = {
+				name = "event_bg_top"
+				position = { x = -43 y = 0 }
+				spriteType = "GFX_event_bg_top"
+			}
+			iconType = {
+				name = "event_picture"
+				position = { x = 30 y = 81 }
+				spriteType = "GFX_event_event_test"
+				mercator_sprite_binding = "event_picture"
+			}
+			iconType = {
+				name = "event_bg_middle"
+				position = { x = -43 y = 223 }
+				spriteType = "GFX_event_bg_middle"
+			}
+			iconType = {
+				name = "event_bg_middle_2"
+				position = { x = -43 y = 281 }
+				spriteType = "GFX_event_bg_middle"
+			}
+			iconType = {
+				name = "event_bg_middle_3"
+				position = { x = -43 y = 339 }
+				spriteType = "GFX_event_bg_middle"
+			}
+			iconType = {
+				name = "event_bg_middle_4"
+				position = { x = -43 y = 397 }
+				spriteType = "GFX_event_bg_middle"
+			}
+			iconType = {
+				name = "event_bg_bottom"
+				position = { x = -43 y = 455 }
+				spriteType = "GFX_event_bg_bottom_M"
+			}
+			instantTextBoxType = {
+				name = "event_title"
+				position = { x = -43 y = 39 }
+				size = { x = 656 y = 32 }
+				font = "vic_29s"
+				format = "centre"
+				mercator_binding = "event_title"
+			}
+			instantTextBoxType = {
+				name = "event_description"
+				position = { x = 31 y = 230 }
+				size = { x = 512 y = 225 }
+				font = "vic_18_black"
+				format = "left"
+				mercator_style = "paper_body"
+				mercator_binding = "event_desc"
+			}
+			listBoxType = {
+				name = "event_option_listbox"
+				position = { x = 8 y = 488 }
+				size = { x = 547 y = 160 }
+				mercator_repeat = "event_options"
+				clipping = "yes"
+				containerWindowType = {
+					name = "event_option_entry"
+					position = { x = 0 y = 0 }
+					size = { x = 547 y = 32 }
+					guiButtonType = {
+						name = "event_option_button"
+						position = { x = 0 y = 0 }
+						quadTextureSprite = "GFX_event_button_547"
+						mercator_action = "event_choose"
+						mercator_argument = "row"
+					}
+					instantTextBoxType = {
+						name = "event_option_text"
+						position = { x = 0 y = 6 }
+						size = { x = 547 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_label"
+					}
+				}
+			}
+		}
 		# The peace window: EU4 interface/peaceview.gui `peace_view` (positions, sprites and fonts from that file). Demand tab
 		# only; the province list is the provinces an enforced peace takes (eu4_preview_war.hpp) with their war score cost,
 		# diplomatic power and prestige. The other peace options (icons) are drawn but not offered; Suggest Demands is the

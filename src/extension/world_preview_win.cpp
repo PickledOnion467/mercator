@@ -307,6 +307,8 @@ struct preview {
 	POINT box_end{};
 	bool boxing = false;               // the drag has moved far enough to be a selection box
 	std::mt19937 military_dice{1444u}; // battle dice (fixed seed: replays the same)
+	std::mt19937 event_dice{1444u}; // event rolls (fixed seed)
+	unsigned event_months = 0; // months since the start, for the on_actions pulses
 
 	~preview() {
 		if(hwnd && state.open_gl.context) {
@@ -858,6 +860,20 @@ struct preview {
 			frontend.peace_suggest_pending = true;
 			frontend.invalidate();
 			break;
+		case preview_ui_action::event_choose:
+			// The player's choice in the event window: the event's immediate block and the chosen option run now.
+			if(const auto player = frontend.playing_country(); player && target.argument && target.argument <= frontend.event_option_indices.size() &&
+					!data.catalog.pending_events.empty()) {
+				const auto id = data.catalog.pending_events.front();
+				data.catalog.pending_events.erase(data.catalog.pending_events.begin());
+				if(const auto* e = preview_find_event(data.catalog, id)) {
+					preview_apply_event_option(data.catalog, unsigned(player), *e, frontend.event_option_indices[target.argument - 1],
+						uint16_t(state.current_date.value), frontend.event_year);
+					preview_aggregate_economy(data.catalog);
+				}
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::peace_close:
 			frontend.peace_target = 0;
 			refresh_peace_map();
@@ -1032,6 +1048,16 @@ struct preview {
 					data.catalog.countries[c].military.treasury += data.catalog.country_trade_income[c];
 				preview_advance_loans(data.catalog); // interest, loans due, loans for a negative treasury
 				preview_advance_ai(data.catalog, frontend.playing_country(), map_size_texels());
+				// Events for the player: mean-time-to-happen rolls and the on_actions pulses (eu4_preview_events.hpp).
+				// Only the player's country rolls events; the AI's events are not simulated.
+				if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
+					const int year = state.current_date.to_ymd(state.start_date).year;
+					frontend.event_year = year;
+					preview_roll_events(data.catalog, unsigned(player), year, event_dice);
+					preview_run_pulses(data.catalog, unsigned(player), ++event_months, year, event_dice);
+					std::erase_if(data.catalog.pending_events, [&](std::string const& id) { return !preview_find_event(data.catalog, id); });
+					if(!data.catalog.pending_events.empty()) frontend.invalidate();
+				}
 			}
 			return true;
 		})) update_label();
@@ -3488,6 +3514,21 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								}
 								study_report << "events_fired ten_years=" << fired << " effects_skipped=" << skipped << " treasury=" << treasury_before << "->" << data.catalog.countries[view.frontend.playing_country()].military.treasury <<
 									" prestige=" << prestige_before << "->" << data.catalog.countries[view.frontend.playing_country()].prestige << " ids=" << first_ids << "\n";
+								// The event window with the first event that fired, then the player's choice of its first option.
+								if(const auto space = first_ids.find(' '); space != std::string::npos) {
+									const auto shown_id = first_ids.substr(0, space);
+									const auto peace_before = view.frontend.peace_target;
+									view.frontend.peace_target = 0;
+									data.catalog.pending_events = {shown_id};
+									snap("-event", 1300);
+									const double treasury_at = data.catalog.countries[view.frontend.playing_country()].military.treasury;
+									view.activate_ui({preview_ui_action::event_choose, 1});
+									study_report << "event_window id=" << shown_id << " options=" << view.frontend.event_option_indices.size() <<
+										" pending_after=" << data.catalog.pending_events.size() << " treasury=" << treasury_at << "->" <<
+										data.catalog.countries[view.frontend.playing_country()].military.treasury << "\n";
+									data.catalog.pending_events.clear();
+									view.frontend.peace_target = peace_before;
+								}
 							}
 						}
 					}
