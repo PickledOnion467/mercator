@@ -888,6 +888,16 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   the country history grants (a privilege's estate is its key's prefix). Granting and revoking during play are choices
   the preview does not make.
 - **primitives = yes:** the technology group has `is_primitive = yes` (common/technology.txt).
+- **More country triggers:** `num_of_subjects`, `num_of_allies`, `accepted_culture` (the history's), `uses_X = yes`
+  (the religion's `uses_X` flag), an advisor type as a trigger (`artist = 3`: an employed one with that skill),
+  `hre_size` (countries whose capital is in the Empire), `was_player` (the played country), `<religion> = N` and
+  `<trade good> = N` (owned provinces), `has_discovered = <province id>` (its history discovered_by), `colonial_parent`
+  (none for a country that is not a colonial nation).
+- **num_of_owned_provinces_with = { value ... }:** owned provinces where the rest holds; undecided provinces count
+  both ways.
+- **Sieges:** `has_siege` and `sieged_by = <country>` read the preview's sieges.
+- **None in the preview yet** (decided as absent): colonies (`colony = N`), Janissaries, church aspects, hired
+  mercenary companies, former colonial nations, revolutions, policies.
 - **manpower_percentage:** the pool over the maximum (the pool starts full, an approximation).
 - **war_exhaustion:** every country starts at 0 (the 1444 save lists none). Only fighting raises it, which is not
   modelled, so the trigger is decided (0) for a country never at war and undecided for one that is or was.

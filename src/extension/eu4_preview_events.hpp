@@ -278,6 +278,30 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			const auto inner = preview_eval_trigger(doc, index, scope, true);
 			return inner ? std::optional<bool>(!*inner) : std::nullopt;
 		}
+		// num_of_owned_provinces_with = { value = N <province triggers> }: at least N owned provinces where the rest holds.
+		if(node.key == "num_of_owned_provinces_with" && !scope.province) {
+			double at_least = 1;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+				if(!doc.nodes[part].block && doc.nodes[part].key == "value") at_least = std::atof(doc.nodes[part].value.c_str());
+			size_t yes_count = 0, open = 0;
+			for(size_t p = 1; p < catalog.owners.size(); ++p) {
+				if(catalog.owners[p] != scope.country) continue;
+				auto inner = scope;
+				inner.province = uint16_t(p);
+				std::optional<bool> all = true;
+				for(auto part = node.first_child; part && all != false; part = doc.nodes[part].next_sibling) {
+					if(!doc.nodes[part].block && doc.nodes[part].key == "value") continue;
+					const auto holds = preview_eval_trigger_node(doc, part, inner);
+					if(holds == false) all = false;
+					else if(!holds) all = std::nullopt;
+				}
+				if(all == true) ++yes_count;
+				else if(!all) ++open;
+			}
+			if(double(yes_count) >= at_least) return true;
+			if(double(yes_count + open) < at_least) return false;
+			return std::nullopt;
+		}
 		if(node.key == "any_owned_province" && !scope.province) {
 			bool undecided = false;
 			for(size_t p = 1; p < catalog.owners.size(); ++p) {
@@ -484,6 +508,17 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			return double(held) >= at_least;
 		}
 		if(node.key == "any_rival_country") return false; // rivals are the player's or the AI's choice, none here
+		if(node.key == "any_hired_mercenary_company") return false; // the preview hires no mercenary companies
+		// colonial_parent = { ... }: a colonial nation's overlord; a country that is not one has none.
+		if(node.key == "colonial_parent" && !scope.province) {
+			const bool colonial = c.subject_type == "colony" || c.subject_type == "crown_colony" || c.subject_type == "private_enterprise" ||
+				c.subject_type == "self_governing_colony";
+			if(!colonial || !c.overlord) return false;
+			auto inner = scope;
+			if(!inner.root) inner.root = scope.country;
+			inner.country = c.overlord;
+			return preview_eval_trigger(doc, index, inner);
+		}
 		// any_country / any_known_country stay undecided: testing every country inside every country's monthly event roll
 		// made the rolls about ten times slower (8.3 s a month for all countries).
 		// has_casus_belli = { type target }: decided for the types only scripts grant (is_triggered_only), the ones the
@@ -543,6 +578,57 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		return no; // also rivals and completed missions, which only the player's or the AI's choices make
 	// Estate privileges: the history's (granting and revoking during play are the player's or the AI's choice).
 	if(node.key == "has_estate_privilege") return std::ranges::find(c.privilege_keys, value) != c.privilege_keys.end();
+	if(node.key == "num_of_subjects") return double(c.subjects.size()) >= number();
+	if(node.key == "num_of_allies") return double(c.allies.size()) >= number();
+	// has_discovered = <province id> (country scope): the province's history discovered_by names the country's technology
+	// group or tag, or the country owns it (exploration during play is not simulated).
+	if(node.key == "has_discovered" && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
+		const unsigned id = unsigned(std::atoi(value.c_str()));
+		for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+			auto const& profile = catalog.province_profiles[p];
+			if(profile.original_id != id) continue;
+			if(p < catalog.owners.size() && catalog.owners[p] == scope.country) return true;
+			return std::ranges::any_of(profile.discovered_by, [&](std::string const& d) { return d == c.tag || d == c.technology_group_key; });
+		}
+		return false;
+	}
+	// accepted_culture = X: X is one of the country's accepted cultures (the history's; promotions in play are choices).
+	if(node.key == "accepted_culture") return std::ranges::find(c.accepted_culture_keys, value) != c.accepted_culture_keys.end();
+	// uses_piety / uses_karma / ... = yes: the country's religion has that flag.
+	if(node.key.starts_with("uses_") && (yes || no)) return catalog.religion_uses.contains(c.religion_key + ":" + node.key) == yes;
+	// None in the preview yet: former colonial nations, revolutions, policies (the player's or the AI's choice).
+	if(node.key == "is_former_colonial_nation" && (yes || no)) return no;
+	if(node.key == "revolution_target_exists" && (yes || no)) return no;
+	if(node.key == "has_active_policy") return false;
+	// <religion> = N / <trade good> = N (country scope): at least N owned provinces of that religion / producing it.
+	if(!scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
+		if(catalog.goods_keys_seen.empty())
+			for(auto const& profile : catalog.province_profiles) if(!profile.goods_key.empty()) catalog.goods_keys_seen.insert(profile.goods_key);
+		const bool religion = catalog.religion_groups.contains(node.key);
+		if(religion || catalog.goods_keys_seen.contains(node.key)) {
+			size_t count = 0;
+			for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+				if(catalog.owners[p] == scope.country && (religion ? catalog.province_profiles[p].religion_key : catalog.province_profiles[p].goods_key) == node.key) ++count;
+			return double(count) >= number();
+		}
+	}
+	// An advisor type as a trigger (artist = 3): an employed advisor of the type with at least that skill.
+	if(!scope.province && std::ranges::any_of(catalog.advisor_types, [&](auto const& t) { return t.key == node.key; }))
+		return std::ranges::any_of(c.advisors, [&](auto const& a) { return a && a->type == node.key && double(a->skill) >= number(); });
+	// hre_size = N: countries whose capital is in the Empire (the start's membership; no changes yet).
+	if(node.key == "hre_size") {
+		size_t members = 0;
+		for(auto const& k : catalog.countries)
+			if(k.owned && k.capital && k.capital < catalog.province_profiles.size() && catalog.province_profiles[k.capital].hre) ++members;
+		return double(members) >= number();
+	}
+	// was_player: the country is the one played (the preview plays one country for the whole game).
+	if(node.key == "was_player" && (yes || no)) return (catalog.player && scope.country == catalog.player) == yes;
+	// colony = N: colonies being settled; the preview has no colonisation yet.
+	if(node.key == "colony") return 0.0 >= number();
+	// Mechanics none have in the preview: Janissaries, Protestant church aspects (chosen by the player or the AI).
+	if(node.key == "num_of_janissaries") return 0.0 >= number();
+	if(node.key == "has_church_aspect") return false;
 	// war_exhaustion = X: every country starts at 0 (the 1444 save has none); only fighting raises it, which is not
 	// modelled, so it stays 0 for a country never at war and undecided for one that is or was.
 	if(node.key == "war_exhaustion") {
@@ -615,6 +701,14 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "is_city" && (yes || no)) return yes; // every owned province in 1444 is a city (colonies are not modelled)
 		if(node.key == "has_province_flag") return profile.flags.contains(value);
 		if(node.key == "fort_level") return profile.fort_level >= number();
+		// has_siege: a siege of the province is going on; sieged_by = <country>: by that country.
+		if(node.key == "has_siege" && (yes || no))
+			return std::ranges::any_of(catalog.sieges, [&](auto const& sg) { return sg.province == scope.province; }) == yes;
+		if(node.key == "sieged_by") {
+			const auto who = preview_scope_country(scope, value);
+			if(!who) return std::nullopt;
+			return std::ranges::any_of(catalog.sieges, [&](auto const& sg) { return sg.province == scope.province && sg.besieger == *who; });
+		}
 		if(node.key == "province_has_center_of_trade_of_level") return double(profile.center_of_trade) >= number();
 		if(node.key == "has_seat_in_parliament" && (yes || no)) return profile.parliament == yes;
 		if(node.key == "is_part_of_hre" && (yes || no)) return profile.hre == yes; // the start's membership (no changes yet)

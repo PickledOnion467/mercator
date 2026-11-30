@@ -577,6 +577,8 @@ struct preview_catalog {
 	std::unordered_map<std::string, bool> religion_enabled; // false for a dated religion no one has held yet
 	std::unordered_set<std::string> religion_misguided; // religions with misguided_heretic = yes
 	std::unordered_set<std::string> primitive_tech_groups; // common/technology.txt groups with is_primitive = yes
+	std::unordered_set<std::string> religion_uses; // "religion:uses_X" for each uses_X = yes in common/religions
+	mutable std::unordered_set<std::string> goods_keys_seen; // trade goods on the map (filled when first asked)
 	// Countries each country borders by land (owned provinces adjacent), rebuilt once a day when asked (has_opinion).
 	mutable std::vector<std::vector<unsigned>> border_countries;
 	mutable int border_countries_day = -1;

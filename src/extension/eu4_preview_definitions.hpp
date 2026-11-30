@@ -320,6 +320,7 @@ struct preview_religion {
 	bool dated = false; // the religion has a `date` (protestant, reformed, anglican ...): it is not enabled from the start
 	bool papacy = false; // the religion has a `papacy` block (catholic)
 	bool misguided_heretic = false; // misguided_heretic = yes (opinion: other christians hate them less)
+	std::vector<std::string> uses; // its `uses_X = yes` flags (uses_piety, uses_karma ...)
 };
 inline void read_preview_religions(mercator::eu4::script::Document const& doc, std::unordered_map<std::string, preview_religion>& religions) {
 	if(doc.nodes.empty()) return;
@@ -339,6 +340,7 @@ inline void read_preview_religions(mercator::eu4::script::Document const& doc, s
 				else if(!node.block && node.key == "date") religion.dated = true;
 				else if(node.block && node.key == "papacy") religion.papacy = true;
 				else if(!node.block && node.key == "misguided_heretic") religion.misguided_heretic = node.value == "yes";
+				else if(!node.block && node.key.starts_with("uses_") && node.value == "yes") religion.uses.push_back(node.key);
 				else if(node.block && node.key == "country") religion.country = preview_modifiers_of(doc, field);
 			}
 			if(has_icon) religions.insert_or_assign(doc.nodes[child].key, std::move(religion));
