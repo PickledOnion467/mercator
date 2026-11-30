@@ -512,7 +512,8 @@ the ruler's death (FUN_14031a2d0 -> FUN_14031c890) and runs UpdateHeir (FUN_1403
       The preview lets a generated ruler stand in, since AI events are not simulated.
 - **Personal-union inheritance** (FUN_14031c890, after the heir checks; `preview_inherit_union`):
   - The dying monarch's country must be able to form unions (FUN_14036e4a0). That needs a religion group with
-    can_form_personal_unions (only christian in vanilla) and no foreign_slave_rulers in the government.
+    can_form_personal_unions (only christian in vanilla) and a government that is not a republic (FUN_1407ac230 reads
+    offset 0x98, republic; an earlier reading took it for foreign_slave_rulers).
   - The country must not be a union junior or a union senior.
   - The game goes on when FUN_140318740 is 75 or more, or when some country holds a claim on the throne (relation flag
     +0x46 bit 0, which the preview does not model). FUN_140318740 is a value 0..99 hashed from the year number, the
@@ -524,8 +525,8 @@ the ruler's death (FUN_14031a2d0 -> FUN_14031c890) and runs UpdateHeir (FUN_1403
     unions too.
   - The claimant becomes senior of a "personal_union" subject (FUN_1404e5630). The junior takes its ruler and gets the
     subject type's static modifiers.
-  - Government accessor offsets beyond has_harem follow defaults_reform when its blocks are skipped: 0x1b0
-    foreign_slave_rulers, 0x1b8 royal_marriage. This fits their use here.
+  - The claimant's government needs royal_marriage, read at offset 0x1b8. That offset is inferred from
+    defaults_reform's order with its blocks skipped, and it fits its use here.
   - Not ported:
     - the war of succession that replaces the union for a hash of 75-79 when the claimant is at least twice as large
       by a measure at +0x1344 (FUN_140317b30);

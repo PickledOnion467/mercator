@@ -1098,10 +1098,10 @@ inline std::wstring const& preview_ruling_dynasty(preview_country const& c) {
 	return !c.ruler.empty() && !c.regency ? c.ruler_dynasty : c.heir_dynasty;
 }
 // Whether a country can take part in personal unions (FUN_14036e4a0): its religion group has
-// can_form_personal_unions and its government does not have foreign_slave_rulers.
+// can_form_personal_unions and its government is not a republic (accessor FUN_1407ac230, offset 0x98).
 inline bool preview_can_form_unions(preview_catalog const& catalog, preview_country const& c) {
 	const auto group = catalog.personal_union_groups.find(catalog.religion_group_of(c.religion_key));
-	return group != catalog.personal_union_groups.end() && group->second && !c.gov_foreign_slave_rulers;
+	return group != catalog.personal_union_groups.end() && group->second && !c.gov_republic;
 }
 // Inheritance by personal union when a monarch dies without an heir (FUN_14031c890, the branch after the heir checks).
 // - The country must be able to form unions, not be a union junior and not be a union senior.
