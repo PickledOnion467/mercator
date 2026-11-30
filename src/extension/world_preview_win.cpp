@@ -3953,6 +3953,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 													std::to_string(data.catalog.province_profiles[data.catalog.institution_origin[k]].original_id);
 										preview_institutions_month(data.catalog);
 									}
+									{
+										const auto france_capital = uint16_t(player_nation.capital);
+										const float before_presence = data.catalog.province_institutions[france_capital][1];
+										const auto unhandled_inst = run("capital_scope = { add_institution_embracement = { which = renaissance value = 30 } }");
+										study_report << " | effect renaissance " << before_presence << "->" << data.catalog.province_institutions[france_capital][1] << " unhandled=" << unhandled_inst;
+									}
 									study_report << " | spawns" << spawns << " | 1484 (100% / >0%):";
 									for(size_t k = 0; k < data.catalog.institution_keys.size(); ++k)
 										if(data.catalog.institution_spawned[k]) study_report << " " << data.catalog.institution_keys[k] << "=" << count(k, 100.f) << "/" << count(k, 0.01f);

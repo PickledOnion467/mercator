@@ -1255,6 +1255,21 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			preview_change_province_religion(catalog, ctx.province, religion);
 			return;
 		}
+		// add_institution_embracement = { which value }: the province's presence of the institution, clamped to 0..100
+		// (FUN_140a28670, as the monthly growth adds it).
+		if(key == "add_institution_embracement" && node.block) {
+			std::string which;
+			double amount = 0;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+				if(doc.nodes[part].key == "which") { which = doc.nodes[part].value; std::erase(which, '"'); }
+				else if(doc.nodes[part].key == "value") amount = std::atof(doc.nodes[part].value.c_str());
+			}
+			const auto at = std::ranges::find(catalog.institution_keys, which);
+			if(at == catalog.institution_keys.end() || ctx.province >= catalog.province_institutions.size()) { ++ctx.unhandled; return; }
+			auto& presence = catalog.province_institutions[ctx.province][size_t(at - catalog.institution_keys.begin())];
+			presence = float(std::clamp(double(presence) + amount, 0.0, 100.0));
+			return;
+		}
 		++ctx.unhandled;
 		return;
 	}

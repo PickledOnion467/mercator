@@ -36,6 +36,23 @@ inline void preview_start_institutions(preview_catalog& catalog) {
 		for(auto const& key : c.institutions)
 			if(const auto at = std::ranges::find(catalog.institution_keys, key); at != catalog.institution_keys.end())
 				for(auto const& [name, value] : catalog.institutions[size_t(at - catalog.institution_keys.begin())].bonus) c.start_modifiers[name] += value;
+	// At the game's setup (FUN_14074c320), an institution has spawned when (the months from its historical_start_date to
+	// the start date) / 12, truncated towards zero, is 0 or more: from 11 months before that date on. Its origin is
+	// historical_start_province. (In 1444 none has: renaissance's date is 1450.1.1.)
+	const auto month_of = [](int days) {
+		static constexpr std::array<int, 12> before{0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
+		const int year = days / 365, of_year = days % 365;
+		int month = 0;
+		while(month < 11 && of_year >= before[size_t(month + 1)]) ++month;
+		return year * 12 + month;
+	};
+	for(size_t k = 0; k < count; ++k) {
+		auto const& def = catalog.institutions[k];
+		if(def.historical_start_days == INT_MAX || (month_of(catalog.start_days) - month_of(def.historical_start_days)) / 12 < 0) continue;
+		catalog.institution_spawned[k] = 1;
+		for(size_t p = 1; p < catalog.province_profiles.size(); ++p)
+			if(catalog.province_profiles[p].original_id == def.historical_start_province) { catalog.institution_origin[k] = uint16_t(p); break; }
+	}
 	for(size_t k = 0; k < count; ++k) {
 		auto const& def = catalog.institutions[k];
 		if(!def.history) continue;

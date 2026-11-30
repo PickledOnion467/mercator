@@ -1229,6 +1229,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						else if(!p.block && p.key == "on_start") def.on_start = p.value;
 						else if(p.block && p.key == "bonus") def.bonus = preview_modifiers_of(document, part);
 						else if(p.block && p.key == "effect") def.effect = part;
+						else if(!p.block && p.key == "historical_start_date") { if(const auto d = preview_history_date(p.value)) def.historical_start_days = preview_calendar_days(d); }
+						else if(!p.block && p.key == "historical_start_province") def.historical_start_province = std::atoi(p.value.c_str());
 						else if(p.block && p.key == "embracement_speed")
 							for(auto m = p.first_child; m; m = document.nodes[m].next_sibling) {
 								if(!document.nodes[m].block || document.nodes[m].key != "modifier") continue;

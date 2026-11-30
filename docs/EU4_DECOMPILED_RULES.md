@@ -651,7 +651,11 @@ Ported in `src/extension/eu4_preview_institutions.hpp`. A province's presence of
   - each institution not yet spawned tries the owned provinces in a random order;
   - the first whose can_start holds and that passes rand % 100 < start_chance (FUN_140852b30) gets it at 100;
   - the on_start event fires for the province's owner (queued for the player).
-  - Not ported: a spawn at historical_start_province on historical_start_date.
+  - historical_start_date only matters at the game's setup (FUN_14074c320): an institution has spawned when (the months
+    from that date to the start date) / 12, truncated towards zero, is 0 or more. Its origin is then
+    historical_start_province. Nothing happens on that date during play.
+- **`add_institution_embracement = { which value }`** (24 script uses) adds to a province's presence, clamped to
+  0..100.
 - **Growth** comes from the monthly province update (FUN_1409f35c0):
   - it applies to every spawned institution below 100 in an owned province where can_embrace holds;
   - presence grows by a twelfth of the yearly speed (FUN_140a28670 clamps to 0..100).
