@@ -358,6 +358,8 @@ struct preview_province_profile {
 	std::string culture_key; // the province's culture at the start (common/cultures key)
 	std::string goods_key; // the province's trade good (common/tradegoods key)
 	std::string religion_key; // the province's religion at the start
+	// Location keys (map/area.txt, region.txt, superregion.txt, continent.txt, climate.txt, terrain) for triggers.
+	std::string area_key, region_key, superregion_key, continent_key, climate_key, terrain_name;
 	// Event state: province flags (with the day set) and timed province modifiers (until 0 = permanent).
 	std::unordered_map<std::string, uint16_t> flags;
 	struct timed_modifier { std::string name; uint16_t until = 0; };
@@ -380,9 +382,19 @@ struct preview_catalog {
 	// events/*.txt, parsed: each country event's id, its document and node, whether it only fires when triggered,
 	// and its mean_time_to_happen in months (0 when it has none).
 	std::vector<std::shared_ptr<mercator::eu4::script::Document>> event_documents;
-	struct event_entry { std::string id; uint32_t document = 0, node = 0, trigger = 0; bool triggered_only = false; double mtth_months = 0; };
+	struct event_entry { std::string id; uint32_t document = 0, node = 0, trigger = 0; bool triggered_only = false; double mtth_months = 0; bool province = false; };
 	std::vector<event_entry> country_events;
-	std::vector<std::string> pending_events; // the player's events waiting for a choice (ids)
+	// The player's events waiting: id, FROM (the country of the event that fired it), the province of a province event,
+	// and the day it is due (country_event = { id days = N }).
+	struct pending_event {
+		std::string id;
+		unsigned from = 0;
+		uint16_t province = 0, day = 0;
+		pending_event(std::string i = {}, unsigned f = 0, uint16_t p = 0, uint16_t d = 0) : id(std::move(i)), from(f), province(p), day(d) {}
+	};
+	std::vector<pending_event> pending_events;
+	// Event targets (save_event_target_as / save_global_event_target_as): a country, or a province (country 0).
+	std::unordered_map<std::string, std::pair<unsigned, uint16_t>> event_targets;
 	// common/scripted_effects: name -> (document in event_documents, the effect's block).
 	std::unordered_map<std::string, std::pair<uint32_t, uint32_t>> scripted_effects;
 	std::unordered_map<std::string, std::pair<uint32_t, uint32_t>> scripted_triggers; // common/scripted_triggers, the same way
@@ -418,6 +430,9 @@ struct preview_catalog {
 	std::vector<std::string> institution_keys; // common/institutions in file order
 	std::unordered_map<std::string, uint16_t> global_flags; // set_global_flag, with the day set
 	std::unordered_map<std::string, unsigned> tag_index; // country tag -> index
+	std::unordered_map<std::string, std::string> culture_groups, religion_groups; // culture -> group, religion -> group
+	std::string culture_group_of(std::string const& culture) const { const auto f = culture_groups.find(culture); return f == culture_groups.end() ? std::string{} : f->second; }
+	std::string religion_group_of(std::string const& religion) const { const auto f = religion_groups.find(religion); return f == religion_groups.end() ? std::string{} : f->second; }
 	unsigned player = 0; // the player's country (ai = no), set when a country is played
 	uint16_t today = 0; // days since the start, for flags' ages (had_country_flag ...)
 	std::string current_age_key; // common/ages key of the age in effect

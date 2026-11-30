@@ -927,11 +927,13 @@ struct preview {
 			// The player's choice in the event window: the event's immediate block and the chosen option run now.
 			if(const auto player = frontend.playing_country(); player && target.argument && target.argument <= frontend.event_option_indices.size() &&
 					!data.catalog.pending_events.empty()) {
-				const auto id = data.catalog.pending_events.front();
-				data.catalog.pending_events.erase(data.catalog.pending_events.begin());
-				if(const auto* e = preview_find_event(data.catalog, id)) {
+				const auto due = std::ranges::find_if(data.catalog.pending_events, [&](auto const& p) { return p.day <= data.catalog.today; });
+				if(due == data.catalog.pending_events.end()) break;
+				const auto pending = *due;
+				data.catalog.pending_events.erase(due);
+				if(const auto* e = preview_find_event(data.catalog, pending.id)) {
 					preview_apply_event_option(data.catalog, unsigned(player), *e, frontend.event_option_indices[target.argument - 1],
-						uint16_t(state.current_date.value), frontend.event_year);
+						uint16_t(state.current_date.value), frontend.event_year, pending.from, pending.province);
 					preview_aggregate_economy(data.catalog);
 				}
 				frontend.invalidate();
@@ -1123,7 +1125,8 @@ struct preview {
 					frontend.event_year = year;
 					preview_roll_events(data.catalog, unsigned(player), year, event_dice);
 					preview_run_pulses(data.catalog, unsigned(player), ++event_months, year, event_dice);
-					std::erase_if(data.catalog.pending_events, [&](std::string const& id) { return !preview_find_event(data.catalog, id); });
+					preview_roll_province_events(data.catalog, unsigned(player), year, event_dice);
+					std::erase_if(data.catalog.pending_events, [&](auto const& p) { return !preview_find_event(data.catalog, p.id); });
 					if(!data.catalog.pending_events.empty()) frontend.invalidate();
 				}
 			}
@@ -3592,10 +3595,35 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								const auto holds = preview_eval_trigger(*data.catalog.event_documents[e.document], e.trigger, scope);
 								if(!holds) ++undecided; else if(*holds) ++yes_count; else ++no_count;
 							}
+							{
+								// Province events (mean time to happen) in France's provinces: how their triggers evaluate.
+								size_t p_true = 0, p_false = 0, p_undecided = 0, events_with_mtth = 0;
+								std::unordered_map<std::string, size_t> undecided_keys;
+								preview_undecided_keys = &undecided_keys;
+								for(auto const& e : data.catalog.country_events) {
+									if(!e.province || e.triggered_only || e.mtth_months <= 0 || !e.trigger) continue;
+									++events_with_mtth;
+									for(size_t p = 1; p < data.catalog.owners.size(); ++p) {
+										if(data.catalog.owners[p] != view.frontend.playing_country()) continue;
+										const auto holds = preview_eval_trigger(*data.catalog.event_documents[e.document], e.trigger,
+											{&data.catalog, unsigned(view.frontend.playing_country()), 1444, uint16_t(p)});
+										if(!holds) ++p_undecided; else if(*holds) ++p_true; else ++p_false;
+									}
+								}
+								study_report << "province_events mtth=" << events_with_mtth << " true=" << p_true << " false=" << p_false << " undecided=" << p_undecided << "\n";
+								preview_undecided_keys = nullptr;
+								std::vector<std::pair<size_t, std::string>> ranked;
+								for(auto const& [k, n] : undecided_keys) ranked.emplace_back(n, k);
+								std::ranges::sort(ranked, std::greater{});
+								study_report << "province_events_undecided";
+								for(size_t k = 0; k < ranked.size() && k < 40; ++k) study_report << " " << ranked[k].second << "=" << ranked[k].first;
+								study_report << "\n";
+							}
 							study_report << "events country=" << data.catalog.country_events.size() << " mtth_true=" << yes_count << " false=" << no_count << " undecided=" << undecided << " no_trigger=" << no_trigger << "\n";
 							{
 								// Ten years of monthly rolls for the player, taking each fired event's first option.
 								std::mt19937 event_dice(1444);
+								data.catalog.player = unsigned(view.frontend.playing_country());
 								size_t fired = 0, skipped = 0;
 								std::string first_ids;
 								const double treasury_before = data.catalog.countries[view.frontend.playing_country()].military.treasury, prestige_before = data.catalog.countries[view.frontend.playing_country()].prestige;
@@ -3603,13 +3631,16 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									const int year = 1444 + month / 12;
 									preview_roll_events(data.catalog, view.frontend.playing_country(), year, event_dice);
 									preview_run_pulses(data.catalog, view.frontend.playing_country(), unsigned(month + 1), year, event_dice);
+									preview_roll_province_events(data.catalog, view.frontend.playing_country(), year, event_dice);
+									data.catalog.today = uint16_t(view.state.current_date.value + month * 30);
 									for(size_t guard = 0; !data.catalog.pending_events.empty() && guard < 20; ++guard) {
-										const auto id = data.catalog.pending_events.front();
+										const auto pending = data.catalog.pending_events.front();
+										const auto id = pending.id;
 										data.catalog.pending_events.erase(data.catalog.pending_events.begin());
 										if(const auto* e = preview_find_event(data.catalog, id)) {
 											++fired;
-											if(first_ids.size() < 120) first_ids += id + " ";
-											skipped += preview_apply_event_option(data.catalog, view.frontend.playing_country(), *e, 0, uint16_t(view.state.current_date.value + month * 30), year);
+											if(first_ids.size() < 200) first_ids += id + (pending.province ? "@p" : "") + " ";
+											skipped += preview_apply_event_option(data.catalog, view.frontend.playing_country(), *e, 0, uint16_t(view.state.current_date.value + month * 30), year, pending.from, pending.province);
 										}
 									}
 								}

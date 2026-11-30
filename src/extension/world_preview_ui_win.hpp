@@ -2525,9 +2525,11 @@ class preview_world_interface {
 		event_option_rows.clear();
 		event_option_tooltips.clear();
 		event_option_indices.clear();
-		if(campaign_country && !catalog.pending_events.empty())
-			if(const auto* e = preview_find_event(catalog, catalog.pending_events.front())) {
-				auto shown = preview_present_event(catalog, *e, campaign_country, event_year);
+		// The first pending event that is due (country_event = { days = N } waits).
+		const auto due = std::ranges::find_if(catalog.pending_events, [&](auto const& p) { return p.day <= catalog.today; });
+		if(campaign_country && due != catalog.pending_events.end())
+			if(const auto* e = preview_find_event(catalog, due->id)) {
+				auto shown = preview_present_event(catalog, *e, campaign_country, event_year, true, due->from, due->province);
 				event_window_texts = {std::move(shown.title), std::move(shown.desc), simple_fs::utf8_to_native(shown.picture)};
 				event_option_rows = std::move(shown.option_names);
 				event_option_tooltips = std::move(shown.option_tooltips);

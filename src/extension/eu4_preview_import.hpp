@@ -664,6 +664,15 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					profile.continent = intern_province_label(wide(geography.continents[geography.continent[id]]));
 				profile.culture = intern_province_label(term(source.culture));
 				profile.culture_key = source.culture;
+				profile.area_key = area;
+				profile.region_key = region;
+				profile.terrain_name = terrain;
+				if(id < geography.superregion.size() && geography.superregion[id] && geography.superregion[id] < geography.superregions.size())
+					profile.superregion_key = geography.superregions[geography.superregion[id]];
+				if(id < geography.continent.size() && geography.continent[id] && geography.continent[id] < geography.continents.size())
+					profile.continent_key = geography.continents[geography.continent[id]];
+				if(climate[id] >= 1 && climate[id] <= climate_groups.size()) profile.climate_key = std::string(climate_groups[climate[id] - 1]);
+				else profile.climate_key = "temperate";
 				profile.goods_key = source.trade_goods;
 				profile.religion_key = source.religion;
 				if(const auto cost = terrain_development_cost.find(terrain); cost != terrain_development_cost.end()) profile.local_development_cost += cost->second;
@@ -1052,8 +1061,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			const auto index = uint32_t(catalog.event_documents.size());
 			for(auto top = document->nodes[0].first_child; top; top = document->nodes[top].next_sibling) {
 				auto const& node = document->nodes[top];
-				if(!node.block || node.key != "country_event") continue;
+				if(!node.block || (node.key != "country_event" && node.key != "province_event")) continue;
 				preview_catalog::event_entry event{{}, index, top};
+				event.province = node.key == "province_event";
 				for(auto field = node.first_child; field; field = document->nodes[field].next_sibling) {
 					auto const& f = document->nodes[field];
 					if(!f.block && f.key == "id") event.id = f.value;
@@ -1631,6 +1641,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		std::unordered_map<std::string, unsigned> by_tag;
 		for(unsigned i = 1; i < catalog.countries.size(); ++i) by_tag.emplace(catalog.countries[i].tag, i);
 		catalog.tag_index = by_tag;
+		catalog.culture_groups = culture_groups;
+		for(auto const& [faith, info] : religions) catalog.religion_groups.emplace(faith, info.group);
 		for(auto const& relation : subject_relations) {
 			const auto overlord = by_tag.find(relation.overlord), subject = by_tag.find(relation.subject);
 			if(overlord == by_tag.end() || subject == by_tag.end()) continue;

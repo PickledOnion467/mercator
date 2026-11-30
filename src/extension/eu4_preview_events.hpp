@@ -73,7 +73,13 @@ inline std::optional<unsigned> preview_scope_country(preview_trigger_scope const
 	if(word == "ROOT") return scope.root ? scope.root : scope.country;
 	if(word == "FROM") return scope.from ? std::optional<unsigned>(scope.from) : std::nullopt;
 	if(word == "THIS") return scope.province ? (scope.province < catalog.owners.size() ? catalog.owners[scope.province] : 0u) : scope.country;
-	if(word == "PREV" || word.starts_with("event_target:")) return std::nullopt;
+	if(word.starts_with("event_target:")) {
+		const auto found = catalog.event_targets.find(std::string(word.substr(13)));
+		if(found == catalog.event_targets.end()) return std::nullopt;
+		if(found->second.second) return found->second.second < catalog.owners.size() ? catalog.owners[found->second.second] : 0u;
+		return found->second.first;
+	}
+	if(word == "PREV") return std::nullopt;
 	const auto found = catalog.tag_index.find(std::string(word));
 	return found == catalog.tag_index.end() ? 0u : found->second;
 }
@@ -121,6 +127,19 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			if(!inner.root) inner.root = scope.country;
 			inner.country = who;
 			inner.province = 0;
+			return preview_eval_trigger(doc, index, inner);
+		}
+		// An event target saved earlier in the chain: a country or a province scope.
+		if(node.key.starts_with("event_target:")) {
+			const auto found = catalog.event_targets.find(node.key.substr(13));
+			if(found == catalog.event_targets.end()) return std::nullopt;
+			auto inner = scope;
+			if(!inner.root) inner.root = scope.country;
+			if(found->second.second) {
+				inner.province = found->second.second;
+				if(inner.province < catalog.owners.size() && catalog.owners[inner.province]) inner.country = catalog.owners[inner.province];
+			} else { inner.country = found->second.first; inner.province = 0; }
+			if(!inner.country || inner.country >= catalog.countries.size()) return false;
 			return preview_eval_trigger(doc, index, inner);
 		}
 		// Scope changes to ROOT, FROM or a tag, and to the overlord or the emperor.
@@ -257,9 +276,30 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "has_province_modifier")
 			return std::ranges::any_of(profile.event_modifiers, [&](auto const& m) { return m.name == value; }) ||
 				std::ranges::any_of(profile.modifiers, [&](auto const& m) { return m == value; });
-		// The capital's location from the start date (other provinces' locations are not kept by name).
-		if(scope.province == c.capital && (node.key == "area" || node.key == "region" || node.key == "superregion" || node.key == "continent"))
-			if(const auto found = c.start_capital.find(node.key); found != c.start_capital.end() && !found->second.empty()) return found->second == value;
+		// Location: area, region, superregion, continent, climate (temperate when none), terrain.
+		if(node.key == "area") return profile.area_key == value;
+		if(node.key == "region") return profile.region_key == value;
+		if(node.key == "superregion") return profile.superregion_key == value;
+		if(node.key == "continent") return profile.continent_key == value;
+		if(node.key == "has_climate") return profile.climate_key == value;
+		if(node.key == "has_terrain") return profile.terrain_name == value;
+		if(node.key == "culture_group") return profile.culture_key.empty() ? std::nullopt : std::optional<bool>(catalog.culture_group_of(profile.culture_key) == value);
+		if(node.key == "religion_group") return profile.religion_key.empty() ? std::nullopt : std::optional<bool>(catalog.religion_group_of(profile.religion_key) == value);
+		if(node.key == "local_autonomy" && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) return profile.local_autonomy >= number();
+		if(node.key == "has_construction") return std::ranges::any_of(catalog.constructions, [&](auto const& k) {
+			return k.province == scope.province && (value == "yes" || catalog.building_defs[k.building].key == value); });
+		// Owned provinces in 1444 are cities: no colony, no natives, no trade company, no missionary at work.
+		if(owner) {
+			if(node.key == "is_colony" && (yes || no)) return no;
+			if(node.key == "native_size" || node.key == "colonysize") return false;
+			if(node.key == "is_owned_by_trade_company" && (yes || no)) return no;
+			if(node.key == "has_missionary" && (yes || no)) return no;
+		}
+		// Scope-independent conditions.
+		if(node.key == "has_dlc") return std::ranges::find(catalog.active_dlcs, value) != catalog.active_dlcs.end();
+		if(node.key == "is_year") return scope.year >= int(number());
+		if(node.key == "has_global_flag") return catalog.global_flags.contains(value);
+		if(node.key == "current_age") return !catalog.current_age_key.empty() ? std::optional<bool>(catalog.current_age_key == value) : std::nullopt;
 		return std::nullopt;
 	}
 	if(node.key == "tag") {
@@ -385,11 +425,22 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	}
 	return std::nullopt;
 }
+// Debugging aid: when set, leaf conditions that stay undecided are counted by key (studies only).
+inline std::unordered_map<std::string, size_t>* preview_undecided_keys = nullptr;
 inline std::optional<bool> preview_eval_trigger(mercator::eu4::script::Document const& doc, uint32_t block, preview_trigger_scope const& scope, bool any) {
 	bool undecided = false;
 	for(auto child = doc.nodes[block].first_child; child; child = doc.nodes[child].next_sibling) {
 		const auto holds = preview_eval_trigger_node(doc, child, scope);
-		if(!holds) { undecided = true; continue; }
+		if(!holds) {
+			if(preview_undecided_keys) {
+				bool leaf = !doc.nodes[child].block;
+				if(!leaf) { leaf = true; for(auto g = doc.nodes[child].first_child; g; g = doc.nodes[g].next_sibling) if(doc.nodes[g].block) leaf = false; }
+				if(leaf || (doc.nodes[child].key != "AND" && doc.nodes[child].key != "OR" && doc.nodes[child].key != "NOT"))
+					++(*preview_undecided_keys)[doc.nodes[child].key + (scope.province ? "@p" : "")];
+			}
+			undecided = true;
+			continue;
+		}
 		if(any && *holds) return true;
 		if(!any && !*holds) return false;
 	}
@@ -406,12 +457,13 @@ struct preview_effect_context {
 	unsigned country = 0;
 	uint16_t today = 0;
 	int year = 1444;
-	std::vector<std::string>* queued_events = nullptr;
+	std::vector<preview_catalog::pending_event>* queued_events = nullptr;
 	size_t unhandled = 0;
 	uint16_t province = 0; // a province scope (capital_scope, random_owned_province ...), 0 for the country
 	std::mt19937* random = nullptr; // random_owned_province's pick
 	unsigned depth = 0; // scripted effects calling scripted effects
 	unsigned root = 0; // ROOT (0: the event's country)
+	unsigned from = 0; // FROM (the country of the event that fired this one)
 };
 // Adds (sign 1) or takes away (sign -1) a province's local modifiers in its economy terms: local tax, production
 // efficiency, goods, trade_goods_size, force limits and local_manpower_modifier (manpower scales with 1 + the total).
@@ -731,9 +783,53 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		if(!preview_add_country_modifier(catalog, ctx.country, name, ctx.today, days)) ++ctx.unhandled;
 		return;
 	}
-	if(key == "country_event" && node.block) {
-		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
-			if(doc.nodes[part].key == "id" && ctx.queued_events) ctx.queued_events->push_back(doc.nodes[part].value);
+	// country_event / province_event = { id days }: queued for the scope's country (only the player's events are run;
+	// other countries' are chosen by the AI, not simulated). FROM in the new event is this event's country.
+	if((key == "country_event" || key == "province_event") && node.block) {
+		std::string id;
+		int days = 0;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			if(doc.nodes[part].key == "id") id = doc.nodes[part].value;
+			else if(doc.nodes[part].key == "days") days = std::atoi(doc.nodes[part].value.c_str());
+		}
+		const unsigned target = key == "province_event" ? (ctx.province < catalog.owners.size() ? catalog.owners[ctx.province] : 0u) : ctx.country;
+		if(ctx.queued_events && target && target == catalog.player)
+			ctx.queued_events->push_back({id, ctx.root ? ctx.root : ctx.country, key == "province_event" ? ctx.province : uint16_t(0),
+				uint16_t(std::min(65535, int(ctx.today) + std::max(0, days)))});
+		return;
+	}
+	// Event targets: the current scope under a name, for event_target:name later in the chain.
+	if(key == "save_event_target_as" || key == "save_global_event_target_as") {
+		catalog.event_targets[value] = {ctx.province ? 0u : ctx.country, ctx.province};
+		return;
+	}
+	if(node.block && key.starts_with("event_target:")) {
+		const auto found = catalog.event_targets.find(key.substr(13));
+		if(found == catalog.event_targets.end()) { ++ctx.unhandled; return; }
+		const auto outer_country = ctx.country, outer_root = ctx.root;
+		const auto outer_province = ctx.province;
+		if(!ctx.root) ctx.root = ctx.country;
+		if(found->second.second) {
+			ctx.province = found->second.second;
+			ctx.country = ctx.province < catalog.owners.size() && catalog.owners[ctx.province] ? catalog.owners[ctx.province] : ctx.country;
+		} else { ctx.country = found->second.first; ctx.province = 0; }
+		preview_run_effects(doc, index, ctx);
+		ctx.country = outer_country;
+		ctx.root = outer_root;
+		ctx.province = outer_province;
+		return;
+	}
+	if(node.block && key == "FROM") {
+		if(!ctx.from) { ++ctx.unhandled; return; }
+		const auto outer_country = ctx.country, outer_root = ctx.root;
+		const auto outer_province = ctx.province;
+		if(!ctx.root) ctx.root = ctx.country;
+		ctx.country = ctx.from;
+		ctx.province = 0;
+		preview_run_effects(doc, index, ctx);
+		ctx.country = outer_country;
+		ctx.root = outer_root;
+		ctx.province = outer_province;
 		return;
 	}
 	++ctx.unhandled;
@@ -754,13 +850,16 @@ inline uint32_t preview_event_option(preview_catalog const& catalog, preview_cat
 		if(doc.nodes[field].block && doc.nodes[field].key == "option" && k-- == 0) return field;
 	return 0;
 }
-// Runs the event's immediate block and its k-th option for a country; chained country_event ids go to the pending
-// queue. Returns the number of effects that were skipped as not handled.
-inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned country, preview_catalog::event_entry const& e, size_t k, uint16_t today, int year) {
+// Runs the event's immediate block and its k-th option for a country (and, for a province event, in its province);
+// chained events go to the pending queue. Returns the number of effects that were skipped as not handled.
+inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned country, preview_catalog::event_entry const& e, size_t k, uint16_t today, int year,
+		unsigned from = 0, uint16_t province = 0) {
 	auto const& doc = *catalog.event_documents[e.document];
 	std::mt19937 random(uint32_t(today) * 7919u + country);
 	preview_effect_context ctx{&catalog, country, today, year, &catalog.pending_events};
 	ctx.random = &random;
+	ctx.from = from;
+	ctx.province = province;
 	for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling)
 		if(doc.nodes[field].block && doc.nodes[field].key == "immediate") preview_run_effects(doc, field, ctx);
 	if(const auto option = preview_event_option(catalog, e, k)) preview_run_effects(doc, option, ctx);
@@ -796,12 +895,39 @@ inline void preview_roll_events(preview_catalog& catalog, unsigned country, int 
 		if(e.triggered_only || e.mtth_months <= 0 || !e.trigger) continue;
 		if(std::ranges::find(catalog.fired_once, e.id) != catalog.fired_once.end()) continue;
 		auto const& doc = *catalog.event_documents[e.document];
+		if(e.province) continue; // province events roll per province (preview_roll_province_events)
 		if(preview_eval_trigger(doc, e.trigger, {&catalog, country, year}) != true) continue;
 		const double months = std::max(1.0, preview_event_mtth(catalog, e, country, year));
 		if(roll(random) >= 1.0 / months) continue;
-		catalog.pending_events.push_back(e.id);
+		catalog.pending_events.push_back({e.id, 0, 0, catalog.today});
 		for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling)
 			if(!doc.nodes[field].block && doc.nodes[field].key == "fire_only_once" && doc.nodes[field].value == "yes") catalog.fired_once.push_back(e.id);
+	}
+}
+// Monthly: each random province event whose trigger holds in one of the country's provinces fires there with chance
+// 1 / its months (mean_time_to_happen modifiers are tested in the province).
+template<class Random>
+inline void preview_roll_province_events(preview_catalog& catalog, unsigned country, int year, Random& random) {
+	std::uniform_real_distribution<double> roll(0.0, 1.0);
+	for(auto const& e : catalog.country_events) {
+		if(!e.province || e.triggered_only || e.mtth_months <= 0 || !e.trigger) continue;
+		auto const& doc = *catalog.event_documents[e.document];
+		for(size_t p = 1; p < catalog.owners.size(); ++p) {
+			if(catalog.owners[p] != country) continue;
+			if(preview_eval_trigger(doc, e.trigger, {&catalog, country, year, uint16_t(p)}) != true) continue;
+			double months = e.mtth_months;
+			for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling) {
+				if(!doc.nodes[field].block || doc.nodes[field].key != "mean_time_to_happen") continue;
+				for(auto part = doc.nodes[field].first_child; part; part = doc.nodes[part].next_sibling) {
+					if(!doc.nodes[part].block || doc.nodes[part].key != "modifier") continue;
+					double factor = 1;
+					for(auto f = doc.nodes[part].first_child; f; f = doc.nodes[f].next_sibling)
+						if(doc.nodes[f].key == "factor") factor = std::atof(doc.nodes[f].value.c_str());
+					if(preview_eval_trigger(doc, part, {&catalog, country, year, uint16_t(p)}) == true) months *= factor;
+				}
+			}
+			if(roll(random) < 1.0 / std::max(1.0, months)) catalog.pending_events.push_back({e.id, 0, uint16_t(p), catalog.today});
+		}
 	}
 }
 // The on_actions pulses for a country in month `month` (counted from the start): a pulse of N months runs when month
@@ -817,7 +943,7 @@ inline void preview_run_pulses(preview_catalog& catalog, unsigned country, unsig
 	};
 	for(auto const& pulse : catalog.pulses) {
 		if(!month || month % pulse.months) continue;
-		for(auto const& id : pulse.events) if(valid(id)) catalog.pending_events.push_back(id);
+		for(auto const& id : pulse.events) if(valid(id)) catalog.pending_events.push_back({id, 0, 0, catalog.today});
 		std::vector<std::pair<double, std::string>> choices;
 		double total = 0;
 		for(auto const& [weight, id] : pulse.random_events)
@@ -825,7 +951,7 @@ inline void preview_run_pulses(preview_catalog& catalog, unsigned country, unsig
 		if(total <= 0) continue;
 		double pick = std::uniform_real_distribution<double>(0.0, total)(random);
 		for(auto const& [weight, id] : choices) {
-			if((pick -= weight) <= 0) { catalog.pending_events.push_back(id); break; }
+			if((pick -= weight) <= 0) { catalog.pending_events.push_back({id, 0, 0, catalog.today}); break; }
 		}
 	}
 }
@@ -999,8 +1125,10 @@ struct preview_event_presentation {
 	std::vector<std::wstring> option_tooltips; // the effects of each shown option
 };
 // Options whose trigger cannot be decided (a ruler personality, for example) are hidden unless no other option is left.
-inline preview_event_presentation preview_present_event(preview_catalog const& catalog, preview_catalog::event_entry const& e, unsigned country, int year, bool decided_only = true) {
+inline preview_event_presentation preview_present_event(preview_catalog const& catalog, preview_catalog::event_entry const& e, unsigned country, int year, bool decided_only = true,
+		unsigned from = 0, uint16_t province = 0) {
 	auto const& doc = *catalog.event_documents[e.document];
+	const preview_trigger_scope scope{&catalog, country, year, province, 0, from};
 	preview_event_presentation shown;
 	std::string title, plain_desc, chosen_desc;
 	size_t option_index = 0;
@@ -1016,14 +1144,14 @@ inline preview_event_presentation preview_present_event(preview_catalog const& c
 				if(!doc.nodes[part].block && doc.nodes[part].key == "desc") key = doc.nodes[part].value;
 				if(doc.nodes[part].block && doc.nodes[part].key == "trigger") trigger = part;
 			}
-			if(!key.empty() && (!trigger || preview_eval_trigger(doc, trigger, {&catalog, country, year}) != false)) chosen_desc = key;
+			if(!key.empty() && (!trigger || preview_eval_trigger(doc, trigger, scope) != false)) chosen_desc = key;
 		} else if(f.block && f.key == "option") {
 			std::string name;
 			bool visible = true, decided = true;
 			for(auto part = f.first_child; part; part = doc.nodes[part].next_sibling) {
 				if(!doc.nodes[part].block && doc.nodes[part].key == "name") name = doc.nodes[part].value;
 				if(doc.nodes[part].block && doc.nodes[part].key == "trigger") {
-					const auto holds = preview_eval_trigger(doc, part, {&catalog, country, year});
+					const auto holds = preview_eval_trigger(doc, part, scope);
 					visible = holds != false;
 					decided = holds.has_value();
 				}
@@ -1033,13 +1161,13 @@ inline preview_event_presentation preview_present_event(preview_catalog const& c
 				shown.options.push_back(option_index);
 				shown.option_names.push_back(preview_event_text(catalog, name, country));
 				std::wstring tooltip;
-				preview_describe_effects(catalog, doc, field, country, year, 0, tooltip);
+				preview_describe_effects(catalog, doc, field, country, year, province, tooltip);
 				shown.option_tooltips.push_back(std::move(tooltip));
 			}
 			++option_index;
 		}
 	}
-	if(decided_only && shown.options.empty()) return preview_present_event(catalog, e, country, year, false);
+	if(decided_only && shown.options.empty()) return preview_present_event(catalog, e, country, year, false, from, province);
 	shown.title = preview_event_text(catalog, title, country);
 	shown.desc = preview_event_text(catalog, chosen_desc.empty() ? plain_desc : chosen_desc, country);
 	return shown;
