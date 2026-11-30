@@ -39,7 +39,7 @@ inline double preview_development_cost(preview_catalog const& catalog, uint16_t 
 		scale -= std::min(0.5, raw / 100.0 * 0.05);
 	}
 	scale = std::clamp(scale, 0.1, 100.0);
-	return std::floor(50.0 * (1.0 + preview_country_modifier(c, "development_cost_modifier")) * scale);
+	return std::floor(50.0 * (1.0 + preview_country_modifier(c, "development_cost_modifier") + profile.local_development_cost_modifier) * scale);
 }
 // Buys one point of base tax (part 0, administrative power), production (1, diplomatic) or manpower (2, military).
 inline bool preview_buy_development(preview_catalog& catalog, uint16_t p, unsigned country, size_t part) {

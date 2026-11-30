@@ -32,7 +32,8 @@ inline double preview_core_cost(preview_catalog const& catalog, uint16_t p, unsi
 	double cost = 10.0 * std::min(30.0, double(d[0] + d[1] + d[2]));
 	cost *= 1.0 - std::min(0.9, preview_country_modifier(c, "administrative_efficiency"));
 	if(preview_province_overseas(catalog, p, country)) cost *= 0.5;
-	cost *= std::max(0.0, 1.0 + preview_country_modifier(c, "core_creation") - (preview_has_claim(catalog, p, country) ? 0.1 : 0.0));
+	cost *= std::max(0.0, 1.0 + preview_country_modifier(c, "core_creation") + catalog.province_profiles[p].local_core_creation -
+		(preview_has_claim(catalog, p, country) ? 0.1 : 0.0));
 	return std::max(1.0, std::floor(cost));
 }
 // Months to core: MONTHS_TO_CORE (36) x 0.5 for a province of the primary culture, else x 0.75 for an accepted

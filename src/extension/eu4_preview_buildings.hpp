@@ -37,21 +37,23 @@ inline bool preview_can_build(preview_catalog const& catalog, uint16_t p, unsign
 	const bool upgrade = !def.make_obsolete.empty() && built(def.make_obsolete);
 	return upgrade || double(profile.buildings.size()) < double(profile.building_slots);
 }
-// Ducats to build: the building's cost x (1 + build_cost); months: its time x (1 + build_time). The province's own
-// local_build_cost / local_build_time are not modelled. (Modifier indexes 6 to 9; the build command is not traced.)
-inline double preview_building_cost(preview_catalog const& catalog, unsigned country, size_t b) {
-	return std::floor(catalog.building_defs[b].cost * std::max(0.0, 1.0 + preview_country_modifier(catalog.countries[country], "build_cost")));
+// Ducats to build: the building's cost x (1 + build_cost + the province's local_build_cost); months: its time x
+// (1 + build_time + local_build_time). (Modifier indexes 6 to 9; the build command is not traced.)
+inline double preview_building_cost(preview_catalog const& catalog, unsigned country, size_t b, uint16_t p = 0) {
+	const double local = p && p < catalog.province_profiles.size() ? catalog.province_profiles[p].local_build_cost : 0.0;
+	return std::floor(catalog.building_defs[b].cost * std::max(0.0, 1.0 + preview_country_modifier(catalog.countries[country], "build_cost") + local));
 }
-inline unsigned preview_building_months(preview_catalog const& catalog, unsigned country, size_t b) {
-	return unsigned(std::max(1.0, std::round(catalog.building_defs[b].months * (1.0 + preview_country_modifier(catalog.countries[country], "build_time")))));
+inline unsigned preview_building_months(preview_catalog const& catalog, unsigned country, size_t b, uint16_t p = 0) {
+	const double local = p && p < catalog.province_profiles.size() ? catalog.province_profiles[p].local_build_time : 0.0;
+	return unsigned(std::max(1.0, std::round(catalog.building_defs[b].months * (1.0 + preview_country_modifier(catalog.countries[country], "build_time") + local))));
 }
 inline bool preview_start_building(preview_catalog& catalog, uint16_t p, unsigned country, size_t b) {
 	if(!preview_can_build(catalog, p, country, b)) return false;
 	auto& c = catalog.countries[country];
-	const double cost = preview_building_cost(catalog, country, b);
+	const double cost = preview_building_cost(catalog, country, b, p);
 	if(c.military.treasury < cost) return false;
 	c.military.treasury -= cost;
-	catalog.constructions.push_back({p, uint16_t(b), uint16_t(preview_building_months(catalog, country, b)), country});
+	catalog.constructions.push_back({p, uint16_t(b), uint16_t(preview_building_months(catalog, country, b, p)), country});
 	return true;
 }
 // Adds or takes away a building's province modifiers in the per-province economy terms.

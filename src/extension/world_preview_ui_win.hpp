@@ -1512,8 +1512,8 @@ class preview_world_interface {
 				if(row >= build_rows.size()) return {};
 				auto const& def = catalog.building_defs[build_rows[row]];
 				if(field == "row_label") return def.name;
-				if(field == "row_value") return std::to_wstring(int(preview_building_cost(catalog, campaign_country, build_rows[row]))) + L" ducats, " +
-					std::to_wstring(preview_building_months(catalog, campaign_country, build_rows[row])) + L" months";
+				if(field == "row_value") return std::to_wstring(int(preview_building_cost(catalog, campaign_country, build_rows[row], build_province))) + L" ducats, " +
+					std::to_wstring(preview_building_months(catalog, campaign_country, build_rows[row], build_province)) + L" months";
 				if(field == "row_tooltip") return def.name + L"\n" + def.effect;
 				return {};
 			}
@@ -2509,6 +2509,7 @@ class preview_world_interface {
 			}
 		}
 		build_rows.clear();
+		build_province = province;
 		if(build_open && campaign_country && province)
 			for(size_t b = 0; b < catalog.building_defs.size(); ++b)
 				if(preview_can_build(catalog, province, campaign_country, b)) build_rows.push_back(uint16_t(b));
@@ -3119,6 +3120,7 @@ public:
 	// The build list (buildings the player may start in the selected province); open after clicking a free slot.
 	bool build_open = false;
 	std::vector<uint16_t> build_rows; // catalog.building_defs indices
+	uint16_t build_province = 0; // the province the build list is for
 	std::vector<uint16_t> idea_select_rows; // catalog.idea_groups indices the player may choose
 	std::array<std::vector<uint16_t>, 3> idea_select_by_category;
 	std::vector<uint16_t> const& idea_select_category(std::string_view list) const {

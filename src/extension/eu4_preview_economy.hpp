@@ -188,6 +188,14 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 		const auto [base_tax, base_production, base_manpower] = profile.development;
 		const double development = double(base_tax + base_production + base_manpower);
 		catalog.province_local_tax[p] = preview_province_local(rules, profile, "local_tax_modifier");
+		{
+			auto& own = catalog.province_profiles[p];
+			own.local_development_cost += preview_province_local(rules, profile, "local_development_cost");
+			own.local_build_cost = preview_province_local(rules, profile, "local_build_cost");
+			own.local_build_time = preview_province_local(rules, profile, "local_build_time");
+			own.local_development_cost_modifier = preview_province_local(rules, profile, "local_development_cost_modifier");
+			own.local_core_creation = preview_province_local(rules, profile, "local_core_creation");
+		}
 		const unsigned holder = p < catalog.owners.size() ? catalog.owners[p] : 0u;
 		const bool capital = holder && holder < catalog.countries.size() && catalog.countries[holder].capital == p; // CAPITAL_MAX_AUTONOMY 0
 		const double kept = 1.0 - (capital ? 0.0 : profile.local_autonomy) / 100.0; // static local_autonomy_multiplicative: tax, production, manpower, sailors x (1 - autonomy)

@@ -344,7 +344,10 @@ struct preview_province_profile {
 	int building_slots = 0, next_slot_development = 0;
 	double goods_base_price = 0;
 	double goods_land_forcelimit = 0, goods_naval_forcelimit = 0; // the trade good's province block
-	double local_development_cost = 0; // terrain + climate local_development_cost (development cost, eu4_preview_development.hpp)
+	double local_development_cost = 0; // terrain + climate + buildings / province modifiers local_development_cost
+	// The province's own cost modifiers from its buildings and province modifiers (local_build_cost, local_build_time,
+	// local_development_cost_modifier, local_core_creation).
+	double local_build_cost = 0, local_build_time = 0, local_development_cost_modifier = 0, local_core_creation = 0;
 	std::string culture_key; // the province's culture at the start (common/cultures key)
 	std::string goods_key; // the province's trade good (common/tradegoods key)
 	double garrison = 0; // fort level x GARRISON_SIZE, before garrison modifiers
