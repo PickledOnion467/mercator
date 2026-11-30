@@ -3996,6 +3996,19 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									data.catalog.pending_events = saved_pending;
 									data.catalog.today = study_today;
 								}
+								{
+									// add_government_reform (eu4_preview_events.hpp): France's feudalism_reform level gets autocracy_reform, then back.
+									std::string before;
+									for(auto const& k : player_nation.reform_keys) before += k + ",";
+									const double absolutism_before = preview_country_modifier(player_nation, "max_absolutism");
+									const auto unhandled_reform = run("add_government_reform = autocracy_reform");
+									std::string after;
+									for(auto const& k : player_nation.reform_keys) after += k + ",";
+									study_report << "reforms " << before << " -> " << after << " max_absolutism=" << absolutism_before << "->" <<
+										preview_country_modifier(player_nation, "max_absolutism") << " heir=" << player_nation.gov_heir << " unhandled=" << unhandled_reform;
+									run("add_government_reform = feudalism_reform");
+									study_report << " back max_absolutism=" << preview_country_modifier(player_nation, "max_absolutism") << "\n";
+								}
 								const auto ruler_before = simple_fs::native_to_utf8(player_nation.ruler);
 								const auto heir_before = simple_fs::native_to_utf8(player_nation.heir);
 								const double stability_before = player_nation.stability;
@@ -4319,6 +4332,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				std::array<double, 3> part_ms{};
 				const uint16_t start_day = c.today;
 				std::unordered_map<std::string, unsigned> fired;
+				std::unordered_map<std::string, size_t> undecided;
+				preview_undecided_keys = &undecided;
 				for(int month = 1; month <= 12; ++month) {
 					const auto t1 = std::chrono::steady_clock::now();
 					c.today = uint16_t(start_day + month * 30);
@@ -4346,6 +4361,14 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				study_report << "ai_events year: run=" << c.ai_events_run << " unhandled_effects=" << c.ai_events_unhandled << " left=" << c.ai_events.size() <<
 					" roll_ms_per_month=" << roll_ms / 12 << " (country " << part_ms[0] / 12 << " pulses " << part_ms[1] / 12 << " province " << part_ms[2] / 12 << ")" << " total_ms=" << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count() << " top:";
 				for(size_t k = 0; k < top.size() && k < 10; ++k) study_report << " " << top[k].second << "=" << top[k].first;
+				preview_undecided_keys = nullptr;
+				{
+					std::vector<std::pair<size_t, std::string>> keys;
+					for(auto const& [k, n] : undecided) keys.emplace_back(n, k);
+					std::ranges::sort(keys, std::greater{});
+					study_report << " | undecided:";
+					for(size_t k = 0; k < keys.size() && k < 40; ++k) study_report << " " << keys[k].second << "=" << keys[k].first;
+				}
 				study_report << "\n";
 				data.catalog = std::move(backup);
 			}

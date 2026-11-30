@@ -893,6 +893,43 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			}
 			return text;
 		};
+		// Government reforms for changes during play.
+		for(auto const& [key, reform] : government_reforms) {
+			auto& d = catalog.reform_data_by_key[key];
+			d.modifiers.assign(reform.modifiers.begin(), reform.modifiers.end());
+			d.flags = reform.flags;
+			d.duration = reform.duration;
+			d.attributes = reform.attributes;
+			for(auto const& conditional : reform.dlc_attributes) {
+				const auto active = [&](std::string const& dlc) { return std::ranges::find(installed_dlcs, dlc) != installed_dlcs.end(); };
+				if(std::ranges::all_of(conditional.required, active) && std::ranges::none_of(conditional.forbidden, active)) d.attributes.push_back(conditional.attribute);
+			}
+			d.name = term(key);
+			d.effect = effect_text(reform.modifiers);
+			if(!reform.icon.empty()) d.icon = simple_fs::utf8_to_native("government_reform_" + reform.icon);
+		}
+		catalog.basic_reform_of = basic_reforms;
+		for(auto const& entry : files.list("common/governments", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling) {
+					if(!document.nodes[part].block || document.nodes[part].key != "reform_levels") continue;
+					auto& levels = catalog.reform_levels[document.nodes[top].key];
+					for(auto level = document.nodes[part].first_child; level; level = document.nodes[level].next_sibling) {
+						if(!document.nodes[level].block) continue;
+						std::vector<std::string> reforms;
+						for(auto r = document.nodes[level].first_child; r; r = document.nodes[r].next_sibling)
+							if(document.nodes[r].block && document.nodes[r].key == "reforms")
+								for(auto k = document.nodes[r].first_child; k; k = document.nodes[k].next_sibling)
+									reforms.push_back(document.nodes[k].key.empty() ? document.nodes[k].value : document.nodes[k].key);
+						levels.push_back(std::move(reforms));
+					}
+				}
+			}
+		}
+
 		catalog.country_base_values = province_rules.country_base_values;
 		for(auto const& [name, effects] : province_rules.event_modifiers) {
 			catalog.named_modifiers.insert_or_assign(name, effects.modifiers);
@@ -1848,6 +1885,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			catalog.religion_groups.emplace(faith, info.group);
 			if(info.personal_unions) catalog.personal_union_groups[info.group] = true;
 			catalog.religion_names.insert_or_assign(faith, term(faith));
+			catalog.religion_enabled.insert_or_assign(faith, !info.dated);
 			catalog.religion_names.insert_or_assign(info.group, term(info.group));
 			auto& modifiers = catalog.religion_country_modifiers[faith];
 			for(auto const& [key, value] : info.country) modifiers.emplace_back(key, value);

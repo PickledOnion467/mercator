@@ -288,6 +288,13 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			const unsigned target = reverse ? scope.country : *other;
 			return std::ranges::any_of(holder.opinions, [&](auto const& o) { return o.target == target && o.modifier == modifier; });
 		}
+		if(node.key == "any_rival_country") return false; // rivals are the player's or the AI's choice, none here
+		// is_or_was_tag = { tag = X ... }: any of the tags (tag changes are not simulated, so the current tag).
+		if(node.key == "is_or_was_tag") {
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+				if(doc.nodes[part].value == c.tag) return true;
+			return false;
+		}
 		// custom_trigger_tooltip = { tooltip = X <conditions> }: the conditions.
 		if(node.key == "custom_trigger_tooltip") return preview_eval_trigger(doc, index, scope);
 		if(node.key == "capital_scope" && !scope.province && c.capital) {
@@ -299,6 +306,24 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	}
 	if(node.key == "factor") return true; // a mean_time_to_happen modifier's factor, not a condition
 	if(node.key == "tooltip" && !node.block) return true; // custom_trigger_tooltip's text, not a condition
+	if(node.key == "always" && (yes || no)) return yes;
+	// is_religion_enabled: a religion without a `date` is enabled from the start; a dated one (protestant ...) once some
+	// country or province holds it.
+	if(node.key == "is_religion_enabled") {
+		const auto found = catalog.religion_enabled.find(value);
+		if(found == catalog.religion_enabled.end()) return std::nullopt;
+		if(found->second) return true;
+		for(auto const& other : catalog.countries) if(other.owned && other.religion_key == value) return true;
+		for(auto const& profile : catalog.province_profiles) if(profile.religion_key == value) return true;
+		return false;
+	}
+	// Mechanics the preview has no state for yet are as at the start, where none is set: native policies, cults,
+	// incidents, personal deities, disasters, privateers, Curia cardinals, reformation centers, the old missions.
+	if(node.key == "native_policy" || node.key == "has_adopted_cult" || node.key == "is_incident_active" || node.key == "has_personal_deity" ||
+			node.key == "has_disaster" || node.key == "has_cardinal" || node.key == "is_reformation_center" || node.key == "has_mission" ||
+			node.key == "has_estate_privilege" || node.key == "is_rival" || node.key == "mission_completed")
+		return no; // also estate privileges, rivals and completed missions, which only the player's or the AI's choices make
+	if(node.key == "has_privateers" && (yes || no)) return no;
 	// The game rule for nations is its default, normal or historical.
 	if(node.key == "normal_or_historical_nations" && (yes || no)) return yes;
 	if(node.key == "is_institution_enabled") {
@@ -354,6 +379,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "has_building") return std::ranges::find(profile.buildings, value) != profile.buildings.end();
 		if(node.key == "is_city" && (yes || no)) return yes; // every owned province in 1444 is a city (colonies are not modelled)
 		if(node.key == "has_province_flag") return profile.flags.contains(value);
+		if(node.key == "fort_level") return profile.fort_level >= number();
 		// Institutions: `<institution> = N` holds when its presence here is N or more.
 		if(!catalog.institution_keys.empty())
 			if(const auto at = std::ranges::find(catalog.institution_keys, node.key); at != catalog.institution_keys.end()) {
@@ -541,12 +567,9 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		return std::ranges::find(c.government_attributes, value) != c.government_attributes.end();
 	if(node.key == "is_part_of_hre" || node.key == "dominant_religion" || node.key == "is_emperor_of_china")
 		if(const auto found = c.start_facts.find(node.key); found != c.start_facts.end() && !found->second.empty()) return found->second == value;
-	if(node.key == "is_subject_of_type" || node.key == "is_march") {
-		// A country that is nobody's subject is no subject of any type; the type of a subject is not looked up here.
-		auto const& subjects = catalog.economy_constants.is_subject;
-		if(!(scope.country < subjects.size() && subjects[scope.country])) return node.key == "is_march" ? std::optional<bool>(no) : std::optional<bool>(false);
-		return std::nullopt;
-	}
+	// The subject's type (common/subject_types key); a country that is nobody's subject is no subject of any type.
+	if(node.key == "is_subject_of_type") return c.overlord != 0 && c.subject_type == value;
+	if(node.key == "is_march" && (yes || no)) return (c.overlord != 0 && c.subject_type == "march") == yes;
 	// Estates: loyalty and influence at N or more, and timed influence modifiers.
 	if((node.key == "estate_loyalty" || node.key == "estate_influence" || node.key == "has_estate_influence_modifier") && node.block) {
 		std::string estate, desc;
@@ -581,6 +604,31 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	if(node.key == "is_at_war" && (yes || no))
 		return std::ranges::any_of(catalog.wars, [&](auto const& w) {
 			return std::ranges::find(w.attackers, scope.country) != w.attackers.end() || std::ranges::find(w.defenders, scope.country) != w.defenders.end(); }) == yes;
+	if(node.key == "adm_tech" || node.key == "dip_tech" || node.key == "mil_tech") {
+		const size_t tree = node.key == "adm_tech" ? 0 : node.key == "dip_tech" ? 1 : 2;
+		return double(c.tech[tree]) >= number();
+	}
+	if(node.key == "is_or_was_tag") return c.tag == value; // tag changes are not simulated
+	if(node.key == "overextension_percentage") return c.overextension >= number(); // a fraction: 1 is 100%
+	if(node.key == "is_colonial_nation" && (yes || no))
+		return (c.subject_type == "colony" || c.subject_type == "crown_colony" || c.subject_type == "private_enterprise" ||
+			c.subject_type == "self_governing_colony") == yes;
+	if(node.key == "truce_with") {
+		const auto who = preview_scope_country(scope, value);
+		if(!who) return std::nullopt;
+		return std::ranges::any_of(catalog.truces, [&](auto const& t) {
+			return t.until > catalog.today && ((t.first == scope.country && t.second == *who) || (t.second == scope.country && t.first == *who)); });
+	}
+	if(node.key == "owns_core_province" || node.key == "is_core") {
+		const auto id = unsigned(number());
+		for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+			if(catalog.province_profiles[p].original_id != id) continue;
+			auto const& cores = catalog.province_profiles[p].core_countries;
+			const bool core = std::ranges::find(cores, scope.country) != cores.end();
+			return node.key == "is_core" ? core : core && catalog.owners[p] == scope.country;
+		}
+		return false;
+	}
 	if(node.key == "owns" || node.key == "capital") {
 		const auto id = unsigned(number());
 		if(node.key == "capital") return c.capital < catalog.province_profiles.size() && catalog.province_profiles[c.capital].original_id == id;
@@ -947,6 +995,78 @@ inline void preview_change_province_religion(preview_catalog& catalog, uint16_t 
 	}
 	for(auto const& other : catalog.province_profiles)
 		if(&other != &profile && other.religion_key == religion && other.religion_icon) { profile.religion_icon = other.religion_icon; break; }
+}
+// A country's reforms change (add_government_reform, remove_government_reform). The old reforms' modifiers come off and
+// the new ones' go on (the basic reform counts while the list does not hold it, as at the import); the government
+// attributes the rules read (heir, monarchy, is_elective, has_harem, duration ...) and the custom attributes are rebuilt
+// from the basic reform then the reforms in order, over defaults_reform's values; the government page lists the reforms.
+inline void preview_set_reforms(preview_catalog& catalog, unsigned country, std::vector<std::string> reforms) {
+	auto& c = catalog.countries[country];
+	const auto with_basic = [&](std::vector<std::string> const& list) {
+		std::vector<std::string> all;
+		if(const auto basic = catalog.basic_reform_of.find(c.government_key); basic != catalog.basic_reform_of.end() &&
+				std::ranges::find(list, basic->second) == list.end())
+			all.push_back(basic->second);
+		all.insert(all.end(), list.begin(), list.end());
+		return all;
+	};
+	for(auto const& key : with_basic(c.reform_keys))
+		if(const auto d = catalog.reform_data_by_key.find(key); d != catalog.reform_data_by_key.end())
+			for(auto const& [name, value] : d->second.modifiers) c.start_modifiers[name] -= value;
+	c.reform_keys = std::move(reforms);
+	c.gov_heir = c.gov_monarchy = c.gov_elective = c.gov_harem = c.gov_religion = c.gov_republic = false;
+	c.gov_dictatorship = c.gov_meritocracy = c.gov_papacy = c.gov_maintain_dynasty = c.gov_term_election = c.gov_foreign_slave_rulers = false;
+	c.gov_royal_marriage = true;
+	c.gov_term_years = 0;
+	c.government_attributes.clear();
+	c.reforms.clear();
+	for(auto const& key : with_basic(c.reform_keys)) {
+		const auto d = catalog.reform_data_by_key.find(key);
+		if(d == catalog.reform_data_by_key.end()) continue;
+		for(auto const& [name, value] : d->second.modifiers) c.start_modifiers[name] += value;
+		for(auto const& [flag, on] : d->second.flags) {
+			if(flag == "heir") c.gov_heir = on;
+			else if(flag == "monarchy") c.gov_monarchy = on;
+			else if(flag == "is_elective") c.gov_elective = on;
+			else if(flag == "has_harem") c.gov_harem = on;
+			else if(flag == "religion") c.gov_religion = on;
+			else if(flag == "republic") c.gov_republic = on;
+			else if(flag == "dictatorship") c.gov_dictatorship = on;
+			else if(flag == "has_meritocracy") c.gov_meritocracy = on;
+			else if(flag == "papacy") c.gov_papacy = on;
+			else if(flag == "maintain_dynasty") c.gov_maintain_dynasty = on;
+			else if(flag == "has_term_election") c.gov_term_election = on;
+			else if(flag == "foreign_slave_rulers") c.gov_foreign_slave_rulers = on;
+			else if(flag == "royal_marriage") c.gov_royal_marriage = on;
+		}
+		if(d->second.duration >= 0) c.gov_term_years = d->second.duration;
+		c.government_attributes.insert(c.government_attributes.end(), d->second.attributes.begin(), d->second.attributes.end());
+		if(std::ranges::find(c.reform_keys, key) != c.reform_keys.end()) c.reforms.push_back({d->second.name, d->second.effect, d->second.icon});
+	}
+	const auto has = [&](char const* a) { return std::ranges::find(c.government_attributes, std::string(a)) != c.government_attributes.end(); };
+	c.gov_elective = c.gov_elective || has("is_elective");
+	c.gov_harem = c.gov_harem || has("has_harem");
+	c.government_attributes_known = true;
+}
+// add_government_reform = X: X replaces the country's reform in the reform level of its government that lists X (no
+// change when no level of the government lists it).
+inline bool preview_add_government_reform(preview_catalog& catalog, unsigned country, std::string const& reform) {
+	auto const& c = catalog.countries[country];
+	const auto levels = catalog.reform_levels.find(c.government_key);
+	if(levels == catalog.reform_levels.end()) return false;
+	for(auto const& level : levels->second) {
+		if(std::ranges::find(level, reform) == level.end()) continue;
+		std::vector<std::string> next;
+		bool placed = false;
+		for(auto const& key : c.reform_keys) {
+			if(std::ranges::find(level, key) != level.end()) { if(!placed) { next.push_back(reform); placed = true; } }
+			else next.push_back(key);
+		}
+		if(!placed) next.push_back(reform);
+		preview_set_reforms(catalog, country, std::move(next));
+		return true;
+	}
+	return false;
 }
 // A country becomes `overlord`'s subject of `type` during play: the overlord's subject list (with the type's title and
 // sprite, as the import fills them) and the type's static modifiers on the subject.
@@ -1500,6 +1620,16 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	}
 	// country_event / province_event = { id days }: queued for the scope's country (only the player's events are run;
 	// other countries' are chosen by the AI, not simulated). FROM in the new event is this event's country.
+	if((key == "add_government_reform" || key == "remove_government_reform") && !node.block) {
+		if(key == "add_government_reform") {
+			if(!preview_add_government_reform(catalog, ctx.country, value)) ++ctx.unhandled;
+		} else {
+			auto next = c.reform_keys;
+			std::erase(next, value);
+			if(next.size() != c.reform_keys.size()) preview_set_reforms(catalog, ctx.country, std::move(next));
+		}
+		return;
+	}
 	// change_religion = <religion> (or a scope word or tag: that country's religion), for the scope country (the province
 	// scope is handled with the province effects).
 	if(key == "change_religion" && !node.block) {

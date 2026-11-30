@@ -532,8 +532,22 @@ struct preview_catalog {
 	struct opinion_modifier { int opinion = 0, months = -1, min = -200, max = 200, max_vassal = 0; double decay = 0; };
 	std::unordered_map<std::string, opinion_modifier> opinion_modifiers;
 	std::unordered_map<std::string, bool> personal_union_groups;
+	// Government reforms for changes during play (add_government_reform; eu4_preview_government.hpp): each reform's
+	// modifiers, top-level attributes (heir, monarchy ...), duration, custom attributes (the DLC-conditional ones that hold
+	// with the installed DLCs included) and its page entry; each government's basic reform and reform levels.
+	struct reform_data {
+		std::vector<std::pair<std::string, double>> modifiers;
+		std::vector<std::pair<std::string, bool>> flags;
+		int duration = -1;
+		std::vector<std::string> attributes;
+		std::wstring name, effect, icon;
+	};
+	std::unordered_map<std::string, reform_data> reform_data_by_key;
+	std::unordered_map<std::string, std::string> basic_reform_of; // government -> basic reform
+	std::unordered_map<std::string, std::vector<std::vector<std::string>>> reform_levels; // government -> levels -> reforms
 	// Religions for change_religion: the localised names of religions and groups, and each religion's `country` modifiers.
 	std::unordered_map<std::string, std::wstring> religion_names;
+	std::unordered_map<std::string, bool> religion_enabled; // false for a dated religion no one has held yet
 	std::unordered_map<std::string, std::vector<std::pair<std::string, double>>> religion_country_modifiers; // religion groups with can_form_personal_unions
 	// Subject types (common/subject_types) for subjects made during play: localized title, sprite, static modifiers.
 	struct subject_type_info { std::wstring title; std::string sprite; std::vector<std::pair<std::string, double>> modifiers; };

@@ -781,6 +781,32 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
     40 ms a day.
   - The AI's harem heirs (harem_events.1), elections (events 700/701) and the other choices that depend on events now
     run. Each still depends on its triggers and effects being decidable.
+- **More triggers decided** (counted as undecided during the AI study year):
+  - `always`, `is_religion_enabled` and the tech levels `adm_tech`, `dip_tech`, `mil_tech`;
+  - subject tests: `is_subject_of_type` (the subject's type), `is_march` and `is_colonial_nation` (the colony subject
+    types);
+  - `is_or_was_tag`, in both forms; tag changes are not simulated, so it tests the current tag;
+  - `truce_with`, `owns_core_province`, `is_core` (country scope), `overextension_percentage`, and `fort_level`
+    (province);
+  - `is_religion_enabled`: a religion without a `date` is enabled from the start; a dated one (protestant, reformed,
+    anglican ...) once some country or province holds it.
+  - Mechanics the preview has no state for are as at the start, where none is set, so these are false:
+    - native policies, cults, incidents, personal deities;
+    - disasters, privateers, Curia cardinals, reformation centers, the old missions;
+    - estate privileges, rivals (`is_rival`, `any_rival_country`) and completed missions, which only the player's or
+      the AI's choices create.
+- **Government reforms during play** (`preview_set_reforms`, `preview_add_government_reform`; 483 + 54 script uses):
+  - `add_government_reform = X` replaces the country's reform in the level (common/governments reform_levels) of its
+    government that lists X;
+  - `remove_government_reform` takes one away;
+  - the reforms' modifiers move with them, and the government attributes and custom attributes are rebuilt (heir,
+    monarchy, elections, duration ...).
+  - `change_government` is not ported.
+  - **Effect on events:** before this, flavor_jap.57 fired every month for each independent daimyo, because its reform
+    never changed. It now fires once each.
+- **Study after these:** 78 AI events in a year, 36 effects unhandled.
+  - The largest undecided trigger left is `has_monsoon`. Whether it means the season or only the province's climate
+    is not established.
 - **Event window:** EU4's `interface/eventwindow.gui` positions and sprites; the event's own picture.
   - Text: the title, the first `desc` whose trigger holds, and the options whose `trigger` holds.
   - Localisation: the `\n` line breaks become new lines, and the colour codes and icon marks are removed. `[Root.GetName]` and `[Root.GetAdjective]` are filled in; other placeholders are shown as written.
