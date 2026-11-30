@@ -2,6 +2,7 @@
 #include <shlobj.h>
 #include "mercator/eu4/scenario.hpp"
 #include "eu4_preview_management.hpp"
+#include <random>
 #include <unordered_map>
 #include "eu4_preview_localization.hpp"
 #include "eu4_preview_sites.hpp"
@@ -1399,6 +1400,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 							else if(flag == "monarchy") entry.gov_monarchy = on;
 							else if(flag == "is_elective") entry.gov_elective = on;
 							else if(flag == "has_harem") entry.gov_harem = on;
+							else if(flag == "religion") entry.gov_religion = on;
+							else if(flag == "republic") entry.gov_republic = on;
+							else if(flag == "dictatorship") entry.gov_dictatorship = on;
+							else if(flag == "has_meritocracy") entry.gov_meritocracy = on;
+							else if(flag == "papacy") entry.gov_papacy = on;
 						}
 					};
 					if(const auto basic = basic_reforms.find(definition.government); basic != basic_reforms.end())
@@ -1411,14 +1417,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					entry.gov_known = true;
 					if(record.ruler_inauguration)
 						entry.ruler_inauguration = preview_calendar_days(record.ruler_inauguration) - preview_calendar_days(uint32_t(sdk.date));
-					// A history monarch without birth_date: in the 1444 save the game has given 447 of the 467 such living
-					// rulers a birth 18 to 21 whole years (same day) before their `monarch` entry. The code that does this
-					// is not traced; this takes 18 + (a hash of the tag) % 4 years, an approximation of that measured rule.
+					// A history monarch without birth_date gets one from the game's rule (preview_monarch_age_years), counted
+					// back from the inauguration. The game's own draw is not reproducible; the tag seeds this one.
 					if(!entry.ruler.empty() && entry.ruler_birth == INT_MIN && entry.ruler_inauguration != INT_MIN && !entry.regency) {
-						const int years = 18 + int(std::hash<std::string>{}(definition.tag) % 4);
-						entry.ruler_birth = entry.ruler_inauguration - years * 365;
+						std::mt19937 roll(uint32_t(std::hash<std::string>{}(definition.tag)));
+						entry.ruler_birth = entry.ruler_inauguration - preview_monarch_age_years(entry, int(roll() >> 1)) * 365;
 						entry.ruler_age = (-entry.ruler_birth) / 365;
-						entry.ruler_birth_approximate = true;
 					}
 				}
 				for(auto const& key : record.reforms) {

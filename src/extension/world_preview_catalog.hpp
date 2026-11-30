@@ -56,11 +56,12 @@ struct preview_country {
 	double heir_claim = 0;
 	// The ruler's inauguration (history: the date of the last `monarch` entry; succession), a day relative to the start.
 	int ruler_inauguration = INT_MIN;
-	bool ruler_birth_approximate = false; // the birth was not in the history (see eu4_preview_import.hpp)
 	// Government attributes the succession rules read (eu4.exe government accessors at offsets 0xb8 heir, 0xf0 monarchy,
 	// 0xa8 is_elective, 0x178 has_harem): the reforms' top-level `heir = yes` etc. over defaults_reform, the basic reform
 	// first; is_elective and has_harem only with their DLC conditionals.
 	bool gov_heir = false, gov_monarchy = false, gov_elective = false, gov_harem = false, gov_known = false;
+	// Further attributes (offsets 0x90 religion, 0x98 republic, 0xa0 dictatorship, 0xd0 has_meritocracy, 0x170 papacy).
+	bool gov_religion = false, gov_republic = false, gov_dictatorship = false, gov_meritocracy = false, gov_papacy = false;
 	// common/countries monarch_names: name (regnal number dropped) and weight; a negative weight is a female name.
 	std::vector<std::pair<std::wstring, int>> monarch_names;
 	// The consort (history `queen`, define_consort).
@@ -631,6 +632,16 @@ inline std::vector<uint8_t> preview_army_slots(preview_catalog const& catalog) {
 		slots[i] = used[army.location]++;
 	}
 	return slots;
+}
+// A monarch's age in years when the game sets the birth date (FUN_140a48750, used when a history monarch has no
+// birth_date and for new monarchs): papacy 45 + r % 17; republics and dictatorships without meritocracy, and religious
+// governments, 30 + r % 30; others 18 + r % 4. The birth is that many whole years before the inauguration (the current
+// ruler) or today, on the same day.
+inline int preview_monarch_age_years(preview_country const& c, int roll) {
+	roll = roll < 0 ? -roll : roll;
+	if(c.gov_papacy) return 45 + roll % 17;
+	if((!c.gov_meritocracy && (c.gov_dictatorship || c.gov_republic)) || c.gov_religion) return 30 + roll % 30;
+	return 18 + roll % 4;
 }
 inline constexpr float preview_army_slot_texels = 3.f; // spacing between stacks in one province, map texels
 }

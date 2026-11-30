@@ -1287,7 +1287,7 @@ class preview_world_interface {
 		};
 		const std::wstring court_ruler = with_dynasty(nation.ruler, nation.ruler_dynasty),
 			court_heir = with_dynasty(nation.heir, nation.heir_dynasty),
-			court_ruler_age = nation.ruler_birth_approximate ? std::wstring(L"-") : nation.ruler_birth != INT_MIN ? std::to_wstring((int(catalog.today) - nation.ruler_birth) / 365) :
+			court_ruler_age = nation.ruler_birth != INT_MIN ? std::to_wstring((int(catalog.today) - nation.ruler_birth) / 365) :
 				nation.ruler_age >= 0 ? std::to_wstring(nation.ruler_age) : std::wstring{},
 			court_heir_age = nation.heir_birth != INT_MIN ? std::to_wstring((int(catalog.today) - nation.heir_birth) / 365) :
 				nation.heir_age >= 0 ? std::to_wstring(nation.heir_age) : std::wstring{};

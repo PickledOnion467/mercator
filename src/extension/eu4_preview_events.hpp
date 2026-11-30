@@ -613,35 +613,111 @@ inline void preview_change_development(preview_catalog& catalog, uint16_t provin
 	if(part == 2 && province < catalog.province_manpower.size() && before > 0) catalog.province_manpower[province] *= double(after) / before;
 	if(province < catalog.province_sailors.size() && total_before > 0) catalog.province_sailors[province] *= double(total_after) / total_before;
 }
-// The ruler dies (kill_ruler, a natural death): the heir is crowned (legitimacy = the heir's claim) or a regency
-// council rules, the ruler's modifiers, personalities and flags go, the consort goes, and stability drops by
-// MONARCH_DEATH_STABILITY_PENALTY (1). Not ported: succession by personal union, elections, the harem, an under-age
-// heir's regency (FUN_14030b0b0, AGE_OF_ADULTHOOD 15) and the on_monarch_death on_action.
-inline void preview_kill_ruler(preview_catalog& catalog, unsigned country) {
+// Monarch generation shared by new rulers and heirs.
+// Skills (FUN_140a4b6a0): base = MONARCH_MIN_SKILL (0) + floor(monarch_admin/diplomatic/military_power); below
+// MONARCH_MAX_SKILL (6) it gains rand % (span/2 + 1) + rand % (span - span/2 + 1), span = 6 - base; then 0..6.
+// (A +0/1 bonus for some governments and two unidentified country flags is not ported.)
+inline std::array<int, 3> preview_generate_skills(preview_country const& c, std::mt19937& dice) {
+	std::array<int, 3> skills{};
+	static constexpr std::array<char const*, 3> bonus_keys{"monarch_admin_power", "monarch_diplomatic_power", "monarch_military_power"};
+	for(size_t k = 0; k < 3; ++k) {
+		int skill = std::max(0, int(preview_country_modifier(c, bonus_keys[k])));
+		if(skill < 6) {
+			const int span = 6 - skill, half = span / 2;
+			skill += int(dice() >> 1) % (half + 1) + int(dice() >> 1) % (span - half + 1);
+		}
+		skills[k] = std::clamp(skill, 0, 6);
+	}
+	return skills;
+}
+// A weighted draw from monarch_names (FUN_140da9880): `male_only` (mode 0, new rulers FUN_1403146f0) draws male names
+// at their weight; otherwise (mode 2, heirs) female names (negative weights) count at |weight| x
+// (1 + female_advisor_chance), the modifier the game reads here (index 0x75). Returns false without names (the game
+// then falls back to the culture's names, which are not loaded).
+inline bool preview_draw_monarch_name(preview_country const& c, std::mt19937& dice, bool male_only, std::wstring& name, bool& female) {
+	const long long female_weight = male_only ? 0 : std::max(0LL, 1000LL + (long long)std::lround(preview_country_modifier(c, "female_advisor_chance") * 1000));
+	const auto weight = [&](int w) { return w >= 0 ? 1000LL * w : female_weight * -w; };
+	long long total = 0;
+	for(auto const& entry : c.monarch_names) total += weight(entry.second);
+	if(total <= 0) return false;
+	long long pick = std::uniform_int_distribution<long long>(0, total - 1)(dice);
+	for(auto const& entry : c.monarch_names) {
+		pick -= weight(entry.second);
+		if(pick < 0) { name = entry.first; female = entry.second < 0; return true; }
+	}
+	return false;
+}
+// The heir is crowned (FUN_14030b170): legitimacy = the heir's claim, the heir's person becomes the ruler.
+inline void preview_crown_heir(preview_catalog& catalog, unsigned country) {
+	auto& c = catalog.countries[country];
+	c.ruler = c.heir;
+	c.ruler_dynasty = c.heir_dynasty;
+	c.ruler_skills = c.heir_skills;
+	c.ruler_birth = c.heir_birth;
+	c.ruler_age = c.heir_age;
+	c.ruler_female = c.heir_female;
+	c.legitimacy = std::clamp(c.heir_claim, 0.0, 100.0);
+	c.regency = false;
+	c.ruler_inauguration = int(catalog.today);
+	c.heir.clear();
+	c.heir_birth = INT_MIN;
+	c.heir_claim = 0;
+}
+// A new monarch when there is no heir (CreateNewMonarch FUN_14031ead0 -> FUN_140a48cb0): a male name from
+// monarch_names, born preview_monarch_age_years before today (FUN_140a48750), the generated skills. A monarchy's new
+// monarch is of a new dynasty (FUN_1402d07e0 draws it from the culture's dynasty names, not loaded: shown without
+// one), so SetCurrentMonarch (FUN_1403118a0) sets legitimacy to LEGITIMACY_DYNASTY_CHANGE (20) unless elective.
+// Not ported: a royal-marriage claimant's dynasty (FUN_14031a040) and personal unions.
+inline void preview_new_monarch(preview_catalog& catalog, unsigned country, std::mt19937& dice) {
+	auto& c = catalog.countries[country];
+	std::wstring name = L"-";
+	bool female = false;
+	preview_draw_monarch_name(c, dice, true, name, female);
+	c.ruler = name;
+	c.ruler_female = false;
+	if(c.gov_monarchy) c.ruler_dynasty.clear();
+	c.ruler_skills = preview_generate_skills(c, dice);
+	const int years = preview_monarch_age_years(c, int(dice() >> 1));
+	c.ruler_birth = int(catalog.today) - years * 365;
+	c.ruler_age = years;
+	c.regency = false;
+	c.ruler_inauguration = int(catalog.today);
+	if(c.gov_monarchy && !c.gov_elective) c.legitimacy = 20;
+}
+// The ruler dies (kill_ruler, a natural death; FUN_14031c890 after the roll). The ruler's modifiers, personalities
+// and flags go, and the consort. Stability drops by MONARCH_DEATH_STABILITY_PENALTY (1) (FUN_14031db30) unless
+// no_stability_loss_on_monarch_death or a religious government (+ MONARCH_DEATH_LEADER_STABILITY_PENALTY for a
+// ruler who led an army, not modelled). Then:
+// - an heir of age (AGE_OF_ADULTHOOD 15, FUN_14030b0b0) is crowned;
+// - an under-age heir stays heir under a regency council (FUN_14031de40; with a consort the consort's regency,
+//   FUN_14030bff0, shown as a regency here), crowned when of age;
+// - with no heir, a monarchy with a harem waits for the harem (not ported, a regency here); otherwise a new monarch.
+// Not ported: personal unions, elections (a new ruler stands in) and the on_monarch_death on_action.
+inline void preview_kill_ruler(preview_catalog& catalog, unsigned country, std::mt19937* dice) {
 	if(country >= catalog.countries.size()) return;
 	auto& c = catalog.countries[country];
 	for(auto const& m : c.ruler_modifiers) preview_remove_country_modifier(catalog, country, m);
 	c.ruler_modifiers.clear();
 	c.ruler_personalities.clear();
 	c.ruler_flags.clear();
-	if(!c.heir.empty()) {
-		c.ruler = c.heir;
-		c.ruler_dynasty = c.heir_dynasty;
-		c.ruler_skills = c.heir_skills;
-		c.ruler_birth = c.heir_birth;
-		c.ruler_age = c.heir_age;
-		c.ruler_female = c.heir_female;
-		c.legitimacy = std::clamp(c.heir_claim, 0.0, 100.0);
-		c.regency = false;
-		c.heir.clear();
-		c.heir_birth = INT_MIN;
-	} else {
-		c.ruler.clear();
-		c.regency = true; // a regency council; its skills are not modelled (0)
-	}
-	c.ruler_inauguration = int(catalog.today);
 	c.has_consort = false;
-	preview_set_stability(catalog, country, std::clamp(c.stability - 1.0, -3.0, 3.0));
+	if(preview_country_modifier(c, "no_stability_loss_on_monarch_death") <= 0 && !c.gov_religion && !c.regency)
+		preview_set_stability(catalog, country, std::clamp(c.stability - 1.0, -3.0, 3.0));
+	const auto years = [&](int day) {
+		const auto year = [&](int d) { const int days = catalog.start_days + d; return days >= 0 ? days / 365 : -((-days + 364) / 365); };
+		return year(int(catalog.today)) - year(day);
+	};
+	if(!c.heir.empty() && (c.heir_birth == INT_MIN || years(c.heir_birth) >= 15)) {
+		preview_crown_heir(catalog, country);
+	} else if(!c.heir.empty()) {
+		c.ruler.clear();
+		c.regency = true; // a regency council until the heir is of age; its skills are not modelled (0)
+	} else if(c.gov_harem || !dice) {
+		c.ruler.clear();
+		c.regency = true;
+	} else {
+		preview_new_monarch(catalog, country, *dice);
+	}
 }
 inline void preview_run_effects(mercator::eu4::script::Document const& doc, uint32_t block, preview_effect_context& ctx);
 inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint32_t index, preview_effect_context& ctx, bool& previous_branch_taken) {
@@ -967,7 +1043,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		}
 		return;
 	}
-	if(key == "kill_ruler" && (value == "yes" || node.block)) { preview_kill_ruler(catalog, ctx.country); return; }
+	if(key == "kill_ruler" && (value == "yes" || node.block)) { preview_kill_ruler(catalog, ctx.country, ctx.random); return; }
 	if(key == "kill_heir" && (value == "yes" || node.block)) { c.heir.clear(); c.heir_birth = INT_MIN; c.heir_claim = 0; return; }
 	if((key == "remove_consort" || key == "kill_consort") && (value == "yes" || node.block)) { c.has_consort = false; return; }
 	if(key == "change_adm" || key == "change_dip" || key == "change_mil") {

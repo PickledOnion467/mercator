@@ -477,11 +477,34 @@ the ruler's death (FUN_14031a2d0 -> FUN_14031c890) and runs UpdateHeir (FUN_1403
   - Age factors: 40 and under 1; 41-50 2; 51-60 4; 61-70 10; 71-80 50; 81-90 300; over 90 1000.
   - Rulers with `immortal_personality` never roll.
   - A death within a year of the inauguration is rolled but not applied.
-  - A monarchy then crowns the heir (FUN_14030b170).
-  - Without an heir, the game creates a new monarch (CreateNewMonarch, FUN_14031ead0). This is not ported: the preview
-    leaves a regency council.
-  - Also not ported: an under-age heir's regency (FUN_14030b0b0, AGE_OF_ADULTHOOD 15), personal unions from
-    succession, and republican or theocratic elections.
+  - It applies to every government; succession follows `preview_kill_ruler`:
+    - Stability drops by MONARCH_DEATH_STABILITY_PENALTY (1) (FUN_14031db30). There is no drop for
+      no_stability_loss_on_monarch_death or a religious government. The extra drop for a ruler who led an army
+      (MONARCH_DEATH_LEADER_STABILITY_PENALTY) is not modelled.
+    - An heir of age (AGE_OF_ADULTHOOD 15, FUN_14030b0b0) is crowned (FUN_14030b170).
+    - An under-age heir stays heir under a regency council (FUN_14031de40), or under the consort's regency
+      (FUN_14030bff0), which the preview shows as a regency council. The heir is crowned on turning 15; the code that
+      ends the regency is not traced.
+    - If an heir dies during a regency and no replacement comes, a forced succession (FUN_14031c890) brings a new
+      monarch.
+    - With no heir, the game creates a new monarch (CreateNewMonarch FUN_14031ead0 -> FUN_140a48cb0):
+      - name: a male name from monarch_names (FUN_1403146f0, draw mode 0);
+      - birth: from the birth rule below;
+      - skills: from the skill generator below.
+      A monarchy's new monarch founds a new dynasty (FUN_1402d07e0, drawn from the culture's dynasty names, which are
+      not loaded, so it shows without one). SetCurrentMonarch (FUN_1403118a0) then sets legitimacy to
+      LEGITIMACY_DYNASTY_CHANGE (20), except in elective monarchies.
+    - Not ported: royal-marriage claimants (FUN_14031a040), personal unions, harem succession, and elections (a new
+      ruler stands in).
+- **Birth rule** (FUN_140a48750, through FUN_140a4e120 whenever a monarch's birth is unset): the birth falls a whole
+  number of years before the inauguration (for the current ruler) or before today, on the same day.
+  - The age in years:
+    - papacy: 45 + r % 17;
+    - (republic or dictatorship, without meritocracy) or a religious government: 30 + r % 30;
+    - otherwise: 18 + r % 4.
+  - This matches the 1444 save, where 447 of 467 history monarchs without a birth_date were 18-21.
+  - The government accessors behind it sit at offsets 0x170 papacy, 0xd0 has_meritocracy, 0x98 republic,
+    0xa0 dictatorship and 0x90 religion.
 - **Government attributes** are accessors at fixed offsets of the government object. The offsets follow the order of
   `defaults_reform` (offset = 0x58 + 8 x index):
   - 0xa0 dictatorship, 0xa8 is_elective, 0xb8 heir, 0xe8 election_on_death, 0xf0 monarchy, 0x178 has_harem.
@@ -513,13 +536,13 @@ the ruler's death (FUN_14031a2d0 -> FUN_14031c890) and runs UpdateHeir (FUN_1403
     - With Leviathan the range grows with age, from NEW_HEIR_CLAIM_MAX_LEVIATHAN (25) to 75 at
       NEW_HEIR_PEAK_LEGITIMACY_CHANCE_AGE (15), and the claim gains range - 25 on top.
     - Not ported: a quarter-range bonus for two unidentified country flags (0x2891, 0x2895).
-- **Birth dates of history monarchs that have none** are not traced. In the 1444 save, 447 of 467 such living rulers
-  were born 18-21 whole years, on the same day, before their `monarch` entry. The preview uses 18 + (tag hash) % 4
-  years, and the court shows the age as "-".
-- **Study** (100 years of daily rolls for every country from 1444):
-  - 473 monarchies; 1173 ruler deaths, 1302 heir births and 74 heir deaths.
-  - At the start, France's 51-year-old ruler has a 16/182500 daily death chance, and the heir-birth chance would be
-    60/182500.
+- **Study** (100 years of daily rolls for every country from 1444): 1480 ruler deaths, 1463 heir births and 70 heir
+  deaths; 35 regencies remain at the end.
+- **Check against a real game:** between the 1444 save and an 83-day-later save (France1445_02_02), the formula
+  expects 2.0 natural deaths among 322 monarchs with real birth dates.
+  - 10 monarchs changed, 7 of them independently: Burgundy's death also changed Brabant, Flanders and Holland.
+  - All 7 were rulers aged 18-41, so these are mostly event deaths, not age rolls.
+  - The 30 monarchs born 1.1.1 in the save (regency councils) never roll.
 
 ## Events (from the script files, not from eu4.exe)
 
