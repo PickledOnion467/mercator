@@ -235,6 +235,7 @@ Inland seas are the `inland_sea` terrain of `map/terrain.txt`: its `terrain_over
     - **Where the gaps come from:** the start-date autonomy values (Armagnac 29 / 39 in the save against 25 in history) and other modifiers, not the formula.
   - **Natives:** North American natives are still +1.3 a year high in the save.
 
+- **The 100% autonomy of American natives (2026-11-30) is a property of this save, not a start rule.** 113 of the 132 provinces at 100% autonomy had a different owner on 1444.11.11 in the save's province history (Tumbes: colonial nation C03 on 1444.11.11, Chimú again on 1444.11.12); of the 2,340 others only one had such a change. A change of owner sets autonomy high, so those countries' force limits, start armies and transports in the save are lower than at the true start. Mercator keeps the history's autonomy. Chimú's average autonomy in the save is 80: four provinces at 100 and the capital counted at 0, which confirms the capital rule.
 - **Province force limit terms (2026-11-29):** force limits now add each owned province's own terms. These are the trade good's `province` block (grain: land +0.5; naval supplies: naval +0.5, counted in every owned province, not only ports) and buildings / province modifiers (`land_forcelimit`, `naval_forcelimit`).
   - **Against the save:** land upkeep exact for 447 countries (416 before), infantry 464 (450), cavalry 542 (533), fleet sizes 577 (566), naval upkeep 46 (36).
   - **Sweden** now matches exactly.
@@ -373,7 +374,8 @@ Opening it closes the management view and the army selection, as EU4's peace vie
   - X (`FUN_1403fa4b0`) is a cached country value plus `administrative_efficiency` (modifier 0x111), at most 0.9.
   - X is 0 for every country in the 1444 save: its `overextension_percentage` is exactly 0.8% per uncored development for all 18 overextended countries.
   - A country's own overextension (`FUN_1403cf2e0`) has no development cap and is × `OVEREXTENSION_OVERSEAS_FACTOR` 0.5 for provinces off the capital's continent. Mercator now keeps it (`preview_update_overextension`) and applies the `over_extension` static modifier in proportion. Its file values are the effects at 100% (+5 unrest, +50% stability cost, −100% foreign trade power …); the proportional scaling is not traced.
-  - At the start no country is overextended in Mercator. The save's 18 overextended countries own 41 uncored provinces, and every one of them changed owner on 1444.11.11–13 (the save's province history), losing its cores in the game's first days.
+  - At the start no country is overextended in Mercator. The save's 18 overextended countries own 41 provinces that have lost the owner's core although the country history grants it and nothing removes it before 1444 (Hulunbuir: `add_core = KHA`, removed only in 1624). None of them changed owner. What removes these cores in the game's first two days is open.
+  - Correction (2026-11-30): an earlier note said those 41 provinces had changed owner. Every owned province in this save has an `owner` entry dated 1444.11.11–12, so that test proved nothing; with "a different owner on those days" none qualifies.
 - **Not modelled:** the Offer tab and the other options. They are drawn with "-" or a tooltip.
 - **Declare study (capture `-peace`):** 7 Castilian provinces, war score 100%, offer 95%, prestige 22, diplomatic power 200, truce 174 months.
 
