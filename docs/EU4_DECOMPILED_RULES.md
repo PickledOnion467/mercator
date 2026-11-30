@@ -339,7 +339,13 @@ Every province of one owner is then scaled by the same factor: 0.1, or (4 − 3 
 - Clear Offer, Suggest Demands, Send Demand and close.
 
 Opening it closes the management view and the army selection, as EU4's peace view does.
-- **The offer:** always the provinces an enforced peace takes. Send Demand enforces it at 100% war score.
+- **The offer is a selection:** the list shows every province of the enemy war leader, dearest first.
+  - Clicking a row ticks or unticks it (`GFX_peace_list_button` frame 3 when ticked).
+  - Suggest Demands ticks the dearest occupied provinces that fit in 100, and Clear Offer unticks all.
+  - The summary names the cessions, and the peace offer value, prestige and diplomatic power follow the selection.
+  - Send Demand enforces the selection at 100% war score, if it is worth 100 or less.
+  - `PEACE_COST_DEMAND_NON_OCCUPIED_PROVINCE_MULT` has no reader in eu4.exe, so unoccupied provinces cost the same.
+- **Peace map mode:** while the window is open, the map shows the player's side dark green, the ticked provinces light green, the enemy side red and everyone else grey.
 - **Not modelled:** the Offer tab, choosing provinces, the other options, gold, overextension and aggressive expansion. They are drawn with "-" or a tooltip.
 - **Declare study (capture `-peace`):** 7 Castilian provinces, war score 100%, offer 95%, prestige 22, diplomatic power 200, truce 174 months.
 

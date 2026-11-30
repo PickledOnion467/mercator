@@ -156,7 +156,19 @@ inline preview_peace_terms preview_peace_demands(preview_catalog const& catalog,
 inline double preview_peace_dip_cost(preview_peace_terms const& terms) {
 	return std::min(200.0, std::floor(terms.non_goal_cost) * 2.5);
 }
-inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, size_t war_index, bool attacking, double* score_taken = nullptr) {
+// The cost of a chosen set of demands (the peace window's selection), split like preview_peace_demands.
+inline preview_peace_terms preview_peace_terms_of(preview_catalog const& catalog, preview_catalog::war const& war, std::vector<uint16_t> const& chosen) {
+	preview_peace_terms terms;
+	for(const auto p : chosen) {
+		const double cost = preview_peace_province_cost(catalog, p, war);
+		terms.cost += cost;
+		terms.provinces.push_back(p);
+		if(!war.goal_province || catalog.province_profiles[p].original_id != war.goal_province) terms.non_goal_cost += cost;
+	}
+	return terms;
+}
+inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, size_t war_index, bool attacking, double* score_taken = nullptr,
+		std::vector<uint16_t> const* chosen = nullptr) {
 	std::vector<uint16_t> taken;
 	if(war_index >= catalog.wars.size()) return taken;
 	auto const& war = catalog.wars[war_index];
@@ -164,7 +176,8 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 	auto const& ours = attacking ? war.attackers : war.defenders;
 	auto const& theirs = attacking ? war.defenders : war.attackers;
 	const unsigned winner = ours.front(), loser = theirs.front();
-	const auto terms = preview_peace_demands(catalog, war, attacking);
+	const auto terms = chosen ? preview_peace_terms_of(catalog, war, *chosen) : preview_peace_demands(catalog, war, attacking);
+	if(terms.cost > 100.0) return taken;
 	const double spent = terms.cost;
 	taken = terms.provinces;
 	// Prestige (eu4.exe FUN_1409a6e10), per province: min(development, AE_PROVINCE_CAP 30) x PO_DEMAND_PROVINCES_PRESTIGE

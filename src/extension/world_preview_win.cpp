@@ -816,8 +816,27 @@ struct preview {
 				activate_ui({preview_ui_action::declare_war, 0});
 			}
 			break;
+		case preview_ui_action::peace_toggle:
+			if(target.argument && target.argument <= frontend.peace_row_provinces.size()) {
+				const auto p = frontend.peace_row_provinces[target.argument - 1];
+				if(const auto found = std::ranges::find(frontend.peace_selected, p); found != frontend.peace_selected.end()) frontend.peace_selected.erase(found);
+				else frontend.peace_selected.push_back(p);
+				refresh_peace_map(true);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::peace_clear:
+			frontend.peace_selected.clear();
+			refresh_peace_map(true);
+			frontend.invalidate();
+			break;
+		case preview_ui_action::peace_suggest:
+			frontend.peace_suggest_pending = true;
+			frontend.invalidate();
+			break;
 		case preview_ui_action::peace_close:
 			frontend.peace_target = 0;
+			refresh_peace_map();
 			frontend.invalidate();
 			break;
 		case preview_ui_action::boost_stability:
@@ -843,6 +862,7 @@ struct preview {
 				// decision (not simulated).
 				if(preview_at_war(c, player, target_country) && frontend.peace_target != target_country) {
 					frontend.open_peace(target_country);
+					refresh_peace_map();
 					selected_army = -1;
 					selected_armies.clear();
 					frontend.selected_army = -1;
@@ -865,13 +885,19 @@ struct preview {
 							text << L"War score " << std::fixed << std::setprecision(0) << score << L"%: a peace offer needs the enemy to accept, "
 								L"which the AI decides (not simulated). At 100% the demands are enforced.";
 							frontend.recruit_message = text.str();
-						} else if(const double dip = preview_peace_dip_cost(preview_peace_demands(c, c.wars[index], attacking));
+						} else if(const double dip = preview_peace_dip_cost(preview_peace_terms_of(c, c.wars[index], frontend.peace_selected));
 								c.countries[player].military.power[1] < dip) {
 							frontend.recruit_message = L"The peace costs " + std::to_wstring(int(dip)) + L" diplomatic power.";
 						} else {
-							c.countries[player].military.power[1] -= preview_peace_dip_cost(preview_peace_demands(c, c.wars[index], attacking));
+							if(preview_peace_terms_of(c, c.wars[index], frontend.peace_selected).cost > 100.0) {
+								frontend.recruit_message = L"The demands are worth more than 100% war score.";
+								frontend.invalidate();
+								break;
+							}
+							c.countries[player].military.power[1] -= preview_peace_dip_cost(preview_peace_terms_of(c, c.wars[index], frontend.peace_selected));
 							double taken = 0;
-							const auto changed = preview_enforce_peace(c, index, attacking, &taken);
+							const auto chosen = frontend.peace_selected;
+							const auto changed = preview_enforce_peace(c, index, attacking, &taken, &chosen);
 							for(const auto p : changed) set_province_ownership(p, c.owners[p], c.controllers[p]);
 							preview_aggregate_economy(c); // the countries' economies from their new provinces
 							// The truce runs from today for preview_truce_months.
@@ -885,6 +911,7 @@ struct preview {
 							frontend.recruit_message = L"Peace enforced on " + c.countries[target_country].name + L"; truce for " +
 								std::to_wstring(months) + L" months.";
 							frontend.peace_target = 0;
+							refresh_peace_map();
 						}
 					}
 				}
@@ -1105,6 +1132,46 @@ struct preview {
 			terrain_mix = 0.f;
 		}
 		update_label();
+	}
+	// EU4's peace map mode while the peace window is open: the player's side dark green, the enemy provinces the peace
+	// would take light green, the enemy side red (its provinces the peace cannot take dark red), everyone else grey.
+	// Colours measured from EU4 screenshots of the mode; closing the window restores the current map mode.
+	unsigned peace_map_target = 0;
+	std::vector<uint16_t> peace_map_selection;
+	void refresh_peace_map(bool force = false) {
+		if(data.synthetic) return;
+		const unsigned target = frontend.peace_target, player = frontend.playing_country();
+		if(target == peace_map_target && frontend.peace_selected == peace_map_selection && !force) return;
+		peace_map_target = target;
+		peace_map_selection = frontend.peace_selected;
+		auto& catalog = data.catalog;
+		auto& raster = state.map_state.map_data;
+		if(!target || !player) {
+			raster.gen_prov_color_texture(palette,
+				diagnostic_mode() ? catalog.palettes[unsigned(map_mode) - 2] : catalog.political_colors);
+			return;
+		}
+		std::vector<unsigned> ours{player}, theirs{target};
+		preview_catalog::war const* current = nullptr;
+		bool attacking = false;
+		for(auto const& war : catalog.wars) {
+			const bool a = std::ranges::find(war.attackers, player) != war.attackers.end() && std::ranges::find(war.defenders, target) != war.defenders.end();
+			const bool d = std::ranges::find(war.defenders, player) != war.defenders.end() && std::ranges::find(war.attackers, target) != war.attackers.end();
+			if(a || d) { current = &war; attacking = a; ours = a ? war.attackers : war.defenders; theirs = a ? war.defenders : war.attackers; break; }
+		}
+		std::vector<uint8_t> taken(catalog.owners.size());
+		(void)attacking;
+		if(current) for(const auto p : frontend.peace_selected) if(p < taken.size()) taken[p] = 1; // the ticked provinces
+		std::vector<uint32_t> colors(catalog.political_colors.size(), rgb(92, 92, 96));
+		for(size_t p = 1; p < colors.size() && p < catalog.owners.size(); ++p) {
+			const auto owner = catalog.owners[p];
+			if(!owner) { colors[p] = catalog.political_colors[p]; continue; }
+			const auto on = [&](std::vector<unsigned> const& side) { return std::ranges::find(side, owner) != side.end(); };
+			if(taken[p]) colors[p] = rgb(96, 206, 86);
+			else if(on(ours)) colors[p] = rgb(46, 112, 50);
+			else if(on(theirs)) colors[p] = owner == target ? rgb(176, 78, 88) : rgb(168, 74, 84);
+		}
+		raster.gen_prov_color_texture(palette, colors);
 	}
 	void switch_map_mode() {
 		select_map_mode(terrain ? preview_map_mode::political : preview_map_mode::terrain);
@@ -1742,6 +1809,7 @@ struct preview {
 	}
 
 	void draw(std::ostream* sampler_report = nullptr, preview_surface_probe probe = preview_surface_probe::none) {
+		refresh_peace_map(); // the peace map mode follows the peace window's target and selection
 		const bool probing = probe != preview_surface_probe::none;
 		const auto active_program = probing ? surface_program : program;
 		draw_calls = 0;

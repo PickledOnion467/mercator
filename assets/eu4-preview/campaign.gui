@@ -9027,10 +9027,14 @@ guiTypes = {
 					name = "peace_window_entry"
 					position = { x = 0 y = 0 }
 					size = { x = 407 y = 26 }
-					iconType = {
-						name = "peace_window_entry_bg"
+					guiButtonType = {
+						name = "peace_window_entry_select"
 						position = { x = 0 y = 0 }
-						spriteType = "GFX_peace_list_button"
+						quadTextureSprite = "GFX_peace_list_button"
+						mercator_frame_binding = "row_frame"
+						mercator_action = "peace_toggle"
+						mercator_argument = "row"
+						mercator_tooltip = "Add this province to the demands, or take it out."
 					}
 					instantTextBoxType = {
 						name = "peace_window_entry_text"
@@ -9224,7 +9228,8 @@ guiTypes = {
 				quadTextureSprite = "button_type_1"
 				buttonText = "Clear Offer"
 				buttonFont = "vic_18"
-				mercator_tooltip = "The offer is the provinces an enforced peace takes; there is nothing to clear."
+				mercator_action = "peace_clear"
+				mercator_tooltip = "Take every province out of the demands."
 			}
 			guiButtonType = {
 				name = "peace_window_suggest"
@@ -9232,7 +9237,8 @@ guiTypes = {
 				quadTextureSprite = "button_type_1"
 				buttonText = "Suggest Demands"
 				buttonFont = "vic_18"
-				mercator_tooltip = "The listed provinces are the suggestion: the dearest occupied ones that fit in 100."
+				mercator_action = "peace_suggest"
+				mercator_tooltip = "Demand the dearest provinces you occupy that fit in 100% war score."
 			}
 			guiButtonType = {
 				name = "peace_window_send"
