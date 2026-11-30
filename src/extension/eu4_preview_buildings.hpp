@@ -15,13 +15,12 @@ inline preview_catalog::building_def const* preview_building(preview_catalog con
 // Whether a country may start a building in a province: it owns it; the technology allowing it is reached; it is not
 // built, under way or superseded (a built building that makes it obsolete); a port where the building needs one; a
 // manufactory only for the province's trade good and only one; and a free building slot unless it upgrades one.
-// Forts are not offered (fort levels are not rebuilt in Mercator).
 inline bool preview_can_build(preview_catalog const& catalog, uint16_t p, unsigned country, size_t b) {
 	if(b >= catalog.building_defs.size() || p >= catalog.owners.size() || catalog.owners[p] != country || country >= catalog.countries.size()) return false;
 	auto const& def = catalog.building_defs[b];
 	auto const& c = catalog.countries[country];
 	auto const& profile = catalog.province_profiles[p];
-	if(def.unlock_tree < 0 || c.tech[size_t(def.unlock_tree)] < def.unlock_level || def.key.starts_with("fort_") || def.cost <= 0) return false;
+	if(def.unlock_tree < 0 || c.tech[size_t(def.unlock_tree)] < def.unlock_level || def.cost <= 0) return false;
 	const auto built = [&](std::string_view key) { return std::ranges::find(profile.buildings, key) != profile.buildings.end(); };
 	if(built(def.key)) return false;
 	if(std::ranges::any_of(catalog.constructions, [&](auto const& k) { return k.province == p; })) return false; // one at a time
@@ -76,6 +75,22 @@ inline void preview_apply_building(preview_catalog& catalog, uint16_t p, preview
 	if(p < catalog.province_raw_goods.size()) catalog.province_raw_goods[p] += catalog.manufactory_goods_factor * value("trade_goods_size");
 	if(p < catalog.province_land_forcelimit.size()) catalog.province_land_forcelimit[p] += value("land_forcelimit");
 	if(p < catalog.province_naval_forcelimit.size()) catalog.province_naval_forcelimit[p] += value("naval_forcelimit");
+	// Forts: the province's fort level and garrison (GARRISON_SIZE 1000 men a level), the map's fort table (1-4 for
+	// fort_15th-fort_18th) and the owner's fort count.
+	if(const double fort = value("fort_level"); fort != 0.0 && p < catalog.province_profiles.size()) {
+		auto& profile = catalog.province_profiles[p];
+		const bool had = profile.fort_level > 0;
+		profile.fort_buildings += fort;
+		profile.fort_level += fort;
+		profile.garrison = profile.fort_level * 1000.0;
+		if(p < catalog.fort_levels.size() && def.key.starts_with("fort_1") && def.key.size() >= 7)
+			catalog.fort_levels[p] = sign > 0 ? uint8_t(def.key[6] - '4') : uint8_t(0);
+		const unsigned owner = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+		if(owner && owner < catalog.countries.size() && had != (profile.fort_level > 0)) {
+			auto& forts = catalog.countries[owner].forts;
+			if(profile.fort_level > 0) ++forts; else if(forts) --forts;
+		}
+	}
 	const double after = before + value("local_manpower_modifier");
 	if(p < catalog.province_manpower.size() && 1.0 + before != 0.0) catalog.province_manpower[p] *= (1.0 + after) / (1.0 + before);
 }

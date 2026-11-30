@@ -3733,6 +3733,20 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								(listed_buildings ? std::ranges::count(data.catalog.province_profiles[view.selected].buildings, data.catalog.building_defs[first_building].key) : 0) <<
 								" cost=" << (listed_buildings ? preview_building_cost(data.catalog, unsigned(player_id), first_building) : 0.0) <<
 								" tax=" << building_tax_before << "->" << player_nation.economy.monthly_tax << "\n";
+							// Then a fort, if offered: fort level, the map's fort table and fort upkeep.
+							view.activate_ui({preview_ui_action::build_open, 0});
+							view.draw();
+							const auto fort_row = std::ranges::find_if(view.frontend.build_rows, [&](uint16_t b) { return data.catalog.building_defs[b].key == "fort_15th"; });
+							if(fort_row != view.frontend.build_rows.end()) {
+								const double upkeep_before = preview_fort_upkeep(data.catalog, unsigned(player_id));
+								const unsigned forts_before = player_nation.forts;
+								view.activate_ui({preview_ui_action::build_choose, unsigned(fort_row - view.frontend.build_rows.begin()) + 1});
+								for(int m = 0; m < 80 && !data.catalog.constructions.empty(); ++m) preview_advance_construction(data.catalog);
+								auto const& paris = data.catalog.province_profiles[view.selected];
+								study_report << "fort_built level=" << paris.fort_level << " map=" << int(data.catalog.fort_levels[view.selected]) << " garrison=" << paris.garrison <<
+									" forts=" << forts_before << "->" << player_nation.forts << " upkeep=" << upkeep_before << "->" << preview_fort_upkeep(data.catalog, unsigned(player_id)) << "\n";
+							}
+							view.frontend.build_open = false;
 							player_nation.military.treasury = treasury_saved;
 						}
 						player_nation.military.power[0] = adm_before;
