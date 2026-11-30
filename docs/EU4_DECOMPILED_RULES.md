@@ -204,7 +204,11 @@ Inland seas are the `inland_sea` terrain of `map/terrain.txt`: its `terrain_over
     | Appanages | 2.9% | 5.0% |
     | Tributaries | 2.8% | 3.5% |
   - **More autonomy in the save:** many provinces have extra points (2–7) on top of history, and some have 100. Those sources are not traced.
-  - **Territories are not the explanation.** The save's `map_area_data` lists each area's country states. Of the 140 provinces at 90+ autonomy, 125 lie in their owner's states and all are its cores (Aragon's Sardinian provinces, Lithuania's Yedisan). Most provinces outside states have low autonomy, so `territory_*`'s `min_local_autonomy` 90 does not act at the start. The source of the 100s and of the extra 2–7 points is still open.
+  - **Territories are not the explanation.** The save's `map_area_data` lists each area's country states. Of the 140 provinces at 90+ autonomy, 125 lie in their owner's states and all are its cores (Aragon's Sardinian provinces, Lithuania's Yedisan). Most provinces outside states have low autonomy, so `territory_*`'s `min_local_autonomy` 90 does not act at the start. Also ruled out:
+  - estate "guaranteed autonomy" modifiers: 132 of the 140 have none;
+  - a recent owner change in history: 137 of the 140 have none since 1414.
+
+  Many of the 100s are native lands (South America), whose tax in the save is higher than Mercator's, so that autonomy does not reduce their tax the usual way. The source of the 100s and of the extra 2–7 points is still open.
   - **The formula is in doubt.** Armagnac (appanage) has base tax 5 / 3 / 2 with save autonomy 29 / 39 / 2, and collects 21.4 a year. Applying autonomy as Mercator does gives less. Adding it to the tax modifier gives 19.3, and half-autonomy multiplication gives 20.7. Next step: trace how eu4.exe applies `local_autonomy_multiplicative` to tax, rather than fit it.
   - **Natives:** North American natives are still +1.3 a year high in the save.
 
