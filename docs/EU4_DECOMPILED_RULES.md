@@ -204,6 +204,7 @@ Inland seas are the `inland_sea` terrain of `map/terrain.txt`: its `terrain_over
     | Appanages | 2.9% | 5.0% |
     | Tributaries | 2.8% | 3.5% |
   - **More autonomy in the save:** many provinces have extra points (2–7) on top of history, and some have 100. Those sources are not traced.
+  - **The formula is in doubt.** Armagnac (appanage) has base tax 5 / 3 / 2 with save autonomy 29 / 39 / 2, and collects 21.4 a year. Applying autonomy as Mercator does gives less. Adding it to the tax modifier gives 19.3, and half-autonomy multiplication gives 20.7. Next step: trace how eu4.exe applies `local_autonomy_multiplicative` to tax, rather than fit it.
   - **Natives:** North American natives are still +1.3 a year high in the save.
 
 - **Province force limit terms (2026-11-29):** force limits now add each owned province's own terms. These are the trade good's `province` block (grain: land +0.5; naval supplies: naval +0.5, counted in every owned province, not only ports) and buildings / province modifiers (`land_forcelimit`, `naval_forcelimit`).
