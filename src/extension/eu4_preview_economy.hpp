@@ -56,11 +56,14 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		auto const& profile = catalog.province_profiles[p];
 		const auto [base_tax, base_production, base_manpower] = profile.development;
 		const double development = double(base_tax + base_production + base_manpower);
-		land_dev[owner] += development;
+		// The development static modifier's land_forcelimit / naval_forcelimit (0.1 each) are "affected by autonomy":
+		// x (1 - autonomy), the capital's autonomy being 0 (CAPITAL_MAX_AUTONOMY).
+		const double kept_development = development * (1.0 - (country.capital == p ? 0.0 : profile.local_autonomy) / 100.0);
+		land_dev[owner] += kept_development;
 		if(p < catalog.province_land_forcelimit.size()) land_extra[owner] += catalog.province_land_forcelimit[p];
 		if(p < catalog.province_naval_forcelimit.size()) naval_extra[owner] += catalog.province_naval_forcelimit[p];
 		if(profile.coastal) {
-			coastal_dev[owner] += development;
+			coastal_dev[owner] += kept_development;
 			sailors[owner] += catalog.province_sailors[p];
 		}
 		// An occupied province pays its owner no tax (France 1577: -1.1% with, +19% at the `occupied` -50%).
