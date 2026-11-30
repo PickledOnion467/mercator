@@ -4,6 +4,7 @@
 // modifiers' effects come from common/event_modifiers (catalog.named_modifiers) and are added to the country's
 // start_modifiers while they last.
 #include "world_preview_catalog.hpp"
+#include "eu4_preview_economy.hpp"
 #include "mercator/eu4/script.hpp"
 #include <optional>
 #include <random>
@@ -160,7 +161,25 @@ struct preview_effect_context {
 	int year = 1444;
 	std::vector<std::string>* queued_events = nullptr;
 	size_t unhandled = 0;
+	uint16_t province = 0; // a province scope (capital_scope, random_owned_province ...), 0 for the country
+	std::mt19937* random = nullptr; // random_owned_province's pick
+	unsigned depth = 0; // scripted effects calling scripted effects
 };
+// A province's development changes by `amount` (EU4 keeps each part at least 1): tax counts in the next economy
+// aggregation; trade goods produced (0.2 per base production), manpower and sailors scale with the part they come from.
+inline void preview_change_development(preview_catalog& catalog, uint16_t province, size_t part, double amount) {
+	if(!province || province >= catalog.province_profiles.size()) return;
+	auto& development = catalog.province_profiles[province].development;
+	const int before = development[part];
+	const int after = std::max(1, before + int(std::lround(amount)));
+	if(after == before) return;
+	const int total_before = development[0] + development[1] + development[2];
+	development[part] = after;
+	const int total_after = development[0] + development[1] + development[2];
+	if(part == 1 && province < catalog.province_raw_goods.size()) catalog.province_raw_goods[province] += 0.2 * (after - before);
+	if(part == 2 && province < catalog.province_manpower.size() && before > 0) catalog.province_manpower[province] *= double(after) / before;
+	if(province < catalog.province_sailors.size() && total_before > 0) catalog.province_sailors[province] *= double(total_after) / total_before;
+}
 inline void preview_run_effects(mercator::eu4::script::Document const& doc, uint32_t block, preview_effect_context& ctx);
 inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint32_t index, preview_effect_context& ctx, bool& previous_branch_taken) {
 	auto const& node = doc.nodes[index];
@@ -176,7 +195,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		if(key != "else")
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
 				if(doc.nodes[part].block && doc.nodes[part].key == "limit")
-					holds = preview_eval_trigger(doc, part, {&catalog, ctx.country, ctx.year}) == true;
+					holds = preview_eval_trigger(doc, part, {&catalog, ctx.country, ctx.year, ctx.province}) == true;
 		previous_branch_taken = key == "if" ? holds : previous_branch_taken || holds;
 		if(holds) {
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
@@ -190,9 +209,62 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	previous_branch_taken = false;
 	if(key == "hidden_effect") { preview_run_effects(doc, index, ctx); return; }
 	if(key == "custom_tooltip" || key == "tooltip" || key == "name" || key == "ai_chance" || key == "highlight" || key == "trigger") return;
+	// Province scopes: the capital, one random owned province, or every owned province, each with an optional limit.
+	if(node.block && (key == "capital_scope" || key == "random_owned_province" || key == "every_owned_province")) {
+		uint32_t limit = 0;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+			if(doc.nodes[part].block && doc.nodes[part].key == "limit") limit = part;
+		std::vector<uint16_t> chosen;
+		if(key == "capital_scope") { if(c.capital) chosen.push_back(uint16_t(c.capital)); }
+		else for(size_t p = 1; p < catalog.owners.size(); ++p)
+			if(catalog.owners[p] == ctx.country && (!limit || preview_eval_trigger(doc, limit, {&catalog, ctx.country, ctx.year, uint16_t(p)}) == true))
+				chosen.push_back(uint16_t(p));
+		if(key == "random_owned_province" && chosen.size() > 1) {
+			const size_t pick = ctx.random ? std::uniform_int_distribution<size_t>(0, chosen.size() - 1)(*ctx.random) : 0;
+			chosen = {chosen[pick]};
+		}
+		const auto outer = ctx.province;
+		for(const auto p : chosen) {
+			ctx.province = p;
+			bool inner = false;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+				if(!(doc.nodes[part].block && doc.nodes[part].key == "limit")) preview_run_effect(doc, part, ctx, inner);
+		}
+		ctx.province = outer;
+		return;
+	}
+	if(ctx.province) {
+		if(key == "add_base_tax") { preview_change_development(catalog, ctx.province, 0, number); return; }
+		if(key == "add_base_production") { preview_change_development(catalog, ctx.province, 1, number); return; }
+		if(key == "add_base_manpower") { preview_change_development(catalog, ctx.province, 2, number); return; }
+		++ctx.unhandled;
+		return;
+	}
+	// A scripted effect called with `= yes` runs its block; parameterised calls ($param$) are not handled.
+	if(const auto scripted = catalog.scripted_effects.find(key); scripted != catalog.scripted_effects.end()) {
+		if(node.block || value != "yes" || ctx.depth > 8) { ++ctx.unhandled; return; }
+		++ctx.depth;
+		preview_run_effects(*catalog.event_documents[scripted->second.first], scripted->second.second, ctx);
+		--ctx.depth;
+		return;
+	}
 	if(key == "add_prestige") { c.prestige = std::clamp(c.prestige + number, -100.0, 100.0); return; }
 	if(key == "add_treasury") { c.military.treasury += number; return; }
-	if(key == "add_stability") { c.stability = std::clamp(c.stability + number, -3.0, 3.0); return; }
+	if(key == "add_stability") { preview_set_stability(catalog, ctx.country, std::clamp(c.stability + number, -3.0, 3.0)); return; }
+	// Country values Mercator keeps: corruption and legitimacy (0-100), army tradition (0-100), inflation (percent,
+	// not below 0), manpower (add_manpower is in thousands of men) and sailors (men).
+	if(key == "add_corruption") { c.corruption = std::clamp(c.corruption + number, 0.0, 100.0); return; }
+	if(key == "add_legitimacy") { c.legitimacy = std::clamp(c.legitimacy + number, 0.0, 100.0); return; }
+	if(key == "add_army_tradition") { c.military.army_tradition = std::clamp(c.military.army_tradition + number, 0.0, 100.0); return; }
+	if(key == "add_inflation") {
+		// The static `inflation` modifier applies once per point, as for loans (preview_take_loan).
+		const double change = std::max(0.0, c.military.inflation + number) - c.military.inflation;
+		c.military.inflation += change;
+		for(auto const& [modifier, amount] : catalog.inflation_terms) c.start_modifiers[modifier] += change * amount;
+		return;
+	}
+	if(key == "add_manpower") { c.military.manpower = std::max(0.0, c.military.manpower + number * 1000.0); return; }
+	if(key == "add_sailors") { c.military.sailors = std::max(0.0, c.military.sailors + number); return; }
 	if(key == "add_adm_power") { c.military.power[0] += number; return; }
 	if(key == "add_dip_power") { c.military.power[1] += number; return; }
 	if(key == "add_mil_power") { c.military.power[2] += number; return; }
@@ -238,10 +310,15 @@ inline uint32_t preview_event_option(preview_catalog const& catalog, preview_cat
 // queue. Returns the number of effects that were skipped as not handled.
 inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned country, preview_catalog::event_entry const& e, size_t k, uint16_t today, int year) {
 	auto const& doc = *catalog.event_documents[e.document];
+	std::mt19937 random(uint32_t(today) * 7919u + country);
 	preview_effect_context ctx{&catalog, country, today, year, &catalog.pending_events};
+	ctx.random = &random;
 	for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling)
 		if(doc.nodes[field].block && doc.nodes[field].key == "immediate") preview_run_effects(doc, field, ctx);
 	if(const auto option = preview_event_option(catalog, e, k)) preview_run_effects(doc, option, ctx);
+	// `after` runs once whichever option was chosen.
+	for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling)
+		if(doc.nodes[field].block && doc.nodes[field].key == "after") preview_run_effects(doc, field, ctx);
 	return ctx.unhandled;
 }
 // The months a random event takes on average for a country: mean_time_to_happen's months x each `modifier { factor }`

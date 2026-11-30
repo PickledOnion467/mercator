@@ -872,6 +872,17 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				catalog.pulses.push_back(std::move(pulse));
 			}
 		}
+		// Scripted effects (common/scripted_effects), run by name from event effects.
+		for(auto const& entry : files.list("common/scripted_effects", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto document = std::make_shared<mercator::eu4::script::Document>(
+				mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			if(document->nodes.empty()) continue;
+			const auto index = uint32_t(catalog.event_documents.size());
+			for(auto top = document->nodes[0].first_child; top; top = document->nodes[top].next_sibling)
+				if(document->nodes[top].block) catalog.scripted_effects.insert_or_assign(document->nodes[top].key, std::pair{index, top});
+			catalog.event_documents.push_back(std::move(document));
+		}
 		// Country events (events/*.txt) for the event engine (eu4_preview_events.hpp).
 		for(auto const& entry : files.list("events", ".txt")) {
 			const auto path = files.resolve(entry);

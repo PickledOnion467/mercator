@@ -3529,6 +3529,18 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									data.catalog.pending_events.clear();
 									view.frontend.peace_target = peace_before;
 								}
+								// Event 729's first option: capital_scope = { add_base_tax = 1 } and add_yearly_manpower (not handled).
+								if(const auto* e729 = preview_find_event(data.catalog, "729")) {
+									const auto player = view.frontend.playing_country();
+									const auto capital = data.catalog.countries[player].capital;
+									const int tax_before = data.catalog.province_profiles[capital].development[0];
+									const double monthly_before = data.catalog.countries[player].economy.monthly_tax;
+									const auto skipped729 = preview_apply_event_option(data.catalog, unsigned(player), *e729, 0, uint16_t(view.state.current_date.value), 1444);
+									preview_aggregate_economy(data.catalog);
+									study_report << "event_729 capital_base_tax=" << tax_before << "->" << data.catalog.province_profiles[capital].development[0] <<
+										" monthly_tax=" << monthly_before << "->" << data.catalog.countries[player].economy.monthly_tax << " skipped=" << skipped729 << "\n";
+									data.catalog.pending_events.clear();
+								}
 							}
 						}
 					}
