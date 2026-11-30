@@ -9027,10 +9027,10 @@ guiTypes = {
 					name = "peace_window_entry"
 					position = { x = 0 y = 0 }
 					size = { x = 407 y = 26 }
-					guiButtonType = {
+					iconType = {
 						name = "peace_window_entry_select"
 						position = { x = 0 y = 0 }
-						quadTextureSprite = "GFX_peace_list_button"
+						spriteType = "GFX_peace_list_button"
 						mercator_frame_binding = "row_frame"
 						mercator_action = "peace_toggle"
 						mercator_argument = "row"

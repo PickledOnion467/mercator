@@ -3367,7 +3367,21 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							if(data.catalog.owners[p] == castile) data.catalog.controllers[p] = player_id;
 						}
 						view.frontend.invalidate();
-						snap("-peace", 1200); // the peace window with Castile occupied
+						{
+							// Zoomed out over Castile, with the dearest province unticked, so both row states and the map colours show.
+							const auto zoom_before = view.state.map_state.zoom;
+							const auto castile_capital = data.catalog.countries[castile].capital;
+							view.state.map_state.zoom = 4.5f;
+							if(castile_capital < data.catalog.army_positions.size() && data.catalog.army_positions[castile_capital].x >= 0.f)
+								view.pin_anchor(data.catalog.army_positions[castile_capital], {view.width * .6f, view.height * .45f});
+							view.draw();
+							const auto kept = view.frontend.peace_selected;
+							if(!view.frontend.peace_selected.empty()) view.frontend.peace_selected.erase(view.frontend.peace_selected.begin());
+							view.frontend.invalidate();
+							snap("-peace", 1200); // the peace window with Castile occupied
+							view.frontend.peace_selected = kept;
+							view.state.map_state.zoom = zoom_before;
+						}
 						view.activate_ui({preview_ui_action::declare_war, 0});
 						study_report << "peace_short_of_dip=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
 						data.catalog.countries[player_id].military.power[1] += 300.0;
