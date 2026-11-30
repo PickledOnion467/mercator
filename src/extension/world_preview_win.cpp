@@ -1145,6 +1145,12 @@ struct preview {
 				std::erase_if(data.catalog.pending_events, [&](auto const& p) { return !preview_find_event(data.catalog, p.id); });
 				if(!data.catalog.pending_events.empty()) frontend.invalidate();
 			}
+			if(!data.catalog.startup_fired) {
+				// on_startup fires once for every country at the game's start (save_global_event_target_as = EmperorOfChina ...).
+				data.catalog.startup_fired = true;
+				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
+					if(data.catalog.countries[id].owned) preview_fire_on_action(data.catalog, "on_startup", id, &event_dice);
+			}
 			preview_run_ai_events(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); // the AI's events that are due
 			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
 			{
@@ -4388,6 +4394,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				std::mt19937 dice(1444);
 				const auto t0 = std::chrono::steady_clock::now();
 				double roll_ms = 0;
+				if(!c.startup_fired) {
+					c.startup_fired = true;
+					for(unsigned id = 1; id < c.countries.size(); ++id) if(c.countries[id].owned) preview_fire_on_action(c, "on_startup", id, &dice);
+				}
 				std::array<double, 3> part_ms{};
 				const uint16_t start_day = c.today;
 				std::unordered_map<std::string, unsigned> fired;

@@ -527,6 +527,7 @@ struct preview_catalog {
 	std::vector<uint8_t> institution_spawned; // per institution
 	std::vector<uint16_t> institution_origin; // per institution: the province it spawned in (0: history or none)
 	bool institutions_started = false; // province presence filled from the `history` triggers
+	bool startup_fired = false; // on_startup has fired for every country (the first day)
 	std::unordered_map<std::string, bool> states; // area_key + "|" + owner index: the areas that are states
 	std::unordered_map<std::string, uint16_t> global_flags; // set_global_flag, with the day set
 	std::unordered_map<std::string, unsigned> tag_index; // country tag -> index

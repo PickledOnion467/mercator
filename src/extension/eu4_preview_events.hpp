@@ -1381,7 +1381,22 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		}
 		return;
 	}
-	// Country scopes: ROOT, FROM, a tag, the overlord, a province's owner or controller.
+	// Country scopes: ROOT, FROM, a tag, the overlord, the emperor, a province's owner or controller.
+	if(node.block && key == "emperor") {
+		unsigned who = 0;
+		for(unsigned k = 1; k < catalog.countries.size(); ++k) if(catalog.countries[k].owned && catalog.countries[k].is_emperor) { who = k; break; }
+		if(!who) return;
+		const auto outer_country = ctx.country, outer_root = ctx.root;
+		const auto outer_province = ctx.province;
+		if(!ctx.root) ctx.root = ctx.country;
+		ctx.country = who;
+		ctx.province = 0;
+		preview_run_effects(doc, index, ctx);
+		ctx.country = outer_country;
+		ctx.root = outer_root;
+		ctx.province = outer_province;
+		return;
+	}
 	if(node.block && (key == "ROOT" || key == "overlord" || key == "owner" || key == "controller" ||
 			(key.size() == 3 && std::isupper(static_cast<unsigned char>(key[0])) && catalog.tag_index.contains(key)))) {
 		unsigned who = 0;
