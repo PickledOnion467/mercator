@@ -1052,8 +1052,7 @@ struct preview {
 				else if(preview_allied(c, player, target_country) || subject) frontend.recruit_message = L"You cannot declare war on an ally or a subject.";
 				else {
 					// No casus belli yet: EU4's fallback_wargoal (common/wargoal_types), a superiority goal.
-					c.wars.push_back({{player}, {target_country}, c.countries[player].name + L" against " + c.countries[target_country].name});
-					c.wars.back().superiority = true;
+					preview_declare_war(c, unsigned(player), unsigned(target_country));
 					frontend.recruit_message = L"War declared on " + c.countries[target_country].name + L".";
 				}
 				frontend.invalidate();
@@ -4020,10 +4019,16 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									study_report << "effects regiments " << regiments_before << "->" << regiments_after << " armies " << armies_before << "->" << data.catalog.armies.size() << " unhandled=" << unhandled_units;
 									if(!player_nation.subjects.empty()) {
 										const auto subject = player_nation.subjects.front().first;
+										const auto saved_subject = data.catalog.countries[subject];
+										const auto saved_subjects = player_nation.subjects;
+										const auto saved_sprites = player_nation.subject_sprites;
 										const auto tag = data.catalog.countries[subject].tag;
 										const auto type = data.catalog.countries[subject].subject_type;
 										const auto unhandled_free = run(("free_vassal = " + tag).c_str());
 										study_report << " free_vassal " << tag << " (" << type << ") overlord_now=" << data.catalog.countries[subject].overlord << " subjects_left=" << player_nation.subjects.size() << " unhandled=" << unhandled_free;
+										data.catalog.countries[subject] = saved_subject; // restored for the studies after this one
+										player_nation.subjects = saved_subjects;
+										player_nation.subject_sprites = saved_sprites;
 									}
 									study_report << "\n";
 								}

@@ -825,8 +825,13 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   country's unit of the kind in the province. It joins the country's idle army there or forms a new one.
 - **`free_vassal = <country>`** ends the subject relation: the overlord's list entry and the subject type's static
   modifiers go.
-- Not ported (no state in the preview): `add_splendor` and `add_power_projection`. Also not ported:
-  `declare_war_with_cb`, because declaring war lives in the window's UI code.
+- Not ported (no state in the preview): `add_splendor` and `add_power_projection`.
+- **`declare_war_with_cb = { who }`** declares war when the player is one side (`preview_declare_war`, which the
+  declare-war button now uses too).
+  - It is one attacker against one defender, with a superiority goal; casus belli war goals and allies joining are not
+    modelled.
+  - Between two AI countries it is left undone: peace between AI countries belongs to the military AI, which is
+    deferred, so such a war could never end.
 - **Study now:** 92 AI events a year, with 17 effects unhandled. The most common are units in provinces (infantry,
   cavalry), declare_war_with_cb, free_vassal, add_splendor and add_power_projection.
 - **Event window:** EU4's `interface/eventwindow.gui` positions and sprites; the event's own picture.

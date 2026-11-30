@@ -1073,6 +1073,13 @@ inline bool preview_add_government_reform(preview_catalog& catalog, unsigned cou
 	}
 	return false;
 }
+// A war begins between two countries (the declare-war button, declare_war_with_cb): one attacker and one defender, with
+// EU4's fallback_wargoal, a superiority goal (casus belli war goals are not modelled). Allies are not called in.
+inline void preview_declare_war(preview_catalog& catalog, unsigned attacker, unsigned defender) {
+	if(!attacker || !defender || attacker == defender || attacker >= catalog.countries.size() || defender >= catalog.countries.size()) return;
+	catalog.wars.push_back({{attacker}, {defender}, catalog.countries[attacker].name + L" against " + catalog.countries[defender].name});
+	catalog.wars.back().superiority = true;
+}
 // A country becomes `overlord`'s subject of `type` during play: the overlord's subject list (with the type's title and
 // sprite, as the import fills them) and the type's static modifiers on the subject.
 inline void preview_make_subject(preview_catalog& catalog, unsigned overlord, unsigned subject, std::string const& type) {
@@ -1729,6 +1736,21 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	}
 	// country_event / province_event = { id days }: queued for the scope's country (only the player's events are run;
 	// other countries' are chosen by the AI, not simulated). FROM in the new event is this event's country.
+	// declare_war_with_cb = { who casus_belli }: the scope declares war on `who` (preview_declare_war; the casus belli's war
+	// goal is not modelled), when the player is one side. Nothing happens when they are already at war.
+	if(key == "declare_war_with_cb" && node.block) {
+		std::string who;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+			if(doc.nodes[part].key == "who") { who = doc.nodes[part].value; std::erase(who, '"'); }
+		const auto target = preview_scope_country({&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from}, who);
+		if(!target) { ++ctx.unhandled; return; }
+		if(!*target || !catalog.countries[*target].owned || preview_at_war_with(catalog, ctx.country, *target)) return;
+		// Between two AI countries the war could never end: making peace is the military AI's, which is deferred. Such a
+		// declaration is left undone (counted as unhandled) until it is.
+		if(!catalog.player || (ctx.country != catalog.player && *target != catalog.player)) { ++ctx.unhandled; return; }
+		preview_declare_war(catalog, ctx.country, *target);
+		return;
+	}
 	// free_vassal = <country>: the country's subject becomes independent: the relation, the overlord's list entry and the
 	// subject type's static modifiers go.
 	if(key == "free_vassal" && !node.block) {
