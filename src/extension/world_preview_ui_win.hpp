@@ -190,7 +190,8 @@ class preview_world_interface {
 	unsigned inspected_country = 0, secondary_flag_country = 0;
 	// The country the diplomacy page describes: another country after a right-click on its land, else the player's.
 	unsigned diplomacy_target = 0;
-	std::vector<std::wstring> peace_rows; // province name, peace cost
+	std::vector<std::wstring> peace_rows; // province name, peace cost, diplomatic power, prestige
+	std::array<std::wstring, 6> peace_texts; // owned storage for the peace window's values (values holds views)
 	std::vector<uint16_t> trade_row_nodes; // the trade page's rows: their node indices
 	std::vector<std::wstring> diplomacy_texts, diplomacy_enemy_tags;
 	// The action list: Declare War, then each category, its actions listed under it while it is open, as in EU4.
@@ -1449,9 +1450,19 @@ class preview_world_interface {
 		repeat_field = [&catalog, country, subject, nation_country, &record_list, &records, &nation, &trade_nodes, home_node, battle_ships, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
 			if(list == "peace_provinces") {
 				if(row >= peace_rows.size()) return {};
-				const auto at = peace_rows[row].find(L'	');
-				if(field == "row_label") return peace_rows[row].substr(0, at);
-				if(field == "row_value") return at == std::wstring::npos ? std::wstring{} : peace_rows[row].substr(at + 1);
+				std::vector<std::wstring> parts;
+				for(size_t from = 0;;) {
+					const auto at = peace_rows[row].find(L'	', from);
+					parts.push_back(peace_rows[row].substr(from, at == std::wstring::npos ? std::wstring::npos : at - from));
+					if(at == std::wstring::npos) break;
+					from = at + 1;
+				}
+				const auto part = [&](size_t k) { return k < parts.size() ? parts[k] : std::wstring{}; };
+				if(field == "row_label") return part(0);
+				if(field == "row_value") return part(1);
+				if(field == "row_dip") return part(2);
+				if(field == "row_prestige") return part(3);
+				if(field == "row_overex") return std::wstring(L"-");
 				return {};
 			}
 			if(list == "diplomacy_actions") {
@@ -2331,17 +2342,33 @@ class preview_world_interface {
 					prestige += std::min(100.0, std::min(30.0, double(d[0] + d[1] + d[2])) * .25);
 					std::wostringstream row;
 					row.imbue(std::locale::classic());
-					row << (p < catalog.names.size() ? catalog.names[p] : std::wstring{}) << L'	' << std::fixed << std::setprecision(1) <<
-						preview_peace_province_cost(catalog, p, war) << L'%';
+					const double cost = preview_peace_province_cost(catalog, p, war);
+					const bool goal = war.goal_province && catalog.province_profiles[p].original_id == war.goal_province;
+					row << (p < catalog.names.size() ? catalog.names[p] : std::wstring{}) << L'	' << std::fixed << std::setprecision(0) <<
+						cost << L'%' << L'	' << (goal ? 0.0 : std::floor(cost) * 2.5) << L'	' <<
+						std::min(100.0, std::min(30.0, double(d[0] + d[1] + d[2])) * .25);
 					peace_rows.push_back(row.str());
 				}
 				const auto whole = [](double v) { std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(0) << v; return o.str(); };
+				peace_texts[0] = war.name;
+				peace_texts[1] = whole(preview_war_score(catalog, war, attacking)) + L"%";
+				peace_texts[2] = whole(terms.cost) + L"%";
+				peace_texts[3] = whole(preview_peace_dip_cost(terms));
+				peace_texts[4] = whole(prestige);
+				{
+					// The summary line: the truce the deal would establish (preview_truce_months).
+					std::wostringstream desc;
+					desc.imbue(std::locale::classic());
+					desc << terms.provinces.size() << L" provinces; truce " << preview_truce_months(terms.cost) << L" months.";
+					peace_texts[5] = desc.str();
+				}
 				values.emplace_back("peace_shown", L"yes");
-				values.emplace_back("peace_war_name", war.name);
-				values.emplace_back("peace_warscore", whole(preview_war_score(catalog, war, attacking)) + L"%");
-				values.emplace_back("peace_offer_score", whole(terms.cost) + L"%");
-				values.emplace_back("peace_dip_value", whole(preview_peace_dip_cost(terms)));
-				values.emplace_back("peace_prestige_value", whole(prestige));
+				values.emplace_back("peace_war_name", peace_texts[0]);
+				values.emplace_back("peace_warscore", peace_texts[1]);
+				values.emplace_back("peace_offer_score", peace_texts[2]);
+				values.emplace_back("peace_dip_value", peace_texts[3]);
+				values.emplace_back("peace_prestige_value", peace_texts[4]);
+				values.emplace_back("peace_desc", peace_texts[5]);
 				break;
 			}
 		}
@@ -2566,6 +2593,8 @@ class preview_world_interface {
 						if(node.binding == "country_flag" && !province_panel && panel_flag) visual.replacement = panel_flag;
 			if(node.binding == "inspector_flag") visual.replacement = panel_flag;
 			if(node.binding == "player_flag" && !flag.rgba.empty()) visual.replacement = &flag;
+			if(node.binding == "peace_player_flag") visual.replacement = country_flag(catalog, campaign_country);
+			if(node.binding == "peace_opponent_flag") visual.replacement = country_flag(catalog, peace_target);
 			if(node.binding == "province_landscape") visual.replacement = landscape;
 			if(node.binding == "province_owner_flag") visual.replacement = country_flag(catalog, owner);
 			if(node.binding == "province_controller_flag") visual.replacement = country_flag(catalog, occupied ? controller : 0u);
@@ -3456,6 +3485,13 @@ void main() {
 		return offset;
 	}
 	// Right-clicking a country on the map opens its diplomacy view, as in EU4; the player's own opens theirs.
+	// Opens the peace window for a war with `target` and closes the management view, as EU4's peace view replaces it.
+	void open_peace(unsigned target) {
+		peace_target = target;
+		management_page = preview_management_page::inspector;
+		recruit_message.clear();
+		invalidate();
+	}
 	void open_diplomacy(unsigned target) {
 		if(!campaign_country) return;
 		open_management(preview_management_page::diplomacy);

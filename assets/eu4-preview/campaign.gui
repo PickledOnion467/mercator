@@ -8838,9 +8838,10 @@ guiTypes = {
 		# block at (0, 156) and the defender's at (0, 388), positions inside them unchanged). Shown while the selected army
 		# fights a land battle. Values come from Mercator's battle (docs/EU4_DECOMPILED_RULES.md): each side's die for the
 		# phase and its general's bonus, the share of maximum morale its regiments keep, discipline, tactics and men by type.
-		# The peace window (EU4 interface/peaceview.gui peace_view, simplified): the war, its war score, the provinces an
-		# enforced peace takes with their peace cost, the prestige and diplomatic power, Send and close. Positions and
-		# sprites follow peaceview.gui; the other peace options and tabs are not modelled.
+		# The peace window: EU4 interface/peaceview.gui `peace_view` (positions, sprites and fonts from that file). Demand tab
+		# only; the province list is the provinces an enforced peace takes (eu4_preview_war.hpp) with their war score cost,
+		# diplomatic power and prestige. The other peace options (icons) are drawn but not offered; Suggest Demands is the
+		# same selection.
 		containerWindowType = {
 			name = "peace_window"
 			position = { x = 55 y = -568 }
@@ -8852,6 +8853,340 @@ guiTypes = {
 				name = "peace_window_bg"
 				position = { x = -82 y = -5 }
 				spriteType = "GFX_peace_demand_bg"
+			}
+			guiButtonType = {
+				name = "peace_window_demand_tab"
+				position = { x = 58 y = 86 }
+				quadTextureSprite = "GFX_peaceview_tabs"
+			}
+			guiButtonType = {
+				name = "peace_window_offer_tab"
+				position = { x = 253 y = 86 }
+				quadTextureSprite = "GFX_peaceview_tabs"
+				mercator_tooltip = "Offering terms needs the enemy AI to accept (not simulated)."
+			}
+			instantTextBoxType = {
+				name = "peace_window_demand_title"
+				position = { x = 87 y = 100 }
+				size = { x = 127 y = 24 }
+				font = "vic_22"
+				format = "centre"
+				text = "Demand Tribute"
+			}
+			instantTextBoxType = {
+				name = "peace_window_offer_title"
+				position = { x = 283 y = 100 }
+				size = { x = 127 y = 24 }
+				font = "vic_22"
+				format = "centre"
+				text = "Offer Tribute"
+			}
+			iconType = {
+				name = "peace_window_player_shield"
+				position = { x = 20 y = 5 }
+				size = { x = 92 y = 92 }
+				mercator_binding = "peace_player_flag"
+				mercator_style = "masked_shield"
+				mercator_shield_mask = "gfx/interface/shield_mask.tga"
+				mercator_shield_overlay = "gfx/interface/shield_frame.dds"
+			}
+			iconType = {
+				name = "peace_window_opponent_shield"
+				position = { x = 390 y = 5 }
+				size = { x = 92 y = 92 }
+				mercator_binding = "peace_opponent_flag"
+				mercator_style = "masked_shield"
+				mercator_shield_mask = "gfx/interface/shield_mask.tga"
+				mercator_shield_overlay = "gfx/interface/shield_frame.dds"
+			}
+			guiButtonType = {
+				name = "peace_window_secede_provinces"
+				position = { x = 50 y = 133 }
+				quadTextureSprite = "GFX_peace_tab_new"
+				mercator_tooltip = "Demand provinces"
+			}
+			iconType = {
+				name = "peace_window_icon_secede_provinces"
+				position = { x = 57 y = 141 }
+				spriteType = "GFX_cede_provinces_icon"
+			}
+			guiButtonType = {
+				name = "peace_window_give_up_cores"
+				position = { x = 109 y = 133 }
+				quadTextureSprite = "GFX_peace_tab_new"
+				mercator_tooltip = "Revoke cores: not modelled"
+			}
+			iconType = {
+				name = "peace_window_icon_give_up_cores"
+				position = { x = 116 y = 141 }
+				spriteType = "GFX_revoke_core_icon"
+			}
+			guiButtonType = {
+				name = "peace_window_return_cores"
+				position = { x = 168 y = 133 }
+				quadTextureSprite = "GFX_peace_tab_new"
+				mercator_tooltip = "Return cores: not modelled"
+			}
+			iconType = {
+				name = "peace_window_icon_return_cores"
+				position = { x = 176 y = 141 }
+				spriteType = "GFX_return_core_icon"
+			}
+			guiButtonType = {
+				name = "peace_window_cancel_vassals"
+				position = { x = 227 y = 133 }
+				quadTextureSprite = "GFX_peace_tab_new"
+				mercator_tooltip = "Release vassals: not modelled"
+			}
+			iconType = {
+				name = "peace_window_icon_cancel_vassals"
+				position = { x = 234 y = 141 }
+				spriteType = "GFX_cancel_vassals_icon"
+			}
+			guiButtonType = {
+				name = "peace_window_release_nations"
+				position = { x = 286 y = 133 }
+				quadTextureSprite = "GFX_peace_tab_new"
+				mercator_tooltip = "Release nations: not modelled"
+			}
+			iconType = {
+				name = "peace_window_icon_release_nations"
+				position = { x = 294 y = 141 }
+				spriteType = "GFX_release_nation_icon"
+			}
+			guiButtonType = {
+				name = "peace_window_annul_treaties"
+				position = { x = 345 y = 133 }
+				quadTextureSprite = "GFX_peace_tab_new"
+				mercator_tooltip = "Annul treaties: not modelled"
+			}
+			iconType = {
+				name = "peace_window_icon_annul_treaties"
+				position = { x = 352 y = 141 }
+				spriteType = "GFX_annul_treaties_icon"
+			}
+			guiButtonType = {
+				name = "peace_window_treaties"
+				position = { x = 404 y = 133 }
+				quadTextureSprite = "GFX_peace_tab_new"
+				mercator_tooltip = "Other treaties: not modelled"
+			}
+			iconType = {
+				name = "peace_window_icon_treaties"
+				position = { x = 411 y = 141 }
+				spriteType = "GFX_treaties_icon"
+			}
+			guiButtonType = {
+				name = "peace_window_sort_receiver"
+				position = { x = 57 y = 182 }
+				quadTextureSprite = "GFX_sort_shield"
+			}
+			guiButtonType = {
+				name = "peace_window_sort_text"
+				position = { x = 83 y = 184 }
+				quadTextureSprite = "GFX_sort_160_peace"
+				buttonText = "Name"
+				buttonFont = "vic_18"
+			}
+			guiButtonType = {
+				name = "peace_window_sort_giver"
+				position = { x = 241 y = 182 }
+				quadTextureSprite = "GFX_sort_shield"
+			}
+			guiButtonType = {
+				name = "peace_window_sort_overex"
+				position = { x = 267 y = 184 }
+				quadTextureSprite = "GFX_sort_64"
+				buttonText = "Overex."
+				buttonFont = "vic_18"
+			}
+			guiButtonType = {
+				name = "peace_window_sort_cost"
+				position = { x = 329 y = 184 }
+				quadTextureSprite = "GFX_sort_64"
+				buttonText = "War Score"
+				buttonFont = "vic_18"
+			}
+			guiButtonType = {
+				name = "peace_window_sort_dip"
+				position = { x = 391 y = 184 }
+				quadTextureSprite = "GFX_sort_diplomatic_cost"
+			}
+			guiButtonType = {
+				name = "peace_window_sort_prestige"
+				position = { x = 420 y = 184 }
+				quadTextureSprite = "GFX_sort_prestige_cost"
+			}
+			listBoxType = {
+				name = "peace_window_list"
+				position = { x = 55 y = 207 }
+				size = { x = 407 y = 130 }
+				mercator_repeat = "peace_provinces"
+				clipping = "yes"
+				containerWindowType = {
+					name = "peace_window_entry"
+					position = { x = 0 y = 0 }
+					size = { x = 407 y = 26 }
+					iconType = {
+						name = "peace_window_entry_bg"
+						position = { x = 0 y = 0 }
+						spriteType = "GFX_peace_list_button"
+					}
+					instantTextBoxType = {
+						name = "peace_window_entry_text"
+						position = { x = 32 y = 5 }
+						size = { x = 180 y = 20 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "row_label"
+					}
+					instantTextBoxType = {
+						name = "peace_window_entry_overex"
+						position = { x = 232 y = 5 }
+						size = { x = 60 y = 20 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "row_overex"
+						mercator_tooltip = "Overextension: not modelled"
+					}
+					instantTextBoxType = {
+						name = "peace_window_entry_score"
+						position = { x = 276 y = 5 }
+						size = { x = 60 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_value"
+					}
+					instantTextBoxType = {
+						name = "peace_window_entry_dip"
+						position = { x = 340 y = 5 }
+						size = { x = 26 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_dip"
+					}
+					instantTextBoxType = {
+						name = "peace_window_entry_prestige"
+						position = { x = 370 y = 5 }
+						size = { x = 26 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_prestige"
+					}
+				}
+			}
+			instantTextBoxType = {
+				name = "peace_window_summary"
+				position = { x = 220 y = 350 }
+				size = { x = 128 y = 24 }
+				font = "vic_22"
+				format = "left"
+				text = "Summary"
+			}
+			iconType = {
+				name = "peace_window_prestige_icon"
+				position = { x = 32 y = 372 }
+				spriteType = "GFX_icon_prestige"
+			}
+			instantTextBoxType = {
+				name = "peace_window_prestige"
+				position = { x = 40 y = 375 }
+				size = { x = 64 y = 24 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "peace_prestige_value"
+			}
+			iconType = {
+				name = "peace_window_dip_icon"
+				position = { x = 32 y = 399 }
+				spriteType = "GFX_icon_powers_diplomatic"
+			}
+			instantTextBoxType = {
+				name = "peace_window_dip"
+				position = { x = 40 y = 403 }
+				size = { x = 64 y = 24 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "peace_dip_value"
+			}
+			iconType = {
+				name = "peace_window_ae_icon"
+				position = { x = 29 y = 428 }
+				spriteType = "GFX_aggresive_exp_icon"
+			}
+			instantTextBoxType = {
+				name = "peace_window_ae"
+				position = { x = 40 y = 432 }
+				size = { x = 64 y = 24 }
+				font = "vic_18"
+				format = "right"
+				text = "-"
+				mercator_tooltip = "Aggressive expansion: not modelled"
+			}
+			iconType = {
+				name = "peace_window_overex_icon"
+				position = { x = 32 y = 460 }
+				spriteType = "GFX_icon_overextension"
+			}
+			instantTextBoxType = {
+				name = "peace_window_overex"
+				position = { x = 40 y = 462 }
+				size = { x = 64 y = 24 }
+				font = "vic_18"
+				format = "right"
+				text = "-"
+				mercator_tooltip = "Overextension: not modelled"
+			}
+			iconType = {
+				name = "peace_window_adm_icon"
+				position = { x = 32 y = 487 }
+				spriteType = "GFX_icon_powers_administrative"
+			}
+			instantTextBoxType = {
+				name = "peace_window_adm"
+				position = { x = 40 y = 492 }
+				size = { x = 64 y = 24 }
+				font = "vic_18"
+				format = "right"
+				text = "-"
+			}
+			instantTextBoxType = {
+				name = "peace_window_desc"
+				position = { x = 135 y = 376 }
+				size = { x = 320 y = 24 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "peace_desc"
+			}
+			iconType = {
+				name = "peace_window_gold_icon"
+				position = { x = 129 y = 494 }
+				spriteType = "GFX_icon_gold"
+			}
+			instantTextBoxType = {
+				name = "peace_window_cash"
+				position = { x = 130 y = 500 }
+				size = { x = 64 y = 24 }
+				font = "vic_18"
+				format = "right"
+				text = "0"
+				mercator_tooltip = "Gold: not modelled"
+			}
+			instantTextBoxType = {
+				name = "peace_window_offer_label"
+				position = { x = 265 y = 498 }
+				size = { x = 128 y = 24 }
+				font = "vic_22"
+				format = "left"
+				text = "Peace offer value:"
+			}
+			instantTextBoxType = {
+				name = "peace_window_offer_score"
+				position = { x = 317 y = 498 }
+				size = { x = 100 y = 24 }
+				font = "vic_22"
+				format = "right"
+				mercator_binding = "peace_offer_score"
 			}
 			instantTextBoxType = {
 				name = "peace_window_war_name"
@@ -8865,99 +9200,48 @@ guiTypes = {
 				name = "peace_window_warscore_label"
 				position = { x = 178 y = 57 }
 				size = { x = 110 y = 24 }
-				font = "vic_22"
+				font = "vic_29"
 				format = "left"
-				text = "War score"
+				text = "War Score"
 			}
 			instantTextBoxType = {
 				name = "peace_window_warscore"
 				position = { x = 262 y = 60 }
 				size = { x = 64 y = 24 }
 				font = "vic_22"
-				format = "left"
+				format = "right"
 				mercator_binding = "peace_warscore"
-			}
-			listBoxType = {
-				name = "peace_window_provinces"
-				position = { x = 40 y = 100 }
-				size = { x = 420 y = 260 }
-				mercator_repeat = "peace_provinces"
-				clipping = "yes"
-				containerWindowType = {
-					name = "peace_window_entry"
-					position = { x = 0 y = 0 }
-					size = { x = 420 y = 26 }
-					iconType = {
-						name = "peace_window_entry_bg"
-						position = { x = 0 y = 0 }
-						spriteType = "GFX_peace_list_button"
-					}
-					instantTextBoxType = {
-						name = "peace_window_entry_text"
-						position = { x = 32 y = 5 }
-						size = { x = 230 y = 20 }
-						font = "vic_18"
-						format = "left"
-						mercator_binding = "row_label"
-					}
-					instantTextBoxType = {
-						name = "peace_window_entry_score"
-						position = { x = 276 y = 5 }
-						size = { x = 60 y = 20 }
-						font = "vic_18"
-						format = "left"
-						mercator_binding = "row_value"
-					}
-				}
-			}
-			instantTextBoxType = {
-				name = "peace_window_prestige"
-				position = { x = 40 y = 375 }
-				size = { x = 200 y = 20 }
-				font = "vic_18"
-				format = "left"
-				mercator_binding = "peace_prestige_value"
-				mercator_tooltip = "Prestige gained (eu4.exe FUN_1409a6e10)"
-			}
-			instantTextBoxType = {
-				name = "peace_window_dip"
-				position = { x = 40 y = 403 }
-				size = { x = 200 y = 20 }
-				font = "vic_18"
-				format = "left"
-				mercator_binding = "peace_dip_value"
-				mercator_tooltip = "Diplomatic power cost (eu4.exe FUN_1409526d0)"
-			}
-			instantTextBoxType = {
-				name = "peace_window_offer_label"
-				position = { x = 230 y = 498 }
-				size = { x = 80 y = 24 }
-				font = "vic_22"
-				format = "left"
-				text = "Offer"
-			}
-			instantTextBoxType = {
-				name = "peace_window_offer_score"
-				position = { x = 317 y = 498 }
-				size = { x = 100 y = 24 }
-				font = "vic_22"
-				format = "left"
-				mercator_binding = "peace_offer_score"
-			}
-			guiButtonType = {
-				name = "peace_window_send"
-				position = { x = 330 y = 525 }
-				quadTextureSprite = "button_type_1"
-				buttonText = "Send Offer"
-				buttonFont = "vic_18"
-				mercator_action = "peace_send"
-				mercator_tooltip = "At 100% war score the demands are enforced. Below that the enemy must accept, which the AI decides (not simulated)."
 			}
 			guiButtonType = {
 				name = "peace_window_close"
 				position = { x = 472 y = 4 }
 				quadTextureSprite = "GFX_closebutton2"
 				mercator_action = "peace_close"
+			}
+			guiButtonType = {
+				name = "peace_window_reset"
+				position = { x = 30 y = 525 }
+				quadTextureSprite = "button_type_1"
+				buttonText = "Clear Offer"
+				buttonFont = "vic_18"
+				mercator_tooltip = "The offer is the provinces an enforced peace takes; there is nothing to clear."
+			}
+			guiButtonType = {
+				name = "peace_window_suggest"
+				position = { x = 180 y = 525 }
+				quadTextureSprite = "button_type_1"
+				buttonText = "Suggest Demands"
+				buttonFont = "vic_18"
+				mercator_tooltip = "The listed provinces are the suggestion: the dearest occupied ones that fit in 100."
+			}
+			guiButtonType = {
+				name = "peace_window_send"
+				position = { x = 330 y = 525 }
+				quadTextureSprite = "button_type_1"
+				buttonText = "Send Demand"
+				buttonFont = "vic_18"
+				mercator_action = "peace_send"
+				mercator_tooltip = "At 100% war score the demands are enforced. Below that the enemy must accept, which the AI decides (not simulated)."
 			}
 		}
 		# Not drawn: the regiment counters, retreat and terrain/crossing modifiers (not simulated).

@@ -331,15 +331,17 @@ Every province of one owner is then scaled by the same factor: 0.1, or (4 − 3 
 
 **Aggressive expansion** is computed per observing country by `FUN_140385d40` (about 1,000 lines; tooltip keys `AGGRESSIVE_EXPANSION_*`). It acts through opinion and coalitions, which belong to the AI, so it is not modelled yet.
 
-**Peace window (first version).** At war, Offer Peace opens `peace_window` (`campaign.gui`), a simplified EU4 `peace_view` on its own sprites (`GFX_peace_demand_bg`, `GFX_peace_list_button`). It shows:
-- the war's name and war score;
-- the provinces an enforced peace takes, with their peace costs;
-- the offer total, the prestige and the diplomatic power cost;
-- Send Offer and close.
+**Peace window.** At war, Offer Peace opens `peace_window` (`campaign.gui`). It is EU4's `interface/peaceview.gui` `peace_view` with that file's positions, sprites and fonts:
+- the war leaders' shields, the war name and the war score;
+- the Demand/Offer tabs and the seven peace-option icons;
+- the sortable column headers and the province list (name, overextension, war score cost, diplomatic power, prestige);
+- the summary (prestige, diplomatic power, aggressive expansion, overextension, a truce line) and the peace offer value;
+- Clear Offer, Suggest Demands, Send Demand and close.
 
-Send runs the enforced peace.
-- **Declare study (capture `-peace`):** it lists Castile's 7 provinces (19.2% … 10.8%) for an offer of 95%.
-- **Known issues:** the window draws under the army and diplomacy panels when they are open, which hides its top. The prestige and diplomatic power values sit at the left edge, partly covered.
+Opening it closes the management view and the army selection, as EU4's peace view does.
+- **The offer:** always the provinces an enforced peace takes. Send Demand enforces it at 100% war score.
+- **Not modelled:** the Offer tab, choosing provinces, the other options, gold, overextension and aggressive expansion. They are drawn with "-" or a tooltip.
+- **Declare study (capture `-peace`):** 7 Castilian provinces, war score 100%, offer 95%, prestige 22, diplomatic power 200, truce 174 months.
 
 **Not modelled yet:**
 - the full peace view (tabs, choosing provinces, belligerents) and other peace options (gold, subjugation, release …);

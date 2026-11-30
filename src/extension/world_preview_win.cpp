@@ -842,8 +842,10 @@ struct preview {
 				// back here. At 100% war score the demands are enforced; below that the enemy must accept, which is the AI's
 				// decision (not simulated).
 				if(preview_at_war(c, player, target_country) && frontend.peace_target != target_country) {
-					frontend.peace_target = target_country;
-					frontend.recruit_message.clear();
+					frontend.open_peace(target_country);
+					selected_army = -1;
+					selected_armies.clear();
+					frontend.selected_army = -1;
 				} else if(preview_at_war(c, player, target_country)) {
 					size_t index = c.wars.size();
 					bool attacking = false;
