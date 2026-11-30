@@ -286,6 +286,7 @@ struct preview_province_profile {
 	// installed building keys in their common/buildings declaration order, and their labels.
 	uint32_t capital_name = 0, trade_node = 0;
 	unsigned center_of_trade = 0;
+	double local_autonomy = 0; // percent, from history (add_local_autonomy)
 	bool parliament = false, coastal = false;
 	bool inland_sea = false; // a sea zone of an inland_sea terrain (map/terrain.txt terrain_override): galley waters
 	bool inland_port = false; // a land province bordering an inland sea zone

@@ -644,6 +644,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					auto const& record = province_records[id];
 					profile.capital_name = intern_province_label(wide(record.capital));
 					profile.center_of_trade = record.center_of_trade;
+					profile.local_autonomy = record.local_autonomy;
 					profile.parliament = record.parliament;
 					profile.city = record.city;
 					profile.modifiers = record.modifiers;

@@ -67,7 +67,7 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		const bool occupied = p < catalog.controllers.size() && catalog.controllers[p] && catalog.controllers[p] != owner;
 		if(occupied) continue;
 		catalog.province_tax[p] = base_tax * (1 + catalog.province_local_tax[p] +
-			preview_country_modifier(country, "global_tax_modifier"));
+			preview_country_modifier(country, "global_tax_modifier")) * (1.0 - profile.local_autonomy / 100.0);
 		tax[owner] += catalog.province_tax[p];
 		const double goods = catalog.province_raw_goods[p] *
 			(1 + catalog.province_local_goods[p] +
@@ -75,7 +75,7 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 				preview_country_modifier(country, "global_trade_goods_size_modifier"));
 		catalog.province_trade_value[p] = goods * profile.goods_base_price;
 		catalog.province_production[p] = goods * profile.goods_base_price * (1 + preview_country_modifier(country, "production_efficiency") +
-			catalog.province_local_efficiency[p]);
+			catalog.province_local_efficiency[p]) * (1.0 - profile.local_autonomy / 100.0);
 		production[owner] += catalog.province_production[p];
 		men[owner] += catalog.province_manpower[p];
 	}
@@ -156,15 +156,16 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 		const auto [base_tax, base_production, base_manpower] = profile.development;
 		const double development = double(base_tax + base_production + base_manpower);
 		catalog.province_local_tax[p] = preview_province_local(rules, profile, "local_tax_modifier");
+		const double kept = 1.0 - profile.local_autonomy / 100.0; // static local_autonomy_multiplicative: tax, production, manpower, sailors x (1 - autonomy)
 		catalog.province_raw_goods[p] = base_production * 0.2 + inputs.manufactory_goods_factor * preview_province_local(rules, profile, "trade_goods_size", true);
 		catalog.province_local_goods[p] = preview_province_local(rules, profile, "trade_goods_size_modifier");
 		catalog.province_local_efficiency[p] = preview_province_local(rules, profile, "local_production_efficiency");
 		// Province-scope force limit terms: the trade good's province block and buildings / province modifiers.
 		catalog.province_land_forcelimit[p] = profile.goods_land_forcelimit + preview_province_local(rules, profile, "land_forcelimit");
 		catalog.province_naval_forcelimit[p] = profile.goods_naval_forcelimit + preview_province_local(rules, profile, "naval_forcelimit");
-		catalog.province_manpower[p] = base_manpower * 250.0 * (1 + preview_province_local(rules, profile, "local_manpower_modifier"));
+		catalog.province_manpower[p] = base_manpower * 250.0 * (1 + preview_province_local(rules, profile, "local_manpower_modifier")) * kept;
 		// The development static modifier's local_sailors (60 per point, ports only).
-		if(profile.coastal) catalog.province_sailors[p] = development * 60.0 * (1 + preview_province_local(rules, profile, "local_sailors_modifier"));
+		if(profile.coastal) catalog.province_sailors[p] = development * 60.0 * (1 + preview_province_local(rules, profile, "local_sailors_modifier")) * kept;
 	}
 	preview_aggregate_economy(catalog);
 }

@@ -89,6 +89,7 @@ struct preview_province_record {
 	std::vector<std::string> buildings; // in `building_keys` order
 	std::vector<std::string> modifiers; // permanent province modifiers, in application order
 	unsigned center_of_trade = 0;
+	double local_autonomy = 0; // add_local_autonomy up to the start date
 	bool parliament = false, city = false, hre = false;
 };
 
@@ -119,6 +120,8 @@ inline preview_province_record historical_province_record(mercator::eu4::script:
 			if(parsed.ec == std::errc{} && level <= 3) record.center_of_trade = level;
 		} else if(node.key == "hre" && (yes || no)) {
 			record.hre = yes;
+		} else if(node.key == "add_local_autonomy") {
+			record.local_autonomy = std::clamp(record.local_autonomy + std::atof(node.value.c_str()), 0.0, 100.0);
 		} else if(node.key == "seat_in_parliament" && (yes || no)) {
 			record.parliament = yes;
 		} else if(yes || no) {
