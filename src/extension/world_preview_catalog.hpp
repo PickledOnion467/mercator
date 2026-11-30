@@ -54,6 +54,13 @@ struct preview_country {
 	std::array<unsigned, 3> tech{}; // administrative, diplomatic, military technology levels
 	std::vector<std::string> institutions; // embraced institutions (common/institutions keys)
 	std::vector<std::string> accepted_culture_keys; // the history's accepted cultures (keys)
+	// Idea groups chosen (catalog.idea_groups index) with the ideas taken, in slot order (eu4_preview_ideas.hpp), and the
+	// national ideas' modifiers, unlocked one per 3 ideas taken.
+	struct idea_choice { uint16_t group = 0; uint8_t taken = 0; };
+	std::vector<idea_choice> idea_choices;
+	std::vector<std::vector<std::pair<std::string, double>>> national_idea_modifiers;
+	std::vector<std::pair<std::string, double>> national_ambition;
+	unsigned national_ideas_unlocked = 0;
 	// Overextension as a fraction (0.496 = 49.6%), and the share of the over_extension static modifier now in
 	// start_modifiers (eu4_preview_economy.hpp, preview_update_overextension).
 	double overextension = 0, overextension_applied = 0;
@@ -364,6 +371,18 @@ struct preview_catalog {
 	std::unordered_map<std::string, std::pair<uint32_t, uint32_t>> scripted_effects;
 	std::unordered_map<std::string, std::pair<uint32_t, uint32_t>> scripted_triggers; // common/scripted_triggers, the same way
 	std::unordered_map<std::string, std::wstring> event_texts;
+	// common/ideas groups with a category (the idea groups a country chooses): power category 0 adm, 1 dip, 2 mil.
+	struct idea_group_def {
+		std::string key;
+		std::wstring name;
+		unsigned category = 0;
+		std::vector<std::wstring> idea_names, idea_effects;
+		std::vector<std::vector<std::pair<std::string, double>>> idea_modifiers;
+		std::vector<std::pair<std::string, double>> bonus;
+		std::wstring bonus_effect;
+		uint32_t document = 0, trigger = 0; // the trigger block in event_documents, 0 when none
+	};
+	std::vector<idea_group_def> idea_groups;
 	std::vector<std::string> institution_keys; // common/institutions in file order
 	unsigned institutions_undecided = 0; // countries whose start institutions could not be decided
 	// common/government_names, in file order: the first entry whose trigger holds names the ruler's title by rank.

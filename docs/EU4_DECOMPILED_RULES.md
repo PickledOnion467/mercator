@@ -418,6 +418,18 @@ Opening it closes the management view and the army selection, as EU4's peace vie
 - **In Mercator:** the province view's three develop buttons buy a point with administrative, diplomatic or military power.
 - **Declare study:** Paris (25 development) costs 71, and a 12-development province 54 (50 × 1.09).
 
+## Ideas
+
+- **Every power cost** ends in `FUN_1409524d0(country, base, multiplier)`: base × max(0.1, multiplier + `all_power_cost`), whole points.
+- **An idea** (`FUN_1409526d0` case 0): `PS_BUY_IDEA` 400 × (1 + `idea_cost` (modifier 0x9a)), then the step above.
+- **Slots:** the highest `allowed_idea_groups` stated by the administrative levels reached (the first at level 5).
+- **In Mercator** (`eu4_preview_ideas.hpp`):
+  - the next open slot opens EU4's picker (`countryideaview_ideagroupunlock`, three lists by category) with the groups whose trigger holds;
+  - clicking a chosen group's slot buys its next idea with that category's power; the 7th adds the group's bonus;
+  - every 3 ideas taken unlock the next national idea, and all 7 add the national ambition.
+  - Not modelled: abandoning a group (`ABANDON_IDEAGROUP_REFUND`) and `IDEA_TO_TECH`. EU4 buys an idea by clicking its icon; here the slot button buys the next one.
+- **Declare study** (administrative level set to 5): 18 groups listed, Innovative Ideas chosen, its first idea bought for 400 power (prestige decay 5% → 4%).
+
 ## Events (from the script files, not from eu4.exe)
 
 Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/event_modifiers`. The code is in `src/extension/eu4_preview_events.hpp`.

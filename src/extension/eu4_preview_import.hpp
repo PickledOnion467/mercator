@@ -250,6 +250,15 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					else if(node.key == "bonus") parsed.ambition = preview_modifiers_of(document, child);
 					else if(node.key != "ai_will_do") parsed.ideas.emplace_back(node.key, preview_modifiers_of(document, child));
 				}
+				// Idea groups a country chooses: localisation keys for their names, ideas and modifiers.
+				if(!document.scalar(top, "category").empty()) {
+					extra_terms.push_back(group.key);
+					for(auto const& [idea, modifiers] : parsed.ideas) {
+						extra_terms.push_back(idea);
+						for(auto const& [key, value] : modifiers) for(auto const& candidate : preview_modifier_name_keys(key)) extra_terms.push_back(candidate);
+					}
+					for(auto const& [key, value] : parsed.ambition) for(auto const& candidate : preview_modifier_name_keys(key)) extra_terms.push_back(candidate);
+				}
 				if(!free || (trigger && !preview_national_idea_tag(document, trigger).empty())) continue;
 				generic_idea_groups.push_back({std::move(parsed), trigger ? read_preview_start_condition(document, trigger) : preview_start_condition{}, !trigger});
 			}
@@ -921,6 +930,38 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				catalog.event_documents.push_back(std::move(document));
 			}
 		}
+		// Idea groups with a category (common/ideas), for choosing and buying ideas (eu4_preview_ideas.hpp).
+		for(auto const& entry : files.list("common/ideas", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto document = std::make_shared<mercator::eu4::script::Document>(
+				mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			if(document->nodes.empty()) continue;
+			const auto index = uint32_t(catalog.event_documents.size());
+			bool used = false;
+			for(auto top = document->nodes[0].first_child; top; top = document->nodes[top].next_sibling) {
+				const auto category = document->scalar(top, "category");
+				if(!document->nodes[top].block || category.empty()) continue;
+				preview_catalog::idea_group_def def{document->nodes[top].key};
+				def.category = category == "DIP" ? 1u : category == "MIL" ? 2u : 0u;
+				def.name = term(def.key);
+				def.document = index;
+				for(auto child = document->nodes[top].first_child; child; child = document->nodes[child].next_sibling) {
+					auto const& node = document->nodes[child];
+					if(!node.block) continue;
+					if(node.key == "trigger") def.trigger = child;
+					else if(node.key == "bonus") { def.bonus = preview_modifiers_of(*document, child); def.bonus_effect = effect_text(def.bonus); }
+					else if(node.key != "ai_will_do" && node.key != "start") {
+						auto modifiers = preview_modifiers_of(*document, child);
+						def.idea_names.push_back(term(node.key));
+						def.idea_effects.push_back(effect_text(modifiers));
+						def.idea_modifiers.push_back(std::move(modifiers));
+					}
+				}
+				catalog.idea_groups.push_back(std::move(def));
+				used = true;
+			}
+			if(used) catalog.event_documents.push_back(std::move(document));
+		}
 		// Scripted triggers (common/scripted_triggers) and effects (common/scripted_effects), used by name.
 		for(auto const& entry : files.list("common/scripted_triggers", ".txt")) {
 			const auto path = files.resolve(entry);
@@ -1492,9 +1533,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				summarize(0, group.traditions, 0);
 				summarize(1, group.traditions, 1);
 				summarize(2, group.ambition, 0);
-				for(auto const& [idea, modifiers] : group.ideas)
+				for(auto const& [idea, modifiers] : group.ideas) {
 					entry.ideas.push_back({term(idea), effect_text(modifiers), modifiers.empty() ? std::wstring{} :
 						simple_fs::utf8_to_native("gfx/interface/ideas_EU4/" + modifiers.front().first + ".dds")});
+					entry.national_idea_modifiers.push_back(modifiers);
+				}
+				entry.national_ambition = group.ambition;
 			}
 			if(const auto ranked = rank_modifiers.find(entry.rank); ranked != rank_modifiers.end())
 				for(auto const& [key, value] : ranked->second) entry.start_modifiers[key] += value;

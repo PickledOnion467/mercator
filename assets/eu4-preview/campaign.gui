@@ -4672,7 +4672,9 @@ guiTypes = {
 					position = { x = 32 y = 253 }
 					quadTextureSprite = "GFX_ideaView_free_slot_button"
 					mercator_enabled_when = "idea_slot_1_free"
-					mercator_tooltip = "Choosing idea groups and spending monarch power is not simulated yet."
+					mercator_action = "idea_slot"
+					mercator_argument = "1"
+					mercator_tooltip = "{idea_slot_1_tip}"
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_1_text"
@@ -4688,7 +4690,9 @@ guiTypes = {
 					position = { x = 283 y = 253 }
 					quadTextureSprite = "GFX_ideaView_free_slot_button"
 					mercator_enabled_when = "idea_slot_2_free"
-					mercator_tooltip = "Choosing idea groups and spending monarch power is not simulated yet."
+					mercator_action = "idea_slot"
+					mercator_argument = "2"
+					mercator_tooltip = "{idea_slot_2_tip}"
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_2_text"
@@ -4704,7 +4708,9 @@ guiTypes = {
 					position = { x = 32 y = 333 }
 					quadTextureSprite = "GFX_ideaView_free_slot_button"
 					mercator_enabled_when = "idea_slot_3_free"
-					mercator_tooltip = "Choosing idea groups and spending monarch power is not simulated yet."
+					mercator_action = "idea_slot"
+					mercator_argument = "3"
+					mercator_tooltip = "{idea_slot_3_tip}"
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_3_text"
@@ -4720,7 +4726,9 @@ guiTypes = {
 					position = { x = 283 y = 333 }
 					quadTextureSprite = "GFX_ideaView_free_slot_button"
 					mercator_enabled_when = "idea_slot_4_free"
-					mercator_tooltip = "Choosing idea groups and spending monarch power is not simulated yet."
+					mercator_action = "idea_slot"
+					mercator_argument = "4"
+					mercator_tooltip = "{idea_slot_4_tip}"
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_4_text"
@@ -4736,7 +4744,9 @@ guiTypes = {
 					position = { x = 32 y = 413 }
 					quadTextureSprite = "GFX_ideaView_free_slot_button"
 					mercator_enabled_when = "idea_slot_5_free"
-					mercator_tooltip = "Choosing idea groups and spending monarch power is not simulated yet."
+					mercator_action = "idea_slot"
+					mercator_argument = "5"
+					mercator_tooltip = "{idea_slot_5_tip}"
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_5_text"
@@ -4752,7 +4762,9 @@ guiTypes = {
 					position = { x = 283 y = 413 }
 					quadTextureSprite = "GFX_ideaView_free_slot_button"
 					mercator_enabled_when = "idea_slot_6_free"
-					mercator_tooltip = "Choosing idea groups and spending monarch power is not simulated yet."
+					mercator_action = "idea_slot"
+					mercator_argument = "6"
+					mercator_tooltip = "{idea_slot_6_tip}"
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_6_text"
@@ -4768,7 +4780,9 @@ guiTypes = {
 					position = { x = 32 y = 493 }
 					quadTextureSprite = "GFX_ideaView_free_slot_button"
 					mercator_enabled_when = "idea_slot_7_free"
-					mercator_tooltip = "Choosing idea groups and spending monarch power is not simulated yet."
+					mercator_action = "idea_slot"
+					mercator_argument = "7"
+					mercator_tooltip = "{idea_slot_7_tip}"
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_7_text"
@@ -4784,7 +4798,9 @@ guiTypes = {
 					position = { x = 283 y = 493 }
 					quadTextureSprite = "GFX_ideaView_free_slot_button"
 					mercator_enabled_when = "idea_slot_8_free"
-					mercator_tooltip = "Choosing idea groups and spending monarch power is not simulated yet."
+					mercator_action = "idea_slot"
+					mercator_argument = "8"
+					mercator_tooltip = "{idea_slot_8_tip}"
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_8_text"
@@ -8842,6 +8858,135 @@ guiTypes = {
 		# block at (0, 156) and the defender's at (0, 388), positions inside them unchanged). Shown while the selected army
 		# fights a land battle. Values come from Mercator's battle (docs/EU4_DECOMPILED_RULES.md): each side's die for the
 		# phase and its general's bonus, the share of maximum morale its regiments keep, discipline, tactics and men by type.
+		# EU4's idea group picker (interface/countryideasview.gui `countryideaview_ideagroupunlock`): three lists by category,
+		# item `countryideaview_ideagroupunlocklistitem`. Shown over the map, centred, while choosing a group for the next slot.
+		containerWindowType = {
+			name = "countryideaview_ideagroupunlock"
+			position = { x = -500 y = -340 }
+			size = { x = 1000 y = 680 }
+			orientation = "CENTER"
+			mercator_style = "floating"
+			mercator_when = "idea_select_shown"
+			iconType = {
+				name = "domesticpanel_overlay"
+				position = { x = -7 y = -10 }
+				spriteType = "GFX_new_choose_idea_bg"
+			}
+			instantTextBoxType = {
+				name = "adm_header"
+				position = { x = 20 y = 23 }
+				size = { x = 320 y = 32 }
+				font = "vic_22"
+				format = "centre"
+				text = "Administrative"
+			}
+			listBoxType = {
+				name = "adm_ideaunlockgroups_listbox"
+				position = { x = 26 y = 63 }
+				size = { x = 313 y = 600 }
+				mercator_repeat = "idea_groups_adm"
+				clipping = "yes"
+				containerWindowType = {
+					name = "countryideaview_ideagroupunlocklistitem"
+					position = { x = 0 y = 0 }
+					size = { x = 300 y = 84 }
+					guiButtonType = {
+						name = "ideagroup_background"
+						position = { x = 0 y = 0 }
+						quadTextureSprite = "GFX_ideas_view_unlockideabg"
+						mercator_action = "idea_choose"
+						mercator_argument = "row"
+						mercator_tooltip = "{row_tooltip}"
+					}
+					instantTextBoxType = {
+						name = "ideas_idea_title"
+						position = { x = 45 y = 8 }
+						size = { x = 230 y = 32 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_label"
+					}
+				}
+			}
+			instantTextBoxType = {
+				name = "dip_header"
+				position = { x = 350 y = 23 }
+				size = { x = 320 y = 32 }
+				font = "vic_22"
+				format = "centre"
+				text = "Diplomatic"
+			}
+			listBoxType = {
+				name = "dip_ideaunlockgroups_listbox"
+				position = { x = 344 y = 63 }
+				size = { x = 313 y = 600 }
+				mercator_repeat = "idea_groups_dip"
+				clipping = "yes"
+				containerWindowType = {
+					name = "countryideaview_ideagroupunlocklistitem"
+					position = { x = 0 y = 0 }
+					size = { x = 300 y = 84 }
+					guiButtonType = {
+						name = "ideagroup_background"
+						position = { x = 0 y = 0 }
+						quadTextureSprite = "GFX_ideas_view_unlockideabg"
+						mercator_action = "idea_choose"
+						mercator_argument = "row"
+						mercator_tooltip = "{row_tooltip}"
+					}
+					instantTextBoxType = {
+						name = "ideas_idea_title"
+						position = { x = 45 y = 8 }
+						size = { x = 230 y = 32 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_label"
+					}
+				}
+			}
+			instantTextBoxType = {
+				name = "mil_header"
+				position = { x = 670 y = 23 }
+				size = { x = 320 y = 32 }
+				font = "vic_22"
+				format = "centre"
+				text = "Military"
+			}
+			listBoxType = {
+				name = "mil_ideaunlockgroups_listbox"
+				position = { x = 663 y = 63 }
+				size = { x = 313 y = 600 }
+				mercator_repeat = "idea_groups_mil"
+				clipping = "yes"
+				containerWindowType = {
+					name = "countryideaview_ideagroupunlocklistitem"
+					position = { x = 0 y = 0 }
+					size = { x = 300 y = 84 }
+					guiButtonType = {
+						name = "ideagroup_background"
+						position = { x = 0 y = 0 }
+						quadTextureSprite = "GFX_ideas_view_unlockideabg"
+						mercator_action = "idea_choose"
+						mercator_argument = "row"
+						mercator_tooltip = "{row_tooltip}"
+					}
+					instantTextBoxType = {
+						name = "ideas_idea_title"
+						position = { x = 45 y = 8 }
+						size = { x = 230 y = 32 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_label"
+					}
+				}
+			}
+			guiButtonType = {
+				name = "back_button"
+				position = { x = 966 y = 11 }
+				quadTextureSprite = "GFX_button_close"
+				mercator_action = "idea_select_close"
+			}
+		}
 		# The event window: EU4 interface/eventwindow.gui `EventWindow` (564 x 620, centred; sprites, fonts and the title,
 		# picture and description positions from that file). EU4 stacks the middle and bottom backgrounds to fit the text
 		# and options at run time; here four middles (room for about eleven lines) and the medium bottom are fixed, and the option list's x (centred) is

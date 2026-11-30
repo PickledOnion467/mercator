@@ -860,6 +860,29 @@ struct preview {
 			frontend.peace_suggest_pending = true;
 			frontend.invalidate();
 			break;
+		case preview_ui_action::idea_slot:
+			// An idea-group slot: buy the next idea of a chosen group, or open the group list for the next free slot.
+			if(const auto player = frontend.playing_country(); player && target.argument >= 1) {
+				auto const& nation = data.catalog.countries[player];
+				const size_t slot = target.argument - 1;
+				if(slot < nation.idea_choices.size()) {
+					if(preview_buy_idea(data.catalog, unsigned(player), slot)) preview_aggregate_economy(data.catalog);
+				} else if(slot == nation.idea_choices.size() && slot < preview_idea_slots(data.catalog, nation)) frontend.idea_select_open = true;
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::idea_choose:
+			// The argument is the group's catalog index + 1 (repeat_id of the idea_groups_* lists).
+			if(const auto player = frontend.playing_country(); player && target.argument >= 1) {
+				preview_choose_idea_group(data.catalog, unsigned(player), target.argument - 1, frontend.event_year);
+				frontend.idea_select_open = false;
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::idea_select_close:
+			frontend.idea_select_open = false;
+			frontend.invalidate();
+			break;
 		case preview_ui_action::buy_development:
 			// One point of base tax (argument 1), production (2) or manpower (3) in the selected province.
 			if(const auto player = frontend.playing_country(); player && selected && target.argument >= 1 && target.argument <= 3) {
@@ -3651,6 +3674,26 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						player_nation.military.power[0] += 500.0;
 						view.activate_ui({preview_ui_action::buy_development, 1});
 						study_report << " bought_capital_tax=" << tax_before << "->" << data.catalog.province_profiles[capital].development[0] << "\n";
+						// Ideas: the slots open, the picker, then the first listed group chosen and one idea bought.
+						const unsigned adm_level_saved = player_nation.tech[0];
+						player_nation.tech[0] = 5; // the first idea-group slot opens at administrative technology 5
+						view.activate_ui({preview_ui_action::idea_slot, unsigned(player_nation.idea_choices.size() + 1)});
+						view.draw();
+						snap("-ideas", 1300);
+						const size_t listed = view.frontend.idea_select_rows.size();
+						const unsigned first = listed ? unsigned(view.frontend.idea_select_rows.front()) + 1 : 0u;
+						if(first) view.activate_ui({preview_ui_action::idea_choose, first});
+						const double tradition_before = preview_country_modifier(player_nation, first ? data.catalog.idea_groups[first - 1].idea_modifiers[0].front().first : std::string{});
+						const auto power_kind = first ? data.catalog.idea_groups[first - 1].category : 0u;
+						const double saved_power = player_nation.military.power[power_kind];
+						player_nation.military.power[power_kind] += 500.0;
+						view.activate_ui({preview_ui_action::idea_slot, unsigned(player_nation.idea_choices.size())});
+						study_report << "ideas groups=" << data.catalog.idea_groups.size() << " slots=" << preview_idea_slots(data.catalog, player_nation) <<
+							" listed=" << listed << " chosen=" << (first ? data.catalog.idea_groups[first - 1].key : std::string("-")) <<
+							" cost=" << preview_idea_cost(player_nation) << " taken=" << (player_nation.idea_choices.empty() ? 0 : int(player_nation.idea_choices.back().taken)) <<
+							" first_modifier=" << tradition_before << "->" << (first ? preview_country_modifier(player_nation, data.catalog.idea_groups[first - 1].idea_modifiers[0].front().first) : 0.0) << "\n";
+						player_nation.military.power[power_kind] = saved_power;
+						player_nation.tech[0] = adm_level_saved;
 						player_nation.military.power[0] = adm_before;
 					}
 					study_report << "boost_short=" << player_nation.stability << " adm=" << player_nation.military.power[0] << "\n";
