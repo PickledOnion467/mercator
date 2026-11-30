@@ -409,7 +409,7 @@ inline double preview_modifier_sum(preview_modifier_list const& modifiers, std::
 // `unknown`, so callers can refuse to guess.
 struct preview_start_condition {
 	enum class kind : uint8_t { all, any, none, tag, dlc, constant, fact, capital, reform, attribute, nomad, estate, conditional, capital_id,
-		owned_development, owned_center_of_trade, ruler_skill, ruler_modifier, owns, owned_terrain, owned_any, unknown } type = kind::all;
+		owned_development, owned_center_of_trade, ruler_skill, ruler_modifier, owns, owned_terrain, owned_any, accepted_culture, num_of_cities, unknown } type = kind::all;
 	std::string value, key; // fact: key = value; capital: children tested against the capital's location
 	bool constant = false;
 	std::vector<preview_start_condition> children;
@@ -436,6 +436,7 @@ struct preview_start_context {
 	std::vector<std::string> const* owned_terrains = nullptr;  // map/terrain.txt terrain of each owned province
 	// religion, religion_group, culture and culture_group of each owned province (any_owned_province)
 	std::vector<std::unordered_map<std::string, std::string>> const* owned_facts = nullptr;
+	std::vector<std::string> const* accepted_cultures = nullptr; // the history's accepted cultures at the start date
 };
 inline bool preview_is_country_fact(std::string_view key) {
 	return key == "primary_culture" || key == "culture_group" || key == "religion" || key == "religion_group" ||
@@ -516,6 +517,9 @@ inline preview_start_condition read_preview_start_condition(mercator::eu4::scrip
 		else if(node.key == "capital" && !node.value.empty() && std::isdigit(static_cast<unsigned char>(node.value.front())))
 			condition.children.push_back({kind::capital_id, node.value});
 		else if(node.key == "has_dlc") condition.children.push_back({kind::dlc, node.value});
+		else if(node.key == "accepted_culture") condition.children.push_back({kind::accepted_culture, node.value});
+		else if(node.key == "num_of_cities" && !node.value.empty() && std::isdigit(static_cast<unsigned char>(node.value.front())))
+			condition.children.push_back({kind::num_of_cities, node.value});
 		else if(node.key == "always" && (yes || node.value == "no")) condition.children.push_back({kind::constant, {}, {}, yes});
 		// A historical start: no random map or New World, no country flags, no revolution and no tag changes yet.
 		else if(node.key == "map_setup") condition.children.push_back({kind::constant, {}, {}, node.value != "map_setup_random"});
@@ -616,6 +620,12 @@ inline std::optional<bool> preview_evaluate_start_condition(preview_start_condit
 	case kind::owned_terrain:
 		if(!context.owned_terrains) return std::nullopt;
 		return std::ranges::find(*context.owned_terrains, condition.value) != context.owned_terrains->end();
+	case kind::accepted_culture:
+		if(!context.accepted_cultures) return std::nullopt;
+		return std::ranges::find(*context.accepted_cultures, condition.value) != context.accepted_cultures->end();
+	case kind::num_of_cities:
+		if(!context.owned_ids) return std::nullopt;
+		return double(context.owned_ids->size()) >= std::atof(condition.value.c_str());
 	case kind::owns:
 		if(!context.owned_ids) return std::nullopt;
 		return std::ranges::find(*context.owned_ids, unsigned(std::atoi(condition.value.c_str()))) != context.owned_ids->end();

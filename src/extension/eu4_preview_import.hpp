@@ -1104,7 +1104,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			std::unordered_map<std::string_view, std::pair<unsigned, unsigned>> mission_places; // key -> (row, slot)
 			std::vector<std::pair<preview_mission const*, unsigned>> placed_missions;
 			// Starting reforms and accepted cultures from the dated country history.
-			std::vector<std::string> start_reforms, start_attributes, start_privileges, start_ruler_modifiers;
+			std::vector<std::string> start_reforms, start_attributes, start_privileges, start_ruler_modifiers, start_accepted_cultures;
 			bool history_read = false;
 			bool reforms_known = false, nomad = false;
 			if(const auto history = country_history_paths.find(definition.tag); history != country_history_paths.end()) {
@@ -1153,6 +1153,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				entry.accepted_cultures.push_back({term(definition.culture)});
 				for(auto const& key : record.accepted_cultures)
 					if(key != definition.culture) entry.accepted_cultures.push_back({term(key)});
+				start_accepted_cultures = record.accepted_cultures;
 			}
 			// What the start date settles about this country, for mission potentials.
 			preview_start_context start{definition.tag, &installed_dlcs};
@@ -1174,6 +1175,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				owned_facts.push_back(std::move(facts));
 			}
 			start.owned_facts = &owned_facts;
+			if(history_read) start.accepted_cultures = &start_accepted_cultures;
 			std::vector<unsigned> owned_ids;
 			for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p)
 				if(catalog.owners[p] == i) owned_ids.push_back(catalog.province_profiles[p].original_id);
