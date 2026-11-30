@@ -843,6 +843,35 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		};
 		catalog.country_base_values = province_rules.country_base_values;
 		for(auto const& [name, effects] : province_rules.event_modifiers) catalog.named_modifiers.insert_or_assign(name, effects.modifiers);
+		for(auto dlc : installed_dlcs) { std::erase(dlc, '"'); catalog.active_dlcs.push_back(std::move(dlc)); }
+		// Country events (events/*.txt) for the event engine (eu4_preview_events.hpp).
+		for(auto const& entry : files.list("events", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto document = std::make_shared<mercator::eu4::script::Document>(
+				mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			if(document->nodes.empty()) continue;
+			const auto index = uint32_t(catalog.event_documents.size());
+			for(auto top = document->nodes[0].first_child; top; top = document->nodes[top].next_sibling) {
+				auto const& node = document->nodes[top];
+				if(!node.block || node.key != "country_event") continue;
+				preview_catalog::event_entry event{{}, index, top};
+				for(auto field = node.first_child; field; field = document->nodes[field].next_sibling) {
+					auto const& f = document->nodes[field];
+					if(!f.block && f.key == "id") event.id = f.value;
+					else if(!f.block && f.key == "is_triggered_only") event.triggered_only = f.value == "yes";
+					else if(f.block && f.key == "trigger") event.trigger = field;
+					else if(f.block && f.key == "mean_time_to_happen")
+						for(auto part = f.first_child; part; part = document->nodes[part].next_sibling) {
+							auto const& p = document->nodes[part];
+							if(p.key == "months") event.mtth_months += std::atof(p.value.c_str());
+							else if(p.key == "years") event.mtth_months += 12.0 * std::atof(p.value.c_str());
+							else if(p.key == "days") event.mtth_months += std::atof(p.value.c_str()) / 30.0;
+						}
+				}
+				catalog.country_events.push_back(std::move(event));
+			}
+			catalog.event_documents.push_back(std::move(document));
+		}
 		for(auto const& [name, effects] : province_rules.static_modifiers) catalog.named_modifiers.try_emplace(name, effects.modifiers);
 		for(size_t tree = 0; tree < technologies.size(); ++tree)
 			for(size_t level = 0; level < technologies[tree].size(); ++level)
@@ -867,6 +896,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			entry.religion = term(definition.religion);
 			entry.culture = term(definition.culture);
 			entry.technology_group = term(definition.technology_group);
+			entry.religion_key = definition.religion;
+			entry.culture_key = definition.culture;
+			entry.government_key = definition.government;
+			entry.technology_group_key = definition.technology_group;
 			if(const auto adjective = ui_terms.find(definition.tag + "_ADJ"); adjective != ui_terms.end() && !adjective->second.empty())
 				entry.adjective = adjective->second;
 			entry.ruler = preview_script_text(definition.ruler.name);
@@ -973,6 +1006,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				const auto record = historical_country_record(
 					mercator::eu4::script::parse(read_pdx_asset(history->second), mercator::eu4::display_path(history->second)), uint32_t(sdk.date));
 				start_reforms = record.reforms;
+				entry.reform_keys = record.reforms;
 				start_privileges = record.privileges;
 				start_ruler_modifiers = record.ruler_modifiers;
 				// A history without government_rank leaves the game's default: kingdom (2), except where the basic reform fixes
@@ -1057,10 +1091,14 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(frontend_ui && definition.capital && definition.capital < province_records.size())
 					start.facts["is_part_of_hre"] = province_records[definition.capital].hre ? "yes" : "no";
 			}
-			if(const auto group = culture_groups.find(definition.culture); group != culture_groups.end())
+			if(const auto group = culture_groups.find(definition.culture); group != culture_groups.end()) {
 				start.facts["culture_group"] = group->second;
-			if(const auto faith = religions.find(definition.religion); faith != religions.end())
+				entry.culture_group_key = group->second;
+			}
+			if(const auto faith = religions.find(definition.religion); faith != religions.end()) {
 				start.facts["religion_group"] = faith->second.group;
+				entry.religion_group_key = faith->second.group;
+			}
 			if(const auto capital = definition.capital; capital && capital < geography.area.size()) {
 				const auto location = [&](std::vector<unsigned> const& index, std::vector<std::string> const& names) {
 					return capital < index.size() && index[capital] && index[capital] < names.size() ? names[index[capital]] : std::string{};

@@ -3455,6 +3455,18 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						preview_expire_country_modifiers(data.catalog, uint16_t(view.state.current_date.value + 31));
 						study_report << "event_modifier added=" << added << " land_maintenance=" << before << "->" << during << "->" << preview_start_modifier(events_nation, "land_maintenance_modifier") <<
 							" flag=" << preview_has_country_flag(events_nation, "mercator_study_flag") << " still_has=" << preview_has_country_modifier(events_nation, "war_taxes") << "\n";
+						{
+							// Random (mean time to happen) country events for the player: how their triggers evaluate now.
+							size_t yes_count = 0, no_count = 0, undecided = 0, no_trigger = 0;
+							preview_trigger_scope scope{&data.catalog, view.frontend.playing_country(), 1444};
+							for(auto const& e : data.catalog.country_events) {
+								if(e.triggered_only || e.mtth_months <= 0) continue;
+								if(!e.trigger) { ++no_trigger; continue; }
+								const auto holds = preview_eval_trigger(*data.catalog.event_documents[e.document], e.trigger, scope);
+								if(!holds) ++undecided; else if(*holds) ++yes_count; else ++no_count;
+							}
+							study_report << "events country=" << data.catalog.country_events.size() << " mtth_true=" << yes_count << " false=" << no_count << " undecided=" << undecided << " no_trigger=" << no_trigger << "\n";
+						}
 					}
 					study_report << "boost_short=" << player_nation.stability << " adm=" << player_nation.military.power[0] << "\n";
 					player_nation.military.power[0] += 150.0;

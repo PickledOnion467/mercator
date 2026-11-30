@@ -1,5 +1,7 @@
 #pragma once
 #include "eu4_ui_layout.hpp"
+#include "mercator/eu4/script.hpp"
+#include <memory>
 #include <unordered_map>
 
 namespace extension {
@@ -53,6 +55,9 @@ struct preview_country {
 	// Event state: country flags (set_country_flag) and timed country modifiers (add_country_modifier with a duration;
 	// until 0 = permanent), whose effects are in start_modifiers while they last (eu4_preview_events.hpp).
 	std::vector<std::string> flags;
+	// Script keys for triggers evaluated during play (eu4_preview_events.hpp).
+	std::string religion_key, religion_group_key, culture_key, culture_group_key, government_key, technology_group_key;
+	std::vector<std::string> reform_keys;
 	struct timed_modifier { std::string name; uint16_t until = 0; };
 	std::vector<timed_modifier> timed_modifiers;
 	bool free_city = false; // a starting reform with free_city = yes
@@ -327,6 +332,12 @@ struct preview_catalog {
 	std::unordered_map<std::string, double> country_base_values; // base_values static modifier and base defines
 	// common/event_modifiers and static_modifiers by name, for modifiers added during play (events, decisions).
 	std::unordered_map<std::string, std::vector<std::pair<std::string, double>>> named_modifiers;
+	std::vector<std::string> active_dlcs; // the DLC names has_dlc tests (quotes stripped)
+	// events/*.txt, parsed: each country event's id, its document and node, whether it only fires when triggered,
+	// and its mean_time_to_happen in months (0 when it has none).
+	std::vector<std::shared_ptr<mercator::eu4::script::Document>> event_documents;
+	struct event_entry { std::string id; uint32_t document = 0, node = 0, trigger = 0; bool triggered_only = false; double mtth_months = 0; };
+	std::vector<event_entry> country_events;
 	std::unordered_map<std::string, preview_ui_document> interface_layouts;
 	std::unordered_map<std::string, preview_sprite> interface_sprites;
 	std::vector<std::string> interface_diagnostics;
