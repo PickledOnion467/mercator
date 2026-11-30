@@ -505,6 +505,8 @@ struct preview_catalog {
 		std::string on_start;
 		struct speed_modifier { double factor = 0; bool scale = false; uint32_t potential = 0, block = 0; };
 		std::vector<speed_modifier> speed;
+		std::vector<std::pair<std::string, double>> bonus; // the country modifiers of embracing it
+		uint32_t effect = 0; // `effect` run when a country embraces it
 	};
 	std::vector<institution_def> institutions;
 	std::vector<std::vector<float>> province_institutions; // per province, per institution: presence 0..100

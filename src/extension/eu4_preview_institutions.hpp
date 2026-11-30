@@ -31,6 +31,11 @@ inline void preview_start_institutions(preview_catalog& catalog) {
 		if(!preview_owned_land(catalog, p)) continue;
 		catalog.states.insert_or_assign(catalog.province_profiles[p].area_key + "|" + std::to_string(catalog.owners[p]), true);
 	}
+	// The countries' embraced institutions (from the history at the import) give their bonus modifiers.
+	for(auto& c : catalog.countries)
+		for(auto const& key : c.institutions)
+			if(const auto at = std::ranges::find(catalog.institution_keys, key); at != catalog.institution_keys.end())
+				for(auto const& [name, value] : catalog.institutions[size_t(at - catalog.institution_keys.begin())].bonus) c.start_modifiers[name] += value;
 	for(size_t k = 0; k < count; ++k) {
 		auto const& def = catalog.institutions[k];
 		if(!def.history) continue;
@@ -95,6 +100,60 @@ inline void preview_institutions_month(preview_catalog& catalog) {
 			catalog.province_institutions[p][k] = float(std::clamp(double(catalog.province_institutions[p][k]) + add, 0.0, 100.0));
 		}
 	}
+}
+// A province's development with its autonomy taken off, as the embrace rules count it (FUN_1402c71f0: autonomy is the
+// larger of the local autonomy and the minimum, at most the maximum; min/max autonomy are not modelled).
+inline double preview_embrace_development(preview_catalog const& catalog, size_t p) {
+	auto const& profile = catalog.province_profiles[p];
+	const double development = profile.development[0] + profile.development[1] + profile.development[2];
+	return development * (1.0 - std::clamp(profile.local_autonomy, 0.0, 100.0) / 100.0);
+}
+// The share of a country's development (autonomy taken off) in provinces where the institution is at 100 (FUN_1403f5510).
+inline double preview_institution_share(preview_catalog const& catalog, unsigned country, size_t k) {
+	double with = 0, total = 0;
+	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.province_institutions.size(); ++p) {
+		if(catalog.owners[p] != country || !preview_owned_land(catalog, p)) continue;
+		const double d = preview_embrace_development(catalog, p);
+		total += d;
+		if(catalog.province_institutions[p][k] >= 100.f) with += d;
+	}
+	return total > 0 ? with / total : 0.0;
+}
+// The cost of embracing (FUN_1403f6b50): EMBRACE_INSTITUTION_COST (2.5) x the development (autonomy taken off) of each
+// owned province where the institution is below 100, x (1 + ADVISOR_COST_INCREASE_PER_YEAR (0.005, the define the game
+// reads here) x the years since the start date's year), x (1 + embracement_cost); at least 1.
+inline double preview_embrace_cost(preview_catalog const& catalog, unsigned country, size_t k) {
+	double sum = 0;
+	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.province_institutions.size(); ++p)
+		if(catalog.owners[p] == country && preview_owned_land(catalog, p) && catalog.province_institutions[p][k] < 100.f)
+			sum += 2.5 * preview_embrace_development(catalog, p);
+	const int years = preview_calendar_year(catalog) - catalog.start_days / 365;
+	const double cost = sum * (1.0 + 0.005 * years) * (1.0 + preview_country_modifier(catalog.countries[country], "embracement_cost"));
+	return std::max(1.0, cost);
+}
+// Whether a country can embrace (FUN_1403f6340): the institution has spawned (INSTI_NOT_ACTIVE), at least 10% of its
+// development has it at 100 (INSTI_NOT_ENOUGH_HOLD), and the treasury covers the cost (EMBRACE_INSTI_COST).
+inline bool preview_can_embrace(preview_catalog const& catalog, unsigned country, size_t k) {
+	if(!catalog.institutions_started || k >= catalog.institutions.size() || !catalog.institution_spawned[k]) return false;
+	auto const& c = catalog.countries[country];
+	if(std::ranges::find(c.institutions, catalog.institution_keys[k]) != c.institutions.end()) return false;
+	if(preview_institution_share(catalog, country, k) < 0.1) return false;
+	return preview_embrace_cost(catalog, country, k) <= c.military.treasury;
+}
+// Embracing: the cost is paid, the institution joins the country's, its bonus modifiers apply and its `effect` runs.
+inline bool preview_embrace_institution(preview_catalog& catalog, unsigned country, size_t k, std::mt19937* dice) {
+	if(!preview_can_embrace(catalog, country, k)) return false;
+	auto& c = catalog.countries[country];
+	c.military.treasury -= preview_embrace_cost(catalog, country, k);
+	c.institutions.push_back(catalog.institution_keys[k]);
+	auto const& def = catalog.institutions[k];
+	for(auto const& [name, value] : def.bonus) c.start_modifiers[name] += value;
+	if(def.effect) {
+		preview_effect_context ctx{&catalog, country, catalog.today, preview_calendar_year(catalog), &catalog.pending_events};
+		ctx.random = dice;
+		preview_run_effects(*catalog.event_documents[def.document], def.effect, ctx);
+	}
+	return true;
 }
 // The year tick (FUN_14075e260): each institution not yet spawned tries the owned provinces in a random order; the
 // first whose can_start holds and that passes rand % 100 < start_chance (FUN_140852b30) gets it at 100. Its on_start

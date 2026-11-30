@@ -670,7 +670,24 @@ Ported in `src/extension/eu4_preview_institutions.hpp`. A province's presence of
     country at positive relations. Relations are not modelled, so a match under another owner is undecided.
   - `tooltip` lines inside custom_trigger_tooltip are no longer read as conditions. They had made every
     custom_trigger_tooltip undecided.
-- **Not ported:** embracing institutions. That is the player's choice or the AI's, and it costs gold.
+- **Embracing** (`preview_embrace_institution`):
+  - **When allowed** (FUN_1403f6340):
+    - the institution has spawned (INSTI_NOT_ACTIVE);
+    - at least 10% of the country's development has it at 100 (INSTI_NOT_ENOUGH_HOLD; FUN_1403f5510 counts
+      development with autonomy taken off);
+    - the treasury covers the cost (EMBRACE_INSTI_COST).
+  - **The cost** (FUN_1403f6b50) is EMBRACE_INSTITUTION_COST (2.5) x the development (autonomy taken off) of each owned
+    province still below 100.
+    - It is multiplied by 1 + 0.005 x the years since the start date's year (ADVISOR_COST_INCREASE_PER_YEAR: the game
+      reads that define here) and by 1 + embracement_cost.
+    - It is at least 1.
+  - **Effects:** embracing pays the cost, adds the institution and its `bonus` modifiers, and runs its `effect`.
+  - The bonus of institutions embraced at the start is applied too (feudalism: free_leader_pool +1).
+  - Who embraces is the player's choice or the AI's. The AI's choice is not ported, and the preview has no embrace
+    button yet.
+  - The technology cost's `expects_institution` penalty now counts institutions that have spawned.
+  - **Study:** in 1484, Siena (a single province, fully renaissance) can embrace for the minimum of 1 ducat and gains
+    development_cost -5%.
 - **Study** (40 years from 1444): renaissance spawned in 1451 in province 117, next to Florence. By 1484 it is
   complete in 22 provinces and present in 288. No country embraces it in the study, so the "owner has embraced"
   speed bonus never applies.

@@ -3956,6 +3956,20 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									study_report << " | spawns" << spawns << " | 1484 (100% / >0%):";
 									for(size_t k = 0; k < data.catalog.institution_keys.size(); ++k)
 										if(data.catalog.institution_spawned[k]) study_report << " " << data.catalog.institution_keys[k] << "=" << count(k, 100.f) << "/" << count(k, 0.01f);
+									{
+										const unsigned tus = data.catalog.owners[data.catalog.institution_origin[1] ? data.catalog.institution_origin[1] : 1];
+										auto& tuscany = data.catalog.countries[tus];
+										const auto saved_tuscany = tuscany;
+										tuscany.military.treasury = 1000;
+										const size_t ren = 1;
+										study_report << " | " << tuscany.tag << " renaissance share=" << preview_institution_share(data.catalog, tus, ren) << " cost=" <<
+											preview_embrace_cost(data.catalog, tus, ren) << " can=" << preview_can_embrace(data.catalog, tus, ren);
+										std::mt19937 embrace_dice(1);
+										const double dev_cost = preview_country_modifier(tuscany, "development_cost");
+										const bool embraced = preview_embrace_institution(data.catalog, tus, ren, &embrace_dice);
+										study_report << " embraced=" << embraced << " treasury=" << tuscany.military.treasury << " development_cost=" << dev_cost << "->" << preview_country_modifier(tuscany, "development_cost");
+										tuscany = saved_tuscany;
+									}
 									study_report << " ms=" << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count() << "\n";
 									data.catalog.province_institutions = saved_presence;
 									data.catalog.institution_spawned = saved_spawned;

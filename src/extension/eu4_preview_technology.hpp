@@ -8,9 +8,14 @@
 
 namespace extension {
 namespace {
-// Whether an institution has appeared in the world: some country has embraced it. Mercator does not spawn institutions,
-// so only those present at the start (feudalism) count.
+// Whether an institution has appeared in the world: it has spawned (eu4_preview_institutions.hpp; the game's flag at
+// gamestate +0x22a0), or, before the institutions are started, some country has embraced it.
 inline bool preview_institution_present(preview_catalog const& catalog, std::string const& key) {
+	if(catalog.institutions_started)
+		if(const auto at = std::ranges::find(catalog.institution_keys, key); at != catalog.institution_keys.end()) {
+			const auto k = size_t(at - catalog.institution_keys.begin());
+			return k < catalog.institution_spawned.size() && catalog.institution_spawned[k];
+		}
 	for(auto const& c : catalog.countries)
 		if(c.owned && std::ranges::find(c.institutions, key) != c.institutions.end()) return true;
 	return false;
