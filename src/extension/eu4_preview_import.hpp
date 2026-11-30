@@ -965,6 +965,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(const auto reform = government_reforms.find(key); reform != government_reforms.end()) {
 						start_attributes.insert(start_attributes.end(), reform->second.attributes.begin(), reform->second.attributes.end());
 						nomad = nomad || reform->second.nomad;
+						entry.free_city = entry.free_city || reform->second.free_city;
 						for(auto const& conditional : reform->second.dlc_attributes) {
 							const auto active = [&](std::string const& dlc) { return std::ranges::find(installed_dlcs, dlc) != installed_dlcs.end(); };
 							if(std::ranges::all_of(conditional.required, active) && std::ranges::none_of(conditional.forbidden, active))
@@ -1294,6 +1295,42 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				for(auto const& name : type->second)
 					if(const auto found = province_rules.static_modifiers.find(name); found != province_rules.static_modifiers.end())
 						for(auto const& [key, value] : found->second.modifiers) catalog.countries[subject->second].start_modifiers[key] += value;
+			}
+			// The Holy Roman Empire at the start: members are countries whose capital has history `hre = yes`; free cities
+			// (a free_city reform) among them get free_city_in_hre (global_tax_income +3: the free cities' tax now matches
+			// the 1444 save). The emperor is history/diplomacy/hre.txt's last `emperor = TAG` on or before the start date.
+			if(frontend_ui) {
+				std::string emperor;
+				uint32_t emperor_date = 0;
+				for(auto const& entry : files.list("history/diplomacy", ".txt")) {
+					const auto path = files.resolve(entry);
+					const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+					for(auto node = document.nodes.empty() ? 0 : document.nodes[0].first_child; node; node = document.nodes[node].next_sibling) {
+						const auto when = mercator::eu4::script::date_key(document.nodes[node].key);
+						if(!document.nodes[node].block || !when || when > sdk.date || when < emperor_date) continue;
+						for(auto part = document.nodes[node].first_child; part; part = document.nodes[part].next_sibling)
+							if(!document.nodes[part].block && document.nodes[part].key == "emperor") { emperor = document.nodes[part].value; emperor_date = when; }
+					}
+				}
+				const auto add_static = [&](unsigned country, char const* name, double times) {
+					if(const auto found = province_rules.static_modifiers.find(name); found != province_rules.static_modifiers.end())
+						for(auto const& [key, value] : found->second.modifiers) catalog.countries[country].start_modifiers[key] += value * times;
+				};
+				const auto emperor_id = by_tag.contains(emperor) ? by_tag.at(emperor) : 0u;
+				double states = 0, free_cities = 0;
+				for(unsigned c = 1; c < catalog.countries.size(); ++c) {
+					auto const& country = catalog.countries[c];
+					if(!country.owned || !country.capital || country.capital >= catalog.province_profiles.size()) continue;
+					const auto original = catalog.province_profiles[country.capital].original_id;
+					if(original >= province_records.size() || !province_records[original].hre) continue;
+					if(country.free_city) { add_static(c, "free_city_in_hre", 1.0); ++free_cities; }
+					else if(c != emperor_id) ++states;
+				}
+				// The emperor's states_in_hre / free_cities_in_hre are not applied: with them Austria's force limit (63) gives
+				// 47 starting regiments against the save's 18, so the game does not count them when it raises the start
+				// armies. Whether they apply afterwards is not traced.
+				(void)emperor_id;
+				(void)states;
 			}
 			compute_preview_economy(catalog, {&province_rules}, vassals, subjects);
 			// Unit types, the countries' military values and their starting armies and fleets.

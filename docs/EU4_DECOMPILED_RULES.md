@@ -192,6 +192,10 @@ Inland seas are the `inland_sea` terrain of `map/terrain.txt`: its `terrain_over
     | Fleet sizes | 589 | 626 |
     | Prestige | 4 | 12 |
   - **Tax (`tax` column) against the save's `lastmonthincometable`:** median error 3.8% for vassals and 4.3% for independent countries, so `subject_nation`'s −6 tax income fits vassals.
+- **Imperial free cities (2026-11-29).** A country whose capital has history `hre = yes` and whose reform has `free_city = yes` gets `free_city_in_hre` (`global_tax_income` +3). The free cities' tax now matches the save (Rothenburg, Ulm, Regensburg, Aachen and others were +3 a year short), and the independent countries' median tax error falls from 4.3% to 4.1%.
+  - **The emperor** is read from `history/diplomacy/hre.txt` (Austria at 1444.11.11). Its `states_in_hre` / `free_cities_in_hre` bonuses are not applied: with them Austria's force limit would be 63 and its starting army 47 regiments, against 18 in the save, so EU4 does not count them when raising start armies.
+  - **Still unexplained in tax:** provinces with local autonomy are lower in the save, which Mercator ignores at the start. North American natives are +1.3 a year high in the save.
+
 - **Province force limit terms (2026-11-29):** force limits now add each owned province's own terms. These are the trade good's `province` block (grain: land +0.5; naval supplies: naval +0.5, counted in every owned province, not only ports) and buildings / province modifiers (`land_forcelimit`, `naval_forcelimit`).
   - **Against the save:** land upkeep exact for 447 countries (416 before), infantry 464 (450), cavalry 542 (533), fleet sizes 577 (566), naval upkeep 46 (36).
   - **Sweden** now matches exactly.
