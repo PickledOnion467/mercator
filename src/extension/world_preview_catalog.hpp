@@ -341,7 +341,9 @@ struct preview_catalog {
 	std::vector<std::string> pending_events; // the player's events waiting for a choice (ids)
 	// common/scripted_effects: name -> (document in event_documents, the effect's block).
 	std::unordered_map<std::string, std::pair<uint32_t, uint32_t>> scripted_effects;
-	std::unordered_map<std::string, std::wstring> event_texts; // English localisation of event titles, descriptions, options
+	std::unordered_map<std::string, std::wstring> event_texts;
+	// common/event_modifiers: the localised name and the effect lines ("Production Efficiency +10%"), for tooltips.
+	std::unordered_map<std::string, std::pair<std::wstring, std::wstring>> modifier_texts; // English localisation of event titles, descriptions, options
 	std::vector<std::string> fired_once;     // fire_only_once events that have fired
 	// common/on_actions pulses: every `months` (12 yearly ... 60 five-yearly), the `events` whose trigger holds fire and
 	// one of `random_events` (weight, id) is picked among those whose trigger holds.

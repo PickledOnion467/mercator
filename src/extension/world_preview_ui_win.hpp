@@ -195,7 +195,7 @@ class preview_world_interface {
 	std::array<std::wstring, 7> peace_texts; // owned storage for the peace window's values (values holds views)
 	// The event window (EU4's EventWindow): the player's first pending event; options are the visible ones.
 	std::array<std::wstring, 3> event_window_texts; // title, description, picture sprite
-	std::vector<std::wstring> event_option_rows;
+	std::vector<std::wstring> event_option_rows, event_option_tooltips;
 	std::vector<uint16_t> trade_row_nodes; // the trade page's rows: their node indices
 	std::vector<std::wstring> diplomacy_texts, diplomacy_enemy_tags;
 	// The action list: Declare War, then each category, its actions listed under it while it is open, as in EU4.
@@ -1453,7 +1453,11 @@ class preview_world_interface {
 			return unsigned(row + 1);
 		};
 		repeat_field = [&catalog, country, subject, nation_country, &record_list, &records, &nation, &trade_nodes, home_node, battle_ships, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
-			if(list == "event_options") return row < event_option_rows.size() && field == "row_label" ? event_option_rows[row] : std::wstring{};
+			if(list == "event_options") {
+				if(field == "row_label" && row < event_option_rows.size()) return event_option_rows[row];
+				if(field == "row_tooltip" && row < event_option_tooltips.size()) return event_option_tooltips[row];
+				return {};
+			}
 			if(list == "peace_provinces") {
 				if(row >= peace_rows.size()) return {};
 				std::vector<std::wstring> parts;
@@ -2409,12 +2413,14 @@ class preview_world_interface {
 			}
 		}
 		event_option_rows.clear();
+		event_option_tooltips.clear();
 		event_option_indices.clear();
 		if(campaign_country && !catalog.pending_events.empty())
 			if(const auto* e = preview_find_event(catalog, catalog.pending_events.front())) {
 				auto shown = preview_present_event(catalog, *e, campaign_country, event_year);
 				event_window_texts = {std::move(shown.title), std::move(shown.desc), simple_fs::utf8_to_native(shown.picture)};
 				event_option_rows = std::move(shown.option_names);
+				event_option_tooltips = std::move(shown.option_tooltips);
 				event_option_indices = std::move(shown.options);
 				if(event_option_rows.empty()) { event_option_rows.push_back(L"OK"); event_option_indices.push_back(0); }
 				values.emplace_back("event_shown", L"yes");

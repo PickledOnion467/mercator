@@ -477,6 +477,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		}
 	}
 	if(frontend_ui) {
+		// Event modifier names and their modifiers' names, for the event window's option tooltips.
+		for(auto const& [name, effects] : province_rules.event_modifiers) {
+			extra_terms.push_back(name);
+			for(auto const& [key, value] : effects.modifiers)
+				for(auto const& candidate : preview_modifier_name_keys(key)) extra_terms.push_back(candidate);
+		}
 		for(auto const& category : action_categories) extra_terms.push_back("DIPLOMACYACTION_CATEGORY_" + std::string(category));
 		for(auto const& action : builtin_actions) extra_terms.emplace_back(action.key);
 		for(auto const& entry : files.list("common/new_diplomatic_actions", ".txt")) {
@@ -842,7 +848,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			return text;
 		};
 		catalog.country_base_values = province_rules.country_base_values;
-		for(auto const& [name, effects] : province_rules.event_modifiers) catalog.named_modifiers.insert_or_assign(name, effects.modifiers);
+		for(auto const& [name, effects] : province_rules.event_modifiers) {
+			catalog.named_modifiers.insert_or_assign(name, effects.modifiers);
+			const auto label = ui_terms.find(name);
+			catalog.modifier_texts.insert_or_assign(name, std::pair{label != ui_terms.end() && !label->second.empty() ? label->second : simple_fs::utf8_to_native(name),
+				effect_text(effects.modifiers)});
+		}
 		for(auto dlc : installed_dlcs) { std::erase(dlc, '"'); catalog.active_dlcs.push_back(std::move(dlc)); }
 		// on_actions pulses (common/on_actions): on_yearly_pulse*, on_bi_yearly_pulse*, on_thri_yearly_pulse*,
 		// on_four_year_pulse*, on_five_year_pulse*.
@@ -908,6 +919,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						}
 				}
 				catalog.country_events.push_back(std::move(event));
+				// custom_tooltip keys anywhere in the event, for the option tooltips.
+				for(uint32_t at = top, end = node.next_sibling ? node.next_sibling : uint32_t(document->nodes.size()); at < end; ++at)
+					if(!document->nodes[at].block && document->nodes[at].key == "custom_tooltip") catalog.event_texts.try_emplace(document->nodes[at].value);
 				// Localisation keys: title, desc (or desc = { trigger desc }), each option's name.
 				for(auto field = node.first_child; field; field = document->nodes[field].next_sibling) {
 					auto const& f = document->nodes[field];

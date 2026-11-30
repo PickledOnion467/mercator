@@ -3529,6 +3529,16 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									data.catalog.pending_events.clear();
 									view.frontend.peace_target = peace_before;
 								}
+								// Option tooltips of some events France rolled.
+								for(auto const* tip_id : {"729", "861", "868", "5071", "trade.12"})
+									if(const auto* e = preview_find_event(data.catalog, tip_id)) {
+										const auto shown = preview_present_event(data.catalog, *e, unsigned(view.frontend.playing_country()), 1444);
+										for(size_t k = 0; k < shown.option_tooltips.size(); ++k) {
+											auto text = simple_fs::native_to_utf8(shown.option_names[k] + L" => " + shown.option_tooltips[k]);
+											std::ranges::replace(text, '\n', '|');
+											study_report << "event_tooltip " << tip_id << " " << text << "\n";
+										}
+									}
 								// Event 729's first option: capital_scope = { add_base_tax = 1 } and add_yearly_manpower (not handled).
 								if(const auto* e729 = preview_find_event(data.catalog, "729")) {
 									const auto player = view.frontend.playing_country();

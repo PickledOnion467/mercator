@@ -8916,6 +8916,7 @@ guiTypes = {
 						quadTextureSprite = "GFX_event_button_547"
 						mercator_action = "event_choose"
 						mercator_argument = "row"
+						mercator_tooltip = "{row_tooltip}"
 					}
 					instantTextBoxType = {
 						name = "event_option_text"

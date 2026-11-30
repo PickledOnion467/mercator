@@ -93,6 +93,11 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			}
 			return undecided ? std::nullopt : std::optional<bool>(false);
 		}
+		if(node.key == "capital_scope" && !scope.province && c.capital) {
+			auto inner = scope;
+			inner.province = c.capital;
+			return preview_eval_trigger(doc, index, inner);
+		}
 		return std::nullopt;
 	}
 	if(node.key == "factor") return true; // a mean_time_to_happen modifier's factor, not a condition
@@ -120,6 +125,32 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	if(node.key == "government") return c.government_key == value;
 	if(node.key == "technology_group") return c.technology_group_key == value;
 	if(node.key == "has_country_modifier") return preview_has_country_modifier(c, value);
+	// Numeric country conditions: EU4's `key = N` holds at N or more.
+	if(!value.empty() && (std::isdigit(static_cast<unsigned char>(value[0])) || value[0] == '-' || value[0] == '.')) {
+		const double n = number();
+		const double income = c.economy.monthly_tax + c.economy.monthly_production;
+		if(node.key == "stability") return c.stability >= n;
+		if(node.key == "prestige") return c.prestige >= n;
+		if(node.key == "treasury") return c.military.treasury >= n;
+		if(node.key == "corruption") return c.corruption >= n;
+		if(node.key == "legitimacy") return c.legitimacy >= n;
+		if(node.key == "army_tradition") return c.military.army_tradition >= n;
+		if(node.key == "inflation") return c.military.inflation >= n;
+		if(node.key == "manpower") return c.military.manpower >= n * 1000.0;
+		if(node.key == "adm_power") return c.military.power[0] >= n;
+		if(node.key == "dip_power") return c.military.power[1] >= n;
+		if(node.key == "mil_power") return c.military.power[2] >= n;
+		if(node.key == "num_of_loans") return double(c.military.loans.size()) >= n;
+		if(node.key == "years_of_income") return income > 0 ? c.military.treasury / (12.0 * income) >= n : c.military.treasury >= 0 && n <= 0;
+		if(node.key == "num_of_cities") return double(c.owned) >= n;
+		if(node.key == "total_development") return double(c.total_development) >= n;
+		if(node.key == "government_rank") return double(c.rank) >= n;
+	}
+	if(node.key == "has_estate") return std::ranges::find(c.estate_keys, value) != c.estate_keys.end();
+	if(node.key == "is_subject" && (yes || no)) {
+		auto const& subjects = catalog.economy_constants.is_subject;
+		return (scope.country < subjects.size() && subjects[scope.country]) == yes;
+	}
 	if(node.key == "has_reform") return std::ranges::find(c.reform_keys, value) != c.reform_keys.end();
 	if(node.key == "exists") {
 		if(yes || no) return (c.owned > 0) == yes;
@@ -403,6 +434,123 @@ inline std::wstring preview_event_text(preview_catalog const& catalog, std::stri
 	}
 	return out;
 }
+// The option tooltip: one line per effect the option has, as EU4 lists them (wording is Mercator's, values and modifier
+// names and effects come from the game files). Effects whose `if` limit fails now are left out; hidden_effect is hidden,
+// as in EU4; effects Mercator does not simulate are listed as such.
+inline std::wstring preview_signed_number(double value) {
+	wchar_t buffer[32];
+	swprintf(buffer, 32, L"%+.2f", value);
+	std::wstring text = buffer;
+	while(text.back() == L'0') text.pop_back();
+	if(text.back() == L'.') text.pop_back();
+	return text;
+}
+inline void preview_describe_effects(preview_catalog const& catalog, mercator::eu4::script::Document const& doc, uint32_t block,
+		unsigned country, int year, uint16_t province, std::wstring& out, unsigned depth = 0);
+inline void preview_describe_effect(preview_catalog const& catalog, mercator::eu4::script::Document const& doc, uint32_t index,
+		unsigned country, int year, uint16_t province, std::wstring& out, bool& previous_branch_taken, unsigned depth) {
+	auto const& node = doc.nodes[index];
+	auto const& key = node.key;
+	std::string value = node.value;
+	std::erase(value, '"');
+	const double number = std::atof(value.c_str());
+	const auto line = [&](std::wstring const& text) { if(!out.empty()) out += L"\n"; out += text; };
+	if(key == "if" || key == "else_if" || key == "else") {
+		if(key != "if" && previous_branch_taken) return;
+		bool holds = true;
+		if(key != "else")
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+				if(doc.nodes[part].block && doc.nodes[part].key == "limit")
+					holds = preview_eval_trigger(doc, part, {&catalog, country, year, province}) == true;
+		previous_branch_taken = key == "if" ? holds : previous_branch_taken || holds;
+		if(holds)
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+				if(doc.nodes[part].block && doc.nodes[part].key == "limit") continue;
+				bool inner = false;
+				preview_describe_effect(catalog, doc, part, country, year, province, out, inner, depth);
+			}
+		return;
+	}
+	previous_branch_taken = false;
+	if(key == "hidden_effect" || key == "name" || key == "ai_chance" || key == "highlight" || key == "trigger" || key == "tooltip" ||
+		key == "country_event" || key == "set_country_flag" || key == "clr_country_flag" || key == "goto") return;
+	if(key == "custom_tooltip") {
+		if(const auto found = catalog.event_texts.find(value); found != catalog.event_texts.end() && !found->second.empty())
+			line(preview_event_text(catalog, value, country));
+		return;
+	}
+	if(node.block && (key == "capital_scope" || key == "random_owned_province" || key == "every_owned_province")) {
+		std::wstring inner;
+		const uint16_t scope = key == "capital_scope" && country < catalog.countries.size() ? uint16_t(catalog.countries[country].capital) : 0;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+			if(!(doc.nodes[part].block && doc.nodes[part].key == "limit")) {
+				bool branch = false;
+				preview_describe_effect(catalog, doc, part, country, year, scope, inner, branch, depth);
+			}
+		if(inner.empty()) return;
+		const std::wstring where = key == "capital_scope" ? (scope && scope < catalog.names.size() ? catalog.names[scope] : std::wstring(L"Capital")) :
+			key == "random_owned_province" ? std::wstring(L"A random owned province") : std::wstring(L"Every owned province");
+		line(where + L":");
+		size_t from = 0;
+		for(size_t at; (at = inner.find(L'\n', from)) != inner.npos || from < inner.size(); from = at + 1) {
+			if(at == inner.npos) at = inner.size();
+			out += L"\n   " + inner.substr(from, at - from);
+		}
+		return;
+	}
+	if(key == "add_base_tax") { line(L"Base tax " + preview_signed_number(number)); return; }
+	if(key == "add_base_production") { line(L"Base production " + preview_signed_number(number)); return; }
+	if(key == "add_base_manpower") { line(L"Base manpower " + preview_signed_number(number)); return; }
+	if(key == "add_prestige") { line(L"Prestige " + preview_signed_number(number)); return; }
+	if(key == "add_treasury") { line(L"Treasury " + preview_signed_number(number) + L" ducats"); return; }
+	if(key == "add_stability") { line(L"Stability " + preview_signed_number(number)); return; }
+	if(key == "add_adm_power") { line(L"Administrative power " + preview_signed_number(number)); return; }
+	if(key == "add_dip_power") { line(L"Diplomatic power " + preview_signed_number(number)); return; }
+	if(key == "add_mil_power") { line(L"Military power " + preview_signed_number(number)); return; }
+	if(key == "add_corruption") { line(L"Corruption " + preview_signed_number(number)); return; }
+	if(key == "add_legitimacy") { line(L"Legitimacy " + preview_signed_number(number)); return; }
+	if(key == "add_army_tradition") { line(L"Army tradition " + preview_signed_number(number)); return; }
+	if(key == "add_inflation") { line(L"Inflation " + preview_signed_number(number)); return; }
+	if(key == "add_manpower") { line(L"Manpower " + preview_signed_number(number * 1000.0)); return; }
+	if(key == "add_sailors") { line(L"Sailors " + preview_signed_number(number)); return; }
+	if(key == "add_years_of_income") {
+		double ducats = 0;
+		if(country < catalog.countries.size()) { auto const& e = catalog.countries[country].economy; ducats = number * 12.0 * (e.monthly_tax + e.monthly_production); }
+		line(L"Treasury " + preview_signed_number(ducats) + L" ducats (" + preview_signed_number(number) + L" years of income)");
+		return;
+	}
+	if(key == "add_country_modifier" || key == "remove_country_modifier") {
+		std::string name = value;
+		int days = -1;
+		if(node.block)
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+				if(doc.nodes[part].key == "name") { name = doc.nodes[part].value; std::erase(name, '"'); }
+				else if(doc.nodes[part].key == "duration") days = std::atoi(doc.nodes[part].value.c_str());
+			}
+		const auto found = catalog.modifier_texts.find(name);
+		const std::wstring label = found != catalog.modifier_texts.end() ? found->second.first : simple_fs::utf8_to_native(name);
+		if(key == "remove_country_modifier") { line(L"Lose the modifier '" + label + L"'"); return; }
+		std::wstring how_long = days < 0 ? std::wstring(L"until removed") : days % 365 == 0 ? L"for " + std::to_wstring(days / 365) + L" years" : L"for " + std::to_wstring(days) + L" days";
+		line(L"Gain the modifier '" + label + L"' " + how_long + (found != catalog.modifier_texts.end() && !found->second.second.empty() ? L", giving:" : L""));
+		if(found != catalog.modifier_texts.end()) {
+			std::wstring effects = found->second.second;
+			for(size_t at; (at = effects.find(L"\r\n")) != effects.npos;) effects.replace(at, 2, L"\n   ");
+			if(!effects.empty()) out += L"\n   " + effects;
+		}
+		return;
+	}
+	if(const auto scripted = catalog.scripted_effects.find(key); scripted != catalog.scripted_effects.end() && !node.block && value == "yes" && depth < 8) {
+		preview_describe_effects(catalog, *catalog.event_documents[scripted->second.first], scripted->second.second, country, year, province, out, depth + 1);
+		return;
+	}
+	line(L"(not simulated: " + simple_fs::utf8_to_native(key) + L")");
+}
+inline void preview_describe_effects(preview_catalog const& catalog, mercator::eu4::script::Document const& doc, uint32_t block,
+		unsigned country, int year, uint16_t province, std::wstring& out, unsigned depth) {
+	bool previous = false;
+	for(auto child = doc.nodes[block].first_child; child; child = doc.nodes[child].next_sibling)
+		preview_describe_effect(catalog, doc, child, country, year, province, out, previous, depth);
+}
 // What the event window shows for an event: title, description (the first `desc = { trigger desc }` whose trigger
 // holds, else the plain desc), picture sprite, and the options whose `trigger` holds (undecided ones are shown).
 struct preview_event_presentation {
@@ -410,8 +558,10 @@ struct preview_event_presentation {
 	std::string picture;
 	std::vector<size_t> options; // option indices (preview_event_option)
 	std::vector<std::wstring> option_names;
+	std::vector<std::wstring> option_tooltips; // the effects of each shown option
 };
-inline preview_event_presentation preview_present_event(preview_catalog const& catalog, preview_catalog::event_entry const& e, unsigned country, int year) {
+// Options whose trigger cannot be decided (a ruler personality, for example) are hidden unless no other option is left.
+inline preview_event_presentation preview_present_event(preview_catalog const& catalog, preview_catalog::event_entry const& e, unsigned country, int year, bool decided_only = true) {
 	auto const& doc = *catalog.event_documents[e.document];
 	preview_event_presentation shown;
 	std::string title, plain_desc, chosen_desc;
@@ -431,16 +581,27 @@ inline preview_event_presentation preview_present_event(preview_catalog const& c
 			if(!key.empty() && (!trigger || preview_eval_trigger(doc, trigger, {&catalog, country, year}) != false)) chosen_desc = key;
 		} else if(f.block && f.key == "option") {
 			std::string name;
-			bool visible = true;
+			bool visible = true, decided = true;
 			for(auto part = f.first_child; part; part = doc.nodes[part].next_sibling) {
 				if(!doc.nodes[part].block && doc.nodes[part].key == "name") name = doc.nodes[part].value;
-				if(doc.nodes[part].block && doc.nodes[part].key == "trigger")
-					visible = preview_eval_trigger(doc, part, {&catalog, country, year}) != false;
+				if(doc.nodes[part].block && doc.nodes[part].key == "trigger") {
+					const auto holds = preview_eval_trigger(doc, part, {&catalog, country, year});
+					visible = holds != false;
+					decided = holds.has_value();
+				}
 			}
-			if(visible) { shown.options.push_back(option_index); shown.option_names.push_back(preview_event_text(catalog, name, country)); }
+			if(visible) {
+				if(decided_only && !decided) { ++option_index; continue; }
+				shown.options.push_back(option_index);
+				shown.option_names.push_back(preview_event_text(catalog, name, country));
+				std::wstring tooltip;
+				preview_describe_effects(catalog, doc, field, country, year, 0, tooltip);
+				shown.option_tooltips.push_back(std::move(tooltip));
+			}
 			++option_index;
 		}
 	}
+	if(decided_only && shown.options.empty()) return preview_present_event(catalog, e, country, year, false);
 	shown.title = preview_event_text(catalog, title, country);
 	shown.desc = preview_event_text(catalog, chosen_desc.empty() ? plain_desc : chosen_desc, country);
 	return shown;
