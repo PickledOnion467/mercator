@@ -124,6 +124,23 @@ inline double preview_peace_province_cost(preview_catalog const& catalog, uint16
 	if(war.goal_province && p < catalog.province_profiles.size() && catalog.province_profiles[p].original_id == war.goal_province) cost *= .66;
 	return cost;
 }
+// Aggressive expansion of demanding a province (FUN_1409a72e0, called from the peace treaty's FUN_1409a74e0):
+// m x min(development, AE_PROVINCE_CAP 30) x PO_DEMAND_PROVINCES_AE (0.6), or PO_RETURN_CORES_AE (0.4) when a subject of
+// the demanding country has a core there, capped at MAX_PEACE_TREATY_AE (50). m (FUN_14099b7b0) is the war goal's
+// badboy_factor when the war goal's peace options cover the demand, DEFENDER_AE_MULT (0.75) for a defender when they do
+// not, else 1. Mercator's wars use fallback_wargoal: its defender may demand provinces (badboy_factor 1), its attacker
+// may not (m = 1). ALLY_AE_MULT (x1.5, allies not fully called in) does not arise in Mercator's two-country wars.
+// Observers' AE (FUN_140385d40: culture, religion, distance ...) and the opinion it costs are not modelled.
+inline double preview_peace_province_ae(preview_catalog const& catalog, uint16_t p, unsigned demander) {
+	if(p >= catalog.province_profiles.size()) return 0.0;
+	auto const& profile = catalog.province_profiles[p];
+	const double development = std::min(30.0, double(profile.development[0] + profile.development[1] + profile.development[2]));
+	bool subject_core = false;
+	if(demander < catalog.countries.size())
+		for(auto const& [subject, type] : catalog.countries[demander].subjects)
+			if(std::ranges::find(profile.core_countries, subject) != profile.core_countries.end()) subject_core = true;
+	return std::min(50.0, development * (subject_core ? 0.4 : 0.6));
+}
 // A country's loan in ducats: the save's loan_size (6, the byte at country offset 0x1105, set in the constructor
 // FUN_1402e1a30) x estimated_loan (0.085 x raw development in every country of the 1444 save; the value at offset
 // 0xe3c that the take-loan text FUN_140ec4c50 multiplies by it, inferred from the save's key order).

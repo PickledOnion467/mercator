@@ -3439,6 +3439,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							if(!view.frontend.peace_selected.empty()) view.frontend.peace_selected.erase(view.frontend.peace_selected.begin());
 							view.frontend.invalidate();
 							snap("-peace", 1200); // the peace window with Castile occupied
+							{
+								double ae = 0;
+								std::string per;
+								for(const auto p : view.frontend.peace_selected) {
+									const double one = preview_peace_province_ae(data.catalog, p, unsigned(view.frontend.playing_country()));
+									ae += one;
+									auto const& d = data.catalog.province_profiles[p].development;
+									per += std::to_string(d[0] + d[1] + d[2]) + ":" + std::to_string(one) + " ";
+								}
+								study_report << "peace_window ae=" << ae << " provinces=" << view.frontend.peace_selected.size() << " dev:ae " << per << "\n";
+							}
 							view.frontend.peace_selected = kept;
 							view.state.map_state.zoom = zoom_before;
 						}

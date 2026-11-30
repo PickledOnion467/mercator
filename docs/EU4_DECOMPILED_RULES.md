@@ -360,12 +360,19 @@ Opening it closes the management view and the army selection, as EU4's peace vie
 - **Inflation:** each loan's +0.1 inflation applies the static `inflation` modifier as many times. It adds 1% a point to unit and building costs, fort and state upkeep, advisors, mercenaries and colonies. Mercator's unit costs and fort and state upkeep read those keys.
 - **Declare study:** after paying a loan of gold, Castile is at −93.31. The month takes one loan (its size now smaller, as Castile lost provinces), leaving 5.63, with 0.33 a month of interest and 0.1 inflation.
 - **Peace map mode:** while the window is open, the map shows the player's side dark green, the ticked provinces light green, the enemy side red and everyone else grey.
-- **Not modelled:** the Offer tab, choosing provinces, the other options, gold, overextension and aggressive expansion. They are drawn with "-" or a tooltip.
+- **Aggressive expansion of a demand** (`FUN_1409a72e0`, called from the peace treaty's `FUN_1409a74e0`):
+  - per province: m × min(development, `AE_PROVINCE_CAP` 30) × `PO_DEMAND_PROVINCES_AE` 0.6, capped at `MAX_PEACE_TREATY_AE` 50;
+  - `PO_RETURN_CORES_AE` 0.4 replaces 0.6 when a subject of the demander has a core on the province;
+  - × `ALLY_AE_MULT` 1.5 for allies not fully called in (does not arise in Mercator's two-country wars);
+  - m (`FUN_14099b7b0`) is the war goal's `badboy_factor` when its peace options cover the demand, `DEFENDER_AE_MULT` 0.75 for a defender when they do not, else 1. `fallback_wargoal` lets only its defender demand provinces, with badboy_factor 1, so m = 1 in Mercator's wars.
+  - The peace window's summary shows the total. Declare study: 6 Castilian provinces, AE 43.8.
+  - Each observer's share (`FUN_140385d40`: culture, religion, distance, development) and the opinion it costs are not modelled.
+- **Not modelled:** the Offer tab, the other options and overextension. They are drawn with "-" or a tooltip.
 - **Declare study (capture `-peace`):** 7 Castilian provinces, war score 100%, offer 95%, prestige 22, diplomatic power 200, truce 174 months.
 
 **Not modelled yet:**
 - the full peace view (tabs, choosing provinces, belligerents) and other peace options (gold, subjugation, release …);
-- aggressive expansion;
+- aggressive expansion as other countries see it (opinion, coalitions);
 - EU4's rules on full annexation;
 
 ## Events (from the script files, not from eu4.exe)

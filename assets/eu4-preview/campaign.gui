@@ -9215,8 +9215,8 @@ guiTypes = {
 				size = { x = 64 y = 24 }
 				font = "vic_18"
 				format = "right"
-				text = "-"
-				mercator_tooltip = "Aggressive expansion: not modelled"
+				mercator_binding = "peace_ae_value"
+				mercator_tooltip = "Aggressive expansion of these demands: min(development, 30) x 0.6 per province. Other countries' opinion of it is not modelled."
 			}
 			iconType = {
 				name = "peace_window_overex_icon"

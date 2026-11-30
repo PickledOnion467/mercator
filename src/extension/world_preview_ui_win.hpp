@@ -192,7 +192,7 @@ class preview_world_interface {
 	// The country the diplomacy page describes: another country after a right-click on its land, else the player's.
 	unsigned diplomacy_target = 0;
 	std::vector<std::wstring> peace_rows; // province name, peace cost, diplomatic power, prestige
-	std::array<std::wstring, 7> peace_texts; // owned storage for the peace window's values (values holds views)
+	std::array<std::wstring, 8> peace_texts; // owned storage for the peace window's values (values holds views)
 	// The event window (EU4's EventWindow): the player's first pending event; options are the visible ones.
 	std::array<std::wstring, 3> event_window_texts; // title, description, picture sprite
 	std::vector<std::wstring> event_option_rows, event_option_tooltips;
@@ -2386,6 +2386,15 @@ class preview_world_interface {
 				peace_texts[3] = whole(preview_peace_dip_cost(terms));
 				peace_texts[4] = whole(prestige);
 				{
+					// Aggressive expansion of the demanded provinces (preview_peace_province_ae), one decimal as EU4 shows it.
+					double ae = 0;
+					for(const auto p : terms.provinces) ae += preview_peace_province_ae(catalog, p, campaign_country);
+					std::wostringstream o;
+					o.imbue(std::locale::classic());
+					o << std::fixed << std::setprecision(1) << ae;
+					peace_texts[7] = o.str();
+				}
+				{
 					// The summary line: the truce the deal would establish (preview_truce_months).
 					std::wostringstream desc;
 					desc.imbue(std::locale::classic());
@@ -2409,6 +2418,7 @@ class preview_world_interface {
 				values.emplace_back("peace_prestige_value", peace_texts[4]);
 				values.emplace_back("peace_desc", peace_texts[5]);
 				values.emplace_back("peace_cash", peace_texts[6]);
+				values.emplace_back("peace_ae_value", peace_texts[7]);
 				break;
 			}
 		}
