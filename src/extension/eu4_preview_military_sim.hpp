@@ -407,6 +407,22 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 				else if(on(war.defenders, winner_owner) && on(war.attackers, loser_owner)) war.battle_score = std::max(-40.0, war.battle_score - score);
 			}
 		}
+		// War exhaustion from a land battle (FUN_1402209c0, called for both sides as the battle ends): each country with
+		// armies on a side gains 0.2 x the side's losses in thousands, divided by its maximum manpower in thousands / 10
+		// (whole, only when at least 2). The units are read as men and men of manpower (inferred: 5,000 lost against
+		// 30,000 maximum manpower gives 0.33).
+		for(auto const* side : {&winner, &loser}) {
+			std::vector<unsigned> owners;
+			for(const auto a : side->armies) if(std::ranges::find(owners, catalog.armies[a].owner) == owners.end()) owners.push_back(catalog.armies[a].owner);
+			for(const auto owner : owners) {
+				if(!owner || owner >= catalog.countries.size()) continue;
+				auto& k = catalog.countries[owner];
+				double gain = 0.2 * (side->losses / 1000.0);
+				const double tenth = std::floor(k.economy.max_manpower / 1000.0 / 10.0);
+				if(tenth > 1) gain /= tenth;
+				k.war_exhaustion = std::clamp(k.war_exhaustion + gain, 0.0, 20.0);
+			}
+		}
 		for(const auto a : winner.armies) { catalog.armies[a].state = preview_army::activity::idle; catalog.armies[a].battle = UINT_MAX; }
 		for(const auto a : loser.armies) {
 			auto& army = catalog.armies[a];

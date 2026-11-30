@@ -677,13 +677,11 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// Mechanics none have in the preview: Janissaries, Protestant church aspects (chosen by the player or the AI).
 	if(node.key == "num_of_janissaries") return 0.0 >= number();
 	if(node.key == "has_church_aspect") return false;
-	// war_exhaustion = X: every country starts at 0 (the 1444 save has none); only fighting raises it, which is not
-	// modelled, so it stays 0 for a country never at war and undecided for one that is or was.
+	// war_exhaustion = X: the modelled value (preview_war_exhaustion_month, land battles); after enemies have held the
+	// country's provinces it is only a lower bound (occupation is not traced).
 	if(node.key == "war_exhaustion") {
-		if(catalog.war_veterans.contains(scope.country) || std::ranges::any_of(catalog.wars, [&](auto const& w) {
-			return std::ranges::find(w.attackers, scope.country) != w.attackers.end() || std::ranges::find(w.defenders, scope.country) != w.defenders.end();
-		})) return std::nullopt;
-		return 0.0 >= number();
+		if(c.war_exhaustion >= number()) return true;
+		return c.war_exhaustion_lower_bound ? std::nullopt : std::optional<bool>(false);
 	}
 	// primitives = yes: the technology group has is_primitive = yes.
 	if(node.key == "primitives" && (yes || no)) return catalog.primitive_tech_groups.contains(c.technology_group_key) == yes;
@@ -2656,6 +2654,25 @@ inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned coun
 	for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling)
 		if(doc.nodes[field].block && doc.nodes[field].key == "after") preview_run_effects(doc, field, ctx);
 	return ctx.unhandled;
+}
+// War exhaustion each month (FUN_1402f36c0): it changes by the country's war_exhaustion modifier, within 0 and
+// MAX_WAR_EXHAUSTION (20). The modifier holds the static modifier `peace` (-0.1) for a country not at war (the slot is
+// +0x5a0; where it is attached is not traced, the name is taken at its word) besides ideas and other sources. A country
+// some of whose provinces an enemy holds is marked: occupation (total_occupation) adds war exhaustion in a way not traced.
+inline void preview_war_exhaustion_month(preview_catalog& catalog) {
+	const double peace = catalog.peace_war_exhaustion;
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& k = catalog.countries[id];
+		if(!k.owned) continue;
+		const bool at_war = std::ranges::any_of(catalog.wars, [&](auto const& w) {
+			return std::ranges::find(w.attackers, id) != w.attackers.end() || std::ranges::find(w.defenders, id) != w.defenders.end();
+		});
+		double change = preview_country_modifier(k, "war_exhaustion") + (at_war ? 0.0 : peace);
+		k.war_exhaustion = std::clamp(k.war_exhaustion + change, 0.0, 20.0);
+		if(at_war)
+			for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p)
+				if(catalog.owners[p] == id && catalog.controllers[p] && catalog.controllers[p] != id) { k.war_exhaustion_lower_bound = true; break; }
+	}
 }
 // Personal deities at the start: every country without one whose religion has deities gets one. Inferred from the 1444
 // save (each of the 71 hindu countries on the map has a deity, no history sets one; the engine code is not traced):

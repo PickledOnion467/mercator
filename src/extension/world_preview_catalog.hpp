@@ -104,6 +104,10 @@ struct preview_country {
 	bool is_elector = false; // an elector at the start (country history)
 	bool regency = false; // a regency council (history: the monarch has regent = yes)
 	bool consort_regent = false; // the regency is the former consort's (has_consort_regency)
+	// War exhaustion (country +0xd10; 0 at the start, MAX_WAR_EXHAUSTION 20) and whether enemies have held its provinces
+	// (occupation adds war exhaustion in EU4 in a way not traced, so the value is then only a lower bound).
+	double war_exhaustion = 0;
+	bool war_exhaustion_lower_bound = false;
 	// Government and religious values events change. Start values as the 1444 save shows them: mercantilism 10 (or the
 	// history's), republican tradition 100 for republics, horde unity 100 for steppe hordes, piety and army
 	// professionalism from the history, the rest 0. Ranges: piety -1..1, army professionalism 0..1, others 0..100
@@ -641,6 +645,7 @@ struct preview_catalog {
 	// Countries that have been in a war that ended (war exhaustion, not modelled, may have grown) and countries that took
 	// provinces in a peace (aggressive expansion, not modelled, may count against them).
 	std::unordered_set<unsigned> war_veterans, conquerors;
+	double peace_war_exhaustion = -0.1; // the static modifier `peace`'s war_exhaustion
 	// Truces after a peace: the two countries and the date (sys::date value) until which neither may declare war.
 	struct truce { unsigned first = 0, second = 0; uint16_t until = 0; };
 	std::vector<truce> truces;

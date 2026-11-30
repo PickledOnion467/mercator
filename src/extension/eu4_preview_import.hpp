@@ -2004,6 +2004,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(const auto subject = by_tag.find(relation.subject); subject != by_tag.end()
 						&& std::ranges::find(catalog.countries[subject->second].reform_keys, std::string("daimyo")) != catalog.countries[subject->second].reform_keys.end())
 					relation.type = "daimyo_vassal";
+		if(const auto found = province_rules.static_modifiers.find("peace"); found != province_rules.static_modifiers.end())
+			for(auto const& [key, value] : found->second.modifiers) if(key == "war_exhaustion") catalog.peace_war_exhaustion = value;
 		// Subject types for subjects made during play: the title, sprite and the static modifiers the subject gets.
 		{
 			std::vector<std::string> types{"personal_union", "vassal", "march"};

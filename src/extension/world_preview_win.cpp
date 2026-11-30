@@ -1179,6 +1179,7 @@ struct preview {
 				preview_pay_advisors(data.catalog, state.current_date.to_ymd(state.start_date).year); // advisor salaries
 				preview_advance_ai(data.catalog, frontend.playing_country(), map_size_texels());
 				preview_institutions_month(data.catalog); // institution presence grows in provinces
+				preview_war_exhaustion_month(data.catalog);
 				preview_splendor_month(data.catalog); // ages' splendor
 				// The on_actions pulses for every country (eu4_preview_events.hpp). The player's events go to the event
 				// window; other countries' are chosen by the AI (preview_run_ai_events).
@@ -4204,7 +4205,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				}
 				auto const& battle = catalog.battles[battle_index];
 				study_report << "battle_days=" << battle.days << " result=" << (battle.over ? "over" : "running")
-					<< " attacker_losses=" << battle.attacker.losses << " defender_losses=" << battle.defender.losses << "\n";
+					<< " attacker_losses=" << battle.attacker.losses << " defender_losses=" << battle.defender.losses
+					<< " war_exhaustion=" << catalog.countries[owner].war_exhaustion << "/" << catalog.countries[enemy].war_exhaustion
+					<< " max_manpower=" << catalog.countries[owner].economy.max_manpower << "/" << catalog.countries[enemy].economy.max_manpower << "\n";
 				for(int day = 0; day < 2; ++day) preview_advance_military_day(data.catalog, view.military_dice, map_size);
 				snap("-after", 1500);
 				for(auto const& war : catalog.wars)

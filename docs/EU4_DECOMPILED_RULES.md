@@ -914,8 +914,21 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
 - **None in the preview yet** (decided as absent): colonies (`colony = N`), Janissaries, church aspects, hired
   mercenary companies, former colonial nations, revolutions, policies.
 - **manpower_percentage:** the pool over the maximum (the pool starts full, an approximation).
-- **war_exhaustion:** every country starts at 0 (the 1444 save lists none). Only fighting raises it, which is not
-  modelled, so the trigger is decided (0) for a country never at war and undecided for one that is or was.
+- **War exhaustion** (country +0xd10, AddWarExhaustion FUN_140364cb0 / FUN_140364c20, never below 0):
+  - Every country starts at 0 (the 1444 save lists none).
+  - Monthly (FUN_1402f36c0): it changes by the country's `war_exhaustion` modifier, within 0 and MAX_WAR_EXHAUSTION
+    (20). The static modifier `peace` (-0.1, slot +0x5a0) is counted for a country not at war; where the game attaches
+    it is not traced, the name is taken at its word.
+  - Land battles (FUN_1402209c0, from the battle's end FUN_140237d50, both sides): each country with armies on a side
+    gains 0.2 x the side's losses in thousands / (its maximum manpower in thousands / 10, whole, only when at least 2).
+    The units are inferred: in the army study England loses 3,315 men (41,610 maximum) and gains 0.17; France loses
+    7,887 (29,850) and gains 0.79. Naval battles are not ported.
+  - Other sources found: a peace's terms (FUN_140501290), a stability hit at -3 turning into +3 war exhaustion
+    (FUN_140598ed0), the `add_war_exhaustion` effect (FUN_1405f9bf0) and the reduce-war-exhaustion action (-2,
+    WAREXHAUSTION_REDUCTION). Not ported yet.
+  - Occupation (`total_occupation`, +0.005) and blockades (`total_blockaded`) add more in a way not traced. A country
+    whose provinces an enemy has held keeps its value only as a lower bound for `war_exhaustion = X`.
+  - The `war_exhaustion` static modifier's effects (global_unrest +1 per point and the rest) are not applied yet.
 - **Casus belli from scripts:**
   - `add_casus_belli` / `reverse_add_casus_belli = { target type months }` give the holder a casus belli of the type
     against the target, for `months` (else the type's months in common/cb_types; none: until removed);
