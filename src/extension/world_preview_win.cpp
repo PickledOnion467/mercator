@@ -810,6 +810,16 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::peace_send:
+			if(frontend.peace_target) {
+				frontend.open_diplomacy(frontend.peace_target);
+				activate_ui({preview_ui_action::declare_war, 0});
+			}
+			break;
+		case preview_ui_action::peace_close:
+			frontend.peace_target = 0;
+			frontend.invalidate();
+			break;
 		case preview_ui_action::boost_stability:
 			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
 				auto& nation = data.catalog.countries[player];
@@ -828,9 +838,13 @@ struct preview {
 				const bool early = state.current_date.value < sys::date({1444, 11, 11}, state.start_date).value + 30; // DAYS_TO_DECLARE_WAR
 				const bool subject = std::ranges::any_of(c.countries[player].subjects, [&](auto const& s) { return s.first == target_country; }) ||
 					std::ranges::any_of(c.countries[target_country].subjects, [&](auto const& s) { return s.first == player; });
-				// At war: the button is EU4's peace offer. At 100% war score the demands are enforced; below that the
-				// enemy must accept, which is the AI's decision (not simulated).
-				if(preview_at_war(c, player, target_country)) {
+				// At war: the button is EU4's peace offer. The first press opens the peace window; its Send (peace_send) comes
+				// back here. At 100% war score the demands are enforced; below that the enemy must accept, which is the AI's
+				// decision (not simulated).
+				if(preview_at_war(c, player, target_country) && frontend.peace_target != target_country) {
+					frontend.peace_target = target_country;
+					frontend.recruit_message.clear();
+				} else if(preview_at_war(c, player, target_country)) {
 					size_t index = c.wars.size();
 					bool attacking = false;
 					for(size_t w = 0; w < c.wars.size(); ++w) {
@@ -868,6 +882,7 @@ struct preview {
 							c.truces.push_back({unsigned(player), unsigned(target_country), until.value});
 							frontend.recruit_message = L"Peace enforced on " + c.countries[target_country].name + L"; truce for " +
 								std::to_wstring(months) + L" months.";
+							frontend.peace_target = 0;
 						}
 					}
 				}
@@ -3281,6 +3296,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							player_before += data.catalog.owners[p] == player_id;
 							if(data.catalog.owners[p] == castile) data.catalog.controllers[p] = player_id;
 						}
+						view.frontend.invalidate();
+						snap("-peace", 1200); // the peace window with Castile occupied
 						view.activate_ui({preview_ui_action::declare_war, 0});
 						study_report << "peace_short_of_dip=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
 						data.catalog.countries[player_id].military.power[1] += 300.0;

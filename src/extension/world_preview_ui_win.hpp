@@ -34,7 +34,7 @@ inline void font_audit_note(std::string_view kind, std::string_view where, std::
 	std::ofstream(std::filesystem::path(path), std::ios::app | std::ios::binary) << line << '\n';
 }
 
-enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade };
+enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -190,6 +190,7 @@ class preview_world_interface {
 	unsigned inspected_country = 0, secondary_flag_country = 0;
 	// The country the diplomacy page describes: another country after a right-click on its land, else the player's.
 	unsigned diplomacy_target = 0;
+	std::vector<std::wstring> peace_rows; // province name, peace cost
 	std::vector<uint16_t> trade_row_nodes; // the trade page's rows: their node indices
 	std::vector<std::wstring> diplomacy_texts, diplomacy_enemy_tags;
 	// The action list: Declare War, then each category, its actions listed under it while it is open, as in EU4.
@@ -1431,6 +1432,7 @@ class preview_world_interface {
 			if(list == "other_cultures") return nation.other_cultures.size();
 			if(list == "diplomacy_rows") return catalog.management.at(nation_country).diplomacy.size();
 			if(list == "diplomacy_actions") return diplomacy_action_rows.size();
+			if(list == "peace_provinces") return peace_rows.size();
 			if(const auto* items = record_list(list)) return items->size();
 			return 0;
 		};
@@ -1445,6 +1447,13 @@ class preview_world_interface {
 			return unsigned(row + 1);
 		};
 		repeat_field = [&catalog, country, subject, nation_country, &record_list, &records, &nation, &trade_nodes, home_node, battle_ships, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+			if(list == "peace_provinces") {
+				if(row >= peace_rows.size()) return {};
+				const auto at = peace_rows[row].find(L'	');
+				if(field == "row_label") return peace_rows[row].substr(0, at);
+				if(field == "row_value") return at == std::wstring::npos ? std::wstring{} : peace_rows[row].substr(at + 1);
+				return {};
+			}
 			if(list == "diplomacy_actions") {
 				if(row >= diplomacy_action_rows.size()) return {};
 				auto const& entry = diplomacy_action_rows[row];
@@ -2305,6 +2314,37 @@ class preview_world_interface {
 			side_values("battle_defender_", b.defender, b.defender_die, std::max(0, defender_general - attacker_general));
 		}
 		for(auto const& [key, value] : battle_values) values.emplace_back(key, value);
+		// The peace window: the war with peace_target, the provinces an enforced peace would take (eu4_preview_war.hpp),
+		// the war score, and the diplomatic power and prestige it costs and gives.
+		peace_rows.clear();
+		if(peace_target && campaign_country) {
+			for(auto const& war : catalog.wars) {
+				const bool attacking = std::ranges::find(war.attackers, campaign_country) != war.attackers.end() &&
+					std::ranges::find(war.defenders, peace_target) != war.defenders.end();
+				const bool defending = std::ranges::find(war.defenders, campaign_country) != war.defenders.end() &&
+					std::ranges::find(war.attackers, peace_target) != war.attackers.end();
+				if(!attacking && !defending) continue;
+				const auto terms = preview_peace_demands(catalog, war, attacking);
+				double prestige = 0;
+				for(const auto p : terms.provinces) {
+					auto const& d = catalog.province_profiles[p].development;
+					prestige += std::min(100.0, std::min(30.0, double(d[0] + d[1] + d[2])) * .25);
+					std::wostringstream row;
+					row.imbue(std::locale::classic());
+					row << (p < catalog.names.size() ? catalog.names[p] : std::wstring{}) << L'	' << std::fixed << std::setprecision(1) <<
+						preview_peace_province_cost(catalog, p, war) << L'%';
+					peace_rows.push_back(row.str());
+				}
+				const auto whole = [](double v) { std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(0) << v; return o.str(); };
+				values.emplace_back("peace_shown", L"yes");
+				values.emplace_back("peace_war_name", war.name);
+				values.emplace_back("peace_warscore", whole(preview_war_score(catalog, war, attacking)) + L"%");
+				values.emplace_back("peace_offer_score", whole(terms.cost) + L"%");
+				values.emplace_back("peace_dip_value", whole(preview_peace_dip_cost(terms)));
+				values.emplace_back("peace_prestige_value", whole(prestige));
+				break;
+			}
+		}
 		// The regiment list in the troop panel gives way to the siege or battle window in the lower left.
 		if(std::ranges::any_of(values, [](auto const& v) { return v.first == "siege_shown" || v.first == "battle_shown"; }))
 			values.emplace_back("lower_window_shown", L"yes");
@@ -2862,6 +2902,8 @@ class preview_world_interface {
 public:
 	int selected_army = -1; // the army the troop panel shows (index into the catalog's armies)
 	unsigned selected_count = 1; // armies in the selection (a drag box can select several)
+	// The peace window (EU4's peace_view, simplified): the country the player is offering peace to; 0 when closed.
+	unsigned peace_target = 0;
 	std::wstring recruit_message; // the last recruitment's result, shown in the recruit chooser
 	bool active = false;
 	preview_ui_target pressed{};
@@ -2939,7 +2981,7 @@ public:
 			lobby_root = campaign_layout->find(0, "mercator_lobby");
 			if(campaign_root) {
 				constexpr std::array actions{
-										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade},
+										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade}, std::pair{"peace_send", preview_ui_action::peace_send}, std::pair{"peace_close", preview_ui_action::peace_close},
 					std::pair{"map_modes", preview_ui_action::map_modes},
 					std::pair{"terrain", preview_ui_action::terrain}, std::pair{"fit", preview_ui_action::fit},
 					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back},

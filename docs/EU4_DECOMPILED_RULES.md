@@ -331,8 +331,18 @@ Every province of one owner is then scaled by the same factor: 0.1, or (4 − 3 
 
 **Aggressive expansion** is computed per observing country by `FUN_140385d40` (about 1,000 lines; tooltip keys `AGGRESSIVE_EXPANSION_*`). It acts through opinion and coalitions, which belong to the AI, so it is not modelled yet.
 
+**Peace window (first version).** At war, Offer Peace opens `peace_window` (`campaign.gui`), a simplified EU4 `peace_view` on its own sprites (`GFX_peace_demand_bg`, `GFX_peace_list_button`). It shows:
+- the war's name and war score;
+- the provinces an enforced peace takes, with their peace costs;
+- the offer total, the prestige and the diplomatic power cost;
+- Send Offer and close.
+
+Send runs the enforced peace.
+- **Declare study (capture `-peace`):** it lists Castile's 7 provinces (19.2% … 10.8%) for an offer of 95%.
+- **Known issues:** the window draws under the army and diplomacy panels when they are open, which hides its top. The prestige and diplomatic power values sit at the left edge, partly covered.
+
 **Not modelled yet:**
-- the peace window itself (`interface/peaceview.gui`) and other peace options (gold, subjugation, release …);
+- the full peace view (tabs, choosing provinces, belligerents) and other peace options (gold, subjugation, release …);
 - aggressive expansion;
 - EU4's rules on full annexation;
 
