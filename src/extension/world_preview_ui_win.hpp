@@ -6,6 +6,7 @@
 #include "eu4_preview_war.hpp"
 #include "eu4_preview_events.hpp"
 #include "eu4_preview_technology.hpp"
+#include "eu4_preview_cores.hpp"
 #include <set>
 #include "../gui/gui_text_bindings.hpp"
 #include <deque>
@@ -36,7 +37,7 @@ inline void font_audit_note(std::string_view kind, std::string_view where, std::
 	std::ofstream(std::filesystem::path(path), std::ios::app | std::ios::binary) << line << '\n';
 }
 
-enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech };
+enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech, make_core };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -2608,6 +2609,17 @@ class preview_world_interface {
 			owned_values.emplace_back("military_manpower_value", land_province ? grouped(std::llround(catalog.province_manpower[province])) : L"-");
 			// The province view's war score cost: its share of its owner's war score value, in percent (eu4_preview_war.hpp).
 			owned_values.emplace_back("warscore_value", land_province ? fixed1(preview_province_war_score(catalog, uint16_t(province))) + L"%" : L"-");
+			// Making a core (eu4_preview_cores.hpp): the player's own province without the player's core.
+			if(land_province && campaign_country && province_owner == campaign_country && !preview_has_core(catalog, uint16_t(province), campaign_country)) {
+				auto const& player_nation = catalog.countries[campaign_country];
+				const auto progress = std::ranges::find_if(player_nation.coring, [&](auto const& e) { return e.province == province; });
+				if(progress != player_nation.coring.end()) owned_values.emplace_back("province_coring", std::to_wstring(progress->months_left));
+				else {
+					owned_values.emplace_back("province_can_core", L"yes");
+					owned_values.emplace_back("province_core_cost", std::to_wstring(int(preview_core_cost(catalog, uint16_t(province), campaign_country))));
+					owned_values.emplace_back("province_core_months", std::to_wstring(preview_core_months(catalog, uint16_t(province), campaign_country)));
+				}
+			}
 			owned_values.emplace_back("military_sailors_value", land_province ? grouped(std::llround(catalog.province_sailors[province])) : L"-");
 			const auto& shown_profile = catalog.province_profiles[has ? province : 0];
 			const double shown_development = double(shown_profile.development[0] + shown_profile.development[1] + shown_profile.development[2]);
@@ -3109,7 +3121,7 @@ public:
 			lobby_root = campaign_layout->find(0, "mercator_lobby");
 			if(campaign_root) {
 				constexpr std::array actions{
-										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade}, std::pair{"peace_send", preview_ui_action::peace_send}, std::pair{"peace_close", preview_ui_action::peace_close}, std::pair{"peace_toggle", preview_ui_action::peace_toggle}, std::pair{"peace_clear", preview_ui_action::peace_clear}, std::pair{"peace_suggest", preview_ui_action::peace_suggest}, std::pair{"peace_gold_more", preview_ui_action::peace_gold_more}, std::pair{"peace_gold_less", preview_ui_action::peace_gold_less}, std::pair{"take_loan", preview_ui_action::take_loan}, std::pair{"repay_loan", preview_ui_action::repay_loan}, std::pair{"repay_all_loans", preview_ui_action::repay_all_loans}, std::pair{"event_choose", preview_ui_action::event_choose}, std::pair{"research_tech", preview_ui_action::research_tech},
+										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade}, std::pair{"peace_send", preview_ui_action::peace_send}, std::pair{"peace_close", preview_ui_action::peace_close}, std::pair{"peace_toggle", preview_ui_action::peace_toggle}, std::pair{"peace_clear", preview_ui_action::peace_clear}, std::pair{"peace_suggest", preview_ui_action::peace_suggest}, std::pair{"peace_gold_more", preview_ui_action::peace_gold_more}, std::pair{"peace_gold_less", preview_ui_action::peace_gold_less}, std::pair{"take_loan", preview_ui_action::take_loan}, std::pair{"repay_loan", preview_ui_action::repay_loan}, std::pair{"repay_all_loans", preview_ui_action::repay_all_loans}, std::pair{"event_choose", preview_ui_action::event_choose}, std::pair{"research_tech", preview_ui_action::research_tech}, std::pair{"make_core", preview_ui_action::make_core},
 					std::pair{"map_modes", preview_ui_action::map_modes},
 					std::pair{"terrain", preview_ui_action::terrain}, std::pair{"fit", preview_ui_action::fit},
 					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back},

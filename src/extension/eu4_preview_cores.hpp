@@ -1,0 +1,79 @@
+#pragma once
+// Making a province a core (eu4.exe FUN_1409526d0 case 0x11 for the cost, FUN_1403817b0 for the time).
+#include "world_preview_catalog.hpp"
+#include "eu4_preview_economy.hpp"
+#include <algorithm>
+#include <cmath>
+
+namespace extension {
+namespace {
+inline bool preview_has_core(preview_catalog const& catalog, uint16_t p, unsigned country) {
+	return p < catalog.province_profiles.size() &&
+		std::ranges::find(catalog.province_profiles[p].core_countries, country) != catalog.province_profiles[p].core_countries.end();
+}
+inline bool preview_has_claim(preview_catalog const& catalog, uint16_t p, unsigned country) {
+	return p < catalog.province_profiles.size() &&
+		std::ranges::find(catalog.province_profiles[p].claim_countries, country) != catalog.province_profiles[p].claim_countries.end();
+}
+inline bool preview_province_overseas(preview_catalog const& catalog, uint16_t p, unsigned country) {
+	auto const& c = catalog.countries[country];
+	if(!c.capital || c.capital >= catalog.province_profiles.size() || p >= catalog.province_profiles.size()) return false;
+	const auto a = catalog.province_profiles[p].continent, b = catalog.province_profiles[c.capital].continent;
+	return a && b && a != b;
+}
+// Administrative power to core: PS_MAKE_PROVINCE_CORE (10) x min(development, AE_PROVINCE_CAP 30)
+// x (1 - administrative efficiency) x CORE_OVERSEAS (0.5) off the capital's continent
+// x (1 + core_creation (modifier 0x97) - CORE_HAD_CLAIM 0.1 with a claim), whole points, at least 1.
+// Colonial terms (CORE_COLONY, CORE_SAME_REGION) and province core-creation modifiers are not modelled.
+inline double preview_core_cost(preview_catalog const& catalog, uint16_t p, unsigned country) {
+	if(p >= catalog.province_profiles.size() || country >= catalog.countries.size()) return 0;
+	auto const& c = catalog.countries[country];
+	auto const& d = catalog.province_profiles[p].development;
+	double cost = 10.0 * std::min(30.0, double(d[0] + d[1] + d[2]));
+	cost *= 1.0 - std::min(0.9, preview_country_modifier(c, "administrative_efficiency"));
+	if(preview_province_overseas(catalog, p, country)) cost *= 0.5;
+	cost *= std::max(0.0, 1.0 + preview_country_modifier(c, "core_creation") - (preview_has_claim(catalog, p, country) ? 0.1 : 0.0));
+	return std::max(1.0, std::floor(cost));
+}
+// Months to core: MONTHS_TO_CORE (36) x (1 + core_creation) x 0.9 with a claim, between MONTHS_TO_CORE_MINIMUM (6) and
+// MONTHS_TO_CORE_MAXIMUM (240). FUN_1403817b0 also halves the time (or x0.75) by a location test against the capital
+// whose fields are not identified, and halves it again for a province whose recorded original owner is the country;
+// neither is applied here.
+inline unsigned preview_core_months(preview_catalog const& catalog, uint16_t p, unsigned country) {
+	auto const& c = catalog.countries[country];
+	double months = 36.0 * (1.0 + preview_country_modifier(c, "core_creation"));
+	if(preview_has_claim(catalog, p, country)) months *= 0.9;
+	return unsigned(std::clamp(std::floor(months), 6.0, 240.0));
+}
+inline bool preview_coring(preview_country const& c, uint16_t p) {
+	return std::ranges::any_of(c.coring, [&](auto const& entry) { return entry.province == p; });
+}
+// Starts coring an owned province without a core: pays the power. Returns false when it cannot.
+inline bool preview_start_core(preview_catalog& catalog, uint16_t p, unsigned country) {
+	if(p >= catalog.owners.size() || catalog.owners[p] != country || preview_has_core(catalog, p, country)) return false;
+	auto& c = catalog.countries[country];
+	if(preview_coring(c, p)) return false;
+	const double cost = preview_core_cost(catalog, p, country);
+	if(c.military.power[0] < cost) return false;
+	c.military.power[0] -= cost;
+	c.coring.push_back({p, uint16_t(preview_core_months(catalog, p, country))});
+	return true;
+}
+// Monthly: coring progresses; a province that changed owner stops; a finished one becomes a core.
+inline bool preview_advance_coring(preview_catalog& catalog) {
+	bool changed = false;
+	for(size_t id = 1; id < catalog.countries.size(); ++id) {
+		auto& c = catalog.countries[id];
+		std::erase_if(c.coring, [&](auto& entry) {
+			if(entry.province >= catalog.owners.size() || catalog.owners[entry.province] != id) return true;
+			if(entry.months_left > 1) { --entry.months_left; return false; }
+			auto& cores = catalog.province_profiles[entry.province].core_countries;
+			if(std::ranges::find(cores, unsigned(id)) == cores.end()) cores.push_back(unsigned(id));
+			changed = true;
+			return true;
+		});
+	}
+	return changed;
+}
+}
+}

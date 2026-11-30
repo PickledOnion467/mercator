@@ -860,6 +860,13 @@ struct preview {
 			frontend.peace_suggest_pending = true;
 			frontend.invalidate();
 			break;
+		case preview_ui_action::make_core:
+			// Start making the selected province a core (eu4_preview_cores.hpp).
+			if(const auto player = frontend.playing_country(); player && selected) {
+				preview_start_core(data.catalog, selected, unsigned(player));
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::research_tech:
 			// Research the next level of a tree (argument 1 adm, 2 dip, 3 mil) with monarch power (eu4_preview_technology.hpp).
 			if(const auto player = frontend.playing_country(); player && target.argument >= 1 && target.argument <= 3) {
@@ -1055,6 +1062,7 @@ struct preview {
 				for(size_t c = 1; c < data.catalog.countries.size() && c < data.catalog.country_trade_income.size(); ++c)
 					data.catalog.countries[c].military.treasury += data.catalog.country_trade_income[c];
 				preview_advance_loans(data.catalog); // interest, loans due, loans for a negative treasury
+				if(preview_advance_coring(data.catalog)) preview_aggregate_economy(data.catalog); // cores finished: less overextension
 				preview_advance_ai(data.catalog, frontend.playing_country(), map_size_texels());
 				// Events for the player: mean-time-to-happen rolls and the on_actions pulses (eu4_preview_events.hpp).
 				// Only the player's country rolls events; the AI's events are not simulated.
@@ -3490,6 +3498,25 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						study_report << "loans castile=" << data.catalog.countries[castile].military.loans.size() << " treasury=" << data.catalog.countries[castile].military.treasury <<
 							" interest=" << preview_monthly_interest(data.catalog.countries[castile]) << " inflation=" << data.catalog.countries[castile].military.inflation << "\n";
 						study_report << "tax_after_peace player=" << tax_before_peace << "->" << data.catalog.countries[player_id].economy.monthly_tax << " castile=" << castile_tax_before << "->" << data.catalog.countries[castile].economy.monthly_tax << "\n";
+						{
+							// Overextension from the ceded provinces, then one of them cored (eu4_preview_cores.hpp).
+							auto& france = data.catalog.countries[player_id];
+							uint16_t ceded = 0;
+							for(size_t p = 1; p < data.catalog.owners.size() && !ceded; ++p)
+								if(data.catalog.owners[p] == player_id && !preview_has_core(data.catalog, uint16_t(p), unsigned(player_id))) ceded = uint16_t(p);
+							const double overextension_before = france.overextension, stability_cost_before = preview_stability_cost(france);
+							const double adm_saved = france.military.power[0];
+							france.military.power[0] = 999;
+							const double cost = preview_core_cost(data.catalog, ceded, unsigned(player_id));
+							const unsigned months = preview_core_months(data.catalog, ceded, unsigned(player_id));
+							const bool started = preview_start_core(data.catalog, ceded, unsigned(player_id));
+							for(unsigned m = 0; m < months; ++m) preview_advance_coring(data.catalog);
+							preview_aggregate_economy(data.catalog);
+							study_report << "coring province=" << ceded << " cost=" << cost << " months=" << months << " started=" << started << " cored=" <<
+								preview_has_core(data.catalog, ceded, unsigned(player_id)) << " overextension=" << overextension_before << "->" << france.overextension <<
+								" stability_cost=" << stability_cost_before << "->" << preview_stability_cost(france) << "\n";
+							france.military.power[0] = adm_saved;
+						}
 					}
 					auto& player_nation = data.catalog.countries[view.frontend.playing_country()];
 					view.activate_ui({preview_ui_action::boost_stability, 0});

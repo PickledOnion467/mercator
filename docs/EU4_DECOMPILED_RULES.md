@@ -395,6 +395,14 @@ Opening it closes the management view and the army selection, as EU4's peace vie
 - **Declare study:** France's level 4 in each tree costs 1144 at the start: 600 × (1 + 0.007 time + 0.9 for 9 years ahead).
 - **Modifier indexes:** the registration code near `0x1408db7aa` stores each modifier's index (`[rbp+0x288]`) and name token (`[rbp+0x290]`); the exe's string entries map tokens to names. That gives all 646 registered modifiers, for example 0x3b `naval_maintenance_modifier`, 0x76 `technology_cost`, 0x111 `administrative_efficiency`. The table is kept in the Ghidra work folder as `modifier_index.txt`.
 
+## Making cores
+
+- **Cost** (`FUN_1409526d0`, case 0x11 of the power costs): `PS_MAKE_PROVINCE_CORE` 10 × min(development, `AE_PROVINCE_CAP` 30) × (1 − administrative efficiency), × `CORE_OVERSEAS` 0.5 off the capital's continent, × (1 + `core_creation` (modifier 0x97) − `CORE_HAD_CLAIM` 0.1 with a claim, or `CORE_HAD_PERMANENT_CLAIM` 0.25). Colonial terms (`CORE_COLONY`, `CORE_SAME_REGION`) and province modifiers are not modelled.
+- **Time** (`FUN_1403817b0`): `MONTHS_TO_CORE` 36 × (1 + `core_creation`), × 0.9 with a claim, between 6 and 240 months.
+  - Not applied: a × 0.5 (or × 0.75) location test against the capital whose fields are not identified, and a × 0.5 for a province whose recorded original owner is the country.
+- **In Mercator:** the province view's add-core button (EU4's `add_core_button` position) starts it; the months count down each month and a finished core lowers overextension.
+- **Declare study:** after the peace, France's overextension is 69.6%; coring a 10-development province (100 adm, 36 months) brings it to 61.6% and the stability cost from 134.8 to 130.8.
+
 ## Events (from the script files, not from eu4.exe)
 
 Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/event_modifiers`. The code is in `src/extension/eu4_preview_events.hpp`.
