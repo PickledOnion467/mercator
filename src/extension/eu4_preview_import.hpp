@@ -529,7 +529,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	read_preview_sites(files, sdk, catalog);
 	if(frontend_ui) {
 		catalog.current_age_index = preview_current_age(ages, int(sdk.date / 10000));
-		if(catalog.current_age_index) catalog.current_age = term(ages[catalog.current_age_index - 1].key);
+		if(catalog.current_age_index) {
+			catalog.current_age = term(ages[catalog.current_age_index - 1].key);
+			catalog.current_age_key = ages[catalog.current_age_index - 1].key;
+		}
 	}
 	std::vector<dcon::nation_id> countries(sdk.countries.size());
 	for(size_t i = 1; i < countries.size(); ++i) {
@@ -662,6 +665,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				profile.culture = intern_province_label(term(source.culture));
 				profile.culture_key = source.culture;
 				profile.goods_key = source.trade_goods;
+				profile.religion_key = source.religion;
 				if(const auto cost = terrain_development_cost.find(terrain); cost != terrain_development_cost.end()) profile.local_development_cost += cost->second;
 				if(climate[id] >= 1 && climate[id] <= climate_groups.size())
 					if(const auto found = province_rules.static_modifiers.find(std::string(climate_groups[climate[id] - 1])); found != province_rules.static_modifiers.end())
@@ -1253,6 +1257,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				entry.ruler_personalities = record.ruler_personalities;
 				entry.ruler_flags = record.ruler_flags;
 				entry.is_elector = record.elector;
+				entry.regency = record.ruler_regent;
+				entry.ruler_modifiers = record.ruler_modifiers;
 				// A history without government_rank leaves the game's default: kingdom (2), except where the basic reform fixes
 				// the rank (native_basic_reform: fixed_rank = 1). In the 1444 save 195 such countries are rank 2.
 				// (France's history sets government_rank only after 1444, which also leaves the rank unset at the start.)
@@ -1624,12 +1630,36 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		// Subjects by overlord, as history/diplomacy records them for the start date.
 		std::unordered_map<std::string, unsigned> by_tag;
 		for(unsigned i = 1; i < catalog.countries.size(); ++i) by_tag.emplace(catalog.countries[i].tag, i);
+		catalog.tag_index = by_tag;
 		for(auto const& relation : subject_relations) {
 			const auto overlord = by_tag.find(relation.overlord), subject = by_tag.find(relation.subject);
 			if(overlord == by_tag.end() || subject == by_tag.end()) continue;
 			catalog.countries[overlord->second].subjects.emplace_back(subject->second, term(relation.type + "_title"));
 			const auto sprite = subject_type_sprites.find(relation.type);
 			catalog.countries[overlord->second].subject_sprites.push_back(sprite == subject_type_sprites.end() ? std::string{} : sprite->second);
+		}
+		// Each subject's overlord and subject type; alliances, royal marriages and guarantees at the start.
+		for(auto const& relation : subject_relations) {
+			const auto overlord = by_tag.find(relation.overlord), subject = by_tag.find(relation.subject);
+			if(overlord == by_tag.end() || subject == by_tag.end()) continue;
+			catalog.countries[subject->second].overlord = overlord->second;
+			catalog.countries[subject->second].subject_type = relation.type;
+		}
+		for(auto const* kind : {"alliance", "royal_marriage", "guarantee"}) {
+			std::vector<std::pair<std::string, std::string>> pairs;
+			for(auto const& entry : files.list("history/diplomacy", ".txt")) {
+				const auto path = files.resolve(entry);
+				read_preview_diplomatic_pairs(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), uint32_t(sdk.date), kind, pairs);
+			}
+			for(auto const& [first, second] : pairs) {
+				const auto a = by_tag.find(first), b = by_tag.find(second);
+				if(a == by_tag.end() || b == by_tag.end()) continue;
+				auto& x = catalog.countries[a->second];
+				auto& y = catalog.countries[b->second];
+				if(std::string_view(kind) == "alliance") { x.allies.push_back(b->second); y.allies.push_back(a->second); }
+				else if(std::string_view(kind) == "royal_marriage") { x.royal_marriages.push_back(b->second); y.royal_marriages.push_back(a->second); }
+				else y.guaranteed_by.push_back(a->second);
+			}
 		}
 		// Vassals and marches each add the overlord's land force limit (vassal_subject / march_subject).
 		{

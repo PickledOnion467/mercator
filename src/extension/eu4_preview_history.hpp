@@ -44,6 +44,7 @@ struct preview_country_record {
 	std::vector<std::string> ruler_personalities; // add_ruler_personality since the last `monarch`
 	std::vector<std::string> ruler_flags; // set_ruler_flag since the last `monarch`
 	bool elector = false; // `elector = yes` (a Holy Roman Empire elector)
+	bool ruler_regent = false; // the last `monarch` has regent = yes (a regency council)
 };
 inline preview_country_record historical_country_record(mercator::eu4::script::Document const& document, uint32_t date) {
 	preview_country_record record;
@@ -54,8 +55,10 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 				record.ruler_personalities.clear();
 				record.ruler_flags.clear();
 				record.ruler_female = false;
+				record.ruler_regent = false;
 				for(auto child = node.first_child; child; child = document.nodes[child].next_sibling)
 					if(document.nodes[child].key == "female") record.ruler_female = document.nodes[child].value == "yes";
+					else if(document.nodes[child].key == "regent") record.ruler_regent = document.nodes[child].value == "yes";
 			}
 			else if(node.key == "add_ruler_modifier")
 				for(auto child = node.first_child; child; child = document.nodes[child].next_sibling)

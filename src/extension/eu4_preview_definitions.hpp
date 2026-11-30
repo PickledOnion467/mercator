@@ -817,6 +817,25 @@ inline void read_preview_subject_relations(mercator::eu4::script::Document const
 	}
 }
 
+// history/diplomacy pairs of one kind (`alliance`, `royal_marriage`, `guarantee`) in effect at the date: first, second.
+inline void read_preview_diplomatic_pairs(mercator::eu4::script::Document const& doc, uint32_t date, std::string_view kind,
+		std::vector<std::pair<std::string, std::string>>& pairs) {
+	if(doc.nodes.empty()) return;
+	for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
+		auto const& block = doc.nodes[top];
+		if(!block.block || block.key != kind) continue;
+		std::string first, second;
+		uint32_t start = 0, end = 0;
+		for(auto child = block.first_child; child; child = doc.nodes[child].next_sibling) {
+			auto const& node = doc.nodes[child];
+			if(node.key == "first") first = node.value;
+			else if(node.key == "second") second = node.value;
+			else if(node.key == "start_date") start = preview_history_date(node.value);
+			else if(node.key == "end_date") end = preview_history_date(node.value);
+		}
+		if(!first.empty() && !second.empty() && start && start <= date && (!end || date < end)) pairs.emplace_back(first, second);
+	}
+}
 // Whole years from a history birth date ("1403.2.22") to a yyyymmdd scenario date; -1 if unreadable.
 inline int preview_age_at(std::string_view birth, uint32_t date) {
 	int parts[3]{};

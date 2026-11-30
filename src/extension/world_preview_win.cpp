@@ -1100,6 +1100,9 @@ struct preview {
 			for(const auto [province, controller] : preview_advance_sieges(data.catalog, military_dice))
 				set_province_ownership(province, data.catalog.owners[province], controller);
 			preview_expire_country_modifiers(data.catalog, state.current_date.value); // timed country modifiers run out
+			data.catalog.today = uint16_t(state.current_date.value);
+			preview_expire_province_modifiers(data.catalog, uint16_t(state.current_date.value)); // timed province modifiers run out
+			data.catalog.player = unsigned(frontend.playing_country());
 			if(state.current_date.to_ymd(state.start_date).day == 1) {
 				// Economies from the provinces owned and controlled now (occupied provinces pay their owner no tax).
 				preview_aggregate_economy(data.catalog);

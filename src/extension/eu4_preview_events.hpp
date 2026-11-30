@@ -64,7 +64,26 @@ struct preview_trigger_scope {
 	unsigned country = 0;
 	int year = 1444;
 	uint16_t province = 0; // a province scope (any_owned_province), 0 for the country
+	unsigned root = 0, from = 0; // ROOT (0: the first country scope) and FROM (0: none)
 };
+// The country a scope word or tag names: ROOT, FROM, THIS (the current country, or a province's owner), a tag (0 when the
+// tag does not exist). PREV and event targets are not resolved (nullopt).
+inline std::optional<unsigned> preview_scope_country(preview_trigger_scope const& scope, std::string_view word) {
+	auto const& catalog = *scope.catalog;
+	if(word == "ROOT") return scope.root ? scope.root : scope.country;
+	if(word == "FROM") return scope.from ? std::optional<unsigned>(scope.from) : std::nullopt;
+	if(word == "THIS") return scope.province ? (scope.province < catalog.owners.size() ? catalog.owners[scope.province] : 0u) : scope.country;
+	if(word == "PREV" || word.starts_with("event_target:")) return std::nullopt;
+	const auto found = catalog.tag_index.find(std::string(word));
+	return found == catalog.tag_index.end() ? 0u : found->second;
+}
+inline bool preview_at_war_with(preview_catalog const& catalog, unsigned a, unsigned b) {
+	return std::ranges::any_of(catalog.wars, [&](auto const& w) {
+		const bool a_att = std::ranges::find(w.attackers, a) != w.attackers.end(), a_def = std::ranges::find(w.defenders, a) != w.defenders.end();
+		const bool b_att = std::ranges::find(w.attackers, b) != w.attackers.end(), b_def = std::ranges::find(w.defenders, b) != w.defenders.end();
+		return (a_att && b_def) || (a_def && b_att);
+	});
+}
 inline std::optional<bool> preview_eval_trigger(mercator::eu4::script::Document const& doc, uint32_t block, preview_trigger_scope const& scope, bool any = false);
 inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Document const& doc, uint32_t index, preview_trigger_scope const& scope) {
 	auto const& node = doc.nodes[index];
@@ -93,13 +112,93 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			}
 			return undecided ? std::nullopt : std::optional<bool>(false);
 		}
-		// A province's owner: the country tests again (the scope's country owns the provinces Mercator asks about).
-		if(node.key == "owner" && scope.province && scope.province < catalog.owners.size() && catalog.owners[scope.province]) {
+		// A province's owner or controller: country tests with ROOT kept.
+		if((node.key == "owner" || node.key == "controller") && scope.province && scope.province < catalog.owners.size()) {
+			const unsigned who = node.key == "owner" ? catalog.owners[scope.province] :
+				(scope.province < catalog.controllers.size() && catalog.controllers[scope.province] ? catalog.controllers[scope.province] : catalog.owners[scope.province]);
+			if(!who) return false;
 			auto inner = scope;
-			inner.country = catalog.owners[scope.province];
+			if(!inner.root) inner.root = scope.country;
+			inner.country = who;
 			inner.province = 0;
 			return preview_eval_trigger(doc, index, inner);
 		}
+		// Scope changes to ROOT, FROM or a tag, and to the overlord or the emperor.
+		if(node.key == "ROOT" || node.key == "FROM" || (node.key.size() == 3 && std::isupper(static_cast<unsigned char>(node.key[0])) && catalog.tag_index.contains(node.key)) ||
+				node.key == "overlord" || node.key == "emperor") {
+			std::optional<unsigned> who;
+			if(node.key == "overlord") who = c.overlord;
+			else if(node.key == "emperor") {
+				who = 0u;
+				for(unsigned k = 1; k < catalog.countries.size(); ++k) if(catalog.countries[k].is_emperor) who = k;
+			} else who = preview_scope_country(scope, node.key);
+			if(!who) return std::nullopt;
+			if(!*who || *who >= catalog.countries.size()) return false; // no such country: its conditions fail
+			auto inner = scope;
+			if(!inner.root) inner.root = scope.country;
+			inner.country = *who;
+			inner.province = 0;
+			return preview_eval_trigger(doc, index, inner);
+		}
+		// Countries related to this one: allies, subjects, neighbours (owners of land next to its provinces).
+		if(node.key == "any_ally" || node.key == "any_subject_country" || node.key == "any_neighbor_country" || node.key == "all_ally" || node.key == "all_subject_country") {
+			std::vector<unsigned> who;
+			if(node.key.ends_with("ally")) who = c.allies;
+			else if(node.key.ends_with("subject_country")) { for(unsigned k = 1; k < catalog.countries.size(); ++k) if(catalog.countries[k].overlord == scope.country) who.push_back(k); }
+			else {
+				for(size_t p = 1; p < catalog.owners.size() && p < catalog.neighbors.size(); ++p) {
+					if(catalog.owners[p] != scope.country) continue;
+					for(const auto q : catalog.neighbors[p])
+						if(q < catalog.owners.size() && catalog.owners[q] && catalog.owners[q] != scope.country && std::ranges::find(who, catalog.owners[q]) == who.end())
+							who.push_back(catalog.owners[q]);
+				}
+			}
+			const bool all = node.key.starts_with("all_");
+			bool undecided = false;
+			for(const auto k : who) {
+				if(!catalog.countries[k].owned) continue;
+				auto inner = scope;
+				if(!inner.root) inner.root = scope.country;
+				inner.country = k;
+				inner.province = 0;
+				const auto holds = preview_eval_trigger(doc, index, inner);
+				if(!holds) { undecided = true; continue; }
+				if(*holds != all) return !all;
+			}
+			if(undecided) return std::nullopt;
+			return all;
+		}
+		// Provinces next to this province.
+		if(node.key == "any_neighbor_province" && scope.province && scope.province < catalog.neighbors.size()) {
+			bool undecided = false;
+			for(const auto q : catalog.neighbors[scope.province]) {
+				if(q >= catalog.province_profiles.size() || catalog.province_profiles[q].kind != preview_province_kind::land) continue;
+				auto inner = scope;
+				inner.province = q;
+				const auto holds = preview_eval_trigger(doc, index, inner);
+				if(holds == true) return true;
+				if(!holds) undecided = true;
+			}
+			return undecided ? std::nullopt : std::optional<bool>(false);
+		}
+		// had_country_flag = { flag = X days = N }: set at least N days ago.
+		if(node.key == "had_country_flag" || node.key == "had_province_flag" || node.key == "had_global_flag") {
+			std::string flag;
+			double days = 0;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+				if(doc.nodes[part].key == "flag") flag = doc.nodes[part].value;
+				else if(doc.nodes[part].key == "days") days = std::atof(doc.nodes[part].value.c_str());
+				else if(doc.nodes[part].key == "years") days = 365.0 * std::atof(doc.nodes[part].value.c_str());
+				else if(doc.nodes[part].key == "months") days = 30.0 * std::atof(doc.nodes[part].value.c_str());
+			}
+			std::unordered_map<std::string, uint16_t> const* flags = node.key == "had_country_flag" ? &c.flag_dates :
+				node.key == "had_global_flag" ? &catalog.global_flags : scope.province ? &catalog.province_profiles[scope.province].flags : nullptr;
+			if(!flags) return std::nullopt;
+			const auto found = flags->find(flag);
+			return found != flags->end() && double(catalog.today) - double(found->second) >= days;
+		}
+		// custom_trigger_tooltip = { tooltip = X <conditions> }: the conditions.
+		if(node.key == "custom_trigger_tooltip") return preview_eval_trigger(doc, index, scope);
 		if(node.key == "capital_scope" && !scope.province && c.capital) {
 			auto inner = scope;
 			inner.province = c.capital;
@@ -125,15 +224,96 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "province_id") return profile.original_id == unsigned(number());
 		if(node.key == "is_capital" && (yes || no)) return (c.capital == scope.province) == yes;
 		if(node.key == "has_port" && (yes || no)) return profile.coastal == yes;
+		// Owner, controller, cores and claims (scope words or tags), culture, religion, goods, buildings, flags, modifiers.
+		const unsigned owner = scope.province < catalog.owners.size() ? catalog.owners[scope.province] : 0u;
+		const unsigned controller = scope.province < catalog.controllers.size() && catalog.controllers[scope.province] ? catalog.controllers[scope.province] : owner;
+		if(node.key == "owned_by" || node.key == "controlled_by" || node.key == "is_core" || node.key == "is_claim" || node.key == "is_permanent_claim") {
+			const auto who = preview_scope_country(scope, value);
+			if(!who) return std::nullopt;
+			if(node.key == "owned_by") return owner && owner == *who;
+			if(node.key == "controlled_by") return controller && controller == *who;
+			if(node.key == "is_claim") return std::ranges::find(profile.claim_countries, *who) != profile.claim_countries.end();
+			if(node.key == "is_permanent_claim") return std::nullopt;
+			return std::ranges::find(profile.core_countries, *who) != profile.core_countries.end();
+		}
+		if(node.key == "culture" || node.key == "religion") {
+			// The province's start culture and religion (conversions in play are not modelled); ROOT compares with the root country's.
+			std::string own = node.key == "culture" ? profile.culture_key : profile.religion_key;
+			if(own.empty()) return std::nullopt;
+			if(value == "ROOT" || value == "FROM" || value == "THIS" || value == "PREV") {
+				const auto who = preview_scope_country(scope, value);
+				if(!who || !*who) return std::nullopt;
+				auto const& other = catalog.countries[*who];
+				return own == (node.key == "culture" ? other.culture_key : other.religion_key);
+			}
+			return own == value;
+		}
+		if(node.key == "has_owner_culture" && (yes || no)) return owner && (profile.culture_key == catalog.countries[owner].culture_key) == yes;
+		if(node.key == "has_owner_religion" && (yes || no)) return owner && (profile.religion_key == catalog.countries[owner].religion_key) == yes;
+		if(node.key == "trade_goods") return profile.goods_key == value;
+		if(node.key == "has_building") return std::ranges::find(profile.buildings, value) != profile.buildings.end();
+		if(node.key == "is_city" && (yes || no)) return yes; // every owned province in 1444 is a city (colonies are not modelled)
+		if(node.key == "has_province_flag") return profile.flags.contains(value);
+		if(node.key == "has_province_modifier")
+			return std::ranges::any_of(profile.event_modifiers, [&](auto const& m) { return m.name == value; }) ||
+				std::ranges::any_of(profile.modifiers, [&](auto const& m) { return m == value; });
 		// The capital's location from the start date (other provinces' locations are not kept by name).
 		if(scope.province == c.capital && (node.key == "area" || node.key == "region" || node.key == "superregion" || node.key == "continent"))
 			if(const auto found = c.start_capital.find(node.key); found != c.start_capital.end() && !found->second.empty()) return found->second == value;
 		return std::nullopt;
 	}
-	if(node.key == "tag") return c.tag == value;
+	if(node.key == "tag") {
+		if(value == "ROOT" || value == "FROM" || value == "THIS" || value == "PREV") {
+			const auto who = preview_scope_country(scope, value);
+			if(!who) return std::nullopt;
+			return *who == scope.country;
+		}
+		return c.tag == value;
+	}
 	if(node.key == "has_country_flag") return preview_has_country_flag(c, value);
 	if(node.key == "has_ruler_flag") return std::ranges::find(c.ruler_flags, value) != c.ruler_flags.end();
-	if(node.key == "has_global_flag") return false;
+	if(node.key == "has_global_flag") return catalog.global_flags.contains(value);
+	// Relations: allies, marriages, wars, subjects (scope words or tags).
+	if(node.key == "alliance_with" || node.key == "marriage_with" || node.key == "war_with" || node.key == "is_subject_of" || node.key == "overlord_of" ||
+			node.key == "guaranteed_by") {
+		const auto who = preview_scope_country(scope, value);
+		if(!who) return std::nullopt;
+		if(node.key == "alliance_with") return std::ranges::find(c.allies, *who) != c.allies.end();
+		if(node.key == "marriage_with") return std::ranges::find(c.royal_marriages, *who) != c.royal_marriages.end();
+		if(node.key == "war_with") return preview_at_war_with(catalog, scope.country, *who);
+		if(node.key == "is_subject_of") return *who && c.overlord == *who;
+		if(node.key == "guaranteed_by") return std::ranges::find(c.guaranteed_by, *who) != c.guaranteed_by.end();
+		return *who && *who < catalog.countries.size() && catalog.countries[*who].overlord == scope.country;
+	}
+	if(node.key == "is_lesser_in_union" && (yes || no)) return (c.subject_type == "personal_union") == yes;
+	if(node.key == "is_vassal" && (yes || no)) return (c.subject_type == "vassal") == yes;
+	if(node.key == "ai" && (yes || no)) return (scope.country != catalog.player) == yes;
+	if(node.key == "current_age") return !catalog.current_age_key.empty() ? std::optional<bool>(catalog.current_age_key == value) : std::nullopt;
+	if(node.key == "has_regency" && (yes || no)) return c.regency == yes;
+	if(node.key == "has_institution") return std::ranges::find(c.institutions, value) != c.institutions.end();
+	if(node.key == "has_ruler_modifier") return std::ranges::find(c.ruler_modifiers, value) != c.ruler_modifiers.end();
+	if(node.key == "has_idea_group" || node.key == "full_idea_group") {
+		for(auto const& choice : c.idea_choices) {
+			auto const& def = catalog.idea_groups[choice.group];
+			if(def.key == value) return node.key == "has_idea_group" || choice.taken >= def.idea_modifiers.size();
+		}
+		return false;
+	}
+	// Ruler skills (adm = N ...) at N or more.
+	if((node.key == "adm" || node.key == "dip" || node.key == "mil") && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
+		if(c.ruler.empty()) return false;
+		return double(c.ruler_skills[node.key == "adm" ? 0 : node.key == "dip" ? 1 : 2]) >= number();
+	}
+	if((node.key == "religion" || node.key == "primary_culture" || node.key == "religion_group" || node.key == "culture_group") &&
+			(value == "ROOT" || value == "FROM" || value == "THIS")) {
+		const auto who = preview_scope_country(scope, value);
+		if(!who || !*who) return std::nullopt;
+		auto const& other = catalog.countries[*who];
+		if(node.key == "religion") return c.religion_key == other.religion_key;
+		if(node.key == "primary_culture") return c.culture_key == other.culture_key;
+		if(node.key == "religion_group") return c.religion_group_key == other.religion_group_key;
+		return c.culture_group_key == other.culture_group_key;
+	}
 	if(node.key == "has_dlc") return std::ranges::find(catalog.active_dlcs, value) != catalog.active_dlcs.end();
 	if(node.key == "is_year") return scope.year >= int(number());
 	if(value == "ROOT" || value == "FROM" || value == "PREV" || value == "THIS") return std::nullopt; // scope comparisons
@@ -231,7 +411,55 @@ struct preview_effect_context {
 	uint16_t province = 0; // a province scope (capital_scope, random_owned_province ...), 0 for the country
 	std::mt19937* random = nullptr; // random_owned_province's pick
 	unsigned depth = 0; // scripted effects calling scripted effects
+	unsigned root = 0; // ROOT (0: the event's country)
 };
+// Adds (sign 1) or takes away (sign -1) a province's local modifiers in its economy terms: local tax, production
+// efficiency, goods, trade_goods_size, force limits and local_manpower_modifier (manpower scales with 1 + the total).
+inline void preview_apply_province_modifiers(preview_catalog& catalog, uint16_t p, std::vector<std::pair<std::string, double>> const& modifiers, double sign) {
+	if(!p || p >= catalog.province_profiles.size()) return;
+	const auto value = [&](std::string_view key) {
+		double total = 0;
+		for(auto const& [name, amount] : modifiers) if(name == key) total += amount;
+		return total * sign;
+	};
+	const auto manpower_terms = [&] {
+		double total = 0;
+		for(auto const& m : catalog.province_profiles[p].event_modifiers)
+			if(const auto found = catalog.named_modifiers.find(m.name); found != catalog.named_modifiers.end())
+				for(auto const& [name, amount] : found->second) if(name == "local_manpower_modifier") total += amount;
+		return total;
+	};
+	const double before = manpower_terms();
+	if(p < catalog.province_local_tax.size()) catalog.province_local_tax[p] += value("local_tax_modifier");
+	if(p < catalog.province_local_efficiency.size()) catalog.province_local_efficiency[p] += value("local_production_efficiency");
+	if(p < catalog.province_local_goods.size()) catalog.province_local_goods[p] += value("trade_goods_size_modifier");
+	if(p < catalog.province_raw_goods.size()) catalog.province_raw_goods[p] += catalog.manufactory_goods_factor * value("trade_goods_size");
+	if(p < catalog.province_land_forcelimit.size()) catalog.province_land_forcelimit[p] += value("land_forcelimit");
+	if(p < catalog.province_naval_forcelimit.size()) catalog.province_naval_forcelimit[p] += value("naval_forcelimit");
+	if(p < catalog.province_manpower.size()) {
+		const double after = before + value("local_manpower_modifier");
+		if(1.0 + before > 0.0) catalog.province_manpower[p] *= (1.0 + after) / (1.0 + before);
+	}
+	auto& profile = catalog.province_profiles[p];
+	profile.local_development_cost += value("local_development_cost");
+	profile.local_build_cost += value("local_build_cost");
+	profile.local_build_time += value("local_build_time");
+	profile.local_core_creation += value("local_core_creation");
+	profile.local_autonomy = std::clamp(profile.local_autonomy + value("local_autonomy"), 0.0, 100.0);
+}
+// Daily: timed province modifiers run out.
+inline void preview_expire_province_modifiers(preview_catalog& catalog, uint16_t today) {
+	for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+		auto& list = catalog.province_profiles[p].event_modifiers;
+		for(size_t k = 0; k < list.size();) {
+			if(list[k].until && list[k].until <= today) {
+				if(const auto found = catalog.named_modifiers.find(list[k].name); found != catalog.named_modifiers.end())
+					preview_apply_province_modifiers(catalog, uint16_t(p), found->second, -1.0);
+				list.erase(list.begin() + std::ptrdiff_t(k));
+			} else ++k;
+		}
+	}
+}
 // A province's development changes by `amount` (EU4 keeps each part at least 1): tax counts in the next economy
 // aggregation; trade goods produced (0.2 per base production), manpower and sailors scale with the part they come from.
 inline void preview_change_development(preview_catalog& catalog, uint16_t province, size_t part, double amount) {
@@ -262,7 +490,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		if(key != "else")
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
 				if(doc.nodes[part].block && doc.nodes[part].key == "limit")
-					holds = preview_eval_trigger(doc, part, {&catalog, ctx.country, ctx.year, ctx.province}) == true;
+					holds = preview_eval_trigger(doc, part, {&catalog, ctx.country, ctx.year, ctx.province, ctx.root}) == true;
 		previous_branch_taken = key == "if" ? holds : previous_branch_taken || holds;
 		if(holds) {
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
@@ -276,6 +504,87 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	previous_branch_taken = false;
 	if(key == "hidden_effect") { preview_run_effects(doc, index, ctx); return; }
 	if(key == "custom_tooltip" || key == "tooltip" || key == "name" || key == "ai_chance" || key == "highlight" || key == "trigger") return;
+	// random_list = { weight = { [modifier = { factor conditions }] effects } ... }: one entry by weight.
+	if(key == "random_list" && node.block) {
+		std::vector<std::pair<double, uint32_t>> entries;
+		double total = 0;
+		for(auto entry = node.first_child; entry; entry = doc.nodes[entry].next_sibling) {
+			if(!doc.nodes[entry].block) continue;
+			double weight = std::atof(doc.nodes[entry].key.c_str());
+			for(auto part = doc.nodes[entry].first_child; part; part = doc.nodes[part].next_sibling)
+				if(doc.nodes[part].block && doc.nodes[part].key == "modifier" &&
+						preview_eval_trigger(doc, part, {&catalog, ctx.country, ctx.year, ctx.province, ctx.root}) == true)
+					for(auto f = doc.nodes[part].first_child; f; f = doc.nodes[f].next_sibling)
+						if(doc.nodes[f].key == "factor") weight *= std::atof(doc.nodes[f].value.c_str());
+			if(weight > 0) { entries.emplace_back(weight, entry); total += weight; }
+		}
+		if(total <= 0) return;
+		double pick = ctx.random ? std::uniform_real_distribution<double>(0.0, total)(*ctx.random) : 0.0;
+		for(auto const& [weight, entry] : entries) {
+			if((pick -= weight) > 0) continue;
+			bool inner = false;
+			for(auto part = doc.nodes[entry].first_child; part; part = doc.nodes[part].next_sibling)
+				if(!(doc.nodes[part].block && doc.nodes[part].key == "modifier")) preview_run_effect(doc, part, ctx, inner);
+			break;
+		}
+		return;
+	}
+	// random = { chance = N effects }: the effects with N% chance.
+	if(key == "random" && node.block) {
+		double chance = 0;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+			if(doc.nodes[part].key == "chance") chance = std::atof(doc.nodes[part].value.c_str());
+		if(!ctx.random || std::uniform_real_distribution<double>(0.0, 100.0)(*ctx.random) >= chance) return;
+		bool inner = false;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+			if(doc.nodes[part].key != "chance") preview_run_effect(doc, part, ctx, inner);
+		return;
+	}
+	// trigger_switch = { on_trigger = key  value = { effects } ... }: the first value the trigger holds for.
+	if(key == "trigger_switch" && node.block) {
+		std::string trigger_key;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+			if(doc.nodes[part].key == "on_trigger") trigger_key = doc.nodes[part].value;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			if(!doc.nodes[part].block) continue;
+			// Evaluate `trigger_key = <case>` by building it from this document's node: the case key is the value.
+			mercator::eu4::script::Document probe;
+			probe.nodes.resize(2);
+			probe.nodes[0].first_child = 1;
+			probe.nodes[1].key = trigger_key;
+			probe.nodes[1].value = doc.nodes[part].key;
+			const auto holds = preview_eval_trigger(probe, 0, {&catalog, ctx.country, ctx.year, ctx.province, ctx.root});
+			if(holds != true) continue;
+			preview_run_effects(doc, part, ctx);
+			break;
+		}
+		return;
+	}
+	// Country scopes: ROOT, FROM, a tag, the overlord, a province's owner or controller.
+	if(node.block && (key == "ROOT" || key == "overlord" || key == "owner" || key == "controller" ||
+			(key.size() == 3 && std::isupper(static_cast<unsigned char>(key[0])) && catalog.tag_index.contains(key)))) {
+		unsigned who = 0;
+		if(key == "ROOT") who = ctx.root ? ctx.root : ctx.country;
+		else if(key == "overlord") who = c.overlord;
+		else if(key == "owner") who = ctx.province < catalog.owners.size() ? catalog.owners[ctx.province] : 0u;
+		else if(key == "controller") who = ctx.province < catalog.controllers.size() && catalog.controllers[ctx.province] ? catalog.controllers[ctx.province] :
+			(ctx.province < catalog.owners.size() ? catalog.owners[ctx.province] : 0u);
+		else who = catalog.tag_index.at(key);
+		if(!who || !catalog.countries[who].owned) return;
+		const auto outer_country = ctx.country, outer_root = ctx.root;
+		const auto outer_province = ctx.province;
+		if(!ctx.root) ctx.root = ctx.country;
+		ctx.country = who;
+		ctx.province = 0;
+		preview_run_effects(doc, index, ctx);
+		ctx.country = outer_country;
+		ctx.root = outer_root;
+		ctx.province = outer_province;
+		return;
+	}
+	// Flags: global (any scope) and province (province scope); country flags keep the day set.
+	if(key == "set_global_flag") { catalog.global_flags.try_emplace(value, ctx.today); return; }
+	if(key == "clr_global_flag") { catalog.global_flags.erase(value); return; }
 	// Province scopes: the capital, one random owned province, or every owned province, each with an optional limit.
 	if(node.block && (key == "capital_scope" || key == "random_owned_province" || key == "every_owned_province")) {
 		uint32_t limit = 0;
@@ -301,6 +610,60 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		return;
 	}
 	if(ctx.province) {
+		auto& profile = catalog.province_profiles[ctx.province];
+		if(key == "set_province_flag") { profile.flags.try_emplace(value, ctx.today); return; }
+		if(key == "clr_province_flag") { profile.flags.erase(value); return; }
+		if(key == "add_province_modifier" && node.block) {
+			std::string name;
+			int days = -1;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+				if(doc.nodes[part].key == "name") { name = doc.nodes[part].value; std::erase(name, '"'); }
+				else if(doc.nodes[part].key == "duration") days = std::atoi(doc.nodes[part].value.c_str());
+			}
+			const auto found = catalog.named_modifiers.find(name);
+			if(found == catalog.named_modifiers.end()) { ++ctx.unhandled; return; }
+			const uint16_t until = days < 0 ? uint16_t(0) : uint16_t(std::min(65535, int(ctx.today) + days));
+			if(const auto existing = std::ranges::find(profile.event_modifiers, name, &preview_province_profile::timed_modifier::name); existing != profile.event_modifiers.end())
+				existing->until = until; // re-adding refreshes the duration
+			else {
+				profile.event_modifiers.push_back({name, until});
+				preview_apply_province_modifiers(catalog, ctx.province, found->second, 1.0);
+			}
+			return;
+		}
+		if(key == "remove_province_modifier") {
+			if(const auto existing = std::ranges::find(profile.event_modifiers, value, &preview_province_profile::timed_modifier::name); existing != profile.event_modifiers.end()) {
+				if(const auto found = catalog.named_modifiers.find(value); found != catalog.named_modifiers.end())
+					preview_apply_province_modifiers(catalog, ctx.province, found->second, -1.0);
+				profile.event_modifiers.erase(existing);
+			}
+			return;
+		}
+		if(key == "add_core" || key == "remove_core" || key == "add_claim" || key == "remove_claim" || key == "add_permanent_claim") {
+			preview_trigger_scope scope{&catalog, ctx.country, ctx.year, ctx.province, ctx.root};
+			const auto who = preview_scope_country(scope, value);
+			if(!who || !*who) { ++ctx.unhandled; return; }
+			auto& list = key.ends_with("core") ? profile.core_countries : profile.claim_countries;
+			const bool adding = key.starts_with("add");
+			const auto at = std::ranges::find(list, *who);
+			if(adding && at == list.end()) list.push_back(*who);
+			if(!adding && at != list.end()) list.erase(at);
+			return;
+		}
+		if(key == "add_local_autonomy") {
+			// Manpower and sailors were computed with (1 - autonomy); they scale with the kept share. Tax and production follow
+			// in the next economy aggregation.
+			const double before = profile.local_autonomy;
+			profile.local_autonomy = std::clamp(before + number, 0.0, 100.0);
+			const bool capital = ctx.province < catalog.owners.size() && catalog.owners[ctx.province] &&
+				catalog.countries[catalog.owners[ctx.province]].capital == ctx.province;
+			if(!capital && before < 100.0) {
+				const double ratio = (100.0 - profile.local_autonomy) / (100.0 - before);
+				if(ctx.province < catalog.province_manpower.size()) catalog.province_manpower[ctx.province] *= ratio;
+				if(ctx.province < catalog.province_sailors.size()) catalog.province_sailors[ctx.province] *= ratio;
+			}
+			return;
+		}
 		if(key == "add_base_tax") { preview_change_development(catalog, ctx.province, 0, number); return; }
 		if(key == "add_base_production") { preview_change_development(catalog, ctx.province, 1, number); return; }
 		if(key == "add_base_manpower") { preview_change_development(catalog, ctx.province, 2, number); return; }
@@ -336,10 +699,26 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(key == "add_dip_power") { c.military.power[1] += number; return; }
 	if(key == "add_mil_power") { c.military.power[2] += number; return; }
 	if(key == "add_years_of_income") { c.military.treasury += number * 12.0 * (c.economy.monthly_tax + c.economy.monthly_production); return; }
-	if(key == "set_country_flag") { preview_set_country_flag(c, value); return; }
+	if(key == "set_country_flag") { preview_set_country_flag(c, value); c.flag_dates.try_emplace(value, ctx.today); return; }
 	if(key == "set_ruler_flag") { if(std::ranges::find(c.ruler_flags, value) == c.ruler_flags.end()) c.ruler_flags.push_back(value); return; }
 	if(key == "clr_ruler_flag") { std::erase(c.ruler_flags, value); return; }
-	if(key == "clr_country_flag") { preview_clear_country_flag(c, value); return; }
+	if(key == "clr_country_flag") { preview_clear_country_flag(c, value); c.flag_dates.erase(value); return; }
+	// A ruler modifier (common/event_modifiers) for the current ruler, timed like a country modifier.
+	if(key == "add_ruler_modifier" && node.block) {
+		std::string name;
+		int days = -1;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			if(doc.nodes[part].key == "name") { name = doc.nodes[part].value; std::erase(name, '"'); }
+			else if(doc.nodes[part].key == "duration") days = std::atoi(doc.nodes[part].value.c_str());
+		}
+		if(!preview_add_country_modifier(catalog, ctx.country, name, ctx.today, days)) { ++ctx.unhandled; return; }
+		if(std::ranges::find(c.ruler_modifiers, name) == c.ruler_modifiers.end()) c.ruler_modifiers.push_back(name);
+		return;
+	}
+	if(key == "remove_ruler_modifier") { preview_remove_country_modifier(catalog, ctx.country, value); std::erase(c.ruler_modifiers, value); return; }
+	// add_yearly_manpower = N: N years of the manpower pool's recovery.
+	if(key == "add_yearly_manpower") { c.military.manpower = std::max(0.0, c.military.manpower + number * 12.0 * c.economy.monthly_manpower); return; }
+	if(key == "add_yearly_sailors") { c.military.sailors = std::max(0.0, c.military.sailors + number * 12.0 * c.economy.monthly_sailors); return; }
 	if(key == "remove_country_modifier") { preview_remove_country_modifier(catalog, ctx.country, value); return; }
 	if(key == "add_country_modifier" && node.block) {
 		std::string name;

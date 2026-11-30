@@ -51,6 +51,13 @@ struct preview_country {
 	std::vector<std::pair<unsigned, std::wstring>> subjects;
 	bool is_emperor = false; // the Holy Roman Emperor at the start (history/diplomacy)
 	bool is_elector = false; // an elector at the start (country history)
+	bool regency = false; // a regency council (history: the monarch has regent = yes)
+	std::vector<std::string> ruler_modifiers; // add_ruler_modifier names for the current ruler (history and events)
+	std::unordered_map<std::string, uint16_t> flag_dates; // day each country flag was set (had_country_flag)
+	// Start-date relations (history/diplomacy) and the subject relation.
+	std::vector<unsigned> allies, royal_marriages, guaranteed_by;
+	unsigned overlord = 0;
+	std::string subject_type; // common/subject_types key when a subject
 	std::array<unsigned, 3> tech{}; // administrative, diplomatic, military technology levels
 	std::vector<std::string> institutions; // embraced institutions (common/institutions keys)
 	std::vector<std::string> accepted_culture_keys; // the history's accepted cultures (keys)
@@ -350,6 +357,11 @@ struct preview_province_profile {
 	double local_build_cost = 0, local_build_time = 0, local_development_cost_modifier = 0, local_core_creation = 0;
 	std::string culture_key; // the province's culture at the start (common/cultures key)
 	std::string goods_key; // the province's trade good (common/tradegoods key)
+	std::string religion_key; // the province's religion at the start
+	// Event state: province flags (with the day set) and timed province modifiers (until 0 = permanent).
+	std::unordered_map<std::string, uint16_t> flags;
+	struct timed_modifier { std::string name; uint16_t until = 0; };
+	std::vector<timed_modifier> event_modifiers;
 	double garrison = 0; // fort level x GARRISON_SIZE, before garrison modifiers
 };
 
@@ -404,6 +416,11 @@ struct preview_catalog {
 	std::vector<construction> constructions;
 	double manufactory_goods_factor = 2.0; // trade goods per manufactory trade_goods_size (eu4_preview_economy.hpp)
 	std::vector<std::string> institution_keys; // common/institutions in file order
+	std::unordered_map<std::string, uint16_t> global_flags; // set_global_flag, with the day set
+	std::unordered_map<std::string, unsigned> tag_index; // country tag -> index
+	unsigned player = 0; // the player's country (ai = no), set when a country is played
+	uint16_t today = 0; // days since the start, for flags' ages (had_country_flag ...)
+	std::string current_age_key; // common/ages key of the age in effect
 	unsigned institutions_undecided = 0; // countries whose start institutions could not be decided
 	// common/government_names, in file order: the first entry whose trigger holds names the ruler's title by rank.
 	struct government_name { uint32_t document = 0, trigger = 0; std::array<std::string, 4> ruler_male, ruler_female; };
