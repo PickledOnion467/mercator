@@ -9173,8 +9173,20 @@ guiTypes = {
 				size = { x = 64 y = 24 }
 				font = "vic_18"
 				format = "right"
-				text = "0"
-				mercator_tooltip = "Gold: not modelled"
+				mercator_binding = "peace_cash"
+				mercator_tooltip = "Gold demanded: loans of the enemy's gold (each 6 x 0.085 x its development), 5% war score each (3.75% with no casus belli), at most 5"
+			}
+			guiButtonType = {
+				name = "peace_window_deccash"
+				position = { x = 205 y = 498 }
+				quadTextureSprite = "GFX_decrease_button_left"
+				mercator_action = "peace_gold_less"
+			}
+			guiButtonType = {
+				name = "peace_window_inccash"
+				position = { x = 228 y = 498 }
+				quadTextureSprite = "GFX_increase_button"
+				mercator_action = "peace_gold_more"
 			}
 			instantTextBoxType = {
 				name = "peace_window_offer_label"

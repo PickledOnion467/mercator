@@ -124,6 +124,23 @@ inline double preview_peace_province_cost(preview_catalog const& catalog, uint16
 	if(war.goal_province && p < catalog.province_profiles.size() && catalog.province_profiles[p].original_id == war.goal_province) cost *= .66;
 	return cost;
 }
+// A country's loan in ducats: the save's loan_size (6, the byte at country offset 0x1105, set in the constructor
+// FUN_1402e1a30) x estimated_loan (0.085 x raw development in every country of the 1444 save; the value at offset
+// 0xe3c that the take-loan text FUN_140ec4c50 multiplies by it, inferred from the save's key order).
+inline double preview_loan_size(preview_catalog const& catalog, unsigned country) {
+	double development = 0;
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+		if(catalog.owners[p] == country) {
+			auto const& d = catalog.province_profiles[p].development;
+			development += d[0] + d[1] + d[2];
+		}
+	return std::max(1.0, 6.0 * 0.085 * development);
+}
+// The war score of demanding gold: PEACE_COST_GOLD_STEP (5) per loan of the loser's gold, at most PEACE_COST_GOLD_MAX
+// (5) loans, x the war goal's peace_cost_factor where it lists po_gold (fallback_wargoal's attacker: 0.75).
+inline double preview_peace_gold_cost(preview_catalog::war const& war, bool attacking, unsigned steps) {
+	return 5.0 * double(std::min(steps, 5u)) * (war.superiority && attacking ? .75 : 1.0);
+}
 // Enforced peace at 100% war score: this side takes the enemy war leader's provinces it occupies, the dearest first,
 // while their peace cost (preview_peace_province_cost) fits in 100; then
 // the war ends. Returns the provinces whose owner or controller changed. Peace below 100% needs the AI to accept, which is not

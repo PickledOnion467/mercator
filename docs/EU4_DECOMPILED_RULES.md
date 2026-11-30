@@ -345,6 +345,10 @@ Opening it closes the management view and the army selection, as EU4's peace vie
   - The summary names the cessions, and the peace offer value, prestige and diplomatic power follow the selection.
   - Send Demand enforces the selection at 100% war score, if it is worth 100 or less.
   - `PEACE_COST_DEMAND_NON_OCCUPIED_PROVINCE_MULT` has no reader in eu4.exe, so unoccupied provinces cost the same.
+- **Gold:** the − / + buttons demand loans of the loser's gold. Each costs `PEACE_COST_GOLD_STEP` 5% war score, at most `PEACE_COST_GOLD_MAX` 5 loans, × 0.75 where the war goal lists `po_gold` (`fallback_wargoal`'s attacker).
+  - **Loan size:** the country's loan_size (6: the byte at country offset 0x1105, set in the constructor `FUN_1402e1a30`) × estimated_loan.
+  - **estimated_loan:** 0.085 × raw development in every country of the 1444 save. It is the value at offset 0xe3c that the take-loan text (`FUN_140ec4c50`) multiplies by loan_size. That link is inferred from the save's key order.
+  - **Declare study:** one loan of Castile's gold is 143.31 ducats. Castile's treasury may go negative, since loans are not modelled.
 - **Peace map mode:** while the window is open, the map shows the player's side dark green, the ticked provinces light green, the enemy side red and everyone else grey.
 - **Not modelled:** the Offer tab, choosing provinces, the other options, gold, overextension and aggressive expansion. They are drawn with "-" or a tooltip.
 - **Declare study (capture `-peace`):** 7 Castilian provinces, war score 100%, offer 95%, prestige 22, diplomatic power 200, truce 174 months.

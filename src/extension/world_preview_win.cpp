@@ -825,7 +825,16 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::peace_gold_more:
+			frontend.peace_gold_steps = std::min(5u, frontend.peace_gold_steps + 1);
+			frontend.invalidate();
+			break;
+		case preview_ui_action::peace_gold_less:
+			if(frontend.peace_gold_steps) --frontend.peace_gold_steps;
+			frontend.invalidate();
+			break;
 		case preview_ui_action::peace_clear:
+			frontend.peace_gold_steps = 0;
 			frontend.peace_selected.clear();
 			refresh_peace_map(true);
 			frontend.invalidate();
@@ -889,7 +898,8 @@ struct preview {
 								c.countries[player].military.power[1] < dip) {
 							frontend.recruit_message = L"The peace costs " + std::to_wstring(int(dip)) + L" diplomatic power.";
 						} else {
-							if(preview_peace_terms_of(c, c.wars[index], frontend.peace_selected).cost > 100.0) {
+							const double gold_cost = preview_peace_gold_cost(c.wars[index], attacking, frontend.peace_gold_steps);
+							if(preview_peace_terms_of(c, c.wars[index], frontend.peace_selected).cost + gold_cost > 100.0) {
 								frontend.recruit_message = L"The demands are worth more than 100% war score.";
 								frontend.invalidate();
 								break;
@@ -897,6 +907,12 @@ struct preview {
 							c.countries[player].military.power[1] -= preview_peace_dip_cost(preview_peace_terms_of(c, c.wars[index], frontend.peace_selected));
 							double taken = 0;
 							const auto chosen = frontend.peace_selected;
+							// Gold: the loser pays its loans' worth to the winner (treasury may go negative; loans not modelled).
+							if(frontend.peace_gold_steps) {
+								const double gold = double(frontend.peace_gold_steps) * preview_loan_size(c, unsigned(target_country));
+								c.countries[target_country].military.treasury -= gold;
+								c.countries[player].military.treasury += gold;
+							}
 							const auto changed = preview_enforce_peace(c, index, attacking, &taken, &chosen);
 							for(const auto p : changed) set_province_ownership(p, c.owners[p], c.controllers[p]);
 							preview_aggregate_economy(c); // the countries' economies from their new provinces
@@ -3388,6 +3404,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						data.catalog.countries[player_id].military.power[1] += 300.0;
 						const double dip_before = data.catalog.countries[player_id].military.power[1];
 						const double tax_before_peace = data.catalog.countries[player_id].economy.monthly_tax, castile_tax_before = data.catalog.countries[castile].economy.monthly_tax;
+						view.activate_ui({preview_ui_action::peace_gold_more, 0});
+						const double treasury_player = data.catalog.countries[player_id].military.treasury, treasury_castile = data.catalog.countries[castile].military.treasury;
+						const double loan = preview_loan_size(data.catalog, castile);
 						view.activate_ui({preview_ui_action::declare_war, 0});
 						for(size_t p = 1; p < data.catalog.owners.size(); ++p) {
 							castile_after += data.catalog.owners[p] == castile;
@@ -3399,6 +3418,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						study_report << "after_peace=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
 						study_report << "prestige_after_peace player=" << data.catalog.countries[view.frontend.playing_country()].prestige << " castile=" << data.catalog.countries[castile].prestige << "\n";
 						study_report << "dip_spent=" << (dip_before - data.catalog.countries[player_id].military.power[1]) << "\n";
+						study_report << "gold loan=" << loan << " player_treasury=" << treasury_player << "->" << data.catalog.countries[player_id].military.treasury << " castile_treasury=" << treasury_castile << "->" << data.catalog.countries[castile].military.treasury << "\n";
 						study_report << "tax_after_peace player=" << tax_before_peace << "->" << data.catalog.countries[player_id].economy.monthly_tax << " castile=" << castile_tax_before << "->" << data.catalog.countries[castile].economy.monthly_tax << "\n";
 					}
 					auto& player_nation = data.catalog.countries[view.frontend.playing_country()];
