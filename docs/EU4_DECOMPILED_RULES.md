@@ -813,6 +813,13 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   - `num_of_ports`, `senior_union_with`, `province_has_center_of_trade_of_level` and `has_seat_in_parliament`;
   - false, or zero, for mechanics with no state yet (as at the start): rebels, revolutions, federations, explorers,
     conquistadors, looting.
+- **Papacy** is per religion (the save's religion data `papacy_active`, written by FUN_140dbb160).
+  - It is active from the start for a religion with a `papacy` block (catholic), and `set_religion_papacy_active`
+    switches it.
+  - `papacy_active` tests the scope's religion (in province scope, the province's own). Which religion the trigger
+    reads is inferred.
+- **`is_part_of_hre` (province):** the province's membership from its history at the start; HRE changes are not
+  simulated.
 - **Trading bonus** (FUN_14037ee90; `trading_bonus` trigger, not ported):
   - A country has the bonus in a good when its `traded` amount of the good (country +0xc8) is at least
     TRADED_FRACTION_FOR_BONUS (20%) of the world total. A country that already has it keeps it down to 75% of that,

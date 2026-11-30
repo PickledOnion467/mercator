@@ -318,6 +318,7 @@ struct preview_religion {
 	preview_modifier_list country;
 	bool personal_unions = false; // the group's can_form_personal_unions (only christian in vanilla)
 	bool dated = false; // the religion has a `date` (protestant, reformed, anglican ...): it is not enabled from the start
+	bool papacy = false; // the religion has a `papacy` block (catholic)
 };
 inline void read_preview_religions(mercator::eu4::script::Document const& doc, std::unordered_map<std::string, preview_religion>& religions) {
 	if(doc.nodes.empty()) return;
@@ -335,6 +336,7 @@ inline void read_preview_religions(mercator::eu4::script::Document const& doc, s
 				auto const& node = doc.nodes[field];
 				if(!node.block && node.key == "icon") has_icon = true;
 				else if(!node.block && node.key == "date") religion.dated = true;
+				else if(node.block && node.key == "papacy") religion.papacy = true;
 				else if(node.block && node.key == "country") religion.country = preview_modifiers_of(doc, field);
 			}
 			if(has_icon) religions.insert_or_assign(doc.nodes[child].key, std::move(religion));

@@ -309,6 +309,13 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	if(node.key == "factor") return true; // a mean_time_to_happen modifier's factor, not a condition
 	if(node.key == "tooltip" && !node.block) return true; // custom_trigger_tooltip's text, not a condition
 	if(node.key == "always" && (yes || no)) return yes;
+	// papacy_active: the scope's religion (a province's own religion in province scope) has an active papacy (religion data
+	// papacy_active; which religion the trigger reads is inferred).
+	if(node.key == "papacy_active" && (yes || no)) {
+		auto const& religion = scope.province && scope.province < catalog.province_profiles.size() ? catalog.province_profiles[scope.province].religion_key : c.religion_key;
+		const auto found = catalog.papacy_active.find(religion);
+		return (found != catalog.papacy_active.end() && found->second) == yes;
+	}
 	// is_religion_enabled: a religion without a `date` is enabled from the start; a dated one (protestant ...) once some
 	// country or province holds it.
 	if(node.key == "is_religion_enabled") {
@@ -385,6 +392,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "fort_level") return profile.fort_level >= number();
 		if(node.key == "province_has_center_of_trade_of_level") return double(profile.center_of_trade) >= number();
 		if(node.key == "has_seat_in_parliament" && (yes || no)) return profile.parliament == yes;
+		if(node.key == "is_part_of_hre" && (yes || no)) return profile.hre == yes; // the start's membership (no changes yet)
 		if(node.key == "is_looted" && (yes || no)) return no; // looting is not simulated
 		// has_monsoon = X: the province's current monsoon (FUN_14095d970 sets it): its climate.txt monsoon zone, while its
 		// region's map/region.txt monsoon season covers today. The game gates this on a DLC flag (0x14233ff98), taken to be
@@ -1886,6 +1894,18 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			}
 		subject.overlord = 0;
 		subject.subject_type.clear();
+		return;
+	}
+	// set_religion_papacy_active = { religion active }.
+	if(key == "set_religion_papacy_active" && node.block) {
+		std::string religion;
+		bool active = true;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			if(doc.nodes[part].key == "religion") { religion = doc.nodes[part].value; std::erase(religion, '"'); }
+			else if(doc.nodes[part].key == "active") active = doc.nodes[part].value == "yes";
+		}
+		if(religion.empty()) { ++ctx.unhandled; return; }
+		catalog.papacy_active.insert_or_assign(religion, active);
 		return;
 	}
 	// add_splendor = N.

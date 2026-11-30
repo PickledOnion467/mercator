@@ -754,6 +754,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					profile.center_of_trade = record.center_of_trade;
 					profile.local_autonomy = record.local_autonomy;
 					profile.parliament = record.parliament;
+					profile.hre = record.hre;
 					profile.city = record.city;
 					profile.modifiers = record.modifiers;
 					for(auto const& key : record.modifiers) {
@@ -1954,6 +1955,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			if(info.personal_unions) catalog.personal_union_groups[info.group] = true;
 			catalog.religion_names.insert_or_assign(faith, term(faith));
 			catalog.religion_enabled.insert_or_assign(faith, !info.dated);
+			if(info.papacy) catalog.papacy_active.insert_or_assign(faith, true);
 			catalog.religion_names.insert_or_assign(info.group, term(info.group));
 			auto& modifiers = catalog.religion_country_modifiers[faith];
 			for(auto const& [key, value] : info.country) modifiers.emplace_back(key, value);

@@ -397,6 +397,7 @@ struct preview_province_profile {
 	unsigned center_of_trade = 0;
 	double local_autonomy = 0; // percent, from history (add_local_autonomy)
 	bool parliament = false, coastal = false;
+	bool hre = false; // in the Holy Roman Empire (province history `hre = yes` at the start)
 	bool inland_sea = false; // a sea zone of an inland_sea terrain (map/terrain.txt terrain_override): galley waters
 	bool inland_port = false; // a land province bordering an inland sea zone
 	uint16_t trade_node_index = 0; // index into preview_catalog::trade_outgoing (0: none)
@@ -560,6 +561,9 @@ struct preview_catalog {
 	// Religions for change_religion: the localised names of religions and groups, and each religion's `country` modifiers.
 	std::unordered_map<std::string, std::wstring> religion_names;
 	std::unordered_map<std::string, bool> religion_enabled; // false for a dated religion no one has held yet
+	// Religions with a papacy: whether it is active (save religion data `papacy_active`; on at the start,
+	// set_religion_papacy_active switches it).
+	std::unordered_map<std::string, bool> papacy_active;
 	std::unordered_map<std::string, std::vector<std::pair<std::string, double>>> religion_country_modifiers; // religion groups with can_form_personal_unions
 	// Subject types (common/subject_types) for subjects made during play: localized title, sprite, static modifiers.
 	struct subject_type_info { std::wstring title; std::string sprite; std::vector<std::pair<std::string, double>> modifiers; };
