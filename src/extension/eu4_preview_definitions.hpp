@@ -409,7 +409,7 @@ inline double preview_modifier_sum(preview_modifier_list const& modifiers, std::
 // `unknown`, so callers can refuse to guess.
 struct preview_start_condition {
 	enum class kind : uint8_t { all, any, none, tag, dlc, constant, fact, capital, reform, attribute, nomad, estate, conditional, capital_id,
-		owned_development, owned_center_of_trade, ruler_skill, ruler_modifier, owns, owned_terrain, unknown } type = kind::all;
+		owned_development, owned_center_of_trade, ruler_skill, ruler_modifier, owns, owned_terrain, owned_any, unknown } type = kind::all;
 	std::string value, key; // fact: key = value; capital: children tested against the capital's location
 	bool constant = false;
 	std::vector<preview_start_condition> children;
@@ -434,13 +434,26 @@ struct preview_start_context {
 	std::vector<std::string> const* ruler_modifiers = nullptr; // add_ruler_modifier names of the start-date ruler
 	std::vector<unsigned> const* owned_ids = nullptr;          // original ids of the owned provinces
 	std::vector<std::string> const* owned_terrains = nullptr;  // map/terrain.txt terrain of each owned province
+	// religion, religion_group, culture and culture_group of each owned province (any_owned_province)
+	std::vector<std::unordered_map<std::string, std::string>> const* owned_facts = nullptr;
 };
 inline bool preview_is_country_fact(std::string_view key) {
 	return key == "primary_culture" || key == "culture_group" || key == "religion" || key == "religion_group" ||
 		key == "technology_group" || key == "government" || key == "dominant_religion" || key == "is_part_of_hre" || key == "unit_type";
 }
 inline bool preview_is_capital_fact(std::string_view key) {
-	return key == "continent" || key == "superregion" || key == "region" || key == "area";
+	return key == "continent" || key == "superregion" || key == "region" || key == "area" ||
+		key == "religion" || key == "religion_group" || key == "culture" || key == "culture_group";
+}
+// Whether every test in a block is a province religion or culture test (with AND / OR / NOT).
+inline bool preview_province_facts_only(mercator::eu4::script::Document const& doc, uint32_t block) {
+	for(auto part = doc.nodes[block].first_child; part; part = doc.nodes[part].next_sibling) {
+		auto const& node = doc.nodes[part];
+		if(node.block) {
+			if((node.key != "AND" && node.key != "OR" && node.key != "NOT") || !preview_province_facts_only(doc, part)) return false;
+		} else if(node.key != "religion" && node.key != "religion_group" && node.key != "culture" && node.key != "culture_group") return false;
+	}
+	return doc.nodes[block].first_child != 0;
 }
 inline preview_start_condition read_preview_start_condition(mercator::eu4::script::Document const& doc, uint32_t block,
 		preview_start_condition::kind type = preview_start_condition::kind::all, bool in_capital = false) {
@@ -482,7 +495,12 @@ inline preview_start_condition read_preview_start_condition(mercator::eu4::scrip
 					else readable = false;
 				}
 				if(readable && tests.size() == 1) condition.children.push_back(std::move(tests.front()));
-				else condition.children.push_back({kind::unknown, node.key});
+				else if(preview_province_facts_only(doc, child)) {
+					// Religion and culture tests, decided province by province.
+					auto scope = read_preview_start_condition(doc, child, kind::all, true);
+					scope.type = kind::owned_any;
+					condition.children.push_back(std::move(scope));
+				} else condition.children.push_back({kind::unknown, node.key});
 			} else if(node.key == "has_enabled_estate" || node.key == "has_disabled_estate" || node.key == "has_unlocked_estate")
 				condition.children.push_back({kind::constant, {}, {}, false}); // no estate changes before the start date
 			else condition.children.push_back({kind::unknown, node.key});
@@ -562,6 +580,20 @@ inline std::optional<bool> preview_evaluate_start_condition(preview_start_condit
 	case kind::capital_id:
 		if(!context.capital_id) return std::nullopt;
 		return std::to_string(context.capital_id) == condition.value;
+	case kind::owned_any: {
+		if(!context.owned_facts) return std::nullopt;
+		auto province = context;
+		bool unknown = false;
+		for(auto const& facts : *context.owned_facts) {
+			province.capital = facts;
+			preview_start_condition all = condition;
+			all.type = kind::all;
+			const auto holds = preview_evaluate_start_condition(all, province, true);
+			if(holds == true) return true;
+			if(!holds) unknown = true;
+		}
+		return unknown ? std::nullopt : std::optional<bool>(false);
+	}
 	case kind::owned_development:
 	case kind::owned_center_of_trade: {
 		if(!context.owned_provinces) return std::nullopt;
@@ -591,6 +623,11 @@ inline std::optional<bool> preview_evaluate_start_condition(preview_start_condit
 		auto const& facts = in_capital ? context.capital : context.facts;
 		const auto found = facts.find(condition.key);
 		if(found == facts.end() || found->second.empty()) return std::nullopt;
+		if(condition.value == "ROOT" && in_capital) { // a province's religion or culture against the country's
+			const auto own = context.facts.find(condition.key == "culture" ? "primary_culture" : condition.key);
+			if(own == context.facts.end() || own->second.empty()) return std::nullopt;
+			return found->second == own->second;
+		}
 		if(condition.value == "ROOT") { // dominant_religion = ROOT: the state religion
 			if(condition.key != "dominant_religion") return std::nullopt;
 			const auto own = facts.find("religion");

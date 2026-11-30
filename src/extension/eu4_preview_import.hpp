@@ -1163,6 +1163,17 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					owned_provinces.emplace_back(d[0] + d[1] + d[2], int(catalog.province_profiles[p].center_of_trade));
 				}
 			start.owned_provinces = &owned_provinces;
+			std::vector<std::unordered_map<std::string, std::string>> owned_facts;
+			for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
+				const auto original = catalog.province_profiles[p].original_id;
+				if(catalog.owners[p] != i || original >= sdk.provinces.size()) continue;
+				auto const& province = sdk.provinces[original];
+				std::unordered_map<std::string, std::string> facts{{"religion", province.religion}, {"culture", province.culture}};
+				if(const auto faith = religions.find(province.religion); faith != religions.end()) facts["religion_group"] = faith->second.group;
+				if(const auto group = culture_groups.find(province.culture); group != culture_groups.end()) facts["culture_group"] = group->second;
+				owned_facts.push_back(std::move(facts));
+			}
+			start.owned_facts = &owned_facts;
 			std::vector<unsigned> owned_ids;
 			for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p)
 				if(catalog.owners[p] == i) owned_ids.push_back(catalog.province_profiles[p].original_id);
