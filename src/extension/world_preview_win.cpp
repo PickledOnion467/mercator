@@ -3466,6 +3466,29 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								if(!holds) ++undecided; else if(*holds) ++yes_count; else ++no_count;
 							}
 							study_report << "events country=" << data.catalog.country_events.size() << " mtth_true=" << yes_count << " false=" << no_count << " undecided=" << undecided << " no_trigger=" << no_trigger << "\n";
+							{
+								// Ten years of monthly rolls for the player, taking each fired event's first option.
+								std::mt19937 event_dice(1444);
+								size_t fired = 0, skipped = 0;
+								std::string first_ids;
+								const double treasury_before = data.catalog.countries[view.frontend.playing_country()].military.treasury, prestige_before = data.catalog.countries[view.frontend.playing_country()].prestige;
+								for(int month = 0; month < 120; ++month) {
+									const int year = 1444 + month / 12;
+									preview_roll_events(data.catalog, view.frontend.playing_country(), year, event_dice);
+									preview_run_pulses(data.catalog, view.frontend.playing_country(), unsigned(month + 1), year, event_dice);
+									for(size_t guard = 0; !data.catalog.pending_events.empty() && guard < 20; ++guard) {
+										const auto id = data.catalog.pending_events.front();
+										data.catalog.pending_events.erase(data.catalog.pending_events.begin());
+										if(const auto* e = preview_find_event(data.catalog, id)) {
+											++fired;
+											if(first_ids.size() < 120) first_ids += id + " ";
+											skipped += preview_apply_event_option(data.catalog, view.frontend.playing_country(), *e, 0, uint16_t(view.state.current_date.value + month * 30), year);
+										}
+									}
+								}
+								study_report << "events_fired ten_years=" << fired << " effects_skipped=" << skipped << " treasury=" << treasury_before << "->" << data.catalog.countries[view.frontend.playing_country()].military.treasury <<
+									" prestige=" << prestige_before << "->" << data.catalog.countries[view.frontend.playing_country()].prestige << " ids=" << first_ids << "\n";
+							}
 						}
 					}
 					study_report << "boost_short=" << player_nation.stability << " adm=" << player_nation.military.power[0] << "\n";

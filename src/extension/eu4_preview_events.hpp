@@ -6,6 +6,7 @@
 #include "world_preview_catalog.hpp"
 #include "mercator/eu4/script.hpp"
 #include <optional>
+#include <random>
 
 namespace extension {
 namespace {
@@ -93,6 +94,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		}
 		return std::nullopt;
 	}
+	if(node.key == "factor") return true; // a mean_time_to_happen modifier's factor, not a condition
 	if(scope.province) {
 		auto const& profile = catalog.province_profiles[scope.province];
 		const double development = profile.development[0] + profile.development[1] + profile.development[2];
@@ -145,6 +147,162 @@ inline std::optional<bool> preview_eval_trigger(mercator::eu4::script::Document 
 	}
 	if(undecided) return std::nullopt;
 	return !any;
+}
+// Effects (an event option or an effect block), run for a country. Handled: add_prestige, add_treasury,
+// add_stability, add_adm_power / add_dip_power / add_mil_power, add_years_of_income, add_country_modifier (name,
+// duration in days, -1 permanent), remove_country_modifier, set_country_flag, clr_country_flag, country_event (queued
+// for the player), if / else_if / else with limit, hidden_effect, and the no-op custom_tooltip / tooltip. Others are
+// counted in `unhandled` and skipped.
+struct preview_effect_context {
+	preview_catalog* catalog = nullptr;
+	unsigned country = 0;
+	uint16_t today = 0;
+	int year = 1444;
+	std::vector<std::string>* queued_events = nullptr;
+	size_t unhandled = 0;
+};
+inline void preview_run_effects(mercator::eu4::script::Document const& doc, uint32_t block, preview_effect_context& ctx);
+inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint32_t index, preview_effect_context& ctx, bool& previous_branch_taken) {
+	auto const& node = doc.nodes[index];
+	auto& catalog = *ctx.catalog;
+	auto& c = catalog.countries[ctx.country];
+	std::string value = node.value;
+	std::erase(value, '"');
+	const double number = std::atof(value.c_str());
+	const auto& key = node.key;
+	if(key == "if" || key == "else_if" || key == "else") {
+		if(key != "if" && previous_branch_taken) return;
+		bool holds = true;
+		if(key != "else")
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+				if(doc.nodes[part].block && doc.nodes[part].key == "limit")
+					holds = preview_eval_trigger(doc, part, {&catalog, ctx.country, ctx.year}) == true;
+		previous_branch_taken = key == "if" ? holds : previous_branch_taken || holds;
+		if(holds) {
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+				if(doc.nodes[part].block && doc.nodes[part].key == "limit") continue;
+				bool inner = false;
+				preview_run_effect(doc, part, ctx, inner);
+			}
+		}
+		return;
+	}
+	previous_branch_taken = false;
+	if(key == "hidden_effect") { preview_run_effects(doc, index, ctx); return; }
+	if(key == "custom_tooltip" || key == "tooltip" || key == "name" || key == "ai_chance" || key == "highlight" || key == "trigger") return;
+	if(key == "add_prestige") { c.prestige = std::clamp(c.prestige + number, -100.0, 100.0); return; }
+	if(key == "add_treasury") { c.military.treasury += number; return; }
+	if(key == "add_stability") { c.stability = std::clamp(c.stability + number, -3.0, 3.0); return; }
+	if(key == "add_adm_power") { c.military.power[0] += number; return; }
+	if(key == "add_dip_power") { c.military.power[1] += number; return; }
+	if(key == "add_mil_power") { c.military.power[2] += number; return; }
+	if(key == "add_years_of_income") { c.military.treasury += number * 12.0 * (c.economy.monthly_tax + c.economy.monthly_production); return; }
+	if(key == "set_country_flag") { preview_set_country_flag(c, value); return; }
+	if(key == "clr_country_flag") { preview_clear_country_flag(c, value); return; }
+	if(key == "remove_country_modifier") { preview_remove_country_modifier(catalog, ctx.country, value); return; }
+	if(key == "add_country_modifier" && node.block) {
+		std::string name;
+		int days = -1;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			auto const& p = doc.nodes[part];
+			if(p.key == "name") { name = p.value; std::erase(name, '"'); }
+			else if(p.key == "duration") days = std::atoi(p.value.c_str());
+		}
+		if(!preview_add_country_modifier(catalog, ctx.country, name, ctx.today, days)) ++ctx.unhandled;
+		return;
+	}
+	if(key == "country_event" && node.block) {
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+			if(doc.nodes[part].key == "id" && ctx.queued_events) ctx.queued_events->push_back(doc.nodes[part].value);
+		return;
+	}
+	++ctx.unhandled;
+}
+inline void preview_run_effects(mercator::eu4::script::Document const& doc, uint32_t block, preview_effect_context& ctx) {
+	bool previous = false;
+	for(auto child = doc.nodes[block].first_child; child; child = doc.nodes[child].next_sibling) preview_run_effect(doc, child, ctx, previous);
+}
+// The event entry for an id, or nullptr.
+inline preview_catalog::event_entry const* preview_find_event(preview_catalog const& catalog, std::string_view id) {
+	for(auto const& e : catalog.country_events) if(e.id == id) return &e;
+	return nullptr;
+}
+// The k-th `option` block of an event (0 when it has fewer).
+inline uint32_t preview_event_option(preview_catalog const& catalog, preview_catalog::event_entry const& e, size_t k) {
+	auto const& doc = *catalog.event_documents[e.document];
+	for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling)
+		if(doc.nodes[field].block && doc.nodes[field].key == "option" && k-- == 0) return field;
+	return 0;
+}
+// Runs the event's immediate block and its k-th option for a country; chained country_event ids go to the pending
+// queue. Returns the number of effects that were skipped as not handled.
+inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned country, preview_catalog::event_entry const& e, size_t k, uint16_t today, int year) {
+	auto const& doc = *catalog.event_documents[e.document];
+	preview_effect_context ctx{&catalog, country, today, year, &catalog.pending_events};
+	for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling)
+		if(doc.nodes[field].block && doc.nodes[field].key == "immediate") preview_run_effects(doc, field, ctx);
+	if(const auto option = preview_event_option(catalog, e, k)) preview_run_effects(doc, option, ctx);
+	return ctx.unhandled;
+}
+// The months a random event takes on average for a country: mean_time_to_happen's months x each `modifier { factor }`
+// whose trigger holds (undecided ones are ignored).
+inline double preview_event_mtth(preview_catalog const& catalog, preview_catalog::event_entry const& e, unsigned country, int year) {
+	auto const& doc = *catalog.event_documents[e.document];
+	double months = e.mtth_months;
+	for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling) {
+		if(!doc.nodes[field].block || doc.nodes[field].key != "mean_time_to_happen") continue;
+		for(auto part = doc.nodes[field].first_child; part; part = doc.nodes[part].next_sibling) {
+			if(!doc.nodes[part].block || doc.nodes[part].key != "modifier") continue;
+			double factor = 1;
+			for(auto f = doc.nodes[part].first_child; f; f = doc.nodes[f].next_sibling)
+				if(doc.nodes[f].key == "factor") factor = std::atof(doc.nodes[f].value.c_str());
+			if(preview_eval_trigger(doc, part, {&catalog, country, year}) == true) months *= factor;
+		}
+	}
+	return months;
+}
+// Monthly: each random country event (mean_time_to_happen, not is_triggered_only) whose trigger holds for the country
+// fires with chance 1 / its months (EU4's MTTH is the mean wait); fire_only_once events fire once. The fired ids go to
+// the pending queue. Only the player's country rolls: other countries' options are chosen by the AI (not simulated).
+template<class Random>
+inline void preview_roll_events(preview_catalog& catalog, unsigned country, int year, Random& random) {
+	std::uniform_real_distribution<double> roll(0.0, 1.0);
+	for(auto const& e : catalog.country_events) {
+		if(e.triggered_only || e.mtth_months <= 0 || !e.trigger) continue;
+		if(std::ranges::find(catalog.fired_once, e.id) != catalog.fired_once.end()) continue;
+		auto const& doc = *catalog.event_documents[e.document];
+		if(preview_eval_trigger(doc, e.trigger, {&catalog, country, year}) != true) continue;
+		const double months = std::max(1.0, preview_event_mtth(catalog, e, country, year));
+		if(roll(random) >= 1.0 / months) continue;
+		catalog.pending_events.push_back(e.id);
+		for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling)
+			if(!doc.nodes[field].block && doc.nodes[field].key == "fire_only_once" && doc.nodes[field].value == "yes") catalog.fired_once.push_back(e.id);
+	}
+}
+// The on_actions pulses for a country in month `month` (counted from the start): a pulse of N months runs when month
+// is a multiple of N (EU4 spreads countries over the period; one shared phase here). Its `events` fire when their
+// trigger holds; one of its `random_events` is picked by weight among those whose trigger holds.
+template<class Random>
+inline void preview_run_pulses(preview_catalog& catalog, unsigned country, unsigned month, int year, Random& random) {
+	const auto valid = [&](std::string const& id) {
+		const auto* e = preview_find_event(catalog, id);
+		if(!e) return false;
+		if(!e->trigger) return true;
+		return preview_eval_trigger(*catalog.event_documents[e->document], e->trigger, {&catalog, country, year}) == true;
+	};
+	for(auto const& pulse : catalog.pulses) {
+		if(!month || month % pulse.months) continue;
+		for(auto const& id : pulse.events) if(valid(id)) catalog.pending_events.push_back(id);
+		std::vector<std::pair<double, std::string>> choices;
+		double total = 0;
+		for(auto const& [weight, id] : pulse.random_events)
+			if(weight > 0 && valid(id)) { choices.emplace_back(weight, id); total += weight; }
+		if(total <= 0) continue;
+		double pick = std::uniform_real_distribution<double>(0.0, total)(random);
+		for(auto const& [weight, id] : choices) {
+			if((pick -= weight) <= 0) { catalog.pending_events.push_back(id); break; }
+		}
+	}
 }
 }
 }

@@ -844,6 +844,34 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		catalog.country_base_values = province_rules.country_base_values;
 		for(auto const& [name, effects] : province_rules.event_modifiers) catalog.named_modifiers.insert_or_assign(name, effects.modifiers);
 		for(auto dlc : installed_dlcs) { std::erase(dlc, '"'); catalog.active_dlcs.push_back(std::move(dlc)); }
+		// on_actions pulses (common/on_actions): on_yearly_pulse*, on_bi_yearly_pulse*, on_thri_yearly_pulse*,
+		// on_four_year_pulse*, on_five_year_pulse*.
+		for(auto const& entry : files.list("common/on_actions", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				auto const& node = document.nodes[top];
+				if(!node.block) continue;
+				unsigned months = 0;
+				if(node.key.starts_with("on_yearly_pulse")) months = 12;
+				else if(node.key.starts_with("on_bi_yearly_pulse")) months = 24;
+				else if(node.key.starts_with("on_thri_yearly_pulse")) months = 36;
+				else if(node.key.starts_with("on_four_year_pulse")) months = 48;
+				else if(node.key.starts_with("on_five_year_pulse")) months = 60;
+				if(!months) continue;
+				preview_catalog::pulse pulse{months};
+				for(auto part = node.first_child; part; part = document.nodes[part].next_sibling) {
+					auto const& p = document.nodes[part];
+					if(!p.block) continue;
+					for(auto item = p.first_child; item; item = document.nodes[item].next_sibling) {
+						auto const& i = document.nodes[item];
+						if(p.key == "events") pulse.events.push_back(i.key.empty() ? i.value : i.key);
+						else if(p.key == "random_events" && !i.block) pulse.random_events.emplace_back(std::atof(i.key.c_str()), i.value);
+					}
+				}
+				catalog.pulses.push_back(std::move(pulse));
+			}
+		}
 		// Country events (events/*.txt) for the event engine (eu4_preview_events.hpp).
 		for(auto const& entry : files.list("events", ".txt")) {
 			const auto path = files.resolve(entry);

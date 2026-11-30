@@ -338,6 +338,12 @@ struct preview_catalog {
 	std::vector<std::shared_ptr<mercator::eu4::script::Document>> event_documents;
 	struct event_entry { std::string id; uint32_t document = 0, node = 0, trigger = 0; bool triggered_only = false; double mtth_months = 0; };
 	std::vector<event_entry> country_events;
+	std::vector<std::string> pending_events; // the player's events waiting for a choice (ids)
+	std::vector<std::string> fired_once;     // fire_only_once events that have fired
+	// common/on_actions pulses: every `months` (12 yearly ... 60 five-yearly), the `events` whose trigger holds fire and
+	// one of `random_events` (weight, id) is picked among those whose trigger holds.
+	struct pulse { unsigned months = 12; std::vector<std::string> events; std::vector<std::pair<double, std::string>> random_events; };
+	std::vector<pulse> pulses;
 	std::unordered_map<std::string, preview_ui_document> interface_layouts;
 	std::unordered_map<std::string, preview_sprite> interface_sprites;
 	std::vector<std::string> interface_diagnostics;
