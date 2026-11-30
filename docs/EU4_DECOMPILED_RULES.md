@@ -227,6 +227,8 @@ Inland seas are the `inland_sea` terrain of `map/terrain.txt`: its `terrain_over
   - **Province tax formula (`FUN_140a10480`, behind `PROV_TAX_DESCR`):** yearly tax = (base tax + the capital term + flat local tax, modifier 0x17) × max(0, 1 + local and owner tax modifiers, 0x19 / 0x1a) × (1 + autonomy × the `local_autonomy_multiplicative` modifier's `local_tax_modifier`). That modifier is −1.0, so the last factor is × (1 − autonomy), as Mercator applies it.
     - **Autonomy used:** the province's, kept between the minimum at offset 0x428 and the maximum at offset 0x2df4.
     - **Monthly:** × 0.083.
+    - **Capitals:** a capital's autonomy is held at `CAPITAL_MAX_AUTONOMY` (0). Applied in Mercator, this brings the appanages' median tax error from 5.0% to 2.4% (Bourbonnais 1.521 against 1.520).
+    - **Natives:** their gap is now exactly +1 a year, whatever their base tax or autonomy, which points at the formula's capital term (an object at country offset 0x9a78, field 0x1c, whole points). Not identified.
     - **Where the gaps come from:** the start-date autonomy values (Armagnac 29 / 39 in the save against 25 in history) and other modifiers, not the formula.
   - **Natives:** North American natives are still +1.3 a year high in the save.
 
