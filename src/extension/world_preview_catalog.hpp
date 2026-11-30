@@ -53,6 +53,7 @@ struct preview_country {
 	bool is_elector = false; // an elector at the start (country history)
 	std::array<unsigned, 3> tech{}; // administrative, diplomatic, military technology levels
 	std::vector<std::string> institutions; // embraced institutions (common/institutions keys)
+	std::vector<std::string> accepted_culture_keys; // the history's accepted cultures (keys)
 	// Overextension as a fraction (0.496 = 49.6%), and the share of the over_extension static modifier now in
 	// start_modifiers (eu4_preview_economy.hpp, preview_update_overextension).
 	double overextension = 0, overextension_applied = 0;
@@ -336,6 +337,8 @@ struct preview_province_profile {
 	int building_slots = 0, next_slot_development = 0;
 	double goods_base_price = 0;
 	double goods_land_forcelimit = 0, goods_naval_forcelimit = 0; // the trade good's province block
+	double local_development_cost = 0; // terrain + climate local_development_cost (development cost, eu4_preview_development.hpp)
+	std::string culture_key; // the province's culture at the start (common/cultures key)
 	double garrison = 0; // fort level x GARRISON_SIZE, before garrison modifiers
 };
 

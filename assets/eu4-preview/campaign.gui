@@ -12087,7 +12087,9 @@ guiTypes = {
 				quadTextureSprite = "GFX_development_button_tax"
 				mercator_when = "province_owned_by_player"
 				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Base tax: {province_tax}\nDeveloping costs monarch power, which is not simulated."
+				mercator_action = "buy_development"
+				mercator_argument = "1"
+				mercator_tooltip = "Base tax: {province_tax}\nAdd one for {province_development_cost} administrative power (50 x development-cost modifiers; +3% a point times the tens digit from 10 development)."
 			}
 			iconType = {
 				name = "tax_icon"
@@ -12102,7 +12104,9 @@ guiTypes = {
 				quadTextureSprite = "GFX_development_button_production"
 				mercator_when = "province_owned_by_player"
 				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Base production: {province_production}\nDeveloping costs monarch power, which is not simulated."
+				mercator_action = "buy_development"
+				mercator_argument = "2"
+				mercator_tooltip = "Base production: {province_production}\nAdd one for {province_development_cost} diplomatic power (50 x development-cost modifiers; +3% a point times the tens digit from 10 development)."
 			}
 			iconType = {
 				name = "production_icon"
@@ -12117,7 +12121,9 @@ guiTypes = {
 				quadTextureSprite = "GFX_development_button_manpower"
 				mercator_when = "province_owned_by_player"
 				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Base manpower: {province_manpower}\nDeveloping costs monarch power, which is not simulated."
+				mercator_action = "buy_development"
+				mercator_argument = "3"
+				mercator_tooltip = "Base manpower: {province_manpower}\nAdd one for {province_development_cost} military power (50 x development-cost modifiers; +3% a point times the tens digit from 10 development)."
 			}
 			iconType = {
 				name = "manpower_icon"

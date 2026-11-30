@@ -860,6 +860,13 @@ struct preview {
 			frontend.peace_suggest_pending = true;
 			frontend.invalidate();
 			break;
+		case preview_ui_action::buy_development:
+			// One point of base tax (argument 1), production (2) or manpower (3) in the selected province.
+			if(const auto player = frontend.playing_country(); player && selected && target.argument >= 1 && target.argument <= 3) {
+				if(preview_buy_development(data.catalog, selected, unsigned(player), target.argument - 1)) preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::make_core:
 			// Start making the selected province a core (eu4_preview_cores.hpp).
 			if(const auto player = frontend.playing_country(); player && selected) {
@@ -3629,6 +3636,21 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						player_nation.military.power[0] += 1200.0;
 						view.activate_ui({preview_ui_action::research_tech, 1});
 						study_report << "tech_research adm_level=" << player_nation.tech[0] << " adm_power=" << adm_before << "+1200->" << player_nation.military.power[0] << "\n";
+						player_nation.military.power[0] = adm_before;
+						// Development: the cost of a point in the capital and in another owned province, then one bought.
+						const auto capital = player_nation.capital;
+						uint16_t other = 0;
+						for(size_t p = 1; p < data.catalog.owners.size() && !other; ++p)
+							if(data.catalog.owners[p] == player_id && p != capital) other = uint16_t(p);
+						auto const& cap_dev = data.catalog.province_profiles[capital].development;
+						auto const& other_dev = data.catalog.province_profiles[other].development;
+						study_report << "development_cost capital=" << capital << " dev=" << cap_dev[0] + cap_dev[1] + cap_dev[2] << " cost=" <<
+							preview_development_cost(data.catalog, capital, player_id) << " other=" << other << " dev=" << other_dev[0] + other_dev[1] + other_dev[2] <<
+							" local=" << data.catalog.province_profiles[other].local_development_cost << " cost=" << preview_development_cost(data.catalog, other, player_id);
+						const int tax_before = cap_dev[0];
+						player_nation.military.power[0] += 500.0;
+						view.activate_ui({preview_ui_action::buy_development, 1});
+						study_report << " bought_capital_tax=" << tax_before << "->" << data.catalog.province_profiles[capital].development[0] << "\n";
 						player_nation.military.power[0] = adm_before;
 					}
 					study_report << "boost_short=" << player_nation.stability << " adm=" << player_nation.military.power[0] << "\n";

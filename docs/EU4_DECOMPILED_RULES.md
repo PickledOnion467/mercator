@@ -405,9 +405,18 @@ Opening it closes the management view and the army selection, as EU4's peace vie
 
 - **Cost** (`FUN_1409526d0`, case 0x11 of the power costs): `PS_MAKE_PROVINCE_CORE` 10 × min(development, `AE_PROVINCE_CAP` 30) × (1 − administrative efficiency), × `CORE_OVERSEAS` 0.5 off the capital's continent, × (1 + `core_creation` (modifier 0x97) − `CORE_HAD_CLAIM` 0.1 with a claim, or `CORE_HAD_PERMANENT_CLAIM` 0.25). Colonial terms (`CORE_COLONY`, `CORE_SAME_REGION`) and province modifiers are not modelled.
 - **Time** (`FUN_1403817b0`): `MONTHS_TO_CORE` 36 × (1 + `core_creation`), × 0.9 with a claim, between 6 and 240 months.
-  - Not applied: a × 0.5 (or × 0.75) location test against the capital whose fields are not identified, and a × 0.5 for a province whose recorded original owner is the country.
+  - × 0.5 for a province of the primary culture, else × 0.75 for an accepted culture (`FUN_1402fc3e0`). Province offset 0x440 is its culture; the same comparison gates `development_cost_in_primary_culture`.
+  - Not applied: × 0.5 for a province whose field at offset 0x460 is the country (not identified), and `FUN_1402fc3e0`'s culture-group branch.
 - **In Mercator:** the province view's add-core button (EU4's `add_core_button` position) starts it; the months count down each month and a finished core lowers overextension.
 - **Declare study:** after the peace, France's overextension is 69.6%; coring a 10-development province (100 adm, 36 months) brings it to 61.6% and the stability cost from 134.8 to 130.8.
+
+## Buying development
+
+- **Cost of one point** (`FUN_1403e9a20`, `IMP_PROV_COST_INFO`): `PS_IMPROVE_PROVINCE_BASE` 50 (+ `PS_IMPROVE_PROVINCE_MUL` 0 per earlier purchase) × (1 + `development_cost_modifier` (0x1e1) + `local_development_cost_modifier` (0x1e2) + a cached country term at offset 0x70, not identified) × clamp(1 + `development_cost` (0xc) + the province's `local_development_cost` (0xd: terrain, climate, buildings, `development_scaled`) + `development_cost_in_primary_culture` (0x25d) for the primary culture − the capital discount + `all_power_cost`, 0.1, 100).
+- **`development_scaled`** (`local_development_cost` +0.03) counts `FUN_1409f9b60`'s scale: for development D, with t = D / 10, 10 × t(t−1)/2 + t × (D mod 10 + 1). So the cost rises 3% a point times the tens digit from 10 on.
+- **Capital discount:** `PS_IMPROVE_PROVINCE_CAPITAL_DISCOUNT` 5% per 100 of the country's raw development (country offset 0xe1c, saved as `raw_development`), at most 50%.
+- **In Mercator:** the province view's three develop buttons buy a point with administrative, diplomatic or military power.
+- **Declare study:** Paris (25 development) costs 71, and a 12-development province 54 (50 × 1.09).
 
 ## Events (from the script files, not from eu4.exe)
 

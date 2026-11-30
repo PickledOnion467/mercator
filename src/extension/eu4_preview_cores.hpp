@@ -35,13 +35,18 @@ inline double preview_core_cost(preview_catalog const& catalog, uint16_t p, unsi
 	cost *= std::max(0.0, 1.0 + preview_country_modifier(c, "core_creation") - (preview_has_claim(catalog, p, country) ? 0.1 : 0.0));
 	return std::max(1.0, std::floor(cost));
 }
-// Months to core: MONTHS_TO_CORE (36) x (1 + core_creation) x 0.9 with a claim, between MONTHS_TO_CORE_MINIMUM (6) and
-// MONTHS_TO_CORE_MAXIMUM (240). FUN_1403817b0 also halves the time (or x0.75) by a location test against the capital
-// whose fields are not identified, and halves it again for a province whose recorded original owner is the country;
-// neither is applied here.
+// Months to core: MONTHS_TO_CORE (36) x 0.5 for a province of the primary culture, else x 0.75 for an accepted
+// culture (FUN_1402fc3e0; province offset 0x440 is its culture, the same test as development_cost_in_primary_culture),
+// x (1 + core_creation) x 0.9 with a claim, between MONTHS_TO_CORE_MINIMUM (6) and MONTHS_TO_CORE_MAXIMUM (240).
+// FUN_1403817b0 also halves it for a province whose field at offset 0x460 is the country; that field is not identified
+// and the term is not applied. FUN_1402fc3e0 also accepts a culture group via a country value not modelled here.
 inline unsigned preview_core_months(preview_catalog const& catalog, uint16_t p, unsigned country) {
 	auto const& c = catalog.countries[country];
-	double months = 36.0 * (1.0 + preview_country_modifier(c, "core_creation"));
+	double months = 36.0;
+	auto const& culture = catalog.province_profiles[p].culture_key;
+	if(!culture.empty() && culture == c.culture_key) months *= 0.5;
+	else if(!culture.empty() && std::ranges::find(c.accepted_culture_keys, culture) != c.accepted_culture_keys.end()) months *= 0.75;
+	months *= 1.0 + preview_country_modifier(c, "core_creation");
 	if(preview_has_claim(catalog, p, country)) months *= 0.9;
 	return unsigned(std::clamp(std::floor(months), 6.0, 240.0));
 }

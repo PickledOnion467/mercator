@@ -111,6 +111,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	}
 	// Terrain rules (map/terrain.txt categories): movement_cost and supply_limit per terrain key, read as plain text.
 	std::unordered_map<std::string, std::pair<float, float>> terrain_rules;
+	std::unordered_map<std::string, float> terrain_development_cost; // map/terrain.txt local_development_cost
 	std::unordered_set<unsigned> inland_sea_ids; // sea zones in an `inland_sea = yes` category's terrain_override (galley waters)
 	if(frontend_ui)
 		if(const auto path = files.resolve("map/terrain.txt"); !path.empty()) {
@@ -152,6 +153,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 								return fallback;
 							};
 							terrain_rules[key] = {value("movement_cost", 1.f), value("supply_limit", 5.f)};
+							terrain_development_cost[key] = value("local_development_cost", 0.f);
 							if(const auto flag = block.find("inland_sea"); flag != std::string_view::npos &&
 									block.substr(flag, 40).find("yes") != std::string_view::npos)
 								if(const auto list = block.find("terrain_override"); list != std::string_view::npos) {
@@ -649,6 +651,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(id < geography.continent.size() && geography.continent[id] && geography.continent[id] < geography.continents.size())
 					profile.continent = intern_province_label(wide(geography.continents[geography.continent[id]]));
 				profile.culture = intern_province_label(term(source.culture));
+				profile.culture_key = source.culture;
+				if(const auto cost = terrain_development_cost.find(terrain); cost != terrain_development_cost.end()) profile.local_development_cost += cost->second;
+				if(climate[id] >= 1 && climate[id] <= climate_groups.size())
+					if(const auto found = province_rules.static_modifiers.find(std::string(climate_groups[climate[id] - 1])); found != province_rules.static_modifiers.end())
+						profile.local_development_cost += found->second.value("local_development_cost");
 				profile.religion = intern_province_label(term(source.religion));
 				profile.goods = intern_province_label(term(source.trade_goods));
 				profile.religion_icon = preview_icon_lookup(religion_icons, source.religion, 0);
@@ -1185,6 +1192,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				for(auto const& key : record.accepted_cultures)
 					if(key != definition.culture) entry.accepted_cultures.push_back({term(key)});
 				start_accepted_cultures = record.accepted_cultures;
+				entry.accepted_culture_keys = record.accepted_cultures;
 			}
 			// What the start date settles about this country, for mission potentials.
 			preview_start_context start{definition.tag, &installed_dlcs};
