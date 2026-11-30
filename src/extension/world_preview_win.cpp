@@ -3435,7 +3435,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						study_report << "prestige_after_peace player=" << data.catalog.countries[view.frontend.playing_country()].prestige << " castile=" << data.catalog.countries[castile].prestige << "\n";
 						study_report << "dip_spent=" << (dip_before - data.catalog.countries[player_id].military.power[1]) << "\n";
 						study_report << "gold loan=" << loan << " player_treasury=" << treasury_player << "->" << data.catalog.countries[player_id].military.treasury << " castile_treasury=" << treasury_castile << "->" << data.catalog.countries[castile].military.treasury << "\n";
+						const double state_before = preview_state_upkeep(data.catalog, castile, 5632.f), fort_before = preview_fort_upkeep(data.catalog, castile);
 						preview_advance_loans(data.catalog);
+						study_report << "inflation_effect castile state_upkeep=" << state_before << "->" << preview_state_upkeep(data.catalog, castile, 5632.f) << " fort_upkeep=" << fort_before << "->" << preview_fort_upkeep(data.catalog, castile) << " infantry_cost_mod=" << preview_start_modifier(data.catalog.countries[castile], "infantry_cost") << "\n";
 						study_report << "loans castile=" << data.catalog.countries[castile].military.loans.size() << " treasury=" << data.catalog.countries[castile].military.treasury <<
 							" interest=" << preview_monthly_interest(data.catalog.countries[castile]) << " inflation=" << data.catalog.countries[castile].military.inflation << "\n";
 						study_report << "tax_after_peace player=" << tax_before_peace << "->" << data.catalog.countries[player_id].economy.monthly_tax << " castile=" << castile_tax_before << "->" << data.catalog.countries[castile].economy.monthly_tax << "\n";
