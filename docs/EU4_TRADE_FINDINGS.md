@@ -142,13 +142,17 @@ The largest remaining errors are the countries with history land changes (Denmar
 DLC-conditional reform attributes now need every `has_dlc` in their `allow` and none of the `NOT = { has_dlc }`. Before, only the last `has_dlc` was read.
 
 **Remaining estate-set mismatches:**
-- 8 theocracies and prince-bishoprics (Augsburg, Bamberg, Liège …) have no Nobles in the save. Their other estates' land matches exactly (Augsburg: Church 35.0, Burghers 11.67), and the Nobles' share went to the crown. So the estate was removed after the start split.
+- Correction (2026-11-30): the comparison script missed save estates written without a `loyalty` line. Augsburg, Bamberg, Liège and the other prince-bishoprics do have Nobles in the save (Augsburg: 23.3% of land). With the script fixed, estate types differ for only 3 countries: Ming (Eunuchs), the Ottomans (Janissaries) and SHY.
 - Cossacks were missing for Lithuania, Muscovy and three others; fixed. Two parts:
   - `unit_type` is now a country fact: the history's value, or else the technology group's name, which holds for every country in the save;
   - `any_owned_province = { has_terrain = X }` is now read.
 
   Self-referencing `has_estate` tests count as absent once nothing else changes, since no estate is held before the start. 18 countries now differ.
 - Janissaries are missing for the Ottomans, and Eunuchs for Ming.
+
+**Start conditions decided (2026-11-30).** `any_owned_province` with religion and culture tests (and ROOT), `accepted_culture`, `num_of_cities` and scripted triggers are now decided at the start. No start condition stays undecided for an existing country. Against the save, with its DLCs and the fixed scripts:
+- land-holding estate sets match for 437 of 535 countries, against 419 before;
+- estate shares within 1.5 points: 787 of 1,283 compared estates, against 764 of 1,220.
 
 **History land changes (2026-11-29, not applied).** 28 country histories carry undated `change_estate_land_share` blocks; France has Nobles +10, Church −5, Burghers −5. Applied after Mercator's start distribution, they make France worse: 12.5 / 45 / 12.5 against the save's 17.0 / 31.0 / 17.0, where the distribution alone gives 17.5 / 35 / 17.5. So the game must apply them before `DistributeDevelopmentToEstates`, which then blends or overrides them. Other cases from the save, all three estates in %:
 - Castile, Nobles +10 and Church −10: 12.4 / 41.8 / 10.8;
