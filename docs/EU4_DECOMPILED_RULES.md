@@ -807,6 +807,22 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
 - **Study after these:** 78 AI events in a year, 36 effects unhandled.
   - The largest undecided trigger left is `has_monsoon`. Whether it means the season or only the province's climate
     is not established.
+- **Personal deities:** `change_personal_deity` sets the country's deity. Its modifiers (common/personal_deities, the
+  numeric keys) replace the old deity's, and `has_personal_deity` tests it.
+- **Effect scopes:**
+  - `every_` / `random_country`, `_neighbor_country` (a land border) and `_known_country` (discovery is not modelled,
+    so every existing country counts as known);
+  - `every_` / `random_province` (every land province);
+  - each with an optional limit.
+- **Triggers `any_country` and `any_known_country` stay undecided.** Testing every country inside every country's
+  monthly roll made the rolls about ten times slower: 8.3 s a month, enough to time out the UI tests.
+- **change_government** (country.cpp FUN_14032c2b0 -> FUN_14032d4f0) is traced only in part, and not ported:
+  - a country that stops being a monarchy loses its heir and consort and breaks its royal marriages;
+  - legitimacy is reset;
+  - republican tradition, devotion and horde unity are raised to 50 where they apply;
+  - which reforms the new government gets is not established.
+- **Study now:** 92 AI events a year, with 17 effects unhandled. The most common are units in provinces (infantry,
+  cavalry), declare_war_with_cb, free_vassal, add_splendor and add_power_projection.
 - **Event window:** EU4's `interface/eventwindow.gui` positions and sprites; the event's own picture.
   - Text: the title, the first `desc` whose trigger holds, and the options whose `trigger` holds.
   - Localisation: the `\n` line breaks become new lines, and the colour codes and icon marks are removed. `[Root.GetName]` and `[Root.GetAdjective]` are filled in; other placeholders are shown as written.

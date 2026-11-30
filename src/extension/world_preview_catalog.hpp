@@ -68,6 +68,7 @@ struct preview_country {
 	// day it expires (INT_MAX: when it has decayed to 0, or never).
 	struct opinion { unsigned target = 0; std::string modifier; double value = 0; int expires = INT_MAX; };
 	std::vector<opinion> opinions;
+	std::string personal_deity; // common/personal_deities key (change_personal_deity), empty when none
 	bool gov_term_election = false;
 	bool gov_foreign_slave_rulers = false, gov_royal_marriage = true; // defaults_reform: royal_marriage = yes
 	int gov_term_years = 0, last_election = 0;
@@ -532,6 +533,8 @@ struct preview_catalog {
 	struct opinion_modifier { int opinion = 0, months = -1, min = -200, max = 200, max_vassal = 0; double decay = 0; };
 	std::unordered_map<std::string, opinion_modifier> opinion_modifiers;
 	std::unordered_map<std::string, bool> personal_union_groups;
+	// common/personal_deities: each deity's country modifiers (its numeric top-level keys but `sprite`).
+	std::unordered_map<std::string, std::vector<std::pair<std::string, double>>> deity_modifiers;
 	// Government reforms for changes during play (add_government_reform; eu4_preview_government.hpp): each reform's
 	// modifiers, top-level attributes (heir, monarchy ...), duration, custom attributes (the DLC-conditional ones that hold
 	// with the installed DLCs included) and its page entry; each government's basic reform and reform levels.

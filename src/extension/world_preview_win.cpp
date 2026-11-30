@@ -4334,6 +4334,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				std::unordered_map<std::string, unsigned> fired;
 				std::unordered_map<std::string, size_t> undecided;
 				preview_undecided_keys = &undecided;
+				std::unordered_map<std::string, size_t> unhandled_effects;
+				preview_unhandled_effects = &unhandled_effects;
 				for(int month = 1; month <= 12; ++month) {
 					const auto t1 = std::chrono::steady_clock::now();
 					c.today = uint16_t(start_day + month * 30);
@@ -4367,6 +4369,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					for(auto const& [k, n] : undecided) keys.emplace_back(n, k);
 					std::ranges::sort(keys, std::greater{});
 					study_report << " | undecided:";
+					preview_unhandled_effects = nullptr;
+					std::vector<std::pair<size_t, std::string>> effects;
+					for(auto const& [k, n] : unhandled_effects) effects.emplace_back(n, k);
+					std::ranges::sort(effects, std::greater{});
+					std::string effect_text = " | unhandled effects:";
+					for(size_t k = 0; k < effects.size() && k < 30; ++k) effect_text += " " + effects[k].second + "=" + std::to_string(effects[k].first);
+					study_report << effect_text << " | undecided:";
 					for(size_t k = 0; k < keys.size() && k < 40; ++k) study_report << " " << keys[k].second << "=" << keys[k].first;
 				}
 				study_report << "\n";

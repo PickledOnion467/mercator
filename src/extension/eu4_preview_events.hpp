@@ -289,6 +289,8 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			return std::ranges::any_of(holder.opinions, [&](auto const& o) { return o.target == target && o.modifier == modifier; });
 		}
 		if(node.key == "any_rival_country") return false; // rivals are the player's or the AI's choice, none here
+		// any_country / any_known_country stay undecided: testing every country inside every country's monthly event roll
+		// made the rolls about ten times slower (8.3 s a month for all countries).
 		// is_or_was_tag = { tag = X ... }: any of the tags (tag changes are not simulated, so the current tag).
 		if(node.key == "is_or_was_tag") {
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
@@ -319,7 +321,8 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	}
 	// Mechanics the preview has no state for yet are as at the start, where none is set: native policies, cults,
 	// incidents, personal deities, disasters, privateers, Curia cardinals, reformation centers, the old missions.
-	if(node.key == "native_policy" || node.key == "has_adopted_cult" || node.key == "is_incident_active" || node.key == "has_personal_deity" ||
+	if(node.key == "has_personal_deity") return c.personal_deity == value;
+	if(node.key == "native_policy" || node.key == "has_adopted_cult" || node.key == "is_incident_active" ||
 			node.key == "has_disaster" || node.key == "has_cardinal" || node.key == "is_reformation_center" || node.key == "has_mission" ||
 			node.key == "has_estate_privilege" || node.key == "is_rival" || node.key == "mission_completed")
 		return no; // also estate privileges, rivals and completed missions, which only the player's or the AI's choices make
@@ -638,6 +641,8 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	}
 	return std::nullopt;
 }
+// Debugging aid: when set, effects that are not handled are counted by key (studies only).
+inline std::unordered_map<std::string, size_t>* preview_unhandled_effects = nullptr;
 // Debugging aid: when set, leaf conditions that stay undecided are counted by key (studies only).
 inline std::unordered_map<std::string, size_t>* preview_undecided_keys = nullptr;
 inline std::optional<bool> preview_eval_trigger(mercator::eu4::script::Document const& doc, uint32_t block, preview_trigger_scope const& scope, bool any) {
@@ -1293,6 +1298,82 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(key == "set_global_flag") { catalog.global_flags.try_emplace(value, ctx.today); return; }
 	if(key == "clr_global_flag") { catalog.global_flags.erase(value); return; }
 	// Province scopes: the capital, one random owned province, or every owned province, each with an optional limit.
+	// Country scopes: every_ / random_ country, neighbor_country (a land border: a province next to one of ours) and
+	// known_country (discovery is not modelled: every existing country counts as known), each with an optional limit.
+	if(node.block && (key == "every_country" || key == "random_country" || key == "every_neighbor_country" || key == "random_neighbor_country" ||
+			key == "every_known_country" || key == "random_known_country")) {
+		uint32_t limit = 0;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+			if(doc.nodes[part].block && doc.nodes[part].key == "limit") limit = part;
+		const unsigned self = ctx.province ? (ctx.province < catalog.owners.size() ? catalog.owners[ctx.province] : 0u) : ctx.country;
+		std::vector<bool> neighbor;
+		if(key.ends_with("neighbor_country")) {
+			neighbor.assign(catalog.countries.size(), false);
+			for(size_t p = 1; p < catalog.owners.size() && p < catalog.neighbors.size(); ++p) {
+				if(catalog.owners[p] != self) continue;
+				for(const auto q : catalog.neighbors[p])
+					if(q < catalog.owners.size() && catalog.owners[q] && catalog.owners[q] != self) neighbor[catalog.owners[q]] = true;
+			}
+		}
+		const unsigned root = ctx.root ? ctx.root : self;
+		std::vector<unsigned> chosen;
+		for(unsigned x = 1; x < catalog.countries.size(); ++x) {
+			if(x == self || !catalog.countries[x].owned) continue;
+			if(!neighbor.empty() && !neighbor[x]) continue;
+			if(limit && preview_eval_trigger(doc, limit, {&catalog, x, ctx.year, 0, root, ctx.from}) != true) continue;
+			chosen.push_back(x);
+		}
+		if(key.starts_with("random_") && chosen.size() > 1) {
+			const size_t pick = ctx.random ? std::uniform_int_distribution<size_t>(0, chosen.size() - 1)(*ctx.random) : 0;
+			chosen = {chosen[pick]};
+		}
+		const auto outer_country = ctx.country, outer_root = ctx.root;
+		const auto outer_province = ctx.province;
+		ctx.root = root;
+		for(const auto x : chosen) {
+			ctx.country = x;
+			ctx.province = 0;
+			bool inner = false;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+				if(!(doc.nodes[part].block && doc.nodes[part].key == "limit")) preview_run_effect(doc, part, ctx, inner);
+		}
+		ctx.country = outer_country;
+		ctx.root = outer_root;
+		ctx.province = outer_province;
+		return;
+	}
+	// every_province / random_province: every land province of the map (with an optional limit).
+	if(node.block && (key == "every_province" || key == "random_province")) {
+		uint32_t limit = 0;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+			if(doc.nodes[part].block && doc.nodes[part].key == "limit") limit = part;
+		const unsigned root = ctx.root ? ctx.root : ctx.country;
+		std::vector<uint16_t> chosen;
+		for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+			if(catalog.province_profiles[p].kind != preview_province_kind::land) continue;
+			const unsigned owner = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+			if(limit && preview_eval_trigger(doc, limit, {&catalog, owner ? owner : ctx.country, ctx.year, uint16_t(p), root, ctx.from}) != true) continue;
+			chosen.push_back(uint16_t(p));
+		}
+		if(key == "random_province" && chosen.size() > 1) {
+			const size_t pick = ctx.random ? std::uniform_int_distribution<size_t>(0, chosen.size() - 1)(*ctx.random) : 0;
+			chosen = {chosen[pick]};
+		}
+		const auto outer_country = ctx.country, outer_root = ctx.root;
+		const auto outer_province = ctx.province;
+		ctx.root = root;
+		for(const auto p : chosen) {
+			ctx.province = p;
+			if(p < catalog.owners.size() && catalog.owners[p]) ctx.country = catalog.owners[p];
+			bool inner = false;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+				if(!(doc.nodes[part].block && doc.nodes[part].key == "limit")) preview_run_effect(doc, part, ctx, inner);
+			ctx.country = outer_country;
+		}
+		ctx.root = outer_root;
+		ctx.province = outer_province;
+		return;
+	}
 	if(node.block && (key == "capital_scope" || key == "random_owned_province" || key == "every_owned_province")) {
 		uint32_t limit = 0;
 		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
@@ -1400,6 +1481,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			return;
 		}
 		++ctx.unhandled;
+		if(preview_unhandled_effects) ++(*preview_unhandled_effects)[key + "@p"];
 		return;
 	}
 	// A scripted effect called with `= yes` runs its block; parameterised calls ($param$) are not handled.
@@ -1620,6 +1702,16 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	}
 	// country_event / province_event = { id days }: queued for the scope's country (only the player's events are run;
 	// other countries' are chosen by the AI, not simulated). FROM in the new event is this event's country.
+	// change_personal_deity = X: the old deity's modifiers come off, X's go on.
+	if(key == "change_personal_deity" && !node.block) {
+		const auto found = catalog.deity_modifiers.find(value);
+		if(found == catalog.deity_modifiers.end()) { ++ctx.unhandled; return; }
+		if(const auto old = catalog.deity_modifiers.find(c.personal_deity); old != catalog.deity_modifiers.end())
+			for(auto const& [name, v] : old->second) c.start_modifiers[name] -= v;
+		for(auto const& [name, v] : found->second) c.start_modifiers[name] += v;
+		c.personal_deity = value;
+		return;
+	}
 	if((key == "add_government_reform" || key == "remove_government_reform") && !node.block) {
 		if(key == "add_government_reform") {
 			if(!preview_add_government_reform(catalog, ctx.country, value)) ++ctx.unhandled;
@@ -1712,6 +1804,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		return;
 	}
 	++ctx.unhandled;
+	if(preview_unhandled_effects) ++(*preview_unhandled_effects)[key];
 }
 inline void preview_run_effects(mercator::eu4::script::Document const& doc, uint32_t block, preview_effect_context& ctx) {
 	bool previous = false;

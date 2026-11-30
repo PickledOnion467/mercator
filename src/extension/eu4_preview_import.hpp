@@ -1202,6 +1202,22 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling)
 				if(document.nodes[top].block) catalog.event_texts.try_emplace(document.nodes[top].key);
 		}
+		// Personal deities (common/personal_deities): their country modifiers.
+		for(auto const& entry : files.list("common/personal_deities", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				auto& modifiers = catalog.deity_modifiers[document.nodes[top].key];
+				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
+					auto const& f = document.nodes[field];
+					if(f.block || f.key == "sprite" || f.value.empty()) continue;
+					char* end = nullptr;
+					const double value = std::strtod(f.value.c_str(), &end);
+					if(end && *end == 0) modifiers.emplace_back(f.key, value);
+				}
+			}
+		}
 		// Opinion modifiers (common/opinion_modifiers).
 		for(auto const& entry : files.list("common/opinion_modifiers", ".txt")) {
 			const auto path = files.resolve(entry);
