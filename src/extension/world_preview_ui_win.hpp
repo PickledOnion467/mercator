@@ -5,6 +5,7 @@
 #include "eu4_preview_trade.hpp"
 #include "eu4_preview_war.hpp"
 #include "eu4_preview_events.hpp"
+#include "eu4_preview_technology.hpp"
 #include <set>
 #include "../gui/gui_text_bindings.hpp"
 #include <deque>
@@ -35,7 +36,7 @@ inline void font_audit_note(std::string_view kind, std::string_view where, std::
 	std::ofstream(std::filesystem::path(path), std::ios::app | std::ios::binary) << line << '\n';
 }
 
-enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose };
+enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -1305,9 +1306,9 @@ class preview_world_interface {
 			{2, "infantry_fire"}, {2, "infantry_shock"}, {2, "cavalry_fire"}, {2, "cavalry_shock"}, {2, "artillery_fire"},
 			{2, "artillery_shock"}}};
 		std::vector<std::pair<std::string, std::wstring>> tech_values;
-		const unsigned tech_level = nation.technology_level;
 		for(size_t tree = 0; tree < tech_trees.size(); ++tree) {
 			auto const& levels = catalog.technologies[tree];
+			const unsigned tech_level = nation.tech[tree];
 			const std::string prefix = "tech_" + std::string(tech_trees[tree]) + "_";
 			const bool known = tech_level < levels.size() && nation.technology_group.size();
 			tech_values.emplace_back(prefix + "level", known ? std::to_wstring(tech_level) : std::wstring{});
@@ -1317,6 +1318,21 @@ class preview_world_interface {
 			tech_values.emplace_back(prefix + "next_year", next ? std::to_wstring(levels[tech_level + 1].year) : std::wstring{});
 			// The research button names the next level with its number, as EU4 does: "Temples (4)".
 			tech_values.emplace_back(prefix + "research", next ? levels[tech_level + 1].name + L" (" + std::to_wstring(tech_level + 1) + L")" : std::wstring{});
+			// The next level's cost (eu4_preview_technology.hpp) and its ahead-of-time share.
+			if(next) {
+				const auto terms = preview_technology_cost_multiplier(catalog, nation_country, tree, event_year);
+				tech_values.emplace_back(prefix + "cost", std::to_wstring(int(preview_technology_cost(catalog, nation_country, tree, event_year))));
+				tech_values.emplace_back(prefix + "power", std::to_wstring(int(std::floor(nation.military.power[tree]))));
+				wchar_t buffer[32];
+				std::swprintf(buffer, 32, L"%+.0f%%", terms.ahead * 100);
+				tech_values.emplace_back(prefix + "ahead", terms.ahead > 0 ? std::wstring(buffer) : std::wstring(L"0%"));
+				std::swprintf(buffer, 32, L"%+.0f%%", (terms.total - 1.0) * 100);
+				tech_values.emplace_back(prefix + "modifier", buffer);
+				std::swprintf(buffer, 32, L"%+.0f%%", terms.institutions * 100);
+				tech_values.emplace_back(prefix + "institutions", buffer);
+				std::swprintf(buffer, 32, L"%+.1f%%", terms.time * 100);
+				tech_values.emplace_back(prefix + "time", buffer);
+			}
 		}
 		// Ideas page: EU4's eight idea-group slots. Each opens at the administrative level that raises
 		// allowed_idea_groups past it; open slots read "Free Slot", the others "Unlocked at" over "<level name> (<level>)".
@@ -1329,7 +1345,7 @@ class preview_world_interface {
 					if(name != "allowed_idea_groups") continue;
 					allowed = std::max(allowed, value); // each level states the running total
 					while(slot < 8 && double(slot) < allowed - 1e-9) {
-						const bool open = nation.technology_group.size() && tech_level < adm.size() && level <= tech_level;
+						const bool open = nation.technology_group.size() && nation.tech[0] < adm.size() && level <= nation.tech[0];
 						tech_values.emplace_back("idea_slot_" + std::to_string(slot + 1) + "_free", open ? std::wstring(L"yes") : std::wstring{});
 						tech_values.emplace_back("idea_slot_" + std::to_string(slot + 1), open ? std::wstring(L"Free Slot") :
 							L"Unlocked at\n" + adm[level].name + L" (" + std::to_wstring(level) + L")");
@@ -1359,6 +1375,7 @@ class preview_world_interface {
 				const auto base = catalog.country_base_values.find(std::string(key));
 				total = base != catalog.country_base_values.end() ? base->second : 0.5;
 			}
+			const unsigned tech_level = nation.tech[tree];
 			for(size_t i = 0; i <= tech_level && i < levels.size(); ++i)
 				for(auto const& [name, value] : levels[i].modifiers)
 					if(name == key) total += value;
@@ -3092,7 +3109,7 @@ public:
 			lobby_root = campaign_layout->find(0, "mercator_lobby");
 			if(campaign_root) {
 				constexpr std::array actions{
-										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade}, std::pair{"peace_send", preview_ui_action::peace_send}, std::pair{"peace_close", preview_ui_action::peace_close}, std::pair{"peace_toggle", preview_ui_action::peace_toggle}, std::pair{"peace_clear", preview_ui_action::peace_clear}, std::pair{"peace_suggest", preview_ui_action::peace_suggest}, std::pair{"peace_gold_more", preview_ui_action::peace_gold_more}, std::pair{"peace_gold_less", preview_ui_action::peace_gold_less}, std::pair{"take_loan", preview_ui_action::take_loan}, std::pair{"repay_loan", preview_ui_action::repay_loan}, std::pair{"repay_all_loans", preview_ui_action::repay_all_loans}, std::pair{"event_choose", preview_ui_action::event_choose},
+										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade}, std::pair{"peace_send", preview_ui_action::peace_send}, std::pair{"peace_close", preview_ui_action::peace_close}, std::pair{"peace_toggle", preview_ui_action::peace_toggle}, std::pair{"peace_clear", preview_ui_action::peace_clear}, std::pair{"peace_suggest", preview_ui_action::peace_suggest}, std::pair{"peace_gold_more", preview_ui_action::peace_gold_more}, std::pair{"peace_gold_less", preview_ui_action::peace_gold_less}, std::pair{"take_loan", preview_ui_action::take_loan}, std::pair{"repay_loan", preview_ui_action::repay_loan}, std::pair{"repay_all_loans", preview_ui_action::repay_all_loans}, std::pair{"event_choose", preview_ui_action::event_choose}, std::pair{"research_tech", preview_ui_action::research_tech},
 					std::pair{"map_modes", preview_ui_action::map_modes},
 					std::pair{"terrain", preview_ui_action::terrain}, std::pair{"fit", preview_ui_action::fit},
 					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back},

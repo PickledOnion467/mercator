@@ -368,7 +368,7 @@ Opening it closes the management view and the army selection, as EU4's peace vie
   - The peace window's summary shows the total. Declare study: 6 Castilian provinces, AE 43.8.
   - Each observer's share (`FUN_140385d40`: culture, religion, distance, development) and the opinion it costs are not modelled.
 - **Overextension of a demand** (`FUN_1409a76d0`, the province list's column): for a province the demander has no core on, min(development, 30) × `OVEREXTENSION_FACTOR` 0.8 %, × (1 − X).
-  - X (`FUN_1403fa4b0`) is a cached country value plus modifier 0x111, at most 0.9; it is not identified.
+  - X (`FUN_1403fa4b0`) is a cached country value plus `administrative_efficiency` (modifier 0x111), at most 0.9.
   - X is 0 for every country in the 1444 save: its `overextension_percentage` is exactly 0.8% per uncored development for all 18 overextended countries.
   - A country's own overextension (`FUN_1403cf2e0`) has no development cap and is × `OVEREXTENSION_OVERSEAS_FACTOR` 0.5 for overseas provinces. It is not shown yet.
 - **Not modelled:** the Offer tab and the other options. They are drawn with "-" or a tooltip.
@@ -378,6 +378,19 @@ Opening it closes the management view and the army selection, as EU4's peace vie
 - the full peace view (tabs, choosing provinces, belligerents) and other peace options (gold, subjugation, release …);
 - aggressive expansion as other countries see it (opinion, coalitions);
 - EU4's rules on full annexation;
+
+## Technology
+
+- **Cost** (`FUN_140b6dc60`): `PS_ADVANCE_TECH` 600 × a multiplier (1000 = 1.0), at least 0.05. The multiplier is 1 plus:
+  - the tree's cost modifier (`adm_tech_cost_modifier` …), `technology_cost` (modifier 0x76) and `all_power_cost` (0x96);
+  - for the next level, each `expects_institution` the country has not embraced (`FUN_140b6d970`). A filter limits it to institutions that apply; Mercator counts those some country has embraced, as it does not spawn institutions;
+  - `TECH_TIME_COST` 0.3 × (level year − 1444) / (1821 − 1444), the `START_DATE` and `END_DATE` years;
+  - `TECH_AHEAD_OF_TIME` 0.1 per year the level's year is still ahead;
+  - a spy network's bonus for a neighbour ahead in that tree, down to `SPY_NETWORK_TECH_EFFECT_MAX` −0.3. There are no spy networks in Mercator.
+- **Institutions at the start:** each `common/institutions` entry's `history` trigger tested on the country's capital. In the 1444 save, a country has embraced feudalism exactly when its capital has it, and Mercator matches all 665 countries.
+- **Research:** pays the power, raises the level and adds the level's modifiers. The military level is also the country's `technology_level`, which unit choice and maintenance read.
+- **Declare study:** France's level 4 in each tree costs 1144 at the start: 600 × (1 + 0.007 time + 0.9 for 9 years ahead).
+- **Modifier indexes:** the registration code near `0x1408db7aa` stores each modifier's index (`[rbp+0x288]`) and name token (`[rbp+0x290]`); the exe's string entries map tokens to names. That gives all 646 registered modifiers, for example 0x3b `naval_maintenance_modifier`, 0x76 `technology_cost`, 0x111 `administrative_efficiency`. The table is kept in the Ghidra work folder as `modifier_index.txt`.
 
 ## Events (from the script files, not from eu4.exe)
 

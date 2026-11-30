@@ -3823,13 +3823,15 @@ guiTypes = {
 						font = "vic_22"
 						format = "centre"
 						mercator_binding = "tech_adm_level"
-						mercator_tooltip = "Administrative technology level {tech_adm_level}: the start level of the technology group ({nation_technology_group})."
+						mercator_tooltip = "Administrative technology level {tech_adm_level}."
 					}
 					iconType = {
 						name = "technology_adm_tech_research"
 						position = { x = 25 y = 53 }
 						spriteType = "GFX_technology_view_research"
-						mercator_tooltip = "Research needs monarch power, which is not simulated yet."
+						mercator_action = "research_tech"
+						mercator_argument = "1"
+						mercator_tooltip = "Research {tech_adm_next}: {tech_adm_cost} administrative power (you have {tech_adm_power}). Cost 600 x (1 {tech_adm_modifier}): time {tech_adm_time}, ahead of time {tech_adm_ahead}, institutions {tech_adm_institutions}, and cost modifiers."
 					}
 					iconType = {
 						name = "technology_adm_tech_icon"
@@ -3844,7 +3846,7 @@ guiTypes = {
 						font = "vic_18"
 						format = "left"
 						mercator_binding = "tech_adm_research"
-						mercator_tooltip = "Next: {tech_adm_next} (from {tech_adm_next_year}). Research needs monarch power, which is not simulated yet."
+						mercator_tooltip = "Next: {tech_adm_next} (from {tech_adm_next_year}): {tech_adm_cost} administrative power."
 					}
 					iconType = {
 						name = "technology_adm_power_progress_frame"
@@ -3862,9 +3864,9 @@ guiTypes = {
 						size = { x = 64 y = 32 }
 						font = "vic_22"
 						format = "left"
-						text = "-"
+						mercator_binding = "tech_adm_ahead"
 						mercator_color = "150 140 120"
-						mercator_tooltip = "Ahead-of-time cost: not simulated yet."
+						mercator_tooltip = "Ahead-of-time cost of the next level: 10% for each year before {tech_adm_next_year}."
 					}
 					iconType = {
 						name = "technology_adm_tech_allowed_idea_groups"
@@ -3975,13 +3977,15 @@ guiTypes = {
 						font = "vic_22"
 						format = "centre"
 						mercator_binding = "tech_dip_level"
-						mercator_tooltip = "Diplomatic technology level {tech_dip_level}: the start level of the technology group ({nation_technology_group})."
+						mercator_tooltip = "Diplomatic technology level {tech_dip_level}."
 					}
 					iconType = {
 						name = "technology_dip_tech_research"
 						position = { x = 25 y = 42 }
 						spriteType = "GFX_technology_view_research"
-						mercator_tooltip = "Research needs monarch power, which is not simulated yet."
+						mercator_action = "research_tech"
+						mercator_argument = "2"
+						mercator_tooltip = "Research {tech_dip_next}: {tech_dip_cost} diplomatic power (you have {tech_dip_power}). Cost 600 x (1 {tech_dip_modifier}): time {tech_dip_time}, ahead of time {tech_dip_ahead}, institutions {tech_dip_institutions}, and cost modifiers."
 					}
 					iconType = {
 						name = "technology_dip_diplo_tech_icon"
@@ -3996,7 +4000,7 @@ guiTypes = {
 						font = "vic_18"
 						format = "left"
 						mercator_binding = "tech_dip_research"
-						mercator_tooltip = "Next: {tech_dip_next} (from {tech_dip_next_year}). Research needs monarch power, which is not simulated yet."
+						mercator_tooltip = "Next: {tech_dip_next} (from {tech_dip_next_year}): {tech_dip_cost} diplomatic power."
 					}
 					iconType = {
 						name = "technology_dip_power_progress_frame"
@@ -4014,9 +4018,9 @@ guiTypes = {
 						size = { x = 64 y = 32 }
 						font = "vic_22"
 						format = "left"
-						text = "-"
+						mercator_binding = "tech_dip_ahead"
 						mercator_color = "150 140 120"
-						mercator_tooltip = "Ahead-of-time cost: not simulated yet."
+						mercator_tooltip = "Ahead-of-time cost of the next level: 10% for each year before {tech_dip_next_year}."
 					}
 					iconType = {
 						name = "technology_dip_tech_nav_heavy_ship"
@@ -4234,13 +4238,15 @@ guiTypes = {
 						font = "vic_22"
 						format = "centre"
 						mercator_binding = "tech_mil_level"
-						mercator_tooltip = "Military technology level {tech_mil_level}: the start level of the technology group ({nation_technology_group})."
+						mercator_tooltip = "Military technology level {tech_mil_level}."
 					}
 					iconType = {
 						name = "technology_mil_tech_research"
 						position = { x = 25 y = 41 }
 						spriteType = "GFX_technology_view_research"
-						mercator_tooltip = "Research needs monarch power, which is not simulated yet."
+						mercator_action = "research_tech"
+						mercator_argument = "3"
+						mercator_tooltip = "Research {tech_mil_next}: {tech_mil_cost} military power (you have {tech_mil_power}). Cost 600 x (1 {tech_mil_modifier}): time {tech_mil_time}, ahead of time {tech_mil_ahead}, institutions {tech_mil_institutions}, and cost modifiers."
 					}
 					iconType = {
 						name = "technology_mil_tech_icon"
@@ -4255,7 +4261,7 @@ guiTypes = {
 						font = "vic_18"
 						format = "left"
 						mercator_binding = "tech_mil_research"
-						mercator_tooltip = "Next: {tech_mil_next} (from {tech_mil_next_year}). Research needs monarch power, which is not simulated yet."
+						mercator_tooltip = "Next: {tech_mil_next} (from {tech_mil_next_year}): {tech_mil_cost} military power."
 					}
 					iconType = {
 						name = "technology_mil_power_progress_frame"
@@ -4273,9 +4279,9 @@ guiTypes = {
 						size = { x = 64 y = 32 }
 						font = "vic_22"
 						format = "left"
-						text = "-"
+						mercator_binding = "tech_mil_ahead"
 						mercator_color = "150 140 120"
-						mercator_tooltip = "Ahead-of-time cost: not simulated yet."
+						mercator_tooltip = "Ahead-of-time cost of the next level: 10% for each year before {tech_mil_next_year}."
 					}
 					iconType = {
 						name = "technology_mil_tech_unit_infantry"

@@ -860,6 +860,14 @@ struct preview {
 			frontend.peace_suggest_pending = true;
 			frontend.invalidate();
 			break;
+		case preview_ui_action::research_tech:
+			// Research the next level of a tree (argument 1 adm, 2 dip, 3 mil) with monarch power (eu4_preview_technology.hpp).
+			if(const auto player = frontend.playing_country(); player && target.argument >= 1 && target.argument <= 3) {
+				if(preview_research_technology(data.catalog, unsigned(player), target.argument - 1, frontend.event_year))
+					preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::event_choose:
 			// The player's choice in the event window: the event's immediate block and the chosen option run now.
 			if(const auto player = frontend.playing_country(); player && target.argument && target.argument <= frontend.event_option_indices.size() &&
@@ -3580,6 +3588,20 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								}
 							}
 						}
+					}
+					{
+						// Technology: France's next-level costs, then one administrative level bought with 1200 power.
+						const auto player_id = unsigned(view.frontend.playing_country());
+						for(size_t tree = 0; tree < 3; ++tree) {
+							const auto terms = preview_technology_cost_multiplier(data.catalog, player_id, tree, 1444);
+							study_report << "tech_cost tree=" << tree << " level=" << player_nation.tech[tree] << " cost=" << preview_technology_cost(data.catalog, player_id, tree, 1444) <<
+								" time=" << terms.time << " ahead=" << terms.ahead << " institutions=" << terms.institutions << " modifiers=" << terms.modifiers << "\n";
+						}
+						const double adm_before = player_nation.military.power[0];
+						player_nation.military.power[0] += 1200.0;
+						view.activate_ui({preview_ui_action::research_tech, 1});
+						study_report << "tech_research adm_level=" << player_nation.tech[0] << " adm_power=" << adm_before << "+1200->" << player_nation.military.power[0] << "\n";
+						player_nation.military.power[0] = adm_before;
 					}
 					study_report << "boost_short=" << player_nation.stability << " adm=" << player_nation.military.power[0] << "\n";
 					player_nation.military.power[0] += 150.0;
