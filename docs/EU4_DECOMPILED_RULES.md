@@ -489,6 +489,9 @@ the ruler's death (FUN_14031a2d0 -> FUN_14031c890) and runs UpdateHeir (FUN_1403
         KARMA_RESTORE_ON_RULER_DEATH towards 0 (karma is not modelled). The game then sets legitimacy from a value of
         the consort's (FUN_140362c50 with the consort's vtable 0x98 value), not identified, so legitimacy is left as
         it was;
+      - A consort regent with no heir left (the heir died with no replacement) takes power in the daily ruler update
+        (FUN_14031a2d0, message CONSORT_REGENT_TAKEOVER): the regency ends and legitimacy changes by
+        CONSORT_TAKEOVER_LEGITIMACY_HIT (-25). `has_consort_regency` is a consort's regency.
       - without a consort, a regency council rules (FUN_140324ed0).
       - FUN_14031de40, called before the council, ends royal marriages (not modelled).
     - If an heir dies during a regency and no replacement comes, a forced succession (FUN_14031c890) brings a new

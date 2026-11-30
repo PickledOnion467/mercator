@@ -141,6 +141,13 @@ inline void preview_advance_rulers(preview_catalog& catalog, std::mt19937& dice)
 			c.last_election = int(catalog.today);
 			preview_fire_on_action(catalog, "on_new_term_election", id, &dice);
 		}
+		// A consort regent with no heir left takes power (FUN_14031a2d0, the CONSORT_REGENT_TAKEOVER message): the regency
+		// ends and legitimacy changes by CONSORT_TAKEOVER_LEGITIMACY_HIT (-25).
+		if(c.regency && c.consort_regent && c.heir.empty() && !c.ruler.empty()) {
+			c.regency = false;
+			c.consort_regent = false;
+			c.legitimacy = std::clamp(c.legitimacy - 25.0, 0.0, 100.0);
+		}
 		// A regency ends when the heir comes of age (AGE_OF_ADULTHOOD 15; the code that ends it is not traced).
 		if(c.regency && !c.heir.empty() && c.heir_birth != INT_MIN && preview_years_since(catalog, c.heir_birth) >= 15)
 			preview_crown_heir(catalog, id, &dice);

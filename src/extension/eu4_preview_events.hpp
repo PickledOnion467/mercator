@@ -863,6 +863,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	if(node.key == "ai" && (yes || no)) return (scope.country != catalog.player) == yes;
 	if(node.key == "current_age") return !catalog.current_age_key.empty() ? std::optional<bool>(catalog.current_age_key == value) : std::nullopt;
 	if(node.key == "has_regency" && (yes || no)) return c.regency == yes;
+	if(node.key == "has_consort_regency" && (yes || no)) return (c.regency && c.consort_regent) == yes;
 	if(node.key == "has_institution") return std::ranges::find(c.institutions, value) != c.institutions.end();
 	if(node.key == "has_ruler_modifier") return std::ranges::find(c.ruler_modifiers, value) != c.ruler_modifiers.end();
 	// has_idea = X: an idea of a chosen group that has been taken (ideas are taken in order).
@@ -1266,6 +1267,7 @@ inline void preview_copy_ruler(preview_country const& from, preview_country& to)
 	to.ruler_female = from.ruler_female;
 	to.ruler_inauguration = from.ruler_inauguration;
 	to.regency = from.regency;
+	to.consort_regent = from.consort_regent;
 	to.has_consort = from.has_consort;
 	to.consort_name = from.consort_name;
 	to.consort_dynasty = from.consort_dynasty;
@@ -1342,6 +1344,7 @@ inline void preview_crown_heir(preview_catalog& catalog, unsigned country, std::
 	c.ruler_female = c.heir_female;
 	c.legitimacy = std::clamp(c.heir_claim, 0.0, 100.0);
 	c.regency = false;
+	c.consort_regent = false;
 	c.ruler_inauguration = int(catalog.today);
 	c.heir.clear();
 	c.heir_birth = INT_MIN;
@@ -1381,6 +1384,7 @@ inline void preview_new_monarch(preview_catalog& catalog, unsigned country, std:
 	c.ruler_birth = int(catalog.today) - years * 365;
 	c.ruler_age = years;
 	c.regency = false;
+	c.consort_regent = false;
 	c.ruler_inauguration = int(catalog.today);
 	if(c.gov_monarchy && !c.gov_elective && !was_regent && c.ruler_dynasty != old_dynasty) c.legitimacy = 20;
 	preview_fire_succession(catalog, country, &dice);
@@ -1697,6 +1701,7 @@ inline void preview_kill_ruler(preview_catalog& catalog, unsigned country, std::
 		c.ruler_female = c.consort_female;
 		c.ruler_inauguration = int(catalog.today);
 		c.regency = true;
+		c.consort_regent = true;
 		c.consort_name.clear();
 		c.consort_dynasty.clear();
 		c.consort_birth = INT_MIN;
@@ -2256,6 +2261,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			c.ruler_personalities.clear();
 			c.ruler_flags.clear();
 			c.regency = false;
+			c.consort_regent = false;
 			if(!name.empty()) c.ruler = simple_fs::utf8_to_native(name);
 			else if(c.ruler.empty()) c.ruler = L"-";
 			if(!dynasty.empty()) c.ruler_dynasty = simple_fs::utf8_to_native(dynasty);

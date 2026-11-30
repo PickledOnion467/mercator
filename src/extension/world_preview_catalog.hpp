@@ -103,6 +103,7 @@ struct preview_country {
 	bool is_emperor = false; // the Holy Roman Emperor at the start (history/diplomacy)
 	bool is_elector = false; // an elector at the start (country history)
 	bool regency = false; // a regency council (history: the monarch has regent = yes)
+	bool consort_regent = false; // the regency is the former consort's (has_consort_regency)
 	// Government and religious values events change. Start values as the 1444 save shows them: mercantilism 10 (or the
 	// history's), republican tradition 100 for republics, horde unity 100 for steppe hordes, piety and army
 	// professionalism from the history, the rest 0. Ranges: piety -1..1, army professionalism 0..1, others 0..100
