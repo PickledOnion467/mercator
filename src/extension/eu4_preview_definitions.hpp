@@ -345,6 +345,8 @@ struct preview_government_reform {
 	std::vector<dlc_attribute> dlc_attributes;
 	bool nomad = false;
 	bool free_city = false; // `free_city = yes`: an imperial free city
+	// Top-level succession attributes (heir, monarchy, is_elective, has_harem = yes/no), in file order.
+	std::vector<std::pair<std::string, bool>> flags;
 };
 inline void read_preview_government_reforms(mercator::eu4::script::Document const& doc,
 		std::unordered_map<std::string, preview_government_reform>& reforms) {
@@ -359,6 +361,8 @@ inline void read_preview_government_reforms(mercator::eu4::script::Document cons
 			if(!field.block && field.key == "icon") { reform.icon = field.value; has_icon = true; }
 			else if(!field.block && field.key == "nomad") reform.nomad = field.value == "yes";
 			else if(!field.block && field.key == "free_city") reform.free_city = field.value == "yes";
+			else if(!field.block && (field.key == "heir" || field.key == "monarchy" || field.key == "is_elective" || field.key == "has_harem"))
+				reform.flags.emplace_back(field.key, field.value == "yes");
 			else if(field.block && field.key == "modifiers") reform.modifiers = preview_modifiers_of(doc, child);
 			else if(field.block && field.key == "custom_attributes") {
 				for(auto attribute = field.first_child; attribute; attribute = doc.nodes[attribute].next_sibling)

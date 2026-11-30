@@ -464,6 +464,63 @@ Opening it closes the management view and the army selection, as EU4's peace vie
   - Not modelled: natural death and heir birth (`FUN_140309720` is the reign change; the death chance is not traced), names and dynasties that a script leaves for the game to generate, and regency council skills.
 - **Declare study:** kill_ruler on France crowns Louis (4/3/2) with legitimacy 95 and −1 stability. Hiring the skill-2 artist costs 2.01 a month and raises administrative power from 7 to 9 a month.
 
+## Natural succession: ruler death, heir death, heir birth
+
+Every country is updated once a day (FUN_1402ee280, looped over all countries by FUN_14075b0d0). That update rolls
+the ruler's death (FUN_14031a2d0 -> FUN_14031c890) and runs UpdateHeir (FUN_140308570). Ported in
+`src/extension/eu4_preview_rulers.hpp`.
+
+- **Ages** are whole years between the date's year numbers (FUN_1400cfd70: hours since 5000 BC / 24 / 365), less one
+  before the birthday (FUN_140a4e2d0). An unset date is 1.1.1.
+- **Ruler death**: the chance per day is N / 182500, where N = MONARCH_DEATH (4) x an age factor x
+  max(1 - monarch_lifespan, MONARCH_DEATH_MIN_CHANCE_MODIFIER 0.1).
+  - Age factors: 40 and under 1; 41-50 2; 51-60 4; 61-70 10; 71-80 50; 81-90 300; over 90 1000.
+  - Rulers with `immortal_personality` never roll.
+  - A death within a year of the inauguration is rolled but not applied.
+  - A monarchy then crowns the heir (FUN_14030b170).
+  - Without an heir, the game creates a new monarch (CreateNewMonarch, FUN_14031ead0). This is not ported: the preview
+    leaves a regency council.
+  - Also not ported: an under-age heir's regency (FUN_14030b0b0, AGE_OF_ADULTHOOD 15), personal unions from
+    succession, and republican or theocratic elections.
+- **Government attributes** are accessors at fixed offsets of the government object. The offsets follow the order of
+  `defaults_reform` (offset = 0x58 + 8 x index):
+  - 0xa0 dictatorship, 0xa8 is_elective, 0xb8 heir, 0xe8 election_on_death, 0xf0 monarchy, 0x178 has_harem.
+  - The alignment breaks after has_harem, so later offsets are unnamed.
+- **Heir death** (FUN_140308420): the chance per day is HEIR_DEATH (1) x an age factor, out of 91250. No lifespan
+  modifier applies.
+  - Age factors: under 20 0; 20-30 1; 31-50 2; 51-60 4; 61-70 10; 71-80 50; 81-90 300; over 90 1000.
+  - When the heir dies (FUN_140309720, no harem), the game rolls rand % 100 x (1 + heir_chance), rounded. Above
+    NEW_HEIR_CHANCE_THRESHOLD (66), a replacement heir is created:
+    - age: rand % the dead heir's age;
+    - claim: old claim x new age / old age - 1.
+- **Heir birth**: the conditions are heir = yes, not elective, monarchy, no harem, no heir, and a living ruler.
+  - Chance per day: BASE_HEIR_BIRTH (120) / divisor x (1 + heir_chance), out of 182500. With heir_chance of 2 or more
+    the birth is certain.
+  - The divisor goes by the years since the ruler's *inauguration* (save token `inauguration`, country +0x2434), not
+    the ruler's age.
+  - The thresholds are tested good, then ok, then bad. The good threshold is the lowest, so the divisor is 1, then 2:
+    - male rulers: 2 from 30 years;
+    - female rulers: 2 from 20 years.
+- **A new heir** (CreateNewHeir FUN_14030d200 -> FUN_140a54670) is born today, of the ruler's dynasty.
+  - **Skills** (FUN_140a4b6a0): base = MONARCH_MIN_SKILL + floor(monarch_admin/diplomatic/military_power). Below 6, it
+    gains rand % (span/2 + 1) + rand % (span - span/2 + 1), where span = 6 - base. The result is clamped to 0..6.
+  - **Name and sex**: a weighted draw from monarch_names (FUN_140da9880).
+    - Female names (negative weights) count at |weight| x (1 + female_advisor_chance). The game reads that modifier
+      here (index 0x75).
+    - Without names, the game falls back to the culture's names. These are not loaded, so the name shows "-".
+  - **Claim** (FUN_140a54bc0): rand % 1000 / 1000 x range, plus legitimacy / 2, clamped to 0..MAX_HEIR_CLAIM (100).
+    - Without Leviathan the range is NEW_HEIR_CLAIM_MAX (75).
+    - With Leviathan the range grows with age, from NEW_HEIR_CLAIM_MAX_LEVIATHAN (25) to 75 at
+      NEW_HEIR_PEAK_LEGITIMACY_CHANCE_AGE (15), and the claim gains range - 25 on top.
+    - Not ported: a quarter-range bonus for two unidentified country flags (0x2891, 0x2895).
+- **Birth dates of history monarchs that have none** are not traced. In the 1444 save, 447 of 467 such living rulers
+  were born 18-21 whole years, on the same day, before their `monarch` entry. The preview uses 18 + (tag hash) % 4
+  years, and the court shows the age as "-".
+- **Study** (100 years of daily rolls for every country from 1444):
+  - 473 monarchies; 1173 ruler deaths, 1302 heir births and 74 heir deaths.
+  - At the start, France's 51-year-old ruler has a 16/182500 daily death chance, and the heir-birth chance would be
+    60/182500.
+
 ## Events (from the script files, not from eu4.exe)
 
 Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/event_modifiers`. The code is in `src/extension/eu4_preview_events.hpp`.

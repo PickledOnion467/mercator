@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 // Dated province history the pinned SDK leaves unevaluated (forts, buildings, capital city,
@@ -52,9 +53,15 @@ struct preview_country_record {
 	struct person { std::string name, dynasty, birth, country; std::array<int, 3> skills{}; bool female = true; bool present = false; };
 	person consort;
 	double piety = 0, army_professionalism = 0; // add_piety / add_army_professionalism sums
+	uint32_t ruler_inauguration = 0; // the date (YYYYMMDD) of the last `monarch` entry; 0 when undated
 };
 inline preview_country_record historical_country_record(mercator::eu4::script::Document const& document, uint32_t date) {
 	preview_country_record record;
+	std::unordered_map<uint32_t, uint32_t> entry_dates; // node index -> the date of the block holding it
+	if(!document.nodes.empty())
+		for(auto child = document.nodes[0].first_child; child; child = document.nodes[child].next_sibling)
+			if(const auto when = mercator::eu4::script::date_key(document.nodes[child].key); when && document.nodes[child].block)
+				for(auto inner = document.nodes[child].first_child; inner; inner = document.nodes[inner].next_sibling) entry_dates[inner] = when;
 	replay_province_history(document, date, [&](mercator::eu4::script::Node const& node, uint32_t index) {
 		if(node.block) {
 			if(node.key == "monarch") {
@@ -64,6 +71,7 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 				record.ruler_female = false;
 				record.ruler_regent = false;
 				record.consort = {};
+				if(const auto when = entry_dates.find(index); when != entry_dates.end()) record.ruler_inauguration = when->second; else record.ruler_inauguration = 0;
 				for(auto child = node.first_child; child; child = document.nodes[child].next_sibling)
 					if(document.nodes[child].key == "female") record.ruler_female = document.nodes[child].value == "yes";
 					else if(document.nodes[child].key == "regent") record.ruler_regent = document.nodes[child].value == "yes";
@@ -91,7 +99,6 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 			else if(node.key == "add_ruler_modifier")
 				for(auto child = node.first_child; child; child = document.nodes[child].next_sibling)
 					if(!document.nodes[child].block && document.nodes[child].key == "name") record.ruler_modifiers.push_back(document.nodes[child].value);
-			(void)index;
 			return;
 		}
 		if(node.key == "add_ruler_personality" && !node.value.empty()) record.ruler_personalities.push_back(node.value);

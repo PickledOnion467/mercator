@@ -537,6 +537,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		return label;
 	};
 	read_preview_sites(files, sdk, catalog);
+	catalog.start_days = preview_calendar_days(uint32_t(sdk.date));
 	if(frontend_ui) {
 		catalog.current_age_index = preview_current_age(ages, int(sdk.date / 10000));
 		if(catalog.current_age_index) {
@@ -1266,6 +1267,14 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 								if(node.block && node.key == "historical_units")
 									for(auto item = node.first_child; item; item = document.nodes[item].next_sibling)
 										historical.emplace_back(document.nodes[item].value);
+								// monarch_names: "Name #N" = weight (negative: a female name).
+								if(node.block && node.key == "monarch_names")
+									for(auto item = node.first_child; item; item = document.nodes[item].next_sibling) {
+										std::string name = document.nodes[item].key;
+										std::erase(name, '"');
+										if(const auto hash = name.find(" #"); hash != std::string::npos) name.resize(hash);
+										if(!name.empty()) entry.monarch_names.emplace_back(preview_script_text(name), std::atoi(document.nodes[item].value.c_str()));
+									}
 								// The country's own army and fleet names (common/countries: army_names, fleet_names).
 								if(node.block && (node.key == "army_names" || node.key == "fleet_names"))
 									for(auto item = node.first_child; item; item = document.nodes[item].next_sibling) {
@@ -1382,6 +1391,36 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						}
 					}
 				entry.trade_posts = std::ranges::find(start_attributes, std::string("can_use_trade_post")) != start_attributes.end();
+				{
+					// Succession attributes: defaults_reform leaves them all off; the basic reform, then the reforms in order.
+					const auto apply_flags = [&](preview_government_reform const& reform) {
+						for(auto const& [flag, on] : reform.flags) {
+							if(flag == "heir") entry.gov_heir = on;
+							else if(flag == "monarchy") entry.gov_monarchy = on;
+							else if(flag == "is_elective") entry.gov_elective = on;
+							else if(flag == "has_harem") entry.gov_harem = on;
+						}
+					};
+					if(const auto basic = basic_reforms.find(definition.government); basic != basic_reforms.end())
+						if(const auto reform = government_reforms.find(basic->second); reform != government_reforms.end()) apply_flags(reform->second);
+					for(auto const& key : record.reforms)
+						if(const auto reform = government_reforms.find(key); reform != government_reforms.end()) apply_flags(reform->second);
+					const auto has = [&](char const* a) { return std::ranges::find(start_attributes, std::string(a)) != start_attributes.end(); };
+					entry.gov_elective = entry.gov_elective || has("is_elective");
+					entry.gov_harem = entry.gov_harem || has("has_harem");
+					entry.gov_known = true;
+					if(record.ruler_inauguration)
+						entry.ruler_inauguration = preview_calendar_days(record.ruler_inauguration) - preview_calendar_days(uint32_t(sdk.date));
+					// A history monarch without birth_date: in the 1444 save the game has given 447 of the 467 such living
+					// rulers a birth 18 to 21 whole years (same day) before their `monarch` entry. The code that does this
+					// is not traced; this takes 18 + (a hash of the tag) % 4 years, an approximation of that measured rule.
+					if(!entry.ruler.empty() && entry.ruler_birth == INT_MIN && entry.ruler_inauguration != INT_MIN && !entry.regency) {
+						const int years = 18 + int(std::hash<std::string>{}(definition.tag) % 4);
+						entry.ruler_birth = entry.ruler_inauguration - years * 365;
+						entry.ruler_age = (-entry.ruler_birth) / 365;
+						entry.ruler_birth_approximate = true;
+					}
+				}
 				for(auto const& key : record.reforms) {
 					const auto reform = government_reforms.find(key);
 					entry.reforms.push_back({term(key), reform == government_reforms.end() ? std::wstring{} : effect_text(reform->second.modifiers),

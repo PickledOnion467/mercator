@@ -95,6 +95,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_water_capture.hpp"
 #endif
 #include "world_preview_terrain_assets.hpp"
+#include "eu4_preview_rulers.hpp"
 namespace extension {
 namespace {
 constexpr auto start = sys::year_month_day{1444, 11, 11};
@@ -1119,6 +1120,7 @@ struct preview {
 			preview_expire_country_modifiers(data.catalog, state.current_date.value); // timed country modifiers run out
 			data.catalog.today = uint16_t(state.current_date.value);
 			preview_place_historical_advisors(data.catalog, int(state.current_date.value)); // history/advisors join pools
+			preview_advance_rulers(data.catalog, event_dice); // natural deaths of rulers and heirs, heir births
 			preview_expire_province_modifiers(data.catalog, uint16_t(state.current_date.value)); // timed province modifiers run out
 			for(auto& country : data.catalog.countries) // timed estate influence modifiers run out
 				std::erase_if(country.estate_influence_modifiers, [&](auto const& m) { return m.until && m.until <= state.current_date.value; });
@@ -3794,6 +3796,38 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									preview_run_effects(*study_scripts.back(), 0, ctx);
 									return ctx.unhandled;
 								};
+								{
+									// Natural succession (eu4_preview_rulers.hpp): France's chances today, then 100 years of daily rolls
+									// for every country on a copy of the countries (restored afterwards).
+									const int fr_age = preview_years_since(data.catalog, player_nation.ruler_birth);
+									study_report << "succession france ruler_age=" << fr_age << " inaugurated_years=" << preview_years_since(data.catalog, player_nation.ruler_inauguration) <<
+										" death=" << preview_ruler_death_chance(player_nation, fr_age) << "/182500 heir_birth=" << preview_heir_birth_chance(data.catalog, player_nation) <<
+										"/182500 gov heir=" << player_nation.gov_heir << " monarchy=" << player_nation.gov_monarchy << " elective=" << player_nation.gov_elective <<
+										" harem=" << player_nation.gov_harem << " names=" << player_nation.monarch_names.size();
+									const auto saved_countries = data.catalog.countries;
+									const auto saved_today = data.catalog.today;
+									std::mt19937 dice(1444);
+									size_t monarchies = 0;
+									size_t dated = 0, regency_start = 0;
+									for(auto const& c : data.catalog.countries) if(c.owned && c.gov_monarchy) { if(!c.ruler.empty()) ++monarchies; if(c.ruler_birth != INT_MIN) ++dated; if(c.regency || c.ruler.empty()) ++regency_start; }
+									size_t deaths = 0, births = 0, heir_deaths = 0, regencies = 0;
+									for(int day = 0; day < 365 * 100; ++day) {
+										data.catalog.today = uint16_t(saved_today + day);
+										std::vector<std::wstring> rulers, heirs;
+										for(auto const& c : data.catalog.countries) { rulers.push_back(c.ruler); heirs.push_back(c.heir); }
+										preview_advance_rulers(data.catalog, dice);
+										for(size_t k = 0; k < rulers.size(); ++k) {
+											auto const& c = data.catalog.countries[k];
+											if(!rulers[k].empty() && c.ruler != rulers[k]) ++deaths;
+											if(heirs[k].empty() && !c.heir.empty()) ++births;
+											else if(!heirs[k].empty() && c.heir.empty() && c.ruler != heirs[k]) ++heir_deaths;
+										}
+									}
+									study_report << " | 100y monarchies=" << monarchies << " born_known=" << dated << " regency_start=" << regency_start << " ruler_deaths=" << deaths << " heir_births=" << births << " heir_deaths=" << heir_deaths <<
+										" regencies_at_end=" << [&] { for(auto const& c : data.catalog.countries) if(c.owned && c.gov_monarchy && c.regency) ++regencies; return regencies; }() << " france_ruler_now=" << simple_fs::native_to_utf8(data.catalog.countries[player_id].ruler) << "\n";
+									data.catalog.countries = saved_countries;
+									data.catalog.today = saved_today;
+								}
 								const auto ruler_before = simple_fs::native_to_utf8(player_nation.ruler);
 								const auto heir_before = simple_fs::native_to_utf8(player_nation.heir);
 								const double stability_before = player_nation.stability;

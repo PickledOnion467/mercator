@@ -613,6 +613,36 @@ inline void preview_change_development(preview_catalog& catalog, uint16_t provin
 	if(part == 2 && province < catalog.province_manpower.size() && before > 0) catalog.province_manpower[province] *= double(after) / before;
 	if(province < catalog.province_sailors.size() && total_before > 0) catalog.province_sailors[province] *= double(total_after) / total_before;
 }
+// The ruler dies (kill_ruler, a natural death): the heir is crowned (legitimacy = the heir's claim) or a regency
+// council rules, the ruler's modifiers, personalities and flags go, the consort goes, and stability drops by
+// MONARCH_DEATH_STABILITY_PENALTY (1). Not ported: succession by personal union, elections, the harem, an under-age
+// heir's regency (FUN_14030b0b0, AGE_OF_ADULTHOOD 15) and the on_monarch_death on_action.
+inline void preview_kill_ruler(preview_catalog& catalog, unsigned country) {
+	if(country >= catalog.countries.size()) return;
+	auto& c = catalog.countries[country];
+	for(auto const& m : c.ruler_modifiers) preview_remove_country_modifier(catalog, country, m);
+	c.ruler_modifiers.clear();
+	c.ruler_personalities.clear();
+	c.ruler_flags.clear();
+	if(!c.heir.empty()) {
+		c.ruler = c.heir;
+		c.ruler_dynasty = c.heir_dynasty;
+		c.ruler_skills = c.heir_skills;
+		c.ruler_birth = c.heir_birth;
+		c.ruler_age = c.heir_age;
+		c.ruler_female = c.heir_female;
+		c.legitimacy = std::clamp(c.heir_claim, 0.0, 100.0);
+		c.regency = false;
+		c.heir.clear();
+		c.heir_birth = INT_MIN;
+	} else {
+		c.ruler.clear();
+		c.regency = true; // a regency council; its skills are not modelled (0)
+	}
+	c.ruler_inauguration = int(catalog.today);
+	c.has_consort = false;
+	preview_set_stability(catalog, country, std::clamp(c.stability - 1.0, -3.0, 3.0));
+}
 inline void preview_run_effects(mercator::eu4::script::Document const& doc, uint32_t block, preview_effect_context& ctx);
 inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint32_t index, preview_effect_context& ctx, bool& previous_branch_taken) {
 	auto const& node = doc.nodes[index];
@@ -915,6 +945,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			c.ruler_skills = skills;
 			c.ruler_birth = birth;
 			c.ruler_age = age;
+			c.ruler_inauguration = int(ctx.today);
 			if(female) c.ruler_female = *female;
 			if(claim >= 0) c.legitimacy = std::clamp(claim, 0.0, 100.0);
 		} else if(key == "define_heir") {
@@ -936,30 +967,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		}
 		return;
 	}
-	if(key == "kill_ruler" && (value == "yes" || node.block)) {
-		for(auto const& m : c.ruler_modifiers) preview_remove_country_modifier(catalog, ctx.country, m);
-		c.ruler_modifiers.clear();
-		c.ruler_personalities.clear();
-		c.ruler_flags.clear();
-		if(!c.heir.empty()) {
-			c.ruler = c.heir;
-			c.ruler_dynasty = c.heir_dynasty;
-			c.ruler_skills = c.heir_skills;
-			c.ruler_birth = c.heir_birth;
-			c.ruler_age = c.heir_age;
-			c.ruler_female = c.heir_female;
-			c.legitimacy = std::clamp(c.heir_claim, 0.0, 100.0);
-			c.regency = false;
-			c.heir.clear();
-			c.heir_birth = INT_MIN;
-		} else {
-			c.ruler.clear();
-			c.regency = true; // a regency council; its skills are not modelled (0)
-		}
-		c.has_consort = false;
-		preview_set_stability(catalog, ctx.country, std::clamp(c.stability - 1.0, -3.0, 3.0));
-		return;
-	}
+	if(key == "kill_ruler" && (value == "yes" || node.block)) { preview_kill_ruler(catalog, ctx.country); return; }
 	if(key == "kill_heir" && (value == "yes" || node.block)) { c.heir.clear(); c.heir_birth = INT_MIN; c.heir_claim = 0; return; }
 	if((key == "remove_consort" || key == "kill_consort") && (value == "yes" || node.block)) { c.has_consort = false; return; }
 	if(key == "change_adm" || key == "change_dip" || key == "change_mil") {

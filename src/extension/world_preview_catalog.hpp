@@ -54,6 +54,15 @@ struct preview_country {
 	int ruler_birth = INT_MIN, heir_birth = INT_MIN, consort_birth = INT_MIN;
 	bool heir_female = false;
 	double heir_claim = 0;
+	// The ruler's inauguration (history: the date of the last `monarch` entry; succession), a day relative to the start.
+	int ruler_inauguration = INT_MIN;
+	bool ruler_birth_approximate = false; // the birth was not in the history (see eu4_preview_import.hpp)
+	// Government attributes the succession rules read (eu4.exe government accessors at offsets 0xb8 heir, 0xf0 monarchy,
+	// 0xa8 is_elective, 0x178 has_harem): the reforms' top-level `heir = yes` etc. over defaults_reform, the basic reform
+	// first; is_elective and has_harem only with their DLC conditionals.
+	bool gov_heir = false, gov_monarchy = false, gov_elective = false, gov_harem = false, gov_known = false;
+	// common/countries monarch_names: name (regnal number dropped) and weight; a negative weight is a female name.
+	std::vector<std::pair<std::wstring, int>> monarch_names;
 	// The consort (history `queen`, define_consort).
 	bool has_consort = false, consort_female = true;
 	std::wstring consort_name, consort_dynasty;
@@ -481,6 +490,7 @@ struct preview_catalog {
 	std::string religion_group_of(std::string const& religion) const { const auto f = religion_groups.find(religion); return f == religion_groups.end() ? std::string{} : f->second; }
 	unsigned player = 0; // the player's country (ai = no), set when a country is played
 	uint16_t today = 0; // days since the start, for flags' ages (had_country_flag ...)
+	int start_days = 0; // the start date as 365-day calendar days (year x 365 + day of year), for year numbers
 	std::string current_age_key; // common/ages key of the age in effect
 	unsigned institutions_undecided = 0; // countries whose start institutions could not be decided
 	// common/government_names, in file order: the first entry whose trigger holds names the ruler's title by rank.
