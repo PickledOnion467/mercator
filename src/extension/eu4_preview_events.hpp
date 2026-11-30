@@ -130,7 +130,8 @@ inline std::vector<unsigned> const& preview_border_countries(preview_catalog con
 //   historical_friend / historical_rival from the holder's own list.
 // - None in the preview's world: rivals (and enemy_of_my_enemy, allied_to_rival), hegemons, defenders of the faith,
 //   secondary religions, accesses, embargoes, trade power transfers, trade leagues, subsidies, support of independence,
-//   excommunication, invasion nations and aggressive expansion (no province changes hands by conquest yet).
+//   excommunication and invasion nations.
+// - Aggressive expansion is not ported: towards a country that has taken provinces in a peace the range has no floor.
 // - A subject and its overlord: the subject relation's part (liberty desire and subject type) is not ported: undecided.
 inline std::optional<std::pair<double, double>> preview_opinion_range(preview_catalog const& catalog, unsigned holder, unsigned other) {
 	if(!holder || !other || holder >= catalog.countries.size() || other >= catalog.countries.size()) return std::nullopt;
@@ -216,6 +217,9 @@ inline std::optional<std::pair<double, double>> preview_opinion_range(preview_ca
 	// border_friction's opinion (-1); /5 for a historical friend; /1.5 for the same culture group and /1.25 more for the
 	// same culture; /1.25 for the same religion; whole numbers (rounding not traced: both ways), within the modifier's
 	// min and max. A country flag (+0x18f7, not identified) on either side turns it off, so 0 stays in the range.
+	// Aggressive expansion (FUN_140426b40) is not ported: towards a country that has taken provinces in a peace the
+	// opinion may be lower by any amount.
+	if(catalog.conquerors.contains(other)) lo = -1e9;
 	if(border) {
 		double fort_lo = 1e9, fort_hi = 0;
 		for(size_t p = 1; p < catalog.owners.size() && p < catalog.neighbors.size() && p < catalog.province_profiles.size(); ++p) {
@@ -466,6 +470,19 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			if(range->second < threshold) return false;
 			return std::nullopt;
 		}
+		// num_of_estate_privileges = { estate value }: privileges held of that estate (a privilege's estate is its key's
+		// prefix, estate_nobles_strong_duchies, as common/estate_privileges carries no estate field).
+		if(node.block && node.key == "num_of_estate_privileges") {
+			std::string estate;
+			double at_least = 0;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+				if(doc.nodes[part].key == "estate") estate = doc.nodes[part].value;
+				else if(doc.nodes[part].key == "value") at_least = std::atof(doc.nodes[part].value.c_str());
+			}
+			if(estate.empty()) return std::nullopt;
+			const auto held = std::ranges::count_if(c.privilege_keys, [&](std::string const& k) { return k.starts_with(estate + "_"); });
+			return double(held) >= at_least;
+		}
 		if(node.key == "any_rival_country") return false; // rivals are the player's or the AI's choice, none here
 		// any_country / any_known_country stay undecided: testing every country inside every country's monthly event roll
 		// made the rolls about ten times slower (8.3 s a month for all countries).
@@ -522,8 +539,25 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	if(node.key == "has_personal_deity") return c.personal_deity == value;
 	if(node.key == "native_policy" || node.key == "has_adopted_cult" || node.key == "is_incident_active" ||
 			node.key == "has_disaster" || node.key == "has_cardinal" || node.key == "is_reformation_center" || node.key == "has_mission" ||
-			node.key == "has_estate_privilege" || node.key == "is_rival" || node.key == "mission_completed")
-		return no; // also estate privileges, rivals and completed missions, which only the player's or the AI's choices make
+			node.key == "is_rival" || node.key == "mission_completed")
+		return no; // also rivals and completed missions, which only the player's or the AI's choices make
+	// Estate privileges: the history's (granting and revoking during play are the player's or the AI's choice).
+	if(node.key == "has_estate_privilege") return std::ranges::find(c.privilege_keys, value) != c.privilege_keys.end();
+	// war_exhaustion = X: every country starts at 0 (the 1444 save has none); only fighting raises it, which is not
+	// modelled, so it stays 0 for a country never at war and undecided for one that is or was.
+	if(node.key == "war_exhaustion") {
+		if(catalog.war_veterans.contains(scope.country) || std::ranges::any_of(catalog.wars, [&](auto const& w) {
+			return std::ranges::find(w.attackers, scope.country) != w.attackers.end() || std::ranges::find(w.defenders, scope.country) != w.defenders.end();
+		})) return std::nullopt;
+		return 0.0 >= number();
+	}
+	// primitives = yes: the technology group has is_primitive = yes.
+	if(node.key == "primitives" && (yes || no)) return catalog.primitive_tech_groups.contains(c.technology_group_key) == yes;
+	// manpower_percentage = X: the manpower pool over the maximum (the pool starts full, an approximation: see military_values).
+	if(node.key == "manpower_percentage") {
+		if(c.economy.max_manpower <= 0) return std::nullopt;
+		return c.military.manpower / c.economy.max_manpower >= number();
+	}
 	if(node.key == "has_privateers" && (yes || no)) return no;
 	// The game rule for nations is its default, normal or historical.
 	if(node.key == "normal_or_historical_nations" && (yes || no)) return yes;

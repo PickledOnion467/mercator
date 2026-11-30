@@ -141,6 +141,7 @@ struct preview_country {
 	std::string religion_key, religion_group_key, culture_key, culture_group_key, government_key, technology_group_key;
 	std::vector<std::string> reform_keys;
 	std::vector<std::string> historical_friends, historical_rivals; // tags from the country history
+	std::vector<std::string> privilege_keys; // estate privileges held (the history's set_estate_privilege)
 	struct timed_modifier { std::string name; uint16_t until = 0; };
 	std::vector<timed_modifier> timed_modifiers;
 	bool free_city = false; // a starting reform with free_city = yes
@@ -575,6 +576,7 @@ struct preview_catalog {
 	std::unordered_map<std::string, std::wstring> religion_names;
 	std::unordered_map<std::string, bool> religion_enabled; // false for a dated religion no one has held yet
 	std::unordered_set<std::string> religion_misguided; // religions with misguided_heretic = yes
+	std::unordered_set<std::string> primitive_tech_groups; // common/technology.txt groups with is_primitive = yes
 	// Countries each country borders by land (owned provinces adjacent), rebuilt once a day when asked (has_opinion).
 	mutable std::vector<std::vector<unsigned>> border_countries;
 	mutable int border_countries_day = -1;
@@ -633,6 +635,9 @@ struct preview_catalog {
 		uint16_t goal_province = 0; double attacker_ticking = 0, defender_ticking = 0;
 		bool superiority = false; }; // a superiority war goal (fallback_wargoal: wars declared without a casus belli)
 	std::vector<war> wars;
+	// Countries that have been in a war that ended (war exhaustion, not modelled, may have grown) and countries that took
+	// provinces in a peace (aggressive expansion, not modelled, may count against them).
+	std::unordered_set<unsigned> war_veterans, conquerors;
 	// Truces after a peace: the two countries and the date (sys::date value) until which neither may declare war.
 	struct truce { unsigned first = 0, second = 0; uint16_t until = 0; };
 	std::vector<truce> truces;

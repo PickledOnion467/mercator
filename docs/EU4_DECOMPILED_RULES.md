@@ -774,8 +774,9 @@ only when the whole range is on one side of `value`.
   - a country flag (+0x18f7, not identified) on either side turns it off, so 0 stays in the range.
 - **Absent in the preview's world** (0): rivals (and enemy_of_my_enemy, allied_to_rival), hegemons, defenders of the
   faith, secondary religions, accesses, embargoes, trade power transfers, trade leagues, subsidies, support of
-  independence, excommunication, invasion nations, and aggressive expansion (no province changes hands by conquest yet;
-  once peace deals take provinces, FUN_140426b40's part must be ported).
+  independence, excommunication and invasion nations.
+- **Aggressive expansion** (FUN_140426b40) is not ported: the opinion of a country that has taken provinces in a peace
+  has no floor.
 - **Not ported:** a subject and its overlord (the subject relation's part, from liberty desire and the subject type):
   `has_opinion` stays undecided between them.
 - **Bordering** is a country owning a province next to one the other owns, rebuilt once a day.
@@ -883,6 +884,13 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   country lists the other (inferred: 56 of the 68 pairs are listed on both sides; the trigger code is not traced).
 - **is_month = N:** the month (January is 0) is at least N.
 - **Scope words** (`root`, `from`, `this`, `prev`) are case-insensitive.
+- **Estate privileges:** `has_estate_privilege` and `num_of_estate_privileges = { estate value }` read the privileges
+  the country history grants (a privilege's estate is its key's prefix). Granting and revoking during play are choices
+  the preview does not make.
+- **primitives = yes:** the technology group has `is_primitive = yes` (common/technology.txt).
+- **manpower_percentage:** the pool over the maximum (the pool starts full, an approximation).
+- **war_exhaustion:** every country starts at 0 (the 1444 save lists none). Only fighting raises it, which is not
+  modelled, so the trigger is decided (0) for a country never at war and undecided for one that is or was.
 - **Casus belli from scripts:**
   - `add_casus_belli` / `reverse_add_casus_belli = { target type months }` give the holder a casus belli of the type
     against the target, for `months` (else the type's months in common/cb_types; none: until removed);

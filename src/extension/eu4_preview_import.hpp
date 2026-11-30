@@ -913,8 +913,16 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		}
 		// Selected-nation facts for the country selection screen.
 		const auto technology_path = files.resolve("common/technology.txt");
-		const auto tech_levels = read_preview_tech_start_levels(
-			mercator::eu4::script::parse(read_pdx_asset(technology_path), mercator::eu4::display_path(technology_path)));
+		const auto technology_doc = mercator::eu4::script::parse(read_pdx_asset(technology_path), mercator::eu4::display_path(technology_path));
+		const auto tech_levels = read_preview_tech_start_levels(technology_doc);
+		// Technology groups with is_primitive = yes (the `primitives` trigger).
+		for(auto top = technology_doc.nodes.empty() ? 0 : technology_doc.nodes[0].first_child; top; top = technology_doc.nodes[top].next_sibling) {
+			if(!technology_doc.nodes[top].block || technology_doc.nodes[top].key != "groups") continue;
+			for(auto group = technology_doc.nodes[top].first_child; group; group = technology_doc.nodes[group].next_sibling)
+				for(auto child = technology_doc.nodes[group].first_child; child; child = technology_doc.nodes[child].next_sibling)
+					if(!technology_doc.nodes[child].block && technology_doc.nodes[child].key == "is_primitive" && technology_doc.nodes[child].value == "yes")
+						catalog.primitive_tech_groups.insert(technology_doc.nodes[group].key);
+		}
 		// "Production Efficiency +10%" lines, one per modifier, under EU4's own modifier names.
 		const auto effect_text = [&](preview_modifier_list const& modifiers) {
 			std::wstring text;
@@ -1536,6 +1544,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				entry.historical_friends = record.historical_friends;
 				entry.historical_rivals = record.historical_rivals;
 				start_privileges = record.privileges;
+				entry.privilege_keys = record.privileges;
 				start_ruler_modifiers = record.ruler_modifiers;
 				entry.ruler_female = record.ruler_female;
 				entry.ruler_personalities = record.ruler_personalities;

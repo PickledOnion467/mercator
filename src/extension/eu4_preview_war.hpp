@@ -271,6 +271,8 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 		catalog.countries[loser].prestige = std::clamp(catalog.countries[loser].prestige - prestige, -100.0, 100.0);
 	}
 	for(const auto p : taken) { catalog.owners[p] = winner; catalog.controllers[p] = winner; }
+	if(!taken.empty()) catalog.conquerors.insert(winner);
+	for(const auto side : {&ours, &theirs}) for(const auto id : *side) catalog.war_veterans.insert(id);
 	if(score_taken) *score_taken = spent;
 	// Everything else the two sides hold of each other goes back to its owner.
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p) {
