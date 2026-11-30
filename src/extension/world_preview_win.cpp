@@ -932,6 +932,17 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::embrace_institution:
+			// Embrace an institution from the technology page (argument 1-8, common/institutions order).
+			if(const auto player = frontend.playing_country(); player && target.argument >= 1) {
+				const size_t k = target.argument - 1;
+				if(preview_can_embrace(data.catalog, unsigned(player), k)) {
+					preview_embrace_institution(data.catalog, unsigned(player), k, &event_dice);
+					preview_aggregate_economy(data.catalog);
+				}
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::research_tech:
 			// Research the next level of a tree (argument 1 adm, 2 dip, 3 mil) with monarch power (eu4_preview_technology.hpp).
 			if(const auto player = frontend.playing_country(); player && target.argument >= 1 && target.argument <= 3) {

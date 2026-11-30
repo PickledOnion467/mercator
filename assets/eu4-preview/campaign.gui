@@ -4505,7 +4505,151 @@ guiTypes = {
 					position = { x = 21 y = 114 }
 					quadTextureSprite = "GFX_institutions_large_icon"
 					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Institutions: spread and embracement are not simulated yet."
+					mercator_tooltip = "Institutions: each spreads through provinces from where it appears. Embrace one with the icons to the right once 10% of your development has it."
+				}
+				iconType = {
+					name = "technology_institution_1"
+					position = { x = 62 y = 128 }
+					spriteType = "GFX_tech_institution_feudalism"
+					scale = 0.64
+					mercator_action = "embrace_institution"
+					mercator_argument = "1"
+					mercator_tooltip = "{inst_1_tooltip}"
+				}
+				instantTextBoxType = {
+					name = "technology_institution_1_share"
+					position = { x = 86 y = 131 }
+					size = { x = 24 y = 16 }
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "inst_1_share"
+					mercator_color = "150 140 120"
+				}
+				iconType = {
+					name = "technology_institution_2"
+					position = { x = 110 y = 128 }
+					spriteType = "GFX_tech_institution_renaissance"
+					scale = 0.64
+					mercator_action = "embrace_institution"
+					mercator_argument = "2"
+					mercator_tooltip = "{inst_2_tooltip}"
+				}
+				instantTextBoxType = {
+					name = "technology_institution_2_share"
+					position = { x = 134 y = 131 }
+					size = { x = 24 y = 16 }
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "inst_2_share"
+					mercator_color = "150 140 120"
+				}
+				iconType = {
+					name = "technology_institution_3"
+					position = { x = 158 y = 128 }
+					spriteType = "GFX_tech_institution_new_world_i"
+					scale = 0.64
+					mercator_action = "embrace_institution"
+					mercator_argument = "3"
+					mercator_tooltip = "{inst_3_tooltip}"
+				}
+				instantTextBoxType = {
+					name = "technology_institution_3_share"
+					position = { x = 182 y = 131 }
+					size = { x = 24 y = 16 }
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "inst_3_share"
+					mercator_color = "150 140 120"
+				}
+				iconType = {
+					name = "technology_institution_4"
+					position = { x = 206 y = 128 }
+					spriteType = "GFX_tech_institution_printing_press"
+					scale = 0.64
+					mercator_action = "embrace_institution"
+					mercator_argument = "4"
+					mercator_tooltip = "{inst_4_tooltip}"
+				}
+				instantTextBoxType = {
+					name = "technology_institution_4_share"
+					position = { x = 230 y = 131 }
+					size = { x = 24 y = 16 }
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "inst_4_share"
+					mercator_color = "150 140 120"
+				}
+				iconType = {
+					name = "technology_institution_5"
+					position = { x = 254 y = 128 }
+					spriteType = "GFX_tech_institution_global_trade"
+					scale = 0.64
+					mercator_action = "embrace_institution"
+					mercator_argument = "5"
+					mercator_tooltip = "{inst_5_tooltip}"
+				}
+				instantTextBoxType = {
+					name = "technology_institution_5_share"
+					position = { x = 278 y = 131 }
+					size = { x = 24 y = 16 }
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "inst_5_share"
+					mercator_color = "150 140 120"
+				}
+				iconType = {
+					name = "technology_institution_6"
+					position = { x = 302 y = 128 }
+					spriteType = "GFX_tech_institution_manufactories"
+					scale = 0.64
+					mercator_action = "embrace_institution"
+					mercator_argument = "6"
+					mercator_tooltip = "{inst_6_tooltip}"
+				}
+				instantTextBoxType = {
+					name = "technology_institution_6_share"
+					position = { x = 326 y = 131 }
+					size = { x = 24 y = 16 }
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "inst_6_share"
+					mercator_color = "150 140 120"
+				}
+				iconType = {
+					name = "technology_institution_7"
+					position = { x = 350 y = 128 }
+					spriteType = "GFX_tech_institution_enlightenment"
+					scale = 0.64
+					mercator_action = "embrace_institution"
+					mercator_argument = "7"
+					mercator_tooltip = "{inst_7_tooltip}"
+				}
+				instantTextBoxType = {
+					name = "technology_institution_7_share"
+					position = { x = 374 y = 131 }
+					size = { x = 24 y = 16 }
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "inst_7_share"
+					mercator_color = "150 140 120"
+				}
+				iconType = {
+					name = "technology_institution_8"
+					position = { x = 398 y = 128 }
+					spriteType = "GFX_tech_institution_industrialization"
+					scale = 0.64
+					mercator_action = "embrace_institution"
+					mercator_argument = "8"
+					mercator_tooltip = "{inst_8_tooltip}"
+				}
+				instantTextBoxType = {
+					name = "technology_institution_8_share"
+					position = { x = 422 y = 131 }
+					size = { x = 24 y = 16 }
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "inst_8_share"
+					mercator_color = "150 140 120"
 				}
 				iconType = {
 					name = "technology_innovativeness_icon"

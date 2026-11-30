@@ -6,6 +6,7 @@
 #include "eu4_preview_war.hpp"
 #include "eu4_preview_events.hpp"
 #include "eu4_preview_technology.hpp"
+#include "eu4_preview_institutions.hpp"
 #include "eu4_preview_cores.hpp"
 #include "eu4_preview_development.hpp"
 #include "eu4_preview_ideas.hpp"
@@ -41,7 +42,7 @@ inline void font_audit_note(std::string_view kind, std::string_view where, std::
 	std::ofstream(std::filesystem::path(path), std::ios::app | std::ios::binary) << line << '\n';
 }
 
-enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech, make_core, buy_development, idea_slot, idea_choose, idea_select_close, build_open, build_choose, build_close, advisor_hire, advisor_fire };
+enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech, embrace_institution, make_core, buy_development, idea_slot, idea_choose, idea_select_close, build_open, build_choose, build_close, advisor_hire, advisor_fire };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -1346,6 +1347,28 @@ class preview_world_interface {
 				std::swprintf(buffer, 32, L"%+.1f%%", terms.time * 100);
 				tech_values.emplace_back(prefix + "time", buffer);
 			}
+		}
+		// Technology page, institutions (eu4_preview_institutions.hpp): each icon's status beside it (embraced, or the share of
+		// the development at 100%) and its tooltip (what holds embracing back, or the cost).
+		for(size_t k = 0; k < 8 && k < catalog.institution_keys.size(); ++k) {
+			const std::string key = "inst_" + std::to_string(k + 1) + "_";
+			auto const& id = catalog.institution_keys[k];
+			const std::wstring name = k < catalog.institution_names.size() && !catalog.institution_names[k].empty() ? catalog.institution_names[k] : simple_fs::utf8_to_native(id);
+			const bool embraced = std::ranges::find(nation.institutions, id) != nation.institutions.end();
+			const bool spawned = catalog.institutions_started && k < catalog.institution_spawned.size() && catalog.institution_spawned[k];
+			std::wstring share, tip;
+			if(embraced) { share = L"E"; tip = name + L": embraced."; }
+			else if(!spawned) { tip = name + L": has not appeared yet."; }
+			else {
+				const double held = preview_institution_share(catalog, nation_country, k);
+				share = std::to_wstring(int(held * 100)) + L"%";
+				const int cost = int(std::ceil(preview_embrace_cost(catalog, nation_country, k)));
+				tip = name + L": " + share + L" of your development has it (10% needed to embrace). Embracing costs " + std::to_wstring(cost) +
+					L" ducats" + (preview_can_embrace(catalog, nation_country, k) ? L": click to embrace." : held < 0.1 ? L"." : L"; you have " +
+					std::to_wstring(int(nation.military.treasury)) + L".");
+			}
+			tech_values.emplace_back(key + "share", share);
+			tech_values.emplace_back(key + "tooltip", tip);
 		}
 		// Ideas page: EU4's eight idea-group slots. Each opens at the administrative level that raises
 		// allowed_idea_groups past it; open slots read "Free Slot", the others "Unlocked at" over "<level name> (<level>)".
@@ -3255,7 +3278,7 @@ public:
 			lobby_root = campaign_layout->find(0, "mercator_lobby");
 			if(campaign_root) {
 				constexpr std::array actions{
-										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade}, std::pair{"peace_send", preview_ui_action::peace_send}, std::pair{"peace_close", preview_ui_action::peace_close}, std::pair{"peace_toggle", preview_ui_action::peace_toggle}, std::pair{"peace_clear", preview_ui_action::peace_clear}, std::pair{"peace_suggest", preview_ui_action::peace_suggest}, std::pair{"peace_gold_more", preview_ui_action::peace_gold_more}, std::pair{"peace_gold_less", preview_ui_action::peace_gold_less}, std::pair{"take_loan", preview_ui_action::take_loan}, std::pair{"repay_loan", preview_ui_action::repay_loan}, std::pair{"repay_all_loans", preview_ui_action::repay_all_loans}, std::pair{"event_choose", preview_ui_action::event_choose}, std::pair{"research_tech", preview_ui_action::research_tech}, std::pair{"make_core", preview_ui_action::make_core}, std::pair{"buy_development", preview_ui_action::buy_development}, std::pair{"idea_slot", preview_ui_action::idea_slot}, std::pair{"idea_choose", preview_ui_action::idea_choose}, std::pair{"idea_select_close", preview_ui_action::idea_select_close}, std::pair{"build_open", preview_ui_action::build_open}, std::pair{"build_choose", preview_ui_action::build_choose}, std::pair{"build_close", preview_ui_action::build_close}, std::pair{"advisor_hire", preview_ui_action::advisor_hire}, std::pair{"advisor_fire", preview_ui_action::advisor_fire},
+										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade}, std::pair{"peace_send", preview_ui_action::peace_send}, std::pair{"peace_close", preview_ui_action::peace_close}, std::pair{"peace_toggle", preview_ui_action::peace_toggle}, std::pair{"peace_clear", preview_ui_action::peace_clear}, std::pair{"peace_suggest", preview_ui_action::peace_suggest}, std::pair{"peace_gold_more", preview_ui_action::peace_gold_more}, std::pair{"peace_gold_less", preview_ui_action::peace_gold_less}, std::pair{"take_loan", preview_ui_action::take_loan}, std::pair{"repay_loan", preview_ui_action::repay_loan}, std::pair{"repay_all_loans", preview_ui_action::repay_all_loans}, std::pair{"event_choose", preview_ui_action::event_choose}, std::pair{"research_tech", preview_ui_action::research_tech}, std::pair{"embrace_institution", preview_ui_action::embrace_institution}, std::pair{"make_core", preview_ui_action::make_core}, std::pair{"buy_development", preview_ui_action::buy_development}, std::pair{"idea_slot", preview_ui_action::idea_slot}, std::pair{"idea_choose", preview_ui_action::idea_choose}, std::pair{"idea_select_close", preview_ui_action::idea_select_close}, std::pair{"build_open", preview_ui_action::build_open}, std::pair{"build_choose", preview_ui_action::build_choose}, std::pair{"build_close", preview_ui_action::build_close}, std::pair{"advisor_hire", preview_ui_action::advisor_hire}, std::pair{"advisor_fire", preview_ui_action::advisor_fire},
 					std::pair{"map_modes", preview_ui_action::map_modes},
 					std::pair{"terrain", preview_ui_action::terrain}, std::pair{"fit", preview_ui_action::fit},
 					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back},

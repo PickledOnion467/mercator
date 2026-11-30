@@ -688,8 +688,9 @@ Ported in `src/extension/eu4_preview_institutions.hpp`. A province's presence of
     - It is at least 1.
   - **Effects:** embracing pays the cost, adds the institution and its `bonus` modifiers, and runs its `effect`.
   - The bonus of institutions embraced at the start is applied too (feudalism: free_leader_pool +1).
-  - Who embraces is the player's choice or the AI's. The AI's choice is not ported, and the preview has no embrace
-    button yet.
+  - Who embraces is the player's choice or the AI's; the AI's choice is not ported.
+  - The technology page shows the eight institutions on its banner. Each shows "E" when embraced, or the share of the
+    development that holds it. Its tooltip gives what blocks embracing or the cost, and clicking embraces.
   - The technology cost's `expects_institution` penalty now counts institutions that have spawned.
   - **Study:** in 1484, Siena (a single province, fully renaissance) can embrace for the minimum of 1 ducat and gains
     development_cost -5%.

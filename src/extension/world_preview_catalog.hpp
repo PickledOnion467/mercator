@@ -504,6 +504,7 @@ struct preview_catalog {
 	std::vector<construction> constructions;
 	double manufactory_goods_factor = 2.0; // trade goods per manufactory trade_goods_size (eu4_preview_economy.hpp)
 	std::vector<std::string> institution_keys; // common/institutions in file order
+	std::vector<std::wstring> institution_names; // their localised names, same order
 	// Institution spawning and spread (eu4_preview_institutions.hpp), in institution_keys order: the script blocks in
 	// event_documents (0 when absent), start_chance, the on_start event and the embracement_speed modifiers.
 	struct institution_def {

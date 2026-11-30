@@ -401,6 +401,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		}
 		for(auto const& relation : subject_relations) extra_terms.push_back(relation.type + "_title");
 		extra_terms.push_back("personal_union_title");
+		for(auto const& entry : files.list("common/institutions", ".txt")) { // institution names (technology page)
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling)
+				if(document.nodes[top].block) extra_terms.push_back(document.nodes[top].key);
+		}
 		for(auto const& entry : files.list("missions", ".txt")) {
 			const auto path = files.resolve(entry);
 			read_preview_mission_series(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), mission_series);
@@ -1270,6 +1276,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
 				if(!document.nodes[top].block) continue;
 				catalog.institution_keys.push_back(document.nodes[top].key);
+				catalog.institution_names.push_back(term(document.nodes[top].key));
 				{
 					preview_catalog::institution_def def;
 					def.document = document_index;
