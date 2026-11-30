@@ -398,6 +398,7 @@ struct preview_province_profile {
 	double local_autonomy = 0; // percent, from history (add_local_autonomy)
 	bool parliament = false, coastal = false;
 	bool hre = false; // in the Holy Roman Empire (province history `hre = yes` at the start)
+	std::vector<std::string> discovered_by; // technology groups or tags that know the province at the start (history)
 	bool inland_sea = false; // a sea zone of an inland_sea terrain (map/terrain.txt terrain_override): galley waters
 	bool inland_port = false; // a land province bordering an inland sea zone
 	uint16_t trade_node_index = 0; // index into preview_catalog::trade_outgoing (0: none)

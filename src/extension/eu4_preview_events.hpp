@@ -394,6 +394,16 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "has_seat_in_parliament" && (yes || no)) return profile.parliament == yes;
 		if(node.key == "is_part_of_hre" && (yes || no)) return profile.hre == yes; // the start's membership (no changes yet)
 		if(node.key == "is_looted" && (yes || no)) return no; // looting is not simulated
+		// has_discovered = <country>: the province's history `discovered_by` names the country's technology group or tag, or
+		// the country owns it (exploration during play is not simulated).
+		if(node.key == "has_discovered") {
+			const auto who = preview_scope_country(scope, value);
+			if(!who) return std::nullopt;
+			if(!*who || *who >= catalog.countries.size()) return false;
+			if(owner == *who) return true;
+			auto const& k = catalog.countries[*who];
+			return std::ranges::any_of(profile.discovered_by, [&](std::string const& d) { return d == k.tag || d == k.technology_group_key; });
+		}
 		// has_monsoon = X: the province's current monsoon (FUN_14095d970 sets it): its climate.txt monsoon zone, while its
 		// region's map/region.txt monsoon season covers today. The game gates this on a DLC flag (0x14233ff98), taken to be
 		// Dharma's (monsoons came with it; not traced).
@@ -1529,6 +1539,60 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		ctx.province = outer;
 		return;
 	}
+	// Event targets: the current scope under a name, for event_target:name later in the chain.
+	if(key == "save_event_target_as" || key == "save_global_event_target_as") {
+		catalog.event_targets[value] = {ctx.province ? 0u : ctx.country, ctx.province};
+		return;
+	}
+	if(node.block && key.starts_with("event_target:")) {
+		const auto found = catalog.event_targets.find(key.substr(13));
+		if(found == catalog.event_targets.end()) { ++ctx.unhandled; return; }
+		const auto outer_country = ctx.country, outer_root = ctx.root;
+		const auto outer_province = ctx.province;
+		if(!ctx.root) ctx.root = ctx.country;
+		if(found->second.second) {
+			ctx.province = found->second.second;
+			ctx.country = ctx.province < catalog.owners.size() && catalog.owners[ctx.province] ? catalog.owners[ctx.province] : ctx.country;
+		} else { ctx.country = found->second.first; ctx.province = 0; }
+		preview_run_effects(doc, index, ctx);
+		ctx.country = outer_country;
+		ctx.root = outer_root;
+		ctx.province = outer_province;
+		return;
+	}
+	// random_neighbor_province / every_neighbor_province (province scope): land provinces next to this one, with a limit.
+	if(node.block && ctx.province && (key == "random_neighbor_province" || key == "every_neighbor_province")) {
+		uint32_t limit = 0;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+			if(doc.nodes[part].block && doc.nodes[part].key == "limit") limit = part;
+		const unsigned root = ctx.root ? ctx.root : ctx.country;
+		std::vector<uint16_t> chosen;
+		if(ctx.province < catalog.neighbors.size())
+			for(const auto q : catalog.neighbors[ctx.province]) {
+				if(q >= catalog.province_profiles.size() || catalog.province_profiles[q].kind != preview_province_kind::land) continue;
+				const unsigned owner = q < catalog.owners.size() ? catalog.owners[q] : 0u;
+				if(limit && preview_eval_trigger(doc, limit, {&catalog, owner ? owner : ctx.country, ctx.year, q, root, ctx.from}) != true) continue;
+				chosen.push_back(q);
+			}
+		if(key == "random_neighbor_province" && chosen.size() > 1) {
+			const size_t pick = ctx.random ? std::uniform_int_distribution<size_t>(0, chosen.size() - 1)(*ctx.random) : 0;
+			chosen = {chosen[pick]};
+		}
+		const auto outer_country = ctx.country, outer_root = ctx.root;
+		const auto outer_province = ctx.province;
+		ctx.root = root;
+		for(const auto q : chosen) {
+			ctx.province = q;
+			if(q < catalog.owners.size() && catalog.owners[q]) ctx.country = catalog.owners[q];
+			bool inner = false;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+				if(!(doc.nodes[part].block && doc.nodes[part].key == "limit")) preview_run_effect(doc, part, ctx, inner);
+			ctx.country = outer_country;
+		}
+		ctx.root = outer_root;
+		ctx.province = outer_province;
+		return;
+	}
 	if(ctx.province) {
 		auto& profile = catalog.province_profiles[ctx.province];
 		if(key == "set_province_flag") { profile.flags.try_emplace(value, ctx.today); return; }
@@ -1622,6 +1686,16 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 				religion = catalog.countries[*other].religion_key;
 			}
 			preview_change_province_religion(catalog, ctx.province, religion);
+			return;
+		}
+		// add_claim / remove_claim = <country>: the province's claims (permanent claims are not distinguished).
+		if((key == "add_claim" || key == "remove_claim" || key == "add_permanent_claim") && !node.block) {
+			const auto who = preview_scope_country({&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from}, value);
+			if(!who) { ++ctx.unhandled; return; }
+			if(!*who) return;
+			auto& claims = profile.claim_countries;
+			if(key == "remove_claim") std::erase(claims, *who);
+			else if(std::ranges::find(claims, *who) == claims.end()) claims.push_back(*who);
 			return;
 		}
 		// add_institution_embracement = { which value }: the province's presence of the institution, clamped to 0..100
@@ -1990,27 +2064,6 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			ctx.queued_events->push_back({id, ctx.root ? ctx.root : ctx.country, key == "province_event" ? ctx.province : uint16_t(0), due});
 		else if(target)
 			preview_queue_event(catalog, target, id, ctx.root ? ctx.root : ctx.country, key == "province_event" ? ctx.province : uint16_t(0), due);
-		return;
-	}
-	// Event targets: the current scope under a name, for event_target:name later in the chain.
-	if(key == "save_event_target_as" || key == "save_global_event_target_as") {
-		catalog.event_targets[value] = {ctx.province ? 0u : ctx.country, ctx.province};
-		return;
-	}
-	if(node.block && key.starts_with("event_target:")) {
-		const auto found = catalog.event_targets.find(key.substr(13));
-		if(found == catalog.event_targets.end()) { ++ctx.unhandled; return; }
-		const auto outer_country = ctx.country, outer_root = ctx.root;
-		const auto outer_province = ctx.province;
-		if(!ctx.root) ctx.root = ctx.country;
-		if(found->second.second) {
-			ctx.province = found->second.second;
-			ctx.country = ctx.province < catalog.owners.size() && catalog.owners[ctx.province] ? catalog.owners[ctx.province] : ctx.country;
-		} else { ctx.country = found->second.first; ctx.province = 0; }
-		preview_run_effects(doc, index, ctx);
-		ctx.country = outer_country;
-		ctx.root = outer_root;
-		ctx.province = outer_province;
 		return;
 	}
 	if(node.block && key == "FROM") {

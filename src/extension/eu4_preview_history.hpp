@@ -149,6 +149,7 @@ struct preview_province_record {
 	unsigned center_of_trade = 0;
 	double local_autonomy = 0; // add_local_autonomy up to the start date
 	bool parliament = false, city = false, hre = false;
+	std::vector<std::string> discovered_by; // technology groups or tags (`discovered_by`) up to the start date
 };
 
 inline preview_province_record historical_province_record(mercator::eu4::script::Document const& document, uint32_t date,
@@ -180,6 +181,8 @@ inline preview_province_record historical_province_record(mercator::eu4::script:
 			record.hre = yes;
 		} else if(node.key == "add_local_autonomy") {
 			record.local_autonomy = std::clamp(record.local_autonomy + std::atof(node.value.c_str()), 0.0, 100.0);
+		} else if(node.key == "discovered_by") {
+			if(std::ranges::find(record.discovered_by, node.value) == record.discovered_by.end()) record.discovered_by.push_back(node.value);
 		} else if(node.key == "seat_in_parliament" && (yes || no)) {
 			record.parliament = yes;
 		} else if(yes || no) {

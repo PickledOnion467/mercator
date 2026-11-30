@@ -820,6 +820,12 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
     reads is inferred.
 - **`is_part_of_hre` (province):** the province's membership from its history at the start; HRE changes are not
   simulated.
+- **Discovery at the start:** `has_discovered = <country>` (province) holds when the province history's
+  `discovered_by` names the country's technology group or tag, or the country owns the province. Exploration during
+  play is not simulated.
+- **Province effects:** `random_neighbor_province` / `every_neighbor_province` (with a limit), `add_claim`,
+  `remove_claim` and `add_permanent_claim` (permanent claims are not distinguished). `event_target:` and
+  `save_event_target_as` now work from province scopes too.
 - **Trading bonus** (FUN_14037ee90; `trading_bonus` trigger, not ported):
   - A country has the bonus in a good when its `traded` amount of the good (country +0xc8) is at least
     TRADED_FRACTION_FOR_BONUS (20%) of the world total. A country that already has it keeps it down to 75% of that,

@@ -755,6 +755,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					profile.local_autonomy = record.local_autonomy;
 					profile.parliament = record.parliament;
 					profile.hre = record.hre;
+					profile.discovered_by = record.discovered_by;
 					profile.city = record.city;
 					profile.modifiers = record.modifiers;
 					for(auto const& key : record.modifiers) {
