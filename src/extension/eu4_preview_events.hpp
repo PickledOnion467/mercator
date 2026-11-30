@@ -291,6 +291,19 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "any_rival_country") return false; // rivals are the player's or the AI's choice, none here
 		// any_country / any_known_country stay undecided: testing every country inside every country's monthly event roll
 		// made the rolls about ten times slower (8.3 s a month for all countries).
+		// has_casus_belli = { type target }: decided for the types only scripts grant (is_triggered_only), the ones the
+		// preview tracks; for the others (the engine's own, from cores, claims ...) it stays undecided.
+		if(node.key == "has_casus_belli") {
+			std::string target, type;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+				if(doc.nodes[part].key == "target") { target = doc.nodes[part].value; std::erase(target, '"'); }
+				else if(doc.nodes[part].key == "type") { type = doc.nodes[part].value; std::erase(type, '"'); }
+			}
+			const auto def = catalog.cb_types.find(type);
+			const auto other = preview_scope_country(scope, target);
+			if(def == catalog.cb_types.end() || !def->second.triggered_only || !other) return std::nullopt;
+			return std::ranges::any_of(c.casus_belli, [&](auto const& cb) { return cb.target == *other && cb.type == type && cb.until > int(catalog.today); });
+		}
 		// is_or_was_tag = { tag = X ... }: any of the tags (tag changes are not simulated, so the current tag).
 		if(node.key == "is_or_was_tag") {
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
@@ -1069,10 +1082,12 @@ inline void preview_splendor_month(preview_catalog& catalog) {
 	for(auto& c : catalog.countries)
 		if(c.owned) c.splendor = std::max(0.0, c.splendor + preview_country_modifier(c, "monthly_splendor"));
 }
-// Opinion modifiers whose months have run out are removed (daily).
+// Opinion modifiers whose months have run out are removed (daily), and casus belli likewise.
 inline void preview_expire_opinions(preview_catalog& catalog) {
-	for(auto& c : catalog.countries)
+	for(auto& c : catalog.countries) {
 		std::erase_if(c.opinions, [&](auto const& o) { return o.expires != INT_MAX && o.expires <= int(catalog.today); });
+		std::erase_if(c.casus_belli, [&](auto const& cb) { return cb.until != INT_MAX && cb.until <= int(catalog.today); });
+	}
 }
 // change_religion. A country's religion feeds its tolerance, missionary strength, envoys and trade bonuses through the
 // religion's `country` modifiers: the old religion's part is taken out and the new one's put in. The names and icon
@@ -1980,6 +1995,31 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		}
 		if(religion.empty()) { ++ctx.unhandled; return; }
 		catalog.papacy_active.insert_or_assign(religion, active);
+		return;
+	}
+	// add_casus_belli / reverse_add_casus_belli = { target type months }: the scope (reverse: the target) holds a casus belli
+	// of the type against the other, for `months` (else the type's months; none: until removed). remove_casus_belli takes it
+	// away. Casus belli the engine grants on its own (cores, claims ...) are not modelled.
+	if(node.block && (key == "add_casus_belli" || key == "reverse_add_casus_belli" || key == "remove_casus_belli")) {
+		std::string target, type;
+		int months = -1;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			auto const& p = doc.nodes[part];
+			if(p.key == "target") { target = p.value; std::erase(target, '"'); }
+			else if(p.key == "type") { type = p.value; std::erase(type, '"'); }
+			else if(p.key == "months") months = std::atoi(p.value.c_str());
+		}
+		const auto other = preview_scope_country({&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from}, target);
+		const auto def = catalog.cb_types.find(type);
+		if(!other || def == catalog.cb_types.end()) { ++ctx.unhandled; return; }
+		if(!*other || *other >= catalog.countries.size()) return;
+		const bool reverse = key == "reverse_add_casus_belli";
+		auto& holder = catalog.countries[reverse ? *other : ctx.country];
+		const unsigned against = reverse ? ctx.country : *other;
+		std::erase_if(holder.casus_belli, [&](auto const& cb) { return cb.target == against && cb.type == type; });
+		if(key == "remove_casus_belli") return;
+		const int span = months >= 0 ? months : def->second.months;
+		holder.casus_belli.push_back({against, type, span > 0 ? preview_add_months(catalog, int(catalog.today), span) : INT_MAX});
 		return;
 	}
 	// add_splendor = N.

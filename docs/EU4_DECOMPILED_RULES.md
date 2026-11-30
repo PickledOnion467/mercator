@@ -826,6 +826,13 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
 - **Province effects:** `random_neighbor_province` / `every_neighbor_province` (with a limit), `add_claim`,
   `remove_claim` and `add_permanent_claim` (permanent claims are not distinguished). `event_target:` and
   `save_event_target_as` now work from province scopes too.
+- **Casus belli from scripts:**
+  - `add_casus_belli` / `reverse_add_casus_belli = { target type months }` give the holder a casus belli of the type
+    against the target, for `months` (else the type's months in common/cb_types; none: until removed);
+    `remove_casus_belli` takes it away; they expire daily.
+  - `has_casus_belli` is decided only for types marked is_triggered_only (31), the ones only scripts grant. The
+    engine's own (cores, claims, and others) are not modelled, so for those types it stays undecided.
+  - War declarations do not use them yet (superiority goal).
 - **Trading bonus** (FUN_14037ee90; `trading_bonus` trigger, not ported):
   - A country has the bonus in a good when its `traded` amount of the good (country +0xc8) is at least
     TRADED_FRACTION_FOR_BONUS (20%) of the world total. A country that already has it keeps it down to 75% of that,

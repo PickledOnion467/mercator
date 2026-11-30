@@ -69,6 +69,10 @@ struct preview_country {
 	struct opinion { unsigned target = 0; std::string modifier; double value = 0; int expires = INT_MAX; };
 	std::vector<opinion> opinions;
 	std::string personal_deity; // common/personal_deities key (change_personal_deity), empty when none
+	// Casus belli scripts gave this country (add_casus_belli): against whom, the common/cb_types key, and the day it
+	// expires (INT_MAX: never).
+	struct casus_belli { unsigned target = 0; std::string type; int until = INT_MAX; };
+	std::vector<casus_belli> casus_belli;
 	double splendor = 0; // ages' splendor (country +0x48): monthly_splendor a month with Mandate of Heaven; add_splendor
 	// Dynamic power projection (add_power_projection): type -> current value (eu4_preview_events.hpp).
 	std::vector<std::pair<std::string, double>> power_projection;
@@ -541,6 +545,9 @@ struct preview_catalog {
 	struct opinion_modifier { int opinion = 0, months = -1, min = -200, max = 200, max_vassal = 0; double decay = 0; };
 	std::unordered_map<std::string, opinion_modifier> opinion_modifiers;
 	std::unordered_map<std::string, bool> personal_union_groups;
+	// common/cb_types: each type's default months (0: none) and whether only scripts grant it (is_triggered_only).
+	struct cb_type { int months = 0; bool triggered_only = false; };
+	std::unordered_map<std::string, cb_type> cb_types;
 	// common/powerprojection: power, min, max and yearly_decay of each type (no min/max: unbounded; decay = no: 0).
 	struct power_projection_def { double power = 0, min = -1e9, max = 1e9, decay = 0; };
 	std::unordered_map<std::string, power_projection_def> power_projection_defs;
