@@ -2168,6 +2168,8 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	}
 	if(key == "add_prestige") { c.prestige = std::clamp(c.prestige + number, -100.0, 100.0); return; }
 	if(key == "add_treasury") { c.military.treasury += number; return; }
+	// add_war_exhaustion (FUN_1405f9bf0): added through FUN_140364c20, which keeps it at 0 or more (no upper clamp there).
+	if(key == "add_war_exhaustion") { c.war_exhaustion = std::max(0.0, c.war_exhaustion + number); return; }
 	if(key == "add_stability") { preview_set_stability(catalog, ctx.country, std::clamp(c.stability + number, -3.0, 3.0)); return; }
 	// Country values Mercator keeps: corruption and legitimacy (0-100), army tradition (0-100), inflation (percent,
 	// not below 0), manpower (add_manpower is in thousands of men) and sailors (men).
