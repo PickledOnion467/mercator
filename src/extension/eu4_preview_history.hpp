@@ -40,6 +40,7 @@ void replay_province_history(mercator::eu4::script::Document const& document, ui
 struct preview_country_record {
 	std::vector<std::string> reforms, accepted_cultures;
 	std::vector<std::string> privileges; // set_estate_privilege before the date
+	std::vector<std::string> historical_friends, historical_rivals; // historical_friend / historical_rival tags (country+0x7f8 / +0x820)
 	std::vector<std::string> ruler_modifiers; // add_ruler_modifier names since the last `monarch`
 	bool ruler_female = false; // the last `monarch` has female = yes
 	std::vector<std::string> ruler_personalities; // add_ruler_personality since the last `monarch`
@@ -111,6 +112,8 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 		else if(node.key == "remove_ruler_personality") std::erase(record.ruler_personalities, node.value);
 		else if(node.key == "clear_scripted_personalities") record.ruler_personalities.clear();
 		else if(node.key == "government") record.reforms.clear();
+		else if((node.key == "historical_friend" || node.key == "add_historical_friend") && !node.value.empty()) record.historical_friends.push_back(node.value);
+		else if((node.key == "historical_rival" || node.key == "add_historical_rival") && !node.value.empty()) record.historical_rivals.push_back(node.value);
 		else if(node.key == "add_government_reform" && !node.value.empty() &&
 				std::find(record.reforms.begin(), record.reforms.end(), node.value) == record.reforms.end())
 			record.reforms.push_back(node.value);

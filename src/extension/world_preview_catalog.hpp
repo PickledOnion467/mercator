@@ -139,6 +139,7 @@ struct preview_country {
 	// Script keys for triggers evaluated during play (eu4_preview_events.hpp).
 	std::string religion_key, religion_group_key, culture_key, culture_group_key, government_key, technology_group_key;
 	std::vector<std::string> reform_keys;
+	std::vector<std::string> historical_friends, historical_rivals; // tags from the country history
 	struct timed_modifier { std::string name; uint16_t until = 0; };
 	std::vector<timed_modifier> timed_modifiers;
 	bool free_city = false; // a starting reform with free_city = yes
@@ -553,6 +554,9 @@ struct preview_catalog {
 	std::unordered_map<std::string, power_projection_def> power_projection_defs;
 	// common/personal_deities: each deity's country modifiers (its numeric top-level keys but `sprite`).
 	std::unordered_map<std::string, std::vector<std::pair<std::string, double>>> deity_modifiers;
+	// Each deity's definition in file order: key, its event_documents index and node (potential, ai_will_do).
+	struct deity_def { std::string key; uint32_t document = 0, node = 0; };
+	std::vector<deity_def> deity_defs;
 	// Government reforms for changes during play (add_government_reform; eu4_preview_government.hpp): each reform's
 	// modifiers, top-level attributes (heir, monarchy ...), duration, custom attributes (the DLC-conditional ones that hold
 	// with the installed DLCs included) and its page entry; each government's basic reform and reform levels.

@@ -1148,6 +1148,7 @@ struct preview {
 			if(!data.catalog.startup_fired) {
 				// on_startup fires once for every country at the game's start (save_global_event_target_as = EmperorOfChina ...).
 				data.catalog.startup_fired = true;
+				preview_start_deities(data.catalog, preview_calendar_year(data.catalog), event_dice);
 				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
 					if(data.catalog.countries[id].owned) preview_fire_on_action(data.catalog, "on_startup", id, &event_dice);
 			}
@@ -4396,6 +4397,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				double roll_ms = 0;
 				if(!c.startup_fired) {
 					c.startup_fired = true;
+					preview_start_deities(c, preview_calendar_year(c), dice);
 					for(unsigned id = 1; id < c.countries.size(); ++id) if(c.countries[id].owned) preview_fire_on_action(c, "on_startup", id, &dice);
 				}
 				std::array<double, 3> part_ms{};

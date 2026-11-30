@@ -829,6 +829,18 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
 - **Province scopes by id and area:** `452 = { ... }` runs its effects on the province with that history id;
   `bohemia_area = { ... }` and `<region> = { ... }` run them on every province of the area or region that passes the
   optional `limit`. Each province's owner becomes the country scope.
+- **Daimyo vassals at the start:** a history `vassal = {}` whose subject has the daimyo reform starts as a
+  daimyo_vassal (the 1444 save lists all 29 of Ashikaga's history vassals as daimyo_vassal dependencies; inferred from
+  the save, the engine code is not traced). daimyo_vassal counts as a vassal for `is_vassal`; its overlord gets
+  daimyo_subject (empty), not vassal_subject's land force limit.
+- **Personal deities at the start:** every country on the map without one whose religion has deities gets one, drawn
+  among the deities whose `potential` holds by their `ai_will_do` weight. Inferred from the 1444 save: each of the 71
+  hindu countries on the map has a deity and no history file sets one. The draw itself is not traced.
+- **Historical friends and rivals:** country history `historical_friend` / `historical_rival` (read by FUN_140949740
+  into country+0x7f8 / +0x820). `historical_friend_with` / `historical_rival_with = <country>` hold when either
+  country lists the other (inferred: 56 of the 68 pairs are listed on both sides; the trigger code is not traced).
+- **is_month = N:** the month (January is 0) is at least N.
+- **Scope words** (`root`, `from`, `this`, `prev`) are case-insensitive.
 - **Casus belli from scripts:**
   - `add_casus_belli` / `reverse_add_casus_belli = { target type months }` give the holder a casus belli of the type
     against the target, for `months` (else the type's months in common/cb_types; none: until removed);

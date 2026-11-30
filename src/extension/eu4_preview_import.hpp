@@ -401,6 +401,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		}
 		for(auto const& relation : subject_relations) extra_terms.push_back(relation.type + "_title");
 		extra_terms.push_back("personal_union_title");
+		extra_terms.push_back("daimyo_vassal_title");
 		for(auto const& entry : files.list("common/institutions", ".txt")) { // institution names (technology page)
 			const auto path = files.resolve(entry);
 			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
@@ -1274,9 +1275,13 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		// Personal deities (common/personal_deities): their country modifiers.
 		for(auto const& entry : files.list("common/personal_deities", ".txt")) {
 			const auto path = files.resolve(entry);
-			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& document = *shared;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
 			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
 				if(!document.nodes[top].block) continue;
+				catalog.deity_defs.push_back({document.nodes[top].key, document_index, top});
 				auto& modifiers = catalog.deity_modifiers[document.nodes[top].key];
 				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
 					auto const& f = document.nodes[field];
@@ -1528,6 +1533,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					mercator::eu4::script::parse(read_pdx_asset(history->second), mercator::eu4::display_path(history->second)), uint32_t(sdk.date));
 				start_reforms = record.reforms;
 				entry.reform_keys = record.reforms;
+				entry.historical_friends = record.historical_friends;
+				entry.historical_rivals = record.historical_rivals;
 				start_privileges = record.privileges;
 				start_ruler_modifiers = record.ruler_modifiers;
 				entry.ruler_female = record.ruler_female;
@@ -1977,6 +1984,13 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			auto& modifiers = catalog.religion_country_modifiers[faith];
 			for(auto const& [key, value] : info.country) modifiers.emplace_back(key, value);
 		}
+		// A history `vassal` whose subject has the daimyo reform starts as a daimyo_vassal (the 1444 save lists all 29 of
+		// Ashikaga's history vassals as daimyo_vassal dependencies; inferred from that save, the engine code is not traced).
+		for(auto& relation : subject_relations)
+			if(relation.type == "vassal")
+				if(const auto subject = by_tag.find(relation.subject); subject != by_tag.end()
+						&& std::ranges::find(catalog.countries[subject->second].reform_keys, std::string("daimyo")) != catalog.countries[subject->second].reform_keys.end())
+					relation.type = "daimyo_vassal";
 		// Subject types for subjects made during play: the title, sprite and the static modifiers the subject gets.
 		{
 			std::vector<std::string> types{"personal_union"};

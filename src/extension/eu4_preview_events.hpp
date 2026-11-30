@@ -70,6 +70,11 @@ struct preview_trigger_scope {
 // tag does not exist). PREV and event targets are not resolved (nullopt).
 inline std::optional<unsigned> preview_scope_country(preview_trigger_scope const& scope, std::string_view word) {
 	auto const& catalog = *scope.catalog;
+	// Scope words are case-insensitive in scripts (`root`, `Root`).
+	if(word == "root" || word == "Root") word = "ROOT";
+	else if(word == "from" || word == "From") word = "FROM";
+	else if(word == "this" || word == "This") word = "THIS";
+	else if(word == "prev" || word == "Prev") word = "PREV";
 	if(word == "ROOT") return scope.root ? scope.root : scope.country;
 	if(word == "FROM") return scope.from ? std::optional<unsigned>(scope.from) : std::nullopt;
 	if(word == "THIS") return scope.province ? (scope.province < catalog.owners.size() ? catalog.owners[scope.province] : 0u) : scope.country;
@@ -504,7 +509,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		return *who && *who < catalog.countries.size() && catalog.countries[*who].overlord == scope.country;
 	}
 	if(node.key == "is_lesser_in_union" && (yes || no)) return (c.subject_type == "personal_union") == yes;
-	if(node.key == "is_vassal" && (yes || no)) return (c.subject_type == "vassal") == yes;
+	if(node.key == "is_vassal" && (yes || no)) return (c.subject_type == "vassal" || c.subject_type == "daimyo_vassal") == yes;
 	if(node.key == "ai" && (yes || no)) return (scope.country != catalog.player) == yes;
 	if(node.key == "current_age") return !catalog.current_age_key.empty() ? std::optional<bool>(catalog.current_age_key == value) : std::nullopt;
 	if(node.key == "has_regency" && (yes || no)) return c.regency == yes;
@@ -568,6 +573,28 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	}
 	if(node.key == "has_dlc") return std::ranges::find(catalog.active_dlcs, value) != catalog.active_dlcs.end();
 	if(node.key == "is_year") return scope.year >= int(number());
+	// is_month = N: the month (January 0) is at least N, on the 365-day calendar.
+	if(node.key == "is_month") {
+		const int days = catalog.start_days + int(catalog.today);
+		const int day_of_year = ((days % 365) + 365) % 365;
+		static constexpr int month_starts[12] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
+		int month = 0;
+		while(month < 11 && day_of_year >= month_starts[month + 1]) ++month;
+		return month >= int(number());
+	}
+	// historical_friend_with / historical_rival_with = <country>: either country's history lists the other (inferred: the
+	// history lists are read into country+0x7f8 / +0x820 by FUN_140949740; the trigger code is not traced, and 56 of the
+	// 68 listed pairs are listed on both sides).
+	if(node.key == "historical_friend_with" || node.key == "historical_rival_with") {
+		const auto other = preview_scope_country(scope, value);
+		if(!other) return std::nullopt;
+		if(!*other || *other >= catalog.countries.size()) return false;
+		const bool friends = node.key == "historical_friend_with";
+		auto const& o = catalog.countries[*other];
+		auto const& mine = friends ? c.historical_friends : c.historical_rivals;
+		auto const& theirs = friends ? o.historical_friends : o.historical_rivals;
+		return std::ranges::find(mine, o.tag) != mine.end() || std::ranges::find(theirs, c.tag) != theirs.end();
+	}
 	if(value == "ROOT" || value == "FROM" || value == "PREV" || value == "THIS") return std::nullopt; // scope comparisons
 	if(node.key == "religion") return c.religion_key == value;
 	if(node.key == "religion_group") return c.religion_group_key == value;
@@ -2240,6 +2267,46 @@ inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned coun
 	for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling)
 		if(doc.nodes[field].block && doc.nodes[field].key == "after") preview_run_effects(doc, field, ctx);
 	return ctx.unhandled;
+}
+// Personal deities at the start: every country without one whose religion has deities gets one. Inferred from the 1444
+// save (each of the 71 hindu countries on the map has a deity, no history sets one; the engine code is not traced):
+// the deities whose `potential` holds are drawn by their `ai_will_do` weight (factor x each holding modifier's factor).
+inline void preview_start_deities(preview_catalog& catalog, int year, std::mt19937& dice) {
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& c = catalog.countries[id];
+		if(!c.owned || !c.personal_deity.empty()) continue;
+		std::vector<std::pair<std::string const*, double>> weights;
+		double total = 0;
+		for(auto const& def : catalog.deity_defs) {
+			auto const& doc = *catalog.event_documents[def.document];
+			const preview_trigger_scope scope{&catalog, id, year, 0, 0, 0};
+			bool potential = false;
+			double weight = 1;
+			for(auto part = doc.nodes[def.node].first_child; part; part = doc.nodes[part].next_sibling) {
+				auto const& p = doc.nodes[part];
+				if(p.block && p.key == "potential") potential = preview_eval_trigger(doc, part, scope) == true;
+				if(p.block && p.key == "ai_will_do")
+					for(auto f = p.first_child; f; f = doc.nodes[f].next_sibling) {
+						auto const& fn = doc.nodes[f];
+						if(!fn.block && fn.key == "factor") weight *= std::atof(fn.value.c_str());
+						else if(fn.block && fn.key == "modifier") {
+							double factor = 1;
+							for(auto m = fn.first_child; m; m = doc.nodes[m].next_sibling)
+								if(doc.nodes[m].key == "factor") factor = std::atof(doc.nodes[m].value.c_str());
+							if(preview_eval_trigger(doc, f, scope) == true) weight *= factor;
+						}
+					}
+			}
+			if(potential && weight > 0) { weights.emplace_back(&def.key, weight); total += weight; }
+		}
+		if(weights.empty()) continue;
+		double roll = std::uniform_real_distribution<double>(0, total)(dice);
+		std::string const* chosen = weights.back().first;
+		for(auto const& [key, w] : weights) { if(roll < w) { chosen = key; break; } roll -= w; }
+		if(const auto found = catalog.deity_modifiers.find(*chosen); found != catalog.deity_modifiers.end())
+			for(auto const& [name, v] : found->second) c.start_modifiers[name] += v;
+		c.personal_deity = *chosen;
+	}
 }
 // The AI's option (eu4.exe FUN_1406f0180, called by TriggerEvent FUN_1406f4f40 for a country no human plays):
 // - an option counts when its `trigger` holds (an undecided one does not);
