@@ -386,6 +386,7 @@ struct preview_catalog {
 	std::vector<uint16_t> trade_node_location; // per node: its location province, original id (common/tradenodes)
 	// static_modifiers positive_stability and negative_stability: applied once per point of stability above or below 0.
 	std::vector<std::pair<std::string, double>> positive_stability, negative_stability;
+	std::vector<std::pair<std::string, double>> inflation_terms; // static_modifiers inflation: applied once per point of inflation
 	double ai_nation_diplomats = 0; // static_modifiers ai_nation: the AI's extra diplomat (removed from the player's country)
 	std::vector<double> country_trade_income; // per country, ducats a month (eu4_preview_trade.hpp), refreshed monthly
 	std::vector<double> trade_node_value;      // per node: local + incoming, ducats a month

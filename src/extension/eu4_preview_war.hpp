@@ -152,7 +152,9 @@ inline void preview_take_loan(preview_catalog& catalog, unsigned country) {
 	const double amount = preview_loan_size(catalog, country);
 	c.military.loans.push_back({amount, preview_interest_rate(c), 60});
 	c.military.treasury += amount;
+	// Inflation: the static `inflation` modifier once per point (1% on unit and building costs, fort and state upkeep ...).
 	c.military.inflation += .1;
+	for(auto const& [key, value] : catalog.inflation_terms) c.start_modifiers[key] += .1 * value;
 }
 inline double preview_monthly_interest(preview_country const& country) {
 	double interest = 0;

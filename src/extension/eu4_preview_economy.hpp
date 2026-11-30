@@ -137,6 +137,7 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 	catalog.ai_nation_diplomats = static_value("ai_nation", "diplomats");
 	for(auto const& [name, terms] : {std::pair{"positive_stability", &catalog.positive_stability}, std::pair{"negative_stability", &catalog.negative_stability}})
 		if(const auto found = rules.static_modifiers.find(name); found != rules.static_modifiers.end()) *terms = found->second.modifiers;
+	if(const auto found = rules.static_modifiers.find("inflation"); found != rules.static_modifiers.end()) catalog.inflation_terms = found->second.modifiers;
 	for(size_t id = 1; id < catalog.countries.size(); ++id) catalog.countries[id].diplomats += catalog.ai_nation_diplomats;
 	const double development_land_limit = static_value("development", "land_forcelimit");
 	const double development_naval_limit = static_value("development", "naval_forcelimit");

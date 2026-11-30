@@ -356,6 +356,7 @@ Opening it closes the management view and the army selection, as EU4's peace vie
 - **Expiry:** after `BANK_LOAN_DURATION` 60 months a loan is repaid if the treasury covers it, otherwise extended. EU4 asks the player; the AI extends.
 - **Negative treasury:** loans are taken until it is not.
 - **Economy page:** shows the monthly interest and the loan amount; Take Loan, Repay Loan and Repay All Loans work.
+- **Inflation:** each loan's +0.1 inflation applies the static `inflation` modifier as many times. It adds 1% a point to unit and building costs, fort and state upkeep, advisors, mercenaries and colonies. Mercator's unit costs and fort and state upkeep read those keys.
 - **Declare study:** after paying a loan of gold, Castile is at −93.31. The month takes one loan (its size now smaller, as Castile lost provinces), leaving 5.63, with 0.33 a month of interest and 0.1 inflation.
 - **Peace map mode:** while the window is open, the map shows the player's side dark green, the ticked provinces light green, the enemy side red and everyone else grey.
 - **Not modelled:** the Offer tab, choosing provinces, the other options, gold, overextension and aggressive expansion. They are drawn with "-" or a tooltip.
