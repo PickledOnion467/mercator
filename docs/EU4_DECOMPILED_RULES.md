@@ -891,6 +891,11 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   the country history grants (a privilege's estate is its key's prefix). Granting and revoking during play are choices
   the preview does not make.
 - **primitives = yes:** the technology group has `is_primitive = yes` (common/technology.txt).
+- **New subjects from scripts:** `create_vassal`, `create_march`, `vassalize = <country>` and
+  `create_subject = { subject_type subject }` make the country the scope's subject of that type (when it is on the map
+  and nobody's subject), with the type's static modifiers.
+- **Privileges from scripts:** `set_estate_privilege` / `remove_estate_privilege` change the privilege list; their
+  influence and modifiers are only counted at the start.
 - **More country triggers:** `num_of_subjects`, `num_of_allies`, `accepted_culture` (the history's), `uses_X = yes`
   (the religion's `uses_X` flag), an advisor type as a trigger (`artist = 3`: an employed one with that skill),
   `hre_size` (countries whose capital is in the Empire), `was_player` (the played country), `<religion> = N` and

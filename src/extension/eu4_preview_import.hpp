@@ -402,6 +402,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		for(auto const& relation : subject_relations) extra_terms.push_back(relation.type + "_title");
 		extra_terms.push_back("personal_union_title");
 		extra_terms.push_back("daimyo_vassal_title");
+		extra_terms.push_back("vassal_title");
+		extra_terms.push_back("march_title");
 		for(auto const& entry : files.list("common/institutions", ".txt")) { // institution names (technology page)
 			const auto path = files.resolve(entry);
 			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
@@ -2004,7 +2006,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					relation.type = "daimyo_vassal";
 		// Subject types for subjects made during play: the title, sprite and the static modifiers the subject gets.
 		{
-			std::vector<std::string> types{"personal_union"};
+			std::vector<std::string> types{"personal_union", "vassal", "march"};
 			for(auto const& relation : subject_relations) types.push_back(relation.type);
 			for(auto const& type : types) {
 				auto& info = catalog.subject_types[type];

@@ -2394,6 +2394,31 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		preview_declare_war(catalog, ctx.country, *target);
 		return;
 	}
+	// set_estate_privilege / remove_estate_privilege = <privilege>: the privilege list (has_estate_privilege,
+	// num_of_estate_privileges). The privileges' influence and modifiers are only counted at the start.
+	if((key == "set_estate_privilege" || key == "remove_estate_privilege") && !node.block) {
+		std::string privilege = value;
+		std::erase(privilege, '"');
+		if(key == "remove_estate_privilege") std::erase(c.privilege_keys, privilege);
+		else if(std::ranges::find(c.privilege_keys, privilege) == c.privilege_keys.end()) c.privilege_keys.push_back(privilege);
+		return;
+	}
+	// create_vassal / create_march / vassalize = <country>, create_subject = { subject_type subject }: the country becomes
+	// the scope's subject of that type (preview_make_subject), when it is on the map and nobody's subject.
+	if(((key == "create_vassal" || key == "create_march" || key == "vassalize") && !node.block) || (key == "create_subject" && node.block)) {
+		std::string target = value, type = key == "create_march" ? "march" : "vassal";
+		if(node.block)
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+				if(doc.nodes[part].key == "subject") target = doc.nodes[part].value;
+				else if(doc.nodes[part].key == "subject_type") type = doc.nodes[part].value;
+			}
+		std::erase(target, '"');
+		const auto who = preview_scope_country({&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from}, target);
+		if(!who || !catalog.subject_types.contains(type)) { ++ctx.unhandled; return; }
+		if(!*who || *who == ctx.country || *who >= catalog.countries.size() || !catalog.countries[*who].owned || catalog.countries[*who].overlord) return;
+		preview_make_subject(catalog, ctx.country, *who, type);
+		return;
+	}
 	// free_vassal = <country>: the country's subject becomes independent: the relation, the overlord's list entry and the
 	// subject type's static modifiers go.
 	if(key == "free_vassal" && !node.block) {
