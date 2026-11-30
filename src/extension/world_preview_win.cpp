@@ -1104,6 +1104,8 @@ struct preview {
 			preview_expire_country_modifiers(data.catalog, state.current_date.value); // timed country modifiers run out
 			data.catalog.today = uint16_t(state.current_date.value);
 			preview_expire_province_modifiers(data.catalog, uint16_t(state.current_date.value)); // timed province modifiers run out
+			for(auto& country : data.catalog.countries) // timed estate influence modifiers run out
+				std::erase_if(country.estate_influence_modifiers, [&](auto const& m) { return m.until && m.until <= state.current_date.value; });
 			data.catalog.player = unsigned(frontend.playing_country());
 			if(state.current_date.to_ymd(state.start_date).day == 1) {
 				// Economies from the provinces owned and controlled now (occupied provinces pay their owner no tax).

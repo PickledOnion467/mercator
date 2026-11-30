@@ -122,6 +122,11 @@ struct preview_country {
 	struct merchant { uint16_t node = 0; bool steer = false; uint16_t direction = 0; uint16_t days_left = 0; }; // days_left: still travelling
 	std::vector<merchant> merchants_placed;
 	std::vector<double> estate_influence, estate_land;
+	// Per estate (same order): loyalty (ESTATE_DEFAULT_LOYALTY 30 at the start; no drift toward an equilibrium yet) and
+	// timed influence modifiers from events (estate index, desc key, influence, until day; 0 = permanent).
+	std::vector<double> estate_loyalty;
+	struct estate_influence_modifier { size_t estate = 0; std::string desc; double influence = 0; uint16_t until = 0; };
+	std::vector<estate_influence_modifier> estate_influence_modifiers;
 	bool estate_influence_known = false;
 	double crown_land = 100;
 	bool estates_known = false;

@@ -1094,6 +1094,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			}
 			catalog.event_documents.push_back(std::move(document));
 		}
+		for(auto const& entry : files.list("common/estates", ".txt")) { // estate names for tooltips
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling)
+				if(document.nodes[top].block) catalog.event_texts.try_emplace(document.nodes[top].key);
+		}
 		fill_preview_localisation(files, catalog.event_texts);
 		for(auto const& [name, effects] : province_rules.static_modifiers) catalog.named_modifiers.try_emplace(name, effects.modifiers);
 		for(size_t tree = 0; tree < technologies.size(); ++tree)
@@ -1533,6 +1539,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				entry.crown_land = crown;
 				entry.estate_influence.clear();
 				for(size_t e = 0; e < influence.size(); ++e) entry.estate_influence.push_back(std::min(100.0, influence[e] + .5 * land[e]));
+				entry.estate_loyalty.assign(entry.estate_keys.size(), 30.0); // ESTATE_DEFAULT_LOYALTY
 				entry.estate_influence_known = influence_known;
 				start.estates_present = start.estates_absent = nullptr;
 			}

@@ -411,6 +411,26 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(!(scope.country < subjects.size() && subjects[scope.country])) return node.key == "is_march" ? std::optional<bool>(no) : std::optional<bool>(false);
 		return std::nullopt;
 	}
+	// Estates: loyalty and influence at N or more, and timed influence modifiers.
+	if((node.key == "estate_loyalty" || node.key == "estate_influence" || node.key == "has_estate_influence_modifier") && node.block) {
+		std::string estate, desc;
+		double amount = 0;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			auto const& p = doc.nodes[part];
+			if(p.key == "estate") estate = p.value;
+			else if(p.key == "loyalty" || p.key == "influence") amount = std::atof(p.value.c_str());
+			else if(p.key == "modifier" || p.key == "desc") desc = p.value;
+		}
+		const auto at = std::ranges::find(c.estate_keys, estate);
+		if(at == c.estate_keys.end()) return false;
+		const size_t e = size_t(at - c.estate_keys.begin());
+		if(node.key == "has_estate_influence_modifier")
+			return std::ranges::any_of(c.estate_influence_modifiers, [&](auto const& m) { return m.estate == e && m.desc == desc; });
+		if(node.key == "estate_loyalty") return e < c.estate_loyalty.size() && c.estate_loyalty[e] >= amount;
+		double influence = e < c.estate_influence.size() ? c.estate_influence[e] : 0.0;
+		for(auto const& m : c.estate_influence_modifiers) if(m.estate == e) influence += m.influence;
+		return influence >= amount;
+	}
 	if(node.key == "has_estate") return std::ranges::find(c.estate_keys, value) != c.estate_keys.end();
 	if(node.key == "is_subject" && (yes || no)) {
 		auto const& subjects = catalog.economy_constants.is_subject;
@@ -745,6 +765,26 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	// Country values Mercator keeps: corruption and legitimacy (0-100), army tradition (0-100), inflation (percent,
 	// not below 0), manpower (add_manpower is in thousands of men) and sailors (men).
 	if(key == "add_corruption") { c.corruption = std::clamp(c.corruption + number, 0.0, 100.0); return; }
+	// Estates: loyalty (0-100) and timed influence modifiers.
+	if((key == "add_estate_loyalty" || key == "add_estate_influence_modifier") && node.block) {
+		std::string estate, desc;
+		double amount = 0;
+		int days = -1;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			auto const& p = doc.nodes[part];
+			if(p.key == "estate") estate = p.value;
+			else if(p.key == "loyalty" || p.key == "influence") amount = std::atof(p.value.c_str());
+			else if(p.key == "desc") desc = p.value;
+			else if(p.key == "duration") days = std::atoi(p.value.c_str());
+		}
+		const auto at = std::ranges::find(c.estate_keys, estate);
+		if(at == c.estate_keys.end()) return; // the country has no such estate: nothing happens
+		const size_t e = size_t(at - c.estate_keys.begin());
+		if(key == "add_estate_loyalty") {
+			if(e < c.estate_loyalty.size()) c.estate_loyalty[e] = std::clamp(c.estate_loyalty[e] + amount, 0.0, 100.0);
+		} else c.estate_influence_modifiers.push_back({e, desc, amount, days < 0 ? uint16_t(0) : uint16_t(std::min(65535, int(ctx.today) + days))});
+		return;
+	}
 	if(key == "add_mercantilism") { c.mercantilism = std::clamp(c.mercantilism + number, 0.0, 100.0); return; }
 	if(key == "add_republican_tradition") { c.republican_tradition = std::clamp(c.republican_tradition + number, 0.0, 100.0); return; }
 	if(key == "add_piety") { c.piety = std::clamp(c.piety + number, -1.0, 1.0); return; }
@@ -1055,7 +1095,9 @@ inline void preview_describe_effect(preview_catalog const& catalog, mercator::eu
 	}
 	previous_branch_taken = false;
 	if(key == "hidden_effect" || key == "name" || key == "ai_chance" || key == "highlight" || key == "trigger" || key == "tooltip" ||
-		key == "country_event" || key == "set_country_flag" || key == "clr_country_flag" || key == "set_ruler_flag" || key == "clr_ruler_flag" || key == "goto") return;
+		key == "country_event" || key == "set_country_flag" || key == "clr_country_flag" || key == "set_ruler_flag" || key == "clr_ruler_flag" || key == "goto" ||
+		key == "province_event" || key == "set_global_flag" || key == "clr_global_flag" || key == "set_province_flag" || key == "clr_province_flag" ||
+		key == "save_event_target_as" || key == "save_global_event_target_as") return;
 	if(key == "custom_tooltip") {
 		if(const auto found = catalog.event_texts.find(value); found != catalog.event_texts.end() && !found->second.empty())
 			line(preview_event_text(catalog, value, country));
@@ -1081,6 +1123,51 @@ inline void preview_describe_effect(preview_catalog const& catalog, mercator::eu
 		return;
 	}
 	if(key == "add_base_tax") { line(L"Base tax " + preview_signed_number(number)); return; }
+	if(key == "add_mercantilism") { line(L"Mercantilism " + preview_signed_number(number)); return; }
+	if(key == "add_republican_tradition") { line(L"Republican tradition " + preview_signed_number(number)); return; }
+	if(key == "add_piety") { line(L"Piety " + preview_signed_number(number * 100.0) + L"%"); return; }
+	if(key == "add_devotion") { line(L"Devotion " + preview_signed_number(number)); return; }
+	if(key == "add_papal_influence") { line(L"Papal influence " + preview_signed_number(number)); return; }
+	if(key == "add_horde_unity") { line(L"Horde unity " + preview_signed_number(number)); return; }
+	if(key == "add_army_professionalism") { line(L"Army professionalism " + preview_signed_number(number * 100.0) + L"%"); return; }
+	if(key == "add_meritocracy") { line(L"Meritocracy " + preview_signed_number(number)); return; }
+	if(key == "add_church_power") { line(L"Church power " + preview_signed_number(number)); return; }
+	if(key == "add_local_autonomy") { line(L"Local autonomy " + preview_signed_number(number) + L"%"); return; }
+	if(key == "add_yearly_manpower") { line(L"Manpower: " + preview_signed_number(number) + L" years of recovery"); return; }
+	if(key == "add_core" || key == "add_claim" || key == "remove_core" || key == "remove_claim") {
+		line(std::wstring(key.starts_with("add") ? L"Gain " : L"Lose ") + (key.ends_with("core") ? L"core" : L"claim") + L" (" + simple_fs::utf8_to_native(value) + L")");
+		return;
+	}
+	if((key == "add_estate_loyalty" || key == "add_estate_influence_modifier") && node.block) {
+		std::string estate;
+		double amount = 0;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			if(doc.nodes[part].key == "estate") estate = doc.nodes[part].value;
+			else if(doc.nodes[part].key == "loyalty" || doc.nodes[part].key == "influence") amount = std::atof(doc.nodes[part].value.c_str());
+		}
+		const auto label = catalog.event_texts.find(estate);
+		const std::wstring name = label != catalog.event_texts.end() && !label->second.empty() ? label->second : simple_fs::utf8_to_native(estate);
+		line(name + (key == "add_estate_loyalty" ? L" loyalty " : L" influence ") + preview_signed_number(amount));
+		return;
+	}
+	if((key == "add_province_modifier" || key == "add_ruler_modifier") && node.block) {
+		std::string name;
+		int days = -1;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			if(doc.nodes[part].key == "name") { name = doc.nodes[part].value; std::erase(name, '"'); }
+			else if(doc.nodes[part].key == "duration") days = std::atoi(doc.nodes[part].value.c_str());
+		}
+		const auto found = catalog.modifier_texts.find(name);
+		const std::wstring label = found != catalog.modifier_texts.end() ? found->second.first : simple_fs::utf8_to_native(name);
+		std::wstring how_long = days < 0 ? std::wstring(L"until removed") : days % 365 == 0 ? L"for " + std::to_wstring(days / 365) + L" years" : L"for " + std::to_wstring(days) + L" days";
+		line(std::wstring(key == "add_province_modifier" ? L"Province gains '" : L"Ruler gains '") + label + L"' " + how_long);
+		if(found != catalog.modifier_texts.end() && !found->second.second.empty()) {
+			std::wstring effects = found->second.second;
+			for(size_t at; (at = effects.find(L"\r\n")) != effects.npos;) effects.replace(at, 2, L"\n   ");
+			out += L"\n   " + effects;
+		}
+		return;
+	}
 	if(key == "add_base_production") { line(L"Base production " + preview_signed_number(number)); return; }
 	if(key == "add_base_manpower") { line(L"Base manpower " + preview_signed_number(number)); return; }
 	if(key == "add_prestige") { line(L"Prestige " + preview_signed_number(number)); return; }
