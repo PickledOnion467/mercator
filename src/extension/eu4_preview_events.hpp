@@ -237,6 +237,23 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			}
 			return false;
 		}
+		// has_opinion_modifier = { who modifier }: the scope holds the modifier towards `who`; reverse_: `who` towards the scope.
+		if(node.block && (node.key == "has_opinion_modifier" || node.key == "reverse_has_opinion_modifier")) {
+			std::string who, modifier;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+				if(doc.nodes[part].key == "who") who = doc.nodes[part].value;
+				else if(doc.nodes[part].key == "modifier") modifier = doc.nodes[part].value;
+			}
+			std::erase(who, '"');
+			std::erase(modifier, '"');
+			const auto other = preview_scope_country(scope, who);
+			if(!other) return std::nullopt;
+			if(!*other || *other >= catalog.countries.size()) return false;
+			const bool reverse = node.key.starts_with("reverse_");
+			auto const& holder = reverse ? catalog.countries[*other] : c;
+			const unsigned target = reverse ? scope.country : *other;
+			return std::ranges::any_of(holder.opinions, [&](auto const& o) { return o.target == target && o.modifier == modifier; });
+		}
 		// custom_trigger_tooltip = { tooltip = X <conditions> }: the conditions.
 		if(node.key == "custom_trigger_tooltip") return preview_eval_trigger(doc, index, scope);
 		if(node.key == "capital_scope" && !scope.province && c.capital) {
@@ -755,6 +772,72 @@ inline void preview_new_monarch(preview_catalog& catalog, unsigned country, std:
 	c.ruler_inauguration = int(catalog.today);
 	if(c.gov_monarchy && !c.gov_elective && !was_regent && c.ruler_dynasty != old_dynasty) c.legitimacy = 20;
 	preview_fire_succession(catalog, country, &dice);
+}
+// The day `months` calendar months after `day` (days from the start; EU4's 365-day calendar, the day of the month kept
+// and cut to the month's length).
+inline int preview_add_months(preview_catalog const& catalog, int day, int months) {
+	static constexpr std::array<int, 12> lengths{31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+	static constexpr std::array<int, 12> before{0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
+	const int absolute = catalog.start_days + day;
+	int year = absolute / 365, of_year = absolute % 365, month = 0;
+	while(month < 11 && of_year >= before[size_t(month + 1)]) ++month;
+	const int day_of_month = of_year - before[size_t(month)];
+	const int total = month + months;
+	year += total / 12;
+	month = total % 12;
+	return year * 365 + before[size_t(month)] + std::min(day_of_month, lengths[size_t(month)] - 1) - catalog.start_days;
+}
+// Opinion modifiers (eu4.exe FUN_14028c4f0, the add; FUN_14094db70, the yearly decay).
+// - Adding one the holder already has towards the target adds `opinion` to its value (they stack) and keeps the later
+//   expiry; a new one starts at `opinion`. Either way the value is clamped to [min, max]; on a stacked add, max_vassal
+//   replaces max (when set) for a holder whose overlord (+0x18f0) is the target.
+// - `months` gives the expiry; without it the modifier lasts until it has decayed to 0.
+inline void preview_add_opinion(preview_catalog& catalog, unsigned holder, unsigned target, std::string const& name) {
+	const auto found = catalog.opinion_modifiers.find(name);
+	if(found == catalog.opinion_modifiers.end() || !holder || !target || holder >= catalog.countries.size()) return;
+	auto const& d = found->second;
+	auto& c = catalog.countries[holder];
+	const int expires = d.months > 0 ? preview_add_months(catalog, int(catalog.today), d.months) : INT_MAX;
+	for(auto& o : c.opinions) {
+		if(o.target != target || o.modifier != name) continue;
+		const int max = c.overlord == target && d.max_vassal != 0 ? d.max_vassal : d.max;
+		o.value = std::clamp(o.value + d.opinion, double(d.min), double(std::max(d.min, max)));
+		if(expires != INT_MAX && (o.expires == INT_MAX || o.expires < expires)) o.expires = expires;
+		return;
+	}
+	c.opinions.push_back({target, name, std::clamp(double(d.opinion), double(d.min), double(std::max(d.min, d.max))), expires});
+}
+inline void preview_remove_opinion(preview_catalog& catalog, unsigned holder, unsigned target, std::string const& name) {
+	if(!holder || holder >= catalog.countries.size()) return;
+	std::erase_if(catalog.countries[holder].opinions, [&](auto const& o) { return o.target == target && o.modifier == name; });
+}
+// The year tick (January 1, FUN_14075e260 -> FUN_1402f7e90 for every country): each opinion modifier without
+// delayed_decay moves towards 0 by yearly_decay, x (1 + improve_relation_modifier of the holder) for a negative value,
+// then is clamped to [min, max] (max_vassal when set and the holder's overlord is the target). A modifier at 0 that
+// decays is gone. (delayed_decay is set by improving relations, which the preview does not simulate.)
+inline void preview_opinion_year_tick(preview_catalog& catalog) {
+	for(auto& c : catalog.countries) {
+		for(auto& o : c.opinions) {
+			const auto found = catalog.opinion_modifiers.find(o.modifier);
+			if(found == catalog.opinion_modifiers.end()) continue;
+			auto const& d = found->second;
+			double decay = d.decay;
+			if(o.value < 0) decay *= std::max(0.0, 1.0 + preview_country_modifier(c, "improve_relation_modifier"));
+			if(o.value > 0) o.value = std::max(0.0, o.value - decay);
+			else if(o.value < 0) o.value = std::min(0.0, o.value + decay);
+			const int max = c.overlord == o.target && d.max_vassal != 0 ? d.max_vassal : d.max;
+			o.value = std::clamp(o.value, double(d.min), double(std::max(d.min, max)));
+		}
+		std::erase_if(c.opinions, [&](auto const& o) {
+			const auto found = catalog.opinion_modifiers.find(o.modifier);
+			return found != catalog.opinion_modifiers.end() && found->second.decay > 0 && o.value == 0 && o.expires == INT_MAX;
+		});
+	}
+}
+// Opinion modifiers whose months have run out are removed (daily).
+inline void preview_expire_opinions(preview_catalog& catalog) {
+	for(auto& c : catalog.countries)
+		std::erase_if(c.opinions, [&](auto const& o) { return o.expires != INT_MAX && o.expires <= int(catalog.today); });
 }
 // A country becomes `overlord`'s subject of `type` during play: the overlord's subject list (with the type's title and
 // sprite, as the import fills them) and the type's static modifiers on the subject.
@@ -1283,6 +1366,26 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	}
 	// country_event / province_event = { id days }: queued for the scope's country (only the player's events are run;
 	// other countries' are chosen by the AI, not simulated). FROM in the new event is this event's country.
+	// add_opinion = { who modifier }: the scope's opinion of `who` gains the modifier; reverse_add_opinion: `who`'s opinion
+	// of the scope. remove_opinion / reverse_remove_opinion take it away. (A `who` that cannot be resolved is unhandled.)
+	if(node.block && (key == "add_opinion" || key == "reverse_add_opinion" || key == "remove_opinion" || key == "reverse_remove_opinion")) {
+		std::string who, modifier;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			if(doc.nodes[part].key == "who") who = doc.nodes[part].value;
+			else if(doc.nodes[part].key == "modifier") modifier = doc.nodes[part].value;
+		}
+		std::erase(who, '"');
+		std::erase(modifier, '"');
+		const auto other = preview_scope_country({&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from}, who);
+		const unsigned self = ctx.province ? (ctx.province < catalog.owners.size() ? catalog.owners[ctx.province] : 0u) : ctx.country;
+		if(!other || !catalog.opinion_modifiers.contains(modifier)) { ++ctx.unhandled; return; }
+		if(!*other || !self || *other == self) return;
+		const bool reverse = key.starts_with("reverse_");
+		const unsigned holder = reverse ? *other : self, target = reverse ? self : *other;
+		if(key.ends_with("add_opinion")) preview_add_opinion(catalog, holder, target, modifier);
+		else preview_remove_opinion(catalog, holder, target, modifier);
+		return;
+	}
 	if((key == "country_event" || key == "province_event") && node.block) {
 		std::string id;
 		int days = 0;
@@ -1697,6 +1800,25 @@ inline void preview_describe_effect(preview_catalog const& catalog, mercator::eu
 			for(size_t at; (at = effects.find(L"\r\n")) != effects.npos;) effects.replace(at, 2, L"\n   ");
 			if(!effects.empty()) out += L"\n   " + effects;
 		}
+		return;
+	}
+	if(node.block && (key == "add_opinion" || key == "reverse_add_opinion" || key == "remove_opinion" || key == "reverse_remove_opinion")) {
+		std::string who, modifier;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			if(doc.nodes[part].key == "who") who = doc.nodes[part].value;
+			else if(doc.nodes[part].key == "modifier") modifier = doc.nodes[part].value;
+		}
+		std::erase(who, '"');
+		std::erase(modifier, '"');
+		const auto label = catalog.event_texts.find(modifier);
+		const std::wstring name = label != catalog.event_texts.end() && !label->second.empty() ? label->second : simple_fs::utf8_to_native(modifier);
+		const auto other = preview_scope_country({&catalog, country, year, province}, who);
+		const std::wstring other_name = other && *other && *other < catalog.countries.size() ? catalog.countries[*other].name : simple_fs::utf8_to_native(who);
+		const auto found = catalog.opinion_modifiers.find(modifier);
+		const std::wstring amount = found != catalog.opinion_modifiers.end() ? L" (" + std::wstring(found->second.opinion > 0 ? L"+" : L"") + std::to_wstring(found->second.opinion) + L")" : L"";
+		const bool reverse = key.starts_with("reverse_");
+		const bool add = key.ends_with("add_opinion");
+		line((reverse ? other_name + L"'s opinion of us" : L"Our opinion of " + other_name) + (add ? L" gains '" : L" loses '") + name + L"'" + (add ? amount : L""));
 		return;
 	}
 	if(const auto scripted = catalog.scripted_effects.find(key); scripted != catalog.scripted_effects.end() && !node.block && value == "yes" && depth < 8) {

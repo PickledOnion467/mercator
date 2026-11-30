@@ -1165,6 +1165,29 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling)
 				if(document.nodes[top].block) catalog.event_texts.try_emplace(document.nodes[top].key);
 		}
+		// Opinion modifiers (common/opinion_modifiers).
+		for(auto const& entry : files.list("common/opinion_modifiers", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				preview_catalog::opinion_modifier definition;
+				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
+					auto const& f = document.nodes[field];
+					if(f.block) continue;
+					const auto number = std::atof(f.value.c_str());
+					if(f.key == "opinion") definition.opinion = int(number);
+					else if(f.key == "months") definition.months = int(number);
+					else if(f.key == "years") definition.months = int(number) * 12;
+					else if(f.key == "yearly_decay") definition.decay = number;
+					else if(f.key == "min") definition.min = int(number);
+					else if(f.key == "max") definition.max = int(number);
+					else if(f.key == "max_vassal") definition.max_vassal = int(number);
+				}
+				catalog.opinion_modifiers.insert_or_assign(document.nodes[top].key, definition);
+				catalog.event_texts.try_emplace(document.nodes[top].key); // the localised name
+			}
+		}
 		fill_preview_localisation(files, catalog.event_texts);
 		for(auto const& [name, effects] : province_rules.static_modifiers) catalog.named_modifiers.try_emplace(name, effects.modifiers);
 		for(size_t tree = 0; tree < technologies.size(); ++tree)

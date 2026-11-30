@@ -639,6 +639,46 @@ the ruler's death (FUN_14031a2d0 -> FUN_14031c890) and runs UpdateHeir (FUN_1403
   - All 7 were rulers aged 18-41, so these are mostly event deaths, not age rolls.
   - The 30 monarchs born 1.1.1 in the save (regency councils) never roll.
 
+## Opinion modifiers
+
+Ported in `src/extension/eu4_preview_events.hpp` (`preview_add_opinion`, `preview_opinion_year_tick`).
+
+- **Definitions** (common/opinion_modifiers, read by FUN_140948b10; the defaults come from the loader FUN_14094d020):
+  - opinion (+0x50, default 0);
+  - months (+0x54; `years` x 12; default -1, meaning no expiry);
+  - yearly_decay (+0x58, default 0);
+  - min (+0x5c, default -200) and max (+0x60, default 200);
+  - max_vassal (+0x64) and max_in_other_direction (+0x68).
+- **Held modifiers** sit in the holder's relation with the target. Each instance (save block `opinion`) has:
+  - the definition (+0x10) and a date, the expiry (+0x18);
+  - a multiplier (+0x1c) and current_opinion (+0x20);
+  - delayed_decay (+0x24) and expiry_date (+0x26).
+- **Adding** (FUN_14028c4f0):
+  - a modifier the holder already has towards the target stacks: `opinion` is added to its value, and the later
+    expiry is kept;
+  - a new one starts at `opinion`;
+  - the value is clamped to [min, max]. On a stacked add, max_vassal replaces max (when set) for a holder whose
+    overlord (+0x18f0) is the target.
+- **Decay** happens once a year, at the year tick on January 1 (FUN_14075e260 -> FUN_1402f7e90 -> YearlyDecay
+  FUN_14094db70).
+  - The value moves towards 0 by yearly_decay. For a negative value the amount is multiplied by
+    (1 + improve_relation_modifier of the holder, plus a scoped modifier for the pair).
+  - It is then clamped as above.
+  - Modifiers with delayed_decay are skipped.
+  - The saves agree: Korea's opinion_KOR_supported_war_for_north was 60 at the start and 58.5 (one decay of 1.5) on
+    1445.2.2.
+- **Effects:** `add_opinion = { who modifier }` gives the scope's opinion of `who` the modifier.
+  `reverse_add_opinion` gives `who`'s opinion of the scope. `remove_opinion` and `reverse_remove_opinion` take them
+  away.
+- **Triggers:** `has_opinion_modifier` and `reverse_has_opinion_modifier`.
+- **Expiry:** a modifier with months expires that many calendar months after it was added. One without months and
+  with decay is gone once it reaches 0.
+- **Not ported:**
+  - `has_opinion`: a country's total opinion also has the fixed-state parts (rivals, religion, alliances ...), which
+    are not traced, so the trigger stays undecided;
+  - the scoped pair modifier in the decay;
+  - delayed_decay, which improving relations sets.
+
 ## Events (from the script files, not from eu4.exe)
 
 Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/event_modifiers`. The code is in `src/extension/eu4_preview_events.hpp`.

@@ -1121,6 +1121,9 @@ struct preview {
 			data.catalog.today = uint16_t(state.current_date.value);
 			preview_place_historical_advisors(data.catalog, int(state.current_date.value)); // history/advisors join pools
 			preview_advance_rulers(data.catalog, event_dice); // natural deaths of rulers and heirs, heir births
+			preview_expire_opinions(data.catalog); // opinion modifiers whose months ran out
+			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
+				preview_opinion_year_tick(data.catalog); // yearly opinion decay at the year tick
 			preview_expire_province_modifiers(data.catalog, uint16_t(state.current_date.value)); // timed province modifiers run out
 			for(auto& country : data.catalog.countries) // timed estate influence modifiers run out
 				std::erase_if(country.estate_influence_modifiers, [&](auto const& m) { return m.until && m.until <= state.current_date.value; });
@@ -3864,6 +3867,28 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									data.catalog.global_flags = saved_global_flags;
 									data.catalog.event_targets = saved_targets;
 									data.catalog.province_profiles = saved_profiles;
+								}
+								{
+									// Opinions (eu4_preview_events.hpp): add twice (stacks), the trigger, the year tick's decay, expiry.
+									const auto eng = data.catalog.tag_index.at("ENG");
+									const auto opinion_of = [&](std::string const& name) {
+										for(auto const& o : player_nation.opinions) if(o.target == eng && o.modifier == name) return o.value;
+										return -999.0;
+									};
+									const auto unhandled_add = run("add_opinion = { who = ENG modifier = insulted } add_opinion = { who = ENG modifier = had_war_with_us } add_opinion = { who = ENG modifier = had_war_with_us }");
+									const auto probe = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse("has_opinion_modifier = { who = ENG modifier = insulted }", "study"));
+									study_scripts.push_back(probe);
+									const auto holds = preview_eval_trigger(*probe, 0, {&data.catalog, unsigned(player_id), 1444});
+									study_report << "opinions insulted=" << opinion_of("insulted") << " had_war_x2=" << opinion_of("had_war_with_us") << " has_modifier=" << (holds == true) <<
+										" unhandled=" << unhandled_add;
+									const auto saved_today = data.catalog.today;
+									preview_opinion_year_tick(data.catalog);
+									study_report << " after_year insulted=" << opinion_of("insulted") << " had_war=" << opinion_of("had_war_with_us");
+									data.catalog.today = uint16_t(saved_today + 3700);
+									preview_expire_opinions(data.catalog);
+									study_report << " after_3700_days insulted=" << opinion_of("insulted") << "\n";
+									data.catalog.today = saved_today;
+									run("remove_opinion = { who = ENG modifier = insulted } remove_opinion = { who = ENG modifier = had_war_with_us }");
 								}
 								const auto ruler_before = simple_fs::native_to_utf8(player_nation.ruler);
 								const auto heir_before = simple_fs::native_to_utf8(player_nation.heir);

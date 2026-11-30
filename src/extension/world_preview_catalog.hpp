@@ -64,6 +64,10 @@ struct preview_country {
 	bool gov_religion = false, gov_republic = false, gov_dictatorship = false, gov_meritocracy = false, gov_papacy = false, gov_maintain_dynasty = false;
 	// Term elections (has_term_election, the reform's duration in years; the last election, days from the start: the
 	// start date for every country, as EU4's saves show).
+	// Opinion modifiers this country holds towards others (add_opinion; eu4_preview_events.hpp): the value now, and the
+	// day it expires (INT_MAX: when it has decayed to 0, or never).
+	struct opinion { unsigned target = 0; std::string modifier; double value = 0; int expires = INT_MAX; };
+	std::vector<opinion> opinions;
 	bool gov_term_election = false;
 	bool gov_foreign_slave_rulers = false, gov_royal_marriage = true; // defaults_reform: royal_marriage = yes
 	int gov_term_years = 0, last_election = 0;
@@ -498,6 +502,10 @@ struct preview_catalog {
 	std::unordered_map<std::string, std::string> culture_groups, religion_groups; // culture -> group, religion -> group
 	std::string culture_group_of(std::string const& culture) const { const auto f = culture_groups.find(culture); return f == culture_groups.end() ? std::string{} : f->second; }
 	std::string religion_group_of(std::string const& religion) const { const auto f = religion_groups.find(religion); return f == religion_groups.end() ? std::string{} : f->second; }
+	// common/opinion_modifiers (eu4.exe FUN_140948b10 reads them; defaults from the loader FUN_14094d020): opinion,
+	// months (years x 12; -1: no expiry), yearly_decay, min (-200), max (200), max_vassal (0: max applies).
+	struct opinion_modifier { int opinion = 0, months = -1, min = -200, max = 200, max_vassal = 0; double decay = 0; };
+	std::unordered_map<std::string, opinion_modifier> opinion_modifiers;
 	std::unordered_map<std::string, bool> personal_union_groups; // religion groups with can_form_personal_unions
 	// Subject types (common/subject_types) for subjects made during play: localized title, sprite, static modifiers.
 	struct subject_type_info { std::wstring title; std::string sprite; std::vector<std::pair<std::string, double>> modifiers; };
