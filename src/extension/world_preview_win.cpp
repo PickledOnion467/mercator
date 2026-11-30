@@ -1135,7 +1135,8 @@ struct preview {
 	}
 	// EU4's peace map mode while the peace window is open: the player's side dark green, the enemy provinces the peace
 	// would take light green, the enemy side red (its provinces the peace cannot take dark red), everyone else grey.
-	// Colours measured from EU4 screenshots of the mode; closing the window restores the current map mode.
+	// Colours fitted so the shaded map matches EU4 screenshots of the mode (rendered dark green 48,82,52, light green
+	// 77,143,83, red 130,68,84); closing the window restores the current map mode.
 	unsigned peace_map_target = 0;
 	std::vector<uint16_t> peace_map_selection;
 	void refresh_peace_map(bool force = false) {
@@ -1167,9 +1168,9 @@ struct preview {
 			const auto owner = catalog.owners[p];
 			if(!owner) { colors[p] = catalog.political_colors[p]; continue; }
 			const auto on = [&](std::vector<unsigned> const& side) { return std::ranges::find(side, owner) != side.end(); };
-			if(taken[p]) colors[p] = rgb(96, 206, 86);
-			else if(on(ours)) colors[p] = rgb(46, 112, 50);
-			else if(on(theirs)) colors[p] = owner == target ? rgb(176, 78, 88) : rgb(168, 74, 84);
+			if(taken[p]) colors[p] = rgb(77, 240, 69);
+			else if(on(ours)) colors[p] = rgb(44, 131, 46);
+			else if(on(theirs)) colors[p] = owner == target ? rgb(176, 59, 70) : rgb(168, 56, 66);
 		}
 		raster.gen_prov_color_texture(palette, colors);
 	}
