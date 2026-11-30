@@ -834,7 +834,13 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   - The fixed part, recalculated every update (great-power rank, age, hegemony, rivals), is not ported, so the
     `power_projection` trigger stays undecided.
   - Study: 25 twice gives 50, and 49 after a year.
-- Not ported: `add_splendor`; the preview has no ages' splendor.
+- **Splendor** (country +0x48, save `splendor`):
+  - the country month update (FUN_1402f36c0) adds the country's monthly_splendor (base_values gives 1);
+  - only with Mandate of Heaven, the DLC flag at 0x14233ff2c, which also gates the meritocracy accessor;
+  - `add_splendor` adds to it.
+  - EU4's log on this install shows Mandate of Heaven disabled. That fits the 1445 save, where France still has 0 three
+    months in. (The Ottomans' 100 there is not explained by accrual.)
+  - Spending splendor on age abilities is the player's or the AI's choice and is not ported.
 - **`declare_war_with_cb = { who }`** declares war when the player is one side (`preview_declare_war`, which the
   declare-war button now uses too).
   - It is one attacker against one defender, with a superiority goal; casus belli war goals and allies joining are not

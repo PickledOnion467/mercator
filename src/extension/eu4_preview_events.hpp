@@ -963,6 +963,13 @@ inline void preview_power_projection_year_tick(preview_catalog& catalog) {
 		std::erase_if(c.power_projection, [](auto const& e) { return e.second == 0; });
 	}
 }
+// Splendor (the country month update FUN_1402f36c0): with Mandate of Heaven (the DLC flag at 0x14233ff2c, which also
+// gates meritocracy) each country gains its monthly_splendor (base_values gives 1) every month.
+inline void preview_splendor_month(preview_catalog& catalog) {
+	if(std::ranges::find(catalog.active_dlcs, std::string("Mandate of Heaven")) == catalog.active_dlcs.end()) return;
+	for(auto& c : catalog.countries)
+		if(c.owned) c.splendor = std::max(0.0, c.splendor + preview_country_modifier(c, "monthly_splendor"));
+}
 // Opinion modifiers whose months have run out are removed (daily).
 inline void preview_expire_opinions(preview_catalog& catalog) {
 	for(auto& c : catalog.countries)
@@ -1785,6 +1792,8 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		subject.subject_type.clear();
 		return;
 	}
+	// add_splendor = N.
+	if(key == "add_splendor" && !node.block) { c.splendor = std::max(0.0, c.splendor + number); return; }
 	// add_power_projection = { type amount }: the type's entry gains amount x its power, kept within its min and max.
 	if(key == "add_power_projection" && node.block) {
 		std::string type;

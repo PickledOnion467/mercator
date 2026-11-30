@@ -1172,6 +1172,7 @@ struct preview {
 				preview_pay_advisors(data.catalog, state.current_date.to_ymd(state.start_date).year); // advisor salaries
 				preview_advance_ai(data.catalog, frontend.playing_country(), map_size_texels());
 				preview_institutions_month(data.catalog); // institution presence grows in provinces
+				preview_splendor_month(data.catalog); // ages' splendor
 				// The on_actions pulses for every country (eu4_preview_events.hpp). The player's events go to the event
 				// window; other countries' are chosen by the AI (preview_run_ai_events).
 				{
@@ -4055,6 +4056,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									preview_power_projection_year_tick(data.catalog);
 									study_report << "power_projection added=" << added << " after_year=" << pp() << " unhandled=" << unhandled_pp << "\n";
 									player_nation.power_projection.clear();
+								}
+								{
+									// Splendor (eu4_preview_events.hpp): a month's accrual, then add_splendor.
+									const double before = player_nation.splendor;
+									const bool moh = std::ranges::find(data.catalog.active_dlcs, std::string("Mandate of Heaven")) != data.catalog.active_dlcs.end();
+									preview_splendor_month(data.catalog);
+									const double month = player_nation.splendor;
+									const auto unhandled_splendor = run("add_splendor = 400");
+									study_report << "splendor mandate_of_heaven=" << moh << " " << before << "->" << month << " after_add=" << player_nation.splendor <<
+										" monthly_splendor=" << preview_country_modifier(player_nation, "monthly_splendor") << " unhandled=" << unhandled_splendor << "\n";
+									for(auto& k : data.catalog.countries) k.splendor = 0;
 								}
 								const auto ruler_before = simple_fs::native_to_utf8(player_nation.ruler);
 								const auto heir_before = simple_fs::native_to_utf8(player_nation.heir);

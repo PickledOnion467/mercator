@@ -69,6 +69,7 @@ struct preview_country {
 	struct opinion { unsigned target = 0; std::string modifier; double value = 0; int expires = INT_MAX; };
 	std::vector<opinion> opinions;
 	std::string personal_deity; // common/personal_deities key (change_personal_deity), empty when none
+	double splendor = 0; // ages' splendor (country +0x48): monthly_splendor a month with Mandate of Heaven; add_splendor
 	// Dynamic power projection (add_power_projection): type -> current value (eu4_preview_events.hpp).
 	std::vector<std::pair<std::string, double>> power_projection;
 	bool gov_term_election = false;
