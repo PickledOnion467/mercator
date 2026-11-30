@@ -1020,6 +1020,7 @@ struct preview {
 			}
 			for(const auto [province, controller] : preview_advance_sieges(data.catalog, military_dice))
 				set_province_ownership(province, data.catalog.owners[province], controller);
+			preview_expire_country_modifiers(data.catalog, state.current_date.value); // timed country modifiers run out
 			if(state.current_date.to_ymd(state.start_date).day == 1) {
 				// Economies from the provinces owned and controlled now (occupied provinces pay their owner no tax).
 				preview_aggregate_economy(data.catalog);
@@ -3444,6 +3445,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					}
 					auto& player_nation = data.catalog.countries[view.frontend.playing_country()];
 					view.activate_ui({preview_ui_action::boost_stability, 0});
+					{
+						// Event state: a timed country modifier and a flag (eu4_preview_events.hpp).
+						auto& events_nation = data.catalog.countries[view.frontend.playing_country()];
+						const double before = preview_start_modifier(events_nation, "land_maintenance_modifier");
+						const bool added = preview_add_country_modifier(data.catalog, view.frontend.playing_country(), "war_taxes", view.state.current_date.value, 30);
+						preview_set_country_flag(events_nation, "mercator_study_flag");
+						const double during = preview_start_modifier(events_nation, "land_maintenance_modifier");
+						preview_expire_country_modifiers(data.catalog, uint16_t(view.state.current_date.value + 31));
+						study_report << "event_modifier added=" << added << " land_maintenance=" << before << "->" << during << "->" << preview_start_modifier(events_nation, "land_maintenance_modifier") <<
+							" flag=" << preview_has_country_flag(events_nation, "mercator_study_flag") << " still_has=" << preview_has_country_modifier(events_nation, "war_taxes") << "\n";
+					}
 					study_report << "boost_short=" << player_nation.stability << " adm=" << player_nation.military.power[0] << "\n";
 					player_nation.military.power[0] += 150.0;
 					const double tax_before = player_nation.economy.monthly_tax;

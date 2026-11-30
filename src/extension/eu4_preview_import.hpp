@@ -842,6 +842,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			return text;
 		};
 		catalog.country_base_values = province_rules.country_base_values;
+		for(auto const& [name, effects] : province_rules.event_modifiers) catalog.named_modifiers.insert_or_assign(name, effects.modifiers);
+		for(auto const& [name, effects] : province_rules.static_modifiers) catalog.named_modifiers.try_emplace(name, effects.modifiers);
 		for(size_t tree = 0; tree < technologies.size(); ++tree)
 			for(size_t level = 0; level < technologies[tree].size(); ++level)
 				catalog.technologies[tree].push_back({term(std::string(technology_trees[tree]) + "_tech_cs_" + std::to_string(level) + "_name"),

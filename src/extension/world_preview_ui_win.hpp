@@ -4,6 +4,7 @@
 #include "eu4_preview_definitions.hpp"
 #include "eu4_preview_trade.hpp"
 #include "eu4_preview_war.hpp"
+#include "eu4_preview_events.hpp"
 #include <set>
 #include "../gui/gui_text_bindings.hpp"
 #include <deque>

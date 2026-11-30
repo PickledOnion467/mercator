@@ -50,6 +50,11 @@ struct preview_country {
 	// an event), corruption 0, legitimacy 100 for monarchies (republican tradition and devotion are not modelled), and
 	// prestige +5 for independent countries and -5 for subjects (598 of 665 countries; the rest moved by events).
 	bool monarchy = false;
+	// Event state: country flags (set_country_flag) and timed country modifiers (add_country_modifier with a duration;
+	// until 0 = permanent), whose effects are in start_modifiers while they last (eu4_preview_events.hpp).
+	std::vector<std::string> flags;
+	struct timed_modifier { std::string name; uint16_t until = 0; };
+	std::vector<timed_modifier> timed_modifiers;
 	bool free_city = false; // a starting reform with free_city = yes
 	bool trade_posts = false; // a reform with can_use_trade_post (merchant republics, plutocracies): start fleets keep light ships
 	double stability = 0, corruption = 0, legitimacy = 0, prestige = 0;
@@ -320,6 +325,8 @@ struct preview_catalog {
 	unsigned current_age_index = 0;
 	std::array<std::vector<preview_technology_level>, 3> technologies; // adm, dip, mil
 	std::unordered_map<std::string, double> country_base_values; // base_values static modifier and base defines
+	// common/event_modifiers and static_modifiers by name, for modifiers added during play (events, decisions).
+	std::unordered_map<std::string, std::vector<std::pair<std::string, double>>> named_modifiers;
 	std::unordered_map<std::string, preview_ui_document> interface_layouts;
 	std::unordered_map<std::string, preview_sprite> interface_sprites;
 	std::vector<std::string> interface_diagnostics;
