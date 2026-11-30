@@ -497,6 +497,21 @@ struct preview_catalog {
 	std::vector<construction> constructions;
 	double manufactory_goods_factor = 2.0; // trade goods per manufactory trade_goods_size (eu4_preview_economy.hpp)
 	std::vector<std::string> institution_keys; // common/institutions in file order
+	// Institution spawning and spread (eu4_preview_institutions.hpp), in institution_keys order: the script blocks in
+	// event_documents (0 when absent), start_chance, the on_start event and the embracement_speed modifiers.
+	struct institution_def {
+		uint32_t document = 0, history = 0, can_start = 0, can_embrace = 0;
+		int start_chance = 0;
+		std::string on_start;
+		struct speed_modifier { double factor = 0; bool scale = false; uint32_t potential = 0, block = 0; };
+		std::vector<speed_modifier> speed;
+	};
+	std::vector<institution_def> institutions;
+	std::vector<std::vector<float>> province_institutions; // per province, per institution: presence 0..100
+	std::vector<uint8_t> institution_spawned; // per institution
+	std::vector<uint16_t> institution_origin; // per institution: the province it spawned in (0: history or none)
+	bool institutions_started = false; // province presence filled from the `history` triggers
+	std::unordered_map<std::string, bool> states; // area_key + "|" + owner index: the areas that are states
 	std::unordered_map<std::string, uint16_t> global_flags; // set_global_flag, with the day set
 	std::unordered_map<std::string, unsigned> tag_index; // country tag -> index
 	std::unordered_map<std::string, std::string> culture_groups, religion_groups; // culture -> group, religion -> group

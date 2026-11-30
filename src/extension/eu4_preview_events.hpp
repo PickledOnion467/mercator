@@ -200,6 +200,31 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			}
 			return undecided ? std::nullopt : std::optional<bool>(false);
 		}
+		// any_friendly_coast_border_province (institution spread): a land province next to this one or one sea zone away,
+		// owned by this province's owner or by a country at positive relations with it. Relations are not modelled, so a
+		// match owned by another country leaves the test undecided.
+		if(node.key == "any_friendly_coast_border_province" && scope.province && scope.province < catalog.neighbors.size()) {
+			const unsigned owner = scope.province < catalog.owners.size() ? catalog.owners[scope.province] : 0u;
+			std::vector<uint16_t> candidates;
+			for(const auto q : catalog.neighbors[scope.province]) {
+				if(q >= catalog.province_profiles.size()) continue;
+				if(catalog.province_profiles[q].kind == preview_province_kind::land) candidates.push_back(q);
+				else if(catalog.province_profiles[q].kind == preview_province_kind::sea && q < catalog.neighbors.size())
+					for(const auto r : catalog.neighbors[q])
+						if(r != scope.province && r < catalog.province_profiles.size() && catalog.province_profiles[r].kind == preview_province_kind::land) candidates.push_back(r);
+			}
+			bool undecided = false;
+			for(const auto q : candidates) {
+				const unsigned their = q < catalog.owners.size() ? catalog.owners[q] : 0u;
+				if(!their) continue;
+				auto inner = scope;
+				inner.province = q;
+				const auto holds = preview_eval_trigger(doc, index, inner);
+				if(holds == true && their == owner) return true;
+				if(holds != false) undecided = true;
+			}
+			return undecided ? std::nullopt : std::optional<bool>(false);
+		}
 		// had_country_flag = { flag = X days = N }: set at least N days ago.
 		if(node.key == "had_country_flag" || node.key == "had_province_flag" || node.key == "had_global_flag") {
 			std::string flag;
@@ -264,6 +289,15 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		return std::nullopt;
 	}
 	if(node.key == "factor") return true; // a mean_time_to_happen modifier's factor, not a condition
+	if(node.key == "tooltip" && !node.block) return true; // custom_trigger_tooltip's text, not a condition
+	// The game rule for nations is its default, normal or historical.
+	if(node.key == "normal_or_historical_nations" && (yes || no)) return yes;
+	if(node.key == "is_institution_enabled") {
+		const auto at = std::ranges::find(catalog.institution_keys, value);
+		if(at == catalog.institution_keys.end()) return std::nullopt;
+		const auto k = size_t(at - catalog.institution_keys.begin());
+		return k < catalog.institution_spawned.size() && catalog.institution_spawned[k];
+	}
 	// A scripted trigger: `name = yes` holds when its block holds, `name = no` when it does not; parameterised calls are undecided.
 	if(const auto scripted = catalog.scripted_triggers.find(node.key); scripted != catalog.scripted_triggers.end()) {
 		if(!yes && !no) return std::nullopt;
@@ -311,6 +345,25 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "has_building") return std::ranges::find(profile.buildings, value) != profile.buildings.end();
 		if(node.key == "is_city" && (yes || no)) return yes; // every owned province in 1444 is a city (colonies are not modelled)
 		if(node.key == "has_province_flag") return profile.flags.contains(value);
+		// Institutions: `<institution> = N` holds when its presence here is N or more.
+		if(!catalog.institution_keys.empty())
+			if(const auto at = std::ranges::find(catalog.institution_keys, node.key); at != catalog.institution_keys.end()) {
+				const auto k = size_t(at - catalog.institution_keys.begin());
+				if(scope.province >= catalog.province_institutions.size() || k >= catalog.province_institutions[scope.province].size()) return number() <= 0;
+				return catalog.province_institutions[scope.province][k] >= number();
+			}
+		// is_state: the province's area is a state of its owner (at the start every owned area, as the 1444 save shows;
+		// areas taken later are territories, since making states is not simulated).
+		if(node.key == "is_state" && (yes || no))
+			return (owner && catalog.states.contains(profile.area_key + "|" + std::to_string(owner))) == yes;
+		// is_island: a land province without land neighbours.
+		if(node.key == "is_island" && (yes || no)) {
+			bool land = false;
+			if(scope.province < catalog.neighbors.size())
+				for(const auto q : catalog.neighbors[scope.province])
+					if(q < catalog.province_profiles.size() && catalog.province_profiles[q].kind == preview_province_kind::land) land = true;
+			return (!land) == yes;
+		}
 		if(node.key == "has_province_modifier")
 			return std::ranges::any_of(profile.event_modifiers, [&](auto const& m) { return m.name == value; }) ||
 				std::ranges::any_of(profile.modifiers, [&](auto const& m) { return m == value; });

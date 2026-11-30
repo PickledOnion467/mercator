@@ -639,6 +639,42 @@ the ruler's death (FUN_14031a2d0 -> FUN_14031c890) and runs UpdateHeir (FUN_1403
   - All 7 were rulers aged 18-41, so these are mostly event deaths, not age rolls.
   - The 30 monarchs born 1.1.1 in the save (regency councils) never roll.
 
+## Institutions: spawning and spread
+
+Ported in `src/extension/eu4_preview_institutions.hpp`. A province's presence of each institution is 0..100 (province
++0xd0, in thousandths).
+- **Start:** each institution's `history` trigger is tested in every owned province. Where it holds, the institution
+  is present at 100 and counts as spawned (in 1444, feudalism in 1678 of 2472 owned provinces).
+- **States:** every owned area starts as a state of its owner (the 1444 save's map_area_data lists one for nearly
+  every country and area it owns). Areas taken later are territories, because making states is not simulated.
+- **Spawning** happens at the year tick (FUN_14075e260):
+  - each institution not yet spawned tries the owned provinces in a random order;
+  - the first whose can_start holds and that passes rand % 100 < start_chance (FUN_140852b30) gets it at 100;
+  - the on_start event fires for the province's owner (queued for the player).
+  - Not ported: a spawn at historical_start_province on historical_start_date.
+- **Growth** comes from the monthly province update (FUN_1409f35c0):
+  - it applies to every spawned institution below 100 in an owned province where can_embrace holds;
+  - presence grows by a twelfth of the yearly speed (FUN_140a28670 clamps to 0..100).
+- **The yearly speed** (FUN_140854740) is the sum of the embracement_speed modifiers whose potential (when given) and
+  conditions hold.
+  - Each one counts `factor`, times the province's development when `scale = yes`. A value under 0.01 is dropped.
+  - The sum is multiplied by 1 + local_institution_spread (0xd1) + global_institution_spread (0xd2). With the
+    owner's religion in the province, institution_spread_from_true_faith (0x10f) is added too.
+  - The preview uses the country modifiers: provinces' local_institution_spread is not summed.
+  - Not ported: two further sources, a list at province +0x9d0 and the Curia's cardinals_spread_institution.
+- **Triggers added:**
+  - `<institution> = N` (presence);
+  - `is_state`, `is_island` and `is_institution_enabled`;
+  - `normal_or_historical_nations` (the default game rule);
+  - `any_friendly_coast_border_province`: next to the province or one sea zone away, and owned by the same owner or a
+    country at positive relations. Relations are not modelled, so a match under another owner is undecided.
+  - `tooltip` lines inside custom_trigger_tooltip are no longer read as conditions. They had made every
+    custom_trigger_tooltip undecided.
+- **Not ported:** embracing institutions. That is the player's choice or the AI's, and it costs gold.
+- **Study** (40 years from 1444): renaissance spawned in 1451 in province 117, next to Florence. By 1484 it is
+  complete in 22 provinces and present in 288. No country embraces it in the study, so the "owner has embraced"
+  speed bonus never applies.
+
 ## Opinion modifiers
 
 Ported in `src/extension/eu4_preview_events.hpp` (`preview_add_opinion`, `preview_opinion_year_tick`).

@@ -96,6 +96,7 @@ constexpr auto background = rgb(27, 34, 42);
 #endif
 #include "world_preview_terrain_assets.hpp"
 #include "eu4_preview_rulers.hpp"
+#include "eu4_preview_institutions.hpp"
 namespace extension {
 namespace {
 constexpr auto start = sys::year_month_day{1444, 11, 11};
@@ -1124,6 +1125,8 @@ struct preview {
 			preview_expire_opinions(data.catalog); // opinion modifiers whose months ran out
 			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
 				preview_opinion_year_tick(data.catalog); // yearly opinion decay at the year tick
+			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
+				preview_institutions_year(data.catalog, event_dice); // institutions spawn at the year tick
 			preview_expire_province_modifiers(data.catalog, uint16_t(state.current_date.value)); // timed province modifiers run out
 			for(auto& country : data.catalog.countries) // timed estate influence modifiers run out
 				std::erase_if(country.estate_influence_modifiers, [&](auto const& m) { return m.until && m.until <= state.current_date.value; });
@@ -1142,6 +1145,7 @@ struct preview {
 				if(preview_advance_construction(data.catalog)) preview_aggregate_economy(data.catalog); // buildings finished
 				preview_pay_advisors(data.catalog, state.current_date.to_ymd(state.start_date).year); // advisor salaries
 				preview_advance_ai(data.catalog, frontend.playing_country(), map_size_texels());
+				preview_institutions_month(data.catalog); // institution presence grows in provinces
 				// Events for the player: mean-time-to-happen rolls and the on_actions pulses (eu4_preview_events.hpp).
 				// Only the player's country rolls events; the AI's events are not simulated.
 				if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
@@ -3901,6 +3905,63 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										" label=" << simple_fs::native_to_utf8(data.catalog.province_labels[data.catalog.province_profiles[player_nation.capital].religion]) << " unhandled=" << unhandled_religion;
 									run("change_religion = catholic capital_scope = { change_religion = catholic }");
 									study_report << " back=" << player_nation.religion_key << " tolerance_own=" << player_nation.tolerance[0] << "\n";
+								}
+								{
+									// Institutions (eu4_preview_institutions.hpp): the start, then 40 years of month and year ticks.
+									const auto t0 = std::chrono::steady_clock::now();
+									const auto study_today = data.catalog.today;
+									data.catalog.today = 0; // the institutions start at the start date
+									preview_start_institutions(data.catalog);
+									const auto saved_presence = data.catalog.province_institutions;
+									const auto saved_spawned = data.catalog.institution_spawned;
+									const auto saved_origin = data.catalog.institution_origin;
+									const auto saved_pending = data.catalog.pending_events;
+									const auto saved_today = data.catalog.today;
+									(void)study_today;
+									const auto count = [&](size_t k, float at) {
+										size_t n = 0;
+										for(size_t p = 1; p < data.catalog.province_institutions.size(); ++p)
+											if(preview_owned_land(data.catalog, p) && data.catalog.province_institutions[p][k] >= at) ++n;
+										return n;
+									};
+									size_t owned = 0;
+									for(size_t p = 1; p < data.catalog.province_profiles.size(); ++p) if(preview_owned_land(data.catalog, p)) ++owned;
+									{
+										const auto probe = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse("is_institution_enabled = feudalism region = italy_region is_state = yes NOT = { province_id = 126 } is_island = no development = 20 is_capital = yes normal_or_historical_nations = no", "study"));
+										study_scripts.push_back(probe);
+										uint16_t florence = 0;
+										for(size_t p = 1; p < data.catalog.province_profiles.size(); ++p) if(data.catalog.province_profiles[p].original_id == 116) florence = uint16_t(p);
+										study_report << "probe florence";
+										for(auto c = probe->nodes[0].first_child; c; c = probe->nodes[c].next_sibling) {
+											const auto h = preview_eval_trigger_node(*probe, c, {&data.catalog, data.catalog.owners[florence], 1450, florence});
+											study_report << " " << probe->nodes[c].key << "=" << (h ? (*h ? "T" : "F") : "?");
+										}
+										study_report << "\n";
+									}
+									study_report << "institutions owned=" << owned << " start:";
+									for(size_t k = 0; k < data.catalog.institution_keys.size(); ++k)
+										study_report << " " << data.catalog.institution_keys[k] << "=" << count(k, 100.f) << (data.catalog.institution_spawned[k] ? "s" : "");
+									std::mt19937 dice(1444);
+									std::string spawns;
+									for(int month = 1; month <= 12 * 40; ++month) {
+										data.catalog.today = uint16_t(preview_add_months(data.catalog, int(saved_today), month));
+										const auto before = data.catalog.institution_spawned;
+										if(month % 12 == 2) preview_institutions_year(data.catalog, dice); // January 1 (the start is November 11)
+										for(size_t k = 0; k < before.size(); ++k)
+											if(!before[k] && data.catalog.institution_spawned[k])
+												spawns += " " + data.catalog.institution_keys[k] + "@" + std::to_string(preview_calendar_year(data.catalog)) + ":" +
+													std::to_string(data.catalog.province_profiles[data.catalog.institution_origin[k]].original_id);
+										preview_institutions_month(data.catalog);
+									}
+									study_report << " | spawns" << spawns << " | 1484 (100% / >0%):";
+									for(size_t k = 0; k < data.catalog.institution_keys.size(); ++k)
+										if(data.catalog.institution_spawned[k]) study_report << " " << data.catalog.institution_keys[k] << "=" << count(k, 100.f) << "/" << count(k, 0.01f);
+									study_report << " ms=" << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count() << "\n";
+									data.catalog.province_institutions = saved_presence;
+									data.catalog.institution_spawned = saved_spawned;
+									data.catalog.institution_origin = saved_origin;
+									data.catalog.pending_events = saved_pending;
+									data.catalog.today = study_today;
 								}
 								const auto ruler_before = simple_fs::native_to_utf8(player_nation.ruler);
 								const auto heir_before = simple_fs::native_to_utf8(player_nation.heir);

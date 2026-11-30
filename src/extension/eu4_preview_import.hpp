@@ -1210,10 +1210,39 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		std::vector<institution_rule> institution_rules;
 		for(auto const& entry : files.list("common/institutions", ".txt")) {
 			const auto path = files.resolve(entry);
-			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& document = *shared;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
 			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
 				if(!document.nodes[top].block) continue;
 				catalog.institution_keys.push_back(document.nodes[top].key);
+				{
+					preview_catalog::institution_def def;
+					def.document = document_index;
+					for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling) {
+						auto const& p = document.nodes[part];
+						if(p.block && p.key == "history") def.history = part;
+						else if(p.block && p.key == "can_start") def.can_start = part;
+						else if(p.block && p.key == "can_embrace") def.can_embrace = part;
+						else if(!p.block && p.key == "start_chance") def.start_chance = std::atoi(p.value.c_str());
+						else if(!p.block && p.key == "on_start") def.on_start = p.value;
+						else if(p.block && p.key == "embracement_speed")
+							for(auto m = p.first_child; m; m = document.nodes[m].next_sibling) {
+								if(!document.nodes[m].block || document.nodes[m].key != "modifier") continue;
+								preview_catalog::institution_def::speed_modifier sm;
+								sm.block = m;
+								for(auto f = document.nodes[m].first_child; f; f = document.nodes[f].next_sibling) {
+									auto const& fn = document.nodes[f];
+									if(!fn.block && fn.key == "factor") sm.factor = std::atof(fn.value.c_str());
+									else if(!fn.block && fn.key == "scale") sm.scale = fn.value == "yes";
+									else if(fn.block && fn.key == "potential") sm.potential = f;
+								}
+								def.speed.push_back(sm);
+							}
+					}
+					catalog.institutions.push_back(std::move(def));
+				}
 				for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling)
 					if(document.nodes[part].block && document.nodes[part].key == "history") {
 						auto history = read_preview_start_condition(document, part, preview_start_condition::kind::all, true);
