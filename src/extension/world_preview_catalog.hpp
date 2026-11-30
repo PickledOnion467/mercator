@@ -115,6 +115,10 @@ struct preview_country {
 		// Ducats. The start treasury is EU4's max(2 x monthly tax, 50) (docs/EU4_DECOMPILED_RULES.md). It grows by tax and
 		// production and pays land, naval, fort and state upkeep monthly: trade and advisors are not modelled.
 		double treasury = 0;
+		// Bank loans (eu4_preview_war.hpp preview_advance_loans): amount, yearly interest in percent, months left.
+		struct loan { double amount = 0, interest = 4; unsigned months = 60; };
+		std::vector<loan> loans;
+		double inflation = 0; // percent: INFLATION_FROM_LOAN (0.1) per loan taken
 		// Monarch power (administrative, diplomatic, military). Each month: BASE_POWER_INCREASE (3) + the ruler's skill,
 		// +2 in the national focus and -1 in the other two (no focus at the start), up to POWER_MAX (999). The start
 		// is 14 months of that gain (matches 592 of 737 countries in the 1444 save; the rest had spent or had advisors).

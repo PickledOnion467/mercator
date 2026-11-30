@@ -2466,9 +2466,8 @@ guiTypes = {
 						size = { x = 54 y = 20 }
 						font = "vic_18"
 						format = "right"
-						text = "-"
-						mercator_color = "150 140 120"
-						mercator_tooltip = "Interest: not simulated yet."
+						mercator_binding = "economy_expenses_listbox_2_value"
+						mercator_tooltip = "Interest: each loan's amount x its yearly rate (BASE_INTERESTS 4% + interest modifiers, at least 1%) / 12"
 					}
 					instantTextBoxType = {
 						name = "economy_expenses_listbox_3_name"
@@ -2826,8 +2825,8 @@ guiTypes = {
 					name = "economy_take_loan"
 					position = { x = 287 y = 506 }
 					quadTextureSprite = "GFX_take_loan_button"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Take loan: not simulated yet."
+					mercator_action = "take_loan"
+					mercator_tooltip = "Take a loan: loan_size 6 x 0.085 x development, 60 months, +0.1 inflation"
 				}
 				instantTextBoxType = {
 					name = "economy_take_loan_sum"
@@ -2835,23 +2834,22 @@ guiTypes = {
 					size = { x = 100 y = 32 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
+					mercator_binding = "economy_take_loan_sum"
+					mercator_tooltip = "The loan amount"
 				}
 				guiButtonType = {
 					name = "economy_repay_loan"
 					position = { x = 401 y = 506 }
 					quadTextureSprite = "GFX_repay_loan"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Repay loan: not simulated yet."
+					mercator_action = "repay_loan"
+					mercator_tooltip = "Repay the oldest loan"
 				}
 				guiButtonType = {
 					name = "economy_repay_all_loans"
 					position = { x = 447 y = 506 }
 					quadTextureSprite = "GFX_repay_all_loans"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Repay all loans: not simulated yet."
+					mercator_action = "repay_all_loans"
+					mercator_tooltip = "Repay every loan the treasury covers"
 				}
 				guiButtonType = {
 					name = "economy_raise_wartaxes"

@@ -141,6 +141,40 @@ inline double preview_loan_size(preview_catalog const& catalog, unsigned country
 inline double preview_peace_gold_cost(preview_catalog::war const& war, bool attacking, unsigned steps) {
 	return 5.0 * double(std::min(steps, 5u)) * (war.superiority && attacking ? .75 : 1.0);
 }
+// Bank loans. The yearly interest is BASE_INTERESTS (4) + the country's `interest` modifier, at least
+// MINIMUM_INTERESTS (1); a loan runs BANK_LOAN_DURATION (60) months and adds INFLATION_FROM_LOAN (0.1) inflation.
+inline double preview_interest_rate(preview_country const& country) {
+	const auto found = country.start_modifiers.find("interest");
+	return std::max(1.0, 4.0 + (found == country.start_modifiers.end() ? 0.0 : found->second));
+}
+inline void preview_take_loan(preview_catalog& catalog, unsigned country) {
+	auto& c = catalog.countries[country];
+	const double amount = preview_loan_size(catalog, country);
+	c.military.loans.push_back({amount, preview_interest_rate(c), 60});
+	c.military.treasury += amount;
+	c.military.inflation += .1;
+}
+inline double preview_monthly_interest(preview_country const& country) {
+	double interest = 0;
+	for(auto const& l : country.military.loans) interest += l.amount * l.interest / 100.0 / 12.0;
+	return interest;
+}
+// Monthly: interest is paid, loans that come due are repaid when the treasury covers them and otherwise extended for
+// another 60 months (EU4 asks the player; the AI extends), and a treasury below zero takes loans until it is not.
+inline void preview_advance_loans(preview_catalog& catalog) {
+	for(size_t id = 1; id < catalog.countries.size(); ++id) {
+		auto& c = catalog.countries[id];
+		if(!c.owned) continue;
+		c.military.treasury -= preview_monthly_interest(c);
+		for(size_t k = 0; k < c.military.loans.size();) {
+			auto& l = c.military.loans[k];
+			if(l.months && --l.months) { ++k; continue; }
+			if(c.military.treasury >= l.amount) { c.military.treasury -= l.amount; c.military.loans.erase(c.military.loans.begin() + std::ptrdiff_t(k)); }
+			else { l.months = 60; ++k; }
+		}
+		for(int guard = 0; c.military.treasury < 0.0 && guard < 50; ++guard) preview_take_loan(catalog, unsigned(id));
+	}
+}
 // Enforced peace at 100% war score: this side takes the enemy war leader's provinces it occupies, the dearest first,
 // while their peace cost (preview_peace_province_cost) fits in 100; then
 // the war ends. Returns the provinces whose owner or controller changed. Peace below 100% needs the AI to accept, which is not

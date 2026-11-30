@@ -833,6 +833,21 @@ struct preview {
 			if(frontend.peace_gold_steps) --frontend.peace_gold_steps;
 			frontend.invalidate();
 			break;
+		case preview_ui_action::take_loan:
+			if(const auto player = frontend.playing_country(); player) { preview_take_loan(data.catalog, player); frontend.invalidate(); }
+			break;
+		case preview_ui_action::repay_loan:
+		case preview_ui_action::repay_all_loans:
+			if(const auto player = frontend.playing_country(); player) {
+				auto& m = data.catalog.countries[player].military;
+				while(!m.loans.empty() && m.treasury >= m.loans.front().amount) {
+					m.treasury -= m.loans.front().amount;
+					m.loans.erase(m.loans.begin());
+					if(target.action == preview_ui_action::repay_loan) break;
+				}
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::peace_clear:
 			frontend.peace_gold_steps = 0;
 			frontend.peace_selected.clear();
@@ -1014,6 +1029,7 @@ struct preview {
 				preview_refresh_trade(data.catalog);
 				for(size_t c = 1; c < data.catalog.countries.size() && c < data.catalog.country_trade_income.size(); ++c)
 					data.catalog.countries[c].military.treasury += data.catalog.country_trade_income[c];
+				preview_advance_loans(data.catalog); // interest, loans due, loans for a negative treasury
 				preview_advance_ai(data.catalog, frontend.playing_country(), map_size_texels());
 			}
 			return true;
@@ -3419,6 +3435,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						study_report << "prestige_after_peace player=" << data.catalog.countries[view.frontend.playing_country()].prestige << " castile=" << data.catalog.countries[castile].prestige << "\n";
 						study_report << "dip_spent=" << (dip_before - data.catalog.countries[player_id].military.power[1]) << "\n";
 						study_report << "gold loan=" << loan << " player_treasury=" << treasury_player << "->" << data.catalog.countries[player_id].military.treasury << " castile_treasury=" << treasury_castile << "->" << data.catalog.countries[castile].military.treasury << "\n";
+						preview_advance_loans(data.catalog);
+						study_report << "loans castile=" << data.catalog.countries[castile].military.loans.size() << " treasury=" << data.catalog.countries[castile].military.treasury <<
+							" interest=" << preview_monthly_interest(data.catalog.countries[castile]) << " inflation=" << data.catalog.countries[castile].military.inflation << "\n";
 						study_report << "tax_after_peace player=" << tax_before_peace << "->" << data.catalog.countries[player_id].economy.monthly_tax << " castile=" << castile_tax_before << "->" << data.catalog.countries[castile].economy.monthly_tax << "\n";
 					}
 					auto& player_nation = data.catalog.countries[view.frontend.playing_country()];
