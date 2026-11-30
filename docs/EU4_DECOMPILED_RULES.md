@@ -440,6 +440,13 @@ Opening it closes the management view and the army selection, as EU4's peace vie
 - **In Mercator:** a building slot of the player's province opens the build list; the slot then shows the months left.
 - **Declare study:** at administrative technology 4, Paris can build only a Temple (100 ducats, 12 months). Once it is built, France's monthly tax goes from 11.95 to 12.32.
 
+## Zone of control (traced in part, not modelled)
+
+- **Hostile fort covering a province** (`FUN_140a275d0(province, country)`, behind the tooltip `PROVINCE_IN_HOSTILE_FORT_ZONE_OF_CONTROL`): each province keeps a list of the forts whose zone covers it (province offset 0xb8). A fort counts when its controller is at war with the country. It does not count when an owner relation (list at relation offset 0x50) links the fort's owner and the province's owner, or when the country has access to the province's owner (relation list 0x128, flag 0x121).
+- **Friendly fort** (`FUN_140a273a0`): the highest-level fort in the list that the province's owner both owns and controls.
+- **Movement check** (`FUN_140d45250(army, from, to)`): ignores non-land steps and some unit types. Leaving the province the army came from, or a province with a fort friendly to it, is free. Entering a province in a hostile zone is blocked unless the army steps from that zone's fort province itself, with further exceptions for the destination's own fort and controller (allies, rebels).
+- **Open:** how the list at 0xb8 is built (adjacency, fort level, mothballing) and the relation test `FUN_140374a70`. The EU4 wiki was not reachable to cross-check (HTTP 427), so nothing is applied until these are traced.
+
 ## Events (from the script files, not from eu4.exe)
 
 Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/event_modifiers`. The code is in `src/extension/eu4_preview_events.hpp`.
