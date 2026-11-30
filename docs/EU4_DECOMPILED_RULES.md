@@ -813,6 +813,14 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   - `num_of_ports`, `senior_union_with`, `province_has_center_of_trade_of_level` and `has_seat_in_parliament`;
   - false, or zero, for mechanics with no state yet (as at the start): rebels, revolutions, federations, explorers,
     conquistadors, looting.
+- **Trading bonus** (FUN_14037ee90; `trading_bonus` trigger, not ported):
+  - A country has the bonus in a good when its `traded` amount of the good (country +0xc8) is at least
+    TRADED_FRACTION_FOR_BONUS (20%) of the world total. A country that already has it keeps it down to 75% of that,
+    15%.
+  - The 1445 save agrees: Ming has the bonus in goods 14 and 15 (shares 34%), Sunda in good 31 (20%), and no other
+    share reaches 20%.
+  - `traded` is not production: France leads good 2's production but trades 4.4% of it. How it is computed (from the
+    trade nodes) is not traced, so the trigger stays undecided.
 - **Monsoons are seasonal** (FUN_14095d970, the province update). A province gets its climate.txt monsoon zone's
   static modifier (mild, normal or severe, at static-modifier slots 0x2b0, 0x2c0 and 0x2d0) only while its region's
   `monsoon` season (map/region.txt, e.g. 00.06.01 to 00.09.30) covers today.
