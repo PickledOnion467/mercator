@@ -981,7 +981,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		for(size_t tree = 0; tree < technologies.size(); ++tree)
 			for(size_t level = 0; level < technologies[tree].size(); ++level)
 				catalog.technologies[tree].push_back({term(std::string(technology_trees[tree]) + "_tech_cs_" + std::to_string(level) + "_name"),
-					technologies[tree][level].year, technologies[tree][level].modifiers});
+					technologies[tree][level].year, technologies[tree][level].modifiers, technologies[tree][level].expects_institution});
 		for(size_t c = 0; c < action_categories.size(); ++c)
 			catalog.diplomatic_categories[c] = term("DIPLOMACYACTION_CATEGORY_" + std::string(action_categories[c]));
 		for(auto const& action : builtin_actions) catalog.diplomatic_actions.push_back({action.category, term(std::string(action.key)), {}});
@@ -992,6 +992,24 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		}
 		bool modifier_order_read = false;
 		std::unordered_map<std::string, size_t> modifier_order;
+		// Institutions present at the start: each common/institutions entry's `history` trigger, tested on the country's
+		// capital (in the 1444 save a country has embraced feudalism exactly when its capital has it: 665 of 665).
+		struct institution_rule { std::string key; preview_start_condition history; };
+		std::vector<institution_rule> institution_rules;
+		for(auto const& entry : files.list("common/institutions", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				catalog.institution_keys.push_back(document.nodes[top].key);
+				for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling)
+					if(document.nodes[part].block && document.nodes[part].key == "history") {
+						auto history = read_preview_start_condition(document, part, preview_start_condition::kind::all, true);
+						history.type = preview_start_condition::kind::capital;
+						institution_rules.push_back({document.nodes[top].key, std::move(history)});
+					}
+			}
+		}
 		// The Emperor of China at the start: history/diplomacy/celestial_empire.txt's last `celestial_emperor` on or before it.
 		std::string celestial_emperor;
 		if(const auto path = files.resolve("history/diplomacy/celestial_empire.txt"); std::filesystem::exists(path)) {
@@ -1031,6 +1049,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			entry.religion_icon = preview_icon_lookup(religion_icons, definition.religion, 0);
 			if(const auto level = tech_levels.find(definition.technology_group); level != tech_levels.end())
 				entry.technology_level = level->second;
+			entry.tech = {entry.technology_level, entry.technology_level, entry.technology_level};
 			// Start-date country modifiers for the economy model: base_values, then each technology tree's levels up to
 			// the group's start level (traditions and reforms are added below where they are read).
 			for(auto const& [key, value] : province_rules.country_base_values) entry.start_modifiers[key] += value;
@@ -1246,6 +1265,22 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			}
 			entry.start_facts = start.facts;
 			entry.start_capital = start.capital;
+			{
+				// The capital province's culture and religion for province tests, then the institutions it starts with.
+				start.year = int(sdk.date / 10000);
+				if(definition.capital < sdk.provinces.size()) {
+					auto const& province = sdk.provinces[definition.capital];
+					start.capital["culture"] = province.culture;
+					start.capital["religion"] = province.religion;
+					if(const auto group = culture_groups.find(province.culture); group != culture_groups.end()) start.capital["culture_group"] = group->second;
+					if(const auto faith = religions.find(province.religion); faith != religions.end()) start.capital["religion_group"] = faith->second.group;
+				}
+				for(auto const& rule : institution_rules) {
+					const auto holds = preview_evaluate_start_condition(rule.history, start);
+					if(holds == true) entry.institutions.push_back(rule.key);
+					else if(!holds) ++catalog.institutions_undecided;
+				}
+			}
 			if(reforms_known) { entry.government_attributes = start_attributes; entry.government_attributes_known = true; }
 			// National ideas: the country's own group, else the first generic group whose trigger holds at the start (an
 			// undecided trigger skips the group), else default_ideas.

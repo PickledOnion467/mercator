@@ -256,6 +256,7 @@ struct preview_technology {
 	int year = 0;
 	preview_modifier_list modifiers;
 	std::vector<std::string> enables; // units the level unlocks (`enable = <unit>`)
+	preview_modifier_list expects_institution; // `expects_institution = { feudalism = 0.5 }`
 };
 inline std::vector<preview_technology> read_preview_technologies(mercator::eu4::script::Document const& doc) {
 	std::vector<preview_technology> levels;
@@ -265,6 +266,7 @@ inline std::vector<preview_technology> read_preview_technologies(mercator::eu4::
 		auto& level = levels.emplace_back();
 		for(auto child = doc.nodes[top].first_child; child; child = doc.nodes[child].next_sibling)
 			if(!doc.nodes[child].block && doc.nodes[child].key == "enable") level.enables.emplace_back(doc.nodes[child].value);
+			else if(doc.nodes[child].block && doc.nodes[child].key == "expects_institution") level.expects_institution = preview_modifiers_of(doc, child);
 		for(auto& modifier : preview_modifiers_of(doc, top)) {
 			if(modifier.first == "year") level.year = int(modifier.second);
 			else level.modifiers.push_back(std::move(modifier));
@@ -415,7 +417,7 @@ inline double preview_modifier_sum(preview_modifier_list const& modifiers, std::
 // `unknown`, so callers can refuse to guess.
 struct preview_start_condition {
 	enum class kind : uint8_t { all, any, none, tag, dlc, constant, fact, capital, reform, attribute, nomad, estate, conditional, capital_id,
-		owned_development, owned_center_of_trade, ruler_skill, ruler_modifier, owns, owned_terrain, owned_any, accepted_culture, num_of_cities, unknown } type = kind::all;
+		owned_development, owned_center_of_trade, ruler_skill, ruler_modifier, owns, owned_terrain, owned_any, accepted_culture, num_of_cities, owner, year, unknown } type = kind::all;
 	std::string value, key; // fact: key = value; capital: children tested against the capital's location
 	bool constant = false;
 	std::vector<preview_start_condition> children;
@@ -443,6 +445,7 @@ struct preview_start_context {
 	// religion, religion_group, culture and culture_group of each owned province (any_owned_province)
 	std::vector<std::unordered_map<std::string, std::string>> const* owned_facts = nullptr;
 	std::vector<std::string> const* accepted_cultures = nullptr; // the history's accepted cultures at the start date
+	int year = 1444; // the start year (is_year)
 };
 inline bool preview_is_country_fact(std::string_view key) {
 	return key == "primary_culture" || key == "culture_group" || key == "religion" || key == "religion_group" ||
@@ -509,14 +512,22 @@ inline preview_start_condition read_preview_start_condition(mercator::eu4::scrip
 					scope.type = kind::owned_any;
 					condition.children.push_back(std::move(scope));
 				} else condition.children.push_back({kind::unknown, node.key});
+			} else if(node.key == "owner" && in_capital) {
+				// The province's owner: country tests again.
+				auto scope = read_preview_start_condition(doc, child, kind::all, false);
+				scope.type = kind::owner;
+				condition.children.push_back(std::move(scope));
 			} else if(node.key == "has_enabled_estate" || node.key == "has_disabled_estate" || node.key == "has_unlocked_estate")
 				condition.children.push_back({kind::constant, {}, {}, false}); // no estate changes before the start date
 			else condition.children.push_back({kind::unknown, node.key});
 			continue;
 		}
 		const bool yes = node.value == "yes";
+		if(node.key == "is_year") { condition.children.push_back({kind::year, node.value}); continue; }
+		if(node.key == "is_playing_custom_nation" && (yes || node.value == "no")) { condition.children.push_back({kind::constant, {}, {}, !yes}); continue; }
 		if(in_capital) {
-			if(preview_is_capital_fact(node.key)) condition.children.push_back({kind::fact, node.value, node.key});
+			if(node.key == "province_id") condition.children.push_back({kind::capital_id, node.value});
+			else if(preview_is_capital_fact(node.key)) condition.children.push_back({kind::fact, node.value, node.key});
 			else condition.children.push_back({kind::unknown, node.key});
 			continue;
 		}
@@ -569,6 +580,9 @@ inline std::optional<bool> preview_evaluate_start_condition(preview_start_condit
 	case kind::tag: return condition.value == context.tag;
 	case kind::dlc: return context.dlcs && std::ranges::find(*context.dlcs, condition.value) != context.dlcs->end();
 	case kind::constant: return condition.constant;
+	case kind::year:
+		if(!context.year) return std::nullopt;
+		return context.year >= std::atoi(condition.value.c_str());
 	case kind::unknown: return std::nullopt;
 	case kind::reform:
 		if(!context.reforms) return std::nullopt;
@@ -655,7 +669,7 @@ inline std::optional<bool> preview_evaluate_start_condition(preview_start_condit
 	}
 	default: break;
 	}
-	const bool capital = in_capital || condition.type == kind::capital;
+	const bool capital = condition.type != kind::owner && (in_capital || condition.type == kind::capital);
 	bool any_true = false, any_false = false, any_unknown = false;
 	for(auto const& child : condition.children) {
 		const auto result = preview_evaluate_start_condition(child, context, capital);
@@ -663,7 +677,7 @@ inline std::optional<bool> preview_evaluate_start_condition(preview_start_condit
 		else if(*result) any_true = true;
 		else any_false = true;
 	}
-	if(condition.type == kind::all || condition.type == kind::capital) {
+	if(condition.type == kind::all || condition.type == kind::capital || condition.type == kind::owner) {
 		if(any_false) return false;
 		return any_unknown ? std::nullopt : std::optional<bool>(true);
 	}

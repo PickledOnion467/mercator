@@ -14,6 +14,7 @@ struct preview_technology_level {
 	std::wstring name;
 	int year = 0;
 	std::vector<std::pair<std::string, double>> modifiers;
+	std::vector<std::pair<std::string, double>> expects_institution; // cost penalty while the institution is not embraced
 };
 
 // One mission of a starting mission tree: column (slot 1-5), row, name, icon sprite and prerequisites.
@@ -50,6 +51,8 @@ struct preview_country {
 	std::vector<std::pair<unsigned, std::wstring>> subjects;
 	bool is_emperor = false; // the Holy Roman Emperor at the start (history/diplomacy)
 	bool is_elector = false; // an elector at the start (country history)
+	std::array<unsigned, 3> tech{}; // administrative, diplomatic, military technology levels
+	std::vector<std::string> institutions; // embraced institutions (common/institutions keys)
 	// The realm's standing at the start date, as in the 1444 save: stability 0 for every country (England's 1 comes from
 	// an event), corruption 0, legitimacy 100 for monarchies (republican tradition and devotion are not modelled), and
 	// prestige +5 for independent countries and -5 for subjects (598 of 665 countries; the rest moved by events).
@@ -353,6 +356,8 @@ struct preview_catalog {
 	std::unordered_map<std::string, std::pair<uint32_t, uint32_t>> scripted_effects;
 	std::unordered_map<std::string, std::pair<uint32_t, uint32_t>> scripted_triggers; // common/scripted_triggers, the same way
 	std::unordered_map<std::string, std::wstring> event_texts;
+	std::vector<std::string> institution_keys; // common/institutions in file order
+	unsigned institutions_undecided = 0; // countries whose start institutions could not be decided
 	// common/government_names, in file order: the first entry whose trigger holds names the ruler's title by rank.
 	struct government_name { uint32_t document = 0, trigger = 0; std::array<std::string, 4> ruler_male, ruler_female; };
 	std::vector<government_name> government_names;

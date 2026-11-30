@@ -143,8 +143,8 @@ inline double preview_peace_province_ae(preview_catalog const& catalog, uint16_t
 }
 // Overextension a demanded province adds, in percent (FUN_1409a76d0, the peace view's column): for a province the
 // demander has no core on, min(development, AE_PROVINCE_CAP 30) x OVEREXTENSION_FACTOR (0.8) x (1 - X), where X is a
-// cached country value plus modifier 0x111, at most 0.9 (FUN_1403fa4b0). X is not identified; it is 0 for every country
-// in the 1444 save, whose overextension_percentage is exactly 0.8% per uncored development for all 18 overextended
+// cached country value plus administrative_efficiency (modifier 0x111), at most 0.9 (FUN_1403fa4b0). X is 0 for every
+// country in the 1444 save, whose overextension_percentage is exactly 0.8% per uncored development for all 18 overextended
 // countries. (The country's own overextension, FUN_1403cf2e0, has no development cap and x0.5 overseas.)
 inline double preview_peace_province_overextension(preview_catalog const& catalog, uint16_t p, unsigned demander) {
 	if(p >= catalog.province_profiles.size()) return 0.0;
