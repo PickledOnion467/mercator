@@ -4427,7 +4427,6 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					std::vector<std::pair<size_t, std::string>> keys;
 					for(auto const& [k, n] : undecided) keys.emplace_back(n, k);
 					std::ranges::sort(keys, std::greater{});
-					study_report << " | undecided:";
 					preview_unhandled_effects = nullptr;
 					std::vector<std::pair<size_t, std::string>> effects;
 					for(auto const& [k, n] : unhandled_effects) effects.emplace_back(n, k);

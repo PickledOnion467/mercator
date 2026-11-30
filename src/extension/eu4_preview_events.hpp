@@ -383,6 +383,9 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "is_city" && (yes || no)) return yes; // every owned province in 1444 is a city (colonies are not modelled)
 		if(node.key == "has_province_flag") return profile.flags.contains(value);
 		if(node.key == "fort_level") return profile.fort_level >= number();
+		if(node.key == "province_has_center_of_trade_of_level") return double(profile.center_of_trade) >= number();
+		if(node.key == "has_seat_in_parliament" && (yes || no)) return profile.parliament == yes;
+		if(node.key == "is_looted" && (yes || no)) return no; // looting is not simulated
 		// has_monsoon = X: the province's current monsoon (FUN_14095d970 sets it): its climate.txt monsoon zone, while its
 		// region's map/region.txt monsoon season covers today. The game gates this on a DLC flag (0x14233ff98), taken to be
 		// Dharma's (monsoons came with it; not traced).
@@ -476,6 +479,40 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	if(node.key == "has_regency" && (yes || no)) return c.regency == yes;
 	if(node.key == "has_institution") return std::ranges::find(c.institutions, value) != c.institutions.end();
 	if(node.key == "has_ruler_modifier") return std::ranges::find(c.ruler_modifiers, value) != c.ruler_modifiers.end();
+	// has_idea = X: an idea of a chosen group that has been taken (ideas are taken in order).
+	if(node.key == "has_idea") {
+		for(auto const& choice : c.idea_choices) {
+			auto const& def = catalog.idea_groups[choice.group];
+			for(size_t k = 0; k < def.idea_keys.size() && k < choice.taken; ++k) if(def.idea_keys[k] == value) return true;
+		}
+		return false;
+	}
+	// <idea group> = N: N or more ideas taken in that group (0 when the group is not chosen).
+	if(!value.empty() && std::isdigit(static_cast<unsigned char>(value[0])) && node.key.ends_with("_ideas"))
+		if(const auto group = std::ranges::find(catalog.idea_groups, node.key, &preview_catalog::idea_group_def::key); group != catalog.idea_groups.end()) {
+			const auto group_index = uint16_t(group - catalog.idea_groups.begin());
+			for(auto const& choice : c.idea_choices) if(choice.group == group_index) return double(choice.taken) >= number();
+			return number() <= 0;
+		}
+	if(node.key == "num_of_ports") {
+		double ports = 0;
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+			if(catalog.owners[p] == scope.country && catalog.province_profiles[p].coastal) ++ports;
+		return ports >= number();
+	}
+	if(node.key == "senior_union_with") {
+		const auto who = preview_scope_country(scope, value);
+		if(!who) return std::nullopt;
+		return *who && *who < catalog.countries.size() && catalog.countries[*who].overlord == scope.country && catalog.countries[*who].subject_type == "personal_union";
+	}
+	// Mechanics with no state in the preview, as at the start where none is set: rebels, revolutions, federations,
+	// explorers and conquistadors (leaders the player or the AI recruits).
+	if(node.key == "has_spawned_rebels" || node.key == "is_revolution_target" || node.key == "is_revolutionary" ||
+			node.key == "is_federation_nation" || node.key == "is_federation_leader")
+		return yes || no ? std::optional<bool>(no) : std::optional<bool>(false);
+	if(node.key == "num_of_rebel_controlled_provinces" || node.key == "num_federation_advancements" || node.key == "num_of_explorers" ||
+			node.key == "num_of_conquistadors")
+		return number() <= 0;
 	if(node.key == "has_idea_group" || node.key == "full_idea_group") {
 		for(auto const& choice : c.idea_choices) {
 			auto const& def = catalog.idea_groups[choice.group];
@@ -662,8 +699,37 @@ inline std::unordered_map<std::string, size_t>* preview_unhandled_effects = null
 inline std::unordered_map<std::string, size_t>* preview_undecided_keys = nullptr;
 inline std::optional<bool> preview_eval_trigger(mercator::eu4::script::Document const& doc, uint32_t block, preview_trigger_scope const& scope, bool any) {
 	bool undecided = false;
+	// if / else_if / else in a trigger: an if whose limit holds requires its other conditions; one whose limit fails holds
+	// and leaves the following else_if / else to apply. An undecided limit leaves the chain undecided.
+	bool chain_pending = false;
+	const auto conditions = [&](uint32_t node) -> std::optional<bool> {
+		bool open = false;
+		for(auto part = doc.nodes[node].first_child; part; part = doc.nodes[part].next_sibling) {
+			if(doc.nodes[part].block && doc.nodes[part].key == "limit") continue;
+			const auto h = preview_eval_trigger_node(doc, part, scope);
+			if(h == false) return false;
+			if(!h) open = true;
+		}
+		return open ? std::nullopt : std::optional<bool>(true);
+	};
 	for(auto child = doc.nodes[block].first_child; child; child = doc.nodes[child].next_sibling) {
-		const auto holds = preview_eval_trigger_node(doc, child, scope);
+		auto const& key = doc.nodes[child].key;
+		std::optional<bool> holds;
+		if(doc.nodes[child].block && (key == "if" || key == "else_if" || key == "else")) {
+			if(key != "if" && !chain_pending) { holds = true; }
+			else {
+				uint32_t limit = 0;
+				for(auto part = doc.nodes[child].first_child; part; part = doc.nodes[part].next_sibling)
+					if(doc.nodes[part].block && doc.nodes[part].key == "limit") limit = part;
+				const auto lim = key == "else" || !limit ? std::optional<bool>(true) : preview_eval_trigger(doc, limit, scope);
+				if(!lim) { holds = std::nullopt; chain_pending = false; }
+				else if(*lim) { holds = conditions(child); chain_pending = false; }
+				else { holds = true; chain_pending = key != "else"; }
+			}
+		} else {
+			chain_pending = false;
+			holds = preview_eval_trigger_node(doc, child, scope);
+		}
 		if(!holds) {
 			if(preview_undecided_keys) {
 				bool leaf = !doc.nodes[child].block;

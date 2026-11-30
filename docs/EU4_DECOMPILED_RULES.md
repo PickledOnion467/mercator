@@ -807,6 +807,12 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   - **Effect on events:** before this, flavor_jap.57 fired every month for each independent daimyo, because its reform
     never changed. It now fires once each.
 - **Study after these:** 78 AI events in a year, 36 effects unhandled.
+- **More triggers:**
+  - `if` / `else_if` / `else` inside triggers: an if whose limit fails holds, and the else after it then applies;
+  - `has_idea` and `<idea_group> = N` (ideas taken in that group);
+  - `num_of_ports`, `senior_union_with`, `province_has_center_of_trade_of_level` and `has_seat_in_parliament`;
+  - false, or zero, for mechanics with no state yet (as at the start): rebels, revolutions, federations, explorers,
+    conquistadors, looting.
 - **Monsoons are seasonal** (FUN_14095d970, the province update). A province gets its climate.txt monsoon zone's
   static modifier (mild, normal or severe, at static-modifier slots 0x2b0, 0x2c0 and 0x2d0) only while its region's
   `monsoon` season (map/region.txt, e.g. 00.06.01 to 00.09.30) covers today.

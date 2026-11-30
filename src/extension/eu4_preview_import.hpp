@@ -1156,6 +1156,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					else if(node.key != "ai_will_do" && node.key != "start") {
 						auto modifiers = preview_modifiers_of(*document, child);
 						def.idea_names.push_back(term(node.key));
+						def.idea_keys.push_back(node.key);
 						def.idea_effects.push_back(effect_text(modifiers));
 						def.idea_modifiers.push_back(std::move(modifiers));
 					}

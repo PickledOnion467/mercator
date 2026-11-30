@@ -477,6 +477,7 @@ struct preview_catalog {
 		std::wstring name;
 		unsigned category = 0;
 		std::vector<std::wstring> idea_names, idea_effects;
+		std::vector<std::string> idea_keys;
 		std::vector<std::vector<std::pair<std::string, double>>> idea_modifiers;
 		std::vector<std::pair<std::string, double>> bonus;
 		std::wstring bonus_effect;
