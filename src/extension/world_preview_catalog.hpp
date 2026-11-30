@@ -506,7 +506,10 @@ struct preview_catalog {
 	// months (years x 12; -1: no expiry), yearly_decay, min (-200), max (200), max_vassal (0: max applies).
 	struct opinion_modifier { int opinion = 0, months = -1, min = -200, max = 200, max_vassal = 0; double decay = 0; };
 	std::unordered_map<std::string, opinion_modifier> opinion_modifiers;
-	std::unordered_map<std::string, bool> personal_union_groups; // religion groups with can_form_personal_unions
+	std::unordered_map<std::string, bool> personal_union_groups;
+	// Religions for change_religion: the localised names of religions and groups, and each religion's `country` modifiers.
+	std::unordered_map<std::string, std::wstring> religion_names;
+	std::unordered_map<std::string, std::vector<std::pair<std::string, double>>> religion_country_modifiers; // religion groups with can_form_personal_unions
 	// Subject types (common/subject_types) for subjects made during play: localized title, sprite, static modifiers.
 	struct subject_type_info { std::wstring title; std::string sprite; std::vector<std::pair<std::string, double>> modifiers; };
 	std::unordered_map<std::string, subject_type_info> subject_types;

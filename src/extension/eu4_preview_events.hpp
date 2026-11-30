@@ -839,6 +839,53 @@ inline void preview_expire_opinions(preview_catalog& catalog) {
 	for(auto& c : catalog.countries)
 		std::erase_if(c.opinions, [&](auto const& o) { return o.expires != INT_MAX && o.expires <= int(catalog.today); });
 }
+// change_religion. A country's religion feeds its tolerance, missionary strength, envoys and trade bonuses through the
+// religion's `country` modifiers: the old religion's part is taken out and the new one's put in. The names and icon
+// follow (the icon from another country or province of that religion). Then on_religion_change fires (the on_action
+// eu4.exe fires for it; its effects come from the scripts). A province's religion changes its label and icon.
+inline void preview_change_country_religion(preview_catalog& catalog, unsigned country, std::string const& religion, std::mt19937* dice) {
+	if(!country || country >= catalog.countries.size() || !catalog.religion_country_modifiers.contains(religion)) return;
+	auto& c = catalog.countries[country];
+	if(c.religion_key == religion) return;
+	const auto apply = [&](std::string const& key, double sign) {
+		const auto found = catalog.religion_country_modifiers.find(key);
+		if(found == catalog.religion_country_modifiers.end()) return;
+		for(auto const& [name, value] : found->second) {
+			const double v = value * sign;
+			if(name == "tolerance_own") c.tolerance[0] += v;
+			else if(name == "tolerance_heretic") c.tolerance[1] += v;
+			else if(name == "tolerance_heathen") c.tolerance[2] += v;
+			else if(name == "global_missionary_strength") c.missionary_strength += v;
+			else if(name == "merchants") c.merchants += v;
+			else if(name == "diplomats") c.diplomats += v;
+			else if(name == "missionaries") c.missionaries += v;
+			else if(name == "colonists") c.colonists += v;
+			else if(name == "trade_efficiency") c.trade_efficiency_bonus += v;
+			else if(name == "trade_range_modifier") c.trade_range_bonus += v;
+		}
+	};
+	apply(c.religion_key, -1);
+	apply(religion, 1);
+	c.religion_key = religion;
+	c.religion_group_key = catalog.religion_group_of(religion);
+	if(const auto name = catalog.religion_names.find(religion); name != catalog.religion_names.end()) c.religion = name->second;
+	if(const auto name = catalog.religion_names.find(c.religion_group_key); name != catalog.religion_names.end()) c.religion_group = name->second;
+	for(auto const& other : catalog.countries)
+		if(&other != &c && other.religion_key == religion && other.religion_icon) { c.religion_icon = other.religion_icon; break; }
+	preview_fire_on_action(catalog, "on_religion_change", country, dice);
+}
+inline void preview_change_province_religion(preview_catalog& catalog, uint16_t province, std::string const& religion) {
+	if(!province || province >= catalog.province_profiles.size() || !catalog.religion_country_modifiers.contains(religion)) return;
+	auto& profile = catalog.province_profiles[province];
+	profile.religion_key = religion;
+	if(const auto name = catalog.religion_names.find(religion); name != catalog.religion_names.end()) {
+		const auto at = std::ranges::find(catalog.province_labels, name->second);
+		if(at != catalog.province_labels.end()) profile.religion = uint32_t(at - catalog.province_labels.begin());
+		else { profile.religion = uint32_t(catalog.province_labels.size()); catalog.province_labels.push_back(name->second); }
+	}
+	for(auto const& other : catalog.province_profiles)
+		if(&other != &profile && other.religion_key == religion && other.religion_icon) { profile.religion_icon = other.religion_icon; break; }
+}
 // A country becomes `overlord`'s subject of `type` during play: the overlord's subject list (with the type's title and
 // sprite, as the import fills them) and the type's static modifiers on the subject.
 inline void preview_make_subject(preview_catalog& catalog, unsigned overlord, unsigned subject, std::string const& type) {
@@ -1145,6 +1192,16 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		if(key == "add_base_tax") { preview_change_development(catalog, ctx.province, 0, number); return; }
 		if(key == "add_base_production") { preview_change_development(catalog, ctx.province, 1, number); return; }
 		if(key == "add_base_manpower") { preview_change_development(catalog, ctx.province, 2, number); return; }
+		if(key == "change_religion" && !node.block) {
+			std::string religion = value;
+			if(!catalog.religion_country_modifiers.contains(religion)) {
+				const auto other = preview_scope_country({&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from}, religion);
+				if(!other || !*other) { ++ctx.unhandled; return; }
+				religion = catalog.countries[*other].religion_key;
+			}
+			preview_change_province_religion(catalog, ctx.province, religion);
+			return;
+		}
 		++ctx.unhandled;
 		return;
 	}
@@ -1366,6 +1423,18 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	}
 	// country_event / province_event = { id days }: queued for the scope's country (only the player's events are run;
 	// other countries' are chosen by the AI, not simulated). FROM in the new event is this event's country.
+	// change_religion = <religion> (or a scope word or tag: that country's religion), for the scope country (the province
+	// scope is handled with the province effects).
+	if(key == "change_religion" && !node.block) {
+		std::string religion = value;
+		if(!catalog.religion_country_modifiers.contains(religion)) {
+			const auto other = preview_scope_country({&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from}, religion);
+			if(!other || !*other) { ++ctx.unhandled; return; }
+			religion = catalog.countries[*other].religion_key;
+		}
+		preview_change_country_religion(catalog, ctx.country, religion, ctx.random);
+		return;
+	}
 	// add_opinion = { who modifier }: the scope's opinion of `who` gains the modifier; reverse_add_opinion: `who`'s opinion
 	// of the scope. remove_opinion / reverse_remove_opinion take it away. (A `who` that cannot be resolved is unhandled.)
 	if(node.block && (key == "add_opinion" || key == "reverse_add_opinion" || key == "remove_opinion" || key == "reverse_remove_opinion")) {
@@ -1800,6 +1869,15 @@ inline void preview_describe_effect(preview_catalog const& catalog, mercator::eu
 			for(size_t at; (at = effects.find(L"\r\n")) != effects.npos;) effects.replace(at, 2, L"\n   ");
 			if(!effects.empty()) out += L"\n   " + effects;
 		}
+		return;
+	}
+	if(key == "change_religion" && !node.block) {
+		const auto name = catalog.religion_names.find(value);
+		std::wstring religion = name != catalog.religion_names.end() ? name->second : simple_fs::utf8_to_native(value);
+		if(name == catalog.religion_names.end())
+			if(const auto other = preview_scope_country({&catalog, country, year, province}, value); other && *other && *other < catalog.countries.size())
+				religion = catalog.countries[*other].religion;
+		line(std::wstring(province ? L"The province converts to " : L"Our state religion becomes ") + religion);
 		return;
 	}
 	if(node.block && (key == "add_opinion" || key == "reverse_add_opinion" || key == "remove_opinion" || key == "reverse_remove_opinion")) {

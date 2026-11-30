@@ -3890,6 +3890,18 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									data.catalog.today = saved_today;
 									run("remove_opinion = { who = ENG modifier = insulted } remove_opinion = { who = ENG modifier = had_war_with_us }");
 								}
+								{
+									// change_religion (eu4_preview_events.hpp): the country, then the capital, and back.
+									const auto before = player_nation.religion_key;
+									const auto tolerance_before = player_nation.tolerance;
+									const auto unhandled_religion = run("change_religion = sunni capital_scope = { change_religion = sunni }");
+									study_report << "religion " << before << "->" << player_nation.religion_key << " group=" << player_nation.religion_group_key << " name=" <<
+										simple_fs::native_to_utf8(player_nation.religion) << " tolerance_own=" << tolerance_before[0] << "->" << player_nation.tolerance[0] <<
+										" heretic=" << tolerance_before[1] << "->" << player_nation.tolerance[1] << " capital=" << data.catalog.province_profiles[player_nation.capital].religion_key <<
+										" label=" << simple_fs::native_to_utf8(data.catalog.province_labels[data.catalog.province_profiles[player_nation.capital].religion]) << " unhandled=" << unhandled_religion;
+									run("change_religion = catholic capital_scope = { change_religion = catholic }");
+									study_report << " back=" << player_nation.religion_key << " tolerance_own=" << player_nation.tolerance[0] << "\n";
+								}
 								const auto ruler_before = simple_fs::native_to_utf8(player_nation.ruler);
 								const auto heir_before = simple_fs::native_to_utf8(player_nation.heir);
 								const double stability_before = player_nation.stability;

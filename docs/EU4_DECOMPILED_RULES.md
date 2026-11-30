@@ -679,6 +679,18 @@ Ported in `src/extension/eu4_preview_events.hpp` (`preview_add_opinion`, `previe
   - the scoped pair modifier in the decay;
   - delayed_decay, which improving relations sets.
 
+## Religion changes
+
+`change_religion` (src/extension/eu4_preview_events.hpp). The religion is a key, or a scope word or tag standing for
+that country's religion.
+- **A country:**
+  - its tolerance, missionary strength, envoys and trade efficiency and range lose the old religion's `country`
+    modifiers and gain the new one's;
+  - the religion and group names and the icon follow;
+  - on_religion_change fires, and its effects come from the scripts.
+- **A province:** its religion, label and icon change.
+- **Not ported:** whatever else eu4.exe does on a conversion (not traced).
+
 ## Events (from the script files, not from eu4.exe)
 
 Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/event_modifiers`. The code is in `src/extension/eu4_preview_events.hpp`.

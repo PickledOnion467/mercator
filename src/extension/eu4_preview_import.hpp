@@ -1814,6 +1814,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		for(auto const& [faith, info] : religions) {
 			catalog.religion_groups.emplace(faith, info.group);
 			if(info.personal_unions) catalog.personal_union_groups[info.group] = true;
+			catalog.religion_names.insert_or_assign(faith, term(faith));
+			catalog.religion_names.insert_or_assign(info.group, term(info.group));
+			auto& modifiers = catalog.religion_country_modifiers[faith];
+			for(auto const& [key, value] : info.country) modifiers.emplace_back(key, value);
 		}
 		// Subject types for subjects made during play: the title, sprite and the static modifiers the subject gets.
 		{
