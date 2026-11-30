@@ -209,7 +209,10 @@ Inland seas are the `inland_sea` terrain of `map/terrain.txt`: its `terrain_over
   - a recent owner change in history: 137 of the 140 have none since 1414.
 
   Many of the 100s are native lands (South America), whose tax in the save is higher than Mercator's, so that autonomy does not reduce their tax the usual way. The source of the 100s and of the extra 2–7 points is still open.
-  - **The formula is in doubt.** Armagnac (appanage) has base tax 5 / 3 / 2 with save autonomy 29 / 39 / 2, and collects 21.4 a year. Applying autonomy as Mercator does gives less. Adding it to the tax modifier gives 19.3, and half-autonomy multiplication gives 20.7. Next step: trace how eu4.exe applies `local_autonomy_multiplicative` to tax, rather than fit it.
+  - **Province tax formula (`FUN_140a10480`, behind `PROV_TAX_DESCR`):** yearly tax = (base tax + the capital term + flat local tax, modifier 0x17) × max(0, 1 + local and owner tax modifiers, 0x19 / 0x1a) × (1 + autonomy × the `local_autonomy_multiplicative` modifier's `local_tax_modifier`). That modifier is −1.0, so the last factor is × (1 − autonomy), as Mercator applies it.
+    - **Autonomy used:** the province's, kept between the minimum at offset 0x428 and the maximum at offset 0x2df4.
+    - **Monthly:** × 0.083.
+    - **Where the gaps come from:** the start-date autonomy values (Armagnac 29 / 39 in the save against 25 in history) and other modifiers, not the formula.
   - **Natives:** North American natives are still +1.3 a year high in the save.
 
 - **Province force limit terms (2026-11-29):** force limits now add each owned province's own terms. These are the trade good's `province` block (grain: land +0.5; naval supplies: naval +0.5, counted in every owned province, not only ports) and buildings / province modifiers (`land_forcelimit`, `naval_forcelimit`).
