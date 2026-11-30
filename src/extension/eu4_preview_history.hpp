@@ -45,6 +45,8 @@ struct preview_country_record {
 	std::vector<std::string> ruler_flags; // set_ruler_flag since the last `monarch`
 	bool elector = false; // `elector = yes` (a Holy Roman Empire elector)
 	bool ruler_regent = false; // the last `monarch` has regent = yes (a regency council)
+	double mercantilism = 10; // `mercantilism = N` (the game's start value is 10)
+	double piety = 0, army_professionalism = 0; // add_piety / add_army_professionalism sums
 };
 inline preview_country_record historical_country_record(mercator::eu4::script::Document const& document, uint32_t date) {
 	preview_country_record record;
@@ -69,6 +71,9 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 		if(node.key == "add_ruler_personality" && !node.value.empty()) record.ruler_personalities.push_back(node.value);
 		else if(node.key == "set_ruler_flag" && !node.value.empty()) record.ruler_flags.push_back(node.value);
 		else if(node.key == "elector") record.elector = node.value == "yes";
+		else if(node.key == "mercantilism") record.mercantilism = std::atof(node.value.c_str());
+		else if(node.key == "add_piety") record.piety += std::atof(node.value.c_str());
+		else if(node.key == "add_army_professionalism") record.army_professionalism += std::atof(node.value.c_str());
 		else if(node.key == "clr_ruler_flag") std::erase(record.ruler_flags, node.value);
 		else if(node.key == "remove_ruler_personality") std::erase(record.ruler_personalities, node.value);
 		else if(node.key == "clear_scripted_personalities") record.ruler_personalities.clear();

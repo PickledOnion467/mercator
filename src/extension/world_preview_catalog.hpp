@@ -52,6 +52,12 @@ struct preview_country {
 	bool is_emperor = false; // the Holy Roman Emperor at the start (history/diplomacy)
 	bool is_elector = false; // an elector at the start (country history)
 	bool regency = false; // a regency council (history: the monarch has regent = yes)
+	// Government and religious values events change. Start values as the 1444 save shows them: mercantilism 10 (or the
+	// history's), republican tradition 100 for republics, horde unity 100 for steppe hordes, piety and army
+	// professionalism from the history, the rest 0. Ranges: piety -1..1, army professionalism 0..1, others 0..100
+	// (papal influence and church power not below 0).
+	double mercantilism = 10, republican_tradition = 0, piety = 0, devotion = 0, papal_influence = 0, horde_unity = 0,
+		army_professionalism = 0, meritocracy = 0, church_power = 0;
 	std::vector<std::string> ruler_modifiers; // add_ruler_modifier names for the current ruler (history and events)
 	std::unordered_map<std::string, uint16_t> flag_dates; // day each country flag was set (had_country_flag)
 	// Start-date relations (history/diplomacy) and the subject relation.

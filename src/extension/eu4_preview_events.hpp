@@ -384,6 +384,15 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "num_of_cities") return double(c.owned) >= n;
 		if(node.key == "total_development") return double(c.total_development) >= n;
 		if(node.key == "government_rank") return double(c.rank) >= n;
+		if(node.key == "mercantilism") return c.mercantilism >= n;
+		if(node.key == "republican_tradition") return c.republican_tradition >= n;
+		if(node.key == "piety") return c.piety >= n;
+		if(node.key == "devotion") return c.devotion >= n;
+		if(node.key == "papal_influence") return c.papal_influence >= n;
+		if(node.key == "horde_unity") return c.horde_unity >= n;
+		if(node.key == "army_professionalism") return c.army_professionalism >= n;
+		if(node.key == "meritocracy") return c.meritocracy >= n;
+		if(node.key == "church_power") return c.church_power >= n;
 	}
 	// Personalities from the country history; a ruler may have others EU4 gives at the start, so a missing one is undecided.
 	if(node.key == "ruler_has_personality" && std::ranges::find(c.ruler_personalities, value) != c.ruler_personalities.end()) return true;
@@ -736,6 +745,15 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	// Country values Mercator keeps: corruption and legitimacy (0-100), army tradition (0-100), inflation (percent,
 	// not below 0), manpower (add_manpower is in thousands of men) and sailors (men).
 	if(key == "add_corruption") { c.corruption = std::clamp(c.corruption + number, 0.0, 100.0); return; }
+	if(key == "add_mercantilism") { c.mercantilism = std::clamp(c.mercantilism + number, 0.0, 100.0); return; }
+	if(key == "add_republican_tradition") { c.republican_tradition = std::clamp(c.republican_tradition + number, 0.0, 100.0); return; }
+	if(key == "add_piety") { c.piety = std::clamp(c.piety + number, -1.0, 1.0); return; }
+	if(key == "add_devotion") { c.devotion = std::clamp(c.devotion + number, 0.0, 100.0); return; }
+	if(key == "add_papal_influence") { c.papal_influence = std::max(0.0, c.papal_influence + number); return; }
+	if(key == "add_horde_unity") { c.horde_unity = std::clamp(c.horde_unity + number, 0.0, 100.0); return; }
+	if(key == "add_army_professionalism") { c.army_professionalism = std::clamp(c.army_professionalism + number, 0.0, 1.0); return; }
+	if(key == "add_meritocracy") { c.meritocracy = std::clamp(c.meritocracy + number, 0.0, 100.0); return; }
+	if(key == "add_church_power") { c.church_power = std::max(0.0, c.church_power + number); return; }
 	if(key == "add_legitimacy") { c.legitimacy = std::clamp(c.legitimacy + number, 0.0, 100.0); return; }
 	if(key == "add_army_tradition") { c.military.army_tradition = std::clamp(c.military.army_tradition + number, 0.0, 100.0); return; }
 	if(key == "add_inflation") {
