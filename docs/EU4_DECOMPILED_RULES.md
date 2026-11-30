@@ -826,6 +826,9 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
 - **Province effects:** `random_neighbor_province` / `every_neighbor_province` (with a limit), `add_claim`,
   `remove_claim` and `add_permanent_claim` (permanent claims are not distinguished). `event_target:` and
   `save_event_target_as` now work from province scopes too.
+- **Province scopes by id and area:** `452 = { ... }` runs its effects on the province with that history id;
+  `bohemia_area = { ... }` and `<region> = { ... }` run them on every province of the area or region that passes the
+  optional `limit`. Each province's owner becomes the country scope.
 - **Casus belli from scripts:**
   - `add_casus_belli` / `reverse_add_casus_belli = { target type months }` give the holder a casus belli of the type
     against the target, for `months` (else the type's months in common/cb_types; none: until removed);

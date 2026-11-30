@@ -1575,6 +1575,44 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		ctx.province = outer_province;
 		return;
 	}
+	// Province scopes by id (`452 = { ... }`, the province's history id) and by area or region (`bohemia_area = { ... }`:
+	// every province of it, with an optional limit).
+	if(node.block && !key.empty() && (std::isdigit(static_cast<unsigned char>(key[0])) || key.ends_with("_area") || key.ends_with("_region"))) {
+		std::vector<uint16_t> chosen;
+		uint32_t limit = 0;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+			if(doc.nodes[part].block && doc.nodes[part].key == "limit") limit = part;
+		const unsigned root = ctx.root ? ctx.root : ctx.country;
+		if(std::isdigit(static_cast<unsigned char>(key[0]))) {
+			const unsigned id = unsigned(std::atoi(key.c_str()));
+			for(size_t p = 1; p < catalog.province_profiles.size(); ++p)
+				if(catalog.province_profiles[p].original_id == id) { chosen.push_back(uint16_t(p)); break; }
+		} else {
+			const bool area = key.ends_with("_area");
+			for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+				auto const& profile = catalog.province_profiles[p];
+				if((area ? profile.area_key : profile.region_key) != key) continue;
+				const unsigned owner = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+				if(limit && preview_eval_trigger(doc, limit, {&catalog, owner ? owner : ctx.country, ctx.year, uint16_t(p), root, ctx.from}) != true) continue;
+				chosen.push_back(uint16_t(p));
+			}
+		}
+		if(chosen.empty() && std::isdigit(static_cast<unsigned char>(key[0]))) { ++ctx.unhandled; return; }
+		const auto outer_country = ctx.country, outer_root = ctx.root;
+		const auto outer_province = ctx.province;
+		ctx.root = root;
+		for(const auto q : chosen) {
+			ctx.province = q;
+			if(q < catalog.owners.size() && catalog.owners[q]) ctx.country = catalog.owners[q];
+			bool inner = false;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+				if(!(doc.nodes[part].block && doc.nodes[part].key == "limit")) preview_run_effect(doc, part, ctx, inner);
+			ctx.country = outer_country;
+		}
+		ctx.root = outer_root;
+		ctx.province = outer_province;
+		return;
+	}
 	// random_neighbor_province / every_neighbor_province (province scope): land provinces next to this one, with a limit.
 	if(node.block && ctx.province && (key == "random_neighbor_province" || key == "every_neighbor_province")) {
 		uint32_t limit = 0;
