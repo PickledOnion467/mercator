@@ -896,6 +896,13 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
 - **num_of_owned_provinces_with = { value ... }:** owned provinces where the rest holds; undecided provinces count
   both ways.
 - **Sieges:** `has_siege` and `sieged_by = <country>` read the preview's sieges.
+- **Yet more triggers:** `num_of_royal_marriages`, `has_wartaxes` (the war_taxes modifier), `knows_country` (owns or has
+  discovered the other's capital by its history discovered_by), `legitimacy_or_horde_unity` (horde unity for a steppe
+  horde), `crown_land_share` (when the estates were decided), a province by id as a trigger scope (`789 = { ... }`),
+  `privateer_power` (0). None yet: imperial incidents, Council of Trent positions, heirs leading armies.
+  `any_province` stays undecided: scanning the map in every country's roll made the rolls 40% slower.
+- **Speed:** the commonest leaves (`has_dlc`, `tag`, `religion`, `has_country_flag` ...) are answered first. The
+  monthly rolls test about 4 million trigger nodes; this took them from 2.0 to 1.5 s a month.
 - **None in the preview yet** (decided as absent): colonies (`colony = N`), Janissaries, church aspects, hired
   mercenary companies, former colonial nations, revolutions, policies.
 - **manpower_percentage:** the pool over the maximum (the pool starts full, an approximation).

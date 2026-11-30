@@ -271,6 +271,24 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	std::erase(value, '"');
 	const bool yes = value == "yes", no = value == "no";
 	const auto number = [&] { return std::atof(value.c_str()); };
+	// Fast path: the commonest leaves (has_dlc, tag, religion, flags ... are most calls in the monthly rolls) answered
+	// before the long chain below, with the same answers it gives.
+	if(!node.block) {
+		auto const& k = node.key;
+		if(k == "has_dlc") return std::ranges::find(catalog.active_dlcs, value) != catalog.active_dlcs.end();
+		if(k == "is_year") return scope.year >= int(number());
+		if(!scope.province && !(value == "ROOT" || value == "FROM" || value == "PREV" || value == "THIS")) {
+			if(k == "tag") return c.tag == value;
+			if(k == "religion") return c.religion_key == value;
+			if(k == "has_country_flag") return preview_has_country_flag(c, value);
+			if(k == "was_tag") return false; // tag changes are not modelled
+			if(k == "has_country_modifier") return preview_has_country_modifier(c, value);
+			if(k == "primary_culture") return c.culture_key == value;
+			if(k == "has_reform") return std::ranges::find(c.reform_keys, value) != c.reform_keys.end();
+			if(k == "culture_group") return c.culture_group_key == value;
+			if(k == "religion_group") return c.religion_group_key == value;
+		}
+	}
 	if(node.block) {
 		if(node.key == "AND") return preview_eval_trigger(doc, index, scope);
 		if(node.key == "OR") return preview_eval_trigger(doc, index, scope, true);
@@ -302,6 +320,19 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			if(double(yes_count + open) < at_least) return false;
 			return std::nullopt;
 		}
+		// A province by its history id (`789 = { owned_by = ROOT }`): the block in that province's scope.
+		if(node.block && !node.key.empty() && std::isdigit(static_cast<unsigned char>(node.key[0]))) {
+			const unsigned id = unsigned(std::atoi(node.key.c_str()));
+			for(size_t p = 1; p < catalog.province_profiles.size(); ++p)
+				if(catalog.province_profiles[p].original_id == id) {
+					auto inner = scope;
+					if(!inner.root) inner.root = scope.country;
+					inner.province = uint16_t(p);
+					return preview_eval_trigger(doc, index, inner);
+				}
+			return std::nullopt;
+		}
+		// any_province stays undecided: a scan of the whole map in every country's monthly roll made the rolls 40% slower.
 		if(node.key == "any_owned_province" && !scope.province) {
 			bool undecided = false;
 			for(size_t p = 1; p < catalog.owners.size(); ++p) {
@@ -580,6 +611,23 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	if(node.key == "has_estate_privilege") return std::ranges::find(c.privilege_keys, value) != c.privilege_keys.end();
 	if(node.key == "num_of_subjects") return double(c.subjects.size()) >= number();
 	if(node.key == "num_of_allies") return double(c.allies.size()) >= number();
+	if(node.key == "num_of_royal_marriages") return double(c.royal_marriages.size()) >= number();
+	// has_wartaxes: war taxes are on (the preview keeps them as the war_taxes country modifier).
+	if(node.key == "has_wartaxes" && (yes || no)) return preview_has_country_modifier(c, "war_taxes") == yes;
+	// knows_country = X: the country owns X's capital or the capital's history discovered_by names its group or tag.
+	if(node.key == "knows_country") {
+		const auto who = preview_scope_country(scope, value);
+		if(!who) return std::nullopt;
+		if(!*who || *who >= catalog.countries.size()) return false;
+		const auto cap = catalog.countries[*who].capital;
+		if(!cap || cap >= catalog.province_profiles.size()) return std::nullopt;
+		if(cap < catalog.owners.size() && catalog.owners[cap] == scope.country) return true;
+		return std::ranges::any_of(catalog.province_profiles[cap].discovered_by, [&](std::string const& d) { return d == c.tag || d == c.technology_group_key; });
+	}
+	// None in the preview yet: imperial incidents, the Council of Trent (no reformation), heirs leading armies.
+	if(node.key == "active_imperial_incident") return false;
+	if(node.key == "council_position") return false;
+	if(node.key == "is_heir_leader" && (yes || no)) return no;
 	// has_discovered = <province id> (country scope): the province's history discovered_by names the country's technology
 	// group or tag, or the country owns it (exploration during play is not simulated).
 	if(node.key == "has_discovered" && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
@@ -701,6 +749,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "is_city" && (yes || no)) return yes; // every owned province in 1444 is a city (colonies are not modelled)
 		if(node.key == "has_province_flag") return profile.flags.contains(value);
 		if(node.key == "fort_level") return profile.fort_level >= number();
+		if(node.key == "privateer_power") return 0.0 >= number(); // no privateers in the preview
 		// has_siege: a siege of the province is going on; sieged_by = <country>: by that country.
 		if(node.key == "has_siege" && (yes || no))
 			return std::ranges::any_of(catalog.sieges, [&](auto const& sg) { return sg.province == scope.province; }) == yes;
@@ -913,6 +962,14 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "treasury") return c.military.treasury >= n;
 		if(node.key == "corruption") return c.corruption >= n;
 		if(node.key == "legitimacy") return c.legitimacy >= n;
+		// legitimacy_or_horde_unity: horde unity for a steppe horde, legitimacy otherwise.
+		if(node.key == "legitimacy_or_horde_unity")
+			return (std::ranges::find(c.reform_keys, std::string("steppe_horde")) != c.reform_keys.end() ? c.horde_unity : c.legitimacy) >= n;
+		// crown_land_share: the crown's share of land (percent), when every estate condition was decided.
+		if(node.key == "crown_land_share") {
+			if(!c.estates_known) return std::nullopt;
+			return c.crown_land >= n;
+		}
 		if(node.key == "army_tradition") return c.military.army_tradition >= n;
 		if(node.key == "inflation") return c.military.inflation >= n;
 		if(node.key == "manpower") return c.military.manpower >= n * 1000.0;
