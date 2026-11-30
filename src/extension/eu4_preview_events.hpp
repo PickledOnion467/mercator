@@ -166,7 +166,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	if(node.key == "was_tag") return false; // tag changes are not modelled: no country has had another tag
 	if(node.key == "has_government_attribute" && c.government_attributes_known)
 		return std::ranges::find(c.government_attributes, value) != c.government_attributes.end();
-	if(node.key == "is_part_of_hre" || node.key == "dominant_religion")
+	if(node.key == "is_part_of_hre" || node.key == "dominant_religion" || node.key == "is_emperor_of_china")
 		if(const auto found = c.start_facts.find(node.key); found != c.start_facts.end() && !found->second.empty()) return found->second == value;
 	if(node.key == "is_subject_of_type" || node.key == "is_march") {
 		// A country that is nobody's subject is no subject of any type; the type of a subject is not looked up here.

@@ -992,6 +992,18 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		}
 		bool modifier_order_read = false;
 		std::unordered_map<std::string, size_t> modifier_order;
+		// The Emperor of China at the start: history/diplomacy/celestial_empire.txt's last `celestial_emperor` on or before it.
+		std::string celestial_emperor;
+		if(const auto path = files.resolve("history/diplomacy/celestial_empire.txt"); std::filesystem::exists(path)) {
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			uint32_t latest = 0;
+			for(auto node = document.nodes.empty() ? 0 : document.nodes[0].first_child; node; node = document.nodes[node].next_sibling) {
+				const auto when = mercator::eu4::script::date_key(document.nodes[node].key);
+				if(!document.nodes[node].block || !when || when > sdk.date || when < latest) continue;
+				for(auto part = document.nodes[node].first_child; part; part = document.nodes[part].next_sibling)
+					if(!document.nodes[part].block && document.nodes[part].key == "celestial_emperor") { celestial_emperor = document.nodes[part].value; latest = when; }
+			}
+		}
 		for(size_t i = 1; i < catalog.countries.size() && i < sdk.countries.size(); ++i) {
 			auto& entry = catalog.countries[i];
 			auto const& definition = sdk.countries[i];
@@ -1195,7 +1207,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			}
 			start.facts = {{"primary_culture", definition.culture}, {"religion", definition.religion},
 				{"technology_group", definition.technology_group}, {"government", definition.government}, // unit_type: the history's, else the technology group's name (the 1444 save: 1,003 of 1,003 countries)
-				{"unit_type", definition.unit_type.empty() ? definition.technology_group : definition.unit_type}};
+				{"unit_type", definition.unit_type.empty() ? definition.technology_group : definition.unit_type},
+				{"is_emperor_of_china", celestial_emperor.empty() ? std::string{} : definition.tag == celestial_emperor ? "yes" : "no"}};
 			// dominant_religion: the religion of the most development among owned provinces. is_part_of_hre: the capital
 			// is in the Empire (province history `hre = yes`).
 			{

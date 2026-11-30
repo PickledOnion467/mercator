@@ -375,8 +375,14 @@ inline void read_preview_government_reforms(mercator::eu4::script::Document cons
 					}
 				}
 				if(!readable) continue;
-				for(auto part = field.first_child; part; part = doc.nodes[part].next_sibling)
+				for(auto part = field.first_child; part; part = doc.nodes[part].next_sibling) {
 					if(!doc.nodes[part].block && doc.nodes[part].value == "yes") reform.dlc_attributes.push_back({required, forbidden, doc.nodes[part].key});
+					// A custom_attributes block inside the conditional (ottoman_government: enables_estate_janissaries).
+					if(doc.nodes[part].block && doc.nodes[part].key == "custom_attributes")
+						for(auto attribute = doc.nodes[part].first_child; attribute; attribute = doc.nodes[attribute].next_sibling)
+							if(!doc.nodes[attribute].block && doc.nodes[attribute].value == "yes")
+								reform.dlc_attributes.push_back({required, forbidden, doc.nodes[attribute].key});
+				}
 			}
 		}
 		// Basic reforms (monarchy_mechanic, native_basic_reform ...) have no icon but carry modifiers every such country has.
@@ -440,7 +446,8 @@ struct preview_start_context {
 };
 inline bool preview_is_country_fact(std::string_view key) {
 	return key == "primary_culture" || key == "culture_group" || key == "religion" || key == "religion_group" ||
-		key == "technology_group" || key == "government" || key == "dominant_religion" || key == "is_part_of_hre" || key == "unit_type";
+		key == "technology_group" || key == "government" || key == "dominant_religion" || key == "is_part_of_hre" || key == "unit_type" ||
+		key == "is_emperor_of_china";
 }
 inline bool preview_is_capital_fact(std::string_view key) {
 	return key == "continent" || key == "superregion" || key == "region" || key == "area" ||
