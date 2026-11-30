@@ -807,8 +807,12 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   - **Effect on events:** before this, flavor_jap.57 fired every month for each independent daimyo, because its reform
     never changed. It now fires once each.
 - **Study after these:** 78 AI events in a year, 36 effects unhandled.
-  - The largest undecided trigger left is `has_monsoon`. Whether it means the season or only the province's climate
-    is not established.
+- **Monsoons are seasonal** (FUN_14095d970, the province update). A province gets its climate.txt monsoon zone's
+  static modifier (mild, normal or severe, at static-modifier slots 0x2b0, 0x2c0 and 0x2d0) only while its region's
+  `monsoon` season (map/region.txt, e.g. 00.06.01 to 00.09.30) covers today.
+  - This is behind a DLC flag (0x14233ff98), taken to be Dharma's (monsoons came with it; not traced).
+  - `has_monsoon = X` tests that current monsoon.
+  - This install has Dharma disabled, so it is false here.
 - **Personal deities:** `change_personal_deity` sets the country's deity. Its modifiers (common/personal_deities, the
   numeric keys) replace the old deity's, and `has_personal_deity` tests it.
 - **Effect scopes:**
