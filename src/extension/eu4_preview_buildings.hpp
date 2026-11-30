@@ -1,0 +1,109 @@
+#pragma once
+// Constructing buildings in a province.
+#include "world_preview_catalog.hpp"
+#include "eu4_preview_economy.hpp"
+#include "eu4_preview_events.hpp"
+#include <algorithm>
+#include <cmath>
+
+namespace extension {
+namespace {
+inline preview_catalog::building_def const* preview_building(preview_catalog const& catalog, std::string_view key) {
+	for(auto const& def : catalog.building_defs) if(def.key == key) return &def;
+	return nullptr;
+}
+// Whether a country may start a building in a province: it owns it; the technology allowing it is reached; it is not
+// built, under way or superseded (a built building that makes it obsolete); a port where the building needs one; a
+// manufactory only for the province's trade good and only one; and a free building slot unless it upgrades one.
+// Forts are not offered (fort levels are not rebuilt in Mercator).
+inline bool preview_can_build(preview_catalog const& catalog, uint16_t p, unsigned country, size_t b) {
+	if(b >= catalog.building_defs.size() || p >= catalog.owners.size() || catalog.owners[p] != country || country >= catalog.countries.size()) return false;
+	auto const& def = catalog.building_defs[b];
+	auto const& c = catalog.countries[country];
+	auto const& profile = catalog.province_profiles[p];
+	if(def.unlock_tree < 0 || c.tech[size_t(def.unlock_tree)] < def.unlock_level || def.key.starts_with("fort_") || def.cost <= 0) return false;
+	const auto built = [&](std::string_view key) { return std::ranges::find(profile.buildings, key) != profile.buildings.end(); };
+	if(built(def.key)) return false;
+	if(std::ranges::any_of(catalog.constructions, [&](auto const& k) { return k.province == p; })) return false; // one at a time
+	for(auto const& key : profile.buildings)
+		if(const auto* other = preview_building(catalog, key); other && other->make_obsolete == def.key) return false;
+	if(def.needs_port && !profile.coastal) return false;
+	if(def.build_trigger &&
+		preview_eval_trigger(*catalog.event_documents[def.document], def.build_trigger, {&catalog, country, 1444, p}) != true) return false;
+	if(!def.manufactory_goods.empty()) {
+		if(std::ranges::find(def.manufactory_goods, profile.goods_key) == def.manufactory_goods.end()) return false;
+		for(auto const& key : profile.buildings)
+			if(const auto* other = preview_building(catalog, key); other && !other->manufactory_goods.empty()) return false;
+	}
+	const bool upgrade = !def.make_obsolete.empty() && built(def.make_obsolete);
+	return upgrade || double(profile.buildings.size()) < double(profile.building_slots);
+}
+// Ducats to build: the building's cost x (1 + build_cost); months: its time x (1 + build_time). The province's own
+// local_build_cost / local_build_time are not modelled. (Modifier indexes 6 to 9; the build command is not traced.)
+inline double preview_building_cost(preview_catalog const& catalog, unsigned country, size_t b) {
+	return std::floor(catalog.building_defs[b].cost * std::max(0.0, 1.0 + preview_country_modifier(catalog.countries[country], "build_cost")));
+}
+inline unsigned preview_building_months(preview_catalog const& catalog, unsigned country, size_t b) {
+	return unsigned(std::max(1.0, std::round(catalog.building_defs[b].months * (1.0 + preview_country_modifier(catalog.countries[country], "build_time")))));
+}
+inline bool preview_start_building(preview_catalog& catalog, uint16_t p, unsigned country, size_t b) {
+	if(!preview_can_build(catalog, p, country, b)) return false;
+	auto& c = catalog.countries[country];
+	const double cost = preview_building_cost(catalog, country, b);
+	if(c.military.treasury < cost) return false;
+	c.military.treasury -= cost;
+	catalog.constructions.push_back({p, uint16_t(b), uint16_t(preview_building_months(catalog, country, b)), country});
+	return true;
+}
+// Adds or takes away a building's province modifiers in the per-province economy terms.
+inline void preview_apply_building(preview_catalog& catalog, uint16_t p, preview_catalog::building_def const& def, double sign) {
+	const auto value = [&](char const* key) {
+		double total = 0;
+		for(auto const& [name, amount] : def.modifiers) if(name == key) total += amount;
+		return total * sign;
+	};
+	const auto old_manpower = [&] {
+		double total = 0;
+		for(auto const& key : catalog.province_profiles[p].buildings)
+			if(const auto* other = preview_building(catalog, key))
+				for(auto const& [name, amount] : other->modifiers) if(name == "local_manpower_modifier") total += amount;
+		return total;
+	};
+	const double before = old_manpower();
+	if(p < catalog.province_local_tax.size()) catalog.province_local_tax[p] += value("local_tax_modifier");
+	if(p < catalog.province_local_efficiency.size()) catalog.province_local_efficiency[p] += value("local_production_efficiency");
+	if(p < catalog.province_local_goods.size()) catalog.province_local_goods[p] += value("trade_goods_size_modifier");
+	if(p < catalog.province_raw_goods.size()) catalog.province_raw_goods[p] += catalog.manufactory_goods_factor * value("trade_goods_size");
+	if(p < catalog.province_land_forcelimit.size()) catalog.province_land_forcelimit[p] += value("land_forcelimit");
+	if(p < catalog.province_naval_forcelimit.size()) catalog.province_naval_forcelimit[p] += value("naval_forcelimit");
+	const double after = before + value("local_manpower_modifier");
+	if(p < catalog.province_manpower.size() && 1.0 + before != 0.0) catalog.province_manpower[p] *= (1.0 + after) / (1.0 + before);
+}
+// Monthly: buildings under way progress; a finished one replaces what it makes obsolete and its modifiers apply.
+inline bool preview_advance_construction(preview_catalog& catalog) {
+	bool changed = false;
+	std::erase_if(catalog.constructions, [&](auto& k) {
+		if(k.province >= catalog.owners.size() || catalog.owners[k.province] != k.country) return true; // lost: cancelled
+		if(k.months_left > 1) { --k.months_left; return false; }
+		auto const& def = catalog.building_defs[k.building];
+		auto& profile = catalog.province_profiles[k.province];
+		if(!def.make_obsolete.empty())
+			if(const auto old = std::ranges::find(profile.buildings, def.make_obsolete); old != profile.buildings.end()) {
+				if(const auto* old_def = preview_building(catalog, def.make_obsolete)) preview_apply_building(catalog, k.province, *old_def, -1.0);
+				const auto at = size_t(old - profile.buildings.begin());
+				profile.buildings.erase(old);
+				if(at < profile.building_names.size()) profile.building_names.erase(profile.building_names.begin() + std::ptrdiff_t(at));
+			}
+		preview_apply_building(catalog, k.province, def, 1.0);
+		profile.buildings.push_back(def.key);
+		auto& labels = catalog.province_labels;
+		auto label = std::ranges::find(labels, def.name);
+		if(label == labels.end()) { labels.push_back(def.name); label = labels.end() - 1; }
+		profile.building_names.push_back(uint32_t(label - labels.begin()));
+		changed = true;
+		return true;
+	});
+	return changed;
+}
+}
+}

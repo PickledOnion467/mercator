@@ -661,6 +661,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					profile.continent = intern_province_label(wide(geography.continents[geography.continent[id]]));
 				profile.culture = intern_province_label(term(source.culture));
 				profile.culture_key = source.culture;
+				profile.goods_key = source.trade_goods;
 				if(const auto cost = terrain_development_cost.find(terrain); cost != terrain_development_cost.end()) profile.local_development_cost += cost->second;
 				if(climate[id] >= 1 && climate[id] <= climate_groups.size())
 					if(const auto found = province_rules.static_modifiers.find(std::string(climate_groups[climate[id] - 1])); found != province_rules.static_modifiers.end())
@@ -928,6 +929,61 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					catalog.government_names.push_back(std::move(name));
 				}
 				catalog.event_documents.push_back(std::move(document));
+			}
+		}
+		// Buildings a country can build (common/buildings), with the technology level that allows each.
+		{
+			for(auto const& entry : files.list("common/buildings", ".txt")) {
+				const auto path = files.resolve(entry);
+				auto shared = std::make_shared<mercator::eu4::script::Document>(
+					mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+				auto const& document = *shared;
+				const auto index = uint32_t(catalog.event_documents.size());
+				catalog.event_documents.push_back(shared);
+				std::vector<uint32_t> tops;
+				for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling)
+					if(document.nodes[top].block) tops.push_back(top);
+				for(const auto top : tops) {
+					auto const& node = document.nodes[top];
+					preview_catalog::building_def def{node.key};
+					def.cost = std::atof(std::string(document.scalar(top, "cost")).c_str());
+					def.months = std::atof(std::string(document.scalar(top, "time")).c_str());
+					def.make_obsolete = std::string(document.scalar(top, "make_obsolete"));
+					for(auto child = node.first_child; child; child = document.nodes[child].next_sibling) {
+						auto const& c = document.nodes[child];
+						if(!c.block) continue;
+						if(c.key == "modifier") { auto m = preview_modifiers_of(document, child); def.modifiers.insert(def.modifiers.end(), m.begin(), m.end()); }
+						else if(c.key == "manufactory")
+							for(auto good = c.first_child; good; good = document.nodes[good].next_sibling)
+								def.manufactory_goods.push_back(document.nodes[good].key.empty() ? document.nodes[good].value : document.nodes[good].key);
+						else if(c.key == "build_trigger") {
+							def.document = index;
+							def.build_trigger = child;
+							for(auto test = c.first_child; test; test = document.nodes[test].next_sibling)
+								if(document.nodes[test].key == "has_port" && document.nodes[test].value == "yes") def.needs_port = true;
+						}
+					}
+					for(size_t tree = 0; tree < technologies.size() && def.unlock_tree < 0; ++tree)
+						for(size_t level = 0; level < technologies[tree].size(); ++level)
+							if(std::ranges::find(technologies[tree][level].unlocks, def.key) != technologies[tree][level].unlocks.end()) {
+								def.unlock_tree = int(tree);
+								def.unlock_level = unsigned(level);
+								break;
+							}
+					catalog.building_defs.push_back(std::move(def));
+				}
+			}
+			// Manufactories take the `manufactory` building's cost, time and modifiers.
+			const auto base = std::ranges::find(catalog.building_defs, std::string("manufactory"), &preview_catalog::building_def::key);
+			for(auto& def : catalog.building_defs) {
+				if(def.manufactory_goods.empty() || base == catalog.building_defs.end()) continue;
+				if(def.cost <= 0) def.cost = base->cost;
+				if(def.months <= 0) def.months = base->months;
+				def.modifiers.insert(def.modifiers.end(), base->modifiers.begin(), base->modifiers.end());
+			}
+			for(auto& def : catalog.building_defs) {
+				def.name = term("building_" + def.key);
+				def.effect = effect_text(def.modifiers);
 			}
 		}
 		// Idea groups with a category (common/ideas), for choosing and buying ideas (eu4_preview_ideas.hpp).

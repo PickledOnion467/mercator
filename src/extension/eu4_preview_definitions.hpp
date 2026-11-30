@@ -257,6 +257,7 @@ struct preview_technology {
 	preview_modifier_list modifiers;
 	std::vector<std::string> enables; // units the level unlocks (`enable = <unit>`)
 	preview_modifier_list expects_institution; // `expects_institution = { feudalism = 0.5 }`
+	std::vector<std::string> unlocks; // `<building> = yes`: buildings the level allows
 };
 inline std::vector<preview_technology> read_preview_technologies(mercator::eu4::script::Document const& doc) {
 	std::vector<preview_technology> levels;
@@ -267,6 +268,7 @@ inline std::vector<preview_technology> read_preview_technologies(mercator::eu4::
 		for(auto child = doc.nodes[top].first_child; child; child = doc.nodes[child].next_sibling)
 			if(!doc.nodes[child].block && doc.nodes[child].key == "enable") level.enables.emplace_back(doc.nodes[child].value);
 			else if(doc.nodes[child].block && doc.nodes[child].key == "expects_institution") level.expects_institution = preview_modifiers_of(doc, child);
+			else if(!doc.nodes[child].block && doc.nodes[child].value == "yes") level.unlocks.emplace_back(doc.nodes[child].key);
 		for(auto& modifier : preview_modifiers_of(doc, top)) {
 			if(modifier.first == "year") level.year = int(modifier.second);
 			else level.modifiers.push_back(std::move(modifier));

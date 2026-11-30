@@ -93,6 +93,13 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			}
 			return undecided ? std::nullopt : std::optional<bool>(false);
 		}
+		// A province's owner: the country tests again (the scope's country owns the provinces Mercator asks about).
+		if(node.key == "owner" && scope.province && scope.province < catalog.owners.size() && catalog.owners[scope.province]) {
+			auto inner = scope;
+			inner.country = catalog.owners[scope.province];
+			inner.province = 0;
+			return preview_eval_trigger(doc, index, inner);
+		}
 		if(node.key == "capital_scope" && !scope.province && c.capital) {
 			auto inner = scope;
 			inner.province = c.capital;
@@ -117,6 +124,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "base_manpower") return profile.development[2] >= number();
 		if(node.key == "province_id") return profile.original_id == unsigned(number());
 		if(node.key == "is_capital" && (yes || no)) return (c.capital == scope.province) == yes;
+		if(node.key == "has_port" && (yes || no)) return profile.coastal == yes;
 		// The capital's location from the start date (other provinces' locations are not kept by name).
 		if(scope.province == c.capital && (node.key == "area" || node.key == "region" || node.key == "superregion" || node.key == "continent"))
 			if(const auto found = c.start_capital.find(node.key); found != c.start_capital.end() && !found->second.empty()) return found->second == value;

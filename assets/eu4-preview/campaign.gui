@@ -8858,6 +8858,71 @@ guiTypes = {
 		# block at (0, 156) and the defender's at (0, 388), positions inside them unchanged). Shown while the selected army
 		# fights a land battle. Values come from Mercator's battle (docs/EU4_DECOMPILED_RULES.md): each side's die for the
 		# phase and its general's bonus, the share of maximum morale its regiments keep, discipline, tactics and men by type.
+		# The build list: buildings the player may start in the selected province (eu4_preview_buildings.hpp), with their
+		# cost and time. EU4 lists them in the province view's buildings tab; here a list over the map.
+		containerWindowType = {
+			name = "build_list_window"
+			position = { x = -225 y = -240 }
+			size = { x = 450 y = 480 }
+			orientation = "CENTER"
+			mercator_style = "floating"
+			mercator_when = "build_list_shown"
+			iconType = {
+				name = "build_list_bg"
+				position = { x = 0 y = 0 }
+				size = { x = 450 y = 480 }
+				spriteType = "GFX_status_message_window_bg"
+			}
+			instantTextBoxType = {
+				name = "build_list_title"
+				position = { x = 20 y = 14 }
+				size = { x = 260 y = 26 }
+				font = "vic_22"
+				text = "Build"
+			}
+			guiButtonType = {
+				name = "build_list_close"
+				position = { x = 410 y = 10 }
+				quadTextureSprite = "GFX_closebutton"
+				mercator_action = "build_close"
+			}
+			listBoxType = {
+				name = "build_list"
+				position = { x = 16 y = 50 }
+				size = { x = 410 y = 410 }
+				mercator_repeat = "build_options"
+				clipping = "yes"
+				containerWindowType = {
+					name = "build_list_entry"
+					position = { x = 0 y = 0 }
+					size = { x = 407 y = 28 }
+					guiButtonType = {
+						name = "build_list_button"
+						position = { x = 0 y = 0 }
+						quadTextureSprite = "GFX_peace_list_button"
+						mercator_action = "build_choose"
+						mercator_argument = "row"
+						mercator_tooltip = "{row_tooltip}"
+					}
+					instantTextBoxType = {
+						name = "build_list_name"
+						position = { x = 12 y = 4 }
+						size = { x = 180 y = 20 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "row_label"
+					}
+					instantTextBoxType = {
+						name = "build_list_cost"
+						position = { x = 195 y = 4 }
+						size = { x = 205 y = 20 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "row_value"
+					}
+				}
+			}
+		}
 		# EU4's idea group picker (interface/countryideasview.gui `countryideaview_ideagroupunlock`): three lists by category,
 		# item `countryideaview_ideagroupunlocklistitem`. Shown over the map, centred, while choosing a group for the next slot.
 		containerWindowType = {
@@ -13385,6 +13450,7 @@ guiTypes = {
 					mercator_sprite_binding = "province_slot_1"
 					mercator_when = "province_slot_1"
 					mercator_tooltip = "{province_slot_1_name}"
+					mercator_action = "build_open"
 				}
 				guiButtonType = {
 					name = "building_slot_1_demolish"
@@ -13411,6 +13477,7 @@ guiTypes = {
 					mercator_sprite_binding = "province_slot_2"
 					mercator_when = "province_slot_2"
 					mercator_tooltip = "{province_slot_2_name}"
+					mercator_action = "build_open"
 				}
 				guiButtonType = {
 					name = "building_slot_2_demolish"
@@ -13437,6 +13504,7 @@ guiTypes = {
 					mercator_sprite_binding = "province_slot_3"
 					mercator_when = "province_slot_3"
 					mercator_tooltip = "{province_slot_3_name}"
+					mercator_action = "build_open"
 				}
 				guiButtonType = {
 					name = "building_slot_3_demolish"
@@ -13463,6 +13531,7 @@ guiTypes = {
 					mercator_sprite_binding = "province_slot_4"
 					mercator_when = "province_slot_4"
 					mercator_tooltip = "{province_slot_4_name}"
+					mercator_action = "build_open"
 				}
 				guiButtonType = {
 					name = "building_slot_4_demolish"
@@ -13489,6 +13558,7 @@ guiTypes = {
 					mercator_sprite_binding = "province_slot_5"
 					mercator_when = "province_slot_5"
 					mercator_tooltip = "{province_slot_5_name}"
+					mercator_action = "build_open"
 				}
 				guiButtonType = {
 					name = "building_slot_5_demolish"
@@ -13515,6 +13585,7 @@ guiTypes = {
 					mercator_sprite_binding = "province_slot_6"
 					mercator_when = "province_slot_6"
 					mercator_tooltip = "{province_slot_6_name}"
+					mercator_action = "build_open"
 				}
 				guiButtonType = {
 					name = "building_slot_6_demolish"
@@ -13541,6 +13612,7 @@ guiTypes = {
 					mercator_sprite_binding = "province_slot_7"
 					mercator_when = "province_slot_7"
 					mercator_tooltip = "{province_slot_7_name}"
+					mercator_action = "build_open"
 				}
 				guiButtonType = {
 					name = "building_slot_7_demolish"
@@ -13567,6 +13639,7 @@ guiTypes = {
 					mercator_sprite_binding = "province_slot_8"
 					mercator_when = "province_slot_8"
 					mercator_tooltip = "{province_slot_8_name}"
+					mercator_action = "build_open"
 				}
 				guiButtonType = {
 					name = "building_slot_8_demolish"
@@ -13593,6 +13666,7 @@ guiTypes = {
 					mercator_sprite_binding = "province_slot_9"
 					mercator_when = "province_slot_9"
 					mercator_tooltip = "{province_slot_9_name}"
+					mercator_action = "build_open"
 				}
 				guiButtonType = {
 					name = "building_slot_9_demolish"
@@ -13619,6 +13693,7 @@ guiTypes = {
 					mercator_sprite_binding = "province_slot_10"
 					mercator_when = "province_slot_10"
 					mercator_tooltip = "{province_slot_10_name}"
+					mercator_action = "build_open"
 				}
 				guiButtonType = {
 					name = "building_slot_10_demolish"

@@ -860,6 +860,24 @@ struct preview {
 			frontend.peace_suggest_pending = true;
 			frontend.invalidate();
 			break;
+		case preview_ui_action::build_open:
+			// A building slot of the player's own province: open the build list (eu4_preview_buildings.hpp).
+			if(const auto player = frontend.playing_country(); player && selected && selected < data.catalog.owners.size() && data.catalog.owners[selected] == player) {
+				frontend.build_open = true;
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::build_choose:
+			if(const auto player = frontend.playing_country(); player && selected && target.argument >= 1 && target.argument <= frontend.build_rows.size()) {
+				preview_start_building(data.catalog, selected, unsigned(player), frontend.build_rows[target.argument - 1]);
+				frontend.build_open = false;
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::build_close:
+			frontend.build_open = false;
+			frontend.invalidate();
+			break;
 		case preview_ui_action::idea_slot:
 			// An idea-group slot: buy the next idea of a chosen group, or open the group list for the next free slot.
 			if(const auto player = frontend.playing_country(); player && target.argument >= 1) {
@@ -1093,6 +1111,7 @@ struct preview {
 					data.catalog.countries[c].military.treasury += data.catalog.country_trade_income[c];
 				preview_advance_loans(data.catalog); // interest, loans due, loans for a negative treasury
 				if(preview_advance_coring(data.catalog)) preview_aggregate_economy(data.catalog); // cores finished: less overextension
+				if(preview_advance_construction(data.catalog)) preview_aggregate_economy(data.catalog); // buildings finished
 				preview_advance_ai(data.catalog, frontend.playing_country(), map_size_texels());
 				// Events for the player: mean-time-to-happen rolls and the on_actions pulses (eu4_preview_events.hpp).
 				// Only the player's country rolls events; the AI's events are not simulated.
@@ -3694,6 +3713,28 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							" first_modifier=" << tradition_before << "->" << (first ? preview_country_modifier(player_nation, data.catalog.idea_groups[first - 1].idea_modifiers[0].front().first) : 0.0) << "\n";
 						player_nation.military.power[power_kind] = saved_power;
 						player_nation.tech[0] = adm_level_saved;
+						{
+							// Buildings: the build list in the selected province, the first option started and finished.
+							view.activate_ui({preview_ui_action::build_open, 0});
+							view.draw();
+							snap("-build", 1300);
+							std::string options;
+							for(const auto b : view.frontend.build_rows) options += data.catalog.building_defs[b].key + " ";
+							const size_t listed_buildings = view.frontend.build_rows.size();
+							const auto first_building = listed_buildings ? view.frontend.build_rows.front() : uint16_t(0);
+							const double treasury_saved = player_nation.military.treasury;
+							player_nation.military.treasury += 1000.0;
+							const double building_tax_before = player_nation.economy.monthly_tax;
+							if(listed_buildings) view.activate_ui({preview_ui_action::build_choose, 1});
+							const size_t started = data.catalog.constructions.size();
+							for(int m = 0; m < 80 && !data.catalog.constructions.empty(); ++m) preview_advance_construction(data.catalog);
+							preview_aggregate_economy(data.catalog);
+							study_report << "buildings province=" << view.selected << " options=" << options << " started=" << started << " built=" <<
+								(listed_buildings ? std::ranges::count(data.catalog.province_profiles[view.selected].buildings, data.catalog.building_defs[first_building].key) : 0) <<
+								" cost=" << (listed_buildings ? preview_building_cost(data.catalog, unsigned(player_id), first_building) : 0.0) <<
+								" tax=" << building_tax_before << "->" << player_nation.economy.monthly_tax << "\n";
+							player_nation.military.treasury = treasury_saved;
+						}
 						player_nation.military.power[0] = adm_before;
 					}
 					study_report << "boost_short=" << player_nation.stability << " adm=" << player_nation.military.power[0] << "\n";

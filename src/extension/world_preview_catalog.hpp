@@ -346,6 +346,7 @@ struct preview_province_profile {
 	double goods_land_forcelimit = 0, goods_naval_forcelimit = 0; // the trade good's province block
 	double local_development_cost = 0; // terrain + climate local_development_cost (development cost, eu4_preview_development.hpp)
 	std::string culture_key; // the province's culture at the start (common/cultures key)
+	std::string goods_key; // the province's trade good (common/tradegoods key)
 	double garrison = 0; // fort level x GARRISON_SIZE, before garrison modifiers
 };
 
@@ -383,6 +384,22 @@ struct preview_catalog {
 		uint32_t document = 0, trigger = 0; // the trigger block in event_documents, 0 when none
 	};
 	std::vector<idea_group_def> idea_groups;
+	// common/buildings a country can build (eu4_preview_buildings.hpp). A manufactory takes the `manufactory` building's
+	// cost, time and modifiers with its own.
+	struct building_def {
+		std::string key, make_obsolete;
+		std::wstring name, effect;
+		double cost = 0, months = 0;
+		std::vector<std::pair<std::string, double>> modifiers;
+		std::vector<std::string> manufactory_goods; // empty: not a manufactory
+		bool needs_port = false;
+		uint32_t document = 0, build_trigger = 0; // the build_trigger block in event_documents, 0 when none
+		int unlock_tree = -1; unsigned unlock_level = 0; // the technology that allows it; -1: none found (not buildable)
+	};
+	std::vector<building_def> building_defs;
+	struct construction { uint16_t province = 0; uint16_t building = 0; uint16_t months_left = 0; unsigned country = 0; };
+	std::vector<construction> constructions;
+	double manufactory_goods_factor = 2.0; // trade goods per manufactory trade_goods_size (eu4_preview_economy.hpp)
 	std::vector<std::string> institution_keys; // common/institutions in file order
 	unsigned institutions_undecided = 0; // countries whose start institutions could not be decided
 	// common/government_names, in file order: the first entry whose trigger holds names the ruler's title by rank.

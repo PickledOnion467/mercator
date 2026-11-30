@@ -430,6 +430,15 @@ Opening it closes the management view and the army selection, as EU4's peace vie
   - Not modelled: abandoning a group (`ABANDON_IDEAGROUP_REFUND`) and `IDEA_TO_TECH`. EU4 buys an idea by clicking its icon; here the slot button buys the next one.
 - **Declare study** (administrative level set to 5): 18 groups listed, Innovative Ideas chosen, its first idea bought for 400 power (prestige decay 5% → 4%).
 
+## Constructing buildings (from the script files; the build command is not traced)
+
+- **Which:** a building is offered when the country owns the province and has reached the technology that lists it (`temple = yes` in `common/technologies`). It must not be built, under way, or made obsolete by a built building, and its `build_trigger` must hold (`has_port`, `owner = { government = native }` …; undecided counts as no). A manufactory needs the province's trade good and is the only one. A free slot is needed unless the building upgrades one (`make_obsolete`).
+- **Cost and time:** the file's `cost` × (1 + `build_cost`) ducats and `time` × (1 + `build_time`) months (modifiers 6 and 8). The province's `local_build_cost` / `local_build_time` are not modelled. Manufactories take the `manufactory` building's cost, time and modifiers.
+- **Finishing:** replaces what it makes obsolete and adds its local tax, production, goods, manpower and force-limit modifiers to the province's economy terms.
+- **Not modelled:** `on_built` effects (development from buildings, estate loyalty), forts, and building in someone else's province.
+- **In Mercator:** a building slot of the player's province opens the build list; the slot then shows the months left.
+- **Declare study:** at administrative technology 4, Paris can build only a Temple (100 ducats, 12 months). Once it is built, France's monthly tax goes from 11.95 to 12.32.
+
 ## Events (from the script files, not from eu4.exe)
 
 Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/event_modifiers`. The code is in `src/extension/eu4_preview_events.hpp`.
