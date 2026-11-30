@@ -48,6 +48,8 @@ struct preview_country {
 	int ruler_age = -1, heir_age = -1;
 	// Subjects at the start date (history/diplomacy): country index and localised subject type.
 	std::vector<std::pair<unsigned, std::wstring>> subjects;
+	bool is_emperor = false; // the Holy Roman Emperor at the start (history/diplomacy)
+	bool is_elector = false; // an elector at the start (country history)
 	// The realm's standing at the start date, as in the 1444 save: stability 0 for every country (England's 1 comes from
 	// an event), corruption 0, legitimacy 100 for monarchies (republican tradition and devotion are not modelled), and
 	// prestige +5 for independent countries and -5 for subjects (598 of 665 countries; the rest moved by events).
@@ -61,6 +63,14 @@ struct preview_country {
 	struct timed_modifier { std::string name; uint16_t until = 0; };
 	std::vector<timed_modifier> timed_modifiers;
 	bool free_city = false; // a starting reform with free_city = yes
+	bool ruler_female = false; // from the country history's monarch (female = yes)
+	std::vector<std::string> ruler_personalities; // add_ruler_personality in the history since the ruler took the throne
+	std::vector<std::string> ruler_flags; // set_ruler_flag (history and events) for the current ruler
+	// Start-date facts for triggers during play: the start conditions' country facts (is_part_of_hre, dominant_religion
+	// ...), the capital's area / region / superregion / continent, and the starting reforms' custom attributes.
+	std::unordered_map<std::string, std::string> start_facts, start_capital;
+	std::vector<std::string> government_attributes;
+	bool government_attributes_known = false;
 	bool trade_posts = false; // a reform with can_use_trade_post (merchant republics, plutocracies): start fleets keep light ships
 	double stability = 0, corruption = 0, legitimacy = 0, prestige = 0;
 	std::vector<std::string> subject_sprites; // per subject: its subject type's `sprite` (common/subject_types)
@@ -341,7 +351,11 @@ struct preview_catalog {
 	std::vector<std::string> pending_events; // the player's events waiting for a choice (ids)
 	// common/scripted_effects: name -> (document in event_documents, the effect's block).
 	std::unordered_map<std::string, std::pair<uint32_t, uint32_t>> scripted_effects;
+	std::unordered_map<std::string, std::pair<uint32_t, uint32_t>> scripted_triggers; // common/scripted_triggers, the same way
 	std::unordered_map<std::string, std::wstring> event_texts;
+	// common/government_names, in file order: the first entry whose trigger holds names the ruler's title by rank.
+	struct government_name { uint32_t document = 0, trigger = 0; std::array<std::string, 4> ruler_male, ruler_female; };
+	std::vector<government_name> government_names;
 	// common/event_modifiers: the localised name and the effect lines ("Production Efficiency +10%"), for tooltips.
 	std::unordered_map<std::string, std::pair<std::wstring, std::wstring>> modifier_texts; // English localisation of event titles, descriptions, options
 	std::vector<std::string> fired_once;     // fire_only_once events that have fired

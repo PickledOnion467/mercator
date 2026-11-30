@@ -883,7 +883,48 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				catalog.pulses.push_back(std::move(pulse));
 			}
 		}
-		// Scripted effects (common/scripted_effects), run by name from event effects.
+		// Ruler titles (common/government_names), for [Root.Monarch.GetTitle] in event texts.
+		{
+			auto paths = files.list("common/government_names", ".txt");
+			std::ranges::sort(paths);
+			for(auto const& entry : paths) {
+				const auto path = files.resolve(entry);
+				auto document = std::make_shared<mercator::eu4::script::Document>(
+					mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+				if(document->nodes.empty()) continue;
+				const auto index = uint32_t(catalog.event_documents.size());
+				for(auto top = document->nodes[0].first_child; top; top = document->nodes[top].next_sibling) {
+					if(!document->nodes[top].block) continue;
+					preview_catalog::government_name name{index};
+					for(auto part = document->nodes[top].first_child; part; part = document->nodes[part].next_sibling) {
+						auto const& p = document->nodes[part];
+						if(p.key == "trigger" && p.block) name.trigger = part;
+						auto* titles = p.key == "ruler_male" ? &name.ruler_male : p.key == "ruler_female" ? &name.ruler_female : nullptr;
+						if(!titles || !p.block) continue;
+						for(auto rank = p.first_child; rank; rank = document->nodes[rank].next_sibling) {
+							const auto level = std::atoi(document->nodes[rank].key.c_str());
+							if(level >= 1 && level <= 3) {
+								(*titles)[size_t(level)] = document->nodes[rank].value;
+								catalog.event_texts.try_emplace(document->nodes[rank].value);
+							}
+						}
+					}
+					catalog.government_names.push_back(std::move(name));
+				}
+				catalog.event_documents.push_back(std::move(document));
+			}
+		}
+		// Scripted triggers (common/scripted_triggers) and effects (common/scripted_effects), used by name.
+		for(auto const& entry : files.list("common/scripted_triggers", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto document = std::make_shared<mercator::eu4::script::Document>(
+				mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			if(document->nodes.empty()) continue;
+			const auto index = uint32_t(catalog.event_documents.size());
+			for(auto top = document->nodes[0].first_child; top; top = document->nodes[top].next_sibling)
+				if(document->nodes[top].block) catalog.scripted_triggers.insert_or_assign(document->nodes[top].key, std::pair{index, top});
+			catalog.event_documents.push_back(std::move(document));
+		}
 		for(auto const& entry : files.list("common/scripted_effects", ".txt")) {
 			const auto path = files.resolve(entry);
 			auto document = std::make_shared<mercator::eu4::script::Document>(
@@ -1073,9 +1114,14 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				entry.reform_keys = record.reforms;
 				start_privileges = record.privileges;
 				start_ruler_modifiers = record.ruler_modifiers;
+				entry.ruler_female = record.ruler_female;
+				entry.ruler_personalities = record.ruler_personalities;
+				entry.ruler_flags = record.ruler_flags;
+				entry.is_elector = record.elector;
 				// A history without government_rank leaves the game's default: kingdom (2), except where the basic reform fixes
 				// the rank (native_basic_reform: fixed_rank = 1). In the 1444 save 195 such countries are rank 2.
-				if(read_pdx_asset(history->second).find("government_rank") == std::string::npos)
+				// (France's history sets government_rank only after 1444, which also leaves the rank unset at the start.)
+				if(!entry.rank)
 					entry.rank = definition.government == "native" ? 1u : 2u;
 				if(const auto basic = basic_reforms.find(definition.government); basic != basic_reforms.end() &&
 						std::ranges::find(record.reforms, basic->second) == record.reforms.end())
@@ -1172,6 +1218,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					{"superregion", location(geography.superregion, geography.superregions)},
 					{"continent", location(geography.continent, geography.continents)}};
 			}
+			entry.start_facts = start.facts;
+			entry.start_capital = start.capital;
+			if(reforms_known) { entry.government_attributes = start_attributes; entry.government_attributes_known = true; }
 			// National ideas: the country's own group, else the first generic group whose trigger holds at the start (an
 			// undecided trigger skips the group), else default_ideas.
 			preview_idea_group const* chosen_ideas = nullptr;
@@ -1453,6 +1502,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						for(auto const& [key, value] : found->second.modifiers) catalog.countries[country].start_modifiers[key] += value * times;
 				};
 				const auto emperor_id = by_tag.contains(emperor) ? by_tag.at(emperor) : 0u;
+				if(emperor_id) catalog.countries[emperor_id].is_emperor = true;
 				double states = 0, free_cities = 0;
 				for(unsigned c = 1; c < catalog.countries.size(); ++c) {
 					auto const& country = catalog.countries[c];

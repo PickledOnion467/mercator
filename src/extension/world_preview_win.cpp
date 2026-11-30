@@ -3529,6 +3529,20 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									data.catalog.pending_events.clear();
 									view.frontend.peace_target = peace_before;
 								}
+								{
+									// The ruler's title: the first government_names entry that is not false.
+									size_t entry_index = 0;
+									for(auto const& entry : data.catalog.government_names) {
+										const auto holds = entry.trigger ? preview_eval_trigger(*data.catalog.event_documents[entry.document], entry.trigger,
+											{&data.catalog, unsigned(view.frontend.playing_country()), 1444}) : std::optional<bool>(true);
+										if(holds != false) {
+											study_report << "ruler_title entry=" << entry_index << "/" << data.catalog.government_names.size() << " holds=" << (holds ? int(*holds) : -1) <<
+												" male2=" << entry.ruler_male[2] << " rank=" << data.catalog.countries[view.frontend.playing_country()].rank << "\n";
+											break;
+										}
+										++entry_index;
+									}
+								}
 								// Option tooltips of some events France rolled.
 								for(auto const* tip_id : {"729", "861", "868", "5071", "trade.12"})
 									if(const auto* e = preview_find_event(data.catalog, tip_id)) {

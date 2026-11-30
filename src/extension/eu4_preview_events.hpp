@@ -101,6 +101,13 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		return std::nullopt;
 	}
 	if(node.key == "factor") return true; // a mean_time_to_happen modifier's factor, not a condition
+	// A scripted trigger: `name = yes` holds when its block holds, `name = no` when it does not; parameterised calls are undecided.
+	if(const auto scripted = catalog.scripted_triggers.find(node.key); scripted != catalog.scripted_triggers.end()) {
+		if(!yes && !no) return std::nullopt;
+		const auto holds = preview_eval_trigger(*catalog.event_documents[scripted->second.first], scripted->second.second, scope);
+		if(!holds) return std::nullopt;
+		return *holds == yes;
+	}
 	if(scope.province) {
 		auto const& profile = catalog.province_profiles[scope.province];
 		const double development = profile.development[0] + profile.development[1] + profile.development[2];
@@ -110,10 +117,14 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "base_manpower") return profile.development[2] >= number();
 		if(node.key == "province_id") return profile.original_id == unsigned(number());
 		if(node.key == "is_capital" && (yes || no)) return (c.capital == scope.province) == yes;
+		// The capital's location from the start date (other provinces' locations are not kept by name).
+		if(scope.province == c.capital && (node.key == "area" || node.key == "region" || node.key == "superregion" || node.key == "continent"))
+			if(const auto found = c.start_capital.find(node.key); found != c.start_capital.end() && !found->second.empty()) return found->second == value;
 		return std::nullopt;
 	}
 	if(node.key == "tag") return c.tag == value;
 	if(node.key == "has_country_flag") return preview_has_country_flag(c, value);
+	if(node.key == "has_ruler_flag") return std::ranges::find(c.ruler_flags, value) != c.ruler_flags.end();
 	if(node.key == "has_global_flag") return false;
 	if(node.key == "has_dlc") return std::ranges::find(catalog.active_dlcs, value) != catalog.active_dlcs.end();
 	if(node.key == "is_year") return scope.year >= int(number());
@@ -145,6 +156,23 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "num_of_cities") return double(c.owned) >= n;
 		if(node.key == "total_development") return double(c.total_development) >= n;
 		if(node.key == "government_rank") return double(c.rank) >= n;
+	}
+	// Personalities from the country history; a ruler may have others EU4 gives at the start, so a missing one is undecided.
+	if(node.key == "ruler_has_personality" && std::ranges::find(c.ruler_personalities, value) != c.ruler_personalities.end()) return true;
+	if(node.key == "has_ruler" && (yes || no)) return !c.ruler.empty() == yes;
+	if(node.key == "has_heir" && (yes || no)) return !c.heir.empty() == yes;
+	if(node.key == "is_emperor" && (yes || no)) return c.is_emperor == yes;
+	if(node.key == "is_elector" && (yes || no)) return c.is_elector == yes;
+	if(node.key == "was_tag") return false; // tag changes are not modelled: no country has had another tag
+	if(node.key == "has_government_attribute" && c.government_attributes_known)
+		return std::ranges::find(c.government_attributes, value) != c.government_attributes.end();
+	if(node.key == "is_part_of_hre" || node.key == "dominant_religion")
+		if(const auto found = c.start_facts.find(node.key); found != c.start_facts.end() && !found->second.empty()) return found->second == value;
+	if(node.key == "is_subject_of_type" || node.key == "is_march") {
+		// A country that is nobody's subject is no subject of any type; the type of a subject is not looked up here.
+		auto const& subjects = catalog.economy_constants.is_subject;
+		if(!(scope.country < subjects.size() && subjects[scope.country])) return node.key == "is_march" ? std::optional<bool>(no) : std::optional<bool>(false);
+		return std::nullopt;
 	}
 	if(node.key == "has_estate") return std::ranges::find(c.estate_keys, value) != c.estate_keys.end();
 	if(node.key == "is_subject" && (yes || no)) {
@@ -301,6 +329,8 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(key == "add_mil_power") { c.military.power[2] += number; return; }
 	if(key == "add_years_of_income") { c.military.treasury += number * 12.0 * (c.economy.monthly_tax + c.economy.monthly_production); return; }
 	if(key == "set_country_flag") { preview_set_country_flag(c, value); return; }
+	if(key == "set_ruler_flag") { if(std::ranges::find(c.ruler_flags, value) == c.ruler_flags.end()) c.ruler_flags.push_back(value); return; }
+	if(key == "clr_ruler_flag") { std::erase(c.ruler_flags, value); return; }
 	if(key == "clr_country_flag") { preview_clear_country_flag(c, value); return; }
 	if(key == "remove_country_modifier") { preview_remove_country_modifier(catalog, ctx.country, value); return; }
 	if(key == "add_country_modifier" && node.block) {
@@ -414,7 +444,7 @@ inline void preview_run_pulses(preview_catalog& catalog, unsigned country, unsig
 }
 // An event's text for the event window: its localisation with EU4's formatting removed (\n -> line break, the §X
 // colour codes and £icon£ marks dropped) and the country names [Root.GetName] / [Root.GetAdjective] filled in. Other
-// [..] and $..$ placeholders are left as written (not modelled). A missing key shows the key, as EU4 does.
+// [..] and $..$ placeholders are left as written (not modelled). [Root.Monarch.GetTitle] is the government_names title. A missing key shows the key, as EU4 does.
 inline std::wstring preview_event_text(preview_catalog const& catalog, std::string const& key, unsigned country) {
 	const auto found = catalog.event_texts.find(key);
 	std::wstring text = found != catalog.event_texts.end() && !found->second.empty() ? found->second : simple_fs::utf8_to_native(key);
@@ -425,6 +455,27 @@ inline std::wstring preview_event_text(preview_catalog const& catalog, std::stri
 		if(c == L'§') { ++k; continue; } // the section-sign colour codes: start and end (!)
 		if(c == L'£') { const auto end = text.find(L'£', k + 1); if(end != text.npos) { k = end; continue; } }
 		out += c;
+	}
+	if(country && country < catalog.countries.size() && out.find(L"[Root.Monarch.") != out.npos && !catalog.countries[country].ruler.empty()) {
+		auto const& nation = catalog.countries[country];
+		const bool female = nation.ruler_female;
+		std::wstring title;
+		// The first common/government_names entry whose trigger holds; an undecided one ends the search (no title).
+		for(auto const& entry : catalog.government_names) {
+			const auto holds = entry.trigger ? preview_eval_trigger(*catalog.event_documents[entry.document], entry.trigger, {&catalog, country, 1444}) : std::optional<bool>(true);
+			if(!holds) break;
+			if(!*holds) continue;
+			const auto rank = std::clamp(nation.rank, 1u, 3u);
+			auto const& title_key = (female && !entry.ruler_female[rank].empty() ? entry.ruler_female : entry.ruler_male)[rank];
+			if(const auto label = catalog.event_texts.find(title_key); label != catalog.event_texts.end() && !label->second.empty()) title = label->second;
+			break;
+		}
+		std::array<std::pair<std::wstring_view, std::wstring>, 5> monarch{{
+			{L"[Root.Monarch.GetTitle]", title}, {L"[Root.Monarch.GetName]", nation.ruler},
+			{L"[Root.Monarch.GetHerHis]", female ? L"her" : L"his"}, {L"[Root.Monarch.GetSheHe]", female ? L"she" : L"he"},
+			{L"[Root.Monarch.GetHerHim]", female ? L"her" : L"him"}}};
+		for(auto const& [from, to] : monarch)
+			if(!to.empty()) for(size_t at; (at = out.find(from)) != out.npos;) out.replace(at, from.size(), to);
 	}
 	if(country && country < catalog.countries.size()) {
 		auto const& nation = catalog.countries[country];
@@ -473,7 +524,7 @@ inline void preview_describe_effect(preview_catalog const& catalog, mercator::eu
 	}
 	previous_branch_taken = false;
 	if(key == "hidden_effect" || key == "name" || key == "ai_chance" || key == "highlight" || key == "trigger" || key == "tooltip" ||
-		key == "country_event" || key == "set_country_flag" || key == "clr_country_flag" || key == "goto") return;
+		key == "country_event" || key == "set_country_flag" || key == "clr_country_flag" || key == "set_ruler_flag" || key == "clr_ruler_flag" || key == "goto") return;
 	if(key == "custom_tooltip") {
 		if(const auto found = catalog.event_texts.find(value); found != catalog.event_texts.end() && !found->second.empty())
 			line(preview_event_text(catalog, value, country));

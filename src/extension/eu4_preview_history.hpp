@@ -40,19 +40,36 @@ struct preview_country_record {
 	std::vector<std::string> reforms, accepted_cultures;
 	std::vector<std::string> privileges; // set_estate_privilege before the date
 	std::vector<std::string> ruler_modifiers; // add_ruler_modifier names since the last `monarch`
+	bool ruler_female = false; // the last `monarch` has female = yes
+	std::vector<std::string> ruler_personalities; // add_ruler_personality since the last `monarch`
+	std::vector<std::string> ruler_flags; // set_ruler_flag since the last `monarch`
+	bool elector = false; // `elector = yes` (a Holy Roman Empire elector)
 };
 inline preview_country_record historical_country_record(mercator::eu4::script::Document const& document, uint32_t date) {
 	preview_country_record record;
 	replay_province_history(document, date, [&](mercator::eu4::script::Node const& node, uint32_t index) {
 		if(node.block) {
-			if(node.key == "monarch") record.ruler_modifiers.clear();
+			if(node.key == "monarch") {
+				record.ruler_modifiers.clear();
+				record.ruler_personalities.clear();
+				record.ruler_flags.clear();
+				record.ruler_female = false;
+				for(auto child = node.first_child; child; child = document.nodes[child].next_sibling)
+					if(document.nodes[child].key == "female") record.ruler_female = document.nodes[child].value == "yes";
+			}
 			else if(node.key == "add_ruler_modifier")
 				for(auto child = node.first_child; child; child = document.nodes[child].next_sibling)
 					if(!document.nodes[child].block && document.nodes[child].key == "name") record.ruler_modifiers.push_back(document.nodes[child].value);
 			(void)index;
 			return;
 		}
-		if(node.key == "government") record.reforms.clear();
+		if(node.key == "add_ruler_personality" && !node.value.empty()) record.ruler_personalities.push_back(node.value);
+		else if(node.key == "set_ruler_flag" && !node.value.empty()) record.ruler_flags.push_back(node.value);
+		else if(node.key == "elector") record.elector = node.value == "yes";
+		else if(node.key == "clr_ruler_flag") std::erase(record.ruler_flags, node.value);
+		else if(node.key == "remove_ruler_personality") std::erase(record.ruler_personalities, node.value);
+		else if(node.key == "clear_scripted_personalities") record.ruler_personalities.clear();
+		else if(node.key == "government") record.reforms.clear();
 		else if(node.key == "add_government_reform" && !node.value.empty() &&
 				std::find(record.reforms.begin(), record.reforms.end(), node.value) == record.reforms.end())
 			record.reforms.push_back(node.value);
