@@ -480,22 +480,61 @@ the ruler's death (FUN_14031a2d0 -> FUN_14031c890) and runs UpdateHeir (FUN_1403
   - It applies to every government; succession follows `preview_kill_ruler`:
     - Stability drops by MONARCH_DEATH_STABILITY_PENALTY (1) (FUN_14031db30). There is no drop for
       no_stability_loss_on_monarch_death or a religious government. The extra drop for a ruler who led an army
-      (MONARCH_DEATH_LEADER_STABILITY_PENALTY) is not modelled.
+      (MONARCH_DEATH_LEADER_STABILITY_PENALTY) does not arise: rulers never lead armies in the preview.
     - An heir of age (AGE_OF_ADULTHOOD 15, FUN_14030b0b0) is crowned (FUN_14030b170).
-    - An under-age heir stays heir under a regency council (FUN_14031de40), or under the consort's regency
-      (FUN_14030bff0), which the preview shows as a regency council. The heir is crowned on turning 15; the code that
-      ends the regency is not traced.
+    - An under-age heir stays heir and is crowned on turning 15 (the code that ends the regency is not traced).
+      Meanwhile:
+      - with a consort, the consort rules as regent (FUN_14030bff0). It goes through CreateNewMonarch as a regent.
+        SetCurrentMonarch compares the old ruler's dynasty with the heir's, so this is no dynasty change. Karma moves
+        KARMA_RESTORE_ON_RULER_DEATH towards 0 (karma is not modelled). The game then sets legitimacy from a value of
+        the consort's (FUN_140362c50 with the consort's vtable 0x98 value), not identified, so legitimacy is left as
+        it was;
+      - without a consort, a regency council rules (FUN_140324ed0).
+      - FUN_14031de40, called before the council, ends royal marriages (not modelled).
     - If an heir dies during a regency and no replacement comes, a forced succession (FUN_14031c890) brings a new
       monarch.
     - With no heir, the game creates a new monarch (CreateNewMonarch FUN_14031ead0 -> FUN_140a48cb0):
       - name: a male name from monarch_names (FUN_1403146f0, draw mode 0);
       - birth: from the birth rule below;
       - skills: from the skill generator below.
-      A monarchy's new monarch founds a new dynasty (FUN_1402d07e0, drawn from the culture's dynasty names, which are
-      not loaded, so it shows without one). SetCurrentMonarch (FUN_1403118a0) then sets legitimacy to
-      LEGITIMACY_DYNASTY_CHANGE (20), except in elective monarchies.
-    - Not ported: royal-marriage claimants (FUN_14031a040), personal unions, harem succession, and elections (a new
-      ruler stands in).
+      A monarchy's new monarch takes a dynasty from FUN_1402d07e0:
+      - a government with maintain_dynasty (the accessor FUN_1407ad110, offset 0x150) keeps the current dynasty;
+      - otherwise rand % count picks from the primary culture's dynasty_names (FUN_140793490: the culture's dynasty
+        list at +0x98, in file order);
+      - else from the culture group's (FUN_140793520);
+      - else from a list of the country's (+0x1110, not identified; the preview leaves the dynasty empty).
+      SetCurrentMonarch (FUN_1403118a0) sets legitimacy to LEGITIMACY_DYNASTY_CHANGE (20) only when the dynasty
+      changed. There is no reset if the old ruler was a regent, for elective monarchies, or under a further condition
+      (FUN_1407ad290) that is not identified. A regent is compared through the heir's dynasty.
+    - Not ported: royal-marriage claimants (FUN_14031a040), personal unions and harem succession.
+- **on_actions of succession.** CreateNewMonarch fires them once the new ruler is set, and every succession goes
+  through it: crowning an heir, a new monarch, a consort regent or a regency council.
+  - The order is on_monarch_death, then on_regent for a regency or on_new_monarch otherwise. In the on_actions
+    object these are slots 0x228, 0x238 and 0x208, mapped from the loader FUN_140946e00.
+  - CreateNewHeir fires on_new_heir (0x2d8), and an heir's death fires on_heir_death (0x2b8).
+  - The preview runs an on_action's effects for every country (`country_event` queues only the player's events). It
+    queues the `events` whose trigger holds, and one `random_events` pick, for the player only, because AI events are
+    not simulated.
+  - In `random_events`, the id 0 (usually `1000 = 0`) is the weight of no event. The on_actions pulses used to drop
+    it, which made pulse events too likely; that is fixed.
+  - Not ported: on_weak_heir_claim (0x2e8, when the crowned heir's claim is under a threshold not identified) and
+    on_death_has_harem (0x738).
+- **Elections** (FUN_14031a2d0, the day update):
+  - After a natural death there is an election (on_death_election, slot 0x268). It applies to:
+    - has_term_election (accessor FUN_1407abf60);
+    - the engine's election_on_death (offset 0xe8). No vanilla reform sets it: the reforms' election_on_death is a
+      custom attribute;
+    - a dictatorship (0xa0) with republican tradition of at least DICTATORSHIP_TRADITION_FOR_REPUBLIC (50). This
+      branch needs the DLC flag 0x14233fed4, inferred to be Res Publica because it also gates supporting heirs.
+  - Otherwise, a has_term_election government holds one (on_new_term_election, 0x258) once the last election (country
+    +0xcfc) is the term in years ago. The term (FUN_14040bf10) is the government's duration plus the election_cycle
+    modifier, rounded.
+  - Either way the last election becomes today. In the 1444 save it is 1444.11.11, the start date, for every
+    republic.
+  - has_term_election comes from republic_mechanic, and duration from the last reform that sets it.
+  - The election events are the player's; for AI countries the generated new ruler stands in.
+  - Not ported: a DLC-gated government value that holds term elections back (FUN_1403d84e0, with a counter at
+    +0x2278).
 - **Birth rule** (FUN_140a48750, through FUN_140a4e120 whenever a monarch's birth is unset): the birth falls a whole
   number of years before the inauguration (for the current ruler) or before today, on the same day.
   - The age in years:
@@ -536,8 +575,20 @@ the ruler's death (FUN_14031a2d0 -> FUN_14031c890) and runs UpdateHeir (FUN_1403
     - With Leviathan the range grows with age, from NEW_HEIR_CLAIM_MAX_LEVIATHAN (25) to 75 at
       NEW_HEIR_PEAK_LEGITIMACY_CHANCE_AGE (15), and the claim gains range - 25 on top.
     - Not ported: a quarter-range bonus for two unidentified country flags (0x2891, 0x2895).
-- **Study** (100 years of daily rolls for every country from 1444): 1480 ruler deaths, 1463 heir births and 70 heir
-  deaths; 35 regencies remain at the end.
+- **Dynasties of rulers and heirs.**
+  - The day update (FUN_1402ee280) gives a monarchy's ruler (accessor FUN_1407ac1a0, offset 0xf0 monarchy) a dynasty
+    from FUN_1402d07e0 when it has none. This runs before the heir update.
+  - A new heir (FUN_140a54670) takes the ruler's dynasty when there is a ruler who is not a regent and who has a
+    dynasty. Otherwise it also draws from FUN_1402d07e0.
+  - maintain_dynasty is set only by Ottoman, Persian, Chinese and Japanese reforms (and a few others), so ordinary
+    monarchies draw from the culture.
+- **Study** (100 years of daily rolls for every country from 1444): 1461 ruler deaths, 1454 heir births and 76 heir
+  deaths; 38 regencies remain at the end (3 rulers are consort regents).
+  - on_monarch_death fired 1849 times: on_new_monarch 1524 + on_regent 325.
+  - Term elections fired 656 times and death elections 59 times. 31 of 32 republics hold term elections; Venice's
+    term is 4 years.
+  - 10 changes left a ruler without a dynasty: 6 were history heirs without one being crowned, and 4 had a culture
+    without dynasty_names (the country fallback list is not identified).
 - **Check against a real game:** between the 1444 save and an 83-day-later save (France1445_02_02), the formula
   expects 2.0 natural deaths among 322 monarchs with real birth dates.
   - 10 monarchs changed, 7 of them independently: Burgundy's death also changed Brabant, Flanders and Holland.

@@ -3806,6 +3806,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										" harem=" << player_nation.gov_harem << " names=" << player_nation.monarch_names.size();
 									const auto saved_countries = data.catalog.countries;
 									const auto saved_today = data.catalog.today;
+									const auto saved_pending = data.catalog.pending_events;
+									const auto saved_global_flags = data.catalog.global_flags;
+									const auto saved_targets = data.catalog.event_targets;
+									const auto saved_profiles = data.catalog.province_profiles;
+									data.catalog.on_actions_fired.clear();
+									size_t no_dynasty = 0, no_dynasty_heir = 0, no_dynasty_culture = 0, consort_regents = 0;
 									std::mt19937 dice(1444);
 									size_t monarchies = 0;
 									size_t dated = 0, regency_start = 0;
@@ -3818,15 +3824,37 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										preview_advance_rulers(data.catalog, dice);
 										for(size_t k = 0; k < rulers.size(); ++k) {
 											auto const& c = data.catalog.countries[k];
-											if(!rulers[k].empty() && c.ruler != rulers[k]) ++deaths;
+											if(!rulers[k].empty() && c.ruler != rulers[k]) {
+												++deaths;
+												if(c.gov_monarchy && !c.regency && c.ruler_dynasty.empty()) {
+													++no_dynasty;
+													if(c.ruler == heirs[k]) ++no_dynasty_heir;
+													else if(const auto f = data.catalog.culture_names.find(c.culture_key); f == data.catalog.culture_names.end() || f->second.dynasty.empty()) ++no_dynasty_culture;
+												}
+												if(c.regency && !c.ruler.empty()) ++consort_regents;
+											}
 											if(heirs[k].empty() && !c.heir.empty()) ++births;
 											else if(!heirs[k].empty() && c.heir.empty() && c.ruler != heirs[k]) ++heir_deaths;
 										}
 									}
 									study_report << " | 100y monarchies=" << monarchies << " born_known=" << dated << " regency_start=" << regency_start << " ruler_deaths=" << deaths << " heir_births=" << births << " heir_deaths=" << heir_deaths <<
-										" regencies_at_end=" << [&] { for(auto const& c : data.catalog.countries) if(c.owned && c.gov_monarchy && c.regency) ++regencies; return regencies; }() << " france_ruler_now=" << simple_fs::native_to_utf8(data.catalog.countries[player_id].ruler) << "\n";
+										" regencies_at_end=" << [&] { for(auto const& c : data.catalog.countries) if(c.owned && c.gov_monarchy && c.regency) ++regencies; return regencies; }() << " france_ruler_now=" << simple_fs::native_to_utf8(data.catalog.countries[player_id].ruler) <<
+										" no_dynasty=" << no_dynasty << " (crowned_heirs=" << no_dynasty_heir << " culture_without_dynasties=" << no_dynasty_culture << ")" << " consort_regents=" << consort_regents << " player_events=" << data.catalog.pending_events.size() - saved_pending.size() << "\n";
+									study_report << "on_actions";
+									for(auto const& [name, count] : data.catalog.on_actions_fired) study_report << " " << name << "=" << count;
+									{
+										size_t republics = 0, term = 0;
+										for(auto const& c : data.catalog.countries) if(c.owned && c.gov_republic) { ++republics; if(c.gov_term_election) ++term; }
+										const auto venice = data.catalog.tag_index.find("VEN");
+										study_report << " | republics=" << republics << " term_election=" << term << " venice_term=" <<
+											(venice == data.catalog.tag_index.end() ? -1 : preview_term_years(data.catalog.countries[venice->second])) << "\n";
+									}
 									data.catalog.countries = saved_countries;
 									data.catalog.today = saved_today;
+									data.catalog.pending_events = saved_pending;
+									data.catalog.global_flags = saved_global_flags;
+									data.catalog.event_targets = saved_targets;
+									data.catalog.province_profiles = saved_profiles;
 								}
 								const auto ruler_before = simple_fs::native_to_utf8(player_nation.ruler);
 								const auto heir_before = simple_fs::native_to_utf8(player_nation.heir);

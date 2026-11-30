@@ -59,7 +59,7 @@ inline int preview_heir_birth_chance(preview_catalog const& catalog, preview_cou
 	return int(chance / 1000);
 }
 
-// A new heir (FUN_14030d200 -> FUN_140a54670): born `age` years ago (0 for a birth), of the ruler's dynasty, with
+// A new heir (FUN_14030d200 -> FUN_140a54670): born `age` years ago (0 for a birth), of the ruler's dynasty (below), with
 // the generated skills and a name and sex drawn from monarch_names, both sexes (preview_generate_skills,
 // preview_draw_monarch_name; without names the heir is "-").
 // - Claim (FUN_140a54bc0): rand % 1000 / 1000 x the range, + half the legitimacy, clamped to 0..MAX_HEIR_CLAIM (100).
@@ -86,12 +86,21 @@ inline void preview_create_heir(preview_catalog& catalog, unsigned country, int 
 		claim = (preview_random(dice) % 1000) * range / 1000.0 + offset + c.legitimacy / 2.0;
 	}
 	c.heir = name;
-	c.heir_dynasty = c.ruler_dynasty;
+	// The heir's dynasty (FUN_140a54670): the ruler's, when there is a ruler who is not a regent and has a dynasty;
+	// otherwise preview_draw_dynasty.
+	c.heir_dynasty = !c.ruler.empty() && !c.regency && !c.ruler_dynasty.empty() ? c.ruler_dynasty : preview_draw_dynasty(catalog, c, dice);
 	c.heir_skills = skills;
 	c.heir_birth = int(catalog.today) - age * 365;
 	c.heir_age = age;
 	c.heir_female = female;
 	c.heir_claim = std::clamp(claim, 0.0, 100.0);
+	preview_fire_on_action(catalog, "on_new_heir", country, &dice); // FUN_14030d200
+}
+
+// The term in years (FUN_14040bf10): the government's duration + election_cycle, rounded half away from zero.
+inline int preview_term_years(preview_country const& c) {
+	const double cycle = preview_country_modifier(c, "election_cycle");
+	return c.gov_term_years + int(cycle < 0 ? -std::floor(-cycle + 0.5) : std::floor(cycle + 0.5));
 }
 
 // One day of succession for every country with a ruler.
@@ -99,16 +108,36 @@ inline void preview_advance_rulers(preview_catalog& catalog, std::mt19937& dice)
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& c = catalog.countries[id];
 		if(!c.owned || !c.gov_known) continue;
+		// A monarchy's ruler without a dynasty gets one (FUN_1402ee280, before the heir update): preview_draw_dynasty.
+		if(c.gov_monarchy && !c.ruler.empty() && c.ruler_dynasty.empty()) c.ruler_dynasty = preview_draw_dynasty(catalog, c, dice);
 		// The ruler (FUN_14031c890), every government; succession in preview_kill_ruler.
+		bool died = false;
 		if(!c.ruler.empty() && !c.regency && c.ruler_birth != INT_MIN && !preview_immortal(c.ruler_personalities)) {
 			const int age = preview_years_since(catalog, c.ruler_birth);
 			const bool dies = preview_random(dice) % 182500 < preview_ruler_death_chance(c, age);
-			if(dies && (c.ruler_inauguration == INT_MIN || int(catalog.today) >= c.ruler_inauguration + 365))
+			if(dies && (c.ruler_inauguration == INT_MIN || int(catalog.today) >= c.ruler_inauguration + 365)) {
 				preview_kill_ruler(catalog, id, &dice);
+				died = true;
+			}
+		}
+		// Elections (FUN_14031a2d0). After a death there is an election (on_death_election) for has_term_election, for
+		// the engine's election_on_death (no vanilla reform sets it; the reforms' election_on_death is a custom
+		// attribute) and, with the DLC flag at 0x14233fed4 (inferred to be Res Publica: it also gates supporting heirs),
+		// for a dictatorship with republican tradition of DICTATORSHIP_TRADITION_FOR_REPUBLIC (50) or more. Otherwise
+		// has_term_election holds one when the last election is the term (preview_term_years) years ago
+		// (on_new_term_election). Either way the last election becomes today. Not ported: a DLC-gated government value
+		// that holds term elections back (FUN_1403d84e0, with a country counter at 0x2278).
+		const bool res_publica = std::ranges::find(catalog.active_dlcs, std::string("Res Publica")) != catalog.active_dlcs.end();
+		if(died && (c.gov_term_election || (res_publica && c.gov_dictatorship && c.republican_tradition >= 50))) {
+			c.last_election = int(catalog.today);
+			preview_fire_on_action(catalog, "on_death_election", id, &dice);
+		} else if(c.gov_term_election && !died && c.last_election + preview_term_years(c) * 365 <= int(catalog.today)) {
+			c.last_election = int(catalog.today);
+			preview_fire_on_action(catalog, "on_new_term_election", id, &dice);
 		}
 		// A regency ends when the heir comes of age (AGE_OF_ADULTHOOD 15; the code that ends it is not traced).
 		if(c.regency && !c.heir.empty() && c.heir_birth != INT_MIN && preview_years_since(catalog, c.heir_birth) >= 15)
-			preview_crown_heir(catalog, id);
+			preview_crown_heir(catalog, id, &dice);
 		// The heir (FUN_140308570): governments with heirs that are not elective (the elective and harem branches are
 		// not ported).
 		if(!c.gov_heir || c.gov_elective) continue;
@@ -125,6 +154,7 @@ inline void preview_advance_rulers(preview_catalog& catalog, std::mt19937& dice)
 			c.heir.clear();
 			c.heir_birth = INT_MIN;
 			c.heir_claim = 0;
+			preview_fire_on_action(catalog, "on_heir_death", id, &dice);
 			const double roll = c.gov_harem ? 0.0 : std::round((preview_random(dice) % 100) * (1.0 + preview_country_modifier(c, "heir_chance")));
 			if(roll > 66) {
 				const int new_age = age > 0 ? preview_random(dice) % age : 0;

@@ -202,6 +202,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	// blocks with a trigger are left out).
 	std::unordered_map<std::string, std::vector<std::string>> subject_type_modifiers;
 	std::unordered_map<std::string, std::string> culture_groups;
+	std::unordered_map<std::string, preview_catalog::name_lists> culture_names, culture_group_names;
 	std::unordered_map<std::string, preview_government_reform> government_reforms;
 	std::unordered_map<std::string, std::string> basic_reforms; // government -> its basic reform
 	std::unordered_map<unsigned, preview_modifier_list> rank_modifiers; // government rank -> its modifiers
@@ -360,7 +361,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		}
 		for(auto const& entry : files.list("common/cultures", ".txt")) {
 			const auto path = files.resolve(entry);
-			read_preview_culture_groups(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), culture_groups);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			read_preview_culture_groups(document, culture_groups);
+			read_preview_culture_names(document, culture_names, culture_group_names);
 		}
 		for(auto const& [culture, group] : culture_groups) extra_terms.push_back(culture);
 		for(auto const& entry : files.list("common/subject_types", ".txt")) {
@@ -901,10 +904,14 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		// on_four_year_pulse*, on_five_year_pulse*.
 		for(auto const& entry : files.list("common/on_actions", ".txt")) {
 			const auto path = files.resolve(entry);
-			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& document = *shared;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
 			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
 				auto const& node = document.nodes[top];
 				if(!node.block) continue;
+				catalog.on_actions[node.key].emplace_back(document_index, top);
 				unsigned months = 0;
 				if(node.key.starts_with("on_yearly_pulse")) months = 12;
 				else if(node.key.starts_with("on_bi_yearly_pulse")) months = 24;
@@ -1405,7 +1412,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 							else if(flag == "dictatorship") entry.gov_dictatorship = on;
 							else if(flag == "has_meritocracy") entry.gov_meritocracy = on;
 							else if(flag == "papacy") entry.gov_papacy = on;
+							else if(flag == "maintain_dynasty") entry.gov_maintain_dynasty = on;
+							else if(flag == "has_term_election") entry.gov_term_election = on;
 						}
+						if(reform.duration >= 0) entry.gov_term_years = reform.duration;
 					};
 					if(const auto basic = basic_reforms.find(definition.government); basic != basic_reforms.end())
 						if(const auto reform = government_reforms.find(basic->second); reform != government_reforms.end()) apply_flags(reform->second);
@@ -1773,6 +1783,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		for(unsigned i = 1; i < catalog.countries.size(); ++i) by_tag.emplace(catalog.countries[i].tag, i);
 		catalog.tag_index = by_tag;
 		catalog.culture_groups = culture_groups;
+		catalog.culture_names = std::move(culture_names);
+		catalog.culture_group_names = std::move(culture_group_names);
 		for(auto const& [faith, info] : religions) catalog.religion_groups.emplace(faith, info.group);
 		for(auto const& relation : subject_relations) {
 			const auto overlord = by_tag.find(relation.overlord), subject = by_tag.find(relation.subject);

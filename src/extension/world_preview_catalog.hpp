@@ -61,7 +61,11 @@ struct preview_country {
 	// first; is_elective and has_harem only with their DLC conditionals.
 	bool gov_heir = false, gov_monarchy = false, gov_elective = false, gov_harem = false, gov_known = false;
 	// Further attributes (offsets 0x90 religion, 0x98 republic, 0xa0 dictatorship, 0xd0 has_meritocracy, 0x170 papacy).
-	bool gov_religion = false, gov_republic = false, gov_dictatorship = false, gov_meritocracy = false, gov_papacy = false;
+	bool gov_religion = false, gov_republic = false, gov_dictatorship = false, gov_meritocracy = false, gov_papacy = false, gov_maintain_dynasty = false;
+	// Term elections (has_term_election, the reform's duration in years; the last election, days from the start: the
+	// start date for every country, as EU4's saves show).
+	bool gov_term_election = false;
+	int gov_term_years = 0, last_election = 0;
 	// common/countries monarch_names: name (regnal number dropped) and weight; a negative weight is a female name.
 	std::vector<std::pair<std::wstring, int>> monarch_names;
 	// The consort (history `queen`, define_consort).
@@ -446,6 +450,10 @@ struct preview_catalog {
 	std::unordered_map<std::string, std::pair<unsigned, uint16_t>> event_targets;
 	// common/scripted_effects: name -> (document in event_documents, the effect's block).
 	std::unordered_map<std::string, std::pair<uint32_t, uint32_t>> scripted_effects;
+	// common/on_actions blocks by name (on_monarch_death, on_new_monarch ...): (document in event_documents, block), in
+	// file order; fired by preview_fire_on_action.
+	std::unordered_map<std::string, std::vector<std::pair<uint32_t, uint32_t>>> on_actions;
+	std::unordered_map<std::string, unsigned> on_actions_fired; // times each on_action fired (studies)
 	std::unordered_map<std::string, std::pair<uint32_t, uint32_t>> scripted_triggers; // common/scripted_triggers, the same way
 	std::unordered_map<std::string, std::wstring> event_texts;
 	// common/ideas groups with a category (the idea groups a country chooses): power category 0 adm, 1 dip, 2 mil.
@@ -489,6 +497,9 @@ struct preview_catalog {
 	std::unordered_map<std::string, std::string> culture_groups, religion_groups; // culture -> group, religion -> group
 	std::string culture_group_of(std::string const& culture) const { const auto f = culture_groups.find(culture); return f == culture_groups.end() ? std::string{} : f->second; }
 	std::string religion_group_of(std::string const& religion) const { const auto f = religion_groups.find(religion); return f == religion_groups.end() ? std::string{} : f->second; }
+	// common/cultures name lists, in file order: per culture and per culture group.
+	struct name_lists { std::vector<std::wstring> male, female, dynasty; };
+	std::unordered_map<std::string, name_lists> culture_names, culture_group_names;
 	unsigned player = 0; // the player's country (ai = no), set when a country is played
 	uint16_t today = 0; // days since the start, for flags' ages (had_country_flag ...)
 	int start_days = 0; // the start date as 365-day calendar days (year x 365 + day of year), for year numbers

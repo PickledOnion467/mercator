@@ -613,6 +613,13 @@ inline void preview_change_development(preview_catalog& catalog, uint16_t provin
 	if(part == 2 && province < catalog.province_manpower.size() && before > 0) catalog.province_manpower[province] *= double(after) / before;
 	if(province < catalog.province_sailors.size() && total_before > 0) catalog.province_sailors[province] *= double(total_after) / total_before;
 }
+inline void preview_fire_on_action(preview_catalog& catalog, std::string const& name, unsigned country, std::mt19937* dice);
+// A new ruler takes over (CreateNewMonarch FUN_14031ead0, which every succession goes through): after the ruler is set
+// it fires on_monarch_death, then on_regent for a regency (a regency council or a consort regent) or on_new_monarch.
+inline void preview_fire_succession(preview_catalog& catalog, unsigned country, std::mt19937* dice) {
+	preview_fire_on_action(catalog, "on_monarch_death", country, dice);
+	preview_fire_on_action(catalog, catalog.countries[country].regency ? "on_regent" : "on_new_monarch", country, dice);
+}
 // Monarch generation shared by new rulers and heirs.
 // Skills (FUN_140a4b6a0): base = MONARCH_MIN_SKILL (0) + floor(monarch_admin/diplomatic/military_power); below
 // MONARCH_MAX_SKILL (6) it gains rand % (span/2 + 1) + rand % (span - span/2 + 1), span = 6 - base; then 0..6.
@@ -648,7 +655,7 @@ inline bool preview_draw_monarch_name(preview_country const& c, std::mt19937& di
 	return false;
 }
 // The heir is crowned (FUN_14030b170): legitimacy = the heir's claim, the heir's person becomes the ruler.
-inline void preview_crown_heir(preview_catalog& catalog, unsigned country) {
+inline void preview_crown_heir(preview_catalog& catalog, unsigned country, std::mt19937* dice = nullptr) {
 	auto& c = catalog.countries[country];
 	c.ruler = c.heir;
 	c.ruler_dynasty = c.heir_dynasty;
@@ -662,35 +669,55 @@ inline void preview_crown_heir(preview_catalog& catalog, unsigned country) {
 	c.heir.clear();
 	c.heir_birth = INT_MIN;
 	c.heir_claim = 0;
+	preview_fire_succession(catalog, country, dice);
+}
+// The dynasty of a new person (FUN_1402d07e0): a government with maintain_dynasty (government attribute, read by
+// FUN_1407ad110) keeps the current dynasty; otherwise rand % the count picks from the primary culture's dynasty_names
+// (FUN_140793490, the culture's dynasties in file order), else from its culture group's (FUN_140793520). Empty when
+// neither has any (the game then uses a list of the country's, not identified).
+inline std::wstring preview_draw_dynasty(preview_catalog const& catalog, preview_country const& c, std::mt19937& dice) {
+	if(c.gov_maintain_dynasty && !c.ruler_dynasty.empty()) return c.ruler_dynasty;
+	const int roll = int(dice() >> 1);
+	if(const auto f = catalog.culture_names.find(c.culture_key); f != catalog.culture_names.end() && !f->second.dynasty.empty())
+		return f->second.dynasty[size_t(roll % int(f->second.dynasty.size()))];
+	if(const auto f = catalog.culture_group_names.find(catalog.culture_group_of(c.culture_key)); f != catalog.culture_group_names.end() && !f->second.dynasty.empty())
+		return f->second.dynasty[size_t(roll % int(f->second.dynasty.size()))];
+	return {};
 }
 // A new monarch when there is no heir (CreateNewMonarch FUN_14031ead0 -> FUN_140a48cb0): a male name from
 // monarch_names, born preview_monarch_age_years before today (FUN_140a48750), the generated skills. A monarchy's new
-// monarch is of a new dynasty (FUN_1402d07e0 draws it from the culture's dynasty names, not loaded: shown without
-// one), so SetCurrentMonarch (FUN_1403118a0) sets legitimacy to LEGITIMACY_DYNASTY_CHANGE (20) unless elective.
+// monarch takes preview_draw_dynasty. SetCurrentMonarch (FUN_1403118a0) sets legitimacy to LEGITIMACY_DYNASTY_CHANGE
+// (20) when the dynasty changed, unless elective or the old ruler was a regent.
 // Not ported: a royal-marriage claimant's dynasty (FUN_14031a040) and personal unions.
 inline void preview_new_monarch(preview_catalog& catalog, unsigned country, std::mt19937& dice) {
 	auto& c = catalog.countries[country];
 	std::wstring name = L"-";
 	bool female = false;
 	preview_draw_monarch_name(c, dice, true, name, female);
+	const auto old_dynasty = c.ruler_dynasty;
+	const bool was_regent = c.regency;
 	c.ruler = name;
 	c.ruler_female = false;
-	if(c.gov_monarchy) c.ruler_dynasty.clear();
+	if(c.gov_monarchy) c.ruler_dynasty = preview_draw_dynasty(catalog, c, dice);
 	c.ruler_skills = preview_generate_skills(c, dice);
 	const int years = preview_monarch_age_years(c, int(dice() >> 1));
 	c.ruler_birth = int(catalog.today) - years * 365;
 	c.ruler_age = years;
 	c.regency = false;
 	c.ruler_inauguration = int(catalog.today);
-	if(c.gov_monarchy && !c.gov_elective) c.legitimacy = 20;
+	if(c.gov_monarchy && !c.gov_elective && !was_regent && c.ruler_dynasty != old_dynasty) c.legitimacy = 20;
+	preview_fire_succession(catalog, country, &dice);
 }
 // The ruler dies (kill_ruler, a natural death; FUN_14031c890 after the roll). The ruler's modifiers, personalities
 // and flags go, and the consort. Stability drops by MONARCH_DEATH_STABILITY_PENALTY (1) (FUN_14031db30) unless
 // no_stability_loss_on_monarch_death or a religious government (+ MONARCH_DEATH_LEADER_STABILITY_PENALTY for a
 // ruler who led an army, not modelled). Then:
 // - an heir of age (AGE_OF_ADULTHOOD 15, FUN_14030b0b0) is crowned;
-// - an under-age heir stays heir under a regency council (FUN_14031de40; with a consort the consort's regency,
-//   FUN_14030bff0, shown as a regency here), crowned when of age;
+// - an under-age heir stays heir, crowned when of age (FUN_14030b0b0 false). With a consort, the consort rules as
+//   regent (FUN_14030bff0: CreateNewMonarch with the consort as a regent; the consort's dynasty is not a dynasty
+//   change while the heir's dynasty is the old ruler's, and karma moves KARMA_RESTORE_ON_RULER_DEATH towards 0).
+//   The legitimacy the game then sets from the consort (FUN_140362c50 with the consort's value at vtable 0x98) is not
+//   identified and is left as it was. Without a consort, a regency council (FUN_140324ed0);
 // - with no heir, a monarchy with a harem waits for the harem (not ported, a regency here); otherwise a new monarch.
 // Not ported: personal unions, elections (a new ruler stands in) and the on_monarch_death on_action.
 inline void preview_kill_ruler(preview_catalog& catalog, unsigned country, std::mt19937* dice) {
@@ -700,6 +727,7 @@ inline void preview_kill_ruler(preview_catalog& catalog, unsigned country, std::
 	c.ruler_modifiers.clear();
 	c.ruler_personalities.clear();
 	c.ruler_flags.clear();
+	const bool had_consort = c.has_consort;
 	c.has_consort = false;
 	if(preview_country_modifier(c, "no_stability_loss_on_monarch_death") <= 0 && !c.gov_religion && !c.regency)
 		preview_set_stability(catalog, country, std::clamp(c.stability - 1.0, -3.0, 3.0));
@@ -708,10 +736,24 @@ inline void preview_kill_ruler(preview_catalog& catalog, unsigned country, std::
 		return year(int(catalog.today)) - year(day);
 	};
 	if(!c.heir.empty() && (c.heir_birth == INT_MIN || years(c.heir_birth) >= 15)) {
-		preview_crown_heir(catalog, country);
+		preview_crown_heir(catalog, country, dice);
+	} else if(!c.heir.empty() && had_consort) {
+		c.ruler = c.consort_name;
+		c.ruler_dynasty = c.consort_dynasty;
+		c.ruler_skills = c.consort_skills;
+		c.ruler_birth = c.consort_birth;
+		c.ruler_age = c.consort_birth == INT_MIN ? 0 : years(c.consort_birth);
+		c.ruler_female = c.consort_female;
+		c.ruler_inauguration = int(catalog.today);
+		c.regency = true;
+		c.consort_name.clear();
+		c.consort_dynasty.clear();
+		c.consort_birth = INT_MIN;
+		preview_fire_succession(catalog, country, dice);
 	} else if(!c.heir.empty()) {
 		c.ruler.clear();
 		c.regency = true; // a regency council until the heir is of age; its skills are not modelled (0)
+		preview_fire_succession(catalog, country, dice);
 	} else if(c.gov_harem || !dice) {
 		c.ruler.clear();
 		c.regency = true;
@@ -1190,6 +1232,56 @@ inline preview_catalog::event_entry const* preview_find_event(preview_catalog co
 	for(auto const& e : catalog.country_events) if(e.id == id) return &e;
 	return nullptr;
 }
+// An on_action fires for a country (eu4.exe FUN_140943d00 with the on_action's slot): its effects run in the country's
+// scope (country_event queues only the player's events), its `events` whose trigger holds are queued, and one of its
+// `random_events` is picked by weight among those whose trigger holds, the id 0 standing for no event. The events are
+// queued for the player's country only: other countries' events are chosen by the AI, which is not simulated.
+inline void preview_fire_on_action(preview_catalog& catalog, std::string const& name, unsigned country, std::mt19937* dice) {
+	const auto found = catalog.on_actions.find(name);
+	if(found == catalog.on_actions.end() || !country || country >= catalog.countries.size()) return;
+	++catalog.on_actions_fired[name];
+	const int days = catalog.start_days + int(catalog.today);
+	const int year = days >= 0 ? days / 365 : -((-days + 364) / 365);
+	const bool player = country == catalog.player;
+	const auto valid = [&](std::string const& id) {
+		const auto* e = preview_find_event(catalog, id);
+		if(!e) return false;
+		if(!e->trigger) return true;
+		return preview_eval_trigger(*catalog.event_documents[e->document], e->trigger, {&catalog, country, year}) == true;
+	};
+	for(auto const& [document, block] : found->second) {
+		const auto keep = catalog.event_documents[document]; // the document outlives effects that load more
+		auto const& doc = *keep;
+		preview_effect_context ctx{&catalog, country, catalog.today, year, &catalog.pending_events};
+		ctx.random = dice;
+		bool previous = false;
+		for(auto child = doc.nodes[block].first_child; child; child = doc.nodes[child].next_sibling) {
+			auto const& node = doc.nodes[child];
+			if(node.block && node.key == "events") {
+				if(!player) continue;
+				for(auto item = node.first_child; item; item = doc.nodes[item].next_sibling) {
+					const std::string id = doc.nodes[item].key.empty() ? doc.nodes[item].value : doc.nodes[item].key;
+					if(valid(id)) catalog.pending_events.push_back({id, 0, 0, catalog.today});
+				}
+			} else if(node.block && node.key == "random_events") {
+				if(!player || !dice) continue;
+				std::vector<std::pair<double, std::string>> choices;
+				double total = 0;
+				for(auto item = node.first_child; item; item = doc.nodes[item].next_sibling) {
+					const double weight = std::atof(doc.nodes[item].key.c_str());
+					const std::string id = doc.nodes[item].value;
+					if(weight > 0 && (id == "0" || valid(id))) { choices.emplace_back(weight, id); total += weight; }
+				}
+				if(total <= 0) continue;
+				double pick = std::uniform_real_distribution<double>(0.0, total)(*dice);
+				for(auto const& [weight, id] : choices)
+					if((pick -= weight) <= 0) { if(id != "0") catalog.pending_events.push_back({id, 0, 0, catalog.today}); break; }
+			} else {
+				preview_run_effect(doc, child, ctx, previous);
+			}
+		}
+	}
+}
 // The k-th `option` block of an event (0 when it has fewer).
 inline uint32_t preview_event_option(preview_catalog const& catalog, preview_catalog::event_entry const& e, size_t k) {
 	auto const& doc = *catalog.event_documents[e.document];
@@ -1279,7 +1371,8 @@ inline void preview_roll_province_events(preview_catalog& catalog, unsigned coun
 }
 // The on_actions pulses for a country in month `month` (counted from the start): a pulse of N months runs when month
 // is a multiple of N (EU4 spreads countries over the period; one shared phase here). Its `events` fire when their
-// trigger holds; one of its `random_events` is picked by weight among those whose trigger holds.
+// trigger holds; one of its `random_events` is picked by weight among those whose trigger holds (the id 0, usually
+// `1000 = 0`, is the weight of no event).
 template<class Random>
 inline void preview_run_pulses(preview_catalog& catalog, unsigned country, unsigned month, int year, Random& random) {
 	const auto valid = [&](std::string const& id) {
@@ -1294,11 +1387,11 @@ inline void preview_run_pulses(preview_catalog& catalog, unsigned country, unsig
 		std::vector<std::pair<double, std::string>> choices;
 		double total = 0;
 		for(auto const& [weight, id] : pulse.random_events)
-			if(weight > 0 && valid(id)) { choices.emplace_back(weight, id); total += weight; }
+			if(weight > 0 && (id == "0" || valid(id))) { choices.emplace_back(weight, id); total += weight; } // 0: no event
 		if(total <= 0) continue;
 		double pick = std::uniform_real_distribution<double>(0.0, total)(random);
 		for(auto const& [weight, id] : choices) {
-			if((pick -= weight) <= 0) { catalog.pending_events.push_back({id, 0, 0, catalog.today}); break; }
+			if((pick -= weight) <= 0) { if(id != "0") catalog.pending_events.push_back({id, 0, 0, catalog.today}); break; }
 		}
 	}
 }

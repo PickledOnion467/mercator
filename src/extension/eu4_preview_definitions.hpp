@@ -347,6 +347,7 @@ struct preview_government_reform {
 	bool free_city = false; // `free_city = yes`: an imperial free city
 	// Top-level succession attributes (heir, monarchy, is_elective, has_harem = yes/no), in file order.
 	std::vector<std::pair<std::string, bool>> flags;
+	int duration = -1; // the term in years (duration), -1 when the reform does not set it
 };
 inline void read_preview_government_reforms(mercator::eu4::script::Document const& doc,
 		std::unordered_map<std::string, preview_government_reform>& reforms) {
@@ -362,8 +363,10 @@ inline void read_preview_government_reforms(mercator::eu4::script::Document cons
 			else if(!field.block && field.key == "nomad") reform.nomad = field.value == "yes";
 			else if(!field.block && field.key == "free_city") reform.free_city = field.value == "yes";
 			else if(!field.block && (field.key == "heir" || field.key == "monarchy" || field.key == "is_elective" || field.key == "has_harem" ||
-					field.key == "religion" || field.key == "republic" || field.key == "dictatorship" || field.key == "has_meritocracy" || field.key == "papacy"))
+					field.key == "religion" || field.key == "republic" || field.key == "dictatorship" || field.key == "has_meritocracy" || field.key == "papacy" ||
+					field.key == "maintain_dynasty" || field.key == "has_term_election"))
 				reform.flags.emplace_back(field.key, field.value == "yes");
+			else if(!field.block && field.key == "duration") reform.duration = std::atoi(field.value.c_str());
 			else if(field.block && field.key == "modifiers") reform.modifiers = preview_modifiers_of(doc, child);
 			else if(field.block && field.key == "custom_attributes") {
 				for(auto attribute = field.first_child; attribute; attribute = doc.nodes[attribute].next_sibling)
@@ -410,6 +413,36 @@ inline void read_preview_culture_groups(mercator::eu4::script::Document const& d
 			if(!node.block || node.key == "male_names" || node.key == "female_names" || node.key == "dynasty_names" ||
 					node.key == "country" || node.key == "province") continue;
 			groups.insert_or_assign(node.key, doc.nodes[group].key);
+		}
+	}
+}
+// The name lists of common/cultures (male_names, female_names, dynasty_names), per culture and per group, in file
+// order (the order EU4 creates its dynasties in, which a random index picks from).
+template<typename lists_t>
+inline void read_preview_culture_names(mercator::eu4::script::Document const& doc, std::unordered_map<std::string, lists_t>& cultures,
+		std::unordered_map<std::string, lists_t>& groups) {
+	if(doc.nodes.empty()) return;
+	const auto read = [&](uint32_t block, lists_t& lists) {
+		for(auto field = doc.nodes[block].first_child; field; field = doc.nodes[field].next_sibling) {
+			auto const& node = doc.nodes[field];
+			if(!node.block) continue;
+			auto* list = node.key == "male_names" ? &lists.male : node.key == "female_names" ? &lists.female : node.key == "dynasty_names" ? &lists.dynasty : nullptr;
+			if(!list) continue;
+			for(auto item = node.first_child; item; item = doc.nodes[item].next_sibling) {
+				std::string_view name = doc.nodes[item].value.empty() ? std::string_view(doc.nodes[item].key) : std::string_view(doc.nodes[item].value);
+				if(name.size() >= 2 && name.front() == '"' && name.back() == '"') name = name.substr(1, name.size() - 2);
+				if(!name.empty()) list->push_back(preview_script_text(name));
+			}
+		}
+	};
+	for(auto group = doc.nodes[0].first_child; group; group = doc.nodes[group].next_sibling) {
+		if(!doc.nodes[group].block) continue;
+		read(group, groups[doc.nodes[group].key]);
+		for(auto child = doc.nodes[group].first_child; child; child = doc.nodes[child].next_sibling) {
+			auto const& node = doc.nodes[child];
+			if(!node.block || node.key == "male_names" || node.key == "female_names" || node.key == "dynasty_names" ||
+					node.key == "country" || node.key == "province" || node.key == "graphical_culture") continue;
+			read(child, cultures[node.key]);
 		}
 	}
 }
