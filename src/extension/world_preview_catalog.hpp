@@ -53,6 +53,9 @@ struct preview_country {
 	bool is_elector = false; // an elector at the start (country history)
 	std::array<unsigned, 3> tech{}; // administrative, diplomatic, military technology levels
 	std::vector<std::string> institutions; // embraced institutions (common/institutions keys)
+	// Overextension as a fraction (0.496 = 49.6%), and the share of the over_extension static modifier now in
+	// start_modifiers (eu4_preview_economy.hpp, preview_update_overextension).
+	double overextension = 0, overextension_applied = 0;
 	// The realm's standing at the start date, as in the 1444 save: stability 0 for every country (England's 1 comes from
 	// an event), corruption 0, legitimacy 100 for monarchies (republican tradition and devotion are not modelled), and
 	// prestige +5 for independent countries and -5 for subjects (598 of 665 countries; the rest moved by events).

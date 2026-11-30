@@ -372,7 +372,8 @@ Opening it closes the management view and the army selection, as EU4's peace vie
 - **Overextension of a demand** (`FUN_1409a76d0`, the province list's column): for a province the demander has no core on, min(development, 30) × `OVEREXTENSION_FACTOR` 0.8 %, × (1 − X).
   - X (`FUN_1403fa4b0`) is a cached country value plus `administrative_efficiency` (modifier 0x111), at most 0.9.
   - X is 0 for every country in the 1444 save: its `overextension_percentage` is exactly 0.8% per uncored development for all 18 overextended countries.
-  - A country's own overextension (`FUN_1403cf2e0`) has no development cap and is × `OVEREXTENSION_OVERSEAS_FACTOR` 0.5 for overseas provinces. It is not shown yet.
+  - A country's own overextension (`FUN_1403cf2e0`) has no development cap and is × `OVEREXTENSION_OVERSEAS_FACTOR` 0.5 for provinces off the capital's continent. Mercator now keeps it (`preview_update_overextension`) and applies the `over_extension` static modifier in proportion. Its file values are the effects at 100% (+5 unrest, +50% stability cost, −100% foreign trade power …); the proportional scaling is not traced.
+  - At the start no country is overextended in Mercator. The save's 18 overextended countries own 41 uncored provinces, and every one of them changed owner on 1444.11.11–13 (the save's province history), losing its cores in the game's first days.
 - **Not modelled:** the Offer tab and the other options. They are drawn with "-" or a tooltip.
 - **Declare study (capture `-peace`):** 7 Castilian provinces, war score 100%, offer 95%, prestige 22, diplomatic power 200, truce 174 months.
 

@@ -37,7 +37,35 @@ inline double preview_static_value(preview_province_rules const& rules, char con
 	return found == rules.static_modifiers.end() ? 0.0 : found->second.value(key);
 }
 // Each country's economy from the provinces it owns now (run at import and again when provinces change hands).
+// A country's overextension (FUN_1403cf2e0): for each owned province without the owner's core, its development x
+// OVEREXTENSION_FACTOR (0.8)% x (1 - X), x OVEREXTENSION_OVERSEAS_FACTOR (0.5) off the capital's continent; X is
+// administrative_efficiency plus a cached base, at most 0.9 (FUN_1403fa4b0; 0 for every country in the 1444 save, where
+// all 18 overextended countries match). The over_extension static modifier applies in proportion: its values are the
+// effects at 100% (+5 unrest, +50% stability cost ...). The proportional scaling is not traced.
+inline void preview_update_overextension(preview_catalog& catalog) {
+	std::vector<double> uncored(catalog.countries.size());
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+		const unsigned owner = catalog.owners[p];
+		if(!owner || owner >= catalog.countries.size()) continue;
+		auto const& profile = catalog.province_profiles[p];
+		if(std::ranges::find(profile.core_countries, owner) != profile.core_countries.end()) continue;
+		const auto capital = catalog.countries[owner].capital;
+		const bool overseas = capital && capital < catalog.province_profiles.size() && profile.continent &&
+			catalog.province_profiles[capital].continent && profile.continent != catalog.province_profiles[capital].continent;
+		uncored[owner] += double(profile.development[0] + profile.development[1] + profile.development[2]) * (overseas ? 0.5 : 1.0);
+	}
+	const auto terms = catalog.named_modifiers.find("over_extension");
+	for(size_t id = 1; id < catalog.countries.size(); ++id) {
+		auto& country = catalog.countries[id];
+		const double efficiency = std::min(0.9, preview_country_modifier(country, "administrative_efficiency"));
+		country.overextension = std::max(0.0, uncored[id] * 0.008 * (1.0 - efficiency));
+		if(terms == catalog.named_modifiers.end() || country.overextension == country.overextension_applied) continue;
+		for(auto const& [key, value] : terms->second) country.start_modifiers[key] += (country.overextension - country.overextension_applied) * value;
+		country.overextension_applied = country.overextension;
+	}
+}
 inline void preview_aggregate_economy(preview_catalog& catalog) {
+	preview_update_overextension(catalog);
 	auto const& k = catalog.economy_constants;
 	const double development_land_limit = k.development_land, development_naval_limit = k.development_naval,
 		vassal_land_limit = k.vassal_land, subject_naval_limit = k.subject_naval;

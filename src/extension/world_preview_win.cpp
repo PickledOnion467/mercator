@@ -3284,7 +3284,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								'\t' << c.estate_influence[e] << '\t' << c.estate_land[e] << '\n';
 					}
 				}
-				dump << "tag\tland\tnaval\tfort\tstate\tdiplomats\tmerchants\tmissionaries\tcolonists\tadm\tdip\tmil\tprestige\ttreasury\tland_fl\tnaval_fl\tports\tinfantry\tcavalry\tartillery\theavy_ship\tlight_ship\tgalley\ttransport\ttrade\tcapital_warscore\ttax\tinstitutions\n";
+				dump << "tag\tland\tnaval\tfort\tstate\tdiplomats\tmerchants\tmissionaries\tcolonists\tadm\tdip\tmil\tprestige\ttreasury\tland_fl\tnaval_fl\tports\tinfantry\tcavalry\tartillery\theavy_ship\tlight_ship\tgalley\ttransport\ttrade\tcapital_warscore\ttax\toverextension\tinstitutions\n";
 				const auto trade = preview_compute_trade(catalog);
 				for(size_t id = 1; id < catalog.countries.size(); ++id) {
 					auto const& c = catalog.countries[id];
@@ -3302,6 +3302,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						if(army.owner == id) for(auto const& unit : army.units) ++kinds[catalog.unit_types[unit.type].kind];
 					dump << ports << '\t' << kinds["infantry"] << '\t' << kinds["cavalry"] << '\t' << kinds["artillery"] << '\t' << kinds["heavy_ship"] << '\t' <<
 						kinds["light_ship"] << '\t' << kinds["galley"] << '\t' << kinds["transport"] << '\t' << trade.income[id] << '\t' << preview_province_war_score(catalog, c.capital) << '\t' << c.economy.monthly_tax << '\t';
+					dump << c.overextension << '\t';
 					for(auto const& institution : c.institutions) dump << institution << ' ';
 					dump << '\n';
 				}
