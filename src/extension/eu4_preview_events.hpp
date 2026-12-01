@@ -1490,6 +1490,14 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "has_province_modifier")
 			return std::ranges::any_of(profile.event_modifiers, [&](auto const& m) { return m.name == value; }) ||
 				std::ranges::any_of(profile.modifiers, [&](auto const& m) { return m == value; });
+		// colonial_region = X: the province is in that colonial region (common/colonial_regions).
+		if(node.key == "colonial_region" && !node.block)
+			return scope.province < catalog.colonial_region_key.size() && catalog.colonial_region_key[scope.province] == value;
+		// exists = TAG from a province scope: the country exists (as from a country scope).
+		if(node.key == "exists" && !(yes || no)) {
+			for(auto const& other : catalog.countries) if(other.tag == value) return other.owned > 0;
+			return false;
+		}
 		// is_capital_of = X: the province is X's capital.
 		if(node.key == "is_capital_of") {
 			const auto who = preview_scope_country(scope, value);
@@ -1936,6 +1944,25 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		return std::ranges::find(c.government_attributes, "mechanic:" + value) != c.government_attributes.end();
 	if(node.key == "has_government_attribute" && c.government_attributes_known)
 		return std::ranges::find(c.government_attributes, value) != c.government_attributes.end();
+	// dominant_religion = X: the religion with the most development among the country's provinces (a tie is undecided;
+	// the rule is inferred from the game's description, not traced).
+	if(node.key == "dominant_religion" && !node.block && !scope.province && c.owned) {
+		std::unordered_map<std::string, double> weight;
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+			if(catalog.owners[p] == scope.country) {
+				auto const& pr = catalog.province_profiles[p];
+				weight[pr.religion_key] += double(pr.development[0] + pr.development[1] + pr.development[2]);
+			}
+		std::string best; double top_weight = -1; bool tie = false;
+		for(auto const& [religion, w] : weight) {
+			if(w > top_weight) { best = religion; top_weight = w; tie = false; }
+			else if(w == top_weight) tie = true;
+		}
+		if(tie) return std::nullopt;
+		return best == value;
+	}
+	// revolt_percentage = F: rebels are not modelled (no province is rebel-held).
+	if(node.key == "revolt_percentage" && !node.block) return 0.0 >= number();
 	if(node.key == "is_part_of_hre" || node.key == "dominant_religion" || node.key == "is_emperor_of_china")
 		if(const auto found = c.start_facts.find(node.key); found != c.start_facts.end() && !found->second.empty()) return found->second == value;
 	// The subject's type (common/subject_types key); a country that is nobody's subject is no subject of any type.

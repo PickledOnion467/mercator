@@ -740,6 +740,7 @@ struct preview_catalog {
 	std::vector<std::string> trade_company_region; // per province: its trade company region (common/trade_companies), empty when none
 	std::vector<bool> in_trade_company; // per province: its owner has put it in a trade company
 	std::vector<bool> in_colonial_region; // per province: listed in common/colonial_regions
+	std::vector<std::string> colonial_region_key; // per province: that colonial region's key (empty when none)
 	std::vector<std::pair<std::string, double>> in_trade_company_modifiers; // the static modifier in_trade_company
 	std::vector<std::pair<std::string, double>> trade_company_strong_modifiers, trade_company_bonus_modifiers; // static modifiers
 	std::vector<double> trade_company_bonus_applied;  // per province: the trade_goods_size_modifier now added from trade_company_bonus
