@@ -1166,6 +1166,12 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			if(!cap || cap >= catalog.province_profiles.size()) return std::nullopt;
 			return (catalog.province_profiles[cap].continent != profile.continent) == yes;
 		}
+		// units_in_province = <country>: that country has regiments in the province.
+		if(node.key == "units_in_province" && !node.block && !value.empty() && !std::isdigit(static_cast<unsigned char>(value[0]))) {
+			const auto who = preview_scope_country(scope, value);
+			if(!who) return std::nullopt;
+			return std::ranges::any_of(catalog.armies, [&](auto const& army) { return !army.navy && army.owner == *who && army.location == scope.province && !army.units.empty(); });
+		}
 		// units_in_province = N: the regiments (of any owner) in the province.
 		if(node.key == "units_in_province" && !node.block && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
 			size_t units = 0;
