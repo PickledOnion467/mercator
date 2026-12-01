@@ -480,6 +480,8 @@ struct preview_catalog {
 	struct age_def { std::string key; std::wstring title; uint32_t document = 0, can_start = 0; bool absolutism = false; };
 	std::vector<age_def> age_defs;
 	double age_progress = 0;
+	// The great powers (eu4_preview_events.hpp preview_rank_great_powers), best first; empty until first ranked.
+	std::vector<unsigned> great_powers;
 	std::array<std::vector<preview_technology_level>, 3> technologies; // adm, dip, mil
 	std::unordered_map<std::string, double> country_base_values; // base_values static modifier and base defines
 	// common/event_modifiers and static_modifiers by name, for modifiers added during play (events, decisions).

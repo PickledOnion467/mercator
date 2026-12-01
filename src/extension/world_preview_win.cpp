@@ -1289,6 +1289,7 @@ struct preview {
 				data.catalog.startup_fired = true;
 				assign_port_seas();
 				preview_start_institutions(data.catalog); // also registers the start's states (catalog.states)
+				preview_rank_great_powers(data.catalog);
 				preview_start_deities(data.catalog, preview_calendar_year(data.catalog), event_dice);
 				preview_fill_advisor_pools(data.catalog, int(data.catalog.today), event_dice); // the start's pools
 				preview_start_reform_progress(data.catalog);
@@ -1336,6 +1337,7 @@ struct preview {
 				preview_corruption_month(data.catalog); // yearly_corruption / 12, its static modifier
 				preview_government_values_month(data.catalog); // legitimacy, horde unity; prestige and marriage modifiers
 				preview_absolutism_month(data.catalog);
+				preview_rank_great_powers(data.catalog); // FUN_1407cdf50
 				preview_ages_month(data.catalog, state.current_date.to_ymd(state.start_date).year, &event_dice); // progress towards the next age
 				preview_loot_month(data.catalog, int(data.catalog.today)); // hostile armies loot
 				preview_war_exhaustion_month(data.catalog);
@@ -4967,6 +4969,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 											<< " cost=" << cost << " ae=" << ae << " ae_without_goal=" << plain << " stability=" << stab << "->" << c.countries[fra].stability << "\n";
 										c.wars = saved_wars; preview_set_stability(c, fra, stab);
 									}
+								}
+								{ // Great powers at the start (preview_rank_great_powers).
+									preview_rank_great_powers(c);
+									study_report << "great_powers";
+									for(const auto g : c.great_powers) study_report << " " << c.countries[g].tag << ":" << std::lround(preview_great_power_score(c, g));
+									study_report << "\n";
 								}
 								{ // Ages: the next age's can_start at the start, and a year of progress (restored).
 									const auto index0 = c.current_age_index; const double progress0 = c.age_progress; const auto key0 = c.current_age_key; const auto title0 = c.current_age;

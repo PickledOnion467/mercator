@@ -1291,6 +1291,11 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		return influence >= amount;
 	}
 	if(node.key == "has_estate") return std::ranges::find(c.estate_keys, value) != c.estate_keys.end();
+	// is_great_power: among the ranked great powers (preview_rank_great_powers); undecided before the first ranking.
+	if(node.key == "is_great_power" && (yes || no)) {
+		if(catalog.great_powers.empty()) return std::nullopt;
+		return (std::ranges::find(catalog.great_powers, scope.country) != catalog.great_powers.end()) == yes;
+	}
 	if(node.key == "is_subject" && (yes || no)) {
 		auto const& subjects = catalog.economy_constants.is_subject;
 		return (scope.country < subjects.size() && subjects[scope.country]) == yes;
@@ -3542,6 +3547,40 @@ inline void preview_absolutism_month(preview_catalog& catalog) {
 	for(auto& k : catalog.countries)
 		if(k.owned)
 			k.absolutism = std::clamp(k.absolutism + preview_country_modifier(k, "yearly_absolutism") / 12.0, 0.0, std::max(0.0, preview_country_modifier(k, "max_absolutism")));
+}
+// Great power score (FUN_1407cf0c0 x FUN_1407cb730, in the ranking FUN_1407cdf50):
+//  - the country's development (+0xe1c: FUN_140338dd0 without the autonomy reduction) + GREAT_POWER_SUBJECT_CONTRIBUTION
+//    (0.5) x its subjects' development;
+//  - x 1.5^-n, n the institutions that have spawned and the country has not embraced (FUN_141706370 / FUN_141706490 on
+//    1.5, read as a logarithm and an exponential).
+// The ranking takes countries that are nobody's subject (the overlord tag's valid byte +0x18f7 is 0) and own
+// provinces, and keeps the best NUM_OF_GREAT_POWERS (8). Not modelled: the leaving great powers (LEAVING_GREAT_POWER_YEARS)
+// that stay listed for 5 years.
+inline double preview_great_power_score(preview_catalog const& catalog, unsigned id) {
+	if(!id || id >= catalog.countries.size()) return 0.0;
+	const auto development_of = [&](unsigned who) {
+		double d = 0;
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+			if(catalog.owners[p] == who) { auto const& v = catalog.province_profiles[p].development; d += v[0] + v[1] + v[2]; }
+		return d;
+	};
+	auto const& c = catalog.countries[id];
+	double score = development_of(id);
+	for(auto const& [subject, type] : c.subjects) score += .5 * development_of(subject);
+	int missing = 0;
+	for(size_t i = 0; i < catalog.institution_spawned.size() && i < catalog.institution_keys.size(); ++i)
+		if(catalog.institution_spawned[i] && std::ranges::find(c.institutions, catalog.institution_keys[i]) == c.institutions.end()) ++missing;
+	return score * std::pow(1.5, -double(missing));
+}
+inline void preview_rank_great_powers(preview_catalog& catalog) {
+	std::vector<unsigned> owning(catalog.countries.size(), 0);
+	for(size_t p = 1; p < catalog.owners.size(); ++p) if(catalog.owners[p] < owning.size()) ++owning[catalog.owners[p]];
+	std::vector<std::pair<double, unsigned>> ranked;
+	for(unsigned id = 1; id < catalog.countries.size(); ++id)
+		if(owning[id] && !catalog.countries[id].overlord) ranked.emplace_back(preview_great_power_score(catalog, id), id);
+	std::ranges::sort(ranked, std::greater<>{});
+	catalog.great_powers.clear();
+	for(size_t k = 0; k < ranked.size() && k < 8; ++k) catalog.great_powers.push_back(ranked[k].second);
 }
 inline void preview_corruption_month(preview_catalog& catalog) {
 	for(auto& c : catalog.countries) {

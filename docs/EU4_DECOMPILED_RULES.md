@@ -1587,3 +1587,13 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
 - **Forced study change:** with `can_start` cleared and progress at 99.5, the age becomes the Reformation, progress returns to 0, and on_new_age fires 665 times.
 - **Mercator:** `preview_ages_month` (`eu4_preview_events.hpp`); `can_start` is evaluated with no country in scope.
 - **Declare study:** 4 ages. The next age at 1444 is the Reformation, whose `can_start` (`is_religion_enabled = protestant`) is false, so progress stays 0.
+
+## Great powers
+
+- **Score** (`FUN_1407cf0c0` × `FUN_1407cb730`, used by the ranking `FUN_1407cdf50`):
+  - the country's development (+0xe1c: `FUN_140338dd0` without the autonomy reduction) + `GREAT_POWER_SUBJECT_CONTRIBUTION` (0.5) × its subjects' development;
+  - × 1.5^−n, where n is the institutions that have spawned and the country has not embraced. `FUN_141706370` / `FUN_141706490` on 1.5 are read as a logarithm and an exponential ("INSTITUTION_GREAT_POWER_BONUS").
+- **Ranking:** countries that are nobody's subject (the overlord tag's valid byte +0x18f7 is 0) and own provinces. The best `NUM_OF_GREAT_POWERS` (8) are great powers.
+- **Not modelled:** the leaving great powers (`LEAVING_GREAT_POWER_YEARS`, 5).
+- **Mercator:** `preview_rank_great_powers` runs at the start and monthly, and the `is_great_power` trigger uses it.
+- **Declare study (1444):** Ming 1556, France 407, England 338, Ottomans 320, Mamluks 313, Timurids 275, Aragon 272, Lithuania 268.
