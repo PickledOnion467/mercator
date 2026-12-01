@@ -1639,6 +1639,9 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   - The likeliest other source is events: many Catholic and flavor events in the `on_bi_yearly_pulse` random lists (catholic_flavor.4 and others) have `add_reform_desire` (0.002 to 0.03), now an effect in Mercator.
 - **Pulses:** the bi-yearly pulse had never run in the simulated year, because every country shared one phase. Now each country's pulses are staggered by its index, an approximation of EU4's spread, which is not traced.
   - With that, the declare study's AI year runs 631 events instead of 175, and reform desire reaches 0.021 after the year. The 1445.2.2 save has 0.049 after 83 days, so part of the source is still missing.
+  - A likely rest: the sell-indulgences diplomatic action (common/new_diplomatic_actions, `can_sell_indulgences`, the Papal
+    State's government) adds 0.0025 per sale; about 20 sales in the 83 days would make up the gap. Whom the Pope sells to
+    is the AI's choice, so it waits with the AI work (inferred; the sales are not in the save).
 - **Mercator:**
   - `preview_reform_desire_year`;
   - the `reform_desire` trigger;
