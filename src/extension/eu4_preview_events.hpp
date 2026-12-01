@@ -878,7 +878,9 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "has_spy_network_from" || node.key == "has_spy_network_in") return false;
 		// custom_trigger_tooltip = { tooltip = X <conditions> }: the conditions.
 		if(node.key == "custom_trigger_tooltip") return preview_eval_trigger(doc, index, scope);
-		if(node.key == "capital_scope" && !scope.province && c.capital) {
+		// capital_scope: the scope country's capital (from a province scope too); a country without one fails.
+		if(node.key == "capital_scope" && !c.capital) return false;
+		if(node.key == "capital_scope" && c.capital) {
 			auto inner = scope;
 			inner.province = c.capital;
 			return preview_eval_trigger(doc, index, inner);
