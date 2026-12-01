@@ -2882,10 +2882,11 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		ctx.province = outer_province;
 		return;
 	}
-	if(node.block && (key == "ROOT" || key == "root" || key == "Root" || key == "overlord" || key == "owner" || key == "controller" ||
+	if(node.block && (key == "ROOT" || key == "root" || key == "Root" || key == "FROM" || key == "from" || key == "From" || key == "overlord" || key == "owner" || key == "controller" ||
 			(key.size() == 3 && std::isupper(static_cast<unsigned char>(key[0])) && catalog.tag_index.contains(key)))) {
 		unsigned who = 0;
 		if(key == "ROOT" || key == "root" || key == "Root") who = ctx.root ? ctx.root : ctx.country;
+		else if(key == "FROM" || key == "from" || key == "From") who = ctx.from;
 		else if(key == "overlord") who = c.overlord;
 		else if(key == "owner") who = ctx.province < catalog.owners.size() ? catalog.owners[ctx.province] : 0u;
 		else if(key == "controller") who = ctx.province < catalog.controllers.size() && catalog.controllers[ctx.province] ? catalog.controllers[ctx.province] :
@@ -3241,9 +3242,12 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			presence = float(std::clamp(double(presence) + amount, 0.0, 100.0));
 			return;
 		}
-		++ctx.unhandled;
-		if(preview_unhandled_effects) ++(*preview_unhandled_effects)[key + "@p"];
-		return;
+		// province_event is handled below with the province kept (its owner gets the event).
+		if(!(key == "province_event" && node.block)) {
+			++ctx.unhandled;
+			if(preview_unhandled_effects) ++(*preview_unhandled_effects)[key + "@p"];
+			return;
+		}
 	}
 	// A scripted effect called with `= yes` runs its block; parameterised calls ($param$) are not handled.
 	if(const auto scripted = catalog.scripted_effects.find(key); scripted != catalog.scripted_effects.end()) {
