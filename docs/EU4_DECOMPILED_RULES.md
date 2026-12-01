@@ -1647,6 +1647,17 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   - the `reform_desire` trigger;
   - the `add_reform_desire` and `add_reform_desire_scale` effects.
 
+## define_heir / define_ruler / define_consort: the birth date (partly traced)
+
+- FUN_140654e40 (the effect) calls FUN_140656db0 with a person whose birth date starts at 0x29c77f8 (hours; about year
+  5001) and a seed from the scope's random state.
+- FUN_140656db0: an `age` of 1-99 (effect +0x438) sets birth = today - age x 8760 hours. For effect type 1 (+0x43c; the
+  checks around it point to the consort) a birth whose FUN_1400cfd70 value is below 10 is replaced by a random age
+  between AGE_OF_ADULTHOOD (15) and MAX_QUEEN_AGE (360-day years, the mean of two rolls). Then any birth whose
+  FUN_1400cfd70 value is below 10 becomes today.
+- Not settled: whether FUN_1400cfd70 is the year or the age. As an age, an heir without `age` (or with age = 0) is born
+  today; as a year, the placeholder stays. Mercator leaves heir_age undecided for such heirs.
+
 ## Ruler personalities
 
 - **Count** (`FUN_140312c50`, the country update): an adult ruler (`AGE_OF_ADULTHOOD` 15) has 1 personality, a second after `FIRST_EXTRA_PERSONALITY` (10) years of rule, and a third after `YEARS_PER_EXTRA_PERSONALITY` (15) more. That is at most 1 + `MAX_EXTRA_PERSONALITIES` (3).
