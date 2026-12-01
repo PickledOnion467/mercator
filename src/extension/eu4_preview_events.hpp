@@ -1278,6 +1278,8 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			return preview_culture_accepted(catalog, catalog.countries[o], profile.culture_key) == yes;
 		}
 		if(node.key == "province_trade_power" && !node.block) return preview_province_trade_power(catalog, scope.province) >= number();
+		// has_state_patriach: patriarchs are consecrated by a state action (CONSECRATE_PATRIACH_...), not modelled: none.
+		if(node.key == "has_state_patriach" && (yes || no)) return no;
 		// is_territory: an owned province outside its owner's states.
 		if(node.key == "is_territory" && (yes || no)) {
 			const auto o = scope.province < catalog.owners.size() ? catalog.owners[scope.province] : 0u;
