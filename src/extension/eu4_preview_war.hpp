@@ -368,6 +368,15 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 		catalog.countries[loser].prestige = std::clamp(catalog.countries[loser].prestige - prestige, -100.0, 100.0);
 	}
 	for(const auto p : taken) preview_spread_ae(catalog, winner, p); // before the owner changes (FUN_140385d40 reads it)
+	// Revanchism (CPeaceOffer::Execute_UpdateWarScoreImpact FUN_140990770): the loser gains the war score cost of the
+	// ceded provinces that were its cores, at most 100 (a factor from FUN_140d959b0 is taken as 1).
+	{
+		double gained = 0;
+		for(const auto p : taken)
+			if(std::ranges::find(catalog.province_profiles[p].core_countries, loser) != catalog.province_profiles[p].core_countries.end())
+				gained += preview_peace_province_cost(catalog, p, war);
+		catalog.countries[loser].revanchism = std::clamp(catalog.countries[loser].revanchism + gained, 0.0, 100.0);
+	}
 	for(const auto p : taken) { catalog.owners[p] = winner; catalog.controllers[p] = winner; }
 	// Separatism starts with the new owner (eu4_preview_events.hpp preview_separatism_years).
 	if(catalog.province_conquered_year.size() < catalog.owners.size()) catalog.province_conquered_year.resize(catalog.owners.size(), INT_MIN);

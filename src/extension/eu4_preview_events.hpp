@@ -1116,6 +1116,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		const double n = number();
 		const double income = c.economy.monthly_tax + c.economy.monthly_production;
 		if(node.key == "stability") return c.stability >= n;
+		if(node.key == "revanchism") return c.revanchism >= n;
 		if(node.key == "prestige") return c.prestige >= n;
 		if(node.key == "treasury") return c.military.treasury >= n;
 		if(node.key == "corruption") return c.corruption >= n;
@@ -3159,7 +3160,7 @@ inline bool preview_change_autonomy(preview_catalog& catalog, unsigned country, 
 //   (-3.4) / 12 for an owner in unconditional surrender (not simulated);
 // - + the province's local_monthly_devastation (modifier 300) and the owner's global_monthly_devastation (0x1b1): the
 //   static modifiers occupied (+0.2), under_siege (+0.1) and blockaded (+0.25), and scorched earth (not simulated);
-// - forts (below); not ported: revanchism, migratory tribes.
+// - forts and revanchism (below); not ported: migratory tribes.
 // Devastation stays within 0..100. The devastation static modifier (goods produced -200%, manpower and sailors -200%,
 // development cost +20%, institution spread -200%, supply -50% at 100) applies in proportion (inferred, as for
 // over_extension); the preview applies its goods, manpower and development cost terms.
@@ -3187,12 +3188,18 @@ inline double preview_devastation_change(preview_catalog const& catalog, uint16_
 				if(catalog.owners[q] == owner) highest = std::max(highest, catalog.province_profiles[q].fort_level);
 			if(highest > 0) change += -10.0 * fort / highest / 12.0;
 		}
+		// Revanchism: REVANCHISM_DEVASTATION_IMPACT (-0.02) x the owner's revanchism / 12.
+		if(owner < catalog.countries.size()) change += -.02 * catalog.countries[owner].revanchism / 12.0;
 	}
 	if(owner && controller != owner) change += catalog.occupied_devastation;
 	if(sieged) change += catalog.siege_devastation;
 	if(blockaded) change += catalog.blockade_devastation;
 	if(owner && owner < catalog.countries.size()) change += preview_country_modifier(catalog.countries[owner], "global_monthly_devastation");
 	return change;
+}
+// Revanchism decays by REVANCHISM_MONTHLY_DECAY (0.833) a month (the monthly country update FUN_1402f2f20).
+inline void preview_revanchism_month(preview_catalog& catalog) {
+	for(auto& c : catalog.countries) c.revanchism = std::max(0.0, c.revanchism - .833);
 }
 inline void preview_devastation_month(preview_catalog& catalog) {
 	const size_t provinces = std::min(catalog.owners.size(), catalog.province_profiles.size());

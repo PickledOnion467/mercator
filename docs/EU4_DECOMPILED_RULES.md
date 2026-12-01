@@ -1347,8 +1347,8 @@ The province's monthly change is FUN_140a2bac0.
   - The fort is the adjacent province the owner owns and controls with the highest fort level (FUN_140a273a0).
   - Without one, the code falls back to the capital under conditions on the area and a province value not identified.
     The preview uses the province's own fort then.
+- **Revanchism** in the control case: REVANCHISM_DEVASTATION_IMPACT (−0.02) × the owner's revanchism ÷ 12.
 - **Not ported:**
-  - revanchism;
   - migratory tribes (FUN_140a2c3d0);
   - looting (LOOT_DEVASTATION_IMPACT), since the preview does not loot.
 - **Range:** devastation stays within 0..100.
@@ -1358,3 +1358,19 @@ The province's monthly change is FUN_140a2bac0.
 - **Shown in:** the state view's devastation column.
 - **Study:** a French province occupied for 12 months reaches 2.4 (goods produced −4.8%), and recovers to 1.4 in 12
   months back under French control without the fort term, and to 0 with it (a fort next to it).
+
+## Revanchism
+
+- **Gain** (CPeaceOffer::Execute_UpdateWarScoreImpact, FUN_140990770): each losing country gains the war-score cost of
+  the peace options against it. These are cessions of provinces that were its cores (option types 3 and 5) and a type
+  0xf option. It is kept within 0..100 (country +0xed8).
+  - A per-loser factor from FUN_140d959b0 is taken as 1.
+  - The preview counts the ceded cores.
+- **Decay:** REVANCHISM_MONTHLY_DECAY (0.833) a month, in the monthly country update FUN_1402f2f20. That is 10 a year;
+  the define's comment says "about 20 years" for all of it.
+- **Uses:**
+  - the `revanchism = N` trigger;
+  - devastation recovery (above).
+- **Effects:** revanchism's country effects come from a modifier the game builds itself (the modifiers object
+  +0x248, shown by REVANCHISM_IRO). Its values are not in common/ and are not identified, so they are not applied.
+- **Declare study:** Castile ends the peace with 94.96.

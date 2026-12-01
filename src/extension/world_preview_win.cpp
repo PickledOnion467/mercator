@@ -1287,6 +1287,7 @@ struct preview {
 				preview_trade_companies_month(data.catalog); // strong companies, trade company bonus
 				preview_missionaries_month(data.catalog); // missionary maintenance
 				preview_devastation_month(data.catalog); // devastation from occupation, sieges and blockades
+				preview_revanchism_month(data.catalog);
 				preview_war_exhaustion_month(data.catalog);
 				preview_reform_progress_monthly(data.catalog);
 				preview_splendor_month(data.catalog); // ages' splendor
@@ -3796,6 +3797,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							}
 						}
 						study_report << "prestige_after_peace player=" << data.catalog.countries[view.frontend.playing_country()].prestige << " castile=" << data.catalog.countries[castile].prestige << "\n";
+						study_report << "revanchism_after_peace castile=" << data.catalog.countries[castile].revanchism << "\n";
 						study_report << "dip_spent=" << (dip_before - data.catalog.countries[player_id].military.power[1]) << "\n";
 						study_report << "gold loan=" << loan << " player_treasury=" << treasury_player << "->" << data.catalog.countries[player_id].military.treasury << " castile_treasury=" << treasury_castile << "->" << data.catalog.countries[castile].military.treasury << "\n";
 						const double state_before = preview_state_upkeep(data.catalog, castile, 5632.f), fort_before = preview_fort_upkeep(data.catalog, castile);
