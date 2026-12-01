@@ -153,9 +153,11 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		auto& e = country.economy;
 		const bool subject = id < is_subject.size() && is_subject[id];
 		const double tax_modifier = preview_country_modifier(country, "global_tax_modifier");
-		// Flat yearly tax income (all_nations' 12, subject_nation's -6, events) scaled by the tax modifier: vanilla 1445 save,
-		// 122 of 665 countries within 0.5% with 12, 10 with 12.5.
-		e.monthly_tax = (tax[id] + preview_country_modifier(country, "global_tax_income") * (1 + tax_modifier)) / 12.0;
+		// Flat yearly tax income (all_nations' 12, events) is not scaled by the tax modifier: Kaunas (one province of base tax 3,
+		// its ideas' +0.3) has 12 + 3 x 1.3 = 15.9 a year in the 1445.2.2 save. Unscaled, 273 of 665 countries' tax is within
+		// 2% of that save; scaled, 255.
+		e.monthly_tax = (tax[id] + preview_country_modifier(country, "global_tax_income")) / 12.0;
+		(void)tax_modifier;
 		e.monthly_production = production[id] / 12.0;
 		// 250 men per base manpower plus global_manpower thousands (base_values: 10): vanilla 1445, 567 of 665 within 1%.
 		e.max_manpower = (men[id] + preview_country_modifier(country, "global_manpower") * 1000.0) *
@@ -276,7 +278,7 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 
 // Moves a country to a new stability level (EU4: positive_stability once per point above 0, negative_stability once per
 // point below). Takes the old level's terms off its modifiers and adds the new level's, then updates the tax the
-// changed global_tax_modifier gives: owned, unoccupied provinces' base tax and the flat global_tax_income.
+// changed global_tax_modifier gives: owned, unoccupied provinces' base tax.
 inline void preview_set_stability(preview_catalog& catalog, unsigned id, double level) {
 	if(id >= catalog.countries.size()) return;
 	auto& country = catalog.countries[id];
@@ -290,7 +292,7 @@ inline void preview_set_stability(preview_catalog& catalog, unsigned id, double 
 	apply(country.stability, 1.0);
 	const double change = preview_country_modifier(country, "global_tax_modifier") - before;
 	if(change == 0.0 || !country.economy.known) return;
-	double base = preview_country_modifier(country, "global_tax_income");
+	double base = 0; // the flat global_tax_income is not scaled by the tax modifier
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size() && p < catalog.province_tax.size(); ++p) {
 		if(catalog.owners[p] != id || (p < catalog.controllers.size() && catalog.controllers[p] && catalog.controllers[p] != id)) continue;
 		const double province_base = catalog.province_profiles[p].development[0];

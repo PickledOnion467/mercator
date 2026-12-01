@@ -3514,7 +3514,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				std::ofstream dump(path);
 				for(auto const& k : data.catalog.countries)
 					if(k.owned) dump << k.tag << " " << k.economy.max_manpower << " " << k.economy.max_sailors << " " << k.economy.monthly_tax << " "
-						<< k.economy.monthly_production << " " << k.economy.land_force_limit << " " << k.economy.naval_force_limit << "\n";
+						<< k.economy.monthly_production << " " << k.economy.land_force_limit << " " << k.economy.naval_force_limit << " "
+						<< preview_country_modifier(k, "global_tax_modifier") << " " << preview_country_modifier(k, "global_tax_income") << "\n";
 			}
 		}
 		// MERCATOR_ARMY_STUDY=<EU4 province id> (interface mode): a close frame of that province's army position with the
