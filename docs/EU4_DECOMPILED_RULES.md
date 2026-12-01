@@ -507,8 +507,11 @@ Opening it closes the management view and the army selection, as EU4's peace vie
       back, so they die soon after they are placed.
   - **New advisors** (advisorpool.cpp FUN_1401b69a0, the new advisor FUN_1401adfb0): monthly, and at the start, each
     category's pool plus its hired seat is topped up to advisor_pool (modifier 0x74, base_values 3). A new advisor:
-    - type: the highest of a weight × random 1..2 among the category's types, ÷ 10 for a type already present. The
-      types' chance blocks, which scale the weight, are not loaded (weight 1).
+    - type: the highest of a weight × random 1..2 among the category's types, ÷ 10 for a type already present.
+      - The weight is the type's `chance`: factor × each modifier's factor whose conditions hold, with the capital as
+        the province scope.
+      - In vanilla these only exclude (factor 0): colonial governors without colonists, naval advisors without a port,
+        inquisitors outside the owner's religion, primitives and colonial nations.
     - skill: 1, 2 or 3 from a country value (+0x770) not identified; taken as 1.
     - date: today, half the time 1 to 10 years earlier.
     - female: (FEMALE_ADVISOR_CHANCE 2 + 100 × female_advisor_chance) %, with Women in History.

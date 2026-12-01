@@ -2118,7 +2118,8 @@ inline void preview_life_and_death_day(preview_catalog& catalog, std::mt19937& d
 // (adm, dip, mil), while the pool and the hired seat hold fewer than advisor_pool (modifier 0x74, base_values 3), a new
 // advisor appears:
 // - its type: among the category's types, the highest of a weight x a random 1..2, the weight divided by 10 for a type
-//   already in the pool or hired (the types' chance blocks, which scale the weight, are not loaded: weight 1);
+//   already in the pool or hired; the weight is the type's `chance` (factor x each modifier's factor whose conditions
+//   hold, with the capital as the province scope; an undecided condition does not hold);
 // - its skill: 1, 2 or 3 from a country value (+0x770, not identified) and the skills already present; taken as 1;
 // - its date: today, half the time 1 to 10 years earlier (so its death roll may start sooner);
 // - female: (FEMALE_ADVISOR_CHANCE 2 + 100 x female_advisor_chance) % with Women in History (flag 0x14233ff68);
@@ -2142,7 +2143,20 @@ inline void preview_fill_advisor_pools(preview_catalog& catalog, int today, std:
 				double best_weight = -1;
 				for(auto const& t : catalog.advisor_types) {
 					if(t.category != category) continue;
-					double weight = 1.0 + unit(dice);
+					double chance = 1.0;
+					if(t.chance && t.document < catalog.event_documents.size()) {
+						auto const& doc = *catalog.event_documents[t.document];
+						const preview_trigger_scope scope{&catalog, id, (catalog.start_days + today) / 365, c.capital, id};
+						for(auto part = doc.nodes[t.chance].first_child; part; part = doc.nodes[part].next_sibling) {
+							auto const& n = doc.nodes[part];
+							if(!n.block && n.key == "factor") chance *= std::atof(n.value.c_str());
+							else if(n.block && n.key == "modifier" && preview_eval_trigger(doc, part, scope) == true)
+								for(auto f = n.first_child; f; f = doc.nodes[f].next_sibling)
+									if(doc.nodes[f].key == "factor") chance *= std::atof(doc.nodes[f].value.c_str());
+						}
+					}
+					if(chance <= 0) continue;
+					double weight = chance * (1.0 + unit(dice));
 					const bool taken = std::ranges::any_of(c.advisor_pool, [&](auto const& a) { return a.type == t.key; }) ||
 						(c.advisors[category] && c.advisors[category]->type == t.key);
 					if(taken) weight /= 10.0;

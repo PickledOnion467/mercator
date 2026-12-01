@@ -1137,10 +1137,16 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		// Advisor types (common/advisortypes): category and modifiers.
 		for(auto const& entry : files.list("common/advisortypes", ".txt")) {
 			const auto path = files.resolve(entry);
-			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& document = *shared;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
 			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
 				if(!document.nodes[top].block) continue;
 				preview_catalog::advisor_type t{document.nodes[top].key};
+				t.document = document_index;
+				for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling)
+					if(document.nodes[part].block && document.nodes[part].key == "chance") t.chance = part;
 				const auto power = document.scalar(top, "monarch_power");
 				t.category = power == "DIP" ? 1u : power == "MIL" ? 2u : 0u;
 				for(auto const& [k, v] : preview_modifiers_of(document, top)) t.modifiers.emplace_back(k, v);
