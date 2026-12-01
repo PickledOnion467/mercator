@@ -1761,7 +1761,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			auto const& definition = sdk.countries[i];
 			entry.government = term(definition.government, true);
 			entry.monarchy = definition.government == "monarchy";
-			entry.legitimacy = entry.monarchy ? 100.0 : 0.0;
+			entry.legitimacy = entry.monarchy || definition.government == "tribal" ? 100.0 : 0.0; // tribes use legitimacy too (1444 save: 157 of 173; hordes have horde unity)
 			// The country constructor (FUN_1402e1a30) starts devotion (+0x1430) and meritocracy (+0x1434) at 100 as well; the
 			// monthly update (preview_government_values_month) sets them to 0 for governments without them.
 			entry.devotion = 100.0;
@@ -1936,7 +1936,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				entry.piety = std::clamp(record.piety, -1.0, 1.0);
 				entry.army_professionalism = std::clamp(record.army_professionalism, 0.0, 1.0);
 				if(definition.government == "republic") entry.republican_tradition = 100;
-				if(std::ranges::find(record.reforms, std::string("steppe_horde")) != record.reforms.end()) entry.horde_unity = 100;
+				if(std::ranges::find(record.reforms, std::string("steppe_horde")) != record.reforms.end()) { entry.horde_unity = 100; entry.legitimacy = 0; } // hordes: horde unity, no legitimacy
 				entry.ruler_modifiers = record.ruler_modifiers;
 				// A history without government_rank leaves the game's default: kingdom (2), except where the basic reform fixes
 				// the rank (native_basic_reform: fixed_rank = 1). In the 1444 save 195 such countries are rank 2.

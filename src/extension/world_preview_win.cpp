@@ -3509,6 +3509,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		if(frontend_ui) {
 			// The start's reform check (reforms whose potential fails are dropped), before anything runs.
 			preview_assign_unknown_goods(data.catalog, 1444u); // provinces with history trade_goods = unknown
+			preview_start_union_rulers(data.catalog); // personal union juniors share the senior's ruler
 			preview_start_validate_reforms(data.catalog);
 			preview_sync_estate_modifiers(data.catalog);
 			preview_apply_prestige_and_marriages(data.catalog); // the level-scaled statics (devotion, legitimacy ...) at the start
@@ -3522,7 +3523,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					if(k.owned) dump << k.tag << " " << k.economy.max_manpower << " " << k.economy.max_sailors << " " << k.economy.monthly_tax << " "
 						<< k.economy.monthly_production << " " << k.economy.land_force_limit << " " << k.economy.naval_force_limit << " "
 						<< preview_country_modifier(k, "global_tax_modifier") << " " << preview_country_modifier(k, "global_tax_income") << " "
-						<< preview_country_modifier(k, "production_efficiency") << " " << preview_country_modifier(k, "global_trade_goods_size_modifier") << "\n";
+						<< preview_country_modifier(k, "production_efficiency") << " " << preview_country_modifier(k, "global_trade_goods_size_modifier") << " "
+						<< k.prestige << " " << k.legitimacy << " " << k.stability << " " << k.military.treasury << " " << k.military.power[0] << " "
+						<< k.military.power[1] << " " << k.military.power[2] << " " << k.corruption << " " << k.military.army_tradition << "\n";
 				// MERCATOR_PROVINCE_DUMP=<tag>: that country's provinces (raw goods, price, local efficiency, production, tax).
 				char tag[16] = {};
 				if(GetEnvironmentVariableA("MERCATOR_PROVINCE_DUMP", tag, sizeof(tag)))

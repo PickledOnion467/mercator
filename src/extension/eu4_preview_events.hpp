@@ -4614,6 +4614,20 @@ inline void preview_assign_unknown_goods(preview_catalog& catalog, uint32_t seed
 		}
 	}
 }
+// A personal union's junior partner shares the senior's ruler (the 1444 save: Sweden, whose history has no monarch before
+// 1448, has the Danish king's skills: army tradition 11.07 = 5 + 2 x 3). At load the junior takes the senior's ruler, and
+// its start army tradition (5 + 2 x military skill) and monarch power (14 months of gain) follow from it.
+inline void preview_start_union_rulers(preview_catalog& catalog) {
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& c = catalog.countries[id];
+		if(!c.owned || c.subject_type != "personal_union" || !c.overlord || c.overlord >= catalog.countries.size()) continue;
+		auto const& senior = catalog.countries[c.overlord];
+		if(senior.ruler.empty()) continue;
+		preview_copy_ruler(senior, c);
+		c.military.army_tradition = 5.0 + 2.0 * c.ruler_skills[2];
+		for(size_t k = 0; k < 3; ++k) c.military.power[k] = 14.0 * preview_monthly_power(c, k);
+	}
+}
 // The monthly decay of base unrest (FUN_1409f3400): UNREST_DECAY (1.0) / 12 a month, down to 0.
 inline void preview_base_unrest_month(preview_catalog& catalog) {
 	for(auto& u : catalog.province_base_unrest) u = std::max(0.0, u - 1.0 / 12.0);
@@ -5452,7 +5466,7 @@ inline void preview_apply_level_modifiers(preview_catalog& catalog) {
 		if(!k.owned) continue;
 		const bool horde = std::ranges::find(k.reform_keys, std::string("steppe_horde")) != k.reform_keys.end();
 		const auto scale = [&](std::string const& name) -> double {
-			if(name == "legitimacy") return !horde && k.gov_monarchy ? (k.legitimacy - 50.0) / 100.0 : 0.0;
+			if(name == "legitimacy") return !horde && (k.gov_monarchy || k.government_key == "tribal") ? (k.legitimacy - 50.0) / 100.0 : 0.0;
 			if(name == "horde_unity") return horde ? (k.horde_unity - 50.0) / 100.0 : 0.0;
 			if(name == "devotion") return k.gov_religion ? (k.devotion - 50.0) / 100.0 : 0.0;
 			if(name == "meritocracy") return k.gov_meritocracy ? (k.meritocracy - 50.0) / 100.0 : 0.0;
@@ -5478,7 +5492,7 @@ inline void preview_government_values_month(preview_catalog& catalog) {
 		if(!k.owned || !k.government_attributes_known) continue;
 		if(std::ranges::find(k.reform_keys, std::string("steppe_horde")) != k.reform_keys.end())
 			k.horde_unity = std::clamp(k.horde_unity + preview_country_modifier(k, "horde_unity") / 12.0, 0.0, 100.0);
-		else if(k.gov_monarchy) {
+		else if(k.gov_monarchy || k.government_key == "tribal") { // tribes use legitimacy as monarchies do (the 1444 save)
 			if(k.overlord && k.subject_type == "personal_union" && k.overlord < catalog.countries.size() && catalog.countries[k.overlord].gov_monarchy)
 				k.legitimacy = catalog.countries[k.overlord].legitimacy;
 			else k.legitimacy = std::clamp(k.legitimacy + preview_country_modifier(k, "legitimacy") / 12.0, 0.0, 100.0);
