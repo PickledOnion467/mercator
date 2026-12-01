@@ -3913,8 +3913,9 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			if(!dynasty.empty()) c.heir_dynasty = simple_fs::utf8_to_native(dynasty);
 			else if(c.heir_dynasty.empty()) c.heir_dynasty = c.ruler_dynasty;
 			c.heir_skills = skills;
-			c.heir_birth = birth;
-			c.heir_age = age;
+			// No age (or age 0): born today (FUN_140656db0: a birth year below 10, the unset 1.1.1, becomes today).
+			c.heir_birth = birth == INT_MIN ? int(ctx.today) : birth;
+			c.heir_age = age < 0 ? 0 : age;
 			c.heir_female = female.value_or(false);
 			c.heir_claim = claim >= 0 ? claim : 0.0;
 		} else {

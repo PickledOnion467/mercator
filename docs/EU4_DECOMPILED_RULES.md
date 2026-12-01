@@ -1655,8 +1655,10 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   checks around it point to the consort) a birth whose FUN_1400cfd70 value is below 10 is replaced by a random age
   between AGE_OF_ADULTHOOD (15) and MAX_QUEEN_AGE (360-day years, the mean of two rolls). Then any birth whose
   FUN_1400cfd70 value is below 10 becomes today.
-- Not settled: whether FUN_1400cfd70 is the year or the age. As an age, an heir without `age` (or with age = 0) is born
-  today; as a year, the placeholder stays. Mercator leaves heir_age undecided for such heirs.
+- FUN_1400cfd70 is the year: (hours - 43,800,000) / 24 / 365, so the placeholder 0x29c77f8 is 1.1.1 (year 1). A birth
+  year below 10 means "not set", and it becomes today: an heir without `age` (or with age = 0) is born on the day of
+  the effect. Mercator does that for define_heir (define_ruler without an age is not changed: the type numbering of
+  +0x43c is not settled).
 
 ## Ruler personalities
 
