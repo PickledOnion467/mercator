@@ -1353,6 +1353,7 @@ struct preview {
 				preview_trading_bonus_month(data.catalog); // an approximation
 				preview_ages_month(data.catalog, state.current_date.to_ymd(state.start_date).year, &event_dice); // progress towards the next age
 				preview_base_unrest_month(data.catalog); // add_unrest's base unrest decays
+				preview_gov_powers_month(data.catalog); // government mechanic powers and their scaled modifiers
 				preview_loot_month(data.catalog, int(data.catalog.today)); // hostile armies loot
 				preview_war_exhaustion_month(data.catalog);
 				preview_reform_progress_monthly(data.catalog);

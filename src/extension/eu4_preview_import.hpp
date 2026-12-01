@@ -1348,6 +1348,59 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				catalog.province_triggered_modifiers.insert_or_assign(document.nodes[top].key, def);
 			}
 		}
+		// Government mechanics' powers (common/government_mechanics).
+		for(auto const& entry : files.list("common/government_mechanics", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& document = *shared;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				uint32_t available = 0, powers = 0;
+				for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling) {
+					if(!document.nodes[part].block) continue;
+					if(document.nodes[part].key == "available") available = part;
+					else if(document.nodes[part].key == "powers") powers = part;
+				}
+				for(auto pw = powers ? document.nodes[powers].first_child : 0; pw; pw = document.nodes[pw].next_sibling) {
+					if(!document.nodes[pw].block) continue;
+					preview_catalog::gov_power_def def;
+					def.mechanic = document.nodes[top].key;
+					def.power = document.nodes[pw].key;
+					def.document = document_index;
+					def.available = available;
+					for(auto f = document.nodes[pw].first_child; f; f = document.nodes[f].next_sibling) {
+						auto const& n = document.nodes[f];
+						const double v = std::atof(n.value.c_str());
+						if(!n.block) {
+							if(n.key == "min") def.min = v;
+							else if(n.key == "max") def.max = v;
+							else if(n.key == "default") def.start = v;
+							else if(n.key == "base_monthly_growth") def.growth = v;
+							else if(n.key == "reset_on_new_ruler") def.reset_on_new_ruler = n.value == "yes";
+							continue;
+						}
+						if(n.key != "scaled_modifier" && n.key != "reverse_scaled_modifier") continue;
+						preview_catalog::gov_power_def::scaled sc;
+						sc.reverse = n.key == "reverse_scaled_modifier";
+						for(auto g = n.first_child; g; g = document.nodes[g].next_sibling) {
+							auto const& m = document.nodes[g];
+							if(m.block && m.key == "modifier") {
+								for(auto h = m.first_child; h; h = document.nodes[h].next_sibling)
+									if(!document.nodes[h].block) sc.modifiers.emplace_back(document.nodes[h].key, std::atof(document.nodes[h].value.c_str()));
+							}
+							else if(m.key == "start_value") sc.from = std::atof(m.value.c_str());
+							else if(m.key == "end_value") sc.to = std::atof(m.value.c_str());
+							else if(m.key == "extend_beyond_value") sc.extend = m.value != "no";
+						}
+						def.scaled_modifiers.push_back(std::move(sc));
+					}
+					catalog.gov_power_index[def.mechanic + "|" + def.power] = catalog.gov_power_defs.size();
+					catalog.gov_power_defs.push_back(std::move(def));
+				}
+			}
+		}
 		// Ruler personalities (common/ruler_personalities).
 		for(auto const& entry : files.list("common/ruler_personalities", ".txt")) {
 			const auto path = files.resolve(entry);

@@ -91,6 +91,18 @@ inline std::optional<unsigned> preview_scope_country(preview_trigger_scope const
 	const auto found = catalog.tag_index.find(std::string(word));
 	return found == catalog.tag_index.end() ? 0u : found->second;
 }
+// Government mechanic powers (common/government_mechanics; the format per its readme.txt).
+inline preview_catalog::gov_power_def const* preview_gov_power_def(preview_catalog const& catalog, std::string const& mechanic, std::string const& power) {
+	const auto found = catalog.gov_power_index.find(mechanic + "|" + power);
+	return found == catalog.gov_power_index.end() ? nullptr : &catalog.gov_power_defs[found->second];
+}
+inline bool preview_has_mechanic(preview_country const& c, std::string const& mechanic) {
+	return std::ranges::find(c.government_attributes, "mechanic:" + mechanic) != c.government_attributes.end();
+}
+inline double preview_gov_power(preview_country const& c, preview_catalog::gov_power_def const& d) {
+	const auto found = c.gov_powers.find(d.mechanic + "|" + d.power);
+	return found == c.gov_powers.end() ? d.start : found->second;
+}
 inline bool preview_at_war_with(preview_catalog const& catalog, unsigned a, unsigned b) {
 	return std::ranges::any_of(catalog.wars, [&](auto const& w) {
 		const bool a_att = std::ranges::find(w.attackers, a) != w.attackers.end(), a_def = std::ranges::find(w.defenders, a) != w.defenders.end();
@@ -904,6 +916,22 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			}
 			if(any_province) return open ? std::nullopt : std::optional<bool>(false);
 		}
+		// has_government_power = { mechanic_type power_type value } / government_power_frozen = { mechanic_type power_type }:
+		// the country has the mechanic (a reform grants it) and the power is at least value / frozen.
+		if((node.key == "has_government_power" || node.key == "government_power_frozen") && !scope.province) {
+			std::string mechanic, power; double at_least = 0;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+				auto const& f = doc.nodes[part];
+				if(f.key == "mechanic_type") mechanic = f.value;
+				else if(f.key == "power_type") power = f.value;
+				else if(f.key == "value") at_least = std::atof(f.value.c_str());
+			}
+			const auto d = preview_gov_power_def(catalog, mechanic, power);
+			if(!d || !c.government_attributes_known) return std::nullopt;
+			if(!preview_has_mechanic(c, mechanic)) return false;
+			if(node.key == "government_power_frozen") return c.gov_powers_frozen.contains(mechanic + "|" + power);
+			return preview_gov_power(c, *d) >= at_least;
+		}
 		// has_trade_modifier = { who key }: a trade modifier of that key for that country runs in the province's trade node.
 		if(node.key == "has_trade_modifier" && scope.province && scope.province < catalog.province_profiles.size()) {
 			std::string want_key;
@@ -963,7 +991,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		// scripted triggers. Any other block is undecided.
 		if(!(node.key == "estate_loyalty" || node.key == "estate_influence" || node.key == "has_estate_influence_modifier" || node.key == "estate_territory" ||
 				node.key == "has_estate_led_regency" || node.key == "ruler_has_personality_ancestor" || node.key == "heir_has_personality_ancestor" ||
-				node.key == "consort_has_personality_ancestor" || node.key == "has_trade_modifier" || node.key == "has_global_modifier_value" || catalog.scripted_triggers.contains(node.key)))
+				node.key == "consort_has_personality_ancestor" || node.key == "has_trade_modifier" || node.key == "has_global_modifier_value" || node.key == "has_government_power" || node.key == "government_power_frozen" || catalog.scripted_triggers.contains(node.key)))
 			return std::nullopt;
 	}
 	// core_claim = <country>: the scope country has a core or a claim on a province that country owns (cb_core's
@@ -3971,6 +3999,27 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		preview_make_subject(catalog, ctx.country, *who, type);
 		return;
 	}
+	// add_government_power / set_government_power / freeze_government_power / unfreeze_government_power =
+	// { mechanic_type power_type [value] }: only for a country with the mechanic. add scales with
+	// <power>_gain_modifier (readme); the value stays within the power's min and max.
+	if((key == "add_government_power" || key == "set_government_power" || key == "freeze_government_power" || key == "unfreeze_government_power") && node.block) {
+		std::string mechanic, power; double amount = 0;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			auto const& f = doc.nodes[part];
+			if(f.key == "mechanic_type") mechanic = f.value;
+			else if(f.key == "power_type") power = f.value;
+			else if(f.key == "value") amount = std::atof(f.value.c_str());
+		}
+		const auto d = preview_gov_power_def(catalog, mechanic, power);
+		if(!d) { ++ctx.unhandled; return; }
+		if(!preview_has_mechanic(c, mechanic)) return;
+		const auto id = mechanic + "|" + power;
+		if(key == "freeze_government_power") { c.gov_powers_frozen.insert(id); return; }
+		if(key == "unfreeze_government_power") { c.gov_powers_frozen.erase(id); return; }
+		double v = key == "set_government_power" ? amount : preview_gov_power(c, *d) + amount * (1.0 + preview_country_modifier(c, power + "_gain_modifier"));
+		c.gov_powers[id] = std::clamp(v, d->min, std::max(d->min, d->max));
+		return;
+	}
 	// define_ruler_to_general = { ... }: the ruler leads armies (is_monarch_leader); the general's pips are not modelled.
 	if(key == "define_ruler_to_general") { if(!c.ruler.empty()) c.ruler_leader = true; return; }
 	// create_union = <country>: that country becomes the scope's junior partner in a personal union and takes its ruler
@@ -4314,6 +4363,45 @@ inline int preview_separatism_years(preview_catalog const& catalog, uint16_t p) 
 	const int timeout = std::max(0, 30 + int(preview_country_modifier(catalog.countries[owner], "years_of_nationalism")));
 	const int year = (catalog.start_days + int(catalog.today)) / 365;
 	return std::max(0, catalog.province_conquered_year[p] + timeout - year);
+}
+// Government mechanic powers each month: a new ruler resets the powers that ask for it; unfrozen ones grow by
+// base_monthly_growth + monthly_<power> (the readme's generated modifier; the monarch_power skill gain is not modelled);
+// then the scaled modifiers follow the share between start_value and end_value (reverse: 1 - the share; outside the range
+// capped, or 0 with extend_beyond_value = no). A mechanic that is not available (its trigger) or not granted counts as 0.
+inline void preview_gov_powers_month(preview_catalog& catalog) {
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& c = catalog.countries[id];
+		if(!c.owned || !c.government_attributes_known) continue;
+		const bool new_ruler = c.gov_power_ruler != c.ruler;
+		c.gov_power_ruler = c.ruler;
+		for(auto const& d : catalog.gov_power_defs) {
+			const auto key = d.mechanic + "|" + d.power;
+			bool active = preview_has_mechanic(c, d.mechanic);
+			if(active && d.available && d.document < catalog.event_documents.size())
+				active = preview_eval_trigger(*catalog.event_documents[d.document], d.available, {&catalog, id, (catalog.start_days + int(catalog.today)) / 365, 0, id}) == true;
+			double v = preview_gov_power(c, d);
+			if(active) {
+				if(new_ruler && d.reset_on_new_ruler) v = d.start;
+				if(!c.gov_powers_frozen.contains(key)) v += d.growth + preview_country_modifier(c, "monthly_" + d.power);
+				v = std::clamp(v, d.min, std::max(d.min, d.max));
+				c.gov_powers[key] = v;
+			}
+			for(size_t i = 0; i < d.scaled_modifiers.size(); ++i) {
+				auto const& sc = d.scaled_modifiers[i];
+				double share = 0;
+				if(active && sc.to != sc.from) {
+					share = (v - sc.from) / (sc.to - sc.from);
+					if(!sc.extend && (share < 0 || share > 1)) share = 0;
+					share = std::clamp(share, 0.0, 1.0);
+					if(sc.reverse) share = 1.0 - share;
+				}
+				auto& applied = c.gov_power_applied[key + "|" + std::to_string(i)];
+				if(share == applied) continue;
+				for(auto const& [name, value] : sc.modifiers) c.start_modifiers[name] += (share - applied) * value;
+				applied = share;
+			}
+		}
+	}
 }
 // The monthly decay of base unrest (FUN_1409f3400): UNREST_DECAY (1.0) / 12 a month, down to 0.
 inline void preview_base_unrest_month(preview_catalog& catalog) {

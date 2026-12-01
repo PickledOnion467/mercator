@@ -182,7 +182,12 @@ struct preview_country {
 	int last_war_ended = INT_MIN; bool last_war_known = true;
 	// set_heir_flag: flags of the heir they were set for (its name and birth day); a new heir starts without any.
 	std::vector<std::string> heir_flags; std::wstring heir_flags_of; int heir_flags_birth = INT_MIN;
-	bool ruler_leader = false; // the ruler leads armies (a history monarch with a leader block; cleared with a new ruler)
+	bool ruler_leader = false;
+	// Government mechanic powers ("mechanic|power" -> value; absent: the power's default), frozen ones, the scaled
+	// modifiers' applied shares ("mechanic|power|i"), and the ruler they were last seen under (reset_on_new_ruler).
+	std::unordered_map<std::string, double> gov_powers, gov_power_applied;
+	std::unordered_set<std::string> gov_powers_frozen;
+	std::wstring gov_power_ruler; // the ruler leads armies (a history monarch with a leader block; cleared with a new ruler)
 	std::vector<std::string> heir_personalities, consort_personalities; // rolled by age (preview_ruler_personalities_month)
 	std::vector<std::string> ruler_flags; // set_ruler_flag (history and events) for the current ruler
 	// Start-date facts for triggers during play: the start conditions' country facts (is_part_of_hre, dominant_religion
@@ -498,6 +503,18 @@ struct preview_catalog {
 	struct personality_def { std::string key; uint32_t document = 0, ruler_allow = 0, ruler_chance = 0, chance = 0,
 		heir_allow = 0, heir_chance = 0, consort_allow = 0, consort_chance = 0, allow = 0; };
 	std::vector<personality_def> personality_defs;
+	// common/government_mechanics powers: limits, monthly growth, reset on a new ruler and the scaled modifiers
+	// (start_value..end_value in power units; reverse ones scale with 1 - the share). `available` is a trigger (document).
+	struct gov_power_def {
+		std::string mechanic, power;
+		double min = 0, max = 100, start = 0, growth = 0;
+		bool reset_on_new_ruler = false;
+		uint32_t document = 0, available = 0;
+		struct scaled { std::vector<std::pair<std::string, double>> modifiers; double from = 0, to = 100; bool reverse = false, extend = true; };
+		std::vector<scaled> scaled_modifiers;
+	};
+	std::vector<gov_power_def> gov_power_defs;
+	std::unordered_map<std::string, size_t> gov_power_index; // "mechanic|power" -> gov_power_defs index
 	// common/province_triggered_modifiers: potential and trigger (event_documents index and nodes).
 	struct triggered_modifier_def { uint32_t document = 0, potential = 0, trigger = 0; std::vector<std::pair<std::string, double>> modifiers; };
 	std::unordered_map<std::string, triggered_modifier_def> province_triggered_modifiers;
