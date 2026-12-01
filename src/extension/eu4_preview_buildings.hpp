@@ -77,6 +77,8 @@ inline void preview_apply_building(preview_catalog& catalog, uint16_t p, preview
 	if(p < catalog.province_raw_goods.size()) catalog.province_raw_goods[p] += catalog.manufactory_goods_factor * value("trade_goods_size");
 	if(p < catalog.province_land_forcelimit.size()) catalog.province_land_forcelimit[p] += value("land_forcelimit");
 	if(p < catalog.province_naval_forcelimit.size()) catalog.province_naval_forcelimit[p] += value("naval_forcelimit");
+	if(p < catalog.province_governing_local.size()) catalog.province_governing_local[p] += value("local_governing_cost");
+	if(p < catalog.province_governing_increase.size()) catalog.province_governing_increase[p] += value("local_governing_cost_increase");
 	// Forts: the province's fort level and garrison (GARRISON_SIZE 1000 men a level), the map's fort table (1-4 for
 	// fort_15th-fort_18th) and the owner's fort count.
 	if(const double fort = value("fort_level"); fort != 0.0 && p < catalog.province_profiles.size()) {

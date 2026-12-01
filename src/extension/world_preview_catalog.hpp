@@ -111,6 +111,7 @@ struct preview_country {
 	double war_exhaustion_applied = 0; // the war exhaustion whose static modifier is in start_modifiers
 	double reform_progress = 0; // government reform progress (eu4_preview_events.hpp preview_reform_progress_month)
 	double republican_tradition_applied = 0; // the republican tradition whose static modifier is in start_modifiers
+	double over_capacity_applied = 0; // the over-capacity share whose static modifier is in start_modifiers
 	// Government and religious values events change. Start values as the 1444 save shows them: mercantilism 10 (or the
 	// history's), republican tradition 100 for republics, horde unity 100 for steppe hordes, piety and army
 	// professionalism from the history, the rest 0. Ranges: piety -1..1, army professionalism 0..1, others 0..100
@@ -678,6 +679,10 @@ struct preview_catalog {
 	// local goods-size modifier, local production efficiency.
 	std::vector<double> province_local_tax, province_raw_goods, province_local_goods, province_local_efficiency;
 	std::vector<double> province_land_forcelimit, province_naval_forcelimit; // the province's own force limit terms (goods, buildings)
+	std::vector<double> province_governing_local, province_governing_increase; // local_governing_cost and _increase (buildings, modifiers)
+	std::vector<std::pair<std::string, double>> over_governing_capacity_modifiers; // the static modifier at 100% over capacity
+	double in_capital_state_governing = -1.0; // the static modifier in_capital_state's local_governing_cost
+	double merchant_republic_state_cost = 0.25; // merchant_republic_mechanics_modifier's state_governing_cost
 	struct economy_constants {
 		double development_land = 0, development_naval = 0, vassal_land = 0, subject_naval = 0;
 		std::vector<unsigned> vassal_counts;

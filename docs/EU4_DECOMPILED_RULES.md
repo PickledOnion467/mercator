@@ -780,6 +780,31 @@ Ported in `src/extension/eu4_preview_events.hpp` (`preview_add_opinion`, `previe
     - Study: every country given 150 progress, over 15 days 627 of 665 enact one. The most common picks are
       civil_society (92), native_oral_tradition (85), martial_society (81), then the monarchies' nobility reforms.
 
+## Governing capacity
+
+Ported in src/extension/eu4_preview_events.hpp (`preview_governing_capacity`, `preview_governing_used`,
+`preview_apply_governing_capacity`).
+- **Capacity** (FUN_1403f2e10): the technologies' and modifiers' governing_capacity, times
+  (1 + governing_capacity_modifier, at least 0).
+- **Used** (country +0xe2c, set by FUN_1403f31d0 over the states; each province's cost from FUN_140a2e6f0 /
+  FUN_140a2e0f0):
+  - development x (1 + governing_cost + state_governing_cost, or territories_governing_cost for a territory,
+    + the province's local_governing_cost), plus local_governing_cost_increase, at least 0;
+  - the capital's state has in_capital_state (local_governing_cost -1);
+  - the multiplier is held at 0.01 or more: every capital state in the France 1445 save costs 1% of its development
+    (England's 286.52 = 338 - 0.99 x 52). That floor is inferred; the decompiled code clamps at 0;
+  - merchant republics (a reform with the custom attribute is_merchant_republic) have
+    merchant_republic_mechanics_modifier (state_governing_cost +0.25). Inferred from the names and Venice's 139.75
+    (1.25 x 96 + 0.25 x 79);
+  - the preview treats every owned area as a state (the save's map_area_data agrees for the countries checked).
+- **Check** against the France 1445 save's used_governing_capacity: 599 of 665 countries within 2%, with England,
+  Venice, Genoa, Albania and Ming exact. Most misses are South-East Asian and Indian countries (Lan Na, Ayutthaya,
+  Vijayanagar ...) and Novgorod, about 25% short: Lan Na's one state costs 0.25 x its development where the rule
+  gives 0.01. The cause is not identified.
+- **Over capacity** (FUN_1403f33f0): used / capacity - 1 when above. over_governing_capacity_modifier is applied
+  scaled by that share (stability cost +100%, administrative efficiency -50% ... at 100% over), updated monthly.
+- Not modelled: trade companies, an area's state_governing_cost_increase, the AI's reform bias when over capacity.
+
 ## Total opinion (has_opinion)
 
 `preview_opinion_range` in src/extension/eu4_preview_events.hpp ports eu4.exe FUN_1403d32b0 (a country's opinion of

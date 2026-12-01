@@ -1214,6 +1214,8 @@ inline void preview_apply_province_modifiers(preview_catalog& catalog, uint16_t 
 	if(p < catalog.province_raw_goods.size()) catalog.province_raw_goods[p] += catalog.manufactory_goods_factor * value("trade_goods_size");
 	if(p < catalog.province_land_forcelimit.size()) catalog.province_land_forcelimit[p] += value("land_forcelimit");
 	if(p < catalog.province_naval_forcelimit.size()) catalog.province_naval_forcelimit[p] += value("naval_forcelimit");
+	if(p < catalog.province_governing_local.size()) catalog.province_governing_local[p] += value("local_governing_cost");
+	if(p < catalog.province_governing_increase.size()) catalog.province_governing_increase[p] += value("local_governing_cost_increase");
 	if(p < catalog.province_manpower.size()) {
 		const double after = before + value("local_manpower_modifier");
 		if(1.0 + before > 0.0) catalog.province_manpower[p] *= (1.0 + after) / (1.0 + before);
@@ -2804,6 +2806,55 @@ inline void preview_apply_republican_tradition(preview_catalog& catalog) {
 		k.republican_tradition_applied = k.republican_tradition;
 	}
 }
+// Governing capacity (Leviathan): FUN_1403f2e10 is the capacity, the technologies' governing_capacity plus the
+// governing_capacity modifier, times (1 + governing_capacity_modifier, at least 0).
+inline double preview_governing_capacity(preview_country const& k) {
+	return preview_country_modifier(k, "governing_capacity") * std::max(0.0, 1.0 + preview_country_modifier(k, "governing_capacity_modifier"));
+}
+// The capacity used (FUN_1403f2e10's +0xe2c, set by FUN_1403f31d0): over the country's states, each owned province's
+// cost (FUN_140a2e6f0): its development x (1 + governing_cost + state_governing_cost, or territories_governing_cost for a
+// territory, + the province's local_governing_cost) + local_governing_cost_increase, at least 0. The preview treats every
+// owned area as a state (as institutions do); the capital's state gets in_capital_state (local_governing_cost -1).
+// Trade companies and the state_governing_cost_increase of an area are not modelled.
+inline double preview_governing_used(preview_catalog const& catalog, unsigned id) {
+	auto const& k = catalog.countries[id];
+	// A merchant republic (a reform with is_merchant_republic = yes) has merchant_republic_mechanics_modifier
+	// (state_governing_cost +0.25; inferred from the names, and from Venice's 139.75 in the France 1445 save).
+	const bool merchant = std::ranges::any_of(k.reform_keys, [&](std::string const& r) {
+		const auto found = catalog.reform_data_by_key.find(r);
+		return found != catalog.reform_data_by_key.end() && std::ranges::find(found->second.attributes, std::string("is_merchant_republic")) != found->second.attributes.end();
+	});
+	const double country_part = 1.0 + preview_country_modifier(k, "governing_cost") + preview_country_modifier(k, "state_governing_cost") +
+		(merchant ? catalog.merchant_republic_state_cost : 0.0);
+	const uint32_t capital_area = k.capital && k.capital < catalog.province_profiles.size() ? catalog.province_profiles[k.capital].area : 0u;
+	double used = 0;
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+		if(catalog.owners[p] != id) continue;
+		auto const& profile = catalog.province_profiles[p];
+		const double development = double(profile.development[0] + profile.development[1] + profile.development[2]);
+		double local = p < catalog.province_governing_local.size() ? catalog.province_governing_local[p] : 0.0;
+		if(capital_area && profile.area == capital_area) local += catalog.in_capital_state_governing;
+		const double increase = p < catalog.province_governing_increase.size() ? catalog.province_governing_increase[p] : 0.0;
+		// The multiplier is at least 0.01: every capital state in the France 1445 save costs 1% of its development
+		// (England's 286.52 = 338 - 0.99 x its capital state's 52); inferred, the code clamps at 0.
+		used += std::max(0.0, development * std::max(0.01, country_part + local) + increase);
+	}
+	return used;
+}
+// Over capacity (FUN_1403f33f0): used / capacity - 1 when above, the share of over_governing_capacity_modifier applied
+// (stability cost +100%, administrative efficiency -50% ... at 100% over). Applied monthly as the change since last time.
+inline void preview_apply_governing_capacity(preview_catalog& catalog) {
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& k = catalog.countries[id];
+		if(!k.owned) continue;
+		const double capacity = preview_governing_capacity(k), used = preview_governing_used(catalog, id);
+		const double over = capacity > 0 && used > capacity ? used / capacity - 1.0 : 0.0;
+		const double delta = over - k.over_capacity_applied;
+		if(delta == 0) continue;
+		for(auto const& [key, value] : catalog.over_governing_capacity_modifiers) k.start_modifiers[key] += value * delta;
+		k.over_capacity_applied = over;
+	}
+}
 // Every country starts at 0 (the 1444 save has no progress). The France 1445.2.2 save, three monthly ticks later,
 // agrees with the formula: 983 countries at 2.496-2.499 (3 x 0.833), 100 at 1.5 (67% autonomy), 21 at 1.875 (33%).
 // Its 26 countries at 4.998 are free cities and city republics: the `republican_tradition` static modifier
@@ -2814,6 +2865,7 @@ inline void preview_start_reform_progress(preview_catalog& catalog) {
 }
 inline void preview_reform_progress_monthly(preview_catalog& catalog) {
 	preview_apply_republican_tradition(catalog);
+	preview_apply_governing_capacity(catalog);
 	for(unsigned id = 1; id < catalog.countries.size(); ++id)
 		if(catalog.countries[id].owned) catalog.countries[id].reform_progress += preview_reform_progress_month(catalog, id);
 }

@@ -2024,6 +2024,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					relation.type = "daimyo_vassal";
 		if(const auto found = province_rules.static_modifiers.find("peace"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) if(key == "war_exhaustion") catalog.peace_war_exhaustion = value;
+		if(const auto found = province_rules.static_modifiers.find("merchant_republic_mechanics_modifier"); found != province_rules.static_modifiers.end())
+			for(auto const& [key, value] : found->second.modifiers) if(key == "state_governing_cost") catalog.merchant_republic_state_cost = value;
+		if(const auto found = province_rules.static_modifiers.find("in_capital_state"); found != province_rules.static_modifiers.end())
+			for(auto const& [key, value] : found->second.modifiers) if(key == "local_governing_cost") catalog.in_capital_state_governing = value;
+		if(const auto found = province_rules.static_modifiers.find("over_governing_capacity_modifier"); found != province_rules.static_modifiers.end())
+			for(auto const& [key, value] : found->second.modifiers) catalog.over_governing_capacity_modifiers.emplace_back(key, value);
 		if(const auto found = province_rules.static_modifiers.find("republican_tradition"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) catalog.republican_tradition_modifiers.emplace_back(key, value);
 		if(const auto found = province_rules.static_modifiers.find("war_exhaustion"); found != province_rules.static_modifiers.end())
