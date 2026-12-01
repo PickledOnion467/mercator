@@ -2687,8 +2687,8 @@ guiTypes = {
 					font = "vic_22"
 					format = "right"
 					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Monthly income: not simulated yet."
+					mercator_binding = "economy_incomes_total"
+					mercator_tooltip = "Monthly income: taxation, production and trade."
 				}
 				instantTextBoxType = {
 					name = "economy_expenses"
@@ -2718,8 +2718,8 @@ guiTypes = {
 						font = "vic_18"
 						format = "right"
 						text = "-"
-						mercator_color = "150 140 120"
-						mercator_tooltip = "Advisors: not simulated yet."
+						mercator_binding = "economy_expenses_listbox_0_value"
+						mercator_tooltip = "Advisors: the employed advisors' monthly salaries."
 					}
 					instantTextBoxType = {
 						name = "economy_expenses_listbox_1_name"
@@ -2848,8 +2848,8 @@ guiTypes = {
 						font = "vic_18"
 						format = "right"
 						text = "-"
-						mercator_color = "150 140 120"
-						mercator_tooltip = "Missionaries Maintenance: not simulated yet."
+						mercator_binding = "economy_expenses_listbox_6_value"
+						mercator_tooltip = "Missionaries maintenance: each active missionary's monthly cost."
 					}
 					iconType = {
 						name = "economy_expenses_listbox_6_track"
@@ -3023,8 +3023,8 @@ guiTypes = {
 					font = "vic_22"
 					format = "right"
 					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Monthly expenses: not simulated yet."
+					mercator_binding = "economy_expenses_total"
+					mercator_tooltip = "Monthly expenses: the rows above, as the monthly update pays them."
 				}
 				iconType = {
 					name = "economy_balance_icon"
@@ -3046,8 +3046,8 @@ guiTypes = {
 					font = "vic_36"
 					format = "right"
 					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Monthly balance: not simulated yet."
+					mercator_binding = "economy_balance"
+					mercator_tooltip = "Monthly balance: income less expenses (events, loans and one-off costs are not part of it)."
 				}
 				iconType = {
 					name = "economy_inflation_linechart_bg"

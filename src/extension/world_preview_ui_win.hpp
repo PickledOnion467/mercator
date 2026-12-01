@@ -2877,6 +2877,13 @@ class preview_world_interface {
 				// Root out corruption (preview_corruption_month): the slider, the share in use and its monthly cost.
 				auto const& rc = catalog.countries[viewed];
 				owned_values.emplace_back("economy_expenses_listbox_7_value", fixed2(preview_root_out_cost(catalog, viewed)));
+				// The ledger's other rows, totals and balance (preview_monthly_ledger).
+				const auto ledger = preview_monthly_ledger(catalog, viewed);
+				owned_values.emplace_back("economy_expenses_listbox_0_value", e.known ? fixed2(ledger.advisors) : L"-");
+				owned_values.emplace_back("economy_expenses_listbox_6_value", e.known ? fixed2(ledger.missionaries) : L"-");
+				owned_values.emplace_back("economy_incomes_total", e.known ? fixed2(ledger.income()) : L"-");
+				owned_values.emplace_back("economy_expenses_total", e.known ? fixed2(ledger.expenses()) : L"-");
+				owned_values.emplace_back("economy_balance", e.known ? (ledger.income() >= ledger.expenses() ? L"+" : L"") + fixed2(ledger.income() - ledger.expenses()) : L"-");
 				owned_values.emplace_back("economy_root_out_fill", std::to_wstring(rc.root_out_slider));
 				owned_values.emplace_back("economy_root_out_tip", L"Root Out Corruption: the slider is at " + std::to_wstring(std::lround(rc.root_out_slider * 100.0)) +
 					L"%, of which " + std::to_wstring(std::lround(rc.root_out_applied * 100.0)) + L"% is in use (only what brings corruption, now " + fixed2(rc.corruption) +
