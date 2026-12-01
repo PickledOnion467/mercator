@@ -972,6 +972,12 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::add_trade_company:
+			if(const auto player = frontend.playing_country(); player && selected && preview_add_trade_company(data.catalog, unsigned(player), uint16_t(selected))) {
+				preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::make_core:
 			// Start making the selected province a core (eu4_preview_cores.hpp).
 			if(const auto player = frontend.playing_country(); player && selected) {
@@ -4567,6 +4573,26 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							study_report << "\n";
 							c.countries = saved_countries;
 							c.today = saved_today;
+						}
+						{
+							// Trade companies: a West African province handed to France (a territory there) joins its company.
+							const auto fra = unsigned(std::ranges::find(c.countries, std::string("FRA"), &preview_country::tag) - c.countries.begin());
+							uint16_t pick = 0;
+							for(size_t p = 1; p < c.trade_company_region.size() && !pick; ++p)
+								if(c.trade_company_region[p] == "trade_company_west_africa" && p < c.owners.size() && c.owners[p]) pick = uint16_t(p);
+							if(fra < c.countries.size() && pick) {
+								const auto saved_owner = c.owners[pick];
+								const auto saved_local = c.province_governing_local;
+								c.owners[pick] = fra;
+								const double used_before = preview_governing_used(c, fra);
+								const bool can = preview_can_add_trade_company(c, fra, pick);
+								const bool added = preview_add_trade_company(c, fra, pick);
+								study_report << "trade_company province=" << c.province_profiles[pick].original_id << " can=" << can << " added=" << added
+									<< " governing=" << used_before << "->" << preview_governing_used(c, fra) << "\n";
+								c.owners[pick] = saved_owner;
+								c.province_governing_local = saved_local;
+								c.in_trade_company.assign(c.in_trade_company.size(), false);
+							}
 						}
 						// Governing capacity used and available (France 1445 save: ENG 286.52, VEN 139.75, GEN 62, MNG 1055.47).
 						study_report << "governing_capacity:";

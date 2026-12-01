@@ -661,6 +661,8 @@ struct preview_catalog {
 	std::vector<bool> province_blockaded; // ports fully blockaded by hostile fleets (preview_update_blockades)
 	std::vector<uint16_t> port_sea; // per province: the sea zone its port opens on (map/positions.txt port position), 0 when unknown
 	std::vector<std::string> trade_company_region; // per province: its trade company region (common/trade_companies), empty when none
+	std::vector<bool> in_trade_company; // per province: its owner has put it in a trade company
+	std::vector<std::pair<std::string, double>> in_trade_company_modifiers; // the static modifier in_trade_company
 	size_t port_sea_matched = 0, port_sea_ports = 0; // ports whose position lies on an adjacent sea zone, of all ports
 	std::vector<std::pair<std::string, double>> war_exhaustion_modifiers; // the static modifier `war_exhaustion`, per point
 	std::vector<std::pair<std::string, double>> republican_tradition_modifiers; // the static modifier `republican_tradition` at 100

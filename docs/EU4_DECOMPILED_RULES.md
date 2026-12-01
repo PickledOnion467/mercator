@@ -979,15 +979,18 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   `navy_size_percentage` (regiments or ships over the force limit), `num_free_building_slots` (province slots not
   filled), `privateer_power` (0). None in the preview yet: defenders of the faith, forced conversions, incidents,
   estate-led regencies. `add_heir_claim` changes the heir's claim (0-100).
-- **Trade company regions** (common/trade_companies): `trade_company_region = X` reads each province's region. No
-  province joins a trade company in the preview yet, so `is_owned_by_trade_company`, `num_of_trade_companies`,
-  `num_of_strong_trade_companies` and `num_investments_in_trade_company_region` answer none.
-  - Joining (traced, not ported; FUN_1403ba790 / FUN_1403ba280, tooltip TRADE_COMPANY_ADD): a province can be added
-    when its owner adds it, it is not in a state (NO_TRADE_COMPANY_STATE), not in the HRE, in a trade company region
-    (NO_TRADE_COMPANY_NO_REGION), not already in a company, not removed within TRADE_COMPANY_COOLDOWN, and not in the
-    capital's super-region (TRADE_COMPANY_SAME_SUPER_REGION). With TRADE_COMPANY_RELIGION_RESTRICTION (0 in vanilla)
-    a province of the owner's religion is refused too. Territories exist in the preview (areas taken after the
-    start), but there is no action to add one yet.
+- **Trade companies** (common/trade_companies regions):
+  - Joining (FUN_1403ba790 / FUN_1403ba280, tooltip TRADE_COMPANY_ADD): the owner can add a province that is not in a
+    state (an area owned at the start), not in the HRE, in a trade company region, not already in a company and not
+    in the capital's super-region. TRADE_COMPANY_RELIGION_RESTRICTION is 0 in vanilla; the cooldown after removal
+    (TRADE_COMPANY_COOLDOWN) does not arise, as provinces never leave.
+  - The province view's trade_company_button (EU4's position and GFX_tradecompany_indicators art) adds it. Which
+    sprite frame shows which state is a guess, not checked against EU4.
+  - A joined province gets in_trade_company: its local_governing_cost (+0.25) and naval_forcelimit (+0.5) are
+    applied; province trade power, missionary strength and institution spread are not.
+  - `is_owned_by_trade_company`, `trade_company_region` and `num_of_trade_companies` read it. Strong companies
+    (TRADE_COMPANY_STRONG_LIMIT of the region's trade power) and investments are not modelled.
+  - Study: province 1112 handed to France joins its company; France's governing cost rises from 286.31 to 287.06.
 - **New subjects from scripts:** `create_vassal`, `create_march`, `vassalize = <country>` and
   `create_subject = { subject_type subject }` make the country the scope's subject of that type (when it is on the map
   and nobody's subject), with the type's static modifiers.

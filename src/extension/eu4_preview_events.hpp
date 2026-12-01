@@ -706,7 +706,16 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	}
 	// None in the preview yet: defenders of the faith, forced conversions, incidents, estate-led regencies.
 	if(node.key == "is_defender_of_faith" && (yes || no)) return no;
-	if(node.key == "num_of_trade_companies" || node.key == "num_of_strong_trade_companies") return 0.0 >= number(); // none in the preview yet
+	// num_of_trade_companies: the trade company regions where the country has provinces in its company (the strong ones,
+	// TRADE_COMPANY_STRONG_LIMIT of the region's trade power, are not computed: undecided once there is one).
+	if(node.key == "num_of_trade_companies" || node.key == "num_of_strong_trade_companies") {
+		std::vector<std::string> regions;
+		for(size_t p = 1; p < catalog.in_trade_company.size() && p < catalog.owners.size(); ++p)
+			if(catalog.in_trade_company[p] && catalog.owners[p] == scope.country && std::ranges::find(regions, catalog.trade_company_region[p]) == regions.end())
+				regions.push_back(catalog.trade_company_region[p]);
+		if(node.key == "num_of_strong_trade_companies") return regions.empty() ? std::optional<bool>(0.0 >= number()) : std::nullopt;
+		return double(regions.size()) >= number();
+	}
 	// has_secondary_religion = yes / <religion>, secondary_religion = <religion or scope word>: the country's secondary
 	// religion (the history's, then the secondary_religion effect).
 	if(node.key == "has_secondary_religion") return (yes || no) ? (!c.secondary_religion_key.empty()) == yes : c.secondary_religion_key == value;
@@ -933,7 +942,8 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(owner) {
 			if(node.key == "is_colony" && (yes || no)) return no;
 			if(node.key == "native_size" || node.key == "colonysize") return false;
-			if(node.key == "is_owned_by_trade_company" && (yes || no)) return no;
+			if(node.key == "is_owned_by_trade_company" && (yes || no))
+				return (scope.province < catalog.in_trade_company.size() && catalog.in_trade_company[scope.province]) == yes;
 			// trade_company_region = X: the province is in that trade company region (common/trade_companies).
 			if(node.key == "trade_company_region") return scope.province < catalog.trade_company_region.size() && catalog.trade_company_region[scope.province] == value;
 			if(node.key == "has_missionary" && (yes || no)) return no;
@@ -2874,6 +2884,35 @@ inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned coun
 	for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling)
 		if(doc.nodes[field].block && doc.nodes[field].key == "after") preview_run_effects(doc, field, ctx);
 	return ctx.unhandled;
+}
+// Trade companies (FUN_1403ba280): a province can join its owner's trade company when it is not in a state (an area
+// owned at the start: catalog.states), not in the HRE, in a trade company region, not already in one, and not in the
+// capital's super-region. TRADE_COMPANY_RELIGION_RESTRICTION is 0 in vanilla; the removal cooldown does not arise
+// (provinces never leave).
+inline bool preview_can_add_trade_company(preview_catalog const& catalog, unsigned country, uint16_t p) {
+	if(!country || p >= catalog.owners.size() || catalog.owners[p] != country || p >= catalog.province_profiles.size()) return false;
+	auto const& profile = catalog.province_profiles[p];
+	if(catalog.states.contains(profile.area_key + "|" + std::to_string(country))) return false;
+	if(profile.hre) return false;
+	if(p >= catalog.trade_company_region.size() || catalog.trade_company_region[p].empty()) return false;
+	if(p < catalog.in_trade_company.size() && catalog.in_trade_company[p]) return false;
+	auto const& c = catalog.countries[country];
+	if(c.capital && c.capital < catalog.province_profiles.size() && !profile.superregion_key.empty() &&
+			catalog.province_profiles[c.capital].superregion_key == profile.superregion_key) return false;
+	return true;
+}
+// Joining: the province gets the static modifier in_trade_company (province_trade_power_modifier +100%, naval force
+// limit +0.5, local_governing_cost +0.25 ...). The governing cost and force limit terms are applied; trade power,
+// missionary strength and institution spread are not.
+inline bool preview_add_trade_company(preview_catalog& catalog, unsigned country, uint16_t p) {
+	if(!preview_can_add_trade_company(catalog, country, p)) return false;
+	if(catalog.in_trade_company.size() < catalog.owners.size()) catalog.in_trade_company.resize(catalog.owners.size(), false);
+	catalog.in_trade_company[p] = true;
+	for(auto const& [key, value] : catalog.in_trade_company_modifiers) {
+		if(key == "local_governing_cost" && p < catalog.province_governing_local.size()) catalog.province_governing_local[p] += value;
+		if(key == "naval_forcelimit" && p < catalog.province_naval_forcelimit.size()) catalog.province_naval_forcelimit[p] += value;
+	}
+	return true;
 }
 // Naval blockades (FUN_140a1c550, per sea zone): every stationary fleet in a sea zone that is hostile to a port's
 // controller (at war with it), with ships, has blockade power: its ships' `blockade` (common/units) x (1 +

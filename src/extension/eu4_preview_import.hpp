@@ -2063,6 +2063,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			for(auto const& [key, value] : found->second.modifiers) if(key == "war_exhaustion") catalog.total_blockaded_war_exhaustion = value;
 		if(const auto found = province_rules.static_modifiers.find("merchant_republic_mechanics_modifier"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) if(key == "state_governing_cost") catalog.merchant_republic_state_cost = value;
+		if(const auto found = province_rules.static_modifiers.find("in_trade_company"); found != province_rules.static_modifiers.end())
+			for(auto const& [key, value] : found->second.modifiers) catalog.in_trade_company_modifiers.emplace_back(key, value);
 		if(const auto found = province_rules.static_modifiers.find("territory_core"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) if(key == "local_governing_cost") catalog.territory_governing = value;
 		if(const auto found = province_rules.static_modifiers.find("in_capital_state"); found != province_rules.static_modifiers.end())
