@@ -1780,6 +1780,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				entry.regency = record.ruler_regent;
 				entry.heir_female = record.heir_female;
 				entry.heir_claim = record.heir_claim;
+				// The SDK reads only birth_date; the history's birth_Date (126 heirs) comes from the record.
+				if(!entry.heir.empty() && entry.heir_birth == INT_MIN && !record.heir_birth.empty()) {
+					if(const auto date = preview_history_date(record.heir_birth)) entry.heir_birth = preview_calendar_days(date) - catalog.start_days;
+				}
 				if(record.consort.present) {
 					entry.has_consort = true;
 					entry.consort_female = record.consort.female;

@@ -55,6 +55,7 @@ struct preview_country_record {
 	double heir_claim = 0;
 	struct person { std::string name, dynasty, birth, country; std::array<int, 3> skills{}; bool female = true; bool present = false; };
 	person consort;
+	std::string heir_birth; // the last heir's birth_date (any case: some files write birth_Date)
 	double piety = 0, army_professionalism = 0; // add_piety / add_army_professionalism sums
 	uint32_t ruler_inauguration = 0; // the date (YYYYMMDD) of the last `monarch` entry; 0 when undated
 };
@@ -87,18 +88,21 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 				p.female = node.key == "queen";
 				for(auto child = node.first_child; child; child = document.nodes[child].next_sibling) {
 					auto const& f = document.nodes[child];
-					if(f.key == "name") p.name = f.value;
+					// Keys are case-insensitive in the game's scripts (126 heirs are written birth_Date).
+					std::string key = f.key;
+					for(auto& ch : key) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+					if(key == "name") p.name = f.value;
 					else if(f.key == "dynasty") p.dynasty = f.value;
-					else if(f.key == "birth_date") p.birth = f.value;
+					else if(key == "birth_date") p.birth = f.value;
 					else if(f.key == "country_of_origin") p.country = f.value;
 					else if(f.key == "female") p.female = f.value == "yes";
 					else if(f.key == "adm") p.skills[0] = std::atoi(f.value.c_str());
 					else if(f.key == "dip") p.skills[1] = std::atoi(f.value.c_str());
 					else if(f.key == "mil") p.skills[2] = std::atoi(f.value.c_str());
 					else if(f.key == "claim" && node.key == "heir") record.heir_claim = std::atof(f.value.c_str());
-					else if(f.key == "death_date" && mercator::eu4::script::date_key(f.value) && mercator::eu4::script::date_key(f.value) <= date) p.present = false;
+					else if(key == "death_date" && mercator::eu4::script::date_key(f.value) && mercator::eu4::script::date_key(f.value) <= date) p.present = false;
 				}
-				if(node.key == "heir") record.heir_female = p.female;
+				if(node.key == "heir") { record.heir_female = p.female; record.heir_birth = p.birth; }
 				else record.consort = std::move(p);
 			}
 			else if(node.key == "add_ruler_modifier")
