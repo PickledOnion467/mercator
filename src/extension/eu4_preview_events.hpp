@@ -287,6 +287,7 @@ inline std::optional<std::pair<double, double>> preview_opinion_range(preview_ca
 inline std::optional<bool> preview_eval_trigger(mercator::eu4::script::Document const& doc, uint32_t block, preview_trigger_scope const& scope, bool any = false);
 struct preview_unrest { double total = 0, local = 0, national = 0, culture = 0, religion = 0, catholic = 0, separatism = 0; };
 inline preview_unrest preview_province_unrest(preview_catalog const& catalog, uint16_t p);
+inline bool preview_culture_accepted(preview_catalog const& catalog, preview_country const& c, std::string const& culture);
 // Whether `holder` has a casus belli of `type` against `target`: one a script granted, or for a type the game grants
 // itself (not is_triggered_only), its prerequisites_self (the holder) and prerequisites (the holder, FROM the target);
 // valid_for_subject = no rules out a subject (inferred from common/cb_types). Undecided conditions: nullopt.
@@ -803,7 +804,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		}
 		// Block forms handled further down: the estate checks, has_estate_led_regency = { estate } and parameterised
 		// scripted triggers. Any other block is undecided.
-		if(!(node.key == "estate_loyalty" || node.key == "estate_influence" || node.key == "has_estate_influence_modifier" ||
+		if(!(node.key == "estate_loyalty" || node.key == "estate_influence" || node.key == "has_estate_influence_modifier" || node.key == "estate_territory" ||
 				node.key == "has_estate_led_regency" || catalog.scripted_triggers.contains(node.key)))
 			return std::nullopt;
 	}
@@ -913,6 +914,11 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// Embargoes and rebels are not modelled: no embargo, no rebel army.
 	if(node.key == "trade_embargo_by" || node.key == "trade_embargoing") return false;
 	if(node.key == "num_of_rebel_armies" && !node.block) return 0.0 >= number();
+	if(node.key == "naval_forcelimit" && !node.block && !scope.province && c.economy.known) return c.economy.naval_force_limit >= number();
+	if(node.key == "trade_efficiency" && !node.block && !scope.province) return preview_trade_efficiency(c) >= number();
+	// sailors_percentage = F: the sailor pool over its maximum.
+	if(node.key == "sailors_percentage" && !node.block && !scope.province && c.economy.known)
+		return c.economy.max_sailors > 0 ? c.military.sailors / c.economy.max_sailors >= number() : 0.0 >= number();
 	// has_truce: a truce of the country runs. is_bankrupt: bankruptcy is not modelled (no).
 	if(node.key == "has_truce" && (yes || no) && !scope.province)
 		return std::ranges::any_of(catalog.truces, [&](auto const& t) { return (t.first == scope.country || t.second == scope.country) && t.until > catalog.today; }) == yes;
@@ -1172,6 +1178,13 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		}
 		if(node.key == "has_province_triggered_modifier" && !node.block)
 			return std::ranges::find(profile.triggered_modifiers, value) != profile.triggered_modifiers.end();
+		// has_owner_accepted_culture: the province's culture is accepted by its owner. province_trade_power = N.
+		if(node.key == "has_owner_accepted_culture" && (yes || no)) {
+			const auto o = scope.province < catalog.owners.size() ? catalog.owners[scope.province] : 0u;
+			if(!o || o >= catalog.countries.size() || profile.culture_key.empty()) return no;
+			return preview_culture_accepted(catalog, catalog.countries[o], profile.culture_key) == yes;
+		}
+		if(node.key == "province_trade_power" && !node.block) return preview_province_trade_power(catalog, scope.province) >= number();
 		// is_territory: an owned province outside its owner's states.
 		if(node.key == "is_territory" && (yes || no)) {
 			const auto o = scope.province < catalog.owners.size() ? catalog.owners[scope.province] : 0u;
@@ -1593,6 +1606,18 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	if(node.key == "is_subject_of_type") return c.overlord != 0 && c.subject_type == value;
 	if(node.key == "is_march" && (yes || no)) return (c.overlord != 0 && c.subject_type == "march") == yes;
 	// Estates: loyalty and influence at N or more, and timed influence modifiers.
+	// estate_territory = { estate territory }: the estate's land share (percent) is at least territory.
+	if(node.key == "estate_territory" && node.block) {
+		std::string estate; double share = 0;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			if(doc.nodes[part].key == "estate") estate = doc.nodes[part].value;
+			else if(doc.nodes[part].key == "territory") share = std::atof(doc.nodes[part].value.c_str());
+		}
+		const auto at = std::ranges::find(c.estate_keys, estate);
+		if(at == c.estate_keys.end()) return share <= 0;
+		const size_t e = size_t(at - c.estate_keys.begin());
+		return (e < c.estate_land.size() ? c.estate_land[e] : 0.0) >= share;
+	}
 	if((node.key == "estate_loyalty" || node.key == "estate_influence" || node.key == "has_estate_influence_modifier") && node.block) {
 		std::string estate, desc;
 		double amount = 0;
