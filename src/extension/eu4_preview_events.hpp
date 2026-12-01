@@ -3197,9 +3197,18 @@ inline double preview_devastation_change(preview_catalog const& catalog, uint16_
 	if(owner && owner < catalog.countries.size()) change += preview_country_modifier(catalog.countries[owner], "global_monthly_devastation");
 	return change;
 }
-// Revanchism decays by REVANCHISM_MONTHLY_DECAY (0.833) a month (the monthly country update FUN_1402f2f20).
+// Revanchism decays by REVANCHISM_MONTHLY_DECAY (0.833) a month (the monthly country update FUN_1402f2f20). Its effect
+// (FUN_140934fb0, the country's modifier slot +0x248) is the static modifier recovery_motivation (static slot 0x9f0:
+// global_tax_modifier +0.5, manpower_recovery_speed +0.5, global_unrest -5, interest -1 ...) x revanchism / 100, applied
+// here as the change since last month.
 inline void preview_revanchism_month(preview_catalog& catalog) {
-	for(auto& c : catalog.countries) c.revanchism = std::max(0.0, c.revanchism - .833);
+	for(auto& c : catalog.countries) {
+		c.revanchism = std::max(0.0, c.revanchism - .833);
+		const double share = c.revanchism / 100.0, delta = share - c.revanchism_applied;
+		if(delta == 0) continue;
+		for(auto const& [key, value] : catalog.recovery_motivation_modifiers) c.start_modifiers[key] += value * delta;
+		c.revanchism_applied = share;
+	}
 }
 inline void preview_devastation_month(preview_catalog& catalog) {
 	const size_t provinces = std::min(catalog.owners.size(), catalog.province_profiles.size());

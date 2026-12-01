@@ -4768,6 +4768,15 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									c.active_dlcs = saved_dlcs;
 									study_report << "investment_restored trade_power=" << preview_province_trade_power(c, pick) << " efficiency=" << c.province_local_efficiency[pick] << "\n";
 								}
+								{ // Revanchism: France at 50 for a month (recovery_motivation x share); restored.
+									const auto saved_nations = c.countries;
+									c.countries[fra].revanchism = 50;
+									const double tax0 = c.countries[fra].start_modifiers["global_tax_modifier"], unrest0 = c.countries[fra].start_modifiers["global_unrest"];
+									preview_revanchism_month(c);
+									study_report << "revanchism france=" << c.countries[fra].revanchism << " global_tax_modifier=" << tax0 << "->" << c.countries[fra].start_modifiers["global_tax_modifier"]
+										<< " global_unrest=" << unrest0 << "->" << c.countries[fra].start_modifiers["global_unrest"] << "\n";
+									c.countries = saved_nations;
+								}
 								{ // Devastation: a French province occupied by Castile for 12 months, then 12 months back under French control; restored.
 									unsigned castile_id = 0;
 									for(unsigned id = 1; id < c.countries.size(); ++id) if(c.countries[id].tag == "CAS") castile_id = id;

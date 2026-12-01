@@ -1371,6 +1371,10 @@ The province's monthly change is FUN_140a2bac0.
 - **Uses:**
   - the `revanchism = N` trigger;
   - devastation recovery (above).
-- **Effects:** revanchism's country effects come from a modifier the game builds itself (the modifiers object
-  +0x248, shown by REVANCHISM_IRO). Its values are not in common/ and are not identified, so they are not applied.
+- **Effects** (FUN_140934fb0, the country's modifier slot +0x248 that REVANCHISM_IRO shows): the static modifier
+  registered at static slot 0x9f0, `recovery_motivation`, × revanchism / 100.
+  - recovery_motivation: global_tax_modifier +0.5, manpower_recovery_speed +0.5, global_unrest −5, interest −1,
+    defensiveness +0.25, army and navy tradition +1, horde_unity +10.
+  - The preview applies it monthly as the change since last month.
+  - Study: France at 49.17 gets +0.246 tax modifier and −2.46 national unrest.
 - **Declare study:** Castile ends the peace with 94.96.

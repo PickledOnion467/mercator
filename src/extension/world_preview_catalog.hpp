@@ -107,6 +107,7 @@ struct preview_country {
 	// War exhaustion (country +0xd10; 0 at the start, MAX_WAR_EXHAUSTION 20) and whether enemies have held its provinces
 	// (occupation adds war exhaustion in EU4 in a way not traced, so the value is then only a lower bound).
 	double war_exhaustion = 0;
+	double revanchism_applied = 0; // the share of recovery_motivation now in start_modifiers
 	double revanchism = 0; // 0..100 (eu4_preview_war.hpp preview_enforce_peace, eu4_preview_events.hpp preview_revanchism_month)
 	bool war_exhaustion_lower_bound = false;
 	double war_exhaustion_applied = 0; // the war exhaustion whose static modifier is in start_modifiers
@@ -722,7 +723,7 @@ struct preview_catalog {
 	// static modifier now applied, the modifier's terms, and the local_monthly_devastation of occupied / under_siege /
 	// blockaded.
 	std::vector<double> province_devastation, devastation_applied;
-	std::vector<std::pair<std::string, double>> devastation_modifiers;
+	std::vector<std::pair<std::string, double>> devastation_modifiers, recovery_motivation_modifiers;
 	double occupied_devastation = .2, siege_devastation = .1, blockade_devastation = .25;
 	std::vector<int> province_conquered_year;
 	double nationalism_unrest = .5;
