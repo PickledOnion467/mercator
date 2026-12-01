@@ -129,6 +129,14 @@ inline double preview_peace_province_cost(preview_catalog const& catalog, uint16
 	if(war.goal_province && p < catalog.province_profiles.size() && catalog.province_profiles[p].original_id == war.goal_province) cost *= .66;
 	return cost;
 }
+// The prestige of demanding a province (FUN_1409a6e10): min(development, AE_PROVINCE_CAP 30) x
+// PO_DEMAND_PROVINCES_PRESTIGE (0.25) x the attacker's war goal prestige_factor for its goal provinces, at most 100.
+inline double preview_peace_province_prestige(preview_catalog const& catalog, uint16_t p, preview_catalog::war const& war, bool attacking) {
+	if(p >= catalog.province_profiles.size()) return 0.0;
+	auto const& d = catalog.province_profiles[p].development;
+	const double factor = attacking && std::ranges::binary_search(war.goal_provinces, p) ? war.goal_prestige : 1.0;
+	return std::min(100.0, std::min(30.0, double(d[0] + d[1] + d[2])) * .25 * factor);
+}
 // Aggressive expansion of demanding a province (FUN_1409a72e0, called from the peace treaty's FUN_1409a74e0):
 // m x min(development, AE_PROVINCE_CAP 30) x PO_DEMAND_PROVINCES_AE (0.6), or PO_RETURN_CORES_AE (0.4) when a subject of
 // the demanding country has a core there, capped at MAX_PEACE_TREATY_AE (50). m (FUN_14099b7b0) is the war goal's
@@ -367,11 +375,10 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 	const double spent = terms.cost;
 	taken = terms.provinces;
 	// Prestige (eu4.exe FUN_1409a6e10), per province: min(development, AE_PROVINCE_CAP 30) x PO_DEMAND_PROVINCES_PRESTIGE
-	// (0.25) x the war goal's prestige_factor (1), at most MAX_PEACE_TREATY_PRESTIGE (100); the winner gains it and the
+	// (0.25) x the war goal's prestige_factor (the attacker's goal provinces; 1 otherwise), at most MAX_PEACE_TREATY_PRESTIGE (100); the winner gains it and the
 	// loser loses it. Not modelled: a /10 under a condition not identified (FUN_1409fabe0) and a x(1 - a country value).
 	for(const auto p : taken) {
-		auto const& d = catalog.province_profiles[p].development;
-		const double prestige = std::min(100.0, std::min(30.0, double(d[0] + d[1] + d[2])) * .25);
+		const double prestige = preview_peace_province_prestige(catalog, p, war, attacking);
 		catalog.countries[winner].prestige = std::clamp(catalog.countries[winner].prestige + prestige, -100.0, 100.0);
 		catalog.countries[loser].prestige = std::clamp(catalog.countries[loser].prestige - prestige, -100.0, 100.0);
 	}

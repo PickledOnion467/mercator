@@ -2045,6 +2045,7 @@ inline void preview_declare_war(preview_catalog& catalog, unsigned attacker, uns
 	war.war_goal = def->second.war_goal;
 	war.goal_badboy = g.badboy_factor;
 	war.goal_peace_cost = g.peace_cost_factor;
+	war.goal_prestige = g.prestige_factor;
 	war.superiority = g.type == "superiority";
 	if(g.demand_provinces)
 		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {

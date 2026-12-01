@@ -669,7 +669,7 @@ struct preview_catalog {
 		// The attacker's casus belli and its war goal (eu4_preview_events.hpp preview_declare_war): the goal's factors
 		// for the provinces its allowed_provinces names (sorted; computed at the declaration).
 		std::string casus_belli, war_goal;
-		double goal_badboy = 1, goal_peace_cost = 1;
+		double goal_badboy = 1, goal_peace_cost = 1, goal_prestige = 1;
 		std::vector<uint16_t> goal_provinces; };
 	std::vector<war> wars;
 	// Countries that have been in a war that ended (war exhaustion, not modelled, may have grown) and countries that took

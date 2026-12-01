@@ -2571,10 +2571,7 @@ class preview_world_interface {
 				std::erase_if(peace_selected, [&](uint16_t p) { return std::ranges::find(peace_row_provinces, p) == peace_row_provinces.end(); });
 				const auto terms = preview_peace_terms_of(catalog, war, peace_selected);
 				double prestige = 0;
-				for(const auto p : terms.provinces) {
-					auto const& d = catalog.province_profiles[p].development;
-					prestige += std::min(100.0, std::min(30.0, double(d[0] + d[1] + d[2])) * .25);
-				}
+				for(const auto p : terms.provinces) prestige += preview_peace_province_prestige(catalog, p, war, attacking);
 				for(const auto p : peace_row_provinces) {
 					auto const& d = catalog.province_profiles[p].development;
 					std::wostringstream row;
@@ -2583,7 +2580,7 @@ class preview_world_interface {
 					const bool goal = war.goal_province && catalog.province_profiles[p].original_id == war.goal_province;
 					row << (p < catalog.names.size() ? catalog.names[p] : std::wstring{}) << L'	' << std::fixed << std::setprecision(0) <<
 						cost << L'%' << L'	' << (goal ? 0.0 : std::floor(cost) * 2.5) << L'	' <<
-						std::min(100.0, std::min(30.0, double(d[0] + d[1] + d[2])) * .25) << L'	' <<
+						preview_peace_province_prestige(catalog, p, war, attacking) << L'	' <<
 						preview_peace_province_overextension(catalog, p, campaign_country) << L'%';
 					peace_rows.push_back(row.str());
 				}

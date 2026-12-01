@@ -326,7 +326,7 @@ Every province of one owner is then scaled by the same factor: 0.1, or (4 − 3 
 **Declare study:** with all of Castile occupied, 100% buys 7 of its 33 provinces (about 95 points, truce 174 months).
 
 **Prestige from a peace (`FUN_1409a6e10`).**
-- **Per province taken:** min(development, `AE_PROVINCE_CAP` 30) × `PO_DEMAND_PROVINCES_PRESTIGE` 0.25 × the war goal's `prestige_factor`, at most `MAX_PEACE_TREATY_PRESTIGE` (100).
+- **Per province taken:** min(development, `AE_PROVINCE_CAP` 30) × `PO_DEMAND_PROVINCES_PRESTIGE` 0.25 × the war goal's `prestige_factor`, at most `MAX_PEACE_TREATY_PRESTIGE` (100). Mercator applies the attacker's goal factor to its allowed provinces and uses 1 elsewhere (`preview_peace_province_prestige`). The peace window's rows and total show the same value.
 - **Who:** the winner gains it and the loser loses it.
 - **Left out:** a ÷ 10 under a condition not identified (`FUN_1409fabe0`), and a × (1 − a country value from `FUN_1403fa4b0`).
 - **Declare study:** taking 7 Castilian provinces moves the player from 5 to 26.75 and Castile from 5 to −16.75.
