@@ -284,6 +284,8 @@ inline std::optional<std::pair<double, double>> preview_opinion_range(preview_ca
 	return std::pair{lo, hi};
 }
 inline std::optional<bool> preview_eval_trigger(mercator::eu4::script::Document const& doc, uint32_t block, preview_trigger_scope const& scope, bool any = false);
+struct preview_unrest { double total = 0, local = 0, national = 0, culture = 0, religion = 0, catholic = 0, separatism = 0; };
+inline preview_unrest preview_province_unrest(preview_catalog const& catalog, uint16_t p);
 // Whether `holder` has a casus belli of `type` against `target`: one a script granted, or for a type the game grants
 // itself (not is_triggered_only), its prerequisites_self (the holder) and prerequisites (the holder, FROM the target);
 // valid_for_subject = no rules out a subject (inferred from common/cb_types). Undecided conditions: nullopt.
@@ -773,6 +775,13 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// Estate privileges: the history's (granting and revoking during play are the player's or the AI's choice).
 	if(node.key == "has_estate_privilege") return std::ranges::find(c.privilege_keys, value) != c.privilege_keys.end();
 	if(node.key == "num_of_subjects") return double(c.subjects.size()) >= number();
+	// average_unrest = N: the mean unrest (preview_province_unrest) of the country's provinces.
+	if(node.key == "average_unrest" && !node.block && !scope.province) {
+		double sum = 0; size_t count = 0;
+		for(size_t p = 1; p < catalog.owners.size(); ++p)
+			if(catalog.owners[p] == scope.country) { sum += preview_province_unrest(catalog, uint16_t(p)).total; ++count; }
+		return count && sum / double(count) >= number();
+	}
 	if(node.key == "num_of_allies") return double(c.allies.size()) >= number();
 	if(node.key == "reform_level") return double(preview_reform_levels_filled(catalog, c)) >= number();
 	if(node.key == "num_of_royal_marriages") return double(c.royal_marriages.size()) >= number();
@@ -1074,6 +1083,12 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "region") return profile.region_key == value;
 		if(node.key == "superregion") return profile.superregion_key == value;
 		if(node.key == "continent") return profile.continent_key == value;
+		// is_in_capital_area: the province is in the area of its owner's capital.
+		if(node.key == "is_in_capital_area" && (yes || no)) {
+			const auto cap = owner && owner < catalog.countries.size() ? catalog.countries[owner].capital : uint16_t(0);
+			return (cap && cap < catalog.province_profiles.size() && !profile.area_key.empty() && catalog.province_profiles[cap].area_key == profile.area_key) == yes;
+		}
+		if(node.key == "expelling_minorities" && (yes || no)) return no; // expelling minorities is not modelled
 		// same_continent = <country or province>: the country's capital (or the province) is on this province's continent.
 		if(node.key == "same_continent") {
 			uint16_t other = 0;
@@ -3429,7 +3444,6 @@ inline int preview_separatism_years(preview_catalog const& catalog, uint16_t p) 
 	const int year = (catalog.start_days + int(catalog.today)) / 365;
 	return std::max(0, catalog.province_conquered_year[p] + timeout - year);
 }
-struct preview_unrest { double total = 0, local = 0, national = 0, culture = 0, religion = 0, catholic = 0, separatism = 0; };
 inline preview_unrest preview_province_unrest(preview_catalog const& catalog, uint16_t p) {
 	preview_unrest u;
 	if(!p || p >= catalog.owners.size() || p >= catalog.province_profiles.size()) return u;
