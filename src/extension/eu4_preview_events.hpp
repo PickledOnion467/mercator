@@ -888,7 +888,8 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		// Block forms handled further down: the estate checks, has_estate_led_regency = { estate } and parameterised
 		// scripted triggers. Any other block is undecided.
 		if(!(node.key == "estate_loyalty" || node.key == "estate_influence" || node.key == "has_estate_influence_modifier" || node.key == "estate_territory" ||
-				node.key == "has_estate_led_regency" || catalog.scripted_triggers.contains(node.key)))
+				node.key == "has_estate_led_regency" || node.key == "ruler_has_personality_ancestor" || node.key == "heir_has_personality_ancestor" ||
+				node.key == "consort_has_personality_ancestor" || catalog.scripted_triggers.contains(node.key)))
 			return std::nullopt;
 	}
 	// core_claim = <country>: the scope country has a core or a claim on a province that country owns (cb_core's
@@ -1676,6 +1677,25 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "army_professionalism") return c.army_professionalism >= n;
 		if(node.key == "meritocracy") return c.meritocracy >= n;
 		if(node.key == "church_power") return c.church_power >= n;
+	}
+	// ruler/heir/consort_has_personality_ancestor = { key = X }: eu4.exe (FUN_140ce9a00) resolves both X_personality and
+	// ancestor_X_personality; which one it tests is inferred from the matching scripted effects
+	// (add_ruler_personality_ancestor ...): the ancestor one for a totemist country with Leviathan, the plain one otherwise.
+	if((node.key == "ruler_has_personality_ancestor" || node.key == "heir_has_personality_ancestor" || node.key == "consort_has_personality_ancestor") &&
+			node.block && !scope.province) {
+		std::string key;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+			if(!doc.nodes[part].block && doc.nodes[part].key == "key") key = doc.nodes[part].value;
+		if(key.empty()) return std::nullopt;
+		const bool ancestor = c.religion_key == "totemism" && std::ranges::find(catalog.active_dlcs, "Leviathan") != catalog.active_dlcs.end();
+		const std::string personality = (ancestor ? "ancestor_" + key : key) + "_personality";
+		if(node.key == "heir_has_personality_ancestor")
+			return !c.heir.empty() && std::ranges::find(c.heir_personalities, personality) != c.heir_personalities.end();
+		if(node.key == "consort_has_personality_ancestor")
+			return c.has_consort && std::ranges::find(c.consort_personalities, personality) != c.consort_personalities.end();
+		if(std::ranges::find(c.ruler_personalities, personality) != c.ruler_personalities.end()) return true;
+		if(c.personalities_rolled || c.regency) return false;
+		return std::nullopt;
 	}
 	// Personalities from the country history; a ruler may have others EU4 gives at the start, so a missing one is undecided.
 	if(node.key == "ruler_has_personality" && std::ranges::find(c.ruler_personalities, value) != c.ruler_personalities.end()) return true;
