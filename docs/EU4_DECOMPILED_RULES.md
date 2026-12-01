@@ -1635,7 +1635,9 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
 - **Saves (the `reform_desire` key):** England 1444.11.13 has 0.000, France 1445.2.2 has 0.049, England 1517 has 1.121 and Italy 1544 has 1.316. The scale is 1.000 in all four.
   - So the start is 0, as traced, but there is another, larger source: about 0.2 a year at first, slower later.
   - That source is not found. Only `FUN_140db5a40` writes +0xe4 with a plain store, and no reform-desire modifier exists.
-  - Mercator's reform desire therefore grows far too slowly.
+  - The yearly loop in `FUN_14075e260` walks the religions (the manager from `FUN_140099b60`; each religion's Papacy at +0x578), so the yearly term runs once a year.
+  - The likeliest other source is events: many Catholic and flavor events in the `on_bi_yearly_pulse` random lists (catholic_flavor.4 and others) have `add_reform_desire` (0.002 to 0.03), now an effect in Mercator.
+  - In the declare study's simulated AI year none of them changed it (reform desire 0 after the year), so this is not confirmed.
 - **Mercator:**
   - `preview_reform_desire_year`;
   - the `reform_desire` trigger;

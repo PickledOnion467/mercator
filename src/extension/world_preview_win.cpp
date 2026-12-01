@@ -5223,6 +5223,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				std::vector<std::pair<unsigned, std::string>> top;
 				for(auto const& [id, n] : fired) top.emplace_back(n, id);
 				std::ranges::sort(top, std::greater{});
+				study_report << "reform_desire_after_ai_year=" << c.reform_desire << "\n";
 				study_report << "ai_events year: run=" << c.ai_events_run << " unhandled_effects=" << c.ai_events_unhandled << " left=" << c.ai_events.size() <<
 					" roll_ms_per_month=" << roll_ms / 12 << " (country " << part_ms[0] / 12 << " pulses " << part_ms[1] / 12 << " province " << part_ms[2] / 12 << ")" << " total_ms=" << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count() << " top:";
 				for(size_t k = 0; k < top.size() && k < 10; ++k) study_report << " " << top[k].second << "=" << top[k].first;
