@@ -1691,6 +1691,15 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// Not modelled, so none as at the start: colonies (colonisation), trade embargoes, disasters.
 	if((node.key == "num_of_colonies" || node.key == "num_of_trade_embargos") && !node.block) return 0.0 >= number();
 	if(node.key == "has_any_disaster" && (yes || no)) return no;
+	// has_leader = "Name": a living leader of the country has that name (the history's leaders as the management panel
+	// lists them, "Type · Name"; leaders recruited or killed in play are not tracked).
+	if(node.key == "has_leader" && !node.block && !scope.province && scope.country < catalog.management.size()) {
+		std::string name = value;
+		std::erase(name, '"');
+		const auto wanted = preview_script_text(name);
+		return std::ranges::any_of(catalog.management[scope.country].leaders, [&](std::wstring const& row) {
+			return row == wanted || (row.size() > wanted.size() + 3 && row.ends_with(L" · " + wanted)); });
+	}
 	// total_own_and_non_tributary_subject_development = N: the country's development and its non-tributary subjects'.
 	if(node.key == "total_own_and_non_tributary_subject_development" && !node.block && !scope.province) {
 		double total = double(c.total_development);
