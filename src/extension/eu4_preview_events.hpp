@@ -3366,6 +3366,13 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			}
 			return;
 		}
+		// add_unrest = N: the province's base unrest (+0x408; inferred from the console's add_baseunrest and the monthly
+		// decay FUN_1409f3400, which takes UNREST_DECAY / 12 off it each month, down to 0).
+		if(key == "add_unrest" && !node.block) {
+			if(catalog.province_base_unrest.size() < catalog.province_profiles.size()) catalog.province_base_unrest.resize(catalog.province_profiles.size(), 0.0);
+			if(ctx.province < catalog.province_base_unrest.size()) catalog.province_base_unrest[ctx.province] = std::max(0.0, catalog.province_base_unrest[ctx.province] + number);
+			return;
+		}
 		// set_in_empire = yes / no: the province joins or leaves the Holy Roman Empire (the countries' start facts for
 		// is_part_of_hre are not refreshed).
 		if(key == "set_in_empire" && (value == "yes" || value == "no")) { profile.hre = value == "yes"; return; }
@@ -4141,6 +4148,10 @@ inline int preview_separatism_years(preview_catalog const& catalog, uint16_t p) 
 	const int year = (catalog.start_days + int(catalog.today)) / 365;
 	return std::max(0, catalog.province_conquered_year[p] + timeout - year);
 }
+// The monthly decay of base unrest (FUN_1409f3400): UNREST_DECAY (1.0) / 12 a month, down to 0.
+inline void preview_base_unrest_month(preview_catalog& catalog) {
+	for(auto& u : catalog.province_base_unrest) u = std::max(0.0, u - 1.0 / 12.0);
+}
 inline preview_unrest preview_province_unrest(preview_catalog const& catalog, uint16_t p) {
 	preview_unrest u;
 	if(!p || p >= catalog.owners.size() || p >= catalog.province_profiles.size()) return u;
@@ -4158,6 +4169,7 @@ inline preview_unrest preview_province_unrest(preview_catalog const& catalog, ui
 		if(profile.religion_key == "catholic") u.catholic = preview_country_modifier(c, "unrest_catholic_provinces");
 	}
 	u.separatism = catalog.nationalism_unrest * preview_separatism_years(catalog, p); // the nationalism static modifier, a year left
+	if(p < catalog.province_base_unrest.size()) u.local += catalog.province_base_unrest[p];
 	u.total = u.local + u.national + u.culture + u.religion + u.catholic + u.separatism;
 	return u;
 }
