@@ -1296,6 +1296,7 @@ struct preview {
 				if(preview_advance_coring(data.catalog)) preview_aggregate_economy(data.catalog); // cores finished: less overextension
 				if(preview_advance_construction(data.catalog)) preview_aggregate_economy(data.catalog); // buildings finished
 				preview_pay_advisors(data.catalog, state.current_date.to_ymd(state.start_date).year); // advisor salaries
+				preview_advisors_month(data.catalog, int(data.catalog.today), event_dice); // advisors die
 				preview_advance_ai(data.catalog, frontend.playing_country(), map_size_texels());
 				preview_institutions_month(data.catalog); // institution presence grows in provinces
 				preview_update_blockades(data.catalog); // ports blockaded by hostile fleets
@@ -4841,7 +4842,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								{ // Natural death and heir birth: 10 years of daily rolls with a fixed seed, counted; restored.
 									const auto saved_nations = c.countries; const auto saved_today = c.today;
 									std::mt19937 life_dice(1444);
-									size_t rulers = 0, heirs_lost = 0, heirs_born = 0;
+									size_t rulers = 0, heirs_lost = 0, heirs_born = 0, advisors_before = 0, advisors_after = 0;
+	preview_place_historical_advisors(c, int(c.today));
 									for(int day = 0; day < 3650; ++day) {
 										std::vector<std::wstring> ruler_before, heir_before;
 										for(auto const& k : c.countries) { ruler_before.push_back(k.ruler); heir_before.push_back(k.heir); }
@@ -4851,10 +4853,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 											else if(heir_before[k].empty() && !c.countries[k].heir.empty()) ++heirs_born;
 											else if(!heir_before[k].empty() && c.countries[k].heir.empty()) ++heirs_lost;
 										}
+										if(day % 30 == 0) { for(auto const& k : c.countries) advisors_before += k.advisor_pool.size() + std::ranges::count_if(k.advisors, [](auto const& a) { return a.has_value(); }); preview_advisors_month(c, int(c.today), life_dice); for(auto const& k : c.countries) advisors_after += k.advisor_pool.size() + std::ranges::count_if(k.advisors, [](auto const& a) { return a.has_value(); }); }
 										++c.today;
 									}
 									size_t owned = 0; for(auto const& k : c.countries) if(k.owned) ++owned;
-									study_report << "life_10_years countries=" << owned << " ruler_changes=" << rulers << " heirs_born=" << heirs_born << " heirs_lost=" << heirs_lost << "\n";
+									study_report << "life_10_years countries=" << owned << " ruler_changes=" << rulers << " heirs_born=" << heirs_born << " heirs_lost=" << heirs_lost << " advisor_deaths=" << (advisors_before - advisors_after) << "\n";
 									c.countries = saved_nations; c.today = saved_today;
 								}
 								{ // Revanchism: France at 50 for a month (recovery_motivation x share); restored.

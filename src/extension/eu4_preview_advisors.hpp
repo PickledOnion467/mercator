@@ -53,6 +53,7 @@ inline void preview_place_historical_advisors(preview_catalog& catalog, int toda
 		if(h.province >= catalog.owners.size() || !catalog.owners[h.province]) continue;
 		h.placed = true;
 		auto a = h.advisor;
+		a.since = h.from;
 		auto const& profile = catalog.province_profiles[h.province];
 		if(a.culture.empty()) a.culture = profile.culture_key;
 		if(a.religion.empty()) a.religion = profile.religion_key;
@@ -64,6 +65,23 @@ inline void preview_pay_advisors(preview_catalog& catalog, int year) {
 	for(auto& c : catalog.countries)
 		for(auto const& a : c.advisors)
 			if(a) c.military.treasury -= preview_advisor_salary(catalog, c, *a, year);
+}
+// Advisors die (the advisor pool's monthly update FUN_1401b6650, which covers the employed too; FUN_1401ad370 is the
+// same test): MINIMUM_ADVISOR_DURATION (10) years after the advisor's date, each update draws (years - 10) out of
+// 12 x MINIMUM_ADVISOR_DURATION_CHANCE_VALUE (15) = 180; a death takes it from its seat (its modifiers go) or the pool.
+// An advisor without a known date does not roll; the history's death dates are not applied.
+inline void preview_advisors_month(preview_catalog& catalog, int today, std::mt19937& dice) {
+	std::uniform_int_distribution<int> roll(0, 179);
+	const auto dies = [&](preview_country::advisor const& a) {
+		if(a.since == INT_MIN) return false;
+		const int years = (today - a.since) / 365 - 10;
+		return years > 0 && roll(dice) < years;
+	};
+	for(auto& c : catalog.countries) {
+		std::erase_if(c.advisor_pool, dies);
+		for(size_t seat = 0; seat < c.advisors.size(); ++seat)
+			if(c.advisors[seat] && dies(*c.advisors[seat])) preview_fire_advisor(catalog, c, seat);
+	}
 }
 }
 }

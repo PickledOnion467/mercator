@@ -2763,6 +2763,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		for(auto const& t : catalog.advisor_types) if(t.key == a.type) { a.category = t.category; known = true; }
 		if(!known) { ++ctx.unhandled; return; }
 		if(a.name.empty()) a.name = L"-";
+		a.since = int(ctx.today);
 		c.advisor_pool.push_back(std::move(a));
 		return;
 	}

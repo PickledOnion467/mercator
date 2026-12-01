@@ -493,8 +493,17 @@ Opening it closes the management view and the army selection, as EU4's peace vie
         (75).
     - A death runs the existing reign change (preview_kill_ruler).
     - Only monarchs with a birth date roll.
-    - Study: 10 years over the 1445 catalogue (665 countries, fixed seed) give 156 ruler changes, 99 heirs born and
-      21 heirs lost.
+    - Study: 10 years over the 1445 catalogue (665 countries, fixed seed) give about 160 ruler changes, 100 heirs
+      born and 20 heirs lost (168 / 104 / 19 with the advisor rolls drawing from the same dice).
+  - **Advisors die** (the advisor pool's monthly update FUN_1401b6650, which covers the hired ones too; FUN_1401ad370
+    is the same test):
+    - MINIMUM_ADVISOR_DURATION (10) years after the advisor's date (+0x2a8), each update draws (years − 10) out of
+      12 × MINIMUM_ADVISOR_DURATION_CHANCE_VALUE (15) = 180.
+    - A death takes the advisor from its seat (its modifiers go) or from the pool.
+    - The date is the history's for historical advisors, and the day it entered the pool for scripted ones. Others
+      have none and do not roll.
+    - The history's own death dates are not applied.
+    - The same 10 years see 46 advisors die.
   - Not modelled: names and dynasties that a script leaves for the game to generate, and regency council skills.
 - **Declare study:** kill_ruler on France crowns Louis (4/3/2) with legitimacy 95 and −1 stability. Hiring the skill-2 artist costs 2.01 a month and raises administrative power from 7 to 9 a month.
 
