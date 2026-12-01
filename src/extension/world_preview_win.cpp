@@ -1315,6 +1315,7 @@ struct preview {
 				preview_missionaries_month(data.catalog); // missionary maintenance
 				preview_devastation_month(data.catalog); // devastation from occupation, sieges and blockades
 				preview_revanchism_month(data.catalog);
+				preview_corruption_month(data.catalog); // yearly_corruption / 12, its static modifier
 				preview_loot_month(data.catalog, int(data.catalog.today)); // hostile armies loot
 				preview_war_exhaustion_month(data.catalog);
 				preview_reform_progress_monthly(data.catalog);
@@ -4921,6 +4922,19 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 											<< " cost=" << cost << " ae=" << ae << " ae_without_goal=" << plain << " stability=" << stab << "->" << c.countries[fra].stability << "\n";
 										c.wars = saved_wars; preview_set_stability(c, fra, stab);
 									}
+								}
+								{ // Corruption over a year: countries gaining it, lagging-tech sources, the highest; restored.
+									const auto saved_nations = c.countries;
+									for(int month = 0; month < 12; ++month) preview_corruption_month(c);
+									size_t gaining = 0, lagging = 0; double most = 0; std::string most_tag;
+									for(auto const& k : c.countries) {
+										if(!k.owned) continue;
+										gaining += k.corruption > 0; lagging += k.tech_lag_corruption > 0;
+										if(k.corruption > most) { most = k.corruption; most_tag = k.tag; }
+									}
+									study_report << "corruption_year gaining=" << gaining << " lagging_tech=" << lagging << " highest=" << most_tag << ":" << most
+										<< " france=" << c.countries[fra].corruption << " france_yearly=" << preview_country_modifier(c.countries[fra], "yearly_corruption") << "\n";
+									c.countries = saved_nations;
 								}
 								{ // Revanchism: France at 50 for a month (recovery_motivation x share); restored.
 									const auto saved_nations = c.countries;

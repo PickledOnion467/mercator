@@ -2175,6 +2175,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		catalog.trade_company_strong_limit = province_rules.trade_company_strong_limit;
 		if(const auto found = province_rules.static_modifiers.find("recovery_motivation"); found != province_rules.static_modifiers.end())
 			catalog.recovery_motivation_modifiers.assign(found->second.modifiers.begin(), found->second.modifiers.end());
+		if(const auto found = province_rules.static_modifiers.find("corruption"); found != province_rules.static_modifiers.end())
+			catalog.corruption_modifiers.assign(found->second.modifiers.begin(), found->second.modifiers.end());
 		if(const auto found = province_rules.static_modifiers.find("devastation"); found != province_rules.static_modifiers.end())
 			catalog.devastation_modifiers.assign(found->second.modifiers.begin(), found->second.modifiers.end());
 		for(auto [name, slot] : {std::pair{"occupied", &catalog.occupied_devastation}, std::pair{"under_siege", &catalog.siege_devastation}, std::pair{"blockaded", &catalog.blockade_devastation}})

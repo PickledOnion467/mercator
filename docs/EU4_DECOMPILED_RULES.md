@@ -1501,3 +1501,12 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   - leaves 45% of the loot;
   - raises devastation to 5.5.
   The 1445 save's own wars and armies loot elsewhere at the same time.
+
+## Corruption
+
+- **Monthly change** (the country update `FUN_1402f36c0` through `FUN_1402c61b0`): corruption (country +0xed0) gains the `yearly_corruption` modifier (index 0xb1, `FUN_1403ed730`) / 12. It is kept between 0 and 100.
+- **Lagging technology** (`FUN_140937430`): when the highest and lowest of the country's three technology levels differ by more than 2, `yearly_corruption` gains (difference − 2) × `LAGGINGTECH_CORRUPTION` (0.1), at most `LAGGINGTECH_CORRUPTION_MAX` (0.5).
+- **Other sources** go through modifiers Mercator already applies: `positive_stability` (−0.02 a point), `over_extension` (+0.5 at 100%), and ideas, reforms and event modifiers.
+- **Its effect** (`FUN_140938b90`, country slot +0xa00) is the static modifier `corruption` × corruption / 100: `all_power_cost` +1, `min_autonomy` 50, `global_spy_defence` −0.25 and others at 100.
+- **Rooting out corruption** (`FUN_1403ed920`): the static `root_out_corruption` (yearly −1) is applied × the share of the budget slider (+0xed4) needed to bring corruption to 0, in steps of 0.01 and at most the slider. The slider is the player's choice and is not ported yet.
+- **Mercator:** `preview_corruption_month` (`eu4_preview_events.hpp`). Declare study, one year: only France (overextended after the study's peace) gains corruption, 0.308.

@@ -3471,6 +3471,28 @@ inline void preview_revanchism_month(preview_catalog& catalog) {
 		c.revanchism_applied = share;
 	}
 }
+// Corruption, monthly (the country update FUN_1402f36c0): + the yearly_corruption modifier (0xb1, FUN_1403ed730) / 12,
+// kept within 0 and 100 (FUN_1402c61b0). Sources of yearly_corruption besides ideas, reforms and the static modifiers
+// already applied (positive_stability, over_extension ...):
+//  - lagging technology (FUN_140937430): when the country's highest and lowest of its three technology levels differ by
+//    more than 2, (difference - 2) x LAGGINGTECH_CORRUPTION (0.1), at most LAGGINGTECH_CORRUPTION_MAX (0.5).
+// Its effect (FUN_140938b90, the country slot +0xa00) is the static modifier corruption x corruption / 100, applied here
+// as the change since last month. Not modelled: rooting out corruption (static root_out_corruption x the share of the
+// budget slider at +0xed4 that FUN_1403ed920 finds needed, which the player sets) and its cost.
+inline void preview_corruption_month(preview_catalog& catalog) {
+	for(auto& c : catalog.countries) {
+		if(!c.owned) continue;
+		const auto [low, high] = std::ranges::minmax(c.tech);
+		const double lag = high - low > 2 ? std::min(.5, double(high - low - 2) * .1) : 0.0;
+		c.start_modifiers["yearly_corruption"] += lag - c.tech_lag_corruption;
+		c.tech_lag_corruption = lag;
+		c.corruption = std::clamp(c.corruption + preview_country_modifier(c, "yearly_corruption") / 12.0, 0.0, 100.0);
+		const double share = c.corruption / 100.0, delta = share - c.corruption_applied;
+		if(delta == 0) continue;
+		for(auto const& [key, value] : catalog.corruption_modifiers) c.start_modifiers[key] += value * delta;
+		c.corruption_applied = share;
+	}
+}
 inline void preview_devastation_month(preview_catalog& catalog) {
 	const size_t provinces = std::min(catalog.owners.size(), catalog.province_profiles.size());
 	catalog.province_devastation.resize(provinces, 0.0);
