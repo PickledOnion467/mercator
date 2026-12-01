@@ -716,7 +716,7 @@ inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owne
 		if(profile.kind != preview_province_kind::land) continue;
 		if(only_area && profile.area != only_area) continue;
 		const double development = profile.development[0] + profile.development[1] + profile.development[2];
-		double factor = 1.0 + preview_start_modifier(country, "state_maintenance_modifier");
+		double factor = 1.0 + preview_start_modifier(country, "state_maintenance_modifier") + profile.local_state_maintenance; // + the province's local_state_maintenance_modifier (goods, buildings, modifiers)
 		if(profile.area && profile.area == home.area) factor -= .5;
 		if(profile.continent != home.continent) factor += .25;
 		// STATE_MAINTENANCE_CULTURE_FACTOR only when the culture is not accepted and is of another culture group than the

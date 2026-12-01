@@ -265,6 +265,9 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 			own.local_build_time = preview_province_local(rules, profile, "local_build_time");
 			own.local_development_cost_modifier = preview_province_local(rules, profile, "local_development_cost_modifier");
 			own.local_core_creation = preview_province_local(rules, profile, "local_core_creation");
+			own.local_state_maintenance = preview_province_local(rules, profile, "local_state_maintenance_modifier");
+			if(const auto goods = rules.goods_province.find(profile.goods_key); goods != rules.goods_province.end())
+				own.local_state_maintenance += goods->second.value("local_state_maintenance_modifier");
 		}
 		const unsigned holder = p < catalog.owners.size() ? catalog.owners[p] : 0u;
 		const bool capital = holder && holder < catalog.countries.size() && catalog.countries[holder].capital == p; // CAPITAL_MAX_AUTONOMY 0

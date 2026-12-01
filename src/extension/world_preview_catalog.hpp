@@ -468,6 +468,7 @@ struct preview_province_profile {
 	int building_slots = 0, next_slot_development = 0;
 	double goods_base_price = 0;
 	double goods_land_forcelimit = 0, goods_naval_forcelimit = 0; // the trade good's province block
+	double local_state_maintenance = 0; // local_state_maintenance_modifier from the good's province block, buildings and province modifiers
 	double local_development_cost = 0; // terrain + climate + buildings / province modifiers local_development_cost
 	// The province's own cost modifiers from its buildings and province modifiers (local_build_cost, local_build_time,
 	// local_development_cost_modifier, local_core_creation).
