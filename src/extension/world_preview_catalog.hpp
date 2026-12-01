@@ -723,6 +723,8 @@ struct preview_catalog {
 		double goal_badboy = 1, goal_peace_cost = 1, goal_prestige = 1;
 		std::vector<uint16_t> goal_provinces; };
 	std::vector<war> wars;
+	// Provinces ceded by event effects (cede_province), applied after the day's events (the window redraws the owners).
+	std::vector<std::pair<uint16_t, unsigned>> pending_cessions;
 	// Countries that have been in a war that ended (war exhaustion, not modelled, may have grown) and countries that took
 	// provinces in a peace (aggressive expansion, not modelled, may count against them).
 	std::unordered_set<unsigned> war_veterans, conquerors;

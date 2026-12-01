@@ -1300,6 +1300,11 @@ struct preview {
 					if(data.catalog.countries[id].owned) preview_fire_on_action(data.catalog, "on_startup", id, &event_dice);
 			}
 			preview_run_ai_events(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); // the AI's events that are due
+			if(!data.catalog.pending_cessions.empty()) {
+				for(auto const& [p, to] : data.catalog.pending_cessions) set_province_ownership(p, to, to);
+				data.catalog.pending_cessions.clear();
+				preview_aggregate_economy(data.catalog);
+			}
 			preview_ai_reforms(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); // the AI enacts reforms
 			preview_missionaries_day(data.catalog); // conversion progress
 			preview_life_and_death_day(data.catalog, event_dice); // rulers and heirs die, heirs are born
@@ -5233,6 +5238,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					roll_ms += double(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t1).count()) / 1000.0;
 					for(auto const& e : c.ai_events) ++fired[e.id];
 					preview_run_ai_events(c, year, dice);
+					for(auto const& [p, to] : c.pending_cessions) {
+						if(p >= c.owners.size()) continue;
+						if(const auto from = c.owners[p]; from && from < c.countries.size()) --c.countries[from].owned;
+						c.owners[p] = to; c.controllers[p] = to; ++c.countries[to].owned;
+					}
+					c.pending_cessions.clear();
 				}
 				std::vector<std::pair<unsigned, std::string>> top;
 				for(auto const& [id, n] : fired) top.emplace_back(n, id);

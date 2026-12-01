@@ -3345,6 +3345,14 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			}
 			return;
 		}
+		// cede_province = <country>: the province goes to that country (owner and controller) once the day's events ran.
+		if(key == "cede_province" && !node.block) {
+			preview_trigger_scope scope{&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from};
+			const auto who = preview_scope_country(scope, value);
+			if(!who) { ++ctx.unhandled; return; }
+			if(*who && *who < catalog.countries.size()) catalog.pending_cessions.emplace_back(ctx.province, *who);
+			return;
+		}
 		if(key == "add_core" || key == "remove_core" || key == "add_claim" || key == "remove_claim" || key == "add_permanent_claim") {
 			preview_trigger_scope scope{&catalog, ctx.country, ctx.year, ctx.province, ctx.root};
 			const auto who = preview_scope_country(scope, value);
@@ -3654,7 +3662,8 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		return;
 	}
 	if(key == "kill_ruler" && (value == "yes" || node.block)) { preview_kill_ruler(catalog, ctx.country, ctx.random); return; }
-	if(key == "kill_heir" && (value == "yes" || node.block)) { c.heir.clear(); c.heir_birth = INT_MIN; c.heir_claim = 0; c.heir_personalities.clear(); return; }
+	// remove_heir = {}: the heir is removed as kill_heir removes it (no death of a ruler-to-be is reported in the preview).
+	if((key == "kill_heir" || key == "remove_heir") && (value == "yes" || node.block)) { c.heir.clear(); c.heir_birth = INT_MIN; c.heir_claim = 0; c.heir_personalities.clear(); return; }
 	if(key == "add_heir_personality") { if(std::ranges::find(c.heir_personalities, value) == c.heir_personalities.end()) c.heir_personalities.push_back(value); return; }
 	if(key == "add_queen_personality" || key == "add_consort_personality") { if(std::ranges::find(c.consort_personalities, value) == c.consort_personalities.end()) c.consort_personalities.push_back(value); return; }
 	if((key == "remove_consort" || key == "kill_consort") && (value == "yes" || node.block)) { c.has_consort = false; return; }
