@@ -485,6 +485,9 @@ struct preview_catalog {
 	// Trading bonus holders per trade good (eu4_preview_trade.hpp preview_trading_bonus_month); unset until computed.
 	std::unordered_map<std::string, std::vector<unsigned>> trading_bonus;
 	bool trading_bonus_ready = false;
+	// The Curia's active cardinals: their provinces (eu4_preview_events.hpp preview_start_cardinals); placed at the start.
+	std::vector<uint16_t> cardinals;
+	bool cardinals_placed = false;
 	std::array<std::vector<preview_technology_level>, 3> technologies; // adm, dip, mil
 	std::unordered_map<std::string, double> country_base_values; // base_values static modifier and base defines
 	// common/event_modifiers and static_modifiers by name, for modifiers added during play (events, decisions).

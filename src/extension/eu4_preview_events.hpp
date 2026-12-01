@@ -801,6 +801,14 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		const bool deficit = !c.military.loans.empty() && income - interest - preview_land_upkeep(catalog, scope.country) - preview_naval_upkeep(catalog, scope.country) < 0;
 		return (deficit || loans > 60.0 * income) == yes;
 	}
+	// num_of_cardinals = N: the active cardinals in the country's provinces (preview_start_cardinals); undecided before
+	// they are placed.
+	if(node.key == "num_of_cardinals" && !node.block && !scope.province) {
+		if(!catalog.cardinals_placed) return std::nullopt;
+		size_t count = 0;
+		for(const auto p : catalog.cardinals) if(p < catalog.owners.size() && catalog.owners[p] == scope.country) ++count;
+		return double(count) >= number();
+	}
 	// trade_income_percentage = F: trade income's share of the monthly income (taxation, production and trade), as a
 	// fraction.
 	if(node.key == "trade_income_percentage" && !node.block && !scope.province) {
@@ -3691,6 +3699,48 @@ inline void preview_rank_great_powers(preview_catalog& catalog) {
 	std::ranges::sort(ranked, std::greater<>{});
 	catalog.great_powers.clear();
 	for(size_t k = 0; k < ranked.size() && k < 8; ++k) catalog.great_powers.push_back(ranked[k].second);
+}
+// The start's cardinals (FUN_140db6c40): MIN_CARDINALS (7) + the years since the scenario start (at most MAX_CARDINALS
+// 49), chosen by FUN_140a47e10 among the provinces of the Papacy's religion (catholic) whose owner shares it and that
+// have no cardinal. A province's weight (FUN_140dbc840), when its development is at least MINIMUM_DEVELOPMENT_ALLOWED
+// (10):
+//   unity x (1 + owner development / COUNTRY_DEVELOPMENT_DIVIDER 200) x development / (1 + 0.5 x (the owner's
+//   cardinals so far)),
+// unity being the owner's religious unity (+0xee0 + the religious_unity modifier, within 0 and 1; 1 with
+// no_religion_penalty). Approximations: religious unity is not computed by Mercator and is taken as the share of the
+// owner's development in its state religion; eu4.exe keeps a running top list over provinces in order, Mercator picks
+// the best weight one at a time. Cardinals added later (FUN_140db6a70, a random pick among the NUMBER_OF_POSSIBLE_CARDINALS
+// 10 best) and cardinals' deaths are not modelled.
+inline void preview_start_cardinals(preview_catalog& catalog) {
+	catalog.cardinals.clear();
+	catalog.cardinals_placed = true;
+	const size_t provinces = std::min(catalog.owners.size(), catalog.province_profiles.size());
+	std::vector<double> development(catalog.countries.size(), 0.0), faithful(catalog.countries.size(), 0.0);
+	for(size_t p = 1; p < provinces; ++p) {
+		const auto o = catalog.owners[p];
+		if(!o || o >= catalog.countries.size()) continue;
+		auto const& d = catalog.province_profiles[p].development;
+		development[o] += d[0] + d[1] + d[2];
+		if(catalog.province_profiles[p].religion_key == catalog.countries[o].religion_key) faithful[o] += d[0] + d[1] + d[2];
+	}
+	std::vector<int> held(catalog.countries.size(), 0);
+	for(int k = 0; k < 7; ++k) {
+		double best = 0; uint16_t pick = 0;
+		for(size_t p = 1; p < provinces; ++p) {
+			auto const& pr = catalog.province_profiles[p];
+			const auto o = catalog.owners[p];
+			if(!o || o >= catalog.countries.size() || pr.religion_key != "catholic" || catalog.countries[o].religion_key != "catholic") continue;
+			if(std::ranges::find(catalog.cardinals, uint16_t(p)) != catalog.cardinals.end()) continue;
+			const double dev = pr.development[0] + pr.development[1] + pr.development[2];
+			if(dev < 10.0) continue;
+			const double unity = development[o] > 0 ? std::clamp(faithful[o] / development[o] + preview_country_modifier(catalog.countries[o], "religious_unity"), 0.0, 1.0) : 0.0;
+			const double weight = unity * (1.0 + development[o] / 200.0) * dev / (1.0 + .5 * held[o]);
+			if(weight > best) { best = weight; pick = uint16_t(p); }
+		}
+		if(!pick) break;
+		catalog.cardinals.push_back(pick);
+		++held[catalog.owners[pick]];
+	}
 }
 inline void preview_corruption_month(preview_catalog& catalog) {
 	for(auto& c : catalog.countries) {

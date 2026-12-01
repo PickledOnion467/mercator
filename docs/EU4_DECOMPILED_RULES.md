@@ -1610,3 +1610,17 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   - Bankruptcy is not modelled.
   - The income terms are taxation, production and trade.
   - The balance is that income less land and naval upkeep and interest.
+
+## The Curia's cardinals
+
+- **Start** (`FUN_140db6c40`): `MIN_CARDINALS` (7) + the years since the scenario start, at most `MAX_CARDINALS` (49). They are chosen by `FUN_140a47e10` among the provinces of the Papacy's religion whose owner shares it and that have no cardinal.
+- **Weight** (`FUN_140dbc840`), for a province of development at least `MINIMUM_DEVELOPMENT_ALLOWED` (10):
+  - unity × (1 + owner development / `COUNTRY_DEVELOPMENT_DIVIDER` 200) × development / (1 + 0.5 × the owner's cardinals);
+  - the 0.5 is a float at 0x141d99d94, and the owner's cardinals are counted by `FUN_140db8030`;
+  - unity is the owner's religious unity (+0xee0 + the `religious_unity` modifier, between 0 and 1), or 1 with `no_religion_penalty`.
+- **Later** (`FUN_140db6a70`): a cardinal is added by a random pick among the `NUMBER_OF_POSSIBLE_CARDINALS` (10) best, weighted by score. This is not ported.
+- **Approximations in Mercator** (`preview_start_cardinals`):
+  - religious unity is the share of the owner's development in its state religion;
+  - eu4.exe keeps a running top list over provinces in order, while Mercator takes the best weight one at a time.
+- **`num_of_cardinals`** counts the cardinals in the country's provinces.
+- **Declare study:** France 183, England 174 and 236, Venice 112, LAN 116, Aragon 124, Burgundy 192.

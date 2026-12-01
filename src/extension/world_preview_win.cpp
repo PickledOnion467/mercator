@@ -1291,6 +1291,7 @@ struct preview {
 				preview_start_institutions(data.catalog); // also registers the start's states (catalog.states)
 				preview_rank_great_powers(data.catalog);
 				preview_trading_bonus_month(data.catalog);
+				preview_start_cardinals(data.catalog); // FUN_140db6c40
 				preview_start_deities(data.catalog, preview_calendar_year(data.catalog), event_dice);
 				preview_fill_advisor_pools(data.catalog, int(data.catalog.today), event_dice); // the start's pools
 				preview_start_reform_progress(data.catalog);
@@ -5162,6 +5163,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				// As the game's start and monthly updates do: the great powers and trading bonuses.
 				preview_rank_great_powers(c);
 				preview_trading_bonus_month(c);
+				if(!c.cardinals_placed) preview_start_cardinals(c);
+				study_report << "cardinals";
+				for(const auto p : c.cardinals) study_report << " " << c.countries[c.owners[p]].tag << ":" << c.province_profiles[p].original_id;
+				study_report << "\n";
 				const uint16_t start_day = c.today;
 				std::unordered_map<std::string, unsigned> fired;
 				std::unordered_map<std::string, size_t> undecided;
