@@ -1287,6 +1287,37 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling)
 				if(document.nodes[top].block) catalog.event_texts.try_emplace(document.nodes[top].key);
 		}
+		// War goal types (common/wargoal_types): the attacker's factors, allowed_provinces and whether it may demand
+		// provinces.
+		for(auto const& entry : files.list("common/wargoal_types", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& document = *shared;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				preview_catalog::wargoal_type goal;
+				goal.document = document_index;
+				for(auto side = document.nodes[top].first_child; side; side = document.nodes[side].next_sibling) {
+					if(!document.nodes[side].block && document.nodes[side].key == "type") goal.type = document.nodes[side].value;
+					if(!document.nodes[side].block || document.nodes[side].key != "attacker") continue;
+					for(auto f = document.nodes[side].first_child; f; f = document.nodes[f].next_sibling) {
+						auto const& n = document.nodes[f];
+						if(!n.block && n.key == "badboy_factor") goal.badboy_factor = std::atof(n.value.c_str());
+						else if(!n.block && n.key == "prestige_factor") goal.prestige_factor = std::atof(n.value.c_str());
+						else if(!n.block && n.key == "peace_cost_factor") goal.peace_cost_factor = std::atof(n.value.c_str());
+						else if(n.block && n.key == "allowed_provinces") goal.allowed_provinces = f;
+						else if(n.block && n.key == "peace_options")
+							for(auto o = n.first_child; o; o = document.nodes[o].next_sibling) {
+								auto const& opt = document.nodes[o].key.empty() ? document.nodes[o].value : document.nodes[o].key;
+								if(opt == "po_demand_provinces") goal.demand_provinces = true;
+							}
+					}
+				}
+				catalog.wargoal_types.insert_or_assign(document.nodes[top].key, goal);
+			}
+		}
 		// Casus belli types (common/cb_types).
 		for(auto const& entry : files.list("common/cb_types", ".txt")) {
 			const auto path = files.resolve(entry);
@@ -1308,7 +1339,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(f.key == "months") type.months = std::atoi(f.value.c_str());
 					else if(f.key == "is_triggered_only") type.triggered_only = f.value == "yes";
 					else if(f.key == "valid_for_subject") type.valid_for_subject = f.value != "no";
+					else if(f.key == "war_goal") type.war_goal = f.value;
 				}
+				if(!catalog.cb_types.contains(document.nodes[top].key)) catalog.cb_order.push_back(document.nodes[top].key);
 				catalog.cb_types.insert_or_assign(document.nodes[top].key, type);
 			}
 		}

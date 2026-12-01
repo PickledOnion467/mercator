@@ -289,12 +289,18 @@ Every province of one owner is then scaled by the same factor: 0.1, or (4 − 3 
   - the province-count version (`FUN_140da15d0`).
 - **Province goals (`FUN_140d9b8e0`):** the side whose members control the war goal province ticks. Until the attacker takes it, that is the defender. Nobody ticks when a third country holds it.
 - **Superiority goals (`FUN_140da09d0`):** the attacker ticks while the war's battle score (`FUN_140d91550`: the sum of the battles' `FUN_1401dd600` values, positive when the attacker won, truncated to whole points) is above `SUPERIORITY_WARGOAL_WARSCORE_THRESHOLD` (10). The defender ticks while it is below −10. So the flag at offset 0x108 of a battle record means "the attacker won".
-- **Wars without a casus belli:** `common/wargoal_types` has `fallback_wargoal` (type `superiority`). Mercator gives it to wars declared in play, which have no casus belli yet. EU4's choice of war goal for such wars is not traced.
+- **Wars without a casus belli:** `common/wargoal_types` has `fallback_wargoal` (type `superiority`). Mercator gives it to wars declared without a casus belli. The attacker also loses `STABHIT_FROM_NO_CB` (2) stability (`FUN_140507200`; 1 under a condition not identified, which is not modelled).
+- **War goals from a casus belli** (`preview_declare_war`, `eu4_preview_events.hpp`):
+  - The casus belli is the one `declare_war_with_cb` names. Otherwise it is the first type in `common/cb_types` order that the attacker holds against the defender (`preview_has_casus_belli`) and whose `war_goal` is in `common/wargoal_types`.
+  - EU4's player picks the casus belli in the declare war view and the AI picks its best; the file order stands in for both. This is an approximation.
+  - The war goal's attacker side gives its `badboy_factor` and `peace_cost_factor`. They apply to the defender's provinces that its `allowed_provinces` holds, evaluated at the declaration in the province's scope with ROOT the attacker and FROM the defender. All of the defender's provinces count when there is no block.
+  - A `superiority` goal ticks from the battle score. `take_capital` targets the defender's capital.
+  - The other province goals target the allowed province with the most development. EU4's player chooses it, so this is an approximation.
+  - Declare study: France against England gets `cb_core`/`take_core` with 7 allowed provinces. Their AE is 13.3 instead of 53.2 (× 0.25). France against Castile has no casus belli: fallback_wargoal and −2 stability.
 - **The factor:** the common factor function is `mov dword [rdx], 1000`, which is 1.0. Only one class has its own factor function, which is not read yet.
 - **Mercator:** `preview_tick_war_goals` (`eu4_preview_war.hpp`) runs this monthly for wars with a goal province, read from `history/wars` `war_goal = { province }`.
   - No war in `history/wars` is active at 1444.11.11.
-  - Mercator's declared wars have no casus belli yet, and EU4 builds the no-casus-belli war goal internally (none is listed in `common/cb_types`).
-  - Declared wars tick through their superiority goal. The diplomacy page's war score includes ticking.
+  - Declared wars tick through their war goal's province or, for superiority goals, through the battle score. The diplomacy page's war score includes ticking.
 
 ## Peace (first step)
 
@@ -371,7 +377,7 @@ Opening it closes the management view and the army selection, as EU4's peace vie
   - per province: m × min(development, `AE_PROVINCE_CAP` 30) × `PO_DEMAND_PROVINCES_AE` 0.6, capped at `MAX_PEACE_TREATY_AE` 50;
   - `PO_RETURN_CORES_AE` 0.4 replaces 0.6 when a subject of the demander has a core on the province;
   - × `ALLY_AE_MULT` 1.5 for allies not fully called in (does not arise in Mercator's two-country wars);
-  - m (`FUN_14099b7b0`) is the war goal's `badboy_factor` when its peace options cover the demand, `DEFENDER_AE_MULT` 0.75 for a defender when they do not, else 1. `fallback_wargoal` lets only its defender demand provinces, with badboy_factor 1, so m = 1 in Mercator's wars.
+  - m (`FUN_14099b7b0`) is the war goal's `badboy_factor` when its peace options cover the demand, `DEFENDER_AE_MULT` 0.75 for a defender when they do not, else 1. Mercator uses the attacker's war goal `badboy_factor` for its allowed provinces and 1 otherwise; `fallback_wargoal` lets only its defender demand provinces, with badboy_factor 1. The goal's `peace_cost_factor` scales the war score cost of the same provinces.
   - The peace window's summary shows the total. Declare study: 6 Castilian provinces, AE 43.8.
   - Each observer's share is now ported (`FUN_140385d40`, see "Aggressive expansion as observers take it" below).
 - **Overextension of a demand** (`FUN_1409a76d0`, the province list's column): for a province the demander has no core on, min(development, 30) × `OVEREXTENSION_FACTOR` 0.8 %, × (1 − X).
@@ -1262,8 +1268,8 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   - Spending splendor on age abilities is the player's or the AI's choice and is not ported.
 - **`declare_war_with_cb = { who }`** declares war when the player is one side (`preview_declare_war`, which the
   declare-war button now uses too).
-  - It is one attacker against one defender, with a superiority goal; casus belli war goals and allies joining are not
-    modelled.
+  - It is one attacker against one defender, with the named casus belli's war goal (see "War goals from a casus belli");
+    allies joining is not modelled.
   - Between two AI countries it is left undone: peace between AI countries belongs to the military AI, which is
     deferred, so such a war could never end.
 - **Study now:** 92 AI events a year, with 17 effects unhandled. The most common are units in provinces (infantry,

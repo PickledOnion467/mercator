@@ -105,8 +105,9 @@ inline int preview_truce_months(double score_taken) {
 //  - less WARSCORE_COST_ENEMY_SIZE: the owner's total development (its overlord's for a subject) / 1500, at most 33%;
 //  - x (1 + the WARSCORE_COST_MODIFIER and WARSCORE_COST_ADM_EFF terms; not modelled, 0 at the start);
 //  - clamped to 1-100;
-//  - x PEACE_COST_DEMAND_PROVINCE (0.8) x the war goal's peace_cost_factor (1.0 for Mercator's goals' province
-//    demands) x WARGOAL_PEACE_FRACTION (0.66) for the war goal province itself (FUN_14099d210).
+//  - x PEACE_COST_DEMAND_PROVINCE (0.8) x the war goal's peace_cost_factor for the provinces its allowed_provinces
+//    holds (preview_declare_war; 1 otherwise) x WARGOAL_PEACE_FRACTION (0.66) for the war goal province itself
+//    (FUN_14099d210).
 // Not modelled: ALLY_PEACE_COST_MULT (a condition not identified), coalition size, and a second x0.8 that
 // FUN_14040d2b0 gates on DLCs and a country condition not identified.
 inline double preview_peace_province_cost(preview_catalog const& catalog, uint16_t p, preview_catalog::war const& war) {
@@ -122,6 +123,9 @@ inline double preview_peace_province_cost(preview_catalog const& catalog, uint16
 		}
 	double cost = preview_province_war_cost(catalog, p) * (1.0 - std::min(.33, development / 1500.0));
 	cost = std::clamp(cost, 1.0, 100.0) * .8;
+	// The attacker's demand of a province its war goal allows (the defender's: fallback / the defender side, factor 1).
+	if(std::ranges::find(war.defenders, catalog.owners[p]) != war.defenders.end() && std::ranges::binary_search(war.goal_provinces, p))
+		cost *= war.goal_peace_cost;
 	if(war.goal_province && p < catalog.province_profiles.size() && catalog.province_profiles[p].original_id == war.goal_province) cost *= .66;
 	return cost;
 }
@@ -129,18 +133,22 @@ inline double preview_peace_province_cost(preview_catalog const& catalog, uint16
 // m x min(development, AE_PROVINCE_CAP 30) x PO_DEMAND_PROVINCES_AE (0.6), or PO_RETURN_CORES_AE (0.4) when a subject of
 // the demanding country has a core there, capped at MAX_PEACE_TREATY_AE (50). m (FUN_14099b7b0) is the war goal's
 // badboy_factor when the war goal's peace options cover the demand, DEFENDER_AE_MULT (0.75) for a defender when they do
-// not, else 1. Mercator's wars use fallback_wargoal: its defender may demand provinces (badboy_factor 1), its attacker
-// may not (m = 1). ALLY_AE_MULT (x1.5, allies not fully called in) does not arise in Mercator's two-country wars.
+// not, else 1. With `war`, the attacker's goal provinces take its badboy_factor (preview_declare_war); fallback_wargoal's
+// defender may demand provinces (badboy_factor 1). ALLY_AE_MULT (x1.5, allies not fully called in) does not arise in Mercator's two-country wars.
 // Observers' AE: preview_observer_ae below.
-inline double preview_peace_province_ae(preview_catalog const& catalog, uint16_t p, unsigned demander) {
+inline double preview_peace_province_ae(preview_catalog const& catalog, uint16_t p, unsigned demander,
+	preview_catalog::war const* war = nullptr) {
 	if(p >= catalog.province_profiles.size()) return 0.0;
+	// m: the attacker's war goal's badboy_factor for a province its allowed_provinces holds.
+	const double m = war && std::ranges::find(war->attackers, demander) != war->attackers.end() &&
+		std::ranges::binary_search(war->goal_provinces, p) ? war->goal_badboy : 1.0;
 	auto const& profile = catalog.province_profiles[p];
 	const double development = std::min(30.0, double(profile.development[0] + profile.development[1] + profile.development[2]));
 	bool subject_core = false;
 	if(demander < catalog.countries.size())
 		for(auto const& [subject, type] : catalog.countries[demander].subjects)
 			if(std::ranges::find(profile.core_countries, subject) != profile.core_countries.end()) subject_core = true;
-	return std::min(50.0, development * (subject_core ? 0.4 : 0.6));
+	return std::min(50.0, m * development * (subject_core ? 0.4 : 0.6));
 }
 // Overextension a demanded province adds, in percent (FUN_1409a76d0, the peace view's column): for a province the
 // demander has no core on, min(development, AE_PROVINCE_CAP 30) x OVEREXTENSION_FACTOR (0.8) x (1 - X), where X is a
@@ -330,11 +338,11 @@ inline double preview_observer_ae(preview_catalog const& catalog, unsigned actor
 }
 // Adds `amount` points of aggressive expansion to every other country's opinion of the conqueror (opinion -1 a point,
 // min -1000, yearly_decay 2: common/opinion_modifiers aggressive_expansion).
-inline void preview_spread_ae(preview_catalog& catalog, unsigned actor, uint16_t p) {
+inline void preview_spread_ae(preview_catalog& catalog, unsigned actor, uint16_t p, preview_catalog::war const* war = nullptr) {
 	const auto found = catalog.opinion_modifiers.find("aggressive_expansion");
 	if(found == catalog.opinion_modifiers.end()) return;
 	auto const& d = found->second;
-	const double base = preview_peace_province_ae(catalog, p, actor);
+	const double base = preview_peace_province_ae(catalog, p, actor, war);
 	for(unsigned observer = 1; observer < catalog.countries.size(); ++observer) {
 		if(observer == actor || !catalog.countries[observer].owned) continue;
 		const double amount = preview_observer_ae(catalog, actor, observer, p, base);
@@ -367,7 +375,7 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 		catalog.countries[winner].prestige = std::clamp(catalog.countries[winner].prestige + prestige, -100.0, 100.0);
 		catalog.countries[loser].prestige = std::clamp(catalog.countries[loser].prestige - prestige, -100.0, 100.0);
 	}
-	for(const auto p : taken) preview_spread_ae(catalog, winner, p); // before the owner changes (FUN_140385d40 reads it)
+	for(const auto p : taken) preview_spread_ae(catalog, winner, p, &war); // before the owner changes (FUN_140385d40 reads it)
 	// Revanchism (CPeaceOffer::Execute_UpdateWarScoreImpact FUN_140990770): the loser gains the war score cost of the
 	// ceded provinces that were its cores, at most 100 (a factor from FUN_140d959b0 is taken as 1).
 	{

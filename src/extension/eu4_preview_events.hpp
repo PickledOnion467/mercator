@@ -284,6 +284,28 @@ inline std::optional<std::pair<double, double>> preview_opinion_range(preview_ca
 	return std::pair{lo, hi};
 }
 inline std::optional<bool> preview_eval_trigger(mercator::eu4::script::Document const& doc, uint32_t block, preview_trigger_scope const& scope, bool any = false);
+// Whether `holder` has a casus belli of `type` against `target`: one a script granted, or for a type the game grants
+// itself (not is_triggered_only), its prerequisites_self (the holder) and prerequisites (the holder, FROM the target);
+// valid_for_subject = no rules out a subject (inferred from common/cb_types). Undecided conditions: nullopt.
+inline std::optional<bool> preview_has_casus_belli(preview_catalog const& catalog, unsigned holder, unsigned target, std::string const& type, int year) {
+	const auto def = catalog.cb_types.find(type);
+	if(def == catalog.cb_types.end() || holder >= catalog.countries.size()) return std::nullopt;
+	auto const& c = catalog.countries[holder];
+	if(std::ranges::any_of(c.casus_belli, [&](auto const& cb) { return cb.target == target && cb.type == type && cb.until > int(catalog.today); })) return true;
+	if(def->second.triggered_only) return false;
+	if(!def->second.valid_for_subject && c.overlord) return false;
+	if(def->second.document >= catalog.event_documents.size()) return std::nullopt;
+	auto const& cb_doc = *catalog.event_documents[def->second.document];
+	const preview_trigger_scope cb_scope{&catalog, holder, year, 0, holder, target};
+	std::optional<bool> result = true;
+	for(const auto block : {def->second.prerequisites_self, def->second.prerequisites}) {
+		if(!block) continue;
+		const auto held = preview_eval_trigger(cb_doc, block, cb_scope);
+		if(held == false) return false;
+		if(!held) result = std::nullopt;
+	}
+	return result;
+}
 // An event fires for a country: the player's goes to the event window's queue; any other country's to ai_events, where
 // the AI chooses its option when it is due (preview_run_ai_events).
 inline void preview_queue_event(preview_catalog& catalog, unsigned country, std::string const& id, unsigned from, uint16_t province, uint16_t day) {
@@ -679,25 +701,9 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 				if(doc.nodes[part].key == "target") { target = doc.nodes[part].value; std::erase(target, '"'); }
 				else if(doc.nodes[part].key == "type") { type = doc.nodes[part].value; std::erase(type, '"'); }
 			}
-			const auto def = catalog.cb_types.find(type);
 			const auto other = preview_scope_country(scope, target);
-			if(def == catalog.cb_types.end() || !other) return std::nullopt;
-			if(std::ranges::any_of(c.casus_belli, [&](auto const& cb) { return cb.target == *other && cb.type == type && cb.until > int(catalog.today); })) return true;
-			if(def->second.triggered_only) return false;
-			// A type the game grants itself: its prerequisites_self (the holder) and prerequisites (the holder, FROM the
-			// target) hold, and valid_for_subject = no rules out a subject (inferred from common/cb_types).
-			if(!def->second.valid_for_subject && c.overlord) return false;
-			if(def->second.document >= catalog.event_documents.size()) return std::nullopt;
-			auto const& cb_doc = *catalog.event_documents[def->second.document];
-			preview_trigger_scope cb_scope{&catalog, scope.country, scope.year, 0, scope.country, *other};
-			std::optional<bool> result = true;
-			for(const auto block : {def->second.prerequisites_self, def->second.prerequisites}) {
-				if(!block) continue;
-				const auto held = preview_eval_trigger(cb_doc, block, cb_scope);
-				if(held == false) return false;
-				if(!held) result = std::nullopt;
-			}
-			return result;
+			if(!other) return std::nullopt;
+			return preview_has_casus_belli(catalog, scope.country, *other, type, scope.year);
 		}
 		// is_or_was_tag = { tag = X ... }: any of the tags (tag changes are not simulated, so the current tag).
 		if(node.key == "is_or_was_tag") {
@@ -1978,11 +1984,66 @@ inline void preview_ai_reforms(preview_catalog& catalog, int year, std::mt19937&
 	}
 }
 // A war begins between two countries (the declare-war button, declare_war_with_cb): one attacker and one defender, with
-// EU4's fallback_wargoal, a superiority goal (casus belli war goals are not modelled). Allies are not called in.
-inline void preview_declare_war(preview_catalog& catalog, unsigned attacker, unsigned defender) {
+// Allies are not called in.
+//
+// The casus belli: `cb` when given (declare_war_with_cb), else the first type in common/cb_types order that the attacker
+// holds against the defender (preview_has_casus_belli) and whose war_goal is known. EU4's player picks one in the
+// declare war view and the AI its best; the file order stands in for both (an approximation). The war goal
+// (common/wargoal_types, attacker side):
+//  - its badboy_factor and peace_cost_factor, for the defender's provinces its allowed_provinces holds (evaluated at the
+//    declaration in the province's scope, ROOT the attacker and FROM the defender; all of them without the block);
+//  - a superiority goal ticks from the battle score; take_capital targets the defender's capital; the other province
+//    goals the allowed province of most development (EU4's player chooses it; an approximation).
+// Without a casus belli: fallback_wargoal (superiority) and the attacker loses STABHIT_FROM_NO_CB (2) stability
+// (FUN_140507200; 1 under a condition not identified, not modelled).
+inline void preview_declare_war(preview_catalog& catalog, unsigned attacker, unsigned defender, std::string cb = {}) {
 	if(!attacker || !defender || attacker == defender || attacker >= catalog.countries.size() || defender >= catalog.countries.size()) return;
+	const int year = int((catalog.start_days + catalog.today) / 365);
+	if(cb.empty())
+		for(auto const& key : catalog.cb_order) {
+			auto const& def = catalog.cb_types.at(key);
+			if(def.war_goal.empty() || !catalog.wargoal_types.contains(def.war_goal)) continue;
+			if(preview_has_casus_belli(catalog, attacker, defender, key, year) == true) { cb = key; break; }
+		}
 	catalog.wars.push_back({{attacker}, {defender}, catalog.countries[attacker].name + L" against " + catalog.countries[defender].name});
-	catalog.wars.back().superiority = true;
+	auto& war = catalog.wars.back();
+	const auto def = catalog.cb_types.find(cb);
+	const auto goal = def == catalog.cb_types.end() ? catalog.wargoal_types.end() : catalog.wargoal_types.find(def->second.war_goal);
+	if(goal == catalog.wargoal_types.end()) {
+		war.superiority = true;
+		war.war_goal = "fallback_wargoal";
+		if(cb.empty()) preview_set_stability(catalog, attacker, std::clamp(catalog.countries[attacker].stability - 2.0, -3.0, 3.0));
+		const auto fallback = catalog.wargoal_types.find("fallback_wargoal");
+		if(fallback != catalog.wargoal_types.end()) war.goal_peace_cost = fallback->second.peace_cost_factor;
+		return;
+	}
+	auto const& g = goal->second;
+	war.casus_belli = cb;
+	war.war_goal = def->second.war_goal;
+	war.goal_badboy = g.badboy_factor;
+	war.goal_peace_cost = g.peace_cost_factor;
+	war.superiority = g.type == "superiority";
+	if(g.demand_provinces)
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+			if(catalog.owners[p] != defender) continue;
+			bool allowed = true;
+			if(g.allowed_provinces && g.document < catalog.event_documents.size())
+				allowed = preview_eval_trigger(*catalog.event_documents[g.document], g.allowed_provinces,
+					{&catalog, defender, year, uint16_t(p), attacker, defender}) == true;
+			if(allowed) war.goal_provinces.push_back(uint16_t(p));
+		}
+	if(war.superiority) return;
+	uint16_t target = 0;
+	if(g.type == "take_capital") target = catalog.countries[defender].capital;
+	else {
+		double best = -1;
+		for(const auto p : war.goal_provinces) {
+			auto const& d = catalog.province_profiles[p].development;
+			if(d[0] + d[1] + d[2] > best) { best = d[0] + d[1] + d[2]; target = p; }
+		}
+	}
+	if(target && target < catalog.province_profiles.size()) war.goal_province = catalog.province_profiles[target].original_id;
+	else war.superiority = true; // no province to target: ticks like a superiority goal
 }
 // A country becomes `overlord`'s subject of `type` during play: the overlord's subject list (with the type's title and
 // sprite, as the import fills them) and the type's static modifiers on the subject.
@@ -2915,8 +2976,8 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	}
 	// country_event / province_event = { id days }: queued for the scope's country (only the player's events are run;
 	// other countries' are chosen by the AI, not simulated). FROM in the new event is this event's country.
-	// declare_war_with_cb = { who casus_belli }: the scope declares war on `who` (preview_declare_war; the casus belli's war
-	// goal is not modelled), when the player is one side. Nothing happens when they are already at war.
+	// declare_war_with_cb = { who casus_belli }: the scope declares war on `who` with that casus belli
+	// (preview_declare_war), when the player is one side. Nothing happens when they are already at war.
 	if(key == "declare_war_with_cb" && node.block) {
 		std::string who;
 		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
@@ -2927,7 +2988,10 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		// Between two AI countries the war could never end: making peace is the military AI's, which is deferred. Such a
 		// declaration is left undone (counted as unhandled) until it is.
 		if(!catalog.player || (ctx.country != catalog.player && *target != catalog.player)) { ++ctx.unhandled; return; }
-		preview_declare_war(catalog, ctx.country, *target);
+		std::string cb;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+			if(doc.nodes[part].key == "casus_belli") cb = doc.nodes[part].value;
+		preview_declare_war(catalog, ctx.country, *target, cb);
 		return;
 	}
 	// set_estate_privilege / remove_estate_privilege = <privilege>: the privilege list (has_estate_privilege,

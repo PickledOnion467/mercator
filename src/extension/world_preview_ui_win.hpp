@@ -2598,7 +2598,7 @@ class preview_world_interface {
 				{
 					// Aggressive expansion of the demanded provinces (preview_peace_province_ae), one decimal as EU4 shows it.
 					double ae = 0;
-					for(const auto p : terms.provinces) ae += preview_peace_province_ae(catalog, p, campaign_country);
+					for(const auto p : terms.provinces) ae += preview_peace_province_ae(catalog, p, campaign_country, &war);
 					std::wostringstream o;
 					o.imbue(std::locale::classic());
 					o << std::fixed << std::setprecision(1) << ae;

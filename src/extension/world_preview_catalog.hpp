@@ -567,7 +567,13 @@ struct preview_catalog {
 	std::unordered_map<std::string, opinion_modifier> opinion_modifiers;
 	std::unordered_map<std::string, bool> personal_union_groups;
 	// common/cb_types: each type's default months (0: none) and whether only scripts grant it (is_triggered_only).
-	struct cb_type { int months = 0; bool triggered_only = false, valid_for_subject = true; uint32_t document = 0, prerequisites_self = 0, prerequisites = 0; };
+	struct cb_type { int months = 0; bool triggered_only = false, valid_for_subject = true; uint32_t document = 0, prerequisites_self = 0, prerequisites = 0;
+		std::string war_goal; };
+	std::vector<std::string> cb_order; // cb_types keys in file order
+	// common/wargoal_types: the attacker's factors and allowed_provinces (event_documents index and node; 0: any).
+	struct wargoal_type { double badboy_factor = 1, prestige_factor = 1, peace_cost_factor = 1; uint32_t document = 0, allowed_provinces = 0;
+		bool demand_provinces = false; std::string type; };
+	std::unordered_map<std::string, wargoal_type> wargoal_types;
 	std::unordered_map<std::string, cb_type> cb_types;
 	// common/powerprojection: power, min, max and yearly_decay of each type (no min/max: unbounded; decay = no: 0).
 	struct power_projection_def { double power = 0, min = -1e9, max = 1e9, decay = 0; };
@@ -657,7 +663,12 @@ struct preview_catalog {
 	// each side's ticking war score (0-25, eu4_preview_war.hpp).
 	struct war { std::vector<unsigned> attackers, defenders; std::wstring name; double battle_score = 0;
 		uint16_t goal_province = 0; double attacker_ticking = 0, defender_ticking = 0;
-		bool superiority = false; }; // a superiority war goal (fallback_wargoal: wars declared without a casus belli)
+		bool superiority = false; // a superiority war goal (fallback_wargoal: wars declared without a casus belli)
+		// The attacker's casus belli and its war goal (eu4_preview_events.hpp preview_declare_war): the goal's factors
+		// for the provinces its allowed_provinces names (sorted; computed at the declaration).
+		std::string casus_belli, war_goal;
+		double goal_badboy = 1, goal_peace_cost = 1;
+		std::vector<uint16_t> goal_provinces; };
 	std::vector<war> wars;
 	// Countries that have been in a war that ended (war exhaustion, not modelled, may have grown) and countries that took
 	// provinces in a peace (aggressive expansion, not modelled, may count against them).

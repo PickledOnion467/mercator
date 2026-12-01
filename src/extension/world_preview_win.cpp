@@ -1182,9 +1182,11 @@ struct preview {
 					frontend.recruit_message = L"There is a truce with " + c.countries[target_country].name + L".";
 				else if(preview_allied(c, player, target_country) || subject) frontend.recruit_message = L"You cannot declare war on an ally or a subject.";
 				else {
-					// No casus belli yet: EU4's fallback_wargoal (common/wargoal_types), a superiority goal.
+					// The first casus belli the player holds (preview_declare_war), else fallback_wargoal and -2 stability.
 					preview_declare_war(c, unsigned(player), unsigned(target_country));
-					frontend.recruit_message = L"War declared on " + c.countries[target_country].name + L".";
+					auto const& cb = c.wars.back().casus_belli;
+					frontend.recruit_message = L"War declared on " + c.countries[target_country].name +
+						(cb.empty() ? std::wstring(L" without a casus belli (-2 stability).") : L" (" + simple_fs::utf8_to_native(cb) + L").");
 				}
 				frontend.invalidate();
 			}
@@ -4892,6 +4894,24 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									for(auto cb_top = cb_doc->nodes[0].first_child; cb_top; cb_top = cb_doc->nodes[cb_top].next_sibling)
 										study_report << " " << cb_doc->nodes[cb_top].key << "=" << show(preview_eval_trigger(*cb_doc, cb_top, {&c, fra, 1445}));
 									study_report << "\n";
+								}
+								{ // War declarations with a casus belli: France on England and on Castile (restored).
+									const auto eng = unsigned(std::ranges::find(c.countries, std::string("ENG"), &preview_country::tag) - c.countries.begin());
+									const auto cas = unsigned(std::ranges::find(c.countries, std::string("CAS"), &preview_country::tag) - c.countries.begin());
+									for(const auto target : {eng, cas}) {
+										const auto saved_wars = c.wars; const double stab = c.countries[fra].stability;
+										preview_declare_war(c, fra, target);
+										auto const& w = c.wars.back();
+										double cost = 0, ae = 0, plain = 0;
+										for(const auto p : w.goal_provinces) {
+											cost += preview_peace_province_cost(c, p, w); ae += preview_peace_province_ae(c, p, fra, &w);
+											plain += preview_peace_province_ae(c, p, fra);
+										}
+										study_report << "declare_cb " << c.countries[target].tag << " cb=" << (w.casus_belli.empty() ? "none" : w.casus_belli)
+											<< " goal=" << w.war_goal << " goal_province=" << w.goal_province << " allowed=" << w.goal_provinces.size()
+											<< " cost=" << cost << " ae=" << ae << " ae_without_goal=" << plain << " stability=" << stab << "->" << c.countries[fra].stability << "\n";
+										c.wars = saved_wars; preview_set_stability(c, fra, stab);
+									}
 								}
 								{ // Revanchism: France at 50 for a month (recovery_motivation x share); restored.
 									const auto saved_nations = c.countries;
