@@ -384,7 +384,10 @@ inline void read_preview_government_reforms(mercator::eu4::script::Document cons
 				reform.flags.emplace_back(field.key, field.value == "yes");
 			else if(!field.block && field.key == "duration") reform.duration = std::atoi(field.value.c_str());
 			else if(field.block && field.key == "modifiers") reform.modifiers = preview_modifiers_of(doc, child);
-			else if(field.block && field.key == "government_abilities") {
+			else if(field.block && field.key == "factions") {
+				for(auto a = field.first_child; a; a = doc.nodes[a].next_sibling)
+					if(!doc.nodes[a].block) reform.attributes.push_back("faction:" + (doc.nodes[a].key.empty() ? doc.nodes[a].value : doc.nodes[a].key));
+			} else if(field.block && field.key == "government_abilities") {
 				for(auto a = field.first_child; a; a = doc.nodes[a].next_sibling)
 					if(!doc.nodes[a].block) reform.attributes.push_back("mechanic:" + (doc.nodes[a].key.empty() ? doc.nodes[a].value : doc.nodes[a].key));
 			} else if(field.block && field.key == "custom_attributes") {

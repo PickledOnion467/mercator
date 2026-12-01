@@ -1536,6 +1536,13 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	if(node.key == "is_emperor" && (yes || no)) return c.is_emperor == yes;
 	if(node.key == "is_elector" && (yes || no)) return c.is_elector == yes;
 	if(node.key == "was_tag") return false; // tag changes are not modelled: no country has had another tag
+	// Factions come from the reforms' factions lists (attributes "faction:<name>"). has_faction = X: the government has it.
+	// faction_in_power = X: false without factions; their influence is not modelled, so otherwise undecided.
+	if((node.key == "has_faction" || node.key == "faction_in_power") && !node.block && c.government_attributes_known) {
+		const bool has = std::ranges::find(c.government_attributes, "faction:" + value) != c.government_attributes.end();
+		if(node.key == "has_faction" || !has) return has;
+		return std::nullopt;
+	}
 	// has_government_mechanic = X: a reform of the country grants the mechanic (government_abilities).
 	if(node.key == "has_government_mechanic" && !node.block && c.government_attributes_known)
 		return std::ranges::find(c.government_attributes, "mechanic:" + value) != c.government_attributes.end();
