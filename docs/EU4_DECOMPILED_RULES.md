@@ -968,6 +968,10 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   the country history grants (a privilege's estate is its key's prefix). Granting and revoking during play are choices
   the preview does not make.
 - **primitives = yes:** the technology group has `is_primitive = yes` (common/technology.txt).
+- **Also decided:** `has_parliament` (a reform with the custom attribute has_parliament), `army_size_percentage` /
+  `navy_size_percentage` (regiments or ships over the force limit), `num_free_building_slots` (province slots not
+  filled), `privateer_power` (0). None in the preview yet: defenders of the faith, forced conversions, incidents,
+  estate-led regencies. `add_heir_claim` changes the heir's claim (0-100).
 - **New subjects from scripts:** `create_vassal`, `create_march`, `vassalize = <country>` and
   `create_subject = { subject_type subject }` make the country the scope's subject of that type (when it is on the map
   and nobody's subject), with the type's static modifiers.

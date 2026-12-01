@@ -552,6 +552,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		}
 		if(node.key == "any_rival_country") return false; // rivals are the player's or the AI's choice, none here
 		if(node.key == "any_hired_mercenary_company") return false; // the preview hires no mercenary companies
+		if(node.block && node.key == "privateer_power") return false; // privateer_power = { country share }: no privateers in the preview
 		// colonial_parent = { ... }: a colonial nation's overlord; a country that is not one has none.
 		if(node.key == "colonial_parent" && !scope.province) {
 			const bool colonial = c.subject_type == "colony" || c.subject_type == "crown_colony" || c.subject_type == "private_enterprise" ||
@@ -677,6 +678,26 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	if(node.key == "num_of_allies") return double(c.allies.size()) >= number();
 	if(node.key == "reform_level") return double(preview_reform_levels_filled(catalog, c)) >= number();
 	if(node.key == "num_of_royal_marriages") return double(c.royal_marriages.size()) >= number();
+	// has_parliament = yes: one of the country's reforms has the custom attribute has_parliament.
+	if(node.key == "has_parliament" && (yes || no))
+		return std::ranges::any_of(c.reform_keys, [&](std::string const& r) {
+			const auto found = catalog.reform_data_by_key.find(r);
+			return found != catalog.reform_data_by_key.end() && std::ranges::find(found->second.attributes, std::string("has_parliament")) != found->second.attributes.end();
+		}) == yes;
+	// army_size_percentage / navy_size_percentage = X: regiments (ships) over the land (naval) force limit.
+	if(node.key == "army_size_percentage" || node.key == "navy_size_percentage") {
+		const bool navy = node.key == "navy_size_percentage";
+		const double limit = navy ? c.economy.naval_force_limit : c.economy.land_force_limit;
+		if(limit <= 0) return std::nullopt;
+		size_t units = 0;
+		for(auto const& army : catalog.armies) if(army.owner == scope.country && army.navy == navy) units += army.units.size();
+		return double(units) / limit >= number();
+	}
+	// None in the preview yet: defenders of the faith, forced conversions, incidents, estate-led regencies.
+	if(node.key == "is_defender_of_faith" && (yes || no)) return no;
+	if(node.key == "is_force_converted" && (yes || no)) return no;
+	if(node.key == "is_incident_happened") return false;
+	if(node.key == "has_estate_led_regency" && (yes || no)) return no;
 	// has_wartaxes: war taxes are on (the preview keeps them as the war_taxes country modifier).
 	if(node.key == "has_wartaxes" && (yes || no)) return preview_has_country_modifier(c, "war_taxes") == yes;
 	// knows_country = X: the country owns X's capital or the capital's history discovered_by names its group or tag.
@@ -813,6 +834,8 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "has_province_flag") return profile.flags.contains(value);
 		if(node.key == "fort_level") return profile.fort_level >= number();
 		if(node.key == "privateer_power") return 0.0 >= number(); // no privateers in the preview
+		// num_free_building_slots = N: the province's building slots not yet filled.
+		if(node.key == "num_free_building_slots") return profile.building_slots - double(profile.buildings.size()) >= number();
 		// has_siege: a siege of the province is going on; sieged_by = <country>: by that country.
 		if(node.key == "has_siege" && (yes || no))
 			return std::ranges::any_of(catalog.sieges, [&](auto const& sg) { return sg.province == scope.province; }) == yes;
@@ -2316,6 +2339,8 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(key == "add_prestige") { c.prestige = std::clamp(c.prestige + number, -100.0, 100.0); return; }
 	if(key == "add_treasury") { c.military.treasury += number; return; }
 	// add_war_exhaustion (FUN_1405f9bf0): added through FUN_140364c20, which keeps it at 0 or more (no upper clamp there).
+	// add_heir_claim = N: the heir's claim, within 0 and 100.
+	if(key == "add_heir_claim") { if(!c.heir.empty()) c.heir_claim = std::clamp(c.heir_claim + number, 0.0, 100.0); return; }
 	if(key == "change_government_reform_progress") { c.reform_progress = std::max(0.0, c.reform_progress + number); return; }
 	if(key == "add_war_exhaustion") { c.war_exhaustion = std::max(0.0, c.war_exhaustion + number); return; }
 	if(key == "add_stability") { preview_set_stability(catalog, ctx.country, std::clamp(c.stability + number, -3.0, 3.0)); return; }
