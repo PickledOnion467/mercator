@@ -13090,7 +13090,6 @@ guiTypes = {
 				quadTextureSprite = "GFX_tradecompany_indicators"
 				mercator_frame_binding = "province_trade_company_frame"
 				mercator_when = "province_trade_company_shown"
-				mercator_enabled_when = "province_trade_company_can"
 				mercator_action = "add_trade_company"
 				mercator_tooltip = "{province_trade_company_tip}"
 			}

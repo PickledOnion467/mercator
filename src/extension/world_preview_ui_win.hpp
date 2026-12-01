@@ -2859,16 +2859,18 @@ class preview_world_interface {
 			owned_values.emplace_back("military_manpower_value", land_province ? grouped(std::llround(catalog.province_manpower[province])) : L"-");
 			// The province view's war score cost: its share of its owner's war score value, in percent (eu4_preview_war.hpp).
 			owned_values.emplace_back("warscore_value", land_province ? fixed1(preview_province_war_score(catalog, uint16_t(province))) + L"%" : L"-");
-			// Trade companies: the province's region and whether the player can add it or has (EU4's trade_company_button).
-			if(land_province && province < catalog.trade_company_region.size() && !catalog.trade_company_region[province].empty()) {
+			// Trade companies (EU4's trade_company_button, FUN_140e33a60): shown on the player's own province when it is in the
+			// trade company (frame 4) or can be added (frame 3, FUN_1403ba790); hidden otherwise.
+			if(land_province && campaign_country && province_owner == campaign_country) {
 				const bool joined = province < catalog.in_trade_company.size() && catalog.in_trade_company[province];
-				const bool can = campaign_country && preview_can_add_trade_company(catalog, campaign_country, uint16_t(province));
-				owned_values.emplace_back("province_trade_company_shown", L"yes");
-				owned_values.emplace_back("province_trade_company_frame", joined ? L"3" : can ? L"2" : L"1");
-				if(can) owned_values.emplace_back("province_trade_company_can", L"yes");
-				owned_values.emplace_back("province_trade_company_tip", joined ? std::wstring(L"In your trade company.") : can ?
-					std::wstring(L"Add this province to your trade company: less tax and manpower, more value for trade.") :
-					std::wstring(L"A trade company region. A province can join when it is a territory (not a state), outside the Empire and outside your capital's super-region."));
+				const bool can = !joined && preview_can_add_trade_company(catalog, campaign_country, uint16_t(province));
+				if(joined || can) {
+					owned_values.emplace_back("province_trade_company_shown", L"yes");
+					owned_values.emplace_back("province_trade_company_frame", joined ? L"4" : L"3");
+					if(can) owned_values.emplace_back("province_trade_company_can", L"yes");
+					owned_values.emplace_back("province_trade_company_tip", joined ? std::wstring(L"In your trade company.") :
+						std::wstring(L"Add this province to your trade company: less tax and manpower, more value for trade."));
+				}
 			}
 			// Making a core (eu4_preview_cores.hpp): the player's own province without the player's core.
 			if(land_province && campaign_country && province_owner == campaign_country && !preview_has_core(catalog, uint16_t(province), campaign_country)) {
