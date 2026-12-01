@@ -12966,16 +12966,14 @@ guiTypes = {
 					position = { x = 16 y = 253 }
 					spriteType = "GFX_loot_icon"
 					mercator_when = "province_land"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Looting: not simulated."
+					mercator_tooltip = "{province_loot_tip}"
 				}
 				iconType = {
 					name = "loot_bar"
 					position = { x = 54 y = 260 }
 					spriteType = "GFX_loot_bar_frame"
 					mercator_when = "province_land"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Looting: not simulated."
+					mercator_tooltip = "{province_loot_tip}"
 				}
 				instantTextBoxType = {
 					name = "income_tax_label"

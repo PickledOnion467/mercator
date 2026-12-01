@@ -3226,6 +3226,67 @@ inline void preview_devastation_month(preview_catalog& catalog) {
 		catalog.devastation_applied[p] = share;
 	}
 }
+// Looting, monthly (the province update FUN_1409f35c0 runs FUN_1409f7a80):
+// - Looters (FUN_1409f7f40): armies in the province of countries at war with its owner, not fighting and not moving.
+//   Each loots (FUN_1401a38f0) its regiments' strength x INF_LOOT 0.1 / CAV_LOOT 0.3 / ART_LOOT 0.05 ducats x (1 +
+//   loot_amount). Together at most LOOTED_MAX (5) a month, and at most the loot left: the province's remaining share x
+//   its development x LOOTED_SCALE (1) x (1 + the first looter's available_province_loot) (FUN_1409fcbe0).
+// - Taking it (FUN_1409fce10): the share falls by loot / that total, devastation rises by LOOT_DEVASTATION_IMPACT (10)
+//   x the same fraction, and the day is kept. Each looting country gets its part (by capacity) as income; the owner's
+//   ledger records the loss (FUN_140338b30, 0x22), not taken from its treasury here.
+// - Recovery: LOOTED_DAYS (730) after the last looting, the share grows LOOTED_RECOVERY (0.1) a month up to 1.
+// Not ported: horde unity (HORDE_UNITY_PER_LOOT) and nomad army tradition from looting.
+inline double preview_loot_capacity(preview_catalog const& catalog, preview_army const& army) {
+	double loot = 0;
+	for(auto const& unit : army.units) {
+		auto const& kind = catalog.unit_types[unit.type].kind;
+		loot += unit.strength * (kind == "cavalry" ? .3 : kind == "artillery" ? .05 : kind == "infantry" ? .1 : 0.0);
+	}
+	return army.owner < catalog.countries.size() ? loot * (1.0 + preview_country_modifier(catalog.countries[army.owner], "loot_amount")) : loot;
+}
+inline double preview_loot_available(preview_catalog const& catalog, uint16_t p, unsigned looter) {
+	auto const& d = catalog.province_profiles[p].development;
+	double total = double(d[0] + d[1] + d[2]);
+	if(looter && looter < catalog.countries.size()) total *= 1.0 + preview_country_modifier(catalog.countries[looter], "available_province_loot");
+	return total;
+}
+inline void preview_loot_month(preview_catalog& catalog, int today) {
+	const size_t provinces = std::min(catalog.owners.size(), catalog.province_profiles.size());
+	catalog.province_loot_left.resize(provinces, 1.0);
+	catalog.province_last_looted.resize(provinces, INT_MIN);
+	catalog.province_devastation.resize(provinces, 0.0);
+	const auto at_war = [&](unsigned a, unsigned b) {
+		return std::ranges::any_of(catalog.wars, [&](auto const& w) {
+			const auto in = [](std::vector<unsigned> const& side, unsigned x) { return std::ranges::find(side, x) != side.end(); };
+			return (in(w.attackers, a) && in(w.defenders, b)) || (in(w.attackers, b) && in(w.defenders, a));
+		});
+	};
+	for(size_t p = 1; p < provinces; ++p) {
+		const unsigned owner = catalog.owners[p];
+		if(!owner || catalog.province_profiles[p].kind != preview_province_kind::land) continue;
+		std::vector<std::pair<unsigned, double>> looters;
+		double total = 0;
+		for(auto const& army : catalog.armies) {
+			if(army.navy || army.location != p || army.owner == owner || army.state != preview_army::activity::idle || !at_war(army.owner, owner)) continue;
+			const double capacity = preview_loot_capacity(catalog, army);
+			if(capacity <= 0) continue;
+			auto found = std::ranges::find_if(looters, [&](auto const& l) { return l.first == army.owner; });
+			if(found == looters.end()) looters.push_back({army.owner, capacity}); else found->second += capacity;
+			total += capacity;
+		}
+		auto& left = catalog.province_loot_left[p];
+		if(total > 0) {
+			const double available = preview_loot_available(catalog, uint16_t(p), looters.front().first);
+			double loot = std::min(total, 5.0);
+			if(left * available < loot) { loot = left * available; left = 0; }
+			else if(available > 0) left -= loot / available;
+			if(available > 0) catalog.province_devastation[p] = std::clamp(catalog.province_devastation[p] + 10.0 * loot / available, 0.0, 100.0);
+			catalog.province_last_looted[p] = today;
+			for(auto const& [country, capacity] : looters) catalog.countries[country].military.treasury += loot * capacity / total;
+		}
+		if(left < 1.0 && catalog.province_last_looted[p] != INT_MIN && today >= catalog.province_last_looted[p] + 730) left = std::min(1.0, left + .1);
+	}
+}
 // Trade company investments (common/tradecompany_investments). Who can invest (FUN_140b40520 -> FUN_140b3fb60 ->
 // FUN_140b40210): Dharma (0x14233ff98); the investor has a province of its trade company in the area; it holds neither
 // this investment nor one this one upgrades into (`upgrades_to`, walked upwards) in the area; `allow` holds, with the

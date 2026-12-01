@@ -1350,7 +1350,7 @@ The province's monthly change is FUN_140a2bac0.
 - **Revanchism** in the control case: REVANCHISM_DEVASTATION_IMPACT (−0.02) × the owner's revanchism ÷ 12.
 - **Not ported:**
   - migratory tribes (FUN_140a2c3d0);
-  - looting (LOOT_DEVASTATION_IMPACT), since the preview does not loot.
+  - (looting adds devastation: see Looting.)
 - **Range:** devastation stays within 0..100.
 - **Effects:** the devastation static modifier applies in proportion (inferred, as for over_extension). At 100 it is
   goods produced −200%, manpower and sailors −200%, development cost +20%, institution spread −200% and supply −50%.
@@ -1378,3 +1378,30 @@ The province's monthly change is FUN_140a2bac0.
   - The preview applies it monthly as the change since last month.
   - Study: France at 49.17 gets +0.246 tax modifier and −2.46 national unrest.
 - **Declare study:** Castile ends the peace with 94.96.
+
+## Looting
+
+Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
+
+- **Looters** (FUN_1409f7f40): armies in the province of countries at war with its owner, not fighting and not
+  moving.
+  - Each loots (FUN_1401a38f0) its regiments' strength × INF_LOOT 0.1 / CAV_LOOT 0.3 / ART_LOOT 0.05 ducats × (1 +
+    loot_amount).
+  - Together at most LOOTED_MAX (5) a month.
+  - At most the loot left: the province's remaining share (+0x8c8) × development × LOOTED_SCALE (1) × (1 + the first
+    looter's available_province_loot) (FUN_1409fcbe0).
+- **Taking it** (FUN_1409fce10):
+  - the share falls by loot ÷ that total;
+  - devastation rises by LOOT_DEVASTATION_IMPACT (10) × the same fraction;
+  - the day is kept (+0x8cc).
+  - Each looting country gets its part, by capacity, as income. The owner's ledger records the loss (0x22); the
+    preview does not take it from the owner's treasury.
+- **Recovery:** LOOTED_DAYS (730) after the last looting, the share grows LOOTED_RECOVERY (0.1) a month, up to 1.
+- **Not ported:** horde unity and nomad army tradition from looting. There is no `looted` static modifier.
+- **Province view:** the loot icon and bar's tooltip gives the ducats left (LOOT_NOT_LOOTING) and the share.
+- **Study:** a Castilian army of 10 infantry and 4 cavalry (capacity 2.2) in Orléans (12 development) during a war,
+  over 3 months:
+  - takes 6.6 ducats;
+  - leaves 45% of the loot;
+  - raises devastation to 5.5.
+  The 1445 save's own wars and armies loot elsewhere at the same time.

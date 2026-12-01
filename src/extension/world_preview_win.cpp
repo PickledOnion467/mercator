@@ -1288,6 +1288,7 @@ struct preview {
 				preview_missionaries_month(data.catalog); // missionary maintenance
 				preview_devastation_month(data.catalog); // devastation from occupation, sieges and blockades
 				preview_revanchism_month(data.catalog);
+				preview_loot_month(data.catalog, int(data.catalog.today)); // hostile armies loot
 				preview_war_exhaustion_month(data.catalog);
 				preview_reform_progress_monthly(data.catalog);
 				preview_splendor_month(data.catalog); // ages' splendor
@@ -4767,6 +4768,35 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									treasury = saved_treasury;
 									c.active_dlcs = saved_dlcs;
 									study_report << "investment_restored trade_power=" << preview_province_trade_power(c, pick) << " efficiency=" << c.province_local_efficiency[pick] << "\n";
+								}
+								{ // Looting: a Castilian army (10 infantry, 4 cavalry) in a French province at war, 3 months; restored.
+									unsigned castile_id = 0;
+									for(unsigned id = 1; id < c.countries.size(); ++id) if(c.countries[id].tag == "CAS") castile_id = id;
+									uint16_t target = 0;
+									for(size_t q = 1; q < c.owners.size() && !target; ++q)
+										if(c.owners[q] == fra && c.countries[fra].capital != q && c.province_profiles[q].kind == preview_province_kind::land) target = uint16_t(q);
+									uint16_t inf = 0, cav = 0;
+									for(size_t t = 0; t < c.unit_types.size(); ++t) { if(c.unit_types[t].kind == "infantry" && !inf) inf = uint16_t(t); if(c.unit_types[t].kind == "cavalry" && !cav) cav = uint16_t(t); }
+									if(target && castile_id) {
+										const auto saved_armies = c.armies; const auto saved_wars = c.wars; const auto saved_nations = c.countries;
+										const auto saved_left = c.province_loot_left; const auto saved_last = c.province_last_looted; const auto saved_dev = c.province_devastation;
+										preview_catalog::war w; w.attackers = {castile_id}; w.defenders = {fra};
+										c.wars.push_back(w);
+										preview_army army; army.owner = castile_id; army.location = target;
+										for(int k = 0; k < 10; ++k) army.units.push_back({inf, 1.f, 3.f});
+										for(int k = 0; k < 4; ++k) army.units.push_back({cav, 1.f, 3.f});
+										c.armies.push_back(army);
+										const double treasury0 = c.countries[castile_id].military.treasury;
+										for(int m = 0; m < 3; ++m) preview_loot_month(c, int(c.today) + 30 * m);
+										auto const& dv = c.province_profiles[target].development;
+										study_report << "loot province=" << c.province_profiles[target].original_id << " development=" << (dv[0] + dv[1] + dv[2])
+											<< " capacity=" << preview_loot_capacity(c, army) << " castile_gain=" << (c.countries[castile_id].military.treasury - treasury0)
+											<< " left=" << c.province_loot_left[target] << " devastation=" << c.province_devastation[target];
+									for(size_t q = 1; q < c.province_last_looted.size(); ++q) if(c.province_last_looted[q] != INT_MIN && q != target) study_report << " also=" << c.province_profiles[q].original_id << "(" << c.countries[c.owners[q]].tag << ")";
+									study_report << "\n";
+										c.armies = saved_armies; c.wars = saved_wars; c.countries = saved_nations;
+										c.province_loot_left = saved_left; c.province_last_looted = saved_last; c.province_devastation = saved_dev;
+									}
 								}
 								{ // Revanchism: France at 50 for a month (recovery_motivation x share); restored.
 									const auto saved_nations = c.countries;

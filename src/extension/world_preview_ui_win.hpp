@@ -2914,6 +2914,15 @@ class preview_world_interface {
 				owned_values.emplace_back("province_autonomy_lower_tip", L"Decrease autonomy by 25 (at least 10 needed, not at war): +10 unrest for 30 years." + locked);
 				owned_values.emplace_back("province_autonomy_raise_tip", L"Increase autonomy by 25 (at most 91, not the capital): -10 unrest for 30 years." + locked);
 			}
+			// Loot (preview_loot_month): what is left to loot, as EU4's LOOT_NOT_LOOTING says it.
+			if(land_province) {
+				const auto here = uint16_t(province);
+				const double left = here < catalog.province_loot_left.size() ? catalog.province_loot_left[here] : 1.0;
+				const double worth = left * preview_loot_available(catalog, here, 0);
+				owned_values.emplace_back("province_loot_tip", worth <= 0 ? std::wstring(L"This province is completely drained by war; there is no more loot here.") :
+					L"There is " + fixed1(worth) + L" ducats worth of loot in this province (" + std::to_wstring(int(std::lround(left * 100))) + L"% left)." +
+					L"\nHostile armies standing here loot up to 5 ducats a month; it starts recovering 730 days after the last looting.");
+			}
 			// Unrest (preview_province_unrest): the province view's value and its parts; the stability page's national unrest.
 			if(land_province) {
 				const auto u = preview_province_unrest(catalog, uint16_t(province));
