@@ -1685,6 +1685,13 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   The AI's wishes are not modelled, so Mercator widens the range by 0..-200 where an AI holder borders the other or
   has a core or claim on its land (an assumption about which pairs carry wishes).
 
+- Religious schools (FUN_1403d32b0, after the historical friend / rival terms): when both countries' religions use
+  schools (country +0x28b8, a check through its vtable +0x88) and share the religion's school set, the same school gives
+  same_religious_school_relation (table 0xc08, +10) and different schools give religious_school_relation (0xbe0, +25) x
+  the schools' relation (FUN_140dacc70 +0x28; the enum hate / ambivalent / like, taken as -1 / 0 / +1). At the start
+  (both 1444-1445 saves) Sunni schools are ambivalent to each other and hate the Shia ones. Schools come with Cradle of
+  Civilization, which this install does not have active, so Mercator leaves the term out.
+
 ### The strength factor
 
 - FUN_140426b40 scales have_core / have_claim opinion by a factor from the two countries' cached strength (country
