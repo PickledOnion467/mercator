@@ -3314,13 +3314,14 @@ public:
 			if(get == std::wstring_view::npos || name == std::wstring_view::npos || name <= get + 3) continue;
 			text.replace(open, close - open + 1, std::wstring(inner.substr(get + 3, name - get - 3)));
 		}
+		std::erase(text, L'\r'); // the effect lines are joined with \r\n; the installed font has no glyph for \r
 		size_t at = 0;
 		for(size_t k = 0; k < lines; ++k) {
 			at = text.find(L'\n', at);
 			if(at == std::wstring::npos) return text;
 			if(k + 1 < lines) ++at;
 		}
-		return text.substr(0, at) + L" …";
+		return text.substr(0, at) + L" ...";
 	}
 	struct reform_view_icon { std::wstring sprite, tooltip; bool enabled = false, taken = false; };
 	struct reform_view_row { bool heading = false; std::wstring label, value, tooltip, description; unsigned option = 0; std::vector<reform_view_icon> icons; };
