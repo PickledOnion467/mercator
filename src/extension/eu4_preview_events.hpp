@@ -562,6 +562,8 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "any_rival_country") return false; // rivals are the player's or the AI's choice, none here
 		if(node.key == "any_hired_mercenary_company") return false; // the preview hires no mercenary companies
 		if(node.block && node.key == "privateer_power") return false; // privateer_power = { country share }: no privateers in the preview
+		// Trade companies: no province joins one in the preview yet, so there are no investments in them.
+		if(node.block && node.key == "num_investments_in_trade_company_region") return false;
 		// colonial_parent = { ... }: a colonial nation's overlord; a country that is not one has none.
 		if(node.key == "colonial_parent" && !scope.province) {
 			const bool colonial = c.subject_type == "colony" || c.subject_type == "crown_colony" || c.subject_type == "private_enterprise" ||
@@ -704,6 +706,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	}
 	// None in the preview yet: defenders of the faith, forced conversions, incidents, estate-led regencies.
 	if(node.key == "is_defender_of_faith" && (yes || no)) return no;
+	if(node.key == "num_of_trade_companies" || node.key == "num_of_strong_trade_companies") return 0.0 >= number(); // none in the preview yet
 	// has_secondary_religion = yes / <religion>, secondary_religion = <religion or scope word>: the country's secondary
 	// religion (the history's, then the secondary_religion effect).
 	if(node.key == "has_secondary_religion") return (yes || no) ? (!c.secondary_religion_key.empty()) == yes : c.secondary_religion_key == value;
@@ -931,6 +934,8 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			if(node.key == "is_colony" && (yes || no)) return no;
 			if(node.key == "native_size" || node.key == "colonysize") return false;
 			if(node.key == "is_owned_by_trade_company" && (yes || no)) return no;
+			// trade_company_region = X: the province is in that trade company region (common/trade_companies).
+			if(node.key == "trade_company_region") return scope.province < catalog.trade_company_region.size() && catalog.trade_company_region[scope.province] == value;
 			if(node.key == "has_missionary" && (yes || no)) return no;
 		}
 		// Scope-independent conditions.

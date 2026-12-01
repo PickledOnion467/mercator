@@ -977,6 +977,9 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   `navy_size_percentage` (regiments or ships over the force limit), `num_free_building_slots` (province slots not
   filled), `privateer_power` (0). None in the preview yet: defenders of the faith, forced conversions, incidents,
   estate-led regencies. `add_heir_claim` changes the heir's claim (0-100).
+- **Trade company regions** (common/trade_companies): `trade_company_region = X` reads each province's region. No
+  province joins a trade company in the preview yet, so `is_owned_by_trade_company`, `num_of_trade_companies`,
+  `num_of_strong_trade_companies` and `num_investments_in_trade_company_region` answer none.
 - **New subjects from scripts:** `create_vassal`, `create_march`, `vassalize = <country>` and
   `create_subject = { subject_type subject }` make the country the scope's subject of that type (when it is on the map
   and nobody's subject), with the type's static modifiers.

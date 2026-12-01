@@ -1312,6 +1312,26 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				catalog.power_projection_defs.insert_or_assign(document.nodes[top].key, def);
 			}
 		}
+		// Trade company regions (common/trade_companies): each listed province's region.
+		{
+			std::unordered_map<unsigned, uint16_t> compact_of;
+			for(size_t p = 1; p < catalog.province_profiles.size(); ++p) compact_of.emplace(catalog.province_profiles[p].original_id, uint16_t(p));
+			catalog.trade_company_region.assign(catalog.province_profiles.size(), {});
+			for(auto const& entry : files.list("common/trade_companies", ".txt")) {
+				const auto document = mercator::eu4::script::parse(read_pdx_asset(files.resolve(entry)), mercator::eu4::display_path(files.resolve(entry)));
+				for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+					if(!document.nodes[top].block) continue;
+					for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling) {
+						if(!document.nodes[part].block || document.nodes[part].key != "provinces") continue;
+						for(auto id = document.nodes[part].first_child; id; id = document.nodes[id].next_sibling) {
+							auto const& text = document.nodes[id].key.empty() ? document.nodes[id].value : document.nodes[id].key;
+							if(const auto found = compact_of.find(unsigned(std::atoi(text.c_str()))); found != compact_of.end())
+								catalog.trade_company_region[found->second] = document.nodes[top].key;
+						}
+					}
+				}
+			}
+		}
 		// Personal deities (common/personal_deities): their country modifiers.
 		for(auto const& entry : files.list("common/personal_deities", ".txt")) {
 			const auto path = files.resolve(entry);
