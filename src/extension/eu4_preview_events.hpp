@@ -859,6 +859,25 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			places_catalog = &catalog;
 		}
 		if(places.contains(node.key)) {
+			// type = all: every province of it must hold (eu4's scope blocks take type = all / any; any is the default).
+			bool all = false;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+				if(!doc.nodes[part].block && doc.nodes[part].key == "type" && doc.nodes[part].value == "all") all = true;
+			if(all) {
+				bool open = false;
+				for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+					auto const& pr = catalog.province_profiles[p];
+					if(pr.area_key != node.key && pr.region_key != node.key && pr.superregion_key != node.key) continue;
+					auto inner = scope;
+					if(!inner.root) inner.root = scope.country;
+					inner.province = uint16_t(p);
+					if(p < catalog.owners.size() && catalog.owners[p]) inner.country = catalog.owners[p];
+					const auto holds = preview_eval_trigger(doc, index, inner);
+					if(holds == false) return false;
+					if(!holds) open = true;
+				}
+				return open ? std::nullopt : std::optional<bool>(true);
+			}
 			bool any_province = false, open = false;
 			for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
 				auto const& pr = catalog.province_profiles[p];
@@ -1329,7 +1348,8 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			if(node.key == "owned_by") return owner && owner == *who;
 			if(node.key == "controlled_by") return controller && controller == *who;
 			if(node.key == "is_claim") return std::ranges::find(profile.claim_countries, *who) != profile.claim_countries.end();
-			if(node.key == "is_permanent_claim") return std::nullopt;
+			// Permanent claims come only from add_permanent_claim (province history has none).
+			if(node.key == "is_permanent_claim") return std::ranges::find(profile.permanent_claim_countries, *who) != profile.permanent_claim_countries.end();
 			return std::ranges::find(profile.core_countries, *who) != profile.core_countries.end();
 		}
 		if(node.key == "culture" || node.key == "religion") {
@@ -1414,6 +1434,18 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "has_province_modifier")
 			return std::ranges::any_of(profile.event_modifiers, [&](auto const& m) { return m.name == value; }) ||
 				std::ranges::any_of(profile.modifiers, [&](auto const& m) { return m == value; });
+		// type = all / any inside a scope block (read there).
+		if(node.key == "type" && (value == "all" || value == "any")) return true;
+		// country_or_non_sovereign_subject_holds = X: the owner is X or a subject of X other than a tributary (tributaries
+		// keep their sovereignty; inferred from the name and the wiki, not traced in eu4.exe).
+		if(node.key == "country_or_non_sovereign_subject_holds") {
+			const auto who = preview_scope_country(scope, value);
+			if(!who) return std::nullopt;
+			if(!owner || !*who) return false;
+			if(owner == *who) return true;
+			auto const& o = catalog.countries[owner];
+			return o.overlord == *who && o.subject_type != "tributary_state";
+		}
 		// Location: area, region, superregion, continent, climate (temperate when none), terrain.
 		if(node.key == "area") return profile.area_key == value;
 		if(node.key == "region") return profile.region_key == value;
@@ -1472,6 +1504,25 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// Not modelled, so none as at the start: colonies (colonisation), trade embargoes, disasters.
 	if((node.key == "num_of_colonies" || node.key == "num_of_trade_embargos") && !node.block) return 0.0 >= number();
 	if(node.key == "has_any_disaster" && (yes || no)) return no;
+	// num_of_cities = <country>: at least as many owned provinces as that country.
+	if(node.key == "num_of_cities" && !node.block && !scope.province && !value.empty() && !std::isdigit(static_cast<unsigned char>(value[0]))) {
+		const auto who = preview_scope_country(scope, value);
+		if(!who) return std::nullopt;
+		return !*who || *who >= catalog.countries.size() || c.owned >= catalog.countries[*who].owned;
+	}
+	// owns_or_non_sovereign_subject_of = <province id>: the country or a non-tributary subject of it owns the province.
+	if(node.key == "owns_or_non_sovereign_subject_of" && !node.block && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
+		const unsigned id = unsigned(std::atoi(value.c_str()));
+		for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
+			if(catalog.province_profiles[p].original_id != id) continue;
+			const auto o = catalog.owners[p];
+			if(!o) return false;
+			if(o == scope.country) return true;
+			return catalog.countries[o].overlord == scope.country && catalog.countries[o].subject_type != "tributary_state";
+		}
+		return false;
+	}
+
 	if(node.key == "num_of_hired_mercenary_companies" && !node.block) return 0.0 >= number(); // the preview hires none
 	if(node.key == "max_sailors" && !node.block && !scope.province && c.economy.known) return c.economy.max_sailors >= number();
 	// navy_size / num_of_heavy_ship etc. = N: the ships of the country's fleets (of that kind).
@@ -3224,6 +3275,9 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			const auto at = std::ranges::find(list, *who);
 			if(adding && at == list.end()) list.push_back(*who);
 			if(!adding && at != list.end()) list.erase(at);
+			if(key == "add_permanent_claim" && std::ranges::find(profile.permanent_claim_countries, *who) == profile.permanent_claim_countries.end())
+				profile.permanent_claim_countries.push_back(*who);
+			if(key == "remove_claim") std::erase(profile.permanent_claim_countries, *who);
 			return;
 		}
 		if(key == "add_local_autonomy") {
@@ -3294,7 +3348,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			preview_change_province_religion(catalog, ctx.province, religion);
 			return;
 		}
-		// add_claim / remove_claim = <country>: the province's claims (permanent claims are not distinguished).
+		// add_claim / remove_claim / add_permanent_claim = <country>: the province's claims (permanent ones also listed apart).
 		if((key == "add_claim" || key == "remove_claim" || key == "add_permanent_claim") && !node.block) {
 			const auto who = preview_scope_country({&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from}, value);
 			if(!who) { ++ctx.unhandled; return; }
@@ -3302,6 +3356,9 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			auto& claims = profile.claim_countries;
 			if(key == "remove_claim") std::erase(claims, *who);
 			else if(std::ranges::find(claims, *who) == claims.end()) claims.push_back(*who);
+			if(key == "remove_claim") std::erase(profile.permanent_claim_countries, *who);
+			else if(key == "add_permanent_claim" && std::ranges::find(profile.permanent_claim_countries, *who) == profile.permanent_claim_countries.end())
+				profile.permanent_claim_countries.push_back(*who);
 			return;
 		}
 		// add_institution_embracement = { which value }: the province's presence of the institution, clamped to 0..100

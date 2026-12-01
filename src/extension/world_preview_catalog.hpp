@@ -450,6 +450,7 @@ struct preview_province_profile {
 	std::vector<uint32_t> building_names;
 	// Country indices holding a core or claim, in history order.
 	std::vector<unsigned> core_countries, claim_countries;
+	std::vector<unsigned> permanent_claim_countries; // claims from add_permanent_claim (also in claim_countries); none in history
 	// Permanent province modifiers from history: localized names and their picture textures.
 	std::vector<std::string> modifiers, modifier_pictures;
 	std::vector<uint32_t> modifier_names;
