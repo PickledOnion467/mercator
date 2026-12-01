@@ -96,6 +96,7 @@ struct preview_country {
 		bool female = false, discount = false;
 		uint16_t hired = 0;
 		int since = INT_MIN; // the advisor's date (+0x2a8: history date, or when it entered the pool), for its death roll
+		int until = INT_MAX; // the history's death date (history/advisors death_date)
 	};
 	std::array<std::optional<advisor>, 3> advisors;
 	std::vector<advisor> advisor_pool;

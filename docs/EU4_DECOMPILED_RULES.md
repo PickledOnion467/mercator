@@ -502,8 +502,19 @@ Opening it closes the management view and the army selection, as EU4's peace vie
     - A death takes the advisor from its seat (its modifiers go) or from the pool.
     - The date is the history's for historical advisors, and the day it entered the pool for scripted ones. Others
       have none and do not roll.
-    - The history's own death dates are not applied.
-    - The same 10 years see 46 advisors die.
+    - A historical advisor also dies on the history's death date.
+    - The 10-year study counts many deaths (about 5,900). Historical advisors keep their history dates, often decades
+      back, so they die soon after they are placed.
+  - **New advisors** (advisorpool.cpp FUN_1401b69a0, the new advisor FUN_1401adfb0): monthly, and at the start, each
+    category's pool plus its hired seat is topped up to advisor_pool (modifier 0x74, base_values 3). A new advisor:
+    - type: the highest of a weight × random 1..2 among the category's types, ÷ 10 for a type already present. The
+      types' chance blocks, which scale the weight, are not loaded (weight 1).
+    - skill: 1, 2 or 3 from a country value (+0x770) not identified; taken as 1.
+    - date: today, half the time 1 to 10 years earlier.
+    - female: (FEMALE_ADVISOR_CHANCE 2 + 100 × female_advisor_chance) %, with Women in History.
+    - culture and religion: a province of the country (the preview takes the capital); a name from the country's
+      monarch names.
+    - Declare study: France's pool holds 9 advisors, 3 a category.
   - Not modelled: names and dynasties that a script leaves for the game to generate, and regency council skills.
 - **Declare study:** kill_ruler on France crowns Louis (4/3/2) with legitimacy 95 and −1 stability. Hiring the skill-2 artist costs 2.01 a month and raises administrative power from 7 to 9 a month.
 

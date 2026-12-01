@@ -2114,6 +2114,58 @@ inline void preview_life_and_death_day(preview_catalog& catalog, std::mt19937& d
 		}
 	}
 }
+// The advisor pool fills up monthly (advisorpool.cpp FUN_1401b69a0; the new advisor FUN_1401adfb0): for each category
+// (adm, dip, mil), while the pool and the hired seat hold fewer than advisor_pool (modifier 0x74, base_values 3), a new
+// advisor appears:
+// - its type: among the category's types, the highest of a weight x a random 1..2, the weight divided by 10 for a type
+//   already in the pool or hired (the types' chance blocks, which scale the weight, are not loaded: weight 1);
+// - its skill: 1, 2 or 3 from a country value (+0x770, not identified) and the skills already present; taken as 1;
+// - its date: today, half the time 1 to 10 years earlier (so its death roll may start sooner);
+// - female: (FEMALE_ADVISOR_CHANCE 2 + 100 x female_advisor_chance) % with Women in History (flag 0x14233ff68);
+// - its culture and religion: a province of the country (the preview takes the capital); a name from the country's
+//   monarch names.
+inline void preview_fill_advisor_pools(preview_catalog& catalog, int today, std::mt19937& dice) {
+	const bool women = std::ranges::find(catalog.active_dlcs, std::string("Women in History")) != catalog.active_dlcs.end();
+	std::uniform_real_distribution<double> unit(0.0, 1.0);
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& c = catalog.countries[id];
+		if(!c.owned || c.capital >= catalog.province_profiles.size()) continue;
+		const int target = int(std::floor(preview_country_modifier(c, "advisor_pool") + 1e-9));
+		for(unsigned category = 0; category < 3; ++category) {
+			const auto present = [&] {
+				int n = int(std::ranges::count_if(c.advisor_pool, [&](auto const& a) { return a.category == category; }));
+				if(c.advisors[category]) ++n;
+				return n;
+			};
+			for(int guard = 0; present() < target && guard < 10; ++guard) {
+				std::string best;
+				double best_weight = -1;
+				for(auto const& t : catalog.advisor_types) {
+					if(t.category != category) continue;
+					double weight = 1.0 + unit(dice);
+					const bool taken = std::ranges::any_of(c.advisor_pool, [&](auto const& a) { return a.type == t.key; }) ||
+						(c.advisors[category] && c.advisors[category]->type == t.key);
+					if(taken) weight /= 10.0;
+					if(weight > best_weight) { best_weight = weight; best = t.key; }
+				}
+				if(best.empty()) break;
+				preview_country::advisor a;
+				a.type = best;
+				a.category = category;
+				a.skill = 1;
+				a.since = today - (unit(dice) < .5 ? 365 * (1 + int(unit(dice) * 10.0)) : 0);
+				a.female = women && unit(dice) < (2.0 + 100.0 * preview_country_modifier(c, "female_advisor_chance")) / 100.0;
+				auto const& home = catalog.province_profiles[c.capital];
+				a.culture = home.culture_key;
+				a.religion = c.religion_key.empty() ? home.religion_key : c.religion_key;
+				bool female = false;
+				std::wstring name;
+				a.name = preview_draw_monarch_name(c, dice, !a.female, name, female) ? name : std::wstring(L"-");
+				c.advisor_pool.push_back(std::move(a));
+			}
+		}
+	}
+}
 inline void preview_run_effects(mercator::eu4::script::Document const& doc, uint32_t block, preview_effect_context& ctx);
 inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint32_t index, preview_effect_context& ctx, bool& previous_branch_taken) {
 	auto const& node = doc.nodes[index];

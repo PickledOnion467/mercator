@@ -1264,6 +1264,7 @@ struct preview {
 				assign_port_seas();
 				preview_start_institutions(data.catalog); // also registers the start's states (catalog.states)
 				preview_start_deities(data.catalog, preview_calendar_year(data.catalog), event_dice);
+				preview_fill_advisor_pools(data.catalog, int(data.catalog.today), event_dice); // the start's pools
 				preview_start_reform_progress(data.catalog);
 				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
 					if(data.catalog.countries[id].owned) preview_fire_on_action(data.catalog, "on_startup", id, &event_dice);
@@ -1297,6 +1298,7 @@ struct preview {
 				if(preview_advance_construction(data.catalog)) preview_aggregate_economy(data.catalog); // buildings finished
 				preview_pay_advisors(data.catalog, state.current_date.to_ymd(state.start_date).year); // advisor salaries
 				preview_advisors_month(data.catalog, int(data.catalog.today), event_dice); // advisors die
+				preview_fill_advisor_pools(data.catalog, int(data.catalog.today), event_dice); // new advisors appear
 				preview_advance_ai(data.catalog, frontend.playing_country(), map_size_texels());
 				preview_institutions_month(data.catalog); // institution presence grows in provinces
 				preview_update_blockades(data.catalog); // ports blockaded by hostile fleets
@@ -4032,6 +4034,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							{
 								// Advisors: France's historical pool at the start, one hired (salary, monthly power).
 								preview_place_historical_advisors(data.catalog, 0);
+								{ std::mt19937 pool_dice(1444); preview_fill_advisor_pools(data.catalog, 0, pool_dice); } // the start's generated advisors
 								std::string pool;
 								for(auto const& a : player_nation.advisor_pool) pool += a.type + ":" + std::to_string(a.skill) + (a.discount ? "d " : " ");
 								const size_t pool_size = player_nation.advisor_pool.size();
