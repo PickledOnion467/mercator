@@ -1048,8 +1048,9 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   - Provinces list (state_province_entry): name, owner shield, development, religion, culture, fort level and the
     owner's core icon, and unrest (below). Devastation is not simulated and stays empty. The sort headers sort the list (core,
     name, owner, development, religion, culture, unrest, fort; again for the other direction; devastation is not
-    simulated). Edicts, prosperity, concentrate development and centralize state are not ported (Mandate of Heaven
-    and Leviathan, which this install has disabled).
+    simulated). Edicts and prosperity (shown only with Mandate of Heaven, DLC flag
+    0x14233ff2c, disabled in this install), concentrate development and centralize state (behind FUN_1409751b0, not
+    identified) are not ported.
   - Make State (FUN_1403f34f0, CanMakeState):
     - The area must not already be the country's state, and the province must be the country's.
     - Every province of the area the country owns must be its core (MAKESTATE_NOT_CORE). A province counter at
