@@ -901,6 +901,22 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	if(node.key == "is_in_trade_league" || node.key == "is_trade_league_leader") return (yes || no) ? std::optional<bool>(no) : std::nullopt;
 	if(node.key == "is_in_trade_league_with") return false;
 	if(node.key == "holy_order" && !node.block) return false;
+	// same_continent = X (country scope): the two capitals are on one continent.
+	if(node.key == "same_continent" && !node.block && !scope.province) {
+		const auto who = preview_scope_country(scope, value);
+		if(!who) return std::nullopt;
+		if(!*who || *who >= catalog.countries.size()) return false;
+		const auto a = c.capital, b = catalog.countries[*who].capital;
+		if(!a || !b || a >= catalog.province_profiles.size() || b >= catalog.province_profiles.size()) return false;
+		return catalog.province_profiles[a].continent == catalog.province_profiles[b].continent;
+	}
+	// Embargoes and rebels are not modelled: no embargo, no rebel army.
+	if(node.key == "trade_embargo_by" || node.key == "trade_embargoing") return false;
+	if(node.key == "num_of_rebel_armies" && !node.block) return 0.0 >= number();
+	// has_truce: a truce of the country runs. is_bankrupt: bankruptcy is not modelled (no).
+	if(node.key == "has_truce" && (yes || no) && !scope.province)
+		return std::ranges::any_of(catalog.truces, [&](auto const& t) { return (t.first == scope.country || t.second == scope.country) && t.until > catalog.today; }) == yes;
+	if(node.key == "is_bankrupt" && (yes || no)) return no;
 	// Country values Mercator keeps: merchants, the land force limit, the yearly corruption change.
 	if(node.key == "num_of_merchants" && !node.block && !scope.province) return c.merchants >= number();
 	if(node.key == "land_forcelimit" && !node.block && !scope.province && c.economy.known) return c.economy.land_force_limit >= number();
@@ -1156,6 +1172,20 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		}
 		if(node.key == "has_province_triggered_modifier" && !node.block)
 			return std::ranges::find(profile.triggered_modifiers, value) != profile.triggered_modifiers.end();
+		// is_territory: an owned province outside its owner's states.
+		if(node.key == "is_territory" && (yes || no)) {
+			const auto o = scope.province < catalog.owners.size() ? catalog.owners[scope.province] : 0u;
+			if(!o) return no;
+			return (!catalog.states.contains(profile.area_key + "|" + std::to_string(o))) == yes;
+		}
+		// is_state_core = X: a core of X that X owns in one of its states.
+		if(node.key == "is_state_core" && !node.block) {
+			const auto who = value == "owner" ? std::optional<unsigned>(scope.province < catalog.owners.size() ? catalog.owners[scope.province] : 0u) : preview_scope_country(scope, value);
+			if(!who) return std::nullopt;
+			if(!*who || scope.province >= catalog.owners.size() || catalog.owners[scope.province] != *who) return false;
+			if(std::ranges::find(profile.core_countries, *who) == profile.core_countries.end()) return false;
+			return catalog.states.contains(profile.area_key + "|" + std::to_string(*who));
+		}
 		// unrest = N: the province's unrest (preview_province_unrest).
 		if(node.key == "unrest" && !node.block && !value.empty() && (std::isdigit(static_cast<unsigned char>(value[0])) || value[0] == '-'))
 			return preview_province_unrest(catalog, scope.province).total >= number();
