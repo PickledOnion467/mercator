@@ -3898,6 +3898,7 @@ void main() {
 		diplomacy_target = 0;
 		diplomacy_open_categories = {};
 		management_page = page;
+		reform_open = false; // the reform view closes with a change of page (the reforms button reopens it)
 		campaign_scroll.clear();
 		hover({});
 		invalidate();

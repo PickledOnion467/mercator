@@ -896,14 +896,18 @@ struct preview {
 			frontend.invalidate();
 			break;
 		case preview_ui_action::reform_open:
-			if(frontend.playing_country()) { frontend.reform_open = true; frontend.invalidate(); }
+			// EU4's reform view, in the country window's government page.
+			if(frontend.playing_country()) {
+				frontend.open_management(preview_management_page::government);
+				frontend.reform_open = true;
+				frontend.invalidate();
+			}
 			break;
 		case preview_ui_action::reform_choose:
 			// Enact a reform of the next level (preview_enact_reform: its trigger must hold and the progress cover the cost).
 			if(const auto player = frontend.playing_country(); player && target.argument >= 1 && target.argument <= frontend.reform_rows.size()) {
 				if(preview_enact_reform(data.catalog, unsigned(player), frontend.reform_rows[target.argument - 1].first, preview_calendar_year(data.catalog))) {
-					preview_aggregate_economy(data.catalog);
-					frontend.reform_open = false;
+					preview_aggregate_economy(data.catalog); // the view stays open, as in EU4
 				}
 				frontend.invalidate();
 			}

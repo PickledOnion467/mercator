@@ -769,7 +769,9 @@ Ported in `src/extension/eu4_preview_events.hpp` (`preview_add_opinion`, `previe
     an entry like EU4's gov_view_reform_level_entry: its banner and name (common/governments, "Power Structure" ...),
     a grid of reform icons (four a row; the reform taken for a past level, the options for the next one, dimmed
     until they can be enacted) and the reform's name and effect beside it. Clicking an option enacts it and pays the
-    cost. The view is shown over the map rather than inside the country window. The progress bar is
+    cost. The reforms button opens the country window's government page with the view in place of the page (below
+    the window's title; EU4's exact placement relative to the country window is not confirmed). It stays open after
+    enacting and closes with Back or a change of page. The progress bar is
     EU4's green reform_progress texture filled to progress / the next cost.
   - Study: England at level 1 is offered enforce_privileges, quash_noble_power, grant_noble_castle_rights,
     maintain_nobles_status_quo and grant_military_command (grant_nobles_electorate and blackmail_nobility blocked).

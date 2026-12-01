@@ -1300,7 +1300,7 @@ guiTypes = {
 				name = "country_government"
 				position = { x = 0 y = 0 }
 				size = { x = 582 y = 600 }
-				mercator_when = "page_government"
+				mercator_when = "page_government&!reform_list_shown"
 				instantTextBoxType = {
 					name = "government_type"
 					position = { x = 102 y = 128 }
@@ -1519,6 +1519,290 @@ guiTypes = {
 							mercator_tooltip = "{row_provinces} provinces"
 						}
 					}
+				}
+			}
+			# EU4's reform view (interface/countryreformview.gui gov_view_reform_select) in place of the government page while
+			# it is open: its positions, moved so its background (at -28, 185 in the view, the view at 20, 40) sits at (-16, 108)
+			# in this window, below the window's title (EU4's placement relative to the country window is not confirmed). Each level is an entry like gov_view_reform_level_entry: banner, icon grid, name and effect.
+			containerWindowType = {
+				name = "reform_list_window"
+				position = { x = -16 y = 108 }
+				size = { x = 540 y = 500 }
+				mercator_when = "page_government&reform_list_shown"
+				iconType = {
+					name = "reform_domesticpanel_overlay"
+					position = { x = 0 y = 0 }
+					spriteType = "GFX_reform_government_bg"
+				}
+				iconType = {
+					name = "government_type_icon"
+					position = { x = 22 y = 43 }
+					size = { x = 40 y = 40 }
+					spriteType = "GFX_government_type_icon_big"
+					mercator_style = "contain"
+				}
+				instantTextBoxType = {
+					name = "government_type"
+					position = { x = 67 y = 50 }
+					size = { x = 400 y = 32 }
+					font = "vic_29"
+					format = "left"
+					mercator_binding = "nation_government"
+				}
+				instantTextBoxType = {
+					name = "reform_upgrades_available"
+					position = { x = 30 y = 85 }
+					size = { x = 180 y = 22 }
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "reform_view_available"
+				}
+				instantTextBoxType = {
+					name = "reform_upgrades_next"
+					position = { x = 222 y = 85 }
+					size = { x = 310 y = 22 }
+					font = "vic_18"
+					format = "right"
+					mercator_binding = "reform_view_next"
+				}
+				iconType = {
+					name = "reform_progress"
+					position = { x = 40 y = 103 }
+					size = { x = 480 y = 18 }
+					mercator_sprite_binding = "reform_view_bar_texture"
+					mercator_progress = "reform_view_fill"
+				}
+				iconType = {
+					name = "reform_progress_overlay"
+					position = { x = 26 y = 100 }
+					spriteType = "GFX_reform_progress_frame"
+				}
+				instantTextBoxType = {
+					name = "reform_progress_label"
+					position = { x = 26 y = 106 }
+					size = { x = 506 y = 22 }
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "reform_view_progress"
+					mercator_tooltip = "{reform_list_status}"
+				}
+				listBoxType = {
+					name = "reform_level_list"
+					position = { x = 23 y = 140 }
+					size = { x = 507 y = 306 }
+					mercator_repeat = "reform_view"
+					clipping = "yes"
+					containerWindowType = {
+						name = "reform_level_entry"
+						position = { x = 0 y = 0 }
+						size = { x = 490 y = 156 }
+						iconType = {
+							name = "reform_level_title_banner"
+							position = { x = -10 y = -4 }
+							spriteType = "GFX_government_reform_banner"
+							mercator_tooltip = "{row_tooltip}"
+						}
+						instantTextBoxType = {
+							name = "reform_level_title"
+							position = { x = 19 y = 5 }
+							size = { x = 300 y = 22 }
+							font = "vic_22"
+							format = "left"
+							mercator_binding = "row_label"
+						}
+						iconType = {
+							name = "reform_taken_icon_1"
+							position = { x = 2 y = 28 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_1"
+							mercator_style = "contain"
+							mercator_when = "row_icon_1_taken"
+							mercator_tooltip = "{row_icon_1_tooltip}"
+						}
+						guiButtonType = {
+							name = "reform_icon_1"
+							position = { x = 2 y = 28 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_1"
+							mercator_style = "contain"
+							mercator_when = "row_icon_1_option"
+							mercator_enabled_when = "row_icon_1_enabled"
+							mercator_action = "reform_choose"
+							mercator_argument = "1"
+							mercator_tooltip = "{row_icon_1_tooltip}"
+						}
+						iconType = {
+							name = "reform_taken_icon_2"
+							position = { x = 62 y = 28 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_2"
+							mercator_style = "contain"
+							mercator_when = "row_icon_2_taken"
+							mercator_tooltip = "{row_icon_2_tooltip}"
+						}
+						guiButtonType = {
+							name = "reform_icon_2"
+							position = { x = 62 y = 28 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_2"
+							mercator_style = "contain"
+							mercator_when = "row_icon_2_option"
+							mercator_enabled_when = "row_icon_2_enabled"
+							mercator_action = "reform_choose"
+							mercator_argument = "2"
+							mercator_tooltip = "{row_icon_2_tooltip}"
+						}
+						iconType = {
+							name = "reform_taken_icon_3"
+							position = { x = 122 y = 28 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_3"
+							mercator_style = "contain"
+							mercator_when = "row_icon_3_taken"
+							mercator_tooltip = "{row_icon_3_tooltip}"
+						}
+						guiButtonType = {
+							name = "reform_icon_3"
+							position = { x = 122 y = 28 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_3"
+							mercator_style = "contain"
+							mercator_when = "row_icon_3_option"
+							mercator_enabled_when = "row_icon_3_enabled"
+							mercator_action = "reform_choose"
+							mercator_argument = "3"
+							mercator_tooltip = "{row_icon_3_tooltip}"
+						}
+						iconType = {
+							name = "reform_taken_icon_4"
+							position = { x = 182 y = 28 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_4"
+							mercator_style = "contain"
+							mercator_when = "row_icon_4_taken"
+							mercator_tooltip = "{row_icon_4_tooltip}"
+						}
+						guiButtonType = {
+							name = "reform_icon_4"
+							position = { x = 182 y = 28 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_4"
+							mercator_style = "contain"
+							mercator_when = "row_icon_4_option"
+							mercator_enabled_when = "row_icon_4_enabled"
+							mercator_action = "reform_choose"
+							mercator_argument = "4"
+							mercator_tooltip = "{row_icon_4_tooltip}"
+						}
+						iconType = {
+							name = "reform_taken_icon_5"
+							position = { x = 2 y = 90 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_5"
+							mercator_style = "contain"
+							mercator_when = "row_icon_5_taken"
+							mercator_tooltip = "{row_icon_5_tooltip}"
+						}
+						guiButtonType = {
+							name = "reform_icon_5"
+							position = { x = 2 y = 90 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_5"
+							mercator_style = "contain"
+							mercator_when = "row_icon_5_option"
+							mercator_enabled_when = "row_icon_5_enabled"
+							mercator_action = "reform_choose"
+							mercator_argument = "5"
+							mercator_tooltip = "{row_icon_5_tooltip}"
+						}
+						iconType = {
+							name = "reform_taken_icon_6"
+							position = { x = 62 y = 90 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_6"
+							mercator_style = "contain"
+							mercator_when = "row_icon_6_taken"
+							mercator_tooltip = "{row_icon_6_tooltip}"
+						}
+						guiButtonType = {
+							name = "reform_icon_6"
+							position = { x = 62 y = 90 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_6"
+							mercator_style = "contain"
+							mercator_when = "row_icon_6_option"
+							mercator_enabled_when = "row_icon_6_enabled"
+							mercator_action = "reform_choose"
+							mercator_argument = "6"
+							mercator_tooltip = "{row_icon_6_tooltip}"
+						}
+						iconType = {
+							name = "reform_taken_icon_7"
+							position = { x = 122 y = 90 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_7"
+							mercator_style = "contain"
+							mercator_when = "row_icon_7_taken"
+							mercator_tooltip = "{row_icon_7_tooltip}"
+						}
+						guiButtonType = {
+							name = "reform_icon_7"
+							position = { x = 122 y = 90 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_7"
+							mercator_style = "contain"
+							mercator_when = "row_icon_7_option"
+							mercator_enabled_when = "row_icon_7_enabled"
+							mercator_action = "reform_choose"
+							mercator_argument = "7"
+							mercator_tooltip = "{row_icon_7_tooltip}"
+						}
+						iconType = {
+							name = "reform_taken_icon_8"
+							position = { x = 182 y = 90 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_8"
+							mercator_style = "contain"
+							mercator_when = "row_icon_8_taken"
+							mercator_tooltip = "{row_icon_8_tooltip}"
+						}
+						guiButtonType = {
+							name = "reform_icon_8"
+							position = { x = 182 y = 90 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_8"
+							mercator_style = "contain"
+							mercator_when = "row_icon_8_option"
+							mercator_enabled_when = "row_icon_8_enabled"
+							mercator_action = "reform_choose"
+							mercator_argument = "8"
+							mercator_tooltip = "{row_icon_8_tooltip}"
+						}
+						instantTextBoxType = {
+							name = "selected_reform_title"
+							position = { x = 250 y = 32 }
+							size = { x = 235 y = 22 }
+							font = "vic_22"
+							format = "left"
+							mercator_binding = "row_value"
+						}
+						instantTextBoxType = {
+							name = "selected_reform_description"
+							position = { x = 251 y = 56 }
+							size = { x = 235 y = 90 }
+							font = "vic_18"
+							format = "left"
+							mercator_binding = "row_description"
+						}
+					}
+				}
+				guiButtonType = {
+					name = "back_button"
+					position = { x = 208 y = 450 }
+					quadTextureSprite = "button_type_7"
+					buttonText = "Back"
+					buttonFont = "vic_18"
+					mercator_action = "reform_close"
 				}
 			}
 			containerWindowType = {
@@ -9084,293 +9368,6 @@ guiTypes = {
 		# block at (0, 156) and the defender's at (0, 388), positions inside them unchanged). Shown while the selected army
 		# fights a land battle. Values come from Mercator's battle (docs/EU4_DECOMPILED_RULES.md): each side's die for the
 		# phase and its general's bonus, the share of maximum morale its regiments keep, discipline, tactics and men by type.
-		# EU4's reform view (interface/countryreformview.gui gov_view_reform_select), shown over the map from the reforms
-		# button: positions are the view's, moved so its background (reform_domesticpanel_overlay at -28, 185) sits at the
-		# window's origin. EU4's level entries (a grid of reform icons per level) are flattened here into rows: each level's
-		# banner with the reform taken, then the next level's reforms, enacted by clicking them.
-		containerWindowType = {
-			name = "reform_list_window"
-			position = { x = -270 y = -250 }
-			size = { x = 540 y = 500 }
-			orientation = "CENTER"
-			mercator_style = "floating"
-			mercator_when = "reform_list_shown"
-			iconType = {
-				name = "reform_domesticpanel_overlay"
-				position = { x = 0 y = 0 }
-				spriteType = "GFX_reform_government_bg"
-			}
-			iconType = {
-				name = "government_type_icon"
-				position = { x = 22 y = 43 }
-				size = { x = 40 y = 40 }
-				spriteType = "GFX_government_type_icon_big"
-				mercator_style = "contain"
-			}
-			instantTextBoxType = {
-				name = "government_type"
-				position = { x = 67 y = 50 }
-				size = { x = 400 y = 32 }
-				font = "vic_29"
-				format = "left"
-				mercator_binding = "nation_government"
-			}
-			instantTextBoxType = {
-				name = "reform_upgrades_available"
-				position = { x = 30 y = 85 }
-				size = { x = 180 y = 22 }
-				font = "vic_18"
-				format = "left"
-				mercator_binding = "reform_view_available"
-			}
-			instantTextBoxType = {
-				name = "reform_upgrades_next"
-				position = { x = 222 y = 85 }
-				size = { x = 310 y = 22 }
-				font = "vic_18"
-				format = "right"
-				mercator_binding = "reform_view_next"
-			}
-			iconType = {
-				name = "reform_progress"
-				position = { x = 40 y = 103 }
-				size = { x = 480 y = 18 }
-				mercator_sprite_binding = "reform_view_bar_texture"
-				mercator_progress = "reform_view_fill"
-			}
-			iconType = {
-				name = "reform_progress_overlay"
-				position = { x = 26 y = 100 }
-				spriteType = "GFX_reform_progress_frame"
-			}
-			instantTextBoxType = {
-				name = "reform_progress_label"
-				position = { x = 26 y = 106 }
-				size = { x = 506 y = 22 }
-				font = "vic_18"
-				format = "center"
-				mercator_binding = "reform_view_progress"
-				mercator_tooltip = "{reform_list_status}"
-			}
-			listBoxType = {
-				name = "reform_level_list"
-				position = { x = 23 y = 140 }
-				size = { x = 507 y = 306 }
-				mercator_repeat = "reform_view"
-				clipping = "yes"
-				containerWindowType = {
-					name = "reform_level_entry"
-					position = { x = 0 y = 0 }
-					size = { x = 490 y = 156 }
-					iconType = {
-						name = "reform_level_title_banner"
-						position = { x = -10 y = -4 }
-						spriteType = "GFX_government_reform_banner"
-						mercator_tooltip = "{row_tooltip}"
-					}
-					instantTextBoxType = {
-						name = "reform_level_title"
-						position = { x = 19 y = 5 }
-						size = { x = 300 y = 22 }
-						font = "vic_22"
-						format = "left"
-						mercator_binding = "row_label"
-					}
-					iconType = {
-						name = "reform_taken_icon_1"
-						position = { x = 2 y = 28 }
-						size = { x = 57 y = 57 }
-						mercator_sprite_binding = "row_icon_1"
-						mercator_style = "contain"
-						mercator_when = "row_icon_1_taken"
-						mercator_tooltip = "{row_icon_1_tooltip}"
-					}
-					guiButtonType = {
-						name = "reform_icon_1"
-						position = { x = 2 y = 28 }
-						size = { x = 57 y = 57 }
-						mercator_sprite_binding = "row_icon_1"
-						mercator_style = "contain"
-						mercator_when = "row_icon_1_option"
-						mercator_enabled_when = "row_icon_1_enabled"
-						mercator_action = "reform_choose"
-						mercator_argument = "1"
-						mercator_tooltip = "{row_icon_1_tooltip}"
-					}
-					iconType = {
-						name = "reform_taken_icon_2"
-						position = { x = 62 y = 28 }
-						size = { x = 57 y = 57 }
-						mercator_sprite_binding = "row_icon_2"
-						mercator_style = "contain"
-						mercator_when = "row_icon_2_taken"
-						mercator_tooltip = "{row_icon_2_tooltip}"
-					}
-					guiButtonType = {
-						name = "reform_icon_2"
-						position = { x = 62 y = 28 }
-						size = { x = 57 y = 57 }
-						mercator_sprite_binding = "row_icon_2"
-						mercator_style = "contain"
-						mercator_when = "row_icon_2_option"
-						mercator_enabled_when = "row_icon_2_enabled"
-						mercator_action = "reform_choose"
-						mercator_argument = "2"
-						mercator_tooltip = "{row_icon_2_tooltip}"
-					}
-					iconType = {
-						name = "reform_taken_icon_3"
-						position = { x = 122 y = 28 }
-						size = { x = 57 y = 57 }
-						mercator_sprite_binding = "row_icon_3"
-						mercator_style = "contain"
-						mercator_when = "row_icon_3_taken"
-						mercator_tooltip = "{row_icon_3_tooltip}"
-					}
-					guiButtonType = {
-						name = "reform_icon_3"
-						position = { x = 122 y = 28 }
-						size = { x = 57 y = 57 }
-						mercator_sprite_binding = "row_icon_3"
-						mercator_style = "contain"
-						mercator_when = "row_icon_3_option"
-						mercator_enabled_when = "row_icon_3_enabled"
-						mercator_action = "reform_choose"
-						mercator_argument = "3"
-						mercator_tooltip = "{row_icon_3_tooltip}"
-					}
-					iconType = {
-						name = "reform_taken_icon_4"
-						position = { x = 182 y = 28 }
-						size = { x = 57 y = 57 }
-						mercator_sprite_binding = "row_icon_4"
-						mercator_style = "contain"
-						mercator_when = "row_icon_4_taken"
-						mercator_tooltip = "{row_icon_4_tooltip}"
-					}
-					guiButtonType = {
-						name = "reform_icon_4"
-						position = { x = 182 y = 28 }
-						size = { x = 57 y = 57 }
-						mercator_sprite_binding = "row_icon_4"
-						mercator_style = "contain"
-						mercator_when = "row_icon_4_option"
-						mercator_enabled_when = "row_icon_4_enabled"
-						mercator_action = "reform_choose"
-						mercator_argument = "4"
-						mercator_tooltip = "{row_icon_4_tooltip}"
-					}
-					iconType = {
-						name = "reform_taken_icon_5"
-						position = { x = 2 y = 90 }
-						size = { x = 57 y = 57 }
-						mercator_sprite_binding = "row_icon_5"
-						mercator_style = "contain"
-						mercator_when = "row_icon_5_taken"
-						mercator_tooltip = "{row_icon_5_tooltip}"
-					}
-					guiButtonType = {
-						name = "reform_icon_5"
-						position = { x = 2 y = 90 }
-						size = { x = 57 y = 57 }
-						mercator_sprite_binding = "row_icon_5"
-						mercator_style = "contain"
-						mercator_when = "row_icon_5_option"
-						mercator_enabled_when = "row_icon_5_enabled"
-						mercator_action = "reform_choose"
-						mercator_argument = "5"
-						mercator_tooltip = "{row_icon_5_tooltip}"
-					}
-					iconType = {
-						name = "reform_taken_icon_6"
-						position = { x = 62 y = 90 }
-						size = { x = 57 y = 57 }
-						mercator_sprite_binding = "row_icon_6"
-						mercator_style = "contain"
-						mercator_when = "row_icon_6_taken"
-						mercator_tooltip = "{row_icon_6_tooltip}"
-					}
-					guiButtonType = {
-						name = "reform_icon_6"
-						position = { x = 62 y = 90 }
-						size = { x = 57 y = 57 }
-						mercator_sprite_binding = "row_icon_6"
-						mercator_style = "contain"
-						mercator_when = "row_icon_6_option"
-						mercator_enabled_when = "row_icon_6_enabled"
-						mercator_action = "reform_choose"
-						mercator_argument = "6"
-						mercator_tooltip = "{row_icon_6_tooltip}"
-					}
-					iconType = {
-						name = "reform_taken_icon_7"
-						position = { x = 122 y = 90 }
-						size = { x = 57 y = 57 }
-						mercator_sprite_binding = "row_icon_7"
-						mercator_style = "contain"
-						mercator_when = "row_icon_7_taken"
-						mercator_tooltip = "{row_icon_7_tooltip}"
-					}
-					guiButtonType = {
-						name = "reform_icon_7"
-						position = { x = 122 y = 90 }
-						size = { x = 57 y = 57 }
-						mercator_sprite_binding = "row_icon_7"
-						mercator_style = "contain"
-						mercator_when = "row_icon_7_option"
-						mercator_enabled_when = "row_icon_7_enabled"
-						mercator_action = "reform_choose"
-						mercator_argument = "7"
-						mercator_tooltip = "{row_icon_7_tooltip}"
-					}
-					iconType = {
-						name = "reform_taken_icon_8"
-						position = { x = 182 y = 90 }
-						size = { x = 57 y = 57 }
-						mercator_sprite_binding = "row_icon_8"
-						mercator_style = "contain"
-						mercator_when = "row_icon_8_taken"
-						mercator_tooltip = "{row_icon_8_tooltip}"
-					}
-					guiButtonType = {
-						name = "reform_icon_8"
-						position = { x = 182 y = 90 }
-						size = { x = 57 y = 57 }
-						mercator_sprite_binding = "row_icon_8"
-						mercator_style = "contain"
-						mercator_when = "row_icon_8_option"
-						mercator_enabled_when = "row_icon_8_enabled"
-						mercator_action = "reform_choose"
-						mercator_argument = "8"
-						mercator_tooltip = "{row_icon_8_tooltip}"
-					}
-					instantTextBoxType = {
-						name = "selected_reform_title"
-						position = { x = 250 y = 32 }
-						size = { x = 235 y = 22 }
-						font = "vic_22"
-						format = "left"
-						mercator_binding = "row_value"
-					}
-					instantTextBoxType = {
-						name = "selected_reform_description"
-						position = { x = 251 y = 56 }
-						size = { x = 235 y = 90 }
-						font = "vic_18"
-						format = "left"
-						mercator_binding = "row_description"
-					}
-				}
-			}
-			guiButtonType = {
-				name = "back_button"
-				position = { x = 208 y = 450 }
-				quadTextureSprite = "button_type_7"
-				buttonText = "Back"
-				buttonFont = "vic_18"
-				mercator_action = "reform_close"
-			}
-		}
 		# The build list: buildings the player may start in the selected province (eu4_preview_buildings.hpp), with their
 		# cost and time. EU4 lists them in the province view's buildings tab; here a list over the map.
 		containerWindowType = {
