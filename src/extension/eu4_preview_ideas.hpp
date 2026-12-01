@@ -37,6 +37,12 @@ inline bool preview_choose_idea_group(preview_catalog& catalog, unsigned country
 	catalog.countries[country].idea_choices.push_back({uint16_t(group), 0});
 	return true;
 }
+// IDEA_TO_TECH (FUN_1409309b0, the country modifier update): each idea taken in a (non-national) group lowers the
+// technology cost of the group's category by 2%.
+inline std::string preview_idea_tech_cost_key(unsigned category) {
+	static constexpr std::array<char const*, 3> keys{"adm_tech_cost_modifier", "dip_tech_cost_modifier", "mil_tech_cost_modifier"};
+	return keys[std::min(2u, category)];
+}
 // Buys the next idea of the group in a slot with the group's category of power. The 7th adds the group's bonus. Every
 // 3 ideas taken unlock the next national idea, and all 7 national ideas add the national ambition.
 inline bool preview_buy_idea(preview_catalog& catalog, unsigned country, size_t slot) {
@@ -50,6 +56,7 @@ inline bool preview_buy_idea(preview_catalog& catalog, unsigned country, size_t 
 	if(c.military.power[def.category] < cost) return false;
 	c.military.power[def.category] -= cost;
 	for(auto const& [key, value] : def.idea_modifiers[choice.taken]) c.start_modifiers[key] += value;
+	c.start_modifiers[preview_idea_tech_cost_key(def.category)] += -.02; // IDEA_TO_TECH (FUN_1409309b0)
 	if(++choice.taken == def.idea_modifiers.size())
 		for(auto const& [key, value] : def.bonus) c.start_modifiers[key] += value;
 	unsigned taken = 0;
@@ -59,6 +66,34 @@ inline bool preview_buy_idea(preview_catalog& catalog, unsigned country, size_t 
 		for(auto const& [key, value] : c.national_idea_modifiers[c.national_ideas_unlocked]) c.start_modifiers[key] += value;
 		if(++c.national_ideas_unlocked == c.national_idea_modifiers.size())
 			for(auto const& [key, value] : c.national_ambition) c.start_modifiers[key] += value;
+	}
+	return true;
+}
+// Abandoning a group (countrycommands.cpp FUN_1402a7f60): ABANDON_IDEAGROUP_REFUND (10%) of PS_BUY_IDEA (400) for
+// each idea taken comes back as the group's category of power, and the group leaves its slot (later groups move up).
+// Its ideas, its bonus and their IDEA_TO_TECH discount go; national ideas re-lock down to one per 3 ideas still taken
+// (the national ambition with the 7th), which the command's follow-up checks (FUN_1402a8210) are taken to do.
+inline bool preview_abandon_idea_group(preview_catalog& catalog, unsigned country, size_t slot) {
+	if(country >= catalog.countries.size()) return false;
+	auto& c = catalog.countries[country];
+	if(slot >= c.idea_choices.size()) return false;
+	const auto choice = c.idea_choices[slot];
+	auto const& def = catalog.idea_groups[choice.group];
+	c.military.power[def.category] += std::floor(.10 * 400.0 * choice.taken);
+	for(size_t i = 0; i < choice.taken && i < def.idea_modifiers.size(); ++i)
+		for(auto const& [key, value] : def.idea_modifiers[i]) c.start_modifiers[key] -= value;
+	if(choice.taken == def.idea_modifiers.size())
+		for(auto const& [key, value] : def.bonus) c.start_modifiers[key] -= value;
+	c.start_modifiers[preview_idea_tech_cost_key(def.category)] -= -.02 * choice.taken;
+	c.idea_choices.erase(c.idea_choices.begin() + std::ptrdiff_t(slot));
+	unsigned taken = 0;
+	for(auto const& other : c.idea_choices) taken += other.taken;
+	const unsigned unlocked = std::min<unsigned>(unsigned(c.national_idea_modifiers.size()), taken / 3);
+	while(c.national_ideas_unlocked > unlocked) {
+		if(c.national_ideas_unlocked == c.national_idea_modifiers.size())
+			for(auto const& [key, value] : c.national_ambition) c.start_modifiers[key] -= value;
+		--c.national_ideas_unlocked;
+		for(auto const& [key, value] : c.national_idea_modifiers[c.national_ideas_unlocked]) c.start_modifiers[key] -= value;
 	}
 	return true;
 }

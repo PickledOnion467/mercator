@@ -5106,6 +5106,16 @@ guiTypes = {
 					mercator_argument = "1"
 					mercator_tooltip = "{idea_slot_1_tip}"
 				}
+				# EU4 countryideasview.gui abandon_idea_button at (203, 5) of the group item (list origin = slot - (7, 10)).
+				guiButtonType = {
+					name = "ideas_slot_1_abandon"
+					position = { x = 228 y = 248 }
+					quadTextureSprite = "GFX_abandon_idea"
+					mercator_when = "idea_slot_1_chosen"
+					mercator_action = "idea_abandon"
+					mercator_argument = "1"
+					mercator_tooltip = "{idea_slot_1_abandon_tip}"
+				}
 				instantTextBoxType = {
 					name = "ideas_slot_1_text"
 					position = { x = 47 y = 272 }
@@ -5123,6 +5133,16 @@ guiTypes = {
 					mercator_action = "idea_slot"
 					mercator_argument = "2"
 					mercator_tooltip = "{idea_slot_2_tip}"
+				}
+				# EU4 countryideasview.gui abandon_idea_button at (203, 5) of the group item (list origin = slot - (7, 10)).
+				guiButtonType = {
+					name = "ideas_slot_2_abandon"
+					position = { x = 479 y = 248 }
+					quadTextureSprite = "GFX_abandon_idea"
+					mercator_when = "idea_slot_2_chosen"
+					mercator_action = "idea_abandon"
+					mercator_argument = "2"
+					mercator_tooltip = "{idea_slot_2_abandon_tip}"
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_2_text"
@@ -5142,6 +5162,16 @@ guiTypes = {
 					mercator_argument = "3"
 					mercator_tooltip = "{idea_slot_3_tip}"
 				}
+				# EU4 countryideasview.gui abandon_idea_button at (203, 5) of the group item (list origin = slot - (7, 10)).
+				guiButtonType = {
+					name = "ideas_slot_3_abandon"
+					position = { x = 228 y = 328 }
+					quadTextureSprite = "GFX_abandon_idea"
+					mercator_when = "idea_slot_3_chosen"
+					mercator_action = "idea_abandon"
+					mercator_argument = "3"
+					mercator_tooltip = "{idea_slot_3_abandon_tip}"
+				}
 				instantTextBoxType = {
 					name = "ideas_slot_3_text"
 					position = { x = 47 y = 352 }
@@ -5159,6 +5189,16 @@ guiTypes = {
 					mercator_action = "idea_slot"
 					mercator_argument = "4"
 					mercator_tooltip = "{idea_slot_4_tip}"
+				}
+				# EU4 countryideasview.gui abandon_idea_button at (203, 5) of the group item (list origin = slot - (7, 10)).
+				guiButtonType = {
+					name = "ideas_slot_4_abandon"
+					position = { x = 479 y = 328 }
+					quadTextureSprite = "GFX_abandon_idea"
+					mercator_when = "idea_slot_4_chosen"
+					mercator_action = "idea_abandon"
+					mercator_argument = "4"
+					mercator_tooltip = "{idea_slot_4_abandon_tip}"
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_4_text"
@@ -5178,6 +5218,16 @@ guiTypes = {
 					mercator_argument = "5"
 					mercator_tooltip = "{idea_slot_5_tip}"
 				}
+				# EU4 countryideasview.gui abandon_idea_button at (203, 5) of the group item (list origin = slot - (7, 10)).
+				guiButtonType = {
+					name = "ideas_slot_5_abandon"
+					position = { x = 228 y = 408 }
+					quadTextureSprite = "GFX_abandon_idea"
+					mercator_when = "idea_slot_5_chosen"
+					mercator_action = "idea_abandon"
+					mercator_argument = "5"
+					mercator_tooltip = "{idea_slot_5_abandon_tip}"
+				}
 				instantTextBoxType = {
 					name = "ideas_slot_5_text"
 					position = { x = 47 y = 432 }
@@ -5195,6 +5245,16 @@ guiTypes = {
 					mercator_action = "idea_slot"
 					mercator_argument = "6"
 					mercator_tooltip = "{idea_slot_6_tip}"
+				}
+				# EU4 countryideasview.gui abandon_idea_button at (203, 5) of the group item (list origin = slot - (7, 10)).
+				guiButtonType = {
+					name = "ideas_slot_6_abandon"
+					position = { x = 479 y = 408 }
+					quadTextureSprite = "GFX_abandon_idea"
+					mercator_when = "idea_slot_6_chosen"
+					mercator_action = "idea_abandon"
+					mercator_argument = "6"
+					mercator_tooltip = "{idea_slot_6_abandon_tip}"
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_6_text"
@@ -5214,6 +5274,16 @@ guiTypes = {
 					mercator_argument = "7"
 					mercator_tooltip = "{idea_slot_7_tip}"
 				}
+				# EU4 countryideasview.gui abandon_idea_button at (203, 5) of the group item (list origin = slot - (7, 10)).
+				guiButtonType = {
+					name = "ideas_slot_7_abandon"
+					position = { x = 228 y = 488 }
+					quadTextureSprite = "GFX_abandon_idea"
+					mercator_when = "idea_slot_7_chosen"
+					mercator_action = "idea_abandon"
+					mercator_argument = "7"
+					mercator_tooltip = "{idea_slot_7_abandon_tip}"
+				}
 				instantTextBoxType = {
 					name = "ideas_slot_7_text"
 					position = { x = 47 y = 512 }
@@ -5231,6 +5301,16 @@ guiTypes = {
 					mercator_action = "idea_slot"
 					mercator_argument = "8"
 					mercator_tooltip = "{idea_slot_8_tip}"
+				}
+				# EU4 countryideasview.gui abandon_idea_button at (203, 5) of the group item (list origin = slot - (7, 10)).
+				guiButtonType = {
+					name = "ideas_slot_8_abandon"
+					position = { x = 479 y = 488 }
+					quadTextureSprite = "GFX_abandon_idea"
+					mercator_when = "idea_slot_8_chosen"
+					mercator_action = "idea_abandon"
+					mercator_argument = "8"
+					mercator_tooltip = "{idea_slot_8_abandon_tip}"
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_8_text"

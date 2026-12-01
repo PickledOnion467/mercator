@@ -427,7 +427,16 @@ Opening it closes the management view and the army selection, as EU4's peace vie
   - the next open slot opens EU4's picker (`countryideaview_ideagroupunlock`, three lists by category) with the groups whose trigger holds;
   - clicking a chosen group's slot buys its next idea with that category's power; the 7th adds the group's bonus;
   - every 3 ideas taken unlock the next national idea, and all 7 add the national ambition.
-  - Not modelled: abandoning a group (`ABANDON_IDEAGROUP_REFUND`) and `IDEA_TO_TECH`. EU4 buys an idea by clicking its icon; here the slot button buys the next one.
+  - **IDEA_TO_TECH** (FUN_1409309b0): each idea taken in a non-national group lowers its category's technology cost by
+    2%.
+  - **Abandoning** (FUN_1402a7f60, EU4's abandon_idea_button on a chosen group):
+    - refunds ABANDON_IDEAGROUP_REFUND (10%) × PS_BUY_IDEA (400) per idea taken, in the group's power;
+    - removes the group (later groups move up), its ideas, its bonus and their technology discount;
+    - national ideas lock again down to one per 3 ideas still taken. The command's follow-up checks (FUN_1402a8210) are
+      taken to do this.
+  - EU4 buys an idea by clicking its icon; here the slot button buys the next one.
+  - Declare study: abandoning Innovative Ideas with one idea refunds 40 administrative power. The −0.02 administrative
+    technology cost goes, and the idea's modifier is removed. The button's look in the page is not captured.
 - **Declare study** (administrative level set to 5): 18 groups listed, Innovative Ideas chosen, its first idea bought for 400 power (prestige decay 5% → 4%).
 
 ## Constructing buildings (from the script files; the build command is not traced)

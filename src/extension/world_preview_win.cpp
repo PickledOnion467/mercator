@@ -999,6 +999,13 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::idea_abandon:
+			// EU4's abandon_idea_button on a chosen group (preview_abandon_idea_group).
+			if(const auto player = frontend.playing_country(); player && target.argument >= 1) {
+				if(preview_abandon_idea_group(data.catalog, unsigned(player), target.argument - 1)) preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::idea_choose:
 			// The argument is the group's catalog index + 1 (repeat_id of the idea_groups_* lists).
 			if(const auto player = frontend.playing_country(); player && target.argument >= 1) {
@@ -3999,6 +4006,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							" listed=" << listed << " chosen=" << (first ? data.catalog.idea_groups[first - 1].key : std::string("-")) <<
 							" cost=" << preview_idea_cost(player_nation) << " taken=" << (player_nation.idea_choices.empty() ? 0 : int(player_nation.idea_choices.back().taken)) <<
 							" first_modifier=" << tradition_before << "->" << (first ? preview_country_modifier(player_nation, data.catalog.idea_groups[first - 1].idea_modifiers[0].front().first) : 0.0) << "\n";
+						if(first && !player_nation.idea_choices.empty()) {
+							// The chosen group with one idea (its abandon button), then abandoned: refund and IDEA_TO_TECH undone.
+							view.draw();
+							snap("-ideas-chosen", 1305);
+							const auto key = preview_idea_tech_cost_key(power_kind);
+							const double discount = preview_country_modifier(player_nation, key), power_before = player_nation.military.power[power_kind];
+							view.activate_ui({preview_ui_action::idea_abandon, unsigned(player_nation.idea_choices.size())});
+							study_report << "ideas_abandon tech_cost_modifier=" << discount << "->" << preview_country_modifier(player_nation, key)
+								<< " refund=" << (player_nation.military.power[power_kind] - power_before) << " groups=" << player_nation.idea_choices.size()
+								<< " first_modifier=" << preview_country_modifier(player_nation, data.catalog.idea_groups[first - 1].idea_modifiers[0].front().first) << "\n";
+						}
 						player_nation.military.power[power_kind] = saved_power;
 						player_nation.tech[0] = adm_level_saved;
 							{
