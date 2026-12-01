@@ -1290,15 +1290,24 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		// Casus belli types (common/cb_types).
 		for(auto const& entry : files.list("common/cb_types", ".txt")) {
 			const auto path = files.resolve(entry);
-			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& document = *shared;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
 			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
 				if(!document.nodes[top].block) continue;
 				preview_catalog::cb_type type;
+				type.document = document_index;
 				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
 					auto const& f = document.nodes[field];
-					if(f.block) continue;
+					if(f.block) {
+						if(f.key == "prerequisites_self") type.prerequisites_self = field;
+						else if(f.key == "prerequisites") type.prerequisites = field;
+						continue;
+					}
 					if(f.key == "months") type.months = std::atoi(f.value.c_str());
 					else if(f.key == "is_triggered_only") type.triggered_only = f.value == "yes";
+					else if(f.key == "valid_for_subject") type.valid_for_subject = f.value != "no";
 				}
 				catalog.cb_types.insert_or_assign(document.nodes[top].key, type);
 			}

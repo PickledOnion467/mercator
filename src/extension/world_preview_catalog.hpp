@@ -567,7 +567,7 @@ struct preview_catalog {
 	std::unordered_map<std::string, opinion_modifier> opinion_modifiers;
 	std::unordered_map<std::string, bool> personal_union_groups;
 	// common/cb_types: each type's default months (0: none) and whether only scripts grant it (is_triggered_only).
-	struct cb_type { int months = 0; bool triggered_only = false; };
+	struct cb_type { int months = 0; bool triggered_only = false, valid_for_subject = true; uint32_t document = 0, prerequisites_self = 0, prerequisites = 0; };
 	std::unordered_map<std::string, cb_type> cb_types;
 	// common/powerprojection: power, min, max and yearly_decay of each type (no min/max: unbounded; decay = no: 0).
 	struct power_projection_def { double power = 0, min = -1e9, max = 1e9, decay = 0; };

@@ -681,8 +681,23 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			}
 			const auto def = catalog.cb_types.find(type);
 			const auto other = preview_scope_country(scope, target);
-			if(def == catalog.cb_types.end() || !def->second.triggered_only || !other) return std::nullopt;
-			return std::ranges::any_of(c.casus_belli, [&](auto const& cb) { return cb.target == *other && cb.type == type && cb.until > int(catalog.today); });
+			if(def == catalog.cb_types.end() || !other) return std::nullopt;
+			if(std::ranges::any_of(c.casus_belli, [&](auto const& cb) { return cb.target == *other && cb.type == type && cb.until > int(catalog.today); })) return true;
+			if(def->second.triggered_only) return false;
+			// A type the game grants itself: its prerequisites_self (the holder) and prerequisites (the holder, FROM the
+			// target) hold, and valid_for_subject = no rules out a subject (inferred from common/cb_types).
+			if(!def->second.valid_for_subject && c.overlord) return false;
+			if(def->second.document >= catalog.event_documents.size()) return std::nullopt;
+			auto const& cb_doc = *catalog.event_documents[def->second.document];
+			preview_trigger_scope cb_scope{&catalog, scope.country, scope.year, 0, scope.country, *other};
+			std::optional<bool> result = true;
+			for(const auto block : {def->second.prerequisites_self, def->second.prerequisites}) {
+				if(!block) continue;
+				const auto held = preview_eval_trigger(cb_doc, block, cb_scope);
+				if(held == false) return false;
+				if(!held) result = std::nullopt;
+			}
+			return result;
 		}
 		// is_or_was_tag = { tag = X ... }: any of the tags (tag changes are not simulated, so the current tag).
 		if(node.key == "is_or_was_tag") {
@@ -698,6 +713,25 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			return preview_eval_trigger(doc, index, inner);
 		}
 		return std::nullopt;
+	}
+	// core_claim = <country>: the scope country has a core or a claim on a province that country owns (cb_core's
+	// prerequisite).
+	if(node.key == "core_claim" && !node.block && !scope.province) {
+		const auto other = preview_scope_country(scope, node.value);
+		if(!other) return std::nullopt;
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+			if(catalog.owners[p] != *other) continue;
+			auto const& pr = catalog.province_profiles[p];
+			if(std::ranges::find(pr.core_countries, scope.country) != pr.core_countries.end() ||
+					std::ranges::find(pr.claim_countries, scope.country) != pr.claim_countries.end()) return true;
+		}
+		return false;
+	}
+	// is_neighbor_of = <country>: they share a land border (preview_border_countries).
+	if(node.key == "is_neighbor_of" && !node.block && !scope.province) {
+		const auto other = preview_scope_country(scope, node.value);
+		if(!other) return std::nullopt;
+		return std::ranges::binary_search(preview_border_countries(catalog, scope.country), *other);
 	}
 	if(node.key == "factor") return true; // a mean_time_to_happen modifier's factor, not a condition
 	if(node.key == "tooltip" && !node.block) return true; // custom_trigger_tooltip's text, not a condition

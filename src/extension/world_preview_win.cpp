@@ -4884,6 +4884,15 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									study_report << "life_10_years countries=" << owned << " ruler_changes=" << rulers << " heirs_born=" << heirs_born << " heirs_lost=" << heirs_lost << " advisor_deaths=" << (advisors_before - advisors_after) << "\n";
 									c.countries = saved_nations; c.today = saved_today;
 								}
+								{ // Casus belli from cb_types prerequisites: France against England and Castile.
+									static auto cb_doc = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+										"a = { has_casus_belli = { type = cb_core target = ENG } } b = { has_casus_belli = { type = cb_claim target = ENG } } c = { has_casus_belli = { type = cb_core target = CAS } }", "study"));
+									const auto show = [&](std::optional<bool> v) { return v ? (*v ? "yes" : "no") : "undecided"; };
+									study_report << "casus_belli";
+									for(auto cb_top = cb_doc->nodes[0].first_child; cb_top; cb_top = cb_doc->nodes[cb_top].next_sibling)
+										study_report << " " << cb_doc->nodes[cb_top].key << "=" << show(preview_eval_trigger(*cb_doc, cb_top, {&c, fra, 1445}));
+									study_report << "\n";
+								}
 								{ // Revanchism: France at 50 for a month (recovery_motivation x share); restored.
 									const auto saved_nations = c.countries;
 									c.countries[fra].revanchism = 50;

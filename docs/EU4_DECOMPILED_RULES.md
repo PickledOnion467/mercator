@@ -1206,8 +1206,13 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   - `add_casus_belli` / `reverse_add_casus_belli = { target type months }` give the holder a casus belli of the type
     against the target, for `months` (else the type's months in common/cb_types; none: until removed);
     `remove_casus_belli` takes it away; they expire daily.
-  - `has_casus_belli` is decided only for types marked is_triggered_only (31), the ones only scripts grant. The
-    engine's own (cores, claims, and others) are not modelled, so for those types it stays undecided.
+  - `has_casus_belli`: a casus belli a script granted holds. A type marked is_triggered_only (31) holds only when
+    granted. Any other type holds when its `prerequisites_self` (the holder) and `prerequisites` (the holder, FROM the
+    target) hold. valid_for_subject = no rules out a subject. Undecided conditions leave it undecided. This reading
+    is inferred from common/cb_types.
+    - New triggers for these: `core_claim = <country>` (a core or claim on a province it owns) and
+      `is_neighbor_of = <country>` (a land border).
+    - Study: France has cb_core on England and not on Castile; cb_claim on England stays undecided.
   - War declarations do not use them yet (superiority goal).
 - **Trading bonus** (FUN_14037ee90; `trading_bonus` trigger, not ported):
   - A country has the bonus in a good when its `traded` amount of the good (country +0xc8) is at least
