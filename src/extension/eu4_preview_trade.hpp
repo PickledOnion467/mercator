@@ -47,8 +47,7 @@ inline double preview_province_trade_power(preview_catalog const& catalog, uint1
 inline double preview_trade_efficiency(preview_country const& country) {
 	double efficiency = 0;
 	if(const auto found = country.start_modifiers.find("trade_efficiency"); found != country.start_modifiers.end()) efficiency += found->second;
-	for(size_t e = 0; e < country.estate_keys.size() && e < country.estate_influence.size(); ++e)
-		if(country.estate_keys[e] == "estate_burghers") efficiency += .2 * country.estate_influence[e] / 100.0;
+	// The burghers' trade efficiency comes in with the estates' country modifiers (preview_sync_estate_modifiers).
 	return efficiency;
 }
 

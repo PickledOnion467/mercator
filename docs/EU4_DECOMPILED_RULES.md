@@ -1747,3 +1747,11 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
 - Mercator has city, core and culture. Against the 1445.2.2 save's last-month tax, 255 of 665 countries are within 2%;
   adding intolerance gave 241 and unrest 252, so both are left out for now: the save's month has 83 days of play behind
   it (estate privileges, stability, events), and which inputs differ is not settled.
+
+## Estates' country modifiers
+
+- FUN_14092ece0: each estate gives country_modifier_happy at loyalty >= ESTATE_HAPPY_THRESHOLD (60), _angry below
+  ESTATE_ANGRY_THRESHOLD (30), _neutral between (common/estates), scaled by FUN_140717910 from the estate's influence
+  (clamped 0-100): 0 at 0, 0.25 below ESTATE_INFLUENCE_LEVEL_1 (20), 0.5 below LEVEL_2 (40), 0.75 below LEVEL_3 (60), else 1.
+- With it (the clergy's +0.2 tax and the others), 484 of 665 countries' tax is within 2% of the 1445.2.2 save, from 273.
+- The flat national tax (all_nations' global_tax_income 12) is not scaled by the tax modifier (Kaunas: 12 + 3 x 1.3 = 15.9).

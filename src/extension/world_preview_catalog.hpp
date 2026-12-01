@@ -214,6 +214,7 @@ struct preview_country {
 	// Per estate (same order): its start-date influence (percent) and land share (percent of development), and whether every
 	// influence condition could be decided (otherwise the influence is a lower bound and the shares are approximate).
 	std::vector<std::string> estate_keys; // common/estates keys of `estates`, same order
+	std::unordered_map<std::string, double> estate_modifier_applied; // "estate|key" -> the estate country modifier amount applied
 	// Merchants the player has placed: the node, and whether it collects there or steers trade to outgoing link `direction`.
 	struct merchant { uint16_t node = 0; bool steer = false; uint16_t direction = 0; uint16_t days_left = 0; }; // days_left: still travelling
 	std::vector<merchant> merchants_placed;
@@ -750,6 +751,8 @@ struct preview_catalog {
 	std::vector<trade_modifier> trade_modifiers;
 	// Static local_tax_modifier terms (city, core, same_culture_group, non_accepted_culture), read at the economy import.
 	double city_tax_term = 0.25, core_tax_term = 0.75, same_group_tax_term = -0.15, other_culture_tax_term = -0.33;
+	// common/estates country_modifier_happy / _neutral / _angry per estate key (index 0 happy, 1 neutral, 2 angry).
+	std::unordered_map<std::string, std::array<std::vector<std::pair<std::string, double>>, 3>> estate_country_modifiers;
 	std::vector<double> province_base_unrest; // per province: add_unrest's base unrest (+0x408), -UNREST_DECAY/12 a month
 	// Countries that have been in a war that ended (war exhaustion, not modelled, may have grown) and countries that took
 	// provinces in a peace (aggressive expansion, not modelled, may count against them).

@@ -91,6 +91,30 @@ inline void preview_sync_emperor_bonuses(preview_catalog& catalog) {
 	apply(emperor, "free_cities_in_hre", free);
 	catalog.emperor_bonus_holder = emperor; catalog.emperor_bonus_states = states; catalog.emperor_bonus_free = free;
 }
+// Estates' country modifiers (FUN_14092ece0): country_modifier_happy at loyalty >= ESTATE_HAPPY_THRESHOLD (60),
+// _angry below ESTATE_ANGRY_THRESHOLD (30), _neutral between, scaled by the estate's influence (FUN_140717910, influence
+// clamped to 0-100): 0 at 0, 0.25 below ESTATE_INFLUENCE_LEVEL_1 (20), 0.5 below LEVEL_2 (40), 0.75 below LEVEL_3 (60),
+// else 1. The clergy's neutral +0.2 tax at 20-40 influence (+0.1) is the tax the 1445.2.2 save shows beyond the rest.
+inline void preview_sync_estate_modifiers(preview_catalog& catalog) {
+	for(auto& c : catalog.countries) {
+		std::unordered_map<std::string, double> want;
+		for(size_t e = 0; c.owned && e < c.estate_keys.size(); ++e) {
+			const auto defs = catalog.estate_country_modifiers.find(c.estate_keys[e]);
+			if(defs == catalog.estate_country_modifiers.end()) continue;
+			const double loyalty = e < c.estate_loyalty.size() ? c.estate_loyalty[e] : 30.0;
+			const double influence = std::clamp(e < c.estate_influence.size() ? c.estate_influence[e] : 0.0, 0.0, 100.0);
+			const double scale = influence == 0 ? 0.0 : influence < 20 ? 0.25 : influence < 40 ? 0.5 : influence < 60 ? 0.75 : 1.0;
+			auto const& terms = defs->second[loyalty >= 60 ? 0 : loyalty < 30 ? 2 : 1];
+			for(auto const& [key, value] : terms) want[key] += value * scale;
+		}
+		for(auto& [key, applied] : c.estate_modifier_applied) {
+			const double now = want.contains(key) ? want[key] : 0.0;
+			if(now != applied) { c.start_modifiers[key] += now - applied; applied = now; }
+		}
+		for(auto const& [key, now] : want)
+			if(!c.estate_modifier_applied.contains(key)) { c.start_modifiers[key] += now; c.estate_modifier_applied[key] = now; }
+	}
+}
 inline void preview_aggregate_economy(preview_catalog& catalog) {
 	preview_update_overextension(catalog);
 	auto const& k = catalog.economy_constants;

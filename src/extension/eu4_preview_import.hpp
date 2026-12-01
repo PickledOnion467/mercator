@@ -1401,6 +1401,22 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				}
 			}
 		}
+		// Estates' country modifiers (common/estates: country_modifier_happy / _neutral / _angry).
+		for(auto const& entry : files.list("common/estates", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				auto& slots = catalog.estate_country_modifiers[document.nodes[top].key];
+				for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling) {
+					auto const& n = document.nodes[part];
+					const int slot = n.key == "country_modifier_happy" ? 0 : n.key == "country_modifier_neutral" ? 1 : n.key == "country_modifier_angry" ? 2 : -1;
+					if(slot < 0 || !n.block) continue;
+					for(auto f = n.first_child; f; f = document.nodes[f].next_sibling)
+						if(!document.nodes[f].block) slots[size_t(slot)].emplace_back(document.nodes[f].key, std::atof(document.nodes[f].value.c_str()));
+				}
+			}
+		}
 		// Ruler personalities (common/ruler_personalities).
 		for(auto const& entry : files.list("common/ruler_personalities", ".txt")) {
 			const auto path = files.resolve(entry);

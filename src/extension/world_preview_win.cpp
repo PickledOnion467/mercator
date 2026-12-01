@@ -1289,6 +1289,7 @@ struct preview {
 				data.catalog.startup_fired = true;
 				assign_port_seas();
 				preview_start_validate_reforms(data.catalog); // reforms whose potential fails at the start
+				preview_sync_estate_modifiers(data.catalog); // estates' country modifiers by loyalty and influence
 				preview_aggregate_economy(data.catalog);
 				preview_start_institutions(data.catalog); // also registers the start's states (catalog.states)
 				preview_rank_great_powers(data.catalog);
@@ -1349,6 +1350,7 @@ struct preview {
 				preview_revanchism_month(data.catalog);
 				preview_corruption_month(data.catalog); // yearly_corruption / 12, its static modifier
 				preview_government_values_month(data.catalog); // legitimacy, horde unity; prestige and marriage modifiers
+				preview_sync_estate_modifiers(data.catalog); // estates' country modifiers by loyalty and influence
 				preview_absolutism_month(data.catalog);
 				preview_ruler_personalities_month(data.catalog, event_dice); // FUN_140312c50
 				preview_triggered_modifiers_month(data.catalog); // province triggered modifiers' values
@@ -3507,6 +3509,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		if(frontend_ui) {
 			// The start's reform check (reforms whose potential fails are dropped), before anything runs.
 			preview_start_validate_reforms(data.catalog);
+			preview_sync_estate_modifiers(data.catalog);
 			preview_aggregate_economy(data.catalog);
 			// MERCATOR_ECONOMY_DUMP=<file>: every country's start economy, for comparing with a save.
 			char path[512] = {};
