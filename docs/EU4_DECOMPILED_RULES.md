@@ -769,7 +769,16 @@ Ported in `src/extension/eu4_preview_events.hpp` (`preview_add_opinion`, `previe
   - Study: England at level 1 is offered enforce_privileges, quash_noble_power, grant_noble_castle_rights,
     maintain_nobles_status_quo and grant_military_command (grant_nobles_electorate and blackmail_nobility blocked).
     With 150 progress it enacts enforce_privileges: 50 left, level 2, the next costs 140.
-  - The AI does not enact reforms (an AI choice, not simulated).
+  - **The AI's reforms** (FUN_1400a44f0, ai.cpp):
+    - Every 15 days for each AI country (its id % 15 against the day), when its progress covers the next level's
+      cost, it enacts the enactable reform with the highest weight.
+    - The weight is the reform's `ai` factor times the factors of its `modifier` blocks that hold, capped at 300000.
+      The best starts at 0, so zero weights still tie and negative ones never win.
+    - Ties are drawn at random; the draw itself is not read, so a uniform pick is used.
+    - Not ported: an adjustment for reforms with governing_capacity modifiers (governing capacity is not modelled),
+      and centralising states once every level is filled.
+    - Study: every country given 150 progress, over 15 days 627 of 665 enact one. The most common picks are
+      civil_society (92), native_oral_tradition (85), martial_society (81), then the monarchies' nobility reforms.
 
 ## Total opinion (has_opinion)
 

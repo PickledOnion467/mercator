@@ -336,6 +336,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(!document.nodes[field].block) continue;
 					if(document.nodes[field].key == "potential") conditions.potential = field;
 					else if(document.nodes[field].key == "trigger") conditions.trigger = field;
+					else if(document.nodes[field].key == "ai") conditions.ai = field;
 				}
 				catalog.reform_condition_nodes.insert_or_assign(document.nodes[top].key, conditions);
 			}

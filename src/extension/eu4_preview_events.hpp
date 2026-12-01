@@ -1648,6 +1648,45 @@ inline bool preview_enact_reform(preview_catalog& catalog, unsigned country, std
 	c.reform_progress -= cost;
 	return true;
 }
+// The AI's reforms (eu4.exe FUN_1400a44f0, ai.cpp): every 15 days for each country (its id % 15 against the day), when
+// its progress covers the next level's cost, it enacts the next level's enactable reform with the highest weight: the
+// reform's `ai` factor times the factors of its `modifier` blocks that hold (capped at 300000). Ties are drawn at random
+// (the draw's details are not read; uniform here). Not ported: a governing-capacity adjustment for reforms with
+// governing_capacity modifiers (governing capacity is not modelled), and centralising states after the last level.
+inline void preview_ai_reforms(preview_catalog& catalog, int year, std::mt19937& dice) {
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& k = catalog.countries[id];
+		if(!k.owned || (catalog.player && id == catalog.player) || int(id % 15) != int(catalog.today) % 15) continue;
+		if(k.reform_progress < preview_next_reform_cost(catalog, k)) continue;
+		const auto options = preview_reform_options(catalog, id, year);
+		double best = 0; // the running best starts at 0: zero weights tie in, negative ones never do
+		std::vector<std::string const*> top;
+		for(auto const& [key, can] : options) {
+			if(!can) continue;
+			double weight = 1;
+			if(const auto found = catalog.reform_condition_nodes.find(key); found != catalog.reform_condition_nodes.end() && found->second.ai) {
+				auto const& doc = *catalog.event_documents[found->second.document];
+				const preview_trigger_scope scope{&catalog, id, year};
+				for(auto f = doc.nodes[found->second.ai].first_child; f; f = doc.nodes[f].next_sibling) {
+					auto const& fn = doc.nodes[f];
+					if(!fn.block && fn.key == "factor") weight = std::atof(fn.value.c_str());
+					else if(fn.block && fn.key == "modifier") {
+						double factor = 1;
+						for(auto m = fn.first_child; m; m = doc.nodes[m].next_sibling)
+							if(doc.nodes[m].key == "factor") factor = std::atof(doc.nodes[m].value.c_str());
+						if(preview_eval_trigger(doc, f, scope) == true) weight *= factor;
+					}
+				}
+			}
+			weight = std::min(weight, 300000.0);
+			if(weight > best) { best = weight; top.clear(); }
+			if(weight == best) top.push_back(&key);
+		}
+		if(top.empty()) continue;
+		const std::string chosen = *top[std::uniform_int_distribution<size_t>(0, top.size() - 1)(dice)];
+		preview_enact_reform(catalog, id, chosen, year);
+	}
+}
 // A war begins between two countries (the declare-war button, declare_war_with_cb): one attacker and one defender, with
 // EU4's fallback_wargoal, a superiority goal (casus belli war goals are not modelled). Allies are not called in.
 inline void preview_declare_war(preview_catalog& catalog, unsigned attacker, unsigned defender) {

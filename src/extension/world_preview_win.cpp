@@ -1171,6 +1171,7 @@ struct preview {
 					if(data.catalog.countries[id].owned) preview_fire_on_action(data.catalog, "on_startup", id, &event_dice);
 			}
 			preview_run_ai_events(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); // the AI's events that are due
+			preview_ai_reforms(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); // the AI enacts reforms
 			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
 			{
 				preview_opinion_year_tick(data.catalog); // yearly opinion decay at the year tick
@@ -4464,6 +4465,33 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								<< " progress=" << c.countries[eng].reform_progress << " levels=" << preview_reform_levels_filled(c, c.countries[eng])
 								<< " next_cost=" << preview_next_reform_cost(c, c.countries[eng]) << "\n";
 							c.countries[eng] = std::move(copy);
+						}
+						{
+							// The AI's reforms: every country with 150 progress, 15 days of decisions, on a copy of the countries.
+							const auto saved_countries = c.countries;
+							const auto saved_today = c.today;
+							std::vector<size_t> levels_before;
+							for(auto& k : c.countries) { k.reform_progress = 150; levels_before.push_back(preview_reform_levels_filled(c, k)); }
+							std::mt19937 reform_dice(1444);
+							for(int day = 0; day < 15; ++day) { c.today = uint16_t(saved_today + day); preview_ai_reforms(c, preview_calendar_year(c), reform_dice); }
+							std::map<std::string, int> picks;
+							size_t enacted = 0, eligible = 0;
+							for(size_t id = 1; id < c.countries.size(); ++id) {
+								if(!c.countries[id].owned) continue;
+								++eligible;
+								if(preview_reform_levels_filled(c, c.countries[id]) <= levels_before[id]) continue;
+								++enacted;
+								for(auto const& key : c.countries[id].reform_keys)
+									if(std::ranges::find(saved_countries[id].reform_keys, key) == saved_countries[id].reform_keys.end()) ++picks[key];
+							}
+							std::vector<std::pair<int, std::string>> top_picks;
+							for(auto const& [k, n] : picks) top_picks.emplace_back(n, k);
+							std::ranges::sort(top_picks, std::greater{});
+							study_report << "ai_reforms enacted=" << enacted << "/" << eligible << " top:";
+							for(size_t i = 0; i < top_picks.size() && i < 8; ++i) study_report << " " << top_picks[i].second << "=" << top_picks[i].first;
+							study_report << "\n";
+							c.countries = saved_countries;
+							c.today = saved_today;
 						}
 						study_report << "reform_progress_3_months:";
 						for(size_t i = 0; i < top.size() && i < 8; ++i) study_report << " " << top[i].second << "x" << top[i].first;
