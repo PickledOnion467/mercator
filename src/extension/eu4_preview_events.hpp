@@ -1465,6 +1465,45 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	}
 	if(node.key == "has_country_flag") return preview_has_country_flag(c, value);
 	if(node.key == "has_ruler_flag") return std::ranges::find(c.ruler_flags, value) != c.ruler_flags.end();
+	// has_heir_flag: set for the present heir (a flag of an earlier heir does not count).
+	if(node.key == "has_heir_flag") return !c.heir.empty() && c.heir == c.heir_flags_of && c.heir_birth == c.heir_flags_birth &&
+		std::ranges::find(c.heir_flags, value) != c.heir_flags.end();
+	// Not modelled, so none as at the start: colonies (colonisation), trade embargoes, disasters.
+	if((node.key == "num_of_colonies" || node.key == "num_of_trade_embargos") && !node.block) return 0.0 >= number();
+	if(node.key == "has_any_disaster" && (yes || no)) return no;
+	if(node.key == "max_sailors" && !node.block && !scope.province && c.economy.known) return c.economy.max_sailors >= number();
+	// navy_size / num_of_heavy_ship etc. = N: the ships of the country's fleets (of that kind).
+	if((node.key == "navy_size" || node.key == "num_of_heavy_ship" || node.key == "num_of_light_ship" || node.key == "num_of_galley" ||
+			node.key == "num_of_transport") && !node.block && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
+		const std::string kind = node.key == "navy_size" ? std::string() : node.key.substr(7);
+		double ships = 0;
+		for(auto const& army : catalog.armies) if(army.navy && army.owner == scope.country)
+			for(auto const& u : army.units) if(kind.empty() || (u.type < catalog.unit_types.size() && catalog.unit_types[u.type].kind == kind)) ++ships;
+		return ships >= number();
+	}
+	// monthly_income = N: tax, production and trade income (approximate: tariffs, subjects' payments and gold mines' own
+	// line are not modelled; gold is counted in production).
+	if(node.key == "monthly_income" && !node.block && !scope.province && c.economy.known) {
+		const double trade = scope.country < catalog.country_trade_income.size() ? catalog.country_trade_income[scope.country] : 0.0;
+		return c.economy.monthly_tax + c.economy.monthly_production + trade >= number();
+	}
+	// heir_religion: heirs' religions are not tracked apart from the state religion (as ruler_religion).
+	if(node.key == "heir_religion" && !node.block && !scope.province) {
+		if(c.heir.empty()) return false;
+		if(catalog.religion_groups.contains(value) || std::ranges::any_of(catalog.countries, [&](auto const& k) { return k.religion_key == value; }))
+			return c.religion_key == value;
+		const auto who = preview_scope_country(scope, value);
+		if(!who) return std::nullopt;
+		return *who && *who < catalog.countries.size() && c.religion_key == catalog.countries[*who].religion_key;
+	}
+	// <building> = N (country scope): the owned provinces with that building.
+	if(!node.block && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0])) &&
+			std::ranges::any_of(catalog.building_defs, [&](auto const& b) { return b.key == node.key; })) {
+		double count = 0;
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+			if(catalog.owners[p] == scope.country && std::ranges::find(catalog.province_profiles[p].buildings, node.key) != catalog.province_profiles[p].buildings.end()) ++count;
+		return count >= number();
+	}
 	if(node.key == "has_global_flag") return catalog.global_flags.contains(value);
 	// Relations: allies, marriages, wars, subjects (scope words or tags).
 	if(node.key == "alliance_with" || node.key == "marriage_with" || node.key == "war_with" || node.key == "is_subject_of" || node.key == "overlord_of" ||
@@ -3363,6 +3402,13 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(key == "set_country_flag") { preview_set_country_flag(c, value); c.flag_dates.try_emplace(value, ctx.today); return; }
 	if(key == "set_ruler_flag") { if(std::ranges::find(c.ruler_flags, value) == c.ruler_flags.end()) c.ruler_flags.push_back(value); return; }
 	if(key == "clr_ruler_flag") { std::erase(c.ruler_flags, value); return; }
+	if(key == "set_heir_flag" || key == "clr_heir_flag") {
+		if(c.heir.empty()) return;
+		if(c.heir_flags_of != c.heir || c.heir_flags_birth != c.heir_birth) { c.heir_flags.clear(); c.heir_flags_of = c.heir; c.heir_flags_birth = c.heir_birth; }
+		if(key == "clr_heir_flag") std::erase(c.heir_flags, value);
+		else if(std::ranges::find(c.heir_flags, value) == c.heir_flags.end()) c.heir_flags.push_back(value);
+		return;
+	}
 	if(key == "clr_country_flag") { preview_clear_country_flag(c, value); c.flag_dates.erase(value); return; }
 	// Rulers, heirs and consorts. define_ruler / define_heir / define_consort read name, dynasty, adm/dip/mil (a missing
 	// skill is drawn between MONARCH_MIN_SKILL 0 and MONARCH_MAX_SKILL 6, or up to max_random_* when given), age, female and
@@ -5136,7 +5182,7 @@ inline void preview_describe_effect(preview_catalog const& catalog, mercator::eu
 	}
 	previous_branch_taken = false;
 	if(key == "hidden_effect" || key == "name" || key == "ai_chance" || key == "highlight" || key == "trigger" || key == "tooltip" ||
-		key == "country_event" || key == "set_country_flag" || key == "clr_country_flag" || key == "set_ruler_flag" || key == "clr_ruler_flag" || key == "goto" ||
+		key == "country_event" || key == "set_country_flag" || key == "clr_country_flag" || key == "set_ruler_flag" || key == "clr_ruler_flag" || key == "set_heir_flag" || key == "clr_heir_flag" || key == "goto" ||
 		key == "province_event" || key == "set_global_flag" || key == "clr_global_flag" || key == "set_province_flag" || key == "clr_province_flag" ||
 		key == "save_event_target_as" || key == "save_global_event_target_as") return;
 	if(key == "custom_tooltip") {
