@@ -111,7 +111,7 @@ guiTypes = {
 				name = "corruption_icon"
 				position = { x = 458 y = 11 }
 				spriteType = "GFX_icon_corruption_small"
-				mercator_tooltip = "Corruption: {nation_corruption}. Every country starts without corruption; its yearly growth is not simulated yet."
+				mercator_tooltip = "Corruption: {nation_corruption}. It changes each month by a twelfth of the yearly corruption (stability, overextension, lagging technology, ideas); rooting it out is set in the economy view."
 			}
 			instantTextBoxType = {
 				name = "corruption_value"
@@ -121,7 +121,7 @@ guiTypes = {
 				format = "right"
 				mercator_binding = "nation_corruption"
 				mercator_padding = { x = 4 y = 0 } # EU4 borderSize
-				mercator_tooltip = "Corruption: {nation_corruption}. Every country starts without corruption; its yearly growth is not simulated yet."
+				mercator_tooltip = "Corruption: {nation_corruption}. It changes each month by a twelfth of the yearly corruption (stability, overextension, lagging technology, ideas); rooting it out is set in the economy view."
 			}
 			iconType = {
 				name = "prestige_icon"
@@ -2891,33 +2891,32 @@ guiTypes = {
 						font = "vic_18"
 						format = "right"
 						text = "-"
-						mercator_color = "150 140 120"
-						mercator_tooltip = "Root Out Corruption: not simulated yet."
+						mercator_binding = "economy_expenses_listbox_7_value"
+						mercator_tooltip = "{economy_root_out_tip}"
 					}
 					iconType = {
 						name = "economy_expenses_listbox_7_track"
 						position = { x = 3 y = 168 }
 						size = { x = 220 y = 16 }
 						spriteType = "yearslider_background"
-						mercator_tooltip = "Root Out Corruption: the start-date setting; spending is not simulated yet."
+						mercator_progress = "economy_root_out_fill"
+						mercator_tooltip = "{economy_root_out_tip}"
 					}
 					iconType = {
 						name = "economy_expenses_listbox_7_down"
 						position = { x = 3 y = 167 }
 						spriteType = "GFX_scroll_left"
-						mercator_tooltip = "Root Out Corruption: the start-date setting; spending is not simulated yet."
+						mercator_action = "root_out"
+						mercator_argument = "0"
+						mercator_tooltip = "Lower the root out corruption slider by 10%. {economy_root_out_tip}"
 					}
 					iconType = {
 						name = "economy_expenses_listbox_7_up"
 						position = { x = 205 y = 167 }
 						spriteType = "GFX_scroll_right"
-						mercator_tooltip = "Root Out Corruption: the start-date setting; spending is not simulated yet."
-					}
-					iconType = {
-						name = "economy_expenses_listbox_7_drager"
-						position = { x = 21 y = 168 }
-						spriteType = "GFX_scroll_drager_blue"
-						mercator_tooltip = "Root Out Corruption: the start-date setting; spending is not simulated yet."
+						mercator_action = "root_out"
+						mercator_argument = "1"
+						mercator_tooltip = "Raise the root out corruption slider by 10%. {economy_root_out_tip}"
 					}
 					instantTextBoxType = {
 						name = "economy_expenses_listbox_8_name"

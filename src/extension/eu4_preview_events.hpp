@@ -3477,8 +3477,37 @@ inline void preview_revanchism_month(preview_catalog& catalog) {
 //  - lagging technology (FUN_140937430): when the country's highest and lowest of its three technology levels differ by
 //    more than 2, (difference - 2) x LAGGINGTECH_CORRUPTION (0.1), at most LAGGINGTECH_CORRUPTION_MAX (0.5).
 // Its effect (FUN_140938b90, the country slot +0xa00) is the static modifier corruption x corruption / 100, applied here
-// as the change since last month. Not modelled: rooting out corruption (static root_out_corruption x the share of the
-// budget slider at +0xed4 that FUN_1403ed920 finds needed, which the player sets) and its cost.
+// as the change since last month.
+//
+// Rooting out corruption (FUN_1403ed920): the static modifier root_out_corruption x u, where u is the share of the budget
+// slider (+0xed4) needed: the smallest multiple of 0.01 with 12 x corruption + the yearly corruption without it + u x
+// root_out's yearly_corruption <= 0, within 0 and the slider (applied by FUN_140938b90). Its monthly cost (FUN_1403ed850,
+// expense 0x1b) is CORRUPTION_COST (0.05) x the autonomy-adjusted development (+0xe20, FUN_140338dd0: development x
+// (1 - autonomy / 100) over the owned provinces) x u.
+inline double preview_root_out_yearly(preview_catalog const& catalog) {
+	double r = 0;
+	for(auto const& [key, value] : catalog.root_out_modifiers) if(key == "yearly_corruption") r += value;
+	return r;
+}
+inline double preview_root_out_share(preview_catalog const& catalog, preview_country const& c) {
+	const double r = preview_root_out_yearly(catalog);
+	if(r >= 0 || c.root_out_slider <= 0) return 0.0;
+	const double base = preview_country_modifier(c, "yearly_corruption") - c.root_out_applied * r;
+	const double needed = std::ceil(std::max(0.0, (12.0 * c.corruption + base) / -r) * 100.0 - 1e-9) / 100.0;
+	return std::clamp(needed, 0.0, std::min(1.0, c.root_out_slider));
+}
+inline double preview_autonomy_adjusted_development(preview_catalog const& catalog, unsigned country) {
+	double total = 0;
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+		if(catalog.owners[p] != country) continue;
+		auto const& profile = catalog.province_profiles[p];
+		total += double(profile.development[0] + profile.development[1] + profile.development[2]) * (1.0 - std::clamp(profile.local_autonomy, 0.0, 100.0) / 100.0);
+	}
+	return total;
+}
+inline double preview_root_out_cost(preview_catalog const& catalog, unsigned country) {
+	return country < catalog.countries.size() ? .05 * preview_autonomy_adjusted_development(catalog, country) * catalog.countries[country].root_out_applied : 0.0;
+}
 inline void preview_corruption_month(preview_catalog& catalog) {
 	for(auto& c : catalog.countries) {
 		if(!c.owned) continue;
@@ -3486,6 +3515,11 @@ inline void preview_corruption_month(preview_catalog& catalog) {
 		const double lag = high - low > 2 ? std::min(.5, double(high - low - 2) * .1) : 0.0;
 		c.start_modifiers["yearly_corruption"] += lag - c.tech_lag_corruption;
 		c.tech_lag_corruption = lag;
+		if(const double u = preview_root_out_share(catalog, c); u != c.root_out_applied) {
+			for(auto const& [key, value] : catalog.root_out_modifiers) c.start_modifiers[key] += value * (u - c.root_out_applied);
+			c.root_out_applied = u;
+		}
+		c.military.treasury -= preview_root_out_cost(catalog, unsigned(&c - catalog.countries.data()));
 		c.corruption = std::clamp(c.corruption + preview_country_modifier(c, "yearly_corruption") / 12.0, 0.0, 100.0);
 		const double share = c.corruption / 100.0, delta = share - c.corruption_applied;
 		if(delta == 0) continue;

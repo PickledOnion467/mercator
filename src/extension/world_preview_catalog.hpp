@@ -113,6 +113,8 @@ struct preview_country {
 	double war_exhaustion = 0;
 	double revanchism_applied = 0; // the share of recovery_motivation now in start_modifiers
 	double corruption_applied = 0, tech_lag_corruption = 0; // the share of the corruption static modifier, the lagging tech term
+	// Root out corruption: the budget slider (0-1, the player's) and the share of root_out_corruption now applied.
+	double root_out_slider = 0, root_out_applied = 0;
 	double revanchism = 0; // 0..100 (eu4_preview_war.hpp preview_enforce_peace, eu4_preview_events.hpp preview_revanchism_month)
 	bool war_exhaustion_lower_bound = false;
 	double war_exhaustion_applied = 0; // the war exhaustion whose static modifier is in start_modifiers
@@ -745,7 +747,7 @@ struct preview_catalog {
 	// looted (+0x8cc; INT_MIN never).
 	std::vector<double> province_loot_left;
 	std::vector<int> province_last_looted;
-	std::vector<std::pair<std::string, double>> devastation_modifiers, recovery_motivation_modifiers, corruption_modifiers;
+	std::vector<std::pair<std::string, double>> devastation_modifiers, recovery_motivation_modifiers, corruption_modifiers, root_out_modifiers;
 	double occupied_devastation = .2, siege_devastation = .1, blockade_devastation = .25;
 	std::vector<int> province_conquered_year;
 	double nationalism_unrest = .5;

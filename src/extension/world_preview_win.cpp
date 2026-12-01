@@ -970,6 +970,14 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::root_out:
+			// The economy view's root out corruption buttons: -10% (0) / +10% (1) of the slider.
+			if(const auto player = frontend.playing_country(); player) {
+				auto& slider = data.catalog.countries[player].root_out_slider;
+				slider = std::clamp(std::round((slider + (target.argument == 1 ? .1 : -.1)) * 10.0) / 10.0, 0.0, 1.0);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::state_sort:
 			// The area view's sort headers: the same column again flips the direction.
 			if(target.argument == frontend.state_sort_column) frontend.state_sort_descending = !frontend.state_sort_descending;
@@ -3669,6 +3677,23 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					snap("-military-page", 1010);
 					view.frontend.open_management(preview_management_page::economy);
 					snap("-economy-page", 1020);
+					{
+						// Root out corruption: the player at corruption 10 with the slider raised to 100% by the buttons,
+						// one month (preview_corruption_month), the economy page drawn; restored.
+						const auto player_id = view.frontend.playing_country();
+						const auto saved_nation = catalog.countries[player_id];
+						auto& pc = data.catalog.countries[player_id];
+						pc.corruption = 10;
+						for(int k = 0; k < 10; ++k) view.activate_ui({preview_ui_action::root_out, 1});
+						const double treasury0 = pc.military.treasury;
+						preview_corruption_month(data.catalog);
+						study_report << "root_out slider=" << pc.root_out_slider << " used=" << pc.root_out_applied << " corruption=10->" << pc.corruption
+							<< " cost=" << (treasury0 - pc.military.treasury) << " adjusted_development=" << preview_autonomy_adjusted_development(catalog, unsigned(player_id)) << "\n";
+						view.frontend.invalidate();
+						snap("-root-out", 1021);
+						data.catalog.countries[player_id] = saved_nation;
+						view.frontend.invalidate();
+					}
 					view.frontend.open_management(preview_management_page::trade);
 					snap("-trade-page", 1030);
 					view.frontend.show_province();
