@@ -3019,8 +3019,11 @@ inline double preview_governing_used(preview_catalog const& catalog, unsigned id
 		const auto found = catalog.reform_data_by_key.find(r);
 		return found != catalog.reform_data_by_key.end() && std::ranges::find(found->second.attributes, std::string("is_merchant_republic")) != found->second.attributes.end();
 	});
-	const double country_part = 1.0 + preview_country_modifier(k, "governing_cost") + preview_country_modifier(k, "state_governing_cost") +
+	const double state_part = 1.0 + preview_country_modifier(k, "governing_cost") + preview_country_modifier(k, "state_governing_cost") +
 		(merchant ? catalog.merchant_republic_state_cost : 0.0);
+	// A territory (an area taken after the start: catalog.states) has territories_governing_cost instead, and the static
+	// modifier territory_core / territory_non_core (local_governing_cost -0.75 each).
+	const double territory_part = 1.0 + preview_country_modifier(k, "governing_cost") + preview_country_modifier(k, "territories_governing_cost");
 	const uint32_t capital_area = k.capital && k.capital < catalog.province_profiles.size() ? catalog.province_profiles[k.capital].area : 0u;
 	double used = 0;
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
@@ -3028,7 +3031,10 @@ inline double preview_governing_used(preview_catalog const& catalog, unsigned id
 		auto const& profile = catalog.province_profiles[p];
 		const double development = double(profile.development[0] + profile.development[1] + profile.development[2]);
 		double local = p < catalog.province_governing_local.size() ? catalog.province_governing_local[p] : 0.0;
-		if(capital_area && profile.area == capital_area) local += catalog.in_capital_state_governing;
+		const bool state = catalog.states.contains(profile.area_key + "|" + std::to_string(id));
+		if(state && capital_area && profile.area == capital_area) local += catalog.in_capital_state_governing;
+		if(!state) local += catalog.territory_governing;
+		const double country_part = state ? state_part : territory_part;
 		const double increase = p < catalog.province_governing_increase.size() ? catalog.province_governing_increase[p] : 0.0;
 		// The multiplier is at least 0.01: every capital state in the France 1445 save costs 1% of its development
 		// (England's 286.52 = 338 - 0.99 x its capital state's 52); inferred, the code clamps at 0.

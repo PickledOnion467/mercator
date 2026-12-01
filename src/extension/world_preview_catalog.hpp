@@ -691,6 +691,7 @@ struct preview_catalog {
 	std::vector<double> province_governing_local, province_governing_increase; // local_governing_cost and _increase (buildings, modifiers)
 	std::vector<std::pair<std::string, double>> over_governing_capacity_modifiers; // the static modifier at 100% over capacity
 	double in_capital_state_governing = -1.0; // the static modifier in_capital_state's local_governing_cost
+	double territory_governing = -0.75; // the static modifiers territory_core / territory_non_core's local_governing_cost
 	double merchant_republic_state_cost = 0.25; // merchant_republic_mechanics_modifier's state_governing_cost
 	struct economy_constants {
 		double development_land = 0, development_naval = 0, vassal_land = 0, subject_naval = 0;

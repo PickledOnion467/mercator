@@ -803,7 +803,9 @@ Ported in src/extension/eu4_preview_events.hpp (`preview_governing_capacity`, `p
   - merchant republics (a reform with the custom attribute is_merchant_republic) have
     merchant_republic_mechanics_modifier (state_governing_cost +0.25). Inferred from the names and Venice's 139.75
     (1.25 x 96 + 0.25 x 79);
-  - the preview treats every owned area as a state (the save's map_area_data agrees for the countries checked).
+  - states are the areas owned at the start (the save's map_area_data agrees for the countries checked); areas taken
+    later are territories: territories_governing_cost instead of the state cost, and territory_core /
+    territory_non_core (local_governing_cost -0.75).
 - **Check** against the France 1445 save's used_governing_capacity: 599 of 665 countries within 2%, with England,
   Venice, Genoa, Albania and Ming exact. Most misses are South-East Asian and Indian countries (Lan Na, Ayutthaya,
   Vijayanagar ...) and Novgorod, about 25% short: Lan Na's one state costs 0.25 x its development where the rule
@@ -984,8 +986,8 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
     when its owner adds it, it is not in a state (NO_TRADE_COMPANY_STATE), not in the HRE, in a trade company region
     (NO_TRADE_COMPANY_NO_REGION), not already in a company, not removed within TRADE_COMPANY_COOLDOWN, and not in the
     capital's super-region (TRADE_COMPANY_SAME_SUPER_REGION). With TRADE_COMPANY_RELIGION_RESTRICTION (0 in vanilla)
-    a province of the owner's religion is refused too. The preview treats every owned area as a state, so states and
-    territories have to be modelled before provinces can join.
+    a province of the owner's religion is refused too. Territories exist in the preview (areas taken after the
+    start), but there is no action to add one yet.
 - **New subjects from scripts:** `create_vassal`, `create_march`, `vassalize = <country>` and
   `create_subject = { subject_type subject }` make the country the scope's subject of that type (when it is on the map
   and nobody's subject), with the type's static modifiers.
