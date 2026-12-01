@@ -2436,8 +2436,8 @@ guiTypes = {
 						font = "vic_18_grey"
 						format = "centre"
 						text = "-"
-						mercator_color = "150 140 120"
-						mercator_tooltip = "Taxation share: not simulated yet."
+						mercator_binding = "economy_incomes_listbox_0_share"
+						mercator_tooltip = "Taxation: its share of the monthly income."
 					}
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_0_value"
@@ -2463,8 +2463,8 @@ guiTypes = {
 						font = "vic_18_grey"
 						format = "centre"
 						text = "-"
-						mercator_color = "150 140 120"
-						mercator_tooltip = "Production share: not simulated yet."
+						mercator_binding = "economy_incomes_listbox_1_share"
+						mercator_tooltip = "Production: its share of the monthly income."
 					}
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_1_value"
@@ -2490,8 +2490,8 @@ guiTypes = {
 						font = "vic_18_grey"
 						format = "centre"
 						text = "-"
-						mercator_color = "150 140 120"
-						mercator_tooltip = "Trade share: not simulated yet."
+						mercator_binding = "economy_incomes_listbox_2_share"
+						mercator_tooltip = "Trade: its share of the monthly income."
 					}
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_2_value"

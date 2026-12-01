@@ -2882,6 +2882,11 @@ class preview_world_interface {
 				owned_values.emplace_back("economy_expenses_listbox_0_value", e.known ? fixed2(ledger.advisors) : L"-");
 				owned_values.emplace_back("economy_expenses_listbox_6_value", e.known ? fixed2(ledger.missionaries) : L"-");
 				owned_values.emplace_back("economy_incomes_total", e.known ? fixed2(ledger.income()) : L"-");
+				// Each income's share of the total, in whole percent.
+				const double parts[3] = {ledger.tax, ledger.production, ledger.trade};
+				for(int k = 0; k < 3; ++k)
+					owned_values.emplace_back("economy_incomes_listbox_" + std::to_string(k) + "_share",
+						e.known && ledger.income() > 0 ? std::to_wstring(std::lround(100.0 * parts[k] / ledger.income())) + L"%" : L"-");
 				owned_values.emplace_back("economy_expenses_total", e.known ? fixed2(ledger.expenses()) : L"-");
 				owned_values.emplace_back("economy_balance", e.known ? (ledger.income() >= ledger.expenses() ? L"+" : L"") + fixed2(ledger.income() - ledger.expenses()) : L"-");
 				owned_values.emplace_back("economy_root_out_fill", std::to_wstring(rc.root_out_slider));
