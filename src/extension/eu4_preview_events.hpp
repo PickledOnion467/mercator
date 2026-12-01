@@ -763,6 +763,35 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			const bool has = found != catalog.trading_bonus.end() && std::ranges::find(found->second, scope.country) != found->second.end();
 			return has == want;
 		}
+		// <area> / <region> / <superregion> = { ... }: holds when any province of it does (read from the game's scripts:
+		// the Japan discovery event needs NOT = { 1020 = { has_discovered = ROOT } } with japan_region = { has_discovered =
+		// ROOT }, and 1020 is in japan_region, so the scope cannot mean all its provinces). Not traced in eu4.exe.
+		static const preview_catalog* places_catalog = nullptr;
+		static std::unordered_set<std::string> places;
+		if(places_catalog != &catalog) {
+			places.clear();
+			for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+				auto const& pr = catalog.province_profiles[p];
+				for(auto const* k : {&pr.area_key, &pr.region_key, &pr.superregion_key}) if(!k->empty()) places.insert(*k);
+			}
+			places_catalog = &catalog;
+		}
+		if(places.contains(node.key)) {
+			bool any_province = false, open = false;
+			for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+				auto const& pr = catalog.province_profiles[p];
+				if(pr.area_key != node.key && pr.region_key != node.key && pr.superregion_key != node.key) continue;
+				any_province = true;
+				auto inner = scope;
+				if(!inner.root) inner.root = scope.country;
+				inner.province = uint16_t(p);
+				if(p < catalog.owners.size() && catalog.owners[p]) inner.country = catalog.owners[p];
+				const auto holds = preview_eval_trigger(doc, index, inner);
+				if(holds == true) return true;
+				if(!holds) open = true;
+			}
+			if(any_province) return open ? std::nullopt : std::optional<bool>(false);
+		}
 		// custom_trigger_tooltip = { tooltip = X <conditions> }: the conditions.
 		if(node.key == "custom_trigger_tooltip") return preview_eval_trigger(doc, index, scope);
 		if(node.key == "capital_scope" && !scope.province && c.capital) {
