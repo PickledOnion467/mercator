@@ -1001,6 +1001,19 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		}
 		// has_spy_network_from = { who value }: spy networks are not modelled; no country builds one.
 		if(node.key == "has_spy_network_from" || node.key == "has_spy_network_in") return false;
+		// calc_true_if = { amount = N <conditions> }: at least N of the conditions hold (undecided when the undecided ones
+		// could tip it).
+		if(node.key == "calc_true_if") {
+			int amount = 1, holds = 0, open = 0;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+				if(!doc.nodes[part].block && doc.nodes[part].key == "amount") { amount = std::atoi(doc.nodes[part].value.c_str()); continue; }
+				const auto r = preview_eval_trigger_node(doc, part, scope);
+				if(r == true) ++holds; else if(!r) ++open;
+			}
+			if(holds >= amount) return true;
+			if(holds + open < amount) return false;
+			return std::nullopt;
+		}
 		// custom_trigger_tooltip = { tooltip = X <conditions> }: the conditions.
 		if(node.key == "custom_trigger_tooltip") return preview_eval_trigger(doc, index, scope);
 		// capital_scope: the scope country's capital (from a province scope too); a country without one fails.
@@ -1590,6 +1603,17 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			for(auto const& other : catalog.countries) if(other.tag == value) return other.owned > 0;
 			return false;
 		}
+		// is_strongest_trade_power = X (province): X has the largest trade power share in the province's trade node (the
+		// shares as preview_trading_bonus_month keeps them).
+		if(node.key == "is_strongest_trade_power" && !node.block && scope.province && scope.province < catalog.province_profiles.size()) {
+			const auto who = preview_scope_country(scope, value);
+			if(!who) return std::nullopt;
+			const auto n = catalog.province_profiles[scope.province].trade_node_index;
+			if(!n || n >= catalog.trade_power_share.size() || catalog.trade_power_share[n].empty()) return std::nullopt;
+			unsigned best = 0; double top = -1;
+			for(auto const& [k, v] : catalog.trade_power_share[n]) if(v > top) { top = v; best = k; }
+			return best == *who;
+		}
 		// is_capital_of = X: the province is X's capital.
 		if(node.key == "is_capital_of") {
 			const auto who = preview_scope_country(scope, value);
@@ -1667,6 +1691,13 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// Not modelled, so none as at the start: colonies (colonisation), trade embargoes, disasters.
 	if((node.key == "num_of_colonies" || node.key == "num_of_trade_embargos") && !node.block) return 0.0 >= number();
 	if(node.key == "has_any_disaster" && (yes || no)) return no;
+	// total_own_and_non_tributary_subject_development = N: the country's development and its non-tributary subjects'.
+	if(node.key == "total_own_and_non_tributary_subject_development" && !node.block && !scope.province) {
+		double total = double(c.total_development);
+		for(unsigned k = 1; k < catalog.countries.size(); ++k)
+			if(catalog.countries[k].overlord == scope.country && catalog.countries[k].subject_type != "tributary_state") total += double(catalog.countries[k].total_development);
+		return total >= number();
+	}
 	if(node.key == "patriarch_authority" && !node.block && !scope.province) return c.patriarch_authority >= number();
 	// has_global_modifier_value = { which value }: the country's modifier total is at least value.
 	if(node.key == "has_global_modifier_value" && node.block && !scope.province) {
