@@ -4968,9 +4968,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								}
 								{ // Legitimacy and horde unity over a year, republican tradition at the year tick; restored.
 									const auto saved_nations = c.countries;
-									const auto tagged = [&](char const* t) { return unsigned(std::ranges::find(c.countries, std::string(t), &preview_country::tag) - c.countries.begin()); };
-									const auto cas = tagged("CAS"), gol = tagged("GOL"), ven = tagged("VEN");
+									const auto tagged = [&](char const* t) {
+										const auto i = unsigned(std::ranges::find(c.countries, std::string(t), &preview_country::tag) - c.countries.begin());
+										if(i >= c.countries.size()) throw std::runtime_error(std::string("study tag missing: ") + t);
+										return i; };
+									const auto cas = tagged("CAS"), gol = tagged("GOL"), ven = tagged("VEN"), pap = tagged("PAP"), teu = tagged("TEU");
 									const double cas0 = c.countries[cas].legitimacy, gol0 = c.countries[gol].horde_unity, ven0 = c.countries[ven].republican_tradition;
+									const double pap0 = c.countries[pap].devotion, teu0 = c.countries[teu].devotion;
 									size_t below_100 = 0, monarchies = 0;
 									for(auto const& k : c.countries) if(k.owned && k.gov_monarchy) { ++monarchies; below_100 += k.legitimacy < 100; }
 									for(int month = 0; month < 12; ++month) preview_government_values_month(c);
@@ -4979,7 +4983,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									for(size_t k = 1; k < c.countries.size(); ++k) if(c.countries[k].owned && c.countries[k].gov_monarchy && c.countries[k].legitimacy > saved_nations[k].legitimacy) ++rose;
 									study_report << "government_values_year monarchies=" << monarchies << " below_100=" << below_100 << " rose=" << rose
 										<< " CAS_legitimacy=" << cas0 << "->" << c.countries[cas].legitimacy << " (prestige " << c.countries[cas].prestige << ", yearly " << preview_country_modifier(c.countries[cas], "legitimacy") << ")"
-										<< " GOL_horde_unity=" << gol0 << "->" << c.countries[gol].horde_unity << " VEN_republican_tradition=" << ven0 << "->" << c.countries[ven].republican_tradition << "\n";
+										<< " GOL_horde_unity=" << gol0 << "->" << c.countries[gol].horde_unity << " VEN_republican_tradition=" << ven0 << "->" << c.countries[ven].republican_tradition
+										<< " PAP_devotion=" << pap0 << "->" << c.countries[pap].devotion << " TEU_devotion=" << teu0 << "->" << c.countries[teu].devotion << " PAP_theocracy=" << c.countries[pap].gov_religion << " PAP_yearly_devotion=" << preview_country_modifier(c.countries[pap], "devotion") << " PAP_stability=" << c.countries[pap].stability << "\n";
 									c.countries = saved_nations;
 								}
 								{ // Corruption over a year: countries gaining it, lagging-tech sources, the highest; restored.

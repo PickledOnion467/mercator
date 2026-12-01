@@ -3946,6 +3946,11 @@ inline void preview_government_values_month(preview_catalog& catalog) {
 				k.legitimacy = catalog.countries[k.overlord].legitimacy;
 			else k.legitimacy = std::clamp(k.legitimacy + preview_country_modifier(k, "legitimacy") / 12.0, 0.0, 100.0);
 		} else k.legitimacy = 0;
+		// Devotion (FUN_1407ac600; Mercator: a theocracy, the reform flag religion) and meritocracy (FUN_1407ac710;
+		// has_meritocracy): + the devotion (0x87) / meritocracy (0x128) modifier / 12 (FUN_140362e30 / FUN_14032a3c0),
+		// within 0 and 100; set to 0 for other governments (FUN_140362e00 / FUN_14032a390).
+		k.devotion = k.gov_religion ? std::clamp(k.devotion + preview_country_modifier(k, "devotion") / 12.0, 0.0, 100.0) : 0.0;
+		k.meritocracy = k.gov_meritocracy ? std::clamp(k.meritocracy + preview_country_modifier(k, "meritocracy") / 12.0, 0.0, 100.0) : 0.0;
 	}
 }
 inline void preview_republican_tradition_year(preview_catalog& catalog) {
