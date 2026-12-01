@@ -986,6 +986,11 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   horde), `crown_land_share` (when the estates were decided), a province by id as a trigger scope (`789 = { ... }`),
   `privateer_power` (0). None yet: imperial incidents, Council of Trent positions, heirs leading armies.
   `any_province` stays undecided: scanning the map in every country's roll made the rolls 40% slower.
+- **any_country = { ... }:** decided only for blocks that never refer to another scope (ROOT, FROM, PREV, THIS, event
+  targets). Their answer is the same whoever asks, so it is computed once a day over every country on the map and
+  cached (a change later the same day is not seen until the next). Other blocks and `any_known_country` stay
+  undecided. In the one-year study the undecided any_country checks fall from 23,736 to 15,768 and the monthly rolls
+  cost 11% more (1.44 to 1.60 s).
 - **Speed:** the commonest leaves (`has_dlc`, `tag`, `religion`, `has_country_flag` ...) are answered first. The
   monthly rolls test about 4 million trigger nodes; this took them from 2.0 to 1.5 s a month.
 - **None in the preview yet** (decided as absent): colonies (`colony = N`), Janissaries, church aspects, hired

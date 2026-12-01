@@ -561,8 +561,51 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			inner.country = c.overlord;
 			return preview_eval_trigger(doc, index, inner);
 		}
-		// any_country / any_known_country stay undecided: testing every country inside every country's monthly event roll
-		// made the rolls about ten times slower (8.3 s a month for all countries).
+		// any_country = { ... }: some country on the map. Testing every country inside every country's monthly roll was ten
+		// times too slow, so only blocks that never refer to another scope (ROOT, FROM, PREV, THIS, event targets) are
+		// decided: their answer is the same for every country that asks, computed once a day and cached. Blocks that do
+		// refer to one, and any_known_country (knowledge depends on the asker), stay undecided.
+		if(node.block && node.key == "any_country") {
+			struct cached { const preview_catalog* catalog = nullptr; int day = -1; std::optional<bool> result; };
+			static std::unordered_map<const void*, int> independent; // 1: no scope words in the block, 2: some
+			static std::unordered_map<const void*, cached> results;
+			const void* id = &doc.nodes[index];
+			auto& known = independent[id];
+			if(!known) {
+				known = 1;
+				std::vector<uint32_t> stack{index};
+				while(!stack.empty() && known == 1) {
+					const auto at = stack.back();
+					stack.pop_back();
+					for(auto child = doc.nodes[at].first_child; child; child = doc.nodes[child].next_sibling) {
+						auto const& n = doc.nodes[child];
+						for(std::string_view word : {std::string_view(n.key), std::string_view(n.value)}) {
+							if(word.starts_with("event_target:") || word == "ROOT" || word == "FROM" || word == "PREV" || word == "THIS" ||
+									word == "root" || word == "from" || word == "prev" || word == "this" || word == "Root" || word == "From")
+								known = 2;
+						}
+						if(n.block) stack.push_back(child);
+					}
+				}
+			}
+			if(known != 1) return std::nullopt;
+			auto& entry = results[id];
+			if(entry.catalog == &catalog && entry.day == int(catalog.today)) return entry.result;
+			bool undecided = false;
+			std::optional<bool> result = false;
+			for(unsigned other = 1; other < catalog.countries.size(); ++other) {
+				if(!catalog.countries[other].owned) continue;
+				auto inner = scope;
+				inner.country = other;
+				inner.province = 0;
+				const auto holds = preview_eval_trigger(doc, index, inner);
+				if(holds == true) { result = true; break; }
+				if(!holds) undecided = true;
+			}
+			if(result != true && undecided) result = std::nullopt;
+			entry = {&catalog, int(catalog.today), result};
+			return result;
+		}
 		// has_casus_belli = { type target }: decided for the types only scripts grant (is_triggered_only), the ones the
 		// preview tracks; for the others (the engine's own, from cores, claims ...) it stays undecided.
 		if(node.key == "has_casus_belli") {
