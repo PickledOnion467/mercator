@@ -938,6 +938,16 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::make_state:
+		case preview_ui_action::abandon_state:
+			// The state view's make_state / abandon_state buttons (eu4_preview_cores.hpp).
+			if(const auto player = frontend.playing_country(); player && selected) {
+				const bool changed = target.action == preview_ui_action::make_state ? preview_make_state(data.catalog, unsigned(player), uint16_t(selected)) :
+					preview_abandon_state(data.catalog, unsigned(player), uint16_t(selected));
+				if(changed) preview_apply_governing_capacity(data.catalog);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::area_view:
 			// The province view's tabs: 0 the province, 1 its area (EU4's state view).
 			frontend.area_view_open = target.argument == 1;
@@ -4713,6 +4723,26 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								c.province_governing_local = saved_local;
 								c.in_trade_company.assign(c.in_trade_company.size(), false);
 								preview_trade_companies_month(c);
+							}
+						}
+						{ // Abandon State and Make State on a non-capital French state.
+							unsigned france = 0;
+							for(unsigned id = 1; id < c.countries.size(); ++id) if(c.countries[id].tag == "FRA") france = id;
+							uint16_t target = 0;
+							const auto capital = france ? c.countries[france].capital : uint16_t(0);
+							for(size_t p = 1; p < c.owners.size() && france && capital && !target; ++p)
+								if(c.owners[p] == france && c.province_profiles[p].area_key != c.province_profiles[capital].area_key &&
+										preview_can_abandon_state(c, france, uint16_t(p))) target = uint16_t(p);
+							if(target) {
+								const double used0 = preview_governing_used(c, france);
+								const bool capital_refused = !preview_can_abandon_state(c, france, capital);
+								const bool abandoned = preview_abandon_state(c, france, target);
+								const double used1 = preview_governing_used(c, france);
+								const bool can_make = preview_can_make_state(c, france, target);
+								const bool made = preview_make_state(c, france, target);
+								study_report << "state_buttons area=" << c.province_profiles[target].area_key << " capital_refused=" << capital_refused
+									<< " abandoned=" << abandoned << " governing=" << used0 << "->" << used1 << " can_make=" << can_make << " made=" << made
+									<< " governing_after=" << preview_governing_used(c, france) << "\n";
 							}
 						}
 						// Governing capacity used and available (France 1445 save: ENG 286.52, VEN 139.75, GEN 62, MNG 1055.47).

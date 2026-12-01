@@ -81,5 +81,35 @@ inline bool preview_advance_coring(preview_catalog& catalog) {
 	}
 	return changed;
 }
+// Making a state (FUN_1403f34f0, CanMakeState): the area is not a state of the country yet, the province is the
+// country's, and every province of the area the country owns is its core (MAKESTATE_NOT_CORE; a province counter at
+// +0x3f8 that lets some provinces through is not identified); the can_make_state scripted function is empty in vanilla.
+// No cost is taken in this code. Abandoning (FUN_141349f40's abandon_state button): a state of the country that is not
+// its capital's, can_abandon_state (empty in vanilla).
+inline bool preview_can_make_state(preview_catalog const& catalog, unsigned country, uint16_t p) {
+	if(!country || p >= catalog.province_profiles.size() || p >= catalog.owners.size() || catalog.owners[p] != country) return false;
+	auto const& area = catalog.province_profiles[p].area_key;
+	if(area.empty() || catalog.states.contains(area + "|" + std::to_string(country))) return false;
+	for(size_t q = 1; q < catalog.province_profiles.size() && q < catalog.owners.size(); ++q)
+		if(catalog.owners[q] == country && catalog.province_profiles[q].area_key == area && !preview_has_core(catalog, uint16_t(q), country)) return false;
+	return true;
+}
+inline bool preview_make_state(preview_catalog& catalog, unsigned country, uint16_t p) {
+	if(!preview_can_make_state(catalog, country, p)) return false;
+	catalog.states.insert_or_assign(catalog.province_profiles[p].area_key + "|" + std::to_string(country), true);
+	return true;
+}
+inline bool preview_can_abandon_state(preview_catalog const& catalog, unsigned country, uint16_t p) {
+	if(!country || country >= catalog.countries.size() || p >= catalog.province_profiles.size() || p >= catalog.owners.size() || catalog.owners[p] != country) return false;
+	auto const& area = catalog.province_profiles[p].area_key;
+	if(!catalog.states.contains(area + "|" + std::to_string(country))) return false;
+	const auto capital = catalog.countries[country].capital;
+	return !(capital && capital < catalog.province_profiles.size() && catalog.province_profiles[capital].area_key == area);
+}
+inline bool preview_abandon_state(preview_catalog& catalog, unsigned country, uint16_t p) {
+	if(!preview_can_abandon_state(catalog, country, p)) return false;
+	catalog.states.erase(catalog.province_profiles[p].area_key + "|" + std::to_string(country));
+	return true;
+}
 }
 }

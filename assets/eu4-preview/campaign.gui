@@ -14433,6 +14433,25 @@ guiTypes = {
 					spriteType = "GFX_in_state_icon"
 					mercator_when = "area_is_state"
 				}
+				# EU4's make_state / abandon_state buttons at (378, 9).
+				guiButtonType = {
+					name = "make_state"
+					position = { x = 378 y = 9 }
+					quadTextureSprite = "GFX_make_state_button"
+					mercator_when = "area_make_state_shown"
+					mercator_enabled_when = "area_make_state_enabled"
+					mercator_action = "make_state"
+					mercator_tooltip = "Make State: the area becomes a state (needs cores on every province you own in it)."
+				}
+				guiButtonType = {
+					name = "abandon_state"
+					position = { x = 378 y = 9 }
+					quadTextureSprite = "GFX_abandon_state_button"
+					mercator_when = "area_abandon_state_shown"
+					mercator_enabled_when = "area_abandon_state_enabled"
+					mercator_action = "abandon_state"
+					mercator_tooltip = "Abandon State: the area becomes a territory (not the capital's state)."
+				}
 				iconType = {
 					name = "is_territory"
 					position = { x = 277 y = 9 }

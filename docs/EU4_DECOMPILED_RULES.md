@@ -1047,7 +1047,16 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
     label's appended character is taken to be a colon (inferred).
   - Provinces list (state_province_entry): name, owner shield, development, religion, culture, fort level and the
     owner's core icon. Unrest and devastation are not simulated and stay empty. The sort headers are drawn, but
-    sorting, edicts, prosperity and the state buttons (make state, centralize ...) are not ported.
+    sorting, edicts, prosperity, concentrate development and centralize state are not ported.
+  - Make State (FUN_1403f34f0, CanMakeState):
+    - The area must not already be the country's state, and the province must be the country's.
+    - Every province of the area the country owns must be its core (MAKESTATE_NOT_CORE). A province counter at
+      +0x3f8 that lets some provinces through is not identified.
+    - The can_make_state scripted function is empty in vanilla. No cost is taken in this code.
+  - Abandon State (FUN_141349f40): shown on the country's state, refused for its capital's state;
+    can_abandon_state is empty in vanilla.
+  - Both buttons sit at EU4's (378, 9). Study: France abandons orleans_area (governing cost 220.31 to 211.31) and
+    makes it a state again (220.31); its capital state is refused.
   - The start's states are now registered on the first day (preview_start_institutions at startup). Before, every
     area counted as a territory until the first monthly tick.
   - Study: province 1112 handed to France joins its company; France's governing cost rises from 286.31 to 287.06, its trade power from 0.87 to 1.47 (x2.45 / x1.45), and feudalism's speed there drops from 6 to 0 because the institution's own modifier requires `is_owned_by_trade_company = no`. A month later the company is not strong (merchants stay 2) and the node's provinces get +0.0028 goods produced. With Dharma on, a company warehouse in jolof_area costs 201 (1% inflation) and raises the province's trade power from 1.47 to 6.37 ((0.6 + 2) x 2.45) and production efficiency by 0.25; the depot upgrade costs 201 (400 - 200) and gives 11.27; the officers' mess adds 5 land force limit, and a second one is refused.
