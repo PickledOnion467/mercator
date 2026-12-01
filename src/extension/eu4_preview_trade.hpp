@@ -198,6 +198,12 @@ inline void preview_trading_bonus_month(preview_catalog& catalog) {
 		if(pr.trade_node_index && pr.trade_node_index < node_goods.size() && !pr.goods_key.empty())
 			node_goods[pr.trade_node_index][pr.goods_key] += catalog.province_trade_value[p];
 	}
+	catalog.trade_power_share.assign(trade.power.size(), {});
+	for(size_t n = 1; n < trade.power.size(); ++n) {
+		double total = 0;
+		for(auto const& [k, v] : trade.power[n]) total += v;
+		if(total > 0) for(auto const& [k, v] : trade.power[n]) catalog.trade_power_share[n][k] = v / total;
+	}
 	std::unordered_map<std::string, std::unordered_map<unsigned, double>> traded;
 	std::unordered_map<std::string, double> world;
 	for(size_t n = 1; n < trade.power.size(); ++n) {

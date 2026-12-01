@@ -734,6 +734,22 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 				if(doc.nodes[part].value == c.tag) return true;
 			return false;
 		}
+		// trade_share = { country = X share = N } in a province scope: X's share of the trade power in the province's
+		// trade node, in percent (preview_trading_bonus_month's table, Mercator's trade power).
+		if(node.key == "trade_share" && scope.province) {
+			if(!catalog.trading_bonus_ready) return std::nullopt;
+			std::string who; double share = 0;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+				if(doc.nodes[part].key == "country") who = doc.nodes[part].value;
+				else if(doc.nodes[part].key == "share") share = std::atof(doc.nodes[part].value.c_str());
+			}
+			const auto country = preview_scope_country(scope, who);
+			if(!country) return std::nullopt;
+			const auto node_index = catalog.province_profiles[scope.province].trade_node_index;
+			if(!node_index || node_index >= catalog.trade_power_share.size()) return share <= 0;
+			const auto found = catalog.trade_power_share[node_index].find(*country);
+			return (found == catalog.trade_power_share[node_index].end() ? 0.0 : found->second * 100.0) >= share;
+		}
 		// trading_bonus = { trade_goods = X value = yes/no } (eu4_preview_trade.hpp preview_trading_bonus_month, an
 		// approximation); undecided until first computed.
 		if(node.key == "trading_bonus") {
