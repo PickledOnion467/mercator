@@ -138,13 +138,13 @@ inline std::vector<unsigned> const& preview_border_countries(preview_catalog con
 // - Culture modifiers: relation_with_same_culture, _same_culture_group, _accepted_culture or _other_culture.
 // - Relations: enemy (at war), same_dynasty (a holder with heirs and both rulers of one dynasty), at_war, royal_marriage,
 //   guaranteed (the list's direction is not traced: one-way guarantees widen the range), alliance, in_war_together,
-//   have_core / have_claim (the holder has a core / claim on a province the other owns; read from the tooltip text
-//   "Have a Core"), consort_marriage_ties (either consort comes from the other), the opinion modifiers held, and
+//   have_core / have_claim (per province the holder has a core / claim on that the other owns, scaled by strength:
+//   below), consort_marriage_ties (either consort comes from the other), the opinion modifiers held, and
 //   historical_friend / historical_rival from the holder's own list.
 // - None in the preview's world: rivals (and enemy_of_my_enemy, allied_to_rival), hegemons, defenders of the faith,
 //   secondary religions, accesses, embargoes, trade power transfers, trade leagues, subsidies, support of independence,
 //   excommunication and invasion nations.
-// - Aggressive expansion is not ported: towards a country that has taken provinces in a peace the range has no floor.
+// - Aggressive expansion: the aggressive_expansion opinion modifier (preview_spread_ae) is one of the modifiers held.
 // - A subject and its overlord: the subject relation's part (liberty desire and subject type) is not ported: undecided.
 inline std::optional<std::pair<double, double>> preview_opinion_range(preview_catalog const& catalog, unsigned holder, unsigned other) {
 	if(!holder || !other || holder >= catalog.countries.size() || other >= catalog.countries.size()) return std::nullopt;
@@ -210,15 +210,23 @@ inline std::optional<std::pair<double, double>> preview_opinion_range(preview_ca
 		return (in(w.attackers, holder) && in(w.attackers, other)) || (in(w.defenders, holder) && in(w.defenders, other));
 	})) add(op("in_war_together"));
 	{
-		bool core = false, claim = false;
+		// Cores and claims on the other's provinces (FUN_1403d32b0 -> FUN_140426b40): have_core x the cored provinces,
+		// have_claim x the claimed ones, or (both) a third modifier (+0xc80, taken here to be have_core) x their sum;
+		// times a strength factor f (1, or below 1 when the holder is the weaker by the cached military strength +0x96c8:
+		// ratio - (1 - ratio) / 2, at least 0.05), rounded, at least -200. The strength is not computed here, so f spans
+		// 0.05..1.
+		int cores = 0, claims = 0;
 		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
 			if(catalog.owners[p] != other) continue;
 			auto const& profile = catalog.province_profiles[p];
-			if(std::ranges::find(profile.core_countries, holder) != profile.core_countries.end()) { core = true; break; }
-			if(std::ranges::find(profile.claim_countries, holder) != profile.claim_countries.end()) claim = true;
+			if(std::ranges::find(profile.core_countries, holder) != profile.core_countries.end()) ++cores;
+			else if(std::ranges::find(profile.claim_countries, holder) != profile.claim_countries.end()) ++claims;
 		}
-		if(core) add(op("have_core"));
-		else if(claim) add(op("have_claim"));
+		double base = 0;
+		if(cores && claims) base = op("have_core") * (cores + claims);
+		else if(cores) base = op("have_core") * cores;
+		else if(claims) base = op("have_claim") * claims;
+		if(base != 0) either(std::max(-200.0, std::round(base)), std::max(-200.0, std::round(base * .05)));
 	}
 	{
 		double ties = 0;

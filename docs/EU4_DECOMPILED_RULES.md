@@ -866,8 +866,16 @@ only when the whole range is on one side of `value`.
 - **Absent in the preview's world** (0): rivals (and enemy_of_my_enemy, allied_to_rival), hegemons, defenders of the
   faith, accesses, embargoes, trade power transfers, trade leagues, subsidies, support of
   independence, excommunication and invasion nations.
-- **Aggressive expansion** (FUN_140426b40): the opinion floor of a country that has taken provinces is not ported. The
-  AE opinion itself is (below).
+- **Cores and claims** (FUN_1403d32b0 → FUN_140426b40; an earlier note here took this for an AE floor, wrongly):
+  - have_core × the provinces the other owns that the holder has cores on;
+  - have_claim × those it has claims on;
+  - with both, a third modifier (table +0xc80, taken to be have_core) × their sum.
+  - All times a strength factor: 1, or, when the holder is the weaker by a cached military strength (+0x96c8), ratio −
+    (1 − ratio) / 2, at least 0.05.
+  - Rounded, at least −200.
+  - The strength is not computed in the preview, so the range spans factors 0.05 to 1.
+- **Aggressive expansion:** the aggressive_expansion opinion modifier (see "Aggressive expansion as observers take it")
+  counts among the modifiers held.
 - **Not ported:** a subject and its overlord (the subject relation's part, from liberty desire and the subject type):
   `has_opinion` stays undecided between them.
 - **Bordering** is a country owning a province next to one the other owns, rebuilt once a day.
