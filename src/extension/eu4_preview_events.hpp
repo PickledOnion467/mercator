@@ -814,6 +814,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	if(node.key == "is_force_converted" && (yes || no)) return no;
 	if(node.key == "is_incident_happened") return false;
 	if(node.key == "has_estate_led_regency" && (yes || no)) return no;
+	if(node.key == "has_estate_led_regency" && node.block) return false; // estate-led regencies are not modelled
 	// has_wartaxes: war taxes are on (the preview keeps them as the war_taxes country modifier).
 	if(node.key == "has_wartaxes" && (yes || no)) return preview_has_country_modifier(c, "war_taxes") == yes;
 	// knows_country = X: the country owns X's capital or the capital's history discovered_by names its group or tag.
@@ -901,8 +902,45 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		const auto k = size_t(at - catalog.institution_keys.begin());
 		return k < catalog.institution_spawned.size() && catalog.institution_spawned[k];
 	}
-	// A scripted trigger: `name = yes` holds when its block holds, `name = no` when it does not; parameterised calls are undecided.
+	// A scripted trigger: `name = yes` holds when its block holds, `name = no` when it does not. A parameterised call
+	// (`name = { param = value ... }`) evaluates a copy of the block with each $param$ replaced by its value; a $param$
+	// left without a value, or a [[param] conditional block, leaves it undecided.
 	if(const auto scripted = catalog.scripted_triggers.find(node.key); scripted != catalog.scripted_triggers.end()) {
+		if(node.block) {
+			std::vector<std::pair<std::string, std::string>> params;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+				if(!doc.nodes[part].block) params.emplace_back("$" + doc.nodes[part].key + "$", doc.nodes[part].value);
+			auto const& source = *catalog.event_documents[scripted->second.first];
+			mercator::eu4::script::Document copy;
+			copy.nodes.emplace_back();
+			bool unresolved = false;
+			const auto substitute = [&](std::string text) {
+				for(auto const& [name, v] : params)
+					for(size_t at = text.find(name); at != std::string::npos; at = text.find(name, at + v.size())) text.replace(at, name.size(), v);
+				if(text.find('$') != std::string::npos || text.starts_with("[[")) unresolved = true;
+				return text;
+			};
+			// Copies `from` (and its subtree) as the last child of `parent` in `copy`.
+			std::function<void(uint32_t, uint32_t)> clone = [&](uint32_t from, uint32_t parent) {
+				auto const& n = source.nodes[from];
+				const auto at = uint32_t(copy.nodes.size());
+				mercator::eu4::script::Node m = n;
+				m.key = substitute(n.key);
+				m.value = substitute(n.value);
+				m.parent = parent; m.first_child = 0; m.next_sibling = 0;
+				copy.nodes.push_back(std::move(m));
+				if(!copy.nodes[parent].first_child) copy.nodes[parent].first_child = at;
+				else {
+					auto last = copy.nodes[parent].first_child;
+					while(copy.nodes[last].next_sibling) last = copy.nodes[last].next_sibling;
+					copy.nodes[last].next_sibling = at;
+				}
+				for(auto child = n.first_child; child; child = source.nodes[child].next_sibling) clone(child, at);
+			};
+			clone(scripted->second.second, 0);
+			if(unresolved) return std::nullopt;
+			return preview_eval_trigger(copy, copy.nodes[0].first_child, scope);
+		}
 		if(!yes && !no) return std::nullopt;
 		const auto holds = preview_eval_trigger(*catalog.event_documents[scripted->second.first], scripted->second.second, scope);
 		if(!holds) return std::nullopt;
@@ -1259,6 +1297,12 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	if((node.key == "has_adm_advisor" || node.key == "has_dip_advisor" || node.key == "has_mil_advisor") && (yes || no))
 		return c.advisors[node.key == "has_adm_advisor" ? 0 : node.key == "has_dip_advisor" ? 1 : 2].has_value() == yes;
 	if(node.key == "has_ruler" && (yes || no)) return !c.ruler.empty() == yes;
+	// has_ruler = "Name": the ruler's name (quotes stripped).
+	if(node.key == "has_ruler" && !node.block) {
+		std::string name = value;
+		std::erase(name, '"');
+		return !c.ruler.empty() && c.ruler == preview_script_text(name);
+	}
 	if(node.key == "has_heir" && (yes || no)) return !c.heir.empty() == yes;
 	if(node.key == "is_emperor" && (yes || no)) return c.is_emperor == yes;
 	if(node.key == "is_elector" && (yes || no)) return c.is_elector == yes;
