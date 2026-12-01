@@ -2829,7 +2829,8 @@ inline void preview_update_blockades(preview_catalog& catalog) {
 		// with a field at +0x388 set (not identified, not used here), then by development, smallest first.
 		std::vector<uint16_t> ports;
 		for(const auto p : catalog.neighbors[sea])
-			if(p < catalog.owners.size() && p < catalog.province_profiles.size() && catalog.owners[p] && catalog.province_profiles[p].coastal) ports.push_back(p);
+			if(p < catalog.owners.size() && p < catalog.province_profiles.size() && catalog.owners[p] && catalog.province_profiles[p].coastal &&
+					(p >= catalog.port_sea.size() || !catalog.port_sea[p] || catalog.port_sea[p] == sea)) ports.push_back(p);
 		const auto development = [&](uint16_t p) { auto const& d = catalog.province_profiles[p].development; return d[0] + d[1] + d[2]; };
 		std::ranges::stable_sort(ports, [&](uint16_t x, uint16_t y) { return development(x) < development(y); });
 		for(const auto p : ports) {

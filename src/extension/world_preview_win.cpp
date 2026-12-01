@@ -602,6 +602,32 @@ struct preview {
 		const auto uv = map_under_cursor(x, y, pose);
 		return uv ? province_at(*uv) : 0;
 	}
+	// Each port's sea zone: the sea province under its port position (map/positions.txt), as EU4 gives every coastal
+	// province one port zone (+0x550); a position not on an adjacent sea zone takes the nearest adjacent one.
+	void assign_port_seas() {
+		auto& c = data.catalog;
+		c.port_sea.assign(c.owners.size(), 0);
+		size_t on_water = 0, ports = 0;
+		for(size_t p = 1; p < c.port_sea.size() && p < c.port_positions.size() && p < c.neighbors.size(); ++p) {
+			if(c.port_positions[p].x < 0.f || p >= c.province_profiles.size() || !c.province_profiles[p].coastal) continue;
+			++ports;
+			const auto under = province_at(c.port_positions[p]);
+			if(under < c.water_province.size() && c.water_province[under] && std::ranges::find(c.neighbors[p], under) != c.neighbors[p].end()) {
+				c.port_sea[p] = under;
+				++on_water;
+			} else {
+				// On land (the position sits on the coast): the adjacent sea zone whose unit position is nearest it.
+				float best = 1e9f;
+				for(const auto q : c.neighbors[p])
+					if(q < c.water_province.size() && c.water_province[q]) {
+						const float d = q < c.army_positions.size() && c.army_positions[q].x >= 0.f ? glm::distance(c.army_positions[q], c.port_positions[p]) : 1e8f;
+						if(d < best) { best = d; c.port_sea[p] = q; }
+					}
+			}
+		}
+		c.port_sea_matched = on_water;
+		c.port_sea_ports = ports;
+	}
 	uint16_t province_at(glm::vec2 uv) const {
 		const auto& raster = state.map_state.map_data;
 		const auto px = std::min(unsigned(uv.x * raster.size_x), raster.size_x - 1);
@@ -1169,6 +1195,7 @@ struct preview {
 			if(!data.catalog.startup_fired) {
 				// on_startup fires once for every country at the game's start (save_global_event_target_as = EmperorOfChina ...).
 				data.catalog.startup_fired = true;
+				assign_port_seas();
 				preview_start_deities(data.catalog, preview_calendar_year(data.catalog), event_dice);
 				preview_start_reform_progress(data.catalog);
 				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
@@ -4327,11 +4354,14 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						const auto saved_state = fleet.state;
 						fleet.location = sea;
 						fleet.state = preview_army::activity::idle;
+						view.assign_port_seas();
+						if(port < catalog.port_sea.size() && catalog.port_sea[port]) { sea = catalog.port_sea[port]; fleet.location = sea; }
 						preview_update_blockades(data.catalog);
 						std::string blockaded;
 						for(size_t p = 1; p < catalog.province_blockaded.size(); ++p)
 							if(catalog.province_blockaded[p]) blockaded += std::to_string(catalog.province_profiles[p].original_id) + " ";
-						study_report << "blockade fleet_ships=" << fleet.units.size() << " sea=" << sea << " port=" << catalog.province_profiles[port].original_id << " blockaded=" << blockaded << "\n";
+						study_report << "blockade fleet_ships=" << fleet.units.size() << " sea=" << sea << " port=" << catalog.province_profiles[port].original_id << " blockaded=" << blockaded
+							<< " port_positions_on_sea=" << catalog.port_sea_matched << "/" << catalog.port_sea_ports << "\n";
 						fleet.location = saved_location;
 						fleet.state = saved_state;
 						data.catalog.province_blockaded.assign(catalog.owners.size(), false);
