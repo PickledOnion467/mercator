@@ -658,7 +658,8 @@ inline double preview_land_upkeep(preview_catalog const& catalog, unsigned owner
 	for(auto const& army : catalog.armies)
 		if(army.owner == owner && !army.navy)
 			for(auto const& unit : army.units) cost += preview_unit_cost(country, catalog.unit_types[unit.type].kind);
-	return cost * .25 / 12.0 * (1.0 + preview_start_modifier(country, "land_maintenance_modifier")) * (1.0 + .02 * country.technology_level);
+	// The maintenance modifier's multiplier is at least MIN_ARMY_MAINTENANCE (0.1) (FUN_1403c6650).
+	return cost * .25 / 12.0 * std::max(.1, 1.0 + preview_start_modifier(country, "land_maintenance_modifier")) * (1.0 + .02 * country.technology_level);
 }
 // Fleet maintenance (eu4.exe FUN_1403c6010): each ship type's cost (heavy 50, light 20, galley 10, transport 12) x its
 // *_MAINT_FACTOR (0.10, 0.03, 0.04, 0.04) a year, / 12 a month, x (1 + NAVAL_TECH_MAINTENANCE_IMPACT 0.02 per technology
@@ -673,7 +674,8 @@ inline double preview_naval_upkeep(preview_catalog const& catalog, unsigned owne
 				auto const& kind = catalog.unit_types[unit.type].kind;
 				cost += preview_unit_cost(country, kind) * (kind == "heavy_ship" ? .10 : kind == "light_ship" ? .03 : .04);
 			}
-	return cost / 12.0 * (1.0 + preview_start_modifier(country, "naval_maintenance_modifier")) * (1.0 + .02 * country.technology_level);
+	// At least MIN_NAVY_MAINTENANCE (0.1) (FUN_1403c6650 with the naval flag).
+	return cost / 12.0 * std::max(.1, 1.0 + preview_start_modifier(country, "naval_maintenance_modifier")) * (1.0 + .02 * country.technology_level);
 }
 // State maintenance (eu4.exe FUN_140a27d90), a month for each owned province: STATE_MAINTENANCE_DEV_FACTOR (0.007) x its
 // development x (1 + its modifiers + STATE_MAINTENANCE_CONTINENT_FACTOR (0.25) off the capital's continent
