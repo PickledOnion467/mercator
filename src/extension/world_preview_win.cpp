@@ -4142,6 +4142,26 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							view.frontend.build_open = false;
 							player_nation.military.treasury = treasury_saved;
 						}
+						{
+							// Government reforms: the reform list with enough progress for the next level (-reforms), then the
+							// first enactable reform enacted through the list.
+							const auto saved_nation = player_nation;
+							player_nation.reform_progress = 150;
+							view.activate_ui({preview_ui_action::reform_open, 0});
+							view.draw();
+							snap("-reforms", 1300);
+							std::string reform_listed;
+							for(auto const& [key, ok] : view.frontend.reform_rows) reform_listed += key + (ok ? " " : "(blocked) ");
+							size_t pick = 0;
+							for(size_t r = 0; r < view.frontend.reform_rows.size(); ++r) if(view.frontend.reform_rows[r].second) { pick = r + 1; break; }
+							const auto levels_before = preview_reform_levels_filled(data.catalog, player_nation);
+							if(pick) view.activate_ui({preview_ui_action::reform_choose, unsigned(pick)});
+							study_report << "reform_list rows=" << reform_listed << " levels=" << levels_before << "->" << preview_reform_levels_filled(data.catalog, player_nation)
+								<< " progress=" << player_nation.reform_progress << " open=" << view.frontend.reform_open << "\n";
+							view.frontend.reform_open = false;
+							player_nation = saved_nation;
+							preview_aggregate_economy(data.catalog);
+						}
 						player_nation.military.power[0] = adm_before;
 					}
 					study_report << "boost_short=" << player_nation.stability << " adm=" << player_nation.military.power[0] << "\n";
