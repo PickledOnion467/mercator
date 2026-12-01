@@ -384,7 +384,10 @@ inline void read_preview_government_reforms(mercator::eu4::script::Document cons
 				reform.flags.emplace_back(field.key, field.value == "yes");
 			else if(!field.block && field.key == "duration") reform.duration = std::atoi(field.value.c_str());
 			else if(field.block && field.key == "modifiers") reform.modifiers = preview_modifiers_of(doc, child);
-			else if(field.block && field.key == "custom_attributes") {
+			else if(field.block && field.key == "government_abilities") {
+				for(auto a = field.first_child; a; a = doc.nodes[a].next_sibling)
+					if(!doc.nodes[a].block) reform.attributes.push_back("mechanic:" + (doc.nodes[a].key.empty() ? doc.nodes[a].value : doc.nodes[a].key));
+			} else if(field.block && field.key == "custom_attributes") {
 				for(auto attribute = field.first_child; attribute; attribute = doc.nodes[attribute].next_sibling)
 					if(!doc.nodes[attribute].block && doc.nodes[attribute].value == "yes") reform.attributes.push_back(doc.nodes[attribute].key);
 			} else if(field.block && field.key == "conditional") {
@@ -405,6 +408,10 @@ inline void read_preview_government_reforms(mercator::eu4::script::Document cons
 				if(!readable) continue;
 				for(auto part = field.first_child; part; part = doc.nodes[part].next_sibling) {
 					if(!doc.nodes[part].block && doc.nodes[part].value == "yes") reform.dlc_attributes.push_back({required, forbidden, doc.nodes[part].key});
+					// government_abilities inside the conditional: kept as attributes "mechanic:<name>" (has_government_mechanic).
+					if(doc.nodes[part].block && doc.nodes[part].key == "government_abilities")
+						for(auto a = doc.nodes[part].first_child; a; a = doc.nodes[a].next_sibling)
+							if(!doc.nodes[a].block) reform.dlc_attributes.push_back({required, forbidden, "mechanic:" + (doc.nodes[a].key.empty() ? doc.nodes[a].value : doc.nodes[a].key)});
 					// A custom_attributes block inside the conditional (ottoman_government: enables_estate_janissaries).
 					if(doc.nodes[part].block && doc.nodes[part].key == "custom_attributes")
 						for(auto attribute = doc.nodes[part].first_child; attribute; attribute = doc.nodes[attribute].next_sibling)

@@ -1530,6 +1530,9 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	if(node.key == "is_emperor" && (yes || no)) return c.is_emperor == yes;
 	if(node.key == "is_elector" && (yes || no)) return c.is_elector == yes;
 	if(node.key == "was_tag") return false; // tag changes are not modelled: no country has had another tag
+	// has_government_mechanic = X: a reform of the country grants the mechanic (government_abilities).
+	if(node.key == "has_government_mechanic" && !node.block && c.government_attributes_known)
+		return std::ranges::find(c.government_attributes, "mechanic:" + value) != c.government_attributes.end();
 	if(node.key == "has_government_attribute" && c.government_attributes_known)
 		return std::ranges::find(c.government_attributes, value) != c.government_attributes.end();
 	if(node.key == "is_part_of_hre" || node.key == "dominant_religion" || node.key == "is_emperor_of_china")
