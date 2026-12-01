@@ -4008,6 +4008,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							" first_modifier=" << tradition_before << "->" << (first ? preview_country_modifier(player_nation, data.catalog.idea_groups[first - 1].idea_modifiers[0].front().first) : 0.0) << "\n";
 						if(first && !player_nation.idea_choices.empty()) {
 							// The chosen group with one idea (its abandon button), then abandoned: refund and IDEA_TO_TECH undone.
+							view.frontend.open_management(preview_management_page::ideas);
 							view.draw();
 							snap("-ideas-chosen", 1305);
 							const auto key = preview_idea_tech_cost_key(power_kind);

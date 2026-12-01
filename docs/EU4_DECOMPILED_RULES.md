@@ -436,7 +436,7 @@ Opening it closes the management view and the army selection, as EU4's peace vie
       taken to do this.
   - EU4 buys an idea by clicking its icon; here the slot button buys the next one.
   - Declare study: abandoning Innovative Ideas with one idea refunds 40 administrative power. The −0.02 administrative
-    technology cost goes, and the idea's modifier is removed. The button's look in the page is not captured.
+    technology cost goes, and the idea's modifier is removed. The study captures the ideas page with the button on the chosen group (-ideas-chosen).
 - **Declare study** (administrative level set to 5): 18 groups listed, Innovative Ideas chosen, its first idea bought for 400 power (prestige decay 5% → 4%).
 
 ## Constructing buildings (from the script files; the build command is not traced)
