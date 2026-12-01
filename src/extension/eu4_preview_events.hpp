@@ -1610,7 +1610,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		const auto who = preview_scope_country(scope, value);
 		if(!who) return std::nullopt;
 		return *who && c.overlord == *who && (c.subject_type == "colony" || c.subject_type == "crown_colony" ||
-			c.subject_type == "self_governing_colony" || c.subject_type == "european_colony");
+			c.subject_type == "self_governing_colony" || c.subject_type == "private_enterprise"); // as is_colonial_nation
 	}
 	if(node.key == "is_colonial_nation" && (yes || no))
 		return (c.subject_type == "colony" || c.subject_type == "crown_colony" || c.subject_type == "private_enterprise" ||
