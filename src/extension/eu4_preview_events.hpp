@@ -7,6 +7,7 @@
 #include "eu4_preview_economy.hpp"
 #include "eu4_preview_war.hpp"
 #include "mercator/eu4/script.hpp"
+#include <map>
 #include <optional>
 #include <random>
 
@@ -706,14 +707,16 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	}
 	// None in the preview yet: defenders of the faith, forced conversions, incidents, estate-led regencies.
 	if(node.key == "is_defender_of_faith" && (yes || no)) return no;
-	// num_of_trade_companies: the trade company regions where the country has provinces in its company (the strong ones,
-	// TRADE_COMPANY_STRONG_LIMIT of the region's trade power, are not computed: undecided once there is one).
+	// num_of_trade_companies: the trade company regions where the country has provinces in its company;
+	// num_of_strong_trade_companies: those with TRADE_COMPANY_STRONG_LIMIT of the region's trade power, as counted by the
+	// last preview_trade_companies_month.
 	if(node.key == "num_of_trade_companies" || node.key == "num_of_strong_trade_companies") {
 		std::vector<std::string> regions;
 		for(size_t p = 1; p < catalog.in_trade_company.size() && p < catalog.owners.size(); ++p)
 			if(catalog.in_trade_company[p] && catalog.owners[p] == scope.country && std::ranges::find(regions, catalog.trade_company_region[p]) == regions.end())
 				regions.push_back(catalog.trade_company_region[p]);
-		if(node.key == "num_of_strong_trade_companies") return regions.empty() ? std::optional<bool>(0.0 >= number()) : std::nullopt;
+		if(node.key == "num_of_strong_trade_companies")
+			return double(scope.country < catalog.strong_trade_companies.size() ? catalog.strong_trade_companies[scope.country] : 0) >= number();
 		return double(regions.size()) >= number();
 	}
 	// has_secondary_religion = yes / <religion>, secondary_religion = <religion or scope word>: the country's secondary
@@ -2918,6 +2921,69 @@ inline bool preview_add_trade_company(preview_catalog& catalog, unsigned country
 		if(key == "naval_forcelimit" && p < catalog.province_naval_forcelimit.size()) catalog.province_naval_forcelimit[p] += value;
 	}
 	return true;
+}
+// Trade company standing, monthly (FUN_140b3be80, per trade company region): the region's power is the trade power
+// of all its provinces, and each country's company there the power of its provinces in the company. A company with at
+// least TRADE_COMPANY_STRONG_LIMIT (0.51) of the region is strong (byte +0x41; only set with Wealth of Nations,
+// 0x14233ff50); each company entry holds the static modifier trade_company_strong (merchants +1), applied here to its
+// owner per strong company (inferred from the entry's copy of the modifier, +0x48).
+// The trade company bonus (FUN_14095e190 with FUN_140b60340): a province gets trade_company_bonus
+// (trade_goods_size_modifier +1.0) times the sum, over the trade companies in its trade node, of the company's share
+// of the node's power times its owner's trade_company_efficiency, the value of the last institution in file order the
+// owner has embraced (common/institutions: feudalism 0.2 ... global_trade 1.0). Approximations: a company sits in the
+// node of its provinces, and the node's power is the trade power of all provinces in the node.
+inline void preview_trade_companies_month(preview_catalog& catalog) {
+	const size_t provinces = catalog.owners.size(), countries = catalog.countries.size();
+	const bool wealth = std::ranges::find(catalog.active_dlcs, std::string("Wealth of Nations")) != catalog.active_dlcs.end();
+	std::unordered_map<std::string, double> region_power;
+	std::map<std::pair<std::string, unsigned>, double> company_power;
+	std::map<std::pair<std::string, unsigned>, uint16_t> company_node;
+	std::vector<double> node_power(catalog.trade_outgoing.size(), 0.0);
+	for(size_t p = 1; p < provinces && p < catalog.province_profiles.size(); ++p) {
+		const double power = preview_province_trade_power(catalog, uint16_t(p));
+		const auto node = catalog.province_profiles[p].trade_node_index;
+		if(node && node < node_power.size()) node_power[node] += power;
+		if(p >= catalog.trade_company_region.size() || catalog.trade_company_region[p].empty()) continue;
+		region_power[catalog.trade_company_region[p]] += power;
+		if(p < catalog.in_trade_company.size() && catalog.in_trade_company[p] && catalog.owners[p] && catalog.owners[p] < countries) {
+			const auto key = std::make_pair(catalog.trade_company_region[p], unsigned(catalog.owners[p]));
+			company_power[key] += power;
+			company_node.try_emplace(key, node);
+		}
+	}
+	double strong_merchants = 0;
+	for(auto const& [key, value] : catalog.trade_company_strong_modifiers) if(key == "merchants") strong_merchants += value;
+	double bonus_goods = 0;
+	for(auto const& [key, value] : catalog.trade_company_bonus_modifiers) if(key == "trade_goods_size_modifier") bonus_goods += value;
+	std::vector<double> strong(countries, 0.0);
+	catalog.strong_trade_companies.assign(countries, 0);
+	std::vector<double> node_bonus(node_power.size(), 0.0);
+	for(auto const& [key, power] : company_power) {
+		const double region = region_power[key.first];
+		if(wealth && region > 0 && power / region >= catalog.trade_company_strong_limit) {
+			strong[key.second] += strong_merchants;
+			++catalog.strong_trade_companies[key.second];
+		}
+		const auto node = company_node[key];
+		if(!node || node >= node_power.size() || node_power[node] <= 0) continue;
+		double efficiency = 0;
+		auto const& embraced = catalog.countries[key.second].institutions;
+		for(size_t k = 0; k < catalog.institution_keys.size() && k < catalog.institutions.size(); ++k)
+			if(std::ranges::find(embraced, catalog.institution_keys[k]) != embraced.end()) efficiency = catalog.institutions[k].trade_company_efficiency;
+		node_bonus[node] += power / node_power[node] * efficiency;
+	}
+	catalog.trade_company_strong_applied.resize(countries, 0.0);
+	for(size_t c = 1; c < countries; ++c) {
+		catalog.countries[c].merchants += strong[c] - catalog.trade_company_strong_applied[c];
+		catalog.trade_company_strong_applied[c] = strong[c];
+	}
+	catalog.trade_company_bonus_applied.resize(provinces, 0.0);
+	for(size_t p = 1; p < provinces && p < catalog.province_profiles.size() && p < catalog.province_local_goods.size(); ++p) {
+		const auto node = catalog.province_profiles[p].trade_node_index;
+		const double bonus = node && node < node_bonus.size() ? bonus_goods * node_bonus[node] : 0.0;
+		catalog.province_local_goods[p] += bonus - catalog.trade_company_bonus_applied[p];
+		catalog.trade_company_bonus_applied[p] = bonus;
+	}
 }
 // Naval blockades (FUN_140a1c550, per sea zone): every stationary fleet in a sea zone that is hostile to a port's
 // controller (at war with it), with ships, has blockade power: its ships' `blockade` (common/units) x (1 +

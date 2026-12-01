@@ -999,9 +999,20 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
     applied. Its province_trade_power_modifier (+1.0) is added to the province's trade power modifiers, and its
     local_institution_spread (+0.10) to the institution speed multiplier (FUN_140854740 sums modifiers 0xd1 local,
     0xd2 global and 0x10f true faith). Local missionary strength (-0.2) is not modelled (no missions in the preview).
-  - `is_owned_by_trade_company`, `trade_company_region` and `num_of_trade_companies` read it. Strong companies
-    (TRADE_COMPANY_STRONG_LIMIT of the region's trade power) and investments are not modelled.
-  - Study: province 1112 handed to France joins its company; France's governing cost rises from 286.31 to 287.06, its trade power from 0.87 to 1.47 (x2.45 / x1.45), and feudalism's speed there drops from 6 to 0 because the institution's own modifier requires `is_owned_by_trade_company = no`.
+  - `is_owned_by_trade_company`, `trade_company_region` and `num_of_trade_companies` read it.
+  - Strong companies, monthly (FUN_140b3be80, per region): the region's power is the trade power of all its
+    provinces; a country's company there has the power of its provinces in the company. At TRADE_COMPANY_STRONG_LIMIT
+    (0.51) or more the company is strong (byte +0x41, only set with Wealth of Nations). Each company entry holds a copy
+    of trade_company_strong (merchants +1); the preview gives it to the owner per strong company (inferred from the
+    copy). `num_of_strong_trade_companies` counts them. The leader swap at TRADE_COMPANY_CONTROL_LIMIT (0.6, after
+    0x14233f26c days) is not modelled.
+  - Trade company bonus (FUN_14095e190 with FUN_140b60340): each province gets trade_company_bonus
+    (trade_goods_size_modifier +1.0) times the sum, over the companies in its trade node, of the company's share of the
+    node's power times its owner's trade_company_efficiency, which is the value of the last embraced institution in
+    file order (feudalism 0.2 ... global_trade 1.0). Approximations: a company counts in the node of its provinces, and
+    the node's power is the trade power of all provinces in the node (the game's +0xcc is not identified). A province
+    flag (0x958 & 4) that skips the bonus is not identified either. Investments are not modelled.
+  - Study: province 1112 handed to France joins its company; France's governing cost rises from 286.31 to 287.06, its trade power from 0.87 to 1.47 (x2.45 / x1.45), and feudalism's speed there drops from 6 to 0 because the institution's own modifier requires `is_owned_by_trade_company = no`. A month later the company is not strong (merchants stay 2) and the node's provinces get +0.0028 goods produced.
 - **New subjects from scripts:** `create_vassal`, `create_march`, `vassalize = <country>` and
   `create_subject = { subject_type subject }` make the country the scope's subject of that type (when it is on the map
   and nobody's subject), with the type's static modifiers.

@@ -1426,6 +1426,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						else if(p.block && p.key == "can_start") def.can_start = part;
 						else if(p.block && p.key == "can_embrace") def.can_embrace = part;
 						else if(!p.block && p.key == "start_chance") def.start_chance = std::atoi(p.value.c_str());
+						else if(!p.block && p.key == "trade_company_efficiency") def.trade_company_efficiency = std::atof(p.value.c_str());
 						else if(!p.block && p.key == "on_start") def.on_start = p.value;
 						else if(p.block && p.key == "bonus") def.bonus = preview_modifiers_of(document, part);
 						else if(p.block && p.key == "effect") def.effect = part;
@@ -2077,6 +2078,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			for(auto const& [key, value] : found->second.modifiers) if(key == "state_governing_cost") catalog.merchant_republic_state_cost = value;
 		if(const auto found = province_rules.static_modifiers.find("in_trade_company"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) catalog.in_trade_company_modifiers.emplace_back(key, value);
+		catalog.trade_company_strong_limit = province_rules.trade_company_strong_limit;
+		if(const auto found = province_rules.static_modifiers.find("trade_company_strong"); found != province_rules.static_modifiers.end())
+			for(auto const& [key, value] : found->second.modifiers) catalog.trade_company_strong_modifiers.emplace_back(key, value);
+		if(const auto found = province_rules.static_modifiers.find("trade_company_bonus"); found != province_rules.static_modifiers.end())
+			for(auto const& [key, value] : found->second.modifiers) catalog.trade_company_bonus_modifiers.emplace_back(key, value);
 		if(const auto found = province_rules.static_modifiers.find("territory_core"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) if(key == "local_governing_cost") catalog.territory_governing = value;
 		if(const auto found = province_rules.static_modifiers.find("in_capital_state"); found != province_rules.static_modifiers.end())

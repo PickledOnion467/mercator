@@ -1236,6 +1236,7 @@ struct preview {
 				preview_advance_ai(data.catalog, frontend.playing_country(), map_size_texels());
 				preview_institutions_month(data.catalog); // institution presence grows in provinces
 				preview_update_blockades(data.catalog); // ports blockaded by hostile fleets
+				preview_trade_companies_month(data.catalog); // strong companies, trade company bonus
 				preview_war_exhaustion_month(data.catalog);
 				preview_reform_progress_monthly(data.catalog);
 				preview_splendor_month(data.catalog); // ages' splendor
@@ -4620,9 +4621,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									<< " governing=" << used_before << "->" << preview_governing_used(c, fra)
 									<< " trade_power=" << power_before << "->" << preview_province_trade_power(c, pick)
 									<< " institution_speed=" << speed_before << "->" << (c.institutions.empty() ? 0.0 : preview_institution_speed(c, 0, pick, 1445)) << "\n";
+								{ // Strong company and trade company bonus with the company of one province.
+									const double merchants_before = c.countries[fra].merchants, goods_before = c.province_local_goods[pick];
+									preview_trade_companies_month(c);
+									study_report << "trade_company_month strong=" << (fra < c.strong_trade_companies.size() ? c.strong_trade_companies[fra] : 0)
+										<< " merchants=" << merchants_before << "->" << c.countries[fra].merchants
+										<< " goods_modifier=" << goods_before << "->" << c.province_local_goods[pick] << "\n";
+								}
 								c.owners[pick] = saved_owner;
 								c.province_governing_local = saved_local;
 								c.in_trade_company.assign(c.in_trade_company.size(), false);
+								preview_trade_companies_month(c);
 							}
 						}
 						// Governing capacity used and available (France 1445 save: ENG 286.52, VEN 139.75, GEN 62, MNG 1055.47).

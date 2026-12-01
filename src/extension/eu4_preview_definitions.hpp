@@ -75,6 +75,7 @@ struct preview_province_rules {
 	// common/tradegoods: each good's `province = { ... }` block (grain: land_forcelimit 0.5; naval supplies: naval_forcelimit 0.5).
 	std::unordered_map<std::string, preview_modifier_effects> goods_province;
 	double garrison_size = 0; // NMilitary.GARRISON_SIZE: garrison per fort level before modifiers
+	double trade_company_strong_limit = 0.51; // NEconomy.TRADE_COMPANY_STRONG_LIMIT
 	// Country-wide starting values: the `base_values` static modifier and NMilitary.BASE_COMBAT_WIDTH.
 	std::unordered_map<std::string, double> country_base_values;
 
@@ -172,6 +173,7 @@ inline preview_province_rules read_preview_province_rules(mercator::eu4::DataFil
 		std::ifstream stream(files.resolve("common/defines.lua"), std::ios::binary);
 		const std::string defines(std::istreambuf_iterator<char>{stream}, {});
 		rules.garrison_size = preview_define(defines, "GARRISON_SIZE");
+		rules.trade_company_strong_limit = preview_define(defines, "TRADE_COMPANY_STRONG_LIMIT", .51);
 		if(const auto width = preview_define(defines, "BASE_COMBAT_WIDTH"); width > 0) rules.country_base_values["combat_width"] = width;
 	}
 	for(auto const* folder : {"common/buildings", "common/static_modifiers", "common/event_modifiers", "common/prices", "common/tradegoods"}) {

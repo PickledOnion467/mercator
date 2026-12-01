@@ -534,6 +534,7 @@ struct preview_catalog {
 	struct institution_def {
 		uint32_t document = 0, history = 0, can_start = 0, can_embrace = 0;
 		int start_chance = 0;
+		double trade_company_efficiency = 0; // what trade companies of a country that embraced it give (FUN_140b60340)
 		std::string on_start;
 		struct speed_modifier { double factor = 0; bool scale = false; uint32_t potential = 0, block = 0; };
 		std::vector<speed_modifier> speed;
@@ -664,6 +665,11 @@ struct preview_catalog {
 	std::vector<bool> in_trade_company; // per province: its owner has put it in a trade company
 	std::vector<bool> in_colonial_region; // per province: listed in common/colonial_regions
 	std::vector<std::pair<std::string, double>> in_trade_company_modifiers; // the static modifier in_trade_company
+	std::vector<std::pair<std::string, double>> trade_company_strong_modifiers, trade_company_bonus_modifiers; // static modifiers
+	std::vector<double> trade_company_bonus_applied;  // per province: the trade_goods_size_modifier now added from trade_company_bonus
+	std::vector<double> trade_company_strong_applied; // per country: the merchants now added from strong trade companies
+	std::vector<uint16_t> strong_trade_companies;     // per country: its strong trade companies (preview_trade_companies_month)
+	double trade_company_strong_limit = 0.51;         // NEconomy.TRADE_COMPANY_STRONG_LIMIT
 	size_t port_sea_matched = 0, port_sea_ports = 0; // ports whose position lies on an adjacent sea zone, of all ports
 	std::vector<std::pair<std::string, double>> war_exhaustion_modifiers; // the static modifier `war_exhaustion`, per point
 	std::vector<std::pair<std::string, double>> republican_tradition_modifiers; // the static modifier `republican_tradition` at 100
