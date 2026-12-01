@@ -124,7 +124,17 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		// An occupied province pays its owner no tax (France 1577: -1.1% with, +19% at the `occupied` -50%).
 		const bool occupied = p < catalog.controllers.size() && catalog.controllers[p] && catalog.controllers[p] != owner;
 		if(occupied) continue;
-		catalog.province_tax[p] = base_tax * (1 + catalog.province_local_tax[p] +
+		// Tax (FUN_140a10480, its callers pass no base term): base tax x max(0, local_tax_modifier + global_tax_modifier) x
+		// (1 - autonomy). The province's local_tax_modifier holds the statics city (+0.25), core (+0.75), same_culture_group
+		// (-0.15) or non_accepted_culture (-0.33), with buildings and province modifiers; a cored city of an accepted culture
+		// sums to the 1 Mercator used before. Not here: intolerance (+0.1 x negative tolerance) and unrest (-0.02 a point).
+		double tax_terms = catalog.city_tax_term;
+		if(std::ranges::find(profile.core_countries, owner) != profile.core_countries.end()) tax_terms += catalog.core_tax_term;
+		if(!profile.culture_key.empty() && profile.culture_key != country.culture_key &&
+				std::ranges::find(country.accepted_culture_keys, profile.culture_key) == country.accepted_culture_keys.end())
+			tax_terms += !country.culture_key.empty() && catalog.culture_group_of(profile.culture_key) == catalog.culture_group_of(country.culture_key) ?
+				catalog.same_group_tax_term : catalog.other_culture_tax_term;
+		catalog.province_tax[p] = base_tax * std::max(0.0, tax_terms + catalog.province_local_tax[p] +
 			preview_country_modifier(country, "global_tax_modifier")) * (1.0 - (country.capital == p ? 0.0 : profile.local_autonomy) / 100.0); // CAPITAL_MAX_AUTONOMY 0
 		tax[owner] += catalog.province_tax[p];
 		const double goods = catalog.province_raw_goods[p] *
@@ -193,6 +203,10 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 	};
 	// Every country starts as the AI's: ai_nation gives it an extra diplomat (the player's country gives it back on entry).
 	catalog.ai_nation_diplomats = static_value("ai_nation", "diplomats");
+	catalog.city_tax_term = static_value("city", "local_tax_modifier");
+	catalog.core_tax_term = static_value("core", "local_tax_modifier");
+	catalog.same_group_tax_term = static_value("same_culture_group", "local_tax_modifier");
+	catalog.other_culture_tax_term = static_value("non_accepted_culture", "local_tax_modifier");
 	for(auto const& [name, terms] : {std::pair{"positive_stability", &catalog.positive_stability}, std::pair{"negative_stability", &catalog.negative_stability}})
 		if(const auto found = rules.static_modifiers.find(name); found != rules.static_modifiers.end()) *terms = found->second.modifiers;
 	if(const auto found = rules.static_modifiers.find("inflation"); found != rules.static_modifiers.end()) catalog.inflation_terms = found->second.modifiers;

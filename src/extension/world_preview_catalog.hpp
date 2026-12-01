@@ -748,6 +748,8 @@ struct preview_catalog {
 	// add_trade_modifier: trade power for a country in a trade node until a day (catalog.today units), under a key.
 	struct trade_modifier { uint16_t node = 0; unsigned country = 0; double power = 0; int until = 0; std::string key; };
 	std::vector<trade_modifier> trade_modifiers;
+	// Static local_tax_modifier terms (city, core, same_culture_group, non_accepted_culture), read at the economy import.
+	double city_tax_term = 0.25, core_tax_term = 0.75, same_group_tax_term = -0.15, other_culture_tax_term = -0.33;
 	std::vector<double> province_base_unrest; // per province: add_unrest's base unrest (+0x408), -UNREST_DECAY/12 a month
 	// Countries that have been in a war that ended (war exhaustion, not modelled, may have grown) and countries that took
 	// provinces in a peace (aggressive expansion, not modelled, may count against them).
