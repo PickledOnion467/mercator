@@ -563,8 +563,42 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "any_rival_country") return false; // rivals are the player's or the AI's choice, none here
 		if(node.key == "any_hired_mercenary_company") return false; // the preview hires no mercenary companies
 		if(node.block && node.key == "privateer_power") return false; // privateer_power = { country share }: no privateers in the preview
-		// Trade companies: no province joins one in the preview yet, so there are no investments in them.
-		if(node.block && node.key == "num_investments_in_trade_company_region") return false;
+		// Trade company investments (FUN_140d12520): num_investments_in_trade_company_region = { investment value } counts
+		// the scope country's (a province scope: its owner's) investments of that kind in the scope province's trade
+		// company region; has_trade_company_investment_in_area = { investment investor } asks whether the investor holds
+		// it in the scope province's area.
+		if(node.block && (node.key == "num_investments_in_trade_company_region" || node.key == "has_trade_company_investment_in_area")) {
+			if(!scope.province || scope.province >= catalog.province_profiles.size()) return std::nullopt;
+			std::string investment, investor;
+			double at_least = 1;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+				auto const& p = doc.nodes[part];
+				if(p.key == "investment") investment = p.value;
+				else if(p.key == "investor") investor = p.value;
+				else if(p.key == "value") at_least = preview_script_number(p.value);
+			}
+			if(node.key == "has_trade_company_investment_in_area") {
+				const auto who = preview_scope_country(scope, investor.empty() ? std::string_view("THIS") : std::string_view(investor));
+				if(!who) return std::nullopt;
+				auto const& area = catalog.province_profiles[scope.province].area_key;
+				return std::ranges::any_of(catalog.investments_made, [&](auto const& made) {
+					return made.country == *who && made.area == area && (investment.empty() || catalog.trade_investments[made.def].key == investment);
+				});
+			}
+			const unsigned who = scope.province < catalog.owners.size() ? catalog.owners[scope.province] : scope.country;
+			const std::string region = scope.province < catalog.trade_company_region.size() ? catalog.trade_company_region[scope.province] : std::string{};
+			double count = 0;
+			if(!region.empty())
+				for(auto const& made : catalog.investments_made) {
+					if(made.country != who || catalog.trade_investments[made.def].key != investment) continue;
+					for(size_t q = 1; q < catalog.province_profiles.size() && q < catalog.trade_company_region.size(); ++q)
+						if(catalog.province_profiles[q].area_key == made.area && !catalog.trade_company_region[q].empty()) {
+							if(catalog.trade_company_region[q] == region) ++count;
+							break;
+						}
+				}
+			return count >= at_least;
+		}
 		// colonial_parent = { ... }: a colonial nation's overlord; a country that is not one has none.
 		if(node.key == "colonial_parent" && !scope.province) {
 			const bool colonial = c.subject_type == "colony" || c.subject_type == "crown_colony" || c.subject_type == "private_enterprise" ||
@@ -1329,6 +1363,10 @@ inline void preview_apply_province_modifiers(preview_catalog& catalog, uint16_t 
 	if(p < catalog.province_naval_forcelimit.size()) catalog.province_naval_forcelimit[p] += value("naval_forcelimit");
 	if(p < catalog.province_governing_local.size()) catalog.province_governing_local[p] += value("local_governing_cost");
 	if(p < catalog.province_governing_increase.size()) catalog.province_governing_increase[p] += value("local_governing_cost_increase");
+	if(const double flat = value("province_trade_power_value"); flat != 0) {
+		if(catalog.province_trade_power_value.size() < catalog.province_profiles.size()) catalog.province_trade_power_value.resize(catalog.province_profiles.size(), 0.0);
+		catalog.province_trade_power_value[p] += flat;
+	}
 	if(p < catalog.province_manpower.size()) {
 		const double after = before + value("local_manpower_modifier");
 		if(1.0 + before > 0.0) catalog.province_manpower[p] *= (1.0 + after) / (1.0 + before);
@@ -2922,6 +2960,108 @@ inline bool preview_add_trade_company(preview_catalog& catalog, unsigned country
 	}
 	return true;
 }
+// Trade company investments (common/tradecompany_investments). Who can invest (FUN_140b40520 -> FUN_140b3fb60 ->
+// FUN_140b40210): Dharma (0x14233ff98); the investor has a province of its trade company in the area; it holds neither
+// this investment nor one this one upgrades into (`upgrades_to`, walked upwards) in the area; `allow` holds, with the
+// first province of the area the investor owns as scope (FUN_140b3f460); and the treasury covers the cost. The cost
+// (FUN_140b3f580): the investment's cost, less the cost of the investor's investment of the same category in the area
+// (an upgrade), times 1 + trade_company_investment_cost (modifier 0x154).
+inline uint16_t preview_investment_scope(preview_catalog const& catalog, unsigned country, std::string const& area) {
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+		if(catalog.owners[p] == country && catalog.province_profiles[p].area_key == area) return uint16_t(p);
+	return 0;
+}
+inline bool preview_has_company_province_in_area(preview_catalog const& catalog, unsigned country, std::string const& area) {
+	for(size_t p = 1; p < catalog.in_trade_company.size() && p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+		if(catalog.in_trade_company[p] && catalog.owners[p] == country && catalog.province_profiles[p].area_key == area) return true;
+	return false;
+}
+inline preview_catalog::trade_investment const* preview_held_investment(preview_catalog const& catalog, unsigned country, std::string const& area, std::string_view key) {
+	for(auto const& made : catalog.investments_made)
+		if(made.country == country && made.area == area && catalog.trade_investments[made.def].key == key) return &made;
+	return nullptr;
+}
+inline double preview_investment_cost(preview_catalog const& catalog, unsigned country, std::string const& area, size_t def) {
+	auto const& investment = catalog.trade_investments[def];
+	double cost = investment.cost;
+	for(auto const& made : catalog.investments_made)
+		if(made.country == country && made.area == area && catalog.trade_investments[made.def].category == investment.category) {
+			cost -= catalog.trade_investments[made.def].cost;
+			break;
+		}
+	return cost * (1.0 + preview_country_modifier(catalog.countries[country], "trade_company_investment_cost"));
+}
+inline bool preview_can_invest(preview_catalog const& catalog, unsigned country, std::string const& area, size_t def, int year) {
+	if(country == 0 || country >= catalog.countries.size() || def >= catalog.trade_investments.size()) return false;
+	if(std::ranges::find(catalog.active_dlcs, std::string("Dharma")) == catalog.active_dlcs.end()) return false;
+	if(!preview_has_company_province_in_area(catalog, country, area)) return false;
+	// This investment, or one it upgrades into, already held in the area.
+	std::string key = catalog.trade_investments[def].key;
+	for(size_t guard = 0; !key.empty() && guard < catalog.trade_investments.size(); ++guard) {
+		if(preview_held_investment(catalog, country, area, key)) return false;
+		const auto next = std::ranges::find_if(catalog.trade_investments, [&](auto const& d) { return d.key == key; });
+		key = next == catalog.trade_investments.end() ? std::string{} : next->upgrades_to;
+	}
+	auto const& investment = catalog.trade_investments[def];
+	if(investment.allow) {
+		const preview_trigger_scope scope{&catalog, country, year, preview_investment_scope(catalog, country, area), country};
+		if(preview_eval_trigger(*catalog.event_documents[investment.document], investment.allow, scope) != true) return false;
+	}
+	return catalog.countries[country].military.treasury >= preview_investment_cost(catalog, country, area, def);
+}
+// The region of an area: the trade company region of its provinces.
+inline std::string preview_area_company_region(preview_catalog const& catalog, std::string const& area) {
+	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.trade_company_region.size(); ++p)
+		if(catalog.province_profiles[p].area_key == area && !catalog.trade_company_region[p].empty()) return catalog.trade_company_region[p];
+	return {};
+}
+// The investments' province terms (the confirmation text, CONFIRM_TRADE_COMPANY_INVESTMENT_DESC): area_modifier on every
+// province of the area, company_province_area_modifier on the investor's trade company provinces in the area,
+// company_region_modifier on every province of the trade company region. Recomputed after each change and monthly
+// (company membership changes). owner_company_region_modifier (trade_steering in the region) is not modelled.
+inline void preview_update_investment_modifiers(preview_catalog& catalog) {
+	const size_t provinces = std::min(catalog.owners.size(), catalog.province_profiles.size());
+	catalog.investment_province_applied.resize(provinces);
+	std::vector<std::string> regions;
+	for(auto const& made : catalog.investments_made) regions.push_back(preview_area_company_region(catalog, made.area));
+	for(size_t p = 1; p < provinces; ++p) {
+		std::vector<std::pair<std::string, double>> terms;
+		auto const& area = catalog.province_profiles[p].area_key;
+		const bool company = p < catalog.in_trade_company.size() && catalog.in_trade_company[p];
+		const std::string region = p < catalog.trade_company_region.size() ? catalog.trade_company_region[p] : std::string{};
+		for(size_t i = 0; i < catalog.investments_made.size(); ++i) {
+			auto const& made = catalog.investments_made[i];
+			auto const& def = catalog.trade_investments[made.def];
+			if(area == made.area) {
+				terms.insert(terms.end(), def.area.begin(), def.area.end());
+				if(company && catalog.owners[p] == made.country) terms.insert(terms.end(), def.company_area.begin(), def.company_area.end());
+			}
+			if(!region.empty() && region == regions[i]) terms.insert(terms.end(), def.company_region.begin(), def.company_region.end());
+		}
+		auto& applied = catalog.investment_province_applied[p];
+		if(terms == applied) continue;
+		if(!applied.empty()) preview_apply_province_modifiers(catalog, uint16_t(p), applied, -1.0);
+		if(!terms.empty()) preview_apply_province_modifiers(catalog, uint16_t(p), terms, 1.0);
+		applied = std::move(terms);
+	}
+}
+// Making an investment: the treasury pays the cost, the investor's investment of the same category in the area (the
+// tier this one upgrades) is replaced, and the owner modifier is added as a permanent country modifier.
+inline bool preview_make_investment(preview_catalog& catalog, unsigned country, std::string const& area, size_t def, int year, uint16_t today) {
+	if(!preview_can_invest(catalog, country, area, def, year)) return false;
+	catalog.countries[country].military.treasury -= preview_investment_cost(catalog, country, area, def);
+	auto const& category = catalog.trade_investments[def].category;
+	for(auto it = catalog.investments_made.begin(); it != catalog.investments_made.end(); ++it)
+		if(it->country == country && it->area == area && catalog.trade_investments[it->def].category == category) {
+			preview_remove_country_modifier(catalog, country, "trade_investment_" + catalog.trade_investments[it->def].key);
+			catalog.investments_made.erase(it);
+			break;
+		}
+	catalog.investments_made.push_back({area, country, uint16_t(def)});
+	preview_add_country_modifier(catalog, country, "trade_investment_" + catalog.trade_investments[def].key, today, -1);
+	preview_update_investment_modifiers(catalog);
+	return true;
+}
 // Trade company standing, monthly (FUN_140b3be80, per trade company region): the region's power is the trade power
 // of all its provinces, and each country's company there the power of its provinces in the company. A company with at
 // least TRADE_COMPANY_STRONG_LIMIT (0.51) of the region is strong (byte +0x41; only set with Wealth of Nations,
@@ -2984,6 +3124,7 @@ inline void preview_trade_companies_month(preview_catalog& catalog) {
 		catalog.province_local_goods[p] += bonus - catalog.trade_company_bonus_applied[p];
 		catalog.trade_company_bonus_applied[p] = bonus;
 	}
+	if(!catalog.investments_made.empty()) preview_update_investment_modifiers(catalog);
 }
 // Naval blockades (FUN_140a1c550, per sea zone): every stationary fleet in a sea zone that is hostile to a port's
 // controller (at war with it), with ships, has blockade power: its ships' `blockade` (common/units) x (1 +

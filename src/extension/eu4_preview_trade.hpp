@@ -31,7 +31,9 @@ inline double preview_province_trade_power(preview_catalog const& catalog, uint1
 	if(profile.kind != preview_province_kind::land) return 0;
 	const double development = profile.development[0] + profile.development[1] + profile.development[2];
 	static constexpr std::array<double, 4> center{0, 5, 10, 25}; // common/centers_of_trade levels 1-3
-	const double base = .2 * development + center[std::min<size_t>(3, profile.center_of_trade)];
+	// province_trade_power_value (trade company investments): a flat term added to the base (inferred, like EU4's tooltip).
+	const double flat = p < catalog.province_trade_power_value.size() ? catalog.province_trade_power_value[p] : 0.0;
+	const double base = .2 * development + center[std::min<size_t>(3, profile.center_of_trade)] + flat;
 	const double mercantilism = 10.0; // every country starts at 10: global_prov_trade_power_modifier 2.0 x 10%
 	double modifier = 1.0 + (profile.coastal ? .25 : 0.0) + .02 * mercantilism;
 	// A province in a trade company has the static modifier in_trade_company (province_trade_power_modifier +1.0 in

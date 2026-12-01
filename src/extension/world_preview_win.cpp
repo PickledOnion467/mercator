@@ -4628,6 +4628,40 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										<< " merchants=" << merchants_before << "->" << c.countries[fra].merchants
 										<< " goods_modifier=" << goods_before << "->" << c.province_local_goods[pick] << "\n";
 								}
+								{ // Investments in the province's area: a warehouse, its upgrade, and the checks.
+									auto& treasury = c.countries[fra].military.treasury;
+									const double saved_treasury = treasury;
+									treasury = 5000;
+									const auto saved_dlcs = c.active_dlcs; // investments need Dharma (disabled in this install's last launch)
+									c.active_dlcs.push_back("Dharma");
+									const auto& area = c.province_profiles[pick].area_key;
+									const auto def_of = [&](std::string_view key) {
+										for(size_t d = 0; d < c.trade_investments.size(); ++d) if(c.trade_investments[d].key == key) return d;
+										return c.trade_investments.size();
+									};
+									const size_t warehouse = def_of("company_warehouse"), depot = def_of("company_depot"), officers = def_of("officers_mess");
+									const double power0 = preview_province_trade_power(c, pick), efficiency0 = c.province_local_efficiency[pick];
+									const double fl0 = c.countries[fra].start_modifiers["land_forcelimit"];
+									study_report << "investment dharma=" << (std::ranges::find(c.active_dlcs, std::string("Dharma")) != c.active_dlcs.end()) << " company_in_area=" << preview_has_company_province_in_area(c, fra, area) << " area=" << area << " defs=" << c.trade_investments.size() << " warehouse_cost=" << preview_investment_cost(c, fra, area, warehouse)
+										<< " can=" << preview_can_invest(c, fra, area, warehouse, 1445);
+									const bool made = preview_make_investment(c, fra, area, warehouse, 1445, 0);
+									study_report << " made=" << made << " treasury=" << treasury << " trade_power=" << power0 << "->" << preview_province_trade_power(c, pick)
+										<< " efficiency=" << efficiency0 << "->" << c.province_local_efficiency[pick]
+										<< " again=" << preview_can_invest(c, fra, area, warehouse, 1445)
+										<< " depot_cost=" << preview_investment_cost(c, fra, area, depot);
+									const bool upgraded = preview_make_investment(c, fra, area, depot, 1445, 0);
+									study_report << " upgraded=" << upgraded << " held=" << c.investments_made.size() << " trade_power=" << preview_province_trade_power(c, pick)
+										<< " officers_can=" << preview_can_invest(c, fra, area, officers, 1445);
+									const bool officers_made = preview_make_investment(c, fra, area, officers, 1445, 0);
+									study_report << " officers_made=" << officers_made << " land_forcelimit=" << fl0 << "->" << c.countries[fra].start_modifiers["land_forcelimit"]
+										<< " officers_again_elsewhere=" << preview_can_invest(c, fra, area, officers, 1445) << "\n";
+									for(auto const& m : c.investments_made) preview_remove_country_modifier(c, m.country, "trade_investment_" + c.trade_investments[m.def].key);
+									c.investments_made.clear();
+									preview_update_investment_modifiers(c);
+									treasury = saved_treasury;
+									c.active_dlcs = saved_dlcs;
+									study_report << "investment_restored trade_power=" << preview_province_trade_power(c, pick) << " efficiency=" << c.province_local_efficiency[pick] << "\n";
+								}
 								c.owners[pick] = saved_owner;
 								c.province_governing_local = saved_local;
 								c.in_trade_company.assign(c.in_trade_company.size(), false);

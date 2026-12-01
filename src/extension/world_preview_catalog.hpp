@@ -669,6 +669,19 @@ struct preview_catalog {
 	std::vector<double> trade_company_bonus_applied;  // per province: the trade_goods_size_modifier now added from trade_company_bonus
 	std::vector<double> trade_company_strong_applied; // per country: the merchants now added from strong trade companies
 	std::vector<uint16_t> strong_trade_companies;     // per country: its strong trade companies (preview_trade_companies_month)
+	// Trade company investments (common/tradecompany_investments, eu4_preview_events.hpp preview_make_investment): each
+	// definition in file order, with its `allow` (event_documents index and node) and its modifier blocks.
+	struct trade_investment_def {
+		std::string key, category, upgrades_to;
+		double cost = 0;
+		uint32_t document = 0, allow = 0;
+		std::vector<std::pair<std::string, double>> company_area, area, company_region, owner_company_region, owner;
+	};
+	std::vector<trade_investment_def> trade_investments;
+	struct trade_investment { std::string area; unsigned country = 0; uint16_t def = 0; }; // made investments
+	std::vector<trade_investment> investments_made;
+	std::vector<std::vector<std::pair<std::string, double>>> investment_province_applied; // per province: applied terms
+	std::vector<double> province_trade_power_value; // per province: flat province_trade_power_value from modifiers
 	double trade_company_strong_limit = 0.51;         // NEconomy.TRADE_COMPANY_STRONG_LIMIT
 	size_t port_sea_matched = 0, port_sea_ports = 0; // ports whose position lies on an adjacent sea zone, of all ports
 	std::vector<std::pair<std::string, double>> war_exhaustion_modifiers; // the static modifier `war_exhaustion`, per point

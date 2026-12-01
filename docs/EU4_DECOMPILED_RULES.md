@@ -1011,8 +1011,27 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
     node's power times its owner's trade_company_efficiency, which is the value of the last embraced institution in
     file order (feudalism 0.2 ... global_trade 1.0). Approximations: a company counts in the node of its provinces, and
     the node's power is the trade power of all provinces in the node (the game's +0xcc is not identified). A province
-    flag (0x958 & 4) that skips the bonus is not identified either. Investments are not modelled.
-  - Study: province 1112 handed to France joins its company; France's governing cost rises from 286.31 to 287.06, its trade power from 0.87 to 1.47 (x2.45 / x1.45), and feudalism's speed there drops from 6 to 0 because the institution's own modifier requires `is_owned_by_trade_company = no`. A month later the company is not strong (merchants stay 2) and the node's provinces get +0.0028 goods produced.
+    flag (0x958 & 4) that skips the bonus is not identified either.
+  - Investments (common/tradecompany_investments). Who can invest (FUN_140b40520, FUN_140b3fb60, FUN_140b40210):
+    - Dharma is required (0x14233ff98). This install's last launch had it disabled, so the study enables it for
+      its own check.
+    - The investor needs a province of its trade company in the area.
+    - It must not already hold this investment, or one this one upgrades into (`upgrades_to`, walked upwards), in the
+      area. Lower tiers are not required first.
+    - `allow` must hold, with the first province in the area the investor owns as scope (FUN_140b3f460).
+    - The treasury must cover the cost.
+  - Cost (FUN_140b3f580): the investment's cost, less the cost of the investor's investment of the same category in
+    the area, times 1 + trade_company_investment_cost (modifier 0x154).
+  - Making one replaces the same-category tier. `owner_modifier` becomes a permanent country modifier.
+    `area_modifier` applies to every province of the area, `company_province_area_modifier` to the investor's company
+    provinces there, and `company_region_modifier` to the whole trade company region (the confirmation text's
+    groups). These are recomputed monthly. `province_trade_power_value` is added to the base trade power (inferred).
+    `owner_company_region_modifier` (trade steering) is not modelled, nor terms the preview does not simulate
+    (supply limit, defensiveness, sailors, minimum autonomy).
+  - `num_investments_in_trade_company_region` counts the scope's owner's investments of that kind in the scope
+    province's region (FUN_140d12520); `has_trade_company_investment_in_area` checks the investor in the scope's area.
+  - No investment UI yet; the AI does not invest.
+  - Study: province 1112 handed to France joins its company; France's governing cost rises from 286.31 to 287.06, its trade power from 0.87 to 1.47 (x2.45 / x1.45), and feudalism's speed there drops from 6 to 0 because the institution's own modifier requires `is_owned_by_trade_company = no`. A month later the company is not strong (merchants stay 2) and the node's provinces get +0.0028 goods produced. With Dharma on, a company warehouse in jolof_area costs 201 (1% inflation) and raises the province's trade power from 1.47 to 6.37 ((0.6 + 2) x 2.45) and production efficiency by 0.25; the depot upgrade costs 201 (400 - 200) and gives 11.27; the officers' mess adds 5 land force limit, and a second one is refused.
 - **New subjects from scripts:** `create_vassal`, `create_march`, `vassalize = <country>` and
   `create_subject = { subject_type subject }` make the country the scope's subject of that type (when it is on the map
   and nobody's subject), with the type's static modifiers.

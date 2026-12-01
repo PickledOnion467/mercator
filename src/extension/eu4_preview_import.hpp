@@ -1407,6 +1407,34 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		// capital (in the 1444 save a country has embraced feudalism exactly when its capital has it: 665 of 665).
 		struct institution_rule { std::string key; preview_start_condition history; };
 		std::vector<institution_rule> institution_rules;
+		for(auto const& entry : files.list("common/tradecompany_investments", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& document = *shared;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				preview_catalog::trade_investment_def def;
+				def.key = document.nodes[top].key;
+				def.document = document_index;
+				for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling) {
+					auto const& p = document.nodes[part];
+					if(!p.block && p.key == "category") def.category = p.value;
+					else if(!p.block && p.key == "upgrades_to") def.upgrades_to = p.value;
+					else if(!p.block && p.key == "cost") def.cost = std::atof(p.value.c_str());
+					else if(p.block && p.key == "allow") def.allow = part;
+					else if(p.block && p.key == "company_province_area_modifier") def.company_area = preview_modifiers_of(document, part);
+					else if(p.block && p.key == "area_modifier") def.area = preview_modifiers_of(document, part);
+					else if(p.block && p.key == "company_region_modifier") def.company_region = preview_modifiers_of(document, part);
+					else if(p.block && p.key == "owner_company_region_modifier") def.owner_company_region = preview_modifiers_of(document, part);
+					else if(p.block && p.key == "owner_modifier") def.owner = preview_modifiers_of(document, part);
+				}
+				// The owner modifier as a named country modifier, added and removed with the investment.
+				catalog.named_modifiers["trade_investment_" + def.key] = def.owner;
+				catalog.trade_investments.push_back(std::move(def));
+			}
+		}
 		for(auto const& entry : files.list("common/institutions", ".txt")) {
 			const auto path = files.resolve(entry);
 			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
