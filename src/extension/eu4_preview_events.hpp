@@ -511,9 +511,19 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			return preview_eval_trigger(doc, index, inner);
 		}
 		// Countries related to this one: allies, subjects, neighbours (owners of land next to its provinces).
-		if(node.key == "any_ally" || node.key == "any_subject_country" || node.key == "any_neighbor_country" || node.key == "all_ally" || node.key == "all_subject_country") {
+		// Enemies: the countries on the other side of a war the country is in.
+		if(node.key == "any_ally" || node.key == "any_subject_country" || node.key == "any_neighbor_country" || node.key == "all_ally" || node.key == "all_subject_country" ||
+				node.key == "all_neighbor_country" || node.key == "any_enemy_country" || node.key == "all_enemy_country") {
 			std::vector<unsigned> who;
 			if(node.key.ends_with("ally")) who = c.allies;
+			else if(node.key.ends_with("enemy_country")) {
+				for(auto const& w : catalog.wars) {
+					const bool att = std::ranges::find(w.attackers, scope.country) != w.attackers.end();
+					const bool def = std::ranges::find(w.defenders, scope.country) != w.defenders.end();
+					if(!att && !def) continue;
+					for(const auto k : att ? w.defenders : w.attackers) if(std::ranges::find(who, k) == who.end()) who.push_back(k);
+				}
+			}
 			else if(node.key.ends_with("subject_country")) { for(unsigned k = 1; k < catalog.countries.size(); ++k) if(catalog.countries[k].overlord == scope.country) who.push_back(k); }
 			else {
 				for(size_t p = 1; p < catalog.owners.size() && p < catalog.neighbors.size(); ++p) {
@@ -892,6 +902,37 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 				if(!holds) open = true;
 			}
 			if(any_province) return open ? std::nullopt : std::optional<bool>(false);
+		}
+		// is_in_war = { attackers defenders participants attacker_leader defender_leader casus_belli war_goal }: the scope
+		// country is in a war that meets every one given (a leader is the side's first country).
+		if(node.key == "is_in_war" && !scope.province) {
+			struct need { std::string key, value; };
+			std::vector<need> needs;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+				if(!doc.nodes[part].block) needs.push_back({doc.nodes[part].key, doc.nodes[part].value});
+			bool open = false;
+			for(auto const& w : catalog.wars) {
+				const auto in = [](auto const& side, unsigned id) { return std::ranges::find(side, id) != side.end(); };
+				if(!in(w.attackers, scope.country) && !in(w.defenders, scope.country)) continue;
+				std::optional<bool> fits = true;
+				for(auto const& n : needs) {
+					if(n.key == "casus_belli") { if(w.casus_belli != n.value) fits = false; continue; }
+					if(n.key == "war_goal") { if(w.war_goal != n.value) fits = false; continue; }
+					const auto who = preview_scope_country(scope, n.value);
+					if(!who) { if(fits == true) fits = std::nullopt; continue; }
+					bool ok = false;
+					if(n.key == "attackers") ok = in(w.attackers, *who);
+					else if(n.key == "defenders") ok = in(w.defenders, *who);
+					else if(n.key == "participants") ok = in(w.attackers, *who) || in(w.defenders, *who);
+					else if(n.key == "attacker_leader") ok = !w.attackers.empty() && w.attackers.front() == *who;
+					else if(n.key == "defender_leader") ok = !w.defenders.empty() && w.defenders.front() == *who;
+					else { fits = std::nullopt; continue; }
+					if(!ok) fits = false;
+				}
+				if(fits == true) return true;
+				if(!fits) open = true;
+			}
+			return open ? std::nullopt : std::optional<bool>(false);
 		}
 		// has_spy_network_from = { who value }: spy networks are not modelled; no country builds one.
 		if(node.key == "has_spy_network_from" || node.key == "has_spy_network_in") return false;
@@ -1504,6 +1545,15 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// Not modelled, so none as at the start: colonies (colonisation), trade embargoes, disasters.
 	if((node.key == "num_of_colonies" || node.key == "num_of_trade_embargos") && !node.block) return 0.0 >= number();
 	if(node.key == "has_any_disaster" && (yes || no)) return no;
+	// tech_difference = N (eu4.exe FUN_140bfc090): the sum over the three technologies of this country's level minus the
+	// previous scope's (its owner for a province) is at least N.
+	if(node.key == "tech_difference" && !node.block && !scope.province) {
+		if(!scope.prev || scope.prev >= catalog.countries.size()) return std::nullopt;
+		auto const& other = catalog.countries[scope.prev];
+		double sum = 0;
+		for(size_t t = 0; t < 3; ++t) sum += double(c.tech[t]) - double(other.tech[t]);
+		return sum >= number();
+	}
 	// num_of_cities = <country>: at least as many owned provinces as that country.
 	if(node.key == "num_of_cities" && !node.block && !scope.province && !value.empty() && !std::isdigit(static_cast<unsigned char>(value[0]))) {
 		const auto who = preview_scope_country(scope, value);
