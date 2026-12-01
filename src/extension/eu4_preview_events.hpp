@@ -3924,6 +3924,14 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			if(!dynasty.empty()) c.consort_dynasty = simple_fs::utf8_to_native(dynasty);
 			c.consort_skills = skills;
 			c.consort_birth = birth;
+			// No age: the mean of two rolls over AGE_OF_ADULTHOOD (15) .. MAX_QUEEN_AGE (35) 360-day years, in days
+			// (FUN_140656db0's random branch, taken to be the consort's: it uses MAX_QUEEN_AGE).
+			if(birth == INT_MIN) {
+				const int span = (35 - 15) * 360;
+				const int r1 = ctx.random ? std::uniform_int_distribution<int>(0, span - 1)(*ctx.random) : span / 2;
+				const int r2 = ctx.random ? std::uniform_int_distribution<int>(0, span - 1)(*ctx.random) : span / 2;
+				c.consort_birth = int(ctx.today) - ((r1 + r2) / 2 + 15 * 360);
+			}
 			c.consort_female = female.value_or(!c.ruler_female);
 		}
 		return;
