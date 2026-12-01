@@ -3592,6 +3592,29 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					snap("-trade-page", 1030);
 					view.frontend.show_province();
 					view.frontend.toggle_named("recruit_chooser");
+					{
+						// The trade company button: a West African province (1112) handed to the player, its province window
+						// before (-trade-company) and after adding it (-trade-company-joined).
+						uint16_t tc = 0;
+						for(size_t p = 1; p < catalog.province_profiles.size() && !tc; ++p) if(catalog.province_profiles[p].original_id == 1112) tc = uint16_t(p);
+						if(tc) {
+							const auto old_owner = catalog.owners[tc];
+							const auto player = unsigned(view.frontend.playing_country());
+							view.set_province_ownership(tc, player, player);
+							view.selected = tc;
+							state.map_state.set_selected_province(province::from_map_id(tc));
+							view.frontend.show_province();
+							snap("-trade-company", 1040);
+							view.activate_ui({preview_ui_action::add_trade_company, 0});
+							study_report << "trade_company_ui joined=" << (tc < catalog.in_trade_company.size() && catalog.in_trade_company[tc]) << "\n";
+							snap("-trade-company-joined", 1050);
+							data.catalog.in_trade_company.assign(catalog.in_trade_company.size(), false);
+							view.set_province_ownership(tc, old_owner, old_owner);
+							view.selected = compact;
+							state.map_state.set_selected_province(province::from_map_id(compact));
+							view.frontend.show_province();
+						}
+					}
 					view.frontend.close_province();
 					const auto units_before = catalog.armies[size_t(own_army)].units.size();
 					for(int day = 0; day < 60; ++day) preview_advance_military_day(data.catalog, view.military_dice, view.map_size_texels());

@@ -13082,10 +13082,11 @@ guiTypes = {
 				mercator_when = "province_land"
 				mercator_tooltip = "The countries below view this province as rightfully theirs, by core or by claim."
 			}
-			# EU4 provinceview.gui trade_company_button (GFX_tradecompany_indicators): the province's trade company state.
+			# EU4 provinceview.gui trade_company_button (GFX_tradecompany_indicators) at (20, 328), moved down 121 like the rest of
+			# this window (add_core_button: 150 there, 271 here): the province's trade company state.
 			guiButtonType = {
 				name = "trade_company_button"
-				position = { x = 20 y = 328 }
+				position = { x = 20 y = 449 }
 				quadTextureSprite = "GFX_tradecompany_indicators"
 				mercator_frame_binding = "province_trade_company_frame"
 				mercator_when = "province_trade_company_shown"

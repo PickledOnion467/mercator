@@ -984,8 +984,9 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
     state (an area owned at the start), not in the HRE, in a trade company region, not already in a company and not
     in the capital's super-region. TRADE_COMPANY_RELIGION_RESTRICTION is 0 in vanilla; the cooldown after removal
     (TRADE_COMPANY_COOLDOWN) does not arise, as provinces never leave.
-  - The province view's trade_company_button (EU4's position and GFX_tradecompany_indicators art) adds it. Which
-    sprite frame shows which state is a guess, not checked against EU4.
+  - The province view's trade_company_button (EU4's position, moved down 121 like the rest of the window, and
+    GFX_tradecompany_indicators art) adds it; the study captures it before and after (frames 2 and 3). Which frame
+    EU4 shows for which state is a guess, not checked against EU4.
   - A joined province gets in_trade_company: its local_governing_cost (+0.25) and naval_forcelimit (+0.5) are
     applied; province trade power, missionary strength and institution spread are not.
   - `is_owned_by_trade_company`, `trade_company_region` and `num_of_trade_companies` read it. Strong companies
