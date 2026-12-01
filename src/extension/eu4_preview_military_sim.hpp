@@ -452,7 +452,7 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 inline double preview_land_upkeep(preview_catalog const& catalog, unsigned owner);
 inline double preview_naval_upkeep(preview_catalog const& catalog, unsigned owner);
 inline double preview_fort_upkeep(preview_catalog const& catalog, unsigned owner);
-inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owner, float map_width);
+inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owner, float map_width, uint32_t only_area);
 // Monthly: regiments outside battle refill MONTHLY_REINFORCE of their strength from their owner's manpower pool, morale
 // recovers MORALE_RECOVERY_SPEED of the maximum (more at home), and pools refill with the monthly recovery.
 inline void preview_advance_military_month(preview_catalog& catalog, preview_military_sim_rules const& rules = {}) {
@@ -472,7 +472,7 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 			country.prestige = std::clamp(country.prestige + (modifier("prestige") - country.prestige * modifier("prestige_decay")) / 12.0, -100.0, 100.0);
 		}
 		country.military.treasury += country.economy.monthly_tax + country.economy.monthly_production - preview_land_upkeep(catalog, unsigned(id)) -
-			preview_naval_upkeep(catalog, unsigned(id)) - preview_fort_upkeep(catalog, unsigned(id)) - preview_state_upkeep(catalog, unsigned(id), 5632.f);
+			preview_naval_upkeep(catalog, unsigned(id)) - preview_fort_upkeep(catalog, unsigned(id)) - preview_state_upkeep(catalog, unsigned(id), 5632.f, 0u);
 	}
 	// Attrition, as EU4 computes it (decompiled from eu4.exe; docs/EU4_DECOMPILED_RULES.md), in percent of strength a month:
 	//  - supply: the owner's regiments in the province (its weight) over the supply limit, weight / limit when the weight
@@ -681,7 +681,8 @@ inline double preview_naval_upkeep(preview_catalog const& catalog, unsigned owne
 // (0.001) x the great-circle distance to the capital in map pixels), at least 0. Of the modifiers, in_capital_state
 // (-0.5 in the capital's area) is applied; reforms, ideas and buildings are not modelled. Against the 1444 save the
 // median country comes out 1.3% high (France 1.678 against 1.626).
-inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owner, float map_width = 5632.f) {
+// only_area (an area index, 0 for all): one state's part, as the state view shows it.
+inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owner, float map_width = 5632.f, uint32_t only_area = 0) {
 	if(!owner || owner >= catalog.countries.size()) return 0;
 	auto const& country = catalog.countries[owner];
 	const uint16_t capital = country.capital;
@@ -703,6 +704,7 @@ inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owne
 		if(catalog.owners[p] != owner) continue;
 		auto const& profile = catalog.province_profiles[p];
 		if(profile.kind != preview_province_kind::land) continue;
+		if(only_area && profile.area != only_area) continue;
 		const double development = profile.development[0] + profile.development[1] + profile.development[2];
 		double factor = 1.0 + preview_start_modifier(country, "state_maintenance_modifier");
 		if(profile.area && profile.area == home.area) factor -= .5;

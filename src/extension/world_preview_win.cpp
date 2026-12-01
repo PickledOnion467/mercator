@@ -1217,6 +1217,7 @@ struct preview {
 				// on_startup fires once for every country at the game's start (save_global_event_target_as = EmperorOfChina ...).
 				data.catalog.startup_fired = true;
 				assign_port_seas();
+				preview_start_institutions(data.catalog); // also registers the start's states (catalog.states)
 				preview_start_deities(data.catalog, preview_calendar_year(data.catalog), event_dice);
 				preview_start_reform_progress(data.catalog);
 				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
@@ -3607,6 +3608,16 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					view.frontend.open_management(preview_management_page::trade);
 					snap("-trade-page", 1030);
 					view.frontend.show_province();
+					// The area tab of the army's province (EU4's state view: name, income, governing capacity, provinces).
+					preview_start_institutions(data.catalog); // the start's states, as the first day registers them
+					view.activate_ui({preview_ui_action::area_view, 1});
+					{
+						auto const& area_key = catalog.province_profiles[compact].area_key;
+						study_report << "area_view area=" << area_key << " region=" << preview_area_company_region(catalog, area_key)
+							<< " state=" << catalog.states.contains(area_key + "|" + std::to_string(catalog.owners[compact])) << "\n";
+					}
+					snap("-area-view", 1035);
+					view.activate_ui({preview_ui_action::area_view, 0});
 					view.frontend.toggle_named("recruit_chooser");
 					{
 						// The trade company button: a West African province (1112) handed to the player, its province window

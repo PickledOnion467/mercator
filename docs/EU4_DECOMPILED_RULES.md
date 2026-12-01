@@ -1032,11 +1032,24 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
     province's region (FUN_140d12520); `has_trade_company_investment_in_area` checks the investor in the scope's area.
   - UI: EU4 lists the investment view (trade_company_investments_view.gui, FUN_1413c6cf0) in the province view's
     state_window, in stateviews_listbox (entry 0x2fa6, FUN_141350e10). The preview's area tab now opens that window
-    (its art and state name; the rest of the state view is not ported) with the investment view: categories in file
+    with the investment view: categories in file
     order, two a row, each slot with its icon, cost, built mark and upgrade arrow. A slot can be clicked when the
     player can invest. Its tooltip lists the bonuses in the confirmation text's groups. The study captures the area
     tab before and after a company warehouse.
-  - The AI does not invest.
+  - The AI does not invest. (Vanilla also has trade company regions in Europe, such as trade_company_champagne
+    around Paris; the investment list shows there too, though states cannot join a company.)
+- **State view** (the province view's area tab, EU4's state_window, FUN_141350e10):
+  - Name: STATE_OF, CAPITAL_STATE_OF (the owner's capital is in the area) or TERRITORY_OF, with the is_state or
+    is_territory icon.
+  - State income: the owner's tax and production in the area's provinces, a month (÷ 12), less the state's
+    maintenance (FUN_1403f1510, for a state only). Shown cut to two decimals.
+  - Governing capacity: what the area uses (FUN_14088d5c0), as preview_governing_used counts it for that area. The
+    label's appended character is taken to be a colon (inferred).
+  - Provinces list (state_province_entry): name, owner shield, development, religion, culture, fort level and the
+    owner's core icon. Unrest and devastation are not simulated and stay empty. The sort headers are drawn, but
+    sorting, edicts, prosperity and the state buttons (make state, centralize ...) are not ported.
+  - The start's states are now registered on the first day (preview_start_institutions at startup). Before, every
+    area counted as a territory until the first monthly tick.
   - Study: province 1112 handed to France joins its company; France's governing cost rises from 286.31 to 287.06, its trade power from 0.87 to 1.47 (x2.45 / x1.45), and feudalism's speed there drops from 6 to 0 because the institution's own modifier requires `is_owned_by_trade_company = no`. A month later the company is not strong (merchants stay 2) and the node's provinces get +0.0028 goods produced. With Dharma on, a company warehouse in jolof_area costs 201 (1% inflation) and raises the province's trade power from 1.47 to 6.37 ((0.6 + 2) x 2.45) and production efficiency by 0.25; the depot upgrade costs 201 (400 - 200) and gives 11.27; the officers' mess adds 5 land force limit, and a second one is refused.
 - **New subjects from scripts:** `create_vassal`, `create_march`, `vassalize = <country>` and
   `create_subject = { subject_type subject }` make the country the scope's subject of that type (when it is on the map

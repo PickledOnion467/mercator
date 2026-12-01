@@ -14425,7 +14425,162 @@ guiTypes = {
 					position = { x = 56 y = 12 }
 					size = { x = 300 y = 20 }
 					font = "vic_22s"
-					mercator_binding = "province_area"
+					mercator_binding = "area_state_name"
+				}
+				iconType = {
+					name = "is_state"
+					position = { x = 277 y = 9 }
+					spriteType = "GFX_in_state_icon"
+					mercator_when = "area_is_state"
+				}
+				iconType = {
+					name = "is_territory"
+					position = { x = 277 y = 9 }
+					spriteType = "GFX_in_territory_icon"
+					mercator_when = "area_is_territory"
+				}
+				instantTextBoxType = {
+					name = "income_label"
+					position = { x = 30 y = 65 }
+					size = { x = 200 y = 20 }
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "area_income_label"
+				}
+				instantTextBoxType = {
+					name = "income_value"
+					position = { x = 242 y = 65 }
+					size = { x = 72 y = 20 }
+					font = "vic_18"
+					format = "right"
+					mercator_binding = "area_income_value"
+				}
+				instantTextBoxType = {
+					name = "governing_capacity_label"
+					position = { x = 30 y = 93 }
+					size = { x = 200 y = 20 }
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "area_governing_label"
+				}
+				instantTextBoxType = {
+					name = "governing_capacity_value"
+					position = { x = 242 y = 93 }
+					size = { x = 72 y = 20 }
+					font = "vic_18"
+					format = "right"
+					mercator_binding = "area_governing_value"
+				}
+				# The sort headers are shown; sorting is not ported.
+				iconType = {
+					name = "sort_state_core"
+					position = { x = 19 y = 231 }
+					spriteType = "GFX_sort_state_core"
+				}
+				iconType = {
+					name = "sort_state_province_name"
+					position = { x = 50 y = 231 }
+					spriteType = "GFX_sort_state_116"
+				}
+				iconType = {
+					name = "sort_state_shield"
+					position = { x = 167 y = 231 }
+					spriteType = "GFX_sort_state_shield"
+				}
+				iconType = {
+					name = "sort_state_development"
+					position = { x = 200 y = 231 }
+					spriteType = "GFX_sort_state_development"
+				}
+				iconType = {
+					name = "sort_state_religion"
+					position = { x = 233 y = 231 }
+					spriteType = "GFX_sort_state_religion"
+				}
+				iconType = {
+					name = "sort_state_province_culture"
+					position = { x = 265 y = 230 }
+					spriteType = "GFX_sort_button_90"
+				}
+				iconType = {
+					name = "sort_state_unrest"
+					position = { x = 357 y = 231 }
+					spriteType = "GFX_sort_state_unrest"
+				}
+				iconType = {
+					name = "sort_state_fort"
+					position = { x = 415 y = 231 }
+					spriteType = "GFX_sort_state_fort"
+				}
+				iconType = {
+					name = "sort_state_devastation"
+					position = { x = 448 y = 231 }
+					spriteType = "GFX_sort_state_devastation"
+				}
+				listBoxType = {
+					name = "provinces_listbox"
+					position = { x = 20 y = 250 }
+					size = { x = 450 y = 160 }
+					mercator_repeat = "state_provinces"
+					clipping = "yes"
+					containerWindowType = {
+						name = "state_province_entry"
+						position = { x = 0 y = 0 }
+						size = { x = 450 y = 32 }
+						iconType = {
+							name = "core_status"
+							position = { x = -1 y = 1 }
+							spriteType = "GFX_core_icon"
+							mercator_when = "row_core"
+						}
+						instantTextBoxType = {
+							name = "name"
+							position = { x = 31 y = 6 }
+							size = { x = 114 y = 20 }
+							font = "vic_18"
+							format = "left"
+							mercator_binding = "row_name"
+						}
+						iconType = {
+							name = "owner"
+							position = { x = 147 y = 0 }
+							size = { x = 26 y = 30 }
+							mercator_country_binding = "row_flag"
+							mercator_style = "shield"
+						}
+						instantTextBoxType = {
+							name = "development"
+							position = { x = 180 y = 6 }
+							size = { x = 30 y = 20 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_development"
+						}
+						iconType = {
+							name = "religion"
+							position = { x = 214 y = 0 }
+							spriteType = "GFX_icon_religion_small"
+							mercator_frame_binding = "row_religion_icon"
+							mercator_when = "row_religion_icon"
+							mercator_tooltip = "{row_religion}"
+						}
+						instantTextBoxType = {
+							name = "culture"
+							position = { x = 246 y = 6 }
+							size = { x = 82 y = 20 }
+							font = "vic_18"
+							format = "left"
+							mercator_binding = "row_culture"
+						}
+						instantTextBoxType = {
+							name = "fort_level"
+							position = { x = 395 y = 6 }
+							size = { x = 30 y = 20 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_fort"
+						}
+					}
 				}
 				guiButtonType = {
 					name = "close_state"

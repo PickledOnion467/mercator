@@ -1522,6 +1522,7 @@ class preview_world_interface {
 			if(list == "build_options") return build_open ? build_rows.size() : 0u;
 			if(list == "reform_options") return reform_open ? reform_rows.size() : 0u;
 			if(list == "reform_view") return reform_open ? reform_view_rows.size() : 0u;
+			if(list == "state_provinces") return area_view_open ? state_province_rows.size() : 0u;
 			if(const auto* items = record_list(list)) return items->size();
 			return 0;
 		};
@@ -1841,6 +1842,23 @@ class preview_world_interface {
 				if(field == "row_tag") return simple_fs::utf8_to_native(candidate.tag);
 				if(field == "row_development") return std::to_wstring(candidate.total_development);
 				if(field == "row_selected") return rows[row] == country ? L"yes" : L"";
+				return {};
+			}
+			// The area view's province list (EU4's state_province_entry): name, owner shield, development, religion, culture,
+			// fort level and the owner's core. Unrest and devastation are not simulated and stay empty.
+			if(list == "state_provinces") {
+				if(row >= state_province_rows.size()) return {};
+				const auto id = state_province_rows[row];
+				auto const& profile = catalog.province_profiles[id];
+				const unsigned owner = id < catalog.owners.size() ? catalog.owners[id] : 0u;
+				if(field == "row_name") return catalog.province_name(id);
+				if(field == "row_flag") return owner && owner < catalog.countries.size() ? simple_fs::utf8_to_native(catalog.countries[owner].tag) : std::wstring{};
+				if(field == "row_development") return std::to_wstring(profile.development[0] + profile.development[1] + profile.development[2]);
+				if(field == "row_religion_icon") return profile.religion_icon ? std::to_wstring(profile.religion_icon) : std::wstring{};
+				if(field == "row_religion") return profile.religion < catalog.province_labels.size() ? catalog.province_labels[profile.religion] : std::wstring{};
+				if(field == "row_culture") return profile.culture < catalog.province_labels.size() ? catalog.province_labels[profile.culture] : std::wstring{};
+				if(field == "row_fort") return profile.fort_level > 0 ? std::to_wstring(int(std::lround(profile.fort_level))) : std::wstring{};
+				if(field == "row_core") return owner && std::ranges::find(profile.core_countries, owner) != profile.core_countries.end() ? std::wstring(L"yes") : std::wstring{};
 				return {};
 			}
 			if(list == "provinces") {
@@ -2890,6 +2908,40 @@ class preview_world_interface {
 			// (built_icon) and whether it upgrades (upgrade_arrow); a slot is clickable when preview_can_invest holds.
 			if(area_view_open && land_province) {
 				owned_values.emplace_back("area_view_open", L"yes");
+				// The state view's header (FUN_141350e10): STATE_OF / CAPITAL_STATE_OF / TERRITORY_OF the area; the income line,
+				// the owner's tax and production there a month less the state's maintenance (FUN_1403f1510, states only); the
+				// governing capacity the area uses (FUN_14088d5c0). Values are cut to two decimals, as EU4 prints them.
+				{
+					auto const& area_key = catalog.province_profiles[province].area_key;
+					const bool is_state = catalog.states.contains(area_key + "|" + std::to_string(province_owner));
+					auto const& owner_nation = catalog.countries[province_owner];
+					const bool capital_state = is_state && owner_nation.capital && owner_nation.capital < catalog.province_profiles.size() &&
+						catalog.province_profiles[owner_nation.capital].area_key == area_key;
+					const std::wstring area_name = catalog.province_labels.at(catalog.province_profiles[province].area);
+					owned_values.emplace_back("area_state_name", std::wstring(!is_state ? L"Territory of " : capital_state ? L"Capital State of " : L"State of ") + area_name);
+					owned_values.emplace_back(is_state ? "area_is_state" : "area_is_territory", L"yes");
+					double income = 0;
+					state_province_rows.clear();
+					for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
+						if(catalog.province_profiles[p].area_key != area_key || catalog.province_profiles[p].kind != preview_province_kind::land) continue;
+						state_province_rows.push_back(uint16_t(p));
+						if(catalog.owners[p] != province_owner) continue;
+						if(p < catalog.province_tax.size()) income += catalog.province_tax[p];
+						if(p < catalog.province_production.size()) income += catalog.province_production[p];
+					}
+					income /= 12.0;
+					if(is_state) income -= preview_state_upkeep(catalog, province_owner, 5632.f, catalog.province_profiles[province].area);
+					const auto cut2 = [](double v) {
+						const long long hundredths = (long long)(v * 100.0); // toward zero
+						wchar_t text[32];
+						std::swprintf(text, 32, L"%s%lld.%02lld", hundredths < 0 ? L"-" : L"", std::llabs(hundredths) / 100, std::llabs(hundredths) % 100);
+						return std::wstring(text);
+					};
+					owned_values.emplace_back("area_income_label", L"State Income (" + std::wstring(owner_nation.name) + L"):");
+					owned_values.emplace_back("area_income_value", cut2(income));
+					owned_values.emplace_back("area_governing_label", L"Governing Capacity:");
+					owned_values.emplace_back("area_governing_value", cut2(preview_governing_used(catalog, province_owner, &area_key)));
+				}
 				auto const& area = catalog.province_profiles[province].area_key;
 				if(!preview_area_company_region(catalog, area).empty() && !catalog.trade_investments.empty()) {
 					owned_values.emplace_back("investments_shown", L"yes");
@@ -3369,6 +3421,7 @@ public:
 	// `invest` action's argument) holds trade_investments[investment_slots[s - 1]], categories in file order, 3 each.
 	bool area_view_open = false;
 	std::vector<size_t> investment_slots;
+	std::vector<uint16_t> state_province_rows; // the area view's provinces_listbox: the area's land provinces
 	std::vector<std::pair<std::string, bool>> reform_rows; // the next level's reforms and whether each can be enacted
 	// The reform view's rows: a level heading (its name and the reform taken) or one of the next level's reforms.
 	// One row per reform level (EU4's gov_view_reform_level_entry): its name, the reform taken (or the prompt), that
