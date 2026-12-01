@@ -191,7 +191,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		std::string kind, unit_type;
 		// maneuver, offensive/defensive morale, fire and shock pips (land); hull size, cannons, sail speed (ships)
 		std::array<float, 7> pips{};
-		float hull_size = 0, base_cannons = 0, sail_speed = 0, trade_power = 0;
+		float hull_size = 0, base_cannons = 0, sail_speed = 0, trade_power = 0, blockade = 0;
 	};
 	std::unordered_map<std::string, preview_unit_definition> unit_definitions;
 	std::unordered_map<std::string, preview_religion> religions;
@@ -516,6 +516,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(node.key == "base_cannons") unit.base_cannons = float(preview_script_number(node.value));
 				if(node.key == "sail_speed") unit.sail_speed = float(preview_script_number(node.value));
 				if(node.key == "trade_power") unit.trade_power = float(preview_script_number(node.value));
+				if(node.key == "blockade") unit.blockade = float(preview_script_number(node.value));
 			}
 			const auto key = path.stem().string();
 			extra_terms.push_back(key);
@@ -2154,7 +2155,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			// Unit types, the countries' military values and their starting armies and fleets.
 			catalog.unit_types.clear();
 			for(auto const& [key, unit] : unit_definitions)
-				catalog.unit_types.push_back({key, unit.kind, unit.unit_type, term(key), unit.pips, unit.hull_size, unit.base_cannons, unit.sail_speed, unit.trade_power});
+				catalog.unit_types.push_back({key, unit.kind, unit.unit_type, term(key), unit.pips, unit.hull_size, unit.base_cannons, unit.sail_speed, unit.trade_power, unit.blockade});
 			std::ranges::sort(catalog.unit_types, {}, &preview_unit_type::key);
 			compute_preview_military(catalog, technologies);
 			// Ports on inland seas (galley waters): a province with a map edge to an inland sea zone.

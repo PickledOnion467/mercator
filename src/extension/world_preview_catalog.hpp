@@ -289,6 +289,7 @@ struct preview_unit_type {
 	std::array<float, 7> pips{};
 	float hull_size = 0, base_cannons = 0, sail_speed = 0;
 	float trade_power = 0; // light ships: trade power when protecting trade (common/units)
+	float blockade = 0; // ships: blockade power (common/units)
 	bool land() const { return kind == "infantry" || kind == "cavalry" || kind == "artillery"; }
 };
 // One regiment (1,000 men at full strength) or ship.
@@ -656,6 +657,7 @@ struct preview_catalog {
 	double peace_war_exhaustion = -0.1; // the static modifier `peace`'s war_exhaustion
 	double total_occupation_war_exhaustion = 0.005; // the static modifier total_occupation's war_exhaustion, per occupied percent
 	double total_blockaded_war_exhaustion = 0.1; // the static modifier total_blockaded's war_exhaustion, fully blockaded
+	std::vector<bool> province_blockaded; // ports fully blockaded by hostile fleets (preview_update_blockades)
 	std::vector<std::pair<std::string, double>> war_exhaustion_modifiers; // the static modifier `war_exhaustion`, per point
 	std::vector<std::pair<std::string, double>> republican_tradition_modifiers; // the static modifier `republican_tradition` at 100
 	// Truces after a peace: the two countries and the date (sys::date value) until which neither may declare war.

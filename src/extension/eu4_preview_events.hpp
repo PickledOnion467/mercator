@@ -2805,6 +2805,43 @@ inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned coun
 		if(doc.nodes[field].block && doc.nodes[field].key == "after") preview_run_effects(doc, field, ctx);
 	return ctx.unhandled;
 }
+// Naval blockades (FUN_140a1c550, per sea zone): every stationary fleet in a sea zone that is hostile to a port's
+// controller (at war with it), with ships, has blockade power: its ships' `blockade` (common/units) x (1 +
+// blockade_efficiency + 0.1 per admiral siege pip; admirals are not modelled) (FUN_140911d00). The ports opening on the
+// zone take that power in turn: each needs its development x DEVELOPMENT_FOR_BLOCKADE_COST (0.5) (FUN_140a1ce10), and
+// one that gets all of it is blockaded (province flag 0x40 at +0x958). A port here is a coastal province next to the
+// zone (EU4 gives each one port zone, +0x550; a province next to two zones counts for both, an approximation), taken in
+// map order (the game sorts them, FUN_140a33570, by a key not identified).
+inline void preview_update_blockades(preview_catalog& catalog) {
+	catalog.province_blockaded.assign(catalog.owners.size(), false);
+	for(size_t sea = 1; sea < catalog.neighbors.size() && sea < catalog.water_province.size(); ++sea) {
+		if(!catalog.water_province[sea]) continue;
+		std::vector<std::pair<unsigned, double>> fleets;
+		for(auto const& fleet : catalog.armies)
+			if(fleet.navy && fleet.location == sea && fleet.state == preview_army::activity::idle && !fleet.units.empty() && fleet.owner < catalog.countries.size()) {
+				double power = 0;
+				for(auto const& ship : fleet.units)
+					if(ship.type < catalog.unit_types.size()) power += catalog.unit_types[ship.type].blockade;
+				power *= 1.0 + preview_country_modifier(catalog.countries[fleet.owner], "blockade_efficiency");
+				if(power > 0) fleets.emplace_back(fleet.owner, power);
+			}
+		if(fleets.empty()) continue;
+		for(const auto p : catalog.neighbors[sea]) {
+			if(p >= catalog.owners.size() || p >= catalog.province_profiles.size() || !catalog.owners[p] || !catalog.province_profiles[p].coastal) continue;
+			const unsigned controller = p < catalog.controllers.size() && catalog.controllers[p] ? catalog.controllers[p] : catalog.owners[p];
+			auto const& d = catalog.province_profiles[p].development;
+			double need = double(d[0] + d[1] + d[2]) * 0.5;
+			for(auto& [owner, power] : fleets) {
+				if(power <= 0 || !preview_at_war_with(catalog, owner, controller)) continue;
+				const double used = std::min(power, need);
+				power -= used;
+				need -= used;
+				if(need <= 0) break;
+			}
+			if(need <= 0) catalog.province_blockaded[p] = true;
+		}
+	}
+}
 // War exhaustion each month (FUN_1402f36c0): it changes by the country's war_exhaustion modifier, within 0 and
 // MAX_WAR_EXHAUSTION (20). The modifier holds the static modifier `peace` (-0.1) for a country not at war (the slot is
 // +0x5a0; where it is attached is not traced, the name is taken at its word) besides ideas and other sources. A country
@@ -2844,7 +2881,8 @@ inline void preview_war_exhaustion_month(preview_catalog& catalog) {
 				const double weight = double(profile.development[0] + profile.development[1] + profile.development[2]) *
 					(1.0 - std::clamp(profile.local_autonomy, 0.0, 100.0) / 100.0);
 				all += weight;
-				if(profile.coastal && p < catalog.controllers.size() && catalog.controllers[p] && catalog.controllers[p] != id) cut += weight;
+				if((p < catalog.province_blockaded.size() && catalog.province_blockaded[p]) ||
+						(profile.coastal && p < catalog.controllers.size() && catalog.controllers[p] && catalog.controllers[p] != id)) cut += weight;
 			}
 			if(all > 0) change += catalog.total_blockaded_war_exhaustion * cut / all;
 		}

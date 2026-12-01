@@ -1202,6 +1202,7 @@ struct preview {
 				preview_pay_advisors(data.catalog, state.current_date.to_ymd(state.start_date).year); // advisor salaries
 				preview_advance_ai(data.catalog, frontend.playing_country(), map_size_texels());
 				preview_institutions_month(data.catalog); // institution presence grows in provinces
+				preview_update_blockades(data.catalog); // ports blockaded by hostile fleets
 				preview_war_exhaustion_month(data.catalog);
 				preview_reform_progress_monthly(data.catalog);
 				preview_splendor_month(data.catalog); // ages' splendor
@@ -4309,6 +4310,32 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					const double before = catalog.countries[enemy].war_exhaustion;
 					preview_war_exhaustion_month(data.catalog);
 					study_report << "occupation_war_exhaustion " << catalog.countries[enemy].tag << " " << before << "->" << catalog.countries[enemy].war_exhaustion << "\n";
+				}
+				{
+					// Naval blockade: the owner's first fleet set in a sea zone next to one of the enemy's ports.
+					int fleet_index = -1;
+					for(size_t i = 0; i < catalog.armies.size() && fleet_index < 0; ++i)
+						if(catalog.armies[i].owner == owner && catalog.armies[i].navy && !catalog.armies[i].units.empty()) fleet_index = int(i);
+					uint16_t sea = 0, port = 0;
+					for(size_t p = 1; p < catalog.owners.size() && !sea; ++p)
+						if(catalog.owners[p] == enemy && catalog.province_profiles[p].coastal)
+							for(const auto q : catalog.neighbors[p])
+								if(q < catalog.water_province.size() && catalog.water_province[q]) { sea = q; port = uint16_t(p); break; }
+					if(fleet_index >= 0 && sea) {
+						auto& fleet = data.catalog.armies[size_t(fleet_index)];
+						const auto saved_location = fleet.location;
+						const auto saved_state = fleet.state;
+						fleet.location = sea;
+						fleet.state = preview_army::activity::idle;
+						preview_update_blockades(data.catalog);
+						std::string blockaded;
+						for(size_t p = 1; p < catalog.province_blockaded.size(); ++p)
+							if(catalog.province_blockaded[p]) blockaded += std::to_string(catalog.province_profiles[p].original_id) + " ";
+						study_report << "blockade fleet_ships=" << fleet.units.size() << " sea=" << sea << " port=" << catalog.province_profiles[port].original_id << " blockaded=" << blockaded << "\n";
+						fleet.location = saved_location;
+						fleet.state = saved_state;
+						data.catalog.province_blockaded.assign(catalog.owners.size(), false);
+					} else study_report << "blockade no fleet or port\n";
 				}
 				// Three months of the AI: England's armies seek battles and sieges on their own.
 				{
