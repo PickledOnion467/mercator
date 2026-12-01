@@ -1299,6 +1299,8 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   - The static `army_tradition` is registered at static slot +0x8d0. Its only code reference is a constructor and a UI function (`FUN_140fb4d30`), and neither shows the country field.
   - `add_army_tradition` has no direct code reference (effect tables).
   - The country field for army tradition is not identified. Search next for the field through the effect table or the save writer.
+  - The modifier indexes the monthly update loads (`MOV R8D,imm` before `FUN_1408e6bd0`): 0x132 yearly_army_professionalism, 0x197 yearly_revolutionary_zeal, 0x112 yearly_absolutism, 0x8b monthly_splendor, 0x6c/0x6d prestige, 0x89, 0x88, 0x53, 0x87, 0x128, 0xad. The yearly update loads only 0x8a. Neither loads 0x56/0x58, so the decay runs elsewhere.
+  - Other functions loading R8D 0x58 (`FUN_1403b4f90`, `FUN_14009eaf0`, `FUN_140ae6780`) do not use it as a modifier index.
 
 ## Aggressive expansion as observers take it
 
