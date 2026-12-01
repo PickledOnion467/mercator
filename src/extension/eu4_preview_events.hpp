@@ -3159,8 +3159,7 @@ inline bool preview_change_autonomy(preview_catalog& catalog, unsigned country, 
 //   (-3.4) / 12 for an owner in unconditional surrender (not simulated);
 // - + the province's local_monthly_devastation (modifier 300) and the owner's global_monthly_devastation (0x1b1): the
 //   static modifiers occupied (+0.2), under_siege (+0.1) and blockaded (+0.25), and scorched earth (not simulated);
-// - not ported: forts (FORT_DEVASTATION_IMPACT -10 x fort level / the country's highest, through a zone-of-control
-//   lookup FUN_140a273a0 not identified), revanchism, migratory tribes.
+// - forts (below); not ported: revanchism, migratory tribes.
 // Devastation stays within 0..100. The devastation static modifier (goods produced -200%, manpower and sailors -200%,
 // development cost +20%, institution spread -200%, supply -50% at 100) applies in proportion (inferred, as for
 // over_extension); the preview applies its goods, manpower and development cost terms.
@@ -3172,7 +3171,23 @@ inline double preview_devastation_change(preview_catalog const& catalog, uint16_
 	const bool blockaded = p < catalog.province_blockaded.size() && catalog.province_blockaded[p];
 	double change = 0;
 	if(!owner) change += -10.0 / 12.0;
-	else if(controller == owner && !sieged && !blockaded) change += -1.0 / 12.0;
+	else if(controller == owner && !sieged && !blockaded) {
+		change += -1.0 / 12.0;
+		// Forts (FUN_140a273a0): the adjacent province the owner owns and controls with the highest fort level, else
+		// (approximated) the province's own fort; FORT_DEVASTATION_IMPACT (-10) x that level / the highest fort level
+		// among the owner's provinces (the country's +0x2020, taken to be that) / 12.
+		double fort = 0, highest = 0;
+		if(p < catalog.neighbors.size())
+			for(const auto q : catalog.neighbors[p])
+				if(q < catalog.owners.size() && catalog.owners[q] == owner && (q >= catalog.controllers.size() || !catalog.controllers[q] || catalog.controllers[q] == owner))
+					fort = std::max(fort, catalog.province_profiles[q].fort_level);
+		if(fort <= 0) fort = catalog.province_profiles[p].fort_level;
+		if(fort > 0) {
+			for(size_t q = 1; q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q)
+				if(catalog.owners[q] == owner) highest = std::max(highest, catalog.province_profiles[q].fort_level);
+			if(highest > 0) change += -10.0 * fort / highest / 12.0;
+		}
+	}
 	if(owner && controller != owner) change += catalog.occupied_devastation;
 	if(sieged) change += catalog.siege_devastation;
 	if(blockaded) change += catalog.blockade_devastation;

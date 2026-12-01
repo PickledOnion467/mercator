@@ -1342,9 +1342,12 @@ The province's monthly change is FUN_140a2bac0.
 - **Growth:** the province's local_monthly_devastation (modifier 300) and the owner's global_monthly_devastation
   (0x1b1). These include the static modifiers occupied (+0.2), under_siege (+0.1) and blockaded (+0.25), and scorched
   earth (not simulated).
+- **Forts**, in the control case: FORT_DEVASTATION_IMPACT (−10) × a fort level ÷ the country's highest (+0x2020,
+  taken to be the highest among its provinces) ÷ 12.
+  - The fort is the adjacent province the owner owns and controls with the highest fort level (FUN_140a273a0).
+  - Without one, the code falls back to the capital under conditions on the area and a province value not identified.
+    The preview uses the province's own fort then.
 - **Not ported:**
-  - forts: FORT_DEVASTATION_IMPACT −10 × fort level / the country's highest, through a lookup (FUN_140a273a0) not
-    identified;
   - revanchism;
   - migratory tribes (FUN_140a2c3d0);
   - looting (LOOT_DEVASTATION_IMPACT), since the preview does not loot.
@@ -1354,4 +1357,4 @@ The province's monthly change is FUN_140a2bac0.
   The preview applies the goods, manpower and development cost terms.
 - **Shown in:** the state view's devastation column.
 - **Study:** a French province occupied for 12 months reaches 2.4 (goods produced −4.8%), and recovers to 1.4 in 12
-  months back under French control.
+  months back under French control without the fort term, and to 0 with it (a fort next to it).
