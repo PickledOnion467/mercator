@@ -333,7 +333,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(k == "has_dlc") return std::ranges::find(catalog.active_dlcs, value) != catalog.active_dlcs.end();
 		if(k == "is_year") return scope.year >= int(number());
 		if(!scope.province && !(value == "ROOT" || value == "FROM" || value == "PREV" || value == "THIS")) {
-			if(k == "tag") return c.tag == value;
+			if(k == "tag" || k == "TAG") return c.tag == value;
 			if(k == "religion") return c.religion_key == value;
 			if(k == "has_country_flag") return preview_has_country_flag(c, value);
 			if(k == "was_tag") return false; // tag changes are not modelled
@@ -1065,6 +1065,12 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "base_manpower") return profile.development[2] >= number();
 		if(node.key == "province_id") return profile.original_id == unsigned(number());
 		if(node.key == "is_capital" && (yes || no)) return (c.capital == scope.province) == yes;
+		// units_in_province = N: the regiments (of any owner) in the province.
+		if(node.key == "units_in_province" && !node.block && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
+			size_t units = 0;
+			for(auto const& army : catalog.armies) if(!army.navy && army.location == scope.province) units += army.units.size();
+			return double(units) >= number();
+		}
 		if(node.key == "has_port" && (yes || no)) return profile.coastal == yes;
 		// Owner, controller, cores and claims (scope words or tags), culture, religion, goods, buildings, flags, modifiers.
 		const unsigned owner = scope.province < catalog.owners.size() ? catalog.owners[scope.province] : 0u;
@@ -1202,7 +1208,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "current_age") return !catalog.current_age_key.empty() ? std::optional<bool>(catalog.current_age_key == value) : std::nullopt;
 		return std::nullopt;
 	}
-	if(node.key == "tag") {
+	if(node.key == "tag" || node.key == "TAG") {
 		if(value == "ROOT" || value == "FROM" || value == "THIS" || value == "PREV") {
 			const auto who = preview_scope_country(scope, value);
 			if(!who) return std::nullopt;
