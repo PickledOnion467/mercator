@@ -215,8 +215,10 @@ inline void preview_trading_bonus_month(preview_catalog& catalog) {
 		}
 	}
 	std::unordered_map<std::string, std::vector<unsigned>> holders;
+	catalog.traded_share.clear();
 	for(auto const& [g, by_country] : traded) {
 		if(world[g] <= 0) continue;
+		for(auto const& [k, v] : by_country) catalog.traded_share[g][k] = v / world[g];
 		auto const& before = catalog.trading_bonus[g];
 		for(auto const& [k, v] : by_country) {
 			const bool had = std::ranges::find(before, k) != before.end();

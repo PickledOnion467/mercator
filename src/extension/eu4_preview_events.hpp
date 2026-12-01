@@ -818,6 +818,20 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			const auto found = catalog.trade_power_share[node_index].find(*country);
 			return (found == catalog.trade_power_share[node_index].end() ? 0.0 : found->second * 100.0) >= share;
 		}
+		// trading_part = { trade_goods = X value = F }: the country's share of the good's traded amount (the trading bonus
+		// approximation's shares) is at least F.
+		if(node.key == "trading_part") {
+			if(!catalog.trading_bonus_ready) return std::nullopt;
+			std::string goods; double share = 0;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+				if(doc.nodes[part].key == "trade_goods") goods = doc.nodes[part].value;
+				else if(doc.nodes[part].key == "value") share = std::atof(doc.nodes[part].value.c_str());
+			}
+			const auto g = catalog.traded_share.find(goods);
+			if(g == catalog.traded_share.end()) return share <= 0;
+			const auto found = g->second.find(scope.country);
+			return (found == g->second.end() ? 0.0 : found->second) >= share;
+		}
 		// trading_bonus = { trade_goods = X value = yes/no } (eu4_preview_trade.hpp preview_trading_bonus_month, an
 		// approximation); undecided until first computed.
 		if(node.key == "trading_bonus") {
@@ -995,6 +1009,9 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		static const std::array<std::string_view, 8> lucky{"TUR", "ENG", "BRA", "HAB", "CAS", "POR", "MOS", "MJZ"};
 		return (std::ranges::find(lucky, std::string_view(c.tag)) != lucky.end()) == yes;
 	}
+	// has_advisor = yes: an advisor is employed. current_icon: Orthodox icons are not modelled (none chosen).
+	if(node.key == "has_advisor" && (yes || no) && !scope.province) return std::ranges::any_of(c.advisors, [](auto const& a) { return a.has_value(); }) == yes;
+	if(node.key == "current_icon" && !node.block) return false;
 	// has_truce: a truce of the country runs. is_bankrupt: bankruptcy is not modelled (no).
 	if(node.key == "has_truce" && (yes || no) && !scope.province)
 		return std::ranges::any_of(catalog.truces, [&](auto const& t) { return (t.first == scope.country || t.second == scope.country) && t.until > catalog.today; }) == yes;

@@ -497,6 +497,8 @@ struct preview_catalog {
 	// Trading bonus holders per trade good (eu4_preview_trade.hpp preview_trading_bonus_month); unset until computed.
 	std::unordered_map<std::string, std::vector<unsigned>> trading_bonus;
 	bool trading_bonus_ready = false;
+	// Per trade good: each country's share of the world's traded amount (the trading bonus approximation's).
+	std::unordered_map<std::string, std::unordered_map<unsigned, double>> traded_share;
 	// Per trade node: each country's share of the node's trade power (0-1), refreshed with the trading bonus.
 	std::vector<std::unordered_map<unsigned, double>> trade_power_share;
 	// The Curia's active cardinals: their provinces (eu4_preview_events.hpp preview_start_cardinals); placed at the start.
