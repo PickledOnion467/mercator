@@ -915,7 +915,8 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "province_has_center_of_trade_of_level") return double(profile.center_of_trade) >= number();
 		if(node.key == "has_seat_in_parliament" && (yes || no)) return profile.parliament == yes;
 		if(node.key == "is_part_of_hre" && (yes || no)) return profile.hre == yes; // the start's membership (no changes yet)
-		if(node.key == "is_looted" && (yes || no)) return no; // looting is not simulated
+		// is_looted: loot has been taken and not fully recovered (preview_loot_month; inferred meaning).
+		if(node.key == "is_looted" && (yes || no)) return (scope.province < catalog.province_loot_left.size() && catalog.province_loot_left[scope.province] < 1.0) == yes;
 		// has_discovered = <country>: the province's history `discovered_by` names the country's technology group or tag, or
 		// the country owns it (exploration during play is not simulated).
 		if(node.key == "has_discovered") {
