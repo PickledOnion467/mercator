@@ -1809,6 +1809,15 @@ inline std::optional<bool> preview_eval_trigger(mercator::eu4::script::Document 
 				if(!leaf) { leaf = true; for(auto g = doc.nodes[child].first_child; g; g = doc.nodes[g].next_sibling) if(doc.nodes[g].block) leaf = false; }
 				if(leaf || (doc.nodes[child].key != "AND" && doc.nodes[child].key != "OR" && doc.nodes[child].key != "NOT"))
 					++(*preview_undecided_keys)[doc.nodes[child].key + (scope.province ? "@p" : "")];
+				// Debugging: MERCATOR_UNDECIDED_TRACE=<key> records where the first few undecided ones are (sorted first).
+				static const std::string trace_key = [] { char buf[128] = {}; return GetEnvironmentVariableA("MERCATOR_UNDECIDED_TRACE", buf, sizeof(buf)) ? std::string(buf) : std::string(); }();
+				static int traced = 0;
+				if(!trace_key.empty() && doc.nodes[child].key == trace_key && traced < 6) {
+					++traced;
+					std::string inner;
+					for(auto g = doc.nodes[child].first_child; g && inner.size() < 120; g = doc.nodes[g].next_sibling) inner += doc.nodes[g].key + "=" + (doc.nodes[g].block ? "{}" : doc.nodes[g].value) + ";";
+					(*preview_undecided_keys)["TRACE " + doc.source + ":" + std::to_string(doc.nodes[child].line) + " " + inner] = 100000000;
+				}
 			}
 			undecided = true;
 			continue;
