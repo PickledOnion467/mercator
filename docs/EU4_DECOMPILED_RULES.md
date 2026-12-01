@@ -1552,7 +1552,13 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
 - **Mercator:**
   - `preview_government_values_month` and `preview_republican_tradition_year` (`eu4_preview_events.hpp`).
   - A horde is a country with the steppe_horde reform, and a government with legitimacy is a monarchy.
-  - The `legitimacy` static modifier, which applies the effects of the legitimacy level, is not applied yet.
+- **Start values** (country constructor `FUN_1402e1a30`): legitimacy, devotion and meritocracy 100; republican tradition 0. Mercator now starts devotion and meritocracy at 100. The monthly update sets them to 0 for governments without them.
+- **Effects of the level** (`preview_apply_level_modifiers`). The scaling comes from the static modifiers file's comments; the divisor is inferred, not traced:
+  - `legitimacy`, `horde_unity`, `devotion` and `meritocracy`: × (value − 50) / 100, for the governments that have each.
+  - `low_meritocracy`: × (50 − meritocracy) / 50 below 50 ("0.2 at 0 Meritocracy").
+  - `army_tradition`: × tradition / 100. `navy_tradition` is not kept.
+  - The divisor matches EU4's values at 100: legitimacy gives diplomatic reputation +1, and army tradition gives land morale +25%.
+  - Study: Castile at ~100 legitimacy gains diplomatic reputation +1.0 and global unrest −2.0. Golden Horde at 98 horde unity gains discipline +4.8%.
 - **Declare study, one year:**
   - 143 of 488 monarchies gain legitimacy.
   - Castile, at −16.5 prestige after the study's peace, goes from 100 to 99.83.

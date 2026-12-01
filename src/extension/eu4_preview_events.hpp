@@ -3934,8 +3934,40 @@ inline void preview_apply_prestige_and_marriages(preview_catalog& catalog) {
 // Republican tradition once a year (the yearly update FUN_1402f7e90): + the republican_tradition modifier (0x8a), within
 // 0 and 100, for a republic (FUN_1407ac3e0 / FUN_1407ac230; Mercator: gov_republic) that is not a meritocracy or
 // dictatorship (FUN_1407ac710 / the second FUN_1407ac3e0 test, read as such).
+// The static modifiers scaled by a country value, applied as the change in scale since last applied. The file's
+// comments give the scaling ("Multiplied by current Legitimacy - 50", "Multiplied by 50 - meritocracy ... 0.2 at 0");
+// the divisor is inferred from EU4's values at the extremes (legitimacy 100: diplomatic reputation +1; army tradition
+// 100: land morale +25%), not traced:
+//  - legitimacy (a government with legitimacy), horde_unity (a horde), devotion (a theocracy), meritocracy (a
+//    meritocracy): (value - 50) / 100;
+//  - low_meritocracy: (50 - meritocracy) / 50 below 50 (0.2 yearly corruption at 0, as its comment says);
+//  - army_tradition and navy_tradition: tradition / 100.
+// Navy tradition is not kept by Mercator (0).
+inline void preview_apply_level_modifiers(preview_catalog& catalog) {
+	for(auto& k : catalog.countries) {
+		if(!k.owned) continue;
+		const bool horde = std::ranges::find(k.reform_keys, std::string("steppe_horde")) != k.reform_keys.end();
+		const auto scale = [&](std::string const& name) -> double {
+			if(name == "legitimacy") return !horde && k.gov_monarchy ? (k.legitimacy - 50.0) / 100.0 : 0.0;
+			if(name == "horde_unity") return horde ? (k.horde_unity - 50.0) / 100.0 : 0.0;
+			if(name == "devotion") return k.gov_religion ? (k.devotion - 50.0) / 100.0 : 0.0;
+			if(name == "meritocracy") return k.gov_meritocracy ? (k.meritocracy - 50.0) / 100.0 : 0.0;
+			if(name == "low_meritocracy") return k.gov_meritocracy && k.meritocracy < 50.0 ? (50.0 - k.meritocracy) / 50.0 : 0.0;
+			if(name == "army_tradition") return k.military.army_tradition / 100.0;
+			return 0.0;
+		};
+		for(auto const& [name, terms] : catalog.level_static_modifiers) {
+			const double now = scale(name);
+			double& applied = k.static_scale_applied[name];
+			if(now == applied) continue;
+			for(auto const& [key, value] : terms) k.start_modifiers[key] += value * (now - applied);
+			applied = now;
+		}
+	}
+}
 inline void preview_government_values_month(preview_catalog& catalog) {
 	preview_apply_prestige_and_marriages(catalog);
+	preview_apply_level_modifiers(catalog);
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& k = catalog.countries[id];
 		if(!k.owned || !k.government_attributes_known) continue;

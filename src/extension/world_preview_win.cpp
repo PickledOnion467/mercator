@@ -4974,6 +4974,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										return i; };
 									const auto cas = tagged("CAS"), gol = tagged("GOL"), ven = tagged("VEN"), pap = tagged("PAP"), teu = tagged("TEU");
 									const double cas0 = c.countries[cas].legitimacy, gol0 = c.countries[gol].horde_unity, ven0 = c.countries[ven].republican_tradition;
+									const double rep0 = c.countries[cas].start_modifiers["diplomatic_reputation"], unrest0 = c.countries[cas].start_modifiers["global_unrest"];
+									const double gol_disc0 = c.countries[gol].start_modifiers["discipline"];
 									const double pap0 = c.countries[pap].devotion, teu0 = c.countries[teu].devotion;
 									size_t below_100 = 0, monarchies = 0;
 									for(auto const& k : c.countries) if(k.owned && k.gov_monarchy) { ++monarchies; below_100 += k.legitimacy < 100; }
@@ -4984,7 +4986,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									study_report << "government_values_year monarchies=" << monarchies << " below_100=" << below_100 << " rose=" << rose
 										<< " CAS_legitimacy=" << cas0 << "->" << c.countries[cas].legitimacy << " (prestige " << c.countries[cas].prestige << ", yearly " << preview_country_modifier(c.countries[cas], "legitimacy") << ")"
 										<< " GOL_horde_unity=" << gol0 << "->" << c.countries[gol].horde_unity << " VEN_republican_tradition=" << ven0 << "->" << c.countries[ven].republican_tradition
-										<< " PAP_devotion=" << pap0 << "->" << c.countries[pap].devotion << " TEU_devotion=" << teu0 << "->" << c.countries[teu].devotion << " PAP_theocracy=" << c.countries[pap].gov_religion << " PAP_yearly_devotion=" << preview_country_modifier(c.countries[pap], "devotion") << " PAP_stability=" << c.countries[pap].stability << "\n";
+										<< " PAP_devotion=" << pap0 << "->" << c.countries[pap].devotion << " TEU_devotion=" << teu0 << "->" << c.countries[teu].devotion << " CAS_diplomatic_reputation=" << rep0 << "->" << c.countries[cas].start_modifiers["diplomatic_reputation"]
+										<< " CAS_global_unrest=" << unrest0 << "->" << c.countries[cas].start_modifiers["global_unrest"]
+										<< " GOL_discipline=" << gol_disc0 << "->" << c.countries[gol].start_modifiers["discipline"]<< " PAP_theocracy=" << c.countries[pap].gov_religion << " PAP_yearly_devotion=" << preview_country_modifier(c.countries[pap], "devotion") << " PAP_stability=" << c.countries[pap].stability << "\n";
 									c.countries = saved_nations;
 								}
 								{ // Corruption over a year: countries gaining it, lagging-tech sources, the highest; restored.

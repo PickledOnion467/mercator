@@ -1565,6 +1565,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			entry.government = term(definition.government, true);
 			entry.monarchy = definition.government == "monarchy";
 			entry.legitimacy = entry.monarchy ? 100.0 : 0.0;
+			// The country constructor (FUN_1402e1a30) starts devotion (+0x1430) and meritocracy (+0x1434) at 100 as well; the
+			// monthly update (preview_government_values_month) sets them to 0 for governments without them.
+			entry.devotion = 100.0;
+			entry.meritocracy = 100.0;
 			entry.religion = term(definition.religion);
 			entry.culture = term(definition.culture);
 			entry.technology_group = term(definition.technology_group);
@@ -2204,6 +2208,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			for(auto const& [key, value] : found->second.modifiers) catalog.republican_tradition_modifiers.emplace_back(key, value);
 		if(const auto found = province_rules.static_modifiers.find("war_exhaustion"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) catalog.war_exhaustion_modifiers.emplace_back(key, value);
+		for(char const* name : {"legitimacy", "horde_unity", "devotion", "meritocracy", "low_meritocracy", "army_tradition", "navy_tradition"})
+			if(const auto found = province_rules.static_modifiers.find(name); found != province_rules.static_modifiers.end())
+				catalog.level_static_modifiers[name].assign(found->second.modifiers.begin(), found->second.modifiers.end());
 		if(const auto found = province_rules.static_modifiers.find("prestige"); found != province_rules.static_modifiers.end())
 			catalog.prestige_static_modifiers.assign(found->second.modifiers.begin(), found->second.modifiers.end());
 		if(const auto found = province_rules.static_modifiers.find("num_of_marriages"); found != province_rules.static_modifiers.end())
