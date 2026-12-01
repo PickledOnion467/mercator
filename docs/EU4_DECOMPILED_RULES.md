@@ -128,7 +128,9 @@ In the shader, glow = smoothstep(0, 1, GLOW_AMOUNT − |v − 0.5|) across the s
 
 The land cost (`FUN_1403c6970`) has the same shape, with `LAND_MAINTENANCE_FACTOR` 0.25. Each type has its own factor, which is why no single factor fitted the save before.
 
-**Check against the 1444 save:**
+**Fixed point.** Each province's cost is truncated to 0.001, since the game counts money in thousandths. Single-province countries show it directly: 14 development in the capital area costs 0.0245 by the formula, and the save shows 0.024.
+
+**Check against the 1445 save:** with the province's `local_state_maintenance_modifier` (trade goods, buildings) and the truncation, 526 of 665 countries match to the thousandth and 641 are within 2%.
 - **With base costs:** within 2% for navies built on heavy ships (France 1.435 against 1.444, England 3.89 against 3.948).
 - **Navies of light ships:** high by up to about 25%, because the unit cost carries ship-cost modifiers from ideas, which Mercator doesn't model.
 

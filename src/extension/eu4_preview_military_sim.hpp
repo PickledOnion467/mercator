@@ -725,7 +725,8 @@ inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owne
 		const auto at = where(uint16_t(p));
 		const double h = std::pow(std::sin((at.x - home_at.x) / 2.0), 2.0) + std::cos(at.x) * std::cos(home_at.x) * std::pow(std::sin((at.y - home_at.y) / 2.0), 2.0);
 		factor += .001 * 2.0 * std::asin(std::sqrt(std::clamp(h, 0.0, 1.0))) * map_width / (2.0 * 3.14159265358979323846);
-		cost += .007 * development * std::max(0.0, factor);
+		// The game counts in fixed point (thousandths): each province's cost is truncated to 0.001.
+		cost += std::floor(.007 * development * std::max(0.0, factor) * 1000.0) / 1000.0;
 	}
 	return cost;
 }
