@@ -655,6 +655,7 @@ struct preview_catalog {
 	std::unordered_set<unsigned> war_veterans, conquerors;
 	double peace_war_exhaustion = -0.1; // the static modifier `peace`'s war_exhaustion
 	double total_occupation_war_exhaustion = 0.005; // the static modifier total_occupation's war_exhaustion, per occupied percent
+	double total_blockaded_war_exhaustion = 0.1; // the static modifier total_blockaded's war_exhaustion, fully blockaded
 	std::vector<std::pair<std::string, double>> war_exhaustion_modifiers; // the static modifier `war_exhaustion`, per point
 	std::vector<std::pair<std::string, double>> republican_tradition_modifiers; // the static modifier `republican_tradition` at 100
 	// Truces after a peace: the two countries and the date (sys::date value) until which neither may declare war.

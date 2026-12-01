@@ -2832,6 +2832,22 @@ inline void preview_war_exhaustion_month(preview_catalog& catalog) {
 			}
 			if(all > 0) change += catalog.total_occupation_war_exhaustion * 100.0 * held / all;
 		}
+		// Blockades (static modifier total_blockaded, FUN_140932ea0 while at war): its war_exhaustion (+0.1) x the
+		// blockaded share of the owned provinces' development x (1 - autonomy). A province counts when it is blockaded
+		// (a province flag; naval blockades are not modelled) or held by another country and has the field +0x550 (read
+		// as a port: coastal here; inferred).
+		if(at_war) {
+			double all = 0, cut = 0;
+			for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+				if(catalog.owners[p] != id) continue;
+				auto const& profile = catalog.province_profiles[p];
+				const double weight = double(profile.development[0] + profile.development[1] + profile.development[2]) *
+					(1.0 - std::clamp(profile.local_autonomy, 0.0, 100.0) / 100.0);
+				all += weight;
+				if(profile.coastal && p < catalog.controllers.size() && catalog.controllers[p] && catalog.controllers[p] != id) cut += weight;
+			}
+			if(all > 0) change += catalog.total_blockaded_war_exhaustion * cut / all;
+		}
 		k.war_exhaustion = std::clamp(k.war_exhaustion + change, 0.0, 20.0);
 		// The static modifier `war_exhaustion` scaled by the value (global_unrest +1 per point ...; the scaling by the
 		// value is taken from the modifier's purpose, its attachment is not traced). Applied as the change since last month.

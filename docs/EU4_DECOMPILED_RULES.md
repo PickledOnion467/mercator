@@ -1014,7 +1014,11 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
     read as at war; inferred): its war_exhaustion (+0.005) x the occupied percent (FUN_14036ed30). That percent is,
     over the owned provinces on the capital's continent, the share of their war score cost (FUN_140a19330) held by
     another country. Army study: England with 8.5% occupied gains 0.042 in a month (0.526 to 0.568).
-  - Blockades (`total_blockaded`) are not modelled.
+  - Blockades (static modifier `total_blockaded`, FUN_140932ea0 while at war): its war_exhaustion (+0.1) x the
+    blockaded share of the owned provinces' development x (1 - autonomy). A province counts when it has the
+    blockade flag (naval blockades are not modelled) or is held by another country and has the field +0x550, read as
+    a port (coastal here; inferred). Army study: England's occupied port adds 0.007 to the month's 0.042 from
+    occupation (0.526 to 0.575).
   - The `war_exhaustion` static modifier (global_unrest +1, recruit speed +2%, manpower recovery -1% ... per point) is
     applied scaled by the value, updated monthly. The scaling is inferred from the modifier's purpose, not traced.
   - `add_war_exhaustion` (FUN_1405f9bf0) adds, keeping it at 0 or more.
