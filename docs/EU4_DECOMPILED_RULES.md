@@ -800,7 +800,11 @@ Ported in src/extension/eu4_preview_events.hpp (`preview_governing_capacity`, `p
 - **Check** against the France 1445 save's used_governing_capacity: 599 of 665 countries within 2%, with England,
   Venice, Genoa, Albania and Ming exact. Most misses are South-East Asian and Indian countries (Lan Na, Ayutthaya,
   Vijayanagar ...) and Novgorod, about 25% short: Lan Na's one state costs 0.25 x its development where the rule
-  gives 0.01. The cause is not identified.
+  gives 0.01. Their numbers fit an extra state_governing_cost of +0.25, the merchant republic value (Vijayanagar
+  288.75 = 1.25 x (263 - 40) + 0.25 x 40), yet the save lists them on feudalism_reform. Their history reforms
+  (mandala_reform, nayankara_reform, veche_republic, arabic_plutocracy_reform) carry no governing cost. No vanilla
+  script gives governing_cost or state_governing_cost +0.25 besides merchant_republic_mechanics_modifier, and the
+  save's only mod is graphical, so the source is in the engine and not traced.
 - **Over capacity** (FUN_1403f33f0): used / capacity - 1 when above. over_governing_capacity_modifier is applied
   scaled by that share (stability cost +100%, administrative efficiency -50% ... at 100% over), updated monthly.
 - Not modelled: trade companies, an area's state_governing_cost_increase, the AI's reform bias when over capacity.
