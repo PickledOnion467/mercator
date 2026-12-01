@@ -751,9 +751,11 @@ Ported in `src/extension/eu4_preview_events.hpp` (`preview_add_opinion`, `previe
   native buildings only in vanilla).
 - **Start:** 0 (the 1444 save has none).
 - **Check:** the France 1445.2.2 save, three monthly ticks later, agrees: 983 countries at 2.496-2.499 (3 x 0.833),
-  100 at 1.5 (67% autonomy), 21 at 1.875 (33%). Its 26 countries at 4.998 are free cities and city republics. The
-  `republican_tradition` static modifier gives reform_progress_growth +1 at full republican tradition, which the
-  preview does not model.
+  100 at 1.5 (67% autonomy), 21 at 1.875 (33%), and its republics at 4.67-4.998. The preview's three months give 2.5
+  for 448 countries, 1.5 for 102, 1.875 for 21 and 5.0 for 30.
+- **Republican tradition:** republics start at 100 (all 85 in the 1444 save). The static modifier
+  `republican_tradition` (global_unrest -2, reform_progress_growth +1 ...) is applied scaled by tradition / 100. The
+  scaling is inferred from the save: every republic on the map gains twice the progress.
 - `change_government_reform_progress` adds to it. The government reforms button shows it. Enacting reforms is not
   available yet.
 

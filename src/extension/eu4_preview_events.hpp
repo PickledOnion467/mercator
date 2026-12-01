@@ -2700,14 +2700,28 @@ inline double preview_reform_progress_month(preview_catalog const& catalog, unsi
 	return (base * (1.0 + preview_country_modifier(k, "reform_progress_growth")) + preview_country_modifier(k, "monthly_reform_progress")) *
 		(1.0 + preview_country_modifier(k, "monthly_reform_progress_modifier"));
 }
+// The static modifier `republican_tradition` scaled by republican tradition / 100 (global_unrest -2,
+// reform_progress_growth +1 ... at 100). The scaling is inferred: the France 1445 save's existing republics, all at 100
+// tradition, gain twice the reform progress of other countries. Applied as the change since it was last applied.
+inline void preview_apply_republican_tradition(preview_catalog& catalog) {
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& k = catalog.countries[id];
+		const double delta = (k.republican_tradition - k.republican_tradition_applied) / 100.0;
+		if(delta == 0) continue;
+		for(auto const& [key, value] : catalog.republican_tradition_modifiers) k.start_modifiers[key] += value * delta;
+		k.republican_tradition_applied = k.republican_tradition;
+	}
+}
 // Every country starts at 0 (the 1444 save has no progress). The France 1445.2.2 save, three monthly ticks later,
 // agrees with the formula: 983 countries at 2.496-2.499 (3 x 0.833), 100 at 1.5 (67% autonomy), 21 at 1.875 (33%).
 // Its 26 countries at 4.998 are free cities and city republics: the `republican_tradition` static modifier
 // (reform_progress_growth +1 at full republican tradition) is not modelled.
 inline void preview_start_reform_progress(preview_catalog& catalog) {
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) catalog.countries[id].reform_progress = 0;
+	preview_apply_republican_tradition(catalog);
 }
 inline void preview_reform_progress_monthly(preview_catalog& catalog) {
+	preview_apply_republican_tradition(catalog);
 	for(unsigned id = 1; id < catalog.countries.size(); ++id)
 		if(catalog.countries[id].owned) catalog.countries[id].reform_progress += preview_reform_progress_month(catalog, id);
 }

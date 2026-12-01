@@ -110,6 +110,7 @@ struct preview_country {
 	bool war_exhaustion_lower_bound = false;
 	double war_exhaustion_applied = 0; // the war exhaustion whose static modifier is in start_modifiers
 	double reform_progress = 0; // government reform progress (eu4_preview_events.hpp preview_reform_progress_month)
+	double republican_tradition_applied = 0; // the republican tradition whose static modifier is in start_modifiers
 	// Government and religious values events change. Start values as the 1444 save shows them: mercantilism 10 (or the
 	// history's), republican tradition 100 for republics, horde unity 100 for steppe hordes, piety and army
 	// professionalism from the history, the rest 0. Ranges: piety -1..1, army professionalism 0..1, others 0..100
@@ -649,6 +650,7 @@ struct preview_catalog {
 	std::unordered_set<unsigned> war_veterans, conquerors;
 	double peace_war_exhaustion = -0.1; // the static modifier `peace`'s war_exhaustion
 	std::vector<std::pair<std::string, double>> war_exhaustion_modifiers; // the static modifier `war_exhaustion`, per point
+	std::vector<std::pair<std::string, double>> republican_tradition_modifiers; // the static modifier `republican_tradition` at 100
 	// Truces after a peace: the two countries and the date (sys::date value) until which neither may declare war.
 	struct truce { unsigned first = 0, second = 0; uint16_t until = 0; };
 	std::vector<truce> truces;
