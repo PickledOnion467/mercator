@@ -1575,6 +1575,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				entry.reform_keys = record.reforms;
 				entry.historical_friends = record.historical_friends;
 				entry.historical_rivals = record.historical_rivals;
+				entry.secondary_religion_key = record.secondary_religion;
 				start_privileges = record.privileges;
 				entry.privilege_keys = record.privileges;
 				start_ruler_modifiers = record.ruler_modifiers;

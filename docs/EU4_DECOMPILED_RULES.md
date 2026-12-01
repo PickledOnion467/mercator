@@ -832,6 +832,9 @@ only when the whole range is on one side of `value`.
   - each of these has a `_border` variant when the two border, and a `republic_` variant when the holder is a republic
     or a third condition holds (FUN_1402ffc60 on the other's religion, not identified: both values stay in the range);
   - the Mandate of Heaven (syncretic faiths) and Res Publica (dictatorships) parts are off without those DLCs.
+  - secondary religions (the history's secondary_religion: Tengri countries' vajrayana): the religion opinions
+    count a match through either country's secondary religion as the same religion (FUN_14036e300), and
+    same_secondary_religion adds when both share one. `has_secondary_religion` reads it.
 - **Culture modifiers:** relation_with_same_culture, relation_with_same_culture_group, relation_with_accepted_culture
   or relation_with_other_culture.
 - **Relations:**
@@ -853,7 +856,7 @@ only when the whole range is on one side of `value`.
   - whole numbers (the rounding is not traced: both ways), within the modifier's min and max;
   - a country flag (+0x18f7, not identified) on either side turns it off, so 0 stays in the range.
 - **Absent in the preview's world** (0): rivals (and enemy_of_my_enemy, allied_to_rival), hegemons, defenders of the
-  faith, secondary religions, accesses, embargoes, trade power transfers, trade leagues, subsidies, support of
+  faith, accesses, embargoes, trade power transfers, trade leagues, subsidies, support of
   independence, excommunication and invasion nations.
 - **Aggressive expansion** (FUN_140426b40) is not ported: the opinion of a country that has taken provinces in a peace
   has no floor.

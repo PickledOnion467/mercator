@@ -169,7 +169,16 @@ inline std::optional<std::pair<double, double>> preview_opinion_range(preview_ca
 		add(whole(preview_country_modifier(a, "relation_with_heretics")) + whole(preview_country_modifier(b, "reverse_relation_with_heretic_religion")));
 	else
 		add(whole(preview_country_modifier(a, "relation_with_heathens")) + whole(preview_country_modifier(b, "reverse_relation_with_heathen_religion")));
-	if(same_religion) add(op(a.gov_republic ? "republic_same_religion" : "same_religion"));
+	// The religion opinions count a syncretic match as the same religion (FUN_14036e300): the same religion, the
+	// holder's secondary religion as the other's religion, the holder's religion as the other's secondary, or the same
+	// secondary religion; same_secondary_religion adds for the last. (A Mandate of Heaven part is off without the DLC.)
+	const bool secondary_match = !a.secondary_religion_key.empty() && a.secondary_religion_key == b.secondary_religion_key;
+	const bool counts_same = same_religion || (!a.secondary_religion_key.empty() && a.secondary_religion_key == b.religion_key) ||
+		(!b.secondary_religion_key.empty() && b.secondary_religion_key == a.religion_key) || secondary_match;
+	if(counts_same) {
+		add(op(a.gov_republic ? "republic_same_religion" : "same_religion"));
+		if(secondary_match) add(op("same_secondary_religion"));
+	}
 	else {
 		std::string key = same_group ? (catalog.religion_misguided.contains(a.religion_key) || catalog.religion_misguided.contains(b.religion_key) ?
 			"misguided_heretic" : "different_religion_same_group") : "different_religions_group";
@@ -695,6 +704,8 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	}
 	// None in the preview yet: defenders of the faith, forced conversions, incidents, estate-led regencies.
 	if(node.key == "is_defender_of_faith" && (yes || no)) return no;
+	// has_secondary_religion = yes / <religion>: the history's secondary_religion (changes in play are not modelled).
+	if(node.key == "has_secondary_religion") return (yes || no) ? (!c.secondary_religion_key.empty()) == yes : c.secondary_religion_key == value;
 	if(node.key == "is_force_converted" && (yes || no)) return no;
 	if(node.key == "is_incident_happened") return false;
 	if(node.key == "has_estate_led_regency" && (yes || no)) return no;

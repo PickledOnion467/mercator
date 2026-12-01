@@ -150,6 +150,7 @@ struct preview_country {
 	std::string religion_key, religion_group_key, culture_key, culture_group_key, government_key, technology_group_key;
 	std::vector<std::string> reform_keys;
 	std::vector<std::string> historical_friends, historical_rivals; // tags from the country history
+	std::string secondary_religion_key; // the history's secondary_religion (syncretic faith), empty when none
 	std::vector<std::string> privilege_keys; // estate privileges held (the history's set_estate_privilege)
 	struct timed_modifier { std::string name; uint16_t until = 0; };
 	std::vector<timed_modifier> timed_modifiers;
