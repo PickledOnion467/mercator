@@ -3983,6 +3983,9 @@ inline void preview_government_values_month(preview_catalog& catalog) {
 		// within 0 and 100; set to 0 for other governments (FUN_140362e00 / FUN_14032a390).
 		k.devotion = k.gov_religion ? std::clamp(k.devotion + preview_country_modifier(k, "devotion") / 12.0, 0.0, 100.0) : 0.0;
 		k.meritocracy = k.gov_meritocracy ? std::clamp(k.meritocracy + preview_country_modifier(k, "meritocracy") / 12.0, 0.0, 100.0) : 0.0;
+		// Army professionalism (the same update, FUN_140405840): + yearly_army_professionalism (0x132) / 12, within 0 and
+		// MAX_ARMY_PROFESSIONALISM (1).
+		k.army_professionalism = std::clamp(k.army_professionalism + preview_country_modifier(k, "yearly_army_professionalism") / 12.0, 0.0, 1.0);
 	}
 }
 inline void preview_republican_tradition_year(preview_catalog& catalog) {
