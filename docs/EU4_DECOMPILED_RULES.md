@@ -768,7 +768,8 @@ Ported in `src/extension/eu4_preview_events.hpp` (`preview_add_opinion`, `previe
     positions): the government type, upgrades available, the next cost, the progress line and Back. EU4's level
     entries (a grid of reform icons per level) are flattened into rows: each level's banner with the reform taken
     (level names from common/governments, "Power Structure" ...), then the next level's reforms; clicking one enacts
-    it and pays the cost. The view is shown over the map rather than inside the country window.
+    it and pays the cost. The view is shown over the map rather than inside the country window. The progress bar is
+    EU4's green reform_progress texture filled to progress / the next cost.
   - Study: England at level 1 is offered enforce_privileges, quash_noble_power, grant_noble_castle_rights,
     maintain_nobles_status_quo and grant_military_command (grant_nobles_electorate and blackmail_nobility blocked).
     With 150 progress it enacts enforce_privileges: 50 left, level 2, the next costs 140.

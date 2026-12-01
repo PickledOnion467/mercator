@@ -2616,6 +2616,9 @@ class preview_world_interface {
 			wchar_t progress[96];
 			std::swprintf(progress, 96, L"%.1f/%.0f", reformer.reform_progress, next_cost);
 			reform_owned.emplace_back("reform_view_progress", std::wstring(progress));
+			// EU4's reform_progress bar (countrygovernmentview.gfx: the green texture), filled to progress / the next cost.
+			reform_owned.emplace_back("reform_view_bar_texture", L"gfx/interface/modifier_progress_w480_h18_green.dds");
+			reform_owned.emplace_back("reform_view_fill", std::to_wstring(next_cost > 0 ? std::clamp(reformer.reform_progress / next_cost, 0.0, 1.0) : 1.0));
 			reform_owned.emplace_back("reform_view_available", std::wstring(L"Upgrades available: ") + (reform_rows.empty() ? L"0" : std::to_wstring(std::ranges::count_if(reform_rows, [](auto const& r) { return r.second; }))));
 			std::swprintf(progress, 96, L"Next reform costs %.0f", next_cost);
 			reform_owned.emplace_back("reform_view_next", reform_rows.empty() ? std::wstring(L"Every reform level is filled") : std::wstring(progress));

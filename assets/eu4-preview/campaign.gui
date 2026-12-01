@@ -9132,6 +9132,13 @@ guiTypes = {
 				mercator_binding = "reform_view_next"
 			}
 			iconType = {
+				name = "reform_progress"
+				position = { x = 40 y = 103 }
+				size = { x = 480 y = 18 }
+				mercator_sprite_binding = "reform_view_bar_texture"
+				mercator_progress = "reform_view_fill"
+			}
+			iconType = {
 				name = "reform_progress_overlay"
 				position = { x = 26 y = 100 }
 				spriteType = "GFX_reform_progress_frame"

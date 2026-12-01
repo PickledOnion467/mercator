@@ -4147,7 +4147,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							// Government reforms: the reform list with enough progress for the next level (-reforms), then the
 							// first enactable reform enacted through the list.
 							const auto saved_nation = player_nation;
-							player_nation.reform_progress = 150;
+							player_nation.reform_progress = 60; // the capture shows the bar part-filled
 							view.activate_ui({preview_ui_action::reform_open, 0});
 							// The capture without the event window that is pending at this point of the study.
 							const auto pending_saved = data.catalog.pending_events;
@@ -4157,6 +4157,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							snap("-reforms", 1300);
 							data.catalog.pending_events = pending_saved;
 							view.frontend.invalidate();
+							player_nation.reform_progress = 150;
+							view.draw();
 							std::string reform_listed;
 							for(auto const& [key, ok] : view.frontend.reform_rows) reform_listed += key + (ok ? " " : "(blocked) ");
 							size_t pick = 0;
