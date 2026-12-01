@@ -1293,6 +1293,11 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
 - Naval combat.
 - The starting treasury's X for large countries (Ming).
 - The AI.
+- Monthly drift of legitimacy (modifier 0x88), republican tradition (0x8a), devotion (0x87), horde unity (0x89), meritocracy (0x128) and army/navy tradition decay (0x58/0x59).
+  - The static modifier `legitimacy` is registered at static slot +0x6c0.
+  - None of these updates is in the monthly country update `FUN_1402f36c0` beside corruption, in `FUN_1402f2f20`, or in that update's callees `FUN_14034d160`, `FUN_14032a2a0`, `FUN_14034dea0`, `FUN_14032a340`, `FUN_140329140`, `FUN_140328f90`, `FUN_140328e60`, `FUN_1403c5820`, `FUN_1402f97a0`.
+  - `FUN_1404133f0` (reads 0x88 and 0x8a, divides by 12) is a province-level function, not this update.
+  - Until traced, these values change only through events and successions.
 
 ## Aggressive expansion as observers take it
 
