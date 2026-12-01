@@ -1293,11 +1293,7 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
 - Naval combat.
 - The starting treasury's X for large countries (Ming).
 - The AI.
-- Monthly drift of legitimacy (modifier 0x88), republican tradition (0x8a), devotion (0x87), horde unity (0x89), meritocracy (0x128) and army/navy tradition decay (0x58/0x59).
-  - The static modifier `legitimacy` is registered at static slot +0x6c0.
-  - None of these updates is in the monthly country update `FUN_1402f36c0` beside corruption, in `FUN_1402f2f20`, or in that update's callees `FUN_14034d160`, `FUN_14032a2a0`, `FUN_14034dea0`, `FUN_14032a340`, `FUN_140329140`, `FUN_140328f90`, `FUN_140328e60`, `FUN_1403c5820`, `FUN_1402f97a0`.
-  - `FUN_1404133f0` (reads 0x88 and 0x8a, divides by 12) is a province-level function, not this update.
-  - Until traced, these values change only through events and successions.
+- Monthly drift of devotion (0x87) and meritocracy (0x128), and army/navy tradition decay (0x58/0x59). Country fields: devotion +0x1430, meritocracy +0x1434.
 
 ## Aggressive expansion as observers take it
 
@@ -1531,3 +1527,29 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   - The economy view's army and fleet arrows move the sliders in steps of 10%.
   - The sliders' handles stay drawn at full, but the track fill follows the slider.
   - Declare study: France's army at 50% pays 5.30 instead of 7.07 a month, and its maximum land morale is 1.29 instead of 2.58.
+
+## Legitimacy, horde unity and republican tradition
+
+- **Country fields:** legitimacy is at +0x1090, read through `FUN_140362b70`. A personal-union junior reads its senior's. Horde unity uses the same field. Republican tradition is at +0x1094.
+- **Monthly** (the country update `FUN_1402f36c0`, after prestige):
+  - A government with horde unity (`FUN_1407ac7f0`) gains the `horde_unity` modifier (0x89) / 12 (`FUN_140362ac0`).
+  - Otherwise a government with legitimacy (`FUN_1407ac1a0`):
+    - as a personal-union junior (`FUN_1403d7b10`), takes its senior's legitimacy;
+    - otherwise gains the `legitimacy` modifier (0x88) / 12 (`FUN_140362d50`).
+  - Any other government's legitimacy is set to 0 (`FUN_140362c50`).
+  - Both values are kept between 0 and 100.
+- **Yearly** (`FUN_1402f7e90`, "YearlyUpdate"): a republic that is not a meritocracy or dictatorship gains the full `republican_tradition` modifier (0x8a), between 0 and 100.
+  - The government tests `FUN_1407ac3e0`, `FUN_1407ac230` and `FUN_1407ac710` are read as republic and meritocracy. Mercator uses its government flags for them.
+- **Legitimacy sources:**
+  - The static modifier `prestige` (legitimacy +1 among others) × prestige / 100. The scaling is inferred from its file comment.
+  - `num_of_marriages` (+0.1) × royal marriages. Inferred from the name.
+  - `negative_stability`, `power_projection` and event modifiers through modifiers already applied.
+- **Mercator:**
+  - `preview_government_values_month` and `preview_republican_tradition_year` (`eu4_preview_events.hpp`).
+  - A horde is a country with the steppe_horde reform, and a government with legitimacy is a monarchy.
+  - The `legitimacy` static modifier, which applies the effects of the legitimacy level, is not applied yet.
+- **Declare study, one year:**
+  - 143 of 488 monarchies gain legitimacy.
+  - Castile, at −16.5 prestige after the study's peace, goes from 100 to 99.83.
+  - Golden Horde's horde unity goes from 100 to 98 (base −2).
+  - Venice stays at 100 republican tradition.

@@ -2204,6 +2204,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			for(auto const& [key, value] : found->second.modifiers) catalog.republican_tradition_modifiers.emplace_back(key, value);
 		if(const auto found = province_rules.static_modifiers.find("war_exhaustion"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) catalog.war_exhaustion_modifiers.emplace_back(key, value);
+		if(const auto found = province_rules.static_modifiers.find("prestige"); found != province_rules.static_modifiers.end())
+			catalog.prestige_static_modifiers.assign(found->second.modifiers.begin(), found->second.modifiers.end());
+		if(const auto found = province_rules.static_modifiers.find("num_of_marriages"); found != province_rules.static_modifiers.end())
+			catalog.marriages_static_modifiers.assign(found->second.modifiers.begin(), found->second.modifiers.end());
 		// Subject types for subjects made during play: the title, sprite and the static modifiers the subject gets.
 		{
 			std::vector<std::string> types{"personal_union", "vassal", "march"};

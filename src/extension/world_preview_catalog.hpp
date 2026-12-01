@@ -118,6 +118,8 @@ struct preview_country {
 	// The army and navy maintenance sliders (country +0xe0c / +0xe10, 0-1; the player's): upkeep x (0.5 + slider / 2),
 	// maximum morale x slider (eu4_preview_military_sim.hpp preview_max_morale).
 	double land_maintenance = 1, naval_maintenance = 1;
+	// The shares of the static modifiers prestige (prestige / 100) and num_of_marriages (royal marriages) in start_modifiers.
+	double prestige_applied = 0, marriages_applied = 0;
 	double revanchism = 0; // 0..100 (eu4_preview_war.hpp preview_enforce_peace, eu4_preview_events.hpp preview_revanchism_month)
 	bool war_exhaustion_lower_bound = false;
 	double war_exhaustion_applied = 0; // the war exhaustion whose static modifier is in start_modifiers
@@ -711,7 +713,7 @@ struct preview_catalog {
 	double trade_company_strong_limit = 0.51;         // NEconomy.TRADE_COMPANY_STRONG_LIMIT
 	size_t port_sea_matched = 0, port_sea_ports = 0; // ports whose position lies on an adjacent sea zone, of all ports
 	std::vector<std::pair<std::string, double>> war_exhaustion_modifiers; // the static modifier `war_exhaustion`, per point
-	std::vector<std::pair<std::string, double>> republican_tradition_modifiers; // the static modifier `republican_tradition` at 100
+	std::vector<std::pair<std::string, double>> republican_tradition_modifiers, prestige_static_modifiers, marriages_static_modifiers; // the static modifier `republican_tradition` at 100
 	// Truces after a peace: the two countries and the date (sys::date value) until which neither may declare war.
 	struct truce { unsigned first = 0, second = 0; uint16_t until = 0; };
 	std::vector<truce> truces;

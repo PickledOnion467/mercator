@@ -3909,6 +3909,51 @@ inline void preview_apply_republican_tradition(preview_catalog& catalog) {
 		k.republican_tradition_applied = k.republican_tradition;
 	}
 }
+// The static modifiers prestige x prestige / 100 (its file comment: "+15/-15 total bonus from prestige"; the scaling
+// is inferred from it) and num_of_marriages x the royal marriages (inferred from the name), applied as the change since
+// they were last applied.
+inline void preview_apply_prestige_and_marriages(preview_catalog& catalog) {
+	for(auto& k : catalog.countries) {
+		if(const double share = k.prestige / 100.0; share != k.prestige_applied) {
+			for(auto const& [key, value] : catalog.prestige_static_modifiers) k.start_modifiers[key] += value * (share - k.prestige_applied);
+			k.prestige_applied = share;
+		}
+		if(const double count = double(k.royal_marriages.size()); count != k.marriages_applied) {
+			for(auto const& [key, value] : catalog.marriages_static_modifiers) k.start_modifiers[key] += value * (count - k.marriages_applied);
+			k.marriages_applied = count;
+		}
+	}
+}
+// Legitimacy and horde unity each month (the monthly country update FUN_1402f36c0, after prestige):
+//  - a government with horde unity (FUN_1407ac7f0; Mercator: the steppe_horde reform) gains the horde_unity modifier
+//    (0x89) / 12 (FUN_140362ac0; EU4 keeps it in the legitimacy field +0x1090), within 0 and 100;
+//  - otherwise a government with legitimacy (FUN_1407ac1a0; Mercator: a monarchy) takes its senior's legitimacy as a
+//    personal union junior (FUN_1403d7b10), else gains the legitimacy modifier (0x88) / 12 (FUN_140362d50), within 0 and
+//    100;
+//  - any other government's legitimacy is set to 0 (FUN_140362c50).
+// Republican tradition once a year (the yearly update FUN_1402f7e90): + the republican_tradition modifier (0x8a), within
+// 0 and 100, for a republic (FUN_1407ac3e0 / FUN_1407ac230; Mercator: gov_republic) that is not a meritocracy or
+// dictatorship (FUN_1407ac710 / the second FUN_1407ac3e0 test, read as such).
+inline void preview_government_values_month(preview_catalog& catalog) {
+	preview_apply_prestige_and_marriages(catalog);
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& k = catalog.countries[id];
+		if(!k.owned || !k.government_attributes_known) continue;
+		if(std::ranges::find(k.reform_keys, std::string("steppe_horde")) != k.reform_keys.end())
+			k.horde_unity = std::clamp(k.horde_unity + preview_country_modifier(k, "horde_unity") / 12.0, 0.0, 100.0);
+		else if(k.gov_monarchy) {
+			if(k.overlord && k.subject_type == "personal_union" && k.overlord < catalog.countries.size() && catalog.countries[k.overlord].gov_monarchy)
+				k.legitimacy = catalog.countries[k.overlord].legitimacy;
+			else k.legitimacy = std::clamp(k.legitimacy + preview_country_modifier(k, "legitimacy") / 12.0, 0.0, 100.0);
+		} else k.legitimacy = 0;
+	}
+}
+inline void preview_republican_tradition_year(preview_catalog& catalog) {
+	for(auto& k : catalog.countries)
+		if(k.owned && k.gov_republic && !k.gov_meritocracy && !k.gov_dictatorship)
+			k.republican_tradition = std::clamp(k.republican_tradition + preview_country_modifier(k, "republican_tradition"), 0.0, 100.0);
+	preview_apply_republican_tradition(catalog);
+}
 // Governing capacity (Leviathan): FUN_1403f2e10 is the capacity, the technologies' governing_capacity plus the
 // governing_capacity modifier, times (1 + governing_capacity_modifier, at least 0).
 inline double preview_governing_capacity(preview_country const& k) {

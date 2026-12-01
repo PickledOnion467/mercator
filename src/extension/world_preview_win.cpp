@@ -1303,6 +1303,7 @@ struct preview {
 			{
 				preview_opinion_year_tick(data.catalog); // yearly opinion decay at the year tick
 				preview_power_projection_year_tick(data.catalog);
+				preview_republican_tradition_year(data.catalog); // FUN_1402f7e90
 			}
 			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
 				preview_institutions_year(data.catalog, event_dice); // institutions spawn at the year tick
@@ -1333,6 +1334,7 @@ struct preview {
 				preview_devastation_month(data.catalog); // devastation from occupation, sieges and blockades
 				preview_revanchism_month(data.catalog);
 				preview_corruption_month(data.catalog); // yearly_corruption / 12, its static modifier
+				preview_government_values_month(data.catalog); // legitimacy, horde unity; prestige and marriage modifiers
 				preview_loot_month(data.catalog, int(data.catalog.today)); // hostile armies loot
 				preview_war_exhaustion_month(data.catalog);
 				preview_reform_progress_monthly(data.catalog);
@@ -4963,6 +4965,22 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 											<< " cost=" << cost << " ae=" << ae << " ae_without_goal=" << plain << " stability=" << stab << "->" << c.countries[fra].stability << "\n";
 										c.wars = saved_wars; preview_set_stability(c, fra, stab);
 									}
+								}
+								{ // Legitimacy and horde unity over a year, republican tradition at the year tick; restored.
+									const auto saved_nations = c.countries;
+									const auto tagged = [&](char const* t) { return unsigned(std::ranges::find(c.countries, std::string(t), &preview_country::tag) - c.countries.begin()); };
+									const auto cas = tagged("CAS"), gol = tagged("GOL"), ven = tagged("VEN");
+									const double cas0 = c.countries[cas].legitimacy, gol0 = c.countries[gol].horde_unity, ven0 = c.countries[ven].republican_tradition;
+									size_t below_100 = 0, monarchies = 0;
+									for(auto const& k : c.countries) if(k.owned && k.gov_monarchy) { ++monarchies; below_100 += k.legitimacy < 100; }
+									for(int month = 0; month < 12; ++month) preview_government_values_month(c);
+									preview_republican_tradition_year(c);
+									size_t rose = 0;
+									for(size_t k = 1; k < c.countries.size(); ++k) if(c.countries[k].owned && c.countries[k].gov_monarchy && c.countries[k].legitimacy > saved_nations[k].legitimacy) ++rose;
+									study_report << "government_values_year monarchies=" << monarchies << " below_100=" << below_100 << " rose=" << rose
+										<< " CAS_legitimacy=" << cas0 << "->" << c.countries[cas].legitimacy << " (prestige " << c.countries[cas].prestige << ", yearly " << preview_country_modifier(c.countries[cas], "legitimacy") << ")"
+										<< " GOL_horde_unity=" << gol0 << "->" << c.countries[gol].horde_unity << " VEN_republican_tradition=" << ven0 << "->" << c.countries[ven].republican_tradition << "\n";
+									c.countries = saved_nations;
 								}
 								{ // Corruption over a year: countries gaining it, lagging-tech sources, the highest; restored.
 									const auto saved_nations = c.countries;
