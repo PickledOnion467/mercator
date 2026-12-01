@@ -489,7 +489,7 @@ struct preview_catalog {
 	std::vector<unsigned> great_powers;
 	// common/ruler_personalities: event_documents index, ruler_allow's allow and chance, and the general chance.
 	struct personality_def { std::string key; uint32_t document = 0, ruler_allow = 0, ruler_chance = 0, chance = 0,
-		heir_allow = 0, heir_chance = 0, consort_allow = 0, consort_chance = 0; };
+		heir_allow = 0, heir_chance = 0, consort_allow = 0, consort_chance = 0, allow = 0; };
 	std::vector<personality_def> personality_defs;
 	// common/province_triggered_modifiers: potential and trigger (event_documents index and nodes).
 	struct triggered_modifier_def { uint32_t document = 0, potential = 0, trigger = 0; std::vector<std::pair<std::string, double>> modifiers; };

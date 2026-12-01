@@ -1653,4 +1653,8 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   - The list holds every personality the ruler lacks whose `ruler_allow` `allow` holds.
   - Each appears as many times as its weight, in whole points: the chance base 1 (`FUN_140ab4650`; the role's base is 0) + the `factor` of each `chance` modifier whose conditions hold, in `ruler_allow` and the general `chance`.
 - **The 1444 save:** rulers already have many rolled personalities two days in (calm 56, bold fighter 54, well connected 50 ...).
-- **Mercator:** `preview_ruler_personalities_month` runs at the start and monthly, and `ruler_has_personality` is decided once a ruler's personalities are rolled. Regencies get none.
+- **The top-level `allow`** (`always = no` for the special ones such as `orangist_stadholder`) is checked for every role (+0x188).
+- **Mercator:**
+  - `preview_ruler_personalities_month` runs at the start and monthly, and `ruler_has_personality` is decided once a ruler's personalities are rolled. Regencies get none.
+  - The flag is set before the pick, so conditions such as `NOT = { ruler_has_personality = careful_personality }` decide.
+- **Declare study at the start:** 650 rulers with 1,115 personalities. Most common: scholar 55, well connected 52, just 52, well advised 51, bold fighter 47, architectural visionary 47. That is a spread like the save's.

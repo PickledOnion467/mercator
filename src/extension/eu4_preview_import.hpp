@@ -1321,6 +1321,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				for(auto f = document.nodes[top].first_child; f; f = document.nodes[f].next_sibling) {
 					if(!document.nodes[f].block) continue;
 					if(document.nodes[f].key == "chance") def.chance = f;
+					if(document.nodes[f].key == "allow") def.allow = f; // checked for every role (FUN_140a4f9f0's +0x188)
 					auto const& role = document.nodes[f].key;
 					if(role == "ruler_allow" || role == "heir_allow" || role == "consort_allow")
 						for(auto g = document.nodes[f].first_child; g; g = document.nodes[g].next_sibling) {

@@ -4010,7 +4010,7 @@ inline void preview_triggered_modifiers_month(preview_catalog& catalog) {
 // Ruler personalities (FUN_140312c50, the country update): an adult ruler (AGE_OF_ADULTHOOD 15) has 1 personality,
 // a second after FIRST_EXTRA_PERSONALITY (10) years of rule and a third after another YEARS_PER_EXTRA_PERSONALITY (15),
 // at most 1 + MAX_EXTRA_PERSONALITIES (3). Each new one (FUN_140a4f9f0) is picked uniformly from a list holding every
-// personality the ruler lacks, whose ruler_allow allow holds, as many times as its weight: the chance base 1
+// personality the ruler lacks, whose allow and ruler_allow allow hold, as many times as its weight: the chance base 1
 // (FUN_140ab4650; the role's base is 0) + the factor of each chance modifier whose conditions hold, in ruler_allow's
 // chance and the general chance, in whole points. Regencies get none. Heirs' and consorts' personalities are not
 // modelled.
@@ -4039,6 +4039,7 @@ inline void preview_roll_personalities(preview_catalog const& catalog, std::vect
 			if(std::ranges::find(held, def.key) != held.end()) continue;
 			const auto allow = role == 0 ? def.ruler_allow : role == 1 ? def.heir_allow : def.consort_allow;
 			const auto chance = role == 0 ? def.ruler_chance : role == 1 ? def.heir_chance : def.consort_chance;
+			if(def.allow && preview_eval_trigger(*catalog.event_documents[def.document], def.allow, scope) != true) continue;
 			if(allow && preview_eval_trigger(*catalog.event_documents[def.document], allow, scope) != true) continue;
 			const double w = preview_personality_weight(catalog, def, scope, chance);
 			for(int n = 0; n < int(w); ++n) list.push_back(k);
@@ -4064,8 +4065,8 @@ inline void preview_ruler_personalities_month(preview_catalog& catalog, std::mt1
 			const int age = c.ruler_birth != INT_MIN ? (int(catalog.today) - c.ruler_birth) / 365 : c.ruler_age;
 			if(age >= 15) {
 				const int reign = c.ruler_inauguration != INT_MIN ? (int(catalog.today) - c.ruler_inauguration) / 365 : 0;
+				c.personalities_rolled = true; // the held ones are known while the new ones are picked
 				preview_roll_personalities(catalog, c.ruler_personalities, 1 + (reign >= 10 ? 1 : 0) + (reign >= 25 ? 1 : 0), 0, scope, dice);
-				c.personalities_rolled = true;
 			}
 		}
 		if(!c.heir.empty() && c.heir_birth != INT_MIN)

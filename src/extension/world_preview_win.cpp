@@ -5181,7 +5181,18 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				preview_rank_great_powers(c);
 				preview_trading_bonus_month(c);
 				if(!c.cardinals_placed) preview_start_cardinals(c);
-				{ std::mt19937 personality_dice{5u}; preview_ruler_personalities_month(c, personality_dice); }
+				{
+					std::mt19937 personality_dice{5u};
+					preview_ruler_personalities_month(c, personality_dice);
+					std::map<std::string, int> counts; size_t rulers = 0, total = 0;
+					for(auto const& k : c.countries) if(k.owned && !k.ruler.empty()) { ++rulers; total += k.ruler_personalities.size(); for(auto const& x : k.ruler_personalities) ++counts[x]; }
+					std::vector<std::pair<int, std::string>> top;
+					for(auto const& [k, n] : counts) top.emplace_back(n, k);
+					std::ranges::sort(top, std::greater<>{});
+					study_report << "ruler_personalities rulers=" << rulers << " total=" << total;
+					for(size_t i = 0; i < top.size() && i < 12; ++i) study_report << " " << top[i].second << "=" << top[i].first;
+					study_report << "\n";
+				}
 				study_report << "cardinals";
 				for(const auto p : c.cardinals) study_report << " " << c.countries[c.owners[p]].tag << ":" << c.province_profiles[p].original_id;
 				study_report << "\n";
