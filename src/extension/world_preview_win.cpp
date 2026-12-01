@@ -3504,6 +3504,19 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		view.update_label();
 		const auto ready = std::chrono::steady_clock::now();
 #ifdef MERCATOR_EU4_PREVIEW
+		if(frontend_ui) {
+			// The start's reform check (reforms whose potential fails are dropped), before anything runs.
+			preview_start_validate_reforms(data.catalog);
+			preview_aggregate_economy(data.catalog);
+			// MERCATOR_ECONOMY_DUMP=<file>: every country's start economy, for comparing with a save.
+			char path[512] = {};
+			if(GetEnvironmentVariableA("MERCATOR_ECONOMY_DUMP", path, sizeof(path))) {
+				std::ofstream dump(path);
+				for(auto const& k : data.catalog.countries)
+					if(k.owned) dump << k.tag << " " << k.economy.max_manpower << " " << k.economy.max_sailors << " " << k.economy.monthly_tax << " "
+						<< k.economy.monthly_production << " " << k.economy.land_force_limit << " " << k.economy.naval_force_limit << "\n";
+			}
+		}
 		// MERCATOR_ARMY_STUDY=<EU4 province id> (interface mode): a close frame of that province's army position with the
 		// starting armies drawn, written to the output path, then the run ends. MERCATOR_ARMY_STATE sets every army's
 		// activity (idle, walk, attack, retreat) and MERCATOR_ARMY_ZOOM the zoom (28).
@@ -5222,18 +5235,6 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				}
 				const uint16_t start_day = c.today;
 				study_report << "imperial_authority_month_at_start=" << preview_imperial_authority_month(c) << " (the saves: 0.214)\n";
-				{ // Every country's start economy, for comparing with a save (MERCATOR_ECONOMY_DUMP=<file>).
-					char path[512] = {};
-					if(GetEnvironmentVariableA("MERCATOR_ECONOMY_DUMP", path, sizeof(path))) {
-						std::ofstream dump(path);
-						for(auto const& k : c.countries)
-							if(k.owned) dump << k.tag << " " << k.economy.max_manpower << " " << k.economy.max_sailors << " " << k.economy.monthly_tax << " "
-								<< k.economy.monthly_production << " " << k.economy.land_force_limit << " " << k.economy.naval_force_limit << " "
-								<< preview_country_modifier(k, "global_manpower_modifier") << " " << preview_country_modifier(k, "global_manpower") << " |"
-								<< [&] { std::string r; for(auto const& p : k.privilege_keys) r += " " + p; for(auto const& p : k.reform_keys) r += " " + p;
-									r += " | mods"; for(auto const& m : k.timed_modifiers) r += " " + m.name; r += " | ideas " + simple_fs::native_to_utf8(k.national_ideas); return r; }() << "\n";
-					}
-				}
 				if(const auto hab = c.tag_index.find("HAB"); hab != c.tag_index.end())
 					study_report << "HAB max_manpower=" << c.countries[hab->second].economy.max_manpower << " land_force_limit=" << c.countries[hab->second].economy.land_force_limit
 						<< " monthly_tax=" << c.countries[hab->second].economy.monthly_tax << " (1444 save: max_manpower 66106)\n";

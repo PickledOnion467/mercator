@@ -238,7 +238,22 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 		catalog.province_governing_local[p] = preview_province_local(rules, profile, "local_governing_cost");
 		catalog.province_local_unrest[p] = preview_province_local(rules, profile, "local_unrest");
 		catalog.province_governing_increase[p] = preview_province_local(rules, profile, "local_governing_cost_increase");
-		catalog.province_manpower[p] = base_manpower * 250.0 * (1 + preview_province_local(rules, profile, "local_manpower_modifier")) * kept;
+		// 125 men per base manpower x (1 + the static land_province (+0.25) and core (+0.75, the owner's core) + the culture
+		// term (same_culture_group -0.15 or non_accepted_culture -0.33 against the owner's primary and accepted cultures) +
+		// buildings and province modifiers) x (1 - autonomy). With the culture and core terms Castile, England, Aragon and
+		// the Ottomans come within 1% of the 1444 save (a flat 250 per point matched only cored primary-culture land).
+		double culture_term = 0, core_term = 0;
+		if(holder && holder < catalog.countries.size()) {
+			auto const& owner = catalog.countries[holder];
+			if(std::ranges::find(profile.core_countries, holder) != profile.core_countries.end()) core_term = preview_static_value(rules, "core", "local_manpower_modifier");
+			const bool accepted = profile.culture_key.empty() || profile.culture_key == owner.culture_key ||
+				std::ranges::find(owner.accepted_culture_keys, profile.culture_key) != owner.accepted_culture_keys.end();
+			if(!accepted)
+				culture_term = catalog.culture_group_of(profile.culture_key) == catalog.culture_group_of(owner.culture_key) && !owner.culture_key.empty() ?
+					preview_static_value(rules, "same_culture_group", "local_manpower_modifier") : preview_static_value(rules, "non_accepted_culture", "local_manpower_modifier");
+		}
+		catalog.province_manpower[p] = base_manpower * 125.0 * (1 + preview_static_value(rules, "land_province", "local_manpower_modifier") + core_term + culture_term +
+			preview_province_local(rules, profile, "local_manpower_modifier")) * kept;
 		// The development static modifier's local_sailors (60 per point, ports only).
 		if(profile.coastal) catalog.province_sailors[p] = development * 60.0 * (1 + preview_province_local(rules, profile, "local_sailors_modifier")) * kept;
 	}
