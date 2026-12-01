@@ -1421,6 +1421,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling) {
 					auto const& p = document.nodes[part];
 					if(!p.block && p.key == "category") def.category = p.value;
+					else if(!p.block && p.key == "sprite") def.sprite = p.value;
 					else if(!p.block && p.key == "upgrades_to") def.upgrades_to = p.value;
 					else if(!p.block && p.key == "cost") def.cost = std::atof(p.value.c_str());
 					else if(p.block && p.key == "allow") def.allow = part;
@@ -1429,6 +1430,17 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					else if(p.block && p.key == "company_region_modifier") def.company_region = preview_modifiers_of(document, part);
 					else if(p.block && p.key == "owner_company_region_modifier") def.owner_company_region = preview_modifiers_of(document, part);
 					else if(p.block && p.key == "owner_modifier") def.owner = preview_modifiers_of(document, part);
+				}
+				def.name = term(def.key);
+				def.category_name = term(def.category);
+				// The bonuses grouped as EU4's confirmation text groups them (INVESTMENT_*_MODIFIER).
+				for(auto const& [heading, block] : {std::pair{L"For the investor:", &def.owner}, std::pair{L"Investor's trade company provinces in the area:", &def.company_area},
+						std::pair{L"Entire area:", &def.area}, std::pair{L"Entire trade company region:", &def.company_region},
+						std::pair{L"For the investor in the region:", &def.owner_company_region}}) {
+					if(block->empty()) continue;
+					auto lines = effect_text(*block);
+					std::erase(lines, L'\r');
+					def.effects += std::wstring(def.effects.empty() ? L"" : L"\n") + heading + L"\n" + lines;
 				}
 				// The owner modifier as a named country modifier, added and removed with the investment.
 				catalog.named_modifiers["trade_investment_" + def.key] = def.owner;

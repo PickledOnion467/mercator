@@ -12687,1698 +12687,2300 @@ guiTypes = {
 				spriteType = "GFX_provinceview_bg_new"
 				mercator_binding = "province_window_art"
 			}
-			iconType = {
-				name = "capital_marker"
-				position = { x = 10 y = 51 }
-				spriteType = "GFX_have_capital"
-				mercator_when = "province_capital"
-				mercator_tooltip = "{province_capital}"
-			}
-			iconType = {
-				name = "trade_port_marker"
-				position = { x = 40 y = 51 }
-				spriteType = "GFX_have_trade_port"
-				mercator_when = "province_main_trade_port"
-				mercator_tooltip = "Main trade port: a coastal capital is the main trade port unless another port is chosen."
-			}
-			iconType = {
-				name = "parliament_marker"
-				position = { x = 70 y = 51 }
-				spriteType = "GFX_have_parliament_icon"
-				mercator_when = "province_parliament"
-				mercator_tooltip = "{province_parliament}"
-			}
-			instantTextBoxType = {
-				name = "province_title"
-				position = { x = 148 y = 50 }
-				size = { x = 180 y = 26 }
-				font = "vic_22"
-				mercator_binding = "inspector_title"
-				mercator_color = "246 232 196"
-				mercator_shadow = "yes"
-				mercator_tooltip = "Province {province_id}"
-			}
-			instantTextBoxType = {
-				name = "province_capital_name"
-				position = { x = 148 y = 70 }
-				size = { x = 180 y = 22 }
-				font = "vic_18"
-				mercator_binding = "province_capital_name"
-				mercator_color = "232 214 172"
-				mercator_shadow = "yes"
-				mercator_when = "province_capital_name"
-				mercator_tooltip = "Capital city"
-			}
-			instantTextBoxType = {
-				name = "province_kind_subtitle"
-				position = { x = 148 y = 70 }
-				size = { x = 180 y = 22 }
-				font = "vic_18"
-				mercator_binding = "province_kind"
-				mercator_color = "232 214 172"
-				mercator_shadow = "yes"
-				mercator_when = "province_nonland"
-			}
-			instantTextBoxType = {
-				name = "province_area_title"
-				position = { x = 139 y = 52 }
-				size = { x = 300 y = 26 }
-				font = "vic_22"
-				format = "right"
-				mercator_binding = "province_area"
-				mercator_color = "246 232 196"
-				mercator_shadow = "yes"
-				mercator_when = "province_land"
-				mercator_tooltip = "{province_area} area"
-			}
-			instantTextBoxType = {
-				name = "province_region_title"
-				position = { x = 279 y = 71 }
-				size = { x = 160 y = 20 }
-				font = "vic_18"
-				format = "right"
-				mercator_binding = "province_region"
-				mercator_color = "232 214 172"
-				mercator_shadow = "yes"
-				mercator_when = "province_land"
-				mercator_tooltip = "{province_region} region"
+			# The tabs as buttons (EU4 switches between province_view and state_window).
+			guiButtonType = {
+				name = "province_tab_button"
+				position = { x = 53 y = 13 }
+				size = { x = 198 y = 46 }
+				mercator_action = "area_view"
+				mercator_argument = "0"
 			}
 			guiButtonType = {
-				name = "close_province"
-				position = { x = 453 y = 47 }
-				quadTextureSprite = "GFX_closebutton"
-				mercator_action = "close"
-				mercator_tooltip = "Close the province view (Esc)."
-			}
-			containerWindowType = {
-				name = "landscape_frame"
-				position = { x = 51 y = 93 }
-				size = { x = 391 y = 82 }
-				clipping = "yes"
-				mercator_when = "province_landscape_available"
-				iconType = {
-					name = "province_landscape"
-					size = { x = 391 y = 82 }
-					mercator_binding = "province_landscape"
-					mercator_style = "cover"
-					mercator_tooltip = "Terrain: {province_terrain}"
-				}
-			}
-			iconType = {
-				name = "river_indicator"
-				position = { x = 11 y = 145 }
-				size = { x = 30 y = 30 }
-				spriteType = "GFX_river_indicator_icon"
-				mercator_style = "contain"
-				mercator_when = "province_river"
-				mercator_tooltip = "A river runs through this province (map/rivers.bmp)."
-			}
-			guiButtonType = {
-				name = "province_history"
-				position = { x = 11 y = 180 }
-				size = { x = 30 y = 30 }
-				quadTextureSprite = "GFX_button_history"
+				name = "area_tab_button"
+				position = { x = 256 y = 13 }
+				size = { x = 198 y = 46 }
 				mercator_when = "province_land"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Province history: the dated history browser is not available yet."
-			}
-			guiButtonType = {
-				name = "tax_develop"
-				position = { x = 41 y = 177 }
-				quadTextureSprite = "GFX_development_button_tax"
-				mercator_when = "province_owned_by_player"
-				mercator_enabled_when = "simulation_available"
-				mercator_action = "buy_development"
+				mercator_action = "area_view"
 				mercator_argument = "1"
-				mercator_tooltip = "Base tax: {province_tax}\nAdd one for {province_development_cost} administrative power (50 x development-cost modifiers; +3% a point times the tens digit from 10 development)."
+				mercator_tooltip = "The area: trade company investments."
 			}
-			iconType = {
-				name = "tax_icon"
-				position = { x = 45 y = 181 }
-				spriteType = "GFX_icon_tax_base"
-				mercator_when = "province_land&!province_owned_by_player"
-				mercator_tooltip = "Base tax: {province_tax}"
-			}
-			guiButtonType = {
-				name = "production_develop"
-				position = { x = 126 y = 177 }
-				quadTextureSprite = "GFX_development_button_production"
-				mercator_when = "province_owned_by_player"
-				mercator_enabled_when = "simulation_available"
-				mercator_action = "buy_development"
-				mercator_argument = "2"
-				mercator_tooltip = "Base production: {province_production}\nAdd one for {province_development_cost} diplomatic power (50 x development-cost modifiers; +3% a point times the tens digit from 10 development)."
-			}
-			iconType = {
-				name = "production_icon"
-				position = { x = 130 y = 181 }
-				spriteType = "GFX_production_icon"
-				mercator_when = "province_land&!province_owned_by_player"
-				mercator_tooltip = "Base production: {province_production}"
-			}
-			guiButtonType = {
-				name = "manpower_develop"
-				position = { x = 201 y = 177 }
-				quadTextureSprite = "GFX_development_button_manpower"
-				mercator_when = "province_owned_by_player"
-				mercator_enabled_when = "simulation_available"
-				mercator_action = "buy_development"
-				mercator_argument = "3"
-				mercator_tooltip = "Base manpower: {province_manpower}\nAdd one for {province_development_cost} military power (50 x development-cost modifiers; +3% a point times the tens digit from 10 development)."
-			}
-			iconType = {
-				name = "manpower_icon"
-				position = { x = 205 y = 181 }
-				spriteType = "GFX_text_icon_manpower"
-				mercator_when = "province_land&!province_owned_by_player"
-				mercator_tooltip = "Base manpower: {province_manpower}"
-			}
-			instantTextBoxType = {
-				name = "tax_value"
-				position = { x = 76 y = 185 }
-				size = { x = 40 y = 20 }
-				font = "vic_18"
-				format = "center"
-				mercator_binding = "province_tax"
-				mercator_shadow = "yes"
-				mercator_when = "province_land"
-			}
-			instantTextBoxType = {
-				name = "production_value"
-				position = { x = 161 y = 185 }
-				size = { x = 40 y = 20 }
-				font = "vic_18"
-				format = "center"
-				mercator_binding = "province_production"
-				mercator_shadow = "yes"
-				mercator_when = "province_land"
-			}
-			instantTextBoxType = {
-				name = "manpower_value"
-				position = { x = 237 y = 185 }
-				size = { x = 40 y = 20 }
-				font = "vic_18"
-				format = "center"
-				mercator_binding = "province_manpower"
-				mercator_shadow = "yes"
-				mercator_when = "province_land"
-			}
-			iconType = {
-				name = "development_total_icon"
-				position = { x = 279 y = 181 }
-				size = { x = 31 y = 28 }
-				mercator_binding = "development_icon"
-				mercator_when = "province_land"
-				mercator_tooltip = "Total development: {province_total_development}"
-			}
-			instantTextBoxType = {
-				name = "development_total_value"
-				position = { x = 309 y = 185 }
-				size = { x = 40 y = 20 }
-				font = "vic_18"
-				format = "center"
-				mercator_binding = "province_total_development"
-				mercator_shadow = "yes"
-				mercator_when = "province_land"
-			}
-			iconType = {
-				name = "development_cost_icon"
-				position = { x = 372 y = 182 }
-				spriteType = "GFX_extra_development_icon"
-				mercator_when = "province_owned_by_player"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Development Cost: the base cost is known, but country and province modifiers are not simulated."
-			}
-			instantTextBoxType = {
-				name = "development_cost_value"
-				position = { x = 404 y = 185 }
-				size = { x = 40 y = 20 }
-				font = "vic_18"
-				format = "center"
-				text = "-"
-				mercator_color = "150 140 120"
-				mercator_when = "province_owned_by_player"
-				mercator_tooltip = "Development Cost: not simulated."
-			}
-			iconType = {
-				name = "devastation_icon"
-				position = { x = 18 y = 226 }
-				spriteType = "GFX_devestation_icon"
-				mercator_when = "province_land"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Devastation: not simulated."
-			}
-			instantTextBoxType = {
-				name = "devastation_value"
-				position = { x = 54 y = 228 }
-				size = { x = 70 y = 20 }
-				font = "vic_18"
-				format = "center"
-				text = "-"
-				mercator_color = "150 140 120"
-				mercator_when = "province_land"
-				mercator_tooltip = "Devastation: not simulated."
-			}
-			iconType = {
-				name = "loot_icon"
-				position = { x = 16 y = 253 }
-				spriteType = "GFX_loot_icon"
-				mercator_when = "province_land"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Looting: not simulated."
-			}
-			iconType = {
-				name = "loot_bar"
-				position = { x = 54 y = 260 }
-				spriteType = "GFX_loot_bar_frame"
-				mercator_when = "province_land"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Looting: not simulated."
-			}
-			instantTextBoxType = {
-				name = "income_tax_label"
-				position = { x = 22 y = 288 }
-				size = { x = 140 y = 20 }
-				font = "vic_18"
-				text = "Tax"
-				mercator_when = "province_land"
-			}
-			instantTextBoxType = {
-				name = "income_tax_value"
-				position = { x = 63 y = 288 }
-				size = { x = 50 y = 20 }
-				font = "vic_18"
-				format = "right"
-				mercator_when = "province_land"
-				mercator_binding = "income_tax_value"
-				mercator_tooltip = "Monthly tax from this province, before the country's flat tax."
-			}
-			instantTextBoxType = {
-				name = "income_production_label"
-				position = { x = 22 y = 308 }
-				size = { x = 140 y = 20 }
-				font = "vic_18"
-				text = "Production"
-				mercator_when = "province_land"
-			}
-			instantTextBoxType = {
-				name = "income_production_value"
-				position = { x = 63 y = 308 }
-				size = { x = 50 y = 20 }
-				font = "vic_18"
-				format = "right"
-				mercator_when = "province_land"
-				mercator_binding = "income_production_value"
-				mercator_tooltip = "Monthly production income from this province."
-			}
-			instantTextBoxType = {
-				name = "income_total_label"
-				position = { x = 22 y = 328 }
-				size = { x = 140 y = 20 }
-				font = "vic_18"
-				text = "Total"
-				mercator_when = "province_land"
-			}
-			instantTextBoxType = {
-				name = "income_total_value"
-				position = { x = 63 y = 328 }
-				size = { x = 50 y = 20 }
-				font = "vic_18"
-				format = "right"
-				mercator_when = "province_land"
-				mercator_binding = "income_total_value"
-				mercator_tooltip = "Monthly tax and production from this province (trade is not simulated)."
-			}
-			instantTextBoxType = {
-				name = "unrest_label"
-				position = { x = 22 y = 355 }
-				size = { x = 60 y = 20 }
-				font = "vic_18"
-				format = "center"
-				text = "Unrest"
-				mercator_when = "province_land"
-			}
-			instantTextBoxType = {
-				name = "unrest_value"
-				position = { x = 22 y = 372 }
-				size = { x = 60 y = 20 }
-				font = "vic_18"
-				format = "center"
-				text = "-"
-				mercator_color = "150 140 120"
-				mercator_when = "province_land"
-				mercator_tooltip = "Unrest: Not simulated: this value needs the running economy, which Mercator does not model yet."
-			}
-			instantTextBoxType = {
-				name = "autonomy_label"
-				position = { x = 22 y = 388 }
-				size = { x = 140 y = 20 }
-				font = "vic_18"
-				text = "Autonomy"
-				mercator_when = "province_land"
-			}
-			instantTextBoxType = {
-				name = "autonomy_value"
-				position = { x = 83 y = 388 }
-				size = { x = 50 y = 20 }
-				font = "vic_18"
-				format = "right"
-				text = "-"
-				mercator_color = "150 140 120"
-				mercator_when = "province_land"
-				mercator_tooltip = "Local autonomy: Not simulated: this value needs the running economy, which Mercator does not model yet."
-			}
-			guiButtonType = {
-				name = "decrease_autonomy"
-				position = { x = 35 y = 406 }
-				quadTextureSprite = "GFX_dec_autonomy_button"
-				mercator_when = "province_owned_by_player"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Decrease autonomy: not simulated."
-			}
-			guiButtonType = {
-				name = "increase_autonomy"
-				position = { x = 76 y = 406 }
-				quadTextureSprite = "GFX_inc_autonomy_button"
-				mercator_when = "province_owned_by_player"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Increase autonomy: not simulated."
-			}
-			instantTextBoxType = {
-				name = "demographics_header"
-				position = { x = 154 y = 228 }
-				size = { x = 140 y = 20 }
-				font = "vic_18"
-				text = "Demographics"
-				mercator_shadow = "yes"
-				mercator_when = "province_land"
-			}
-			instantTextBoxType = {
-				name = "cores_label"
-				position = { x = 149 y = 255 }
-				size = { x = 120 y = 20 }
-				font = "vic_18"
-				text = "Cores & Claims"
-				mercator_when = "province_land"
-				mercator_tooltip = "The countries below view this province as rightfully theirs, by core or by claim."
-			}
-			# EU4 provinceview.gui trade_company_icon (GFX_tradecompany_indicators) at (32, 328), moved down 121: another
-			# country's province in (frame 1) or eligible for (frame 2) its owner's trade company.
-			iconType = {
-				name = "trade_company_icon"
-				position = { x = 32 y = 449 }
-				spriteType = "GFX_tradecompany_indicators"
-				mercator_frame_binding = "province_trade_company_icon_frame"
-				mercator_when = "province_trade_company_icon_shown"
-				mercator_tooltip = "{province_trade_company_icon_tip}"
-			}
-			# EU4 provinceview.gui trade_company_button (GFX_tradecompany_indicators) at (20, 328), moved down 121 like the rest of
-			# this window (add_core_button: 150 there, 271 here): the province's trade company state.
-			guiButtonType = {
-				name = "trade_company_button"
-				position = { x = 20 y = 449 }
-				quadTextureSprite = "GFX_tradecompany_indicators"
-				mercator_frame_binding = "province_trade_company_frame"
-				mercator_when = "province_trade_company_shown"
-				mercator_action = "add_trade_company"
-				mercator_tooltip = "{province_trade_company_tip}"
-			}
-			# EU4 provinceview.gui add_core_button: 106 px right of the cores box, 5 px above it.
-			guiButtonType = {
-				name = "add_core_button"
-				position = { x = 257 y = 271 }
-				quadTextureSprite = "GFX_add_core_button"
-				mercator_when = "province_can_core"
-				mercator_action = "make_core"
-				mercator_tooltip = "Make this province a core: {province_core_cost} administrative power, {province_core_months} months (36 x core-creation modifiers; a location factor EU4 applies is not traced)."
-			}
-			instantTextBoxType = {
-				name = "core_progress"
-				position = { x = 257 y = 276 }
-				size = { x = 40 y = 20 }
-				font = "vic_18"
-				format = "left"
-				mercator_binding = "province_coring"
-				mercator_when = "province_coring"
-				mercator_tooltip = "Becoming a core: {province_coring} months left."
-			}
+			# The province tab's content, hidden while the area tab (EU4's state_window) is open.
 			containerWindowType = {
-				name = "cores_box"
-				position = { x = 151 y = 276 }
-				size = { x = 101 y = 30 }
-				mercator_flow = "left"
-				mercator_flow_spacing = 2
-				mercator_when = "province_land"
+				name = "province_content"
+				position = { x = 0 y = 0 }
+				size = { x = 830 y = 730 }
+				mercator_when = "!area_view_open"
 				iconType = {
-					name = "core_shield_1"
-					position = { x = 0 y = 0 }
-					size = { x = 26 y = 30 }
-					mercator_country_binding = "province_core_1"
-					mercator_style = "shield"
-					mercator_when = "province_core_1"
-					mercator_tooltip = "Core: {province_core_1_name}"
+					name = "capital_marker"
+					position = { x = 10 y = 51 }
+					spriteType = "GFX_have_capital"
+					mercator_when = "province_capital"
+					mercator_tooltip = "{province_capital}"
 				}
 				iconType = {
-					name = "core_shield_2"
-					position = { x = 0 y = 0 }
-					size = { x = 26 y = 30 }
-					mercator_country_binding = "province_core_2"
-					mercator_style = "shield"
-					mercator_when = "province_core_2"
-					mercator_tooltip = "Core: {province_core_2_name}"
+					name = "trade_port_marker"
+					position = { x = 40 y = 51 }
+					spriteType = "GFX_have_trade_port"
+					mercator_when = "province_main_trade_port"
+					mercator_tooltip = "Main trade port: a coastal capital is the main trade port unless another port is chosen."
 				}
 				iconType = {
-					name = "core_shield_3"
-					position = { x = 0 y = 0 }
-					size = { x = 26 y = 30 }
-					mercator_country_binding = "province_core_3"
-					mercator_style = "shield"
-					mercator_when = "province_core_3"
-					mercator_tooltip = "Core: {province_core_3_name}"
-				}
-				iconType = {
-					name = "core_shield_4"
-					position = { x = 0 y = 0 }
-					size = { x = 26 y = 30 }
-					mercator_country_binding = "province_core_4"
-					mercator_style = "shield"
-					mercator_when = "province_core_4"
-					mercator_tooltip = "Core: {province_core_4_name}"
-				}
-				iconType = {
-					name = "claim_shield_1"
-					position = { x = 0 y = 0 }
-					size = { x = 22 y = 26 }
-					mercator_country_binding = "province_claim_1"
-					mercator_style = "shield"
-					mercator_when = "province_claim_1"
-					mercator_tooltip = "Claim: {province_claim_1_name}"
-				}
-				iconType = {
-					name = "claim_shield_2"
-					position = { x = 0 y = 0 }
-					size = { x = 22 y = 26 }
-					mercator_country_binding = "province_claim_2"
-					mercator_style = "shield"
-					mercator_when = "province_claim_2"
-					mercator_tooltip = "Claim: {province_claim_2_name}"
-				}
-				iconType = {
-					name = "claim_shield_3"
-					position = { x = 0 y = 0 }
-					size = { x = 22 y = 26 }
-					mercator_country_binding = "province_claim_3"
-					mercator_style = "shield"
-					mercator_when = "province_claim_3"
-					mercator_tooltip = "Claim: {province_claim_3_name}"
-				}
-				iconType = {
-					name = "claim_shield_4"
-					position = { x = 0 y = 0 }
-					size = { x = 22 y = 26 }
-					mercator_country_binding = "province_claim_4"
-					mercator_style = "shield"
-					mercator_when = "province_claim_4"
-					mercator_tooltip = "Claim: {province_claim_4_name}"
-				}
-			}
-			guiButtonType = {
-				name = "add_core"
-				position = { x = 256 y = 269 }
-				quadTextureSprite = "GFX_add_core_button"
-				mercator_when = "province_land"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Core actions (fabricate, add, abandon): not simulated."
-			}
-			instantTextBoxType = {
-				name = "culture_label"
-				position = { x = 149 y = 316 }
-				size = { x = 96 y = 20 }
-				font = "vic_18"
-				text = "Culture"
-				mercator_when = "province_land"
-			}
-			instantTextBoxType = {
-				name = "culture_value"
-				position = { x = 149 y = 334 }
-				size = { x = 96 y = 20 }
-				font = "vic_18"
-				mercator_binding = "province_culture"
-				mercator_color = "142 201 96"
-				mercator_when = "province_land"
-			}
-			guiButtonType = {
-				name = "change_culture"
-				position = { x = 256 y = 317 }
-				quadTextureSprite = "GFX_change_culture_button"
-				mercator_when = "province_land"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Culture conversion: not simulated."
-			}
-			instantTextBoxType = {
-				name = "religion_label"
-				position = { x = 149 y = 361 }
-				size = { x = 96 y = 20 }
-				font = "vic_18"
-				text = "Religion"
-				mercator_when = "province_land"
-			}
-			instantTextBoxType = {
-				name = "religion_value"
-				position = { x = 149 y = 379 }
-				size = { x = 96 y = 20 }
-				font = "vic_18"
-				mercator_binding = "province_religion"
-				mercator_color = "142 201 96"
-				mercator_when = "province_land"
-			}
-			iconType = {
-				name = "religion_button_art"
-				position = { x = 253 y = 362 }
-				spriteType = "GFX_province_religion_button"
-				mercator_when = "province_land"
-				mercator_tooltip = "Religion: {province_religion}\nMissionaries are not simulated."
-			}
-			iconType = {
-				name = "religion_icon"
-				position = { x = 258 y = 366 }
-				spriteType = "GFX_icon_religion_small"
-				mercator_binding = "province_religion_icon"
-				mercator_when = "province_religion_icon_available"
-				mercator_tooltip = "Religion: {province_religion}"
-			}
-			containerWindowType = {
-				name = "modifiers_box"
-				position = { x = 180 y = 452 }
-				size = { x = 240 y = 30 }
-				mercator_flow = "right"
-				mercator_flow_spacing = 3
-				mercator_when = "province_land"
-				iconType = {
-					name = "modifier_1"
-					position = { x = 0 y = 0 }
-					size = { x = 28 y = 28 }
-					mercator_sprite_binding = "province_modifier_1"
-					mercator_style = "contain"
-					mercator_when = "province_modifier_1"
-					mercator_tooltip = "{province_modifier_1_name}"
-				}
-				iconType = {
-					name = "modifier_2"
-					position = { x = 0 y = 0 }
-					size = { x = 28 y = 28 }
-					mercator_sprite_binding = "province_modifier_2"
-					mercator_style = "contain"
-					mercator_when = "province_modifier_2"
-					mercator_tooltip = "{province_modifier_2_name}"
-				}
-				iconType = {
-					name = "modifier_3"
-					position = { x = 0 y = 0 }
-					size = { x = 28 y = 28 }
-					mercator_sprite_binding = "province_modifier_3"
-					mercator_style = "contain"
-					mercator_when = "province_modifier_3"
-					mercator_tooltip = "{province_modifier_3_name}"
-				}
-				iconType = {
-					name = "modifier_4"
-					position = { x = 0 y = 0 }
-					size = { x = 28 y = 28 }
-					mercator_sprite_binding = "province_modifier_4"
-					mercator_style = "contain"
-					mercator_when = "province_modifier_4"
-					mercator_tooltip = "{province_modifier_4_name}"
-				}
-			}
-			guiButtonType = {
-				name = "institutions"
-				position = { x = 440 y = 450 }
-				quadTextureSprite = "GFX_province_institutions_button"
-				mercator_when = "province_land"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Institutions: their spread is not simulated."
-			}
-			instantTextBoxType = {
-				name = "queue_header"
-				position = { x = 312 y = 228 }
-				size = { x = 140 y = 20 }
-				font = "vic_18"
-				text = "Queue"
-				mercator_shadow = "yes"
-				mercator_when = "province_owned_by_player"
-			}
-			iconType = {
-				name = "queue_land_icon"
-				position = { x = 303 y = 276 }
-				spriteType = "GFX_icon_land"
-				mercator_when = "province_owned_by_player"
-				mercator_tooltip = "Regiments being recruited in this province."
-			}
-			instantTextBoxType = {
-				name = "queue_land_value"
-				position = { x = 346 y = 281 }
-				size = { x = 32 y = 20 }
-				font = "vic_18"
-				format = "center"
-				mercator_binding = "province_land_queue"
-				mercator_when = "province_owned_by_player"
-			}
-			iconType = {
-				name = "queue_naval_icon"
-				position = { x = 391 y = 276 }
-				spriteType = "GFX_icon_naval"
-				mercator_when = "province_owned_by_player"
-				mercator_tooltip = "Ships under construction: shipbuilding is not simulated."
-			}
-			instantTextBoxType = {
-				name = "queue_naval_value"
-				position = { x = 425 y = 281 }
-				size = { x = 32 y = 20 }
-				font = "vic_18"
-				format = "center"
-				mercator_when = "province_owned_by_player"
-				mercator_binding = "province_naval_queue"
-				mercator_tooltip = "Ships being built in this province."
-			}
-			guiButtonType = {
-				name = "recruit_army"
-				position = { x = 309 y = 363 }
-				quadTextureSprite = "GFX_build_army"
-				mercator_when = "province_owned_by_player"
-				mercator_action = "toggle"
-				mercator_argument = "recruit_chooser"
-				mercator_tooltip = "Recruit regiments in this province."
-			}
-			containerWindowType = {
-				name = "recruit_chooser"
-				position = { x = 480 y = 300 }
-				size = { x = 300 y = 200 }
-				mercator_collapsed = "yes"
-				mercator_when = "province_owned_by_player"
-				iconType = {
-					name = "recruit_chooser_bg"
-					position = { x = 0 y = 0 }
-					size = { x = 290 y = 196 }
-					mercator_fill = "28 30 36 235"
+					name = "parliament_marker"
+					position = { x = 70 y = 51 }
+					spriteType = "GFX_have_parliament_icon"
+					mercator_when = "province_parliament"
+					mercator_tooltip = "{province_parliament}"
 				}
 				instantTextBoxType = {
-					name = "recruit_chooser_title"
-					position = { x = 12 y = 8 }
-					size = { x = 270 y = 24 }
+					name = "province_title"
+					position = { x = 148 y = 50 }
+					size = { x = 180 y = 26 }
 					font = "vic_22"
-					mercator_binding = "recruit_title"
+					mercator_binding = "inspector_title"
+					mercator_color = "246 232 196"
 					mercator_shadow = "yes"
-				}
-				guiButtonType = {
-					name = "recruit_infantry"
-					position = { x = 12 y = 40 }
-					quadTextureSprite = "GFX_standard_button_105"
-					buttonText = "Infantry"
-					buttonFont = "vic_18"
-					mercator_action = "recruit"
-					mercator_argument = "1"
-					mercator_tooltip = "Recruit an infantry regiment here: 1,000 manpower, 60 days. 10 ducats."
+					mercator_tooltip = "Province {province_id}"
 				}
 				instantTextBoxType = {
-					name = "recruit_infantry_cost"
-					position = { x = 124 y = 47 }
-					size = { x = 150 y = 20 }
+					name = "province_capital_name"
+					position = { x = 148 y = 70 }
+					size = { x = 180 y = 22 }
 					font = "vic_18"
-					text = "60 days · 10 ducats"
-					mercator_color = "150 140 120"
-				}
-				guiButtonType = {
-					name = "recruit_cavalry"
-					position = { x = 12 y = 78 }
-					quadTextureSprite = "GFX_standard_button_105"
-					buttonText = "Cavalry"
-					buttonFont = "vic_18"
-					mercator_action = "recruit"
-					mercator_argument = "2"
-					mercator_tooltip = "Recruit a cavalry regiment here: 1,000 manpower, 90 days. 25 ducats."
+					mercator_binding = "province_capital_name"
+					mercator_color = "232 214 172"
+					mercator_shadow = "yes"
+					mercator_when = "province_capital_name"
+					mercator_tooltip = "Capital city"
 				}
 				instantTextBoxType = {
-					name = "recruit_cavalry_cost"
-					position = { x = 124 y = 85 }
-					size = { x = 150 y = 20 }
+					name = "province_kind_subtitle"
+					position = { x = 148 y = 70 }
+					size = { x = 180 y = 22 }
 					font = "vic_18"
-					text = "90 days · 25 ducats"
-					mercator_color = "150 140 120"
-				}
-				guiButtonType = {
-					name = "recruit_artillery"
-					position = { x = 12 y = 116 }
-					quadTextureSprite = "GFX_standard_button_105"
-					buttonText = "Artillery"
-					buttonFont = "vic_18"
-					mercator_action = "recruit"
-					mercator_argument = "3"
-					mercator_tooltip = "Recruit an artillery regiment here: 1,000 manpower, 120 days. 30 ducats."
+					mercator_binding = "province_kind"
+					mercator_color = "232 214 172"
+					mercator_shadow = "yes"
+					mercator_when = "province_nonland"
 				}
 				instantTextBoxType = {
-					name = "recruit_artillery_cost"
-					position = { x = 124 y = 123 }
-					size = { x = 150 y = 20 }
-					font = "vic_18"
-					text = "120 days · 30 ducats"
-					mercator_color = "150 140 120"
-				}
-				instantTextBoxType = {
-					name = "recruit_chooser_message"
-					position = { x = 12 y = 156 }
-					size = { x = 270 y = 20 }
-					font = "vic_18"
-					mercator_binding = "recruit_message"
-					mercator_color = "237 207 146"
-				}
-			}
-			guiButtonType = {
-				name = "build_navy"
-				position = { x = 364 y = 363 }
-				quadTextureSprite = "GFX_build_navy"
-				mercator_when = "province_owned_by_player"
-				mercator_action = "toggle"
-				mercator_argument = "ship_chooser"
-				mercator_tooltip = "Build ships in this province (coastal provinces only)."
-			}
-			containerWindowType = {
-				name = "ship_chooser"
-				position = { x = 480 y = 300 }
-				size = { x = 300 y = 240 }
-				mercator_collapsed = "yes"
-				mercator_when = "province_owned_by_player"
-				iconType = {
-					name = "ship_chooser_bg"
-					position = { x = 0 y = 0 }
-					size = { x = 290 y = 236 }
-					mercator_fill = "28 30 36 235"
-				}
-				instantTextBoxType = {
-					name = "ship_chooser_title"
-					position = { x = 12 y = 8 }
-					size = { x = 270 y = 24 }
+					name = "province_area_title"
+					position = { x = 139 y = 52 }
+					size = { x = 300 y = 26 }
 					font = "vic_22"
-					mercator_binding = "ship_title"
+					format = "right"
+					mercator_binding = "province_area"
+					mercator_color = "246 232 196"
 					mercator_shadow = "yes"
-				}
-				guiButtonType = {
-					name = "build_heavy"
-					position = { x = 12 y = 40 }
-					quadTextureSprite = "GFX_standard_button_105"
-					buttonText = "Heavy ship"
-					buttonFont = "vic_18"
-					mercator_action = "recruit"
-					mercator_argument = "4"
-					mercator_tooltip = "Build a heavy ship here: 50 ducats, 730 days. "
+					mercator_when = "province_land"
+					mercator_tooltip = "{province_area} area"
 				}
 				instantTextBoxType = {
-					name = "build_heavy_cost"
-					position = { x = 124 y = 47 }
-					size = { x = 150 y = 20 }
+					name = "province_region_title"
+					position = { x = 279 y = 71 }
+					size = { x = 160 y = 20 }
 					font = "vic_18"
-					text = "730 days · 50 ducats"
-					mercator_color = "150 140 120"
-				}
-				guiButtonType = {
-					name = "build_light"
-					position = { x = 12 y = 78 }
-					quadTextureSprite = "GFX_standard_button_105"
-					buttonText = "Light ship"
-					buttonFont = "vic_18"
-					mercator_action = "recruit"
-					mercator_argument = "5"
-					mercator_tooltip = "Build a light ship here: 20 ducats, 365 days. "
-				}
-				instantTextBoxType = {
-					name = "build_light_cost"
-					position = { x = 124 y = 85 }
-					size = { x = 150 y = 20 }
-					font = "vic_18"
-					text = "365 days · 20 ducats"
-					mercator_color = "150 140 120"
-				}
-				guiButtonType = {
-					name = "build_galley"
-					position = { x = 12 y = 116 }
-					quadTextureSprite = "GFX_standard_button_105"
-					buttonText = "Galley"
-					buttonFont = "vic_18"
-					mercator_action = "recruit"
-					mercator_argument = "6"
-					mercator_tooltip = "Build a galley here: 10 ducats, 365 days. "
-				}
-				instantTextBoxType = {
-					name = "build_galley_cost"
-					position = { x = 124 y = 123 }
-					size = { x = 150 y = 20 }
-					font = "vic_18"
-					text = "365 days · 10 ducats"
-					mercator_color = "150 140 120"
-				}
-				guiButtonType = {
-					name = "build_transport"
-					position = { x = 12 y = 154 }
-					quadTextureSprite = "GFX_standard_button_105"
-					buttonText = "Transport"
-					buttonFont = "vic_18"
-					mercator_action = "recruit"
-					mercator_argument = "7"
-					mercator_tooltip = "Build a transport here: 12 ducats, 365 days. "
-				}
-				instantTextBoxType = {
-					name = "build_transport_cost"
-					position = { x = 124 y = 161 }
-					size = { x = 150 y = 20 }
-					font = "vic_18"
-					text = "365 days · 12 ducats"
-					mercator_color = "150 140 120"
-				}
-				instantTextBoxType = {
-					name = "ship_chooser_message"
-					position = { x = 12 y = 196 }
-					size = { x = 270 y = 20 }
-					font = "vic_18"
-					mercator_binding = "recruit_message"
-					mercator_color = "237 207 146"
-				}
-			}
-			guiButtonType = {
-				name = "hire_mercenaries"
-				position = { x = 419 y = 363 }
-				quadTextureSprite = "GFX_build_merc"
-				mercator_when = "province_owned_by_player"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Hire mercenaries: not simulated."
-			}
-			iconType = {
-				name = "owner_shield"
-				position = { x = 290 y = 226 }
-				size = { x = 44 y = 52 }
-				mercator_binding = "province_owner_flag"
-				mercator_style = "shield"
-				mercator_when = "province_owner_flag_available&!province_owned_by_player"
-				mercator_tooltip = "Owner: {province_owner_name}"
-			}
-			instantTextBoxType = {
-				name = "owner_name"
-				position = { x = 336 y = 228 }
-				size = { x = 140 y = 26 }
-				font = "vic_22"
-				format = "center"
-				mercator_binding = "province_owner_name"
-				mercator_shadow = "yes"
-				mercator_when = "province_land&!province_owned_by_player"
-			}
-			instantTextBoxType = {
-				name = "capital_line"
-				position = { x = 336 y = 254 }
-				size = { x = 140 y = 20 }
-				font = "vic_18"
-				format = "center"
-				text = "Capital"
-				mercator_color = "237 207 146"
-				mercator_when = "province_capital&!province_owned_by_player"
-				mercator_tooltip = "{province_capital}"
-			}
-			iconType = {
-				name = "controller_shield"
-				position = { x = 294 y = 284 }
-				size = { x = 28 y = 32 }
-				mercator_binding = "province_controller_flag"
-				mercator_style = "shield"
-				mercator_when = "province_controller_flag_available"
-				mercator_tooltip = "Controlled by {province_controller_name}"
-			}
-			instantTextBoxType = {
-				name = "controller_line"
-				position = { x = 326 y = 290 }
-				size = { x = 150 y = 20 }
-				font = "vic_18"
-				mercator_binding = "province_controller_name"
-				mercator_color = "226 120 96"
-				mercator_when = "province_occupied"
-			}
-			guiButtonType = {
-				name = "inspect_province_owner"
-				position = { x = 322 y = 322 }
-				size = { x = 140 y = 28 }
-				mercator_action = "inspect_owner"
-				buttonText = "Inspect owner"
-				mercator_style = "button"
-				mercator_backdrop = "GFX_event_button_547"
-				font = "vic_18"
-				format = "center"
-				mercator_when = "province_owner_available&!province_owned_by_player"
-				mercator_tooltip = "View {province_owner_name}'s historical profile."
-			}
-			guiButtonType = {
-				name = "switch_inspector_province"
-				position = { x = 322 y = 354 }
-				size = { x = 140 y = 28 }
-				mercator_action = "inspect"
-				mercator_binding = "inspector_toggle"
-				mercator_style = "button"
-				mercator_backdrop = "GFX_event_button_547"
-				font = "vic_18"
-				format = "center"
-				mercator_when = "province_land&!province_owned_by_player"
-				mercator_tooltip = "Switch between province and country information."
-			}
-			iconType = {
-				name = "military_icon"
-				position = { x = 27 y = 493 }
-				spriteType = "GFX_icon_powers_military"
-				mercator_when = "province_land"
-			}
-			instantTextBoxType = {
-				name = "military_header"
-				position = { x = 59 y = 499 }
-				size = { x = 224 y = 20 }
-				font = "vic_18"
-				text = "Military"
-				mercator_shadow = "yes"
-				mercator_when = "province_land"
-			}
-			instantTextBoxType = {
-				name = "military_manpower_label"
-				position = { x = 34 y = 530 }
-				size = { x = 140 y = 20 }
-				font = "vic_18"
-				text = "Manpower"
-				mercator_when = "province_land"
-			}
-			instantTextBoxType = {
-				name = "military_manpower_value"
-				position = { x = 103 y = 530 }
-				size = { x = 64 y = 20 }
-				font = "vic_18"
-				format = "right"
-				mercator_when = "province_land"
-				mercator_binding = "military_manpower_value"
-				mercator_tooltip = "Manpower this province adds to its owner's maximum: 250 per base manpower x (1 + local modifiers)."
-			}
-			instantTextBoxType = {
-				name = "military_supply_label"
-				position = { x = 34 y = 550 }
-				size = { x = 140 y = 20 }
-				font = "vic_18"
-				text = "Supply Limit"
-				mercator_when = "province_land"
-				mercator_tooltip = "{military_supply_tooltip}"
-			}
-			instantTextBoxType = {
-				name = "military_supply_value"
-				position = { x = 103 y = 550 }
-				size = { x = 64 y = 20 }
-				font = "vic_18"
-				format = "right"
-				mercator_when = "province_land"
-				mercator_binding = "military_supply_value"
-				mercator_tooltip = "{military_supply_tooltip}"
-			}
-			instantTextBoxType = {
-				name = "military_sailors_label"
-				position = { x = 34 y = 570 }
-				size = { x = 140 y = 20 }
-				font = "vic_18"
-				text = "Sailors"
-				mercator_when = "province_land"
-			}
-			instantTextBoxType = {
-				name = "military_sailors_value"
-				position = { x = 103 y = 570 }
-				size = { x = 64 y = 20 }
-				font = "vic_18"
-				format = "right"
-				mercator_when = "province_land"
-				mercator_binding = "military_sailors_value"
-				mercator_tooltip = "Sailors this port adds: 60 per development x (1 + local modifiers)."
-			}
-			iconType = {
-				name = "warscore_icon"
-				position = { x = 190 y = 529 }
-				spriteType = "GFX_ticking_war_score_icon"
-				mercator_when = "province_land"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "War score cost: not simulated."
-			}
-			instantTextBoxType = {
-				name = "warscore_value"
-				position = { x = 184 y = 570 }
-				size = { x = 50 y = 20 }
-				font = "vic_18"
-				format = "center"
-				text = "-"
-				mercator_color = "150 140 120"
-				mercator_when = "province_land"
-				mercator_tooltip = "War score cost: not simulated."
-			}
-			iconType = {
-				name = "fort_building"
-				position = { x = 236 y = 550 }
-				size = { x = 48 y = 48 }
-				mercator_sprite_binding = "province_fort_sprite"
-				mercator_when = "province_fort"
-				mercator_tooltip = "{province_fort}\nBuildings: {province_fort_buildings}  Capital: {province_fort_capital}  Modifiers: {province_fort_modifiers}"
-			}
-			iconType = {
-				name = "no_fort_building"
-				position = { x = 236 y = 550 }
-				size = { x = 48 y = 48 }
-				spriteType = "GFX_fort0"
-				mercator_when = "province_fort&!province_fort_sprite"
-				mercator_tooltip = "{province_fort}\nNo fort building. Buildings: {province_fort_buildings}  Capital: {province_fort_capital}  Modifiers: {province_fort_modifiers}"
-			}
-			iconType = {
-				name = "fort_number_art"
-				position = { x = 266 y = 572 }
-				spriteType = "GFX_province_view_fort_nr_bg"
-				mercator_when = "province_fort"
-			}
-			instantTextBoxType = {
-				name = "fort_number"
-				position = { x = 266 y = 572 }
-				size = { x = 20 y = 22 }
-				font = "vic_18"
-				format = "center"
-				mercator_binding = "province_fort_level"
-				mercator_when = "province_fort"
-				mercator_tooltip = "Fort Level {province_fort_level}"
-			}
-			iconType = {
-				name = "fort_maintenance_icon"
-				position = { x = 234 y = 522 }
-				spriteType = "GFX_maintenance_icon"
-				mercator_when = "province_fort"
-				mercator_tooltip = "Fort maintenance"
-			}
-			iconType = {
-				name = "fort_maintenance_checkbox"
-				position = { x = 262 y = 525 }
-				spriteType = "GFX_maintenance_checkbox"
-				frame = 2
-				mercator_when = "province_fort"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Forts start maintained; mothballing is a player action that is not simulated."
-			}
-			iconType = {
-				name = "fort_lock_icon"
-				position = { x = 286 y = 522 }
-				spriteType = "GFX_maintenance_lock_icon"
-				mercator_when = "province_fort"
-				mercator_tooltip = "Maintenance lock"
-			}
-			iconType = {
-				name = "fort_lock_checkbox"
-				position = { x = 312 y = 525 }
-				spriteType = "GFX_maintenance_checkbox"
-				frame = 1
-				mercator_when = "province_fort"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Maintenance lock: not simulated."
-			}
-			iconType = {
-				name = "defensiveness_icon"
-				position = { x = 334 y = 527 }
-				spriteType = "GFX_fort_defense_icon"
-				mercator_when = "province_fort"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Fort defense: not simulated."
-			}
-			instantTextBoxType = {
-				name = "defensiveness_value"
-				position = { x = 360 y = 529 }
-				size = { x = 52 y = 20 }
-				font = "vic_18"
-				format = "center"
-				text = "-"
-				mercator_color = "150 140 120"
-				mercator_when = "province_fort"
-				mercator_tooltip = "Fort defense: not simulated."
-			}
-			instantTextBoxType = {
-				name = "garrison_value"
-				position = { x = 414 y = 529 }
-				size = { x = 60 y = 20 }
-				font = "vic_18"
-				format = "center"
-				mercator_binding = "province_garrison"
-				mercator_color = "142 201 96"
-				mercator_when = "province_fort"
-				mercator_tooltip = "Maximum garrison: fort level x GARRISON_SIZE, before country garrison modifiers."
-			}
-			guiButtonType = {
-				name = "province_objective"
-				position = { x = 287 y = 562 }
-				size = { x = 140 y = 26 }
-				buttonText = "No Objective"
-				mercator_backdrop = "GFX_event_button_547"
-				mercator_style = "button"
-				font = "vic_18"
-				format = "center"
-				mercator_when = "province_land"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Allied objectives: not simulated."
-			}
-			iconType = {
-				name = "trade_icon"
-				position = { x = 26 y = 592 }
-				spriteType = "GFX_diplomacy_traderights"
-				mercator_when = "province_land"
-			}
-			instantTextBoxType = {
-				name = "trade_header"
-				position = { x = 59 y = 599 }
-				size = { x = 224 y = 20 }
-				font = "vic_18"
-				text = "Trade"
-				mercator_shadow = "yes"
-				mercator_when = "province_land"
-			}
-			instantTextBoxType = {
-				name = "trade_power_label"
-				position = { x = 34 y = 630 }
-				size = { x = 140 y = 20 }
-				font = "vic_18"
-				text = "Trade Power"
-				mercator_when = "province_land"
-			}
-			instantTextBoxType = {
-				name = "trade_power_value"
-				position = { x = 103 y = 630 }
-				size = { x = 64 y = 20 }
-				font = "vic_18"
-				format = "right"
-				text = "-"
-				mercator_color = "150 140 120"
-				mercator_when = "province_land"
-				mercator_tooltip = "Trade Power: Not simulated: this value needs the running economy, which Mercator does not model yet."
-			}
-			instantTextBoxType = {
-				name = "trade_value_label"
-				position = { x = 34 y = 650 }
-				size = { x = 140 y = 20 }
-				font = "vic_18"
-				text = "Trade Value"
-				mercator_when = "province_land"
-			}
-			instantTextBoxType = {
-				name = "trade_value_value"
-				position = { x = 103 y = 650 }
-				size = { x = 64 y = 20 }
-				font = "vic_18"
-				format = "right"
-				text = "-"
-				mercator_color = "150 140 120"
-				mercator_when = "province_land"
-				mercator_tooltip = "Trade Value: Not simulated: this value needs the running economy, which Mercator does not model yet."
-			}
-			instantTextBoxType = {
-				name = "goods_produced_label"
-				position = { x = 34 y = 670 }
-				size = { x = 140 y = 20 }
-				font = "vic_18"
-				text = "Goods Produced"
-				mercator_when = "province_land"
-			}
-			instantTextBoxType = {
-				name = "goods_produced_value"
-				position = { x = 103 y = 670 }
-				size = { x = 64 y = 20 }
-				font = "vic_18"
-				format = "right"
-				text = "-"
-				mercator_color = "150 140 120"
-				mercator_when = "province_land"
-				mercator_tooltip = "Goods Produced: Not simulated: this value needs the running economy, which Mercator does not model yet."
-			}
-			iconType = {
-				name = "goods_icon"
-				position = { x = 400 y = 617 }
-				spriteType = "GFX_resource_icon"
-				mercator_binding = "province_goods_icon"
-				mercator_when = "province_goods_icon_available"
-				mercator_tooltip = "Trade good: {province_goods}"
-			}
-			instantTextBoxType = {
-				name = "goods_price"
-				position = { x = 380 y = 685 }
-				size = { x = 54 y = 20 }
-				font = "vic_18"
-				format = "right"
-				mercator_binding = "province_goods_price"
-				mercator_when = "province_goods_price"
-				mercator_tooltip = "{province_goods}: base price {province_goods_price} (common/prices). Market price changes are not simulated."
-			}
-			iconType = {
-				name = "goods_price_gold"
-				position = { x = 438 y = 686 }
-				spriteType = "GFX_icon_gold_font_medium"
-				mercator_when = "province_goods_price"
-			}
-			guiButtonType = {
-				name = "trade_node"
-				position = { x = 249 y = 674 }
-				size = { x = 146 y = 24 }
-				mercator_binding = "province_trade_node"
-				quadTextureSprite = "button_type_1"
-				font = "vic_18"
-				format = "center"
-				mercator_when = "province_trade_node"
-				mercator_tooltip = "Trade node: {province_trade_node}"
-			}
-			containerWindowType = {
-				name = "buildings_pane"
-				position = { x = 477 y = 248 }
-				size = { x = 348 y = 480 }
-				mercator_when = "province_land"
-				mercator_min_viewport = { x = 1280 y = 0 }
-				iconType = {
-					name = "buildings_art"
-					position = { x = -3 y = 0 }
-					spriteType = "GFX_provinceview_building_bg"
-				}
-				instantTextBoxType = {
-					name = "buildings_header"
-					position = { x = 34 y = 25 }
-					size = { x = 256 y = 26 }
-					font = "vic_22"
-					text = "Buildings"
+					format = "right"
+					mercator_binding = "province_region"
+					mercator_color = "232 214 172"
 					mercator_shadow = "yes"
+					mercator_when = "province_land"
+					mercator_tooltip = "{province_region} region"
 				}
 				guiButtonType = {
-					name = "close_buildings"
-					position = { x = 302 y = 4 }
+					name = "close_province"
+					position = { x = 453 y = 47 }
 					quadTextureSprite = "GFX_closebutton"
-					mercator_action = "toggle"
-					mercator_argument = "buildings_pane"
-					mercator_tooltip = "Hide the buildings."
+					mercator_action = "close"
+					mercator_tooltip = "Close the province view (Esc)."
+				}
+				containerWindowType = {
+					name = "landscape_frame"
+					position = { x = 51 y = 93 }
+					size = { x = 391 y = 82 }
+					clipping = "yes"
+					mercator_when = "province_landscape_available"
+					iconType = {
+						name = "province_landscape"
+						size = { x = 391 y = 82 }
+						mercator_binding = "province_landscape"
+						mercator_style = "cover"
+						mercator_tooltip = "Terrain: {province_terrain}"
+					}
 				}
 				iconType = {
-					name = "building_slot_1"
-					position = { x = 53 y = 59 }
-					size = { x = 46 y = 46 }
-					mercator_sprite_binding = "province_slot_1"
-					mercator_when = "province_slot_1"
-					mercator_tooltip = "{province_slot_1_name}"
-					mercator_action = "build_open"
+					name = "river_indicator"
+					position = { x = 11 y = 145 }
+					size = { x = 30 y = 30 }
+					spriteType = "GFX_river_indicator_icon"
+					mercator_style = "contain"
+					mercator_when = "province_river"
+					mercator_tooltip = "A river runs through this province (map/rivers.bmp)."
 				}
 				guiButtonType = {
-					name = "building_slot_1_demolish"
-					position = { x = 49 y = 55 }
-					quadTextureSprite = "GFX_building_destroy"
-					mercator_when = "province_slot_1_built&province_owned_by_player"
+					name = "province_history"
+					position = { x = 11 y = 180 }
+					size = { x = 30 y = 30 }
+					quadTextureSprite = "GFX_button_history"
+					mercator_when = "province_land"
 					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Demolish building: not simulated."
-				}
-				instantTextBoxType = {
-					name = "building_slot_1_requires"
-					position = { x = 53 y = 57 }
-					size = { x = 44 y = 20 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "province_slot_1_requires"
-					mercator_shadow = "yes"
-					mercator_when = "province_slot_1_requires"
-				}
-				iconType = {
-					name = "building_slot_2"
-					position = { x = 117 y = 59 }
-					size = { x = 46 y = 46 }
-					mercator_sprite_binding = "province_slot_2"
-					mercator_when = "province_slot_2"
-					mercator_tooltip = "{province_slot_2_name}"
-					mercator_action = "build_open"
+					mercator_tooltip = "Province history: the dated history browser is not available yet."
 				}
 				guiButtonType = {
-					name = "building_slot_2_demolish"
-					position = { x = 113 y = 55 }
-					quadTextureSprite = "GFX_building_destroy"
-					mercator_when = "province_slot_2_built&province_owned_by_player"
+					name = "tax_develop"
+					position = { x = 41 y = 177 }
+					quadTextureSprite = "GFX_development_button_tax"
+					mercator_when = "province_owned_by_player"
 					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Demolish building: not simulated."
-				}
-				instantTextBoxType = {
-					name = "building_slot_2_requires"
-					position = { x = 117 y = 57 }
-					size = { x = 44 y = 20 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "province_slot_2_requires"
-					mercator_shadow = "yes"
-					mercator_when = "province_slot_2_requires"
+					mercator_action = "buy_development"
+					mercator_argument = "1"
+					mercator_tooltip = "Base tax: {province_tax}\nAdd one for {province_development_cost} administrative power (50 x development-cost modifiers; +3% a point times the tens digit from 10 development)."
 				}
 				iconType = {
-					name = "building_slot_3"
-					position = { x = 181 y = 59 }
-					size = { x = 46 y = 46 }
-					mercator_sprite_binding = "province_slot_3"
-					mercator_when = "province_slot_3"
-					mercator_tooltip = "{province_slot_3_name}"
-					mercator_action = "build_open"
+					name = "tax_icon"
+					position = { x = 45 y = 181 }
+					spriteType = "GFX_icon_tax_base"
+					mercator_when = "province_land&!province_owned_by_player"
+					mercator_tooltip = "Base tax: {province_tax}"
 				}
 				guiButtonType = {
-					name = "building_slot_3_demolish"
-					position = { x = 177 y = 55 }
-					quadTextureSprite = "GFX_building_destroy"
-					mercator_when = "province_slot_3_built&province_owned_by_player"
+					name = "production_develop"
+					position = { x = 126 y = 177 }
+					quadTextureSprite = "GFX_development_button_production"
+					mercator_when = "province_owned_by_player"
 					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Demolish building: not simulated."
-				}
-				instantTextBoxType = {
-					name = "building_slot_3_requires"
-					position = { x = 181 y = 57 }
-					size = { x = 44 y = 20 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "province_slot_3_requires"
-					mercator_shadow = "yes"
-					mercator_when = "province_slot_3_requires"
+					mercator_action = "buy_development"
+					mercator_argument = "2"
+					mercator_tooltip = "Base production: {province_production}\nAdd one for {province_development_cost} diplomatic power (50 x development-cost modifiers; +3% a point times the tens digit from 10 development)."
 				}
 				iconType = {
-					name = "building_slot_4"
-					position = { x = 245 y = 59 }
-					size = { x = 46 y = 46 }
-					mercator_sprite_binding = "province_slot_4"
-					mercator_when = "province_slot_4"
-					mercator_tooltip = "{province_slot_4_name}"
-					mercator_action = "build_open"
+					name = "production_icon"
+					position = { x = 130 y = 181 }
+					spriteType = "GFX_production_icon"
+					mercator_when = "province_land&!province_owned_by_player"
+					mercator_tooltip = "Base production: {province_production}"
 				}
 				guiButtonType = {
-					name = "building_slot_4_demolish"
-					position = { x = 241 y = 55 }
-					quadTextureSprite = "GFX_building_destroy"
-					mercator_when = "province_slot_4_built&province_owned_by_player"
+					name = "manpower_develop"
+					position = { x = 201 y = 177 }
+					quadTextureSprite = "GFX_development_button_manpower"
+					mercator_when = "province_owned_by_player"
 					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Demolish building: not simulated."
-				}
-				instantTextBoxType = {
-					name = "building_slot_4_requires"
-					position = { x = 245 y = 57 }
-					size = { x = 44 y = 20 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "province_slot_4_requires"
-					mercator_shadow = "yes"
-					mercator_when = "province_slot_4_requires"
+					mercator_action = "buy_development"
+					mercator_argument = "3"
+					mercator_tooltip = "Base manpower: {province_manpower}\nAdd one for {province_development_cost} military power (50 x development-cost modifiers; +3% a point times the tens digit from 10 development)."
 				}
 				iconType = {
-					name = "building_slot_5"
-					position = { x = 53 y = 124 }
-					size = { x = 46 y = 46 }
-					mercator_sprite_binding = "province_slot_5"
-					mercator_when = "province_slot_5"
-					mercator_tooltip = "{province_slot_5_name}"
-					mercator_action = "build_open"
-				}
-				guiButtonType = {
-					name = "building_slot_5_demolish"
-					position = { x = 49 y = 120 }
-					quadTextureSprite = "GFX_building_destroy"
-					mercator_when = "province_slot_5_built&province_owned_by_player"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Demolish building: not simulated."
+					name = "manpower_icon"
+					position = { x = 205 y = 181 }
+					spriteType = "GFX_text_icon_manpower"
+					mercator_when = "province_land&!province_owned_by_player"
+					mercator_tooltip = "Base manpower: {province_manpower}"
 				}
 				instantTextBoxType = {
-					name = "building_slot_5_requires"
-					position = { x = 53 y = 122 }
-					size = { x = 44 y = 20 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "province_slot_5_requires"
-					mercator_shadow = "yes"
-					mercator_when = "province_slot_5_requires"
-				}
-				iconType = {
-					name = "building_slot_6"
-					position = { x = 117 y = 124 }
-					size = { x = 46 y = 46 }
-					mercator_sprite_binding = "province_slot_6"
-					mercator_when = "province_slot_6"
-					mercator_tooltip = "{province_slot_6_name}"
-					mercator_action = "build_open"
-				}
-				guiButtonType = {
-					name = "building_slot_6_demolish"
-					position = { x = 113 y = 120 }
-					quadTextureSprite = "GFX_building_destroy"
-					mercator_when = "province_slot_6_built&province_owned_by_player"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Demolish building: not simulated."
-				}
-				instantTextBoxType = {
-					name = "building_slot_6_requires"
-					position = { x = 117 y = 122 }
-					size = { x = 44 y = 20 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "province_slot_6_requires"
-					mercator_shadow = "yes"
-					mercator_when = "province_slot_6_requires"
-				}
-				iconType = {
-					name = "building_slot_7"
-					position = { x = 181 y = 124 }
-					size = { x = 46 y = 46 }
-					mercator_sprite_binding = "province_slot_7"
-					mercator_when = "province_slot_7"
-					mercator_tooltip = "{province_slot_7_name}"
-					mercator_action = "build_open"
-				}
-				guiButtonType = {
-					name = "building_slot_7_demolish"
-					position = { x = 177 y = 120 }
-					quadTextureSprite = "GFX_building_destroy"
-					mercator_when = "province_slot_7_built&province_owned_by_player"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Demolish building: not simulated."
-				}
-				instantTextBoxType = {
-					name = "building_slot_7_requires"
-					position = { x = 181 y = 122 }
-					size = { x = 44 y = 20 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "province_slot_7_requires"
-					mercator_shadow = "yes"
-					mercator_when = "province_slot_7_requires"
-				}
-				iconType = {
-					name = "building_slot_8"
-					position = { x = 245 y = 124 }
-					size = { x = 46 y = 46 }
-					mercator_sprite_binding = "province_slot_8"
-					mercator_when = "province_slot_8"
-					mercator_tooltip = "{province_slot_8_name}"
-					mercator_action = "build_open"
-				}
-				guiButtonType = {
-					name = "building_slot_8_demolish"
-					position = { x = 241 y = 120 }
-					quadTextureSprite = "GFX_building_destroy"
-					mercator_when = "province_slot_8_built&province_owned_by_player"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Demolish building: not simulated."
-				}
-				instantTextBoxType = {
-					name = "building_slot_8_requires"
-					position = { x = 245 y = 122 }
-					size = { x = 44 y = 20 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "province_slot_8_requires"
-					mercator_shadow = "yes"
-					mercator_when = "province_slot_8_requires"
-				}
-				iconType = {
-					name = "building_slot_9"
-					position = { x = 53 y = 189 }
-					size = { x = 46 y = 46 }
-					mercator_sprite_binding = "province_slot_9"
-					mercator_when = "province_slot_9"
-					mercator_tooltip = "{province_slot_9_name}"
-					mercator_action = "build_open"
-				}
-				guiButtonType = {
-					name = "building_slot_9_demolish"
-					position = { x = 49 y = 185 }
-					quadTextureSprite = "GFX_building_destroy"
-					mercator_when = "province_slot_9_built&province_owned_by_player"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Demolish building: not simulated."
-				}
-				instantTextBoxType = {
-					name = "building_slot_9_requires"
-					position = { x = 53 y = 187 }
-					size = { x = 44 y = 20 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "province_slot_9_requires"
-					mercator_shadow = "yes"
-					mercator_when = "province_slot_9_requires"
-				}
-				iconType = {
-					name = "building_slot_10"
-					position = { x = 117 y = 189 }
-					size = { x = 46 y = 46 }
-					mercator_sprite_binding = "province_slot_10"
-					mercator_when = "province_slot_10"
-					mercator_tooltip = "{province_slot_10_name}"
-					mercator_action = "build_open"
-				}
-				guiButtonType = {
-					name = "building_slot_10_demolish"
-					position = { x = 113 y = 185 }
-					quadTextureSprite = "GFX_building_destroy"
-					mercator_when = "province_slot_10_built&province_owned_by_player"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Demolish building: not simulated."
-				}
-				instantTextBoxType = {
-					name = "building_slot_10_requires"
-					position = { x = 117 y = 187 }
-					size = { x = 44 y = 20 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "province_slot_10_requires"
-					mercator_shadow = "yes"
-					mercator_when = "province_slot_10_requires"
-				}
-				iconType = {
-					name = "center_of_trade"
-					position = { x = 177 y = 182 }
-					size = { x = 116 y = 55 }
-					mercator_sprite_binding = "province_center_of_trade"
-					mercator_when = "province_center_of_trade"
-					mercator_tooltip = "{province_center_of_trade_name}"
-				}
-				instantTextBoxType = {
-					name = "province_values_header"
-					position = { x = 35 y = 238 }
-					size = { x = 256 y = 26 }
-					font = "vic_22"
-					text = "Province Values"
-					mercator_shadow = "yes"
-				}
-				iconType = {
-					name = "buildings_allowed_icon"
-					position = { x = 37 y = 273 }
-					spriteType = "GFX_technologyView_show_buildings"
-					mercator_tooltip = "Building slots: {province_buildings_used} used of {province_buildings_allowed} (city, development and building modifiers)."
-				}
-				instantTextBoxType = {
-					name = "buildings_allowed_value"
-					position = { x = 71 y = 278 }
-					size = { x = 44 y = 20 }
-					font = "vic_18"
-					format = "center"
-					mercator_binding = "province_buildings_allowed"
-					mercator_color = "142 201 96"
-					mercator_tooltip = "Building slots: {province_buildings_used} used of {province_buildings_allowed} (city, development and building modifiers)."
-				}
-				iconType = {
-					name = "construction_cost_icon"
-					position = { x = 134 y = 277 }
-					spriteType = "GFX_build_cost"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Construction Cost: not simulated."
-				}
-				instantTextBoxType = {
-					name = "construction_cost_value"
-					position = { x = 155 y = 278 }
-					size = { x = 60 y = 20 }
-					font = "vic_18"
-					format = "center"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Construction Cost: not simulated."
-				}
-				iconType = {
-					name = "construction_time_icon"
-					position = { x = 229 y = 274 }
-					spriteType = "GFX_build_time"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Construction Time: not simulated."
-				}
-				instantTextBoxType = {
-					name = "construction_time_value"
-					position = { x = 250 y = 278 }
-					size = { x = 60 y = 20 }
-					font = "vic_18"
-					format = "center"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Construction Time: not simulated."
-				}
-				iconType = {
-					name = "naval_force_limit_icon"
-					position = { x = 38 y = 320 }
-					spriteType = "GFX_naval_forcelimit_icon"
-					mercator_tooltip = "Naval force limit from this province: 0.1 per development in ports."
-				}
-				instantTextBoxType = {
-					name = "naval_force_limit_value"
-					position = { x = 77 y = 325 }
+					name = "tax_value"
+					position = { x = 76 y = 185 }
 					size = { x = 40 y = 20 }
 					font = "vic_18"
 					format = "center"
-					mercator_binding = "naval_force_limit_value"
-					mercator_tooltip = "Naval force limit from this province: 0.1 per development in ports."
-				}
-				iconType = {
-					name = "land_force_limit_icon"
-					position = { x = 135 y = 320 }
-					spriteType = "GFX_land_forcelimit_icon"
-					mercator_tooltip = "Land force limit from this province: 0.1 per development."
+					mercator_binding = "province_tax"
+					mercator_shadow = "yes"
+					mercator_when = "province_land"
 				}
 				instantTextBoxType = {
-					name = "land_force_limit_value"
-					position = { x = 153 y = 325 }
+					name = "production_value"
+					position = { x = 161 y = 185 }
+					size = { x = 40 y = 20 }
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "province_production"
+					mercator_shadow = "yes"
+					mercator_when = "province_land"
+				}
+				instantTextBoxType = {
+					name = "manpower_value"
+					position = { x = 237 y = 185 }
+					size = { x = 40 y = 20 }
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "province_manpower"
+					mercator_shadow = "yes"
+					mercator_when = "province_land"
+				}
+				iconType = {
+					name = "development_total_icon"
+					position = { x = 279 y = 181 }
+					size = { x = 31 y = 28 }
+					mercator_binding = "development_icon"
+					mercator_when = "province_land"
+					mercator_tooltip = "Total development: {province_total_development}"
+				}
+				instantTextBoxType = {
+					name = "development_total_value"
+					position = { x = 309 y = 185 }
+					size = { x = 40 y = 20 }
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "province_total_development"
+					mercator_shadow = "yes"
+					mercator_when = "province_land"
+				}
+				iconType = {
+					name = "development_cost_icon"
+					position = { x = 372 y = 182 }
+					spriteType = "GFX_extra_development_icon"
+					mercator_when = "province_owned_by_player"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Development Cost: the base cost is known, but country and province modifiers are not simulated."
+				}
+				instantTextBoxType = {
+					name = "development_cost_value"
+					position = { x = 404 y = 185 }
+					size = { x = 40 y = 20 }
+					font = "vic_18"
+					format = "center"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_when = "province_owned_by_player"
+					mercator_tooltip = "Development Cost: not simulated."
+				}
+				iconType = {
+					name = "devastation_icon"
+					position = { x = 18 y = 226 }
+					spriteType = "GFX_devestation_icon"
+					mercator_when = "province_land"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Devastation: not simulated."
+				}
+				instantTextBoxType = {
+					name = "devastation_value"
+					position = { x = 54 y = 228 }
+					size = { x = 70 y = 20 }
+					font = "vic_18"
+					format = "center"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_when = "province_land"
+					mercator_tooltip = "Devastation: not simulated."
+				}
+				iconType = {
+					name = "loot_icon"
+					position = { x = 16 y = 253 }
+					spriteType = "GFX_loot_icon"
+					mercator_when = "province_land"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Looting: not simulated."
+				}
+				iconType = {
+					name = "loot_bar"
+					position = { x = 54 y = 260 }
+					spriteType = "GFX_loot_bar_frame"
+					mercator_when = "province_land"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Looting: not simulated."
+				}
+				instantTextBoxType = {
+					name = "income_tax_label"
+					position = { x = 22 y = 288 }
+					size = { x = 140 y = 20 }
+					font = "vic_18"
+					text = "Tax"
+					mercator_when = "province_land"
+				}
+				instantTextBoxType = {
+					name = "income_tax_value"
+					position = { x = 63 y = 288 }
+					size = { x = 50 y = 20 }
+					font = "vic_18"
+					format = "right"
+					mercator_when = "province_land"
+					mercator_binding = "income_tax_value"
+					mercator_tooltip = "Monthly tax from this province, before the country's flat tax."
+				}
+				instantTextBoxType = {
+					name = "income_production_label"
+					position = { x = 22 y = 308 }
+					size = { x = 140 y = 20 }
+					font = "vic_18"
+					text = "Production"
+					mercator_when = "province_land"
+				}
+				instantTextBoxType = {
+					name = "income_production_value"
+					position = { x = 63 y = 308 }
+					size = { x = 50 y = 20 }
+					font = "vic_18"
+					format = "right"
+					mercator_when = "province_land"
+					mercator_binding = "income_production_value"
+					mercator_tooltip = "Monthly production income from this province."
+				}
+				instantTextBoxType = {
+					name = "income_total_label"
+					position = { x = 22 y = 328 }
+					size = { x = 140 y = 20 }
+					font = "vic_18"
+					text = "Total"
+					mercator_when = "province_land"
+				}
+				instantTextBoxType = {
+					name = "income_total_value"
+					position = { x = 63 y = 328 }
+					size = { x = 50 y = 20 }
+					font = "vic_18"
+					format = "right"
+					mercator_when = "province_land"
+					mercator_binding = "income_total_value"
+					mercator_tooltip = "Monthly tax and production from this province (trade is not simulated)."
+				}
+				instantTextBoxType = {
+					name = "unrest_label"
+					position = { x = 22 y = 355 }
 					size = { x = 60 y = 20 }
 					font = "vic_18"
 					format = "center"
-					mercator_binding = "land_force_limit_value"
-					mercator_tooltip = "Land force limit from this province: 0.1 per development."
-				}
-				iconType = {
-					name = "governing_cost_icon"
-					position = { x = 229 y = 320 }
-					spriteType = "GFX_province_governing_cost"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Governing Cost: not simulated."
+					text = "Unrest"
+					mercator_when = "province_land"
 				}
 				instantTextBoxType = {
-					name = "governing_cost_value"
-					position = { x = 258 y = 325 }
+					name = "unrest_value"
+					position = { x = 22 y = 372 }
+					size = { x = 60 y = 20 }
+					font = "vic_18"
+					format = "center"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_when = "province_land"
+					mercator_tooltip = "Unrest: Not simulated: this value needs the running economy, which Mercator does not model yet."
+				}
+				instantTextBoxType = {
+					name = "autonomy_label"
+					position = { x = 22 y = 388 }
+					size = { x = 140 y = 20 }
+					font = "vic_18"
+					text = "Autonomy"
+					mercator_when = "province_land"
+				}
+				instantTextBoxType = {
+					name = "autonomy_value"
+					position = { x = 83 y = 388 }
+					size = { x = 50 y = 20 }
+					font = "vic_18"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_when = "province_land"
+					mercator_tooltip = "Local autonomy: Not simulated: this value needs the running economy, which Mercator does not model yet."
+				}
+				guiButtonType = {
+					name = "decrease_autonomy"
+					position = { x = 35 y = 406 }
+					quadTextureSprite = "GFX_dec_autonomy_button"
+					mercator_when = "province_owned_by_player"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Decrease autonomy: not simulated."
+				}
+				guiButtonType = {
+					name = "increase_autonomy"
+					position = { x = 76 y = 406 }
+					quadTextureSprite = "GFX_inc_autonomy_button"
+					mercator_when = "province_owned_by_player"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Increase autonomy: not simulated."
+				}
+				instantTextBoxType = {
+					name = "demographics_header"
+					position = { x = 154 y = 228 }
+					size = { x = 140 y = 20 }
+					font = "vic_18"
+					text = "Demographics"
+					mercator_shadow = "yes"
+					mercator_when = "province_land"
+				}
+				instantTextBoxType = {
+					name = "cores_label"
+					position = { x = 149 y = 255 }
+					size = { x = 120 y = 20 }
+					font = "vic_18"
+					text = "Cores & Claims"
+					mercator_when = "province_land"
+					mercator_tooltip = "The countries below view this province as rightfully theirs, by core or by claim."
+				}
+				# EU4 provinceview.gui trade_company_icon (GFX_tradecompany_indicators) at (32, 328), moved down 121: another
+				# country's province in (frame 1) or eligible for (frame 2) its owner's trade company.
+				iconType = {
+					name = "trade_company_icon"
+					position = { x = 32 y = 449 }
+					spriteType = "GFX_tradecompany_indicators"
+					mercator_frame_binding = "province_trade_company_icon_frame"
+					mercator_when = "province_trade_company_icon_shown"
+					mercator_tooltip = "{province_trade_company_icon_tip}"
+				}
+				# EU4 provinceview.gui trade_company_button (GFX_tradecompany_indicators) at (20, 328), moved down 121 like the rest of
+				# this window (add_core_button: 150 there, 271 here): the province's trade company state.
+				guiButtonType = {
+					name = "trade_company_button"
+					position = { x = 20 y = 449 }
+					quadTextureSprite = "GFX_tradecompany_indicators"
+					mercator_frame_binding = "province_trade_company_frame"
+					mercator_when = "province_trade_company_shown"
+					mercator_action = "add_trade_company"
+					mercator_tooltip = "{province_trade_company_tip}"
+				}
+				# EU4 provinceview.gui add_core_button: 106 px right of the cores box, 5 px above it.
+				guiButtonType = {
+					name = "add_core_button"
+					position = { x = 257 y = 271 }
+					quadTextureSprite = "GFX_add_core_button"
+					mercator_when = "province_can_core"
+					mercator_action = "make_core"
+					mercator_tooltip = "Make this province a core: {province_core_cost} administrative power, {province_core_months} months (36 x core-creation modifiers; a location factor EU4 applies is not traced)."
+				}
+				instantTextBoxType = {
+					name = "core_progress"
+					position = { x = 257 y = 276 }
+					size = { x = 40 y = 20 }
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "province_coring"
+					mercator_when = "province_coring"
+					mercator_tooltip = "Becoming a core: {province_coring} months left."
+				}
+				containerWindowType = {
+					name = "cores_box"
+					position = { x = 151 y = 276 }
+					size = { x = 101 y = 30 }
+					mercator_flow = "left"
+					mercator_flow_spacing = 2
+					mercator_when = "province_land"
+					iconType = {
+						name = "core_shield_1"
+						position = { x = 0 y = 0 }
+						size = { x = 26 y = 30 }
+						mercator_country_binding = "province_core_1"
+						mercator_style = "shield"
+						mercator_when = "province_core_1"
+						mercator_tooltip = "Core: {province_core_1_name}"
+					}
+					iconType = {
+						name = "core_shield_2"
+						position = { x = 0 y = 0 }
+						size = { x = 26 y = 30 }
+						mercator_country_binding = "province_core_2"
+						mercator_style = "shield"
+						mercator_when = "province_core_2"
+						mercator_tooltip = "Core: {province_core_2_name}"
+					}
+					iconType = {
+						name = "core_shield_3"
+						position = { x = 0 y = 0 }
+						size = { x = 26 y = 30 }
+						mercator_country_binding = "province_core_3"
+						mercator_style = "shield"
+						mercator_when = "province_core_3"
+						mercator_tooltip = "Core: {province_core_3_name}"
+					}
+					iconType = {
+						name = "core_shield_4"
+						position = { x = 0 y = 0 }
+						size = { x = 26 y = 30 }
+						mercator_country_binding = "province_core_4"
+						mercator_style = "shield"
+						mercator_when = "province_core_4"
+						mercator_tooltip = "Core: {province_core_4_name}"
+					}
+					iconType = {
+						name = "claim_shield_1"
+						position = { x = 0 y = 0 }
+						size = { x = 22 y = 26 }
+						mercator_country_binding = "province_claim_1"
+						mercator_style = "shield"
+						mercator_when = "province_claim_1"
+						mercator_tooltip = "Claim: {province_claim_1_name}"
+					}
+					iconType = {
+						name = "claim_shield_2"
+						position = { x = 0 y = 0 }
+						size = { x = 22 y = 26 }
+						mercator_country_binding = "province_claim_2"
+						mercator_style = "shield"
+						mercator_when = "province_claim_2"
+						mercator_tooltip = "Claim: {province_claim_2_name}"
+					}
+					iconType = {
+						name = "claim_shield_3"
+						position = { x = 0 y = 0 }
+						size = { x = 22 y = 26 }
+						mercator_country_binding = "province_claim_3"
+						mercator_style = "shield"
+						mercator_when = "province_claim_3"
+						mercator_tooltip = "Claim: {province_claim_3_name}"
+					}
+					iconType = {
+						name = "claim_shield_4"
+						position = { x = 0 y = 0 }
+						size = { x = 22 y = 26 }
+						mercator_country_binding = "province_claim_4"
+						mercator_style = "shield"
+						mercator_when = "province_claim_4"
+						mercator_tooltip = "Claim: {province_claim_4_name}"
+					}
+				}
+				guiButtonType = {
+					name = "add_core"
+					position = { x = 256 y = 269 }
+					quadTextureSprite = "GFX_add_core_button"
+					mercator_when = "province_land"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Core actions (fabricate, add, abandon): not simulated."
+				}
+				instantTextBoxType = {
+					name = "culture_label"
+					position = { x = 149 y = 316 }
+					size = { x = 96 y = 20 }
+					font = "vic_18"
+					text = "Culture"
+					mercator_when = "province_land"
+				}
+				instantTextBoxType = {
+					name = "culture_value"
+					position = { x = 149 y = 334 }
+					size = { x = 96 y = 20 }
+					font = "vic_18"
+					mercator_binding = "province_culture"
+					mercator_color = "142 201 96"
+					mercator_when = "province_land"
+				}
+				guiButtonType = {
+					name = "change_culture"
+					position = { x = 256 y = 317 }
+					quadTextureSprite = "GFX_change_culture_button"
+					mercator_when = "province_land"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Culture conversion: not simulated."
+				}
+				instantTextBoxType = {
+					name = "religion_label"
+					position = { x = 149 y = 361 }
+					size = { x = 96 y = 20 }
+					font = "vic_18"
+					text = "Religion"
+					mercator_when = "province_land"
+				}
+				instantTextBoxType = {
+					name = "religion_value"
+					position = { x = 149 y = 379 }
+					size = { x = 96 y = 20 }
+					font = "vic_18"
+					mercator_binding = "province_religion"
+					mercator_color = "142 201 96"
+					mercator_when = "province_land"
+				}
+				iconType = {
+					name = "religion_button_art"
+					position = { x = 253 y = 362 }
+					spriteType = "GFX_province_religion_button"
+					mercator_when = "province_land"
+					mercator_tooltip = "Religion: {province_religion}\nMissionaries are not simulated."
+				}
+				iconType = {
+					name = "religion_icon"
+					position = { x = 258 y = 366 }
+					spriteType = "GFX_icon_religion_small"
+					mercator_binding = "province_religion_icon"
+					mercator_when = "province_religion_icon_available"
+					mercator_tooltip = "Religion: {province_religion}"
+				}
+				containerWindowType = {
+					name = "modifiers_box"
+					position = { x = 180 y = 452 }
+					size = { x = 240 y = 30 }
+					mercator_flow = "right"
+					mercator_flow_spacing = 3
+					mercator_when = "province_land"
+					iconType = {
+						name = "modifier_1"
+						position = { x = 0 y = 0 }
+						size = { x = 28 y = 28 }
+						mercator_sprite_binding = "province_modifier_1"
+						mercator_style = "contain"
+						mercator_when = "province_modifier_1"
+						mercator_tooltip = "{province_modifier_1_name}"
+					}
+					iconType = {
+						name = "modifier_2"
+						position = { x = 0 y = 0 }
+						size = { x = 28 y = 28 }
+						mercator_sprite_binding = "province_modifier_2"
+						mercator_style = "contain"
+						mercator_when = "province_modifier_2"
+						mercator_tooltip = "{province_modifier_2_name}"
+					}
+					iconType = {
+						name = "modifier_3"
+						position = { x = 0 y = 0 }
+						size = { x = 28 y = 28 }
+						mercator_sprite_binding = "province_modifier_3"
+						mercator_style = "contain"
+						mercator_when = "province_modifier_3"
+						mercator_tooltip = "{province_modifier_3_name}"
+					}
+					iconType = {
+						name = "modifier_4"
+						position = { x = 0 y = 0 }
+						size = { x = 28 y = 28 }
+						mercator_sprite_binding = "province_modifier_4"
+						mercator_style = "contain"
+						mercator_when = "province_modifier_4"
+						mercator_tooltip = "{province_modifier_4_name}"
+					}
+				}
+				guiButtonType = {
+					name = "institutions"
+					position = { x = 440 y = 450 }
+					quadTextureSprite = "GFX_province_institutions_button"
+					mercator_when = "province_land"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Institutions: their spread is not simulated."
+				}
+				instantTextBoxType = {
+					name = "queue_header"
+					position = { x = 312 y = 228 }
+					size = { x = 140 y = 20 }
+					font = "vic_18"
+					text = "Queue"
+					mercator_shadow = "yes"
+					mercator_when = "province_owned_by_player"
+				}
+				iconType = {
+					name = "queue_land_icon"
+					position = { x = 303 y = 276 }
+					spriteType = "GFX_icon_land"
+					mercator_when = "province_owned_by_player"
+					mercator_tooltip = "Regiments being recruited in this province."
+				}
+				instantTextBoxType = {
+					name = "queue_land_value"
+					position = { x = 346 y = 281 }
+					size = { x = 32 y = 20 }
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "province_land_queue"
+					mercator_when = "province_owned_by_player"
+				}
+				iconType = {
+					name = "queue_naval_icon"
+					position = { x = 391 y = 276 }
+					spriteType = "GFX_icon_naval"
+					mercator_when = "province_owned_by_player"
+					mercator_tooltip = "Ships under construction: shipbuilding is not simulated."
+				}
+				instantTextBoxType = {
+					name = "queue_naval_value"
+					position = { x = 425 y = 281 }
+					size = { x = 32 y = 20 }
+					font = "vic_18"
+					format = "center"
+					mercator_when = "province_owned_by_player"
+					mercator_binding = "province_naval_queue"
+					mercator_tooltip = "Ships being built in this province."
+				}
+				guiButtonType = {
+					name = "recruit_army"
+					position = { x = 309 y = 363 }
+					quadTextureSprite = "GFX_build_army"
+					mercator_when = "province_owned_by_player"
+					mercator_action = "toggle"
+					mercator_argument = "recruit_chooser"
+					mercator_tooltip = "Recruit regiments in this province."
+				}
+				containerWindowType = {
+					name = "recruit_chooser"
+					position = { x = 480 y = 300 }
+					size = { x = 300 y = 200 }
+					mercator_collapsed = "yes"
+					mercator_when = "province_owned_by_player"
+					iconType = {
+						name = "recruit_chooser_bg"
+						position = { x = 0 y = 0 }
+						size = { x = 290 y = 196 }
+						mercator_fill = "28 30 36 235"
+					}
+					instantTextBoxType = {
+						name = "recruit_chooser_title"
+						position = { x = 12 y = 8 }
+						size = { x = 270 y = 24 }
+						font = "vic_22"
+						mercator_binding = "recruit_title"
+						mercator_shadow = "yes"
+					}
+					guiButtonType = {
+						name = "recruit_infantry"
+						position = { x = 12 y = 40 }
+						quadTextureSprite = "GFX_standard_button_105"
+						buttonText = "Infantry"
+						buttonFont = "vic_18"
+						mercator_action = "recruit"
+						mercator_argument = "1"
+						mercator_tooltip = "Recruit an infantry regiment here: 1,000 manpower, 60 days. 10 ducats."
+					}
+					instantTextBoxType = {
+						name = "recruit_infantry_cost"
+						position = { x = 124 y = 47 }
+						size = { x = 150 y = 20 }
+						font = "vic_18"
+						text = "60 days · 10 ducats"
+						mercator_color = "150 140 120"
+					}
+					guiButtonType = {
+						name = "recruit_cavalry"
+						position = { x = 12 y = 78 }
+						quadTextureSprite = "GFX_standard_button_105"
+						buttonText = "Cavalry"
+						buttonFont = "vic_18"
+						mercator_action = "recruit"
+						mercator_argument = "2"
+						mercator_tooltip = "Recruit a cavalry regiment here: 1,000 manpower, 90 days. 25 ducats."
+					}
+					instantTextBoxType = {
+						name = "recruit_cavalry_cost"
+						position = { x = 124 y = 85 }
+						size = { x = 150 y = 20 }
+						font = "vic_18"
+						text = "90 days · 25 ducats"
+						mercator_color = "150 140 120"
+					}
+					guiButtonType = {
+						name = "recruit_artillery"
+						position = { x = 12 y = 116 }
+						quadTextureSprite = "GFX_standard_button_105"
+						buttonText = "Artillery"
+						buttonFont = "vic_18"
+						mercator_action = "recruit"
+						mercator_argument = "3"
+						mercator_tooltip = "Recruit an artillery regiment here: 1,000 manpower, 120 days. 30 ducats."
+					}
+					instantTextBoxType = {
+						name = "recruit_artillery_cost"
+						position = { x = 124 y = 123 }
+						size = { x = 150 y = 20 }
+						font = "vic_18"
+						text = "120 days · 30 ducats"
+						mercator_color = "150 140 120"
+					}
+					instantTextBoxType = {
+						name = "recruit_chooser_message"
+						position = { x = 12 y = 156 }
+						size = { x = 270 y = 20 }
+						font = "vic_18"
+						mercator_binding = "recruit_message"
+						mercator_color = "237 207 146"
+					}
+				}
+				guiButtonType = {
+					name = "build_navy"
+					position = { x = 364 y = 363 }
+					quadTextureSprite = "GFX_build_navy"
+					mercator_when = "province_owned_by_player"
+					mercator_action = "toggle"
+					mercator_argument = "ship_chooser"
+					mercator_tooltip = "Build ships in this province (coastal provinces only)."
+				}
+				containerWindowType = {
+					name = "ship_chooser"
+					position = { x = 480 y = 300 }
+					size = { x = 300 y = 240 }
+					mercator_collapsed = "yes"
+					mercator_when = "province_owned_by_player"
+					iconType = {
+						name = "ship_chooser_bg"
+						position = { x = 0 y = 0 }
+						size = { x = 290 y = 236 }
+						mercator_fill = "28 30 36 235"
+					}
+					instantTextBoxType = {
+						name = "ship_chooser_title"
+						position = { x = 12 y = 8 }
+						size = { x = 270 y = 24 }
+						font = "vic_22"
+						mercator_binding = "ship_title"
+						mercator_shadow = "yes"
+					}
+					guiButtonType = {
+						name = "build_heavy"
+						position = { x = 12 y = 40 }
+						quadTextureSprite = "GFX_standard_button_105"
+						buttonText = "Heavy ship"
+						buttonFont = "vic_18"
+						mercator_action = "recruit"
+						mercator_argument = "4"
+						mercator_tooltip = "Build a heavy ship here: 50 ducats, 730 days. "
+					}
+					instantTextBoxType = {
+						name = "build_heavy_cost"
+						position = { x = 124 y = 47 }
+						size = { x = 150 y = 20 }
+						font = "vic_18"
+						text = "730 days · 50 ducats"
+						mercator_color = "150 140 120"
+					}
+					guiButtonType = {
+						name = "build_light"
+						position = { x = 12 y = 78 }
+						quadTextureSprite = "GFX_standard_button_105"
+						buttonText = "Light ship"
+						buttonFont = "vic_18"
+						mercator_action = "recruit"
+						mercator_argument = "5"
+						mercator_tooltip = "Build a light ship here: 20 ducats, 365 days. "
+					}
+					instantTextBoxType = {
+						name = "build_light_cost"
+						position = { x = 124 y = 85 }
+						size = { x = 150 y = 20 }
+						font = "vic_18"
+						text = "365 days · 20 ducats"
+						mercator_color = "150 140 120"
+					}
+					guiButtonType = {
+						name = "build_galley"
+						position = { x = 12 y = 116 }
+						quadTextureSprite = "GFX_standard_button_105"
+						buttonText = "Galley"
+						buttonFont = "vic_18"
+						mercator_action = "recruit"
+						mercator_argument = "6"
+						mercator_tooltip = "Build a galley here: 10 ducats, 365 days. "
+					}
+					instantTextBoxType = {
+						name = "build_galley_cost"
+						position = { x = 124 y = 123 }
+						size = { x = 150 y = 20 }
+						font = "vic_18"
+						text = "365 days · 10 ducats"
+						mercator_color = "150 140 120"
+					}
+					guiButtonType = {
+						name = "build_transport"
+						position = { x = 12 y = 154 }
+						quadTextureSprite = "GFX_standard_button_105"
+						buttonText = "Transport"
+						buttonFont = "vic_18"
+						mercator_action = "recruit"
+						mercator_argument = "7"
+						mercator_tooltip = "Build a transport here: 12 ducats, 365 days. "
+					}
+					instantTextBoxType = {
+						name = "build_transport_cost"
+						position = { x = 124 y = 161 }
+						size = { x = 150 y = 20 }
+						font = "vic_18"
+						text = "365 days · 12 ducats"
+						mercator_color = "150 140 120"
+					}
+					instantTextBoxType = {
+						name = "ship_chooser_message"
+						position = { x = 12 y = 196 }
+						size = { x = 270 y = 20 }
+						font = "vic_18"
+						mercator_binding = "recruit_message"
+						mercator_color = "237 207 146"
+					}
+				}
+				guiButtonType = {
+					name = "hire_mercenaries"
+					position = { x = 419 y = 363 }
+					quadTextureSprite = "GFX_build_merc"
+					mercator_when = "province_owned_by_player"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Hire mercenaries: not simulated."
+				}
+				iconType = {
+					name = "owner_shield"
+					position = { x = 290 y = 226 }
+					size = { x = 44 y = 52 }
+					mercator_binding = "province_owner_flag"
+					mercator_style = "shield"
+					mercator_when = "province_owner_flag_available&!province_owned_by_player"
+					mercator_tooltip = "Owner: {province_owner_name}"
+				}
+				instantTextBoxType = {
+					name = "owner_name"
+					position = { x = 336 y = 228 }
+					size = { x = 140 y = 26 }
+					font = "vic_22"
+					format = "center"
+					mercator_binding = "province_owner_name"
+					mercator_shadow = "yes"
+					mercator_when = "province_land&!province_owned_by_player"
+				}
+				instantTextBoxType = {
+					name = "capital_line"
+					position = { x = 336 y = 254 }
+					size = { x = 140 y = 20 }
+					font = "vic_18"
+					format = "center"
+					text = "Capital"
+					mercator_color = "237 207 146"
+					mercator_when = "province_capital&!province_owned_by_player"
+					mercator_tooltip = "{province_capital}"
+				}
+				iconType = {
+					name = "controller_shield"
+					position = { x = 294 y = 284 }
+					size = { x = 28 y = 32 }
+					mercator_binding = "province_controller_flag"
+					mercator_style = "shield"
+					mercator_when = "province_controller_flag_available"
+					mercator_tooltip = "Controlled by {province_controller_name}"
+				}
+				instantTextBoxType = {
+					name = "controller_line"
+					position = { x = 326 y = 290 }
+					size = { x = 150 y = 20 }
+					font = "vic_18"
+					mercator_binding = "province_controller_name"
+					mercator_color = "226 120 96"
+					mercator_when = "province_occupied"
+				}
+				guiButtonType = {
+					name = "inspect_province_owner"
+					position = { x = 322 y = 322 }
+					size = { x = 140 y = 28 }
+					mercator_action = "inspect_owner"
+					buttonText = "Inspect owner"
+					mercator_style = "button"
+					mercator_backdrop = "GFX_event_button_547"
+					font = "vic_18"
+					format = "center"
+					mercator_when = "province_owner_available&!province_owned_by_player"
+					mercator_tooltip = "View {province_owner_name}'s historical profile."
+				}
+				guiButtonType = {
+					name = "switch_inspector_province"
+					position = { x = 322 y = 354 }
+					size = { x = 140 y = 28 }
+					mercator_action = "inspect"
+					mercator_binding = "inspector_toggle"
+					mercator_style = "button"
+					mercator_backdrop = "GFX_event_button_547"
+					font = "vic_18"
+					format = "center"
+					mercator_when = "province_land&!province_owned_by_player"
+					mercator_tooltip = "Switch between province and country information."
+				}
+				iconType = {
+					name = "military_icon"
+					position = { x = 27 y = 493 }
+					spriteType = "GFX_icon_powers_military"
+					mercator_when = "province_land"
+				}
+				instantTextBoxType = {
+					name = "military_header"
+					position = { x = 59 y = 499 }
+					size = { x = 224 y = 20 }
+					font = "vic_18"
+					text = "Military"
+					mercator_shadow = "yes"
+					mercator_when = "province_land"
+				}
+				instantTextBoxType = {
+					name = "military_manpower_label"
+					position = { x = 34 y = 530 }
+					size = { x = 140 y = 20 }
+					font = "vic_18"
+					text = "Manpower"
+					mercator_when = "province_land"
+				}
+				instantTextBoxType = {
+					name = "military_manpower_value"
+					position = { x = 103 y = 530 }
+					size = { x = 64 y = 20 }
+					font = "vic_18"
+					format = "right"
+					mercator_when = "province_land"
+					mercator_binding = "military_manpower_value"
+					mercator_tooltip = "Manpower this province adds to its owner's maximum: 250 per base manpower x (1 + local modifiers)."
+				}
+				instantTextBoxType = {
+					name = "military_supply_label"
+					position = { x = 34 y = 550 }
+					size = { x = 140 y = 20 }
+					font = "vic_18"
+					text = "Supply Limit"
+					mercator_when = "province_land"
+					mercator_tooltip = "{military_supply_tooltip}"
+				}
+				instantTextBoxType = {
+					name = "military_supply_value"
+					position = { x = 103 y = 550 }
+					size = { x = 64 y = 20 }
+					font = "vic_18"
+					format = "right"
+					mercator_when = "province_land"
+					mercator_binding = "military_supply_value"
+					mercator_tooltip = "{military_supply_tooltip}"
+				}
+				instantTextBoxType = {
+					name = "military_sailors_label"
+					position = { x = 34 y = 570 }
+					size = { x = 140 y = 20 }
+					font = "vic_18"
+					text = "Sailors"
+					mercator_when = "province_land"
+				}
+				instantTextBoxType = {
+					name = "military_sailors_value"
+					position = { x = 103 y = 570 }
+					size = { x = 64 y = 20 }
+					font = "vic_18"
+					format = "right"
+					mercator_when = "province_land"
+					mercator_binding = "military_sailors_value"
+					mercator_tooltip = "Sailors this port adds: 60 per development x (1 + local modifiers)."
+				}
+				iconType = {
+					name = "warscore_icon"
+					position = { x = 190 y = 529 }
+					spriteType = "GFX_ticking_war_score_icon"
+					mercator_when = "province_land"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "War score cost: not simulated."
+				}
+				instantTextBoxType = {
+					name = "warscore_value"
+					position = { x = 184 y = 570 }
 					size = { x = 50 y = 20 }
 					font = "vic_18"
 					format = "center"
 					text = "-"
 					mercator_color = "150 140 120"
-					mercator_tooltip = "Governing Cost: not simulated."
+					mercator_when = "province_land"
+					mercator_tooltip = "War score cost: not simulated."
+				}
+				iconType = {
+					name = "fort_building"
+					position = { x = 236 y = 550 }
+					size = { x = 48 y = 48 }
+					mercator_sprite_binding = "province_fort_sprite"
+					mercator_when = "province_fort"
+					mercator_tooltip = "{province_fort}\nBuildings: {province_fort_buildings}  Capital: {province_fort_capital}  Modifiers: {province_fort_modifiers}"
+				}
+				iconType = {
+					name = "no_fort_building"
+					position = { x = 236 y = 550 }
+					size = { x = 48 y = 48 }
+					spriteType = "GFX_fort0"
+					mercator_when = "province_fort&!province_fort_sprite"
+					mercator_tooltip = "{province_fort}\nNo fort building. Buildings: {province_fort_buildings}  Capital: {province_fort_capital}  Modifiers: {province_fort_modifiers}"
+				}
+				iconType = {
+					name = "fort_number_art"
+					position = { x = 266 y = 572 }
+					spriteType = "GFX_province_view_fort_nr_bg"
+					mercator_when = "province_fort"
+				}
+				instantTextBoxType = {
+					name = "fort_number"
+					position = { x = 266 y = 572 }
+					size = { x = 20 y = 22 }
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "province_fort_level"
+					mercator_when = "province_fort"
+					mercator_tooltip = "Fort Level {province_fort_level}"
+				}
+				iconType = {
+					name = "fort_maintenance_icon"
+					position = { x = 234 y = 522 }
+					spriteType = "GFX_maintenance_icon"
+					mercator_when = "province_fort"
+					mercator_tooltip = "Fort maintenance"
+				}
+				iconType = {
+					name = "fort_maintenance_checkbox"
+					position = { x = 262 y = 525 }
+					spriteType = "GFX_maintenance_checkbox"
+					frame = 2
+					mercator_when = "province_fort"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Forts start maintained; mothballing is a player action that is not simulated."
+				}
+				iconType = {
+					name = "fort_lock_icon"
+					position = { x = 286 y = 522 }
+					spriteType = "GFX_maintenance_lock_icon"
+					mercator_when = "province_fort"
+					mercator_tooltip = "Maintenance lock"
+				}
+				iconType = {
+					name = "fort_lock_checkbox"
+					position = { x = 312 y = 525 }
+					spriteType = "GFX_maintenance_checkbox"
+					frame = 1
+					mercator_when = "province_fort"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Maintenance lock: not simulated."
+				}
+				iconType = {
+					name = "defensiveness_icon"
+					position = { x = 334 y = 527 }
+					spriteType = "GFX_fort_defense_icon"
+					mercator_when = "province_fort"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Fort defense: not simulated."
+				}
+				instantTextBoxType = {
+					name = "defensiveness_value"
+					position = { x = 360 y = 529 }
+					size = { x = 52 y = 20 }
+					font = "vic_18"
+					format = "center"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_when = "province_fort"
+					mercator_tooltip = "Fort defense: not simulated."
+				}
+				instantTextBoxType = {
+					name = "garrison_value"
+					position = { x = 414 y = 529 }
+					size = { x = 60 y = 20 }
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "province_garrison"
+					mercator_color = "142 201 96"
+					mercator_when = "province_fort"
+					mercator_tooltip = "Maximum garrison: fort level x GARRISON_SIZE, before country garrison modifiers."
+				}
+				guiButtonType = {
+					name = "province_objective"
+					position = { x = 287 y = 562 }
+					size = { x = 140 y = 26 }
+					buttonText = "No Objective"
+					mercator_backdrop = "GFX_event_button_547"
+					mercator_style = "button"
+					font = "vic_18"
+					format = "center"
+					mercator_when = "province_land"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Allied objectives: not simulated."
+				}
+				iconType = {
+					name = "trade_icon"
+					position = { x = 26 y = 592 }
+					spriteType = "GFX_diplomacy_traderights"
+					mercator_when = "province_land"
+				}
+				instantTextBoxType = {
+					name = "trade_header"
+					position = { x = 59 y = 599 }
+					size = { x = 224 y = 20 }
+					font = "vic_18"
+					text = "Trade"
+					mercator_shadow = "yes"
+					mercator_when = "province_land"
+				}
+				instantTextBoxType = {
+					name = "trade_power_label"
+					position = { x = 34 y = 630 }
+					size = { x = 140 y = 20 }
+					font = "vic_18"
+					text = "Trade Power"
+					mercator_when = "province_land"
+				}
+				instantTextBoxType = {
+					name = "trade_power_value"
+					position = { x = 103 y = 630 }
+					size = { x = 64 y = 20 }
+					font = "vic_18"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_when = "province_land"
+					mercator_tooltip = "Trade Power: Not simulated: this value needs the running economy, which Mercator does not model yet."
+				}
+				instantTextBoxType = {
+					name = "trade_value_label"
+					position = { x = 34 y = 650 }
+					size = { x = 140 y = 20 }
+					font = "vic_18"
+					text = "Trade Value"
+					mercator_when = "province_land"
+				}
+				instantTextBoxType = {
+					name = "trade_value_value"
+					position = { x = 103 y = 650 }
+					size = { x = 64 y = 20 }
+					font = "vic_18"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_when = "province_land"
+					mercator_tooltip = "Trade Value: Not simulated: this value needs the running economy, which Mercator does not model yet."
+				}
+				instantTextBoxType = {
+					name = "goods_produced_label"
+					position = { x = 34 y = 670 }
+					size = { x = 140 y = 20 }
+					font = "vic_18"
+					text = "Goods Produced"
+					mercator_when = "province_land"
+				}
+				instantTextBoxType = {
+					name = "goods_produced_value"
+					position = { x = 103 y = 670 }
+					size = { x = 64 y = 20 }
+					font = "vic_18"
+					format = "right"
+					text = "-"
+					mercator_color = "150 140 120"
+					mercator_when = "province_land"
+					mercator_tooltip = "Goods Produced: Not simulated: this value needs the running economy, which Mercator does not model yet."
+				}
+				iconType = {
+					name = "goods_icon"
+					position = { x = 400 y = 617 }
+					spriteType = "GFX_resource_icon"
+					mercator_binding = "province_goods_icon"
+					mercator_when = "province_goods_icon_available"
+					mercator_tooltip = "Trade good: {province_goods}"
+				}
+				instantTextBoxType = {
+					name = "goods_price"
+					position = { x = 380 y = 685 }
+					size = { x = 54 y = 20 }
+					font = "vic_18"
+					format = "right"
+					mercator_binding = "province_goods_price"
+					mercator_when = "province_goods_price"
+					mercator_tooltip = "{province_goods}: base price {province_goods_price} (common/prices). Market price changes are not simulated."
+				}
+				iconType = {
+					name = "goods_price_gold"
+					position = { x = 438 y = 686 }
+					spriteType = "GFX_icon_gold_font_medium"
+					mercator_when = "province_goods_price"
+				}
+				guiButtonType = {
+					name = "trade_node"
+					position = { x = 249 y = 674 }
+					size = { x = 146 y = 24 }
+					mercator_binding = "province_trade_node"
+					quadTextureSprite = "button_type_1"
+					font = "vic_18"
+					format = "center"
+					mercator_when = "province_trade_node"
+					mercator_tooltip = "Trade node: {province_trade_node}"
+				}
+				containerWindowType = {
+					name = "buildings_pane"
+					position = { x = 477 y = 248 }
+					size = { x = 348 y = 480 }
+					mercator_when = "province_land"
+					mercator_min_viewport = { x = 1280 y = 0 }
+					iconType = {
+						name = "buildings_art"
+						position = { x = -3 y = 0 }
+						spriteType = "GFX_provinceview_building_bg"
+					}
+					instantTextBoxType = {
+						name = "buildings_header"
+						position = { x = 34 y = 25 }
+						size = { x = 256 y = 26 }
+						font = "vic_22"
+						text = "Buildings"
+						mercator_shadow = "yes"
+					}
+					guiButtonType = {
+						name = "close_buildings"
+						position = { x = 302 y = 4 }
+						quadTextureSprite = "GFX_closebutton"
+						mercator_action = "toggle"
+						mercator_argument = "buildings_pane"
+						mercator_tooltip = "Hide the buildings."
+					}
+					iconType = {
+						name = "building_slot_1"
+						position = { x = 53 y = 59 }
+						size = { x = 46 y = 46 }
+						mercator_sprite_binding = "province_slot_1"
+						mercator_when = "province_slot_1"
+						mercator_tooltip = "{province_slot_1_name}"
+						mercator_action = "build_open"
+					}
+					guiButtonType = {
+						name = "building_slot_1_demolish"
+						position = { x = 49 y = 55 }
+						quadTextureSprite = "GFX_building_destroy"
+						mercator_when = "province_slot_1_built&province_owned_by_player"
+						mercator_enabled_when = "simulation_available"
+						mercator_tooltip = "Demolish building: not simulated."
+					}
+					instantTextBoxType = {
+						name = "building_slot_1_requires"
+						position = { x = 53 y = 57 }
+						size = { x = 44 y = 20 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "province_slot_1_requires"
+						mercator_shadow = "yes"
+						mercator_when = "province_slot_1_requires"
+					}
+					iconType = {
+						name = "building_slot_2"
+						position = { x = 117 y = 59 }
+						size = { x = 46 y = 46 }
+						mercator_sprite_binding = "province_slot_2"
+						mercator_when = "province_slot_2"
+						mercator_tooltip = "{province_slot_2_name}"
+						mercator_action = "build_open"
+					}
+					guiButtonType = {
+						name = "building_slot_2_demolish"
+						position = { x = 113 y = 55 }
+						quadTextureSprite = "GFX_building_destroy"
+						mercator_when = "province_slot_2_built&province_owned_by_player"
+						mercator_enabled_when = "simulation_available"
+						mercator_tooltip = "Demolish building: not simulated."
+					}
+					instantTextBoxType = {
+						name = "building_slot_2_requires"
+						position = { x = 117 y = 57 }
+						size = { x = 44 y = 20 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "province_slot_2_requires"
+						mercator_shadow = "yes"
+						mercator_when = "province_slot_2_requires"
+					}
+					iconType = {
+						name = "building_slot_3"
+						position = { x = 181 y = 59 }
+						size = { x = 46 y = 46 }
+						mercator_sprite_binding = "province_slot_3"
+						mercator_when = "province_slot_3"
+						mercator_tooltip = "{province_slot_3_name}"
+						mercator_action = "build_open"
+					}
+					guiButtonType = {
+						name = "building_slot_3_demolish"
+						position = { x = 177 y = 55 }
+						quadTextureSprite = "GFX_building_destroy"
+						mercator_when = "province_slot_3_built&province_owned_by_player"
+						mercator_enabled_when = "simulation_available"
+						mercator_tooltip = "Demolish building: not simulated."
+					}
+					instantTextBoxType = {
+						name = "building_slot_3_requires"
+						position = { x = 181 y = 57 }
+						size = { x = 44 y = 20 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "province_slot_3_requires"
+						mercator_shadow = "yes"
+						mercator_when = "province_slot_3_requires"
+					}
+					iconType = {
+						name = "building_slot_4"
+						position = { x = 245 y = 59 }
+						size = { x = 46 y = 46 }
+						mercator_sprite_binding = "province_slot_4"
+						mercator_when = "province_slot_4"
+						mercator_tooltip = "{province_slot_4_name}"
+						mercator_action = "build_open"
+					}
+					guiButtonType = {
+						name = "building_slot_4_demolish"
+						position = { x = 241 y = 55 }
+						quadTextureSprite = "GFX_building_destroy"
+						mercator_when = "province_slot_4_built&province_owned_by_player"
+						mercator_enabled_when = "simulation_available"
+						mercator_tooltip = "Demolish building: not simulated."
+					}
+					instantTextBoxType = {
+						name = "building_slot_4_requires"
+						position = { x = 245 y = 57 }
+						size = { x = 44 y = 20 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "province_slot_4_requires"
+						mercator_shadow = "yes"
+						mercator_when = "province_slot_4_requires"
+					}
+					iconType = {
+						name = "building_slot_5"
+						position = { x = 53 y = 124 }
+						size = { x = 46 y = 46 }
+						mercator_sprite_binding = "province_slot_5"
+						mercator_when = "province_slot_5"
+						mercator_tooltip = "{province_slot_5_name}"
+						mercator_action = "build_open"
+					}
+					guiButtonType = {
+						name = "building_slot_5_demolish"
+						position = { x = 49 y = 120 }
+						quadTextureSprite = "GFX_building_destroy"
+						mercator_when = "province_slot_5_built&province_owned_by_player"
+						mercator_enabled_when = "simulation_available"
+						mercator_tooltip = "Demolish building: not simulated."
+					}
+					instantTextBoxType = {
+						name = "building_slot_5_requires"
+						position = { x = 53 y = 122 }
+						size = { x = 44 y = 20 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "province_slot_5_requires"
+						mercator_shadow = "yes"
+						mercator_when = "province_slot_5_requires"
+					}
+					iconType = {
+						name = "building_slot_6"
+						position = { x = 117 y = 124 }
+						size = { x = 46 y = 46 }
+						mercator_sprite_binding = "province_slot_6"
+						mercator_when = "province_slot_6"
+						mercator_tooltip = "{province_slot_6_name}"
+						mercator_action = "build_open"
+					}
+					guiButtonType = {
+						name = "building_slot_6_demolish"
+						position = { x = 113 y = 120 }
+						quadTextureSprite = "GFX_building_destroy"
+						mercator_when = "province_slot_6_built&province_owned_by_player"
+						mercator_enabled_when = "simulation_available"
+						mercator_tooltip = "Demolish building: not simulated."
+					}
+					instantTextBoxType = {
+						name = "building_slot_6_requires"
+						position = { x = 117 y = 122 }
+						size = { x = 44 y = 20 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "province_slot_6_requires"
+						mercator_shadow = "yes"
+						mercator_when = "province_slot_6_requires"
+					}
+					iconType = {
+						name = "building_slot_7"
+						position = { x = 181 y = 124 }
+						size = { x = 46 y = 46 }
+						mercator_sprite_binding = "province_slot_7"
+						mercator_when = "province_slot_7"
+						mercator_tooltip = "{province_slot_7_name}"
+						mercator_action = "build_open"
+					}
+					guiButtonType = {
+						name = "building_slot_7_demolish"
+						position = { x = 177 y = 120 }
+						quadTextureSprite = "GFX_building_destroy"
+						mercator_when = "province_slot_7_built&province_owned_by_player"
+						mercator_enabled_when = "simulation_available"
+						mercator_tooltip = "Demolish building: not simulated."
+					}
+					instantTextBoxType = {
+						name = "building_slot_7_requires"
+						position = { x = 181 y = 122 }
+						size = { x = 44 y = 20 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "province_slot_7_requires"
+						mercator_shadow = "yes"
+						mercator_when = "province_slot_7_requires"
+					}
+					iconType = {
+						name = "building_slot_8"
+						position = { x = 245 y = 124 }
+						size = { x = 46 y = 46 }
+						mercator_sprite_binding = "province_slot_8"
+						mercator_when = "province_slot_8"
+						mercator_tooltip = "{province_slot_8_name}"
+						mercator_action = "build_open"
+					}
+					guiButtonType = {
+						name = "building_slot_8_demolish"
+						position = { x = 241 y = 120 }
+						quadTextureSprite = "GFX_building_destroy"
+						mercator_when = "province_slot_8_built&province_owned_by_player"
+						mercator_enabled_when = "simulation_available"
+						mercator_tooltip = "Demolish building: not simulated."
+					}
+					instantTextBoxType = {
+						name = "building_slot_8_requires"
+						position = { x = 245 y = 122 }
+						size = { x = 44 y = 20 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "province_slot_8_requires"
+						mercator_shadow = "yes"
+						mercator_when = "province_slot_8_requires"
+					}
+					iconType = {
+						name = "building_slot_9"
+						position = { x = 53 y = 189 }
+						size = { x = 46 y = 46 }
+						mercator_sprite_binding = "province_slot_9"
+						mercator_when = "province_slot_9"
+						mercator_tooltip = "{province_slot_9_name}"
+						mercator_action = "build_open"
+					}
+					guiButtonType = {
+						name = "building_slot_9_demolish"
+						position = { x = 49 y = 185 }
+						quadTextureSprite = "GFX_building_destroy"
+						mercator_when = "province_slot_9_built&province_owned_by_player"
+						mercator_enabled_when = "simulation_available"
+						mercator_tooltip = "Demolish building: not simulated."
+					}
+					instantTextBoxType = {
+						name = "building_slot_9_requires"
+						position = { x = 53 y = 187 }
+						size = { x = 44 y = 20 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "province_slot_9_requires"
+						mercator_shadow = "yes"
+						mercator_when = "province_slot_9_requires"
+					}
+					iconType = {
+						name = "building_slot_10"
+						position = { x = 117 y = 189 }
+						size = { x = 46 y = 46 }
+						mercator_sprite_binding = "province_slot_10"
+						mercator_when = "province_slot_10"
+						mercator_tooltip = "{province_slot_10_name}"
+						mercator_action = "build_open"
+					}
+					guiButtonType = {
+						name = "building_slot_10_demolish"
+						position = { x = 113 y = 185 }
+						quadTextureSprite = "GFX_building_destroy"
+						mercator_when = "province_slot_10_built&province_owned_by_player"
+						mercator_enabled_when = "simulation_available"
+						mercator_tooltip = "Demolish building: not simulated."
+					}
+					instantTextBoxType = {
+						name = "building_slot_10_requires"
+						position = { x = 117 y = 187 }
+						size = { x = 44 y = 20 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "province_slot_10_requires"
+						mercator_shadow = "yes"
+						mercator_when = "province_slot_10_requires"
+					}
+					iconType = {
+						name = "center_of_trade"
+						position = { x = 177 y = 182 }
+						size = { x = 116 y = 55 }
+						mercator_sprite_binding = "province_center_of_trade"
+						mercator_when = "province_center_of_trade"
+						mercator_tooltip = "{province_center_of_trade_name}"
+					}
+					instantTextBoxType = {
+						name = "province_values_header"
+						position = { x = 35 y = 238 }
+						size = { x = 256 y = 26 }
+						font = "vic_22"
+						text = "Province Values"
+						mercator_shadow = "yes"
+					}
+					iconType = {
+						name = "buildings_allowed_icon"
+						position = { x = 37 y = 273 }
+						spriteType = "GFX_technologyView_show_buildings"
+						mercator_tooltip = "Building slots: {province_buildings_used} used of {province_buildings_allowed} (city, development and building modifiers)."
+					}
+					instantTextBoxType = {
+						name = "buildings_allowed_value"
+						position = { x = 71 y = 278 }
+						size = { x = 44 y = 20 }
+						font = "vic_18"
+						format = "center"
+						mercator_binding = "province_buildings_allowed"
+						mercator_color = "142 201 96"
+						mercator_tooltip = "Building slots: {province_buildings_used} used of {province_buildings_allowed} (city, development and building modifiers)."
+					}
+					iconType = {
+						name = "construction_cost_icon"
+						position = { x = 134 y = 277 }
+						spriteType = "GFX_build_cost"
+						mercator_enabled_when = "simulation_available"
+						mercator_tooltip = "Construction Cost: not simulated."
+					}
+					instantTextBoxType = {
+						name = "construction_cost_value"
+						position = { x = 155 y = 278 }
+						size = { x = 60 y = 20 }
+						font = "vic_18"
+						format = "center"
+						text = "-"
+						mercator_color = "150 140 120"
+						mercator_tooltip = "Construction Cost: not simulated."
+					}
+					iconType = {
+						name = "construction_time_icon"
+						position = { x = 229 y = 274 }
+						spriteType = "GFX_build_time"
+						mercator_enabled_when = "simulation_available"
+						mercator_tooltip = "Construction Time: not simulated."
+					}
+					instantTextBoxType = {
+						name = "construction_time_value"
+						position = { x = 250 y = 278 }
+						size = { x = 60 y = 20 }
+						font = "vic_18"
+						format = "center"
+						text = "-"
+						mercator_color = "150 140 120"
+						mercator_tooltip = "Construction Time: not simulated."
+					}
+					iconType = {
+						name = "naval_force_limit_icon"
+						position = { x = 38 y = 320 }
+						spriteType = "GFX_naval_forcelimit_icon"
+						mercator_tooltip = "Naval force limit from this province: 0.1 per development in ports."
+					}
+					instantTextBoxType = {
+						name = "naval_force_limit_value"
+						position = { x = 77 y = 325 }
+						size = { x = 40 y = 20 }
+						font = "vic_18"
+						format = "center"
+						mercator_binding = "naval_force_limit_value"
+						mercator_tooltip = "Naval force limit from this province: 0.1 per development in ports."
+					}
+					iconType = {
+						name = "land_force_limit_icon"
+						position = { x = 135 y = 320 }
+						spriteType = "GFX_land_forcelimit_icon"
+						mercator_tooltip = "Land force limit from this province: 0.1 per development."
+					}
+					instantTextBoxType = {
+						name = "land_force_limit_value"
+						position = { x = 153 y = 325 }
+						size = { x = 60 y = 20 }
+						font = "vic_18"
+						format = "center"
+						mercator_binding = "land_force_limit_value"
+						mercator_tooltip = "Land force limit from this province: 0.1 per development."
+					}
+					iconType = {
+						name = "governing_cost_icon"
+						position = { x = 229 y = 320 }
+						spriteType = "GFX_province_governing_cost"
+						mercator_enabled_when = "simulation_available"
+						mercator_tooltip = "Governing Cost: not simulated."
+					}
+					instantTextBoxType = {
+						name = "governing_cost_value"
+						position = { x = 258 y = 325 }
+						size = { x = 50 y = 20 }
+						font = "vic_18"
+						format = "center"
+						text = "-"
+						mercator_color = "150 140 120"
+						mercator_tooltip = "Governing Cost: not simulated."
+					}
+				}
+				guiButtonType = {
+					name = "open_buildings"
+					position = { x = 480 y = 265 }
+					quadTextureSprite = "GFX_build_interface_building_tab"
+					mercator_action = "toggle"
+					mercator_argument = "buildings_pane"
+					mercator_when = "collapsed:buildings_pane"
+					mercator_tooltip = "Show the buildings."
+				}
+				listBoxType = {
+					name = "nonland_notes"
+					position = { x = 24 y = 226 }
+					size = { x = 440 y = 150 }
+					mercator_when = "province_nonland"
+					instantTextBoxType = {
+						name = "nonland_history"
+						size = { x = 432 y = 140 }
+						mercator_text_size = 14
+						mercator_binding = "inspector_history"
+						mercator_style = "body"
+					}
 				}
 			}
-			guiButtonType = {
-				name = "open_buildings"
-				position = { x = 480 y = 265 }
-				quadTextureSprite = "GFX_build_interface_building_tab"
-				mercator_action = "toggle"
-				mercator_argument = "buildings_pane"
-				mercator_when = "collapsed:buildings_pane"
-				mercator_tooltip = "Show the buildings."
-			}
-			listBoxType = {
-				name = "nonland_notes"
-				position = { x = 24 y = 226 }
-				size = { x = 440 y = 150 }
-				mercator_when = "province_nonland"
+			# EU4 provinceview.gui state_window at (0, -76): here (2, 45), as the province art at (-2, -81) is at (0, 40). Shown
+			# by the area tab. Of its contents the state name and the stateviews_listbox (12, 414) are ported; in it, the
+			# trade company investment view (trade_company_investments_view.gui) for areas in a trade company region, its
+			# banner moved down 15 to stay inside the list and its category list unrolled (two categories a row, 100 apart); the
+			# investment items sit at their list's origin (their own y = -25 is not applied, as EU4's list boxes place items).
+			containerWindowType = {
+				name = "state_window"
+				position = { x = 2 y = 45 }
+				size = { x = 475 y = 680 }
+				mercator_when = "area_view_open"
+				iconType = {
+					name = "states_view_bg"
+					position = { x = -2 y = -5 }
+					spriteType = "GFX_provinceview_bg_large_state"
+				}
 				instantTextBoxType = {
-					name = "nonland_history"
-					size = { x = 432 y = 140 }
-					mercator_text_size = 14
-					mercator_binding = "inspector_history"
-					mercator_style = "body"
+					name = "state_name"
+					position = { x = 56 y = 12 }
+					size = { x = 300 y = 20 }
+					font = "vic_22s"
+					mercator_binding = "province_area"
+				}
+				guiButtonType = {
+					name = "close_state"
+					position = { x = 451 y = 2 }
+					quadTextureSprite = "GFX_closebutton"
+					mercator_action = "close"
+					mercator_tooltip = "Close the province view (Esc)."
+				}
+				listBoxType = {
+					name = "stateviews_listbox"
+					position = { x = 12 y = 414 }
+					size = { x = 458 y = 246 }
+					mercator_when = "investments_shown"
+					iconType = {
+						name = "investment_view_banner"
+						position = { x = 0 y = 0 }
+						spriteType = "GFX_macrobuilder_trade_company_investment_banner"
+					}
+					instantTextBoxType = {
+						name = "investment_view_title"
+						position = { x = 48 y = 18 }
+						size = { x = 200 y = 32 }
+						font = "vic_22"
+						text = "Trade Company Investments"
+					}
+					iconType = {
+						name = "investment_category_1_banner"
+						position = { x = 5 y = 49 }
+						spriteType = "GFX_banner_both_3"
+						mercator_when = "investment_category_1"
+					}
+					instantTextBoxType = {
+						name = "investment_category_1_title"
+						position = { x = 30 y = 56 }
+						size = { x = 200 y = 22 }
+						font = "vic_22"
+						mercator_binding = "investment_category_1"
+					}
+					guiButtonType = {
+						name = "investment_1_button"
+						position = { x = 10 y = 80 }
+						size = { x = 48 y = 48 }
+						mercator_sprite_binding = "investment_1_sprite"
+						mercator_style = "contain"
+						mercator_enabled_when = "investment_1_enabled"
+						mercator_action = "invest"
+						mercator_argument = "1"
+						mercator_tooltip = "{investment_1_tip}"
+					}
+					iconType = {
+						name = "investment_1_upgrade_arrow"
+						position = { x = 61 y = 90 }
+						spriteType = "GFX_building_upgrade_icon"
+						mercator_when = "investment_1_upgrades"
+					}
+					iconType = {
+						name = "investment_1_built_icon"
+						position = { x = 23 y = 95 }
+						spriteType = "GFX_built_building_icon"
+						mercator_when = "investment_1_built"
+					}
+					instantTextBoxType = {
+						name = "investment_1_cost"
+						position = { x = 0 y = 124 }
+						size = { x = 70 y = 22 }
+						font = "vic_22"
+						format = "center"
+						mercator_binding = "investment_1_cost"
+					}
+					guiButtonType = {
+						name = "investment_2_button"
+						position = { x = 81 y = 80 }
+						size = { x = 48 y = 48 }
+						mercator_sprite_binding = "investment_2_sprite"
+						mercator_style = "contain"
+						mercator_enabled_when = "investment_2_enabled"
+						mercator_action = "invest"
+						mercator_argument = "2"
+						mercator_tooltip = "{investment_2_tip}"
+					}
+					iconType = {
+						name = "investment_2_upgrade_arrow"
+						position = { x = 132 y = 90 }
+						spriteType = "GFX_building_upgrade_icon"
+						mercator_when = "investment_2_upgrades"
+					}
+					iconType = {
+						name = "investment_2_built_icon"
+						position = { x = 94 y = 95 }
+						spriteType = "GFX_built_building_icon"
+						mercator_when = "investment_2_built"
+					}
+					instantTextBoxType = {
+						name = "investment_2_cost"
+						position = { x = 71 y = 124 }
+						size = { x = 70 y = 22 }
+						font = "vic_22"
+						format = "center"
+						mercator_binding = "investment_2_cost"
+					}
+					guiButtonType = {
+						name = "investment_3_button"
+						position = { x = 152 y = 80 }
+						size = { x = 48 y = 48 }
+						mercator_sprite_binding = "investment_3_sprite"
+						mercator_style = "contain"
+						mercator_enabled_when = "investment_3_enabled"
+						mercator_action = "invest"
+						mercator_argument = "3"
+						mercator_tooltip = "{investment_3_tip}"
+					}
+					iconType = {
+						name = "investment_3_upgrade_arrow"
+						position = { x = 203 y = 90 }
+						spriteType = "GFX_building_upgrade_icon"
+						mercator_when = "investment_3_upgrades"
+					}
+					iconType = {
+						name = "investment_3_built_icon"
+						position = { x = 165 y = 95 }
+						spriteType = "GFX_built_building_icon"
+						mercator_when = "investment_3_built"
+					}
+					instantTextBoxType = {
+						name = "investment_3_cost"
+						position = { x = 142 y = 124 }
+						size = { x = 70 y = 22 }
+						font = "vic_22"
+						format = "center"
+						mercator_binding = "investment_3_cost"
+					}
+					iconType = {
+						name = "investment_category_2_banner"
+						position = { x = 246 y = 49 }
+						spriteType = "GFX_banner_both_3"
+						mercator_when = "investment_category_2"
+					}
+					instantTextBoxType = {
+						name = "investment_category_2_title"
+						position = { x = 271 y = 56 }
+						size = { x = 200 y = 22 }
+						font = "vic_22"
+						mercator_binding = "investment_category_2"
+					}
+					guiButtonType = {
+						name = "investment_4_button"
+						position = { x = 251 y = 80 }
+						size = { x = 48 y = 48 }
+						mercator_sprite_binding = "investment_4_sprite"
+						mercator_style = "contain"
+						mercator_enabled_when = "investment_4_enabled"
+						mercator_action = "invest"
+						mercator_argument = "4"
+						mercator_tooltip = "{investment_4_tip}"
+					}
+					iconType = {
+						name = "investment_4_upgrade_arrow"
+						position = { x = 302 y = 90 }
+						spriteType = "GFX_building_upgrade_icon"
+						mercator_when = "investment_4_upgrades"
+					}
+					iconType = {
+						name = "investment_4_built_icon"
+						position = { x = 264 y = 95 }
+						spriteType = "GFX_built_building_icon"
+						mercator_when = "investment_4_built"
+					}
+					instantTextBoxType = {
+						name = "investment_4_cost"
+						position = { x = 241 y = 124 }
+						size = { x = 70 y = 22 }
+						font = "vic_22"
+						format = "center"
+						mercator_binding = "investment_4_cost"
+					}
+					guiButtonType = {
+						name = "investment_5_button"
+						position = { x = 322 y = 80 }
+						size = { x = 48 y = 48 }
+						mercator_sprite_binding = "investment_5_sprite"
+						mercator_style = "contain"
+						mercator_enabled_when = "investment_5_enabled"
+						mercator_action = "invest"
+						mercator_argument = "5"
+						mercator_tooltip = "{investment_5_tip}"
+					}
+					iconType = {
+						name = "investment_5_upgrade_arrow"
+						position = { x = 373 y = 90 }
+						spriteType = "GFX_building_upgrade_icon"
+						mercator_when = "investment_5_upgrades"
+					}
+					iconType = {
+						name = "investment_5_built_icon"
+						position = { x = 335 y = 95 }
+						spriteType = "GFX_built_building_icon"
+						mercator_when = "investment_5_built"
+					}
+					instantTextBoxType = {
+						name = "investment_5_cost"
+						position = { x = 312 y = 124 }
+						size = { x = 70 y = 22 }
+						font = "vic_22"
+						format = "center"
+						mercator_binding = "investment_5_cost"
+					}
+					guiButtonType = {
+						name = "investment_6_button"
+						position = { x = 393 y = 80 }
+						size = { x = 48 y = 48 }
+						mercator_sprite_binding = "investment_6_sprite"
+						mercator_style = "contain"
+						mercator_enabled_when = "investment_6_enabled"
+						mercator_action = "invest"
+						mercator_argument = "6"
+						mercator_tooltip = "{investment_6_tip}"
+					}
+					iconType = {
+						name = "investment_6_upgrade_arrow"
+						position = { x = 444 y = 90 }
+						spriteType = "GFX_building_upgrade_icon"
+						mercator_when = "investment_6_upgrades"
+					}
+					iconType = {
+						name = "investment_6_built_icon"
+						position = { x = 406 y = 95 }
+						spriteType = "GFX_built_building_icon"
+						mercator_when = "investment_6_built"
+					}
+					instantTextBoxType = {
+						name = "investment_6_cost"
+						position = { x = 383 y = 124 }
+						size = { x = 70 y = 22 }
+						font = "vic_22"
+						format = "center"
+						mercator_binding = "investment_6_cost"
+					}
+					iconType = {
+						name = "investment_category_3_banner"
+						position = { x = 5 y = 149 }
+						spriteType = "GFX_banner_both_3"
+						mercator_when = "investment_category_3"
+					}
+					instantTextBoxType = {
+						name = "investment_category_3_title"
+						position = { x = 30 y = 156 }
+						size = { x = 200 y = 22 }
+						font = "vic_22"
+						mercator_binding = "investment_category_3"
+					}
+					guiButtonType = {
+						name = "investment_7_button"
+						position = { x = 10 y = 180 }
+						size = { x = 48 y = 48 }
+						mercator_sprite_binding = "investment_7_sprite"
+						mercator_style = "contain"
+						mercator_enabled_when = "investment_7_enabled"
+						mercator_action = "invest"
+						mercator_argument = "7"
+						mercator_tooltip = "{investment_7_tip}"
+					}
+					iconType = {
+						name = "investment_7_upgrade_arrow"
+						position = { x = 61 y = 190 }
+						spriteType = "GFX_building_upgrade_icon"
+						mercator_when = "investment_7_upgrades"
+					}
+					iconType = {
+						name = "investment_7_built_icon"
+						position = { x = 23 y = 195 }
+						spriteType = "GFX_built_building_icon"
+						mercator_when = "investment_7_built"
+					}
+					instantTextBoxType = {
+						name = "investment_7_cost"
+						position = { x = 0 y = 224 }
+						size = { x = 70 y = 22 }
+						font = "vic_22"
+						format = "center"
+						mercator_binding = "investment_7_cost"
+					}
+					guiButtonType = {
+						name = "investment_8_button"
+						position = { x = 81 y = 180 }
+						size = { x = 48 y = 48 }
+						mercator_sprite_binding = "investment_8_sprite"
+						mercator_style = "contain"
+						mercator_enabled_when = "investment_8_enabled"
+						mercator_action = "invest"
+						mercator_argument = "8"
+						mercator_tooltip = "{investment_8_tip}"
+					}
+					iconType = {
+						name = "investment_8_upgrade_arrow"
+						position = { x = 132 y = 190 }
+						spriteType = "GFX_building_upgrade_icon"
+						mercator_when = "investment_8_upgrades"
+					}
+					iconType = {
+						name = "investment_8_built_icon"
+						position = { x = 94 y = 195 }
+						spriteType = "GFX_built_building_icon"
+						mercator_when = "investment_8_built"
+					}
+					instantTextBoxType = {
+						name = "investment_8_cost"
+						position = { x = 71 y = 224 }
+						size = { x = 70 y = 22 }
+						font = "vic_22"
+						format = "center"
+						mercator_binding = "investment_8_cost"
+					}
+					guiButtonType = {
+						name = "investment_9_button"
+						position = { x = 152 y = 180 }
+						size = { x = 48 y = 48 }
+						mercator_sprite_binding = "investment_9_sprite"
+						mercator_style = "contain"
+						mercator_enabled_when = "investment_9_enabled"
+						mercator_action = "invest"
+						mercator_argument = "9"
+						mercator_tooltip = "{investment_9_tip}"
+					}
+					iconType = {
+						name = "investment_9_upgrade_arrow"
+						position = { x = 203 y = 190 }
+						spriteType = "GFX_building_upgrade_icon"
+						mercator_when = "investment_9_upgrades"
+					}
+					iconType = {
+						name = "investment_9_built_icon"
+						position = { x = 165 y = 195 }
+						spriteType = "GFX_built_building_icon"
+						mercator_when = "investment_9_built"
+					}
+					instantTextBoxType = {
+						name = "investment_9_cost"
+						position = { x = 142 y = 224 }
+						size = { x = 70 y = 22 }
+						font = "vic_22"
+						format = "center"
+						mercator_binding = "investment_9_cost"
+					}
+					iconType = {
+						name = "investment_category_4_banner"
+						position = { x = 246 y = 149 }
+						spriteType = "GFX_banner_both_3"
+						mercator_when = "investment_category_4"
+					}
+					instantTextBoxType = {
+						name = "investment_category_4_title"
+						position = { x = 271 y = 156 }
+						size = { x = 200 y = 22 }
+						font = "vic_22"
+						mercator_binding = "investment_category_4"
+					}
+					guiButtonType = {
+						name = "investment_10_button"
+						position = { x = 251 y = 180 }
+						size = { x = 48 y = 48 }
+						mercator_sprite_binding = "investment_10_sprite"
+						mercator_style = "contain"
+						mercator_enabled_when = "investment_10_enabled"
+						mercator_action = "invest"
+						mercator_argument = "10"
+						mercator_tooltip = "{investment_10_tip}"
+					}
+					iconType = {
+						name = "investment_10_upgrade_arrow"
+						position = { x = 302 y = 190 }
+						spriteType = "GFX_building_upgrade_icon"
+						mercator_when = "investment_10_upgrades"
+					}
+					iconType = {
+						name = "investment_10_built_icon"
+						position = { x = 264 y = 195 }
+						spriteType = "GFX_built_building_icon"
+						mercator_when = "investment_10_built"
+					}
+					instantTextBoxType = {
+						name = "investment_10_cost"
+						position = { x = 241 y = 224 }
+						size = { x = 70 y = 22 }
+						font = "vic_22"
+						format = "center"
+						mercator_binding = "investment_10_cost"
+					}
+					guiButtonType = {
+						name = "investment_11_button"
+						position = { x = 322 y = 180 }
+						size = { x = 48 y = 48 }
+						mercator_sprite_binding = "investment_11_sprite"
+						mercator_style = "contain"
+						mercator_enabled_when = "investment_11_enabled"
+						mercator_action = "invest"
+						mercator_argument = "11"
+						mercator_tooltip = "{investment_11_tip}"
+					}
+					iconType = {
+						name = "investment_11_upgrade_arrow"
+						position = { x = 373 y = 190 }
+						spriteType = "GFX_building_upgrade_icon"
+						mercator_when = "investment_11_upgrades"
+					}
+					iconType = {
+						name = "investment_11_built_icon"
+						position = { x = 335 y = 195 }
+						spriteType = "GFX_built_building_icon"
+						mercator_when = "investment_11_built"
+					}
+					instantTextBoxType = {
+						name = "investment_11_cost"
+						position = { x = 312 y = 224 }
+						size = { x = 70 y = 22 }
+						font = "vic_22"
+						format = "center"
+						mercator_binding = "investment_11_cost"
+					}
+					guiButtonType = {
+						name = "investment_12_button"
+						position = { x = 393 y = 180 }
+						size = { x = 48 y = 48 }
+						mercator_sprite_binding = "investment_12_sprite"
+						mercator_style = "contain"
+						mercator_enabled_when = "investment_12_enabled"
+						mercator_action = "invest"
+						mercator_argument = "12"
+						mercator_tooltip = "{investment_12_tip}"
+					}
+					iconType = {
+						name = "investment_12_upgrade_arrow"
+						position = { x = 444 y = 190 }
+						spriteType = "GFX_building_upgrade_icon"
+						mercator_when = "investment_12_upgrades"
+					}
+					iconType = {
+						name = "investment_12_built_icon"
+						position = { x = 406 y = 195 }
+						spriteType = "GFX_built_building_icon"
+						mercator_when = "investment_12_built"
+					}
+					instantTextBoxType = {
+						name = "investment_12_cost"
+						position = { x = 383 y = 224 }
+						size = { x = 70 y = 22 }
+						font = "vic_22"
+						format = "center"
+						mercator_binding = "investment_12_cost"
+					}
+					iconType = {
+						name = "investment_category_5_banner"
+						position = { x = 5 y = 249 }
+						spriteType = "GFX_banner_both_3"
+						mercator_when = "investment_category_5"
+					}
+					instantTextBoxType = {
+						name = "investment_category_5_title"
+						position = { x = 30 y = 256 }
+						size = { x = 200 y = 22 }
+						font = "vic_22"
+						mercator_binding = "investment_category_5"
+					}
+					guiButtonType = {
+						name = "investment_13_button"
+						position = { x = 10 y = 280 }
+						size = { x = 48 y = 48 }
+						mercator_sprite_binding = "investment_13_sprite"
+						mercator_style = "contain"
+						mercator_enabled_when = "investment_13_enabled"
+						mercator_action = "invest"
+						mercator_argument = "13"
+						mercator_tooltip = "{investment_13_tip}"
+					}
+					iconType = {
+						name = "investment_13_upgrade_arrow"
+						position = { x = 61 y = 290 }
+						spriteType = "GFX_building_upgrade_icon"
+						mercator_when = "investment_13_upgrades"
+					}
+					iconType = {
+						name = "investment_13_built_icon"
+						position = { x = 23 y = 295 }
+						spriteType = "GFX_built_building_icon"
+						mercator_when = "investment_13_built"
+					}
+					instantTextBoxType = {
+						name = "investment_13_cost"
+						position = { x = 0 y = 324 }
+						size = { x = 70 y = 22 }
+						font = "vic_22"
+						format = "center"
+						mercator_binding = "investment_13_cost"
+					}
+					guiButtonType = {
+						name = "investment_14_button"
+						position = { x = 81 y = 280 }
+						size = { x = 48 y = 48 }
+						mercator_sprite_binding = "investment_14_sprite"
+						mercator_style = "contain"
+						mercator_enabled_when = "investment_14_enabled"
+						mercator_action = "invest"
+						mercator_argument = "14"
+						mercator_tooltip = "{investment_14_tip}"
+					}
+					iconType = {
+						name = "investment_14_upgrade_arrow"
+						position = { x = 132 y = 290 }
+						spriteType = "GFX_building_upgrade_icon"
+						mercator_when = "investment_14_upgrades"
+					}
+					iconType = {
+						name = "investment_14_built_icon"
+						position = { x = 94 y = 295 }
+						spriteType = "GFX_built_building_icon"
+						mercator_when = "investment_14_built"
+					}
+					instantTextBoxType = {
+						name = "investment_14_cost"
+						position = { x = 71 y = 324 }
+						size = { x = 70 y = 22 }
+						font = "vic_22"
+						format = "center"
+						mercator_binding = "investment_14_cost"
+					}
+					guiButtonType = {
+						name = "investment_15_button"
+						position = { x = 152 y = 280 }
+						size = { x = 48 y = 48 }
+						mercator_sprite_binding = "investment_15_sprite"
+						mercator_style = "contain"
+						mercator_enabled_when = "investment_15_enabled"
+						mercator_action = "invest"
+						mercator_argument = "15"
+						mercator_tooltip = "{investment_15_tip}"
+					}
+					iconType = {
+						name = "investment_15_upgrade_arrow"
+						position = { x = 203 y = 290 }
+						spriteType = "GFX_building_upgrade_icon"
+						mercator_when = "investment_15_upgrades"
+					}
+					iconType = {
+						name = "investment_15_built_icon"
+						position = { x = 165 y = 295 }
+						spriteType = "GFX_built_building_icon"
+						mercator_when = "investment_15_built"
+					}
+					instantTextBoxType = {
+						name = "investment_15_cost"
+						position = { x = 142 y = 324 }
+						size = { x = 70 y = 22 }
+						font = "vic_22"
+						format = "center"
+						mercator_binding = "investment_15_cost"
+					}
 				}
 			}
 		}

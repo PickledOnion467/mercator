@@ -672,7 +672,8 @@ struct preview_catalog {
 	// Trade company investments (common/tradecompany_investments, eu4_preview_events.hpp preview_make_investment): each
 	// definition in file order, with its `allow` (event_documents index and node) and its modifier blocks.
 	struct trade_investment_def {
-		std::string key, category, upgrades_to;
+		std::string key, category, upgrades_to, sprite;
+		std::wstring name, category_name, effects; // localised name and category; the bonuses, one per line
 		double cost = 0;
 		uint32_t document = 0, allow = 0;
 		std::vector<std::pair<std::string, double>> company_area, area, company_region, owner_company_region, owner;

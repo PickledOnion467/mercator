@@ -938,6 +938,21 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::area_view:
+			// The province view's tabs: 0 the province, 1 its area (EU4's state view).
+			frontend.area_view_open = target.argument == 1;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::invest:
+			// A trade company investment in the inspected province's area (preview_make_investment).
+			if(const auto player = frontend.playing_country(); player && selected && target.argument >= 1 && target.argument <= frontend.investment_slots.size() &&
+					selected < data.catalog.province_profiles.size()) {
+				if(preview_make_investment(data.catalog, unsigned(player), data.catalog.province_profiles[selected].area_key, frontend.investment_slots[target.argument - 1],
+						preview_calendar_year(data.catalog), uint16_t(data.catalog.today)))
+					preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::reform_close:
 			frontend.reform_open = false;
 			frontend.invalidate();
@@ -3611,6 +3626,27 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							view.activate_ui({preview_ui_action::add_trade_company, 0});
 							study_report << "trade_company_ui joined=" << (tc < catalog.in_trade_company.size() && catalog.in_trade_company[tc]) << "\n";
 							snap("-trade-company-joined", 1050);
+							{ // The area tab with the investment view, before and after a company warehouse (Dharma on for the study).
+								const auto saved_dlcs = data.catalog.active_dlcs;
+								const double saved_treasury = data.catalog.countries[player].military.treasury;
+								data.catalog.active_dlcs.push_back("Dharma");
+								data.catalog.countries[player].military.treasury = 5000;
+								view.activate_ui({preview_ui_action::area_view, 1});
+								snap("-area-investments", 1052);
+								size_t warehouse_slot = 0;
+								for(size_t s = 0; s < view.frontend.investment_slots.size(); ++s)
+									if(view.frontend.investment_slots[s] < catalog.trade_investments.size() && catalog.trade_investments[view.frontend.investment_slots[s]].key == "company_warehouse") warehouse_slot = s + 1;
+								view.activate_ui({preview_ui_action::invest, unsigned(warehouse_slot)});
+								study_report << "investment_ui slot=" << warehouse_slot << " held=" << catalog.investments_made.size()
+									<< " treasury=" << catalog.countries[player].military.treasury << "\n";
+								snap("-area-invested", 1054);
+								for(auto const& m : data.catalog.investments_made) preview_remove_country_modifier(data.catalog, m.country, "trade_investment_" + catalog.trade_investments[m.def].key);
+								data.catalog.investments_made.clear();
+								preview_update_investment_modifiers(data.catalog);
+								data.catalog.active_dlcs = saved_dlcs;
+								data.catalog.countries[player].military.treasury = saved_treasury;
+								view.activate_ui({preview_ui_action::area_view, 0});
+							}
 							data.catalog.in_trade_company.assign(catalog.in_trade_company.size(), false);
 							data.catalog.province_governing_local = saved_governing;
 							data.catalog.province_naval_forcelimit = saved_naval;

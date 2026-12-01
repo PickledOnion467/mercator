@@ -1030,7 +1030,13 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
     (supply limit, defensiveness, sailors, minimum autonomy).
   - `num_investments_in_trade_company_region` counts the scope's owner's investments of that kind in the scope
     province's region (FUN_140d12520); `has_trade_company_investment_in_area` checks the investor in the scope's area.
-  - No investment UI yet; the AI does not invest.
+  - UI: EU4 lists the investment view (trade_company_investments_view.gui, FUN_1413c6cf0) in the province view's
+    state_window, in stateviews_listbox (entry 0x2fa6, FUN_141350e10). The preview's area tab now opens that window
+    (its art and state name; the rest of the state view is not ported) with the investment view: categories in file
+    order, two a row, each slot with its icon, cost, built mark and upgrade arrow. A slot can be clicked when the
+    player can invest. Its tooltip lists the bonuses in the confirmation text's groups. The study captures the area
+    tab before and after a company warehouse.
+  - The AI does not invest.
   - Study: province 1112 handed to France joins its company; France's governing cost rises from 286.31 to 287.06, its trade power from 0.87 to 1.47 (x2.45 / x1.45), and feudalism's speed there drops from 6 to 0 because the institution's own modifier requires `is_owned_by_trade_company = no`. A month later the company is not strong (merchants stay 2) and the node's provinces get +0.0028 goods produced. With Dharma on, a company warehouse in jolof_area costs 201 (1% inflation) and raises the province's trade power from 1.47 to 6.37 ((0.6 + 2) x 2.45) and production efficiency by 0.25; the depot upgrade costs 201 (400 - 200) and gives 11.27; the officers' mess adds 5 land force limit, and a second one is refused.
 - **New subjects from scripts:** `create_vassal`, `create_march`, `vassalize = <country>` and
   `create_subject = { subject_type subject }` make the country the scope's subject of that type (when it is on the map
