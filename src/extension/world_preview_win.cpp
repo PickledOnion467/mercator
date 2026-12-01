@@ -1271,6 +1271,7 @@ struct preview {
 			preview_run_ai_events(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); // the AI's events that are due
 			preview_ai_reforms(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); // the AI enacts reforms
 			preview_missionaries_day(data.catalog); // conversion progress
+			preview_life_and_death_day(data.catalog, event_dice); // rulers and heirs die, heirs are born
 			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
 			{
 				preview_opinion_year_tick(data.catalog); // yearly opinion decay at the year tick
@@ -4836,6 +4837,25 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										c.armies = saved_armies; c.wars = saved_wars; c.countries = saved_nations;
 										c.province_loot_left = saved_left; c.province_last_looted = saved_last; c.province_devastation = saved_dev;
 									}
+								}
+								{ // Natural death and heir birth: 10 years of daily rolls with a fixed seed, counted; restored.
+									const auto saved_nations = c.countries; const auto saved_today = c.today;
+									std::mt19937 life_dice(1444);
+									size_t rulers = 0, heirs_lost = 0, heirs_born = 0;
+									for(int day = 0; day < 3650; ++day) {
+										std::vector<std::wstring> ruler_before, heir_before;
+										for(auto const& k : c.countries) { ruler_before.push_back(k.ruler); heir_before.push_back(k.heir); }
+										preview_life_and_death_day(c, life_dice);
+										for(size_t k = 1; k < c.countries.size(); ++k) {
+											if(c.countries[k].ruler != ruler_before[k]) ++rulers;
+											else if(heir_before[k].empty() && !c.countries[k].heir.empty()) ++heirs_born;
+											else if(!heir_before[k].empty() && c.countries[k].heir.empty()) ++heirs_lost;
+										}
+										++c.today;
+									}
+									size_t owned = 0; for(auto const& k : c.countries) if(k.owned) ++owned;
+									study_report << "life_10_years countries=" << owned << " ruler_changes=" << rulers << " heirs_born=" << heirs_born << " heirs_lost=" << heirs_lost << "\n";
+									c.countries = saved_nations; c.today = saved_today;
 								}
 								{ // Revanchism: France at 50 for a month (recovery_motivation x share); restored.
 									const auto saved_nations = c.countries;

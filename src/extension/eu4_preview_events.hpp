@@ -2065,6 +2065,55 @@ inline void preview_kill_ruler(preview_catalog& catalog, unsigned country, std::
 		preview_new_monarch(catalog, country, *dice);
 	}
 }
+// Natural death and heir birth, daily rolls (country.cpp):
+// - Ruler (FUN_14031c890): MONARCH_DEATH (4) x an age factor (to 40: 1; 41-50: 2; 51-60: 4; 61-70: 10; 71-80: 50; 81-90:
+//   300; older: 1000) x max(MONARCH_DEATH_MIN_CHANCE_MODIFIER 0.1, 1 - monarch_lifespan), out of 182500 a day.
+// - Heir (FUN_140308420): HEIR_DEATH (1) x the same factors from 20 (under 20: 0), out of 91250 a day.
+// - Heir birth (FUN_140308570), for a monarchy with heirs and no heir: BASE_HEIR_BIRTH (120) / a fertility divisor by
+//   the ruler's age and sex x (1 + heir_chance), out of 182500 a day; heir_chance 1 or more makes it certain. The
+//   divisors (MALE/FEMALE_FERTILITY_*: male under 30 / 40 / 50: 2 / 4 / 10, female under 20 / 30 / 40: 2 / 4 / 1000,
+//   older: none) follow the define names; the decompiled comparisons do not read cleanly. The new heir: a name from
+//   the country's monarch names, generated skills, the ruler's dynasty, born today; its claim (not found in
+//   FUN_14030d200) is taken as the ruler's legitimacy, at most NEW_HEIR_CLAIM_MAX (75).
+inline double preview_age_death_factor(int age) {
+	return age > 90 ? 1000.0 : age > 80 ? 300.0 : age > 70 ? 50.0 : age > 60 ? 10.0 : age > 50 ? 4.0 : age > 40 ? 2.0 : 1.0;
+}
+inline void preview_life_and_death_day(preview_catalog& catalog, std::mt19937& dice) {
+	const auto age_of = [&](int birth) { return birth == INT_MIN ? -1 : (int(catalog.today) - birth) / 365; };
+	std::uniform_real_distribution<double> roll(0.0, 1.0);
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& c = catalog.countries[id];
+		if(!c.owned) continue;
+		if(!c.ruler.empty() && !c.regency && c.ruler_birth != INT_MIN) {
+			const double chance = 4.0 * preview_age_death_factor(age_of(c.ruler_birth)) *
+				std::max(.1, 1.0 - preview_country_modifier(c, "monarch_lifespan")) / 182500.0;
+			if(roll(dice) < chance) { preview_kill_ruler(catalog, id, &dice); continue; }
+		}
+		if(!c.heir.empty() && c.heir_birth != INT_MIN) {
+			const int age = age_of(c.heir_birth);
+			if(age >= 20 && roll(dice) < preview_age_death_factor(age) / 91250.0) { c.heir.clear(); c.heir_birth = INT_MIN; c.heir_claim = 0; continue; }
+		}
+		if(c.gov_heir && c.heir.empty() && !c.regency && !c.ruler.empty() && c.ruler_birth != INT_MIN) {
+			const int age = age_of(c.ruler_birth);
+			const double divisor = c.ruler_female ? (age < 20 ? 2.0 : age < 30 ? 4.0 : age < 40 ? 1000.0 : 0.0) :
+				(age < 30 ? 2.0 : age < 40 ? 4.0 : age < 50 ? 10.0 : 0.0);
+			const double heir_chance = preview_country_modifier(c, "heir_chance");
+			if(divisor <= 0 && heir_chance < 1.0) continue;
+			const bool born = heir_chance >= 1.0 || roll(dice) < 120.0 / divisor * (1.0 + heir_chance) / 182500.0;
+			if(!born) continue;
+			std::wstring name;
+			bool female = false;
+			if(!preview_draw_monarch_name(c, dice, false, name, female)) continue;
+			c.heir = name;
+			c.heir_female = female;
+			c.heir_dynasty = c.ruler_dynasty;
+			c.heir_skills = preview_generate_skills(c, dice);
+			c.heir_birth = int(catalog.today);
+			c.heir_age = 0;
+			c.heir_claim = std::clamp(c.legitimacy, 0.0, 75.0);
+		}
+	}
+}
 inline void preview_run_effects(mercator::eu4::script::Document const& doc, uint32_t block, preview_effect_context& ctx);
 inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint32_t index, preview_effect_context& ctx, bool& previous_branch_taken) {
 	auto const& node = doc.nodes[index];

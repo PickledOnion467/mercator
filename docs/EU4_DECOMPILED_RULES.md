@@ -478,7 +478,24 @@ Opening it closes the management view and the army selection, as EU4's peace vie
   - `define_ruler`, `define_heir`, `define_consort`: missing skills are drawn between `MONARCH_MIN_SKILL` 0 and `MONARCH_MAX_SKILL` 6 (or `max_random_*`). A claim sets legitimacy.
   - `kill_ruler` crowns the heir, with the heir's claim as legitimacy, or leaves a regency council. It costs `MONARCH_DEATH_STABILITY_PENALTY` 1 stability.
   - Also: `kill_heir`, consort removal, `change_adm`/`dip`/`mil` (0–6), and ruler personalities.
-  - Not modelled: natural death and heir birth (`FUN_140309720` is the reign change; the death chance is not traced), names and dynasties that a script leaves for the game to generate, and regency council skills.
+  - **Natural death and heir birth**, daily rolls (country.cpp):
+    - **Ruler** (FUN_14031c890): MONARCH_DEATH (4) × an age factor × max(0.1, 1 − monarch_lifespan), out of 182500
+      a day. The age factor is 1 to age 40, then 2 / 4 / 10 / 50 / 300 for 41–50 / 51–60 / 61–70 / 71–80 / 81–90,
+      and 1000 above. That is about 0.8% a year young, 8% in the sixties, 40% in the seventies.
+    - **Heir** (FUN_140308420): HEIR_DEATH (1) × the same factors from age 20 (none under 20), out of 91250 a day.
+    - **Heir birth** (FUN_140308570), for a monarchy with heirs and no heir: BASE_HEIR_BIRTH (120) ÷ a fertility
+      divisor × (1 + heir_chance), out of 182500 a day; heir_chance of 1 or more makes it certain.
+      - The divisors follow the define names, because the decompiled comparisons do not read cleanly: a male ruler
+        under 30 / 40 / 50 gives 2 / 4 / 10, a female ruler under 20 / 30 / 40 gives 2 / 4 / 1000, older gives none.
+      - The new heir has a name from the country's monarch names, generated skills and the ruler's dynasty, and is
+        born today.
+      - Its claim is not found in FUN_14030d200. It is taken as the ruler's legitimacy, at most NEW_HEIR_CLAIM_MAX
+        (75).
+    - A death runs the existing reign change (preview_kill_ruler).
+    - Only monarchs with a birth date roll.
+    - Study: 10 years over the 1445 catalogue (665 countries, fixed seed) give 156 ruler changes, 99 heirs born and
+      21 heirs lost.
+  - Not modelled: names and dynasties that a script leaves for the game to generate, and regency council skills.
 - **Declare study:** kill_ruler on France crowns Louis (4/3/2) with legitimacy 95 and −1 stability. Hiring the skill-2 artist costs 2.01 a month and raises administrative power from 7 to 9 a month.
 
 ## Natural succession: ruler death, heir death, heir birth
