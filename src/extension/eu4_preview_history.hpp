@@ -154,6 +154,7 @@ struct preview_province_record {
 	std::string capital;
 	std::vector<std::string> buildings; // in `building_keys` order
 	std::vector<std::string> modifiers; // permanent province modifiers, in application order
+	std::vector<std::string> triggered_modifiers; // add_province_triggered_modifier names
 	unsigned center_of_trade = 0;
 	double local_autonomy = 0; // add_local_autonomy up to the start date
 	bool parliament = false, city = false, hre = false;
@@ -175,6 +176,10 @@ inline preview_province_record historical_province_record(mercator::eu4::script:
 			(void)index;
 		} else if(node.key == "remove_province_modifier") {
 			std::erase(record.modifiers, node.value);
+		} else if(node.key == "add_province_triggered_modifier") {
+			if(std::ranges::find(record.triggered_modifiers, node.value) == record.triggered_modifiers.end()) record.triggered_modifiers.push_back(node.value);
+		} else if(node.key == "remove_province_triggered_modifier") {
+			std::erase(record.triggered_modifiers, node.value);
 		} else if(node.key == "is_city" && (yes || no)) {
 			record.city = yes;
 		} else if(node.key == "capital") {

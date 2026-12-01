@@ -1065,6 +1065,23 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "base_manpower") return profile.development[2] >= number();
 		if(node.key == "province_id") return profile.original_id == unsigned(number());
 		if(node.key == "is_capital" && (yes || no)) return (c.capital == scope.province) == yes;
+		// has_active_triggered_province_modifier = X: added to the province, and its potential and trigger hold there.
+		if(node.key == "has_active_triggered_province_modifier" && !node.block) {
+			if(std::ranges::find(profile.triggered_modifiers, value) == profile.triggered_modifiers.end()) return false;
+			const auto def = catalog.province_triggered_modifiers.find(value);
+			if(def == catalog.province_triggered_modifiers.end() || def->second.document >= catalog.event_documents.size()) return std::nullopt;
+			auto const& d = *catalog.event_documents[def->second.document];
+			std::optional<bool> result = true;
+			for(const auto block : {def->second.potential, def->second.trigger}) {
+				if(!block) continue;
+				const auto holds = preview_eval_trigger(d, block, scope);
+				if(holds == false) return false;
+				if(!holds) result = std::nullopt;
+			}
+			return result;
+		}
+		if(node.key == "has_province_triggered_modifier" && !node.block)
+			return std::ranges::find(profile.triggered_modifiers, value) != profile.triggered_modifiers.end();
 		// units_in_province = N: the regiments (of any owner) in the province.
 		if(node.key == "units_in_province" && !node.block && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
 			size_t units = 0;
@@ -2794,6 +2811,9 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(ctx.province) {
 		auto& profile = catalog.province_profiles[ctx.province];
 		if(key == "set_province_flag") { profile.flags.try_emplace(value, ctx.today); return; }
+		// add / remove_province_triggered_modifier = X: the province's list (its modifiers themselves are not applied).
+		if(key == "add_province_triggered_modifier") { if(std::ranges::find(profile.triggered_modifiers, value) == profile.triggered_modifiers.end()) profile.triggered_modifiers.push_back(value); return; }
+		if(key == "remove_province_triggered_modifier") { std::erase(profile.triggered_modifiers, value); return; }
 		if(key == "clr_province_flag") { profile.flags.erase(value); return; }
 		if(key == "add_province_modifier" && node.block) {
 			std::string name;

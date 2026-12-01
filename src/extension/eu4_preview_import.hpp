@@ -789,6 +789,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					profile.discovered_by = record.discovered_by;
 					profile.city = record.city;
 					profile.modifiers = record.modifiers;
+					profile.triggered_modifiers = record.triggered_modifiers;
 					for(auto const& key : record.modifiers) {
 						profile.modifier_names.push_back(intern_province_label(term(key)));
 						const auto rule = province_rules.event_modifiers.find(key);
@@ -1286,6 +1287,23 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
 			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling)
 				if(document.nodes[top].block) catalog.event_texts.try_emplace(document.nodes[top].key);
+		}
+		// Province triggered modifiers (common/province_triggered_modifiers): potential and trigger.
+		for(auto const& entry : files.list("common/province_triggered_modifiers", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& document = *shared;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				preview_catalog::triggered_modifier_def def{document_index};
+				for(auto f = document.nodes[top].first_child; f; f = document.nodes[f].next_sibling) {
+					if(document.nodes[f].block && document.nodes[f].key == "potential") def.potential = f;
+					if(document.nodes[f].block && document.nodes[f].key == "trigger") def.trigger = f;
+				}
+				catalog.province_triggered_modifiers.insert_or_assign(document.nodes[top].key, def);
+			}
 		}
 		// Ages (common/ages), in file order, with can_start and whether they enable absolutism.
 		for(auto const& entry : files.list("common/ages", ".txt")) {
