@@ -1169,6 +1169,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		const auto who = preview_scope_country(scope, value);
 		if(!who) return std::nullopt;
 		if(!*who || *who >= catalog.countries.size()) return false;
+		if(!catalog.countries[*who].owned) return false; // a country that does not exist is not known (its capital is gone)
 		const auto cap = catalog.countries[*who].capital;
 		if(!cap || cap >= catalog.province_profiles.size()) return std::nullopt;
 		if(cap < catalog.owners.size() && catalog.owners[cap] == scope.country) return true;
@@ -1545,6 +1546,32 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// Not modelled, so none as at the start: colonies (colonisation), trade embargoes, disasters.
 	if((node.key == "num_of_colonies" || node.key == "num_of_trade_embargos") && !node.block) return 0.0 >= number();
 	if(node.key == "has_any_disaster" && (yes || no)) return no;
+	// war_score = N: the country's side's score in its war (preview_war_score). 0 at peace; with several wars undecided
+	// (which one eu4.exe reads is not traced). Condottieri are not rented in the preview.
+	if(node.key == "war_score" && !node.block && !scope.province) {
+		std::optional<double> score;
+		int wars = 0;
+		for(auto const& w : catalog.wars) {
+			const bool att = std::ranges::find(w.attackers, scope.country) != w.attackers.end();
+			if(!att && std::ranges::find(w.defenders, scope.country) == w.defenders.end()) continue;
+			++wars;
+			score = preview_war_score(catalog, w, att);
+		}
+		if(wars == 0) return 0.0 >= number();
+		if(wars > 1) return std::nullopt;
+		return *score >= number();
+	}
+	if(node.key == "is_renting_condottieri_to" && !node.block) return false;
+	// gold_income_percentage = F: the share of income from gold provinces (approximate: Mercator counts gold in production,
+	// and income is tax, production and trade as for monthly_income).
+	if(node.key == "gold_income_percentage" && !node.block && !scope.province && c.economy.known) {
+		double gold = 0;
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size() && p < catalog.province_production.size(); ++p)
+			if(catalog.owners[p] == scope.country && catalog.province_profiles[p].goods_key == "gold") gold += catalog.province_production[p] / 12.0;
+		const double trade = scope.country < catalog.country_trade_income.size() ? catalog.country_trade_income[scope.country] : 0.0;
+		const double income = c.economy.monthly_tax + c.economy.monthly_production + trade;
+		return income > 0 ? gold / income >= number() : 0.0 >= number();
+	}
 	// tech_difference = N (eu4.exe FUN_140bfc090): the sum over the three technologies of this country's level minus the
 	// previous scope's (its owner for a province) is at least N.
 	if(node.key == "tech_difference" && !node.block && !scope.province) {
