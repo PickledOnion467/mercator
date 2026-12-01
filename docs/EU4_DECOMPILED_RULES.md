@@ -1267,7 +1267,24 @@ FUN_140a07320 gives the province view's value; FUN_140a075a0 is its tooltip.
     and the timeout's other exceptions (an owner at +0x460, a colonial-region condition).
   - Declare study: a province France takes has 30 years, +15 unrest, and 16.48 in all (culture +2, tolerance −4,
     national +3.48).
-- **Not ported:** autonomy changes, harsh treatment, and cultural union (a culture group accepted).
+- **Cultural union** (FUN_1402fc810): a country accepts its whole culture group when, with Common Sense, its
+  government rank is at least CULTURAL_UNION_MIN_RANK (3), or without it, its development is at least
+  CULTURAL_UNION_MIN_DEV (1000). Two government checks ahead of these (FUN_1407ae9d0, FUN_1407aea60) and a reform field
+  at +0x1420 are not identified. It applies to the non-accepted-culture terms of unrest and missionary strength.
+- **Autonomy changes** (commands FUN_140aa9da0 raise / FUN_140aaa250 lower; checks FUN_1403dc1c0 / FUN_1403dca00):
+  - Both need the country's own province that it controls, without autonomy_increased or autonomy_decreased on it
+    (AUTONOMY_ALREADY_INCED / _DECED), and a change at all.
+  - Lowering: not at war, and autonomy at least DECREASE_AUTONOMY_MIN (10). It applies DECREASE_AUTONOMY_STEP (−25)
+    and autonomy_decreased (local_unrest +10), and removes recent_uprising.
+  - Raising: autonomy at most INCREASE_AUTONOMY_MAX (91), and not the capital (CAPITAL_MAX_AUTONOMY 0). It applies
+    INCREASE_AUTONOMY_STEP (+25) and autonomy_increased (local_unrest −10).
+  - The modifier lasts AUTONOMY_CHANGE_DURATION (10950 days) × (1 + autonomy_change_time, modifier 0x115)
+    (FUN_1403fa650).
+  - Not ported: the authority change for Inti countries, and a religious condition on raising.
+  - The province view's increase and decrease buttons run these.
+  - Study: Orléans (179) raised to 25 autonomy goes from −2.75 to −12.75 unrest; lowering it is then locked, and
+    raising the capital is refused.
+- **Not ported:** harsh treatment (it acts on rebels).
 - **Regiments do not lower unrest:** in eu4.exe they feed GetMonthlyRebelSuppression (FUN_1401a3f80, army.cpp), which
   works against rebel progress: INF/CAV/ART_SUPPRESSION 0.25 a regiment, at most MAX_REBEL_SUPPRESSION 5, gathered per
   province by FUN_140314e70. Rebels are not simulated, so neither is this. The army panel's tooltip now says so.

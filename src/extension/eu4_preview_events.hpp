@@ -1689,6 +1689,7 @@ inline void preview_change_province_religion(preview_catalog& catalog, uint16_t 
 	for(auto const& other : catalog.province_profiles)
 		if(&other != &profile && other.religion_key == religion && other.religion_icon) { profile.religion_icon = other.religion_icon; break; }
 }
+inline bool preview_culture_accepted(preview_catalog const& catalog, preview_country const& c, std::string const& culture);
 // Missionaries.
 // - Strength in a province (FUN_140355d80): the country's global_missionary_strength (base_values 0.02, stability ...)
 //   + the province's local_missionary_strength + global_heretic_missionary_strength (a religion of the same group) or
@@ -1720,8 +1721,7 @@ inline double preview_missionary_strength(preview_catalog const& catalog, unsign
 	if(!core || territory) strength -= .02;
 	if(owner && owner < catalog.countries.size()) {
 		auto const& o = catalog.countries[owner];
-		if(!profile.culture_key.empty() && profile.culture_key != o.culture_key &&
-				std::ranges::find(o.accepted_culture_keys, profile.culture_key) == o.accepted_culture_keys.end()) strength -= .02;
+		if(!preview_culture_accepted(catalog, o, profile.culture_key)) strength -= .02;
 	}
 	if(p < catalog.in_trade_company.size() && catalog.in_trade_company[p])
 		for(auto const& [key, value] : catalog.in_trade_company_modifiers) if(key == "local_missionary_strength") strength += value;
@@ -3061,7 +3061,25 @@ inline bool preview_add_trade_company(preview_catalog& catalog, unsigned country
 // owner has not accepted, with non_accepted_culture_republic (-0.5) for a republic; the owner's tolerance of the
 // province's religion (own, heretic: same group, heathen), as tolerance (-1 a point) when positive or intolerance
 // (-1.25 a point, so +1.25 a point below 0) when negative; separatism (above). Not ported: missionaries,
-// suppressing regiments, autonomy changes, cultural union, harsh treatment.
+// suppressing regiments, autonomy changes, harsh treatment. Cultural union: preview_culture_accepted.
+// Whether a country accepts a culture: its primary or accepted cultures, or its culture group under a cultural union
+// (FUN_1402fc810: with Common Sense, government rank at least CULTURAL_UNION_MIN_RANK 3; without it, development at
+// least CULTURAL_UNION_MIN_DEV 1000; two government checks ahead of these, FUN_1407ae9d0 / FUN_1407aea60, and a reform
+// field at +0x1420 are not identified).
+inline bool preview_culture_accepted(preview_catalog const& catalog, preview_country const& c, std::string const& culture) {
+	if(culture.empty() || culture == c.culture_key || std::ranges::find(c.accepted_culture_keys, culture) != c.accepted_culture_keys.end()) return true;
+	const bool common_sense = std::ranges::find(catalog.active_dlcs, std::string("Common Sense")) != catalog.active_dlcs.end();
+	bool union_ = false;
+	if(common_sense) union_ = c.rank >= 3;
+	else {
+		double development = 0;
+		for(size_t q = 1; q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q)
+			if(catalog.owners[q] < catalog.countries.size() && &catalog.countries[catalog.owners[q]] == &c)
+				development += catalog.province_profiles[q].development[0] + catalog.province_profiles[q].development[1] + catalog.province_profiles[q].development[2];
+		union_ = development >= 1000.0;
+	}
+	return union_ && !c.culture_group_key.empty() && catalog.culture_group_of(culture) == c.culture_group_key;
+}
 // Separatism (CProvince::GetNationalismTimeOutYears FUN_140a08700, FUN_140a08c10, FUN_140a09080): it runs out
 // YEARS_OF_NATIONALISM (30) + the owner's years_of_nationalism (+ local_years_of_nationalism, not tracked) years after
 // the owner took the province, counted in calendar years; none while the owner has a core there (the timeout's core
@@ -3087,9 +3105,7 @@ inline preview_unrest preview_province_unrest(preview_catalog const& catalog, ui
 	auto const& profile = catalog.province_profiles[p];
 	u.local = p < catalog.province_local_unrest.size() ? catalog.province_local_unrest[p] : 0.0;
 	u.national = preview_country_modifier(c, "global_unrest");
-	if(!profile.culture_key.empty() && profile.culture_key != c.culture_key &&
-			std::ranges::find(c.accepted_culture_keys, profile.culture_key) == c.accepted_culture_keys.end())
-		u.culture = 2.0 + (c.gov_republic ? -.5 : 0.0);
+	if(!preview_culture_accepted(catalog, c, profile.culture_key)) u.culture = 2.0 + (c.gov_republic ? -.5 : 0.0);
 	if(!profile.religion_key.empty()) {
 		const double tolerance = profile.religion_key == c.religion_key ? c.tolerance[0] :
 			catalog.religion_group_of(profile.religion_key) == c.religion_group_key ? c.tolerance[1] : c.tolerance[2];
@@ -3099,6 +3115,43 @@ inline preview_unrest preview_province_unrest(preview_catalog const& catalog, ui
 	u.separatism = catalog.nationalism_unrest * preview_separatism_years(catalog, p); // the nationalism static modifier, a year left
 	u.total = u.local + u.national + u.culture + u.religion + u.catholic + u.separatism;
 	return u;
+}
+// Raising and lowering autonomy (the commands FUN_140aa9da0 / FUN_140aaa250, their checks FUN_1403dc1c0 / FUN_1403dca00).
+// - Both: the country's own province it controls, and neither autonomy_increased nor autonomy_decreased on it
+//   (AUTONOMY_ALREADY_INCED / _DECED), and a change at all (AUTONOMY_*_NO_EFFECT).
+// - Lowering: not at war (AUTONOMY_AT_WAR) and autonomy at least DECREASE_AUTONOMY_MIN (10); DECREASE_AUTONOMY_STEP
+//   (-25); the province gets autonomy_decreased (local_unrest +10) and loses recent_uprising (not simulated).
+// - Raising: autonomy at most INCREASE_AUTONOMY_MAX (91), not the capital (CAPITAL_MAX_AUTONOMY 0); INCREASE_AUTONOMY_STEP
+//   (+25); the province gets autonomy_increased (local_unrest -10).
+// - The modifier lasts AUTONOMY_CHANGE_DURATION (10950 days) x (1 + autonomy_change_time) (FUN_1403fa650).
+// Not ported: the authority cost or gain for Inti countries (AUTHORITY_FROM_AUTONOMY) and a religious condition on raising.
+inline bool preview_can_change_autonomy(preview_catalog const& catalog, unsigned country, uint16_t p, bool raise) {
+	if(!country || country >= catalog.countries.size() || p >= catalog.owners.size() || catalog.owners[p] != country) return false;
+	if(p < catalog.controllers.size() && catalog.controllers[p] && catalog.controllers[p] != country) return false;
+	auto const& profile = catalog.province_profiles[p];
+	if(std::ranges::any_of(profile.event_modifiers, [](auto const& m) { return m.name == "autonomy_increased" || m.name == "autonomy_decreased"; })) return false;
+	const double autonomy = profile.local_autonomy;
+	if(raise) {
+		if(autonomy > 91.0 || catalog.countries[country].capital == p) return false;
+		return autonomy < 100.0;
+	}
+	const bool at_war = std::ranges::any_of(catalog.wars, [&](auto const& w) {
+		return std::ranges::find(w.attackers, country) != w.attackers.end() || std::ranges::find(w.defenders, country) != w.defenders.end(); });
+	return !at_war && autonomy >= 10.0;
+}
+inline bool preview_change_autonomy(preview_catalog& catalog, unsigned country, uint16_t p, bool raise, uint16_t today) {
+	if(!preview_can_change_autonomy(catalog, country, p, raise)) return false;
+	auto& profile = catalog.province_profiles[p];
+	const double before = profile.local_autonomy;
+	preview_apply_province_modifiers(catalog, p, {{"local_autonomy", raise ? 25.0 : -25.0}}, 1.0);
+	if(profile.local_autonomy == before) return false;
+	const std::string name = raise ? "autonomy_increased" : "autonomy_decreased";
+	if(const auto found = catalog.named_modifiers.find(name); found != catalog.named_modifiers.end()) {
+		const double days = 10950.0 * (1.0 + preview_country_modifier(catalog.countries[country], "autonomy_change_time"));
+		profile.event_modifiers.push_back({name, uint16_t(std::min(65535.0, double(today) + days))});
+		preview_apply_province_modifiers(catalog, p, found->second, 1.0);
+	}
+	return true;
 }
 // Trade company investments (common/tradecompany_investments). Who can invest (FUN_140b40520 -> FUN_140b3fb60 ->
 // FUN_140b40210): Dharma (0x14233ff98); the investor has a province of its trade company in the area; it holds neither

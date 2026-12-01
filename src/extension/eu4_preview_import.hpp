@@ -2119,6 +2119,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		if(const auto found = province_rules.static_modifiers.find("in_trade_company"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) catalog.in_trade_company_modifiers.emplace_back(key, value);
 		catalog.trade_company_strong_limit = province_rules.trade_company_strong_limit;
+		// The autonomy change modifiers (static) as named province modifiers, timed like event modifiers.
+		for(auto const* name : {"autonomy_increased", "autonomy_decreased"})
+			if(const auto found = province_rules.static_modifiers.find(name); found != province_rules.static_modifiers.end() && !catalog.named_modifiers.contains(name))
+				catalog.named_modifiers[name] = std::vector<std::pair<std::string, double>>(found->second.modifiers.begin(), found->second.modifiers.end());
 		if(const auto found = province_rules.static_modifiers.find("nationalism"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) if(key == "local_unrest") catalog.nationalism_unrest = value;
 		if(const auto found = province_rules.static_modifiers.find("trade_company_strong"); found != province_rules.static_modifiers.end())

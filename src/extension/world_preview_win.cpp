@@ -955,6 +955,14 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::change_autonomy:
+			// The province view's decrease (0) / increase (1) autonomy buttons.
+			if(const auto player = frontend.playing_country(); player && selected) {
+				if(preview_change_autonomy(data.catalog, unsigned(player), uint16_t(selected), target.argument == 1, uint16_t(state.current_date.value)))
+					preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::area_view:
 			// The province view's tabs: 0 the province, 1 its area (EU4's state view).
 			frontend.area_view_open = target.argument == 1;
@@ -4746,6 +4754,23 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									treasury = saved_treasury;
 									c.active_dlcs = saved_dlcs;
 									study_report << "investment_restored trade_power=" << preview_province_trade_power(c, pick) << " efficiency=" << c.province_local_efficiency[pick] << "\n";
+								}
+								{ // Autonomy: raise it in a French province that is not the capital, then try lowering it (locked); restored.
+									uint16_t target = 0;
+									for(size_t q = 1; q < c.owners.size() && !target; ++q)
+										if(c.owners[q] == fra && c.countries[fra].capital != q && c.province_profiles[q].kind == preview_province_kind::land) target = uint16_t(q);
+									if(target) {
+										const auto saved_profile = c.province_profiles[target];
+										const auto saved_unrest = c.province_local_unrest;
+										const double unrest0 = preview_province_unrest(c, target).total;
+										const bool lower_at_zero = preview_can_change_autonomy(c, fra, target, false);
+										const bool raised = preview_change_autonomy(c, fra, target, true, uint16_t(c.today));
+										study_report << "autonomy province=" << saved_profile.original_id << " lower_at_0=" << lower_at_zero << " raised=" << raised
+											<< " autonomy=" << c.province_profiles[target].local_autonomy << " unrest=" << unrest0 << "->" << preview_province_unrest(c, target).total
+											<< " lower_after=" << preview_can_change_autonomy(c, fra, target, false) << " capital_raise=" << preview_can_change_autonomy(c, fra, c.countries[fra].capital, true) << "\n";
+										c.province_profiles[target] = saved_profile;
+										c.province_local_unrest = saved_unrest;
+									}
 								}
 								{ // Missionaries: a Granadan province (223) given to France, a missionary sent, days until it converts; restored.
 									uint16_t granada = 0;

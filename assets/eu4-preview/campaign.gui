@@ -13074,16 +13074,20 @@ guiTypes = {
 					position = { x = 35 y = 406 }
 					quadTextureSprite = "GFX_dec_autonomy_button"
 					mercator_when = "province_owned_by_player"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Decrease autonomy: not simulated."
+					mercator_enabled_when = "province_autonomy_lower_can"
+					mercator_action = "change_autonomy"
+					mercator_argument = "0"
+					mercator_tooltip = "{province_autonomy_lower_tip}"
 				}
 				guiButtonType = {
 					name = "increase_autonomy"
 					position = { x = 76 y = 406 }
 					quadTextureSprite = "GFX_inc_autonomy_button"
 					mercator_when = "province_owned_by_player"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Increase autonomy: not simulated."
+					mercator_enabled_when = "province_autonomy_raise_can"
+					mercator_action = "change_autonomy"
+					mercator_argument = "1"
+					mercator_tooltip = "{province_autonomy_raise_tip}"
 				}
 				instantTextBoxType = {
 					name = "demographics_header"
