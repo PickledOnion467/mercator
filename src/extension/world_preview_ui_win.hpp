@@ -1521,6 +1521,7 @@ class preview_world_interface {
 			if(list.starts_with("idea_groups_")) return idea_select_open ? idea_select_category(list).size() : 0u;
 			if(list == "build_options") return build_open ? build_rows.size() : 0u;
 			if(list == "reform_options") return reform_open ? reform_rows.size() : 0u;
+			if(list == "reform_view") return reform_open ? reform_view_rows.size() : 0u;
 			if(const auto* items = record_list(list)) return items->size();
 			return 0;
 		};
@@ -1531,6 +1532,7 @@ class preview_world_interface {
 			if(list == "provinces") return row < owned_cache.size() ? owned_cache[row] : 0;
 			if(list == "nations") return row < ledger_cache.size() ? ledger_cache[row] : 0;
 			// A category row's argument is its category, one-based.
+			if(list == "reform_view") return row < reform_view_rows.size() ? reform_view_rows[row].option : 0u;
 			if(list == "diplomacy_actions")
 				return row < diplomacy_action_rows.size() && !diplomacy_action_rows[row].action ? unsigned(diplomacy_action_rows[row].category + 1) : 0u;
 			return unsigned(row + 1);
@@ -1549,6 +1551,16 @@ class preview_world_interface {
 					return std::wstring(salary) + L" a month";
 				}
 				if(field == "row_tooltip") return t ? t->name + L"\n" + t->effect + L"\n+" + std::to_wstring(a.skill) + L" power a month" : std::wstring{};
+				return {};
+			}
+			if(list == "reform_view") {
+				if(row >= reform_view_rows.size()) return {};
+				auto const& entry = reform_view_rows[row];
+				if(field == "row_label") return entry.label;
+				if(field == "row_value") return entry.value;
+				if(field == "row_tooltip") return entry.tooltip;
+				if(field == "row_heading") return entry.heading ? std::wstring(L"yes") : std::wstring{};
+				if(field == "row_option") return entry.heading ? std::wstring{} : std::wstring(L"yes");
 				return {};
 			}
 			if(list == "reform_options") {
@@ -1972,6 +1984,7 @@ class preview_world_interface {
 			history = std::to_wstring(entry.owned) + L" provinces · " + std::to_wstring(entry.total_development) +
 				L" development\r\n" + entry.profile;
 		}
+		std::vector<std::pair<std::string, std::wstring>> reform_owned; // values that must outlive `values` (it holds views)
 		std::vector<std::pair<std::string_view, std::wstring_view>> values{
 			std::pair<std::string_view, std::wstring_view>{"province_capital_name", province_land ? label(profile.capital_name) : std::wstring_view{}},
 			std::pair<std::string_view, std::wstring_view>{"province_trade_node", province_land ? label(profile.trade_node) : std::wstring_view{}},
@@ -2597,7 +2610,43 @@ class preview_world_interface {
 			values.emplace_back("reform_list_shown", L"yes");
 			wchar_t status[160];
 			std::swprintf(status, 160, L"Reform progress %.1f; the next reform costs %.0f", reformer.reform_progress, preview_next_reform_cost(catalog, reformer));
-			values.emplace_back("reform_list_status", std::wstring(status) + (reform_rows.empty() ? L". No further reform." : L"."));
+			reform_owned.emplace_back("reform_list_status", std::wstring(status) + (reform_rows.empty() ? L". No further reform." : L"."));
+			// EU4's reform view (interface/countryreformview.gui gov_view_reform_select): the progress line and the levels.
+			const double next_cost = preview_next_reform_cost(catalog, reformer);
+			wchar_t progress[96];
+			std::swprintf(progress, 96, L"%.1f/%.0f", reformer.reform_progress, next_cost);
+			reform_owned.emplace_back("reform_view_progress", std::wstring(progress));
+			reform_owned.emplace_back("reform_view_available", std::wstring(L"Upgrades available: ") + (reform_rows.empty() ? L"0" : std::to_wstring(std::ranges::count_if(reform_rows, [](auto const& r) { return r.second; }))));
+			std::swprintf(progress, 96, L"Next reform costs %.0f", next_cost);
+			reform_owned.emplace_back("reform_view_next", reform_rows.empty() ? std::wstring(L"Every reform level is filled") : std::wstring(progress));
+			reform_view_rows.clear();
+			const auto levels = catalog.reform_levels.find(reformer.government_key);
+			const auto names = catalog.reform_level_names.find(reformer.government_key);
+			const size_t filled = preview_reform_levels_filled(catalog, reformer);
+			if(levels != catalog.reform_levels.end())
+				for(size_t level = 0; level < levels->second.size() && level <= filled; ++level) {
+					reform_view_row heading;
+					heading.heading = true;
+					heading.label = names != catalog.reform_level_names.end() && level < names->second.size() ? names->second[level] : L"Level " + std::to_wstring(level + 1);
+					for(auto const& key : levels->second[level])
+						if(std::ranges::find(reformer.reform_keys, key) != reformer.reform_keys.end()) {
+							const auto found = catalog.reform_data_by_key.find(key);
+							heading.value = found != catalog.reform_data_by_key.end() ? found->second.name : simple_fs::utf8_to_native(key);
+							heading.tooltip = found != catalog.reform_data_by_key.end() ? found->second.name + L"\n" + found->second.effect : std::wstring{};
+						}
+					if(level == filled) heading.value = L"Choose a reform";
+					reform_view_rows.push_back(std::move(heading));
+					if(level != filled) continue;
+					for(size_t k = 0; k < reform_rows.size(); ++k) {
+						const auto found = catalog.reform_data_by_key.find(reform_rows[k].first);
+						reform_view_row option;
+						option.label = found != catalog.reform_data_by_key.end() && !found->second.name.empty() ? found->second.name : simple_fs::utf8_to_native(reform_rows[k].first);
+						option.value = reform_rows[k].second ? (reformer.reform_progress >= next_cost ? std::wstring(L"enact") : std::wstring(L"not enough progress")) : std::wstring(L"requirements not met");
+						option.tooltip = option.label + (found != catalog.reform_data_by_key.end() ? L"\n" + found->second.effect : std::wstring{});
+						option.option = unsigned(k + 1);
+						reform_view_rows.push_back(std::move(option));
+					}
+				}
 		}
 		idea_select_rows.clear();
 		if(idea_select_open && campaign_country) {
@@ -2694,8 +2743,8 @@ class preview_world_interface {
 			std::swprintf(buf, 64, L"%.2f", nation.reform_progress);
 			wchar_t gain[64];
 			std::swprintf(gain, 64, L"%.2f", preview_reform_progress_month(catalog, unsigned(nation_country)));
-			values.emplace_back("nation_reform_progress", std::wstring(buf));
-			values.emplace_back("nation_reform_progress_monthly", std::wstring(gain));
+			reform_owned.emplace_back("nation_reform_progress", std::wstring(buf));
+			reform_owned.emplace_back("nation_reform_progress_monthly", std::wstring(gain));
 		}
 		std::array<std::wstring, 3> power_texts, power_gain_texts;
 		for(size_t k = 0; k < 3; ++k) {
@@ -2805,6 +2854,7 @@ class preview_world_interface {
 			owned_values.emplace_back("province_naval_queue", std::to_wstring(ships_queued));
 		}
 		for(auto const& [key, value] : owned_values) values.emplace_back(key, value);
+		for(auto const& [key, value] : reform_owned) values.emplace_back(key, value);
 		values.emplace_back("nation_tax_income", nation_tax_income);
 		static std::wstring nation_trade_income;
 		nation_trade_income = nation_country < catalog.country_trade_income.size() ? fixed(catalog.country_trade_income[nation_country], 2) : std::wstring(L"-");
@@ -3218,6 +3268,9 @@ public:
 	bool build_open = false;
 	bool reform_open = false;
 	std::vector<std::pair<std::string, bool>> reform_rows; // the next level's reforms and whether each can be enacted
+	// The reform view's rows: a level heading (its name and the reform taken) or one of the next level's reforms.
+	struct reform_view_row { bool heading = false; std::wstring label, value, tooltip; unsigned option = 0; };
+	std::vector<reform_view_row> reform_view_rows;
 	std::vector<uint16_t> build_rows; // catalog.building_defs indices
 	uint16_t build_province = 0; // the province the build list is for
 	std::vector<uint16_t> idea_select_rows; // catalog.idea_groups indices the player may choose

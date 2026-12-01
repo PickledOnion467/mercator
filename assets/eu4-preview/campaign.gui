@@ -9084,78 +9084,138 @@ guiTypes = {
 		# block at (0, 156) and the defender's at (0, 388), positions inside them unchanged). Shown while the selected army
 		# fights a land battle. Values come from Mercator's battle (docs/EU4_DECOMPILED_RULES.md): each side's die for the
 		# phase and its general's bonus, the share of maximum morale its regiments keep, discipline, tactics and men by type.
-		# The reform list: the next reform level's reforms for the player's government (eu4_preview_events.hpp
-		# preview_reform_options), enacted from reform progress. EU4 shows them in interface/countryreformview.gui; here a
-		# list over the map like the build list.
+		# EU4's reform view (interface/countryreformview.gui gov_view_reform_select), shown over the map from the reforms
+		# button: positions are the view's, moved so its background (reform_domesticpanel_overlay at -28, 185) sits at the
+		# window's origin. EU4's level entries (a grid of reform icons per level) are flattened here into rows: each level's
+		# banner with the reform taken, then the next level's reforms, enacted by clicking them.
 		containerWindowType = {
 			name = "reform_list_window"
-			position = { x = -225 y = -240 }
-			size = { x = 450 y = 480 }
+			position = { x = -270 y = -250 }
+			size = { x = 540 y = 500 }
 			orientation = "CENTER"
 			mercator_style = "floating"
 			mercator_when = "reform_list_shown"
 			iconType = {
-				name = "reform_list_bg"
+				name = "reform_domesticpanel_overlay"
 				position = { x = 0 y = 0 }
-				size = { x = 450 y = 480 }
-				spriteType = "GFX_status_message_window_bg"
+				spriteType = "GFX_reform_government_bg"
+			}
+			iconType = {
+				name = "government_type_icon"
+				position = { x = 22 y = 43 }
+				size = { x = 40 y = 40 }
+				spriteType = "GFX_government_type_icon_big"
+				mercator_style = "contain"
 			}
 			instantTextBoxType = {
-				name = "reform_list_title"
-				position = { x = 20 y = 14 }
-				size = { x = 260 y = 26 }
-				font = "vic_22"
-				text = "Government Reforms"
+				name = "government_type"
+				position = { x = 67 y = 50 }
+				size = { x = 400 y = 32 }
+				font = "vic_29"
+				format = "left"
+				mercator_binding = "nation_government"
 			}
 			instantTextBoxType = {
-				name = "reform_list_status"
-				position = { x = 20 y = 44 }
-				size = { x = 410 y = 20 }
+				name = "reform_upgrades_available"
+				position = { x = 30 y = 85 }
+				size = { x = 180 y = 22 }
 				font = "vic_18"
 				format = "left"
-				mercator_binding = "reform_list_status"
+				mercator_binding = "reform_view_available"
 			}
-			guiButtonType = {
-				name = "reform_list_close"
-				position = { x = 410 y = 10 }
-				quadTextureSprite = "GFX_closebutton"
-				mercator_action = "reform_close"
+			instantTextBoxType = {
+				name = "reform_upgrades_next"
+				position = { x = 222 y = 85 }
+				size = { x = 310 y = 22 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "reform_view_next"
+			}
+			iconType = {
+				name = "reform_progress_overlay"
+				position = { x = 26 y = 100 }
+				spriteType = "GFX_reform_progress_frame"
+			}
+			instantTextBoxType = {
+				name = "reform_progress_label"
+				position = { x = 26 y = 106 }
+				size = { x = 506 y = 22 }
+				font = "vic_18"
+				format = "center"
+				mercator_binding = "reform_view_progress"
+				mercator_tooltip = "{reform_list_status}"
 			}
 			listBoxType = {
-				name = "reform_list"
-				position = { x = 16 y = 72 }
-				size = { x = 410 y = 390 }
-				mercator_repeat = "reform_options"
+				name = "reform_level_list"
+				position = { x = 23 y = 140 }
+				size = { x = 507 y = 306 }
+				mercator_repeat = "reform_view"
 				clipping = "yes"
 				containerWindowType = {
-					name = "reform_list_entry"
+					name = "reform_level_entry"
 					position = { x = 0 y = 0 }
-					size = { x = 407 y = 28 }
-					guiButtonType = {
-						name = "reform_list_button"
+					size = { x = 490 y = 30 }
+					iconType = {
+						name = "reform_level_title_banner"
 						position = { x = 0 y = 0 }
+						spriteType = "GFX_government_reform_banner"
+						mercator_when = "row_heading"
+						mercator_tooltip = "{row_tooltip}"
+					}
+					instantTextBoxType = {
+						name = "reform_level_title"
+						position = { x = 19 y = 5 }
+						size = { x = 230 y = 22 }
+						font = "vic_22"
+						format = "left"
+						mercator_binding = "row_label"
+						mercator_when = "row_heading"
+					}
+					instantTextBoxType = {
+						name = "selected_reform_title"
+						position = { x = 250 y = 7 }
+						size = { x = 235 y = 22 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "row_value"
+						mercator_when = "row_heading"
+					}
+					guiButtonType = {
+						name = "reform_option_button"
+						position = { x = 20 y = 1 }
 						quadTextureSprite = "GFX_peace_list_button"
+						mercator_when = "row_option"
 						mercator_action = "reform_choose"
 						mercator_argument = "row"
 						mercator_tooltip = "{row_tooltip}"
 					}
 					instantTextBoxType = {
-						name = "reform_list_name"
-						position = { x = 12 y = 4 }
-						size = { x = 230 y = 20 }
+						name = "reform_option_name"
+						position = { x = 32 y = 5 }
+						size = { x = 240 y = 20 }
 						font = "vic_18"
 						format = "left"
 						mercator_binding = "row_label"
+						mercator_when = "row_option"
 					}
 					instantTextBoxType = {
-						name = "reform_list_state"
-						position = { x = 245 y = 4 }
-						size = { x = 155 y = 20 }
+						name = "reform_option_state"
+						position = { x = 275 y = 5 }
+						size = { x = 150 y = 20 }
 						font = "vic_18"
 						format = "left"
 						mercator_binding = "row_value"
+						mercator_when = "row_option"
 					}
 				}
+			}
+			guiButtonType = {
+				name = "back_button"
+				position = { x = 208 y = 450 }
+				quadTextureSprite = "button_type_7"
+				buttonText = "Back"
+				buttonFont = "vic_18"
+				mercator_action = "reform_close"
 			}
 		}
 		# The build list: buildings the player may start in the selected province (eu4_preview_buildings.hpp), with their

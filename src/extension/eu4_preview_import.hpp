@@ -323,6 +323,15 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				government_reforms);
 		}
 		for(auto const& [key, reform] : government_reforms) extra_terms.push_back(key);
+		// Reform level names (common/governments reform_levels keys: feudalism_vs_autocracy is "Power Structure").
+		for(auto const& entry : files.list("common/governments", ".txt")) {
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(files.resolve(entry)), mercator::eu4::display_path(files.resolve(entry)));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling)
+				for(auto part = document.nodes[top].block ? document.nodes[top].first_child : 0; part; part = document.nodes[part].next_sibling)
+					if(document.nodes[part].block && document.nodes[part].key == "reform_levels")
+						for(auto level = document.nodes[part].first_child; level; level = document.nodes[level].next_sibling)
+							if(document.nodes[level].block) extra_terms.push_back(document.nodes[level].key);
+		}
 		for(auto const& entry : files.list("common/government_reforms", ".txt")) {
 			const auto path = files.resolve(entry);
 			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
@@ -980,6 +989,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling) {
 					if(!document.nodes[part].block || document.nodes[part].key != "reform_levels") continue;
 					auto& levels = catalog.reform_levels[document.nodes[top].key];
+					auto& level_names = catalog.reform_level_names[document.nodes[top].key];
 					for(auto level = document.nodes[part].first_child; level; level = document.nodes[level].next_sibling) {
 						if(!document.nodes[level].block) continue;
 						std::vector<std::string> reforms;
@@ -988,6 +998,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 								for(auto k = document.nodes[r].first_child; k; k = document.nodes[k].next_sibling)
 									reforms.push_back(document.nodes[k].key.empty() ? document.nodes[k].value : document.nodes[k].key);
 						levels.push_back(std::move(reforms));
+						level_names.push_back(term(document.nodes[level].key));
 					}
 				}
 			}
