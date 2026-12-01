@@ -775,6 +775,13 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// Estate privileges: the history's (granting and revoking during play are the player's or the AI's choice).
 	if(node.key == "has_estate_privilege") return std::ranges::find(c.privilege_keys, value) != c.privilege_keys.end();
 	if(node.key == "num_of_subjects") return double(c.subjects.size()) >= number();
+	// trade_income_percentage = F: trade income's share of the monthly income (taxation, production and trade), as a
+	// fraction.
+	if(node.key == "trade_income_percentage" && !node.block && !scope.province) {
+		const double trade = scope.country < catalog.country_trade_income.size() ? catalog.country_trade_income[scope.country] : 0.0;
+		const double income = c.economy.monthly_tax + c.economy.monthly_production + trade;
+		return income > 0 && trade / income >= number();
+	}
 	// average_unrest = N: the mean unrest (preview_province_unrest) of the country's provinces.
 	if(node.key == "average_unrest" && !node.block && !scope.province) {
 		double sum = 0; size_t count = 0;
