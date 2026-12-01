@@ -1397,7 +1397,13 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   - Each looting country gets its part, by capacity, as income. The owner's ledger records the loss (0x22); the
     preview does not take it from the owner's treasury.
 - **Recovery:** LOOTED_DAYS (730) after the last looting, the share grows LOOTED_RECOVERY (0.1) a month, up to 1.
-- **Not ported:** horde unity and nomad army tradition from looting. There is no `looted` static modifier.
+- **Hordes** (FUN_1409f7a80; the horde check FUN_1407ac920 is taken to be the steppe_horde reform):
+  - a looting horde gains NOMAD_LOOT_TRADITION (0.01) army tradition from a province looted afresh, LOOTED_DAYS after
+    its last looting;
+  - it gains HORDE_UNITY_PER_LOOT (0.25) horde unity a ducat, ×5 when the country is in no war (as the code reads the
+    war table; inferred).
+  - No horde loots in the studies, so this is unchecked.
+- There is no `looted` static modifier.
 - **Province view:** the loot icon and bar's tooltip gives the ducats left (LOOT_NOT_LOOTING) and the share.
 - **Study:** a Castilian army of 10 infantry and 4 cavalry (capacity 2.2) in Orléans (12 development) during a war,
   over 3 months:

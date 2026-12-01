@@ -3236,7 +3236,6 @@ inline void preview_devastation_month(preview_catalog& catalog) {
 //   x the same fraction, and the day is kept. Each looting country gets its part (by capacity) as income; the owner's
 //   ledger records the loss (FUN_140338b30, 0x22), not taken from its treasury here.
 // - Recovery: LOOTED_DAYS (730) after the last looting, the share grows LOOTED_RECOVERY (0.1) a month up to 1.
-// Not ported: horde unity (HORDE_UNITY_PER_LOOT) and nomad army tradition from looting.
 inline double preview_loot_capacity(preview_catalog const& catalog, preview_army const& army) {
 	double loot = 0;
 	for(auto const& unit : army.units) {
@@ -3282,8 +3281,22 @@ inline void preview_loot_month(preview_catalog& catalog, int today) {
 			if(left * available < loot) { loot = left * available; left = 0; }
 			else if(available > 0) left -= loot / available;
 			if(available > 0) catalog.province_devastation[p] = std::clamp(catalog.province_devastation[p] + 10.0 * loot / available, 0.0, 100.0);
+			const bool fresh = catalog.province_last_looted[p] == INT_MIN || catalog.province_last_looted[p] + 730 <= today;
 			catalog.province_last_looted[p] = today;
-			for(auto const& [country, capacity] : looters) catalog.countries[country].military.treasury += loot * capacity / total;
+			for(auto const& [country, capacity] : looters) {
+				auto& k = catalog.countries[country];
+				const double share = loot * capacity / total;
+				k.military.treasury += share;
+				// A steppe horde (FUN_1407ac920 is taken to be that) gains NOMAD_LOOT_TRADITION (0.01) army tradition from a
+				// province looted afresh (LOOTED_DAYS since the last looting), and HORDE_UNITY_PER_LOOT (0.25) horde unity a
+				// ducat, x5 when the country takes part in no war (as FUN_1409f7a80 reads the war table; inferred).
+				if(std::ranges::find(k.reform_keys, std::string("steppe_horde")) != k.reform_keys.end()) {
+					if(fresh) k.military.army_tradition = std::min(100.0, k.military.army_tradition + .01);
+					const bool in_war = std::ranges::any_of(catalog.wars, [&](auto const& w) {
+						return std::ranges::find(w.attackers, country) != w.attackers.end() || std::ranges::find(w.defenders, country) != w.defenders.end(); });
+					k.horde_unity = std::clamp(k.horde_unity + .25 * share * (in_war ? 1.0 : 5.0), 0.0, 100.0);
+				}
+			}
 		}
 		if(left < 1.0 && catalog.province_last_looted[p] != INT_MIN && today >= catalog.province_last_looted[p] + 730) left = std::min(1.0, left + .1);
 	}
