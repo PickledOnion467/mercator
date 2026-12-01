@@ -211,41 +211,24 @@ inline std::optional<std::pair<double, double>> preview_opinion_range(preview_ca
 		return (in(w.attackers, holder) && in(w.attackers, other)) || (in(w.defenders, holder) && in(w.defenders, other));
 	})) add(op("in_war_together"));
 	{
-		// Cores and claims on the other's provinces (FUN_1403d32b0 -> FUN_140426b40): have_core x the cored provinces,
-		// have_claim x the claimed ones, or (both) a third modifier (+0xc80, taken here to be have_core) x their sum;
-		// times a strength factor f (1, or below 1 when the holder is the weaker by the cached military strength +0x96c8:
-		// ratio - (1 - ratio) / 2, at least 0.05), rounded, at least -200.
-		int cores = 0, claims = 0;
+		// Cores and claims (FUN_1403d32b0): the holder's relation flags (+0x45 of its relation with the other; the save's
+		// has_core_claim / has_claim): have_core once when the holder has a core on a province the other owns, else
+		// have_claim once for a claim. Not per province.
+		// The AI's conquest wishes (FUN_140426b40, tooltip THEY_DESIRE): an AI-run holder (FUN_14075cb10) with wanted
+		// provinces (holder +0x470) of the other's (want_your_provinces), its subjects' (want_subject_provinces) or both
+		// (want_your_and_subject_provinces), -15 x their number x a strength factor (docs/EU4_DECOMPILED_RULES.md), at
+		// least -200. The AI's wishes are not modelled: where the AI could want them (a land border, or a core or claim)
+		// the range takes 0..-200 (an assumption about which pairs can carry wishes).
+		bool core = false, claim = false;
 		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
 			if(catalog.owners[p] != other) continue;
 			auto const& profile = catalog.province_profiles[p];
-			if(std::ranges::find(profile.core_countries, holder) != profile.core_countries.end()) ++cores;
-			else if(std::ranges::find(profile.claim_countries, holder) != profile.claim_countries.end()) ++claims;
+			if(std::ranges::find(profile.core_countries, holder) != profile.core_countries.end()) core = true;
+			else if(std::ranges::find(profile.claim_countries, holder) != profile.claim_countries.end()) claim = true;
 		}
-		double base = 0;
-		if(cores && claims) base = op("have_core") * (cores + claims);
-		else if(cores) base = op("have_core") * cores;
-		else if(claims) base = op("have_claim") * claims;
-		if(base != 0) {
-			// The strength (+0x96c8, FUN_14093ca70): military tactics (the technology's plus the military_tactics modifier,
-			// without discipline) x (max manpower in thousands, at least 1 (+0xdbc, FUN_14034d160) + 2 x the land force
-			// limit (FUN_140347b60)), at least 1. ratio = (holder + 1) / (other + 1) (the +1 is 32768 in its 1/32768 units),
-			// as thousandths rounded; below 1000: r - (1000 - r) / 2, at least 50.
-			const auto strength = [&](preview_country const& k) -> std::optional<double> {
-				if(!k.military.known || !k.economy.known) return std::nullopt;
-				const double tactics = (k.military.discipline > 0 ? k.military.military_tactics / k.military.discipline : k.military.military_tactics) +
-					preview_country_modifier(k, "military_tactics");
-				return std::max(1.0, tactics * (std::max(1.0, k.economy.max_manpower / 1000.0) + 2.0 * k.economy.land_force_limit));
-			};
-			const auto sa = strength(a), sb = strength(b);
-			if(sa && sb) {
-				int r = int(std::floor((*sa + 1.0) / (*sb + 1.0) * 1000.0 + 0.5));
-				if(r < 1000) r = std::max(50, r - (1000 - r) / 2);
-				else r = 1000;
-				add(std::max(-200.0, std::round(base * r / 1000.0)));
-			}
-			else either(std::max(-200.0, std::round(base)), std::max(-200.0, std::round(base * .05)));
-		}
+		if(core) add(op("have_core"));
+		else if(claim) add(op("have_claim"));
+		if(holder != catalog.player && (border || core || claim)) either(0, -200);
 	}
 	{
 		double ties = 0;

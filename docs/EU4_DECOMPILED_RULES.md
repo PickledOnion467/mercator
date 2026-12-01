@@ -1670,7 +1670,19 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   identified (121 of the 164 existing ones); Mercator leaves theirs unknown, so the trigger stays undecided for them.
 - A peace sets the date to the peace day for both sides (inferred; eu4.exe's peace code not traced).
 
-## Core and claim opinion: the strength factor
+## Opinion: cores, claims and the AI's wanted provinces
+
+- Correction: have_core / have_claim are flat. The opinion function (FUN_1403d32b0) adds have_core once when the
+  holder's relation with the other has flag 8 at +0x45 (the save's has_core_claim), else have_claim once for flag 4
+  (has_claim). Table offsets: 0x410 have_core, 0x3e8 have_claim, in the static opinion table built by FUN_140949740
+  (0x28 per entry; from some entry after border_friction at 0x848 the listed names run one entry behind).
+- FUN_140426b40 (tooltip THEY_DESIRE) is the AI's wanted provinces: for an AI-run holder (FUN_14075cb10) with a
+  wanted-province list (holder +0x470), want_your_provinces (0xc30), want_subject_provinces (0xc58) or
+  want_your_and_subject_provinces (0xc80), each -15, x the number of wanted provinces x the strength factor below.
+  The AI's wishes are not modelled, so Mercator widens the range by 0..-200 where an AI holder borders the other or
+  has a core or claim on its land (an assumption about which pairs carry wishes).
+
+### The strength factor
 
 - FUN_140426b40 scales have_core / have_claim opinion by a factor from the two countries' cached strength (country
   +0x96c8, an int64; computed by FUN_14093ca70 when negative).
