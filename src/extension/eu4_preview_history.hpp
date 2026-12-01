@@ -44,6 +44,7 @@ struct preview_country_record {
 	std::string secondary_religion; // secondary_religion (Tengri syncretism)
 	std::vector<std::string> ruler_modifiers; // add_ruler_modifier names since the last `monarch`
 	bool ruler_female = false; // the last `monarch` has female = yes
+	std::string ruler_culture; // the last `monarch`'s culture = X (empty: the country's primary culture)
 	std::vector<std::string> ruler_personalities; // add_ruler_personality since the last `monarch`
 	std::vector<std::string> ruler_flags; // set_ruler_flag since the last `monarch`
 	bool elector = false; // `elector = yes` (a Holy Roman Empire elector)
@@ -72,10 +73,12 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 				record.ruler_flags.clear();
 				record.ruler_female = false;
 				record.ruler_regent = false;
+				record.ruler_culture.clear();
 				record.consort = {};
 				if(const auto when = entry_dates.find(index); when != entry_dates.end()) record.ruler_inauguration = when->second; else record.ruler_inauguration = 0;
 				for(auto child = node.first_child; child; child = document.nodes[child].next_sibling)
 					if(document.nodes[child].key == "female") record.ruler_female = document.nodes[child].value == "yes";
+					else if(document.nodes[child].key == "culture") record.ruler_culture = document.nodes[child].value;
 					else if(document.nodes[child].key == "regent") record.ruler_regent = document.nodes[child].value == "yes";
 			}
 			else if(node.key == "heir" || node.key == "queen") {

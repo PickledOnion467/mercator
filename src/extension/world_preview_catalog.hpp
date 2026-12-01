@@ -145,6 +145,7 @@ struct preview_country {
 	std::array<unsigned, 3> tech{}; // administrative, diplomatic, military technology levels
 	std::vector<std::string> institutions; // embraced institutions (common/institutions keys)
 	std::vector<std::string> accepted_culture_keys; // the history's accepted cultures (keys)
+	std::string ruler_culture_key; // the ruler's culture when it is not the primary culture (history `monarch` culture)
 	// Idea groups chosen (catalog.idea_groups index) with the ideas taken, in slot order (eu4_preview_ideas.hpp), and the
 	// national ideas' modifiers, unlocked one per 3 ideas taken.
 	struct idea_choice { uint16_t group = 0; uint8_t taken = 0; };

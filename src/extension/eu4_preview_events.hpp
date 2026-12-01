@@ -67,6 +67,7 @@ struct preview_trigger_scope {
 	int year = 1444;
 	uint16_t province = 0; // a province scope (any_owned_province), 0 for the country
 	unsigned root = 0, from = 0; // ROOT (0: the first country scope) and FROM (0: none)
+	unsigned prev = 0; // PREV: the country scope this one was entered from (0: none, or a province)
 };
 // The country a scope word or tag names: ROOT, FROM, THIS (the current country, or a province's owner), a tag (0 when the
 // tag does not exist). PREV and event targets are not resolved (nullopt).
@@ -86,7 +87,7 @@ inline std::optional<unsigned> preview_scope_country(preview_trigger_scope const
 		if(found->second.second) return found->second.second < catalog.owners.size() ? catalog.owners[found->second.second] : 0u;
 		return found->second.first;
 	}
-	if(word == "PREV") return std::nullopt;
+	if(word == "PREV") return scope.prev ? std::optional<unsigned>(scope.prev) : std::nullopt;
 	const auto found = catalog.tag_index.find(std::string(word));
 	return found == catalog.tag_index.end() ? 0u : found->second;
 }
@@ -424,7 +425,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			return preview_eval_trigger(doc, index, inner);
 		}
 		// Scope changes to ROOT, FROM or a tag, and to the overlord or the emperor.
-		if(node.key == "ROOT" || node.key == "FROM" || (node.key.size() == 3 && std::isupper(static_cast<unsigned char>(node.key[0])) && catalog.tag_index.contains(node.key)) ||
+		if(node.key == "ROOT" || node.key == "FROM" || node.key == "root" || node.key == "Root" || node.key == "from" || node.key == "From" || (node.key.size() == 3 && std::isupper(static_cast<unsigned char>(node.key[0])) && catalog.tag_index.contains(node.key)) ||
 				node.key == "overlord" || node.key == "emperor") {
 			std::optional<unsigned> who;
 			if(node.key == "overlord") who = c.overlord;
@@ -437,6 +438,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			auto inner = scope;
 			if(!inner.root) inner.root = scope.country;
 			inner.country = *who;
+			inner.prev = scope.province ? 0u : scope.country;
 			inner.province = 0;
 			return preview_eval_trigger(doc, index, inner);
 		}
@@ -460,6 +462,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 				auto inner = scope;
 				if(!inner.root) inner.root = scope.country;
 				inner.country = k;
+				inner.prev = scope.province ? 0u : scope.country;
 				inner.province = 0;
 				const auto holds = preview_eval_trigger(doc, index, inner);
 				if(!holds) { undecided = true; continue; }
@@ -639,6 +642,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			auto inner = scope;
 			if(!inner.root) inner.root = scope.country;
 			inner.country = c.overlord;
+			inner.prev = scope.province ? 0u : scope.country;
 			return preview_eval_trigger(doc, index, inner);
 		}
 		// any_country / any_known_country = { ... }: some country on the map / some other country the scope knows (owns or
@@ -669,20 +673,6 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 					}
 				}
 			}
-			if(known != 1) return std::nullopt;
-			auto& entry = results[id];
-			if(entry.catalog != &catalog || entry.day != int(catalog.today)) {
-				entry = {&catalog, int(catalog.today), {}, {}};
-				for(unsigned other = 1; other < catalog.countries.size(); ++other) {
-					if(!catalog.countries[other].owned) continue;
-					auto inner = scope;
-					inner.country = other;
-					inner.province = 0;
-					const auto holds = preview_eval_trigger(doc, index, inner);
-					if(holds == true) entry.yes.push_back(other);
-					else if(!holds) entry.open.push_back(other);
-				}
-			}
 			const auto counts = [&](unsigned other) {
 				if(node.key == "any_country") return true;
 				if(other == scope.country) return false;
@@ -691,6 +681,37 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 				if(cap < catalog.owners.size() && catalog.owners[cap] == scope.country) return true;
 				return std::ranges::any_of(catalog.province_profiles[cap].discovered_by, [&](std::string const& d) { return d == c.tag || d == c.technology_group_key; });
 			};
+			// A block that refers to another scope is evaluated for this asker: each country it knows (the cheap test
+			// first), stopping at the first that holds.
+			if(known != 1) {
+				bool open = false;
+				for(unsigned other = 1; other < catalog.countries.size(); ++other) {
+					if(!catalog.countries[other].owned || !counts(other)) continue;
+					auto inner = scope;
+					if(!inner.root) inner.root = scope.country;
+					inner.country = other;
+					inner.prev = scope.province ? 0u : scope.country;
+					inner.province = 0;
+					const auto holds = preview_eval_trigger(doc, index, inner);
+					if(holds == true) return true;
+					if(!holds) open = true;
+				}
+				return open ? std::nullopt : std::optional<bool>(false);
+			}
+			auto& entry = results[id];
+			if(entry.catalog != &catalog || entry.day != int(catalog.today)) {
+				entry = {&catalog, int(catalog.today), {}, {}};
+				for(unsigned other = 1; other < catalog.countries.size(); ++other) {
+					if(!catalog.countries[other].owned) continue;
+					auto inner = scope;
+					inner.country = other;
+					inner.prev = scope.province ? 0u : scope.country;
+					inner.province = 0;
+					const auto holds = preview_eval_trigger(doc, index, inner);
+					if(holds == true) entry.yes.push_back(other);
+					else if(!holds) entry.open.push_back(other);
+				}
+			}
 			if(std::ranges::any_of(entry.yes, counts)) return true;
 			if(std::ranges::any_of(entry.open, counts)) return std::nullopt;
 			return false;
@@ -808,6 +829,26 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		size_t count = 0;
 		for(const auto p : catalog.cardinals) if(p < catalog.owners.size() && catalog.owners[p] == scope.country) ++count;
 		return double(count) >= number();
+	}
+	// ruler_culture = X: the ruler's culture (the history monarch's culture, else the primary culture) is X's ruler's
+	// culture (a country) or X (a culture key).
+	if(node.key == "ruler_culture" && !node.block && !scope.province) {
+		const auto culture_of = [&](preview_country const& k) { return k.ruler_culture_key.empty() ? k.culture_key : k.ruler_culture_key; };
+		if(catalog.culture_groups.contains(value)) return culture_of(c) == value;
+		const auto who = preview_scope_country(scope, value);
+		if(!who) return std::nullopt;
+		return *who && *who < catalog.countries.size() && culture_of(c) == culture_of(catalog.countries[*who]);
+	}
+	// offensive_war_with / defensive_war_with = X: the country attacks / defends in a war against X.
+	if((node.key == "offensive_war_with" || node.key == "defensive_war_with") && !node.block && !scope.province) {
+		const auto who = preview_scope_country(scope, value);
+		if(!who) return std::nullopt;
+		const bool attacking = node.key == "offensive_war_with";
+		return std::ranges::any_of(catalog.wars, [&](auto const& w) {
+			auto const& ours = attacking ? w.attackers : w.defenders;
+			auto const& theirs = attacking ? w.defenders : w.attackers;
+			return std::ranges::find(ours, scope.country) != ours.end() && std::ranges::find(theirs, *who) != theirs.end();
+		});
 	}
 	// trade_income_percentage = F: trade income's share of the monthly income (taxation, production and trade), as a
 	// fraction.
@@ -1696,6 +1737,7 @@ inline bool preview_draw_monarch_name(preview_country const& c, std::mt19937& di
 inline void preview_crown_heir(preview_catalog& catalog, unsigned country, std::mt19937* dice = nullptr) {
 	auto& c = catalog.countries[country];
 	c.ruler = c.heir;
+	c.ruler_culture_key.clear(); // heirs' cultures are not tracked: the primary culture
 	c.ruler_dynasty = c.heir_dynasty;
 	c.ruler_skills = c.heir_skills;
 	c.ruler_birth = c.heir_birth;
@@ -1736,6 +1778,7 @@ inline void preview_new_monarch(preview_catalog& catalog, unsigned country, std:
 	const auto old_dynasty = c.ruler_dynasty;
 	const bool was_regent = c.regency;
 	c.ruler = name;
+	c.ruler_culture_key.clear();
 	c.ruler_female = false;
 	if(c.gov_monarchy) c.ruler_dynasty = preview_draw_dynasty(catalog, c, dice);
 	c.ruler_skills = preview_generate_skills(c, dice);
