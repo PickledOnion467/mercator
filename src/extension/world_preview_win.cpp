@@ -4986,7 +4986,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									study_report << "government_values_year monarchies=" << monarchies << " below_100=" << below_100 << " rose=" << rose
 										<< " CAS_legitimacy=" << cas0 << "->" << c.countries[cas].legitimacy << " (prestige " << c.countries[cas].prestige << ", yearly " << preview_country_modifier(c.countries[cas], "legitimacy") << ")"
 										<< " GOL_horde_unity=" << gol0 << "->" << c.countries[gol].horde_unity << " VEN_republican_tradition=" << ven0 << "->" << c.countries[ven].republican_tradition
-										<< " PAP_devotion=" << pap0 << "->" << c.countries[pap].devotion << " TEU_devotion=" << teu0 << "->" << c.countries[teu].devotion << " CAS_diplomatic_reputation=" << rep0 << "->" << c.countries[cas].start_modifiers["diplomatic_reputation"]
+										<< " PAP_devotion=" << pap0 << "->" << c.countries[pap].devotion << " TEU_devotion=" << teu0 << "->" << c.countries[teu].devotion << " FRA_army_tradition=" << saved_nations[fra].military.army_tradition << "->" << c.countries[fra].military.army_tradition
+										<< " (decay " << preview_country_modifier(c.countries[fra], "army_tradition_decay") << ")"<< " CAS_diplomatic_reputation=" << rep0 << "->" << c.countries[cas].start_modifiers["diplomatic_reputation"]
 										<< " CAS_global_unrest=" << unrest0 << "->" << c.countries[cas].start_modifiers["global_unrest"]
 										<< " GOL_discipline=" << gol_disc0 << "->" << c.countries[gol].start_modifiers["discipline"]<< " PAP_theocracy=" << c.countries[pap].gov_religion << " PAP_yearly_devotion=" << preview_country_modifier(c.countries[pap], "devotion") << " PAP_stability=" << c.countries[pap].stability << "\n";
 									c.countries = saved_nations;

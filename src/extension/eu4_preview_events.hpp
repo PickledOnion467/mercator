@@ -1198,6 +1198,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			return c.crown_land >= n;
 		}
 		if(node.key == "army_tradition") return c.military.army_tradition >= n;
+		if(node.key == "navy_tradition") return c.navy_tradition >= n;
 		if(node.key == "inflation") return c.military.inflation >= n;
 		if(node.key == "manpower") return c.military.manpower >= n * 1000.0;
 		if(node.key == "adm_power") return c.military.power[0] >= n;
@@ -2825,6 +2826,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(key == "add_church_power") { c.church_power = std::max(0.0, c.church_power + number); return; }
 	if(key == "add_legitimacy") { c.legitimacy = std::clamp(c.legitimacy + number, 0.0, 100.0); return; }
 	if(key == "add_army_tradition") { c.military.army_tradition = std::clamp(c.military.army_tradition + number, 0.0, 100.0); return; }
+	if(key == "add_navy_tradition") { c.navy_tradition = std::clamp(c.navy_tradition + number, 0.0, 100.0); return; }
 	if(key == "add_inflation") {
 		// The static `inflation` modifier applies once per point, as for loans (preview_take_loan).
 		const double change = std::max(0.0, c.military.inflation + number) - c.military.inflation;
@@ -3941,8 +3943,7 @@ inline void preview_apply_prestige_and_marriages(preview_catalog& catalog) {
 //  - legitimacy (a government with legitimacy), horde_unity (a horde), devotion (a theocracy), meritocracy (a
 //    meritocracy): (value - 50) / 100;
 //  - low_meritocracy: (50 - meritocracy) / 50 below 50 (0.2 yearly corruption at 0, as its comment says);
-//  - army_tradition and navy_tradition: tradition / 100.
-// Navy tradition is not kept by Mercator (0).
+//  - army_tradition and navy_tradition: tradition / 100 (traced for army tradition: FUN_140933e90).
 inline void preview_apply_level_modifiers(preview_catalog& catalog) {
 	for(auto& k : catalog.countries) {
 		if(!k.owned) continue;
@@ -3953,7 +3954,8 @@ inline void preview_apply_level_modifiers(preview_catalog& catalog) {
 			if(name == "devotion") return k.gov_religion ? (k.devotion - 50.0) / 100.0 : 0.0;
 			if(name == "meritocracy") return k.gov_meritocracy ? (k.meritocracy - 50.0) / 100.0 : 0.0;
 			if(name == "low_meritocracy") return k.gov_meritocracy && k.meritocracy < 50.0 ? (50.0 - k.meritocracy) / 50.0 : 0.0;
-			if(name == "army_tradition") return k.military.army_tradition / 100.0;
+			if(name == "army_tradition") return k.military.army_tradition / 100.0; // FUN_140933e90: field +0xe40 / 100
+			if(name == "navy_tradition") return k.navy_tradition / 100.0;
 			return 0.0;
 		};
 		for(auto const& [name, terms] : catalog.level_static_modifiers) {
@@ -3985,6 +3987,15 @@ inline void preview_government_values_month(preview_catalog& catalog) {
 		k.meritocracy = k.gov_meritocracy ? std::clamp(k.meritocracy + preview_country_modifier(k, "meritocracy") / 12.0, 0.0, 100.0) : 0.0;
 		// Army professionalism (the same update, FUN_140405840): + yearly_army_professionalism (0x132) / 12, within 0 and
 		// MAX_ARMY_PROFESSIONALISM (1).
+		// Army and navy tradition (FUN_1404103f0 through FUN_140357360 / FUN_140357390): + (the army_tradition /
+		// navy_tradition modifier - max(0, tradition x army_tradition_decay / navy_tradition_decay)) / 12, within 0 and 100
+		// (SetArmyTradition FUN_1403571d0).
+		{
+			auto& at = k.military.army_tradition;
+			at = std::clamp(at + (preview_country_modifier(k, "army_tradition") - std::max(0.0, at * preview_country_modifier(k, "army_tradition_decay"))) / 12.0, 0.0, 100.0);
+			auto& nt = k.navy_tradition;
+			nt = std::clamp(nt + (preview_country_modifier(k, "navy_tradition") - std::max(0.0, nt * preview_country_modifier(k, "navy_tradition_decay"))) / 12.0, 0.0, 100.0);
+		}
 		k.army_professionalism = std::clamp(k.army_professionalism + preview_country_modifier(k, "yearly_army_professionalism") / 12.0, 0.0, 1.0);
 	}
 }
@@ -4445,6 +4456,7 @@ inline void preview_describe_effect(preview_catalog const& catalog, mercator::eu
 	if(key == "add_corruption") { line(L"Corruption " + preview_signed_number(number)); return; }
 	if(key == "add_legitimacy") { line(L"Legitimacy " + preview_signed_number(number)); return; }
 	if(key == "add_army_tradition") { line(L"Army tradition " + preview_signed_number(number)); return; }
+	if(key == "add_navy_tradition") { line(L"Navy tradition " + preview_signed_number(number)); return; }
 	if(key == "add_inflation") { line(L"Inflation " + preview_signed_number(number)); return; }
 	if(key == "add_manpower") { line(L"Manpower " + preview_signed_number(number * 1000.0)); return; }
 	if(key == "add_sailors") { line(L"Sailors " + preview_signed_number(number)); return; }

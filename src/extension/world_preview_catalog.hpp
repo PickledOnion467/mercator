@@ -120,6 +120,7 @@ struct preview_country {
 	double land_maintenance = 1, naval_maintenance = 1;
 	// The shares of the static modifiers prestige (prestige / 100) and num_of_marriages (royal marriages) in start_modifiers.
 	double prestige_applied = 0, marriages_applied = 0;
+	double navy_tradition = 0; // country +0xe44, 0-100 (army tradition is military.army_tradition, +0xe40)
 	// The scale of each level-scaled static modifier (legitimacy, horde_unity ...) now in start_modifiers.
 	std::unordered_map<std::string, double> static_scale_applied;
 	double revanchism = 0; // 0..100 (eu4_preview_war.hpp preview_enforce_peace, eu4_preview_events.hpp preview_revanchism_month)

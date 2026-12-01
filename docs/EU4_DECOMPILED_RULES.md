@@ -1293,14 +1293,6 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
 - Naval combat.
 - The starting treasury's X for large countries (Ming).
 - The AI.
-- Army/navy tradition decay (0x58/0x59).
-  - Not in the monthly update `FUN_1402f36c0` or the yearly update `FUN_1402f7e90`.
-  - Of the functions that both compare with 0x58 and divide by 12, `FUN_1404202d0` (a constructor) and `FUN_1411e4aa0` (an autonomy comparison) are not it.
-  - The static `army_tradition` is registered at static slot +0x8d0. Its only code reference is a constructor and a UI function (`FUN_140fb4d30`), and neither shows the country field.
-  - `add_army_tradition` has no direct code reference (effect tables).
-  - The country field for army tradition is not identified. Search next for the field through the effect table or the save writer.
-  - The modifier indexes the monthly update loads (`MOV R8D,imm` before `FUN_1408e6bd0`): 0x132 yearly_army_professionalism, 0x197 yearly_revolutionary_zeal, 0x112 yearly_absolutism, 0x8b monthly_splendor, 0x6c/0x6d prestige, 0x89, 0x88, 0x53, 0x87, 0x128, 0xad. The yearly update loads only 0x8a. Neither loads 0x56/0x58, so the decay runs elsewhere.
-  - Other functions loading R8D 0x58 (`FUN_1403b4f90`, `FUN_14009eaf0`, `FUN_140ae6780`) do not use it as a modifier index.
 
 ## Aggressive expansion as observers take it
 
@@ -1550,6 +1542,13 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   - A meritocracy (`FUN_1407ac710`) gains the `meritocracy` modifier (0x128) / 12 (`FUN_14032a3c0`, field +0x1434).
   - Both stay between 0 and 100. Other governments are set to 0 (`FUN_140362e00` / `FUN_14032a390`).
   - Declare study: the Papal State is a theocracy at yearly devotion −0.5 (base_values) and stability 0, so it stays at 0.
+- **Army and navy tradition** (same monthly update):
+  - The update calls `FUN_140357360(country, FUN_140410990(...))` and `FUN_140357390(country, FUN_1404109c0(...))`, which both go through `FUN_1404103f0` with modifiers (0x56, 0x58) for the army and (0x57, 0x59) for the navy.
+  - Each month: tradition += (the `army_tradition` / `navy_tradition` modifier − max(0, tradition × `army_tradition_decay` / `navy_tradition_decay`)) / 12, kept between 0 and 100 (SetArmyTradition `FUN_1403571d0`).
+  - Fields: army tradition +0xe40, navy tradition +0xe44.
+  - The static `army_tradition` (static slot +0x8d0) is applied × army tradition / 100 (`FUN_140933e90`).
+  - Mercator now keeps navy tradition and adds the `navy_tradition` trigger and `add_navy_tradition` effect.
+  - Declare study: France's army tradition goes from 13 to 12.36 in a year at decay 0.05.
 - **Army professionalism** (same monthly update): + `yearly_army_professionalism` (0x132) / 12 (`FUN_140405840`), between 0 and `MAX_ARMY_PROFESSIONALISM` (1). Ported.
 - **Absolutism** (same update): + `yearly_absolutism` (0x112) / 12 (`FUN_1402a0a20`, country +0x4c), between 0 and `max_absolutism` (0x113).
   - Only applies once a game flag (+0xe8 of the object at game +0x2420, `FUN_1403fa490`) is set, presumably the Age of Absolutism. A revolutionary government gains `yearly_revolutionary_zeal` (0x197) instead.
@@ -1568,7 +1567,7 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
 - **Effects of the level** (`preview_apply_level_modifiers`). The scaling comes from the static modifiers file's comments; the divisor is inferred, not traced:
   - `legitimacy`, `horde_unity`, `devotion` and `meritocracy`: × (value − 50) / 100, for the governments that have each.
   - `low_meritocracy`: × (50 − meritocracy) / 50 below 50 ("0.2 at 0 Meritocracy").
-  - `army_tradition`: × tradition / 100. `navy_tradition` is not kept.
+  - `army_tradition` and `navy_tradition`: × tradition / 100 (traced for the army: `FUN_140933e90`).
   - The divisor matches EU4's values at 100: legitimacy gives diplomatic reputation +1, and army tradition gives land morale +25%.
   - Study: Castile at ~100 legitimacy gains diplomatic reputation +1.0 and global unrest −2.0. Golden Horde at 98 horde unity gains discipline +4.8%.
 - **Declare study, one year:**
