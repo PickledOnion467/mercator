@@ -2940,25 +2940,30 @@ guiTypes = {
 						position = { x = 3 y = 201 }
 						size = { x = 220 y = 16 }
 						spriteType = "yearslider_background"
-						mercator_tooltip = "Army Maintenance: the start-date setting; spending is not simulated yet."
+						mercator_progress = "economy_army_fill"
+						mercator_tooltip = "{economy_army_tip}"
 					}
 					iconType = {
 						name = "economy_expenses_listbox_8_down"
 						position = { x = 3 y = 200 }
 						spriteType = "GFX_scroll_left"
-						mercator_tooltip = "Army Maintenance: the start-date setting; spending is not simulated yet."
+						mercator_action = "maintenance"
+						mercator_argument = "0"
+						mercator_tooltip = "Lower the army maintenance slider by 10%. {economy_army_tip}"
 					}
 					iconType = {
 						name = "economy_expenses_listbox_8_up"
 						position = { x = 205 y = 200 }
 						spriteType = "GFX_scroll_right"
-						mercator_tooltip = "Army Maintenance: the start-date setting; spending is not simulated yet."
+						mercator_action = "maintenance"
+						mercator_argument = "1"
+						mercator_tooltip = "Raise the army maintenance slider by 10%. {economy_army_tip}"
 					}
 					iconType = {
 						name = "economy_expenses_listbox_8_drager"
 						position = { x = 189 y = 201 }
 						spriteType = "GFX_scroll_drager_blue"
-						mercator_tooltip = "Army Maintenance: the start-date setting; spending is not simulated yet."
+						mercator_tooltip = "{economy_army_tip}"
 					}
 					instantTextBoxType = {
 						name = "economy_expenses_listbox_9_name"
@@ -2982,25 +2987,30 @@ guiTypes = {
 						position = { x = 3 y = 234 }
 						size = { x = 220 y = 16 }
 						spriteType = "yearslider_background"
-						mercator_tooltip = "Fleet Maintenance: the start-date setting; spending is not simulated yet."
+						mercator_progress = "economy_navy_fill"
+						mercator_tooltip = "{economy_navy_tip}"
 					}
 					iconType = {
 						name = "economy_expenses_listbox_9_down"
 						position = { x = 3 y = 233 }
 						spriteType = "GFX_scroll_left"
-						mercator_tooltip = "Fleet Maintenance: the start-date setting; spending is not simulated yet."
+						mercator_action = "maintenance"
+						mercator_argument = "2"
+						mercator_tooltip = "Lower the fleet maintenance slider by 10%. {economy_navy_tip}"
 					}
 					iconType = {
 						name = "economy_expenses_listbox_9_up"
 						position = { x = 205 y = 233 }
 						spriteType = "GFX_scroll_right"
-						mercator_tooltip = "Fleet Maintenance: the start-date setting; spending is not simulated yet."
+						mercator_action = "maintenance"
+						mercator_argument = "3"
+						mercator_tooltip = "Raise the fleet maintenance slider by 10%. {economy_navy_tip}"
 					}
 					iconType = {
 						name = "economy_expenses_listbox_9_drager"
 						position = { x = 189 y = 234 }
 						spriteType = "GFX_scroll_drager_blue"
-						mercator_tooltip = "Fleet Maintenance: the start-date setting; spending is not simulated yet."
+						mercator_tooltip = "{economy_navy_tip}"
 					}
 				}
 				iconType = {

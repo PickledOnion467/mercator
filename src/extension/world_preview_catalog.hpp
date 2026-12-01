@@ -115,6 +115,9 @@ struct preview_country {
 	double corruption_applied = 0, tech_lag_corruption = 0; // the share of the corruption static modifier, the lagging tech term
 	// Root out corruption: the budget slider (0-1, the player's) and the share of root_out_corruption now applied.
 	double root_out_slider = 0, root_out_applied = 0;
+	// The army and navy maintenance sliders (country +0xe0c / +0xe10, 0-1; the player's): upkeep x (0.5 + slider / 2),
+	// maximum morale x slider (eu4_preview_military_sim.hpp preview_max_morale).
+	double land_maintenance = 1, naval_maintenance = 1;
 	double revanchism = 0; // 0..100 (eu4_preview_war.hpp preview_enforce_peace, eu4_preview_events.hpp preview_revanchism_month)
 	bool war_exhaustion_lower_bound = false;
 	double war_exhaustion_applied = 0; // the war exhaustion whose static modifier is in start_modifiers

@@ -10,6 +10,12 @@ namespace {
 // with armies on a side gains 0.2 x the side's losses (land: in thousands of men; naval: ships), divided by its force
 // limit / 10 (land: FUN_140347b60, naval: FUN_140347dd0; whole, only when at least 2). The units of the losses are
 // inferred (the land army study: England loses 3,315 men and France 7,887).
+// A country's maximum morale (FUN_14033fc70, called by FUN_14093e160 with the maintenance slider): the land or naval
+// morale (technology and modifiers) x the maintenance slider. FUN_14033fc70 raises the slider to 0.75 when a per-country
+// value in a table at game +0x1d48 is 0; what that table holds is not identified, so this is not modelled.
+inline double preview_max_morale(preview_country const& c, bool naval) {
+	return naval ? c.military.naval_morale * c.naval_maintenance : c.military.land_morale * c.land_maintenance;
+}
 inline void preview_battle_war_exhaustion(preview_catalog& catalog, preview_catalog::battle_side const& side, bool naval) {
 	std::vector<unsigned> owners;
 	for(const auto a : side.armies) if(std::ranges::find(owners, catalog.armies[a].owner) == owners.end()) owners.push_back(catalog.armies[a].owner);
@@ -247,7 +253,7 @@ inline void preview_naval_battle_day(preview_catalog& catalog, preview_catalog::
 		for(auto const& ref : from_line) {
 			auto const& ship = catalog.armies[ref.first].units[ref.second];
 			// As on land, damage scales with the firing ship's share of its maximum morale.
-			const double maximum = catalog.countries[catalog.armies[ref.first].owner].military.naval_morale;
+			const double maximum = preview_max_morale(catalog.countries[catalog.armies[ref.first].owner], true);
 			const double cannons = catalog.unit_types[ship.type].base_cannons * (maximum > 0 ? std::clamp(double(ship.morale) / maximum, 0.0, 1.0) : 1.0);
 			const double base = 15.0 + 5.0 * die;
 			auto const& target_ref = to_line[pick(dice)];
@@ -265,7 +271,7 @@ inline void preview_naval_battle_day(preview_catalog& catalog, preview_catalog::
 	for(auto const* side : {&b.attacker, &b.defender})
 		for(const auto a : side->armies) {
 			auto& fleet = catalog.armies[a];
-			const auto max_morale = catalog.countries[fleet.owner].military.naval_morale;
+			const auto max_morale = preview_max_morale(catalog.countries[fleet.owner], true);
 			for(auto& unit : fleet.units) unit.morale = float(std::max(0.0, unit.morale - rules.daily_morale_damage * max_morale));
 		}
 	++b.days;
@@ -293,7 +299,7 @@ inline void preview_naval_battle_day(preview_catalog& catalog, preview_catalog::
 	for(const auto a : loser.armies) {
 		auto& fleet = catalog.armies[a];
 		for(auto const& unit : fleet.units)
-			if(unit.strength > 0.f && unit.strength < .3f) captor.units.push_back({unit.type, .3f, float(.3 * catalog.countries[captor.owner].military.naval_morale)});
+			if(unit.strength > 0.f && unit.strength < .3f) captor.units.push_back({unit.type, .3f, float(.3 * preview_max_morale(catalog.countries[captor.owner], true))});
 		loser.losses += double(std::erase_if(fleet.units, [](auto const& u) { return u.strength < .3f; }));
 		fleet.battle = UINT_MAX;
 		fleet.path.clear();
@@ -387,7 +393,7 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 			auto const& line = side == &b.attacker ? attackers : defenders;
 			for(const auto a : side->armies) {
 				auto& army = catalog.armies[a];
-				const auto max_morale = catalog.countries[army.owner].military.land_morale;
+				const auto max_morale = preview_max_morale(catalog.countries[army.owner], false);
 				for(unsigned r = 0; r < army.units.size(); ++r) {
 					const bool fighting = std::ranges::find(line, std::pair<unsigned, unsigned>{a, r}) != line.end();
 					auto& unit = army.units[r];
@@ -508,7 +514,7 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 		if(army.units.empty() || army.navy || army.state == preview_army::activity::fighting) continue;
 		auto& owner = catalog.countries[army.owner];
 		const bool home = army.location < catalog.controllers.size() && catalog.controllers[army.location] == army.owner;
-		const double max_morale = owner.military.land_morale;
+		const double max_morale = preview_max_morale(owner, false);
 		const double recovery = (rules.morale_recovery + (home ? rules.morale_recovery_home : 0.0)) * max_morale;
 		for(auto& unit : army.units) {
 			unit.morale = float(std::min(max_morale, unit.morale + recovery));
@@ -659,7 +665,8 @@ inline double preview_land_upkeep(preview_catalog const& catalog, unsigned owner
 		if(army.owner == owner && !army.navy)
 			for(auto const& unit : army.units) cost += preview_unit_cost(country, catalog.unit_types[unit.type].kind);
 	// The maintenance modifier's multiplier is at least MIN_ARMY_MAINTENANCE (0.1) (FUN_1403c6650).
-	return cost * .25 / 12.0 * std::max(.1, 1.0 + preview_start_modifier(country, "land_maintenance_modifier")) * (1.0 + .02 * country.technology_level);
+	// x (0.5 + the land maintenance slider / 2) (FUN_14034a7f0, the slider at +0xe0c).
+	return (.5 + .5 * country.land_maintenance) * cost * .25 / 12.0 * std::max(.1, 1.0 + preview_start_modifier(country, "land_maintenance_modifier")) * (1.0 + .02 * country.technology_level);
 }
 // Fleet maintenance (eu4.exe FUN_1403c6010): each ship type's cost (heavy 50, light 20, galley 10, transport 12) x its
 // *_MAINT_FACTOR (0.10, 0.03, 0.04, 0.04) a year, / 12 a month, x (1 + NAVAL_TECH_MAINTENANCE_IMPACT 0.02 per technology
@@ -675,7 +682,8 @@ inline double preview_naval_upkeep(preview_catalog const& catalog, unsigned owne
 				cost += preview_unit_cost(country, kind) * (kind == "heavy_ship" ? .10 : kind == "light_ship" ? .03 : .04);
 			}
 	// At least MIN_NAVY_MAINTENANCE (0.1) (FUN_1403c6650 with the naval flag).
-	return cost / 12.0 * std::max(.1, 1.0 + preview_start_modifier(country, "naval_maintenance_modifier")) * (1.0 + .02 * country.technology_level);
+	// x (0.5 + the naval maintenance slider / 2) (FUN_14034b180, the slider at +0xe10).
+	return (.5 + .5 * country.naval_maintenance) * cost / 12.0 * std::max(.1, 1.0 + preview_start_modifier(country, "naval_maintenance_modifier")) * (1.0 + .02 * country.technology_level);
 }
 // State maintenance (eu4.exe FUN_140a27d90), a month for each owned province: STATE_MAINTENANCE_DEV_FACTOR (0.007) x its
 // development x (1 + its modifiers + STATE_MAINTENANCE_CONTINENT_FACTOR (0.25) off the capital's continent
@@ -767,7 +775,7 @@ inline void preview_advance_recruitment(preview_catalog& catalog) {
 		unsigned number = 1;
 		for(auto const& army : catalog.armies)
 			for(auto const& unit : army.units) number += army.navy == ship && unit.home == r.province;
-		preview_regiment regiment{r.type, 1.f, float(ship ? country.military.naval_morale : country.military.land_morale), r.province,
+		preview_regiment regiment{r.type, 1.f, float(preview_max_morale(country, ship)), r.province,
 			uint8_t(std::min(255u, number))};
 		auto joined = std::ranges::find_if(catalog.armies, [&](auto const& a) {
 			return a.owner == r.owner && a.navy == ship && a.location == r.province && !a.units.empty() && a.state == preview_army::activity::idle;

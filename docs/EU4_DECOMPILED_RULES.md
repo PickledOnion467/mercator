@@ -1513,3 +1513,16 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   - Mercator: the economy view's root out buttons move the slider in steps of 10%. The row shows the cost, and the treasury pays it monthly. Province autonomy is the history's local autonomy; minimum autonomy is not applied.
   - Study: France at corruption 10 with the slider at 100% uses all of it. Corruption goes 10 → 9.917 for 12.55 ducats a month (adjusted development 250.9).
 - **Mercator:** `preview_corruption_month` (`eu4_preview_events.hpp`). Declare study, one year: only France (overextended after the study's peace) gains corruption, 0.308.
+
+## Army and navy maintenance sliders
+
+- **Sliders:** country +0xe0c (army) and +0xe10 (navy), 0–1, set by the player.
+- **Upkeep:** army maintenance (`FUN_14034a7f0`, expense 6) and fleet maintenance (`FUN_14034b180`) are × (0.5 + slider / 2) on the regular units' cost.
+  - The maintenance modifier's multiplier (1 + `land_maintenance_modifier` / `naval_maintenance_modifier`, `FUN_1403c6650`) is at least `MIN_ARMY_MAINTENANCE` / `MIN_NAVY_MAINTENANCE` (0.1).
+- **Maximum morale** (`FUN_14033fc70`, called by `FUN_14093e160` with each slider): the slider × the morale from technology and modifiers.
+  - The slider is raised to 0.75 when a per-country value in a table at game +0x1d48 is 0. That table is not identified, so this is not modelled.
+- **Mercator:**
+  - `preview_max_morale` caps recovery, sets new units' morale and scales morale damage.
+  - The economy view's army and fleet arrows move the sliders in steps of 10%.
+  - The sliders' handles stay drawn at full, but the track fill follows the slider.
+  - Declare study: France's army at 50% pays 5.30 instead of 7.07 a month, and its maximum land morale is 1.29 instead of 2.58.

@@ -970,6 +970,15 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::maintenance:
+			// The economy view's army (0 down, 1 up) and navy (2 down, 3 up) maintenance buttons, 10% a step.
+			if(const auto player = frontend.playing_country(); player) {
+				auto& c = data.catalog.countries[player];
+				auto& slider = target.argument < 2 ? c.land_maintenance : c.naval_maintenance;
+				slider = std::clamp(std::round((slider + (target.argument % 2 ? .1 : -.1)) * 10.0) / 10.0, 0.0, 1.0);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::root_out:
 			// The economy view's root out corruption buttons: -10% (0) / +10% (1) of the slider.
 			if(const auto player = frontend.playing_country(); player) {
@@ -3689,6 +3698,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						preview_corruption_month(data.catalog);
 						study_report << "root_out slider=" << pc.root_out_slider << " used=" << pc.root_out_applied << " corruption=10->" << pc.corruption
 							<< " cost=" << (treasury0 - pc.military.treasury) << " adjusted_development=" << preview_autonomy_adjusted_development(catalog, unsigned(player_id)) << "\n";
+						{
+							// Army maintenance at 50% (five presses down): upkeep and maximum morale.
+							const double upkeep0 = preview_land_upkeep(catalog, unsigned(player_id)), morale0 = preview_max_morale(pc, false);
+							for(int k = 0; k < 5; ++k) view.activate_ui({preview_ui_action::maintenance, 0});
+							study_report << "army_maintenance slider=" << pc.land_maintenance << " upkeep=" << upkeep0 << "->" << preview_land_upkeep(catalog, unsigned(player_id))
+								<< " max_morale=" << morale0 << "->" << preview_max_morale(pc, false) << "\n";
+						}
 						view.frontend.invalidate();
 						snap("-root-out", 1021);
 						data.catalog.countries[player_id] = saved_nation;

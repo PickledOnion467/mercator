@@ -2700,7 +2700,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			unsigned ordinal = 1;
 			for(auto const& army : catalog.armies)
 				for(auto const& unit : army.units) ordinal += !army.navy && unit.home == ctx.province;
-			preview_regiment regiment{uint16_t(type - catalog.unit_types.begin()), 1.f, float(owner.military.land_morale), ctx.province,
+			preview_regiment regiment{uint16_t(type - catalog.unit_types.begin()), 1.f, float(preview_max_morale(owner, false)), ctx.province,
 				uint8_t(std::min(255u, ordinal))};
 			auto joined = std::ranges::find_if(catalog.armies, [&](auto const& a) {
 				return a.owner == *who && !a.navy && a.location == ctx.province && !a.units.empty() && a.state == preview_army::activity::idle;
