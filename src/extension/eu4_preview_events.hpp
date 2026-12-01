@@ -5,6 +5,7 @@
 // start_modifiers while they last.
 #include "world_preview_catalog.hpp"
 #include "eu4_preview_economy.hpp"
+#include "eu4_preview_war.hpp"
 #include "mercator/eu4/script.hpp"
 #include <optional>
 #include <random>
@@ -2817,6 +2818,20 @@ inline void preview_war_exhaustion_month(preview_catalog& catalog) {
 			return std::ranges::find(w.attackers, id) != w.attackers.end() || std::ranges::find(w.defenders, id) != w.defenders.end();
 		});
 		double change = preview_country_modifier(k, "war_exhaustion") + (at_war ? 0.0 : peace);
+		// Occupation (static modifier total_occupation, applied by FUN_140934590 while at war, the country flag +0x289b
+		// read as at war): its war_exhaustion (+0.005) x the occupied percent (FUN_14036ed30): of the owned provinces on
+		// the capital's continent, the share of their war score cost (FUN_140a19330) held by another country.
+		if(at_war && k.capital && k.capital < catalog.province_profiles.size()) {
+			const auto continent = catalog.province_profiles[k.capital].continent;
+			double all = 0, held = 0;
+			for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+				if(catalog.owners[p] != id || catalog.province_profiles[p].continent != continent) continue;
+				const double cost = preview_province_war_cost(catalog, uint16_t(p));
+				all += cost;
+				if(p < catalog.controllers.size() && catalog.controllers[p] && catalog.controllers[p] != id) held += cost;
+			}
+			if(all > 0) change += catalog.total_occupation_war_exhaustion * 100.0 * held / all;
+		}
 		k.war_exhaustion = std::clamp(k.war_exhaustion + change, 0.0, 20.0);
 		// The static modifier `war_exhaustion` scaled by the value (global_unrest +1 per point ...; the scaling by the
 		// value is taken from the modifier's purpose, its attachment is not traced). Applied as the change since last month.
@@ -2824,9 +2839,6 @@ inline void preview_war_exhaustion_month(preview_catalog& catalog) {
 			for(auto const& [key, value] : catalog.war_exhaustion_modifiers) k.start_modifiers[key] += value * delta;
 			k.war_exhaustion_applied = k.war_exhaustion;
 		}
-		if(at_war)
-			for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p)
-				if(catalog.owners[p] == id && catalog.controllers[p] && catalog.controllers[p] != id) { k.war_exhaustion_lower_bound = true; break; }
 	}
 }
 // Monthly government reform progress (FUN_14040b430):

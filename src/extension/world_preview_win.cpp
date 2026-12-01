@@ -4304,6 +4304,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				snap("-occupied", 1900);
 				study_report << "occupation_warscore=" << preview_occupation_war_score(catalog, enemy, {owner}) << " province_share=" <<
 					preview_province_war_score(catalog, uint16_t(catalog.armies[size_t(besieger)].location)) << "\n";
+				{
+					// One month of war exhaustion with the province occupied (total_occupation) for the defender.
+					const double before = catalog.countries[enemy].war_exhaustion;
+					preview_war_exhaustion_month(data.catalog);
+					study_report << "occupation_war_exhaustion " << catalog.countries[enemy].tag << " " << before << "->" << catalog.countries[enemy].war_exhaustion << "\n";
+				}
 				// Three months of the AI: England's armies seek battles and sieges on their own.
 				{
 					const auto battles_before = catalog.battles.size();

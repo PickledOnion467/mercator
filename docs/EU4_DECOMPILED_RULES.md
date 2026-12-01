@@ -1010,8 +1010,11 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   - Other sources found: a peace's terms (FUN_140501290), a stability hit at -3 turning into +3 war exhaustion
     (FUN_140598ed0), the `add_war_exhaustion` effect (FUN_1405f9bf0) and the reduce-war-exhaustion action (-2,
     WAREXHAUSTION_REDUCTION). Not ported yet.
-  - Occupation (`total_occupation`, +0.005) and blockades (`total_blockaded`) add more in a way not traced. A country
-    whose provinces an enemy has held keeps its value only as a lower bound for `war_exhaustion = X`.
+  - Occupation (static modifier `total_occupation`, applied by FUN_140934590 while a country flag at +0x289b is set,
+    read as at war; inferred): its war_exhaustion (+0.005) x the occupied percent (FUN_14036ed30). That percent is,
+    over the owned provinces on the capital's continent, the share of their war score cost (FUN_140a19330) held by
+    another country. Army study: England with 8.5% occupied gains 0.042 in a month (0.526 to 0.568).
+  - Blockades (`total_blockaded`) are not modelled.
   - The `war_exhaustion` static modifier (global_unrest +1, recruit speed +2%, manpower recovery -1% ... per point) is
     applied scaled by the value, updated monthly. The scaling is inferred from the modifier's purpose, not traced.
   - `add_war_exhaustion` (FUN_1405f9bf0) adds, keeping it at 0 or more.
