@@ -718,7 +718,11 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			inner.province = c.capital;
 			return preview_eval_trigger(doc, index, inner);
 		}
-		return std::nullopt;
+		// Block forms handled further down: the estate checks, has_estate_led_regency = { estate } and parameterised
+		// scripted triggers. Any other block is undecided.
+		if(!(node.key == "estate_loyalty" || node.key == "estate_influence" || node.key == "has_estate_influence_modifier" ||
+				node.key == "has_estate_led_regency" || catalog.scripted_triggers.contains(node.key)))
+			return std::nullopt;
 	}
 	// core_claim = <country>: the scope country has a core or a claim on a province that country owns (cb_core's
 	// prerequisite).
@@ -917,7 +921,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			const auto substitute = [&](std::string text) {
 				for(auto const& [name, v] : params)
 					for(size_t at = text.find(name); at != std::string::npos; at = text.find(name, at + v.size())) text.replace(at, name.size(), v);
-				if(text.find('$') != std::string::npos || text.starts_with("[[")) unresolved = true;
+				if(text.find('$') != std::string::npos) unresolved = true;
 				return text;
 			};
 			// Copies `from` (and its subtree) as the last child of `parent` in `copy`.
@@ -935,7 +939,22 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 					while(copy.nodes[last].next_sibling) last = copy.nodes[last].next_sibling;
 					copy.nodes[last].next_sibling = at;
 				}
-				for(auto child = n.first_child; child; child = source.nodes[child].next_sibling) clone(child, at);
+				// [[name] ... ] keeps its content when the call passes name, [[!name] ... ] when it does not (the parser
+				// gives the markers as bare words: "[[name]" and "]").
+				std::vector<bool> keep;
+				for(auto child = n.first_child; child; child = source.nodes[child].next_sibling) {
+					auto const& c = source.nodes[child];
+					if(!c.block && c.key.empty() && c.value.starts_with("[[") && c.value.ends_with("]")) {
+						std::string name = c.value.substr(2, c.value.size() - 3);
+						const bool negate = !name.empty() && name.front() == '!';
+						if(negate) name.erase(0, 1);
+						const bool given = std::ranges::any_of(params, [&](auto const& pr) { return pr.first == "$" + name + "$"; });
+						keep.push_back(given != negate);
+						continue;
+					}
+					if(!c.block && c.key.empty() && c.value == "]" && !keep.empty()) { keep.pop_back(); continue; }
+					if(std::ranges::all_of(keep, [](bool k) { return k; })) clone(child, at);
+				}
 			};
 			clone(scripted->second.second, 0);
 			if(unresolved) return std::nullopt;
