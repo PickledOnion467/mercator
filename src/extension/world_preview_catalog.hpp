@@ -457,6 +457,7 @@ struct preview_province_profile {
 	// local_development_cost_modifier, local_core_creation).
 	double local_build_cost = 0, local_build_time = 0, local_development_cost_modifier = 0, local_core_creation = 0;
 	std::vector<std::string> triggered_modifiers; // province triggered modifiers added (history, add_province_triggered_modifier)
+	std::vector<std::string> triggered_active; // those whose modifiers are applied now (preview_triggered_modifiers_month)
 	std::string culture_key; // the province's culture at the start (common/cultures key)
 	std::string goods_key; // the province's trade good (common/tradegoods key)
 	std::string religion_key; // the province's religion at the start
@@ -485,7 +486,7 @@ struct preview_catalog {
 	// The great powers (eu4_preview_events.hpp preview_rank_great_powers), best first; empty until first ranked.
 	std::vector<unsigned> great_powers;
 	// common/province_triggered_modifiers: potential and trigger (event_documents index and nodes).
-	struct triggered_modifier_def { uint32_t document = 0, potential = 0, trigger = 0; };
+	struct triggered_modifier_def { uint32_t document = 0, potential = 0, trigger = 0; std::vector<std::pair<std::string, double>> modifiers; };
 	std::unordered_map<std::string, triggered_modifier_def> province_triggered_modifiers;
 	// Trading bonus holders per trade good (eu4_preview_trade.hpp preview_trading_bonus_month); unset until computed.
 	std::unordered_map<std::string, std::vector<unsigned>> trading_bonus;

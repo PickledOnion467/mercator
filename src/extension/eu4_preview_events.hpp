@@ -3843,6 +3843,34 @@ inline void preview_cardinals_year(preview_catalog& catalog, std::mt19937& dice)
 	if(weights.size() > 10) weights.resize(10);
 	catalog.cardinals.push_back(weights[std::uniform_int_distribution<size_t>(0, weights.size() - 1)(dice)].second);
 }
+// Province triggered modifiers, monthly: an added modifier whose potential and trigger hold in the province (its
+// owner's scope) has its modifiers applied; one that stops holding, or is removed, has them taken away. How often
+// eu4.exe re-evaluates them is not traced. Their on_activation / on_deactivation effects are not run.
+inline void preview_triggered_modifiers_month(preview_catalog& catalog) {
+	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
+		auto& profile = catalog.province_profiles[p];
+		if(profile.triggered_modifiers.empty() && profile.triggered_active.empty()) continue;
+		std::vector<std::string> active;
+		for(auto const& name : profile.triggered_modifiers) {
+			const auto def = catalog.province_triggered_modifiers.find(name);
+			if(def == catalog.province_triggered_modifiers.end() || def->second.document >= catalog.event_documents.size()) continue;
+			auto const& d = *catalog.event_documents[def->second.document];
+			const preview_trigger_scope scope{&catalog, catalog.owners[p], int((catalog.start_days + catalog.today) / 365), uint16_t(p)};
+			bool holds = true;
+			for(const auto block : {def->second.potential, def->second.trigger})
+				if(block && preview_eval_trigger(d, block, scope) != true) holds = false;
+			if(holds) active.push_back(name);
+		}
+		for(auto const& name : profile.triggered_active)
+			if(std::ranges::find(active, name) == active.end())
+				if(const auto def = catalog.province_triggered_modifiers.find(name); def != catalog.province_triggered_modifiers.end())
+					preview_apply_province_modifiers(catalog, uint16_t(p), def->second.modifiers, -1.0);
+		for(auto const& name : active)
+			if(std::ranges::find(profile.triggered_active, name) == profile.triggered_active.end())
+				preview_apply_province_modifiers(catalog, uint16_t(p), catalog.province_triggered_modifiers.at(name).modifiers, 1.0);
+		catalog.province_profiles[p].triggered_active = std::move(active);
+	}
+}
 inline void preview_corruption_month(preview_catalog& catalog) {
 	for(auto& c : catalog.countries) {
 		if(!c.owned) continue;

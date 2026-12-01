@@ -1340,6 +1340,7 @@ struct preview {
 				preview_corruption_month(data.catalog); // yearly_corruption / 12, its static modifier
 				preview_government_values_month(data.catalog); // legitimacy, horde unity; prestige and marriage modifiers
 				preview_absolutism_month(data.catalog);
+				preview_triggered_modifiers_month(data.catalog); // province triggered modifiers' values
 				preview_rank_great_powers(data.catalog); // FUN_1407cdf50
 				preview_trading_bonus_month(data.catalog); // an approximation
 				preview_ages_month(data.catalog, state.current_date.to_ymd(state.start_date).year, &event_dice); // progress towards the next age
@@ -4979,6 +4980,18 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									study_report << "trading_bonus";
 									for(auto const& [g, holders] : c.trading_bonus) for(const auto k : holders) study_report << " " << g << ":" << c.countries[k].tag;
 									study_report << "\n";
+								}
+								{ // Province triggered modifiers after one monthly pass (restored).
+									const auto saved_profiles = c.province_profiles;
+									preview_triggered_modifiers_month(c);
+									size_t with = 0, active = 0; std::string shown;
+									for(size_t p = 1; p < c.province_profiles.size(); ++p) {
+										with += !c.province_profiles[p].triggered_modifiers.empty();
+										active += c.province_profiles[p].triggered_active.size();
+										for(auto const& n : c.province_profiles[p].triggered_active) if(shown.size() < 200) shown += " " + std::to_string(c.province_profiles[p].original_id) + ":" + n;
+									}
+									study_report << "triggered_modifiers provinces=" << with << " active=" << active << shown << "\n";
+									c.province_profiles = saved_profiles;
 								}
 								{ // Great powers at the start (preview_rank_great_powers).
 									preview_rank_great_powers(c);

@@ -1301,6 +1301,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				for(auto f = document.nodes[top].first_child; f; f = document.nodes[f].next_sibling) {
 					if(document.nodes[f].block && document.nodes[f].key == "potential") def.potential = f;
 					if(document.nodes[f].block && document.nodes[f].key == "trigger") def.trigger = f;
+					auto const& n = document.nodes[f];
+					if(!n.block && !n.value.empty() && (std::isdigit(static_cast<unsigned char>(n.value[0])) || n.value[0] == '-' || n.value[0] == '.'))
+						def.modifiers.emplace_back(n.key, std::atof(n.value.c_str()));
 				}
 				catalog.province_triggered_modifiers.insert_or_assign(document.nodes[top].key, def);
 			}
