@@ -4545,6 +4545,7 @@ inline double preview_imperial_authority_month(preview_catalog const& catalog) {
 }
 inline void preview_imperial_authority_tick(preview_catalog& catalog) {
 	catalog.imperial_authority = std::clamp(catalog.imperial_authority + preview_imperial_authority_month(catalog), 0.0, 100.0);
+	preview_sync_emperor_bonuses(catalog);
 }
 // The monthly decay of base unrest (FUN_1409f3400): UNREST_DECAY (1.0) / 12 a month, down to 0.
 inline void preview_base_unrest_month(preview_catalog& catalog) {

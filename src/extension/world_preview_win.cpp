@@ -5218,6 +5218,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				}
 				const uint16_t start_day = c.today;
 				study_report << "imperial_authority_month_at_start=" << preview_imperial_authority_month(c) << " (the saves: 0.214)\n";
+				if(const auto hab = c.tag_index.find("HAB"); hab != c.tag_index.end())
+					study_report << "HAB max_manpower=" << c.countries[hab->second].economy.max_manpower << " land_force_limit=" << c.countries[hab->second].economy.land_force_limit
+						<< " monthly_tax=" << c.countries[hab->second].economy.monthly_tax << " (1444 save: max_manpower 66106)\n";
 				std::unordered_map<std::string, unsigned> fired;
 				std::unordered_map<std::string, size_t> undecided;
 				preview_undecided_keys = &undecided;

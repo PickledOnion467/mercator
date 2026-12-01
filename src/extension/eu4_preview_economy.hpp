@@ -64,6 +64,33 @@ inline void preview_update_overextension(preview_catalog& catalog) {
 		country.overextension_applied = country.overextension;
 	}
 }
+// The emperor's states_in_hre (per member that is not a free city, the emperor excluded) and free_cities_in_hre (per
+// free city) static modifiers. The 1444 save's Austria has max_manpower 66,106: without them Mercator gives 21,750, with
+// 65 states x 500 + 12 free cities x 1,000 it gives 66,250. They are applied after the start armies are raised (with them
+// in the force limit Austria would raise 47 regiments against the save's 18). Kept in step with membership monthly.
+inline void preview_sync_emperor_bonuses(preview_catalog& catalog) {
+	unsigned emperor = 0;
+	for(unsigned k = 1; k < catalog.countries.size(); ++k) if(catalog.countries[k].owned && catalog.countries[k].is_emperor) { emperor = k; break; }
+	double states = 0, free = 0;
+	if(emperor)
+		for(unsigned k = 1; k < catalog.countries.size(); ++k) {
+			auto const& c = catalog.countries[k];
+			if(!c.owned || !c.capital || c.capital >= catalog.province_profiles.size() || !catalog.province_profiles[c.capital].hre) continue;
+			if(std::ranges::find(c.reform_keys, std::string("free_city")) != c.reform_keys.end() || c.free_city) ++free;
+			else if(k != emperor) ++states;
+		}
+	const auto apply = [&](unsigned who, char const* name, double times) {
+		if(!who || who >= catalog.countries.size() || times == 0) return;
+		if(const auto terms = catalog.named_modifiers.find(name); terms != catalog.named_modifiers.end())
+			for(auto const& [key, value] : terms->second) catalog.countries[who].start_modifiers[key] += value * times;
+	};
+	if(emperor == catalog.emperor_bonus_holder && states == catalog.emperor_bonus_states && free == catalog.emperor_bonus_free) return;
+	apply(catalog.emperor_bonus_holder, "states_in_hre", -catalog.emperor_bonus_states);
+	apply(catalog.emperor_bonus_holder, "free_cities_in_hre", -catalog.emperor_bonus_free);
+	apply(emperor, "states_in_hre", states);
+	apply(emperor, "free_cities_in_hre", free);
+	catalog.emperor_bonus_holder = emperor; catalog.emperor_bonus_states = states; catalog.emperor_bonus_free = free;
+}
 inline void preview_aggregate_economy(preview_catalog& catalog) {
 	preview_update_overextension(catalog);
 	auto const& k = catalog.economy_constants;

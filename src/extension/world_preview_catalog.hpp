@@ -743,6 +743,7 @@ struct preview_catalog {
 	std::vector<war> wars;
 	// Provinces ceded by event effects (cede_province), applied after the day's events (the window redraws the owners).
 	std::vector<std::pair<uint16_t, unsigned>> pending_cessions;
+	unsigned emperor_bonus_holder = 0; double emperor_bonus_states = 0, emperor_bonus_free = 0; // states_in_hre / free_cities_in_hre applied
 	double imperial_authority = 20; // the HRE's imperial authority (the 1444 save: 20.000; its source is not traced)
 	// add_trade_modifier: trade power for a country in a trade node until a day (catalog.today units), under a key.
 	struct trade_modifier { uint16_t node = 0; unsigned country = 0; double power = 0; int until = 0; std::string key; };

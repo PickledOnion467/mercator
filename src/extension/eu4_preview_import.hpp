@@ -2500,6 +2500,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				catalog.unit_types.push_back({key, unit.kind, unit.unit_type, term(key), unit.pips, unit.hull_size, unit.base_cannons, unit.sail_speed, unit.trade_power, unit.blockade});
 			std::ranges::sort(catalog.unit_types, {}, &preview_unit_type::key);
 			compute_preview_military(catalog, technologies);
+			preview_sync_emperor_bonuses(catalog); // after the start armies (states_in_hre / free_cities_in_hre)
+			preview_aggregate_economy(catalog);
 			// Ports on inland seas (galley waters): a province with a map edge to an inland sea zone.
 			std::unordered_set<unsigned> inland_waters;
 			for(auto const& profile : catalog.province_profiles) if(profile.inland_sea) inland_waters.insert(profile.original_id);
