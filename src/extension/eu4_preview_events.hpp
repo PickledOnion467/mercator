@@ -3015,6 +3015,27 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		return;
 	}
 	previous_branch_taken = false;
+	// while = { limit = { ... } effects } / while = { count = N effects }: the effects again while the limit holds (or N
+	// times). An undecided limit ends the loop; at most 1000 rounds (a guard: the game's own cap is not traced).
+	if(key == "while" && node.block) {
+		uint32_t limit = 0;
+		int count = -1;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			if(doc.nodes[part].block && doc.nodes[part].key == "limit") limit = part;
+			else if(!doc.nodes[part].block && doc.nodes[part].key == "count") count = std::atoi(doc.nodes[part].value.c_str());
+		}
+		for(int round = 0; round < 1000; ++round) {
+			if(count >= 0 ? round >= count : (!limit || preview_eval_trigger(doc, limit, {&catalog, ctx.country, ctx.year, ctx.province, ctx.root}) != true)) break;
+			bool inner = false;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+				if(doc.nodes[part].key == "limit" || doc.nodes[part].key == "count") continue;
+				preview_run_effect(doc, part, ctx, inner);
+			}
+		}
+		return;
+	}
+	// add_mandate: the Mandate of Heaven needs its DLC; without it there is no mandate to change.
+	if(key == "add_mandate" && std::ranges::find(catalog.active_dlcs, "Mandate of Heaven") == catalog.active_dlcs.end()) return;
 	if(key == "hidden_effect") { preview_run_effects(doc, index, ctx); return; }
 	if(key == "custom_tooltip" || key == "tooltip" || key == "name" || key == "ai_chance" || key == "highlight" || key == "trigger") return;
 	// random_list = { weight = { [modifier = { factor conditions }] effects } ... }: one entry by weight.
@@ -3345,6 +3366,9 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			}
 			return;
 		}
+		// set_in_empire = yes / no: the province joins or leaves the Holy Roman Empire (the countries' start facts for
+		// is_part_of_hre are not refreshed).
+		if(key == "set_in_empire" && (value == "yes" || value == "no")) { profile.hre = value == "yes"; return; }
 		// cede_province = <country>: the province goes to that country (owner and controller) once the day's events ran.
 		if(key == "cede_province" && !node.block) {
 			preview_trigger_scope scope{&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from};
@@ -3582,6 +3606,12 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(key == "add_mil_power") { c.military.power[2] += number; return; }
 	if(key == "add_years_of_income") { c.military.treasury += number * 12.0 * (c.economy.monthly_tax + c.economy.monthly_production); return; }
 	if(key == "set_country_flag") { preview_set_country_flag(c, value); c.flag_dates.try_emplace(value, ctx.today); return; }
+	// set_in_empire = yes / no (country scope): all the country's provinces join or leave the Holy Roman Empire.
+	if(key == "set_in_empire" && (value == "yes" || value == "no")) {
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+			if(catalog.owners[p] == ctx.country) catalog.province_profiles[p].hre = value == "yes";
+		return;
+	}
 	if(key == "set_ruler_flag") { if(std::ranges::find(c.ruler_flags, value) == c.ruler_flags.end()) c.ruler_flags.push_back(value); return; }
 	if(key == "clr_ruler_flag") { std::erase(c.ruler_flags, value); return; }
 	if(key == "set_heir_flag" || key == "clr_heir_flag") {
