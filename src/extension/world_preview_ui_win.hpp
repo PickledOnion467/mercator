@@ -2659,7 +2659,9 @@ class preview_world_interface {
 								icon.taken = true;
 								const auto [name, effect] = describe(key, icon);
 								level_row.value = name;
-								level_row.description = effect;
+								// The effect text: [Country.GetNobilityName]-style placeholders as their word, and three lines here
+								// (the icon's tooltip has it all).
+								level_row.description = reform_effect_lines(effect, 3);
 								level_row.tooltip = icon.tooltip;
 								level_row.icons.push_back(std::move(icon));
 							}
@@ -3301,6 +3303,25 @@ public:
 	// The reform view's rows: a level heading (its name and the reform taken) or one of the next level's reforms.
 	// One row per reform level (EU4's gov_view_reform_level_entry): its name, the reform taken (or the prompt), that
 	// reform's effect, and up to eight reform icons: the one taken for a past level, the options for the next level.
+	// A reform's effect text for the reform view: localisation placeholders such as [Country.GetNobilityName] become
+	// the word between Get and Name (Nobility), and at most `lines` lines are kept (an ellipsis marks the cut).
+	static std::wstring reform_effect_lines(std::wstring text, size_t lines) {
+		for(size_t open = text.find(L'['); open != std::wstring::npos; open = text.find(L'[', open + 1)) {
+			const size_t close = text.find(L']', open);
+			if(close == std::wstring::npos) break;
+			const auto inner = std::wstring_view(text).substr(open + 1, close - open - 1);
+			const size_t get = inner.rfind(L"Get"), name = inner.rfind(L"Name");
+			if(get == std::wstring_view::npos || name == std::wstring_view::npos || name <= get + 3) continue;
+			text.replace(open, close - open + 1, std::wstring(inner.substr(get + 3, name - get - 3)));
+		}
+		size_t at = 0;
+		for(size_t k = 0; k < lines; ++k) {
+			at = text.find(L'\n', at);
+			if(at == std::wstring::npos) return text;
+			if(k + 1 < lines) ++at;
+		}
+		return text.substr(0, at) + L" …";
+	}
 	struct reform_view_icon { std::wstring sprite, tooltip; bool enabled = false, taken = false; };
 	struct reform_view_row { bool heading = false; std::wstring label, value, tooltip, description; unsigned option = 0; std::vector<reform_view_icon> icons; };
 	std::vector<reform_view_row> reform_view_rows;

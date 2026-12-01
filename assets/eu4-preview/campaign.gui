@@ -1792,6 +1792,7 @@ guiTypes = {
 							size = { x = 235 y = 90 }
 							font = "vic_18"
 							format = "left"
+							mercator_style = "body"
 							mercator_binding = "row_description"
 						}
 					}
