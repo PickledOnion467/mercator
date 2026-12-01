@@ -1518,10 +1518,18 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		}
 		return false;
 	}
-	// Ruler skills (adm = N ...) at N or more.
-	if((node.key == "adm" || node.key == "dip" || node.key == "mil") && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
-		if(c.ruler.empty()) return false;
-		return double(c.ruler_skills[node.key == "adm" ? 0 : node.key == "dip" ? 1 : 2]) >= number();
+	// Ruler and heir skills (adm = N, heir_mil = N ...) at N or more; the keys are case-insensitive in the scripts
+	// (ADM = 6, heir_ADM = 6 in common/ruler_personalities).
+	if(node.key.size() <= 8 && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
+		std::string skill = node.key;
+		for(auto& ch : skill) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+		const auto slot = [](std::string_view k) { return k.ends_with("adm") ? 0 : k.ends_with("dip") ? 1 : 2; };
+		if(skill == "adm" || skill == "dip" || skill == "mil") {
+			if(c.ruler.empty()) return false;
+			return double(c.ruler_skills[slot(skill)]) >= number();
+		}
+		if(skill == "heir_adm" || skill == "heir_dip" || skill == "heir_mil")
+			return !c.heir.empty() && double(c.heir_skills[slot(skill)]) >= number();
 	}
 	if((node.key == "religion" || node.key == "primary_culture" || node.key == "religion_group" || node.key == "culture_group") &&
 			(value == "ROOT" || value == "FROM" || value == "THIS")) {
