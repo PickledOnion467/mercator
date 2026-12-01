@@ -1583,6 +1583,7 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
 - **Monthly** (`FUN_140771000`, called from the monthly game update `FUN_14075d690`): while the next age's `can_start` holds (`FUN_14008bac0`, which evaluates the trigger only), the progress at game +0x2428 gains 100 / `AGE_USHER_IN_TIME` (120 months).
 - **At 100:** the next age (file order of common/ages) becomes current (game +0x2420) and the progress returns to 0.
 - **Start years:** the `start` years in common/ages are not tested here. They only pick the scenario's age at the start.
-- **Not run:** `on_new_age` (on-actions +0xe48) and the age's other effects.
+- **on_new_age** (on-actions +0xe48) fires for every country in the game's list (+0x1ce8) after the switch. Ported for the countries that exist. The age's other effects (objectives, abilities) are not run.
+- **Forced study change:** with `can_start` cleared and progress at 99.5, the age becomes the Reformation, progress returns to 0, and on_new_age fires 665 times.
 - **Mercator:** `preview_ages_month` (`eu4_preview_events.hpp`); `can_start` is evaluated with no country in scope.
 - **Declare study:** 4 ages. The next age at 1444 is the Reformation, whose `can_start` (`is_religion_enabled = protestant`) is false, so progress stays 0.

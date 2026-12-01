@@ -1336,7 +1336,7 @@ struct preview {
 				preview_corruption_month(data.catalog); // yearly_corruption / 12, its static modifier
 				preview_government_values_month(data.catalog); // legitimacy, horde unity; prestige and marriage modifiers
 				preview_absolutism_month(data.catalog);
-				preview_ages_month(data.catalog, state.current_date.to_ymd(state.start_date).year); // progress towards the next age
+				preview_ages_month(data.catalog, state.current_date.to_ymd(state.start_date).year, &event_dice); // progress towards the next age
 				preview_loot_month(data.catalog, int(data.catalog.today)); // hostile armies loot
 				preview_war_exhaustion_month(data.catalog);
 				preview_reform_progress_monthly(data.catalog);
@@ -4980,6 +4980,16 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									for(int month = 0; month < 12; ++month) preview_ages_month(c, 1445);
 									study_report << "ages count=" << c.age_defs.size() << " current=" << key0 << " next=" << next << " can_start=" << holds << " progress_after_year=" << c.age_progress << "\n";
 									c.current_age_index = index0; c.age_progress = progress0; c.current_age_key = key0; c.current_age = title0;
+									{ // A forced change: the next age's can_start cleared and progress at 99.5; on_new_age fires (restored).
+										const auto saved_nations = c.countries; const auto saved_defs = c.age_defs; const auto fired0 = c.on_actions_fired["on_new_age"];
+										if(c.current_age_index < c.age_defs.size()) c.age_defs[c.current_age_index].can_start = 0;
+										c.age_progress = 99.5;
+										std::mt19937 age_dice{7u};
+										preview_ages_month(c, 1445, &age_dice);
+										study_report << "age_change new=" << c.current_age_key << " progress=" << c.age_progress << " on_new_age_fired=" << (c.on_actions_fired["on_new_age"] - fired0) << "\n";
+										c.countries = saved_nations; c.age_defs = saved_defs;
+										c.current_age_index = index0; c.age_progress = progress0; c.current_age_key = key0; c.current_age = title0;
+									}
 								}
 								{ // Legitimacy and horde unity over a year, republican tradition at the year tick; restored.
 									const auto saved_nations = c.countries;

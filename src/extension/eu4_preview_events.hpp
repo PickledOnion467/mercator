@@ -3514,9 +3514,10 @@ inline double preview_root_out_cost(preview_catalog const& catalog, unsigned cou
 }
 // Ages, monthly (FUN_140771000 from the monthly game update FUN_14075d690): while the next age's can_start holds
 // (FUN_14008bac0; the ages' start years are not tested there), its progress (game +0x2428) gains 100 /
-// AGE_USHER_IN_TIME (120 months). At 100 the next age begins and the progress returns to 0. on_new_age and the age's
+// AGE_USHER_IN_TIME (120 months). At 100 the next age begins, the progress returns to 0 and on_new_age (on_actions
+// +0xe48) fires for every country (the game's country list at +0x1ce8; Mercator: the countries that exist). The age's
 // other effects are not run. can_start is evaluated with no country in scope; an undecided condition stops progress.
-inline void preview_ages_month(preview_catalog& catalog, int year) {
+inline void preview_ages_month(preview_catalog& catalog, int year, std::mt19937* dice = nullptr) {
 	const auto next = catalog.current_age_index; // 1-based current; the next age's 0-based index
 	if(!next || next >= catalog.age_defs.size()) return;
 	auto const& age = catalog.age_defs[next];
@@ -3530,6 +3531,8 @@ inline void preview_ages_month(preview_catalog& catalog, int year) {
 	catalog.current_age_index = next + 1;
 	catalog.current_age_key = age.key;
 	catalog.current_age = age.title;
+	for(unsigned id = 1; id < catalog.countries.size(); ++id)
+		if(catalog.countries[id].owned) preview_fire_on_action(catalog, "on_new_age", id, dice);
 }
 // Absolutism, monthly (FUN_1402f36c0): when the current age enables it (its absolutism block; FUN_1403fa490 reads the
 // age's flag at +0xe8), + yearly_absolutism (0x112) / 12 (FUN_1402a0a20), within 0 and max_absolutism (0x113). A
