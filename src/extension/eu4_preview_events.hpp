@@ -3971,6 +3971,18 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		preview_make_subject(catalog, ctx.country, *who, type);
 		return;
 	}
+	// define_ruler_to_general = { ... }: the ruler leads armies (is_monarch_leader); the general's pips are not modelled.
+	if(key == "define_ruler_to_general") { if(!c.ruler.empty()) c.ruler_leader = true; return; }
+	// create_union = <country>: that country becomes the scope's junior partner in a personal union and takes its ruler
+	// (as an inheritance does: preview_make_subject, preview_copy_ruler); nothing when it is someone's subject already.
+	if(key == "create_union" && !node.block) {
+		const auto who = preview_scope_country({&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from}, value);
+		if(!who) { ++ctx.unhandled; return; }
+		if(!*who || *who == ctx.country || *who >= catalog.countries.size() || !catalog.countries[*who].owned || catalog.countries[*who].overlord) return;
+		preview_make_subject(catalog, ctx.country, *who, "personal_union");
+		preview_copy_ruler(catalog.countries[ctx.country], catalog.countries[*who]);
+		return;
+	}
 	// free_vassal = <country>: the country's subject becomes independent: the relation, the overlord's list entry and the
 	// subject type's static modifiers go.
 	if(key == "free_vassal" && !node.block) {
@@ -4053,6 +4065,24 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			for(auto const& [name, v] : old->second) c.start_modifiers[name] -= v;
 		for(auto const& [name, v] : found->second) c.start_modifiers[name] += v;
 		c.personal_deity = value;
+		return;
+	}
+	// change_government = X: the government type becomes X with the first reform of its first reform level (the reform
+	// chosen is inferred, not traced; scripts usually add the reform they want next with add_government_reform).
+	if(key == "change_government" && !node.block) {
+		const auto levels = catalog.reform_levels.find(value);
+		if(levels == catalog.reform_levels.end() || levels->second.empty() || levels->second[0].empty()) { ++ctx.unhandled; return; }
+		if(c.government_key == value) return;
+		preview_set_reforms(catalog, ctx.country, {}); // the old reforms' modifiers come off under the old basic reform
+		for(auto const& key2 : {catalog.basic_reform_of.find(c.government_key)})
+			if(key2 != catalog.basic_reform_of.end())
+				if(const auto d = catalog.reform_data_by_key.find(key2->second); d != catalog.reform_data_by_key.end())
+					for(auto const& [name, v] : d->second.modifiers) c.start_modifiers[name] -= v;
+		c.government_key = value;
+		if(const auto basic = catalog.basic_reform_of.find(value); basic != catalog.basic_reform_of.end())
+			if(const auto d = catalog.reform_data_by_key.find(basic->second); d != catalog.reform_data_by_key.end())
+				for(auto const& [name, v] : d->second.modifiers) c.start_modifiers[name] += v;
+		preview_set_reforms(catalog, ctx.country, {levels->second[0].front()});
 		return;
 	}
 	if((key == "add_government_reform" || key == "remove_government_reform") && !node.block) {
