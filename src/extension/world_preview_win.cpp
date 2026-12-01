@@ -1288,6 +1288,8 @@ struct preview {
 				// on_startup fires once for every country at the game's start (save_global_event_target_as = EmperorOfChina ...).
 				data.catalog.startup_fired = true;
 				assign_port_seas();
+				preview_start_validate_reforms(data.catalog); // reforms whose potential fails at the start
+				preview_aggregate_economy(data.catalog);
 				preview_start_institutions(data.catalog); // also registers the start's states (catalog.states)
 				preview_rank_great_powers(data.catalog);
 				preview_trading_bonus_month(data.catalog);
@@ -5183,6 +5185,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						for(size_t i = 0; i < top.size() && i < 8; ++i) study_report << " " << top[i].second << "x" << top[i].first;
 						study_report << "\n";
 					}
+					preview_start_validate_reforms(c);
+					preview_aggregate_economy(c);
 					for(unsigned id = 1; id < c.countries.size(); ++id) if(c.countries[id].owned) preview_fire_on_action(c, "on_startup", id, &dice);
 				}
 				std::array<double, 3> part_ms{};
@@ -5218,6 +5222,18 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				}
 				const uint16_t start_day = c.today;
 				study_report << "imperial_authority_month_at_start=" << preview_imperial_authority_month(c) << " (the saves: 0.214)\n";
+				{ // Every country's start economy, for comparing with a save (MERCATOR_ECONOMY_DUMP=<file>).
+					char path[512] = {};
+					if(GetEnvironmentVariableA("MERCATOR_ECONOMY_DUMP", path, sizeof(path))) {
+						std::ofstream dump(path);
+						for(auto const& k : c.countries)
+							if(k.owned) dump << k.tag << " " << k.economy.max_manpower << " " << k.economy.max_sailors << " " << k.economy.monthly_tax << " "
+								<< k.economy.monthly_production << " " << k.economy.land_force_limit << " " << k.economy.naval_force_limit << " "
+								<< preview_country_modifier(k, "global_manpower_modifier") << " " << preview_country_modifier(k, "global_manpower") << " |"
+								<< [&] { std::string r; for(auto const& p : k.privilege_keys) r += " " + p; for(auto const& p : k.reform_keys) r += " " + p;
+									r += " | mods"; for(auto const& m : k.timed_modifiers) r += " " + m.name; r += " | ideas " + simple_fs::native_to_utf8(k.national_ideas); return r; }() << "\n";
+					}
+				}
 				if(const auto hab = c.tag_index.find("HAB"); hab != c.tag_index.end())
 					study_report << "HAB max_manpower=" << c.countries[hab->second].economy.max_manpower << " land_force_limit=" << c.countries[hab->second].economy.land_force_limit
 						<< " monthly_tax=" << c.countries[hab->second].economy.monthly_tax << " (1444 save: max_manpower 66106)\n";
@@ -5693,8 +5709,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				require(std::ranges::any_of(french.subjects, [&](auto const& subject) {
 					return subject.first == orleans && subject.second == L"Appanage";
 				}), "French subjects lost the Orleans appanage from history/diplomacy");
-				require(!french.reforms.empty() && french.reforms[0].name == L"French Feudalism" &&
-					french.reforms[0].icon == L"government_reform_feudal_france_reform" && french.accepted_cultures.size() >= 3 &&
+				// feudal_france_reform needs Domination: without it the start drops it (the 1445.2.2 save, Domination off, has
+				// France's level empty), so the history reform shows only with the DLC.
+				const bool domination = std::ranges::find(data.catalog.active_dlcs, "Domination") != data.catalog.active_dlcs.end();
+				require((domination ? (!french.reforms.empty() && french.reforms[0].name == L"French Feudalism" &&
+						french.reforms[0].icon == L"government_reform_feudal_france_reform")
+						: std::ranges::none_of(french.reforms, [](auto const& r) { return r.name == L"French Feudalism"; })) &&
+					french.accepted_cultures.size() >= 3 &&
 					french.accepted_cultures[0].development > 0, "French reforms or accepted cultures not read from the country history");
 				require(std::ranges::count_if(french.estates, [](auto const& estate) {
 					return estate.first == L"Nobility" || estate.first == L"Clergy" || estate.first == L"Burghers";

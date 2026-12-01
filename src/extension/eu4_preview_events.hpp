@@ -2800,6 +2800,28 @@ inline void preview_set_reforms(preview_catalog& catalog, unsigned country, std:
 	c.gov_harem = c.gov_harem || has("has_harem");
 	c.government_attributes_known = true;
 }
+// The start's reforms checked against their potential: a history reform whose potential fails is dropped, leaving its
+// level empty. The 1445.2.2 save (Domination and Dharma off): France has history feudal_france_reform (needs Domination)
+// and an empty level ("" in its reform_stack); Kandy and Mysore have history nayankara_reform (needs Dharma) and
+// plutocratic_reform, with only plutocratic_reform in effect. An undecided potential keeps the reform.
+inline void preview_start_validate_reforms(preview_catalog& catalog) {
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& c = catalog.countries[id];
+		if(!c.owned) continue;
+		const auto levels = catalog.reform_levels.find(c.government_key);
+		if(levels == catalog.reform_levels.end()) continue;
+		const auto holds = [&](std::string const& reform) -> std::optional<bool> {
+			const auto cond = catalog.reform_condition_nodes.find(reform);
+			if(cond == catalog.reform_condition_nodes.end() || !cond->second.potential || cond->second.document >= catalog.event_documents.size()) return true;
+			return preview_eval_trigger(*catalog.event_documents[cond->second.document], cond->second.potential,
+				{&catalog, id, (catalog.start_days + int(catalog.today)) / 365, 0, id});
+		};
+		auto next = c.reform_keys;
+		const auto before = next.size();
+		std::erase_if(next, [&](std::string const& key) { return holds(key) == false; });
+		if(next.size() != before) preview_set_reforms(catalog, id, std::move(next));
+	}
+}
 // add_government_reform = X: X replaces the country's reform in the reform level of its government that lists X (no
 // change when no level of the government lists it).
 inline bool preview_add_government_reform(preview_catalog& catalog, unsigned country, std::string const& reform) {

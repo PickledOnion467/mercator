@@ -234,7 +234,7 @@ inline std::string preview_national_idea_tag(mercator::eu4::script::Document con
 	for(auto rule = doc.nodes[trigger].first_child; rule; rule = doc.nodes[rule].next_sibling) {
 		auto const& node = doc.nodes[rule];
 		if(node.block) return {};
-		if(node.key == "tag" && tag.empty()) tag = node.value;
+		if((node.key == "tag" || node.key == "TAG" || node.key == "Tag") && tag.empty()) tag = node.value; // keys are case-insensitive (AIR_ideas: TAG = AIR)
 		else if(!((node.key == "is_revolutionary" || node.key == "is_revolution_target") && node.value == "no")) return {};
 	}
 	return tag;
@@ -597,7 +597,7 @@ inline preview_start_condition read_preview_start_condition(mercator::eu4::scrip
 			else condition.children.push_back({kind::unknown, node.key});
 			continue;
 		}
-		if(node.key == "tag") condition.children.push_back({kind::tag, node.value});
+		if(node.key == "tag" || node.key == "TAG" || node.key == "Tag") condition.children.push_back({kind::tag, node.value});
 		else if(node.key == "capital" && !node.value.empty() && std::isdigit(static_cast<unsigned char>(node.value.front())))
 			condition.children.push_back({kind::capital_id, node.value});
 		else if(node.key == "has_dlc") condition.children.push_back({kind::dlc, node.value});
