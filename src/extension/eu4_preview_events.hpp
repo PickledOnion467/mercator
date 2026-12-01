@@ -1489,7 +1489,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	}
 	// Personalities from the country history; a ruler may have others EU4 gives at the start, so a missing one is undecided.
 	if(node.key == "ruler_has_personality" && std::ranges::find(c.ruler_personalities, value) != c.ruler_personalities.end()) return true;
-	if(node.key == "ruler_has_personality" && c.personalities_rolled) return false;
+	if(node.key == "ruler_has_personality" && (c.personalities_rolled || c.regency)) return false; // a regency council has none
 	// heir_has_personality / consort_has_personality: the rolled ones (preview_ruler_personalities_month).
 	if(node.key == "heir_has_personality" && !node.block) return !c.heir.empty() && std::ranges::find(c.heir_personalities, value) != c.heir_personalities.end();
 	if(node.key == "consort_has_personality" && !node.block) return c.has_consort && std::ranges::find(c.consort_personalities, value) != c.consort_personalities.end();
@@ -1504,6 +1504,9 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			if(node.key == "ruler_age" && c.ruler.empty()) return false;
 			if(node.key == "heir_age" && c.heir.empty()) return false;
 			if(node.key == "consort_age" && !c.has_consort) return false;
+			// A regency council without a birth date of its own is born on 1.1.1 (the 1444 save's Ragusa: birth_date=1.1.1),
+			// so its age is the current year.
+			if(node.key == "ruler_age" && c.regency && c.ruler_birth == INT_MIN) return double(int((catalog.start_days + catalog.today) / 365)) >= number();
 			const auto age = node.key == "ruler_age" ? age_of(c.ruler_birth, c.ruler_age) : node.key == "heir_age" ? age_of(c.heir_birth, c.heir_age) : age_of(c.consort_birth, -1);
 			if(!age) return std::nullopt;
 			return double(*age) >= number();
