@@ -865,7 +865,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			places.clear();
 			for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
 				auto const& pr = catalog.province_profiles[p];
-				for(auto const* k : {&pr.area_key, &pr.region_key, &pr.superregion_key}) if(!k->empty()) places.insert(*k);
+				for(auto const* k : {&pr.area_key, &pr.region_key, &pr.superregion_key, &pr.continent_key}) if(!k->empty()) places.insert(*k);
 			}
 			places_catalog = &catalog;
 		}
@@ -878,7 +878,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 				bool open = false;
 				for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
 					auto const& pr = catalog.province_profiles[p];
-					if(pr.area_key != node.key && pr.region_key != node.key && pr.superregion_key != node.key) continue;
+					if(pr.area_key != node.key && pr.region_key != node.key && pr.superregion_key != node.key && pr.continent_key != node.key) continue;
 					auto inner = scope;
 					if(!inner.root) inner.root = scope.country;
 					inner.province = uint16_t(p);
@@ -892,7 +892,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			bool any_province = false, open = false;
 			for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
 				auto const& pr = catalog.province_profiles[p];
-				if(pr.area_key != node.key && pr.region_key != node.key && pr.superregion_key != node.key) continue;
+				if(pr.area_key != node.key && pr.region_key != node.key && pr.superregion_key != node.key && pr.continent_key != node.key) continue;
 				any_province = true;
 				auto inner = scope;
 				if(!inner.root) inner.root = scope.country;
@@ -963,7 +963,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		// scripted triggers. Any other block is undecided.
 		if(!(node.key == "estate_loyalty" || node.key == "estate_influence" || node.key == "has_estate_influence_modifier" || node.key == "estate_territory" ||
 				node.key == "has_estate_led_regency" || node.key == "ruler_has_personality_ancestor" || node.key == "heir_has_personality_ancestor" ||
-				node.key == "consort_has_personality_ancestor" || node.key == "has_trade_modifier" || catalog.scripted_triggers.contains(node.key)))
+				node.key == "consort_has_personality_ancestor" || node.key == "has_trade_modifier" || node.key == "has_global_modifier_value" || catalog.scripted_triggers.contains(node.key)))
 			return std::nullopt;
 	}
 	// core_claim = <country>: the scope country has a core or a claim on a province that country owns (cb_core's
@@ -1490,11 +1490,18 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "has_province_modifier")
 			return std::ranges::any_of(profile.event_modifiers, [&](auto const& m) { return m.name == value; }) ||
 				std::ranges::any_of(profile.modifiers, [&](auto const& m) { return m == value; });
+		// is_capital_of = X: the province is X's capital.
+		if(node.key == "is_capital_of") {
+			const auto who = preview_scope_country(scope, value);
+			if(!who) return std::nullopt;
+			return *who && *who < catalog.countries.size() && catalog.countries[*who].capital == scope.province;
+		}
 		// type = all / any inside a scope block (read there).
 		if(node.key == "type" && (value == "all" || value == "any")) return true;
 		// country_or_non_sovereign_subject_holds = X: the owner is X or a subject of X other than a tributary (tributaries
 		// keep their sovereignty; inferred from the name and the wiki, not traced in eu4.exe).
-		if(node.key == "country_or_non_sovereign_subject_holds") {
+		// country_or_vassal_holds: taken as the same test (any subject but a tributary; inferred from the name).
+		if(node.key == "country_or_non_sovereign_subject_holds" || node.key == "country_or_vassal_holds") {
 			const auto who = preview_scope_country(scope, value);
 			if(!who) return std::nullopt;
 			if(!owner || !*who) return false;
@@ -1560,6 +1567,27 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// Not modelled, so none as at the start: colonies (colonisation), trade embargoes, disasters.
 	if((node.key == "num_of_colonies" || node.key == "num_of_trade_embargos") && !node.block) return 0.0 >= number();
 	if(node.key == "has_any_disaster" && (yes || no)) return no;
+	// has_global_modifier_value = { which value }: the country's modifier total is at least value.
+	if(node.key == "has_global_modifier_value" && node.block && !scope.province) {
+		std::string which; double at_least = 0;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			if(doc.nodes[part].key == "which") which = doc.nodes[part].value;
+			else if(doc.nodes[part].key == "value") at_least = std::atof(doc.nodes[part].value.c_str());
+		}
+		if(which.empty()) return std::nullopt;
+		return preview_country_modifier(c, which) >= at_least;
+	}
+	// num_of_colonists = N: the country's colonists (the colonists modifier); in_league: the Holy Roman Empire's religious
+	// leagues are not modelled (none is joined).
+	if(node.key == "num_of_colonists" && !node.block && !scope.province) return std::floor(preview_country_modifier(c, "colonists")) >= number();
+	if(node.key == "in_league" && !node.block) return false;
+	// num_of_provinces_in_states = N: the country's provinces in its states.
+	if(node.key == "num_of_provinces_in_states" && !node.block && !scope.province) {
+		double count = 0;
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+			if(catalog.owners[p] == scope.country && catalog.states.contains(catalog.province_profiles[p].area_key + "|" + std::to_string(scope.country))) ++count;
+		return count >= number();
+	}
 	if(node.key == "is_monarch_leader" && (yes || no) && !scope.province) return (!c.ruler.empty() && c.ruler_leader) == yes;
 	// war_score = N: the country's side's score in its war (preview_war_score). 0 at peace; with several wars undecided
 	// (which one eu4.exe reads is not traced). Condottieri are not rented in the preview.
