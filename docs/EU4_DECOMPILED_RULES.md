@@ -1660,6 +1660,25 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   the effect. Mercator does that for define_heir (define_ruler without an age is not changed: the type numbering of
   +0x43c is not settled).
 
+## Imperial authority (Holy Roman Empire)
+
+- Monthly change (FUN_140707aa0, its tooltip keys in brackets), with the emperor's modifiers:
+  - +0.1 when no member is at war with another member (PEACE_IN_EMPIRE);
+  - free cities, at most MAX_FREE_CITIES (12) + max_free_cities, x IMPERIAL_CITY_IA (0.005) x (1 + free_city_imperial_authority);
+  - princes (FUN_140708c60): members / HRE_PRINCE_AUTHORITY_THRESHOLD (25) x IMPERIAL_AUTHORITY_FROM_PRINCES (0.075) -
+    0.075, x (1 + imperial_authority) when positive, / (1 + imperial_authority) when negative;
+  - LACK_OF_ELECTORS_HIT (-0.1) per elector missing below DESIRED_NUM_OF_ELECTORS (7) + max_electors, and per elector
+    that is a subject;
+  - HRE_HERETIC_PENALTY (-0.01) per heretic member, halved after the Peace of Westphalia;
+  - HRE_FOREIGN_CONTROL_PENALTY (-0.005) per empire province owned by a non-member or by a member that is a non-member's
+    subject;
+  - + imperial_authority_value; a positive total x (1 + imperial_authority).
+- Checked: the 1444.11.13 save (78 members with the capital in the empire, 12 free cities, 11 + 10 foreign-held
+  provinces, no wars) gives 0.214 a month; the saves go 20.000 -> 20.642 over the three monthly ticks to 1445.2.2.
+  Mercator's start value: 0.214.
+- Not modelled: the emperor's reforms and actions (the player's or the AI's), elections, the Reformation's effect on
+  the empire's religion.
+
 ## Ruler personalities
 
 - **Count** (`FUN_140312c50`, the country update): an adult ruler (`AGE_OF_ADULTHOOD` 15) has 1 personality, a second after `FIRST_EXTRA_PERSONALITY` (10) years of rule, and a third after `YEARS_PER_EXTRA_PERSONALITY` (15) more. That is at most 1 + `MAX_EXTRA_PERSONALITIES` (3).

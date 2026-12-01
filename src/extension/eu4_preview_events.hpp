@@ -1691,6 +1691,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// Not modelled, so none as at the start: colonies (colonisation), trade embargoes, disasters.
 	if((node.key == "num_of_colonies" || node.key == "num_of_trade_embargos") && !node.block) return 0.0 >= number();
 	if(node.key == "has_any_disaster" && (yes || no)) return no;
+	if(node.key == "imperial_authority" && !node.block) return catalog.imperial_authority >= number();
 	// has_leader = "Name": a living leader of the country has that name (the history's leaders as the management panel
 	// lists them, "Type · Name"; leaders recruited or killed in play are not tracked).
 	if(node.key == "has_leader" && !node.block && !scope.province && scope.country < catalog.management.size()) {
@@ -4481,6 +4482,69 @@ inline void preview_gov_powers_month(preview_catalog& catalog) {
 			}
 		}
 	}
+}
+// The Holy Roman Empire's monthly imperial authority change (FUN_140707aa0; tooltip keys in brackets), in the
+// emperor's modifiers:
+// - +0.1 when no member is at war with another member (PEACE_IN_EMPIRE);
+// - free cities, at most MAX_FREE_CITIES (12) + max_free_cities, x IMPERIAL_CITY_IA (0.005) x (1 + free_city_imperial_authority);
+// - princes (FUN_140708c60): members / HRE_PRINCE_AUTHORITY_THRESHOLD (25) x IMPERIAL_AUTHORITY_FROM_PRINCES (0.075) - 0.075,
+//   x (1 + imperial_authority) when positive, / (1 + imperial_authority) when negative (HRE_NUM_PRINCES_IMPACT);
+// - LACK_OF_ELECTORS_HIT (-0.1) per elector missing below DESIRED_NUM_OF_ELECTORS (7) + max_electors, and per elector
+//   that is a subject (VASSALIZED_ELECTORS);
+// - HRE_HERETIC_PENALTY (-0.01) per member not of the empire's religion (catholic), halved after Westphalia (not modelled);
+// - HRE_FOREIGN_CONTROL_PENALTY (-0.005) per empire province held by a country that is not a member;
+// - + imperial_authority_value; a positive total x (1 + imperial_authority).
+// Members: countries whose capital is in the empire. Free cities: members with the free_city reform. Inferred: that the
+// prince count includes the emperor, and that the empire's religion is catholic throughout (no Reformation yet).
+inline double preview_imperial_authority_month(preview_catalog const& catalog) {
+	unsigned emperor = 0;
+	for(unsigned k = 1; k < catalog.countries.size(); ++k) if(catalog.countries[k].owned && catalog.countries[k].is_emperor) { emperor = k; break; }
+	if(!emperor) return 0;
+	auto const& e = catalog.countries[emperor];
+	const auto member = [&](unsigned k) {
+		auto const& c = catalog.countries[k];
+		return c.owned && c.capital && c.capital < catalog.province_profiles.size() && catalog.province_profiles[c.capital].hre;
+	};
+	int princes = 0, free_cities = 0, electors = 0, vassal_electors = 0, heretics = 0, foreign = 0;
+	for(unsigned k = 1; k < catalog.countries.size(); ++k) {
+		if(!member(k)) continue;
+		auto const& c = catalog.countries[k];
+		++princes;
+		if(std::ranges::find(c.reform_keys, std::string("free_city")) != c.reform_keys.end()) ++free_cities;
+		if(c.is_elector) { ++electors; if(c.overlord) ++vassal_electors; }
+		if(c.religion_key != "catholic") ++heretics;
+	}
+	// Foreign control: owned by a non-member, or by a member that is a non-member's subject (the define's "owned or
+	// vassalised"; with it the 1444 save's 78 members, 12 free cities and 21 such provinces give 0.214 a month, exactly
+	// the 20.000 -> 20.642 of the 1444.11.13 and 1445.2.2 saves over three monthly ticks).
+	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
+		const unsigned o = catalog.owners[p];
+		if(!catalog.province_profiles[p].hre || !o || o >= catalog.countries.size()) continue;
+		if(!member(o) || (catalog.countries[o].overlord && !member(catalog.countries[o].overlord))) ++foreign;
+	}
+	bool peace = true;
+	for(auto const& w : catalog.wars) {
+		const bool a = std::ranges::any_of(w.attackers, member), d = std::ranges::any_of(w.defenders, member);
+		if(a && d) { peace = false; break; }
+	}
+	const double growth = preview_country_modifier(e, "imperial_authority");
+	double total = peace ? 0.1 : 0.0;
+	total += std::min(double(free_cities), 12.0 + std::floor(preview_country_modifier(e, "max_free_cities"))) * 0.005 *
+		(1.0 + preview_country_modifier(e, "free_city_imperial_authority"));
+	double from_princes = double(princes) / 25.0 * 0.075 - 0.075;
+	from_princes = from_princes > 0 ? from_princes * (1.0 + growth) : from_princes / (1.0 + growth);
+	total += from_princes;
+	const double desired = 7.0 + std::floor(preview_country_modifier(e, "max_electors"));
+	if(electors < desired) total += (desired - electors) * -0.1;
+	total += vassal_electors * -0.1;
+	total += heretics * -0.01;
+	total += foreign * -0.005;
+	total += preview_country_modifier(e, "imperial_authority_value");
+	if(total > 0) total *= 1.0 + growth;
+	return total;
+}
+inline void preview_imperial_authority_tick(preview_catalog& catalog) {
+	catalog.imperial_authority = std::clamp(catalog.imperial_authority + preview_imperial_authority_month(catalog), 0.0, 100.0);
 }
 // The monthly decay of base unrest (FUN_1409f3400): UNREST_DECAY (1.0) / 12 a month, down to 0.
 inline void preview_base_unrest_month(preview_catalog& catalog) {

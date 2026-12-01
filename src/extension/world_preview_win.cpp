@@ -1355,6 +1355,7 @@ struct preview {
 				preview_ages_month(data.catalog, state.current_date.to_ymd(state.start_date).year, &event_dice); // progress towards the next age
 				preview_base_unrest_month(data.catalog); // add_unrest's base unrest decays
 				preview_gov_powers_month(data.catalog); // government mechanic powers and their scaled modifiers
+				preview_imperial_authority_tick(data.catalog); // the HRE's imperial authority
 				preview_loot_month(data.catalog, int(data.catalog.today)); // hostile armies loot
 				preview_war_exhaustion_month(data.catalog);
 				preview_reform_progress_monthly(data.catalog);
@@ -5216,6 +5217,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					c.cardinals = saved;
 				}
 				const uint16_t start_day = c.today;
+				study_report << "imperial_authority_month_at_start=" << preview_imperial_authority_month(c) << " (the saves: 0.214)\n";
 				std::unordered_map<std::string, unsigned> fired;
 				std::unordered_map<std::string, size_t> undecided;
 				preview_undecided_keys = &undecided;
@@ -5252,6 +5254,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				for(auto const& [id, n] : fired) top.emplace_back(n, id);
 				std::ranges::sort(top, std::greater{});
 				study_report << "reform_desire_after_ai_year=" << c.reform_desire << "\n";
+				study_report << "imperial_authority_month=" << preview_imperial_authority_month(c) << " (1444 save 20.000 -> 1445.2.2 20.642: 0.214 a month)\n";
 				study_report << "ai_events year: run=" << c.ai_events_run << " unhandled_effects=" << c.ai_events_unhandled << " left=" << c.ai_events.size() <<
 					" roll_ms_per_month=" << roll_ms / 12 << " (country " << part_ms[0] / 12 << " pulses " << part_ms[1] / 12 << " province " << part_ms[2] / 12 << ")" << " total_ms=" << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count() << " top:";
 				for(size_t k = 0; k < top.size() && k < 10; ++k) study_report << " " << top[k].second << "=" << top[k].first;
