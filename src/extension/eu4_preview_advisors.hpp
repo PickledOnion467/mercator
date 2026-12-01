@@ -3,6 +3,7 @@
 // they give (FUN_14037f5f0: the employed advisor of a category adds its skill to that category's monthly power).
 #include "world_preview_catalog.hpp"
 #include "eu4_preview_economy.hpp"
+#include "eu4_preview_events.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -84,6 +85,27 @@ inline void preview_advisors_month(preview_catalog& catalog, int today, std::mt1
 		for(size_t seat = 0; seat < c.advisors.size(); ++seat)
 			if(c.advisors[seat] && dies(*c.advisors[seat])) preview_fire_advisor(catalog, c, seat);
 	}
+}
+// Promoting a hired advisor (the AI's evaluation FUN_140116b40 and the cost FUN_1401ad2d0 give the checks): Cradle of
+// Civilization (DLC flag 0x14233ff24, mask bit 0x800), skill below MAXIMUM_ADVISOR_SKILL (5), the advisor's culture
+// accepted by the country (FUN_1402fc3e0, with cultural union), and PROMOTE_COST_MONTHS_ADVISOR_SALARY (60) months of
+// its current salary from the treasury; the skill rises by one.
+inline double preview_promote_cost(preview_catalog const& catalog, preview_country const& c, preview_country::advisor const& a, int year) {
+	return 60.0 * preview_advisor_salary(catalog, c, a, year);
+}
+inline bool preview_can_promote(preview_catalog const& catalog, preview_country const& c, size_t category, int year) {
+	if(category > 2 || !c.advisors[category]) return false;
+	if(std::ranges::find(catalog.active_dlcs, std::string("Cradle of Civilization")) == catalog.active_dlcs.end()) return false;
+	auto const& a = *c.advisors[category];
+	if(a.skill >= 5 || !preview_culture_accepted(catalog, c, a.culture)) return false;
+	return c.military.treasury >= preview_promote_cost(catalog, c, a, year);
+}
+inline bool preview_promote_advisor(preview_catalog const& catalog, preview_country& c, size_t category, int year) {
+	if(!preview_can_promote(catalog, c, category, year)) return false;
+	auto& a = *c.advisors[category];
+	c.military.treasury -= preview_promote_cost(catalog, c, a, year);
+	++a.skill;
+	return true;
 }
 }
 }

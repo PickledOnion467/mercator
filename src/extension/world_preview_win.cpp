@@ -903,6 +903,13 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::advisor_promote:
+			// The court's promote button (preview_promote_advisor): +1 skill for 60 months of salary.
+			if(const auto player = frontend.playing_country(); player && target.argument >= 1 && target.argument <= 3) {
+				if(preview_promote_advisor(data.catalog, data.catalog.countries[player], target.argument - 1, preview_calendar_year(data.catalog))) preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::build_open:
 			// A building slot of the player's own province: open the build list (eu4_preview_buildings.hpp).
 			if(const auto player = frontend.playing_country(); player && selected && selected < data.catalog.owners.size() && data.catalog.owners[selected] == player) {
@@ -4049,6 +4056,20 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								study_report << "advisors pool=" << pool_size << " [" << pool << "] hired_adm=" <<
 									(player_nation.advisors[0] ? player_nation.advisors[0]->type : std::string("-")) << " salary=" << salary <<
 									" adm_gain=" << adm_gain_before << "->" << preview_monthly_power(player_nation, 0) << "\n";
+								if(player_nation.advisors[0]) { // promotion, with Cradle of Civilization on for the study
+									const auto saved_dlcs = data.catalog.active_dlcs;
+									const double treasury_before = player_nation.military.treasury;
+									player_nation.military.treasury += 1000;
+									const bool off = preview_can_promote(data.catalog, player_nation, 0, 1444);
+									data.catalog.active_dlcs.push_back("Cradle of Civilization");
+									const int skill_before = player_nation.advisors[0]->skill;
+									const double cost = preview_promote_cost(data.catalog, player_nation, *player_nation.advisors[0], 1444);
+									const bool promoted = preview_promote_advisor(data.catalog, player_nation, 0, 1444);
+									study_report << "advisor_promote without_dlc=" << off << " promoted=" << promoted << " skill=" << skill_before << "->" << player_nation.advisors[0]->skill
+										<< " cost=" << cost << "\n";
+									data.catalog.active_dlcs = saved_dlcs;
+									player_nation.military.treasury = treasury_before;
+								}
 								preview_fire_advisor(data.catalog, player_nation, 0);
 								// Rulers: kill_ruler crowns the heir; define_ruler sets a new ruler.
 								static std::vector<std::shared_ptr<mercator::eu4::script::Document>> study_scripts;

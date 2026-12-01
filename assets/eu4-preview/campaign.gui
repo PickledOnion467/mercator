@@ -7436,6 +7436,16 @@ guiTypes = {
 					format = "left"
 					mercator_binding = "court_advisor_1"
 				}
+				# EU4 countrycourtview.gui advisor_promote (GFX_promote_advisor), next to the dismiss button.
+				guiButtonType = {
+					name = "court_advisor_1_promote"
+					position = { x = 352 y = 278 }
+					quadTextureSprite = "GFX_promote_advisor"
+					mercator_when = "court_advisor_1_promote"
+					mercator_action = "advisor_promote"
+					mercator_argument = "1"
+					mercator_tooltip = "Promote this advisor: +1 skill for 60 months of salary (Cradle of Civilization; accepted culture; skill up to 5)."
+				}
 				guiButtonType = {
 					name = "court_advisor_1_fire"
 					position = { x = 376 y = 278 }
@@ -7453,6 +7463,16 @@ guiTypes = {
 					format = "left"
 					mercator_binding = "court_advisor_2"
 				}
+				# EU4 countrycourtview.gui advisor_promote (GFX_promote_advisor), next to the dismiss button.
+				guiButtonType = {
+					name = "court_advisor_2_promote"
+					position = { x = 352 y = 302 }
+					quadTextureSprite = "GFX_promote_advisor"
+					mercator_when = "court_advisor_2_promote"
+					mercator_action = "advisor_promote"
+					mercator_argument = "2"
+					mercator_tooltip = "Promote this advisor: +1 skill for 60 months of salary (Cradle of Civilization; accepted culture; skill up to 5)."
+				}
 				guiButtonType = {
 					name = "court_advisor_2_fire"
 					position = { x = 376 y = 302 }
@@ -7469,6 +7489,16 @@ guiTypes = {
 					font = "vic_18"
 					format = "left"
 					mercator_binding = "court_advisor_3"
+				}
+				# EU4 countrycourtview.gui advisor_promote (GFX_promote_advisor), next to the dismiss button.
+				guiButtonType = {
+					name = "court_advisor_3_promote"
+					position = { x = 352 y = 326 }
+					quadTextureSprite = "GFX_promote_advisor"
+					mercator_when = "court_advisor_3_promote"
+					mercator_action = "advisor_promote"
+					mercator_argument = "3"
+					mercator_tooltip = "Promote this advisor: +1 skill for 60 months of salary (Cradle of Civilization; accepted culture; skill up to 5)."
 				}
 				guiButtonType = {
 					name = "court_advisor_3_fire"

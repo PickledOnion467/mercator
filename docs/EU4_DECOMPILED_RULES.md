@@ -518,6 +518,15 @@ Opening it closes the management view and the army selection, as EU4's peace vie
     - culture and religion: a province of the country (the preview takes the capital); a name from the country's
       monarch names.
     - Declare study: France's pool holds 9 advisors, 3 a category.
+  - **Promoting** a hired advisor (the court's promote button). The checks come from the AI's evaluation (FUN_140116b40)
+    and the cost from FUN_1401ad2d0:
+    - Cradle of Civilization (DLC flag 0x14233ff24, mask bit 0x800 in FUN_140cc5ba0). It is disabled in this install.
+    - skill below MAXIMUM_ADVISOR_SKILL (5);
+    - the advisor's culture accepted (FUN_1402fc3e0, with cultural union);
+    - PROMOTE_COST_MONTHS_ADVISOR_SALARY (60) months of the current salary.
+    - Skill rises by one.
+    - Declare study, with the DLC on: France's artist goes from skill 2 to 3 for 120.6 ducats. It is refused without
+      the DLC.
   - Not modelled: names and dynasties that a script leaves for the game to generate, and regency council skills.
 - **Declare study:** kill_ruler on France crowns Louis (4/3/2) with legitimacy 95 and −1 stability. Hiring the skill-2 artist costs 2.01 a month and raises administrative power from 7 to 9 a month.
 
@@ -876,7 +885,7 @@ Ported in src/extension/eu4_preview_events.hpp (`preview_governing_capacity`, `p
 - Not modelled: trade companies, an area's state_governing_cost_increase, the AI's reform bias when over capacity.
 
 - **DLC flags** (FUN_140cc5ba0 maps DLC names to mask bits; FUN_140cc6140 maps bits to the flag bytes): Wealth of
-  Nations bit 0x2 -> 0x14233ff50, Res Publica 0x4 -> 0x14233fed4, Mandate of Heaven 0x200 -> 0x14233ff2c, Dharma
+  Nations bit 0x2 -> 0x14233ff50, Res Publica 0x4 -> 0x14233fed4, Mandate of Heaven 0x200 -> 0x14233ff2c, Cradle of Civilization 0x800 -> 0x14233ff24, Dharma
   0x2000 -> 0x14233ff98.
 
 ## Total opinion (has_opinion)
