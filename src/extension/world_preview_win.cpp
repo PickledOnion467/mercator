@@ -4493,20 +4493,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							c.countries = saved_countries;
 							c.today = saved_today;
 						}
+						// Governing capacity used and available (France 1445 save: ENG 286.52, VEN 139.75, GEN 62, MNG 1055.47).
+						study_report << "governing_capacity:";
 						for(unsigned id = 1; id < c.countries.size(); ++id)
-							if(c.countries[id].owned) {
-								auto const& k = c.countries[id];
-								study_report << "gc " << k.tag << " " << preview_governing_used(c, id) << " " << preview_governing_capacity(k);
-								if(k.tag == "FRA" || k.tag == "CAS" || k.tag == "VEN" || k.tag == "ENG") {
-									double dev = 0, local = 0;
-									for(size_t p = 1; p < c.owners.size(); ++p) if(c.owners[p] == id) {
-										dev += c.province_profiles[p].development[0] + c.province_profiles[p].development[1] + c.province_profiles[p].development[2];
-										local += c.province_governing_local[p];
-									}
-									study_report << " dev=" << dev << " governing_cost=" << preview_country_modifier(k, "governing_cost") << " state_cost=" << preview_country_modifier(k, "state_governing_cost") << " local_sum=" << local;
-								}
-								study_report << "\n";
-							}
+							if(c.countries[id].owned && (c.countries[id].tag == "ENG" || c.countries[id].tag == "VEN" || c.countries[id].tag == "GEN" || c.countries[id].tag == "MNG"))
+								study_report << " " << c.countries[id].tag << "=" << preview_governing_used(c, id) << "/" << preview_governing_capacity(c.countries[id]);
+						study_report << "\n";
 						study_report << "reform_progress_3_months:";
 						for(size_t i = 0; i < top.size() && i < 8; ++i) study_report << " " << top[i].second << "x" << top[i].first;
 						study_report << "\n";
