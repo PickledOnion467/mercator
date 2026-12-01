@@ -373,7 +373,7 @@ Opening it closes the management view and the army selection, as EU4's peace vie
   - × `ALLY_AE_MULT` 1.5 for allies not fully called in (does not arise in Mercator's two-country wars);
   - m (`FUN_14099b7b0`) is the war goal's `badboy_factor` when its peace options cover the demand, `DEFENDER_AE_MULT` 0.75 for a defender when they do not, else 1. `fallback_wargoal` lets only its defender demand provinces, with badboy_factor 1, so m = 1 in Mercator's wars.
   - The peace window's summary shows the total. Declare study: 6 Castilian provinces, AE 43.8.
-  - Each observer's share (`FUN_140385d40`: culture, religion, distance, development) and the opinion it costs are not modelled.
+  - Each observer's share is now ported (`FUN_140385d40`, see "Aggressive expansion as observers take it" below).
 - **Overextension of a demand** (`FUN_1409a76d0`, the province list's column): for a province the demander has no core on, min(development, 30) × `OVEREXTENSION_FACTOR` 0.8 %, × (1 − X).
   - X (`FUN_1403fa4b0`) is a cached country value plus `administrative_efficiency` (modifier 0x111), at most 0.9.
   - X is 0 for every country in the 1444 save: its `overextension_percentage` is exactly 0.8% per uncored development for all 18 overextended countries.
@@ -385,7 +385,7 @@ Opening it closes the management view and the army selection, as EU4's peace vie
 
 **Not modelled yet:**
 - the full peace view (tabs, choosing provinces, belligerents) and other peace options (gold, subjugation, release …);
-- aggressive expansion as other countries see it (opinion, coalitions);
+- coalitions (the AI's), and AE from other actions than peace treaties;
 - EU4's rules on full annexation;
 
 ## Technology
@@ -866,8 +866,8 @@ only when the whole range is on one side of `value`.
 - **Absent in the preview's world** (0): rivals (and enemy_of_my_enemy, allied_to_rival), hegemons, defenders of the
   faith, accesses, embargoes, trade power transfers, trade leagues, subsidies, support of
   independence, excommunication and invasion nations.
-- **Aggressive expansion** (FUN_140426b40) is not ported: the opinion of a country that has taken provinces in a peace
-  has no floor.
+- **Aggressive expansion** (FUN_140426b40): the opinion floor of a country that has taken provinces is not ported. The
+  AE opinion itself is (below).
 - **Not ported:** a subject and its overlord (the subject relation's part, from liberty desire and the subject type):
   `has_opinion` stays undecided between them.
 - **Bordering** is a country owning a province next to one the other owns, rebuilt once a day.
@@ -1200,3 +1200,40 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
 - Naval combat.
 - The starting treasury's X for large countries (Ming).
 - The AI.
+
+## Aggressive expansion as observers take it
+
+FUN_140385d40 gives each other country's share of a province's AE A (the peace treaty's
+`preview_peace_province_ae`). The peace treaty then adds it as the opinion modifier `aggressive_expansion` (opinion −1 a
+point, min −1000, yearly_decay 2) through FUN_140383ef0. Every country except the conqueror observes; the discovery
+check on the observer's capital is not ported. The defines are confirmed through the defines loader's table
+(DefineTable): 0x14233ded0 AE_SAME_CULTURE ... 0x14233debc AE_ATTACKER_DEVELOPMENT.
+
+- **Relations:**
+  - the conqueror's own subject: A × (1 − 0.9) (constant at 0x141c33798);
+  - an ally, or a country at war on its side: A × (1 − 0.5) (FUN_140388210). A 0.33 case under a war condition is not
+    identified.
+- **Development:** A × (1 + min(0.5, AE_ATTACKER_DEVELOPMENT × 10 × the conqueror's raw development) − the same for the
+  loser with AE_DEFENDER_DEVELOPMENT).
+  - In fixed point that is 0.1 per development point, so the 0.5 cap is reached at 5 development. The define's comment
+    says 1000; the code is followed.
+  - The same field (0xe1c) gives the capital discount's 5% per 100, so its scale is known.
+- **Primitives:** A × (1 + AE_PRIMITIVES) for a primitive observer.
+- **Cores:** A × (1 − 0.33) (0x141c337ac) when the conqueror already has a core there and the observer has none.
+- **Distance:** when the observer has no core there, A ÷ (1 + AE_DISTANCE_BASE × max(0, d − 50) / 100).
+  - d is the shortest distance from the observer's provinces (FUN_1402d2250; 0 when it owns the province).
+  - Distances are great-circle map pixels, as for state maintenance.
+- **Factor f**, starting at 1:
+  - +AE_SAME_CULTURE when the province's culture is the observer's, else +AE_SAME_CULTURE_GROUP for its group;
+  - +AE_SAME_RELIGION when the loser's religion is the observer's, with +AE_INFIDEL_CONQUEST when the conqueror is of
+    another religion group; else AE_SAME_RELIGION_GROUP (0) or AE_DIFFERENT_RELIGION (−0.5);
+  - +AE_HRE_INTERNAL for an HRE province with the observer's capital in the HRE;
+  - +AE_SAME_OVERLORD when the observer's overlord is the loser's. When the observer is the overlord of both the
+    conqueror and the loser, f starts at 1.5.
+- **Final multipliers:** × (1 + ae_impact, at least −0.9) × max(0.01, 1 − administrative efficiency), at least 0.
+- **Not ported:** spy networks and the emperor's reform that blocks AE in the HRE.
+- **AE decay:** the yearly opinion tick, which is not traced for this modifier.
+- **Declare study:** France takes Castilian provinces worth 48.45 AE:
+  - Castile −96.9 (same culture and religion, f = 2);
+  - Portugal −90.7, Aragon −83.7, Navarra −77.4, England −60.0;
+  - 664 observers in all.
