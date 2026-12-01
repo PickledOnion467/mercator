@@ -834,7 +834,9 @@ only when the whole range is on one side of `value`.
   - the Mandate of Heaven (syncretic faiths) and Res Publica (dictatorships) parts are off without those DLCs.
   - secondary religions (the history's secondary_religion: Tengri countries' vajrayana): the religion opinions
     count a match through either country's secondary religion as the same religion (FUN_14036e300), and
-    same_secondary_religion adds when both share one. `has_secondary_religion` reads it.
+    same_secondary_religion adds when both share one. `has_secondary_religion` and the `secondary_religion` trigger
+    read it; the `secondary_religion` effect sets it (a religion or a scope word for that country's religion) and
+    fires on_secondary_religion_change; `change_to_secondary_religion` makes it the state religion.
 - **Culture modifiers:** relation_with_same_culture, relation_with_same_culture_group, relation_with_accepted_culture
   or relation_with_other_culture.
 - **Relations:**

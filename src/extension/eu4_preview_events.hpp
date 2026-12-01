@@ -704,8 +704,16 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	}
 	// None in the preview yet: defenders of the faith, forced conversions, incidents, estate-led regencies.
 	if(node.key == "is_defender_of_faith" && (yes || no)) return no;
-	// has_secondary_religion = yes / <religion>: the history's secondary_religion (changes in play are not modelled).
+	// has_secondary_religion = yes / <religion>, secondary_religion = <religion or scope word>: the country's secondary
+	// religion (the history's, then the secondary_religion effect).
 	if(node.key == "has_secondary_religion") return (yes || no) ? (!c.secondary_religion_key.empty()) == yes : c.secondary_religion_key == value;
+	if(node.key == "secondary_religion" && !node.block) {
+		if(yes || no) return (!c.secondary_religion_key.empty()) == yes;
+		if(catalog.religion_groups.contains(value)) return c.secondary_religion_key == value;
+		const auto other = preview_scope_country(scope, value);
+		if(!other) return std::nullopt;
+		return *other && *other < catalog.countries.size() && c.secondary_religion_key == catalog.countries[*other].religion_key;
+	}
 	if(node.key == "is_force_converted" && (yes || no)) return no;
 	if(node.key == "is_incident_happened") return false;
 	if(node.key == "has_estate_led_regency" && (yes || no)) return no;
@@ -2351,6 +2359,27 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(key == "add_treasury") { c.military.treasury += number; return; }
 	// add_war_exhaustion (FUN_1405f9bf0): added through FUN_140364c20, which keeps it at 0 or more (no upper clamp there).
 	// add_heir_claim = N: the heir's claim, within 0 and 100.
+	// secondary_religion = <religion or scope word>: the country's secondary (syncretic) religion, then on_secondary_
+	// religion_change; change_to_secondary_religion = yes makes it the state religion (change_religion) and clears it.
+	if(key == "secondary_religion" && !node.block) {
+		std::string religion = value;
+		if(!catalog.religion_groups.contains(religion)) {
+			const auto other = preview_scope_country({&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from}, religion);
+			if(!other || !*other || *other >= catalog.countries.size()) { ++ctx.unhandled; return; }
+			religion = catalog.countries[*other].religion_key;
+		}
+		c.secondary_religion_key = religion;
+		preview_fire_on_action(catalog, "on_secondary_religion_change", ctx.country, ctx.random);
+		return;
+	}
+	if(key == "change_to_secondary_religion" && !node.block) {
+		if(value == "yes" && !c.secondary_religion_key.empty()) {
+			const std::string religion = c.secondary_religion_key;
+			c.secondary_religion_key.clear();
+			preview_change_country_religion(catalog, ctx.country, religion, ctx.random);
+		}
+		return;
+	}
 	if(key == "add_heir_claim") { if(!c.heir.empty()) c.heir_claim = std::clamp(c.heir_claim + number, 0.0, 100.0); return; }
 	if(key == "change_government_reform_progress") { c.reform_progress = std::max(0.0, c.reform_progress + number); return; }
 	if(key == "add_war_exhaustion") { c.war_exhaustion = std::max(0.0, c.war_exhaustion + number); return; }
