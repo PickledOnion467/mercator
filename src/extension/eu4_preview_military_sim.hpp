@@ -6,6 +6,22 @@
 // compiles into the game are approximations and say so.
 namespace extension {
 namespace {
+// War exhaustion from a battle (FUN_1402209c0, called for both sides as the battle ends, FUN_140237d50): each country
+// with armies on a side gains 0.2 x the side's losses (land: in thousands of men; naval: ships), divided by its force
+// limit / 10 (land: FUN_140347b60, naval: FUN_140347dd0; whole, only when at least 2). The units of the losses are
+// inferred (the land army study: England loses 3,315 men and France 7,887).
+inline void preview_battle_war_exhaustion(preview_catalog& catalog, preview_catalog::battle_side const& side, bool naval) {
+	std::vector<unsigned> owners;
+	for(const auto a : side.armies) if(std::ranges::find(owners, catalog.armies[a].owner) == owners.end()) owners.push_back(catalog.armies[a].owner);
+	for(const auto owner : owners) {
+		if(!owner || owner >= catalog.countries.size()) continue;
+		auto& k = catalog.countries[owner];
+		double gain = 0.2 * (naval ? side.losses : side.losses / 1000.0);
+		const double tenth = std::floor((naval ? k.economy.naval_force_limit : k.economy.land_force_limit) / 10.0);
+		if(tenth > 1) gain /= tenth;
+		k.war_exhaustion = std::clamp(k.war_exhaustion + gain, 0.0, 20.0);
+	}
+}
 struct preview_military_sim_rules {
 	unsigned days_per_phase = 3;      // NMilitary.DAYS_PER_PHASE: fire and shock alternate every 3 days
 	int dice_sides = 10;              // NMilitary.COMBAT_DICE_SIDE
@@ -291,6 +307,8 @@ inline void preview_naval_battle_day(preview_catalog& catalog, preview_catalog::
 			fleet.state = preview_army::activity::retreating;
 		} else fleet.state = preview_army::activity::idle;
 	}
+	preview_battle_war_exhaustion(catalog, winner, true);
+	preview_battle_war_exhaustion(catalog, loser, true);
 	// Naval battle war score (eu4.exe FUN_1401dd600, the branch without the land flag): 0.1 + (the loser's losses + a
 	// quarter of the winner's) / 20, counted in ships here; the record's units for sea battles are not confirmed. Its
 	// last term (offsets 0x84 and 0xfc) is left out, as for land battles.
@@ -407,22 +425,8 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 				else if(on(war.defenders, winner_owner) && on(war.attackers, loser_owner)) war.battle_score = std::max(-40.0, war.battle_score - score);
 			}
 		}
-		// War exhaustion from a land battle (FUN_1402209c0, called for both sides as the battle ends): each country with
-		// armies on a side gains 0.2 x the side's losses in thousands, divided by its maximum manpower in thousands / 10
-		// (whole, only when at least 2). The units are read as men and men of manpower (inferred: 5,000 lost against
-		// 30,000 maximum manpower gives 0.33).
-		for(auto const* side : {&winner, &loser}) {
-			std::vector<unsigned> owners;
-			for(const auto a : side->armies) if(std::ranges::find(owners, catalog.armies[a].owner) == owners.end()) owners.push_back(catalog.armies[a].owner);
-			for(const auto owner : owners) {
-				if(!owner || owner >= catalog.countries.size()) continue;
-				auto& k = catalog.countries[owner];
-				double gain = 0.2 * (side->losses / 1000.0);
-				const double tenth = std::floor(k.economy.max_manpower / 1000.0 / 10.0);
-				if(tenth > 1) gain /= tenth;
-				k.war_exhaustion = std::clamp(k.war_exhaustion + gain, 0.0, 20.0);
-			}
-		}
+		preview_battle_war_exhaustion(catalog, winner, false);
+		preview_battle_war_exhaustion(catalog, loser, false);
 		for(const auto a : winner.armies) { catalog.armies[a].state = preview_army::activity::idle; catalog.armies[a].battle = UINT_MAX; }
 		for(const auto a : loser.armies) {
 			auto& army = catalog.armies[a];

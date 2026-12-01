@@ -939,10 +939,11 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   - Monthly (FUN_1402f36c0): it changes by the country's `war_exhaustion` modifier, within 0 and MAX_WAR_EXHAUSTION
     (20). The static modifier `peace` (-0.1, slot +0x5a0) is counted for a country not at war; where the game attaches
     it is not traced, the name is taken at its word.
-  - Land battles (FUN_1402209c0, from the battle's end FUN_140237d50, both sides): each country with armies on a side
-    gains 0.2 x the side's losses in thousands / (its maximum manpower in thousands / 10, whole, only when at least 2).
-    The units are inferred: in the army study England loses 3,315 men (41,610 maximum) and gains 0.17; France loses
-    7,887 (29,850) and gains 0.79. Naval battles are not ported.
+  - Battles (FUN_1402209c0, from the battle's end FUN_140237d50, both sides): each country with armies on a side
+    gains 0.2 x the side's losses (land: thousands of men; naval: ships) / (its force limit / 10, whole, only when at
+    least 2; land FUN_140347b60 reads land_forcelimit 0x36/0x38, naval FUN_140347dd0 naval_forcelimit 0x37/0x39).
+    The units of the losses are inferred. In the army study England (force limit 40) loses 3,315 men and gains 0.17;
+    France (38) loses 7,887 and gains 0.53.
   - Other sources found: a peace's terms (FUN_140501290), a stability hit at -3 turning into +3 war exhaustion
     (FUN_140598ed0), the `add_war_exhaustion` effect (FUN_1405f9bf0) and the reduce-war-exhaustion action (-2,
     WAREXHAUSTION_REDUCTION). Not ported yet.

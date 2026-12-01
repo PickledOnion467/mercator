@@ -4209,7 +4209,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				study_report << "battle_days=" << battle.days << " result=" << (battle.over ? "over" : "running")
 					<< " attacker_losses=" << battle.attacker.losses << " defender_losses=" << battle.defender.losses
 					<< " war_exhaustion=" << catalog.countries[owner].war_exhaustion << "/" << catalog.countries[enemy].war_exhaustion
-					<< " max_manpower=" << catalog.countries[owner].economy.max_manpower << "/" << catalog.countries[enemy].economy.max_manpower << "\n";
+					<< " force_limit=" << catalog.countries[owner].economy.land_force_limit << "/" << catalog.countries[enemy].economy.land_force_limit << "\n";
 				for(int day = 0; day < 2; ++day) preview_advance_military_day(data.catalog, view.military_dice, map_size);
 				snap("-after", 1500);
 				for(auto const& war : catalog.wars)
