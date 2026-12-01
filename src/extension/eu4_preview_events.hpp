@@ -247,10 +247,9 @@ inline std::optional<std::pair<double, double>> preview_opinion_range(preview_ca
 	// traced: the range spans the bordering provinces' levels). x1.25 when the holder's capital borders the other; times
 	// border_friction's opinion (-1); /5 for a historical friend; /1.5 for the same culture group and /1.25 more for the
 	// same culture; /1.25 for the same religion; whole numbers (rounding not traced: both ways), within the modifier's
-	// min and max. A country flag (+0x18f7, not identified) on either side turns it off, so 0 stays in the range.
-	// Aggressive expansion (FUN_140426b40) is not ported: towards a country that has taken provinces in a peace the
-	// opinion may be lower by any amount.
-	if(catalog.conquerors.contains(other)) lo = -1e9;
+	// min and max. A flag on either side turns it off: +0x18f7, the valid byte of the overlord tag at +0x18f0 (as in the great power ranking FUN_1407cdf50), so a subject has no border friction.
+	// Aggressive expansion is the aggressive_expansion opinion modifier (preview_spread_ae), counted with the modifiers
+	// held above. (FUN_140426b40, once read as an AE floor here, is the core / claim opinion.)
 	if(border) {
 		double fort_lo = 1e9, fort_hi = 0;
 		for(size_t p = 1; p < catalog.owners.size() && p < catalog.neighbors.size() && p < catalog.province_profiles.size(); ++p) {
@@ -279,8 +278,10 @@ inline std::optional<std::pair<double, double>> preview_opinion_range(preview_ca
 		};
 		const auto [t1, r1] = friction(fort_lo);
 		const auto [t2, r2] = friction(fort_hi);
-		lo += std::min({0.0, t1, r1, t2, r2});
-		hi += std::max({0.0, t1, r1, t2, r2});
+		if(!a.overlord && !b.overlord) {
+			lo += std::min({t1, r1, t2, r2});
+			hi += std::max({t1, r1, t2, r2});
+		}
 	}
 	return std::pair{lo, hi};
 }
