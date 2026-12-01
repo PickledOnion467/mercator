@@ -2249,6 +2249,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		if(const auto found = province_rules.static_modifiers.find("in_trade_company"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) catalog.in_trade_company_modifiers.emplace_back(key, value);
 		catalog.trade_company_strong_limit = province_rules.trade_company_strong_limit;
+		// The historical lucky nations (the default game rule; the France 1445 save's luck=yes) carry the static modifier luck.
+		if(const auto found = province_rules.static_modifiers.find("luck"); found != province_rules.static_modifiers.end())
+			for(auto& k : catalog.countries)
+				if(k.tag == "TUR" || k.tag == "ENG" || k.tag == "BRA" || k.tag == "HAB" || k.tag == "CAS" || k.tag == "POR" || k.tag == "MOS" || k.tag == "MJZ")
+					for(auto const& [key, value] : found->second.modifiers) k.start_modifiers[key] += value;
 		if(const auto found = province_rules.static_modifiers.find("recovery_motivation"); found != province_rules.static_modifiers.end())
 			catalog.recovery_motivation_modifiers.assign(found->second.modifiers.begin(), found->second.modifiers.end());
 		if(const auto found = province_rules.static_modifiers.find("root_out_corruption"); found != province_rules.static_modifiers.end())
