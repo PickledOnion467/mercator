@@ -989,6 +989,12 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// sailors_percentage = F: the sailor pool over its maximum.
 	if(node.key == "sailors_percentage" && !node.block && !scope.province && c.economy.known)
 		return c.economy.max_sailors > 0 ? c.military.sailors / c.economy.max_sailors >= number() : 0.0 >= number();
+	// luck: the lucky nations. The default game rule makes the historical ones lucky; the France 1445.2.2 save lists
+	// TUR, ENG, BRA, HAB, CAS, POR, MOS and MJZ (luck=yes). The random-lucky rule (RANDOM_LUCKY_* defines) is not modelled.
+	if(node.key == "luck" && (yes || no) && !scope.province) {
+		static const std::array<std::string_view, 8> lucky{"TUR", "ENG", "BRA", "HAB", "CAS", "POR", "MOS", "MJZ"};
+		return (std::ranges::find(lucky, std::string_view(c.tag)) != lucky.end()) == yes;
+	}
 	// has_truce: a truce of the country runs. is_bankrupt: bankruptcy is not modelled (no).
 	if(node.key == "has_truce" && (yes || no) && !scope.province)
 		return std::ranges::any_of(catalog.truces, [&](auto const& t) { return (t.first == scope.country || t.second == scope.country) && t.until > catalog.today; }) == yes;
