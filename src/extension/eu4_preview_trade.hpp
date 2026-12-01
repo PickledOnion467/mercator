@@ -33,7 +33,13 @@ inline double preview_province_trade_power(preview_catalog const& catalog, uint1
 	static constexpr std::array<double, 4> center{0, 5, 10, 25}; // common/centers_of_trade levels 1-3
 	const double base = .2 * development + center[std::min<size_t>(3, profile.center_of_trade)];
 	const double mercantilism = 10.0; // every country starts at 10: global_prov_trade_power_modifier 2.0 x 10%
-	return base * (1.0 + (profile.coastal ? .25 : 0.0) + .02 * mercantilism);
+	double modifier = 1.0 + (profile.coastal ? .25 : 0.0) + .02 * mercantilism;
+	// A province in a trade company has the static modifier in_trade_company (province_trade_power_modifier +1.0 in
+	// common/static_modifiers), added with the other trade power modifiers.
+	if(p < catalog.in_trade_company.size() && catalog.in_trade_company[p])
+		for(auto const& [key, value] : catalog.in_trade_company_modifiers)
+			if(key == "province_trade_power_modifier") modifier += value;
+	return base * modifier;
 }
 
 inline double preview_trade_efficiency(preview_country const& country) {

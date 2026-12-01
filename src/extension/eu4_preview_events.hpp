@@ -2906,8 +2906,9 @@ inline bool preview_can_add_trade_company(preview_catalog const& catalog, unsign
 	return true;
 }
 // Joining: the province gets the static modifier in_trade_company (province_trade_power_modifier +100%, naval force
-// limit +0.5, local_governing_cost +0.25 ...). The governing cost and force limit terms are applied; trade power,
-// missionary strength and institution spread are not.
+// limit +0.5, local_governing_cost +0.25 ...). The governing cost and force limit terms are applied here; trade power
+// and institution spread are read in preview_province_trade_power and preview_institution_speed. Missionary strength
+// (local) is not modelled.
 inline bool preview_add_trade_company(preview_catalog& catalog, unsigned country, uint16_t p) {
 	if(!preview_can_add_trade_company(catalog, country, p)) return false;
 	if(catalog.in_trade_company.size() < catalog.owners.size()) catalog.in_trade_company.resize(catalog.owners.size(), false);

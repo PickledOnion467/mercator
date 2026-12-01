@@ -80,7 +80,7 @@ inline std::optional<bool> preview_speed_conditions(mercator::eu4::script::Docum
 }
 // The yearly speed of an institution in a province (FUN_140854740): the sum of the embracement_speed modifiers whose
 // potential (when given) and conditions hold, each `factor` times the province's development when `scale = yes`
-// (a value under 0.01 is dropped), times 1 + global_institution_spread (+ institution_spread_from_true_faith when the
+// (a value under 0.01 is dropped), times 1 + local_institution_spread + global_institution_spread (+ institution_spread_from_true_faith when the
 // province has its owner's religion). An undecided condition does not count.
 inline double preview_institution_speed(preview_catalog const& catalog, size_t k, uint16_t p, int year) {
 	auto const& def = catalog.institutions[k];
@@ -99,6 +99,11 @@ inline double preview_institution_speed(preview_catalog const& catalog, size_t k
 	auto const& c = catalog.countries[owner];
 	double growth = preview_country_modifier(c, "global_institution_spread");
 	if(profile.religion_key == c.religion_key) growth += preview_country_modifier(c, "institution_spread_from_true_faith");
+	// local_institution_spread (modifier 0xd1, read from the province's modifiers at +0x998 and added to the global one):
+	// here only the in_trade_company static modifier's term.
+	if(p < catalog.in_trade_company.size() && catalog.in_trade_company[p])
+		for(auto const& [key, value] : catalog.in_trade_company_modifiers)
+			if(key == "local_institution_spread") growth += value;
 	return sum * (1.0 + growth);
 }
 // The monthly province update (FUN_1409f35c0): every spawned institution below 100 in an owned province where its

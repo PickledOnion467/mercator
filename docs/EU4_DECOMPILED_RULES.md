@@ -996,10 +996,12 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
     Another country's province shows trade_company_icon instead: frame 1 in its owner's company, frame 2 when the
     owner could add it.
   - A joined province gets in_trade_company: its local_governing_cost (+0.25) and naval_forcelimit (+0.5) are
-    applied; province trade power, missionary strength and institution spread are not.
+    applied. Its province_trade_power_modifier (+1.0) is added to the province's trade power modifiers, and its
+    local_institution_spread (+0.10) to the institution speed multiplier (FUN_140854740 sums modifiers 0xd1 local,
+    0xd2 global and 0x10f true faith). Local missionary strength (-0.2) is not modelled (no missions in the preview).
   - `is_owned_by_trade_company`, `trade_company_region` and `num_of_trade_companies` read it. Strong companies
     (TRADE_COMPANY_STRONG_LIMIT of the region's trade power) and investments are not modelled.
-  - Study: province 1112 handed to France joins its company; France's governing cost rises from 286.31 to 287.06.
+  - Study: province 1112 handed to France joins its company; France's governing cost rises from 286.31 to 287.06, its trade power from 0.87 to 1.47 (x2.45 / x1.45), and feudalism's speed there drops from 6 to 0 because the institution's own modifier requires `is_owned_by_trade_company = no`.
 - **New subjects from scripts:** `create_vassal`, `create_march`, `vassalize = <country>` and
   `create_subject = { subject_type subject }` make the country the scope's subject of that type (when it is on the map
   and nobody's subject), with the type's static modifiers.

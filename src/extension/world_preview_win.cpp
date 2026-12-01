@@ -4612,10 +4612,14 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								const auto saved_local = c.province_governing_local;
 								c.owners[pick] = fra;
 								const double used_before = preview_governing_used(c, fra);
+								const double power_before = preview_province_trade_power(c, pick);
+								const double speed_before = c.institutions.empty() ? 0.0 : preview_institution_speed(c, 0, pick, 1445);
 								const bool can = preview_can_add_trade_company(c, fra, pick);
 								const bool added = preview_add_trade_company(c, fra, pick);
 								study_report << "trade_company province=" << c.province_profiles[pick].original_id << " can=" << can << " added=" << added
-									<< " governing=" << used_before << "->" << preview_governing_used(c, fra) << "\n";
+									<< " governing=" << used_before << "->" << preview_governing_used(c, fra)
+									<< " trade_power=" << power_before << "->" << preview_province_trade_power(c, pick)
+									<< " institution_speed=" << speed_before << "->" << (c.institutions.empty() ? 0.0 : preview_institution_speed(c, 0, pick, 1445)) << "\n";
 								c.owners[pick] = saved_owner;
 								c.province_governing_local = saved_local;
 								c.in_trade_company.assign(c.in_trade_company.size(), false);
