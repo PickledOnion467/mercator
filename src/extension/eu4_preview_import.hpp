@@ -1287,6 +1287,23 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling)
 				if(document.nodes[top].block) catalog.event_texts.try_emplace(document.nodes[top].key);
 		}
+		// Ages (common/ages), in file order, with can_start and whether they enable absolutism.
+		for(auto const& entry : files.list("common/ages", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& document = *shared;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				preview_catalog::age_def age{document.nodes[top].key, term(document.nodes[top].key), document_index};
+				for(auto f = document.nodes[top].first_child; f; f = document.nodes[f].next_sibling) {
+					if(document.nodes[f].block && document.nodes[f].key == "can_start") age.can_start = f;
+					if(document.nodes[f].block && document.nodes[f].key == "absolutism") age.absolutism = true;
+				}
+				catalog.age_defs.push_back(std::move(age));
+			}
+		}
 		// War goal types (common/wargoal_types): the attacker's factors, allowed_provinces and whether it may demand
 		// provinces.
 		for(auto const& entry : files.list("common/wargoal_types", ".txt")) {

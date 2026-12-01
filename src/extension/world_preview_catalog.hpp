@@ -121,6 +121,7 @@ struct preview_country {
 	// The shares of the static modifiers prestige (prestige / 100) and num_of_marriages (royal marriages) in start_modifiers.
 	double prestige_applied = 0, marriages_applied = 0;
 	double navy_tradition = 0; // country +0xe44, 0-100 (army tradition is military.army_tradition, +0xe40)
+	double absolutism = 0; // country +0x4c, 0 to max_absolutism
 	// The scale of each level-scaled static modifier (legitimacy, horde_unity ...) now in start_modifiers.
 	std::unordered_map<std::string, double> static_scale_applied;
 	double revanchism = 0; // 0..100 (eu4_preview_war.hpp preview_enforce_peace, eu4_preview_events.hpp preview_revanchism_month)
@@ -473,6 +474,12 @@ struct preview_catalog {
 	// The age in effect at the scenario date (common/ages `start`), localized, and its 1-based order.
 	std::wstring current_age;
 	unsigned current_age_index = 0;
+	// common/ages in file order (the order eu4.exe advances through): key, title, can_start (event_documents index and
+	// node; 0: none) and whether it has an absolutism block (which enables absolutism), and the progress towards the next
+	// age (game +0x2428, 0-100).
+	struct age_def { std::string key; std::wstring title; uint32_t document = 0, can_start = 0; bool absolutism = false; };
+	std::vector<age_def> age_defs;
+	double age_progress = 0;
 	std::array<std::vector<preview_technology_level>, 3> technologies; // adm, dip, mil
 	std::unordered_map<std::string, double> country_base_values; // base_values static modifier and base defines
 	// common/event_modifiers and static_modifiers by name, for modifiers added during play (events, decisions).

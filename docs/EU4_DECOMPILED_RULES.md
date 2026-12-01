@@ -1554,7 +1554,7 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
 - **Army professionalism** (same monthly update): + `yearly_army_professionalism` (0x132) / 12 (`FUN_140405840`), between 0 and `MAX_ARMY_PROFESSIONALISM` (1). Ported.
 - **Absolutism** (same update): + `yearly_absolutism` (0x112) / 12 (`FUN_1402a0a20`, country +0x4c), between 0 and `max_absolutism` (0x113).
   - Only applies once a game flag (+0xe8 of the object at game +0x2420, `FUN_1403fa490`) is set, presumably the Age of Absolutism. A revolutionary government gains `yearly_revolutionary_zeal` (0x197) instead.
-  - Not ported: the flag is off at the start.
+  - The flag is the current age's: +0xe8 of the age object at game +0x2420, set for ages with an `absolutism` block. Ported (`preview_absolutism_month`) with the `absolutism` trigger and `add_absolutism` effect. Revolutionary zeal is not modelled.
 - **Splendor:** `monthly_splendor` (0x8b) is added only with the flag at 0x14233ff2c (Mandate of Heaven), which is disabled in this install.
 - **Yearly** (`FUN_1402f7e90`, "YearlyUpdate"): a republic that is not a meritocracy or dictatorship gains the full `republican_tradition` modifier (0x8a), between 0 and 100.
   - The government tests `FUN_1407ac3e0`, `FUN_1407ac230` and `FUN_1407ac710` are read as republic and meritocracy. Mercator uses its government flags for them.
@@ -1577,3 +1577,12 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   - Castile, at −16.5 prestige after the study's peace, goes from 100 to 99.83.
   - Golden Horde's horde unity goes from 100 to 98 (base −2).
   - Venice stays at 100 republican tradition.
+
+## Ages
+
+- **Monthly** (`FUN_140771000`, called from the monthly game update `FUN_14075d690`): while the next age's `can_start` holds (`FUN_14008bac0`, which evaluates the trigger only), the progress at game +0x2428 gains 100 / `AGE_USHER_IN_TIME` (120 months).
+- **At 100:** the next age (file order of common/ages) becomes current (game +0x2420) and the progress returns to 0.
+- **Start years:** the `start` years in common/ages are not tested here. They only pick the scenario's age at the start.
+- **Not run:** `on_new_age` (on-actions +0xe48) and the age's other effects.
+- **Mercator:** `preview_ages_month` (`eu4_preview_events.hpp`); `can_start` is evaluated with no country in scope.
+- **Declare study:** 4 ages. The next age at 1444 is the Reformation, whose `can_start` (`is_religion_enabled = protestant`) is false, so progress stays 0.

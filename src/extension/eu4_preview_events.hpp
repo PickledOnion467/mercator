@@ -1199,6 +1199,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		}
 		if(node.key == "army_tradition") return c.military.army_tradition >= n;
 		if(node.key == "navy_tradition") return c.navy_tradition >= n;
+		if(node.key == "absolutism") return c.absolutism >= n;
 		if(node.key == "inflation") return c.military.inflation >= n;
 		if(node.key == "manpower") return c.military.manpower >= n * 1000.0;
 		if(node.key == "adm_power") return c.military.power[0] >= n;
@@ -2827,6 +2828,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(key == "add_legitimacy") { c.legitimacy = std::clamp(c.legitimacy + number, 0.0, 100.0); return; }
 	if(key == "add_army_tradition") { c.military.army_tradition = std::clamp(c.military.army_tradition + number, 0.0, 100.0); return; }
 	if(key == "add_navy_tradition") { c.navy_tradition = std::clamp(c.navy_tradition + number, 0.0, 100.0); return; }
+	if(key == "add_absolutism") { c.absolutism = std::clamp(c.absolutism + number, 0.0, std::max(0.0, preview_country_modifier(c, "max_absolutism"))); return; }
 	if(key == "add_inflation") {
 		// The static `inflation` modifier applies once per point, as for loans (preview_take_loan).
 		const double change = std::max(0.0, c.military.inflation + number) - c.military.inflation;
@@ -3509,6 +3511,34 @@ inline double preview_autonomy_adjusted_development(preview_catalog const& catal
 }
 inline double preview_root_out_cost(preview_catalog const& catalog, unsigned country) {
 	return country < catalog.countries.size() ? .05 * preview_autonomy_adjusted_development(catalog, country) * catalog.countries[country].root_out_applied : 0.0;
+}
+// Ages, monthly (FUN_140771000 from the monthly game update FUN_14075d690): while the next age's can_start holds
+// (FUN_14008bac0; the ages' start years are not tested there), its progress (game +0x2428) gains 100 /
+// AGE_USHER_IN_TIME (120 months). At 100 the next age begins and the progress returns to 0. on_new_age and the age's
+// other effects are not run. can_start is evaluated with no country in scope; an undecided condition stops progress.
+inline void preview_ages_month(preview_catalog& catalog, int year) {
+	const auto next = catalog.current_age_index; // 1-based current; the next age's 0-based index
+	if(!next || next >= catalog.age_defs.size()) return;
+	auto const& age = catalog.age_defs[next];
+	if(age.can_start && age.document < catalog.event_documents.size()) {
+		const preview_trigger_scope scope{&catalog, 0, year};
+		if(preview_eval_trigger(*catalog.event_documents[age.document], age.can_start, scope) != true) return;
+	}
+	catalog.age_progress += 100.0 / 120.0;
+	if(catalog.age_progress < 100.0 - 1e-9) return;
+	catalog.age_progress = 0;
+	catalog.current_age_index = next + 1;
+	catalog.current_age_key = age.key;
+	catalog.current_age = age.title;
+}
+// Absolutism, monthly (FUN_1402f36c0): when the current age enables it (its absolutism block; FUN_1403fa490 reads the
+// age's flag at +0xe8), + yearly_absolutism (0x112) / 12 (FUN_1402a0a20), within 0 and max_absolutism (0x113). A
+// revolutionary country gains yearly_revolutionary_zeal instead (not modelled).
+inline void preview_absolutism_month(preview_catalog& catalog) {
+	if(!catalog.current_age_index || catalog.current_age_index > catalog.age_defs.size() || !catalog.age_defs[catalog.current_age_index - 1].absolutism) return;
+	for(auto& k : catalog.countries)
+		if(k.owned)
+			k.absolutism = std::clamp(k.absolutism + preview_country_modifier(k, "yearly_absolutism") / 12.0, 0.0, std::max(0.0, preview_country_modifier(k, "max_absolutism")));
 }
 inline void preview_corruption_month(preview_catalog& catalog) {
 	for(auto& c : catalog.countries) {
