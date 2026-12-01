@@ -1643,3 +1643,13 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   - `preview_reform_desire_year`;
   - the `reform_desire` trigger;
   - the `add_reform_desire` and `add_reform_desire_scale` effects.
+
+## Ruler personalities
+
+- **Count** (`FUN_140312c50`, the country update): an adult ruler (`AGE_OF_ADULTHOOD` 15) has 1 personality, a second after `FIRST_EXTRA_PERSONALITY` (10) years of rule, and a third after `YEARS_PER_EXTRA_PERSONALITY` (15) more. That is at most 1 + `MAX_EXTRA_PERSONALITIES` (3).
+  - Heirs and consorts are counted by age instead (`FUN_140a500e0`); that is not modelled.
+- **Pick** (`FUN_140a4f9f0`): one is drawn uniformly from a list.
+  - The list holds every personality the ruler lacks whose `ruler_allow` `allow` holds.
+  - Each appears as many times as its weight, in whole points: the chance base 1 (`FUN_140ab4650`; the role's base is 0) + the `factor` of each `chance` modifier whose conditions hold, in `ruler_allow` and the general `chance`.
+- **The 1444 save:** rulers already have many rolled personalities two days in (calm 56, bold fighter 54, well connected 50 ...).
+- **Mercator:** `preview_ruler_personalities_month` runs at the start and monthly, and `ruler_has_personality` is decided once a ruler's personalities are rolled. Regencies get none.

@@ -1489,6 +1489,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	}
 	// Personalities from the country history; a ruler may have others EU4 gives at the start, so a missing one is undecided.
 	if(node.key == "ruler_has_personality" && std::ranges::find(c.ruler_personalities, value) != c.ruler_personalities.end()) return true;
+	if(node.key == "ruler_has_personality" && c.personalities_rolled) return false;
 	// Rulers, heirs and consorts: ages advance from their birth days; skills, gender, claim, dynasty.
 	{
 		const auto age_of = [&](int birth, int start_age) -> std::optional<int> {
@@ -1815,6 +1816,7 @@ inline void preview_fire_succession(preview_catalog& catalog, unsigned country, 
 		for(auto const& m : junior.ruler_modifiers) preview_remove_country_modifier(catalog, j, m);
 		junior.ruler_modifiers.clear();
 		junior.ruler_personalities.clear();
+		junior.personalities_rolled = false;
 		junior.ruler_flags.clear();
 		if(preview_country_modifier(junior, "no_stability_loss_on_monarch_death") <= 0 && !junior.gov_religion && !junior.regency)
 			preview_set_stability(catalog, j, std::clamp(junior.stability - 1.0, -3.0, 3.0));
@@ -2438,6 +2440,7 @@ inline void preview_kill_ruler(preview_catalog& catalog, unsigned country, std::
 	for(auto const& m : c.ruler_modifiers) preview_remove_country_modifier(catalog, country, m);
 	c.ruler_modifiers.clear();
 	c.ruler_personalities.clear();
+	c.personalities_rolled = false;
 	c.ruler_flags.clear();
 	const bool had_consort = c.has_consort;
 	c.has_consort = false;
@@ -3194,6 +3197,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			for(auto const& m : c.ruler_modifiers) preview_remove_country_modifier(catalog, ctx.country, m);
 			c.ruler_modifiers.clear();
 			c.ruler_personalities.clear();
+			c.personalities_rolled = false;
 			c.ruler_flags.clear();
 			c.regency = false;
 			c.consort_regent = false;
@@ -3993,6 +3997,53 @@ inline void preview_triggered_modifiers_month(preview_catalog& catalog) {
 			if(std::ranges::find(profile.triggered_active, name) == profile.triggered_active.end())
 				preview_apply_province_modifiers(catalog, uint16_t(p), catalog.province_triggered_modifiers.at(name).modifiers, 1.0);
 		catalog.province_profiles[p].triggered_active = std::move(active);
+	}
+}
+// Ruler personalities (FUN_140312c50, the country update): an adult ruler (AGE_OF_ADULTHOOD 15) has 1 personality,
+// a second after FIRST_EXTRA_PERSONALITY (10) years of rule and a third after another YEARS_PER_EXTRA_PERSONALITY (15),
+// at most 1 + MAX_EXTRA_PERSONALITIES (3). Each new one (FUN_140a4f9f0) is picked uniformly from a list holding every
+// personality the ruler lacks, whose ruler_allow allow holds, as many times as its weight: the chance base 1
+// (FUN_140ab4650; the role's base is 0) + the factor of each chance modifier whose conditions hold, in ruler_allow's
+// chance and the general chance, in whole points. Regencies get none. Heirs' and consorts' personalities are not
+// modelled.
+inline double preview_personality_weight(preview_catalog const& catalog, preview_catalog::personality_def const& def, preview_trigger_scope const& scope) {
+	auto const& d = *catalog.event_documents[def.document];
+	double weight = 1.0;
+	for(const auto block : {def.ruler_chance, def.chance}) {
+		if(!block) continue;
+		for(auto m = d.nodes[block].first_child; m; m = d.nodes[m].next_sibling) {
+			if(!d.nodes[m].block || d.nodes[m].key != "modifier") continue;
+			double factor = 0;
+			for(auto f = d.nodes[m].first_child; f; f = d.nodes[f].next_sibling)
+				if(!d.nodes[f].block && d.nodes[f].key == "factor") factor = std::atof(d.nodes[f].value.c_str());
+			if(preview_eval_trigger(d, m, scope) == true) weight += factor;
+		}
+	}
+	return std::floor(weight);
+}
+inline void preview_ruler_personalities_month(preview_catalog& catalog, std::mt19937& dice) {
+	const int year = int((catalog.start_days + catalog.today) / 365);
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& c = catalog.countries[id];
+		if(!c.owned || c.ruler.empty() || c.regency) continue;
+		const int age = c.ruler_birth != INT_MIN ? (int(catalog.today) - c.ruler_birth) / 365 : c.ruler_age;
+		if(age < 15) continue;
+		const int reign = c.ruler_inauguration != INT_MIN ? (int(catalog.today) - c.ruler_inauguration) / 365 : 0;
+		const size_t target = 1 + (reign >= 10 ? 1 : 0) + (reign >= 25 ? 1 : 0);
+		const preview_trigger_scope scope{&catalog, id, year};
+		while(c.ruler_personalities.size() < target) {
+			std::vector<size_t> list;
+			for(size_t k = 0; k < catalog.personality_defs.size(); ++k) {
+				auto const& def = catalog.personality_defs[k];
+				if(std::ranges::find(c.ruler_personalities, def.key) != c.ruler_personalities.end()) continue;
+				if(def.ruler_allow && preview_eval_trigger(*catalog.event_documents[def.document], def.ruler_allow, scope) != true) continue;
+				const double w = preview_personality_weight(catalog, def, scope);
+				for(int n = 0; n < int(w); ++n) list.push_back(k);
+			}
+			if(list.empty()) break;
+			c.ruler_personalities.push_back(catalog.personality_defs[list[std::uniform_int_distribution<size_t>(0, list.size() - 1)(dice)]].key);
+		}
+		c.personalities_rolled = true;
 	}
 }
 inline void preview_corruption_month(preview_catalog& catalog) {

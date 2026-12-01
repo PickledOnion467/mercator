@@ -176,6 +176,7 @@ struct preview_country {
 	bool free_city = false; // a starting reform with free_city = yes
 	bool ruler_female = false; // from the country history's monarch (female = yes)
 	std::vector<std::string> ruler_personalities; // add_ruler_personality in the history since the ruler took the throne
+	bool personalities_rolled = false; // the ruler's personalities are complete (preview_ruler_personalities_month)
 	std::vector<std::string> ruler_flags; // set_ruler_flag (history and events) for the current ruler
 	// Start-date facts for triggers during play: the start conditions' country facts (is_part_of_hre, dominant_religion
 	// ...), the capital's area / region / superregion / continent, and the starting reforms' custom attributes.
@@ -485,6 +486,9 @@ struct preview_catalog {
 	double age_progress = 0;
 	// The great powers (eu4_preview_events.hpp preview_rank_great_powers), best first; empty until first ranked.
 	std::vector<unsigned> great_powers;
+	// common/ruler_personalities: event_documents index, ruler_allow's allow and chance, and the general chance.
+	struct personality_def { std::string key; uint32_t document = 0, ruler_allow = 0, ruler_chance = 0, chance = 0; };
+	std::vector<personality_def> personality_defs;
 	// common/province_triggered_modifiers: potential and trigger (event_documents index and nodes).
 	struct triggered_modifier_def { uint32_t document = 0, potential = 0, trigger = 0; std::vector<std::pair<std::string, double>> modifiers; };
 	std::unordered_map<std::string, triggered_modifier_def> province_triggered_modifiers;

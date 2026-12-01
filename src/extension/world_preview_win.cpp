@@ -1292,6 +1292,7 @@ struct preview {
 				preview_rank_great_powers(data.catalog);
 				preview_trading_bonus_month(data.catalog);
 				preview_start_cardinals(data.catalog); // FUN_140db6c40
+				preview_ruler_personalities_month(data.catalog, event_dice);
 				preview_start_deities(data.catalog, preview_calendar_year(data.catalog), event_dice);
 				preview_fill_advisor_pools(data.catalog, int(data.catalog.today), event_dice); // the start's pools
 				preview_start_reform_progress(data.catalog);
@@ -1341,6 +1342,7 @@ struct preview {
 				preview_corruption_month(data.catalog); // yearly_corruption / 12, its static modifier
 				preview_government_values_month(data.catalog); // legitimacy, horde unity; prestige and marriage modifiers
 				preview_absolutism_month(data.catalog);
+				preview_ruler_personalities_month(data.catalog, event_dice); // FUN_140312c50
 				preview_triggered_modifiers_month(data.catalog); // province triggered modifiers' values
 				preview_rank_great_powers(data.catalog); // FUN_1407cdf50
 				preview_trading_bonus_month(data.catalog); // an approximation
@@ -5179,6 +5181,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				preview_rank_great_powers(c);
 				preview_trading_bonus_month(c);
 				if(!c.cardinals_placed) preview_start_cardinals(c);
+				{ std::mt19937 personality_dice{5u}; preview_ruler_personalities_month(c, personality_dice); }
 				study_report << "cardinals";
 				for(const auto p : c.cardinals) study_report << " " << c.countries[c.owners[p]].tag << ":" << c.province_profiles[p].original_id;
 				study_report << "\n";

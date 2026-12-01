@@ -1308,6 +1308,28 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				catalog.province_triggered_modifiers.insert_or_assign(document.nodes[top].key, def);
 			}
 		}
+		// Ruler personalities (common/ruler_personalities).
+		for(auto const& entry : files.list("common/ruler_personalities", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& document = *shared;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				preview_catalog::personality_def def{document.nodes[top].key, document_index};
+				for(auto f = document.nodes[top].first_child; f; f = document.nodes[f].next_sibling) {
+					if(!document.nodes[f].block) continue;
+					if(document.nodes[f].key == "chance") def.chance = f;
+					if(document.nodes[f].key == "ruler_allow")
+						for(auto g = document.nodes[f].first_child; g; g = document.nodes[g].next_sibling) {
+							if(document.nodes[g].block && document.nodes[g].key == "allow") def.ruler_allow = g;
+							if(document.nodes[g].block && document.nodes[g].key == "chance") def.ruler_chance = g;
+						}
+				}
+				catalog.personality_defs.push_back(std::move(def));
+			}
+		}
 		// Ages (common/ages), in file order, with can_start and whether they enable absolutism.
 		for(auto const& entry : files.list("common/ages", ".txt")) {
 			const auto path = files.resolve(entry);
