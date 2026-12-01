@@ -1561,6 +1561,20 @@ class preview_world_interface {
 				if(field == "row_tooltip") return entry.tooltip;
 				if(field == "row_heading") return entry.heading ? std::wstring(L"yes") : std::wstring{};
 				if(field == "row_option") return entry.heading ? std::wstring{} : std::wstring(L"yes");
+				if(field == "row_description") return entry.description;
+				// row_icon_K, row_icon_K_shown, row_icon_K_enabled, row_icon_K_taken, row_icon_K_tooltip (K = 1-8).
+				if(field.starts_with("row_icon_") && field.size() >= 10) {
+					const size_t k = size_t(field[9] - '1');
+					if(k >= entry.icons.size()) return {};
+					auto const& icon = entry.icons[k];
+					const auto rest = field.substr(10);
+					if(rest.empty()) return icon.sprite;
+					if(rest == "_shown") return L"yes";
+					if(rest == "_enabled") return icon.enabled ? std::wstring(L"yes") : std::wstring{};
+					if(rest == "_taken") return icon.taken ? std::wstring(L"yes") : std::wstring{};
+					if(rest == "_option") return icon.taken ? std::wstring{} : std::wstring(L"yes");
+					if(rest == "_tooltip") return icon.tooltip;
+				}
 				return {};
 			}
 			if(list == "reform_options") {
@@ -2628,27 +2642,40 @@ class preview_world_interface {
 			const size_t filled = preview_reform_levels_filled(catalog, reformer);
 			if(levels != catalog.reform_levels.end())
 				for(size_t level = 0; level < levels->second.size() && level <= filled; ++level) {
-					reform_view_row heading;
-					heading.heading = true;
-					heading.label = names != catalog.reform_level_names.end() && level < names->second.size() ? names->second[level] : L"Level " + std::to_wstring(level + 1);
-					for(auto const& key : levels->second[level])
-						if(std::ranges::find(reformer.reform_keys, key) != reformer.reform_keys.end()) {
-							const auto found = catalog.reform_data_by_key.find(key);
-							heading.value = found != catalog.reform_data_by_key.end() ? found->second.name : simple_fs::utf8_to_native(key);
-							heading.tooltip = found != catalog.reform_data_by_key.end() ? found->second.name + L"\n" + found->second.effect : std::wstring{};
+					reform_view_row level_row;
+					level_row.heading = true;
+					level_row.label = names != catalog.reform_level_names.end() && level < names->second.size() ? names->second[level] : L"Level " + std::to_wstring(level + 1);
+					const auto describe = [&](std::string const& key, reform_view_icon& icon) {
+						const auto found = catalog.reform_data_by_key.find(key);
+						const std::wstring name = found != catalog.reform_data_by_key.end() && !found->second.name.empty() ? found->second.name : simple_fs::utf8_to_native(key);
+						icon.sprite = found != catalog.reform_data_by_key.end() ? found->second.icon : std::wstring{};
+						icon.tooltip = name + (found != catalog.reform_data_by_key.end() ? L"\n" + found->second.effect : std::wstring{});
+						return std::pair{name, found != catalog.reform_data_by_key.end() ? found->second.effect : std::wstring{}};
+					};
+					if(level < filled) {
+						for(auto const& key : levels->second[level])
+							if(std::ranges::find(reformer.reform_keys, key) != reformer.reform_keys.end()) {
+								reform_view_icon icon;
+								icon.taken = true;
+								const auto [name, effect] = describe(key, icon);
+								level_row.value = name;
+								level_row.description = effect;
+								level_row.tooltip = icon.tooltip;
+								level_row.icons.push_back(std::move(icon));
+							}
+					} else {
+						level_row.value = L"Choose a reform";
+						level_row.description = reform_rows.empty() ? std::wstring(L"No reform can be picked.") :
+							reformer.reform_progress >= next_cost ? std::wstring(L"Click a reform to enact it.") : std::wstring(L"Not enough reform progress yet.");
+						for(size_t k = 0; k < reform_rows.size() && k < 8; ++k) {
+							reform_view_icon icon;
+							describe(reform_rows[k].first, icon);
+							icon.enabled = reform_rows[k].second && reformer.reform_progress >= next_cost;
+							if(!reform_rows[k].second) icon.tooltip += L"\n(requirements not met)";
+							level_row.icons.push_back(std::move(icon));
 						}
-					if(level == filled) heading.value = L"Choose a reform";
-					reform_view_rows.push_back(std::move(heading));
-					if(level != filled) continue;
-					for(size_t k = 0; k < reform_rows.size(); ++k) {
-						const auto found = catalog.reform_data_by_key.find(reform_rows[k].first);
-						reform_view_row option;
-						option.label = found != catalog.reform_data_by_key.end() && !found->second.name.empty() ? found->second.name : simple_fs::utf8_to_native(reform_rows[k].first);
-						option.value = reform_rows[k].second ? (reformer.reform_progress >= next_cost ? std::wstring(L"enact") : std::wstring(L"not enough progress")) : std::wstring(L"requirements not met");
-						option.tooltip = option.label + (found != catalog.reform_data_by_key.end() ? L"\n" + found->second.effect : std::wstring{});
-						option.option = unsigned(k + 1);
-						reform_view_rows.push_back(std::move(option));
 					}
+					reform_view_rows.push_back(std::move(level_row));
 				}
 		}
 		idea_select_rows.clear();
@@ -3272,7 +3299,10 @@ public:
 	bool reform_open = false;
 	std::vector<std::pair<std::string, bool>> reform_rows; // the next level's reforms and whether each can be enacted
 	// The reform view's rows: a level heading (its name and the reform taken) or one of the next level's reforms.
-	struct reform_view_row { bool heading = false; std::wstring label, value, tooltip; unsigned option = 0; };
+	// One row per reform level (EU4's gov_view_reform_level_entry): its name, the reform taken (or the prompt), that
+	// reform's effect, and up to eight reform icons: the one taken for a past level, the options for the next level.
+	struct reform_view_icon { std::wstring sprite, tooltip; bool enabled = false, taken = false; };
+	struct reform_view_row { bool heading = false; std::wstring label, value, tooltip, description; unsigned option = 0; std::vector<reform_view_icon> icons; };
 	std::vector<reform_view_row> reform_view_rows;
 	std::vector<uint16_t> build_rows; // catalog.building_defs indices
 	uint16_t build_province = 0; // the province the build list is for
