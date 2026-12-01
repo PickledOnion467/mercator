@@ -388,7 +388,73 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 				}
 			return std::nullopt;
 		}
-		// any_province stays undecided: a scan of the whole map in every country's monthly roll made the rolls 40% slower.
+		// any_province: a scan of the whole map in every country's monthly roll made the rolls 40-50% slower. A block whose
+		// first condition is a province attribute with a fixed value (culture, culture_group, religion_group, area, region,
+		// superregion, continent, trade_goods) looks only at the provinces with it, from an index rebuilt daily; other
+		// blocks stay undecided.
+		if(node.key == "any_province" && node.block) {
+			const auto first = node.first_child;
+			if(!first || doc.nodes[first].block) return std::nullopt;
+			auto const& fk = doc.nodes[first].key;
+			std::string fv = doc.nodes[first].value;
+			std::erase(fv, '"');
+			static const std::unordered_set<std::string> indexed{"culture", "culture_group", "religion_group", "area", "region", "superregion", "continent", "trade_goods"};
+			// is_core / owned_by = <country>: that country's cores / provinces.
+			if((fk == "is_core" || fk == "owned_by") && !fv.empty()) {
+				const auto who = preview_scope_country(scope, fv);
+				if(!who) return std::nullopt;
+				if(!*who) return false;
+				bool open = false;
+				for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
+					if(fk == "owned_by" ? catalog.owners[p] != *who
+							: std::ranges::find(catalog.province_profiles[p].core_countries, *who) == catalog.province_profiles[p].core_countries.end()) continue;
+					auto inner = scope;
+					if(!inner.root) inner.root = scope.country;
+					inner.prev = scope.province ? 0u : scope.country;
+					inner.province = uint16_t(p);
+					if(catalog.owners[p]) inner.country = catalog.owners[p];
+					const auto holds = preview_eval_trigger(doc, index, inner);
+					if(holds == true) return true;
+					if(!holds) open = true;
+				}
+				return open ? std::nullopt : std::optional<bool>(false);
+			}
+			if(!indexed.contains(fk) || fv.empty() || preview_scope_country(scope, fv)) return std::nullopt;
+			static const preview_catalog* index_catalog = nullptr;
+			static int index_day = -1;
+			static std::unordered_map<std::string, std::vector<uint16_t>> province_index;
+			if(index_catalog != &catalog || index_day != int(catalog.today)) {
+				province_index.clear();
+				for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+					auto const& pr = catalog.province_profiles[p];
+					const auto put = [&](char const* k, std::string const& v) { if(!v.empty()) province_index[std::string(k) + "=" + v].push_back(uint16_t(p)); };
+					put("culture", pr.culture_key);
+					put("culture_group", catalog.culture_group_of(pr.culture_key));
+					put("religion_group", catalog.religion_group_of(pr.religion_key));
+					put("area", pr.area_key);
+					put("region", pr.region_key);
+					put("superregion", pr.superregion_key);
+					put("continent", pr.continent_key);
+					put("trade_goods", pr.goods_key);
+				}
+				index_catalog = &catalog;
+				index_day = int(catalog.today);
+			}
+			const auto found = province_index.find(fk + "=" + fv);
+			if(found == province_index.end()) return false;
+			bool open = false;
+			for(const auto p : found->second) {
+				auto inner = scope;
+				if(!inner.root) inner.root = scope.country;
+				inner.prev = scope.province ? 0u : scope.country;
+				inner.province = p;
+				if(p < catalog.owners.size() && catalog.owners[p]) inner.country = catalog.owners[p];
+				const auto holds = preview_eval_trigger(doc, index, inner);
+				if(holds == true) return true;
+				if(!holds) open = true;
+			}
+			return open ? std::nullopt : std::optional<bool>(false);
+		}
 		if(node.key == "any_owned_province" && !scope.province) {
 			bool undecided = false;
 			for(size_t p = 1; p < catalog.owners.size(); ++p) {
