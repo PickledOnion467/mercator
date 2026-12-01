@@ -998,7 +998,7 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   - A joined province gets in_trade_company: its local_governing_cost (+0.25) and naval_forcelimit (+0.5) are
     applied. Its province_trade_power_modifier (+1.0) is added to the province's trade power modifiers, and its
     local_institution_spread (+0.10) to the institution speed multiplier (FUN_140854740 sums modifiers 0xd1 local,
-    0xd2 global and 0x10f true faith). Local missionary strength (-0.2) is not modelled (no missions in the preview).
+    0xd2 global and 0x10f true faith). Its local_missionary_strength (−0.2) counts in missionary strength (below).
   - `is_owned_by_trade_company`, `trade_company_region` and `num_of_trade_companies` read it.
   - Strong companies, monthly (FUN_140b3be80, per region): the region's power is the trade power of all its
     provinces; a country's company there has the power of its provinces in the company. At TRADE_COMPANY_STRONG_LIMIT
@@ -1267,10 +1267,45 @@ FUN_140a07320 gives the province view's value; FUN_140a075a0 is its tooltip.
     and the timeout's other exceptions (an owner at +0x460, a colonial-region condition).
   - Declare study: a province France takes has 30 years, +15 unrest, and 16.48 in all (culture +2, tolerance −4,
     national +3.48).
-- **Not ported:** missionaries, suppressing regiments, autonomy changes, harsh treatment, and cultural union (a
-  culture group accepted).
+- **Not ported:** autonomy changes, harsh treatment, and cultural union (a culture group accepted).
+- **Regiments do not lower unrest:** in eu4.exe they feed GetMonthlyRebelSuppression (FUN_1401a3f80, army.cpp), which
+  works against rebel progress: INF/CAV/ART_SUPPRESSION 0.25 a regiment, at most MAX_REBEL_SUPPRESSION 5, gathered per
+  province by FUN_140314e70. Rebels are not simulated, so neither is this. The army panel's tooltip now says so.
 - **Shown in:** the province view's Unrest (with its parts as tooltip), the state view's list (sp_unrest), and the
   stability page's national unrest (global_unrest).
 - **Study:** French provinces at the start are at −4.0: stability +1 gives −1, and tolerance of the true faith 3
   gives −3.
 - **No check against a save:** saves record only named unrest, so these values are not compared with one.
+
+## Missionaries
+
+- **Strength in a province** (FUN_140355d80), at most 0.99. The sum of:
+  - the country's global_missionary_strength (modifier 0x28; base_values 0.02, stability ...);
+  - the province's local_missionary_strength (0x29);
+  - global_heretic_missionary_strength (0x92) for a religion of the same group, else
+    global_heathen_missionary_strength (0x93).
+- **The province's part,** from common/static_modifiers (their application is inferred):
+  - development −0.001 a point;
+  - non_core or territory −0.02;
+  - non_accepted_culture −0.02;
+  - in_trade_company −0.2.
+- **Progress** (FUN_140355cd0, applied by the missionary's tick FUN_140255f10):
+  - strength × 100/30 % a day × the maintenance slider (+0xedc). The preview keeps the slider full.
+  - It runs while the sender controls the province, and is done at 100% or once the province has the sender's
+    religion. Under rebel control it falls 5% a day (no rebels here).
+  - On completion the province takes the sender's religion.
+  - MISSIONARY_PROGRESS_ON_CHANCE has no reader besides the defines loader.
+- **One action at a time** (FUN_140a1baf0): a missionary, coring, a culture change or a building. The preview blocks
+  building and coring where a missionary works, and a missionary where those are under way.
+- **Maintenance** (FUN_14034c890) is a yearly figure; its caller FUN_140fdf5b0 takes ÷ 12 × the slider a month:
+  - MISSIONARY_MAINTENANCE_DEVELOPMENT_FACTOR 0.5 × min(development, 30);
+  - × (MISSIONARY_MAINTENANCE_AUTONOMY_BASE 1 + 0.75 × autonomy);
+  - × (1 + ADVISOR_COST_INCREASE_PER_YEAR 0.005 a year since the start);
+  - here also × (1 + missionary_maintenance_cost).
+- **Sending** (inferred; the send command's checks are not traced): the country's own province of another religion, a
+  free missionary (`missionaries`, base 1), nothing else at work there, and strength above 0.
+- **In Mercator:** the province view's religion button (EU4's religion_button) sends one. Its tooltip gives the
+  strength, the monthly progress and the expected months, or the progress of a missionary at work. Progress runs
+  daily; maintenance is paid monthly.
+- **Study:** Granada (223) given to France has −3.4% at the start: 2.5% base, development −1.9%, non-core −2%, culture
+  −2%. So it cannot be converted. With +6% strength (a study boost) it converts in 1154 days at 2.6%.

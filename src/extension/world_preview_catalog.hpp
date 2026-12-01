@@ -713,6 +713,10 @@ struct preview_catalog {
 	std::vector<double> province_land_forcelimit, province_naval_forcelimit; // the province's own force limit terms (goods, buildings)
 	// Separatism: the calendar year a province changed owner in a peace (INT_MIN: never), and the nationalism static
 	// modifier's local_unrest a year of separatism (eu4_preview_events.hpp preview_separatism_years).
+	// Missionaries at work (eu4_preview_events.hpp preview_send_missionary) and each province's conversion progress, %.
+	struct missionary { uint16_t province = 0; unsigned country = 0; };
+	std::vector<missionary> missionaries;
+	std::vector<double> province_conversion_progress;
 	std::vector<int> province_conquered_year;
 	double nationalism_unrest = .5;
 	std::vector<double> province_local_unrest; // local_unrest of buildings and province modifiers (eu4_preview_events.hpp preview_province_unrest)

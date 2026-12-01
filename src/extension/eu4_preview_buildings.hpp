@@ -17,6 +17,7 @@ inline preview_catalog::building_def const* preview_building(preview_catalog con
 // manufactory only for the province's trade good and only one; and a free building slot unless it upgrades one.
 inline bool preview_can_build(preview_catalog const& catalog, uint16_t p, unsigned country, size_t b) {
 	if(b >= catalog.building_defs.size() || p >= catalog.owners.size() || catalog.owners[p] != country || country >= catalog.countries.size()) return false;
+	if(preview_missionary_at(catalog, p)) return false; // one action at a time (FUN_140a1baf0: BUILDING_BLOCKED_BY_MISSIONARY)
 	auto const& def = catalog.building_defs[b];
 	auto const& c = catalog.countries[country];
 	auto const& profile = catalog.province_profiles[p];

@@ -59,6 +59,7 @@ inline bool preview_start_core(preview_catalog& catalog, uint16_t p, unsigned co
 	if(p >= catalog.owners.size() || catalog.owners[p] != country || preview_has_core(catalog, p, country)) return false;
 	auto& c = catalog.countries[country];
 	if(preview_coring(c, p)) return false;
+	if(std::ranges::any_of(catalog.missionaries, [&](auto const& m) { return m.province == p; })) return false; // one action at a time (FUN_140a1baf0)
 	const double cost = preview_core_cost(catalog, p, country);
 	if(c.military.power[0] < cost) return false;
 	c.military.power[0] -= cost;

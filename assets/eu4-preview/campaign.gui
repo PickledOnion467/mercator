@@ -12530,7 +12530,7 @@ guiTypes = {
 				mercator_when = "!army_navy&!lower_window_shown"
 				position = { x = 405 y = 466 }
 				spriteType = "GFX_unit_unrest_suppression_icon"
-				mercator_tooltip = "Rebel suppression: each regiment lowers unrest in its province by 0.25, up to 5."
+				mercator_tooltip = "Rebel suppression: each regiment slows rebel progress in its province by 0.25, up to 5 (rebels are not simulated)."
 			}
 			instantTextBoxType = {
 				name = "army_suppression"
@@ -13273,12 +13273,15 @@ guiTypes = {
 					mercator_color = "142 201 96"
 					mercator_when = "province_land"
 				}
-				iconType = {
+				# EU4's religion_button (send a missionary); the art keeps its place here.
+				guiButtonType = {
 					name = "religion_button_art"
 					position = { x = 253 y = 362 }
-					spriteType = "GFX_province_religion_button"
+					quadTextureSprite = "GFX_province_religion_button"
 					mercator_when = "province_land"
-					mercator_tooltip = "Religion: {province_religion}\nMissionaries are not simulated."
+					mercator_enabled_when = "province_missionary_can"
+					mercator_action = "send_missionary"
+					mercator_tooltip = "{province_missionary_tip}"
 				}
 				iconType = {
 					name = "religion_icon"

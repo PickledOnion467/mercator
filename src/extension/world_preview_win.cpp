@@ -948,6 +948,13 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::send_missionary:
+			// The province view's religion button (EU4's religion_button): send a missionary (preview_send_missionary).
+			if(const auto player = frontend.playing_country(); player && selected) {
+				preview_send_missionary(data.catalog, unsigned(player), uint16_t(selected));
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::area_view:
 			// The province view's tabs: 0 the province, 1 its area (EU4's state view).
 			frontend.area_view_open = target.argument == 1;
@@ -1235,6 +1242,7 @@ struct preview {
 			}
 			preview_run_ai_events(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); // the AI's events that are due
 			preview_ai_reforms(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); // the AI enacts reforms
+			preview_missionaries_day(data.catalog); // conversion progress
 			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
 			{
 				preview_opinion_year_tick(data.catalog); // yearly opinion decay at the year tick
@@ -1263,6 +1271,7 @@ struct preview {
 				preview_institutions_month(data.catalog); // institution presence grows in provinces
 				preview_update_blockades(data.catalog); // ports blockaded by hostile fleets
 				preview_trade_companies_month(data.catalog); // strong companies, trade company bonus
+				preview_missionaries_month(data.catalog); // missionary maintenance
 				preview_war_exhaustion_month(data.catalog);
 				preview_reform_progress_monthly(data.catalog);
 				preview_splendor_month(data.catalog); // ages' splendor
@@ -4737,6 +4746,31 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									treasury = saved_treasury;
 									c.active_dlcs = saved_dlcs;
 									study_report << "investment_restored trade_power=" << preview_province_trade_power(c, pick) << " efficiency=" << c.province_local_efficiency[pick] << "\n";
+								}
+								{ // Missionaries: a Granadan province (223) given to France, a missionary sent, days until it converts; restored.
+									uint16_t granada = 0;
+									for(size_t q = 1; q < c.province_profiles.size(); ++q) if(c.province_profiles[q].original_id == 223) granada = uint16_t(q);
+									if(granada && fra < c.countries.size()) {
+										const auto granada_owner = c.owners[granada], granada_controller = c.controllers[granada];
+										const auto granada_profile = c.province_profiles[granada];
+										const double granada_treasury = c.countries[fra].military.treasury;
+										c.owners[granada] = fra; c.controllers[granada] = fra;
+										const double before_boost = preview_missionary_strength(c, fra, granada);
+										c.countries[fra].start_modifiers["global_missionary_strength"] += .06; // a study boost, taken back below
+										const double mis_strength = preview_missionary_strength(c, fra, granada);
+										const bool can_send = preview_can_send_missionary(c, fra, granada);
+										const bool mis_sent = preview_send_missionary(c, fra, granada);
+										const double mis_upkeep = preview_missionary_maintenance(c, fra, granada);
+										int mis_days = 0;
+										while(preview_missionary_at(c, granada) && mis_days < 20000) { preview_missionaries_day(c); ++mis_days; }
+										study_report << "missionary province=223 religion=" << granada_profile.religion_key << " strength_unboosted=" << before_boost << " strength=" << mis_strength << " can=" << can_send << " sent=" << mis_sent
+											<< " maintenance=" << mis_upkeep << " days=" << mis_days << " converted_to=" << c.province_profiles[granada].religion_key << "\n";
+										c.province_profiles[granada] = granada_profile;
+										c.owners[granada] = granada_owner; c.controllers[granada] = granada_controller;
+										c.countries[fra].military.treasury = granada_treasury;
+										c.countries[fra].start_modifiers["global_missionary_strength"] -= .06;
+										c.missionaries.clear();
+									}
 								}
 								c.owners[pick] = saved_owner;
 								c.province_governing_local = saved_local;
