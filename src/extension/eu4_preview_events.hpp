@@ -2807,7 +2807,7 @@ inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned coun
 }
 // Naval blockades (FUN_140a1c550, per sea zone): every stationary fleet in a sea zone that is hostile to a port's
 // controller (at war with it), with ships, has blockade power: its ships' `blockade` (common/units) x (1 +
-// blockade_efficiency + 0.1 per admiral siege pip; admirals are not modelled) (FUN_140911d00). The ports opening on the
+// blockade_efficiency + 0.1 per admiral siege pip) (FUN_140911d00). The ports opening on the
 // zone take that power in turn: each needs its development x DEVELOPMENT_FOR_BLOCKADE_COST (0.5) (FUN_140a1ce10), and
 // one that gets all of it is blockaded (province flag 0x40 at +0x958). A port here is a coastal province next to the
 // zone (EU4 gives each one port zone, +0x550; a province next to two zones counts for both, an approximation).
@@ -2821,7 +2821,8 @@ inline void preview_update_blockades(preview_catalog& catalog) {
 				double power = 0;
 				for(auto const& ship : fleet.units)
 					if(ship.type < catalog.unit_types.size()) power += catalog.unit_types[ship.type].blockade;
-				power *= 1.0 + preview_country_modifier(catalog.countries[fleet.owner], "blockade_efficiency");
+				// ADMIRAL_BLOCKADE_BONUS_PER_SIEGE_PIP (0.1) for each of the admiral's siege pips (FUN_140911d00).
+				power *= 1.0 + preview_country_modifier(catalog.countries[fleet.owner], "blockade_efficiency") + 0.1 * std::max(0, fleet.general_pips[3]);
 				if(power > 0) fleets.emplace_back(fleet.owner, power);
 			}
 		if(fleets.empty()) continue;

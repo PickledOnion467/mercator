@@ -1021,7 +1021,8 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
     0.575).
   - Naval blockades (`preview_update_blockades`, monthly; FUN_140a1c550 per sea zone): each stationary fleet in a sea
     zone that is at war with a port's controller and has ships has blockade power, its ships' `blockade`
-    (common/units) x (1 + blockade_efficiency + 0.1 per admiral siege pip; admirals are not modelled) (FUN_140911d00).
+    (common/units) x (1 + blockade_efficiency + ADMIRAL_BLOCKADE_BONUS_PER_SIEGE_PIP 0.1 per admiral siege pip)
+    (FUN_140911d00).
     The zone's ports take it in turn: each needs development x DEVELOPMENT_FOR_BLOCKADE_COST (0.5) (FUN_140a1ce10),
     and one that gets all of it is blockaded. Each coastal province's port zone (+0x550) is the sea zone under its
     port position in map/positions.txt (461 of 789 ports; inferred as EU4's rule), else the adjacent sea zone whose
