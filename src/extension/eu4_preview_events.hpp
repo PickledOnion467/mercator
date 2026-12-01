@@ -914,6 +914,9 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// Embargoes and rebels are not modelled: no embargo, no rebel army.
 	if(node.key == "trade_embargo_by" || node.key == "trade_embargoing") return false;
 	if(node.key == "num_of_rebel_armies" && !node.block) return 0.0 >= number();
+	// is_papal_controller: the Curia controller. The 1444 save has the Papal State (common/religions papal_tag PAP) as
+	// controller; control changes through invested papal influence, which is not modelled, so it stays PAP.
+	if(node.key == "is_papal_controller" && (yes || no)) return (c.tag == "PAP" && c.owned) == yes;
 	if(node.key == "naval_forcelimit" && !node.block && !scope.province && c.economy.known) return c.economy.naval_force_limit >= number();
 	if(node.key == "trade_efficiency" && !node.block && !scope.province) return preview_trade_efficiency(c) >= number();
 	// sailors_percentage = F: the sailor pool over its maximum.
