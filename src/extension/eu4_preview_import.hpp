@@ -1824,6 +1824,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(!entry.heir.empty() && entry.heir_birth == INT_MIN && !record.heir_birth.empty()) {
 					if(const auto date = preview_history_date(record.heir_birth)) entry.heir_birth = preview_calendar_days(date) - catalog.start_days;
 				}
+				if(!entry.heir.empty() && !record.heir_flags.empty()) {
+					for(auto const& f : record.heir_flags) entry.heir_flags.push_back(f.first);
+					entry.heir_flags_of = entry.heir;
+					entry.heir_flags_birth = entry.heir_birth;
+				}
+				entry.ruler_leader = record.ruler_leader && !entry.ruler.empty();
 				if(record.consort.present) {
 					entry.has_consort = true;
 					entry.consort_female = record.consort.female;

@@ -1546,6 +1546,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// Not modelled, so none as at the start: colonies (colonisation), trade embargoes, disasters.
 	if((node.key == "num_of_colonies" || node.key == "num_of_trade_embargos") && !node.block) return 0.0 >= number();
 	if(node.key == "has_any_disaster" && (yes || no)) return no;
+	if(node.key == "is_monarch_leader" && (yes || no) && !scope.province) return (!c.ruler.empty() && c.ruler_leader) == yes;
 	// war_score = N: the country's side's score in its war (preview_war_score). 0 at peace; with several wars undecided
 	// (which one eu4.exe reads is not traced). Condottieri are not rented in the preview.
 	if(node.key == "war_score" && !node.block && !scope.province) {
@@ -2206,7 +2207,7 @@ inline void preview_fire_succession(preview_catalog& catalog, unsigned country, 
 		junior.ruler_modifiers.clear();
 		junior.ruler_personalities.clear();
 		junior.personalities_rolled = false;
-		junior.ruler_flags.clear();
+		junior.ruler_flags.clear(); junior.ruler_leader = false;
 		if(preview_country_modifier(junior, "no_stability_loss_on_monarch_death") <= 0 && !junior.gov_religion && !junior.regency)
 			preview_set_stability(catalog, j, std::clamp(junior.stability - 1.0, -3.0, 3.0));
 		preview_copy_ruler(catalog.countries[country], junior);
@@ -2832,7 +2833,7 @@ inline void preview_kill_ruler(preview_catalog& catalog, unsigned country, std::
 	c.ruler_modifiers.clear();
 	c.ruler_personalities.clear();
 	c.personalities_rolled = false;
-	c.ruler_flags.clear();
+	c.ruler_flags.clear(); c.ruler_leader = false;
 	const bool had_consort = c.has_consort;
 	c.has_consort = false;
 	c.consort_personalities.clear();
@@ -3620,7 +3621,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			c.ruler_modifiers.clear();
 			c.ruler_personalities.clear();
 			c.personalities_rolled = false;
-			c.ruler_flags.clear();
+			c.ruler_flags.clear(); c.ruler_leader = false;
 			c.regency = false;
 			c.consort_regent = false;
 			if(!name.empty()) c.ruler = simple_fs::utf8_to_native(name);
