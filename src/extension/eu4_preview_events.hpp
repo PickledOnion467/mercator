@@ -1020,6 +1020,38 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// loans add up to more than 60 times its income terms (country +0x770, some categories left out; the tooltip is
 	// IN_DEBT_YEARS, so read as 5 years of monthly income). Mercator's income terms: taxation, production and trade; the
 	// balance is that income less the land and naval upkeep and interest.
+	// is_in_deficit: a negative monthly balance (approximate: income less loan interest and army and navy upkeep; advisors,
+	// states and forts are left out).
+	if(node.key == "is_in_deficit" && (yes || no) && !scope.province) {
+		const double trade = scope.country < catalog.country_trade_income.size() ? catalog.country_trade_income[scope.country] : 0.0;
+		double interest = 0;
+		for(auto const& l : c.military.loans) interest += l.amount * l.interest / 100.0 / 12.0;
+		const double balance = c.economy.monthly_tax + c.economy.monthly_production + trade - interest -
+			preview_land_upkeep(catalog, scope.country) - preview_naval_upkeep(catalog, scope.country);
+		return (balance < 0) == yes;
+	}
+	// Coalitions and harmonization are the AI's or the player's choices, not modelled: none formed, none harmonized.
+	if(node.key == "is_in_coalition" && (yes || no)) return no;
+	if(node.key == "has_harmonized_with" && !node.block) return false;
+	// vassal = N: subjects of a vassal type (vassal, march, daimyo_vassal, client_vassal, client_march; inferred).
+	if(node.key == "vassal" && !node.block && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
+		double count = 0;
+		for(unsigned k = 1; k < catalog.countries.size(); ++k) {
+			auto const& o = catalog.countries[k];
+			if(o.overlord == scope.country && o.owned && (o.subject_type == "vassal" || o.subject_type == "march" || o.subject_type == "daimyo_vassal" ||
+					o.subject_type == "client_vassal" || o.subject_type == "client_march")) ++count;
+		}
+		return count >= number();
+	}
+	// legitimacy_equivalent = N: legitimacy, or for a republic republican tradition, for a theocracy devotion, for a steppe
+	// horde horde unity (meritocracy needs the Mandate of Heaven; inferred from the game's description).
+	if(node.key == "legitimacy_equivalent" && !node.block && !scope.province) {
+		double v = c.legitimacy;
+		if(std::ranges::find(c.reform_keys, std::string("steppe_horde")) != c.reform_keys.end()) v = c.horde_unity;
+		else if(c.gov_republic) v = c.republican_tradition;
+		else if(c.gov_religion) v = c.devotion;
+		return v >= number();
+	}
 	if(node.key == "is_in_large_debt" && (yes || no) && !scope.province) {
 		const double trade = scope.country < catalog.country_trade_income.size() ? catalog.country_trade_income[scope.country] : 0.0;
 		const double income = c.economy.monthly_tax + c.economy.monthly_production + trade;
@@ -1490,6 +1522,15 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "has_province_modifier")
 			return std::ranges::any_of(profile.event_modifiers, [&](auto const& m) { return m.name == value; }) ||
 				std::ranges::any_of(profile.modifiers, [&](auto const& m) { return m == value; });
+		// has_merchant = X: X has a merchant at work in the province's trade node (decided for the player only).
+		if(node.key == "has_merchant" && !node.block) {
+			const auto who = preview_scope_country(scope, value);
+			if(!who) return std::nullopt;
+			if(!*who || *who >= catalog.countries.size()) return false;
+			if(*who != catalog.player) return std::nullopt; // the AI's merchants are not placed (AI not modelled)
+			const auto n = profile.trade_node_index;
+			return std::ranges::any_of(catalog.countries[*who].merchants_placed, [&](auto const& m) { return m.node == n && !m.days_left; });
+		}
 		// colonial_region = X: the province is in that colonial region (common/colonial_regions).
 		if(node.key == "colonial_region" && !node.block)
 			return scope.province < catalog.colonial_region_key.size() && catalog.colonial_region_key[scope.province] == value;
@@ -1959,6 +2000,11 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			else if(w == top_weight) tie = true;
 		}
 		if(tie) return std::nullopt;
+		if(!catalog.religion_groups.contains(value) && std::ranges::none_of(catalog.countries, [&](auto const& k) { return k.religion_key == value; })) {
+			const auto who = preview_scope_country(scope, value); // dominant_religion = ROOT: that country's religion
+			if(!who) return std::nullopt;
+			return *who && *who < catalog.countries.size() && best == catalog.countries[*who].religion_key;
+		}
 		return best == value;
 	}
 	// revolt_percentage = F: rebels are not modelled (no province is rebel-held).
