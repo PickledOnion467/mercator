@@ -4311,6 +4311,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							const double treasury_saved = player_nation.military.treasury;
 							player_nation.military.treasury += 1000.0;
 							const double building_tax_before = player_nation.economy.monthly_tax;
+							auto const& dev_before = data.catalog.province_profiles[view.selected].development;
+							const int development_before = dev_before[0] + dev_before[1] + dev_before[2];
 							if(listed_buildings) view.activate_ui({preview_ui_action::build_choose, 1});
 							const size_t started = data.catalog.constructions.size();
 							for(int m = 0; m < 80 && !data.catalog.constructions.empty(); ++m) preview_advance_construction(data.catalog);
@@ -4318,6 +4320,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							study_report << "buildings province=" << view.selected << " options=" << options << " started=" << started << " built=" <<
 								(listed_buildings ? std::ranges::count(data.catalog.province_profiles[view.selected].buildings, data.catalog.building_defs[first_building].key) : 0) <<
 								" cost=" << (listed_buildings ? preview_building_cost(data.catalog, unsigned(player_id), first_building) : 0.0) <<
+								" development=" << development_before << "->" << (data.catalog.province_profiles[view.selected].development[0] + data.catalog.province_profiles[view.selected].development[1] + data.catalog.province_profiles[view.selected].development[2]) <<
 								" tax=" << building_tax_before << "->" << player_nation.economy.monthly_tax << "\n";
 							// Then a fort, if offered: fort level, the map's fort table and fort upkeep.
 							view.activate_ui({preview_ui_action::build_open, 0});

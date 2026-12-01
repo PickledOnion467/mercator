@@ -99,6 +99,20 @@ inline void preview_apply_building(preview_catalog& catalog, uint16_t p, preview
 	const double after = before + value("local_manpower_modifier");
 	if(p < catalog.province_manpower.size() && 1.0 + before != 0.0) catalog.province_manpower[p] *= (1.0 + after) / (1.0 + before);
 }
+// A building's script block (common/buildings on_built / on_obsolete): province scope, FROM the building country.
+// on_built's add_development_from_building gives most buildings +1 development of a kind; on_obsolete is empty in
+// vanilla, so an upgrade keeps that point.
+inline void preview_building_script(preview_catalog& catalog, uint16_t p, unsigned country, uint32_t document, uint32_t block) {
+	if(!block || document >= catalog.event_documents.size()) return;
+	preview_effect_context ctx;
+	ctx.catalog = &catalog;
+	ctx.country = country;
+	ctx.province = p;
+	ctx.from = country;
+	ctx.today = catalog.today;
+	ctx.year = (catalog.start_days + int(catalog.today)) / 365;
+	preview_run_effects(*catalog.event_documents[document], block, ctx);
+}
 // Monthly: buildings under way progress; a finished one replaces what it makes obsolete and its modifiers apply.
 inline bool preview_advance_construction(preview_catalog& catalog) {
 	bool changed = false;
@@ -109,12 +123,16 @@ inline bool preview_advance_construction(preview_catalog& catalog) {
 		auto& profile = catalog.province_profiles[k.province];
 		if(!def.make_obsolete.empty())
 			if(const auto old = std::ranges::find(profile.buildings, def.make_obsolete); old != profile.buildings.end()) {
-				if(const auto* old_def = preview_building(catalog, def.make_obsolete)) preview_apply_building(catalog, k.province, *old_def, -1.0);
+				if(const auto* old_def = preview_building(catalog, def.make_obsolete)) {
+					preview_apply_building(catalog, k.province, *old_def, -1.0);
+					preview_building_script(catalog, k.province, k.country, old_def->document, old_def->on_obsolete);
+				}
 				const auto at = size_t(old - profile.buildings.begin());
 				profile.buildings.erase(old);
 				if(at < profile.building_names.size()) profile.building_names.erase(profile.building_names.begin() + std::ptrdiff_t(at));
 			}
 		preview_apply_building(catalog, k.province, def, 1.0);
+		preview_building_script(catalog, k.province, k.country, def.document, def.on_built);
 		profile.buildings.push_back(def.key);
 		auto& labels = catalog.province_labels;
 		auto label = std::ranges::find(labels, def.name);

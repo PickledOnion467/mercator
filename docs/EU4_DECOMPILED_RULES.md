@@ -445,7 +445,11 @@ Opening it closes the management view and the army selection, as EU4's peace vie
 - **Cost and time:** the file's `cost` × (1 + `build_cost`) ducats and `time` × (1 + `build_time`) months (modifiers 6 and 8). The province's own `local_build_cost` / `local_build_time` (from its buildings and province modifiers) add to these. Manufactories take the `manufactory` building's cost, time and modifiers.
 - **Finishing:** replaces what it makes obsolete and adds its local tax, production, goods, manpower and force-limit modifiers to the province's economy terms.
 - **Forts:** a finished fort raises the province's fort level by its `fort_level` (fort_15th: 2), sets the garrison to 1,000 a level (`GARRISON_SIZE`), updates the map's fort table and the country's fort count, and its upkeep follows. Declare study: Paris (capital level 1) gets fort_15th: level 3, garrison 3,000, fort upkeep 6.03 → 7.04.
-- **Not modelled:** `on_built` effects (development from buildings, estate loyalty), forts' zone of control changes beyond the fort table, and building in someone else's province.
+- **Building scripts:** a finished building runs its `on_built` block (province scope, FROM the building country), and
+  the building it replaces runs `on_obsolete`. `add_development_from_building` / `remove_development_from_building`
+  change the province's development, so most buildings give +1 development of their kind. on_obsolete is empty in
+  vanilla, so an upgrade keeps that point. Declare study: a temple in Paris takes its development from 25 to 26.
+- **Not modelled:** forts' zone of control changes beyond the fort table, and building in someone else's province.
 - **In Mercator:** a building slot of the player's province opens the build list; the slot then shows the months left.
 - **Declare study:** at administrative technology 4, Paris can build only a Temple (100 ducats, 12 months). Once it is built, France's monthly tax goes from 11.95 to 12.32.
 

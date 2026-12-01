@@ -2437,6 +2437,20 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			}
 			return;
 		}
+		// add_development_from_building / remove_development_from_building = { building type value }: the buildings' own
+		// development (on_built / on_destroyed); kept as plain development here.
+		if((key == "add_development_from_building" || key == "remove_development_from_building") && node.block) {
+			std::string type;
+			double amount = 0;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+				if(doc.nodes[part].key == "type") type = doc.nodes[part].value;
+				else if(doc.nodes[part].key == "value") amount = preview_script_number(doc.nodes[part].value);
+			}
+			const size_t kind = type == "tax" ? 0 : type == "production" ? 1 : type == "manpower" ? 2 : 3;
+			if(kind > 2) { ++ctx.unhandled; return; }
+			preview_change_development(catalog, ctx.province, kind, key == "add_development_from_building" ? amount : -amount);
+			return;
+		}
 		if(key == "add_base_tax") { preview_change_development(catalog, ctx.province, 0, number); return; }
 		if(key == "add_base_production") { preview_change_development(catalog, ctx.province, 1, number); return; }
 		if(key == "add_base_manpower") { preview_change_development(catalog, ctx.province, 2, number); return; }
