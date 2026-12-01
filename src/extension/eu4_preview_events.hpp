@@ -2810,8 +2810,7 @@ inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned coun
 // blockade_efficiency + 0.1 per admiral siege pip; admirals are not modelled) (FUN_140911d00). The ports opening on the
 // zone take that power in turn: each needs its development x DEVELOPMENT_FOR_BLOCKADE_COST (0.5) (FUN_140a1ce10), and
 // one that gets all of it is blockaded (province flag 0x40 at +0x958). A port here is a coastal province next to the
-// zone (EU4 gives each one port zone, +0x550; a province next to two zones counts for both, an approximation), taken in
-// map order (the game sorts them, FUN_140a33570, by a key not identified).
+// zone (EU4 gives each one port zone, +0x550; a province next to two zones counts for both, an approximation).
 inline void preview_update_blockades(preview_catalog& catalog) {
 	catalog.province_blockaded.assign(catalog.owners.size(), false);
 	for(size_t sea = 1; sea < catalog.neighbors.size() && sea < catalog.water_province.size(); ++sea) {
@@ -2826,8 +2825,14 @@ inline void preview_update_blockades(preview_catalog& catalog) {
 				if(power > 0) fleets.emplace_back(fleet.owner, power);
 			}
 		if(fleets.empty()) continue;
-		for(const auto p : catalog.neighbors[sea]) {
-			if(p >= catalog.owners.size() || p >= catalog.province_profiles.size() || !catalog.owners[p] || !catalog.province_profiles[p].coastal) continue;
+		// The ports in the game's order (FUN_140a33570 with FUN_140a1c2e0): those with a real controller first, then those
+		// with a field at +0x388 set (not identified, not used here), then by development, smallest first.
+		std::vector<uint16_t> ports;
+		for(const auto p : catalog.neighbors[sea])
+			if(p < catalog.owners.size() && p < catalog.province_profiles.size() && catalog.owners[p] && catalog.province_profiles[p].coastal) ports.push_back(p);
+		const auto development = [&](uint16_t p) { auto const& d = catalog.province_profiles[p].development; return d[0] + d[1] + d[2]; };
+		std::ranges::stable_sort(ports, [&](uint16_t x, uint16_t y) { return development(x) < development(y); });
+		for(const auto p : ports) {
 			const unsigned controller = p < catalog.controllers.size() && catalog.controllers[p] ? catalog.controllers[p] : catalog.owners[p];
 			auto const& d = catalog.province_profiles[p].development;
 			double need = double(d[0] + d[1] + d[2]) * 0.5;

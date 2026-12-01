@@ -1024,8 +1024,9 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
     (common/units) x (1 + blockade_efficiency + 0.1 per admiral siege pip; admirals are not modelled) (FUN_140911d00).
     The zone's ports take it in turn: each needs development x DEVELOPMENT_FOR_BLOCKADE_COST (0.5) (FUN_140a1ce10),
     and one that gets all of it is blockaded. A port here is a coastal province next to the zone (EU4 gives each one
-    port zone; a province next to two counts for both) taken in map order (the game sorts them, FUN_140a33570, by a
-    key not identified). Army study: a 10-ship French fleet off England blockades port 87.
+    port zone; a province next to two counts for both). They are taken in the game's order (FUN_140a33570 with
+    FUN_140a1c2e0): ports with a real controller first, then those with a field at +0x388 set (not identified, not
+    used), then by development, smallest first. Army study: a 10-ship French fleet off England blockades port 87.
   - The `war_exhaustion` static modifier (global_unrest +1, recruit speed +2%, manpower recovery -1% ... per point) is
     applied scaled by the value, updated monthly. The scaling is inferred from the modifier's purpose, not traced.
   - `add_war_exhaustion` (FUN_1405f9bf0) adds, keeping it at 0 or more.
