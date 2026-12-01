@@ -719,7 +719,9 @@ inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owne
 		double factor = 1.0 + preview_start_modifier(country, "state_maintenance_modifier");
 		if(profile.area && profile.area == home.area) factor -= .5;
 		if(profile.continent != home.continent) factor += .25;
-		if(!accepted(profile.culture)) factor += .25;
+		// STATE_MAINTENANCE_CULTURE_FACTOR only when the culture is not accepted and is of another culture group than the
+		// owner's primary culture (FUN_140a27d90: the +0x88 culture group test after FUN_1402fc3e0).
+		if(!accepted(profile.culture) && catalog.culture_group_of(profile.culture_key) != catalog.culture_group_of(country.culture_key)) factor += .25;
 		const auto at = where(uint16_t(p));
 		const double h = std::pow(std::sin((at.x - home_at.x) / 2.0), 2.0) + std::cos(at.x) * std::cos(home_at.x) * std::pow(std::sin((at.y - home_at.y) / 2.0), 2.0);
 		factor += .001 * 2.0 * std::asin(std::sqrt(std::clamp(h, 0.0, 1.0))) * map_width / (2.0 * 3.14159265358979323846);
