@@ -14495,51 +14495,67 @@ guiTypes = {
 					format = "right"
 					mercator_binding = "area_governing_value"
 				}
-				# The sort headers are shown; sorting is not ported.
-				iconType = {
+				# The sort headers (devastation is not simulated, so its header does nothing).
+				guiButtonType = {
 					name = "sort_state_core"
 					position = { x = 19 y = 231 }
-					spriteType = "GFX_sort_state_core"
+					quadTextureSprite = "GFX_sort_state_core"
+					mercator_action = "state_sort"
+					mercator_argument = "1"
 				}
-				iconType = {
+				guiButtonType = {
 					name = "sort_state_province_name"
 					position = { x = 50 y = 231 }
-					spriteType = "GFX_sort_state_116"
+					quadTextureSprite = "GFX_sort_state_116"
+					mercator_action = "state_sort"
+					mercator_argument = "2"
 				}
-				iconType = {
+				guiButtonType = {
 					name = "sort_state_shield"
 					position = { x = 167 y = 231 }
-					spriteType = "GFX_sort_state_shield"
+					quadTextureSprite = "GFX_sort_state_shield"
+					mercator_action = "state_sort"
+					mercator_argument = "3"
 				}
-				iconType = {
+				guiButtonType = {
 					name = "sort_state_development"
 					position = { x = 200 y = 231 }
-					spriteType = "GFX_sort_state_development"
+					quadTextureSprite = "GFX_sort_state_development"
+					mercator_action = "state_sort"
+					mercator_argument = "4"
 				}
-				iconType = {
+				guiButtonType = {
 					name = "sort_state_religion"
 					position = { x = 233 y = 231 }
-					spriteType = "GFX_sort_state_religion"
+					quadTextureSprite = "GFX_sort_state_religion"
+					mercator_action = "state_sort"
+					mercator_argument = "5"
 				}
-				iconType = {
+				guiButtonType = {
 					name = "sort_state_province_culture"
 					position = { x = 265 y = 230 }
-					spriteType = "GFX_sort_button_90"
+					quadTextureSprite = "GFX_sort_button_90"
+					mercator_action = "state_sort"
+					mercator_argument = "6"
 				}
-				iconType = {
+				guiButtonType = {
 					name = "sort_state_unrest"
 					position = { x = 357 y = 231 }
-					spriteType = "GFX_sort_state_unrest"
+					quadTextureSprite = "GFX_sort_state_unrest"
+					mercator_action = "state_sort"
+					mercator_argument = "7"
 				}
-				iconType = {
+				guiButtonType = {
 					name = "sort_state_fort"
 					position = { x = 415 y = 231 }
-					spriteType = "GFX_sort_state_fort"
+					quadTextureSprite = "GFX_sort_state_fort"
+					mercator_action = "state_sort"
+					mercator_argument = "8"
 				}
-				iconType = {
+				guiButtonType = {
 					name = "sort_state_devastation"
 					position = { x = 448 y = 231 }
-					spriteType = "GFX_sort_state_devastation"
+					quadTextureSprite = "GFX_sort_state_devastation"
 				}
 				listBoxType = {
 					name = "provinces_listbox"

@@ -1046,8 +1046,10 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   - Governing capacity: what the area uses (FUN_14088d5c0), as preview_governing_used counts it for that area. The
     label's appended character is taken to be a colon (inferred).
   - Provinces list (state_province_entry): name, owner shield, development, religion, culture, fort level and the
-    owner's core icon, and unrest (below). Devastation is not simulated and stays empty. The sort headers are drawn, but
-    sorting, edicts, prosperity, concentrate development and centralize state are not ported.
+    owner's core icon, and unrest (below). Devastation is not simulated and stays empty. The sort headers sort the list (core,
+    name, owner, development, religion, culture, unrest, fort; again for the other direction; devastation is not
+    simulated). Edicts, prosperity, concentrate development and centralize state are not ported (Mandate of Heaven
+    and Leviathan, which this install has disabled).
   - Make State (FUN_1403f34f0, CanMakeState):
     - The area must not already be the country's state, and the province must be the country's.
     - Every province of the area the country owns must be its core (MAKESTATE_NOT_CORE). A province counter at

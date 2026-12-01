@@ -963,6 +963,12 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::state_sort:
+			// The area view's sort headers: the same column again flips the direction.
+			if(target.argument == frontend.state_sort_column) frontend.state_sort_descending = !frontend.state_sort_descending;
+			else { frontend.state_sort_column = target.argument; frontend.state_sort_descending = false; }
+			frontend.invalidate();
+			break;
 		case preview_ui_action::area_view:
 			// The province view's tabs: 0 the province, 1 its area (EU4's state view).
 			frontend.area_view_open = target.argument == 1;
@@ -3644,6 +3650,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							<< " state=" << catalog.states.contains(area_key + "|" + std::to_string(catalog.owners[compact])) << "\n";
 					}
 					snap("-area-view", 1035);
+					view.activate_ui({preview_ui_action::state_sort, 4}); // development, then again: highest first
+					view.activate_ui({preview_ui_action::state_sort, 4});
+					snap("-area-sorted", 1036);
+					view.frontend.state_sort_column = 0;
 					view.activate_ui({preview_ui_action::area_view, 0});
 					view.frontend.toggle_named("recruit_chooser");
 					{
