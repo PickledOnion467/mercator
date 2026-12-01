@@ -980,6 +980,12 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
 - **Trade company regions** (common/trade_companies): `trade_company_region = X` reads each province's region. No
   province joins a trade company in the preview yet, so `is_owned_by_trade_company`, `num_of_trade_companies`,
   `num_of_strong_trade_companies` and `num_investments_in_trade_company_region` answer none.
+  - Joining (traced, not ported; FUN_1403ba790 / FUN_1403ba280, tooltip TRADE_COMPANY_ADD): a province can be added
+    when its owner adds it, it is not in a state (NO_TRADE_COMPANY_STATE), not in the HRE, in a trade company region
+    (NO_TRADE_COMPANY_NO_REGION), not already in a company, not removed within TRADE_COMPANY_COOLDOWN, and not in the
+    capital's super-region (TRADE_COMPANY_SAME_SUPER_REGION). With TRADE_COMPANY_RELIGION_RESTRICTION (0 in vanilla)
+    a province of the owner's religion is refused too. The preview treats every owned area as a state, so states and
+    territories have to be modelled before provinces can join.
 - **New subjects from scripts:** `create_vassal`, `create_march`, `vassalize = <country>` and
   `create_subject = { subject_type subject }` make the country the scope's subject of that type (when it is on the map
   and nobody's subject), with the type's static modifiers.
