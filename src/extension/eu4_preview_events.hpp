@@ -895,6 +895,8 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			return std::ranges::find(ours, scope.country) != ours.end() && std::ranges::find(theirs, *who) != theirs.end();
 		});
 	}
+	// reform_desire = N: the Papacy's reform desire (preview_reform_desire_year).
+	if(node.key == "reform_desire" && !node.block) return catalog.reform_desire >= number();
 	// trade_income_percentage = F: trade income's share of the monthly income (taxation, production and trade), as a
 	// fraction.
 	if(node.key == "trade_income_percentage" && !node.block && !scope.province) {
@@ -3066,6 +3068,8 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(key == "add_legitimacy") { c.legitimacy = std::clamp(c.legitimacy + number, 0.0, 100.0); return; }
 	if(key == "add_army_tradition") { c.military.army_tradition = std::clamp(c.military.army_tradition + number, 0.0, 100.0); return; }
 	if(key == "add_navy_tradition") { c.navy_tradition = std::clamp(c.navy_tradition + number, 0.0, 100.0); return; }
+	if(key == "add_reform_desire") { catalog.reform_desire = std::clamp(catalog.reform_desire + number, 0.0, 2.0); return; }
+	if(key == "add_reform_desire_scale") { catalog.reform_desire_scale += number; return; }
 	if(key == "add_absolutism") { c.absolutism = std::clamp(c.absolutism + number, 0.0, std::max(0.0, preview_country_modifier(c, "max_absolutism"))); return; }
 	if(key == "add_inflation") {
 		// The static `inflation` modifier applies once per point, as for loans (preview_take_loan).
@@ -3871,6 +3875,12 @@ inline void preview_start_cardinals(preview_catalog& catalog) {
 //    NUMBER_OF_POSSIBLE_CARDINALS (10) best weights are listed (FUN_140a47e10) and one is picked uniformly at random
 //    (the first draw; the weighted walk after it only ends the loop).
 // How often the removal runs is not traced; Mercator runs it with the yearly addition.
+// Reform desire, yearly (FUN_140db5a40): + scale x REFORM_DESIRE_PER_YEAR (0.002), within 0 and 2. Events compare it
+// with values up to 1.2, so the start value may be set at load somewhere not traced; Mercator starts it at the
+// constructor's 0.
+inline void preview_reform_desire_year(preview_catalog& catalog) {
+	catalog.reform_desire = std::clamp(catalog.reform_desire + catalog.reform_desire_scale * .002, 0.0, 2.0);
+}
 inline void preview_cardinals_year(preview_catalog& catalog, std::mt19937& dice) {
 	if(!catalog.cardinals_placed) return;
 	auto held = preview_cardinals_held(catalog);

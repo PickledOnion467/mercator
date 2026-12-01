@@ -1627,3 +1627,13 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   - eu4.exe keeps a running top list over provinces in order, while Mercator takes the best weight one at a time.
 - **`num_of_cardinals`** counts the cardinals in the country's provinces.
 - **Declare study:** France 183, England 174 and 236, Venice 112, LAN 116, Aragon 124, Burgundy 192.
+
+## Reform desire
+
+- **Start:** the Papacy object's constructor (`FUN_140db54a0`) leaves reform desire (+0xe4) at 0 and sets its yearly scale (+0xe8) to 1.0.
+- **Yearly** (`FUN_140db5a40`): reform desire gains scale × `REFORM_DESIRE_PER_YEAR` (0.002), kept between 0 and 2.
+- **Open question:** events compare it with values up to 1.2, so the start value may be set at load somewhere not traced. Mercator starts at 0.
+- **Mercator:**
+  - `preview_reform_desire_year`;
+  - the `reform_desire` trigger;
+  - the `add_reform_desire` and `add_reform_desire_scale` effects.

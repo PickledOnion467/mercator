@@ -1308,6 +1308,7 @@ struct preview {
 				preview_power_projection_year_tick(data.catalog);
 				preview_republican_tradition_year(data.catalog); // FUN_1402f7e90
 				preview_cardinals_year(data.catalog, event_dice); // FUN_140db5a40 / FUN_140db5bf0
+				preview_reform_desire_year(data.catalog);
 			}
 			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
 				preview_institutions_year(data.catalog, event_dice); // institutions spawn at the year tick

@@ -495,6 +495,8 @@ struct preview_catalog {
 	std::vector<std::unordered_map<unsigned, double>> trade_power_share;
 	// The Curia's active cardinals: their provinces (eu4_preview_events.hpp preview_start_cardinals); placed at the start.
 	std::vector<uint16_t> cardinals;
+	// The Papacy's reform desire (+0xe4, 0-2; 0 in the constructor FUN_140db54a0) and its yearly scale (+0xe8, 1).
+	double reform_desire = 0, reform_desire_scale = 1;
 	bool cardinals_placed = false;
 	std::array<std::vector<preview_technology_level>, 3> technologies; // adm, dip, mil
 	std::unordered_map<std::string, double> country_base_values; // base_values static modifier and base defines
