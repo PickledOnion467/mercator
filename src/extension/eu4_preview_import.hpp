@@ -1830,9 +1830,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						entry.ruler_inauguration = preview_calendar_days(record.ruler_inauguration) - preview_calendar_days(uint32_t(sdk.date));
 					// A history monarch without birth_date gets one from the game's rule (preview_monarch_age_years), counted
 					// back from the inauguration. The game's own draw is not reproducible; the tag seeds this one.
-					if(!entry.ruler.empty() && entry.ruler_birth == INT_MIN && entry.ruler_inauguration != INT_MIN && !entry.regency) {
+					// Without an inauguration date the count starts from today, the scenario start (FUN_140a48750's rule).
+					if(!entry.ruler.empty() && entry.ruler_birth == INT_MIN && !entry.regency) {
 						std::mt19937 roll(uint32_t(std::hash<std::string>{}(definition.tag)));
-						entry.ruler_birth = entry.ruler_inauguration - preview_monarch_age_years(entry, int(roll() >> 1)) * 365;
+						const int from = entry.ruler_inauguration != INT_MIN ? entry.ruler_inauguration : 0;
+						entry.ruler_birth = from - preview_monarch_age_years(entry, int(roll() >> 1)) * 365;
 						entry.ruler_age = (-entry.ruler_birth) / 365;
 					}
 				}

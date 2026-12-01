@@ -901,6 +901,27 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	if(node.key == "is_in_trade_league" || node.key == "is_trade_league_leader") return (yes || no) ? std::optional<bool>(no) : std::nullopt;
 	if(node.key == "is_in_trade_league_with") return false;
 	if(node.key == "holy_order" && !node.block) return false;
+	// Country values Mercator keeps: merchants, the land force limit, the yearly corruption change.
+	if(node.key == "num_of_merchants" && !node.block && !scope.province) return c.merchants >= number();
+	if(node.key == "land_forcelimit" && !node.block && !scope.province && c.economy.known) return c.economy.land_force_limit >= number();
+	if(node.key == "yearly_corruption_increase" && !node.block && !scope.province) return preview_country_modifier(c, "yearly_corruption") >= number();
+	// num_of_streltsy: streltsy regiments are not modelled (none).
+	if(node.key == "num_of_streltsy" && !node.block) return 0.0 >= number();
+	// truce_with = X: a truce between the two runs.
+	if(node.key == "truce_with" && !node.block && !scope.province) {
+		const auto who = preview_scope_country(scope, value);
+		if(!who) return std::nullopt;
+		return std::ranges::any_of(catalog.truces, [&](auto const& t) {
+			return ((t.first == scope.country && t.second == *who) || (t.first == *who && t.second == scope.country)) && t.until > catalog.today; });
+	}
+	// ruler_religion = X: rulers' religions are not tracked apart from the state religion.
+	if(node.key == "ruler_religion" && !node.block && !scope.province) {
+		if(catalog.religion_groups.contains(value) || std::ranges::any_of(catalog.countries, [&](auto const& k) { return k.religion_key == value; }))
+			return c.religion_key == value;
+		const auto who = preview_scope_country(scope, value);
+		if(!who) return std::nullopt;
+		return *who && *who < catalog.countries.size() && c.religion_key == catalog.countries[*who].religion_key;
+	}
 	// reform_desire = N: the Papacy's reform desire (preview_reform_desire_year).
 	if(node.key == "reform_desire" && !node.block) return catalog.reform_desire >= number();
 	// trade_income_percentage = F: trade income's share of the monthly income (taxation, production and trade), as a
@@ -1135,6 +1156,16 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		}
 		if(node.key == "has_province_triggered_modifier" && !node.block)
 			return std::ranges::find(profile.triggered_modifiers, value) != profile.triggered_modifiers.end();
+		// unrest = N: the province's unrest (preview_province_unrest).
+		if(node.key == "unrest" && !node.block && !value.empty() && (std::isdigit(static_cast<unsigned char>(value[0])) || value[0] == '-'))
+			return preview_province_unrest(catalog, scope.province).total >= number();
+		// is_overseas: on another continent than its owner's capital.
+		if(node.key == "is_overseas" && (yes || no)) {
+			const auto o = scope.province < catalog.owners.size() ? catalog.owners[scope.province] : 0u;
+			const auto cap = o && o < catalog.countries.size() ? catalog.countries[o].capital : uint16_t(0);
+			if(!cap || cap >= catalog.province_profiles.size()) return std::nullopt;
+			return (catalog.province_profiles[cap].continent != profile.continent) == yes;
+		}
 		// units_in_province = N: the regiments (of any owner) in the province.
 		if(node.key == "units_in_province" && !node.block && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
 			size_t units = 0;
