@@ -3510,6 +3510,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			// The start's reform check (reforms whose potential fails are dropped), before anything runs.
 			preview_start_validate_reforms(data.catalog);
 			preview_sync_estate_modifiers(data.catalog);
+			preview_apply_prestige_and_marriages(data.catalog); // the level-scaled statics (devotion, legitimacy ...) at the start
+			preview_apply_level_modifiers(data.catalog);
 			preview_aggregate_economy(data.catalog);
 			// MERCATOR_ECONOMY_DUMP=<file>: every country's start economy, for comparing with a save.
 			char path[512] = {};
