@@ -109,6 +109,7 @@ struct preview_country {
 	double war_exhaustion = 0;
 	bool war_exhaustion_lower_bound = false;
 	double war_exhaustion_applied = 0; // the war exhaustion whose static modifier is in start_modifiers
+	double reform_progress = 0; // government reform progress (eu4_preview_events.hpp preview_reform_progress_month)
 	// Government and religious values events change. Start values as the 1444 save shows them: mercantilism 10 (or the
 	// history's), republican tradition 100 for republics, horde unity 100 for steppe hordes, piety and army
 	// professionalism from the history, the rest 0. Ranges: piety -1..1, army professionalism 0..1, others 0..100

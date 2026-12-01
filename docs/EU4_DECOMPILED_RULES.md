@@ -739,6 +739,24 @@ Ported in `src/extension/eu4_preview_events.hpp` (`preview_add_opinion`, `previe
   - the scoped pair modifier in the decay;
   - delayed_decay, which improving relations sets.
 
+## Government reform progress
+
+`preview_reform_progress_month` in src/extension/eu4_preview_events.hpp ports eu4.exe FUN_14040b430 (monthly).
+- **Base:** GOVERNMENT_REFORM_YEARLY_BASE_PROGRESS (10) / 12 x 100 / (100 + the average local autonomy). The average
+  is plain over the owned provinces (FUN_14074a260 sums each province's autonomy, between its floor and cap, into
+  country +0x2038 and divides by the province count).
+- **Then:** the base times (1 + reform_progress_growth), plus monthly_reform_progress, all times
+  (1 + monthly_reform_progress_modifier).
+- **Not counted:** the province building parts (reform_progress_growth_building, monthly_reform_progress_building;
+  native buildings only in vanilla).
+- **Start:** 0 (the 1444 save has none).
+- **Check:** the France 1445.2.2 save, three monthly ticks later, agrees: 983 countries at 2.496-2.499 (3 x 0.833),
+  100 at 1.5 (67% autonomy), 21 at 1.875 (33%). Its 26 countries at 4.998 are free cities and city republics. The
+  `republican_tradition` static modifier gives reform_progress_growth +1 at full republican tradition, which the
+  preview does not model.
+- `change_government_reform_progress` adds to it. The government reforms button shows it. Enacting reforms is not
+  available yet.
+
 ## Total opinion (has_opinion)
 
 `preview_opinion_range` in src/extension/eu4_preview_events.hpp ports eu4.exe FUN_1403d32b0 (a country's opinion of

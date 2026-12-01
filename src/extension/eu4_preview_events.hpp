@@ -2169,6 +2169,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(key == "add_prestige") { c.prestige = std::clamp(c.prestige + number, -100.0, 100.0); return; }
 	if(key == "add_treasury") { c.military.treasury += number; return; }
 	// add_war_exhaustion (FUN_1405f9bf0): added through FUN_140364c20, which keeps it at 0 or more (no upper clamp there).
+	if(key == "change_government_reform_progress") { c.reform_progress = std::max(0.0, c.reform_progress + number); return; }
 	if(key == "add_war_exhaustion") { c.war_exhaustion = std::max(0.0, c.war_exhaustion + number); return; }
 	if(key == "add_stability") { preview_set_stability(catalog, ctx.country, std::clamp(c.stability + number, -3.0, 3.0)); return; }
 	// Country values Mercator keeps: corruption and legitimacy (0-100), army tradition (0-100), inflation (percent,
@@ -2681,6 +2682,34 @@ inline void preview_war_exhaustion_month(preview_catalog& catalog) {
 			for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p)
 				if(catalog.owners[p] == id && catalog.controllers[p] && catalog.controllers[p] != id) { k.war_exhaustion_lower_bound = true; break; }
 	}
+}
+// Monthly government reform progress (FUN_14040b430):
+// - base: GOVERNMENT_REFORM_YEARLY_BASE_PROGRESS (10) / 12 x 100 / (100 + the average local autonomy of the owned
+//   provinces, a plain average: FUN_14074a260 sums and divides by the province count);
+// - times (1 + reform_progress_growth), plus monthly_reform_progress, all times (1 + monthly_reform_progress_modifier).
+// The province building parts (reform_progress_growth_building, monthly_reform_progress_building: native buildings
+// only in vanilla) are not counted.
+inline double preview_reform_progress_month(preview_catalog const& catalog, unsigned id) {
+	auto const& k = catalog.countries[id];
+	double autonomy = 0;
+	size_t count = 0;
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+		if(catalog.owners[p] == id) { autonomy += catalog.province_profiles[p].local_autonomy; ++count; }
+	if(count) autonomy /= double(count);
+	const double base = 10.0 / 12.0 * 100.0 / (100.0 + autonomy);
+	return (base * (1.0 + preview_country_modifier(k, "reform_progress_growth")) + preview_country_modifier(k, "monthly_reform_progress")) *
+		(1.0 + preview_country_modifier(k, "monthly_reform_progress_modifier"));
+}
+// Every country starts at 0 (the 1444 save has no progress). The France 1445.2.2 save, three monthly ticks later,
+// agrees with the formula: 983 countries at 2.496-2.499 (3 x 0.833), 100 at 1.5 (67% autonomy), 21 at 1.875 (33%).
+// Its 26 countries at 4.998 are free cities and city republics: the `republican_tradition` static modifier
+// (reform_progress_growth +1 at full republican tradition) is not modelled.
+inline void preview_start_reform_progress(preview_catalog& catalog) {
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) catalog.countries[id].reform_progress = 0;
+}
+inline void preview_reform_progress_monthly(preview_catalog& catalog) {
+	for(unsigned id = 1; id < catalog.countries.size(); ++id)
+		if(catalog.countries[id].owned) catalog.countries[id].reform_progress += preview_reform_progress_month(catalog, id);
 }
 // Personal deities at the start: every country without one whose religion has deities gets one. Inferred from the 1444
 // save (each of the 71 hindu countries on the map has a deity, no history sets one; the engine code is not traced):

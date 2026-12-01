@@ -2669,6 +2669,14 @@ class preview_world_interface {
 		values.emplace_back("nation_colonists", envoy_texts[1]);
 		values.emplace_back("nation_diplomats", envoy_texts[2]);
 		values.emplace_back("nation_missionaries", envoy_texts[3]);
+		{
+			wchar_t buf[64];
+			std::swprintf(buf, 64, L"%.2f", nation.reform_progress);
+			wchar_t gain[64];
+			std::swprintf(gain, 64, L"%.2f", preview_reform_progress_month(catalog, unsigned(nation_country)));
+			values.emplace_back("nation_reform_progress", std::wstring(buf));
+			values.emplace_back("nation_reform_progress_monthly", std::wstring(gain));
+		}
 		std::array<std::wstring, 3> power_texts, power_gain_texts;
 		for(size_t k = 0; k < 3; ++k) {
 			power_texts[k] = nation.military.known ? std::to_wstring(std::lround(nation.military.power[k])) : std::wstring(L"-");

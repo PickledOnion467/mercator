@@ -1149,6 +1149,7 @@ struct preview {
 				// on_startup fires once for every country at the game's start (save_global_event_target_as = EmperorOfChina ...).
 				data.catalog.startup_fired = true;
 				preview_start_deities(data.catalog, preview_calendar_year(data.catalog), event_dice);
+				preview_start_reform_progress(data.catalog);
 				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
 					if(data.catalog.countries[id].owned) preview_fire_on_action(data.catalog, "on_startup", id, &event_dice);
 			}
@@ -1180,6 +1181,7 @@ struct preview {
 				preview_advance_ai(data.catalog, frontend.playing_country(), map_size_texels());
 				preview_institutions_month(data.catalog); // institution presence grows in provinces
 				preview_war_exhaustion_month(data.catalog);
+				preview_reform_progress_monthly(data.catalog);
 				preview_splendor_month(data.catalog); // ages' splendor
 				// The on_actions pulses for every country (eu4_preview_events.hpp). The player's events go to the event
 				// window; other countries' are chosen by the AI (preview_run_ai_events).
@@ -4401,6 +4403,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				if(!c.startup_fired) {
 					c.startup_fired = true;
 					preview_start_deities(c, preview_calendar_year(c), dice);
+					preview_start_reform_progress(c);
+					{
+						std::map<std::string, int> hist;
+						for(unsigned id = 1; id < c.countries.size(); ++id) if(c.countries[id].owned) { char buf[32]; std::snprintf(buf, sizeof buf, "%.3f", 3.0 * preview_reform_progress_month(c, id)); ++hist[buf]; }
+						std::vector<std::pair<int, std::string>> top;
+						for(auto const& [v, n] : hist) top.emplace_back(n, v);
+						std::ranges::sort(top, std::greater{});
+						study_report << "reform_progress_3_months:";
+						for(size_t i = 0; i < top.size() && i < 8; ++i) study_report << " " << top[i].second << "x" << top[i].first;
+						study_report << "\n";
+					}
 					for(unsigned id = 1; id < c.countries.size(); ++id) if(c.countries[id].owned) preview_fire_on_action(c, "on_startup", id, &dice);
 				}
 				std::array<double, 3> part_ms{};

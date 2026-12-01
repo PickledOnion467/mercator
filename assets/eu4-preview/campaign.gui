@@ -334,7 +334,7 @@ guiTypes = {
 				position = { x = 100 y = 110 }
 				quadTextureSprite = "GFX_government_reforms_button"
 				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Government reforms: reform progress is not simulated."
+				mercator_tooltip = "Government reforms: reform progress {nation_reform_progress} (+{nation_reform_progress_monthly} a month). Enacting reforms is not available yet."
 			}
 		}
 		containerWindowType = {
