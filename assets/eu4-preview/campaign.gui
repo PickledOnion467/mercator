@@ -8714,7 +8714,7 @@ guiTypes = {
 					position = { x = 425 y = 326 }
 					spriteType = "GFX_icon_national_unrest"
 					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "National unrest: not simulated yet."
+					mercator_tooltip = "National unrest: the country's global_unrest (stability, war exhaustion, overextension, ideas ...)."
 				}
 				instantTextBoxType = {
 					name = "stability_unrest_value"
@@ -8722,8 +8722,7 @@ guiTypes = {
 					format = "left"
 					size = { x = 60 y = 20 }
 					font = "vic_18"
-					text = "-"
-					mercator_color = "150 140 120"
+					mercator_binding = "nation_unrest"
 				}
 				instantTextBoxType = {
 					name = "stability_rebels_title"
@@ -13047,10 +13046,9 @@ guiTypes = {
 					size = { x = 60 y = 20 }
 					font = "vic_18"
 					format = "center"
-					text = "-"
-					mercator_color = "150 140 120"
 					mercator_when = "province_land"
-					mercator_tooltip = "Unrest: Not simulated: this value needs the running economy, which Mercator does not model yet."
+					mercator_binding = "province_unrest"
+					mercator_tooltip = "{province_unrest_tip}"
 				}
 				instantTextBoxType = {
 					name = "autonomy_label"
@@ -14590,6 +14588,14 @@ guiTypes = {
 							font = "vic_18"
 							format = "left"
 							mercator_binding = "row_culture"
+						}
+						instantTextBoxType = {
+							name = "sp_unrest"
+							position = { x = 338 y = 8 }
+							size = { x = 56 y = 20 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_unrest"
 						}
 						instantTextBoxType = {
 							name = "fort_level"

@@ -1046,7 +1046,7 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   - Governing capacity: what the area uses (FUN_14088d5c0), as preview_governing_used counts it for that area. The
     label's appended character is taken to be a colon (inferred).
   - Provinces list (state_province_entry): name, owner shield, development, religion, culture, fort level and the
-    owner's core icon. Unrest and devastation are not simulated and stay empty. The sort headers are drawn, but
+    owner's core icon, and unrest (below). Devastation is not simulated and stays empty. The sort headers are drawn, but
     sorting, edicts, prosperity, concentrate development and centralize state are not ported.
   - Make State (FUN_1403f34f0, CanMakeState):
     - The area must not already be the country's state, and the province must be the country's.
@@ -1237,3 +1237,29 @@ check on the observer's capital is not ported. The defines are confirmed through
   - Castile −96.9 (same culture and religion, f = 2);
   - Portugal −90.7, Aragon −83.7, Navarra −77.4, England −60.0;
   - 664 observers in all.
+
+## Province unrest
+
+FUN_140a07320 gives the province view's value; FUN_140a075a0 is its tooltip.
+
+- **Zero:** for an unowned province, a country in unconditional surrender (+0x2883) or a colony.
+- **Otherwise the sum of:**
+  - the province's local_unrest from its modifiers (+0x2de4). The preview keeps buildings' and province modifiers'
+    local_unrest, with event modifiers added and removed;
+  - a base value (+0x408) and named temporary unrest (+0x418). Not simulated: 0;
+  - the owner's global_unrest (country modifiers +0x645c): base values, stability, war exhaustion, overextension and
+    ideas, as the preview applies them;
+  - unrest_catholic_provinces (modifier 0x189) in a Catholic province.
+- **Static modifiers in the local part.** Inferred from common/static_modifiers; their application is not traced.
+  - non_accepted_culture (+2) for a culture the owner has not accepted. A republic also gets
+    non_accepted_culture_republic (−0.5).
+  - The owner's tolerance of the province's religion: own, heretic (same group) or heathen (base 3 / −2 / −3).
+    - When positive, as tolerance: −1 a point.
+    - When negative, as intolerance: −1.25 a point, so +1.25 a point of unrest.
+- **Not ported:** separatism (nationalism), missionaries, suppressing regiments, autonomy changes, harsh treatment, and
+  cultural union (a culture group accepted).
+- **Shown in:** the province view's Unrest (with its parts as tooltip), the state view's list (sp_unrest), and the
+  stability page's national unrest (global_unrest).
+- **Study:** French provinces at the start are at −4.0: stability +1 gives −1, and tolerance of the true faith 3
+  gives −3.
+- **No check against a save:** saves record only named unrest, so these values are not compared with one.

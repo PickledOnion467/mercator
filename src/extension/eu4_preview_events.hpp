@@ -1363,6 +1363,7 @@ inline void preview_apply_province_modifiers(preview_catalog& catalog, uint16_t 
 	if(p < catalog.province_naval_forcelimit.size()) catalog.province_naval_forcelimit[p] += value("naval_forcelimit");
 	if(p < catalog.province_governing_local.size()) catalog.province_governing_local[p] += value("local_governing_cost");
 	if(p < catalog.province_governing_increase.size()) catalog.province_governing_increase[p] += value("local_governing_cost_increase");
+	if(p < catalog.province_local_unrest.size()) catalog.province_local_unrest[p] += value("local_unrest");
 	if(const double flat = value("province_trade_power_value"); flat != 0) {
 		if(catalog.province_trade_power_value.size() < catalog.province_profiles.size()) catalog.province_trade_power_value.resize(catalog.province_profiles.size(), 0.0);
 		catalog.province_trade_power_value[p] += flat;
@@ -2959,6 +2960,37 @@ inline bool preview_add_trade_company(preview_catalog& catalog, unsigned country
 		if(key == "naval_forcelimit" && p < catalog.province_naval_forcelimit.size()) catalog.province_naval_forcelimit[p] += value;
 	}
 	return true;
+}
+// Province unrest (FUN_140a07320, the province view's value; FUN_140a075a0 its tooltip): 0 for an unowned province, a
+// country in unconditional surrender, or a colony; otherwise the province's local_unrest (its modifiers, +0x2de4) +
+// a base value and named temporary unrest (+0x408, +0x418: not simulated, 0) + the owner's global_unrest (+0x645c) +
+// unrest_catholic_provinces in a Catholic province (+0x578 of the religion). Of the province's static modifiers
+// (inferred from common/static_modifiers, their application is not traced): non_accepted_culture (+2) for a culture the
+// owner has not accepted, with non_accepted_culture_republic (-0.5) for a republic; the owner's tolerance of the
+// province's religion (own, heretic: same group, heathen), as tolerance (-1 a point) when positive or intolerance
+// (-1.25 a point, so +1.25 a point below 0) when negative. Not ported: separatism (nationalism), missionaries,
+// suppressing regiments, autonomy changes, cultural union, harsh treatment.
+struct preview_unrest { double total = 0, local = 0, national = 0, culture = 0, religion = 0, catholic = 0; };
+inline preview_unrest preview_province_unrest(preview_catalog const& catalog, uint16_t p) {
+	preview_unrest u;
+	if(!p || p >= catalog.owners.size() || p >= catalog.province_profiles.size()) return u;
+	const unsigned owner = catalog.owners[p];
+	if(!owner || owner >= catalog.countries.size()) return u;
+	auto const& c = catalog.countries[owner];
+	auto const& profile = catalog.province_profiles[p];
+	u.local = p < catalog.province_local_unrest.size() ? catalog.province_local_unrest[p] : 0.0;
+	u.national = preview_country_modifier(c, "global_unrest");
+	if(!profile.culture_key.empty() && profile.culture_key != c.culture_key &&
+			std::ranges::find(c.accepted_culture_keys, profile.culture_key) == c.accepted_culture_keys.end())
+		u.culture = 2.0 + (c.gov_republic ? -.5 : 0.0);
+	if(!profile.religion_key.empty()) {
+		const double tolerance = profile.religion_key == c.religion_key ? c.tolerance[0] :
+			catalog.religion_group_of(profile.religion_key) == c.religion_group_key ? c.tolerance[1] : c.tolerance[2];
+		u.religion = tolerance > 0 ? -tolerance : -1.25 * tolerance;
+		if(profile.religion_key == "catholic") u.catholic = preview_country_modifier(c, "unrest_catholic_provinces");
+	}
+	u.total = u.local + u.national + u.culture + u.religion + u.catholic;
+	return u;
 }
 // Trade company investments (common/tradecompany_investments). Who can invest (FUN_140b40520 -> FUN_140b3fb60 ->
 // FUN_140b40210): Dharma (0x14233ff98); the investor has a province of its trade company in the area; it holds neither

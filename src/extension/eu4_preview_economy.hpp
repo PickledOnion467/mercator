@@ -182,6 +182,7 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 	catalog.province_land_forcelimit.assign(provinces, 0.0);
 	catalog.province_naval_forcelimit.assign(provinces, 0.0);
 	catalog.province_governing_local.assign(provinces, 0.0);
+	catalog.province_local_unrest.assign(provinces, 0.0);
 	catalog.province_governing_increase.assign(provinces, 0.0);
 	catalog.province_manpower.assign(provinces, 0.0);
 	catalog.province_sailors.assign(provinces, 0.0);
@@ -208,6 +209,7 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 		catalog.province_land_forcelimit[p] = profile.goods_land_forcelimit + preview_province_local(rules, profile, "land_forcelimit");
 		catalog.province_naval_forcelimit[p] = profile.goods_naval_forcelimit + preview_province_local(rules, profile, "naval_forcelimit");
 		catalog.province_governing_local[p] = preview_province_local(rules, profile, "local_governing_cost");
+		catalog.province_local_unrest[p] = preview_province_local(rules, profile, "local_unrest");
 		catalog.province_governing_increase[p] = preview_province_local(rules, profile, "local_governing_cost_increase");
 		catalog.province_manpower[p] = base_manpower * 250.0 * (1 + preview_province_local(rules, profile, "local_manpower_modifier")) * kept;
 		// The development static modifier's local_sailors (60 per point, ports only).

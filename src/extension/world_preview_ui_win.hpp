@@ -1857,6 +1857,7 @@ class preview_world_interface {
 				if(field == "row_religion_icon") return profile.religion_icon ? std::to_wstring(profile.religion_icon) : std::wstring{};
 				if(field == "row_religion") return profile.religion < catalog.province_labels.size() ? catalog.province_labels[profile.religion] : std::wstring{};
 				if(field == "row_culture") return profile.culture < catalog.province_labels.size() ? catalog.province_labels[profile.culture] : std::wstring{};
+				if(field == "row_unrest") { if(!owner) return {}; std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(1) << preview_province_unrest(catalog, id).total; return o.str(); }
 				if(field == "row_fort") return profile.fort_level > 0 ? std::to_wstring(int(std::lround(profile.fort_level))) : std::wstring{};
 				if(field == "row_core") return owner && std::ranges::find(profile.core_countries, owner) != profile.core_countries.end() ? std::wstring(L"yes") : std::wstring{};
 				return {};
@@ -2876,6 +2877,18 @@ class preview_world_interface {
 			owned_values.emplace_back("military_supply_tooltip", land_province ? preview_supply_breakdown(catalog, province, viewer) : std::wstring(L"Supply Limit"));
 			owned_values.emplace_back("military_manpower_value", land_province ? grouped(std::llround(catalog.province_manpower[province])) : L"-");
 			// The province view's war score cost: its share of its owner's war score value, in percent (eu4_preview_war.hpp).
+			// Unrest (preview_province_unrest): the province view's value and its parts; the stability page's national unrest.
+			if(land_province) {
+				const auto u = preview_province_unrest(catalog, uint16_t(province));
+				owned_values.emplace_back("province_unrest", fixed1(u.total));
+				std::wstring tip = L"Unrest: " + fixed1(u.total) + L"\nFrom local modifiers: " + fixed1(u.local) + L"\nNational unrest: " + fixed1(u.national);
+				if(u.culture != 0) tip += L"\nNon-accepted culture: " + fixed1(u.culture);
+				tip += L"\nReligious tolerance: " + fixed1(u.religion);
+				if(u.catholic != 0) tip += L"\nCatholic provinces: " + fixed1(u.catholic);
+				tip += L"\nSeparatism, missionaries, regiments and autonomy changes are not simulated.";
+				owned_values.emplace_back("province_unrest_tip", tip);
+			}
+			owned_values.emplace_back("nation_unrest", fixed1(preview_country_modifier(nation, "global_unrest")));
 			owned_values.emplace_back("warscore_value", land_province ? fixed1(preview_province_war_score(catalog, uint16_t(province))) + L"%" : L"-");
 			// Trade companies (EU4's trade_company_button, FUN_140e33a60): shown on the player's own province when it is in the
 			// trade company (frame 4) or can be added (frame 3, FUN_1403ba790); hidden otherwise.
