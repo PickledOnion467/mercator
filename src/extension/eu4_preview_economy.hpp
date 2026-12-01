@@ -273,6 +273,10 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 		const bool capital = holder && holder < catalog.countries.size() && catalog.countries[holder].capital == p; // CAPITAL_MAX_AUTONOMY 0
 		const double kept = 1.0 - (capital ? 0.0 : profile.local_autonomy) / 100.0; // static local_autonomy_multiplicative: tax, production, manpower, sailors x (1 - autonomy)
 		catalog.province_raw_goods[p] = base_production * 0.2 + inputs.manufactory_goods_factor * preview_province_local(rules, profile, "trade_goods_size", true);
+		// Province modifiers' flat trade_goods_size (coffea_arabica_modifier +3, skanemarket +2 ...): goods produced.
+		for(auto const& name : profile.modifiers)
+			if(const auto modifier = rules.event_modifiers.find(name); modifier != rules.event_modifiers.end())
+				catalog.province_raw_goods[p] += modifier->second.value("trade_goods_size");
 		catalog.province_local_goods[p] = preview_province_local(rules, profile, "trade_goods_size_modifier");
 		catalog.province_local_efficiency[p] = preview_province_local(rules, profile, "local_production_efficiency");
 		// Province-scope force limit terms: the trade good's province block and buildings / province modifiers.
