@@ -792,6 +792,8 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			}
 			if(any_province) return open ? std::nullopt : std::optional<bool>(false);
 		}
+		// has_spy_network_from = { who value }: spy networks are not modelled; no country builds one.
+		if(node.key == "has_spy_network_from" || node.key == "has_spy_network_in") return false;
 		// custom_trigger_tooltip = { tooltip = X <conditions> }: the conditions.
 		if(node.key == "custom_trigger_tooltip") return preview_eval_trigger(doc, index, scope);
 		if(node.key == "capital_scope" && !scope.province && c.capital) {
@@ -895,6 +897,10 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			return std::ranges::find(ours, scope.country) != ours.end() && std::ranges::find(theirs, *who) != theirs.end();
 		});
 	}
+	// Trade leagues and holy orders are not modelled: no country is in a league, no province has a holy order.
+	if(node.key == "is_in_trade_league" || node.key == "is_trade_league_leader") return (yes || no) ? std::optional<bool>(no) : std::nullopt;
+	if(node.key == "is_in_trade_league_with") return false;
+	if(node.key == "holy_order" && !node.block) return false;
 	// reform_desire = N: the Papacy's reform desire (preview_reform_desire_year).
 	if(node.key == "reform_desire" && !node.block) return catalog.reform_desire >= number();
 	// trade_income_percentage = F: trade income's share of the monthly income (taxation, production and trade), as a
@@ -3068,6 +3074,22 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(key == "add_legitimacy") { c.legitimacy = std::clamp(c.legitimacy + number, 0.0, 100.0); return; }
 	if(key == "add_army_tradition") { c.military.army_tradition = std::clamp(c.military.army_tradition + number, 0.0, 100.0); return; }
 	if(key == "add_navy_tradition") { c.navy_tradition = std::clamp(c.navy_tradition + number, 0.0, 100.0); return; }
+	// change_estate_land_share = { estate share }: the estate's land share (percent) changes by share, within 0 and 100.
+	if(key == "change_estate_land_share" && node.block) {
+		std::string estate; double share = 0;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			if(doc.nodes[part].key == "estate") estate = doc.nodes[part].value;
+			else if(doc.nodes[part].key == "share") share = std::atof(doc.nodes[part].value.c_str());
+		}
+		const auto at = std::ranges::find(c.estate_keys, estate);
+		if(at == c.estate_keys.end()) return;
+		const size_t e = size_t(at - c.estate_keys.begin());
+		if(c.estate_land.size() <= e) c.estate_land.resize(c.estate_keys.size(), 0.0);
+		c.estate_land[e] = std::clamp(c.estate_land[e] + share, 0.0, 100.0);
+		return;
+	}
+	// goto (the player's camera), set_saved_name / clear_saved_name (names for event text) change nothing simulated.
+	if(key == "goto" || key == "set_saved_name" || key == "clear_saved_name") return;
 	if(key == "add_reform_desire") { catalog.reform_desire = std::clamp(catalog.reform_desire + number, 0.0, 2.0); return; }
 	if(key == "add_reform_desire_scale") { catalog.reform_desire_scale += number; return; }
 	if(key == "add_absolutism") { c.absolutism = std::clamp(c.absolutism + number, 0.0, std::max(0.0, preview_country_modifier(c, "max_absolutism"))); return; }
