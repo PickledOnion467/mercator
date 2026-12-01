@@ -561,12 +561,13 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			inner.country = c.overlord;
 			return preview_eval_trigger(doc, index, inner);
 		}
-		// any_country = { ... }: some country on the map. Testing every country inside every country's monthly roll was ten
-		// times too slow, so only blocks that never refer to another scope (ROOT, FROM, PREV, THIS, event targets) are
-		// decided: their answer is the same for every country that asks, computed once a day and cached. Blocks that do
-		// refer to one, and any_known_country (knowledge depends on the asker), stay undecided.
-		if(node.block && node.key == "any_country") {
-			struct cached { const preview_catalog* catalog = nullptr; int day = -1; std::optional<bool> result; };
+		// any_country / any_known_country = { ... }: some country on the map / some other country the scope knows (owns or
+		// has discovered its capital: its history discovered_by names the scope's tag or technology group). Testing every
+		// country inside every country's monthly roll was ten times too slow, so only blocks that never refer to another
+		// scope (ROOT, FROM, PREV, THIS, event targets) are decided: which countries satisfy them is the same whoever asks,
+		// computed once a day and cached; each asker then only looks through those. Other blocks stay undecided.
+		if(node.block && (node.key == "any_country" || node.key == "any_known_country")) {
+			struct cached { const preview_catalog* catalog = nullptr; int day = -1; std::vector<unsigned> yes, open; };
 			static std::unordered_map<const void*, int> independent; // 1: no scope words in the block, 2: some
 			static std::unordered_map<const void*, cached> results;
 			const void* id = &doc.nodes[index];
@@ -590,21 +591,29 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			}
 			if(known != 1) return std::nullopt;
 			auto& entry = results[id];
-			if(entry.catalog == &catalog && entry.day == int(catalog.today)) return entry.result;
-			bool undecided = false;
-			std::optional<bool> result = false;
-			for(unsigned other = 1; other < catalog.countries.size(); ++other) {
-				if(!catalog.countries[other].owned) continue;
-				auto inner = scope;
-				inner.country = other;
-				inner.province = 0;
-				const auto holds = preview_eval_trigger(doc, index, inner);
-				if(holds == true) { result = true; break; }
-				if(!holds) undecided = true;
+			if(entry.catalog != &catalog || entry.day != int(catalog.today)) {
+				entry = {&catalog, int(catalog.today), {}, {}};
+				for(unsigned other = 1; other < catalog.countries.size(); ++other) {
+					if(!catalog.countries[other].owned) continue;
+					auto inner = scope;
+					inner.country = other;
+					inner.province = 0;
+					const auto holds = preview_eval_trigger(doc, index, inner);
+					if(holds == true) entry.yes.push_back(other);
+					else if(!holds) entry.open.push_back(other);
+				}
 			}
-			if(result != true && undecided) result = std::nullopt;
-			entry = {&catalog, int(catalog.today), result};
-			return result;
+			const auto counts = [&](unsigned other) {
+				if(node.key == "any_country") return true;
+				if(other == scope.country) return false;
+				const auto cap = catalog.countries[other].capital;
+				if(!cap || cap >= catalog.province_profiles.size()) return false;
+				if(cap < catalog.owners.size() && catalog.owners[cap] == scope.country) return true;
+				return std::ranges::any_of(catalog.province_profiles[cap].discovered_by, [&](std::string const& d) { return d == c.tag || d == c.technology_group_key; });
+			};
+			if(std::ranges::any_of(entry.yes, counts)) return true;
+			if(std::ranges::any_of(entry.open, counts)) return std::nullopt;
+			return false;
 		}
 		// has_casus_belli = { type target }: decided for the types only scripts grant (is_triggered_only), the ones the
 		// preview tracks; for the others (the engine's own, from cores, claims ...) it stays undecided.
