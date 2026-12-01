@@ -1,6 +1,7 @@
 #pragma once
 // War score, as recovered from eu4.exe (docs/EU4_DECOMPILED_RULES.md, "War score").
 #include "eu4_preview_trade.hpp"
+#include "eu4_preview_economy.hpp"
 
 namespace extension {
 namespace {
@@ -130,7 +131,7 @@ inline double preview_peace_province_cost(preview_catalog const& catalog, uint16
 // badboy_factor when the war goal's peace options cover the demand, DEFENDER_AE_MULT (0.75) for a defender when they do
 // not, else 1. Mercator's wars use fallback_wargoal: its defender may demand provinces (badboy_factor 1), its attacker
 // may not (m = 1). ALLY_AE_MULT (x1.5, allies not fully called in) does not arise in Mercator's two-country wars.
-// Observers' AE (FUN_140385d40: culture, religion, distance ...) and the opinion it costs are not modelled.
+// Observers' AE: preview_observer_ae below.
 inline double preview_peace_province_ae(preview_catalog const& catalog, uint16_t p, unsigned demander) {
 	if(p >= catalog.province_profiles.size()) return 0.0;
 	auto const& profile = catalog.province_profiles[p];
@@ -248,6 +249,102 @@ inline preview_peace_terms preview_peace_terms_of(preview_catalog const& catalog
 	}
 	return terms;
 }
+// Aggressive expansion as each other country takes it (FUN_140385d40; the peace treaty adds it through FUN_140383ef0 as
+// the opinion modifier aggressive_expansion, -1 a point). From the province's AE A (preview_peace_province_ae):
+// - A is cut 90% for the conqueror's own subject, 50% for its ally or a country at war on its side (FUN_140388210; a
+//   33% case under a war condition is not identified);
+// - A x (1 + AE_ATTACKER_DEVELOPMENT x 10 x the conqueror's development, at most 0.5 - the same for the loser's
+//   development with AE_DEFENDER_DEVELOPMENT): as traced, 0.01 x 10 per point of raw development, so the 0.5 cap is
+//   reached at 5 development (the define's comment says 1000; the code is followed);
+// - A x (1 + AE_PRIMITIVES) for a primitive observer; A x 0.67 when the conqueror already has a core there and the
+//   observer has none;
+// - divided by 1 + AE_DISTANCE_BASE x (d - 50) / 100 when the observer has no core there, d being the shortest
+//   great-circle distance in map pixels from the observer's provinces (FUN_1402d2250);
+// - times f = 1 + AE_SAME_CULTURE (province culture = the observer's) or AE_SAME_CULTURE_GROUP, + AE_SAME_RELIGION (the
+//   loser's religion = the observer's; + AE_INFIDEL_CONQUEST when the conqueror is of another religion group),
+//   AE_SAME_RELIGION_GROUP or AE_DIFFERENT_RELIGION, + AE_HRE_INTERNAL (an HRE province, observer's capital in the HRE),
+//   + AE_SAME_OVERLORD (the observer's overlord is the loser's; the conqueror's and loser's overlord observing: f = 1.5);
+// - times 1 + ae_impact (at least -0.9) and max(0.01, 1 - administrative efficiency), at least 0.
+// Not ported: spy networks (no espionage in the preview), the emperor's reform that blocks AE inside the HRE, and the
+// discovery check (every country observes).
+inline double preview_observer_ae(preview_catalog const& catalog, unsigned actor, unsigned observer, uint16_t p, double base) {
+	if(!actor || !observer || actor == observer || observer >= catalog.countries.size() || actor >= catalog.countries.size() ||
+			p >= catalog.province_profiles.size() || base <= 0) return 0.0;
+	auto const& profile = catalog.province_profiles[p];
+	auto const& a = catalog.countries[actor];
+	auto const& o = catalog.countries[observer];
+	const unsigned owner_id = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+	static preview_country const nobody{};
+	auto const& owner = owner_id && owner_id < catalog.countries.size() ? catalog.countries[owner_id] : nobody;
+	double f = 1.0;
+	if(a.overlord == observer && owner.overlord == observer) f = 1.5;
+	if(o.overlord && owner.overlord == o.overlord) f += .5;
+	if(!profile.culture_key.empty() && profile.culture_key == o.culture_key) f += .5;
+	else if(!profile.culture_key.empty() && catalog.culture_group_of(profile.culture_key) == o.culture_group_key) f += .25;
+	if(!owner.religion_key.empty() && owner.religion_key == o.religion_key) {
+		f += .5;
+		if(a.religion_group_key != owner.religion_group_key) f += .25;
+	} else if(owner.religion_group_key == o.religion_group_key) f += 0.0;
+	else f += -.5;
+	const bool observer_hre = o.capital && o.capital < catalog.province_profiles.size() && catalog.province_profiles[o.capital].hre;
+	if(profile.hre && observer_hre) f += .5;
+	double amount = base;
+	const bool at_war_together = std::ranges::any_of(catalog.wars, [&](auto const& w) {
+		const auto on = [&](std::vector<unsigned> const& side) { return std::ranges::find(side, actor) != side.end() && std::ranges::find(side, observer) != side.end(); };
+		return on(w.attackers) || on(w.defenders);
+	});
+	if(o.overlord == actor) amount -= .9 * amount;
+	else if(at_war_together || std::ranges::find(o.allies, actor) != o.allies.end()) amount -= .5 * amount;
+	const auto development_of = [&](unsigned id) {
+		double total = 0;
+		for(size_t q = 1; q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q)
+			if(catalog.owners[q] == id) total += catalog.province_profiles[q].development[0] + catalog.province_profiles[q].development[1] + catalog.province_profiles[q].development[2];
+		return total;
+	};
+	const double attacker = std::min(.5, .01 * 10.0 * development_of(actor)), defender = owner_id ? std::min(.5, .01 * 10.0 * development_of(owner_id)) : 0.0;
+	amount += amount * attacker - amount * defender;
+	if(catalog.primitive_tech_groups.contains(o.technology_group_key)) amount += amount * -.75;
+	const auto core_of = [&](unsigned id) { return std::ranges::find(profile.core_countries, id) != profile.core_countries.end(); };
+	if(core_of(actor) && !core_of(observer)) amount -= amount * .33;
+	if(amount > 0 && !core_of(observer)) {
+		const auto where = [&](size_t q) {
+			const auto at = q < catalog.army_positions.size() ? catalog.army_positions[q] : glm::vec2(-1.f);
+			return glm::vec2(glm::radians(72.f - at.y * 132.f), glm::radians(at.x * 360.f - 180.f));
+		};
+		const auto target = where(p);
+		double distance = 64000.0;
+		for(size_t q = 1; q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q) {
+			if(catalog.owners[q] != observer) continue;
+			if(q == p) { distance = 0; break; }
+			const auto at = where(q);
+			const double h = std::pow(std::sin((at.x - target.x) / 2.0), 2.0) + std::cos(at.x) * std::cos(target.x) * std::pow(std::sin((at.y - target.y) / 2.0), 2.0);
+			distance = std::min(distance, 2.0 * std::asin(std::sqrt(std::clamp(h, 0.0, 1.0))) * 5632.0 / (2.0 * 3.14159265358979323846));
+		}
+		const double divisor = 1.0 + .75 * std::max(0.0, distance - 50.0) / 100.0;
+		if(divisor > 1.0) amount /= divisor;
+	}
+	amount *= f;
+	amount *= 1.0 + std::max(-.9, preview_country_modifier(a, "ae_impact"));
+	amount *= std::max(.01, 1.0 - preview_country_modifier(a, "administrative_efficiency"));
+	return std::max(0.0, amount);
+}
+// Adds `amount` points of aggressive expansion to every other country's opinion of the conqueror (opinion -1 a point,
+// min -1000, yearly_decay 2: common/opinion_modifiers aggressive_expansion).
+inline void preview_spread_ae(preview_catalog& catalog, unsigned actor, uint16_t p) {
+	const auto found = catalog.opinion_modifiers.find("aggressive_expansion");
+	if(found == catalog.opinion_modifiers.end()) return;
+	auto const& d = found->second;
+	const double base = preview_peace_province_ae(catalog, p, actor);
+	for(unsigned observer = 1; observer < catalog.countries.size(); ++observer) {
+		if(observer == actor || !catalog.countries[observer].owned) continue;
+		const double amount = preview_observer_ae(catalog, actor, observer, p, base);
+		if(amount <= 0) continue;
+		auto& c = catalog.countries[observer];
+		auto existing = std::ranges::find_if(c.opinions, [&](auto const& o) { return o.target == actor && o.modifier == "aggressive_expansion"; });
+		if(existing == c.opinions.end()) { c.opinions.push_back({actor, "aggressive_expansion", 0.0, INT_MAX}); existing = std::prev(c.opinions.end()); }
+		existing->value = std::clamp(existing->value + d.opinion * amount, double(d.min), double(std::max(d.min, d.max)));
+	}
+}
 inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, size_t war_index, bool attacking, double* score_taken = nullptr,
 		std::vector<uint16_t> const* chosen = nullptr) {
 	std::vector<uint16_t> taken;
@@ -270,6 +367,7 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 		catalog.countries[winner].prestige = std::clamp(catalog.countries[winner].prestige + prestige, -100.0, 100.0);
 		catalog.countries[loser].prestige = std::clamp(catalog.countries[loser].prestige - prestige, -100.0, 100.0);
 	}
+	for(const auto p : taken) preview_spread_ae(catalog, winner, p); // before the owner changes (FUN_140385d40 reads it)
 	for(const auto p : taken) { catalog.owners[p] = winner; catalog.controllers[p] = winner; }
 	if(!taken.empty()) catalog.conquerors.insert(winner);
 	for(const auto side : {&ours, &theirs}) for(const auto id : *side) catalog.war_veterans.insert(id);

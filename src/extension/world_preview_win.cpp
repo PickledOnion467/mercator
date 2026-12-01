@@ -3748,6 +3748,16 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							castile_after << " player_provinces=" << player_before << "->" << player_after << " wars_left=" << (catalog.wars.size() - wars_before) << "\n";
 						view.activate_ui({preview_ui_action::declare_war, 0});
 						study_report << "after_peace=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
+						{ // Aggressive expansion toward the player after the peace (preview_observer_ae), the largest ten.
+							const unsigned ae_target = unsigned(view.frontend.playing_country());
+							std::vector<std::pair<double, std::string>> ae;
+							for(auto const& k : data.catalog.countries)
+								for(auto const& o : k.opinions) if(o.target == ae_target && o.modifier == "aggressive_expansion") ae.push_back({o.value, k.tag});
+							std::ranges::sort(ae);
+							study_report << "ae_after_peace observers=" << ae.size();
+							for(size_t i = 0; i < ae.size() && i < 10; ++i) study_report << " " << ae[i].second << "=" << ae[i].first;
+							study_report << "\n";
+						}
 						study_report << "prestige_after_peace player=" << data.catalog.countries[view.frontend.playing_country()].prestige << " castile=" << data.catalog.countries[castile].prestige << "\n";
 						study_report << "dip_spent=" << (dip_before - data.catalog.countries[player_id].military.power[1]) << "\n";
 						study_report << "gold loan=" << loan << " player_treasury=" << treasury_player << "->" << data.catalog.countries[player_id].military.treasury << " castile_treasury=" << treasury_castile << "->" << data.catalog.countries[castile].military.treasury << "\n";
