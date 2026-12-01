@@ -630,6 +630,46 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			if(!province || province > 0xffff) continue;
 			for(auto& war : catalog.wars) if(war.name == name) war.goal_province = uint16_t(province);
 		}
+	// last_war_ended (country +0xd0c, read by had_recent_war): from history/wars. In the 1444 save a country in a war at the
+	// start has the start date, one that left wars before the start has its last rem_attacker/rem_defender date (102 of 102),
+	// and one with none has 1.1.1. Countries whose history only has later wars get dates after the start in the save by a
+	// rule not identified (121 of the 164 that exist); theirs stays unknown.
+	if(frontend_ui) {
+		std::unordered_map<std::string, int> ended;
+		std::unordered_set<std::string> fighting, later;
+		for(auto const& entry : files.list("history/wars", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			if(document.nodes.empty()) continue;
+			struct step { int days; bool add; std::string tag; };
+			std::vector<step> steps;
+			for(auto node = document.nodes[0].first_child; node; node = document.nodes[node].next_sibling) {
+				auto const& n = document.nodes[node];
+				if(!n.block) continue;
+				const auto date = preview_history_date(n.key);
+				if(!date) continue;
+				for(auto part = n.first_child; part; part = document.nodes[part].next_sibling) {
+					auto const& q = document.nodes[part];
+					if(q.block) continue;
+					const bool add = q.key == "add_attacker" || q.key == "add_defender";
+					if(add || q.key == "rem_attacker" || q.key == "rem_defender") steps.push_back({preview_calendar_days(date), add, q.value});
+				}
+			}
+			std::ranges::stable_sort(steps, {}, &step::days);
+			std::unordered_set<std::string> in;
+			for(auto const& st : steps) {
+				if(st.days > catalog.start_days) { later.insert(st.tag); continue; }
+				if(st.add) in.insert(st.tag);
+				else { in.erase(st.tag); auto& e = ended[st.tag]; e = std::max(e == 0 ? INT_MIN : e, st.days); }
+			}
+			fighting.insert(in.begin(), in.end());
+		}
+		for(auto& entry : catalog.countries) {
+			if(fighting.contains(entry.tag)) entry.last_war_ended = catalog.start_days;
+			else if(const auto found = ended.find(entry.tag); found != ended.end()) entry.last_war_ended = found->second;
+			else if(later.contains(entry.tag)) entry.last_war_known = false;
+		}
+	}
 	auto& old_to_new = imported->source_to_map;
 	auto& new_to_old = imported->map_to_source;
 	old_to_new.resize(count);

@@ -1471,6 +1471,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// Not modelled, so none as at the start: colonies (colonisation), trade embargoes, disasters.
 	if((node.key == "num_of_colonies" || node.key == "num_of_trade_embargos") && !node.block) return 0.0 >= number();
 	if(node.key == "has_any_disaster" && (yes || no)) return no;
+	if(node.key == "num_of_hired_mercenary_companies" && !node.block) return 0.0 >= number(); // the preview hires none
 	if(node.key == "max_sailors" && !node.block && !scope.province && c.economy.known) return c.economy.max_sailors >= number();
 	// navy_size / num_of_heavy_ship etc. = N: the ships of the country's fleets (of that kind).
 	if((node.key == "navy_size" || node.key == "num_of_heavy_ship" || node.key == "num_of_light_ship" || node.key == "num_of_galley" ||
@@ -1796,6 +1797,23 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(yes || no) return (c.owned > 0) == yes;
 		for(auto const& other : catalog.countries) if(other.tag == value) return other.owned > 0;
 		return false;
+	}
+	// had_recent_war = N (eu4.exe FUN_140c86d70): true at war (country byte +0x289b); otherwise the whole months from the
+	// last war's end to today (year x 12 + month), divided by 12 and truncated, are at most N.
+	if(node.key == "had_recent_war" && !node.block && !scope.province) {
+		if(std::ranges::any_of(catalog.wars, [&](auto const& w) {
+				return std::ranges::find(w.attackers, scope.country) != w.attackers.end() || std::ranges::find(w.defenders, scope.country) != w.defenders.end(); }))
+			return true;
+		if(!c.last_war_known) return std::nullopt;
+		const auto months = [](int days) {
+			static constexpr std::array<int, 12> before{0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
+			const int day = days % 365;
+			int month = 0;
+			while(month < 11 && day >= before[size_t(month + 1)]) ++month;
+			return days / 365 * 12 + month;
+		};
+		const int last = c.last_war_ended == INT_MIN ? 365 : c.last_war_ended; // 1.1.1
+		return double((months(catalog.start_days + int(catalog.today)) - months(last)) / 12) <= number();
 	}
 	if(node.key == "is_at_war" && (yes || no))
 		return std::ranges::any_of(catalog.wars, [&](auto const& w) {

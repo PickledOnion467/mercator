@@ -1658,3 +1658,14 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   - `preview_ruler_personalities_month` runs at the start and monthly, and `ruler_has_personality` is decided once a ruler's personalities are rolled. Regencies get none.
   - The flag is set before the pick, so conditions such as `NOT = { ruler_has_personality = careful_personality }` decide.
 - **Declare study at the start:** 650 rulers with 1,115 personalities. Most common: scholar 55, well connected 52, just 52, well advised 51, bold fighter 47, architectural visionary 47. That is a spread like the save's.
+
+## had_recent_war and last_war_ended
+
+- `had_recent_war = N` (FUN_140c86d70): true while the country is at war (country byte +0x289b). Otherwise it takes the
+  last war's end date (country +0xd0c) and today as `year x 12 + month`, subtracts, divides by 12 (truncated) and is
+  true when that is at most N.
+- Start values (checked against the 1444 save, England1444_11_13): a country in a history/wars war at the start has the
+  start date; one that left wars before the start has its last `rem_attacker`/`rem_defender` date (102 of 102); one with
+  no wars has 1.1.1. Countries whose history only names later wars get dates after the start in the save by a rule not
+  identified (121 of the 164 existing ones); Mercator leaves theirs unknown, so the trigger stays undecided for them.
+- A peace sets the date to the peace day for both sides (inferred; eu4.exe's peace code not traced).

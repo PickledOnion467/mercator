@@ -398,6 +398,8 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 	for(const auto p : taken) catalog.province_conquered_year[p] = (catalog.start_days + int(catalog.today)) / 365;
 	if(!taken.empty()) catalog.conquerors.insert(winner);
 	for(const auto side : {&ours, &theirs}) for(const auto id : *side) catalog.war_veterans.insert(id);
+	for(const auto side : {&ours, &theirs}) for(const auto id : *side) if(id < catalog.countries.size()) {
+		catalog.countries[id].last_war_ended = catalog.start_days + int(catalog.today); catalog.countries[id].last_war_known = true; }
 	if(score_taken) *score_taken = spent;
 	// Everything else the two sides hold of each other goes back to its owner.
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p) {
