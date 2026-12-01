@@ -904,6 +904,19 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			}
 			if(any_province) return open ? std::nullopt : std::optional<bool>(false);
 		}
+		// has_trade_modifier = { who key }: a trade modifier of that key for that country runs in the province's trade node.
+		if(node.key == "has_trade_modifier" && scope.province && scope.province < catalog.province_profiles.size()) {
+			std::string want_key;
+			std::optional<unsigned> who;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+				if(doc.nodes[part].key == "key") want_key = doc.nodes[part].value;
+				else if(doc.nodes[part].key == "who") who = preview_scope_country(scope, doc.nodes[part].value);
+			}
+			if(!who) return std::nullopt;
+			const auto n = catalog.province_profiles[scope.province].trade_node_index;
+			return std::ranges::any_of(catalog.trade_modifiers, [&](auto const& m) {
+				return m.node == n && m.country == *who && m.key == want_key && m.until > int(catalog.today); });
+		}
 		// is_in_war = { attackers defenders participants attacker_leader defender_leader casus_belli war_goal }: the scope
 		// country is in a war that meets every one given (a leader is the side's first country).
 		if(node.key == "is_in_war" && !scope.province) {
@@ -950,7 +963,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		// scripted triggers. Any other block is undecided.
 		if(!(node.key == "estate_loyalty" || node.key == "estate_influence" || node.key == "has_estate_influence_modifier" || node.key == "estate_territory" ||
 				node.key == "has_estate_led_regency" || node.key == "ruler_has_personality_ancestor" || node.key == "heir_has_personality_ancestor" ||
-				node.key == "consort_has_personality_ancestor" || catalog.scripted_triggers.contains(node.key)))
+				node.key == "consort_has_personality_ancestor" || node.key == "has_trade_modifier" || catalog.scripted_triggers.contains(node.key)))
 			return std::nullopt;
 	}
 	// core_claim = <country>: the scope country has a core or a claim on a province that country owns (cb_core's
@@ -2989,6 +3002,24 @@ inline void preview_fill_advisor_pools(preview_catalog& catalog, int today, std:
 	}
 }
 inline void preview_run_effects(mercator::eu4::script::Document const& doc, uint32_t block, preview_effect_context& ctx);
+inline void preview_trade_modifier_add(preview_catalog& catalog, mercator::eu4::script::Document const& doc, uint32_t index,
+		preview_trigger_scope const& scope, uint16_t node) {
+	preview_catalog::trade_modifier m;
+	m.node = node;
+	m.until = INT_MAX;
+	for(auto part = doc.nodes[index].first_child; part; part = doc.nodes[part].next_sibling) {
+		auto const& f = doc.nodes[part];
+		if(f.block) continue;
+		if(f.key == "who") { const auto who = preview_scope_country(scope, f.value); m.country = who ? *who : 0u; }
+		else if(f.key == "duration") { const int days = std::atoi(f.value.c_str()); if(days >= 0) m.until = int(catalog.today) + days; }
+		else if(f.key == "power") m.power = std::atof(f.value.c_str());
+		else if(f.key == "key") m.key = f.value;
+	}
+	if(!m.country || !m.node) return;
+	// The same key for the same country in the node replaces the old one (inferred).
+	std::erase_if(catalog.trade_modifiers, [&](auto const& o) { return o.node == m.node && o.country == m.country && o.key == m.key; });
+	catalog.trade_modifiers.push_back(std::move(m));
+}
 inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint32_t index, preview_effect_context& ctx, bool& previous_branch_taken) {
 	auto const& node = doc.nodes[index];
 	auto& catalog = *ctx.catalog;
@@ -3364,6 +3395,11 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 					preview_apply_province_modifiers(catalog, ctx.province, found->second, -1.0);
 				profile.event_modifiers.erase(existing);
 			}
+			return;
+		}
+		// add_trade_modifier = { who duration power key }: trade power for `who` in the province's trade node.
+		if(key == "add_trade_modifier" && node.block) {
+			preview_trade_modifier_add(catalog, doc, index, {&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from}, profile.trade_node_index);
 			return;
 		}
 		// add_unrest = N: the province's base unrest (+0x408; inferred from the console's add_baseunrest and the monthly

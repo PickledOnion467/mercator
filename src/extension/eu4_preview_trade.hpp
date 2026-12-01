@@ -93,6 +93,10 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 		for(auto const& ship : fleet.units) ships += catalog.unit_types[ship.type].trade_power * ship.strength;
 		if(ships > 0) power[node][fleet.owner] += ships;
 	}
+	// Event trade modifiers (add_trade_modifier): their power in the node while they last (counted as flat power, as the
+	// caravans; whether trade power modifiers scale them is not traced).
+	for(auto const& m : catalog.trade_modifiers)
+		if(m.node && m.node < nodes && m.country < countries && m.until > int(catalog.today)) power[m.node][m.country] += m.power;
 	// Merchants: (country, node) -> collecting outside home, and steering power per node and link.
 	std::vector<std::unordered_map<unsigned, bool>> collecting(nodes);
 	std::vector<std::unordered_map<unsigned, uint16_t>> steering(nodes);
