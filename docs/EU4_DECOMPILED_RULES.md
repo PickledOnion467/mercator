@@ -1233,6 +1233,8 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
     share reaches 20%.
   - `traded` is not production: France leads good 2's production but trades 4.4% of it. How it is computed (from the
     trade nodes) is not traced, so the trigger stays undecided.
+  - The world total is the good's record (0x38 bytes each) in the trade goods manager at game +0x25d0. `FUN_140d318f0` reads the same record for the price.
+  - No function that touches both +0x25d0 and a country's +0xc8 writes the per-country array. Checked: `FUN_1402cbf20`, `FUN_140d08930`, `FUN_140751cd0`, `FUN_140763b70`, `FUN_14076c710`. It is filled through a pointer obtained elsewhere.
 - **Monsoons are seasonal** (FUN_14095d970, the province update). A province gets its climate.txt monsoon zone's
   static modifier (mild, normal or severe, at static-modifier slots 0x2b0, 0x2c0 and 0x2d0) only while its region's
   `monsoon` season (map/region.txt, e.g. 00.06.01 to 00.09.30) covers today.
