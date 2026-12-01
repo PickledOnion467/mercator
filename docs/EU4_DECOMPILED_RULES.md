@@ -1256,8 +1256,19 @@ FUN_140a07320 gives the province view's value; FUN_140a075a0 is its tooltip.
   - The owner's tolerance of the province's religion: own, heretic (same group) or heathen (base 3 / −2 / −3).
     - When positive, as tolerance: −1 a point.
     - When negative, as intolerance: −1.25 a point, so +1.25 a point of unrest.
-- **Not ported:** separatism (nationalism), missionaries, suppressing regiments, autonomy changes, harsh treatment, and
-  cultural union (a culture group accepted).
+- **Separatism** (CProvince::GetNationalismTimeOutYears FUN_140a08700, FUN_140a08c10, FUN_140a09080):
+  - It runs out YEARS_OF_NATIONALISM (30) + the owner's years_of_nationalism (modifier 0xc2) years after the owner took
+    the province. local_years_of_nationalism (0xc3) is not tracked.
+  - Its unrest is the nationalism static modifier's local_unrest (+0.5) per year left; FUN_140a080d0's tooltip says
+    the same: "will decay by 0.5 yearly".
+  - Years left are counted in calendar years (timeout year − current year).
+  - There is none while the owner has a core there: the timeout checks the province's cores each time.
+  - The preview starts it when a peace hands a province over. Not ported: the history's conquests before the start,
+    and the timeout's other exceptions (an owner at +0x460, a colonial-region condition).
+  - Declare study: a province France takes has 30 years, +15 unrest, and 16.48 in all (culture +2, tolerance −4,
+    national +3.48).
+- **Not ported:** missionaries, suppressing regiments, autonomy changes, harsh treatment, and cultural union (a
+  culture group accepted).
 - **Shown in:** the province view's Unrest (with its parts as tooltip), the state view's list (sp_unrest), and the
   stability page's national unrest (global_unrest).
 - **Study:** French provinces at the start are at −4.0: stability +1 gives −1, and tolerance of the true faith 3

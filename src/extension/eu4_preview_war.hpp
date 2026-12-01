@@ -369,6 +369,9 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 	}
 	for(const auto p : taken) preview_spread_ae(catalog, winner, p); // before the owner changes (FUN_140385d40 reads it)
 	for(const auto p : taken) { catalog.owners[p] = winner; catalog.controllers[p] = winner; }
+	// Separatism starts with the new owner (eu4_preview_events.hpp preview_separatism_years).
+	if(catalog.province_conquered_year.size() < catalog.owners.size()) catalog.province_conquered_year.resize(catalog.owners.size(), INT_MIN);
+	for(const auto p : taken) catalog.province_conquered_year[p] = (catalog.start_days + int(catalog.today)) / 365;
 	if(!taken.empty()) catalog.conquerors.insert(winner);
 	for(const auto side : {&ours, &theirs}) for(const auto id : *side) catalog.war_veterans.insert(id);
 	if(score_taken) *score_taken = spent;

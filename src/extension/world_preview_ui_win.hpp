@@ -2885,7 +2885,8 @@ class preview_world_interface {
 				if(u.culture != 0) tip += L"\nNon-accepted culture: " + fixed1(u.culture);
 				tip += L"\nReligious tolerance: " + fixed1(u.religion);
 				if(u.catholic != 0) tip += L"\nCatholic provinces: " + fixed1(u.catholic);
-				tip += L"\nSeparatism, missionaries, regiments and autonomy changes are not simulated.";
+				if(u.separatism != 0) tip += L"\nSeparatism: " + fixed1(u.separatism) + L" (" + std::to_wstring(preview_separatism_years(catalog, uint16_t(province))) + L" years)";
+				tip += L"\nMissionaries, regiments and autonomy changes are not simulated.";
 				owned_values.emplace_back("province_unrest_tip", tip);
 			}
 			owned_values.emplace_back("nation_unrest", fixed1(preview_country_modifier(nation, "global_unrest")));

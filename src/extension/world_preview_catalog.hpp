@@ -711,6 +711,10 @@ struct preview_catalog {
 	// local goods-size modifier, local production efficiency.
 	std::vector<double> province_local_tax, province_raw_goods, province_local_goods, province_local_efficiency;
 	std::vector<double> province_land_forcelimit, province_naval_forcelimit; // the province's own force limit terms (goods, buildings)
+	// Separatism: the calendar year a province changed owner in a peace (INT_MIN: never), and the nationalism static
+	// modifier's local_unrest a year of separatism (eu4_preview_events.hpp preview_separatism_years).
+	std::vector<int> province_conquered_year;
+	double nationalism_unrest = .5;
 	std::vector<double> province_local_unrest; // local_unrest of buildings and province modifiers (eu4_preview_events.hpp preview_province_unrest)
 	std::vector<double> province_governing_local, province_governing_increase; // local_governing_cost and _increase (buildings, modifiers)
 	std::vector<std::pair<std::string, double>> over_governing_capacity_modifiers; // the static modifier at 100% over capacity

@@ -3758,6 +3758,15 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							for(size_t i = 0; i < ae.size() && i < 10; ++i) study_report << " " << ae[i].second << "=" << ae[i].first;
 							study_report << "\n";
 						}
+						{ // Separatism in a province taken in the peace (preview_separatism_years) and its unrest.
+							auto const& cy = data.catalog.province_conquered_year;
+							for(size_t p = 1; p < cy.size(); ++p) if(cy[p] != INT_MIN) {
+								const auto u = preview_province_unrest(data.catalog, uint16_t(p));
+								study_report << "separatism province=" << data.catalog.province_profiles[p].original_id << " years=" << preview_separatism_years(data.catalog, uint16_t(p))
+									<< " unrest=" << u.total << " (separatism " << u.separatism << ", culture " << u.culture << ", religion " << u.religion << ", national " << u.national << ")\n";
+								break;
+							}
+						}
 						study_report << "prestige_after_peace player=" << data.catalog.countries[view.frontend.playing_country()].prestige << " castile=" << data.catalog.countries[castile].prestige << "\n";
 						study_report << "dip_spent=" << (dip_before - data.catalog.countries[player_id].military.power[1]) << "\n";
 						study_report << "gold loan=" << loan << " player_treasury=" << treasury_player << "->" << data.catalog.countries[player_id].military.treasury << " castile_treasury=" << treasury_castile << "->" << data.catalog.countries[castile].military.treasury << "\n";

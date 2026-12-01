@@ -2968,9 +2968,24 @@ inline bool preview_add_trade_company(preview_catalog& catalog, unsigned country
 // (inferred from common/static_modifiers, their application is not traced): non_accepted_culture (+2) for a culture the
 // owner has not accepted, with non_accepted_culture_republic (-0.5) for a republic; the owner's tolerance of the
 // province's religion (own, heretic: same group, heathen), as tolerance (-1 a point) when positive or intolerance
-// (-1.25 a point, so +1.25 a point below 0) when negative. Not ported: separatism (nationalism), missionaries,
+// (-1.25 a point, so +1.25 a point below 0) when negative; separatism (above). Not ported: missionaries,
 // suppressing regiments, autonomy changes, cultural union, harsh treatment.
-struct preview_unrest { double total = 0, local = 0, national = 0, culture = 0, religion = 0, catholic = 0; };
+// Separatism (CProvince::GetNationalismTimeOutYears FUN_140a08700, FUN_140a08c10, FUN_140a09080): it runs out
+// YEARS_OF_NATIONALISM (30) + the owner's years_of_nationalism (+ local_years_of_nationalism, not tracked) years after
+// the owner took the province, counted in calendar years; none while the owner has a core there (the timeout's core
+// check, evaluated live). The preview starts it when a peace hands a province over; the history's earlier conquests and
+// the timeout's further exceptions (an original owner at +0x460, a colonial condition) are not ported.
+inline int preview_separatism_years(preview_catalog const& catalog, uint16_t p) {
+	if(p >= catalog.province_conquered_year.size() || catalog.province_conquered_year[p] == INT_MIN || p >= catalog.owners.size()) return 0;
+	const unsigned owner = catalog.owners[p];
+	if(!owner || owner >= catalog.countries.size() || p >= catalog.province_profiles.size()) return 0;
+	auto const& cores = catalog.province_profiles[p].core_countries;
+	if(std::ranges::find(cores, owner) != cores.end()) return 0;
+	const int timeout = std::max(0, 30 + int(preview_country_modifier(catalog.countries[owner], "years_of_nationalism")));
+	const int year = (catalog.start_days + int(catalog.today)) / 365;
+	return std::max(0, catalog.province_conquered_year[p] + timeout - year);
+}
+struct preview_unrest { double total = 0, local = 0, national = 0, culture = 0, religion = 0, catholic = 0, separatism = 0; };
 inline preview_unrest preview_province_unrest(preview_catalog const& catalog, uint16_t p) {
 	preview_unrest u;
 	if(!p || p >= catalog.owners.size() || p >= catalog.province_profiles.size()) return u;
@@ -2989,7 +3004,8 @@ inline preview_unrest preview_province_unrest(preview_catalog const& catalog, ui
 		u.religion = tolerance > 0 ? -tolerance : -1.25 * tolerance;
 		if(profile.religion_key == "catholic") u.catholic = preview_country_modifier(c, "unrest_catholic_provinces");
 	}
-	u.total = u.local + u.national + u.culture + u.religion + u.catholic;
+	u.separatism = catalog.nationalism_unrest * preview_separatism_years(catalog, p); // the nationalism static modifier, a year left
+	u.total = u.local + u.national + u.culture + u.religion + u.catholic + u.separatism;
 	return u;
 }
 // Trade company investments (common/tradecompany_investments). Who can invest (FUN_140b40520 -> FUN_140b3fb60 ->
