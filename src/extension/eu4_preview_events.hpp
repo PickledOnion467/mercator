@@ -1605,6 +1605,13 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	}
 	if(node.key == "is_or_was_tag") return c.tag == value; // tag changes are not simulated
 	if(node.key == "overextension_percentage") return c.overextension >= number(); // a fraction: 1 is 100%
+	// is_colonial_nation_of = X: the country is X's colonial nation (a subject of a colony type).
+	if(node.key == "is_colonial_nation_of" && !node.block && !scope.province) {
+		const auto who = preview_scope_country(scope, value);
+		if(!who) return std::nullopt;
+		return *who && c.overlord == *who && (c.subject_type == "colony" || c.subject_type == "crown_colony" ||
+			c.subject_type == "self_governing_colony" || c.subject_type == "european_colony");
+	}
 	if(node.key == "is_colonial_nation" && (yes || no))
 		return (c.subject_type == "colony" || c.subject_type == "crown_colony" || c.subject_type == "private_enterprise" ||
 			c.subject_type == "self_governing_colony") == yes;
