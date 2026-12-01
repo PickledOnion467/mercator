@@ -1736,3 +1736,14 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   below 1000 r becomes r - (1000 - r) / 2, at least 50; otherwise 1000. The opinion is round(base x r / 1000), at least
   -200.
 - tech_difference = N (FUN_140bfc090): the sum over adm/dip/mil of this country's level minus PREV's is at least N.
+
+## Province tax
+
+- FUN_140a10480 (its callers pass no base term): monthly tax = base tax / 12 x max(0, local_tax_modifier +
+  global_tax_modifier) x (1 - autonomy) (the multiplicative autonomy static), plus the province's flat tax_income.
+- The province's local_tax_modifier holds the statics city (+0.25), core (+0.75), same_culture_group (-0.15) or
+  non_accepted_culture (-0.33), intolerance (+0.1 x negative tolerance) and unrest (-0.02 a point), with buildings and
+  province modifiers. A cored city of an accepted culture sums to 1.
+- Mercator has city, core and culture. Against the 1445.2.2 save's last-month tax, 255 of 665 countries are within 2%;
+  adding intolerance gave 241 and unrest 252, so both are left out for now: the save's month has 83 days of play behind
+  it (estate privileges, stability, events), and which inputs differ is not settled.
