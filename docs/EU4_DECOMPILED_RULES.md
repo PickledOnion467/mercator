@@ -1618,7 +1618,10 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   - unity × (1 + owner development / `COUNTRY_DEVELOPMENT_DIVIDER` 200) × development / (1 + 0.5 × the owner's cardinals);
   - the 0.5 is a float at 0x141d99d94, and the owner's cardinals are counted by `FUN_140db8030`;
   - unity is the owner's religious unity (+0xee0 + the `religious_unity` modifier, between 0 and 1), or 1 with `no_religion_penalty`.
-- **Later** (`FUN_140db6a70`): a cardinal is added by a random pick among the `NUMBER_OF_POSSIBLE_CARDINALS` (10) best, weighted by score. This is not ported.
+- **Yearly addition** (`FUN_140db6a70`, from the yearly Papacy update `FUN_140db5a40`): while there are fewer than `MAX_CARDINALS` (49), one is added, picked uniformly from the `NUMBER_OF_POSSIBLE_CARDINALS` (10) best weights. The first random draw picks the province; the weighted walk after it only ends the loop.
+- **Removal** (`FUN_140db5bf0`): a cardinal is removed when its province or the owner leaves the Papacy's religion, or when the owner holds more than `MAX_CARDINALS_PER_COUNTRY` (7). Cardinals have no age (`FUN_140a46f30` stores only the province).
+- **How often the removal runs** is not traced; Mercator runs it yearly with the addition (`preview_cardinals_year`).
+- **Declare study, ten years:** 17 cardinals across 14 countries.
 - **Approximations in Mercator** (`preview_start_cardinals`):
   - religious unity is the share of the owner's development in its state religion;
   - eu4.exe keeps a running top list over provinces in order, while Mercator takes the best weight one at a time.

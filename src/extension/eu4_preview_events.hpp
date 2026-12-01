@@ -3711,9 +3711,8 @@ inline void preview_rank_great_powers(preview_catalog& catalog) {
 // owner's development in its state religion; eu4.exe keeps a running top list over provinces in order, Mercator picks
 // the best weight one at a time. Cardinals added later (FUN_140db6a70, a random pick among the NUMBER_OF_POSSIBLE_CARDINALS
 // 10 best) and cardinals' deaths are not modelled.
-inline void preview_start_cardinals(preview_catalog& catalog) {
-	catalog.cardinals.clear();
-	catalog.cardinals_placed = true;
+// The cardinal weight of every eligible province (FUN_140dbc840), given the cardinals each country holds.
+inline std::vector<std::pair<double, uint16_t>> preview_cardinal_weights(preview_catalog const& catalog, std::vector<int> const& held) {
 	const size_t provinces = std::min(catalog.owners.size(), catalog.province_profiles.size());
 	std::vector<double> development(catalog.countries.size(), 0.0), faithful(catalog.countries.size(), 0.0);
 	for(size_t p = 1; p < provinces; ++p) {
@@ -3723,24 +3722,57 @@ inline void preview_start_cardinals(preview_catalog& catalog) {
 		development[o] += d[0] + d[1] + d[2];
 		if(catalog.province_profiles[p].religion_key == catalog.countries[o].religion_key) faithful[o] += d[0] + d[1] + d[2];
 	}
-	std::vector<int> held(catalog.countries.size(), 0);
-	for(int k = 0; k < 7; ++k) {
-		double best = 0; uint16_t pick = 0;
-		for(size_t p = 1; p < provinces; ++p) {
-			auto const& pr = catalog.province_profiles[p];
-			const auto o = catalog.owners[p];
-			if(!o || o >= catalog.countries.size() || pr.religion_key != "catholic" || catalog.countries[o].religion_key != "catholic") continue;
-			if(std::ranges::find(catalog.cardinals, uint16_t(p)) != catalog.cardinals.end()) continue;
-			const double dev = pr.development[0] + pr.development[1] + pr.development[2];
-			if(dev < 10.0) continue;
-			const double unity = development[o] > 0 ? std::clamp(faithful[o] / development[o] + preview_country_modifier(catalog.countries[o], "religious_unity"), 0.0, 1.0) : 0.0;
-			const double weight = unity * (1.0 + development[o] / 200.0) * dev / (1.0 + .5 * held[o]);
-			if(weight > best) { best = weight; pick = uint16_t(p); }
-		}
-		if(!pick) break;
-		catalog.cardinals.push_back(pick);
-		++held[catalog.owners[pick]];
+	std::vector<std::pair<double, uint16_t>> weights;
+	for(size_t p = 1; p < provinces; ++p) {
+		auto const& pr = catalog.province_profiles[p];
+		const auto o = catalog.owners[p];
+		if(!o || o >= catalog.countries.size() || pr.religion_key != "catholic" || catalog.countries[o].religion_key != "catholic") continue;
+		if(std::ranges::find(catalog.cardinals, uint16_t(p)) != catalog.cardinals.end()) continue;
+		const double dev = pr.development[0] + pr.development[1] + pr.development[2];
+		if(dev < 10.0) continue;
+		const double unity = development[o] > 0 ? std::clamp(faithful[o] / development[o] + preview_country_modifier(catalog.countries[o], "religious_unity"), 0.0, 1.0) : 0.0;
+		const double weight = unity * (1.0 + development[o] / 200.0) * dev / (1.0 + .5 * held[o]);
+		if(weight > 0) weights.emplace_back(weight, uint16_t(p));
 	}
+	return weights;
+}
+inline std::vector<int> preview_cardinals_held(preview_catalog const& catalog) {
+	std::vector<int> held(catalog.countries.size(), 0);
+	for(const auto p : catalog.cardinals) if(p < catalog.owners.size() && catalog.owners[p] < held.size()) ++held[catalog.owners[p]];
+	return held;
+}
+inline void preview_start_cardinals(preview_catalog& catalog) {
+	catalog.cardinals.clear();
+	catalog.cardinals_placed = true;
+	for(int k = 0; k < 7; ++k) {
+		const auto weights = preview_cardinal_weights(catalog, preview_cardinals_held(catalog));
+		if(weights.empty()) break;
+		catalog.cardinals.push_back(std::ranges::max(weights).second);
+	}
+}
+// Cardinals each year:
+//  - removed (FUN_140db5bf0) when their province or its owner is no longer of the Papacy's religion, or when the owner
+//    holds more than MAX_CARDINALS_PER_COUNTRY (7). Cardinals have no age.
+//  - one added (FUN_140db6a70 from the yearly FUN_140db5a40) while there are fewer than MAX_CARDINALS (49): the
+//    NUMBER_OF_POSSIBLE_CARDINALS (10) best weights are listed (FUN_140a47e10) and one is picked uniformly at random
+//    (the first draw; the weighted walk after it only ends the loop).
+// How often the removal runs is not traced; Mercator runs it with the yearly addition.
+inline void preview_cardinals_year(preview_catalog& catalog, std::mt19937& dice) {
+	if(!catalog.cardinals_placed) return;
+	auto held = preview_cardinals_held(catalog);
+	std::erase_if(catalog.cardinals, [&](uint16_t p) {
+		const auto o = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+		const bool drop = !o || o >= catalog.countries.size() || catalog.province_profiles[p].religion_key != "catholic" ||
+			catalog.countries[o].religion_key != "catholic" || held[o] > 7;
+		if(drop && o < held.size()) --held[o];
+		return drop;
+	});
+	if(catalog.cardinals.size() >= 49) return;
+	auto weights = preview_cardinal_weights(catalog, preview_cardinals_held(catalog));
+	if(weights.empty()) return;
+	std::ranges::sort(weights, std::greater<>{});
+	if(weights.size() > 10) weights.resize(10);
+	catalog.cardinals.push_back(weights[std::uniform_int_distribution<size_t>(0, weights.size() - 1)(dice)].second);
 }
 inline void preview_corruption_month(preview_catalog& catalog) {
 	for(auto& c : catalog.countries) {

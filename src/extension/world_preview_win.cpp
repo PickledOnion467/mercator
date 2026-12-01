@@ -1307,6 +1307,7 @@ struct preview {
 				preview_opinion_year_tick(data.catalog); // yearly opinion decay at the year tick
 				preview_power_projection_year_tick(data.catalog);
 				preview_republican_tradition_year(data.catalog); // FUN_1402f7e90
+				preview_cardinals_year(data.catalog, event_dice); // FUN_140db5a40 / FUN_140db5bf0
 			}
 			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
 				preview_institutions_year(data.catalog, event_dice); // institutions spawn at the year tick
@@ -5167,6 +5168,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				study_report << "cardinals";
 				for(const auto p : c.cardinals) study_report << " " << c.countries[c.owners[p]].tag << ":" << c.province_profiles[p].original_id;
 				study_report << "\n";
+				{ // Ten years of cardinals (preview_cardinals_year); restored.
+					const auto saved = c.cardinals;
+					std::mt19937 cardinal_dice{11u};
+					for(int y = 0; y < 10; ++y) preview_cardinals_year(c, cardinal_dice);
+					std::map<std::string, int> per;
+					for(const auto p : c.cardinals) ++per[c.countries[c.owners[p]].tag];
+					study_report << "cardinals_10_years count=" << c.cardinals.size();
+					for(auto const& [t, n] : per) study_report << " " << t << "=" << n;
+					study_report << "\n";
+					c.cardinals = saved;
+				}
 				const uint16_t start_day = c.today;
 				std::unordered_map<std::string, unsigned> fired;
 				std::unordered_map<std::string, size_t> undecided;
