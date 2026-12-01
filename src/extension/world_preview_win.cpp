@@ -1290,6 +1290,7 @@ struct preview {
 				assign_port_seas();
 				preview_start_institutions(data.catalog); // also registers the start's states (catalog.states)
 				preview_rank_great_powers(data.catalog);
+				preview_trading_bonus_month(data.catalog);
 				preview_start_deities(data.catalog, preview_calendar_year(data.catalog), event_dice);
 				preview_fill_advisor_pools(data.catalog, int(data.catalog.today), event_dice); // the start's pools
 				preview_start_reform_progress(data.catalog);
@@ -1338,6 +1339,7 @@ struct preview {
 				preview_government_values_month(data.catalog); // legitimacy, horde unity; prestige and marriage modifiers
 				preview_absolutism_month(data.catalog);
 				preview_rank_great_powers(data.catalog); // FUN_1407cdf50
+				preview_trading_bonus_month(data.catalog); // an approximation
 				preview_ages_month(data.catalog, state.current_date.to_ymd(state.start_date).year, &event_dice); // progress towards the next age
 				preview_loot_month(data.catalog, int(data.catalog.today)); // hostile armies loot
 				preview_war_exhaustion_month(data.catalog);
@@ -4970,6 +4972,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										c.wars = saved_wars; preview_set_stability(c, fra, stab);
 									}
 								}
+								{ // Trading bonus holders (preview_trading_bonus_month, an approximation).
+									preview_trading_bonus_month(c);
+									study_report << "trading_bonus";
+									for(auto const& [g, holders] : c.trading_bonus) for(const auto k : holders) study_report << " " << g << ":" << c.countries[k].tag;
+									study_report << "\n";
+								}
 								{ // Great powers at the start (preview_rank_great_powers).
 									preview_rank_great_powers(c);
 									study_report << "great_powers";
@@ -5151,6 +5159,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					for(unsigned id = 1; id < c.countries.size(); ++id) if(c.countries[id].owned) preview_fire_on_action(c, "on_startup", id, &dice);
 				}
 				std::array<double, 3> part_ms{};
+				// As the game's start and monthly updates do: the great powers and trading bonuses.
+				preview_rank_great_powers(c);
+				preview_trading_bonus_month(c);
 				const uint16_t start_day = c.today;
 				std::unordered_map<std::string, unsigned> fired;
 				std::unordered_map<std::string, size_t> undecided;

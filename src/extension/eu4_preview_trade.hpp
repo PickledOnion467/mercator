@@ -183,6 +183,43 @@ inline uint16_t preview_merchant_days(preview_catalog const& catalog, unsigned c
 	return uint16_t(std::clamp(pixels / 20.0 * (1.0 + modifier), 1.0, 100.0));
 }
 // Stores this month's trade in the catalog (income per country, node values, power per node).
+// Trading bonus (FUN_14037ee90): a country has it in a good when its traded amount of the good (country +0xc8) is at
+// least TRADED_FRACTION_FOR_BONUS (20%) of the world's (the good's record in the trade goods manager, game +0x25d0); a
+// country that has it keeps it down to 75% of that (15%). How the traded amount is filled is not traced. Approximation
+// (not eu4.exe's): the sum over trade nodes of the country's share of the node's trade power x the node's local value
+// of the good (its provinces' goods produced x price). Against the 1445 save, which has Ming at 34% in tea and chinaware
+// and Sunda at 20% in cloves and nobody else at 20%: chinaware Ming 34%, tea Ming 40%, cloves Sunda 27% - and Majapahit
+// 26% in cloves, which the save does not have.
+inline void preview_trading_bonus_month(preview_catalog& catalog) {
+	const auto trade = preview_compute_trade(catalog);
+	std::vector<std::unordered_map<std::string, double>> node_goods(trade.power.size());
+	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.province_trade_value.size(); ++p) {
+		auto const& pr = catalog.province_profiles[p];
+		if(pr.trade_node_index && pr.trade_node_index < node_goods.size() && !pr.goods_key.empty())
+			node_goods[pr.trade_node_index][pr.goods_key] += catalog.province_trade_value[p];
+	}
+	std::unordered_map<std::string, std::unordered_map<unsigned, double>> traded;
+	std::unordered_map<std::string, double> world;
+	for(size_t n = 1; n < trade.power.size(); ++n) {
+		double total = 0;
+		for(auto const& [k, v] : trade.power[n]) total += v;
+		for(auto const& [g, v] : node_goods[n]) {
+			world[g] += v;
+			if(total > 0) for(auto const& [k, power] : trade.power[n]) traded[g][k] += v * power / total;
+		}
+	}
+	std::unordered_map<std::string, std::vector<unsigned>> holders;
+	for(auto const& [g, by_country] : traded) {
+		if(world[g] <= 0) continue;
+		auto const& before = catalog.trading_bonus[g];
+		for(auto const& [k, v] : by_country) {
+			const bool had = std::ranges::find(before, k) != before.end();
+			if(v / world[g] >= (had ? .15 : .20)) holders[g].push_back(k);
+		}
+	}
+	catalog.trading_bonus = std::move(holders);
+	catalog.trading_bonus_ready = true;
+}
 inline void preview_refresh_trade(preview_catalog& catalog) {
 	auto result = preview_compute_trade(catalog);
 	catalog.country_trade_income = std::move(result.income);

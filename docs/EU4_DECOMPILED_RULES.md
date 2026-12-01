@@ -1225,7 +1225,7 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
       1.37 (cb_core covers claims through `core_claim`). There are 16 nomads, 122 native tribes and 139 migratory
       countries at the start, and Golden Horde has cb_horde_vs_civ on Muscovy.
   - War declarations use them (see "War goals from a casus belli").
-- **Trading bonus** (FUN_14037ee90; `trading_bonus` trigger, not ported):
+- **Trading bonus** (FUN_14037ee90; `trading_bonus` trigger, ported as an approximation; see the end of this entry):
   - A country has the bonus in a good when its `traded` amount of the good (country +0xc8) is at least
     TRADED_FRACTION_FOR_BONUS (20%) of the world total. A country that already has it keeps it down to 75% of that,
     15%.
@@ -1235,6 +1235,8 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
     trade nodes) is not traced, so the trigger stays undecided.
   - The world total is the good's record (0x38 bytes each) in the trade goods manager at game +0x25d0. `FUN_140d318f0` reads the same record for the price.
   - No function that touches both +0x25d0 and a country's +0xc8 writes the per-country array. Checked: `FUN_1402cbf20`, `FUN_140d08930`, `FUN_140751cd0`, `FUN_140763b70`, `FUN_14076c710`. It is filled through a pointer obtained elsewhere.
+  - **Approximation (not eu4.exe's):** a country's traded amount of a good is the sum over trade nodes of its share of the node's trade power × the node's local value of the good. Implemented in `preview_trading_bonus_month`, monthly, with the 20% / 15% thresholds.
+  - Against the 1445 save it gives chinaware Ming 34% (save 34%), tea Ming 40% (save 34%) and cloves Sunda 27% (save 20%). It also gives Majapahit 26% in cloves, which the save does not have.
 - **Monsoons are seasonal** (FUN_14095d970, the province update). A province gets its climate.txt monsoon zone's
   static modifier (mild, normal or severe, at static-modifier slots 0x2b0, 0x2c0 and 0x2d0) only while its region's
   `monsoon` season (map/region.txt, e.g. 00.06.01 to 00.09.30) covers today.

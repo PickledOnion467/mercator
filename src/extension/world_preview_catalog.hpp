@@ -482,6 +482,9 @@ struct preview_catalog {
 	double age_progress = 0;
 	// The great powers (eu4_preview_events.hpp preview_rank_great_powers), best first; empty until first ranked.
 	std::vector<unsigned> great_powers;
+	// Trading bonus holders per trade good (eu4_preview_trade.hpp preview_trading_bonus_month); unset until computed.
+	std::unordered_map<std::string, std::vector<unsigned>> trading_bonus;
+	bool trading_bonus_ready = false;
 	std::array<std::vector<preview_technology_level>, 3> technologies; // adm, dip, mil
 	std::unordered_map<std::string, double> country_base_values; // base_values static modifier and base defines
 	// common/event_modifiers and static_modifiers by name, for modifiers added during play (events, decisions).

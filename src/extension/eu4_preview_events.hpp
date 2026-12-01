@@ -713,6 +713,19 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 				if(doc.nodes[part].value == c.tag) return true;
 			return false;
 		}
+		// trading_bonus = { trade_goods = X value = yes/no } (eu4_preview_trade.hpp preview_trading_bonus_month, an
+		// approximation); undecided until first computed.
+		if(node.key == "trading_bonus") {
+			if(!catalog.trading_bonus_ready) return std::nullopt;
+			std::string goods; bool want = true;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+				if(doc.nodes[part].key == "trade_goods") goods = doc.nodes[part].value;
+				else if(doc.nodes[part].key == "value") want = doc.nodes[part].value != "no";
+			}
+			const auto found = catalog.trading_bonus.find(goods);
+			const bool has = found != catalog.trading_bonus.end() && std::ranges::find(found->second, scope.country) != found->second.end();
+			return has == want;
+		}
 		// custom_trigger_tooltip = { tooltip = X <conditions> }: the conditions.
 		if(node.key == "custom_trigger_tooltip") return preview_eval_trigger(doc, index, scope);
 		if(node.key == "capital_scope" && !scope.province && c.capital) {
