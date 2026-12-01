@@ -1438,7 +1438,9 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		auto const& theirs = friends ? o.historical_friends : o.historical_rivals;
 		return std::ranges::find(mine, o.tag) != mine.end() || std::ranges::find(theirs, c.tag) != theirs.end();
 	}
-	if(value == "ROOT" || value == "FROM" || value == "PREV" || value == "THIS") return std::nullopt; // scope comparisons
+	// Scope comparisons, except for the triggers below that resolve the scope word themselves.
+	if((value == "ROOT" || value == "FROM" || value == "PREV" || value == "THIS") && node.key != "dynasty" && node.key != "is_colonial_nation_of")
+		return std::nullopt;
 	if(node.key == "religion") return c.religion_key == value;
 	if(node.key == "religion_group") return c.religion_group_key == value;
 	if(node.key == "primary_culture") return c.culture_key == value;
