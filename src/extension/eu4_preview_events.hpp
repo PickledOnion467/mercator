@@ -2895,6 +2895,10 @@ inline bool preview_can_add_trade_company(preview_catalog const& catalog, unsign
 	if(catalog.states.contains(profile.area_key + "|" + std::to_string(country))) return false;
 	if(profile.hre) return false;
 	if(p >= catalog.trade_company_region.size() || catalog.trade_company_region[p].empty()) return false;
+	// FUN_1409f8620: a DLC (Wealth of Nations or the one read as Dharma; the first is inferred) and not in a colonial region.
+	if(std::ranges::find(catalog.active_dlcs, std::string("Wealth of Nations")) == catalog.active_dlcs.end() &&
+			std::ranges::find(catalog.active_dlcs, std::string("Dharma")) == catalog.active_dlcs.end()) return false;
+	if(p < catalog.in_colonial_region.size() && catalog.in_colonial_region[p]) return false;
 	if(p < catalog.in_trade_company.size() && catalog.in_trade_company[p]) return false;
 	auto const& c = catalog.countries[country];
 	if(c.capital && c.capital < catalog.province_profiles.size() && !profile.superregion_key.empty() &&

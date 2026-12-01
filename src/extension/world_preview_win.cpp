@@ -3599,6 +3599,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						for(size_t p = 1; p < catalog.province_profiles.size() && !tc; ++p) if(catalog.province_profiles[p].original_id == 1112) tc = uint16_t(p);
 						if(tc) {
 							const auto old_owner = catalog.owners[tc];
+							const auto saved_governing = catalog.province_governing_local;
+							const auto saved_naval = catalog.province_naval_forcelimit;
 							const auto player = unsigned(view.frontend.playing_country());
 							view.set_province_ownership(tc, player, player);
 							view.selected = tc;
@@ -3609,6 +3611,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							study_report << "trade_company_ui joined=" << (tc < catalog.in_trade_company.size() && catalog.in_trade_company[tc]) << "\n";
 							snap("-trade-company-joined", 1050);
 							data.catalog.in_trade_company.assign(catalog.in_trade_company.size(), false);
+							data.catalog.province_governing_local = saved_governing;
+							data.catalog.province_naval_forcelimit = saved_naval;
 							view.set_province_ownership(tc, old_owner, old_owner);
 							view.selected = compact;
 							state.map_state.set_selected_province(province::from_map_id(compact));

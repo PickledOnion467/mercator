@@ -982,13 +982,15 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
 - **Trade companies** (common/trade_companies regions):
   - Joining (FUN_1403ba790 / FUN_1403ba280, tooltip TRADE_COMPANY_ADD): the owner can add a province that is not in a
     state (an area owned at the start), not in the HRE, in a trade company region, not already in a company and not
-    in the capital's super-region. TRADE_COMPANY_RELIGION_RESTRICTION is 0 in vanilla; the cooldown after removal
+    in the capital's super-region. FUN_1409f8620 also needs a DLC (Wealth of Nations, inferred, or the one read as
+    Dharma) and a province outside every colonial region (common/colonial_regions).
+    TRADE_COMPANY_RELIGION_RESTRICTION is 0 in vanilla; the cooldown after removal
     (TRADE_COMPANY_COOLDOWN) does not arise, as provinces never leave.
   - The province view's trade_company_button (EU4's position, moved down 121 like the rest of the window, and
     GFX_tradecompany_indicators art) adds it. As in FUN_140e33a60 it shows on the player's own province only when it
     is in the company (frame 4) or can be added (frame 3), and is hidden otherwise; the study captures both.
     Another country's province shows trade_company_icon instead: frame 1 in its owner's company, frame 2 when the
-    owner could add it (a further check there, FUN_1409f8620, is not identified).
+    owner could add it.
   - A joined province gets in_trade_company: its local_governing_cost (+0.25) and naval_forcelimit (+0.5) are
     applied; province trade power, missionary strength and institution spread are not.
   - `is_owned_by_trade_company`, `trade_company_region` and `num_of_trade_companies` read it. Strong companies

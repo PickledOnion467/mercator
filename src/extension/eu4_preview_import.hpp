@@ -1317,6 +1317,18 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			std::unordered_map<unsigned, uint16_t> compact_of;
 			for(size_t p = 1; p < catalog.province_profiles.size(); ++p) compact_of.emplace(catalog.province_profiles[p].original_id, uint16_t(p));
 			catalog.trade_company_region.assign(catalog.province_profiles.size(), {});
+			// Colonial regions (common/colonial_regions): a province in one cannot join a trade company (FUN_1409f8620).
+			catalog.in_colonial_region.assign(catalog.province_profiles.size(), false);
+			for(auto const& entry : files.list("common/colonial_regions", ".txt")) {
+				const auto document = mercator::eu4::script::parse(read_pdx_asset(files.resolve(entry)), mercator::eu4::display_path(files.resolve(entry)));
+				for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling)
+					for(auto part = document.nodes[top].block ? document.nodes[top].first_child : 0; part; part = document.nodes[part].next_sibling)
+						if(document.nodes[part].block && document.nodes[part].key == "provinces")
+							for(auto id = document.nodes[part].first_child; id; id = document.nodes[id].next_sibling) {
+								auto const& text = document.nodes[id].key.empty() ? document.nodes[id].value : document.nodes[id].key;
+								if(const auto found = compact_of.find(unsigned(std::atoi(text.c_str()))); found != compact_of.end()) catalog.in_colonial_region[found->second] = true;
+							}
+			}
 			for(auto const& entry : files.list("common/trade_companies", ".txt")) {
 				const auto document = mercator::eu4::script::parse(read_pdx_asset(files.resolve(entry)), mercator::eu4::display_path(files.resolve(entry)));
 				for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
