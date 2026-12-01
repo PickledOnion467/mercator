@@ -775,6 +775,19 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// Estate privileges: the history's (granting and revoking during play are the player's or the AI's choice).
 	if(node.key == "has_estate_privilege") return std::ranges::find(c.privilege_keys, value) != c.privilege_keys.end();
 	if(node.key == "num_of_subjects") return double(c.subjects.size()) >= number();
+	// is_in_large_debt (the country flag +0x28a0, set monthly from FUN_14033d390): unless the country went bankrupt in
+	// the last BANKRUPTCY_DURATION years (bankruptcy is not modelled), it has loans and a negative monthly balance, or its
+	// loans add up to more than 60 times its income terms (country +0x770, some categories left out; the tooltip is
+	// IN_DEBT_YEARS, so read as 5 years of monthly income). Mercator's income terms: taxation, production and trade; the
+	// balance is that income less the land and naval upkeep and interest.
+	if(node.key == "is_in_large_debt" && (yes || no) && !scope.province) {
+		const double trade = scope.country < catalog.country_trade_income.size() ? catalog.country_trade_income[scope.country] : 0.0;
+		const double income = c.economy.monthly_tax + c.economy.monthly_production + trade;
+		double loans = 0, interest = 0;
+		for(auto const& l : c.military.loans) { loans += l.amount; interest += l.amount * l.interest / 100.0 / 12.0; }
+		const bool deficit = !c.military.loans.empty() && income - interest - preview_land_upkeep(catalog, scope.country) - preview_naval_upkeep(catalog, scope.country) < 0;
+		return (deficit || loans > 60.0 * income) == yes;
+	}
 	// trade_income_percentage = F: trade income's share of the monthly income (taxation, production and trade), as a
 	// fraction.
 	if(node.key == "trade_income_percentage" && !node.block && !scope.province) {

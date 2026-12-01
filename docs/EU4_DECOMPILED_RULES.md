@@ -1597,3 +1597,14 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
 - **Not modelled:** the leaving great powers (`LEAVING_GREAT_POWER_YEARS`, 5).
 - **Mercator:** `preview_rank_great_powers` runs at the start and monthly, and the `is_great_power` trigger uses it.
 - **Declare study (1444):** Ming 1556, France 407, England 338, Ottomans 320, Mamluks 313, Timurids 275, Aragon 272, Lithuania 268.
+
+## Large debt
+
+- **`is_in_large_debt`** (`FUN_140bc0f50`) reads the country flag +0x28a0. The monthly update `FUN_1402f2f20` sets it from `FUN_14033d390`.
+- **The test:** it applies only when the last bankruptcy (+0xe00) is more than `BANKRUPTCY_DURATION` years ago. Then:
+  - with loans (+0xdf8) and a negative monthly balance (`FUN_1402f0f60`, "IN_DEBT_LOANS_DEFICIT"), the country is in large debt;
+  - otherwise it is when its loans add up to more than 60 × the sum of its income terms (+0x770 per category, with several categories left out). The tooltip is "IN_DEBT_YEARS", so this is read as 5 years of monthly income.
+- **Mercator:**
+  - Bankruptcy is not modelled.
+  - The income terms are taxation, production and trade.
+  - The balance is that income less land and naval upkeep and interest.
