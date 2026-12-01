@@ -895,6 +895,23 @@ struct preview {
 			frontend.build_open = false;
 			frontend.invalidate();
 			break;
+		case preview_ui_action::reform_open:
+			if(frontend.playing_country()) { frontend.reform_open = true; frontend.invalidate(); }
+			break;
+		case preview_ui_action::reform_choose:
+			// Enact a reform of the next level (preview_enact_reform: its trigger must hold and the progress cover the cost).
+			if(const auto player = frontend.playing_country(); player && target.argument >= 1 && target.argument <= frontend.reform_rows.size()) {
+				if(preview_enact_reform(data.catalog, unsigned(player), frontend.reform_rows[target.argument - 1].first, preview_calendar_year(data.catalog))) {
+					preview_aggregate_economy(data.catalog);
+					frontend.reform_open = false;
+				}
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::reform_close:
+			frontend.reform_open = false;
+			frontend.invalidate();
+			break;
 		case preview_ui_action::idea_slot:
 			// An idea-group slot: buy the next idea of a chosen group, or open the group list for the next free slot.
 			if(const auto player = frontend.playing_country(); player && target.argument >= 1) {
@@ -4410,6 +4427,24 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						std::vector<std::pair<int, std::string>> top;
 						for(auto const& [v, n] : hist) top.emplace_back(n, v);
 						std::ranges::sort(top, std::greater{});
+						for(char const* t : {"ENG", "FRA", "VEN", "TUR"}) {
+							const auto id = unsigned(std::ranges::find(c.countries, std::string(t), &preview_country::tag) - c.countries.begin());
+							if(id >= c.countries.size()) continue;
+							study_report << "reforms " << t << ": levels=" << preview_reform_levels_filled(c, c.countries[id]) << " next_cost=" << preview_next_reform_cost(c, c.countries[id]) << " options:";
+							for(auto const& [key, ok] : preview_reform_options(c, id, preview_calendar_year(c))) study_report << " " << key << (ok ? "" : "(blocked)");
+							study_report << "\n";
+						}
+						if(const auto eng = unsigned(std::ranges::find(c.countries, std::string("ENG"), &preview_country::tag) - c.countries.begin()); eng < c.countries.size()) {
+							auto copy = c.countries[eng];
+							const auto options = preview_reform_options(c, eng, preview_calendar_year(c));
+							const auto pick = std::ranges::find_if(options, [](auto const& o) { return o.second; });
+							c.countries[eng].reform_progress = 150;
+							const bool enacted = pick != options.end() && preview_enact_reform(c, eng, pick->first, preview_calendar_year(c));
+							study_report << "reform_enact ENG " << (pick != options.end() ? pick->first : std::string("-")) << " enacted=" << enacted
+								<< " progress=" << c.countries[eng].reform_progress << " levels=" << preview_reform_levels_filled(c, c.countries[eng])
+								<< " next_cost=" << preview_next_reform_cost(c, c.countries[eng]) << "\n";
+							c.countries[eng] = std::move(copy);
+						}
 						study_report << "reform_progress_3_months:";
 						for(size_t i = 0; i < top.size() && i < 8; ++i) study_report << " " << top[i].second << "x" << top[i].first;
 						study_report << "\n";

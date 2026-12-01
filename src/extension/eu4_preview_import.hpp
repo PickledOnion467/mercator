@@ -323,6 +323,23 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				government_reforms);
 		}
 		for(auto const& [key, reform] : government_reforms) extra_terms.push_back(key);
+		for(auto const& entry : files.list("common/government_reforms", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& document = *shared;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				preview_catalog::reform_conditions conditions{document_index, 0, 0};
+				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
+					if(!document.nodes[field].block) continue;
+					if(document.nodes[field].key == "potential") conditions.potential = field;
+					else if(document.nodes[field].key == "trigger") conditions.trigger = field;
+				}
+				catalog.reform_condition_nodes.insert_or_assign(document.nodes[top].key, conditions);
+			}
+		}
 		// Each government's basic reform (common/governments: `basic_reform = ...`), which every country of that government
 		// has without its history listing it (native_basic_reform carries -30% land force limit, for example).
 		for(auto const& entry : files.list("common/governments", ".txt")) {

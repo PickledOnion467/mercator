@@ -334,7 +334,8 @@ guiTypes = {
 				position = { x = 100 y = 110 }
 				quadTextureSprite = "GFX_government_reforms_button"
 				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Government reforms: reform progress {nation_reform_progress} (+{nation_reform_progress_monthly} a month). Enacting reforms is not available yet."
+				mercator_action = "reform_open"
+				mercator_tooltip = "Government reforms: reform progress {nation_reform_progress} (+{nation_reform_progress_monthly} a month). Click to enact the next reform."
 			}
 		}
 		containerWindowType = {
@@ -9083,6 +9084,80 @@ guiTypes = {
 		# block at (0, 156) and the defender's at (0, 388), positions inside them unchanged). Shown while the selected army
 		# fights a land battle. Values come from Mercator's battle (docs/EU4_DECOMPILED_RULES.md): each side's die for the
 		# phase and its general's bonus, the share of maximum morale its regiments keep, discipline, tactics and men by type.
+		# The reform list: the next reform level's reforms for the player's government (eu4_preview_events.hpp
+		# preview_reform_options), enacted from reform progress. EU4 shows them in interface/countryreformview.gui; here a
+		# list over the map like the build list.
+		containerWindowType = {
+			name = "reform_list_window"
+			position = { x = -225 y = -240 }
+			size = { x = 450 y = 480 }
+			orientation = "CENTER"
+			mercator_style = "floating"
+			mercator_when = "reform_list_shown"
+			iconType = {
+				name = "reform_list_bg"
+				position = { x = 0 y = 0 }
+				size = { x = 450 y = 480 }
+				spriteType = "GFX_status_message_window_bg"
+			}
+			instantTextBoxType = {
+				name = "reform_list_title"
+				position = { x = 20 y = 14 }
+				size = { x = 260 y = 26 }
+				font = "vic_22"
+				text = "Government Reforms"
+			}
+			instantTextBoxType = {
+				name = "reform_list_status"
+				position = { x = 20 y = 44 }
+				size = { x = 410 y = 20 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "reform_list_status"
+			}
+			guiButtonType = {
+				name = "reform_list_close"
+				position = { x = 410 y = 10 }
+				quadTextureSprite = "GFX_closebutton"
+				mercator_action = "reform_close"
+			}
+			listBoxType = {
+				name = "reform_list"
+				position = { x = 16 y = 72 }
+				size = { x = 410 y = 390 }
+				mercator_repeat = "reform_options"
+				clipping = "yes"
+				containerWindowType = {
+					name = "reform_list_entry"
+					position = { x = 0 y = 0 }
+					size = { x = 407 y = 28 }
+					guiButtonType = {
+						name = "reform_list_button"
+						position = { x = 0 y = 0 }
+						quadTextureSprite = "GFX_peace_list_button"
+						mercator_action = "reform_choose"
+						mercator_argument = "row"
+						mercator_tooltip = "{row_tooltip}"
+					}
+					instantTextBoxType = {
+						name = "reform_list_name"
+						position = { x = 12 y = 4 }
+						size = { x = 230 y = 20 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "row_label"
+					}
+					instantTextBoxType = {
+						name = "reform_list_state"
+						position = { x = 245 y = 4 }
+						size = { x = 155 y = 20 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "row_value"
+					}
+				}
+			}
+		}
 		# The build list: buildings the player may start in the selected province (eu4_preview_buildings.hpp), with their
 		# cost and time. EU4 lists them in the province view's buildings tab; here a list over the map.
 		containerWindowType = {

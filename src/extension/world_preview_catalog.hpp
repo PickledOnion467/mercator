@@ -580,6 +580,9 @@ struct preview_catalog {
 	std::unordered_map<std::string, reform_data> reform_data_by_key;
 	std::unordered_map<std::string, std::string> basic_reform_of; // government -> basic reform
 	std::unordered_map<std::string, std::vector<std::vector<std::string>>> reform_levels; // government -> levels -> reforms
+	// Each reform's `potential` and `trigger` blocks (event_documents index and nodes; 0 when absent).
+	struct reform_conditions { uint32_t document = 0, potential = 0, trigger = 0; };
+	std::unordered_map<std::string, reform_conditions> reform_condition_nodes;
 	// Religions for change_religion: the localised names of religions and groups, and each religion's `country` modifiers.
 	std::unordered_map<std::string, std::wstring> religion_names;
 	std::unordered_map<std::string, bool> religion_enabled; // false for a dated religion no one has held yet

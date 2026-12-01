@@ -42,7 +42,7 @@ inline void font_audit_note(std::string_view kind, std::string_view where, std::
 	std::ofstream(std::filesystem::path(path), std::ios::app | std::ios::binary) << line << '\n';
 }
 
-enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech, embrace_institution, make_core, buy_development, idea_slot, idea_choose, idea_select_close, build_open, build_choose, build_close, advisor_hire, advisor_fire };
+enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech, embrace_institution, make_core, buy_development, idea_slot, idea_choose, idea_select_close, build_open, build_choose, build_close, advisor_hire, advisor_fire, reform_open, reform_choose, reform_close };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -1520,6 +1520,7 @@ class preview_world_interface {
 			if(list == "advisor_pool") return court_pool_country && court_pool_country < catalog.countries.size() ? catalog.countries[court_pool_country].advisor_pool.size() : 0u;
 			if(list.starts_with("idea_groups_")) return idea_select_open ? idea_select_category(list).size() : 0u;
 			if(list == "build_options") return build_open ? build_rows.size() : 0u;
+			if(list == "reform_options") return reform_open ? reform_rows.size() : 0u;
 			if(const auto* items = record_list(list)) return items->size();
 			return 0;
 		};
@@ -1548,6 +1549,16 @@ class preview_world_interface {
 					return std::wstring(salary) + L" a month";
 				}
 				if(field == "row_tooltip") return t ? t->name + L"\n" + t->effect + L"\n+" + std::to_wstring(a.skill) + L" power a month" : std::wstring{};
+				return {};
+			}
+			if(list == "reform_options") {
+				if(row >= reform_rows.size()) return {};
+				auto const& [key, can] = reform_rows[row];
+				const auto found = catalog.reform_data_by_key.find(key);
+				const std::wstring name = found != catalog.reform_data_by_key.end() && !found->second.name.empty() ? found->second.name : simple_fs::utf8_to_native(key);
+				if(field == "row_label") return name;
+				if(field == "row_value") return can ? std::wstring{} : std::wstring(L"requirements not met");
+				if(field == "row_tooltip") return name + (found != catalog.reform_data_by_key.end() ? L"\n" + found->second.effect : std::wstring{});
 				return {};
 			}
 			if(list == "build_options") {
@@ -2579,6 +2590,15 @@ class preview_world_interface {
 			for(size_t b = 0; b < catalog.building_defs.size(); ++b)
 				if(preview_can_build(catalog, province, campaign_country, b)) build_rows.push_back(uint16_t(b));
 		if(build_open && !build_rows.empty()) values.emplace_back("build_list_shown", L"yes");
+		reform_rows.clear();
+		if(reform_open && campaign_country) {
+			reform_rows = preview_reform_options(catalog, campaign_country, preview_calendar_year(catalog));
+			auto const& reformer = catalog.countries[campaign_country];
+			values.emplace_back("reform_list_shown", L"yes");
+			wchar_t status[160];
+			std::swprintf(status, 160, L"Reform progress %.1f; the next reform costs %.0f", reformer.reform_progress, preview_next_reform_cost(catalog, reformer));
+			values.emplace_back("reform_list_status", std::wstring(status) + (reform_rows.empty() ? L". No further reform." : L"."));
+		}
 		idea_select_rows.clear();
 		if(idea_select_open && campaign_country) {
 			for(size_t g = 0; g < catalog.idea_groups.size(); ++g)
@@ -3196,6 +3216,8 @@ public:
 	unsigned court_pool_country = 0; // the country whose advisor pool the court page lists (the player's)
 	// The build list (buildings the player may start in the selected province); open after clicking a free slot.
 	bool build_open = false;
+	bool reform_open = false;
+	std::vector<std::pair<std::string, bool>> reform_rows; // the next level's reforms and whether each can be enacted
 	std::vector<uint16_t> build_rows; // catalog.building_defs indices
 	uint16_t build_province = 0; // the province the build list is for
 	std::vector<uint16_t> idea_select_rows; // catalog.idea_groups indices the player may choose
@@ -3286,7 +3308,7 @@ public:
 			lobby_root = campaign_layout->find(0, "mercator_lobby");
 			if(campaign_root) {
 				constexpr std::array actions{
-										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade}, std::pair{"peace_send", preview_ui_action::peace_send}, std::pair{"peace_close", preview_ui_action::peace_close}, std::pair{"peace_toggle", preview_ui_action::peace_toggle}, std::pair{"peace_clear", preview_ui_action::peace_clear}, std::pair{"peace_suggest", preview_ui_action::peace_suggest}, std::pair{"peace_gold_more", preview_ui_action::peace_gold_more}, std::pair{"peace_gold_less", preview_ui_action::peace_gold_less}, std::pair{"take_loan", preview_ui_action::take_loan}, std::pair{"repay_loan", preview_ui_action::repay_loan}, std::pair{"repay_all_loans", preview_ui_action::repay_all_loans}, std::pair{"event_choose", preview_ui_action::event_choose}, std::pair{"research_tech", preview_ui_action::research_tech}, std::pair{"embrace_institution", preview_ui_action::embrace_institution}, std::pair{"make_core", preview_ui_action::make_core}, std::pair{"buy_development", preview_ui_action::buy_development}, std::pair{"idea_slot", preview_ui_action::idea_slot}, std::pair{"idea_choose", preview_ui_action::idea_choose}, std::pair{"idea_select_close", preview_ui_action::idea_select_close}, std::pair{"build_open", preview_ui_action::build_open}, std::pair{"build_choose", preview_ui_action::build_choose}, std::pair{"build_close", preview_ui_action::build_close}, std::pair{"advisor_hire", preview_ui_action::advisor_hire}, std::pair{"advisor_fire", preview_ui_action::advisor_fire},
+										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade}, std::pair{"peace_send", preview_ui_action::peace_send}, std::pair{"peace_close", preview_ui_action::peace_close}, std::pair{"peace_toggle", preview_ui_action::peace_toggle}, std::pair{"peace_clear", preview_ui_action::peace_clear}, std::pair{"peace_suggest", preview_ui_action::peace_suggest}, std::pair{"peace_gold_more", preview_ui_action::peace_gold_more}, std::pair{"peace_gold_less", preview_ui_action::peace_gold_less}, std::pair{"take_loan", preview_ui_action::take_loan}, std::pair{"repay_loan", preview_ui_action::repay_loan}, std::pair{"repay_all_loans", preview_ui_action::repay_all_loans}, std::pair{"event_choose", preview_ui_action::event_choose}, std::pair{"research_tech", preview_ui_action::research_tech}, std::pair{"embrace_institution", preview_ui_action::embrace_institution}, std::pair{"make_core", preview_ui_action::make_core}, std::pair{"buy_development", preview_ui_action::buy_development}, std::pair{"idea_slot", preview_ui_action::idea_slot}, std::pair{"idea_choose", preview_ui_action::idea_choose}, std::pair{"idea_select_close", preview_ui_action::idea_select_close}, std::pair{"build_open", preview_ui_action::build_open}, std::pair{"build_choose", preview_ui_action::build_choose}, std::pair{"build_close", preview_ui_action::build_close}, std::pair{"advisor_hire", preview_ui_action::advisor_hire}, std::pair{"advisor_fire", preview_ui_action::advisor_fire}, std::pair{"reform_open", preview_ui_action::reform_open}, std::pair{"reform_choose", preview_ui_action::reform_choose}, std::pair{"reform_close", preview_ui_action::reform_close},
 					std::pair{"map_modes", preview_ui_action::map_modes},
 					std::pair{"terrain", preview_ui_action::terrain}, std::pair{"fit", preview_ui_action::fit},
 					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back},

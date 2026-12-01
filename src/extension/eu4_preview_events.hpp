@@ -95,6 +95,17 @@ inline bool preview_at_war_with(preview_catalog const& catalog, unsigned a, unsi
 		return (a_att && b_def) || (a_def && b_att);
 	});
 }
+// The number of its government's reform levels a country has filled, in order (`reform_level`).
+inline size_t preview_reform_levels_filled(preview_catalog const& catalog, preview_country const& c) {
+	const auto levels = catalog.reform_levels.find(c.government_key);
+	if(levels == catalog.reform_levels.end()) return 0;
+	size_t filled = 0;
+	for(auto const& level : levels->second) {
+		if(!std::ranges::any_of(level, [&](std::string const& r) { return std::ranges::find(c.reform_keys, r) != c.reform_keys.end(); })) break;
+		++filled;
+	}
+	return filled;
+}
 // Countries a country borders by land: an owned province next to one the other owns (the border bitset +0x1af0 that
 // FUN_14040e770 fills from the province neighbours). Rebuilt once a day.
 inline std::vector<unsigned> const& preview_border_countries(preview_catalog const& catalog, unsigned country) {
@@ -611,6 +622,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	if(node.key == "has_estate_privilege") return std::ranges::find(c.privilege_keys, value) != c.privilege_keys.end();
 	if(node.key == "num_of_subjects") return double(c.subjects.size()) >= number();
 	if(node.key == "num_of_allies") return double(c.allies.size()) >= number();
+	if(node.key == "reform_level") return double(preview_reform_levels_filled(catalog, c)) >= number();
 	if(node.key == "num_of_royal_marriages") return double(c.royal_marriages.size()) >= number();
 	// has_wartaxes: war taxes are on (the preview keeps them as the war_taxes country modifier).
 	if(node.key == "has_wartaxes" && (yes || no)) return preview_has_country_modifier(c, "war_taxes") == yes;
@@ -1594,6 +1606,47 @@ inline bool preview_add_government_reform(preview_catalog& catalog, unsigned cou
 		return true;
 	}
 	return false;
+}
+// Government reforms in play:
+// - the reform level a country is at: the first of its government's levels (common/governments reform_levels) without
+//   one of its reforms; the levels filled are `reform_level`;
+// - the next level costs nothing for the first level, else GOVERNMENT_REFORM_BASE_COST (100) + (levels filled - 1) x
+//   GOVERNMENT_REFORM_COST_INCREASE (40), paid from reform progress (FUN_14040b350; no modifier); a government has no
+//   more than its levels;
+// - a reform can be picked when its `potential` holds, and enacted when its `trigger` holds too (undecided counts as no).
+inline double preview_next_reform_cost(preview_catalog const& catalog, preview_country const& c) {
+	const size_t n = preview_reform_levels_filled(catalog, c);
+	return n == 0 ? 0.0 : 100.0 + 40.0 * double(n - 1);
+}
+// The reforms of the next level the country could pick (potential holds), each with whether its trigger holds.
+inline std::vector<std::pair<std::string, bool>> preview_reform_options(preview_catalog const& catalog, unsigned country, int year) {
+	std::vector<std::pair<std::string, bool>> options;
+	auto const& c = catalog.countries[country];
+	const auto levels = catalog.reform_levels.find(c.government_key);
+	if(levels == catalog.reform_levels.end()) return options;
+	const size_t n = preview_reform_levels_filled(catalog, c);
+	if(n >= levels->second.size()) return options;
+	for(auto const& key : levels->second[n]) {
+		const auto found = catalog.reform_condition_nodes.find(key);
+		if(found == catalog.reform_condition_nodes.end()) continue;
+		auto const& doc = *catalog.event_documents[found->second.document];
+		const preview_trigger_scope scope{&catalog, country, year};
+		if(found->second.potential && preview_eval_trigger(doc, found->second.potential, scope) != true) continue;
+		options.emplace_back(key, !found->second.trigger || preview_eval_trigger(doc, found->second.trigger, scope) == true);
+	}
+	return options;
+}
+// Enacting a reform of the next level: it must be one of the options with its trigger holding and the progress must
+// cover the cost, which is paid.
+inline bool preview_enact_reform(preview_catalog& catalog, unsigned country, std::string const& reform, int year) {
+	auto& c = catalog.countries[country];
+	const double cost = preview_next_reform_cost(catalog, c);
+	if(c.reform_progress < cost) return false;
+	const auto options = preview_reform_options(catalog, country, year);
+	if(!std::ranges::any_of(options, [&](auto const& o) { return o.first == reform && o.second; })) return false;
+	if(!preview_add_government_reform(catalog, country, reform)) return false;
+	c.reform_progress -= cost;
+	return true;
 }
 // A war begins between two countries (the declare-war button, declare_war_with_cb): one attacker and one defender, with
 // EU4's fallback_wargoal, a superiority goal (casus belli war goals are not modelled). Allies are not called in.

@@ -756,8 +756,20 @@ Ported in `src/extension/eu4_preview_events.hpp` (`preview_add_opinion`, `previe
 - **Republican tradition:** republics start at 100 (all 85 in the 1444 save). The static modifier
   `republican_tradition` (global_unrest -2, reform_progress_growth +1 ...) is applied scaled by tradition / 100. The
   scaling is inferred from the save: every republic on the map gains twice the progress.
-- `change_government_reform_progress` adds to it. The government reforms button shows it. Enacting reforms is not
-  available yet.
+- `change_government_reform_progress` adds to it. The government reforms button shows it.
+- **Enacting reforms:**
+  - A country's reform level is the first of its government's levels (common/governments reform_levels) without
+    one of its reforms; the levels filled are `reform_level`.
+  - The next level costs nothing for the first level, else GOVERNMENT_REFORM_BASE_COST (100) + (levels filled - 1) x
+    GOVERNMENT_REFORM_COST_INCREASE (40), with no modifier (FUN_14040b350, which counts the reforms affordable from
+    progress at country +0x9a68; FUN_14040a610 sums the cost of the levels taken the same way).
+  - A reform is offered when its `potential` holds and can be enacted when its `trigger` holds too.
+  - The reforms button opens a list of the next level's reforms; clicking one enacts it and pays the cost. EU4's own
+    window (interface/countryreformview.gui) is not built.
+  - Study: England at level 1 is offered enforce_privileges, quash_noble_power, grant_noble_castle_rights,
+    maintain_nobles_status_quo and grant_military_command (grant_nobles_electorate and blackmail_nobility blocked).
+    With 150 progress it enacts enforce_privileges: 50 left, level 2, the next costs 140.
+  - The AI does not enact reforms (an AI choice, not simulated).
 
 ## Total opinion (has_opinion)
 
