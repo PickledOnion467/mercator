@@ -2711,10 +2711,10 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		ctx.province = outer_province;
 		return;
 	}
-	if(node.block && (key == "ROOT" || key == "overlord" || key == "owner" || key == "controller" ||
+	if(node.block && (key == "ROOT" || key == "root" || key == "Root" || key == "overlord" || key == "owner" || key == "controller" ||
 			(key.size() == 3 && std::isupper(static_cast<unsigned char>(key[0])) && catalog.tag_index.contains(key)))) {
 		unsigned who = 0;
-		if(key == "ROOT") who = ctx.root ? ctx.root : ctx.country;
+		if(key == "ROOT" || key == "root" || key == "Root") who = ctx.root ? ctx.root : ctx.country;
 		else if(key == "overlord") who = c.overlord;
 		else if(key == "owner") who = ctx.province < catalog.owners.size() ? catalog.owners[ctx.province] : 0u;
 		else if(key == "controller") who = ctx.province < catalog.controllers.size() && catalog.controllers[ctx.province] ? catalog.controllers[ctx.province] :
@@ -2930,6 +2930,12 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(ctx.province) {
 		auto& profile = catalog.province_profiles[ctx.province];
 		if(key == "set_province_flag") { profile.flags.try_emplace(value, ctx.today); return; }
+		// add_devastation = N: the province's devastation, within 0 and 100 (its effects follow the monthly update).
+		if(key == "add_devastation") {
+			catalog.province_devastation.resize(std::max(catalog.province_devastation.size(), size_t(ctx.province) + 1), 0.0);
+			catalog.province_devastation[ctx.province] = std::clamp(catalog.province_devastation[ctx.province] + number, 0.0, 100.0);
+			return;
+		}
 		// add / remove_province_triggered_modifier = X: the province's list (its modifiers themselves are not applied).
 		if(key == "add_province_triggered_modifier") { if(std::ranges::find(profile.triggered_modifiers, value) == profile.triggered_modifiers.end()) profile.triggered_modifiers.push_back(value); return; }
 		if(key == "remove_province_triggered_modifier") { std::erase(profile.triggered_modifiers, value); return; }
@@ -3156,6 +3162,13 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	}
 	// goto (the player's camera), set_saved_name / clear_saved_name (names for event text) change nothing simulated.
 	if(key == "goto" || key == "set_saved_name" || key == "clear_saved_name") return;
+	// add_truce_with = X: a truce with X, for TRUCE_YEARS (5; the effect's own length is not traced).
+	if(key == "add_truce_with") {
+		const auto who = preview_scope_country({&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from}, value);
+		if(!who || !*who || *who == ctx.country) return;
+		catalog.truces.push_back({ctx.country, *who, uint16_t(std::min<int>(65535, int(catalog.today) + 5 * 365))});
+		return;
+	}
 	if(key == "add_reform_desire") { catalog.reform_desire = std::clamp(catalog.reform_desire + number, 0.0, 2.0); return; }
 	if(key == "add_reform_desire_scale") { catalog.reform_desire_scale += number; return; }
 	if(key == "add_absolutism") { c.absolutism = std::clamp(c.absolutism + number, 0.0, std::max(0.0, preview_country_modifier(c, "max_absolutism"))); return; }
