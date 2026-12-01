@@ -717,6 +717,12 @@ struct preview_catalog {
 	struct missionary { uint16_t province = 0; unsigned country = 0; };
 	std::vector<missionary> missionaries;
 	std::vector<double> province_conversion_progress;
+	// Devastation (eu4_preview_events.hpp preview_devastation_month): per province 0..100, the share of the devastation
+	// static modifier now applied, the modifier's terms, and the local_monthly_devastation of occupied / under_siege /
+	// blockaded.
+	std::vector<double> province_devastation, devastation_applied;
+	std::vector<std::pair<std::string, double>> devastation_modifiers;
+	double occupied_devastation = .2, siege_devastation = .1, blockade_devastation = .25;
 	std::vector<int> province_conquered_year;
 	double nationalism_unrest = .5;
 	std::vector<double> province_local_unrest; // local_unrest of buildings and province modifiers (eu4_preview_events.hpp preview_province_unrest)

@@ -1857,6 +1857,7 @@ class preview_world_interface {
 				if(field == "row_religion_icon") return profile.religion_icon ? std::to_wstring(profile.religion_icon) : std::wstring{};
 				if(field == "row_religion") return profile.religion < catalog.province_labels.size() ? catalog.province_labels[profile.religion] : std::wstring{};
 				if(field == "row_culture") return profile.culture < catalog.province_labels.size() ? catalog.province_labels[profile.culture] : std::wstring{};
+				if(field == "row_devastation") { const double d = id < catalog.province_devastation.size() ? catalog.province_devastation[id] : 0.0; if(d <= 0) return {}; std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(0) << d; return o.str(); }
 				if(field == "row_unrest") { if(!owner) return {}; std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(1) << preview_province_unrest(catalog, id).total; return o.str(); }
 				if(field == "row_fort") return profile.fort_level > 0 ? std::to_wstring(int(std::lround(profile.fort_level))) : std::wstring{};
 				if(field == "row_core") return owner && std::ranges::find(profile.core_countries, owner) != profile.core_countries.end() ? std::wstring(L"yes") : std::wstring{};

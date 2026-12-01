@@ -1046,9 +1046,9 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   - Governing capacity: what the area uses (FUN_14088d5c0), as preview_governing_used counts it for that area. The
     label's appended character is taken to be a colon (inferred).
   - Provinces list (state_province_entry): name, owner shield, development, religion, culture, fort level and the
-    owner's core icon, and unrest (below). Devastation is not simulated and stays empty. The sort headers sort the list (core,
-    name, owner, development, religion, culture, unrest, fort; again for the other direction; devastation is not
-    simulated). Edicts and prosperity (shown only with Mandate of Heaven, DLC flag
+    owner's core icon, unrest and devastation (below). The sort headers sort the list (core,
+    name, owner, development, religion, culture, unrest, fort; again for the other direction). The devastation
+    column shows devastation (below); its header does not sort. Edicts and prosperity (shown only with Mandate of Heaven, DLC flag
     0x14233ff2c, disabled in this install), concentrate development and centralize state (behind FUN_1409751b0, not
     identified) are not ported.
   - Make State (FUN_1403f34f0, CanMakeState):
@@ -1329,3 +1329,29 @@ FUN_140a07320 gives the province view's value; FUN_140a075a0 is its tooltip.
   daily; maintenance is paid monthly.
 - **Study:** Granada (223) given to France has −3.4% at the start: 2.5% base, development −1.9%, non-core −2%, culture
   −2%. So it cannot be converted. With +6% strength (a study boost) it converts in 1154 days at 2.6%.
+
+## Devastation
+
+The province's monthly change is FUN_140a2bac0.
+
+- **Recovery:**
+  - CONTROL_DEVASTATION_IMPACT (−1) / 12 when the owner controls the province, with no siege there (+0x388) and not
+    blockaded (flag 0x40);
+  - PASSIVE_DEVASTATION_IMPACT (−10) / 12 for an unowned province;
+  - SURRENDER_DEVASTATION_IMPACT (−3.4) / 12 under unconditional surrender (not simulated).
+- **Growth:** the province's local_monthly_devastation (modifier 300) and the owner's global_monthly_devastation
+  (0x1b1). These include the static modifiers occupied (+0.2), under_siege (+0.1) and blockaded (+0.25), and scorched
+  earth (not simulated).
+- **Not ported:**
+  - forts: FORT_DEVASTATION_IMPACT −10 × fort level / the country's highest, through a lookup (FUN_140a273a0) not
+    identified;
+  - revanchism;
+  - migratory tribes (FUN_140a2c3d0);
+  - looting (LOOT_DEVASTATION_IMPACT), since the preview does not loot.
+- **Range:** devastation stays within 0..100.
+- **Effects:** the devastation static modifier applies in proportion (inferred, as for over_extension). At 100 it is
+  goods produced −200%, manpower and sailors −200%, development cost +20%, institution spread −200% and supply −50%.
+  The preview applies the goods, manpower and development cost terms.
+- **Shown in:** the state view's devastation column.
+- **Study:** a French province occupied for 12 months reaches 2.4 (goods produced −4.8%), and recovers to 1.4 in 12
+  months back under French control.

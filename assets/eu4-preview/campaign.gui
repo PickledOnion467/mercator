@@ -14628,6 +14628,14 @@ guiTypes = {
 							format = "center"
 							mercator_binding = "row_fort"
 						}
+						instantTextBoxType = {
+							name = "sp_devastation"
+							position = { x = 430 y = 8 }
+							size = { x = 32 y = 20 }
+							font = "vic_18"
+							format = "right"
+							mercator_binding = "row_devastation"
+						}
 					}
 				}
 				guiButtonType = {

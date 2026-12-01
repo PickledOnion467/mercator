@@ -1286,6 +1286,7 @@ struct preview {
 				preview_update_blockades(data.catalog); // ports blockaded by hostile fleets
 				preview_trade_companies_month(data.catalog); // strong companies, trade company bonus
 				preview_missionaries_month(data.catalog); // missionary maintenance
+				preview_devastation_month(data.catalog); // devastation from occupation, sieges and blockades
 				preview_war_exhaustion_month(data.catalog);
 				preview_reform_progress_monthly(data.catalog);
 				preview_splendor_month(data.catalog); // ages' splendor
@@ -3790,7 +3791,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							for(size_t p = 1; p < cy.size(); ++p) if(cy[p] != INT_MIN) {
 								const auto u = preview_province_unrest(data.catalog, uint16_t(p));
 								study_report << "separatism province=" << data.catalog.province_profiles[p].original_id << " years=" << preview_separatism_years(data.catalog, uint16_t(p))
-									<< " unrest=" << u.total << " (separatism " << u.separatism << ", culture " << u.culture << ", religion " << u.religion << ", national " << u.national << ")\n";
+									<< " devastation=" << (p < data.catalog.province_devastation.size() ? data.catalog.province_devastation[p] : 0.0) << " unrest=" << u.total << " (separatism " << u.separatism << ", culture " << u.culture << ", religion " << u.religion << ", national " << u.national << ")\n";
 								break;
 							}
 						}
@@ -4764,6 +4765,29 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									treasury = saved_treasury;
 									c.active_dlcs = saved_dlcs;
 									study_report << "investment_restored trade_power=" << preview_province_trade_power(c, pick) << " efficiency=" << c.province_local_efficiency[pick] << "\n";
+								}
+								{ // Devastation: a French province occupied by Castile for 12 months, then 12 months back under French control; restored.
+									unsigned castile_id = 0;
+									for(unsigned id = 1; id < c.countries.size(); ++id) if(c.countries[id].tag == "CAS") castile_id = id;
+									uint16_t target = 0;
+									for(size_t q = 1; q < c.owners.size() && !target; ++q)
+										if(c.owners[q] == fra && c.countries[fra].capital != q && c.province_profiles[q].kind == preview_province_kind::land) target = uint16_t(q);
+									if(target && castile_id) {
+										const auto saved_controller = c.controllers[target];
+										const auto saved_goods = c.province_local_goods, saved_manpower = c.province_manpower;
+										const auto saved_devastation = c.province_devastation, saved_applied = c.devastation_applied;
+										const auto saved_profile = c.province_profiles[target];
+										c.controllers[target] = castile_id;
+										for(int m = 0; m < 12; ++m) preview_devastation_month(c);
+										const double occupied = c.province_devastation[target], goods_occupied = c.province_local_goods[target];
+										c.controllers[target] = saved_controller;
+										for(int m = 0; m < 12; ++m) preview_devastation_month(c);
+										study_report << "devastation province=" << saved_profile.original_id << " after_12_occupied=" << occupied << " goods_modifier=" << goods_occupied
+											<< " after_12_recovering=" << c.province_devastation[target] << "\n";
+										c.province_local_goods = saved_goods; c.province_manpower = saved_manpower;
+										c.province_devastation = saved_devastation; c.devastation_applied = saved_applied;
+										c.province_profiles[target] = saved_profile;
+									}
 								}
 								{ // Autonomy: raise it in a French province that is not the capital, then try lowering it (locked); restored.
 									uint16_t target = 0;

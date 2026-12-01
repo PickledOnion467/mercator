@@ -3153,6 +3153,48 @@ inline bool preview_change_autonomy(preview_catalog& catalog, unsigned country, 
 	}
 	return true;
 }
+// Devastation, monthly (FUN_140a2bac0, the province's monthly change):
+// - CONTROL_DEVASTATION_IMPACT (-1) / 12 when the owner controls the province, with no siege there (+0x388) and not
+//   blockaded (flag 0x40); PASSIVE_DEVASTATION_IMPACT (-10) / 12 for an unowned province; SURRENDER_DEVASTATION_IMPACT
+//   (-3.4) / 12 for an owner in unconditional surrender (not simulated);
+// - + the province's local_monthly_devastation (modifier 300) and the owner's global_monthly_devastation (0x1b1): the
+//   static modifiers occupied (+0.2), under_siege (+0.1) and blockaded (+0.25), and scorched earth (not simulated);
+// - not ported: forts (FORT_DEVASTATION_IMPACT -10 x fort level / the country's highest, through a zone-of-control
+//   lookup FUN_140a273a0 not identified), revanchism, migratory tribes.
+// Devastation stays within 0..100. The devastation static modifier (goods produced -200%, manpower and sailors -200%,
+// development cost +20%, institution spread -200%, supply -50% at 100) applies in proportion (inferred, as for
+// over_extension); the preview applies its goods, manpower and development cost terms.
+inline double preview_devastation_change(preview_catalog const& catalog, uint16_t p) {
+	if(!p || p >= catalog.owners.size() || p >= catalog.province_profiles.size() || catalog.province_profiles[p].kind != preview_province_kind::land) return 0.0;
+	const unsigned owner = catalog.owners[p];
+	const unsigned controller = p < catalog.controllers.size() && catalog.controllers[p] ? catalog.controllers[p] : owner;
+	const bool sieged = std::ranges::any_of(catalog.sieges, [&](auto const& s) { return s.province == p; });
+	const bool blockaded = p < catalog.province_blockaded.size() && catalog.province_blockaded[p];
+	double change = 0;
+	if(!owner) change += -10.0 / 12.0;
+	else if(controller == owner && !sieged && !blockaded) change += -1.0 / 12.0;
+	if(owner && controller != owner) change += catalog.occupied_devastation;
+	if(sieged) change += catalog.siege_devastation;
+	if(blockaded) change += catalog.blockade_devastation;
+	if(owner && owner < catalog.countries.size()) change += preview_country_modifier(catalog.countries[owner], "global_monthly_devastation");
+	return change;
+}
+inline void preview_devastation_month(preview_catalog& catalog) {
+	const size_t provinces = std::min(catalog.owners.size(), catalog.province_profiles.size());
+	catalog.province_devastation.resize(provinces, 0.0);
+	catalog.devastation_applied.resize(provinces, 0.0);
+	std::vector<std::pair<std::string, double>> terms;
+	for(auto const& [key, value] : catalog.devastation_modifiers)
+		if(key == "trade_goods_size_modifier" || key == "local_manpower_modifier" || key == "local_development_cost") terms.emplace_back(key, value);
+	for(size_t p = 1; p < provinces; ++p) {
+		auto& d = catalog.province_devastation[p];
+		d = std::clamp(d + preview_devastation_change(catalog, uint16_t(p)), 0.0, 100.0);
+		const double share = d / 100.0, delta = share - catalog.devastation_applied[p];
+		if(delta == 0 || terms.empty()) continue;
+		preview_apply_province_modifiers(catalog, uint16_t(p), terms, delta);
+		catalog.devastation_applied[p] = share;
+	}
+}
 // Trade company investments (common/tradecompany_investments). Who can invest (FUN_140b40520 -> FUN_140b3fb60 ->
 // FUN_140b40210): Dharma (0x14233ff98); the investor has a province of its trade company in the area; it holds neither
 // this investment nor one this one upgrades into (`upgrades_to`, walked upwards) in the area; `allow` holds, with the

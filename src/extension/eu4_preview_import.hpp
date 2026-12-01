@@ -2119,6 +2119,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		if(const auto found = province_rules.static_modifiers.find("in_trade_company"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) catalog.in_trade_company_modifiers.emplace_back(key, value);
 		catalog.trade_company_strong_limit = province_rules.trade_company_strong_limit;
+		if(const auto found = province_rules.static_modifiers.find("devastation"); found != province_rules.static_modifiers.end())
+			catalog.devastation_modifiers.assign(found->second.modifiers.begin(), found->second.modifiers.end());
+		for(auto [name, slot] : {std::pair{"occupied", &catalog.occupied_devastation}, std::pair{"under_siege", &catalog.siege_devastation}, std::pair{"blockaded", &catalog.blockade_devastation}})
+			if(const auto found = province_rules.static_modifiers.find(name); found != province_rules.static_modifiers.end())
+				for(auto const& [key, value] : found->second.modifiers) if(key == "local_monthly_devastation") *slot = value;
 		// The autonomy change modifiers (static) as named province modifiers, timed like event modifiers.
 		for(auto const* name : {"autonomy_increased", "autonomy_decreased"})
 			if(const auto found = province_rules.static_modifiers.find(name); found != province_rules.static_modifiers.end() && !catalog.named_modifiers.contains(name))
