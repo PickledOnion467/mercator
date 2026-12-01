@@ -128,7 +128,7 @@ inline void preview_advance_rulers(preview_catalog& catalog, std::mt19937& dice)
 		}
 		// Elections (FUN_14031a2d0). After a death there is an election (on_death_election) for has_term_election, for
 		// the engine's election_on_death (no vanilla reform sets it; the reforms' election_on_death is a custom
-		// attribute) and, with the DLC flag at 0x14233fed4 (inferred to be Res Publica: it also gates supporting heirs),
+		// attribute) and, with the DLC flag at 0x14233fed4 (Res Publica: FUN_140cc6140 sets it from the DLC mask bit 0x4),
 		// for a dictatorship with republican tradition of DICTATORSHIP_TRADITION_FOR_REPUBLIC (50) or more. Otherwise
 		// has_term_election holds one when the last election is the term (preview_term_years) years ago
 		// (on_new_term_election). Either way the last election becomes today. Not ported: a DLC-gated government value

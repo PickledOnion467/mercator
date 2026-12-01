@@ -890,8 +890,8 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			return std::ranges::any_of(profile.discovered_by, [&](std::string const& d) { return d == k.tag || d == k.technology_group_key; });
 		}
 		// has_monsoon = X: the province's current monsoon (FUN_14095d970 sets it): its climate.txt monsoon zone, while its
-		// region's map/region.txt monsoon season covers today. The game gates this on a DLC flag (0x14233ff98), taken to be
-		// Dharma's (monsoons came with it; not traced).
+		// region's map/region.txt monsoon season covers today. The game gates this on a DLC flag (0x14233ff98): Dharma's
+		// (FUN_140cc6140 sets it from the DLC mask bit 0x2000 that FUN_140cc5ba0 gives "Dharma").
 		if(node.key == "has_monsoon") {
 			const size_t level = value == "mild_monsoon" ? 1 : value == "normal_monsoon" ? 2 : value == "severe_monsoon" ? 3 : 0;
 			if(!level) return std::nullopt;
@@ -2895,7 +2895,7 @@ inline bool preview_can_add_trade_company(preview_catalog const& catalog, unsign
 	if(catalog.states.contains(profile.area_key + "|" + std::to_string(country))) return false;
 	if(profile.hre) return false;
 	if(p >= catalog.trade_company_region.size() || catalog.trade_company_region[p].empty()) return false;
-	// FUN_1409f8620: a DLC (Wealth of Nations or the one read as Dharma; the first is inferred) and not in a colonial region.
+	// FUN_1409f8620: Wealth of Nations or Dharma (flags 0x14233ff50 / 0x14233ff98, FUN_140cc6140) and not in a colonial region.
 	if(std::ranges::find(catalog.active_dlcs, std::string("Wealth of Nations")) == catalog.active_dlcs.end() &&
 			std::ranges::find(catalog.active_dlcs, std::string("Dharma")) == catalog.active_dlcs.end()) return false;
 	if(p < catalog.in_colonial_region.size() && catalog.in_colonial_region[p]) return false;

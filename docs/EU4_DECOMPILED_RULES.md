@@ -572,7 +572,7 @@ the ruler's death (FUN_14031a2d0 -> FUN_14031c890) and runs UpdateHeir (FUN_1403
     - the engine's election_on_death (offset 0xe8). No vanilla reform sets it: the reforms' election_on_death is a
       custom attribute;
     - a dictatorship (0xa0) with republican tradition of at least DICTATORSHIP_TRADITION_FOR_REPUBLIC (50). This
-      branch needs the DLC flag 0x14233fed4, inferred to be Res Publica because it also gates supporting heirs.
+      branch needs the DLC flag 0x14233fed4, Res Publica's (FUN_140cc6140 sets it from the DLC mask bit 0x4).
   - Otherwise, a has_term_election government holds one (on_new_term_election, 0x258) once the last election (country
     +0xcfc) is the term in years ago. The term (FUN_14040bf10) is the government's duration plus the election_cycle
     modifier, rounded.
@@ -818,6 +818,10 @@ Ported in src/extension/eu4_preview_events.hpp (`preview_governing_capacity`, `p
   scaled by that share (stability cost +100%, administrative efficiency -50% ... at 100% over), updated monthly.
 - Not modelled: trade companies, an area's state_governing_cost_increase, the AI's reform bias when over capacity.
 
+- **DLC flags** (FUN_140cc5ba0 maps DLC names to mask bits; FUN_140cc6140 maps bits to the flag bytes): Wealth of
+  Nations bit 0x2 -> 0x14233ff50, Res Publica 0x4 -> 0x14233fed4, Mandate of Heaven 0x200 -> 0x14233ff2c, Dharma
+  0x2000 -> 0x14233ff98.
+
 ## Total opinion (has_opinion)
 
 `preview_opinion_range` in src/extension/eu4_preview_events.hpp ports eu4.exe FUN_1403d32b0 (a country's opinion of
@@ -982,8 +986,8 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
 - **Trade companies** (common/trade_companies regions):
   - Joining (FUN_1403ba790 / FUN_1403ba280, tooltip TRADE_COMPANY_ADD): the owner can add a province that is not in a
     state (an area owned at the start), not in the HRE, in a trade company region, not already in a company and not
-    in the capital's super-region. FUN_1409f8620 also needs a DLC (Wealth of Nations, inferred, or the one read as
-    Dharma) and a province outside every colonial region (common/colonial_regions).
+    in the capital's super-region. FUN_1409f8620 also needs Wealth of Nations or Dharma (flags 0x14233ff50 /
+    0x14233ff98) and a province outside every colonial region (common/colonial_regions).
     TRADE_COMPANY_RELIGION_RESTRICTION is 0 in vanilla; the cooldown after removal
     (TRADE_COMPANY_COOLDOWN) does not arise, as provinces never leave.
   - The province view's trade_company_button (EU4's position, moved down 121 like the rest of the window, and
@@ -1079,7 +1083,7 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
 - **Monsoons are seasonal** (FUN_14095d970, the province update). A province gets its climate.txt monsoon zone's
   static modifier (mild, normal or severe, at static-modifier slots 0x2b0, 0x2c0 and 0x2d0) only while its region's
   `monsoon` season (map/region.txt, e.g. 00.06.01 to 00.09.30) covers today.
-  - This is behind a DLC flag (0x14233ff98), taken to be Dharma's (monsoons came with it; not traced).
+  - This is behind Dharma's DLC flag (0x14233ff98).
   - `has_monsoon = X` tests that current monsoon.
   - This install has Dharma disabled, so it is false here.
 - **Personal deities:** `change_personal_deity` sets the country's deity. Its modifiers (common/personal_deities, the
