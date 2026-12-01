@@ -1632,7 +1632,10 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
 
 - **Start:** the Papacy object's constructor (`FUN_140db54a0`) leaves reform desire (+0xe4) at 0 and sets its yearly scale (+0xe8) to 1.0.
 - **Yearly** (`FUN_140db5a40`): reform desire gains scale × `REFORM_DESIRE_PER_YEAR` (0.002), kept between 0 and 2.
-- **Open question:** events compare it with values up to 1.2, so the start value may be set at load somewhere not traced. Mercator starts at 0.
+- **Saves (the `reform_desire` key):** England 1444.11.13 has 0.000, France 1445.2.2 has 0.049, England 1517 has 1.121 and Italy 1544 has 1.316. The scale is 1.000 in all four.
+  - So the start is 0, as traced, but there is another, larger source: about 0.2 a year at first, slower later.
+  - That source is not found. Only `FUN_140db5a40` writes +0xe4 with a plain store, and no reform-desire modifier exists.
+  - Mercator's reform desire therefore grows far too slowly.
 - **Mercator:**
   - `preview_reform_desire_year`;
   - the `reform_desire` trigger;

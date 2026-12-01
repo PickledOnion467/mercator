@@ -3875,9 +3875,9 @@ inline void preview_start_cardinals(preview_catalog& catalog) {
 //    NUMBER_OF_POSSIBLE_CARDINALS (10) best weights are listed (FUN_140a47e10) and one is picked uniformly at random
 //    (the first draw; the weighted walk after it only ends the loop).
 // How often the removal runs is not traced; Mercator runs it with the yearly addition.
-// Reform desire, yearly (FUN_140db5a40): + scale x REFORM_DESIRE_PER_YEAR (0.002), within 0 and 2. Events compare it
-// with values up to 1.2, so the start value may be set at load somewhere not traced; Mercator starts it at the
-// constructor's 0.
+// Reform desire, yearly (FUN_140db5a40): + scale x REFORM_DESIRE_PER_YEAR (0.002), within 0 and 2. It starts at 0
+// (the saves agree), but the saves show another, larger source not found yet (0.049 by 1445.2.2, 1.121 by 1517), so
+// this grows far too slowly.
 inline void preview_reform_desire_year(preview_catalog& catalog) {
 	catalog.reform_desire = std::clamp(catalog.reform_desire + catalog.reform_desire_scale * .002, 0.0, 2.0);
 }
