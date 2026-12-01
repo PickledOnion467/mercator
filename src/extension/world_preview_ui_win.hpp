@@ -2872,6 +2872,19 @@ class preview_world_interface {
 						std::wstring(L"Add this province to your trade company: less tax and manpower, more value for trade."));
 				}
 			}
+			// Another country's province (EU4's trade_company_icon): frame 1 when it is in its owner's trade company, frame 2
+			// when its owner could add it (the same conditions; a further check, FUN_1409f8620, is not identified).
+			if(land_province && province_owner && province_owner != campaign_country && province < catalog.trade_company_region.size() &&
+					!catalog.trade_company_region[province].empty()) {
+				const bool joined = province < catalog.in_trade_company.size() && catalog.in_trade_company[province];
+				const bool could = !joined && preview_can_add_trade_company(catalog, province_owner, uint16_t(province));
+				if(joined || could) {
+					owned_values.emplace_back("province_trade_company_icon_shown", L"yes");
+					owned_values.emplace_back("province_trade_company_icon_frame", joined ? L"1" : L"2");
+					owned_values.emplace_back("province_trade_company_icon_tip", joined ? std::wstring(L"In its owner's trade company.") :
+						std::wstring(L"Its owner could add this province to a trade company."));
+				}
+			}
 			// Making a core (eu4_preview_cores.hpp): the player's own province without the player's core.
 			if(land_province && campaign_country && province_owner == campaign_country && !preview_has_core(catalog, uint16_t(province), campaign_country)) {
 				auto const& player_nation = catalog.countries[campaign_country];

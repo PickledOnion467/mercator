@@ -987,6 +987,8 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   - The province view's trade_company_button (EU4's position, moved down 121 like the rest of the window, and
     GFX_tradecompany_indicators art) adds it. As in FUN_140e33a60 it shows on the player's own province only when it
     is in the company (frame 4) or can be added (frame 3), and is hidden otherwise; the study captures both.
+    Another country's province shows trade_company_icon instead: frame 1 in its owner's company, frame 2 when the
+    owner could add it (a further check there, FUN_1409f8620, is not identified).
   - A joined province gets in_trade_company: its local_governing_cost (+0.25) and naval_forcelimit (+0.5) are
     applied; province trade power, missionary strength and institution spread are not.
   - `is_owned_by_trade_company`, `trade_company_region` and `num_of_trade_companies` read it. Strong companies
