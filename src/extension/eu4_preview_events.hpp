@@ -4681,7 +4681,8 @@ inline void preview_roll_province_events(preview_catalog& catalog, unsigned coun
 	}
 }
 // The on_actions pulses for a country in month `month` (counted from the start): a pulse of N months runs when month
-// is a multiple of N (EU4 spreads countries over the period; one shared phase here). Its `events` fire when their
+// + the country's index is a multiple of N: EU4 spreads countries over the period; the phase by country index is an
+// approximation of its spread, which is not traced. Its `events` fire when their
 // trigger holds; one of its `random_events` is picked by weight among those whose trigger holds (the id 0, usually
 // `1000 = 0`, is the weight of no event).
 template<class Random>
@@ -4693,7 +4694,7 @@ inline void preview_run_pulses(preview_catalog& catalog, unsigned country, unsig
 		return preview_eval_trigger(*catalog.event_documents[e->document], e->trigger, {&catalog, country, year}) == true;
 	};
 	for(auto const& pulse : catalog.pulses) {
-		if(!month || month % pulse.months) continue;
+		if(!month || pulse.months == 0 || (month + country) % pulse.months) continue;
 		for(auto const& id : pulse.events) if(valid(id)) preview_queue_event(catalog, country, id, 0, 0, catalog.today);
 		std::vector<std::pair<double, std::string>> choices;
 		double total = 0;

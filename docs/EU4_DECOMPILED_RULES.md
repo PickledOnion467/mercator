@@ -1637,7 +1637,8 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   - That source is not found. Only `FUN_140db5a40` writes +0xe4 with a plain store, and no reform-desire modifier exists.
   - The yearly loop in `FUN_14075e260` walks the religions (the manager from `FUN_140099b60`; each religion's Papacy at +0x578), so the yearly term runs once a year.
   - The likeliest other source is events: many Catholic and flavor events in the `on_bi_yearly_pulse` random lists (catholic_flavor.4 and others) have `add_reform_desire` (0.002 to 0.03), now an effect in Mercator.
-  - In the declare study's simulated AI year none of them changed it (reform desire 0 after the year), so this is not confirmed.
+- **Pulses:** the bi-yearly pulse had never run in the simulated year, because every country shared one phase. Now each country's pulses are staggered by its index, an approximation of EU4's spread, which is not traced.
+  - With that, the declare study's AI year runs 631 events instead of 175, and reform desire reaches 0.021 after the year. The 1445.2.2 save has 0.049 after 83 days, so part of the source is still missing.
 - **Mercator:**
   - `preview_reform_desire_year`;
   - the `reform_desire` trigger;
