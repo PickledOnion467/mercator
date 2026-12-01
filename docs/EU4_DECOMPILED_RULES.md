@@ -1669,3 +1669,16 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   no wars has 1.1.1. Countries whose history only names later wars get dates after the start in the save by a rule not
   identified (121 of the 164 existing ones); Mercator leaves theirs unknown, so the trigger stays undecided for them.
 - A peace sets the date to the peace day for both sides (inferred; eu4.exe's peace code not traced).
+
+## Core and claim opinion: the strength factor
+
+- FUN_140426b40 scales have_core / have_claim opinion by a factor from the two countries' cached strength (country
+  +0x96c8, an int64; computed by FUN_14093ca70 when negative).
+- Strength = military tactics x (max manpower in thousands + 2 x the land force limit), at least 1. Military tactics
+  is the technology's value (tech object +0x58) plus the military_tactics modifier (index 0x1e0), without discipline.
+  Max manpower is country +0xdbc (FUN_14034d160: provinces' manpower, global_manpower x (1 + global_manpower_modifier),
+  at least 1000 thousandths). The land force limit is FUN_140347b60 (land_forcelimit, index 0x36, and more).
+- In 1/32768 units, ratio = (holder + 32768) / (other + 32768), i.e. (holder + 1) / (other + 1). r = round(ratio x 1000);
+  below 1000 r becomes r - (1000 - r) / 2, at least 50; otherwise 1000. The opinion is round(base x r / 1000), at least
+  -200.
+- tech_difference = N (FUN_140bfc090): the sum over adm/dip/mil of this country's level minus PREV's is at least N.
