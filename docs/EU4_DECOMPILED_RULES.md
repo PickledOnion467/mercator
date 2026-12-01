@@ -1294,6 +1294,11 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
 - The starting treasury's X for large countries (Ming).
 - The AI.
 - Army/navy tradition decay (0x58/0x59).
+  - Not in the monthly update `FUN_1402f36c0` or the yearly update `FUN_1402f7e90`.
+  - Of the functions that both compare with 0x58 and divide by 12, `FUN_1404202d0` (a constructor) and `FUN_1411e4aa0` (an autonomy comparison) are not it.
+  - The static `army_tradition` is registered at static slot +0x8d0. Its only code reference is a constructor and a UI function (`FUN_140fb4d30`), and neither shows the country field.
+  - `add_army_tradition` has no direct code reference (effect tables).
+  - The country field for army tradition is not identified. Search next for the field through the effect table or the save writer.
 
 ## Aggressive expansion as observers take it
 
