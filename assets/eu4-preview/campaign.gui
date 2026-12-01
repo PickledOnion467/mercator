@@ -14095,8 +14095,10 @@ guiTypes = {
 						position = { x = 49 y = 55 }
 						quadTextureSprite = "GFX_building_destroy"
 						mercator_when = "province_slot_1_built&province_owned_by_player"
-						mercator_enabled_when = "simulation_available"
-						mercator_tooltip = "Demolish building: not simulated."
+						mercator_enabled_when = "province_slot_1_demolish_can"
+						mercator_action = "building_demolish"
+						mercator_argument = "1"
+						mercator_tooltip = "Demolish this building: its modifiers and the development it gave go (not while the province is occupied)."
 					}
 					instantTextBoxType = {
 						name = "building_slot_1_requires"
@@ -14122,8 +14124,10 @@ guiTypes = {
 						position = { x = 113 y = 55 }
 						quadTextureSprite = "GFX_building_destroy"
 						mercator_when = "province_slot_2_built&province_owned_by_player"
-						mercator_enabled_when = "simulation_available"
-						mercator_tooltip = "Demolish building: not simulated."
+						mercator_enabled_when = "province_slot_2_demolish_can"
+						mercator_action = "building_demolish"
+						mercator_argument = "2"
+						mercator_tooltip = "Demolish this building: its modifiers and the development it gave go (not while the province is occupied)."
 					}
 					instantTextBoxType = {
 						name = "building_slot_2_requires"
@@ -14149,8 +14153,10 @@ guiTypes = {
 						position = { x = 177 y = 55 }
 						quadTextureSprite = "GFX_building_destroy"
 						mercator_when = "province_slot_3_built&province_owned_by_player"
-						mercator_enabled_when = "simulation_available"
-						mercator_tooltip = "Demolish building: not simulated."
+						mercator_enabled_when = "province_slot_3_demolish_can"
+						mercator_action = "building_demolish"
+						mercator_argument = "3"
+						mercator_tooltip = "Demolish this building: its modifiers and the development it gave go (not while the province is occupied)."
 					}
 					instantTextBoxType = {
 						name = "building_slot_3_requires"
@@ -14176,8 +14182,10 @@ guiTypes = {
 						position = { x = 241 y = 55 }
 						quadTextureSprite = "GFX_building_destroy"
 						mercator_when = "province_slot_4_built&province_owned_by_player"
-						mercator_enabled_when = "simulation_available"
-						mercator_tooltip = "Demolish building: not simulated."
+						mercator_enabled_when = "province_slot_4_demolish_can"
+						mercator_action = "building_demolish"
+						mercator_argument = "4"
+						mercator_tooltip = "Demolish this building: its modifiers and the development it gave go (not while the province is occupied)."
 					}
 					instantTextBoxType = {
 						name = "building_slot_4_requires"
@@ -14203,8 +14211,10 @@ guiTypes = {
 						position = { x = 49 y = 120 }
 						quadTextureSprite = "GFX_building_destroy"
 						mercator_when = "province_slot_5_built&province_owned_by_player"
-						mercator_enabled_when = "simulation_available"
-						mercator_tooltip = "Demolish building: not simulated."
+						mercator_enabled_when = "province_slot_5_demolish_can"
+						mercator_action = "building_demolish"
+						mercator_argument = "5"
+						mercator_tooltip = "Demolish this building: its modifiers and the development it gave go (not while the province is occupied)."
 					}
 					instantTextBoxType = {
 						name = "building_slot_5_requires"
@@ -14230,8 +14240,10 @@ guiTypes = {
 						position = { x = 113 y = 120 }
 						quadTextureSprite = "GFX_building_destroy"
 						mercator_when = "province_slot_6_built&province_owned_by_player"
-						mercator_enabled_when = "simulation_available"
-						mercator_tooltip = "Demolish building: not simulated."
+						mercator_enabled_when = "province_slot_6_demolish_can"
+						mercator_action = "building_demolish"
+						mercator_argument = "6"
+						mercator_tooltip = "Demolish this building: its modifiers and the development it gave go (not while the province is occupied)."
 					}
 					instantTextBoxType = {
 						name = "building_slot_6_requires"
@@ -14257,8 +14269,10 @@ guiTypes = {
 						position = { x = 177 y = 120 }
 						quadTextureSprite = "GFX_building_destroy"
 						mercator_when = "province_slot_7_built&province_owned_by_player"
-						mercator_enabled_when = "simulation_available"
-						mercator_tooltip = "Demolish building: not simulated."
+						mercator_enabled_when = "province_slot_7_demolish_can"
+						mercator_action = "building_demolish"
+						mercator_argument = "7"
+						mercator_tooltip = "Demolish this building: its modifiers and the development it gave go (not while the province is occupied)."
 					}
 					instantTextBoxType = {
 						name = "building_slot_7_requires"
@@ -14284,8 +14298,10 @@ guiTypes = {
 						position = { x = 241 y = 120 }
 						quadTextureSprite = "GFX_building_destroy"
 						mercator_when = "province_slot_8_built&province_owned_by_player"
-						mercator_enabled_when = "simulation_available"
-						mercator_tooltip = "Demolish building: not simulated."
+						mercator_enabled_when = "province_slot_8_demolish_can"
+						mercator_action = "building_demolish"
+						mercator_argument = "8"
+						mercator_tooltip = "Demolish this building: its modifiers and the development it gave go (not while the province is occupied)."
 					}
 					instantTextBoxType = {
 						name = "building_slot_8_requires"
@@ -14311,8 +14327,10 @@ guiTypes = {
 						position = { x = 49 y = 185 }
 						quadTextureSprite = "GFX_building_destroy"
 						mercator_when = "province_slot_9_built&province_owned_by_player"
-						mercator_enabled_when = "simulation_available"
-						mercator_tooltip = "Demolish building: not simulated."
+						mercator_enabled_when = "province_slot_9_demolish_can"
+						mercator_action = "building_demolish"
+						mercator_argument = "9"
+						mercator_tooltip = "Demolish this building: its modifiers and the development it gave go (not while the province is occupied)."
 					}
 					instantTextBoxType = {
 						name = "building_slot_9_requires"
@@ -14338,8 +14356,10 @@ guiTypes = {
 						position = { x = 113 y = 185 }
 						quadTextureSprite = "GFX_building_destroy"
 						mercator_when = "province_slot_10_built&province_owned_by_player"
-						mercator_enabled_when = "simulation_available"
-						mercator_tooltip = "Demolish building: not simulated."
+						mercator_enabled_when = "province_slot_10_demolish_can"
+						mercator_action = "building_demolish"
+						mercator_argument = "10"
+						mercator_tooltip = "Demolish this building: its modifiers and the development it gave go (not while the province is occupied)."
 					}
 					instantTextBoxType = {
 						name = "building_slot_10_requires"

@@ -449,6 +449,10 @@ Opening it closes the management view and the army selection, as EU4's peace vie
   the building it replaces runs `on_obsolete`. `add_development_from_building` / `remove_development_from_building`
   change the province's development, so most buildings give +1 development of their kind. on_obsolete is empty in
   vanilla, so an upgrade keeps that point. Declare study: a temple in Paris takes its development from 25 to 26.
+- **Demolishing** (EU4's demolish button on a building slot, CONFIRM_BUILDING_DESTROY; the command is not traced):
+  - the owner, controlling the province, removes the building at once and at no cost (inferred from the game);
+  - its modifiers go, and its `on_destroyed` block runs: remove_development_from_building takes back its point.
+  - Declare study: demolishing that temple takes Paris back to 25.
 - **Not modelled:** forts' zone of control changes beyond the fort table, and building in someone else's province.
 - **In Mercator:** a building slot of the player's province opens the build list; the slot then shows the months left.
 - **Declare study:** at administrative technology 4, Paris can build only a Temple (100 ducats, 12 months). Once it is built, France's monthly tax goes from 11.95 to 12.32.

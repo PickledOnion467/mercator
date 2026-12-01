@@ -999,6 +999,13 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::building_demolish:
+			// A building slot's demolish button (preview_demolish_building): slot k holds the province's k-th building.
+			if(const auto player = frontend.playing_country(); player && selected && target.argument >= 1) {
+				if(preview_demolish_building(data.catalog, unsigned(player), uint16_t(selected), target.argument - 1)) preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::idea_abandon:
 			// EU4's abandon_idea_button on a chosen group (preview_abandon_idea_group).
 			if(const auto player = frontend.playing_country(); player && target.argument >= 1) {
@@ -4322,6 +4329,16 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								" cost=" << (listed_buildings ? preview_building_cost(data.catalog, unsigned(player_id), first_building) : 0.0) <<
 								" development=" << development_before << "->" << (data.catalog.province_profiles[view.selected].development[0] + data.catalog.province_profiles[view.selected].development[1] + data.catalog.province_profiles[view.selected].development[2]) <<
 								" tax=" << building_tax_before << "->" << player_nation.economy.monthly_tax << "\n";
+							{ // Demolishing the building just finished (preview_demolish_building): its development point goes back.
+								auto& built = data.catalog.province_profiles[view.selected];
+								const auto at = listed_buildings ? std::ranges::find(built.buildings, data.catalog.building_defs[first_building].key) : built.buildings.end();
+								if(at != built.buildings.end()) {
+									const int before = built.development[0] + built.development[1] + built.development[2];
+									view.activate_ui({preview_ui_action::building_demolish, unsigned(at - built.buildings.begin()) + 1});
+									study_report << "building_demolished development=" << before << "->" << (built.development[0] + built.development[1] + built.development[2])
+										<< " still_there=" << std::ranges::count(built.buildings, data.catalog.building_defs[first_building].key) << "\n";
+								}
+							}
 							// Then a fort, if offered: fort level, the map's fort table and fort upkeep.
 							view.activate_ui({preview_ui_action::build_open, 0});
 							view.draw();

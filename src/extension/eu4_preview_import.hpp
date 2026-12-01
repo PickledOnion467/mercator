@@ -1103,6 +1103,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 								def.manufactory_goods.push_back(document.nodes[good].key.empty() ? document.nodes[good].value : document.nodes[good].key);
 						else if(c.key == "on_built") { def.document = index; def.on_built = child; }
 						else if(c.key == "on_obsolete") { def.document = index; def.on_obsolete = child; }
+						else if(c.key == "on_destroyed") { def.document = index; def.on_destroyed = child; }
 						else if(c.key == "build_trigger") {
 							def.document = index;
 							def.build_trigger = child;

@@ -113,6 +113,26 @@ inline void preview_building_script(preview_catalog& catalog, uint16_t p, unsign
 	ctx.year = (catalog.start_days + int(catalog.today)) / 365;
 	preview_run_effects(*catalog.event_documents[document], block, ctx);
 }
+// Demolishing a building (EU4's building_slot demolish button, CONFIRM_BUILDING_DESTROY; the command itself is not
+// traced): the owner, controlling the province, removes it at once and at no cost (inferred from the game); its
+// modifiers go and its on_destroyed block runs (remove_development_from_building takes back its development point).
+inline bool preview_can_demolish(preview_catalog const& catalog, unsigned country, uint16_t p, size_t index) {
+	if(!country || p >= catalog.owners.size() || catalog.owners[p] != country || p >= catalog.province_profiles.size()) return false;
+	if(p < catalog.controllers.size() && catalog.controllers[p] && catalog.controllers[p] != country) return false;
+	return index < catalog.province_profiles[p].buildings.size();
+}
+inline bool preview_demolish_building(preview_catalog& catalog, unsigned country, uint16_t p, size_t index) {
+	if(!preview_can_demolish(catalog, country, p, index)) return false;
+	auto& profile = catalog.province_profiles[p];
+	const std::string key = profile.buildings[index];
+	if(const auto* def = preview_building(catalog, key)) {
+		preview_apply_building(catalog, p, *def, -1.0);
+		preview_building_script(catalog, p, country, def->document, def->on_destroyed);
+	}
+	profile.buildings.erase(profile.buildings.begin() + std::ptrdiff_t(index));
+	if(index < profile.building_names.size()) profile.building_names.erase(profile.building_names.begin() + std::ptrdiff_t(index));
+	return true;
+}
 // Monthly: buildings under way progress; a finished one replaces what it makes obsolete and its modifiers apply.
 inline bool preview_advance_construction(preview_catalog& catalog) {
 	bool changed = false;
