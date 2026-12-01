@@ -3525,7 +3525,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						<< preview_country_modifier(k, "global_tax_modifier") << " " << preview_country_modifier(k, "global_tax_income") << " "
 						<< preview_country_modifier(k, "production_efficiency") << " " << preview_country_modifier(k, "global_trade_goods_size_modifier") << " "
 						<< k.prestige << " " << k.legitimacy << " " << k.stability << " " << k.military.treasury << " " << k.military.power[0] << " "
-						<< k.military.power[1] << " " << k.military.power[2] << " " << k.corruption << " " << k.military.army_tradition << "\n";
+						<< k.military.power[1] << " " << k.military.power[2] << " " << k.corruption << " " << k.military.army_tradition << " "
+						<< [&] { const auto id = unsigned(&k - data.catalog.countries.data()); const auto l = preview_monthly_ledger(data.catalog, id);
+							return std::to_string(l.advisors) + " " + std::to_string(l.state) + " " + std::to_string(l.interest) + " " + std::to_string(l.forts) + " " +
+								std::to_string(l.army) + " " + std::to_string(l.fleet); }() << "\n";
 				// MERCATOR_PROVINCE_DUMP=<tag>: that country's provinces (raw goods, price, local efficiency, production, tax).
 				char tag[16] = {};
 				if(GetEnvironmentVariableA("MERCATOR_PROVINCE_DUMP", tag, sizeof(tag)))
