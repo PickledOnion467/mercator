@@ -1417,6 +1417,28 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				}
 			}
 		}
+		// Trade goods' start chances (common/tradegoods `chance`), for provinces with unknown goods.
+		for(auto const& entry : files.list("common/tradegoods", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& document = *shared;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				uint32_t chance = 0;
+				for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling)
+					if(document.nodes[part].block && document.nodes[part].key == "chance") chance = part;
+				if(!chance) continue;
+				preview_catalog::goods_chance g{document.nodes[top].key, document_index, chance};
+				if(const auto price = province_rules.base_prices.find(g.key); price != province_rules.base_prices.end()) g.price = price->second;
+				if(const auto goods = province_rules.goods_province.find(g.key); goods != province_rules.goods_province.end()) {
+					g.land_forcelimit = goods->second.value("land_forcelimit");
+					g.naval_forcelimit = goods->second.value("naval_forcelimit");
+				}
+				catalog.goods_chances.push_back(std::move(g));
+			}
+		}
 		// Ruler personalities (common/ruler_personalities).
 		for(auto const& entry : files.list("common/ruler_personalities", ".txt")) {
 			const auto path = files.resolve(entry);

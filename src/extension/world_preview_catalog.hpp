@@ -753,6 +753,10 @@ struct preview_catalog {
 	double city_tax_term = 0.25, core_tax_term = 0.75, same_group_tax_term = -0.15, other_culture_tax_term = -0.33;
 	// common/estates country_modifier_happy / _neutral / _angry per estate key (index 0 happy, 1 neutral, 2 angry).
 	std::unordered_map<std::string, std::array<std::vector<std::pair<std::string, double>>, 3>> estate_country_modifiers;
+	// common/tradegoods: each good's start `chance` block (event_documents index, node), base price and province block's
+	// force limits, for provinces whose history gives `trade_goods = unknown` (rolled at the start).
+	struct goods_chance { std::string key; uint32_t document = 0, chance = 0; double price = 0, land_forcelimit = 0, naval_forcelimit = 0; };
+	std::vector<goods_chance> goods_chances;
 	std::vector<double> province_base_unrest; // per province: add_unrest's base unrest (+0x408), -UNREST_DECAY/12 a month
 	// Countries that have been in a war that ended (war exhaustion, not modelled, may have grown) and countries that took
 	// provinces in a peace (aggressive expansion, not modelled, may count against them).

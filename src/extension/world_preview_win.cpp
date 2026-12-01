@@ -3508,6 +3508,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 #ifdef MERCATOR_EU4_PREVIEW
 		if(frontend_ui) {
 			// The start's reform check (reforms whose potential fails are dropped), before anything runs.
+			preview_assign_unknown_goods(data.catalog, 1444u); // provinces with history trade_goods = unknown
 			preview_start_validate_reforms(data.catalog);
 			preview_sync_estate_modifiers(data.catalog);
 			preview_apply_prestige_and_marriages(data.catalog); // the level-scaled statics (devotion, legitimacy ...) at the start
@@ -3520,7 +3521,18 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				for(auto const& k : data.catalog.countries)
 					if(k.owned) dump << k.tag << " " << k.economy.max_manpower << " " << k.economy.max_sailors << " " << k.economy.monthly_tax << " "
 						<< k.economy.monthly_production << " " << k.economy.land_force_limit << " " << k.economy.naval_force_limit << " "
-						<< preview_country_modifier(k, "global_tax_modifier") << " " << preview_country_modifier(k, "global_tax_income") << "\n";
+						<< preview_country_modifier(k, "global_tax_modifier") << " " << preview_country_modifier(k, "global_tax_income") << " "
+						<< preview_country_modifier(k, "production_efficiency") << " " << preview_country_modifier(k, "global_trade_goods_size_modifier") << "\n";
+				// MERCATOR_PROVINCE_DUMP=<tag>: that country's provinces (raw goods, price, local efficiency, production, tax).
+				char tag[16] = {};
+				if(GetEnvironmentVariableA("MERCATOR_PROVINCE_DUMP", tag, sizeof(tag)))
+					if(const auto who = data.catalog.tag_index.find(tag); who != data.catalog.tag_index.end())
+						for(size_t p = 1; p < data.catalog.owners.size(); ++p)
+							if(data.catalog.owners[p] == who->second)
+								dump << "province " << data.catalog.province_profiles[p].original_id << " goods=" << data.catalog.province_profiles[p].goods_key
+									<< " raw=" << data.catalog.province_raw_goods[p] << " price=" << data.catalog.province_profiles[p].goods_base_price
+									<< " local_eff=" << data.catalog.province_local_efficiency[p] << " local_goods=" << data.catalog.province_local_goods[p]
+									<< " production=" << data.catalog.province_production[p] << " tax=" << data.catalog.province_tax[p] << "\n";
 			}
 		}
 		// MERCATOR_ARMY_STUDY=<EU4 province id> (interface mode): a close frame of that province's army position with the

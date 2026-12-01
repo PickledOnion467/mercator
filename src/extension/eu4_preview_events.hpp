@@ -4569,6 +4569,51 @@ inline void preview_imperial_authority_tick(preview_catalog& catalog) {
 	catalog.imperial_authority = std::clamp(catalog.imperial_authority + preview_imperial_authority_month(catalog), 0.0, 100.0);
 	preview_sync_emperor_bonuses(catalog);
 }
+// Provinces whose history gives `trade_goods = unknown` get a good at the start, weighted by each good's `chance`
+// (factor x the factors of the modifiers whose conditions hold in the province; an undecided condition counts as not
+// holding). The game rolls this per new game (the 1445.2.2 save has Wadai's two unknown provinces as wool); here a fixed
+// seed makes it repeatable. The weighted pick itself is inferred, not traced.
+inline void preview_assign_unknown_goods(preview_catalog& catalog, uint32_t seed) {
+	std::mt19937 dice{seed};
+	const int year = (catalog.start_days + int(catalog.today)) / 365;
+	for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+		auto& profile = catalog.province_profiles[p];
+		if(profile.goods_key != "unknown" || profile.kind != preview_province_kind::land) continue;
+		const unsigned owner = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+		const preview_trigger_scope scope{&catalog, owner, year, uint16_t(p), owner};
+		std::vector<double> weights;
+		double total = 0;
+		for(auto const& g : catalog.goods_chances) {
+			auto const& doc = *catalog.event_documents[g.document];
+			double w = 0;
+			bool have = false;
+			for(auto part = doc.nodes[g.chance].first_child; part; part = doc.nodes[part].next_sibling) {
+				auto const& n = doc.nodes[part];
+				if(!n.block && n.key == "factor") { w = std::atof(n.value.c_str()); have = true; }
+				else if(n.block && n.key == "modifier" && preview_eval_trigger(doc, part, scope) == true)
+					for(auto f = n.first_child; f; f = doc.nodes[f].next_sibling)
+						if(!doc.nodes[f].block && doc.nodes[f].key == "factor") w *= std::atof(doc.nodes[f].value.c_str());
+			}
+			weights.push_back(have ? std::max(0.0, w) : 0.0);
+			total += weights.back();
+		}
+		if(total <= 0) continue;
+		double roll = std::uniform_real_distribution<double>(0.0, total)(dice);
+		for(size_t i = 0; i < weights.size(); ++i) {
+			if(roll < weights[i] || i + 1 == weights.size()) {
+				auto const& g = catalog.goods_chances[i];
+				profile.goods_key = g.key;
+				profile.goods_base_price = g.price;
+				profile.goods_land_forcelimit = g.land_forcelimit;
+				profile.goods_naval_forcelimit = g.naval_forcelimit;
+				if(p < catalog.province_land_forcelimit.size()) catalog.province_land_forcelimit[p] += g.land_forcelimit;
+				if(p < catalog.province_naval_forcelimit.size()) catalog.province_naval_forcelimit[p] += g.naval_forcelimit;
+				break;
+			}
+			roll -= weights[i];
+		}
+	}
+}
 // The monthly decay of base unrest (FUN_1409f3400): UNREST_DECAY (1.0) / 12 a month, down to 0.
 inline void preview_base_unrest_month(preview_catalog& catalog) {
 	for(auto& u : catalog.province_base_unrest) u = std::max(0.0, u - 1.0 / 12.0);
