@@ -91,6 +91,29 @@ inline std::optional<unsigned> preview_scope_country(preview_trigger_scope const
 	const auto found = catalog.tag_index.find(std::string(word));
 	return found == catalog.tag_index.end() ? 0u : found->second;
 }
+// Patriarch authority (religions with has_patriarchs): 0-1. The static modifier patriarch_authority_global scales with it
+// on the country; patriarch_authority_local (local_unrest) in its provinces of its religion (preview_province_unrest; its
+// local_manpower_modifier is not modelled). Start values: 0 (the 1444 save has MOS 0.1, NOV, MOL and WAL 0.05 two days
+// in, from a source not identified).
+inline bool preview_has_patriarchs(preview_catalog const& catalog, preview_country const& c) {
+	return catalog.religion_uses.contains(c.religion_key + ":has_patriarchs");
+}
+inline void preview_sync_patriarch(preview_catalog const& catalog, preview_country& c) {
+	const double share = preview_has_patriarchs(catalog, c) ? c.patriarch_authority : 0.0;
+	if(share == c.patriarch_applied) return;
+	if(const auto terms = catalog.named_modifiers.find("patriarch_authority_global"); terms != catalog.named_modifiers.end())
+		for(auto const& [key, value] : terms->second) c.start_modifiers[key] += (share - c.patriarch_applied) * value;
+	c.patriarch_applied = share;
+}
+// Yearly: + yearly_patriarch_authority (the devotion static modifier and others).
+inline void preview_patriarch_year(preview_catalog& catalog) {
+	for(auto& c : catalog.countries) {
+		if(!c.owned) continue;
+		if(preview_has_patriarchs(catalog, c))
+			c.patriarch_authority = std::clamp(c.patriarch_authority + preview_country_modifier(c, "yearly_patriarch_authority"), 0.0, 1.0);
+		preview_sync_patriarch(catalog, c);
+	}
+}
 // Government mechanic powers (common/government_mechanics; the format per its readme.txt).
 inline preview_catalog::gov_power_def const* preview_gov_power_def(preview_catalog const& catalog, std::string const& mechanic, std::string const& power) {
 	const auto found = catalog.gov_power_index.find(mechanic + "|" + power);
@@ -1644,6 +1667,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// Not modelled, so none as at the start: colonies (colonisation), trade embargoes, disasters.
 	if((node.key == "num_of_colonies" || node.key == "num_of_trade_embargos") && !node.block) return 0.0 >= number();
 	if(node.key == "has_any_disaster" && (yes || no)) return no;
+	if(node.key == "patriarch_authority" && !node.block && !scope.province) return c.patriarch_authority >= number();
 	// has_global_modifier_value = { which value }: the country's modifier total is at least value.
 	if(node.key == "has_global_modifier_value" && node.block && !scope.province) {
 		std::string which; double at_least = 0;
@@ -4020,6 +4044,12 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		c.gov_powers[id] = std::clamp(v, d->min, std::max(d->min, d->max));
 		return;
 	}
+	// add_patriarch_authority = F: within 0..1, for a religion with patriarchs.
+	if(key == "add_patriarch_authority" && !node.block) {
+		if(preview_has_patriarchs(catalog, c)) c.patriarch_authority = std::clamp(c.patriarch_authority + number, 0.0, 1.0);
+		preview_sync_patriarch(catalog, c);
+		return;
+	}
 	// define_ruler_to_general = { ... }: the ruler leads armies (is_monarch_leader); the general's pips are not modelled.
 	if(key == "define_ruler_to_general") { if(!c.ruler.empty()) c.ruler_leader = true; return; }
 	// create_union = <country>: that country becomes the scope's junior partner in a personal union and takes its ruler
@@ -4425,6 +4455,9 @@ inline preview_unrest preview_province_unrest(preview_catalog const& catalog, ui
 	}
 	u.separatism = catalog.nationalism_unrest * preview_separatism_years(catalog, p); // the nationalism static modifier, a year left
 	if(p < catalog.province_base_unrest.size()) u.local += catalog.province_base_unrest[p];
+	if(c.patriarch_applied > 0 && profile.religion_key == c.religion_key)
+		if(const auto terms = catalog.named_modifiers.find("patriarch_authority_local"); terms != catalog.named_modifiers.end())
+			for(auto const& [key, value] : terms->second) if(key == "local_unrest") u.local += value * c.patriarch_applied;
 	u.total = u.local + u.national + u.culture + u.religion + u.catholic + u.separatism;
 	return u;
 }

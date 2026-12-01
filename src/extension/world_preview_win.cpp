@@ -1313,6 +1313,7 @@ struct preview {
 				preview_opinion_year_tick(data.catalog); // yearly opinion decay at the year tick
 				preview_power_projection_year_tick(data.catalog);
 				preview_republican_tradition_year(data.catalog); // FUN_1402f7e90
+				preview_patriarch_year(data.catalog); // patriarch authority
 				preview_cardinals_year(data.catalog, event_dice); // FUN_140db5a40 / FUN_140db5bf0
 				preview_reform_desire_year(data.catalog);
 			}

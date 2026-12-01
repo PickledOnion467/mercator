@@ -342,7 +342,7 @@ inline void read_preview_religions(mercator::eu4::script::Document const& doc, s
 				else if(!node.block && node.key == "date") religion.dated = true;
 				else if(node.block && node.key == "papacy") religion.papacy = true;
 				else if(!node.block && node.key == "misguided_heretic") religion.misguided_heretic = node.value == "yes";
-				else if(!node.block && node.key.starts_with("uses_") && node.value == "yes") religion.uses.push_back(node.key);
+				else if(!node.block && (node.key.starts_with("uses_") || node.key == "has_patriarchs") && node.value == "yes") religion.uses.push_back(node.key);
 				else if(node.block && node.key == "country") religion.country = preview_modifiers_of(doc, field);
 			}
 			if(has_icon) religions.insert_or_assign(doc.nodes[child].key, std::move(religion));

@@ -183,6 +183,7 @@ struct preview_country {
 	// set_heir_flag: flags of the heir they were set for (its name and birth day); a new heir starts without any.
 	std::vector<std::string> heir_flags; std::wstring heir_flags_of; int heir_flags_birth = INT_MIN;
 	bool ruler_leader = false;
+	double patriarch_authority = 0, patriarch_applied = 0; // 0-1; the share of patriarch_authority_global applied
 	// Government mechanic powers ("mechanic|power" -> value; absent: the power's default), frozen ones, the scaled
 	// modifiers' applied shares ("mechanic|power|i"), and the ruler they were last seen under (reset_on_new_ruler).
 	std::unordered_map<std::string, double> gov_powers, gov_power_applied;
