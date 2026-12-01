@@ -1218,8 +1218,13 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
     is inferred from common/cb_types.
     - New triggers for these: `core_claim = <country>` (a core or claim on a province it owns) and
       `is_neighbor_of = <country>` (a land border).
-    - Study: France has cb_core on England and not on Castile; cb_claim on England stays undecided.
-  - War declarations do not use them yet (superiority goal).
+    - More triggers: `vassal_of` / `junior_union_with = <country>`, `same_continent = <country>` (its capital's
+      continent), and `is_nomad` / `is_native_tribe` / `is_migratory_tribe` from the government reforms' `nomad`,
+      `native_mechanic` and `allow_migration` flags (inferred from the names; not traced in eu4.exe).
+    - Study: France has cb_core on England and not on Castile. cb_claim on England stays undecided because no such type exists in
+      1.37 (cb_core covers claims through `core_claim`). There are 16 nomads, 122 native tribes and 139 migratory
+      countries at the start, and Golden Horde has cb_horde_vs_civ on Muscovy.
+  - War declarations use them (see "War goals from a casus belli").
 - **Trading bonus** (FUN_14037ee90; `trading_bonus` trigger, not ported):
   - A country has the bonus in a good when its `traded` amount of the good (country +0xc8) is at least
     TRADED_FRACTION_FOR_BONUS (20%) of the world total. A country that already has it keeps it down to 75% of that,

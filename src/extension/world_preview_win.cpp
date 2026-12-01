@@ -4895,6 +4895,15 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										study_report << " " << cb_doc->nodes[cb_top].key << "=" << show(preview_eval_trigger(*cb_doc, cb_top, {&c, fra, 1445}));
 									study_report << "\n";
 								}
+								{ // Nomad and native triggers from reform flags; Golden Horde's casus belli on Muscovy.
+									size_t nomads = 0, natives = 0, migratory = 0;
+									for(auto const& k : c.countries) if(k.owned) { nomads += k.gov_nomad; natives += k.gov_native; migratory += k.gov_migratory; }
+									const auto gol = unsigned(std::ranges::find(c.countries, std::string("GOL"), &preview_country::tag) - c.countries.begin());
+									const auto mos = unsigned(std::ranges::find(c.countries, std::string("MOS"), &preview_country::tag) - c.countries.begin());
+									const auto show = [&](std::optional<bool> v) { return v ? (*v ? "yes" : "no") : "undecided"; };
+									study_report << "nomad_triggers nomads=" << nomads << " natives=" << natives << " migratory=" << migratory
+										<< " GOL_cb_horde_vs_civ_MOS=" << (gol < c.countries.size() && mos < c.countries.size() ? show(preview_has_casus_belli(c, gol, mos, "cb_horde_vs_civ", 1445)) : "missing") << "\n";
+								}
 								{ // War declarations with a casus belli: France on England and on Castile (restored).
 									const auto eng = unsigned(std::ranges::find(c.countries, std::string("ENG"), &preview_country::tag) - c.countries.begin());
 									const auto cas = unsigned(std::ranges::find(c.countries, std::string("CAS"), &preview_country::tag) - c.countries.begin());

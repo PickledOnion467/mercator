@@ -1768,6 +1768,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 							else if(flag == "maintain_dynasty") entry.gov_maintain_dynasty = on;
 							else if(flag == "has_term_election") entry.gov_term_election = on;
 							else if(flag == "foreign_slave_rulers") entry.gov_foreign_slave_rulers = on;
+							else if(flag == "nomad") entry.gov_nomad = on;
+							else if(flag == "native_mechanic") entry.gov_native = on;
+							else if(flag == "allow_migration") entry.gov_migratory = on;
 							else if(flag == "royal_marriage") entry.gov_royal_marriage = on;
 						}
 						if(reform.duration >= 0) entry.gov_term_years = reform.duration;

@@ -1017,6 +1017,13 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "region") return profile.region_key == value;
 		if(node.key == "superregion") return profile.superregion_key == value;
 		if(node.key == "continent") return profile.continent_key == value;
+		// same_continent = <country or province>: the country's capital (or the province) is on this province's continent.
+		if(node.key == "same_continent") {
+			uint16_t other = 0;
+			if(const auto who = preview_scope_country(scope, value); who && *who && *who < catalog.countries.size()) other = catalog.countries[*who].capital;
+			if(!other || other >= catalog.province_profiles.size() || profile.continent_key.empty()) return std::nullopt;
+			return catalog.province_profiles[other].continent_key == profile.continent_key;
+		}
 		if(node.key == "has_climate") return profile.climate_key == value;
 		if(node.key == "has_terrain") return profile.terrain_name == value;
 		if(node.key == "culture_group") return profile.culture_key.empty() ? std::nullopt : std::optional<bool>(catalog.culture_group_of(profile.culture_key) == value);
@@ -1064,6 +1071,18 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "guaranteed_by") return std::ranges::find(c.guaranteed_by, *who) != c.guaranteed_by.end();
 		return *who && *who < catalog.countries.size() && catalog.countries[*who].overlord == scope.country;
 	}
+	// vassal_of / junior_union_with = X: the scope is X's vassal / the junior of X's personal union.
+	if(node.key == "vassal_of" || node.key == "junior_union_with") {
+		const auto who = preview_scope_country(scope, value);
+		if(!who) return std::nullopt;
+		if(!*who || c.overlord != *who) return false;
+		return node.key == "vassal_of" ? c.subject_type == "vassal" || c.subject_type == "daimyo_vassal" : c.subject_type == "personal_union";
+	}
+	// The government reforms' nomad, native_mechanic and allow_migration flags (inferred from the names: the triggers
+	// are not traced in eu4.exe).
+	if(node.key == "is_nomad" && (yes || no) && c.government_attributes_known) return c.gov_nomad == yes;
+	if(node.key == "is_native_tribe" && (yes || no) && c.government_attributes_known) return c.gov_native == yes;
+	if(node.key == "is_migratory_tribe" && (yes || no) && c.government_attributes_known) return c.gov_migratory == yes;
 	if(node.key == "is_lesser_in_union" && (yes || no)) return (c.subject_type == "personal_union") == yes;
 	if(node.key == "is_vassal" && (yes || no)) return (c.subject_type == "vassal" || c.subject_type == "daimyo_vassal") == yes;
 	if(node.key == "ai" && (yes || no)) return (scope.country != catalog.player) == yes;
@@ -1851,6 +1870,7 @@ inline void preview_set_reforms(preview_catalog& catalog, unsigned country, std:
 	c.reform_keys = std::move(reforms);
 	c.gov_heir = c.gov_monarchy = c.gov_elective = c.gov_harem = c.gov_religion = c.gov_republic = false;
 	c.gov_dictatorship = c.gov_meritocracy = c.gov_papacy = c.gov_maintain_dynasty = c.gov_term_election = c.gov_foreign_slave_rulers = false;
+	c.gov_nomad = c.gov_native = c.gov_migratory = false;
 	c.gov_royal_marriage = true;
 	c.gov_term_years = 0;
 	c.government_attributes.clear();
@@ -1872,6 +1892,9 @@ inline void preview_set_reforms(preview_catalog& catalog, unsigned country, std:
 			else if(flag == "maintain_dynasty") c.gov_maintain_dynasty = on;
 			else if(flag == "has_term_election") c.gov_term_election = on;
 			else if(flag == "foreign_slave_rulers") c.gov_foreign_slave_rulers = on;
+			else if(flag == "nomad") c.gov_nomad = on;
+			else if(flag == "native_mechanic") c.gov_native = on;
+			else if(flag == "allow_migration") c.gov_migratory = on;
 			else if(flag == "royal_marriage") c.gov_royal_marriage = on;
 		}
 		if(d->second.duration >= 0) c.gov_term_years = d->second.duration;

@@ -79,6 +79,8 @@ struct preview_country {
 	std::vector<std::pair<std::string, double>> power_projection;
 	bool gov_term_election = false;
 	bool gov_foreign_slave_rulers = false, gov_royal_marriage = true; // defaults_reform: royal_marriage = yes
+	// Reform flags nomad (is_nomad), native_mechanic (is_native_tribe) and allow_migration (is_migratory_tribe).
+	bool gov_nomad = false, gov_native = false, gov_migratory = false;
 	int gov_term_years = 0, last_election = 0;
 	// common/countries monarch_names: name (regnal number dropped) and weight; a negative weight is a female name.
 	std::vector<std::pair<std::wstring, int>> monarch_names;
