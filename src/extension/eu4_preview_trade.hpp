@@ -149,15 +149,29 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 			} else collecting[m.node][unsigned(c)] = true;
 		}
 	// Trade power modifiers on all of a country's power in a node (the save's val = max_pow x max_demand): x (1 +
-	// global_trade_power (prestige, ideas ...) + TRADE_POWER_HOME_BONUS (0.1) in its home node). 1445 save: Sweden 0.996
-	// everywhere and 1.096 at home, Denmark 1.011 / 1.111, England 1.067 / 1.167. The halving away from home when collecting
-	// is applied below (effective). Not traced.
+	// global_trade_power (prestige, ideas ...) + the home bonus in its home node). The halving away from home when collecting
+	// is applied below (effective).
+	// The home bonus (FUN_1402f2610, the TRADEPOWERBONUS tooltip): none when any of the country's placed merchants collects
+	// away from home (TRADEPOWERBONUS_NONE); otherwise TRADE_POWER_HOME_BONUS (0.1) per placed merchant that steers, at most
+	// TRADE_POWER_HOME_BONUS_MAX (1). 1445 save, home demand less the country's demand elsewhere: 0 for 309 countries with
+	// a home merchant and no steering one, 0.1 for 167 with one steering, 0.2 for 107 + 40 with two.
+	std::vector<double> home_bonus(countries, 0.0);
+	for(size_t c = 1; c < countries; ++c) {
+		int steer = 0;
+		bool away_collector = false;
+		for(auto const& m : catalog.countries[c].merchants_placed) {
+			if(!m.node || m.node >= nodes || m.days_left || m.node == home[c]) continue;
+			if(m.steer) ++steer;
+			else away_collector = true;
+		}
+		home_bonus[c] = away_collector ? 0.0 : std::min(1.0, 0.1 * steer);
+	}
 	for(size_t n = 1; n < nodes; ++n)
 		for(auto& [c, value] : power[n]) {
 			if(c >= countries) continue;
 			auto const& modifiers = catalog.countries[c].start_modifiers;
 			const auto found = modifiers.find("global_trade_power");
-			const double factor = 1.0 + (found != modifiers.end() ? found->second : 0.0) + (home[c] == n ? 0.1 : 0.0);
+			const double factor = 1.0 + (found != modifiers.end() ? found->second : 0.0) + (home[c] == n ? home_bonus[c] : 0.0);
 			value *= std::max(0.0, factor);
 		}
 	// Enforced trade power transfers (the 1444 save's transfer_trade_power entries, amount 0.5, made on the start day): a
