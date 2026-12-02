@@ -2226,6 +2226,8 @@ Mercator's AI does none of these.
       - Bordering values are mostly multiples of 3, i.e. a base × 1.5 (the tail's scale when the AI's bit for the province's area is set; × 0.5 otherwise).
       - Cores not bordering sit at 225 = 150,000 (the core term for balanced and militarist AIs) × 1.5.
       - The bordering bases (44,000, 46,000, 64,000 …) do not track development: 46,000 appears at development 5, 7 and 9. The tail's subtractions (resistance, a stronger owner, truces) must be ported before these can be fitted.
+      - **The core term, confirmed** (scratchpad `wpcore.py`). For cores the AI does not border, the value is 225 (150,000 × 1.5) for 60 of 77 balanced and militarist AIs' entries. It is 150 (100,000 × 1.5) for diplomats (9 of 19). Capitalists' cores run higher (Delhi's 550–680 on Jaunpur's and Sirhind's provinces), from further terms.
+      - The AI personality changes the terms, and EU4 draws it at random at the start (the save's `ai = { personality }`). A per-country comparison must use the save's personality, not Mercator's own draw.
 
 ## Start armies and force limits (1444 and 1445 saves)
 
