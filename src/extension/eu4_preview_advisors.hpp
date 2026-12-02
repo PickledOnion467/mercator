@@ -171,7 +171,10 @@ inline void preview_ai_advisors(preview_catalog& catalog, unsigned player) {
 		// B: the advisor post gets what the other posts leave, between ADVISOR_BUDGET_FRACTION_MIN (0.15) and _MAX (0.35) of
 		// income (an approximation of the allocation, FUN_140123ae0 / FUN_140123f70: the surplus after army, navy, fort and
 		// state upkeep).
-		const double surplus = income - preview_land_upkeep(catalog, id) - preview_naval_upkeep(catalog, id) - preview_fort_upkeep(catalog, id) - preview_state_upkeep(catalog, id, 5632.f, 0);
+		// Loan interest comes off first (FUN_140122790 subtracts FUN_14036a540's entry 6: amount x interest / 100 / 12 per loan).
+		double interest = 0;
+		for(auto const& l : c.military.loans) interest += l.amount * l.interest / 100.0 / 12.0;
+		const double surplus = income - interest - preview_land_upkeep(catalog, id) - preview_naval_upkeep(catalog, id) - preview_fort_upkeep(catalog, id) - preview_state_upkeep(catalog, id, 5632.f, 0);
 		const double budget = std::clamp(surplus, 0.15 * income, 0.35 * income);
 		double salaries = 0, last = 0;
 		size_t filled = 0;

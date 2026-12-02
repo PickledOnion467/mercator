@@ -64,7 +64,7 @@ The functions:
 **Deficit (`FUN_140123f70`).** The posts are sorted (`FUN_1401252d0`), and each post above its minimum is cut by the same step until the deficit is covered.
 
 **The driver (`FUN_140122790`).** Runs per AI country, skipping rebels and countries without an AI (+0x3d0).
-- **Available income.** The income table (+0x770) without its one-off entries (indices 9–11, 13, 14 and the mask 0x27200). Less three fixed expenses from `FUN_14036a540` (not identified yet). At least 0.
+- **Available income.** The income table (+0x770) without its one-off entries (indices 9–11, 13, 14 and the mask 0x27200). Less three entries of the expense table `FUN_14036a540`: 6, loan interest (amount × interest / 100 / 12 per loan, the list at +0xde8); 9 (+0x810) and 11 (+0x814), not identified. The table's other entries: 0 advisor salaries, 1 a slider (+0xe14) × `FUN_14034b7a0`, 2 `FUN_14034c660` (+0xedc), 3 +0x7dc, 4 army upkeep (`FUN_14034a7f0`'s 15 parts), 5 navy upkeep (`FUN_14034b180`), 7 +0x7c8, 8 +0x7cc (the type-6 post's minimum). At least 0.
 - **Posts, in order.** Each is built from that income, and its spending at +0x430[type] is clamped to its [minimum, maximum]:
   - army `FUN_14011f780`;
   - navy `FUN_1401200a0`;
@@ -79,7 +79,7 @@ The functions:
 - **Allocation.** With S the summed post spending, the surplus (income − S) goes to `FUN_140123ae0`. If the spending is still above income, the excess is cut by `FUN_140123f70`. `FUN_140123190` then applies the result.
 - **Spending persists** month to month at +0x430, so a post grows by steps (BUDGETING_ADJUSTMENT_STEP) while there is surplus.
 
-**Not ported.** Mercator's advisor budget B stays an approximation: the surplus after army, navy, fort and state upkeep, between 0.15 and 0.35 of income. A port needs the remaining posts (`FUN_140120d60`, `FUN_140121220`, `FUN_140121dc0`, `FUN_140122180`), `FUN_14036a540`'s expenses, and the persistent per-post spending.
+**Not ported.** Mercator's advisor budget B stays an approximation: the surplus after loan interest and army, navy, fort and state upkeep, between 0.15 and 0.35 of income. A port needs the remaining posts (`FUN_140120d60`, `FUN_140121220`, `FUN_140121dc0`, `FUN_140122180`), `FUN_14036a540`'s expenses, and the persistent per-post spending.
 
 **The maintenance sliders do not come from the budget.** The budget's type-1 post (`FUN_140121f70`) only reads the sliders, to price the savings.
 
