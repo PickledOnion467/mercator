@@ -2006,3 +2006,15 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   (clamped 0-100): 0 at 0, 0.25 below ESTATE_INFLUENCE_LEVEL_1 (20), 0.5 below LEVEL_2 (40), 0.75 below LEVEL_3 (60), else 1.
 - With it (the clergy's +0.2 tax and the others), 484 of 665 countries' tax is within 2% of the 1445.2.2 save, from 273.
 - The flat national tax (all_nations' global_tax_income 12) is not scaled by the tax modifier (Kaunas: 12 + 3 x 1.3 = 15.9).
+
+## Empires accept their culture group (inferred)
+
+**What the 1445 save shows** (6 DLCs, at 70 days). The same-group provinces of the three rank-3 countries have the start autonomy of accepted cultures, not 5:
+- Ming has 80 such provinces, at 3.0 (jin, wu, xibei …). Mercator had 5.7.
+- Ethiopia and Austria show the same.
+- Every rank 1–2 country's same-group provinces have 5.
+
+**Ported.** An empire's accepted cultures now include its culture group, set at the start, so start autonomy, tax and the other culture terms follow.
+- Same-group provinces right: 160 → 243 of 257.
+- Ming's tax: 31.83 → 36.47 (save 36.33).
+- The 1444 save (21 DLCs) does not show this, and the eu4.exe rule is not traced.
