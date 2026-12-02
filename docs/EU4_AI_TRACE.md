@@ -224,6 +224,9 @@ The lowest-scoring privilege that may be revoked is taken. The lowest below `EST
   - Held privileges add 100 × `loyalty` to the estate's loyalty equilibrium.
 - **The AI (`preview_ai_privileges`).** Runs from `preview_advance_ai` each month and grants until nothing scores above 9.99. It uses the score, weight, slot and influence / crownland checks above.
 - **Revoking (`preview_revoke_privilege`, ported).** The grant is undone, `on_revoked` runs and the estate loses 20 loyalty. Against the 1445 save it changes nothing, since the save has no revocations in its first months.
+- **Open: Makuria and Nubia take `estate_nobles_nobility_primacy` where the save has `estate_church_religious_state`.** The two compete for the same crown land.
+  - Makuria's needs are admin 4.02 against military 5.05 (ruler 4/5/3). The AI personality's +1 admin (militarist or colonialist; drawn at random at the start, and not drawn in the drift runner) would tip it.
+  - Nubia has no ruler skills in Mercator (0/0/0).
 - **Monarch power term (ported, `preview_ai_power_needs` / `preview_privilege_weight`).** The needs, with the AI personality's +1 (the peer session's `ai_personality`), without the power-cost balance (`FUN_1401818f0`). It only decides between the land privileges that give power (they need 43% crown land), so the 1445 match is unchanged.
 - **Not ported:**
   - slot modifiers;
