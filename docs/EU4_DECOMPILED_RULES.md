@@ -119,9 +119,10 @@ Debasing books under income slot 9. Venice's 89 in the 1445 save is 6 × its est
 
 After the change, the 83-day totals match: tax 4,827 vs 4,818, production 1,303 vs 1,302, army 3,133 vs 3,153, state 402 vs 403, gold 374 vs 373. Treasuries within 1 ducat rose from 93 to 135 of 665.
 
+**The start's trade is doubled.** In the 1444 save two days in, the monthly table's trade is twice Mercator's start trade (median 1.97×, 5–95%: 1.80–2.17×, 382 countries), while tax (1.000) and production (1.003) match. The start booking therefore credits 2 × trade. The likely cause is the trade update running twice before the first booking, but this is inferred, not traced. With it, the 83-day trade is 1,871 against the save's 1,830 (1,519 before). Treasuries within 1 ducat: 182 of 665.
+
 What is still missing, from the same comparison:
 - raising armies: 2,190 ducats across 189 countries, none in Mercator;
-- trade: 1,519 vs 1,830;
 - debasing: 37 countries vs 1;
 - vassal payments: 74 in, 74 out;
 - events: 411 vs 82;
