@@ -407,6 +407,15 @@ Approximations:
 
 **So** peacetime recruiting goes up to the force limit in batches of FL / 5, held back by the army post's allowance. Porting it needs the army post's spending (+0x440, the budget allocation), which Mercator only approximates. The 1445 save's +1 regiment for 96 countries is this rule under that budget.
 
+**Recruiting in the 1445 save's ledger (expense slot 11).**
+- **Size.** 2,190 ducats across 189 of 665 countries in 83 days. 169 of them raised exactly one regiment (10 ducats); 50 of the 189 end at or above their force limit.
+- **Timing.** The `military_construction` start dates show 6 regiments begun in November, then a steady stream from 4 December through January. Recruiting follows the first month-end, which points to a fund filled monthly.
+- **What predicts it, and what doesn't.**
+  - Personality: militarist 35% and diplomat 34% recruit, against balanced 21% and capitalist 22%.
+  - Weak or none (AUC 0.38–0.61): army upkeep / income, force limit − regiments, regiments / force limit, income, neighbours' armies, AI threat values, and the AI block's `treasury` (a savings target capped at 500).
+- **The funds +0x404 – +0x410 (country) are only ever subtracted** (`FUN_1401dc570`, and a copy at 0x1402b24d7). A program-wide search found no other store at those offsets: direct, indexed (`*0x4 + 0x40x`), 16-byte vector or LEA. They are probably written through pointers held in the budget records. Next: dump the record built by `FUN_140123a20` and follow its pointer fields.
+
+
 ## Attitudes: threat, antagonize, befriend (located)
 
 - The saves store each AI's lists (`ai = { threat antagonize befriend conquer_prov }`). In the 1444 save, 98% of wanted provinces belong to a country the AI antagonizes (docs/EU4_DECOMPILED_RULES.md).
