@@ -41,6 +41,10 @@ inline double preview_province_trade_power(preview_catalog const& catalog, uint1
 	// The trade good's province block: province_trade_power_modifier (fur, tobacco, dyes +0.1, cloves +0.2) and
 	// province_trade_power_value (silk +2). 1445 save: Swedish fur provinces 0.767, 8% above Mercator without it.
 	double modifier = 1.0 + (profile.coastal ? .25 : 0.0) + .02 * mercantilism + profile.goods_trade_power_modifier;
+	// The owner's other global_prov_trade_power_modifier (ideas, reforms ...).
+	if(holder && holder < catalog.countries.size())
+		if(const auto found = catalog.countries[holder].start_modifiers.find("global_prov_trade_power_modifier"); found != catalog.countries[holder].start_modifiers.end())
+			modifier += found->second;
 	// A province in a trade company has the static modifier in_trade_company (province_trade_power_modifier +1.0 in
 	// common/static_modifiers), added with the other trade power modifiers.
 	if(p < catalog.in_trade_company.size() && catalog.in_trade_company[p])
