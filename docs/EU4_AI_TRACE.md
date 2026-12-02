@@ -114,3 +114,34 @@ The functions:
 - **In the 1445 save.** Only 69 of 666 countries spend on advisors (median 21% of income). Mercator, which has no AI hiring, already matches the other 597.
 
 **Budget status.** Traced in part (the army, advisor and type-1 posts, and allocation); not ported.
+
+## Estate privileges (ai.cpp `FUN_1400a00e0`)
+
+**When it runs.** On the country's day of a 64-day cycle (days since year 0 mod 64 = country id mod 64), and on the days after while its flag (+0x3a) is set. Only countries with provinces.
+
+**Granting.**
+- For each estate (country +0x21b0, stride 0xa8) and each privilege of its type (estate type +0x528), the privilege's conditions are tested (+0x590, vtable +0x30).
+- `FUN_14009b330` must hold:
+  - the estate is below `min(ESTATE_MAX_PRIVILEGES` (6), the slot count `FUN_14071e9b0`)`;
+  - a privilege with influence keeps the estate's influence (`FUN_14071a520`) + its influence below `ESTATE_MAX_WANTED_INFLUENCE` (73);
+  - a privilege with land share keeps the estate below 73 and leaves at least `ESTATE_MIN_WANTED_CROWNLAND` (33) crownland.
+- The can-grant check `FUN_14071edf0` must hold.
+- **Score:** the privilege's `ai_will_do` (`FUN_14072d150`, the factor through its modifiers) × the weight `FUN_14009b410`, minus `ESTATE_PRIVILEGE_LAST_PENALTY` (3) when it would take the last slot.
+- The best score above `ESTATE_PRIVILEGE_GRANT_THRESHOLD` (9.99) is granted (command vtable 0x141c38d50).
+
+**Revoking.** A held privilege is scored by its `ai_will_do` alone, with the same last-slot penalty. The lowest below `ESTATE_PRIVILEGE_REVOKE_THRESHOLD` (5.01) that may be revoked (`FUN_14071f430`) is revoked. Interactions (`ESTATE_INTERACTION_THRESHOLD`) follow in the same function.
+
+**Weight (`FUN_14009b410`).** The privilege's fields are at +0x850 loyalty, +0x854 influence, +0x858 land share, and +0x85c, added only when a game flag (game +0x2420 +0xe8) is set. The weight is:
+- 1 + 2 × loyalty − influence − 2 × land share / 100 (+ 2 × the +0x85c value / 100 with the flag);
+- + 5 × the privilege's `country_admin_power`, `country_diplomatic_power` and `country_military_power` (modifiers 0x124 – 0x126), each × the need for that power / 100.
+
+**Needs (`FUN_1400ab1a0`).** Per power, (10 − the ruler's skill), plus:
+- 1 + the missing ideas of each unfinished idea group of that category;
+- +1 admin for `ai_militarist` / `ai_colonialist`, +1 diplomatic for `ai_diplomat` / `ai_capitalist`;
+- − the months to the next technology (weighted by the stored power / its cost) / 5;
+- military + 2 when that is negative;
+- + the power-cost balance (`FUN_1401818f0`), rounded.
+
+**In the saves.** By 1444.11.15 nearly every AI has granted `estate_church_clerical_oversight`, `estate_nobles_right_of_counsel` and `estate_burghers_free_enterprise` (days 1–4: their `ai_will_do` factor 10 × a weight above 1 passes 9.99).
+
+**Mercator.** Has only the held privileges' names (the history's `set_estate_privilege`). Porting needs the privileges themselves first: the definitions, their conditions and effects (loyalty and influence for the estate, land share, modifiers), and granting and revoking. Not done.
