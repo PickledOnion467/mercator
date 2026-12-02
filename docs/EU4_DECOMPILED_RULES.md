@@ -102,6 +102,32 @@ At game start (`FUN_1402e64f0`), the game sets each country's treasury to 0 (`Se
 
 Taking X as Mercator's monthly tax, the rule matches the 1444 save two days in: median error 3.3%, with 449 of 665 countries within 5%. The earlier fit had a median of 7.7%, with 73 within 5%. Most countries sit at the 50 minimum; France has 50.26. Misses come from early spending (Ottomans 40, Castile 36, both at war) and from Ming, the only country above the minimum: 74 here against 106. That suggests X is a little more than monthly tax. Mercator uses max(2 × monthly tax, 50).
 
+### The ledger, and a month booked at the start
+
+A save's country `ledger` holds the income and expense tables: `lastmonthincometable`, `lastyearincome`, `lastyearexpense` and `totalexpensetable`. Two switches in eu4.exe give the slot names.
+
+- **Income slots** (`FUN_140af28a0`): 0 tax, 1 production, 2 trade, 3 gold, 4 tariffs, 5 vassals, 6 harbor fees, 7 subsidies, 8 war reparations, 9 loans, 10 gifts, 11 events, 12 spoils of war, 13 treasure fleet, 14 siphoned income, 15 condottieri, 16 knowledge sharing, 17 blockades, 18 looting.
+- **Expense slots** (`FUN_140af29f0`): 0 advisor salaries, 1 interest, 2 state maintenance, 3 harbor fees, 4 subsidies, 5 war reparations, 6 army, 7 fleet, 8 forts, 9 colonial maintenance, 10 missionaries, 11 raising armies, 12 building fleets, 13 building forts, 14 buildings, 15 supporting rebels, 16 repaid loans, 17 gifts, 18 hiring advisors (`EXPENSECOURT`), 19 events, 20 peace, 21 vassal fee, 22 tariffs, 23 supporting loyalists, 24 sending officers, 25 siphoned income, 26 condottieri, 27 rooting out corruption, 28 embracing institutions, 29 great power actions, 30 knowledge sharing, 31 trade company investments, 33 blockades, 34 looting, 35 great projects, 36 centre of trade upgrades, 37 colony changes.
+
+Debasing books under income slot 9. Venice's 89 in the 1445 save is 6 × its estimated loan of 14.875, so it is one charge.
+
+**Mercator:** each country keeps the same tables (`military_values::income_book` / `expense_book`), booked where the treasury changes. The economy dump writes them as `ledger TAG <income> | <expenses>` lines. The scratchpad script `cmpledger.py` compares them with the 1445 save's `lastyearincome` / `lastyearexpense`.
+
+**Hiring an advisor costs its price.** The price (`FUN_1401ac4c0`) is salary × max(1, (80 − years since the advisor's date) / 5). It is paid from the treasury under expense slot 18. The 69 countries with advisors in the 1445 save are the 69 with that slot (Ottomans 54.6, Austria 64.0, England 72.7). Mercator had treated hiring as free; the AI and the player now both pay. This cut the countries more than 20 ducats above the save from 51 to 22.
+
+**A month is booked at the start.** In the 1444 save two days in, every ledger already holds 2× the monthly tables (Ottoman tax 21.374 = 2 × 10.687). In the 1445 save, 83 days and three month-ends in, tax, production, state and army upkeep hold four months: Mercator had 3,630 tax against the save's 4,818. Mercator now books one month at startup: tax, production, gold and trade in; army, fleet, fort and state upkeep out. This is inferred from the ledgers; the call in eu4.exe is not traced. `MERCATOR_NO_START_MONTH` turns it off.
+
+After the change, the 83-day totals match: tax 4,827 vs 4,818, production 1,303 vs 1,302, army 3,133 vs 3,153, state 402 vs 403, gold 374 vs 373. Treasuries within 1 ducat rose from 93 to 135 of 665.
+
+What is still missing, from the same comparison:
+- raising armies: 2,190 ducats across 189 countries, none in Mercator;
+- trade: 1,519 vs 1,830;
+- debasing: 37 countries vs 1;
+- vassal payments: 74 in, 74 out;
+- events: 411 vs 82;
+- rooting out corruption: 25 across 116 countries;
+- advisor hiring: 89 countries vs 69.
+
 ## Selected province glow
 
 EU4 doesn't recolour the selected province's borders or outline the selected country. The border pass (`FUN_1412ddf00`, which feeds `gfx/FX/border.shader`) gives each border mesh a glow:
