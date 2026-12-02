@@ -2137,3 +2137,14 @@ Mercator's AI does none of these.
 - **Province force limit and autonomy (inferred).** A province's own `land_forcelimit` (grain's 0.5, buildings) is kept × (1 − autonomy), like the development term. Exact start regiments 586 → 588 (1444) and 528 → 532 (1445); dropping the term instead falls to 527. Lithuania: 24 against 21 (1444), exact against the 1445 save. Naval force limit is left unscaled (not checked).
 - **Denmark** (18.8: development 11.8 + 6 + 1 vassal). The save's 21 regiments need 28. Personal unions pass nothing (`forcelimit_to_overlord = 0`).
 - **Byzantium and Orissa.** One to four regiments short.
+
+## Tax and estate privileges after 70 days (1445 save)
+
+**Privileges.** `MERCATOR_PROVINCE_DUMP=ALL` now writes `privileges TAG ...`: history and AI-granted privileges together. Against the save's `granted_privileges` (scratchpad `cmppriv.py`), 645 of 665 countries are identical after 70 days. The rest:
+- **The AI's monarch-power privilege.** Nupe, Makuria and QAR took the church's `religious_state` (adm) in EU4; Mercator gives `nobility_primacy` (mil). Jenne, Kangaba and Wadai took neither in EU4 although their crown land (40%) passes `ai_will_do`. Not resolved.
+- **Different history privileges.** Livonia's bishoprics (Mercator) and the save's `clerical_oversight` / `influence_temples`; Norway's `danish_nobility`; England's `english_villeinage`. The player, France, grants none in the save.
+
+**Tax (within 2% for 523 of 665).** The misses have different causes:
+- **Specific to that game.** Ingria entered a personal union with Lower Bavaria; Livonia's clergy fell to 16 loyalty, below the angry threshold; rebels hold Utrecht's Oversticht.
+- **Ruled out.** Intolerance as a tax term (0.1 × negative tolerance): Mewar and Jolof fit, but Jaunpur, Bengal, Gujarat, the Bahmanis and Lithuania fall 16–28% low (527 within 2%, but worse elsewhere). Estate loyalty states also can't reach the gap: the clergy's angry state is only −0.1.
+- **Open.** Dai Viet, Khmer, Kalinjar, Mewar and several African minors (Kangaba, Jenne, Wadai, Nupe) need about −0.25 tax beyond Mercator. Their cultures, cores, autonomy and control match the save. Most have church land 0 in the save.

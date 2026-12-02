@@ -3626,6 +3626,16 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							for(auto const& [key, influence] : c.factions) dump << " " << key << "=" << influence;
 							dump << "\n";
 						}
+				// Each country's granted estate privileges, for the save's granted_privileges.
+				if(GetEnvironmentVariableA("MERCATOR_PROVINCE_DUMP", tag, sizeof(tag)) && std::string_view(tag) == "ALL")
+					for(auto const& c : data.catalog.countries)
+						if(c.owned) {
+							dump << "privileges " << c.tag;
+							for(auto const& key : c.privilege_keys) dump << " " << key;
+							for(auto const& [key, day] : c.privilege_granted)
+								if(std::ranges::find(c.privilege_keys, key) == c.privilege_keys.end()) dump << " +" << key;
+							dump << "\n";
+						}
 				if(GetEnvironmentVariableA("MERCATOR_PROVINCE_DUMP", tag, sizeof(tag)) && std::string_view(tag) == "ALL")
 					for(size_t p = 1; p < data.catalog.owners.size() && p < data.catalog.province_profiles.size(); ++p)
 						if(const auto owner = data.catalog.owners[p]; owner && owner < data.catalog.countries.size()) {
