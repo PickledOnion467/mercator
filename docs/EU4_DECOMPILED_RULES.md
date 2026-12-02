@@ -160,6 +160,14 @@ The distance (`FUN_14088a390`) is great-circle, converted to map pixels (5632 to
   - Ming's Domination `if` gives Canton 25 autonomy and Huaiqing and Beijing 10.
   - Army tradition matches 468 countries, from 462.
 - **Autonomy the game sets at the start.** The 1444 save has more start autonomy than history explains: Canton has 28.5, and Åbo, which has no autonomy in its history, has 1. Values of 1, 2, 3.5, 5 and 6 are common. Not traced; Mercator starts these provinces at 0.
+  - **It follows culture, not unrest.** The extra points are the same for every province of one culture under one owner, whatever its development:
+    - Castile: 0 for Castilian, 2.5 for every Andalusian province, 3.5–4.5 Leonese, 6 Galician and Basque.
+    - England: 0 or 1 for English, 4.5 Norman and Gascon, 5 Walloon, 6 Welsh, Cornish and Irish, 8 Basque.
+    - Sweden: 0 or 1 for Swedish (Åbo 1), 3.5 Finnish, 6 Sami.
+    - Ottomans: 1–2 for Turkish, 8.5–11 for Greek, Bulgarian and Albanian.
+  - The same culture can differ between owners (Basque: 6 in Castile, 8 under England).
+  - Mercator's unrest, its culture and religion parts, and ownership history do not explain it. No script in on_startup or the scripted effects sets autonomy.
+  - Still open. `MERCATOR_PROVINCE_DUMP=ALL` writes every province's autonomy and unrest parts for this comparison.
 - **DLCs.** The two reference saves were made under different DLCs:
   - England1444_11_13 used 21 DLCs, including Domination, Dharma and Emperor.
   - France1445_02_02 used 6 DLCs, as does the user's current launcher setup (game.log).

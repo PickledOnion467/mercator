@@ -3544,6 +3544,15 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				}
 				// MERCATOR_PROVINCE_DUMP=<tag>: that country's provinces (raw goods, price, local efficiency, production, tax).
 				char tag[16] = {};
+				// MERCATOR_PROVINCE_DUMP=ALL: every owned province's autonomy and unrest (with its culture and religion parts).
+				if(GetEnvironmentVariableA("MERCATOR_PROVINCE_DUMP", tag, sizeof(tag)) && std::string_view(tag) == "ALL")
+					for(size_t p = 1; p < data.catalog.owners.size() && p < data.catalog.province_profiles.size(); ++p)
+						if(const auto owner = data.catalog.owners[p]; owner && owner < data.catalog.countries.size()) {
+							const auto u = preview_province_unrest(data.catalog, uint16_t(p));
+							dump << "unrest " << data.catalog.province_profiles[p].original_id << " " << data.catalog.countries[owner].tag << " autonomy="
+								<< data.catalog.province_profiles[p].local_autonomy << " total=" << u.total << " local=" << u.local << " national=" << u.national
+								<< " culture=" << u.culture << " religion=" << u.religion << " separatism=" << u.separatism << "\n";
+						}
 				if(GetEnvironmentVariableA("MERCATOR_PROVINCE_DUMP", tag, sizeof(tag)))
 					if(const auto who = data.catalog.tag_index.find(tag); who != data.catalog.tag_index.end()) {
 						auto const& k = data.catalog.countries[who->second];
