@@ -297,6 +297,7 @@ See also docs/EU4_AI_MERCHANTS.md (notes from the peer session that traced the s
 - The distance is the shortest from the country's provinces that have bit 0x10 of +0x958 set, and from some subjects' provinces. It is the smaller of `FUN_1402d2520` and the straight-line distance between location points, / (1 + `DAT_14233e0bc`) when `FUN_1403f14a0` holds.
 - Bit 0x10 of +0x958 is 'is a city'. `FUN_14024f540` returns the owner (+0x970) only with it; `FUN_1402c6600` returns the colony's owner only without it. Counting only coastal provinces instead drops the 1445 match from 866 to 668.
 - So the range counts the country's settled provinces whose list at +0x490 holds the country (probably cores). For ORL, LOR, SWI and MLW (all cities), the range does not explain the home-merchant mismatch; it lies in the valuation.
+- It is a near tie. For ORL's second merchant, Saxony (steering) values 0.421 against its home Champagne's 0.414. Champagne's value is V 10.23 × 0.5 × power 41.2 / total 508. Small differences in the home node's power or value decide it.
 - There is also a discovery check on the node ("TRADER_DISCOVERED").
 
 **Open.** Some inland countries (ORL, LOR, SWI, MLW) keep a merchant collecting at home in the save, where the port steers in a second distant node. The cause is not found.
