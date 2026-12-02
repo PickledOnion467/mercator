@@ -402,6 +402,8 @@ Approximations:
     - or a regiment: its cost (`FUN_140348330`) must be within the money left, manpower (+0xdb8) must cover it, and the unit (`FUN_14026ce40`) is queued as a budget request.
   - **Requests** go through `FUN_14011eda0`, the same queue the advisors use; they are paid when the budget's army post allows.
 - **Porting plan.** Port, in order: the budget posts and their monthly allocation (`FUN_140122790`, above), the request queue `FUN_14011eda0`, then this function. The 1445 save's checks: the +1 regiment of 96 peacetime countries, and the 48 army missions (`army_size_percentage = 1`) that follow from it.
+- **The request queue (traced).** `FUN_14011eda0` appends (object, cost, desire) to a list. `FUN_14011ee10(list, out, allowance)` sorts it by desire and pays requests from the top while their cost fits the allowance, then drops the rest. The recruiting minister passes country +0x408 (land) and +0x40c (navy). The paid request becomes a command (`FUN_1401dc4d0`, vtable 0x141c447f8), whose execution `FUN_1401dc570` subtracts its cost from the fund: type 0 +0x408, 1 +0x40c, 2 +0x404, 3 +0x410.
+- **Open.** What fills the funds +0x404 – +0x410 is not found: no direct or indexed store besides the subtraction. `FUN_140123190`, the budget's last step, only writes a CSV debug log.
 
 **So** peacetime recruiting goes up to the force limit in batches of FL / 5, held back by the army post's allowance. Porting it needs the army post's spending (+0x440, the budget allocation), which Mercator only approximates. The 1445 save's +1 regiment for 96 countries is this rule under that budget.
 

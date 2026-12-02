@@ -2200,7 +2200,8 @@ Mercator's AI does none of these.
     - **Relation with the owner** (the AI's +0x1510 entry, stride 0x48): when `FUN_1402c5ac0` holds (a truce, inferred) and the AI has no core: −50000, and with the entry's byte +0x1e × 1000 above 50000 another −3 × (that − 50000) (×2 for militarists; 4 × byte × 1000 − 200000 for diplomats and capitalists).
     - When `FUN_14093f530` and `FUN_14028d990(+0x240)` hold: −100 × the value at +0x40 of `FUN_140a6aa30(entry)`.
     - The result is the score / 1000, rounded half away from zero, at least 0. That value goes to `FUN_14017e630(ai, province, value)`.
-  - **Porting.** About fifteen predicates and a dozen fields are still unidentified (`FUN_1402fc3e0`, `FUN_140b4e020`, `FUN_1403c4e40`, `FUN_1407ac920`, `FUN_1407acfa0`, +0x1fc8, +0x520, +0x2220, the relation byte +0x1e …). The save holds no wanted-provinces list to check against, so a port would be checked only indirectly, through the AI's later wars and claims.
+  - **Porting.** About fifteen predicates and a dozen fields are still unidentified (`FUN_1402fc3e0`, `FUN_140b4e020`, `FUN_1403c4e40`, `FUN_1407ac920`, `FUN_1407acfa0`, +0x1fc8, +0x520, +0x2220, the relation byte +0x1e …).
+  - **The saves do hold the result.** Each country's `ai = { }` block lists `conquer_prov = { id value }`: 5,534 entries in the 1444 save, 5,415 in the 1445 save, for 1,380 country slots. It also lists `threat`, `antagonize` and `befriend` with values (3,000–4,000 each), and `personality`, `needs_money` and `treasury`. The common values (1, 2, 30, 60, 400, 500 …) match this score's terms after the / 1000 rounding. This is the target for porting the score, and then the attitudes that trade leagues and alliances need.
 
 ## Start armies and force limits (1444 and 1445 saves)
 
