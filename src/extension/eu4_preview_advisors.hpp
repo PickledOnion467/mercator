@@ -115,41 +115,8 @@ inline void preview_advisors_month(preview_catalog& catalog, int today, std::mt1
 // post's spending: above B x ADVISOR_BUDGET_THRESHOLD (1.25) it fires one (FUN_14011acf0 picks; here the dearest), below
 // B / 1.25 it hires or promotes FUN_14011a8d0's best choice when the salary still fits under B / 1.25. Approximations:
 // B is the post's minimum, ADVISOR_BUDGET_FRACTION_MIN (0.15) x monthly income (the budget allocation is not ported);
-// the choice is the most skilled pool advisor for an empty seat (FUN_14011a8d0's value is not ported), skill before
-// cost; no promotions; hiring is free as for the player. The 1445 save: 69 of 666 countries pay advisors.
-inline void preview_ai_advisors(preview_catalog& catalog, unsigned player) {
-	const int year = int((catalog.start_days + catalog.today) / 365);
-	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
-		auto& c = catalog.countries[id];
-		if(id == player || !c.owned || !c.economy.known) continue;
-		const double trade = id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0;
-		const double budget = 0.15 * std::max(0.0, c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold + trade);
-		double salaries = 0;
-		size_t dearest = 3;
-		double dearest_salary = -1;
-		for(size_t seat = 0; seat < c.advisors.size(); ++seat)
-			if(c.advisors[seat]) {
-				const double salary = preview_advisor_salary(catalog, c, *c.advisors[seat], year);
-				salaries += salary;
-				if(salary > dearest_salary) { dearest_salary = salary; dearest = seat; }
-			}
-		if(salaries > budget * 1.25) {
-			if(dearest < 3) preview_fire_advisor(catalog, c, dearest);
-			continue;
-		}
-		if(salaries >= budget / 1.25) continue;
-		size_t best = c.advisor_pool.size();
-		for(size_t i = 0; i < c.advisor_pool.size(); ++i) {
-			auto const& a = c.advisor_pool[i];
-			if(a.category > 2 || c.advisors[a.category]) continue;
-			if(salaries + preview_advisor_salary(catalog, c, a, year) > budget / 1.25) continue;
-			if(best == c.advisor_pool.size() || a.skill > c.advisor_pool[best].skill ||
-					(a.skill == c.advisor_pool[best].skill && preview_advisor_salary(catalog, c, a, year) < preview_advisor_salary(catalog, c, c.advisor_pool[best], year)))
-				best = i;
-		}
-		if(best < c.advisor_pool.size()) preview_hire_advisor(catalog, c, best, uint16_t(catalog.today));
-	}
-}
+// the firing picks the dearest (FUN_14011acf0 not ported); hiring is free as for the player. The choice is below
+// (preview_ai_advisors). The 1445 save: 69 of 666 countries pay advisors.
 // Promoting a hired advisor (the AI's evaluation FUN_140116b40 and the cost FUN_1401ad2d0 give the checks): Cradle of
 // Civilization (DLC flag 0x14233ff24, mask bit 0x800), skill below MAXIMUM_ADVISOR_SKILL (5), the advisor's culture
 // accepted by the country (FUN_1402fc3e0, with cultural union), and PROMOTE_COST_MONTHS_ADVISOR_SALARY (60) months of
@@ -170,6 +137,109 @@ inline bool preview_promote_advisor(preview_catalog const& catalog, preview_coun
 	c.military.treasury -= preview_promote_cost(catalog, c, a, year);
 	++a.skill;
 	return true;
+}
+// The AI's advisor choice (FUN_14011a8d0, each option valued by FUN_140116b40; hires type 0, promotions type 1). The value
+// of an option with skill s' in category t (thousandths in eu4.exe; units here):
+//   r x ai_will_do + (s' - the hired skill in t) x w[t] + (1 - (salary - S_last) / B) - price / max(1, 12 x income)
+// - r = 1 - (rand % 200) / 1000 (0.8-1.0, from the AI's random source);
+// - w[t] = 2 (5 with meritocracy), adm + 0.1, mil + 0.25 (+0.25 more at war), each - the ruler's skill there / MONARCH_MAX_
+//   SKILL (6);
+// - S_last = the salary of the last hired advisor in seat order (eu4.exe stores each seat's salary at the candidate's
+//   category, so the last one wins);
+// - B = the advisor budget post; price: a hire's is its salary x max(1, (80 - years since its date) / 5) (FUN_1401ac4c0),
+//   a promotion's PROMOTE_COST_MONTHS_ADVISOR_SALARY (60) x its present salary; income: tax, production, trade, gold (the
+//   income table without its one-off entries, FUN_14033cef0).
+// An option is dropped when its skill is not above the hired one, its salary is above B, or with a seat still empty and
+// skill above 1 when its salary is above B / 2; a hire when its price is not below the treasury; a promotion without
+// Cradle of Civilization, at MAXIMUM_ADVISOR_SKILL (5), below ADVISOR_MIN_SKILL_RELUCTANT_FIRE (3), older than
+// ADVISOR_PROMOTION_AGE_CUTOFF (40, counted as 30 + years since its date), of a culture not accepted or dearer than the
+// treasury. Ties go to the later option.
+inline double preview_land_upkeep(preview_catalog const& catalog, unsigned owner); // eu4_preview_military_sim.hpp
+inline double preview_naval_upkeep(preview_catalog const& catalog, unsigned owner);
+inline double preview_fort_upkeep(preview_catalog const& catalog, unsigned owner);
+inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owner, float map_width, uint32_t only_area);
+inline void preview_ai_advisors(preview_catalog& catalog, unsigned player) {
+	const int year = int((catalog.start_days + catalog.today) / 365);
+	const auto years_since = [&](int since) { return since == INT_MIN ? 0 : year - int((catalog.start_days + std::max(-int(catalog.start_days), since)) / 365); };
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& c = catalog.countries[id];
+		if(id == player || !c.owned || !c.economy.known) continue;
+		// eu4.exe runs the hire on 9 days in 10 (FUN_14011b2e0); a month here allows up to three changes.
+		for(int round = 0; round < 3; ++round) {
+		const double trade = id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0;
+		const double income = std::max(0.0, c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold + trade);
+		// B: the advisor post gets what the other posts leave, between ADVISOR_BUDGET_FRACTION_MIN (0.15) and _MAX (0.35) of
+		// income (an approximation of the allocation, FUN_140123ae0 / FUN_140123f70: the surplus after army, navy, fort and
+		// state upkeep).
+		const double surplus = income - preview_land_upkeep(catalog, id) - preview_naval_upkeep(catalog, id) - preview_fort_upkeep(catalog, id) - preview_state_upkeep(catalog, id, 5632.f, 0);
+		const double budget = std::clamp(surplus, 0.15 * income, 0.35 * income);
+		double salaries = 0, last = 0;
+		size_t dearest = 3, filled = 0;
+		double dearest_salary = -1;
+		for(size_t seat = 0; seat < c.advisors.size(); ++seat)
+			if(c.advisors[seat]) {
+				const double salary = preview_advisor_salary(catalog, c, *c.advisors[seat], year);
+				salaries += salary;
+				last = salary;
+				++filled;
+				if(salary > dearest_salary) { dearest_salary = salary; dearest = seat; }
+			}
+		if(salaries > budget * 1.25) {
+			if(dearest < 3) preview_fire_advisor(catalog, c, dearest);
+			break;
+		}
+		if(salaries >= budget / 1.25 || budget <= 0) break;
+		bool at_war = false;
+		for(auto const& war : catalog.wars)
+			at_war = at_war || std::ranges::find(war.attackers, id) != war.attackers.end() || std::ranges::find(war.defenders, id) != war.defenders.end();
+		std::array<double, 3> weight{};
+		for(size_t t = 0; t < 3; ++t) weight[t] = (c.gov_meritocracy ? 5.0 : 2.0) - (c.ruler.empty() ? 0 : c.ruler_skills[t]) / 6.0;
+		weight[0] += .1;
+		weight[2] += .25 + (at_war ? .25 : 0.0);
+		const preview_trigger_scope scope{&catalog, id, year, 0, id};
+		unsigned draw = id * 2654435761u + unsigned(catalog.today) * 40503u;
+		// Returns the value, or nothing when the option is dropped.
+		const auto value = [&](preview_country::advisor const& a, int skill, double salary, double price) -> std::optional<double> {
+			const size_t t = std::min<size_t>(2, a.category);
+			const int hired = c.advisors[t] ? c.advisors[t]->skill : 0;
+			if(skill <= hired || salary > budget) return std::nullopt;
+			if(filled + (c.advisors[t] ? 0 : 1) < 3 && skill > 1 && budget / 2 < salary) return std::nullopt;
+			double will = 1;
+			if(const auto* type = preview_advisor_type(catalog, a.type); type && type->ai_will_do)
+				will = preview_ai_will_do(*catalog.event_documents[type->document], type->ai_will_do, scope);
+			draw = draw * 1664525u + 1013904223u;
+			const double r = 1.0 - double((draw >> 8) % 200u) / 1000.0;
+			return r * will + double(skill - hired) * weight[t] + (1.0 - (salary - last) / budget) - price / std::max(1.0, 12.0 * income);
+		};
+		std::optional<double> best_value;
+		size_t best = c.advisor_pool.size();
+		bool promote = false;
+		for(size_t i = 0; i < c.advisor_pool.size(); ++i) {
+			auto const& a = c.advisor_pool[i];
+			if(a.category > 2) continue;
+			const double salary = preview_advisor_salary(catalog, c, a, year);
+			const double price = salary * std::max(1.0, (80.0 - years_since(a.since)) / 5.0);
+			if(price >= c.military.treasury) continue;
+			if(salaries - (c.advisors[a.category] ? preview_advisor_salary(catalog, c, *c.advisors[a.category], year) : 0.0) + salary > budget / 1.25) continue;
+			const auto v = value(a, a.skill, salary, price);
+			if(v && (!best_value || *v >= *best_value)) { best_value = v; best = i; promote = false; }
+		}
+		for(size_t t = 0; t < 3; ++t) {
+			if(!preview_can_promote(catalog, c, t, year)) continue;
+			auto const& a = *c.advisors[t];
+			if(a.skill < 3 || 30 + years_since(a.since) > 40) continue;
+			auto next = a;
+			++next.skill;
+			const double salary = preview_advisor_salary(catalog, c, next, year), now = preview_advisor_salary(catalog, c, a, year);
+			if(salaries - now + salary > budget / 1.25) continue;
+			const auto v = value(a, a.skill + 1, salary, preview_promote_cost(catalog, c, a, year));
+			if(v && (!best_value || *v >= *best_value)) { best_value = v; best = t; promote = true; }
+		}
+		if(!best_value) break;
+		if(promote) preview_promote_advisor(catalog, c, best, year);
+		else preview_hire_advisor(catalog, c, best, uint16_t(catalog.today));
+		}
+	}
 }
 }
 }

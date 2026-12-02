@@ -112,11 +112,29 @@ The functions:
   - **Fire:** when S > B × `ADVISOR_BUDGET_THRESHOLD` (1.25), it fires the advisor `FUN_14011acf0` picks (command vtable 0x141c43e58).
   - **Hire or promote:** when S < B / 1.25, it takes `FUN_14011a8d0`'s best option, type 0 a hire from the pool or type 1 a promotion. The option must fit (S + its salary, or the salary rise, ≤ B / 1.25), and its price (`FUN_1401ac4c0` for a hire, `FUN_1401ad2d0` for a promotion) must be below the treasury (+0xbb0). It is then requested (`FUN_14011eda0`) with desire = country +0x404 × the option's value × `RECRUIT_ADVISOR_BASE_AI_DESIRE` (10) / price. Savers (`FUN_14018f1e0`) put in a save-up request instead.
 - **In the 1445 save.** Only 69 of 666 countries spend on advisors (median 21% of income). Mercator, which has no AI hiring, already matches the other 597.
-- **Mercator (`preview_ai_advisors`, approximated).** Run from `preview_advance_ai` each month. It fires the dearest advisor above B × 1.25 and hires below B / 1.25. Approximations:
-  - B is the post's minimum, 0.15 × monthly income (the budget allocation is not ported);
-  - the hire is the most skilled affordable pool advisor for an empty seat (`FUN_14011a8d0`'s value is not ported);
-  - no promotions.
-- **Against the 1445 save** (`MERCATOR_ESTATE_DRIFT=2` with the advisor pools filled and the save's DLCs): 38 countries hire, 37 of them among the save's 69. The other one is France, the save's player. 632 of 665 countries are right on having advisors or not (596 without AI hiring).
+- **The value of an option (`FUN_140116b40`).** Hires are type 0 and promotions type 1; `FUN_14011a8d0` takes the highest value, and ties go to the later option. In thousandths, for skill s' in category t:
+  - r × ai_will_do, with r = 1 − (rand % 200) / 1000 and the advisor type's `ai_will_do` block;
+  - \+ (s' − the hired skill in t) × w[t]. w is 2 (5 with meritocracy, `FUN_1407ac710`), − the ruler's skill there / MONARCH_MAX_SKILL (6). Adm gets +0.1 and mil +0.25, with mil +0.25 more at war;
+  - \+ 1 − (salary − S_last) / B. eu4.exe stores each hired seat's salary at the candidate's category, so S_last is the last hired seat's salary;
+  - − price / max(1, 12 × income). Income is the income table without its one-off entries (`FUN_14033cef0`).
+  - **Price.** A hire costs salary × max(1, (80 − years since the advisor's date) / 5) (`FUN_1401ac4c0`). A promotion costs PROMOTE_COST_MONTHS_ADVISOR_SALARY (60) × its present salary.
+- **Options dropped:**
+  - skill not above the hired one's;
+  - salary above B;
+  - with a seat still empty and skill above 1, salary above B / 2;
+  - a hire whose price is not below the treasury;
+  - a promotion: without Cradle of Civilization, at MAXIMUM_ADVISOR_SKILL (5), below ADVISOR_MIN_SKILL_RELUCTANT_FIRE (3), older than ADVISOR_PROMOTION_AGE_CUTOFF (40, counted as 30 + years since its date), or of a culture not accepted.
+- **Mercator (`preview_ai_advisors`).** It ports the value and the checks above, for both hires and promotions. Approximations:
+  - B is the surplus after army, navy, fort and state upkeep, kept between 0.15 and 0.35 of income (the allocation is not ported);
+  - up to three changes a month, where eu4.exe runs the hire on 9 days in 10;
+  - firing takes the dearest advisor (`FUN_14011acf0` is not ported);
+  - r comes from a hash.
+- **Against the 1445 save** (`MERCATOR_ESTATE_DRIFT=2`, pools filled, the save's DLCs):
+  - 642 of 664 countries are right on having advisors or not;
+  - 63 of the save's 69 hiring countries hire, and 16 others do;
+  - of the 132 advisors those 63 countries have in the save, 89 match in category.
+  - Types rarely match (20), since the pools are random.
+  - Before this change: 632 of 664; 37 of the 69, and 40 of 89 in category.
 
 **Budget status.** Traced in part (the army, advisor and type-1 posts, and allocation); not ported.
 

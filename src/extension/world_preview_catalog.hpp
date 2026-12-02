@@ -607,7 +607,7 @@ struct preview_catalog {
 	// common/advisortypes: category (monarch_power) and the type's modifiers (skill_scaled_modifier blocks, which depend on
 	// conditions, are not applied).
 	struct advisor_type { std::string key; unsigned category = 0; std::vector<std::pair<std::string, double>> modifiers; std::wstring name, effect;
-		uint32_t document = 0, chance = 0; }; // chance: its `chance` block in event_documents (0: none)
+		uint32_t document = 0, chance = 0, ai_will_do = 0; }; // chance / ai_will_do: those blocks in event_documents (0: none)
 	std::vector<advisor_type> advisor_types;
 	// history/advisors: each joins the pool of its location's owner from its date until its death_date (days since the start).
 	struct historical_advisor { preview_country::advisor advisor; uint16_t province = 0; int from = 0, until = INT_MAX; bool placed = false; };

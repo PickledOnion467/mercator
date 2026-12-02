@@ -1262,6 +1262,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				t.document = document_index;
 				for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling)
 					if(document.nodes[part].block && document.nodes[part].key == "chance") t.chance = part;
+					else if(document.nodes[part].block && document.nodes[part].key == "ai_will_do") t.ai_will_do = part;
 				const auto power = document.scalar(top, "monarch_power");
 				t.category = power == "DIP" ? 1u : power == "MIL" ? 2u : 0u;
 				for(auto const& [k, v] : preview_modifiers_of(document, top)) t.modifiers.emplace_back(k, v);
