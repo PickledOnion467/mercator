@@ -359,7 +359,11 @@ Measured at 70 days (`MERCATOR_CLOCK_PROFILE=70`) against the 1445 save.
   - The amount is divided by 1 + the number of N's other upstream nodes where the country holds a home node, a collecting merchant or a steering merchant (and which are outside the +0x2228 table). An entry field +0x5c caps it.
 - **What the save shows about the flag.** Of 140 links with a candidate, 120 carry propagation and 20 do not. The 20 are mostly ocean routes into Europe and the Pacific (Caribbean→Sevilla/Bordeaux/Chesapeake, Ivory Coast→English Channel/Bordeaux/Sevilla, St Lawrence→North Sea/Bordeaux, Polynesia→Nippon/Australia/Panama), plus Katsina→Tunis.
   - All 20 have a zero steering share in the save. But so do 15 links that do propagate, so the share is not the rule.
-- **Not found yet.** The code that writes the flag.
+- **The flag (traced, `FUN_140b4dd80`).**
+  - The link U→N is set active when some country with power in N has discovered U's location province: its discovered-by bitmask at province +0x5e0, when the province's 0x10 flag says it tracks discovery.
+  - Ported, with history `discovered_by` or ownership standing in for discovery.
+  - Extra power entries against the save: 129 → 72. Trade within 5%: 218 → 223.
+  - Most of the rest are AI merchant placements that differ from the save, such as SAV steering in Rheinland instead of Alexandria, and ORL, SWI and LOR in Saxony.
 - **Trade leagues.** History's `alliance = { trade_league = 1 }` blocks (Hanseatic_League.txt) are trade leagues, not alliances: the 1444 save lists the members as HSA's `extended_allies`, and its `allies` is empty. The 1444 league is HSA with OLD, HAM, RIG and BRE. The history's landlocked members (LUN, MAG) are left out; requiring a coastal province is inferred.
   - **Power transfer.** A member transfers half its node power to the leader in every node where the leader has power. In the 1445 save, Hamburg gives Lübeck 37.640 of its 75.381 there; Bremen, Riga and Anhalt do the same elsewhere.
   - **Share.** `FUN_140b573a0`'s share is the country's value plus transfers in, minus transfers out: Lübeck has (51.406 + 71.332) / 624.828 = 0.196. That gives the non-members of the Lübeck node 1.097 (0.5 × 0.196), and the members Hamburg and Bremen 1.196 (1.0 × 0.196).
