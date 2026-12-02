@@ -295,7 +295,8 @@ See also docs/EU4_AI_MERCHANTS.md (notes from the peer session that traced the s
 - The home node is always in range.
 - Otherwise the distance (`FUN_1403526b0`) must be at most the range (`FUN_1403503d0`): the technology's trade_range (+0x2440 +0x54) × (1 + `trade_range_modifier`, modifier 0x91).
 - The distance is the shortest from the country's provinces that have bit 0x10 of +0x958 set, and from some subjects' provinces. It is the smaller of `FUN_1402d2520` and the straight-line distance between location points, / (1 + `DAT_14233e0bc`) when `FUN_1403f14a0` holds.
-- Bit 0x10 is not 'coastal': counting only coastal provinces drops the 1445 match from 866 to 668.
+- Bit 0x10 of +0x958 is 'is a city'. `FUN_14024f540` returns the owner (+0x970) only with it; `FUN_1402c6600` returns the colony's owner only without it. Counting only coastal provinces instead drops the 1445 match from 866 to 668.
+- So the range counts the country's settled provinces whose list at +0x490 holds the country (probably cores). For ORL, LOR, SWI and MLW (all cities), the range does not explain the home-merchant mismatch; it lies in the valuation.
 - There is also a discovery check on the node ("TRADER_DISCOVERED").
 
 **Open.** Some inland countries (ORL, LOR, SWI, MLW) keep a merchant collecting at home in the save, where the port steers in a second distant node. The cause is not found.
