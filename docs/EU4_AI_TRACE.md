@@ -68,4 +68,27 @@ The functions:
 - The other posts' records.
 - The caller that runs the budget each month and gives it the surplus.
 
-**Status.** Being traced; not ported.
+**The maintenance sliders do not come from the budget.** The budget's type-1 post (`FUN_140121f70`) only reads the sliders, to price the savings.
+
+## Maintenance sliders (ai.cpp `FUN_1400b5700`, ported)
+
+**Where they run.** `FUN_1400b0fa0` runs the decision on each AI tick. It sends the set-maintenance command (`FUN_14034cd10`, command vtable 0x141c8dc00), and `FUN_1405d9880` (economicalcommands.cpp:717) copies land and naval into country +0xe0c / +0xe10. Upkeep is × (0.5 + slider / 2): the 1445 save has expense / full upkeep 0.5 at slider 0, 0.75 at 0.5 and 1.0 at 1.
+
+**The decision.**
+- **1.0 / 1.0** when:
+  - at war (+0x289b); or
+  - the threat count (`FUN_140359e20`: country +0x1988, plus the overlord's for some subjects) is above 0; or
+  - a flagged condition holds (+0x5f3 with `FUN_14018e510`); or
+  - the date at country +0x2728 is later than today.
+- **0.5 / 0.5** when:
+  - the country's armies average under 0.9 regiment strength (`FUN_140d73790`); or
+  - a small country (under 5 provinces) has no loans, with the treasury condition +0xbb0 ≥ +0x5e8.
+- **Otherwise, land:** 0.5 with rebels (+0x198c) or a foreign army about; else 0 (`0x141c32df0`), or 0.1 (`0x141c32de8`) in one army case.
+- **Otherwise, naval:** 0.5 when +0xde0 > 0; 0 without a navy; else 1.0 (`0x141c32de4`) or 0.1, depending on ships and treasury.
+- **Separate commands.** When +0xe14 or +0xedc is below 1000, the AI also sets those to 1.0.
+
+**In the 1445 save.** 610 of 665 countries are at 0 / 0, 24 at 1 / 1, 20 at 0.5 / 0 and 7 at 0.1 / 0.
+
+**Mercator (`preview_ai_maintenance`, run from `preview_advance_ai` each month).** It ports war → 1 / 1, armies under 0.9 strength → 0.5 / 0.5, and otherwise 0 / 0. The threat count, the +0x2728 date, the rebel and foreign-army cases and the 0.1 variants are not modelled. Against the 1445 save, scaling the start's army upkeep by the ported slider brings army upkeep within 2% for 445 of 665 countries (6 at slider 1), and fleets for 395 (386).
+
+**Budget status.** Traced; not ported.

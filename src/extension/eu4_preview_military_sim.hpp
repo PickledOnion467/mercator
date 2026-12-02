@@ -800,7 +800,38 @@ inline void preview_advance_recruitment(preview_catalog& catalog) {
 // Basic AI, monthly: an idle army of a country at war (not the player's) attacks the nearest enemy army it outnumbers
 // within `reach` provinces, otherwise marches on the nearest province an enemy controls, so wars progress. Armies already
 // besieging stay. EU4's AI weighs much more (forts, allies, supply, war goals); this is a placeholder for it.
+// The AI's army and navy maintenance sliders (eu4.exe FUN_1400b5700, ai.cpp, run on each AI tick from FUN_1400b0fa0; it
+// sends the set-maintenance command FUN_14034cd10 -> FUN_1405d9880, economicalcommands.cpp, sliders at country +0xe0c /
+// +0xe10). Ported:
+//  - at war (+0x289b): 1.0 / 1.0;
+//  - otherwise, armies under 0.9 average regiment strength (FUN_140d73790): 0.5 / 0.5, to reinforce;
+//  - otherwise 0 / 0 (the constants at 0x141c32df0).
+// Not modelled: the threat count FUN_140359e20 (country +0x1988, with the overlord's) and the date at +0x2728, which also
+// give 1.0 / 1.0; small debt-free countries (0.5 / 0.5); rebels or foreign armies (land 0.5); the 0.1 variants
+// (0x141c32de8). The 1445 save: 610 of 665 countries at 0 / 0, 24 at 1 / 1. Upkeep is x (0.5 + slider / 2).
+inline void preview_ai_maintenance(preview_catalog& catalog, unsigned player) {
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& k = catalog.countries[id];
+		if(id == player || !k.owned) continue;
+		const bool at_war = std::ranges::any_of(catalog.wars, [&](auto const& w) {
+			return std::ranges::find(w.attackers, id) != w.attackers.end() || std::ranges::find(w.defenders, id) != w.defenders.end();
+		});
+		double land = 0.0, naval = 0.0;
+		if(at_war) land = naval = 1.0;
+		else {
+			double strength = 0;
+			size_t regiments = 0;
+			for(auto const& army : catalog.armies)
+				if(army.owner == id && !army.navy)
+					for(auto const& unit : army.units) { strength += unit.strength; ++regiments; }
+			if(regiments && strength / double(regiments) < 0.9) land = naval = 0.5;
+		}
+		k.land_maintenance = land;
+		k.naval_maintenance = naval;
+	}
+}
 inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::vec2 map_size, size_t reach = 12) {
+	preview_ai_maintenance(catalog, player);
 	const auto men = [&](preview_army const& army) {
 		double total = 0;
 		for(auto const& unit : army.units) total += unit.strength * 1000.0;
