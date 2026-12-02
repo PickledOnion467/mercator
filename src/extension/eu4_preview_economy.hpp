@@ -29,6 +29,11 @@ inline double preview_province_local(preview_province_rules const& rules, previe
 	if(!manufactory_only)
 		for(auto const& name : profile.modifiers)
 			if(const auto modifier = rules.event_modifiers.find(name); modifier != rules.event_modifiers.end()) total += modifier->second.value(key);
+	// The trade good's province block (common/tradegoods `province = { }`): fish local_sailors_modifier +0.25, cocoa
+	// local_manpower_modifier +0.1, glass local_production_efficiency +0.1, gems local_tax_modifier +0.15, wine and sugar
+	// local_unrest -1, cloth and cotton local_development_cost -0.1 ... Force limits and state maintenance add it themselves.
+	if(!manufactory_only && key != "land_forcelimit" && key != "naval_forcelimit" && key != "local_state_maintenance_modifier")
+		if(const auto goods = rules.goods_province.find(profile.goods_key); goods != rules.goods_province.end()) total += goods->second.value(key);
 	return total;
 }
 
