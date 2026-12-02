@@ -33,7 +33,16 @@ inline double preview_province_trade_power(preview_catalog const& catalog, uint1
 	const double development = profile.development[0] + profile.development[1] + profile.development[2];
 	static constexpr std::array<double, 4> center{0, 5, 10, 25}; // common/centers_of_trade levels 1-3
 	// province_trade_power_value (trade company investments): a flat term added to the base (inferred, like EU4's tooltip).
-	const double flat = p < catalog.province_trade_power_value.size() ? catalog.province_trade_power_value[p] : 0.0;
+	double flat = p < catalog.province_trade_power_value.size() ? catalog.province_trade_power_value[p] : 0.0;
+	// The history's permanent province modifiers: the estuaries' province_trade_power_value 10 (elbe_estuary_modifier ...).
+	// 1445 save: all 49 estuary provinces have it (Hamburg 41.65 = (0.2 x 19 + 10 + 10) x 1.75), and none had it here.
+	double history_modifier = 0;
+	for(auto const& name : profile.modifiers)
+		if(const auto found = catalog.named_modifiers.find(name); found != catalog.named_modifiers.end())
+			for(auto const& [key, value] : found->second) {
+				if(key == "province_trade_power_value") flat += value;
+				else if(key == "province_trade_power_modifier") history_modifier += value;
+			}
 	const double base = .2 * development + center[std::min<size_t>(3, profile.center_of_trade)] + flat + profile.goods_trade_power_value;
 	// The owner's mercantilism (history; 10 by default): global_prov_trade_power_modifier 2.0 x mercantilism%. 1445 save:
 	// Memmingen (25) has 3.900 = 0.2 x 13 x 1.5.
@@ -41,7 +50,7 @@ inline double preview_province_trade_power(preview_catalog const& catalog, uint1
 	const double mercantilism = holder && holder < catalog.countries.size() ? catalog.countries[holder].mercantilism : 10.0;
 	// The trade good's province block: province_trade_power_modifier (fur, tobacco, dyes +0.1, cloves +0.2) and
 	// province_trade_power_value (silk +2). 1445 save: Swedish fur provinces 0.767, 8% above Mercator without it.
-	double modifier = 1.0 + (profile.coastal ? .25 : 0.0) + .02 * mercantilism + profile.goods_trade_power_modifier;
+	double modifier = 1.0 + (profile.coastal ? .25 : 0.0) + .02 * mercantilism + profile.goods_trade_power_modifier + history_modifier;
 	// The owner's other global_prov_trade_power_modifier (ideas, reforms ...).
 	if(holder && holder < catalog.countries.size())
 		if(const auto found = catalog.countries[holder].start_modifiers.find("global_prov_trade_power_modifier"); found != catalog.countries[holder].start_modifiers.end())
@@ -492,6 +501,12 @@ inline void preview_ai_merchants(preview_catalog& catalog, unsigned player) {
 				return false;
 			};
 			const auto sendable = [&](size_t n) { return !has_merchant(n) && in_range(n) && (steer_target(n) || power(n) >= .001); };
+			if(k.tag == "LUN" || k.tag == "BRE" || k.tag == "SAV" || k.tag == "YEM")
+				if(FILE* f = fopen("C:/Users/user/AppData/Local/Temp/claude/77a4022293d8b91c/6840513f-ba72-461b-98b8-a9b4602be0d9/scratchpad/merch_dbg2.txt", "a")) {
+					fprintf(f, "%s day %d placed %zu\n", k.tag.c_str(), int(catalog.today), k.merchants_placed.size());
+					for(size_t n = 1; n < nodes; ++n) { const double v = value(n); if(v > 0) fprintf(f, "   %s v=%.3f V=%.2f P=%.2f total=%.1f send=%d\n", simple_fs::native_to_utf8(catalog.trade_node_names[n]).c_str(), v, catalog.trade_node_value[n], power(n), total[n], int(sendable(n))); }
+					fclose(f);
+				}
 			size_t best = 0;
 			double best_value = 0;
 			for(size_t n = 1; n < nodes; ++n) {

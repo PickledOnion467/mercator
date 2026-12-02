@@ -2183,3 +2183,12 @@ Gold pays goods produced × `GOLD_MINE_SIZE` (40) × (1 − autonomy). The merch
 `MERCATOR_PROVINCE_DUMP=ALL` now writes `split <node> <share per link>`, the share of a node's outgoing value along each outgoing link. The save's nodes list one `steer_power` per link: the steering fractions, all 0 when nobody steers. Scratchpad `cmpsplit.py` compares them. 32 of 77 match within 0.02 after 70 days.
 - Mercator splits evenly when no merchant steers. The save shows directed splits in nodes without a steering merchant (Malacca 1 / 0, Lima 1 / 0, Patagonia 1 / 0).
 - Tried: letting power that neither collects nor steers but whose home lies downstream steer along the first link toward that home. Splits fell to 25 of 77 and trade income within 5% to 202 (218), so it was not kept. What steers there in EU4 is open: perhaps steering merchants of other countries, or only some non-merchant power.
+
+## Province trade power from history modifiers
+
+Permanent province modifiers from history (`add_permanent_province_modifier`) add their `province_trade_power_value` and `province_trade_power_modifier` to province trade power. Mercator only counted those from modifiers gained in play, so all 49 estuary provinces lacked their +10: Hamburg 24.15 against the save's 41.65 = (0.2 × 19 + 10 + 10) × 1.75.
+- Province trade power within 1%: 2,349 of 2,472 (2,303).
+- Trade income within 5% after 70 days: 266 of 665 (218).
+- Production within 2% falls from 469 to 464 (the merchant republics' goods bonus follows the node power shares); tax 522 (523).
+
+Scratchpad `cmptp.py` compares the `tp=` of the unrest lines with each province's saved `trade_power`.
