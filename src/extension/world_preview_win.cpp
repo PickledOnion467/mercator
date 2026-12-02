@@ -61,6 +61,16 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_vegetation.hpp"
 #include "world_preview_catalog.hpp"
 #include "world_preview_clock.hpp"
+#include <map>
+// MERCATOR_CLOCK_PROFILE=<days>: time each step of the day (update_calendar) over that many days after the start.
+struct preview_clock_profile {
+	static inline bool on = false;
+	static inline std::map<std::string, double> ms;
+	char const* name;
+	std::chrono::steady_clock::time_point begin;
+	explicit preview_clock_profile(char const* n) : name(n), begin(on ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{}) {}
+	~preview_clock_profile() { if(on) ms[name] += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count(); }
+};
 #include "world_preview_visibility.hpp"
 #include "world_preview_controls_win.hpp"
 #include "eu4_preview_military_sim.hpp"
@@ -1251,35 +1261,36 @@ struct preview {
 	}
 	void update_calendar(preview_clock::duration delta) {
 		if(clock.update(delta, [&]() {
+			const preview_clock_profile _day("~day total");
 			if(!advance_module_day(state)) return false;
 			{
 				const auto month = state.current_date.to_ymd(state.start_date).month;
 				data.catalog.winter_season = month == 12 || month <= 2;
 			}
-			preview_advance_military_day(data.catalog, military_dice, map_size_texels());
+			{ const preview_clock_profile _p("advance_military_day"); preview_advance_military_day(data.catalog, military_dice, map_size_texels()); }
 			// Merchants on their way arrive when their days run out; trade then counts them.
 			{
 				bool arrived = false;
 				for(auto& c : data.catalog.countries)
 					for(auto& m : c.merchants_placed)
 						if(m.days_left && --m.days_left == 0) arrived = true;
-				if(arrived) preview_refresh_trade(data.catalog);
+				if(arrived) { const preview_clock_profile _p("refresh_trade"); preview_refresh_trade(data.catalog); }
 			}
 			for(const auto [province, controller] : preview_advance_sieges(data.catalog, military_dice))
 				set_province_ownership(province, data.catalog.owners[province], controller);
-			preview_expire_country_modifiers(data.catalog, state.current_date.value); // timed country modifiers run out
+			{ const preview_clock_profile _p("expire_country_modifiers"); preview_expire_country_modifiers(data.catalog, state.current_date.value); } // timed country modifiers run out
 			data.catalog.today = uint16_t(state.current_date.value);
-			preview_place_historical_advisors(data.catalog, int(state.current_date.value)); // history/advisors join pools
-			preview_advance_rulers(data.catalog, event_dice); // natural deaths of rulers and heirs, heir births
-			preview_expire_opinions(data.catalog); // opinion modifiers whose months ran out
+			{ const preview_clock_profile _p("place_historical_advisors"); preview_place_historical_advisors(data.catalog, int(state.current_date.value)); } // history/advisors join pools
+			{ const preview_clock_profile _p("advance_rulers"); preview_advance_rulers(data.catalog, event_dice); } // natural deaths of rulers and heirs, heir births
+			{ const preview_clock_profile _p("expire_opinions"); preview_expire_opinions(data.catalog); } // opinion modifiers whose months ran out
 			{
 				// Mean-time-to-happen events: each country rolls once a month, on day (its index mod 28) + 1 (the month's work
 				// spread over its days). The player's events go to the event window, the others' to the AI.
 				const auto ymd = state.current_date.to_ymd(state.start_date);
 				for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
 					if(!data.catalog.countries[id].owned || int(id % 28) + 1 != ymd.day) continue;
-					preview_roll_events(data.catalog, id, ymd.year, event_dice);
-					preview_roll_province_events(data.catalog, id, ymd.year, event_dice);
+					{ const preview_clock_profile _p("roll_events"); preview_roll_events(data.catalog, id, ymd.year, event_dice); }
+					{ const preview_clock_profile _p("roll_province_events"); preview_roll_province_events(data.catalog, id, ymd.year, event_dice); }
 				}
 				std::erase_if(data.catalog.pending_events, [&](auto const& p) { return !preview_find_event(data.catalog, p.id); });
 				if(!data.catalog.pending_events.empty()) frontend.invalidate();
@@ -1288,85 +1299,85 @@ struct preview {
 				// on_startup fires once for every country at the game's start (save_global_event_target_as = EmperorOfChina ...).
 				data.catalog.startup_fired = true;
 				assign_port_seas();
-				preview_run_history_effects(data.catalog); // once: country history effects the record does not read
-				preview_start_validate_reforms(data.catalog); // reforms whose potential fails at the start
-				preview_sync_estate_modifiers(data.catalog); // estates' country modifiers by loyalty and influence
-				preview_aggregate_economy(data.catalog);
-				preview_start_institutions(data.catalog); // also registers the start's states (catalog.states)
-				preview_rank_great_powers(data.catalog);
-				preview_trading_bonus_month(data.catalog);
-				preview_start_cardinals(data.catalog); // FUN_140db6c40
-				preview_ruler_personalities_month(data.catalog, event_dice);
-				preview_start_deities(data.catalog, preview_calendar_year(data.catalog), event_dice);
-				preview_fill_advisor_pools(data.catalog, int(data.catalog.today), event_dice); // the start's pools
-				preview_start_reform_progress(data.catalog);
+				{ const preview_clock_profile _p("run_history_effects"); preview_run_history_effects(data.catalog); } // once: country history effects the record does not read
+				{ const preview_clock_profile _p("start_validate_reforms"); preview_start_validate_reforms(data.catalog); } // reforms whose potential fails at the start
+				{ const preview_clock_profile _p("sync_estate_modifiers"); preview_sync_estate_modifiers(data.catalog); } // estates' country modifiers by loyalty and influence
+				{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); }
+				{ const preview_clock_profile _p("start_institutions"); preview_start_institutions(data.catalog); } // also registers the start's states (catalog.states)
+				{ const preview_clock_profile _p("rank_great_powers"); preview_rank_great_powers(data.catalog); }
+				{ const preview_clock_profile _p("trading_bonus_month"); preview_trading_bonus_month(data.catalog); }
+				{ const preview_clock_profile _p("start_cardinals"); preview_start_cardinals(data.catalog); } // FUN_140db6c40
+				{ const preview_clock_profile _p("ruler_personalities_month"); preview_ruler_personalities_month(data.catalog, event_dice); }
+				{ const preview_clock_profile _p("start_deities"); preview_start_deities(data.catalog, preview_calendar_year(data.catalog), event_dice); }
+				{ const preview_clock_profile _p("fill_advisor_pools"); preview_fill_advisor_pools(data.catalog, int(data.catalog.today), event_dice); } // the start's pools
+				{ const preview_clock_profile _p("start_reform_progress"); preview_start_reform_progress(data.catalog); }
 				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-					if(data.catalog.countries[id].owned) preview_fire_on_action(data.catalog, "on_startup", id, &event_dice);
+					if(data.catalog.countries[id].owned) { const preview_clock_profile _p("fire_on_action"); preview_fire_on_action(data.catalog, "on_startup", id, &event_dice); }
 			}
-			preview_run_ai_events(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); // the AI's events that are due
+			{ const preview_clock_profile _p("run_ai_events"); preview_run_ai_events(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); } // the AI's events that are due
 			if(!data.catalog.pending_cessions.empty()) {
 				for(auto const& [p, to] : data.catalog.pending_cessions) set_province_ownership(p, to, to);
 				data.catalog.pending_cessions.clear();
-				preview_aggregate_economy(data.catalog);
+				{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); }
 			}
-			preview_ai_reforms(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); // the AI enacts reforms
-			preview_missionaries_day(data.catalog); // conversion progress
-			preview_life_and_death_day(data.catalog, event_dice); // rulers and heirs die, heirs are born
+			{ const preview_clock_profile _p("ai_reforms"); preview_ai_reforms(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); } // the AI enacts reforms
+			{ const preview_clock_profile _p("missionaries_day"); preview_missionaries_day(data.catalog); } // conversion progress
+			{ const preview_clock_profile _p("life_and_death_day"); preview_life_and_death_day(data.catalog, event_dice); } // rulers and heirs die, heirs are born
 			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
 			{
-				preview_opinion_year_tick(data.catalog); // yearly opinion decay at the year tick
-				preview_power_projection_year_tick(data.catalog);
-				preview_republican_tradition_year(data.catalog); // FUN_1402f7e90
-				preview_patriarch_year(data.catalog); // patriarch authority
-				preview_cardinals_year(data.catalog, event_dice); // FUN_140db5a40 / FUN_140db5bf0
-				preview_reform_desire_year(data.catalog);
+				{ const preview_clock_profile _p("opinion_year_tick"); preview_opinion_year_tick(data.catalog); } // yearly opinion decay at the year tick
+				{ const preview_clock_profile _p("power_projection_year_tick"); preview_power_projection_year_tick(data.catalog); }
+				{ const preview_clock_profile _p("republican_tradition_year"); preview_republican_tradition_year(data.catalog); } // FUN_1402f7e90
+				{ const preview_clock_profile _p("patriarch_year"); preview_patriarch_year(data.catalog); } // patriarch authority
+				{ const preview_clock_profile _p("cardinals_year"); preview_cardinals_year(data.catalog, event_dice); } // FUN_140db5a40 / FUN_140db5bf0
+				{ const preview_clock_profile _p("reform_desire_year"); preview_reform_desire_year(data.catalog); }
 			}
 			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
-				preview_institutions_year(data.catalog, event_dice); // institutions spawn at the year tick
-			preview_expire_province_modifiers(data.catalog, uint16_t(state.current_date.value)); // timed province modifiers run out
+				{ const preview_clock_profile _p("institutions_year"); preview_institutions_year(data.catalog, event_dice); } // institutions spawn at the year tick
+			{ const preview_clock_profile _p("expire_province_modifiers"); preview_expire_province_modifiers(data.catalog, uint16_t(state.current_date.value)); } // timed province modifiers run out
 			for(auto& country : data.catalog.countries) // timed estate influence modifiers run out
 				std::erase_if(country.estate_influence_modifiers, [&](auto const& m) { return m.until && m.until <= state.current_date.value; });
 			data.catalog.player = unsigned(frontend.playing_country());
 			if(state.current_date.to_ymd(state.start_date).day == 1) {
 				// Economies from the provinces owned and controlled now (occupied provinces pay their owner no tax).
-				preview_aggregate_economy(data.catalog);
-				preview_advance_military_month(data.catalog);
-				preview_tick_war_goals(data.catalog);
+				{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); }
+				{ const preview_clock_profile _p("advance_military_month"); preview_advance_military_month(data.catalog); }
+				{ const preview_clock_profile _p("tick_war_goals"); preview_tick_war_goals(data.catalog); }
 				// Trade: each country's monthly income from its home node (eu4_preview_trade.hpp).
-				preview_refresh_trade(data.catalog);
+				{ const preview_clock_profile _p("refresh_trade"); preview_refresh_trade(data.catalog); }
 				for(size_t c = 1; c < data.catalog.countries.size() && c < data.catalog.country_trade_income.size(); ++c)
 					data.catalog.countries[c].military.treasury += data.catalog.country_trade_income[c];
-				preview_advance_loans(data.catalog); // interest, loans due, loans for a negative treasury
-				if(preview_advance_coring(data.catalog)) preview_aggregate_economy(data.catalog); // cores finished: less overextension
-				if(preview_advance_construction(data.catalog)) preview_aggregate_economy(data.catalog); // buildings finished
-				preview_pay_advisors(data.catalog, state.current_date.to_ymd(state.start_date).year); // advisor salaries
-				preview_advisors_month(data.catalog, int(data.catalog.today), event_dice); // advisors die
-				preview_fill_advisor_pools(data.catalog, int(data.catalog.today), event_dice); // new advisors appear
-				preview_advance_ai(data.catalog, frontend.playing_country(), map_size_texels());
-				preview_institutions_month(data.catalog); // institution presence grows in provinces
-				preview_update_blockades(data.catalog); // ports blockaded by hostile fleets
-				preview_trade_companies_month(data.catalog); // strong companies, trade company bonus
-				preview_missionaries_month(data.catalog); // missionary maintenance
-				preview_devastation_month(data.catalog); // devastation from occupation, sieges and blockades
-				preview_revanchism_month(data.catalog);
-				preview_corruption_month(data.catalog); // yearly_corruption / 12, its static modifier
-				preview_government_values_month(data.catalog); // legitimacy, horde unity; prestige and marriage modifiers
-				preview_estate_loyalty_month(data.catalog); // loyalty drifts towards its equilibrium
-				preview_sync_estate_modifiers(data.catalog); // estates' country modifiers by loyalty and influence
-				preview_absolutism_month(data.catalog);
-				preview_ruler_personalities_month(data.catalog, event_dice); // FUN_140312c50
-				preview_triggered_modifiers_month(data.catalog); // province triggered modifiers' values
-				preview_rank_great_powers(data.catalog); // FUN_1407cdf50
-				preview_trading_bonus_month(data.catalog); // an approximation
-				preview_ages_month(data.catalog, state.current_date.to_ymd(state.start_date).year, &event_dice); // progress towards the next age
-				preview_base_unrest_month(data.catalog); // add_unrest's base unrest decays
-				preview_gov_powers_month(data.catalog); // government mechanic powers and their scaled modifiers
-				preview_imperial_authority_tick(data.catalog); // the HRE's imperial authority
-				preview_loot_month(data.catalog, int(data.catalog.today)); // hostile armies loot
-				preview_war_exhaustion_month(data.catalog);
-				preview_autonomy_month(data.catalog); // autonomy falls by global_autonomy and peace's -0.1
-				preview_reform_progress_monthly(data.catalog);
-				preview_splendor_month(data.catalog); // ages' splendor
+				{ const preview_clock_profile _p("advance_loans"); preview_advance_loans(data.catalog); } // interest, loans due, loans for a negative treasury
+				if(preview_advance_coring(data.catalog)) { const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); } // cores finished: less overextension
+				if(preview_advance_construction(data.catalog)) { const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); } // buildings finished
+				{ const preview_clock_profile _p("pay_advisors"); preview_pay_advisors(data.catalog, state.current_date.to_ymd(state.start_date).year); } // advisor salaries
+				{ const preview_clock_profile _p("advisors_month"); preview_advisors_month(data.catalog, int(data.catalog.today), event_dice); } // advisors die
+				{ const preview_clock_profile _p("fill_advisor_pools"); preview_fill_advisor_pools(data.catalog, int(data.catalog.today), event_dice); } // new advisors appear
+				{ const preview_clock_profile _p("advance_ai"); preview_advance_ai(data.catalog, frontend.playing_country(), map_size_texels()); }
+				{ const preview_clock_profile _p("institutions_month"); preview_institutions_month(data.catalog); } // institution presence grows in provinces
+				{ const preview_clock_profile _p("update_blockades"); preview_update_blockades(data.catalog); } // ports blockaded by hostile fleets
+				{ const preview_clock_profile _p("trade_companies_month"); preview_trade_companies_month(data.catalog); } // strong companies, trade company bonus
+				{ const preview_clock_profile _p("missionaries_month"); preview_missionaries_month(data.catalog); } // missionary maintenance
+				{ const preview_clock_profile _p("devastation_month"); preview_devastation_month(data.catalog); } // devastation from occupation, sieges and blockades
+				{ const preview_clock_profile _p("revanchism_month"); preview_revanchism_month(data.catalog); }
+				{ const preview_clock_profile _p("corruption_month"); preview_corruption_month(data.catalog); } // yearly_corruption / 12, its static modifier
+				{ const preview_clock_profile _p("government_values_month"); preview_government_values_month(data.catalog); } // legitimacy, horde unity; prestige and marriage modifiers
+				{ const preview_clock_profile _p("estate_loyalty_month"); preview_estate_loyalty_month(data.catalog); } // loyalty drifts towards its equilibrium
+				{ const preview_clock_profile _p("sync_estate_modifiers"); preview_sync_estate_modifiers(data.catalog); } // estates' country modifiers by loyalty and influence
+				{ const preview_clock_profile _p("absolutism_month"); preview_absolutism_month(data.catalog); }
+				{ const preview_clock_profile _p("ruler_personalities_month"); preview_ruler_personalities_month(data.catalog, event_dice); } // FUN_140312c50
+				{ const preview_clock_profile _p("triggered_modifiers_month"); preview_triggered_modifiers_month(data.catalog); } // province triggered modifiers' values
+				{ const preview_clock_profile _p("rank_great_powers"); preview_rank_great_powers(data.catalog); } // FUN_1407cdf50
+				{ const preview_clock_profile _p("trading_bonus_month"); preview_trading_bonus_month(data.catalog); } // an approximation
+				{ const preview_clock_profile _p("ages_month"); preview_ages_month(data.catalog, state.current_date.to_ymd(state.start_date).year, &event_dice); } // progress towards the next age
+				{ const preview_clock_profile _p("base_unrest_month"); preview_base_unrest_month(data.catalog); } // add_unrest's base unrest decays
+				{ const preview_clock_profile _p("gov_powers_month"); preview_gov_powers_month(data.catalog); } // government mechanic powers and their scaled modifiers
+				{ const preview_clock_profile _p("imperial_authority_tick"); preview_imperial_authority_tick(data.catalog); } // the HRE's imperial authority
+				{ const preview_clock_profile _p("loot_month"); preview_loot_month(data.catalog, int(data.catalog.today)); } // hostile armies loot
+				{ const preview_clock_profile _p("war_exhaustion_month"); preview_war_exhaustion_month(data.catalog); }
+				{ const preview_clock_profile _p("autonomy_month"); preview_autonomy_month(data.catalog); } // autonomy falls by global_autonomy and peace's -0.1
+				{ const preview_clock_profile _p("reform_progress_monthly"); preview_reform_progress_monthly(data.catalog); }
+				{ const preview_clock_profile _p("splendor_month"); preview_splendor_month(data.catalog); } // ages' splendor
 				// The on_actions pulses for every country (eu4_preview_events.hpp). The player's events go to the event
 				// window; other countries' are chosen by the AI (preview_run_ai_events).
 				{
@@ -1374,7 +1385,7 @@ struct preview {
 					frontend.event_year = year;
 					++event_months;
 					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-						if(data.catalog.countries[id].owned) preview_run_pulses(data.catalog, id, event_months, year, event_dice);
+						if(data.catalog.countries[id].owned) { const preview_clock_profile _p("run_pulses"); preview_run_pulses(data.catalog, id, event_months, year, event_dice); }
 				}
 			}
 			return true;
@@ -3522,6 +3533,23 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			preview_aggregate_economy(data.catalog);
 			preview_refresh_trade(data.catalog); // trade from the start's goods (import's was before the start adjustments)
 			preview_aggregate_economy(data.catalog); // with the node powers the merchant republic bonus uses
+			// MERCATOR_CLOCK_PROFILE=<days>: run that many days through update_calendar at full speed and write the time each step
+			// took (milliseconds, totals) to stderr.
+			if(char days_text[16] = {}; GetEnvironmentVariableA("MERCATOR_CLOCK_PROFILE", days_text, sizeof(days_text))) {
+				preview_clock_profile::on = true;
+				const auto before = state.current_date;
+				const auto wall = std::chrono::steady_clock::now();
+				view.clock.set_speed(preview_clock::max_speed);
+				view.clock.pause(false);
+				while(state.current_date.value < before.value + std::atoi(days_text) && view.clock.running) view.update_calendar(preview_clock::duration::zero());
+				const double total = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - wall).count();
+				std::vector<std::pair<double, std::string>> rows;
+				for(auto const& [name, ms] : preview_clock_profile::ms) rows.emplace_back(ms, name);
+				std::ranges::sort(rows, std::greater{});
+				std::fprintf(stderr, "clock profile: %d days, %.0f ms wall\n", int(state.current_date.value - before.value), total);
+				for(auto const& [ms, name] : rows) std::fprintf(stderr, "%10.1f ms  %s\n", ms, name.c_str());
+				preview_clock_profile::on = false;
+			}
 			// MERCATOR_ECONOMY_DUMP=<file>: every country's start economy, for comparing with a save.
 			char path[512] = {};
 			if(GetEnvironmentVariableA("MERCATOR_ECONOMY_DUMP", path, sizeof(path))) {

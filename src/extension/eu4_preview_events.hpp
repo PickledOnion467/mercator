@@ -5803,6 +5803,28 @@ inline std::string const& preview_event_required_tag(preview_catalog& catalog, s
 	}
 	return catalog.event_required_tags[index];
 }
+// The lowest months a random event's mean_time_to_happen can come to: its months x every modifier factor below 1 (all
+// holding), at least 1. Cached per event.
+inline double preview_event_min_months(preview_catalog& catalog, size_t index) {
+	if(catalog.event_min_months.size() != catalog.country_events.size()) {
+		catalog.event_min_months.assign(catalog.country_events.size(), 1.0);
+		for(size_t k = 0; k < catalog.country_events.size(); ++k) {
+			auto const& e = catalog.country_events[k];
+			auto const& doc = *catalog.event_documents[e.document];
+			double months = e.mtth_months;
+			for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling) {
+				if(!doc.nodes[field].block || doc.nodes[field].key != "mean_time_to_happen") continue;
+				for(auto part = doc.nodes[field].first_child; part; part = doc.nodes[part].next_sibling) {
+					if(!doc.nodes[part].block || doc.nodes[part].key != "modifier") continue;
+					for(auto f = doc.nodes[part].first_child; f; f = doc.nodes[f].next_sibling)
+						if(doc.nodes[f].key == "factor") if(const double factor = std::atof(doc.nodes[f].value.c_str()); factor < 1.0) months *= std::max(0.0, factor);
+				}
+			}
+			catalog.event_min_months[k] = std::max(1.0, months);
+		}
+	}
+	return catalog.event_min_months[index];
+}
 // The months a random event takes on average for a country: mean_time_to_happen's months x each `modifier { factor }`
 // whose trigger holds (undecided ones are ignored).
 inline double preview_event_mtth(preview_catalog const& catalog, preview_catalog::event_entry const& e, unsigned country, int year) {
@@ -5828,14 +5850,17 @@ inline void preview_roll_events(preview_catalog& catalog, unsigned country, int 
 	std::uniform_real_distribution<double> roll(0.0, 1.0);
 	for(size_t index = 0; index < catalog.country_events.size(); ++index) {
 		auto const& e = catalog.country_events[index];
-		if(e.triggered_only || e.mtth_months <= 0 || !e.trigger) continue;
+		if(e.triggered_only || e.mtth_months <= 0 || !e.trigger || e.province) continue; // province events: preview_roll_province_events
+		// Rolled first: the roll fires the event when it is under 1 / its months, which are at least preview_event_min_months,
+		// so a roll at or above that chance skips the tag, fired-once and trigger tests (the odds are unchanged).
+		const double dice = roll(random);
+		if(dice >= 1.0 / preview_event_min_months(catalog, index)) continue;
 		if(auto const& tag = preview_event_required_tag(catalog, index); !tag.empty() && tag != catalog.countries[country].tag) continue;
 		if(std::ranges::find(catalog.fired_once, e.id) != catalog.fired_once.end()) continue;
 		auto const& doc = *catalog.event_documents[e.document];
-		if(e.province) continue; // province events roll per province (preview_roll_province_events)
 		if(preview_eval_trigger(doc, e.trigger, {&catalog, country, year}) != true) continue;
 		const double months = std::max(1.0, preview_event_mtth(catalog, e, country, year));
-		if(roll(random) >= 1.0 / months) continue;
+		if(dice >= 1.0 / months) continue;
 		preview_queue_event(catalog, country, e.id, 0, 0, catalog.today);
 		for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling)
 			if(!doc.nodes[field].block && doc.nodes[field].key == "fire_only_once" && doc.nodes[field].value == "yes") catalog.fired_once.push_back(e.id);
@@ -5853,7 +5878,10 @@ inline void preview_roll_province_events(preview_catalog& catalog, unsigned coun
 		auto const& e = catalog.country_events[index];
 		if(!e.province || e.triggered_only || e.mtth_months <= 0 || !e.trigger) continue;
 		auto const& doc = *catalog.event_documents[e.document];
+		const double best = 1.0 / preview_event_min_months(catalog, index);
 		for(const auto p : owned) {
+			const double dice = roll(random); // before the trigger, as for country events
+			if(dice >= best) continue;
 			if(preview_eval_trigger(doc, e.trigger, {&catalog, country, year, uint16_t(p)}) != true) continue;
 			double months = e.mtth_months;
 			for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling) {
@@ -5866,7 +5894,7 @@ inline void preview_roll_province_events(preview_catalog& catalog, unsigned coun
 					if(preview_eval_trigger(doc, part, {&catalog, country, year, uint16_t(p)}) == true) months *= factor;
 				}
 			}
-			if(roll(random) < 1.0 / std::max(1.0, months)) preview_queue_event(catalog, country, e.id, 0, uint16_t(p), catalog.today);
+			if(dice < 1.0 / std::max(1.0, months)) preview_queue_event(catalog, country, e.id, 0, uint16_t(p), catalog.today);
 		}
 	}
 }

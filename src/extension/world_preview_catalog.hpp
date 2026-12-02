@@ -552,6 +552,7 @@ struct preview_catalog {
 	// Per country event (same order), the tag its trigger requires at the top level (`tag = X`), empty when none: a
 	// filter that skips the trigger for every other country (filled on first use).
 	std::vector<std::string> event_required_tags;
+	std::vector<double> event_min_months; // per country event: the lowest mean time to happen its modifiers allow (preview_event_min_months)
 	// The player's events waiting: id, FROM (the country of the event that fired it), the province of a province event,
 	// and the day it is due (country_event = { id days = N }).
 	struct pending_event {
