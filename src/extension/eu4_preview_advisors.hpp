@@ -36,8 +36,17 @@ inline void preview_fire_advisor(preview_catalog const& catalog, preview_country
 	preview_apply_advisor(catalog, c, *c.advisors[category], -1.0);
 	c.advisors[category].reset();
 }
-inline bool preview_hire_advisor(preview_catalog const& catalog, preview_country& c, size_t pool_index, uint16_t today) {
+// The price of hiring (FUN_1401ac4c0): the salary x max(1, (80 - years since the advisor's date) / 5), paid from the
+// treasury on hiring. The 1445 save books it under expense entry 18 (totalexpensetable): the 69 countries with advisors
+// are the 69 with that entry (TUR 54.6, HAB 64.0, ENG 72.7 in the first 83 days).
+inline double preview_hire_price(preview_catalog const& catalog, preview_country const& c, preview_country::advisor const& a, int year) {
+	const int since = a.since == INT_MIN ? year : int((catalog.start_days + std::max(-int(catalog.start_days), a.since)) / 365);
+	return preview_advisor_salary(catalog, c, a, year) * std::max(1.0, (80.0 - double(year - since)) / 5.0);
+}
+inline bool preview_hire_advisor(preview_catalog const& catalog, preview_country& c, size_t pool_index, uint16_t today, double price = 0) {
 	if(pool_index >= c.advisor_pool.size()) return false;
+	c.military.treasury -= price;
+	c.military.expense_book[18] += price;
 	auto a = c.advisor_pool[pool_index];
 	c.advisor_pool.erase(c.advisor_pool.begin() + std::ptrdiff_t(pool_index));
 	preview_fire_advisor(catalog, c, a.category);
@@ -91,7 +100,7 @@ inline preview_ledger preview_monthly_ledger(preview_catalog const& catalog, uns
 inline void preview_pay_advisors(preview_catalog& catalog, int year) {
 	for(auto& c : catalog.countries)
 		for(auto const& a : c.advisors)
-			if(a) c.military.treasury -= preview_advisor_salary(catalog, c, *a, year);
+			if(a) { const double s = preview_advisor_salary(catalog, c, *a, year); c.military.treasury -= s; c.military.expense_book[0] += s; }
 }
 // Advisors die (the advisor pool's monthly update FUN_1401b6650, which covers the employed too; FUN_1401ad370 is the
 // same test): MINIMUM_ADVISOR_DURATION (10) years after the advisor's date, each update draws (years - 10) out of
@@ -115,7 +124,7 @@ inline void preview_advisors_month(preview_catalog& catalog, int today, std::mt1
 // post's spending: above B x ADVISOR_BUDGET_THRESHOLD (1.25) it fires one (FUN_14011acf0 picks), below
 // B / 1.25 it hires or promotes FUN_14011a8d0's best choice when the salary still fits under B / 1.25. Approximations:
 // B is the post's minimum, ADVISOR_BUDGET_FRACTION_MIN (0.15) x monthly income (the budget allocation is not ported);
-// the firing choice is below; hiring is free as for the player. The choice is below
+// the firing choice is below; a hire pays preview_hire_price. The choice is below
 // (preview_ai_advisors). The 1445 save: 69 of 666 countries pay advisors.
 // Promoting a hired advisor (the AI's evaluation FUN_140116b40 and the cost FUN_1401ad2d0 give the checks): Cradle of
 // Civilization (DLC flag 0x14233ff24, mask bit 0x800), skill below MAXIMUM_ADVISOR_SKILL (5), the advisor's culture
@@ -134,6 +143,7 @@ inline bool preview_can_promote(preview_catalog const& catalog, preview_country 
 inline bool preview_promote_advisor(preview_catalog const& catalog, preview_country& c, size_t category, int year) {
 	if(!preview_can_promote(catalog, c, category, year)) return false;
 	auto& a = *c.advisors[category];
+	c.military.expense_book[18] += preview_promote_cost(catalog, c, a, year);
 	c.military.treasury -= preview_promote_cost(catalog, c, a, year);
 	++a.skill;
 	return true;
@@ -245,16 +255,17 @@ inline void preview_ai_advisors(preview_catalog& catalog, unsigned player) {
 		};
 		std::optional<double> best_value;
 		size_t best = c.advisor_pool.size();
+		double best_price = 0;
 		bool promote = false;
 		for(size_t i = 0; i < c.advisor_pool.size(); ++i) {
 			auto const& a = c.advisor_pool[i];
 			if(a.category > 2) continue;
 			const double salary = preview_advisor_salary(catalog, c, a, year);
-			const double price = salary * std::max(1.0, (80.0 - years_since(a.since)) / 5.0);
+			const double price = preview_hire_price(catalog, c, a, year);
 			if(price >= c.military.treasury) continue;
 			if(salaries - (c.advisors[a.category] ? preview_advisor_salary(catalog, c, *c.advisors[a.category], year) : 0.0) + salary > budget / 1.25) continue;
 			const auto v = value(a, a.skill, salary, price);
-			if(v && (!best_value || *v >= *best_value)) { best_value = v; best = i; promote = false; }
+			if(v && (!best_value || *v >= *best_value)) { best_value = v; best = i; promote = false; best_price = price; }
 		}
 		for(size_t t = 0; t < 3; ++t) {
 			if(!preview_can_promote(catalog, c, t, year)) continue;
@@ -269,7 +280,7 @@ inline void preview_ai_advisors(preview_catalog& catalog, unsigned player) {
 		}
 		if(!best_value) break;
 		if(promote) preview_promote_advisor(catalog, c, best, year);
-		else preview_hire_advisor(catalog, c, best, uint16_t(catalog.today));
+		else preview_hire_advisor(catalog, c, best, uint16_t(catalog.today), best_price);
 		}
 	}
 }

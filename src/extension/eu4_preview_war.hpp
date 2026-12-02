@@ -197,6 +197,7 @@ inline void preview_take_loan(preview_catalog& catalog, unsigned country) {
 	const double amount = preview_loan_size(catalog, country);
 	c.military.loans.push_back({amount, preview_interest_rate(c), 60});
 	c.military.treasury += amount;
+	c.military.income_book[9] += amount;
 	// Inflation: the static `inflation` modifier once per point (1% on unit and building costs, fort and state upkeep ...).
 	c.military.inflation += .1;
 	for(auto const& [key, value] : catalog.inflation_terms) c.start_modifiers[key] += .1 * value;
@@ -222,6 +223,7 @@ inline bool preview_ai_debase(preview_catalog& catalog, unsigned country, int to
 	if(std::ranges::any_of(catalog.wars, [&](auto const& w) {
 			return std::ranges::find(w.attackers, country) != w.attackers.end() || std::ranges::find(w.defenders, country) != w.defenders.end(); }))
 		return false;
+	c.military.income_book[9] += preview_loan_size(catalog, country);
 	c.military.treasury += preview_loan_size(catalog, country);
 	c.corruption = std::min(100.0, c.corruption + 2.0);
 	c.last_debase = today;
@@ -233,11 +235,12 @@ inline void preview_advance_loans(preview_catalog& catalog) {
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
 		auto& c = catalog.countries[id];
 		if(!c.owned) continue;
+		c.military.expense_book[1] += preview_monthly_interest(c);
 		c.military.treasury -= preview_monthly_interest(c);
 		for(size_t k = 0; k < c.military.loans.size();) {
 			auto& l = c.military.loans[k];
 			if(l.months && --l.months) { ++k; continue; }
-			if(c.military.treasury >= l.amount) { c.military.treasury -= l.amount; c.military.loans.erase(c.military.loans.begin() + std::ptrdiff_t(k)); }
+			if(c.military.treasury >= l.amount) { c.military.treasury -= l.amount; c.military.expense_book[16] += l.amount; c.military.loans.erase(c.military.loans.begin() + std::ptrdiff_t(k)); }
 			else { l.months = 60; ++k; }
 		}
 		for(int guard = 0; c.military.treasury < 0.0 && guard < 50; ++guard) preview_take_loan(catalog, unsigned(id));

@@ -54,6 +54,7 @@ inline bool preview_start_building(preview_catalog& catalog, uint16_t p, unsigne
 	const double cost = preview_building_cost(catalog, country, b, p);
 	if(c.military.treasury < cost) return false;
 	c.military.treasury -= cost;
+	c.military.expense_book[14] += cost;
 	catalog.constructions.push_back({p, uint16_t(b), uint16_t(preview_building_months(catalog, country, b, p)), country});
 	return true;
 }

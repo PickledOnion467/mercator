@@ -477,8 +477,14 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 			};
 			country.prestige = std::clamp(country.prestige + (modifier("prestige") - country.prestige * modifier("prestige_decay")) / 12.0, -100.0, 100.0);
 		}
-		country.military.treasury += country.economy.monthly_tax + country.economy.monthly_production + country.economy.monthly_gold - preview_land_upkeep(catalog, unsigned(id)) -
-			preview_naval_upkeep(catalog, unsigned(id)) - preview_fort_upkeep(catalog, unsigned(id)) - preview_state_upkeep(catalog, unsigned(id), 5632.f, 0u);
+		{
+			auto& m = country.military;
+			const double land = preview_land_upkeep(catalog, unsigned(id)), naval = preview_naval_upkeep(catalog, unsigned(id)),
+				forts = preview_fort_upkeep(catalog, unsigned(id)), state = preview_state_upkeep(catalog, unsigned(id), 5632.f, 0u);
+			m.treasury += country.economy.monthly_tax + country.economy.monthly_production + country.economy.monthly_gold - land - naval - forts - state;
+			m.income_book[0] += country.economy.monthly_tax; m.income_book[1] += country.economy.monthly_production; m.income_book[3] += country.economy.monthly_gold;
+			m.expense_book[6] += land; m.expense_book[7] += naval; m.expense_book[8] += forts; m.expense_book[2] += state;
+		}
 	}
 	// Attrition, as EU4 computes it (decompiled from eu4.exe; docs/EU4_DECOMPILED_RULES.md), in percent of strength a month:
 	//  - supply: the owner's regiments in the province (its weight) over the supply limit, weight / limit when the weight
@@ -763,6 +769,7 @@ inline std::wstring preview_recruit(preview_catalog& catalog, uint16_t province,
 	if(!ship) country.military.manpower -= 1000;
 	else country.military.sailors -= crew;
 	country.military.treasury -= preview_recruit_ducats[kind];
+	country.military.expense_book[ship ? 12 : 11] += preview_recruit_ducats[kind];
 	// The blockaded static modifier: regiment_recruit_speed and ship_recruit_speed +0.2 (20% longer).
 	const double slower = preview_blockade(catalog, province) >= 1.0 ? 1.2 : 1.0;
 	catalog.recruitments.push_back({province, owner, uint16_t(type - catalog.unit_types.begin()), unsigned(std::lround(preview_recruit_days[kind] * slower))});

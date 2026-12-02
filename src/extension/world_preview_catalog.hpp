@@ -287,6 +287,13 @@ struct preview_country {
 		// Ducats. The start treasury is EU4's max(2 x monthly tax, 50) (docs/EU4_DECOMPILED_RULES.md). It grows by tax and
 		// production and pays land, naval, fort and state upkeep monthly: trade and advisors are not modelled.
 		double treasury = 0;
+		// The ledger since the start, in eu4.exe's slots (income FUN_140af28a0: 0 tax, 1 production, 2 trade, 3 gold, 9 loans
+		// (debasing books here too), 11 events, 12 spoils of war; expenses FUN_140af29f0: 0 advisor salaries, 1 interest, 2 state,
+		// 6 army, 7 fleet, 8 forts, 10 missionaries, 11 raising armies, 12 building fleets, 14 buildings, 16 repaid loans, 18
+		// hiring advisors, 19 events, 27 rooting out corruption, 28 embracing institutions, 31 trade company investments), to
+		// compare with a save's lastyearincome / lastyearexpense. Booked where the treasury changes; not read by the rules.
+		std::array<double, 19> income_book{};
+		std::array<double, 38> expense_book{};
 		// Bank loans (eu4_preview_war.hpp preview_advance_loans): amount, yearly interest in percent, months left.
 		struct loan { double amount = 0, interest = 4; unsigned months = 60; };
 		std::vector<loan> loans;

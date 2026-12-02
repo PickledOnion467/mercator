@@ -902,7 +902,10 @@ struct preview {
 		case preview_ui_action::advisor_hire:
 			// Hire an advisor from the player's pool (argument: row + 1); it takes its category's seat.
 			if(const auto player = frontend.playing_country(); player && target.argument >= 1) {
-				preview_hire_advisor(data.catalog, data.catalog.countries[player], target.argument - 1, uint16_t(state.current_date.value));
+				if(auto& nation = data.catalog.countries[player]; size_t(target.argument - 1) < nation.advisor_pool.size()) {
+					const double price = preview_hire_price(data.catalog, nation, nation.advisor_pool[target.argument - 1], preview_calendar_year(data.catalog));
+					if(price <= nation.military.treasury) preview_hire_advisor(data.catalog, nation, target.argument - 1, uint16_t(state.current_date.value), price);
+				}
 				preview_aggregate_economy(data.catalog);
 				frontend.invalidate();
 			}
@@ -1334,6 +1337,22 @@ struct preview {
 				{ const preview_clock_profile _p("start_deities"); preview_start_deities(data.catalog, preview_calendar_year(data.catalog), event_dice); }
 				{ const preview_clock_profile _p("fill_advisor_pools"); preview_fill_advisor_pools(data.catalog, int(data.catalog.today), event_dice); } // the start's pools
 				{ const preview_clock_profile _p("start_reform_progress"); preview_start_reform_progress(data.catalog); }
+				// EU4 books a month's income and upkeep at the start (both saves: the 1444 save's ledger holds 2x its monthly
+				// tables two days in, the 1445 save's tax, production and upkeep entries 4 months after 3 month ends).
+				// Here once: tax, production, gold and trade in, army, fleet, fort and state upkeep out (inferred from the
+				// ledgers; the call in eu4.exe is not traced).
+				if(!std::getenv("MERCATOR_NO_START_MONTH"))
+					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
+						auto& k = data.catalog.countries[id];
+						if(!k.owned) continue;
+						auto& m = k.military;
+						const double trade = id < data.catalog.country_trade_income.size() ? data.catalog.country_trade_income[id] : 0.0;
+						const double land = preview_land_upkeep(data.catalog, id), naval = preview_naval_upkeep(data.catalog, id),
+							forts = preview_fort_upkeep(data.catalog, id), upkeep = preview_state_upkeep(data.catalog, id, 5632.f, 0u);
+						m.treasury += k.economy.monthly_tax + k.economy.monthly_production + k.economy.monthly_gold + trade - land - naval - forts - upkeep;
+						m.income_book[0] += k.economy.monthly_tax; m.income_book[1] += k.economy.monthly_production; m.income_book[3] += k.economy.monthly_gold; m.income_book[2] += trade;
+						m.expense_book[6] += land; m.expense_book[7] += naval; m.expense_book[8] += forts; m.expense_book[2] += upkeep;
+					}
 				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
 					if(data.catalog.countries[id].owned) { const preview_clock_profile _p("fire_on_action"); preview_fire_on_action(data.catalog, "on_startup", id, &event_dice); }
 			}
@@ -1369,7 +1388,7 @@ struct preview {
 				// Trade: each country's monthly income from its home node (eu4_preview_trade.hpp).
 				{ const preview_clock_profile _p("refresh_trade"); preview_refresh_trade(data.catalog); }
 				for(size_t c = 1; c < data.catalog.countries.size() && c < data.catalog.country_trade_income.size(); ++c)
-					data.catalog.countries[c].military.treasury += data.catalog.country_trade_income[c];
+				{ data.catalog.countries[c].military.treasury += data.catalog.country_trade_income[c]; data.catalog.countries[c].military.income_book[2] += data.catalog.country_trade_income[c]; }
 				{ const preview_clock_profile _p("advance_loans"); preview_advance_loans(data.catalog); } // interest, loans due, loans for a negative treasury
 				if(preview_advance_coring(data.catalog)) { const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); } // cores finished: less overextension
 				if(preview_advance_construction(data.catalog)) { const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); } // buildings finished
@@ -3632,6 +3651,15 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							return std::to_string(l.advisors) + " " + std::to_string(l.state) + " " + std::to_string(l.interest) + " " + std::to_string(l.forts) + " " +
 								std::to_string(l.army) + " " + std::to_string(l.fleet); }() << " " << k.economy.monthly_gold << " "
 							<< [&] { const auto id = size_t(&k - data.catalog.countries.data()); return id < data.catalog.country_trade_income.size() ? data.catalog.country_trade_income[id] : -1.0; }() << "\n";
+				// ledger TAG <19 income slots> | <38 expense slots>: the cumulative ledger (military_values::income_book).
+				for(auto const& k : data.catalog.countries)
+					if(k.owned) {
+						dump << "ledger " << k.tag;
+						for(const double v : k.military.income_book) dump << " " << v;
+						dump << " |";
+						for(const double v : k.military.expense_book) dump << " " << v;
+						dump << "\n";
+					}
 				// MERCATOR_ESTATE_DRIFT=<months>: estate loyalty after that many months of drift alone (no events or AI), for
 				// comparing with a later save. Changes the catalog: for dump runs only.
 				char months_text[16] = {};

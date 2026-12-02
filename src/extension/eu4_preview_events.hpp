@@ -2802,7 +2802,7 @@ inline void preview_missionaries_day(preview_catalog& catalog) {
 }
 inline void preview_missionaries_month(preview_catalog& catalog) {
 	for(auto const& m : catalog.missionaries)
-		if(m.country < catalog.countries.size()) catalog.countries[m.country].military.treasury -= preview_missionary_maintenance(catalog, m.country, m.province);
+		if(m.country < catalog.countries.size()) { const double cost = preview_missionary_maintenance(catalog, m.country, m.province); catalog.countries[m.country].military.treasury -= cost; catalog.countries[m.country].military.expense_book[10] += cost; }
 }
 // A country's reforms change (add_government_reform, remove_government_reform). The old reforms' modifiers come off and
 // the new ones' go on (the basic reform counts while the list does not hold it, as at the import); the government
@@ -3881,7 +3881,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		return;
 	}
 	if(key == "add_prestige") { c.prestige = std::clamp(c.prestige + number, -100.0, 100.0); return; }
-	if(key == "add_treasury") { c.military.treasury += number; return; }
+	if(key == "add_treasury") { c.military.treasury += number; if(number >= 0) c.military.income_book[11] += number; else c.military.expense_book[19] -= number; return; }
 	// add_war_exhaustion (FUN_1405f9bf0): added through FUN_140364c20, which keeps it at 0 or more (no upper clamp there).
 	// add_heir_claim = N: the heir's claim, within 0 and 100.
 	// secondary_religion = <religion or scope word>: the country's secondary (syncretic) religion, then on_secondary_
@@ -3995,7 +3995,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(key == "add_adm_power") { c.military.power[0] += number; return; }
 	if(key == "add_dip_power") { c.military.power[1] += number; return; }
 	if(key == "add_mil_power") { c.military.power[2] += number; return; }
-	if(key == "add_years_of_income") { c.military.treasury += number * 12.0 * (c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold); return; }
+	if(key == "add_years_of_income") { const double v = number * 12.0 * (c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold); c.military.treasury += v; if(v >= 0) c.military.income_book[11] += v; else c.military.expense_book[19] -= v; return; }
 	if(key == "set_country_flag") { preview_set_country_flag(c, value); c.flag_dates.try_emplace(value, ctx.today); return; }
 	// set_in_empire = yes / no (country scope): all the country's provinces join or leave the Holy Roman Empire.
 	if(key == "set_in_empire" && (value == "yes" || value == "no")) {
@@ -5701,7 +5701,7 @@ inline void preview_corruption_month(preview_catalog& catalog) {
 			for(auto const& [key, value] : catalog.root_out_modifiers) c.start_modifiers[key] += value * (u - c.root_out_applied);
 			c.root_out_applied = u;
 		}
-		c.military.treasury -= preview_root_out_cost(catalog, unsigned(&c - catalog.countries.data()));
+		{ const double cost = preview_root_out_cost(catalog, unsigned(&c - catalog.countries.data())); c.military.treasury -= cost; c.military.expense_book[27] += cost; }
 		c.corruption = std::clamp(c.corruption + preview_country_modifier(c, "yearly_corruption") / 12.0, 0.0, 100.0);
 		const double share = c.corruption / 100.0, delta = share - c.corruption_applied;
 		if(delta == 0) continue;
@@ -5785,6 +5785,7 @@ inline void preview_loot_month(preview_catalog& catalog, int today) {
 				auto& k = catalog.countries[country];
 				const double share = loot * capacity / total;
 				k.military.treasury += share;
+				k.military.income_book[18] += share;
 				// A steppe horde (FUN_1407ac920 is taken to be that) gains NOMAD_LOOT_TRADITION (0.01) army tradition from a
 				// province looted afresh (LOOTED_DAYS since the last looting), and HORDE_UNITY_PER_LOOT (0.25) horde unity a
 				// ducat, x5 when the country takes part in no war (as FUN_1409f7a80 reads the war table; inferred).
@@ -5888,7 +5889,7 @@ inline void preview_update_investment_modifiers(preview_catalog& catalog) {
 // tier this one upgrades) is replaced, and the owner modifier is added as a permanent country modifier.
 inline bool preview_make_investment(preview_catalog& catalog, unsigned country, std::string const& area, size_t def, int year, uint16_t today) {
 	if(!preview_can_invest(catalog, country, area, def, year)) return false;
-	catalog.countries[country].military.treasury -= preview_investment_cost(catalog, country, area, def);
+	{ const double cost = preview_investment_cost(catalog, country, area, def); catalog.countries[country].military.treasury -= cost; catalog.countries[country].military.expense_book[31] += cost; }
 	auto const& category = catalog.trade_investments[def].category;
 	for(auto it = catalog.investments_made.begin(); it != catalog.investments_made.end(); ++it)
 		if(it->country == country && it->area == area && catalog.trade_investments[it->def].category == category) {
