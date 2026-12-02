@@ -63,10 +63,23 @@ The functions:
 
 **Deficit (`FUN_140123f70`).** The posts are sorted (`FUN_1401252d0`), and each post above its minimum is cut by the same step until the deficit is covered.
 
-**Still to trace.**
-- How +0x430's army and navy spending sets the maintenance sliders.
-- The other posts' records.
-- The caller that runs the budget each month and gives it the surplus.
+**The driver (`FUN_140122790`).** Runs per AI country, skipping rebels and countries without an AI (+0x3d0).
+- **Available income.** The income table (+0x770) without its one-off entries (indices 9–11, 13, 14 and the mask 0x27200). Less three fixed expenses from `FUN_14036a540` (not identified yet). At least 0.
+- **Posts, in order.** Each is built from that income, and its spending at +0x430[type] is clamped to its [minimum, maximum]:
+  - army `FUN_14011f780`;
+  - navy `FUN_1401200a0`;
+  - advisors `FUN_1401206a0`;
+  - `FUN_140120d60`;
+  - type 3, only with colonies or colonists (+0xabc): minimum from +0x7e4, maximum `DAT_14233d954` × income, priority 10000 / (1 + colonists +0xdf8);
+  - `FUN_140121220`;
+  - `FUN_140121dc0`;
+  - type 1 (the sliders' savings, `FUN_140121f70`);
+  - type 6: minimum +0x7cc, maximum `DAT_14233d938` × income, priority from the largest value of type 0x2a25 in a list × `DAT_14233d934` / (colonists + 1);
+  - `FUN_140122180`.
+- **Allocation.** With S the summed post spending, the surplus (income − S) goes to `FUN_140123ae0`. If the spending is still above income, the excess is cut by `FUN_140123f70`. `FUN_140123190` then applies the result.
+- **Spending persists** month to month at +0x430, so a post grows by steps (BUDGETING_ADJUSTMENT_STEP) while there is surplus.
+
+**Not ported.** Mercator's advisor budget B stays an approximation: the surplus after army, navy, fort and state upkeep, between 0.15 and 0.35 of income. A port needs the remaining posts (`FUN_140120d60`, `FUN_140121220`, `FUN_140121dc0`, `FUN_140122180`), `FUN_14036a540`'s expenses, and the persistent per-post spending.
 
 **The maintenance sliders do not come from the budget.** The budget's type-1 post (`FUN_140121f70`) only reads the sliders, to price the savings.
 
