@@ -199,6 +199,24 @@ The distance (`FUN_14088a390`) is great-circle, converted to map pixels (5632 to
 - **Home node power.** `TRADE_CAPITAL_POWER` (5), plus caravan power (development / 3, within 2..50) only when the node is `inland = yes` in common/tradenodes. Mewar's home Gujarat has its province power + 5; Rwanda's inland African Great Lakes has + 5 + 6. Home power now matches for 73 of 80 countries with neither ships nor merchants (55 before), and node retention within 0.05 for 34 of 77 nodes (25). Trade income within 5% fell from 132 to 124: the save's countries mostly have a merchant at home (+2), which the AI places in the first days, and the old caravan power had been offsetting it.
 - **Demand factor.** A country's node `val` is `max_pow` × `max_demand`. `max_demand` is 1 + its `global_trade_power` (prestige's 0.15 at 100, ideas), + 0.1 in its home node (`TRADE_POWER_HOME_BONUS`), halved when it collects away from home. Examples: Sweden 0.996 everywhere and 1.096 at home; England 1.067 / 1.167; Naples 0.497 collecting in Venice. Applied before the inland caravan fix, trade income within 5% fell from 132 to 123. Applied after it, the result is 126 (from 124), with production 393 and node retention 32 of 77 (34). It is applied.
 
+## Trade goods' province modifiers (to apply)
+
+Each good's `province = { }` block applies to the provinces producing it (common/tradegoods/00_tradegoods.txt). Mercator applies it only for force limits, state maintenance and trade power. The rest are not applied yet:
+
+| Good | Modifier |
+|---|---|
+| fish | `local_sailors_modifier` +0.25 |
+| cocoa | `local_manpower_modifier` +0.10 |
+| glass | `local_production_efficiency` +0.1 |
+| gems | `local_tax_modifier` +0.15 |
+| incense | `trade_value_modifier` +0.1 |
+| wine, sugar | `local_unrest` −1 |
+| cloth, cotton | `local_development_cost` −0.1 |
+| chinaware | `local_autonomy` −0.1 (a monthly change) |
+| wool, salt, copper, iron, slaves, tea, spices, coffee, tropical wood, livestock | their own `local_` terms |
+
+The fish term accounts for the unexplained 1.25× sailors of the 1445 save (Hamburg 1425 against 1140, Bremen, Verden, the Irish lordships). A good's `modifier = { }` block (fish: `global_sailors_modifier` 0.25) is the bonus for leading its trade, which is separate.
+
 ## Trade power propagation upstream
 
 - **Rule (`FUN_140b5fd20`, the node power tooltip).** A country's power in a node, / `TRADE_PROPAGATE_DIVIDER` (5), goes to each node that sends trade into it. It is dropped when below `TRADE_PROPAGATE_THRESHOLD` (2).
