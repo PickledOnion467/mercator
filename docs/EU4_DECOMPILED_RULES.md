@@ -2094,3 +2094,21 @@ Mercator's AI does none of these.
   - The weight takes ±400 of noise (`FUN_14018f0b0`) only when the game option at +0x23a3 is set.
   - Each personality then rolls rand % weight, and the highest wins.
   - **Against the 1445 save.** Mercator draws 130 militarist, 153 balanced, 186 capitalist and 196 diplomat, against the save's 203, 166, 148 and 148. The difference is in chance triggers Mercator cannot decide at the start (rivals, wars).
+
+**`CalcObjectives` (`FUN_140184360`): the order to port.**
+- **Setup.** It clears the objective list (AI +0x348) and flags capitalist and colonialist AIs with more than 4 provinces.
+- **The steps.** Unless the AI is locked (+0x81), it runs:
+  1. `FUN_14017b1a0`;
+  2. `FUN_1401829b0` (skipped in some states);
+  3. `FUN_140183420`;
+  4. `FUN_1401839d0`;
+  5. `FUN_1401855c0`;
+  6. `FUN_140186ac0`, when AI +0x50 or +0xc0 is set;
+  7. `FUN_14018aa50`;
+  8. `FUN_140187ad0`;
+  9. `FUN_140189e70`, merged into AI +200;
+  10. `RebuildEnemyList` (`FUN_14018b370`), into +0xf0 and +0x2c0;
+  11. `FUN_14018c8f0`, into +0x118 and +0x168;
+  12. `FUN_14018dd00`.
+- **The merge step.** Each list is merged with `FUN_14017fc00`. The enemy list (+0xf0) then drops entries already covered by the AI's wanted provinces (+0x98) or a positive entry in the maps at +0x188 / +0x1b0.
+- **Size.** Each step is several hundred decompiled lines. This is the AI diplomacy foundation, ported in this order, one function per step, each checked against the 1445 save's rivals, alliances and attitudes.
