@@ -5396,6 +5396,34 @@ inline void preview_update_blockades(preview_catalog& catalog) {
 // MAX_WAR_EXHAUSTION (20). The modifier holds the static modifier `peace` (-0.1) for a country not at war (the slot is
 // +0x5a0; where it is attached is not traced, the name is taken at its word) besides ideas and other sources. A country
 // some of whose provinces an enemy holds is marked: occupation (total_occupation) adds war exhaustion in a way not traced.
+// Monthly autonomy change: the owner's global_autonomy (government rank 2 -0.025, rank 3 -0.05, reforms, ideas ...) plus
+// the static `peace` (-0.1) when not at war, kept within 0..100. Between the 1444.11.13 and 1445.1.20 saves autonomy fell
+// by 0.3 in duchies, 0.375 in kingdoms and 0.45 in Ming: three months of -0.1, -0.125, -0.15. Not here: provinces'
+// local_autonomy modifiers and minimum autonomy (territories, colonies, corruption). Manpower and sailors, computed with
+// (1 - autonomy), are rescaled as add_local_autonomy does; tax and production follow in the next economy aggregation.
+inline void preview_autonomy_month(preview_catalog& catalog) {
+	std::vector<double> change(catalog.countries.size(), 0.0);
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto const& k = catalog.countries[id];
+		if(!k.owned) continue;
+		const bool at_war = std::ranges::any_of(catalog.wars, [&](auto const& w) {
+			return std::ranges::find(w.attackers, id) != w.attackers.end() || std::ranges::find(w.defenders, id) != w.defenders.end();
+		});
+		change[id] = preview_country_modifier(k, "global_autonomy") + (at_war ? 0.0 : catalog.peace_global_autonomy);
+	}
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+		const unsigned owner = catalog.owners[p];
+		if(!owner || owner >= change.size() || change[owner] == 0) continue;
+		auto& profile = catalog.province_profiles[p];
+		const double before = profile.local_autonomy;
+		profile.local_autonomy = std::clamp(before + change[owner], 0.0, 100.0);
+		if(catalog.countries[owner].capital != p && before < 100.0 && profile.local_autonomy != before) {
+			const double ratio = (100.0 - profile.local_autonomy) / (100.0 - before);
+			if(p < catalog.province_manpower.size()) catalog.province_manpower[p] *= ratio;
+			if(p < catalog.province_sailors.size()) catalog.province_sailors[p] *= ratio;
+		}
+	}
+}
 inline void preview_war_exhaustion_month(preview_catalog& catalog) {
 	const double peace = catalog.peace_war_exhaustion;
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {

@@ -1364,6 +1364,7 @@ struct preview {
 				preview_imperial_authority_tick(data.catalog); // the HRE's imperial authority
 				preview_loot_month(data.catalog, int(data.catalog.today)); // hostile armies loot
 				preview_war_exhaustion_month(data.catalog);
+				preview_autonomy_month(data.catalog); // autonomy falls by global_autonomy and peace's -0.1
 				preview_reform_progress_monthly(data.catalog);
 				preview_splendor_month(data.catalog); // ages' splendor
 				// The on_actions pulses for every country (eu4_preview_events.hpp). The player's events go to the event
@@ -3536,7 +3537,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				// comparing with a later save. Changes the catalog: for dump runs only.
 				char months_text[16] = {};
 				if(GetEnvironmentVariableA("MERCATOR_ESTATE_DRIFT", months_text, sizeof(months_text))) {
-					for(int m = std::atoi(months_text); m > 0; --m) { preview_estate_loyalty_month(data.catalog); data.catalog.today += 30; }
+					for(int m = std::atoi(months_text); m > 0; --m) { preview_estate_loyalty_month(data.catalog); preview_autonomy_month(data.catalog); data.catalog.today += 30; }
 					for(auto const& k : data.catalog.countries)
 						if(k.owned)
 							for(size_t e = 0; e < k.estate_keys.size() && e < k.estate_loyalty.size(); ++e)

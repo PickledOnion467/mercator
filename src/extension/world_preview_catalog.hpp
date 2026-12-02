@@ -772,6 +772,7 @@ struct preview_catalog {
 	// provinces in a peace (aggressive expansion, not modelled, may count against them).
 	std::unordered_set<unsigned> war_veterans, conquerors;
 	double peace_war_exhaustion = -0.1; // the static modifier `peace`'s war_exhaustion
+	double peace_global_autonomy = -0.1; // the static modifier `peace`'s global_autonomy (monthly autonomy change)
 	double total_occupation_war_exhaustion = 0.005; // the static modifier total_occupation's war_exhaustion, per occupied percent
 	double total_blockaded_war_exhaustion = 0.1; // the static modifier total_blockaded's war_exhaustion, fully blockaded
 	std::vector<bool> province_blockaded; // ports fully blockaded by hostile fleets (preview_update_blockades)

@@ -167,7 +167,7 @@ The distance (`FUN_14088a390`) is great-circle, converted to map pixels (5632 to
     - M: 2 when the owner is rank 1 (a duchy), otherwise 1.
   - **Fit.** Exact for 2163 of the 2472 owned provinces; Mercator's start, with the save's DLCs, matches 2051. The misses are mostly provinces whose owner changed on the start date (100) and DLC history blocks (Ming, Aragon, Lithuania).
   - **Capitals.** They keep the value in the save (Edirne 8.5); it counts as 0 wherever autonomy is used (`CAPITAL_MAX_AUTONOMY`).
-  - **Decay.** About 0.1 a month plus 0.025 for each rank above 1: between the saves, 0.3 for duchies, 0.375 for kingdoms and 0.45 for Ming.
+  - **Decay (`preview_autonomy_month`).** Each month autonomy changes by the owner's `global_autonomy` (rank 2 −0.025, rank 3 −0.05, reforms, ideas), plus the static `peace` (−0.1) when not at war. Between the saves that is 0.3 for duchies, 0.375 for kingdoms and 0.45 for Ming. Three months of it from Mercator's start match the 1445.1.20 save exactly for 2270 of 2472 provinces (1262 without). Province `local_autonomy` modifiers and minimum autonomy are not applied.
   - **Effect against the 1445 save.** Manpower within 1%: 577 (from 556). Sailors: 536 (525). Tax within 1%: 396 (388). Production within 2%: 343 (325). Gold: 26 of 32 (23).
   - `MERCATOR_PROVINCE_DUMP=ALL` writes each province's autonomy and unrest parts.
 - **DLCs.** The two reference saves were made under different DLCs:
