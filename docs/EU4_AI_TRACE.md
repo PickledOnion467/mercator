@@ -145,3 +145,30 @@ The functions:
 **In the saves.** By 1444.11.15 nearly every AI has granted `estate_church_clerical_oversight`, `estate_nobles_right_of_counsel` and `estate_burghers_free_enterprise` (days 1–4: their `ai_will_do` factor 10 × a weight above 1 passes 9.99).
 
 **Mercator.** Has only the held privileges' names (the history's `set_estate_privilege`). Porting needs the privileges themselves first: the definitions, their conditions and effects (loyalty and influence for the estate, land share, modifiers), and granting and revoking. Not done.
+
+## Estate privileges and interactions (ai.cpp, `FUN_1400a00e0`)
+
+**When it runs.** Per country, on the day (year × 365 + day of year) % 64 == the country's id % 64, or every day while the AI's flag at +0x3a is set. The flag stays set while the previous run granted, revoked or acted, which is why the 1444.11.13 save shows grants on four consecutive days: clerical oversight on 11.12, right of counsel 11.13, free enterprise 11.14, temple influence 11.15.
+
+**Grant.** For each estate of the country (+0x21b0, records of 0xa8), each privilege of the estate type (+0x528) is a candidate when:
+- its conditions hold (+0x590);
+- the slot check holds (`FUN_14009b330`):
+  - the estate has fewer privileges (+0x98) than min(`ESTATE_MAX_PRIVILEGES`, its slots `FUN_14071e9b0`);
+  - a privilege with influence (+0x854) keeps the estate's influence under `ESTATE_MAX_WANTED_INFLUENCE` (73);
+  - a privilege with land (+0x858) keeps crown land at least `ESTATE_MIN_WANTED_CROWNLAND` (33);
+- it can be granted (`FUN_14071edf0`: slots and its `can_select` / validity).
+
+**Score.** `ai_will_do` (`FUN_14072d150`: factor × each modifier's factor whose trigger holds) × the weight `FUN_14009b410` / 1000. The weight is:
+- 1000 + 2 × +0x850 − +0x854 − 2 × +0x858 / 100;
+- + 2 × +0x85c / 100 when the game flag (+0x2420 +0xe8) is set;
+- + 5 × each of three AI-state values × the country modifiers 0x124, 0x125 and 0x126.
+
+The fields +0x850 – +0x85c are the privilege's values: probably loyalty, influence, land share and max absolutism, in an order not yet confirmed. The score loses `ESTATE_PRIVILEGE_LAST_PENALTY` (3) when this would fill the last slot. The best score above `ESTATE_PRIVILEGE_GRANT_THRESHOLD` (9.99) is granted (command 0x397a).
+
+**Revoke.** The held privilege with the lowest score below `ESTATE_PRIVILEGE_REVOKE_THRESHOLD` (5.01) that can be revoked (`FUN_14071f430`) is revoked (command 0x397c). The last-slot penalty applies here too.
+
+**Interactions.** Then the estate interaction (seize land, … `FUN_140728430` list, 0x128 records) whose score (`FUN_140727e60`) beats `ESTATE_INTERACTION_THRESHOLD` (49.9) is taken. This is where the save's `recent_land_seizure` flags come from.
+
+**Prerequisite in Mercator.** Privileges are only a key list there: their modifiers, loyalty, influence, land share and max absolutism are not applied, not even for the 17 history grants.
+
+**Status.** Traced; not ported.
