@@ -2709,6 +2709,18 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				(void)emperor_id;
 				(void)states;
 			}
+			// An empire (government rank 3) accepts every culture of its primary culture's group (inferred from the 1445 save,
+			// 6 DLCs: the same-group provinces of the three empires, Ming (80), Ethiopia and Austria, have the start autonomy
+			// of accepted cultures (2.5, not 5), while every rank 1-2 country's same-group provinces have 5; Ming's tax was
+			// 12% under the save's). The 1444 save (21 DLCs) does not show it. Set at the start only.
+			for(auto& country : catalog.countries) {
+				if(!country.owned || country.rank < 3 || country.culture_key.empty()) continue;
+				const auto group = catalog.culture_group_of(country.culture_key);
+				if(group.empty()) continue;
+				for(auto const& [culture, g] : catalog.culture_groups)
+					if(g == group && culture != country.culture_key && std::ranges::find(country.accepted_culture_keys, culture) == country.accepted_culture_keys.end())
+						country.accepted_culture_keys.push_back(culture);
+			}
 			compute_preview_economy(catalog, {&province_rules}, vassals, subjects);
 			// Unit types, the countries' military values and their starting armies and fleets.
 			catalog.unit_types.clear();
