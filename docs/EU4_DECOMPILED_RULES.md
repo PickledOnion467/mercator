@@ -2086,3 +2086,11 @@ Mercator's AI does none of these.
   - claims and casus belli (`FUN_1403ae8f0`), can-rival, alliances, and its subject relations.
 - **What that needs.** The AI's province-conquest evaluation (the wanted-province list), another subsystem.
 - **The dependency chain.** Rivals, attitudes, alliances and trade leagues need the strategy values; the strategy values need the AI's province wishes. That is the full AI diplomacy foundation, a multi-part port.
+
+**`CAIStrategy::Recalculate` (`FUN_140182580`), the strategy layer's entry point.**
+- **Order.** `FUN_14017b400`, then the AI personality draw (once), then `FUN_14017dff0`, `FUN_140182800`, `FUN_140184360`, `FUN_140184180`, `FUN_14017db00` and `FUN_1401802c0`. The pieces log as `CalcAttitudes`, `CalcObjectives`, `RebuildThreatList` and `RebuildEnemyList`, with the score adders `AddRivalScore`, `AddThreat`, `AddBefriend`, `AddProtect` and `AddAntagonize`.
+- **The personality draw (ported).**
+  - Each personality's chance weight is its factor × each modifier block's factor whose triggers hold, at most 300000. A factor of 0 rules it out.
+  - The weight takes ±400 of noise (`FUN_14018f0b0`) only when the game option at +0x23a3 is set.
+  - Each personality then rolls rand % weight, and the highest wins.
+  - **Against the 1445 save.** Mercator draws 130 militarist, 153 balanced, 186 capitalist and 196 diplomat, against the save's 203, 166, 148 and 148. The difference is in chance triggers Mercator cannot decide at the start (rivals, wars).
