@@ -112,10 +112,10 @@ inline void preview_advisors_month(preview_catalog& catalog, int today, std::mt1
 	}
 }
 // The AI's advisors (eu4.exe FUN_14011b2e0, ai_economy.cpp). With S the hired advisors' salaries and B the budget
-// post's spending: above B x ADVISOR_BUDGET_THRESHOLD (1.25) it fires one (FUN_14011acf0 picks; here the dearest), below
+// post's spending: above B x ADVISOR_BUDGET_THRESHOLD (1.25) it fires one (FUN_14011acf0 picks), below
 // B / 1.25 it hires or promotes FUN_14011a8d0's best choice when the salary still fits under B / 1.25. Approximations:
 // B is the post's minimum, ADVISOR_BUDGET_FRACTION_MIN (0.15) x monthly income (the budget allocation is not ported);
-// the firing picks the dearest (FUN_14011acf0 not ported); hiring is free as for the player. The choice is below
+// the firing choice is below; hiring is free as for the player. The choice is below
 // (preview_ai_advisors). The 1445 save: 69 of 666 countries pay advisors.
 // Promoting a hired advisor (the AI's evaluation FUN_140116b40 and the cost FUN_1401ad2d0 give the checks): Cradle of
 // Civilization (DLC flag 0x14233ff24, mask bit 0x800), skill below MAXIMUM_ADVISOR_SKILL (5), the advisor's culture
@@ -174,18 +174,33 @@ inline void preview_ai_advisors(preview_catalog& catalog, unsigned player) {
 		const double surplus = income - preview_land_upkeep(catalog, id) - preview_naval_upkeep(catalog, id) - preview_fort_upkeep(catalog, id) - preview_state_upkeep(catalog, id, 5632.f, 0);
 		const double budget = std::clamp(surplus, 0.15 * income, 0.35 * income);
 		double salaries = 0, last = 0;
-		size_t dearest = 3, filled = 0;
-		double dearest_salary = -1;
+		size_t filled = 0;
 		for(size_t seat = 0; seat < c.advisors.size(); ++seat)
 			if(c.advisors[seat]) {
 				const double salary = preview_advisor_salary(catalog, c, *c.advisors[seat], year);
 				salaries += salary;
 				last = salary;
 				++filled;
-				if(salary > dearest_salary) { dearest_salary = salary; dearest = seat; }
 			}
 		if(salaries > budget * 1.25) {
-			if(dearest < 3) preview_fire_advisor(catalog, c, dearest);
+			// Which one (FUN_14011acf0 -> FUN_140116b40 type 2): of the advisors hired at least a year ago (+0x56 + 1 year;
+			// eu4.exe also needs the advisor's flag at +0x5b, taken as set), the one with the lowest r x ai_will_do + 1 -
+			// salary / B; none when every one is newer.
+			const preview_trigger_scope fire_scope{&catalog, id, year, 0, id};
+			size_t worst = 3;
+			double worst_value = 0;
+			for(size_t seat = 0; seat < c.advisors.size(); ++seat) {
+				if(!c.advisors[seat] || int(catalog.today) < int(c.advisors[seat]->hired) + 365) continue;
+				auto const& a = *c.advisors[seat];
+				double will = 1;
+				if(const auto* type = preview_advisor_type(catalog, a.type); type && type->ai_will_do)
+					will = preview_ai_will_do(*catalog.event_documents[type->document], type->ai_will_do, fire_scope);
+				const unsigned h = (id * 2654435761u + unsigned(catalog.today) * 40503u + unsigned(seat) * 97u) * 1664525u + 1013904223u;
+				const double r = 1.0 - double((h >> 8) % 200u) / 1000.0;
+				const double v = r * will + 1.0 - preview_advisor_salary(catalog, c, a, year) / std::max(1e-9, budget);
+				if(worst == 3 || v <= worst_value) { worst = seat; worst_value = v; }
+			}
+			if(worst < 3) preview_fire_advisor(catalog, c, worst);
 			break;
 		}
 		if(salaries >= budget / 1.25 || budget <= 0) break;

@@ -127,7 +127,7 @@ The functions:
 - **Mercator (`preview_ai_advisors`).** It ports the value and the checks above, for both hires and promotions. Approximations:
   - B is the surplus after army, navy, fort and state upkeep, kept between 0.15 and 0.35 of income (the allocation is not ported);
   - up to three changes a month, where eu4.exe runs the hire on 9 days in 10;
-  - firing takes the dearest advisor (`FUN_14011acf0` is not ported);
+  - firing (`FUN_14011acf0`, ported): of the advisors hired at least a year ago (+0x56 + 1 year, with a flag at +0x5b taken as set), the one with the lowest r × ai_will_do + 1 − salary / B; none if all are newer;
   - r comes from a hash.
 - **Against the 1445 save** (`MERCATOR_ESTATE_DRIFT=2`, pools filled, the save's DLCs):
   - 642 of 664 countries are right on having advisors or not;
