@@ -358,3 +358,17 @@ Approximations:
 - Home merchants: 538 in the save, 511 in the port.
 - With 3 steps: 869 / 868 / 866.
 - France is the save's player (it placed its own merchants).
+
+## Recruiting (ai_recruit.cpp), started
+
+**Observed (1445 save, 70 days).** 96 AI countries have exactly one regiment more than Mercator, at peace (Albania 6, Poland 22, Austria 18, Genoa 10). Mercator's AI recruits only at war, so EU4's peacetime recruiting is missing. Half of the 96 end at their force limit, half below it.
+
+**The minister.** `CAIKing::Start()` (`FUN_1401484a0`) creates the ministers. The `ai_recruit.cpp:48` one is allocated with 0xab0 bytes, vtable `0x141c40438`. Its own methods, against the religion minister's vtable `0x141c40870`:
+- +0x000 `FUN_140168000`: the destructor.
+- +0x188 `FUN_140168040`: init. +0xa58 = 0x461c3c00 (9999.0f), +0xa5c from the game state +0x1dd0.
+- +0x060 `FUN_140168070`: the update.
+  - It sets +0x20 to rand % 3 + 1.
+  - When the country (+0x400 or +0x459 set) passes `FUN_1400e6000`, it builds command 0x165 objects (vtables `0x141c54918` / `0x141c547c8`, subtypes 0x3000 / 0x3001) from `FUN_14016ccf0` or `FUN_140169d70` and compares them with country +0x710 / +0x70c.
+  - Which country decision this is (unit type choice?) is not yet established.
+
+`ghidra_scripts/VtableDump.java <out> <address> <count>` (in the Tools folder) prints a vtable's function pointers.
