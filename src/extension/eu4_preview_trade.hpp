@@ -125,6 +125,18 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 			if(m.steer) steering[m.node][unsigned(c)] = m.direction;
 			else collecting[m.node][unsigned(c)] = true;
 		}
+	// Trade power modifiers on all of a country's power in a node (the save's val = max_pow x max_demand): x (1 +
+	// global_trade_power (prestige, ideas ...) + TRADE_POWER_HOME_BONUS (0.1) in its home node). 1445 save: Sweden 0.996
+	// everywhere and 1.096 at home, Denmark 1.011 / 1.111, England 1.067 / 1.167. The halving away from home when collecting
+	// is applied below (effective). Not traced.
+	for(size_t n = 1; n < nodes; ++n)
+		for(auto& [c, value] : power[n]) {
+			if(c >= countries) continue;
+			auto const& modifiers = catalog.countries[c].start_modifiers;
+			const auto found = modifiers.find("global_trade_power");
+			const double factor = 1.0 + (found != modifiers.end() ? found->second : 0.0) + (home[c] == n ? 0.1 : 0.0);
+			value *= std::max(0.0, factor);
+		}
 	// Enforced trade power transfers (the 1444 save's transfer_trade_power entries, amount 0.5, made on the start day): a
 	// trade league member to its leader, and a subject whose type has transfer_trade_power, or transfer_trade_if_merchant_
 	// republic with a merchant republic overlord (vassals Naxos -> Venice, Sofala -> Kilwa), to its overlord. Half the
