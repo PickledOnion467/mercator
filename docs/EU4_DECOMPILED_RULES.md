@@ -2133,6 +2133,25 @@ Mercator's AI does none of these.
   - Its early exits return 0 (not wanted) or 200 (a flat value when the province passes `FUN_140a0fbf0` under a game rule at `DAT_14233ff30`).
   - It then weighs the province by the AI personality (`ai_capitalist`, `ai_diplomat`, `ai_militarist`, `ai_balanced`, `ai_colonialist` branches), distance, ownership, claims and cores (`FUN_1403739f0`, `FUN_140a1def0`, `FUN_1409facc0`, `FUN_140180f70` …).
   - Next: read it in full and port it, then check the wanted provinces against the rivals and casus belli the 1445 save shows.
+  - **Lines 1–300, structure** (predicates not yet identified, by address):
+    - **Returns 0:**
+      - a province without +0x338;
+      - one the AI owns;
+      - a province of a terrain or type flag (+0x28 +0x228 bit 3) unset;
+      - one flagged +0x959 & 0x10 that the AI has not discovered (bit array +0x5e0);
+      - checks for the curia or papal holder (`FUN_14040a790`, game +0x15e0);
+      - both countries under `FUN_1403d7f90` unless game +0x1ad0.
+    - **Flat 200** when a game rule (`DAT_14233ff30`) holds and the AI's per-country table (game +0x1d48) allows, if `FUN_140a0fbf0(province, ai)`.
+    - **The score starts at a base `local_1c0`:**
+      - +500000 for province 1020 (0x3fc) under two religion or culture tests;
+      - +300000 when the province is on the AI culture-group list (+0xf30 +0x590) and the owner's group differs;
+      - with no AI → owner relation entry: +100000, or +150000 when `FUN_140099e40` / `FUN_140129220` hold, when `FUN_140098840(province, ai)` (a core or claim?);
+      - −50000 for each other core holder that `FUN_1403739f0(ai, holder)` accepts;
+      - returns 0 when `FUN_1403c4e90(ai, owner)` holds.
+    - **Then:**
+      - +50000 from `FUN_1409f8450`'s first flag, with an overlord / alliance condition through +0x14b0 +0x8a0;
+      - −30000 from its second flag, unless the owner's relation says otherwise (returns 0 then).
+    - **The next block** starts from (the AI's province count + 2) × 30, compared with the squared distance `FUN_140a14870` when the AI's +0x1400 is 1.
 
 ## Start armies and force limits (1444 and 1445 saves)
 
