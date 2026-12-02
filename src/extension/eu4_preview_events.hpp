@@ -2764,7 +2764,7 @@ inline double preview_missionary_maintenance(preview_catalog const& catalog, uns
 	return .5 * development * (1.0 + .75 * profile.local_autonomy / 100.0) * (1.0 + .005 * years) / 12.0 *
 		(1.0 + preview_country_modifier(catalog.countries[country], "missionary_maintenance_cost"));
 }
-inline bool preview_can_send_missionary(preview_catalog const& catalog, unsigned country, uint16_t p) {
+inline bool preview_can_send_missionary(preview_catalog const& catalog, unsigned country, uint16_t p, bool need_strength = true) {
 	if(!country || country >= catalog.countries.size() || p >= catalog.owners.size() || catalog.owners[p] != country) return false;
 	auto const& c = catalog.countries[country];
 	auto const& profile = catalog.province_profiles[p];
@@ -2774,10 +2774,10 @@ inline bool preview_can_send_missionary(preview_catalog const& catalog, unsigned
 	if(preview_missionary_at(catalog, p)) return false;
 	if(std::ranges::any_of(c.coring, [&](auto const& e) { return e.province == p; })) return false;
 	if(std::ranges::any_of(catalog.constructions, [&](auto const& k) { return k.province == p; })) return false;
-	return preview_missionary_strength(catalog, country, p) > 0;
+	return !need_strength || preview_missionary_strength(catalog, country, p) > 0;
 }
-inline bool preview_send_missionary(preview_catalog& catalog, unsigned country, uint16_t p) {
-	if(!preview_can_send_missionary(catalog, country, p)) return false;
+inline bool preview_send_missionary(preview_catalog& catalog, unsigned country, uint16_t p, bool need_strength = true) {
+	if(!preview_can_send_missionary(catalog, country, p, need_strength)) return false;
 	catalog.missionaries.push_back({p, country});
 	if(catalog.province_conversion_progress.size() < catalog.owners.size()) catalog.province_conversion_progress.resize(catalog.owners.size(), 0.0);
 	return true;
@@ -2804,6 +2804,63 @@ inline void preview_missionaries_day(preview_catalog& catalog) {
 inline void preview_missionaries_month(preview_catalog& catalog) {
 	for(auto const& m : catalog.missionaries)
 		if(m.country < catalog.countries.size()) { const double cost = preview_missionary_maintenance(catalog, m.country, m.province); catalog.countries[m.country].military.treasury -= cost; catalog.countries[m.country].military.expense_book[10] += cost; }
+}
+// The AI's missionaries (eu4.exe FUN_140173370, the religion minister; candidates FUN_1401738f0, score FUN_140173d30):
+// - Budget: the missionary budget post's spending (country +0x43c) less the current missionary maintenance. The post is
+//   not ported: here 0.05 x monthly income (tax, production, gold, trade), calibrated: the 1445 save has 37 senders;
+//   0.05 gives 38 (27 the same countries), 0.08 gives 55 and MISSIONARY_FRACTION's 0.15 gives 89. The save's picks bound
+//   each budget between 0.13 and 0.9 ducats with no fixed share of income, so the post's real allocation is needed.
+// - Open: EU4 rarely picks the capital, which the x10 puts first here (Bohemia, Bengal, Jaunpur, Syria, the Timurids);
+//   a candidate filter on byte +0x46e (with a positive FUN_1402ffc60) is not identified. Same province as the save: 17
+//   of 27.
+// - Candidates: owned provinces it controls and has a core on, of another religion, free of other work, where its base
+//   missionary strength (global + heretic/heathen modifiers, FUN_140355d80) is at least 0.010.
+// - Score: base strength x 100 / (1 + its tolerance of the province's religion when positive; FUN_1402ffc60, read as
+//   the tolerance, inferred) x 3 in the capital's area x 2 for a heathen religion x 10 for the capital x 1.5 for each
+//   land neighbour of the country's religion x (1 - autonomy / 500); a candidate needs at least 1. Not ported: x5 / x20
+//   for a religion with local missionary strength of 1 or more, x200 for provinces in a list at +0x590, and a per-
+//   province factor from +0x628 (taken as 1).
+// - Sending: candidates by score, highest first; each is sent while its monthly maintenance is below the budget left,
+//   which it then takes (the send needs a free missionary). Run after the month's booking: the 1445 save's 37 missions
+//   began on 2-4 December, after the first.
+inline void preview_ai_missionaries(preview_catalog& catalog, unsigned player) {
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& c = catalog.countries[id];
+		if(!c.owned || id == player || c.religion_key.empty()) continue;
+		const auto busy = std::ranges::count_if(catalog.missionaries, [&](auto const& m) { return m.country == id; });
+		if(double(busy) >= preview_country_modifier(c, "missionaries")) continue;
+		const double trade = id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0;
+		double budget = 0.05 * (c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold + trade);
+		for(auto const& m : catalog.missionaries) if(m.country == id) budget -= preview_missionary_maintenance(catalog, id, m.province);
+		if(budget <= 0) continue;
+		std::vector<std::pair<double, uint16_t>> candidates;
+		for(uint16_t p = 0; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+			if(catalog.owners[p] != id || (p < catalog.controllers.size() && catalog.controllers[p] != id)) continue;
+			auto const& profile = catalog.province_profiles[p];
+			if(profile.religion_key.empty() || profile.religion_key == c.religion_key) continue;
+			if(std::ranges::find(profile.core_countries, id) == profile.core_countries.end()) continue;
+			const bool heretic = catalog.religion_group_of(profile.religion_key) == c.religion_group_key;
+			const double base = std::min(.99, preview_country_modifier(c, "global_missionary_strength") +
+				preview_country_modifier(c, heretic ? "global_heretic_missionary_strength" : "global_heathen_missionary_strength"));
+			if(base < .010 || !preview_can_send_missionary(catalog, id, p, false)) continue;
+			const double tolerance = preview_religion_tolerance(catalog, c, profile.religion_key, true);
+			double score = base * 100.0 / (tolerance > 0 ? 1.0 + tolerance : 1.0);
+			if(c.capital < catalog.province_profiles.size() && !profile.area_key.empty() && profile.area_key == catalog.province_profiles[c.capital].area_key) score *= 3.0;
+			if(!heretic) score *= 2.0;
+			if(p == c.capital) score *= 10.0;
+			if(p < catalog.neighbors.size())
+				for(const auto q : catalog.neighbors[p])
+					if(q < catalog.province_profiles.size() && (q >= catalog.water_province.size() || !catalog.water_province[q]) && catalog.province_profiles[q].religion_key == c.religion_key)
+						score *= 1.5;
+			score *= 1.0 - profile.local_autonomy / 500.0;
+			if(score >= 1.0) candidates.emplace_back(score, p);
+		}
+		std::ranges::stable_sort(candidates, [](auto const& a, auto const& b) { return a.first > b.first; });
+		for(auto const& [score, p] : candidates) {
+			const double cost = preview_missionary_maintenance(catalog, id, p);
+			if(cost < budget && preview_send_missionary(catalog, id, p, false)) budget -= cost;
+		}
+	}
 }
 // A country's reforms change (add_government_reform, remove_government_reform). The old reforms' modifiers come off and
 // the new ones' go on (the basic reform counts while the list does not hold it, as at the import); the government

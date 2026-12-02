@@ -502,3 +502,27 @@ So the wanted-province score's "revolts" term reads: when the AI is not a mercha
   - **The charge counter** +0x109c is the save's `debase_recharge_need`. A debase needs DEBASE_MAX_STORED_MONTHS (60) − it ≥ DEBASE_MONTHS_PER_CHARGE (12). After a debase it stands at 12 and falls by one a month (the 1445 save: 9 for 30 countries, 10 for 7).
   - **The payout** is floor(6 × estimated loan): Kumaon 1 (0.255), Epirus 5 (0.935), the Nogai 46 (7.82), Venice 89 (14.875). It is booked under income slot 9 (loans).
   - **Open (1445 save, 37 debasers).** Most are minors that end near 55 ducats with no hiring or recruiting. They debased in the first month (recharge 9), so their treasury (+0xbb0) was under 10 at an AI tick then, which Mercator's treasuries (50 + a month) never are. Two guesses, neither confirmed: the start gift max(2X, 50) arrives after the first AI ticks, or some start spending is not in the ledger. The first path's flag loop (+0x4bd – +0x4c1 over the list at +0x1280+0x80) is not identified.
+
+
+## Missionaries (religion minister, traced 2026-12-02; ported in part as `preview_ai_missionaries`)
+
+- **Where.** The religion minister (vtable 0x141c40870) updates through `FUN_140173180` → `FUN_140173370`.
+- **Budget.** It is the missionary post's spending (country +0x43c, post type 3) less the current missionary upkeep (`FUN_14034c660`).
+  - Over budget: missionaries are recalled from the lowest-scored provinces until it fits. A missionary whose base strength is below 0.005 is recalled outright.
+  - Otherwise, with a free missionary: candidates from `FUN_1401738f0`, sorted by priority, highest first (the insertion sort `FUN_140176280`). Each candidate whose monthly upkeep is below the remaining budget is sent (`FUN_1401740e0`, command 0x28cb) and takes its upkeep from the budget.
+- **Candidates (`FUN_1401738f0`).** Provinces the country owns and controls, with no rebels and nothing else at work (`FUN_1403548d0`, `FUN_140a1baf0`), and of another religion. The province's core list (+0x490) must hold the country. Base strength (`FUN_140355d80`) must be at least 0.010; that is `global_missionary_strength` + the province's `local_missionary_strength` + `global_heretic_/heathen_missionary_strength`, capped at 0.99, with no development term. A province is excluded when `FUN_1402ffc60` is positive and byte +0x46e is 1. The score × a per-province factor (list +0x628, default 1) must be at least 1. Priority = score × 1000 + 0.5; cost = yearly upkeep / 12.
+- **Score (`FUN_140173d30`).**
+  - Base strength × 100, / (1 + `FUN_1402ffc60` / 1000) when positive. `FUN_1402ffc60` builds a tooltip breakdown for the province's religion; read as the tolerance of it, inferred.
+  - × 3 when the province's +0x340 matches the capital's (taken as the area).
+  - × 2 for a heathen religion (another group).
+  - × 5 or × 20 for a religion with `local_missionary_strength` ≥ 1.
+  - × 200 for a province in a list at country +0x590.
+  - × 10 for the capital.
+  - × 1.5 for each land neighbour of the country's religion.
+  - × (1 − autonomy / 500).
+  - Constants read from the binary: 3.0, 5.0, 20.0, 200.0, 10.0, 1.5, 500.
+- **1445 save.** 37 missions, begun on 2–4 December, after the first month-end (Mercator runs the update after each month's booking).
+  - Mercator, with a budget of 0.05 × income (calibrated): 38 senders, 27 of them the same countries, and 17 of those 27 to the same province.
+  - The save's picks bound each budget between 0.13 and 0.9 ducats, with no fixed share of income.
+  - EU4 rarely picks the capital, which Mercator puts first: probably the +0x46e filter, not identified.
+  - Missionary upkeep: 22.9 in Mercator against 9.0 in the save.

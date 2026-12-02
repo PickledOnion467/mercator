@@ -1403,6 +1403,7 @@ struct preview {
 				{ const preview_clock_profile _p("update_blockades"); preview_update_blockades(data.catalog); } // ports blockaded by hostile fleets
 				{ const preview_clock_profile _p("trade_companies_month"); preview_trade_companies_month(data.catalog); } // strong companies, trade company bonus
 				{ const preview_clock_profile _p("missionaries_month"); preview_missionaries_month(data.catalog); } // missionary maintenance
+				{ const preview_clock_profile _p("ai_missionaries"); preview_ai_missionaries(data.catalog, unsigned(frontend.playing_country())); }
 				{ const preview_clock_profile _p("devastation_month"); preview_devastation_month(data.catalog); } // devastation from occupation, sieges and blockades
 				{ const preview_clock_profile _p("revanchism_month"); preview_revanchism_month(data.catalog); }
 				{ const preview_clock_profile _p("corruption_month"); preview_corruption_month(data.catalog); } // yearly_corruption / 12, its static modifier
@@ -3654,6 +3655,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							return std::to_string(l.advisors) + " " + std::to_string(l.state) + " " + std::to_string(l.interest) + " " + std::to_string(l.forts) + " " +
 								std::to_string(l.army) + " " + std::to_string(l.fleet); }() << " " << k.economy.monthly_gold << " "
 							<< [&] { const auto id = size_t(&k - data.catalog.countries.data()); return id < data.catalog.country_trade_income.size() ? data.catalog.country_trade_income[id] : -1.0; }() << "\n";
+				// missionary TAG <EU4 province id>: the missionaries at work.
+				for(auto const& m : data.catalog.missionaries)
+					if(m.country < data.catalog.countries.size() && m.province < data.catalog.province_profiles.size())
+						dump << "missionary " << data.catalog.countries[m.country].tag << " " << data.catalog.province_profiles[m.province].original_id << "\n";
 				// ledger TAG <19 income slots> | <38 expense slots>: the cumulative ledger (military_values::income_book).
 				for(auto const& k : data.catalog.countries)
 					if(k.owned) {
