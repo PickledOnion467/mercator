@@ -132,8 +132,21 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 			// A merchant in the home node collects there anyway; it adds the power bonus and TRADE_MERCHANT_PRESENT (1445
 			// save: RWA max_pow 17.32 = province 4.32 + capital 5 + caravan 6 + 2; money / total 1.196 for RWA, 1.193 BUU).
 			if(m.node == home[c]) { home_merchant[c] = 1; continue; }
-			if(m.steer) steering[m.node][unsigned(c)] = m.direction;
-			else collecting[m.node][unsigned(c)] = true;
+			if(m.steer) {
+				steering[m.node][unsigned(c)] = m.direction;
+				// A steering merchant also brings the country's caravan power (development / 3, 2-50, x (1 + caravan_power))
+				// when the node or the country's home node is inland. Inferred from the 1445 save, not traced: max_pow - province
+				// - ship - transfers - 2 - upstream propagation is the caravan power for 468 of 499 steering merchants (ENG in
+				// Champagne, VEN in Wien and LIT in Crimea 50, TIM in Samarkand 47.33, BOH in Wien 39.67), and 0 when both nodes
+				// are at sea (AYU in Burma, HSA in Lubeck). Collecting merchants get none (17 of 25 would otherwise be wrong).
+				const bool inland_here = m.node < catalog.trade_node_inland.size() && catalog.trade_node_inland[m.node];
+				const bool inland_home = home[c] && home[c] < catalog.trade_node_inland.size() && catalog.trade_node_inland[home[c]];
+				if(inland_here || inland_home) {
+					double caravan = std::clamp(development[c] / 3.0, 2.0, 50.0);
+					if(const auto found = catalog.countries[c].start_modifiers.find("caravan_power"); found != catalog.countries[c].start_modifiers.end()) caravan *= 1.0 + found->second;
+					power[m.node][unsigned(c)] += caravan;
+				}
+			} else collecting[m.node][unsigned(c)] = true;
 		}
 	// Trade power modifiers on all of a country's power in a node (the save's val = max_pow x max_demand): x (1 +
 	// global_trade_power (prestige, ideas ...) + TRADE_POWER_HOME_BONUS (0.1) in its home node). 1445 save: Sweden 0.996
