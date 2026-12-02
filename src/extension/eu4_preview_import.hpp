@@ -2042,6 +2042,16 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				auto history_document = std::make_shared<mercator::eu4::script::Document>(
 					mercator::eu4::script::parse(read_pdx_asset(history->second), mercator::eu4::display_path(history->second)));
 				const auto record = historical_country_record(*history_document, uint32_t(sdk.date));
+				// Ruler skills the scenario leaves at 0/0/0 (93 countries, e.g. Jaunpur's 1436 Mahmud Shah, ADM 5 DIP 2 MIL 2):
+				// the history's last monarch, its keys read in any case; a ruler the scenario leaves out entirely likewise.
+				if(record.ruler_present && (record.ruler_skills[0] || record.ruler_skills[1] || record.ruler_skills[2]) &&
+						!entry.ruler_skills[0] && !entry.ruler_skills[1] && !entry.ruler_skills[2]) {
+					if(entry.ruler.empty() && !record.ruler_name.empty()) {
+						entry.ruler = preview_script_text(record.ruler_name);
+						entry.ruler_dynasty = preview_script_text(record.ruler_dynasty);
+					}
+					entry.ruler_skills = record.ruler_skills;
+				}
 				if(!record.effects.empty()) {
 					entry.history_effects_document = uint32_t(catalog.event_documents.size());
 					entry.history_effects = record.effects;

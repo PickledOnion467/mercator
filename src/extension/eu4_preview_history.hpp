@@ -65,6 +65,10 @@ struct preview_country_record {
 	std::string heir_birth; // the last heir's birth_date (any case: some files write birth_Date)
 	double piety = 0, army_professionalism = 0; // add_piety / add_army_professionalism sums
 	uint32_t ruler_inauguration = 0; // the date (YYYYMMDD) of the last `monarch` entry; 0 when undated
+	// The last `monarch`'s name, dynasty and skills (keys in any case), for rulers the scenario leaves out.
+	std::string ruler_name, ruler_dynasty;
+	std::array<int, 3> ruler_skills{};
+	bool ruler_present = false;
 };
 inline preview_country_record historical_country_record(mercator::eu4::script::Document const& document, uint32_t date) {
 	preview_country_record record;
@@ -91,6 +95,17 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 				record.ruler_culture.clear();
 				record.consort = {};
 				if(const auto when = entry_dates.find(index); when != entry_dates.end()) record.ruler_inauguration = when->second; else record.ruler_inauguration = 0;
+				record.ruler_present = true;
+				record.ruler_name.clear(); record.ruler_dynasty.clear(); record.ruler_skills = {};
+				for(auto child = node.first_child; child; child = document.nodes[child].next_sibling) {
+					std::string key = document.nodes[child].key;
+					for(auto& ch : key) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+					if(key == "name") record.ruler_name = document.nodes[child].value;
+					else if(key == "dynasty") record.ruler_dynasty = document.nodes[child].value;
+					else if(key == "adm") record.ruler_skills[0] = std::atoi(document.nodes[child].value.c_str());
+					else if(key == "dip") record.ruler_skills[1] = std::atoi(document.nodes[child].value.c_str());
+					else if(key == "mil") record.ruler_skills[2] = std::atoi(document.nodes[child].value.c_str());
+				}
 				for(auto child = node.first_child; child; child = document.nodes[child].next_sibling)
 					if(document.nodes[child].key == "female") record.ruler_female = document.nodes[child].value == "yes";
 					else if(document.nodes[child].key == "culture") record.ruler_culture = document.nodes[child].value;
