@@ -5445,13 +5445,14 @@ inline void preview_start_ai_personalities(preview_catalog& catalog, unsigned pl
 			}
 			weights.push_back(std::max(0.0, weight));
 		}
-		double total = 0;
-		for(const auto w : weights) total += w;
-		if(total <= 0) continue;
-		double roll = std::uniform_real_distribution<double>(0.0, total)(dice);
+		// The draw (traced, CAIStrategy::Recalculate FUN_140182580): each personality rolls rand % its weight (whole
+		// numbers; none at 0), and the highest roll wins, the first on a tie (was a weighted roulette draw).
+		int best = 0;
 		for(size_t i = 0; i < weights.size(); ++i) {
-			if(roll < weights[i]) { c.ai_personality = catalog.ai_personality_defs[i].key; break; }
-			roll -= weights[i];
+			const int w = int(weights[i]);
+			if(w <= 0) continue;
+			const int roll = int(std::uniform_int_distribution<int>(0, w - 1)(dice));
+			if(best < roll) { best = roll; c.ai_personality = catalog.ai_personality_defs[i].key; }
 		}
 	}
 }
