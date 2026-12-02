@@ -717,6 +717,7 @@ struct preview_catalog {
 	// Subject types' trade power transfer (common/subject_types, copy_from applied): transfer_trade_power, and
 	// transfer_trade_if_merchant_republic (the overlord a merchant republic).
 	std::unordered_map<std::string, std::pair<bool, bool>> subject_trade_transfer;
+	std::unordered_map<std::string, double> subject_forcelimit_share; // common/subject_types forcelimit_to_overlord (copy_from applied in order)
 	// common/cultures name lists, in file order: per culture and per culture group.
 	struct name_lists { std::vector<std::wstring> male, female, dynasty; };
 	std::unordered_map<std::string, name_lists> culture_names, culture_group_names;
