@@ -108,7 +108,7 @@ The functions:
 
 The other posts' records are not traced line by line yet.
 
-**Not ported.** Mercator's advisor budget B stays an approximation: the surplus after loan interest and army, navy, fort and state upkeep, between 0.15 and 0.35 of income. A port needs the remaining posts (`FUN_140120d60`, `FUN_140121220`, `FUN_140121dc0`, `FUN_140122180`), `FUN_14036a540`'s expenses, and the persistent per-post spending.
+**Not ported.** Mercator's advisor budget B stays an approximation: the surplus after loan interest and army (at full, wartime maintenance, as ARMY_BUDGET_FRACTION's comment and `FUN_14011f780` have it), navy (likewise), fort and state upkeep, between 0.15 and 0.35 of income. A port needs the remaining posts (`FUN_140120d60`, `FUN_140121220`, `FUN_140121dc0`, `FUN_140122180`), `FUN_14036a540`'s expenses, and the persistent per-post spending.
 
 **The maintenance sliders do not come from the budget.** The budget's type-1 post (`FUN_140121f70`) only reads the sliders, to price the savings.
 

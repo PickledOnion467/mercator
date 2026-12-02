@@ -174,7 +174,11 @@ inline void preview_ai_advisors(preview_catalog& catalog, unsigned player) {
 		// Loan interest comes off first (FUN_140122790 subtracts FUN_14036a540's entry 6: amount x interest / 100 / 12 per loan).
 		double interest = 0;
 		for(auto const& l : c.military.loans) interest += l.amount * l.interest / 100.0 / 12.0;
-		const double surplus = income - interest - preview_land_upkeep(catalog, id) - preview_naval_upkeep(catalog, id) - preview_fort_upkeep(catalog, id) - preview_state_upkeep(catalog, id, 5632.f, 0);
+		// The army and navy posts are priced at full (wartime) maintenance whatever the sliders (ARMY_BUDGET_FRACTION: "based
+		// off wartime costs"; FUN_14011f780 writes the full maintenance into +0x440), so their upkeep counts at slider 1 here.
+		const double land_full = preview_land_upkeep(catalog, id) / std::max(.5, .5 + .5 * c.land_maintenance);
+		const double naval_full = preview_naval_upkeep(catalog, id) / std::max(.5, .5 + .5 * c.naval_maintenance);
+		const double surplus = income - interest - land_full - naval_full - preview_fort_upkeep(catalog, id) - preview_state_upkeep(catalog, id, 5632.f, 0);
 		const double budget = std::clamp(surplus, 0.15 * income, 0.35 * income);
 		double salaries = 0, last = 0;
 		size_t filled = 0;
