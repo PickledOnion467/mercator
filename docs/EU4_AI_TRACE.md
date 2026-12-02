@@ -1,0 +1,44 @@
+# EU4 AI in eu4.exe: trace notes
+
+Working notes for porting EU4's AI into Mercator. Everything here comes from the Ghidra project. Addresses are eu4.exe's; fixed-point values are × 1000.
+
+## Structure
+
+The AI is a `CAIKing` (ai_king.cpp, `CAIKing::Start()`) with ministers. Each minister has its own source file, and asserts give the paths:
+
+| Source file | Role (from the name and the defines it reads) |
+|---|---|
+| ai.cpp | AI entry points (`FUN_1400a00e0`, `FUN_1400a3620`, `FUN_1400a44f0`, `FUN_1400be370`) |
+| ai_king.cpp | the per-country AI: agents, exploration, army splinters |
+| ai_economy.cpp | budget (below) |
+| ai_financial.cpp | loans and spending (`FUN_1401b8340` … `FUN_1401bd6c0`) |
+| ai_army.cpp, ai_army_database.cpp, ai_admiral.cpp | land and naval war |
+| ai_recruit.cpp | recruiting |
+| ai_foreignminister.cpp | diplomacy |
+| ai_strategy.cpp | strategy (wanted provinces, rivals …) |
+| ai_religion.cpp, ai_personality.cpp, ai_minister.cpp | — |
+
+The defines are in `common/defines.lua` under `NAI` (e.g. `ARMY_BUDGET_FRACTION` 0.6, `NAVY_BUDGET_FRACTION` 0.3, `ADVISOR_BUDGET_FRACTION_MIN` / `_MAX` 0.15 / 0.35, `BUDGETING_ADJUSTMENT_STEP` 0.5).
+
+## Budget (ai_economy.cpp, 0x14011f780 – 0x140128600)
+
+Each budget post is built by its own function. Each function fills a record and passes it to `FUN_140123a20`. The record holds:
+- the post's type;
+- a minimum share and a maximum share of income;
+- priorities.
+
+The functions:
+- **Army** (`FUN_14011f780`, type 4): `ARMY_BUDGET_FRACTION` (0x14233d990) × a base taken from the AI personality (+0x184 of `FUN_1403d79f0`, else 0x14233d9a8, kept between 0x14233d9a0 and 0x14233d99c). Then:
+  - at war: × 0x14233d994, with 0x14233d998 added;
+  - at peace: divided by the product of the loans' interest factors (+0x4a4), × 0x14233d988 or, for `ai_militarist`, × 0x14233d98c;
+  - the half-budget minimum is capped at 0.5 (0.75 in some state);
+  - the priority grows with the army's size against the force limit (`FUN_140347b60`) and with the maintenance cost (`FUN_14034a7f0`, its ten parts summed into country +0x440).
+- **Navy** (`FUN_1401200a0`): `NAVY_BUDGET_FRACTION` (0x14233d984), built the same way.
+- **Advisors** (`FUN_1401206a0`): `ADVISOR_BUDGET_FRACTION_MIN` / `_MAX` (`_MERITOCRACY` variants when meritocracy is used).
+- **Other posts** (`FUN_140120d60`, `FUN_140121220` … `FUN_140122790`): forts, state maintenance, corruption, colonies and the rest (defines 0x14233d92c – 0x14233d964).
+- **Adjustment** (`FUN_140123ae0`, `FUN_140123f70`): `BUDGETING_ADJUSTMENT_STEP` moves each post's spending up or down on surplus or deficit.
+- **Stealing** (`FUN_140124c30` … `FUN_140128420`): `BUDGET_STEAL_THRESHOLD` moves budget to a post whose priority is that many times higher.
+
+**Why it matters for parity.** In the 1445 save, the AI's army and fleet upkeep is half of full maintenance (Mercator's is 2× the save), and its advisor spending is set by this budget.
+
+**Status.** Being traced; not ported.
