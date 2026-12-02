@@ -407,3 +407,13 @@ Approximations:
 
 **So** peacetime recruiting goes up to the force limit in batches of FL / 5, held back by the army post's allowance. Porting it needs the army post's spending (+0x440, the budget allocation), which Mercator only approximates. The 1445 save's +1 regiment for 96 countries is this rule under that budget.
 
+## Attitudes: threat, antagonize, befriend (located)
+
+- The saves store each AI's lists (`ai = { threat antagonize befriend conquer_prov }`). In the 1444 save, 98% of wanted provinces belong to a country the AI antagonizes (docs/EU4_DECOMPILED_RULES.md).
+- **The AI strategy object's province lists.** `FUN_14017e630` adds to +0x98 (`conquer_prov`). `FUN_14017e7c0` adds to +0xb0, a second province list, for provinces whose owner is the AI or unowned. `FUN_14017f110` feeds +0x298 / +0x2b0 through `FUN_14017fa80` (culture conditions; ai_strategy.cpp:0x4e7).
+- **The antagonism score** is in the foreign minister `FUN_14012e160` (ai_foreignminister.cpp:0x650, "Checking antagonism score...", 1,406 decompiled lines). It weighs:
+  - the AI's opinion of the other country (+0x2380): divided by a define when negative, scaled when positive;
+  - military strength (`FUN_14093d750`, modifier 0xb), and `FUN_140350150` / `FUN_1402d21e0` (an eighth of the score when the second exceeds the first);
+  - the relation's flags (`FUN_140a68d50`, `FUN_140a68ba0`, `FUN_140a69930`), each adding a define.
+- The logging strings "AddThreat for %s from %s, nVal %i", "AddBefriend …", "AddAntagonize %s, %s, %i" and "RebuildThreatList for %s" are in the exe, but their references did not resolve; those adders are still to be found.
+- **Next:** read `FUN_14012e160` and the adders, then fit them against the saves' threat, antagonize and befriend values (3,000–4,000 each per save).
