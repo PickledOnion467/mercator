@@ -2221,3 +2221,11 @@ Scratchpad `cmptp.py` compares the `tp=` of the unrest lines with each province'
 
 Army tradition within 2% after 70 days: 517 of 664 (406 before both). The rest include North American natives that have 5 + 2 × skill in the 1444 save but about 5 in the 1445 save.
 
+**History privileges' modifiers.** The history's estate privileges now also apply their benefits, penalties and max_absolutism at import (they had only their influence and land). Poland's `estate_nobles_golden_liberty` gives `global_manpower_modifier` +0.33, so its max manpower is 26.5k as in the 1445 save (19.7k before).
+
+**Max sailors** (`CalcMaxSailors`, `FUN_14034dea0`, country.cpp): the sum of the provinces' sailors (`FUN_140a0c6d0`) + `global_sailors` (modifier 0x32), rounded down to thousands (at least 100,000 with country +0x1c70).
+- Within 1% after 70 days: 610 of 664.
+- The largest gaps are a flat 2,000: Makassar, Maguindanao, Sunda, Kochi, MPA, TAU, YOR, Novgorod and Genoa (Venice and Ming more). These are the leaders of trade leagues the AI formed in those 70 days (the save's `trade_league` blocks: MPA + BPR, MKS + BLI, YOR + KLH, KOC + MAD, MGD + MNA, SUN + BLM …), whose static `scaled_trade_league_leader` gives `global_sailors` 1,000 per scale.
+- AI trade-league formation is still not ported (see the AI trade leagues section).
+- The 2.01 corruption of about 37 countries in the save is event-driven.
+
