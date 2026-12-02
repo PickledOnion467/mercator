@@ -215,7 +215,7 @@ Each good's `province = { }` block applies to the provinces producing it (common
 | chinaware | `local_autonomy` −0.1 (a monthly change) |
 | wool, salt, copper, iron, slaves, tea, spices, coffee, tropical wood, livestock | their own `local_` terms |
 
-The fish term accounts for the unexplained 1.25× sailors of the 1445 save (Hamburg 1425 against 1140, Bremen, Verden, the Irish lordships). Against the 1445 save (same commit, with and without): sailors within 1% 612 of 665 (537), production within 2% 393 (384), tax 478 (470), manpower unchanged (570). `trade_value_modifier` (incense) and chinaware's monthly autonomy are not applied. A good's `modifier = { }` block (fish: `global_sailors_modifier` 0.25) is the bonus for leading its trade, which is separate.
+The fish term accounts for the unexplained 1.25× sailors of the 1445 save (Hamburg 1425 against 1140, Bremen, Verden, the Irish lordships). Against the 1445 save, run with that save's DLCs (`MERCATOR_DLCS`): sailors within 1% 612 of 665 (537), production within 2% 403 (394), tax 504 (494), manpower unchanged (577). Since 2026-12-01 21:52 the user's game.log is empty, so Mercator enables every installed DLC by default, and comparisons with the saves need `MERCATOR_DLCS=<the save's meta>`. `trade_value_modifier` (incense) and chinaware's monthly autonomy are not applied. A good's `modifier = { }` block (fish: `global_sailors_modifier` 0.25) is the bonus for leading its trade, which is separate.
 
 ## Trade power propagation upstream
 
