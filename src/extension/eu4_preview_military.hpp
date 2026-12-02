@@ -93,7 +93,19 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 		const bool at_war = std::ranges::any_of(catalog.wars, [&](auto const& war) {
 			return std::ranges::find(war.attackers, unsigned(id)) != war.attackers.end() || std::ranges::find(war.defenders, unsigned(id)) != war.defenders.end();
 		});
-		const long limit_milli = long(std::floor(country.economy.land_force_limit * 1000.0));
+		// EU4 raises the start armies before the emperor's states_in_hre / free_cities_in_hre (+0.5 force limit each)
+		// apply; here they may already be in the force limit (the armies are raised once the map is ready), so the
+		// emperor's limit is taken without them. 1445 save: Austria 18 regiments (0.75 x 23), not 46 (0.75 x 62).
+		double land_limit = country.economy.land_force_limit;
+		if(id == catalog.emperor_bonus_holder) {
+			double bonus = 0;
+			for(auto [name, times] : {std::pair{"states_in_hre", catalog.emperor_bonus_states}, std::pair{"free_cities_in_hre", catalog.emperor_bonus_free}})
+				if(const auto terms = catalog.named_modifiers.find(name); terms != catalog.named_modifiers.end())
+					for(auto const& [key, value] : terms->second) if(key == "land_forcelimit") bonus += value * times;
+			const auto mod = country.start_modifiers.find("land_forcelimit_modifier");
+			land_limit = std::max(1.0, std::floor(land_limit - bonus * (1.0 + (mod != country.start_modifiers.end() ? mod->second : 0.0))));
+		}
+		const long limit_milli = long(std::floor(land_limit * 1000.0));
 		const long regiments_milli = std::min(std::max(1000L, long(std::floor((at_war ? 1.0 : rules.starting_army_size) * limit_milli))),
 			std::max(1000L, limit_milli / 1000 * 1000));
 		const unsigned regiments = unsigned(regiments_milli / 1000);
