@@ -2819,7 +2819,7 @@ inline void preview_start_validate_reforms(preview_catalog& catalog) {
 		std::erase_if(next, [&](std::string const& key) { return holds(key) == false; });
 		const bool was_horde = std::ranges::find(c.reform_keys, std::string("steppe_horde")) != c.reform_keys.end();
 		if(next.size() != before) preview_set_reforms(catalog, id, std::move(next));
-		// A horde whose steppe_horde is dropped (Shaybanids: uzbehk is not altaic or tartar) is a plain tribe: legitimacy 100,
+		// A horde whose steppe_horde is dropped is a plain tribe: legitimacy 100,
 		// no horde unity (1444 save: SHY's reforms are only tribe_mechanic, legitimacy 100; why the game drops its steppe_horde
 		// is not traced, and Mercator keeps it).
 		if(was_horde && std::ranges::find(catalog.countries[id].reform_keys, std::string("steppe_horde")) == catalog.countries[id].reform_keys.end()) {
