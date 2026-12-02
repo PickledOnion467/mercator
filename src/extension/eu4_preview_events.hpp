@@ -1270,6 +1270,11 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		for(auto const& army : catalog.armies) if(army.owner == scope.country && army.navy == navy) units += army.units.size();
 		return double(units) / limit >= number();
 	}
+	// army_size is left undecided: read as regiments it would stop 297 of the 1445 save's 495 land seizures (countries under 6
+	// regiments, seize_land's x 0.2), so its scale in eu4.exe is not regiments; not traced.
+	// land_maintenance / naval_maintenance = X: the slider at X or more.
+	if(node.key == "land_maintenance" && !node.block && !scope.province) return c.land_maintenance >= number();
+	if(node.key == "naval_maintenance" && !node.block && !scope.province) return c.naval_maintenance >= number();
 	// None in the preview yet: defenders of the faith, forced conversions, incidents, estate-led regencies.
 	if(node.key == "is_defender_of_faith" && (yes || no)) return no;
 	// num_of_trade_companies: the trade company regions where the country has provinces in its company;
@@ -4656,6 +4661,11 @@ inline void preview_revoke_privilege(preview_catalog& catalog, unsigned id, prev
 	}
 }
 inline double preview_technology_cost(preview_catalog const& catalog, unsigned country, size_t tree, int year); // eu4_preview_technology.hpp
+inline double preview_core_cost(preview_catalog const& catalog, uint16_t p, unsigned country); // eu4_preview_cores.hpp
+inline bool preview_ai_has_core(preview_catalog const& catalog, uint16_t p, unsigned country) {
+	return p < catalog.province_profiles.size() &&
+		std::ranges::find(catalog.province_profiles[p].core_countries, country) != catalog.province_profiles[p].core_countries.end();
+}
 // The AI's need for each monarch power (FUN_1400ab1a0), in points: 10 - the ruler's skill; + 1 + the missing ideas of each
 // unfinished idea group of that category; - (the years to the next technology level (at most 20), blended toward the years
 // to the level after (at most 30) by the stored power / the next level's cost) / 5, military + 2 when that is negative.
@@ -4670,6 +4680,18 @@ inline std::array<double, 3> preview_ai_power_needs(preview_catalog const& catal
 			auto const& g = catalog.idea_groups[choice.group];
 			if(choice.taken < g.idea_keys.size() && g.category < 3) need[g.category] += double(g.idea_keys.size() - choice.taken) + 1.0;
 		}
+	// The power-cost balance (FUN_1401818f0), admin only: the coring cost / 100 of each owned province the AI would core
+	// (FUN_1400b6430; here: no core and not being cored), and with negative stability the stability cost / 100 per point,
+	// rounded to whole points.
+	{
+		double balance = 0;
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+			if(catalog.owners[p] == id && !preview_ai_has_core(catalog, uint16_t(p), id) &&
+					!std::ranges::any_of(c.coring, [&](auto const& entry) { return entry.province == p; }))
+				balance += preview_core_cost(catalog, uint16_t(p), id) / 100.0;
+		if(c.stability < 0) balance += preview_stability_cost(c) / 100.0 * std::ceil(-c.stability);
+		need[0] += std::round(balance);
+	}
 	if(c.ai_personality == "ai_militarist" || c.ai_personality == "ai_colonialist") need[0] += 1.0;
 	else if(c.ai_personality == "ai_diplomat" || c.ai_personality == "ai_capitalist") need[1] += 1.0;
 	const int year = int((catalog.start_days + catalog.today) / 365);
