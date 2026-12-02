@@ -2112,3 +2112,22 @@ Mercator's AI does none of these.
   12. `FUN_14018dd00`.
 - **The merge step.** Each list is merged with `FUN_14017fc00`. The enemy list (+0xf0) then drops entries already covered by the AI's wanted provinces (+0x98) or a positive entry in the maps at +0x188 / +0x1b0.
 - **Size.** Each step is several hundred decompiled lines. This is the AI diplomacy foundation, ported in this order, one function per step, each checked against the 1445 save's rivals, alliances and attitudes.
+
+## Start armies and force limits (1444 and 1445 saves)
+
+**The size (traced, `FUN_1403771b0`).**
+- The start army is `STARTING_ARMY_SIZE` (0.75) × the land force limit.
+- At war (country +0x289b) it is `STARTING_ARMY_SIZE_AT_WAR` (1.0).
+- `STARTING_ARMY_SIZE_REBEL_THREAT` (0.05) × the rebel threat (country +0x1988, not traced) is added when one of the country's provinces is held by REB.
+- Mercator raises the full force limit for a rebel-held province: ETH 18, MER 13 and RAS 7, as in the saves.
+
+**The emperor.** EU4 raises the armies before `states_in_hre` / `free_cities_in_hre` apply. Mercator raises its armies once the map is ready, so the emperor's limit is taken without them: Austria 17 against 18 (was 46).
+
+**Subjects.** A subject passes `forcelimit_to_overlord` of its force limit to its overlord's base: vassal 0.1, march 0.2, daimyo_vassal 0.1 through `copy_from`; personal unions and tributaries 0. Askia goes from 6 to 14 (save 13), and the Timurids match at 20.
+
+**Results.** Start regiments are exact for 586 of 665 countries against the 1444 save (571 before) and 528 against the 1445 save (513).
+
+**Open.**
+- **Lithuania** (Mercator 36, about 28 implied by its 21 regiments). Development term 22.0 against 19.8 from the save's autonomy; grain +8 (16 grain provinces × 0.5). Poland, also grain-heavy, fits, so the rest is unexplained.
+- **Denmark** (18.8: development 11.8 + 6 + 1 vassal). The save's 21 regiments need 28. Personal unions pass nothing (`forcelimit_to_overlord = 0`).
+- **Byzantium and Orissa.** One to four regiments short.
