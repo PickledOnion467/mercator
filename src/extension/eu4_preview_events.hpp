@@ -4603,8 +4603,8 @@ inline double preview_technology_cost(preview_catalog const& catalog, unsigned c
 // The AI's need for each monarch power (FUN_1400ab1a0), in points: 10 - the ruler's skill; + 1 + the missing ideas of each
 // unfinished idea group of that category; - (the years to the next technology level (at most 20), blended toward the years
 // to the level after (at most 30) by the stored power / the next level's cost) / 5, military + 2 when that is negative.
-// Not here: +1 admin for ai_militarist / ai_colonialist and +1 diplomatic for ai_diplomat / ai_capitalist (the AI
-// personality), and the power-cost balance (FUN_1401818f0, rounded).
+// +1 admin for ai_militarist / ai_colonialist, +1 diplomatic for ai_diplomat / ai_capitalist (the AI personality). Not
+// here: the power-cost balance (FUN_1401818f0, rounded).
 inline std::array<double, 3> preview_ai_power_needs(preview_catalog const& catalog, unsigned id) {
 	std::array<double, 3> need{};
 	auto const& c = catalog.countries[id];
@@ -4614,6 +4614,8 @@ inline std::array<double, 3> preview_ai_power_needs(preview_catalog const& catal
 			auto const& g = catalog.idea_groups[choice.group];
 			if(choice.taken < g.idea_keys.size() && g.category < 3) need[g.category] += double(g.idea_keys.size() - choice.taken) + 1.0;
 		}
+	if(c.ai_personality == "ai_militarist" || c.ai_personality == "ai_colonialist") need[0] += 1.0;
+	else if(c.ai_personality == "ai_diplomat" || c.ai_personality == "ai_capitalist") need[1] += 1.0;
 	const int year = int((catalog.start_days + catalog.today) / 365);
 	for(size_t p = 0; p < 3; ++p) {
 		auto const& levels = catalog.technologies[p];

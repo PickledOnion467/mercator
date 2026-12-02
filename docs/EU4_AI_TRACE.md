@@ -224,7 +224,7 @@ The lowest-scoring privilege that may be revoked is taken. The lowest below `EST
   - Held privileges add 100 × `loyalty` to the estate's loyalty equilibrium.
 - **The AI (`preview_ai_privileges`).** Runs from `preview_advance_ai` each month and grants until nothing scores above 9.99. It uses the score, weight, slot and influence / crownland checks above.
 - **Revoking (`preview_revoke_privilege`, ported).** The grant is undone, `on_revoked` runs and the estate loses 20 loyalty. Against the 1445 save it changes nothing, since the save has no revocations in its first months.
-- **Monarch power term (ported, `preview_ai_power_needs` / `preview_privilege_weight`).** The needs, without the AI personality's +1 and the power-cost balance (`FUN_1401818f0`). It only decides between the land privileges that give power (they need 43% crown land), so the 1445 match is unchanged.
+- **Monarch power term (ported, `preview_ai_power_needs` / `preview_privilege_weight`).** The needs, with the AI personality's +1 (the peer session's `ai_personality`), without the power-cost balance (`FUN_1401818f0`). It only decides between the land privileges that give power (they need 43% crown land), so the 1445 match is unchanged.
 - **Not ported:**
   - slot modifiers;
   - conditional, land-ownership and scaled modifiers;
