@@ -372,3 +372,6 @@ Approximations:
   - Which country decision this is (unit type choice?) is not yet established.
 
 `ghidra_scripts/VtableDump.java <out> <address> <count>` (in the Tools folder) prints a vtable's function pointers.
+- The recruiting minister buys units. Its two helpers, `FUN_14016ccf0` (the branch where `FUN_14036d0b0` is false) and `FUN_140169d70` (the other, every second update by +0xaa8's parity), are among the 11 callers of the budget request `FUN_14011eda0`. The other nine are the advisor and budget functions at 0x140119320 – 0x14011d140.
+- `FUN_14016ccf0` reads the country's provinces (+0x1338 / +0x1344, +0x1348) and builds candidate lists before requesting. Next: read it in full, and establish what +0x710 / +0x70c and command 0x165 hold.
+
