@@ -353,6 +353,13 @@ Measured at 70 days (`MERCATOR_CLOCK_PROFILE=70`) against the 1445 save.
 **Not solved.**
 - **Upstream propagation goes too far.** Mercator propagates province power into upstream nodes the save leaves empty: ENG in the Ivory Coast and Chesapeake Bay, CAS in the Caribbean. That is 129 entries, 881 power.
 - **A trade-range gate didn't work.** Gating on trade range (the tech's `trade_range` in map pixels from owned provinces) cut 57 of them but lost 156 real ones, so it was reverted. Discovery is the next candidate.
+- **Traced since: propagation (`FUN_140b4b170`, per node N).** For each upstream node U and each country with power in N:
+  - It needs U's per-link byte for the link U→N (node +0x70, a vector sized to U's outgoing links, cleared each update by `FUN_140b51360`) to be 1. Otherwise nothing propagates along that link.
+  - The amount is `FUN_140b5fd20`: the country's power in N (+ a modifier 0x10e term) / `TRADE_PROPAGATE_DIVIDER`, 0 below `TRADE_PROPAGATE_THRESHOLD`.
+  - The amount is divided by 1 + the number of N's other upstream nodes where the country holds a home node, a collecting merchant or a steering merchant (and which are outside the +0x2228 table). An entry field +0x5c caps it.
+- **What the save shows about the flag.** Of 140 links with a candidate, 120 carry propagation and 20 do not. The 20 are mostly ocean routes into Europe and the Pacific (Caribbean→Sevilla/Bordeaux/Chesapeake, Ivory Coast→English Channel/Bordeaux/Sevilla, St Lawrence→North Sea/Bordeaux, Polynesia→Nippon/Australia/Panama), plus Katsina→Tunis.
+  - All 20 have a zero steering share in the save. But so do 15 links that do propagate, so the share is not the rule.
+- **Not found yet.** The code that writes the flag.
 - **Trade leagues.** History's `alliance = { trade_league = 1 }` blocks (Hanseatic_League.txt) are trade leagues, not alliances: the 1444 save lists the members as HSA's `extended_allies`, and its `allies` is empty. The 1444 league is HSA with OLD, HAM, RIG and BRE. The history's landlocked members (LUN, MAG) are left out; requiring a coastal province is inferred.
   - **Power transfer.** A member transfers half its node power to the leader in every node where the leader has power. In the 1445 save, Hamburg gives Lübeck 37.640 of its 75.381 there; Bremen, Riga and Anhalt do the same elsewhere.
   - **Share.** `FUN_140b573a0`'s share is the country's value plus transfers in, minus transfers out: Lübeck has (51.406 + 71.332) / 624.828 = 0.196. That gives the non-members of the Lübeck node 1.097 (0.5 × 0.196), and the members Hamburg and Bremen 1.196 (1.0 × 0.196).
