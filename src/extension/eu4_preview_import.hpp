@@ -1399,6 +1399,16 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 							else if(p.key == "days") event.mtth_months += std::atof(p.value.c_str()) / 30.0;
 						}
 				}
+				// An event with neither mean_time_to_happen nor is_triggered_only (15 in vanilla: polynesian.25's Makahiki,
+				// flavor_swi.3 ...) fires soon after its trigger holds: the saves show Hawaii's makahiki_mod (120 days) taken on
+				// 1444.11.12 and up to 1444.12.1 (inferred; the engine's polling is not traced). Mercator rolls it with a mean
+				// of one month, so it fires at the first monthly roll.
+				if(!event.triggered_only && event.mtth_months <= 0 && event.trigger) {
+					bool has_mtth = false;
+					for(auto field = node.first_child; field; field = document->nodes[field].next_sibling)
+						if(document->nodes[field].block && document->nodes[field].key == "mean_time_to_happen") has_mtth = true;
+					if(!has_mtth) event.mtth_months = 1.0;
+				}
 				catalog.country_events.push_back(std::move(event));
 				// custom_tooltip keys anywhere in the event, for the option tooltips.
 				for(uint32_t at = top, end = node.next_sibling ? node.next_sibling : uint32_t(document->nodes.size()); at < end; ++at)

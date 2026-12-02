@@ -319,7 +319,8 @@ struct preview {
 	POINT box_end{};
 	bool boxing = false;               // the drag has moved far enough to be a selection box
 	std::mt19937 military_dice{1444u}; // battle dice (fixed seed: replays the same)
-	std::mt19937 event_dice{1444u}; // event rolls (fixed seed)
+	// Event rolls: a fixed seed, or MERCATOR_EVENT_SEED=<n> (for measuring how much a comparison with a save moves with the dice).
+	std::mt19937 event_dice{[] { char v[32] = {}; return GetEnvironmentVariableA("MERCATOR_EVENT_SEED", v, sizeof(v)) ? unsigned(std::strtoul(v, nullptr, 10)) : 1444u; }()};
 	unsigned event_months = 0; // months since the start, for the on_actions pulses
 
 	~preview() {
