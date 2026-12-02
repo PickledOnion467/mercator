@@ -3526,6 +3526,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			// The start's reform check (reforms whose potential fails are dropped), before anything runs.
 			preview_assign_unknown_goods(data.catalog, 1444u); // provinces with history trade_goods = unknown
 			preview_run_history_effects(data.catalog); // add_prestige, change_estate_land_share, if blocks ... from country history
+			// The start armies again, from the force limits after the country history effects and before the province triggered
+			// modifiers: Ming's Domination autonomy (25 / 10 / 50 by region) takes its limit from 126 to 100, and the 1444 save
+			// has 74 regiments, not 94; Aragon's 1443 catalonia_area autonomy gives the saves' 19, not 21. The obsidian sources'
+			// +1 (MAY_obsidian_source) does not count: KAQ 4, KIC 5 and OTO 5 as in the 1445 save.
+			preview_aggregate_economy(data.catalog);
+			generate_preview_armies(data.catalog);
 			preview_triggered_modifiers_month(data.catalog); // province triggered modifiers in force at the start
 			preview_start_union_rulers(data.catalog); // personal union juniors share the senior's ruler
 			preview_start_validate_reforms(data.catalog);

@@ -2125,7 +2125,11 @@ Mercator's AI does none of these.
 
 **Subjects.** A subject passes `forcelimit_to_overlord` of its force limit to its overlord's base: vassal 0.1, march 0.2, daimyo_vassal 0.1 through `copy_from`; personal unions and tributaries 0. Askia goes from 6 to 14 (save 13), and the Timurids match at 20.
 
-**Results.** Start regiments are exact for 588 of 665 countries against the 1444 save (571 before) and 532 against the 1445 save (513).
+**When the armies are raised (inferred).** After the country history effects, before the province triggered modifiers. Mercator raised them at import, before the history `if` blocks ran: Ming's Domination autonomy (25 / 10 / 50 by region) takes its limit from 126 to 100, so 75 regiments against the 1444 save's 74 (was 94); Aragon 19 as in both saves (was 21). The obsidian sources (`MAY_obsidian_source`, +1 for Mesoamerican owners) do not count: with them KAQ, KIC and OTO get one regiment more than the 1445 save.
+
+**The 1444 save's Americas.** Every Andean province, 69 of 76 Mesoamerican, 8 of 10 South American and 7 of 96 North American provinces have autonomy 100, none in the 1445 save, and nothing in the game files sets it; the save also has Castile's `new_world_discovered` flag on 1444.11.12. Its Mesoamerican armies (Aztecs 5, most others 4) follow from that autonomy and are not taken as a target.
+
+**Results.** Start regiments are exact for 589 of 665 countries against the 1444 save (571 before) and 533 against the 1445 save (513).
 
 **Open.**
 - **Province force limit and autonomy (inferred).** A province's own `land_forcelimit` (grain's 0.5, buildings) is kept × (1 − autonomy), like the development term. Exact start regiments 586 → 588 (1444) and 528 → 532 (1445); dropping the term instead falls to 527. Lithuania: 24 against 21 (1444), exact against the 1445 save. Naval force limit is left unscaled (not checked).
