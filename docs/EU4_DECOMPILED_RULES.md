@@ -2254,6 +2254,9 @@ Mercator's AI does none of these.
               - an area condition adds its provinces where an ownership, `religion` or `culture` = ROOT child fails;
               - an `if` body is always visited, an `else_if` only when its limit holds.
               - Against the 1444 save at 2 days: value-1 entries 1,531 of 1,788 exact (1,118 before), value-2 197 of 278 (172), 174 provinces listed that the save lacks. Without the `if` rule the extras are 1,618.
+            - **Combined with the province-score model** (Mercator's mission term from the `conq` dump, plus tools/eu4_ai_prototype's score): 2,066 of 5,507 entries exact.
+              - The next residual groups: 30 too low (304), 1 too low (275), 30 too high (261), 15 too high (213).
+              - **A flat 400 too low (145):** provinces of particular rivals that do not border the AI (Scotland → northern England, Aq Qoyunlu → Ottoman and Karaman provinces, Epirus → Naples and Apulia). No source traced so far gives a flat 400. Candidates are the war-plan or casus-belli targets, or `FUN_140501290`'s diplomatic action (which adds 100 per province).
         - **Tried in the model, not kept.**
           - A trade bonus for provinces in the AI capital's trade node: 1,676 or less, against 1,898 without it, also when limited to coastal provinces not bordering the AI.
           - A rival bonus: 1,790–1,871.
