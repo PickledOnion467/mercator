@@ -3595,6 +3595,14 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							if(c < data.catalog.countries.size())
 								dump << "np " << simple_fs::native_to_utf8(data.catalog.trade_node_names[n]) << " " << data.catalog.countries[c].tag << " " << power << "\n";
 				}
+				// MERCATOR_OPINION_DUMP=1: every owned pair's opinion range (holder, other, low, high), for the save's opinion_cache.
+				if(GetEnvironmentVariableA("MERCATOR_OPINION_DUMP", tag, sizeof(tag)))
+					for(unsigned a = 1; a < data.catalog.countries.size(); ++a)
+						if(data.catalog.countries[a].owned)
+							for(unsigned b = 1; b < data.catalog.countries.size(); ++b)
+								if(b != a && data.catalog.countries[b].owned)
+									if(const auto r = preview_opinion_range(data.catalog, a, b))
+										dump << "op " << data.catalog.countries[a].tag << " " << data.catalog.countries[b].tag << " " << r->first << " " << r->second << "\n";
 				if(GetEnvironmentVariableA("MERCATOR_PROVINCE_DUMP", tag, sizeof(tag)) && std::string_view(tag) == "ALL")
 					for(auto const& c : data.catalog.countries)
 						if(c.owned && (!c.factions.empty() || !c.ai_personality.empty())) {

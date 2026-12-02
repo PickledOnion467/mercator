@@ -220,8 +220,13 @@ inline std::optional<std::pair<double, double>> preview_opinion_range(preview_ca
 		std::string key = same_group ? (catalog.religion_misguided.contains(a.religion_key) || catalog.religion_misguided.contains(b.religion_key) ?
 			"misguided_heretic" : "different_religion_same_group") : "different_religions_group";
 		if(border) key += "_border";
-		if(a.gov_republic) add(op(("republic_" + key).c_str()));
-		else either(op(key.c_str()), op(("republic_" + key).c_str()));
+		// The republic_ (milder) variant applies for a republic holder, or (FUN_1402ffc60 on the other's religion: the
+		// holder's tolerance of it, heretic or heathen) when that tolerance is above 0. The 1444 save: TUR (tolerance_heathen
+		// +3) and MAL (+2) hold -5 of Christians, not -10; with it 418,402 of 441,560 opinion pairs fit (see the rules doc).
+		// (Adding the legitimacy static's tolerance, +2 at 100 legitimacy, made it worse: 403,697 exact against 418,766.)
+		const double tolerance = same_group ? a.tolerance[1] : a.tolerance[2];
+		if(a.gov_republic || tolerance > 0) add(op(("republic_" + key).c_str()));
+		else add(op(key.c_str()));
 	}
 	// Culture.
 	if(!a.culture_key.empty() && a.culture_key == b.culture_key) add(whole(preview_country_modifier(a, "relation_with_same_culture")));
