@@ -172,6 +172,7 @@ struct preview_country {
 	std::vector<std::string> historical_friends, historical_rivals; // tags from the country history
 	std::string secondary_religion_key; // the history's secondary_religion (syncretic faith), empty when none
 	std::vector<std::string> privilege_keys; // estate privileges held (the history's set_estate_privilege)
+	std::unordered_map<std::string, int> interaction_ready; // crown land interactions: the day each may be used again
 	struct timed_modifier { std::string name; uint16_t until = 0; };
 	std::vector<timed_modifier> timed_modifiers;
 	bool free_city = false; // a starting reform with free_city = yes
@@ -777,6 +778,9 @@ struct preview_catalog {
 		std::vector<std::pair<std::string, double>> modifiers; // benefits, penalties and max_absolutism
 	};
 	std::vector<privilege_def> privilege_defs;
+	// Crown land interactions (common/estate_crown_land: sale_of_titles, summon_the_diet, seize_land).
+	struct crown_land_interaction { std::string key; uint32_t document = 0, trigger = 0, effect = 0, ai_will_do = 0; int cooldown_months = 0; };
+	std::vector<crown_land_interaction> crown_land_interactions;
 	// common/tradegoods: each good's start `chance` block (event_documents index, node), base price and province block's
 	// force limits, for provinces whose history gives `trade_goods = unknown` (rolled at the start).
 	struct goods_chance { std::string key; uint32_t document = 0, chance = 0; double price = 0, land_forcelimit = 0, naval_forcelimit = 0; };

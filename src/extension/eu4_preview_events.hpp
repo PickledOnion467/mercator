@@ -4534,6 +4534,50 @@ inline void preview_grant_privilege(preview_catalog& catalog, unsigned id, previ
 // a 64-day cycle; the saves show the first grants on 1444.11.12-15). Not here: the monarch power term of the weight
 // (needs x country_admin/diplomatic/military_power), the slot modifiers, revoking (ESTATE_PRIVILEGE_REVOKE_THRESHOLD 5.01)
 // and estate interactions. Undecided conditions count as not holding.
+// An ai_will_do block's weight: factor x the factor of each modifier whose conditions hold (undecided: not held).
+inline double preview_ai_will_do(mercator::eu4::script::Document const& doc, uint32_t block, preview_trigger_scope const& scope) {
+	if(!block) return 0;
+	double will = 1;
+	for(auto f = doc.nodes[block].first_child; f; f = doc.nodes[f].next_sibling) {
+		auto const& fn = doc.nodes[f];
+		if(!fn.block && fn.key == "factor") will *= std::atof(fn.value.c_str());
+		else if(fn.block && fn.key == "modifier") {
+			double factor = 1;
+			for(auto m = fn.first_child; m; m = doc.nodes[m].next_sibling)
+				if(doc.nodes[m].key == "factor") factor = std::atof(doc.nodes[m].value.c_str());
+			if(preview_eval_trigger(doc, f, scope) == true) will *= factor;
+		}
+	}
+	return will;
+}
+// The AI's crown land interactions (eu4.exe FUN_1400a00e0's last step, ai.cpp): of the interactions whose trigger holds
+// and whose cooldown has passed (FUN_1404128b0), the one with the highest ai_will_do (FUN_140727e60) above
+// ESTATE_INTERACTION_THRESHOLD (49.9) is carried out (command vtable 0x141c38ea0), and cannot be used again for its
+// cooldown_months. In the saves many AIs seize land on 1444.11.12 (recent_land_seizure). Not here: the random_seed and
+// the re-check that follows (+0x39). Undecided conditions count as not holding.
+inline void preview_ai_crown_land_interactions(preview_catalog& catalog, unsigned player) {
+	const int year = int((catalog.start_days + catalog.today) / 365);
+	const int today = int(catalog.today);
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		if(id == player || !catalog.countries[id].owned || catalog.countries[id].estate_keys.empty()) continue;
+		preview_catalog::crown_land_interaction const* best = nullptr;
+		double best_will = 49.9;
+		const preview_trigger_scope scope{&catalog, id, year, 0, id};
+		for(auto const& it : catalog.crown_land_interactions) {
+			if(const auto ready = catalog.countries[id].interaction_ready.find(it.key); ready != catalog.countries[id].interaction_ready.end() && ready->second > today) continue;
+			auto const& doc = *catalog.event_documents[it.document];
+			if(it.trigger && preview_eval_trigger(doc, it.trigger, scope) != true) continue;
+			const double will = preview_ai_will_do(doc, it.ai_will_do, scope);
+			if(will > best_will) { best_will = will; best = &it; }
+		}
+		if(!best) continue;
+		catalog.countries[id].interaction_ready[best->key] = today + 30 * best->cooldown_months;
+		if(best->effect) {
+			preview_effect_context ctx{&catalog, id};
+			preview_run_effects(*catalog.event_documents[best->document], best->effect, ctx);
+		}
+	}
+}
 inline void preview_ai_privileges(preview_catalog& catalog, unsigned player) {
 	const int year = int((catalog.start_days + catalog.today) / 365);
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
@@ -4579,6 +4623,7 @@ inline void preview_ai_privileges(preview_catalog& catalog, unsigned player) {
 			preview_grant_privilege(catalog, id, *best);
 		}
 	}
+	preview_ai_crown_land_interactions(catalog, player);
 }
 inline void preview_estate_loyalty_month(preview_catalog& catalog) {
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {

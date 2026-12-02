@@ -345,6 +345,29 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				privilege_influence[doc.nodes[top].key] = {std::string{}, influence};
 			}
 		}
+		// Crown land interactions (common/estate_crown_land: interaction = { key trigger effect ai_will_do cooldown_months }).
+		for(auto const& entry : files.list("common/estate_crown_land", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& doc = *shared;
+			if(doc.nodes.empty()) continue;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
+			for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
+				if(!doc.nodes[top].block || doc.nodes[top].key != "interaction") continue;
+				preview_catalog::crown_land_interaction it;
+				it.document = document_index;
+				for(auto f = doc.nodes[top].first_child; f; f = doc.nodes[f].next_sibling) {
+					auto const& n = doc.nodes[f];
+					if(!n.block && n.key == "key") it.key = n.value;
+					else if(!n.block && n.key == "cooldown_months") it.cooldown_months = std::atoi(n.value.c_str());
+					else if(n.block && n.key == "trigger") it.trigger = f;
+					else if(n.block && n.key == "effect") it.effect = f;
+					else if(n.block && n.key == "ai_will_do") it.ai_will_do = f;
+				}
+				if(!it.key.empty()) catalog.crown_land_interactions.push_back(std::move(it));
+			}
+		}
 		// Government ranks (common/government_ranks: `2 = { diplomats = 1 ... }`): the modifiers each rank gives.
 		for(auto const& entry : files.list("common/government_ranks", ".txt")) {
 			const auto path = files.resolve(entry);

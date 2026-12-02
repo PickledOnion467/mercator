@@ -161,3 +161,11 @@ The functions:
   - the 64-day schedule.
 - **Against the 1445 save** (`MERCATOR_ESTATE_DRIFT=1`, with the save's DLCs via `MERCATOR_DLCS`): each country's privileges match exactly for 594 of 665 (146 with none granted). The rest are mostly privileges from events or later choices (`estate_church_heir_shrine` 43, `estate_nobles_strong_duchies` 13).
 - **DLCs matter.** With every installed DLC (an empty game.log), Emperor's `estate_nobles_supremacy_over_crown` and others are granted too, and the match falls to 132.
+
+## Crown land interactions (ported)
+
+- **Score.** `FUN_140727e60` is the interaction's `ai_will_do`: its factor × the factors of its holding modifiers.
+- **Availability (`FUN_1404128b0`).** The interaction's trigger must hold, and `cooldown_months` × (1 + modifier 0x206) must have passed since its last use (country +0x21f0). An interaction never used is available.
+- **Choice.** The best score above `ESTATE_INTERACTION_THRESHOLD` (49.9) is carried out.
+- **Mercator** (`preview_ai_crown_land_interactions`, after the privilege grants each month). Loads `sale_of_titles`, `summon_the_diet` and `seize_land` from common/estate_crown_land. Not here: the cooldown modifier and the random seeds.
+- **Against the 1445 save** (`MERCATOR_ESTATE_DRIFT=2`, the save's DLCs). No AI seizes land in the first months, and the save shows no seizure either: its 16 estates below 22 loyalty are single estates, not a whole country's. Estates within 1 loyalty: 1340 of 1556 (1247 with drift alone, before privileges).
