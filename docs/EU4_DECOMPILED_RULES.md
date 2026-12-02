@@ -2256,7 +2256,7 @@ Mercator's AI does none of these.
               - Against the 1444 save at 2 days: value-1 entries 1,531 of 1,788 exact (1,118 before), value-2 197 of 278 (172), 174 provinces listed that the save lacks. Without the `if` rule the extras are 1,618.
             - **Combined with the province-score model** (Mercator's mission term from the `conq` dump, plus tools/eu4_ai_prototype's score): 2,066 of 5,507 entries exact.
               - The next residual groups: 30 too low (304), 1 too low (275), 30 too high (261), 15 too high (213).
-              - **A flat 400 too low (145):** provinces of particular rivals that do not border the AI (Scotland → northern England, Aq Qoyunlu → Ottoman and Karaman provinces, Epirus → Naples and Apulia). No source traced so far gives a flat 400. Candidates are the war-plan or casus-belli targets, or `FUN_140501290`'s diplomatic action (which adds 100 per province).
+              - **A flat 400 too low (145):** provinces of particular rivals that do not border the AI (Scotland → northern England, Aq Qoyunlu → Ottoman and Karaman provinces, Epirus → Naples and Apulia). No source traced so far gives a flat 400. Ruled out against the 1444 save: `historical_rival` (none of the 145) and casus belli (136 of the 145 owners face none from the AI). Still open: `FUN_140501290`'s diplomatic action (which adds 100 per province), and the score's religion-count term (`DAT_14233e53c` × 10⁶ / count × 10, large when few countries share the province's +0x440).
         - **Tried in the model, not kept.**
           - A trade bonus for provinces in the AI capital's trade node: 1,676 or less, against 1,898 without it, also when limited to coastal provinces not bordering the AI.
           - A rival bonus: 1,790–1,871.
