@@ -4499,7 +4499,86 @@ inline double preview_estate_equilibrium(preview_catalog const& catalog, unsigne
 				if(t.trigger && preview_eval_trigger(*catalog.event_documents[t.document], t.trigger, {&catalog, id, year, 0}) != true) continue;
 				equilibrium += t.modifier.empty() ? t.loyalty : 100.0 * preview_country_modifier(c, t.modifier);
 			}
+	// Held privileges' loyalty (loyalty = 0.1: +10; fitted to the 1445 save's loyalty drift, see the rules doc).
+	if(e < c.estate_keys.size())
+		for(auto const& held : c.privilege_keys)
+			for(auto const& def : catalog.privilege_defs)
+				if(def.key == held && def.estate == c.estate_keys[e]) equilibrium += 100.0 * def.loyalty;
 	return std::clamp(equilibrium, 0.0, 100.0);
+}
+// Granting a privilege: the estate's influence (+100 x influence) and land share move, the benefits, penalties and
+// max_absolutism apply as country modifiers, and on_granted runs. Not here: conditional_modifier,
+// modifier_by_land_ownership, the scaled conditional modifiers, cooldowns and is_valid checks after granting.
+inline void preview_grant_privilege(preview_catalog& catalog, unsigned id, preview_catalog::privilege_def const& def) {
+	auto& c = catalog.countries[id];
+	if(std::ranges::find(c.privilege_keys, def.key) != c.privilege_keys.end()) return;
+	c.privilege_keys.push_back(def.key);
+	const auto e = size_t(std::ranges::find(c.estate_keys, def.estate) - c.estate_keys.begin());
+	if(e < c.estate_influence.size()) c.estate_influence[e] = std::clamp(c.estate_influence[e] + 100.0 * def.influence, 0.0, 100.0);
+	if(e < c.estate_land.size() && def.land_share != 0) {
+		c.estate_land[e] = std::clamp(c.estate_land[e] + def.land_share, 0.0, 100.0);
+		c.crown_land = std::clamp(c.crown_land - def.land_share, 0.0, 100.0);
+	}
+	for(auto const& [key, value] : def.modifiers) c.start_modifiers[key] += value;
+	if(def.on_granted && def.document < catalog.event_documents.size()) {
+		preview_effect_context ctx{&catalog, id};
+		preview_run_effects(*catalog.event_documents[def.document], def.on_granted, ctx);
+	}
+}
+// The AI's privilege grants (eu4.exe FUN_1400a00e0, ai.cpp): a privilege of one of the country's estates, not held,
+// whose is_valid and can_select hold, scores its ai_will_do (factor x the factors of its holding modifiers) x the weight
+// FUN_14009b410 = 1 + 2 x loyalty - influence - 2 x land share / 100, minus ESTATE_PRIVILEGE_LAST_PENALTY (3) when it would
+// fill the estate's last slot. The estate must hold fewer than min(ESTATE_MAX_PRIVILEGES 6, its slots) and stay under
+// ESTATE_MAX_WANTED_INFLUENCE (73) and ESTATE_MIN_WANTED_CROWNLAND (33) (FUN_14009b330). The best score above
+// ESTATE_PRIVILEGE_GRANT_THRESHOLD (9.99) is granted, and the pass repeats (EU4 grants one a day from the country's day of
+// a 64-day cycle; the saves show the first grants on 1444.11.12-15). Not here: the monarch power term of the weight
+// (needs x country_admin/diplomatic/military_power), the slot modifiers, revoking (ESTATE_PRIVILEGE_REVOKE_THRESHOLD 5.01)
+// and estate interactions. Undecided conditions count as not holding.
+inline void preview_ai_privileges(preview_catalog& catalog, unsigned player) {
+	const int year = int((catalog.start_days + catalog.today) / 365);
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		if(id == player || !catalog.countries[id].owned || catalog.countries[id].estate_keys.empty()) continue;
+		for(int round = 0; round < 6; ++round) {
+			auto const& c = catalog.countries[id];
+			preview_catalog::privilege_def const* best = nullptr;
+			double best_score = 9.99;
+			for(auto const& def : catalog.privilege_defs) {
+				const auto e = size_t(std::ranges::find(c.estate_keys, def.estate) - c.estate_keys.begin());
+				if(e >= c.estate_keys.size() || std::ranges::find(c.privilege_keys, def.key) != c.privilege_keys.end()) continue;
+				size_t held = 0;
+				for(auto const& k : c.privilege_keys) if(k.starts_with(def.estate + "_")) ++held;
+				if(held >= 6) continue;
+				const double influence = e < c.estate_influence.size() ? c.estate_influence[e] : 0.0;
+				const double land = e < c.estate_land.size() ? c.estate_land[e] : 0.0;
+				if(def.influence > 0 && influence + 100.0 * def.influence >= 73.0) continue;
+				if(def.land_share > 0 && (land >= 73.0 || c.crown_land - def.land_share < 33.0)) continue;
+				auto const& doc = *catalog.event_documents[def.document];
+				const preview_trigger_scope scope{&catalog, id, year, 0, id};
+				if(def.is_valid && preview_eval_trigger(doc, def.is_valid, scope) != true) continue;
+				if(def.can_select && preview_eval_trigger(doc, def.can_select, scope) != true) continue;
+				double will = 0;
+				if(def.ai_will_do) {
+					will = 1;
+					for(auto f = doc.nodes[def.ai_will_do].first_child; f; f = doc.nodes[f].next_sibling) {
+						auto const& fn = doc.nodes[f];
+						if(!fn.block && fn.key == "factor") will *= std::atof(fn.value.c_str());
+						else if(fn.block && fn.key == "modifier") {
+							double factor = 1;
+							for(auto m = fn.first_child; m; m = doc.nodes[m].next_sibling)
+								if(doc.nodes[m].key == "factor") factor = std::atof(doc.nodes[m].value.c_str());
+							if(preview_eval_trigger(doc, f, scope) == true) will *= factor;
+						}
+					}
+				}
+				const double weight = 1.0 + 2.0 * def.loyalty - def.influence - 2.0 * def.land_share / 100.0;
+				double score = will * weight;
+				if(held + 1 >= 6) score -= 3.0;
+				if(score > best_score) { best_score = score; best = &def; }
+			}
+			if(!best) break;
+			preview_grant_privilege(catalog, id, *best);
+		}
+	}
 }
 inline void preview_estate_loyalty_month(preview_catalog& catalog) {
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {

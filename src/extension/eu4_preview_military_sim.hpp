@@ -830,8 +830,10 @@ inline void preview_ai_maintenance(preview_catalog& catalog, unsigned player) {
 		k.naval_maintenance = naval;
 	}
 }
+inline void preview_ai_privileges(preview_catalog& catalog, unsigned player); // eu4_preview_events.hpp
 inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::vec2 map_size, size_t reach = 12) {
 	preview_ai_maintenance(catalog, player);
+	preview_ai_privileges(catalog, player);
 	const auto men = [&](preview_army const& army) {
 		double total = 0;
 		for(auto const& unit : army.units) total += unit.strength * 1000.0;

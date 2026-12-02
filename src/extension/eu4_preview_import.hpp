@@ -296,13 +296,42 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			read_preview_religions(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), religions);
 		}
 		for(auto const& [key, religion] : religions) extra_terms.push_back(religion.group);
-		// Estate privileges (common/estate_privileges): the estate each belongs to and the influence it gives.
+		// Estate privileges (common/estate_privileges): the estate each belongs to and the influence it gives, and the
+		// definitions for granting (catalog.privilege_defs).
 		for(auto const& entry : files.list("common/estate_privileges", ".txt")) {
 			const auto path = files.resolve(entry);
-			const auto doc = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& doc = *shared;
 			if(doc.nodes.empty()) continue;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
 			for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
 				if(!doc.nodes[top].block) continue;
+				{
+					preview_catalog::privilege_def def;
+					def.key = doc.nodes[top].key;
+					def.document = document_index;
+					for(auto const* prefix : {"estate_church", "estate_nobles", "estate_burghers", "estate_brahmins", "estate_vaisyas", "estate_cossacks",
+							"estate_nomadic_tribes", "estate_dhimmi", "estate_jains", "estate_rajput", "estate_maratha", "estate_janissaries",
+							"estate_eunuchs", "estate_qizilbash", "estate_ghulams"})
+						if(def.key.starts_with(std::string(prefix) + "_") && std::string(prefix).size() > def.estate.size()) def.estate = prefix;
+					for(auto field = doc.nodes[top].first_child; field; field = doc.nodes[field].next_sibling) {
+						auto const& f = doc.nodes[field];
+						if(!f.block) {
+							if(f.key == "loyalty") def.loyalty = preview_script_number(f.value);
+							else if(f.key == "influence") def.influence = preview_script_number(f.value);
+							else if(f.key == "land_share") def.land_share = preview_script_number(f.value);
+							else if(f.key == "max_absolutism") def.modifiers.emplace_back("max_absolutism", preview_script_number(f.value));
+						} else if(f.key == "is_valid") def.is_valid = field;
+						else if(f.key == "can_select") def.can_select = field;
+						else if(f.key == "ai_will_do") def.ai_will_do = field;
+						else if(f.key == "on_granted") def.on_granted = field;
+						else if(f.key == "benefits" || f.key == "penalties")
+							for(auto m = f.first_child; m; m = doc.nodes[m].next_sibling)
+								if(!doc.nodes[m].block) def.modifiers.emplace_back(doc.nodes[m].key, preview_script_number(doc.nodes[m].value));
+					}
+					if(!def.estate.empty()) catalog.privilege_defs.push_back(std::move(def));
+				}
 				std::string estate;
 				double influence = 0;
 				for(auto field = doc.nodes[top].first_child; field; field = doc.nodes[field].next_sibling) {

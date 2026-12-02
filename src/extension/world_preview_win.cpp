@@ -3569,11 +3569,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				// comparing with a later save. Changes the catalog: for dump runs only.
 				char months_text[16] = {};
 				if(GetEnvironmentVariableA("MERCATOR_ESTATE_DRIFT", months_text, sizeof(months_text))) {
-					for(int m = std::atoi(months_text); m > 0; --m) { preview_estate_loyalty_month(data.catalog); preview_autonomy_month(data.catalog); data.catalog.today += 30; }
+					for(int m = std::atoi(months_text); m > 0; --m) { preview_ai_privileges(data.catalog, 0); preview_estate_loyalty_month(data.catalog); preview_autonomy_month(data.catalog); data.catalog.today += 30; }
 					for(auto const& k : data.catalog.countries)
 						if(k.owned)
 							for(size_t e = 0; e < k.estate_keys.size() && e < k.estate_loyalty.size(); ++e)
 								dump << "loyalty " << k.tag << " " << k.estate_keys[e] << " " << k.estate_loyalty[e] << " " << preview_estate_equilibrium(data.catalog, unsigned(&k - data.catalog.countries.data()), e) << "\n";
+					for(auto const& k : data.catalog.countries)
+						if(k.owned) { dump << "privileges " << k.tag; for(auto const& pk : k.privilege_keys) dump << " " << pk; dump << "\n"; }
 				}
 				// MERCATOR_PROVINCE_DUMP=<tag>: that country's provinces (raw goods, price, local efficiency, production, tax).
 				char tag[16] = {};

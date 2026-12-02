@@ -769,6 +769,14 @@ struct preview_catalog {
 	// trigger holds) and the estate's loyalty_modifier blocks (flat loyalty when the trigger holds). trigger 0: always.
 	struct estate_loyalty_term { uint32_t document = 0, trigger = 0; std::string modifier; double loyalty = 0; };
 	std::unordered_map<std::string, std::vector<estate_loyalty_term>> estate_loyalty_terms;
+	// Estate privileges (common/estate_privileges): the estate is the key's prefix; nodes in event_documents[document].
+	struct privilege_def {
+		std::string key, estate;
+		uint32_t document = 0, is_valid = 0, can_select = 0, ai_will_do = 0, on_granted = 0;
+		double loyalty = 0, influence = 0, land_share = 0;
+		std::vector<std::pair<std::string, double>> modifiers; // benefits, penalties and max_absolutism
+	};
+	std::vector<privilege_def> privilege_defs;
 	// common/tradegoods: each good's start `chance` block (event_documents index, node), base price and province block's
 	// force limits, for provinces whose history gives `trade_goods = unknown` (rolled at the start).
 	struct goods_chance { std::string key; uint32_t document = 0, chance = 0; double price = 0, land_forcelimit = 0, naval_forcelimit = 0; };

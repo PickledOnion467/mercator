@@ -144,4 +144,20 @@ The functions:
 
 **In the saves.** By 1444.11.15 nearly every AI has granted `estate_church_clerical_oversight`, `estate_nobles_right_of_counsel` and `estate_burghers_free_enterprise` (days 1–4: their `ai_will_do` factor 10 × a weight above 1 passes 9.99).
 
-**Mercator.** Has only the held privileges' names (the history's `set_estate_privilege`). Porting needs the privileges themselves first: the definitions, their conditions and effects (loyalty and influence for the estate, land share, modifiers), and granting and revoking. Not done.
+**Mercator (ported).**
+- **Definitions (`catalog.privilege_defs`).** Loaded from common/estate_privileges.
+- **Granting (`preview_grant_privilege`).**
+  - The estate's influence rises by 100 × `influence`.
+  - Land moves from the crown to the estate by `land_share`.
+  - `benefits`, `penalties` and `max_absolutism` apply as country modifiers.
+  - `on_granted` runs.
+  - Held privileges add 100 × `loyalty` to the estate's loyalty equilibrium.
+- **The AI (`preview_ai_privileges`).** Runs from `preview_advance_ai` each month and grants until nothing scores above 9.99. It uses the score, weight, slot and influence / crownland checks above.
+- **Not ported:**
+  - the monarch power term of the weight;
+  - slot modifiers;
+  - revoking and estate interactions;
+  - conditional, land-ownership and scaled modifiers;
+  - the 64-day schedule.
+- **Against the 1445 save** (`MERCATOR_ESTATE_DRIFT=1`, with the save's DLCs via `MERCATOR_DLCS`): each country's privileges match exactly for 594 of 665 (146 with none granted). The rest are mostly privileges from events or later choices (`estate_church_heir_shrine` 43, `estate_nobles_strong_duchies` 13).
+- **DLCs matter.** With every installed DLC (an empty game.log), Emperor's `estate_nobles_supremacy_over_crown` and others are granted too, and the match falls to 132.
