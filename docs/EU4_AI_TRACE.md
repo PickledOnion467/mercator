@@ -163,6 +163,13 @@ The functions:
 
 **Mercator (`preview_ai_maintenance`, run from `preview_advance_ai` each month).** It ports war → 1 / 1, armies under 0.9 strength → 0.5 / 0.5, and otherwise 0 / 0. The threat count, the +0x2728 date, the rebel and foreign-army cases and the 0.1 variants are not modelled. Against the 1445 save, scaling the start's army upkeep by the ported slider brings army upkeep within 2% for 445 of 665 countries (6 at slider 1), and fleets for 395 (386).
 
+**Advisor hiring against the saves (2026-12-02).**
+- **The hire is a budget request paid from the country's fund +0x404.** `FUN_14011dc00` passes it to the queue `FUN_14011ee10` as the allowance. Recruiting's land purchases use +0x408. No writer of these funds has been found (see Recruiting).
+- **1444 save, two days in.** 58 countries have hired. The lowest incomes among them are 5.71 (Ava) and 6.32 (Delhi); below 4, one country in 94 has (Ashikaga, 2.79). A skill-1 advisor's salary is 1.005, so the first hire needs about salary × 1.25 ≤ 0.2 × income.
+- **1445 save.** 69 hirers, none below 4.38 of income. Advisor salaries reach 0.29–0.37 of income (Brabant, Holland, Genoa, Transoxiana).
+- **Mercator** (budget 0.15–0.35 × income, monthly step 0.175 × income) has 89 hirers. 23 of them have 3.5–6.6 of income; EU4 has none below 4.4.
+- **Tried, not kept.** A 0.05 × income step gave 76 hirers but too little spending: Bohemia 13 against 41, salaries 168 against 293. A 0.1 step gave 88 hirers. The budget evidently depends on more than income (the posts' allocation, `FUN_140122790`).
+
 ## Advisor budget post (`FUN_1401206a0`, type 0)
 
 - **Range.** Minimum `ADVISOR_BUDGET_FRACTION_MIN` (0.15) × available income; maximum `ADVISOR_BUDGET_FRACTION_MAX` (0.35) ×. Governments with meritocracy (`FUN_1407ac710`) use the `_MERITOCRACY` pair (0.25 / 0.5).
