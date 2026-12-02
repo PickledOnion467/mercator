@@ -70,11 +70,11 @@ The functions:
   - navy `FUN_1401200a0`;
   - advisors `FUN_1401206a0`;
   - `FUN_140120d60`;
-  - type 3, only with colonies or colonists (+0xabc): minimum from +0x7e4, maximum `DAT_14233d954` × income, priority 10000 / (1 + colonists +0xdf8);
+  - type 3, only with colonies or colonists (+0xabc): minimum from +0x7e4, maximum `DAT_14233d954` × income, priority 10000 / (1 + loans +0xdf8);
   - `FUN_140121220`;
   - `FUN_140121dc0`;
   - type 1 (the sliders' savings, `FUN_140121f70`);
-  - type 6: minimum +0x7cc, maximum `DAT_14233d938` × income, priority from the largest value of type 0x2a25 in a list × `DAT_14233d934` / (colonists + 1);
+  - type 6: minimum +0x7cc, maximum `DAT_14233d938` × income, priority from the largest value of type 0x2a25 in a list × `DAT_14233d934` / (loans + 1);
   - `FUN_140122180`.
 - **Allocation.** With S the summed post spending, the surplus (income − S) goes to `FUN_140123ae0`. If the spending is still above income, the excess is cut by `FUN_140123f70`. `FUN_140123190` then applies the result.
 - **Spending persists** month to month at +0x430, so a post grows by steps (BUDGETING_ADJUSTMENT_STEP) while there is surplus.
@@ -101,7 +101,7 @@ The functions:
 - Spending is taken from +0x7c4 (expense 17) into +0x454.
 
 **Colonies (`FUN_140122180`, partly).**
-- Priority: 10000 / (colonists +0xdf8 + 1), when the country has free colonist slots in its colony list and at most 5 colonists. × 2 with a personality flag (+0x145); × 2 for `ai_colonialist`.
+- Priority: 10000 / (colonists +0xdf8 + 1), when the country has free colonist slots in its colony list and at most 5 loans. × 2 with a personality flag (+0x145); × 2 for `ai_colonialist`.
 - Maximum: COLONY_BUDGET_FRACTION (0.4) × the income from `FUN_14011f0e0`. × 1.5 with the flag. Plus +0x78c when the flag holds and there are no loans.
 - COLONIAL_MAINTENANCE_FACTOR × 3 / 12 enters a per-colony term. A factor of 0.5 (1 for `ai_colonialist`) shrinks by 0.2 per loan.
 - The rest is not traced.
@@ -122,7 +122,17 @@ The functions:
   - About 0.5 at peace, far below the advisor post's 10–20.
 - Tried: holding the posts within their ranges in the advisor budget (the army reserving at least f / 2 of income). The 1445 advisor match fell from 643 to 640, so it was not kept.
 
-The navy, missionary, subsidy and savings records are not traced line by line yet.
+**Savings (`FUN_140121f70`, type 1).**
+- Priority: BASE_SAVINGS_PRIORITY (0.5) + LOAN_REPAYMENT_SAVINGS_PRIORITY (1) × loans. At war: _WARTIME (0) + 0.5 × loans.
+- Maximum: the treasury (+0xba0).
+- Spending (+0x434): +0x7c0 + the monthly balance (+0xba0 − +0xba4). With a priority of 0 or less, it is the savings from the sliders (full minus current army and navy maintenance).
+- Correction: +0xdf8, read above as colonists, is the loan count. It is the multiplier of LOAN_REPAYMENT_SAVINGS_PRIORITY.
+
+**What the allocation amounts to.**
+- The advisor post's priority ((1 + value / 10) × 10, about 10–20) is above every other post: army about 0.5 at peace, forts 1–2, state maintenance 1, savings 0.5 + 1 per loan. Only colonies (10000 / (loans + 1) when colonising) are higher.
+- So the surplus (available income − the posts' spending) goes to advisors first, up to ADVISOR_BUDGET_FRACTION_MAX. It grows by at most BUDGETING_ADJUSTMENT_STEP × that maximum a month from its spending (persistent at +0x430).
+- Mercator's approximation (B = the surplus after interest, full army and navy maintenance, forts and state, between 0.15 and 0.35 of income) is that rule without the monthly step. The remaining advisor mismatch follows the income: Denmark earns 9.31 in Mercator against the save's 11.16, which is the economy, not the AI.
+- Not traced line by line: the navy post (`FUN_1401200a0`, NAVY_BUDGET_FRACTION 0.3, built like the army's).
 
 **Not ported.** Mercator's advisor budget B stays an approximation: the surplus after loan interest and army (at full, wartime maintenance, as ARMY_BUDGET_FRACTION's comment and `FUN_14011f780` have it), navy (likewise), fort and state upkeep, between 0.15 and 0.35 of income. A port needs the remaining posts (`FUN_140120d60`, `FUN_140121220`, `FUN_140121dc0`, `FUN_140122180`), `FUN_14036a540`'s expenses, and the persistent per-post spending.
 
