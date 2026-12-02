@@ -2249,6 +2249,7 @@ Mercator's AI does none of these.
             - **But area blocks with `religion = ROOT` do add.** Makassar wants Borneo's Sunni provinces in the save, from `indonesia_convert_island`'s `<area> = { type = all religion = ROOT }`. So area scopes add their provinces where the area condition fails.
             - **The `if` chain (inferred).** Makassar (Sulawesi) wants Borneo (the chain's `if`) and its own Sulawesi branch, but not Sumatra (an `else_if`). That fits: the `if` body is always visited, and an `else_if` only when its limit holds. Implemented together with the per-province area rule: 821 exact and 196 extras, against the kept version's 923 and 93. Not kept.
             - **Dice in the comparison.** In the 40-day test run, Mercator's Makassar had turned Sunni through an event, while the save's is still animist. So its area conditions held where the save's failed. Part of this mismatch is random, not the rule.
+            - **A comparison without the dice.** `MERCATOR_WANT_AT_DUMP=1` recomputes every AI's list when dumping. Against the 1444 save at 2 days (its 21 DLCs): value-1 entries 1,118 of 1,788 exact, value-2 172 of 278, with 111 provinces listed that the save lacks. The area-failure and `if`-chain rules give 873 there, so they are wrong in general, not only muddied by dice.
         - **Tried in the model, not kept.**
           - A trade bonus for provinces in the AI capital's trade node: 1,676 or less, against 1,898 without it, also when limited to coastal provinces not bordering the AI.
           - A rival bonus: 1,790–1,871.

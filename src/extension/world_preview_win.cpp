@@ -3667,6 +3667,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						for(auto const& m : k.missions) if(m.completed) dump << " mission:" << m.key;
 						dump << "\n";
 					}
+					// MERCATOR_WANT_AT_DUMP=1: recompute every AI's wanted provinces now (for comparing with a save a few days in).
+					if(std::getenv("MERCATOR_WANT_AT_DUMP"))
+						for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
+							if(data.catalog.countries[id].owned)
+								preview_ai_mission_wants(data.catalog, id, int(state.current_date.to_ymd(state.start_date).year));
 					// conq TAG id:value ...: the AI's wanted provinces (EU4 ids), for the save's ai conquer_prov.
 					for(auto const& k : data.catalog.countries) {
 						if(!k.owned || k.ai_wanted.empty()) continue;
