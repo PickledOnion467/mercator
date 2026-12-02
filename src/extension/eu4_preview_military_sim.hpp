@@ -477,7 +477,7 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 			};
 			country.prestige = std::clamp(country.prestige + (modifier("prestige") - country.prestige * modifier("prestige_decay")) / 12.0, -100.0, 100.0);
 		}
-		country.military.treasury += country.economy.monthly_tax + country.economy.monthly_production - preview_land_upkeep(catalog, unsigned(id)) -
+		country.military.treasury += country.economy.monthly_tax + country.economy.monthly_production + country.economy.monthly_gold - preview_land_upkeep(catalog, unsigned(id)) -
 			preview_naval_upkeep(catalog, unsigned(id)) - preview_fort_upkeep(catalog, unsigned(id)) - preview_state_upkeep(catalog, unsigned(id), 5632.f, 0u);
 	}
 	// Attrition, as EU4 computes it (decompiled from eu4.exe; docs/EU4_DECOMPILED_RULES.md), in percent of strength a month:

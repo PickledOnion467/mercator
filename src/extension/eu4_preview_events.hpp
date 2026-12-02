@@ -1090,7 +1090,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		const double trade = scope.country < catalog.country_trade_income.size() ? catalog.country_trade_income[scope.country] : 0.0;
 		double interest = 0;
 		for(auto const& l : c.military.loans) interest += l.amount * l.interest / 100.0 / 12.0;
-		const double balance = c.economy.monthly_tax + c.economy.monthly_production + trade - interest -
+		const double balance = c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold + trade - interest -
 			preview_land_upkeep(catalog, scope.country) - preview_naval_upkeep(catalog, scope.country);
 		return (balance < 0) == yes;
 	}
@@ -1118,7 +1118,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	}
 	if(node.key == "is_in_large_debt" && (yes || no) && !scope.province) {
 		const double trade = scope.country < catalog.country_trade_income.size() ? catalog.country_trade_income[scope.country] : 0.0;
-		const double income = c.economy.monthly_tax + c.economy.monthly_production + trade;
+		const double income = c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold + trade;
 		double loans = 0, interest = 0;
 		for(auto const& l : c.military.loans) { loans += l.amount; interest += l.amount * l.interest / 100.0 / 12.0; }
 		const bool deficit = !c.military.loans.empty() && income - interest - preview_land_upkeep(catalog, scope.country) - preview_naval_upkeep(catalog, scope.country) < 0;
@@ -1216,7 +1216,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// fraction.
 	if(node.key == "trade_income_percentage" && !node.block && !scope.province) {
 		const double trade = scope.country < catalog.country_trade_income.size() ? catalog.country_trade_income[scope.country] : 0.0;
-		const double income = c.economy.monthly_tax + c.economy.monthly_production + trade;
+		const double income = c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold + trade;
 		return income > 0 && trade / income >= number();
 	}
 	// average_unrest = N: the mean unrest (preview_province_unrest) of the country's provinces.
@@ -1747,14 +1747,12 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		return *score >= number();
 	}
 	if(node.key == "is_renting_condottieri_to" && !node.block) return false;
-	// gold_income_percentage = F: the share of income from gold provinces (approximate: Mercator counts gold in production,
-	// and income is tax, production and trade as for monthly_income).
+	// gold_income_percentage = F: the share of income from gold mines (income is tax, production, gold and trade as for
+	// monthly_income).
 	if(node.key == "gold_income_percentage" && !node.block && !scope.province && c.economy.known) {
-		double gold = 0;
-		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size() && p < catalog.province_production.size(); ++p)
-			if(catalog.owners[p] == scope.country && catalog.province_profiles[p].goods_key == "gold") gold += catalog.province_production[p] / 12.0;
+		const double gold = c.economy.monthly_gold;
 		const double trade = scope.country < catalog.country_trade_income.size() ? catalog.country_trade_income[scope.country] : 0.0;
-		const double income = c.economy.monthly_tax + c.economy.monthly_production + trade;
+		const double income = c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold + trade;
 		return income > 0 ? gold / income >= number() : 0.0 >= number();
 	}
 	// tech_difference = N (eu4.exe FUN_140bfc090): the sum over the three technologies of this country's level minus the
@@ -1800,7 +1798,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// line are not modelled; gold is counted in production).
 	if(node.key == "monthly_income" && !node.block && !scope.province && c.economy.known) {
 		const double trade = scope.country < catalog.country_trade_income.size() ? catalog.country_trade_income[scope.country] : 0.0;
-		return c.economy.monthly_tax + c.economy.monthly_production + trade >= number();
+		return c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold + trade >= number();
 	}
 	// heir_religion: heirs' religions are not tracked apart from the state religion (as ruler_religion).
 	if(node.key == "heir_religion" && !node.block && !scope.province) {
@@ -1953,7 +1951,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// Numeric country conditions: EU4's `key = N` holds at N or more.
 	if(!value.empty() && (std::isdigit(static_cast<unsigned char>(value[0])) || value[0] == '-' || value[0] == '.')) {
 		const double n = number();
-		const double income = c.economy.monthly_tax + c.economy.monthly_production;
+		const double income = c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold;
 		if(node.key == "stability") return c.stability >= n;
 		if(node.key == "revanchism") return c.revanchism >= n;
 		if(node.key == "prestige") return c.prestige >= n;
@@ -3863,7 +3861,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(key == "add_adm_power") { c.military.power[0] += number; return; }
 	if(key == "add_dip_power") { c.military.power[1] += number; return; }
 	if(key == "add_mil_power") { c.military.power[2] += number; return; }
-	if(key == "add_years_of_income") { c.military.treasury += number * 12.0 * (c.economy.monthly_tax + c.economy.monthly_production); return; }
+	if(key == "add_years_of_income") { c.military.treasury += number * 12.0 * (c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold); return; }
 	if(key == "set_country_flag") { preview_set_country_flag(c, value); c.flag_dates.try_emplace(value, ctx.today); return; }
 	// set_in_empire = yes / no (country scope): all the country's provinces join or leave the Holy Roman Empire.
 	if(key == "set_in_empire" && (value == "yes" || value == "no")) {
@@ -5980,7 +5978,7 @@ inline void preview_describe_effect(preview_catalog const& catalog, mercator::eu
 	if(key == "add_sailors") { line(L"Sailors " + preview_signed_number(number)); return; }
 	if(key == "add_years_of_income") {
 		double ducats = 0;
-		if(country < catalog.countries.size()) { auto const& e = catalog.countries[country].economy; ducats = number * 12.0 * (e.monthly_tax + e.monthly_production); }
+		if(country < catalog.countries.size()) { auto const& e = catalog.countries[country].economy; ducats = number * 12.0 * (e.monthly_tax + e.monthly_production + e.monthly_gold); }
 		line(L"Treasury " + preview_signed_number(ducats) + L" ducats (" + preview_signed_number(number) + L" years of income)");
 		return;
 	}

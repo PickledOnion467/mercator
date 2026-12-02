@@ -126,7 +126,7 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 	catalog.province_tax.assign(catalog.owners.size(), 0.0);
 	catalog.province_production.assign(catalog.owners.size(), 0.0);
 	catalog.province_trade_value.assign(catalog.owners.size(), 0.0);
-	std::vector<double> tax(catalog.countries.size()), production(catalog.countries.size()), men(catalog.countries.size()),
+	std::vector<double> tax(catalog.countries.size()), production(catalog.countries.size()), gold(catalog.countries.size()), men(catalog.countries.size()),
 		land_extra(catalog.countries.size()), naval_extra(catalog.countries.size()), land_dev(catalog.countries.size()), coastal_dev(catalog.countries.size()), sailors(catalog.countries.size());
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
 		const unsigned owner = catalog.owners[p];
@@ -168,6 +168,10 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		catalog.province_trade_value[p] = goods * profile.goods_base_price;
 		catalog.province_production[p] = goods * profile.goods_base_price * (1 + preview_country_modifier(country, "production_efficiency") +
 			catalog.province_local_efficiency[p]) * (1.0 - (country.capital == p ? 0.0 : profile.local_autonomy) / 100.0); // CAPITAL_MAX_AUTONOMY 0
+		// Gold (goldtype, base price 0) pays gold income, not production: goods produced x NEconomy.GOLD_MINE_SIZE (40) x
+		// (1 - autonomy), the capital's autonomy 0. 1445 save: 8 a year per base production for every gold country without
+		// autonomy or modifiers (Habsburg's 0.7% autonomy 7.944).
+		if(profile.goods_key == "gold") gold[owner] += goods * 40.0 * (1.0 - (country.capital == p ? 0.0 : profile.local_autonomy) / 100.0);
 		production[owner] += catalog.province_production[p];
 		men[owner] += catalog.province_manpower[p];
 	}
@@ -183,6 +187,7 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		e.monthly_tax = (tax[id] + preview_country_modifier(country, "global_tax_income")) / 12.0;
 		(void)tax_modifier;
 		e.monthly_production = production[id] / 12.0;
+		e.monthly_gold = gold[id] / 12.0;
 		// 250 men per base manpower plus global_manpower thousands (base_values: 10): vanilla 1445, 567 of 665 within 1%.
 		e.max_manpower = (men[id] + preview_country_modifier(country, "global_manpower") * 1000.0) *
 			(1 + preview_country_modifier(country, "global_manpower_modifier"));

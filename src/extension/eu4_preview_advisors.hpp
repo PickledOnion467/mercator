@@ -65,8 +65,8 @@ inline void preview_place_historical_advisors(preview_catalog& catalog, int toda
 // A country's monthly ledger as Mercator's monthly update pays it: income (taxation, production, trade) and expenses
 // (advisors, state, interest, forts, missionaries, rooting out corruption, army, fleet). Events, loans and one-off costs
 // are not part of it.
-struct preview_ledger { double tax = 0, production = 0, trade = 0, advisors = 0, state = 0, interest = 0, forts = 0, missionaries = 0, root_out = 0, army = 0, fleet = 0;
-	double income() const { return tax + production + trade; }
+struct preview_ledger { double tax = 0, production = 0, gold = 0, trade = 0, advisors = 0, state = 0, interest = 0, forts = 0, missionaries = 0, root_out = 0, army = 0, fleet = 0;
+	double income() const { return tax + production + gold + trade; }
 	double expenses() const { return advisors + state + interest + forts + missionaries + root_out + army + fleet; } };
 inline preview_ledger preview_monthly_ledger(preview_catalog const& catalog, unsigned id) {
 	preview_ledger l;
@@ -75,6 +75,7 @@ inline preview_ledger preview_monthly_ledger(preview_catalog const& catalog, uns
 	const int year = (catalog.start_days + catalog.today) / 365;
 	l.tax = c.economy.monthly_tax;
 	l.production = c.economy.monthly_production;
+	l.gold = c.economy.monthly_gold;
 	l.trade = id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0;
 	for(auto const& a : c.advisors) if(a) l.advisors += preview_advisor_salary(catalog, c, *a, year);
 	l.state = preview_state_upkeep(catalog, id, 5632.f, 0u);

@@ -282,6 +282,7 @@ struct preview_country {
 	struct economy_values {
 		bool known = false;
 		double monthly_tax = 0, monthly_production = 0;        // ducats per month
+		double monthly_gold = 0; // gold mines: goods produced x GOLD_MINE_SIZE (40) x (1 - autonomy) a year, /12
 		double max_manpower = 0, monthly_manpower = 0;         // men
 		double max_sailors = 0, monthly_sailors = 0;           // sailors
 		double land_force_limit = 0, naval_force_limit = 0;    // regiments, ships
