@@ -321,11 +321,14 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 							if(f.key == "loyalty") def.loyalty = preview_script_number(f.value);
 							else if(f.key == "influence") def.influence = preview_script_number(f.value);
 							else if(f.key == "land_share") def.land_share = preview_script_number(f.value);
+							else if(f.key == "cooldown_years") def.cooldown_years = preview_script_number(f.value);
 							else if(f.key == "max_absolutism") def.modifiers.emplace_back("max_absolutism", preview_script_number(f.value));
 						} else if(f.key == "is_valid") def.is_valid = field;
 						else if(f.key == "can_select") def.can_select = field;
 						else if(f.key == "ai_will_do") def.ai_will_do = field;
 						else if(f.key == "on_granted") def.on_granted = field;
+						else if(f.key == "can_revoke") def.can_revoke = field;
+						else if(f.key == "on_revoked") def.on_revoked = field;
 						else if(f.key == "benefits" || f.key == "penalties")
 							for(auto m = f.first_child; m; m = doc.nodes[m].next_sibling)
 								if(!doc.nodes[m].block) def.modifiers.emplace_back(doc.nodes[m].key, preview_script_number(doc.nodes[m].value));

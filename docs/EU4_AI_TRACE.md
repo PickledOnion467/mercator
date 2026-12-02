@@ -152,7 +152,12 @@ The functions:
 - **Score:** the privilege's `ai_will_do` (`FUN_14072d150`, the factor through its modifiers) × the weight `FUN_14009b410`, minus `ESTATE_PRIVILEGE_LAST_PENALTY` (3) when it would take the last slot.
 - The best score above `ESTATE_PRIVILEGE_GRANT_THRESHOLD` (9.99) is granted (command vtable 0x141c38d50).
 
-**Revoking.** A held privilege is scored by its `ai_will_do` alone, with the same last-slot penalty. The lowest below `ESTATE_PRIVILEGE_REVOKE_THRESHOLD` (5.01) that may be revoked (`FUN_14071f430`) is revoked. Interactions follow in the same function: the one whose score (`FUN_140727e60`, list `FUN_140728430`) beats `ESTATE_INTERACTION_THRESHOLD` (49.9) is taken, which gives the saves' `recent_land_seizure` flags.
+**Revoking.** A held privilege is scored by its `ai_will_do` × the same weight (`FUN_14009b410`), minus the last-slot penalty when the estate's slots are full.
+- It may be revoked (`FUN_14071f430`) when held, when the estate's loyalty (+0x18) is at least its influence (clamped to 0–100; skipped with `allow_free_estate_privilege_revocation`, modifier 0x1e3), when the date stored at the grant (grant + `cooldown_years`) has passed, and when `can_revoke` holds (`FUN_14072ce60`).
+- The revoke (command vtable 0x141c38df8) changes the estate's loyalty by `ESTATE_DROP_LOYALTY_IF_LOST_PRIVILEDGE` (−0.2) + `loyalty_change_on_revoked` (modifier 0x205, `FUN_14037da20`).
+- The revoke is skipped when it is the privilege just granted.
+
+The lowest-scoring privilege that may be revoked is taken. The lowest below `ESTATE_PRIVILEGE_REVOKE_THRESHOLD` (5.01) that may be revoked (`FUN_14071f430`) is revoked. Interactions follow in the same function: the one whose score (`FUN_140727e60`, list `FUN_140728430`) beats `ESTATE_INTERACTION_THRESHOLD` (49.9) is taken, which gives the saves' `recent_land_seizure` flags.
 
 **Weight (`FUN_14009b410`).** The privilege's fields are at +0x850 loyalty, +0x854 influence, +0x858 land share, and +0x85c, added only when a game flag (game +0x2420 +0xe8) is set. The weight is:
 - 1 + 2 × loyalty − influence − 2 × land share / 100 (+ 2 × the +0x85c value / 100 with the flag);
@@ -179,7 +184,7 @@ The functions:
 - **Not ported:**
   - the monarch power term of the weight;
   - slot modifiers;
-  - revoking and estate interactions;
+  - (revoking is now ported: `preview_revoke_privilege`, with the grant undone, `on_revoked` run and −20 loyalty; it changes nothing against the 1445 save, which has no revocations in its first months);
   - conditional, land-ownership and scaled modifiers;
   - the 64-day schedule.
 - **Against the 1445 save** (`MERCATOR_ESTATE_DRIFT=1`, with the save's DLCs via `MERCATOR_DLCS`): each country's privileges match exactly for 594 of 665 (146 with none granted). The rest are mostly privileges from events or later choices (`estate_church_heir_shrine` 43, `estate_nobles_strong_duchies` 13).
@@ -190,7 +195,7 @@ The functions:
 - **Score.** `FUN_140727e60` is the interaction's `ai_will_do`: its factor × the factors of its holding modifiers.
 - **Availability (`FUN_1404128b0`).** The interaction's trigger must hold, and `cooldown_months` × (1 + modifier 0x206) must have passed since its last use (country +0x21f0). An interaction never used is available.
 - **Choice.** The best score above `ESTATE_INTERACTION_THRESHOLD` (49.9) is carried out.
-- **Mercator** (`preview_ai_crown_land_interactions`, after the privilege grants each month). Loads `sale_of_titles`, `summon_the_diet` and `seize_land` from common/estate_crown_land. Not here: the cooldown modifier and the random seeds.
+- **Mercator** (`preview_ai_crown_land_interactions`, after the privilege grants each month). Loads `sale_of_titles`, `summon_the_diet` and `seize_land` from common/estate_crown_land. The cooldown modifier (estate_interaction_cooldown_modifier) is applied. Not here: the random seeds.
 - **Against the 1445 save** (`MERCATOR_ESTATE_DRIFT=2`, the save's DLCs). No AI seizes land in the first months, and the save shows no seizure either: its 16 estates below 22 loyalty are single estates, not a whole country's. Estates within 1 loyalty: 1340 of 1556 (1247 with drift alone, before privileges).
 
 ## Merchants (ai_financial.cpp, ported)

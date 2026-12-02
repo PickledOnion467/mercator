@@ -172,6 +172,7 @@ struct preview_country {
 	std::vector<std::string> historical_friends, historical_rivals; // tags from the country history
 	std::string secondary_religion_key; // the history's secondary_religion (syncretic faith), empty when none
 	std::vector<std::string> privilege_keys; // estate privileges held (the history's set_estate_privilege)
+	std::unordered_map<std::string, int> privilege_granted; // privilege -> the day it was granted (absent: at the start)
 	std::unordered_map<std::string, int> interaction_ready; // crown land interactions: the day each may be used again
 	struct timed_modifier { std::string name; uint16_t until = 0; };
 	std::vector<timed_modifier> timed_modifiers;
@@ -774,8 +775,8 @@ struct preview_catalog {
 	// Estate privileges (common/estate_privileges): the estate is the key's prefix; nodes in event_documents[document].
 	struct privilege_def {
 		std::string key, estate;
-		uint32_t document = 0, is_valid = 0, can_select = 0, ai_will_do = 0, on_granted = 0;
-		double loyalty = 0, influence = 0, land_share = 0;
+		uint32_t document = 0, is_valid = 0, can_select = 0, ai_will_do = 0, on_granted = 0, can_revoke = 0, on_revoked = 0;
+		double loyalty = 0, influence = 0, land_share = 0, cooldown_years = 0;
 		std::vector<std::pair<std::string, double>> modifiers; // benefits, penalties and max_absolutism
 	};
 	std::vector<privilege_def> privilege_defs;

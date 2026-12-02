@@ -4513,6 +4513,7 @@ inline void preview_grant_privilege(preview_catalog& catalog, unsigned id, previ
 	auto& c = catalog.countries[id];
 	if(std::ranges::find(c.privilege_keys, def.key) != c.privilege_keys.end()) return;
 	c.privilege_keys.push_back(def.key);
+	c.privilege_granted[def.key] = int(catalog.today);
 	const auto e = size_t(std::ranges::find(c.estate_keys, def.estate) - c.estate_keys.begin());
 	if(e < c.estate_influence.size()) c.estate_influence[e] = std::clamp(c.estate_influence[e] + 100.0 * def.influence, 0.0, 100.0);
 	if(e < c.estate_land.size() && def.land_share != 0) {
@@ -4525,6 +4526,44 @@ inline void preview_grant_privilege(preview_catalog& catalog, unsigned id, previ
 		preview_run_effects(*catalog.event_documents[def.document], def.on_granted, ctx);
 	}
 }
+// Revoking (the revoke command, vtable 0x141c38df8): the grant undone (influence, land share, modifiers), on_revoked run,
+// and the estate's loyalty changed by ESTATE_DROP_LOYALTY_IF_LOST_PRIVILEDGE (-0.2, i.e. -20) + loyalty_change_on_revoked
+// (FUN_14037da20). Allowed (FUN_14071f430) when the privilege is held, the estate's loyalty is at least its influence
+// (unless allow_free_estate_privilege_revocation), cooldown_years have passed since the grant, and can_revoke holds.
+inline bool preview_can_revoke_privilege(preview_catalog const& catalog, unsigned id, preview_catalog::privilege_def const& def) {
+	auto const& c = catalog.countries[id];
+	if(std::ranges::find(c.privilege_keys, def.key) == c.privilege_keys.end()) return false;
+	const auto e = size_t(std::ranges::find(c.estate_keys, def.estate) - c.estate_keys.begin());
+	if(preview_country_modifier(c, "allow_free_estate_privilege_revocation") <= 0 && e < c.estate_loyalty.size() && e < c.estate_influence.size() &&
+			c.estate_loyalty[e] < std::clamp(c.estate_influence[e], 0.0, 100.0)) return false;
+	const auto granted = c.privilege_granted.find(def.key);
+	if(int(catalog.today) < (granted != c.privilege_granted.end() ? granted->second : 0) + int(365.0 * def.cooldown_years)) return false;
+	if(def.can_revoke && def.document < catalog.event_documents.size()) {
+		const preview_trigger_scope scope{&catalog, id, int((catalog.start_days + catalog.today) / 365), 0, id};
+		if(preview_eval_trigger(*catalog.event_documents[def.document], def.can_revoke, scope) != true) return false;
+	}
+	return true;
+}
+inline void preview_revoke_privilege(preview_catalog& catalog, unsigned id, preview_catalog::privilege_def const& def) {
+	auto& c = catalog.countries[id];
+	const auto held = std::ranges::find(c.privilege_keys, def.key);
+	if(held == c.privilege_keys.end()) return;
+	c.privilege_keys.erase(held);
+	c.privilege_granted.erase(def.key);
+	const auto e = size_t(std::ranges::find(c.estate_keys, def.estate) - c.estate_keys.begin());
+	if(e < c.estate_influence.size()) c.estate_influence[e] = std::clamp(c.estate_influence[e] - 100.0 * def.influence, 0.0, 100.0);
+	if(e < c.estate_land.size() && def.land_share != 0) {
+		c.estate_land[e] = std::clamp(c.estate_land[e] - def.land_share, 0.0, 100.0);
+		c.crown_land = std::clamp(c.crown_land + def.land_share, 0.0, 100.0);
+	}
+	for(auto const& [key, value] : def.modifiers) c.start_modifiers[key] -= value;
+	if(e < c.estate_loyalty.size())
+		c.estate_loyalty[e] = std::clamp(c.estate_loyalty[e] + 100.0 * (-0.2 + preview_country_modifier(c, "loyalty_change_on_revoked")), 0.0, 100.0);
+	if(def.on_revoked && def.document < catalog.event_documents.size()) {
+		preview_effect_context ctx{&catalog, id};
+		preview_run_effects(*catalog.event_documents[def.document], def.on_revoked, ctx);
+	}
+}
 // The AI's privilege grants (eu4.exe FUN_1400a00e0, ai.cpp): a privilege of one of the country's estates, not held,
 // whose is_valid and can_select hold, scores its ai_will_do (factor x the factors of its holding modifiers) x the weight
 // FUN_14009b410 = 1 + 2 x loyalty - influence - 2 x land share / 100, minus ESTATE_PRIVILEGE_LAST_PENALTY (3) when it would
@@ -4532,8 +4571,7 @@ inline void preview_grant_privilege(preview_catalog& catalog, unsigned id, previ
 // ESTATE_MAX_WANTED_INFLUENCE (73) and ESTATE_MIN_WANTED_CROWNLAND (33) (FUN_14009b330). The best score above
 // ESTATE_PRIVILEGE_GRANT_THRESHOLD (9.99) is granted, and the pass repeats (EU4 grants one a day from the country's day of
 // a 64-day cycle; the saves show the first grants on 1444.11.12-15). Not here: the monarch power term of the weight
-// (needs x country_admin/diplomatic/military_power), the slot modifiers, revoking (ESTATE_PRIVILEGE_REVOKE_THRESHOLD 5.01)
-// and estate interactions. Undecided conditions count as not holding.
+// (needs x country_admin/diplomatic/military_power) and the slot modifiers. Revoking is below. Undecided conditions count as not holding.
 // An ai_will_do block's weight: factor x the factor of each modifier whose conditions hold (undecided: not held).
 inline double preview_ai_will_do(mercator::eu4::script::Document const& doc, uint32_t block, preview_trigger_scope const& scope) {
 	if(!block) return 0;
@@ -4553,7 +4591,7 @@ inline double preview_ai_will_do(mercator::eu4::script::Document const& doc, uin
 // The AI's crown land interactions (eu4.exe FUN_1400a00e0's last step, ai.cpp): of the interactions whose trigger holds
 // and whose cooldown has passed (FUN_1404128b0), the one with the highest ai_will_do (FUN_140727e60) above
 // ESTATE_INTERACTION_THRESHOLD (49.9) is carried out (command vtable 0x141c38ea0), and cannot be used again for its
-// cooldown_months. In the saves many AIs seize land on 1444.11.12 (recent_land_seizure). Not here: the random_seed and
+// cooldown_months x (1 + estate_interaction_cooldown_modifier). In the saves many AIs seize land on 1444.11.12 (recent_land_seizure). Not here: the random_seed and
 // the re-check that follows (+0x39). Undecided conditions count as not holding.
 inline void preview_ai_crown_land_interactions(preview_catalog& catalog, unsigned player) {
 	const int year = int((catalog.start_days + catalog.today) / 365);
@@ -4571,7 +4609,9 @@ inline void preview_ai_crown_land_interactions(preview_catalog& catalog, unsigne
 			if(will > best_will) { best_will = will; best = &it; }
 		}
 		if(!best) continue;
-		catalog.countries[id].interaction_ready[best->key] = today + 30 * best->cooldown_months;
+		// cooldown_months x (1 + estate_interaction_cooldown_modifier, modifier 0x206).
+		const double cooldown = 30.0 * best->cooldown_months * std::max(0.0, 1.0 + preview_country_modifier(catalog.countries[id], "estate_interaction_cooldown_modifier"));
+		catalog.countries[id].interaction_ready[best->key] = today + int(cooldown);
 		if(best->effect) {
 			preview_effect_context ctx{&catalog, id};
 			preview_run_effects(*catalog.event_documents[best->document], best->effect, ctx);
@@ -4619,8 +4659,24 @@ inline void preview_ai_privileges(preview_catalog& catalog, unsigned player) {
 				if(held + 1 >= 6) score -= 3.0;
 				if(score > best_score) { best_score = score; best = &def; }
 			}
-			if(!best) break;
-			preview_grant_privilege(catalog, id, *best);
+			// Revoking (the same pass): each held privilege scores ai_will_do x the same weight, minus the last-slot penalty
+			// when its estate's slots are full; the lowest below ESTATE_PRIVILEGE_REVOKE_THRESHOLD (5.01) that may be revoked
+			// is, unless it is the one granted.
+			preview_catalog::privilege_def const* worst = nullptr;
+			double worst_score = 5.01;
+			for(auto const& def : catalog.privilege_defs) {
+				if(&def == best || std::ranges::find(c.privilege_keys, def.key) == c.privilege_keys.end()) continue;
+				size_t held = 0;
+				for(auto const& k : c.privilege_keys) if(k.starts_with(def.estate + "_")) ++held;
+				const preview_trigger_scope scope{&catalog, id, year, 0, id};
+				const double will = def.ai_will_do ? preview_ai_will_do(*catalog.event_documents[def.document], def.ai_will_do, scope) : 0.0;
+				double score = will * (1.0 + 2.0 * def.loyalty - def.influence - 2.0 * def.land_share / 100.0);
+				if(held >= 6) score -= 3.0;
+				if(score < worst_score && preview_can_revoke_privilege(catalog, id, def)) { worst_score = score; worst = &def; }
+			}
+			if(!best && !worst) break;
+			if(best) preview_grant_privilege(catalog, id, *best);
+			if(worst) preview_revoke_privilege(catalog, id, *worst);
 		}
 	}
 	preview_ai_crown_land_interactions(catalog, player);
