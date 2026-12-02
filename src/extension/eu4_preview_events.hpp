@@ -2314,7 +2314,9 @@ inline void preview_apply_province_modifiers(preview_catalog& catalog, uint16_t 
 	if(p < catalog.province_local_tax.size()) catalog.province_local_tax[p] += value("local_tax_modifier");
 	if(p < catalog.province_local_efficiency.size()) catalog.province_local_efficiency[p] += value("local_production_efficiency");
 	if(p < catalog.province_local_goods.size()) catalog.province_local_goods[p] += value("trade_goods_size_modifier");
-	if(p < catalog.province_raw_goods.size()) catalog.province_raw_goods[p] += catalog.manufactory_goods_factor * value("trade_goods_size");
+	// Province and triggered modifiers' flat trade_goods_size is goods produced one for one (Sweden's stora_kopparberget
+	// +5: 0.4 + 5 copper x its goods bonus gives the 1445 save's 6.22; manufactories have their own factor, buildings.hpp).
+	if(p < catalog.province_raw_goods.size()) catalog.province_raw_goods[p] += value("trade_goods_size");
 	if(p < catalog.province_land_forcelimit.size()) catalog.province_land_forcelimit[p] += value("land_forcelimit");
 	if(p < catalog.province_naval_forcelimit.size()) catalog.province_naval_forcelimit[p] += value("naval_forcelimit");
 	if(p < catalog.province_governing_local.size()) catalog.province_governing_local[p] += value("local_governing_cost");

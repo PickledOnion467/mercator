@@ -3513,6 +3513,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			// The start's reform check (reforms whose potential fails are dropped), before anything runs.
 			preview_assign_unknown_goods(data.catalog, 1444u); // provinces with history trade_goods = unknown
 			preview_run_history_effects(data.catalog); // add_prestige, change_estate_land_share, if blocks ... from country history
+			preview_triggered_modifiers_month(data.catalog); // province triggered modifiers in force at the start
 			preview_start_union_rulers(data.catalog); // personal union juniors share the senior's ruler
 			preview_start_validate_reforms(data.catalog);
 			preview_sync_estate_modifiers(data.catalog);
@@ -3532,7 +3533,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						<< k.military.power[1] << " " << k.military.power[2] << " " << k.corruption << " " << k.military.army_tradition << " "
 						<< [&] { const auto id = unsigned(&k - data.catalog.countries.data()); const auto l = preview_monthly_ledger(data.catalog, id);
 							return std::to_string(l.advisors) + " " + std::to_string(l.state) + " " + std::to_string(l.interest) + " " + std::to_string(l.forts) + " " +
-								std::to_string(l.army) + " " + std::to_string(l.fleet); }() << " " << k.economy.monthly_gold << "\n";
+								std::to_string(l.army) + " " + std::to_string(l.fleet); }() << " " << k.economy.monthly_gold << " "
+							<< [&] { const auto id = size_t(&k - data.catalog.countries.data()); return id < data.catalog.country_trade_income.size() ? data.catalog.country_trade_income[id] : -1.0; }() << "\n";
 				// MERCATOR_ESTATE_DRIFT=<months>: estate loyalty after that many months of drift alone (no events or AI), for
 				// comparing with a later save. Changes the catalog: for dump runs only.
 				char months_text[16] = {};
@@ -3546,6 +3548,14 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				// MERCATOR_PROVINCE_DUMP=<tag>: that country's provinces (raw goods, price, local efficiency, production, tax).
 				char tag[16] = {};
 				// MERCATOR_PROVINCE_DUMP=ALL: every owned province's autonomy and unrest (with its culture and religion parts).
+				if(GetEnvironmentVariableA("MERCATOR_PROVINCE_DUMP", tag, sizeof(tag)) && std::string_view(tag) == "ALL") {
+					std::vector<double> node_local(data.catalog.trade_node_names.size(), 0.0);
+					for(size_t p = 1; p < data.catalog.province_profiles.size() && p < data.catalog.province_trade_value.size(); ++p)
+						if(const auto n = data.catalog.province_profiles[p].trade_node_index; n && n < node_local.size()) node_local[n] += data.catalog.province_trade_value[p] / 12.0;
+					for(size_t n = 1; n < node_local.size(); ++n)
+						dump << "node " << simple_fs::native_to_utf8(data.catalog.trade_node_names[n]) << " local=" << node_local[n] << " total="
+							<< (n < data.catalog.trade_node_value.size() ? data.catalog.trade_node_value[n] : -1.0) << "\n";
+				}
 				if(GetEnvironmentVariableA("MERCATOR_PROVINCE_DUMP", tag, sizeof(tag)) && std::string_view(tag) == "ALL")
 					for(size_t p = 1; p < data.catalog.owners.size() && p < data.catalog.province_profiles.size(); ++p)
 						if(const auto owner = data.catalog.owners[p]; owner && owner < data.catalog.countries.size()) {
