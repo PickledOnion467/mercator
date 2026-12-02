@@ -1699,6 +1699,17 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			return catalog.province_profiles[other].continent_key == profile.continent_key;
 		}
 		if(node.key == "has_climate") return profile.climate_key == value;
+		// has_winter = mild_winter / normal_winter / severe_winter: the province's map/climate.txt winter (zones 1, 2, 3).
+		// development_discounting_tribal = N: the province's development at least N (the tribal-land discount is not
+		// modelled; it matters only for tribal land, which no 1444 province has). Tradegoods' chance uses it (cloth, glass,
+		// paper need 18).
+		if(node.key == "development_discounting_tribal" && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0])))
+			return double(profile.development[0] + profile.development[1] + profile.development[2]) >= number();
+		if(node.key == "is_random_new_world") return value == "no"; // Random New World is not supported: always off
+		if(node.key == "has_winter") {
+			const int zone = scope.province < catalog.winter_zones.size() ? int(catalog.winter_zones[scope.province]) : 0;
+			return (value == "mild_winter" && zone == 1) || (value == "normal_winter" && zone == 2) || (value == "severe_winter" && zone == 3);
+		}
 		if(node.key == "has_terrain") return profile.terrain_name == value;
 		if(node.key == "culture_group") return profile.culture_key.empty() ? std::nullopt : std::optional<bool>(catalog.culture_group_of(profile.culture_key) == value);
 		if(node.key == "religion_group") return profile.religion_key.empty() ? std::nullopt : std::optional<bool>(catalog.religion_group_of(profile.religion_key) == value);

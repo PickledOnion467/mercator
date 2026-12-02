@@ -2514,3 +2514,15 @@ Most "first-days prestige" gaps were this offset. What remains is the fixed +2/+
 
 **Fix: the start armies' second raise kept the history's prestige.** `generate_preview_armies` also sets the start prestige (±5), treasury and monarch power. Raising the armies again after the history effects had wiped the history's `add_prestige` (Ming's +45), so Ming stood at −5. The re-raise now keeps those three values; Ming starts at 50 as in both saves. Ming's remaining −10 at 83 days is the random event 731 ("Naval Research Wrong", option B), which EU4's game did not roll. Austria (26.9), the Papal State (25.1) and the Timurids (19.7) have their start prestige from something not yet found: their histories have no `add_prestige`, and `on_startup` gives none.
 
+
+
+## Trade goods for `unknown` provinces: missing triggers
+
+Provinces whose history sets `trade_goods = unknown` get a good at the start, drawn with each good's `chance` weights (`preview_assign_unknown_goods`). A modifier whose condition Mercator could not decide was skipped, so several factor-0 exclusions never applied. The result was cocoa, gems, cloth and salt on the Great Plains, where EU4 gives fur and livestock.
+
+The triggers added:
+- `is_random_new_world`: always off (Random New World is not supported).
+- `has_winter = mild_winter / normal_winter / severe_winter`: the province's map/climate.txt winter zone (1, 2, 3).
+- `development_discounting_tribal = N`: province development at least N. The tribal-land discount is not modelled. Cloth, glass and paper need 18.
+
+Against the 1445 save's 39 owned provinces that started unknown, Mercator now matches 27 (20 before). EU4 rolls these per game: the 1444 and 1445 saves agree on only 26 of 39. Production within 2% rose from 465 to 474.
