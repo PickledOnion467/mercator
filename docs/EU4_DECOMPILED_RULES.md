@@ -2241,6 +2241,10 @@ Mercator's AI does none of these.
         - **Ported (mission term, `preview_ai_mission_wants`).** Every AI country recomputes it monthly into `ai_wanted`; the province dump writes `conq TAG id:value` (scratchpad `cmpconq.py` compares it with the save's `conquer_prov`). Against the 1445 save (seed 3): value-1 entries 923 of 1,536 exact, value-2 154 of 267, with 99 provinces listed that the save lacks.
           - Area conditions count only when the area block tests the AI's holding (`owned_by`, `country_or_non_sovereign_subject_holds` or `controlled_by = ROOT`). Counting every area or region condition matched 1,217 value-1 entries, but listed 3,347 provinces the save does not have.
           - The province score (`FUN_140187c00`) is not in Mercator yet.
+          - **Tried, not kept.**
+            - Visiting only the `if` / `else_if` branch whose limit holds: no change (923). Counting every area, but only in the active branch, cuts the wrong extras from 3,347 to 370, but finds fewer exact entries (881).
+            - Adding a province only where its condition fails (evaluated per province, every branch) drops to 355 exact. Makassar (on Sulawesi) then wants Sumatran and Malayan provinces the save lacks, and misses the Borneo provinces the save has.
+            - The save's own cases still to explain: Aceh's 2715 has 1, though both `indonesia_palopo_iron` and `indonesia_convert_island`'s `south_sulawesi_area = { religion = ROOT }` name it; Makassar wants Borneo, from a branch its capital does not pass.
         - **Tried in the model, not kept.**
           - A trade bonus for provinces in the AI capital's trade node: 1,676 or less, against 1,898 without it, also when limited to coastal provinces not bordering the AI.
           - A rival bonus: 1,790–1,871.
