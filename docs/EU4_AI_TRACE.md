@@ -98,7 +98,7 @@ The functions:
 ## Advisor budget post (`FUN_1401206a0`, type 0)
 
 - **Range.** Minimum `ADVISOR_BUDGET_FRACTION_MIN` (0.15) × available income; maximum `ADVISOR_BUDGET_FRACTION_MAX` (0.35) ×. Governments with meritocracy (`FUN_1407ac710`) use the `_MERITOCRACY` pair (0.25 / 0.5).
-- **Current spending.** The advisor salaries (country +0x7bc), written into +0x430. With fewer advisors than `DAT_14233d96c` (probably the three slots), the spending is kept inside the range. With all slots full and no promotion need (`FUN_14018f1e0`), it is capped near 0.5 × the minimum fraction.
+- **Current spending.** The advisor salaries (country +0x7bc), written into +0x430. With fewer than `FIRE_ADVISOR_LOAN_REQUIREMENT` (5) loans (the list at +0xde8), the spending is kept inside the range. With 5 or more, unless the personality test `FUN_14018f1e0` holds, the post is cut to about 0.5 × the minimum fraction.
 - **Step** (the post's fixed step). The cheapest affordable next advisor:
   - the minimum, over the advisor pool (game +0x1c30), of `FUN_1401ac650`'s cost;
   - for the three hired advisors (+0x14e0 …), the extra cost of promoting one (a skill level up);
@@ -107,6 +107,10 @@ The functions:
   - Up: from `FUN_14011a8d0`, the value of a hire, as (1 + value / 10) × 10 (20 with meritocracy).
   - Down: from `FUN_14011acf0`, as (1 − value / 10) × 50 (100 with meritocracy).
   - Both are divided by (1 + 0.25 × loans).
-- **The hire itself** is done by a separate AI routine that spends within this post's +0x430. Not traced yet.
+- **The hire itself (`FUN_14011b2e0`).** Run on the days when the country id mod 10 differs from the day mod 10.
+  - S is the hired advisors' salaries; B is the advisor post's spending (+0x430).
+  - **Fire:** when S > B × `ADVISOR_BUDGET_THRESHOLD` (1.25), it fires the advisor `FUN_14011acf0` picks (command vtable 0x141c43e58).
+  - **Hire or promote:** when S < B / 1.25, it takes `FUN_14011a8d0`'s best option, type 0 a hire from the pool or type 1 a promotion. The option must fit (S + its salary, or the salary rise, ≤ B / 1.25), and its price (`FUN_1401ac4c0` for a hire, `FUN_1401ad2d0` for a promotion) must be below the treasury (+0xbb0). It is then requested (`FUN_14011eda0`) with desire = country +0x404 × the option's value × `RECRUIT_ADVISOR_BASE_AI_DESIRE` (10) / price. Savers (`FUN_14018f1e0`) put in a save-up request instead.
+- **In the 1445 save.** Only 69 of 666 countries spend on advisors (median 21% of income). Mercator, which has no AI hiring, already matches the other 597.
 
 **Budget status.** Traced in part (the army, advisor and type-1 posts, and allocation); not ported.
