@@ -132,4 +132,5 @@ Traced. The port is being written by the other session (`preview_ai_merchants` i
   | Allies' provinces extending the range | 862 |
 
 - **Open:** what the flagged relations of the second pass are, and whether the position table at +0x7c differs from Mercator's unit positions (for sea zones especially).
+- **Checked against `map/positions.txt`** (all seven position pairs, pair by pair): Deli 382–402 from Canton's sea zone 1371, Sulu 261–293, Kelantan 325–344, the Maldives 251–271 and Ceylon 244–271 from the Ganges delta's 1343. All are over 200, so the positions do not explain it either. That leaves the second pass, other countries' provinces through a flagged relation; the save shows no alliance or subject tie that would bring these nodes within 200.
 
