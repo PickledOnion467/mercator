@@ -249,7 +249,8 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		// all_nations (+6 land, +12 naval, in the country modifiers), development (+0.1 each), vassal_subject and
 		// march_subject (+1 each). France 1445 (five appanages, which add nothing): 31.2 here against the live 35, open.
 		e.land_force_limit = (development_land_limit * land_dev[id] + land_extra[id] +
-			vassal_land_limit * (id < vassal_counts.size() ? vassal_counts[id] : 0) + preview_country_modifier(country, "land_forcelimit")) *
+			vassal_land_limit * (id < vassal_counts.size() ? vassal_counts[id] : 0) * (1 + preview_country_modifier(country, "vassal_forcelimit_bonus")) +
+			preview_country_modifier(country, "land_forcelimit")) *
 			(1 + preview_country_modifier(country, "land_forcelimit_modifier"));
 		e.naval_force_limit = (development_naval_limit * coastal_dev[id] + naval_extra[id] + preview_country_modifier(country, "naval_forcelimit") +
 			(subject ? subject_naval_limit : 0.0)) *
@@ -273,7 +274,11 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
 		if(share_in[id] <= 0) continue;
 		auto& c = catalog.countries[id];
-		c.economy.land_force_limit = std::max(1.0, std::floor(land_raw[id] + share_in[id] * (1 + preview_country_modifier(c, "land_forcelimit_modifier"))));
+		// vassal_forcelimit_bonus (nayankara_reform 1) multiplies both vassal terms, the static +1 and this share (inferred:
+		// Orissa's four vassals give 15.5 + 4 + 1.3 = 22.1, the saves' 16 regiments; 16 without it gave 12). Applied to every
+		// subject's share here; only vassals were checked.
+		c.economy.land_force_limit = std::max(1.0, std::floor(land_raw[id] + share_in[id] * (1 + preview_country_modifier(c, "vassal_forcelimit_bonus")) *
+			(1 + preview_country_modifier(c, "land_forcelimit_modifier"))));
 	}
 }
 

@@ -2129,7 +2129,9 @@ Mercator's AI does none of these.
 
 **The 1444 save's Americas.** Every Andean province, 69 of 76 Mesoamerican, 8 of 10 South American and 7 of 96 North American provinces have autonomy 100, none in the 1445 save, and nothing in the game files sets it; the save also has Castile's `new_world_discovered` flag on 1444.11.12. Its Mesoamerican armies (Aztecs 5, most others 4) follow from that autonomy and are not taken as a target.
 
-**Results.** Start regiments are exact for 589 of 665 countries against the 1444 save (571 before) and 533 against the 1445 save (513).
+**`vassal_forcelimit_bonus` (inferred).** It multiplies both vassal terms, the static +1 per vassal and the subjects' share. Orissa's `nayankara_reform` (+1) with four vassals: 15.5 + 4 + 1.3 = 22.1, so 16 regiments as in both saves (12 before). The 1445 save shows Orissa already on `plutocratic_reform` (no Dharma) yet with 16, so the armies come before the start's reform check. Orissa, Ceylon and Vijayanagar exact; Ayutthaya 21, matching the 1445 save but not the 1444 save's 19.
+
+**Results.** Start regiments are exact for 592 of 665 countries against the 1444 save (571 before) and 537 against the 1445 save (513).
 
 **Open.**
 - **Province force limit and autonomy (inferred).** A province's own `land_forcelimit` (grain's 0.5, buildings) is kept × (1 − autonomy), like the development term. Exact start regiments 586 → 588 (1444) and 528 → 532 (1445); dropping the term instead falls to 527. Lithuania: 24 against 21 (1444), exact against the 1445 save. Naval force limit is left unscaled (not checked).
