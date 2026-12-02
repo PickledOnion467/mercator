@@ -2195,3 +2195,8 @@ Scratchpad `cmptp.py` compares the `tp=` of the unrest lines with each province'
 
 **Triggered modifiers' `on_activation` / `on_deactivation`** now run in the province's scope, and the effect `add_permanent_province_modifier` (which had no handler) works like `add_province_modifier`. The obsidian sources gain `MAY_active_obsidian_source` (`province_trade_power_value` 2.5), as all seven do in the 1445 save. Province trade power within 1%: 2,356 of 2,472 (2,349); trade income within 5%: 269 (266). Left: the provinces where the AI lowered autonomy (`autonomy_decreased`, not modelled) and the Mamluks' 37 provinces.
 
+**Checked and left open (1445 save, 70 days).**
+- **The AI lowering autonomy** (`autonomy_decreased`, local_unrest +10; `DECREASE_AUTONOMY_STEP` −25): 14 provinces of 10 countries (Novgorod 3, Aragon 2, Xiu 2 ...). The AI's choice is not traced.
+- **Lüneburg and Dithmarschen** start with 3 regiments in both saves against Mercator's 5. Their limit computes to 7.4 / 7.3 (development + 6, Dithmarschen's grain), so EU4's must be under 5.33. Nothing in their history, reforms or relations lowers it, and the neighbouring free cities (Bremen, Hamburg: 5) match.
+- **The tax cluster** (Mewar, Kalinjar, Kangaba, Jenne, Wadai, Jolof, Nupe, Pegu's neighbours MPA and PGS: about −0.25 tax beyond Mercator) is still unexplained. Religious unity's static modifier has no tax term, and crown land is between 30% and 50% for all of them.
+
