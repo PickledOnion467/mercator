@@ -2168,3 +2168,12 @@ Scratchpad `cmpprestige.py` compares column 11 of the economy dump with a save's
 Ruled out: the wars that ended in history (the 15 `previous_war`s; 2 per war fits only the countries that gain nothing); alliances, guarantees, dependencies and royal marriages (no correlation); `on_startup` and `on_gain_great_power_status` (no `add_prestige`); and, earlier, friends and rivals, privileges and traditions.
 
 Decay does not fit 5% a year either. Over two days the 1444 save already shows country-specific drops from 5 (Denmark −0.053, Albania −0.073, Serbia −0.09), and over 70 days the 1445 save's minors go 5 → 4.904 against Mercator's 4.958. Note: with `MERCATOR_CLOCK_PROFILE` 0 or 2 the economy dump shows the import state, before the startup effects (prestige 5 / −5, treasury 50), so first-days comparisons need the 70-day run.
+
+## Gold income and the merchant republics' bonus (inferred)
+
+Gold pays goods produced × `GOLD_MINE_SIZE` (40) × (1 − autonomy). The merchant republics' goods bonus does not count toward it. In the 1445 save Serbia, Samboja (SMB) and Pegu (PGR) get the plain 8 a year per base production, where the bonus had given them 14–20% more. Gold within 1%: 27 of 32 countries (19). The rest:
+- Ming and Kong ×0.8 (a −20% goods modifier on their heathen-religion gold province, source unknown);
+- Zimbabwe, Rozvi (RZW) and Gambia ×1.1;
+- Bohemia ×0.6;
+- Cusco ×3.5 (Inca);
+- several Mesoamerican countries in the 1444 save, whose provinces have autonomy 100 there.

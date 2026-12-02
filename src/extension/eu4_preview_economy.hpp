@@ -226,7 +226,10 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		// Gold (goldtype, base price 0) pays gold income, not production: goods produced x NEconomy.GOLD_MINE_SIZE (40) x
 		// (1 - autonomy), the capital's autonomy 0. 1445 save: 8 a year per base production for every gold country without
 		// autonomy or modifiers (Habsburg's 0.7% autonomy 7.944).
-		if(profile.goods_key == "gold") gold[owner] += goods * 40.0 * (1.0 - (country.capital == p ? 0.0 : profile.local_autonomy) / 100.0);
+		// The merchant republics' goods bonus does not count for gold (inferred: Serbia, Samboja (SMB) and Pegu (PGR) pay the plain
+		// 8 a year per base production in the 1445 save, where the bonus gave them 14-20% more).
+		if(profile.goods_key == "gold")
+			gold[owner] += (goods - catalog.province_raw_goods[p] * merchant_bonus(p, owner)) * 40.0 * (1.0 - (country.capital == p ? 0.0 : profile.local_autonomy) / 100.0);
 		production[owner] += catalog.province_production[p];
 		men[owner] += catalog.province_manpower[p];
 	}
