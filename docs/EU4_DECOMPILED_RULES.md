@@ -2125,9 +2125,9 @@ Mercator's AI does none of these.
 
 **Subjects.** A subject passes `forcelimit_to_overlord` of its force limit to its overlord's base: vassal 0.1, march 0.2, daimyo_vassal 0.1 through `copy_from`; personal unions and tributaries 0. Askia goes from 6 to 14 (save 13), and the Timurids match at 20.
 
-**Results.** Start regiments are exact for 586 of 665 countries against the 1444 save (571 before) and 528 against the 1445 save (513).
+**Results.** Start regiments are exact for 588 of 665 countries against the 1444 save (571 before) and 532 against the 1445 save (513).
 
 **Open.**
-- **Lithuania** (Mercator 36, about 28 implied by its 21 regiments). Development term 22.0 against 19.8 from the save's autonomy; grain +8 (16 grain provinces × 0.5). Poland, also grain-heavy, fits, so the rest is unexplained.
+- **Province force limit and autonomy (inferred).** A province's own `land_forcelimit` (grain's 0.5, buildings) is kept × (1 − autonomy), like the development term. Exact start regiments 586 → 588 (1444) and 528 → 532 (1445); dropping the term instead falls to 527. Lithuania: 24 against 21 (1444), exact against the 1445 save. Naval force limit is left unscaled (not checked).
 - **Denmark** (18.8: development 11.8 + 6 + 1 vassal). The save's 21 regiments need 28. Personal unions pass nothing (`forcelimit_to_overlord = 0`).
 - **Byzantium and Orissa.** One to four regiments short.
