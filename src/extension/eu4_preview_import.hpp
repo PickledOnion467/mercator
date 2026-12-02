@@ -104,6 +104,17 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	catalog.trade_node_names.assign(trade_network.nodes.size(), {});
 	catalog.trade_node_location.assign(trade_network.nodes.size(), 0);
 	for(size_t n = 1; n < trade_network.nodes.size(); ++n) catalog.trade_node_location[n] = uint16_t(trade_network.nodes[n].location);
+	catalog.trade_node_inland.assign(trade_network.nodes.size(), 0);
+	for(auto const& entry : files.list("common/tradenodes", ".txt")) {
+		const auto path = files.resolve(entry);
+		const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+		if(document.nodes.empty()) continue;
+		for(auto top = document.nodes[0].first_child; top; top = document.nodes[top].next_sibling)
+			for(auto f = document.nodes[top].first_child; f; f = document.nodes[f].next_sibling)
+				if(!document.nodes[f].block && document.nodes[f].key == "inland" && document.nodes[f].value == "yes")
+					for(size_t n = 1; n < trade_network.nodes.size(); ++n)
+						if(trade_network.nodes[n].name == document.nodes[top].key) catalog.trade_node_inland[n] = 1;
+	}
 	for(size_t n = 1; n < trade_network.nodes.size(); ++n) {
 		catalog.trade_node_names[n] = simple_fs::utf8_to_native(trade_network.nodes[n].name);
 		if(n + 1 < trade_network.outgoing_offsets.size())

@@ -3558,6 +3558,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						dump << "node " << simple_fs::native_to_utf8(data.catalog.trade_node_names[n]) << " local=" << node_local[n] << " total="
 							<< (n < data.catalog.trade_node_value.size() ? data.catalog.trade_node_value[n] : -1.0) << " kept="
 							<< (n < data.catalog.trade_node_retained.size() ? data.catalog.trade_node_retained[n] : -1.0) << "\n";
+					for(size_t n = 1; n < data.catalog.trade_node_power.size() && n < data.catalog.trade_node_names.size(); ++n)
+						for(auto const& [c, power] : data.catalog.trade_node_power[n])
+							if(c < data.catalog.countries.size())
+								dump << "np " << simple_fs::native_to_utf8(data.catalog.trade_node_names[n]) << " " << data.catalog.countries[c].tag << " " << power << "\n";
 				}
 				if(GetEnvironmentVariableA("MERCATOR_PROVINCE_DUMP", tag, sizeof(tag)) && std::string_view(tag) == "ALL")
 					for(size_t p = 1; p < data.catalog.owners.size() && p < data.catalog.province_profiles.size(); ++p)

@@ -96,7 +96,9 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 		const auto node = catalog.province_profiles[country.capital].trade_node_index;
 		if(!node || node >= nodes) continue;
 		home[c] = node;
-		double caravan = std::clamp(development[c] / 3.0, 2.0, 50.0);
+		// TRADE_CAPITAL_POWER (5) in the home node, and caravan power only in an inland node (common/tradenodes inland =
+		// yes; 1445 save: Mewar's home Gujarat has its province power + 5, Rwanda's inland African Great Lakes + 5 + 6).
+		double caravan = node < catalog.trade_node_inland.size() && catalog.trade_node_inland[node] ? std::clamp(development[c] / 3.0, 2.0, 50.0) : 0.0;
 		if(const auto found = country.start_modifiers.find("caravan_power"); found != country.start_modifiers.end()) caravan *= 1.0 + found->second;
 		power[node][unsigned(c)] += 5.0 + caravan;
 	}
