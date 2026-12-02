@@ -94,7 +94,19 @@ The functions:
 - `FUN_140121dc0`: STATE_MAINTENANCE_BUDGET_FRACTION 0.15 / CORRUPTION_BUDGET_FRACTION 0.25.
 - Savings (`FUN_140122180`): BASE_SAVINGS_PRIORITY 0.5 (wartime 0), LOAN_REPAYMENT_SAVINGS_PRIORITY 1 per loan (wartime 0.5).
 
-Their records are not traced line by line yet.
+**State maintenance (`FUN_140121dc0`, traced).**
+- Minimum: Σ over the states (+0x24b0) of `FUN_140abd650(state, 1)`.
+- Maximum: min(Σ `FUN_140abd650(state, 0)` × (1 + `DAT_14233db10`), STATE_MAINTENANCE_BUDGET_FRACTION (0.15) × income).
+- Priority: 1 (both fields) at peace with a non-negative balance (+0xba0 − +0xba4) and no loans; 0 otherwise.
+- Spending is taken from +0x7c4 (expense 17) into +0x454.
+
+**Colonies (`FUN_140122180`, partly).**
+- Priority: 10000 / (colonists +0xdf8 + 1), when the country has free colonist slots in its colony list and at most 5 colonists. × 2 with a personality flag (+0x145); × 2 for `ai_colonialist`.
+- Maximum: COLONY_BUDGET_FRACTION (0.4) × the income from `FUN_14011f0e0`. × 1.5 with the flag. Plus +0x78c when the flag holds and there are no loans.
+- COLONIAL_MAINTENANCE_FACTOR × 3 / 12 enters a per-colony term. A factor of 0.5 (1 for `ai_colonialist`) shrinks by 0.2 per loan.
+- The rest is not traced.
+
+The other posts' records are not traced line by line yet.
 
 **Not ported.** Mercator's advisor budget B stays an approximation: the surplus after loan interest and army, navy, fort and state upkeep, between 0.15 and 0.35 of income. A port needs the remaining posts (`FUN_140120d60`, `FUN_140121220`, `FUN_140121dc0`, `FUN_140122180`), `FUN_14036a540`'s expenses, and the persistent per-post spending.
 
