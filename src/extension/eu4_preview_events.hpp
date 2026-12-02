@@ -6088,7 +6088,8 @@ inline double preview_governing_used(preview_catalog const& catalog, unsigned id
 	// (state_governing_cost +0.25; inferred from the names, and from Venice's 139.75 in the France 1445 save).
 	const bool merchant = std::ranges::any_of(k.reform_keys, [&](std::string const& r) {
 		const auto found = catalog.reform_data_by_key.find(r);
-		return found != catalog.reform_data_by_key.end() && std::ranges::find(found->second.attributes, std::string("is_merchant_republic")) != found->second.attributes.end();
+		return found != catalog.reform_data_by_key.end() && (std::ranges::find(found->second.attributes, std::string("is_merchant_republic")) != found->second.attributes.end() ||
+			std::ranges::find(found->second.attributes, std::string("can_form_trade_league")) != found->second.attributes.end());
 	});
 	const double state_part = 1.0 + preview_country_modifier(k, "governing_cost") + preview_country_modifier(k, "state_governing_cost") +
 		(merchant ? catalog.merchant_republic_state_cost : 0.0);

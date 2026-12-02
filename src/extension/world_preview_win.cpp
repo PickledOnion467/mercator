@@ -3613,6 +3613,14 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								if(m.node < data.catalog.trade_node_names.size())
 									dump << "merchant " << k.tag << " " << simple_fs::native_to_utf8(data.catalog.trade_node_names[m.node]) << " "
 										<< (m.days_left ? "travel" : m.steer ? "steer" : "collect") << "\n";
+					// gov TAG used capacity: for the save's used_governing_capacity.
+					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
+						if(data.catalog.countries[id].owned)
+						{
+							dump << "gov " << data.catalog.countries[id].tag << " " << preview_governing_used(data.catalog, id) << " " << preview_governing_capacity(data.catalog.countries[id]);
+							for(auto const& r : data.catalog.countries[id].reform_keys) dump << " " << r;
+							dump << "\n";
+						}
 					// split <node> <share per outgoing link>: for the save's steer_power entries.
 					for(size_t n = 1; n < data.catalog.trade_node_split.size() && n < data.catalog.trade_node_names.size(); ++n) {
 						dump << "split " << simple_fs::native_to_utf8(data.catalog.trade_node_names[n]);

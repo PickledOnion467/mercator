@@ -2209,3 +2209,7 @@ Scratchpad `cmptp.py` compares the `tp=` of the unrest lines with each province'
 
 **Territories at the start.** A province outside its owner's states gets the static `territory_core` / `territory_non_core`, whose `min_local_autonomy` 90 the tax function's clamp applies. Mercator's start (`preview_start_institutions`) makes every owned area a state, and that is right: by the countries' own `num_of_provinces_in_states`, the 1445 save has no territories at all, and the 1444 save has only Lithuania's 11 (its 100-autonomy provinces there). An earlier count of 52 territories came from a parse of `map_area_data` that only matched area keys ending in `_area`, missing areas such as `basque_country` and `northern_norway`.
 
+## Governing capacity used: the merchant republic modifier (inferred)
+
+`merchant_republic_mechanics_modifier` (`state_governing_cost` +0.25) applies to every country whose reforms have `can_form_trade_league` (`plutocratic_reform`, `veche_republic`, `merchants_reform` ...), not only `is_merchant_republic`. In the 1445 save (6 DLCs) many Asian monarchies were moved to `plutocratic_reform` at the start, and their capital states cost 0.25 × development (Lan Na 55 × 0.25 = 13.75, Pegu 47 → 11.75, Samboja 31 → 7.75). Novgorod's veche and Vijayanagar, Ayutthaya, Khmer and Lan Xang were about 30% low here. `MERCATOR_PROVINCE_DUMP=ALL` writes `gov TAG used capacity reforms...`; scratchpad `cmpgov.py` compares it with the save's `used_governing_capacity`. Within 1%: 664 of 665 (601); the last is Waikato (4 against 0.04).
+
