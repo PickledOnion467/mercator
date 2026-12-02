@@ -433,3 +433,32 @@ A country field read by a script trigger can be named:
 4. Look the token up in the exe's token table, laid out as `token(u16) 00 00 name ` (the same layout as the modifier table).
 
 Example: +0x1fc8 → `revolt_percentage` / `num_of_revolts`.
+
+## Government attribute offsets (identified)
+
+The government attribute tests (`FUN_1407ac…` / `FUN_1407ad…` / `FUN_1407ae…`) read a pointer at a fixed offset of the government data. The reform parser `FUN_1407a29e0` registers the attributes in a fixed order (tokens, names from the exe's token table). They are laid out 8 bytes apart from +0x70. This is confirmed by `can_form_trade_league` at +0x130 (`FUN_1407acd60`) and `has_devotion` at +0x1b8.
+
+| Offset | Attribute | Test |
+|---|---|---|
+| +0x70 | different_religion_group_acceptance | |
+| +0xb0 | republic | |
+| +0xc0 | is_elective | |
+| +0xe8 | has_parliament | |
+| +0xf0 | has_meritocracy | |
+| +0x100 | monarchy | |
+| +0x108 | tribal | |
+| +0x110 | boost_income (merchant republics: `merchant_republic`, `venetian_merchant_republic`, `plutocratic_reform`, `merchants_reform` …) | `FUN_1407acfa0` |
+| +0x118 | monastic | |
+| +0x128 | native_mechanic | |
+| +0x130 | can_form_trade_league | `FUN_1407acd60` |
+| +0x138 | free_city | |
+| +0x140 | is_trading_city | |
+| +0x170 | allow_normal_conversion | `FUN_1407ae1d0` |
+| +0x178 | papacy | |
+| +0x1a0 | nomad | |
+| +0x1b8 | has_devotion | |
+| +0x1c0 | cossacks_mechanic (tentative: the registration changes pattern after has_devotion) | `FUN_1407ac920` |
+
+The full list is in the parser, `local_670`… onward (42 attributes in the first block).
+
+So the wanted-province score's "revolts" term reads: when the AI is not a merchant republic (`boost_income`), the owner is one, the owner has fewer revolts than max(5, the AI's), the AI holds no core or claim and the owner's capital shares the province's +0xe8: −200,000 (−100,000 balanced, −50,000 militarist). The AI leaves merchant republics' home provinces alone.
