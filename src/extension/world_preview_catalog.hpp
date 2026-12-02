@@ -181,6 +181,7 @@ struct preview_country {
 	std::vector<std::string> ruler_personalities; // add_ruler_personality in the history since the ruler took the throne
 	bool personalities_rolled = false; // the ruler's personalities are complete (preview_ruler_personalities_month)
 	std::string ai_personality; // common/ai_personalities key drawn at the start (preview_start_ai_personalities)
+	bool rank_defaulted = false; // the history sets no government_rank at the start (the default applies)
 	// Factions (common/factions) of the government's reforms, with their influence; the top one's modifier is applied
 	// (preview_sync_factions) and recorded in faction_applied.
 	std::vector<std::pair<std::string, double>> factions;

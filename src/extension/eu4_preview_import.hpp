@@ -2090,8 +2090,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				// A history without government_rank leaves the game's default: kingdom (2), except where the basic reform fixes
 				// the rank (native_basic_reform: fixed_rank = 1). In the 1444 save 195 such countries are rank 2.
 				// (France's history sets government_rank only after 1444, which also leaves the rank unset at the start.)
-				if(!entry.rank)
+				if(!entry.rank) {
 					entry.rank = definition.government == "native" ? 1u : 2u;
+					entry.rank_defaulted = true;
+				}
 				if(const auto basic = basic_reforms.find(definition.government); basic != basic_reforms.end() &&
 						std::ranges::find(record.reforms, basic->second) == record.reforms.end())
 					if(const auto reform = government_reforms.find(basic->second); reform != government_reforms.end())
@@ -2715,6 +2717,25 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				// armies. Whether they apply afterwards is not traced.
 				(void)emperor_id;
 				(void)states;
+			}
+			// A vassal or appanage whose history sets no government_rank starts as a duchy (rank 1); tributaries and personal
+			// unions keep the kingdom default. Inferred from the 1444 save, where it holds for all 36 such subjects (14 vassals
+			// and appanages at rank 1: TRS, AFG, KHO, KAS, SYR, FOI, AMG ...; 22 tributaries and unions at rank 2); the 1445
+			// save agrees. Their start autonomy then uses the duchy multiplier (TRS 13.7, as the save).
+			for(auto& country : catalog.countries) {
+				if(!country.owned || !country.rank_defaulted || !country.overlord || country.rank != 2 ||
+						country.subject_type == "tributary_state" || country.subject_type == "personal_union") continue;
+				// Take back the kingdom rank's modifiers applied with the history (common/government_ranks 2; rank 1 has none).
+				if(const auto ranked = rank_modifiers.find(2u); ranked != rank_modifiers.end())
+					for(auto const& [key, value] : ranked->second) {
+						country.start_modifiers[key] -= value;
+						if(key == "diplomats") country.diplomats -= value;
+						else if(key == "missionaries") country.missionaries -= value;
+						else if(key == "colonists") country.colonists -= value;
+					}
+				if(const auto ranked = rank_modifiers.find(1u); ranked != rank_modifiers.end())
+					for(auto const& [key, value] : ranked->second) country.start_modifiers[key] += value;
+				country.rank = 1;
 			}
 			// An empire (government rank 3) accepts every culture of its primary culture's group (inferred from the 1445 save,
 			// 6 DLCs: the same-group provinces of the three empires, Ming (80), Ethiopia and Austria, have the start autonomy
