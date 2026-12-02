@@ -135,6 +135,11 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 	std::vector<char> merchant_republic(catalog.countries.size(), 0);
 	for(size_t id = 1; id < catalog.countries.size(); ++id)
 		merchant_republic[id] = std::ranges::any_of(catalog.countries[id].reform_keys, [&](std::string const& r) {
+			// The list (gamestate +0x1d30, FUN_14075f110) takes countries whose government passes two attribute tests
+			// (FUN_1407acfa0 / FUN_1407acec0, offsets not mapped to names). Fitted: the reforms with the merchant republic
+			// factions, so veche_republic and trading cities count too (Tver and Yaroslavl 1.207 in the 1445 save, 1.199
+			// predicted from Novgorod's and Pskov's shares; plutocratic monarchies do not fit).
+			if(r == "veche_republic" || r == "veche_republic_legacy" || r == "trading_city" || r == "trading_city_legacy") return true;
 			const auto found = catalog.reform_data_by_key.find(r);
 			return found != catalog.reform_data_by_key.end() && std::ranges::find(found->second.attributes, std::string("is_merchant_republic")) != found->second.attributes.end();
 		});

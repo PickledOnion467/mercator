@@ -197,7 +197,8 @@ The distance (`FUN_14088a390`) is great-circle, converted to map pixels (5632 to
   - When the owner is a trade-league member, the static is `bonus_from_merchant_republics_for_trade_league_member` (1.0) instead.
   - The same function adds `trade_company_bonus` (static offset 0x920), scaled by `FUN_140b60340`.
 - **Check against the 1445 save.** Ferrara, Mantua and Urbino produce 1.266 × base goods, from Venice's 137.329 of the Venice node's 257.246 (0.534 × 0.5). Lucca, Siena and Modena get 1.094 from Genoa's 0.188. The rule is exact for 307 of 388 countries whose provinces lie in one node.
-- **Not explained.** Novgorod's node (Tver and Yaroslavl at 1.207; Novgorod's `veche_republic` is not a merchant republic) and the Lübeck node (1.097).
+- **Which countries count.** The list is gamestate `+0x1d30`, built by `FUN_14075f110`: countries that exist and whose government passes two attribute tests, `FUN_1407acfa0` (offset 0x110) and `FUN_1407acec0` (offset 0x140, gated by a DLC flag). The offsets are not mapped to names. Fitted: the reforms with the merchant republic factions, so `veche_republic` and trading cities count. Tver and Yaroslavl are 1.207 in the save, against 1.199 predicted from Novgorod's and Pskov's shares. Counting the plutocratic monarchies, or the free cities, fits worse. Production within 2% rose to 372.
+- **Not explained.** The Lübeck node (1.097), and Novgorod's and Pskov's own higher ratios.
 - **Mercator.** Uses its own node trade power. Trade leagues are not modelled. Production within 2% rose from 343 to 366 of 663.
 - **Flat goods from province triggered modifiers** (Sweden's `stora_kopparberget_modifier` +5) count one for one and are evaluated at the start.
 
