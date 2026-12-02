@@ -416,4 +416,10 @@ Approximations:
   - military strength (`FUN_14093d750`, modifier 0xb), and `FUN_140350150` / `FUN_1402d21e0` (an eighth of the score when the second exceeds the first);
   - the relation's flags (`FUN_140a68d50`, `FUN_140a68ba0`, `FUN_140a69930`), each adding a define.
 - The logging strings "AddThreat for %s from %s, nVal %i", "AddBefriend …", "AddAntagonize %s, %s, %i" and "RebuildThreatList for %s" are in the exe, but their references did not resolve; those adders are still to be found.
-- **Next:** read `FUN_14012e160` and the adders, then fit them against the saves' threat, antagonize and befriend values (3,000–4,000 each per save).
+- **Measured in the 1444 save.**
+  - Each list is capped at 400: 340 threat, 621 antagonize and 557 befriend values sit exactly there.
+  - **Antagonize follows the conquest values.** Summing an AI's `conquer_prov` values per owner:
+    - a single value-1 province gives antagonize 4 (646 cases), and value 2 gives 8 (158), i.e. × 100 / 24;
+    - bigger sums are not one constant per AI. France: Provence's 307 → 320, Aragon's 123 → 89, Castile's 100 → 67, Naples' 10 → 7. So other terms add in, or the conversion is not linear.
+  - **Befriend and threat** are not fitted yet. France befriends England (375) while antagonizing it (400): the lists are independent sums.
+- **Next:** read `FUN_14012e160` and the adders, then fit the three lists against these values.
