@@ -182,7 +182,9 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		// x (1 - autonomy), the capital's autonomy being 0 (CAPITAL_MAX_AUTONOMY).
 		const double kept_development = development * (1.0 - (country.capital == p ? 0.0 : profile.local_autonomy) / 100.0);
 		land_dev[owner] += kept_development;
-		if(p < catalog.province_land_forcelimit.size()) land_extra[owner] += catalog.province_land_forcelimit[p];
+		// The province's own land_forcelimit (goods such as grain's 0.5, buildings) is also kept x (1 - autonomy): inferred from the
+		// saves, start regiments exact 588 of 665 (1444) and 532 (1445) against 586 and 528 unscaled; Lithuania 24 as in 1445.
+		if(p < catalog.province_land_forcelimit.size()) land_extra[owner] += catalog.province_land_forcelimit[p] * (1.0 - (country.capital == p ? 0.0 : profile.local_autonomy) / 100.0);
 		if(p < catalog.province_naval_forcelimit.size()) naval_extra[owner] += catalog.province_naval_forcelimit[p];
 		if(profile.coastal) {
 			coastal_dev[owner] += kept_development;
