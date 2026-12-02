@@ -2167,6 +2167,15 @@ Mercator's AI does none of these.
     | `FUN_1409facc0(province, country, flag)` | reach: the same superregion or continent chain (+0x340) or within a distance |
     | `FUN_140180f70(ai)` | an HRE or emperor test (game +0x15e0 emperor, +0x1620, +0x1ad2), true for the emperor or a large (development ≥ 200,000‰) qualifying country |
     | `FUN_140a1def0`, `FUN_140a226a0` | province-relation tests over the province's +0x168 list (not read) |
+  - **Lines 300–620, the border block** (unless the AI has one province and the squared distance exceeds ((its province count + 2) × 30)²):
+    - It walks the province's neighbours (+0x28 +0x168, entries of 0x24 bytes, kind at +0x1c; kind 3, probably sea, skipped).
+    - A neighbour counts as the AI's when the AI owns it, or its owner's top overlord (+0x18f0 chain, `FUN_1403d7b60`) is the AI and the AI's and the owner's top overlords differ.
+    - Each such neighbour's area (+0x340) is collected once. A flag is set when one lies in the AI capital's area (+0x14b0 +0x340).
+    - Without an AI neighbour it tests `FUN_140a1def0`, the province's land flag (+0x228 & 8) and the same owner. Through the province's area list (+0x340 +8) it can still mark the province as bordering.
+    - **If bordering:** +20000 (+40000 for `ai_militarist`), +20000 more when a neighbour is in the capital's area.
+    - **With game +0x1b50 = the AI** (a per-game designated country): the AI's per-owner map (+0x110, bucket count +0x10c) entry for the province's owner with value ≥ 100 and the relation byte (+0x1510 entry +0x1e) below `DAT_14233dbb4` gives +5000, or +50000 when bordering.
+    - **More than one neighbouring area:** +50000, or +500000 when one is the capital's area and the province's top overlord differs from the AI's.
+  - **Lines 620 on** start with the province's religion or culture data (`FUN_14040a6d0` / `FUN_1407b30d0`) and `FUN_1402fc3e0(owner, province +0x440)`, over all provinces (game +0x1c90). Not read yet.
 
 ## Start armies and force limits (1444 and 1445 saves)
 
