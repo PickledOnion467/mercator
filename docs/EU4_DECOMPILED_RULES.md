@@ -2158,3 +2158,13 @@ Mercator's AI does none of these.
 **`uses_devotion`.** It comes from the government (a reform with `has_devotion = yes`: theocracies), not from the religion. Mercator answered it from the religion's flags, so it was always false. `seize_land`'s `ai_will_do` is 0 for a country that uses devotion and has no heir ("collision with day-1 event theocracy.1"), so Alsace, Augsburg, Mainz, Salzburg, Verden and the other heirless HRE theocracies keep their start land (church 35 / nobles 23.3), as in the save. Estate land within 1 point: 1,421 of 1,557 (1,408). Open: Münster, Trier and Würzburg did seize in the save (`recent_land_seizure`). They had an heir from the `theocracy.1` chain by then; Mercator does not run that chain before its AI pass.
 
 **History privileges come after the land split (inferred).** The 1445 save dates history privileges 1444.11.11 (Dai Viet's `estate_nobles_command_of_the_military`). Its land fits a split without them, church 23.33 / nobles 35 / burghers 11.67, then the privilege's `land_share` 10 to the nobles from the crown, then the AI's `seize_land` on 11.12 (×15/16): 21.875 / 42.19 / 10.94, exactly as saved. Mercator counted the privileges' influence in the split and never gave their land. Now their influence comes after the split and their `land_share` is taken from the crown. Estate land within 1 point: 1,458 of 1,557 (1,421); privileges identical for 651 of 665.
+
+## Prestige in the first days (open)
+
+Scratchpad `cmpprestige.py` compares column 11 of the economy dump with a save's `prestige`. The same countries gain in both saves (different games and DLC sets), so the gain is deterministic:
+- **+4:** Hungary, the Ottomans, England, Lithuania, France, Aragon, Genoa, Venice, Aq Qoyunlu, the Bahmanis.
+- **+2:** about 40, among them Sweden, Norway, Athens, Bosnia, Croatia, Cyprus, Epirus, Naxos, Ragusa, Scotland, Poland, Burgundy, Provence, Bohemia and the Palatinate.
+
+Ruled out: the wars that ended in history (the 15 `previous_war`s; 2 per war fits only the countries that gain nothing); alliances, guarantees, dependencies and royal marriages (no correlation); `on_startup` and `on_gain_great_power_status` (no `add_prestige`); and, earlier, friends and rivals, privileges and traditions.
+
+Decay does not fit 5% a year either. Over two days the 1444 save already shows country-specific drops from 5 (Denmark −0.053, Albania −0.073, Serbia −0.09), and over 70 days the 1445 save's minors go 5 → 4.904 against Mercator's 4.958. Note: with `MERCATOR_CLOCK_PROFILE` 0 or 2 the economy dump shows the import state, before the startup effects (prestige 5 / −5, treasury 50), so first-days comparisons need the 70-day run.
