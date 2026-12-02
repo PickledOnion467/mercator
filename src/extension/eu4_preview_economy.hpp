@@ -208,7 +208,10 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 			(1 + catalog.province_local_goods[p] + merchant_bonus(p, owner) +
 				preview_country_modifier(country, "trade_goods_size_modifier") +
 				preview_country_modifier(country, "global_trade_goods_size_modifier"));
-		catalog.province_trade_value[p] = goods * profile.goods_base_price;
+		// The trade value: goods x price x (1 + the province's trade_value_modifier: incense's province block +0.1, as the
+		// Gulf of Aden's incense provinces show against the 1445 save). Production does not use it.
+		catalog.province_trade_value[p] = goods * profile.goods_base_price *
+			(1.0 + (p < catalog.province_trade_value_modifier.size() ? catalog.province_trade_value_modifier[p] : 0.0));
 		catalog.province_production[p] = goods * profile.goods_base_price * (1 + preview_country_modifier(country, "production_efficiency") +
 			catalog.province_local_efficiency[p]) * (1.0 - (country.capital == p ? 0.0 : profile.local_autonomy) / 100.0); // CAPITAL_MAX_AUTONOMY 0
 		// Gold (goldtype, base price 0) pays gold income, not production: goods produced x NEconomy.GOLD_MINE_SIZE (40) x
@@ -293,6 +296,7 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 	catalog.province_local_tax.assign(provinces, 0.0);
 	catalog.province_raw_goods.assign(provinces, 0.0);
 	catalog.province_local_goods.assign(provinces, 0.0);
+	catalog.province_trade_value_modifier.assign(provinces, 0.0);
 	catalog.province_local_efficiency.assign(provinces, 0.0);
 	catalog.province_land_forcelimit.assign(provinces, 0.0);
 	catalog.province_naval_forcelimit.assign(provinces, 0.0);
@@ -345,6 +349,7 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 			if(const auto modifier = rules.event_modifiers.find(name); modifier != rules.event_modifiers.end())
 				catalog.province_raw_goods[p] += modifier->second.value("trade_goods_size");
 		catalog.province_local_goods[p] = preview_province_local(rules, profile, "trade_goods_size_modifier");
+		catalog.province_trade_value_modifier[p] = preview_province_local(rules, profile, "trade_value_modifier");
 		catalog.province_local_efficiency[p] = preview_province_local(rules, profile, "local_production_efficiency");
 		// Province-scope force limit terms: the trade good's province block and buildings / province modifiers.
 		catalog.province_land_forcelimit[p] = profile.goods_land_forcelimit + preview_province_local(rules, profile, "land_forcelimit");

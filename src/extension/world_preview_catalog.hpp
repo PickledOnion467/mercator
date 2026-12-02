@@ -862,6 +862,7 @@ struct preview_catalog {
 	// can be recomputed when provinces change hands: local tax modifier, goods before the owner's goods-size modifiers,
 	// local goods-size modifier, local production efficiency.
 	std::vector<double> province_local_tax, province_raw_goods, province_local_goods, province_local_efficiency;
+	std::vector<double> province_trade_value_modifier; // the province's trade_value_modifier (incense +0.1, modifiers)
 	std::vector<double> province_land_forcelimit, province_naval_forcelimit; // the province's own force limit terms (goods, buildings)
 	// Separatism: the calendar year a province changed owner in a peace (INT_MIN: never), and the nationalism static
 	// modifier's local_unrest a year of separatism (eu4_preview_events.hpp preview_separatism_years).
