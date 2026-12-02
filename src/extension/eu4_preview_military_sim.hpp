@@ -459,6 +459,19 @@ inline double preview_land_upkeep(preview_catalog const& catalog, unsigned owner
 inline double preview_naval_upkeep(preview_catalog const& catalog, unsigned owner);
 inline double preview_fort_upkeep(preview_catalog const& catalog, unsigned owner);
 inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owner, float map_width, uint32_t only_area);
+// The new game's monthly update (gamestate.cpp "Initializing new game", FUN_140773b20 -> FUN_14075d690(.., 1) ->
+// FUN_1402f36c0 with the power gain): one month of monarch power for every country, the AI's national focus already set.
+// With it the 1445.1.20 save has three monthly gains after the start (setup, Dec 1, Jan 1), as its powers show (Jaunpur
+// 112 -> 143 administrative: 3 x (8 + 2)).
+inline void preview_start_month_tick(preview_catalog& catalog) {
+	catalog.start_tick_done = true;
+	for(size_t id = 1; id < catalog.countries.size(); ++id) {
+		auto& country = catalog.countries[id];
+		if(!country.economy.known || !country.owned) continue;
+		if(id != catalog.player && country.military.focus < 0) country.military.focus = 0;
+		for(size_t k = 0; k < 3; ++k) country.military.power[k] = std::min(999.0, country.military.power[k] + preview_monthly_power(country, k));
+	}
+}
 // Monthly: regiments outside battle refill MONTHLY_REINFORCE of their strength from their owner's manpower pool, morale
 // recovers MORALE_RECOVERY_SPEED of the maximum (more at home), and pools refill with the monthly recovery.
 inline void preview_advance_military_month(preview_catalog& catalog, preview_military_sim_rules const& rules = {}) {

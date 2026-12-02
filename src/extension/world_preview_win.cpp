@@ -1267,6 +1267,7 @@ struct preview {
 				const auto month = state.current_date.to_ymd(state.start_date).month;
 				data.catalog.winter_season = month == 12 || month <= 2;
 			}
+			if(!data.catalog.start_tick_done) { data.catalog.player = unsigned(frontend.playing_country()); preview_start_month_tick(data.catalog); } // the new game's monthly update
 			{ const preview_clock_profile _p("advance_military_day"); preview_advance_military_day(data.catalog, military_dice, map_size_texels()); }
 			// Merchants on their way arrive when their days run out; trade then counts them.
 			{
