@@ -2207,3 +2207,9 @@ Scratchpad `cmptp.py` compares the `tp=` of the unrest lines with each province'
 - Mercator has all of this except the clamp and the capital term (both 0 in the checked cases).
 - The cluster above has no territories (all its provinces are in states) and no privilege with `min_autonomy`. The flat tax its numbers would imply varies from 2 to 11, so neither the clamp nor the flat term explains it.
 
+**Territories at the start.** A province outside its owner's states gets the static `territory_core` / `territory_non_core`, whose `min_local_autonomy` 90 the tax function's clamp applies. Mercator's start (`preview_start_institutions`) makes every owned area a state, so it has no territories.
+- **The saves' territories:** 52 provinces of 21 countries in the 1445 save (Norway 11, the Oirat 5, Fars 4, Kongo 4, Khorchin 4, Novgorod 3, Castile 2 …) and 63 in the 1444 save (Lithuania 11 there).
+- **Some are areas shared by two countries where neither has a state:** the Basque Country (Castile, Navarre), northern Kyushu (Otomo, Ouchi), coastal Kongo (Loango, Kongo).
+- **But sharing does not decide it:** of 1,193 owner–area pairs, only 24 have no state, and most shared areas (HRE or not) are states for every owner.
+- **The start rule is not traced.** Note for area parsing: `map/area.txt` blocks can hold a `color = { }`; scratchpad `areas.py` strips it (an earlier parse put Castile's Galicia in Kinai).
+
