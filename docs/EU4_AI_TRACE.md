@@ -87,6 +87,10 @@ The functions:
 - **Otherwise, naval:** 0.5 when +0xde0 > 0; 0 without a navy; else 1.0 (`0x141c32de4`) or 0.1, depending on ships and treasury.
 - **Separate commands.** When +0xe14 or +0xedc is below 1000, the AI also sets those to 1.0.
 
+**The two 1.0 conditions, traced.**
+- **Threat count (country +0x1988).** It is set in the country refresh (`FUN_14093fe30` zeroes it, `FUN_14093f570` refills it). It sums, over the owned provinces, `FUN_1409423f0` of the province's units (+0x350): the strength of rebel armies there (owner = the rebel tag, `DAT_14233d8a4`), regiments × average strength. +0x1994 counts the provinces with any. The starting army adds `STARTING_ARMY_SIZE_REBEL_THREAT` × this count, and `FUN_1400b0890` compares 5 × it with the AI's army. Mercator has no rebel armies, so it is 0 there.
+- **Date (country +0x2728).** "Preparing for war until": the prepare-for-war action (`FUN_1402a9b60`) sets it to today + `PREPARE_FOR_WAR_MONTHS`, with the target at +0x272c, and costs `PREPARE_FOR_WAR_COST` opinion. `FUN_1403e1b20` tests it. An AI preparing a war keeps full maintenance. This belongs to the AI's war planning, which is not ported.
+
 **In the 1445 save.** 610 of 665 countries are at 0 / 0, 24 at 1 / 1, 20 at 0.5 / 0 and 7 at 0.1 / 0.
 
 **Mercator (`preview_ai_maintenance`, run from `preview_advance_ai` each month).** It ports war → 1 / 1, armies under 0.9 strength → 0.5 / 0.5, and otherwise 0 / 0. The threat count, the +0x2728 date, the rebel and foreign-army cases and the 0.1 variants are not modelled. Against the 1445 save, scaling the start's army upkeep by the ported slider brings army upkeep within 2% for 445 of 665 countries (6 at slider 1), and fleets for 395 (386).
