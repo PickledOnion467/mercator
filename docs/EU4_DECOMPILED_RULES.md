@@ -190,6 +190,12 @@ The distance (`FUN_14088a390`) is great-circle, converted to map pixels (5632 to
 - **Check against the 1445.1.20 save.** With the save's privileges added at their grant dates, Sweden, Denmark, Norway and Gotland come within 0.02 when the yearly rate is spread over days. Many other estates are 0.2-0.35 higher, for an unidentified reason. Jumps of +-10-35 are one-off events.
 - **Mercator (`preview_estate_loyalty_month`).** Not ported: timed modifiers, privileges (the AI grants them) and the alliance term. Undecided triggers count as false.
 
+## Province trade power
+
+- **Formula.** 0.2 × development + the centre of trade's power (5 / 10 / 25) + flat terms, × (1 + 0.25 when coastal + 0.02 × the owner's mercantilism + modifiers) × (1 − 0.5 × autonomy), with capitals at 0. The last factor is `local_autonomy_multiplicative`'s `province_trade_power_modifier` −0.5.
+- **Mercantilism.** Mercator used 10 for every country. Memmingen's 25 gives the 1445 save's 3.900 = 0.2 × 13 × 1.5.
+- **Against the 1445.1.20 save.** With three months of autonomy decay from Mercator's start, 1982 of 2472 provinces match exactly (1294 before both fixes). Trade income within 5%: 132 of 665.
+
 ## Trade power propagation upstream
 
 - **Rule (`FUN_140b5fd20`, the node power tooltip).** A country's power in a node, / `TRADE_PROPAGATE_DIVIDER` (5), goes to each node that sends trade into it. It is dropped when below `TRADE_PROPAGATE_THRESHOLD` (2).

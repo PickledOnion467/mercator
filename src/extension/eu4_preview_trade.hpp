@@ -34,14 +34,19 @@ inline double preview_province_trade_power(preview_catalog const& catalog, uint1
 	// province_trade_power_value (trade company investments): a flat term added to the base (inferred, like EU4's tooltip).
 	const double flat = p < catalog.province_trade_power_value.size() ? catalog.province_trade_power_value[p] : 0.0;
 	const double base = .2 * development + center[std::min<size_t>(3, profile.center_of_trade)] + flat;
-	const double mercantilism = 10.0; // every country starts at 10: global_prov_trade_power_modifier 2.0 x 10%
+	// The owner's mercantilism (history; 10 by default): global_prov_trade_power_modifier 2.0 x mercantilism%. 1445 save:
+	// Memmingen (25) has 3.900 = 0.2 x 13 x 1.5.
+	const unsigned holder = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+	const double mercantilism = holder && holder < catalog.countries.size() ? catalog.countries[holder].mercantilism : 10.0;
 	double modifier = 1.0 + (profile.coastal ? .25 : 0.0) + .02 * mercantilism;
 	// A province in a trade company has the static modifier in_trade_company (province_trade_power_modifier +1.0 in
 	// common/static_modifiers), added with the other trade power modifiers.
 	if(p < catalog.in_trade_company.size() && catalog.in_trade_company[p])
 		for(auto const& [key, value] : catalog.in_trade_company_modifiers)
 			if(key == "province_trade_power_modifier") modifier += value;
-	return base * modifier;
+	// local_autonomy_multiplicative's province_trade_power_modifier (-0.5): x (1 - 0.5 x autonomy), a capital at 0.
+	const bool capital = holder && holder < catalog.countries.size() && catalog.countries[holder].capital == p;
+	return base * modifier * (1.0 - 0.5 * (capital ? 0.0 : profile.local_autonomy) / 100.0);
 }
 
 inline double preview_trade_efficiency(preview_country const& country) {

@@ -3565,7 +3565,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							const auto u = preview_province_unrest(data.catalog, uint16_t(p));
 							dump << "unrest " << data.catalog.province_profiles[p].original_id << " " << data.catalog.countries[owner].tag << " autonomy="
 								<< data.catalog.province_profiles[p].local_autonomy << " total=" << u.total << " local=" << u.local << " national=" << u.national
-								<< " culture=" << u.culture << " religion=" << u.religion << " separatism=" << u.separatism << "\n";
+								<< " culture=" << u.culture << " religion=" << u.religion << " separatism=" << u.separatism << " tp=" << preview_province_trade_power(data.catalog, uint16_t(p)) << "\n";
 						}
 				if(GetEnvironmentVariableA("MERCATOR_PROVINCE_DUMP", tag, sizeof(tag)))
 					if(const auto who = data.catalog.tag_index.find(tag); who != data.catalog.tag_index.end()) {
