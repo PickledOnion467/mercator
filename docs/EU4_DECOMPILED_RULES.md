@@ -343,6 +343,19 @@ The fish term accounts for the unexplained 1.25× sailors of the 1445 save (Hamb
       | Border distance | (not read) |
 
       Mercator has no inputs yet for several of these (AI attitudes and trust), so the port waits on them.
+    - **More terms read (`FUN_1403a1a60`'s tail).**
+      - **Attitude:** +50 for one attitude (vtable +0x30, likely friendly), −1000 (+0x18), −30 (+0x20), −20 (+0x48), at least −1000.
+      - **Unlawful territory:** −20 per province with flag +0x958 & 0x20 that the target does not lawfully hold.
+      - **Royal marriage:** +10.
+      - **At war:** −1000 with a war ally of the target.
+      - **Trust:** the relation's byte +0x1e: trust − 50; 2 × trust − 100 below 50; −1000 below 31. Trust starts at 50, so this is 0 at the start.
+      - **Common rivals:** up to +10.
+      - **Diplomatic reputation:** × 5 (modifier 0x85).
+      - **Border distance:** −(distance − `DAT_14233dbc8`) / 5, halved inside a league.
+      - **Opinion:** / 4 above `DAT_14233de94`, else −1000.
+      - **Religion:** −10 for a different religion in the same group, −20 for a different group, when the game-rule byte +0x2420 +0xe9 is set.
+      - **League size:** −10 per member beyond 5.
+    - **Still unread:** the army and navy size terms, the +0x1d48 list (three +20/+20/+10 terms), the attribute `FUN_1407acd60` (offset 0x130) that decides who requests, and how often the AI diplomacy pass `FUN_14013b810` runs. Without these the 11 leagues cannot be reproduced, so the port waits.
   - **Ming, +7.5% unexplained.** Ming's own provinces need about +7.5% goods at 70 days: pure-Ming nodes give Beijing 1.076, Xi'an 1.071 and Hangzhou 1.077. Ming's factions, ideas, reform and estates carry no goods modifier, and its celestial decree block is empty.
   - **Still short.** The Deccan, Hormuz, the Gulf of Aden and Lhasa stay 4–10% low.
 
