@@ -2394,9 +2394,13 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						}
 						value += 100.0 * share;
 					}
+					// The history's privileges are granted after the land split (the 1445 save dates Dai Viet's history
+					// estate_nobles_command_of_the_military 1444.11.11: church 23.33 / nobles 35 / burghers 11.67 before it,
+					// then its land_share 10 to the nobles), so their influence is added after it, below.
+					double privilege_after = 0;
 					for(auto const& privilege : start_privileges)
 						if(const auto found = privilege_influence.find(privilege); found != privilege_influence.end() && privilege.starts_with(estate.key + "_"))
-							value += 100.0 * found->second.second;
+							privilege_after += 100.0 * found->second.second;
 					double after_distribution = 0;
 					for(size_t mi = 0; mi < estate.influence_modifiers.size(); ++mi) {
 						auto const& [condition, amount] = estate.influence_modifiers[mi];
@@ -2419,7 +2423,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						else if(*holds) { if(center_of_trade) after_distribution += amount; else value += amount; }
 					}
 					influence.push_back(std::clamp(value, 0.0, 100.0));
-					influence_later.push_back(after_distribution);
+					influence_later.push_back(after_distribution + privilege_after);
 				}
 				double total = 10.0;
 				for(const auto v : influence) total += v;
@@ -2430,6 +2434,17 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					for(auto& l : land) l *= (100.0 - 30.0) / (100.0 - crown);
 					crown = 30.0;
 				}
+				// The history privileges' land_share, taken from the crown (preview_grant_privilege's terms).
+				for(auto const& privilege : start_privileges)
+					if(const auto def = std::ranges::find(catalog.privilege_defs, privilege, &preview_catalog::privilege_def::key); def != catalog.privilege_defs.end() && def->land_share != 0)
+						if(const auto at = std::ranges::find(entry.estate_keys, def->estate); at != entry.estate_keys.end()) {
+							const auto e = size_t(at - entry.estate_keys.begin());
+							if(e < land.size()) {
+								const double before = land[e];
+								land[e] = std::clamp(land[e] + def->land_share, 0.0, 100.0);
+								crown = std::clamp(crown - (land[e] - before), 0.0, 100.0);
+							}
+						}
 				entry.estate_land = land;
 				entry.crown_land = crown;
 				entry.estate_influence.clear();
