@@ -2192,3 +2192,6 @@ Permanent province modifiers from history (`add_permanent_province_modifier`) ad
 - Production within 2% falls from 469 to 464 (the merchant republics' goods bonus follows the node power shares); tax 522 (523).
 
 Scratchpad `cmptp.py` compares the `tp=` of the unrest lines with each province's saved `trade_power`.
+
+**Triggered modifiers' `on_activation` / `on_deactivation`** now run in the province's scope, and the effect `add_permanent_province_modifier` (which had no handler) works like `add_province_modifier`. The obsidian sources gain `MAY_active_obsidian_source` (`province_trade_power_value` 2.5), as all seven do in the 1445 save. Province trade power within 1%: 2,356 of 2,472 (2,349); trade income within 5%: 269 (266). Left: the provinces where the AI lowered autonomy (`autonomy_decreased`, not modelled) and the Mamluks' 37 provinces.
+

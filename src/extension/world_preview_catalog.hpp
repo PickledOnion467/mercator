@@ -542,7 +542,7 @@ struct preview_catalog {
 	std::vector<gov_power_def> gov_power_defs;
 	std::unordered_map<std::string, size_t> gov_power_index; // "mechanic|power" -> gov_power_defs index
 	// common/province_triggered_modifiers: potential and trigger (event_documents index and nodes).
-	struct triggered_modifier_def { uint32_t document = 0, potential = 0, trigger = 0; std::vector<std::pair<std::string, double>> modifiers; };
+	struct triggered_modifier_def { uint32_t document = 0, potential = 0, trigger = 0, on_activation = 0, on_deactivation = 0; std::vector<std::pair<std::string, double>> modifiers; };
 	std::unordered_map<std::string, triggered_modifier_def> province_triggered_modifiers;
 	// Trading bonus holders per trade good (eu4_preview_trade.hpp preview_trading_bonus_month); unset until computed.
 	std::unordered_map<std::string, std::vector<unsigned>> trading_bonus;

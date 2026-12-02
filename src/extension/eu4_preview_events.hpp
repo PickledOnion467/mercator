@@ -3656,7 +3656,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		if(key == "add_province_triggered_modifier") { if(std::ranges::find(profile.triggered_modifiers, value) == profile.triggered_modifiers.end()) profile.triggered_modifiers.push_back(value); return; }
 		if(key == "remove_province_triggered_modifier") { std::erase(profile.triggered_modifiers, value); return; }
 		if(key == "clr_province_flag") { profile.flags.erase(value); return; }
-		if(key == "add_province_modifier" && node.block) {
+		if((key == "add_province_modifier" || key == "add_permanent_province_modifier") && node.block) {
 			std::string name;
 			int days = -1;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
@@ -5347,7 +5347,8 @@ inline void preview_cardinals_year(preview_catalog& catalog, std::mt19937& dice)
 }
 // Province triggered modifiers, monthly: an added modifier whose potential and trigger hold in the province (its
 // owner's scope) has its modifiers applied; one that stops holding, or is removed, has them taken away. How often
-// eu4.exe re-evaluates them is not traced. Their on_activation / on_deactivation effects are not run.
+// eu4.exe re-evaluates them is not traced. Their on_activation / on_deactivation effects run in the province's scope
+// (the obsidian sources' MAY_active_obsidian_source, province_trade_power_value 2.5, held by all seven in the 1445 save).
 inline void preview_triggered_modifiers_month(preview_catalog& catalog) {
 	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
 		auto& profile = catalog.province_profiles[p];
@@ -5365,11 +5366,24 @@ inline void preview_triggered_modifiers_month(preview_catalog& catalog) {
 		}
 		for(auto const& name : profile.triggered_active)
 			if(std::ranges::find(active, name) == active.end())
-				if(const auto def = catalog.province_triggered_modifiers.find(name); def != catalog.province_triggered_modifiers.end())
+				if(const auto def = catalog.province_triggered_modifiers.find(name); def != catalog.province_triggered_modifiers.end()) {
 					preview_apply_province_modifiers(catalog, uint16_t(p), def->second.modifiers, -1.0);
+					if(def->second.on_deactivation) {
+						preview_effect_context ctx{&catalog, catalog.owners[p]};
+						ctx.province = uint16_t(p);
+						preview_run_effects(*catalog.event_documents[def->second.document], def->second.on_deactivation, ctx);
+					}
+				}
 		for(auto const& name : active)
-			if(std::ranges::find(profile.triggered_active, name) == profile.triggered_active.end())
-				preview_apply_province_modifiers(catalog, uint16_t(p), catalog.province_triggered_modifiers.at(name).modifiers, 1.0);
+			if(std::ranges::find(profile.triggered_active, name) == profile.triggered_active.end()) {
+				auto const& def = catalog.province_triggered_modifiers.at(name);
+				preview_apply_province_modifiers(catalog, uint16_t(p), def.modifiers, 1.0);
+				if(def.on_activation) {
+					preview_effect_context ctx{&catalog, catalog.owners[p]};
+					ctx.province = uint16_t(p);
+					preview_run_effects(*catalog.event_documents[def.document], def.on_activation, ctx);
+				}
+			}
 		catalog.province_profiles[p].triggered_active = std::move(active);
 	}
 }
