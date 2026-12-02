@@ -392,7 +392,16 @@ Approximations:
   - When not `FUN_1403b4a60(c, 0, 0, 0)`, the allowance must be above C.
   - Otherwise `DAT_141dc1634` × allowance must be above C. If not, it records whether the treasury (+0xbb0) is below `FUN_140348330`'s cost. With free slots, no flagged subjects (+0xde8) and treasury − 24 × allowance ≥ 10.001, it takes `FUN_14016e790`'s choice.
 - **The batch.** min(max(need, FL − R), FL / 5 with no target and no need, else FL / 2), at least 1.
-- **After line 690.** War (+0x289b), `FUN_140359e20`, +0x98bc < 500 and `FUN_140359f20` < 800 pick a mode, then the requests. Not read yet.
+- **After line 690 (read).**
+  - **The batch** (as above) is min(max(need, FL − R), FL / 5 with no target and no need, else FL / 2), at least 1.
+  - **Mode.** At war (+0x289b), or when `FUN_140359e20(country, 1)` > 0, a flag is set; it is "urgent" when +0x98bc ≥ 500 or `FUN_140359f20` ≥ 800.
+  - **Weights.** Cavalry-type weight (+0x114) × 0.1 when the country has more than 150 of something (`local_1f0`), manpower (+0xdb8) ≥ 2 and the infantry/cavalry ratio passes 0.6; divided by (`local_1f0` + 200) / 1000 when short of manpower against `FUN_14034d990`. Artillery's weight scales with R / (2 × count + 1) while R < 2 × artillery. Weights double with a target or a need.
+  - **Money source.** With no target and no need, the purchase is paid from the army post's allowance (+0x408 of the budget object); otherwise from the treasury (+0xbb0).
+  - **The loop** (once per regiment of the batch): `FUN_14016bd10` picks a province to recruit in (from the candidate list), `FUN_14016c6d0` checks it can be paid. Then either:
+    - mercenaries (when `FUN_14016e790`'s choice is 1): it walks the available companies (`FUN_1401690a0`) and hires the first that fits the money and manpower left, as a budget request (`FUN_14011eda0`, desire 10000);
+    - or a regiment: its cost (`FUN_140348330`) must be within the money left, manpower (+0xdb8) must cover it, and the unit (`FUN_14026ce40`) is queued as a budget request.
+  - **Requests** go through `FUN_14011eda0`, the same queue the advisors use; they are paid when the budget's army post allows.
+- **Porting plan.** Port, in order: the budget posts and their monthly allocation (`FUN_140122790`, above), the request queue `FUN_14011eda0`, then this function. The 1445 save's checks: the +1 regiment of 96 peacetime countries, and the 48 army missions (`army_size_percentage = 1`) that follow from it.
 
 **So** peacetime recruiting goes up to the force limit in batches of FL / 5, held back by the army post's allowance. Porting it needs the army post's spending (+0x440, the budget allocation), which Mercator only approximates. The 1445 save's +1 regiment for 96 countries is this rule under that budget.
 
