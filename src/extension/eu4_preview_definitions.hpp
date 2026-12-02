@@ -967,6 +967,9 @@ struct preview_estate {
 	// Influence: base_influence plus each influence_modifier whose trigger holds.
 	double base_influence = 0;
 	std::vector<std::pair<preview_start_condition, double>> influence_modifiers;
+	// Per influence_modifier: its trigger reads province_has_center_of_trade_of_level (burghers' and vaisyas' EST_VAL_COT).
+	// Centres of trade are not yet set when the start's land is distributed, so these do not count toward it.
+	std::vector<char> needs_center_of_trade;
 };
 inline void read_preview_estates(mercator::eu4::script::Document const& doc, std::vector<preview_estate>& estates) {
 	if(doc.nodes.empty()) return;
@@ -983,12 +986,21 @@ inline void read_preview_estates(mercator::eu4::script::Document const& doc, std
 			else if(field.block && field.key == "influence_modifier") {
 				preview_start_condition condition{preview_start_condition::kind::unknown, "influence_modifier"};
 				double value = 0;
+				bool center_of_trade = false;
+				const auto scan = [&](auto&& self, uint32_t at) -> void {
+					for(auto n = doc.nodes[at].first_child; n; n = doc.nodes[n].next_sibling) {
+						if(doc.nodes[n].key == "province_has_center_of_trade_of_level") center_of_trade = true;
+						if(doc.nodes[n].block) self(self, n);
+					}
+				};
+				scan(scan, child);
 				for(auto part = field.first_child; part; part = doc.nodes[part].next_sibling) {
 					auto const& item = doc.nodes[part];
 					if(item.block && item.key == "trigger") condition = read_preview_start_condition(doc, part);
 					else if(!item.block && item.key == "influence") value = preview_script_number(item.value);
 				}
 				estate.influence_modifiers.emplace_back(std::move(condition), value);
+				estate.needs_center_of_trade.push_back(center_of_trade ? 1 : 0);
 			}
 		}
 		if(has_trigger) estates.push_back(std::move(estate));

@@ -2299,12 +2299,15 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				}
 				for(auto const& estate : estates)
 					if(std::ranges::find(present, estate.key) != present.end()) { entry.estates.emplace_back(term(estate.key), estate.icon); entry.estate_keys.push_back(estate.key); }
+				// The centre-of-trade influence terms (EST_VAL_COT) are left out of the land split and added after: centres of
+				// trade are not set yet when eu4.exe distributes the land (1445 save: 23 of 24 countries whose land no privilege
+				// or seizure changed match, 11 with them counted; e.g. Alsace church 35 / nobles 23.33 / burghers 11.67).
 				// Start-date influence and land (eu4.exe DistributeDevelopmentToEstates, FUN_14040e450): each estate's land is
 				// its influence over ESTATE_START_CROWNLAND_INFLUENCE (10) + every estate's influence; crown land is then raised
 				// to ESTATE_MIN_DISTRIBUTED_CROWNLAND (30), the estates keeping their ratio. Influence then gains
 				// ESTATE_INFLUENCE_PER_DEV (0.5) per percent of land.
 				bool influence_known = entry.estates_known;
-				std::vector<double> influence;
+				std::vector<double> influence, influence_later; // influence_later: the centre-of-trade terms, counted after the land split
 				for(auto const& estate : estates) {
 					if(std::ranges::find(present, estate.key) == present.end()) continue;
 					double value = estate.base_influence;
@@ -2324,7 +2327,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					for(auto const& privilege : start_privileges)
 						if(const auto found = privilege_influence.find(privilege); found != privilege_influence.end() && privilege.starts_with(estate.key + "_"))
 							value += 100.0 * found->second.second;
-					for(auto const& [condition, amount] : estate.influence_modifiers) {
+					double after_distribution = 0;
+					for(size_t mi = 0; mi < estate.influence_modifiers.size(); ++mi) {
+						auto const& [condition, amount] = estate.influence_modifiers[mi];
+						const bool center_of_trade = mi < estate.needs_center_of_trade.size() && estate.needs_center_of_trade[mi];
 						const auto holds = preview_evaluate_start_condition(condition, start);
 						if(!holds) {
 							influence_known = false;
@@ -2340,9 +2346,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 								undecided << definition.tag << '\t' << estate.key << '\t' << leaf(leaf, condition) << '\n';
 							}
 						}
-						else if(*holds) value += amount;
+						else if(*holds) { if(center_of_trade) after_distribution += amount; else value += amount; }
 					}
 					influence.push_back(std::clamp(value, 0.0, 100.0));
+					influence_later.push_back(after_distribution);
 				}
 				double total = 10.0;
 				for(const auto v : influence) total += v;
@@ -2356,7 +2363,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				entry.estate_land = land;
 				entry.crown_land = crown;
 				entry.estate_influence.clear();
-				for(size_t e = 0; e < influence.size(); ++e) entry.estate_influence.push_back(std::min(100.0, influence[e] + .5 * land[e]));
+				for(size_t e = 0; e < influence.size(); ++e) entry.estate_influence.push_back(std::min(100.0, std::clamp(influence[e] + influence_later[e], 0.0, 100.0) + .5 * land[e]));
 				entry.estate_loyalty.assign(entry.estate_keys.size(), 30.0); // ESTATE_DEFAULT_LOYALTY
 				entry.estate_influence_known = influence_known;
 				start.estates_present = start.estates_absent = nullptr;
