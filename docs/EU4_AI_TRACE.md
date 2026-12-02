@@ -174,3 +174,28 @@ The functions:
 - **Choice.** The best score above `ESTATE_INTERACTION_THRESHOLD` (49.9) is carried out.
 - **Mercator** (`preview_ai_crown_land_interactions`, after the privilege grants each month). Loads `sale_of_titles`, `summon_the_diet` and `seize_land` from common/estate_crown_land. Not here: the cooldown modifier and the random seeds.
 - **Against the 1445 save** (`MERCATOR_ESTATE_DRIFT=2`, the save's DLCs). No AI seizes land in the first months, and the save shows no seizure either: its 16 estates below 22 loyalty are single estates, not a whole country's. Estates within 1 loyalty: 1340 of 1556 (1247 with drift alone, before privileges).
+
+## Merchants (ai_financial.cpp, started)
+
+**Entry points.**
+- `FUN_1401bc1e0` ("Evaluating merchants for: ") scores the merchant posts.
+- `FUN_1401bd6c0` (") Merchant to ") sends them.
+- `FUN_1401b96c0` and `FUN_1401ba150` print the other merchant log lines.
+
+**Gates (`FUN_1401bc1e0`).** It returns early:
+- unless country +0x2440 +0x79 is set;
+- with a pending merchant agent (+0x1758);
+- in some game states (`FUN_1409d45a0`);
+- without provinces;
+- without the +0x400 / +0x459 flags.
+
+**Score for each trade node** in the country's list (`FUN_1401beaa0`):
+- The base is the country's power share in the node, ×1000 / the node's total, + 100. A "dominant" variant (+0x11e of the personality) leaves out the overlord's power.
+- × 10 when the country has no power there but the node lies on the way to its home (+0xae / +0xac flags); × 100 when it already collects there (+0xad).
+- × 2 when the node is the country's main (first-province) node; × 2 again for another branch.
+- × 1.5 when the node has a single outgoing link.
+- × 0.5 when the node is steered to a hostile owner and the country has 10+ trade ships (`FUN_140d72920`).
+
+**In the 1445 save.** Most AIs have a merchant in their home node (`has_trader` in 376 of 456 home entries). Mercator places no AI merchants, which is most of the trade income gap.
+
+**Status.** Not ported.
