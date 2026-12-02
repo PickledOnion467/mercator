@@ -249,6 +249,13 @@ The lowest-scoring privilege that may be revoked is taken. The lowest below `EST
 - **Mercator** (`preview_ai_crown_land_interactions`, after the privilege grants each month). Loads `sale_of_titles`, `summon_the_diet` and `seize_land` from common/estate_crown_land. The cooldown modifier (estate_interaction_cooldown_modifier) is applied. Not here: the random seeds.
 - **Against the 1445 save** (`MERCATOR_ESTATE_DRIFT=2`, the save's DLCs). No AI seizes land in the first months, and the save shows no seizure either: its 16 estates below 22 loyalty are single estates, not a whole country's. Estates within 1 loyalty: 1340 of 1556 (1247 with drift alone, before privileges).
 
+- **Seizing land works now** (with three fixes):
+  - `hidden_trigger` is evaluated (seize_land's trigger was undecided without it);
+  - parameterised scripted effects run (`take_estate_land_share_massive = { estate = all }`);
+  - `change_estate_land_share` with `estate = all` takes the share from the estates in proportion and gives it to the crown, and a single estate's change also moves the crown.
+- The interactions also run before the month's privilege grants, since the game's daily pass seizes on 1444.11.12, before later grants.
+- **1445 save:** estate land within 0.5 for 455 of 520 countries (24 before); privileges exact 646 of 665.
+
 ## Merchants (ai_financial.cpp, ported)
 
 See also docs/EU4_AI_MERCHANTS.md (notes from the peer session that traced the same functions).

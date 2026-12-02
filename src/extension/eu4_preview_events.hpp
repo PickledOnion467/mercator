@@ -1035,8 +1035,8 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			if(holds + open < amount) return false;
 			return std::nullopt;
 		}
-		// custom_trigger_tooltip = { tooltip = X <conditions> }: the conditions.
-		if(node.key == "custom_trigger_tooltip") return preview_eval_trigger(doc, index, scope);
+		// custom_trigger_tooltip = { tooltip = X <conditions> } and hidden_trigger = { <conditions> }: the conditions.
+		if(node.key == "custom_trigger_tooltip" || node.key == "hidden_trigger") return preview_eval_trigger(doc, index, scope);
 		// capital_scope: the scope country's capital (from a province scope too); a country without one fails.
 		if(node.key == "capital_scope" && !c.capital) return false;
 		if(node.key == "capital_scope" && c.capital) {
@@ -3801,7 +3801,50 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			return;
 		}
 	}
-	// A scripted effect called with `= yes` runs its block; parameterised calls ($param$) are not handled.
+	// A scripted effect called with `= yes` runs its block. A parameterised call (`name = { param = value ... }`) runs a copy
+	// of the block with each $param$ replaced by its value (seize_land's take_estate_land_share_massive = { estate = all });
+	// a $param$ left without a value, or a [[param] conditional block, leaves it unhandled.
+	if(const auto scripted = catalog.scripted_effects.find(key); scripted != catalog.scripted_effects.end() && node.block && ctx.depth <= 8) {
+		std::vector<std::pair<std::string, std::string>> params;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+			if(!doc.nodes[part].block) params.emplace_back("$" + doc.nodes[part].key + "$", doc.nodes[part].value);
+		auto const& source = *catalog.event_documents[scripted->second.first];
+		mercator::eu4::script::Document copy;
+		copy.nodes.emplace_back();
+		bool unresolved = false;
+		const auto substitute = [&](std::string text) {
+			for(auto const& [name, v] : params)
+				for(size_t at = text.find(name); at != std::string::npos; at = text.find(name, at + v.size())) text.replace(at, name.size(), v);
+			if(text.find('$') != std::string::npos || text.starts_with("[[")) unresolved = true;
+			return text;
+		};
+		std::function<void(uint32_t, uint32_t)> clone = [&](uint32_t from, uint32_t parent) {
+			auto const& n = source.nodes[from];
+			const auto at = uint32_t(copy.nodes.size());
+			mercator::eu4::script::Node m = n;
+			m.key = substitute(n.key);
+			m.value = substitute(n.value);
+			m.parent = parent; m.first_child = 0; m.next_sibling = 0;
+			copy.nodes.push_back(std::move(m));
+			if(!copy.nodes[parent].first_child) copy.nodes[parent].first_child = at;
+			else {
+				auto last = copy.nodes[parent].first_child;
+				while(copy.nodes[last].next_sibling) last = copy.nodes[last].next_sibling;
+				copy.nodes[last].next_sibling = at;
+			}
+			for(auto child = n.first_child; child; child = source.nodes[child].next_sibling) clone(child, at);
+		};
+		const auto root = uint32_t(copy.nodes.size());
+		copy.nodes.push_back(source.nodes[scripted->second.second]);
+		copy.nodes[root].parent = 0; copy.nodes[root].first_child = 0; copy.nodes[root].next_sibling = 0;
+		copy.nodes[0].first_child = root;
+		for(auto child = source.nodes[scripted->second.second].first_child; child; child = source.nodes[child].next_sibling) clone(child, root);
+		if(unresolved) { ++ctx.unhandled; return; }
+		++ctx.depth;
+		preview_run_effects(copy, root, ctx);
+		--ctx.depth;
+		return;
+	}
 	if(const auto scripted = catalog.scripted_effects.find(key); scripted != catalog.scripted_effects.end()) {
 		if(node.block || value != "yes" || ctx.depth > 8) { ++ctx.unhandled; return; }
 		++ctx.depth;
@@ -3880,11 +3923,24 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			if(doc.nodes[part].key == "estate") estate = doc.nodes[part].value;
 			else if(doc.nodes[part].key == "share") share = std::atof(doc.nodes[part].value.c_str());
 		}
+		if(c.estate_land.size() < c.estate_keys.size()) c.estate_land.resize(c.estate_keys.size(), 0.0);
+		// estate = all: the share in total, from the estates in proportion to their land, to or from the crown (1445 save:
+		// seize_land's -5 takes Moscow's estates from 70 to 65, each x 13/14, the crown from 30 to 35).
+		if(estate == "all") {
+			double held = 0;
+			for(const auto l : c.estate_land) held += l;
+			if(held <= 0) return;
+			const double moved = std::max(-held, share);
+			for(auto& l : c.estate_land) l = std::clamp(l + moved * l / held, 0.0, 100.0);
+			c.crown_land = std::clamp(c.crown_land - moved, 0.0, 100.0);
+			return;
+		}
 		const auto at = std::ranges::find(c.estate_keys, estate);
 		if(at == c.estate_keys.end()) return;
 		const size_t e = size_t(at - c.estate_keys.begin());
-		if(c.estate_land.size() <= e) c.estate_land.resize(c.estate_keys.size(), 0.0);
+		const double before = c.estate_land[e];
 		c.estate_land[e] = std::clamp(c.estate_land[e] + share, 0.0, 100.0);
+		c.crown_land = std::clamp(c.crown_land - (c.estate_land[e] - before), 0.0, 100.0);
 		return;
 	}
 	// goto (the player's camera), set_saved_name / clear_saved_name (names for event text) change nothing simulated.
@@ -4694,6 +4750,10 @@ inline void preview_ai_crown_land_interactions(preview_catalog& catalog, unsigne
 	}
 }
 inline void preview_ai_privileges(preview_catalog& catalog, unsigned player) {
+	// The interactions run in the same daily pass as the grants (FUN_1400a00e0), so a land seizure on the first day comes
+	// before the grants of the following days (1445 save: Moscow and Makuria seize on 1444.11.12, Makuria grants
+	// estate_church_religious_state on 11.13 with the crown land the seizure gave). A month here: once before, once after.
+	preview_ai_crown_land_interactions(catalog, player);
 	const int year = int((catalog.start_days + catalog.today) / 365);
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		if(id == player || !catalog.countries[id].owned || catalog.countries[id].estate_keys.empty()) continue;
