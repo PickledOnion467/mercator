@@ -252,7 +252,20 @@ The fish term accounts for the unexplained 1.25× sailors of the 1445 save (Hamb
   - When the owner is a trade-league member, the static is `bonus_from_merchant_republics_for_trade_league_member` (1.0) instead.
   - The same function adds `trade_company_bonus` (static offset 0x920), scaled by `FUN_140b60340`.
 - **Check against the 1445 save.** Ferrara, Mantua and Urbino produce 1.266 × base goods, from Venice's 137.329 of the Venice node's 257.246 (0.534 × 0.5). Lucca, Siena and Modena get 1.094 from Genoa's 0.188. The rule is exact for 307 of 388 countries whose provinces lie in one node.
-- **Which countries count.** The list is gamestate `+0x1d30`, built by `FUN_14075f110`: countries that exist and whose government passes two attribute tests, `FUN_1407acfa0` (offset 0x110) and `FUN_1407acec0` (offset 0x140, gated by a DLC flag). The offsets are not mapped to names. Fitted: the reforms with the merchant republic factions, so `veche_republic` and trading cities count. Tver and Yaroslavl are 1.207 in the save, against 1.199 predicted from Novgorod's and Pskov's shares. Counting the plutocratic monarchies, or the free cities, fits worse. Production within 2% rose to 372.
+- **Which countries count.** The list is gamestate `+0x1d30`, built by `FUN_14075f110`: countries that exist and whose government passes two attribute tests, `FUN_1407acfa0` (offset 0x110) and `FUN_1407acec0` (offset 0x140, gated by a DLC flag). The offsets are not mapped to names. Fitted: the reforms with the merchant republic factions, so `veche_republic` and trading cities count. Tver and Yaroslavl are 1.207 in the save, against 1.199 predicted from Novgorod's and Pskov's shares. Counting the free cities fits worse. Production within 2% rose to 372.
+- **Plutocratic monarchies count too** (corrects the earlier fit, which ran at the start date).
+  - **Where it showed.** The 1445 save's Asian trade nodes are 12–45% above their goods × price: the Moluccas 1.447, Comorin Cape 1.363, Burma 1.330, Gulf of Siam 1.288, Malacca 1.224.
+  - **The prediction.** Counting `plutocratic_reform` countries, with the save's own node powers, predicts Malacca 1.224, Burma 1.320, Gulf of Siam 1.306 and Comorin Cape 1.328.
+  - **Why the start-date fit missed it.** Most of these countries do not hold the reform at the start. With this save's 6 DLCs, history's `mandala_reform` (Leviathan or Dharma) and `nayankara_reform` (Dharma) fail their potential, and the level is left empty. The AI fills it within days with its best-weighted reform: `plutocratic_reform` (ai 0.75) beats feudalism and autocracy (0.5). The save's reform history shows both, for example AVA `{ "mandala_reform" "plutocratic_reform" }`. The player (France) keeps an empty level, `""`.
+  - **Effect after 30 days (`MERCATOR_CLOCK_PROFILE=30`).**
+
+    | Measure | Without | With |
+    |---|---|---|
+    | Production within 2% | 404 of 663 | 469 |
+    | Trade within 5% | 125 of 665 | 143 |
+    | Node local values within 2% | 41 of 80 | 48 |
+
+  - **Still short.** The Deccan, Hangzhou, Chengdu, Hormuz and Gulf of Aden stay 5–15% low. Mercator's node powers lack the first months' AI merchants. Saxony is 18% high in Mercator, which is not explained.
 - **Trade leagues.** History's `alliance = { trade_league = 1 }` blocks (Hanseatic_League.txt) are trade leagues, not alliances: the 1444 save lists the members as HSA's `extended_allies`, and its `allies` is empty. The 1444 league is HSA with OLD, HAM, RIG and BRE. The history's landlocked members (LUN, MAG) are left out; requiring a coastal province is inferred.
   - **Power transfer.** A member transfers half its node power to the leader in every node where the leader has power. In the 1445 save, Hamburg gives Lübeck 37.640 of its 75.381 there; Bremen, Riga and Anhalt do the same elsewhere.
   - **Share.** `FUN_140b573a0`'s share is the country's value plus transfers in, minus transfers out: Lübeck has (51.406 + 71.332) / 624.828 = 0.196. That gives the non-members of the Lübeck node 1.097 (0.5 × 0.196), and the members Hamburg and Bremen 1.196 (1.0 × 0.196).
