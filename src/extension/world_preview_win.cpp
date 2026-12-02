@@ -3596,6 +3596,21 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				for(size_t id = 1; id < data.catalog.countries.size(); ++id)
 					if(data.catalog.countries[id].owned) units << data.catalog.countries[id].tag << " " << count[id][0] << " " << count[id][1] << "\n";
 			}
+			// MERCATOR_MAP_DUMP=<file>: each province's EU4 id, area, region, superregion, continent, trade node, coastal, HRE,
+			// water and neighbours (EU4 ids), for prototyping AI scores against a save.
+			if(char map_path[512] = {}; GetEnvironmentVariableA("MERCATOR_MAP_DUMP", map_path, sizeof(map_path))) {
+				std::ofstream map_dump(map_path);
+				auto const& c = data.catalog;
+				const auto id_of = [&](size_t q) { return q < c.source_ids.size() ? unsigned(c.source_ids[q]) : 0u; };
+				for(size_t p = 1; p < c.province_profiles.size(); ++p) {
+					auto const& pr = c.province_profiles[p];
+					map_dump << id_of(p) << " " << (pr.area_key.empty() ? "-" : pr.area_key) << " " << (pr.region_key.empty() ? "-" : pr.region_key) << " "
+						<< (pr.superregion_key.empty() ? "-" : pr.superregion_key) << " " << (pr.continent_key.empty() ? "-" : pr.continent_key) << " "
+						<< pr.trade_node_index << " " << int(pr.coastal) << " " << int(pr.hre) << " " << int(p < c.water_province.size() ? c.water_province[p] : 0);
+					if(p < c.neighbors.size()) for(const auto q : c.neighbors[p]) map_dump << " " << id_of(q);
+					map_dump << "\n";
+				}
+			}
 			// MERCATOR_ECONOMY_DUMP=<file>: every country's start economy, for comparing with a save.
 			char path[512] = {};
 			if(GetEnvironmentVariableA("MERCATOR_ECONOMY_DUMP", path, sizeof(path))) {

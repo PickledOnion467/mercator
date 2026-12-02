@@ -2212,6 +2212,8 @@ Mercator's AI does none of these.
       - `FUN_140501290` (a war or peace routine, not read).
     - **Examples in the 1444 save.** Castile wants Granada's provinces at 66–93 and Morocco's at 60. Turkey wants Constantinople at 724 and Mecca, Medina and Baghdad at 250. France wants Bordeaux at 1300 and English-held Normandy at 200–800. The 60 / 250 plateaus look like mission weights; the uneven values are those plus the province score.
     - **Open.** Castile's 1444 tree is `dom_cas_missions_1`–`_5` (DOM_Spain_Missions.txt). Its Morocco mission (`gc_cas_spa_reconquista_four2`, trigger `northern_morocco_area = { type = all … }`) has no `ai_weight` and needs `gc_cas_spa_reconquista_one2`, which is not done. So the save's flat 60 on Morocco's provinces is not explained by this pass alone; missions without `ai_weight`, and area conditions, need tracing first.
+    - **The plateaus are more likely the province score.** Its trade term is +30,000, or +60,000 for colonialist and capitalist AIs; after the final / 1000 that is 30 or 60, Castile's values on Morocco and Ifni. Sweden's Gotland (300) fits the core term (+150,000 for a balanced AI) + 50,000 (`FUN_1409f8450`'s first flag) × 1.5 in the tail.
+    - **Prototype inputs.** `MERCATOR_MAP_DUMP=<file>` writes each province's EU4 id, area, region, superregion, continent, trade node, coastal, HRE and water flags, and its neighbours. That allows prototyping the score in Python against the saves' `conquer_prov` (scratchpad `conq.py`) before porting it.
 
 ## Start armies and force limits (1444 and 1445 saves)
 
