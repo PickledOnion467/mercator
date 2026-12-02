@@ -326,6 +326,33 @@ The fish term accounts for the unexplained 1.25× sailors of the 1445 save (Hamb
       Mercator has no inputs yet for several of these (AI attitudes and trust), so the port waits on them.
   - **Ming, +7.5% unexplained.** Ming's own provinces need about +7.5% goods at 70 days: pure-Ming nodes give Beijing 1.076, Xi'an 1.071 and Hangzhou 1.077. Ming's factions, ideas, reform and estates carry no goods modifier, and its celestial decree block is empty.
   - **Still short.** The Deccan, Hormuz, the Gulf of Aden and Lhasa stay 4–10% low.
+
+## Trade power: the home bonus, steering caravans, protected trade
+
+Measured at 70 days (`MERCATOR_CLOCK_PROFILE=70`) against the 1445 save.
+
+**Home bonus (traced, `FUN_1402f2610`, the TRADEPOWERBONUS tooltip).**
+- It is 0.1 (`TRADE_POWER_HOME_BONUS`) per placed merchant that steers, at most 1 (`_MAX`).
+- It is none (`TRADEPOWERBONUS_NONE`) when any placed merchant collects away from home.
+- Mercator had a flat 0.1.
+- In the save, home demand less the country's demand elsewhere is 0 for 309 countries (merchant at home, none steering), 0.1 for 167 (one steering) and 0.2 for 147 (two).
+- Trade income within 5%: 179 → 218 of 665.
+
+**Steering merchants bring caravan power (inferred, not traced).** The caravan power is development / 3, within 2–50, × (1 + `caravan_power`).
+- It applies when the node or the country's home node is inland.
+- 468 of 499 steering entries fit max_pow = province + ship + transfers + 2 + upstream propagation + caravan. Examples: ENG in Champagne, VEN in Wien and LIT in Crimea get 50; TIM in Samarkand 47.33.
+- Collecting merchants get none.
+- Trade within 5%: 148 → 164.
+
+**The AI's light ships protect trade (observed, not traced).**
+- The 1444 save has no ship power in any node.
+- By the 1445 save, 215 of 229 AI countries with light ships protect trade, 209 of them in their home node (HOL: 10 cogs, 20).
+- Mercator puts every AI navy holding ships with trade power on the mission (`preview_ai_protect_trade`).
+- Trade within 5%: 164 → 179.
+
+**Not solved.**
+- **Upstream propagation goes too far.** Mercator propagates province power into upstream nodes the save leaves empty: ENG in the Ivory Coast and Chesapeake Bay, CAS in the Caribbean. That is 129 entries, 881 power.
+- **A trade-range gate didn't work.** Gating on trade range (the tech's `trade_range` in map pixels from owned provinces) cut 57 of them but lost 156 real ones, so it was reverted. Discovery is the next candidate.
 - **Trade leagues.** History's `alliance = { trade_league = 1 }` blocks (Hanseatic_League.txt) are trade leagues, not alliances: the 1444 save lists the members as HSA's `extended_allies`, and its `allies` is empty. The 1444 league is HSA with OLD, HAM, RIG and BRE. The history's landlocked members (LUN, MAG) are left out; requiring a coastal province is inferred.
   - **Power transfer.** A member transfers half its node power to the leader in every node where the leader has power. In the 1445 save, Hamburg gives Lübeck 37.640 of its 75.381 there; Bremen, Riga and Anhalt do the same elsewhere.
   - **Share.** `FUN_140b573a0`'s share is the country's value plus transfers in, minus transfers out: Lübeck has (51.406 + 71.332) / 624.828 = 0.196. That gives the non-members of the Lübeck node 1.097 (0.5 × 0.196), and the members Hamburg and Bremen 1.196 (1.0 × 0.196).
