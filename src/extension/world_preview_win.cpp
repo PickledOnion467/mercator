@@ -1350,6 +1350,7 @@ struct preview {
 				preview_revanchism_month(data.catalog);
 				preview_corruption_month(data.catalog); // yearly_corruption / 12, its static modifier
 				preview_government_values_month(data.catalog); // legitimacy, horde unity; prestige and marriage modifiers
+				preview_estate_loyalty_month(data.catalog); // loyalty drifts towards its equilibrium
 				preview_sync_estate_modifiers(data.catalog); // estates' country modifiers by loyalty and influence
 				preview_absolutism_month(data.catalog);
 				preview_ruler_personalities_month(data.catalog, event_dice); // FUN_140312c50
@@ -3529,16 +3530,33 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						<< [&] { const auto id = unsigned(&k - data.catalog.countries.data()); const auto l = preview_monthly_ledger(data.catalog, id);
 							return std::to_string(l.advisors) + " " + std::to_string(l.state) + " " + std::to_string(l.interest) + " " + std::to_string(l.forts) + " " +
 								std::to_string(l.army) + " " + std::to_string(l.fleet); }() << " " << k.economy.monthly_gold << "\n";
+				// MERCATOR_ESTATE_DRIFT=<months>: estate loyalty after that many months of drift alone (no events or AI), for
+				// comparing with a later save. Changes the catalog: for dump runs only.
+				char months_text[16] = {};
+				if(GetEnvironmentVariableA("MERCATOR_ESTATE_DRIFT", months_text, sizeof(months_text))) {
+					for(int m = std::atoi(months_text); m > 0; --m) { preview_estate_loyalty_month(data.catalog); data.catalog.today += 30; }
+					for(auto const& k : data.catalog.countries)
+						if(k.owned)
+							for(size_t e = 0; e < k.estate_keys.size() && e < k.estate_loyalty.size(); ++e)
+								dump << "loyalty " << k.tag << " " << k.estate_keys[e] << " " << k.estate_loyalty[e] << " " << preview_estate_equilibrium(data.catalog, unsigned(&k - data.catalog.countries.data()), e) << "\n";
+				}
 				// MERCATOR_PROVINCE_DUMP=<tag>: that country's provinces (raw goods, price, local efficiency, production, tax).
 				char tag[16] = {};
 				if(GetEnvironmentVariableA("MERCATOR_PROVINCE_DUMP", tag, sizeof(tag)))
-					if(const auto who = data.catalog.tag_index.find(tag); who != data.catalog.tag_index.end())
+					if(const auto who = data.catalog.tag_index.find(tag); who != data.catalog.tag_index.end()) {
+						auto const& k = data.catalog.countries[who->second];
+						for(auto const& [key, value] : k.start_modifiers) if(value != 0) dump << "modifier " << key << " " << value << "\n";
+						for(auto const& [key, value] : k.estate_modifier_applied) if(value != 0) dump << "estate_modifier " << key << " " << value << "\n";
+						for(size_t e = 0; e < k.estate_keys.size(); ++e)
+							dump << "estate " << k.estate_keys[e] << " loyalty=" << (e < k.estate_loyalty.size() ? k.estate_loyalty[e] : -1.0)
+								<< " influence=" << (e < k.estate_influence.size() ? k.estate_influence[e] : -1.0) << "\n";
 						for(size_t p = 1; p < data.catalog.owners.size(); ++p)
 							if(data.catalog.owners[p] == who->second)
 								dump << "province " << data.catalog.province_profiles[p].original_id << " goods=" << data.catalog.province_profiles[p].goods_key
 									<< " raw=" << data.catalog.province_raw_goods[p] << " price=" << data.catalog.province_profiles[p].goods_base_price
 									<< " local_eff=" << data.catalog.province_local_efficiency[p] << " local_goods=" << data.catalog.province_local_goods[p]
 									<< " production=" << data.catalog.province_production[p] << " tax=" << data.catalog.province_tax[p] << "\n";
+						}
 			}
 		}
 		// MERCATOR_ARMY_STUDY=<EU4 province id> (interface mode): a close frame of that province's army position with the

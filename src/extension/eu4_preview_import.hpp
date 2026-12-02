@@ -1401,19 +1401,52 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				}
 			}
 		}
-		// Estates' country modifiers (common/estates: country_modifier_happy / _neutral / _angry).
+		// Estates' country modifiers (common/estates: country_modifier_happy / _neutral / _angry) and loyalty_modifier blocks.
+		const auto loyalty_term = [&](uint32_t doc, mercator::eu4::script::Document const& d, uint32_t block, std::string modifier) {
+			preview_catalog::estate_loyalty_term term{doc, 0, std::move(modifier), 0};
+			for(auto f = d.nodes[block].first_child; f; f = d.nodes[f].next_sibling) {
+				if(d.nodes[f].key == "trigger" && d.nodes[f].block) term.trigger = f;
+				else if(d.nodes[f].key == "loyalty" && !d.nodes[f].block) term.loyalty = std::atof(d.nodes[f].value.c_str());
+			}
+			return term;
+		};
 		for(auto const& entry : files.list("common/estates", ".txt")) {
 			const auto path = files.resolve(entry);
-			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& document = *shared;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
 			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
 				if(!document.nodes[top].block) continue;
 				auto& slots = catalog.estate_country_modifiers[document.nodes[top].key];
 				for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling) {
 					auto const& n = document.nodes[part];
+					if(n.key == "loyalty_modifier" && n.block)
+						catalog.estate_loyalty_terms[document.nodes[top].key].push_back(loyalty_term(document_index, document, part, {}));
 					const int slot = n.key == "country_modifier_happy" ? 0 : n.key == "country_modifier_neutral" ? 1 : n.key == "country_modifier_angry" ? 2 : -1;
 					if(slot < 0 || !n.block) continue;
 					for(auto f = n.first_child; f; f = document.nodes[f].next_sibling)
 						if(!document.nodes[f].block) slots[size_t(slot)].emplace_back(document.nodes[f].key, std::atof(document.nodes[f].value.c_str()));
+				}
+			}
+		}
+		// common/estates_preload: modifier_definition type = loyalty (the estate's loyalty equilibrium modifiers).
+		for(auto const& entry : files.list("common/estates_preload", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& document = *shared;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling) {
+					if(document.nodes[part].key != "modifier_definition" || !document.nodes[part].block) continue;
+					std::string type, key;
+					for(auto f = document.nodes[part].first_child; f; f = document.nodes[f].next_sibling)
+						if(document.nodes[f].key == "type") type = document.nodes[f].value;
+						else if(document.nodes[f].key == "key") key = document.nodes[f].value;
+					if(type == "loyalty" && !key.empty())
+						catalog.estate_loyalty_terms[document.nodes[top].key].push_back(loyalty_term(document_index, document, part, key));
 				}
 			}
 		}

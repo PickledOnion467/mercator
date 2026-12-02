@@ -755,6 +755,10 @@ struct preview_catalog {
 	double city_tax_term = 0.25, core_tax_term = 0.75, same_group_tax_term = -0.15, other_culture_tax_term = -0.33;
 	// common/estates country_modifier_happy / _neutral / _angry per estate key (index 0 happy, 1 neutral, 2 angry).
 	std::unordered_map<std::string, std::array<std::vector<std::pair<std::string, double>>, 3>> estate_country_modifiers;
+	// An estate's loyalty equilibrium terms: estates_preload loyalty modifier definitions (a country modifier x 100 when the
+	// trigger holds) and the estate's loyalty_modifier blocks (flat loyalty when the trigger holds). trigger 0: always.
+	struct estate_loyalty_term { uint32_t document = 0, trigger = 0; std::string modifier; double loyalty = 0; };
+	std::unordered_map<std::string, std::vector<estate_loyalty_term>> estate_loyalty_terms;
 	// common/tradegoods: each good's start `chance` block (event_documents index, node), base price and province block's
 	// force limits, for provinces whose history gives `trade_goods = unknown` (rolled at the start).
 	struct goods_chance { std::string key; uint32_t document = 0, chance = 0; double price = 0, land_forcelimit = 0, naval_forcelimit = 0; };

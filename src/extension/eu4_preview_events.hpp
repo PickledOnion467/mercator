@@ -4468,6 +4468,38 @@ inline int preview_separatism_years(preview_catalog const& catalog, uint16_t p) 
 // base_monthly_growth + monthly_<power> (the readme's generated modifier; the monarch_power skill gain is not modelled);
 // then the scaled modifiers follow the share between start_value and end_value (reverse: 1 - the share; outside the range
 // capped, or 0 with extend_beyond_value = no). A mechanic that is not available (its trigger) or not granted counts as 0.
+// Estate loyalty drift (eu4.exe FUN_14037c730 monthly, FUN_1407191a0 rate, FUN_140719280 equilibrium). Equilibrium:
+// ESTATE_DEFAULT_LOYALTY (30) + 100 x all_estate_loyalty_equilibrium + 100 x each of the estate's loyalty modifiers
+// (estates_preload, when its trigger holds) + the estate's loyalty_modifier blocks whose triggers hold, clamped to 0..100.
+// Not here: timed estate loyalty modifiers, privileges' loyalty and ESTATE_DISLIKE_ALLIANCE_ON_VC. Each month loyalty
+// moves by (+-ESTATE_LOYALTY_DECAY_BASE_MIN (2) + (BASE_MAX 5 - BASE_MIN) x 0.02 x gap) / 12 towards it, without passing it.
+// Undecided triggers count as not holding.
+inline double preview_estate_equilibrium(preview_catalog const& catalog, unsigned id, size_t e) {
+	auto const& c = catalog.countries[id];
+	const int year = int((catalog.start_days + catalog.today) / 365);
+	double equilibrium = 30.0 + 100.0 * preview_country_modifier(c, "all_estate_loyalty_equilibrium");
+	if(e < c.estate_keys.size())
+		if(const auto terms = catalog.estate_loyalty_terms.find(c.estate_keys[e]); terms != catalog.estate_loyalty_terms.end())
+			for(auto const& t : terms->second) {
+				if(t.trigger && preview_eval_trigger(*catalog.event_documents[t.document], t.trigger, {&catalog, id, year, 0}) != true) continue;
+				equilibrium += t.modifier.empty() ? t.loyalty : 100.0 * preview_country_modifier(c, t.modifier);
+			}
+	return std::clamp(equilibrium, 0.0, 100.0);
+}
+inline void preview_estate_loyalty_month(preview_catalog& catalog) {
+	for(size_t id = 1; id < catalog.countries.size(); ++id) {
+		auto& c = catalog.countries[id];
+		if(!c.owned) continue;
+		for(size_t e = 0; e < c.estate_keys.size() && e < c.estate_loyalty.size(); ++e) {
+			const double equilibrium = preview_estate_equilibrium(catalog, unsigned(id), e);
+			double& loyalty = c.estate_loyalty[e];
+			const double gap = equilibrium - loyalty;
+			if(std::abs(gap) < 0.001) continue;
+			const double step = ((gap > 0 ? 2.0 : -2.0) + 3.0 * 0.02 * gap) / 12.0;
+			loyalty = std::clamp(gap > 0 ? std::min(loyalty + step, equilibrium) : std::max(loyalty + step, equilibrium), 0.0, 100.0);
+		}
+	}
+}
 inline void preview_gov_powers_month(preview_catalog& catalog) {
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& c = catalog.countries[id];
