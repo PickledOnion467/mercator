@@ -152,6 +152,14 @@ The distance (`FUN_14088a390`) is great-circle, converted to map pixels (5632 to
 
 **Check against the 1444 save:** with `in_capital_state` the only modifier applied, the median country is 1.3% high and 169 of 665 are within 1%. Poland is exact; France is 1.678 against 1.626. Mercator uses `preview_state_upkeep`, with positions from `positions.txt`.
 
+## Gold mines and flat goods
+
+Checked against the 1445 save; not traced in eu4.exe.
+
+- **Flat goods.** A province modifier's `trade_goods_size` adds goods before the goods-size multiplier. Yemen's 0.2 x 10 base production plus coffea_arabica's 3 is 5 goods; the save's `produced_goods_value` is 6.345, the same x1.27 as the other countries in its cluster.
+- **Gold.** Gold (`goldtype`, base price 0) earns no production. It pays gold income (income table slot 3): goods produced x `GOLD_MINE_SIZE` (40) x (1 - autonomy), with the capital at autonomy 0. That is 8 a year per base production, and 23 of 32 gold countries match within 2%. The misses are autonomy gained during the year, Bohemia at war, and Cajamarca's 28 per base production (a modifier, not modelled).
+- **Goods-size bonuses not modelled.** Many countries produce 1-90% more goods than the base formula. Some sources are known: the AI's `estate_burghers_tropical_mod` privilege and mission rewards such as `ara_gen_goods_mod`. Others (1.005-1.015 for Catholic HRE minors, 1.044, 1.1 for some natives) are not identified.
+
 ## Force limits and the starting armies and fleets
 
 **Force limits (`FUN_140347b60` land, `FUN_140347dd0` naval).** The country's `land_forcelimit` (or `naval_forcelimit`) modifier sum × (1 + the matching `_modifier`), floored to a whole number, at least 1.
