@@ -75,7 +75,10 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 				for(auto inner = document.nodes[child].first_child; inner; inner = document.nodes[inner].next_sibling) entry_dates[inner] = when;
 	replay_province_history(document, date, [&](mercator::eu4::script::Node const& node, uint32_t index) {
 		if(node.key == "add_prestige" || node.key == "add_army_tradition" || node.key == "change_estate_land_share" || node.key == "add_truce_with" ||
-				(node.key == "if" && node.block) || (node.block && node.key.ends_with("_land_share_effect")))
+				(node.key == "if" && node.block) || (node.block && node.key.ends_with("_land_share_effect")) ||
+				// Area and region scopes (Aragon's 1443 catalonia_area = { add_local_autonomy = 90 }: the 1444 save has 91-92
+				// in Girona, Barcelona, Urgell, Rosello and Tarragona).
+				(node.block && (node.key.ends_with("_area") || node.key.ends_with("_region"))))
 			record.effects.push_back(index);
 		if(node.block) {
 			if(node.key == "monarch") {
