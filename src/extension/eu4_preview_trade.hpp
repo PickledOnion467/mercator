@@ -412,7 +412,8 @@ inline void preview_ai_merchants(preview_catalog& catalog, unsigned player) {
 		const uint16_t home = catalog.province_profiles[k.capital].trade_node_index;
 		if(!home || home >= nodes) continue;
 		double range = 0;
-		for(size_t i = 0; i <= k.technology_level && i < catalog.technologies[1].size(); ++i)
+		// The range (FUN_1403503d0): the diplomatic technology's trade_range (country +0x2440 +0x54) x (1 + trade_range_modifier).
+		for(size_t i = 0; i <= k.tech[1] && i < catalog.technologies[1].size(); ++i)
 			for(auto const& [name, value] : catalog.technologies[1][i].modifiers) if(name == "trade_range") range += value;
 		range *= 1 + k.trade_range_bonus;
 		double reduced_penalty = 0;

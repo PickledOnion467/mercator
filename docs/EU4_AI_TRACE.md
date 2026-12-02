@@ -291,6 +291,15 @@ See also docs/EU4_AI_MERCHANTS.md (notes from the peer session that traced the s
 - The best-valued node it can send to (`FUN_1401be790`): no merchant of its own there, in trade range (`FUN_1403532c0`), and either steering towards where it collects or with power there. It steers if any exit leads home, to its collecting merchant, or to a node it collects downstream of.
 - With no free merchant, it moves the worst-valued one (`FUN_1401bd350`, skipping merchants whose node feeds another merchant's chain) when best > 1.5 × worst (`DAT_141dc1718`, a double). It recalls the worst one when its value is negative.
 
+**Trade range (`FUN_1403532c0` → `FUN_1403520d0`).**
+- The home node is always in range.
+- Otherwise the distance (`FUN_1403526b0`) must be at most the range (`FUN_1403503d0`): the technology's trade_range (+0x2440 +0x54) × (1 + `trade_range_modifier`, modifier 0x91).
+- The distance is the shortest from the country's provinces that have bit 0x10 of +0x958 set, and from some subjects' provinces. It is the smaller of `FUN_1402d2520` and the straight-line distance between location points, / (1 + `DAT_14233e0bc`) when `FUN_1403f14a0` holds.
+- Bit 0x10 is not 'coastal': counting only coastal provinces drops the 1445 match from 866 to 668.
+- There is also a discovery check on the node ("TRADER_DISCOVERED").
+
+**Open.** Some inland countries (ORL, LOR, SWI, MLW) keep a merchant collecting at home in the save, where the port steers in a second distant node. The cause is not found.
+
 **Ported** as `preview_ai_merchants` (eu4_preview_trade.hpp), run monthly in `preview_advance_ai` for each evaluation day in the month.
 
 Approximations:
