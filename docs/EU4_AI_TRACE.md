@@ -79,6 +79,23 @@ The functions:
 - **Allocation.** With S the summed post spending, the surplus (income − S) goes to `FUN_140123ae0`. If the spending is still above income, the excess is cut by `FUN_140123f70`. `FUN_140123190` then applies the result.
 - **Spending persists** month to month at +0x430, so a post grows by steps (BUDGETING_ADJUSTMENT_STEP) while there is surplus.
 
+**The forts post (`FUN_140120d60`, type 7).**
+- **Fraction:** FORT_BUDGET_FRACTION (0.3), at most 1. It is × FORT_FRACTION_MILITARIZE (1.33) when militarising (`FUN_14011f1a0`); otherwise × FORT_FRACTION_MILITARIST (1.25) / _CAPITALIST (0.8) by personality, unless `FUN_14011f650` holds.
+- **Record:**
+  - minimum: min(spending +0x7dc, fraction × income / 2);
+  - maximum: fraction × income;
+  - step: `FUN_1403eafc0` × +0x2020.
+- **Priority:** (1 + spending / max). It is × MILITARISE_FORT_BUDGET_FACTOR (1.5) when militarising, × 2 at war (+0x289b) or with `FUN_140359f20` ≥ 0.8, and × (1 + the list at +0x1fb0's size / 2). It is stored twice (priority and highest).
+
+**The other posts, from the defines they read:**
+- 3 missionaries: MISSIONARY_FRACTION 0.15.
+- 6 subsidies: SUBSIDY_MAX_BUDGET_FRACTION 0.05, SUBSIDY_DESIRE_TO_PRIORITY_RATIO 0.05.
+- Colonies (`FUN_140121220`): COLONY_BUDGET_FRACTION 0.4, COLONIAL_MAINTENANCE_FACTOR 8.
+- `FUN_140121dc0`: STATE_MAINTENANCE_BUDGET_FRACTION 0.15 / CORRUPTION_BUDGET_FRACTION 0.25.
+- Savings (`FUN_140122180`): BASE_SAVINGS_PRIORITY 0.5 (wartime 0), LOAN_REPAYMENT_SAVINGS_PRIORITY 1 per loan (wartime 0.5).
+
+Their records are not traced line by line yet.
+
 **Not ported.** Mercator's advisor budget B stays an approximation: the surplus after loan interest and army, navy, fort and state upkeep, between 0.15 and 0.35 of income. A port needs the remaining posts (`FUN_140120d60`, `FUN_140121220`, `FUN_140121dc0`, `FUN_140122180`), `FUN_14036a540`'s expenses, and the persistent per-post spending.
 
 **The maintenance sliders do not come from the budget.** The budget's type-1 post (`FUN_140121f70`) only reads the sliders, to price the savings.
