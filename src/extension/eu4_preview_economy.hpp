@@ -112,6 +112,13 @@ inline void preview_sync_estate_modifiers(preview_catalog& catalog) {
 			auto const& terms = defs->second[loyalty >= 60 ? 0 : loyalty < 30 ? 2 : 1];
 			for(auto const& [key, value] : terms) want[key] += value * scale;
 		}
+		// The crown land level's modifier (common/estate_crown_land bonus; range_from <= crown land < range_to, inferred).
+		if(c.owned && !c.estate_keys.empty())
+			for(auto const& bonus : catalog.crown_land_bonuses)
+				if(c.crown_land >= bonus.from && c.crown_land < bonus.to) {
+					for(auto const& [key, value] : bonus.modifiers) want[key] += value;
+					break;
+				}
 		for(auto& [key, applied] : c.estate_modifier_applied) {
 			const double now = want.contains(key) ? want[key] : 0.0;
 			if(now != applied) { c.start_modifiers[key] += now - applied; applied = now; }

@@ -357,6 +357,17 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			const auto document_index = uint32_t(catalog.event_documents.size());
 			catalog.event_documents.push_back(shared);
 			for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
+				if(doc.nodes[top].block && doc.nodes[top].key == "bonus") {
+					preview_catalog::crown_land_bonus bonus;
+					for(auto f = doc.nodes[top].first_child; f; f = doc.nodes[f].next_sibling) {
+						auto const& n = doc.nodes[f];
+						if(!n.block && n.key == "range_from") bonus.from = std::atof(n.value.c_str());
+						else if(!n.block && n.key == "range_to") bonus.to = std::atof(n.value.c_str());
+						else if(n.block && n.key == "modifier") bonus.modifiers = preview_modifiers_of(doc, f);
+					}
+					catalog.crown_land_bonuses.push_back(std::move(bonus));
+					continue;
+				}
 				if(!doc.nodes[top].block || doc.nodes[top].key != "interaction") continue;
 				preview_catalog::crown_land_interaction it;
 				it.document = document_index;
@@ -2057,8 +2068,25 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				entry.historical_friends = record.historical_friends;
 				entry.historical_rivals = record.historical_rivals;
 				entry.secondary_religion_key = record.secondary_religion;
-				start_privileges = record.privileges;
-				entry.privilege_keys = record.privileges;
+				// A history privilege whose is_valid needs a DLC that is not active is not held (inferred: England's
+				// estate_nobles_english_villeinage, is_valid has_dlc Domination, is absent from the 1445 save, 6 DLCs, and its
+				// +20 nobles influence would take the land split to 51% nobles against the save's 18%).
+				start_privileges.clear();
+				for(auto const& privilege : record.privileges) {
+					bool valid = true;
+					if(const auto def = std::ranges::find(catalog.privilege_defs, privilege, &preview_catalog::privilege_def::key);
+							def != catalog.privilege_defs.end() && def->is_valid && def->document < catalog.event_documents.size()) {
+						auto const& doc = *catalog.event_documents[def->document];
+						for(auto t = doc.nodes[def->is_valid].first_child; t; t = doc.nodes[t].next_sibling)
+							if(!doc.nodes[t].block && doc.nodes[t].key == "has_dlc") {
+								std::string dlc = doc.nodes[t].value;
+								std::erase(dlc, '"');
+								if(std::ranges::find(catalog.active_dlcs, dlc) == catalog.active_dlcs.end()) valid = false;
+							}
+					}
+					if(valid) start_privileges.push_back(privilege);
+				}
+				entry.privilege_keys = start_privileges;
 				start_ruler_modifiers = record.ruler_modifiers;
 				entry.ruler_female = record.ruler_female;
 				entry.ruler_culture_key = record.ruler_culture;

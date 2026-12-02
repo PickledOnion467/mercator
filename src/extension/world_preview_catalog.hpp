@@ -797,6 +797,10 @@ struct preview_catalog {
 	// Crown land interactions (common/estate_crown_land: sale_of_titles, summon_the_diet, seize_land).
 	struct crown_land_interaction { std::string key; uint32_t document = 0, trigger = 0, effect = 0, ai_will_do = 0; int cooldown_months = 0; };
 	std::vector<crown_land_interaction> crown_land_interactions;
+	// Crown land bonuses (common/estate_crown_land: bonus = { key range_from range_to modifier }): the country modifier of
+	// the level the crown's land share falls in (crown_land_level_4, 20-30%: global_tax_modifier -0.1 ...).
+	struct crown_land_bonus { double from = 0, to = 0; std::vector<std::pair<std::string, double>> modifiers; };
+	std::vector<crown_land_bonus> crown_land_bonuses;
 	// common/tradegoods: each good's start `chance` block (event_documents index, node), base price and province block's
 	// force limits, for provinces whose history gives `trade_goods = unknown` (rolled at the start).
 	struct goods_chance { std::string key; uint32_t document = 0, chance = 0; double price = 0, land_forcelimit = 0, naval_forcelimit = 0; };

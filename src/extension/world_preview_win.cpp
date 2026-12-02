@@ -3635,6 +3635,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							for(auto const& [key, day] : c.privilege_granted)
 								if(std::ranges::find(c.privilege_keys, key) == c.privilege_keys.end()) dump << " +" << key;
 							dump << "\n";
+							// estates TAG key:loyalty:influence:land ..., for the save's estate blocks (loyalty, territory).
+							dump << "estates " << c.tag;
+							for(size_t e = 0; e < c.estate_keys.size(); ++e)
+								dump << " " << c.estate_keys[e] << ":" << (e < c.estate_loyalty.size() ? c.estate_loyalty[e] : -1.0) << ":"
+									<< (e < c.estate_influence.size() ? c.estate_influence[e] : -1.0) << ":" << (e < c.estate_land.size() ? c.estate_land[e] : -1.0);
+							dump << "\n";
 						}
 				if(GetEnvironmentVariableA("MERCATOR_PROVINCE_DUMP", tag, sizeof(tag)) && std::string_view(tag) == "ALL")
 					for(size_t p = 1; p < data.catalog.owners.size() && p < data.catalog.province_profiles.size(); ++p)
