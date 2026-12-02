@@ -206,6 +206,27 @@ inline double preview_monthly_interest(preview_country const& country) {
 	for(auto const& l : country.military.loans) interest += l.amount * l.interest / 100.0 / 12.0;
 	return interest;
 }
+// Debasing the currency (the debase_currency command, eu4.exe FUN_1405d4900): n charges (at most the stored ones,
+// FUN_1403f6e60: one per DEBASE_MONTHS_PER_CHARGE (12) months, up to DEBASE_MAX_STORED_MONTHS (60)) give n x the loan size
+// (estimated loan +0xe3c x 6) in ducats and n x DEBASE_ADDED_CORRUPTION (2) corruption.
+// The AI (FUN_1400b0fa0, the AI tick, on 4 days in 5: when the country's index mod 5 differs from the day's) debases one
+// charge when its treasury is below DEBASE_THRESHOLD (10,000 thousandths: 10 ducats), its corruption is below 0.1
+// (+0xed0 < 100) and DEBASE_MONTHS_PER_CHARGE months have passed since its last debase (+0x109c). It also needs +0xbd8 >= 0
+// and +0xe48 == 0, not identified: taken as no loans and not at war (inferred), and a yearly-corruption test that is not
+// ported. 1445 save: about 40 AIs hold corruption 2.0 and large treasuries without loans.
+inline bool preview_ai_debase(preview_catalog& catalog, unsigned country, int today) {
+	if(!country || country >= catalog.countries.size()) return false;
+	auto& c = catalog.countries[country];
+	if(!c.owned || c.military.treasury >= 10.0 || c.corruption >= 0.1 || !c.military.loans.empty()) return false;
+	if(c.last_debase != INT_MIN && today - c.last_debase < 12 * 30) return false;
+	if(std::ranges::any_of(catalog.wars, [&](auto const& w) {
+			return std::ranges::find(w.attackers, country) != w.attackers.end() || std::ranges::find(w.defenders, country) != w.defenders.end(); }))
+		return false;
+	c.military.treasury += preview_loan_size(catalog, country);
+	c.corruption = std::min(100.0, c.corruption + 2.0);
+	c.last_debase = today;
+	return true;
+}
 // Monthly: interest is paid, loans that come due are repaid when the treasury covers them and otherwise extended for
 // another 60 months (EU4 asks the player; the AI extends), and a treasury below zero takes loans until it is not.
 inline void preview_advance_loans(preview_catalog& catalog) {

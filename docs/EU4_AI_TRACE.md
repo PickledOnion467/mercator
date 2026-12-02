@@ -467,4 +467,13 @@ So the wanted-province score's "revolts" term reads: when the AI is not a mercha
 
 - About 40 countries have about 2.0 corruption in the 1445 save, where Mercator has 0: Albania, Epirus, Magdeburg, Mecklenburg, Nuremberg, Verden, Navarre, Mantua, Venice, Montferrat, Nogai, Sous, Mali, Kazembe, Buganda, Bunyoro and others. A few go the other way, with +0.5 or +1 in Mercator from events that did not fire in that game.
 - No script grants it to so many: only eunuch agendas, parliament resets, privilege revocations and Ottoman scripted effects add 2.
-- None of these countries has a loan. They all hold large treasuries (32–135 ducats), against 12–21 for controls without it (France 73 is the exception). So it likely comes with an AI action taken when money is spare. Candidates: an estate or crown-land action, or a spending choice of the budget minister. Not traced.
+- None of these countries has a loan. They all hold large treasuries (32–135 ducats), against 12–21 for controls without it.
+- **Solved: it is the AI debasing its currency (traced, ported as `preview_ai_debase`).**
+  - The AI tick (`FUN_1400b0fa0`) issues the `debase_currency` command (token 0x346b, vtable 0x141c8e140) on 4 days in 5. It needs all of these:
+    - a treasury below `DEBASE_THRESHOLD` (10,000 thousandths: 10 ducats);
+    - corruption below 0.1;
+    - 12 months since the last debase;
+    - two fields not identified (+0xbd8 ≥ 0 and +0xe48 = 0; taken as no loans and not at war);
+    - a yearly-corruption test, not ported.
+  - The command (`FUN_1405d4900`) spends charges (one per 12 months stored, up to 60). Each gives the loan size in ducats (estimated loan × 6) and `DEBASE_ADDED_CORRUPTION` (2) corruption. So the save's 2.0 is one charge, taken when the treasury fell below 10.
+  - In Mercator only the Ottomans debase (wrongly), against 38 countries in the save. Mercator's AIs rarely spend below 10 ducats: treasury matches for only 100 of 664. Corruption therefore matches 607 of 664 (616 before, with seed noise). The rule will start to match once the AI's spending (budget, recruiting, advisors, buildings) is ported.

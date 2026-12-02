@@ -1308,6 +1308,10 @@ struct preview {
 						if(!data.catalog.countries[id].owned || int(id) == int(frontend.playing_country()) || int(id % 15) != (int(ymd.day) - 1) % 15) continue;
 						preview_ai_missions(data.catalog, id, uint16_t(state.current_date.value), int(ymd.year));
 					}
+				// AI debasing: daily on 4 days in 5 (the country's index mod 5 differs from the day's; FUN_1400b0fa0).
+				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
+					if(data.catalog.countries[id].owned && int(id) != int(frontend.playing_country()) && int(id % 5) != int(state.current_date.value % 5))
+						preview_ai_debase(data.catalog, id, int(state.current_date.value));
 				}
 				std::erase_if(data.catalog.pending_events, [&](auto const& p) { return !preview_find_event(data.catalog, p.id); });
 				if(!data.catalog.pending_events.empty()) frontend.invalidate();
