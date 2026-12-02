@@ -403,6 +403,15 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(!document.nodes[field].block && document.nodes[field].key == "sprite")
 						subject_type_sprites.insert_or_assign(document.nodes[top].key, document.nodes[field].value);
 				std::vector<std::string> modifiers;
+				std::pair<bool, bool> transfer{false, false};
+				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
+					auto const& f = document.nodes[field];
+					if(!f.block && f.key == "copy_from")
+						if(const auto base = catalog.subject_trade_transfer.find(f.value); base != catalog.subject_trade_transfer.end()) transfer = base->second;
+					if(!f.block && f.key == "transfer_trade_power") transfer.first = f.value == "yes";
+					if(!f.block && f.key == "transfer_trade_if_merchant_republic") transfer.second = f.value == "yes";
+				}
+				catalog.subject_trade_transfer.insert_or_assign(document.nodes[top].key, transfer);
 				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
 					auto const& f = document.nodes[field];
 					if(!f.block && f.key == "copy_from") {

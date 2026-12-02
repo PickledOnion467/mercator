@@ -696,6 +696,9 @@ struct preview_catalog {
 	// Subject types (common/subject_types) for subjects made during play: localized title, sprite, static modifiers.
 	struct subject_type_info { std::wstring title; std::string sprite; std::vector<std::pair<std::string, double>> modifiers; };
 	std::unordered_map<std::string, subject_type_info> subject_types;
+	// Subject types' trade power transfer (common/subject_types, copy_from applied): transfer_trade_power, and
+	// transfer_trade_if_merchant_republic (the overlord a merchant republic).
+	std::unordered_map<std::string, std::pair<bool, bool>> subject_trade_transfer;
 	// common/cultures name lists, in file order: per culture and per culture group.
 	struct name_lists { std::vector<std::wstring> male, female, dynasty; };
 	std::unordered_map<std::string, name_lists> culture_names, culture_group_names;

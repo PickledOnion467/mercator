@@ -106,16 +106,29 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 			if(m.steer) steering[m.node][unsigned(c)] = m.direction;
 			else collecting[m.node][unsigned(c)] = true;
 		}
-	// Trade leagues: a member transfers half its power in each node where the leader has power (1445 save: HAM 37.640 of
-	// 75.381 and BRE 33.692 of 67.484 in Lubeck to HSA; RIG in the Baltic and Novgorod nodes). Not traced; the save's
-	// transfers are 0.4996 of the member's value.
+	// Enforced trade power transfers (the 1444 save's transfer_trade_power entries, amount 0.5, made on the start day): a
+	// trade league member to its leader, and a subject whose type has transfer_trade_power, or transfer_trade_if_merchant_
+	// republic with a merchant republic overlord (vassals Naxos -> Venice, Sofala -> Kilwa), to its overlord. Half the
+	// country's power moves in every node where it has power (1445 save: HAM 37.640 of 75.381 to HSA in Lubeck; Naxos to
+	// Venice in Crimea, where Venice has no power of its own). The transfer mechanics are not traced.
+	const auto is_merchant_republic = [&](unsigned c) {
+		return std::ranges::any_of(catalog.countries[c].reform_keys, [&](std::string const& r) {
+			const auto found = catalog.reform_data_by_key.find(r);
+			return found != catalog.reform_data_by_key.end() && std::ranges::find(found->second.attributes, std::string("is_merchant_republic")) != found->second.attributes.end();
+		});
+	};
+	std::vector<unsigned> receiver(countries, 0);
+	for(unsigned c = 1; c < countries; ++c) {
+		auto const& k = catalog.countries[c];
+		if(k.trade_league_leader && k.trade_league_leader < countries) receiver[c] = k.trade_league_leader;
+		else if(k.overlord && k.overlord < countries)
+			if(const auto t = catalog.subject_trade_transfer.find(k.subject_type); t != catalog.subject_trade_transfer.end())
+				if(t->second.first || (t->second.second && is_merchant_republic(k.overlord))) receiver[c] = k.overlord;
+	}
 	for(size_t n = 1; n < nodes; ++n) {
 		std::vector<std::pair<unsigned, double>> moves;
-		for(auto const& [c, value] : power[n]) {
-			const unsigned leader = c < countries ? catalog.countries[c].trade_league_leader : 0u;
-			if(leader && leader < countries && power[n].contains(leader) && power[n].at(leader) > 0 && value > 0) moves.emplace_back(c, value * .5);
-		}
-		for(auto const& [c, amount] : moves) { power[n][c] -= amount; power[n][catalog.countries[c].trade_league_leader] += amount; }
+		for(auto const& [c, value] : power[n]) if(c < countries && receiver[c] && value > 0) moves.emplace_back(c, value * .5);
+		for(auto const& [c, amount] : moves) { power[n][c] -= amount; power[n][receiver[c]] += amount; }
 	}
 	const auto collects = [&](uint16_t n, unsigned c) { return home[c] == n || collecting[n].contains(c); };
 	const auto effective = [&](uint16_t n, unsigned c, double value) { return home[c] != n && collecting[n].contains(c) ? value * .5 : value; };

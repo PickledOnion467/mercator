@@ -203,6 +203,7 @@ The distance (`FUN_14088a390`) is great-circle, converted to map pixels (5632 to
   - **Share.** `FUN_140b573a0`'s share is the country's value plus transfers in, minus transfers out: Lübeck has (51.406 + 71.332) / 624.828 = 0.196. That gives the non-members of the Lübeck node 1.097 (0.5 × 0.196), and the members Hamburg and Bremen 1.196 (1.0 × 0.196).
   - **Leader static.** The leader gets `scaled_trade_league_leader` × the league's size with itself: Lübeck's sailors 6020 = 1020 + 5 × 1000. Its manpower (14.175 thousand) does not fit as well.
   - **Mercator.** Leagues need Mare Nostrum. Production within 2%: 381 of 663.
+  - **Enforced transfers at the start.** The 1444 save's `transfer_trade_power` entries (amount 0.5, `is_enforced`) are the league members and the vassals of merchant republics: Naxos to Venice, Sofala to Kilwa. A subject type's `transfer_trade_if_merchant_republic` (vassal) or `transfer_trade_power` (colony, eyalet ...) makes it transfer; `copy_from` is applied. Venice receives Naxos's half even in Crimea, where it has no power of its own, so Mercator transfers in every node where the subject has power.
 - **Not explained.** Novgorod's and Pskov's own higher ratios.
 - **Mercator.** Uses its own node trade power. Trade leagues are not modelled. Production within 2% rose from 343 to 366 of 663.
 - **Flat goods from province triggered modifiers** (Sweden's `stora_kopparberget_modifier` +5) count one for one and are evaluated at the start.
