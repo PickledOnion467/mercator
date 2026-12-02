@@ -2214,6 +2214,18 @@ Mercator's AI does none of these.
     - **Open.** Castile's 1444 tree is `dom_cas_missions_1`–`_5` (DOM_Spain_Missions.txt). Its Morocco mission (`gc_cas_spa_reconquista_four2`, trigger `northern_morocco_area = { type = all … }`) has no `ai_weight` and needs `gc_cas_spa_reconquista_one2`, which is not done. So the save's flat 60 on Morocco's provinces is not explained by this pass alone; missions without `ai_weight`, and area conditions, need tracing first.
     - **The plateaus are more likely the province score.** Its trade term is +30,000, or +60,000 for colonialist and capitalist AIs; after the final / 1000 that is 30 or 60, Castile's values on Morocco and Ifni. Sweden's Gotland (300) fits the core term (+150,000 for a balanced AI) + 50,000 (`FUN_1409f8450`'s first flag) × 1.5 in the tail.
     - **Prototype inputs.** `MERCATOR_MAP_DUMP=<file>` writes each province's EU4 id, area, region, superregion, continent, trade node, coastal, HRE and water flags, and its neighbours. That allows prototyping the score in Python against the saves' `conquer_prov` (scratchpad `conq.py`) before porting it.
+    - **Measured on the 1444 save** (5,507 entries with map data, scratchpad `wpdata.py` / `wpfeat.py`):
+
+      | Province | Entries | Most common values |
+      |---|---|---|
+      | Not bordering, no core or claim | 3,056 | 1 (1,671), 2, 30, 400, 60, 90, 45, 150 |
+      | Not bordering, core | 135 | 225 (60), 150, 256, 680, 550 |
+      | Bordering, no core | 2,100 | 1, 66, 96, 39, 69, 63, 36, 81 |
+      | Bordering, core | 214 | 156, 306, 279, 261, 159 |
+
+      - Bordering values are mostly multiples of 3, i.e. a base × 1.5 (the tail's scale when the AI's bit for the province's area is set; × 0.5 otherwise).
+      - Cores not bordering sit at 225 = 150,000 (the core term for balanced and militarist AIs) × 1.5.
+      - The bordering bases (44,000, 46,000, 64,000 …) do not track development: 46,000 appears at development 5, 7 and 9. The tail's subtractions (resistance, a stronger owner, truces) must be ported before these can be fitted.
 
 ## Start armies and force limits (1444 and 1445 saves)
 
