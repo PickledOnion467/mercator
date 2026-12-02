@@ -14,6 +14,26 @@ inline double preview_country_modifier(preview_country const& country, std::stri
 	return found == country.start_modifiers.end() ? 0.0 : found->second;
 }
 
+// A country's tolerance of a province's religion, as the intolerance tax term sees it (inferred from the 1445 save): own,
+// heretic (same group) or heathen. Its country modifiers hold the base values, reforms (indian_sultanate_reform:
+// tolerance_heathen +3), ideas, traditions and statics; the religion's own country block is added here and the legitimacy
+// static's share taken out (with it, West Africa's and Burma's heathen provinces get -0.2 against the save's -0.3).
+// Mercator's country.tolerance (unrest, opinions) holds only base values, religion and traditions. Open: Sunni-Shia
+// heretics fit -1 rather than -2, and Bengal, Jaunpur and Gujarat -1 rather than 0.
+inline double preview_religion_tolerance(preview_catalog const& catalog, preview_country const& c, std::string const& religion) {
+	if(religion.empty()) return 0.0;
+	const char* key = religion == c.religion_key ? "tolerance_own" :
+		catalog.religion_group_of(religion) == c.religion_group_key ? "tolerance_heretic" : "tolerance_heathen";
+	if(religion == c.secondary_religion_key) return 0.0; // a syncretic faith: the Tengri hordes' confucian/vajrayana provinces pay no intolerance
+	double tolerance = preview_country_modifier(c, key);
+	if(const auto found = catalog.religion_country_modifiers.find(c.religion_key); found != catalog.religion_country_modifiers.end())
+		for(auto const& [name, value] : found->second) if(name == key) tolerance += value;
+	if(const auto legit = catalog.level_static_modifiers.find("legitimacy"); legit != catalog.level_static_modifiers.end())
+		if(const auto applied = c.static_scale_applied.find("legitimacy"); applied != c.static_scale_applied.end())
+			for(auto const& [name, value] : legit->second) if(name == key) tolerance -= value * applied->second;
+	return tolerance;
+}
+
 // Sums a province's local modifiers from its buildings (manufactories also carry the `manufactory` building) and its
 // permanent province modifiers.
 inline double preview_province_local(preview_province_rules const& rules, preview_province_profile const& profile,
@@ -203,8 +223,14 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		// Tax (FUN_140a10480, its callers pass no base term): base tax x max(0, local_tax_modifier + global_tax_modifier) x
 		// (1 - autonomy). The province's local_tax_modifier holds the statics city (+0.25), core (+0.75), same_culture_group
 		// (-0.15) or non_accepted_culture (-0.33), with buildings and province modifiers; a cored city of an accepted culture
-		// sums to the 1 Mercator used before. Not here: intolerance (+0.1 x negative tolerance) and unrest (-0.02 a point).
+		// sums to the 1 Mercator used before. Not here: unrest (-0.02 a point).
 		double tax_terms = catalog.city_tax_term;
+		// The intolerance static modifier: local_tax_modifier +0.1 x a negative tolerance of the province's religion (1445 save:
+		// Mewar, Kong, Jolof, Kalinga ... -0.3 at heathen tolerance -3; the Indian sultanates' reform tolerance +3 cancels it).
+		// Its trade_goods_size_modifier (+0.1) is not applied: production within 2% fell from 481 to 479 with it (Kalinga 1.077
+		// -> 0.832 of the save).
+		const double intolerance = std::min(0.0, preview_religion_tolerance(catalog, country, profile.religion_key));
+		tax_terms += 0.1 * intolerance;
 		if(std::ranges::find(profile.core_countries, owner) != profile.core_countries.end()) tax_terms += catalog.core_tax_term;
 		if(!profile.culture_key.empty() && profile.culture_key != country.culture_key &&
 				std::ranges::find(country.accepted_culture_keys, profile.culture_key) == country.accepted_culture_keys.end())

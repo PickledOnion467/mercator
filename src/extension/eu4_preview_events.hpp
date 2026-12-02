@@ -6052,6 +6052,10 @@ inline void preview_apply_level_modifiers(preview_catalog& catalog) {
 			if(name == "low_meritocracy") return k.gov_meritocracy && k.meritocracy < 50.0 ? (50.0 - k.meritocracy) / 50.0 : 0.0;
 			if(name == "army_tradition") return k.military.army_tradition / 100.0; // FUN_140933e90: field +0xe40 / 100
 			if(name == "navy_tradition") return k.navy_tradition / 100.0;
+			// Piety (-1..1) scales positive_piety (legalism: global_tax_modifier +0.2 ...) above 0; 1445 save, Muslim tax within 2%
+			// 60 of 92 (57 without). negative_piety (mysticism, piety_church_loyalty_modifier -0.1) is left out: the save's
+			// mystic countries (QAR -0.65, MSY -0.9) hold clergy loyalty 30.5-30.7, as others do, where it gave 29.5.
+			if(name == "positive_piety") return std::max(0.0, k.piety);
 			if(name == "maintained_forts") return development[id] > 0 ? std::min(1.0, 50.0 * fort_sum[id] / development[id]) : 0.0;
 			return 0.0;
 		};
