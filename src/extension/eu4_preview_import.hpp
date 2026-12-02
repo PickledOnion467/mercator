@@ -2543,7 +2543,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(title.find(L'[') != std::wstring::npos) title = L"Branch chosen in play";
 					entry.missions.push_back({unsigned(series->slot), unsigned(mission.position), std::move(title),
 						std::move(required), mission.icon, series->country_shield, mission.key, mission.required, mission.document,
-						mission.trigger, mission.effect});
+						mission.trigger, mission.effect, mission.ai_weight});
 					entry.mission_rows = std::max(entry.mission_rows, unsigned(mission.position));
 				}
 			}

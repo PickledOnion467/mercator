@@ -1301,6 +1301,7 @@ struct preview {
 					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
 						if(!data.catalog.countries[id].owned || int(id) == int(frontend.playing_country()) || int(id % unsigned(days)) + 1 != int(ymd.day)) continue;
 						preview_ai_decisions(data.catalog, id, uint16_t(state.current_date.value), int(ymd.year));
+						preview_ai_mission_wants(data.catalog, id, int(ymd.year)); // the strategy update, monthly here (its cadence is not traced)
 					}
 					// AI missions: on the days whose day of the month (from 0) is the country's index mod 15 (FUN_1400a32f0).
 					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
@@ -3664,6 +3665,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						for(auto const& m : k.timed_modifiers) dump << " " << m.name;
 						for(auto const& m : k.ruler_modifiers) dump << " " << m;
 						for(auto const& m : k.missions) if(m.completed) dump << " mission:" << m.key;
+						dump << "\n";
+					}
+					// conq TAG id:value ...: the AI's wanted provinces (EU4 ids), for the save's ai conquer_prov.
+					for(auto const& k : data.catalog.countries) {
+						if(!k.owned || k.ai_wanted.empty()) continue;
+						dump << "conq " << k.tag;
+						for(auto const& [p, v] : k.ai_wanted) dump << " " << data.catalog.province_profiles[p].original_id << ":" << v;
 						dump << "\n";
 					}
 					// decision TAG key: the AI's decisions, in the order taken.

@@ -4792,6 +4792,61 @@ inline void preview_ai_missions(preview_catalog& catalog, unsigned country, uint
 		preview_run_effects(*catalog.event_documents[m.document], m.effect, ctx);
 	}
 }
+// The AI's wanted provinces, mission term (eu4.exe FUN_140183420 in the strategy update; FUN_14017e630 adds to the
+// list behind the save's conquer_prov). For every mission of the country's tree whose required missions are completed and
+// which is not, its ai_weight (factor x the factors of its holding modifiers; 1 without an ai_weight block) is handed to each
+// condition of its trigger. Province conditions add their province when the AI does not hold it: Mercator counts
+// `<id> = { ... }`, `owns` / `owns_core_province` / `controls` / `owns_or_non_sovereign_subject_of = <id>` and
+// `<area> = { ... }` when the area block tests the AI's holding (owned_by / country_or_non_sovereign_subject_holds /
+// controlled_by = ROOT; regions and other area conditions listed thousands of provinces the save does not), and leaves out
+// unowned provinces. 1445 save (seed 3): its value-1 entries 923 of 1,536 exact, value-2 154 of 267, 99 provinces listed that
+// the save does not have. Values add up per province. 1444 save: this predicts
+// 1,446 of its value-1 and 197 of its value-2 entries exactly (tools/eu4_ai_prototype). The province score
+// (FUN_140187c00) is not in yet.
+inline void preview_ai_mission_wants(preview_catalog& catalog, unsigned country, int year) {
+	if(!country || country >= catalog.countries.size() || !catalog.countries[country].owned) return;
+	std::unordered_map<unsigned, uint16_t> by_original;
+	for(size_t p = 1; p < catalog.province_profiles.size(); ++p) by_original.emplace(catalog.province_profiles[p].original_id, uint16_t(p));
+	auto& c = catalog.countries[country];
+	std::unordered_map<uint16_t, int> wanted;
+	const auto done = [&](std::string const& key) {
+		return std::ranges::any_of(c.missions, [&](auto const& m) { return m.key == key && m.completed; });
+	};
+	const preview_trigger_scope scope{&catalog, country, year};
+	for(auto const& m : c.missions) {
+		if(m.completed || m.key.empty() || !m.trigger || !std::ranges::all_of(m.required_keys, done)) continue;
+		auto const& doc = *catalog.event_documents[m.document];
+		const int weight = m.ai_weight ? int(preview_ai_will_do(doc, m.ai_weight, scope)) : 1;
+		if(weight <= 0) continue;
+		std::unordered_set<uint16_t> named;
+		const auto add_original = [&](unsigned id) { if(const auto f = by_original.find(id); f != by_original.end()) named.insert(f->second); };
+		const auto walk = [&](auto&& self, uint32_t node) -> void {
+			for(auto child = doc.nodes[node].first_child; child; child = doc.nodes[child].next_sibling) {
+				auto const& n = doc.nodes[child];
+				if(!n.key.empty() && std::isdigit(static_cast<unsigned char>(n.key[0]))) { if(n.block) add_original(unsigned(std::atoi(n.key.c_str()))); }
+				else if(!n.block && (n.key == "owns" || n.key == "owns_core_province" || n.key == "controls" || n.key == "owns_or_non_sovereign_subject_of") &&
+						!n.value.empty() && std::isdigit(static_cast<unsigned char>(n.value[0]))) add_original(unsigned(std::atoi(n.value.c_str())));
+				else if(n.block && n.key.ends_with("_area") && [&] {
+							// Only an area condition about the AI's holding (owned_by / country_or_non_sovereign_subject_holds /
+							// controlled_by = ROOT inside it) adds the area's provinces.
+							for(auto f = n.first_child; f; f = doc.nodes[f].next_sibling) {
+								auto const& x = doc.nodes[f];
+								if(!x.block && (x.key == "owned_by" || x.key == "country_or_non_sovereign_subject_holds" || x.key == "controlled_by") && x.value == "ROOT") return true;
+							}
+							return false;
+						}())
+					for(size_t p = 1; p < catalog.province_profiles.size(); ++p)
+						if(catalog.province_profiles[p].area_key == n.key) named.insert(uint16_t(p));
+				if(n.block) self(self, child);
+			}
+		};
+		walk(walk, m.trigger);
+		for(const auto p : named)
+			if(p < catalog.owners.size() && catalog.owners[p] && catalog.owners[p] != country) wanted[p] += weight;
+	}
+	c.ai_wanted.assign(wanted.begin(), wanted.end());
+	std::ranges::sort(c.ai_wanted, [](auto const& a, auto const& b) { return a.second != b.second ? a.second > b.second : a.first < b.first; });
+}
 // The AI's decisions (eu4.exe FUN_1400b5e10, from the AI tick FUN_1400b0fa0 once a month: on the day of the month equal
 // to the country's index modulo the month's length). Unless the player changed its AI settings (FUN_1409d45a0), the
 // country walks the decisions in load order and takes the first whose potential and allow hold and whose ai_will_do

@@ -763,7 +763,7 @@ struct preview_mission {
 	std::string key, icon;
 	int position = 0;
 	std::vector<std::string> required;
-	uint32_t document = 0, trigger = 0, effect = 0; // the trigger and effect blocks in catalog.event_documents[document]
+	uint32_t document = 0, trigger = 0, effect = 0, ai_weight = 0; // the trigger, effect and ai_weight blocks in catalog.event_documents[document]
 };
 struct preview_mission_series {
 	std::string key;
@@ -795,6 +795,7 @@ inline void read_preview_mission_series(mercator::eu4::script::Document const& d
 			for(auto field = node.first_child; field; field = doc.nodes[field].next_sibling) {
 				auto const& item = doc.nodes[field];
 				if(item.block && item.key == "trigger") mission.trigger = field;
+				else if(item.block && item.key == "ai_weight") mission.ai_weight = field;
 				else if(item.block && item.key == "effect") mission.effect = field;
 				if(!item.block && item.key == "icon") mission.icon = item.value;
 				else if(!item.block && item.key == "position") position = int(preview_script_number(item.value));

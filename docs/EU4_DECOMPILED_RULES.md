@@ -2238,6 +2238,9 @@ Mercator's AI does none of these.
         - Rule: for every mission whose prerequisites are done and which is not completed, each province its trigger names that the AI does not own gets the mission's `ai_weight` factor, 1 when there is none. The forms counted are `<id> = { … }`, `owns = <id>`, `owns_core_province = <id>`, `controls = <id>`, and `<area or region> = { … }`.
         - Against the 1444 save (tools/eu4_ai_prototype `wpmis.py`, the countries' trees from the save's `country_missions`): this predicts 1,446 value-1 and 197 value-2 entries exactly.
         - With the province score added, the model is exact for 1,898 of 5,507 entries (285 before). The largest remaining groups are 30 (337) and 60 (194) too little (the trade term), and 15 (174) too much.
+        - **Ported (mission term, `preview_ai_mission_wants`).** Every AI country recomputes it monthly into `ai_wanted`; the province dump writes `conq TAG id:value` (scratchpad `cmpconq.py` compares it with the save's `conquer_prov`). Against the 1445 save (seed 3): value-1 entries 923 of 1,536 exact, value-2 154 of 267, with 99 provinces listed that the save lacks.
+          - Area conditions count only when the area block tests the AI's holding (`owned_by`, `country_or_non_sovereign_subject_holds` or `controlled_by = ROOT`). Counting every area or region condition matched 1,217 value-1 entries, but listed 3,347 provinces the save does not have.
+          - The province score (`FUN_140187c00`) is not in Mercator yet.
       - The model (tools/eu4_ai_prototype) was at 285 of 5,507 exact before the mission term. Treating "same trade node as the AI capital" as the trade test makes it worse (168), so that test is something else.
 
 ## Start armies and force limits (1444 and 1445 saves)

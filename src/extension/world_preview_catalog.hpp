@@ -29,7 +29,7 @@ struct preview_mission_cell {
 	bool shield = false; // the series has has_country_shield
 	std::string key; // the mission's key, its prerequisites' keys, and its trigger and effect (event_documents[document])
 	std::vector<std::string> required_keys;
-	uint32_t document = 0, trigger = 0, effect = 0;
+	uint32_t document = 0, trigger = 0, effect = 0, ai_weight = 0;
 	bool completed = false;
 };
 
@@ -142,6 +142,7 @@ struct preview_country {
 	double mercantilism = 10, republican_tradition = 0, piety = 0, devotion = 0, papal_influence = 0, horde_unity = 0,
 		army_professionalism = 0, meritocracy = 0, church_power = 0;
 	std::vector<std::string> ruler_modifiers; // add_ruler_modifier names for the current ruler (history and events)
+	std::vector<std::pair<uint16_t, int>> ai_wanted; // the AI's wanted provinces (compact id, value): eu4.exe conquer_prov, mission term (preview_ai_mission_wants)
 	std::unordered_map<std::string, uint16_t> flag_dates; // day each country flag was set (had_country_flag)
 	// Start-date relations (history/diplomacy) and the subject relation.
 	std::vector<unsigned> allies, royal_marriages, guaranteed_by;
