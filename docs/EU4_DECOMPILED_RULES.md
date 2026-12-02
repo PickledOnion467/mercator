@@ -2247,7 +2247,9 @@ Army tradition within 2% after 70 days: 517 of 664 (406 before both). The rest i
 
 **Army professionalism** needs Cradle of Civilization: the game's events gate it behind that DLC 31 times, and history's `add_army_professionalism` (Castile, the Ottomans: 0.1 in the 1444 save) is 0 in the 1445 save without it. Within 2%: 664 of 664 (652).
 
-Left: papal influence (Catholics gain about 0.23 in 70 days), piety, and devotion's drift.
+**Papal influence** now accrues monthly for Catholics: (`YEARLY_PAPAL_INFLUENCE_CATHOLIC` 0.5 + `YEARLY_PAPAL_INFLUENCE_PER_CARDINAL` 0.5 × cardinals + the `papal_influence` modifier) / 12, within 0 and `MAX_PAPAL_INFLUENCE` 200. Open: the saves have Sweden at 0.092 two days in and 0.23 at 70 days, which fits about 0.046 per update with two updates at the start, while Mercator has 0.083 after 70 days.
+
+Left: piety and devotion's drift.
 
 Note for test runs: ctest inherits the shell's `MERCATOR_*` variables, so the GPU tests fail when run from a shell with `MERCATOR_CLOCK_PROFILE` set.
 

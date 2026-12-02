@@ -6067,6 +6067,16 @@ inline void preview_apply_level_modifiers(preview_catalog& catalog) {
 inline void preview_government_values_month(preview_catalog& catalog) {
 	preview_apply_prestige_and_marriages(catalog);
 	preview_apply_level_modifiers(catalog);
+	// Papal influence, monthly for a Catholic country: (YEARLY_PAPAL_INFLUENCE_CATHOLIC (0.5) + YEARLY_PAPAL_INFLUENCE_PER_CARDINAL
+	// (0.5) x its cardinals + the papal_influence modifier) / 12, within 0 and MAX_PAPAL_INFLUENCE (200). From the defines;
+	// the monthly step is inferred.
+	const auto cardinals_held = preview_cardinals_held(catalog);
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& k = catalog.countries[id];
+		if(!k.owned || k.religion_key != "catholic") continue;
+		const double yearly = 0.5 + 0.5 * (id < cardinals_held.size() ? cardinals_held[id] : 0) + preview_country_modifier(k, "papal_influence");
+		k.papal_influence = std::clamp(k.papal_influence + yearly / 12.0, 0.0, 200.0);
+	}
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& k = catalog.countries[id];
 		if(!k.owned || !k.government_attributes_known) continue;
