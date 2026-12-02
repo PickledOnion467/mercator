@@ -2152,6 +2152,21 @@ Mercator's AI does none of these.
       - +50000 from `FUN_1409f8450`'s first flag, with an overlord / alliance condition through +0x14b0 +0x8a0;
       - −30000 from its second flag, unless the owner's relation says otherwise (returns 0 then).
     - **The next block** starts from (the AI's province count + 2) × 30, compared with the squared distance `FUN_140a14870` when the AI's +0x1400 is 1.
+  - **Helpers identified:**
+
+    | Function | Meaning |
+    |---|---|
+    | `FUN_140099e40` / `…e00` / `…e80` / `…ec0`, `FUN_140129220` | the AI personality is `ai_militarist` / `ai_diplomat` / `ai_capitalist` / `ai_colonialist` / `ai_balanced` (the personality from `FUN_14018fe70`) |
+    | `FUN_140098840(province, country)` | the country holds a core on the province (province +0x490 list) |
+    | `FUN_140a0fbf0(province, country)` | the province is on the country's list at +0x13c0 (claims, inferred), under a game-rule gate |
+    | `FUN_1403c4e90(country, other)` | `other` is on the country's list at +0x2148, gated by game state +0x2150 +0x34 |
+    | `FUN_14040a790(country)` | a government attribute test (`FUN_1407ace30` on the reform data) |
+    | `FUN_1403739f0(country, other)` | a relation test: `other` in the relation entry's list (+0x1510 → +0x80), or through the overlord (+0x18f0) |
+    | `FUN_1403d7f90(country)` | the top overlord's capital province has flag +0x958 & 0x20 |
+    | `FUN_140a14870(a, b)` | the squared map distance between two provinces |
+    | `FUN_1409facc0(province, country, flag)` | reach: the same superregion or continent chain (+0x340) or within a distance |
+    | `FUN_140180f70(ai)` | an HRE or emperor test (game +0x15e0 emperor, +0x1620, +0x1ad2), true for the emperor or a large (development ≥ 200,000‰) qualifying country |
+    | `FUN_140a1def0`, `FUN_140a226a0` | province-relation tests over the province's +0x168 list (not read) |
 
 ## Start armies and force limits (1444 and 1445 saves)
 
