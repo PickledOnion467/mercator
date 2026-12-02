@@ -126,6 +126,32 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 	catalog.province_tax.assign(catalog.owners.size(), 0.0);
 	catalog.province_production.assign(catalog.owners.size(), 0.0);
 	catalog.province_trade_value.assign(catalog.owners.size(), 0.0);
+	// bonus_from_merchant_republics (FUN_14095e190, the province modifier update): a province's trade_goods_size_modifier
+	// gains 0.5 (the static's value) x the summed share of its trade node's power (FUN_140b573a0: the country's power /
+	// the node's total) held by merchant republics other than its owner (reforms with is_merchant_republic). A trade
+	// league member gets bonus_from_merchant_republics_for_trade_league_member (1.0) instead: not modelled (no leagues at
+	// the start). 1445 save: Ferrara, Mantua and Urbino +0.267 from Venice's 0.534 of the Venice node; exact for 307 of 388
+	// one-node countries. Mercator's node power stands in for the game's.
+	std::vector<char> merchant_republic(catalog.countries.size(), 0);
+	for(size_t id = 1; id < catalog.countries.size(); ++id)
+		merchant_republic[id] = std::ranges::any_of(catalog.countries[id].reform_keys, [&](std::string const& r) {
+			const auto found = catalog.reform_data_by_key.find(r);
+			return found != catalog.reform_data_by_key.end() && std::ranges::find(found->second.attributes, std::string("is_merchant_republic")) != found->second.attributes.end();
+		});
+	std::vector<double> node_total(catalog.trade_node_power.size(), 0.0), node_merchant(catalog.trade_node_power.size(), 0.0);
+	for(size_t n = 0; n < catalog.trade_node_power.size(); ++n)
+		for(auto const& [c, power] : catalog.trade_node_power[n]) {
+			node_total[n] += power;
+			if(c < merchant_republic.size() && merchant_republic[c]) node_merchant[n] += power;
+		}
+	const auto merchant_bonus = [&](size_t p, unsigned owner) {
+		const auto n = catalog.province_profiles[p].trade_node_index;
+		if(!n || n >= node_total.size() || node_total[n] <= 0 || node_merchant[n] <= 0) return 0.0;
+		double held = node_merchant[n];
+		if(owner < merchant_republic.size() && merchant_republic[owner])
+			if(const auto own = catalog.trade_node_power[n].find(owner); own != catalog.trade_node_power[n].end()) held -= own->second;
+		return 0.5 * std::clamp(held / node_total[n], 0.0, 1.0);
+	};
 	std::vector<double> tax(catalog.countries.size()), production(catalog.countries.size()), gold(catalog.countries.size()), men(catalog.countries.size()),
 		land_extra(catalog.countries.size()), naval_extra(catalog.countries.size()), land_dev(catalog.countries.size()), coastal_dev(catalog.countries.size()), sailors(catalog.countries.size());
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
@@ -162,7 +188,7 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 			preview_country_modifier(country, "global_tax_modifier")) * (1.0 - (country.capital == p ? 0.0 : profile.local_autonomy) / 100.0); // CAPITAL_MAX_AUTONOMY 0
 		tax[owner] += catalog.province_tax[p];
 		const double goods = catalog.province_raw_goods[p] *
-			(1 + catalog.province_local_goods[p] +
+			(1 + catalog.province_local_goods[p] + merchant_bonus(p, owner) +
 				preview_country_modifier(country, "trade_goods_size_modifier") +
 				preview_country_modifier(country, "global_trade_goods_size_modifier"));
 		catalog.province_trade_value[p] = goods * profile.goods_base_price;

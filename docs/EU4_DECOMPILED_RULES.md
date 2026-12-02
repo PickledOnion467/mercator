@@ -190,6 +190,17 @@ The distance (`FUN_14088a390`) is great-circle, converted to map pixels (5632 to
 - **Check against the 1445.1.20 save.** With the save's privileges added at their grant dates, Sweden, Denmark, Norway and Gotland come within 0.02 when the yearly rate is spread over days. Many other estates are 0.2-0.35 higher, for an unidentified reason. Jumps of +-10-35 are one-off events.
 - **Mercator (`preview_estate_loyalty_month`).** Not ported: timed modifiers, privileges (the AI grants them) and the alliance term. Undecided triggers count as false.
 
+## Merchant republics' goods bonus
+
+- **Rule (`FUN_14095e190`, the province modifier update).** Each province gets `bonus_from_merchant_republics` (`trade_goods_size_modifier` 0.5), scaled by the summed share of its trade node held by merchant republics other than its owner. A merchant republic is a country with an `is_merchant_republic` reform.
+  - A country's share is `FUN_140b573a0`: its node power (`val` in the save) / the node's `total`, kept within 0..1.
+  - When the owner is a trade-league member, the static is `bonus_from_merchant_republics_for_trade_league_member` (1.0) instead.
+  - The same function adds `trade_company_bonus` (static offset 0x920), scaled by `FUN_140b60340`.
+- **Check against the 1445 save.** Ferrara, Mantua and Urbino produce 1.266 × base goods, from Venice's 137.329 of the Venice node's 257.246 (0.534 × 0.5). Lucca, Siena and Modena get 1.094 from Genoa's 0.188. The rule is exact for 307 of 388 countries whose provinces lie in one node.
+- **Not explained.** Novgorod's node (Tver and Yaroslavl at 1.207; Novgorod's `veche_republic` is not a merchant republic) and the Lübeck node (1.097).
+- **Mercator.** Uses its own node trade power. Trade leagues are not modelled. Production within 2% rose from 343 to 366 of 663.
+- **Flat goods from province triggered modifiers** (Sweden's `stora_kopparberget_modifier` +5) count one for one and are evaluated at the start.
+
 ## Gold mines and flat goods
 
 Checked against the 1445 save; not traced in eu4.exe.
