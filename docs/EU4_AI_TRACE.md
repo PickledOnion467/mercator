@@ -191,7 +191,12 @@ The lowest-scoring privilege that may be revoked is taken. The lowest below `EST
   - `has_government_attribute` now also reads the reforms' flags (`heir`, `monarchy` …): `estate_church_heir_shrine`'s is_valid needs `heir`, and 43 Fetishist countries hold it.
   - Inside `calc_true_if`, an `all_<country scope>` counts each country it matches: `estate_nobles_strong_duchies` needs two or more vassals, marches or unions, and 13 countries hold it.
   - The 73 cap for a land-share privilege is on the estate's influence, not its land (`FUN_14009b330`).
-  - Still missing: `estate_church_religious_state` in 8 countries. It needs 43% crown land, and the save's start shares (e.g. MAK: nobles 36.666, burghers 18.334, crown 45) don't follow Mercator's start distribution (nobles 40, burghers 20, crown 40). The start's land rule is not fully traced; `FUN_14040e450` is only the per-development step.
+  - Still missing: `estate_church_religious_state` in 8 countries. It needs 43% crown land, and the save's start shares (e.g. MAK: nobles 36.666, burghers 18.334, crown 45) don't follow Mercator's start distribution (nobles 40, burghers 20, crown 40). The start's land rule is not fully traced.
+    - `FUN_14040e450` is the per-development step: t' = (t × D + s × d) / (D + d), with s = influence / (ESTATE_START_CROWNLAND_INFLUENCE (10) + all influences).
+    - `FUN_14040da10` ("DistributeDevelopmentToEstates") runs it for each estate with the country's pending development (+0x9990, from `FUN_140758430`). It applies ESTATE_MIN_DISTRIBUTED_CROWNLAND (30) only while the country's development (+0xe1c) is 0.
+    - In the save, KNI, WAD and KNG (crown 40, the same influences as Makuria) take no land privilege. That is consistent with the grant check crown − land share ≥ 33 and the land coming all from the crown.
+    - So Makuria and the others must have started at 45 (estates × 11/12), not 40.
+    - Tried and dropped: taking half from the crown and half from the other estates. It fits 5 of the save's 11 land grants from Mercator's start, but it lets KNI, WAD and KNG grant too.
 - **DLCs matter.** With every installed DLC (an empty game.log), Emperor's `estate_nobles_supremacy_over_crown` and others are granted too, and the match falls to 132.
 
 ## Crown land interactions (ported)
