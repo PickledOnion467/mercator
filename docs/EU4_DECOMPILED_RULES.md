@@ -2253,3 +2253,22 @@ Left: piety and devotion's drift.
 
 Note for test runs: ctest inherits the shell's `MERCATOR_*` variables, so the GPU tests fail when run from a shell with `MERCATOR_CLOCK_PROFILE` set.
 
+## Correction: compare the 1445 save at 83 days
+
+The France 1445.2.2 save is 83 days after 1444.11.11, not "about 70". Runs with `MERCATOR_CLOCK_PROFILE=70` stopped at 1445.1.20, before the 1 February monthly update, so every monthly value was one update behind. At 83 days:
+
+| Measure | At 70 days | At 83 days |
+|---|---|---|
+| Prestige exact | 25 | 448 of 665 |
+| Production within 2% | 464 | 481 |
+| Tax within 2% | 522 | 515 |
+| Trade within 5% | 269 | 256 |
+| Merchants (same node and role) | 864 | 869 of 1,062 |
+| Army tradition within 2% | 517 | 518 |
+| Used governing capacity | 664 | 662 |
+| Estate land within 1 | 1,458 | 1,455 |
+
+Most "first-days prestige" gaps were this offset. What remains is the fixed +2/+4 for the countries listed above.
+
+**The setup update.** eu4.exe's game setup (`FUN_14075d690`) calls the per-country `MonthlyUpdateSerial` (`FUN_1402f36c0`) once for every country before the first day (and `FUN_140481f90` twice, behind a flag). Running Mercator's government month once at setup brings papal influence closer (0.167 against the save's 0.23) but army tradition further (512 against 518), so it is not kept. The saves' papal influence (0.092 two days in) fits two early updates.
+
