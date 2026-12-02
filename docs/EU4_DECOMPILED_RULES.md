@@ -2246,6 +2246,11 @@ Mercator's AI does none of these.
           - A rival bonus: 1,790–1,871.
           - A militarist border term of 30,000 instead of the decompile's 40,000 gives 1,946. That is too small a gain to override the code.
           - The +30 group not bordering the AI is mostly coastal provinces in or near its trade node (Cyprus → Syria and Cilicia, Athens → the Aegean, Byzantium → the Balkans), so `FUN_140a226a0` / `FUN_140b4e020` is a different trade test, still to be read.
+          - **That "trade" term is a colonial one (read).**
+            - `FUN_140a226a0(province, ai)` needs the AI's country modifier 0xe6 `cb_on_primitives` or 0xee `cb_on_overseas`. With the first it checks the province's owner type (+0x8a0, vtable +0x40) and reach; with the second, the province's continent object (+0x560) against the AI capital's.
+            - `FUN_1402d2250` is the colonial range: the smallest distance from the AI's coastal provinces (+0x2338) to the province, in thousandths, compared with `DAT_14233e540`.
+            - `FUN_140b4e020` reads a per-AI bitmap (+0x2198, row = AI index) at the province's +0xe8 +0x120 index.
+            - So the +30,000 / +60,000 term is for natives' and overseas provinces the AI has a casus belli on. Few countries have those modifiers at the start, so it is not the source of the +30 group.
       - The model (tools/eu4_ai_prototype) was at 285 of 5,507 exact before the mission term. Treating "same trade node as the AI capital" as the trade test makes it worse (168), so that test is something else.
 
 ## Start armies and force limits (1444 and 1445 saves)
