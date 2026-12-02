@@ -2074,3 +2074,15 @@ Mercator's AI does none of these.
 **Can rival (`FUN_1403d1c30`).** An existing rival stays; otherwise the target must be on the +0x698 or +0x2218 list, and pass `FUN_1403d1e00` / `FUN_1403d2080` / `FUN_1403d2220` (the valid-rival tests, not read).
 
 **What it needs.** Rivals, like the AI's attitudes, the alliance and trade-league scores and the action queue, rest on the AI strategy layer (country +0x3d8). That layer is the foundation the diplomacy port needs first.
+
+**The strategy layer (traced as far as its inputs).**
+- **The value.** `FUN_14017d730` is a lookup in a per-target hash map on the AI object (country +0x3d8, map at +0x2e0, value at entry +0x18). `FUN_14017eb30` sets it. Its writers are `FUN_14018b370`, ai_strategy.cpp's `RebuildEnemyList` (about 780 decompiled lines), and `FUN_140763b70`.
+- **`RebuildEnemyList` takes, per target:**
+  - its provinces (+0x1344), with its subjects' and, for a subject, its overlord's;
+  - the AI's wanted provinces (AI +0x98): their values, with flags at 200 and 400;
+  - a strength ratio, development capped at 5000;
+  - distance against `DIPLOMATIC_INTEREST_DISTANCE` (× 1.33 per point inside);
+  - opinion (× −0.25);
+  - claims and casus belli (`FUN_1403ae8f0`), can-rival, alliances, and its subject relations.
+- **What that needs.** The AI's province-conquest evaluation (the wanted-province list), another subsystem.
+- **The dependency chain.** Rivals, attitudes, alliances and trade leagues need the strategy values; the strategy values need the AI's province wishes. That is the full AI diplomacy foundation, a multi-part port.
