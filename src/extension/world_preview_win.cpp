@@ -3552,6 +3552,16 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				for(auto const& [ms, name] : rows) std::fprintf(stderr, "%10.1f ms  %s\n", ms, name.c_str());
 				preview_clock_profile::on = false;
 			}
+			// MERCATOR_UNITS_DUMP=<file>: every country's land regiments and ships (after MERCATOR_CLOCK_PROFILE's days), for
+			// comparing the AI's recruiting with a save.
+			if(char units_path[512] = {}; GetEnvironmentVariableA("MERCATOR_UNITS_DUMP", units_path, sizeof(units_path))) {
+				std::ofstream units(units_path);
+				std::vector<std::array<size_t, 2>> count(data.catalog.countries.size(), {0, 0});
+				for(auto const& army : data.catalog.armies)
+					if(army.owner < count.size()) count[army.owner][army.navy ? 1 : 0] += army.units.size();
+				for(size_t id = 1; id < data.catalog.countries.size(); ++id)
+					if(data.catalog.countries[id].owned) units << data.catalog.countries[id].tag << " " << count[id][0] << " " << count[id][1] << "\n";
+			}
 			// MERCATOR_ECONOMY_DUMP=<file>: every country's start economy, for comparing with a save.
 			char path[512] = {};
 			if(GetEnvironmentVariableA("MERCATOR_ECONOMY_DUMP", path, sizeof(path))) {
