@@ -41,4 +41,31 @@ The functions:
 
 **Why it matters for parity.** In the 1445 save, the AI's army and fleet upkeep is half of full maintenance (Mercator's is 2× the save), and its advisor spending is set by this budget.
 
+### Allocation (`FUN_140123ae0` surplus, `FUN_140123f70` deficit)
+
+**Spending.** The country's current spending per post is an int array at country +0x430, indexed by post type. The army post (type 4) is at +0x440, where `FUN_14011f780` also writes the army's full maintenance.
+
+**Post record.** Six ints:
+- [0] type;
+- [1] minimum;
+- [2] a fixed step (0: free);
+- [3] maximum, the target;
+- [4] priority;
+- [5] the highest priority seen.
+
+**Surplus (`FUN_140123ae0`).**
+- The posts are sorted by priority (`FUN_140125080` / `FUN_1401251d0`). A copy is sorted the other way (`FUN_140124c30` / `FUN_140124f70`) to find posts to take from.
+- Walking down by priority, while surplus is left, each post below its maximum gets:
+  - type 1: all of the gap it can take;
+  - otherwise: at most `BUDGETING_ADJUSTMENT_STEP` × the first post's maximum, and not more than the gap.
+- A post with a fixed step gets the step only when the step fits.
+- **Stealing.** Spending above a low post's minimum counts as available. It is released from posts whose priority × `BUDGET_STEAL_THRESHOLD` (10) is still below the post being funded.
+
+**Deficit (`FUN_140123f70`).** The posts are sorted (`FUN_1401252d0`), and each post above its minimum is cut by the same step until the deficit is covered.
+
+**Still to trace.**
+- How +0x430's army and navy spending sets the maintenance sliders.
+- The other posts' records.
+- The caller that runs the budget each month and gives it the surplus.
+
 **Status.** Being traced; not ported.
