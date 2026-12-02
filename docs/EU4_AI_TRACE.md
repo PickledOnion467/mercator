@@ -181,10 +181,10 @@ The lowest-scoring privilege that may be revoked is taken. The lowest below `EST
   - `on_granted` runs.
   - Held privileges add 100 × `loyalty` to the estate's loyalty equilibrium.
 - **The AI (`preview_ai_privileges`).** Runs from `preview_advance_ai` each month and grants until nothing scores above 9.99. It uses the score, weight, slot and influence / crownland checks above.
+- **Revoking (`preview_revoke_privilege`, ported).** The grant is undone, `on_revoked` runs and the estate loses 20 loyalty. Against the 1445 save it changes nothing, since the save has no revocations in its first months.
 - **Not ported:**
   - the monarch power term of the weight;
   - slot modifiers;
-  - (revoking is now ported: `preview_revoke_privilege`, with the grant undone, `on_revoked` run and −20 loyalty; it changes nothing against the 1445 save, which has no revocations in its first months);
   - conditional, land-ownership and scaled modifiers;
   - the 64-day schedule.
 - **Against the 1445 save** (`MERCATOR_ESTATE_DRIFT=1`, with the save's DLCs via `MERCATOR_DLCS`): each country's privileges match exactly for 594 of 665 (146 with none granted). The rest are mostly privileges from events or later choices (`estate_church_heir_shrine` 43, `estate_nobles_strong_duchies` 13).
