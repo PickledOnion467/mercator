@@ -2228,6 +2228,10 @@ Mercator's AI does none of these.
       - The bordering bases (44,000, 46,000, 64,000 …) do not track development: 46,000 appears at development 5, 7 and 9. The tail's subtractions (resistance, a stronger owner, truces) must be ported before these can be fitted.
       - **The core term, confirmed** (scratchpad `wpcore.py`). For cores the AI does not border, the value is 225 (150,000 × 1.5) for 60 of 77 balanced and militarist AIs' entries. It is 150 (100,000 × 1.5) for diplomats (9 of 19). Capitalists' cores run higher (Delhi's 550–680 on Jaunpur's and Sirhind's provinces), from further terms.
       - The AI personality changes the terms, and EU4 draws it at random at the start (the save's `ai = { personality }`). A per-country comparison must use the save's personality, not Mercator's own draw.
+      - **`FUN_140a0d6b0` is the province's base tax** (scratchpad `wpb2.py`). Among the 1,431 bordering entries without a core or claim whose value is a whole thousand × 1.5, base − 2 × base tax lands on a multiple of 10,000 for 87%. With total development it does so for 16%, base production 76%, manpower 35%.
+      - The residuals are then 40, 20, 60, 50, 30, 80, 90, 110 (thousands): the score's 20,000 border terms, 30,000 trade and 50,000 area terms.
+      - **The tail's "resistance"** reads province +0x520 plus modifier 0x100, which is `local_core_creation` (the modifier index table). So it is a coring-cost term, near 0 for most provinces.
+      - A first fit (border, capital's area, several areas, coastal, same religion) is exact for 237 of 1,431. The religion-count, trade, HRE and owner terms still have to be added.
 
 ## Start armies and force limits (1444 and 1445 saves)
 
