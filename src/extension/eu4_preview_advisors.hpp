@@ -179,7 +179,17 @@ inline void preview_ai_advisors(preview_catalog& catalog, unsigned player) {
 		const double land_full = preview_land_upkeep(catalog, id) / std::max(.5, .5 + .5 * c.land_maintenance);
 		const double naval_full = preview_naval_upkeep(catalog, id) / std::max(.5, .5 + .5 * c.naval_maintenance);
 		const double surplus = income - interest - land_full - naval_full - preview_fort_upkeep(catalog, id) - preview_state_upkeep(catalog, id, 5632.f, 0);
-		const double budget = std::clamp(surplus, 0.15 * income, 0.35 * income);
+		// The post's spending persists (+0x430) and moves toward the surplus by at most BUDGETING_ADJUSTMENT_STEP (0.5) x its
+		// maximum a month (FUN_140123ae0 / FUN_140123f70); it starts at the salaries, within the post's range.
+		const double target = std::clamp(surplus, 0.15 * income, 0.35 * income);
+		if(c.advisor_budget < 0) {
+			double paid = 0;
+			for(auto const& a : c.advisors) if(a) paid += preview_advisor_salary(catalog, c, *a, year);
+			c.advisor_budget = std::clamp(paid, 0.15 * income, 0.35 * income);
+		}
+		const double step = 0.5 * 0.35 * income;
+		if(round == 0) c.advisor_budget = std::clamp(std::clamp(target, c.advisor_budget - step, c.advisor_budget + step), 0.15 * income, 0.35 * income);
+		const double budget = c.advisor_budget;
 		double salaries = 0, last = 0;
 		size_t filled = 0;
 		for(size_t seat = 0; seat < c.advisors.size(); ++seat)
