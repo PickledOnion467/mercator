@@ -5248,6 +5248,98 @@ inline size_t preview_personalities_by_age(int age) {
 	if(age < 25) return 1;
 	return age < 40 ? 2 : 3;
 }
+// AI personalities (common/ai_personalities): each AI country draws one at the start, weighted by the chance block (its
+// factor times the factor of each modifier block whose triggers hold; human has factor 0). The 1445 save has ai_militarist
+// 203, ai_balanced 166, ai_capitalist 148, ai_diplomat 148. Not modelled: redrawing on a new ruler.
+inline void preview_start_ai_personalities(preview_catalog& catalog, unsigned player, std::mt19937& dice) {
+	const int year = int((catalog.start_days + catalog.today) / 365);
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& c = catalog.countries[id];
+		if(!c.owned || id == player || !c.ai_personality.empty()) continue;
+		std::vector<double> weights;
+		for(auto const& def : catalog.ai_personality_defs) {
+			double weight = 0;
+			if(def.chance && def.document < catalog.event_documents.size()) {
+				auto const& doc = *catalog.event_documents[def.document];
+				const preview_trigger_scope scope{&catalog, id, year};
+				weight = 1;
+				for(auto f = doc.nodes[def.chance].first_child; f; f = doc.nodes[f].next_sibling) {
+					auto const& fn = doc.nodes[f];
+					if(!fn.block && fn.key == "factor") weight *= std::atof(fn.value.c_str());
+					else if(fn.block && fn.key == "modifier") {
+						double factor = 1;
+						for(auto m = fn.first_child; m; m = doc.nodes[m].next_sibling)
+							if(doc.nodes[m].key == "factor") factor = std::atof(doc.nodes[m].value.c_str());
+						if(preview_eval_trigger(doc, f, scope) == true) weight *= factor;
+					}
+				}
+			}
+			weights.push_back(std::max(0.0, weight));
+		}
+		double total = 0;
+		for(const auto w : weights) total += w;
+		if(total <= 0) continue;
+		double roll = std::uniform_real_distribution<double>(0.0, total)(dice);
+		for(size_t i = 0; i < weights.size(); ++i) {
+			if(roll < weights[i]) { c.ai_personality = catalog.ai_personality_defs[i].key; break; }
+			roll -= weights[i];
+		}
+	}
+}
+// Factions (common/factions) of a country whose government reforms list them (merchant republics, Ming's celestial
+// empire, pirate republics). Start influence: the first faction listed 40, the others share 60 (the 1445 save's untouched
+// EIC, VOC, NSS, PRY, TOR and LIB show 40/30/30 with the first, MIL, faction at 40; inferred, not traced). The faction
+// with the most influence is in power and its modifier applies.
+inline void preview_sync_factions(preview_catalog& catalog) {
+	for(auto& c : catalog.countries) {
+		std::string top;
+		double best = -1;
+		for(auto const& [key, influence] : c.factions) if(influence > best) { best = influence; top = key; }
+		if(top == c.faction_applied) continue;
+		if(const auto old = catalog.faction_defs.find(c.faction_applied); old != catalog.faction_defs.end())
+			for(auto const& [key, value] : old->second.modifiers) c.start_modifiers[key] -= value;
+		if(const auto now = catalog.faction_defs.find(top); now != catalog.faction_defs.end())
+			for(auto const& [key, value] : now->second.modifiers) c.start_modifiers[key] += value;
+		c.faction_applied = top;
+	}
+}
+inline void preview_start_factions(preview_catalog& catalog) {
+	for(auto& c : catalog.countries) {
+		if(!c.owned || !c.factions.empty()) continue;
+		std::vector<std::string> keys;
+		for(auto const& r : c.reform_keys)
+			if(const auto found = catalog.reform_data_by_key.find(r); found != catalog.reform_data_by_key.end())
+				for(auto const& a : found->second.attributes)
+					if(a.starts_with("faction:") && std::ranges::find(keys, a.substr(8)) == keys.end()) keys.push_back(a.substr(8));
+		for(size_t i = 0; i < keys.size(); ++i)
+			c.factions.emplace_back(keys[i], i == 0 ? 40.0 : keys.size() > 1 ? 60.0 / double(keys.size() - 1) : 0.0);
+	}
+	preview_sync_factions(catalog);
+}
+// The AI's faction boost (eu4.exe FUN_140158d20, monthly with the AI): the faction of the monarch power its personality
+// favours (ADM for ai_capitalist and ai_balanced, DIP for ai_diplomat and ai_colonialist, MIL for ai_militarist) gets
+// FACTION_BOOST_SIZE (10) for PS_FACTION_BOOST (10) of that power when it is not already in power. The others lose the 10
+// evenly (inferred from the 1445 save: 40/30/30 becomes 35/25/40 for VEN, GEN, RAG, PSK (balanced) and NOV, HSA
+// (capitalist), and Ming (diplomat) 35/40/25). Not modelled: the reserve test on the power (country +0x260) and drift.
+inline void preview_ai_faction_boost(preview_catalog& catalog, unsigned player) {
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& c = catalog.countries[id];
+		if(!c.owned || id == player || c.factions.size() < 2) continue;
+		auto const& p = c.ai_personality;
+		const int power = p == "ai_capitalist" || p == "ai_balanced" ? 0 : p == "ai_diplomat" || p == "ai_colonialist" ? 1 : p == "ai_militarist" ? 2 : -1;
+		if(power < 0 || c.military.power[size_t(power)] < 10.0) continue;
+		for(size_t i = 0; i < c.factions.size(); ++i) {
+			const auto def = catalog.faction_defs.find(c.factions[i].first);
+			if(def == catalog.faction_defs.end() || def->second.power != power || c.faction_applied == c.factions[i].first) continue;
+			c.factions[i].second += 10.0;
+			for(size_t j = 0; j < c.factions.size(); ++j)
+				if(j != i) c.factions[j].second = std::max(0.0, c.factions[j].second - 10.0 / double(c.factions.size() - 1));
+			c.military.power[size_t(power)] -= 10.0;
+			break;
+		}
+	}
+	preview_sync_factions(catalog);
+}
 inline void preview_ruler_personalities_month(preview_catalog& catalog, std::mt19937& dice) {
 	const int year = int((catalog.start_days + catalog.today) / 365);
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {

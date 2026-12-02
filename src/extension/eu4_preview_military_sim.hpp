@@ -833,6 +833,7 @@ inline void preview_ai_maintenance(preview_catalog& catalog, unsigned player) {
 inline void preview_ai_privileges(preview_catalog& catalog, unsigned player); // eu4_preview_events.hpp
 inline void preview_ai_advisors(preview_catalog& catalog, unsigned player); // eu4_preview_advisors.hpp
 inline void preview_ai_merchants(preview_catalog& catalog, unsigned player); // eu4_preview_trade.hpp
+inline void preview_ai_faction_boost(preview_catalog& catalog, unsigned player); // eu4_preview_events.hpp
 // The AI's light ships protect trade. Observed, not traced: the 1444 save (2 days in) has no ship power in any node; the
 // 1445 save (70 days) has protect_mission navies, with ship_power, for 215 of the 229 AI countries whose navies hold ships
 // with trade power, mostly in the home node (209 of 228 entries). ship_power is the ships' trade power (HOL: 10 cogs, 20).
@@ -848,6 +849,7 @@ inline void preview_ai_protect_trade(preview_catalog& catalog, unsigned player) 
 }
 inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::vec2 map_size, size_t reach = 12) {
 	preview_ai_protect_trade(catalog, player);
+	preview_ai_faction_boost(catalog, player);
 	preview_ai_maintenance(catalog, player);
 	preview_ai_privileges(catalog, player);
 	preview_ai_advisors(catalog, player);

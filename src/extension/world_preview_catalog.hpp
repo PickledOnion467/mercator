@@ -180,6 +180,11 @@ struct preview_country {
 	bool ruler_female = false; // from the country history's monarch (female = yes)
 	std::vector<std::string> ruler_personalities; // add_ruler_personality in the history since the ruler took the throne
 	bool personalities_rolled = false; // the ruler's personalities are complete (preview_ruler_personalities_month)
+	std::string ai_personality; // common/ai_personalities key drawn at the start (preview_start_ai_personalities)
+	// Factions (common/factions) of the government's reforms, with their influence; the top one's modifier is applied
+	// (preview_sync_factions) and recorded in faction_applied.
+	std::vector<std::pair<std::string, double>> factions;
+	std::string faction_applied;
 	// When the country's last war ended (calendar days; INT_MIN: never, the save's 1.1.1). Unknown for countries whose
 	// history/wars only has wars after the start (the 1444 save gives them later dates by a rule not identified).
 	int last_war_ended = INT_MIN; bool last_war_known = true;
@@ -515,6 +520,12 @@ struct preview_catalog {
 	struct personality_def { std::string key; uint32_t document = 0, ruler_allow = 0, ruler_chance = 0, chance = 0,
 		heir_allow = 0, heir_chance = 0, consort_allow = 0, consort_chance = 0, allow = 0; };
 	std::vector<personality_def> personality_defs;
+	// common/ai_personalities: event_documents index and the chance block (factor and modifier blocks).
+	struct ai_personality_def { std::string key; uint32_t document = 0, chance = 0; };
+	std::vector<ai_personality_def> ai_personality_defs;
+	// common/factions: monarch power (0 adm, 1 dip, 2 mil) and the modifier of the faction in power.
+	struct faction_def { int power = 0; std::vector<std::pair<std::string, double>> modifiers; };
+	std::unordered_map<std::string, faction_def> faction_defs;
 	// common/government_mechanics powers: limits, monthly growth, reset on a new ruler and the scaled modifiers
 	// (start_value..end_value in power units; reverse ones scale with 1 - the share). `available` is a trigger (document).
 	struct gov_power_def {
