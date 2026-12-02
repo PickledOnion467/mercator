@@ -71,6 +71,18 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 		if(p < catalog.province_trade_value.size()) local[node] += catalog.province_trade_value[p] / 12.0;
 		if(owner && owner < countries) power[node][owner] += preview_province_trade_power(catalog, uint16_t(p));
 	}
+	// Upstream propagation (FUN_140b5fd20): a country's province trade power in a node / TRADE_PROPAGATE_DIVIDER (5) is added
+	// to each node that sends trade into it, when at least TRADE_PROPAGATE_THRESHOLD (2); only province power propagates,
+	// not again from upstream (1445 save: the Aztecs' 21.181 in Mexico gives 4.236 in Rio Grande; 221 of 230 such entries).
+	{
+		const auto province_power = power;
+		for(size_t u = 1; u < nodes; ++u)
+			for(const auto n : catalog.trade_outgoing[u]) {
+				if(n >= nodes) continue;
+				for(auto const& [c, value] : province_power[n])
+					if(value / 5.0 >= 2.0) power[u][c] += value / 5.0;
+			}
+	}
 	std::vector<uint16_t> home(countries, 0);
 	for(size_t c = 1; c < countries; ++c) {
 		auto const& country = catalog.countries[c];
@@ -258,6 +270,7 @@ inline void preview_trading_bonus_month(preview_catalog& catalog) {
 inline void preview_refresh_trade(preview_catalog& catalog) {
 	auto result = preview_compute_trade(catalog);
 	catalog.country_trade_income = std::move(result.income);
+	catalog.trade_node_retained = result.node_retained;
 	catalog.trade_node_value = std::move(result.node_value);
 	catalog.trade_node_power = std::move(result.power);
 }

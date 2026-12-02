@@ -190,6 +190,18 @@ The distance (`FUN_14088a390`) is great-circle, converted to map pixels (5632 to
 - **Check against the 1445.1.20 save.** With the save's privileges added at their grant dates, Sweden, Denmark, Norway and Gotland come within 0.02 when the yearly rate is spread over days. Many other estates are 0.2-0.35 higher, for an unidentified reason. Jumps of +-10-35 are one-off events.
 - **Mercator (`preview_estate_loyalty_month`).** Not ported: timed modifiers, privileges (the AI grants them) and the alliance term. Undecided triggers count as false.
 
+## Trade power propagation upstream
+
+- **Rule (`FUN_140b5fd20`, the node power tooltip).** A country's power in a node, / `TRADE_PROPAGATE_DIVIDER` (5), goes to each node that sends trade into it. It is dropped when below `TRADE_PROPAGATE_THRESHOLD` (2).
+- **What propagates.** Only province power, as the save shows. It does not propagate again from upstream.
+  - The 1445 save's `already_sent` is that amount: the Aztecs' `province_power` 21.181 in Mexico gives 4.236, the Aztecs' `max_pow` in Rio Grande.
+  - A node's `val` is `max_pow` × `max_demand`.
+  - It holds for 221 of the 230 entries of countries without their own presence in a node. The rest look like merchants or ships.
+- **Effect.** That power does not collect there, so it pulls trade downstream: more value reaches the end nodes. Venice now has 8.0 against the save's 10.4 (5.6 before); the English Channel 12.6 against 16.3.
+- **Reading the save.** A node's `current` is its total × `retention`.
+- **Against the 1445 save.** Node totals within 10%: 30 of 77 (20). Retention within 0.05: 27 (17). Trade income within 5%: 118 of 665 (90). Production within 2%: 389 (381).
+- **Mercator.** Trade is now recomputed at the start (load) from the start's goods.
+
 ## Merchant republics' goods bonus
 
 - **Rule (`FUN_14095e190`, the province modifier update).** Each province gets `bonus_from_merchant_republics` (`trade_goods_size_modifier` 0.5), scaled by the summed share of its trade node held by merchant republics other than its owner. A merchant republic is a country with an `is_merchant_republic` reform.

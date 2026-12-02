@@ -3520,6 +3520,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			preview_apply_prestige_and_marriages(data.catalog); // the level-scaled statics (devotion, legitimacy ...) at the start
 			preview_apply_level_modifiers(data.catalog);
 			preview_aggregate_economy(data.catalog);
+			preview_refresh_trade(data.catalog); // trade from the start's goods (import's was before the start adjustments)
+			preview_aggregate_economy(data.catalog); // with the node powers the merchant republic bonus uses
 			// MERCATOR_ECONOMY_DUMP=<file>: every country's start economy, for comparing with a save.
 			char path[512] = {};
 			if(GetEnvironmentVariableA("MERCATOR_ECONOMY_DUMP", path, sizeof(path))) {
@@ -3554,7 +3556,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						if(const auto n = data.catalog.province_profiles[p].trade_node_index; n && n < node_local.size()) node_local[n] += data.catalog.province_trade_value[p] / 12.0;
 					for(size_t n = 1; n < node_local.size(); ++n)
 						dump << "node " << simple_fs::native_to_utf8(data.catalog.trade_node_names[n]) << " local=" << node_local[n] << " total="
-							<< (n < data.catalog.trade_node_value.size() ? data.catalog.trade_node_value[n] : -1.0) << "\n";
+							<< (n < data.catalog.trade_node_value.size() ? data.catalog.trade_node_value[n] : -1.0) << " kept="
+							<< (n < data.catalog.trade_node_retained.size() ? data.catalog.trade_node_retained[n] : -1.0) << "\n";
 				}
 				if(GetEnvironmentVariableA("MERCATOR_PROVINCE_DUMP", tag, sizeof(tag)) && std::string_view(tag) == "ALL")
 					for(size_t p = 1; p < data.catalog.owners.size() && p < data.catalog.province_profiles.size(); ++p)
