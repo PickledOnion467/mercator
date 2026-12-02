@@ -2251,6 +2251,7 @@ Mercator's AI does none of these.
             - `FUN_1402d2250` is the colonial range: the smallest distance from the AI's coastal provinces (+0x2338) to the province, in thousandths, compared with `DAT_14233e540`.
             - `FUN_140b4e020` reads a per-AI bitmap (+0x2198, row = AI index) at the province's +0xe8 +0x120 index.
             - So the +30,000 / +60,000 term is for natives' and overseas provinces the AI has a casus belli on. Few countries have those modifiers at the start, so it is not the source of the +30 group.
+          - **Sea adjacency.** The +60 group (106 of 112) and much of the +30 group (95 of 166) are coastal provinces that share a sea zone with one of the AI's provinces, against 125 of the 1,669 exact entries. Counting sea adjacency as full bordering gives 1,861. Letting it only enable the coastal term (+20,000, and +20,000 more) gives 1,952, the best so far. That fits the decompile's coastal block, which fires "when bordering or `local_res18`" (`local_res18` read as sea adjacency, inferred).
       - The model (tools/eu4_ai_prototype) was at 285 of 5,507 exact before the mission term. Treating "same trade node as the AI capital" as the trade test makes it worse (168), so that test is something else.
 
 ## Start armies and force limits (1444 and 1445 saves)

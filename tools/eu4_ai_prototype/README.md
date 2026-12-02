@@ -8,4 +8,4 @@ Python model of eu4.exe's `FUN_140187c00` (the AI's per-province conquest score)
 
 Mission term: `python wpmis.py wp1444.json mis1444.json` (needs the save; collects each AI's mission-target provinces), then `python wpmodel.py wp1444.json mis1444.json`.
 
-Status: 1,898 of 5,507 entries exact (285 before the mission term). Known gaps: the tail's (score - 50000) / 10 step (the 1,698 entries of value 1), the religion-count and trade terms, HRE, owner and truce terms.
+Status: 1,952 of 5,507 entries exact (with sea adjacency enabling the coastal term; 1,898 before; 285 before the mission term). Known gaps: the tail's (score - 50000) / 10 step (the 1,698 entries of value 1), the religion-count and trade terms, HRE, owner and truce terms.
