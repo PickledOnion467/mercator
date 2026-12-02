@@ -2207,10 +2207,11 @@ Mercator's AI does none of these.
     - Values add up per province (`FUN_14017f790`). Past 1,000 entries the oldest are dropped.
     - **Callers:**
       - the per-province score (step 8, `FUN_140187ad0` → `FUN_140187c00`, above);
-      - **mission triggers:** `FUN_140183420` walks every mission whose required missions are done and evaluates its `ai_weight` (factor × holding modifiers, as for decisions). It divides that by the float `DAT_141dc1938` and hands it to each condition of the mission's trigger through vtable +0x58. Province conditions add the province: `FUN_140be79a0` when the province's owner, or controller per the flag at +0x4b, is the AI and the condition does not yet hold; `FUN_140c09a60` for culture conditions on a province, which adds through `FUN_14017e630`, `FUN_14017e7c0` and `FUN_14017e850`;
+      - **mission triggers:** `FUN_140183420` walks every mission whose required missions are done and evaluates its `ai_weight` (factor × holding modifiers, as for decisions, in thousandths). It divides that by the float `DAT_141dc1938` (1000.0, so a mission adds its plain factor) and hands it to each condition of the mission's trigger through vtable +0x58. Province conditions add the province: `FUN_140be79a0` when the province's owner, or controller per the flag at +0x4b, is the AI and the condition does not yet hold; `FUN_140c09a60` for culture conditions on a province, which adds through `FUN_14017e630`, `FUN_14017e7c0` and `FUN_14017e850`;
       - `FUN_140be93e0`, `FUN_140c0b6a0` (other trigger handlers);
       - `FUN_140501290` (a war or peace routine, not read).
     - **Examples in the 1444 save.** Castile wants Granada's provinces at 66–93 and Morocco's at 60. Turkey wants Constantinople at 724 and Mecca, Medina and Baghdad at 250. France wants Bordeaux at 1300 and English-held Normandy at 200–800. The 60 / 250 plateaus look like mission weights; the uneven values are those plus the province score.
+    - **Open.** Castile's 1444 tree is `dom_cas_missions_1`–`_5` (DOM_Spain_Missions.txt). Its Morocco mission (`gc_cas_spa_reconquista_four2`, trigger `northern_morocco_area = { type = all … }`) has no `ai_weight` and needs `gc_cas_spa_reconquista_one2`, which is not done. So the save's flat 60 on Morocco's provinces is not explained by this pass alone; missions without `ai_weight`, and area conditions, need tracing first.
 
 ## Start armies and force limits (1444 and 1445 saves)
 
