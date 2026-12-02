@@ -85,11 +85,30 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 	// Upstream propagation (FUN_140b5fd20): a country's province trade power in a node / TRADE_PROPAGATE_DIVIDER (5) is added
 	// to each node that sends trade into it, when at least TRADE_PROPAGATE_THRESHOLD (2); only province power propagates,
 	// not again from upstream (1445 save: the Aztecs' 21.181 in Mexico gives 4.236 in Rio Grande; 221 of 230 such entries).
+	// Only along an active link (FUN_140b4dd80 sets node U's byte for its link U -> N): a country with power in N has
+	// discovered U's location province (its discovered-by mask, when the province tracks discovery). 1445 save: none
+	// propagates along 20 links such as the Caribbean or Ivory Coast into Sevilla, Bordeaux and the English Channel.
+	// Mercator's test: owning the province, or the province's history discovered_by naming the country's tag or
+	// technology group (discovery during play is not modelled); the countries with province power in N stand in for
+	// "power in N".
 	{
 		const auto province_power = power;
+		std::unordered_map<uint16_t, uint16_t> compact_of;
+		for(size_t p = 1; p < catalog.province_profiles.size(); ++p) compact_of.emplace(catalog.province_profiles[p].original_id, uint16_t(p));
+		const auto knows = [&](unsigned c, size_t u) {
+			if(u >= catalog.trade_node_location.size() || c >= countries) return true;
+			const auto found = compact_of.find(catalog.trade_node_location[u]);
+			if(found == compact_of.end()) return true;
+			const auto p = found->second;
+			if(p < catalog.owners.size() && catalog.owners[p] == c) return true;
+			auto const& k = catalog.countries[c];
+			return std::ranges::any_of(catalog.province_profiles[p].discovered_by, [&](std::string const& d) { return d == k.tag || d == k.technology_group_key; });
+		};
 		for(size_t u = 1; u < nodes; ++u)
 			for(const auto n : catalog.trade_outgoing[u]) {
 				if(n >= nodes) continue;
+				const bool active = std::ranges::any_of(province_power[n], [&](auto const& e) { return e.second > 0 && knows(e.first, u); });
+				if(!active) continue;
 				for(auto const& [c, value] : province_power[n])
 					if(value / 5.0 >= 2.0) power[u][c] += value / 5.0;
 			}
