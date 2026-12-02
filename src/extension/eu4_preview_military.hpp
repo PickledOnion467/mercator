@@ -106,7 +106,13 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 			land_limit = std::max(1.0, std::floor(land_limit - bonus * (1.0 + (mod != country.start_modifiers.end() ? mod->second : 0.0))));
 		}
 		const long limit_milli = long(std::floor(land_limit * 1000.0));
-		const long regiments_milli = std::min(std::max(1000L, long(std::floor((at_war ? 1.0 : rules.starting_army_size) * limit_milli))),
+		// STARTING_ARMY_SIZE_REBEL_THREAT (0.05) x the country's rebel threat (country +0x1988, not traced) is added when
+		// one of its provinces is held by rebels (FUN_1403771b0). Approximated as the whole force limit: MER and ETH, the
+		// 1444 save's two such countries with armies, start at their full limit (13 of 13, 18 of 18).
+		bool rebel_threat = false;
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size() && !rebel_threat; ++p)
+			if(catalog.owners[p] == unsigned(id) && catalog.controllers[p] && catalog.controllers[p] < catalog.countries.size() && catalog.countries[catalog.controllers[p]].tag == "REB") rebel_threat = true;
+		const long regiments_milli = std::min(std::max(1000L, long(std::floor((at_war || rebel_threat ? 1.0 : rules.starting_army_size) * limit_milli))),
 			std::max(1000L, limit_milli / 1000 * 1000));
 		const unsigned regiments = unsigned(regiments_milli / 1000);
 		const auto start_modifier = [&](char const* key) {
