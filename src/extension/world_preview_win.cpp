@@ -3531,7 +3531,19 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			// has 74 regiments, not 94; Aragon's 1443 catalonia_area autonomy gives the saves' 19, not 21. The obsidian sources'
 			// +1 (MAY_obsidian_source) does not count: KAQ 4, KIC 5 and OTO 5 as in the 1445 save.
 			preview_aggregate_economy(data.catalog);
-			generate_preview_armies(data.catalog);
+			{
+				// generate_preview_armies also sets the start prestige (+-5), treasury and monarch power; keep what the history
+				// effects gave (Ming's add_prestige = 45: 50 in both saves).
+				struct kept { double prestige, treasury; std::array<double, 3> power; };
+				std::vector<kept> before;
+				for(auto const& k : data.catalog.countries) before.push_back({k.prestige, k.military.treasury, {k.military.power[0], k.military.power[1], k.military.power[2]}});
+				generate_preview_armies(data.catalog);
+				for(size_t i = 0; i < before.size() && i < data.catalog.countries.size(); ++i) {
+					auto& k = data.catalog.countries[i];
+					k.prestige = before[i].prestige; k.military.treasury = before[i].treasury;
+					for(size_t s = 0; s < 3; ++s) k.military.power[s] = before[i].power[s];
+				}
+			}
 			preview_triggered_modifiers_month(data.catalog); // province triggered modifiers in force at the start
 			preview_start_union_rulers(data.catalog); // personal union juniors share the senior's ruler
 			preview_start_validate_reforms(data.catalog);
