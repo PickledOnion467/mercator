@@ -2234,8 +2234,11 @@ Mercator's AI does none of these.
       - A first fit (border, capital's area, several areas, coastal, same religion) is exact for 237 of 1,431. The religion-count, trade, HRE and owner terms still have to be added.
       - **Wanted provinces and `antagonize` go together.** In the 1444 save, the owner of a wanted province is on the AI's own `antagonize` list for 98% of the entries (95% of those with value 1, 94% with value 2). Only 1–4% of the value-1 and value-2 owners are rivals, and 7–19% threats.
       - The value-1 and value-2 entries are mostly the owner's capital (56% and 78%), and nearly all lie in the AI capital's superregion. They look like a term per antagonized country, not the province score's border or core terms.
-      - **Which province gets the value 1.** For 907 one-province owners it is their only province. For larger owners a single province is often listed, not always the capital: Denmark wants Groningen for Friesland and Königsberg for the Teutonic Order, Athens a Neapolitan province for Aragon. Of 151 such cases the listed province is the owner's closest by neighbour hops from the AI's capital in 105, but the closest in straight-line distance only in 56. So neither rule holds; the source is still to be traced.
-      - The model (tools/eu4_ai_prototype) is at 285 of 5,507 exact. Treating "same trade node as the AI capital" as the trade test makes it worse (168), so that test is something else.
+      - **The value-1 entries are mission targets (confirmed).** Denmark's value-1 provinces (Dresden, Hesse, Stuttgart, Groningen, Brugge, Königsberg, Bern, Etschtal) are exactly the province conditions of its mission `dan_establish_merc_contracts`, which has no `ai_weight` and no prerequisites.
+        - Rule: for every mission whose prerequisites are done and which is not completed, each province its trigger names that the AI does not own gets the mission's `ai_weight` factor, 1 when there is none. The forms counted are `<id> = { … }`, `owns = <id>`, `owns_core_province = <id>`, `controls = <id>`, and `<area or region> = { … }`.
+        - Against the 1444 save (tools/eu4_ai_prototype `wpmis.py`, the countries' trees from the save's `country_missions`): this predicts 1,446 value-1 and 197 value-2 entries exactly.
+        - With the province score added, the model is exact for 1,898 of 5,507 entries (285 before). The largest remaining groups are 30 (337) and 60 (194) too little (the trade term), and 15 (174) too much.
+      - The model (tools/eu4_ai_prototype) was at 285 of 5,507 exact before the mission term. Treating "same trade node as the AI capital" as the trade test makes it worse (168), so that test is something else.
 
 ## Start armies and force limits (1444 and 1445 saves)
 

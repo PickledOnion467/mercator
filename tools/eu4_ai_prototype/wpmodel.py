@@ -35,13 +35,14 @@ def score(t,p,opt):
   v=int((s+500)//1000) if s>=0 else 0
   return max(0,v)
 opts=dict(big_area=False,trade=True,coast=0,scale=lambda t,p:True)
+MIS=json.load(open(sys.argv[2])) if len(sys.argv)>2 else {}
 def evaluate(opts):
   n=ok=0; diff=collections.Counter()
   for t,c in C.items():
     if not c['conq'] or t not in owned: continue
     for p,val in c['conq']:
       if p not in P or p not in M: continue
-      n+=1; v=score(t,p,opts); ok+=(v==val); diff[val-v]+=1
+      n+=1; v=score(t,p,opts)+int(MIS.get(t,{}).get(str(p),0)); ok+=(v==val); diff[val-v]+=1
   return n,ok,diff
 for trade in (False,True):
   for coast in (0,10000,20000):
