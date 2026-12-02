@@ -2200,3 +2200,10 @@ Scratchpad `cmptp.py` compares the `tp=` of the unrest lines with each province'
 - **Lüneburg and Dithmarschen** start with 3 regiments in both saves against Mercator's 5. Their limit computes to 7.4 / 7.3 (development + 6, Dithmarschen's grain), so EU4's must be under 5.33. Nothing in their history, reforms or relations lowers it, and the neighbouring free cities (Bremen, Hamburg: 5) match.
 - **The tax cluster** (Mewar, Kalinjar, Kangaba, Jenne, Wadai, Jolof, Nupe, Pegu's neighbours MPA and PGS: about −0.25 tax beyond Mercator) is still unexplained. Religious unity's static modifier has no tax term, and crown land is between 30% and 50% for all of them.
 
+**The tax function, traced** (`FUN_140a10480`, summed per country by `FUN_140339690`):
+- Country tax = the country's modifier 0x18 (`global_tax_income`) + Σ province tax over owned provinces.
+- Province tax = max(0, base tax (+0x3e4) + a whole-number capital term (country +0x9a78 → +0x1c when the province is the capital, +0x14b8) + the province's modifier 0x17) × max(0, the province's modifier 0x19 (`local_tax_modifier`, the statics city / core / culture included) + the country's 0x1a (`global_tax_modifier`)) × (1 + the city or non-city static's (+0x520 / +0x540) `local_tax_modifier` × the autonomy).
+- The autonomy is clamped: max(the province's autonomy +0x428, its minimum +0x2df0), at most +0x2df4.
+- Mercator has all of this except the clamp and the capital term (both 0 in the checked cases).
+- The cluster above has no territories (all its provinces are in states) and no privilege with `min_autonomy`. The flat tax its numbers would imply varies from 2 to 11, so neither the clamp nor the flat term explains it.
+
