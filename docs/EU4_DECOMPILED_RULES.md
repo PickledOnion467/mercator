@@ -2175,7 +2175,31 @@ Mercator's AI does none of these.
     - **If bordering:** +20000 (+40000 for `ai_militarist`), +20000 more when a neighbour is in the capital's area.
     - **With game +0x1b50 = the AI** (a per-game designated country): the AI's per-owner map (+0x110, bucket count +0x10c) entry for the province's owner with value ≥ 100 and the relation byte (+0x1510 entry +0x1e) below `DAT_14233dbb4` gives +5000, or +50000 when bordering.
     - **More than one neighbouring area:** +50000, or +500000 when one is the capital's area and the province's top overlord differs from the AI's.
-  - **Lines 620 on** start with the province's religion or culture data (`FUN_14040a6d0` / `FUN_1407b30d0`) and `FUN_1402fc3e0(owner, province +0x440)`, over all provinces (game +0x1c90). Not read yet.
+  - **Lines 620–870, religion, trade, claims and the HRE** (`local_1c0` is the running score; field meanings are inferred unless traced):
+    - **Shared religion (+0x440):** when `FUN_1402fc3e0(ai, province +0x440)` fails, each other country's capital-slot entry (game +0x1ca8 +0x3250, stride 0x2e10) with the same +0x440 counts 1000. With a count in (0, `DAT_14233e53c` × 1000] the score gains `DAT_14233e53c` × 10⁶ / count × 10, so the fewer holders the larger the bonus.
+    - **Trade (+0xe8, probably the trade node):** when `FUN_140a226a0(province, ai)` holds, and the province's +0x458 +0x80 flag is set or `FUN_1402d2250(ai, province)` ≤ `DAT_14233e540`, and `FUN_140b4e020(ai +0x2198, node, ai)`: +30000 (+60000 for `ai_colonialist` / `ai_capitalist`); with the +0x458 +0x80 flag instead +100000 (+200000).
+    - **The province's +0x4c0 tag list** (claims, inferred; cores are +0x490): when the AI is on it, is not `ai_capitalist` or `ai_diplomat` and `FUN_1403739f0(ai)` fails: +40000 (+60000 `ai_militarist`).
+    - **Reach** (when bordering, or the AI's development +0xe1c ≥ 200,000‰ and `local_res18`): `ai_militarist` +20000 when `FUN_1409facc0(province, ai, 1)` fails; `ai_colonialist` +20000 when it holds.
+    - **HRE province** (+0x958 & 0x20) without an AI core, unless the owner's `FUN_140180f70` holds: −10000 (−40000 when the AI's capital is in the HRE, −100000 when the AI itself passes `FUN_140180f70`, `local_150` when the AI is the emperor). Doubled for `ai_diplomat`, halved for `ai_militarist`.
+    - **Coastal** (+0x28 +0x22a & 2), when bordering or `local_res18`: +20000 when the AI capital's trade entry (+0xe8 +0x18, stride 0xc0, byte +0xad) is set and the score is positive or the AI is militarist / balanced / capitalist; otherwise +10000 under `FUN_140b593b0`.
+    - +20000 when the AI's +0x2891 byte is set.
+    - **The AI's subjects (+0x1a18):** each subject on the province's +0x4c0 list, holding a core, or passing `FUN_140a0fbf0`: +10000 (+20000 militarist / balanced), +20000 more with a core.
+  - **Lines 870–1022, the owner** (only when bordering, `local_res18`, or `bVar2` with development ≥ 200,000‰ and militarist / balanced):
+    - When the owner's top overlord, or the owner, is on the AI's +0x2248 list or passes `FUN_1403c4e40(ai, …)` (an enemy or rival relation, inferred): +20000 (+40000 militarist / balanced).
+    - Unless the AI is `ai_diplomat` / `ai_capitalist`: +20000 (+40000 militarist) when the owner's government passes `FUN_1407ac920` (on the reform data `FUN_14040a6d0`).
+    - For militarists and balanced AIs, and others only when the province shares the AI capital's reach (`FUN_1409fabe0`): +30000 when the province's religion (+0x440) is the AI's (+0x1228), else +20000 under `FUN_1402fc3e0`; +20000 (+40000 militarist) when the owner's culture group (+0xf30 +0xd8) differs from the AI's and `FUN_14036e300` fails.
+  - **Lines 1022–1289, the tail:**
+    - When both the province and the AI capital are in reach of the AI capital (`FUN_1409fabe0`): score = (score − 50000) / 10.
+    - A score below 1 returns 0.
+    - +20000 when the owner is on the AI's +0x2248 list; +20000 when `FUN_1403c4e40` holds.
+    - **Bordering provinces:** +20000 per neighbour of kind 1; + 2 × `FUN_140a0d6b0(province)` (development, inferred); + 5 × the sum of the province's building values (`FUN_1408e6bd0(building +0x30, 0xf)` over +0x2f0), ×10 instead for `ai_capitalist`, ×2 for `ai_colonialist` in reach, halved for militarists, doubled when `local_1c4` is 0; +20000 with the +0x458 +0x80 flag.
+    - **Scale:** × 1.5 when the AI's bit at (AI tag × game +0x21bc + province +0xe8 +0x120) in the game bitmap +0x2220 is set, else × 0.5.
+    - **Resistance:** r = province +0x520 + modifier 0x100, at most 1000; halved when the AI is on the +0x4c0 list; otherwise doubled, except halved for militarists, unchanged for balanced AIs and doubled when the AI's government passes `FUN_1407ac920` with +0x1280 +0x50 ≤ 4. Without an AI core the score loses `DAT_141dc188c` × r / 1000.
+    - **Stronger owner:** when the owner's +0x1fc8 is below max(5, the AI's +0x1fc8) and the reform tests (`FUN_1407acfa0`) allow, the AI holds no claim or core and the owner's capital shares the province's +0xe8: −200000 (−100000 balanced, −50000 militarist).
+    - **Relation with the owner** (the AI's +0x1510 entry, stride 0x48): when `FUN_1402c5ac0` holds (a truce, inferred) and the AI has no core: −50000, and with the entry's byte +0x1e × 1000 above 50000 another −3 × (that − 50000) (×2 for militarists; 4 × byte × 1000 − 200000 for diplomats and capitalists).
+    - When `FUN_14093f530` and `FUN_14028d990(+0x240)` hold: −100 × the value at +0x40 of `FUN_140a6aa30(entry)`.
+    - The result is the score / 1000, rounded half away from zero, at least 0. That value goes to `FUN_14017e630(ai, province, value)`.
+  - **Porting.** About fifteen predicates and a dozen fields are still unidentified (`FUN_1402fc3e0`, `FUN_140b4e020`, `FUN_1403c4e40`, `FUN_1407ac920`, `FUN_1407acfa0`, +0x1fc8, +0x520, +0x2220, the relation byte +0x1e …). The save holds no wanted-provinces list to check against, so a port would be checked only indirectly, through the AI's later wars and claims.
 
 ## Start armies and force limits (1444 and 1445 saves)
 
