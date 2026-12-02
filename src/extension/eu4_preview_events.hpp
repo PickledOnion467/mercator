@@ -4599,14 +4599,52 @@ inline void preview_revoke_privilege(preview_catalog& catalog, unsigned id, prev
 		preview_run_effects(*catalog.event_documents[def.document], def.on_revoked, ctx);
 	}
 }
+inline double preview_technology_cost(preview_catalog const& catalog, unsigned country, size_t tree, int year); // eu4_preview_technology.hpp
+// The AI's need for each monarch power (FUN_1400ab1a0), in points: 10 - the ruler's skill; + 1 + the missing ideas of each
+// unfinished idea group of that category; - (the years to the next technology level (at most 20), blended toward the years
+// to the level after (at most 30) by the stored power / the next level's cost) / 5, military + 2 when that is negative.
+// Not here: +1 admin for ai_militarist / ai_colonialist and +1 diplomatic for ai_diplomat / ai_capitalist (the AI
+// personality), and the power-cost balance (FUN_1401818f0, rounded).
+inline std::array<double, 3> preview_ai_power_needs(preview_catalog const& catalog, unsigned id) {
+	std::array<double, 3> need{};
+	auto const& c = catalog.countries[id];
+	for(size_t p = 0; p < 3; ++p) need[p] = 10.0 - (c.ruler.empty() ? 0 : c.ruler_skills[p]);
+	for(auto const& choice : c.idea_choices)
+		if(choice.group < catalog.idea_groups.size()) {
+			auto const& g = catalog.idea_groups[choice.group];
+			if(choice.taken < g.idea_keys.size() && g.category < 3) need[g.category] += double(g.idea_keys.size() - choice.taken) + 1.0;
+		}
+	const int year = int((catalog.start_days + catalog.today) / 365);
+	for(size_t p = 0; p < 3; ++p) {
+		auto const& levels = catalog.technologies[p];
+		const unsigned next = c.tech[p] + 1;
+		const double first = std::min(20.0, next < levels.size() ? double(levels[next].year - year) : 999.0);
+		const double second = std::min(30.0, next + 1 < levels.size() ? double(levels[next + 1].year - year) : 999.0);
+		const double cost = std::max(1.0, preview_technology_cost(catalog, id, p, year));
+		const double r = std::clamp(c.military.power[p] / cost, 0.0, 1.0);
+		const double blended = second * r + first * (1.0 - r);
+		need[p] -= blended / 5.0;
+		if(p == 2 && blended < 0) need[p] += 2.0;
+	}
+	return need;
+}
+// The privilege weight (FUN_14009b410): 1 + 2 x loyalty - influence - 2 x land share / 100, + 5 x the privilege's
+// country_admin/diplomatic/military_power x the need for that power / 100.
+inline double preview_privilege_weight(preview_catalog::privilege_def const& def, std::array<double, 3> const& need) {
+	double weight = 1.0 + 2.0 * def.loyalty - def.influence - 2.0 * def.land_share / 100.0;
+	static constexpr std::array<char const*, 3> power{"country_admin_power", "country_diplomatic_power", "country_military_power"};
+	for(auto const& [key, value] : def.modifiers)
+		for(size_t p = 0; p < 3; ++p) if(key == power[p]) weight += 5.0 * value * need[p] / 100.0;
+	return weight;
+}
 // The AI's privilege grants (eu4.exe FUN_1400a00e0, ai.cpp): a privilege of one of the country's estates, not held,
 // whose is_valid and can_select hold, scores its ai_will_do (factor x the factors of its holding modifiers) x the weight
 // FUN_14009b410 = 1 + 2 x loyalty - influence - 2 x land share / 100, minus ESTATE_PRIVILEGE_LAST_PENALTY (3) when it would
 // fill the estate's last slot. The estate must hold fewer than min(ESTATE_MAX_PRIVILEGES 6, its slots) and stay under
 // ESTATE_MAX_WANTED_INFLUENCE (73) and ESTATE_MIN_WANTED_CROWNLAND (33) (FUN_14009b330). The best score above
 // ESTATE_PRIVILEGE_GRANT_THRESHOLD (9.99) is granted, and the pass repeats (EU4 grants one a day from the country's day of
-// a 64-day cycle; the saves show the first grants on 1444.11.12-15). Not here: the monarch power term of the weight
-// (needs x country_admin/diplomatic/military_power) and the slot modifiers. Revoking is below. Undecided conditions count as not holding.
+// a 64-day cycle; the saves show the first grants on 1444.11.12-15). The weight's monarch power term is
+// preview_privilege_weight's. Not here: the slot modifiers. Revoking is below. Undecided conditions count as not holding.
 // An ai_will_do block's weight: factor x the factor of each modifier whose conditions hold (undecided: not held).
 inline double preview_ai_will_do(mercator::eu4::script::Document const& doc, uint32_t block, preview_trigger_scope const& scope) {
 	if(!block) return 0;
@@ -4657,6 +4695,7 @@ inline void preview_ai_privileges(preview_catalog& catalog, unsigned player) {
 	const int year = int((catalog.start_days + catalog.today) / 365);
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		if(id == player || !catalog.countries[id].owned || catalog.countries[id].estate_keys.empty()) continue;
+		const auto need = preview_ai_power_needs(catalog, id);
 		for(int round = 0; round < 6; ++round) {
 			auto const& c = catalog.countries[id];
 			preview_catalog::privilege_def const* best = nullptr;
@@ -4689,8 +4728,7 @@ inline void preview_ai_privileges(preview_catalog& catalog, unsigned player) {
 						}
 					}
 				}
-				const double weight = 1.0 + 2.0 * def.loyalty - def.influence - 2.0 * def.land_share / 100.0;
-				double score = will * weight;
+				double score = will * preview_privilege_weight(def, need);
 				if(held + 1 >= 6) score -= 3.0;
 				if(score > best_score) { best_score = score; best = &def; }
 			}
@@ -4705,7 +4743,7 @@ inline void preview_ai_privileges(preview_catalog& catalog, unsigned player) {
 				for(auto const& k : c.privilege_keys) if(k.starts_with(def.estate + "_")) ++held;
 				const preview_trigger_scope scope{&catalog, id, year, 0, id};
 				const double will = def.ai_will_do ? preview_ai_will_do(*catalog.event_documents[def.document], def.ai_will_do, scope) : 0.0;
-				double score = will * (1.0 + 2.0 * def.loyalty - def.influence - 2.0 * def.land_share / 100.0);
+				double score = will * preview_privilege_weight(def, need);
 				if(held >= 6) score -= 3.0;
 				if(score < worst_score && preview_can_revoke_privilege(catalog, id, def)) { worst_score = score; worst = &def; }
 			}
