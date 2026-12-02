@@ -4795,14 +4795,17 @@ inline void preview_ai_missions(preview_catalog& catalog, unsigned country, uint
 // The AI's wanted provinces, mission term (eu4.exe FUN_140183420 in the strategy update; FUN_14017e630 adds to the
 // list behind the save's conquer_prov). For every mission of the country's tree whose required missions are completed and
 // which is not, its ai_weight (factor x the factors of its holding modifiers; 1 without an ai_weight block) is handed to each
-// condition of its trigger. Province conditions add their province when the AI does not hold it: Mercator counts
-// `<id> = { ... }`, `owns` / `owns_core_province` / `controls` / `owns_or_non_sovereign_subject_of = <id>` and
-// `<area> = { ... }` when the area block tests the AI's holding (owned_by / country_or_non_sovereign_subject_holds /
-// controlled_by = ROOT; regions and other area conditions listed thousands of provinces the save does not), and leaves out
-// unowned provinces. 1445 save (seed 3): its value-1 entries 923 of 1,536 exact, value-2 154 of 267, 99 provinces listed that
-// the save does not have. Values add up per province. 1444 save: this predicts
-// 1,446 of its value-1 and 197 of its value-2 entries exactly (tools/eu4_ai_prototype). The province score
-// (FUN_140187c00) is not in yet.
+// condition of its trigger (the conditions' vtable +0x58: FUN_140be79a0 for province-id conditions, FUN_140be93e0 in a
+// province scope; each adds its province when the condition fails for the AI). Mercator counts:
+// - `<id> = { ... }` and `owns` / `owns_core_province` / `controls` / `owns_or_non_sovereign_subject_of = <id>`: the province,
+//   when the AI does not own it;
+// - `<area> = { ... }`: each of the area's provinces where an `owned_by` / `controlled_by` / `country_or_non_sovereign_subject_holds`
+//   / `religion` / `culture` = ROOT child does not hold (Makassar, animist, wants Borneo's Sunni provinces);
+// - if / else_if / else (inferred): an `if` body is always visited, an `else_if` only when its limit holds and no earlier one's
+//   did, `else` when none did (Makassar on Sulawesi: Borneo, the chain's `if`, and Sulawesi, not Sumatra).
+// Unowned provinces and the AI's own are left out; values add up per province. Against the 1444 save at 2 days
+// (MERCATOR_WANT_AT_DUMP): value-1 entries 1,531 of 1,788 exact, value-2 197 of 278, 174 provinces listed that the save lacks.
+// The province score (FUN_140187c00) is not in yet.
 inline void preview_ai_mission_wants(preview_catalog& catalog, unsigned country, int year) {
 	if(!country || country >= catalog.countries.size() || !catalog.countries[country].owned) return;
 	std::unordered_map<unsigned, uint16_t> by_original;
@@ -4813,6 +4816,7 @@ inline void preview_ai_mission_wants(preview_catalog& catalog, unsigned country,
 		return std::ranges::any_of(c.missions, [&](auto const& m) { return m.key == key && m.completed; });
 	};
 	const preview_trigger_scope scope{&catalog, country, year};
+	const auto candidate = [&](size_t p) { return p < catalog.owners.size() && catalog.owners[p] && catalog.owners[p] != country; };
 	for(auto const& m : c.missions) {
 		if(m.completed || m.key.empty() || !m.trigger || !std::ranges::all_of(m.required_keys, done)) continue;
 		auto const& doc = *catalog.event_documents[m.document];
@@ -4821,28 +4825,50 @@ inline void preview_ai_mission_wants(preview_catalog& catalog, unsigned country,
 		std::unordered_set<uint16_t> named;
 		const auto add_original = [&](unsigned id) { if(const auto f = by_original.find(id); f != by_original.end()) named.insert(f->second); };
 		const auto walk = [&](auto&& self, uint32_t node) -> void {
+			bool chain_taken = false;
 			for(auto child = doc.nodes[node].first_child; child; child = doc.nodes[child].next_sibling) {
 				auto const& n = doc.nodes[child];
-				if(!n.key.empty() && std::isdigit(static_cast<unsigned char>(n.key[0]))) { if(n.block) add_original(unsigned(std::atoi(n.key.c_str()))); }
-				else if(!n.block && (n.key == "owns" || n.key == "owns_core_province" || n.key == "controls" || n.key == "owns_or_non_sovereign_subject_of") &&
-						!n.value.empty() && std::isdigit(static_cast<unsigned char>(n.value[0]))) add_original(unsigned(std::atoi(n.value.c_str())));
-				else if(n.block && n.key.ends_with("_area") && [&] {
-							// Only an area condition about the AI's holding (owned_by / country_or_non_sovereign_subject_holds /
-							// controlled_by = ROOT inside it) adds the area's provinces.
-							for(auto f = n.first_child; f; f = doc.nodes[f].next_sibling) {
-								auto const& x = doc.nodes[f];
-								if(!x.block && (x.key == "owned_by" || x.key == "country_or_non_sovereign_subject_holds" || x.key == "controlled_by") && x.value == "ROOT") return true;
-							}
-							return false;
-						}())
-					for(size_t p = 1; p < catalog.province_profiles.size(); ++p)
-						if(catalog.province_profiles[p].area_key == n.key) named.insert(uint16_t(p));
+				if(n.block && (n.key == "if" || n.key == "else_if" || n.key == "else")) {
+					uint32_t limit = 0;
+					for(auto f = n.first_child; f; f = doc.nodes[f].next_sibling) if(doc.nodes[f].block && doc.nodes[f].key == "limit") limit = f;
+					const bool holds = n.key == "else" ? !chain_taken : (!limit || preview_eval_trigger(doc, limit, scope) == true);
+					if(n.key == "if") { chain_taken = holds; self(self, child); }
+					else if(holds && !chain_taken) { chain_taken = true; self(self, child); }
+					continue;
+				}
+				if(n.block && n.key == "limit") continue;
+				if(n.block && n.key.ends_with("_area")) {
+					for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+						if(catalog.province_profiles[p].area_key != n.key || !candidate(p)) continue;
+						auto inner = scope;
+						inner.root = country;
+						inner.province = uint16_t(p);
+						bool add = false;
+						for(auto f = n.first_child; f && !add; f = doc.nodes[f].next_sibling) {
+							auto const& x = doc.nodes[f];
+							if(x.block || x.value != "ROOT") continue;
+							if(x.key == "owned_by" || x.key == "controlled_by" || x.key == "country_or_non_sovereign_subject_holds" || x.key == "religion" || x.key == "culture")
+								add = preview_eval_trigger_node(doc, f, inner) != true;
+						}
+						if(add) named.insert(uint16_t(p));
+					}
+					continue;
+				}
+				if(!n.key.empty() && std::isdigit(static_cast<unsigned char>(n.key[0]))) {
+					if(n.block) add_original(unsigned(std::atoi(n.key.c_str())));
+					continue;
+				}
+				if(!n.block && (n.key == "owns" || n.key == "owns_core_province" || n.key == "controls" || n.key == "owns_or_non_sovereign_subject_of") &&
+						!n.value.empty() && std::isdigit(static_cast<unsigned char>(n.value[0]))) {
+					add_original(unsigned(std::atoi(n.value.c_str())));
+					continue;
+				}
 				if(n.block) self(self, child);
 			}
 		};
 		walk(walk, m.trigger);
 		for(const auto p : named)
-			if(p < catalog.owners.size() && catalog.owners[p] && catalog.owners[p] != country) wanted[p] += weight;
+			if(candidate(p)) wanted[p] += weight;
 	}
 	c.ai_wanted.assign(wanted.begin(), wanted.end());
 	std::ranges::sort(c.ai_wanted, [](auto const& a, auto const& b) { return a.second != b.second ? a.second > b.second : a.first < b.first; });
