@@ -2811,7 +2811,8 @@ inline void preview_missionaries_month(preview_catalog& catalog) {
 //   0.05 gives 38 (27 the same countries), 0.08 gives 55 and MISSIONARY_FRACTION's 0.15 gives 89. The save's picks bound
 //   each budget between 0.13 and 0.9 ducats with no fixed share of income, so the post's real allocation is needed.
 // - Open: EU4 rarely picks the capital, which the x10 puts first here (Bohemia, Bengal, Jaunpur, Syria, the Timurids);
-//   a candidate filter on byte +0x46e (with a positive FUN_1402ffc60) is not identified. Same province as the save: 17
+//   the cause is not found (byte +0x46e is the controller tag's kind, so its filter drops country-controlled provinces
+//   with a positive FUN_1402ffc60, not capitals). Same province as the save: 17
 //   of 27.
 // - Candidates: owned provinces it controls and has a core on, of another religion, free of other work, where its base
 //   missionary strength (global + heretic/heathen modifiers, FUN_140355d80) is at least 0.010.
