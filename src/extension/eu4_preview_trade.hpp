@@ -9,8 +9,8 @@
 //    power of non-collectors whose home node lies downstream; the rest is split evenly over its outgoing links;
 //  - each collector takes its power share of what is kept, x (1 + trade efficiency), where trade efficiency is the
 //    country's modifier (technology included) plus the Burghers' 20% x their influence;
-//  - a merchant outside the home node adds MERCHANT_MAX_POWER_BONUS (2) power. Collecting there halves the country's power
-//    (TRADE_NON_CAPITAL_OFFICE -0.5) and adds TRADE_MERCHANT_PRESENT (10%) to its income there; steering counts its power
+//  - a merchant adds MERCHANT_MAX_POWER_BONUS (2) power, and collecting TRADE_MERCHANT_PRESENT (10%) to the income there
+//    (in the home node too). Collecting away from home halves the country's power (TRADE_NON_CAPITAL_OFFICE -0.5); steering counts its power
 //    as pull and sends the outgoing value along its link, the links sharing in proportion to the steering power (evenly
 //    when nobody steers), with TRADE_ADDED_VALUE_MODIFER (5%) added to steered value.
 // Not modelled: light ships protecting trade, trade companies, goods' trade power modifiers, merchant travel time.
@@ -124,10 +124,14 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 	// Merchants: (country, node) -> collecting outside home, and steering power per node and link.
 	std::vector<std::unordered_map<unsigned, bool>> collecting(nodes);
 	std::vector<std::unordered_map<unsigned, uint16_t>> steering(nodes);
+	std::vector<uint8_t> home_merchant(countries, 0);
 	for(size_t c = 1; c < countries; ++c)
 		for(auto const& m : catalog.countries[c].merchants_placed) {
-			if(!m.node || m.node >= nodes || m.node == home[c] || m.days_left) continue;
+			if(!m.node || m.node >= nodes || m.days_left) continue;
 			power[m.node][unsigned(c)] += 2.0;
+			// A merchant in the home node collects there anyway; it adds the power bonus and TRADE_MERCHANT_PRESENT (1445
+			// save: RWA max_pow 17.32 = province 4.32 + capital 5 + caravan 6 + 2; money / total 1.196 for RWA, 1.193 BUU).
+			if(m.node == home[c]) { home_merchant[c] = 1; continue; }
 			if(m.steer) steering[m.node][unsigned(c)] = m.direction;
 			else collecting[m.node][unsigned(c)] = true;
 		}
@@ -218,7 +222,7 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 			for(auto const& [c, value] : power[n])
 				if(collects(n, c))
 					result.income[c] += effective(n, c, value) / collectors * kept *
-						(1.0 + preview_trade_efficiency(catalog.countries[c]) + (home[c] != n ? .1 : 0.0));
+						(1.0 + preview_trade_efficiency(catalog.countries[c]) + (home[c] != n || home_merchant[c] ? .1 : 0.0));
 		for(const auto m : out)
 			if(m < nodes && --incoming_links[m] == 0) ready.push(m);
 	}
@@ -298,6 +302,180 @@ inline void preview_refresh_trade(preview_catalog& catalog) {
 	catalog.trade_node_retained = result.node_retained;
 	catalog.trade_node_value = std::move(result.node_value);
 	catalog.trade_node_power = std::move(result.power);
+}
+// The AI's merchants (eu4.exe ai_financial.cpp: FUN_1401b82b0 -> FUN_1401bc1e0). Each AI country re-evaluates every 10 + rand
+// % 15 days: it values every trade node (FUN_1401bd6c0, below), takes the best one it can send a merchant to (FUN_1401be790:
+// no merchant of its own there yet, in trade range, and either a steering target or trade power there), and sends a free
+// merchant there; with none free it moves its worst-valued merchant (FUN_1401bd350) when the best node is worth more than
+// 1.5 x (DAT_141dc1718) that one, and recalls it when its value is negative. Nothing is sent while one of its merchants is
+// still travelling. Country-node entry fields (0xc0 bytes): +0xac steering (save type=1), +0xad home (has_capital), +0xae
+// a merchant there (has_trader).
+// Node value for country c (FUN_1401bd6c0), V = the node's value (local + incoming), the country's power P (0 without):
+//  - in its home node (entry +0xad): V x TRADE_MERCHANT_PRESENT (0.1) x (5 inland or with
+//    fewer than 20 light ships, 2 below 40, 1 below 60, else 0.5); then as when collecting:
+//  - collecting (c collects there, or no node where c collects lies downstream): nothing without power; V x P / total
+//    power, and away from home x (1.5 - (TRADE_NON_CAPITAL_OFFICE (-0.5) + reduced_trade_penalty_on_non_main_
+//    tradenode));
+//  - steering (a node where c collects lies downstream): only when an outgoing link leads to its home or a node where it has
+//    a merchant, or to a node with one exit that leads on to where it collects; nothing with a single exit and power of its
+//    own. V plus, for each node sending into it, c's power share there x that node's value; x 0.5 when no outgoing link
+//    leads home (0.75 when one leads to its collecting merchant); x (more than one exit: max(0.2, TRADE_ADDED_VALUE_
+//    MODIFER (0.05) + (P + MERCHANT_MAX_POWER_BONUS (2)) / total), else 0.05) x max(0.5, 1 - (total - P) / 1000).
+// The steering direction (the first part of FUN_1401bc1e0): per outgoing link, (c's power share there x 1000 + 100) x 100
+// to its home (else x 10 to its collecting merchant) x 2 where c has the most power x 2 where it has a merchant,
+// or x 1.5 where the target has a single exit. Approximated or left out: trade range (the distance in map pixels from an owned
+// province to the node's location, as the trade page), a trade league leader's power taken off the total, the node flag
+// (+0xb4) that multiplies the steering value by 1.5, caravan power replacing the power bonus inland, the steering value's
+// AI term at country +0x2440 +0x20 (taken as 0), the light-ship halving of the direction score and the protection of
+// merchants that feed another merchant from being moved.
+inline void preview_ai_merchants(preview_catalog& catalog, unsigned player) {
+	const size_t nodes = catalog.trade_outgoing.size(), countries = catalog.countries.size();
+	if(nodes < 2 || catalog.trade_node_value.size() < nodes || catalog.trade_node_power.size() < nodes) return;
+	const int month_end = int(catalog.today) + 30;
+	std::vector<std::vector<uint16_t>> incoming(nodes);
+	for(size_t u = 1; u < nodes; ++u) for(const auto n : catalog.trade_outgoing[u]) if(n < nodes) incoming[n].push_back(uint16_t(u));
+	std::vector<std::vector<uint8_t>> downstream(nodes, std::vector<uint8_t>(nodes, 0));
+	for(size_t n = 1; n < nodes; ++n) {
+		std::vector<uint16_t> stack(catalog.trade_outgoing[n].begin(), catalog.trade_outgoing[n].end());
+		while(!stack.empty()) {
+			const auto m = stack.back();
+			stack.pop_back();
+			if(m >= nodes || downstream[n][m]) continue;
+			downstream[n][m] = 1;
+			for(const auto next : catalog.trade_outgoing[m]) stack.push_back(next);
+		}
+	}
+	std::vector<double> total(nodes, 0.0);
+	for(size_t n = 1; n < nodes; ++n) for(auto const& [k, v] : catalog.trade_node_power[n]) total[n] += v;
+	std::unordered_map<uint16_t, uint16_t> compact_of;
+	for(size_t p = 1; p < catalog.province_profiles.size(); ++p) compact_of.emplace(catalog.province_profiles[p].original_id, uint16_t(p));
+	const auto pixels = [&](size_t p) { const auto at = catalog.army_positions[p]; return glm::vec2(at.x * 5632.f, at.y * 2048.f); };
+	std::vector<std::vector<glm::vec2>> own(countries);
+	std::vector<double> light_ships(countries, 0.0);
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.army_positions.size(); ++p)
+		if(catalog.owners[p] < countries && catalog.army_positions[p].x >= 0.f) own[catalog.owners[p]].push_back(pixels(p));
+	for(auto const& fleet : catalog.armies)
+		if(fleet.navy && fleet.owner < countries)
+			for(auto const& ship : fleet.units) if(ship.type < catalog.unit_types.size() && catalog.unit_types[ship.type].trade_power > 0) light_ships[fleet.owner] += 1;
+	bool changed = false;
+	for(size_t c = 1; c < countries; ++c) {
+		auto& k = catalog.countries[c];
+		if(c == player || !k.owned || !k.capital || k.capital >= catalog.province_profiles.size()) continue;
+		if(k.merchant_ai_next < 0) k.merchant_ai_next = int(catalog.today) + int((c * 7919u + catalog.today) % 25u);
+		if(k.merchant_ai_next >= month_end) continue;
+		const uint16_t home = catalog.province_profiles[k.capital].trade_node_index;
+		if(!home || home >= nodes) continue;
+		double range = 0;
+		for(size_t i = 0; i <= k.technology_level && i < catalog.technologies[1].size(); ++i)
+			for(auto const& [name, value] : catalog.technologies[1][i].modifiers) if(name == "trade_range") range += value;
+		range *= 1 + k.trade_range_bonus;
+		double reduced_penalty = 0;
+		if(const auto f = k.start_modifiers.find("reduced_trade_penalty_on_non_main_tradenode"); f != k.start_modifiers.end()) reduced_penalty = f->second;
+		while(k.merchant_ai_next < month_end) {
+			k.merchant_ai_next += 10 + int((c * 2654435761u + unsigned(k.merchant_ai_next)) % 15u);
+			const auto merchant_at = [&](size_t n) { return std::ranges::find(k.merchants_placed, uint16_t(n), &preview_country::merchant::node); };
+			const auto has_merchant = [&](size_t n) { return merchant_at(n) != k.merchants_placed.end(); };
+			const auto collects = [&](size_t n) { const auto m = merchant_at(n); return n == home || (m != k.merchants_placed.end() && !m->steer); };
+			// A node where c collects lies downstream (eu4.exe's per-country node tables at game +0x2228 / +0x2230).
+			const auto feeds = [&](size_t n) {
+				if(collects(n)) return false;
+				for(size_t m = 1; m < nodes; ++m) if(downstream[n][m] && collects(m)) return true;
+				return false;
+			};
+			const auto power = [&](size_t n) { const auto f = catalog.trade_node_power[n].find(unsigned(c)); return f != catalog.trade_node_power[n].end() ? f->second : 0.0; };
+			const auto& out_of = catalog.trade_outgoing;
+			const auto value = [&](size_t n) -> double {
+				double v = catalog.trade_node_value[n], upstream = 0;
+				for(const auto u : incoming[n]) upstream += catalog.trade_node_value[u];
+				if(v == 0 && upstream == 0) return 0;
+				const double P = power(n), all = std::max(1.0, total[n]);
+				if(n == home) {
+					const double ships = light_ships[c];
+					const bool inland = n < catalog.trade_node_inland.size() && catalog.trade_node_inland[n];
+					v *= .1 * (inland || ships < 20 ? 5.0 : ships < 40 ? 2.0 : ships < 60 ? 1.0 : 0.5);
+				}
+				if(collects(n) || !feeds(n)) {
+					if(P < .001) return 0;
+					v *= P / all;
+					if(n != home) v *= 1.5 - (-0.5 + reduced_penalty);
+					return v;
+				}
+				bool target = false;
+				for(const auto t : out_of[n])
+					if(t < nodes && (t == home || has_merchant(t) || (out_of[t].size() == 1 && feeds(t)))) target = true;
+				if(!target) return 0;
+				if(out_of[n].size() == 1 && P >= .001) return 0;
+				const double share = total[n] < 1 ? 1.0 : (P + 2.0) / all;
+				for(const auto u : incoming[n]) v += power(u) / std::max(1.0, total[u]) * catalog.trade_node_value[u];
+				bool to_collector = false, to_steerer = false;
+				for(const auto t : out_of[n]) {
+					if(t >= nodes) continue;
+					if(t == home) to_collector = true;
+					else if(collects(t)) to_steerer = true;
+				}
+				if(!to_collector) v *= to_steerer ? .75 : .5;
+				const double added = out_of[n].size() > 1 ? std::max(.2, .05 + share) : .05;
+				return v * added * std::max(.5, 1.0 - (total[n] - P) / 1000.0);
+			};
+			const auto in_range = [&](size_t n) {
+				if(n == home) return true;
+				for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+					if(catalog.owners[p] == c && catalog.province_profiles[p].trade_node_index == n) return true;
+				const auto found = n < catalog.trade_node_location.size() ? compact_of.find(catalog.trade_node_location[n]) : compact_of.end();
+				if(found == compact_of.end() || found->second >= catalog.army_positions.size() || catalog.army_positions[found->second].x < 0.f) return false;
+				const auto at = pixels(found->second);
+				return std::ranges::any_of(own[c], [&](glm::vec2 o) { return glm::distance(o, at) <= range; });
+			};
+			// Sendable (FUN_1401be790): steering when a link leads on to where c collects, else collecting with power there.
+			const auto steer_target = [&](size_t n) {
+				if(collects(n) || !feeds(n)) return false;
+				for(const auto t : out_of[n]) if(t < nodes && (collects(t) || feeds(t))) return true;
+				return false;
+			};
+			const auto sendable = [&](size_t n) { return !has_merchant(n) && in_range(n) && (steer_target(n) || power(n) >= .001); };
+			size_t best = 0;
+			double best_value = 0;
+			for(size_t n = 1; n < nodes; ++n) {
+				const double v = value(n);
+				if(best_value < v && sendable(n)) { best = n; best_value = v; }
+			}
+			size_t worst = k.merchants_placed.size();
+			double worst_value = 0;
+			for(size_t i = 0; i < k.merchants_placed.size(); ++i) {
+				const double v = value(k.merchants_placed[i].node);
+				if(worst == k.merchants_placed.size() || v < worst_value) { worst = i; worst_value = v; }
+			}
+			// One merchant on its way at a time (FUN_1401bc1e0 returns while a record is travelling, +0x18 = 1).
+			if(std::ranges::any_of(k.merchants_placed, [](auto const& t) { return t.days_left > 0; })) continue;
+			const bool free = double(k.merchants_placed.size()) + 1 <= k.merchants;
+			if(!free && worst < k.merchants_placed.size()) {
+				if(worst_value < 0) { k.merchants_placed.erase(k.merchants_placed.begin() + worst); changed = true; continue; }
+				if(!best || k.merchants_placed[worst].node == best || best_value <= worst_value * 1.5) continue;
+				k.merchants_placed.erase(k.merchants_placed.begin() + worst);
+			} else if(!free || !best) continue;
+			preview_country::merchant m{uint16_t(best), steer_target(best), 0, preview_merchant_days(catalog, unsigned(c), uint16_t(best))};
+			if(m.steer) {
+				double top = -1;
+				for(size_t i = 0; i < out_of[best].size(); ++i) {
+					const auto t = out_of[best][i];
+					if(t >= nodes) continue;
+					double score = power(t) / std::max(1.0, total[t]) * 1000.0 + 100.0;
+					if(t == home) score *= 100;
+					else if(collects(t)) score *= 10;
+					unsigned leader = 0;
+					double most = -1;
+					for(auto const& [who, v] : catalog.trade_node_power[t]) if(v > most) { most = v; leader = who; }
+					if(leader == c) score *= 2;
+					if(has_merchant(t)) score *= 2;
+					else if(out_of[t].size() == 1) score *= 1.5;
+					if(score > top) { top = score; m.direction = uint16_t(i); }
+				}
+			}
+			k.merchants_placed.push_back(m);
+			changed = true;
+		}
+	}
+	if(changed) preview_refresh_trade(catalog);
 }
 }
 }

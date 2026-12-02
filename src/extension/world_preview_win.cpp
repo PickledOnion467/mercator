@@ -3569,13 +3569,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				// comparing with a later save. Changes the catalog: for dump runs only.
 				char months_text[16] = {};
 				if(GetEnvironmentVariableA("MERCATOR_ESTATE_DRIFT", months_text, sizeof(months_text))) {
-					for(int m = std::atoi(months_text); m > 0; --m) { preview_ai_privileges(data.catalog, 0); preview_estate_loyalty_month(data.catalog); preview_autonomy_month(data.catalog); data.catalog.today += 30; }
+					for(int m = std::atoi(months_text); m > 0; --m) { static std::mt19937 drift_dice(1444); preview_fill_advisor_pools(data.catalog, int(data.catalog.today), drift_dice); preview_ai_privileges(data.catalog, 0); preview_ai_advisors(data.catalog, 0); preview_ai_merchants(data.catalog, 0); for(auto& k : data.catalog.countries) for(auto& t : k.merchants_placed) t.days_left = t.days_left > 30 ? uint16_t(t.days_left - 30) : uint16_t(0); preview_estate_loyalty_month(data.catalog); preview_autonomy_month(data.catalog); data.catalog.today += 30; }
 					for(auto const& k : data.catalog.countries)
 						if(k.owned)
 							for(size_t e = 0; e < k.estate_keys.size() && e < k.estate_loyalty.size(); ++e)
 								dump << "loyalty " << k.tag << " " << k.estate_keys[e] << " " << k.estate_loyalty[e] << " " << preview_estate_equilibrium(data.catalog, unsigned(&k - data.catalog.countries.data()), e) << "\n";
 					for(auto const& k : data.catalog.countries)
-						if(k.owned) { dump << "privileges " << k.tag; for(auto const& pk : k.privilege_keys) dump << " " << pk; dump << "\n"; }
+						if(k.owned) { dump << "advisors " << k.tag << " " << std::ranges::count_if(k.advisors, [](auto const& a) { return a.has_value(); }) << " pool=" << k.advisor_pool.size() << "\n"; dump << "privileges " << k.tag; for(auto const& pk : k.privilege_keys) dump << " " << pk; dump << "\n"; dump << "merchants " << k.tag << " " << k.merchants; for(auto const& t : k.merchants_placed) dump << " " << t.node << ":" << t.steer << ":" << t.direction; dump << "\n"; }
 				}
 				// MERCATOR_PROVINCE_DUMP=<tag>: that country's provinces (raw goods, price, local efficiency, production, tax).
 				char tag[16] = {};
