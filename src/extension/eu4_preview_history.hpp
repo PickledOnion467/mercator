@@ -47,6 +47,9 @@ struct preview_country_record {
 	std::string secondary_religion; // secondary_religion (Tengri syncretism)
 	std::vector<std::string> ruler_modifiers; // add_ruler_modifier names since the last `monarch`
 	bool ruler_female = false; // the last `monarch` has female = yes
+	// The last `monarch`'s adm / dip / mil read without regard to case (-1 when not given): 900 histories write ADM = / MIL =,
+	// which the SDK's record misses (Orissa's MIL = 6 gave army tradition 5 instead of the save's 17).
+	std::array<int, 3> ruler_skills_any_case{-1, -1, -1};
 	std::string ruler_culture; // the last `monarch`'s culture = X (empty: the country's primary culture)
 	std::vector<std::string> ruler_personalities; // add_ruler_personality since the last `monarch`
 	std::vector<std::string> ruler_flags; // set_ruler_flag since the last `monarch`
@@ -89,6 +92,7 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 				record.ruler_regent = false;
 				record.ruler_leader = false;
 				record.ruler_culture.clear();
+				record.ruler_skills_any_case = {-1, -1, -1};
 				record.consort = {};
 				if(const auto when = entry_dates.find(index); when != entry_dates.end()) record.ruler_inauguration = when->second; else record.ruler_inauguration = 0;
 				for(auto child = node.first_child; child; child = document.nodes[child].next_sibling)
@@ -96,6 +100,13 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 					else if(document.nodes[child].key == "culture") record.ruler_culture = document.nodes[child].value;
 					else if(document.nodes[child].key == "regent") record.ruler_regent = document.nodes[child].value == "yes";
 					else if(document.nodes[child].key == "leader" && document.nodes[child].block) record.ruler_leader = true;
+					else if(!document.nodes[child].block) {
+						std::string key = document.nodes[child].key;
+						for(auto& ch : key) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+						if(key == "adm") record.ruler_skills_any_case[0] = std::atoi(document.nodes[child].value.c_str());
+						else if(key == "dip") record.ruler_skills_any_case[1] = std::atoi(document.nodes[child].value.c_str());
+						else if(key == "mil") record.ruler_skills_any_case[2] = std::atoi(document.nodes[child].value.c_str());
+					}
 			}
 			else if(node.key == "heir" || node.key == "queen") {
 				preview_country_record::person p;
@@ -111,9 +122,9 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 					else if(key == "birth_date") p.birth = f.value;
 					else if(f.key == "country_of_origin") p.country = f.value;
 					else if(f.key == "female") p.female = f.value == "yes";
-					else if(f.key == "adm") p.skills[0] = std::atoi(f.value.c_str());
-					else if(f.key == "dip") p.skills[1] = std::atoi(f.value.c_str());
-					else if(f.key == "mil") p.skills[2] = std::atoi(f.value.c_str());
+					else if(key == "adm") p.skills[0] = std::atoi(f.value.c_str());
+					else if(key == "dip") p.skills[1] = std::atoi(f.value.c_str());
+					else if(key == "mil") p.skills[2] = std::atoi(f.value.c_str());
 					else if(f.key == "claim" && node.key == "heir") record.heir_claim = std::atof(f.value.c_str());
 					else if(key == "death_date" && mercator::eu4::script::date_key(f.value) && mercator::eu4::script::date_key(f.value) <= date) p.present = false;
 				}

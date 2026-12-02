@@ -2213,3 +2213,11 @@ Scratchpad `cmptp.py` compares the `tp=` of the unrest lines with each province'
 
 `merchant_republic_mechanics_modifier` (`state_governing_cost` +0.25) applies to every country whose reforms have `can_form_trade_league` (`plutocratic_reform`, `veche_republic`, `merchants_reform` ...), not only `is_merchant_republic`. In the 1445 save (6 DLCs) many Asian monarchies were moved to `plutocratic_reform` at the start, and their capital states cost 0.25 × development (Lan Na 55 × 0.25 = 13.75, Pegu 47 → 11.75, Samboja 31 → 7.75). Novgorod's veche and Vijayanagar, Ayutthaya, Khmer and Lan Xang were about 30% low here. `MERCATOR_PROVINCE_DUMP=ALL` writes `gov TAG used capacity reforms...`; scratchpad `cmpgov.py` compares it with the save's `used_governing_capacity`. Within 1%: 664 of 665 (601); the last is Waikato (4 against 0.04).
 
+## Army tradition: maintained forts, and rulers' skills in upper case
+
+**`maintained_forts`** (traced: `FUN_140933b90` / `FUN_1403eca90`; `FORT_PER_DEV_RATIO` 50) is a static scaled by min(1, 50 × Σ over owned, unmothballed fort provinces of min(1, fort level / the country's highest) / total development). It gives `army_tradition` +1 a year and `nobles_loyalty_modifier_forts` +0.1. Mercator had no such term, so army tradition only decayed: the 1445 save has Hungary 5 → 5.29 and Denmark 9 → 9.23. The country's highest level is taken from its own forts (eu4.exe: country +0x2020).
+
+**Upper-case skills.** 900-odd country histories write `ADM =` / `DIP =` / `MIL =` (Orissa, Vijayanagar, the Bahmanis, Malwa, Mer ...), which the pinned SDK's record does not read, leaving those rulers at 0. Mercator now reads the last `monarch`'s skills from its own history replay without regard to case (heirs' too). Orissa's start army tradition becomes 5 + 2 × 6 = 17, as saved.
+
+Army tradition within 2% after 70 days: 517 of 664 (406 before both). The rest include North American natives that have 5 + 2 × skill in the 1444 save but about 5 in the 1445 save.
+

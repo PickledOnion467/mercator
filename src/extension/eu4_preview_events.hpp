@@ -6010,9 +6010,29 @@ inline void preview_apply_prestige_and_marriages(preview_catalog& catalog) {
 //    meritocracy): (value - 50) / 100;
 //  - low_meritocracy: (50 - meritocracy) / 50 below 50 (0.2 yearly corruption at 0, as its comment says);
 //  - army_tradition and navy_tradition: tradition / 100 (traced for army tradition: FUN_140933e90).
+//  - maintained_forts (army_tradition +1, nobles_loyalty_modifier_forts +0.1; FUN_140933b90 / FUN_1403eca90): min(1,
+//    FORT_PER_DEV_RATIO (50) x the sum over owned provinces with a fort, not mothballed, of min(1, fort level / the
+//    country's highest fort level) / its total development). The highest level is taken from the country's own forts
+//    (eu4.exe reads country +0x2020); Mercator does not mothball. The 1445 save's army tradition rises about 1 a year for
+//    countries without other sources (Hungary 5 -> 5.29, Denmark 9 -> 9.23), where Mercator's only decayed.
 inline void preview_apply_level_modifiers(preview_catalog& catalog) {
+	std::vector<double> fort_sum(catalog.countries.size(), 0.0), development(catalog.countries.size(), 0.0);
+	std::vector<int> best_fort(catalog.countries.size(), 0);
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+		const unsigned o = catalog.owners[p];
+		if(!o || o >= catalog.countries.size()) continue;
+		auto const& d = catalog.province_profiles[p].development;
+		development[o] += double(d[0] + d[1] + d[2]);
+		if(p < catalog.fort_levels.size()) best_fort[o] = std::max(best_fort[o], int(catalog.fort_levels[p]));
+	}
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.fort_levels.size(); ++p) {
+		const unsigned o = catalog.owners[p];
+		if(o && o < catalog.countries.size() && catalog.fort_levels[p] && best_fort[o] > 0)
+			fort_sum[o] += std::min(1.0, double(catalog.fort_levels[p]) / double(best_fort[o]));
+	}
 	for(auto& k : catalog.countries) {
 		if(!k.owned) continue;
+		const size_t id = size_t(&k - catalog.countries.data());
 		const bool horde = std::ranges::find(k.reform_keys, std::string("steppe_horde")) != k.reform_keys.end();
 		const auto scale = [&](std::string const& name) -> double {
 			if(name == "legitimacy") return !horde && (k.gov_monarchy || k.government_key == "tribal") ? (k.legitimacy - 50.0) / 100.0 : 0.0;
@@ -6022,6 +6042,7 @@ inline void preview_apply_level_modifiers(preview_catalog& catalog) {
 			if(name == "low_meritocracy") return k.gov_meritocracy && k.meritocracy < 50.0 ? (50.0 - k.meritocracy) / 50.0 : 0.0;
 			if(name == "army_tradition") return k.military.army_tradition / 100.0; // FUN_140933e90: field +0xe40 / 100
 			if(name == "navy_tradition") return k.navy_tradition / 100.0;
+			if(name == "maintained_forts") return development[id] > 0 ? std::min(1.0, 50.0 * fort_sum[id] / development[id]) : 0.0;
 			return 0.0;
 		};
 		for(auto const& [name, terms] : catalog.level_static_modifiers) {

@@ -2060,6 +2060,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				auto history_document = std::make_shared<mercator::eu4::script::Document>(
 					mercator::eu4::script::parse(read_pdx_asset(history->second), mercator::eu4::display_path(history->second)));
 				const auto record = historical_country_record(*history_document, uint32_t(sdk.date));
+				// The ruler's skills from the history, case-insensitively (the SDK's record reads only adm / dip / mil).
+				if(!entry.ruler.empty())
+					for(size_t s = 0; s < 3; ++s)
+						if(record.ruler_skills_any_case[s] >= 0) entry.ruler_skills[s] = record.ruler_skills_any_case[s];
 				if(!record.effects.empty()) {
 					entry.history_effects_document = uint32_t(catalog.event_documents.size());
 					entry.history_effects = record.effects;
@@ -2637,7 +2641,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			for(auto const& [key, value] : found->second.modifiers) catalog.republican_tradition_modifiers.emplace_back(key, value);
 		if(const auto found = province_rules.static_modifiers.find("war_exhaustion"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) catalog.war_exhaustion_modifiers.emplace_back(key, value);
-		for(char const* name : {"legitimacy", "horde_unity", "devotion", "meritocracy", "low_meritocracy", "army_tradition", "navy_tradition"})
+		for(char const* name : {"legitimacy", "horde_unity", "devotion", "meritocracy", "low_meritocracy", "army_tradition", "navy_tradition", "maintained_forts"})
 			if(const auto found = province_rules.static_modifiers.find(name); found != province_rules.static_modifiers.end())
 				catalog.level_static_modifiers[name].assign(found->second.modifiers.begin(), found->second.modifiers.end());
 		if(const auto found = province_rules.static_modifiers.find("prestige"); found != province_rules.static_modifiers.end())
