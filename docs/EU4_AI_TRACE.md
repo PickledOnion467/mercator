@@ -175,12 +175,11 @@ The functions:
 - **Mercator** (`preview_ai_crown_land_interactions`, after the privilege grants each month). Loads `sale_of_titles`, `summon_the_diet` and `seize_land` from common/estate_crown_land. Not here: the cooldown modifier and the random seeds.
 - **Against the 1445 save** (`MERCATOR_ESTATE_DRIFT=2`, the save's DLCs). No AI seizes land in the first months, and the save shows no seizure either: its 16 estates below 22 loyalty are single estates, not a whole country's. Estates within 1 loyalty: 1340 of 1556 (1247 with drift alone, before privileges).
 
-## Merchants (ai_financial.cpp, started)
+## Merchants (ai_financial.cpp, ported)
 
-**Entry points.**
-- `FUN_1401bc1e0` ("Evaluating merchants for: ") scores the merchant posts.
-- `FUN_1401bd6c0` (") Merchant to ") sends them.
-- `FUN_1401b96c0` and `FUN_1401ba150` print the other merchant log lines.
+See also docs/EU4_AI_MERCHANTS.md (notes from the peer session that traced the same functions).
+
+**Cadence.** `FUN_1401b82b0` runs the merchant AI (`FUN_1401bc1e0`) every `rand % 15 + 10` days (param +0x20).
 
 **Gates (`FUN_1401bc1e0`).** It returns early:
 - unless country +0x2440 +0x79 is set;
@@ -188,14 +187,53 @@ The functions:
 - in some game states (`FUN_1409d45a0`);
 - without provinces;
 - without the +0x400 / +0x459 flags.
+- while one of its merchants is still travelling (record +0x18 = 1; 0 = free, 2 = placed).
 
-**Score for each trade node** in the country's list (`FUN_1401beaa0`):
-- The base is the country's power share in the node, ×1000 / the node's total, + 100. A "dominant" variant (+0x11e of the personality) leaves out the overlord's power.
-- × 10 when the country has no power there but the node lies on the way to its home (+0xae / +0xac flags); × 100 when it already collects there (+0xad).
-- × 2 when the node is the country's main (first-province) node; × 2 again for another branch.
-- × 1.5 when the node has a single outgoing link.
-- × 0.5 when the node is steered to a hostile owner and the country has 10+ trade ships (`FUN_140d72920`).
+**Country-node entry (0xc0 bytes).**
+- +0x28 is the power.
+- +0xac is steering (save `type=1`).
+- +0xad is the home node (`has_capital`).
+- +0xae means a merchant is there (`has_trader`).
 
-**In the 1445 save.** Most AIs have a merchant in their home node (`has_trader` in 376 of 456 home entries). Mercator places no AI merchants, which is most of the trade income gap.
+**Re-steering.** The first part of `FUN_1401bc1e0` re-scores each steering merchant's outgoing links:
+- The base is (power share × 1000 + 100).
+- × 100 towards home; otherwise × 10 towards its collecting merchant.
+- × 2 where it has the most power.
+- × 2 where it has a merchant; otherwise × 1.5 when the target has a single exit.
+- Halved towards some nodes when it has 10+ light ships (`FUN_140d72920`, unit type 4).
 
-**Status.** Not ported.
+**Node value (`FUN_1401bd6c0`).** Defines: TRADE_MERCHANT_PRESENT 0.1, MERCHANT_MAX_POWER_BONUS 2, TRADE_ADDED_VALUE_MODIFER 0.05, TRADE_NON_CAPITAL_OFFICE -0.5. Constants: 1000 fixed point, 0.5, 5, 0.75, 1.5, 0.2. V is the node's value; P is the country's power.
+- **Home:** V × 0.1 × (5 when inland or with fewer than 20 light ships, 2 below 40, 1 below 60, else 0.5).
+- **Collecting** (at home, where its merchant collects, or when no node it collects in lies downstream): V × P / total. Away from home, also × (1.5 − (−0.5 + reduced_trade_penalty_on_non_main_tradenode)).
+- **Steering:**
+  - Needs an exit to home or to a node with a merchant, or to a node with a single exit leading on to one. Worth 0 with a single exit when it has power there.
+  - Start from V and add Σ over incoming nodes of (power share there × that node's value).
+  - × 0.5 without an exit home (0.75 with an exit to its collecting merchant).
+  - × 1.5 when node +0xb4 (probably the outgoing value) is 0.
+  - × (more than one exit: max(0.2, 0.05 + (P + 2) / total); one exit: 0.05).
+  - × max(0.5, 1 − (total − P) / ((AI value at country +0x2440 +0x20) + 1) / 1000).
+
+**Choice.**
+- The best-valued node it can send to (`FUN_1401be790`): no merchant of its own there, in trade range (`FUN_1403532c0`), and either steering towards where it collects or with power there. It steers if any exit leads home, to its collecting merchant, or to a node it collects downstream of.
+- With no free merchant, it moves the worst-valued one (`FUN_1401bd350`, skipping merchants whose node feeds another merchant's chain) when best > 1.5 × worst (`DAT_141dc1718`, a double). It recalls the worst one when its value is negative.
+
+**Ported** as `preview_ai_merchants` (eu4_preview_trade.hpp), run monthly in `preview_advance_ai` for each evaluation day in the month.
+
+Approximations:
+- Trade range is the map-pixel distance from an owned province, as on the trade page.
+- A trade league leader's power is not taken off the total.
+- The +0xb4 × 1.5 factor is not applied.
+- Caravan power does not replace the merchant bonus inland.
+- The AI value at +0x2440 +0x20 is taken as 0.
+- The direction score's light-ship halving is not applied.
+- Merchants that feed another merchant's chain are not protected from being moved.
+- The initial evaluation day comes from a country hash.
+
+**Trade change.** `preview_compute_trade` now counts a merchant in the home node: +2 power and +10% income. In the 1445 save, RWA's max_pow of 17.32 = 4.32 + 5 + 6 + 2, and money / total is 1.196 for RWA and 1.193 for BUU.
+
+**Check against the 1445 save** (1444.11.11 start, 2 monthly AI steps, MERCATOR_DLCS from the save's meta):
+- The save has 1,062 AI merchants; the port places 1,005.
+- 868 are in the same node with the same type, and 866 of those also steer along the same link.
+- Home merchants: 538 in the save, 511 in the port.
+- With 3 steps: 869 / 868 / 866.
+- France is the save's player (it placed its own merchants).
