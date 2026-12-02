@@ -283,7 +283,47 @@ The fish term accounts for the unexplained 1.25× sailors of the 1445 save (Hamb
       - +50 `DIPLO_TRADE_LEAGUE_MORE` for a request;
       - −40 `DIPLO_NO_TRADE_LEAGUE_LEAD` for an invite, when `FUN_1407acd60` holds for the invitee's government;
       - then the usual `DIPLO_*` terms: opinion, trust, attitude, army and navy size, border distance, religion, rivals, and `DIPLO_TRADE_LEAGUE_SIZE`.
-    - **Not traced.** Which AI picks whom to ask (the diplomatic AI's action selection). Not ported.
+    - **Who asks whom (traced, `FUN_14013b460`, called for each other country `B` in the AI diplomacy pass `FUN_14013b810`).** For an AI country `A`:
+      - **`A` asks.** This happens when `A`'s government fails `FUN_1407acd60` (a reform attribute at offset 0x130, gated like the trading-city test) and `A` is in no league. Then:
+        - `B` must lead its league (`B` is the first member of its own league list, a lone country included);
+        - gamestate `+0x1d48` (a per-country array) must be empty or nonzero for `B`;
+        - a 1-in-75 roll (`rand % 75 == 0`) must pass;
+        - `A`'s own score `FUN_1403a1a60(A, B, 1, …)` must be above 0.
+        Then `A` queues a request to join, weighted by `FUN_1405915d0`: the leader's acceptance × `DAT_14233eda4` / 1000, at least `DAT_14233dbe4`, × `DAT_14233ed5c` / 1000 for the `ai_diplomat` personality, or 100000 in a special case.
+      - **`B` accepts** when `FUN_1403a1a60(B, A, 0, …)` > 0.
+      - **Otherwise `A` invites `B` instead** (`FUN_140592ca0`, then `FUN_140593ab0`).
+    - **The score's terms in order (`FUN_1403a1a60`).**
+
+      | Term | Points |
+      |---|---|
+      | AI enemy / friendly / neutral flags | ±1000 |
+      | Personality traits | (from the traits) |
+      | Request: `DIPLO_TRADE_LEAGUE_MORE` | +50 |
+      | Invite: `DIPLO_NO_TRADE_LEAGUE_LEAD` | −40 |
+      | Mutual vital provinces | −10 each |
+      | Historical rival | −1000 |
+      | Vassal under another | −1000 |
+      | Dishonoured an alliance recently | −1000 |
+      | Vital provinces | −10 each |
+      | Blocked offensive calls | (count) |
+      | Rivals' and enemies' allies | (subtracted) |
+      | Powerful allies | (subtracted) |
+      | Threatened by a rival | (not read) |
+      | +20 / +20 / +10 terms | gated on `+0x1d48` and `+0x1fe4` |
+      | Army size, navy size | (relative) |
+      | Opinion | / 4 above a define, else −1000 |
+      | Not the same religion / religion group | −10 / −20 |
+      | `DIPLO_TRADE_LEAGUE_SIZE` | −10 per member |
+      | Unlawful territory | (not read) |
+      | Attitude | (not read) |
+      | Royal marriage | +10 |
+      | At war | −1000 |
+      | Trust | (not read) |
+      | Common rivals | (not read) |
+      | Diplomatic reputation | (not read) |
+      | Border distance | (not read) |
+
+      Mercator has no inputs yet for several of these (AI attitudes and trust), so the port waits on them.
   - **Ming, +7.5% unexplained.** Ming's own provinces need about +7.5% goods at 70 days: pure-Ming nodes give Beijing 1.076, Xi'an 1.071 and Hangzhou 1.077. Ming's factions, ideas, reform and estates carry no goods modifier, and its celestial decree block is empty.
   - **Still short.** The Deccan, Hormuz, the Gulf of Aden and Lhasa stay 4–10% low.
 - **Trade leagues.** History's `alliance = { trade_league = 1 }` blocks (Hanseatic_League.txt) are trade leagues, not alliances: the 1444 save lists the members as HSA's `extended_allies`, and its `allies` is empty. The 1444 league is HSA with OLD, HAM, RIG and BRE. The history's landlocked members (LUN, MAG) are left out; requiring a coastal province is inferred.
