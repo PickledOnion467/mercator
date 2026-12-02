@@ -106,7 +106,23 @@ The functions:
 - COLONIAL_MAINTENANCE_FACTOR × 3 / 12 enters a per-colony term. A factor of 0.5 (1 for `ai_colonialist`) shrinks by 0.2 per loan.
 - The rest is not traced.
 
-The other posts' records are not traced line by line yet.
+**Corruption (`FUN_140121220`).** Its maximum is CORRUPTION_BUDGET_FRACTION (0.25) × income. Its spending comes from +0x828 (the anti-corruption expense) into +0x450. Mercator has no anti-corruption spending, so the post holds nothing there.
+
+**The army post (`FUN_14011f780`), traced.**
+- f = ARMY_BUDGET_FRACTION (0.6) × the military focus (personality +0x184, 0–1.5, default 1).
+  - At peace: divided by the loans' interest factors, × ARMY_FRACTION_PEACEFUL (0.9) when `FUN_14011f650`, else × ARMY_FRACTION_MILITARIST (1.25) for `ai_militarist`.
+  - At war: × ARMY_FRACTION_MILITARIZE (1.5), + FORT_FRACTION_MILITARIZE.
+  - f is held to 0–1.
+- Record: maximum f × income; minimum min(f / 2, 0.5, or 0.75 when militarising) × income.
+- Spending: full maintenance (`FUN_14034a7f0` with slider 1), written to +0x440.
+- Priority: base (1000 at peace, 500 peaceful, 2000–3000 at war) × (1 + spending / max) × max(1, (1.5 − regiments / force limit) × 2).
+  - / OVER_FORCELIMIT_AVOIDANCE_FACTOR (10) over the force limit;
+  - × 1.2 at war or with `FUN_140359f20` ≥ 0.8, × 1.4 more with `FUN_1403b4a60`;
+  - / 3 unless militarising.
+  - About 0.5 at peace, far below the advisor post's 10–20.
+- Tried: holding the posts within their ranges in the advisor budget (the army reserving at least f / 2 of income). The 1445 advisor match fell from 643 to 640, so it was not kept.
+
+The navy, missionary, subsidy and savings records are not traced line by line yet.
 
 **Not ported.** Mercator's advisor budget B stays an approximation: the surplus after loan interest and army (at full, wartime maintenance, as ARMY_BUDGET_FRACTION's comment and `FUN_14011f780` have it), navy (likewise), fort and state upkeep, between 0.15 and 0.35 of income. A port needs the remaining posts (`FUN_140120d60`, `FUN_140121220`, `FUN_140121dc0`, `FUN_140122180`), `FUN_14036a540`'s expenses, and the persistent per-post spending.
 
