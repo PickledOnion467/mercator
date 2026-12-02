@@ -265,7 +265,27 @@ The fish term accounts for the unexplained 1.25× sailors of the 1445 save (Hamb
     | Trade within 5% | 125 of 665 | 143 |
     | Node local values within 2% | 41 of 80 | 48 |
 
-  - **Still short.** The Deccan, Hangzhou, Chengdu, Hormuz and Gulf of Aden stay 5–15% low. Mercator's node powers lack the first months' AI merchants. Saxony is 18% high in Mercator, which is not explained.
+  - **Compare at the save's date.** The save is about 70 days after the start, so run `MERCATOR_CLOCK_PROFILE=70`. With the AI merchants (2c3891c) at 70 days:
+
+    | Measure | Result |
+    |---|---|
+    | Production within 2% | 463 of 663 |
+    | Trade within 5% | 148 of 665 (median ratio 1.019) |
+    | Node local values within 2% | 46 of 80 |
+
+  - **Saxony is timing, not a rule gap.** On the first day, Bohemia's `on_startup_effect` fires `flavor_boh.15`, which adds devastation: bohemia_area 50, erzgebirge_area and moravia_area 20. The 1444 save shows exactly these values. Devastation's static applies monthly (`trade_goods_size_modifier` −2 × the share). At 70 days Saxony's local value is 4.246, against the save's 4.404. The load-time dump showed 5.206.
+  - **AI trade leagues.** The 1445 save has 11 leagues the AI formed in the first 70 days: MPA+BPR, MKS+BLI, YOR+KLH, KOC+MAD, MGD+MNA, SUN+BLM, TAU+SDY, NOV+OKA, AYU+MPH, VIJ+MAB and VEN+KNI. Plutocratic monarchies, Novgorod and Venice lead them.
+    - Members get `bonus_from_merchant_republics_for_trade_league_member` (1.0, not 0.5), and their power transfers to the leader. This accounts for part of the Asian gap. Mercator only has the history league (HSA).
+    - **Joining.** The member asks (`CRequestToJoinTradeLeague`, diplomaticaction.cpp, `FUN_14058fd30` executes it). Its AI acceptance is `FUN_140591520`: the leader scores the requester with `FUN_1403a1a60(leader, requester, 0, …)`.
+    - **Inviting.** The leader invites (`FUN_140593a00`, the same function with the invite flag).
+    - **The score (`FUN_1403a1a60`, about 2,100 decompiled lines).** It has only these two game callers, so it is the trade-league acceptance score. Its terms:
+      - ±1000 for the AI's enemy/friendly/neutral settings;
+      - +50 `DIPLO_TRADE_LEAGUE_MORE` for a request;
+      - −40 `DIPLO_NO_TRADE_LEAGUE_LEAD` for an invite, when `FUN_1407acd60` holds for the invitee's government;
+      - then the usual `DIPLO_*` terms: opinion, trust, attitude, army and navy size, border distance, religion, rivals, and `DIPLO_TRADE_LEAGUE_SIZE`.
+    - **Not traced.** Which AI picks whom to ask (the diplomatic AI's action selection). Not ported.
+  - **Ming, +7.5% unexplained.** Ming's own provinces need about +7.5% goods at 70 days: pure-Ming nodes give Beijing 1.076, Xi'an 1.071 and Hangzhou 1.077. Ming's factions, ideas, reform and estates carry no goods modifier, and its celestial decree block is empty.
+  - **Still short.** The Deccan, Hormuz, the Gulf of Aden and Lhasa stay 4–10% low.
 - **Trade leagues.** History's `alliance = { trade_league = 1 }` blocks (Hanseatic_League.txt) are trade leagues, not alliances: the 1444 save lists the members as HSA's `extended_allies`, and its `allies` is empty. The 1444 league is HSA with OLD, HAM, RIG and BRE. The history's landlocked members (LUN, MAG) are left out; requiring a coastal province is inferred.
   - **Power transfer.** A member transfers half its node power to the leader in every node where the leader has power. In the 1445 save, Hamburg gives Lübeck 37.640 of its 75.381 there; Bremen, Riga and Anhalt do the same elsewhere.
   - **Share.** `FUN_140b573a0`'s share is the country's value plus transfers in, minus transfers out: Lübeck has (51.406 + 71.332) / 624.828 = 0.196. That gives the non-members of the Lübeck node 1.097 (0.5 × 0.196), and the members Hamburg and Bremen 1.196 (1.0 × 0.196).
