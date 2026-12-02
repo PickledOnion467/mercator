@@ -837,6 +837,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(const auto goods = province_rules.goods_province.find(source.trade_goods); goods != province_rules.goods_province.end()) {
 					profile.goods_land_forcelimit = goods->second.value("land_forcelimit");
 					profile.goods_naval_forcelimit = goods->second.value("naval_forcelimit");
+					profile.goods_trade_power_modifier = goods->second.value("province_trade_power_modifier");
+					profile.goods_trade_power_value = goods->second.value("province_trade_power_value");
 				}
 				profile.claims = named_countries(source.claims);
 				if(id < province_records.size()) {
