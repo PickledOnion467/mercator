@@ -2202,6 +2202,15 @@ Mercator's AI does none of these.
     - The result is the score / 1000, rounded half away from zero, at least 0. That value goes to `FUN_14017e630(ai, province, value)`.
   - **Porting.** About fifteen predicates and a dozen fields are still unidentified (`FUN_1402fc3e0`, `FUN_140b4e020`, `FUN_1403c4e40`, `FUN_1407ac920`, `FUN_1407acfa0`, +0x1fc8, +0x520, +0x2220, the relation byte +0x1e …).
   - **The saves do hold the result.** Each country's `ai = { }` block lists `conquer_prov = { id value }`: 5,534 entries in the 1444 save, 5,415 in the 1445 save, for 1,380 country slots. It also lists `threat`, `antagonize` and `befriend` with values (3,000–4,000 each), and `personality`, `needs_money` and `treasury`. The common values (1, 2, 30, 60, 400, 500 …) match this score's terms after the / 1000 rounding. This is the target for porting the score, and then the attitudes that trade leagues and alliances need.
+  - **What adds to the list (`FUN_14017e630(ai, province, value)`, ai_strategy.cpp:0x46d "%s is adding %i value to %i").**
+    - It skips the AI's own provinces, and a province flagged +0x959 & 0x10 that the AI has not discovered.
+    - Values add up per province (`FUN_14017f790`). Past 1,000 entries the oldest are dropped.
+    - **Callers:**
+      - the per-province score (step 8, `FUN_140187ad0` → `FUN_140187c00`, above);
+      - **mission triggers:** `FUN_140183420` walks every mission whose required missions are done and evaluates its `ai_weight` (factor × holding modifiers, as for decisions). It divides that by the float `DAT_141dc1938` and hands it to each condition of the mission's trigger through vtable +0x58. Province conditions add the province: `FUN_140be79a0` when the province's owner, or controller per the flag at +0x4b, is the AI and the condition does not yet hold; `FUN_140c09a60` for culture conditions on a province, which adds through `FUN_14017e630`, `FUN_14017e7c0` and `FUN_14017e850`;
+      - `FUN_140be93e0`, `FUN_140c0b6a0` (other trigger handlers);
+      - `FUN_140501290` (a war or peace routine, not read).
+    - **Examples in the 1444 save.** Castile wants Granada's provinces at 66–93 and Morocco's at 60. Turkey wants Constantinople at 724 and Mecca, Medina and Baghdad at 250. France wants Bordeaux at 1300 and English-held Normandy at 200–800. The 60 / 250 plateaus look like mission weights; the uneven values are those plus the province score.
 
 ## Start armies and force limits (1444 and 1445 saves)
 
