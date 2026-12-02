@@ -95,4 +95,18 @@ The functions:
 
 **Mercator (`preview_ai_maintenance`, run from `preview_advance_ai` each month).** It ports war → 1 / 1, armies under 0.9 strength → 0.5 / 0.5, and otherwise 0 / 0. The threat count, the +0x2728 date, the rebel and foreign-army cases and the 0.1 variants are not modelled. Against the 1445 save, scaling the start's army upkeep by the ported slider brings army upkeep within 2% for 445 of 665 countries (6 at slider 1), and fleets for 395 (386).
 
-**Budget status.** Traced; not ported.
+## Advisor budget post (`FUN_1401206a0`, type 0)
+
+- **Range.** Minimum `ADVISOR_BUDGET_FRACTION_MIN` (0.15) × available income; maximum `ADVISOR_BUDGET_FRACTION_MAX` (0.35) ×. Governments with meritocracy (`FUN_1407ac710`) use the `_MERITOCRACY` pair (0.25 / 0.5).
+- **Current spending.** The advisor salaries (country +0x7bc), written into +0x430. With fewer advisors than `DAT_14233d96c` (probably the three slots), the spending is kept inside the range. With all slots full and no promotion need (`FUN_14018f1e0`), it is capped near 0.5 × the minimum fraction.
+- **Step** (the post's fixed step). The cheapest affordable next advisor:
+  - the minimum, over the advisor pool (game +0x1c30), of `FUN_1401ac650`'s cost;
+  - for the three hired advisors (+0x14e0 …), the extra cost of promoting one (a skill level up);
+  - × (`ADVISOR_BUDGET_THRESHOLD` + 0.01), less the current spending.
+- **Priority.**
+  - Up: from `FUN_14011a8d0`, the value of a hire, as (1 + value / 10) × 10 (20 with meritocracy).
+  - Down: from `FUN_14011acf0`, as (1 − value / 10) × 50 (100 with meritocracy).
+  - Both are divided by (1 + 0.25 × loans).
+- **The hire itself** is done by a separate AI routine that spends within this post's +0x430. Not traced yet.
+
+**Budget status.** Traced in part (the army, advisor and type-1 posts, and allocation); not ported.
