@@ -380,7 +380,7 @@ inline void read_preview_government_reforms(mercator::eu4::script::Document cons
 			else if(!field.block && (field.key == "heir" || field.key == "monarchy" || field.key == "is_elective" || field.key == "has_harem" ||
 					field.key == "religion" || field.key == "republic" || field.key == "dictatorship" || field.key == "has_meritocracy" || field.key == "papacy" ||
 					field.key == "maintain_dynasty" || field.key == "has_term_election" || field.key == "foreign_slave_rulers" ||
-					field.key == "royal_marriage" || field.key == "native_mechanic" || field.key == "allow_migration"))
+					field.key == "royal_marriage" || field.key == "native_mechanic" || field.key == "allow_migration" || field.key == "has_devotion"))
 				reform.flags.emplace_back(field.key, field.value == "yes");
 			else if(!field.block && field.key == "duration") reform.duration = std::atoi(field.value.c_str());
 			else if(field.block && field.key == "modifiers") reform.modifiers = preview_modifiers_of(doc, child);

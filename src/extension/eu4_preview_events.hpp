@@ -1339,6 +1339,9 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	}
 	// accepted_culture = X: X is one of the country's accepted cultures (the history's; promotions in play are choices).
 	if(node.key == "accepted_culture") return std::ranges::find(c.accepted_culture_keys, value) != c.accepted_culture_keys.end();
+	// uses_devotion: the government's reforms have has_devotion (theocracies), not the religion. seize_land's ai_will_do is 0
+	// for a country that uses devotion and has no heir, so the HRE theocracies keep their land (1445 save: Alsace church 35).
+	if(node.key == "uses_devotion" && (yes || no) && c.gov_known) return c.gov_devotion == yes;
 	// uses_piety / uses_karma / ... = yes: the country's religion has that flag.
 	if(node.key.starts_with("uses_") && (yes || no)) return catalog.religion_uses.contains(c.religion_key + ":" + node.key) == yes;
 	// None in the preview yet: former colonial nations, revolutions, policies (the player's or the AI's choice).
@@ -2821,7 +2824,7 @@ inline void preview_set_reforms(preview_catalog& catalog, unsigned country, std:
 	c.reform_keys = std::move(reforms);
 	c.gov_heir = c.gov_monarchy = c.gov_elective = c.gov_harem = c.gov_religion = c.gov_republic = false;
 	c.gov_dictatorship = c.gov_meritocracy = c.gov_papacy = c.gov_maintain_dynasty = c.gov_term_election = c.gov_foreign_slave_rulers = false;
-	c.gov_nomad = c.gov_native = c.gov_migratory = false;
+	c.gov_nomad = c.gov_native = c.gov_migratory = c.gov_devotion = false;
 	c.gov_royal_marriage = true;
 	c.gov_term_years = 0;
 	c.government_attributes.clear();
@@ -2847,6 +2850,7 @@ inline void preview_set_reforms(preview_catalog& catalog, unsigned country, std:
 			else if(flag == "native_mechanic") c.gov_native = on;
 			else if(flag == "allow_migration") c.gov_migratory = on;
 			else if(flag == "royal_marriage") c.gov_royal_marriage = on;
+			else if(flag == "has_devotion") c.gov_devotion = on;
 		}
 		if(d->second.duration >= 0) c.gov_term_years = d->second.duration;
 		c.government_attributes.insert(c.government_attributes.end(), d->second.attributes.begin(), d->second.attributes.end());
