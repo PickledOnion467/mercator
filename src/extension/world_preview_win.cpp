@@ -3618,6 +3618,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						if(data.catalog.countries[id].owned)
 						{
 							dump << "gp " << data.catalog.countries[id].tag << " " << preview_great_power_score(data.catalog, id) << "\n";
+							{
+								auto const& k = data.catalog.countries[id];
+								dump << "vals " << k.tag << " mercantilism=" << k.mercantilism << " republican_tradition=" << k.republican_tradition << " devotion=" << k.devotion
+									<< " horde_unity=" << k.horde_unity << " meritocracy=" << k.meritocracy << " absolutism=" << k.absolutism << " navy_tradition=" << k.navy_tradition
+									<< " papal_influence=" << k.papal_influence << " piety=" << k.piety << " church_power=" << k.church_power << " army_professionalism=" << k.army_professionalism << "\n";
+							}
 							dump << "gov " << data.catalog.countries[id].tag << " " << preview_governing_used(data.catalog, id) << " " << preview_governing_capacity(data.catalog.countries[id]);
 							for(auto const& r : data.catalog.countries[id].reform_keys) dump << " " << r;
 							dump << "\n";

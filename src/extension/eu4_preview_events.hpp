@@ -95,6 +95,13 @@ inline std::optional<unsigned> preview_scope_country(preview_trigger_scope const
 // on the country; patriarch_authority_local (local_unrest) in its provinces of its religion (preview_province_unrest; its
 // local_manpower_modifier is not modelled). Start values: 0 (the 1444 save has MOS 0.1, NOV, MOL and WAL 0.05 two days
 // in, from a source not identified).
+// Horde unity (instead of legitimacy) needs The Cossacks: the game's own script gives add_horde_unity only with has_dlc = "The
+// Cossacks" and steppe_horde, else stability (steppe_flavor.txt). The 1445 save (6 DLCs, no Cossacks) has its hordes at
+// legitimacy 100, horde unity 0; the 1444 save (21 DLCs) at horde unity 100, legitimacy 0.
+inline bool preview_uses_horde_unity(preview_catalog const& catalog, preview_country const& c) {
+	return std::ranges::find(c.reform_keys, std::string("steppe_horde")) != c.reform_keys.end() &&
+		std::ranges::find(catalog.active_dlcs, std::string("The Cossacks")) != catalog.active_dlcs.end();
+}
 inline bool preview_has_patriarchs(preview_catalog const& catalog, preview_country const& c) {
 	return catalog.religion_uses.contains(c.religion_key + ":has_patriarchs");
 }
@@ -1137,7 +1144,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// horde horde unity (meritocracy needs the Mandate of Heaven; inferred from the game's description).
 	if(node.key == "legitimacy_equivalent" && !node.block && !scope.province) {
 		double v = c.legitimacy;
-		if(std::ranges::find(c.reform_keys, std::string("steppe_horde")) != c.reform_keys.end()) v = c.horde_unity;
+		if(preview_uses_horde_unity(catalog, c)) v = c.horde_unity;
 		else if(c.gov_republic) v = c.republican_tradition;
 		else if(c.gov_religion) v = c.devotion;
 		return v >= number();
@@ -1999,7 +2006,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "legitimacy") return c.legitimacy >= n;
 		// legitimacy_or_horde_unity: horde unity for a steppe horde, legitimacy otherwise.
 		if(node.key == "legitimacy_or_horde_unity")
-			return (std::ranges::find(c.reform_keys, std::string("steppe_horde")) != c.reform_keys.end() ? c.horde_unity : c.legitimacy) >= n;
+			return (preview_uses_horde_unity(catalog, c) ? c.horde_unity : c.legitimacy) >= n;
 		// crown_land_share: the crown's share of land (percent), when every estate condition was decided.
 		if(node.key == "crown_land_share") {
 			if(!c.estates_known) return std::nullopt;
@@ -5039,6 +5046,7 @@ inline void preview_start_union_rulers(preview_catalog& catalog) {
 		if(senior.ruler.empty()) continue;
 		preview_copy_ruler(senior, c);
 		c.military.army_tradition = 5.0 + 2.0 * c.ruler_skills[2];
+		if(c.navy_tradition > 0) c.navy_tradition = 5.0 + 2.0 * c.ruler_skills[1]; // coastal (compute_preview_military)
 		for(size_t k = 0; k < 3; ++k) c.military.power[k] = 14.0 * preview_monthly_power(c, k);
 	}
 }
@@ -6035,7 +6043,7 @@ inline void preview_apply_level_modifiers(preview_catalog& catalog) {
 	for(auto& k : catalog.countries) {
 		if(!k.owned) continue;
 		const size_t id = size_t(&k - catalog.countries.data());
-		const bool horde = std::ranges::find(k.reform_keys, std::string("steppe_horde")) != k.reform_keys.end();
+		const bool horde = preview_uses_horde_unity(catalog, k);
 		const auto scale = [&](std::string const& name) -> double {
 			if(name == "legitimacy") return !horde && (k.gov_monarchy || k.government_key == "tribal") ? (k.legitimacy - 50.0) / 100.0 : 0.0;
 			if(name == "horde_unity") return horde ? (k.horde_unity - 50.0) / 100.0 : 0.0;
@@ -6062,7 +6070,7 @@ inline void preview_government_values_month(preview_catalog& catalog) {
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& k = catalog.countries[id];
 		if(!k.owned || !k.government_attributes_known) continue;
-		if(std::ranges::find(k.reform_keys, std::string("steppe_horde")) != k.reform_keys.end())
+		if(preview_uses_horde_unity(catalog, k))
 			k.horde_unity = std::clamp(k.horde_unity + preview_country_modifier(k, "horde_unity") / 12.0, 0.0, 100.0);
 		else if(k.gov_monarchy || k.government_key == "tribal") { // tribes use legitimacy as monarchies do (the 1444 save)
 			if(k.overlord && k.subject_type == "personal_union" && k.overlord < catalog.countries.size() && catalog.countries[k.overlord].gov_monarchy)

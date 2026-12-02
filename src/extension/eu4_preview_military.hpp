@@ -35,6 +35,16 @@ inline void compute_preview_military(preview_catalog& catalog, std::array<std::v
 		// Army tradition at the start is 5 + 2 x the ruler's military skill: 1444 save, every country with a ruler
 		// (France 11.07 two days in). The army_tradition static modifier scales with it: +25% land morale at 100.
 		m.army_tradition = 5.0 + 2.0 * (country.ruler.empty() ? 0 : country.ruler_skills[2]);
+		// Navy tradition likewise, 5 + 2 x the ruler's diplomatic skill, for a country with a coastal province (inferred, 1444
+		// save: Albania 14.88 with DIP 5, Crimea and the Ottomans 12.89 with DIP 4, England 4.96 with 0; landlocked Kazan,
+		// Augsburg and Hungary 0).
+		{
+			const unsigned id = unsigned(&country - catalog.countries.data());
+			bool coastal = false;
+			for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size() && !coastal; ++p)
+				coastal = catalog.owners[p] == id && catalog.province_profiles[p].coastal;
+			country.navy_tradition = coastal ? 5.0 + 2.0 * (country.ruler.empty() ? 0 : country.ruler_skills[1]) : 0.0;
+		}
 		m.discipline = 1 + mod("discipline");
 		m.land_morale = land_base * (1 + (mod("land_morale") - land_base) + .25 * m.army_tradition / 100.0);
 		m.naval_morale = naval_base * (1 + (mod("naval_morale") - naval_base));

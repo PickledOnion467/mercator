@@ -2231,3 +2231,21 @@ Army tradition within 2% after 70 days: 517 of 664 (406 before both). The rest i
 
 **Great power score: tributaries do not count** (inferred). `GREAT_POWER_SUBJECT_CONTRIBUTION` (0.5) of a subject's development is added for subjects other than `tributary_state`. The 1445 save has Ming at 1,102 (its own development) where its tributaries' half gave 1,555; Majapahit and Ava likewise. `MERCATOR_PROVINCE_DUMP=ALL` writes `gp TAG score`; scratchpad `cmpgp.py` compares it with the save's `great_power_score`. Within 1%: 549 of 558 (546). The rest come from subjects gained in those 70 days (Lower Bavaria's union over Ingolstadt, Delhi's subject).
 
+## Horde unity needs The Cossacks; start navy tradition
+
+**Horde unity** replaces legitimacy only with The Cossacks. The game's script gives `add_horde_unity` only under `has_dlc = "The Cossacks"` and `has_reform = steppe_horde` (else stability; steppe_flavor.txt). The 1445 save (6 DLCs, no Cossacks) has its hordes at legitimacy 100 and horde unity 0; the 1444 save (21 DLCs) the reverse. `preview_uses_horde_unity` now checks both at import and in the monthly updates and triggers.
+
+**Start navy tradition** is 5 + 2 × the ruler's diplomatic skill for a country with a coastal province, else 0 (inferred from the 1444 save: Albania 14.88 with DIP 5, Crimea and the Ottomans 12.89 with DIP 4, England 4.96 with 0; landlocked Kazan, Augsburg and Hungary 0). Personal-union juniors take it from the senior's ruler, as army tradition does.
+
+`MERCATOR_PROVINCE_DUMP=ALL` writes `vals TAG key=value ...` (mercantilism, republican tradition, devotion, horde unity, meritocracy, absolutism, navy tradition, papal influence, piety, church power, army professionalism); scratchpad `cmpvals.py` compares it with the save.
+
+| Value (within 2% after 70 days) | Before | After |
+|---|---|---|
+| Navy tradition | 383 | 593 |
+| Horde unity | 648 | 664 of 664 |
+| Legitimacy | 640 | 656 |
+
+Left: papal influence (Catholics gain about 0.23 in 70 days), piety, devotion's drift, and army professionalism (+0.1 here for some countries, 0 in the save).
+
+Note for test runs: ctest inherits the shell's `MERCATOR_*` variables, so the GPU tests fail when run from a shell with `MERCATOR_CLOCK_PROFILE` set.
+

@@ -2126,7 +2126,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				entry.piety = std::clamp(record.piety, -1.0, 1.0);
 				entry.army_professionalism = std::clamp(record.army_professionalism, 0.0, 1.0);
 				if(definition.government == "republic") entry.republican_tradition = 100;
-				if(std::ranges::find(record.reforms, std::string("steppe_horde")) != record.reforms.end()) { entry.horde_unity = 100; entry.legitimacy = 0; } // hordes: horde unity, no legitimacy
+				if(std::ranges::find(record.reforms, std::string("steppe_horde")) != record.reforms.end() && std::ranges::find(catalog.active_dlcs, std::string("The Cossacks")) != catalog.active_dlcs.end()) { entry.horde_unity = 100; entry.legitimacy = 0; } // hordes: horde unity, no legitimacy
 				entry.ruler_modifiers = record.ruler_modifiers;
 				// A history without government_rank leaves the game's default: kingdom (2), except where the basic reform fixes
 				// the rank (native_basic_reform: fixed_rank = 1). In the 1444 save 195 such countries are rank 2.
