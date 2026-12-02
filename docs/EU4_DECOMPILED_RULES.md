@@ -199,6 +199,22 @@ The distance (`FUN_14088a390`) is great-circle, converted to map pixels (5632 to
 - **Home node power.** `TRADE_CAPITAL_POWER` (5), plus caravan power (development / 3, within 2..50) only when the node is `inland = yes` in common/tradenodes. Mewar's home Gujarat has its province power + 5; Rwanda's inland African Great Lakes has + 5 + 6. Home power now matches for 73 of 80 countries with neither ships nor merchants (55 before), and node retention within 0.05 for 34 of 77 nodes (25). Trade income within 5% fell from 132 to 124: the save's countries mostly have a merchant at home (+2), which the AI places in the first days, and the old caravan power had been offsetting it.
 - **Demand factor.** A country's node `val` is `max_pow` × `max_demand`. `max_demand` is 1 + its `global_trade_power` (prestige's 0.15 at 100, ideas), + 0.1 in its home node (`TRADE_POWER_HOME_BONUS`), halved when it collects away from home. Examples: Sweden 0.996 everywhere and 1.096 at home; England 1.067 / 1.167; Naples 0.497 collecting in Venice. Applied before the inland caravan fix, trade income within 5% fell from 132 to 123. Applied after it, the result is 126 (from 124), with production 393 and node retention 32 of 77 (34). It is applied.
 
+## Government factions (not modelled)
+
+**What they give.** Merchant republics (`mr_aristocrats`, `mr_traders`, `mr_guilds`) and Ming (`temples`, `enuchs`, `bureaucrats`) have factions (common/factions). The faction in power gives its modifiers, and they explain several remaining gaps against the 1445 save:
+- `mr_guilds` gives `global_manpower_modifier` −0.1, so Ragusa, Genoa, Pskov and Lübeck have 0.9 × Mercator's manpower. It also gives `global_trade_goods_size_modifier` +0.1, part of Novgorod's and Pskov's own goods bonus.
+- `enuchs` gives `global_prov_trade_power_modifier` +0.1: Ming's province trade power is 8–10% above Mercator's.
+
+**In the saves.**
+- 1445.1.20: every merchant republic has the guilds at about 40 (aristocrats 35, traders 25); Ming has the eunuchs at 40.
+- 1444.11.13: two days in, the leading faction already differs by country (Ragusa and Lübeck traders, Genoa aristocrats, Pskov, Novgorod and Venice guilds).
+
+**Traced.**
+- `FUN_14037e130` (the start): each faction gets 40, or 30 when there is more than one, through `FUN_14037de80`.
+- Later changes come only through `FUN_14037de80`: events' `add_faction_influence` (`FUN_140671850`) and power spending's faction boost (`FACTION_BOOST_SIZE` 10, case 0x17 of `FUN_14094fcb0`, which the AI uses).
+
+**Not ported.** No monthly drift was found, so the split in the saves comes from events and AI spending.
+
 ## Trade goods' province modifiers
 
 Each good's `province = { }` block applies to the provinces producing it (common/tradegoods/00_tradegoods.txt). They now go through `preview_province_local` with the buildings and province modifiers (force limits and state maintenance add them themselves):
