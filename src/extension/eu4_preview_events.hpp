@@ -2793,6 +2793,13 @@ inline void preview_missionaries_month(preview_catalog& catalog) {
 // the new ones' go on (the basic reform counts while the list does not hold it, as at the import); the government
 // attributes the rules read (heir, monarchy, is_elective, has_harem, duration ...) and the custom attributes are rebuilt
 // from the basic reform then the reforms in order, over defaults_reform's values; the government page lists the reforms.
+// Envoy counts are kept apart from start_modifiers; a reform's diplomats, merchants, missionaries or colonists move them too.
+inline void preview_adjust_envoys(preview_country& c, std::string const& name, double value) {
+	if(name == "diplomats") c.diplomats += value;
+	else if(name == "merchants") c.merchants += value;
+	else if(name == "missionaries") c.missionaries += value;
+	else if(name == "colonists") c.colonists += value;
+}
 inline void preview_set_reforms(preview_catalog& catalog, unsigned country, std::vector<std::string> reforms) {
 	auto& c = catalog.countries[country];
 	const auto with_basic = [&](std::vector<std::string> const& list) {
@@ -2805,7 +2812,7 @@ inline void preview_set_reforms(preview_catalog& catalog, unsigned country, std:
 	};
 	for(auto const& key : with_basic(c.reform_keys))
 		if(const auto d = catalog.reform_data_by_key.find(key); d != catalog.reform_data_by_key.end())
-			for(auto const& [name, value] : d->second.modifiers) c.start_modifiers[name] -= value;
+			for(auto const& [name, value] : d->second.modifiers) { c.start_modifiers[name] -= value; preview_adjust_envoys(c, name, -value); }
 	c.reform_keys = std::move(reforms);
 	c.gov_heir = c.gov_monarchy = c.gov_elective = c.gov_harem = c.gov_religion = c.gov_republic = false;
 	c.gov_dictatorship = c.gov_meritocracy = c.gov_papacy = c.gov_maintain_dynasty = c.gov_term_election = c.gov_foreign_slave_rulers = false;
@@ -2817,7 +2824,7 @@ inline void preview_set_reforms(preview_catalog& catalog, unsigned country, std:
 	for(auto const& key : with_basic(c.reform_keys)) {
 		const auto d = catalog.reform_data_by_key.find(key);
 		if(d == catalog.reform_data_by_key.end()) continue;
-		for(auto const& [name, value] : d->second.modifiers) c.start_modifiers[name] += value;
+		for(auto const& [name, value] : d->second.modifiers) { c.start_modifiers[name] += value; preview_adjust_envoys(c, name, value); }
 		for(auto const& [flag, on] : d->second.flags) {
 			if(flag == "heir") c.gov_heir = on;
 			else if(flag == "monarchy") c.gov_monarchy = on;

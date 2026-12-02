@@ -2021,7 +2021,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				};
 				entry.tolerance = {total("tolerance_own"), total("tolerance_heretic"), total("tolerance_heathen")};
 				entry.missionary_strength = total("global_missionary_strength");
-				entry.merchants = total("merchants");
+				// Merchants like the other envoys: the religion's part here, base values, reforms and traditions from start_modifiers
+				// below (reform merchants were missing: plutocratic_reform's Burmese states have 3 in the 1445 save, not 2).
+				entry.merchants = preview_modifier_sum(religion->second.country, "merchants");
 				// Envoys besides merchants: the religion's part here; base values, reforms and traditions are added from
 				// start_modifiers once those are all read (below).
 				entry.diplomats = preview_modifier_sum(religion->second.country, "diplomats");
@@ -2486,7 +2488,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			if(const auto ranked = rank_modifiers.find(entry.rank); ranked != rank_modifiers.end())
 				for(auto const& [key, value] : ranked->second) entry.start_modifiers[key] += value;
 			for(auto [field, key] : {std::pair{&entry.diplomats, "diplomats"}, std::pair{&entry.missionaries, "missionaries"},
-					std::pair{&entry.colonists, "colonists"}})
+					std::pair{&entry.colonists, "colonists"}, std::pair{&entry.merchants, "merchants"}})
 				if(const auto found = entry.start_modifiers.find(key); found != entry.start_modifiers.end()) *field += found->second;
 		}
 	}
@@ -2732,6 +2734,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						if(key == "diplomats") country.diplomats -= value;
 						else if(key == "missionaries") country.missionaries -= value;
 						else if(key == "colonists") country.colonists -= value;
+						else if(key == "merchants") country.merchants -= value;
 					}
 				if(const auto ranked = rank_modifiers.find(1u); ranked != rank_modifiers.end())
 					for(auto const& [key, value] : ranked->second) country.start_modifiers[key] += value;
