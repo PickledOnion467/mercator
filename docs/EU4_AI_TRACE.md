@@ -477,3 +477,12 @@ So the wanted-province score's "revolts" term reads: when the AI is not a mercha
     - a yearly-corruption test, not ported.
   - The command (`FUN_1405d4900`) spends charges (one per 12 months stored, up to 60). Each gives the loan size in ducats (estimated loan × 6) and `DEBASE_ADDED_CORRUPTION` (2) corruption. So the save's 2.0 is one charge, taken when the treasury fell below 10.
   - In Mercator only the Ottomans debase (wrongly), against 38 countries in the save. Mercator's AIs rarely spend below 10 ducats: treasury matches for only 100 of 664. Corruption therefore matches 607 of 664 (616 before, with seed noise). The rule will start to match once the AI's spending (budget, recruiting, advisors, buildings) is ported.
+  - **Second path (same function, on the fifth day: index mod 5 equal to the day's).** It takes loans first:
+    - The limit L is 6 loans, or 10 when `FUN_1403b4a60(c, 1, 0, 0)` holds; it is × `DAT_141dc1690` with a war target at +0xcf8.
+    - It acts only when the country cannot pay a wanted purchase. Either +0x710 (with flag +0x716) prices above the treasury (`FUN_140348330` kind 1 or 2), or +0x70c (with flag +0x715) prices above it (kind 5).
+    - With the flag +0x4bf from the list at +0x1280+0x80, it takes a loan (`FUN_14033f130`).
+    - With fewer than L loans, it takes a loan when `FUN_1403b4a60(c, 0, 1, 0)`, `FUN_1403747b0` > 199 or `FUN_140359f20` > 199.
+    - Otherwise, below the treasury threshold, it debases when it has fewer than ceil(1.5 × L) loans and the charge and corruption tests pass.
+  - **The charge counter** +0x109c is the save's `debase_recharge_need`. A debase needs DEBASE_MAX_STORED_MONTHS (60) − it ≥ DEBASE_MONTHS_PER_CHARGE (12). After a debase it stands at 12 and falls by one a month (the 1445 save: 9 for 30 countries, 10 for 7).
+  - **The payout** is floor(6 × estimated loan): Kumaon 1 (0.255), Epirus 5 (0.935), the Nogai 46 (7.82), Venice 89 (14.875). It is booked under income slot 9 (loans).
+  - **Open (1445 save, 37 debasers).** Most are minors that end near 55 ducats with no hiring or recruiting. They debased in the first month (recharge 9), so their treasury (+0xbb0) was under 10 at an AI tick then, which Mercator's treasuries (50 + a month) never are. Two guesses, neither confirmed: the start gift max(2X, 50) arrives after the first AI ticks, or some start spending is not in the ledger. The first path's flag loop (+0x4bd – +0x4c1 over the list at +0x1280+0x80) is not identified.
