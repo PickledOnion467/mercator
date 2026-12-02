@@ -2440,6 +2440,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					for(auto& l : land) l *= (100.0 - 30.0) / (100.0 - crown);
 					crown = 30.0;
 				}
+				// The history privileges' benefits, penalties and max_absolutism (preview_grant_privilege's modifiers): Poland's
+				// estate_nobles_golden_liberty global_manpower_modifier +0.33 (1445 save: max manpower 26.5k, 19.7k without it).
+				for(auto const& privilege : start_privileges)
+					if(const auto def = std::ranges::find(catalog.privilege_defs, privilege, &preview_catalog::privilege_def::key); def != catalog.privilege_defs.end())
+						for(auto const& [key, value] : def->modifiers) entry.start_modifiers[key] += value;
 				// The history privileges' land_share, taken from the crown (preview_grant_privilege's terms).
 				for(auto const& privilege : start_privileges)
 					if(const auto def = std::ranges::find(catalog.privilege_defs, privilege, &preview_catalog::privilege_def::key); def != catalog.privilege_defs.end() && def->land_share != 0)
