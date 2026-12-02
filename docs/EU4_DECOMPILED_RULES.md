@@ -2112,6 +2112,22 @@ Mercator's AI does none of these.
   12. `FUN_14018dd00`.
 - **The merge step.** Each list is merged with `FUN_14017fc00`. The enemy list (+0xf0) then drops entries already covered by the AI's wanted provinces (+0x98) or a positive entry in the maps at +0x188 / +0x1b0.
 - **Size.** Each step is several hundred decompiled lines. This is the AI diplomacy foundation, ported in this order, one function per step, each checked against the 1445 save's rivals, alliances and attitudes.
+- **The steps surveyed** (decompiled lines, log strings):
+
+  | Step | Lines | Log strings / role |
+  |---|---|---|
+  | 2 `FUN_1401829b0` | 351 | "vAIGoodness for %s", "Building strategy for %s. Decision: %s. Weight: %d": the AI's decision weights, not provinces |
+  | 3 `FUN_140183420` | 232 | — |
+  | 4 `FUN_1401839d0` | 163 | — |
+  | 5 `FUN_1401855c0` | 711 | "AddAccessScore for %s from %s": military access |
+  | 6 `FUN_140186ac0` | 607 | reads the wanted provinces (+0x98, a list of province id +0x10 / value +0x14) into a per-target score: (8 × … + 10 × …) × (level + 1) / 3 + rand + 1000 × the province's value |
+  | 7 `FUN_14018aa50` | 335 | "Is CelestialEmpire", "wants subjugate": subjugation wishes |
+  | 8 `FUN_140187ad0` | 76 | — |
+  | 9 `FUN_140189e70` | 385 | "RebuildThreatList", "AddThreat": threats |
+  | 11 `FUN_14018c8f0` | 695 | "Border Distance %d", `ai_diplomat`; reads +0x98 |
+  | 12 `FUN_14018dd00` | 153 | — |
+
+- **The wanted provinces (+0x98) are written outside `CalcObjectives`.** That writer, the province-conquest evaluation, is the next thing to find.
 
 ## Start armies and force limits (1444 and 1445 saves)
 
