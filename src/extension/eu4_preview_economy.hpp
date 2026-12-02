@@ -148,7 +148,7 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 			// first days: without Leviathan or Dharma, history's mandala_reform / nayankara_reform fail their potential and the
 			// level is left empty. At 30 days, against the 1445 save: production within 2% 469 of 663 (404 without), trade
 			// within 5% 143 (125), node local values within 2% 48 of 80 (41).
-			if(r == "veche_republic" || r == "veche_republic_legacy" || r == "trading_city" || r == "trading_city_legacy" || r == "plutocratic_reform") return true;
+			if(r == "veche_republic" || r == "veche_republic_legacy" || r == "trading_city" || r == "trading_city_legacy" || r == "plutocratic_reform" || r == "arabic_plutocracy_reform") return true;
 			const auto found = catalog.reform_data_by_key.find(r);
 			return found != catalog.reform_data_by_key.end() && std::ranges::find(found->second.attributes, std::string("is_merchant_republic")) != found->second.attributes.end();
 		});

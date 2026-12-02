@@ -147,7 +147,13 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 	for(size_t c = 1; c < countries; ++c)
 		for(auto const& m : catalog.countries[c].merchants_placed) {
 			if(!m.node || m.node >= nodes || m.days_left) continue;
-			power[m.node][unsigned(c)] += 2.0;
+			// MERCHANT_MAX_POWER_BONUS (2) + the country's placed_merchant_power (arabic_plutocracy_reform 5: the 1445 save's
+			// ORM and OMA steering merchants carry 5 more than the rest).
+			{
+				double bonus = 2.0;
+				if(const auto f = catalog.countries[c].start_modifiers.find("placed_merchant_power"); f != catalog.countries[c].start_modifiers.end()) bonus += f->second;
+				power[m.node][unsigned(c)] += bonus;
+			}
 			// A merchant in the home node collects there anyway; it adds the power bonus and TRADE_MERCHANT_PRESENT (1445
 			// save: RWA max_pow 17.32 = province 4.32 + capital 5 + caravan 6 + 2; money / total 1.196 for RWA, 1.193 BUU).
 			if(m.node == home[c]) { home_merchant[c] = 1; continue; }
