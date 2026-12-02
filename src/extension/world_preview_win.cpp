@@ -1293,6 +1293,16 @@ struct preview {
 					{ const preview_clock_profile _p("roll_events"); preview_roll_events(data.catalog, id, ymd.year, event_dice); }
 					{ const preview_clock_profile _p("roll_province_events"); preview_roll_province_events(data.catalog, id, ymd.year, event_dice); }
 				}
+				// AI decisions: once a month per country, on the day (its index mod the month's length) + 1 (FUN_1400b0fa0).
+				{
+					static constexpr int month_days[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+					const int days = month_days[std::clamp(int(ymd.month) - 1, 0, 11)];
+					const preview_clock_profile _p("ai_decisions");
+					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
+						if(!data.catalog.countries[id].owned || int(id) == int(frontend.playing_country()) || int(id % unsigned(days)) + 1 != int(ymd.day)) continue;
+						preview_ai_decisions(data.catalog, id, uint16_t(state.current_date.value), int(ymd.year));
+					}
+				}
 				std::erase_if(data.catalog.pending_events, [&](auto const& p) { return !preview_find_event(data.catalog, p.id); });
 				if(!data.catalog.pending_events.empty()) frontend.invalidate();
 			}
@@ -3626,6 +3636,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								if(m.node < data.catalog.trade_node_names.size())
 									dump << "merchant " << k.tag << " " << simple_fs::native_to_utf8(data.catalog.trade_node_names[m.node]) << " "
 										<< (m.days_left ? "travel" : m.steer ? "steer" : "collect") << "\n";
+					// decision TAG key: the AI's decisions, in the order taken.
+					for(auto const& [who, index] : data.catalog.decisions_taken)
+						if(who < data.catalog.countries.size() && index < data.catalog.decisions.size())
+							dump << "decision " << data.catalog.countries[who].tag << " " << data.catalog.decisions[index].key << "\n";
 					// gov TAG used capacity: for the save's used_governing_capacity.
 					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
 						if(data.catalog.countries[id].owned)

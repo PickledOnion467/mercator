@@ -4764,6 +4764,30 @@ inline double preview_ai_will_do(mercator::eu4::script::Document const& doc, uin
 	}
 	return will;
 }
+// The AI's decisions (eu4.exe FUN_1400b5e10, from the AI tick FUN_1400b0fa0 once a month: on the day of the month equal
+// to the country's index modulo the month's length). Unless the player changed its AI settings (FUN_1409d45a0), the
+// country walks the decisions in load order and takes the first whose potential and allow hold and whose ai_will_do
+// (FUN_140487f60: the factor x each holding modifier's factor, in thousandths) is at least 1/1000; at most one a month.
+// The decision also must not be on a list at country +0xe0 (not identified; taken as empty). Triggers Mercator cannot
+// decide count as not holding. 1445 save: 49 of 56 Muslim countries whose ruler has DIP >= 3 hold sect_practices
+// (denouncement_of_sect_practices), none of the others.
+inline void preview_ai_decisions(preview_catalog& catalog, unsigned country, uint16_t today, int year) {
+	if(!country || country >= catalog.countries.size() || !catalog.countries[country].owned) return;
+	const preview_trigger_scope scope{&catalog, country, year};
+	for(auto const& d : catalog.decisions) {
+		if(!d.effect || !d.ai_will_do) continue;
+		auto const& doc = *catalog.event_documents[d.document];
+		if(d.potential && preview_eval_trigger(doc, d.potential, scope) != true) continue;
+		if(d.allow && preview_eval_trigger(doc, d.allow, scope) != true) continue;
+		if(preview_ai_will_do(doc, d.ai_will_do, scope) < 0.001) continue;
+		std::mt19937 random(uint32_t(today) * 7919u + country);
+		preview_effect_context ctx{&catalog, country, today, year, &catalog.pending_events};
+		ctx.random = &random;
+		preview_run_effects(doc, d.effect, ctx);
+		catalog.decisions_taken.emplace_back(country, size_t(&d - catalog.decisions.data()));
+		return;
+	}
+}
 // The AI's crown land interactions (eu4.exe FUN_1400a00e0's last step, ai.cpp): of the interactions whose trigger holds
 // and whose cooldown has passed (FUN_1404128b0), the one with the highest ai_will_do (FUN_140727e60) above
 // ESTATE_INTERACTION_THRESHOLD (49.9) is carried out (command vtable 0x141c38ea0), and cannot be used again for its

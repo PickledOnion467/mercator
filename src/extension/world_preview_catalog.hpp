@@ -566,6 +566,11 @@ struct preview_catalog {
 	std::vector<std::shared_ptr<mercator::eu4::script::Document>> event_documents;
 	struct event_entry { std::string id; uint32_t document = 0, node = 0, trigger = 0; bool triggered_only = false; double mtth_months = 0; bool province = false; };
 	std::vector<event_entry> country_events;
+	// decisions/*.txt country_decisions, in load order (the AI takes the first that qualifies): the blocks' node indexes in
+	// event_documents[document], 0 when absent.
+	struct decision_entry { std::string key; uint32_t document = 0, potential = 0, allow = 0, effect = 0, ai_will_do = 0; };
+	std::vector<decision_entry> decisions;
+	std::vector<std::pair<unsigned, size_t>> decisions_taken; // (country, decision index), in order, for MERCATOR_PROVINCE_DUMP
 	// Per country event (same order), the tag its trigger requires at the top level (`tag = X`), empty when none: a
 	// filter that skips the trigger for every other country (filled on first use).
 	std::vector<std::string> event_required_tags;

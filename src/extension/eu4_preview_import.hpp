@@ -1374,6 +1374,32 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(document->nodes[top].block) catalog.scripted_effects.insert_or_assign(document->nodes[top].key, std::pair{index, top});
 			catalog.event_documents.push_back(std::move(document));
 		}
+		// Decisions (decisions/*.txt, country_decisions = { key = { potential allow effect ai_will_do } }), for the AI's
+		// monthly pass (preview_ai_decisions).
+		for(auto const& entry : files.list("decisions", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto document = std::make_shared<mercator::eu4::script::Document>(
+				mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			if(document->nodes.empty()) continue;
+			const auto index = uint32_t(catalog.event_documents.size());
+			for(auto top = document->nodes[0].first_child; top; top = document->nodes[top].next_sibling) {
+				if(!document->nodes[top].block || document->nodes[top].key != "country_decisions") continue;
+				for(auto d = document->nodes[top].first_child; d; d = document->nodes[d].next_sibling) {
+					if(!document->nodes[d].block) continue;
+					preview_catalog::decision_entry decision{document->nodes[d].key, index};
+					for(auto f = document->nodes[d].first_child; f; f = document->nodes[f].next_sibling) {
+						auto const& n = document->nodes[f];
+						if(!n.block) continue;
+						if(n.key == "potential") decision.potential = f;
+						else if(n.key == "allow") decision.allow = f;
+						else if(n.key == "effect") decision.effect = f;
+						else if(n.key == "ai_will_do") decision.ai_will_do = f;
+					}
+					catalog.decisions.push_back(std::move(decision));
+				}
+			}
+			catalog.event_documents.push_back(std::move(document));
+		}
 		// Country events (events/*.txt) for the event engine (eu4_preview_events.hpp).
 		for(auto const& entry : files.list("events", ".txt")) {
 			const auto path = files.resolve(entry);
