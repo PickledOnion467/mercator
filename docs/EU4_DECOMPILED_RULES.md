@@ -2234,6 +2234,7 @@ Mercator's AI does none of these.
       - A first fit (border, capital's area, several areas, coastal, same religion) is exact for 237 of 1,431. The religion-count, trade, HRE and owner terms still have to be added.
       - **Wanted provinces and `antagonize` go together.** In the 1444 save, the owner of a wanted province is on the AI's own `antagonize` list for 98% of the entries (95% of those with value 1, 94% with value 2). Only 1–4% of the value-1 and value-2 owners are rivals, and 7–19% threats.
       - The value-1 and value-2 entries are mostly the owner's capital (56% and 78%), and nearly all lie in the AI capital's superregion. They look like a term per antagonized country, not the province score's border or core terms.
+      - **Which province gets the value 1.** For 907 one-province owners it is their only province. For larger owners a single province is often listed, not always the capital: Denmark wants Groningen for Friesland and Königsberg for the Teutonic Order, Athens a Neapolitan province for Aragon. Of 151 such cases the listed province is the owner's closest by neighbour hops from the AI's capital in 105, but the closest in straight-line distance only in 56. So neither rule holds; the source is still to be traced.
       - The model (tools/eu4_ai_prototype) is at 285 of 5,507 exact. Treating "same trade node as the AI capital" as the trade test makes it worse (168), so that test is something else.
 
 ## Start armies and force limits (1444 and 1445 saves)

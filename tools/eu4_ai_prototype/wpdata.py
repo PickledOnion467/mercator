@@ -21,6 +21,6 @@ for t,b in parts.items():
     overlord=g(b,'overlord'), rank=int(g(b,'government_rank') or 0))
 M={}
 for l in open(sys.argv[2]):
-  x=l.split(); M[int(x[0])]=dict(area=x[1],region=x[2],superregion=x[3],continent=x[4],node=int(x[5]),coastal=x[6]=='1',hre=x[7]=='1',water=x[8]=='1',nb=[int(v) for v in x[9:]])
+  x=l.split(); M[int(x[0])]=dict(area=x[1],region=x[2],superregion=x[3],continent=x[4],node=int(x[5]),coastal=x[6]=='1',hre=x[7]=='1',water=x[8]=='1',x=float(x[9])*5632,y=float(x[10])*2048,nb=[int(v) for v in x[11:]])
 json.dump(dict(P=P,C=C,M=M),open(sys.argv[3],'w'))
 print(len(P),len(C),len(M))
