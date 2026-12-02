@@ -3573,9 +3573,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					for(auto const& k : data.catalog.countries)
 						if(k.owned)
 							for(size_t e = 0; e < k.estate_keys.size() && e < k.estate_loyalty.size(); ++e)
-								dump << "loyalty " << k.tag << " " << k.estate_keys[e] << " " << k.estate_loyalty[e] << " " << preview_estate_equilibrium(data.catalog, unsigned(&k - data.catalog.countries.data()), e) << "\n";
+								dump << "loyalty " << k.tag << " " << k.estate_keys[e] << " " << k.estate_loyalty[e] << " " << preview_estate_equilibrium(data.catalog, unsigned(&k - data.catalog.countries.data()), e) << " land=" << (e < k.estate_land.size() ? k.estate_land[e] : -1.0) << " influence=" << (e < k.estate_influence.size() ? k.estate_influence[e] : -1.0) << "\n";
 					for(auto const& k : data.catalog.countries)
-						if(k.owned) { dump << "advisors " << k.tag << " " << std::ranges::count_if(k.advisors, [](auto const& a) { return a.has_value(); }) << " pool=" << k.advisor_pool.size(); for(auto const& a : k.advisors) if(a) dump << " " << a->type << ":" << a->skill; dump << "\n"; dump << "privileges " << k.tag; for(auto const& pk : k.privilege_keys) dump << " " << pk; dump << "\n"; dump << "merchants " << k.tag << " " << k.merchants; for(auto const& t : k.merchants_placed) dump << " " << t.node << ":" << t.steer << ":" << t.direction; dump << "\n"; }
+						if(k.owned) { dump << "advisors " << k.tag << " " << std::ranges::count_if(k.advisors, [](auto const& a) { return a.has_value(); }) << " pool=" << k.advisor_pool.size(); for(auto const& a : k.advisors) if(a) dump << " " << a->type << ":" << a->skill; dump << "\n"; dump << "privileges " << k.tag; dump << " crown=" << k.crown_land; for(auto const& pk : k.privilege_keys) dump << " " << pk; dump << "\n"; dump << "merchants " << k.tag << " " << k.merchants; for(auto const& t : k.merchants_placed) dump << " " << t.node << ":" << t.steer << ":" << t.direction; dump << "\n"; }
 				}
 				// MERCATOR_PROVINCE_DUMP=<tag>: that country's provinces (raw goods, price, local efficiency, production, tax).
 				char tag[16] = {};

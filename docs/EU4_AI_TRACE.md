@@ -187,7 +187,11 @@ The lowest-scoring privilege that may be revoked is taken. The lowest below `EST
   - slot modifiers;
   - conditional, land-ownership and scaled modifiers;
   - the 64-day schedule.
-- **Against the 1445 save** (`MERCATOR_ESTATE_DRIFT=1`, with the save's DLCs via `MERCATOR_DLCS`): each country's privileges match exactly for 594 of 665 (146 with none granted). The rest are mostly privileges from events or later choices (`estate_church_heir_shrine` 43, `estate_nobles_strong_duchies` 13).
+- **Against the 1445 save** (`MERCATOR_ESTATE_DRIFT=1`, with the save's DLCs via `MERCATOR_DLCS`): each country's privileges match exactly for 645 of 665 (594 before two trigger fixes).
+  - `has_government_attribute` now also reads the reforms' flags (`heir`, `monarchy` …): `estate_church_heir_shrine`'s is_valid needs `heir`, and 43 Fetishist countries hold it.
+  - Inside `calc_true_if`, an `all_<country scope>` counts each country it matches: `estate_nobles_strong_duchies` needs two or more vassals, marches or unions, and 13 countries hold it.
+  - The 73 cap for a land-share privilege is on the estate's influence, not its land (`FUN_14009b330`).
+  - Still missing: `estate_church_religious_state` in 8 countries. It needs 43% crown land, and the save's start shares (e.g. MAK: nobles 36.666, burghers 18.334, crown 45) don't follow Mercator's start distribution (nobles 40, burghers 20, crown 40). The start's land rule is not fully traced; `FUN_14040e450` is only the per-development step.
 - **DLCs matter.** With every installed DLC (an empty game.log), Emperor's `estate_nobles_supremacy_over_crown` and others are granted too, and the match falls to 132.
 
 ## Crown land interactions (ported)

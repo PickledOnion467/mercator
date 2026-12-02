@@ -356,6 +356,30 @@ inline void preview_queue_event(preview_catalog& catalog, unsigned country, std:
 	event.country = country;
 	catalog.ai_events.push_back(std::move(event));
 }
+// The countries an any_/all_ ally, enemy_country, subject_country or neighbor_country scope runs over.
+inline std::vector<unsigned> preview_related_countries(preview_catalog const& catalog, unsigned country, std::string const& key) {
+	std::vector<unsigned> who;
+	if(country >= catalog.countries.size()) return who;
+	if(key.ends_with("ally")) who = catalog.countries[country].allies;
+	else if(key.ends_with("enemy_country")) {
+		for(auto const& w : catalog.wars) {
+			const bool att = std::ranges::find(w.attackers, country) != w.attackers.end();
+			const bool def = std::ranges::find(w.defenders, country) != w.defenders.end();
+			if(!att && !def) continue;
+			for(const auto k : att ? w.defenders : w.attackers) if(std::ranges::find(who, k) == who.end()) who.push_back(k);
+		}
+	}
+	else if(key.ends_with("subject_country")) { for(unsigned k = 1; k < catalog.countries.size(); ++k) if(catalog.countries[k].overlord == country) who.push_back(k); }
+	else {
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.neighbors.size(); ++p) {
+			if(catalog.owners[p] != country) continue;
+			for(const auto q : catalog.neighbors[p])
+				if(q < catalog.owners.size() && catalog.owners[q] && catalog.owners[q] != country && std::ranges::find(who, catalog.owners[q]) == who.end())
+					who.push_back(catalog.owners[q]);
+		}
+	}
+	return who;
+}
 inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Document const& doc, uint32_t index, preview_trigger_scope const& scope) {
 	auto const& node = doc.nodes[index];
 	auto const& catalog = *scope.catalog;
@@ -550,25 +574,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		// Enemies: the countries on the other side of a war the country is in.
 		if(node.key == "any_ally" || node.key == "any_subject_country" || node.key == "any_neighbor_country" || node.key == "all_ally" || node.key == "all_subject_country" ||
 				node.key == "all_neighbor_country" || node.key == "any_enemy_country" || node.key == "all_enemy_country") {
-			std::vector<unsigned> who;
-			if(node.key.ends_with("ally")) who = c.allies;
-			else if(node.key.ends_with("enemy_country")) {
-				for(auto const& w : catalog.wars) {
-					const bool att = std::ranges::find(w.attackers, scope.country) != w.attackers.end();
-					const bool def = std::ranges::find(w.defenders, scope.country) != w.defenders.end();
-					if(!att && !def) continue;
-					for(const auto k : att ? w.defenders : w.attackers) if(std::ranges::find(who, k) == who.end()) who.push_back(k);
-				}
-			}
-			else if(node.key.ends_with("subject_country")) { for(unsigned k = 1; k < catalog.countries.size(); ++k) if(catalog.countries[k].overlord == scope.country) who.push_back(k); }
-			else {
-				for(size_t p = 1; p < catalog.owners.size() && p < catalog.neighbors.size(); ++p) {
-					if(catalog.owners[p] != scope.country) continue;
-					for(const auto q : catalog.neighbors[p])
-						if(q < catalog.owners.size() && catalog.owners[q] && catalog.owners[q] != scope.country && std::ranges::find(who, catalog.owners[q]) == who.end())
-							who.push_back(catalog.owners[q]);
-				}
-			}
+			const auto who = preview_related_countries(catalog, scope.country, node.key);
 			const bool all = node.key.starts_with("all_");
 			bool undecided = false;
 			for(const auto k : who) {
@@ -1007,6 +1013,21 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			int amount = 1, holds = 0, open = 0;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
 				if(!doc.nodes[part].block && doc.nodes[part].key == "amount") { amount = std::atoi(doc.nodes[part].value.c_str()); continue; }
+				// An all_<country scope> inside calc_true_if counts each country it matches (estate_nobles_strong_duchies:
+				// two or more vassals, marches or unions; 13 countries hold it in the 1445 save).
+				if(auto const& pk = doc.nodes[part].key; doc.nodes[part].block && !scope.province && (pk == "all_subject_country" || pk == "all_ally" ||
+						pk == "all_neighbor_country" || pk == "all_enemy_country")) {
+					for(const auto k : preview_related_countries(catalog, scope.country, pk)) {
+						if(!catalog.countries[k].owned) continue;
+						auto inner = scope;
+						if(!inner.root) inner.root = scope.country;
+						inner.country = k;
+						inner.prev = scope.country;
+						const auto r = preview_eval_trigger(doc, part, inner);
+						if(r == true) ++holds; else if(!r) ++open;
+					}
+					continue;
+				}
 				const auto r = preview_eval_trigger_node(doc, part, scope);
 				if(r == true) ++holds; else if(!r) ++open;
 			}
@@ -2079,8 +2100,22 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// has_government_mechanic = X: a reform of the country grants the mechanic (government_abilities).
 	if(node.key == "has_government_mechanic" && !node.block && c.government_attributes_known)
 		return std::ranges::find(c.government_attributes, "mechanic:" + value) != c.government_attributes.end();
-	if(node.key == "has_government_attribute" && c.government_attributes_known)
+	if(node.key == "has_government_attribute" && c.government_attributes_known) {
+		// The reforms' flags count as attributes too: estate_church_heir_shrine's is_valid needs heir (43 Fetishist
+		// countries hold it in the 1445 save).
+		if(value == "heir") return c.gov_heir;
+		if(value == "monarchy") return c.gov_monarchy;
+		if(value == "republic") return c.gov_republic;
+		if(value == "is_elective") return c.gov_elective;
+		if(value == "has_harem") return c.gov_harem;
+		if(value == "religion") return c.gov_religion;
+		if(value == "dictatorship") return c.gov_dictatorship;
+		if(value == "has_meritocracy") return c.gov_meritocracy;
+		if(value == "papacy") return c.gov_papacy;
+		if(value == "nomad") return c.gov_nomad;
+		if(value == "royal_marriage") return c.gov_royal_marriage;
 		return std::ranges::find(c.government_attributes, value) != c.government_attributes.end();
+	}
 	// dominant_religion = X: the religion with the most development among the country's provinces (a tie is undecided;
 	// the rule is inferred from the game's description, not traced).
 	if(node.key == "dominant_religion" && !node.block && !scope.province && c.owned) {
@@ -4633,9 +4668,9 @@ inline void preview_ai_privileges(preview_catalog& catalog, unsigned player) {
 				for(auto const& k : c.privilege_keys) if(k.starts_with(def.estate + "_")) ++held;
 				if(held >= 6) continue;
 				const double influence = e < c.estate_influence.size() ? c.estate_influence[e] : 0.0;
-				const double land = e < c.estate_land.size() ? c.estate_land[e] : 0.0;
 				if(def.influence > 0 && influence + 100.0 * def.influence >= 73.0) continue;
-				if(def.land_share > 0 && (land >= 73.0 || c.crown_land - def.land_share < 33.0)) continue;
+				// FUN_14009b330: a land privilege needs the estate's influence (not its land) below 73.
+				if(def.land_share > 0 && (influence >= 73.0 || c.crown_land - def.land_share < 33.0)) continue;
 				auto const& doc = *catalog.event_documents[def.document];
 				const preview_trigger_scope scope{&catalog, id, year, 0, id};
 				if(def.is_valid && preview_eval_trigger(doc, def.is_valid, scope) != true) continue;
