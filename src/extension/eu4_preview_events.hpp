@@ -5249,7 +5249,9 @@ inline double preview_great_power_score(preview_catalog const& catalog, unsigned
 	};
 	auto const& c = catalog.countries[id];
 	double score = development_of(id);
-	for(auto const& [subject, type] : c.subjects) score += .5 * development_of(subject);
+	// Tributaries do not count (inferred: the 1445 save has Ming 1102, its own development, where its tributaries' half
+	// would give 1555; Majapahit, Ava and Okayama likewise).
+	for(auto const& [subject, type] : c.subjects) if(subject >= catalog.countries.size() || catalog.countries[subject].subject_type != "tributary_state") score += .5 * development_of(subject);
 	int missing = 0;
 	for(size_t i = 0; i < catalog.institution_spawned.size() && i < catalog.institution_keys.size(); ++i)
 		if(catalog.institution_spawned[i] && std::ranges::find(c.institutions, catalog.institution_keys[i]) == c.institutions.end()) ++missing;

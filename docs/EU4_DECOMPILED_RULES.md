@@ -2229,3 +2229,5 @@ Army tradition within 2% after 70 days: 517 of 664 (406 before both). The rest i
 - AI trade-league formation is still not ported (see the AI trade leagues section).
 - The 2.01 corruption of about 37 countries in the save is event-driven.
 
+**Great power score: tributaries do not count** (inferred). `GREAT_POWER_SUBJECT_CONTRIBUTION` (0.5) of a subject's development is added for subjects other than `tributary_state`. The 1445 save has Ming at 1,102 (its own development) where its tributaries' half gave 1,555; Majapahit and Ava likewise. `MERCATOR_PROVINCE_DUMP=ALL` writes `gp TAG score`; scratchpad `cmpgp.py` compares it with the save's `great_power_score`. Within 1%: 549 of 558 (546). The rest come from subjects gained in those 70 days (Lower Bavaria's union over Ingolstadt, Delhi's subject).
+

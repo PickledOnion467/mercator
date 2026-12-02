@@ -3617,6 +3617,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
 						if(data.catalog.countries[id].owned)
 						{
+							dump << "gp " << data.catalog.countries[id].tag << " " << preview_great_power_score(data.catalog, id) << "\n";
 							dump << "gov " << data.catalog.countries[id].tag << " " << preview_governing_used(data.catalog, id) << " " << preview_governing_capacity(data.catalog.countries[id]);
 							for(auto const& r : data.catalog.countries[id].reform_keys) dump << " " << r;
 							dump << "\n";
