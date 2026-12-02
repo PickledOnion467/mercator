@@ -481,10 +481,13 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						subject_type_sprites.insert_or_assign(document.nodes[top].key, document.nodes[field].value);
 				std::vector<std::string> modifiers;
 				std::pair<bool, bool> transfer{false, false};
-				double forcelimit_share = 0;
+				double forcelimit_share = 0, pays = 0;
 				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
 					auto const& f = document.nodes[field];
 					if(!f.block && f.key == "forcelimit_to_overlord") forcelimit_share = std::atof(f.value.c_str());
+					if(!f.block && f.key == "pays_overlord") pays = std::atof(f.value.c_str());
+					if(!f.block && f.key == "copy_from")
+						if(const auto base = catalog.subject_pays_overlord.find(f.value); base != catalog.subject_pays_overlord.end()) pays = base->second;
 					if(!f.block && f.key == "copy_from")
 						if(const auto base = catalog.subject_forcelimit_share.find(f.value); base != catalog.subject_forcelimit_share.end()) forcelimit_share = base->second;
 					if(!f.block && f.key == "copy_from")
@@ -494,6 +497,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				}
 				catalog.subject_trade_transfer.insert_or_assign(document.nodes[top].key, transfer);
 				catalog.subject_forcelimit_share.insert_or_assign(document.nodes[top].key, forcelimit_share);
+				catalog.subject_pays_overlord.insert_or_assign(document.nodes[top].key, pays);
 				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
 					auto const& f = document.nodes[field];
 					if(!f.block && f.key == "copy_from") {

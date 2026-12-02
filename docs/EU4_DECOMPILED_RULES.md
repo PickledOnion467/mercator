@@ -121,10 +121,24 @@ After the change, the 83-day totals match: tax 4,827 vs 4,818, production 1,303 
 
 **The start's trade is doubled.** In the 1444 save two days in, the monthly table's trade is twice Mercator's start trade (median 1.97×, 5–95%: 1.80–2.17×, 382 countries), while tax (1.000) and production (1.003) match. The start booking therefore credits 2 × trade. The likely cause is the trade update running twice before the first booking, but this is inferred, not traced. With it, the 83-day trade is 1,871 against the save's 1,830 (1,519 before). Treasuries within 1 ducat: 182 of 665.
 
+**Subjects pay their overlord.** Each month (and in the start booking) a subject pays `pays_overlord` of its subject type × the overlord's `vassal_income` × its own monthly tax. `pays_overlord` is 1 for vassals, 0 for marches and personal unions, 1.25 for eyalets; `copy_from` is applied, so appanages and daimyos pay like vassals. `vassal_income` is 0.1 from `base_values`, plus the legitimacy static's 0.1 scaled by (legitimacy − 50) / 100, plus government reforms. The payment books under the subject's expense slot 21 and the overlord's income slot 5. Checked against the 1445 save's ledgers:
+- Muscovy's vassals: 0.1384 of their tax (0.1392 predicted at legitimacy 89.2);
+- the Japanese daimyos: 0.148 (Ashikaga at legitimacy 99.97);
+- the Timurids' vassals: 0.469 (0.1 + `iqta`'s 0.33 + 0.039);
+- papal and republican overlords: 0.099.
+
+Most subjects' 83-day totals match to the third decimal.
+
+Not modelled: liberty desire, which Mercator lacks. Five subjects pay nothing in the save (Syria, Transoxiana, Khalkha, Sirhind, Gondwana, about 15 ducats in Mercator), and five paid only the last one or two months (Afghanistan, Farsistan, Janjira, Bundelkhand, Kalpi). This matches EU4's rule that a subject at 50% liberty desire or more does not pay, but that is not traced. Totals: 89 in Mercator against the save's 74; the ~15 gap is the five non-payers.
+
+**A dropped locked reform leaves its level vacant.** At the start, history reforms whose potential fails (missing DLCs) are dropped (`preview_start_validate_reforms`). In the 1445 save, 51 of them (`mandala_reform`, `nayankara_reform`, `gond_kingdom`, `margraviate_reform`, `kalmar_union`) were replaced by the AI: Ayutthaya has `plutocratic_reform`. Only France's `feudal_france_reform` left `""` in its reform stack, and it is the only one with `lock_level_when_selected = yes`. Such a level stays vacant but counts as filled (`preview_country::vacant_reform_levels`), so the AI does not refill it. Mercator had given France `feudalism_reform` (vassal_income +0.25), so its appanages paid 0.4 of their tax instead of 0.15.
+
+The appanages' 83-day total in the save is 6.67 months at the last month's rate. That fits France paying 0.35 for the first two bookings: the reform would have been dropped after the 1 December booking, not at the start. Mercator drops it at the start (Orléans: 1.58 in Mercator against 2.63 in the save).
+
 What is still missing, from the same comparison:
 - raising armies: 2,190 ducats across 189 countries, none in Mercator;
 - debasing: 37 countries vs 1;
-- vassal payments: 74 in, 74 out;
+- vassal payments: ported, below;
 - events: 411 vs 82;
 - rooting out corruption: 25 across 116 countries;
 - advisor hiring: 89 countries vs 69.

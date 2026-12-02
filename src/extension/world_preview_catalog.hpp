@@ -175,6 +175,9 @@ struct preview_country {
 	// Script keys for triggers evaluated during play (eu4_preview_events.hpp).
 	std::string religion_key, religion_group_key, culture_key, culture_group_key, government_key, technology_group_key;
 	std::vector<std::string> reform_keys;
+	// Reform levels left empty at the start: a dropped reform (potential failed) with lock_level_when_selected keeps its
+	// level as "" in EU4's reform stack, still counted as filled (preview_reform_levels_filled).
+	std::vector<size_t> vacant_reform_levels;
 	std::vector<std::string> historical_friends, historical_rivals; // tags from the country history
 	std::string secondary_religion_key; // the history's secondary_religion (syncretic faith), empty when none
 	std::vector<std::string> privilege_keys; // estate privileges held (the history's set_estate_privilege)
@@ -737,6 +740,7 @@ struct preview_catalog {
 	// transfer_trade_if_merchant_republic (the overlord a merchant republic).
 	std::unordered_map<std::string, std::pair<bool, bool>> subject_trade_transfer;
 	std::unordered_map<std::string, double> subject_forcelimit_share; // common/subject_types forcelimit_to_overlord (copy_from applied in order)
+	std::unordered_map<std::string, double> subject_pays_overlord; // common/subject_types pays_overlord (vassal 1, march 0; copy_from applied)
 	// common/cultures name lists, in file order: per culture and per culture group.
 	struct name_lists { std::vector<std::wstring> male, female, dynasty; };
 	std::unordered_map<std::string, name_lists> culture_names, culture_group_names;

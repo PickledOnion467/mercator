@@ -1355,6 +1355,7 @@ struct preview {
 						m.income_book[0] += k.economy.monthly_tax; m.income_book[1] += k.economy.monthly_production; m.income_book[3] += k.economy.monthly_gold; m.income_book[2] += trade;
 						m.expense_book[6] += land; m.expense_book[7] += naval; m.expense_book[8] += forts; m.expense_book[2] += upkeep;
 					}
+				if(!std::getenv("MERCATOR_NO_START_MONTH")) preview_pay_overlords(data.catalog);
 				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
 					if(data.catalog.countries[id].owned) { const preview_clock_profile _p("fire_on_action"); preview_fire_on_action(data.catalog, "on_startup", id, &event_dice); }
 			}

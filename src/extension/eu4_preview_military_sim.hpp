@@ -461,7 +461,30 @@ inline double preview_fort_upkeep(preview_catalog const& catalog, unsigned owner
 inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owner, float map_width, uint32_t only_area);
 // Monthly: regiments outside battle refill MONTHLY_REINFORCE of their strength from their owner's manpower pool, morale
 // recovers MORALE_RECOVERY_SPEED of the maximum (more at home), and pools refill with the monthly recovery.
+// Subjects pay their overlord monthly: the subject type's pays_overlord (vassal 1, march 0, personal union 0, eyalet 1.25)
+// x the overlord's vassal_income (base_values 0.1, legitimacy's static 0.1 scaled by (legitimacy - 50) / 100, government
+// reforms) x the subject's monthly tax. Booked as the subject's expense 21 (vassal fee) and the overlord's income 5. From
+// the 1445 save's ledgers: France's appanages pay 0.1497 of their tax (0.15 at legitimacy 100), Muscovy's vassals 0.1384
+// (0.1392 at 89.2), the Timurids' 0.469 (0.1 + 0.33 + 0.039), papal and republican overlords 0.099. Not modelled: six
+// subjects that pay nothing in the save (Syria, Transoxiana, Geneva ...; the reason is not found).
+inline void preview_pay_overlords(preview_catalog& catalog) {
+	for(size_t id = 1; id < catalog.countries.size(); ++id) {
+		auto& s = catalog.countries[id];
+		if(!s.owned || !s.overlord || s.overlord >= catalog.countries.size() || s.overlord == id) continue;
+		const auto pays = catalog.subject_pays_overlord.find(s.subject_type);
+		if(pays == catalog.subject_pays_overlord.end() || pays->second <= 0) continue;
+		auto& o = catalog.countries[s.overlord];
+		const auto rate = o.start_modifiers.find("vassal_income");
+		const double fee = pays->second * std::max(0.0, rate == o.start_modifiers.end() ? 0.0 : rate->second) * std::max(0.0, s.economy.monthly_tax);
+		if(fee <= 0) continue;
+		s.military.treasury -= fee;
+		s.military.expense_book[21] += fee;
+		o.military.treasury += fee;
+		o.military.income_book[5] += fee;
+	}
+}
 inline void preview_advance_military_month(preview_catalog& catalog, preview_military_sim_rules const& rules = {}) {
+	preview_pay_overlords(catalog);
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
 		auto& country = catalog.countries[id];
 		if(!country.economy.known) continue;

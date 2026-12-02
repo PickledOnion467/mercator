@@ -146,7 +146,8 @@ inline size_t preview_reform_levels_filled(preview_catalog const& catalog, previ
 	if(levels == catalog.reform_levels.end()) return 0;
 	size_t filled = 0;
 	for(auto const& level : levels->second) {
-		if(!std::ranges::any_of(level, [&](std::string const& r) { return std::ranges::find(c.reform_keys, r) != c.reform_keys.end(); })) break;
+		if(std::ranges::find(c.vacant_reform_levels, filled) == c.vacant_reform_levels.end() &&
+				!std::ranges::any_of(level, [&](std::string const& r) { return std::ranges::find(c.reform_keys, r) != c.reform_keys.end(); })) break;
 		++filled;
 	}
 	return filled;
@@ -2886,7 +2887,17 @@ inline void preview_start_validate_reforms(preview_catalog& catalog) {
 		};
 		auto next = c.reform_keys;
 		const auto before = next.size();
-		std::erase_if(next, [&](std::string const& key) { return holds(key) == false; });
+		// A dropped reform with lock_level_when_selected leaves its level vacant but filled: in the 1445 save the 51 history
+		// reforms dropped for missing DLCs (mandala, nayankara, gond, margraviate ...) were replaced by the AI, and only
+		// France's feudal_france_reform (the one locked) left "" (France then pays its appanages 0.15 of their tax, not 0.4).
+		std::erase_if(next, [&](std::string const& key) {
+			if(holds(key) != false) return false;
+			const auto d = catalog.reform_data_by_key.find(key);
+			if(d != catalog.reform_data_by_key.end() && std::ranges::any_of(d->second.flags, [](auto const& f) { return f.first == "lock_level_when_selected" && f.second; }))
+				for(size_t level = 0; level < levels->second.size(); ++level)
+					if(std::ranges::find(levels->second[level], key) != levels->second[level].end()) c.vacant_reform_levels.push_back(level);
+			return true;
+		});
 		const bool was_horde = std::ranges::find(c.reform_keys, std::string("steppe_horde")) != c.reform_keys.end();
 		if(next.size() != before) preview_set_reforms(catalog, id, std::move(next));
 		// A horde whose steppe_horde is dropped is a plain tribe: legitimacy 100,
