@@ -258,6 +258,25 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 	catalog.province_governing_increase.assign(provinces, 0.0);
 	catalog.province_manpower.assign(provinces, 0.0);
 	catalog.province_sailors.assign(provinces, 0.0);
+	// Start autonomy beyond history (fitted to the 1444.11.13 save, exact for 2163 of its 2472 owned provinces; not traced
+	// in eu4.exe): M x (culture + religion + cores), added to the history's add_local_autonomy, at most 100. Culture: 0
+	// for the owner's primary culture, 2.5 for an accepted one, 5 otherwise. Religion: 5 when the province's religion is
+	// of another group than the owner's. Cores: 1 for each other country's core. M: 2 for a rank 1 (duchy) owner, else
+	// 1. Capitals keep it (the save stores Edirne's 8.5) and count as 0 where autonomy is used (CAPITAL_MAX_AUTONOMY).
+	// The misses are mostly provinces whose owner changed on the start date (100) and DLC history blocks.
+	for(size_t p = 1; p < provinces && p < catalog.province_profiles.size(); ++p) {
+		const unsigned owner = catalog.owners[p];
+		if(!owner || owner >= catalog.countries.size()) continue;
+		auto& profile = catalog.province_profiles[p];
+		auto const& country = catalog.countries[owner];
+		double term = 0;
+		if(!profile.culture_key.empty() && profile.culture_key != country.culture_key)
+			term += std::ranges::find(country.accepted_culture_keys, profile.culture_key) != country.accepted_culture_keys.end() ? 2.5 : 5.0;
+		if(!profile.religion_key.empty() && !country.religion_key.empty() &&
+				catalog.religion_group_of(profile.religion_key) != catalog.religion_group_of(country.religion_key)) term += 5.0;
+		for(const auto core : profile.core_countries) if(core != owner) term += 1.0;
+		profile.local_autonomy = std::min(100.0, profile.local_autonomy + (country.rank == 1 ? 2.0 : 1.0) * term);
+	}
 	for(size_t p = 1; p < provinces && p < catalog.province_profiles.size(); ++p) {
 		auto const& profile = catalog.province_profiles[p];
 		const auto [base_tax, base_production, base_manpower] = profile.development;
