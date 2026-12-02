@@ -2245,7 +2245,9 @@ Army tradition within 2% after 70 days: 517 of 664 (406 before both). The rest i
 | Horde unity | 648 | 664 of 664 |
 | Legitimacy | 640 | 656 |
 
-Left: papal influence (Catholics gain about 0.23 in 70 days), piety, devotion's drift, and army professionalism (+0.1 here for some countries, 0 in the save).
+**Army professionalism** needs Cradle of Civilization: the game's events gate it behind that DLC 31 times, and history's `add_army_professionalism` (Castile, the Ottomans: 0.1 in the 1444 save) is 0 in the 1445 save without it. Within 2%: 664 of 664 (652).
+
+Left: papal influence (Catholics gain about 0.23 in 70 days), piety, and devotion's drift.
 
 Note for test runs: ctest inherits the shell's `MERCATOR_*` variables, so the GPU tests fail when run from a shell with `MERCATOR_CLOCK_PROFILE` set.
 

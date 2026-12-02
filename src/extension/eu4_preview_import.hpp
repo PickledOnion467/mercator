@@ -2124,7 +2124,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				}
 				entry.mercantilism = record.mercantilism;
 				entry.piety = std::clamp(record.piety, -1.0, 1.0);
-				entry.army_professionalism = std::clamp(record.army_professionalism, 0.0, 1.0);
+				// Army professionalism needs Cradle of Civilization (the game's events gate it behind that DLC 31 times; the 1444 save,
+				// with it, has Castile and the Ottomans at 0.1 from history, the 1445 save, without it, at 0).
+				entry.army_professionalism = std::ranges::find(catalog.active_dlcs, std::string("Cradle of Civilization")) != catalog.active_dlcs.end() ?
+					std::clamp(record.army_professionalism, 0.0, 1.0) : 0.0;
 				if(definition.government == "republic") entry.republican_tradition = 100;
 				if(std::ranges::find(record.reforms, std::string("steppe_horde")) != record.reforms.end() && std::ranges::find(catalog.active_dlcs, std::string("The Cossacks")) != catalog.active_dlcs.end()) { entry.horde_unity = 100; entry.legitimacy = 0; } // hordes: horde unity, no legitimacy
 				entry.ruler_modifiers = record.ruler_modifiers;
