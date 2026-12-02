@@ -3606,6 +3606,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						dump << "node " << simple_fs::native_to_utf8(data.catalog.trade_node_names[n]) << " local=" << node_local[n] << " total="
 							<< (n < data.catalog.trade_node_value.size() ? data.catalog.trade_node_value[n] : -1.0) << " kept="
 							<< (n < data.catalog.trade_node_retained.size() ? data.catalog.trade_node_retained[n] : -1.0) << "\n";
+					// split <node> <share per outgoing link>: for the save's steer_power entries.
+					for(size_t n = 1; n < data.catalog.trade_node_split.size() && n < data.catalog.trade_node_names.size(); ++n) {
+						dump << "split " << simple_fs::native_to_utf8(data.catalog.trade_node_names[n]);
+						for(const auto share : data.catalog.trade_node_split[n]) dump << " " << share;
+						dump << "\n";
+					}
 					for(size_t n = 1; n < data.catalog.trade_node_power.size() && n < data.catalog.trade_node_names.size(); ++n)
 						for(auto const& [c, power] : data.catalog.trade_node_power[n])
 							if(c < data.catalog.countries.size())

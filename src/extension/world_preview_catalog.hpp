@@ -913,6 +913,7 @@ struct preview_catalog {
 	std::vector<double> country_trade_income; // per country, ducats a month (eu4_preview_trade.hpp), refreshed monthly
 	std::vector<double> trade_node_value;      // per node: local + incoming, ducats a month
 	std::vector<double> trade_node_retained;   // per node: the part its collectors keep
+	std::vector<std::vector<double>> trade_node_split; // per node: the share of the outgoing value along each link
 	std::vector<std::unordered_map<unsigned, double>> trade_node_power; // per node: country -> trade power
 	std::vector<glm::vec2> army_positions; // per compact province: where its army stands (map/positions.txt), normalized
 	std::vector<unsigned> country_army_model; // per country: its infantry unit model (UINT_MAX when none)

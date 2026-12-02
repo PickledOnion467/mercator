@@ -2177,3 +2177,9 @@ Gold pays goods produced × `GOLD_MINE_SIZE` (40) × (1 − autonomy). The merch
 - Bohemia ×0.6;
 - Cusco ×3.5 (Inca);
 - several Mesoamerican countries in the 1444 save, whose provinces have autonomy 100 there.
+
+## Trade: outgoing splits against the save (dump)
+
+`MERCATOR_PROVINCE_DUMP=ALL` now writes `split <node> <share per link>`, the share of a node's outgoing value along each outgoing link. The save's nodes list one `steer_power` per link: the steering fractions, all 0 when nobody steers. Scratchpad `cmpsplit.py` compares them. 32 of 77 match within 0.02 after 70 days.
+- Mercator splits evenly when no merchant steers. The save shows directed splits in nodes without a steering merchant (Malacca 1 / 0, Lima 1 / 0, Patagonia 1 / 0).
+- Tried: letting power that neither collects nor steers but whose home lies downstream steer along the first link toward that home. Splits fell to 25 of 77 and trade income within 5% to 202 (218), so it was not kept. What steers there in EU4 is open: perhaps steering merchants of other countries, or only some non-merchant power.

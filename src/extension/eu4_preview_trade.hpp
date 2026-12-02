@@ -22,6 +22,7 @@ struct preview_trade_result {
 	std::vector<double> income;        // per country, ducats a month
 	std::vector<double> node_value;    // per node: local + incoming
 	std::vector<double> node_retained; // per node: what its collectors share
+	std::vector<std::vector<double>> node_split; // per node: the share of its outgoing value sent along each link
 	std::vector<std::unordered_map<unsigned, double>> power; // per node: country -> trade power
 };
 
@@ -68,6 +69,7 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 	result.income.assign(countries, 0.0);
 	result.node_value.assign(nodes, 0.0);
 	result.node_retained.assign(nodes, 0.0);
+	result.node_split.assign(nodes, {});
 	if(nodes < 2) return result;
 	std::vector<double> local(nodes, 0.0);
 	// power[node][country]
@@ -266,9 +268,12 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 			const double sent = total * (1.0 - retention);
 			double steered = 0;
 			for(const auto v : steer) steered += v;
-			for(size_t k = 0; k < out.size(); ++k)
+			result.node_split[n].assign(out.size(), 0.0);
+			for(size_t k = 0; k < out.size(); ++k) {
+				result.node_split[n][k] = steered > 0 ? steer[k] / steered : 1.0 / double(out.size());
 				if(out[k] < nodes)
 					incoming[out[k]] += steered > 0 ? sent * steer[k] / steered * 1.05 : sent / double(out.size());
+			}
 		}
 		if(collectors > 0)
 			for(auto const& [c, value] : power[n])
@@ -352,6 +357,7 @@ inline void preview_refresh_trade(preview_catalog& catalog) {
 	auto result = preview_compute_trade(catalog);
 	catalog.country_trade_income = std::move(result.income);
 	catalog.trade_node_retained = result.node_retained;
+	catalog.trade_node_split = result.node_split;
 	catalog.trade_node_value = std::move(result.node_value);
 	catalog.trade_node_power = std::move(result.power);
 }
