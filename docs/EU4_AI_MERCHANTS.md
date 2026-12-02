@@ -52,8 +52,49 @@ From eu4.exe, ai_financial.cpp. Addresses are eu4.exe's; fixed-point values are 
 
 Its score uses the country's power + `MERCHANT_MAX_POWER_BONUS` against t (with `FUN_1403edb90` for inland nodes), compared with the downstream nodes' values.
 
-**Not yet read.** The end of `FUN_1401bd6c0` (the downstream comparison), `FUN_1401be790` (can send), `FUN_1401bd350` (the candidates), and the collect-or-steer decision.
+**Field reading (settled).** In the 0xc0 country-node entry:
+- +0xac is steering (the save's `type=1`);
+- +0xad is the home node (`has_capital`);
+- +0xae is a merchant present (`has_trader`).
+
+So the "home or merchant present" branch above is the home node. There the value is × `TRADE_MERCHANT_PRESENT` (0.1) × 5 / 2 / 1 / 0.5 for a count from `FUN_140d72920` of below 20 / 40 / 60 / more. The other session reads that count as light ships.
+
+Away from home, a collecting score is × (1.5 − (`TRADE_NON_CAPITAL_OFFICE` + `reduced_trade_penalty_on_non_main_tradenode`)), using modifier 0x25e via `FUN_140382da0`.
+
+**The steering score, in full:**
+1. V plus, for each upstream node, the country's power share there × that node's value.
+2. × 0.5 when no outgoing link leads to the home node, or × 0.75 when one leads to a collecting merchant.
+3. × 1.5 when node +0xb4 is 0. That is probably the node's outgoing value (inferred).
+4. × (more than one exit: max(0.2, `TRADE_ADDED_VALUE_MODIFER` + (P + 2) / total); otherwise 0.05).
+5. × max(0.5, 1 − (total − P) / (1000 + the AI term at country +0x2440 +0x20)).
+
+**Can send (`FUN_1401be790`).**
+- No if the country is already at home there, or has a merchant there.
+- No if `FUN_1403532c0` (the node's location) fails.
+- Steer when the node is in the +0x2230 table and an outgoing link leads to the home node, to a collecting merchant, or to a reachable single-exit node.
+- Otherwise collect, which needs trade power there.
+
+The send is command 0x165, carrying the steer flag.
+
+**Candidates (`FUN_1401bd350`).**
+- Merchant records at +0x18: 0 is free, 1 is travelling, 2 is placed.
+- Free merchants are listed.
+- The placed merchant with the lowest node score is the worst. Merchants whose node feeds another of its merchants' chain are excluded (`FUN_140b5bd90`).
+
+**Decision (the end of `FUN_1401bc1e0`).**
+- The best node must score above 0 and pass can send.
+- With a free merchant, send it there.
+- With none free, move the worst merchant when the best node scores more than 1.5 × its score (`DAT_141dc1718`, a double).
+- Recall the worst merchant when its score is negative.
+- Nothing happens while a merchant is travelling.
+
+**Cadence.** `FUN_1401b82b0` runs this, then `FUN_1401ba150`, and sets the next evaluation to rand % 15 + 10 days.
+
+**Save check (1445).**
+- 1062 merchants: 563 collecting and 499 steering, across 663 countries.
+- 547 of them sit in the owner's home node. There a merchant adds `MERCHANT_MAX_POWER_BONUS` (RWA: max_pow 17.32 = 4.32 + 5 + 6 caravan + 2).
+- It seems to add `TRADE_MERCHANT_PRESENT` income too (money / total 1.196, against 1.096 without).
 
 ## Status
 
-Partly traced (in this session's worktree), not ported. Mercator places no AI merchants, so the 1445 save's AI trade income (about 125 of 665 countries within 5%) misses their collecting and steering.
+Traced. The port is being written by the other session (`preview_ai_merchants` in eu4_preview_trade.hpp on integration/eu4-interface), with these findings passed on. That includes the home merchant's +2 power and +10%, which `preview_compute_trade` does not give yet.
