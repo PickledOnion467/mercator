@@ -462,3 +462,9 @@ The government attribute tests (`FUN_1407ac…` / `FUN_1407ad…` / `FUN_1407ae�
 The full list is in the parser, `local_670`… onward (42 attributes in the first block).
 
 So the wanted-province score's "revolts" term reads: when the AI is not a merchant republic (`boost_income`), the owner is one, the owner has fewer revolts than max(5, the AI's), the AI holds no core or claim and the owner's capital shares the province's +0xe8: −200,000 (−100,000 balanced, −50,000 militarist). The AI leaves merchant republics' home provinces alone.
+
+## Corruption +2 in the 1445 save (open)
+
+- About 40 countries have about 2.0 corruption in the 1445 save, where Mercator has 0: Albania, Epirus, Magdeburg, Mecklenburg, Nuremberg, Verden, Navarre, Mantua, Venice, Montferrat, Nogai, Sous, Mali, Kazembe, Buganda, Bunyoro and others. A few go the other way, with +0.5 or +1 in Mercator from events that did not fire in that game.
+- No script grants it to so many: only eunuch agendas, parliament resets, privilege revocations and Ottoman scripted effects add 2.
+- None of these countries has a loan. They all hold large treasuries (32–135 ducats), against 12–21 for controls without it (France 73 is the exception). So it likely comes with an AI action taken when money is spare. Candidates: an estate or crown-land action, or a spending choice of the budget minister. Not traced.
