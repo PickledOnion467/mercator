@@ -98,3 +98,15 @@ The send is command 0x165, carrying the steer flag.
 ## Status
 
 Traced. The port is being written by the other session (`preview_ai_merchants` in eu4_preview_trade.hpp on integration/eu4-interface), with these findings passed on. That includes the home merchant's +2 power and +10%, which `preview_compute_trade` does not give yet.
+
+## Placement against the 1445 save (70 days)
+
+`MERCATOR_PROVINCE_DUMP=ALL` writes `merchant TAG node collect|steer|travel`; scratchpad `cmpmerch.py` compares them with the save's `has_trader` / `type=1` entries. 864 of the save's 1,062 merchants are in the same node with the same role (Mercator places 1,005).
+- **Missing in Mercator:** mostly merchants steering from a node out of Mercator's range.
+  - South-East Asian minors steer from Canton (Sulu, Maguindanao, Cebu, Patani, Ligor, Samboja; Deli, Jambi, Pahang and Kelantan, which Mercator puts on collecting at home in Malacca).
+  - Indian Ocean minors steer from the Ganges delta (Maldives, Ceylon, Gondwana, Jaffna, Kochi).
+  - With the default range 200, a debug print shows Canton and the Ganges delta valued highest but `in_range` false.
+- **Tried:** measuring the range to any province of the node instead of the node's location. Matches fell to 771 (Mercator 1,151 merchants, many in the Americas and inner Asia), so it was not kept.
+- **Open:** EU4's range test (`FUN_1403503d0` and its caller) for these cases. It may measure from coastal provinces through the sea, or to a different point of the node.
+- **Also open:** the German minors steering from the North Sea in EU4 but from Saxony or the Rhineland in Mercator (21 and 18 + 14).
+

@@ -3606,6 +3606,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						dump << "node " << simple_fs::native_to_utf8(data.catalog.trade_node_names[n]) << " local=" << node_local[n] << " total="
 							<< (n < data.catalog.trade_node_value.size() ? data.catalog.trade_node_value[n] : -1.0) << " kept="
 							<< (n < data.catalog.trade_node_retained.size() ? data.catalog.trade_node_retained[n] : -1.0) << "\n";
+					// merchant TAG node collect|steer|travel: each placed merchant, for the save's has_trader / type=1 entries.
+					for(auto const& k : data.catalog.countries)
+						if(k.owned)
+							for(auto const& m : k.merchants_placed)
+								if(m.node < data.catalog.trade_node_names.size())
+									dump << "merchant " << k.tag << " " << simple_fs::native_to_utf8(data.catalog.trade_node_names[m.node]) << " "
+										<< (m.days_left ? "travel" : m.steer ? "steer" : "collect") << "\n";
 					// split <node> <share per outgoing link>: for the save's steer_power entries.
 					for(size_t n = 1; n < data.catalog.trade_node_split.size() && n < data.catalog.trade_node_names.size(); ++n) {
 						dump << "split " << simple_fs::native_to_utf8(data.catalog.trade_node_names[n]);
