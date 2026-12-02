@@ -3611,7 +3611,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								<< " culture=" << u.culture << " religion=" << u.religion << " separatism=" << u.separatism << " tp=" << preview_province_trade_power(data.catalog, uint16_t(p))
 								<< " goods=" << data.catalog.province_profiles[p].goods_key << " tv=" << (p < data.catalog.province_trade_value.size() ? data.catalog.province_trade_value[p] : 0.0)
 								<< " node=" << data.catalog.province_profiles[p].trade_node_index
-								<< " devastation=" << (p < data.catalog.province_devastation.size() ? data.catalog.province_devastation[p] : 0.0) << "\n";
+								<< " devastation=" << (p < data.catalog.province_devastation.size() ? data.catalog.province_devastation[p] : 0.0)
+								<< " tax=" << (p < data.catalog.province_tax.size() ? data.catalog.province_tax[p] : 0.0)
+								<< " localtax=" << (p < data.catalog.province_local_tax.size() ? data.catalog.province_local_tax[p] : 0.0) << "\n";
 						}
 				if(GetEnvironmentVariableA("MERCATOR_PROVINCE_DUMP", tag, sizeof(tag)))
 					if(const auto who = data.catalog.tag_index.find(tag); who != data.catalog.tag_index.end()) {
