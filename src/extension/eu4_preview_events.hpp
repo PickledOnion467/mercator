@@ -5062,11 +5062,10 @@ inline preview_unrest preview_province_unrest(preview_catalog const& catalog, ui
 	auto const& c = catalog.countries[owner];
 	auto const& profile = catalog.province_profiles[p];
 	u.local = p < catalog.province_local_unrest.size() ? catalog.province_local_unrest[p] : 0.0;
-	u.national = preview_country_modifier(c, "global_unrest");
+	u.national = preview_country_modifier(c, "global_unrest") + preview_religion_modifier(catalog, c, "global_unrest");
 	if(!preview_culture_accepted(catalog, c, profile.culture_key)) u.culture = 2.0 + (c.gov_republic ? -.5 : 0.0);
 	if(!profile.religion_key.empty()) {
-		const double tolerance = profile.religion_key == c.religion_key ? c.tolerance[0] :
-			catalog.religion_group_of(profile.religion_key) == c.religion_group_key ? c.tolerance[1] : c.tolerance[2];
+		const double tolerance = preview_religion_tolerance(catalog, c, profile.religion_key, true);
 		u.religion = tolerance > 0 ? -tolerance : -1.25 * tolerance;
 		if(profile.religion_key == "catholic") u.catholic = preview_country_modifier(c, "unrest_catholic_provinces");
 	}

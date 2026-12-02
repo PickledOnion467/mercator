@@ -14,21 +14,32 @@ inline double preview_country_modifier(preview_country const& country, std::stri
 	return found == country.start_modifiers.end() ? 0.0 : found->second;
 }
 
+// The country's religion's own `country = { }` block (common/religions), which start_modifiers does not hold: totemism and
+// animism global_unrest -1, nahuatl -2, protestant global_tax_modifier +0.1, ibadi global_trade_goods_size_modifier +0.1.
+inline double preview_religion_modifier(preview_catalog const& catalog, preview_country const& c, std::string_view key) {
+	double total = 0.0;
+	if(const auto found = catalog.religion_country_modifiers.find(c.religion_key); found != catalog.religion_country_modifiers.end())
+		for(auto const& [name, value] : found->second) if(name == key) total += value;
+	return total;
+}
 // A country's tolerance of a province's religion, as the intolerance tax term sees it (inferred from the 1445 save): own,
 // heretic (same group) or heathen. Its country modifiers hold the base values, reforms (indian_sultanate_reform:
 // tolerance_heathen +3), ideas, traditions and statics; the religion's own country block is added here and the legitimacy
 // static's share taken out (with it, West Africa's and Burma's heathen provinces get -0.2 against the save's -0.3).
 // Mercator's country.tolerance (unrest, opinions) holds only base values, religion and traditions. Open: Sunni-Shia
 // heretics fit -1 rather than -2, and Bengal, Jaunpur and Gujarat -1 rather than 0.
-inline double preview_religion_tolerance(preview_catalog const& catalog, preview_country const& c, std::string const& religion) {
+// Unrest takes the legitimacy share as well (with_legitimacy): France's own provinces -5 (3 base, Catholic +1,
+// legitimacy +1), as the save's average unrest shows for 253 countries that were 1 too high. A province of the country's
+// secondary (syncretic) religion counts as its own: the Tengri hordes' Confucian and Vajrayana provinces.
+inline double preview_religion_tolerance(preview_catalog const& catalog, preview_country const& c, std::string const& religion, bool with_legitimacy = false) {
 	if(religion.empty()) return 0.0;
-	const char* key = religion == c.religion_key ? "tolerance_own" :
+	const char* key = religion == c.religion_key || religion == c.secondary_religion_key ? "tolerance_own" :
 		catalog.religion_group_of(religion) == c.religion_group_key ? "tolerance_heretic" : "tolerance_heathen";
-	if(religion == c.secondary_religion_key) return 0.0; // a syncretic faith: the Tengri hordes' confucian/vajrayana provinces pay no intolerance
 	double tolerance = preview_country_modifier(c, key);
 	if(const auto found = catalog.religion_country_modifiers.find(c.religion_key); found != catalog.religion_country_modifiers.end())
 		for(auto const& [name, value] : found->second) if(name == key) tolerance += value;
-	if(const auto legit = catalog.level_static_modifiers.find("legitimacy"); legit != catalog.level_static_modifiers.end())
+	if(!with_legitimacy)
+		if(const auto legit = catalog.level_static_modifiers.find("legitimacy"); legit != catalog.level_static_modifiers.end())
 		if(const auto applied = c.static_scale_applied.find("legitimacy"); applied != c.static_scale_applied.end())
 			for(auto const& [name, value] : legit->second) if(name == key) tolerance -= value * applied->second;
 	return tolerance;
@@ -237,12 +248,13 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 			tax_terms += !country.culture_key.empty() && catalog.culture_group_of(profile.culture_key) == catalog.culture_group_of(country.culture_key) ?
 				catalog.same_group_tax_term : catalog.other_culture_tax_term;
 		catalog.province_tax[p] = base_tax * std::max(0.0, tax_terms + catalog.province_local_tax[p] +
-			preview_country_modifier(country, "global_tax_modifier")) * (1.0 - (country.capital == p ? 0.0 : profile.local_autonomy) / 100.0); // CAPITAL_MAX_AUTONOMY 0
+			preview_country_modifier(country, "global_tax_modifier") + preview_religion_modifier(catalog, country, "global_tax_modifier")) *
+			(1.0 - (country.capital == p ? 0.0 : profile.local_autonomy) / 100.0); // CAPITAL_MAX_AUTONOMY 0
 		tax[owner] += catalog.province_tax[p];
 		const double goods = catalog.province_raw_goods[p] *
 			(1 + catalog.province_local_goods[p] + merchant_bonus(p, owner) +
 				preview_country_modifier(country, "trade_goods_size_modifier") +
-				preview_country_modifier(country, "global_trade_goods_size_modifier"));
+				preview_country_modifier(country, "global_trade_goods_size_modifier") + preview_religion_modifier(catalog, country, "global_trade_goods_size_modifier"));
 		// The trade value: goods x price x (1 + the province's trade_value_modifier: incense's province block +0.1, as the
 		// Gulf of Aden's incense provinces show against the 1445 save). Production does not use it.
 		catalog.province_trade_value[p] = goods * profile.goods_base_price *
