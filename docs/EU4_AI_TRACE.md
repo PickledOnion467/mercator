@@ -375,3 +375,24 @@ Approximations:
 - The recruiting minister buys units. Its two helpers, `FUN_14016ccf0` (the branch where `FUN_14036d0b0` is false) and `FUN_140169d70` (the other, every second update by +0xaa8's parity), are among the 11 callers of the budget request `FUN_14011eda0`. The other nine are the advisor and budget functions at 0x140119320 – 0x14011d140.
 - `FUN_14016ccf0` reads the country's provinces (+0x1338 / +0x1344, +0x1348) and builds candidate lists before requesting. Next: read it in full, and establish what +0x710 / +0x70c and command 0x165 hold.
 
+**`FUN_14016ccf0`, the land purchase (read to line 690 of 1084).**
+- **Counts.** Units of each of the 7 unit types (+0x10 of the type: 0 infantry, 1 cavalry, 2 artillery, then ships) in the country's armies (+0xd18). The land units queued in provinces of the country and its subjects (+0x1348, +0x1a18 → each province's queue +0x4d8, items of kind 2 or 3 with owner = the country) count too, per type.
+- **The force limit** is `FUN_14093d750` / `FUN_140347b60`, ÷ 1000 → `FL`.
+- **Regiments.** `FUN_140358c60`, + the queued → `R`.
+- **Threat.** For each country in +0x1b88 (and the one at +0x5ec) that sees this country, `FUN_140a1edf0` over its provinces gives a minimum above 1 → `T` (start 1), with the province kept.
+  - If `FL < T` and not `FUN_1403b4a60(country, 1, 1, 0)`, `T` = 0.
+  - With `R < T` and no target from +0xcf8, that province is the target.
+  - `need` = max(0, T − R), raised through the list at +0x5c0 (pairs; a step is taken when its cost × the per-regiment price fits in 10 × its share of the allowance).
+- **Money.**
+  - The allowance is the country's army post spending (+0x440), at least `need` × the per-regiment price (`FUN_1403c5eb0`) + the current cost `C`.
+  - `C` is the 15 terms of `FUN_14034a7f0` (maintenance at slider 1) + (+0xe0c / 2 + 500) × (the unit price + the price × `FUN_14034b0a0`'s factor).
+- **At or over the force limit** (`FL ≤ R`): it continues only with fewer than 6 queued and queued / FL ≤ 0.1, and when `DAT_141fd3868` (`DAT_141fd36a8` with the province flag) × +0x178 >> 15 is under the country's +0x12d8 value.
+- **Gate.**
+  - With no target, no `need` and the allowance − C below the price term, nothing is bought.
+  - When not `FUN_1403b4a60(c, 0, 0, 0)`, the allowance must be above C.
+  - Otherwise `DAT_141dc1634` × allowance must be above C. If not, it records whether the treasury (+0xbb0) is below `FUN_140348330`'s cost. With free slots, no flagged subjects (+0xde8) and treasury − 24 × allowance ≥ 10.001, it takes `FUN_14016e790`'s choice.
+- **The batch.** min(max(need, FL − R), FL / 5 with no target and no need, else FL / 2), at least 1.
+- **After line 690.** War (+0x289b), `FUN_140359e20`, +0x98bc < 500 and `FUN_140359f20` < 800 pick a mode, then the requests. Not read yet.
+
+**So** peacetime recruiting goes up to the force limit in batches of FL / 5, held back by the army post's allowance. Porting it needs the army post's spending (+0x440, the budget allocation), which Mercator only approximates. The 1445 save's +1 regiment for 96 countries is this rule under that budget.
+
