@@ -152,6 +152,19 @@ The distance (`FUN_14088a390`) is great-circle, converted to map pixels (5632 to
 
 **Check against the 1444 save:** with `in_capital_state` the only modifier applied, the median country is 1.3% high and 169 of 665 are within 1%. Poland is exact; France is 1.678 against 1.626. Mercator uses `preview_state_upkeep`, with positions from `positions.txt`.
 
+## Country history effects and the saves' DLCs
+
+- **History effects at the start.** Effects in country history up to the start date run at the start through the event effects: `add_prestige`, `add_army_tradition`, `change_estate_land_share` and its scripted `*_land_share_effect` forms, `add_truce_with`, and `if` blocks.
+  - Mercator: `preview_run_history_effects`.
+  - Ming's `add_prestige = 45` gives the 1444 save's 50 prestige.
+  - Ming's Domination `if` gives Canton 25 autonomy and Huaiqing and Beijing 10.
+  - Army tradition matches 468 countries, from 462.
+- **Autonomy the game sets at the start.** The 1444 save has more start autonomy than history explains: Canton has 28.5, and Åbo, which has no autonomy in its history, has 1. Values of 1, 2, 3.5, 5 and 6 are common. Not traced; Mercator starts these provinces at 0.
+- **DLCs.** The two reference saves were made under different DLCs:
+  - England1444_11_13 used 21 DLCs, including Domination, Dharma and Emperor.
+  - France1445_02_02 used 6 DLCs, as does the user's current launcher setup (game.log).
+  - Compare start values with `MERCATOR_DLCS=<the 1444 save's meta>`.
+
 ## Estate loyalty drift
 
 - **Monthly step.** `FUN_14037c730` moves loyalty by the rate from `FUN_1407191a0` without passing the equilibrium, clamped to 0..100.

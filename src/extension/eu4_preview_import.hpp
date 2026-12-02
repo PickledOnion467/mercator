@@ -1927,8 +1927,14 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			bool history_read = false;
 			bool reforms_known = false, nomad = false;
 			if(const auto history = country_history_paths.find(definition.tag); history != country_history_paths.end()) {
-				const auto record = historical_country_record(
-					mercator::eu4::script::parse(read_pdx_asset(history->second), mercator::eu4::display_path(history->second)), uint32_t(sdk.date));
+				auto history_document = std::make_shared<mercator::eu4::script::Document>(
+					mercator::eu4::script::parse(read_pdx_asset(history->second), mercator::eu4::display_path(history->second)));
+				const auto record = historical_country_record(*history_document, uint32_t(sdk.date));
+				if(!record.effects.empty()) {
+					entry.history_effects_document = uint32_t(catalog.event_documents.size());
+					entry.history_effects = record.effects;
+					catalog.event_documents.push_back(std::move(history_document));
+				}
 				start_reforms = record.reforms;
 				entry.reform_keys = record.reforms;
 				entry.historical_friends = record.historical_friends;

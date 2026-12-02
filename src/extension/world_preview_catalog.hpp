@@ -222,6 +222,9 @@ struct preview_country {
 	// Per estate (same order): loyalty (ESTATE_DEFAULT_LOYALTY 30 at the start; no drift toward an equilibrium yet) and
 	// timed influence modifiers from events (estate index, desc key, influence, until day; 0 = permanent).
 	std::vector<double> estate_loyalty;
+	// History effects run at load (preview_country_record::effects) in event_documents[history_effects_document].
+	uint32_t history_effects_document = 0;
+	std::vector<uint32_t> history_effects;
 	struct estate_influence_modifier { size_t estate = 0; std::string desc; double influence = 0; uint16_t until = 0; };
 	std::vector<estate_influence_modifier> estate_influence_modifiers;
 	bool estate_influence_known = false;
@@ -629,6 +632,7 @@ struct preview_catalog {
 	std::vector<uint16_t> institution_origin; // per institution: the province it spawned in (0: history or none)
 	bool institutions_started = false; // province presence filled from the `history` triggers
 	bool startup_fired = false; // on_startup has fired for every country (the first day)
+	bool history_effects_run = false; // the country histories' effects have run (preview_run_history_effects)
 	std::unordered_map<std::string, bool> states; // area_key + "|" + owner index: the areas that are states
 	std::unordered_map<std::string, uint16_t> global_flags; // set_global_flag, with the day set
 	std::unordered_map<std::string, unsigned> tag_index; // country tag -> index

@@ -40,6 +40,9 @@ void replay_province_history(mercator::eu4::script::Document const& document, ui
 struct preview_country_record {
 	std::vector<std::string> reforms, accepted_cultures;
 	std::vector<std::string> privileges; // set_estate_privilege before the date
+	// Effects the record does not read itself, run at load through the event effects (add_prestige, add_army_tradition,
+	// change_estate_land_share and its scripted forms, add_truce_with, if blocks): node indices in history order.
+	std::vector<uint32_t> effects;
 	std::vector<std::string> historical_friends, historical_rivals; // historical_friend / historical_rival tags (country+0x7f8 / +0x820)
 	std::string secondary_religion; // secondary_religion (Tengri syncretism)
 	std::vector<std::string> ruler_modifiers; // add_ruler_modifier names since the last `monarch`
@@ -71,6 +74,9 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 			if(const auto when = mercator::eu4::script::date_key(document.nodes[child].key); when && document.nodes[child].block)
 				for(auto inner = document.nodes[child].first_child; inner; inner = document.nodes[inner].next_sibling) entry_dates[inner] = when;
 	replay_province_history(document, date, [&](mercator::eu4::script::Node const& node, uint32_t index) {
+		if(node.key == "add_prestige" || node.key == "add_army_tradition" || node.key == "change_estate_land_share" || node.key == "add_truce_with" ||
+				(node.key == "if" && node.block) || (node.block && node.key.ends_with("_land_share_effect")))
+			record.effects.push_back(index);
 		if(node.block) {
 			if(node.key == "monarch") {
 				record.ruler_modifiers.clear();

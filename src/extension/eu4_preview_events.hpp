@@ -4647,6 +4647,22 @@ inline void preview_assign_unknown_goods(preview_catalog& catalog, uint32_t seed
 // A personal union's junior partner shares the senior's ruler (the 1444 save: Sweden, whose history has no monarch before
 // 1448, has the Danish king's skills: army tradition 11.07 = 5 + 2 x 3). At load the junior takes the senior's ruler, and
 // its start army tradition (5 + 2 x military skill) and monarch power (14 months of gain) follow from it.
+// Country history effects the history record does not read (add_prestige, add_army_tradition, change_estate_land_share,
+// if blocks ...), run once at the start through the event effects: Ming's add_prestige = 45 gives 50 prestige in the
+// 1444 save, and its if blocks the 25 / 10 autonomy of Canton (28.5) and Beijing (13.5).
+inline void preview_run_history_effects(preview_catalog& catalog) {
+	if(catalog.history_effects_run) return;
+	catalog.history_effects_run = true;
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto const& c = catalog.countries[id];
+		if(!c.owned || c.history_effects.empty() || c.history_effects_document >= catalog.event_documents.size()) continue;
+		const auto document = catalog.event_documents[c.history_effects_document];
+		const auto effects = c.history_effects;
+		preview_effect_context ctx{&catalog, id};
+		bool previous = false;
+		for(const auto node : effects) preview_run_effect(*document, node, ctx, previous);
+	}
+}
 inline void preview_start_union_rulers(preview_catalog& catalog) {
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& c = catalog.countries[id];

@@ -1288,6 +1288,7 @@ struct preview {
 				// on_startup fires once for every country at the game's start (save_global_event_target_as = EmperorOfChina ...).
 				data.catalog.startup_fired = true;
 				assign_port_seas();
+				preview_run_history_effects(data.catalog); // once: country history effects the record does not read
 				preview_start_validate_reforms(data.catalog); // reforms whose potential fails at the start
 				preview_sync_estate_modifiers(data.catalog); // estates' country modifiers by loyalty and influence
 				preview_aggregate_economy(data.catalog);
@@ -3510,6 +3511,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		if(frontend_ui) {
 			// The start's reform check (reforms whose potential fails are dropped), before anything runs.
 			preview_assign_unknown_goods(data.catalog, 1444u); // provinces with history trade_goods = unknown
+			preview_run_history_effects(data.catalog); // add_prestige, change_estate_land_share, if blocks ... from country history
 			preview_start_union_rulers(data.catalog); // personal union juniors share the senior's ruler
 			preview_start_validate_reforms(data.catalog);
 			preview_sync_estate_modifiers(data.catalog);
@@ -3555,7 +3557,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								dump << "province " << data.catalog.province_profiles[p].original_id << " goods=" << data.catalog.province_profiles[p].goods_key
 									<< " raw=" << data.catalog.province_raw_goods[p] << " price=" << data.catalog.province_profiles[p].goods_base_price
 									<< " local_eff=" << data.catalog.province_local_efficiency[p] << " local_goods=" << data.catalog.province_local_goods[p]
-									<< " production=" << data.catalog.province_production[p] << " tax=" << data.catalog.province_tax[p] << "\n";
+									<< " production=" << data.catalog.province_production[p] << " tax=" << data.catalog.province_tax[p] << " autonomy=" << data.catalog.province_profiles[p].local_autonomy << "\n";
 						}
 			}
 		}
