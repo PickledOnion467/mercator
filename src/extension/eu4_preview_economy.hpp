@@ -196,15 +196,20 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 			node_total[n] += power;
 			if(c < merchant_republic.size() && merchant_republic[c]) node_merchant[n] += power;
 		}
+	std::vector<bool> league_leader(catalog.countries.size(), false);
+	for(auto const& member_country : catalog.countries) if(member_country.owned && member_country.trade_league_leader && member_country.trade_league_leader < league_leader.size()) league_leader[member_country.trade_league_leader] = true;
 	const auto merchant_bonus = [&](size_t p, unsigned owner) {
 		const auto n = catalog.province_profiles[p].trade_node_index;
 		if(!n || n >= node_total.size() || node_total[n] <= 0 || node_merchant[n] <= 0) return 0.0;
 		double held = node_merchant[n];
-		if(owner < merchant_republic.size() && merchant_republic[owner])
+		const bool leader = owner < league_leader.size() && league_leader[owner];
+		if(owner < merchant_republic.size() && merchant_republic[owner] && !leader)
 			if(const auto own = catalog.trade_node_power[n].find(owner); own != catalog.trade_node_power[n].end()) held -= own->second;
 		// A trade league member (FUN_140b464b0) gets bonus_from_merchant_republics_for_trade_league_member (1.0): Hamburg and
 		// Bremen 1.196 in the 1445 save from Lubeck's 0.196 of the Lubeck node (its value with the members' transfers).
-		const bool member = owner < catalog.countries.size() && catalog.countries[owner].trade_league_leader;
+		// The league's leader counts as a member and keeps its own power (inferred: Lubeck's one province produces x 1.23 in
+		// the 1445 save, adm tech 0.02 + 0.21, where leaving its own power out gave 1.02).
+		const bool member = leader || (owner < catalog.countries.size() && catalog.countries[owner].trade_league_leader);
 		return (member ? 1.0 : 0.5) * std::clamp(held / node_total[n], 0.0, 1.0);
 	};
 	std::vector<double> tax(catalog.countries.size()), production(catalog.countries.size()), gold(catalog.countries.size()), men(catalog.countries.size()),
