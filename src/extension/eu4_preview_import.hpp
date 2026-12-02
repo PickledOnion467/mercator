@@ -1508,6 +1508,38 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				}
 			}
 		}
+		// common/factions: the monarch power each faction gains from and its modifier (applied while it is in power).
+		for(auto const& entry : files.list("common/factions", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				preview_catalog::faction_def def;
+				for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling) {
+					auto const& n = document.nodes[part];
+					if(n.key == "monarch_power" && !n.block) def.power = n.value == "ADM" ? 0 : n.value == "DIP" ? 1 : 2;
+					else if(n.key == "modifier" && n.block)
+						for(auto f = n.first_child; f; f = document.nodes[f].next_sibling)
+							if(!document.nodes[f].block) def.modifiers.emplace_back(document.nodes[f].key, std::atof(document.nodes[f].value.c_str()));
+				}
+				catalog.faction_defs[document.nodes[top].key] = std::move(def);
+			}
+		}
+		// common/ai_personalities: each personality's chance block (evaluated when the personalities are drawn).
+		for(auto const& entry : files.list("common/ai_personalities", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& document = *shared;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				preview_catalog::ai_personality_def def{document.nodes[top].key, document_index, 0};
+				for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling)
+					if(document.nodes[part].key == "chance" && document.nodes[part].block) def.chance = part;
+				catalog.ai_personality_defs.push_back(std::move(def));
+			}
+		}
 		// common/estates_preload: modifier_definition type = loyalty (the estate's loyalty equilibrium modifiers).
 		for(auto const& entry : files.list("common/estates_preload", ".txt")) {
 			const auto path = files.resolve(entry);

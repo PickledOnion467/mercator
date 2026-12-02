@@ -199,7 +199,26 @@ The distance (`FUN_14088a390`) is great-circle, converted to map pixels (5632 to
 - **Home node power.** `TRADE_CAPITAL_POWER` (5), plus caravan power (development / 3, within 2..50) only when the node is `inland = yes` in common/tradenodes. Mewar's home Gujarat has its province power + 5; Rwanda's inland African Great Lakes has + 5 + 6. Home power now matches for 73 of 80 countries with neither ships nor merchants (55 before), and node retention within 0.05 for 34 of 77 nodes (25). Trade income within 5% fell from 132 to 124: the save's countries mostly have a merchant at home (+2), which the AI places in the first days, and the old caravan power had been offsetting it.
 - **Demand factor.** A country's node `val` is `max_pow` × `max_demand`. `max_demand` is 1 + its `global_trade_power` (prestige's 0.15 at 100, ideas), + 0.1 in its home node (`TRADE_POWER_HOME_BONUS`), halved when it collects away from home. Examples: Sweden 0.996 everywhere and 1.096 at home; England 1.067 / 1.167; Naples 0.497 collecting in Venice. Applied before the inland caravan fix, trade income within 5% fell from 132 to 123. Applied after it, the result is 126 (from 124), with production 393 and node retention 32 of 77 (34). It is applied.
 
-## Government factions (not modelled)
+## Government factions (modelled)
+
+**Now modelled** (`preview_start_factions`, `preview_sync_factions`, `preview_ai_faction_boost`, `preview_start_ai_personalities`).
+- **Start.** The factions come from the reforms' `faction:` attributes, at 40 / 30 / 30. The faction with the most influence applies its modifier.
+- **The AI boost (traced, `FUN_140158d20`, monthly).** It picks the faction of the monarch power its AI personality favours:
+
+  | Personality | Faction power |
+  |---|---|
+  | `ai_capitalist`, `ai_balanced` | ADM |
+  | `ai_diplomat`, `ai_colonialist` | DIP |
+  | `ai_militarist` | MIL |
+
+  - When that faction is not in power, it gets +10 for 10 of that power; the others lose 5 each.
+  - The 1445 save matches: balanced or capitalist VEN, GEN, RAG, PSK, NOV and HSA at 35/25/40, and diplomat Ming at 35/40/25.
+- **AI personalities.** They are now drawn at the start from `common/ai_personalities` chance blocks.
+  - The draw is random, and its mix differs from the save: Mercator 120 militarist against 203, 215 diplomat against 148. Some chance triggers (rivals, wars) are not decided at the start.
+- **Effect at 70 days.**
+  - Ming's province trade power is 0.99 of the save (0.91 before).
+  - Province trade power is exact for 2192 of 2472 provinces (2162).
+  - Manpower within 1%: 568 of 665 (565).
 
 **What they give.** Merchant republics (`mr_aristocrats`, `mr_traders`, `mr_guilds`) and Ming (`temples`, `enuchs`, `bureaucrats`) have factions (common/factions). The faction in power gives its modifiers, and they explain several remaining gaps against the 1445 save:
 - `mr_guilds` gives `global_manpower_modifier` −0.1, so Ragusa, Genoa, Pskov and Lübeck have 0.9 × Mercator's manpower. It also gives `global_trade_goods_size_modifier` +0.1, part of Novgorod's and Pskov's own goods bonus.

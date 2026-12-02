@@ -1301,6 +1301,8 @@ struct preview {
 				assign_port_seas();
 				{ const preview_clock_profile _p("run_history_effects"); preview_run_history_effects(data.catalog); } // once: country history effects the record does not read
 				{ const preview_clock_profile _p("start_validate_reforms"); preview_start_validate_reforms(data.catalog); } // reforms whose potential fails at the start
+				{ const preview_clock_profile _p("start_ai_personalities"); preview_start_ai_personalities(data.catalog, frontend.playing_country(), event_dice); }
+				{ const preview_clock_profile _p("start_factions"); preview_start_factions(data.catalog); } // factions' start influence, the top one's modifier
 				{ const preview_clock_profile _p("sync_estate_modifiers"); preview_sync_estate_modifiers(data.catalog); } // estates' country modifiers by loyalty and influence
 				{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); }
 				{ const preview_clock_profile _p("start_institutions"); preview_start_institutions(data.catalog); } // also registers the start's states (catalog.states)
@@ -3593,6 +3595,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							if(c < data.catalog.countries.size())
 								dump << "np " << simple_fs::native_to_utf8(data.catalog.trade_node_names[n]) << " " << data.catalog.countries[c].tag << " " << power << "\n";
 				}
+				if(GetEnvironmentVariableA("MERCATOR_PROVINCE_DUMP", tag, sizeof(tag)) && std::string_view(tag) == "ALL")
+					for(auto const& c : data.catalog.countries)
+						if(c.owned && (!c.factions.empty() || !c.ai_personality.empty())) {
+							dump << "faction " << c.tag << " " << (c.ai_personality.empty() ? "-" : c.ai_personality);
+							for(auto const& [key, influence] : c.factions) dump << " " << key << "=" << influence;
+							dump << "\n";
+						}
 				if(GetEnvironmentVariableA("MERCATOR_PROVINCE_DUMP", tag, sizeof(tag)) && std::string_view(tag) == "ALL")
 					for(size_t p = 1; p < data.catalog.owners.size() && p < data.catalog.province_profiles.size(); ++p)
 						if(const auto owner = data.catalog.owners[p]; owner && owner < data.catalog.countries.size()) {
