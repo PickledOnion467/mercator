@@ -1340,13 +1340,15 @@ struct preview {
 				// EU4 books a month's income and upkeep at the start (both saves: the 1444 save's ledger holds 2x its monthly
 				// tables two days in, the 1445 save's tax, production and upkeep entries 4 months after 3 month ends).
 				// Here once: tax, production, gold and trade in, army, fleet, fort and state upkeep out (inferred from the
-				// ledgers; the call in eu4.exe is not traced).
+				// ledgers; the call in eu4.exe is not traced). The start's trade is twice a month's: the 1444 save's monthly table
+				// two days in holds 2x Mercator's trade (5-95%: 1.80-2.17x) while its tax and production match (1.000, 1.003),
+				// and the 1445 save's 83-day trade then matches (inferred: the trade update runs twice before the first booking).
 				if(!std::getenv("MERCATOR_NO_START_MONTH"))
 					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
 						auto& k = data.catalog.countries[id];
 						if(!k.owned) continue;
 						auto& m = k.military;
-						const double trade = id < data.catalog.country_trade_income.size() ? data.catalog.country_trade_income[id] : 0.0;
+						const double trade = 2.0 * (id < data.catalog.country_trade_income.size() ? data.catalog.country_trade_income[id] : 0.0);
 						const double land = preview_land_upkeep(data.catalog, id), naval = preview_naval_upkeep(data.catalog, id),
 							forts = preview_fort_upkeep(data.catalog, id), upkeep = preview_state_upkeep(data.catalog, id, 5632.f, 0u);
 						m.treasury += k.economy.monthly_tax + k.economy.monthly_production + k.economy.monthly_gold + trade - land - naval - forts - upkeep;
