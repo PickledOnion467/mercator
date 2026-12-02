@@ -4764,6 +4764,34 @@ inline double preview_ai_will_do(mercator::eu4::script::Document const& doc, uin
 	}
 	return will;
 }
+// The AI's missions (eu4.exe FUN_1400a32f0 in the AI tick, on the days whose day of the month equals the country's index
+// modulo 15): every mission of the country's tree that can be completed (FUN_1408d4fc0: not completed, its
+// required_missions completed, its trigger holding) is completed (a complete-mission command each, so missions that
+// only become available through these wait for the next pass). 1445 save: 38 countries hold thriving_arms_industry
+// from the generic build_army_mission (army_size_percentage = 1), taken between 1444.11.22 and 1445.2.2.
+inline void preview_ai_missions(preview_catalog& catalog, unsigned country, uint16_t today, int year) {
+	if(!country || country >= catalog.countries.size() || !catalog.countries[country].owned) return;
+	auto& missions = catalog.countries[country].missions;
+	const auto done = [&](std::string const& key) {
+		return std::ranges::any_of(missions, [&](auto const& m) { return m.key == key && m.completed; });
+	};
+	const preview_trigger_scope scope{&catalog, country, year};
+	std::vector<size_t> ready;
+	for(size_t i = 0; i < missions.size(); ++i) {
+		auto const& m = missions[i];
+		if(m.completed || m.key.empty() || !m.trigger || !std::ranges::all_of(m.required_keys, done)) continue;
+		if(preview_eval_trigger(*catalog.event_documents[m.document], m.trigger, scope) == true) ready.push_back(i);
+	}
+	for(const auto i : ready) {
+		auto& m = catalog.countries[country].missions[i];
+		m.completed = true;
+		if(!m.effect) continue;
+		std::mt19937 random(uint32_t(today) * 7919u + country);
+		preview_effect_context ctx{&catalog, country, today, year, &catalog.pending_events};
+		ctx.random = &random;
+		preview_run_effects(*catalog.event_documents[m.document], m.effect, ctx);
+	}
+}
 // The AI's decisions (eu4.exe FUN_1400b5e10, from the AI tick FUN_1400b0fa0 once a month: on the day of the month equal
 // to the country's index modulo the month's length). Unless the player changed its AI settings (FUN_1409d45a0), the
 // country walks the decisions in load order and takes the first whose potential and allow hold and whose ai_will_do

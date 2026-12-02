@@ -27,6 +27,10 @@ struct preview_mission_cell {
 	std::wstring name, required;
 	std::string icon;
 	bool shield = false; // the series has has_country_shield
+	std::string key; // the mission's key, its prerequisites' keys, and its trigger and effect (event_documents[document])
+	std::vector<std::string> required_keys;
+	uint32_t document = 0, trigger = 0, effect = 0;
+	bool completed = false;
 };
 
 struct preview_country {

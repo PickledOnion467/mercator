@@ -2263,6 +2263,17 @@ Mercator's AI does none of these.
   - The decision is then run through `FUN_140488050`, the same path as the player's command (decisioncommands.cpp).
 - **Mercator** loads `decisions/*.txt` `country_decisions` and runs this pass for every country but the player. Triggers it cannot decide count as not holding; decisions without `ai_will_do` are not taken.
 - **Against the 1445 save (seed 3):** `the_khalifah` 37 of 37 countries, `denouncement_of_sect_practices` 48 of 49 (plus 1 extra), `enforce_religion_muslim` 49 of 51. `statue_in_restraint_of_appeals` 1 of 4: its `allow` needs the Pope's opinion below −50, which follows Mercator's opinions. Average unrest within 0.05: 296 of 665 (287); tax 539–540 (538).
+
+## AI missions (traced, ported)
+
+- **Where.** The AI tick calls `FUN_1400a32f0` daily; it acts when the day of the month equals the country's index modulo 15, so about twice a month.
+- **The pass.** For every mission in the country's tree (+0x99f0) that `FUN_1408d4fc0` allows, it queues a complete-mission command (vtable `0x141c3a100`). `FUN_1408d4fc0` holds when:
+  - the mission is not completed (`FUN_1401796c0`);
+  - its required missions are completed (`FUN_1408d4e50`, the country's completed set at +0x99a0);
+  - its trigger holds (`FUN_1408d4da0`).
+  - There is no `ai_weight` test here; `ai_weight` only feeds the AI strategy (`FUN_140183420`). Missions that become available through this pass wait for the next one.
+- **Mercator** keeps each mission's trigger and effect with the country's starting tree. It runs this pass for every country but the player, marking the missions completed (`mods` lines in the province dump list them as `mission:<key>`).
+- **Against the 1445 save.** Its `completed_missions` are almost all army missions: `native_build_army_mission` 32, `build_army_mission` 12, `oceania_build_army_mission` 4; all of these need `army_size_percentage = 1`. Mercator completes them only for the 5 countries already at their force limit. In EU4 the AI recruits up to the limit in peacetime (docs/EU4_AI_TRACE.md, Recruiting), which needs the AI budget's army post and is not ported yet.
 - **Open.** Dai Viet, Khmer, Kalinjar, Mewar and several African minors (Kangaba, Jenne, Wadai, Nupe) need about −0.25 tax beyond Mercator. Their cultures, cores, autonomy and control match the save. Most have church land 0 in the save.
 
 **History privileges and DLCs (inferred).** A history `set_estate_privilege` whose `is_valid` needs an inactive DLC is not held. England's `estate_nobles_english_villeinage` (Domination) is absent from the 1445 save (6 DLCs). Its +20 nobles influence also skewed the start land split: England's nobles had 51% in Mercator against the save's 18%. Privileges now match for 649 of 665 countries (645 before) and estate land within 1 point for 1,408 of 1,557 estates (1,399 before). Only the top-level `has_dlc` of `is_valid` is checked, at import.

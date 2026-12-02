@@ -530,7 +530,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		}
 		for(auto const& entry : files.list("missions", ".txt")) {
 			const auto path = files.resolve(entry);
-			read_preview_mission_series(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), mission_series);
+			auto document = std::make_shared<mercator::eu4::script::Document>(
+				mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			read_preview_mission_series(*document, mission_series, uint32_t(catalog.event_documents.size()));
+			catalog.event_documents.push_back(std::move(document));
 		}
 		for(auto const& series : mission_series)
 			for(auto const& mission : series.missions) extra_terms.push_back(mission.key + "_title");
@@ -2539,7 +2542,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					}
 					if(title.find(L'[') != std::wstring::npos) title = L"Branch chosen in play";
 					entry.missions.push_back({unsigned(series->slot), unsigned(mission.position), std::move(title),
-						std::move(required), mission.icon, series->country_shield});
+						std::move(required), mission.icon, series->country_shield, mission.key, mission.required, mission.document,
+						mission.trigger, mission.effect});
 					entry.mission_rows = std::max(entry.mission_rows, unsigned(mission.position));
 				}
 			}

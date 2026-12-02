@@ -1302,6 +1302,11 @@ struct preview {
 						if(!data.catalog.countries[id].owned || int(id) == int(frontend.playing_country()) || int(id % unsigned(days)) + 1 != int(ymd.day)) continue;
 						preview_ai_decisions(data.catalog, id, uint16_t(state.current_date.value), int(ymd.year));
 					}
+					// AI missions: on the days whose day of the month (from 0) is the country's index mod 15 (FUN_1400a32f0).
+					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
+						if(!data.catalog.countries[id].owned || int(id) == int(frontend.playing_country()) || int(id % 15) != (int(ymd.day) - 1) % 15) continue;
+						preview_ai_missions(data.catalog, id, uint16_t(state.current_date.value), int(ymd.year));
+					}
 				}
 				std::erase_if(data.catalog.pending_events, [&](auto const& p) { return !preview_find_event(data.catalog, p.id); });
 				if(!data.catalog.pending_events.empty()) frontend.invalidate();
@@ -3636,6 +3641,15 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								if(m.node < data.catalog.trade_node_names.size())
 									dump << "merchant " << k.tag << " " << simple_fs::native_to_utf8(data.catalog.trade_node_names[m.node]) << " "
 										<< (m.days_left ? "travel" : m.steer ? "steer" : "collect") << "\n";
+					// mods TAG name...: the country's modifiers (timed and permanent) and ruler modifiers, for the save's modifier lists.
+					for(auto const& k : data.catalog.countries) {
+						if(!k.owned) continue;
+						dump << "mods " << k.tag;
+						for(auto const& m : k.timed_modifiers) dump << " " << m.name;
+						for(auto const& m : k.ruler_modifiers) dump << " " << m;
+						for(auto const& m : k.missions) if(m.completed) dump << " mission:" << m.key;
+						dump << "\n";
+					}
 					// decision TAG key: the AI's decisions, in the order taken.
 					for(auto const& [who, index] : data.catalog.decisions_taken)
 						if(who < data.catalog.countries.size() && index < data.catalog.decisions.size())
