@@ -221,6 +221,7 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		production[owner] += catalog.province_production[p];
 		men[owner] += catalog.province_manpower[p];
 	}
+	std::vector<double> land_raw(catalog.countries.size(), 0.0);
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
 		auto& country = catalog.countries[id];
 		if(!country.owned) continue;
@@ -252,9 +253,25 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 			(subject ? subject_naval_limit : 0.0)) *
 			(1 + preview_country_modifier(country, "naval_forcelimit_modifier"));
 		// The game keeps whole force limits, at least 1 (eu4.exe FUN_140347b60 and FUN_140347dd0 floor the modified sum).
+		land_raw[id] = e.land_force_limit;
 		e.land_force_limit = std::max(1.0, std::floor(e.land_force_limit));
 		e.naval_force_limit = std::max(1.0, std::floor(e.naval_force_limit));
 		e.known = true;
+	}
+	// A subject passes forcelimit_to_overlord (vassal 0.1, march 0.2, daimyo_vassal 0.1 through copy_from ...) of its
+	// force limit to its overlord's base, under the overlord's modifier (common/subject_types: "percent of subject FL to
+	// use as base for modifiers"; the base is the subject's own, not including its subjects').
+	std::vector<double> share_in(catalog.countries.size(), 0.0);
+	for(size_t id = 1; id < catalog.countries.size(); ++id) {
+		auto const& c = catalog.countries[id];
+		if(!c.owned || !c.overlord || c.overlord >= catalog.countries.size()) continue;
+		const auto found = catalog.subject_forcelimit_share.find(c.subject_type);
+		if(found != catalog.subject_forcelimit_share.end() && found->second > 0) share_in[c.overlord] += found->second * c.economy.land_force_limit;
+	}
+	for(size_t id = 1; id < catalog.countries.size(); ++id) {
+		if(share_in[id] <= 0) continue;
+		auto& c = catalog.countries[id];
+		c.economy.land_force_limit = std::max(1.0, std::floor(land_raw[id] + share_in[id] * (1 + preview_country_modifier(c, "land_forcelimit_modifier"))));
 	}
 }
 
