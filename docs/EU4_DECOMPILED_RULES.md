@@ -356,6 +356,11 @@ The fish term accounts for the unexplained 1.25× sailors of the 1445 save (Hamb
       - **Religion:** −10 for a different religion in the same group, −20 for a different group, when the game-rule byte +0x2420 +0xe9 is set.
       - **League size:** −10 per member beyond 5.
     - **Still unread:** the army and navy size terms, the +0x1d48 list (three +20/+20/+10 terms), the attribute `FUN_1407acd60` (offset 0x130) that decides who requests, and how often the AI diplomacy pass `FUN_14013b810` runs. Without these the 11 leagues cannot be reproduced, so the port waits.
+    - **Since traced or identified.**
+      - **Cadence.** The AI diplomacy pass `FUN_14013b810` runs every rand % 15 + 10 days (`FUN_14013d4c0`), over every country the AI knows.
+      - **Thresholds.** The opinion threshold is `TRADE_LEAGUE_BREAK_OPINION` (−50). The distance threshold is `DIPLOMATIC_INTEREST_DISTANCE` (150). The request weight uses `DIPLOMATIC_ACTION_ALLIANCE_ACCEPTANCE_MULT` (3.0), at least `DIPLOMATIC_ACTION_BREAK_SCORE` (30), × `DIPLOMATIC_ACTION_PERSONALITY_MULT` (1.5) for `ai_diplomat`.
+      - **Who requests.** The attribute at offset 0x130 is almost certainly `can_form_trade_league`. It is set (DLC-conditional) for exactly the merchant republics, trading cities, veche republics, and plutocratic and Arabic-plutocratic monarchies, which matches every leader in the save.
+      - **What still blocks a faithful port.** Requests are queued with weights among the AI's other diplomatic actions (`FUN_140129b60` / `FUN_14012a7f0`), and they compete. In the save Venice's neighbours (Ferrara, Mantua …) never asked, and only the Knights joined. Reproducing that needs the AI's whole action-selection queue.
   - **Ming, +7.5% unexplained.** Ming's own provinces need about +7.5% goods at 70 days: pure-Ming nodes give Beijing 1.076, Xi'an 1.071 and Hangzhou 1.077. Ming's factions, ideas, reform and estates carry no goods modifier, and its celestial decree block is empty.
   - **Still short.** The Deccan, Hormuz, the Gulf of Aden and Lhasa stay 4–10% low.
 
