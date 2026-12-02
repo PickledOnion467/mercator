@@ -2039,3 +2039,38 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
 - Same-group provinces right: 160 → 243 of 257.
 - Ming's tax: 31.83 → 36.47 (save 36.33).
 - The 1444 save (21 DLCs) does not show this, and the eu4.exe rule is not traced.
+
+## AI diplomacy: what the first 70 days hold, and the AI's rivals (traced, not ported)
+
+**What the AI does early.** The 1445 save against the history at the start, all of it AI work in the first 70 days:
+
+| Action | New |
+|---|---|
+| Alliances | 336 |
+| Royal marriages | 230 |
+| Improve-relations envoys | 459 |
+| Casus belli | 584 |
+| Guarantees | 28 |
+| Enforced trade power transfers (leagues, subjects) | 17 |
+| Rivals | 1,122 |
+
+Mercator's AI does none of these.
+
+**Rival choice (`FUN_14013f5e0`, ai.cpp).**
+- The wanted number is half the candidate list (country +0x6a8), at least 1 when there are candidates, at most `NUM_POSSIBLE_RIVALS` (3).
+- Candidates come from the valid-rival list (+0x698) and a second list (+0x2218). Each must pass `FUN_1403d1c30` (can rival) and score above 0 on `FUN_14013f200`. The pick is score + (rand % score) × 2, highest.
+- With the slots full, the worst current rival (scored the same way) may be replaced.
+- The command is vtable 0x141c55138; its execution is `FUN_1402aaaa0`, which sends `RIVAL_SET`.
+
+**The score (`FUN_14013f200`).**
+- **Base:** the AI's strategy value for the target, `FUN_14017d730(country +0x3d8, target)`: the AI strategy layer, not ported. It is raised to 100 for countries on a list at +0x1548 and for special tags.
+- **Trust:** + (50 − trust) × 2 when trust is below 80.
+- **Opinion:** × 1.5 for a country on the +0x2218 list or with opinion below −50; ÷ 1.5 at opinion 50 or more, again at 100.
+- **Then:** ÷ 4 when `FUN_1403b8fe0` holds, × 2 for `FUN_1403b9120`, × 2 for the target at +0x738.
+- **War:** halved at war (0 in some war states).
+- **Same type:** ÷ the target's own candidate count when the two pass the same `FUN_1403c8bd0`; else × 2.
+- **Claims:** × 2 with the relation flag +0x45 & 8 (a claim).
+
+**Can rival (`FUN_1403d1c30`).** An existing rival stays; otherwise the target must be on the +0x698 or +0x2218 list, and pass `FUN_1403d1e00` / `FUN_1403d2080` / `FUN_1403d2220` (the valid-rival tests, not read).
+
+**What it needs.** Rivals, like the AI's attitudes, the alliance and trade-league scores and the action queue, rest on the AI strategy layer (country +0x3d8). That layer is the foundation the diplomacy port needs first.
