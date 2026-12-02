@@ -423,3 +423,13 @@ Approximations:
     - bigger sums are not one constant per AI. France: Provence's 307 → 320, Aragon's 123 → 89, Castile's 100 → 67, Naples' 10 → 7. So other terms add in, or the conversion is not linear.
   - **Befriend and threat** are not fitted yet. France befriends England (375) while antagonizing it (400): the lists are independent sums.
 - **Next:** read `FUN_14012e160` and the adders, then fit the three lists against these values.
+
+## Naming a country field through the triggers
+
+A country field read by a script trigger can be named:
+1. List the functions that use the offset (`FuncsWithOperands.java <out> "+ 0x1fc8]"`). The trigger classes sit around 0x140bf….
+2. Find the vtable that holds the trigger's evaluate function (`RefsRange.java`), and the vtable's constructor.
+3. The constructor's caller is the trigger factory `FUN_140b8ba90`, a switch on the trigger token (`case 0x297c`).
+4. Look the token up in the exe's token table, laid out as `token(u16) 00 00 name ` (the same layout as the modifier table).
+
+Example: +0x1fc8 → `revolt_percentage` / `num_of_revolts`.
