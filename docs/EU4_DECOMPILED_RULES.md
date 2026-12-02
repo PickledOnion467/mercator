@@ -2127,7 +2127,12 @@ Mercator's AI does none of these.
   | 11 `FUN_14018c8f0` | 695 | "Border Distance %d", `ai_diplomat`; reads +0x98 |
   | 12 `FUN_14018dd00` | 153 | — |
 
-- **The wanted provinces (+0x98) are written outside `CalcObjectives`.** That writer, the province-conquest evaluation, is the next thing to find.
+- **The wanted provinces (+0x98) come from step 8, `FUN_140187ad0`.**
+  - It runs `FUN_140191f30` over the game's province list (game +0x1c90) with a callback that scores each province into (province, value) pairs, sorts them (`FUN_140193270`) and adds each to the AI with `FUN_14017e630(ai, province, value)`.
+  - The per-province score is `FUN_140187c00(ai, province)`, ai_strategy.cpp (1,298 decompiled lines). It reads `CONQUEST_INTEREST_DISTANCE`, and is found through that define's readers (also `FUN_140395c70`, and `FUN_140183db0` / `FUN_1403f6f00` for the next define).
+  - Its early exits return 0 (not wanted) or 200 (a flat value when the province passes `FUN_140a0fbf0` under a game rule at `DAT_14233ff30`).
+  - It then weighs the province by the AI personality (`ai_capitalist`, `ai_diplomat`, `ai_militarist`, `ai_balanced`, `ai_colonialist` branches), distance, ownership, claims and cores (`FUN_1403739f0`, `FUN_140a1def0`, `FUN_1409facc0`, `FUN_140180f70` …).
+  - Next: read it in full and port it, then check the wanted provinces against the rivals and casus belli the 1445 save shows.
 
 ## Start armies and force limits (1444 and 1445 saves)
 
