@@ -1153,7 +1153,12 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		});
 	}
 	// Trade leagues and holy orders are not modelled: no country is in a league, no province has a holy order.
-	if(node.key == "is_in_trade_league" || node.key == "is_trade_league_leader") return (yes || no) ? std::optional<bool>(no) : std::nullopt;
+	// Trade leagues: members know their leader (history's Hanseatic League); joining and leaving are not modelled.
+	if((node.key == "is_in_trade_league" || node.key == "is_trade_league_leader") && (yes || no) && !scope.province) {
+		const bool leader = std::ranges::any_of(catalog.countries, [&](auto const& k) { return k.owned && k.trade_league_leader == scope.country; });
+		const bool in = leader || c.trade_league_leader;
+		return (node.key == "is_trade_league_leader" ? leader : in) == yes;
+	}
 	if(node.key == "is_in_trade_league_with") return false;
 	if(node.key == "holy_order" && !node.block) return false;
 	// same_continent = X (country scope): the two capitals are on one continent.

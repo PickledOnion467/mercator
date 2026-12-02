@@ -129,9 +129,8 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 	// bonus_from_merchant_republics (FUN_14095e190, the province modifier update): a province's trade_goods_size_modifier
 	// gains 0.5 (the static's value) x the summed share of its trade node's power (FUN_140b573a0: the country's power /
 	// the node's total) held by merchant republics other than its owner (reforms with is_merchant_republic). A trade
-	// league member gets bonus_from_merchant_republics_for_trade_league_member (1.0) instead: not modelled (no leagues at
-	// the start). 1445 save: Ferrara, Mantua and Urbino +0.267 from Venice's 0.534 of the Venice node; exact for 307 of 388
-	// one-node countries. Mercator's node power stands in for the game's.
+	// league member gets bonus_from_merchant_republics_for_trade_league_member (1.0) instead (below). 1445 save: Ferrara, Mantua and
+	// Urbino +0.267 from Venice's 0.534 of the Venice node; exact for 307 of 388 one-node countries. Mercator's node power stands in for the game's.
 	std::vector<char> merchant_republic(catalog.countries.size(), 0);
 	for(size_t id = 1; id < catalog.countries.size(); ++id)
 		merchant_republic[id] = std::ranges::any_of(catalog.countries[id].reform_keys, [&](std::string const& r) {
@@ -155,7 +154,10 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		double held = node_merchant[n];
 		if(owner < merchant_republic.size() && merchant_republic[owner])
 			if(const auto own = catalog.trade_node_power[n].find(owner); own != catalog.trade_node_power[n].end()) held -= own->second;
-		return 0.5 * std::clamp(held / node_total[n], 0.0, 1.0);
+		// A trade league member (FUN_140b464b0) gets bonus_from_merchant_republics_for_trade_league_member (1.0): Hamburg and
+		// Bremen 1.196 in the 1445 save from Lubeck's 0.196 of the Lubeck node (its value with the members' transfers).
+		const bool member = owner < catalog.countries.size() && catalog.countries[owner].trade_league_leader;
+		return (member ? 1.0 : 0.5) * std::clamp(held / node_total[n], 0.0, 1.0);
 	};
 	std::vector<double> tax(catalog.countries.size()), production(catalog.countries.size()), gold(catalog.countries.size()), men(catalog.countries.size()),
 		land_extra(catalog.countries.size()), naval_extra(catalog.countries.size()), land_dev(catalog.countries.size()), coastal_dev(catalog.countries.size()), sailors(catalog.countries.size());

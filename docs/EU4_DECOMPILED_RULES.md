@@ -198,7 +198,12 @@ The distance (`FUN_14088a390`) is great-circle, converted to map pixels (5632 to
   - The same function adds `trade_company_bonus` (static offset 0x920), scaled by `FUN_140b60340`.
 - **Check against the 1445 save.** Ferrara, Mantua and Urbino produce 1.266 × base goods, from Venice's 137.329 of the Venice node's 257.246 (0.534 × 0.5). Lucca, Siena and Modena get 1.094 from Genoa's 0.188. The rule is exact for 307 of 388 countries whose provinces lie in one node.
 - **Which countries count.** The list is gamestate `+0x1d30`, built by `FUN_14075f110`: countries that exist and whose government passes two attribute tests, `FUN_1407acfa0` (offset 0x110) and `FUN_1407acec0` (offset 0x140, gated by a DLC flag). The offsets are not mapped to names. Fitted: the reforms with the merchant republic factions, so `veche_republic` and trading cities count. Tver and Yaroslavl are 1.207 in the save, against 1.199 predicted from Novgorod's and Pskov's shares. Counting the plutocratic monarchies, or the free cities, fits worse. Production within 2% rose to 372.
-- **Not explained.** The Lübeck node (1.097), and Novgorod's and Pskov's own higher ratios.
+- **Trade leagues.** History's `alliance = { trade_league = 1 }` blocks (Hanseatic_League.txt) are trade leagues, not alliances: the 1444 save lists the members as HSA's `extended_allies`, and its `allies` is empty. The 1444 league is HSA with OLD, HAM, RIG and BRE. The history's landlocked members (LUN, MAG) are left out; requiring a coastal province is inferred.
+  - **Power transfer.** A member transfers half its node power to the leader in every node where the leader has power. In the 1445 save, Hamburg gives Lübeck 37.640 of its 75.381 there; Bremen, Riga and Anhalt do the same elsewhere.
+  - **Share.** `FUN_140b573a0`'s share is the country's value plus transfers in, minus transfers out: Lübeck has (51.406 + 71.332) / 624.828 = 0.196. That gives the non-members of the Lübeck node 1.097 (0.5 × 0.196), and the members Hamburg and Bremen 1.196 (1.0 × 0.196).
+  - **Leader static.** The leader gets `scaled_trade_league_leader` × the league's size with itself: Lübeck's sailors 6020 = 1020 + 5 × 1000. Its manpower (14.175 thousand) does not fit as well.
+  - **Mercator.** Leagues need Mare Nostrum. Production within 2%: 381 of 663.
+- **Not explained.** Novgorod's and Pskov's own higher ratios.
 - **Mercator.** Uses its own node trade power. Trade leagues are not modelled. Production within 2% rose from 343 to 366 of 663.
 - **Flat goods from province triggered modifiers** (Sweden's `stora_kopparberget_modifier` +5) count one for one and are evaluated at the start.
 

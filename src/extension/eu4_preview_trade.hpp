@@ -106,6 +106,17 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 			if(m.steer) steering[m.node][unsigned(c)] = m.direction;
 			else collecting[m.node][unsigned(c)] = true;
 		}
+	// Trade leagues: a member transfers half its power in each node where the leader has power (1445 save: HAM 37.640 of
+	// 75.381 and BRE 33.692 of 67.484 in Lubeck to HSA; RIG in the Baltic and Novgorod nodes). Not traced; the save's
+	// transfers are 0.4996 of the member's value.
+	for(size_t n = 1; n < nodes; ++n) {
+		std::vector<std::pair<unsigned, double>> moves;
+		for(auto const& [c, value] : power[n]) {
+			const unsigned leader = c < countries ? catalog.countries[c].trade_league_leader : 0u;
+			if(leader && leader < countries && power[n].contains(leader) && power[n].at(leader) > 0 && value > 0) moves.emplace_back(c, value * .5);
+		}
+		for(auto const& [c, amount] : moves) { power[n][c] -= amount; power[n][catalog.countries[c].trade_league_leader] += amount; }
+	}
 	const auto collects = [&](uint16_t n, unsigned c) { return home[c] == n || collecting[n].contains(c); };
 	const auto effective = [&](uint16_t n, unsigned c, double value) { return home[c] != n && collecting[n].contains(c) ? value * .5 : value; };
 	// Downstream reachability, for pull power.

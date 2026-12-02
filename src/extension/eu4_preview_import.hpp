@@ -2501,6 +2501,32 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			catalog.countries[subject->second].overlord = overlord->second;
 			catalog.countries[subject->second].subject_type = relation.type;
 		}
+		// Trade leagues from history (alliance = { trade_league = 1 }, the Hanseatic League), with Mare Nostrum. The 1444 save's
+		// league is HSA with OLD, HAM, RIG and BRE: the history's landlocked members (LUN, MAG) are left out, so a member needs a
+		// coastal province (inferred). The leader gets scaled_trade_league_leader x the league's size with itself (1445 save:
+		// HSA's sailors 6020 = 1020 + 5 x 1000 with four members; its manpower, 14.175 thousand, does not fit as well).
+		if(std::ranges::find(catalog.active_dlcs, std::string("Mare Nostrum")) != catalog.active_dlcs.end()) {
+			std::vector<std::pair<std::string, std::string>> leagues;
+			for(auto const& entry : files.list("history/diplomacy", ".txt")) {
+				const auto path = files.resolve(entry);
+				read_preview_diplomatic_pairs(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), uint32_t(sdk.date), "trade_league", leagues);
+			}
+			std::vector<unsigned> members(catalog.countries.size(), 0);
+			for(auto const& [first, second] : leagues) {
+				const auto a = by_tag.find(first), b = by_tag.find(second);
+				if(a == by_tag.end() || b == by_tag.end() || !catalog.countries[a->second].owned || !catalog.countries[b->second].owned) continue;
+				bool coastal = false;
+				for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size() && !coastal; ++p)
+					coastal = catalog.owners[p] == b->second && catalog.province_profiles[p].coastal;
+				if(!coastal) continue;
+				catalog.countries[b->second].trade_league_leader = a->second;
+				++members[a->second];
+			}
+			if(const auto found = province_rules.static_modifiers.find("scaled_trade_league_leader"); found != province_rules.static_modifiers.end())
+				for(size_t id = 1; id < members.size(); ++id)
+					if(members[id])
+						for(auto const& [key, value] : found->second.modifiers) catalog.countries[id].start_modifiers[key] += value * (members[id] + 1);
+		}
 		for(auto const* kind : {"alliance", "royal_marriage", "guarantee"}) {
 			std::vector<std::pair<std::string, std::string>> pairs;
 			for(auto const& entry : files.list("history/diplomacy", ".txt")) {

@@ -893,16 +893,22 @@ inline void read_preview_diplomatic_pairs(mercator::eu4::script::Document const&
 	if(doc.nodes.empty()) return;
 	for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
 		auto const& block = doc.nodes[top];
-		if(!block.block || block.key != kind) continue;
+		if(!block.block || block.key != (kind == "trade_league" ? std::string_view("alliance") : kind)) continue;
 		std::string first, second;
 		uint32_t start = 0, end = 0;
+		bool league = false;
 		for(auto child = block.first_child; child; child = doc.nodes[child].next_sibling) {
 			auto const& node = doc.nodes[child];
+			// alliance = { trade_league = 1 }: a trade league membership (Hanseatic_League.txt), not an alliance (the 1444 save
+			// lists the members as HSA's extended_allies, its allies empty). `kind` "trade_league" reads only those.
+			if(node.key == "trade_league") league = node.value != "0" && node.value != "no";
 			if(node.key == "first") first = node.value;
 			else if(node.key == "second") second = node.value;
 			else if(node.key == "start_date") start = preview_history_date(node.value);
 			else if(node.key == "end_date") end = preview_history_date(node.value);
 		}
+		if(kind == "trade_league") { if(!league) continue; }
+		else if(league) continue;
 		if(!first.empty() && !second.empty() && start && start <= date && (!end || date < end)) pairs.emplace_back(first, second);
 	}
 }
