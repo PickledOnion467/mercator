@@ -2241,6 +2241,11 @@ Mercator's AI does none of these.
         - **Ported (mission term, `preview_ai_mission_wants`).** Every AI country recomputes it monthly into `ai_wanted`; the province dump writes `conq TAG id:value` (scratchpad `cmpconq.py` compares it with the save's `conquer_prov`). Against the 1445 save (seed 3): value-1 entries 923 of 1,536 exact, value-2 154 of 267, with 99 provinces listed that the save lacks.
           - Area conditions count only when the area block tests the AI's holding (`owned_by`, `country_or_non_sovereign_subject_holds` or `controlled_by = ROOT`). Counting every area or region condition matched 1,217 value-1 entries, but listed 3,347 provinces the save does not have.
           - The province score (`FUN_140187c00`) is not in Mercator yet.
+        - **Tried in the model, not kept.**
+          - A trade bonus for provinces in the AI capital's trade node: 1,676 or less, against 1,898 without it, also when limited to coastal provinces not bordering the AI.
+          - A rival bonus: 1,790–1,871.
+          - A militarist border term of 30,000 instead of the decompile's 40,000 gives 1,946. That is too small a gain to override the code.
+          - The +30 group not bordering the AI is mostly coastal provinces in or near its trade node (Cyprus → Syria and Cilicia, Athens → the Aegean, Byzantium → the Balkans), so `FUN_140a226a0` / `FUN_140b4e020` is a different trade test, still to be read.
       - The model (tools/eu4_ai_prototype) was at 285 of 5,507 exact before the mission term. Treating "same trade node as the AI capital" as the trade test makes it worse (168), so that test is something else.
 
 ## Start armies and force limits (1444 and 1445 saves)
