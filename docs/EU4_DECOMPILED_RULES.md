@@ -2644,3 +2644,20 @@ The drops go with royal marriages made during play:
 **Cause found: the marriage itself.** Forming a royal marriage costs a country FORM_MARRIAGE_HIGHER_PRESTIGE (−2) legitimacy when it has more prestige than the partner, and FORM_MARRIAGE_HIGHER_LEGITIMACY (−3) when it has more legitimacy. That gives the save's drops of 2, 3 and 5, and 4 and 6 for two marriages. Countries that married without dropping were the lower party on both counts.
 
 EU4's AI formed 230 royal marriages in the 83 days; Mercator's forms none. Porting the legitimacy cost needs the AI's royal marriages first: who proposes to whom. The save's AI `befriend` lists hold the partner for 164 of the 230 (71%), at every rank from first to eighth, and Mercator has no AI attitudes to build such lists. Not ported.
+
+## The start's merchants are placed at once (2026-12-05)
+
+- **What showed it.** The southern HRE minors in the Wien node (Passau, Salzburg, Regensburg, Würzburg, Memmingen ...) produce × 1.044 in the 1445 save and × 1.012 in Mercator. The gap is the merchant-republic goods bonus: 0.5 × Venice's share of Wien's power, 73.9 of 830 in the save. Venice's power there carries its steering merchant's caravan power (50). In Mercator, Venice had no merchant at the start, and its Wien merchant arrived after the 1 February payment.
+- **The 1444 save, two days in.** 662 countries already have 797 merchants placed. Venice's are in Wien and Ragusa, Ming's in Xi'an and Hangzhou: 4–8 days' travel by MERCHANT_SPEED, so they cannot have travelled. Another 245 merchants are still travelling (`envoy` `action=1`). Mercator had none placed at day 2.
+- **Rule (inferred, not traced).** At the start each AI country runs the merchant evaluation once and its pick is in place at once; the rest are sent by the regular evaluation, with travel. Placing all merchants at once over-places (1024 against 797; 633 matching).
+- **Effect (83 days, seed 3, comparison mode).**
+
+  | Measure | Before | After |
+  |---|---|---|
+  | Day-2 placements matching the 1444 save | 0 of 797 | 444 |
+  | 1445 merchants, same node and role | 870 of 1062 | 885 |
+  | Production within 2% | 499 of 663 | 513 |
+  | Treasury within 1 | 288 of 665 | 283 |
+  | Ledger trade (save 1830.5) | 1873.9 | 1951.8 |
+
+- **Open.** Trade income is now 6.6% over the save. The treasury losses are mostly ±1 boundary cases (Pskov, Yaroslavl, Gujarat). Which merchants EU4 places at once, and why 318 countries leave their second merchant idle, needs the start routine traced.

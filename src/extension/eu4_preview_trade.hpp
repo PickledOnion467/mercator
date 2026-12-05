@@ -395,7 +395,7 @@ inline void preview_refresh_trade(preview_catalog& catalog) {
 // (+0xb4) that multiplies the steering value by 1.5, caravan power replacing the power bonus inland, the steering value's
 // AI term at country +0x2440 +0x20 (taken as 0), the light-ship halving of the direction score and the protection of
 // merchants that feed another merchant from being moved.
-inline void preview_ai_merchants(preview_catalog& catalog, unsigned player) {
+inline void preview_ai_merchants(preview_catalog& catalog, unsigned player, bool start) {
 	const size_t nodes = catalog.trade_outgoing.size(), countries = catalog.countries.size();
 	if(nodes < 2 || catalog.trade_node_value.size() < nodes || catalog.trade_node_power.size() < nodes) return;
 	const int month_end = int(catalog.today) + 30;
@@ -429,7 +429,7 @@ inline void preview_ai_merchants(preview_catalog& catalog, unsigned player) {
 		auto& k = catalog.countries[c];
 		if(c == player || !k.owned || !k.capital || k.capital >= catalog.province_profiles.size()) continue;
 		if(k.merchant_ai_next < 0) k.merchant_ai_next = int(catalog.today) + int((c * 7919u + catalog.today) % 25u);
-		if(k.merchant_ai_next >= month_end) continue;
+		if(!start && k.merchant_ai_next >= month_end) continue;
 		const uint16_t home = catalog.province_profiles[k.capital].trade_node_index;
 		if(!home || home >= nodes) continue;
 		double range = 0;
@@ -439,8 +439,9 @@ inline void preview_ai_merchants(preview_catalog& catalog, unsigned player) {
 		range *= 1 + k.trade_range_bonus;
 		double reduced_penalty = 0;
 		if(const auto f = k.start_modifiers.find("reduced_trade_penalty_on_non_main_tradenode"); f != k.start_modifiers.end()) reduced_penalty = f->second;
-		while(k.merchant_ai_next < month_end) {
-			k.merchant_ai_next += 10 + int((c * 2654435761u + unsigned(k.merchant_ai_next)) % 15u);
+		int start_passes = start ? 1 : 0;
+		while(start ? start_passes-- > 0 : k.merchant_ai_next < month_end) {
+			if(!start) k.merchant_ai_next += 10 + int((c * 2654435761u + unsigned(k.merchant_ai_next)) % 15u);
 			const auto merchant_at = [&](size_t n) { return std::ranges::find(k.merchants_placed, uint16_t(n), &preview_country::merchant::node); };
 			const auto has_merchant = [&](size_t n) { return merchant_at(n) != k.merchants_placed.end(); };
 			const auto collects = [&](size_t n) { const auto m = merchant_at(n); return n == home || (m != k.merchants_placed.end() && !m->steer); };
@@ -501,12 +502,6 @@ inline void preview_ai_merchants(preview_catalog& catalog, unsigned player) {
 				return false;
 			};
 			const auto sendable = [&](size_t n) { return !has_merchant(n) && in_range(n) && (steer_target(n) || power(n) >= .001); };
-			if(k.tag == "LUN" || k.tag == "BRE" || k.tag == "SAV" || k.tag == "YEM")
-				if(FILE* f = fopen("C:/Users/user/AppData/Local/Temp/claude/77a4022293d8b91c/6840513f-ba72-461b-98b8-a9b4602be0d9/scratchpad/merch_dbg2.txt", "a")) {
-					fprintf(f, "%s day %d placed %zu\n", k.tag.c_str(), int(catalog.today), k.merchants_placed.size());
-					for(size_t n = 1; n < nodes; ++n) { const double v = value(n); if(v > 0) fprintf(f, "   %s v=%.3f V=%.2f P=%.2f total=%.1f send=%d\n", simple_fs::native_to_utf8(catalog.trade_node_names[n]).c_str(), v, catalog.trade_node_value[n], power(n), total[n], int(sendable(n))); }
-					fclose(f);
-				}
 			size_t best = 0;
 			double best_value = 0;
 			for(size_t n = 1; n < nodes; ++n) {
@@ -522,12 +517,17 @@ inline void preview_ai_merchants(preview_catalog& catalog, unsigned player) {
 			// One merchant on its way at a time (FUN_1401bc1e0 returns while a record is travelling, +0x18 = 1).
 			if(std::ranges::any_of(k.merchants_placed, [](auto const& t) { return t.days_left > 0; })) continue;
 			const bool free = double(k.merchants_placed.size()) + 1 <= k.merchants;
+			if(start && (!free || !best)) break;
 			if(!free && worst < k.merchants_placed.size()) {
 				if(worst_value < 0) { k.merchants_placed.erase(k.merchants_placed.begin() + worst); changed = true; continue; }
 				if(!best || k.merchants_placed[worst].node == best || best_value <= worst_value * 1.5) continue;
 				k.merchants_placed.erase(k.merchants_placed.begin() + worst);
 			} else if(!free || !best) continue;
-			preview_country::merchant m{uint16_t(best), steer_target(best), 0, preview_merchant_days(catalog, unsigned(c), uint16_t(best))};
+			// At the start (start = true) each AI country's first merchant is in place at once (inferred, not traced: the 1444 save,
+			// two days in, has 797 merchants placed by 662 countries, Venice's in Wien and Ragusa and Ming's in Xi'an among them,
+			// 4-7 days' travel away; 245 more are still travelling). Placing all of them at once over-places (1024; 633 matching),
+			// placing the first matches 444 at day 2 (none before). The rest follow from the regular evaluation.
+			preview_country::merchant m{uint16_t(best), steer_target(best), 0, start ? uint16_t(0) : preview_merchant_days(catalog, unsigned(c), uint16_t(best))};
 			if(m.steer) {
 				double top = -1;
 				for(size_t i = 0; i < out_of[best].size(); ++i) {

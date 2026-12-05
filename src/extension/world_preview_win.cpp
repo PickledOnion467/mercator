@@ -3700,6 +3700,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			preview_apply_level_modifiers(data.catalog);
 			preview_aggregate_economy(data.catalog);
 			preview_refresh_trade(data.catalog); // trade from the start's goods (import's was before the start adjustments)
+			preview_ai_merchants(data.catalog, data.catalog.player, true); // the start's merchants, placed at once
 			preview_aggregate_economy(data.catalog); // with the node powers the merchant republic bonus uses
 			// MERCATOR_CLOCK_PROFILE=<days>: run that many days through update_calendar at full speed and write the time each step
 			// took (milliseconds, totals) to stderr.
@@ -3793,7 +3794,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				// comparing with a later save. Changes the catalog: for dump runs only.
 				char months_text[16] = {};
 				if(GetEnvironmentVariableA("MERCATOR_ESTATE_DRIFT", months_text, sizeof(months_text))) {
-					for(int m = std::atoi(months_text); m > 0; --m) { static std::mt19937 drift_dice(1444); preview_fill_advisor_pools(data.catalog, int(data.catalog.today), drift_dice); { const auto month_start = data.catalog.today; for(int day = 0; day < 30; ++day) { data.catalog.today = uint16_t(month_start + day); preview_ai_reforms(data.catalog, preview_calendar_year(data.catalog), drift_dice); } data.catalog.today = month_start; }preview_ai_maintenance(data.catalog, 0); preview_ai_privileges(data.catalog, 0); preview_ai_advisors(data.catalog, 0); preview_ai_merchants(data.catalog, 0); for(auto& k : data.catalog.countries) for(auto& t : k.merchants_placed) t.days_left = t.days_left > 30 ? uint16_t(t.days_left - 30) : uint16_t(0); preview_estate_loyalty_month(data.catalog); preview_autonomy_month(data.catalog); data.catalog.today += 30; }
+					for(int m = std::atoi(months_text); m > 0; --m) { static std::mt19937 drift_dice(1444); preview_fill_advisor_pools(data.catalog, int(data.catalog.today), drift_dice); { const auto month_start = data.catalog.today; for(int day = 0; day < 30; ++day) { data.catalog.today = uint16_t(month_start + day); preview_ai_reforms(data.catalog, preview_calendar_year(data.catalog), drift_dice); } data.catalog.today = month_start; }preview_ai_maintenance(data.catalog, 0); preview_ai_privileges(data.catalog, 0); preview_ai_advisors(data.catalog, 0); preview_ai_merchants(data.catalog, 0, false); for(auto& k : data.catalog.countries) for(auto& t : k.merchants_placed) t.days_left = t.days_left > 30 ? uint16_t(t.days_left - 30) : uint16_t(0); preview_estate_loyalty_month(data.catalog); preview_autonomy_month(data.catalog); data.catalog.today += 30; }
 					for(auto const& k : data.catalog.countries)
 						if(k.owned)
 							for(size_t e = 0; e < k.estate_keys.size() && e < k.estate_loyalty.size(); ++e)

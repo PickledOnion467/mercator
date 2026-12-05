@@ -895,7 +895,7 @@ inline void preview_ai_maintenance(preview_catalog& catalog, unsigned player) {
 }
 inline void preview_ai_privileges(preview_catalog& catalog, unsigned player); // eu4_preview_events.hpp
 inline void preview_ai_advisors(preview_catalog& catalog, unsigned player); // eu4_preview_advisors.hpp
-inline void preview_ai_merchants(preview_catalog& catalog, unsigned player); // eu4_preview_trade.hpp
+inline void preview_ai_merchants(preview_catalog& catalog, unsigned player, bool start); // eu4_preview_trade.hpp
 inline void preview_ai_faction_boost(preview_catalog& catalog, unsigned player); // eu4_preview_events.hpp
 // The AI's light ships protect trade. Observed, not traced: the 1444 save (2 days in) has no ship power in any node; the
 // 1445 save (70 days) has protect_mission navies, with ship_power, for 215 of the 229 AI countries whose navies hold ships
@@ -916,7 +916,7 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 	preview_ai_maintenance(catalog, player);
 	preview_ai_privileges(catalog, player);
 	preview_ai_advisors(catalog, player);
-	preview_ai_merchants(catalog, player);
+	preview_ai_merchants(catalog, player, false);
 	const auto men = [&](preview_army const& army) {
 		double total = 0;
 		for(auto const& unit : army.units) total += unit.strength * 1000.0;
