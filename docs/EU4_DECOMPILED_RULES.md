@@ -179,6 +179,8 @@ The land cost (`FUN_1403c6970`) has the same shape, with `LAND_MAINTENANCE_FACTO
 
 Mercator charges both every month, alongside land upkeep (`preview_naval_upkeep`, `preview_fort_upkeep`).
 
+**When the AI mothballs (open, 2026-12-05).** Mercator mothballs right after the two start bookings, so a one-fort AI country books 1 + 0.5 + 0.5 + 0.5 = 2.5 in its ledger; the 1445 save has 3.0 for 40 such countries (forts slot 897 against Mercator's 844). Mothballing only after the December booking gives the save's 3.0 (forts 889) but moves treasury within 1 ducat from 280 to 277, since the second start booking then pays the fort in full. The ledger and the treasury disagree about which booking was at half, so the timing is left as it is. Separately, 12 countries pay 4.0 in the save (never mothballed) where Mercator mothballs.
+
 ## State maintenance
 
 `FUN_140a27d90` computes each owned province's monthly cost as `STATE_MAINTENANCE_DEV_FACTOR` (0.007) × development, times one plus the sum of:
