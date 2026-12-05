@@ -1286,6 +1286,8 @@ struct preview {
 			data.catalog.today = uint16_t(state.current_date.value);
 			{ const preview_clock_profile _p("place_historical_advisors"); preview_place_historical_advisors(data.catalog, int(state.current_date.value)); } // history/advisors join pools
 			{ const preview_clock_profile _p("advance_rulers"); preview_advance_rulers(data.catalog, event_dice); } // natural deaths of rulers and heirs, heir births
+			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 12 && ymd.day == 31)
+				preview_refresh_tolerance_legitimacy(data.catalog); // before the day's marriages (inferred, see preview_religion_tolerance)
 			for(auto const& m : data.catalog.rolled_marriages)
 				if(m.day == int(data.catalog.today)) preview_form_royal_marriage(data.catalog, m.first, m.second);
 			preview_replay_hires(data.catalog);

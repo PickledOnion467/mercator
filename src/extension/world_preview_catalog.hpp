@@ -266,6 +266,7 @@ struct preview_country {
 	bool estates_known = false;
 	unsigned rank = 0, religion_icon = 0, technology_level = 0, forts = 0;
 	unsigned history_accepted_cultures = 0; // add_accepted_culture left standing in the history at the start date
+	double tolerance_legitimacy_scale = -1; // the legitimacy static's scale as tolerance (unrest) sees it, refreshed yearly; < -0.5: none yet
 	double uncontested_core_prestige = 0; // the static uncontested_cores x its cores on provinces others own (yearly prestige)
 	// The newest unit of each kind the start technology has unlocked, as EU4's military and technology views list
 	// them: infantry, cavalry, artillery, heavy ship, light ship, galley, transport (empty when none).

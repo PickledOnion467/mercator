@@ -38,10 +38,14 @@ inline double preview_religion_tolerance(preview_catalog const& catalog, preview
 	double tolerance = preview_country_modifier(c, key);
 	if(const auto found = catalog.religion_country_modifiers.find(c.religion_key); found != catalog.religion_country_modifiers.end())
 		for(auto const& [name, value] : found->second) if(name == key) tolerance += value;
-	if(!with_legitimacy)
-		if(const auto legit = catalog.level_static_modifiers.find("legitimacy"); legit != catalog.level_static_modifiers.end())
-		if(const auto applied = c.static_scale_applied.find("legitimacy"); applied != c.static_scale_applied.end())
-			for(auto const& [name, value] : legit->second) if(name == key) tolerance -= value * applied->second;
+	if(const auto legit = catalog.level_static_modifiers.find("legitimacy"); legit != catalog.level_static_modifiers.end())
+		if(const auto applied = c.static_scale_applied.find("legitimacy"); applied != c.static_scale_applied.end()) {
+			// With the legitimacy share, unrest sees it as of the last year tick (inferred from the 1445 save: of the countries
+			// that lost 2-5 legitimacy to royal marriages, those married from 1444.12.31 on are 0.02 less restless per point
+			// than the current legitimacy gives, about 30 of them, and those married before match).
+			const double seen = !with_legitimacy ? 0.0 : c.tolerance_legitimacy_scale > -0.5 ? c.tolerance_legitimacy_scale : applied->second;
+			for(auto const& [name, value] : legit->second) if(name == key) tolerance += value * (seen - applied->second);
+		}
 	return tolerance;
 }
 

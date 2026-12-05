@@ -3217,3 +3217,18 @@ Which cores count is inferred:
 These small prestige amounts decide who is the higher party in the save's royal marriages, and so who loses legitimacy.
 
 83-day run, seed 3: unrest within 0.05 went from 438 to 442 (443 when counting all cores). Tax 605, production 607 and treasury 337 are unchanged.
+
+## Unrest sees legitimacy's tolerance as of the year end (2026-12-05, inferred)
+
+The legitimacy static gives tolerance +2 × (legitimacy − 50) / 100 as well as global_unrest. In the 1445 save, the province religion term takes that tolerance share as it stood at the year end, not from the current legitimacy.
+
+Of the countries that lost 2 to 5 legitimacy to royal marriages:
+- those married from 1444.12.31 on (about 30, for example Mann, Jaffna, Ogasawara, Hejaz) are less restless than their current legitimacy gives, by exactly 0.02 per point lost (+0.04, +0.06, +0.10 in Mercator);
+- those married between 1444.11.13 and 12.30 match;
+- countries with one marriage in each period are off by half.
+
+The global_unrest share follows the current legitimacy. The engine code for the cache is not traced.
+
+**Mercator:** `preview_refresh_tolerance_legitimacy` stores the legitimacy scale at the start of 31 December, before that day's replayed marriages. `preview_religion_tolerance(..., with_legitimacy)` uses that stored scale. Before the first refresh it uses the current one.
+
+83-day run, seed 3: unrest within 0.05 went from 442 to 462. Tax 605, production 607 and treasury 337 are unchanged.

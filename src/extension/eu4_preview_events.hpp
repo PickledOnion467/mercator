@@ -6672,6 +6672,14 @@ inline void preview_apply_level_modifiers(preview_catalog& catalog) {
 		}
 	}
 }
+// The legitimacy share of tolerance that unrest sees, refreshed at the year end from the current legitimacy (the same scale
+// as the legitimacy static in preview_apply_level_modifiers).
+inline void preview_refresh_tolerance_legitimacy(preview_catalog& catalog) {
+	for(auto& k : catalog.countries) {
+		if(!k.owned) continue;
+		k.tolerance_legitimacy_scale = !preview_uses_horde_unity(catalog, k) && (k.gov_monarchy || k.government_key == "tribal") ? (k.legitimacy - 50.0) / 100.0 : 0.0;
+	}
+}
 inline void preview_government_values_month(preview_catalog& catalog) {
 	preview_apply_prestige_and_marriages(catalog);
 	preview_apply_level_modifiers(catalog);
