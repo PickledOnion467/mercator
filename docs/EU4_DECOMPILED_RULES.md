@@ -2957,6 +2957,8 @@ used; seize_land's is 86.4, so a country summons first only when all its estates
 | treasury within 1 | 283 | 287 |
 | stability buys of the save's buyers made (Kutch, Kochin, Sosso) | 0 of 3 | 3 of 3 |
 
+Plain run (no rolls), same seed: tax / production / unrest / treasury 539 / 522 / 303 / 269 -> 545 / 524 / 299 / 268.
+
 Open: the completed agenda is drawn at random within the save's estate, so the +50 ADM agenda lands on other countries
 (Champa, Samoa and Benin still miss it in this seed). Benin and Champa also lose a stability level to an event. Later diets
 (1445.1.x: Papal State, Jenne, Kong, Wadai, Nupe, Mewar) follow the drift to below 50 at the next month. Loyalty drift for
