@@ -265,6 +265,7 @@ struct preview_country {
 	double crown_land = 100;
 	bool estates_known = false;
 	unsigned rank = 0, religion_icon = 0, technology_level = 0, forts = 0;
+	unsigned history_accepted_cultures = 0; // add_accepted_culture left standing in the history at the start date
 	// The newest unit of each kind the start technology has unlocked, as EU4's military and technology views list
 	// them: infantry, cavalry, artillery, heavy ship, light ship, galley, transport (empty when none).
 	std::array<std::wstring, 7> units;

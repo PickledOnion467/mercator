@@ -3877,6 +3877,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					k.prestige = before[i].prestige; k.military.treasury = before[i].treasury;
 					for(size_t s = 0; s < 3; ++s) k.military.power[s] = before[i].power[s];
 				}
+				// +2 prestige for each accepted culture the history adds (inferred from the 1444 save, two days in: of the
+				// countries whose history adds one, 52 of 53 start at +2 over the +-5, and 11 of 13 with two at +4, Toulouse's
+				// add_accepted_culture of its own primary culture included; the effect's engine code is not traced).
+				for(auto& k : data.catalog.countries) k.prestige += 2.0 * k.history_accepted_cultures;
 			}
 			preview_triggered_modifiers_month(data.catalog); // province triggered modifiers in force at the start
 			preview_start_union_rulers(data.catalog); // personal union juniors share the senior's ruler

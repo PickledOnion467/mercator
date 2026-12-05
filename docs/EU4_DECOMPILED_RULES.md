@@ -3191,3 +3191,15 @@ Checked against each save's `lastmonthexpensetable` slot 7, by navy composition:
 - 1445 save: natives' war canoes 0.018 a canoe at slider 0 (36 thousandths × 1.02 = 36.7, truncated to 36, then halved).
 
 Mercator's 83-day fleet total was 405.7 against the save's 380.0 (+6.8%). Mercator uses the military technology level for the 0.02 step; every country starts with equal levels, so the tree is not yet settled.
+
+## Start prestige: +2 for each accepted culture the history adds (2026-12-05, inferred)
+
+This was the open "start prestige +2" group. Two days into the 1444 save, countries whose history adds accepted cultures start at the ±5 plus 2 for each one:
+- one culture: 52 of 53 at +2;
+- two cultures: 11 of 13 at +4.
+
+It holds even for Toulouse, whose `add_accepted_culture` names its own primary culture, and for tags not on the map (Finland, Scandinavia, the Netherlands). Alliances, rivals, heirs and rank do not explain it. The effect's engine code is not traced: `add_accepted_culture` is found only in the effect-name table (`FUN_14094e1d0`). This is an observed rule, not a decompiled one.
+
+Mercator adds `2 × history_accepted_cultures` after the start armies (`world_preview_win.cpp`). The extra prestige decides who is the higher party in the save's royal marriages, and so who loses FORM_MARRIAGE_HIGHER_PRESTIGE legitimacy, which moves unrest through the legitimacy static.
+
+83-day run, seed 3: unrest within 0.05 went from 426 to 438. Tax (605), production (607) and treasury (337) are unchanged.

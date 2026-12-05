@@ -2317,6 +2317,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(key != definition.culture) entry.accepted_cultures.push_back({term(key)});
 				start_accepted_cultures = record.accepted_cultures;
 				entry.accepted_culture_keys = record.accepted_cultures;
+				entry.history_accepted_cultures = unsigned(record.accepted_cultures.size());
 			}
 			// What the start date settles about this country, for mission potentials.
 			preview_start_context start{definition.tag, &installed_dlcs};
