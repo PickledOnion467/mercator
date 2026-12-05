@@ -74,6 +74,23 @@ for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', 
             print('death', m.group(1), date, *[s.group(1) if s else -1 for s in sk], heirless)
         h2 = re.search(r'\n\t\t\t\their=\{\s*id=\{\s*id=(\d+)', body)
         if h2: heir = h2.group(1)
+# Summon the diet (estate_privileges_and_agendas_events.3): the estate the AI chose, as "option TAG event k" (the
+# event's options in order: one per estate, start_estate_agenda), from the estate with a completed agenda
+# (num_of_estate_agendas_completed) or the save's active_agenda; and "agenda TAG key auto": the active agenda (auto 0: the
+# AI did not get the auto-completion flag) or "-" with auto 1 for a completed one whose agenda the save does not name.
+DIET_ESTATES = ['estate_brahmins', 'estate_church', 'estate_maratha', 'estate_rajput', 'estate_nobles', 'estate_burghers',
+                'estate_jains', 'estate_vaisyas', 'estate_cossacks', 'estate_nomadic_tribes', 'estate_dhimmi',
+                'estate_janissaries', 'estate_eunuchs', 'estate_qizilbash', 'estate_ghulams']
+for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', d[c0:c1], re.S):
+    if 'summon_the_diet_counter' not in m.group(2): continue
+    act = re.search(r'\n\t\tactive_agenda=\{\s*agenda="(\w+)"\s*estate="(\w+)"', m.group(2))
+    done = [e for e, blk in re.findall(r'\n\t\testate=\{\s*type="(\w+)"(.*?)\n\t\t\}', m.group(2), re.S) if 'num_of_estate_agendas_completed' in blk]
+    if act and act.group(2) in DIET_ESTATES:
+        print('option', m.group(1), 'estate_privileges_and_agendas_events.3', DIET_ESTATES.index(act.group(2)))
+        print('agenda', m.group(1), act.group(1), 0)
+    elif len(done) == 1 and done[0] in DIET_ESTATES:
+        print('option', m.group(1), 'estate_privileges_and_agendas_events.3', DIET_ESTATES.index(done[0]))
+        print('agenda', m.group(1), '-', 1)
 # stability TAG level: a stability above 0 that the AI bought with administrative power (the start's history sets none
 # above 0 in 1444; a level the save holds above 0 is taken as bought).
 for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', d[c0:c1], re.S):

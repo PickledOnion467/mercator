@@ -1305,7 +1305,18 @@ struct preview {
 			}
 			// The AI's crown land interactions, daily (FUN_1400a00e0's pass; the 1445 save: 453 seizures on 1444.11.12, the
 			// first day, and 6 heirless theocracies on 11.13-14, after theocracy.1 gave them an heir).
+			// Estate loyalty drifts on each country's own day of the month (preview_estate_loyalty_month), before the AI's crown
+			// land pass; the first day also runs the start day's countries (the start date itself is not a simulated day here).
+			{
+				const preview_clock_profile _p("estate_loyalty_month");
+				const auto ymd = state.current_date.to_ymd(state.start_date);
+				static bool first_day = true;
+				if(first_day && ymd.day > 1) preview_estate_loyalty_month(data.catalog, int(ymd.day) - 2);
+				first_day = false;
+				preview_estate_loyalty_month(data.catalog, int(ymd.day) - 1);
+			}
 			{ const preview_clock_profile _p("ai_crown_land_interactions"); preview_ai_crown_land_interactions(data.catalog, frontend.playing_country()); }
+			{ const preview_clock_profile _p("estate_agendas_day"); preview_estate_agendas_day(data.catalog, int(state.current_date.to_ymd(state.start_date).year), event_dice); }
 			// on_heir_needed_theocracy ("country : no heir in theocracy", common/on_actions): a theocracy without an heir. Fired
 			// daily here (its cadence in eu4.exe is not traced); theocracy.1's own trigger (in_theocracy_heir_selection, the
 			// 40-day theocracy_heir_counter) keeps it from repeating. The 1445 save: the 22 heirless theocracies with an heir
@@ -1479,6 +1490,15 @@ struct preview {
 							data.catalog.rolled_event_options[{found->second, event}] = option;
 							continue;
 						}
+						// "agenda TAG key auto": the save's estate agenda from the diet (preview_generate_estate_agenda, summon_the_diet).
+						if(kind == "agenda") {
+							preview_catalog::rolled_agenda r;
+							int automatic = 1;
+							words >> r.key >> automatic;
+							r.auto_complete = automatic != 0;
+							data.catalog.rolled_agendas[found->second] = r;
+							continue;
+						}
 						if(kind != "ruler") continue;
 						k.ruler_personalities.clear();
 						for(std::string p; words >> p;) k.ruler_personalities.push_back(p);
@@ -1598,7 +1618,6 @@ struct preview {
 				{ const preview_clock_profile _p("revanchism_month"); preview_revanchism_month(data.catalog); }
 				{ const preview_clock_profile _p("corruption_month"); preview_corruption_month(data.catalog); } // yearly_corruption / 12, its static modifier
 				{ const preview_clock_profile _p("government_values_month"); preview_government_values_month(data.catalog); } // legitimacy, horde unity; prestige and marriage modifiers
-				{ const preview_clock_profile _p("estate_loyalty_month"); preview_estate_loyalty_month(data.catalog); } // loyalty drifts towards its equilibrium
 				{ const preview_clock_profile _p("sync_estate_modifiers"); preview_sync_estate_modifiers(data.catalog); } // estates' country modifiers by loyalty and influence
 				{ const preview_clock_profile _p("absolutism_month"); preview_absolutism_month(data.catalog); }
 				{ const preview_clock_profile _p("ruler_personalities_month"); preview_ruler_personalities_month(data.catalog, event_dice); } // FUN_140312c50

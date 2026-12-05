@@ -2915,3 +2915,49 @@ not traced.
 | comparison mode: goods within 1% (goodsplit) | 525 | 580 |
 | comparison mode: tax / unrest / treasury within 1 | 582 / 400 / 281 | 582 / 400 / 280 |
 | plain run: production within 2% | 491 | 522 |
+
+## Summon the Diet and estate agendas; staggered loyalty drift (2026-12-05)
+
+The 1445 save has 42 countries with `summon_the_diet_counter`. 36 of them summoned the diet on 1444.11.12-15 and seized
+land the next day (`recent_estate_agenda`, `recent_land_seizure`). Mercator's AI never summoned it: the interaction's trigger
+asks `has_any_active_estate_agenda`, `has_any_estates` and its ai_will_do asks `can_use_crown_land_interaction`, none of which
+the trigger evaluator decided. Its ai_will_do is 10, x 10 when every estate's loyalty is in [45.5, 50) and seize_land can be
+used; seize_land's is 86.4, so a country summons first only when all its estates sit just under 50.
+
+- **Who is under 50 on day 0.** Start loyalty is 50 and drifts to the equilibrium (30) by (2 + 3 x 0.02 x gap) / 12 a month
+  (preview_estate_loyalty_month). 35 of the 36 early diets have save index % 30 of 9 or 10 (Mercator's id is the save index
+  + 1; Akkoyunlu, index % 30 = 13, summoned on 11.15). So EU4 runs each country's month on its own day of the month, and those
+  countries drifted to 49.73 before the AI's first crown land pass on 11.12. Inferred from the save, not traced. Mercator now
+  drifts loyalty on day id % 30 (from 0) of each month, with the start day's slot run on the first simulated day (11.12).
+  Ours now summons for 38 countries: 35 of the save's 36, plus Jenne, Kalmar and Merina (the save's Jenne summoned 1445.1.4).
+- **The diet** (`estate_crown_land/00_interactions.txt`): estate_privileges_and_agendas_events.3, 9 in 10 AIs get
+  `auto_complete_estate_agenda_all`, +5 loyalty and a 20-year +5 influence modifier (`EST_VAL_DIET_SUMMONED`) on every estate.
+  `add_estate_influence_modifier` with `estate = all` was ignored; it now gives every estate the modifier. The interaction's
+  effect now has the day and a dice (it ran with day 0 and no dice, so a random_list always took its first entry).
+- **The event** runs `pick_random_estate_if_present` eight times. This is run natively: one random estate without the flag is
+  flagged and `generate_estate_agenda` draws an agenda for it. The AI then chooses an option (one per estate,
+  `start_estate_agenda`) by ai_chance. AI events now run `immediate` before the option is chosen, so the options' triggers see
+  its flags. Before, every AI chose option 0 (Brahmins, invalid).
+- **Agendas** (`common/estate_agendas`, an agenda's estate is its key's `estate_*` prefix): drawn among the estate's agendas
+  whose can_select holds, by selection_weight. start_estate_agenda makes it active and runs pre_effect. Each day an active
+  agenda whose task_requirements hold completes: its task_completed_effect runs. The draw and the daily check are inferred;
+  the native code is not traced. `estate_nobles_improve_prestige` gives +50 administrative power and +10 loyalty. Sosso,
+  Kutch, Kochin, Champa, Samoa and Benin completed a nobles agenda in the save and have 50-56 more administrative power than
+  Mercator had.
+- A province trigger with a variable in place of the number (`base_tax = "province_adm_var"`, estate_church_develop_x) read
+  as >= 0 and completed every such agenda. It is now undecided.
+- **Comparison mode.** rolls_options.py writes `option TAG estate_privileges_and_agendas_events.3 k`: the estate with a
+  completed agenda, or the save's `active_agenda`. It also writes `agenda TAG key auto`. For the 6 agendas still active in the
+  save, that is their key and auto 0 (no auto-completion). For completed ones it is `-` and auto 1, because the save does not
+  name a completed agenda.
+
+| 83 days, seed 3, comparison mode | before | after |
+|---|---|---|
+| tax / production / unrest | 586 / 600 / 409 | 584 / 601 / 412 |
+| treasury within 1 | 283 | 287 |
+| stability buys of the save's buyers made (Kutch, Kochin, Sosso) | 0 of 3 | 3 of 3 |
+
+Open: the completed agenda is drawn at random within the save's estate, so the +50 ADM agenda lands on other countries
+(Champa, Samoa and Benin still miss it in this seed). Benin and Champa also lose a stability level to an event. Later diets
+(1445.1.x: Papal State, Jenne, Kong, Wadai, Nupe, Mewar) follow the drift to below 50 at the next month. Loyalty drift for
+day-of-month slots beyond the month's length (ids % 30 = 28, 29 in February) does not run that month (unverified).

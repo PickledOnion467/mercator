@@ -1486,6 +1486,11 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	if(scope.province) {
 		auto const& profile = catalog.province_profiles[scope.province];
 		const double development = profile.development[0] + profile.development[1] + profile.development[2];
+		// A variable in place of the number (estate_church_develop_x: base_tax = "province_adm_var"): province variables are
+		// not kept, so undecided.
+		if((node.key == "development" || node.key == "base_tax" || node.key == "base_production" || node.key == "base_manpower") &&
+				!value.empty() && !std::isdigit(static_cast<unsigned char>(value[0])) && value[0] != '-' && value[0] != '.')
+			return std::nullopt;
 		if(node.key == "development") return development >= number();
 		if(node.key == "base_tax") return profile.development[0] >= number();
 		if(node.key == "base_production") return profile.development[1] >= number();
@@ -2243,6 +2248,18 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		return holds(e);
 	}
 	if(node.key == "has_estate") return std::ranges::find(c.estate_keys, value) != c.estate_keys.end();
+	// Estate agendas and crown land interactions: has_any_estates, has_any_active_estate_agenda (an agenda started by
+	// start_estate_agenda and not yet completed), can_use_crown_land_interaction = key (its cooldown has passed and its
+	// trigger holds; summon_the_diet's ai_will_do asks it of seize_land).
+	if(node.key == "has_any_estates" && (yes || no)) return !c.estate_keys.empty() == yes;
+	if(node.key == "has_any_active_estate_agenda" && (yes || no)) return (c.active_agenda >= 0) == yes;
+	if(node.key == "can_use_crown_land_interaction" && !node.block && !scope.province) {
+		const auto it = std::ranges::find_if(catalog.crown_land_interactions, [&](auto const& x) { return x.key == value; });
+		if(it == catalog.crown_land_interactions.end()) return std::nullopt;
+		if(const auto ready = c.interaction_ready.find(value); ready != c.interaction_ready.end() && ready->second > int(catalog.today)) return false;
+		if(!it->trigger) return true;
+		return preview_eval_trigger(*catalog.event_documents[it->document], it->trigger, scope);
+	}
 	// is_great_power: among the ranked great powers (preview_rank_great_powers); undecided before the first ranking.
 	if(node.key == "is_great_power" && (yes || no)) {
 		if(catalog.great_powers.empty()) return std::nullopt;
@@ -3474,6 +3491,55 @@ inline void preview_trade_modifier_add(preview_catalog& catalog, mercator::eu4::
 	std::erase_if(catalog.trade_modifiers, [&](auto const& o) { return o.node == m.node && o.country == m.country && o.key == m.key; });
 	catalog.trade_modifiers.push_back(std::move(m));
 }
+inline double preview_ai_will_do(mercator::eu4::script::Document const& doc, uint32_t block, preview_trigger_scope const& scope);
+// generate_estate_agenda: draws one of the estate's agendas (see pick_random_estate_if_present in preview_run_effect).
+inline void preview_generate_estate_agenda(preview_catalog& catalog, preview_effect_context& ctx, std::string const& estate) {
+	if(ctx.country >= catalog.countries.size()) return;
+	auto& c = catalog.countries[ctx.country];
+	if(std::ranges::find(c.estate_keys, estate) == c.estate_keys.end()) return;
+	// Comparison runs: the save's agenda (rolled_agendas), when it is one of this estate's.
+	if(const auto rolled = catalog.rolled_agendas.find(ctx.country); rolled != catalog.rolled_agendas.end() && rolled->second.key.starts_with(estate + "_"))
+		for(size_t k = 0; k < catalog.estate_agendas.size(); ++k)
+			if(catalog.estate_agendas[k].key == rolled->second.key) { c.agenda_cache[estate] = int(k); return; }
+	const preview_trigger_scope scope{&catalog, ctx.country, ctx.year, 0, ctx.country};
+	std::vector<std::pair<double, int>> pool;
+	double total = 0;
+	for(size_t k = 0; k < catalog.estate_agendas.size(); ++k) {
+		auto const& a = catalog.estate_agendas[k];
+		if(!a.key.starts_with(estate + "_")) continue;
+		auto const& doc = *catalog.event_documents[a.document];
+		if(a.can_select && preview_eval_trigger(doc, a.can_select, scope) != true) continue;
+		const double weight = a.selection_weight ? preview_ai_will_do(doc, a.selection_weight, scope) : 1.0;
+		if(weight <= 0) continue;
+		pool.emplace_back(weight, int(k));
+		total += weight;
+	}
+	if(pool.empty()) { c.agenda_cache.erase(estate); return; }
+	double pick = ctx.random ? std::uniform_real_distribution<double>(0.0, total)(*ctx.random) : 0.0;
+	for(auto const& [weight, k] : pool)
+		if((pick -= weight) <= 0) { c.agenda_cache[estate] = k; return; }
+	c.agenda_cache[estate] = pool.back().second;
+}
+// The active estate agenda completes when its task_requirements hold (the AI's auto_complete_estate_agenda flags,
+// set by summon_the_diet with 9 in 10, make them hold at once): task_completed_effect runs and the estate's completed
+// count goes up. Checked daily here (the native check's cadence is not traced; the 1445 save's agenda countries that
+// bought stability with the +50 administrative power of estate_nobles_improve_prestige had it in the first days).
+inline void preview_estate_agendas_day(preview_catalog& catalog, int year, std::mt19937& dice) {
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& c = catalog.countries[id];
+		if(!c.owned || c.active_agenda < 0 || size_t(c.active_agenda) >= catalog.estate_agendas.size()) continue;
+		auto const& a = catalog.estate_agendas[size_t(c.active_agenda)];
+		auto const& doc = *catalog.event_documents[a.document];
+		if(preview_eval_trigger(doc, a.task_requirements, {&catalog, id, year, 0, id}) != true) continue;
+		c.active_agenda = -1;
+		for(auto const& e : c.estate_keys) if(a.key.starts_with(e + "_")) { ++c.agendas_completed[e]; break; }
+		if(a.task_completed_effect) {
+			preview_effect_context ctx{&catalog, id, catalog.today, year, &catalog.pending_events};
+			ctx.random = &dice;
+			preview_run_effects(doc, a.task_completed_effect, ctx);
+		}
+	}
+}
 inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint32_t index, preview_effect_context& ctx, bool& previous_branch_taken) {
 	auto const& node = doc.nodes[index];
 	auto& catalog = *ctx.catalog;
@@ -4061,6 +4127,43 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			return;
 		}
 	}
+	// Estate agendas (summon_the_diet's estate_privileges_and_agendas_events.3). pick_random_estate_if_present = { flag
+	// estate_action } (01_scripted_effects_for_estates.txt, run natively for its [[estate_action] block): a random estate
+	// the country has whose estate_<key>_<flag> flag is not set (random_list of weight 1 each) gets the flag and, with
+	// estate_action = generate_estate_agenda, an agenda. generate_estate_agenda = estate: an agenda of that estate whose
+	// can_select holds, drawn by selection_weight (factor x the holding modifiers' factors). start_estate_agenda = estate:
+	// the drawn agenda becomes the active one and its pre_effect runs. clear_estate_agenda_cache drops the draws. The draw
+	// is inferred from the scripts (the native code is not traced); an undecided can_select leaves the agenda out.
+	if(key == "pick_random_estate_if_present" && node.block) {
+		std::string flag, action;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			if(doc.nodes[part].key == "flag") flag = doc.nodes[part].value;
+			else if(doc.nodes[part].key == "estate_action") action = doc.nodes[part].value;
+		}
+		std::vector<std::string> open;
+		for(auto const& e : c.estate_keys) if(!preview_has_country_flag(c, e + "_" + flag)) open.push_back(e);
+		if(open.empty()) return;
+		const auto pick = open[ctx.random ? std::uniform_int_distribution<size_t>(0, open.size() - 1)(*ctx.random) : 0];
+		preview_set_country_flag(c, pick + "_" + flag);
+		if(action == "generate_estate_agenda") preview_generate_estate_agenda(catalog, ctx, pick);
+		return;
+	}
+	if(key == "generate_estate_agenda" && !node.block) { preview_generate_estate_agenda(catalog, ctx, node.value); return; }
+	if(key == "start_estate_agenda" && !node.block) {
+		const auto drawn = c.agenda_cache.find(node.value);
+		if(drawn == c.agenda_cache.end() || drawn->second < 0) return;
+		c.active_agenda = drawn->second;
+		// Comparison runs: whether the save's AI got summon_the_diet's auto-completion flag (no when its agenda is still
+		// active in the save). Set here, as the rolls are read after the first day's crown land pass.
+		if(const auto rolled = catalog.rolled_agendas.find(ctx.country); rolled != catalog.rolled_agendas.end()) {
+			std::erase(c.flags, std::string("auto_complete_estate_agenda_all"));
+			if(rolled->second.auto_complete) c.flags.emplace_back("auto_complete_estate_agenda_all");
+		}
+		auto const& a = catalog.estate_agendas[size_t(drawn->second)];
+		if(a.pre_effect) preview_run_effects(*catalog.event_documents[a.document], a.pre_effect, ctx);
+		return;
+	}
+	if(key == "clear_estate_agenda_cache") { c.agenda_cache.clear(); return; }
 	// A scripted effect called with `= yes` runs its block. A parameterised call (`name = { param = value ... }`) runs a copy
 	// of the block with each $param$ replaced by its value (seize_land's take_estate_land_share_massive = { estate = all });
 	// a $param$ left without a value, or a [[param] conditional block, leaves it unhandled.
@@ -4159,6 +4262,12 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		// estate = all (seize_land's -20): every estate the country has.
 		if(estate == "all" && key == "add_estate_loyalty") {
 			for(auto& l : c.estate_loyalty) l = std::clamp(l + amount, 0.0, 100.0);
+			return;
+		}
+		// estate = all for an influence modifier (summon_the_diet's EST_VAL_DIET_SUMMONED +5): one on every estate.
+		if(estate == "all") {
+			for(size_t e = 0; e < c.estate_keys.size(); ++e)
+				c.estate_influence_modifiers.push_back({e, desc, amount, days < 0 ? uint16_t(0) : uint16_t(std::min(65535, int(ctx.today) + days))});
 			return;
 		}
 		const auto at = std::ranges::find(c.estate_keys, estate);
@@ -4744,14 +4853,8 @@ inline uint32_t preview_event_option(preview_catalog const& catalog, preview_cat
 // Runs the event's immediate block and its k-th option for a country (and, for a province event, in its province);
 // chained events go to the pending queue. Returns the number of effects that were skipped as not handled.
 inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned country, preview_catalog::event_entry const& e, size_t k, uint16_t today, int year,
-		unsigned from = 0, uint16_t province = 0) {
+		unsigned from = 0, uint16_t province = 0, std::function<size_t()> const& choose = {}) {
 	auto const& doc = *catalog.event_documents[e.document];
-	// MERCATOR_EVENT_LOG=<file>: one line per event taken (day, country, event id, option, stability before), for parity work.
-	if(const char* log = std::getenv("MERCATOR_EVENT_LOG"); log && country < catalog.countries.size()) {
-		static std::ofstream out(log, std::ios::binary);
-		out << today << ' ' << catalog.countries[country].tag << ' ' << e.id << ' ' << k << ' ' << catalog.countries[country].stability << "\n";
-		out.flush();
-	}
 	std::mt19937 random(uint32_t(today) * 7919u + country);
 	preview_effect_context ctx{&catalog, country, today, year, &catalog.pending_events};
 	ctx.random = &random;
@@ -4759,6 +4862,15 @@ inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned coun
 	ctx.province = province;
 	for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling)
 		if(doc.nodes[field].block && doc.nodes[field].key == "immediate") preview_run_effects(doc, field, ctx);
+	// An AI country chooses its option after the immediate block has run (the options' triggers and ai_chance see what
+	// it set: estate_privileges_and_agendas_events.3 offers the estates its immediate block flagged).
+	if(choose) k = choose();
+	// MERCATOR_EVENT_LOG=<file>: one line per event taken (day, country, event id, option, stability before), for parity work.
+	if(const char* log = std::getenv("MERCATOR_EVENT_LOG"); log && country < catalog.countries.size()) {
+		static std::ofstream out(log, std::ios::binary);
+		out << today << ' ' << catalog.countries[country].tag << ' ' << e.id << ' ' << k << ' ' << catalog.countries[country].stability << "\n";
+		out.flush();
+	}
 	if(const auto option = preview_event_option(catalog, e, k)) preview_run_effects(doc, option, ctx);
 	// `after` runs once whichever option was chosen.
 	for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling)
@@ -5166,7 +5278,10 @@ inline void preview_ai_crown_land_interactions(preview_catalog& catalog, unsigne
 		const double cooldown = 30.0 * best->cooldown_months * std::max(0.0, 1.0 + preview_country_modifier(catalog.countries[id], "estate_interaction_cooldown_modifier"));
 		catalog.countries[id].interaction_ready[best->key] = today + int(cooldown);
 		if(best->effect) {
-			preview_effect_context ctx{&catalog, id};
+			// The day and a dice for the effect (summon_the_diet's random_list: 9 in 10 AIs auto-complete the agenda).
+			std::mt19937 random(uint32_t(today) * 7919u + id);
+			preview_effect_context ctx{&catalog, id, uint16_t(today), year, &catalog.pending_events};
+			ctx.random = &random;
 			preview_run_effects(*catalog.event_documents[best->document], best->effect, ctx);
 		}
 	}
@@ -5237,10 +5352,14 @@ inline void preview_ai_privileges(preview_catalog& catalog, unsigned player) {
 		}
 	}
 }
-inline void preview_estate_loyalty_month(preview_catalog& catalog) {
+// slot >= 0: only the countries whose monthly update falls on that day of the month (from 0): id % 30 == slot. EU4 spreads
+// the country months over the days by country index (inferred from the 1445 save: 35 of its 36 countries that summoned
+// the diet on the first days have save index % 30 of 9 or 10, i.e. their loyalty had drifted below 50 on 1444.11.11-12,
+// before the AI's first crown land pass; Mercator's id is the save index + 1). slot -1: every country.
+inline void preview_estate_loyalty_month(preview_catalog& catalog, int slot = -1) {
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
 		auto& c = catalog.countries[id];
-		if(!c.owned) continue;
+		if(!c.owned || (slot >= 0 && int(id % 30) != slot)) continue;
 		for(size_t e = 0; e < c.estate_keys.size() && e < c.estate_loyalty.size(); ++e) {
 			const double equilibrium = preview_estate_equilibrium(catalog, unsigned(id), e);
 			double& loyalty = c.estate_loyalty[e];
@@ -6756,8 +6875,8 @@ inline void preview_run_ai_events(preview_catalog& catalog, int year, std::mt199
 		if(event.country >= catalog.countries.size() || !catalog.countries[event.country].owned) continue;
 		const auto* e = preview_find_event(catalog, event.id);
 		if(!e) continue;
-		const size_t k = preview_ai_event_option(catalog, *e, event.country, event.province, event.from, year, dice);
-		catalog.ai_events_unhandled += preview_apply_event_option(catalog, event.country, *e, k, catalog.today, year, event.from, event.province);
+		catalog.ai_events_unhandled += preview_apply_event_option(catalog, event.country, *e, 0, catalog.today, year, event.from, event.province,
+			[&] { return preview_ai_event_option(catalog, *e, event.country, event.province, event.from, year, dice); });
 		++catalog.ai_events_run;
 	}
 }

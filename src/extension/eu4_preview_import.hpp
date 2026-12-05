@@ -382,6 +382,32 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(!it.key.empty()) catalog.crown_land_interactions.push_back(std::move(it));
 			}
 		}
+		// Estate agendas (common/estate_agendas): each top-level block is an agenda, its estate the key's estate_* prefix
+		// (matched against the country's estate keys when one is drawn).
+		for(auto const& entry : files.list("common/estate_agendas", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& doc = *shared;
+			if(doc.nodes.empty()) continue;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
+			for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
+				if(!doc.nodes[top].block || !doc.nodes[top].key.starts_with("estate_")) continue;
+				preview_catalog::estate_agenda a;
+				a.key = doc.nodes[top].key;
+				a.document = document_index;
+				for(auto f = doc.nodes[top].first_child; f; f = doc.nodes[f].next_sibling) {
+					auto const& n = doc.nodes[f];
+					if(!n.block) continue;
+					if(n.key == "can_select") a.can_select = f;
+					else if(n.key == "selection_weight") a.selection_weight = f;
+					else if(n.key == "pre_effect") a.pre_effect = f;
+					else if(n.key == "task_requirements") a.task_requirements = f;
+					else if(n.key == "task_completed_effect") a.task_completed_effect = f;
+				}
+				if(a.task_requirements) catalog.estate_agendas.push_back(std::move(a));
+			}
+		}
 		// Government ranks (common/government_ranks: `2 = { diplomats = 1 ... }`): the modifiers each rank gives.
 		for(auto const& entry : files.list("common/government_ranks", ".txt")) {
 			const auto path = files.resolve(entry);

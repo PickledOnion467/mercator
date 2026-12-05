@@ -188,6 +188,11 @@ struct preview_country {
 	std::vector<std::string> privilege_keys; // estate privileges held (the history's set_estate_privilege)
 	std::unordered_map<std::string, int> privilege_granted; // privilege -> the day it was granted (absent: at the start)
 	std::unordered_map<std::string, int> interaction_ready; // crown land interactions: the day each may be used again
+	// Estate agendas (common/estate_agendas): the agenda generate_estate_agenda drew for each estate (index into
+	// preview_catalog::estate_agendas), the active one (-1: none) and the agendas completed per estate.
+	std::unordered_map<std::string, int> agenda_cache;
+	int active_agenda = -1;
+	std::unordered_map<std::string, int> agendas_completed;
 	struct timed_modifier { std::string name; uint16_t until = 0; };
 	std::vector<timed_modifier> timed_modifiers;
 	bool free_city = false; // a starting reform with free_city = yes
@@ -658,6 +663,10 @@ struct preview_catalog {
 	struct rolled_advisor { unsigned country = 0; int appear = 0; bool added = false; preview_country::advisor a; };
 	std::vector<rolled_advisor> rolled_advisors;
 	std::map<std::pair<unsigned, std::string>, size_t> rolled_event_options;
+	// Comparison runs: the save's estate agenda per country ("agenda TAG key auto": key "-" when the save does not name it;
+	// auto: summon_the_diet gave the auto-completion flag).
+	struct rolled_agenda { std::string key; bool auto_complete = true; };
+	std::map<unsigned, rolled_agenda> rolled_agendas;
 	struct rolled_marriage { unsigned first = 0, second = 0; int day = 0; };
 	std::vector<rolled_marriage> rolled_marriages; // comparison runs: the save's royal marriages, replayed on their dates
 	// Comparison runs ("death" lines): the save's ruler deaths, each on its day, with the new ruler's skills (adm, dip, mil;
@@ -845,6 +854,9 @@ struct preview_catalog {
 	// Crown land interactions (common/estate_crown_land: sale_of_titles, summon_the_diet, seize_land).
 	struct crown_land_interaction { std::string key; uint32_t document = 0, trigger = 0, effect = 0, ai_will_do = 0; int cooldown_months = 0; };
 	std::vector<crown_land_interaction> crown_land_interactions;
+	// Estate agendas (common/estate_agendas): the estate is the key's estate_* prefix.
+	struct estate_agenda { std::string key, estate; uint32_t document = 0, can_select = 0, selection_weight = 0, pre_effect = 0, task_requirements = 0, task_completed_effect = 0; };
+	std::vector<estate_agenda> estate_agendas;
 	// Crown land bonuses (common/estate_crown_land: bonus = { key range_from range_to modifier }): the country modifier of
 	// the level the crown's land share falls in (crown_land_level_4, 20-30%: global_tax_modifier -0.1 ...).
 	struct crown_land_bonus { double from = 0, to = 0; std::vector<std::pair<std::string, double>> modifiers; };
