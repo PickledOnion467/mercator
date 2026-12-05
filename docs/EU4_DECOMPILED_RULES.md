@@ -3038,3 +3038,21 @@ A history privilege whose `is_valid` needs an inactive DLC is not held in the 14
 Results (comparison mode, seed 3):
 - tax within 2%: 590 → 591;
 - estate land matching the save: 581 → 582 of 665.
+
+## Comparison runs replay the save's advisor hires (2026-12-05)
+
+- **What.** `tools/eu4_parity/rolls_advisors.py` now also prints `hire TAG type skill date` for each advisor in a country's seats at the save's date, with its `hire_date`. The 1445 save has 132, all between 1444.11.12 and 1444.12.2. A comparison run hires each one from the country's pool, which already holds the save's advisors (`advisor` lines), at the usual price (`preview_hire_price`, expense 18). It hires on that day, or on the first later day the advisor is in the pool. While any `hire` line is given, `preview_ai_advisors` is off.
+- **Why a replay.** The AI's choice depends on its advisor budget post (the funds at country +0x404, filled by an allocation that is not traced; runtime tracing is pending). Rivals, marriages and ruler deaths are replayed the same way. The plain run is unchanged.
+- **Effect** (83 days, seed 3, comparison mode):
+
+  | Measure | Before | After |
+  |---|---|---|
+  | Advisors identical to the save | 598 of 665 | 655 |
+  | Treasurers (both / save only / Mercator only) | 8 / 8 / 4 | 16 / 0 / 0 |
+  | Tax within 2% | 591 | 596 |
+  | Production within 2% | 601 | 605 |
+  | Average unrest within 0.05 | 411 | 411 |
+  | Treasury within 1 ducat | 301 | 323 |
+
+- **Ledger slot 0 (salaries).** cmpledger shows 436.9 against the save's 293.2. This is the comparison window, not a rule. The save's rolling `lastyearexpense` holds December and January's salaries but not February's, which Mercator's ledger also books; the advisors are hired after the start bookings. Per country, the save's `totalexpensetable` slot 0 equals Mercator's wherever the advisors match (SWE 3.01, DAN 9.03, LIT 6.02, POL 9.03).
+- **Left.** 10 countries differ: advisors the save's AI hired and then fired, or replaced within the 83 days (HUN, TUR, VEN, HAB, ARA: higher salaries in the save).

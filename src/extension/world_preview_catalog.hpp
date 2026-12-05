@@ -662,6 +662,10 @@ struct preview_catalog {
 	// its appear day (days since the start).
 	struct rolled_advisor { unsigned country = 0; int appear = 0; bool added = false; preview_country::advisor a; };
 	std::vector<rolled_advisor> rolled_advisors;
+	// Comparison mode ("hire TAG type skill date"): the advisors in the save's seats, hired on the save's hire_date in place of
+	// the AI's choice (preview_ai_advisors stays off while any is given: the AI's advisor budget post is not traced).
+	struct rolled_hire { unsigned country = 0; int day = 0; std::string type; int skill = 1; bool done = false; };
+	std::vector<rolled_hire> rolled_hires;
 	std::map<std::pair<unsigned, std::string>, size_t> rolled_event_options;
 	// Comparison runs: the save's estate agenda per country ("agenda TAG key auto": key "-" when the save does not name it;
 	// auto: summon_the_diet gave the auto-completion flag).

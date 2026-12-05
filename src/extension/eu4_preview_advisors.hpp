@@ -121,6 +121,21 @@ inline void preview_advisors_month(preview_catalog& catalog, int today, std::mt1
 			if(c.advisors[seat] && dies(*c.advisors[seat])) preview_fire_advisor(catalog, c, seat);
 	}
 }
+// Comparison mode: each "hire" line's advisor is hired on its day from the country's pool (the rolls file's advisors, so it
+// is there once it has appeared; a hire waits until then: Mercator fills the pools monthly, so the start's advisors are
+// not there on the first days), at the usual price; a pool advisor of the same type and skill, else of the same type.
+inline void preview_replay_hires(preview_catalog& catalog) {
+	const int year = int((catalog.start_days + catalog.today) / 365);
+	for(auto& h : catalog.rolled_hires) {
+		if(h.done || h.day > int(catalog.today) || h.country >= catalog.countries.size()) continue;
+		auto& c = catalog.countries[h.country];
+		if(!c.owned) continue;
+		size_t pick = c.advisor_pool.size();
+		for(size_t i = 0; i < c.advisor_pool.size(); ++i)
+			if(c.advisor_pool[i].type == h.type && (pick == c.advisor_pool.size() || c.advisor_pool[i].skill == h.skill)) pick = i;
+		if(pick < c.advisor_pool.size()) h.done = preview_hire_advisor(catalog, c, pick, catalog.today, preview_hire_price(catalog, c, c.advisor_pool[pick], year));
+	}
+}
 // The AI's advisors (eu4.exe FUN_14011b2e0, ai_economy.cpp). With S the hired advisors' salaries and B the budget
 // post's spending: above B x ADVISOR_BUDGET_THRESHOLD (1.25) it fires one (FUN_14011acf0 picks), below
 // B / 1.25 it hires or promotes FUN_14011a8d0's best choice when the salary still fits under B / 1.25. Approximations:
@@ -170,6 +185,7 @@ inline double preview_naval_upkeep(preview_catalog const& catalog, unsigned owne
 inline double preview_fort_upkeep(preview_catalog const& catalog, unsigned owner);
 inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owner, float map_width, uint32_t only_area);
 inline void preview_ai_advisors(preview_catalog& catalog, unsigned player) {
+	if(!catalog.rolled_hires.empty()) return; // comparison mode: the save's hires are replayed (preview_replay_hires)
 	const int year = int((catalog.start_days + catalog.today) / 365);
 	const auto years_since = [&](int since) { return since == INT_MIN ? 0 : year - int((catalog.start_days + std::max(-int(catalog.start_days), since)) / 365); };
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {

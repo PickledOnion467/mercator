@@ -1288,6 +1288,7 @@ struct preview {
 			{ const preview_clock_profile _p("advance_rulers"); preview_advance_rulers(data.catalog, event_dice); } // natural deaths of rulers and heirs, heir births
 			for(auto const& m : data.catalog.rolled_marriages)
 				if(m.day == int(data.catalog.today)) preview_form_royal_marriage(data.catalog, m.first, m.second);
+			preview_replay_hires(data.catalog);
 			for(auto const& r : data.catalog.rolled_deaths) {
 				if(r.day != int(data.catalog.today)) continue;
 				auto& k = data.catalog.countries[r.country];
@@ -1427,6 +1428,16 @@ struct preview {
 							r.a.name = L"-";
 							if(!k.pool_from_rolls) { k.pool_from_rolls = true; k.advisor_pool.clear(); }
 							data.catalog.rolled_advisors.push_back(std::move(r));
+							continue;
+						}
+						// "hire TAG type skill date": the save's AI hired that advisor that day (preview_replay_hires).
+						if(kind == "hire") {
+							preview_catalog::rolled_hire r;
+							std::string date;
+							words >> r.type >> r.skill >> date;
+							r.country = found->second;
+							r.day = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
+							data.catalog.rolled_hires.push_back(std::move(r));
 							continue;
 						}
 						// "marriage A B date": a royal marriage the save's AI formed, replayed on that date (preview_form_royal_marriage).
