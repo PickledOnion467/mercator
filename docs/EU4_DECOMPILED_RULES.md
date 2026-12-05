@@ -3058,6 +3058,23 @@ Results (comparison mode, seed 3):
 - **Ledger slot 0 (salaries).** cmpledger shows 436.9 against the save's 293.2. This is the comparison window, not a rule. The save's rolling `lastyearexpense` holds December and January's salaries but not February's, which Mercator's ledger also books; the advisors are hired after the start bookings. Per country, the save's `totalexpensetable` slot 0 equals Mercator's wherever the advisors match (SWE 3.01, DAN 9.03, LIT 6.02, POL 9.03).
 - **Left.** 10 countries differ: advisors the save's AI hired and then fired, or replaced within the 83 days (HUN, TUR, VEN, HAB, ARA: higher salaries in the save).
 
+## "Trading in" a good: the production leader gets the good's modifier (2026-12-05)
+
+Each trade good's `modifier = { }` block (common/tradegoods) is the "Trading in X" modifier source (TRADING_IN, built in
+FUN_140d34d40 for each good). Mercator now gives it to the good's production leader, the same country that gets the
+production_leader static (trade_goods_size_modifier +0.1), and moves it when the leader changes.
+
+Evidence (inferred, the holder rule is not traced): the 1445 save's `production_leader_tag` names Ming for tea, and Ming
+pays exactly 0.9 x Mercator's advisor prices and salaries (158.4 against 176.0), tea's advisor_cost -0.1, with no other
+source. France leads wine (global_unrest -1) and its average unrest was 1.31 above the save's; it is now 0.31 above.
+Whether the holder also needs a minimum share is not traced (France holds 12% of the world's wine).
+
+Seed 3, comparison mode: tax 598 -> 598, production 607 -> 607, unrest 421 -> 421, treasury within 1 ducat 324 -> 325.
+Ledger slot 18 (hiring) 2,230.9 -> 2,213.3 (save 2,223.8).
+
+Open: Ming still takes a 562-ducat bank loan in its first week. Its end treasury without the loan is 81 below the save's,
+and its army upkeep is 99.7 against 87.9.
+
 ## Religions' own advisor_cost, and the save's debasers in comparison runs (2026-12-05)
 
 - **Advisor cost from the religion.** common/religions' `country = { }` block is not in a country's start modifiers

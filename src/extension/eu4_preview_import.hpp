@@ -1669,6 +1669,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				uint32_t chance = 0;
 				for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling)
 					if(document.nodes[part].block && document.nodes[part].key == "chance") chance = part;
+				for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling)
+					if(document.nodes[part].block && document.nodes[part].key == "modifier") {
+						auto& bonus = catalog.goods_trading_bonus[std::string(document.nodes[top].key)];
+						for(auto const& [k, v] : preview_modifiers_of(document, part)) bonus.emplace_back(k, v);
+					}
 				if(!chance) continue;
 				preview_catalog::goods_chance g{document.nodes[top].key, document_index, chance};
 				if(const auto price = province_rules.base_prices.find(g.key); price != province_rules.base_prices.end()) g.price = price->second;

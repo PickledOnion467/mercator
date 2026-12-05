@@ -672,6 +672,10 @@ struct preview_catalog {
 	std::vector<rolled_hire> rolled_hires;
 	struct rolled_autonomy { unsigned country = 0; uint16_t province = 0; int day = 0; bool done = false; };
 	std::vector<rolled_autonomy> rolled_autonomy_cuts;
+	// "Trading in" a good: each good's `modifier` block (common/tradegoods; tea advisor_cost -0.1, wine global_unrest -1)
+	// and the country it is applied to now (the good's production leader, preview_aggregate_economy).
+	std::unordered_map<std::string, std::vector<std::pair<std::string, double>>> goods_trading_bonus;
+	std::unordered_map<std::string, unsigned> trading_bonus_holder;
 	std::set<unsigned> rolled_debasers; // comparison mode: the countries the save shows debasing (debase_recharge_need)
 	std::map<std::pair<unsigned, std::string>, size_t> rolled_event_options;
 	// Comparison runs: the save's estate agenda per country ("agenda TAG key auto": key "-" when the save does not name it;

@@ -240,6 +240,18 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 				if(amount > best.second || (amount == best.second && c < best.first)) best = {c, amount};
 			}
 	}
+	// "Trading in" a good (the TRADING_IN modifier source, FUN_140d34d40): the good's `modifier` block goes to its production
+	// leader (inferred: the 1445 save's production_leader_tag names Ming for tea, and Ming pays 0.9 x for advisors, tea's
+	// advisor_cost -0.1, with no other source; France leads wine, global_unrest -1). Whether a minimum share applies is not traced.
+	for(auto const& [good, bonus] : catalog.goods_trading_bonus) {
+		unsigned now = 0;
+		if(const auto l = production_leader.find(good); l != production_leader.end() && l->second.second > 0) now = l->second.first;
+		auto& held = catalog.trading_bonus_holder[good];
+		if(held == now) continue;
+		if(held && held < catalog.countries.size()) for(auto const& [key, value] : bonus) catalog.countries[held].start_modifiers[key] -= value;
+		if(now) for(auto const& [key, value] : bonus) catalog.countries[now].start_modifiers[key] += value;
+		held = now;
+	}
 	std::vector<double> tax(catalog.countries.size()), production(catalog.countries.size()), gold(catalog.countries.size()), men(catalog.countries.size()),
 		land_extra(catalog.countries.size()), naval_extra(catalog.countries.size()), land_dev(catalog.countries.size()), coastal_dev(catalog.countries.size()), sailors(catalog.countries.size());
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
