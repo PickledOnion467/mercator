@@ -336,6 +336,13 @@ inline std::optional<std::pair<double, double>> preview_opinion_range(preview_ca
 	return std::pair{lo, hi};
 }
 inline std::optional<bool> preview_eval_trigger(mercator::eu4::script::Document const& doc, uint32_t block, preview_trigger_scope const& scope, bool any = false);
+// An estate's influence counts 0.5 x its land share (the start's split, eu4_preview_import.hpp), so a change of land
+// carries 0.5 x the change into the influence. The 1445 save: the countries that seized land hold the clergy's influence
+// below 40 (its neutral +0.2 tax scaled by 0.5, not 0.75; FUN_140717910's bands are strict), where 40 held before.
+inline void preview_estate_land_moved(preview_country& c, size_t e, double before) {
+	if(e < c.estate_influence.size() && e < c.estate_land.size())
+		c.estate_influence[e] = std::clamp(c.estate_influence[e] + .5 * (c.estate_land[e] - before), 0.0, 100.0);
+}
 struct preview_unrest { double total = 0, local = 0, national = 0, culture = 0, religion = 0, catholic = 0, separatism = 0; };
 inline preview_unrest preview_province_unrest(preview_catalog const& catalog, uint16_t p);
 inline bool preview_culture_accepted(preview_catalog const& catalog, preview_country const& c, std::string const& culture);
@@ -4305,7 +4312,11 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			for(const auto l : c.estate_land) held += l;
 			if(held <= 0) return;
 			const double moved = std::max(-held, share);
-			for(auto& l : c.estate_land) l = std::clamp(l + moved * l / held, 0.0, 100.0);
+			for(size_t e = 0; e < c.estate_land.size(); ++e) {
+				const double before = c.estate_land[e];
+				c.estate_land[e] = std::clamp(before + moved * before / held, 0.0, 100.0);
+				preview_estate_land_moved(c, e, before);
+			}
 			c.crown_land = std::clamp(c.crown_land - moved, 0.0, 100.0);
 			return;
 		}
@@ -4315,6 +4326,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		const double before = c.estate_land[e];
 		c.estate_land[e] = std::clamp(c.estate_land[e] + share, 0.0, 100.0);
 		c.crown_land = std::clamp(c.crown_land - (c.estate_land[e] - before), 0.0, 100.0);
+		preview_estate_land_moved(c, e, before);
 		return;
 	}
 	// goto (the player's camera), set_saved_name / clear_saved_name (names for event text) change nothing simulated.
@@ -4991,8 +5003,10 @@ inline void preview_grant_privilege(preview_catalog& catalog, unsigned id, previ
 	const auto e = size_t(std::ranges::find(c.estate_keys, def.estate) - c.estate_keys.begin());
 	if(e < c.estate_influence.size()) c.estate_influence[e] = std::clamp(c.estate_influence[e] + 100.0 * def.influence, 0.0, 100.0);
 	if(e < c.estate_land.size() && def.land_share != 0) {
+		const double before = c.estate_land[e];
 		c.estate_land[e] = std::clamp(c.estate_land[e] + def.land_share, 0.0, 100.0);
 		c.crown_land = std::clamp(c.crown_land - def.land_share, 0.0, 100.0);
+		preview_estate_land_moved(c, e, before);
 	}
 	for(auto const& [key, value] : def.modifiers) c.start_modifiers[key] += value;
 	if(def.on_granted && def.document < catalog.event_documents.size()) {
@@ -5027,8 +5041,10 @@ inline void preview_revoke_privilege(preview_catalog& catalog, unsigned id, prev
 	const auto e = size_t(std::ranges::find(c.estate_keys, def.estate) - c.estate_keys.begin());
 	if(e < c.estate_influence.size()) c.estate_influence[e] = std::clamp(c.estate_influence[e] - 100.0 * def.influence, 0.0, 100.0);
 	if(e < c.estate_land.size() && def.land_share != 0) {
+		const double before = c.estate_land[e];
 		c.estate_land[e] = std::clamp(c.estate_land[e] - def.land_share, 0.0, 100.0);
 		c.crown_land = std::clamp(c.crown_land + def.land_share, 0.0, 100.0);
+		preview_estate_land_moved(c, e, before);
 	}
 	for(auto const& [key, value] : def.modifiers) c.start_modifiers[key] -= value;
 	if(e < c.estate_loyalty.size())

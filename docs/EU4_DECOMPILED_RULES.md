@@ -3003,3 +3003,24 @@ Results on the 83-day France1445_02_02 run, seed 3:
 | Tax within 2% | 584, unchanged | 545, unchanged |
 | Production within 2% | 601, unchanged | 524, unchanged |
 | Average unrest within 0.05 | 412 → 411 | 299, unchanged |
+
+## Estate influence follows land changes (2026-12-05)
+
+An estate's influence includes 0.5 × its land share. Mercator computes this split at the start (`eu4_preview_import.hpp`) but stored the result once. Land changes in play did not reach the influence. These changes are seize_land's `change_estate_land_share = { estate = all }`, single-estate shares, and privileges with `land_share`. Each of them now moves influence by 0.5 × the change (`preview_estate_land_moved`).
+
+**Why it matters.** The country modifiers of estates scale by influence band (`FUN_140717910`): 0.25 below 20, 0.5 below 40, 0.75 below 60, else 1. The bands are strict. A seizing country's clergy starts at 40 influence with 20% land. Its land falls to 18.57%, so influence falls to 39.29. The clergy's neutral +0.2 tax then scales by 0.5 (+0.1), not 0.75 (+0.15).
+
+**Save check.** In the 1445 save, BLO, SER, SME, TVE, URB, YAR and ZIM showed exactly that 0.05 lower tax modifier than Mercator. They now match.
+
+**Open.** Moscow has the same land (18.571) and the same clergy privileges as Serbia. Its save tax still implies the 0.75 band, and the cause is not found.
+
+Results on the 83-day France1445_02_02 run, seed 3:
+
+| Metric | Comparison mode | Plain run |
+|---|---|---|
+| Tax within 2% | 584 → 590 | 545 → 550 |
+| Production within 2% | 601, unchanged | 524 → 525 |
+| Average unrest within 0.05 | 411, unchanged | 299, unchanged |
+| Treasury within 1 ducat | 301, unchanged | 272 → 278, with the mothballing change |
+
+**Also found, blocked on recruiting.** 18 non-recruiting countries in the save are about 9.5 ducats under Mercator outside their ledgers: KAF, KTS, OAH, MAT, QOM and others. Each has `military_construction` in a province, a regiment being raised whose cost is not yet in the rolling table.
