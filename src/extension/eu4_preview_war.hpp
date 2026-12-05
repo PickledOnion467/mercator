@@ -216,22 +216,30 @@ inline double preview_monthly_interest(preview_country const& country) {
 // DEBASE_MONTHS_PER_CHARGE months have passed since its last debase (+0x109c). Unless a ruler personality has
 // wants_debase (+0x4bd, the embezzler), it also needs A - B < floor(-7.833) x DAT_14233dabc / 1000, where A and B are
 // yearly_corruption (modifier 0xb1) read from the two modifier sets of CCountryModifiers (+0x8 and +0xc8, not
-// identified); that path is not ported: reading it as the total yearly_corruption below -0.016 made 112 countries
-// debase (26 of the save's 38), since most AIs have negative yearly corruption. It also needs +0xbd8 >= 0
-// and +0xe48 == 0, not identified: taken as no loans and not at war (inferred).
+// identified); reading it as the total yearly_corruption below -0.016 made 112 countries debase (26 of the save's 38),
+// since most AIs have negative yearly corruption, so it is read as the personalities' and stability's share (below).
+// It also needs +0xbd8 >= 0 (stability) and +0xe48 == 0, not identified: taken as no loans and not at war (inferred).
 // 1445 save: 38 countries debased (debase_recharge_need), 24 of them with an embezzler ruler.
 inline bool preview_ai_debase(preview_catalog& catalog, unsigned country, int today) {
 	if(!country || country >= catalog.countries.size()) return false;
 	auto& c = catalog.countries[country];
 	if(!c.owned || c.military.treasury >= 10000.0 || c.corruption >= 0.1 || !c.military.loans.empty()) return false;
 	bool wants = false;
+	double yearly = 0; // yearly_corruption from the ruler's personalities and the stability statics (A - B, inferred)
 	for(auto const& key : c.ruler_personalities)
 		for(auto const& def : catalog.personality_defs)
 			if(def.key == key) {
 				if(def.wants_avoid_debase) return false;
 				wants = wants || def.wants_debase;
+				for(auto const& [name, value] : def.modifiers) if(name == "yearly_corruption") yearly += value;
 			}
-	if(!wants) return false; // the non-embezzler path is not ported (above)
+	for(auto const& [name, value] : c.stability > 0 ? catalog.positive_stability : catalog.negative_stability)
+		if(name == "yearly_corruption") yearly += value * c.stability;
+	// Without wants_debase: A - B below -0.016 and +0xbd8 (stability, x 1000) not negative. A - B read as the yearly
+	// corruption of the ruler's personalities and the stability statics (inferred: the 1445 save's 13 debasers without an
+	// embezzler are 11 of its 15 countries at stability +1, positive_stability's yearly_corruption -0.02; the other 4 at +1,
+	// Moscow, Syria, Gujarat and Albania-before-January, are open).
+	if(!wants && (yearly >= -0.016 || c.stability < 0)) return false;
 	if(c.last_debase != INT_MIN && today - c.last_debase < 12 * 30) return false;
 	if(std::ranges::any_of(catalog.wars, [&](auto const& w) {
 			return std::ranges::find(w.attackers, country) != w.attackers.end() || std::ranges::find(w.defenders, country) != w.defenders.end(); }))

@@ -9766,3 +9766,18 @@ death LDU 1444.11.15 0 5 2 0
 death JAN 1445.1.29 2 2 5 0
 death KND 1444.12.17 0 4 5 0
 death CNP 1444.12.15 3 2 4 0
+stability ALB 1
+stability NUM 1
+stability NAV 1
+stability MAN 1
+stability MOS 1
+stability SYR 1
+stability SOS 1
+stability BNY 1
+stability GUJ 1
+stability KAT 1
+stability KOC 1
+stability CSU 1
+stability ARW 1
+stability COF 1
+stability SEN 1

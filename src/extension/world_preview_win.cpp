@@ -1341,8 +1341,18 @@ struct preview {
 					}
 				// AI debasing: daily on 4 days in 5 (the country's index mod 5 differs from the day's; FUN_1400b0fa0).
 				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-					if(data.catalog.countries[id].owned && int(id) != int(frontend.playing_country()) && int(id % 5) != int(state.current_date.value % 5))
+					if(data.catalog.countries[id].owned && int(id) != int(frontend.playing_country()) && int(id % 5) != int(state.current_date.value % 5)) {
+						// Comparison runs: the save's stability buys, as soon as the power covers them (before the debase test).
+						if(const auto want = data.catalog.rolled_stability.find(id); want != data.catalog.rolled_stability.end()) {
+							auto& k = data.catalog.countries[id];
+							const double cost = preview_stability_cost(k);
+							if(k.stability < want->second && k.military.power[0] >= cost) {
+								k.military.power[0] -= cost;
+								preview_set_stability(data.catalog, id, k.stability + 1.0);
+							}
+						}
 						preview_ai_debase(data.catalog, id, int(state.current_date.value));
+					}
 				}
 				std::erase_if(data.catalog.pending_events, [&](auto const& p) { return !preview_find_event(data.catalog, p.id); });
 				if(!data.catalog.pending_events.empty()) frontend.invalidate();
@@ -1417,6 +1427,9 @@ struct preview {
 							data.catalog.rolled_marriages.push_back({found->second, second->second, preview_calendar_days(preview_history_date(date)) - data.catalog.start_days});
 							continue;
 						}
+						// "stability TAG level": the save's AI raised stability to level (a positive level the start's history does not
+						// give); bought when its administrative power covers the cost.
+						if(kind == "stability") { double level = 0; words >> level; data.catalog.rolled_stability[found->second] = level; continue; }
 						// "death TAG date adm dip mil heirless": the save's ruler died that day (a monarch entry in its history after the
 						// start, not a republic's election); the new ruler gets the save's skills; heirless 1: the heir died before (the
 						// new ruler is not the history's last heir). Natural ruler deaths are then drawn but not applied.

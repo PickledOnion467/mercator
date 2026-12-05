@@ -4746,6 +4746,12 @@ inline uint32_t preview_event_option(preview_catalog const& catalog, preview_cat
 inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned country, preview_catalog::event_entry const& e, size_t k, uint16_t today, int year,
 		unsigned from = 0, uint16_t province = 0) {
 	auto const& doc = *catalog.event_documents[e.document];
+	// MERCATOR_EVENT_LOG=<file>: one line per event taken (day, country, event id, option, stability before), for parity work.
+	if(const char* log = std::getenv("MERCATOR_EVENT_LOG"); log && country < catalog.countries.size()) {
+		static std::ofstream out(log, std::ios::binary);
+		out << today << ' ' << catalog.countries[country].tag << ' ' << e.id << ' ' << k << ' ' << catalog.countries[country].stability << "\n";
+		out.flush();
+	}
 	std::mt19937 random(uint32_t(today) * 7919u + country);
 	preview_effect_context ctx{&catalog, country, today, year, &catalog.pending_events};
 	ctx.random = &random;

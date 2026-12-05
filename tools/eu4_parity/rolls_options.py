@@ -74,3 +74,8 @@ for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', 
             print('death', m.group(1), date, *[s.group(1) if s else -1 for s in sk], heirless)
         h2 = re.search(r'\n\t\t\t\their=\{\s*id=\{\s*id=(\d+)', body)
         if h2: heir = h2.group(1)
+# stability TAG level: a stability above 0 that the AI bought with administrative power (the start's history sets none
+# above 0 in 1444; a level the save holds above 0 is taken as bought).
+for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', d[c0:c1], re.S):
+    st = re.search(r'\n\t\tstability=([-\d.]+)', m.group(2))
+    if st and float(st.group(1)) > 0: print('stability', m.group(1), int(float(st.group(1))))
