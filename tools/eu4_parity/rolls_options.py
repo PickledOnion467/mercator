@@ -113,3 +113,7 @@ for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', 
 # player TAG: the save's player country (the AI's privilege grants and maintenance cuts are not its).
 pl = re.search(r'\nplayers_countries=\{\s*"[^"]*"\s*"(\w+)"', d)
 if pl: print('player', pl.group(1))
+# mothball TAG province: a fort the save holds mothballed (mothball_status=2).
+for m in re.finditer(r'\n-(\d+)=\{\n(.*?)(?=\n-\d+=\{\n|\Z)', d[p0:p1], re.S):
+    o = re.search(r'\n\t\towner="(\w+)"', m.group(2))
+    if o and re.search(r'\n\t\tmothball_status=2', m.group(2)): print('mothball', o.group(1), m.group(1))

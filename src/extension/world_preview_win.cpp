@@ -1460,6 +1460,14 @@ struct preview {
 						// taken as 0, inferred) from the day of the command.
 						// "debase TAG": the save's AI debased its currency (preview_ai_debase; the non-embezzler path is not traced).
 						// "player TAG": the save's player country; the AI's privilege grants and maintenance cuts leave it alone.
+						// "mothball TAG province": a fort the save holds mothballed (preview_ai_mothball).
+						if(kind == "mothball") {
+							int province = 0;
+							words >> province;
+							for(size_t p = 1; p < data.catalog.province_profiles.size(); ++p)
+								if(int(data.catalog.province_profiles[p].original_id) == province) { data.catalog.rolled_mothballed.insert(uint16_t(p)); break; }
+							continue;
+						}
 						if(kind == "player") { data.catalog.rolled_player = found->second; continue; }
 						if(kind == "debase") { data.catalog.rolled_debasers.insert(found->second); continue; }
 						if(kind == "autonomy") {

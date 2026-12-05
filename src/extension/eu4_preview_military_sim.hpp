@@ -799,6 +799,12 @@ inline void preview_ai_mothball(preview_catalog& catalog, unsigned player) {
 			for(size_t p = 1; p < catalog.owners.size(); ++p) if(catalog.owners[p] == id) catalog.fort_mothballed[p] = 0;
 			continue;
 		}
+		// Comparison mode: the save's mothballed forts in place of the approximation (the fort minister is not fully traced).
+		if(!catalog.rolled_mothballed.empty()) {
+			for(size_t p = 1; p < catalog.owners.size(); ++p)
+				if(catalog.owners[p] == id) catalog.fort_mothballed[p] = catalog.rolled_mothballed.contains(uint16_t(p)) ? 1 : 0;
+			continue;
+		}
 		const double income = c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold +
 			(id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0);
 		const double fraction = .3 * (c.ai_personality == "ai_militarist" ? 1.25 : c.ai_personality == "ai_capitalist" ? .8 : 1.0);

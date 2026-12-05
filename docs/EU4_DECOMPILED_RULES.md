@@ -3058,6 +3058,17 @@ Results (comparison mode, seed 3):
 - **Ledger slot 0 (salaries).** cmpledger shows 436.9 against the save's 293.2. This is the comparison window, not a rule. The save's rolling `lastyearexpense` holds December and January's salaries but not February's, which Mercator's ledger also books; the advisors are hired after the start bookings. Per country, the save's `totalexpensetable` slot 0 equals Mercator's wherever the advisors match (SWE 3.01, DAN 9.03, LIT 6.02, POL 9.03).
 - **Left.** 10 countries differ: advisors the save's AI hired and then fired, or replaced within the 83 days (HUN, TUR, VEN, HAB, ARA: higher salaries in the save).
 
+## Comparison runs take the save's mothballed forts (2026-12-05)
+
+preview_ai_mothball approximates the fort minister (FUN_140157890) and picks the save's set for 114 of 154 countries
+with forts. Several of the rest were 1.5 ducats off the save's treasury: Nevers, Thuringia, Trier and Mysore had a fort
+mothballed in Mercator that the save keeps (3 bookings x 0.5). `rolls_options.py` prints `mothball TAG province` for the
+save's 70 forts at mothball_status 2; comparison runs mothball exactly those, from the same first month-end, and keep the
+rule's war check.
+
+Seed 3, comparison mode: treasury within 1 ducat 325 -> 331; ledger slot 8 (forts) 841.2 -> 880.7 (save 897.0).
+Tax 599, production 607, unrest 421 unchanged.
+
 ## The save's player country in comparison runs (2026-12-05)
 
 The 1445 save is France's game (`players_countries`). France granted no privilege in 83 days (only the history's
