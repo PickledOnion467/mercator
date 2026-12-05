@@ -591,3 +591,18 @@ Forming a marriage costs FORM_MARRIAGE_HIGHER_PRESTIGE (−2) / _LEGITIMACY (−
 - the AI attitudes, which Mercator does not have.
 
 The 1445 save's 230 marriages formed in play (20 in November, 101 in December, 106 in January) are the check for a port.
+
+
+## AI attitudes: what they derive from (1445 save, 2026-12-05)
+
+The save stores each country's attitude towards every other (`active_relations` → `attitude`): neutral 96,775; friendly 1,508; rivalry 1,122; hostile 927; defensive 221; threatened 180; overlord 108; loyal 102; domineering 20; protective 7; disloyal 6. The attitude types are registered in `FUN_1400e84b0` (attitude_human, _neutral, _rivalry, _hostile, _friendly, _defensive, _protective, _domineering, _outraged, _threatened, _overlord, _loyal, _disloyal, _rebellious, _allied).
+
+They map onto the AI block's strategy lists:
+- **rivalry** = the country's rivals (`rival`): 1,122 of 1,122.
+- **hostile** = in the `antagonize` list and not a rival: 927 of 927.
+- **friendly** = in the `befriend` list: 1,492 of 1,508.
+- **threatened** = in the `threat` list: 180 of 180.
+- **overlord / loyal / disloyal** = subject relations.
+- **defensive** = mostly in none of the lists (94 of 221 befriend), not identified.
+
+So attitudes follow from the AI's strategy lists, each with a value: `befriend`, `antagonize`, `threat` and `conquer_prov`. Mercator has only `conquer_prov` (the wanted-province score) and none of the others. The next step for attitudes, royal marriages and AI diplomacy is to trace how those lists are scored.
