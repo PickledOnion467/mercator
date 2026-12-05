@@ -2783,3 +2783,30 @@ Open:
 
 Also found: the +9.8 prestige misses of Saluzzo, Benin, Karagwe, Awadh and others are random events 730/733 option B
 (−10 prestige), which Mercator's dice roll and EU4's did not. That is dice, not a rule.
+
+## Open lead: merchant trade range and the Great Lakes production (2026-12-05)
+
+Great Lakes and Siberian tribal kingdoms (Rwanda, Buha, Buganda, Nkore …) have exact tax but production 2–4% high.
+- Nkore (one province, base production 3, grain) gives 0.130 a month here against the save's 0.126. Its trade value
+  shows the extra is goods produced: +3.9% from the merchant-republic goods bonus.
+- Mercator sends the Swahili merchant republics' second merchants (Mombasa, Malindi, Pate, Zanzibar) to steer in
+  african_great_lakes. The save has Mombasa, Malindi and Pate steering in gulf_of_aden and Zanzibar in zambezi.
+
+Our range test (`in_range`) rules gulf_of_aden out: its location, Qamr Bay, is 320–400 map pixels from them, and the
+range at diplomatic tech 3 is 210.
+
+The save's own placements reach well past that. Of its 469 merchants in nodes where the country owns no province:
+- distance to the node's location: median 144, 95th percentile 355, max 444;
+- distance to the node's nearest province: median 74, 95th percentile 253, max 437.
+
+Widening the range made things worse, every time:
+
+| Change | Merchants placed (save 1062) | Same node as save | Production |
+|---|---|---|---|
+| Current rule | 1038 | 887 | 514 |
+| Range × 1.5 | 1179 | 836 | 497 |
+| Range × 2 | 1231 | 802 | 488 |
+| Nearest node province | 1220 | 817 | 512 |
+
+The extra merchants go to second merchants that the save leaves idle, such as the North American natives' in rio_grande
+and mississippi. So EU4 must have another restriction on sending that is not yet traced.
