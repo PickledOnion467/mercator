@@ -554,3 +554,11 @@ So the wanted-province score's "revolts" term reads: when the AI is not a mercha
   - At war nothing is mothballed.
 - **1445 save.** 70 of the 154 countries with forts mothballed one, mostly minors' capitals (Visby, Riga, Hamburg, Milan, Rome, Constantinople). Their fort upkeep runs full, full, half, half through the rolling table, so the mothballing came in November, after the start bookings.
 - **Mercator** (approximation; the threat distance is not ported): an AI at peace mothballs its dearest forts while fort upkeep is above 0.3 × FORT_FRACTION_MILITARIST (1.25) / _CAPITALIST (0.8) × income. It runs after the start bookings and monthly; at war its forts are maintained again. This picks the save's set for 114 of 154. Fort upkeep is 831 against 897 (983 before). Treasury within 1 ducat: 255 → 272 of 665.
+
+
+**Recruiting, tested against the 1445 save (2026-12-05), no rule found.**
+- **Budget slack** does not predict who recruits (AUC 0.45): the army post (0.6 × income) less the full upkeep of one more regiment, using the save's own upkeep and maintenance slider. Income gives 0.42 and the room under the force limit 0.50.
+- **Mission trees** partly do. North American native trees recruit at 60–96% (southeast 24 of 25, northeast 30 of 42); Indian and Japanese trees at 2–10%; the base rate is 28%.
+  - With an available mission whose trigger has `army_size_percentage`: the generic `build_army_mission` 77 of 327 (24%), `native_build_army_mission` 62 of 115 (54%), `oceania_build_army_mission` 11 of 25.
+  - As a rule ("recruit when such a mission is available and the army is under the force-limit share"): recall 0.72, precision 0.30. Not usable on its own.
+- Who recruits is still decided by the budget funds (+0x404 – +0x410, see above), whose writer is not found statically.
