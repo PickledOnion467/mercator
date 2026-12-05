@@ -6819,3 +6819,25 @@ advisor CRA treasurer 1 1444.11.11 0 1444.11.11
 advisor CRA diplomat 1 1444.11.11 1 1444.11.11
 advisor CRA commandant 1 1444.11.11 0 1444.11.11
 advisor MAT recruitmaster 1 1434.11.11 0 1444.11.11
+option KNI theocracy.1 5
+option LIV theocracy.1 0
+option RIG theocracy.1 4
+option TEU theocracy.1 3
+option ALS theocracy.1 3
+option AUG theocracy.1 2
+option KOL theocracy.1 3
+option MAG theocracy.1 2
+option MAI theocracy.1 4
+option MUN theocracy.1 3
+option SLZ theocracy.1 3
+option TRI theocracy.1 3
+option WBG theocracy.1 2
+option VER theocracy.1 1
+option LIE theocracy.1 2
+option UTR theocracy.1 2
+option SOS theocracy.1 6
+option AJU theocracy.1 6
+option ICM theocracy.1 4
+option PSS theocracy.1 3
+option TNT theocracy.1 2
+option BAM theocracy.1 3
