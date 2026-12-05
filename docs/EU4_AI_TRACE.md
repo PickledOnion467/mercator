@@ -421,6 +421,11 @@ Approximations:
   - Personality: militarist 35% and diplomat 34% recruit, against balanced 21% and capitalist 22%.
   - Weak or none (AUC 0.38–0.61): army upkeep / income, force limit − regiments, regiments / force limit, income, neighbours' armies, AI threat values, and the AI block's `treasury` (a savings target capped at 500).
 - **The funds +0x404 – +0x410 (country) are only ever subtracted** (`FUN_1401dc570`, and a copy at 0x1402b24d7). A program-wide search found no other store at those offsets: direct, indexed (`*0x4 + 0x40x`), 16-byte vector or LEA. They are probably written through pointers held in the budget records. Next: dump the record built by `FUN_140123a20` and follow its pointer fields.
+- **Followed up (2026-12-05), still not found:**
+  - `FUN_140123a20` only appends the six-int record and clamps the country's spending +0x430[type] to [minimum, maximum]; the record holds no pointer.
+  - The driver `FUN_140122790` writes +0x430[type], +0x43c (from +0x7e4) and +0x448 (from +0x7cc) only. The second argument of `FUN_140123ae0` / `FUN_140123f70` is the remaining surplus or deficit (an int), not an object.
+  - 8- and 16-byte stores and LEAs at +0x3f8 to +0x40c across the program are all stack-frame locals (`FUN_14011d140`, `FUN_14039d260`, `FUN_1401e5f40` …).
+  - So the funds are filled some other way (a whole-object copy, or a pointer computed at run time). Runtime tracing (a write breakpoint on +0x408) remains the way to find it.
 
 
 ## Attitudes: threat, antagonize, befriend (located)
