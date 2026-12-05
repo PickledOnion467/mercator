@@ -2612,4 +2612,6 @@ The drops go with royal marriages made during play:
 - 3-point drops: 50 of 51;
 - but 154 countries with new marriages did not drop.
 
-`on_royal_marriage` has no legitimacy effect, so the cause is not found. Next: the AI's royal-marriage and heir code, and any event that follows a marriage.
+**Cause found: the marriage itself.** Forming a royal marriage costs a country FORM_MARRIAGE_HIGHER_PRESTIGE (−2) legitimacy when it has more prestige than the partner, and FORM_MARRIAGE_HIGHER_LEGITIMACY (−3) when it has more legitimacy. That gives the save's drops of 2, 3 and 5, and 4 and 6 for two marriages. Countries that married without dropping were the lower party on both counts.
+
+EU4's AI formed 230 royal marriages in the 83 days; Mercator's forms none. Porting the legitimacy cost needs the AI's royal marriages first: who proposes to whom. The save's AI `befriend` lists hold the partner for 164 of the 230 (71%), at every rank from first to eighth, and Mercator has no AI attitudes to build such lists. Not ported.
