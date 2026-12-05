@@ -2134,7 +2134,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			std::unordered_map<std::string_view, std::pair<unsigned, unsigned>> mission_places; // key -> (row, slot)
 			std::vector<std::pair<preview_mission const*, unsigned>> placed_missions;
 			// Starting reforms and accepted cultures from the dated country history.
-			std::vector<std::string> start_reforms, start_attributes, start_privileges, start_ruler_modifiers, start_accepted_cultures;
+			std::vector<std::string> start_reforms, start_attributes, start_privileges, start_ruler_modifiers, start_accepted_cultures, start_dlc_dropped;
 			bool history_read = false;
 			bool reforms_known = false, nomad = false;
 			if(const auto history = country_history_paths.find(definition.tag); history != country_history_paths.end()) {
@@ -2158,7 +2158,13 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				// A history privilege whose is_valid needs a DLC that is not active is not held (inferred: England's
 				// estate_nobles_english_villeinage, is_valid has_dlc Domination, is absent from the 1445 save, 6 DLCs, and its
 				// +20 nobles influence would take the land split to 51% nobles against the save's 18%).
+				// Its land_share still moves at the start split (Norway's estate_nobles_danish_nobility and
+				// _nobles_instead_of_royal_court, Lions of the North: held in the 1444 save, which has the DLC; absent from the
+				// 1445 save, which has not, but its nobles hold 50 x 15/16 = 46.875% land, crown 25%, where the split without
+				// them gives 37.1% and 35%). The privilege is granted at the start and dropped by is_valid without returning
+				// its land (inferred).
 				start_privileges.clear();
+				start_dlc_dropped.clear();
 				for(auto const& privilege : record.privileges) {
 					bool valid = true;
 					if(const auto def = std::ranges::find(catalog.privilege_defs, privilege, &preview_catalog::privilege_def::key);
@@ -2172,6 +2178,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 							}
 					}
 					if(valid) start_privileges.push_back(privilege);
+					else start_dlc_dropped.push_back(privilege);
 				}
 				entry.privilege_keys = start_privileges;
 				start_ruler_modifiers = record.ruler_modifiers;
@@ -2530,7 +2537,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(const auto def = std::ranges::find(catalog.privilege_defs, privilege, &preview_catalog::privilege_def::key); def != catalog.privilege_defs.end())
 						for(auto const& [key, value] : def->modifiers) entry.start_modifiers[key] += value;
 				// The history privileges' land_share, taken from the crown (preview_grant_privilege's terms).
-				for(auto const& privilege : start_privileges)
+				std::vector<std::string> land_privileges = start_privileges;
+				land_privileges.insert(land_privileges.end(), start_dlc_dropped.begin(), start_dlc_dropped.end());
+				for(auto const& privilege : land_privileges)
 					if(const auto def = std::ranges::find(catalog.privilege_defs, privilege, &preview_catalog::privilege_def::key); def != catalog.privilege_defs.end() && def->land_share != 0)
 						if(const auto at = std::ranges::find(entry.estate_keys, def->estate); at != entry.estate_keys.end()) {
 							const auto e = size_t(at - entry.estate_keys.begin());

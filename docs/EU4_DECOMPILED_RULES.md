@@ -3024,3 +3024,17 @@ Results on the 83-day France1445_02_02 run, seed 3:
 | Treasury within 1 ducat | 301, unchanged | 272 → 278, with the mothballing change |
 
 **Also found, blocked on recruiting.** 18 non-recruiting countries in the save are about 9.5 ducats under Mercator outside their ledgers: KAF, KTS, OAH, MAT, QOM and others. Each has `military_construction` in a province, a regiment being raised whose cost is not yet in the rolling table.
+
+## History privileges dropped for a missing DLC keep their land (2026-12-05)
+
+A history privilege whose `is_valid` needs an inactive DLC is not held in the 1445 save (6 DLCs). Its `land_share` still moves at the start split. The privilege is granted at the start and later dropped by is_valid, and the drop does not return the land (inferred).
+
+- **Norway.** `estate_nobles_danish_nobility` and `estate_nobles_nobles_instead_of_royal_court` need Lions of the North and give 5% land each.
+  - The 1444 save has that DLC and holds both privileges: nobles 50%, crown 25%.
+  - The 1445 save has neither privilege, but nobles hold 46.875% (50 × 15/16 after seize_land), with crown at 25%.
+  - Mercator now gives the same split. Crown land at 25% (20–30) carries global_tax_modifier −0.1.
+- **England.** `estate_nobles_english_villeinage` carries only influence, no land, so the earlier inference from it still holds.
+
+Results (comparison mode, seed 3):
+- tax within 2%: 590 → 591;
+- estate land matching the save: 581 → 582 of 665.
