@@ -3082,8 +3082,18 @@ Whether the holder also needs a minimum share is not traced (France holds 12% of
 Seed 3, comparison mode: tax 598 -> 598, production 607 -> 607, unrest 421 -> 421, treasury within 1 ducat 324 -> 325.
 Ledger slot 18 (hiring) 2,230.9 -> 2,213.3 (save 2,223.8).
 
-Open: Ming still takes a 562-ducat bank loan in its first week. Its end treasury without the loan is 81 below the save's,
-and its army upkeep is 99.7 against 87.9.
+**Not before the start armies (2026-12-05).** With the bonuses in place when the start armies were raised, grain's
+land_forcelimit_modifier (+0.2) gave Ming 113 regiments against the 1445 save's 94 (0.75 x its 126 limit without it). The
+bonuses now apply only once the start armies are raised (inferred). Ming 94 regiments; army upkeep 82.3 against the save's
+87.9 (was 99.7).
+
+Open: Ming still takes a 562-ducat bank loan in its first week; its end treasury without the loan is 58 below the save's.
+
+**Open: start prestige +2.** About 30 countries hold 2 more prestige than Mercator in both saves (1444 two days in, and
+1445): Sweden -3 for the subjects' -5, Cyprus, Epirus, Ragusa, Palatinate, Granada and Trebizond 7 for +5. Neither
+their histories nor their relations explain it. RIVAL_PRESTIGE_BONUS (0.25) is battle prestige against a rival (combat,
+FUN_140220450), not this. It moves the royal marriages' legitimacy cost (-2 for the partner with more prestige) to the
+other side: about 40 countries are 0.12 off on average unrest (3 legitimacy points through the legitimacy static).
 
 ## Religions' own advisor_cost, and the save's debasers in comparison runs (2026-12-05)
 

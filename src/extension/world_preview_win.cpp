@@ -3839,6 +3839,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				std::vector<kept> before;
 				for(auto const& k : data.catalog.countries) before.push_back({k.prestige, k.military.treasury, {k.military.power[0], k.military.power[1], k.military.power[2]}});
 				generate_preview_armies(data.catalog);
+				data.catalog.start_armies_raised = true; // trading bonuses apply from here (preview_aggregate_economy)
 				for(size_t i = 0; i < before.size() && i < data.catalog.countries.size(); ++i) {
 					auto& k = data.catalog.countries[i];
 					k.prestige = before[i].prestige; k.military.treasury = before[i].treasury;
@@ -4005,7 +4006,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							dump << "gp " << data.catalog.countries[id].tag << " " << preview_great_power_score(data.catalog, id) << "\n";
 							{
 								auto const& k = data.catalog.countries[id];
-								dump << "vals " << k.tag << " religion=" << k.religion_key << " mercantilism=" << k.mercantilism << " republican_tradition=" << k.republican_tradition << " devotion=" << k.devotion
+								dump << "vals " << k.tag << " religion=" << k.religion_key << " mercantilism=" << k.mercantilism << " republican_tradition=" << k.republican_tradition << " devotion=" << k.devotion << " legitimacy=" << k.legitimacy << " prestige=" << k.prestige
 									<< " horde_unity=" << k.horde_unity << " meritocracy=" << k.meritocracy << " absolutism=" << k.absolutism << " navy_tradition=" << k.navy_tradition
 									<< " papal_influence=" << k.papal_influence << " piety=" << k.piety << " church_power=" << k.church_power << " army_professionalism=" << k.army_professionalism
 									<< " tolerance=" << k.tolerance[0] << "/" << k.tolerance[1] << "/" << k.tolerance[2] << " tolerance_mod=" << preview_country_modifier(k, "tolerance_own")

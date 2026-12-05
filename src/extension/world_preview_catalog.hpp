@@ -676,6 +676,7 @@ struct preview_catalog {
 	// and the country it is applied to now (the good's production leader, preview_aggregate_economy).
 	std::unordered_map<std::string, std::vector<std::pair<std::string, double>>> goods_trading_bonus;
 	std::unordered_map<std::string, unsigned> trading_bonus_holder;
+	bool start_armies_raised = false; // the start armies are raised (world_preview_win.cpp): trading bonuses apply from then on
 	std::set<unsigned> rolled_debasers;
 	unsigned rolled_player = 0; // comparison mode: the save's player country (no AI privilege grants or maintenance cuts) // comparison mode: the countries the save shows debasing (debase_recharge_need)
 	std::map<std::pair<unsigned, std::string>, size_t> rolled_event_options;

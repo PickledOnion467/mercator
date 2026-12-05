@@ -243,7 +243,9 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 	// "Trading in" a good (the TRADING_IN modifier source, FUN_140d34d40): the good's `modifier` block goes to its production
 	// leader (inferred: the 1445 save's production_leader_tag names Ming for tea, and Ming pays 0.9 x for advisors, tea's
 	// advisor_cost -0.1, with no other source; France leads wine, global_unrest -1). Whether a minimum share applies is not traced.
-	for(auto const& [good, bonus] : catalog.goods_trading_bonus) {
+	// Not before the start armies are raised (inferred: with grain's land_forcelimit_modifier +0.2, Ming's start army was
+	// 113 regiments against the 1445 save's 94, which is 0.75 x its limit without it).
+	if(catalog.start_armies_raised) for(auto const& [good, bonus] : catalog.goods_trading_bonus) {
 		unsigned now = 0;
 		if(const auto l = production_leader.find(good); l != production_leader.end() && l->second.second > 0) now = l->second.first;
 		auto& held = catalog.trading_bonus_holder[good];
