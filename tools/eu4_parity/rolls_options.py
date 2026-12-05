@@ -31,6 +31,9 @@ for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', 
 i = d.find('\ndiplomacy={'); j = d.find('\n}', i)
 for a, b, date in re.findall(r'royal_marriage=\{\s*first="(\w+)"\s*second="(\w+)"\s*start_date=([\d.]+)', d[i:j]):
     if tuple(int(x) for x in date.split('.')) > (1444, 11, 11): print('marriage', a, b, date)
+# transfer A B date: transfers of trade power agreed after the start (diplomacy's transfer_trade_power blocks).
+for a, b, date in re.findall(r'transfer_trade_power=\{\s*amount=[\d.]+\s*(?:is_enforced=\w+\s*)?first="(\w+)"\s*second="(\w+)"\s*start_date=([\d.]+)', d[i:j]):
+    if tuple(int(x) for x in date.split('.')) > (1444, 11, 11): print('transfer', a, b, date)
 # goods PROVINCE key: the save's good for each province whose history has trade_goods = unknown (rolled at the start).
 # Needs the EU4 install: python rolls_options.py <save> <EU4 folder>
 if len(sys.argv) > 2:

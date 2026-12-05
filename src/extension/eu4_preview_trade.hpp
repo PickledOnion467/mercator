@@ -228,6 +228,9 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 		else if(k.overlord && k.overlord < countries)
 			if(const auto t = catalog.subject_trade_transfer.find(k.subject_type); t != catalog.subject_trade_transfer.end())
 				if(t->second.first || (t->second.second && is_merchant_republic(k.overlord))) receiver[c] = k.overlord;
+		// Comparison runs: a transfer the save's AI agreed after the start, from its date (1445 save: BLM to SUN, MNA to MGD ...;
+		// their provinces' goods were 21-24% low without it, through bonus_from_merchant_republics' node share).
+		if(!receiver[c] && k.transfer_trade_to && k.transfer_trade_to < countries && int(catalog.today) >= k.transfer_trade_day) receiver[c] = k.transfer_trade_to;
 	}
 	for(size_t n = 1; n < nodes; ++n) {
 		std::vector<std::pair<unsigned, double>> moves;

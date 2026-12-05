@@ -2836,3 +2836,27 @@ Results:
 
 The Swahili cities' gulf_of_aden merchants (above) remain open: the location distance, 320–400 px, still exceeds
 their range.
+
+## Trade power transfers made in play, and their givers' goods bonus (2026-12-05)
+
+The 1445 save has 15 `transfer_trade_power` deals dated after the start (diplomacy block: first = giver, second =
+receiver, amount 0.5, is_enforced=yes). Ten of the givers (BLM to SUN, MNA to MGD, BLI to MKS, MAD to KOC, MAB to VIJ,
+SDY to TAU, MPH to AYU, KLH to YOR, BPR to MPA, OKA to NOV ...) produced 21-24% fewer goods in Mercator than in the save.
+Their country blocks differ from their neighbours' only in `transfer_trade_power_to`.
+
+- Comparison runs now replay them: `transfer A B date` lines in the rolls file (tools/eu4_parity/rolls_options.py), applied
+  from that day through the existing transfer of half the giver's power in every node (eu4_preview_trade.hpp), with a trade
+  refresh on the day. This alone moved production within 2% from 527 to 530.
+- `bonus_from_merchant_republics` (FUN_14095e190) uses the trade-league factor 1.0 instead of 0.5 when FUN_140b464b0 finds
+  the owner in a list held at country +0x1948 (its first entry left out). Inferred: a giver of a diplomatic transfer is in that
+  list. With the save's own node powers the 0.5 term is 0.406 for Blambangan (the_moluccas) and 0.374 for Manila
+  (philippines), about the goods each was missing. Subjects transferring (Naxos to Venice, Sofala to Zanzibar) already match
+  with 0.5, so they are left out. What fills the list is not traced.
+
+| 83 days, seed 3, comparison mode | before | after |
+|---|---|---|
+| production within 2% | 527 | 537 |
+| goods within 1% (goodsplit) | 491 | 502 |
+| tax / unrest / treasury within 1 | 580 / 391 / 284 | 580 / 391 / 285 |
+
+Still low with no transfer: KED, RAS, YEM (about -20%) and TSC (-17%); no shared deal, alliance or league was found.

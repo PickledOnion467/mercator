@@ -1288,6 +1288,10 @@ struct preview {
 			{ const preview_clock_profile _p("advance_rulers"); preview_advance_rulers(data.catalog, event_dice); } // natural deaths of rulers and heirs, heir births
 			for(auto const& m : data.catalog.rolled_marriages)
 				if(m.day == int(data.catalog.today)) preview_form_royal_marriage(data.catalog, m.first, m.second);
+			if(std::ranges::any_of(data.catalog.countries, [&](auto const& k) { return k.transfer_trade_to && k.transfer_trade_day == int(data.catalog.today); })) {
+				const preview_clock_profile _p("refresh_trade");
+				preview_refresh_trade(data.catalog);
+			}
 			// The AI's crown land interactions, daily (FUN_1400a00e0's pass; the 1445 save: 453 seizures on 1444.11.12, the
 			// first day, and 6 heirless theocracies on 11.13-14, after theocracy.1 gave them an heir).
 			{ const preview_clock_profile _p("ai_crown_land_interactions"); preview_ai_crown_land_interactions(data.catalog, frontend.playing_country()); }
@@ -1400,6 +1404,17 @@ struct preview {
 							const auto second = data.catalog.tag_index.find(other);
 							if(second == data.catalog.tag_index.end()) continue;
 							data.catalog.rolled_marriages.push_back({found->second, second->second, preview_calendar_days(preview_history_date(date)) - data.catalog.start_days});
+							continue;
+						}
+						// "transfer A B date": a transfer of trade power (0.5) the save's AI agreed after the start (diplomacy's
+						// transfer_trade_power blocks), applied from that date (preview_compute_trade).
+						if(kind == "transfer") {
+							std::string other, date;
+							words >> other >> date;
+							const auto second = data.catalog.tag_index.find(other);
+							if(second == data.catalog.tag_index.end()) continue;
+							k.transfer_trade_to = second->second;
+							k.transfer_trade_day = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
 							continue;
 						}
 						// "aipersonality TAG key": the save's AI personality (ai={ personality }) in place of the start draw

@@ -151,6 +151,8 @@ struct preview_country {
 	std::vector<unsigned> allies, royal_marriages, guaranteed_by;
 	unsigned overlord = 0;
 	unsigned trade_league_leader = 0; // the trade league this country is a member of (its leader), 0: none
+	unsigned transfer_trade_to = 0; // comparison runs: the country the save's AI agreed to transfer trade power to, from transfer_trade_day
+	int transfer_trade_day = 0;
 	std::string subject_type; // common/subject_types key when a subject
 	std::array<unsigned, 3> tech{}; // administrative, diplomatic, military technology levels
 	std::vector<std::string> institutions; // embraced institutions (common/institutions keys)
