@@ -2840,7 +2840,7 @@ their range.
 ## Trade power transfers made in play, and their givers' goods bonus (2026-12-05)
 
 The 1445 save has 15 `transfer_trade_power` deals dated after the start (diplomacy block: first = giver, second =
-receiver, amount 0.5, is_enforced=yes). Ten of the givers (BLM to SUN, MNA to MGD, BLI to MKS, MAD to KOC, MAB to VIJ,
+receiver, amount 0.5, is_enforced=yes). Nine of the givers (BLM to SUN, MNA to MGD, BLI to MKS, MAD to KOC, MAB to VIJ,
 SDY to TAU, MPH to AYU, KLH to YOR, BPR to MPA) produced 11-24% fewer goods in Mercator than in the save.
 Their country blocks differ from their neighbours' only in `transfer_trade_power_to`.
 
