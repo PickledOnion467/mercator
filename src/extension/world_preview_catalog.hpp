@@ -886,6 +886,7 @@ struct preview_catalog {
 	struct recruitment { uint16_t province = 0; unsigned owner = 0; uint16_t type = 0; unsigned days_left = 0; };
 	std::vector<recruitment> recruitments;
 	std::vector<uint8_t> fort_levels; // per compact province: 0 none, 1-4 fort_15th-fort_18th
+	std::vector<uint8_t> fort_mothballed; // per compact province: the fort is mothballed (half maintenance; preview_ai_mothball)
 	// Per compact province, from the start economy: yearly tax and production before the country's flat terms, and the
 	// men and sailors it adds to its owner's maximum (the province view's income and military values).
 	std::vector<double> province_tax, province_production, province_manpower, province_sailors;

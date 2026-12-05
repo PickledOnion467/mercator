@@ -542,3 +542,15 @@ So the wanted-province score's "revolts" term reads: when the AI is not a mercha
   - a check `FUN_140acccf0`.
 - **Raising** needs the projected unrest at or above the raise threshold, `FUN_140a091b0` above 9 and `FUN_1403dc1c0`.
 - **1445 save.** 14 provinces in 10 countries were lowered, all on 19 November 1444: England 177, Aragon 197 and 2988, Georgia 462, Vijayanagar 540, Beijing 655, Novgorod 1776, 4122 and 4256, Xiu 2633 and 2651, Ethiopia 2770, Mirebalais 4030, Muscovy 4262. All 14 have unrest at or below −5 and autonomy at least 25, but so do 173 provinces in Mercator. What decides among them (`FUN_140a091b0`, `FUN_140a07320`, the minimum autonomy at +0x428) is not identified.
+
+
+## Mothballing forts (fort minister FUN_140157890; ported as an approximation, `preview_ai_mothball`)
+
+- **Traced.**
+  - Fort upkeep sums the owned forts; a mothballed fort (province +0x8f4 == 2) counts × 500 / 1000.
+  - The fort budget post's spending is country +0x44c.
+  - At peace, with `FORTRESS_COST` ≥ 1, the first branch allows round(country +0xe1c / AI_FORT_PER_DEV_RATIO (75)) + 1 forts (+2 for some governments, `FUN_1407acfa0` / `FUN_1407ad450`) and mothballs the lowest-scored one above that (score `FUN_1401570a0`).
+  - The second branch takes the provinces within FORT_MOTHBALL_SAFETY_DISTANCE (5) of a threat (`FUN_140144a30`) and compares each fort's cost with the fort post, the capital's with 0.25 of it. It mothballs with command 0x31b8 (vtable 0x141c8d810).
+  - At war nothing is mothballed.
+- **1445 save.** 70 of the 154 countries with forts mothballed one, mostly minors' capitals (Visby, Riga, Hamburg, Milan, Rome, Constantinople). Their fort upkeep runs full, full, half, half through the rolling table, so the mothballing came in November, after the start bookings.
+- **Mercator** (approximation; the threat distance is not ported): an AI at peace mothballs its dearest forts while fort upkeep is above 0.3 × FORT_FRACTION_MILITARIST (1.25) / _CAPITALIST (0.8) × income. It runs after the start bookings and monthly; at war its forts are maintained again. This picks the save's set for 114 of 154. Fort upkeep is 831 against 897 (983 before). Treasury within 1 ducat: 255 → 272 of 665.

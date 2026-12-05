@@ -1375,6 +1375,7 @@ struct preview {
 						m.expense_book[6] += land; m.expense_book[7] += naval; m.expense_book[8] += forts; m.expense_book[2] += upkeep;
 					}
 				if(!std::getenv("MERCATOR_NO_START_MONTH")) preview_pay_overlords(data.catalog);
+				preview_ai_mothball(data.catalog, unsigned(frontend.playing_country())); // after the start's bookings (the 1445 save: forts at half from December)
 				// The start month is booked twice (the 1444 save two days in: every ledger slot holds 2x the monthly table). The
 				// second booking is credited to the treasury only: the 1445 save's rolling tables (lastyearincome / expense) hold
 				// both start bookings and December and January but not yet February, which Mercator's ledger holds instead, so
@@ -1436,6 +1437,7 @@ struct preview {
 				{ const preview_clock_profile _p("update_blockades"); preview_update_blockades(data.catalog); } // ports blockaded by hostile fleets
 				{ const preview_clock_profile _p("trade_companies_month"); preview_trade_companies_month(data.catalog); } // strong companies, trade company bonus
 				{ const preview_clock_profile _p("missionaries_month"); preview_missionaries_month(data.catalog); } // missionary maintenance
+				{ const preview_clock_profile _p("ai_mothball"); preview_ai_mothball(data.catalog, unsigned(frontend.playing_country())); }
 				{ const preview_clock_profile _p("ai_missionaries"); preview_ai_missionaries(data.catalog, unsigned(frontend.playing_country())); }
 				{ const preview_clock_profile _p("devastation_month"); preview_devastation_month(data.catalog); } // devastation from occupation, sieges and blockades
 				{ const preview_clock_profile _p("revanchism_month"); preview_revanchism_month(data.catalog); }

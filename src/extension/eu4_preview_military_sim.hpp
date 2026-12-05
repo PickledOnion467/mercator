@@ -766,13 +766,46 @@ inline double preview_fort_upkeep(preview_catalog const& catalog, unsigned owner
 	double cost = 0;
 	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
 		if(catalog.owners[p] != owner) continue;
+		double fort = 0;
 		for(auto const& building : catalog.province_profiles[p].buildings)
-			if(building == "fort_15th") cost += 1;
-			else if(building == "fort_16th") cost += 2;
-			else if(building == "fort_17th") cost += 3;
-			else if(building == "fort_18th") cost += 4;
+			if(building == "fort_15th") fort += 1;
+			else if(building == "fort_16th") fort += 2;
+			else if(building == "fort_17th") fort += 3;
+			else if(building == "fort_18th") fort += 4;
+		// A mothballed fort costs half (eu4.exe FUN_140157890: x 500 / 1000 for mothball status 2).
+		cost += p < catalog.fort_mothballed.size() && catalog.fort_mothballed[p] ? fort / 2.0 : fort;
 	}
 	return cost * std::max(0.0, 1.0 + preview_start_modifier(catalog.countries[owner], "fort_maintenance_modifier"));
+}
+// The AI mothballs forts (eu4.exe FUN_140157890, the fort minister; FUN_140144a30 marks the provinces within
+// FORT_MOTHBALL_SAFETY_DISTANCE (5) of a threat, which is not ported). Approximation, monthly from the first month-end: an AI
+// country at peace whose fort maintenance is above FORT_BUDGET_FRACTION (0.3) x FORT_FRACTION_MILITARIST (1.25) /
+// _CAPITALIST (0.8) x its monthly income mothballs its forts, the dearest first, until it is not. At war its forts are
+// maintained again. The 1445 save: 70 of the 154 countries with forts had mothballed one (mothball_status 2), from
+// December; this rule picks the same set for 114 of the 154.
+inline void preview_ai_mothball(preview_catalog& catalog, unsigned player) {
+	catalog.fort_mothballed.resize(catalog.owners.size(), 0);
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& c = catalog.countries[id];
+		if(!c.owned || id == player) continue;
+		const bool at_war = std::ranges::any_of(catalog.wars, [&](auto const& w) {
+			return std::ranges::find(w.attackers, id) != w.attackers.end() || std::ranges::find(w.defenders, id) != w.defenders.end(); });
+		if(at_war) {
+			for(size_t p = 1; p < catalog.owners.size(); ++p) if(catalog.owners[p] == id) catalog.fort_mothballed[p] = 0;
+			continue;
+		}
+		const double income = c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold +
+			(id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0);
+		const double fraction = .3 * (c.ai_personality == "ai_militarist" ? 1.25 : c.ai_personality == "ai_capitalist" ? .8 : 1.0);
+		while(preview_fort_upkeep(catalog, id) > fraction * income) {
+			size_t best = 0;
+			for(size_t p = 1; p < catalog.owners.size() && p < catalog.fort_levels.size(); ++p)
+				if(catalog.owners[p] == id && catalog.fort_levels[p] && !catalog.fort_mothballed[p] && (!best || catalog.fort_levels[p] > catalog.fort_levels[best]))
+					best = p;
+			if(!best) break;
+			catalog.fort_mothballed[best] = 1;
+		}
+	}
 }
 inline std::wstring preview_recruit(preview_catalog& catalog, uint16_t province, unsigned owner, size_t kind) {
 	if(kind > 6 || !owner || owner >= catalog.countries.size()) return L"Nothing to recruit";

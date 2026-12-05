@@ -6292,7 +6292,7 @@ inline void preview_apply_level_modifiers(preview_catalog& catalog) {
 	}
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.fort_levels.size(); ++p) {
 		const unsigned o = catalog.owners[p];
-		if(o && o < catalog.countries.size() && catalog.fort_levels[p] && best_fort[o] > 0)
+		if(o && o < catalog.countries.size() && catalog.fort_levels[p] && best_fort[o] > 0 && !(p < catalog.fort_mothballed.size() && catalog.fort_mothballed[p]))
 			fort_sum[o] += std::min(1.0, double(catalog.fort_levels[p]) / double(best_fort[o]));
 	}
 	for(auto& k : catalog.countries) {
