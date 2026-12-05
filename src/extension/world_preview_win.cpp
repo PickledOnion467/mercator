@@ -1430,6 +1430,17 @@ struct preview {
 							data.catalog.rolled_advisors.push_back(std::move(r));
 							continue;
 						}
+						// "cult TAG key": the save's fetishist cult or dreamtime story (fetishist_cult); its modifiers apply from the start.
+						// The AI picks one in EU4 (by ai_will_do; the pick is not traced), Mercator's plain run picks none.
+						if(kind == "cult") {
+							std::string key;
+							words >> key;
+							if(const auto cult = data.catalog.cults.find(key); cult != data.catalog.cults.end() && k.cult.empty()) {
+								k.cult = key;
+								for(auto const& [m, v] : cult->second) k.start_modifiers[m] += v;
+							}
+							continue;
+						}
 						// "hire TAG type skill date": the save's AI hired that advisor that day (preview_replay_hires).
 						if(kind == "hire") {
 							preview_catalog::rolled_hire r;

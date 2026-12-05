@@ -110,6 +110,7 @@ struct preview_country {
 	std::array<std::optional<advisor>, 3> advisors;
 	std::vector<advisor> advisor_pool;
 	bool pool_from_rolls = false; // comparison mode: the pool comes from the rolls file's advisors, not Mercator's roll
+	std::string cult; // the fetishist cult or dreamtime story held (comparison runs: the save's, "cult" lines)
 	// Subjects at the start date (history/diplomacy): country index and localised subject type.
 	std::vector<std::pair<unsigned, std::wstring>> subjects;
 	bool is_emperor = false; // the Holy Roman Emperor at the start (history/diplomacy)
@@ -658,6 +659,8 @@ struct preview_catalog {
 	struct advisor_type { std::string key; unsigned category = 0; std::vector<std::pair<std::string, double>> modifiers; std::wstring name, effect;
 		uint32_t document = 0, chance = 0, ai_will_do = 0; }; // chance / ai_will_do: those blocks in event_documents (0: none)
 	std::vector<advisor_type> advisor_types;
+	// common/fetishist_cults (fetishist cults and the dreamtime stories): each one's country modifiers.
+	std::map<std::string, std::vector<std::pair<std::string, double>>> cults;
 	// Comparison mode (MERCATOR_ROLLS_FILE "advisor" lines): a reference save's advisors, each joining its country's pool on
 	// its appear day (days since the start).
 	struct rolled_advisor { unsigned country = 0; int appear = 0; bool added = false; preview_country::advisor a; };

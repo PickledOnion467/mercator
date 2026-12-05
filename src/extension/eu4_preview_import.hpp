@@ -1323,6 +1323,16 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				catalog.advisor_types.push_back(std::move(t));
 			}
 		}
+		// Fetishist cults and dreamtime stories (common/fetishist_cults): their country modifiers (sprite is not one).
+		for(auto const& entry : files.list("common/fetishist_cults", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				auto& cult_modifiers = catalog.cults[std::string(document.nodes[top].key)];
+				for(auto const& [k, v] : preview_modifiers_of(document, top)) if(k != "sprite") cult_modifiers.emplace_back(k, v);
+			}
+		}
 		// Historical advisors (history/advisors), placed into pools by preview_place_historical_advisors.
 		{
 			std::unordered_map<unsigned, uint16_t> compact_of;

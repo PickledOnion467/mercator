@@ -3056,3 +3056,10 @@ Results (comparison mode, seed 3):
 
 - **Ledger slot 0 (salaries).** cmpledger shows 436.9 against the save's 293.2. This is the comparison window, not a rule. The save's rolling `lastyearexpense` holds December and January's salaries but not February's, which Mercator's ledger also books; the advisors are hired after the start bookings. Per country, the save's `totalexpensetable` slot 0 equals Mercator's wherever the advisors match (SWE 3.01, DAN 9.03, LIT 6.02, POL 9.03).
 - **Left.** 10 countries differ: advisors the save's AI hired and then fired, or replaced within the 83 days (HUN, TUR, VEN, HAB, ARA: higher salaries in the save).
+
+## Fetishist cults and dreamtime stories (2026-12-05)
+
+- **Rule (from the files).** `common/fetishist_cults` holds the cults (shamanism) and the dreamtime stories. The one a country holds applies its modifiers as a country modifier: `waaq_cult` global_unrest −2, `central_african_ancestor_cult` tolerance_own +2, `ancestor_story` global_unrest −2, `mwari_cult` discipline +0.025, and so on. Mercator had no cults, so every shamanist and dreamtime country was missing them.
+- **Which one.** The 1445 save names it per country (`fetishist_cult`). There are 56: mwari 13, cwezi 11, roog 9, crow_story 8, Central African ancestor 5, ancestor_story 5, enkai 2, waaq 2, yemoja 1. The AI picks by the cults' `ai_will_do`; the pick is not traced, and several cults tie at factor 10. Comparison runs therefore read it from the rolls file (`cult TAG key`, from `tools/eu4_parity/rolls_options.py`) and apply its modifiers from the start. The plain run picks none (open).
+- **Effect** (83 days, seed 3, comparison mode): average unrest within 0.05 411 → 418 (Zimbabwe, Nkore, Sukuma, Mfaya, Larrakia, Kaurna, Noongar, Lunda, Ndongo …). Tax 596, production 605 and treasury 323 are unchanged.
+- **Left.** Yolngu is now 2 below the save, which holds stability −1 against Mercator's 0. Some mwari and roog countries are still 1–1.5 more restless, for reasons not yet found.

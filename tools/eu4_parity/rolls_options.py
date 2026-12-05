@@ -96,3 +96,7 @@ for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', 
 for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', d[c0:c1], re.S):
     st = re.search(r'\n\t\tstability=([-\d.]+)', m.group(2))
     if st and float(st.group(1)) > 0: print('stability', m.group(1), int(float(st.group(1))))
+# cult TAG key: the fetishist cult or dreamtime story the save's AI picked (fetishist_cult), applied from the start.
+for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', d[c0:c1], re.S):
+    f = re.search(r'\n\t\tfetishist_cult="?(\w+)', m.group(2))
+    if f: print('cult', m.group(1), f.group(1))
