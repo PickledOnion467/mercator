@@ -3070,3 +3070,9 @@ Results (comparison mode, seed 3):
 - **Mercator's heathen tolerance for these.** Base −3, `indian_sultanate_reform` +3 and legitimacy +1 (at 100) give 1, so the province unrest is −1. Gujarat's ruler is `tolerant_personality` and gets 1.92. The saves fit about one more point of tolerance, or −1 unrest, on the Hindu provinces. This matches the intolerance tax term's open "Bengal, Jaunpur and Gujarat −1 rather than 0" (`preview_religion_tolerance`).
 - **Ruled out:** the religious schools (hanafi `adm_tech_cost_modifier`, jafari `shock_damage`, ismaili legitimacy …), piety's statics, the iqta mechanic (interactions only), the Sunni and Shia `country` blocks, extra estates (the save has only church, nobles and burghers), and province modifiers (none common to these provinces).
 - **Not ported**, because the source is not found; a trace of the tolerance getter in eu4.exe is the next step.
+- **The tolerance getter (traced, FUN_140300720).** Arguments: the country, the province and the kind (0 own, 1 heretic, 2 heathen).
+  - Own: the country's `tolerance_own` (0x7c), with no cap here.
+  - Heretic: `tolerance_heretic` (0x7d) + the province's `local_tolerance_of_heretics` (0x266), at most `tolerance_of_heretics_capacity` (0x1b8).
+  - Heathen: `tolerance_heathen` (0x7e) + `local_tolerance_of_heathens` (0x267), at most `tolerance_of_heathens_capacity` (0x1b9; base_values 3).
+  - Each modifier read goes through a hook object, `DAT_142358080` + 0x2ec0 / 0x2f20 / 0x2f80 / 0xe680 / 0xe6e0 / 0xa540 / 0xa5a0, whose vtable +8 may change the value. It is not identified, and is the next place to look for the Indian sultanates' missing point.
+  - Mercator does not apply the capacity cap yet. No country at the start is above 3, so the 83-day metrics are unaffected.
