@@ -271,8 +271,7 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		double tax_terms = catalog.city_tax_term;
 		// The intolerance static modifier: local_tax_modifier +0.1 x a negative tolerance of the province's religion (1445 save:
 		// Mewar, Kong, Jolof, Kalinga ... -0.3 at heathen tolerance -3; the Indian sultanates' reform tolerance +3 cancels it).
-		// Its trade_goods_size_modifier (+0.1) is not applied: production within 2% fell from 481 to 479 with it (Kalinga 1.077
-		// -> 0.832 of the save).
+		// Its trade_goods_size_modifier (+0.1) is applied to goods below, with the tolerance that keeps the legitimacy share.
 		const double intolerance = std::min(0.0, preview_religion_tolerance(catalog, country, profile.religion_key));
 		tax_terms += 0.1 * intolerance;
 		if(std::ranges::find(profile.core_countries, owner) != profile.core_countries.end()) tax_terms += catalog.core_tax_term;
@@ -286,7 +285,12 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		tax[owner] += catalog.province_tax[p];
 		const auto leader = production_leader.find(profile.goods_key);
 		const bool leads = leader != production_leader.end() && leader->second.first == owner && leader->second.second > 0;
-		const double goods = catalog.province_raw_goods[p] * (goods_factor(p, owner) + (leads ? 0.1 : 0.0));
+		// The intolerance static's trade_goods_size_modifier (+0.1 x a negative tolerance), with the tolerance including the
+		// legitimacy static's share, unlike the tax term (inferred: 1445 save, Jenne, Kong, Wadai, Nupe and Mewar produce x 0.8 at
+		// heathen tolerance -2 with it, where the tax term fits -3 without it; Jolof x 0.822). Comparison mode, production within
+		// 2%: 553 -> 596 of 663.
+		const double goods_intolerance = 0.1 * std::min(0.0, preview_religion_tolerance(catalog, country, profile.religion_key, true));
+		const double goods = catalog.province_raw_goods[p] * (goods_factor(p, owner) + (leads ? 0.1 : 0.0) + goods_intolerance);
 		// The trade value: goods x price x (1 + the province's trade_value_modifier: incense's province block +0.1, as the
 		// Gulf of Aden's incense provinces show against the 1445 save). Production does not use it.
 		catalog.province_trade_value[p] = goods * profile.goods_base_price *

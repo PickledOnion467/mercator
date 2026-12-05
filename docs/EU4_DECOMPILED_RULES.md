@@ -2894,3 +2894,19 @@ skills and age are drawn as for a new monarch. The code that does it is not trac
 
 The comparison-mode treasury and the plain run's production move with the dice: republics.20 (heated debates, a quarter of a
 year's income) depends on the ruler's ADM, and in the plain run 143 more rulers roll random personalities.
+
+## The intolerance static's goods term (2026-12-05)
+
+`intolerance` (static_modifiers: local_unrest -1.25, local_tax_modifier +0.1, trade_goods_size_modifier +0.1, multiplied by a
+negative religious tolerance) had only its tax term in Mercator; the goods term had been tried with the tax term's tolerance
+and dropped (Kalinga too low). The goods term fits with the tolerance that keeps the legitimacy static's share
+(`preview_religion_tolerance(..., true)`, as unrest uses): in the 1445 save Jenne, Kong, Wadai, Nupe and Mewar produce
+x 0.800 (0.795) of their raw goods in heathen provinces, -0.1 x 2, where their tax term fits -0.3. Inferred from the save,
+not traced.
+
+| 83 days, seed 3 | before | after |
+|---|---|---|
+| comparison mode: production within 2% | 553 | 596 |
+| comparison mode: goods within 1% (goodsplit) | 525 | 580 |
+| comparison mode: tax / unrest / treasury within 1 | 582 / 400 / 281 | 582 / 400 / 280 |
+| plain run: production within 2% | 491 | 522 |
