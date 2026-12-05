@@ -678,6 +678,9 @@ struct preview_catalog {
 	std::unordered_map<std::string, unsigned> trading_bonus_holder;
 	bool start_armies_raised = false; // the start armies are raised (world_preview_win.cpp): trading bonuses apply from then on
 	std::set<unsigned> rolled_debasers;
+	// comparison mode: event modifiers the save's countries hold (random events' dice), with their end day (-1: none)
+	struct rolled_event_modifier { unsigned country = 0; std::string name; int until = -1; bool done = false; };
+	std::vector<rolled_event_modifier> rolled_event_modifiers;
 	std::set<uint16_t> rolled_mothballed; // comparison mode: the forts the save holds mothballed (mothball_status 2)
 	unsigned rolled_player = 0; // comparison mode: the save's player country (no AI privilege grants or maintenance cuts) // comparison mode: the countries the save shows debasing (debase_recharge_need)
 	std::map<std::pair<unsigned, std::string>, size_t> rolled_event_options;

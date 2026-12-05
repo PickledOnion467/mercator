@@ -1293,6 +1293,9 @@ struct preview {
 				if(!r.done && r.day <= int(data.catalog.today))
 					r.done = preview_change_autonomy(data.catalog, r.country, r.province, false, data.catalog.today);
 			}
+			for(auto& r : data.catalog.rolled_event_modifiers)
+				if(!r.done && r.country < data.catalog.countries.size() && data.catalog.countries[r.country].owned)
+					r.done = preview_add_country_modifier(data.catalog, r.country, r.name, data.catalog.today, r.until < 0 ? -1 : std::max(1, r.until - int(data.catalog.today)));
 			for(auto const& [id, level] : data.catalog.rolled_stability_loss) {
 				if(id >= data.catalog.countries.size() || !data.catalog.countries[id].owned || data.catalog.countries[id].stability <= level) continue;
 				if(std::ranges::any_of(data.catalog.rolled_deaths, [&](auto const& r) { return r.country == id && r.day >= int(data.catalog.today); })) continue;
@@ -1471,6 +1474,17 @@ struct preview {
 							words >> province;
 							for(size_t p = 1; p < data.catalog.province_profiles.size(); ++p)
 								if(int(data.catalog.province_profiles[p].original_id) == province) { data.catalog.rolled_mothballed.insert(uint16_t(p)); break; }
+							continue;
+						}
+						// "eventmod TAG name date": an event's country or ruler modifier the save holds, until date (-1.1.1: none);
+						// given from the start (the day it was gained is not in the save; inferred).
+						if(kind == "eventmod") {
+							preview_catalog::rolled_event_modifier r;
+							std::string date;
+							words >> r.name >> date;
+							r.country = found->second;
+							if(!date.empty() && date[0] != '-') r.until = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
+							data.catalog.rolled_event_modifiers.push_back(std::move(r));
 							continue;
 						}
 						if(kind == "player") { data.catalog.rolled_player = found->second; continue; }

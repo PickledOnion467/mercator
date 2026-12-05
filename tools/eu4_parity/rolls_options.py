@@ -119,3 +119,14 @@ if pl: print('player', pl.group(1))
 for m in re.finditer(r'\n-(\d+)=\{\n(.*?)(?=\n-\d+=\{\n|\Z)', d[p0:p1], re.S):
     o = re.search(r'\n\t\towner="(\w+)"', m.group(2))
     if o and re.search(r'\n\t\tmothball_status=2', m.group(2)): print('mothball', o.group(1), m.group(1))
+# eventmod TAG name date: a country or ruler modifier an event gives (add_country_modifier / add_ruler_modifier in the
+# install's events/) that the save's country holds, with its end date (-1.1.1: no end). Needs the EU4 folder.
+if len(sys.argv) > 2:
+    import glob
+    from_events = set()
+    for f in glob.glob(os.path.join(sys.argv[2], 'events', '*.txt')):
+        for e in re.finditer(r'add_(?:country|ruler)_modifier\s*=\s*\{[^}]*?name\s*=\s*"?(\w+)', open(f, encoding='latin1').read()):
+            from_events.add(e.group(1))
+    for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', d[c0:c1], re.S):
+        for mm in re.finditer(r'\n\t\tmodifier=\{\s*modifier="(\w+)"\s*date=([-\d.]+)', m.group(2)):
+            if mm.group(1) in from_events: print('eventmod', m.group(1), mm.group(1), mm.group(2))

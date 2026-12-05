@@ -3058,6 +3058,18 @@ Results (comparison mode, seed 3):
 - **Ledger slot 0 (salaries).** cmpledger shows 436.9 against the save's 293.2. This is the comparison window, not a rule. The save's rolling `lastyearexpense` holds December and January's salaries but not February's, which Mercator's ledger also books; the advisors are hired after the start bookings. Per country, the save's `totalexpensetable` slot 0 equals Mercator's wherever the advisors match (SWE 3.01, DAN 9.03, LIT 6.02, POL 9.03).
 - **Left.** 10 countries differ: advisors the save's AI hired and then fired, or replaced within the 83 days (HUN, TUR, VEN, HAB, ARA: higher salaries in the save).
 
+## Comparison runs take the save's event modifiers (2026-12-05)
+
+Random events are per-game dice. 54 country and ruler modifiers that events give (add_country_modifier /
+add_ruler_modifier in events/) sit on the 1445 save's countries: Morocco's mor_crisis (10), the African junior cults,
+makahiki_mod, Sulu's power_to_nobles (global_tax_modifier -0.1) ... `rolls_options.py <save> <EU4 folder>` prints
+`eventmod TAG name date` (the end date); comparison runs give each from the start (the day gained is not in the save;
+inferred) until that date. A modifier Mercator's own events also give is not doubled. Modifiers only Mercator's dice gave
+are not removed (open).
+
+Seed 3, comparison mode: tax within 2% 599 -> 600; unrest 426 -> 426; production 608 -> 607; treasury within 1 ducat
+331 -> 330.
+
 ## Comparison runs take the save's negative stability (2026-12-05)
 
 19 countries hold stability -1 (Ardabil... one at -3) in the 1445 save. Six of them lost a ruler in play, which Mercator's
