@@ -5603,6 +5603,15 @@ inline void preview_rank_great_powers(preview_catalog& catalog) {
 // owner's development in its state religion; eu4.exe keeps a running top list over provinces in order, Mercator picks
 // the best weight one at a time. Cardinals added later (FUN_140db6a70, a random pick among the NUMBER_OF_POSSIBLE_CARDINALS
 // 10 best) and cardinals' deaths are not modelled.
+// Religious unity's share counts a province whose religion is the state's, the country's syncretic (secondary) religion, or a
+// heresy the country tolerates (its heretic tolerance from base values, religion and traditions above 0). Inferred from
+// the 1445 save's religious_unity: Bosnia, Athens, Naxos and Cyprus (Orthodox provinces, heretic tolerance 2) hold 1.0, as do
+// the Tengri hordes whose provinces are of their syncretic Confucian or Vajrayana faith; 615 of 651 countries fit (610 with the
+// state religion alone). Venice, Hungary, Poland and Lithuania also hold 1.0 with Orthodox provinces: open.
+inline bool preview_counts_for_unity(preview_catalog const& catalog, preview_country const& c, std::string const& religion) {
+	if(religion == c.religion_key || (!c.secondary_religion_key.empty() && religion == c.secondary_religion_key)) return true;
+	return !religion.empty() && catalog.religion_group_of(religion) == c.religion_group_key && c.tolerance[1] > 0;
+}
 // The cardinal weight of every eligible province (FUN_140dbc840), given the cardinals each country holds.
 inline std::vector<std::pair<double, uint16_t>> preview_cardinal_weights(preview_catalog const& catalog, std::vector<int> const& held) {
 	const size_t provinces = std::min(catalog.owners.size(), catalog.province_profiles.size());
@@ -5612,7 +5621,7 @@ inline std::vector<std::pair<double, uint16_t>> preview_cardinal_weights(preview
 		if(!o || o >= catalog.countries.size()) continue;
 		auto const& d = catalog.province_profiles[p].development;
 		development[o] += d[0] + d[1] + d[2];
-		if(catalog.province_profiles[p].religion_key == catalog.countries[o].religion_key) faithful[o] += d[0] + d[1] + d[2];
+		if(preview_counts_for_unity(catalog, catalog.countries[o], catalog.province_profiles[p].religion_key)) faithful[o] += d[0] + d[1] + d[2];
 	}
 	std::vector<std::pair<double, uint16_t>> weights;
 	for(size_t p = 1; p < provinces; ++p) {
@@ -6383,7 +6392,7 @@ inline void preview_apply_level_modifiers(preview_catalog& catalog) {
 		if(!o || o >= catalog.countries.size()) continue;
 		auto const& d = catalog.province_profiles[p].development;
 		development[o] += double(d[0] + d[1] + d[2]);
-		if(catalog.province_profiles[p].religion_key == catalog.countries[o].religion_key) faithful[o] += double(d[0] + d[1] + d[2]);
+		if(preview_counts_for_unity(catalog, catalog.countries[o], catalog.province_profiles[p].religion_key)) faithful[o] += double(d[0] + d[1] + d[2]);
 		if(p < catalog.fort_levels.size()) best_fort[o] = std::max(best_fort[o], int(catalog.fort_levels[p]));
 	}
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.fort_levels.size(); ++p) {

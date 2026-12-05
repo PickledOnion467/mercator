@@ -2682,3 +2682,18 @@ EU4's AI formed 230 royal marriages in the 83 days; Mercator's forms none. Porti
 
   On the plain run, prestige exact is 230 (the rivals are missing).
 - **Open.** The +2, +5 and +10 prestige groups are still unexplained: Hesse, Salzburg, Dai Viet, Baden's +5 before its marriage. They leave 46 countries 2 legitimacy high.
+
+## Religious unity counts tolerated heresies and the syncretic faith (2026-12-05)
+
+- **Rule (inferred from the 1445 save's `religious_unity`).** A province counts toward unity when its religion is the state religion, the country's syncretic (secondary) religion, or a heresy the country tolerates (heretic tolerance above 0, from base values, religion and traditions).
+- **Evidence.**
+  - Bosnia, Athens, Naxos and Cyprus, with Orthodox provinces and heretic tolerance 2, hold 1.0.
+  - So do the Tengri hordes whose provinces are of their syncretic Confucian or Vajrayana faith.
+  - 615 of 651 countries fit, against 610 with the state religion alone.
+- **Open.** Venice, Hungary, Poland, Lithuania and Albania hold 1.0 with Orthodox provinces and negative heretic tolerance.
+- **Effect (83 days, seed 3, comparison mode).**
+
+  | Measure | Before | After |
+  |---|---|---|
+  | Average unrest within 0.05 | 348 | 352 |
+  | Treasury within 1 | 283 | 285 |
