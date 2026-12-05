@@ -1402,6 +1402,9 @@ struct preview {
 							data.catalog.rolled_marriages.push_back({found->second, second->second, preview_calendar_days(preview_history_date(date)) - data.catalog.start_days});
 							continue;
 						}
+						// "aipersonality TAG key": the save's AI personality (ai={ personality }) in place of the start draw
+						// (preview_start_ai_personalities, which runs before this).
+						if(kind == "aipersonality") { std::string key; words >> key; k.ai_personality = key; continue; }
 						// "deity TAG key": the save's personal deity in place of the start roll (preview_start_deities).
 						if(kind == "deity") { std::string key; words >> key; data.catalog.rolled_deities[found->second] = key; continue; }
 						// "option TAG event k": the AI's option for that event (the save's choice, e.g. from theocracy.1's theo_*_flag).

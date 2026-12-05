@@ -39,3 +39,7 @@ if len(sys.argv) > 2:
     for m in re.finditer(r'\n-(\d+)=\{(.*?)\n\t\}', d[ps:pe], re.S):
         g = re.search(r'\n\t\ttrade_goods=(\w+)', m.group(2))
         if g and m.group(1) in unknown: print('goods', m.group(1), g.group(1))
+# aipersonality TAG key: the AI personality drawn at the start (ai={ personality="..." }).
+for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', d[c0:c1], re.S):
+    f = re.search(r'\n\t\tai=\{.*?\n\t\t\tpersonality="(\w+)"', m.group(2), re.S)
+    if f and f.group(1) != "nopersonality": print("aipersonality", m.group(1), f.group(1))
