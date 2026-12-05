@@ -2579,16 +2579,16 @@ Inside 10%: tax, production, trade, gold, state, army, fleet and fort upkeep, an
 
 | Slot | Save | Mercator | Cause |
 |---|---|---|---|
-| income 5 / expense 21, vassal payments | 73.7 | 88.4 | Liberty desire is not modelled: five subjects pay nothing in the save (Syria, Transoxiana, Khalkha, Sirhind, Gondwana). |
-| income 9, loans (debasing) | 336.0 | 956.8 (comparison, 2026-12-05) | Comparison runs now let only the save's 38 debasers debase (`debase TAG`; the non-embezzler test is not identified), which removed Muscovy, Mali and Gujarat (194 ducats). The rest is Ming's bank loan (562): Ming pays 10% more for advisors than in the save (176 vs 158.4) and its treasury goes negative. The save's 10% is not explained; tea's `modifier` (advisor_cost -0.1, "Trading in" a good, FUN_140d34d40) is the lead, and Mercator does not model trading-in bonuses. |
-| income 11 / expense 19, events | 411.3 / 48.9 | 126.4 / 322.8 | Random events, rolled per game. |
+| income 5 / expense 21, vassal payments | 73.7 | 88.1 | Liberty desire is not modelled: five subjects pay nothing in the save (Syria, Transoxiana, Khalkha, Sirhind, Gondwana). |
+| income 9, loans (debasing) | 336.0 | 956.8 (comparison, 2026-12-05) | Comparison runs now let only the save's 38 debasers debase (`debase TAG`; the non-embezzler test is not identified), which removed Muscovy, Mali and Gujarat (194 ducats). The rest is Ming's bank loan (562): Ming pays 10% more for advisors than in the save (176 vs 158.4) and its treasury goes negative. Trading-in bonuses are now modelled (see "Trading in" a good), but Ming's 10% is still not explained. |
+| income 11 / expense 19, events | 411.3 / 48.9 | 166.7 / 125.2 (2026-12-05) | Random events, rolled per game; comparison runs replay only the save's event modifiers (`eventmod`), not the events' money. |
 | income 12, spoils of war | 57.5 | 0.0 | Peace deals during play (Castile, Tunis, Knights) are not modelled for the AI. |
-| expense 0, advisor salaries | 293.2 | 433.0 | The comparison window: the save's rolling table lacks February's salaries, which Mercator books (see "Comparison runs replay the save's advisor hires"). |
+| expense 0, advisor salaries | 293.2 | 428.8 | The comparison window: the save's rolling table lacks February's salaries, which Mercator books (see "Comparison runs replay the save's advisor hires"). |
 | expense 1, interest | 0.0 | 4.0 | Ming's bank loan (income 9). |
-| expense 10, missionaries | 9.0 | 22.9 | The AI often avoids the capital, unexplained; the budget is calibrated. |
+| expense 10, missionaries | 9.0 | 22.3 | The AI often avoids the capital, unexplained; the budget is calibrated. |
 | expense 11 / 12, raising armies and fleets | 2,190.5 / 50.0 | 0.0 | AI peacetime recruiting is not ported: the budget funds' writer is not found statically (runtime tracing needed). |
 | expense 23, supporting loyalists | 0.9 | 0.0 | One country; not modelled. |
-| expense 27, rooting out corruption | 24.6 | 3.0 (2026-12-05) | The post is ported, except its minimum. The save's spending at near-zero corruption is open. |
+| expense 27, rooting out corruption | 24.6 | 2.6 (2026-12-05) | The post is ported, except its minimum. The save's spending at near-zero corruption is open. |
 
 
 ## Ruler personalities' modifiers, and a comparison mode for random rolls
