@@ -1549,7 +1549,6 @@ struct preview {
 						m.expense_book[6] += land; m.expense_book[7] += naval; m.expense_book[8] += forts; m.expense_book[2] += upkeep;
 					}
 				if(!std::getenv("MERCATOR_NO_START_MONTH")) preview_pay_overlords(data.catalog);
-				preview_ai_mothball(data.catalog, unsigned(frontend.playing_country())); // after the start's bookings (the 1445 save: forts at half from December)
 				// The start month is booked twice (the 1444 save two days in: every ledger slot holds 2x the monthly table). The
 				// second booking is credited to the treasury only: the 1445 save's rolling tables (lastyearincome / expense) hold
 				// both start bookings and December and January but not yet February, which Mercator's ledger holds instead, so
@@ -1564,6 +1563,9 @@ struct preview {
 						k.military.treasury += k.economy.monthly_tax + k.economy.monthly_production + k.economy.monthly_gold + trade - preview_land_upkeep(data.catalog, id) -
 							preview_naval_upkeep(data.catalog, id) - preview_fort_upkeep(data.catalog, id) - preview_state_upkeep(data.catalog, id, 5632.f, 0u);
 					}
+				// After both start bookings: the 1445 save's mothballing countries pay full fort upkeep in both (their 3.0 over the
+				// two start bookings, December and January is 1 + 1 + 0.5 + 0.5 a fort), half from December.
+				preview_ai_mothball(data.catalog, unsigned(frontend.playing_country()));
 				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
 					if(data.catalog.countries[id].owned) { const preview_clock_profile _p("fire_on_action"); preview_fire_on_action(data.catalog, "on_startup", id, &event_dice); }
 			}
