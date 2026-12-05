@@ -2658,6 +2658,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(const auto subject = by_tag.find(relation.subject); subject != by_tag.end()
 						&& std::ranges::find(catalog.countries[subject->second].reform_keys, std::string("daimyo")) != catalog.countries[subject->second].reform_keys.end())
 					relation.type = "daimyo_vassal";
+		// tributary_state's is_potential_overlord needs Mandate of Heaven (common/subject_types, short of the Ottomans'
+		// forced_tributary_state flag): without it the history's tributaries do not hold. The 1445 save (no Mandate of
+		// Heaven) has none of the 29 tributary_state dependencies the 1444 save (with it) lists, and 18 of those countries
+		// hold the independent start prestige (+4.9) where the 1444 save has them at the subjects' -5 (inferred).
+		if(std::ranges::find(catalog.active_dlcs, std::string("Mandate of Heaven")) == catalog.active_dlcs.end())
+			std::erase_if(subject_relations, [](auto const& relation) { return relation.type == "tributary_state"; });
 		if(const auto found = province_rules.static_modifiers.find("peace"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) {
 				if(key == "war_exhaustion") catalog.peace_war_exhaustion = value;

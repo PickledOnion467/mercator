@@ -2752,3 +2752,34 @@ The plain run's unrest goes from 314 to 315.
 Still off, because the random area pick differs from the save's:
 - UTR (-1.26): the save seized Oversticht, ours Utrecht.
 - AJU (-2.8).
+
+## No tributaries without Mandate of Heaven (2026-12-05)
+
+`tributary_state`'s `is_potential_overlord` (common/subject_types/00_subject_types.txt) needs `has_dlc = "Mandate of
+Heaven"`, except under the Ottomans' `forced_tributary_state` flag. The France 1445 game runs without it:
+- Its save lists none of the 29 tributary_state dependencies that the England 1444 save, run with the DLC, has from
+  history: Ming 16, Ava 9, Majapahit 4.
+- 18 of those 29 countries hold the independent start prestige (+4.9), where the 1444 save has them at the subjects'
+  −5.
+
+Mercator now drops the history's tributary_state relations at import when the DLC is off. The point at which EU4 drops
+them is inferred, not traced.
+
+Seed 3, comparison mode (the plain run replays no marriages, and its unrest stays 315):
+
+| Metric | Before | After |
+|---|---|---|
+| Unrest | 382 | 391 |
+| Prestige exact | 441 | 451 |
+| Legitimacy exact | 522 | 528 |
+
+The legitimacy and unrest gains come through the royal marriage cost, via prestige.
+
+Open:
+- Ming's six large ex-tributaries (Korea, Dai Viet, Ayutthaya, Champa, Lan Xang, Khmer) are at −4.9 in the save, 9.8
+  below Mercator's +4.9. Nothing in their flags, history or opinions sets them apart from the small ones.
+- Ava (−16.0) and its ex-tributaries Kale (+9.8), Bhamo (+7.8), Mong Kawng (+6.9), Taungu (−2.0) and Manipur (0) look
+  like battle prestige.
+
+Also found: the +9.8 prestige misses of Saluzzo, Benin, Karagwe, Awadh and others are random events 730/733 option B
+(−10 prestige), which Mercator's dice roll and EU4's did not. That is dice, not a rule.
