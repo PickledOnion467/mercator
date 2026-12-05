@@ -2841,7 +2841,7 @@ their range.
 
 The 1445 save has 15 `transfer_trade_power` deals dated after the start (diplomacy block: first = giver, second =
 receiver, amount 0.5, is_enforced=yes). Ten of the givers (BLM to SUN, MNA to MGD, BLI to MKS, MAD to KOC, MAB to VIJ,
-SDY to TAU, MPH to AYU, KLH to YOR, BPR to MPA, OKA to NOV ...) produced 21-24% fewer goods in Mercator than in the save.
+SDY to TAU, MPH to AYU, KLH to YOR, BPR to MPA) produced 11-24% fewer goods in Mercator than in the save.
 Their country blocks differ from their neighbours' only in `transfer_trade_power_to`.
 
 - Comparison runs now replay them: `transfer A B date` lines in the rolls file (tools/eu4_parity/rolls_options.py), applied

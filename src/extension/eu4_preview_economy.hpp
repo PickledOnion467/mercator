@@ -211,7 +211,7 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		// the 1445 save, adm tech 0.02 + 0.21, where leaving its own power out gave 1.02).
 		bool member = leader || (owner < catalog.countries.size() && catalog.countries[owner].trade_league_leader);
 		// The member test (FUN_140b464b0) looks the owner up in a list held at country +0x1948, its first entry left out. A
-		// country transferring trade power by a diplomatic deal (not as a subject) counts (inferred: the 1445 save's ten givers,
+		// country transferring trade power by a diplomatic deal (not as a subject) counts (inferred: the 1445 save's nine givers,
 		// BLM, MNA, BLI, MAD ..., produce 21-24% more goods than the 0.5 factor gives and match with 1.0; Naxos and Sofala,
 		// subjects transferring to Venice and Zanzibar, match with 0.5). What fills the list is not traced.
 		if(owner < catalog.countries.size() && catalog.countries[owner].transfer_trade_to && int(catalog.today) >= catalog.countries[owner].transfer_trade_day) member = true;
