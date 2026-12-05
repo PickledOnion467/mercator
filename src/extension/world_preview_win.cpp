@@ -1286,6 +1286,17 @@ struct preview {
 			data.catalog.today = uint16_t(state.current_date.value);
 			{ const preview_clock_profile _p("place_historical_advisors"); preview_place_historical_advisors(data.catalog, int(state.current_date.value)); } // history/advisors join pools
 			{ const preview_clock_profile _p("advance_rulers"); preview_advance_rulers(data.catalog, event_dice); } // natural deaths of rulers and heirs, heir births
+			// The AI's crown land interactions, daily (FUN_1400a00e0's pass; the 1445 save: 453 seizures on 1444.11.12, the
+			// first day, and 6 heirless theocracies on 11.13-14, after theocracy.1 gave them an heir).
+			{ const preview_clock_profile _p("ai_crown_land_interactions"); preview_ai_crown_land_interactions(data.catalog, frontend.playing_country()); }
+			// on_heir_needed_theocracy ("country : no heir in theocracy", common/on_actions): a theocracy without an heir. Fired
+			// daily here (its cadence in eu4.exe is not traced); theocracy.1's own trigger (in_theocracy_heir_selection, the
+			// 40-day theocracy_heir_counter) keeps it from repeating. The 1445 save: the 22 heirless theocracies with an heir
+			// attribute took theocracy.1 on 1444.11.12, the first day.
+			for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
+				auto const& k = data.catalog.countries[id];
+				if(k.owned && k.gov_known && k.gov_devotion && k.heir.empty()) preview_fire_on_action(data.catalog, "on_heir_needed_theocracy", id, &event_dice);
+			}
 			{ const preview_clock_profile _p("expire_opinions"); preview_expire_opinions(data.catalog); } // opinion modifiers whose months ran out
 			{
 				// Mean-time-to-happen events: each country rolls once a month, on day (its index mod 28) + 1 (the month's work
@@ -1366,6 +1377,14 @@ struct preview {
 							r.a.name = L"-";
 							if(!k.pool_from_rolls) { k.pool_from_rolls = true; k.advisor_pool.clear(); }
 							data.catalog.rolled_advisors.push_back(std::move(r));
+							continue;
+						}
+						// "option TAG event k": the AI's option for that event (the save's choice, e.g. from theocracy.1's theo_*_flag).
+						if(kind == "option") {
+							std::string event;
+							size_t option = 0;
+							words >> event >> option;
+							data.catalog.rolled_event_options[{found->second, event}] = option;
 							continue;
 						}
 						if(kind != "ruler") continue;

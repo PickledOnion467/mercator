@@ -1292,8 +1292,15 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		for(auto const& army : catalog.armies) if(army.owner == scope.country && army.navy == navy) units += army.units.size();
 		return double(units) / limit >= number();
 	}
-	// army_size is left undecided: read as regiments it would stop 297 of the 1445 save's 495 land seizures (countries under 6
-	// regiments, seize_land's x 0.2), so its scale in eu4.exe is not regiments; not traced.
+	// army_size = N: N regiments or more in the country's armies (inferred). It was left undecided while estates started at
+	// 30, when seize_land's x 0.2 (NOT all estates at 50 and NOT army_size = 6) would have hit every small country; with
+	// the start at 50 it only bites after a loss of loyalty: the 1445 save's heirless theocracies after theocracy.1 seize
+	// with 6 regiments (Muenster, Trier, Utrecht, Liege) and not with 5 (Augsburg, Alsace, Mainz, Salzburg, Verden, Magdeburg).
+	if(node.key == "army_size" && !node.block && !scope.province) {
+		size_t units = 0;
+		for(auto const& army : catalog.armies) if(army.owner == scope.country && !army.navy) units += army.units.size();
+		return double(units) >= number();
+	}
 	// land_maintenance / naval_maintenance = X: the slider at X or more.
 	if(node.key == "land_maintenance" && !node.block && !scope.province) return c.land_maintenance >= number();
 	if(node.key == "naval_maintenance" && !node.block && !scope.province) return c.naval_maintenance >= number();
@@ -2208,15 +2215,31 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			else if(p.key == "loyalty" || p.key == "influence") amount = std::atof(p.value.c_str());
 			else if(p.key == "modifier" || p.key == "desc") desc = p.value;
 		}
+		bool less_than = false;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+			if(doc.nodes[part].key == "less_than" && doc.nodes[part].value == "yes") less_than = true;
+		const auto holds = [&](size_t e) {
+			double v = 0;
+			if(node.key == "estate_loyalty") v = e < c.estate_loyalty.size() ? c.estate_loyalty[e] : 0.0;
+			else {
+				v = e < c.estate_influence.size() ? c.estate_influence[e] : 0.0;
+				for(auto const& m : c.estate_influence_modifiers) if(m.estate == e) v += m.influence;
+			}
+			return less_than ? v < amount : v >= amount;
+		};
+		// estate = all: every estate the country has (inferred from seize_land: the 1445 save's seizers, all estates near 30,
+		// spawn no rebels; the seven whose theocracy.1 option left an estate at 15 do).
+		if(estate == "all" && node.key != "has_estate_influence_modifier") {
+			if(c.estate_keys.empty()) return false;
+			for(size_t e = 0; e < c.estate_keys.size(); ++e) if(!holds(e)) return false;
+			return true;
+		}
 		const auto at = std::ranges::find(c.estate_keys, estate);
 		if(at == c.estate_keys.end()) return false;
 		const size_t e = size_t(at - c.estate_keys.begin());
 		if(node.key == "has_estate_influence_modifier")
 			return std::ranges::any_of(c.estate_influence_modifiers, [&](auto const& m) { return m.estate == e && m.desc == desc; });
-		if(node.key == "estate_loyalty") return e < c.estate_loyalty.size() && c.estate_loyalty[e] >= amount;
-		double influence = e < c.estate_influence.size() ? c.estate_influence[e] : 0.0;
-		for(auto const& m : c.estate_influence_modifiers) if(m.estate == e) influence += m.influence;
-		return influence >= amount;
+		return holds(e);
 	}
 	if(node.key == "has_estate") return std::ranges::find(c.estate_keys, value) != c.estate_keys.end();
 	// is_great_power: among the ranked great powers (preview_rank_great_powers); undecided before the first ranking.
@@ -3803,6 +3826,17 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			if(ctx.province < catalog.province_base_unrest.size()) catalog.province_base_unrest[ctx.province] = std::max(0.0, catalog.province_base_unrest[ctx.province] + number);
 			return;
 		}
+		// add_named_unrest = { name value }: the save keeps it by name (named_unrest={ { estate_land_seized 9.751 } }), and it
+		// decays as base unrest does: 10 on 1444.11.12 is 9.751 after three month ends (UNREST_DECAY / 12 = 0.083 each).
+		// Taken here as base unrest (inferred).
+		if(key == "add_named_unrest" && node.block) {
+			double amount = 0;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+				if(doc.nodes[part].key == "value") amount = std::atof(doc.nodes[part].value.c_str());
+			if(catalog.province_base_unrest.size() < catalog.province_profiles.size()) catalog.province_base_unrest.resize(catalog.province_profiles.size(), 0.0);
+			if(ctx.province < catalog.province_base_unrest.size()) catalog.province_base_unrest[ctx.province] = std::max(0.0, catalog.province_base_unrest[ctx.province] + amount);
+			return;
+		}
 		// set_in_empire = yes / no: the province joins or leaves the Holy Roman Empire (the countries' start facts for
 		// is_part_of_hre are not refreshed).
 		if(key == "set_in_empire" && (value == "yes" || value == "no")) { profile.hre = value == "yes"; return; }
@@ -4025,6 +4059,11 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			else if(p.key == "loyalty" || p.key == "influence") amount = std::atof(p.value.c_str());
 			else if(p.key == "desc") desc = p.value;
 			else if(p.key == "duration") days = std::atoi(p.value.c_str());
+		}
+		// estate = all (seize_land's -20): every estate the country has.
+		if(estate == "all" && key == "add_estate_loyalty") {
+			for(auto& l : c.estate_loyalty) l = std::clamp(l + amount, 0.0, 100.0);
+			return;
 		}
 		const auto at = std::ranges::find(c.estate_keys, estate);
 		if(at == c.estate_keys.end()) return; // the country has no such estate: nothing happens
@@ -5017,6 +5056,7 @@ inline void preview_ai_crown_land_interactions(preview_catalog& catalog, unsigne
 			auto const& doc = *catalog.event_documents[it.document];
 			if(it.trigger && preview_eval_trigger(doc, it.trigger, scope) != true) continue;
 			const double will = preview_ai_will_do(doc, it.ai_will_do, scope);
+			if(std::getenv("MERCATOR_DEBUG_INTERACTIONS")) std::fprintf(stderr, "interaction %s %s day %d will %g\n", catalog.countries[id].tag.c_str(), it.key.c_str(), today, will);
 			if(will > best_will) { best_will = will; best = &it; }
 		}
 		if(!best) continue;
@@ -5032,8 +5072,8 @@ inline void preview_ai_crown_land_interactions(preview_catalog& catalog, unsigne
 inline void preview_ai_privileges(preview_catalog& catalog, unsigned player) {
 	// The interactions run in the same daily pass as the grants (FUN_1400a00e0), so a land seizure on the first day comes
 	// before the grants of the following days (1445 save: Moscow and Makuria seize on 1444.11.12, Makuria grants
-	// estate_church_religious_state on 11.13 with the crown land the seizure gave). A month here: once before, once after.
-	preview_ai_crown_land_interactions(catalog, player);
+	// estate_church_religious_state on 11.13 with the crown land the seizure gave). The interactions run daily here
+	// (world_preview_win.cpp's day), the grants monthly.
 	const int year = int((catalog.start_days + catalog.today) / 365);
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		if(id == player || !catalog.countries[id].owned || catalog.countries[id].estate_keys.empty()) continue;
@@ -5094,7 +5134,6 @@ inline void preview_ai_privileges(preview_catalog& catalog, unsigned player) {
 			if(worst) preview_revoke_privilege(catalog, id, *worst);
 		}
 	}
-	preview_ai_crown_land_interactions(catalog, player);
 }
 inline void preview_estate_loyalty_month(preview_catalog& catalog) {
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
@@ -6510,6 +6549,7 @@ inline void preview_start_deities(preview_catalog& catalog, int year, std::mt199
 //   percentages fall short), the first option (index 0).
 inline size_t preview_ai_event_option(preview_catalog const& catalog, preview_catalog::event_entry const& e, unsigned country, uint16_t province,
 		unsigned from, int year, std::mt19937& dice) {
+	if(const auto rolled = catalog.rolled_event_options.find({country, e.id}); rolled != catalog.rolled_event_options.end()) return rolled->second;
 	auto const& doc = *catalog.event_documents[e.document];
 	const preview_trigger_scope scope{&catalog, country, year, province, 0, from};
 	std::vector<std::pair<size_t, long long>> options;

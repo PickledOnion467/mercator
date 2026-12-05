@@ -653,6 +653,7 @@ struct preview_catalog {
 	// its appear day (days since the start).
 	struct rolled_advisor { unsigned country = 0; int appear = 0; bool added = false; preview_country::advisor a; };
 	std::vector<rolled_advisor> rolled_advisors;
+	std::map<std::pair<unsigned, std::string>, size_t> rolled_event_options; // comparison runs: (country, event id) -> the AI's option
 	// history/advisors: each joins the pool of its location's owner from its date until its death_date (days since the start).
 	struct historical_advisor { preview_country::advisor advisor; uint16_t province = 0; int from = 0, until = INT_MAX; bool placed = false; };
 	std::vector<historical_advisor> historical_advisors;

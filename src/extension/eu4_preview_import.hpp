@@ -2518,7 +2518,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				entry.crown_land = crown;
 				entry.estate_influence.clear();
 				for(size_t e = 0; e < influence.size(); ++e) entry.estate_influence.push_back(std::min(100.0, std::clamp(influence[e] + influence_later[e], 0.0, 100.0) + .5 * land[e]));
-				entry.estate_loyalty.assign(entry.estate_keys.size(), 30.0); // ESTATE_DEFAULT_LOYALTY
+				// 50 at the start (inferred): in both saves the countries that did not seize land hold about 50 (1444: 18 of 20,
+				// 1445: 17 of 25 at 50, the rest above), the seizers about 30, after seize_land's -20 to every estate.
+				// ESTATE_DEFAULT_LOYALTY (30) is the drift's base, not the start value.
+				entry.estate_loyalty.assign(entry.estate_keys.size(), 50.0);
 				entry.estate_influence_known = influence_known;
 				start.estates_present = start.estates_absent = nullptr;
 			}
