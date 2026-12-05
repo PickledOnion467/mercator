@@ -2710,3 +2710,45 @@ EU4's AI formed 230 royal marriages in the 83 days; Mercator's forms none. Porti
   | Plain run | 294 | 314 |
 
 - **Random events.** Of the remaining 286 unrest misses, 16 come from event modifiers fired in one game and not the other, such as `obscurantism` (+2) and `the_statue_in_restraint_of_appeals`.
+
+## Seize-land unrest (spawn_rebels_seize_land_switch) and the theocracy.1 lottery
+
+Script, not exe: seize_land (common/estate_crown_land/00_interactions.txt) runs `spawn_rebels_seize_land_switch` when
+some estate is below 30 loyalty after the -20 and every estate has influence >= 1. The switch is
+`seize_land_effect = { scale = num_of_owned_areas / 10 + 1 }` (01_scripted_effects_for_estates.txt), run natively in
+preview_run_effect since its triggers (area_for_scope_province, highest_supply_limit_in_area, variables) are not in the
+interpreter:
+- `scale` passes. Each picks a random owned province that is in the capital area or a state core and lies in an area
+  not yet seized, with the highest supply limit in its area.
+- After the first pass, while a candidate exists, the pick must also be off the capital and in an area bordering a
+  seized province.
+- Every ROOT province of that area is flagged. One without `has_estate_unrest_flag` gets
+  `estate_land_seized` 10, kept as base unrest, which decays to 9.751 by 1445.02.02, and gets the flag.
+- Rebels (spawn_rebels_from_unhappy_estate) are not modelled.
+- Inferred: highest_supply_limit_in_area is compared among ROOT's own provinces of the area. Compared against every
+  province of the area, Trier, Liege and Utrecht had no candidate, yet the save seizes there.
+
+theocracy.1's option j ("Let the Lottery decide!", index 9) sets the same theo_*_flag as the direct options, from a
+random_list, with +5 devotion and no estate loyalty change. rolls_options.py now emits 9 for a Merchant's Son whose
+save burghers are not 15 above the church. This affects only WBG: church 31.3, burghers 30.7, and no
+seize_land_effect_variable, so no seizure unrest.
+
+Before/after, 83-day France1445_02_02 seed 3, comparison mode:
+
+| Metric | Before | After |
+|---|---|---|
+| Unrest | 379 | 382 |
+| Tax | 579 | 580 |
+| Treasury | 285 | 286 |
+
+The plain run's unrest goes from 314 to 315.
+
+| Country | Before | After |
+|---|---|---|
+| MUN | -9.7 | 0.05 |
+| TRI | -9.7 | 0.07 |
+| WBG | +6.4 | 0.0 |
+
+Still off, because the random area pick differs from the save's:
+- UTR (-1.26): the save seized Oversticht, ours Utrecht.
+- AJU (-2.8).

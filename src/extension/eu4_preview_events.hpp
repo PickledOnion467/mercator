@@ -10,6 +10,7 @@
 #include <map>
 #include <optional>
 #include <random>
+#include <set>
 
 namespace extension {
 namespace {
@@ -3694,6 +3695,65 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		}
 		ctx.root = outer_root;
 		ctx.province = outer_province;
+		return;
+	}
+	// spawn_rebels_seize_land_switch (01_scripted_effects_for_estates.txt), run natively: seize_land_effect with
+	// scale = num_of_owned_areas / 10 + 1 (its trigger_switch, 1 -> 1 ... 1000 -> 101). Each pass picks a random owned
+	// province in the capital area or a state core, in an area not yet seized, with highest_supply_limit_in_area (taken
+	// among ROOT's provinces of the area: against all of them Trier, Liege and Utrecht had none, and the save seizes them); after
+	// the first pass (and while one exists) it must also be off the capital, in an area next to a seized province. Every
+	// province of ROOT's in that area is flagged, and one without has_estate_unrest_flag gets estate_land_seized 10
+	// (taken as base unrest, see add_named_unrest) and the flag. Rebels are not modelled.
+	if(key == "spawn_rebels_seize_land_switch") {
+		const auto& areas = catalog.areas;
+		auto area_of = [&](size_t p) { return p < areas.size() ? areas[p] : uint16_t(0); };
+		std::vector<uint16_t> owned;
+		std::set<uint16_t> owned_areas, seized;
+		for(size_t p = 1; p < catalog.owners.size(); ++p)
+			if(catalog.owners[p] == ctx.country) { owned.push_back(uint16_t(p)); if(area_of(p)) owned_areas.insert(area_of(p)); }
+		const int scale = std::min<int>(101, int(owned_areas.size()) / 10 + 1);
+		const uint16_t cap = uint16_t(c.capital);
+		const uint16_t cap_area = area_of(cap);
+		auto eligible = [&](uint16_t p, bool strict) {
+			const auto a = area_of(p);
+			if(!a || seized.contains(a) || p >= catalog.province_profiles.size()) return false;
+			auto const& profile = catalog.province_profiles[p];
+			const bool state_core = std::ranges::find(profile.core_countries, ctx.country) != profile.core_countries.end() &&
+				catalog.states.contains(profile.area_key + "|" + std::to_string(ctx.country));
+			if(a != cap_area && !state_core) return false;
+			if(strict) {
+				if(p == cap) return false;
+				bool next = false;
+				for(size_t q = 1; q < catalog.owners.size() && !next; ++q) {
+					if(area_of(q) != a || q >= catalog.neighbors.size()) continue;
+					for(const auto n : catalog.neighbors[q])
+						if(n < catalog.owners.size() && catalog.owners[n] == ctx.country && seized.contains(area_of(n))) { next = true; break; }
+				}
+				if(!next) return false;
+			}
+			const double own = preview_supply_limit(catalog, p, ctx.country);
+			for(size_t q = 1; q < catalog.owners.size(); ++q)
+				if(q != p && area_of(q) == a && catalog.owners[q] == ctx.country &&
+					preview_supply_limit(catalog, uint16_t(q), ctx.country) > own + 1e-9) return false;
+			return true;
+		};
+		for(int pass = 0; pass < scale; ++pass) {
+			std::vector<uint16_t> chosen;
+			for(const auto p : owned) if(eligible(p, true)) chosen.push_back(p);
+			if(chosen.empty()) for(const auto p : owned) if(eligible(p, false)) chosen.push_back(p);
+			if(chosen.empty()) continue;
+			const size_t pick = ctx.random && chosen.size() > 1 ? std::uniform_int_distribution<size_t>(0, chosen.size() - 1)(*ctx.random) : 0;
+			const auto a = area_of(chosen[pick]);
+			seized.insert(a);
+			if(catalog.province_base_unrest.size() < catalog.province_profiles.size()) catalog.province_base_unrest.resize(catalog.province_profiles.size(), 0.0);
+			for(const auto p : owned) {
+				if(area_of(p) != a) continue;
+				auto& profile = catalog.province_profiles[p];
+				if(profile.flags.contains("has_estate_unrest_flag")) continue;
+				catalog.province_base_unrest[p] += 10.0;
+				profile.flags.try_emplace("has_estate_unrest_flag", ctx.today);
+			}
+		}
 		return;
 	}
 	if(node.block && (key == "capital_scope" || key == "random_owned_province" || key == "every_owned_province")) {

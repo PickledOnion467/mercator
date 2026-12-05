@@ -17,7 +17,12 @@ c0 = d.find('\ncountries={'); c1 = d.find('\nactive_advisors=', c0)
 for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', d[c0:c1], re.S):
     f = re.search(r'\btheo_(\w+?)_flag=', m.group(2))
     if f and f.group(1) in THEOCRACY_1:
-        print('option', m.group(1), 'theocracy.1', THEOCRACY_1.index(f.group(1)))
+        # Option j (index 9, "Let the Lottery decide!") sets the same flags from a random_list but changes no estate
+        # loyalty. Told apart for the Merchant's Son, whose option c gives burghers +15 and church -15: a save whose
+        # burghers are not well above the church took the lottery (1445 save: WBG, church 31.3 burghers 30.7).
+        loyalty = dict(re.findall(r'estate=\{\s*type="?(\w+)"?\s*loyalty=([\d.]+)', m.group(2)))
+        lottery = f.group(1) == 'merchants_son' and 'estate_church' in loyalty and 'estate_burghers' in loyalty and             float(loyalty['estate_burghers']) - float(loyalty['estate_church']) < 15
+        print('option', m.group(1), 'theocracy.1', 9 if lottery else THEOCRACY_1.index(f.group(1)))
 # deity TAG key: the start's personal deity (Hindu and Norse countries roll one at the start).
 for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', d[c0:c1], re.S):
     f = re.search(r'\n\t\tpersonal_deity="?(\w+)', m.group(2))
