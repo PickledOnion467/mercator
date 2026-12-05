@@ -211,14 +211,27 @@ inline double preview_monthly_interest(preview_country const& country) {
 // FUN_1403f6e60: one per DEBASE_MONTHS_PER_CHARGE (12) months, up to DEBASE_MAX_STORED_MONTHS (60)) give n x the loan size
 // (estimated loan +0xe3c x 6) in ducats and n x DEBASE_ADDED_CORRUPTION (2) corruption.
 // The AI (FUN_1400b0fa0, the AI tick, on 4 days in 5: when the country's index mod 5 differs from the day's) debases one
-// charge when its treasury is below DEBASE_THRESHOLD (10,000 thousandths: 10 ducats), its corruption is below 0.1
-// (+0xed0 < 100) and DEBASE_MONTHS_PER_CHARGE months have passed since its last debase (+0x109c). It also needs +0xbd8 >= 0
-// and +0xe48 == 0, not identified: taken as no loans and not at war (inferred), and a yearly-corruption test that is not
-// ported. 1445 save: about 40 AIs hold corruption 2.0 and large treasuries without loans.
+// charge when no ruler personality has wants_avoid_debase (+0x4c0), its treasury is below DEBASE_THRESHOLD (10,000
+// ducats: the define's comment says "more gold than this"), its corruption is below 0.1 (+0xed0 < 100) and
+// DEBASE_MONTHS_PER_CHARGE months have passed since its last debase (+0x109c). Unless a ruler personality has
+// wants_debase (+0x4bd, the embezzler), it also needs A - B < floor(-7.833) x DAT_14233dabc / 1000, where A and B are
+// yearly_corruption (modifier 0xb1) read from the two modifier sets of CCountryModifiers (+0x8 and +0xc8, not
+// identified); that path is not ported: reading it as the total yearly_corruption below -0.016 made 112 countries
+// debase (26 of the save's 38), since most AIs have negative yearly corruption. It also needs +0xbd8 >= 0
+// and +0xe48 == 0, not identified: taken as no loans and not at war (inferred).
+// 1445 save: 38 countries debased (debase_recharge_need), 24 of them with an embezzler ruler.
 inline bool preview_ai_debase(preview_catalog& catalog, unsigned country, int today) {
 	if(!country || country >= catalog.countries.size()) return false;
 	auto& c = catalog.countries[country];
-	if(!c.owned || c.military.treasury >= 10.0 || c.corruption >= 0.1 || !c.military.loans.empty()) return false;
+	if(!c.owned || c.military.treasury >= 10000.0 || c.corruption >= 0.1 || !c.military.loans.empty()) return false;
+	bool wants = false;
+	for(auto const& key : c.ruler_personalities)
+		for(auto const& def : catalog.personality_defs)
+			if(def.key == key) {
+				if(def.wants_avoid_debase) return false;
+				wants = wants || def.wants_debase;
+			}
+	if(!wants) return false; // the non-embezzler path is not ported (above)
 	if(c.last_debase != INT_MIN && today - c.last_debase < 12 * 30) return false;
 	if(std::ranges::any_of(catalog.wars, [&](auto const& w) {
 			return std::ranges::find(w.attackers, country) != w.attackers.end() || std::ranges::find(w.defenders, country) != w.defenders.end(); }))

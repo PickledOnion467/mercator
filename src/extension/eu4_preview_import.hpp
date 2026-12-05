@@ -1659,6 +1659,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						// multipliers, desires, gift_chance, nation_designer_cost, other_ai_*) and immortal.
 						auto const& k = document.nodes[f].key;
 						auto const& v = document.nodes[f].value;
+						if(k == "wants_debase" && v == "yes") def.wants_debase = true;
+						if(k == "wants_avoid_debase" && v == "yes") def.wants_avoid_debase = true;
 						const bool number = !v.empty() && (std::isdigit(static_cast<unsigned char>(v[0])) || v[0] == '-' || v[0] == '.');
 						if(number && !k.ends_with("_acceptance") && !k.ends_with("_multiplier") && !k.ends_with("_desire") && k != "gift_chance" &&
 								k != "nation_designer_cost" && !k.starts_with("other_ai_"))

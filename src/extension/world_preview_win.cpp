@@ -3711,7 +3711,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						<< [&] { const auto id = unsigned(&k - data.catalog.countries.data()); const auto l = preview_monthly_ledger(data.catalog, id);
 							return std::to_string(l.advisors) + " " + std::to_string(l.state) + " " + std::to_string(l.interest) + " " + std::to_string(l.forts) + " " +
 								std::to_string(l.army) + " " + std::to_string(l.fleet); }() << " " << k.economy.monthly_gold << " "
-							<< [&] { const auto id = size_t(&k - data.catalog.countries.data()); return id < data.catalog.country_trade_income.size() ? data.catalog.country_trade_income[id] : -1.0; }() << "\n";
+							<< [&] { const auto id = size_t(&k - data.catalog.countries.data()); return id < data.catalog.country_trade_income.size() ? data.catalog.country_trade_income[id] : -1.0; }()
+								<< " " << preview_country_modifier(k, "yearly_corruption") << "\n";
 				if(const char* undecided_path = std::getenv("MERCATOR_UNDECIDED_DUMP"); undecided_path && preview_undecided_keys) {
 					std::vector<std::pair<size_t, std::string>> keys;
 					for(auto const& [k, n] : *preview_undecided_keys) keys.emplace_back(n, k);

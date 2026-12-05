@@ -508,6 +508,13 @@ So the wanted-province score's "revolts" term reads: when the AI is not a mercha
   - **The payout** is floor(6 × estimated loan): Kumaon 1 (0.255), Epirus 5 (0.935), the Nogai 46 (7.82), Venice 89 (14.875). It is booked under income slot 9 (loans).
   - **Open (1445 save, 37 debasers).** Most are minors that end near 55 ducats with no hiring or recruiting. They debased in the first month (recharge 9), so their treasury (+0xbb0) was under 10 at an AI tick then, which Mercator's treasuries (50 + a month) never are. Two guesses, neither confirmed: the start gift max(2X, 50) arrives after the first AI ticks, or some start spending is not in the ledger. The first path's flag loop (+0x4bd – +0x4c1 over the list at +0x1280+0x80) is not identified.
 
+  - **Corrected (2026-12-05): the flags and the threshold.**
+    - The list at +0x1280+0x80 is the ruler's personalities. +0x4bd is `wants_debase` (the embezzler), +0x4c0 `wants_avoid_debase` (incorruptible, strict); +0x4bf and +0x4c1 are probably `wants_loans` / `wants_avoid_loans` (not checked).
+    - `DEBASE_THRESHOLD` is 10,000 ducats, not 10 (defines.lua: "AI will not debase if it has more gold than this"), so the treasury gate (+0xbb0 ≥ it sets the avoid flag) almost never stops a debase.
+    - A wants_debase ruler skips the yearly-corruption test and debases at the first tick: 24 of the save's 25 embezzler rulers debased.
+    - Without the flag, it needs A − B < floor(`DAT_141dc1a54` = −7.833) × `DAT_14233dabc` / 1000, with A and B the `yearly_corruption` values (modifier 0xb1) in the two modifier sets of `CCountryModifiers` (+0x8 and +0xc8, from `FUN_14093d750`). Not identified. Reading it as the total yearly corruption below −0.016 made 112 countries debase (26 of 38 right), since most AIs have negative yearly corruption. That path is not ported.
+    - Ported: no avoid flag, treasury < 10,000, corruption < 0.1, no loans, not at war, 12 months, and a wants_debase ruler.
+    - Comparison mode (seed 3): debasers 24 of 25 right against the save's 38 (0 of 2 before); unrest 329 → 338, treasury 277 → 282, tax 576 → 579, production 499. The 14 still missing (Venice, Bosnia... Venice −0.57 yearly corruption, Champa incorruptible now) are the unported path or rulers who changed. Plain run: unrest 290 → 286 and treasury 272 → 262, because the embezzlers are rolled at random there.
 
 ## Missionaries (religion minister, traced 2026-12-02; ported in part as `preview_ai_missionaries`)
 

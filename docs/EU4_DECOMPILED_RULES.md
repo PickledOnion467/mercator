@@ -2560,7 +2560,7 @@ Inside 10%: tax, production, trade, gold, state, army, fleet and fort upkeep, an
 | Slot | Save | Mercator | Cause |
 |---|---|---|---|
 | income 5 / expense 21, vassal payments | 73.7 | 88.4 | Liberty desire is not modelled: five subjects pay nothing in the save (Syria, Transoxiana, Khalkha, Sirhind, Gondwana). |
-| income 9, loans (debasing) | 336.0 | 252.4 | The 37 first-month debasers need a treasury under 10 at an AI tick, which Mercator's never reaches (docs/EU4_AI_TRACE.md, debasing). Mercator's 252.4 is two countries' loans for a negative treasury (Ottomans, Venice), not debasing; in comparison mode Ming adds 562 after two skill-3 hires and a random event. |
+| income 9, loans (debasing) | 336.0 | 252.4 | The debase rule (docs/EU4_AI_TRACE.md, debasing) now fires for embezzler rulers: 24 of 25 right in comparison mode (210.1 there); the non-embezzler path (13 countries) is not identified. Mercator's 252.4 is two countries' loans for a negative treasury (Ottomans, Venice), not debasing; in comparison mode Ming adds 562 after two skill-3 hires and a random event. |
 | income 11 / expense 19, events | 411.3 / 48.9 | 126.4 / 322.8 | Random events, rolled per game. |
 | income 12, spoils of war | 57.5 | 0.0 | Peace deals during play (Castile, Tunis, Knights) are not modelled for the AI. |
 | expense 0, advisor salaries | 293.2 | 248.2 | The AI's advisor budget post is approximated; hiring thresholds differ (docs/EU4_AI_TRACE.md). |

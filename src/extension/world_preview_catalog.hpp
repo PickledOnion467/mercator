@@ -540,7 +540,8 @@ struct preview_catalog {
 	// common/ruler_personalities: event_documents index, ruler_allow's allow and chance, and the general chance.
 	struct personality_def { std::string key; uint32_t document = 0, ruler_allow = 0, ruler_chance = 0, chance = 0,
 		heir_allow = 0, heir_chance = 0, consort_allow = 0, consort_chance = 0, allow = 0;
-		std::vector<std::pair<std::string, double>> modifiers; }; // the country modifiers a ruler with it gives
+		std::vector<std::pair<std::string, double>> modifiers; // the country modifiers a ruler with it gives
+		bool wants_debase = false, wants_avoid_debase = false; }; // the AI flags the debase tick reads (+0x4bd, +0x4c0)
 	std::vector<personality_def> personality_defs;
 	// common/ai_personalities: event_documents index and the chance block (factor and modifier blocks).
 	struct ai_personality_def { std::string key; uint32_t document = 0, chance = 0; };
