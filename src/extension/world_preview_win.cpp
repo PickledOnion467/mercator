@@ -1375,6 +1375,20 @@ struct preview {
 						m.expense_book[6] += land; m.expense_book[7] += naval; m.expense_book[8] += forts; m.expense_book[2] += upkeep;
 					}
 				if(!std::getenv("MERCATOR_NO_START_MONTH")) preview_pay_overlords(data.catalog);
+				// The start month is booked twice (the 1444 save two days in: every ledger slot holds 2x the monthly table). The
+				// second booking is credited to the treasury only: the 1445 save's rolling tables (lastyearincome / expense) hold
+				// both start bookings and December and January but not yet February, which Mercator's ledger holds instead, so
+				// the ledger comparison stays like for like. The 1445 save: the treasury less its tables is exactly one month's
+				// net more than Mercator's (median 1.000 x the last month's net, interquartile 1.000-1.000). Treasury within 1
+				// ducat with the save's ruler personalities: 171 -> 257 of 665 (222 with the second booking's trade at 1x).
+				if(!std::getenv("MERCATOR_NO_START_MONTH"))
+					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
+						auto& k = data.catalog.countries[id];
+						if(!k.owned) continue;
+						const double trade = 2.0 * (id < data.catalog.country_trade_income.size() ? data.catalog.country_trade_income[id] : 0.0);
+						k.military.treasury += k.economy.monthly_tax + k.economy.monthly_production + k.economy.monthly_gold + trade - preview_land_upkeep(data.catalog, id) -
+							preview_naval_upkeep(data.catalog, id) - preview_fort_upkeep(data.catalog, id) - preview_state_upkeep(data.catalog, id, 5632.f, 0u);
+					}
 				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
 					if(data.catalog.countries[id].owned) { const preview_clock_profile _p("fire_on_action"); preview_fire_on_action(data.catalog, "on_startup", id, &event_dice); }
 			}

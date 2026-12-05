@@ -2585,3 +2585,17 @@ Inside 10%: tax, production, trade, gold, state, army, fleet and fort upkeep, an
 | personalities applied, the save's roll | 570 | 495 | 321 | 171 |
 
 The plain run falls because Mercator's own random personalities now change tax, production and unrest, differently from the save's. With the save's personalities, all four measures rise. The plain run's measures therefore partly count one game's dice; the comparison mode measures the rules.
+
+
+## The start month is booked twice
+
+In the 1445 save, a country's treasury less its rolling tables (`lastyearincome` − `lastyearexpense`) exceeds Mercator's by exactly the last month's net: median 1.000 × the last month's income less expenses, interquartile 1.000–1.000.
+
+The 1444 save two days in shows the same thing directly: every ledger slot holds twice its monthly table. EU4 books the start month twice. The rolling tables hold both start bookings plus December and January, but not yet February.
+
+Mercator now credits the second start booking (with trade at 2×, as the first) to the treasury only. Its own ledger, which holds February, stays like for like with the save's tables.
+
+Treasury within 1 ducat:
+- plain run: 169 → 255 of 665;
+- with the save's ruler personalities: 171 → 257;
+- with the second booking's trade at 1×: 222.
