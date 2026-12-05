@@ -1379,6 +1379,8 @@ struct preview {
 							data.catalog.rolled_advisors.push_back(std::move(r));
 							continue;
 						}
+						// "deity TAG key": the save's personal deity in place of the start roll (preview_start_deities).
+						if(kind == "deity") { std::string key; words >> key; data.catalog.rolled_deities[found->second] = key; continue; }
 						// "option TAG event k": the AI's option for that event (the save's choice, e.g. from theocracy.1's theo_*_flag).
 						if(kind == "option") {
 							std::string event;

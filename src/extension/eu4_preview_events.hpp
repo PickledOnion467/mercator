@@ -6535,6 +6535,9 @@ inline void preview_start_deities(preview_catalog& catalog, int year, std::mt199
 		double roll = std::uniform_real_distribution<double>(0, total)(dice);
 		std::string const* chosen = weights.back().first;
 		for(auto const& [key, w] : weights) { if(roll < w) { chosen = key; break; } roll -= w; }
+		// Comparison runs: the save's deity (MERCATOR_ROLLS_FILE "deity TAG key"), after the roll so the dice stay in step.
+		if(const auto rolled = catalog.rolled_deities.find(id); rolled != catalog.rolled_deities.end())
+			for(auto const& [key, w] : weights) if(*key == rolled->second) chosen = key;
 		if(const auto found = catalog.deity_modifiers.find(*chosen); found != catalog.deity_modifiers.end())
 			for(auto const& [name, v] : found->second) c.start_modifiers[name] += v;
 		c.personal_deity = *chosen;

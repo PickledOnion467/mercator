@@ -1,4 +1,4 @@
-# Prints the "option" lines of a comparison-mode rolls file (MERCATOR_ROLLS_FILE) from an EU4 save:
+# Prints the "option" and "deity" lines of a comparison-mode rolls file (MERCATOR_ROLLS_FILE) from an EU4 save:
 #   option TAG event k
 # the AI's option for an event, read from the flag the option sets. Covered: theocracy.1 (theo_*_flag, options 0-7).
 # Usage: python rolls_options.py <save.eu4>   (zipped or plain text save)
@@ -18,3 +18,7 @@ for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', 
     f = re.search(r'\btheo_(\w+?)_flag=', m.group(2))
     if f and f.group(1) in THEOCRACY_1:
         print('option', m.group(1), 'theocracy.1', THEOCRACY_1.index(f.group(1)))
+# deity TAG key: the start's personal deity (Hindu and Norse countries roll one at the start).
+for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', d[c0:c1], re.S):
+    f = re.search(r'\n\t\tpersonal_deity="?(\w+)', m.group(2))
+    if f: print('deity', m.group(1), f.group(1))
