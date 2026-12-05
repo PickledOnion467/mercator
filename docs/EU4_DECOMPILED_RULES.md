@@ -3058,6 +3058,16 @@ Results (comparison mode, seed 3):
 - **Ledger slot 0 (salaries).** cmpledger shows 436.9 against the save's 293.2. This is the comparison window, not a rule. The save's rolling `lastyearexpense` holds December and January's salaries but not February's, which Mercator's ledger also books; the advisors are hired after the start bookings. Per country, the save's `totalexpensetable` slot 0 equals Mercator's wherever the advisors match (SWE 3.01, DAN 9.03, LIT 6.02, POL 9.03).
 - **Left.** 10 countries differ: advisors the save's AI hired and then fired, or replaced within the 83 days (HUN, TUR, VEN, HAB, ARA: higher salaries in the save).
 
+## Comparison runs take the save's negative stability (2026-12-05)
+
+19 countries hold stability -1 (Ardabil... one at -3) in the 1445 save. Six of them lost a ruler in play, which Mercator's
+death replay already charges (MONARCH_DEATH_STABILITY_PENALTY 1). The other 13 (Burgundy, Oldenburg, Lan Na, Soo, Ito,
+Lauenburg, Cia, Pahang, Yolngu ...) were exactly 2 lower on average unrest in Mercator: negative_stability's global_unrest
+-2 per point. Their drops come from random events, which the save does not date. `rolls_options.py` prints
+`stabilityloss TAG level`; comparison runs set that level from the start (inferred timing), or after the replayed death.
+
+Seed 3, comparison mode: unrest within 0.05 421 -> 426; production 607 -> 608; tax 599, treasury 331 unchanged.
+
 ## Comparison runs take the save's mothballed forts (2026-12-05)
 
 preview_ai_mothball approximates the fort minister (FUN_140157890) and picks the save's set for 114 of 154 countries

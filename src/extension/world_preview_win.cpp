@@ -1293,6 +1293,11 @@ struct preview {
 				if(!r.done && r.day <= int(data.catalog.today))
 					r.done = preview_change_autonomy(data.catalog, r.country, r.province, false, data.catalog.today);
 			}
+			for(auto const& [id, level] : data.catalog.rolled_stability_loss) {
+				if(id >= data.catalog.countries.size() || !data.catalog.countries[id].owned || data.catalog.countries[id].stability <= level) continue;
+				if(std::ranges::any_of(data.catalog.rolled_deaths, [&](auto const& r) { return r.country == id && r.day >= int(data.catalog.today); })) continue;
+				preview_set_stability(data.catalog, id, level);
+			}
 			for(auto const& r : data.catalog.rolled_deaths) {
 				if(r.day != int(data.catalog.today)) continue;
 				auto& k = data.catalog.countries[r.country];
@@ -1495,6 +1500,9 @@ struct preview {
 						// "stability TAG level": the save's AI raised stability to level (a positive level the start's history does not
 						// give); bought when its administrative power covers the cost.
 						if(kind == "stability") { double level = 0; words >> level; data.catalog.rolled_stability[found->second] = level; continue; }
+						// "stabilityloss TAG level": the save holds a negative stability (no date: taken from the start, inferred; after a
+						// replayed ruler death, which costs its own MONARCH_DEATH_STABILITY_PENALTY).
+						if(kind == "stabilityloss") { double level = 0; words >> level; data.catalog.rolled_stability_loss[found->second] = level; continue; }
 						// "death TAG date adm dip mil heirless": the save's ruler died that day (a monarch entry in its history after the
 						// start, not a republic's election); the new ruler gets the save's skills; heirless 1: the heir died before (the
 						// new ruler is not the history's last heir). Natural ruler deaths are then drawn but not applied.

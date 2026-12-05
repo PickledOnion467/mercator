@@ -695,6 +695,7 @@ struct preview_catalog {
 	// Comparison runs ("stability TAG level"): the stability the save's AI bought with administrative power; bought here on
 	// the first AI tick whose power covers the cost (the AI's own rule, FUN_1400b6d00 with an unidentified reserve, is not ported).
 	std::map<unsigned, double> rolled_stability;
+	std::map<unsigned, double> rolled_stability_loss; // comparison mode: a negative stability the save holds (random events, not dated)
 	bool replay_deaths = false;
 	std::map<unsigned, std::string> rolled_deities; // comparison runs: country -> the save's personal_deity // comparison runs: (country, event id) -> the AI's option
 	// history/advisors: each joins the pool of its location's owner from its date until its death_date (days since the start).
