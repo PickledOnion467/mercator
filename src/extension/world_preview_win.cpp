@@ -1335,6 +1335,22 @@ struct preview {
 				{ const preview_clock_profile _p("rank_great_powers"); preview_rank_great_powers(data.catalog); }
 				{ const preview_clock_profile _p("trading_bonus_month"); preview_trading_bonus_month(data.catalog); }
 				{ const preview_clock_profile _p("start_cardinals"); preview_start_cardinals(data.catalog); } // FUN_140db6c40
+				// MERCATOR_ROLLS_FILE=<file>: comparison runs only. Lines "ruler TAG personality ..." give the rulers the personalities
+				// a reference save holds, in place of Mercator's own random roll, so a comparison measures the rules rather than
+				// one game's dice. Off by default.
+				if(const char* rolls = std::getenv("MERCATOR_ROLLS_FILE")) {
+					std::ifstream in(rolls);
+					for(std::string line; std::getline(in, line);) {
+						std::istringstream words(line);
+						std::string kind, tag;
+						words >> kind >> tag;
+						const auto found = data.catalog.tag_index.find(tag);
+						if(kind != "ruler" || found == data.catalog.tag_index.end()) continue;
+						auto& k = data.catalog.countries[found->second];
+						k.ruler_personalities.clear();
+						for(std::string p; words >> p;) k.ruler_personalities.push_back(p);
+					}
+				}
 				{ const preview_clock_profile _p("ruler_personalities_month"); preview_ruler_personalities_month(data.catalog, event_dice); }
 				{ const preview_clock_profile _p("start_deities"); preview_start_deities(data.catalog, preview_calendar_year(data.catalog), event_dice); }
 				{ const preview_clock_profile _p("fill_advisor_pools"); preview_fill_advisor_pools(data.catalog, int(data.catalog.today), event_dice); } // the start's pools
@@ -1345,6 +1361,7 @@ struct preview {
 				// ledgers; the call in eu4.exe is not traced). The start's trade is twice a month's: the 1444 save's monthly table
 				// two days in holds 2x Mercator's trade (5-95%: 1.80-2.17x) while its tax and production match (1.000, 1.003),
 				// and the 1445 save's 83-day trade then matches (inferred: the trade update runs twice before the first booking).
+				{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); } // with the rulers' personalities
 				if(!std::getenv("MERCATOR_NO_START_MONTH"))
 					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
 						auto& k = data.catalog.countries[id];

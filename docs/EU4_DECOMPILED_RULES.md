@@ -2568,3 +2568,20 @@ Inside 10%: tax, production, trade, gold, state, army, fleet and fort upkeep, an
 | expense 11 / 12, raising armies and fleets | 2,190.5 / 50.0 | 0.0 | AI peacetime recruiting is not ported: the budget funds' writer is not found statically (runtime tracing needed). |
 | expense 23, supporting loyalists | 0.9 | 0.0 | One country; not modelled. |
 | expense 27, rooting out corruption | 24.6 | 41.0 | The corruption budget post is approximated. |
+
+
+## Ruler personalities' modifiers, and a comparison mode for random rolls
+
+**The ruler's personalities now give their country modifiers.** They come from common/ruler_personalities: the top-level numbers, less the AI weights (`*_acceptance`, `*_multiplier`, `*_desire`, `gift_chance`, `nation_designer_cost`, `other_ai_*`). Mercator had rolled personalities only for triggers. Heir and consort personalities are not applied: whether their modifiers count is not established.
+
+**`MERCATOR_ROLLS_FILE`** (comparison runs only) gives each ruler the personalities a reference save holds, in place of Mercator's random roll. `tools/eu4_parity/rolls_France1445_02_02.txt` holds the 1445 save's 726 rulers.
+
+83-day France run, seed 3:
+
+| | Tax within 2% | Production within 2% | Unrest within 0.05 | Treasury within 1 |
+|---|---|---|---|---|
+| before | 537 | 474 | 309 | 164 |
+| personalities applied, own roll | 530 | 470 | 295 | 169 |
+| personalities applied, the save's roll | 570 | 495 | 321 | 171 |
+
+The plain run falls because Mercator's own random personalities now change tax, production and unrest, differently from the save's. With the save's personalities, all four measures rise. The plain run's measures therefore partly count one game's dice; the comparison mode measures the rules.

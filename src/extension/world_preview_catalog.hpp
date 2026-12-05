@@ -188,6 +188,7 @@ struct preview_country {
 	bool free_city = false; // a starting reform with free_city = yes
 	bool ruler_female = false; // from the country history's monarch (female = yes)
 	std::vector<std::string> ruler_personalities; // add_ruler_personality in the history since the ruler took the throne
+	std::unordered_map<std::string, double> personality_applied; // the ruler personalities' modifiers in start_modifiers
 	bool personalities_rolled = false; // the ruler's personalities are complete (preview_ruler_personalities_month)
 	std::string ai_personality; // common/ai_personalities key drawn at the start (preview_start_ai_personalities)
 	bool rank_defaulted = false; // the history sets no government_rank at the start (the default applies)
@@ -537,7 +538,8 @@ struct preview_catalog {
 	std::vector<unsigned> great_powers;
 	// common/ruler_personalities: event_documents index, ruler_allow's allow and chance, and the general chance.
 	struct personality_def { std::string key; uint32_t document = 0, ruler_allow = 0, ruler_chance = 0, chance = 0,
-		heir_allow = 0, heir_chance = 0, consort_allow = 0, consort_chance = 0, allow = 0; };
+		heir_allow = 0, heir_chance = 0, consort_allow = 0, consort_chance = 0, allow = 0;
+		std::vector<std::pair<std::string, double>> modifiers; }; // the country modifiers a ruler with it gives
 	std::vector<personality_def> personality_defs;
 	// common/ai_personalities: event_documents index and the chance block (factor and modifier blocks).
 	struct ai_personality_def { std::string key; uint32_t document = 0, chance = 0; };

@@ -5759,6 +5759,26 @@ inline void preview_ai_faction_boost(preview_catalog& catalog, unsigned player) 
 	}
 	preview_sync_factions(catalog);
 }
+// The ruler's personalities give their country modifiers (common/ruler_personalities: greedy_personality global_tax_modifier
+// -0.1, industrious_personality global_trade_goods_size_modifier +0.1 ...). Mercator had rolled them for triggers only. The
+// 1445 save: Luneburg's and Pattala's tax is base x 1.0 against 1.1 elsewhere (greedy rulers); Crimea's, Tyo's and Rifu's
+// production raw goods x 1.02 x 1.1 (industrious). Heir and consort personalities are not applied (their effect is not
+// established).
+inline void preview_sync_personality_modifiers(preview_catalog& catalog) {
+	for(auto& c : catalog.countries) {
+		std::unordered_map<std::string, double> want;
+		if(c.owned && !c.ruler.empty() && !c.regency)
+			for(auto const& key : c.ruler_personalities)
+				for(auto const& def : catalog.personality_defs)
+					if(def.key == key) { for(auto const& [m, v] : def.modifiers) want[m] += v; break; }
+		for(auto& [m, applied] : c.personality_applied) {
+			const double now = want.contains(m) ? want[m] : 0.0;
+			if(now != applied) { c.start_modifiers[m] += now - applied; applied = now; }
+		}
+		for(auto const& [m, v] : want)
+			if(!c.personality_applied.contains(m)) { c.start_modifiers[m] += v; c.personality_applied[m] = v; }
+	}
+}
 inline void preview_ruler_personalities_month(preview_catalog& catalog, std::mt19937& dice) {
 	const int year = int((catalog.start_days + catalog.today) / 365);
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
@@ -5778,6 +5798,7 @@ inline void preview_ruler_personalities_month(preview_catalog& catalog, std::mt1
 		if(c.has_consort && c.consort_birth != INT_MIN)
 			preview_roll_personalities(catalog, c.consort_personalities, preview_personalities_by_age((int(catalog.today) - c.consort_birth) / 365), 2, scope, dice);
 	}
+	preview_sync_personality_modifiers(catalog);
 }
 inline void preview_corruption_month(preview_catalog& catalog) {
 	for(auto& c : catalog.countries) {

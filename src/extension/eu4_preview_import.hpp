@@ -1654,7 +1654,17 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(!document.nodes[top].block) continue;
 				preview_catalog::personality_def def{document.nodes[top].key, document_index};
 				for(auto f = document.nodes[top].first_child; f; f = document.nodes[f].next_sibling) {
-					if(!document.nodes[f].block) continue;
+					if(!document.nodes[f].block) {
+						// Top-level numbers are the ruler's country modifiers, except the AI's weights (acceptances, war and budget
+						// multipliers, desires, gift_chance, nation_designer_cost, other_ai_*) and immortal.
+						auto const& k = document.nodes[f].key;
+						auto const& v = document.nodes[f].value;
+						const bool number = !v.empty() && (std::isdigit(static_cast<unsigned char>(v[0])) || v[0] == '-' || v[0] == '.');
+						if(number && !k.ends_with("_acceptance") && !k.ends_with("_multiplier") && !k.ends_with("_desire") && k != "gift_chance" &&
+								k != "nation_designer_cost" && !k.starts_with("other_ai_"))
+							def.modifiers.emplace_back(k, std::atof(v.c_str()));
+						continue;
+					}
 					if(document.nodes[f].key == "chance") def.chance = f;
 					if(document.nodes[f].key == "allow") def.allow = f; // checked for every role (FUN_140a4f9f0's +0x188)
 					auto const& role = document.nodes[f].key;
