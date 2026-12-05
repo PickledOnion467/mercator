@@ -1322,6 +1322,8 @@ struct preview {
 			if(!data.catalog.startup_fired) {
 				// on_startup fires once for every country at the game's start (save_global_event_target_as = EmperorOfChina ...).
 				data.catalog.startup_fired = true;
+				// MERCATOR_UNDECIDED_DUMP=<file>: count the leaf conditions left undecided during the run (written with the economy dump).
+				if(std::getenv("MERCATOR_UNDECIDED_DUMP")) { static std::unordered_map<std::string, size_t> undecided; preview_undecided_keys = &undecided; }
 				assign_port_seas();
 				{ const preview_clock_profile _p("run_history_effects"); preview_run_history_effects(data.catalog); } // once: country history effects the record does not read
 				{ const preview_clock_profile _p("start_validate_reforms"); preview_start_validate_reforms(data.catalog); } // reforms whose potential fails at the start
@@ -3655,6 +3657,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							return std::to_string(l.advisors) + " " + std::to_string(l.state) + " " + std::to_string(l.interest) + " " + std::to_string(l.forts) + " " +
 								std::to_string(l.army) + " " + std::to_string(l.fleet); }() << " " << k.economy.monthly_gold << " "
 							<< [&] { const auto id = size_t(&k - data.catalog.countries.data()); return id < data.catalog.country_trade_income.size() ? data.catalog.country_trade_income[id] : -1.0; }() << "\n";
+				if(const char* undecided_path = std::getenv("MERCATOR_UNDECIDED_DUMP"); undecided_path && preview_undecided_keys) {
+					std::vector<std::pair<size_t, std::string>> keys;
+					for(auto const& [k, n] : *preview_undecided_keys) keys.emplace_back(n, k);
+					std::ranges::sort(keys, std::greater{});
+					std::ofstream out(undecided_path);
+					for(auto const& [n, k] : keys) out << n << " " << k << "\n";
+				}
 				// missionary TAG <EU4 province id>: the missionaries at work.
 				for(auto const& m : data.catalog.missionaries)
 					if(m.country < data.catalog.countries.size() && m.province < data.catalog.province_profiles.size())

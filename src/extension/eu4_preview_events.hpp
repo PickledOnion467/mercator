@@ -407,6 +407,15 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		auto const& k = node.key;
 		if(k == "has_dlc") return std::ranges::find(catalog.active_dlcs, value) != catalog.active_dlcs.end();
 		if(k == "is_year") return scope.year >= int(number());
+		// Game-setup facts, fixed for a normal game: no Random New World, no custom nation, no tutorial, end-game tags allowed
+		// (the default game rule), and the game has started once rules run.
+		if(k == "is_random_new_world" || k == "is_playing_custom_nation" || k == "is_tutorial_active" || k == "end_game_tags_blocked") return no;
+		if(k == "has_game_started") return yes;
+		// max_manpower = N: maximum manpower of at least N thousand.
+		if(k == "max_manpower" && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) return c.economy.max_manpower / 1000.0 >= number();
+		// have_had_reform = X: X is among the reforms in effect (the reform history is not kept: an approximation that misses
+		// reforms since replaced).
+		if(k == "have_had_reform" && !scope.province) return std::ranges::find(c.reform_keys, value) != c.reform_keys.end();
 		if(!scope.province && !(value == "ROOT" || value == "FROM" || value == "PREV" || value == "THIS")) {
 			if(k == "tag" || k == "TAG") return c.tag == value;
 			if(k == "religion") return c.religion_key == value;
