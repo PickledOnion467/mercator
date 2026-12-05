@@ -3701,6 +3701,15 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				for(auto const& m : data.catalog.missionaries)
 					if(m.country < data.catalog.countries.size() && m.province < data.catalog.province_profiles.size())
 						dump << "missionary " << data.catalog.countries[m.country].tag << " " << data.catalog.province_profiles[m.province].original_id << "\n";
+				// adv TAG budget=B seat:type:skill ... | pool type:category:skill ...: the advisors and the pool to hire from.
+				for(auto const& k : data.catalog.countries)
+					if(k.owned) {
+						dump << "adv " << k.tag << " budget=" << k.advisor_budget;
+						for(size_t seat = 0; seat < k.advisors.size(); ++seat) if(k.advisors[seat]) dump << " " << seat << ":" << k.advisors[seat]->type << ":" << k.advisors[seat]->skill;
+						dump << " |";
+						for(auto const& a : k.advisor_pool) dump << " " << a.type << ":" << a.category << ":" << a.skill;
+						dump << "\n";
+					}
 				// ledger TAG <19 income slots> | <38 expense slots>: the cumulative ledger (military_values::income_book).
 				for(auto const& k : data.catalog.countries)
 					if(k.owned) {
