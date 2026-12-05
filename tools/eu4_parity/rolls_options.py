@@ -43,3 +43,7 @@ if len(sys.argv) > 2:
 for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', d[c0:c1], re.S):
     f = re.search(r'\n\t\tai=\{.*?\n\t\t\tpersonality="(\w+)"', m.group(2), re.S)
     if f and f.group(1) != "nopersonality": print("aipersonality", m.group(1), f.group(1))
+# rival TAG OTHER date: the rivals the AI chose (rival={ country date }), for their power projection (has_rival).
+for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', d[c0:c1], re.S):
+    for other, date in re.findall(r'\n\t\trival=\{\s*country="(\w+)"\s*date=([\d.]+)', m.group(2)):
+        print('rival', m.group(1), other, date)

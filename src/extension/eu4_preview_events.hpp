@@ -2683,6 +2683,42 @@ inline void preview_opinion_year_tick(preview_catalog& catalog) {
 }
 // Power projection entries decay towards 0 by their yearly_decay at the year tick (inferred: the timing of this decay
 // is not traced; opinions decay at the year tick). Entries at 0 are dropped.
+// The country's power projection: the sum of its entries rounded to a whole number (the saves' current_power_projection:
+// has_rival 1.5 gives 2, 1.166 and 1.332 give 1, 1.83 gives 2), at least 0.
+inline double preview_power_projection(preview_country const& k) {
+	double sum = 0;
+	for(auto const& [type, value] : k.power_projection) sum += value;
+	return std::max(0.0, double(std::lround(sum)));
+}
+// The monthly has_rival entry (inferred from both saves, not traced): it appears at 1 with the first rival and gains
+// n / 12 at each monthly update for n rivals, cut to 0.001 (1444 save, two updates in: 1.166, 1.332 and 1.5 for 1, 2 and 3
+// rivals; 1445 save, five: 1.415, 1.830 and 2.25; a second rival chosen 1444.12.10 gives 1.581), at most its max (15).
+inline void preview_rival_power_projection_month(preview_catalog& catalog) {
+	for(auto& k : catalog.countries) {
+		if(!k.owned) continue;
+		int n = 0;
+		for(auto const& [other, day] : k.rivals) if(day <= int(catalog.today) && other < catalog.countries.size() && catalog.countries[other].owned) ++n;
+		if(!n) continue;
+		auto entry = std::ranges::find(k.power_projection, std::string("has_rival"), &std::pair<std::string, double>::first);
+		if(entry == k.power_projection.end()) { k.power_projection.emplace_back("has_rival", 1.0); entry = k.power_projection.end() - 1; }
+		double top = 15;
+		if(const auto def = catalog.power_projection_defs.find("has_rival"); def != catalog.power_projection_defs.end()) top = def->second.max;
+		entry->second = std::min(top, entry->second + std::floor(n * 1000.0 / 12.0 + 1e-9) / 1000.0);
+	}
+}
+// Re-applies only the power_projection static (as preview_apply_level_modifiers does), for the monthly prestige update.
+inline void preview_apply_power_projection_static(preview_catalog& catalog) {
+	const auto terms = catalog.level_static_modifiers.find("power_projection");
+	if(terms == catalog.level_static_modifiers.end()) return;
+	for(auto& k : catalog.countries) {
+		if(!k.owned) continue;
+		const double now = preview_power_projection(k) / 100.0;
+		double& applied = k.static_scale_applied["power_projection"];
+		if(now == applied) continue;
+		for(auto const& [key, value] : terms->second) k.start_modifiers[key] += value * (now - applied);
+		applied = now;
+	}
+}
 inline void preview_power_projection_year_tick(preview_catalog& catalog) {
 	for(auto& c : catalog.countries) {
 		for(auto& [type, value] : c.power_projection) {
@@ -6377,6 +6413,8 @@ inline void preview_apply_level_modifiers(preview_catalog& catalog) {
 			// + the Indian sultanate's 0.5), the Ottomans 0.742 (0.512 + 0.25). Inferred from the saves; the engine code is not traced.
 			if(name == "inverse_religious_unity") return development[id] > 0 ? 1.0 - std::clamp(faithful[id] / development[id] + preview_country_modifier(k, "religious_unity"), 0.0, 1.0) : 0.0;
 			if(name == "maintained_forts") return development[id] > 0 ? std::min(1.0, 50.0 * fort_sum[id] / development[id]) : 0.0;
+			// power_projection (prestige +0.5, legitimacy +0.5, global_trade_power +0.2 ... at 100): x the power projection / 100.
+			if(name == "power_projection") return preview_power_projection(k) / 100.0;
 			return 0.0;
 		};
 		for(auto const& [name, terms] : catalog.level_static_modifiers) {
@@ -6522,10 +6560,12 @@ inline void preview_form_royal_marriage(preview_catalog& catalog, unsigned a, un
 	auto& y = catalog.countries[b];
 	if(!x.owned || !y.owned || std::ranges::find(x.royal_marriages, b) != x.royal_marriages.end()) return;
 	const double px = x.prestige, py = y.prestige, lx = x.legitimacy, ly = y.legitimacy;
-	if(px > py) x.legitimacy -= 2.0;
-	if(lx > ly) x.legitimacy -= 3.0;
-	if(py > px) y.legitimacy -= 2.0;
-	if(ly > lx) y.legitimacy -= 3.0;
+	// The values are fixed-point thousandths in EU4: compare above floating-point noise.
+	constexpr double eps = 1e-6;
+	if(px > py + eps) x.legitimacy -= 2.0;
+	if(lx > ly + eps) x.legitimacy -= 3.0;
+	if(py > px + eps) y.legitimacy -= 2.0;
+	if(ly > lx + eps) y.legitimacy -= 3.0;
 	x.legitimacy = std::max(0.0, x.legitimacy);
 	y.legitimacy = std::max(0.0, y.legitimacy);
 	x.royal_marriages.push_back(b);

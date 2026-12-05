@@ -483,6 +483,19 @@ inline void preview_pay_overlords(preview_catalog& catalog) {
 		o.military.income_book[5] += fee;
 	}
 }
+// Prestige: the yearly `prestige` modifier (power projection's among them), less `prestige_decay` (base_values 5%) of the
+// current prestige a year, a twelfth each month, cut towards 0 to 0.001 and kept within -100 and 100. The cut is inferred
+// from the saves' fixed-point values: from 5, two updates give 4.960 at power projection 0 or 1 and 4.961 at 2 (step
+// -0.020 then -0.019), -4.960 and -4.958 below 0; all 495 such countries of the 1444 save fit, and 5 updates give the
+// 1445 save's 4.900 / 4.902 / 4.904.
+inline void preview_prestige_month(preview_country& country) {
+	const auto modifier = [&](char const* key) {
+		const auto found = country.start_modifiers.find(key);
+		return found == country.start_modifiers.end() ? 0.0 : found->second;
+	};
+	const double step = (modifier("prestige") - country.prestige * modifier("prestige_decay")) / 12.0 * 1000.0;
+	country.prestige = std::clamp(country.prestige + std::trunc(step + (step < 0 ? -1e-6 : 1e-6)) / 1000.0, -100.0, 100.0);
+}
 inline void preview_advance_military_month(preview_catalog& catalog, preview_military_sim_rules const& rules = {}) {
 	preview_pay_overlords(catalog);
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
@@ -491,15 +504,7 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 		country.military.manpower = std::min(country.economy.max_manpower, country.military.manpower + country.economy.monthly_manpower);
 		country.military.sailors = std::min(country.economy.max_sailors, country.military.sailors + country.economy.monthly_sailors);
 		for(size_t k = 0; k < 3; ++k) country.military.power[k] = std::min(999.0, country.military.power[k] + preview_monthly_power(country, k));
-		// Prestige: the yearly `prestige` modifier, less `prestige_decay` (base_values 5%) of the current prestige a year, a
-		// twelfth each month, kept within -100 and 100.
-		{
-			const auto modifier = [&](char const* key) {
-				const auto found = country.start_modifiers.find(key);
-				return found == country.start_modifiers.end() ? 0.0 : found->second;
-			};
-			country.prestige = std::clamp(country.prestige + (modifier("prestige") - country.prestige * modifier("prestige_decay")) / 12.0, -100.0, 100.0);
-		}
+		preview_prestige_month(country);
 		{
 			auto& m = country.military;
 			const double land = preview_land_upkeep(catalog, unsigned(id)), naval = preview_naval_upkeep(catalog, unsigned(id)),

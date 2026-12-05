@@ -1405,6 +1405,15 @@ struct preview {
 						// "aipersonality TAG key": the save's AI personality (ai={ personality }) in place of the start draw
 						// (preview_start_ai_personalities, which runs before this).
 						if(kind == "aipersonality") { std::string key; words >> key; k.ai_personality = key; continue; }
+						// "rival TAG OTHER date": a rival the save's AI chose (from its rival lists), from that date.
+						if(kind == "rival") {
+							std::string other, date;
+							words >> other >> date;
+							const auto second = data.catalog.tag_index.find(other);
+							if(second == data.catalog.tag_index.end()) continue;
+							k.rivals.emplace_back(second->second, preview_calendar_days(preview_history_date(date)) - data.catalog.start_days);
+							continue;
+						}
 						// "deity TAG key": the save's personal deity in place of the start roll (preview_start_deities).
 						if(kind == "deity") { std::string key; words >> key; data.catalog.rolled_deities[found->second] = key; continue; }
 						// "option TAG event k": the AI's option for that event (the save's choice, e.g. from theocracy.1's theo_*_flag).
@@ -1424,6 +1433,14 @@ struct preview {
 				{ const preview_clock_profile _p("start_deities"); preview_start_deities(data.catalog, preview_calendar_year(data.catalog), event_dice); }
 				{ const preview_clock_profile _p("fill_advisor_pools"); preview_fill_advisor_pools(data.catalog, int(data.catalog.today), event_dice); } // the start's pools
 				{ const preview_clock_profile _p("start_reform_progress"); preview_start_reform_progress(data.catalog); }
+				// Two monthly prestige updates before the first day (both saves' prestige: 5 -> 4.960 two days in, 4.900 after the three
+				// month ends to 1445.2.1; the setup's MonthlyUpdateSerial and one more, as the start month's booking), with the rivals'
+				// power projection.
+				for(int i = 0; i < 2; ++i) {
+					preview_rival_power_projection_month(data.catalog);
+					preview_apply_power_projection_static(data.catalog);
+					for(auto& k : data.catalog.countries) if(k.owned && k.economy.known) preview_prestige_month(k);
+				}
 				// EU4 books a month's income and upkeep at the start (both saves: the 1444 save's ledger holds 2x its monthly
 				// tables two days in, the 1445 save's tax, production and upkeep entries 4 months after 3 month ends).
 				// Here once: tax, production, gold and trade in, army, fleet, fort and state upkeep out (inferred from the
@@ -1489,6 +1506,7 @@ struct preview {
 			if(state.current_date.to_ymd(state.start_date).day == 1) {
 				// Economies from the provinces owned and controlled now (occupied provinces pay their owner no tax).
 				{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); }
+				{ const preview_clock_profile _p("rival_power_projection"); preview_rival_power_projection_month(data.catalog); preview_apply_power_projection_static(data.catalog); }
 				{ const preview_clock_profile _p("advance_military_month"); preview_advance_military_month(data.catalog); }
 				{ const preview_clock_profile _p("tick_war_goals"); preview_tick_war_goals(data.catalog); }
 				// Trade: each country's monthly income from its home node (eu4_preview_trade.hpp).

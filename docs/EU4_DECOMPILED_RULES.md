@@ -2661,3 +2661,24 @@ EU4's AI formed 230 royal marriages in the 83 days; Mercator's forms none. Porti
   | Ledger trade (save 1830.5) | 1873.9 | 1951.8 |
 
 - **Open.** Trade income is now 6.6% over the save. The treasury losses are mostly ±1 boundary cases (Pskov, Yaroslavl, Gujarat). Which merchants EU4 places at once, and why 318 countries leave their second merchant idle, needs the start routine traced.
+
+## Prestige in fixed point, two setup updates and the rivals' power projection (2026-12-05)
+
+- **The arithmetic.** Each monthly prestige change, (yearly `prestige` − prestige × `prestige_decay`) / 12, is cut towards 0 to 0.001 (EU4's fixed-point values). EU4 runs two updates before the first day. From 5: −0.020, −0.020 gives the 1444 save's 4.960, and three month ends give the 1445 save's 4.900. Below 0: −4.960 and −4.958. Mercator ran three updates with no cut and ended every such country at 4.938, so royal marriages between them never found a "higher prestige" side.
+- **Power projection.** The static `power_projection` (prestige +0.5, legitimacy +0.5, global_trade_power +0.2 ... at 100) applies × the power projection / 100. The projection is the sum of the entries rounded to a whole number (`current_power_projection`). At projection 2 the second step is −0.019, which gives 4.961: all 495 countries of the 1444 save at 4.960 / 4.961 / −4.960 / −4.958 fit.
+- **`has_rival` (inferred, not traced).** It appears at 1 with the first rival and gains n / 12 per monthly update for n rivals, cut to 0.001.
+  - Two updates in: 1.166, 1.332 and 1.5 for 1, 2 and 3 rivals.
+  - Five updates (1445 save): 1.415, 1.830 and 2.25.
+  - A second rival chosen 1444.12.10 gives 1.581.
+- **Rivals.** Mercator's AI does not choose rivals. Comparison runs read the save's rival lists (`rival A B date` in the rolls file, 1,122 lines, written by `tools/eu4_parity/rolls_options.py`).
+- **Effect (83 days, seed 3, comparison mode).**
+
+  | Measure | Before | After |
+  |---|---|---|
+  | Prestige exact to 0.001 | 1 of 665 | 441 |
+  | Legitimacy exact | 508 | 522 |
+  | Average unrest within 0.05 | 344 | 348 |
+  | Production within 2% | 513 | 514 |
+
+  On the plain run, prestige exact is 230 (the rivals are missing).
+- **Open.** The +2, +5 and +10 prestige groups are still unexplained: Hesse, Salzburg, Dai Viet, Baden's +5 before its marriage. They leave 46 countries 2 legitimacy high.

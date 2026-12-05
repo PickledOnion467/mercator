@@ -82,6 +82,8 @@ struct preview_country {
 	double splendor = 0; // ages' splendor (country +0x48): monthly_splendor a month with Mandate of Heaven; add_splendor
 	// Dynamic power projection (add_power_projection): type -> current value (eu4_preview_events.hpp).
 	std::vector<std::pair<std::string, double>> power_projection;
+	// Rivals (country, day chosen): comparison runs read them from the save (MERCATOR_ROLLS_FILE "rival A B date").
+	std::vector<std::pair<unsigned, int>> rivals;
 	bool gov_term_election = false;
 	bool gov_foreign_slave_rulers = false, gov_royal_marriage = true; // defaults_reform: royal_marriage = yes
 	// Reform flags nomad (is_nomad), native_mechanic (is_native_tribe) and allow_migration (is_migratory_tribe).
