@@ -618,3 +618,22 @@ They map onto the AI block's strategy lists:
 - **defensive** = mostly in none of the lists (94 of 221 befriend), not identified.
 
 So attitudes follow from the AI's strategy lists, each with a value: `befriend`, `antagonize`, `threat` and `conquer_prov`. Mercator has only `conquer_prov` (the wanted-province score) and none of the others. The next step for attitudes, royal marriages and AI diplomacy is to trace how those lists are scored.
+
+## Open lead: the AI's administrative power spending and stability (2026-12-05)
+
+- The daily AI pass FUN_1400b0fa0 calls FUN_1400ba2b0 (the ADM spending tree) and FUN_1400b61a0 when the country's index
+  mod 15 equals a day value (FUN_1414c8120 of the date) mod 15.
+- Power spending commands: vtable 141c55480, command 0x165, the spend type at +0x68. The executor is FUN_14094fcb0 (case 2:
+  +1000 stability through FUN_140337a40, the stability setter on country +0xbd8, x1000). The cost is FUN_1409526d0 /
+  FUN_140951980 (type 2: PS_BOOST_STABILITY, DAT_14233f620).
+- FUN_1400b6d00 buys stability (type from DAT_141dc2740 = 2) when the cost is within ADM (country +0x260) less AI +0x3c.
+  FUN_1400b6e60 is type 15 (DAT_141dc2750). FUN_1400be370 is type 7 (develop a province).
+- The tree's opening: a capital-move target (FUN_14009e830) is handled first. Then, if the country has a coreable province
+  (FUN_1400b67d0 -> FUN_1400b6430) and country +0xe48 >= 250, it cores (FUN_1400b6880). Otherwise, with
+  can_increase_stability (empty in common/scripted_functions, so true): stability below 0 buys; a coreable province cores;
+  stability below 1 buys. Deeper: stability below 2 or 3 buys only with ADM >= half of FUN_14037f280 (the maximum power).
+- Tried with the reserve taken as 0 (every 15 days, coreable provinces skipped): 193 countries ended at +1 against the
+  save's 0 (average unrest within 0.05 fell from 400 to 275). In the save only 13 countries went 0 -> 1 (Albania, Navarra,
+  Mantua, Muscovy, Syria, ...), each with 35-120 less ADM than Mercator's. So the reserve at AI +0x3c decides it; its
+  writer was not found (the [reg + 0x3c] stores in FUN_1400a00e0, FUN_1400b0fa0, FUN_1400b2380, FUN_1400b61a0 and
+  FUN_1400b9920 are command objects). Next: find the AI object's layout (param_1 of FUN_1400b0fa0) and what fills +0x3c.
