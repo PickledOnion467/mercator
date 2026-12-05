@@ -562,3 +562,32 @@ So the wanted-province score's "revolts" term reads: when the AI is not a mercha
   - With an available mission whose trigger has `army_size_percentage`: the generic `build_army_mission` 77 of 327 (24%), `native_build_army_mission` 62 of 115 (54%), `oceania_build_army_mission` 11 of 25.
   - As a rule ("recruit when such a mission is available and the army is under the force-limit share"): recall 0.72, precision 0.30. Not usable on its own.
 - Who recruits is still decided by the budget funds (+0x404 – +0x410, see above), whose writer is not found statically.
+
+
+## Royal marriage acceptance (FUN_1404f0bf0, traced 2026-12-05; not ported)
+
+The AI's willingness to accept a royal marriage (the proposer scores a marriage at DIPLOMATIC_ACTION_ROYAL_MARRIAGE_ACCEPTANCE_MULT 2.0 × this, × _NO_POWER_COST_RELATION_MULT 0.25 when it lacks a relation with a power cost) is the sum of:
+
+- **Government.** −1000 when the target's government cannot marry (`FUN_1407abed0`).
+- **Opinion.** opinion (country +0x2380, per country) / 4.
+- **Attitude** (country +0x1510, 0x48 per country; virtual checks), capped below at −1000:
+  - +20 (+0x30 check) and +20 (+0x38);
+  - −1000 (+0x18);
+  - +0x20 gives −1000 against the country at +0x18f0, else −30;
+  - −20 (+0x48).
+- **Same culture group** +20.
+- **Same religion** +5.
+- **Religious school** (both with schools): SAME_MUSLIM_SCHOOL_ALLIANCE_ACCEPTANCE when the schools match; otherwise the schools' relation × NOT_SAME_MUSLIM_SCHOOL_ROYAL_MARRIAGE_ACCEPTANCE.
+- **Neighbours** (`FUN_1401292e0`) +5.
+- **Personality traits** from the list at +0x1280+0x80 (`royal_marriage_acceptance`).
+- **Too many relations** (`FUN_1404ebb70`): MARRIAGE_DESIRE_TOO_MANY_RELATIONS (−50) per relation over the limit.
+- **Diplomatic reputation** (modifier 0x85) × 5.
+- **Border distance** (+0x23b0, per country) / 10, subtracted.
+
+Forming a marriage costs FORM_MARRIAGE_HIGHER_PRESTIGE (−2) / _LEGITIMACY (−3) legitimacy (docs/EU4_DECOMPILED_RULES.md).
+
+**Not ported**, because the proposer is not traced:
+- which diplomatic action the AI's diplomat minister picks and when;
+- the AI attitudes, which Mercator does not have.
+
+The 1445 save's 230 marriages formed in play (20 in November, 101 in December, 106 in January) are the check for a port.
