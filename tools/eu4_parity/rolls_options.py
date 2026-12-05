@@ -100,3 +100,10 @@ for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', 
 for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', d[c0:c1], re.S):
     f = re.search(r'\n\t\tfetishist_cult="?(\w+)', m.group(2))
     if f: print('cult', m.group(1), f.group(1))
+# autonomy TAG province date: a province the save's AI lowered the autonomy of (its autonomy_decreased modifier and the
+# modifier's end date; the command's day is that date less AUTONOMY_CHANGE_DURATION).
+p0 = d.find('\nprovinces={'); p1 = d.find('\ncountries={', p0)
+for m in re.finditer(r'\n-(\d+)=\{\n(.*?)(?=\n-\d+=\{\n|\Z)', d[p0:p1], re.S):
+    a = re.search(r'modifier="autonomy_decreased"\s*date=([\d.]+)', m.group(2))
+    o = re.search(r'\n\t\towner="(\w+)"', m.group(2))
+    if a and o: print('autonomy', o.group(1), m.group(1), a.group(1))

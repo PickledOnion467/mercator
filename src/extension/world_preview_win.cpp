@@ -1289,6 +1289,10 @@ struct preview {
 			for(auto const& m : data.catalog.rolled_marriages)
 				if(m.day == int(data.catalog.today)) preview_form_royal_marriage(data.catalog, m.first, m.second);
 			preview_replay_hires(data.catalog);
+			for(auto& r : data.catalog.rolled_autonomy_cuts) { // comparison mode: the save's AI autonomy cuts, retried until allowed
+				if(!r.done && r.day <= int(data.catalog.today))
+					r.done = preview_change_autonomy(data.catalog, r.country, r.province, false, data.catalog.today);
+			}
 			for(auto const& r : data.catalog.rolled_deaths) {
 				if(r.day != int(data.catalog.today)) continue;
 				auto& k = data.catalog.countries[r.country];
@@ -1449,6 +1453,22 @@ struct preview {
 							r.country = found->second;
 							r.day = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
 							data.catalog.rolled_hires.push_back(std::move(r));
+							continue;
+						}
+						// "autonomy TAG province date": the save's AI lowered that province's autonomy; date is the end date of the
+						// save's autonomy_decreased modifier, which lasts AUTONOMY_CHANGE_DURATION (10950 days; autonomy_change_time
+						// taken as 0, inferred) from the day of the command.
+						if(kind == "autonomy") {
+							preview_catalog::rolled_autonomy r;
+							int province = 0;
+							std::string date;
+							words >> province >> date;
+							r.country = found->second;
+							for(size_t p = 1; p < data.catalog.province_profiles.size(); ++p) // the EU4 province id (original_id)
+								if(int(data.catalog.province_profiles[p].original_id) == province) { r.province = uint16_t(p); break; }
+							if(!r.province) continue;
+							r.day = preview_calendar_days(preview_history_date(date)) - 10950 - data.catalog.start_days;
+							data.catalog.rolled_autonomy_cuts.push_back(r);
 							continue;
 						}
 						// "marriage A B date": a royal marriage the save's AI formed, replayed on that date (preview_form_royal_marriage).

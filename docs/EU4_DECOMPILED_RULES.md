@@ -3057,6 +3057,21 @@ Results (comparison mode, seed 3):
 - **Ledger slot 0 (salaries).** cmpledger shows 436.9 against the save's 293.2. This is the comparison window, not a rule. The save's rolling `lastyearexpense` holds December and January's salaries but not February's, which Mercator's ledger also books; the advisors are hired after the start bookings. Per country, the save's `totalexpensetable` slot 0 equals Mercator's wherever the advisors match (SWE 3.01, DAN 9.03, LIT 6.02, POL 9.03).
 - **Left.** 10 countries differ: advisors the save's AI hired and then fired, or replaced within the 83 days (HUN, TUR, VEN, HAB, ARA: higher salaries in the save).
 
+## Comparison runs replay the save's AI autonomy cuts (2026-12-05)
+
+The 1445 save holds `autonomy_decreased` on 14 provinces (ENG, ARA x2, GEO, VIJ, BEI, NOV x3, XIU x2, ETH, MIR, MOS),
+with end dates 1474.11.13 to 1474.12.14. The modifier lasts AUTONOMY_CHANGE_DURATION (10950 days) x
+(1 + autonomy_change_time), so the AI issued the lower-autonomy command (FUN_140aaa250) between 1444.11.13 and
+1444.12.14. Mercator's AI never lowers autonomy, so those provinces sat 25 autonomy higher, with 10 less unrest.
+
+- `rolls_options.py` prints `autonomy TAG province date` (EU4 province id, the modifier's end date).
+- Comparison runs apply `preview_change_autonomy(..., lower)` on end date - 10950 days, retrying until the command's
+  checks pass. autonomy_change_time is taken as 0 (inferred). The province id is matched through `original_id`.
+- The AI's own decision to lower autonomy is not traced (open).
+
+Seed 3, comparison mode: tax within 2% 596 -> 598, production 605 -> 607, unrest within 0.05 418 -> 419, treasury
+within 1 ducat 323 -> 323.
+
 ## Fetishist cults and dreamtime stories (2026-12-05)
 
 - **Rule (from the files).** `common/fetishist_cults` holds the cults (shamanism) and the dreamtime stories. The one a country holds applies its modifiers as a country modifier: `waaq_cult` global_unrest −2, `central_african_ancestor_cult` tolerance_own +2, `ancestor_story` global_unrest −2, `mwari_cult` discipline +0.025, and so on. Mercator had no cults, so every shamanist and dreamtime country was missing them.
