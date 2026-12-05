@@ -1288,6 +1288,17 @@ struct preview {
 			{ const preview_clock_profile _p("advance_rulers"); preview_advance_rulers(data.catalog, event_dice); } // natural deaths of rulers and heirs, heir births
 			for(auto const& m : data.catalog.rolled_marriages)
 				if(m.day == int(data.catalog.today)) preview_form_royal_marriage(data.catalog, m.first, m.second);
+			for(auto const& r : data.catalog.rolled_deaths) {
+				if(r.day != int(data.catalog.today)) continue;
+				auto& k = data.catalog.countries[r.country];
+				if(!k.owned) continue;
+				if(r.heirless) { k.heir.clear(); k.heir_birth = INT_MIN; k.heir_claim = 0; k.heir_personalities.clear(); }
+				preview_kill_ruler(data.catalog, r.country, &event_dice);
+				if(!k.ruler.empty() && !k.regency) {
+					if(r.skills[0] >= 0) k.ruler_skills = {r.skills[0], r.skills[1], r.skills[2]};
+					if(!r.personalities.empty()) { k.ruler_personalities = r.personalities; preview_sync_personality_modifiers(data.catalog); }
+				}
+			}
 			if(std::ranges::any_of(data.catalog.countries, [&](auto const& k) { return k.transfer_trade_to && k.transfer_trade_day == int(data.catalog.today); })) {
 				const preview_clock_profile _p("refresh_trade");
 				preview_refresh_trade(data.catalog);
@@ -1404,6 +1415,22 @@ struct preview {
 							const auto second = data.catalog.tag_index.find(other);
 							if(second == data.catalog.tag_index.end()) continue;
 							data.catalog.rolled_marriages.push_back({found->second, second->second, preview_calendar_days(preview_history_date(date)) - data.catalog.start_days});
+							continue;
+						}
+						// "death TAG date adm dip mil heirless": the save's ruler died that day (a monarch entry in its history after the
+						// start, not a republic's election); the new ruler gets the save's skills; heirless 1: the heir died before (the
+						// new ruler is not the history's last heir). Natural ruler deaths are then drawn but not applied.
+						if(kind == "death") {
+							std::string date;
+							preview_catalog::rolled_death r;
+							int heirless = 0;
+							words >> date >> r.skills[0] >> r.skills[1] >> r.skills[2] >> heirless;
+							r.heirless = heirless != 0;
+							r.personalities = k.ruler_personalities; // the "ruler" line (read before) holds the new ruler's
+							r.country = found->second;
+							r.day = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
+							data.catalog.rolled_deaths.push_back(r);
+							data.catalog.replay_deaths = true;
 							continue;
 						}
 						// "transfer A B date": a transfer of trade power (0.5) the save's AI agreed after the start (diplomacy's

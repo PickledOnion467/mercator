@@ -55,3 +55,22 @@ for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', 
 for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', d[c0:c1], re.S):
     for other, date in re.findall(r'\n\t\trival=\{\s*country="(\w+)"\s*date=([\d.]+)', m.group(2)):
         print('rival', m.group(1), other, date)
+# death TAG date adm dip mil heirless: a ruler who died after the start (a monarch={ } entry in the country's history
+# dated after 1444.11.11; a republic's are elections and are left out), with the new ruler's skills. heirless is 1 when
+# the new ruler is not the last heir the history names before that date (the heir died first: Athens, Loango).
+for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', d[c0:c1], re.S):
+    gov = re.search(r'\n\t\tgovernment=\{.*?government="?(\w+)', m.group(2), re.S)
+    if gov and gov.group(1) == 'republic': continue
+    h = m.group(2).find('\n\t\thistory={')
+    if h < 0: continue
+    hist = m.group(2)[h:m.group(2).find('\n\t\t}', h)]
+    heir = None
+    for date, body in re.findall(r'\n\t\t\t(\d+\.\d+\.\d+)=\{(.*?)\n\t\t\t\}', hist, re.S):
+        mon = re.search(r'\n\t\t\t\tmonarch=\{(.*?)\n\t\t\t\t\}', body, re.S)
+        if mon and tuple(int(x) for x in date.split('.')) > (1444, 11, 11):
+            sk = [re.search(r'\b' + k + r'=(\d+)', mon.group(1)) for k in ('ADM', 'DIP', 'MIL')]
+            new_id = re.search(r'id=(\d+)', mon.group(1))
+            heirless = 1 if heir and new_id and new_id.group(1) != heir else 0
+            print('death', m.group(1), date, *[s.group(1) if s else -1 for s in sk], heirless)
+        h2 = re.search(r'\n\t\t\t\their=\{\s*id=\{\s*id=(\d+)', body)
+        if h2: heir = h2.group(1)

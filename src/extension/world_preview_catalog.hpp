@@ -660,6 +660,12 @@ struct preview_catalog {
 	std::map<std::pair<unsigned, std::string>, size_t> rolled_event_options;
 	struct rolled_marriage { unsigned first = 0, second = 0; int day = 0; };
 	std::vector<rolled_marriage> rolled_marriages; // comparison runs: the save's royal marriages, replayed on their dates
+	// Comparison runs ("death" lines): the save's ruler deaths, each on its day, with the new ruler's skills (adm, dip, mil;
+	// -1 to keep Mercator's draw); heirless: the heir died first; personalities: the "ruler" line's, which are the new
+	// ruler's. With any such line, the daily natural-death roll of rulers is off.
+	struct rolled_death { unsigned country = 0; int day = 0; std::array<int, 3> skills{-1, -1, -1}; bool heirless = false; std::vector<std::string> personalities; };
+	std::vector<rolled_death> rolled_deaths;
+	bool replay_deaths = false;
 	std::map<unsigned, std::string> rolled_deities; // comparison runs: country -> the save's personal_deity // comparison runs: (country, event id) -> the AI's option
 	// history/advisors: each joins the pool of its location's owner from its date until its death_date (days since the start).
 	struct historical_advisor { preview_country::advisor advisor; uint16_t province = 0; int from = 0, until = INT_MAX; bool placed = false; };

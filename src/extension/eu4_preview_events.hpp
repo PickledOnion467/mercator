@@ -3349,7 +3349,7 @@ inline void preview_life_and_death_day(preview_catalog& catalog, std::mt19937& d
 		if(!c.ruler.empty() && !c.regency && c.ruler_birth != INT_MIN) {
 			const double chance = 4.0 * preview_age_death_factor(age_of(c.ruler_birth)) *
 				std::max(.1, 1.0 - preview_country_modifier(c, "monarch_lifespan")) / 182500.0;
-			if(roll(dice) < chance) { preview_kill_ruler(catalog, id, &dice); continue; }
+			if(roll(dice) < chance && !catalog.replay_deaths) { preview_kill_ruler(catalog, id, &dice); continue; } // a replayed run draws but ignores it
 		}
 		if(!c.heir.empty() && c.heir_birth != INT_MIN) {
 			const int age = age_of(c.heir_birth);

@@ -9759,3 +9759,10 @@ transfer MPH AYU 1445.1.8
 transfer BPR MPA 1444.11.15
 transfer BLM SUN 1444.12.31
 transfer MNA MGD 1444.12.18
+death ATH 1444.11.23 5 2 3 1
+death AVR 1444.12.24 4 2 5 1
+death LOA 1444.12.21 4 5 1 1
+death LDU 1444.11.15 0 5 2 0
+death JAN 1445.1.29 2 2 5 0
+death KND 1444.12.17 0 4 5 0
+death CNP 1444.12.15 3 2 4 0

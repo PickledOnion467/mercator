@@ -496,7 +496,9 @@ inline void preview_set_stability(preview_catalog& catalog, unsigned id, double 
 	const double before = preview_country_modifier(country, "global_tax_modifier");
 	const auto apply = [&](double stability, double sign) {
 		auto const& terms = stability > 0 ? catalog.positive_stability : catalog.negative_stability;
-		for(auto const& [key, value] : terms) country.start_modifiers[key] += sign * std::abs(stability) * value;
+		// Scaled by the signed level, like every level static: negative_stability's global_unrest -2 is +2 at -1, its
+		// interest -1 is +1 (1445 save: the countries at -1 after a ruler's death are 2 more restless).
+		for(auto const& [key, value] : terms) country.start_modifiers[key] += sign * stability * value;
 	};
 	apply(country.stability, -1.0);
 	country.stability = level;
