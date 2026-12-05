@@ -22,8 +22,9 @@ inline double preview_advisor_salary(preview_catalog const& catalog, preview_cou
 	double modifiers = preview_country_modifier(c, "advisor_cost") + preview_country_modifier(c, category[std::min<size_t>(2, a.category)]);
 	if(!a.culture.empty() && a.culture == c.culture_key) modifiers += preview_country_modifier(c, "same_culture_advisor_cost");
 	if(!a.religion.empty() && a.religion == c.religion_key) modifiers += preview_country_modifier(c, "same_religion_advisor_cost");
+	// The religion's own country block (Theravada advisor_cost -0.1: the 1445 save's AYU, KHM, LXA and AVA pay 0.9 x).
+	modifiers += preview_religion_modifier(catalog, c, "advisor_cost") + preview_religion_modifier(catalog, c, category[std::min<size_t>(2, a.category)]);
 	const double base = double(a.skill * a.skill) * (1.0 + 0.005 * double(std::max(0, year - 1444)));
-	(void)catalog;
 	return base * std::max(0.0, 1.0 + modifiers) * (a.discount ? 0.5 : 1.0);
 }
 // Hiring: an advisor from the pool takes its category's seat (replacing the one there); its type's modifiers apply.

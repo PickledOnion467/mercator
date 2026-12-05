@@ -1458,6 +1458,8 @@ struct preview {
 						// "autonomy TAG province date": the save's AI lowered that province's autonomy; date is the end date of the
 						// save's autonomy_decreased modifier, which lasts AUTONOMY_CHANGE_DURATION (10950 days; autonomy_change_time
 						// taken as 0, inferred) from the day of the command.
+						// "debase TAG": the save's AI debased its currency (preview_ai_debase; the non-embezzler path is not traced).
+						if(kind == "debase") { data.catalog.rolled_debasers.insert(found->second); continue; }
 						if(kind == "autonomy") {
 							preview_catalog::rolled_autonomy r;
 							int province = 0;

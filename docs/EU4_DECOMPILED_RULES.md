@@ -2580,10 +2580,11 @@ Inside 10%: tax, production, trade, gold, state, army, fleet and fort upkeep, an
 | Slot | Save | Mercator | Cause |
 |---|---|---|---|
 | income 5 / expense 21, vassal payments | 73.7 | 88.4 | Liberty desire is not modelled: five subjects pay nothing in the save (Syria, Transoxiana, Khalkha, Sirhind, Gondwana). |
-| income 9, loans (debasing) | 336.0 | 252.4 | The debase rule (docs/EU4_AI_TRACE.md, debasing) now fires for embezzler rulers: 24 of 25 right in comparison mode (210.1 there); the non-embezzler path (13 countries) is not identified. Mercator's 252.4 is two countries' loans for a negative treasury (Ottomans, Venice), not debasing; in comparison mode Ming adds 562 after two skill-3 hires and a random event. |
+| income 9, loans (debasing) | 336.0 | 956.8 (comparison, 2026-12-05) | Comparison runs now let only the save's 38 debasers debase (`debase TAG`; the non-embezzler test is not identified), which removed Muscovy, Mali and Gujarat (194 ducats). The rest is Ming's bank loan (562): Ming pays 10% more for advisors than in the save (176 vs 158.4) and its treasury goes negative. The save's 10% is not explained; tea's `modifier` (advisor_cost -0.1, "Trading in" a good, FUN_140d34d40) is the lead, and Mercator does not model trading-in bonuses. |
 | income 11 / expense 19, events | 411.3 / 48.9 | 126.4 / 322.8 | Random events, rolled per game. |
 | income 12, spoils of war | 57.5 | 0.0 | Peace deals during play (Castile, Tunis, Knights) are not modelled for the AI. |
-| expense 0, advisor salaries | 293.2 | 248.2 | The AI's advisor budget post is approximated; hiring thresholds differ (docs/EU4_AI_TRACE.md). |
+| expense 0, advisor salaries | 293.2 | 433.0 | The comparison window: the save's rolling table lacks February's salaries, which Mercator books (see "Comparison runs replay the save's advisor hires"). |
+| expense 1, interest | 0.0 | 4.0 | Ming's bank loan (income 9). |
 | expense 10, missionaries | 9.0 | 22.9 | The AI often avoids the capital, unexplained; the budget is calibrated. |
 | expense 11 / 12, raising armies and fleets | 2,190.5 / 50.0 | 0.0 | AI peacetime recruiting is not ported: the budget funds' writer is not found statically (runtime tracing needed). |
 | expense 23, supporting loyalists | 0.9 | 0.0 | One country; not modelled. |
@@ -3056,6 +3057,19 @@ Results (comparison mode, seed 3):
 
 - **Ledger slot 0 (salaries).** cmpledger shows 436.9 against the save's 293.2. This is the comparison window, not a rule. The save's rolling `lastyearexpense` holds December and January's salaries but not February's, which Mercator's ledger also books; the advisors are hired after the start bookings. Per country, the save's `totalexpensetable` slot 0 equals Mercator's wherever the advisors match (SWE 3.01, DAN 9.03, LIT 6.02, POL 9.03).
 - **Left.** 10 countries differ: advisors the save's AI hired and then fired, or replaced within the 83 days (HUN, TUR, VEN, HAB, ARA: higher salaries in the save).
+
+## Religions' own advisor_cost, and the save's debasers in comparison runs (2026-12-05)
+
+- **Advisor cost from the religion.** common/religions' `country = { }` block is not in a country's start modifiers
+  (preview_religion_modifier). Theravada (`buddhism`) has advisor_cost -0.1, and the 1445 save's Ayutthaya, Khmer, Lan
+  Xang and Ava pay exactly 0.9 x Mercator's hire prices. Salaries and hire prices now add the religion's advisor_cost
+  and category cost.
+- **Debasers.** `rolls_options.py` prints `debase TAG` for every country whose save holds `debase_recharge_need`. In
+  comparison runs only those countries debase; the rule's other checks are unchanged. The non-embezzler test (A - B) is
+  still not identified.
+
+Seed 3, comparison mode: tax 598 -> 598, production 607 -> 607, unrest 419 -> 421, treasury within 1 ducat 323 -> 324.
+Ledger slot 18 (hiring) 2,251.1 -> 2,230.9 (save 2,223.8); slot 9 (loans) 1,058.8 -> 956.8 (save 336.0).
 
 ## Comparison runs replay the save's AI autonomy cuts (2026-12-05)
 

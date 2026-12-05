@@ -107,3 +107,6 @@ for m in re.finditer(r'\n-(\d+)=\{\n(.*?)(?=\n-\d+=\{\n|\Z)', d[p0:p1], re.S):
     a = re.search(r'modifier="autonomy_decreased"\s*date=([\d.]+)', m.group(2))
     o = re.search(r'\n\t\towner="(\w+)"', m.group(2))
     if a and o: print('autonomy', o.group(1), m.group(1), a.group(1))
+# debase TAG: a country whose save holds debase_recharge_need (it debased its currency in play).
+for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', d[c0:c1], re.S):
+    if re.search(r'\n\t\tdebase_recharge_need=', m.group(2)): print('debase', m.group(1))

@@ -3,6 +3,7 @@
 #include "mercator/eu4/script.hpp"
 #include <climits>
 #include <optional>
+#include <set>
 #include <array>
 #include <memory>
 #include <unordered_map>
@@ -671,6 +672,7 @@ struct preview_catalog {
 	std::vector<rolled_hire> rolled_hires;
 	struct rolled_autonomy { unsigned country = 0; uint16_t province = 0; int day = 0; bool done = false; };
 	std::vector<rolled_autonomy> rolled_autonomy_cuts;
+	std::set<unsigned> rolled_debasers; // comparison mode: the countries the save shows debasing (debase_recharge_need)
 	std::map<std::pair<unsigned, std::string>, size_t> rolled_event_options;
 	// Comparison runs: the save's estate agenda per country ("agenda TAG key auto": key "-" when the save does not name it;
 	// auto: summon_the_diet gave the auto-completion flag).

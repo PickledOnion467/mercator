@@ -239,7 +239,10 @@ inline bool preview_ai_debase(preview_catalog& catalog, unsigned country, int to
 	// corruption of the ruler's personalities and the stability statics (inferred: the 1445 save's 13 debasers without an
 	// embezzler are 11 of its 15 countries at stability +1, positive_stability's yearly_corruption -0.02; the other 4 at +1,
 	// Moscow, Syria, Gujarat and Albania-before-January, are open).
-	if(!wants && (yearly >= -0.016 || c.stability < 0)) return false;
+	// Comparison mode: the save's debasers stand in for the A - B test, which is not identified (inferred replay).
+	if(!catalog.rolled_debasers.empty()) {
+		if(!catalog.rolled_debasers.contains(country)) return false;
+	} else if(!wants && (yearly >= -0.016 || c.stability < 0)) return false;
 	if(c.last_debase != INT_MIN && today - c.last_debase < 12 * 30) return false;
 	if(std::ranges::any_of(catalog.wars, [&](auto const& w) {
 			return std::ranges::find(w.attackers, country) != w.attackers.end() || std::ranges::find(w.defenders, country) != w.defenders.end(); }))
