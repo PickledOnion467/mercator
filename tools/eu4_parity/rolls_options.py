@@ -26,3 +26,16 @@ for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', 
 i = d.find('\ndiplomacy={'); j = d.find('\n}', i)
 for a, b, date in re.findall(r'royal_marriage=\{\s*first="(\w+)"\s*second="(\w+)"\s*start_date=([\d.]+)', d[i:j]):
     if tuple(int(x) for x in date.split('.')) > (1444, 11, 11): print('marriage', a, b, date)
+# goods PROVINCE key: the save's good for each province whose history has trade_goods = unknown (rolled at the start).
+# Needs the EU4 install: python rolls_options.py <save> <EU4 folder>
+if len(sys.argv) > 2:
+    import os
+    hist = os.path.join(sys.argv[2], 'history', 'provinces')
+    unknown = set()
+    for name in os.listdir(hist):
+        if re.search(r'trade_goods\s*=\s*unknown', open(os.path.join(hist, name), encoding='latin1').read()):
+            unknown.add(re.match(r'(\d+)', name).group(1))
+    ps = d.find('\nprovinces={'); pe = d.find('\ncountries={', ps)
+    for m in re.finditer(r'\n-(\d+)=\{(.*?)\n\t\}', d[ps:pe], re.S):
+        g = re.search(r'\n\t\ttrade_goods=(\w+)', m.group(2))
+        if g and m.group(1) in unknown: print('goods', m.group(1), g.group(1))

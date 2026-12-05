@@ -5252,6 +5252,20 @@ inline void preview_imperial_authority_tick(preview_catalog& catalog) {
 // (factor x the factors of the modifiers whose conditions hold in the province; an undecided condition counts as not
 // holding). The game rolls this per new game (the 1445.2.2 save has Wadai's two unknown provinces as wool); here a fixed
 // seed makes it repeatable. The weighted pick itself is inferred, not traced.
+// Gives a province a rolled good, replacing one rolled before (its force limits come off first).
+inline void preview_set_rolled_goods(preview_catalog& catalog, size_t p, preview_catalog::goods_chance const& g) {
+	auto& profile = catalog.province_profiles[p];
+	if(profile.goods_key != "unknown") {
+		if(p < catalog.province_land_forcelimit.size()) catalog.province_land_forcelimit[p] -= profile.goods_land_forcelimit;
+		if(p < catalog.province_naval_forcelimit.size()) catalog.province_naval_forcelimit[p] -= profile.goods_naval_forcelimit;
+	}
+	profile.goods_key = g.key;
+	profile.goods_base_price = g.price;
+	profile.goods_land_forcelimit = g.land_forcelimit;
+	profile.goods_naval_forcelimit = g.naval_forcelimit;
+	if(p < catalog.province_land_forcelimit.size()) catalog.province_land_forcelimit[p] += g.land_forcelimit;
+	if(p < catalog.province_naval_forcelimit.size()) catalog.province_naval_forcelimit[p] += g.naval_forcelimit;
+}
 inline void preview_assign_unknown_goods(preview_catalog& catalog, uint32_t seed) {
 	std::mt19937 dice{seed};
 	const int year = (catalog.start_days + int(catalog.today)) / 365;
@@ -5280,13 +5294,7 @@ inline void preview_assign_unknown_goods(preview_catalog& catalog, uint32_t seed
 		double roll = std::uniform_real_distribution<double>(0.0, total)(dice);
 		for(size_t i = 0; i < weights.size(); ++i) {
 			if(roll < weights[i] || i + 1 == weights.size()) {
-				auto const& g = catalog.goods_chances[i];
-				profile.goods_key = g.key;
-				profile.goods_base_price = g.price;
-				profile.goods_land_forcelimit = g.land_forcelimit;
-				profile.goods_naval_forcelimit = g.naval_forcelimit;
-				if(p < catalog.province_land_forcelimit.size()) catalog.province_land_forcelimit[p] += g.land_forcelimit;
-				if(p < catalog.province_naval_forcelimit.size()) catalog.province_naval_forcelimit[p] += g.naval_forcelimit;
+				preview_set_rolled_goods(catalog, p, catalog.goods_chances[i]);
 				break;
 			}
 			roll -= weights[i];

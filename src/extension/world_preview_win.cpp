@@ -1357,6 +1357,18 @@ struct preview {
 						std::istringstream words(line);
 						std::string kind, tag;
 						words >> kind >> tag;
+						// "goods PROVINCE key": the save's good for a province whose history has trade_goods = unknown, in place of
+						// the start roll (preview_assign_unknown_goods).
+						if(kind == "goods") {
+							std::string key;
+							words >> key;
+							const auto id = std::atoi(tag.c_str()); // the EU4 province id (the profiles' original_id)
+							const auto g = std::ranges::find_if(data.catalog.goods_chances, [&](auto const& x) { return x.key == key; });
+							if(g != data.catalog.goods_chances.end())
+								for(size_t p = 1; p < data.catalog.province_profiles.size(); ++p)
+									if(int(data.catalog.province_profiles[p].original_id) == id) { preview_set_rolled_goods(data.catalog, p, *g); break; }
+							continue;
+						}
 						const auto found = data.catalog.tag_index.find(tag);
 						if(found == data.catalog.tag_index.end()) continue;
 						auto& k = data.catalog.countries[found->second];
