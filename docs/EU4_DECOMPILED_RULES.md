@@ -2810,3 +2810,29 @@ Widening the range made things worse, every time:
 
 The extra merchants go to second merchants that the save leaves idle, such as the North American natives' in rio_grande
 and mississippi. So EU4 must have another restriction on sending that is not yet traced.
+
+**Traced: a merchant needs the node discovered (2026-12-05).**
+- The sendable test (FUN_1401be790) first calls FUN_1403532c0(country, the node's location province, 0, 1, 0, 0).
+  Province struct 0x2e10, so the "node" it tests is the province at its `location`.
+- That fails with TRADER_NOT_DISCOVERED unless the country is set in the province's discovered bits (+0x5e0). This
+  happens before the range test (FUN_1403520d0, TRADER_IN_RANGE).
+- Mercator now requires the location to be discovered by the country: the history's `discovered_by` names its tag or
+  technology group, or the country owns the province. Discovery during play is not modelled.
+
+The range itself (FUN_1403526b0):
+- The home node is always in range; otherwise it measures from the country's owned provinces, and its subjects'
+  under a flag.
+- Each distance is min(FUN_1402d2520 province distance, straight line to the location) × 1000 + 0.5
+  (DAT_141dc1938 = 1000.0, DAT_141d99d94 = 0.5), divided by (1000 + a bonus, 0 here).
+
+Results:
+
+| Metric | Before | After |
+|---|---|---|
+| Production, seed 3 comparison | 514 | 527 |
+| Production, plain run | 482 | 495 |
+| Merchants on the save's node | 887 | 889 |
+| Treasury within 1 | 286 | 284 |
+
+The Swahili cities' gulf_of_aden merchants (above) remain open: the location distance, 320–400 px, still exceeds
+their range.

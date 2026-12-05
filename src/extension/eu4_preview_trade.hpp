@@ -492,6 +492,15 @@ inline void preview_ai_merchants(preview_catalog& catalog, unsigned player, bool
 					if(catalog.owners[p] == c && catalog.province_profiles[p].trade_node_index == n) return true;
 				const auto found = n < catalog.trade_node_location.size() ? compact_of.find(catalog.trade_node_location[n]) : compact_of.end();
 				if(found == compact_of.end() || found->second >= catalog.army_positions.size() || catalog.army_positions[found->second].x < 0.f) return false;
+				// The node's location province must be discovered by the country (FUN_1403532c0: TRADER_NOT_DISCOVERED, the
+				// province's per-country discovered bits at +0x5e0), checked before the range. Taken from the history's
+				// discovered_by (technology group or tag) or ownership; discovery during play is not modelled.
+				{
+					auto const& loc = catalog.province_profiles[found->second];
+					const bool known = (found->second < catalog.owners.size() && catalog.owners[found->second] == c) ||
+						std::ranges::any_of(loc.discovered_by, [&](std::string const& d) { return d == k.tag || d == k.technology_group_key; });
+					if(!known) return false;
+				}
 				const auto at = pixels(found->second);
 				return std::ranges::any_of(own[c], [&](glm::vec2 o) { return glm::distance(o, at) <= range; });
 			};
