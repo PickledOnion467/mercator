@@ -2860,3 +2860,17 @@ Their country blocks differ from their neighbours' only in `transfer_trade_power
 | tax / unrest / treasury within 1 | 580 / 391 / 284 | 580 / 391 / 285 |
 
 Still low with no transfer: KED, RAS, YEM (about -20%) and TSC (-17%); no shared deal, alliance or league was found.
+
+## Production leaders (2026-12-05)
+
+The `production_leader` static modifier (trade_goods_size_modifier +0.1) was not applied. The 1445 save's
+`production_leader_tag` list (one tag a good, in the change_price order after a leading unknown entry) names for every good
+the country with the highest `produced_goods_value` of it. Mercator now gives that country +0.1 goods produced in the good's
+provinces (eu4_preview_economy.hpp). Kano (dyes), Tlaxcala (sugar) and Xiu (cocoa) produced x 1.1 in the save against x 1.0;
+Ming leads eight goods. Ties and any minimum amount are not traced.
+
+| 83 days, seed 3, comparison mode | before | after |
+|---|---|---|
+| production within 2% | 537 | 548 |
+| goods within 1% (goodsplit) | 502 | 517 |
+| tax within 2% / treasury within 1 | 580 / 285 | 581 / 288 |

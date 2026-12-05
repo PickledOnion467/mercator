@@ -217,6 +217,29 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		if(owner < catalog.countries.size() && catalog.countries[owner].transfer_trade_to && int(catalog.today) >= catalog.countries[owner].transfer_trade_day) member = true;
 		return (member ? 1.0 : 0.5) * std::clamp(held / node_total[n], 0.0, 1.0);
 	};
+	const auto goods_factor = [&](size_t p, unsigned owner) {
+		auto const& country = catalog.countries[owner];
+		return 1 + catalog.province_local_goods[p] + merchant_bonus(p, owner) + preview_country_modifier(country, "trade_goods_size_modifier") +
+			preview_country_modifier(country, "global_trade_goods_size_modifier") + preview_religion_modifier(catalog, country, "global_trade_goods_size_modifier");
+	};
+	// The production_leader static (trade_goods_size_modifier +0.1): the country producing the most of a trade good gets it in
+	// that good's provinces. The 1445 save's production_leader_tag list (one tag a good, in the change_price order) names
+	// for every good the country with the highest produced_goods_value: Kano (dyes), Tlaxcala (sugar), Xiu (cocoa) and Tuscarora
+	// (tobacco) produce x 1.1 there, Ming in eight goods. Ties and any minimum are not traced.
+	std::unordered_map<std::string, std::pair<unsigned, double>> production_leader;
+	{
+		std::unordered_map<std::string, std::unordered_map<unsigned, double>> produced;
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+			const unsigned owner = catalog.owners[p];
+			if(!owner || owner >= catalog.countries.size() || catalog.province_profiles[p].goods_key.empty()) continue;
+			produced[catalog.province_profiles[p].goods_key][owner] += catalog.province_raw_goods[p] * goods_factor(p, owner);
+		}
+		for(auto const& [good, by_country] : produced)
+			for(auto const& [c, amount] : by_country) {
+				auto& best = production_leader[good];
+				if(amount > best.second || (amount == best.second && c < best.first)) best = {c, amount};
+			}
+	}
 	std::vector<double> tax(catalog.countries.size()), production(catalog.countries.size()), gold(catalog.countries.size()), men(catalog.countries.size()),
 		land_extra(catalog.countries.size()), naval_extra(catalog.countries.size()), land_dev(catalog.countries.size()), coastal_dev(catalog.countries.size()), sailors(catalog.countries.size());
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
@@ -261,10 +284,9 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 			preview_country_modifier(country, "global_tax_modifier") + preview_religion_modifier(catalog, country, "global_tax_modifier")) *
 			(1.0 - (country.capital == p ? 0.0 : profile.local_autonomy) / 100.0); // CAPITAL_MAX_AUTONOMY 0
 		tax[owner] += catalog.province_tax[p];
-		const double goods = catalog.province_raw_goods[p] *
-			(1 + catalog.province_local_goods[p] + merchant_bonus(p, owner) +
-				preview_country_modifier(country, "trade_goods_size_modifier") +
-				preview_country_modifier(country, "global_trade_goods_size_modifier") + preview_religion_modifier(catalog, country, "global_trade_goods_size_modifier"));
+		const auto leader = production_leader.find(profile.goods_key);
+		const bool leads = leader != production_leader.end() && leader->second.first == owner && leader->second.second > 0;
+		const double goods = catalog.province_raw_goods[p] * (goods_factor(p, owner) + (leads ? 0.1 : 0.0));
 		// The trade value: goods x price x (1 + the province's trade_value_modifier: incense's province block +0.1, as the
 		// Gulf of Aden's incense provinces show against the 1445 save). Production does not use it.
 		catalog.province_trade_value[p] = goods * profile.goods_base_price *
