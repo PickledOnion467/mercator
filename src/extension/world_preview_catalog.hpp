@@ -266,6 +266,7 @@ struct preview_country {
 	bool estates_known = false;
 	unsigned rank = 0, religion_icon = 0, technology_level = 0, forts = 0;
 	unsigned history_accepted_cultures = 0; // add_accepted_culture left standing in the history at the start date
+	double uncontested_core_prestige = 0; // the static uncontested_cores x its cores on provinces others own (yearly prestige)
 	// The newest unit of each kind the start technology has unlocked, as EU4's military and technology views list
 	// them: infantry, cavalry, artillery, heavy ship, light ship, galley, transport (empty when none).
 	std::array<std::wstring, 7> units;
@@ -894,6 +895,7 @@ struct preview_catalog {
 	// provinces in a peace (aggressive expansion, not modelled, may count against them).
 	std::unordered_set<unsigned> war_veterans, conquerors;
 	double peace_war_exhaustion = -0.1; // the static modifier `peace`'s war_exhaustion
+	double uncontested_cores_prestige = -0.1; // the static modifier `uncontested_cores`'s prestige, per core
 	double peace_global_autonomy = -0.1; // the static modifier `peace`'s global_autonomy (monthly autonomy change)
 	double total_occupation_war_exhaustion = 0.005; // the static modifier total_occupation's war_exhaustion, per occupied percent
 	double total_blockaded_war_exhaustion = 0.1; // the static modifier total_blockaded's war_exhaustion, fully blockaded

@@ -488,16 +488,32 @@ inline void preview_pay_overlords(preview_catalog& catalog) {
 // from the saves' fixed-point values: from 5, two updates give 4.960 at power projection 0 or 1 and 4.961 at 2 (step
 // -0.020 then -0.019), -4.960 and -4.958 below 0; all 495 such countries of the 1444 save fit, and 5 updates give the
 // 1445 save's 4.900 / 4.902 / 4.904.
+// The static uncontested_cores (prestige -0.1 a year) applies scaled by the country's count at +0x20f4 (eu4.exe
+// FUN_140934640: the static at the statics table +0x7f0, scale = the count x 1000), the cores it holds on provinces another
+// country owns. In the 1445 save a country's prestige is 0.041 under Mercator's for each such core (1 core: 31 of 44
+// countries at -0.040 to -0.043; 2: -0.083; 4: -0.164), the 5 updates x -0.1 / 12. Which cores count is inferred: leaving
+// out those on its own subjects' provinces fits 56 of the 84 countries with such cores (all cores: 49); the rest, for
+// example Naples on Aragon's or Afghanistan on the Timurids', pay less or nothing, unexplained.
+inline void preview_count_uncontested_cores(preview_catalog& catalog) {
+	std::vector<unsigned> count(catalog.countries.size(), 0);
+	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p)
+		for(const auto c : catalog.province_profiles[p].core_countries)
+			if(c != catalog.owners[p] && c < count.size()
+					&& !std::ranges::any_of(catalog.countries[c].subjects, [&](auto const& sub) { return sub.first == catalog.owners[p]; }))
+				++count[c];
+	for(size_t id = 0; id < catalog.countries.size(); ++id) catalog.countries[id].uncontested_core_prestige = catalog.uncontested_cores_prestige * count[id];
+}
 inline void preview_prestige_month(preview_country& country) {
 	const auto modifier = [&](char const* key) {
 		const auto found = country.start_modifiers.find(key);
 		return found == country.start_modifiers.end() ? 0.0 : found->second;
 	};
-	const double step = (modifier("prestige") - country.prestige * modifier("prestige_decay")) / 12.0 * 1000.0;
+	const double step = (modifier("prestige") + country.uncontested_core_prestige - country.prestige * modifier("prestige_decay")) / 12.0 * 1000.0;
 	country.prestige = std::clamp(country.prestige + std::trunc(step + (step < 0 ? -1e-6 : 1e-6)) / 1000.0, -100.0, 100.0);
 }
 inline void preview_advance_military_month(preview_catalog& catalog, preview_military_sim_rules const& rules = {}) {
 	preview_pay_overlords(catalog);
+	preview_count_uncontested_cores(catalog);
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
 		auto& country = catalog.countries[id];
 		if(!country.economy.known) continue;

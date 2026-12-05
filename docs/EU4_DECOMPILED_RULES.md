@@ -3203,3 +3203,17 @@ It holds even for Toulouse, whose `add_accepted_culture` names its own primary c
 Mercator adds `2 × history_accepted_cultures` after the start armies (`world_preview_win.cpp`). The extra prestige decides who is the higher party in the save's royal marriages, and so who loses FORM_MARRIAGE_HIGHER_PRESTIGE legitimacy, which moves unrest through the legitimacy static.
 
 83-day run, seed 3: unrest within 0.05 went from 426 to 438. Tax (605), production (607) and treasury (337) are unchanged.
+
+## Uncontested cores cost prestige (2026-12-05)
+
+`FUN_140934640` applies the static `uncontested_cores` (prestige −0.1 a year), scaled by an integer count at country +0x20f4 (scale = count × 1000; the static sits at the statics table +0x7f0, `FUN_1408ed850`). The count is the cores the country holds on provinces another country owns.
+
+In the 1445 save, a country's prestige was 0.041 below Mercator's for each such core: 1 core, −0.040 to −0.043 (31 of 44 countries); 2 cores, −0.083; 4 cores, −0.164. That is Mercator's 5 prestige updates × −0.1 / 12.
+
+Which cores count is inferred:
+- leaving out cores on the country's own subjects' provinces fits 56 of the 84 countries with such cores (counting all of them fits 49);
+- the rest pay less or nothing, unexplained (for example Naples on Aragon's provinces, Afghanistan on the Timurids', Hungary on Croatia's).
+
+These small prestige amounts decide who is the higher party in the save's royal marriages, and so who loses legitimacy.
+
+83-day run, seed 3: unrest within 0.05 went from 438 to 442 (443 when counting all cores). Tax 605, production 607 and treasury 337 are unchanged.

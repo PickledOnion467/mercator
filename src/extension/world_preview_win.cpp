@@ -1602,6 +1602,7 @@ struct preview {
 				// Two monthly prestige updates before the first day (both saves' prestige: 5 -> 4.960 two days in, 4.900 after the three
 				// month ends to 1445.2.1; the setup's MonthlyUpdateSerial and one more, as the start month's booking), with the rivals'
 				// power projection.
+				preview_count_uncontested_cores(data.catalog);
 				for(int i = 0; i < 2; ++i) {
 					preview_rival_power_projection_month(data.catalog);
 					preview_apply_power_projection_static(data.catalog);
