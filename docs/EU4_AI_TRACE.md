@@ -526,3 +526,19 @@ So the wanted-province score's "revolts" term reads: when the AI is not a mercha
   - The save's picks bound each budget between 0.13 and 0.9 ducats, with no fixed share of income.
   - EU4 rarely picks the capital, which Mercator puts first. Not from the +0x46e filter; the cause is not found. Next: `FUN_1402ffc60` (if it is not the tolerance, the divisor and filter change), and whether +0x340 is the area.
   - Missionary upkeep: 22.9 in Mercator against 9.0 in the save.
+
+
+## Autonomy changes (traced in part, 2026-12-05; not ported)
+
+`FUN_1400a84f0` is the AI's autonomy routine. It walks the owned provinces and issues at most one command per call: lower (0x3050, vtable 0x141cdfe00, executed by `FUN_140aaa250`) or raise (0x304f, vtable 0x141cdfea8).
+
+- **Thresholds** (thousandths). Raising: 15 or 25 (25 when the game flag at game +0x2420 +0xe8 is set). Lowering: −5 or +5. Each is raised by 4 per government entry with flag +0x4b6. The raise threshold gains 20 for a province without the country's core (+0x490), and half of `FUN_140a091b0(province, 0)` when `FUN_140a273a0` holds. The lower threshold loses 1 per point of `FUN_140a091b0` when positive, and adds a value from list +0x2f0.
+- **Lowering** needs:
+  - the projected unrest (`FUN_140a07320` with +0x2de4) at or below the lower threshold;
+  - autonomy (+0x2df0) above the province's minimum (+0x428), the clamped value at least DECREASE_AUTONOMY_MIN;
+  - not at war (+0x289b);
+  - owner and controller the country;
+  - no rebels (`FUN_1409f9ae0`);
+  - a check `FUN_140acccf0`.
+- **Raising** needs the projected unrest at or above the raise threshold, `FUN_140a091b0` above 9 and `FUN_1403dc1c0`.
+- **1445 save.** 14 provinces in 10 countries were lowered, all on 19 November 1444: England 177, Aragon 197 and 2988, Georgia 462, Vijayanagar 540, Beijing 655, Novgorod 1776, 4122 and 4256, Xiu 2633 and 2651, Ethiopia 2770, Mirebalais 4030, Muscovy 4262. All 14 have unrest at or below −5 and autonomy at least 25, but so do 173 provinces in Mercator. What decides among them (`FUN_140a091b0`, `FUN_140a07320`, the minimum autonomy at +0x428) is not identified.
