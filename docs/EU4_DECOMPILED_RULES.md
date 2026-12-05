@@ -2697,3 +2697,16 @@ EU4's AI formed 230 royal marriages in the 83 days; Mercator's forms none. Porti
   |---|---|---|
   | Average unrest within 0.05 | 348 | 352 |
   | Treasury within 1 | 283 | 285 |
+
+## Same-culture-group provinces have no culture unrest (2026-12-05)
+
+- **Rule.** A province whose culture is in the owner's culture group, but not accepted, takes the `same_culture_group` static: tax, manpower and sailors only. It does not take `non_accepted_culture`'s `local_unrest` +2. Mercator's tax already used the same-group term. The unrest had used +2.
+- **Evidence (1445 save).** Guelders' Flemish province, and Mainz's and Thuringia's Franconian ones, made those countries exactly 1 too high on average unrest.
+- **Effect (83 days, seed 3).** 27 countries gained, none lost.
+
+  | Run | Average unrest within 0.05, before | After |
+  |---|---|---|
+  | Comparison mode | 353 | 379 |
+  | Plain run | 294 | 314 |
+
+- **Random events.** Of the remaining 286 unrest misses, 16 come from event modifiers fired in one game and not the other, such as `obscurantism` (+2) and `the_statue_in_restraint_of_appeals`.
