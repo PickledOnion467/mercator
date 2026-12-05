@@ -6104,22 +6104,46 @@ inline void preview_corruption_month(preview_catalog& catalog) {
 		const double lag = high - low > 2 ? std::min(.5, double(high - low - 2) * .1) : 0.0;
 		c.start_modifiers["yearly_corruption"] += lag - c.tech_lag_corruption;
 		c.tech_lag_corruption = lag;
-		// The AI roots out corruption (the budget's corruption post, eu4.exe FUN_140121220): its slider is what
-		// CORRUPTION_BUDGET_FRACTION (0.25) x monthly income buys of the full cost, at most 1; the share used is then only what
-		// the corruption needs (preview_root_out_share). The post's allocation is not ported (an approximation). 1445 save: 116
-		// countries spent 24.6 ducats, nearly all with corruption from 0.002 to 0.015, and none still spending in the last month.
-		// Only while corruption is above 0 (inferred: continuous spending against the yearly gain cost 3x the save's).
+		// The AI roots out corruption through the budget's corruption post (eu4.exe FUN_140121220). Its slider (+0xed4) is
+		// the post's spending (+0x450) / the full cost, at most 1 (FUN_1400b0fa0). The post's maximum, with x the corruption,
+		// T = max(1, DEBASE_ADDED_CORRUPTION 2), u the share needed (FUN_1403ed920, cap 1), base the yearly corruption without
+		// the root-out and offset = full cost x base / (u x 1) (what holds the corruption against its yearly gain):
+		// nothing with 2x < the number of loans, or unless u x (-1) + base < 0.001; x <= T/4: 0; T/4 < x < T/2: offset x
+		// (x - T/4) / (T/4); T/2 <= x <= T: offset; x > T: offset + (full - offset) x (x - T) / (max(10, T + 1) - T), full
+		// beyond; at most CORRUPTION_BUDGET_FRACTION (0.25) x monthly income. The post's minimum (0.2 x the maximum above T)
+		// and the allocation between posts are not ported: Mercator spends the maximum. The share used is then only what the
+		// corruption needs (preview_root_out_share). 1445 save: 116 countries spent 24.6 ducats, the 38 near 2.0 corruption
+		// (debased) only enough to slow its gain; the save's spending at near-zero corruption is not explained by this post.
 		if(const unsigned id = unsigned(&c - catalog.countries.data()); id != catalog.player) {
 			const double income = c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold +
 				(id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0);
 			const double full = .05 * preview_autonomy_adjusted_development(catalog, id);
-			c.root_out_slider = full > 0 && c.corruption > 0 ? std::clamp(.25 * income / full, 0.0, 1.0) : 0.0;
+			c.root_out_slider = 0;
+			if(full > 0) {
+				const double r = preview_root_out_yearly(catalog);
+				const double base = preview_country_modifier(c, "yearly_corruption") - c.root_out_applied * r;
+				const double needed = r < 0 ? std::clamp(std::ceil(std::max(0.0, (12.0 * c.corruption + base) / -r) * 100.0 - 1e-9) / 100.0, 0.0, 1.0) : 0.0;
+				const double reduction = r * needed; // local_164
+				const double T = std::max(1.0, 2.0); // DEBASE_ADDED_CORRUPTION
+				double most = 0;
+				if(2.0 * c.corruption >= double(c.military.loans.size()) && reduction < 0 && reduction + base < .001) {
+					const double offset = std::max(0.0, full * base / -reduction); // uVar16
+					const double x = c.corruption;
+					if(x <= T / 4) most = 0;
+					else if(x < T / 2) most = (x - T / 4) / (T / 4) * offset;
+					else if(x <= T) most = offset;
+					else { const double top = std::max(10.0, T + 1); most = x < top ? offset + (full - offset) * (x - T) / (top - T) : full; }
+				}
+				most = std::min(most, .25 * income); // CORRUPTION_BUDGET_FRACTION
+				c.root_out_slider = std::clamp(most / full, 0.0, 1.0);
+			}
 		}
 		if(const double u = preview_root_out_share(catalog, c); u != c.root_out_applied) {
 			for(auto const& [key, value] : catalog.root_out_modifiers) c.start_modifiers[key] += value * (u - c.root_out_applied);
 			c.root_out_applied = u;
 		}
-		{ const double cost = preview_root_out_cost(catalog, unsigned(&c - catalog.countries.data())); c.military.treasury -= cost; c.military.expense_book[27] += cost; }
+		{ const double cost = preview_root_out_cost(catalog, unsigned(&c - catalog.countries.data())); c.military.treasury -= cost; c.military.expense_book[27] += cost;
+		}
 		c.corruption = std::clamp(c.corruption + preview_country_modifier(c, "yearly_corruption") / 12.0, 0.0, 100.0);
 		const double share = c.corruption / 100.0, delta = share - c.corruption_applied;
 		if(delta == 0) continue;

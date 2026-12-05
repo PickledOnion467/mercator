@@ -2554,7 +2554,7 @@ Against the 1445 save's 39 owned provinces that started unknown, Mercator now ma
 
 The static `inverse_religious_unity` now applies × (1 − unity). It gives global_unrest +3, yearly_corruption +0.1 and stability_cost_modifier +1, among others. Mercator had not applied it at all.
 
-**The AI roots out corruption** while its corruption is above 0. Its slider is what CORRUPTION_BUDGET_FRACTION (0.25) × monthly income buys of the full cost, at most 1; the share used is only what the corruption needs. The budget post itself is approximated.
+**The AI roots out corruption** through the budget's corruption post; see "The AI's corruption post" below (2026-12-05), which replaced the earlier approximation.
 
 Against the 1445 save:
 - spenders: 104 against the save's 116;
@@ -2587,7 +2587,7 @@ Inside 10%: tax, production, trade, gold, state, army, fleet and fort upkeep, an
 | expense 10, missionaries | 9.0 | 22.9 | The AI often avoids the capital, unexplained; the budget is calibrated. |
 | expense 11 / 12, raising armies and fleets | 2,190.5 / 50.0 | 0.0 | AI peacetime recruiting is not ported: the budget funds' writer is not found statically (runtime tracing needed). |
 | expense 23, supporting loyalists | 0.9 | 0.0 | One country; not modelled. |
-| expense 27, rooting out corruption | 24.6 | 58.1 | The corruption budget post is approximated. |
+| expense 27, rooting out corruption | 24.6 | 3.0 (2026-12-05) | The post is ported, except its minimum. The save's spending at near-zero corruption is open. |
 
 
 ## Ruler personalities' modifiers, and a comparison mode for random rolls
@@ -2963,3 +2963,43 @@ Open: the completed agenda is drawn at random within the save's estate, so the +
 (Champa, Samoa and Benin still miss it in this seed). Benin and Champa also lose a stability level to an event. Later diets
 (1445.1.x: Papal State, Jenne, Kong, Wadai, Nupe, Mewar) follow the drift to below 50 at the next month. Loyalty drift for
 day-of-month slots beyond the month's length (ids % 30 = 28, 29 in February) does not run that month (unverified).
+
+## The AI's corruption post (2026-12-05)
+
+The corruption post of the AI budget is `FUN_140121220`. The slider (country +0xed4) is set by `FUN_1400b0fa0` to the post's spending (+0x450, copied from +0x828) divided by the full cost (CORRUPTION_COST 0.05 × autonomy-adjusted development), at most 1.
+
+The post's maximum uses these terms:
+- x: the corruption (+0xed0).
+- T: max(1, DEBASE_ADDED_CORRUPTION), which is 2.
+- u: the share needed (`FUN_1403ed920`, capped at 1).
+- base: the yearly corruption without the root-out.
+- offset: full cost × base / (u × 1), the spending that holds corruption against its yearly gain.
+
+The post spends nothing when 2x is below the number of loans, or unless u × (−1) + base < 0.001. Otherwise the maximum depends on x:
+
+| Corruption x | Maximum |
+|---|---|
+| x ≤ T/4 | 0 |
+| T/4 < x < T/2 | offset × (x − T/4) / (T/4) |
+| T/2 ≤ x ≤ T | offset |
+| T < x < max(10, T + 1) | offset + (full − offset) × (x − T) / (max(10, T + 1) − T) |
+| beyond that | full |
+
+- The maximum is at most CORRUPTION_BUDGET_FRACTION (0.25) × monthly income.
+- The post's minimum is 0.2 × the maximum above T, and 0 otherwise. Its priority is 5x, scaled between T/2 and T.
+- The player branch (tag = game +0x1b50) is min 0.2 × full, max full and priority 10x. It does not apply to Mercator's AI.
+
+**Mercator.** `preview_corruption_month` spends the maximum. The minimum and the allocation between posts are not ported, so the maximum is an approximation.
+
+**Save check.** In the save, the 38 countries near 2.0 corruption are the ones that debased. They keep it (EPI 2.011, slider 0.009) and spend only enough to slow its yearly gain, which matches the offset row. Before this change, Mercator rooted their 2 corruption out at up to 0.25 × income.
+
+**Open gap.** The save's other spenders have near-zero corruption (0.002–0.015). Each spent at most about 0.2 of one month's full cost: 12 countries at 0.2 (ENG, POL, SCO, JNN …) and the rest from 0.01 to 0.15. This post does not explain that spending, since it gives 0 at x ≤ 0.5. Ledger slot 27 is now 3.0 against the save's 24.6, where it was 77.0.
+
+Results on the 83-day France1445_02_02 run, seed 3:
+
+| Metric | Comparison mode | Plain run |
+|---|---|---|
+| Treasury within 1 ducat | 287 → 294 | 268 → 272 |
+| Tax within 2% | 584, unchanged | 545, unchanged |
+| Production within 2% | 601, unchanged | 524, unchanged |
+| Average unrest within 0.05 | 412 → 411 | 299, unchanged |
