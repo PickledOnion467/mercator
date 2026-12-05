@@ -2541,3 +2541,13 @@ Against the 1445 save:
 - spending: 41.0 ducats against 24.6. Spending every month against the yearly gain cost 58.1, three times the save for the same countries, so the "only above 0" condition is inferred;
 - corruption within 0.01: 599 of 665 (573 before);
 - average unrest within 0.05: 309 (301 before).
+
+
+## What is left of the tax and production misses: random start rolls
+
+Rebuilding EU4's tax and production from the 1445 save's own values (base tax and production, autonomy, prices) shows the remaining misses come in exact 10% steps. These are ruler personalities, which EU4 rolls per game at the start.
+- **Tax.** Lüneburg, Pattala and others pay exactly base × 1.0 against Mercator's 1.1. Their rulers are `greedy_personality` (global_tax_modifier −0.1).
+- **Production.** Crimea, Ghoraghat, Tyo and Rifu produce exactly raw goods × 1.02 × 1.1. Their rulers are `industrious_personality` (global_trade_goods_size_modifier +0.1); `midas_touched` and `merchant_basileus` are the other two that matter.
+- **Scale.** 38 of the 128 tax misses and 36 of the 189 production misses have a tax- or production-relevant personality in the save that Mercator's own roll does not reproduce.
+
+So a large share of the remaining misses is per-game randomness: personalities, random events, and the start's goods for `unknown` provinces. Mercator cannot match one saved game's rolls. Measuring rule parity beyond this needs either a second reference save from the same start (to measure the noise floor) or a comparison mode that copies the save's random start rolls.
