@@ -2526,3 +2526,18 @@ The triggers added:
 - `development_discounting_tribal = N`: province development at least N. The tribal-land discount is not modelled. Cloth, glass and paper need 18.
 
 Against the 1445 save's 39 owned provinces that started unknown, Mercator now matches 27 (20 before). EU4 rolls these per game: the 1444 and 1445 saves agree on only 26 of 39. Production within 2% rose from 465 to 474.
+
+
+## Religious unity and rooting out corruption
+
+**Religious unity** is the share of a country's development in its state religion, plus the `religious_unity` modifier, kept between 0 and 1. In the 1445 save it matches for 610 of 651 countries. Bengal, the Bahmanis and Delhi stand at 0.5 (a share of 0 + the Indian sultanate's 0.5); the Ottomans at 0.742 (0.512 + 0.25). This is inferred from the saves; the engine code is not traced.
+
+The static `inverse_religious_unity` now applies × (1 − unity). It gives global_unrest +3, yearly_corruption +0.1 and stability_cost_modifier +1, among others. Mercator had not applied it at all.
+
+**The AI roots out corruption** while its corruption is above 0. Its slider is what CORRUPTION_BUDGET_FRACTION (0.25) × monthly income buys of the full cost, at most 1; the share used is only what the corruption needs. The budget post itself is approximated.
+
+Against the 1445 save:
+- spenders: 104 against the save's 116;
+- spending: 41.0 ducats against 24.6. Spending every month against the yearly gain cost 58.1, three times the save for the same countries, so the "only above 0" condition is inferred;
+- corruption within 0.01: 599 of 665 (573 before);
+- average unrest within 0.05: 309 (301 before).

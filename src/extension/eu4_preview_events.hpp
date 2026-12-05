@@ -5786,6 +5786,17 @@ inline void preview_corruption_month(preview_catalog& catalog) {
 		const double lag = high - low > 2 ? std::min(.5, double(high - low - 2) * .1) : 0.0;
 		c.start_modifiers["yearly_corruption"] += lag - c.tech_lag_corruption;
 		c.tech_lag_corruption = lag;
+		// The AI roots out corruption (the budget's corruption post, eu4.exe FUN_140121220): its slider is what
+		// CORRUPTION_BUDGET_FRACTION (0.25) x monthly income buys of the full cost, at most 1; the share used is then only what
+		// the corruption needs (preview_root_out_share). The post's allocation is not ported (an approximation). 1445 save: 116
+		// countries spent 24.6 ducats, nearly all with corruption from 0.002 to 0.015, and none still spending in the last month.
+		// Only while corruption is above 0 (inferred: continuous spending against the yearly gain cost 3x the save's).
+		if(const unsigned id = unsigned(&c - catalog.countries.data()); id != catalog.player) {
+			const double income = c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold +
+				(id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0);
+			const double full = .05 * preview_autonomy_adjusted_development(catalog, id);
+			c.root_out_slider = full > 0 && c.corruption > 0 ? std::clamp(.25 * income / full, 0.0, 1.0) : 0.0;
+		}
 		if(const double u = preview_root_out_share(catalog, c); u != c.root_out_applied) {
 			for(auto const& [key, value] : catalog.root_out_modifiers) c.start_modifiers[key] += value * (u - c.root_out_applied);
 			c.root_out_applied = u;
@@ -6248,13 +6259,14 @@ inline void preview_apply_prestige_and_marriages(preview_catalog& catalog) {
 //    (eu4.exe reads country +0x2020); Mercator does not mothball. The 1445 save's army tradition rises about 1 a year for
 //    countries without other sources (Hungary 5 -> 5.29, Denmark 9 -> 9.23), where Mercator's only decayed.
 inline void preview_apply_level_modifiers(preview_catalog& catalog) {
-	std::vector<double> fort_sum(catalog.countries.size(), 0.0), development(catalog.countries.size(), 0.0);
+	std::vector<double> fort_sum(catalog.countries.size(), 0.0), development(catalog.countries.size(), 0.0), faithful(catalog.countries.size(), 0.0);
 	std::vector<int> best_fort(catalog.countries.size(), 0);
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
 		const unsigned o = catalog.owners[p];
 		if(!o || o >= catalog.countries.size()) continue;
 		auto const& d = catalog.province_profiles[p].development;
 		development[o] += double(d[0] + d[1] + d[2]);
+		if(catalog.province_profiles[p].religion_key == catalog.countries[o].religion_key) faithful[o] += double(d[0] + d[1] + d[2]);
 		if(p < catalog.fort_levels.size()) best_fort[o] = std::max(best_fort[o], int(catalog.fort_levels[p]));
 	}
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.fort_levels.size(); ++p) {
@@ -6278,6 +6290,11 @@ inline void preview_apply_level_modifiers(preview_catalog& catalog) {
 			// 60 of 92 (57 without). negative_piety (mysticism, piety_church_loyalty_modifier -0.1) is left out: the save's
 			// mystic countries (QAR -0.65, MSY -0.9) hold clergy loyalty 30.5-30.7, as others do, where it gave 29.5.
 			if(name == "positive_piety") return std::max(0.0, k.piety);
+			// inverse_religious_unity (global_unrest +3, yearly_corruption +0.1, stability_cost_modifier +1 ...) x (1 - religious
+			// unity); unity = the share of development in the state religion + the religious_unity modifier, within 0 and 1.
+			// The 1445 save's religious_unity: 610 of 651 countries match the share; Bengal, the Bahmanis and Delhi 0.5 (share 0
+			// + the Indian sultanate's 0.5), the Ottomans 0.742 (0.512 + 0.25). Inferred from the saves; the engine code is not traced.
+			if(name == "inverse_religious_unity") return development[id] > 0 ? 1.0 - std::clamp(faithful[id] / development[id] + preview_country_modifier(k, "religious_unity"), 0.0, 1.0) : 0.0;
 			if(name == "maintained_forts") return development[id] > 0 ? std::min(1.0, 50.0 * fort_sum[id] / development[id]) : 0.0;
 			return 0.0;
 		};
