@@ -2586,6 +2586,20 @@ Inside 10%: tax, production, trade, gold, state, army, fleet and fort upkeep, an
 
 The plain run falls because Mercator's own random personalities now change tax, production and unrest, differently from the save's. With the save's personalities, all four measures rise. The plain run's measures therefore partly count one game's dice; the comparison mode measures the rules.
 
+**Advisor pools in the rolls file (2026-12-05).** EU4 rolls each country's advisor pool at the start: 6,076 of the 1445 save's 6,095 advisors are dated 1444.11.11 in province history, and only 19 appeared in play. The pool decides which advisors the AI can hire, so it is per-game randomness like the personalities. Treasurers alone (+10% tax) differed in 28 countries.
+
+- `tools/eu4_parity/rolls_advisors.py <save>` writes `advisor TAG type skill since female appear` lines: every advisor in a country's pool (`active_advisors`) or seat at the save's date, with its own date (`since`) and creation date (`appear`). The 1445 save's lines are in the rolls file.
+- A country with such lines takes its pool from them (each on its appear date) in place of Mercator's roll and of history/advisors (`preview_fill_advisor_pools`, `preview_place_historical_advisors`). Advisors hired in play are in the lines too, since each came from the pool.
+
+83-day France run, seed 3, comparison mode (current rules):
+
+| | Same advisors as the save | Tax within 2% | Production within 2% | Unrest within 0.05 | Treasury within 1 |
+|---|---|---|---|---|---|
+| personalities only | 573 | 572 | 496 | 331 | 272 |
+| + the save's advisor pools | 594 | 576 | 499 | 329 | 277 |
+
+The 71 countries still different hire differently from the same pool: 26 small countries hire one advisor where the save hires none, and about 23 mid-size ones hire one fewer. Both point at the advisor budget post B, which Mercator approximates (the budget allocation is not ported; docs/EU4_AI_TRACE.md).
+
 
 ## The start month is booked twice
 
