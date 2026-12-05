@@ -22,3 +22,7 @@ for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', 
 for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', d[c0:c1], re.S):
     f = re.search(r'\n\t\tpersonal_deity="?(\w+)', m.group(2))
     if f: print('deity', m.group(1), f.group(1))
+# marriage A B date: the royal marriages formed after the start (diplomacy's royal_marriage blocks), replayed in comparison runs.
+i = d.find('\ndiplomacy={'); j = d.find('\n}', i)
+for a, b, date in re.findall(r'royal_marriage=\{\s*first="(\w+)"\s*second="(\w+)"\s*start_date=([\d.]+)', d[i:j]):
+    if tuple(int(x) for x in date.split('.')) > (1444, 11, 11): print('marriage', a, b, date)

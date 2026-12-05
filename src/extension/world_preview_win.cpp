@@ -1286,6 +1286,8 @@ struct preview {
 			data.catalog.today = uint16_t(state.current_date.value);
 			{ const preview_clock_profile _p("place_historical_advisors"); preview_place_historical_advisors(data.catalog, int(state.current_date.value)); } // history/advisors join pools
 			{ const preview_clock_profile _p("advance_rulers"); preview_advance_rulers(data.catalog, event_dice); } // natural deaths of rulers and heirs, heir births
+			for(auto const& m : data.catalog.rolled_marriages)
+				if(m.day == int(data.catalog.today)) preview_form_royal_marriage(data.catalog, m.first, m.second);
 			// The AI's crown land interactions, daily (FUN_1400a00e0's pass; the 1445 save: 453 seizures on 1444.11.12, the
 			// first day, and 6 heirless theocracies on 11.13-14, after theocracy.1 gave them an heir).
 			{ const preview_clock_profile _p("ai_crown_land_interactions"); preview_ai_crown_land_interactions(data.catalog, frontend.playing_country()); }
@@ -1377,6 +1379,15 @@ struct preview {
 							r.a.name = L"-";
 							if(!k.pool_from_rolls) { k.pool_from_rolls = true; k.advisor_pool.clear(); }
 							data.catalog.rolled_advisors.push_back(std::move(r));
+							continue;
+						}
+						// "marriage A B date": a royal marriage the save's AI formed, replayed on that date (preview_form_royal_marriage).
+						if(kind == "marriage") {
+							std::string other, date;
+							words >> other >> date;
+							const auto second = data.catalog.tag_index.find(other);
+							if(second == data.catalog.tag_index.end()) continue;
+							data.catalog.rolled_marriages.push_back({found->second, second->second, preview_calendar_days(preview_history_date(date)) - data.catalog.start_days});
 							continue;
 						}
 						// "deity TAG key": the save's personal deity in place of the start roll (preview_start_deities).

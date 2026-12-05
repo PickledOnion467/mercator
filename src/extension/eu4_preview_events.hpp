@@ -6503,6 +6503,26 @@ inline void preview_reform_progress_monthly(preview_catalog& catalog) {
 // Personal deities at the start: every country without one whose religion has deities gets one. Inferred from the 1444
 // save (each of the 71 hindu countries on the map has a deity, no history sets one; the engine code is not traced):
 // the deities whose `potential` holds are drawn by their `ai_will_do` weight (factor x each holding modifier's factor).
+// Forming a royal marriage (defines FORM_MARRIAGE_HIGHER_PRESTIGE -2, FORM_MARRIAGE_HIGHER_LEGITIMACY -3): each side
+// loses 2 legitimacy if its prestige is above the other's and 3 if its legitimacy is, both read before the change. The
+// 1445 save: of the 413 countries in no new royal marriage 404 hold their legitimacy; the losses of the others are sums
+// of 2 and 3. Mercator's AI does not propose marriages (the foreign minister is not ported); comparison runs replay
+// the save's (MERCATOR_ROLLS_FILE "marriage A B date") through this rule.
+inline void preview_form_royal_marriage(preview_catalog& catalog, unsigned a, unsigned b) {
+	if(!a || !b || a == b || a >= catalog.countries.size() || b >= catalog.countries.size()) return;
+	auto& x = catalog.countries[a];
+	auto& y = catalog.countries[b];
+	if(!x.owned || !y.owned || std::ranges::find(x.royal_marriages, b) != x.royal_marriages.end()) return;
+	const double px = x.prestige, py = y.prestige, lx = x.legitimacy, ly = y.legitimacy;
+	if(px > py) x.legitimacy -= 2.0;
+	if(lx > ly) x.legitimacy -= 3.0;
+	if(py > px) y.legitimacy -= 2.0;
+	if(ly > lx) y.legitimacy -= 3.0;
+	x.legitimacy = std::max(0.0, x.legitimacy);
+	y.legitimacy = std::max(0.0, y.legitimacy);
+	x.royal_marriages.push_back(b);
+	y.royal_marriages.push_back(a);
+}
 inline void preview_start_deities(preview_catalog& catalog, int year, std::mt19937& dice) {
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& c = catalog.countries[id];
