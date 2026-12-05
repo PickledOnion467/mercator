@@ -676,7 +676,8 @@ struct preview_catalog {
 	// and the country it is applied to now (the good's production leader, preview_aggregate_economy).
 	std::unordered_map<std::string, std::vector<std::pair<std::string, double>>> goods_trading_bonus;
 	std::unordered_map<std::string, unsigned> trading_bonus_holder;
-	std::set<unsigned> rolled_debasers; // comparison mode: the countries the save shows debasing (debase_recharge_need)
+	std::set<unsigned> rolled_debasers;
+	unsigned rolled_player = 0; // comparison mode: the save's player country (no AI privilege grants or maintenance cuts) // comparison mode: the countries the save shows debasing (debase_recharge_need)
 	std::map<std::pair<unsigned, std::string>, size_t> rolled_event_options;
 	// Comparison runs: the save's estate agenda per country ("agenda TAG key auto": key "-" when the save does not name it;
 	// auto: summon_the_diet gave the auto-completion flag).

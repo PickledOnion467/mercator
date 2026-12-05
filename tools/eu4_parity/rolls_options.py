@@ -110,3 +110,6 @@ for m in re.finditer(r'\n-(\d+)=\{\n(.*?)(?=\n-\d+=\{\n|\Z)', d[p0:p1], re.S):
 # debase TAG: a country whose save holds debase_recharge_need (it debased its currency in play).
 for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', d[c0:c1], re.S):
     if re.search(r'\n\t\tdebase_recharge_need=', m.group(2)): print('debase', m.group(1))
+# player TAG: the save's player country (the AI's privilege grants and maintenance cuts are not its).
+pl = re.search(r'\nplayers_countries=\{\s*"[^"]*"\s*"(\w+)"', d)
+if pl: print('player', pl.group(1))

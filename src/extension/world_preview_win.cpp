@@ -1459,6 +1459,8 @@ struct preview {
 						// save's autonomy_decreased modifier, which lasts AUTONOMY_CHANGE_DURATION (10950 days; autonomy_change_time
 						// taken as 0, inferred) from the day of the command.
 						// "debase TAG": the save's AI debased its currency (preview_ai_debase; the non-embezzler path is not traced).
+						// "player TAG": the save's player country; the AI's privilege grants and maintenance cuts leave it alone.
+						if(kind == "player") { data.catalog.rolled_player = found->second; continue; }
 						if(kind == "debase") { data.catalog.rolled_debasers.insert(found->second); continue; }
 						if(kind == "autonomy") {
 							preview_catalog::rolled_autonomy r;

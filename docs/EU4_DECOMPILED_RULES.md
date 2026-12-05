@@ -3058,6 +3058,16 @@ Results (comparison mode, seed 3):
 - **Ledger slot 0 (salaries).** cmpledger shows 436.9 against the save's 293.2. This is the comparison window, not a rule. The save's rolling `lastyearexpense` holds December and January's salaries but not February's, which Mercator's ledger also books; the advisors are hired after the start bookings. Per country, the save's `totalexpensetable` slot 0 equals Mercator's wherever the advisors match (SWE 3.01, DAN 9.03, LIT 6.02, POL 9.03).
 - **Left.** 10 countries differ: advisors the save's AI hired and then fired, or replaced within the 83 days (HUN, TUR, VEN, HAB, ARA: higher salaries in the save).
 
+## The save's player country in comparison runs (2026-12-05)
+
+The 1445 save is France's game (`players_countries`). France granted no privilege in 83 days (only the history's
+estate_nobles_french_strong_duchies) and kept army and fleet upkeep at full (31.3 and 5.8). Mercator ran France as an AI:
+four privileges and maintenance cut to 24.2 and 4.3. `rolls_options.py` prints `player TAG`; comparison runs keep the AI's
+privilege grants and maintenance cuts off that country.
+
+Seed 3, comparison mode: tax 598 -> 599 (France 9.06 -> 8.70, save 8.70), production 607, unrest 421, treasury within
+1 ducat 325 -> 325. France's treasury is 61.1 against 73.3: vassal income 5.2 against 8.9 and trade 12.0 against 14.0 (open).
+
 ## "Trading in" a good: the production leader gets the good's modifier (2026-12-05)
 
 Each trade good's `modifier = { }` block (common/tradegoods) is the "Trading in X" modifier source (TRADING_IN, built in

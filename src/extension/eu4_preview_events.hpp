@@ -5309,7 +5309,7 @@ inline void preview_ai_privileges(preview_catalog& catalog, unsigned player) {
 	// (world_preview_win.cpp's day), the grants monthly.
 	const int year = int((catalog.start_days + catalog.today) / 365);
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
-		if(id == player || !catalog.countries[id].owned || catalog.countries[id].estate_keys.empty()) continue;
+		if(id == player || id == catalog.rolled_player || !catalog.countries[id].owned || catalog.countries[id].estate_keys.empty()) continue;
 		const auto need = preview_ai_power_needs(catalog, id);
 		for(int round = 0; round < 6; ++round) {
 			auto const& c = catalog.countries[id];

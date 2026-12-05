@@ -880,7 +880,7 @@ inline void preview_advance_recruitment(preview_catalog& catalog) {
 inline void preview_ai_maintenance(preview_catalog& catalog, unsigned player) {
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& k = catalog.countries[id];
-		if(id == player || !k.owned) continue;
+		if(id == player || id == catalog.rolled_player || !k.owned) continue;
 		const bool at_war = std::ranges::any_of(catalog.wars, [&](auto const& w) {
 			return std::ranges::find(w.attackers, id) != w.attackers.end() || std::ranges::find(w.defenders, id) != w.defenders.end();
 		});
