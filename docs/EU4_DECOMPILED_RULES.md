@@ -2874,3 +2874,23 @@ Ming leads eight goods. Ties and any minimum amount are not traced.
 | production within 2% | 537 | 548 |
 | goods within 1% (goodsplit) | 502 | 517 |
 | tax within 2% / treasury within 1 | 580 / 285 | 581 / 288 |
+
+## Republic and native regency councils get a ruler at the start (2026-12-05)
+
+163 history files end their pre-start monarchs with a council marked `regent = yes` ("Native Council", "Vijece",
+"Landfriedens" ...). In the 1445 save, 143 of them hold a real, non-regency monarch dated 1444.11.11, 144 with personalities:
+every native government (117 native_clan_council_reform, 5 native_federation_reform) and every republic (22: free cities,
+merchants, signoria, peasants, cantons). The 20 that keep `regency={ }` are monarchies (Bohemia, Hungary, Poland, Portugal,
+the Ashikaga shogunate, Firuzkuhids) and tribes (siberian, polynesian, stateless). Inferred rule: a republic or native council
+with no heir becomes a ruler at the start. Mercator ended the regency for none of them, so their personalities gave no
+modifiers: Salish, Eora, Wichiyena, Ulm and Ragusa (industrious, +0.1 goods) produced x 1.0 against the save's x 1.1. Their
+skills and age are drawn as for a new monarch. The code that does it is not traced.
+
+| 83 days, seed 3 | before | after |
+|---|---|---|
+| comparison mode: tax / production / unrest | 581 / 548 / 391 | 582 / 553 / 400 |
+| comparison mode: treasury within 1 / prestige exact | 288 / 451 | 281 / 460 |
+| plain run: tax / production / unrest | 529 / 505 / 314 | 539 / 491 / 303 |
+
+The comparison-mode treasury and the plain run's production move with the dice: republics.20 (heated debates, a quarter of a
+year's income) depends on the ruler's ADM, and in the plain run 143 more rulers roll random personalities.

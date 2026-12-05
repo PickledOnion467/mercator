@@ -1444,6 +1444,19 @@ struct preview {
 						for(std::string p; words >> p;) k.ruler_personalities.push_back(p);
 					}
 				}
+				// A history regency council (monarch regent = yes: "Native Council", "Vijece") of a republic or a native government
+				// with no heir is a ruler by the start: the 1445 save holds a real monarch for all 143 of them (117 native clan
+				// councils, 22 republics, ...), with personalities, while the 20 monarchies and tribes keep the regency. The code that
+				// replaces them is not traced; their skills and age are drawn here as for a new monarch.
+				for(auto& k : data.catalog.countries) {
+					if(!k.owned || !k.regency || !k.heir.empty() || !(k.gov_republic || k.gov_native)) continue;
+					k.regency = false;
+					k.ruler_skills = preview_generate_skills(k, event_dice);
+					const int years = preview_monarch_age_years(k, int(event_dice() >> 1));
+					k.ruler_birth = int(data.catalog.today) - years * 365;
+					k.ruler_age = years;
+					k.ruler_inauguration = int(data.catalog.today);
+				}
 				{ const preview_clock_profile _p("ruler_personalities_month"); preview_ruler_personalities_month(data.catalog, event_dice); }
 				{ const preview_clock_profile _p("start_deities"); preview_start_deities(data.catalog, preview_calendar_year(data.catalog), event_dice); }
 				{ const preview_clock_profile _p("fill_advisor_pools"); preview_fill_advisor_pools(data.catalog, int(data.catalog.today), event_dice); } // the start's pools
