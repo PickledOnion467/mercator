@@ -5607,9 +5607,12 @@ inline void preview_rank_great_powers(preview_catalog& catalog) {
 // heresy the country tolerates (its heretic tolerance from base values, religion and traditions above 0). Inferred from
 // the 1445 save's religious_unity: Bosnia, Athens, Naxos and Cyprus (Orthodox provinces, heretic tolerance 2) hold 1.0, as do
 // the Tengri hordes whose provinces are of their syncretic Confucian or Vajrayana faith; 615 of 651 countries fit (610 with the
-// state religion alone). Venice, Hungary, Poland and Lithuania also hold 1.0 with Orthodox provinces: open.
+// state religion alone). A Catholic country's Orthodox provinces count as well (inferred, cause not found: Venice, Hungary,
+// Poland, Masovia, Lithuania and Albania hold 1.0 at heretic tolerance -2; 11 of 12 Catholic countries with Orthodox provinces
+// fit, Genoa 0.836 against 0.887; the reverse, Herzegovina's Catholic provinces, does not fit). 621 of 651 fit.
 inline bool preview_counts_for_unity(preview_catalog const& catalog, preview_country const& c, std::string const& religion) {
 	if(religion == c.religion_key || (!c.secondary_religion_key.empty() && religion == c.secondary_religion_key)) return true;
+	if(c.religion_key == "catholic" && religion == "orthodox") return true;
 	return !religion.empty() && catalog.religion_group_of(religion) == c.religion_group_key && c.tolerance[1] > 0;
 }
 // The cardinal weight of every eligible province (FUN_140dbc840), given the cardinals each country holds.
