@@ -1345,8 +1345,30 @@ struct preview {
 						std::string kind, tag;
 						words >> kind >> tag;
 						const auto found = data.catalog.tag_index.find(tag);
-						if(kind != "ruler" || found == data.catalog.tag_index.end()) continue;
+						if(found == data.catalog.tag_index.end()) continue;
 						auto& k = data.catalog.countries[found->second];
+						// "advisor TAG type skill since female appear": the save's advisors (pools and seats) replace the
+						// country's rolled pool; each joins the pool on its appear date (preview_fill_advisor_pools).
+						if(kind == "advisor") {
+							std::string type, since, appear;
+							int skill = 1, female = 0;
+							words >> type >> skill >> since >> female >> appear;
+							const auto t = std::ranges::find_if(data.catalog.advisor_types, [&](auto const& x) { return x.key == type; });
+							if(t == data.catalog.advisor_types.end()) continue;
+							preview_catalog::rolled_advisor r;
+							r.country = found->second;
+							r.appear = preview_calendar_days(preview_history_date(appear)) - data.catalog.start_days;
+							r.a.type = type;
+							r.a.category = t->category;
+							r.a.skill = skill;
+							r.a.female = female != 0;
+							r.a.since = preview_calendar_days(preview_history_date(since)) - data.catalog.start_days;
+							r.a.name = L"-";
+							if(!k.pool_from_rolls) { k.pool_from_rolls = true; k.advisor_pool.clear(); }
+							data.catalog.rolled_advisors.push_back(std::move(r));
+							continue;
+						}
+						if(kind != "ruler") continue;
 						k.ruler_personalities.clear();
 						for(std::string p; words >> p;) k.ruler_personalities.push_back(p);
 					}

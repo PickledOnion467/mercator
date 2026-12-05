@@ -3330,9 +3330,22 @@ inline void preview_life_and_death_day(preview_catalog& catalog, std::mt19937& d
 inline void preview_fill_advisor_pools(preview_catalog& catalog, int today, std::mt19937& dice) {
 	const bool women = std::ranges::find(catalog.active_dlcs, std::string("Women in History")) != catalog.active_dlcs.end();
 	std::uniform_real_distribution<double> unit(0.0, 1.0);
+	// Comparison mode: the rolls file's advisors join their pools on their dates, in place of the roll below.
+	for(auto& r : catalog.rolled_advisors) {
+		if(r.added || r.appear > today || r.country >= catalog.countries.size()) continue;
+		r.added = true;
+		auto& c = catalog.countries[r.country];
+		auto a = r.a;
+		if(c.capital < catalog.province_profiles.size()) {
+			auto const& home = catalog.province_profiles[c.capital];
+			a.culture = home.culture_key;
+			a.religion = c.religion_key.empty() ? home.religion_key : c.religion_key;
+		}
+		c.advisor_pool.push_back(std::move(a));
+	}
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& c = catalog.countries[id];
-		if(!c.owned || c.capital >= catalog.province_profiles.size()) continue;
+		if(!c.owned || c.capital >= catalog.province_profiles.size() || c.pool_from_rolls) continue;
 		const int target = int(std::floor(preview_country_modifier(c, "advisor_pool") + 1e-9));
 		for(unsigned category = 0; category < 3; ++category) {
 			const auto present = [&] {

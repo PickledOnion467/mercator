@@ -62,6 +62,7 @@ inline void preview_place_historical_advisors(preview_catalog& catalog, int toda
 		if(h.placed || h.from > today || h.until <= today) continue;
 		if(h.province >= catalog.owners.size() || !catalog.owners[h.province]) continue;
 		h.placed = true;
+		if(catalog.countries[catalog.owners[h.province]].pool_from_rolls) continue; // comparison mode: in the rolls file's pool
 		auto a = h.advisor;
 		a.since = h.from;
 		a.until = h.until;

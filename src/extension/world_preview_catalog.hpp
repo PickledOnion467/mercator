@@ -107,6 +107,7 @@ struct preview_country {
 	};
 	std::array<std::optional<advisor>, 3> advisors;
 	std::vector<advisor> advisor_pool;
+	bool pool_from_rolls = false; // comparison mode: the pool comes from the rolls file's advisors, not Mercator's roll
 	// Subjects at the start date (history/diplomacy): country index and localised subject type.
 	std::vector<std::pair<unsigned, std::wstring>> subjects;
 	bool is_emperor = false; // the Holy Roman Emperor at the start (history/diplomacy)
@@ -647,6 +648,10 @@ struct preview_catalog {
 	struct advisor_type { std::string key; unsigned category = 0; std::vector<std::pair<std::string, double>> modifiers; std::wstring name, effect;
 		uint32_t document = 0, chance = 0, ai_will_do = 0; }; // chance / ai_will_do: those blocks in event_documents (0: none)
 	std::vector<advisor_type> advisor_types;
+	// Comparison mode (MERCATOR_ROLLS_FILE "advisor" lines): a reference save's advisors, each joining its country's pool on
+	// its appear day (days since the start).
+	struct rolled_advisor { unsigned country = 0; int appear = 0; bool added = false; preview_country::advisor a; };
+	std::vector<rolled_advisor> rolled_advisors;
 	// history/advisors: each joins the pool of its location's owner from its date until its death_date (days since the start).
 	struct historical_advisor { preview_country::advisor advisor; uint16_t province = 0; int from = 0, until = INT_MAX; bool placed = false; };
 	std::vector<historical_advisor> historical_advisors;
