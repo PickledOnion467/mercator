@@ -2599,3 +2599,17 @@ Treasury within 1 ducat:
 - plain run: 169 → 255 of 665;
 - with the save's ruler personalities: 171 → 257;
 - with the second booking's trade at 1×: 222.
+
+
+## Open lead: legitimacy drops in play
+
+In the 1445 save, about 200 monarchies hold legitimacy below 100 by near-whole amounts: Sweden 95.0, Croatia 97.0, Denmark 95.021, England 94.477. Mercator keeps them at 100.
+
+The drop shifts every province's unrest through the legitimacy static (−4 unrest and +2 tolerance × (legitimacy − 50) / 100). Mafilau, Kachar and Aceh are 0.12 off for exactly that reason.
+
+The drops go with royal marriages made during play:
+- 2-point drops: 57 countries, all with a new marriage;
+- 3-point drops: 50 of 51;
+- but 154 countries with new marriages did not drop.
+
+`on_royal_marriage` has no legitimacy effect, so the cause is not found. Next: the AI's royal-marriage and heir code, and any event that follows a marriage.
