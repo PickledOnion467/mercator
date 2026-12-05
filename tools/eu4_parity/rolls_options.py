@@ -130,3 +130,5 @@ if len(sys.argv) > 2:
     for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', d[c0:c1], re.S):
         for mm in re.finditer(r'\n\t\tmodifier=\{\s*modifier="(\w+)"\s*date=([-\d.]+)', m.group(2)):
             if mm.group(1) in from_events: print('eventmod', m.group(1), mm.group(1), mm.group(2))
+    # eventsource name: every modifier an event gives; comparison runs give these only where the save holds them.
+    for name in sorted(from_events): print('eventsource', '---', name)

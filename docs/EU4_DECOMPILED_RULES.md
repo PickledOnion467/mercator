@@ -3175,3 +3175,19 @@ within 1 ducat 323 -> 323.
   - Heathen: `tolerance_heathen` (0x7e) + `local_tolerance_of_heathens` (0x267), at most `tolerance_of_heathens_capacity` (0x1b9; base_values 3).
   - Each modifier read goes through a hook object, `DAT_142358080` + 0x2ec0 / 0x2f20 / 0x2f80 / 0xe680 / 0xe6e0 / 0xa540 / 0xa5a0, whose vtable +8 may change the value. It is not identified, and is the next place to look for the Indian sultanates' missing point.
   - Mercator does not apply the capacity cap yet. No country at the start is above 3, so the 83-day metrics are unaffected.
+
+## Fleet upkeep in fixed point, with the technology's naval_maintenance (2026-12-05)
+
+`FUN_1403c6010` works in thousandths and truncates at each step. The yearly factor is divided by 12 first, as an integer: `(factor × 1000) / 12000`, so heavy ships pay 8, light ships 2, galleys and transports 3 thousandths of their cost a month (not 8.33, 2.5, 3.33). Then, each truncated:
+- × the unit cost in thousandths (`FUN_140348330`);
+- × (1000 + the value at country +0x2440 +0x5c) / 1000. This is the technology's `naval_maintenance`: diplomatic technology 3 (the Early Carrack) gives +0.1, technology 6 another +0.1 (common/technologies/dip.txt);
+- × (1000 + 20 × the technology level) / 1000;
+- × max(100, 1000 + `naval_maintenance_modifier`) / 1000.
+
+The ships are summed, and the total is × (0.5 + slider / 2) (`FUN_14034b180`). The slider applies to the total: Gotland at slider 0 is 0.213 = 0.426 / 2, while halving each ship would give 0.211.
+
+Checked against each save's `lastmonthexpensetable` slot 7, by navy composition:
+- 1444 save: 253 of 280 navies exact (before, with the float formula: 0 exact, 5–13% high). The 27 left mix in country ship-cost or maintenance modifiers;
+- 1445 save: natives' war canoes 0.018 a canoe at slider 0 (36 thousandths × 1.02 = 36.7, truncated to 36, then halved).
+
+Mercator's 83-day fleet total was 405.7 against the save's 380.0 (+6.8%). Mercator uses the military technology level for the 0.02 step; every country starts with equal levels, so the tree is not yet settled.

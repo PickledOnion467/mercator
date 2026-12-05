@@ -1418,6 +1418,8 @@ struct preview {
 									if(int(data.catalog.province_profiles[p].original_id) == id) { preview_set_rolled_goods(data.catalog, p, *g); break; }
 							continue;
 						}
+						// "eventsource --- name": a modifier events give; comparison runs give it only where the save holds it (eventmod).
+						if(kind == "eventsource") { std::string name; words >> name; data.catalog.event_source_modifiers.insert(name); continue; }
 						const auto found = data.catalog.tag_index.find(tag);
 						if(found == data.catalog.tag_index.end()) continue;
 						auto& k = data.catalog.countries[found->second];

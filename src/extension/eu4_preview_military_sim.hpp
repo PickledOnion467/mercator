@@ -702,22 +702,34 @@ inline double preview_land_upkeep(preview_catalog const& catalog, unsigned owner
 	// x (0.5 + the land maintenance slider / 2) (FUN_14034a7f0, the slider at +0xe0c).
 	return (.5 + .5 * country.land_maintenance) * cost * .25 / 12.0 * std::max(.1, 1.0 + preview_start_modifier(country, "land_maintenance_modifier")) * (1.0 + .02 * country.technology_level);
 }
-// Fleet maintenance (eu4.exe FUN_1403c6010): each ship type's cost (heavy 50, light 20, galley 10, transport 12) x its
-// *_MAINT_FACTOR (0.10, 0.03, 0.04, 0.04) a year, / 12 a month, x (1 + NAVAL_TECH_MAINTENANCE_IMPACT 0.02 per technology
-// level). The game's unit cost also carries each country's ship cost modifiers (ideas, traditions), which Mercator does
-// not model: against the 1444 save this is within 2% where heavy ships dominate and runs high for light-ship navies.
+// Fleet maintenance (eu4.exe FUN_1403c6010), in the game's fixed-point thousandths with each step truncated:
+//  - the ship type's yearly *_MAINT_FACTOR (heavy 0.10, light 0.03, galley 0.04, transport 0.04) / 12, truncated: 8, 2,
+//    3, 3 thousandths a month (so a light ship pays 0.002 of its cost, not 0.0025);
+//  - x the unit cost (FUN_140348330: heavy 50, light 20, galley 10, transport 12, x the cost modifiers);
+//  - x (1 + the technology's naval_maintenance, country +0x2440 +0x5c: diplomatic technology 3, the Early Carrack,
+//    gives +0.1);
+//  - x (1 + NAVAL_TECH_MAINTENANCE_IMPACT 0.02 per technology level);
+//  - x (1 + naval_maintenance_modifier), at least MIN_NAVY_MAINTENANCE (0.1).
+// The country's ships are summed, then x (0.5 + the naval maintenance slider / 2) (FUN_14034b180, the slider at
+// +0xe10). Against the saves' last-month fleet ledger: 253 of 280 navies exact in the 1444 save (the float formula
+// before: none; it ran 5-13% high). The technology level used is Mercator's military level; all start at the same.
+inline int64_t preview_ship_upkeep_fixed(preview_country const& country, std::string const& kind) {
+	const int64_t factor = kind == "heavy_ship" ? 100 * 1000 / 12000 : kind == "light_ship" ? 30 * 1000 / 12000 : 40 * 1000 / 12000;
+	const int64_t cost = int64_t(std::llround(preview_unit_cost(country, kind) * 1000.0));
+	int64_t m = cost * factor / 1000;
+	m = m * (1000 + std::llround(preview_start_modifier(country, "naval_maintenance") * 1000.0)) / 1000;
+	m = m * (1000 + 20 * int64_t(country.technology_level)) / 1000;
+	m = m * std::max<int64_t>(100, 1000 + std::llround(preview_start_modifier(country, "naval_maintenance_modifier") * 1000.0)) / 1000;
+	return m;
+}
 inline double preview_naval_upkeep(preview_catalog const& catalog, unsigned owner) {
 	auto const& country = catalog.countries[owner];
-	double cost = 0;
+	int64_t total = 0;
 	for(auto const& army : catalog.armies)
 		if(army.owner == owner && army.navy)
-			for(auto const& unit : army.units) {
-				auto const& kind = catalog.unit_types[unit.type].kind;
-				cost += preview_unit_cost(country, kind) * (kind == "heavy_ship" ? .10 : kind == "light_ship" ? .03 : .04);
-			}
-	// At least MIN_NAVY_MAINTENANCE (0.1) (FUN_1403c6650 with the naval flag).
-	// x (0.5 + the naval maintenance slider / 2) (FUN_14034b180, the slider at +0xe10).
-	return (.5 + .5 * country.naval_maintenance) * cost / 12.0 * std::max(.1, 1.0 + preview_start_modifier(country, "naval_maintenance_modifier")) * (1.0 + .02 * country.technology_level);
+			for(auto const& unit : army.units) total += preview_ship_upkeep_fixed(country, catalog.unit_types[unit.type].kind);
+	total = total * (500 + std::llround(500.0 * country.naval_maintenance)) / 1000;
+	return double(total) / 1000.0;
 }
 // State maintenance (eu4.exe FUN_140a27d90), a month for each owned province: STATE_MAINTENANCE_DEV_FACTOR (0.007) x its
 // development x (1 + its modifiers + STATE_MAINTENANCE_CONTINENT_FACTOR (0.25) off the capital's continent

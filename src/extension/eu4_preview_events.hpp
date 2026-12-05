@@ -4520,6 +4520,8 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			if(doc.nodes[part].key == "name") { name = doc.nodes[part].value; std::erase(name, '"'); }
 			else if(doc.nodes[part].key == "duration") days = std::atoi(doc.nodes[part].value.c_str());
 		}
+		if(catalog.event_source_modifiers.contains(name) && std::ranges::none_of(catalog.rolled_event_modifiers, [&](auto const& r) { return r.country == ctx.country && r.name == name; }))
+			return; // comparison mode: only where the save holds it (eventmod)
 		if(!preview_add_country_modifier(catalog, ctx.country, name, ctx.today, days)) { ++ctx.unhandled; return; }
 		if(std::ranges::find(c.ruler_modifiers, name) == c.ruler_modifiers.end()) c.ruler_modifiers.push_back(name);
 		return;
@@ -4537,6 +4539,9 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			if(p.key == "name") { name = p.value; std::erase(name, '"'); }
 			else if(p.key == "duration") days = std::atoi(p.value.c_str());
 		}
+		// Comparison mode: an event's modifier only where the save's country holds it (eventmod; the save's dice).
+		if(catalog.event_source_modifiers.contains(name) && std::ranges::none_of(catalog.rolled_event_modifiers, [&](auto const& r) { return r.country == ctx.country && r.name == name; }))
+			return;
 		if(!preview_add_country_modifier(catalog, ctx.country, name, ctx.today, days)) ++ctx.unhandled;
 		return;
 	}
