@@ -3256,3 +3256,22 @@ The global_unrest share follows the current legitimacy. The engine code for the 
 | Ledger slot 11 / 12 | 0 / 0 | 2,702.5 / 140.0 (the save, with its 1445 constructions: 2,679.0 / 140.0) |
 | Tax / production / unrest | 605 / 607 / 462 | unchanged |
 
+
+## Rivals in the opinion (2026-12-06, inferred)
+
+The opinion range (`preview_opinion_range`) now counts the fixed opinion modifiers `rival` (−100), for each of the holder's rivals from the day it chose them, and `allied_to_rival` (−25), once, when the other is allied with one of them. Their place in `FUN_1403d32b0` is not traced; the values are the game's `common/opinion_modifiers`.
+
+**Evidence.** `statue_in_restraint_of_appeals` (decisions/Civic.txt) needs the Pope's opinion of the country below −50, and its `ai_will_do` is 0 for Latin, French and Iberian cultures unless that opinion is below −100. The 1445 save's holders are Provence, Savoy, Siena and Venice; the Pope rivals Provence, Venice and Savoy (the rolls file's `rival` lines). Mercator's Savoy took it before only because the opinion was undecided.
+
+**Measured** (83 days, seed 3, meta1445):
+
+| | Before | After |
+|---|---|---|
+| Statue holders matching the save | 1 of 4 (SAV) | 3 of 4 (PRO, SAV, VEN; Siena open) |
+| Venice's dissolution_of_the_monasteries (in the save) | no | yes |
+| Tax within 2% | 605 | 612 |
+| Average unrest within 0.05 | 462 | 471 |
+| Production within 2% | 607 | 604 |
+| Treasury within 1 ducat | 499 | 495 |
+
+The production and treasury losses are random events rolled differently once the decisions change the dice (Oglasa and Jamalpur gain or pay event money the save does not show), not this rule.

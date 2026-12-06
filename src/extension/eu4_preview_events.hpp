@@ -292,6 +292,17 @@ inline std::optional<std::pair<double, double>> preview_opinion_range(preview_ca
 	}
 	if(std::ranges::find(a.historical_friends, b.tag) != a.historical_friends.end()) add(op("historical_friend"));
 	if(std::ranges::find(a.historical_rivals, b.tag) != a.historical_rivals.end()) add(op("historical_rival"));
+	// Rivals (the fixed opinion modifiers rival -100 and allied_to_rival -25; not traced in eu4.exe, inferred): the holder's
+	// rivals (preview_country::rivals, from their day), and once when the other is allied with one of them. 1445 save: the
+	// Pope rivals Provence, Venice and Savoy, and those three took statue_in_restraint_of_appeals, whose allow needs the
+	// Pope's opinion below -50.
+	{
+		const auto rival_of_holder = [&](unsigned x) {
+			return std::ranges::any_of(a.rivals, [&](auto const& r) { return r.first == x && r.second <= int(catalog.today); });
+		};
+		if(rival_of_holder(other)) add(op("rival"));
+		else if(std::ranges::any_of(b.allies, rival_of_holder)) add(op("allied_to_rival"));
+	}
 	// Border friction (when they border): the other's friction towards the holder is the fort level (province +0x3e4 plus
 	// the capital's, FUN_140a26b90) of the first of its provinces FUN_14040e770 finds next to the holder (the order is not
 	// traced: the range spans the bordering provinces' levels). x1.25 when the holder's capital borders the other; times
