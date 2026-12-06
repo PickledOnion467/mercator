@@ -134,7 +134,10 @@ inline void preview_replay_hires(preview_catalog& catalog) {
 		size_t pick = c.advisor_pool.size();
 		for(size_t i = 0; i < c.advisor_pool.size(); ++i)
 			if(c.advisor_pool[i].type == h.type && (pick == c.advisor_pool.size() || c.advisor_pool[i].skill == h.skill)) pick = i;
-		if(pick < c.advisor_pool.size()) h.done = preview_hire_advisor(catalog, c, pick, catalog.today, preview_hire_price(catalog, c, c.advisor_pool[pick], year));
+		if(pick >= c.advisor_pool.size()) continue;
+		// The AI hires only when the price is below the treasury (+0xbb0, FUN_14011b2e0); otherwise the hire waits.
+		const double price = preview_hire_price(catalog, c, c.advisor_pool[pick], year);
+		if(price < c.military.treasury) h.done = preview_hire_advisor(catalog, c, pick, catalog.today, price);
 	}
 }
 // The AI's advisors (eu4.exe FUN_14011b2e0, ai_economy.cpp). With S the hired advisors' salaries and B the budget
