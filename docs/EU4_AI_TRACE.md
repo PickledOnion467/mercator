@@ -30,7 +30,7 @@ Each budget post is built by its own function. Each function fills a record and 
 The functions:
 - **Army** (`FUN_14011f780`, type 4): `ARMY_BUDGET_FRACTION` (0x14233d990) × a base taken from the AI personality (+0x184 of `FUN_1403d79f0`, else 0x14233d9a8, kept between 0x14233d9a0 and 0x14233d99c). Then:
   - at war: × 0x14233d994, with 0x14233d998 added;
-  - at peace: divided by the product of the loans' interest factors (+0x4a4), × 0x14233d988 or, for `ai_militarist`, × 0x14233d98c;
+  - at peace: divided by the product of the ruler personalities' `building_budget_multiplier` (+0x4a4 of each entry of the list at +0x1280 → +0x80; at least 1), × 0x14233d988 or, for `ai_militarist`, × 0x14233d98c (see "Militarising and the army cap" below);
   - the half-budget minimum is capped at 0.5 (0.75 in some state);
   - the priority grows with the army's size against the force limit (`FUN_140347b60`) and with the maintenance cost (`FUN_14034a7f0`, its ten parts summed into country +0x440).
 - **Navy** (`FUN_1401200a0`): `NAVY_BUDGET_FRACTION` (0x14233d984), built the same way.
@@ -464,6 +464,31 @@ Approximations:
 - the army post, `FUN_14011f780` with the personality (comparison runs can take it from the save's `ai={ personality }`) and the budget steps;
 - the per-country split;
 - the threat "need" path of `FUN_14016ccf0`.
+
+## Militarising and the army cap (traced 2026-12-06)
+
+The army post's maximum is f × monthly income, and its minimum half of that (`FUN_14011f780`):
+- f = `ARMY_BUDGET_FRACTION` (0.6) × military focus (default 1.0), divided by the product of the ruler's personalities' `building_budget_multiplier` (+0x4a4; the personality constructor `FUN_140ab4650` defaults 0x494 – 0x4ac to 1.0, and the keys are registered in the order enemy_strength, war_chance, easy_war_chance, different_religion_war, building_budget), floored at 1.
+- Peaceful (`FUN_14011f650`): × `ARMY_FRACTION_PEACEFUL` (0.9). Otherwise `ai_militarist`: × `ARMY_FRACTION_MILITARIST` (1.25).
+- Militarising (`FUN_14011f1a0`): × `ARMY_FRACTION_MILITARIZE` (0.9 total), and the minimum may reach 0.75.
+
+**Militarising (`FUN_14011f1a0`)** is true when any of these holds:
+- a government attribute (+0x188 of the reform data, between `papacy` and `nomad`) is set, for the country or its overlord; or the overlord relation's own test says so;
+- the attribute at +0x1c0 is set, the country has 3+ qualifying allies (`FUN_140363c60`), it is at war (`FUN_1403b4a60`), or its rebel threat (`FUN_140359f20`) is at least `REBEL_THREAT_MILITARIZE_THRESHOLD`;
+- it has no overlord and fewer than 4 provinces (+0x1344), and some land neighbour (+0x1a90) that is not excluded by `FUN_140197540` (allied, a listed relation, or a truce with more than 180 days left) has a war list (`FUN_140503e70`, type 0x165) that is empty, or in which every country other than ours has at most 2.5× that neighbour's and at most 5× our development (+0xe28: autonomy-adjusted development with subjects, `FUN_140338dd0`).
+
+**Checked against the sampled run (posts on 1445.1.5).**
+- 288 of 664 countries have an army post above the normal cap; 150 of the save's 189 recruiters are among them. With 4+ provinces only 8 of 156 are above it (+0x1344 is the province count).
+- Modelled war list = the neighbour, its allies and overlord, the Emperor for an HRE neighbour, and our own allies. It predicts 247 militarising countries: 232 above the cap, 7 certainly not (capped below it), 8 unknown. It misses 56 (13 subjects, 8 with 4+ provinces).
+- Inferred, not traced: which countries the war list holds.
+
+**Why the false recruiters.** Mercator's army post (income minus the other posts) matches EU4's for the militarising countries (median ratio 1.00), and EU4 militarisers pass the recruiting gate on EU4's own numbers. Of Mercator's 249 false recruiters, 184 are countries EU4 keeps capped without militarising, at 0.3 – 0.6 × income. The posts persist from month to month and move by steps (allocation above), so a capped post sits anywhere between its minimum (0.3) and maximum (0.6). Reproducing those values needs the allocator with all ten post records, run monthly from the start date.
+
+| Gate (Mercator's posts, first logged day) | Recruiters | Same as save's 189 | Others |
+|---|---|---|---|
+| Income − other posts (current) | 399 | 151 | 248 |
+| Capped at 0.6 / 0.9 (militarising predicted) | 323 | 135 | 188 |
+| EU4's own capped value where EU4 caps (upper bound) | 222 | 144 | 78 |
 
 ## Attitudes: threat, antagonize, befriend (located)
 
