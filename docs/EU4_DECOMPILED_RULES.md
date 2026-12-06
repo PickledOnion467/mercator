@@ -2575,18 +2575,17 @@ So a large share of the remaining misses is per-game randomness: personalities, 
 
 ## Ledger slots outside 10% of the 1445 save (83 days, seed 3): the open gaps
 
-Inside 10%: tax, production, trade, gold, state, army, fleet and fort upkeep, and advisor hiring. The slots outside, each with its known cause:
+Inside 10%: tax, production, trade, gold, loans, state, army, fleet and fort upkeep, and advisor hiring. The slots outside, each with its known cause. Mercator's figures are the 2026-12-06 run with AI recruiting ported (no replayed recruits), seed 3:
 
 | Slot | Save | Mercator | Cause |
 |---|---|---|---|
 | income 5 / expense 21, vassal payments | 73.7 | 88.1 | Liberty desire is not modelled: five subjects pay nothing in the save (Syria, Transoxiana, Khalkha, Sirhind, Gondwana). |
-| income 9, loans (debasing) | 336.0 | 956.8 (comparison, 2026-12-05) | Comparison runs now let only the save's 38 debasers debase (`debase TAG`; the non-embezzler test is not identified), which removed Muscovy, Mali and Gujarat (194 ducats). The rest is Ming's bank loan (562): Ming pays 10% more for advisors than in the save (176 vs 158.4) and its treasury goes negative. Trading-in bonuses are now modelled (see "Trading in" a good), but Ming's 10% is still not explained. |
-| income 11 / expense 19, events | 411.3 / 48.9 | 166.7 / 125.2 (2026-12-05) | Random events, rolled per game; comparison runs replay only the save's event modifiers (`eventmod`), not the events' money. |
+| income 9, loans (debasing) | 336.0 | 354.4 (2026-12-06, inside 10%) | Advisor hires replayed from the save now wait until the treasury covers the price, as the AI's own hiring does; this removed Ming's bank loan. Earlier: comparison runs now let only the save's 38 debasers debase (`debase TAG`; the non-embezzler test is not identified), which removed Muscovy, Mali and Gujarat (194 ducats). The rest is Ming's bank loan (562): Ming pays 10% more for advisors than in the save (176 vs 158.4) and its treasury goes negative. Trading-in bonuses are now modelled (see "Trading in" a good), but Ming's 10% is still not explained. |
+| income 11 / expense 19, events | 411.3 / 48.9 | 230.2 / 58.7 (2026-12-06) | Random events, rolled per game; comparison runs replay only the save's event modifiers (`eventmod`), not the events' money. |
 | income 12, spoils of war | 57.5 | 0.0 | Peace deals during play (Castile, Tunis, Knights) are not modelled for the AI. |
-| expense 0, advisor salaries | 293.2 | 428.8 | The comparison window: the save's rolling table lacks February's salaries, which Mercator books (see "Comparison runs replay the save's advisor hires"). |
-| expense 1, interest | 0.0 | 4.0 | Ming's bank loan (income 9). |
+| expense 0, advisor salaries | 293.2 | 406.9 | The comparison window: the save's rolling table lacks February's salaries, which Mercator books. 54 of the 69 paying countries pay exactly 2/3 of Mercator's (two months of three); all of them hired in mid-November 1444 (see "Comparison runs replay the save's advisor hires"). |
 | expense 10, missionaries | 9.0 | 22.3 | The AI often avoids the capital, unexplained; the budget is calibrated. |
-| expense 11 / 12, raising armies and fleets | 2,190.5 / 50.0 | 2,702.5 / 140.0 (2026-12-06) | The comparison window: the save's rolling table holds no construction begun in 1445 (488.5 / 90.0 ducats of them), which Mercator books. With them the save's totals are 2,679.0 / 140.0, within 1%. Who recruits is replayed (see "AI recruiting replayed in comparison runs"). |
+| expense 11 / 12, raising armies and fleets | 2,190.5 / 50.0 | 2,782.6 / 0.0 (2026-12-06, ported AI) | The comparison window: the save's rolling table holds no construction begun in 1445 (488.5 / 90.0 ducats of them), which Mercator books. With them the save's raising total is 2,679.0, within 4% of the ported AI's (154 of the save's 189 recruiters recruit; see "Militarising and the army cap" in EU4_AI_TRACE.md). Fleets: the ported AI builds none; the AI's ship building is not ported (3 countries in the save). |
 | expense 23, supporting loyalists | 0.9 | 0.0 | One country; not modelled. |
 | expense 27, rooting out corruption | 24.6 | 2.6 (2026-12-05) | The post is ported, except its minimum. The save's spending at near-zero corruption is open. |
 
