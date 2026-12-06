@@ -943,6 +943,10 @@ inline void preview_ai_militarise_month(preview_catalog& catalog) {
 		auto& k = catalog.countries[id];
 		k.military.militarise = false;
 		if(!k.owned || k.overlord || provinces[id] < 1 || provinces[id] >= 4) continue;
+		// Inferred: an HRE member bordering the Emperor (not its ally) militarises, as if the Emperor's war list were empty
+		// (sampled run: +8 militarising countries matched, +2 wrong).
+		if(emperor && emperor != id && hre(id) && std::ranges::find(borders[id], emperor) != borders[id].end() &&
+			std::ranges::find(k.allies, emperor) == k.allies.end()) { k.military.militarise = true; continue; }
 		k.military.militarise = std::ranges::any_of(borders[id], [&](unsigned nb) {
 			auto const& c = catalog.countries[nb];
 			if(std::ranges::find(k.allies, nb) != k.allies.end() || c.overlord == id) return false;
@@ -1010,7 +1014,7 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 		// the peacetime slider (median 0.55 of full); the army post takes the rest. Then, simulating the run's own days with
 		// its own posts and upkeep, "land fund >= 8 and post - full upkeep >= 0.8 x one regiment's upkeep" picks 185 of its
 		// 198 recruiters with 64 others (AUC 0.89 for the slack; the room under the force limit 0.42). The army post below
-		// replaces "the rest" (comparison run, port active: 223 recruiters, 142 of the save's 189; treasury within 1: 416).
+		// replaces "the rest" (comparison run, port active, slack 0.3 calibrated: 262 recruiters, 154 of the save's 189; treasury within 1: 398).
 		size_t fielded = 0;
 		for(auto const& army : catalog.armies) if(army.owner == id && !army.navy) fielded += army.units.size();
 		const double trade = id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0;
@@ -1038,7 +1042,7 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 		//       x ARMY_FRACTION_MILITARIST (1.25) for ai_militarist. Not ported: ARMY_FRACTION_PEACEFUL (0.9; the
 		//       peaceful test FUN_14011f650 is not reproduced) and the over-force-limit priority.
 		// With this post, "post - upkeep >= 0.5 x one regiment" on the sampled day picks 193 countries, 145 of the save's
-		// 189 recruiters (calibrated: 0.5).
+		// 189 recruiters (0.5); the daily run does best at 0.3 (calibrated).
 		static const std::unordered_map<std::string_view, double> building_budget{ // common/ruler_personalities/00_core.txt
 			{"architectural_visionary_personality", 1.8}, {"great_engineer_personality", 1.8}, {"entrepreneur_personality", 1.5},
 			{"industrious_personality", 1.2}, {"conqueror_personality", .2}, {"legendary_conqueror_personality", .2},
@@ -1052,7 +1056,7 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 			: std::min(high, std::max(std::clamp(land_full, low, high), post - m.budget_saved));
 		if(f[1] < price) continue;
 		if(double(regiments) >= std::floor(k.economy.land_force_limit)) continue;
-		if(army_post - per_regiment * double(regiments) < 0.5 * per_regiment) continue;
+		if(army_post - per_regiment * double(regiments) < 0.3 * per_regiment) continue;
 		if(preview_recruit(catalog, uint16_t(k.capital), id, 0).empty()) f[1] -= price;
 	}
 }

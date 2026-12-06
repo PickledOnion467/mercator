@@ -490,6 +490,15 @@ The army post's maximum is f × monthly income, and its minimum half of that (`F
 | Capped at 0.6 / 0.9 (militarising predicted) | 323 | 135 | 188 |
 | EU4's own capped value where EU4 caps (upper bound) | 222 | 144 | 78 |
 
+**Ported (2026-12-06, `preview_ai_militarise_month`, `preview_ai_budget_funds`).** The army post is min(f x available income, max(full upkeep held in [f/2, f] x income, income - other posts - last month's surplus)), f = 1 when militarising. Militarising uses the neighbour rule above. Inferred on top: an HRE member that borders the Emperor (and is not allied to it) militarises (+8 matched, +2 wrong on the sampled run). Not ported: ARMY_FRACTION_PEACEFUL, the over-force-limit priority, the government-attribute and overlord branches. Gate: post - upkeep >= 0.3 x one regiment (calibrated).
+
+| 83-day run, port active (no replay) | Recruiters | Same as save's 189 | Treasury within 1 |
+|---|---|---|---|
+| Before (income - other posts, slack 0.8) | 401 | 152 | 285 |
+| Army post, slack 0.5 | 223 | 142 | 416 |
+| + slack 0.3 | 252 | 146 | 397 |
+| + Emperor-border rule | 262 | 154 | 398 |
+
 ## Attitudes: threat, antagonize, befriend (located)
 
 - The saves store each AI's lists (`ai = { threat antagonize befriend conquer_prov }`). In the 1444 save, 98% of wanted provinces belong to a country the AI antagonizes (docs/EU4_DECOMPILED_RULES.md).
