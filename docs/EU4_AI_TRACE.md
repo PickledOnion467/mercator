@@ -581,6 +581,12 @@ So the wanted-province score's "revolts" term reads: when the AI is not a mercha
   - As a rule ("recruit when such a mission is available and the army is under the force-limit share"): recall 0.72, precision 0.30. Not usable on its own.
 - Who recruits is still decided by the budget funds (+0x404 – +0x410, see above), whose writer is not found statically.
 - **Comparison runs replay it (2026-12-06):** the save's `military_construction` and recruiting spending as `recruit` lines (EU4_DECOMPILED_RULES.md, "AI recruiting replayed in comparison runs"). The purchase itself is ported.
+- **Further static search (2026-12-06), still no writer:**
+  - The fund belongs to the country: `FUN_1401dc570` and `FUN_14011dc00` reach it through the country array (`DAT_14233d8d0` +0x118, by the country index). `FUN_14011dc00` passes a copy of +0x404 to the queue `FUN_14011ee10`, not a pointer, so the queue cannot refill it.
+  - No LEA to a sub-object near the funds (base +0x3c0 to +0x3ff, then +0x14 to +0x20) in the AI and country code (0x140100000 to 0x140400000); the one hit (`FUN_1401fe8f0`, +0x3f0) builds the version string.
+  - No table of the offsets (0x404, 0x408, 0x40c, 0x410 as 4- or 8-byte values) anywhere in eu4.exe.
+  - The save's AI block (`ai={ ... }`) holds `treasury` and the `needs_money` flags, not the funds.
+  - So the rule stays unported for plain runs; reading a running game is the remaining way, which the user has ruled out for now.
 
 
 ## Royal marriage acceptance (FUN_1404f0bf0, traced 2026-12-05; not ported)
