@@ -895,6 +895,80 @@ inline void preview_replay_recruits(preview_catalog& catalog) {
 		r.done = preview_recruit(catalog, province, r.country, kind, unit).empty();
 	}
 }
+// The AI's budget envelopes and peacetime recruiting, daily. Observed in EU4 1.37.5 (vanilla, the save's DLC set, a new
+// 1444.11.11 game run 83 days with -start_tag=FRA and a startup command file; country +0x400 - +0x460 and the treasury
+// +0xbb0 read from memory each day, read-only; docs/EU4_AI_TRACE.md "Budget envelopes"):
+//  - the four funds +0x404 (pool), +0x408 (land), +0x40c (navy), +0x410 (reserve) partition the treasury;
+//  - at the start the reserve is 25% of the treasury (12.5 of 50 for 1,300 countries) and the pool the rest;
+//  - every second day (by country) 1.0 ducat leaves the pool and, the next day, it and any new money are split among
+//    pool, land and navy. The split is the budget's (median land 0.35, quartiles 0.30 - 0.40; navy about 0.3). It starts
+//    once the first budget has run (13 - 27 November, most 15 - 18);
+//  - recruiting pays from the land fund (199 countries in the run, 189 in the 1445 save).
+// Ported with the median split (calibrated: 0.35 pool, 0.35 land, 0.30 navy), the drip from the fifth day, and money that
+// leaves the treasury taken from the pool first, then navy, land and reserve (inferred). The code that fills the funds is
+// not found (statically they are written only by FUN_1401dc570's subtraction), so the per-country split is not ported.
+// A country at peace below its land force limit with 1,000 manpower raises one regiment of its infantry in its capital
+// when the land fund covers the price; at war preview_advance_ai recruits from the treasury as before.
+inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player) {
+	static constexpr double share_pool = 0.35, share_land = 0.35, drip = 1.0, reserve_share = 0.25;
+	static constexpr int drip_start = 5;
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& k = catalog.countries[id];
+		auto& m = k.military;
+		if(id == player || id == catalog.rolled_player || !k.owned || !k.economy.known || !k.capital) continue;
+		auto& f = m.funds;
+		if(m.funds_days < 0) {
+			f = {m.treasury * (1.0 - reserve_share), 0.0, 0.0, m.treasury * reserve_share};
+			m.funds_days = 0;
+		}
+		++m.funds_days;
+		double gap = m.treasury - (f[0] + f[1] + f[2] + f[3]);
+		for(size_t i : {size_t(0), size_t(2), size_t(1), size_t(3)}) {
+			if(gap >= 0) break;
+			const double take = std::min(f[i], -gap);
+			f[i] -= take;
+			gap += take;
+		}
+		if(m.funds_days >= drip_start && (id + catalog.today) % 2 == 0) {
+			const double moved = std::min(drip, f[0]) + std::max(gap, 0.0);
+			f[0] -= std::min(drip, f[0]);
+			f[0] += moved * share_pool;
+			f[1] += moved * share_land;
+			f[2] += moved * (1.0 - share_pool - share_land);
+		}
+		const bool at_war = std::ranges::any_of(catalog.wars, [&](auto const& w) {
+			return std::ranges::find(w.attackers, id) != w.attackers.end() || std::ranges::find(w.defenders, id) != w.defenders.end();
+		});
+		// Comparison runs replay the save's recruiting instead (preview_replay_recruits): this rule picks the right number
+		// of recruiters (186 against the save's 189) but mostly not the same countries (41 of 189), see the AI trace.
+		if(at_war || m.manpower < 1000 || !catalog.rolled_recruits.empty()) continue;
+		const auto type = std::ranges::find(catalog.unit_types, k.unit_keys[0], &preview_unit_type::key);
+		if(type == catalog.unit_types.end()) continue;
+		const double price = preview_unit_cost(k, type->kind);
+		if(f[1] < price) continue;
+		size_t regiments = 0;
+		for(auto const& army : catalog.armies) if(army.owner == id && !army.navy) regiments += army.units.size();
+		for(auto const& r : catalog.recruitments) regiments += r.owner == id && catalog.unit_types[r.type].land();
+		if(double(regiments) >= std::floor(k.economy.land_force_limit)) continue;
+		// The gate (FUN_14016ccf0, no target and no need): the army post (+0x440) less the current army's full upkeep must
+		// cover the price term. The post starts at the full upkeep and grows with the surplus up to ARMY_BUDGET_FRACTION (0.6)
+		// x income (FUN_14011f780, at peace, default focus; loans and personality left out); in the run it sits near that
+		// maximum (median 0.67 x the save's estimated income), so it is taken as max(upkeep, 0.6 x income). The price term is taken
+		// as one more regiment's full upkeep (inferred: in the run, post / (regiments + 1) >= 0.25 catches 157 of the 198
+		// recruiters with 117 others; post / regiments has AUC 0.86 and the room under the force limit 0.42). Calibrated.
+		size_t fielded = 0;
+		for(auto const& army : catalog.armies) if(army.owner == id && !army.navy) fielded += army.units.size();
+		const double trade = id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0;
+		double interest = 0;
+		for(auto const& l : m.loans) interest += l.amount * l.interest / 100.0 / 12.0;
+		const double income = std::max(0.0, k.economy.monthly_tax + k.economy.monthly_production + k.economy.monthly_gold + trade - interest);
+		const double land_full = preview_land_upkeep(catalog, id) / std::max(.5, .5 + .5 * k.land_maintenance);
+		const double per_regiment = fielded ? land_full / double(fielded) : 0.0;
+		const double post = std::max(land_full, 0.6 * income);
+		if(post < per_regiment * double(regiments + 1)) continue;
+		if(preview_recruit(catalog, uint16_t(k.capital), id, 0).empty()) f[1] -= price;
+	}
+}
 // Finished regiments join an idle army of their owner in the province, or form a new one.
 inline void preview_advance_recruitment(preview_catalog& catalog) {
 	for(auto& r : catalog.recruitments) if(r.days_left) --r.days_left;

@@ -430,6 +430,41 @@ Approximations:
   - So the funds are filled some other way (a whole-object copy, or a pointer computed at run time). Runtime tracing (a write breakpoint on +0x408) remains the way to find it.
 
 
+## Budget envelopes, read from a running game (2026-12-06)
+
+**How it was read.** EU4 1.37.5, vanilla with the 1445 save's DLC set (dlc_load.json switched for the run and restored), started as `eu4.exe -skiplauncher -start_tag=FRA -auto_run=<file> -debug_mode`. `-auto_run` runs a file of console commands at startup (`FUN_14081de70`, "run_commands"); the file held `gamespeed 1` and `stop 1445.2.3`. A read-only sampler (ReadProcessMemory, no debugger) logged every country's +0x400 – +0x460 and treasury +0xbb0 each game day for 83 days, from 1444.11.12. The game date is gamestate (`DAT_14233fe78`) +0x1dd0, in hours, with years counted from -5000. The countries are `DAT_14233d8d0` +0x118 (pointer array; count, an int, at +0x120). The run's autosaves (1 December, 1 January, 1 February) were kept.
+
+**The funds are envelopes of the treasury.**
+- +0x404 (pool), +0x408 (land), +0x40c (navy) and +0x410 (reserve) sum to the treasury, to 0.001 apart from 1.0 held for a day (below).
+- At the start the reserve is 25% of the treasury (12.5 of 50 for most countries) and the pool holds the rest.
+- Every second day (by country), 1.0 leaves the pool. The next day it is split among pool, land and navy, together with any money the treasury gained (income on the 1st, events).
+- The split is per country and changes with the monthly budget: (pool, land, navy) = (0.3, 0.4, 0.3), (0.35, 0.35, 0.3), (0.35, 0.3, 0.35), (0.4, 0.3, 0.3) are the commonest; with no fleet (0.45, 0.55, 0); before the first budget, everything back to the pool. The median land share is 0.35 (quartiles 0.30 – 0.40). It starts between 13 and 27 November, mostly 15 – 18.
+- **Who writes them is still not found statically.** The executor `FUN_1401dc570` only subtracts; no store, indexed store, LEA, qword or xmmword store at +0x400 – +0x410 in the AI or country code. So the split is observed, not traced.
+
+**Recruiting.**
+- 199 countries pay for land units from +0x408 in the run. 185 recruit in its ledger, 171 of them the same as the 1445 save's 189: who recruits is mostly the same from game to game.
+- About 130 of the run's recruiters paid from the land envelope; the rest paid from the pool (the traced "need" path, paid from the treasury) or before sampling began.
+- **The army post decides.** Against the run's recruiters:
+  - EU4's own army post per regiment (+0x440 / regiments) has AUC 0.86;
+  - the room under the force limit has 0.42, and the personality only shifts the rate (militarist 35%, others about 22%; personalities are re-rolled each game);
+  - post / regiments ≥ 0.32 and at least 5 ducats into the land envelope picks 207 countries, 147 of them recruiters.
+- The army post sits near its maximum, ARMY_BUDGET_FRACTION × the personality factor × income (0.75 × income is common: 0.6 × ARMY_FRACTION_MILITARIST 1.25).
+
+**Ported (`preview_ai_budget_funds`, calibrated).**
+- The envelopes, with the median split (0.35 pool, 0.35 land, 0.30 navy) and the drip from day 5.
+- Peacetime recruiting: when the land envelope covers one regiment, the country is below its force limit, and max(full upkeep, 0.6 × income) ≥ the per-regiment full upkeep × (regiments + 1).
+- **Plain 83-day run** (seed 3, comparison inputs without the recruit lines):
+  - 186 countries recruit for 2,208 ducats; the save has 189 for 2,190;
+  - but only 41 of the save's 189 are among them;
+  - treasury within 1 ducat 291 (495 with the replay); tax, production and unrest unchanged.
+- **Comparison runs keep the replay**, and the rule is off there while recruit lines are loaded.
+- The army post as 0.3 – 0.6 × income, clamped to the upkeep, gave 11 recruiters.
+
+**Next.** To get the same countries, port:
+- the army post, `FUN_14011f780` with the personality (comparison runs can take it from the save's `ai={ personality }`) and the budget steps;
+- the per-country split;
+- the threat "need" path of `FUN_14016ccf0`.
+
 ## Attitudes: threat, antagonize, befriend (located)
 
 - The saves store each AI's lists (`ai = { threat antagonize befriend conquer_prov }`). In the 1444 save, 98% of wanted provinces belong to a country the AI antagonizes (docs/EU4_DECOMPILED_RULES.md).

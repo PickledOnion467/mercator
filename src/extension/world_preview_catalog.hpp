@@ -306,6 +306,10 @@ struct preview_country {
 		// Ducats. The start treasury is EU4's max(2 x monthly tax, 50) (docs/EU4_DECOMPILED_RULES.md). It grows by tax and
 		// production and pays land, naval, fort and state upkeep monthly: trade and advisors are not modelled.
 		double treasury = 0;
+		// The AI's budget envelopes (eu4.exe country +0x404 pool, +0x408 land, +0x40c navy, +0x410 reserve), which always sum
+		// to the treasury (preview_ai_budget_funds). funds_days counts the days since they were set up.
+		std::array<double, 4> funds{};
+		int funds_days = -1;
 		// The ledger since the start, in eu4.exe's slots (income FUN_140af28a0: 0 tax, 1 production, 2 trade, 3 gold, 9 loans
 		// (debasing books here too), 11 events, 12 spoils of war; expenses FUN_140af29f0: 0 advisor salaries, 1 interest, 2 state,
 		// 6 army, 7 fleet, 8 forts, 10 missionaries, 11 raising armies, 12 building fleets, 14 buildings, 16 repaid loans, 18
