@@ -119,6 +119,38 @@ if pl: print('player', pl.group(1))
 for m in re.finditer(r'\n-(\d+)=\{\n(.*?)(?=\n-\d+=\{\n|\Z)', d[p0:p1], re.S):
     o = re.search(r'\n\t\towner="(\w+)"', m.group(2))
     if o and re.search(r'\n\t\tmothball_status=2', m.group(2)): print('mothball', o.group(1), m.group(1))
+# recruit TAG province date unittype: a regiment or ship the save's AI began. Who recruits is decided by the AI's budget
+# funds (country +0x404 - +0x410), whose writer is not found statically, so comparison runs replay it.
+#  - Units still being built: the province's military_construction (start_date, type).
+#  - Units already finished: the cost in lastyearexpense slot 11 (raise army) or 12 (build fleet) that no construction
+#    accounts for. That table holds only one-offs before 1 January (1445 save: every construction begun in January is
+#    missing from it, every earlier one is in it), so later constructions are left out of the sum. Each finished unit is
+#    begun on 1 December in the capital, of the country's own construction type, else "-" (its basic infantry or
+#    galley) at 10 ducats a unit (inferred: the earliest construction still running began 8 December, and a regiment
+#    takes about 57 days).
+start = re.search(r'\nstart_date="?([\d.]+)', d)
+start = tuple(map(int, start.group(1).split('.'))) if start else (1444, 11, 11)
+def ymd(s): return tuple(map(int, s.split('.')))
+building = {}
+for m in re.finditer(r'\n-(\d+)=\{\n(.*?)(?=\n-\d+=\{\n|\Z)', d[p0:p1], re.S):
+    for b in re.findall(r'military_construction=\{(.*?)\n\t\t\}', m.group(2), re.S):
+        f = dict(re.findall(r'\n\t\t\t(\w+)="?([^"\n]+)', b))
+        if 'start_date' in f and ymd(f['start_date']) >= start:
+            building.setdefault(f['country'], []).append((f['start_date'], m.group(1), f['type'], float(f['cost']), int(f['total']) > 200))
+for m in re.finditer(r'\n\t([A-Z0-9]{3})=\{\n(.*?)(?=\n\t[A-Z0-9]{3}=\{\n|\Z)', d[c0:c1], re.S):
+    tag, body = m.group(1), m.group(2)
+    for date, prov, unit, cost, ship in building.get(tag, []): print('recruit', tag, prov, date, unit)
+    le = re.search(r'lastyearexpense=\{\s*([^}]*)\}', body)
+    cap = re.search(r'\n\t\tcapital=(\d+)', body)
+    if not le or not cap: continue
+    spent = list(map(float, le.group(1).split()))
+    for slot, ship in ((11, False), (12, True)):
+        if slot >= len(spent) or spent[slot] <= 0: continue
+        mine = [x for x in building.get(tag, []) if x[4] == ship]
+        rest = spent[slot] - sum(x[3] for x in mine if ymd(x[0]) < (start[0] + 1, 1, 1))
+        if rest < 0.5: continue
+        unit, cost = (mine[0][2], mine[0][3]) if mine else ('-ship' if ship else '-', 10.0)
+        for _ in range(max(1, round(rest / cost))): print('recruit', tag, cap.group(1), '%d.12.1' % start[0], unit)
 # eventmod TAG name date: a country or ruler modifier an event gives (add_country_modifier / add_ruler_modifier in the
 # install's events/) that the save's country holds, with its end date (-1.1.1: no end). Needs the EU4 folder.
 if len(sys.argv) > 2:

@@ -673,6 +673,8 @@ struct preview_catalog {
 	// the AI's choice (preview_ai_advisors stays off while any is given: the AI's advisor budget post is not traced).
 	struct rolled_hire { unsigned country = 0; int day = 0; std::string type; int skill = 1; bool done = false; };
 	std::vector<rolled_hire> rolled_hires;
+	struct rolled_recruit { unsigned country = 0; uint16_t province = 0; int day = 0; std::string unit; bool done = false; };
+	std::vector<rolled_recruit> rolled_recruits; // comparison mode: the save's AI recruiting (preview_replay_recruits)
 	struct rolled_autonomy { unsigned country = 0; uint16_t province = 0; int day = 0; bool done = false; };
 	std::vector<rolled_autonomy> rolled_autonomy_cuts;
 	// "Trading in" a good: each good's `modifier` block (common/tradegoods; tea advisor_cost -0.1, wine global_unrest -1)

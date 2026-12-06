@@ -846,13 +846,14 @@ inline void preview_ai_mothball(preview_catalog& catalog, unsigned player) {
 		}
 	}
 }
-inline std::wstring preview_recruit(preview_catalog& catalog, uint16_t province, unsigned owner, size_t kind) {
+// `unit` (optional): the unit type to raise, in place of the country's own type of that kind (comparison replays).
+inline std::wstring preview_recruit(preview_catalog& catalog, uint16_t province, unsigned owner, size_t kind, std::string const* unit = nullptr) {
 	if(kind > 6 || !owner || owner >= catalog.countries.size()) return L"Nothing to recruit";
 	if(province >= catalog.owners.size() || catalog.owners[province] != owner) return L"Regiments are recruited in your own provinces";
 	if(province < catalog.controllers.size() && catalog.controllers[province] && catalog.controllers[province] != owner)
 		return L"The province is occupied";
 	auto& country = catalog.countries[owner];
-	const auto type = std::ranges::find(catalog.unit_types, country.unit_keys[kind], &preview_unit_type::key);
+	const auto type = std::ranges::find(catalog.unit_types, unit ? *unit : country.unit_keys[kind], &preview_unit_type::key);
 	if(type == catalog.unit_types.end()) return L"No unit of that kind is available";
 	const bool ship = kind >= 3;
 	if(ship && (province >= catalog.province_profiles.size() || !catalog.province_profiles[province].coastal)) return L"Ships are built in coastal provinces";
@@ -860,15 +861,39 @@ inline std::wstring preview_recruit(preview_catalog& catalog, uint16_t province,
 	// NMilitary.HEAVY_SHIP_SAILORS_COST 200; LIGHT_SHIP, GALLEY_SHIP, TRANSPORT_SHIP_SAILORS_COST 50.
 	const double crew = kind == 3 ? 200.0 : 50.0;
 	if(ship && country.military.sailors < crew) return L"Not enough sailors";
-	if(country.military.treasury < preview_recruit_ducats[kind]) return L"Not enough ducats";
+	// The price is the unit cost (FUN_140348330, preview_unit_cost): the 1445 save's constructions cost 10, 9.5, 8 ... for
+	// infantry, as the cost modifiers give.
+	const double price = preview_unit_cost(country, type->kind);
+	if(country.military.treasury < price) return L"Not enough ducats";
 	if(!ship) country.military.manpower -= 1000;
 	else country.military.sailors -= crew;
-	country.military.treasury -= preview_recruit_ducats[kind];
-	country.military.expense_book[ship ? 12 : 11] += preview_recruit_ducats[kind];
+	country.military.treasury -= price;
+	country.military.expense_book[ship ? 12 : 11] += price;
 	// The blockaded static modifier: regiment_recruit_speed and ship_recruit_speed +0.2 (20% longer).
 	const double slower = preview_blockade(catalog, province) >= 1.0 ? 1.2 : 1.0;
 	catalog.recruitments.push_back({province, owner, uint16_t(type - catalog.unit_types.begin()), unsigned(std::lround(preview_recruit_days[kind] * slower))});
 	return {};
+}
+// Comparison mode (MERCATOR_ROLLS_FILE "recruit TAG province date unittype"): the save's AI recruiting, replayed on its day
+// (retried daily until it can be paid). Who recruits is decided by the AI's budget funds (country +0x404 - +0x410), whose
+// writer is not found statically; the purchase itself follows preview_recruit. Unit "-" is the country's basic infantry,
+// "-ship" its galley (inferred, for units the save shows only as spending).
+inline void preview_replay_recruits(preview_catalog& catalog) {
+	static constexpr std::array<char const*, 7> kinds{"infantry", "cavalry", "artillery", "heavy_ship", "light_ship", "galley", "transport"};
+	for(auto& r : catalog.rolled_recruits) {
+		if(r.done || r.day > int(catalog.today) || r.country >= catalog.countries.size() || !catalog.countries[r.country].owned) continue;
+		size_t kind = r.unit == "-ship" ? 5 : 0;
+		std::string const* unit = nullptr;
+		if(r.unit != "-" && r.unit != "-ship") {
+			const auto t = std::ranges::find(catalog.unit_types, r.unit, &preview_unit_type::key);
+			if(t == catalog.unit_types.end()) { r.done = true; continue; }
+			kind = size_t(std::ranges::find(kinds, t->kind) - kinds.begin());
+			unit = &r.unit;
+		}
+		uint16_t province = r.province;
+		if(province >= catalog.owners.size() || catalog.owners[province] != r.country) province = uint16_t(catalog.countries[r.country].capital);
+		r.done = preview_recruit(catalog, province, r.country, kind, unit).empty();
+	}
 }
 // Finished regiments join an idle army of their owner in the province, or form a new one.
 inline void preview_advance_recruitment(preview_catalog& catalog) {

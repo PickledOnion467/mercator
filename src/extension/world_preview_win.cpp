@@ -1291,6 +1291,7 @@ struct preview {
 			for(auto const& m : data.catalog.rolled_marriages)
 				if(m.day == int(data.catalog.today)) preview_form_royal_marriage(data.catalog, m.first, m.second);
 			preview_replay_hires(data.catalog);
+			preview_replay_recruits(data.catalog);
 			for(auto& r : data.catalog.rolled_autonomy_cuts) { // comparison mode: the save's AI autonomy cuts, retried until allowed
 				if(!r.done && r.day <= int(data.catalog.today))
 					r.done = preview_change_autonomy(data.catalog, r.country, r.province, false, data.catalog.today);
@@ -1489,6 +1490,19 @@ struct preview {
 							r.country = found->second;
 							if(!date.empty() && date[0] != '-') r.until = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
 							data.catalog.rolled_event_modifiers.push_back(std::move(r));
+							continue;
+						}
+						// "recruit TAG province date unittype": the save's AI began that unit that day (preview_replay_recruits).
+						if(kind == "recruit") {
+							preview_catalog::rolled_recruit r;
+							int province = 0;
+							std::string date;
+							words >> province >> date >> r.unit;
+							r.country = found->second;
+							r.day = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
+							for(size_t p = 1; p < data.catalog.province_profiles.size(); ++p)
+								if(int(data.catalog.province_profiles[p].original_id) == province) { r.province = uint16_t(p); break; }
+							data.catalog.rolled_recruits.push_back(std::move(r));
 							continue;
 						}
 						if(kind == "player") { data.catalog.rolled_player = found->second; continue; }

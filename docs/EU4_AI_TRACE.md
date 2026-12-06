@@ -580,6 +580,7 @@ So the wanted-province score's "revolts" term reads: when the AI is not a mercha
   - With an available mission whose trigger has `army_size_percentage`: the generic `build_army_mission` 77 of 327 (24%), `native_build_army_mission` 62 of 115 (54%), `oceania_build_army_mission` 11 of 25.
   - As a rule ("recruit when such a mission is available and the army is under the force-limit share"): recall 0.72, precision 0.30. Not usable on its own.
 - Who recruits is still decided by the budget funds (+0x404 – +0x410, see above), whose writer is not found statically.
+- **Comparison runs replay it (2026-12-06):** the save's `military_construction` and recruiting spending as `recruit` lines (EU4_DECOMPILED_RULES.md, "AI recruiting replayed in comparison runs"). The purchase itself is ported.
 
 
 ## Royal marriage acceptance (FUN_1404f0bf0, traced 2026-12-05; not ported)

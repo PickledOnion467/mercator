@@ -2586,7 +2586,7 @@ Inside 10%: tax, production, trade, gold, state, army, fleet and fort upkeep, an
 | expense 0, advisor salaries | 293.2 | 428.8 | The comparison window: the save's rolling table lacks February's salaries, which Mercator books (see "Comparison runs replay the save's advisor hires"). |
 | expense 1, interest | 0.0 | 4.0 | Ming's bank loan (income 9). |
 | expense 10, missionaries | 9.0 | 22.3 | The AI often avoids the capital, unexplained; the budget is calibrated. |
-| expense 11 / 12, raising armies and fleets | 2,190.5 / 50.0 | 0.0 | AI peacetime recruiting is not ported: the budget funds' writer is not found statically (runtime tracing needed). |
+| expense 11 / 12, raising armies and fleets | 2,190.5 / 50.0 | 2,702.5 / 140.0 (2026-12-06) | The comparison window: the save's rolling table holds no construction begun in 1445 (488.5 / 90.0 ducats of them), which Mercator books. With them the save's totals are 2,679.0 / 140.0, within 1%. Who recruits is replayed (see "AI recruiting replayed in comparison runs"). |
 | expense 23, supporting loyalists | 0.9 | 0.0 | One country; not modelled. |
 | expense 27, rooting out corruption | 24.6 | 2.6 (2026-12-05) | The post is ported, except its minimum. The save's spending at near-zero corruption is open. |
 
@@ -3232,3 +3232,27 @@ The global_unrest share follows the current legitimacy. The engine code for the 
 **Mercator:** `preview_refresh_tolerance_legitimacy` stores the legitimacy scale at the start of 31 December, before that day's replayed marriages. `preview_religion_tolerance(..., with_legitimacy)` uses that stored scale. Before the first refresh it uses the current one.
 
 83-day run, seed 3: unrest within 0.05 went from 442 to 462. Tax 605, production 607 and treasury 337 are unchanged.
+
+## AI recruiting replayed in comparison runs (2026-12-06)
+
+**What is ported.** The purchase (`preview_recruit`): manpower 1,000 a regiment, the unit's build time, and the price, now the unit cost `FUN_140348330` (`preview_unit_cost`: base × (1 + the type's and the global cost modifiers), at least 20%) in place of a flat 10 ducats. The 1445 save's constructions cost 10, 9.5, 9 and 8 for infantry, as the cost modifiers give.
+
+**What is replayed.** Who recruits, and when. In EU4 it is decided by the AI's budget funds (country +0x404 – +0x410, see EU4_AI_TRACE.md "Recruiting"), whose writer is not found statically. So comparison runs replay the save's recruiting, as they already replay advisor hires and debasing. `tools/eu4_parity/rolls_options.py` writes `recruit TAG province date unittype` lines:
+- Units still being built: each province's `military_construction` (its `start_date` and `type`).
+- Units already finished: the cost in `lastyearexpense` slot 11 (raise army) or 12 (build fleet) that no construction accounts for.
+  - That table holds no one-off spending begun after 31 December. In the 1445 save every construction begun in January is missing from it and every earlier one is in it (0 contradictions over 189 recruiting countries, against 8–23 for any later cutoff).
+  - Each finished unit is begun on 1 December, in the capital, of the country's own construction type, else its basic infantry or galley (inferred: the earliest construction still running began on 8 December, and a regiment takes about 57 days).
+- 265 lines, 216 countries (the save's 189 with slot 11 spending, plus those whose only units were begun in January or are ships).
+
+`preview_replay_recruits` buys each one on its day, through `preview_recruit`, retrying daily until it can be paid. Plain runs still recruit only at war.
+
+**Measured** (83 days, seed 3, meta1445):
+
+| | Before | After |
+|---|---|---|
+| Save's recruiting countries that recruit | 0 of 189 | 189 of 189 |
+| Treasury within 1 ducat | 337 | 499 |
+| Treasury within 5 ducats | 420 | 610 |
+| Ledger slot 11 / 12 | 0 / 0 | 2,702.5 / 140.0 (the save, with its 1445 constructions: 2,679.0 / 140.0) |
+| Tax / production / unrest | 605 / 607 / 462 | unchanged |
+
