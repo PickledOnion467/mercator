@@ -310,6 +310,10 @@ struct preview_country {
 		// to the treasury (preview_ai_budget_funds). funds_days counts the days since they were set up.
 		std::array<double, 4> funds{};
 		int funds_days = -1;
+		// The monthly budget's inputs for the army post (preview_ai_budget_funds): the treasury when the last budget ran, the
+		// savings post's starting value (last month's surplus) and whether the country militarises (FUN_14011f1a0).
+		double budget_treasury = -1, budget_saved = 0;
+		bool militarise = false;
 		// The ledger since the start, in eu4.exe's slots (income FUN_140af28a0: 0 tax, 1 production, 2 trade, 3 gold, 9 loans
 		// (debasing books here too), 11 events, 12 spoils of war; expenses FUN_140af29f0: 0 advisor salaries, 1 interest, 2 state,
 		// 6 army, 7 fleet, 8 forts, 10 missionaries, 11 raising armies, 12 building fleets, 14 buildings, 16 repaid loans, 18

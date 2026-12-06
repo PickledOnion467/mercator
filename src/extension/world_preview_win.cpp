@@ -1292,7 +1292,7 @@ struct preview {
 				if(m.day == int(data.catalog.today)) preview_form_royal_marriage(data.catalog, m.first, m.second);
 			preview_replay_hires(data.catalog);
 			preview_replay_recruits(data.catalog);
-			{ const preview_clock_profile _p("ai_budget_funds"); preview_ai_budget_funds(data.catalog, frontend.playing_country()); }
+			{ const preview_clock_profile _p("ai_budget_funds"); preview_ai_budget_funds(data.catalog, frontend.playing_country(), state.current_date.to_ymd(state.start_date).day == 1); }
 			for(auto& r : data.catalog.rolled_autonomy_cuts) { // comparison mode: the save's AI autonomy cuts, retried until allowed
 				if(!r.done && r.day <= int(data.catalog.today))
 					r.done = preview_change_autonomy(data.catalog, r.country, r.province, false, data.catalog.today);
