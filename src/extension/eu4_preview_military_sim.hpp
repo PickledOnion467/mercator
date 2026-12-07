@@ -912,10 +912,9 @@ inline double preview_advisor_salary(preview_catalog const& catalog, preview_cou
 // when the land fund covers the price; at war preview_advance_ai recruits from the treasury as before.
 // Whether a country militarises (FUN_14011f1a0, docs/EU4_AI_TRACE.md "Militarising and the army cap"), its neighbour
 // branch: no overlord, fewer than 4 provinces (+0x1344), and a land neighbour that is not allied or our subject whose side
-// in a war (FUN_140503e70; inferred: the neighbour, its allies and overlord, the Emperor for an HRE member, and our own
-// allies) has no country above 2.5x the neighbour's and 5x our development (+0xe28). Not ported: the government
+// in a war (FUN_140503e70, the defenders: below) has no country above 2.5x the neighbour's and 5x our development (+0xe28). Not ported: the government
 // attributes, the overlord's test, 3+ allies, war and rebel threat (at war the country recruits from the treasury).
-// Against the sampled run this picks 247 countries, 232 of them with an army post above the normal cap and 7 certainly not.
+// Against the sampled run this picks 305 countries: 203 with an army post above the normal cap, 37 capped (docs/EU4_AI_TRACE.md).
 inline void preview_ai_militarise_month(preview_catalog& catalog) {
 	const size_t n = catalog.countries.size();
 	std::vector<int> provinces(n, 0);
@@ -943,20 +942,16 @@ inline void preview_ai_militarise_month(preview_catalog& catalog) {
 		auto& k = catalog.countries[id];
 		k.military.militarise = false;
 		if(!k.owned || k.overlord || provinces[id] < 1 || provinces[id] >= 4) continue;
-		// Inferred: an HRE member bordering the Emperor (not its ally) militarises, as if the Emperor's war list were empty
-		// (sampled run: +8 militarising countries matched, +2 wrong).
-		if(emperor && emperor != id && hre(id) && std::ranges::find(borders[id], emperor) != borders[id].end() &&
-			std::ranges::find(k.allies, emperor) == k.allies.end()) { k.military.militarise = true; continue; }
+		// The war list (FUN_140503e70 for a war goal of type 0x165, the neighbour against us) is two lists, attackers seeded
+		// with the neighbour and defenders with us (result +0x18); FUN_14011f1a0 tests the defenders. Modelled defenders: our
+		// allies, and the Emperor for an HRE member attacked by anyone but the Emperor (inferred; who joins is not traced).
 		k.military.militarise = std::ranges::any_of(borders[id], [&](unsigned nb) {
 			auto const& c = catalog.countries[nb];
 			if(std::ranges::find(k.allies, nb) != k.allies.end() || c.overlord == id) return false;
-			std::vector<unsigned> side{nb};
-			side.insert(side.end(), c.allies.begin(), c.allies.end());
-			if(c.overlord) side.push_back(c.overlord);
-			if(emperor && hre(nb)) side.push_back(emperor);
-			side.insert(side.end(), k.allies.begin(), k.allies.end());
+			std::vector<unsigned> side(k.allies.begin(), k.allies.end());
+			if(emperor && emperor != id && emperor != nb && hre(id)) side.push_back(emperor);
 			return std::ranges::all_of(side, [&](unsigned x) {
-				return x == id || x >= n || (development[x] <= 2.5 * development[nb] && development[x] <= 5.0 * development[id]);
+				return x == id || x == nb || x >= n || (development[x] <= 2.5 * development[nb] && development[x] <= 5.0 * development[id]);
 			});
 		});
 	}
@@ -978,7 +973,7 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 		// The savings post starts each month at the month's surplus (FUN_140121f70: +0x7c0 + +0xba0 - +0xba4; read here as
 		// the treasury's change since the last budget, none before the first).
 		if(month_start || m.budget_treasury < 0) {
-			m.budget_saved = m.budget_treasury < 0 ? 0.0 : std::max(0.0, m.treasury - m.budget_treasury);
+			m.budget_saved = m.budget_treasury < 0 ? -1.0 : std::max(0.0, m.treasury - m.budget_treasury); // -1: the start month's, below
 			m.budget_treasury = m.treasury;
 		}
 		double gap = m.treasury - (f[0] + f[1] + f[2] + f[3]);
@@ -1029,9 +1024,9 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 		const double adv_post = std::max({k.advisor_budget, salaries, 0.15 * income}), navy_post = preview_naval_upkeep(catalog, id),
 			fort_post = preview_fort_upkeep(catalog, id), state_post = preview_state_upkeep(catalog, id, 5632.f, 0);
 		const double post = income - interest - adv_post - navy_post - fort_post - state_post;
-		if(static std::FILE* log = [] { const char* p = std::getenv("MERCATOR_FUNDS_LOG"); return p ? std::fopen(p, "w") : nullptr; }(); log && (catalog.today == 55 || f[1] >= price))
-			std::fprintf(log, "%d %s %.3f %.3f %.3f %.3f %zu %zu %.3f %.3f %.3f %.3f %.3f %.3f %.3f\n", int(catalog.today), k.tag.c_str(), f[1], post,
-				land_full, per_regiment, regiments, fielded, income, interest, adv_post, navy_post, fort_post, state_post, double(k.economy.land_force_limit));
+		// Before the first month tick the savings post starts at the start month's surplus (the start bookings' net: income less
+		// upkeep, salaries and interest; inferred from +0xba0 - +0xba4 being last month's income and expenses).
+		if(m.budget_saved < 0) m.budget_saved = std::max(0.0, income - interest - preview_land_upkeep(catalog, id) - navy_post - fort_post - state_post - salaries);
 		// The army post itself (FUN_14011f780 and the allocation FUN_140123ae0): each month the post is set to the army's
 		// full upkeep and held within [f/2, f] x available income; it gains the surplus left after the posts above it, and
 		// the savings post (priority 0.5, below the army's) starts with last month's surplus. So, read against the sampled
@@ -1052,8 +1047,66 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 		const double available = std::max(0.0, income - interest);
 		const double fraction = m.militarise ? 1.0 : .6 / std::max(1.0, builder) * (k.ai_personality == "ai_militarist" ? 1.25 : 1.0);
 		const double low = std::min(fraction / 2, m.militarise ? .75 : .5) * available, high = fraction * available;
-		const double army_post = m.militarise ? std::min(post, available)
+		double army_post = m.militarise ? std::min(post, available)
 			: std::min(high, std::max(std::clamp(land_full, low, high), post - m.budget_saved));
+		// The allocation itself (FUN_140122790 -> FUN_140123ae0 / FUN_140123f70), with the posts Mercator has: each post's
+		// spending starts at its expense held within [minimum, maximum] x available income; a surplus goes down the posts by
+		// priority, at most BUDGETING_ADJUSTMENT_STEP (0.5) x the first post's maximum each (savings takes all it can); a
+		// deficit is cut from the lowest priority up by the same step. Posts: advisors [0.15, 0.35] priority 10 / (1 + loans / 4)
+		// (the hire value term left out); army as above, priority (1 + spending / max) x max(1, (1.5 - regiments / FL) x 2),
+		// / 3 unless militarising, / 10 over the force limit; forts [min(upkeep, max / 2), FORT_BUDGET_FRACTION 0.3 (x 1.33
+		// militarising, x 1.25 ai_militarist, x 0.8 ai_capitalist)], priority (1 + spending / max) x 1.5 militarising; state
+		// maintenance at its upkeep, priority 1 without loans; navy at its upkeep (the sampled run's posts); savings from 0 to
+		// the treasury at last month's surplus, priority 0.5 + loans. MERCATOR_BUDGET_ALLOC=1 (under test).
+		static const bool allocate = std::getenv("MERCATOR_BUDGET_ALLOC") != nullptr;
+		if(allocate) {
+			struct post_record { double low, high, priority, spending; bool savings; };
+			const double loans = double(m.loans.size());
+			const double regiment_share = k.economy.land_force_limit > 0 ? double(regiments) / k.economy.land_force_limit : 1.0;
+			const double fort_upkeep = fort_post;
+			const double fort_fraction = std::min(1.0, .3 * (m.militarise ? 4.0 / 3.0 : k.ai_personality == "ai_militarist" ? 1.25 : k.ai_personality == "ai_capitalist" ? .8 : 1.0));
+			std::array<post_record, 6> r{};
+			r[0] = {.15 * available, .35 * available, 10.0 / (1.0 + .25 * loans), 0, false};
+			r[0].spending = std::clamp(salaries, r[0].low, r[0].high);
+			r[1] = {low, high, 0, std::clamp(land_full, low, high), false};
+			r[1].priority = (1.0 + (high > 0 ? r[1].spending / high : 0.0)) * std::max(1.0, (1.5 - regiment_share) * 2.0) / (m.militarise ? 1.0 : 3.0) / (regiment_share > 1.0 ? 10.0 : 1.0);
+			r[2] = {std::min(fort_upkeep, fort_fraction * available / 2), fort_fraction * available, 0, 0, false};
+			r[2].spending = std::clamp(fort_upkeep, r[2].low, std::max(r[2].low, r[2].high));
+			r[2].priority = (1.0 + (r[2].high > 0 ? r[2].spending / r[2].high : 0.0)) * (m.militarise ? 1.5 : 1.0);
+			r[3] = {state_post, state_post, m.loans.empty() ? 1.0 : 0.0, state_post, false};
+			r[4] = {navy_post, navy_post, 0.0, navy_post, false};
+			r[5] = {0.0, std::max(0.0, m.treasury), .5 + loans, std::min(std::max(0.0, m.treasury), m.budget_saved), true};
+			double balance = available;
+			for(auto const& x : r) balance -= x.spending;
+			std::array<size_t, 6> order{0, 1, 2, 3, 4, 5};
+			std::ranges::stable_sort(order, [&](size_t a, size_t b) { return r[a].priority > r[b].priority; });
+			const double step = .5 * r[order[0]].high;
+			if(balance > 0) {
+				for(const size_t i : order) {
+					if(balance <= 0) break;
+					const double room = r[i].high - r[i].spending;
+					if(room <= 0) continue;
+					const double add = std::min({room, balance, r[i].savings ? room : step});
+					r[i].spending += add;
+					balance -= add;
+				}
+			} else if(step > 0) {
+				for(bool cut = true; balance < 0 && cut;) {
+					cut = false;
+					for(auto it = order.rbegin(); it != order.rend() && balance < 0; ++it) {
+						const double take = std::min({step, r[*it].spending - r[*it].low, -balance});
+						if(take <= 0) continue;
+						r[*it].spending -= take;
+						balance += take;
+						cut = true;
+					}
+				}
+			}
+			army_post = r[1].spending;
+		}
+		if(static std::FILE* log = [] { const char* p = std::getenv("MERCATOR_FUNDS_LOG"); return p ? std::fopen(p, "w") : nullptr; }(); log && (catalog.today == 15 || catalog.today == 30 || catalog.today == 55 || f[1] >= price))
+			std::fprintf(log, "%d %s %.3f %.3f %.3f %.3f %zu %zu %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %d %.3f\n", int(catalog.today), k.tag.c_str(), f[1], post,
+				land_full, per_regiment, regiments, fielded, income, interest, adv_post, navy_post, fort_post, state_post, double(k.economy.land_force_limit), army_post, f[0], int(m.militarise), m.budget_saved);
 		if(f[1] < price) continue;
 		if(double(regiments) >= std::floor(k.economy.land_force_limit)) continue;
 		if(army_post - per_regiment * double(regiments) < 0.3 * per_regiment) continue;

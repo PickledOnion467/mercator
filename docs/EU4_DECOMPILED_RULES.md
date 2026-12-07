@@ -3274,3 +3274,31 @@ The opinion range (`preview_opinion_range`) now counts the fixed opinion modifie
 | Treasury within 1 ducat | 499 | 495 |
 
 The production and treasury losses are random events rolled differently once the decisions change the dice (Oglasa and Jamalpur gain or pay event money the save does not show), not this rule.
+
+
+## Value-scaled statics follow their values daily (2026-12-07)
+
+The statics scaled by a country value (legitimacy, horde unity, devotion, meritocracy, army and navy tradition, piety, religious unity, maintained forts, power projection) were applied once a month, before that month's changes to the values. The 1445 save's unrest shows the current legitimacy instead. Sweden is at legitimacy 95.0 and average unrest -6.8 (legitimacy's global_unrest -4 x (95 - 50) / 100 = -1.8). Mercator had 95.0 and -6.88, from the month before's 97. Mercator now applies them daily (inferred: the engine recomputes a country's modifiers when its values change; the call is not traced).
+
+83-day run, seed 3: tax within 2% 612 -> 615, unrest within 0.05 471 -> 474; production 604, treasury 398 unchanged.
+
+## EU4's rolling ledger, as the save holds it (2026-12-07)
+
+The comparison runs' economy dump now also writes `yearledger`: the ledger as EU4's rolling table (lastyearincome / lastyearexpense) would hold it. That table holds the start bookings twice, the December and January ticks, and nothing booked after the 1 January tick (see the open-gaps table: no construction begun in January, not the 1 February salaries). So `yearledger` is the ledger at the end of the month tick before last, plus the start bookings once more (inferred: a month's table closes into the year table one tick late). Scripts: `LEDGER=yearledger python tools/eu4_parity/cmpledger.py` / `recpf.py`.
+
+What it shows (run Y1): the save's 189 recruiters all began in 1444, while Mercator's AI had begun only 52 by then (25 of them the save's). Mercator recruits about a month late (see "The funds are not a drip" in EU4_AI_TRACE.md). It is a diagnostic. The start's trade is booked at 2x in each start booking there (4x in all), against the 2x in all the cumulative ledger matches. So the year table's trade (2,294 against 1,831) and army upkeep are not for comparison, and the goal's ledger scores stay on the cumulative ledger.
+
+## Liberty desire and subject payments: traced in part (2026-12-07)
+
+**Who pays.** Of the 1445 save's 97 paying subjects, 81 pay exactly Mercator's amount (ratio 0.97 - 1.03). The gap (save 73.8, Mercator 88.1) is:
+- Liberty desire. The six subjects at 50% or more (`cached_liberty_desire`: Geneva 87, Sirhind 77, Syria 65, Transoxiana 62, Gondwana 57, Khalkha 55) pay nothing, or only before rising past 50 (Geneva 1.24 against 1.62). Five paid one or two months only (Bundelkhand 46.7, Farsistan 44.4, Afghanistan 35.5, Kalpi 35.4, Janjira 32.9: Mercator pays 2 - 4x), as they fell below 50. Mercator pays 14.9 to the six and 4.1 too much to the five.
+- France's five appanages pay 1.7x Mercator's (0.59). The save's January month pays 0.15 of their tax, as Mercator does. The two start bookings must therefore have paid about 0.35 of it: a vassal_income source France has at the start and loses at once (likely the reform France drops; inferred). Not changed: it moves Mercator away from the save until liberty desire is in.
+
+**The calculation (`FUN_1403ca1a0`, the liberty desire breakdown; the tooltip and the value come from the same code).** A sum of terms, each held within MIN_ / MAX_LIBERTY_DESIRE_INFLUENCE (-100, 100000 in thousandths):
+- the overlord's war exhaustion x LIBERTY_DESIRE_WAR_EXHAUSTION (1) and mercantilism x _MERCANTILISM (0.25), when the subject type counts them (+0x11d);
+- relative power, for each of land, sea and economy (`FUN_1403b22d0`, the subject type's relative_power_class): x LIBERTY_DESIRE_RELATIVE_POWER (75). Economy is the development (+0xe28) of the subject (with those of its class) over the overlord's + 1. Land and sea compare the cached land strength (+0x96c0, `FUN_14093c790`: each army's strength, scaled down for armies raised recently against a define), naval strength (+0x9968, `FUN_14036e7a0`: ships x their tech-dependent combat values / 0x50000) and +0x96c8 (`FUN_14093ca70`, manpower x a modifier), each over the overlord's, as /4000 shares;
+- historical friend -50 / rival +50, opinion (x -0.1 positive, x 0.2 negative), annexation, trust x -0.4, the overlord's diplomatic reputation x -3, diplomatic technology x 5 per level above the overlord, negative prestige, same dynasty, horde +10, royal marriage -5;
+- the subject type's base_liberty_desire (+0x188; appanage 35), tariffs, administrative efficiency (colonies), the subject's liberty_desire modifier (0xc9) less the overlord's reduced_liberty_desire modifiers (0xca, and 0x11a / 0x263 for same or other culture group);
+- the overlord's actions (embargo of rivals, support loyalists, send officers, divert trade), agitate for liberty (+0x22ac), temporary liberty desire (+0x22a8), estate loyalty terms and revolution spread.
+
+**Not ported.** The land and naval strength measures need the armies' and fleets' combat values (units, technology, leaders, recent recruitment). Development alone does not order the save's subjects (Geneva 13 against Savoy's 75 is at 87; Sirhind 105 against Delhi's 58 at 77; Syria 97 against the Mamluks' 242 at 65). Closed for now after the time cap: vassal payments stay an open gap (88.1 against 73.8).

@@ -1632,6 +1632,7 @@ struct preview {
 				// two days in holds 2x Mercator's trade (5-95%: 1.80-2.17x) while its tax and production match (1.000, 1.003),
 				// and the 1445 save's 83-day trade then matches (inferred: the trade update runs twice before the first booking).
 				{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); } // with the rulers' personalities
+				for(auto& k : data.catalog.countries) { k.military.income_start = k.military.income_book; k.military.expense_start = k.military.expense_book; } // before the start bookings
 				if(!std::getenv("MERCATOR_NO_START_MONTH"))
 					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
 						auto& k = data.catalog.countries[id];
@@ -1645,6 +1646,12 @@ struct preview {
 						m.expense_book[6] += land; m.expense_book[7] += naval; m.expense_book[8] += forts; m.expense_book[2] += upkeep;
 					}
 				if(!std::getenv("MERCATOR_NO_START_MONTH")) preview_pay_overlords(data.catalog);
+				for(auto& k : data.catalog.countries) { // the start bookings alone (the AI may already have spent today)
+					auto& m = k.military;
+					for(size_t i = 0; i < m.income_book.size(); ++i) m.income_start[i] = m.income_book[i] - m.income_start[i];
+					for(size_t i = 0; i < m.expense_book.size(); ++i) m.expense_start[i] = m.expense_book[i] - m.expense_start[i];
+					m.income_tick = m.income_book; m.expense_tick = m.expense_book;
+				}
 				// The start month is booked twice (the 1444 save two days in: every ledger slot holds 2x the monthly table). The
 				// second booking is credited to the treasury only: the 1445 save's rolling tables (lastyearincome / expense) hold
 				// both start bookings and December and January but not yet February, which Mercator's ledger holds instead, so
@@ -1674,6 +1681,9 @@ struct preview {
 			{ const preview_clock_profile _p("ai_reforms"); preview_ai_reforms(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); } // the AI enacts reforms
 			{ const preview_clock_profile _p("missionaries_day"); preview_missionaries_day(data.catalog); } // conversion progress
 			{ const preview_clock_profile _p("life_and_death_day"); preview_life_and_death_day(data.catalog, event_dice); } // rulers and heirs die, heirs are born
+			// The value-scaled statics (legitimacy, devotion, army tradition ...) follow their values daily (inferred: the 1445
+			// save's unrest reflects the current legitimacy, where a monthly refresh before the month's changes lagged a month).
+			{ const preview_clock_profile _p("apply_level_modifiers"); preview_apply_level_modifiers(data.catalog); }
 			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
 			{
 				{ const preview_clock_profile _p("opinion_year_tick"); preview_opinion_year_tick(data.catalog); } // yearly opinion decay at the year tick
@@ -1739,6 +1749,12 @@ struct preview {
 					++event_months;
 					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
 						if(data.catalog.countries[id].owned) { const preview_clock_profile _p("run_pulses"); preview_run_pulses(data.catalog, id, event_months, year, event_dice); }
+				}
+				// The rolling ledger: the table at the end of the tick before last is the closed one (military_values::income_closed).
+				for(auto& k : data.catalog.countries) {
+					auto& m = k.military;
+					m.income_closed = m.income_tick; m.income_tick = m.income_book;
+					m.expense_closed = m.expense_tick; m.expense_tick = m.expense_book;
 				}
 			}
 			return true;
@@ -3996,6 +4012,15 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						for(const double v : k.military.income_book) dump << " " << v;
 						dump << " |";
 						for(const double v : k.military.expense_book) dump << " " << v;
+						dump << "\n";
+					}
+				// yearledger TAG ...: the same slots as EU4's rolling table would hold them (military_values::income_closed + the start).
+				for(auto const& k : data.catalog.countries)
+					if(k.owned) {
+						dump << "yearledger " << k.tag;
+						for(size_t i = 0; i < k.military.income_book.size(); ++i) dump << " " << k.military.income_closed[i] + k.military.income_start[i];
+						dump << " |";
+						for(size_t i = 0; i < k.military.expense_book.size(); ++i) dump << " " << k.military.expense_closed[i] + k.military.expense_start[i];
 						dump << "\n";
 					}
 				// MERCATOR_ESTATE_DRIFT=<months>: estate loyalty after that many months of drift alone (no events or AI), for

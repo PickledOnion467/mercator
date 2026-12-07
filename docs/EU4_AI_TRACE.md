@@ -499,6 +499,23 @@ The army post's maximum is f × monthly income, and its minimum half of that (`F
 | + slack 0.3 | 252 | 146 | 397 |
 | + Emperor-border rule | 262 | 154 | 398 |
 
+**The war list traced (2026-12-07).** `FUN_140503e70` builds two lists for the hypothetical war (war goal type 0x165) of the neighbour against us: the first seeded with the neighbour (+0x10), the second, at +0x18, with us (+0x20). `FUN_14011f1a0` tests the second, our defenders. Besides our allies, the members of an Empire that contains us (the list at empire +0x628, the Emperor first) join it, all but the attacker. So the Emperor defends an HRE member against anyone but himself, which is why HRE members bordering the Emperor militarise: the inferred Emperor-border rule is a case of the traced one, and it is replaced. Modelled defenders: our allies, and the Emperor for an HRE member when the neighbour is not the Emperor. Other members joining is not modelled (their development rarely decides it beside the Emperor's).
+
+Against the sampled run's posts (1445.1.5; above the normal cap = militarising):
+
+| Rule | Militarising | Above the cap in EU4 | Capped in EU4 | Missed | Army post within 0.05 of income |
+|---|---|---|---|---|---|
+| Neighbour's side + Emperor-border rule (before) | 293 | 199 | 35 | 28 | 404 of 663 |
+| Our allies only | 346 | 203 | 75 | 24 | 387 |
+| Our allies + the Emperor against anyone but himself (ported) | 305 | 203 | 37 | 24 | 408 |
+
+83-day run: recruiters 261 -> 265, of the save's 189 154 -> 156; treasury within 1: 398 -> 397.
+
+**The savings post before the first month (2026-12-07).** `FUN_140121f70` starts the savings post at last month's balance (+0xba0 - +0xba4). Before the first month tick Mercator had no balance and used 0, which left the whole surplus to the army post. It now uses the start month's: income less upkeep, salaries and interest (inferred from the fields). Recruiters 263 -> 261, the rest unchanged.
+
+**The funds are not a drip (2026-12-07, the sampled run).** The pool (+0x404) does not leak into the land fund a ducat at a time. On one day it moves whole into the land fund (Riga 11.15: 35.5 -> land 36.8; Albania 11.17; Burgundy 12.4), and the country recruits 1 - 6 days later (median 2). 151 countries move their pool so in the 83 days, most in the first month (40 by day 9, 97 by day 19), which is when the save's recruiters begin (109 of 210 first recruit on days 20 - 29). Mercator's drip reaches a regiment's price only around day 50, so its recruiting is a month late: counted the save's way (below) it has 49 recruiters by January against the save's 189. Paying from the pool as well (tried) recruits on time (167 of 189 by January) but in 419 countries, and treasury within 1 fell to 248: the move is a decision, not a balance. Its code is not found (the funds' writer, above), so the decision is open.
+
+
 ## Attitudes: threat, antagonize, befriend (located)
 
 - The saves store each AI's lists (`ai = { threat antagonize befriend conquer_prov }`). In the 1444 save, 98% of wanted provinces belong to a country the AI antagonizes (docs/EU4_DECOMPILED_RULES.md).

@@ -321,6 +321,12 @@ struct preview_country {
 		// compare with a save's lastyearincome / lastyearexpense. Booked where the treasury changes; not read by the rules.
 		std::array<double, 19> income_book{};
 		std::array<double, 38> expense_book{};
+		// EU4's rolling table (lastyearincome / lastyearexpense) as a save shows it: the 1445 save holds both start bookings and
+		// everything up to and including the 1 January month tick, but no construction begun in January and not the 1 February
+		// tick (docs/EU4_DECOMPILED_RULES.md "Ledger slots outside 10%"; inferred: a month's table closes into the year table
+		// one month tick late). So: the ledger at the end of the month tick before last, plus the start bookings once more.
+		std::array<double, 19> income_tick{}, income_closed{}, income_start{};
+		std::array<double, 38> expense_tick{}, expense_closed{}, expense_start{};
 		// Bank loans (eu4_preview_war.hpp preview_advance_loans): amount, yearly interest in percent, months left.
 		struct loan { double amount = 0, interest = 4; unsigned months = 60; };
 		std::vector<loan> loans;
