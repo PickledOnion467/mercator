@@ -3302,3 +3302,32 @@ What it shows (run Y1): the save's 189 recruiters all began in 1444, while Merca
 - the overlord's actions (embargo of rivals, support loyalists, send officers, divert trade), agitate for liberty (+0x22ac), temporary liberty desire (+0x22a8), estate loyalty terms and revolution spread.
 
 **Not ported.** The land and naval strength measures need the armies' and fleets' combat values (units, technology, leaders, recent recruitment). Development alone does not order the save's subjects (Geneva 13 against Savoy's 75 is at 87; Sirhind 105 against Delhi's 58 at 77; Syria 97 against the Mamluks' 242 at 65). Closed for now after the time cap: vassal payments stay an open gap (88.1 against 73.8).
+
+## The remaining unrest misses are rolled events, not rules (2026-12-07)
+
+Of the 83-day run's unrest misses, 18 are ±0.08 / ±0.12: legitimacy differences of 2 or 3 points (global_unrest −4 × (legitimacy − 50) / 100). The 1444 and 1445 saves show these are event outcomes, not rule gaps: legitimacy jumps by exactly −2, −3 or −5 in the save, and Mercator rolls the same jumps on other countries. Example, the same −5 event pool: the save hits TKI, UTN, PEG and MYA (100 → 95), Mercator TKD, KKC, HSE and MCM (100 → 95); BYZ −2 and SWE −5 in the save, SUL −3 and CAS −5 in Mercator. Matching them needs EU4's event rolls, which the comparison inputs (rolls_norec) do not hold for these events. Not changed.
+
+## AI ship building: traced in part, not ported (2026-12-07)
+
+**The purchase (`FUN_140169d70`, the recruiting minister's naval helper, every second update).**
+- **Wanted ships.** `FUN_140180550(country +0x3d8, heavy, light, galley, transport)` turns the current counts into wanted counts: the naval force limit split by type (transports from the land force limit / 2, at most NAVAL_... × FL; galleys and light ships from defines at 0x14233e344 / 0x14233e54c), raised to the AI's stored targets (+0x324 – +0x330), and kept when the total does not fall.
+- **The gate.** With wanted > current, ports (+0x1c74 > 0) and at least one ship: the navy post (+0x444) must exceed twice the fleet's current upkeep plus one ship's upkeep (`FUN_1403c6010`, `FUN_14034b660`, `FUN_14034b180`). The type comes from `FUN_140169300`; the upkeep with that ship added must stay below the post.
+- **Money.** The ship's cost (`FUN_140348330`) must be within the navy fund (+0x40c); otherwise the country only flags that it wants money. The port is the best-scored coastal province (its own or a subject's with liberty desire under the define at 0x14233d9e8), and the build is a budget request (`FUN_14011eda0`, desire 10000).
+- **Upgrades.** At peace, a ship whose type level × the define at 0x141dc1708 is below the best available type's first goes to `FUN_140169b10` (refit).
+
+**What the sampled EU4 run shows.** The navy fund (+0x40c) is mostly emptied back to the pool: at the end its quartiles are 0 / 0 / 0.41. Clear ship purchases from it: SWE (10 and 11), MSY (20), PAP (13), GUJ (6). The save's builders are SWE, SYR, MSY, TUN and FRS, so only two of the save's five build in the run too: who builds changes from game to game.
+
+**The navy post (+0x444) against Mercator's.** Mercator's navy post is the fleet's upkeep at the peacetime slider. EU4's, on 1445.1.5, is exactly twice it (the upkeep at slider 1) for 73 of 278 countries with fleets (ENG 3.95 / 1.87, CAS, POR), and below it for most small countries (deficit cuts: 0.03 against 0.22 for the Irish minors). Deciles of EU4 / Mercator: 0.40, 0.54, 0.68, 0.86, 1.13, 1.73, 2.0, 2.0, 2.21. So the post needs the budget allocator (below), which is not ported.
+
+**Why not ported.** The gate needs the navy post at least twice the current upkeep. Mercator's post equals the upkeep, so it builds nothing. Porting needs the allocator's navy post, and the target (50 ducats over 3 to 5 countries) changes between EU4 runs of the same save.
+
+## The budget allocator, tried (2026-12-07)
+
+`MERCATOR_BUDGET_ALLOC=1` runs a port of the monthly allocation as read so far: posts for advisors ([0.15, 0.35] × income), army, forts, state, navy and savings with their minimums and maximums; surplus handed out by priority in steps of half the first post's maximum (savings takes the rest); deficit cut from the lowest priority up. 83-day run, seed 3, against the committed default:
+
+| | recruiters (save's 189) | treasury within 1 | army post within 0.05 of EU4's |
+|---|---|---|---|
+| default (Y8) | 265 (156) | 397 | 305 |
+| allocator (A1) | 54 (26) | 351 | 285 |
+
+The allocator's army post is too small (quartiles of Mercator − EU4 as a share of income: −0.17, −0.03, 0.00), so it stays off. The priorities or the step size are wrong; reading `FUN_140123ae0` / `FUN_140123f70` again is the next step.
