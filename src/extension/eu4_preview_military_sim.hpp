@@ -1069,6 +1069,48 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 			m.budget_saved = m.budget_treasury < 0 ? -1.0 : std::max(0.0, m.treasury - m.budget_treasury); // -1: the start month's, below
 			m.budget_treasury = m.treasury;
 		}
+		const bool at_war = std::ranges::any_of(catalog.wars, [&](auto const& w) {
+			return std::ranges::find(w.attackers, id) != w.attackers.end() || std::ranges::find(w.defenders, id) != w.defenders.end();
+		});
+		static const bool traced_split = std::getenv("MERCATOR_FUND_SPLIT") != nullptr;
+		if(traced_split) {
+			// The traced split (FUN_14018e7f0, docs/EU4_AI_TRACE.md "The fund writer found"), every second day per country.
+			// f[3] is the savings (+0x38 of the AI budget object). Not ported: wanted ships (+0x334; Mercator builds none),
+			// FUN_14018f1e0 (the advisor test) and +0x288d in the savings release, FUN_140099e80's 0.40 / 0.30 / 0.30 split,
+			// and the needs-an-army test that keeps the land share for countries with subjects (taken as false).
+			const double income_regular = std::max(0.0, k.economy.monthly_tax + k.economy.monthly_production + k.economy.monthly_gold
+				+ (id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0)); // inferred: +0x770 entries
+			if(m.savings_cap < 0) m.savings_cap = std::clamp(60.0 * income_regular, 50.0, 500.0); // MAX_SAVINGS 60
+			if(m.funds_days >= drip_start && (id + catalog.today) % 2 == 0) {
+				const bool subjects = std::ranges::any_of(catalog.countries, [&](auto const& c) { return c.owned && c.overlord == id; });
+				double free = m.treasury - f[0] - f[1] - f[2];
+				if(m.treasury < f[3] - 5.0 || at_war || subjects) f[3] = 0.0;
+				else if(free - f[3] >= 5.0) f[3] = std::min(m.savings_cap, f[3] + (free - f[3]) * (m.wants_regiments ? 0.25 : 1.0)); // INCOME_SAVINGS_FRACTION
+				double rest = free - f[3];
+				if(rest <= 1.0) {
+					// Take 1 back at a time until more than 1 is free: the pool, else (pool under 1) the navy, then the land
+					// fund unless regiments are wanted; nothing left zeroes all three.
+					while(rest <= 1.0) {
+						if(f[0] >= 1.0) f[0] -= 1.0;
+						else if(f[2] >= 1.0) f[2] -= 1.0;
+						else if(!m.wants_regiments && f[1] >= 1.0) f[1] -= 1.0;
+						else if(f[1] >= 1.0) f[1] -= 1.0;
+						else { f[0] = f[1] = f[2] = 0.0; break; }
+						rest += 1.0;
+					}
+				} else {
+					double sp = .35, sl = .35, sn = .30;
+					if(k.ai_personality == "ai_diplomat") { sl = .30; sn = .35; }
+					else if(k.ai_personality == "ai_militarist") { sp = .30; sl = .40; }
+					else if(k.ai_personality == "ai_colonialist") { sp = .30; sl = .30; sn = .40; }
+					if(subjects) { sp += sl / 2 + sn / 2; sl /= 2; sn /= 2; }
+					f[0] += rest * sp; f[1] += rest * sl; f[2] += rest * sn;
+					if(m.wants_regiments) { f[1] += f[0] + f[2]; f[0] = f[2] = 0.0; }
+					const double cap = 48.0 * income_regular;
+					f[1] = std::min(f[1], cap); f[2] = std::min(f[2], cap);
+				}
+			}
+		} else {
 		double gap = m.treasury - (f[0] + f[1] + f[2] + f[3]);
 		for(size_t i : {size_t(0), size_t(2), size_t(1), size_t(3)}) {
 			if(gap >= 0) break;
@@ -1083,9 +1125,7 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 			f[1] += moved * share_land;
 			f[2] += moved * (1.0 - share_pool - share_land);
 		}
-		const bool at_war = std::ranges::any_of(catalog.wars, [&](auto const& w) {
-			return std::ranges::find(w.attackers, id) != w.attackers.end() || std::ranges::find(w.defenders, id) != w.defenders.end();
-		});
+		}
 		// Comparison runs replay the save's recruiting instead (preview_replay_recruits): this rule picks the right number
 		// of recruiters (186 against the save's 189) but mostly not the same countries (41 of 189), see the AI trace.
 		if(at_war || m.manpower < 1000 || !catalog.rolled_recruits.empty()) continue;
@@ -1200,9 +1240,10 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 		if(static std::FILE* log = [] { const char* p = std::getenv("MERCATOR_FUNDS_LOG"); return p ? std::fopen(p, "w") : nullptr; }(); log && (catalog.today == 15 || catalog.today == 30 || catalog.today == 55 || f[1] >= price))
 			std::fprintf(log, "%d %s %.3f %.3f %.3f %.3f %zu %zu %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %d %.3f\n", int(catalog.today), k.tag.c_str(), f[1], post,
 				land_full, per_regiment, regiments, fielded, income, interest, adv_post, navy_post, fort_post, state_post, double(k.economy.land_force_limit), army_post, f[0], int(m.militarise), m.budget_saved);
+		static const double gate_slack = std::getenv("MERCATOR_GATE_SLACK") ? std::atof(std::getenv("MERCATOR_GATE_SLACK")) : 0.3;
+		m.wants_regiments = double(regiments) < std::floor(k.economy.land_force_limit) && army_post - per_regiment * double(regiments) >= gate_slack * per_regiment;
 		if(f[1] < price) continue;
-		if(double(regiments) >= std::floor(k.economy.land_force_limit)) continue;
-		if(army_post - per_regiment * double(regiments) < 0.3 * per_regiment) continue;
+		if(!m.wants_regiments) continue;
 		if(preview_recruit(catalog, uint16_t(k.capital), id, 0).empty()) f[1] -= price;
 	}
 }

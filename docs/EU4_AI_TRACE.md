@@ -532,6 +532,18 @@ Against the sampled run's posts (1445.1.5; above the normal cap = militarising):
 
 **What this means for Mercator.** Mercator's drip gets the money to the land fund about a month late. With the traced split, every country that passes the gate has its pool in the land fund within two days, so the gate alone decides who recruits. Mercator's gate passes about 419 countries (the "paying from the pool" trial), against EU4's ~190, because its army post is too high for countries EU4 caps. So porting the split helps only together with the allocator's army post. The allocator's priorities could not be read: the dumper (`tools/eu4_parity/watchalloc.py`, execute breakpoints on `FUN_140123ae0` / `FUN_140123190`) was not run, because EU4 quits when a debugger attaches during loading and runtime tracing was then stopped by the user.
 
+**The split ported, under test (`MERCATOR_FUND_SPLIT=1`; the gate's slack `MERCATOR_GATE_SLACK`, default 0.3 calibrated).** The savings, the 1-ducat take-back, the personality shares, the move into the land fund while the gate passes (`wants_regiments`, last check) and the 48 x income cap. 83-day run, seed 3:
+
+| Funds, gate slack | Recruiters | Of the save's 189 | Ducats (save 2,190) | Treasury within 1 |
+|---|---|---|---|---|
+| Drip, 0.3 (default, unchanged) | 264 | 156 | 2,783 | 397 |
+| Traced split, 0.3 | 289 | 162 | 4,533 | 352 |
+| Traced split, 0.5 (the traced price term at slider 0) | 259 | 158 | 4,103 | 376 |
+| Traced split, 1.0 | 213 | 141 | 3,387 | 397 |
+
+Tax, production and unrest are unchanged (615 / 604 / 472–474). With the money on time, Mercator's recruiters raise several regiments each (EU4: 169 of 189 raise one), because its army post leaves room for more than one regiment of upkeep. EU4's post sits within its allocator's steps (above), whose priorities are not read. So the split stays off until the army post is ported; the drip remains the default.
+
+
 ## Attitudes: threat, antagonize, befriend (located)
 
 - The saves store each AI's lists (`ai = { threat antagonize befriend conquer_prov }`). In the 1444 save, 98% of wanted provinces belong to a country the AI antagonizes (docs/EU4_DECOMPILED_RULES.md).

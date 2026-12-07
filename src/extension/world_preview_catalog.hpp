@@ -315,6 +315,10 @@ struct preview_country {
 		// savings post's starting value (last month's surplus) and whether the country militarises (FUN_14011f1a0).
 		double budget_treasury = -1, budget_saved = 0;
 		bool militarise = false;
+		// The traced fund split (FUN_14018e7f0, MERCATOR_FUND_SPLIT): the savings cap (+0x210, set once; -1 unset) and whether the
+		// recruiting gate passed on the last check (SetNeedsRegiments, country +0x710 != -1).
+		double savings_cap = -1;
+		bool wants_regiments = false;
 		// The ledger since the start, in eu4.exe's slots (income FUN_140af28a0: 0 tax, 1 production, 2 trade, 3 gold, 9 loans
 		// (debasing books here too), 11 events, 12 spoils of war; expenses FUN_140af29f0: 0 advisor salaries, 1 interest, 2 state,
 		// 6 army, 7 fleet, 8 forts, 10 missionaries, 11 raising armies, 12 building fleets, 14 buildings, 16 repaid loans, 18
