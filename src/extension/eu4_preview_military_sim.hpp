@@ -465,14 +465,33 @@ inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owne
 // x the overlord's vassal_income (base_values 0.1, legitimacy's static 0.1 scaled by (legitimacy - 50) / 100, government
 // reforms) x the subject's monthly tax. Booked as the subject's expense 21 (vassal fee) and the overlord's income 5. From
 // the 1445 save's ledgers: France's appanages pay 0.1497 of their tax (0.15 at legitimacy 100), Muscovy's vassals 0.1384
-// (0.1392 at 89.2), the Timurids' 0.469 (0.1 + 0.33 + 0.039), papal and republican overlords 0.099. Not modelled: six
-// subjects that pay nothing in the save (Syria, Transoxiana, Geneva ...; the reason is not found).
+// (0.1392 at 89.2), the Timurids' 0.469 (0.1 + 0.33 + 0.039), papal and republican overlords 0.099.
+// A subject at 50 or more liberty desire pays nothing (EU4's rule as the game describes it; the 1445 save: the six subjects
+// above 50 in both reference saves pay nothing, the four that fall below 50 between them pay only the later month; the
+// branch in eu4.exe is not traced). Liberty desire itself (FUN_1403ca1a0, docs/EU4_DECOMPILED_RULES.md) is not computed:
+// comparison runs read EU4's values from the reference saves ("liberty" lines), linear between their dates (inferred),
+// and other runs have none, so every subject pays.
+inline double preview_rolled_liberty(preview_catalog const& catalog, unsigned country) {
+	preview_catalog::rolled_liberty_point const* before = nullptr;
+	preview_catalog::rolled_liberty_point const* after = nullptr;
+	const int today = int(catalog.today);
+	for(auto const& p : catalog.rolled_liberty) {
+		if(p.country != country) continue;
+		if(p.day <= today && (!before || p.day > before->day)) before = &p;
+		if(p.day > today && (!after || p.day < after->day)) after = &p;
+	}
+	if(!before && !after) return -1.0;
+	if(!before) return after->value;
+	if(!after) return before->value;
+	return before->value + (after->value - before->value) * double(today - before->day) / double(after->day - before->day);
+}
 inline void preview_pay_overlords(preview_catalog& catalog) {
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
 		auto& s = catalog.countries[id];
 		if(!s.owned || !s.overlord || s.overlord >= catalog.countries.size() || s.overlord == id) continue;
 		const auto pays = catalog.subject_pays_overlord.find(s.subject_type);
 		if(pays == catalog.subject_pays_overlord.end() || pays->second <= 0) continue;
+		if(preview_rolled_liberty(catalog, unsigned(id)) >= 50.0) continue;
 		auto& o = catalog.countries[s.overlord];
 		const auto rate = o.start_modifiers.find("vassal_income");
 		const double fee = pays->second * std::max(0.0, rate == o.start_modifiers.end() ? 0.0 : rate->second) * std::max(0.0, s.economy.monthly_tax);

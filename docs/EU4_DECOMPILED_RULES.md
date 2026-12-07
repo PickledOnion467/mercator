@@ -2593,7 +2593,7 @@ Inside 10%: tax, production, trade, gold, loans, state, army, fleet and fort upk
 
 | Slot | Save | Before | After | What changed |
 |---|---|---|---|---|
-| income 5 / expense 21, vassal payments | 73.7 / 73.8 | 88.1 | 87.6 / 87.6 | Liberty desire traced in part (`FUN_1403ca1a0`), not ported: its relative-power terms need the armies' combat strength. |
+| income 5 / expense 21, vassal payments | 73.7 / 73.8 | 88.1 | 68.0 / 68.0 (-7.7%) | A subject at 50+ liberty desire pays nothing; comparison runs read liberty desire from the two reference saves (`liberty` lines), see "Liberty desire's effect on payments". The value itself is not computed. |
 | expense 10, missionaries | 9.0 | 22.3 (rolling table 11.2) | 22.3 (rolling table 11.2) | The comparison window: the 14 countries that convert the save's own province pay exactly twice the save's in the cumulative ledger (BOH 0.667 / 0.334, QAR, QOM, ZAN ...), one month's booking the save's rolling table does not hold, as with advisor salaries. Against the rolling table (`LEDGER=yearledger`), 11.2 / 9.0: within 25%. The rest is the choice of province (Mercator's x10 for the capital: Jaunpur, Bengal, Malwa) and of sender. |
 | expense 11, raising armies | 2,190.5 | 2,782.6 (263 recruiters, 154 of the save's) | 2,792.6 (265, 156) | The war list for militarising traced (`FUN_140503e70`): allies plus the Emperor for HRE members, replacing the inferred border rule. |
 | expense 12, building fleets | 50.0 | 0.0 | 0.0 | The purchase traced (`FUN_140169d70`, `FUN_140180550`); it needs the navy post at twice the fleet's upkeep, which needs the allocator. Not ported. |
@@ -3368,3 +3368,20 @@ The allocator's army post is too small (quartiles of Mercator − EU4 as a share
 **Regiment value (`FUN_140ae0f00`, 2026-12-07).** Each regiment counts as its men (+0x28) × a quadratic in the country's +0x9878 (defines 0x14233eb4c – eb58) × its type's combat value (`FUN_140ae01d0`, cached per type) × a quadratic in its morale share (defines 0x14233eb2c – eb38, when `FUN_140adcb50`) × `FUN_140ae1330` (cached per country). Naval strength (`FUN_14036e7a0`) is each ship's hull share × (`FUN_140aebeb0` + `FUN_140aecb80`) / 0x50000; the save keeps it as `navy_strength`.
 
 **Offline test with counts in place of values** (regiments and current manpower for the strengths, the save's development; 89 subjects): the estimate is far off (save − estimate quartiles −68, −34, −30), and only 19 of 89 fall on the right side of 50. The subjects of one overlord share the class-2 sums but differ a lot (Timurid vassals: Transoxiana 62, Farsistan 44, Afghanistan 36, Sistan 33, Khorasan 29). With 0.25 × the subject's own development taken out, the Timurid five sit at 24 – 30, but Malwa's three at 31 – 52 and Delhi's two at 31 and 51. So the per-pair terms (opinion, trust, the overlord's diplomatic reputation) are as large as relative power, and Mercator keeps none of them for AI pairs. Porting liberty desire to within 10% of the save's vassal payments needs AI opinions and trust as well as the strength chain.
+
+## Liberty desire's effect on payments, with EU4's values replayed (2026-12-07)
+
+**Rule.** A subject at 50 or more liberty desire pays its overlord nothing. This is EU4's rule as the game describes it, and the saves agree: 82 of the 88 subjects are on the same side of 50 in the 1444 and 1445 saves. The six above 50 in both (Sirhind 87 → 77, Syria 76 → 65, Transoxiana 74 → 62, Gondwana 54 → 57, Khalkha 52 → 55; Geneva 17 → 87 rises) pay nothing in the 1445 save, except Geneva before it rose. The four that fall below 50 between the saves (Bundelkhand 62 → 47, Farsistan 55 → 44, Afghanistan 54 → 36, Janjira 61 → 33) pay only the later months. The branch in eu4.exe is not traced.
+
+**The value.** Not computed (`FUN_1403ca1a0`, above, needs the strength chain and AI opinion and trust). Comparison runs read `cached_liberty_desire` from both reference saves (`liberty TAG date value`, written by `tools/eu4_parity/liberty_lines.py` into the norec rolls file), linear between the two dates (inferred). Other runs have no values, and every subject pays as before.
+
+**83-day run, seed 3 (L1, against Y8):**
+
+| | Y8 | L1 |
+|---|---|---|
+| vassal income / expense (save 73.7 / 73.8) | 87.6 / 87.6 | 68.0 / 68.0 |
+| tax / production / unrest | 615 / 604 / 474 | 615 / 604 / 474 |
+| treasury within 1 | 397 | 395 |
+| recruiters (save's) | 265 (156) | 265 (156) |
+
+The two treasury matches lost were coincidences: Transoxiana matched only because Mercator charged it the 8.3 vassal fee it does not pay; it recruits 10 ducats' worth in the save, which Mercator misses. Malwa matched with its trade 0.8 short and its vassal income 0.3 high.

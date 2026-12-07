@@ -697,6 +697,10 @@ struct preview_catalog {
 	std::unordered_map<std::string, unsigned> trading_bonus_holder;
 	bool start_armies_raised = false; // the start armies are raised (world_preview_win.cpp): trading bonuses apply from then on
 	std::set<unsigned> rolled_debasers;
+	// comparison mode: EU4's cached liberty desire of a subject on a day (MERCATOR_ROLLS_FILE "liberty TAG date value"; the
+	// reference saves' cached_liberty_desire), read between its points by preview_rolled_liberty. Liberty desire is not computed.
+	struct rolled_liberty_point { unsigned country = 0; int day = 0; double value = 0; };
+	std::vector<rolled_liberty_point> rolled_liberty;
 	// comparison mode: event modifiers the save's countries hold (random events' dice), with their end day (-1: none)
 	struct rolled_event_modifier { unsigned country = 0; std::string name; int until = -1; bool done = false; };
 	std::vector<rolled_event_modifier> rolled_event_modifiers;

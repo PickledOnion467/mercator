@@ -1508,6 +1508,16 @@ struct preview {
 						}
 						if(kind == "player") { data.catalog.rolled_player = found->second; continue; }
 						if(kind == "debase") { data.catalog.rolled_debasers.insert(found->second); continue; }
+						// "liberty TAG date value": the subject's cached liberty desire in a reference save on that date.
+						if(kind == "liberty") {
+							preview_catalog::rolled_liberty_point r;
+							std::string date;
+							words >> date >> r.value;
+							r.country = found->second;
+							r.day = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
+							data.catalog.rolled_liberty.push_back(r);
+							continue;
+						}
 						if(kind == "autonomy") {
 							preview_catalog::rolled_autonomy r;
 							int province = 0;
