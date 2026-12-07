@@ -3407,3 +3407,5 @@ Not counted: the overlord's diplomatic reputation, historical friends and rivals
 | LC, computed | 615 | 604 | 474 | 264 (156) | 397 | 79.7 / 79.7 (+8.1%) |
 
 2-day 1444 check unchanged (379 / 368 / 383). Scoring: `tools/eu4_parity/cmpliberty.py` (the economy dump's `vals ... liberty=`; the dump also gains `stability=`).
+
+**Unrest and stability (2026-12-07).** With `stability=` in the economy dump, Mercator's stability on day 83 equals the 1445 save's for 654 of 665 countries (7 at -1 against 0, 4 others off by 1). Stability is therefore not the source of the unrest gap (474 of 665 within 0.05, target 520); the remaining causes are those in the unrest sections above.
