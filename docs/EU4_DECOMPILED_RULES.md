@@ -2589,6 +2589,18 @@ Inside 10%: tax, production, trade, gold, loans, state, army, fleet and fort upk
 | expense 23, supporting loyalists | 0.9 | 0.0 | One country; not modelled. |
 | expense 27, rooting out corruption | 24.6 | 2.6 (2026-12-05) | The post is ported, except its minimum. The save's spending at near-zero corruption is open. |
 
+**Phase 2 (2026-12-07), the slots touched: before (871bd25) / after (7f44cf4 and later, run Y8), seed 3.**
+
+| Slot | Save | Before | After | What changed |
+|---|---|---|---|---|
+| income 5 / expense 21, vassal payments | 73.7 / 73.8 | 88.1 | 87.6 / 87.6 | Liberty desire traced in part (`FUN_1403ca1a0`), not ported: its relative-power terms need the armies' combat strength. |
+| expense 10, missionaries | 9.0 | 22.3 | 22.3 | Not traced this phase. |
+| expense 11, raising armies | 2,190.5 | 2,782.6 (263 recruiters, 154 of the save's) | 2,792.6 (265, 156) | The war list for militarising traced (`FUN_140503e70`): allies plus the Emperor for HRE members, replacing the inferred border rule. |
+| expense 12, building fleets | 50.0 | 0.0 | 0.0 | The purchase traced (`FUN_140169d70`, `FUN_140180550`); it needs the navy post at twice the fleet's upkeep, which needs the allocator. Not ported. |
+| expense 27, rooting out corruption | 24.6 | 2.6 | 2.6 | The post's minimum traced: 0 for the AI at low corruption; the spending comes from the allocation (+0x828). Not ported. |
+
+The ledger's rolling table (`yearledger`, see "EU4's rolling ledger") gives the same totals for these slots within the start bookings.
+
 
 ## Ruler personalities' modifiers, and a comparison mode for random rolls
 
@@ -3331,3 +3343,5 @@ Of the 83-day run's unrest misses, 18 are ±0.08 / ±0.12: legitimacy difference
 | allocator (A1) | 54 (26) | 351 | 285 |
 
 The allocator's army post is too small (quartiles of Mercator − EU4 as a share of income: −0.17, −0.03, 0.00), so it stays off. The priorities or the step size are wrong; reading `FUN_140123ae0` / `FUN_140123f70` again is the next step.
+
+**Followed up (2026-12-07), still open.** The saves hold `root_out_corruption_slider`. In the 1444 save every existing country is at 0 (absent). In the 1445 save, 92 of the 116 spenders are back at 0 and 18 sit at 0.05 (5 at 0.01, 1 at 0.03): the AI raised the slider while corruption ticked above 0 and lowered it again. Their spending, as a share of one month's full cost, follows the end corruption (0.003 → about 0.03, 0.006 → 0.06, 0.012 → 0.10), which is the share needed (`FUN_1403ed920`) paid for a month or so. `FUN_140121220` gives an AI country minimum and maximum 0 at x ≤ T/4 (only the tag at game +0x1b50 gets 0.2 × full), so this spending does not come from the post's limits. It comes from the spending carried in +0x828 (copied to +0x450 before the record is built), which is written by the allocation step, the same unfound writer as the funds (see "The funds are envelopes of the treasury" in EU4_AI_TRACE.md). Time cap reached; slot 27 stays at 2.6 against 24.6.

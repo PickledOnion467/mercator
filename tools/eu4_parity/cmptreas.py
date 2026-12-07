@@ -1,5 +1,6 @@
 import sys,zipfile,re,collections
-d=zipfile.ZipFile(r'C:/Users/user/OneDrive/Documents/Paradox Interactive/Europa Universalis IV/save games/France1445_02_02.eu4').read('gamestate').decode('latin1')
+import os
+d=zipfile.ZipFile(r'C:/Users/user/OneDrive/Documents/Paradox Interactive/Europa Universalis IV/save games/'+os.environ.get('SAVE','France1445_02_02.eu4')).read('gamestate').decode('latin1')
 c0=d.find('\ncountries={'); sv={}
 for m in re.finditer(r'\n\t(\w{3})=\{\n(.*?)\n\t\}',d[c0:],re.S):
   t=re.search(r'\n\t\ttreasury=([-\d.]+)',m.group(2))
