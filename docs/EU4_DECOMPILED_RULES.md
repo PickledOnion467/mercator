@@ -3409,3 +3409,9 @@ Not counted: the overlord's diplomatic reputation, historical friends and rivals
 2-day 1444 check unchanged (379 / 368 / 383). Scoring: `tools/eu4_parity/cmpliberty.py` (the economy dump's `vals ... liberty=`; the dump also gains `stability=`).
 
 **Unrest and stability (2026-12-07).** With `stability=` in the economy dump, Mercator's stability on day 83 equals the 1445 save's for 654 of 665 countries (7 at -1 against 0, 4 others off by 1). Stability is therefore not the source of the unrest gap (474 of 665 within 0.05, target 520); the remaining causes are those in the unrest sections above.
+
+**Phase 2 close-out of the blocked items (2026-12-07).** After the ~2-hour cap on each:
+- **Corruption post (slot 27):** not ported. The spend follows the root-out slider the AI raises while corruption is above 0 (see "Followed up" above), but the post's size comes from the fund allocator (`FUN_140123ae0` / `FUN_140123f70`, the +0x404 pool), whose static reading gives too small an army post (allocator test A1: recruiters 54, treasury 351). Tried: static reading of `FUN_140121220` (minimum and maximum), the slider values in both saves, the allocator port. Needs runtime reads of the funds.
+- **Ship building (slot 12):** traced in part ("AI ship building" above): the build needs the navy fund (+0x40c), filled by the same allocator. Not ported, for the same reason.
+- **Treasury (397 of 665), recruiting (264 recruit, 156 of the save's 189):** the land fund and its writer, the same allocator.
+- **Unrest (474 of 665):** stability matches (654 of 665); the remaining misses are event rolls (see "The remaining unrest misses are rolled events"), which the reference inputs do not hold.
