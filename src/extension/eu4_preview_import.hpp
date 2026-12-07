@@ -508,10 +508,18 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				std::vector<std::string> modifiers;
 				std::pair<bool, bool> transfer{false, false};
 				double forcelimit_share = 0, pays = 0;
+				preview_catalog::subject_liberty_info liberty;
 				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
 					auto const& f = document.nodes[field];
 					if(!f.block && f.key == "forcelimit_to_overlord") forcelimit_share = std::atof(f.value.c_str());
 					if(!f.block && f.key == "pays_overlord") pays = std::atof(f.value.c_str());
+					if(!f.block && f.key == "base_liberty_desire") liberty.base = std::atof(f.value.c_str());
+					if(!f.block && f.key == "liberty_desire_development_ratio") liberty.development_ratio = std::atof(f.value.c_str());
+					if(!f.block && f.key == "liberty_desire_same_dynasty") liberty.same_dynasty = std::atof(f.value.c_str());
+					if(!f.block && f.key == "liberty_desire_negative_prestige") liberty.negative_prestige = std::atof(f.value.c_str());
+					if(!f.block && f.key == "relative_power_class") liberty.power_class = std::atoi(f.value.c_str());
+					if(!f.block && f.key == "copy_from")
+						if(const auto base = catalog.subject_liberty.find(f.value); base != catalog.subject_liberty.end()) liberty = base->second;
 					if(!f.block && f.key == "copy_from")
 						if(const auto base = catalog.subject_pays_overlord.find(f.value); base != catalog.subject_pays_overlord.end()) pays = base->second;
 					if(!f.block && f.key == "copy_from")
@@ -524,6 +532,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				catalog.subject_trade_transfer.insert_or_assign(document.nodes[top].key, transfer);
 				catalog.subject_forcelimit_share.insert_or_assign(document.nodes[top].key, forcelimit_share);
 				catalog.subject_pays_overlord.insert_or_assign(document.nodes[top].key, pays);
+				catalog.subject_liberty.insert_or_assign(document.nodes[top].key, liberty);
 				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
 					auto const& f = document.nodes[field];
 					if(!f.block && f.key == "copy_from") {

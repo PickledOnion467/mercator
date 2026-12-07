@@ -156,6 +156,7 @@ struct preview_country {
 	unsigned transfer_trade_to = 0; // comparison runs: the country the save's AI agreed to transfer trade power to, from transfer_trade_day
 	int transfer_trade_day = 0;
 	std::string subject_type; // common/subject_types key when a subject
+	double liberty_desire = -1; // a subject's liberty desire, computed monthly (preview_update_liberty_desire); -1 when not computed
 	std::array<unsigned, 3> tech{}; // administrative, diplomatic, military technology levels
 	std::vector<std::string> institutions; // embraced institutions (common/institutions keys)
 	std::vector<std::string> accepted_culture_keys; // the history's accepted cultures (keys)
@@ -821,6 +822,10 @@ struct preview_catalog {
 	std::unordered_map<std::string, std::pair<bool, bool>> subject_trade_transfer;
 	std::unordered_map<std::string, double> subject_forcelimit_share; // common/subject_types forcelimit_to_overlord (copy_from applied in order)
 	std::unordered_map<std::string, double> subject_pays_overlord; // common/subject_types pays_overlord (vassal 1, march 0; copy_from applied)
+	// Subject types' liberty desire parameters (common/subject_types, copy_from applied): base_liberty_desire,
+	// liberty_desire_development_ratio, liberty_desire_same_dynasty, liberty_desire_negative_prestige, relative_power_class.
+	struct subject_liberty_info { double base = 0, development_ratio = 0, same_dynasty = 0, negative_prestige = 0; int power_class = 1; };
+	std::unordered_map<std::string, subject_liberty_info> subject_liberty;
 	// common/cultures name lists, in file order: per culture and per culture group.
 	struct name_lists { std::vector<std::wstring> male, female, dynasty; };
 	std::unordered_map<std::string, name_lists> culture_names, culture_group_names;

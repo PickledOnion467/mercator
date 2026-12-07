@@ -468,9 +468,9 @@ inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owne
 // (0.1392 at 89.2), the Timurids' 0.469 (0.1 + 0.33 + 0.039), papal and republican overlords 0.099.
 // A subject at 50 or more liberty desire pays nothing (EU4's rule as the game describes it; the 1445 save: the six subjects
 // above 50 in both reference saves pay nothing, the four that fall below 50 between them pay only the later month; the
-// branch in eu4.exe is not traced). Liberty desire itself (FUN_1403ca1a0, docs/EU4_DECOMPILED_RULES.md) is not computed:
-// comparison runs read EU4's values from the reference saves ("liberty" lines), linear between their dates (inferred),
-// and other runs have none, so every subject pays.
+// branch in eu4.exe is not traced). Liberty desire is computed monthly by preview_update_liberty_desire.
+// Comparison runs can still read EU4's values from the reference saves ("liberty" lines, linear between their dates,
+// preview_rolled_liberty) to compare against.
 inline double preview_rolled_liberty(preview_catalog const& catalog, unsigned country) {
 	preview_catalog::rolled_liberty_point const* before = nullptr;
 	preview_catalog::rolled_liberty_point const* after = nullptr;
@@ -485,13 +485,86 @@ inline double preview_rolled_liberty(preview_catalog const& catalog, unsigned co
 	if(!after) return before->value;
 	return before->value + (after->value - before->value) * double(today - before->day) / double(after->day - before->day);
 }
+// Liberty desire of a subject towards its overlord (eu4.exe FUN_1403ca1a0, docs/EU4_DECOMPILED_RULES.md "Liberty desire"),
+// the terms Mercator has inputs for, summed and kept within MIN/MAX_LIBERTY_DESIRE 0..100:
+// - the subject type's base_liberty_desire, plus liberty_desire_development_ratio x the subject's development;
+// - relative power x 75 (RELATIVE_POWER_MULTIPLIER): land = (2 x the manpower share + the regiment share) / 4 and
+//   economy = the development share / 4, each share = the subjects' / (the subjects' + the overlord's). Relative power
+//   class 1 counts the subject alone, class 2 every subject of the overlord in class 2 (vassals and marches). eu4.exe
+//   weighs manpower and regiments by their combat value (FUN_14093ca70, FUN_140ae0f00); max manpower and regiment counts
+//   stand in for them, and the share form a / (a + b) is inferred from the saves (fits better than a / b);
+// - trust: (trust - 50) x -0.4, with trust 85 for every subject (calibrated: 59 of the 63 vassals in the 1444 save start at
+//   85, the rest at 70-95 after start-date wars; appanages and daimyos store none, and 85 fits them best). Trust is not
+//   otherwise tracked;
+// - the subject's opinion of its overlord: x -0.1 when positive, x -0.2 when negative. Mercator counts +50 for the
+//   subject relation (fitted for every type), same religion +25 or -10, the overlord's core on the subject's land -20,
+//   same dynasty +15 and royal marriage +25 (common/opinion_modifiers); opinion modifiers from events and past wars are not
+//   tracked;
+// - diplomatic technology above the overlord's x 5; same dynasty x the type's liberty_desire_same_dynasty; royal marriage
+//   -5; negative prestige x the type's liberty_desire_negative_prestige.
+// Not counted: the overlord's diplomatic reputation, historical friends and rivals, modifiers (liberty_desire,
+// reduced_liberty_desire), war exhaustion, mercantilism, the countries supporting independence.
+// Against the saves' cached_liberty_desire (vassals, marches, appanages, daimyos, personal unions): the 1444 save 66 of 101
+// within 5 and 92 on the same side of 50; the 1445 save 84 of 89 on the same side. Other subject types are not computed (-1).
+inline void preview_update_liberty_desire(preview_catalog& catalog) {
+	const size_t n = catalog.countries.size();
+	std::vector<double> development(n, 0.0), regiments(n, 0.0);
+	std::vector<uint8_t> overlord_core(n, 0);
+	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
+		const unsigned owner = catalog.owners[p];
+		if(!owner || owner >= n) continue;
+		auto const& profile = catalog.province_profiles[p];
+		development[owner] += double(profile.development[0] + profile.development[1] + profile.development[2]);
+		const unsigned overlord = catalog.countries[owner].overlord;
+		if(overlord && std::ranges::find(profile.core_countries, overlord) != profile.core_countries.end()) overlord_core[owner] = 1;
+	}
+	for(auto const& army : catalog.armies)
+		if(!army.navy && army.owner < n) regiments[army.owner] += double(army.units.size());
+	static constexpr char const* computed[] = {"vassal", "march", "appanage", "daimyo_vassal", "personal_union"};
+	const auto params = [&](preview_country const& c) -> preview_catalog::subject_liberty_info const* {
+		if(!c.owned || !c.overlord || c.overlord >= n) return nullptr;
+		if(std::ranges::find(computed, c.subject_type) == std::end(computed)) return nullptr;
+		const auto found = catalog.subject_liberty.find(c.subject_type);
+		return found == catalog.subject_liberty.end() ? nullptr : &found->second;
+	};
+	const auto share = [](double a, double b) { return a + b > 0 ? a / (a + b) : 0.0; };
+	for(size_t id = 1; id < n; ++id) {
+		auto& s = catalog.countries[id];
+		auto const* type = params(s);
+		if(!type) { s.liberty_desire = -1; continue; }
+		auto const& o = catalog.countries[s.overlord];
+		double manpower = 0, regs = 0, dev = 0;
+		for(size_t other = 1; other < n; ++other) {
+			auto const& k = catalog.countries[other];
+			if(other != id) {
+				if(type->power_class != 2 || k.overlord != s.overlord) continue;
+				auto const* kt = params(k);
+				if(!kt || kt->power_class != 2) continue;
+			}
+			manpower += k.economy.max_manpower; regs += regiments[other]; dev += development[other];
+		}
+		const double land = (2.0 * share(manpower, o.economy.max_manpower) + share(regs, regiments[s.overlord])) / 4.0;
+		const double economy = share(dev, development[s.overlord]) / 4.0;
+		const bool same_dynasty = !s.ruler_dynasty.empty() && s.ruler_dynasty == o.ruler_dynasty;
+		const bool married = std::ranges::find(s.royal_marriages, s.overlord) != s.royal_marriages.end();
+		const double opinion = 50.0 + (s.religion_key == o.religion_key ? 25.0 : -10.0) - (overlord_core[id] ? 20.0 : 0.0)
+			+ (same_dynasty ? 15.0 : 0.0) + (married ? 25.0 : 0.0);
+		constexpr double trust = 85.0;
+		double ld = type->base + type->development_ratio * development[id] + 75.0 * (land + economy)
+			- 0.4 * (trust - 50.0) + (opinion > 0 ? -0.1 * opinion : -0.2 * opinion)
+			+ 5.0 * std::max(0.0, double(s.tech[1]) - double(o.tech[1]))
+			+ (same_dynasty ? type->same_dynasty : 0.0) - (married ? 5.0 : 0.0)
+			- std::min(0.0, s.prestige) * type->negative_prestige;
+		s.liberty_desire = std::clamp(ld, 0.0, 100.0);
+	}
+}
 inline void preview_pay_overlords(preview_catalog& catalog) {
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
 		auto& s = catalog.countries[id];
 		if(!s.owned || !s.overlord || s.overlord >= catalog.countries.size() || s.overlord == id) continue;
 		const auto pays = catalog.subject_pays_overlord.find(s.subject_type);
 		if(pays == catalog.subject_pays_overlord.end() || pays->second <= 0) continue;
-		if(preview_rolled_liberty(catalog, unsigned(id)) >= 50.0) continue;
+		if(s.liberty_desire >= 50.0) continue;
 		auto& o = catalog.countries[s.overlord];
 		const auto rate = o.start_modifiers.find("vassal_income");
 		const double fee = pays->second * std::max(0.0, rate == o.start_modifiers.end() ? 0.0 : rate->second) * std::max(0.0, s.economy.monthly_tax);
@@ -531,6 +604,7 @@ inline void preview_prestige_month(preview_country& country) {
 	country.prestige = std::clamp(country.prestige + std::trunc(step + (step < 0 ? -1e-6 : 1e-6)) / 1000.0, -100.0, 100.0);
 }
 inline void preview_advance_military_month(preview_catalog& catalog, preview_military_sim_rules const& rules = {}) {
+	preview_update_liberty_desire(catalog);
 	preview_pay_overlords(catalog);
 	preview_count_uncontested_cores(catalog);
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {

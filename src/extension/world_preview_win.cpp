@@ -4095,7 +4095,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							dump << "gp " << data.catalog.countries[id].tag << " " << preview_great_power_score(data.catalog, id) << "\n";
 							{
 								auto const& k = data.catalog.countries[id];
-								dump << "vals " << k.tag << " religion=" << k.religion_key << " mercantilism=" << k.mercantilism << " republican_tradition=" << k.republican_tradition << " devotion=" << k.devotion << " legitimacy=" << k.legitimacy << " prestige=" << k.prestige
+								dump << "vals " << k.tag << " religion=" << k.religion_key << " mercantilism=" << k.mercantilism << " republican_tradition=" << k.republican_tradition << " devotion=" << k.devotion << " legitimacy=" << k.legitimacy << " stability=" << k.stability << " liberty=" << k.liberty_desire << " prestige=" << k.prestige
 									<< " horde_unity=" << k.horde_unity << " meritocracy=" << k.meritocracy << " absolutism=" << k.absolutism << " navy_tradition=" << k.navy_tradition
 									<< " papal_influence=" << k.papal_influence << " piety=" << k.piety << " church_power=" << k.church_power << " army_professionalism=" << k.army_professionalism
 									<< " tolerance=" << k.tolerance[0] << "/" << k.tolerance[1] << "/" << k.tolerance[2] << " tolerance_mod=" << preview_country_modifier(k, "tolerance_own")

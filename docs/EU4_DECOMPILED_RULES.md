@@ -2593,7 +2593,7 @@ Inside 10%: tax, production, trade, gold, loans, state, army, fleet and fort upk
 
 | Slot | Save | Before | After | What changed |
 |---|---|---|---|---|
-| income 5 / expense 21, vassal payments | 73.7 / 73.8 | 88.1 | 68.0 / 68.0 (-7.7%) | A subject at 50+ liberty desire pays nothing; comparison runs read liberty desire from the two reference saves (`liberty` lines), see "Liberty desire's effect on payments". The value itself is not computed. |
+| income 5 / expense 21, vassal payments | 73.7 / 73.8 | 88.1 | 79.7 / 79.7 (+8.1%) | A subject at 50+ liberty desire pays nothing. Liberty desire is computed monthly (see "Liberty desire computed"); with the saves' values replayed it was 68.0 (-7.7%). |
 | expense 10, missionaries | 9.0 | 22.3 (rolling table 11.2) | 22.3 (rolling table 11.2) | The comparison window: the 14 countries that convert the save's own province pay exactly twice the save's in the cumulative ledger (BOH 0.667 / 0.334, QAR, QOM, ZAN ...), one month's booking the save's rolling table does not hold, as with advisor salaries. Against the rolling table (`LEDGER=yearledger`), 11.2 / 9.0: within 25%. The rest is the choice of province (Mercator's x10 for the capital: Jaunpur, Bengal, Malwa) and of sender. |
 | expense 11, raising armies | 2,190.5 | 2,782.6 (263 recruiters, 154 of the save's) | 2,792.6 (265, 156) | The war list for militarising traced (`FUN_140503e70`): allies plus the Emperor for HRE members, replacing the inferred border rule. |
 | expense 12, building fleets | 50.0 | 0.0 | 0.0 | The purchase traced (`FUN_140169d70`, `FUN_140180550`); it needs the navy post at twice the fleet's upkeep, which needs the allocator. Not ported. |
@@ -3385,3 +3385,25 @@ The allocator's army post is too small (quartiles of Mercator − EU4 as a share
 | recruiters (save's) | 265 (156) | 265 (156) |
 
 The two treasury matches lost were coincidences: Transoxiana matched only because Mercator charged it the 8.3 vassal fee it does not pay; it recruits 10 ducats' worth in the save, which Mercator misses. Malwa matched with its trade 0.8 short and its vassal income 0.3 high.
+
+## Liberty desire computed (2026-12-07)
+
+**Port.** `preview_update_liberty_desire` (eu4_preview_military_sim.hpp) computes each subject's liberty desire monthly, before payments, for vassals, marches, appanages, daimyos and personal unions (other subject types: not computed, they pay as before). The terms of `FUN_1403ca1a0` that Mercator has inputs for:
+- the subject type's base_liberty_desire + liberty_desire_development_ratio x the subject's development (common/subject_types, copy_from applied);
+- relative power x 75: land = (2 x manpower share + regiment share) / 4, economy = development share / 4, each share = subjects / (subjects + overlord). Class 1 counts the subject alone, class 2 all the overlord's class-2 subjects. **Inferred:** max manpower and regiment counts stand in for the strength values (`FUN_14093ca70`, `FUN_140ae0f00`), and the share form a / (a + b) (fits the saves better than a / b);
+- trust (trust - 50) x -0.4 with trust **85 for every subject (calibrated)**: 59 of the 63 vassals in the 1444 save start at 85 (the others 70 - 95 after start-date wars); appanages and daimyos store no trust_value, and 85 fits them (their residuals were a constant +14 at 50);
+- opinion of the overlord (x -0.1 when positive, x -0.2 when negative): +50 for the subject relation (**fitted** for every type), same religion +25 or -10, the overlord's core on the subject's land -20, same dynasty +15, royal marriage +25. Event and war opinion modifiers are not tracked;
+- diplomatic tech above the overlord's x 5, same dynasty x liberty_desire_same_dynasty, royal marriage -5, negative prestige x liberty_desire_negative_prestige.
+
+Not counted: the overlord's diplomatic reputation, historical friends and rivals, the liberty_desire / reduced_liberty_desire modifiers, war exhaustion, mercantilism, independence supporters.
+
+**Offline fit** (the same formula on the saves' own inputs): the 1444 save 66 of 101 within 5 and 92 on the same side of 50 (with trust 50 for appanages and daimyos: 33 and 88). The remaining misses are systematic: the Timurid, Mamluk, Malwa, Delhi and Oirat vassals 5 - 30 too low, Orléans 18 too high.
+
+**Mercator, 83-day run (seed 3)** against the 1445 save: 88 subjects, Mercator - save quartiles -10.2 / -7.2 / -2.7, 27 within 5, 84 on the same side of 50. Wrong side: Geneva (15 vs 87, an event), Gondwana 31 vs 57, Syria 39 vs 65, Khalkha 39 vs 55.
+
+| Run | tax | prod | unrest | recruiters (both) | treasury within 1 | vassal 5 / 21 (save 73.7 / 73.8) |
+|---|---|---|---|---|---|---|
+| L1, the saves' values replayed | 615 | 604 | 474 | 265 (156) | 395 | 68.0 / 68.0 |
+| LC, computed | 615 | 604 | 474 | 264 (156) | 397 | 79.7 / 79.7 (+8.1%) |
+
+2-day 1444 check unchanged (379 / 368 / 383). Scoring: `tools/eu4_parity/cmpliberty.py` (the economy dump's `vals ... liberty=`; the dump also gains `stability=`).
