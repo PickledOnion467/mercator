@@ -3327,7 +3327,7 @@ Of the 83-day run's unrest misses, 18 are ±0.08 / ±0.12: legitimacy difference
 
 | | recruiters (save's 189) | treasury within 1 | army post within 0.05 of EU4's |
 |---|---|---|---|
-| default (Y8) | 265 (156) | 397 | 305 |
+| default (Y8) | 265 (156) | 397 | 408 |
 | allocator (A1) | 54 (26) | 351 | 285 |
 
 The allocator's army post is too small (quartiles of Mercator − EU4 as a share of income: −0.17, −0.03, 0.00), so it stays off. The priorities or the step size are wrong; reading `FUN_140123ae0` / `FUN_140123f70` again is the next step.
