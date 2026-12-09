@@ -84,7 +84,7 @@ You are continuing work on **Mercator**, an EU4-style front end in this reposito
 
 1. **Peace consequences.** `preview_enforce_peace` transfers provinces at 100% war score, and truces are done (`FUN_140a6fd50`, `catalog.truces`). Still open:
    - the `AE_*` values for aggressive expansion;
-   - the province demand cost is traced and done (`preview_peace_province_cost`). Its open terms: `ALLY_PEACE_COST_MULT`, coalition size, the `WARSCORE_COST_MODIFIER` and `WARSCORE_COST_ADM_EFF` terms, and the second × 0.8 gated by `FUN_14040d2b0`.
+   - the province demand cost is traced and done (`preview_peace_province_cost`). The `WARSCORE_COST_MODIFIER` (the demander's `province_warscore_cost` and `warscore_cost_vs_other_religion`) and `WARSCORE_COST_ADM_EFF` terms are ported (2026-12-09, `FUN_140a18540`). Its open terms: `ALLY_PEACE_COST_MULT` (gated by `FUN_140d894f0` on the owner's relation to the demander, not identified), coalition size, the province's `local_warscore_cost_modifier`, and the second × 0.8 gated by `FUN_14040d2b0`.
 
    Trace the peace-treaty code (start from readers of these defines) and add aggressive expansion, prestige and the diplomatic power cost. Also add EU4's full-annexation rule, and refresh the economy after provinces change hands; `compute_preview_economy` runs only at import today.
 2. **Peace window and options.** Gold, subjugation, release and others; `interface/peaceview.gui` is the EU4 layout.

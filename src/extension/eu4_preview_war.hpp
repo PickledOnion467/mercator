@@ -103,7 +103,12 @@ inline int preview_truce_months(double score_taken) {
 // The war score a peace treaty charges for demanding a province (eu4.exe FUN_1409a83f0 over FUN_140a18540):
 //  - the province's base cost (FUN_140a19330 without the owner-wide scaling: preview_province_war_cost);
 //  - less WARSCORE_COST_ENEMY_SIZE: the owner's total development (its overlord's for a subject) / 1500, at most 33%;
-//  - x (1 + the WARSCORE_COST_MODIFIER and WARSCORE_COST_ADM_EFF terms; not modelled, 0 at the start);
+//  - when the demanding side's leader does not own the province (FUN_140a18540; param_1 the province, param_3 the
+//    demander): x (1 + the demander's province_warscore_cost (modifier 0xbe) + warscore_cost_vs_other_religion (0x12f)
+//    when its religion is not the province's (country +0xf30 against province +0x448) + the province's
+//    local_warscore_cost_modifier (0x1a6; not modelled: event modifiers are not reachable here)), the
+//    WARSCORE_COST_MODIFIER tooltip line; then x (1 - the demander's administrative efficiency, at most 0.9:
+//    FUN_1403fa4b0), WARSCORE_COST_ADM_EFF;
 //  - clamped to 1-100;
 //  - x PEACE_COST_DEMAND_PROVINCE (0.8) x the war goal's peace_cost_factor for the provinces its allowed_provinces
 //    holds (preview_declare_war; 1 otherwise) x WARGOAL_PEACE_FRACTION (0.66) for the war goal province itself
@@ -122,6 +127,20 @@ inline double preview_peace_province_cost(preview_catalog const& catalog, uint16
 			development += d[0] + d[1] + d[2];
 		}
 	double cost = preview_province_war_cost(catalog, p) * (1.0 - std::min(.33, development / 1500.0));
+	{
+		const bool defending_owner = std::ranges::find(war.defenders, owner) != war.defenders.end() ||
+			std::ranges::find(war.defenders, catalog.owners[p]) != war.defenders.end();
+		auto const& side = defending_owner ? war.attackers : war.defenders;
+		const unsigned demander = side.empty() ? 0u : side.front();
+		if(demander && demander < catalog.countries.size() && demander != catalog.owners[p]) {
+			auto const& d = catalog.countries[demander];
+			double m = preview_country_modifier(d, "province_warscore_cost");
+			if(p < catalog.province_profiles.size() && d.religion_key != catalog.province_profiles[p].religion_key)
+				m += preview_country_modifier(d, "warscore_cost_vs_other_religion");
+			cost *= 1.0 + m;
+			cost *= 1.0 - std::min(.9, preview_country_modifier(d, "administrative_efficiency"));
+		}
+	}
 	cost = std::clamp(cost, 1.0, 100.0) * .8;
 	// The attacker's demand of a province its war goal allows (the defender's: fallback / the defender side, factor 1).
 	if(std::ranges::find(war.defenders, catalog.owners[p]) != war.defenders.end() && std::ranges::binary_search(war.goal_provinces, p))

@@ -648,7 +648,7 @@ Every province of one owner is then scaled by the same factor: 0.1, or (4 − 3 
 **Demanding a province (`FUN_1409a83f0` over `FUN_140a18540`).** The peace cost is not the occupation share. It is:
 - the base cost (`FUN_140a19330` without the owner-wide scaling);
 - less `WARSCORE_COST_ENEMY_SIZE`: the owner's total development (its overlord's for a subject, plus coalition members) ÷ 1,500, at most 33%;
-- × (1 + `WARSCORE_COST_MODIFIER` + `WARSCORE_COST_ADM_EFF`; not modelled);
+- when the demander does not own the province (`FUN_140a18540`): × (1 + the demander's `province_warscore_cost` (modifier 0xbe) + `warscore_cost_vs_other_religion` (0x12f) when its religion differs from the province's + the province's `local_warscore_cost_modifier` (0x1a6, not modelled)), the tooltip's `WARSCORE_COST_MODIFIER`; then × (1 − administrative efficiency, at most 0.9: `FUN_1403fa4b0`), `WARSCORE_COST_ADM_EFF` (ported 2026-12-09);
 - clamped to 1–100;
 - × `PEACE_COST_DEMAND_PROVINCE` 0.8 × the war goal side's `peace_cost_factor`;
 - × `WARGOAL_PEACE_FRACTION` 0.66 for the war goal province (`FUN_14099d210`).
