@@ -152,3 +152,16 @@ traced yet.
 
 Change of course: at the user's word, the long static trace of the AI's war and alliance code stopped here (all of it
 is in docs/EU4_AI_TRACE.md). Work now goes to values the saves store and can check directly.
+
+### Starting manpower, what is known (2026-12-09)
+
+- eu4.exe sets manpower and sailors to their maximum in the country start (`FUN_1402e64f0`, country.cpp:7201).
+- Later, per country, gamestate.cpp:8520 (`FUN_140772770`) refreshes modifiers and runs the start fleet `FUN_1402e8ed0`,
+  which ends by taking min(start regiments x 500, manpower / 2) from manpower (STARTING_ARMY_SIZE, through
+  `FUN_1403771b0`; `FUN_14034ce80` sets the value).
+- That alone does not give the saves' values. In the 1444 save, small countries sit at their maximum minus 0.13 – 0.16
+  thousand per starting regiment (Oji 10.5 -> 10.1 with 3, Hasan 10.125 -> 9.525 with 4), and large ones end at 8 – 12
+  thousand whatever their maximum. So a second draw (likely the start regiments' recruitment or reinforcement) is still
+  to be found. Mercator keeps the maximum for now: 3% of countries exact after 83 days.
+- Day-2 average_unrest (0.2% exact, against 53% at 83 days) looks like a save artifact: the saved value is refreshed
+  monthly, so two days in it still holds the value from setup.
