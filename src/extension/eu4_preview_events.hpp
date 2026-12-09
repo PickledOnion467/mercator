@@ -4,6 +4,7 @@
 // modifiers' effects come from common/event_modifiers (catalog.named_modifiers) and are added to the country's
 // start_modifiers while they last.
 #include "world_preview_catalog.hpp"
+#include <chrono>
 #include "eu4_preview_economy.hpp"
 #include "eu4_preview_war.hpp"
 #include "mercator/eu4/script.hpp"
@@ -412,7 +413,25 @@ inline std::vector<unsigned> preview_related_countries(preview_catalog const& ca
 	}
 	return who;
 }
+// MERCATOR_CLOCK_PROFILE also times each trigger key (self time, without its children), to find the costly ones.
+inline bool preview_trigger_profile_on = false;
+inline std::unordered_map<std::string, std::pair<double, uint64_t>> preview_trigger_profile;
+inline double preview_trigger_profile_child = 0;
+inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script::Document const& doc, uint32_t index, preview_trigger_scope const& scope);
 inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Document const& doc, uint32_t index, preview_trigger_scope const& scope) {
+	if(!preview_trigger_profile_on) return preview_eval_trigger_node_impl(doc, index, scope);
+	const double outer = preview_trigger_profile_child;
+	preview_trigger_profile_child = 0;
+	const auto begin = std::chrono::steady_clock::now();
+	const auto result = preview_eval_trigger_node_impl(doc, index, scope);
+	const double total = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+	auto& entry = preview_trigger_profile[doc.nodes[index].key];
+	entry.first += total - preview_trigger_profile_child;
+	++entry.second;
+	preview_trigger_profile_child = outer + total;
+	return result;
+}
+inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script::Document const& doc, uint32_t index, preview_trigger_scope const& scope) {
 	auto const& node = doc.nodes[index];
 	auto const& catalog = *scope.catalog;
 	auto const& c = catalog.countries[scope.country];
@@ -446,6 +465,53 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			if(k == "culture_group") return c.culture_group_key == value;
 			if(k == "religion_group") return c.religion_group_key == value;
 		}
+	}
+	// Hot leaves whose only branch is far down the chain below (has_estate, government, is_at_war ...: many of the crown
+	// land interactions' and decisions' checks), answered here with the answers those branches give. Ahead of the chain's
+	// generic branches only where none of them applies: those need a province scope, a numeric or ROOT/FROM/PREV/THIS
+	// value, or a key that names an advisor type or a scripted trigger. MERCATOR_SLOW_TRIGGERS=1 turns this off, to check
+	// that the answers are the same.
+	static const bool slow_triggers = std::getenv("MERCATOR_SLOW_TRIGGERS") != nullptr;
+	if(!slow_triggers && !node.block && !scope.province && !value.empty() && !std::isdigit(static_cast<unsigned char>(value[0])) && value[0] != '-' && value[0] != '.' &&
+			!(value == "ROOT" || value == "FROM" || value == "PREV" || value == "THIS")) {
+		auto const& k = node.key;
+		const auto plain = [&] {
+			return !catalog.scripted_triggers.contains(k) && std::ranges::none_of(catalog.advisor_types, [&](auto const& t) { return t.key == k; });
+		};
+		if(k == "has_estate" && plain()) return std::ranges::find(c.estate_keys, value) != c.estate_keys.end();
+		if(k == "has_government_attribute" && c.government_attributes_known && plain()) {
+			if(value == "heir") return c.gov_heir;
+			if(value == "monarchy") return c.gov_monarchy;
+			if(value == "republic") return c.gov_republic;
+			if(value == "is_elective") return c.gov_elective;
+			if(value == "has_harem") return c.gov_harem;
+			if(value == "religion") return c.gov_religion;
+			if(value == "dictatorship") return c.gov_dictatorship;
+			if(value == "has_meritocracy") return c.gov_meritocracy;
+			if(value == "papacy") return c.gov_papacy;
+			if(value == "nomad") return c.gov_nomad;
+			if(value == "royal_marriage") return c.gov_royal_marriage;
+			return std::ranges::find(c.government_attributes, value) != c.government_attributes.end();
+		}
+		if(k == "has_estate_privilege" && plain()) return std::ranges::find(c.privilege_keys, value) != c.privilege_keys.end();
+		if(k == "government" && plain()) return c.government_key == value;
+		if(k == "technology_group" && plain()) return c.technology_group_key == value;
+		if(k == "normal_or_historical_nations" && (yes || no) && plain()) return yes;
+		if(k == "ai" && (yes || no) && plain()) return (scope.country != catalog.player) == yes;
+		if(k == "current_age" && plain()) return !catalog.current_age_key.empty() ? std::optional<bool>(catalog.current_age_key == value) : std::nullopt;
+		if(k == "is_subject" && (yes || no) && plain()) {
+			auto const& subjects = catalog.economy_constants.is_subject;
+			return (scope.country < subjects.size() && subjects[scope.country]) == yes;
+		}
+		if(k == "has_any_estates" && (yes || no) && plain()) return !c.estate_keys.empty() == yes;
+		if(k == "exists" && plain()) {
+			if(yes || no) return (c.owned > 0) == yes;
+			for(auto const& other : catalog.countries) if(other.tag == value) return other.owned > 0;
+			return false;
+		}
+		if(k == "is_at_war" && (yes || no) && plain())
+			return std::ranges::any_of(catalog.wars, [&](auto const& w) {
+				return std::ranges::find(w.attackers, scope.country) != w.attackers.end() || std::ranges::find(w.defenders, scope.country) != w.defenders.end(); }) == yes;
 	}
 	if(node.block) {
 		if(node.key == "AND") return preview_eval_trigger(doc, index, scope);
@@ -942,25 +1008,28 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		// the Japan discovery event needs NOT = { 1020 = { has_discovered = ROOT } } with japan_region = { has_discovered =
 		// ROOT }, and 1020 is in japan_region, so the scope cannot mean all its provinces). Not traced in eu4.exe.
 		static const preview_catalog* places_catalog = nullptr;
-		static std::unordered_set<std::string> places;
+		// Each place's provinces in ascending order (built once per catalog, not a scan of every province per check).
+		static std::unordered_map<std::string, std::vector<uint16_t>> places;
 		if(places_catalog != &catalog) {
 			places.clear();
 			for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
 				auto const& pr = catalog.province_profiles[p];
-				for(auto const* k : {&pr.area_key, &pr.region_key, &pr.superregion_key, &pr.continent_key}) if(!k->empty()) places.insert(*k);
+				for(auto const* k : {&pr.area_key, &pr.region_key, &pr.superregion_key, &pr.continent_key}) {
+					if(k->empty()) continue;
+					auto& list = places[*k];
+					if(list.empty() || list.back() != uint16_t(p)) list.push_back(uint16_t(p));
+				}
 			}
 			places_catalog = &catalog;
 		}
-		if(places.contains(node.key)) {
+		if(const auto place = places.find(node.key); place != places.end()) {
 			// type = all: every province of it must hold (eu4's scope blocks take type = all / any; any is the default).
 			bool all = false;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
 				if(!doc.nodes[part].block && doc.nodes[part].key == "type" && doc.nodes[part].value == "all") all = true;
 			if(all) {
 				bool open = false;
-				for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
-					auto const& pr = catalog.province_profiles[p];
-					if(pr.area_key != node.key && pr.region_key != node.key && pr.superregion_key != node.key && pr.continent_key != node.key) continue;
+				for(const size_t p : place->second) {
 					auto inner = scope;
 					if(!inner.root) inner.root = scope.country;
 					inner.province = uint16_t(p);
@@ -972,9 +1041,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 				return open ? std::nullopt : std::optional<bool>(true);
 			}
 			bool any_province = false, open = false;
-			for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
-				auto const& pr = catalog.province_profiles[p];
-				if(pr.area_key != node.key && pr.region_key != node.key && pr.superregion_key != node.key && pr.continent_key != node.key) continue;
+			for(const size_t p : place->second) {
 				any_province = true;
 				auto inner = scope;
 				if(!inner.root) inner.root = scope.country;
@@ -5199,8 +5266,10 @@ inline void preview_ai_missions(preview_catalog& catalog, unsigned country, prev
 // The province score (FUN_140187c00) is not in yet.
 inline void preview_ai_mission_wants(preview_catalog& catalog, unsigned country, int year) {
 	if(!country || country >= catalog.countries.size() || !catalog.countries[country].owned) return;
-	std::unordered_map<unsigned, uint16_t> by_original;
-	for(size_t p = 1; p < catalog.province_profiles.size(); ++p) by_original.emplace(catalog.province_profiles[p].original_id, uint16_t(p));
+	// EU4 province id -> Mercator's (fixed after the import; built once, not per country and month).
+	auto& by_original = catalog.province_by_original;
+	if(by_original.empty())
+		for(size_t p = 1; p < catalog.province_profiles.size(); ++p) by_original.emplace(catalog.province_profiles[p].original_id, uint16_t(p));
 	auto& c = catalog.countries[country];
 	std::unordered_map<uint16_t, int> wanted;
 	const auto done = [&](std::string const& key) {
@@ -5277,8 +5346,15 @@ inline void preview_ai_decisions(preview_catalog& catalog, unsigned country, pre
 	for(auto const& d : catalog.decisions) {
 		if(!d.effect || !d.ai_will_do) continue;
 		auto const& doc = *catalog.event_documents[d.document];
-		if(d.potential && preview_eval_trigger(doc, d.potential, scope) != true) continue;
-		if(d.allow && preview_eval_trigger(doc, d.allow, scope) != true) continue;
+		const auto begin = preview_trigger_profile_on ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+		const bool potential = !d.potential || preview_eval_trigger(doc, d.potential, scope) == true;
+		const bool allowed = potential && (!d.allow || preview_eval_trigger(doc, d.allow, scope) == true);
+		if(preview_trigger_profile_on) {
+			auto& entry = preview_trigger_profile["decision " + d.key + (potential ? " (potential holds)" : "")];
+			entry.first += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+			++entry.second;
+		}
+		if(!allowed) continue;
 		if(preview_ai_will_do(doc, d.ai_will_do, scope) < 0.001) continue;
 		std::mt19937 random(uint32_t(today) * 7919u + country);
 		preview_effect_context ctx{&catalog, country, today, year, &catalog.pending_events};
@@ -5296,6 +5372,7 @@ inline void preview_ai_decisions(preview_catalog& catalog, unsigned country, pre
 inline void preview_ai_crown_land_interactions(preview_catalog& catalog, unsigned player) {
 	const int year = int((catalog.start_days + catalog.today) / 365);
 	const int today = int(catalog.today);
+	static const bool debug_interactions = std::getenv("MERCATOR_DEBUG_INTERACTIONS") != nullptr;
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		if(id == player || !catalog.countries[id].owned || catalog.countries[id].estate_keys.empty()) continue;
 		preview_catalog::crown_land_interaction const* best = nullptr;
@@ -5306,7 +5383,7 @@ inline void preview_ai_crown_land_interactions(preview_catalog& catalog, unsigne
 			auto const& doc = *catalog.event_documents[it.document];
 			if(it.trigger && preview_eval_trigger(doc, it.trigger, scope) != true) continue;
 			const double will = preview_ai_will_do(doc, it.ai_will_do, scope);
-			if(std::getenv("MERCATOR_DEBUG_INTERACTIONS")) std::fprintf(stderr, "interaction %s %s day %d will %g\n", catalog.countries[id].tag.c_str(), it.key.c_str(), today, will);
+			if(debug_interactions) std::fprintf(stderr, "interaction %s %s day %d will %g\n", catalog.countries[id].tag.c_str(), it.key.c_str(), today, will);
 			if(will > best_will) { best_will = will; best = &it; }
 		}
 		if(!best) continue;

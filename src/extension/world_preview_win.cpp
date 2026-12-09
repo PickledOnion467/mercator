@@ -1360,12 +1360,13 @@ struct preview {
 					const preview_clock_profile _p("ai_decisions");
 					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
 						if(!data.catalog.countries[id].owned || int(id) == int(frontend.playing_country()) || int(id % unsigned(days)) + 1 != int(ymd.day)) continue;
-						preview_ai_decisions(data.catalog, id, preview_day(state.current_date.value), int(ymd.year));
-						preview_ai_mission_wants(data.catalog, id, int(ymd.year)); // the strategy update, monthly here (its cadence is not traced)
+						{ const preview_clock_profile _d("ai_decisions: decisions"); preview_ai_decisions(data.catalog, id, preview_day(state.current_date.value), int(ymd.year)); }
+						{ const preview_clock_profile _w("ai_decisions: mission wants"); preview_ai_mission_wants(data.catalog, id, int(ymd.year)); } // the strategy update, monthly here (its cadence is not traced)
 					}
 					// AI missions: on the days whose day of the month (from 0) is the country's index mod 15 (FUN_1400a32f0).
 					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
 						if(!data.catalog.countries[id].owned || int(id) == int(frontend.playing_country()) || int(id % 15) != (int(ymd.day) - 1) % 15) continue;
+						const preview_clock_profile _m("ai_decisions: missions");
 						preview_ai_missions(data.catalog, id, preview_day(state.current_date.value), int(ymd.year));
 					}
 				// AI debasing: daily on 4 days in 5 (the country's index mod 5 differs from the day's; FUN_1400b0fa0).
@@ -3941,6 +3942,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			// took (milliseconds, totals) to stderr.
 			if(char days_text[16] = {}; GetEnvironmentVariableA("MERCATOR_CLOCK_PROFILE", days_text, sizeof(days_text))) {
 				preview_clock_profile::on = true;
+				preview_trigger_profile_on = std::getenv("MERCATOR_TRIGGER_PROFILE") != nullptr; // per-trigger self times (slows the run)
 				const auto before = state.current_date;
 				const auto wall = std::chrono::steady_clock::now();
 				view.clock.set_speed(preview_clock::max_speed);
@@ -3953,6 +3955,31 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				std::fprintf(stderr, "clock profile: %d days, %.0f ms wall\n", int(state.current_date.value - before.value), total);
 				for(auto const& [ms, name] : rows) std::fprintf(stderr, "%10.1f ms  %s\n", ms, name.c_str());
 				preview_clock_profile::on = false;
+				preview_trigger_profile_on = false;
+				// MERCATOR_STATE_DUMP=<file>: each country's state after the run (treasury, stability, prestige, flags, modifiers,
+				// privileges, crown land, decisions taken), to check that a speed-up leaves the results unchanged.
+				if(char state_path[512] = {}; GetEnvironmentVariableA("MERCATOR_STATE_DUMP", state_path, sizeof(state_path))) {
+					std::ofstream dump(state_path);
+					dump.precision(17);
+					for(auto const& k : data.catalog.countries) {
+						if(!k.owned) continue;
+						std::vector<std::string> flags;
+						for(auto const& [f, day] : k.flag_dates) flags.push_back(f + "@" + std::to_string(day));
+						std::ranges::sort(flags);
+						dump << k.tag << ' ' << k.military.treasury << ' ' << k.stability << ' ' << k.prestige << ' ' << k.legitimacy << ' ' << k.crown_land;
+						for(auto const& f : flags) dump << ' ' << f;
+						for(auto const& m : k.timed_modifiers) dump << " m:" << m.name << '@' << m.until;
+						for(auto const& pk : k.privilege_keys) dump << " p:" << pk;
+						dump << '\n';
+					}
+					for(auto const& [who, which] : data.catalog.decisions_taken) dump << "decision " << who << ' ' << which << '\n';
+					dump << "pending " << data.catalog.pending_events.size() << " wars " << data.catalog.wars.size() << '\n';
+				}
+				std::vector<std::tuple<double, uint64_t, std::string>> keys;
+				for(auto const& [key, entry] : preview_trigger_profile) keys.emplace_back(entry.first, entry.second, key);
+				std::ranges::sort(keys, std::greater{});
+				for(size_t i = 0; i < keys.size() && i < 40; ++i)
+					std::fprintf(stderr, "trigger %10.1f ms %10llu calls  %s\n", std::get<0>(keys[i]), (unsigned long long)std::get<1>(keys[i]), std::get<2>(keys[i]).c_str());
 			}
 			// MERCATOR_UNITS_DUMP=<file>: every country's land regiments and ships (after MERCATOR_CLOCK_PROFILE's days), for
 			// comparing the AI's recruiting with a save.

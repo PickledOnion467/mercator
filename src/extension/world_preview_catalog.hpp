@@ -836,6 +836,7 @@ struct preview_catalog {
 	struct name_lists { std::vector<std::wstring> male, female, dynasty; };
 	std::unordered_map<std::string, name_lists> culture_names, culture_group_names;
 	unsigned player = 0; // the player's country (ai = no), set when a country is played
+	std::unordered_map<unsigned, uint16_t> province_by_original; // EU4 province id -> index (preview_ai_mission_wants)
 	preview_day today = 0; // days since the start, for flags' ages (had_country_flag ...)
 	int start_days = 0; // the start date as 365-day calendar days (year x 365 + day of year), for year numbers
 	std::string current_age_key; // common/ages key of the age in effect
