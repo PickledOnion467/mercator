@@ -32,6 +32,11 @@ def read_save(path):
             x = re.search(r'\n\t\t' + k + r'=([-\d.]+)\n', m.group(2))
             if x:
                 vals[k] = float(x.group(1))
+        for table, prefix in (('lastmonthincometable', 'income_'), ('lastmonthexpensetable', 'expense_')):
+            t = re.search(table + r'=\{([^}]*)\}', m.group(2))
+            if t:
+                for i, v in enumerate(t.group(1).split()):
+                    vals[prefix + str(i)] = float(v)
         countries[m.group(1)] = vals
     p0 = d.find('\nprovinces={')
     p1 = d.find('\n}\n', p0)

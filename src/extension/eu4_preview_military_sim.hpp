@@ -819,15 +819,28 @@ inline double preview_unit_cost(preview_country const& country, std::string cons
 	modifier += preview_start_modifier(country, ship ? "global_ship_cost" : "global_regiment_cost");
 	return base * std::max(.2, 1.0 + modifier);
 }
+// A regiment's monthly upkeep (eu4.exe FUN_1403c6970), in fixed-point thousandths with each step truncated:
+//  - the unit cost (FUN_140348330) x LAND_MAINTENANCE_FACTOR (0.25), then / 12;
+//  - x (1 + LAND_TECH_MAINTENANCE_IMPACT 0.02 per technology level) (FUN_1403c64e0);
+//  - x (1 + land_maintenance_modifier), at least MIN_ARMY_MAINTENANCE (0.1) (FUN_1403c6650).
+// An infantry regiment at technology 3 pays 0.220 (2.500 / 12 = 0.208, x 1.06), where floating point gave 0.2208: the
+// 0.38% by which 242 countries' army upkeep ran over the 1445 save's.
+inline int64_t preview_regiment_upkeep_fixed(preview_country const& country, std::string const& kind) {
+	int64_t m = std::llround(preview_unit_cost(country, kind) * 1000.0) * 250 / 1000;
+	m = m * 1000 / 12000;
+	m = m * (1000 + 20 * int64_t(country.technology_level)) / 1000;
+	m = m * std::max<int64_t>(100, 1000 + std::llround(preview_start_modifier(country, "land_maintenance_modifier") * 1000.0)) / 1000;
+	return m;
+}
+// The regiments summed, x (0.5 + the land maintenance slider / 2) (FUN_14034a7f0, the slider at +0xe0c).
 inline double preview_land_upkeep(preview_catalog const& catalog, unsigned owner) {
 	auto const& country = catalog.countries[owner];
-	double cost = 0;
+	int64_t total = 0;
 	for(auto const& army : catalog.armies)
 		if(army.owner == owner && !army.navy)
-			for(auto const& unit : army.units) cost += preview_unit_cost(country, catalog.unit_types[unit.type].kind);
-	// The maintenance modifier's multiplier is at least MIN_ARMY_MAINTENANCE (0.1) (FUN_1403c6650).
-	// x (0.5 + the land maintenance slider / 2) (FUN_14034a7f0, the slider at +0xe0c).
-	return (.5 + .5 * country.land_maintenance) * cost * .25 / 12.0 * std::max(.1, 1.0 + preview_start_modifier(country, "land_maintenance_modifier")) * (1.0 + .02 * country.technology_level);
+			for(auto const& unit : army.units) total += preview_regiment_upkeep_fixed(country, catalog.unit_types[unit.type].kind);
+	total = total * (500 + std::llround(500.0 * country.land_maintenance)) / 1000;
+	return double(total) / 1000.0;
 }
 // Fleet maintenance (eu4.exe FUN_1403c6010), in the game's fixed-point thousandths with each step truncated:
 //  - the ship type's yearly *_MAINT_FACTOR (heavy 0.10, light 0.03, galley 0.04, transport 0.04) / 12, truncated: 8, 2,

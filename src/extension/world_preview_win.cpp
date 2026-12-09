@@ -4145,6 +4145,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					put("splendor", k.splendor);
 					put("num_of_allies", double(k.allies.size()));
 					put("num_of_subjects", double(std::ranges::count_if(cat.countries, [&](auto const& c) { return c.owned && c.overlord == id; })));
+					// The month's table in eu4.exe's slots (lastmonthincometable / lastmonthexpensetable).
+					const auto l = preview_monthly_ledger(cat, id);
+					put("income_0", l.tax); put("income_1", l.production); put("income_2", l.trade); put("income_3", l.gold);
+					put("expense_0", l.advisors); put("expense_1", l.interest); put("expense_2", l.state); put("expense_6", l.army);
+					put("expense_7", l.fleet); put("expense_8", l.forts); put("expense_10", l.missionaries); put("expense_27", l.root_out);
 				}
 			}
 			// MERCATOR_ECONOMY_DUMP=<file>: every country's start economy, for comparing with a save.

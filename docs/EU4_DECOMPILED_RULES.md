@@ -3467,3 +3467,16 @@ The per-country monthly update (`FUN_1402f36c0`) adds trunc(modifier × 1000 / 1
 (0x132) goes through a different, finer number type and stays in floating point. Legitimacy exact on 1445.2.2: 471 -> 481 of
 665. The remaining small misses (+0.004 to +0.016) come from legitimacy changes outside the monthly step: two days in,
 Castile is already 99.948 and Aragon 98 (not traced).
+
+### Land upkeep in fixed point; the ledger slots in the exactness check
+
+The exactness check now compares each slot of the save's month table (`lastmonthincometable` / `lastmonthexpensetable`) with
+`preview_monthly_ledger`. A regiment's upkeep (`FUN_1403c6970`) is integer arithmetic: trunc(cost × 250 / 1000), / 12,
+× (1000 + 20 × technology) / 1000 (`FUN_1403c64e0`), × max(100, 1000 + land_maintenance_modifier) / 1000 (`FUN_1403c6650`),
+each truncated; the regiments are summed and the slider applied (`FUN_14034a7f0`), as for the fleet. Floating point ran
+0.38% over the save for 242 countries (an infantry regiment at technology 3: 0.2208 against 0.220). Army upkeep exact:
+120 -> 600 of 665 two days in, 130 -> 473 on 1445.2.2. The cost term `param_6` that `FUN_1403c6970` adds to the
+maintenance multiplier (a modifier read through `FUN_140ae7600` for the unit) is taken as 0 (not identified).
+
+Month table, exact on 1445.2.2 after this change: tax 521, production 372, trade 75, gold 658; advisors 648, interest 665,
+state 596, army 473, fleet 642, forts 655, missionaries 623, rooting out corruption 655 (of 665).
