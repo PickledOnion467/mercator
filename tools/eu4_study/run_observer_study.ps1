@@ -1,0 +1,148 @@
+<#
+.SYNOPSIS
+  Runs EU4 as an observer for a whole game and archives its autosaves, as reference data for Mercator.
+
+.DESCRIPTION
+  Meant to be started by the owner (Claude does not launch EU4). It:
+   1. backs up dlc_load.json and settings.txt, then switches to all DLC with no mods, monthly compressed autosaves and
+      no cloud autosave;
+   2. writes a console-commands file (observe, game speed) and starts eu4.exe with -skiplauncher -debug_mode -auto_run;
+   3. watches save games\autosave.eu4 and copies each new one to the archive as save_YYYY_MM_DD.eu4: every month for the
+      first -MonthlyYears years, then every January;
+   4. if EU4 exits before -EndDate (a crash), relaunches it with -continue (best effort), up to -MaxRestarts times;
+   5. restores dlc_load.json and settings.txt once EU4 has exited, also after Ctrl+C.
+  A log is written to the archive folder (study_log.txt).
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File tools\eu4_study\run_observer_study.ps1
+  powershell -ExecutionPolicy Bypass -File tools\eu4_study\run_observer_study.ps1 -EndDate 1460.1.1 -MonthlyYears 16
+#>
+param(
+	[string]$ArchiveDir = ("D:\eu4_study\run_" + (Get-Date -Format 'yyyyMMdd_HHmm')),
+	[string]$EndDate = '1821.1.1',
+	[int]$MonthlyYears = 5,
+	[int]$GameSpeed = 5,
+	[string]$StartTag = 'FRA',   # the tag the session starts as before 'observe' switches to observer mode
+	[int]$MaxRestarts = 5,
+	[string]$Eu4Dir = 'D:\SteamLibrary\steamapps\common\Europa Universalis IV',
+	[string]$UserDir = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Paradox Interactive\Europa Universalis IV')
+)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+$exe = Join-Path $Eu4Dir 'eu4.exe'
+$dlcLoad = Join-Path $UserDir 'dlc_load.json'
+$settings = Join-Path $UserDir 'settings.txt'
+$autosave = Join-Path $UserDir 'save games\autosave.eu4'
+$cmdName = 'observer_study_cmds.txt'
+$cmdFile = Join-Path $UserDir $cmdName
+foreach($p in @($exe, $dlcLoad, $settings)) { if(-not (Test-Path $p)) { throw "Not found: $p" } }
+if(Get-Process eu4 -ErrorAction SilentlyContinue) { throw 'EU4 is already running; close it first.' }
+
+New-Item -ItemType Directory -Force $ArchiveDir | Out-Null
+$log = Join-Path $ArchiveDir 'study_log.txt'
+function Write-Log([string]$m) { $line = "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $m"; Write-Host $line; Add-Content -Path $log -Value $line }
+
+function ConvertTo-GameDate([string]$s) { $y, $m, $d = $s.Split('.') | ForEach-Object { [int]$_ }; return [pscustomobject]@{ Y = $y; M = $m; D = $d; Key = $y * 10000 + $m * 100 + $d } }
+$end = ConvertTo-GameDate $EndDate
+
+# The date in a save: compressed saves are zips whose 'meta' entry starts "EU4txt\ndate=Y.M.D"; plain saves start with it.
+function Get-SaveDate([string]$path) {
+	$bytes = [IO.File]::ReadAllBytes($path)
+	if($bytes.Length -gt 4 -and $bytes[0] -eq 0x50 -and $bytes[1] -eq 0x4B) {
+		$ms = New-Object IO.MemoryStream(, $bytes)
+		$zip = New-Object IO.Compression.ZipArchive($ms)
+		try {
+			$entry = $zip.GetEntry('meta')
+			if(-not $entry) { return $null }
+			$r = New-Object IO.StreamReader($entry.Open())
+			$head = $r.ReadToEnd(); $r.Close()
+		} finally { $zip.Dispose() }
+	} else { $head = [Text.Encoding]::ASCII.GetString($bytes, 0, [Math]::Min(512, $bytes.Length)) }
+	if($head -match 'date=(\d+)\.(\d+)\.(\d+)') { return ConvertTo-GameDate "$($Matches[1]).$($Matches[2]).$($Matches[3])" }
+	return $null
+}
+
+# Back up the owner's files (byte for byte) before touching them.
+$bakDlc = Join-Path $ArchiveDir 'dlc_load.json.bak'
+$bakSet = Join-Path $ArchiveDir 'settings.txt.bak'
+Copy-Item $dlcLoad $bakDlc -Force
+Copy-Item $settings $bakSet -Force
+Write-Log "Backed up dlc_load.json and settings.txt to $ArchiveDir"
+
+$restored = $false
+function Restore-Files {
+	if($script:restored) { return }
+	if(Get-Process eu4 -ErrorAction SilentlyContinue) {
+		Write-Log 'EU4 is still running: waiting for it to exit before restoring settings (EU4 rewrites settings.txt on exit).'
+		while(Get-Process eu4 -ErrorAction SilentlyContinue) { Start-Sleep 5 }
+	}
+	Copy-Item $bakDlc $dlcLoad -Force
+	Copy-Item $bakSet $settings -Force
+	if(Test-Path $cmdFile) { Remove-Item $cmdFile -Force }
+	$script:restored = $true
+	Write-Log 'Restored dlc_load.json and settings.txt; removed the commands file.'
+}
+
+try {
+	# All DLC, no mods.
+	Set-Content -Path $dlcLoad -Encoding ascii -Value "{`n  `"enabled_mods`": [],`n  `"disabled_dlcs`": []`n}"
+	# Monthly compressed autosaves, not to the cloud.
+	$text = [IO.File]::ReadAllText($settings)
+	$text = [regex]::Replace($text, '(?m)^autosave=.*$', 'autosave="MONTHLY"')
+	$text = [regex]::Replace($text, '(?m)^autosave_tocloud=.*$', 'autosave_tocloud=no')
+	$text = [regex]::Replace($text, '(?m)^compress_autosave=.*$', 'compress_autosave=yes')
+	[IO.File]::WriteAllText($settings, $text, (New-Object Text.UTF8Encoding($false)))
+	Set-Content -Path $cmdFile -Encoding ascii -Value "observe`ngamespeed $GameSpeed"
+	Write-Log "Playset: all DLC, no mods. Autosave monthly, compressed, local. Commands: observe, gamespeed $GameSpeed."
+
+	$restarts = 0
+	$lastWrite = [datetime]::MinValue
+	$lastKey = 0
+	$kept = 0
+	$launch = { param($continue)
+		$launchArgs = @('-skiplauncher', '-debug_mode', "-auto_run=$cmdName")
+		if($continue) { $launchArgs += '-continue' } else { $launchArgs += "-start_tag=$StartTag" }
+		Start-Process -FilePath $exe -ArgumentList $launchArgs -WorkingDirectory $Eu4Dir | Out-Null
+		Write-Log ("Started eu4.exe " + ($launchArgs -join ' '))
+	}
+	& $launch $false
+	Start-Sleep 60
+
+	while($true) {
+		if(Test-Path $autosave) {
+			$info = Get-Item $autosave
+			if($info.LastWriteTime -ne $lastWrite) {
+				Start-Sleep 3   # let EU4 finish writing
+				$info = Get-Item $autosave
+				$lastWrite = $info.LastWriteTime
+				try { $date = Get-SaveDate $autosave } catch { $date = $null; Write-Log "Could not read the autosave's date: $_" }
+				if($date -and $date.Key -ne $lastKey) {
+					$lastKey = $date.Key
+					$firstYear = 1444
+					if(($date.Y -lt $firstYear + $MonthlyYears) -or $date.M -eq 1) {
+						$name = 'save_{0:D4}_{1:D2}_{2:D2}.eu4' -f $date.Y, $date.M, $date.D
+						Copy-Item $autosave (Join-Path $ArchiveDir $name) -Force
+						$kept++
+						Write-Log ("Kept $name ({0:N1} MB, $kept so far)" -f ($info.Length / 1MB))
+					}
+					if($date.Key -ge $end.Key) { Write-Log "Reached $EndDate."; break }
+				}
+			}
+		}
+		if(-not (Get-Process eu4 -ErrorAction SilentlyContinue)) {
+			if($lastKey -ge $end.Key) { break }
+			if($restarts -ge $MaxRestarts) { Write-Log "EU4 exited and $MaxRestarts restarts are used up; stopping."; break }
+			$restarts++
+			Write-Log "EU4 exited at $lastKey before $EndDate; relaunching with -continue ($restarts of $MaxRestarts)."
+			Start-Sleep 10
+			& $launch $true
+			Start-Sleep 60
+		}
+		Start-Sleep 10
+	}
+	Write-Log "Done: $kept saves in $ArchiveDir. Close EU4 to restore your settings."
+} finally {
+	Restore-Files
+}
