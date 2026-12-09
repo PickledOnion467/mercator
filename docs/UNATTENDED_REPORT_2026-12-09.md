@@ -165,3 +165,7 @@ is in docs/EU4_AI_TRACE.md). Work now goes to values the saves store and can che
   to be found. Mercator keeps the maximum for now: 3% of countries exact after 83 days.
 - Day-2 average_unrest (0.2% exact, against 53% at 83 days) looks like a save artifact: the saved value is refreshed
   monthly, so two days in it still holds the value from setup.
+- 83-day guard rerun on the naval-strength build (714b7b2): tax 613, production 605, unrest 472, recruiters 268 with
+  157 shared, treasury within 1: 399, the same as before.
+- Start regiments in the 1444 save are at full strength, and the manpower shortfall is not a fixed amount per regiment
+  (Oji 0.4 with 3, Hasan 0.6 with 4; England 20.1 with 27), so the missing draw is not reinforcement. Still open.
