@@ -225,6 +225,13 @@ void main() {
 
 
 
+// The seed of one of the run's dice: its own switch, else MERCATOR_SEED mixed with the dice's number, else 1444.
+static unsigned preview_dice_seed(char const* name, unsigned which) {
+	char v[32] = {};
+	if(GetEnvironmentVariableA(name, v, sizeof(v))) return unsigned(std::strtoul(v, nullptr, 10));
+	if(GetEnvironmentVariableA("MERCATOR_SEED", v, sizeof(v))) return unsigned(std::strtoul(v, nullptr, 10)) * 2u + which;
+	return 1444u;
+}
 struct preview {
 	sys::state& state;
 	preview_data& data;
@@ -318,9 +325,10 @@ struct preview {
 	std::optional<POINT> box_start;    // left button pressed on the map: where, for EU4's drag selection box
 	POINT box_end{};
 	bool boxing = false;               // the drag has moved far enough to be a selection box
-	std::mt19937 military_dice{1444u}; // battle dice (fixed seed: replays the same)
+	// Battle dice: 1444, or MERCATOR_BATTLE_SEED=<n>, or MERCATOR_SEED=<n> (which sets every dice of the run; see preview_seed_salt).
+	std::mt19937 military_dice{preview_dice_seed("MERCATOR_BATTLE_SEED", 1u)};
 	// Event rolls: a fixed seed, or MERCATOR_EVENT_SEED=<n> (for measuring how much a comparison with a save moves with the dice).
-	std::mt19937 event_dice{[] { char v[32] = {}; return GetEnvironmentVariableA("MERCATOR_EVENT_SEED", v, sizeof(v)) ? unsigned(std::strtoul(v, nullptr, 10)) : 1444u; }()};
+	std::mt19937 event_dice{preview_dice_seed("MERCATOR_EVENT_SEED", 0u)};
 	unsigned event_months = 0; // months since the start, for the on_actions pulses
 
 	~preview() {

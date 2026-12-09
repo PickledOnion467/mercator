@@ -423,6 +423,9 @@ inline std::vector<unsigned> preview_related_countries(preview_catalog const& ca
 }
 // MERCATOR_CLOCK_PROFILE also times each trigger key (self time, without its children), to find the costly ones.
 inline bool preview_trigger_profile_on = false;
+// MERCATOR_SEED=<n>: one number that moves every dice of a run (the event and battle dice in world_preview_win.cpp and the
+// AI's per-country rolls below). 0, the default, leaves the AI rolls as they were.
+inline const uint32_t preview_seed_salt = [] { const char* v = std::getenv("MERCATOR_SEED"); return v ? uint32_t(std::strtoul(v, nullptr, 10)) * 2654435761u : 0u; }();
 inline std::unordered_map<std::string, std::pair<double, uint64_t>> preview_trigger_profile;
 inline double preview_trigger_profile_child = 0;
 inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script::Document const& doc, uint32_t index, preview_trigger_scope const& scope);
@@ -4971,7 +4974,7 @@ inline uint32_t preview_event_option(preview_catalog const& catalog, preview_cat
 inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned country, preview_catalog::event_entry const& e, size_t k, preview_day today, int year,
 		unsigned from = 0, uint16_t province = 0, std::function<size_t()> const& choose = {}) {
 	auto const& doc = *catalog.event_documents[e.document];
-	std::mt19937 random(uint32_t(today) * 7919u + country);
+	std::mt19937 random(uint32_t(today) * 7919u + country + preview_seed_salt);
 	preview_effect_context ctx{&catalog, country, today, year, &catalog.pending_events};
 	ctx.random = &random;
 	ctx.from = from;
@@ -5261,7 +5264,7 @@ inline void preview_ai_missions(preview_catalog& catalog, unsigned country, prev
 		auto& m = catalog.countries[country].missions[i];
 		m.completed = true;
 		if(!m.effect) continue;
-		std::mt19937 random(uint32_t(today) * 7919u + country);
+		std::mt19937 random(uint32_t(today) * 7919u + country + preview_seed_salt);
 		preview_effect_context ctx{&catalog, country, today, year, &catalog.pending_events};
 		ctx.random = &random;
 		preview_run_effects(*catalog.event_documents[m.document], m.effect, ctx);
@@ -5380,7 +5383,7 @@ inline int preview_ai_pick_decision(preview_catalog const& catalog, unsigned cou
 }
 inline void preview_ai_take_decision(preview_catalog& catalog, unsigned country, size_t which, preview_day today, int year) {
 	auto const& d = catalog.decisions[which];
-	std::mt19937 random(uint32_t(today) * 7919u + country);
+	std::mt19937 random(uint32_t(today) * 7919u + country + preview_seed_salt);
 	preview_effect_context ctx{&catalog, country, today, year, &catalog.pending_events};
 	ctx.random = &random;
 	preview_run_effects(*catalog.event_documents[d.document], d.effect, ctx);
@@ -5456,7 +5459,7 @@ inline void preview_ai_crown_land_interactions(preview_catalog& catalog, unsigne
 			catalog.countries[id].interaction_ready[best->key] = today + int(cooldown);
 			if(best->effect) {
 				// The day and a dice for the effect (summon_the_diet's random_list: 9 in 10 AIs auto-complete the agenda).
-				std::mt19937 random(uint32_t(today) * 7919u + id);
+				std::mt19937 random(uint32_t(today) * 7919u + id + preview_seed_salt);
 				preview_effect_context ctx{&catalog, id, preview_day(today), year, &catalog.pending_events};
 				ctx.random = &random;
 				preview_run_effects(*catalog.event_documents[best->document], best->effect, ctx);
