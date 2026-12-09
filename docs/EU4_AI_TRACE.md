@@ -882,3 +882,17 @@ score (DIPLOMATIC_ACTION_BREAK_SCORE when unscored) through `FUN_140129b60(minis
   only send the alliance family (0x293c – 0x2944, 0x294d) and a few others.
 The literals read from the exe: `141dc17d8` 4.0, `141dc1938` 1000.0, `141d99d94` 0.5, `141dc1604` 1.0, so the factor is
 round(1000 x (1 - used / (4 x total))^2) / 1000, with total the country's +0x2750 count.
+
+**Acceptance terms read in detail (2026-12-09, `FUN_14039d260`):**
+- Opinion: the target's opinion of the asker (the short at country +0x2380, indexed by country). Below
+  MIN_RELATIONS_TO_ALLY (-25): -1000. Otherwise + opinion / 4 (integer division toward zero).
+- Attitude (the relation's attitude object, its virtual tests): +50 for one (vtable +0x30), -1000 (+0x18), -30 (+0x20),
+  -20 (+0x48), -50 when +0x8 does not hold, at least -1000 in all (the tooltip line `DIPLO_ATTITUDE`).
+- Unlawful territory: only when the asker is the emperor (gamestate +0x15e0): -20 for each of the target's provinces
+  with province flag 0x20 that `FUN_140098840` does not accept.
+- Religion: the two governments' religion attributes (`FUN_1407ad6b0`, `FUN_1407ad740`) summed for both; the group and
+  religion terms follow (not yet read in detail).
+
+What Mercator lacks for a port: the AI attitudes (and their attitude objects), trust, favours, vital provinces and
+threat. Mercator has opinions, rivals (`preview_country::rivals`) and historical friends and rivals. AI alliances need
+the attitudes first: in EU4 the attitude decides several -1000 terms.
