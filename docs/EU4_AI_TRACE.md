@@ -770,3 +770,51 @@ So attitudes follow from the AI's strategy lists, each with a value: `befriend`,
   Mantua, Muscovy, Syria, ...), each with 35-120 less ADM than Mercator's. So the reserve at AI +0x3c decides it; its
   writer was not found (the [reg + 0x3c] stores in FUN_1400a00e0, FUN_1400b0fa0, FUN_1400b2380, FUN_1400b61a0 and
   FUN_1400b9920 are command objects). Next: find the AI object's layout (param_1 of FUN_1400b0fa0) and what fills +0x3c.
+
+## Alliance acceptance (`FUN_14039d260`, located 2026-12-09; not ported yet)
+
+The "will they accept an alliance" score, with its tooltip (keys `DIPLO_*`). `FUN_1405132b0` (the AI's wish to offer an
+alliance) calls it (or `FUN_1403a8240` when both share an overlord, `FUN_1402f1620`), multiplies by a define at
+`14233eda4`, raises a positive result to at least `14233dbe4`, adds `14233ecd8` under a condition from the relation
+object, x `14233ed5c` for `ai_diplomat`, and + `DIPLOMATIC_ACTION_ALLIANCE_POWERBALANCE_FACTOR` when `FUN_1403ba140` holds
+(the target against the asker's +0x738). A twin, `FUN_1403a1a60`, reads the same defines (the other direction or the
+tooltip). Terms in order, plain integers (not fixed point), from the decompile (lines of the dump in parentheses):
+
+| term (tooltip key) | value |
+|---|---|
+| attitude enemy towards them (`DIPLO_SET_AS_ENEMY`, relation +0x25 = 2) | -1000 |
+| attitude friendly (`DIPLO_SET_AS_FRIENDLY`, +0x25 = 1) | +1000 |
+| bankrupt (`DIPLO_BANKRUPT`: date within BANKRUPTCY_DURATION x 0x2238 of country +0xe00) | -50 |
+| `DIPLO_TRADECITY` (country +0x1948 set and government attribute `FUN_1407acec0`) | -100 |
+| `DIPLO_HEGEMON` (country +0x22a0 set) | -20 |
+| attitude neutral (`DIPLO_SET_AS_NEUTRAL`, +0x25 = 4) | -1000 |
+| mutual vital provinces (`FUN_140302710`) | -10 each |
+| ruler personalities (`DIPLO_HAS_PERSONALITY`, each personality's field [0x8f]) | + that value |
+| historical rival | -1000 |
+| historical neutral | -100 |
+| loyal vassal (`DIPLO_VASSAL_LOYAL`) | -1000 |
+| colony without natives / trading city | -1000 each |
+| dishonoured an alliance recently | -1000 |
+| our vital provinces (`FUN_1403023d0` / `FUN_140302560`) | -10 each |
+| blocked offensive calls | - count |
+| allies of our rivals / enemies (`RIVAL_ALLIANCE_PENALTY`, `ENEMY_ALLIANCE_PENALTY`) | computed (x 2 in one branch) |
+| powerful allies (`POWERFUL_ALLY_PENALTY`) | - computed |
+| threatened by a rival | +20 / +20 / +10 / +10 / -20 by case |
+| army size, navy size | computed |
+| opinion (below `MIN_RELATIONS_TO_ALLY`: -1000) | computed |
+| other religion group, other religion | computed |
+| not the same league leader | -1000 |
+| same Muslim school | + `SAME_MUSLIM_SCHOOL_ALLIANCE_ACCEPTANCE`; relations x `NOT_SAME_...` |
+| unlawful territory | computed |
+| attitude (other) | -1000 / -30 / -20 / -50 by attitude |
+| royal marriage | +10 |
+| at war (with someone we are at peace with, inferred) | -1000 |
+| trust | computed |
+| common rivals | computed |
+| diplomatic reputation | computed |
+| border distance (`DIPLOMATIC_INTEREST_DISTANCE`) | - computed |
+| `ALLIANCE_DESIRE_TOO_MANY_RELATIONS` | applied near the end |
+
+Next: the computed terms' formulas (vital provinces `FUN_140302710`, the power ratio built from +0x96c0 / +0x96c8 /
++0x9968, threat, army and navy, opinion, trust, distance), and the AI loop that chooses which alliance to propose.
+Mercator's AI makes no alliances: on 1445.2.2, 14 of the 478 countries with allies have the save's count.
