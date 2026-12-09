@@ -2144,6 +2144,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 							else if(flag == "republic") entry.gov_republic = on;
 							else if(flag == "dictatorship") entry.gov_dictatorship = on;
 							else if(flag == "has_meritocracy") entry.gov_meritocracy = on;
+							else if(flag == "has_devotion") entry.gov_devotion = on;
 							else if(flag == "papacy") entry.gov_papacy = on;
 							else if(flag == "maintain_dynasty") entry.gov_maintain_dynasty = on;
 							else if(flag == "has_term_election") entry.gov_term_election = on;

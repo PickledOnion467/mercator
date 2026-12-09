@@ -2097,6 +2097,9 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		return !c.ruler.empty() && c.ruler == preview_script_text(name);
 	}
 	if(node.key == "has_heir" && (yes || no)) return !c.heir.empty() == yes;
+	// uses_devotion: a reform has has_devotion (theocracies). seize_land's ai_will_do x 0 with no heir: the theocracies
+	// (Alsace, Augsburg, Magdeburg, Riga ...) keep their estates' land in the 1445 save.
+	if(node.key == "uses_devotion" && (yes || no) && c.gov_known) return c.gov_devotion == yes;
 	if(node.key == "is_emperor" && (yes || no)) return c.is_emperor == yes;
 	if(node.key == "is_elector" && (yes || no)) return c.is_elector == yes;
 	if(node.key == "was_tag") return false; // tag changes are not modelled: no country has had another tag
@@ -2821,7 +2824,7 @@ inline void preview_set_reforms(preview_catalog& catalog, unsigned country, std:
 	c.reform_keys = std::move(reforms);
 	c.gov_heir = c.gov_monarchy = c.gov_elective = c.gov_harem = c.gov_religion = c.gov_republic = false;
 	c.gov_dictatorship = c.gov_meritocracy = c.gov_papacy = c.gov_maintain_dynasty = c.gov_term_election = c.gov_foreign_slave_rulers = false;
-	c.gov_nomad = c.gov_native = c.gov_migratory = false;
+	c.gov_nomad = c.gov_native = c.gov_migratory = c.gov_devotion = false;
 	c.gov_royal_marriage = true;
 	c.gov_term_years = 0;
 	c.government_attributes.clear();
@@ -2839,6 +2842,7 @@ inline void preview_set_reforms(preview_catalog& catalog, unsigned country, std:
 			else if(flag == "republic") c.gov_republic = on;
 			else if(flag == "dictatorship") c.gov_dictatorship = on;
 			else if(flag == "has_meritocracy") c.gov_meritocracy = on;
+			else if(flag == "has_devotion") c.gov_devotion = on;
 			else if(flag == "papacy") c.gov_papacy = on;
 			else if(flag == "maintain_dynasty") c.gov_maintain_dynasty = on;
 			else if(flag == "has_term_election") c.gov_term_election = on;

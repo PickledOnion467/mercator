@@ -61,6 +61,7 @@ struct preview_country {
 	// 0xa8 is_elective, 0x178 has_harem): the reforms' top-level `heir = yes` etc. over defaults_reform, the basic reform
 	// first; is_elective and has_harem only with their DLC conditionals.
 	bool gov_heir = false, gov_monarchy = false, gov_elective = false, gov_harem = false, gov_known = false;
+	bool gov_devotion = false; // a reform's has_devotion (theocracies): uses_devotion
 	// Further attributes (offsets 0x90 religion, 0x98 republic, 0xa0 dictatorship, 0xd0 has_meritocracy, 0x170 papacy).
 	bool gov_religion = false, gov_republic = false, gov_dictatorship = false, gov_meritocracy = false, gov_papacy = false, gov_maintain_dynasty = false;
 	// Term elections (has_term_election, the reform's duration in years; the last election, days from the start: the
