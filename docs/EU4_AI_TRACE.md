@@ -841,8 +841,10 @@ records it with `FUN_14012a7f0(minister, actor, target, third, token, &score)`:
   (`FUN_1414c71b0(...) % 5 == 0`), or when a flag computed at the top (`local_2c4`: the date before gamestate +0x1df4) is set;
 - token 0x2941 (vtable `141c7fe50`, score `FUN_1405225d0`), 0x2ddb (`141c7dd68`, `FUN_140574c50`), 0x2e09 (`141c7cea8`,
   `FUN_14057b000`), 0x3778 (`141c7d238`, `FUN_14057d060`), 0x2f0e (`141c7be38`, `FUN_14058cbd0`) and 0x3b85 (`141c7bbd8`,
-  scored DIPLOMATIC_ACTION_PROPOSE_SCORE) are the other actions in this block (names not mapped yet: the token table
-  gives them).
+  scored DIPLOMATIC_ACTION_PROPOSE_SCORE) are the other actions in this block. Their names, from the exe's token table
+  (token u16, two zero bytes, the name): 0x293d allianceaction, 0x2941 guaranteeaction, 0x2ddb improve_relation,
+  0x2e09 transfer_trade_power, 0x3778 steer_trade, 0x2f0e request_to_join_federation, 0x3b85 invite_to_hre (also 0x28b3
+  go_bankrupt, 0x2a25 warsubsidy).
 - `FUN_14012a7f0` keeps a persistent list per minister (count +0xabc, array +0x156 x 8): it finds the record for the
   same token, actor, target and third party and stores the new score; a negative score marks it for removal
   (`FUN_140596e40`). The step that carries out the best records is not traced yet.
