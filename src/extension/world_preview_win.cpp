@@ -3982,7 +3982,56 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				const double cpu_before = thread_cpu_ms();
 				view.clock.set_speed(preview_clock::max_speed);
 				view.clock.pause(false);
-				while(state.current_date.value < before.value + std::atoi(days_text) && view.clock.running) view.update_calendar(preview_clock::duration::zero());
+				// MERCATOR_YEAR_LOG=<file>: one line per game year (each 1 January) for long runs, to spot what runs away or stalls
+				// and to compare a game's course with EU4's (tools/eu4_parity/compare_systems.py). Columns: year, wars active,
+				// wars started that year, countries owned, alliances, total treasury, total development, land regiments, total
+				// land force limit, countries over their force limit, decisions taken that year, non-finite treasuries, seconds.
+				std::FILE* year_log = nullptr;
+				if(char path[512] = {}; GetEnvironmentVariableA("MERCATOR_YEAR_LOG", path, sizeof(path))) {
+					year_log = std::fopen(path, "w");
+					if(year_log) std::fprintf(year_log, "year wars wars_started owned alliances treasury development regiments force_limit over_limit decisions bad_treasury seconds\n");
+				}
+				auto year_of = [&] { return (data.catalog.start_days + int(data.catalog.today)) / 365; };
+				int logged_year = year_of();
+				std::set<std::wstring> wars_seen;
+				for(auto const& w : data.catalog.wars) wars_seen.insert(w.name);
+				size_t wars_started = 0, decisions_before = data.catalog.decisions_taken.size();
+				auto year_wall = std::chrono::steady_clock::now();
+				auto write_year = [&](int year) {
+					if(!year_log) return;
+					auto const& cat = data.catalog;
+					size_t owned = 0, alliances = 0, over = 0, bad = 0;
+					double treasury = 0, force_limit = 0;
+					std::vector<size_t> regiments(cat.countries.size());
+					for(auto const& army : cat.armies) if(!army.navy && army.owner < regiments.size()) regiments[army.owner] += army.units.size();
+					size_t regiment_total = 0;
+					for(unsigned id = 1; id < cat.countries.size(); ++id) {
+						auto const& k = cat.countries[id];
+						if(!k.owned) continue;
+						++owned;
+						alliances += k.allies.size();
+						if(!std::isfinite(k.military.treasury)) ++bad; else treasury += k.military.treasury;
+						force_limit += k.economy.land_force_limit;
+						regiment_total += regiments[id];
+						if(double(regiments[id]) > k.economy.land_force_limit + 0.5) ++over;
+					}
+					int64_t development = 0;
+					for(size_t p = 1; p < cat.owners.size() && p < cat.development.size(); ++p) if(cat.owners[p]) development += cat.development[p];
+					const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - year_wall).count();
+					std::fprintf(year_log, "%d %zu %zu %zu %zu %.1f %lld %zu %.1f %zu %zu %zu %.2f\n", year, cat.wars.size(), wars_started, owned, alliances / 2,
+						treasury, (long long)development, regiment_total, force_limit, over, cat.decisions_taken.size() - decisions_before, bad, seconds);
+					std::fflush(year_log);
+					wars_started = 0;
+					decisions_before = cat.decisions_taken.size();
+					year_wall = std::chrono::steady_clock::now();
+				};
+				while(state.current_date.value < before.value + std::atoi(days_text) && view.clock.running) {
+					view.update_calendar(preview_clock::duration::zero());
+					if(!year_log) continue;
+					for(auto const& w : data.catalog.wars) if(wars_seen.insert(w.name).second) ++wars_started;
+					if(const int y = year_of(); y != logged_year) { write_year(y); logged_year = y; }
+				}
+				if(year_log) std::fclose(year_log);
 				const double total = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - wall).count();
 				const double cpu_total = thread_cpu_ms() - cpu_before;
 				std::vector<std::pair<double, std::string>> rows;
@@ -4041,6 +4090,56 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						<< " " << (p < c.army_positions.size() ? c.army_positions[p].x : -1.f) << " " << (p < c.army_positions.size() ? c.army_positions[p].y : -1.f);
 					if(p < c.neighbors.size()) for(const auto q : c.neighbors[p]) map_dump << " " << id_of(q);
 					map_dump << "\n";
+				}
+			}
+			// MERCATOR_EXACT_DUMP=<file>: the values an EU4 save stores, as Mercator works them out, one per line under the
+			// save's own key ("c TAG key value", "p <EU4 province id> key value"), for tools/eu4_parity/exact_check.py. Taken
+			// after MERCATOR_CLOCK_PROFILE's days, so a run of the days a save is past the start compares with that save.
+			if(char exact_path[512] = {}; GetEnvironmentVariableA("MERCATOR_EXACT_DUMP", exact_path, sizeof(exact_path))) {
+				auto const& cat = data.catalog;
+				std::ofstream out(exact_path);
+				out.precision(10);
+				std::vector<double> raw(cat.countries.size()), tax(cat.countries.size()), unrest_sum(cat.countries.size()), autonomy_sum(cat.countries.size());
+				std::vector<unsigned> cities(cat.countries.size()), ports(cat.countries.size());
+				for(size_t p = 1; p < cat.province_profiles.size() && p < cat.owners.size(); ++p) {
+					auto const& prof = cat.province_profiles[p];
+					if(prof.kind != preview_province_kind::land) continue;
+					const auto unrest = preview_province_unrest(cat, uint16_t(p)).total;
+					out << "p " << prof.original_id << " base_tax " << prof.development[0] << "\n";
+					out << "p " << prof.original_id << " base_production " << prof.development[1] << "\n";
+					out << "p " << prof.original_id << " base_manpower " << prof.development[2] << "\n";
+					out << "p " << prof.original_id << " local_autonomy " << prof.local_autonomy << "\n";
+					const auto o = cat.owners[p];
+					if(!o || o >= cat.countries.size()) continue;
+					raw[o] += prof.development[0] + prof.development[1] + prof.development[2];
+					tax[o] += prof.development[0];
+					unrest_sum[o] += unrest;
+					autonomy_sum[o] += prof.local_autonomy;
+					++cities[o];
+					ports[o] += prof.coastal;
+				}
+				for(unsigned id = 1; id < cat.countries.size(); ++id) {
+					auto const& k = cat.countries[id];
+					if(!k.owned) continue;
+					auto put = [&](char const* key, double v) { out << "c " << k.tag << " " << key << " " << v << "\n"; };
+					put("raw_development", raw[id]);
+					put("base_tax", tax[id]);
+					put("num_of_cities", cities[id]);
+					if(cities[id]) { put("average_unrest", unrest_sum[id] / cities[id]); put("average_autonomy", autonomy_sum[id] / cities[id]); }
+					put("max_manpower", k.economy.max_manpower / 1000.0);
+					put("max_sailors", k.economy.max_sailors);
+					put("manpower", k.military.manpower / 1000.0);
+					put("sailors", k.military.sailors);
+					put("treasury", k.military.treasury);
+					put("prestige", k.prestige);
+					put("stability", k.stability);
+					put("legitimacy", k.legitimacy);
+					put("army_tradition", k.military.army_tradition);
+					put("navy_tradition", k.navy_tradition);
+					put("mercantilism", k.mercantilism);
+					put("splendor", k.splendor);
+					put("num_of_allies", double(k.allies.size()));
+					put("num_of_subjects", double(std::ranges::count_if(cat.countries, [&](auto const& c) { return c.owned && c.overlord == id; })));
 				}
 			}
 			// MERCATOR_ECONOMY_DUMP=<file>: every country's start economy, for comparing with a save.

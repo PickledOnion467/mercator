@@ -3417,3 +3417,30 @@ Not counted: the overlord's diplomatic reputation, historical friends and rivals
 - **Unrest (474 of 665):** stability matches (654 of 665); the remaining misses are event rolls (see "The remaining unrest misses are rolled events"), which the reference inputs do not hold.
 
 **The allocator, read again (2026-12-07).** `FUN_140123ae0` (surplus): the posts, sorted by priority, each gain min(room to its maximum, BUDGETING_ADJUSTMENT_STEP 0.5 x the top post's maximum, the surplus plus what the posts whose priority x BUDGET_STEAL_THRESHOLD (10) is below its own hold above their minimums); post 1 takes all it can. A post's spending is kept at +0x430 + 4 x index between months; `FUN_140123a20` holds it within the new minimum and maximum when the post is listed. The army's entry (`FUN_14011f780`) first writes the full army upkeep (`FUN_14034a7f0` at slider 1) to +0x440, its slot. `FUN_140123f70` then cuts any deficit from the lowest priority up, by the same step. Adding stealing to the trial allocator (`MERCATOR_BUDGET_ALLOC`, test A2) makes the army post smaller still: Mercator − EU4 army post as a share of income, quartiles -0.20 / -0.10 / -0.01 (A1 -0.17 / -0.03 / 0.00), recruiters 54 (26 of the save's), treasury within 1: 350. Not kept. The trial's priorities (advisors 10, army under 1) let the advisors post take from the army, which EU4's posts on 1445.1.5 do not show, so the priorities as read are still wrong; checking them needs the posts' values month by month (runtime reads).
+
+## Exactness checker (2026-12-09)
+
+`tools/eu4_parity/exact_check.sh <name> <days> <save> [rolls]` runs Mercator for the days a save is past the 1444.11.11 start
+(with the save's DLCs and replayed rolls), writes `MERCATOR_EXACT_DUMP` and compares each value with the save's own, rounded
+to the save's 3 decimals (`exact_check.py`). It is the main measure of rule parity: a value type may not lose matches.
+
+Baseline (before any rule change; country `base_tax` excluded, see `exact_check.py`):
+
+| value | 1444.11.13 save (2 days) | 1445.2.2 save (83 days) |
+|---|---|---|
+| province base tax / production / manpower | 3271 / 3271 / 3270 of 3272 | 3263 / 3272 / 3270 of 3272 |
+| province local autonomy | 959 of 1334 | 1162 of 1209 |
+| country cities / stability / mercantilism | 665 / 640 / 665 of 665 | 665 / 657 / 652 of 665 |
+| country raw development | 539 of 665 | 654 of 665 |
+| country max manpower / max sailors | 346 / 542 of 665 | 488 / 558 of 665 |
+| country prestige / legitimacy | 544 / 539 | 524 / 471 |
+| country average autonomy / average unrest | 489 / 1 | 526 / 350 |
+| country manpower / sailors pools | 1 / 85 | 20 / 29 |
+| country army / navy tradition | 1 / 0 | 3 / 6 |
+| country treasury | 0 (284 within 1%) | 0 (289 within 1%) |
+| country allies | 22 of 120 | 14 of 478 |
+| all compared | 72.8% exact | 78.3% exact |
+
+The 1444.11.13 save differs from Mercator's start where the 1445 save agrees (native raw development 3 against 6, splendor,
+unrest), so the 1445 save is the reference for those. Allies: EU4's AI forms alliances in its first months; Mercator's AI
+makes none (the AI diplomacy is not ported).
