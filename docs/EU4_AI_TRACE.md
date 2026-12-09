@@ -867,3 +867,17 @@ the strength caches are above).
   1.0 (half the score random), DIPLOMATIC_ACTION_BREAK_SCORE 30.
 Still to trace for a port: `FUN_14012b860` (sending, and where the random factor applies), the counts at +0x98c8 /
 +0x1fe4 / +0x98c4, and the acceptance's computed terms.
+
+**The sender and the poster** (traced 2026-12-09). `FUN_14012b860(minister, record, propose)` builds the action object
+for the record's token (alliance 0x293d, 0x293e, 0x293f, improve_relation 0x2ddb, 0x2a9c, 0x2dd6, 0x2dd7 ...), on a
+proposal resets the record (`FUN_140597870` with 1,000,000 or a constant `141dc1938`), and posts it with the record's
+score (DIPLOMATIC_ACTION_BREAK_SCORE when unscored) through `FUN_140129b60(minister, action, &score)`:
+- unless the action's vtable +0x108 and `FUN_1404ea610` hold with the relation's +0x18 at least 10000, the score is
+  scaled by a per-country history of action types (a hash map at country +0x2758, keyed by the token with FNV-1a; the
+  entry's float +0x14 over country +0x2750 x `141dc17d8`): score x int(((k - used / total)^2) x `141dc1938` + `141d99d94`)
+  / 1000, with k = `141dc1604` (likely 1): types used often lose score;
+- below DIPLOMATIC_ACTION_PROPOSE_SCORE (50) nothing is sent;
+- the action's own tests follow (vtable +0x88, +0x80 validity and cost; +0xd0 / +0xb8; a war-related exception list of
+  tokens 0x2a24, 0x2dda, 0x2e0b, 0x343e, 0x35bd), and countries with +0x289b set (likely at war or in a special state)
+  only send the alliance family (0x293c – 0x2944, 0x294d) and a few others.
+Constants `141dc17d8`, `141dc1938`, `141d99d94`, `141dc1604` are float literals in .rdata, not yet read.
