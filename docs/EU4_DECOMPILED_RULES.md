@@ -3458,3 +3458,12 @@ Open: the remaining army misses are mostly randomly generated start rulers (dice
 5 + 2 × DIP for every coastal country: the 1444 save has Austria 2.6, the Timurids 2.6, Lithuania 1.5, France 2.7 and Savoy
 6.3 (back-computed from the two setup steps), which no skill-based rule gives (Austria and the Timurids have different
 DIP). Burgundy and Askikana start at 0 and gain a little by February. Not traced yet.
+
+### Monthly government values in fixed point
+
+The per-country monthly update (`FUN_1402f36c0`) adds trunc(modifier × 1000 / 12000) in integers to legitimacy (0x88,
+`FUN_140362d50`), horde unity (0x89, `FUN_140362ac0`), devotion (0x87, `FUN_140362e30`), meritocracy (0x128,
+`FUN_14032a3c0`) and absolutism (0x112), each clamped to 0 and its maximum (`preview_fixed_month`). Army professionalism
+(0x132) goes through a different, finer number type and stays in floating point. Legitimacy exact on 1445.2.2: 471 -> 481 of
+665. The remaining small misses (+0.004 to +0.016) come from legitimacy changes outside the monthly step: two days in,
+Castile is already 99.948 and Aragon 98 (not traced).

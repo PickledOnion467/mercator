@@ -426,6 +426,15 @@ inline bool preview_trigger_profile_on = false;
 // MERCATOR_SEED=<n>: one number that moves every dice of a run (the event and battle dice in world_preview_win.cpp and the
 // AI's per-country rolls below). 0, the default, leaves the AI rolls as they were.
 inline const uint32_t preview_seed_salt = [] { const char* v = std::getenv("MERCATOR_SEED"); return v ? uint32_t(std::strtoul(v, nullptr, 10)) * 2654435761u : 0u; }();
+// eu4.exe keeps these values in fixed point (1000 = 1.0); Mercator reads its modifier sums rounded to it.
+inline int64_t preview_fixed(double v) { return std::llround(v * 1000.0); }
+// value + trunc(yearly x 1000 / 12000) in fixed point, within 0 and the maximum: the monthly gain of legitimacy (0x88,
+// FUN_140362d50), horde unity (0x89, FUN_140362ac0), devotion (0x87, FUN_140362e30), meritocracy (0x128, FUN_14032a3c0)
+// and absolutism (0x112) in the per-country monthly update FUN_1402f36c0 (integer division, truncating toward zero).
+inline double preview_fixed_month(double value, double yearly, double max_value) {
+	const int64_t v = std::clamp<int64_t>(preview_fixed(value) + preview_fixed(yearly) * 1000 / 12000, 0, preview_fixed(max_value));
+	return double(v) / 1000.0;
+}
 inline std::unordered_map<std::string, std::pair<double, uint64_t>> preview_trigger_profile;
 inline double preview_trigger_profile_child = 0;
 inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script::Document const& doc, uint32_t index, preview_trigger_scope const& scope);
@@ -5946,7 +5955,7 @@ inline void preview_absolutism_month(preview_catalog& catalog) {
 	if(!catalog.current_age_index || catalog.current_age_index > catalog.age_defs.size() || !catalog.age_defs[catalog.current_age_index - 1].absolutism) return;
 	for(auto& k : catalog.countries)
 		if(k.owned)
-			k.absolutism = std::clamp(k.absolutism + preview_country_modifier(k, "yearly_absolutism") / 12.0, 0.0, std::max(0.0, preview_country_modifier(k, "max_absolutism")));
+			k.absolutism = preview_fixed_month(k.absolutism, preview_country_modifier(k, "yearly_absolutism"), std::max(0.0, preview_country_modifier(k, "max_absolutism")));
 }
 // Great power score (FUN_1407cf0c0 x FUN_1407cb730, in the ranking FUN_1407cdf50):
 //  - the country's development (+0xe1c: FUN_140338dd0 without the autonomy reduction) + GREAT_POWER_SUBJECT_CONTRIBUTION
@@ -6868,7 +6877,6 @@ inline void preview_refresh_tolerance_legitimacy(preview_catalog& catalog) {
 //   tradition = clamp(tradition + step, 0, 100000), each division truncating toward zero.
 // Floating point drifted from the saves by up to 0.1 in three months; this gives Ulm 11 -> 10.775 and a start of 5 -> 4.900
 // on 1445.2.2 exactly as saved. The modifier sums are read rounded to EU4's fixed point.
-inline int64_t preview_fixed(double v) { return std::llround(v * 1000.0); }
 inline void preview_tradition_month(preview_country& k) {
 	auto step = [](double& value, double gain, double decay_rate) {
 		int64_t t = preview_fixed(value);
@@ -6896,17 +6904,17 @@ inline void preview_government_values_month(preview_catalog& catalog) {
 		auto& k = catalog.countries[id];
 		if(!k.owned || !k.government_attributes_known) continue;
 		if(preview_uses_horde_unity(catalog, k))
-			k.horde_unity = std::clamp(k.horde_unity + preview_country_modifier(k, "horde_unity") / 12.0, 0.0, 100.0);
+			k.horde_unity = preview_fixed_month(k.horde_unity, preview_country_modifier(k, "horde_unity"), 100.0);
 		else if(k.gov_monarchy || k.government_key == "tribal") { // tribes use legitimacy as monarchies do (the 1444 save)
 			if(k.overlord && k.subject_type == "personal_union" && k.overlord < catalog.countries.size() && catalog.countries[k.overlord].gov_monarchy)
 				k.legitimacy = catalog.countries[k.overlord].legitimacy;
-			else k.legitimacy = std::clamp(k.legitimacy + preview_country_modifier(k, "legitimacy") / 12.0, 0.0, 100.0);
+			else k.legitimacy = preview_fixed_month(k.legitimacy, preview_country_modifier(k, "legitimacy"), 100.0);
 		} else k.legitimacy = 0;
 		// Devotion (FUN_1407ac600; Mercator: a theocracy, the reform flag religion) and meritocracy (FUN_1407ac710;
 		// has_meritocracy): + the devotion (0x87) / meritocracy (0x128) modifier / 12 (FUN_140362e30 / FUN_14032a3c0),
 		// within 0 and 100; set to 0 for other governments (FUN_140362e00 / FUN_14032a390).
-		k.devotion = k.gov_religion ? std::clamp(k.devotion + preview_country_modifier(k, "devotion") / 12.0, 0.0, 100.0) : 0.0;
-		k.meritocracy = k.gov_meritocracy ? std::clamp(k.meritocracy + preview_country_modifier(k, "meritocracy") / 12.0, 0.0, 100.0) : 0.0;
+		k.devotion = k.gov_religion ? preview_fixed_month(k.devotion, preview_country_modifier(k, "devotion"), 100.0) : 0.0;
+		k.meritocracy = k.gov_meritocracy ? preview_fixed_month(k.meritocracy, preview_country_modifier(k, "meritocracy"), 100.0) : 0.0;
 		// Army professionalism (the same update, FUN_140405840): + yearly_army_professionalism (0x132) / 12, within 0 and
 		// MAX_ARMY_PROFESSIONALISM (1).
 		// Army and navy tradition (FUN_1404103f0 through FUN_140357360 / FUN_140357390): + (the army_tradition /
