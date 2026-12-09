@@ -127,15 +127,10 @@ try {
 	$launch = { param($continue)
 		$launchArgs = @('-skiplauncher', '-debug_mode', "-auto_run=$cmdName")
 		if($continue) { $launchArgs += '-continue' } else { $launchArgs += "-start_tag=$StartTag" }
-		# Through Steam (-applaunch 236850): started directly, eu4.exe can hang on its splash screen.
-		$steam = (Get-Process steam -ErrorAction SilentlyContinue | Select-Object -First 1).Path
-		if($steam) {
-			Start-Process -FilePath $steam -ArgumentList (@('-applaunch', '236850') + $launchArgs) | Out-Null
-			Write-Log ("Started EU4 through Steam: " + ($launchArgs -join ' '))
-		} else {
-			Start-Process -FilePath $exe -ArgumentList $launchArgs -WorkingDirectory $Eu4Dir | Out-Null
-			Write-Log ("Steam is not running; started eu4.exe directly: " + ($launchArgs -join ' '))
-		}
+		# Directly, as in the runs that worked (Steam's -applaunch with arguments did not start the game). EU4 can sit on
+		# its splash screen for several minutes before loading.
+		Start-Process -FilePath $exe -ArgumentList $launchArgs -WorkingDirectory $Eu4Dir | Out-Null
+		Write-Log ("Started eu4.exe " + ($launchArgs -join ' '))
 	}
 	& $launch $false
 	Start-Sleep 30
