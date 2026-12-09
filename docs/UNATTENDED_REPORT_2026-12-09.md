@@ -207,3 +207,11 @@ in place of three), and countries whose history has no ruler get a random one (d
   part, all x (1 + global_manpower_modifier), at least 1000) and `FUN_14034dea0` (CalcMaxSailors, country.cpp).
   Tried as a test: starting manpower = the national part only, minus the start fleet's draw. Two days in, manpower
   went from 3% exact to 0%, so I reverted it. The country start copies a maximum that includes the provinces.
+- Start manpower, observed in the 1444.11.13 save (two days in): of 1,379 countries, the 713 without regiments sit
+  exactly at their maximum (701). Large countries hold about 10 thousand, whatever their maximum (Habsburg 9.7 of
+  66, Ming 9.3 of 53, Ottomans 7.6 of 30.6). Small three-regiment countries sit 0.2-0.25 below a 10.5 maximum.
+  Tried: start = the national part only (global_manpower x (1 + modifier)). Near matches two days in rose from 6 to
+  174, but at 83 days exact matches fell from 20 to 6: the small countries are back at their 10.5 maximum there,
+  faster than the 10-year refill allows. Reverted. The real rule probably caps the start draw or the copy in a way
+  that touches large and small countries differently, likely reinforcement of under-strength start regiments from the
+  pool. I stopped here because of the time box.
