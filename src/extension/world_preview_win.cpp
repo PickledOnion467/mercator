@@ -1348,21 +1348,40 @@ struct preview {
 				// Mean-time-to-happen events: each country rolls once a month, on day (its index mod 28) + 1 (the month's work
 				// spread over its days). The player's events go to the event window, the others' to the AI.
 				const auto ymd = state.current_date.to_ymd(state.start_date);
-				for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
-					if(!data.catalog.countries[id].owned || int(id % 28) + 1 != ymd.day) continue;
-					{ const preview_clock_profile _p("roll_events"); preview_roll_events(data.catalog, id, ymd.year, event_dice); }
-					{ const preview_clock_profile _p("roll_province_events"); preview_roll_province_events(data.catalog, id, ymd.year, event_dice); }
+				{
+					std::vector<unsigned> rolling;
+					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
+						if(data.catalog.countries[id].owned && int(id % 28) + 1 == ymd.day) rolling.push_back(id);
+					const preview_clock_profile _p("roll_events");
+					preview_roll_events_for(data.catalog, rolling, ymd.year, event_dice);
 				}
 				// AI decisions: once a month per country, on the day (its index mod the month's length) + 1 (FUN_1400b0fa0).
 				{
 					static constexpr int month_days[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
 					const int days = month_days[std::clamp(int(ymd.month) - 1, 0, 11)];
 					const preview_clock_profile _p("ai_decisions");
-					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
-						if(!data.catalog.countries[id].owned || int(id) == int(frontend.playing_country()) || int(id % unsigned(days)) + 1 != int(ymd.day)) continue;
-						{ const preview_clock_profile _d("ai_decisions: decisions"); preview_ai_decisions(data.catalog, id, preview_day(state.current_date.value), int(ymd.year)); }
-						{ const preview_clock_profile _w("ai_decisions: mission wants"); preview_ai_mission_wants(data.catalog, id, int(ymd.year)); } // the strategy update, monthly here (its cadence is not traced)
-					}
+					// Each country: its decision, then its mission wants (the strategy update, monthly here; its cadence is not
+					// traced). The decisions are picked on all cores (preview_parallel_picks); the wants never change what a
+					// trigger reads, so they run in order between the applies, as in a plain loop. Countries that are not owned
+					// are skipped by both (checked when their turn comes, as before).
+					std::vector<unsigned> due;
+					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
+						if(int(id) != int(frontend.playing_country()) && int(id % unsigned(days)) + 1 == int(ymd.day)) due.push_back(id);
+					size_t wants_next = 0;
+					const auto wants_until = [&](size_t upto) {
+						const preview_clock_profile _w("ai_decisions: mission wants");
+						for(; wants_next < upto; ++wants_next) preview_ai_mission_wants(data.catalog, due[wants_next], int(ymd.year));
+					};
+					const auto today = preview_day(state.current_date.value);
+					preview_parallel_picks<int>(due,
+						[&](unsigned id) { return preview_ai_pick_decision(data.catalog, id, int(ymd.year)) + 1; },
+						[&](unsigned id, int pick) {
+							const size_t at = size_t(std::ranges::find(due, id) - due.begin());
+							wants_until(at);
+							preview_ai_take_decision(data.catalog, id, size_t(pick - 1), today, int(ymd.year));
+							wants_until(at + 1);
+						});
+					wants_until(due.size());
 					// AI missions: on the days whose day of the month (from 0) is the country's index mod 15 (FUN_1400a32f0).
 					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
 						if(!data.catalog.countries[id].owned || int(id) == int(frontend.playing_country()) || int(id % 15) != (int(ymd.day) - 1) % 15) continue;
@@ -3945,14 +3964,23 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				preview_trigger_profile_on = std::getenv("MERCATOR_TRIGGER_PROFILE") != nullptr; // per-trigger self times (slows the run)
 				const auto before = state.current_date;
 				const auto wall = std::chrono::steady_clock::now();
+				// CPU time of this thread: steadier than wall time while other programs load the machine.
+				const auto thread_cpu_ms = [] {
+					FILETIME created{}, exited{}, kernel{}, user{};
+					GetThreadTimes(GetCurrentThread(), &created, &exited, &kernel, &user);
+					const auto ms = [](FILETIME t) { return double((uint64_t(t.dwHighDateTime) << 32) | t.dwLowDateTime) / 10000.0; };
+					return ms(kernel) + ms(user);
+				};
+				const double cpu_before = thread_cpu_ms();
 				view.clock.set_speed(preview_clock::max_speed);
 				view.clock.pause(false);
 				while(state.current_date.value < before.value + std::atoi(days_text) && view.clock.running) view.update_calendar(preview_clock::duration::zero());
 				const double total = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - wall).count();
+				const double cpu_total = thread_cpu_ms() - cpu_before;
 				std::vector<std::pair<double, std::string>> rows;
 				for(auto const& [name, ms] : preview_clock_profile::ms) rows.emplace_back(ms, name);
 				std::ranges::sort(rows, std::greater{});
-				std::fprintf(stderr, "clock profile: %d days, %.0f ms wall\n", int(state.current_date.value - before.value), total);
+				std::fprintf(stderr, "clock profile: %d days, %.0f ms wall, %.0f ms main-thread CPU\n", int(state.current_date.value - before.value), total, cpu_total);
 				for(auto const& [ms, name] : rows) std::fprintf(stderr, "%10.1f ms  %s\n", ms, name.c_str());
 				preview_clock_profile::on = false;
 				preview_trigger_profile_on = false;

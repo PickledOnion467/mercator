@@ -5,6 +5,9 @@
 // start_modifiers while they last.
 #include "world_preview_catalog.hpp"
 #include <chrono>
+#include <mutex>
+#include <execution>
+#include <numeric>
 #include "eu4_preview_economy.hpp"
 #include "eu4_preview_war.hpp"
 #include "mercator/eu4/script.hpp"
@@ -156,7 +159,12 @@ inline size_t preview_reform_levels_filled(preview_catalog const& catalog, previ
 }
 // Countries a country borders by land: an owned province next to one the other owns (the border bitset +0x1af0 that
 // FUN_14040e770 fills from the province neighbours). Rebuilt once a day.
+// The trigger evaluator's lazily built caches (border lists, province indexes, any_country results) are filled under
+// this lock, so the AI's checks can run for many countries at once. Recursive: a cache built while evaluating may
+// need another.
+inline std::recursive_mutex preview_eval_cache_mutex;
 inline std::vector<unsigned> const& preview_border_countries(preview_catalog const& catalog, unsigned country) {
+	const std::lock_guard lock(preview_eval_cache_mutex);
 	if(catalog.border_countries_day != int(catalog.today) || catalog.border_countries.size() != catalog.countries.size()) {
 		catalog.border_countries.assign(catalog.countries.size(), {});
 		for(size_t p = 1; p < catalog.owners.size() && p < catalog.neighbors.size(); ++p) {
@@ -591,6 +599,7 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 			static const preview_catalog* index_catalog = nullptr;
 			static int index_day = -1;
 			static std::unordered_map<std::string, std::vector<uint16_t>> province_index;
+			std::unique_lock index_lock(preview_eval_cache_mutex);
 			if(index_catalog != &catalog || index_day != int(catalog.today)) {
 				province_index.clear();
 				for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
@@ -609,6 +618,7 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 				index_day = int(catalog.today);
 			}
 			const auto found = province_index.find(fk + "=" + fv);
+			index_lock.unlock(); // rebuilt only when the day changes, never during a day's checks
 			if(found == province_index.end()) return false;
 			bool open = false;
 			for(const auto p : found->second) {
@@ -882,6 +892,7 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 			static std::unordered_map<const void*, int> independent; // 1: no scope words in the block, 2: some
 			static std::unordered_map<const void*, cached> results;
 			const void* id = &doc.nodes[index];
+			std::unique_lock known_lock(preview_eval_cache_mutex);
 			auto& known = independent[id];
 			if(!known) {
 				known = 1;
@@ -900,6 +911,7 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 					}
 				}
 			}
+			known_lock.unlock();
 			const auto counts = [&](unsigned other) {
 				if(node.key == "any_country") return true;
 				if(other == scope.country) return false;
@@ -925,6 +937,7 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 				}
 				return open ? std::nullopt : std::optional<bool>(false);
 			}
+			std::unique_lock results_lock(preview_eval_cache_mutex);
 			auto& entry = results[id];
 			if(entry.catalog != &catalog || entry.day != int(catalog.today)) {
 				entry = {&catalog, int(catalog.today), {}, {}};
@@ -939,6 +952,7 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 					else if(!holds) entry.open.push_back(other);
 				}
 			}
+			results_lock.unlock(); // the entry is rebuilt only when the day changes
 			if(std::ranges::any_of(entry.yes, counts)) return true;
 			if(std::ranges::any_of(entry.open, counts)) return std::nullopt;
 			return false;
@@ -1010,6 +1024,7 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 		static const preview_catalog* places_catalog = nullptr;
 		// Each place's provinces in ascending order (built once per catalog, not a scan of every province per check).
 		static std::unordered_map<std::string, std::vector<uint16_t>> places;
+		std::unique_lock places_lock(preview_eval_cache_mutex);
 		if(places_catalog != &catalog) {
 			places.clear();
 			for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
@@ -1022,7 +1037,9 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 			}
 			places_catalog = &catalog;
 		}
-		if(const auto place = places.find(node.key); place != places.end()) {
+		const auto place = places.find(node.key);
+		places_lock.unlock();
+		if(place != places.end()) {
 			// type = all: every province of it must hold (eu4's scope blocks take type = all / any; any is the default).
 			bool all = false;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
@@ -5340,8 +5357,9 @@ inline void preview_ai_mission_wants(preview_catalog& catalog, unsigned country,
 // The decision also must not be on a list at country +0xe0 (not identified; taken as empty). Triggers Mercator cannot
 // decide count as not holding. 1445 save: 49 of 56 Muslim countries whose ruler has DIP >= 3 hold sect_practices
 // (denouncement_of_sect_practices), none of the others.
-inline void preview_ai_decisions(preview_catalog& catalog, unsigned country, preview_day today, int year) {
-	if(!country || country >= catalog.countries.size() || !catalog.countries[country].owned) return;
+// The decision the AI takes this month (its index), or -1: only reads the catalog, so it can run for many countries at once.
+inline int preview_ai_pick_decision(preview_catalog const& catalog, unsigned country, int year) {
+	if(!country || country >= catalog.countries.size() || !catalog.countries[country].owned) return -1;
 	const preview_trigger_scope scope{&catalog, country, year};
 	for(auto const& d : catalog.decisions) {
 		if(!d.effect || !d.ai_will_do) continue;
@@ -5356,12 +5374,49 @@ inline void preview_ai_decisions(preview_catalog& catalog, unsigned country, pre
 		}
 		if(!allowed) continue;
 		if(preview_ai_will_do(doc, d.ai_will_do, scope) < 0.001) continue;
-		std::mt19937 random(uint32_t(today) * 7919u + country);
-		preview_effect_context ctx{&catalog, country, today, year, &catalog.pending_events};
-		ctx.random = &random;
-		preview_run_effects(doc, d.effect, ctx);
-		catalog.decisions_taken.emplace_back(country, size_t(&d - catalog.decisions.data()));
+		return int(&d - catalog.decisions.data());
+	}
+	return -1;
+}
+inline void preview_ai_take_decision(preview_catalog& catalog, unsigned country, size_t which, preview_day today, int year) {
+	auto const& d = catalog.decisions[which];
+	std::mt19937 random(uint32_t(today) * 7919u + country);
+	preview_effect_context ctx{&catalog, country, today, year, &catalog.pending_events};
+	ctx.random = &random;
+	preview_run_effects(*catalog.event_documents[d.document], d.effect, ctx);
+	catalog.decisions_taken.emplace_back(country, which);
+}
+inline void preview_ai_decisions(preview_catalog& catalog, unsigned country, preview_day today, int year) {
+	if(const int which = preview_ai_pick_decision(catalog, country, year); which >= 0) preview_ai_take_decision(catalog, country, size_t(which), today, year);
+}
+// Runs pick(i) for the countries in `ids` and apply(i, result) in their order, as a loop that picks and applies each in
+// turn would: picks only read the game, so they run on all cores, a batch ahead; after an apply changes the game (pick
+// returned something), the countries after it are picked again from the new state. Single-threaded when the trigger
+// profile or the undecided-trigger log is on (they share counters), or with MERCATOR_SERIAL_AI=1.
+template<class Result, class Pick, class Apply>
+inline void preview_parallel_picks(std::vector<unsigned> const& ids, Pick&& pick, Apply&& apply) {
+	static const bool serial_env = std::getenv("MERCATOR_SERIAL_AI") != nullptr;
+	if(serial_env || preview_trigger_profile_on || preview_undecided_keys) {
+		for(const auto id : ids) if(const Result r = pick(id)) apply(id, r);
 		return;
+	}
+	constexpr size_t batch = 64;
+	std::vector<Result> picks(ids.size());
+	std::vector<size_t> slots;
+	size_t next = 0;
+	while(next < ids.size()) {
+		const size_t stop = std::min(ids.size(), next + batch);
+		slots.resize(stop - next);
+		std::iota(slots.begin(), slots.end(), next);
+		std::for_each(std::execution::par, slots.begin(), slots.end(), [&](size_t i) { picks[i] = pick(ids[i]); });
+		size_t i = next;
+		while(i < stop && !picks[i]) ++i;
+		if(i < stop) {
+			apply(ids[i], picks[i]);
+			next = i + 1;
+		} else {
+			next = stop;
+		}
 	}
 }
 // The AI's crown land interactions (eu4.exe FUN_1400a00e0's last step, ai.cpp): of the interactions whose trigger holds
@@ -5369,35 +5424,44 @@ inline void preview_ai_decisions(preview_catalog& catalog, unsigned country, pre
 // ESTATE_INTERACTION_THRESHOLD (49.9) is carried out (command vtable 0x141c38ea0), and cannot be used again for its
 // cooldown_months x (1 + estate_interaction_cooldown_modifier). In the saves many AIs seize land on 1444.11.12 (recent_land_seizure). Not here: the random_seed and
 // the re-check that follows (+0x39). Undecided conditions count as not holding.
+// The interaction one country carries out today, or none: only reads the catalog (see preview_parallel_picks).
+inline preview_catalog::crown_land_interaction const* preview_ai_pick_crown_land_interaction(preview_catalog const& catalog, unsigned id, unsigned player, int year, int today) {
+	static const bool debug_interactions = std::getenv("MERCATOR_DEBUG_INTERACTIONS") != nullptr;
+	if(id == player || !catalog.countries[id].owned || catalog.countries[id].estate_keys.empty()) return nullptr;
+	preview_catalog::crown_land_interaction const* best = nullptr;
+	double best_will = 49.9;
+	const preview_trigger_scope scope{&catalog, id, year, 0, id};
+	for(auto const& it : catalog.crown_land_interactions) {
+		if(const auto ready = catalog.countries[id].interaction_ready.find(it.key); ready != catalog.countries[id].interaction_ready.end() && ready->second > today) continue;
+		auto const& doc = *catalog.event_documents[it.document];
+		if(it.trigger && preview_eval_trigger(doc, it.trigger, scope) != true) continue;
+		const double will = preview_ai_will_do(doc, it.ai_will_do, scope);
+		if(debug_interactions) std::fprintf(stderr, "interaction %s %s day %d will %g\n", catalog.countries[id].tag.c_str(), it.key.c_str(), today, will);
+		if(will > best_will) { best_will = will; best = &it; }
+	}
+	return best;
+}
 inline void preview_ai_crown_land_interactions(preview_catalog& catalog, unsigned player) {
 	const int year = int((catalog.start_days + catalog.today) / 365);
 	const int today = int(catalog.today);
-	static const bool debug_interactions = std::getenv("MERCATOR_DEBUG_INTERACTIONS") != nullptr;
-	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
-		if(id == player || !catalog.countries[id].owned || catalog.countries[id].estate_keys.empty()) continue;
-		preview_catalog::crown_land_interaction const* best = nullptr;
-		double best_will = 49.9;
-		const preview_trigger_scope scope{&catalog, id, year, 0, id};
-		for(auto const& it : catalog.crown_land_interactions) {
-			if(const auto ready = catalog.countries[id].interaction_ready.find(it.key); ready != catalog.countries[id].interaction_ready.end() && ready->second > today) continue;
-			auto const& doc = *catalog.event_documents[it.document];
-			if(it.trigger && preview_eval_trigger(doc, it.trigger, scope) != true) continue;
-			const double will = preview_ai_will_do(doc, it.ai_will_do, scope);
-			if(debug_interactions) std::fprintf(stderr, "interaction %s %s day %d will %g\n", catalog.countries[id].tag.c_str(), it.key.c_str(), today, will);
-			if(will > best_will) { best_will = will; best = &it; }
-		}
-		if(!best) continue;
-		// cooldown_months x (1 + estate_interaction_cooldown_modifier, modifier 0x206).
-		const double cooldown = 30.0 * best->cooldown_months * std::max(0.0, 1.0 + preview_country_modifier(catalog.countries[id], "estate_interaction_cooldown_modifier"));
-		catalog.countries[id].interaction_ready[best->key] = today + int(cooldown);
-		if(best->effect) {
-			// The day and a dice for the effect (summon_the_diet's random_list: 9 in 10 AIs auto-complete the agenda).
-			std::mt19937 random(uint32_t(today) * 7919u + id);
-			preview_effect_context ctx{&catalog, id, preview_day(today), year, &catalog.pending_events};
-			ctx.random = &random;
-			preview_run_effects(*catalog.event_documents[best->document], best->effect, ctx);
-		}
-	}
+	std::vector<unsigned> ids;
+	for(unsigned id = 1; id < catalog.countries.size(); ++id)
+		if(id != player && catalog.countries[id].owned && !catalog.countries[id].estate_keys.empty()) ids.push_back(id);
+	using pick_t = preview_catalog::crown_land_interaction const*;
+	preview_parallel_picks<pick_t>(ids,
+		[&](unsigned id) { return preview_ai_pick_crown_land_interaction(catalog, id, player, year, today); },
+		[&](unsigned id, pick_t best) {
+			// cooldown_months x (1 + estate_interaction_cooldown_modifier, modifier 0x206).
+			const double cooldown = 30.0 * best->cooldown_months * std::max(0.0, 1.0 + preview_country_modifier(catalog.countries[id], "estate_interaction_cooldown_modifier"));
+			catalog.countries[id].interaction_ready[best->key] = today + int(cooldown);
+			if(best->effect) {
+				// The day and a dice for the effect (summon_the_diet's random_list: 9 in 10 AIs auto-complete the agenda).
+				std::mt19937 random(uint32_t(today) * 7919u + id);
+				preview_effect_context ctx{&catalog, id, preview_day(today), year, &catalog.pending_events};
+				ctx.random = &random;
+				preview_run_effects(*catalog.event_documents[best->document], best->effect, ctx);
+			}
+		});
 }
 inline void preview_ai_privileges(preview_catalog& catalog, unsigned player) {
 	// The interactions run in the same daily pass as the grants (FUN_1400a00e0), so a land seizure on the first day comes
@@ -7131,6 +7195,85 @@ inline void preview_roll_province_events(preview_catalog& catalog, unsigned coun
 				}
 			}
 			if(dice < 1.0 / std::max(1.0, months)) preview_queue_event(catalog, country, e.id, 0, uint16_t(p), catalog.today);
+		}
+	}
+}
+// preview_roll_events then preview_roll_province_events for each of `countries` in order, with the same dice and the
+// same results, the triggers tested on all cores: (1) in order, each country's dice are drawn as those two functions draw
+// them (one per country event that can roll, one per province event and owned province, whatever the triggers say) and
+// the rolls low enough to fire keep their event; (2) their triggers and mean times to happen are evaluated at once (they
+// only read the game; queuing an event changes nothing a trigger reads); (3) in order, the fire-once checks and the
+// queuing, as the plain loop does them. MERCATOR_SERIAL_AI=1 (or a trigger profile) runs the plain loop.
+template<class Random>
+inline void preview_roll_events_for(preview_catalog& catalog, std::vector<unsigned> const& countries, int year, Random& random) {
+	static const bool serial_env = std::getenv("MERCATOR_SERIAL_AI") != nullptr;
+	if(serial_env || preview_trigger_profile_on || preview_undecided_keys) {
+		for(const auto id : countries) {
+			preview_roll_events(catalog, id, year, random);
+			preview_roll_province_events(catalog, id, year, random);
+		}
+		return;
+	}
+	struct roll { unsigned country = 0; size_t event = 0; uint16_t province = 0; double dice = 0; bool holds = false; double months = 0; };
+	std::vector<roll> rolls;
+	std::uniform_real_distribution<double> uniform(0.0, 1.0);
+	for(const auto country : countries) {
+		for(size_t index = 0; index < catalog.country_events.size(); ++index) {
+			auto const& e = catalog.country_events[index];
+			if(e.triggered_only || e.mtth_months <= 0 || !e.trigger || e.province) continue;
+			const double dice = uniform(random);
+			if(dice >= 1.0 / preview_event_min_months(catalog, index)) continue;
+			if(auto const& tag = preview_event_required_tag(catalog, index); !tag.empty() && tag != catalog.countries[country].tag) continue;
+			rolls.push_back({country, index, 0, dice});
+		}
+		std::vector<uint16_t> owned;
+		for(size_t p = 1; p < catalog.owners.size(); ++p) if(catalog.owners[p] == country) owned.push_back(uint16_t(p));
+		if(!owned.empty()) {
+			for(size_t index = 0; index < catalog.country_events.size(); ++index) {
+				auto const& e = catalog.country_events[index];
+				if(!e.province || e.triggered_only || e.mtth_months <= 0 || !e.trigger) continue;
+				const double best = 1.0 / preview_event_min_months(catalog, index);
+				for(const auto p : owned) {
+					const double dice = uniform(random);
+					if(dice < best) rolls.push_back({country, index, p, dice});
+				}
+			}
+		}
+	}
+	std::for_each(std::execution::par, rolls.begin(), rolls.end(), [&](roll& r) {
+		auto const& e = catalog.country_events[r.event];
+		auto const& doc = *catalog.event_documents[e.document];
+		if(!r.province) {
+			r.holds = preview_eval_trigger(doc, e.trigger, {&catalog, r.country, year}) == true;
+			if(r.holds) r.months = std::max(1.0, preview_event_mtth(catalog, e, r.country, year));
+			return;
+		}
+		r.holds = preview_eval_trigger(doc, e.trigger, {&catalog, r.country, year, r.province}) == true;
+		if(!r.holds) return;
+		double months = e.mtth_months;
+		for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling) {
+			if(!doc.nodes[field].block || doc.nodes[field].key != "mean_time_to_happen") continue;
+			for(auto part = doc.nodes[field].first_child; part; part = doc.nodes[part].next_sibling) {
+				if(!doc.nodes[part].block || doc.nodes[part].key != "modifier") continue;
+				double factor = 1;
+				for(auto f = doc.nodes[part].first_child; f; f = doc.nodes[f].next_sibling)
+					if(doc.nodes[f].key == "factor") factor = std::atof(doc.nodes[f].value.c_str());
+				if(preview_eval_trigger(doc, part, {&catalog, r.country, year, r.province}) == true) months *= factor;
+			}
+		}
+		r.months = std::max(1.0, months);
+	});
+	for(auto const& r : rolls) {
+		auto const& e = catalog.country_events[r.event];
+		if(!r.province) {
+			if(std::ranges::find(catalog.fired_once, e.id) != catalog.fired_once.end()) continue;
+			if(!r.holds || r.dice >= 1.0 / r.months) continue;
+			preview_queue_event(catalog, r.country, e.id, 0, 0, catalog.today);
+			auto const& doc = *catalog.event_documents[e.document];
+			for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling)
+				if(!doc.nodes[field].block && doc.nodes[field].key == "fire_only_once" && doc.nodes[field].value == "yes") catalog.fired_once.push_back(e.id);
+		} else if(r.holds && r.dice < 1.0 / r.months) {
+			preview_queue_event(catalog, r.country, e.id, 0, r.province, catalog.today);
 		}
 	}
 }
