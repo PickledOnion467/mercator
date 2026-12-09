@@ -120,3 +120,15 @@ result as eu4.exe for the same state (above); the missing part is the AI's choic
   free cities), trade (75), navy tradition start values (not 5 + 2 × DIP), legitimacy changes outside the month step.
 - No save loader: later saves (the study's 1585+, the Italy saves) cannot be exact-checked until Mercator can start from
   a save.
+
+## Rechecked at the end of the run (2026-12-09, HEAD after f924a31)
+
+The commits after 58af532 change documentation only; the checks were rerun on the same build anyway:
+- exactness, 83 days from France1445_02_02.eu4: 24,411 of 29,404 (83.0%), unchanged;
+- 83-day guard, seed 3: tax 613, production 605, unrest 472, recruiters 268 with 157 shared, treasury within 1: 399,
+  unchanged.
+
+AI war declarations: the evaluation `FUN_14012e160` is now traced in outline with its early exits (overextension,
+stability, occupation, karma, regiments, manpower, loans) and the treasury factor (docs/EU4_AI_TRACE.md, "The AI's
+war evaluation"). Still to read before a port: validity, transport, revolts, war exhaustion, the antagonism score, and
+the caller that sends the declaration.

@@ -919,3 +919,21 @@ antagonism score, ending "Returning score: "). Each check can return early (no w
 - The strength caches (`FUN_14093ca70`, +0x96c8 / +0x96d0) feed the comparison that follows.
 Next: the karma block (KARMA_FOR_OFFENSIVE_WAR, KARMA_TOO_LOW, KARMA_JUST_RIGHT_LOW/HIGH, half-way thresholds), the
 regiment, manpower and loan checks, then the caller that sends the declaration.
+
+**The war evaluation's early exits, in order** (read 2026-12-09; each `return` means no war). "Not easy" is the flag
+set when the country is not strong enough by the treasury-scaled threshold above.
+- Overextension (country +0xe48 / 1000, literals 0.25 and 0.5 from the exe): above 25% the war goes on only if the
+  target has provinces the actor may take (`FUN_140098840`); with a mix of provinces, above 50% no war.
+- Stability (+0xbd8) below a fixed value (`FUN_1400cfb50`, not read) and not easy: no war.
+- Occupation (`FUN_1403747b0`): no war while too much of the actor is occupied, unless `FUN_140129340` says the
+  target is the occupier.
+- Karma, for countries with the karma mechanic (`FUN_140a7e650` on +0xf30), karma = +0xfd0 + KARMA_FOR_OFFENSIVE_WAR
+  (-10): by personality (`FUN_140099e80` / `FUN_140099e00` / `FUN_140129220` / `FUN_140099ec0` on +0x3d8) no war below
+  KARMA_TOO_LOW, below (KARMA_JUST_RIGHT_LOW + KARMA_JUST_RIGHT_HIGH) / 2, below KARMA_JUST_RIGHT_LOW, or below
+  (KARMA_TOO_LOW + KARMA_JUST_RIGHT_LOW) / 2.
+- Regiments: with fewer than 20 regiments (`FUN_140d721c0` x 1000 < 20000) and not easy, no war when the army
+  (`FUN_14034a0b0`) is below half the force limit (`FUN_14093d750` → `FUN_140347b60`).
+- Manpower (+0xdb8 of maximum +0xdbc): at war (+0x1c80 > 0) no new war below a fraction (`FUN_1400cfb50`); never
+  below 25% (0xfa / 1000) when not easy.
+- Loans (`FUN_14033d690`): more than 1 loan and only "possible", or more than 4: no war.
+Then validity, transport capacity, revolts, war exhaustion and the antagonism score (not yet read).
