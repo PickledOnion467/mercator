@@ -174,3 +174,8 @@ is in docs/EU4_AI_TRACE.md). Work now goes to values the saves store and can che
   `FUN_140ae37c0` (a unit's disbanding or merging: it returns men up to the maximum). Neither runs before the first
   day with a full-strength army, so the setup draw is in none of them; the next place to read is the history pass
   before country.cpp:7201, where the maximum (+0xdbc) the start copies may still be the pre-province value.
+- `FUN_1403771b0` returns the start army in thousandths, so the start fleet's draw is 500 men a regiment (Oji 1.5
+  thousand, against the 0.4 its save shows): the maximum the country start copies must differ from the final one.
+- Trade income after 83 days (589 countries with more than 0.05): Mercator / save has deciles 0.80, 0.89, 0.95, 0.97,
+  0.99, 1.02, 1.03, 1.07, 1.15. That is not one offset: the error is spread through the trade network (node values,
+  power, steering), so no quick fix exists there.
