@@ -194,3 +194,12 @@ in place of three), and countries whose history has no ruler get a random one (d
   fleet discovers (`FUN_140d51520`). Between the two saves, the implied extra yearly navy gain varies from 0 to 1.4
   between countries, so it is not a fixed modifier; it is likely activity such as light ships protecting trade.
   Not yet traced.
+- Sailors two days in (1444 save, 280 countries with fleets): many small countries keep exactly their maximum though
+  their start ships' crews (unit `sailors`, e.g. carrack 300) exceed it, so start ships draw no crews. Larger ones sit
+  at uneven fractions (England 0.20, Ottomans 0.13, Sweden 0.30, Croatia 0.12), the same pattern as manpower. Working
+  back through the start fleet's draw, Oji's start manpower would be 11.6 against a final maximum of 10.5, and
+  England's 17.2 against 28.7. So the maximum that the country start (`FUN_1402e64f0`) copies is computed before
+  some modifiers apply. Likely candidates: autonomy, which would lower the final maximum, and national ideas or
+  government modifiers, which would raise it. Not resolved.
+- Scanning the exe for writes to the navy_tradition modifier (index 0x57) as an immediate gives 300 hits, mostly
+  other uses of the number, so it does not locate the trade-protection gain.
