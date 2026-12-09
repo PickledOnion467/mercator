@@ -226,3 +226,9 @@ in place of three), and countries whose history has no ruler get a random one (d
   old rule (current = the final maximum); the time box for it is used up.
 - Choice made without the user: an earlier closing message asked which item to take next, against the goal's
   no-questions rule. I chose the start-order read above; it did not settle the rule.
+- Max manpower (52% exact two days in): 108 of the 319 mismatches are native-government countries (native clan
+  council or chiefdom reform; north/south American, Mesoamerican and Aboriginal tech) that are exactly 0.25
+  thousand short. The two native federations are 0.3 short (= 0.25 x their +20% manpower modifier). So a flat
+  +0.25 national manpower is missing for them. It is not in the reforms, the tech groups, the static modifiers or
+  history. The third term of CalcMaxManpower (`FUN_14070ba10`) is modifier 0x194 manpower_against_imperial_enemies,
+  an HRE effect, so not this. Source not found.
