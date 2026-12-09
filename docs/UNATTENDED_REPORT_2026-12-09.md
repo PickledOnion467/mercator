@@ -220,3 +220,9 @@ in place of three), and countries whose history has no ruler get a random one (d
   manpower in Mercator includes the emperor's HRE bonus (56 against the save's 9.7), so the national part at the start
   moment likely excludes event and HRE modifiers too. Next lead: the order of the start steps in `FUN_140772770`
   (gamestate.cpp:8520), read only for when each modifier is applied.
+- The country start `FUN_1402e64f0` has one caller, `FUN_140772800`: the per-country history setup, run after that
+  country's history dates (gamestate.cpp:8704). Whether its province list (country +0x1338) is filled at that moment
+  is decided by when province history assigns owners, which this read does not show. Start manpower stays on the
+  old rule (current = the final maximum); the time box for it is used up.
+- Choice made without the user: an earlier closing message asked which item to take next, against the goal's
+  no-questions rule. I chose the start-order read above; it did not settle the rule.
