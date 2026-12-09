@@ -852,3 +852,18 @@ records it with `FUN_14012a7f0(minister, actor, target, third, token, &score)`:
 To port AI alliances exactly: map the tokens, trace the executor of the recorded list (who sends which offer and when),
 then the acceptance's computed terms (`FUN_14039d260`: vital provinces `FUN_140302710`, threat, opinion, trust, distance;
 the strength caches are above).
+
+**The executor of the wish list** (`FUN_14012b1f0`, traced in outline 2026-12-09). Records are 0x30+ bytes: actor
+[0], target [1], third [2], token +0x1c, scored flag +0x24, score +0x28.
+- Break-offs: a scored record whose relation's +0x30 date is past (or a gamestate flag +0x23a9) with a score below
+  DIPLOMATIC_ACTION_BREAK_SCORE (30), and that `FUN_140596e40` / `FUN_140597630` accept, is carried out
+  (`FUN_14012b860(minister, record, 1)`).
+- Proposals: among the scored records of tokens 0x2ff6, 0x293f, 0x2a9c, 0x2ddb (improve_relation), 0x3378, 0x33f9 and
+  0x3acc, the highest score is carried out when every entry of the country's list at +0x1480 → +0x18 has type 2
+  (likely: every diplomat is home).
+- Alliance (0x293d), guarantee (0x2941), 0x28df, 0x2940, 0x2dd6, 0x2f2e: extra tests on the two countries' counts at
+  +0x98c8 / +0x1fe4 / +0x98c4 and the relation (`FUN_140a752b0`), then carried out the same way.
+- The defines: DIPLOMATIC_ACTION_PROPOSE_SCORE 50 (the score an AI needs to propose), DIPLOMATIC_ACTION_RANDOM_FACTOR
+  1.0 (half the score random), DIPLOMATIC_ACTION_BREAK_SCORE 30.
+Still to trace for a port: `FUN_14012b860` (sending, and where the random factor applies), the counts at +0x98c8 /
++0x1fe4 / +0x98c4, and the acceptance's computed terms.

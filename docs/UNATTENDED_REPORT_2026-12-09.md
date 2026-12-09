@@ -108,8 +108,14 @@ result as eu4.exe for the same state (above); the missing part is the AI's choic
 
 ## Open
 
-- AI systems, in the order the comparison ranks them: war declarations, alliances (acceptance traced in part:
-  `FUN_14039d260`), spending savings on buildings and development (the spender is not found), then peace choices.
+- AI systems, in the order the comparison ranks them: war declarations, alliances, spending savings on buildings and
+  development (the spender is not found), then peace choices. For alliances the structure is now traced
+  (docs/EU4_AI_TRACE.md, "The foreign minister"): the diplomatic pass `FUN_14013b810` scores each action per target
+  and keeps a wish list (`FUN_14012a7f0`); the executor `FUN_14012b1f0` carries out break-offs below 30 and proposals
+  (DIPLOMATIC_ACTION_PROPOSE_SCORE 50, half random); the alliance's score is `FUN_1405132b0` over the acceptance
+  `FUN_14039d260`, whose 40 terms are listed with about half computed. Left before a port: the sender `FUN_14012b860`,
+  three country counts it tests, and the acceptance's computed terms (vital provinces, threat, opinion, trust,
+  distance). Not ported this run: a port with those terms guessed would not be eu4.exe's rule.
 - Exactness: tax (521 of 665 exact; neither tested path explains the rest), production (1% misses for HRE members and
   free cities), trade (75), navy tradition start values (not 5 + 2 × DIP), legitimacy changes outside the month step.
 - No save loader: later saves (the study's 1585+, the Italy saves) cannot be exact-checked until Mercator can start from
