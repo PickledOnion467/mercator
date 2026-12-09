@@ -151,7 +151,7 @@ inline uint8_t const* deserialize(uint8_t const* ptr_in, ankerl::unordered_dense
 	return ptr_in + sizeof(uint32_t) + sizeof(vec.values()[0]) * length;
 }
 
-constexpr inline uint32_t save_file_version = 42;
+constexpr inline uint32_t save_file_version = 43; // 43: sys::date is 32 bits
 // 133: events hold 16 options instead of 8. The change was first made without a
 // new version, so files of the old layout loaded with shifted event options.
 // 135: every kind of event stores the id from its script file.

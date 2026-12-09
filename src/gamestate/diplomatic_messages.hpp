@@ -21,6 +21,7 @@ enum class type_t : uint8_t {
 };
 
 struct message {
+	sys::date when; //4 (first: 4-byte aligned, no gap after the 10-byte union)
 	union dtype {
 		dcon::war_id war; //2
 		dcon::peace_offer_id peace; //2
@@ -30,7 +31,6 @@ struct message {
 			memset(this, 0, sizeof(*this));
 		}
 	} data; //10
-	sys::date when; //2
 	dcon::nation_id from; //2
 	dcon::nation_id to; //2
 	type_t type = diplomatic_message::type_t::none; //1

@@ -10,6 +10,8 @@
 #include <unordered_set>
 
 namespace extension {
+// Days since the start date. 32 bits like sys::date: 16 bits ran out 179 years after 1444.
+using preview_day = uint32_t;
 struct preview_national_idea {
 	std::wstring name, effect;
 	std::wstring picture; // gfx/interface/ideas_EU4/<first modifier>.dds
@@ -104,7 +106,7 @@ struct preview_country {
 		unsigned category = 0;
 		int skill = 1;
 		bool female = false, discount = false;
-		uint16_t hired = 0;
+		preview_day hired = 0;
 		int since = INT_MIN; // the advisor's date (+0x2a8: history date, or when it entered the pool), for its death roll
 		int until = INT_MAX; // the history's death date (history/advisors death_date)
 	};
@@ -148,7 +150,7 @@ struct preview_country {
 		army_professionalism = 0, meritocracy = 0, church_power = 0;
 	std::vector<std::string> ruler_modifiers; // add_ruler_modifier names for the current ruler (history and events)
 	std::vector<std::pair<uint16_t, int>> ai_wanted; // the AI's wanted provinces (compact id, value): eu4.exe conquer_prov, mission term (preview_ai_mission_wants)
-	std::unordered_map<std::string, uint16_t> flag_dates; // day each country flag was set (had_country_flag)
+	std::unordered_map<std::string, preview_day> flag_dates; // day each country flag was set (had_country_flag)
 	// Start-date relations (history/diplomacy) and the subject relation.
 	std::vector<unsigned> allies, royal_marriages, guaranteed_by;
 	unsigned overlord = 0;
@@ -196,7 +198,7 @@ struct preview_country {
 	std::unordered_map<std::string, int> agenda_cache;
 	int active_agenda = -1;
 	std::unordered_map<std::string, int> agendas_completed;
-	struct timed_modifier { std::string name; uint16_t until = 0; };
+	struct timed_modifier { std::string name; preview_day until = 0; };
 	std::vector<timed_modifier> timed_modifiers;
 	bool free_city = false; // a starting reform with free_city = yes
 	bool ruler_female = false; // from the country history's monarch (female = yes)
@@ -260,7 +262,7 @@ struct preview_country {
 	// History effects run at load (preview_country_record::effects) in event_documents[history_effects_document].
 	uint32_t history_effects_document = 0;
 	std::vector<uint32_t> history_effects;
-	struct estate_influence_modifier { size_t estate = 0; std::string desc; double influence = 0; uint16_t until = 0; };
+	struct estate_influence_modifier { size_t estate = 0; std::string desc; double influence = 0; preview_day until = 0; };
 	std::vector<estate_influence_modifier> estate_influence_modifiers;
 	bool estate_influence_known = false;
 	double crown_land = 100;
@@ -549,8 +551,8 @@ struct preview_province_profile {
 	// Location keys (map/area.txt, region.txt, superregion.txt, continent.txt, climate.txt, terrain) for triggers.
 	std::string area_key, region_key, superregion_key, continent_key, climate_key, terrain_name;
 	// Event state: province flags (with the day set) and timed province modifiers (until 0 = permanent).
-	std::unordered_map<std::string, uint16_t> flags;
-	struct timed_modifier { std::string name; uint16_t until = 0; };
+	std::unordered_map<std::string, preview_day> flags;
+	struct timed_modifier { std::string name; preview_day until = 0; };
 	std::vector<timed_modifier> event_modifiers;
 	double garrison = 0; // fort level x GARRISON_SIZE, before garrison modifiers
 };
@@ -633,9 +635,9 @@ struct preview_catalog {
 	struct pending_event {
 		std::string id;
 		unsigned from = 0;
-		uint16_t province = 0, day = 0;
+		uint16_t province = 0; preview_day day = 0;
 		unsigned country = 0; // the country the event is for (ai_events; the player's are in pending_events)
-		pending_event(std::string i = {}, unsigned f = 0, uint16_t p = 0, uint16_t d = 0) : id(std::move(i)), from(f), province(p), day(d) {}
+		pending_event(std::string i = {}, unsigned f = 0, uint16_t p = 0, preview_day d = 0) : id(std::move(i)), from(f), province(p), day(d) {}
 	};
 	std::vector<pending_event> pending_events;
 	std::vector<pending_event> ai_events; // other countries' events, chosen by the AI when due (eu4_preview_events.hpp)
@@ -760,7 +762,7 @@ struct preview_catalog {
 	bool startup_fired = false; // on_startup has fired for every country (the first day)
 	bool history_effects_run = false; // the country histories' effects have run (preview_run_history_effects)
 	std::unordered_map<std::string, bool> states; // area_key + "|" + owner index: the areas that are states
-	std::unordered_map<std::string, uint16_t> global_flags; // set_global_flag, with the day set
+	std::unordered_map<std::string, preview_day> global_flags; // set_global_flag, with the day set
 	std::unordered_map<std::string, unsigned> tag_index; // country tag -> index
 	std::unordered_map<std::string, std::string> culture_groups, religion_groups; // culture -> group, religion -> group
 	std::string culture_group_of(std::string const& culture) const { const auto f = culture_groups.find(culture); return f == culture_groups.end() ? std::string{} : f->second; }
@@ -834,7 +836,7 @@ struct preview_catalog {
 	struct name_lists { std::vector<std::wstring> male, female, dynasty; };
 	std::unordered_map<std::string, name_lists> culture_names, culture_group_names;
 	unsigned player = 0; // the player's country (ai = no), set when a country is played
-	uint16_t today = 0; // days since the start, for flags' ages (had_country_flag ...)
+	preview_day today = 0; // days since the start, for flags' ages (had_country_flag ...)
 	int start_days = 0; // the start date as 365-day calendar days (year x 365 + day of year), for year numbers
 	std::string current_age_key; // common/ages key of the age in effect
 	unsigned institutions_undecided = 0; // countries whose start institutions could not be decided
@@ -962,7 +964,7 @@ struct preview_catalog {
 	// army_tradition, navy_tradition), by name.
 	std::unordered_map<std::string, std::vector<std::pair<std::string, double>>> level_static_modifiers; // the static modifier `republican_tradition` at 100
 	// Truces after a peace: the two countries and the date (sys::date value) until which neither may declare war.
-	struct truce { unsigned first = 0, second = 0; uint16_t until = 0; };
+	struct truce { unsigned first = 0, second = 0; preview_day until = 0; };
 	std::vector<truce> truces;
 	// Battles in progress (eu4_preview_military_sim.hpp).
 	struct battle_side { std::vector<unsigned> armies; double start_strength = 0; double losses = 0; };

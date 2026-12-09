@@ -55,7 +55,7 @@ public:
 
 class date {
 public:
-	using value_base_t = uint16_t;
+	using value_base_t = uint32_t; // 32 bits: 16 bits stopped play 179 years after the start (EU4 1444 -> 1624)
 	using zero_is_null_t = std::true_type;
 
 	value_base_t value = 0;

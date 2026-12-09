@@ -28,12 +28,12 @@ inline bool preview_has_country_modifier(preview_country const& c, std::string_v
 }
 // Adds a modifier for `days` days from `today` (a sys::date value; days < 0 is permanent). Re-adding one the country
 // has extends it, as EU4 does.
-inline bool preview_add_country_modifier(preview_catalog& catalog, unsigned country, std::string_view name, uint16_t today, int days) {
+inline bool preview_add_country_modifier(preview_catalog& catalog, unsigned country, std::string_view name, preview_day today, int days) {
 	if(country >= catalog.countries.size()) return false;
 	const auto definition = catalog.named_modifiers.find(std::string(name));
 	if(definition == catalog.named_modifiers.end()) return false;
 	auto& c = catalog.countries[country];
-	const uint16_t until = days < 0 ? 0 : uint16_t(std::min<int>(0xffff, today + days));
+	const preview_day until = days < 0 ? 0 : preview_day(std::min<int>(INT_MAX, today + days));
 	for(auto& m : c.timed_modifiers)
 		if(m.name == name) { if(m.until && (!until || until > m.until)) m.until = until; return true; }
 	c.timed_modifiers.push_back({std::string(name), until});
@@ -50,7 +50,7 @@ inline void preview_remove_country_modifier(preview_catalog& catalog, unsigned c
 	c.timed_modifiers.erase(found);
 }
 // Daily: modifiers whose time is up are removed.
-inline void preview_expire_country_modifiers(preview_catalog& catalog, uint16_t today) {
+inline void preview_expire_country_modifiers(preview_catalog& catalog, preview_day today) {
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
 		std::vector<std::string> done;
 		for(auto const& m : catalog.countries[id].timed_modifiers) if(m.until && m.until <= today) done.push_back(m.name);
@@ -381,7 +381,7 @@ inline std::optional<bool> preview_has_casus_belli(preview_catalog const& catalo
 }
 // An event fires for a country: the player's goes to the event window's queue; any other country's to ai_events, where
 // the AI chooses its option when it is due (preview_run_ai_events).
-inline void preview_queue_event(preview_catalog& catalog, unsigned country, std::string const& id, unsigned from, uint16_t province, uint16_t day) {
+inline void preview_queue_event(preview_catalog& catalog, unsigned country, std::string const& id, unsigned from, uint16_t province, preview_day day) {
 	if(!country || country >= catalog.countries.size()) return;
 	if(catalog.player && country == catalog.player) { catalog.pending_events.push_back({id, from, province, day}); return; }
 	preview_catalog::pending_event event{id, from, province, day};
@@ -680,7 +680,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 				else if(doc.nodes[part].key == "years") days = 365.0 * std::atof(doc.nodes[part].value.c_str());
 				else if(doc.nodes[part].key == "months") days = 30.0 * std::atof(doc.nodes[part].value.c_str());
 			}
-			std::unordered_map<std::string, uint16_t> const* flags = node.key == "had_country_flag" ? &c.flag_dates :
+			std::unordered_map<std::string, preview_day> const* flags = node.key == "had_country_flag" ? &c.flag_dates :
 				node.key == "had_global_flag" ? &catalog.global_flags : scope.province ? &catalog.province_profiles[scope.province].flags : nullptr;
 			if(!flags) return std::nullopt;
 			const auto found = flags->find(flag);
@@ -2427,7 +2427,7 @@ inline std::optional<bool> preview_eval_trigger(mercator::eu4::script::Document 
 struct preview_effect_context {
 	preview_catalog* catalog = nullptr;
 	unsigned country = 0;
-	uint16_t today = 0;
+	preview_day today = 0;
 	int year = 1444;
 	std::vector<preview_catalog::pending_event>* queued_events = nullptr;
 	size_t unhandled = 0;
@@ -2481,7 +2481,7 @@ inline void preview_apply_province_modifiers(preview_catalog& catalog, uint16_t 
 	profile.local_autonomy = std::clamp(profile.local_autonomy + value("local_autonomy"), 0.0, 100.0);
 }
 // Daily: timed province modifiers run out.
-inline void preview_expire_province_modifiers(preview_catalog& catalog, uint16_t today) {
+inline void preview_expire_province_modifiers(preview_catalog& catalog, preview_day today) {
 	for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
 		auto& list = catalog.province_profiles[p].event_modifiers;
 		for(size_t k = 0; k < list.size();) {
@@ -3981,7 +3981,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			}
 			const auto found = catalog.named_modifiers.find(name);
 			if(found == catalog.named_modifiers.end()) { ++ctx.unhandled; return; }
-			const uint16_t until = days < 0 ? uint16_t(0) : uint16_t(std::min(65535, int(ctx.today) + days));
+			const preview_day until = days < 0 ? preview_day(0) : preview_day(std::min(INT_MAX, int(ctx.today) + days));
 			if(const auto existing = std::ranges::find(profile.event_modifiers, name, &preview_province_profile::timed_modifier::name); existing != profile.event_modifiers.end())
 				existing->until = until; // re-adding refreshes the duration
 			else {
@@ -4289,7 +4289,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		// estate = all for an influence modifier (summon_the_diet's EST_VAL_DIET_SUMMONED +5): one on every estate.
 		if(estate == "all") {
 			for(size_t e = 0; e < c.estate_keys.size(); ++e)
-				c.estate_influence_modifiers.push_back({e, desc, amount, days < 0 ? uint16_t(0) : uint16_t(std::min(65535, int(ctx.today) + days))});
+				c.estate_influence_modifiers.push_back({e, desc, amount, days < 0 ? preview_day(0) : preview_day(std::min(INT_MAX, int(ctx.today) + days))});
 			return;
 		}
 		const auto at = std::ranges::find(c.estate_keys, estate);
@@ -4297,7 +4297,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		const size_t e = size_t(at - c.estate_keys.begin());
 		if(key == "add_estate_loyalty") {
 			if(e < c.estate_loyalty.size()) c.estate_loyalty[e] = std::clamp(c.estate_loyalty[e] + amount, 0.0, 100.0);
-		} else c.estate_influence_modifiers.push_back({e, desc, amount, days < 0 ? uint16_t(0) : uint16_t(std::min(65535, int(ctx.today) + days))});
+		} else c.estate_influence_modifiers.push_back({e, desc, amount, days < 0 ? preview_day(0) : preview_day(std::min(INT_MAX, int(ctx.today) + days))});
 		return;
 	}
 	if(key == "add_mercantilism") { c.mercantilism = std::clamp(c.mercantilism + number, 0.0, 100.0); return; }
@@ -4350,7 +4350,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(key == "add_truce_with") {
 		const auto who = preview_scope_country({&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from}, value);
 		if(!who || !*who || *who == ctx.country) return;
-		catalog.truces.push_back({ctx.country, *who, uint16_t(std::min<int>(65535, int(catalog.today) + 5 * 365))});
+		catalog.truces.push_back({ctx.country, *who, preview_day(std::min<int>(INT_MAX, int(catalog.today) + 5 * 365))});
 		return;
 	}
 	if(key == "add_reform_desire") { catalog.reform_desire = std::clamp(catalog.reform_desire + number, 0.0, 2.0); return; }
@@ -4796,7 +4796,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			else if(doc.nodes[part].key == "days") days = std::atoi(doc.nodes[part].value.c_str());
 		}
 		const unsigned target = key == "province_event" ? (ctx.province < catalog.owners.size() ? catalog.owners[ctx.province] : 0u) : ctx.country;
-		const auto due = uint16_t(std::min(65535, int(ctx.today) + std::max(0, days)));
+		const auto due = preview_day(std::min(INT_MAX, int(ctx.today) + std::max(0, days)));
 		if(ctx.queued_events && target && target == catalog.player)
 			ctx.queued_events->push_back({id, ctx.root ? ctx.root : ctx.country, key == "province_event" ? ctx.province : uint16_t(0), due});
 		else if(target)
@@ -4884,7 +4884,7 @@ inline uint32_t preview_event_option(preview_catalog const& catalog, preview_cat
 }
 // Runs the event's immediate block and its k-th option for a country (and, for a province event, in its province);
 // chained events go to the pending queue. Returns the number of effects that were skipped as not handled.
-inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned country, preview_catalog::event_entry const& e, size_t k, uint16_t today, int year,
+inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned country, preview_catalog::event_entry const& e, size_t k, preview_day today, int year,
 		unsigned from = 0, uint16_t province = 0, std::function<size_t()> const& choose = {}) {
 	auto const& doc = *catalog.event_documents[e.document];
 	std::mt19937 random(uint32_t(today) * 7919u + country);
@@ -5160,7 +5160,7 @@ inline double preview_ai_will_do(mercator::eu4::script::Document const& doc, uin
 // required_missions completed, its trigger holding) is completed (a complete-mission command each, so missions that
 // only become available through these wait for the next pass). 1445 save: 38 countries hold thriving_arms_industry
 // from the generic build_army_mission (army_size_percentage = 1), taken between 1444.11.22 and 1445.2.2.
-inline void preview_ai_missions(preview_catalog& catalog, unsigned country, uint16_t today, int year) {
+inline void preview_ai_missions(preview_catalog& catalog, unsigned country, preview_day today, int year) {
 	if(!country || country >= catalog.countries.size() || !catalog.countries[country].owned) return;
 	auto& missions = catalog.countries[country].missions;
 	const auto done = [&](std::string const& key) {
@@ -5271,7 +5271,7 @@ inline void preview_ai_mission_wants(preview_catalog& catalog, unsigned country,
 // The decision also must not be on a list at country +0xe0 (not identified; taken as empty). Triggers Mercator cannot
 // decide count as not holding. 1445 save: 49 of 56 Muslim countries whose ruler has DIP >= 3 hold sect_practices
 // (denouncement_of_sect_practices), none of the others.
-inline void preview_ai_decisions(preview_catalog& catalog, unsigned country, uint16_t today, int year) {
+inline void preview_ai_decisions(preview_catalog& catalog, unsigned country, preview_day today, int year) {
 	if(!country || country >= catalog.countries.size() || !catalog.countries[country].owned) return;
 	const preview_trigger_scope scope{&catalog, country, year};
 	for(auto const& d : catalog.decisions) {
@@ -5316,7 +5316,7 @@ inline void preview_ai_crown_land_interactions(preview_catalog& catalog, unsigne
 		if(best->effect) {
 			// The day and a dice for the effect (summon_the_diet's random_list: 9 in 10 AIs auto-complete the agenda).
 			std::mt19937 random(uint32_t(today) * 7919u + id);
-			preview_effect_context ctx{&catalog, id, uint16_t(today), year, &catalog.pending_events};
+			preview_effect_context ctx{&catalog, id, preview_day(today), year, &catalog.pending_events};
 			ctx.random = &random;
 			preview_run_effects(*catalog.event_documents[best->document], best->effect, ctx);
 		}
@@ -5643,7 +5643,7 @@ inline bool preview_can_change_autonomy(preview_catalog const& catalog, unsigned
 		return std::ranges::find(w.attackers, country) != w.attackers.end() || std::ranges::find(w.defenders, country) != w.defenders.end(); });
 	return !at_war && autonomy >= 10.0;
 }
-inline bool preview_change_autonomy(preview_catalog& catalog, unsigned country, uint16_t p, bool raise, uint16_t today) {
+inline bool preview_change_autonomy(preview_catalog& catalog, unsigned country, uint16_t p, bool raise, preview_day today) {
 	if(!preview_can_change_autonomy(catalog, country, p, raise)) return false;
 	auto& profile = catalog.province_profiles[p];
 	const double before = profile.local_autonomy;
@@ -5652,7 +5652,7 @@ inline bool preview_change_autonomy(preview_catalog& catalog, unsigned country, 
 	const std::string name = raise ? "autonomy_increased" : "autonomy_decreased";
 	if(const auto found = catalog.named_modifiers.find(name); found != catalog.named_modifiers.end()) {
 		const double days = 10950.0 * (1.0 + preview_country_modifier(catalog.countries[country], "autonomy_change_time"));
-		profile.event_modifiers.push_back({name, uint16_t(std::min(65535.0, double(today) + days))});
+		profile.event_modifiers.push_back({name, preview_day(std::min(2147483647.0, double(today) + days))});
 		preview_apply_province_modifiers(catalog, p, found->second, 1.0);
 	}
 	return true;
@@ -6365,7 +6365,7 @@ inline void preview_update_investment_modifiers(preview_catalog& catalog) {
 }
 // Making an investment: the treasury pays the cost, the investor's investment of the same category in the area (the
 // tier this one upgrades) is replaced, and the owner modifier is added as a permanent country modifier.
-inline bool preview_make_investment(preview_catalog& catalog, unsigned country, std::string const& area, size_t def, int year, uint16_t today) {
+inline bool preview_make_investment(preview_catalog& catalog, unsigned country, std::string const& area, size_t def, int year, preview_day today) {
 	if(!preview_can_invest(catalog, country, area, def, year)) return false;
 	{ const double cost = preview_investment_cost(catalog, country, area, def); catalog.countries[country].military.treasury -= cost; catalog.countries[country].military.expense_book[31] += cost; }
 	auto const& category = catalog.trade_investments[def].category;

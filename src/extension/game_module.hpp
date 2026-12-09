@@ -21,7 +21,7 @@ struct game_module {
 };
 
 // sys::date counts days in 16 bits, so a module cannot cover more than this
-inline constexpr int32_t max_module_days = 65534;
+inline constexpr int32_t max_module_days = 1000 * 366; // a thousand years (sys::date is 32 bits)
 
 enum class schedule : uint8_t { daily, monthly, yearly };
 

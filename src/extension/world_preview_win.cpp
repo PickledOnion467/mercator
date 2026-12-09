@@ -904,7 +904,7 @@ struct preview {
 			if(const auto player = frontend.playing_country(); player && target.argument >= 1) {
 				if(auto& nation = data.catalog.countries[player]; size_t(target.argument - 1) < nation.advisor_pool.size()) {
 					const double price = preview_hire_price(data.catalog, nation, nation.advisor_pool[target.argument - 1], preview_calendar_year(data.catalog));
-					if(price <= nation.military.treasury) preview_hire_advisor(data.catalog, nation, target.argument - 1, uint16_t(state.current_date.value), price);
+					if(price <= nation.military.treasury) preview_hire_advisor(data.catalog, nation, target.argument - 1, preview_day(state.current_date.value), price);
 				}
 				preview_aggregate_economy(data.catalog);
 				frontend.invalidate();
@@ -979,7 +979,7 @@ struct preview {
 		case preview_ui_action::change_autonomy:
 			// The province view's decrease (0) / increase (1) autonomy buttons.
 			if(const auto player = frontend.playing_country(); player && selected) {
-				if(preview_change_autonomy(data.catalog, unsigned(player), uint16_t(selected), target.argument == 1, uint16_t(state.current_date.value)))
+				if(preview_change_autonomy(data.catalog, unsigned(player), uint16_t(selected), target.argument == 1, preview_day(state.current_date.value)))
 					preview_aggregate_economy(data.catalog);
 				frontend.invalidate();
 			}
@@ -1017,7 +1017,7 @@ struct preview {
 			if(const auto player = frontend.playing_country(); player && selected && target.argument >= 1 && target.argument <= frontend.investment_slots.size() &&
 					selected < data.catalog.province_profiles.size()) {
 				if(preview_make_investment(data.catalog, unsigned(player), data.catalog.province_profiles[selected].area_key, frontend.investment_slots[target.argument - 1],
-						preview_calendar_year(data.catalog), uint16_t(data.catalog.today)))
+						preview_calendar_year(data.catalog), preview_day(data.catalog.today)))
 					preview_aggregate_economy(data.catalog);
 				frontend.invalidate();
 			}
@@ -1112,7 +1112,7 @@ struct preview {
 				data.catalog.pending_events.erase(due);
 				if(const auto* e = preview_find_event(data.catalog, pending.id)) {
 					preview_apply_event_option(data.catalog, unsigned(player), *e, frontend.event_option_indices[target.argument - 1],
-						uint16_t(state.current_date.value), frontend.event_year, pending.from, pending.province);
+						preview_day(state.current_date.value), frontend.event_year, pending.from, pending.province);
 					preview_aggregate_economy(data.catalog);
 				}
 				frontend.invalidate();
@@ -1284,7 +1284,7 @@ struct preview {
 			for(const auto [province, controller] : preview_advance_sieges(data.catalog, military_dice))
 				set_province_ownership(province, data.catalog.owners[province], controller);
 			{ const preview_clock_profile _p("expire_country_modifiers"); preview_expire_country_modifiers(data.catalog, state.current_date.value); } // timed country modifiers run out
-			data.catalog.today = uint16_t(state.current_date.value);
+			data.catalog.today = preview_day(state.current_date.value);
 			{ const preview_clock_profile _p("place_historical_advisors"); preview_place_historical_advisors(data.catalog, int(state.current_date.value)); } // history/advisors join pools
 			{ const preview_clock_profile _p("advance_rulers"); preview_advance_rulers(data.catalog, event_dice); } // natural deaths of rulers and heirs, heir births
 			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 12 && ymd.day == 31)
@@ -1360,13 +1360,13 @@ struct preview {
 					const preview_clock_profile _p("ai_decisions");
 					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
 						if(!data.catalog.countries[id].owned || int(id) == int(frontend.playing_country()) || int(id % unsigned(days)) + 1 != int(ymd.day)) continue;
-						preview_ai_decisions(data.catalog, id, uint16_t(state.current_date.value), int(ymd.year));
+						preview_ai_decisions(data.catalog, id, preview_day(state.current_date.value), int(ymd.year));
 						preview_ai_mission_wants(data.catalog, id, int(ymd.year)); // the strategy update, monthly here (its cadence is not traced)
 					}
 					// AI missions: on the days whose day of the month (from 0) is the country's index mod 15 (FUN_1400a32f0).
 					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
 						if(!data.catalog.countries[id].owned || int(id) == int(frontend.playing_country()) || int(id % 15) != (int(ymd.day) - 1) % 15) continue;
-						preview_ai_missions(data.catalog, id, uint16_t(state.current_date.value), int(ymd.year));
+						preview_ai_missions(data.catalog, id, preview_day(state.current_date.value), int(ymd.year));
 					}
 				// AI debasing: daily on 4 days in 5 (the country's index mod 5 differs from the day's; FUN_1400b0fa0).
 				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
@@ -1706,7 +1706,7 @@ struct preview {
 			}
 			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
 				{ const preview_clock_profile _p("institutions_year"); preview_institutions_year(data.catalog, event_dice); } // institutions spawn at the year tick
-			{ const preview_clock_profile _p("expire_province_modifiers"); preview_expire_province_modifiers(data.catalog, uint16_t(state.current_date.value)); } // timed province modifiers run out
+			{ const preview_clock_profile _p("expire_province_modifiers"); preview_expire_province_modifiers(data.catalog, preview_day(state.current_date.value)); } // timed province modifiers run out
 			for(auto& country : data.catalog.countries) // timed estate influence modifiers run out
 				std::erase_if(country.estate_influence_modifiers, [&](auto const& m) { return m.until && m.until <= state.current_date.value; });
 			data.catalog.player = unsigned(frontend.playing_country());
@@ -2021,7 +2021,7 @@ struct preview {
 		const auto match = std::find_if(data.catalog.countries.begin() + 1, data.catalog.countries.end(),
 			[&](auto const& entry) { return entry.tag == tag && entry.owned != 0; });
 		if(tag != "-" && match == data.catalog.countries.end()) return false;
-		state.current_date = sys::date(uint16_t(day - 1));
+		state.current_date = sys::date(sys::date::value_base_t(day - 1));
 		clock.pause(true);
 		clock.set_speed(speed);
 		selected = 0;
@@ -4038,7 +4038,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				// comparing with a later save. Changes the catalog: for dump runs only.
 				char months_text[16] = {};
 				if(GetEnvironmentVariableA("MERCATOR_ESTATE_DRIFT", months_text, sizeof(months_text))) {
-					for(int m = std::atoi(months_text); m > 0; --m) { static std::mt19937 drift_dice(1444); preview_fill_advisor_pools(data.catalog, int(data.catalog.today), drift_dice); { const auto month_start = data.catalog.today; for(int day = 0; day < 30; ++day) { data.catalog.today = uint16_t(month_start + day); preview_ai_reforms(data.catalog, preview_calendar_year(data.catalog), drift_dice); } data.catalog.today = month_start; }preview_ai_maintenance(data.catalog, 0); preview_ai_privileges(data.catalog, 0); preview_ai_advisors(data.catalog, 0); preview_ai_merchants(data.catalog, 0, false); for(auto& k : data.catalog.countries) for(auto& t : k.merchants_placed) t.days_left = t.days_left > 30 ? uint16_t(t.days_left - 30) : uint16_t(0); preview_estate_loyalty_month(data.catalog); preview_autonomy_month(data.catalog); data.catalog.today += 30; }
+					for(int m = std::atoi(months_text); m > 0; --m) { static std::mt19937 drift_dice(1444); preview_fill_advisor_pools(data.catalog, int(data.catalog.today), drift_dice); { const auto month_start = data.catalog.today; for(int day = 0; day < 30; ++day) { data.catalog.today = preview_day(month_start + day); preview_ai_reforms(data.catalog, preview_calendar_year(data.catalog), drift_dice); } data.catalog.today = month_start; }preview_ai_maintenance(data.catalog, 0); preview_ai_privileges(data.catalog, 0); preview_ai_advisors(data.catalog, 0); preview_ai_merchants(data.catalog, 0, false); for(auto& k : data.catalog.countries) for(auto& t : k.merchants_placed) t.days_left = t.days_left > 30 ? uint16_t(t.days_left - 30) : uint16_t(0); preview_estate_loyalty_month(data.catalog); preview_autonomy_month(data.catalog); data.catalog.today += 30; }
 					for(auto const& k : data.catalog.countries)
 						if(k.owned)
 							for(size_t e = 0; e < k.estate_keys.size() && e < k.estate_loyalty.size(); ++e)
@@ -4488,7 +4488,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					const auto wars_before = catalog.wars.size();
 					view.activate_ui({preview_ui_action::declare_war, 0});
 					study_report << "declare_day0=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
-					view.state.current_date = sys::date(uint16_t(view.state.current_date.value + 30));
+					view.state.current_date = sys::date(preview_day(view.state.current_date.value + 30));
 					view.activate_ui({preview_ui_action::declare_war, 0});
 					study_report << "declare_day31=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << " wars=" << (catalog.wars.size() - wars_before) << "\n";
 					view.activate_ui({preview_ui_action::declare_war, 0});
@@ -4604,7 +4604,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						const bool added = preview_add_country_modifier(data.catalog, view.frontend.playing_country(), "war_taxes", view.state.current_date.value, 30);
 						preview_set_country_flag(events_nation, "mercator_study_flag");
 						const double during = preview_start_modifier(events_nation, "land_maintenance_modifier");
-						preview_expire_country_modifiers(data.catalog, uint16_t(view.state.current_date.value + 31));
+						preview_expire_country_modifiers(data.catalog, preview_day(view.state.current_date.value + 31));
 						study_report << "event_modifier added=" << added << " land_maintenance=" << before << "->" << during << "->" << preview_start_modifier(events_nation, "land_maintenance_modifier") <<
 							" flag=" << preview_has_country_flag(events_nation, "mercator_study_flag") << " still_has=" << preview_has_country_modifier(events_nation, "war_taxes") << "\n";
 						{
@@ -4654,7 +4654,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									preview_roll_events(data.catalog, view.frontend.playing_country(), year, event_dice);
 									preview_run_pulses(data.catalog, view.frontend.playing_country(), unsigned(month + 1), year, event_dice);
 									preview_roll_province_events(data.catalog, view.frontend.playing_country(), year, event_dice);
-									data.catalog.today = uint16_t(view.state.current_date.value + month * 30);
+									data.catalog.today = preview_day(view.state.current_date.value + month * 30);
 									for(size_t guard = 0; !data.catalog.pending_events.empty() && guard < 20; ++guard) {
 										const auto pending = data.catalog.pending_events.front();
 										const auto id = pending.id;
@@ -4662,7 +4662,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										if(const auto* e = preview_find_event(data.catalog, id)) {
 											++fired;
 											if(first_ids.size() < 200) first_ids += id + (pending.province ? "@p" : "") + " ";
-											skipped += preview_apply_event_option(data.catalog, view.frontend.playing_country(), *e, 0, uint16_t(view.state.current_date.value + month * 30), year, pending.from, pending.province);
+											skipped += preview_apply_event_option(data.catalog, view.frontend.playing_country(), *e, 0, preview_day(view.state.current_date.value + month * 30), year, pending.from, pending.province);
 										}
 									}
 								}
@@ -4713,7 +4713,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									const auto capital = data.catalog.countries[player].capital;
 									const int tax_before = data.catalog.province_profiles[capital].development[0];
 									const double monthly_before = data.catalog.countries[player].economy.monthly_tax;
-									const auto skipped729 = preview_apply_event_option(data.catalog, unsigned(player), *e729, 0, uint16_t(view.state.current_date.value), 1444);
+									const auto skipped729 = preview_apply_event_option(data.catalog, unsigned(player), *e729, 0, preview_day(view.state.current_date.value), 1444);
 									preview_aggregate_economy(data.catalog);
 									study_report << "event_729 capital_base_tax=" << tax_before << "->" << data.catalog.province_profiles[capital].development[0] <<
 										" monthly_tax=" << monthly_before << "->" << data.catalog.countries[player].economy.monthly_tax << " skipped=" << skipped729 << "\n";
@@ -4847,7 +4847,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									for(auto const& c : data.catalog.countries) if(c.owned && c.gov_monarchy) { if(!c.ruler.empty()) ++monarchies; if(c.ruler_birth != INT_MIN) ++dated; if(c.regency || c.ruler.empty()) ++regency_start; }
 									size_t deaths = 0, births = 0, heir_deaths = 0, regencies = 0;
 									for(int day = 0; day < 365 * 100; ++day) {
-										data.catalog.today = uint16_t(saved_today + day);
+										data.catalog.today = preview_day(saved_today + day);
 										std::vector<std::wstring> rulers, heirs;
 										for(auto const& c : data.catalog.countries) { rulers.push_back(c.ruler); heirs.push_back(c.heir); }
 										preview_advance_rulers(data.catalog, dice);
@@ -4911,7 +4911,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									const auto saved_today = data.catalog.today;
 									preview_opinion_year_tick(data.catalog);
 									study_report << " after_year insulted=" << opinion_of("insulted") << " had_war=" << opinion_of("had_war_with_us");
-									data.catalog.today = uint16_t(saved_today + 3700);
+									data.catalog.today = preview_day(saved_today + 3700);
 									preview_expire_opinions(data.catalog);
 									study_report << " after_3700_days insulted=" << opinion_of("insulted") << "\n";
 									data.catalog.today = saved_today;
@@ -4967,7 +4967,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									std::mt19937 dice(1444);
 									std::string spawns;
 									for(int month = 1; month <= 12 * 40; ++month) {
-										data.catalog.today = uint16_t(preview_add_months(data.catalog, int(saved_today), month));
+										data.catalog.today = preview_day(preview_add_months(data.catalog, int(saved_today), month));
 										const auto before = data.catalog.institution_spawned;
 										if(month % 12 == 2) preview_institutions_year(data.catalog, dice); // January 1 (the start is November 11)
 										for(size_t k = 0; k < before.size(); ++k)
@@ -5497,7 +5497,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							std::vector<size_t> levels_before;
 							for(auto& k : c.countries) { k.reform_progress = 150; levels_before.push_back(preview_reform_levels_filled(c, k)); }
 							std::mt19937 reform_dice(1444);
-							for(int day = 0; day < 15; ++day) { c.today = uint16_t(saved_today + day); preview_ai_reforms(c, preview_calendar_year(c), reform_dice); }
+							for(int day = 0; day < 15; ++day) { c.today = preview_day(saved_today + day); preview_ai_reforms(c, preview_calendar_year(c), reform_dice); }
 							std::map<std::string, int> picks;
 							size_t enacted = 0, eligible = 0;
 							for(size_t id = 1; id < c.countries.size(); ++id) {
@@ -5790,7 +5790,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										const auto saved_unrest = c.province_local_unrest;
 										const double unrest0 = preview_province_unrest(c, target).total;
 										const bool lower_at_zero = preview_can_change_autonomy(c, fra, target, false);
-										const bool raised = preview_change_autonomy(c, fra, target, true, uint16_t(c.today));
+										const bool raised = preview_change_autonomy(c, fra, target, true, preview_day(c.today));
 										study_report << "autonomy province=" << saved_profile.original_id << " lower_at_0=" << lower_at_zero << " raised=" << raised
 											<< " autonomy=" << c.province_profiles[target].local_autonomy << " unrest=" << unrest0 << "->" << preview_province_unrest(c, target).total
 											<< " lower_after=" << preview_can_change_autonomy(c, fra, target, false) << " capital_raise=" << preview_can_change_autonomy(c, fra, c.countries[fra].capital, true) << "\n";
@@ -5894,7 +5894,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					study_report << "\n";
 					c.cardinals = saved;
 				}
-				const uint16_t start_day = c.today;
+				const preview_day start_day = c.today;
 				study_report << "imperial_authority_month_at_start=" << preview_imperial_authority_month(c) << " (the saves: 0.214)\n";
 				if(const auto hab = c.tag_index.find("HAB"); hab != c.tag_index.end())
 					study_report << "HAB max_manpower=" << c.countries[hab->second].economy.max_manpower << " land_force_limit=" << c.countries[hab->second].economy.land_force_limit
@@ -5906,7 +5906,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				preview_unhandled_effects = &unhandled_effects;
 				for(int month = 1; month <= 12; ++month) {
 					const auto t1 = std::chrono::steady_clock::now();
-					c.today = uint16_t(start_day + month * 30);
+					c.today = preview_day(start_day + month * 30);
 					const int year = 1444 + (month + 10) / 12;
 					for(unsigned id = 1; id < c.countries.size(); ++id) {
 						if(!c.countries[id].owned) continue;

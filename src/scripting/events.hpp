@@ -20,6 +20,7 @@ struct pending_human_n_event {
 	dcon::nation_id n; //18,2
 	slot_type pt; //20,1
 	slot_type ft; //21,1
+	uint16_t padding = 0; // sys::date is 4 bytes
 };
 static_assert(sizeof(pending_human_n_event) ==
 	sizeof(pending_human_n_event::r_lo)
@@ -30,14 +31,15 @@ static_assert(sizeof(pending_human_n_event) ==
 	+ sizeof(pending_human_n_event::e)
 	+ sizeof(pending_human_n_event::n)
 	+ sizeof(pending_human_n_event::pt)
-	+ sizeof(pending_human_n_event::ft));
+	+ sizeof(pending_human_n_event::ft)
+	+ sizeof(pending_human_n_event::padding));
 struct pending_human_f_n_event {
 	uint32_t r_lo = 0; //0,4
 	uint32_t r_hi = 0; //4,4
 	sys::date date; //8,2
-	dcon::free_national_event_id e; //10,2
-	dcon::nation_id n; //12,2
-	uint16_t padding = 0;
+	dcon::free_national_event_id e; //12,2
+	dcon::nation_id n; //14,2
+	uint32_t padding = 0;
 };
 static_assert(sizeof(pending_human_f_n_event) ==
 	sizeof(pending_human_f_n_event::r_lo)
@@ -54,7 +56,7 @@ struct pending_human_p_event {
 	dcon::provincial_event_id e; //2
 	dcon::province_id p; //2
 	slot_type ft; //1
-	uint8_t padding = 0;
+	uint8_t padding[3] = { 0, 0, 0 };
 };
 static_assert(sizeof(pending_human_p_event) ==
 	sizeof(pending_human_p_event::r_lo)
@@ -69,9 +71,9 @@ struct pending_human_f_p_event {
 	uint32_t r_lo = 0; //0,4
 	uint32_t r_hi = 0; //4,4
 	sys::date date; //8,2
-	dcon::free_provincial_event_id e; //10,2
-	dcon::province_id p; //12,2
-	uint16_t padding = 0;
+	dcon::free_provincial_event_id e; //12,2
+	dcon::province_id p; //14,2
+	uint32_t padding = 0;
 };
 static_assert(sizeof(pending_human_f_p_event) ==
 	sizeof(pending_human_f_p_event::r_lo)

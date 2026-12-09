@@ -444,13 +444,15 @@ enum class crisis_mode : uint32_t { inactive = 0, finding_attacker = 1, finding_
 struct great_nation {
 	sys::date last_greatness = sys::date(0);
 	dcon::nation_id nation;
+	uint16_t padding = 0;
 
 	great_nation(sys::date last_greatness, dcon::nation_id nation) : last_greatness(last_greatness), nation(nation) { }
 	great_nation() = default;
 };
 static_assert(sizeof(great_nation) ==
 	sizeof(great_nation::last_greatness)
-	+ sizeof(great_nation::nation));
+	+ sizeof(great_nation::nation)
+	+ sizeof(great_nation::padding));
 
 // used by state selector visually
 struct state_selection_data {

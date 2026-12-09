@@ -44,7 +44,7 @@ inline double preview_hire_price(preview_catalog const& catalog, preview_country
 	const int since = a.since == INT_MIN ? year : int((catalog.start_days + std::max(-int(catalog.start_days), a.since)) / 365);
 	return preview_advisor_salary(catalog, c, a, year) * std::max(1.0, (80.0 - double(year - since)) / 5.0);
 }
-inline bool preview_hire_advisor(preview_catalog const& catalog, preview_country& c, size_t pool_index, uint16_t today, double price = 0) {
+inline bool preview_hire_advisor(preview_catalog const& catalog, preview_country& c, size_t pool_index, preview_day today, double price = 0) {
 	if(pool_index >= c.advisor_pool.size()) return false;
 	c.military.treasury -= price;
 	c.military.expense_book[18] += price;
@@ -301,7 +301,7 @@ inline void preview_ai_advisors(preview_catalog& catalog, unsigned player) {
 		}
 		if(!best_value) break;
 		if(promote) preview_promote_advisor(catalog, c, best, year);
-		else preview_hire_advisor(catalog, c, best, uint16_t(catalog.today), best_price);
+		else preview_hire_advisor(catalog, c, best, preview_day(catalog.today), best_price);
 		}
 	}
 }
