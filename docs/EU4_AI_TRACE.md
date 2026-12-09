@@ -36,6 +36,7 @@ The functions:
 - **Navy** (`FUN_1401200a0`): `NAVY_BUDGET_FRACTION` (0x14233d984), built the same way.
 - **Advisors** (`FUN_1401206a0`): `ADVISOR_BUDGET_FRACTION_MIN` / `_MAX` (`_MERITOCRACY` variants when meritocracy is used).
 - **Other posts** (`FUN_140120d60`, `FUN_140121220` … `FUN_140122790`): forts, state maintenance, corruption, colonies and the rest (defines 0x14233d92c – 0x14233d964).
+  Named 2026-12-09 from their defines: `FUN_140121220` corruption (`CORRUPTION_BUDGET_FRACTION`, `CORRUPTION_COST`, `DEBASE_ADDED_CORRUPTION`), `FUN_140121dc0` state maintenance (`STATE_MAINTENANCE_BUDGET_FRACTION`, `EDICTS_COST_INCREASE`), `FUN_140122180` colonies (`COLONY_BUDGET_FRACTION`, `COLONIAL_MAINTENANCE_FACTOR`, `ai_colonialist`). No post is for buildings or development: they come out of what the posts leave (type 1, the savings). The spender of those savings is not found yet; Mercator's AI never spends them, which is why its treasuries reach 6–12x the EU4 study's (compare_systems.py).
 - **Adjustment** (`FUN_140123ae0`, `FUN_140123f70`): `BUDGETING_ADJUSTMENT_STEP` moves each post's spending up or down on surplus or deficit.
 - **Stealing** (`FUN_140124c30` … `FUN_140128420`): `BUDGET_STEAL_THRESHOLD` moves budget to a post whose priority is that many times higher.
 
