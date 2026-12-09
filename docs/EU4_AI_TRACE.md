@@ -1009,3 +1009,22 @@ and the actual declaration), and the antagonism map's filler.
 With this, the war path is traced from the roll to the posted declaration; for a port, `FUN_140131340` (feasibility:
 reads MIN/MAX_LIBERTY_DESIRE-named defines, logs "Checking easy war...", personalities) is the one large piece left,
 plus the antagonism map that seeds the score.
+
+**The military feasibility `FUN_140131340`** (outline, 2026-12-09; literals read from the exe):
+- It builds both sides' coalitions: the actor and the target, then every country the war-declaration object
+  (vtable `141c80d90`, `FUN_140503e70`) says would be called in (`FUN_1405066c0`), adding each one's strength through
+  `FUN_140130d30` / `FUN_140131220`. When the target is the actor's overlord, the actor's liberty desire
+  (`FUN_1403ca1a0`, clamped to MIN_LIBERTY_DESIRE – MAX_LIBERTY_DESIRE) at the maximum sets an independence flag.
+- Strengths are scaled by four per-country values at +0x494 / 1000 (as the war chances use +0x498).
+- Two shares come out: L = our side / (our side + theirs) for one strength, N = the same for a second (from the
+  strength cache +0x12d8 / `FUN_14093c790`); the int outputs are round(L x 1000)-style values for the caller.
+- The ratio r = (4 N + L) / 5, or (9 N + L) / 10 for the emperor / independence cases; L below 0.2 fails.
+- Feasible when r reaches a threshold: 0.6 (0.45 when the country is weak by force limit or manpower, a flag set
+  from +0x1b7 vs half of max manpower +0xdbc and `FUN_14009a4c0` / +0xfc8 / `FUN_1407ac7f0` checks),
+  -0.02 when re-checking a plan, then by personality: militarist -0.03, capitalist +0.05, diplomat +0.1; for the
+  emperor or independence: -0.04 one time in 9, and for independence also -0.6 one time in 32.
+- "Easy" (param 5) needs r >= 0.8 and L >= 0.7. Without a plan the "Checking easy war" branch also requires the target
+  to be in the actor's list at +0x2178 (unless game rule +0x2150 → +0x34 is 2 or 3), and fails when N < 0.75 or L
+  below the first threshold, or the actor's +0x1fc8 / 3 is below the target's while N < 0.85.
+Remaining for a port: the strength terms inside `FUN_140130d30` (which army and navy measures count) and the
+coalition rule `FUN_1405066c0`.
