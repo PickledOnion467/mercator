@@ -896,3 +896,26 @@ round(1000 x (1 - used / (4 x total))^2) / 1000, with total the country's +0x275
 What Mercator lacks for a port: the AI attitudes (and their attitude objects), trust, favours, vital provinces and
 threat. Mercator has opinions, rivals (`preview_country::rivals`) and historical friends and rivals. AI alliances need
 the attitudes first: in EU4 the attitude decides several -1000 terms.
+
+## The AI's war evaluation (`FUN_14012e160`, ai_foreignminister.cpp:0x4b4 – 0x700; read in outline 2026-12-09)
+
+This is not the antagonism score alone, as noted above: it is the foreign minister's check of a war against a target
+(log lines "Checking wargoal...", "Checking war against", then in order overextension, stability, occupation status,
+karma, current regiments, mercenaries, manpower, loans, validity, transport capacity, revolts, war exhaustion and the
+antagonism score, ending "Returning score: "). Each check can return early (no war). Read so far:
+- Skipped when gamestate +0x74de is set; when both countries have overlords (+0x18f0) that differ, only an
+  `ai_militarist` personality goes on; a subject (+0x18f0 set) cannot, and the casus belli action (vtable `141c7dfd8`,
+  `FUN_140576250`) must be valid.
+- Truce: no war before the date at country +0x2318 → +0x2238.
+- If the actor is the emperor, the two strength thresholds (param 5 and 6) are doubled when `FUN_1403b84e0` finds
+  members, else halved when `FUN_1403d7f90` holds.
+- **The treasury factor** (literals read from the exe): income = the sum of the country's income table (+0x770, 19
+  ints) without slots 7, 9 – 14 and 17; f = min(3, (treasury / 1000) / ((income / 1000 + 5) x 120) + 1), treasury at
+  +0xbb0. The war is "possible" when param_4 >= int(param_5 x f), "easy" when param_4 >= int(param_6 x f). So a country
+  with ten years of income saved needs up to three times the strength margin: savings make the AI more cautious, not
+  less.
+- A country with `FUN_14009a4c0` and more than 25000 at +0xfc8 (likely war exhaustion x 1000 or overextension) has
+  neither; at war with an ally of the target (`FUN_140a68d50` on the target's allies at +0x1b88), neither.
+- The strength caches (`FUN_14093ca70`, +0x96c8 / +0x96d0) feed the comparison that follows.
+Next: the karma block (KARMA_FOR_OFFENSIVE_WAR, KARMA_TOO_LOW, KARMA_JUST_RIGHT_LOW/HIGH, half-way thresholds), the
+regiment, manpower and loan checks, then the caller that sends the declaration.
