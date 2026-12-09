@@ -130,5 +130,8 @@ The commits after 58af532 change documentation only; the checks were rerun on th
 
 AI war declarations: the evaluation `FUN_14012e160` is now traced in outline with its early exits (overextension,
 stability, occupation, karma, regiments, manpower, loans) and the treasury factor (docs/EU4_AI_TRACE.md, "The AI's
-war evaluation"). Still to read before a port: validity, transport, revolts, war exhaustion, the antagonism score, and
-the caller that sends the declaration.
+war evaluation"). Since then the later checks, the score terms and the path to a declaration are traced too: the diplomacy tick
+`FUN_14013d4c0` rolls 0 – 9999 against AGGRESSIVENESS (200) / AGGRESSIVENESS_BONUS_EASY_WAR (300), scaled by
+personality, and hands the best-scoring target (`FUN_1401340c0` → `FUN_14012e160`) to the strategy `FUN_14018fa00`.
+Still to read before a port: the military feasibility `FUN_140131340`, the strategy's war preparation
+`FUN_14018fa00`, and the antagonism map's filler. Not ported this run, for the same reason as alliances.

@@ -966,3 +966,26 @@ Then validity, transport capacity, revolts, war exhaustion and the antagonism sc
   - Then a loop over the actor's war list (+0x1280) follows (not read).
 Not yet read: the base antagonism map's filler, `FUN_140131340` (the military feasibility), and the caller that turns
 the score into a declaration.
+
+**How the war evaluation becomes a declaration** (traced 2026-12-09):
+- `FUN_14013d4c0` is each AI's diplomacy tick ("Checking diplomacy for"). It sets the next tick to 10 + hash % 15 days
+  (minister +0x20), then draws roll = hash % 10000 (`FUN_1414c71b0` on the minister's random state, or the
+  gamestate's +0xb90 when `DAT_1423581c0` is clear) and the two war chances:
+  - war = AGGRESSIVENESS (200), easy war = AGGRESSIVENESS_BONUS_EASY_WAR (300), out of 10000;
+  - x 10 each when country +0x2891 is set, x 10 again when +0x1fc8 (`piVar38[0x7f2]`) is below 2 (literal 10.0);
+  - with the strategy flag +0x11d: war x 0.5, bonus / 1.5;
+  - `ai_diplomat`: both x 0.5; `ai_capitalist`: war / 1.5, bonus / 1.25; `ai_militarist` (and one more personality):
+    x 1.5 (bonus x 1.25 for the second);
+  - x the product of four country values at +0x498 / 1000 (likely the ai war modifiers of the four personality or
+    idea slots, not yet named).
+  It calls the pass `FUN_14013b810(minister, roll, war, war + bonus, ...)`, sorts the wish list (`FUN_140142020`),
+  runs the executor `FUN_14012b1f0`, and when the minister's war flag (+0xa7d) is set and the country is not already
+  preparing (+0x5f3), hands the best war target to the strategy (`FUN_14018fa00(target, easy, possible, ..., cb flag)`).
+- `FUN_1401340c0` (called per target from the pass) gets the casus belli (`FUN_1403c33e0`), scales the two
+  thresholds by sqrt(max(cost, 66,000) x 2^-15) (`FUN_141a4722c`, literal 3.0517578125e-05), calls the evaluation
+  `FUN_14012e160`, and keeps the best positive score at minister +0xa80 with the target at +0xa76 and its flags
+  (+0xa84 possible, +0xa85 easy, +0xa86, +0xa87, +0xa88).
+So an AI declares on its best-scoring target when the 10000-roll falls under its war chance (2% a tick at base, ~1.5
+ticks a month per the define's comment) and the target passed every exit above. Still to read for a port:
+`FUN_140131340` (the military feasibility that yields the ratio r), `FUN_14018fa00` (the strategy's war preparation
+and the actual declaration), and the antagonism map's filler.
