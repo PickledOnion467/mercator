@@ -203,3 +203,7 @@ in place of three), and countries whose history has no ruler get a random one (d
   government modifiers, which would raise it. Not resolved.
 - Scanning the exe for writes to the navy_tradition modifier (index 0x57) as an immediate gives 300 hits, mostly
   other uses of the number, so it does not locate the trade-protection gain.
+- Max manpower and max sailors are computed by `FUN_14034d160` (manpower: the provinces' values plus the national
+  part, all x (1 + global_manpower_modifier), at least 1000) and `FUN_14034dea0` (CalcMaxSailors, country.cpp).
+  Tried as a test: starting manpower = the national part only, minus the start fleet's draw. Two days in, manpower
+  went from 3% exact to 0%, so I reverted it. The country start copies a maximum that includes the provinces.
