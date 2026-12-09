@@ -1028,3 +1028,10 @@ plus the antagonism map that seeds the score.
   below the first threshold, or the actor's +0x1fc8 / 3 is below the target's while N < 0.85.
 Remaining for a port: the strength terms inside `FUN_140130d30` (which army and navy measures count) and the
 coalition rule `FUN_1405066c0`.
+- `FUN_140131220(sides, country, s)` stores each country's signed strength in a map keyed by tag (FNV-1a): the
+  target's side is negated (xor with the sign mask `141dc2690`), and a country already in the map keeps the value of
+  larger magnitude, with an enemy entry never replaced by a friendly one.
+- `FUN_140130d30(sides, country, enemy)` returns the strength as a float in XMM0, which Ghidra's decompile drops
+  (shown as void); it uses the subject's liberty desire (`FUN_1403ca1a0`) against MAX_LIBERTY_DESIRE when the country
+  is a subject of either side, the two border distances `FUN_1402d2250`, the country's army list (+0xde8) and
+  `FUN_14033eb70`. Reading its arithmetic needs the disassembly, not the decompile.
