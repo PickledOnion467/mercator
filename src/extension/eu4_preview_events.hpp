@@ -6862,6 +6862,23 @@ inline void preview_refresh_tolerance_legitimacy(preview_catalog& catalog) {
 		k.tolerance_legitimacy_scale = !preview_uses_horde_unity(catalog, k) && (k.gov_monarchy || k.government_key == "tribal") ? (k.legitimacy - 50.0) / 100.0 : 0.0;
 	}
 }
+// One month of army and navy tradition, in eu4.exe's fixed point (1000 = 1.0; FUN_1404103f0 through FUN_140357360 /
+// FUN_140357390, set by FUN_1403571d0 / its navy twin):
+//   decay = max(0, trunc(tradition x army_tradition_decay / 1000)); step = trunc((army_tradition - decay) x 1000 / 12000);
+//   tradition = clamp(tradition + step, 0, 100000), each division truncating toward zero.
+// Floating point drifted from the saves by up to 0.1 in three months; this gives Ulm 11 -> 10.775 and a start of 5 -> 4.900
+// on 1445.2.2 exactly as saved. The modifier sums are read rounded to EU4's fixed point.
+inline int64_t preview_fixed(double v) { return std::llround(v * 1000.0); }
+inline void preview_tradition_month(preview_country& k) {
+	auto step = [](double& value, double gain, double decay_rate) {
+		int64_t t = preview_fixed(value);
+		const int64_t decay = std::max<int64_t>(0, t * preview_fixed(decay_rate) / 1000);
+		t = std::clamp<int64_t>(t + (preview_fixed(gain) - decay) * 1000 / 12000, 0, 100000);
+		value = double(t) / 1000.0;
+	};
+	step(k.military.army_tradition, preview_country_modifier(k, "army_tradition"), preview_country_modifier(k, "army_tradition_decay"));
+	step(k.navy_tradition, preview_country_modifier(k, "navy_tradition"), preview_country_modifier(k, "navy_tradition_decay"));
+}
 inline void preview_government_values_month(preview_catalog& catalog) {
 	preview_apply_prestige_and_marriages(catalog);
 	preview_apply_level_modifiers(catalog);
@@ -6895,12 +6912,7 @@ inline void preview_government_values_month(preview_catalog& catalog) {
 		// Army and navy tradition (FUN_1404103f0 through FUN_140357360 / FUN_140357390): + (the army_tradition /
 		// navy_tradition modifier - max(0, tradition x army_tradition_decay / navy_tradition_decay)) / 12, within 0 and 100
 		// (SetArmyTradition FUN_1403571d0).
-		{
-			auto& at = k.military.army_tradition;
-			at = std::clamp(at + (preview_country_modifier(k, "army_tradition") - std::max(0.0, at * preview_country_modifier(k, "army_tradition_decay"))) / 12.0, 0.0, 100.0);
-			auto& nt = k.navy_tradition;
-			nt = std::clamp(nt + (preview_country_modifier(k, "navy_tradition") - std::max(0.0, nt * preview_country_modifier(k, "navy_tradition_decay"))) / 12.0, 0.0, 100.0);
-		}
+		preview_tradition_month(k);
 		k.army_professionalism = std::clamp(k.army_professionalism + preview_country_modifier(k, "yearly_army_professionalism") / 12.0, 0.0, 1.0);
 	}
 }

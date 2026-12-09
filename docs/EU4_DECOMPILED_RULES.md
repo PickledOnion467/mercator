@@ -3444,3 +3444,17 @@ Baseline (before any rule change; country `base_tax` excluded, see `exact_check.
 The 1444.11.13 save differs from Mercator's start where the 1445 save agrees (native raw development 3 against 6, splendor,
 unrest), so the 1445 save is the reference for those. Allies: EU4's AI forms alliances in its first months; Mercator's AI
 makes none (the AI diplomacy is not ported).
+
+### Tradition in fixed point (exact)
+
+`FUN_1404103f0` works in integers, 1000 = 1.0: decay = max(0, trunc(tradition × decay / 1000)), step = trunc((gain − decay) ×
+1000 / 12000), tradition = clamp(tradition + step, 0, 100000) (`FUN_1403571d0`). Mercator's floating point drifted by up to
+0.1 in three months. With the integer step and **two steps at setup** (both saves show them: a start of 5 is 4.960 two days
+in, before any month tick, and 4.900 on 1445.2.2 after three ticks; the count of two is read from the saves, inferred; the
+step is traced), army tradition is exact for 497 of 665 countries on 1445.2.2 (3 before) and 496 two days in (1 before).
+Navy tradition two days in: 209 of 278 (0 before).
+
+Open: the remaining army misses are mostly randomly generated start rulers (dice). Navy tradition does not start at
+5 + 2 × DIP for every coastal country: the 1444 save has Austria 2.6, the Timurids 2.6, Lithuania 1.5, France 2.7 and Savoy
+6.3 (back-computed from the two setup steps), which no skill-based rule gives (Austria and the Timurids have different
+DIP). Burgundy and Askikana start at 0 and gain a little by February. Not traced yet.

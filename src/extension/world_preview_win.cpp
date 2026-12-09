@@ -3964,6 +3964,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			preview_aggregate_economy(data.catalog);
 			preview_refresh_trade(data.catalog); // trade from the start's goods (import's was before the start adjustments)
 			preview_ai_merchants(data.catalog, data.catalog.player, true); // the start's merchants, placed at once
+			// Two tradition months before the first day: the 1444.11.13 save (two days in, no month tick yet) has every start
+			// tradition two fixed-point steps down (5 -> 4.960, 11 -> 10.910) and the 1445.2.2 save five (4.900, 10.775).
+			// eu4.exe's setup runs the per-country monthly update (FUN_1402f36c0) from FUN_14075d690; the count of two is read
+			// from the saves (inferred), the step itself is traced (preview_tradition_month).
+			for(auto& k : data.catalog.countries) if(k.owned) { preview_tradition_month(k); preview_tradition_month(k); }
 			preview_aggregate_economy(data.catalog); // with the node powers the merchant republic bonus uses
 			// MERCATOR_CLOCK_PROFILE=<days>: run that many days through update_calendar at full speed and write the time each step
 			// took (milliseconds, totals) to stderr.
