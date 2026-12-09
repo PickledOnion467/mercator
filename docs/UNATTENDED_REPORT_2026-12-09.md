@@ -215,3 +215,8 @@ in place of three), and countries whose history has no ruler get a random one (d
   faster than the 10-year refill allows. Reverted. The real rule probably caps the start draw or the copy in a way
   that touches large and small countries differently, likely reinforcement of under-strength start regiments from the
   pool. I stopped here because of the time box.
+- Also ruled out for start manpower: reinforcement (start regiments carry no strength field, so they are full) and a
+  start of national + capital manpower (two days in, 1 exact, 6 near: unchanged). Reverted. Habsburg's national
+  manpower in Mercator includes the emperor's HRE bonus (56 against the save's 9.7), so the national part at the start
+  moment likely excludes event and HRE modifiers too. Next lead: the order of the start steps in `FUN_140772770`
+  (gamestate.cpp:8520), read only for when each modifier is applied.
