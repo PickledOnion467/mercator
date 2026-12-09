@@ -1,0 +1,116 @@
+# Unattended work, 2026-12-09
+
+The goal: Mercator playable over a whole game, with every calculation giving eu4.exe's result for the same state
+(`GOAL_PROMPT.md`). This report lists the commits, the exactness numbers before and after, the whole-game statistics
+against the EU4 observer study, the 83-day guard, the choices made without you, and what is still open.
+
+## Commits (branch `integration/eu4-interface`, not pushed)
+
+| commit | what |
+|---|---|
+| 3d154dc | `MERCATOR_SEED` and `MERCATOR_BATTLE_SEED` (item 3) |
+| a36b9df | exactness checker (`MERCATOR_EXACT_DUMP`, `tools/eu4_parity/exact_check.py`, `.sh`) and the yearly game log (`MERCATOR_YEAR_LOG`, `run_game.ps1`) (items 4, 5) |
+| 0523b12 | army and navy tradition in eu4.exe's fixed point, with the two setup steps (`FUN_1404103f0`, `FUN_1403571d0`) |
+| 2ccd54e | legitimacy, horde unity, devotion, meritocracy and absolutism months in fixed point (`FUN_1402f36c0`); `exact_diffs.py` |
+| 8937304 | land upkeep in fixed point (`FUN_1403c6970`); the month ledger in the exactness check |
+| bb6fa48 | docs: two tax-table hypotheses tested and rejected |
+| 22f0775, 6740cc1 | docs: alliance acceptance located (`FUN_14039d260`, offer score `FUN_1405132b0`), its terms and strength caches |
+| 4d574fc | `study_summary.py` and `compare_systems.py` (item 5) |
+| 3363911 | peace province cost's `WARSCORE_COST_MODIFIER` and `WARSCORE_COST_ADM_EFF` terms (`FUN_140a18540`) (item 7) |
+| 7a646d3 | docs: the handoff's casus belli item was stale |
+| e3a3603 | docs: the AI budget's remaining posts named; no building post |
+| b561590 | a queued AI event happens only while its trigger holds (`FUN_1402ee280` / `FUN_1406ee2c0`): fixes a game that slowed to over 6 minutes a year from 1632 |
+| 58af532 | AI bankruptcy (`FUN_1400bebd0`, GoBankrupt `FUN_14033b770`): fixes Korea's loan spiral that took the world treasury to -63M; the year log's lowest-treasury side file |
+| (this report) | docs |
+
+Every code commit passed: a clean build (warnings are errors), the 11 tests, a year in parallel equal to
+`MERCATOR_SERIAL_AI=1` (state and unit dumps hash-equal), the exactness check with no value type losing matches, and
+the 83-day guard.
+
+## Exactness (same state, same result)
+
+`exact_check.sh` runs Mercator to a save's date with the save's DLCs and replayed rolls and counts values equal to the
+save at 3 decimals.
+
+| check | before | after |
+|---|---|---|
+| England 1444.11.13 (2 days), country and province values | 72.8% | 77.2% (22,507 of 29,150 with the ledger) |
+| France 1445.02.02 (83 days), country and province values | 78.3% (80.7% without country base_tax) | 83.2% of the same 21,424 values |
+| France 1445.02.02 with the month ledger added | — | 83.0% (24,411 of 29,404) |
+
+Per value type (83 days): army tradition 3 → 497 of 665, navy tradition 6 → 37, legitimacy 471 → 481, army upkeep
+130 → 473; at 2 days navy tradition 0 → 209 and army upkeep 120 → 600. The ledger slots exact at 83 days: tax 521,
+production 372, trade 75, gold 658, advisors 648, interest 665, state upkeep 596, army 473, fleet 642, forts 655,
+missionaries 623, root out corruption 655.
+
+## The 83-day guard
+
+Unchanged by every commit up to 3363911: tax within 2% 615 of 665, production 604 of 663, unrest within 0.05 475 of
+665, recruiters 265 with 156 shared, treasury within 1 397 of 665. After b561590 (events whose trigger fails no longer
+happen; this guard runs on seed 3 without the save's rolls): tax 613, production 605, unrest 472, recruiters 268 with
+157 shared, treasury 399. The exactness check, which replays the save's rolls, is identical per value type before and
+after.
+
+## Whole game (items 1 and 4)
+
+Item 1: the long date run reached day 66,504 cleanly, with stored dates up to 73,245 (past 65,535).
+
+Item 4: three things broke on the way to 1821, and each is fixed:
+- **1632, over 6 minutes a game year.** `flavor_dan.1` (the second Great Mandrowning) refired itself between the owners of
+  provinces 13 and 4141, 99,000 times a day. Mercator ran queued AI events without their trigger; eu4.exe runs a queued
+  event only when its trigger holds (b561590). Found with a stack sampler over the .pdb and a stderr report of days that
+  run more than 1000 AI events, kept in the code.
+- **From 1613, a treasury drain** (the world's total -63M by 1814): Korea's loans compounded, interest outgrew income, and
+  a negative treasury took more loans each month. EU4's AI goes bankrupt in that state; bankruptcy was not modelled
+  (58af532). Found with the new `<year log>.low` side file.
+- The first game run (an older build) stalled at 1632 for the first reason.
+
+The finished game (`D:\mercator_runs\game5`, build 58af532, the default seed): 1444.11.11 to 1821.1.1, 377 years, 11.3 s
+a year on average (11.9 s at most; the goal asks about 17 s), no non-finite or negative treasury at the end, no AI
+event loops. The headless clock-profile run returns exit code 1 by design (every finished run does).
+
+## Mercator's course against EU4's (study_summary.py, compare_systems.py)
+
+The EU4 observer study (`D:\eu4_study\full_run_1`, complete: 1444 – 1821, with no saves from 1491 to 1584; 577 wars)
+against Mercator's whole game, 283 shared years:
+
+| | EU4 1821 | Mercator 1821 | mean ratio Mercator / EU4 |
+|---|---|---|---|
+| wars active | 5 | 0 | 0 |
+| countries with land | 121 | 665 | 3.53 |
+| alliances | 131 | 14 | 0.07 |
+| total treasury | 1,876,417 | 5,190,806 | 6.68 |
+| total development | 61,118 | 18,523 | 0.52 |
+| land regiments | 14,440 | 5,575 | 0.79 |
+
+Mercator's AI declares no wars, makes no new alliances (the 14 are from history) and never spends its savings (no building or development), so
+nothing is conquered, development stays flat and treasuries grow without end. The rules it does run give the same
+result as eu4.exe for the same state (above); the missing part is the AI's choices.
+
+## Choices made without you
+
+- Bankruptcy's subject factor (0.5) applies to every subject: eu4.exe also tests the subject's AI personality and the
+  overlord's government, not identified. The `bankruptcy` modifier lasts BANKRUPTCY_DURATION (inferred). GoBankrupt's
+  other effects (advisors dismissed, recent buildings destroyed, devastation, units disbanded, two fields) are not modelled.
+- The trigger check on queued events lets an undecided trigger through, as before.
+- Item 6 (economy after province changes) needed no code: `preview_aggregate_economy` already runs on the 1st of each
+  month, after a peace and after a cession, and trade refreshes monthly.
+- Item 8 (real casus belli) needed no code: `preview_declare_war` already takes the first held type in `common/cb_types`
+  order. The handoff said otherwise and was corrected. EU4's choice among several held types is still open.
+- Country `base_tax` is left out of the exactness total: the save's value is the province sum plus 12, 36 or 15 (not
+  traced). It is reported separately.
+- The two tradition setup steps at the start are inferred from the saves (both 1444 and 1445 match with two, not with
+  one or three).
+- Two tax-table hypotheses (the 0.083 monthly tooltip path, `FUN_140a10480` flag 0x53; and an integer yearly chain)
+  lost matches and were reverted, as the goal requires.
+- The peace cost's province `local_warscore_cost_modifier` (0x1a6) is not modelled: event modifiers are not reachable
+  from the peace code. `ALLY_PEACE_COST_MULT` stays open: its condition (`FUN_140d894f0`) is not identified.
+
+## Open
+
+- AI systems, in the order the comparison ranks them: war declarations, alliances (acceptance traced in part:
+  `FUN_14039d260`), spending savings on buildings and development (the spender is not found), then peace choices.
+- Exactness: tax (521 of 665 exact; neither tested path explains the rest), production (1% misses for HRE members and
+  free cities), trade (75), navy tradition start values (not 5 + 2 × DIP), legitimacy changes outside the month step.
+- No save loader: later saves (the study's 1585+, the Italy saves) cannot be exact-checked until Mercator can start from
+  a save.
