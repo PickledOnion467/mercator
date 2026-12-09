@@ -135,3 +135,20 @@ war evaluation"). Since then the later checks, the score terms and the path to a
 personality, and hands the best-scoring target (`FUN_1401340c0` → `FUN_14012e160`) to the strategy `FUN_14018fa00`.
 Still to read before a port: the military feasibility `FUN_140131340`, the strategy's war preparation
 `FUN_14018fa00`, and the antagonism map's filler. Not ported this run, for the same reason as alliances.
+
+## Naval strength ported (2026-12-09)
+
+`preview_navy_strength` (eu4_preview_military_sim.hpp) is eu4.exe's `FUN_14036e7a0` in its own fixed point: per fleet,
+the sum of each ship's strength x (base_cannons + hull_size), then / 10 per fleet and / 10 again. Offline it equals
+the save's `navy_strength` for 668 of 668 countries in both the 1444 and 1445 saves. Added to the exactness dump and
+checker: 83 days 25,064 of 30,069 (83.4%; the new type 653 of 665, no other type changed), 2 days 23,128 of 29,815
+(77.6%, new type 621 of 665). Serial = parallel unchanged (state 8acca0cd, units 85b2838b); the function only reads, so
+the guard is unchanged.
+
+Found and left open: the saves' manpower and sailors two days in are 8 – 12 thousand and 12 – 30% of the maximum,
+while Mercator starts both at the maximum (0.2% and 30% exact). eu4.exe also sets them to the maximum in the country
+start (`FUN_1402e64f0`), so the maximum at that moment must be smaller, or something after it draws them down; not
+traced yet.
+
+Change of course: at the user's word, the long static trace of the AI's war and alliance code stopped here (all of it
+is in docs/EU4_AI_TRACE.md). Work now goes to values the saves store and can check directly.

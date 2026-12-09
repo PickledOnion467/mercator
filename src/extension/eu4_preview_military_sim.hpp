@@ -53,6 +53,29 @@ struct preview_military_sim_rules {
 	double days_per_texel_at_speed_one = .253;
 };
 
+// A country's naval strength, as eu4.exe keeps it at country +0x9968 and the save stores it (navy_strength): FUN_14036e7a0.
+// In the exe's 17.15 fixed point (1.0 = 0x8000), per fleet: the sum over its ships of q x (cannons + hull size), q = the
+// ship's strength (1000 = full) << 30 / (1000 << 15), then (sum << 15) / 0x50000; the country's total of those again
+// (<< 15) / 0x50000. Cannons (FUN_140aebeb0) and hull size (FUN_140aecb80) are the unit type's base_cannons and hull_size;
+// the exe adds number_of_cannons / hull_size and scales by their _modifier and per-kind modifiers only for a ship whose
+// +0x40 is set, which no ship in the 1444 and 1445 saves needed (668 of 668 countries match without them in both).
+inline double preview_navy_strength(preview_catalog const& catalog, unsigned country) {
+	int64_t total = 0;
+	for(auto const& fleet : catalog.armies) {
+		if(!fleet.navy || fleet.owner != country) continue;
+		int64_t sum = 0;
+		for(auto const& ship : fleet.units) {
+			if(ship.type >= catalog.unit_types.size()) continue;
+			auto const& type = catalog.unit_types[ship.type];
+			const int64_t hp = int64_t(std::lround(double(ship.strength) * 1000.0));
+			const int64_t q = (hp << 30) / (int64_t(1000) << 15);
+			const int64_t value = int64_t(std::lround(type.base_cannons)) + int64_t(std::lround(type.hull_size));
+			sum += (q * value * 0x8000) >> 15;
+		}
+		total += (sum << 15) / 0x50000;
+	}
+	return double((total << 15) / 0x50000) / 32768.0;
+}
 inline bool preview_at_war(preview_catalog const& catalog, unsigned a, unsigned b) {
 	if(!a || !b || a == b) return false;
 	for(auto const& war : catalog.wars) {

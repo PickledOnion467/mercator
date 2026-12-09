@@ -16,7 +16,7 @@ from collections import defaultdict
 # Austria 98 against 62, Ulm 20 against 5); what it holds is not traced yet.
 COUNTRY_KEYS = ['raw_development', 'num_of_cities', 'average_unrest', 'average_autonomy', 'max_manpower',
                 'max_sailors', 'manpower', 'sailors', 'treasury', 'prestige', 'stability', 'legitimacy', 'army_tradition',
-                'navy_tradition', 'mercantilism', 'splendor', 'num_of_allies', 'num_of_subjects']
+                'navy_tradition', 'navy_strength', 'mercantilism', 'splendor', 'num_of_allies', 'num_of_subjects']
 PROVINCE_KEYS = ['base_tax', 'base_production', 'base_manpower', 'local_autonomy']
 
 
