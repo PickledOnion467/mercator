@@ -1237,7 +1237,7 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 	if(node.key == "has_estate_privilege") return std::ranges::find(c.privilege_keys, value) != c.privilege_keys.end();
 	if(node.key == "num_of_subjects") return double(c.subjects.size()) >= number();
 	// is_in_large_debt (the country flag +0x28a0, set monthly from FUN_14033d390): unless the country went bankrupt in
-	// the last BANKRUPTCY_DURATION years (bankruptcy is not modelled), it has loans and a negative monthly balance, or its
+	// the last BANKRUPTCY_DURATION years, it has loans and a negative monthly balance, or its
 	// loans add up to more than 60 times its income terms (country +0x770, some categories left out; the tooltip is
 	// IN_DEBT_YEARS, so read as 5 years of monthly income). Mercator's income terms: taxation, production and trade; the
 	// balance is that income less the land and naval upkeep and interest.
@@ -1278,6 +1278,7 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 		const double income = c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold + trade;
 		double loans = 0, interest = 0;
 		for(auto const& l : c.military.loans) { loans += l.amount; interest += l.amount * l.interest / 100.0 / 12.0; }
+		if(c.last_bankruptcy != INT_MIN && int(catalog.today) - c.last_bankruptcy < 5 * 365) return no;
 		const bool deficit = !c.military.loans.empty() && income - interest - preview_land_upkeep(catalog, scope.country) - preview_naval_upkeep(catalog, scope.country) < 0;
 		return (deficit || loans > 60.0 * income) == yes;
 	}
@@ -1347,10 +1348,12 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 	// has_advisor = yes: an advisor is employed. current_icon: Orthodox icons are not modelled (none chosen).
 	if(node.key == "has_advisor" && (yes || no) && !scope.province) return std::ranges::any_of(c.advisors, [](auto const& a) { return a.has_value(); }) == yes;
 	if(node.key == "current_icon" && !node.block) return false;
-	// has_truce: a truce of the country runs. is_bankrupt: bankruptcy is not modelled (no).
+	// has_truce: a truce of the country runs. is_bankrupt: it went bankrupt within BANKRUPTCY_DURATION (5) years
+	// (country +0xe00, as GoBankrupt and the AI's test FUN_1400bebd0 read it).
 	if(node.key == "has_truce" && (yes || no) && !scope.province)
 		return std::ranges::any_of(catalog.truces, [&](auto const& t) { return (t.first == scope.country || t.second == scope.country) && t.until > catalog.today; }) == yes;
-	if(node.key == "is_bankrupt" && (yes || no)) return no;
+	if(node.key == "is_bankrupt" && (yes || no) && !scope.province)
+		return (c.last_bankruptcy != INT_MIN && int(catalog.today) - c.last_bankruptcy < 5 * 365) == yes;
 	// Country values Mercator keeps: merchants, the land force limit, the yearly corruption change.
 	if(node.key == "num_of_merchants" && !node.block && !scope.province) return c.merchants >= number();
 	if(node.key == "land_forcelimit" && !node.block && !scope.province && c.economy.known) return c.economy.land_force_limit >= number();

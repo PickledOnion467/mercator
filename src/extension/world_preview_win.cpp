@@ -4026,6 +4026,22 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					std::fprintf(year_log, "%d %zu %zu %zu %zu %.1f %lld %zu %.1f %zu %zu %zu %.2f\n", year, cat.wars.size(), wars_started, owned, alliances / 2,
 						treasury, (long long)development, regiment_total, force_limit, over, cat.decisions_taken.size() - decisions_before, bad, seconds);
 					std::fflush(year_log);
+					// <year log>.low: the country with the lowest treasury, with its cumulative income and expense books (the
+					// ledger slots), to find what drains a treasury.
+					if(static std::FILE* low = [&] { char p2[520] = {}; GetEnvironmentVariableA("MERCATOR_YEAR_LOG", p2, 512); return std::fopen((std::string(p2) + ".low").c_str(), "w"); }(); low) {
+						unsigned worst = 0;
+						for(unsigned id = 1; id < cat.countries.size(); ++id)
+							if(cat.countries[id].owned && (!worst || cat.countries[id].military.treasury < cat.countries[worst].military.treasury)) worst = id;
+						if(worst) {
+							auto const& k = cat.countries[worst];
+							std::fprintf(low, "%d %s %.1f |", year, k.tag.c_str(), k.military.treasury);
+							for(const double v : k.military.income_book) std::fprintf(low, " %.1f", v);
+							std::fprintf(low, " |");
+							for(const double v : k.military.expense_book) std::fprintf(low, " %.1f", v);
+							std::fputc(10, low);
+							std::fflush(low);
+						}
+					}
 					wars_started = 0;
 					decisions_before = cat.decisions_taken.size();
 					year_wall = std::chrono::steady_clock::now();

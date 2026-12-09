@@ -272,6 +272,29 @@ inline bool preview_ai_debase(preview_catalog& catalog, unsigned country, int to
 	c.last_debase = today;
 	return true;
 }
+// GoBankrupt (eu4.exe FUN_14033b770): the date is kept (+0xe00), the `bankruptcy` static modifier is added (FUN_140337a40
+// with its token; for BANKRUPTCY_DURATION 5 years, inferred from the define's use in the tests), each of the three
+// monarch powers (+0x260 / +0x264 / +0x268) falls to at most -100, and the loans (+0xde8) are erased (FUN_1400e6080).
+// Not modelled: a field at +0x1094 that loses 25 (0 - 100, not identified), the advisors dismissed (FUN_140356c00),
+// buildings of the last BANKRUPTCY_BUILDING_DESTRUCTION_THRESHOLD years destroyed, BANKRUPTCY_PROVINCE_DEVASTATION_GAIN
+// devastation, and the units disbanded; when the last bankruptcy is over 5 years old, +0xbd4 also loses a quarter
+// (not identified).
+inline void preview_go_bankrupt(preview_catalog& catalog, unsigned country) {
+	auto& c = catalog.countries[country];
+	c.last_bankruptcy = int(catalog.today);
+	// As preview_add_country_modifier does (declared later, in eu4_preview_events.hpp).
+	if(const auto definition = catalog.named_modifiers.find("bankruptcy"); definition != catalog.named_modifiers.end()) {
+		const preview_day until = preview_day(catalog.today + 5 * 365);
+		const auto held = std::ranges::find_if(c.timed_modifiers, [](auto const& m) { return m.name == "bankruptcy"; });
+		if(held != c.timed_modifiers.end()) held->until = std::max(held->until, until);
+		else {
+			c.timed_modifiers.push_back({"bankruptcy", until});
+			for(auto const& [key, value] : definition->second) c.start_modifiers[key] += value;
+		}
+	}
+	for(auto& p : c.military.power) p = std::min(p, -100.0);
+	c.military.loans.clear();
+}
 // Monthly: interest is paid, loans that come due are repaid when the treasury covers them and otherwise extended for
 // another 60 months (EU4 asks the player; the AI extends), and a treasury below zero takes loans until it is not.
 inline void preview_advance_loans(preview_catalog& catalog) {
@@ -280,6 +303,17 @@ inline void preview_advance_loans(preview_catalog& catalog) {
 		if(!c.owned) continue;
 		c.military.expense_book[1] += preview_monthly_interest(c);
 		c.military.treasury -= preview_monthly_interest(c);
+		// The AI goes bankrupt (eu4.exe FUN_1400bebd0, the AI's bankruptcy test) when it has more than 4 loans (+0xdf8), did
+		// not go bankrupt in the last BANKRUPTCY_DURATION (5) years (+0xe00), and its interest (expense slot 1, +0x7c0) is
+		// above ACCEPTABLE_FRACTION_OF_INTEREST_PAYMENTS (0.3) of its income (the +0x770 slots less the one-off ones, at
+		// least 1); _VASSAL (0.5) for a subject (eu4.exe also needs the subject's AI personality +0x11b unset and the
+		// overlord's government attribute FUN_1407ae260 not to hold; not identified, so every subject takes 0.5).
+		// Mercator's regular income: tax, production, gold and trade (the slots it books).
+		if(id != catalog.player && c.military.loans.size() > 4 && (c.last_bankruptcy == INT_MIN || int(catalog.today) - c.last_bankruptcy >= 5 * 365)) {
+			const double trade = id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0;
+			const double income = std::max(1.0, c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold + trade);
+			if(preview_monthly_interest(c) > (c.overlord ? .5 : .3) * income) preview_go_bankrupt(catalog, unsigned(id));
+		}
 		for(size_t k = 0; k < c.military.loans.size();) {
 			auto& l = c.military.loans[k];
 			if(l.months && --l.months) { ++k; continue; }
