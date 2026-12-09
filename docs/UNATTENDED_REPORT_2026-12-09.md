@@ -169,3 +169,8 @@ is in docs/EU4_AI_TRACE.md). Work now goes to values the saves store and can che
   157 shared, treasury within 1: 399, the same as before.
 - Start regiments in the 1444 save are at full strength, and the manpower shortfall is not a fixed amount per regiment
   (Oji 0.4 with 3, Hasan 0.6 with 4; England 20.1 with 27), so the missing draw is not reinforcement. Still open.
+- The manpower setter `FUN_14034ce80` has 24 callers. The two besides the start fleet that touch every army are
+  `FUN_140d3efd0` (an army's daily step: it takes sailors for ships at +0xdc0 and reads manpower afterwards) and
+  `FUN_140ae37c0` (a unit's disbanding or merging: it returns men up to the maximum). Neither runs before the first
+  day with a full-strength army, so the setup draw is in none of them; the next place to read is the history pass
+  before country.cpp:7201, where the maximum (+0xdbc) the start copies may still be the pre-province value.
