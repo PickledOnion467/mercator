@@ -1,5 +1,7 @@
 #pragma once
 
+// A value in eu4.exe's fixed point (1000 = 1.0), as its integer arithmetic holds it.
+inline int64_t preview_fixed(double v) { return std::llround(v * 1000.0); }
 // EU4's monthly economy and military capacity at the start date, from the installed rules. Every formula here was
 // measured against EU4's own saves (tools/eu4_calibration/README.md); the accuracy notes give the result.
 namespace extension {

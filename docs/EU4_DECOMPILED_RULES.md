@@ -3480,3 +3480,10 @@ maintenance multiplier (a modifier read through `FUN_140ae7600` for the unit) is
 
 Month table, exact on 1445.2.2 after this change: tax 521, production 372, trade 75, gold 658; advisors 648, interest 665,
 state 596, army 473, fleet 642, forts 655, missionaries 623, rooting out corruption 655 (of 665).
+
+**Tax: what the month table is not (tested).** `FUN_140a10480` has a monthly flag that multiplies base tax by 0x53 (0.083)
+instead of dividing by 12; that path is the tooltip's month line. Booking it drops exact tax from 521 to 4 of 665 on
+1445.2.2 (Ulm 1.701 against the save's 1.708 = 20.5 / 12). The function's yearly integer chain (base x trunc(max(0, mods) x
+(1000 - trunc(autonomy x 10 / 1000)) / 1000) / 1000, summed with the flat term, then trunc(/ 12)) gives 517 against
+floating point's 521. So floating point stays; the remaining tax misses have other causes (England 11.23 against 11.671,
+Castile 10.28 against 10.03).

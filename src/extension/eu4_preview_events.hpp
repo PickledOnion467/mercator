@@ -427,7 +427,6 @@ inline bool preview_trigger_profile_on = false;
 // AI's per-country rolls below). 0, the default, leaves the AI rolls as they were.
 inline const uint32_t preview_seed_salt = [] { const char* v = std::getenv("MERCATOR_SEED"); return v ? uint32_t(std::strtoul(v, nullptr, 10)) * 2654435761u : 0u; }();
 // eu4.exe keeps these values in fixed point (1000 = 1.0); Mercator reads its modifier sums rounded to it.
-inline int64_t preview_fixed(double v) { return std::llround(v * 1000.0); }
 // value + trunc(yearly x 1000 / 12000) in fixed point, within 0 and the maximum: the monthly gain of legitimacy (0x88,
 // FUN_140362d50), horde unity (0x89, FUN_140362ac0), devotion (0x87, FUN_140362e30), meritocracy (0x128, FUN_14032a3c0)
 // and absolutism (0x112) in the per-country monthly update FUN_1402f36c0 (integer division, truncating toward zero).
