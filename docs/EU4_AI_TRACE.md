@@ -989,3 +989,23 @@ So an AI declares on its best-scoring target when the 10000-roll falls under its
 ticks a month per the define's comment) and the target passed every exit above. Still to read for a port:
 `FUN_140131340` (the military feasibility that yields the ratio r), `FUN_14018fa00` (the strategy's war preparation
 and the actual declaration), and the antagonism map's filler.
+
+**The declaration itself** (traced 2026-12-09):
+- `FUN_14018fa00(strategy, target, possible, easy, ...)` only records the plan in the AI strategy (+0x214 target,
+  +0x21c – +0x221 flags, +0x228 the date) and, per country with a spy network on the actor, may reveal it: revealed
+  when (day hash + 2017 x tag) % (100 - SPY_NETWORK_DISCOVER_WAR) + SPY_NETWORK_DISCOVER_WAR < network / 100 (posted as
+  command 0x3514 via `FUN_1400bfe50`). It declares nothing.
+- The war is declared later in the diplomacy tick `FUN_14013d4c0` from the country's planned target (country +0x5ec,
+  flags +0x5f3 – +0x5fa, the plan's start date +0x2728):
+  - the plan is dropped when its start date is in the future, or the subject/overlord state (+0x5f9 vs the target's
+    +0x18f7) changed;
+  - it waits until at least 2 months (plus the days counted from a month table) have passed since the plan started;
+  - it re-checks the feasibility `FUN_140131340` and drops the plan if it fails;
+  - optionally, with a 1 in +0x480 chance per tick and when no army is already marked (+0x4c6), it first takes a
+    different action on a province from the country's list at +0x470 (vtable `141c7ee60`, valid by `FUN_14054d2a0` /
+    `FUN_14054b200`, sent when `FUN_1403ae8f0`'s score beats the literal at `141c32f60` or `141c32f7c`);
+  - otherwise it builds the declaration `FUN_140500480(actor, target, 0, today, casus belli)`, and when it is valid
+    (`FUN_14050a0a0`, `FUN_140508db0`) posts it (`FUN_1404e9930` → `FUN_1400bfe50`), then clears the plan.
+With this, the war path is traced from the roll to the posted declaration; for a port, `FUN_140131340` (feasibility:
+reads MIN/MAX_LIBERTY_DESIRE-named defines, logs "Checking easy war...", personalities) is the one large piece left,
+plus the antagonism map that seeds the score.
