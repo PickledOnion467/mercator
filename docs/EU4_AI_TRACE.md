@@ -937,3 +937,32 @@ set when the country is not strong enough by the treasury-scaled threshold above
   below 25% (0xfa / 1000) when not easy.
 - Loans (`FUN_14033d690`): more than 1 loan and only "possible", or more than 4: no war.
 Then validity, transport capacity, revolts, war exhaustion and the antagonism score (not yet read).
+
+**The war evaluation's later checks and the score** (read 2026-12-09; literals read from the exe):
+- No war within 5 x 24 = 120 days (`141fc232c` = 5) of the date the relation stores at +0x34 (`FUN_140a6fd50`).
+- The casus belli / war goal object (`FUN_140500480`, valid by `FUN_14050a0a0`).
+- Without a casus belli (`FUN_14011ed20`) both countries need ports (+0x1c74) or the target must be reachable over
+  land (`FUN_140098840`, `FUN_1403819f0`, adjacency at province +0x4c0, `FUN_140a0f140`); then transport capacity:
+  ships (`FUN_140d73290`) at least min(regiments of either side) / 5, clamped to 5 – 15; then a path for the army
+  (`FUN_14014cc10` / `FUN_14014e3d0`).
+- Revolts: no war when +0xd10 (unrest-ish x 1000) is 3000 or more, or modifier 0xb of the military cache is 3000 or
+  more, unless "easy".
+- Large countries (`FUN_1403d7f90`) and the emperor have extra exits; a country with +0x19e8 set (likely at war
+  already) and not easy does not start another.
+- **Score.** s starts from the antagonism value (the AI's hash map at +0x4e8 by target, + 200 with a war goal, + 400
+  when `FUN_1403b9120` and the actor is the emperor, + 200 when the target is its overlord's... (+0x18f0)). Then:
+  - if the border distance (`FUN_1402d21e0`) exceeds max(`FUN_140350150`, DIPLOMATIC_INTEREST_DISTANCE 150) / 1000,
+    s /= 8 (integer);
+  - without a casus belli: x 0.5 with no allies of the count tested, x 1.5 with more than one;
+  - opinion o of the target: s - (o <= 0 ? o / 20 : o x 0.5) + military cache modifier 0xb / 1000 x 7.5;
+  - each of the two relations: -20 (`FUN_140a68d50`), -10 (`FUN_140a68ba0`), -30 (`FUN_140a69930` with +0xe34 below
+    the define at `14233dbcc`);
+  - feasibility `FUN_140131340` (gives a ratio r, capped at 0.8 when above 0.8), then x `FUN_14010f1e0(2, r > 0.5 ? 2
+    : 4)`;
+  - religion: same religion x 0.75 (unless +0x28a8, which doubles, or the personality `FUN_140099e40`); same group with
+    that personality x f (the treasury factor); different group x 2;
+  - personalities: x 1.3 (`FUN_140099e40`), x 0.5 (`FUN_140099e00`), x 0.5 (`FUN_140099e80`), x f (`FUN_140099ec0` or
+    a flag, with `FUN_14040d2b0`); x 3 when the target is the actor's +0x18f8 (likely its rival-or-claimed overlord).
+  - Then a loop over the actor's war list (+0x1280) follows (not read).
+Not yet read: the base antagonism map's filler, `FUN_140131340` (the military feasibility), and the caller that turns
+the score into a declaration.
