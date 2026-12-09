@@ -188,3 +188,9 @@ scales with min(1, 3 x ports / provinces), and both traditions get x 1.25 at war
 serial = parallel (state 8acca0cd, units 85b2838b), guard unchanged (613 / 605 / 472 / 268 with 157 / 399).
 Left: after 83 days the save keeps more navy tradition than Mercator's monthly decay leaves (about one month's decay
 in place of three), and countries whose history has no ruler get a random one (dice).
+- The monthly tradition change is `FUN_1404103f0` (army: modifiers 0x56 / 0x58, navy: 0x57 / 0x59, called from the
+  monthly country update `FUN_1402f36c0` through `FUN_1404109c0`): modifier - max(0, tradition x decay), the rule
+  Mercator already has, with decay 0.05 from the base static modifier. Navy tradition also gains +1 per province a
+  fleet discovers (`FUN_140d51520`). Between the two saves, the implied extra yearly navy gain varies from 0 to 1.4
+  between countries, so it is not a fixed modifier; it is likely activity such as light ships protecting trade.
+  Not yet traced.
