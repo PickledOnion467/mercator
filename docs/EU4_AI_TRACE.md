@@ -818,3 +818,14 @@ tooltip). Terms in order, plain integers (not fixed point), from the decompile (
 Next: the computed terms' formulas (vital provinces `FUN_140302710`, the power ratio built from +0x96c0 / +0x96c8 /
 +0x9968, threat, army and navy, opinion, trust, distance), and the AI loop that chooses which alliance to propose.
 Mercator's AI makes no alliances: on 1445.2.2, 14 of the 478 countries with allies have the save's count.
+
+**The strength caches the acceptance compares** (`FUN_14093ca70`, results kept at country +0x96c8 without and +0x96d0 with
+the flag): land = country +0xdbc x (the technology's +0x58 + modifier 0x1e0 `military_tactics`) / 1000, and a second
+product counted twice in the sum (from `FUN_140347b60`; likely the navy, not identified). With the flag, subjects whose
+relation object has +0x121 set count in full and allies (+0x19b8) and the +0x1948 list at half (x 500 / 1000). The sum
+is floored at 1.0 and converted to a 64-bit value with 15 fraction bits (x 0x8000 / 1000). The powerful-allies term:
+excess = (with-allies x 0x8000 / the world total at gamestate +0x2398) - own - `141fd2eb8`; when positive, the penalty is
+min(POWERFUL_ALLY_PENALTY, 5 x (k^2 x POWERFUL_ALLY_PENALTY / 2) x excess) with k = `141fd3228` (for the asker, and with
+the full define for the target). +0x96c0 (`FUN_14093c790`) and +0x9968 (`FUN_14036e7a0`) give the army / navy size ratios:
+army term = min(20, ((r x 10) - 10)) and navy term = min(10, ((r' x 5) - 5)) in the 15-bit type, doubled when negative
+under a relation condition.
