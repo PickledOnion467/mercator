@@ -7121,17 +7121,40 @@ inline size_t preview_ai_event_option(preview_catalog const& catalog, preview_ca
 // chosen option and `after` (preview_apply_event_option). Events the options fire join the queue and run in turn the same
 // day when due.
 inline void preview_run_ai_events(preview_catalog& catalog, int year, std::mt19937& dice) {
+	// A day that runs more than 1000 AI events is a chain that keeps refiring: name its events on stderr (20 days at most).
+	static int reported_days = 0;
+	std::map<std::string, size_t> ran;
 	for(size_t guard = 0; guard < 100000; ++guard) {
 		const auto due = std::ranges::find_if(catalog.ai_events, [&](auto const& p) { return p.day <= catalog.today; });
-		if(due == catalog.ai_events.end()) return;
+		if(due == catalog.ai_events.end()) break;
 		const auto event = *due;
 		catalog.ai_events.erase(due);
+		if(guard >= 1000 && reported_days < 20) ++ran[event.id + " " + std::to_string(event.country)];
 		if(event.country >= catalog.countries.size() || !catalog.countries[event.country].owned) continue;
 		const auto* e = preview_find_event(catalog, event.id);
 		if(!e) continue;
+		// A queued event happens only while its trigger holds (country.cpp "Queued event": FUN_1402ee280 calls TriggerEvent
+		// only when FUN_1406ee2c0, the game-rule checks and then the event's trigger FUN_140b98200(event + 0x40), holds).
+		// flavor_dan.1 refires itself between the owners of provinces 13 and 4141 until both are drowned: without this the
+		// chain ran 100000 times a day from 1630. Undecided triggers still run.
+		if(e->trigger && e->document < catalog.event_documents.size()) {
+			const preview_trigger_scope scope{&catalog, event.country, year, 0, event.country, event.from};
+			if(preview_eval_trigger(*catalog.event_documents[e->document], e->trigger, scope) == false) continue;
+		}
 		catalog.ai_events_unhandled += preview_apply_event_option(catalog, event.country, *e, 0, catalog.today, year, event.from, event.province,
 			[&] { return preview_ai_event_option(catalog, *e, event.country, event.province, event.from, year, dice); });
 		++catalog.ai_events_run;
+	}
+	size_t looped = 0;
+	for(auto const& [k, n] : ran) looped += n;
+	if(looped > 1000) {
+		++reported_days;
+		std::fprintf(stderr, "ai events: day %u ran %zu more than 1000 (queue %zu):", unsigned(catalog.today), looped, catalog.ai_events.size());
+		std::vector<std::pair<size_t, std::string>> top;
+		for(auto const& [k, n] : ran) top.push_back({n, k});
+		std::ranges::sort(top, std::greater{});
+		for(size_t i = 0; i < top.size() && i < 6; ++i) std::fprintf(stderr, " %s x%zu", top[i].second.c_str(), top[i].first);
+		std::fprintf(stderr, "\n");
 	}
 }
 // The tag an event's trigger requires at its top level (`tag = X` directly in the trigger block), empty when none.
