@@ -1035,3 +1035,23 @@ coalition rule `FUN_1405066c0`.
   (shown as void); it uses the subject's liberty desire (`FUN_1403ca1a0`) against MAX_LIBERTY_DESIRE when the country
   is a subject of either side, the two border distances `FUN_1402d2250`, the country's army list (+0xde8) and
   `FUN_14033eb70`. Reading its arithmetic needs the disassembly, not the decompile.
+
+**`FUN_140130d30` read from the disassembly (2026-12-09).** It returns a country's weight w in the war (how much of
+its strength counts for its side), not a strength. Inputs: the sides record (actor A at +0, target T at +8, a flag F at
++0x10) and E (the country is counted for the enemy). Literals from the exe.
+- w = 1 for A itself, and for T when F is clear.
+- Base b: when the country is a subject of A or T, with liberty desire ld (`FUN_1403ca1a0`, clamped to
+  MIN_LIBERTY_DESIRE – MAX_LIBERTY_DESIRE, x 1000): b = 1.3 - ld / 1000 x 0.01, then b = 0.2 if below 0.2, else
+  min(1, b). Otherwise b = 0.7 when neither E nor F, else 0.9.
+- Distance d: with F set, from the country's per-country ushort tables at +0x2398 / +0x23b0 (x 1000, the smaller of
+  the two looks-ups for A and T); with F clear, the larger of the two border distances `FUN_1402d2250` to A's and T's
+  +0x14b0. Then x = (d x 1000 / OVERSEAS_DISTANCE) / 1000 + 1 (integer division; -1 when the define is 0), and
+  b = b / x for an enemy (E), b = (b / x + b) x 0.5 otherwise.
+- Armies: n = the country's armies (+0xde8) without the flag +0x27; t = max(0.2, 1 - n / `FUN_14033eb70`(country)).
+- w = (1 - (+0xd10 / 1000) x 0.015) x t x b; x 0.9 when +0x1988 > 0 (already at war); x 0.8 (E) or x 0.5 when +0x289b
+  is set.
+- Then, unless the gamestate's per-country table (+0x1d48) is non-empty with a zero for the country, or E is set:
+  x 0.9, and when F is set also x 1.4.
+`FUN_140131220` keeps each country's largest |w|, negated for the enemy side; the feasibility then sums the sides'
+military strength weighted by these w (the shares L and N above). Left before a port: which strength measures the
+sum uses (the code between the coalition loop and the shares), and the coalition rule `FUN_1405066c0`.
