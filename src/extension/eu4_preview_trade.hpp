@@ -22,6 +22,7 @@ struct preview_trade_result {
 	std::vector<double> income;        // per country, ducats a month
 	std::vector<double> node_value;    // per node: local + incoming
 	std::vector<double> node_retained; // per node: what its collectors share
+	std::vector<std::vector<double>> node_split; // per node: the share of its outgoing value sent along each link
 	std::vector<std::unordered_map<unsigned, double>> power; // per node: country -> trade power
 };
 
@@ -32,7 +33,16 @@ inline double preview_province_trade_power(preview_catalog const& catalog, uint1
 	const double development = profile.development[0] + profile.development[1] + profile.development[2];
 	static constexpr std::array<double, 4> center{0, 5, 10, 25}; // common/centers_of_trade levels 1-3
 	// province_trade_power_value (trade company investments): a flat term added to the base (inferred, like EU4's tooltip).
-	const double flat = p < catalog.province_trade_power_value.size() ? catalog.province_trade_power_value[p] : 0.0;
+	double flat = p < catalog.province_trade_power_value.size() ? catalog.province_trade_power_value[p] : 0.0;
+	// The history's permanent province modifiers: the estuaries' province_trade_power_value 10 (elbe_estuary_modifier ...).
+	// 1445 save: all 49 estuary provinces have it (Hamburg 41.65 = (0.2 x 19 + 10 + 10) x 1.75), and none had it here.
+	double history_modifier = 0;
+	for(auto const& name : profile.modifiers)
+		if(const auto found = catalog.named_modifiers.find(name); found != catalog.named_modifiers.end())
+			for(auto const& [key, value] : found->second) {
+				if(key == "province_trade_power_value") flat += value;
+				else if(key == "province_trade_power_modifier") history_modifier += value;
+			}
 	const double base = .2 * development + center[std::min<size_t>(3, profile.center_of_trade)] + flat + profile.goods_trade_power_value;
 	// The owner's mercantilism (history; 10 by default): global_prov_trade_power_modifier 2.0 x mercantilism%. 1445 save:
 	// Memmingen (25) has 3.900 = 0.2 x 13 x 1.5.
@@ -40,7 +50,7 @@ inline double preview_province_trade_power(preview_catalog const& catalog, uint1
 	const double mercantilism = holder && holder < catalog.countries.size() ? catalog.countries[holder].mercantilism : 10.0;
 	// The trade good's province block: province_trade_power_modifier (fur, tobacco, dyes +0.1, cloves +0.2) and
 	// province_trade_power_value (silk +2). 1445 save: Swedish fur provinces 0.767, 8% above Mercator without it.
-	double modifier = 1.0 + (profile.coastal ? .25 : 0.0) + .02 * mercantilism + profile.goods_trade_power_modifier;
+	double modifier = 1.0 + (profile.coastal ? .25 : 0.0) + .02 * mercantilism + profile.goods_trade_power_modifier + history_modifier;
 	// The owner's other global_prov_trade_power_modifier (ideas, reforms ...).
 	if(holder && holder < catalog.countries.size())
 		if(const auto found = catalog.countries[holder].start_modifiers.find("global_prov_trade_power_modifier"); found != catalog.countries[holder].start_modifiers.end())
@@ -68,6 +78,7 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 	result.income.assign(countries, 0.0);
 	result.node_value.assign(nodes, 0.0);
 	result.node_retained.assign(nodes, 0.0);
+	result.node_split.assign(nodes, {});
 	if(nodes < 2) return result;
 	std::vector<double> local(nodes, 0.0);
 	// power[node][country]
@@ -217,6 +228,9 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 		else if(k.overlord && k.overlord < countries)
 			if(const auto t = catalog.subject_trade_transfer.find(k.subject_type); t != catalog.subject_trade_transfer.end())
 				if(t->second.first || (t->second.second && is_merchant_republic(k.overlord))) receiver[c] = k.overlord;
+		// Comparison runs: a transfer the save's AI agreed after the start, from its date (1445 save: BLM to SUN, MNA to MGD ...;
+		// their provinces' goods were 21-24% low without it, through bonus_from_merchant_republics' node share).
+		if(!receiver[c] && k.transfer_trade_to && k.transfer_trade_to < countries && int(catalog.today) >= k.transfer_trade_day) receiver[c] = k.transfer_trade_to;
 	}
 	for(size_t n = 1; n < nodes; ++n) {
 		std::vector<std::pair<unsigned, double>> moves;
@@ -266,9 +280,12 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 			const double sent = total * (1.0 - retention);
 			double steered = 0;
 			for(const auto v : steer) steered += v;
-			for(size_t k = 0; k < out.size(); ++k)
+			result.node_split[n].assign(out.size(), 0.0);
+			for(size_t k = 0; k < out.size(); ++k) {
+				result.node_split[n][k] = steered > 0 ? steer[k] / steered : 1.0 / double(out.size());
 				if(out[k] < nodes)
 					incoming[out[k]] += steered > 0 ? sent * steer[k] / steered * 1.05 : sent / double(out.size());
+			}
 		}
 		if(collectors > 0)
 			for(auto const& [c, value] : power[n])
@@ -352,6 +369,7 @@ inline void preview_refresh_trade(preview_catalog& catalog) {
 	auto result = preview_compute_trade(catalog);
 	catalog.country_trade_income = std::move(result.income);
 	catalog.trade_node_retained = result.node_retained;
+	catalog.trade_node_split = result.node_split;
 	catalog.trade_node_value = std::move(result.node_value);
 	catalog.trade_node_power = std::move(result.power);
 }
@@ -380,7 +398,7 @@ inline void preview_refresh_trade(preview_catalog& catalog) {
 // (+0xb4) that multiplies the steering value by 1.5, caravan power replacing the power bonus inland, the steering value's
 // AI term at country +0x2440 +0x20 (taken as 0), the light-ship halving of the direction score and the protection of
 // merchants that feed another merchant from being moved.
-inline void preview_ai_merchants(preview_catalog& catalog, unsigned player) {
+inline void preview_ai_merchants(preview_catalog& catalog, unsigned player, bool start) {
 	const size_t nodes = catalog.trade_outgoing.size(), countries = catalog.countries.size();
 	if(nodes < 2 || catalog.trade_node_value.size() < nodes || catalog.trade_node_power.size() < nodes) return;
 	const int month_end = int(catalog.today) + 30;
@@ -414,7 +432,7 @@ inline void preview_ai_merchants(preview_catalog& catalog, unsigned player) {
 		auto& k = catalog.countries[c];
 		if(c == player || !k.owned || !k.capital || k.capital >= catalog.province_profiles.size()) continue;
 		if(k.merchant_ai_next < 0) k.merchant_ai_next = int(catalog.today) + int((c * 7919u + catalog.today) % 25u);
-		if(k.merchant_ai_next >= month_end) continue;
+		if(!start && k.merchant_ai_next >= month_end) continue;
 		const uint16_t home = catalog.province_profiles[k.capital].trade_node_index;
 		if(!home || home >= nodes) continue;
 		double range = 0;
@@ -424,8 +442,9 @@ inline void preview_ai_merchants(preview_catalog& catalog, unsigned player) {
 		range *= 1 + k.trade_range_bonus;
 		double reduced_penalty = 0;
 		if(const auto f = k.start_modifiers.find("reduced_trade_penalty_on_non_main_tradenode"); f != k.start_modifiers.end()) reduced_penalty = f->second;
-		while(k.merchant_ai_next < month_end) {
-			k.merchant_ai_next += 10 + int((c * 2654435761u + unsigned(k.merchant_ai_next)) % 15u);
+		int start_passes = start ? 1 : 0;
+		while(start ? start_passes-- > 0 : k.merchant_ai_next < month_end) {
+			if(!start) k.merchant_ai_next += 10 + int((c * 2654435761u + unsigned(k.merchant_ai_next)) % 15u);
 			const auto merchant_at = [&](size_t n) { return std::ranges::find(k.merchants_placed, uint16_t(n), &preview_country::merchant::node); };
 			const auto has_merchant = [&](size_t n) { return merchant_at(n) != k.merchants_placed.end(); };
 			const auto collects = [&](size_t n) { const auto m = merchant_at(n); return n == home || (m != k.merchants_placed.end() && !m->steer); };
@@ -476,6 +495,15 @@ inline void preview_ai_merchants(preview_catalog& catalog, unsigned player) {
 					if(catalog.owners[p] == c && catalog.province_profiles[p].trade_node_index == n) return true;
 				const auto found = n < catalog.trade_node_location.size() ? compact_of.find(catalog.trade_node_location[n]) : compact_of.end();
 				if(found == compact_of.end() || found->second >= catalog.army_positions.size() || catalog.army_positions[found->second].x < 0.f) return false;
+				// The node's location province must be discovered by the country (FUN_1403532c0: TRADER_NOT_DISCOVERED, the
+				// province's per-country discovered bits at +0x5e0), checked before the range. Taken from the history's
+				// discovered_by (technology group or tag) or ownership; discovery during play is not modelled.
+				{
+					auto const& loc = catalog.province_profiles[found->second];
+					const bool known = (found->second < catalog.owners.size() && catalog.owners[found->second] == c) ||
+						std::ranges::any_of(loc.discovered_by, [&](std::string const& d) { return d == k.tag || d == k.technology_group_key; });
+					if(!known) return false;
+				}
 				const auto at = pixels(found->second);
 				return std::ranges::any_of(own[c], [&](glm::vec2 o) { return glm::distance(o, at) <= range; });
 			};
@@ -501,12 +529,17 @@ inline void preview_ai_merchants(preview_catalog& catalog, unsigned player) {
 			// One merchant on its way at a time (FUN_1401bc1e0 returns while a record is travelling, +0x18 = 1).
 			if(std::ranges::any_of(k.merchants_placed, [](auto const& t) { return t.days_left > 0; })) continue;
 			const bool free = double(k.merchants_placed.size()) + 1 <= k.merchants;
+			if(start && (!free || !best)) break;
 			if(!free && worst < k.merchants_placed.size()) {
 				if(worst_value < 0) { k.merchants_placed.erase(k.merchants_placed.begin() + worst); changed = true; continue; }
 				if(!best || k.merchants_placed[worst].node == best || best_value <= worst_value * 1.5) continue;
 				k.merchants_placed.erase(k.merchants_placed.begin() + worst);
 			} else if(!free || !best) continue;
-			preview_country::merchant m{uint16_t(best), steer_target(best), 0, preview_merchant_days(catalog, unsigned(c), uint16_t(best))};
+			// At the start (start = true) each AI country's first merchant is in place at once (inferred, not traced: the 1444 save,
+			// two days in, has 797 merchants placed by 662 countries, Venice's in Wien and Ragusa and Ming's in Xi'an among them,
+			// 4-7 days' travel away; 245 more are still travelling). Placing all of them at once over-places (1024; 633 matching),
+			// placing the first matches 444 at day 2 (none before). The rest follow from the regular evaluation.
+			preview_country::merchant m{uint16_t(best), steer_target(best), 0, start ? uint16_t(0) : preview_merchant_days(catalog, unsigned(c), uint16_t(best))};
 			if(m.steer) {
 				double top = -1;
 				for(size_t i = 0; i < out_of[best].size(); ++i) {

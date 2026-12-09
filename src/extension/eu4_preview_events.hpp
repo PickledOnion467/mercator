@@ -10,6 +10,7 @@
 #include <map>
 #include <optional>
 #include <random>
+#include <set>
 
 namespace extension {
 namespace {
@@ -95,6 +96,13 @@ inline std::optional<unsigned> preview_scope_country(preview_trigger_scope const
 // on the country; patriarch_authority_local (local_unrest) in its provinces of its religion (preview_province_unrest; its
 // local_manpower_modifier is not modelled). Start values: 0 (the 1444 save has MOS 0.1, NOV, MOL and WAL 0.05 two days
 // in, from a source not identified).
+// Horde unity (instead of legitimacy) needs The Cossacks: the game's own script gives add_horde_unity only with has_dlc = "The
+// Cossacks" and steppe_horde, else stability (steppe_flavor.txt). The 1445 save (6 DLCs, no Cossacks) has its hordes at
+// legitimacy 100, horde unity 0; the 1444 save (21 DLCs) at horde unity 100, legitimacy 0.
+inline bool preview_uses_horde_unity(preview_catalog const& catalog, preview_country const& c) {
+	return std::ranges::find(c.reform_keys, std::string("steppe_horde")) != c.reform_keys.end() &&
+		std::ranges::find(catalog.active_dlcs, std::string("The Cossacks")) != catalog.active_dlcs.end();
+}
 inline bool preview_has_patriarchs(preview_catalog const& catalog, preview_country const& c) {
 	return catalog.religion_uses.contains(c.religion_key + ":has_patriarchs");
 }
@@ -139,7 +147,8 @@ inline size_t preview_reform_levels_filled(preview_catalog const& catalog, previ
 	if(levels == catalog.reform_levels.end()) return 0;
 	size_t filled = 0;
 	for(auto const& level : levels->second) {
-		if(!std::ranges::any_of(level, [&](std::string const& r) { return std::ranges::find(c.reform_keys, r) != c.reform_keys.end(); })) break;
+		if(std::ranges::find(c.vacant_reform_levels, filled) == c.vacant_reform_levels.end() &&
+				!std::ranges::any_of(level, [&](std::string const& r) { return std::ranges::find(c.reform_keys, r) != c.reform_keys.end(); })) break;
 		++filled;
 	}
 	return filled;
@@ -283,6 +292,17 @@ inline std::optional<std::pair<double, double>> preview_opinion_range(preview_ca
 	}
 	if(std::ranges::find(a.historical_friends, b.tag) != a.historical_friends.end()) add(op("historical_friend"));
 	if(std::ranges::find(a.historical_rivals, b.tag) != a.historical_rivals.end()) add(op("historical_rival"));
+	// Rivals (the fixed opinion modifiers rival -100 and allied_to_rival -25; not traced in eu4.exe, inferred): the holder's
+	// rivals (preview_country::rivals, from their day), and once when the other is allied with one of them. 1445 save: the
+	// Pope rivals Provence, Venice and Savoy, and those three took statue_in_restraint_of_appeals, whose allow needs the
+	// Pope's opinion below -50.
+	{
+		const auto rival_of_holder = [&](unsigned x) {
+			return std::ranges::any_of(a.rivals, [&](auto const& r) { return r.first == x && r.second <= int(catalog.today); });
+		};
+		if(rival_of_holder(other)) add(op("rival"));
+		else if(std::ranges::any_of(b.allies, rival_of_holder)) add(op("allied_to_rival"));
+	}
 	// Border friction (when they border): the other's friction towards the holder is the fort level (province +0x3e4 plus
 	// the capital's, FUN_140a26b90) of the first of its provinces FUN_14040e770 finds next to the holder (the order is not
 	// traced: the range spans the bordering provinces' levels). x1.25 when the holder's capital borders the other; times
@@ -327,6 +347,13 @@ inline std::optional<std::pair<double, double>> preview_opinion_range(preview_ca
 	return std::pair{lo, hi};
 }
 inline std::optional<bool> preview_eval_trigger(mercator::eu4::script::Document const& doc, uint32_t block, preview_trigger_scope const& scope, bool any = false);
+// An estate's influence counts 0.5 x its land share (the start's split, eu4_preview_import.hpp), so a change of land
+// carries 0.5 x the change into the influence. The 1445 save: the countries that seized land hold the clergy's influence
+// below 40 (its neutral +0.2 tax scaled by 0.5, not 0.75; FUN_140717910's bands are strict), where 40 held before.
+inline void preview_estate_land_moved(preview_country& c, size_t e, double before) {
+	if(e < c.estate_influence.size() && e < c.estate_land.size())
+		c.estate_influence[e] = std::clamp(c.estate_influence[e] + .5 * (c.estate_land[e] - before), 0.0, 100.0);
+}
 struct preview_unrest { double total = 0, local = 0, national = 0, culture = 0, religion = 0, catholic = 0, separatism = 0; };
 inline preview_unrest preview_province_unrest(preview_catalog const& catalog, uint16_t p);
 inline bool preview_culture_accepted(preview_catalog const& catalog, preview_country const& c, std::string const& culture);
@@ -399,6 +426,15 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		auto const& k = node.key;
 		if(k == "has_dlc") return std::ranges::find(catalog.active_dlcs, value) != catalog.active_dlcs.end();
 		if(k == "is_year") return scope.year >= int(number());
+		// Game-setup facts, fixed for a normal game: no Random New World, no custom nation, no tutorial, end-game tags allowed
+		// (the default game rule), and the game has started once rules run.
+		if(k == "is_random_new_world" || k == "is_playing_custom_nation" || k == "is_tutorial_active" || k == "end_game_tags_blocked") return no;
+		if(k == "has_game_started") return yes;
+		// max_manpower = N: maximum manpower of at least N thousand.
+		if(k == "max_manpower" && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) return c.economy.max_manpower / 1000.0 >= number();
+		// have_had_reform = X: X is among the reforms in effect (the reform history is not kept: an approximation that misses
+		// reforms since replaced).
+		if(k == "have_had_reform" && !scope.province) return std::ranges::find(c.reform_keys, value) != c.reform_keys.end();
 		if(!scope.province && !(value == "ROOT" || value == "FROM" || value == "PREV" || value == "THIS")) {
 			if(k == "tag" || k == "TAG") return c.tag == value;
 			if(k == "religion") return c.religion_key == value;
@@ -1137,7 +1173,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	// horde horde unity (meritocracy needs the Mandate of Heaven; inferred from the game's description).
 	if(node.key == "legitimacy_equivalent" && !node.block && !scope.province) {
 		double v = c.legitimacy;
-		if(std::ranges::find(c.reform_keys, std::string("steppe_horde")) != c.reform_keys.end()) v = c.horde_unity;
+		if(preview_uses_horde_unity(catalog, c)) v = c.horde_unity;
 		else if(c.gov_republic) v = c.republican_tradition;
 		else if(c.gov_religion) v = c.devotion;
 		return v >= number();
@@ -1275,8 +1311,15 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		for(auto const& army : catalog.armies) if(army.owner == scope.country && army.navy == navy) units += army.units.size();
 		return double(units) / limit >= number();
 	}
-	// army_size is left undecided: read as regiments it would stop 297 of the 1445 save's 495 land seizures (countries under 6
-	// regiments, seize_land's x 0.2), so its scale in eu4.exe is not regiments; not traced.
+	// army_size = N: N regiments or more in the country's armies (inferred). It was left undecided while estates started at
+	// 30, when seize_land's x 0.2 (NOT all estates at 50 and NOT army_size = 6) would have hit every small country; with
+	// the start at 50 it only bites after a loss of loyalty: the 1445 save's heirless theocracies after theocracy.1 seize
+	// with 6 regiments (Muenster, Trier, Utrecht, Liege) and not with 5 (Augsburg, Alsace, Mainz, Salzburg, Verden, Magdeburg).
+	if(node.key == "army_size" && !node.block && !scope.province) {
+		size_t units = 0;
+		for(auto const& army : catalog.armies) if(army.owner == scope.country && !army.navy) units += army.units.size();
+		return double(units) >= number();
+	}
 	// land_maintenance / naval_maintenance = X: the slider at X or more.
 	if(node.key == "land_maintenance" && !node.block && !scope.province) return c.land_maintenance >= number();
 	if(node.key == "naval_maintenance" && !node.block && !scope.province) return c.naval_maintenance >= number();
@@ -1339,6 +1382,9 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	}
 	// accepted_culture = X: X is one of the country's accepted cultures (the history's; promotions in play are choices).
 	if(node.key == "accepted_culture") return std::ranges::find(c.accepted_culture_keys, value) != c.accepted_culture_keys.end();
+	// uses_devotion: the government's reforms have has_devotion (theocracies), not the religion. seize_land's ai_will_do is 0
+	// for a country that uses devotion and has no heir, so the HRE theocracies keep their land (1445 save: Alsace church 35).
+	if(node.key == "uses_devotion" && (yes || no) && c.gov_known) return c.gov_devotion == yes;
 	// uses_piety / uses_karma / ... = yes: the country's religion has that flag.
 	if(node.key.starts_with("uses_") && (yes || no)) return catalog.religion_uses.contains(c.religion_key + ":" + node.key) == yes;
 	// None in the preview yet: former colonial nations, revolutions, policies (the player's or the AI's choice).
@@ -1458,6 +1504,11 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 	if(scope.province) {
 		auto const& profile = catalog.province_profiles[scope.province];
 		const double development = profile.development[0] + profile.development[1] + profile.development[2];
+		// A variable in place of the number (estate_church_develop_x: base_tax = "province_adm_var"): province variables are
+		// not kept, so undecided.
+		if((node.key == "development" || node.key == "base_tax" || node.key == "base_production" || node.key == "base_manpower") &&
+				!value.empty() && !std::isdigit(static_cast<unsigned char>(value[0])) && value[0] != '-' && value[0] != '.')
+			return std::nullopt;
 		if(node.key == "development") return development >= number();
 		if(node.key == "base_tax") return profile.development[0] >= number();
 		if(node.key == "base_production") return profile.development[1] >= number();
@@ -1688,6 +1739,17 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			return catalog.province_profiles[other].continent_key == profile.continent_key;
 		}
 		if(node.key == "has_climate") return profile.climate_key == value;
+		// has_winter = mild_winter / normal_winter / severe_winter: the province's map/climate.txt winter (zones 1, 2, 3).
+		// development_discounting_tribal = N: the province's development at least N (the tribal-land discount is not
+		// modelled; it matters only for tribal land, which no 1444 province has). Tradegoods' chance uses it (cloth, glass,
+		// paper need 18).
+		if(node.key == "development_discounting_tribal" && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0])))
+			return double(profile.development[0] + profile.development[1] + profile.development[2]) >= number();
+		if(node.key == "is_random_new_world") return value == "no"; // Random New World is not supported: always off
+		if(node.key == "has_winter") {
+			const int zone = scope.province < catalog.winter_zones.size() ? int(catalog.winter_zones[scope.province]) : 0;
+			return (value == "mild_winter" && zone == 1) || (value == "normal_winter" && zone == 2) || (value == "severe_winter" && zone == 3);
+		}
 		if(node.key == "has_terrain") return profile.terrain_name == value;
 		if(node.key == "culture_group") return profile.culture_key.empty() ? std::nullopt : std::optional<bool>(catalog.culture_group_of(profile.culture_key) == value);
 		if(node.key == "religion_group") return profile.religion_key.empty() ? std::nullopt : std::optional<bool>(catalog.religion_group_of(profile.religion_key) == value);
@@ -1996,7 +2058,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 		if(node.key == "legitimacy") return c.legitimacy >= n;
 		// legitimacy_or_horde_unity: horde unity for a steppe horde, legitimacy otherwise.
 		if(node.key == "legitimacy_or_horde_unity")
-			return (std::ranges::find(c.reform_keys, std::string("steppe_horde")) != c.reform_keys.end() ? c.horde_unity : c.legitimacy) >= n;
+			return (preview_uses_horde_unity(catalog, c) ? c.horde_unity : c.legitimacy) >= n;
 		// crown_land_share: the crown's share of land (percent), when every estate condition was decided.
 		if(node.key == "crown_land_share") {
 			if(!c.estates_known) return std::nullopt;
@@ -2180,17 +2242,45 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 			else if(p.key == "loyalty" || p.key == "influence") amount = std::atof(p.value.c_str());
 			else if(p.key == "modifier" || p.key == "desc") desc = p.value;
 		}
+		bool less_than = false;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+			if(doc.nodes[part].key == "less_than" && doc.nodes[part].value == "yes") less_than = true;
+		const auto holds = [&](size_t e) {
+			double v = 0;
+			if(node.key == "estate_loyalty") v = e < c.estate_loyalty.size() ? c.estate_loyalty[e] : 0.0;
+			else {
+				v = e < c.estate_influence.size() ? c.estate_influence[e] : 0.0;
+				for(auto const& m : c.estate_influence_modifiers) if(m.estate == e) v += m.influence;
+			}
+			return less_than ? v < amount : v >= amount;
+		};
+		// estate = all: every estate the country has (inferred from seize_land: the 1445 save's seizers, all estates near 30,
+		// spawn no rebels; the seven whose theocracy.1 option left an estate at 15 do).
+		if(estate == "all" && node.key != "has_estate_influence_modifier") {
+			if(c.estate_keys.empty()) return false;
+			for(size_t e = 0; e < c.estate_keys.size(); ++e) if(!holds(e)) return false;
+			return true;
+		}
 		const auto at = std::ranges::find(c.estate_keys, estate);
 		if(at == c.estate_keys.end()) return false;
 		const size_t e = size_t(at - c.estate_keys.begin());
 		if(node.key == "has_estate_influence_modifier")
 			return std::ranges::any_of(c.estate_influence_modifiers, [&](auto const& m) { return m.estate == e && m.desc == desc; });
-		if(node.key == "estate_loyalty") return e < c.estate_loyalty.size() && c.estate_loyalty[e] >= amount;
-		double influence = e < c.estate_influence.size() ? c.estate_influence[e] : 0.0;
-		for(auto const& m : c.estate_influence_modifiers) if(m.estate == e) influence += m.influence;
-		return influence >= amount;
+		return holds(e);
 	}
 	if(node.key == "has_estate") return std::ranges::find(c.estate_keys, value) != c.estate_keys.end();
+	// Estate agendas and crown land interactions: has_any_estates, has_any_active_estate_agenda (an agenda started by
+	// start_estate_agenda and not yet completed), can_use_crown_land_interaction = key (its cooldown has passed and its
+	// trigger holds; summon_the_diet's ai_will_do asks it of seize_land).
+	if(node.key == "has_any_estates" && (yes || no)) return !c.estate_keys.empty() == yes;
+	if(node.key == "has_any_active_estate_agenda" && (yes || no)) return (c.active_agenda >= 0) == yes;
+	if(node.key == "can_use_crown_land_interaction" && !node.block && !scope.province) {
+		const auto it = std::ranges::find_if(catalog.crown_land_interactions, [&](auto const& x) { return x.key == value; });
+		if(it == catalog.crown_land_interactions.end()) return std::nullopt;
+		if(const auto ready = c.interaction_ready.find(value); ready != c.interaction_ready.end() && ready->second > int(catalog.today)) return false;
+		if(!it->trigger) return true;
+		return preview_eval_trigger(*catalog.event_documents[it->document], it->trigger, scope);
+	}
 	// is_great_power: among the ranked great powers (preview_rank_great_powers); undecided before the first ranking.
 	if(node.key == "is_great_power" && (yes || no)) {
 		if(catalog.great_powers.empty()) return std::nullopt;
@@ -2632,6 +2722,42 @@ inline void preview_opinion_year_tick(preview_catalog& catalog) {
 }
 // Power projection entries decay towards 0 by their yearly_decay at the year tick (inferred: the timing of this decay
 // is not traced; opinions decay at the year tick). Entries at 0 are dropped.
+// The country's power projection: the sum of its entries rounded to a whole number (the saves' current_power_projection:
+// has_rival 1.5 gives 2, 1.166 and 1.332 give 1, 1.83 gives 2), at least 0.
+inline double preview_power_projection(preview_country const& k) {
+	double sum = 0;
+	for(auto const& [type, value] : k.power_projection) sum += value;
+	return std::max(0.0, double(std::lround(sum)));
+}
+// The monthly has_rival entry (inferred from both saves, not traced): it appears at 1 with the first rival and gains
+// n / 12 at each monthly update for n rivals, cut to 0.001 (1444 save, two updates in: 1.166, 1.332 and 1.5 for 1, 2 and 3
+// rivals; 1445 save, five: 1.415, 1.830 and 2.25; a second rival chosen 1444.12.10 gives 1.581), at most its max (15).
+inline void preview_rival_power_projection_month(preview_catalog& catalog) {
+	for(auto& k : catalog.countries) {
+		if(!k.owned) continue;
+		int n = 0;
+		for(auto const& [other, day] : k.rivals) if(day <= int(catalog.today) && other < catalog.countries.size() && catalog.countries[other].owned) ++n;
+		if(!n) continue;
+		auto entry = std::ranges::find(k.power_projection, std::string("has_rival"), &std::pair<std::string, double>::first);
+		if(entry == k.power_projection.end()) { k.power_projection.emplace_back("has_rival", 1.0); entry = k.power_projection.end() - 1; }
+		double top = 15;
+		if(const auto def = catalog.power_projection_defs.find("has_rival"); def != catalog.power_projection_defs.end()) top = def->second.max;
+		entry->second = std::min(top, entry->second + std::floor(n * 1000.0 / 12.0 + 1e-9) / 1000.0);
+	}
+}
+// Re-applies only the power_projection static (as preview_apply_level_modifiers does), for the monthly prestige update.
+inline void preview_apply_power_projection_static(preview_catalog& catalog) {
+	const auto terms = catalog.level_static_modifiers.find("power_projection");
+	if(terms == catalog.level_static_modifiers.end()) return;
+	for(auto& k : catalog.countries) {
+		if(!k.owned) continue;
+		const double now = preview_power_projection(k) / 100.0;
+		double& applied = k.static_scale_applied["power_projection"];
+		if(now == applied) continue;
+		for(auto const& [key, value] : terms->second) k.start_modifiers[key] += value * (now - applied);
+		applied = now;
+	}
+}
 inline void preview_power_projection_year_tick(preview_catalog& catalog) {
 	for(auto& c : catalog.countries) {
 		for(auto& [type, value] : c.power_projection) {
@@ -2756,7 +2882,7 @@ inline double preview_missionary_maintenance(preview_catalog const& catalog, uns
 	return .5 * development * (1.0 + .75 * profile.local_autonomy / 100.0) * (1.0 + .005 * years) / 12.0 *
 		(1.0 + preview_country_modifier(catalog.countries[country], "missionary_maintenance_cost"));
 }
-inline bool preview_can_send_missionary(preview_catalog const& catalog, unsigned country, uint16_t p) {
+inline bool preview_can_send_missionary(preview_catalog const& catalog, unsigned country, uint16_t p, bool need_strength = true) {
 	if(!country || country >= catalog.countries.size() || p >= catalog.owners.size() || catalog.owners[p] != country) return false;
 	auto const& c = catalog.countries[country];
 	auto const& profile = catalog.province_profiles[p];
@@ -2766,10 +2892,10 @@ inline bool preview_can_send_missionary(preview_catalog const& catalog, unsigned
 	if(preview_missionary_at(catalog, p)) return false;
 	if(std::ranges::any_of(c.coring, [&](auto const& e) { return e.province == p; })) return false;
 	if(std::ranges::any_of(catalog.constructions, [&](auto const& k) { return k.province == p; })) return false;
-	return preview_missionary_strength(catalog, country, p) > 0;
+	return !need_strength || preview_missionary_strength(catalog, country, p) > 0;
 }
-inline bool preview_send_missionary(preview_catalog& catalog, unsigned country, uint16_t p) {
-	if(!preview_can_send_missionary(catalog, country, p)) return false;
+inline bool preview_send_missionary(preview_catalog& catalog, unsigned country, uint16_t p, bool need_strength = true) {
+	if(!preview_can_send_missionary(catalog, country, p, need_strength)) return false;
 	catalog.missionaries.push_back({p, country});
 	if(catalog.province_conversion_progress.size() < catalog.owners.size()) catalog.province_conversion_progress.resize(catalog.owners.size(), 0.0);
 	return true;
@@ -2795,7 +2921,65 @@ inline void preview_missionaries_day(preview_catalog& catalog) {
 }
 inline void preview_missionaries_month(preview_catalog& catalog) {
 	for(auto const& m : catalog.missionaries)
-		if(m.country < catalog.countries.size()) catalog.countries[m.country].military.treasury -= preview_missionary_maintenance(catalog, m.country, m.province);
+		if(m.country < catalog.countries.size()) { const double cost = preview_missionary_maintenance(catalog, m.country, m.province); catalog.countries[m.country].military.treasury -= cost; catalog.countries[m.country].military.expense_book[10] += cost; }
+}
+// The AI's missionaries (eu4.exe FUN_140173370, the religion minister; candidates FUN_1401738f0, score FUN_140173d30):
+// - Budget: the missionary budget post's spending (country +0x43c) less the current missionary maintenance. The post is
+//   not ported: here 0.05 x monthly income (tax, production, gold, trade), calibrated: the 1445 save has 37 senders;
+//   0.05 gives 38 (27 the same countries), 0.08 gives 55 and MISSIONARY_FRACTION's 0.15 gives 89. The save's picks bound
+//   each budget between 0.13 and 0.9 ducats with no fixed share of income, so the post's real allocation is needed.
+// - Open: EU4 rarely picks the capital, which the x10 puts first here (Bohemia, Bengal, Jaunpur, Syria, the Timurids);
+//   the cause is not found (byte +0x46e is the controller tag's kind, so its filter drops country-controlled provinces
+//   with a positive FUN_1402ffc60, not capitals). Same province as the save: 17
+//   of 27.
+// - Candidates: owned provinces it controls and has a core on, of another religion, free of other work, where its base
+//   missionary strength (global + heretic/heathen modifiers, FUN_140355d80) is at least 0.010.
+// - Score: base strength x 100 / (1 + its tolerance of the province's religion when positive; FUN_1402ffc60, read as
+//   the tolerance, inferred) x 3 in the capital's area x 2 for a heathen religion x 10 for the capital x 1.5 for each
+//   land neighbour of the country's religion x (1 - autonomy / 500); a candidate needs at least 1. Not ported: x5 / x20
+//   for a religion with local missionary strength of 1 or more, x200 for provinces in a list at +0x590, and a per-
+//   province factor from +0x628 (taken as 1).
+// - Sending: candidates by score, highest first; each is sent while its monthly maintenance is below the budget left,
+//   which it then takes (the send needs a free missionary). Run after the month's booking: the 1445 save's 37 missions
+//   began on 2-4 December, after the first.
+inline void preview_ai_missionaries(preview_catalog& catalog, unsigned player) {
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& c = catalog.countries[id];
+		if(!c.owned || id == player || c.religion_key.empty()) continue;
+		const auto busy = std::ranges::count_if(catalog.missionaries, [&](auto const& m) { return m.country == id; });
+		if(double(busy) >= preview_country_modifier(c, "missionaries")) continue;
+		const double trade = id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0;
+		double budget = 0.05 * (c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold + trade);
+		for(auto const& m : catalog.missionaries) if(m.country == id) budget -= preview_missionary_maintenance(catalog, id, m.province);
+		if(budget <= 0) continue;
+		std::vector<std::pair<double, uint16_t>> candidates;
+		for(uint16_t p = 0; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+			if(catalog.owners[p] != id || (p < catalog.controllers.size() && catalog.controllers[p] != id)) continue;
+			auto const& profile = catalog.province_profiles[p];
+			if(profile.religion_key.empty() || profile.religion_key == c.religion_key) continue;
+			if(std::ranges::find(profile.core_countries, id) == profile.core_countries.end()) continue;
+			const bool heretic = catalog.religion_group_of(profile.religion_key) == c.religion_group_key;
+			const double base = std::min(.99, preview_country_modifier(c, "global_missionary_strength") +
+				preview_country_modifier(c, heretic ? "global_heretic_missionary_strength" : "global_heathen_missionary_strength"));
+			if(base < .010 || !preview_can_send_missionary(catalog, id, p, false)) continue;
+			const double tolerance = preview_religion_tolerance(catalog, c, profile.religion_key, true);
+			double score = base * 100.0 / (tolerance > 0 ? 1.0 + tolerance : 1.0);
+			if(c.capital < catalog.province_profiles.size() && !profile.area_key.empty() && profile.area_key == catalog.province_profiles[c.capital].area_key) score *= 3.0;
+			if(!heretic) score *= 2.0;
+			if(p == c.capital) score *= 10.0;
+			if(p < catalog.neighbors.size())
+				for(const auto q : catalog.neighbors[p])
+					if(q < catalog.province_profiles.size() && (q >= catalog.water_province.size() || !catalog.water_province[q]) && catalog.province_profiles[q].religion_key == c.religion_key)
+						score *= 1.5;
+			score *= 1.0 - profile.local_autonomy / 500.0;
+			if(score >= 1.0) candidates.emplace_back(score, p);
+		}
+		std::ranges::stable_sort(candidates, [](auto const& a, auto const& b) { return a.first > b.first; });
+		for(auto const& [score, p] : candidates) {
+			const double cost = preview_missionary_maintenance(catalog, id, p);
+			if(cost < budget && preview_send_missionary(catalog, id, p, false)) budget -= cost;
+		}
+	}
 }
 // A country's reforms change (add_government_reform, remove_government_reform). The old reforms' modifiers come off and
 // the new ones' go on (the basic reform counts while the list does not hold it, as at the import); the government
@@ -2851,6 +3035,7 @@ inline void preview_set_reforms(preview_catalog& catalog, unsigned country, std:
 			else if(flag == "native_mechanic") c.gov_native = on;
 			else if(flag == "allow_migration") c.gov_migratory = on;
 			else if(flag == "royal_marriage") c.gov_royal_marriage = on;
+			else if(flag == "has_devotion") c.gov_devotion = on;
 		}
 		if(d->second.duration >= 0) c.gov_term_years = d->second.duration;
 		c.government_attributes.insert(c.government_attributes.end(), d->second.attributes.begin(), d->second.attributes.end());
@@ -2879,7 +3064,17 @@ inline void preview_start_validate_reforms(preview_catalog& catalog) {
 		};
 		auto next = c.reform_keys;
 		const auto before = next.size();
-		std::erase_if(next, [&](std::string const& key) { return holds(key) == false; });
+		// A dropped reform with lock_level_when_selected leaves its level vacant but filled: in the 1445 save the 51 history
+		// reforms dropped for missing DLCs (mandala, nayankara, gond, margraviate ...) were replaced by the AI, and only
+		// France's feudal_france_reform (the one locked) left "" (France then pays its appanages 0.15 of their tax, not 0.4).
+		std::erase_if(next, [&](std::string const& key) {
+			if(holds(key) != false) return false;
+			const auto d = catalog.reform_data_by_key.find(key);
+			if(d != catalog.reform_data_by_key.end() && std::ranges::any_of(d->second.flags, [](auto const& f) { return f.first == "lock_level_when_selected" && f.second; }))
+				for(size_t level = 0; level < levels->second.size(); ++level)
+					if(std::ranges::find(levels->second[level], key) != levels->second[level].end()) c.vacant_reform_levels.push_back(level);
+			return true;
+		});
 		const bool was_horde = std::ranges::find(c.reform_keys, std::string("steppe_horde")) != c.reform_keys.end();
 		if(next.size() != before) preview_set_reforms(catalog, id, std::move(next));
 		// A horde whose steppe_horde is dropped is a plain tribe: legitimacy 100,
@@ -3193,7 +3388,7 @@ inline void preview_life_and_death_day(preview_catalog& catalog, std::mt19937& d
 		if(!c.ruler.empty() && !c.regency && c.ruler_birth != INT_MIN) {
 			const double chance = 4.0 * preview_age_death_factor(age_of(c.ruler_birth)) *
 				std::max(.1, 1.0 - preview_country_modifier(c, "monarch_lifespan")) / 182500.0;
-			if(roll(dice) < chance) { preview_kill_ruler(catalog, id, &dice); continue; }
+			if(roll(dice) < chance && !catalog.replay_deaths) { preview_kill_ruler(catalog, id, &dice); continue; } // a replayed run draws but ignores it
 		}
 		if(!c.heir.empty() && c.heir_birth != INT_MIN) {
 			const int age = age_of(c.heir_birth);
@@ -3234,9 +3429,22 @@ inline void preview_life_and_death_day(preview_catalog& catalog, std::mt19937& d
 inline void preview_fill_advisor_pools(preview_catalog& catalog, int today, std::mt19937& dice) {
 	const bool women = std::ranges::find(catalog.active_dlcs, std::string("Women in History")) != catalog.active_dlcs.end();
 	std::uniform_real_distribution<double> unit(0.0, 1.0);
+	// Comparison mode: the rolls file's advisors join their pools on their dates, in place of the roll below.
+	for(auto& r : catalog.rolled_advisors) {
+		if(r.added || r.appear > today || r.country >= catalog.countries.size()) continue;
+		r.added = true;
+		auto& c = catalog.countries[r.country];
+		auto a = r.a;
+		if(c.capital < catalog.province_profiles.size()) {
+			auto const& home = catalog.province_profiles[c.capital];
+			a.culture = home.culture_key;
+			a.religion = c.religion_key.empty() ? home.religion_key : c.religion_key;
+		}
+		c.advisor_pool.push_back(std::move(a));
+	}
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& c = catalog.countries[id];
-		if(!c.owned || c.capital >= catalog.province_profiles.size()) continue;
+		if(!c.owned || c.capital >= catalog.province_profiles.size() || c.pool_from_rolls) continue;
 		const int target = int(std::floor(preview_country_modifier(c, "advisor_pool") + 1e-9));
 		for(unsigned category = 0; category < 3; ++category) {
 			const auto present = [&] {
@@ -3304,6 +3512,55 @@ inline void preview_trade_modifier_add(preview_catalog& catalog, mercator::eu4::
 	// The same key for the same country in the node replaces the old one (inferred).
 	std::erase_if(catalog.trade_modifiers, [&](auto const& o) { return o.node == m.node && o.country == m.country && o.key == m.key; });
 	catalog.trade_modifiers.push_back(std::move(m));
+}
+inline double preview_ai_will_do(mercator::eu4::script::Document const& doc, uint32_t block, preview_trigger_scope const& scope);
+// generate_estate_agenda: draws one of the estate's agendas (see pick_random_estate_if_present in preview_run_effect).
+inline void preview_generate_estate_agenda(preview_catalog& catalog, preview_effect_context& ctx, std::string const& estate) {
+	if(ctx.country >= catalog.countries.size()) return;
+	auto& c = catalog.countries[ctx.country];
+	if(std::ranges::find(c.estate_keys, estate) == c.estate_keys.end()) return;
+	// Comparison runs: the save's agenda (rolled_agendas), when it is one of this estate's.
+	if(const auto rolled = catalog.rolled_agendas.find(ctx.country); rolled != catalog.rolled_agendas.end() && rolled->second.key.starts_with(estate + "_"))
+		for(size_t k = 0; k < catalog.estate_agendas.size(); ++k)
+			if(catalog.estate_agendas[k].key == rolled->second.key) { c.agenda_cache[estate] = int(k); return; }
+	const preview_trigger_scope scope{&catalog, ctx.country, ctx.year, 0, ctx.country};
+	std::vector<std::pair<double, int>> pool;
+	double total = 0;
+	for(size_t k = 0; k < catalog.estate_agendas.size(); ++k) {
+		auto const& a = catalog.estate_agendas[k];
+		if(!a.key.starts_with(estate + "_")) continue;
+		auto const& doc = *catalog.event_documents[a.document];
+		if(a.can_select && preview_eval_trigger(doc, a.can_select, scope) != true) continue;
+		const double weight = a.selection_weight ? preview_ai_will_do(doc, a.selection_weight, scope) : 1.0;
+		if(weight <= 0) continue;
+		pool.emplace_back(weight, int(k));
+		total += weight;
+	}
+	if(pool.empty()) { c.agenda_cache.erase(estate); return; }
+	double pick = ctx.random ? std::uniform_real_distribution<double>(0.0, total)(*ctx.random) : 0.0;
+	for(auto const& [weight, k] : pool)
+		if((pick -= weight) <= 0) { c.agenda_cache[estate] = k; return; }
+	c.agenda_cache[estate] = pool.back().second;
+}
+// The active estate agenda completes when its task_requirements hold (the AI's auto_complete_estate_agenda flags,
+// set by summon_the_diet with 9 in 10, make them hold at once): task_completed_effect runs and the estate's completed
+// count goes up. Checked daily here (the native check's cadence is not traced; the 1445 save's agenda countries that
+// bought stability with the +50 administrative power of estate_nobles_improve_prestige had it in the first days).
+inline void preview_estate_agendas_day(preview_catalog& catalog, int year, std::mt19937& dice) {
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& c = catalog.countries[id];
+		if(!c.owned || c.active_agenda < 0 || size_t(c.active_agenda) >= catalog.estate_agendas.size()) continue;
+		auto const& a = catalog.estate_agendas[size_t(c.active_agenda)];
+		auto const& doc = *catalog.event_documents[a.document];
+		if(preview_eval_trigger(doc, a.task_requirements, {&catalog, id, year, 0, id}) != true) continue;
+		c.active_agenda = -1;
+		for(auto const& e : c.estate_keys) if(a.key.starts_with(e + "_")) { ++c.agendas_completed[e]; break; }
+		if(a.task_completed_effect) {
+			preview_effect_context ctx{&catalog, id, catalog.today, year, &catalog.pending_events};
+			ctx.random = &dice;
+			preview_run_effects(doc, a.task_completed_effect, ctx);
+		}
+	}
 }
 inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint32_t index, preview_effect_context& ctx, bool& previous_branch_taken) {
 	auto const& node = doc.nodes[index];
@@ -3528,6 +3785,65 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		ctx.province = outer_province;
 		return;
 	}
+	// spawn_rebels_seize_land_switch (01_scripted_effects_for_estates.txt), run natively: seize_land_effect with
+	// scale = num_of_owned_areas / 10 + 1 (its trigger_switch, 1 -> 1 ... 1000 -> 101). Each pass picks a random owned
+	// province in the capital area or a state core, in an area not yet seized, with highest_supply_limit_in_area (taken
+	// among ROOT's provinces of the area: against all of them Trier, Liege and Utrecht had none, and the save seizes them); after
+	// the first pass (and while one exists) it must also be off the capital, in an area next to a seized province. Every
+	// province of ROOT's in that area is flagged, and one without has_estate_unrest_flag gets estate_land_seized 10
+	// (taken as base unrest, see add_named_unrest) and the flag. Rebels are not modelled.
+	if(key == "spawn_rebels_seize_land_switch") {
+		const auto& areas = catalog.areas;
+		auto area_of = [&](size_t p) { return p < areas.size() ? areas[p] : uint16_t(0); };
+		std::vector<uint16_t> owned;
+		std::set<uint16_t> owned_areas, seized;
+		for(size_t p = 1; p < catalog.owners.size(); ++p)
+			if(catalog.owners[p] == ctx.country) { owned.push_back(uint16_t(p)); if(area_of(p)) owned_areas.insert(area_of(p)); }
+		const int scale = std::min<int>(101, int(owned_areas.size()) / 10 + 1);
+		const uint16_t cap = uint16_t(c.capital);
+		const uint16_t cap_area = area_of(cap);
+		auto eligible = [&](uint16_t p, bool strict) {
+			const auto a = area_of(p);
+			if(!a || seized.contains(a) || p >= catalog.province_profiles.size()) return false;
+			auto const& profile = catalog.province_profiles[p];
+			const bool state_core = std::ranges::find(profile.core_countries, ctx.country) != profile.core_countries.end() &&
+				catalog.states.contains(profile.area_key + "|" + std::to_string(ctx.country));
+			if(a != cap_area && !state_core) return false;
+			if(strict) {
+				if(p == cap) return false;
+				bool next = false;
+				for(size_t q = 1; q < catalog.owners.size() && !next; ++q) {
+					if(area_of(q) != a || q >= catalog.neighbors.size()) continue;
+					for(const auto n : catalog.neighbors[q])
+						if(n < catalog.owners.size() && catalog.owners[n] == ctx.country && seized.contains(area_of(n))) { next = true; break; }
+				}
+				if(!next) return false;
+			}
+			const double own = preview_supply_limit(catalog, p, ctx.country);
+			for(size_t q = 1; q < catalog.owners.size(); ++q)
+				if(q != p && area_of(q) == a && catalog.owners[q] == ctx.country &&
+					preview_supply_limit(catalog, uint16_t(q), ctx.country) > own + 1e-9) return false;
+			return true;
+		};
+		for(int pass = 0; pass < scale; ++pass) {
+			std::vector<uint16_t> chosen;
+			for(const auto p : owned) if(eligible(p, true)) chosen.push_back(p);
+			if(chosen.empty()) for(const auto p : owned) if(eligible(p, false)) chosen.push_back(p);
+			if(chosen.empty()) continue;
+			const size_t pick = ctx.random && chosen.size() > 1 ? std::uniform_int_distribution<size_t>(0, chosen.size() - 1)(*ctx.random) : 0;
+			const auto a = area_of(chosen[pick]);
+			seized.insert(a);
+			if(catalog.province_base_unrest.size() < catalog.province_profiles.size()) catalog.province_base_unrest.resize(catalog.province_profiles.size(), 0.0);
+			for(const auto p : owned) {
+				if(area_of(p) != a) continue;
+				auto& profile = catalog.province_profiles[p];
+				if(profile.flags.contains("has_estate_unrest_flag")) continue;
+				catalog.province_base_unrest[p] += 10.0;
+				profile.flags.try_emplace("has_estate_unrest_flag", ctx.today);
+			}
+		}
+		return;
+	}
 	if(node.block && (key == "capital_scope" || key == "random_owned_province" || key == "every_owned_province")) {
 		uint32_t limit = 0;
 		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
@@ -3656,7 +3972,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		if(key == "add_province_triggered_modifier") { if(std::ranges::find(profile.triggered_modifiers, value) == profile.triggered_modifiers.end()) profile.triggered_modifiers.push_back(value); return; }
 		if(key == "remove_province_triggered_modifier") { std::erase(profile.triggered_modifiers, value); return; }
 		if(key == "clr_province_flag") { profile.flags.erase(value); return; }
-		if(key == "add_province_modifier" && node.block) {
+		if((key == "add_province_modifier" || key == "add_permanent_province_modifier") && node.block) {
 			std::string name;
 			int days = -1;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
@@ -3692,6 +4008,17 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		if(key == "add_unrest" && !node.block) {
 			if(catalog.province_base_unrest.size() < catalog.province_profiles.size()) catalog.province_base_unrest.resize(catalog.province_profiles.size(), 0.0);
 			if(ctx.province < catalog.province_base_unrest.size()) catalog.province_base_unrest[ctx.province] = std::max(0.0, catalog.province_base_unrest[ctx.province] + number);
+			return;
+		}
+		// add_named_unrest = { name value }: the save keeps it by name (named_unrest={ { estate_land_seized 9.751 } }), and it
+		// decays as base unrest does: 10 on 1444.11.12 is 9.751 after three month ends (UNREST_DECAY / 12 = 0.083 each).
+		// Taken here as base unrest (inferred).
+		if(key == "add_named_unrest" && node.block) {
+			double amount = 0;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
+				if(doc.nodes[part].key == "value") amount = std::atof(doc.nodes[part].value.c_str());
+			if(catalog.province_base_unrest.size() < catalog.province_profiles.size()) catalog.province_base_unrest.resize(catalog.province_profiles.size(), 0.0);
+			if(ctx.province < catalog.province_base_unrest.size()) catalog.province_base_unrest[ctx.province] = std::max(0.0, catalog.province_base_unrest[ctx.province] + amount);
 			return;
 		}
 		// set_in_empire = yes / no: the province joins or leaves the Holy Roman Empire (the countries' start facts for
@@ -3822,6 +4149,43 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			return;
 		}
 	}
+	// Estate agendas (summon_the_diet's estate_privileges_and_agendas_events.3). pick_random_estate_if_present = { flag
+	// estate_action } (01_scripted_effects_for_estates.txt, run natively for its [[estate_action] block): a random estate
+	// the country has whose estate_<key>_<flag> flag is not set (random_list of weight 1 each) gets the flag and, with
+	// estate_action = generate_estate_agenda, an agenda. generate_estate_agenda = estate: an agenda of that estate whose
+	// can_select holds, drawn by selection_weight (factor x the holding modifiers' factors). start_estate_agenda = estate:
+	// the drawn agenda becomes the active one and its pre_effect runs. clear_estate_agenda_cache drops the draws. The draw
+	// is inferred from the scripts (the native code is not traced); an undecided can_select leaves the agenda out.
+	if(key == "pick_random_estate_if_present" && node.block) {
+		std::string flag, action;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			if(doc.nodes[part].key == "flag") flag = doc.nodes[part].value;
+			else if(doc.nodes[part].key == "estate_action") action = doc.nodes[part].value;
+		}
+		std::vector<std::string> open;
+		for(auto const& e : c.estate_keys) if(!preview_has_country_flag(c, e + "_" + flag)) open.push_back(e);
+		if(open.empty()) return;
+		const auto pick = open[ctx.random ? std::uniform_int_distribution<size_t>(0, open.size() - 1)(*ctx.random) : 0];
+		preview_set_country_flag(c, pick + "_" + flag);
+		if(action == "generate_estate_agenda") preview_generate_estate_agenda(catalog, ctx, pick);
+		return;
+	}
+	if(key == "generate_estate_agenda" && !node.block) { preview_generate_estate_agenda(catalog, ctx, node.value); return; }
+	if(key == "start_estate_agenda" && !node.block) {
+		const auto drawn = c.agenda_cache.find(node.value);
+		if(drawn == c.agenda_cache.end() || drawn->second < 0) return;
+		c.active_agenda = drawn->second;
+		// Comparison runs: whether the save's AI got summon_the_diet's auto-completion flag (no when its agenda is still
+		// active in the save). Set here, as the rolls are read after the first day's crown land pass.
+		if(const auto rolled = catalog.rolled_agendas.find(ctx.country); rolled != catalog.rolled_agendas.end()) {
+			std::erase(c.flags, std::string("auto_complete_estate_agenda_all"));
+			if(rolled->second.auto_complete) c.flags.emplace_back("auto_complete_estate_agenda_all");
+		}
+		auto const& a = catalog.estate_agendas[size_t(drawn->second)];
+		if(a.pre_effect) preview_run_effects(*catalog.event_documents[a.document], a.pre_effect, ctx);
+		return;
+	}
+	if(key == "clear_estate_agenda_cache") { c.agenda_cache.clear(); return; }
 	// A scripted effect called with `= yes` runs its block. A parameterised call (`name = { param = value ... }`) runs a copy
 	// of the block with each $param$ replaced by its value (seize_land's take_estate_land_share_massive = { estate = all });
 	// a $param$ left without a value, or a [[param] conditional block, leaves it unhandled.
@@ -3874,7 +4238,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		return;
 	}
 	if(key == "add_prestige") { c.prestige = std::clamp(c.prestige + number, -100.0, 100.0); return; }
-	if(key == "add_treasury") { c.military.treasury += number; return; }
+	if(key == "add_treasury") { c.military.treasury += number; if(number >= 0) c.military.income_book[11] += number; else c.military.expense_book[19] -= number; return; }
 	// add_war_exhaustion (FUN_1405f9bf0): added through FUN_140364c20, which keeps it at 0 or more (no upper clamp there).
 	// add_heir_claim = N: the heir's claim, within 0 and 100.
 	// secondary_religion = <religion or scope word>: the country's secondary (syncretic) religion, then on_secondary_
@@ -3917,6 +4281,17 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			else if(p.key == "desc") desc = p.value;
 			else if(p.key == "duration") days = std::atoi(p.value.c_str());
 		}
+		// estate = all (seize_land's -20): every estate the country has.
+		if(estate == "all" && key == "add_estate_loyalty") {
+			for(auto& l : c.estate_loyalty) l = std::clamp(l + amount, 0.0, 100.0);
+			return;
+		}
+		// estate = all for an influence modifier (summon_the_diet's EST_VAL_DIET_SUMMONED +5): one on every estate.
+		if(estate == "all") {
+			for(size_t e = 0; e < c.estate_keys.size(); ++e)
+				c.estate_influence_modifiers.push_back({e, desc, amount, days < 0 ? uint16_t(0) : uint16_t(std::min(65535, int(ctx.today) + days))});
+			return;
+		}
 		const auto at = std::ranges::find(c.estate_keys, estate);
 		if(at == c.estate_keys.end()) return; // the country has no such estate: nothing happens
 		const size_t e = size_t(at - c.estate_keys.begin());
@@ -3952,7 +4327,11 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			for(const auto l : c.estate_land) held += l;
 			if(held <= 0) return;
 			const double moved = std::max(-held, share);
-			for(auto& l : c.estate_land) l = std::clamp(l + moved * l / held, 0.0, 100.0);
+			for(size_t e = 0; e < c.estate_land.size(); ++e) {
+				const double before = c.estate_land[e];
+				c.estate_land[e] = std::clamp(before + moved * before / held, 0.0, 100.0);
+				preview_estate_land_moved(c, e, before);
+			}
 			c.crown_land = std::clamp(c.crown_land - moved, 0.0, 100.0);
 			return;
 		}
@@ -3962,6 +4341,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		const double before = c.estate_land[e];
 		c.estate_land[e] = std::clamp(c.estate_land[e] + share, 0.0, 100.0);
 		c.crown_land = std::clamp(c.crown_land - (c.estate_land[e] - before), 0.0, 100.0);
+		preview_estate_land_moved(c, e, before);
 		return;
 	}
 	// goto (the player's camera), set_saved_name / clear_saved_name (names for event text) change nothing simulated.
@@ -3988,7 +4368,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(key == "add_adm_power") { c.military.power[0] += number; return; }
 	if(key == "add_dip_power") { c.military.power[1] += number; return; }
 	if(key == "add_mil_power") { c.military.power[2] += number; return; }
-	if(key == "add_years_of_income") { c.military.treasury += number * 12.0 * (c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold); return; }
+	if(key == "add_years_of_income") { const double v = number * 12.0 * (c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold); c.military.treasury += v; if(v >= 0) c.military.income_book[11] += v; else c.military.expense_book[19] -= v; return; }
 	if(key == "set_country_flag") { preview_set_country_flag(c, value); c.flag_dates.try_emplace(value, ctx.today); return; }
 	// set_in_empire = yes / no (country scope): all the country's provinces join or leave the Holy Roman Empire.
 	if(key == "set_in_empire" && (value == "yes" || value == "no")) {
@@ -4155,6 +4535,8 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			if(doc.nodes[part].key == "name") { name = doc.nodes[part].value; std::erase(name, '"'); }
 			else if(doc.nodes[part].key == "duration") days = std::atoi(doc.nodes[part].value.c_str());
 		}
+		if(catalog.event_source_modifiers.contains(name) && std::ranges::none_of(catalog.rolled_event_modifiers, [&](auto const& r) { return r.country == ctx.country && r.name == name; }))
+			return; // comparison mode: only where the save holds it (eventmod)
 		if(!preview_add_country_modifier(catalog, ctx.country, name, ctx.today, days)) { ++ctx.unhandled; return; }
 		if(std::ranges::find(c.ruler_modifiers, name) == c.ruler_modifiers.end()) c.ruler_modifiers.push_back(name);
 		return;
@@ -4172,6 +4554,9 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			if(p.key == "name") { name = p.value; std::erase(name, '"'); }
 			else if(p.key == "duration") days = std::atoi(p.value.c_str());
 		}
+		// Comparison mode: an event's modifier only where the save's country holds it (eventmod; the save's dice).
+		if(catalog.event_source_modifiers.contains(name) && std::ranges::none_of(catalog.rolled_event_modifiers, [&](auto const& r) { return r.country == ctx.country && r.name == name; }))
+			return;
 		if(!preview_add_country_modifier(catalog, ctx.country, name, ctx.today, days)) ++ctx.unhandled;
 		return;
 	}
@@ -4500,7 +4885,7 @@ inline uint32_t preview_event_option(preview_catalog const& catalog, preview_cat
 // Runs the event's immediate block and its k-th option for a country (and, for a province event, in its province);
 // chained events go to the pending queue. Returns the number of effects that were skipped as not handled.
 inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned country, preview_catalog::event_entry const& e, size_t k, uint16_t today, int year,
-		unsigned from = 0, uint16_t province = 0) {
+		unsigned from = 0, uint16_t province = 0, std::function<size_t()> const& choose = {}) {
 	auto const& doc = *catalog.event_documents[e.document];
 	std::mt19937 random(uint32_t(today) * 7919u + country);
 	preview_effect_context ctx{&catalog, country, today, year, &catalog.pending_events};
@@ -4509,6 +4894,15 @@ inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned coun
 	ctx.province = province;
 	for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling)
 		if(doc.nodes[field].block && doc.nodes[field].key == "immediate") preview_run_effects(doc, field, ctx);
+	// An AI country chooses its option after the immediate block has run (the options' triggers and ai_chance see what
+	// it set: estate_privileges_and_agendas_events.3 offers the estates its immediate block flagged).
+	if(choose) k = choose();
+	// MERCATOR_EVENT_LOG=<file>: one line per event taken (day, country, event id, option, stability before), for parity work.
+	if(const char* log = std::getenv("MERCATOR_EVENT_LOG"); log && country < catalog.countries.size()) {
+		static std::ofstream out(log, std::ios::binary);
+		out << today << ' ' << catalog.countries[country].tag << ' ' << e.id << ' ' << k << ' ' << catalog.countries[country].stability << "\n";
+		out.flush();
+	}
 	if(const auto option = preview_event_option(catalog, e, k)) preview_run_effects(doc, option, ctx);
 	// `after` runs once whichever option was chosen.
 	for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling)
@@ -4629,8 +5023,10 @@ inline void preview_grant_privilege(preview_catalog& catalog, unsigned id, previ
 	const auto e = size_t(std::ranges::find(c.estate_keys, def.estate) - c.estate_keys.begin());
 	if(e < c.estate_influence.size()) c.estate_influence[e] = std::clamp(c.estate_influence[e] + 100.0 * def.influence, 0.0, 100.0);
 	if(e < c.estate_land.size() && def.land_share != 0) {
+		const double before = c.estate_land[e];
 		c.estate_land[e] = std::clamp(c.estate_land[e] + def.land_share, 0.0, 100.0);
 		c.crown_land = std::clamp(c.crown_land - def.land_share, 0.0, 100.0);
+		preview_estate_land_moved(c, e, before);
 	}
 	for(auto const& [key, value] : def.modifiers) c.start_modifiers[key] += value;
 	if(def.on_granted && def.document < catalog.event_documents.size()) {
@@ -4665,8 +5061,10 @@ inline void preview_revoke_privilege(preview_catalog& catalog, unsigned id, prev
 	const auto e = size_t(std::ranges::find(c.estate_keys, def.estate) - c.estate_keys.begin());
 	if(e < c.estate_influence.size()) c.estate_influence[e] = std::clamp(c.estate_influence[e] - 100.0 * def.influence, 0.0, 100.0);
 	if(e < c.estate_land.size() && def.land_share != 0) {
+		const double before = c.estate_land[e];
 		c.estate_land[e] = std::clamp(c.estate_land[e] - def.land_share, 0.0, 100.0);
 		c.crown_land = std::clamp(c.crown_land + def.land_share, 0.0, 100.0);
+		preview_estate_land_moved(c, e, before);
 	}
 	for(auto const& [key, value] : def.modifiers) c.start_modifiers[key] -= value;
 	if(e < c.estate_loyalty.size())
@@ -4757,6 +5155,139 @@ inline double preview_ai_will_do(mercator::eu4::script::Document const& doc, uin
 	}
 	return will;
 }
+// The AI's missions (eu4.exe FUN_1400a32f0 in the AI tick, on the days whose day of the month equals the country's index
+// modulo 15): every mission of the country's tree that can be completed (FUN_1408d4fc0: not completed, its
+// required_missions completed, its trigger holding) is completed (a complete-mission command each, so missions that
+// only become available through these wait for the next pass). 1445 save: 38 countries hold thriving_arms_industry
+// from the generic build_army_mission (army_size_percentage = 1), taken between 1444.11.22 and 1445.2.2.
+inline void preview_ai_missions(preview_catalog& catalog, unsigned country, uint16_t today, int year) {
+	if(!country || country >= catalog.countries.size() || !catalog.countries[country].owned) return;
+	auto& missions = catalog.countries[country].missions;
+	const auto done = [&](std::string const& key) {
+		return std::ranges::any_of(missions, [&](auto const& m) { return m.key == key && m.completed; });
+	};
+	const preview_trigger_scope scope{&catalog, country, year};
+	std::vector<size_t> ready;
+	for(size_t i = 0; i < missions.size(); ++i) {
+		auto const& m = missions[i];
+		if(m.completed || m.key.empty() || !m.trigger || !std::ranges::all_of(m.required_keys, done)) continue;
+		if(preview_eval_trigger(*catalog.event_documents[m.document], m.trigger, scope) == true) ready.push_back(i);
+	}
+	for(const auto i : ready) {
+		auto& m = catalog.countries[country].missions[i];
+		m.completed = true;
+		if(!m.effect) continue;
+		std::mt19937 random(uint32_t(today) * 7919u + country);
+		preview_effect_context ctx{&catalog, country, today, year, &catalog.pending_events};
+		ctx.random = &random;
+		preview_run_effects(*catalog.event_documents[m.document], m.effect, ctx);
+	}
+}
+// The AI's wanted provinces, mission term (eu4.exe FUN_140183420 in the strategy update; FUN_14017e630 adds to the
+// list behind the save's conquer_prov). For every mission of the country's tree whose required missions are completed and
+// which is not, its ai_weight (factor x the factors of its holding modifiers; 1 without an ai_weight block) is handed to each
+// condition of its trigger (the conditions' vtable +0x58: FUN_140be79a0 for province-id conditions, FUN_140be93e0 in a
+// province scope; each adds its province when the condition fails for the AI). Mercator counts:
+// - `<id> = { ... }` and `owns` / `owns_core_province` / `controls` / `owns_or_non_sovereign_subject_of = <id>`: the province,
+//   when the AI does not own it;
+// - `<area> = { ... }`: each of the area's provinces where an `owned_by` / `controlled_by` / `country_or_non_sovereign_subject_holds`
+//   / `religion` / `culture` = ROOT child does not hold (Makassar, animist, wants Borneo's Sunni provinces);
+// - if / else_if / else (inferred): an `if` body is always visited, an `else_if` only when its limit holds and no earlier one's
+//   did, `else` when none did (Makassar on Sulawesi: Borneo, the chain's `if`, and Sulawesi, not Sumatra).
+// Unowned provinces and the AI's own are left out; values add up per province. Against the 1444 save at 2 days
+// (MERCATOR_WANT_AT_DUMP): value-1 entries 1,531 of 1,788 exact, value-2 197 of 278, 174 provinces listed that the save lacks.
+// The province score (FUN_140187c00) is not in yet.
+inline void preview_ai_mission_wants(preview_catalog& catalog, unsigned country, int year) {
+	if(!country || country >= catalog.countries.size() || !catalog.countries[country].owned) return;
+	std::unordered_map<unsigned, uint16_t> by_original;
+	for(size_t p = 1; p < catalog.province_profiles.size(); ++p) by_original.emplace(catalog.province_profiles[p].original_id, uint16_t(p));
+	auto& c = catalog.countries[country];
+	std::unordered_map<uint16_t, int> wanted;
+	const auto done = [&](std::string const& key) {
+		return std::ranges::any_of(c.missions, [&](auto const& m) { return m.key == key && m.completed; });
+	};
+	const preview_trigger_scope scope{&catalog, country, year};
+	const auto candidate = [&](size_t p) { return p < catalog.owners.size() && catalog.owners[p] && catalog.owners[p] != country; };
+	for(auto const& m : c.missions) {
+		if(m.completed || m.key.empty() || !m.trigger || !std::ranges::all_of(m.required_keys, done)) continue;
+		auto const& doc = *catalog.event_documents[m.document];
+		const int weight = m.ai_weight ? int(preview_ai_will_do(doc, m.ai_weight, scope)) : 1;
+		if(weight <= 0) continue;
+		std::unordered_set<uint16_t> named;
+		const auto add_original = [&](unsigned id) { if(const auto f = by_original.find(id); f != by_original.end()) named.insert(f->second); };
+		const auto walk = [&](auto&& self, uint32_t node) -> void {
+			bool chain_taken = false;
+			for(auto child = doc.nodes[node].first_child; child; child = doc.nodes[child].next_sibling) {
+				auto const& n = doc.nodes[child];
+				if(n.block && (n.key == "if" || n.key == "else_if" || n.key == "else")) {
+					uint32_t limit = 0;
+					for(auto f = n.first_child; f; f = doc.nodes[f].next_sibling) if(doc.nodes[f].block && doc.nodes[f].key == "limit") limit = f;
+					const bool holds = n.key == "else" ? !chain_taken : (!limit || preview_eval_trigger(doc, limit, scope) == true);
+					if(n.key == "if") { chain_taken = holds; self(self, child); }
+					else if(holds && !chain_taken) { chain_taken = true; self(self, child); }
+					continue;
+				}
+				if(n.block && n.key == "limit") continue;
+				if(n.block && n.key.ends_with("_area")) {
+					for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+						if(catalog.province_profiles[p].area_key != n.key || !candidate(p)) continue;
+						auto inner = scope;
+						inner.root = country;
+						inner.province = uint16_t(p);
+						bool add = false;
+						for(auto f = n.first_child; f && !add; f = doc.nodes[f].next_sibling) {
+							auto const& x = doc.nodes[f];
+							if(x.block || x.value != "ROOT") continue;
+							if(x.key == "owned_by" || x.key == "controlled_by" || x.key == "country_or_non_sovereign_subject_holds" || x.key == "religion" || x.key == "culture")
+								add = preview_eval_trigger_node(doc, f, inner) != true;
+						}
+						if(add) named.insert(uint16_t(p));
+					}
+					continue;
+				}
+				if(!n.key.empty() && std::isdigit(static_cast<unsigned char>(n.key[0]))) {
+					if(n.block) add_original(unsigned(std::atoi(n.key.c_str())));
+					continue;
+				}
+				if(!n.block && (n.key == "owns" || n.key == "owns_core_province" || n.key == "controls" || n.key == "owns_or_non_sovereign_subject_of") &&
+						!n.value.empty() && std::isdigit(static_cast<unsigned char>(n.value[0]))) {
+					add_original(unsigned(std::atoi(n.value.c_str())));
+					continue;
+				}
+				if(n.block) self(self, child);
+			}
+		};
+		walk(walk, m.trigger);
+		for(const auto p : named)
+			if(candidate(p)) wanted[p] += weight;
+	}
+	c.ai_wanted.assign(wanted.begin(), wanted.end());
+	std::ranges::sort(c.ai_wanted, [](auto const& a, auto const& b) { return a.second != b.second ? a.second > b.second : a.first < b.first; });
+}
+// The AI's decisions (eu4.exe FUN_1400b5e10, from the AI tick FUN_1400b0fa0 once a month: on the day of the month equal
+// to the country's index modulo the month's length). Unless the player changed its AI settings (FUN_1409d45a0), the
+// country walks the decisions in load order and takes the first whose potential and allow hold and whose ai_will_do
+// (FUN_140487f60: the factor x each holding modifier's factor, in thousandths) is at least 1/1000; at most one a month.
+// The decision also must not be on a list at country +0xe0 (not identified; taken as empty). Triggers Mercator cannot
+// decide count as not holding. 1445 save: 49 of 56 Muslim countries whose ruler has DIP >= 3 hold sect_practices
+// (denouncement_of_sect_practices), none of the others.
+inline void preview_ai_decisions(preview_catalog& catalog, unsigned country, uint16_t today, int year) {
+	if(!country || country >= catalog.countries.size() || !catalog.countries[country].owned) return;
+	const preview_trigger_scope scope{&catalog, country, year};
+	for(auto const& d : catalog.decisions) {
+		if(!d.effect || !d.ai_will_do) continue;
+		auto const& doc = *catalog.event_documents[d.document];
+		if(d.potential && preview_eval_trigger(doc, d.potential, scope) != true) continue;
+		if(d.allow && preview_eval_trigger(doc, d.allow, scope) != true) continue;
+		if(preview_ai_will_do(doc, d.ai_will_do, scope) < 0.001) continue;
+		std::mt19937 random(uint32_t(today) * 7919u + country);
+		preview_effect_context ctx{&catalog, country, today, year, &catalog.pending_events};
+		ctx.random = &random;
+		preview_run_effects(doc, d.effect, ctx);
+		catalog.decisions_taken.emplace_back(country, size_t(&d - catalog.decisions.data()));
+		return;
+	}
+}
 // The AI's crown land interactions (eu4.exe FUN_1400a00e0's last step, ai.cpp): of the interactions whose trigger holds
 // and whose cooldown has passed (FUN_1404128b0), the one with the highest ai_will_do (FUN_140727e60) above
 // ESTATE_INTERACTION_THRESHOLD (49.9) is carried out (command vtable 0x141c38ea0), and cannot be used again for its
@@ -4775,6 +5306,7 @@ inline void preview_ai_crown_land_interactions(preview_catalog& catalog, unsigne
 			auto const& doc = *catalog.event_documents[it.document];
 			if(it.trigger && preview_eval_trigger(doc, it.trigger, scope) != true) continue;
 			const double will = preview_ai_will_do(doc, it.ai_will_do, scope);
+			if(std::getenv("MERCATOR_DEBUG_INTERACTIONS")) std::fprintf(stderr, "interaction %s %s day %d will %g\n", catalog.countries[id].tag.c_str(), it.key.c_str(), today, will);
 			if(will > best_will) { best_will = will; best = &it; }
 		}
 		if(!best) continue;
@@ -4782,7 +5314,10 @@ inline void preview_ai_crown_land_interactions(preview_catalog& catalog, unsigne
 		const double cooldown = 30.0 * best->cooldown_months * std::max(0.0, 1.0 + preview_country_modifier(catalog.countries[id], "estate_interaction_cooldown_modifier"));
 		catalog.countries[id].interaction_ready[best->key] = today + int(cooldown);
 		if(best->effect) {
-			preview_effect_context ctx{&catalog, id};
+			// The day and a dice for the effect (summon_the_diet's random_list: 9 in 10 AIs auto-complete the agenda).
+			std::mt19937 random(uint32_t(today) * 7919u + id);
+			preview_effect_context ctx{&catalog, id, uint16_t(today), year, &catalog.pending_events};
+			ctx.random = &random;
 			preview_run_effects(*catalog.event_documents[best->document], best->effect, ctx);
 		}
 	}
@@ -4790,11 +5325,11 @@ inline void preview_ai_crown_land_interactions(preview_catalog& catalog, unsigne
 inline void preview_ai_privileges(preview_catalog& catalog, unsigned player) {
 	// The interactions run in the same daily pass as the grants (FUN_1400a00e0), so a land seizure on the first day comes
 	// before the grants of the following days (1445 save: Moscow and Makuria seize on 1444.11.12, Makuria grants
-	// estate_church_religious_state on 11.13 with the crown land the seizure gave). A month here: once before, once after.
-	preview_ai_crown_land_interactions(catalog, player);
+	// estate_church_religious_state on 11.13 with the crown land the seizure gave). The interactions run daily here
+	// (world_preview_win.cpp's day), the grants monthly.
 	const int year = int((catalog.start_days + catalog.today) / 365);
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
-		if(id == player || !catalog.countries[id].owned || catalog.countries[id].estate_keys.empty()) continue;
+		if(id == player || id == catalog.rolled_player || !catalog.countries[id].owned || catalog.countries[id].estate_keys.empty()) continue;
 		const auto need = preview_ai_power_needs(catalog, id);
 		for(int round = 0; round < 6; ++round) {
 			auto const& c = catalog.countries[id];
@@ -4852,12 +5387,15 @@ inline void preview_ai_privileges(preview_catalog& catalog, unsigned player) {
 			if(worst) preview_revoke_privilege(catalog, id, *worst);
 		}
 	}
-	preview_ai_crown_land_interactions(catalog, player);
 }
-inline void preview_estate_loyalty_month(preview_catalog& catalog) {
+// slot >= 0: only the countries whose monthly update falls on that day of the month (from 0): id % 30 == slot. EU4 spreads
+// the country months over the days by country index (inferred from the 1445 save: 35 of its 36 countries that summoned
+// the diet on the first days have save index % 30 of 9 or 10, i.e. their loyalty had drifted below 50 on 1444.11.11-12,
+// before the AI's first crown land pass; Mercator's id is the save index + 1). slot -1: every country.
+inline void preview_estate_loyalty_month(preview_catalog& catalog, int slot = -1) {
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
 		auto& c = catalog.countries[id];
-		if(!c.owned) continue;
+		if(!c.owned || (slot >= 0 && int(id % 30) != slot)) continue;
 		for(size_t e = 0; e < c.estate_keys.size() && e < c.estate_loyalty.size(); ++e) {
 			const double equilibrium = preview_estate_equilibrium(catalog, unsigned(id), e);
 			double& loyalty = c.estate_loyalty[e];
@@ -4971,6 +5509,20 @@ inline void preview_imperial_authority_tick(preview_catalog& catalog) {
 // (factor x the factors of the modifiers whose conditions hold in the province; an undecided condition counts as not
 // holding). The game rolls this per new game (the 1445.2.2 save has Wadai's two unknown provinces as wool); here a fixed
 // seed makes it repeatable. The weighted pick itself is inferred, not traced.
+// Gives a province a rolled good, replacing one rolled before (its force limits come off first).
+inline void preview_set_rolled_goods(preview_catalog& catalog, size_t p, preview_catalog::goods_chance const& g) {
+	auto& profile = catalog.province_profiles[p];
+	if(profile.goods_key != "unknown") {
+		if(p < catalog.province_land_forcelimit.size()) catalog.province_land_forcelimit[p] -= profile.goods_land_forcelimit;
+		if(p < catalog.province_naval_forcelimit.size()) catalog.province_naval_forcelimit[p] -= profile.goods_naval_forcelimit;
+	}
+	profile.goods_key = g.key;
+	profile.goods_base_price = g.price;
+	profile.goods_land_forcelimit = g.land_forcelimit;
+	profile.goods_naval_forcelimit = g.naval_forcelimit;
+	if(p < catalog.province_land_forcelimit.size()) catalog.province_land_forcelimit[p] += g.land_forcelimit;
+	if(p < catalog.province_naval_forcelimit.size()) catalog.province_naval_forcelimit[p] += g.naval_forcelimit;
+}
 inline void preview_assign_unknown_goods(preview_catalog& catalog, uint32_t seed) {
 	std::mt19937 dice{seed};
 	const int year = (catalog.start_days + int(catalog.today)) / 365;
@@ -4999,13 +5551,7 @@ inline void preview_assign_unknown_goods(preview_catalog& catalog, uint32_t seed
 		double roll = std::uniform_real_distribution<double>(0.0, total)(dice);
 		for(size_t i = 0; i < weights.size(); ++i) {
 			if(roll < weights[i] || i + 1 == weights.size()) {
-				auto const& g = catalog.goods_chances[i];
-				profile.goods_key = g.key;
-				profile.goods_base_price = g.price;
-				profile.goods_land_forcelimit = g.land_forcelimit;
-				profile.goods_naval_forcelimit = g.naval_forcelimit;
-				if(p < catalog.province_land_forcelimit.size()) catalog.province_land_forcelimit[p] += g.land_forcelimit;
-				if(p < catalog.province_naval_forcelimit.size()) catalog.province_naval_forcelimit[p] += g.naval_forcelimit;
+				preview_set_rolled_goods(catalog, p, catalog.goods_chances[i]);
 				break;
 			}
 			roll -= weights[i];
@@ -5039,6 +5585,7 @@ inline void preview_start_union_rulers(preview_catalog& catalog) {
 		if(senior.ruler.empty()) continue;
 		preview_copy_ruler(senior, c);
 		c.military.army_tradition = 5.0 + 2.0 * c.ruler_skills[2];
+		if(c.navy_tradition > 0) c.navy_tradition = 5.0 + 2.0 * c.ruler_skills[1]; // coastal (compute_preview_military)
 		for(size_t k = 0; k < 3; ++k) c.military.power[k] = 14.0 * preview_monthly_power(c, k);
 	}
 }
@@ -5054,11 +5601,14 @@ inline preview_unrest preview_province_unrest(preview_catalog const& catalog, ui
 	auto const& c = catalog.countries[owner];
 	auto const& profile = catalog.province_profiles[p];
 	u.local = p < catalog.province_local_unrest.size() ? catalog.province_local_unrest[p] : 0.0;
-	u.national = preview_country_modifier(c, "global_unrest");
-	if(!preview_culture_accepted(catalog, c, profile.culture_key)) u.culture = 2.0 + (c.gov_republic ? -.5 : 0.0);
+	u.national = preview_country_modifier(c, "global_unrest") + preview_religion_modifier(catalog, c, "global_unrest");
+	// A culture of the owner's group takes the same_culture_group static (tax and manpower only, as the tax already counts it),
+	// not non_accepted_culture's local_unrest +2 (1445 save: Guelders' Flemish, Mainz's and Thuringia's Franconian provinces).
+	if(!preview_culture_accepted(catalog, c, profile.culture_key) &&
+			(c.culture_group_key.empty() || catalog.culture_group_of(profile.culture_key) != catalog.culture_group_of(c.culture_key)))
+		u.culture = 2.0 + (c.gov_republic ? -.5 : 0.0);
 	if(!profile.religion_key.empty()) {
-		const double tolerance = profile.religion_key == c.religion_key ? c.tolerance[0] :
-			catalog.religion_group_of(profile.religion_key) == c.religion_group_key ? c.tolerance[1] : c.tolerance[2];
+		const double tolerance = preview_religion_tolerance(catalog, c, profile.religion_key, true);
 		u.religion = tolerance > 0 ? -tolerance : -1.25 * tolerance;
 		if(profile.religion_key == "catholic") u.catholic = preview_country_modifier(c, "unrest_catholic_provinces");
 	}
@@ -5249,7 +5799,9 @@ inline double preview_great_power_score(preview_catalog const& catalog, unsigned
 	};
 	auto const& c = catalog.countries[id];
 	double score = development_of(id);
-	for(auto const& [subject, type] : c.subjects) score += .5 * development_of(subject);
+	// Tributaries do not count (inferred: the 1445 save has Ming 1102, its own development, where its tributaries' half
+	// would give 1555; Majapahit, Ava and Okayama likewise).
+	for(auto const& [subject, type] : c.subjects) if(subject >= catalog.countries.size() || catalog.countries[subject].subject_type != "tributary_state") score += .5 * development_of(subject);
 	int missing = 0;
 	for(size_t i = 0; i < catalog.institution_spawned.size() && i < catalog.institution_keys.size(); ++i)
 		if(catalog.institution_spawned[i] && std::ranges::find(c.institutions, catalog.institution_keys[i]) == c.institutions.end()) ++missing;
@@ -5276,6 +5828,18 @@ inline void preview_rank_great_powers(preview_catalog& catalog) {
 // owner's development in its state religion; eu4.exe keeps a running top list over provinces in order, Mercator picks
 // the best weight one at a time. Cardinals added later (FUN_140db6a70, a random pick among the NUMBER_OF_POSSIBLE_CARDINALS
 // 10 best) and cardinals' deaths are not modelled.
+// Religious unity's share counts a province whose religion is the state's, the country's syncretic (secondary) religion, or a
+// heresy the country tolerates (its heretic tolerance from base values, religion and traditions above 0). Inferred from
+// the 1445 save's religious_unity: Bosnia, Athens, Naxos and Cyprus (Orthodox provinces, heretic tolerance 2) hold 1.0, as do
+// the Tengri hordes whose provinces are of their syncretic Confucian or Vajrayana faith; 615 of 651 countries fit (610 with the
+// state religion alone). A Catholic country's Orthodox provinces count as well (inferred, cause not found: Venice, Hungary,
+// Poland, Masovia, Lithuania and Albania hold 1.0 at heretic tolerance -2; 11 of 12 Catholic countries with Orthodox provinces
+// fit, Genoa 0.836 against 0.887; the reverse, Herzegovina's Catholic provinces, does not fit). 621 of 651 fit.
+inline bool preview_counts_for_unity(preview_catalog const& catalog, preview_country const& c, std::string const& religion) {
+	if(religion == c.religion_key || (!c.secondary_religion_key.empty() && religion == c.secondary_religion_key)) return true;
+	if(c.religion_key == "catholic" && religion == "orthodox") return true;
+	return !religion.empty() && catalog.religion_group_of(religion) == c.religion_group_key && c.tolerance[1] > 0;
+}
 // The cardinal weight of every eligible province (FUN_140dbc840), given the cardinals each country holds.
 inline std::vector<std::pair<double, uint16_t>> preview_cardinal_weights(preview_catalog const& catalog, std::vector<int> const& held) {
 	const size_t provinces = std::min(catalog.owners.size(), catalog.province_profiles.size());
@@ -5285,7 +5849,7 @@ inline std::vector<std::pair<double, uint16_t>> preview_cardinal_weights(preview
 		if(!o || o >= catalog.countries.size()) continue;
 		auto const& d = catalog.province_profiles[p].development;
 		development[o] += d[0] + d[1] + d[2];
-		if(catalog.province_profiles[p].religion_key == catalog.countries[o].religion_key) faithful[o] += d[0] + d[1] + d[2];
+		if(preview_counts_for_unity(catalog, catalog.countries[o], catalog.province_profiles[p].religion_key)) faithful[o] += d[0] + d[1] + d[2];
 	}
 	std::vector<std::pair<double, uint16_t>> weights;
 	for(size_t p = 1; p < provinces; ++p) {
@@ -5347,7 +5911,8 @@ inline void preview_cardinals_year(preview_catalog& catalog, std::mt19937& dice)
 }
 // Province triggered modifiers, monthly: an added modifier whose potential and trigger hold in the province (its
 // owner's scope) has its modifiers applied; one that stops holding, or is removed, has them taken away. How often
-// eu4.exe re-evaluates them is not traced. Their on_activation / on_deactivation effects are not run.
+// eu4.exe re-evaluates them is not traced. Their on_activation / on_deactivation effects run in the province's scope
+// (the obsidian sources' MAY_active_obsidian_source, province_trade_power_value 2.5, held by all seven in the 1445 save).
 inline void preview_triggered_modifiers_month(preview_catalog& catalog) {
 	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
 		auto& profile = catalog.province_profiles[p];
@@ -5365,11 +5930,24 @@ inline void preview_triggered_modifiers_month(preview_catalog& catalog) {
 		}
 		for(auto const& name : profile.triggered_active)
 			if(std::ranges::find(active, name) == active.end())
-				if(const auto def = catalog.province_triggered_modifiers.find(name); def != catalog.province_triggered_modifiers.end())
+				if(const auto def = catalog.province_triggered_modifiers.find(name); def != catalog.province_triggered_modifiers.end()) {
 					preview_apply_province_modifiers(catalog, uint16_t(p), def->second.modifiers, -1.0);
+					if(def->second.on_deactivation) {
+						preview_effect_context ctx{&catalog, catalog.owners[p]};
+						ctx.province = uint16_t(p);
+						preview_run_effects(*catalog.event_documents[def->second.document], def->second.on_deactivation, ctx);
+					}
+				}
 		for(auto const& name : active)
-			if(std::ranges::find(profile.triggered_active, name) == profile.triggered_active.end())
-				preview_apply_province_modifiers(catalog, uint16_t(p), catalog.province_triggered_modifiers.at(name).modifiers, 1.0);
+			if(std::ranges::find(profile.triggered_active, name) == profile.triggered_active.end()) {
+				auto const& def = catalog.province_triggered_modifiers.at(name);
+				preview_apply_province_modifiers(catalog, uint16_t(p), def.modifiers, 1.0);
+				if(def.on_activation) {
+					preview_effect_context ctx{&catalog, catalog.owners[p]};
+					ctx.province = uint16_t(p);
+					preview_run_effects(*catalog.event_documents[def.document], def.on_activation, ctx);
+				}
+			}
 		catalog.province_profiles[p].triggered_active = std::move(active);
 	}
 }
@@ -5514,6 +6092,26 @@ inline void preview_ai_faction_boost(preview_catalog& catalog, unsigned player) 
 	}
 	preview_sync_factions(catalog);
 }
+// The ruler's personalities give their country modifiers (common/ruler_personalities: greedy_personality global_tax_modifier
+// -0.1, industrious_personality global_trade_goods_size_modifier +0.1 ...). Mercator had rolled them for triggers only. The
+// 1445 save: Luneburg's and Pattala's tax is base x 1.0 against 1.1 elsewhere (greedy rulers); Crimea's, Tyo's and Rifu's
+// production raw goods x 1.02 x 1.1 (industrious). Heir and consort personalities are not applied (their effect is not
+// established).
+inline void preview_sync_personality_modifiers(preview_catalog& catalog) {
+	for(auto& c : catalog.countries) {
+		std::unordered_map<std::string, double> want;
+		if(c.owned && !c.ruler.empty() && !c.regency)
+			for(auto const& key : c.ruler_personalities)
+				for(auto const& def : catalog.personality_defs)
+					if(def.key == key) { for(auto const& [m, v] : def.modifiers) want[m] += v; break; }
+		for(auto& [m, applied] : c.personality_applied) {
+			const double now = want.contains(m) ? want[m] : 0.0;
+			if(now != applied) { c.start_modifiers[m] += now - applied; applied = now; }
+		}
+		for(auto const& [m, v] : want)
+			if(!c.personality_applied.contains(m)) { c.start_modifiers[m] += v; c.personality_applied[m] = v; }
+	}
+}
 inline void preview_ruler_personalities_month(preview_catalog& catalog, std::mt19937& dice) {
 	const int year = int((catalog.start_days + catalog.today) / 365);
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
@@ -5533,6 +6131,7 @@ inline void preview_ruler_personalities_month(preview_catalog& catalog, std::mt1
 		if(c.has_consort && c.consort_birth != INT_MIN)
 			preview_roll_personalities(catalog, c.consort_personalities, preview_personalities_by_age((int(catalog.today) - c.consort_birth) / 365), 2, scope, dice);
 	}
+	preview_sync_personality_modifiers(catalog);
 }
 inline void preview_corruption_month(preview_catalog& catalog) {
 	for(auto& c : catalog.countries) {
@@ -5541,11 +6140,46 @@ inline void preview_corruption_month(preview_catalog& catalog) {
 		const double lag = high - low > 2 ? std::min(.5, double(high - low - 2) * .1) : 0.0;
 		c.start_modifiers["yearly_corruption"] += lag - c.tech_lag_corruption;
 		c.tech_lag_corruption = lag;
+		// The AI roots out corruption through the budget's corruption post (eu4.exe FUN_140121220). Its slider (+0xed4) is
+		// the post's spending (+0x450) / the full cost, at most 1 (FUN_1400b0fa0). The post's maximum, with x the corruption,
+		// T = max(1, DEBASE_ADDED_CORRUPTION 2), u the share needed (FUN_1403ed920, cap 1), base the yearly corruption without
+		// the root-out and offset = full cost x base / (u x 1) (what holds the corruption against its yearly gain):
+		// nothing with 2x < the number of loans, or unless u x (-1) + base < 0.001; x <= T/4: 0; T/4 < x < T/2: offset x
+		// (x - T/4) / (T/4); T/2 <= x <= T: offset; x > T: offset + (full - offset) x (x - T) / (max(10, T + 1) - T), full
+		// beyond; at most CORRUPTION_BUDGET_FRACTION (0.25) x monthly income. The post's minimum (0.2 x the maximum above T)
+		// and the allocation between posts are not ported: Mercator spends the maximum. The share used is then only what the
+		// corruption needs (preview_root_out_share). 1445 save: 116 countries spent 24.6 ducats, the 38 near 2.0 corruption
+		// (debased) only enough to slow its gain; the save's spending at near-zero corruption is not explained by this post.
+		if(const unsigned id = unsigned(&c - catalog.countries.data()); id != catalog.player) {
+			const double income = c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold +
+				(id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0);
+			const double full = .05 * preview_autonomy_adjusted_development(catalog, id);
+			c.root_out_slider = 0;
+			if(full > 0) {
+				const double r = preview_root_out_yearly(catalog);
+				const double base = preview_country_modifier(c, "yearly_corruption") - c.root_out_applied * r;
+				const double needed = r < 0 ? std::clamp(std::ceil(std::max(0.0, (12.0 * c.corruption + base) / -r) * 100.0 - 1e-9) / 100.0, 0.0, 1.0) : 0.0;
+				const double reduction = r * needed; // local_164
+				const double T = std::max(1.0, 2.0); // DEBASE_ADDED_CORRUPTION
+				double most = 0;
+				if(2.0 * c.corruption >= double(c.military.loans.size()) && reduction < 0 && reduction + base < .001) {
+					const double offset = std::max(0.0, full * base / -reduction); // uVar16
+					const double x = c.corruption;
+					if(x <= T / 4) most = 0;
+					else if(x < T / 2) most = (x - T / 4) / (T / 4) * offset;
+					else if(x <= T) most = offset;
+					else { const double top = std::max(10.0, T + 1); most = x < top ? offset + (full - offset) * (x - T) / (top - T) : full; }
+				}
+				most = std::min(most, .25 * income); // CORRUPTION_BUDGET_FRACTION
+				c.root_out_slider = std::clamp(most / full, 0.0, 1.0);
+			}
+		}
 		if(const double u = preview_root_out_share(catalog, c); u != c.root_out_applied) {
 			for(auto const& [key, value] : catalog.root_out_modifiers) c.start_modifiers[key] += value * (u - c.root_out_applied);
 			c.root_out_applied = u;
 		}
-		c.military.treasury -= preview_root_out_cost(catalog, unsigned(&c - catalog.countries.data()));
+		{ const double cost = preview_root_out_cost(catalog, unsigned(&c - catalog.countries.data())); c.military.treasury -= cost; c.military.expense_book[27] += cost;
+		}
 		c.corruption = std::clamp(c.corruption + preview_country_modifier(c, "yearly_corruption") / 12.0, 0.0, 100.0);
 		const double share = c.corruption / 100.0, delta = share - c.corruption_applied;
 		if(delta == 0) continue;
@@ -5629,6 +6263,7 @@ inline void preview_loot_month(preview_catalog& catalog, int today) {
 				auto& k = catalog.countries[country];
 				const double share = loot * capacity / total;
 				k.military.treasury += share;
+				k.military.income_book[18] += share;
 				// A steppe horde (FUN_1407ac920 is taken to be that) gains NOMAD_LOOT_TRADITION (0.01) army tradition from a
 				// province looted afresh (LOOTED_DAYS since the last looting), and HORDE_UNITY_PER_LOOT (0.25) horde unity a
 				// ducat, x5 when the country takes part in no war (as FUN_1409f7a80 reads the war table; inferred).
@@ -5732,7 +6367,7 @@ inline void preview_update_investment_modifiers(preview_catalog& catalog) {
 // tier this one upgrades) is replaced, and the owner modifier is added as a permanent country modifier.
 inline bool preview_make_investment(preview_catalog& catalog, unsigned country, std::string const& area, size_t def, int year, uint16_t today) {
 	if(!preview_can_invest(catalog, country, area, def, year)) return false;
-	catalog.countries[country].military.treasury -= preview_investment_cost(catalog, country, area, def);
+	{ const double cost = preview_investment_cost(catalog, country, area, def); catalog.countries[country].military.treasury -= cost; catalog.countries[country].military.expense_book[31] += cost; }
 	auto const& category = catalog.trade_investments[def].category;
 	for(auto it = catalog.investments_made.begin(); it != catalog.investments_made.end(); ++it)
 		if(it->country == country && it->area == area && catalog.trade_investments[it->def].category == category) {
@@ -5996,10 +6631,31 @@ inline void preview_apply_prestige_and_marriages(preview_catalog& catalog) {
 //    meritocracy): (value - 50) / 100;
 //  - low_meritocracy: (50 - meritocracy) / 50 below 50 (0.2 yearly corruption at 0, as its comment says);
 //  - army_tradition and navy_tradition: tradition / 100 (traced for army tradition: FUN_140933e90).
+//  - maintained_forts (army_tradition +1, nobles_loyalty_modifier_forts +0.1; FUN_140933b90 / FUN_1403eca90): min(1,
+//    FORT_PER_DEV_RATIO (50) x the sum over owned provinces with a fort, not mothballed, of min(1, fort level / the
+//    country's highest fort level) / its total development). The highest level is taken from the country's own forts
+//    (eu4.exe reads country +0x2020); Mercator does not mothball. The 1445 save's army tradition rises about 1 a year for
+//    countries without other sources (Hungary 5 -> 5.29, Denmark 9 -> 9.23), where Mercator's only decayed.
 inline void preview_apply_level_modifiers(preview_catalog& catalog) {
+	std::vector<double> fort_sum(catalog.countries.size(), 0.0), development(catalog.countries.size(), 0.0), faithful(catalog.countries.size(), 0.0);
+	std::vector<int> best_fort(catalog.countries.size(), 0);
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+		const unsigned o = catalog.owners[p];
+		if(!o || o >= catalog.countries.size()) continue;
+		auto const& d = catalog.province_profiles[p].development;
+		development[o] += double(d[0] + d[1] + d[2]);
+		if(preview_counts_for_unity(catalog, catalog.countries[o], catalog.province_profiles[p].religion_key)) faithful[o] += double(d[0] + d[1] + d[2]);
+		if(p < catalog.fort_levels.size()) best_fort[o] = std::max(best_fort[o], int(catalog.fort_levels[p]));
+	}
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.fort_levels.size(); ++p) {
+		const unsigned o = catalog.owners[p];
+		if(o && o < catalog.countries.size() && catalog.fort_levels[p] && best_fort[o] > 0 && !(p < catalog.fort_mothballed.size() && catalog.fort_mothballed[p]))
+			fort_sum[o] += std::min(1.0, double(catalog.fort_levels[p]) / double(best_fort[o]));
+	}
 	for(auto& k : catalog.countries) {
 		if(!k.owned) continue;
-		const bool horde = std::ranges::find(k.reform_keys, std::string("steppe_horde")) != k.reform_keys.end();
+		const size_t id = size_t(&k - catalog.countries.data());
+		const bool horde = preview_uses_horde_unity(catalog, k);
 		const auto scale = [&](std::string const& name) -> double {
 			if(name == "legitimacy") return !horde && (k.gov_monarchy || k.government_key == "tribal") ? (k.legitimacy - 50.0) / 100.0 : 0.0;
 			if(name == "horde_unity") return horde ? (k.horde_unity - 50.0) / 100.0 : 0.0;
@@ -6008,6 +6664,18 @@ inline void preview_apply_level_modifiers(preview_catalog& catalog) {
 			if(name == "low_meritocracy") return k.gov_meritocracy && k.meritocracy < 50.0 ? (50.0 - k.meritocracy) / 50.0 : 0.0;
 			if(name == "army_tradition") return k.military.army_tradition / 100.0; // FUN_140933e90: field +0xe40 / 100
 			if(name == "navy_tradition") return k.navy_tradition / 100.0;
+			// Piety (-1..1) scales positive_piety (legalism: global_tax_modifier +0.2 ...) above 0; 1445 save, Muslim tax within 2%
+			// 60 of 92 (57 without). negative_piety (mysticism, piety_church_loyalty_modifier -0.1) is left out: the save's
+			// mystic countries (QAR -0.65, MSY -0.9) hold clergy loyalty 30.5-30.7, as others do, where it gave 29.5.
+			if(name == "positive_piety") return std::max(0.0, k.piety);
+			// inverse_religious_unity (global_unrest +3, yearly_corruption +0.1, stability_cost_modifier +1 ...) x (1 - religious
+			// unity); unity = the share of development in the state religion + the religious_unity modifier, within 0 and 1.
+			// The 1445 save's religious_unity: 610 of 651 countries match the share; Bengal, the Bahmanis and Delhi 0.5 (share 0
+			// + the Indian sultanate's 0.5), the Ottomans 0.742 (0.512 + 0.25). Inferred from the saves; the engine code is not traced.
+			if(name == "inverse_religious_unity") return development[id] > 0 ? 1.0 - std::clamp(faithful[id] / development[id] + preview_country_modifier(k, "religious_unity"), 0.0, 1.0) : 0.0;
+			if(name == "maintained_forts") return development[id] > 0 ? std::min(1.0, 50.0 * fort_sum[id] / development[id]) : 0.0;
+			// power_projection (prestige +0.5, legitimacy +0.5, global_trade_power +0.2 ... at 100): x the power projection / 100.
+			if(name == "power_projection") return preview_power_projection(k) / 100.0;
 			return 0.0;
 		};
 		for(auto const& [name, terms] : catalog.level_static_modifiers) {
@@ -6019,13 +6687,31 @@ inline void preview_apply_level_modifiers(preview_catalog& catalog) {
 		}
 	}
 }
+// The legitimacy share of tolerance that unrest sees, refreshed at the year end from the current legitimacy (the same scale
+// as the legitimacy static in preview_apply_level_modifiers).
+inline void preview_refresh_tolerance_legitimacy(preview_catalog& catalog) {
+	for(auto& k : catalog.countries) {
+		if(!k.owned) continue;
+		k.tolerance_legitimacy_scale = !preview_uses_horde_unity(catalog, k) && (k.gov_monarchy || k.government_key == "tribal") ? (k.legitimacy - 50.0) / 100.0 : 0.0;
+	}
+}
 inline void preview_government_values_month(preview_catalog& catalog) {
 	preview_apply_prestige_and_marriages(catalog);
 	preview_apply_level_modifiers(catalog);
+	// Papal influence, monthly for a Catholic country: (YEARLY_PAPAL_INFLUENCE_CATHOLIC (0.5) + YEARLY_PAPAL_INFLUENCE_PER_CARDINAL
+	// (0.5) x its cardinals + the papal_influence modifier) / 12, within 0 and MAX_PAPAL_INFLUENCE (200). From the defines;
+	// the monthly step is inferred.
+	const auto cardinals_held = preview_cardinals_held(catalog);
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& k = catalog.countries[id];
+		if(!k.owned || k.religion_key != "catholic") continue;
+		const double yearly = 0.5 + 0.5 * (id < cardinals_held.size() ? cardinals_held[id] : 0) + preview_country_modifier(k, "papal_influence");
+		k.papal_influence = std::clamp(k.papal_influence + yearly / 12.0, 0.0, 200.0);
+	}
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& k = catalog.countries[id];
 		if(!k.owned || !k.government_attributes_known) continue;
-		if(std::ranges::find(k.reform_keys, std::string("steppe_horde")) != k.reform_keys.end())
+		if(preview_uses_horde_unity(catalog, k))
 			k.horde_unity = std::clamp(k.horde_unity + preview_country_modifier(k, "horde_unity") / 12.0, 0.0, 100.0);
 		else if(k.gov_monarchy || k.government_key == "tribal") { // tribes use legitimacy as monarchies do (the 1444 save)
 			if(k.overlord && k.subject_type == "personal_union" && k.overlord < catalog.countries.size() && catalog.countries[k.overlord].gov_monarchy)
@@ -6074,7 +6760,8 @@ inline double preview_governing_used(preview_catalog const& catalog, unsigned id
 	// (state_governing_cost +0.25; inferred from the names, and from Venice's 139.75 in the France 1445 save).
 	const bool merchant = std::ranges::any_of(k.reform_keys, [&](std::string const& r) {
 		const auto found = catalog.reform_data_by_key.find(r);
-		return found != catalog.reform_data_by_key.end() && std::ranges::find(found->second.attributes, std::string("is_merchant_republic")) != found->second.attributes.end();
+		return found != catalog.reform_data_by_key.end() && (std::ranges::find(found->second.attributes, std::string("is_merchant_republic")) != found->second.attributes.end() ||
+			std::ranges::find(found->second.attributes, std::string("can_form_trade_league")) != found->second.attributes.end());
 	});
 	const double state_part = 1.0 + preview_country_modifier(k, "governing_cost") + preview_country_modifier(k, "state_governing_cost") +
 		(merchant ? catalog.merchant_republic_state_cost : 0.0);
@@ -6131,6 +6818,28 @@ inline void preview_reform_progress_monthly(preview_catalog& catalog) {
 // Personal deities at the start: every country without one whose religion has deities gets one. Inferred from the 1444
 // save (each of the 71 hindu countries on the map has a deity, no history sets one; the engine code is not traced):
 // the deities whose `potential` holds are drawn by their `ai_will_do` weight (factor x each holding modifier's factor).
+// Forming a royal marriage (defines FORM_MARRIAGE_HIGHER_PRESTIGE -2, FORM_MARRIAGE_HIGHER_LEGITIMACY -3): each side
+// loses 2 legitimacy if its prestige is above the other's and 3 if its legitimacy is, both read before the change. The
+// 1445 save: of the 413 countries in no new royal marriage 404 hold their legitimacy; the losses of the others are sums
+// of 2 and 3. Mercator's AI does not propose marriages (the foreign minister is not ported); comparison runs replay
+// the save's (MERCATOR_ROLLS_FILE "marriage A B date") through this rule.
+inline void preview_form_royal_marriage(preview_catalog& catalog, unsigned a, unsigned b) {
+	if(!a || !b || a == b || a >= catalog.countries.size() || b >= catalog.countries.size()) return;
+	auto& x = catalog.countries[a];
+	auto& y = catalog.countries[b];
+	if(!x.owned || !y.owned || std::ranges::find(x.royal_marriages, b) != x.royal_marriages.end()) return;
+	const double px = x.prestige, py = y.prestige, lx = x.legitimacy, ly = y.legitimacy;
+	// The values are fixed-point thousandths in EU4: compare above floating-point noise.
+	constexpr double eps = 1e-6;
+	if(px > py + eps) x.legitimacy -= 2.0;
+	if(lx > ly + eps) x.legitimacy -= 3.0;
+	if(py > px + eps) y.legitimacy -= 2.0;
+	if(ly > lx + eps) y.legitimacy -= 3.0;
+	x.legitimacy = std::max(0.0, x.legitimacy);
+	y.legitimacy = std::max(0.0, y.legitimacy);
+	x.royal_marriages.push_back(b);
+	y.royal_marriages.push_back(a);
+}
 inline void preview_start_deities(preview_catalog& catalog, int year, std::mt19937& dice) {
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& c = catalog.countries[id];
@@ -6163,6 +6872,9 @@ inline void preview_start_deities(preview_catalog& catalog, int year, std::mt199
 		double roll = std::uniform_real_distribution<double>(0, total)(dice);
 		std::string const* chosen = weights.back().first;
 		for(auto const& [key, w] : weights) { if(roll < w) { chosen = key; break; } roll -= w; }
+		// Comparison runs: the save's deity (MERCATOR_ROLLS_FILE "deity TAG key"), after the roll so the dice stay in step.
+		if(const auto rolled = catalog.rolled_deities.find(id); rolled != catalog.rolled_deities.end())
+			for(auto const& [key, w] : weights) if(*key == rolled->second) chosen = key;
 		if(const auto found = catalog.deity_modifiers.find(*chosen); found != catalog.deity_modifiers.end())
 			for(auto const& [name, v] : found->second) c.start_modifiers[name] += v;
 		c.personal_deity = *chosen;
@@ -6177,6 +6889,7 @@ inline void preview_start_deities(preview_catalog& catalog, int year, std::mt199
 //   percentages fall short), the first option (index 0).
 inline size_t preview_ai_event_option(preview_catalog const& catalog, preview_catalog::event_entry const& e, unsigned country, uint16_t province,
 		unsigned from, int year, std::mt19937& dice) {
+	if(const auto rolled = catalog.rolled_event_options.find({country, e.id}); rolled != catalog.rolled_event_options.end()) return rolled->second;
 	auto const& doc = *catalog.event_documents[e.document];
 	const preview_trigger_scope scope{&catalog, country, year, province, 0, from};
 	std::vector<std::pair<size_t, long long>> options;
@@ -6230,8 +6943,8 @@ inline void preview_run_ai_events(preview_catalog& catalog, int year, std::mt199
 		if(event.country >= catalog.countries.size() || !catalog.countries[event.country].owned) continue;
 		const auto* e = preview_find_event(catalog, event.id);
 		if(!e) continue;
-		const size_t k = preview_ai_event_option(catalog, *e, event.country, event.province, event.from, year, dice);
-		catalog.ai_events_unhandled += preview_apply_event_option(catalog, event.country, *e, k, catalog.today, year, event.from, event.province);
+		catalog.ai_events_unhandled += preview_apply_event_option(catalog, event.country, *e, 0, catalog.today, year, event.from, event.province,
+			[&] { return preview_ai_event_option(catalog, *e, event.country, event.province, event.from, year, dice); });
 		++catalog.ai_events_run;
 	}
 }

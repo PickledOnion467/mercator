@@ -120,7 +120,8 @@ inline void preview_advance_rulers(preview_catalog& catalog, std::mt19937& dice)
 		bool died = false;
 		if(!c.ruler.empty() && !c.regency && c.ruler_birth != INT_MIN && !preview_immortal(c.ruler_personalities)) {
 			const int age = preview_years_since(catalog, c.ruler_birth);
-			const bool dies = preview_random(dice) % 182500 < preview_ruler_death_chance(c, age);
+			// Comparison runs that replay the save's deaths still draw the roll (keeping the dice stream) but ignore it.
+			const bool dies = preview_random(dice) % 182500 < preview_ruler_death_chance(c, age) && !catalog.replay_deaths;
 			if(dies && (c.ruler_inauguration == INT_MIN || int(catalog.today) >= c.ruler_inauguration + 365)) {
 				preview_kill_ruler(catalog, id, &dice);
 				died = true;

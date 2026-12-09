@@ -98,3 +98,39 @@ The send is command 0x165, carrying the steer flag.
 ## Status
 
 Traced. The port is being written by the other session (`preview_ai_merchants` in eu4_preview_trade.hpp on integration/eu4-interface), with these findings passed on. That includes the home merchant's +2 power and +10%, which `preview_compute_trade` does not give yet.
+
+## Placement against the 1445 save (70 days)
+
+`MERCATOR_PROVINCE_DUMP=ALL` writes `merchant TAG node collect|steer|travel`; scratchpad `cmpmerch.py` compares them with the save's `has_trader` / `type=1` entries. 864 of the save's 1,062 merchants are in the same node with the same role (Mercator places 1,005).
+- **Missing in Mercator:** mostly merchants steering from a node out of Mercator's range.
+  - South-East Asian minors steer from Canton (Sulu, Maguindanao, Cebu, Patani, Ligor, Samboja; Deli, Jambi, Pahang and Kelantan, which Mercator puts on collecting at home in Malacca).
+  - Indian Ocean minors steer from the Ganges delta (Maldives, Ceylon, Gondwana, Jaffna, Kochi).
+  - With the default range 200, a debug print shows Canton and the Ganges delta valued highest but `in_range` false.
+- **Tried:** measuring the range to any province of the node instead of the node's location. Matches fell to 771 (Mercator 1,151 merchants, many in the Americas and inner Asia), so it was not kept.
+- **Open:** EU4's range test (`FUN_1403503d0` and its caller) for these cases. It may measure from coastal provinces through the sea, or to a different point of the node.
+- **Also open:** the German minors steering from the North Sea in EU4 but from Saxony or the Rhineland in Mercator (21 and 18 + 14).
+
+**The range test, traced.**
+- `FUN_1401be790` (sendable) calls `FUN_1403532c0(country, the node's location province (node +0xa8 +0xdc), 0, 1, 0, 0)`. That checks technology, "trader already there", steering lock, en route, discovery and free envoys, then the range `FUN_1403520d0(country, province, 1000)`.
+- **`FUN_1403520d0`.**
+  - In range when the country's capital lies in the node.
+  - Otherwise it needs the range × 1000 / 1000 ≥ the distance `FUN_1403526b0`.
+- **The range, `FUN_1403503d0`:** the technology's trade_range (country +0x2440 +0x54) × (1 + modifier 0x91, `trade_range_modifier`) / 1000 in fixed point. That is Mercator's 200 (dip tech 1 and 2 give 100 each).
+- **The distance, `FUN_1403526b0`:** the minimum over the country's owned provinces that have flag `+0x958 & 0x10` and the country in their list at +0x490 (cores?).
+  - Each term is min(`FUN_1402d2520`, the straight distance). The straight distance is √(dx² + dy²) × 1000 + 0.5 between the positions at the province table `DAT_14233fed8 +0x6c0`, stride 0x230, +0x7c (packed shorts, x wrapping at the map width).
+  - `FUN_1402d2520` is the same straight distance within one landmass (+0x338 / +0x340) and a longer path across them.
+  - It is ÷ (1 + `DAT_14233e0bc` (0)) when `FUN_1403f14a0` holds.
+  - A second pass does the same over other countries' provinces whose relation entry (country +0x1510, stride 0x48; the entry's +0x128 list → +0x40 → +0x11f) is flagged.
+- **Measured** (Mercator positions; node locations are sea zones, e.g. Canton 1371): Deli 382 from Canton, Sulu 261, Maldives and Ceylon 268 / 261 from the Ganges delta. All are over 200, yet EU4 placed merchants there.
+- **Tried, not kept:**
+
+  | Change | Matching merchants (of 1,062; 864 before) |
+  |---|---|
+  | Range ×1.5 | 802 |
+  | Range ×2 | 767 |
+  | Measuring to any province of the node | 771 |
+  | Allies' provinces extending the range | 862 |
+
+- **Open:** what the flagged relations of the second pass are, and whether the position table at +0x7c differs from Mercator's unit positions (for sea zones especially).
+- **Checked against `map/positions.txt`** (all seven position pairs, pair by pair): Deli 382–402 from Canton's sea zone 1371, Sulu 261–293, Kelantan 325–344, the Maldives 251–271 and Ceylon 244–271 from the Ganges delta's 1343. All are over 200, so the positions do not explain it either. That leaves the second pass, other countries' provinces through a flagged relation; the save shows no alliance or subject tie that would bring these nodes within 200.
+

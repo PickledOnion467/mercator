@@ -1,0 +1,124 @@
+EU4txt
+date=1445.2.2
+save_game=".eu4"
+player="FRA"
+displayed_country_name="France"
+savegame_version={
+	first=1
+	second=37
+	third=5
+	forth=0
+	name="Inca"
+}
+savegame_versions={
+	"1.37.5.0"
+}
+dlc_enabled={
+	"Wealth of Nations"
+	"Art of War"
+	"Common Sense"
+	"Mare Nostrum"
+	"Rights of Man"
+	"Third Rome"
+}
+multi_player=no
+not_observer=yes
+campaign_id="42f0d621-eca7-4213-a46b-b57bd05c82fe"
+campaign_length=5
+campaign_stats={
+{
+		id=0
+		comparison=1
+		key="game_country"
+		selector="FRA"
+		localization="France"
+	}
+{
+		id=1
+		comparison=2
+		key="longest_reign"
+		localization="Charles VII"
+	}
+{
+		id=2
+		comparison=2
+		key="wars_won"
+	}
+{
+		id=3
+		comparison=2
+		key="wars_lost"
+	}
+{
+		id=4
+		comparison=2
+		key="army_kills"
+		sample_count=1
+	}
+{
+		id=5
+		comparison=2
+		key="army_losses"
+		sample_count=1
+	}
+{
+		id=6
+		comparison=2
+		key="navy_kills"
+		sample_count=1
+	}
+{
+		id=7
+		comparison=2
+		key="navy_losses"
+		sample_count=1
+	}
+{
+		id=8
+		comparison=2
+		key="countries_removed"
+	}
+{
+		id=9
+		comparison=2
+		key="provs_taken"
+	}
+{
+		id=10
+		comparison=2
+		key="provs_lost"
+	}
+{
+		id=11
+		comparison=0
+		key="leader_count"
+		value=7.000
+	}
+{
+		id=12
+		comparison=0
+		key="best_leader"
+		localization="§GJeanne d'Arc§! ( 3£military_view_icon_fire£ / 6£military_view_icon_shock£ / 4£military_view_icon_maneuver£ / 0£military_view_icon_siege£)"
+		value=22.000
+	}
+{
+		id=13
+		comparison=1
+		key="religion"
+		selector="catholic"
+		localization="Catholic"
+	}
+{
+		id=14
+		comparison=2
+		key="best_prov"
+		localization="Paris"
+		value=23.000
+	}
+{
+		id=15
+		comparison=2
+		key="disasters"
+	}
+}
+checksum="b01bcbb4df72a5ce7802d401acde9363"

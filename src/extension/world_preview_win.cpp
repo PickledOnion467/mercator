@@ -319,7 +319,8 @@ struct preview {
 	POINT box_end{};
 	bool boxing = false;               // the drag has moved far enough to be a selection box
 	std::mt19937 military_dice{1444u}; // battle dice (fixed seed: replays the same)
-	std::mt19937 event_dice{1444u}; // event rolls (fixed seed)
+	// Event rolls: a fixed seed, or MERCATOR_EVENT_SEED=<n> (for measuring how much a comparison with a save moves with the dice).
+	std::mt19937 event_dice{[] { char v[32] = {}; return GetEnvironmentVariableA("MERCATOR_EVENT_SEED", v, sizeof(v)) ? unsigned(std::strtoul(v, nullptr, 10)) : 1444u; }()};
 	unsigned event_months = 0; // months since the start, for the on_actions pulses
 
 	~preview() {
@@ -901,7 +902,10 @@ struct preview {
 		case preview_ui_action::advisor_hire:
 			// Hire an advisor from the player's pool (argument: row + 1); it takes its category's seat.
 			if(const auto player = frontend.playing_country(); player && target.argument >= 1) {
-				preview_hire_advisor(data.catalog, data.catalog.countries[player], target.argument - 1, uint16_t(state.current_date.value));
+				if(auto& nation = data.catalog.countries[player]; size_t(target.argument - 1) < nation.advisor_pool.size()) {
+					const double price = preview_hire_price(data.catalog, nation, nation.advisor_pool[target.argument - 1], preview_calendar_year(data.catalog));
+					if(price <= nation.military.treasury) preview_hire_advisor(data.catalog, nation, target.argument - 1, uint16_t(state.current_date.value), price);
+				}
 				preview_aggregate_economy(data.catalog);
 				frontend.invalidate();
 			}
@@ -1283,6 +1287,62 @@ struct preview {
 			data.catalog.today = uint16_t(state.current_date.value);
 			{ const preview_clock_profile _p("place_historical_advisors"); preview_place_historical_advisors(data.catalog, int(state.current_date.value)); } // history/advisors join pools
 			{ const preview_clock_profile _p("advance_rulers"); preview_advance_rulers(data.catalog, event_dice); } // natural deaths of rulers and heirs, heir births
+			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 12 && ymd.day == 31)
+				preview_refresh_tolerance_legitimacy(data.catalog); // before the day's marriages (inferred, see preview_religion_tolerance)
+			for(auto const& m : data.catalog.rolled_marriages)
+				if(m.day == int(data.catalog.today)) preview_form_royal_marriage(data.catalog, m.first, m.second);
+			preview_replay_hires(data.catalog);
+			preview_replay_recruits(data.catalog);
+			{ const preview_clock_profile _p("ai_budget_funds"); preview_ai_budget_funds(data.catalog, frontend.playing_country(), state.current_date.to_ymd(state.start_date).day == 1); }
+			for(auto& r : data.catalog.rolled_autonomy_cuts) { // comparison mode: the save's AI autonomy cuts, retried until allowed
+				if(!r.done && r.day <= int(data.catalog.today))
+					r.done = preview_change_autonomy(data.catalog, r.country, r.province, false, data.catalog.today);
+			}
+			for(auto& r : data.catalog.rolled_event_modifiers)
+				if(!r.done && r.country < data.catalog.countries.size() && data.catalog.countries[r.country].owned)
+					r.done = preview_add_country_modifier(data.catalog, r.country, r.name, data.catalog.today, r.until < 0 ? -1 : std::max(1, r.until - int(data.catalog.today)));
+			for(auto const& [id, level] : data.catalog.rolled_stability_loss) {
+				if(id >= data.catalog.countries.size() || !data.catalog.countries[id].owned || data.catalog.countries[id].stability <= level) continue;
+				if(std::ranges::any_of(data.catalog.rolled_deaths, [&](auto const& r) { return r.country == id && r.day >= int(data.catalog.today); })) continue;
+				preview_set_stability(data.catalog, id, level);
+			}
+			for(auto const& r : data.catalog.rolled_deaths) {
+				if(r.day != int(data.catalog.today)) continue;
+				auto& k = data.catalog.countries[r.country];
+				if(!k.owned) continue;
+				if(r.heirless) { k.heir.clear(); k.heir_birth = INT_MIN; k.heir_claim = 0; k.heir_personalities.clear(); }
+				preview_kill_ruler(data.catalog, r.country, &event_dice);
+				if(!k.ruler.empty() && !k.regency) {
+					if(r.skills[0] >= 0) k.ruler_skills = {r.skills[0], r.skills[1], r.skills[2]};
+					if(!r.personalities.empty()) { k.ruler_personalities = r.personalities; preview_sync_personality_modifiers(data.catalog); }
+				}
+			}
+			if(std::ranges::any_of(data.catalog.countries, [&](auto const& k) { return k.transfer_trade_to && k.transfer_trade_day == int(data.catalog.today); })) {
+				const preview_clock_profile _p("refresh_trade");
+				preview_refresh_trade(data.catalog);
+			}
+			// The AI's crown land interactions, daily (FUN_1400a00e0's pass; the 1445 save: 453 seizures on 1444.11.12, the
+			// first day, and 6 heirless theocracies on 11.13-14, after theocracy.1 gave them an heir).
+			// Estate loyalty drifts on each country's own day of the month (preview_estate_loyalty_month), before the AI's crown
+			// land pass; the first day also runs the start day's countries (the start date itself is not a simulated day here).
+			{
+				const preview_clock_profile _p("estate_loyalty_month");
+				const auto ymd = state.current_date.to_ymd(state.start_date);
+				static bool first_day = true;
+				if(first_day && ymd.day > 1) preview_estate_loyalty_month(data.catalog, int(ymd.day) - 2);
+				first_day = false;
+				preview_estate_loyalty_month(data.catalog, int(ymd.day) - 1);
+			}
+			{ const preview_clock_profile _p("ai_crown_land_interactions"); preview_ai_crown_land_interactions(data.catalog, frontend.playing_country()); }
+			{ const preview_clock_profile _p("estate_agendas_day"); preview_estate_agendas_day(data.catalog, int(state.current_date.to_ymd(state.start_date).year), event_dice); }
+			// on_heir_needed_theocracy ("country : no heir in theocracy", common/on_actions): a theocracy without an heir. Fired
+			// daily here (its cadence in eu4.exe is not traced); theocracy.1's own trigger (in_theocracy_heir_selection, the
+			// 40-day theocracy_heir_counter) keeps it from repeating. The 1445 save: the 22 heirless theocracies with an heir
+			// attribute took theocracy.1 on 1444.11.12, the first day.
+			for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
+				auto const& k = data.catalog.countries[id];
+				if(k.owned && k.gov_known && k.gov_devotion && k.heir.empty()) preview_fire_on_action(data.catalog, "on_heir_needed_theocracy", id, &event_dice);
+			}
 			{ const preview_clock_profile _p("expire_opinions"); preview_expire_opinions(data.catalog); } // opinion modifiers whose months ran out
 			{
 				// Mean-time-to-happen events: each country rolls once a month, on day (its index mod 28) + 1 (the month's work
@@ -1293,12 +1353,44 @@ struct preview {
 					{ const preview_clock_profile _p("roll_events"); preview_roll_events(data.catalog, id, ymd.year, event_dice); }
 					{ const preview_clock_profile _p("roll_province_events"); preview_roll_province_events(data.catalog, id, ymd.year, event_dice); }
 				}
+				// AI decisions: once a month per country, on the day (its index mod the month's length) + 1 (FUN_1400b0fa0).
+				{
+					static constexpr int month_days[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+					const int days = month_days[std::clamp(int(ymd.month) - 1, 0, 11)];
+					const preview_clock_profile _p("ai_decisions");
+					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
+						if(!data.catalog.countries[id].owned || int(id) == int(frontend.playing_country()) || int(id % unsigned(days)) + 1 != int(ymd.day)) continue;
+						preview_ai_decisions(data.catalog, id, uint16_t(state.current_date.value), int(ymd.year));
+						preview_ai_mission_wants(data.catalog, id, int(ymd.year)); // the strategy update, monthly here (its cadence is not traced)
+					}
+					// AI missions: on the days whose day of the month (from 0) is the country's index mod 15 (FUN_1400a32f0).
+					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
+						if(!data.catalog.countries[id].owned || int(id) == int(frontend.playing_country()) || int(id % 15) != (int(ymd.day) - 1) % 15) continue;
+						preview_ai_missions(data.catalog, id, uint16_t(state.current_date.value), int(ymd.year));
+					}
+				// AI debasing: daily on 4 days in 5 (the country's index mod 5 differs from the day's; FUN_1400b0fa0).
+				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
+					if(data.catalog.countries[id].owned && int(id) != int(frontend.playing_country()) && int(id % 5) != int(state.current_date.value % 5)) {
+						// Comparison runs: the save's stability buys, as soon as the power covers them (before the debase test).
+						if(const auto want = data.catalog.rolled_stability.find(id); want != data.catalog.rolled_stability.end()) {
+							auto& k = data.catalog.countries[id];
+							const double cost = preview_stability_cost(k);
+							if(k.stability < want->second && k.military.power[0] >= cost) {
+								k.military.power[0] -= cost;
+								preview_set_stability(data.catalog, id, k.stability + 1.0);
+							}
+						}
+						preview_ai_debase(data.catalog, id, int(state.current_date.value));
+					}
+				}
 				std::erase_if(data.catalog.pending_events, [&](auto const& p) { return !preview_find_event(data.catalog, p.id); });
 				if(!data.catalog.pending_events.empty()) frontend.invalidate();
 			}
 			if(!data.catalog.startup_fired) {
 				// on_startup fires once for every country at the game's start (save_global_event_target_as = EmperorOfChina ...).
 				data.catalog.startup_fired = true;
+				// MERCATOR_UNDECIDED_DUMP=<file>: count the leaf conditions left undecided during the run (written with the economy dump).
+				if(std::getenv("MERCATOR_UNDECIDED_DUMP")) { static std::unordered_map<std::string, size_t> undecided; preview_undecided_keys = &undecided; }
 				assign_port_seas();
 				{ const preview_clock_profile _p("run_history_effects"); preview_run_history_effects(data.catalog); } // once: country history effects the record does not read
 				{ const preview_clock_profile _p("start_validate_reforms"); preview_start_validate_reforms(data.catalog); } // reforms whose potential fails at the start
@@ -1310,10 +1402,284 @@ struct preview {
 				{ const preview_clock_profile _p("rank_great_powers"); preview_rank_great_powers(data.catalog); }
 				{ const preview_clock_profile _p("trading_bonus_month"); preview_trading_bonus_month(data.catalog); }
 				{ const preview_clock_profile _p("start_cardinals"); preview_start_cardinals(data.catalog); } // FUN_140db6c40
+				// MERCATOR_ROLLS_FILE=<file>: comparison runs only. Lines "ruler TAG personality ..." give the rulers the personalities
+				// a reference save holds, in place of Mercator's own random roll, so a comparison measures the rules rather than
+				// one game's dice. Off by default.
+				if(const char* rolls = std::getenv("MERCATOR_ROLLS_FILE")) {
+					std::ifstream in(rolls);
+					for(std::string line; std::getline(in, line);) {
+						std::istringstream words(line);
+						std::string kind, tag;
+						words >> kind >> tag;
+						// "goods PROVINCE key": the save's good for a province whose history has trade_goods = unknown, in place of
+						// the start roll (preview_assign_unknown_goods).
+						if(kind == "goods") {
+							std::string key;
+							words >> key;
+							const auto id = std::atoi(tag.c_str()); // the EU4 province id (the profiles' original_id)
+							const auto g = std::ranges::find_if(data.catalog.goods_chances, [&](auto const& x) { return x.key == key; });
+							if(g != data.catalog.goods_chances.end())
+								for(size_t p = 1; p < data.catalog.province_profiles.size(); ++p)
+									if(int(data.catalog.province_profiles[p].original_id) == id) { preview_set_rolled_goods(data.catalog, p, *g); break; }
+							continue;
+						}
+						// "eventsource --- name": a modifier events give; comparison runs give it only where the save holds it (eventmod).
+						if(kind == "eventsource") { std::string name; words >> name; data.catalog.event_source_modifiers.insert(name); continue; }
+						const auto found = data.catalog.tag_index.find(tag);
+						if(found == data.catalog.tag_index.end()) continue;
+						auto& k = data.catalog.countries[found->second];
+						// "advisor TAG type skill since female appear": the save's advisors (pools and seats) replace the
+						// country's rolled pool; each joins the pool on its appear date (preview_fill_advisor_pools).
+						if(kind == "advisor") {
+							std::string type, since, appear;
+							int skill = 1, female = 0;
+							words >> type >> skill >> since >> female >> appear;
+							const auto t = std::ranges::find_if(data.catalog.advisor_types, [&](auto const& x) { return x.key == type; });
+							if(t == data.catalog.advisor_types.end()) continue;
+							preview_catalog::rolled_advisor r;
+							r.country = found->second;
+							r.appear = preview_calendar_days(preview_history_date(appear)) - data.catalog.start_days;
+							r.a.type = type;
+							r.a.category = t->category;
+							r.a.skill = skill;
+							r.a.female = female != 0;
+							r.a.since = preview_calendar_days(preview_history_date(since)) - data.catalog.start_days;
+							r.a.name = L"-";
+							if(!k.pool_from_rolls) { k.pool_from_rolls = true; k.advisor_pool.clear(); }
+							data.catalog.rolled_advisors.push_back(std::move(r));
+							continue;
+						}
+						// "cult TAG key": the save's fetishist cult or dreamtime story (fetishist_cult); its modifiers apply from the start.
+						// The AI picks one in EU4 (by ai_will_do; the pick is not traced), Mercator's plain run picks none.
+						if(kind == "cult") {
+							std::string key;
+							words >> key;
+							if(const auto cult = data.catalog.cults.find(key); cult != data.catalog.cults.end() && k.cult.empty()) {
+								k.cult = key;
+								for(auto const& [m, v] : cult->second) k.start_modifiers[m] += v;
+							}
+							continue;
+						}
+						// "hire TAG type skill date": the save's AI hired that advisor that day (preview_replay_hires).
+						if(kind == "hire") {
+							preview_catalog::rolled_hire r;
+							std::string date;
+							words >> r.type >> r.skill >> date;
+							r.country = found->second;
+							r.day = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
+							data.catalog.rolled_hires.push_back(std::move(r));
+							continue;
+						}
+						// "autonomy TAG province date": the save's AI lowered that province's autonomy; date is the end date of the
+						// save's autonomy_decreased modifier, which lasts AUTONOMY_CHANGE_DURATION (10950 days; autonomy_change_time
+						// taken as 0, inferred) from the day of the command.
+						// "debase TAG": the save's AI debased its currency (preview_ai_debase; the non-embezzler path is not traced).
+						// "player TAG": the save's player country; the AI's privilege grants and maintenance cuts leave it alone.
+						// "mothball TAG province": a fort the save holds mothballed (preview_ai_mothball).
+						if(kind == "mothball") {
+							int province = 0;
+							words >> province;
+							for(size_t p = 1; p < data.catalog.province_profiles.size(); ++p)
+								if(int(data.catalog.province_profiles[p].original_id) == province) { data.catalog.rolled_mothballed.insert(uint16_t(p)); break; }
+							continue;
+						}
+						// "eventmod TAG name date": an event's country or ruler modifier the save holds, until date (-1.1.1: none);
+						// given from the start (the day it was gained is not in the save; inferred).
+						if(kind == "eventmod") {
+							preview_catalog::rolled_event_modifier r;
+							std::string date;
+							words >> r.name >> date;
+							r.country = found->second;
+							if(!date.empty() && date[0] != '-') r.until = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
+							data.catalog.rolled_event_modifiers.push_back(std::move(r));
+							continue;
+						}
+						// "recruit TAG province date unittype": the save's AI began that unit that day (preview_replay_recruits).
+						if(kind == "recruit") {
+							preview_catalog::rolled_recruit r;
+							int province = 0;
+							std::string date;
+							words >> province >> date >> r.unit;
+							r.country = found->second;
+							r.day = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
+							for(size_t p = 1; p < data.catalog.province_profiles.size(); ++p)
+								if(int(data.catalog.province_profiles[p].original_id) == province) { r.province = uint16_t(p); break; }
+							data.catalog.rolled_recruits.push_back(std::move(r));
+							continue;
+						}
+						if(kind == "player") { data.catalog.rolled_player = found->second; continue; }
+						if(kind == "debase") { data.catalog.rolled_debasers.insert(found->second); continue; }
+						// "liberty TAG date value": the subject's cached liberty desire in a reference save on that date.
+						if(kind == "liberty") {
+							preview_catalog::rolled_liberty_point r;
+							std::string date;
+							words >> date >> r.value;
+							r.country = found->second;
+							r.day = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
+							data.catalog.rolled_liberty.push_back(r);
+							continue;
+						}
+						if(kind == "autonomy") {
+							preview_catalog::rolled_autonomy r;
+							int province = 0;
+							std::string date;
+							words >> province >> date;
+							r.country = found->second;
+							for(size_t p = 1; p < data.catalog.province_profiles.size(); ++p) // the EU4 province id (original_id)
+								if(int(data.catalog.province_profiles[p].original_id) == province) { r.province = uint16_t(p); break; }
+							if(!r.province) continue;
+							r.day = preview_calendar_days(preview_history_date(date)) - 10950 - data.catalog.start_days;
+							data.catalog.rolled_autonomy_cuts.push_back(r);
+							continue;
+						}
+						// "marriage A B date": a royal marriage the save's AI formed, replayed on that date (preview_form_royal_marriage).
+						if(kind == "marriage") {
+							std::string other, date;
+							words >> other >> date;
+							const auto second = data.catalog.tag_index.find(other);
+							if(second == data.catalog.tag_index.end()) continue;
+							data.catalog.rolled_marriages.push_back({found->second, second->second, preview_calendar_days(preview_history_date(date)) - data.catalog.start_days});
+							continue;
+						}
+						// "stability TAG level": the save's AI raised stability to level (a positive level the start's history does not
+						// give); bought when its administrative power covers the cost.
+						if(kind == "stability") { double level = 0; words >> level; data.catalog.rolled_stability[found->second] = level; continue; }
+						// "stabilityloss TAG level": the save holds a negative stability (no date: taken from the start, inferred; after a
+						// replayed ruler death, which costs its own MONARCH_DEATH_STABILITY_PENALTY).
+						if(kind == "stabilityloss") { double level = 0; words >> level; data.catalog.rolled_stability_loss[found->second] = level; continue; }
+						// "death TAG date adm dip mil heirless": the save's ruler died that day (a monarch entry in its history after the
+						// start, not a republic's election); the new ruler gets the save's skills; heirless 1: the heir died before (the
+						// new ruler is not the history's last heir). Natural ruler deaths are then drawn but not applied.
+						if(kind == "death") {
+							std::string date;
+							preview_catalog::rolled_death r;
+							int heirless = 0;
+							words >> date >> r.skills[0] >> r.skills[1] >> r.skills[2] >> heirless;
+							r.heirless = heirless != 0;
+							r.personalities = k.ruler_personalities; // the "ruler" line (read before) holds the new ruler's
+							r.country = found->second;
+							r.day = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
+							data.catalog.rolled_deaths.push_back(r);
+							data.catalog.replay_deaths = true;
+							continue;
+						}
+						// "transfer A B date": a transfer of trade power (0.5) the save's AI agreed after the start (diplomacy's
+						// transfer_trade_power blocks), applied from that date (preview_compute_trade).
+						if(kind == "transfer") {
+							std::string other, date;
+							words >> other >> date;
+							const auto second = data.catalog.tag_index.find(other);
+							if(second == data.catalog.tag_index.end()) continue;
+							k.transfer_trade_to = second->second;
+							k.transfer_trade_day = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
+							continue;
+						}
+						// "aipersonality TAG key": the save's AI personality (ai={ personality }) in place of the start draw
+						// (preview_start_ai_personalities, which runs before this).
+						if(kind == "aipersonality") { std::string key; words >> key; k.ai_personality = key; continue; }
+						// "rival TAG OTHER date": a rival the save's AI chose (from its rival lists), from that date.
+						if(kind == "rival") {
+							std::string other, date;
+							words >> other >> date;
+							const auto second = data.catalog.tag_index.find(other);
+							if(second == data.catalog.tag_index.end()) continue;
+							k.rivals.emplace_back(second->second, preview_calendar_days(preview_history_date(date)) - data.catalog.start_days);
+							continue;
+						}
+						// "deity TAG key": the save's personal deity in place of the start roll (preview_start_deities).
+						if(kind == "deity") { std::string key; words >> key; data.catalog.rolled_deities[found->second] = key; continue; }
+						// "option TAG event k": the AI's option for that event (the save's choice, e.g. from theocracy.1's theo_*_flag).
+						if(kind == "option") {
+							std::string event;
+							size_t option = 0;
+							words >> event >> option;
+							data.catalog.rolled_event_options[{found->second, event}] = option;
+							continue;
+						}
+						// "agenda TAG key auto": the save's estate agenda from the diet (preview_generate_estate_agenda, summon_the_diet).
+						if(kind == "agenda") {
+							preview_catalog::rolled_agenda r;
+							int automatic = 1;
+							words >> r.key >> automatic;
+							r.auto_complete = automatic != 0;
+							data.catalog.rolled_agendas[found->second] = r;
+							continue;
+						}
+						if(kind != "ruler") continue;
+						k.ruler_personalities.clear();
+						for(std::string p; words >> p;) k.ruler_personalities.push_back(p);
+					}
+				}
+				// A history regency council (monarch regent = yes: "Native Council", "Vijece") of a republic or a native government
+				// with no heir is a ruler by the start: the 1445 save holds a real monarch for all 143 of them (117 native clan
+				// councils, 22 republics, ...), with personalities, while the 20 monarchies and tribes keep the regency. The code that
+				// replaces them is not traced; their skills and age are drawn here as for a new monarch.
+				for(auto& k : data.catalog.countries) {
+					if(!k.owned || !k.regency || !k.heir.empty() || !(k.gov_republic || k.gov_native)) continue;
+					k.regency = false;
+					k.ruler_skills = preview_generate_skills(k, event_dice);
+					const int years = preview_monarch_age_years(k, int(event_dice() >> 1));
+					k.ruler_birth = int(data.catalog.today) - years * 365;
+					k.ruler_age = years;
+					k.ruler_inauguration = int(data.catalog.today);
+				}
 				{ const preview_clock_profile _p("ruler_personalities_month"); preview_ruler_personalities_month(data.catalog, event_dice); }
 				{ const preview_clock_profile _p("start_deities"); preview_start_deities(data.catalog, preview_calendar_year(data.catalog), event_dice); }
 				{ const preview_clock_profile _p("fill_advisor_pools"); preview_fill_advisor_pools(data.catalog, int(data.catalog.today), event_dice); } // the start's pools
 				{ const preview_clock_profile _p("start_reform_progress"); preview_start_reform_progress(data.catalog); }
+				// Two monthly prestige updates before the first day (both saves' prestige: 5 -> 4.960 two days in, 4.900 after the three
+				// month ends to 1445.2.1; the setup's MonthlyUpdateSerial and one more, as the start month's booking), with the rivals'
+				// power projection.
+				preview_count_uncontested_cores(data.catalog);
+				for(int i = 0; i < 2; ++i) {
+					preview_rival_power_projection_month(data.catalog);
+					preview_apply_power_projection_static(data.catalog);
+					for(auto& k : data.catalog.countries) if(k.owned && k.economy.known) preview_prestige_month(k);
+				}
+				// EU4 books a month's income and upkeep at the start (both saves: the 1444 save's ledger holds 2x its monthly
+				// tables two days in, the 1445 save's tax, production and upkeep entries 4 months after 3 month ends).
+				// Here once: tax, production, gold and trade in, army, fleet, fort and state upkeep out (inferred from the
+				// ledgers; the call in eu4.exe is not traced). The start's trade is twice a month's: the 1444 save's monthly table
+				// two days in holds 2x Mercator's trade (5-95%: 1.80-2.17x) while its tax and production match (1.000, 1.003),
+				// and the 1445 save's 83-day trade then matches (inferred: the trade update runs twice before the first booking).
+				{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); } // with the rulers' personalities
+				for(auto& k : data.catalog.countries) { k.military.income_start = k.military.income_book; k.military.expense_start = k.military.expense_book; } // before the start bookings
+				if(!std::getenv("MERCATOR_NO_START_MONTH"))
+					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
+						auto& k = data.catalog.countries[id];
+						if(!k.owned) continue;
+						auto& m = k.military;
+						const double trade = 2.0 * (id < data.catalog.country_trade_income.size() ? data.catalog.country_trade_income[id] : 0.0);
+						const double land = preview_land_upkeep(data.catalog, id), naval = preview_naval_upkeep(data.catalog, id),
+							forts = preview_fort_upkeep(data.catalog, id), upkeep = preview_state_upkeep(data.catalog, id, 5632.f, 0u);
+						m.treasury += k.economy.monthly_tax + k.economy.monthly_production + k.economy.monthly_gold + trade - land - naval - forts - upkeep;
+						m.income_book[0] += k.economy.monthly_tax; m.income_book[1] += k.economy.monthly_production; m.income_book[3] += k.economy.monthly_gold; m.income_book[2] += trade;
+						m.expense_book[6] += land; m.expense_book[7] += naval; m.expense_book[8] += forts; m.expense_book[2] += upkeep;
+					}
+				if(!std::getenv("MERCATOR_NO_START_MONTH")) preview_pay_overlords(data.catalog);
+				for(auto& k : data.catalog.countries) { // the start bookings alone (the AI may already have spent today)
+					auto& m = k.military;
+					for(size_t i = 0; i < m.income_book.size(); ++i) m.income_start[i] = m.income_book[i] - m.income_start[i];
+					for(size_t i = 0; i < m.expense_book.size(); ++i) m.expense_start[i] = m.expense_book[i] - m.expense_start[i];
+					m.income_tick = m.income_book; m.expense_tick = m.expense_book;
+				}
+				// The start month is booked twice (the 1444 save two days in: every ledger slot holds 2x the monthly table). The
+				// second booking is credited to the treasury only: the 1445 save's rolling tables (lastyearincome / expense) hold
+				// both start bookings and December and January but not yet February, which Mercator's ledger holds instead, so
+				// the ledger comparison stays like for like. The 1445 save: the treasury less its tables is exactly one month's
+				// net more than Mercator's (median 1.000 x the last month's net, interquartile 1.000-1.000). Treasury within 1
+				// ducat with the save's ruler personalities: 171 -> 257 of 665 (222 with the second booking's trade at 1x).
+				if(!std::getenv("MERCATOR_NO_START_MONTH"))
+					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
+						auto& k = data.catalog.countries[id];
+						if(!k.owned) continue;
+						const double trade = 2.0 * (id < data.catalog.country_trade_income.size() ? data.catalog.country_trade_income[id] : 0.0);
+						k.military.treasury += k.economy.monthly_tax + k.economy.monthly_production + k.economy.monthly_gold + trade - preview_land_upkeep(data.catalog, id) -
+							preview_naval_upkeep(data.catalog, id) - preview_fort_upkeep(data.catalog, id) - preview_state_upkeep(data.catalog, id, 5632.f, 0u);
+					}
+				// After both start bookings: the 1445 save's mothballing countries pay full fort upkeep in both (their 3.0 over the
+				// two start bookings, December and January is 1 + 1 + 0.5 + 0.5 a fort), half from December.
+				preview_ai_mothball(data.catalog, unsigned(frontend.playing_country()));
 				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
 					if(data.catalog.countries[id].owned) { const preview_clock_profile _p("fire_on_action"); preview_fire_on_action(data.catalog, "on_startup", id, &event_dice); }
 			}
@@ -1326,6 +1692,9 @@ struct preview {
 			{ const preview_clock_profile _p("ai_reforms"); preview_ai_reforms(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); } // the AI enacts reforms
 			{ const preview_clock_profile _p("missionaries_day"); preview_missionaries_day(data.catalog); } // conversion progress
 			{ const preview_clock_profile _p("life_and_death_day"); preview_life_and_death_day(data.catalog, event_dice); } // rulers and heirs die, heirs are born
+			// The value-scaled statics (legitimacy, devotion, army tradition ...) follow their values daily (inferred: the 1445
+			// save's unrest reflects the current legitimacy, where a monthly refresh before the month's changes lagged a month).
+			{ const preview_clock_profile _p("apply_level_modifiers"); preview_apply_level_modifiers(data.catalog); }
 			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
 			{
 				{ const preview_clock_profile _p("opinion_year_tick"); preview_opinion_year_tick(data.catalog); } // yearly opinion decay at the year tick
@@ -1344,12 +1713,13 @@ struct preview {
 			if(state.current_date.to_ymd(state.start_date).day == 1) {
 				// Economies from the provinces owned and controlled now (occupied provinces pay their owner no tax).
 				{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); }
+				{ const preview_clock_profile _p("rival_power_projection"); preview_rival_power_projection_month(data.catalog); preview_apply_power_projection_static(data.catalog); }
 				{ const preview_clock_profile _p("advance_military_month"); preview_advance_military_month(data.catalog); }
 				{ const preview_clock_profile _p("tick_war_goals"); preview_tick_war_goals(data.catalog); }
 				// Trade: each country's monthly income from its home node (eu4_preview_trade.hpp).
 				{ const preview_clock_profile _p("refresh_trade"); preview_refresh_trade(data.catalog); }
 				for(size_t c = 1; c < data.catalog.countries.size() && c < data.catalog.country_trade_income.size(); ++c)
-					data.catalog.countries[c].military.treasury += data.catalog.country_trade_income[c];
+				{ data.catalog.countries[c].military.treasury += data.catalog.country_trade_income[c]; data.catalog.countries[c].military.income_book[2] += data.catalog.country_trade_income[c]; }
 				{ const preview_clock_profile _p("advance_loans"); preview_advance_loans(data.catalog); } // interest, loans due, loans for a negative treasury
 				if(preview_advance_coring(data.catalog)) { const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); } // cores finished: less overextension
 				if(preview_advance_construction(data.catalog)) { const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); } // buildings finished
@@ -1361,11 +1731,12 @@ struct preview {
 				{ const preview_clock_profile _p("update_blockades"); preview_update_blockades(data.catalog); } // ports blockaded by hostile fleets
 				{ const preview_clock_profile _p("trade_companies_month"); preview_trade_companies_month(data.catalog); } // strong companies, trade company bonus
 				{ const preview_clock_profile _p("missionaries_month"); preview_missionaries_month(data.catalog); } // missionary maintenance
+				{ const preview_clock_profile _p("ai_mothball"); preview_ai_mothball(data.catalog, unsigned(frontend.playing_country())); }
+				{ const preview_clock_profile _p("ai_missionaries"); preview_ai_missionaries(data.catalog, unsigned(frontend.playing_country())); }
 				{ const preview_clock_profile _p("devastation_month"); preview_devastation_month(data.catalog); } // devastation from occupation, sieges and blockades
 				{ const preview_clock_profile _p("revanchism_month"); preview_revanchism_month(data.catalog); }
 				{ const preview_clock_profile _p("corruption_month"); preview_corruption_month(data.catalog); } // yearly_corruption / 12, its static modifier
 				{ const preview_clock_profile _p("government_values_month"); preview_government_values_month(data.catalog); } // legitimacy, horde unity; prestige and marriage modifiers
-				{ const preview_clock_profile _p("estate_loyalty_month"); preview_estate_loyalty_month(data.catalog); } // loyalty drifts towards its equilibrium
 				{ const preview_clock_profile _p("sync_estate_modifiers"); preview_sync_estate_modifiers(data.catalog); } // estates' country modifiers by loyalty and influence
 				{ const preview_clock_profile _p("absolutism_month"); preview_absolutism_month(data.catalog); }
 				{ const preview_clock_profile _p("ruler_personalities_month"); preview_ruler_personalities_month(data.catalog, event_dice); } // FUN_140312c50
@@ -1389,6 +1760,12 @@ struct preview {
 					++event_months;
 					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
 						if(data.catalog.countries[id].owned) { const preview_clock_profile _p("run_pulses"); preview_run_pulses(data.catalog, id, event_months, year, event_dice); }
+				}
+				// The rolling ledger: the table at the end of the tick before last is the closed one (military_values::income_closed).
+				for(auto& k : data.catalog.countries) {
+					auto& m = k.military;
+					m.income_closed = m.income_tick; m.income_tick = m.income_book;
+					m.expense_closed = m.expense_tick; m.expense_tick = m.expense_book;
 				}
 			}
 			return true;
@@ -3527,6 +3904,29 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			// The start's reform check (reforms whose potential fails are dropped), before anything runs.
 			preview_assign_unknown_goods(data.catalog, 1444u); // provinces with history trade_goods = unknown
 			preview_run_history_effects(data.catalog); // add_prestige, change_estate_land_share, if blocks ... from country history
+			// The start armies again, from the force limits after the country history effects and before the province triggered
+			// modifiers: Ming's Domination autonomy (25 / 10 / 50 by region) takes its limit from 126 to 100, and the 1444 save
+			// has 74 regiments, not 94; Aragon's 1443 catalonia_area autonomy gives the saves' 19, not 21. The obsidian sources'
+			// +1 (MAY_obsidian_source) does not count: KAQ 4, KIC 5 and OTO 5 as in the 1445 save.
+			preview_aggregate_economy(data.catalog);
+			{
+				// generate_preview_armies also sets the start prestige (+-5), treasury and monarch power; keep what the history
+				// effects gave (Ming's add_prestige = 45: 50 in both saves).
+				struct kept { double prestige, treasury; std::array<double, 3> power; };
+				std::vector<kept> before;
+				for(auto const& k : data.catalog.countries) before.push_back({k.prestige, k.military.treasury, {k.military.power[0], k.military.power[1], k.military.power[2]}});
+				generate_preview_armies(data.catalog);
+				data.catalog.start_armies_raised = true; // trading bonuses apply from here (preview_aggregate_economy)
+				for(size_t i = 0; i < before.size() && i < data.catalog.countries.size(); ++i) {
+					auto& k = data.catalog.countries[i];
+					k.prestige = before[i].prestige; k.military.treasury = before[i].treasury;
+					for(size_t s = 0; s < 3; ++s) k.military.power[s] = before[i].power[s];
+				}
+				// +2 prestige for each accepted culture the history adds (inferred from the 1444 save, two days in: of the
+				// countries whose history adds one, 52 of 53 start at +2 over the +-5, and 11 of 13 with two at +4, Toulouse's
+				// add_accepted_culture of its own primary culture included; the effect's engine code is not traced).
+				for(auto& k : data.catalog.countries) k.prestige += 2.0 * k.history_accepted_cultures;
+			}
 			preview_triggered_modifiers_month(data.catalog); // province triggered modifiers in force at the start
 			preview_start_union_rulers(data.catalog); // personal union juniors share the senior's ruler
 			preview_start_validate_reforms(data.catalog);
@@ -3535,6 +3935,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			preview_apply_level_modifiers(data.catalog);
 			preview_aggregate_economy(data.catalog);
 			preview_refresh_trade(data.catalog); // trade from the start's goods (import's was before the start adjustments)
+			preview_ai_merchants(data.catalog, data.catalog.player, true); // the start's merchants, placed at once
 			preview_aggregate_economy(data.catalog); // with the node powers the merchant republic bonus uses
 			// MERCATOR_CLOCK_PROFILE=<days>: run that many days through update_calendar at full speed and write the time each step
 			// took (milliseconds, totals) to stderr.
@@ -3563,6 +3964,22 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				for(size_t id = 1; id < data.catalog.countries.size(); ++id)
 					if(data.catalog.countries[id].owned) units << data.catalog.countries[id].tag << " " << count[id][0] << " " << count[id][1] << "\n";
 			}
+			// MERCATOR_MAP_DUMP=<file>: each province's EU4 id, area, region, superregion, continent, trade node, coastal, HRE,
+			// water and neighbours (EU4 ids), for prototyping AI scores against a save.
+			if(char map_path[512] = {}; GetEnvironmentVariableA("MERCATOR_MAP_DUMP", map_path, sizeof(map_path))) {
+				std::ofstream map_dump(map_path);
+				auto const& c = data.catalog;
+				const auto id_of = [&](size_t q) { return q < c.source_ids.size() ? unsigned(c.source_ids[q]) : 0u; };
+				for(size_t p = 1; p < c.province_profiles.size(); ++p) {
+					auto const& pr = c.province_profiles[p];
+					map_dump << id_of(p) << " " << (pr.area_key.empty() ? "-" : pr.area_key) << " " << (pr.region_key.empty() ? "-" : pr.region_key) << " "
+						<< (pr.superregion_key.empty() ? "-" : pr.superregion_key) << " " << (pr.continent_key.empty() ? "-" : pr.continent_key) << " "
+						<< pr.trade_node_index << " " << int(pr.coastal) << " " << int(pr.hre) << " " << int(p < c.water_province.size() ? c.water_province[p] : 0)
+						<< " " << (p < c.army_positions.size() ? c.army_positions[p].x : -1.f) << " " << (p < c.army_positions.size() ? c.army_positions[p].y : -1.f);
+					if(p < c.neighbors.size()) for(const auto q : c.neighbors[p]) map_dump << " " << id_of(q);
+					map_dump << "\n";
+				}
+			}
 			// MERCATOR_ECONOMY_DUMP=<file>: every country's start economy, for comparing with a save.
 			char path[512] = {};
 			if(GetEnvironmentVariableA("MERCATOR_ECONOMY_DUMP", path, sizeof(path))) {
@@ -3577,12 +3994,51 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						<< [&] { const auto id = unsigned(&k - data.catalog.countries.data()); const auto l = preview_monthly_ledger(data.catalog, id);
 							return std::to_string(l.advisors) + " " + std::to_string(l.state) + " " + std::to_string(l.interest) + " " + std::to_string(l.forts) + " " +
 								std::to_string(l.army) + " " + std::to_string(l.fleet); }() << " " << k.economy.monthly_gold << " "
-							<< [&] { const auto id = size_t(&k - data.catalog.countries.data()); return id < data.catalog.country_trade_income.size() ? data.catalog.country_trade_income[id] : -1.0; }() << "\n";
+							<< [&] { const auto id = size_t(&k - data.catalog.countries.data()); return id < data.catalog.country_trade_income.size() ? data.catalog.country_trade_income[id] : -1.0; }()
+								<< " " << preview_country_modifier(k, "yearly_corruption") << "\n";
+				if(const char* undecided_path = std::getenv("MERCATOR_UNDECIDED_DUMP"); undecided_path && preview_undecided_keys) {
+					std::vector<std::pair<size_t, std::string>> keys;
+					for(auto const& [k, n] : *preview_undecided_keys) keys.emplace_back(n, k);
+					std::ranges::sort(keys, std::greater{});
+					std::ofstream out(undecided_path);
+					for(auto const& [n, k] : keys) out << n << " " << k << "\n";
+				}
+				// missionary TAG <EU4 province id>: the missionaries at work.
+				for(auto const& m : data.catalog.missionaries)
+					if(m.country < data.catalog.countries.size() && m.province < data.catalog.province_profiles.size())
+						dump << "missionary " << data.catalog.countries[m.country].tag << " " << data.catalog.province_profiles[m.province].original_id << "\n";
+				// adv TAG budget=B seat:type:skill ... | pool type:category:skill ...: the advisors and the pool to hire from.
+				for(auto const& k : data.catalog.countries)
+					if(k.owned) {
+						dump << "adv " << k.tag << " budget=" << k.advisor_budget;
+						for(size_t seat = 0; seat < k.advisors.size(); ++seat) if(k.advisors[seat]) dump << " " << seat << ":" << k.advisors[seat]->type << ":" << k.advisors[seat]->skill;
+						dump << " |";
+						for(auto const& a : k.advisor_pool) dump << " " << a.type << ":" << a.category << ":" << a.skill;
+						dump << "\n";
+					}
+				// ledger TAG <19 income slots> | <38 expense slots>: the cumulative ledger (military_values::income_book).
+				for(auto const& k : data.catalog.countries)
+					if(k.owned) {
+						dump << "ledger " << k.tag;
+						for(const double v : k.military.income_book) dump << " " << v;
+						dump << " |";
+						for(const double v : k.military.expense_book) dump << " " << v;
+						dump << "\n";
+					}
+				// yearledger TAG ...: the same slots as EU4's rolling table would hold them (military_values::income_closed + the start).
+				for(auto const& k : data.catalog.countries)
+					if(k.owned) {
+						dump << "yearledger " << k.tag;
+						for(size_t i = 0; i < k.military.income_book.size(); ++i) dump << " " << k.military.income_closed[i] + k.military.income_start[i];
+						dump << " |";
+						for(size_t i = 0; i < k.military.expense_book.size(); ++i) dump << " " << k.military.expense_closed[i] + k.military.expense_start[i];
+						dump << "\n";
+					}
 				// MERCATOR_ESTATE_DRIFT=<months>: estate loyalty after that many months of drift alone (no events or AI), for
 				// comparing with a later save. Changes the catalog: for dump runs only.
 				char months_text[16] = {};
 				if(GetEnvironmentVariableA("MERCATOR_ESTATE_DRIFT", months_text, sizeof(months_text))) {
-					for(int m = std::atoi(months_text); m > 0; --m) { static std::mt19937 drift_dice(1444); preview_fill_advisor_pools(data.catalog, int(data.catalog.today), drift_dice); { const auto month_start = data.catalog.today; for(int day = 0; day < 30; ++day) { data.catalog.today = uint16_t(month_start + day); preview_ai_reforms(data.catalog, preview_calendar_year(data.catalog), drift_dice); } data.catalog.today = month_start; }preview_ai_maintenance(data.catalog, 0); preview_ai_privileges(data.catalog, 0); preview_ai_advisors(data.catalog, 0); preview_ai_merchants(data.catalog, 0); for(auto& k : data.catalog.countries) for(auto& t : k.merchants_placed) t.days_left = t.days_left > 30 ? uint16_t(t.days_left - 30) : uint16_t(0); preview_estate_loyalty_month(data.catalog); preview_autonomy_month(data.catalog); data.catalog.today += 30; }
+					for(int m = std::atoi(months_text); m > 0; --m) { static std::mt19937 drift_dice(1444); preview_fill_advisor_pools(data.catalog, int(data.catalog.today), drift_dice); { const auto month_start = data.catalog.today; for(int day = 0; day < 30; ++day) { data.catalog.today = uint16_t(month_start + day); preview_ai_reforms(data.catalog, preview_calendar_year(data.catalog), drift_dice); } data.catalog.today = month_start; }preview_ai_maintenance(data.catalog, 0); preview_ai_privileges(data.catalog, 0); preview_ai_advisors(data.catalog, 0); preview_ai_merchants(data.catalog, 0, false); for(auto& k : data.catalog.countries) for(auto& t : k.merchants_placed) t.days_left = t.days_left > 30 ? uint16_t(t.days_left - 30) : uint16_t(0); preview_estate_loyalty_month(data.catalog); preview_autonomy_month(data.catalog); data.catalog.today += 30; }
 					for(auto const& k : data.catalog.countries)
 						if(k.owned)
 							for(size_t e = 0; e < k.estate_keys.size() && e < k.estate_loyalty.size(); ++e)
@@ -3601,6 +4057,61 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						dump << "node " << simple_fs::native_to_utf8(data.catalog.trade_node_names[n]) << " local=" << node_local[n] << " total="
 							<< (n < data.catalog.trade_node_value.size() ? data.catalog.trade_node_value[n] : -1.0) << " kept="
 							<< (n < data.catalog.trade_node_retained.size() ? data.catalog.trade_node_retained[n] : -1.0) << "\n";
+					// merchant TAG node collect|steer|travel: each placed merchant, for the save's has_trader / type=1 entries.
+					for(auto const& k : data.catalog.countries)
+						if(k.owned)
+							for(auto const& m : k.merchants_placed)
+								if(m.node < data.catalog.trade_node_names.size())
+									dump << "merchant " << k.tag << " " << simple_fs::native_to_utf8(data.catalog.trade_node_names[m.node]) << " "
+										<< (m.days_left ? "travel" : m.steer ? "steer" : "collect") << "\n";
+					// mods TAG name...: the country's modifiers (timed and permanent) and ruler modifiers, for the save's modifier lists.
+					for(auto const& k : data.catalog.countries) {
+						if(!k.owned) continue;
+						dump << "mods " << k.tag;
+						for(auto const& m : k.timed_modifiers) dump << " " << m.name;
+						for(auto const& m : k.ruler_modifiers) dump << " " << m;
+						for(auto const& m : k.missions) if(m.completed) dump << " mission:" << m.key;
+						dump << "\n";
+					}
+					// MERCATOR_WANT_AT_DUMP=1: recompute every AI's wanted provinces now (for comparing with a save a few days in).
+					if(std::getenv("MERCATOR_WANT_AT_DUMP"))
+						for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
+							if(data.catalog.countries[id].owned)
+								preview_ai_mission_wants(data.catalog, id, int(state.current_date.to_ymd(state.start_date).year));
+					// conq TAG id:value ...: the AI's wanted provinces (EU4 ids), for the save's ai conquer_prov.
+					for(auto const& k : data.catalog.countries) {
+						if(!k.owned || k.ai_wanted.empty()) continue;
+						dump << "conq " << k.tag;
+						for(auto const& [p, v] : k.ai_wanted) dump << " " << data.catalog.province_profiles[p].original_id << ":" << v;
+						dump << "\n";
+					}
+					// decision TAG key: the AI's decisions, in the order taken.
+					for(auto const& [who, index] : data.catalog.decisions_taken)
+						if(who < data.catalog.countries.size() && index < data.catalog.decisions.size())
+							dump << "decision " << data.catalog.countries[who].tag << " " << data.catalog.decisions[index].key << "\n";
+					// gov TAG used capacity: for the save's used_governing_capacity.
+					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
+						if(data.catalog.countries[id].owned)
+						{
+							dump << "gp " << data.catalog.countries[id].tag << " " << preview_great_power_score(data.catalog, id) << "\n";
+							{
+								auto const& k = data.catalog.countries[id];
+								dump << "vals " << k.tag << " religion=" << k.religion_key << " mercantilism=" << k.mercantilism << " republican_tradition=" << k.republican_tradition << " devotion=" << k.devotion << " legitimacy=" << k.legitimacy << " stability=" << k.stability << " liberty=" << k.liberty_desire << " prestige=" << k.prestige
+									<< " horde_unity=" << k.horde_unity << " meritocracy=" << k.meritocracy << " absolutism=" << k.absolutism << " navy_tradition=" << k.navy_tradition
+									<< " papal_influence=" << k.papal_influence << " piety=" << k.piety << " church_power=" << k.church_power << " army_professionalism=" << k.army_professionalism
+									<< " tolerance=" << k.tolerance[0] << "/" << k.tolerance[1] << "/" << k.tolerance[2] << " tolerance_mod=" << preview_country_modifier(k, "tolerance_own")
+									<< "/" << preview_country_modifier(k, "tolerance_heretic") << "/" << preview_country_modifier(k, "tolerance_heathen") << "\n";
+							}
+							dump << "gov " << data.catalog.countries[id].tag << " " << preview_governing_used(data.catalog, id) << " " << preview_governing_capacity(data.catalog.countries[id]);
+							for(auto const& r : data.catalog.countries[id].reform_keys) dump << " " << r;
+							dump << "\n";
+						}
+					// split <node> <share per outgoing link>: for the save's steer_power entries.
+					for(size_t n = 1; n < data.catalog.trade_node_split.size() && n < data.catalog.trade_node_names.size(); ++n) {
+						dump << "split " << simple_fs::native_to_utf8(data.catalog.trade_node_names[n]);
+						for(const auto share : data.catalog.trade_node_split[n]) dump << " " << share;
+						dump << "\n";
+					}
 					for(size_t n = 1; n < data.catalog.trade_node_power.size() && n < data.catalog.trade_node_names.size(); ++n)
 						for(auto const& [c, power] : data.catalog.trade_node_power[n])
 							if(c < data.catalog.countries.size())
@@ -3619,6 +4130,22 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						if(c.owned && (!c.factions.empty() || !c.ai_personality.empty())) {
 							dump << "faction " << c.tag << " " << (c.ai_personality.empty() ? "-" : c.ai_personality);
 							for(auto const& [key, influence] : c.factions) dump << " " << key << "=" << influence;
+							dump << "\n";
+						}
+				// Each country's granted estate privileges, for the save's granted_privileges.
+				if(GetEnvironmentVariableA("MERCATOR_PROVINCE_DUMP", tag, sizeof(tag)) && std::string_view(tag) == "ALL")
+					for(auto const& c : data.catalog.countries)
+						if(c.owned) {
+							dump << "privileges " << c.tag;
+							for(auto const& key : c.privilege_keys) dump << " " << key;
+							for(auto const& [key, day] : c.privilege_granted)
+								if(std::ranges::find(c.privilege_keys, key) == c.privilege_keys.end()) dump << " +" << key;
+							dump << "\n";
+							// estates TAG key:loyalty:influence:land ..., for the save's estate blocks (loyalty, territory).
+							dump << "estates " << c.tag;
+							for(size_t e = 0; e < c.estate_keys.size(); ++e)
+								dump << " " << c.estate_keys[e] << ":" << (e < c.estate_loyalty.size() ? c.estate_loyalty[e] : -1.0) << ":"
+									<< (e < c.estate_influence.size() ? c.estate_influence[e] : -1.0) << ":" << (e < c.estate_land.size() ? c.estate_land[e] : -1.0);
 							dump << "\n";
 						}
 				if(GetEnvironmentVariableA("MERCATOR_PROVINCE_DUMP", tag, sizeof(tag)) && std::string_view(tag) == "ALL")

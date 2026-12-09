@@ -357,6 +357,17 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			const auto document_index = uint32_t(catalog.event_documents.size());
 			catalog.event_documents.push_back(shared);
 			for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
+				if(doc.nodes[top].block && doc.nodes[top].key == "bonus") {
+					preview_catalog::crown_land_bonus bonus;
+					for(auto f = doc.nodes[top].first_child; f; f = doc.nodes[f].next_sibling) {
+						auto const& n = doc.nodes[f];
+						if(!n.block && n.key == "range_from") bonus.from = std::atof(n.value.c_str());
+						else if(!n.block && n.key == "range_to") bonus.to = std::atof(n.value.c_str());
+						else if(n.block && n.key == "modifier") bonus.modifiers = preview_modifiers_of(doc, f);
+					}
+					catalog.crown_land_bonuses.push_back(std::move(bonus));
+					continue;
+				}
 				if(!doc.nodes[top].block || doc.nodes[top].key != "interaction") continue;
 				preview_catalog::crown_land_interaction it;
 				it.document = document_index;
@@ -369,6 +380,32 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					else if(n.block && n.key == "ai_will_do") it.ai_will_do = f;
 				}
 				if(!it.key.empty()) catalog.crown_land_interactions.push_back(std::move(it));
+			}
+		}
+		// Estate agendas (common/estate_agendas): each top-level block is an agenda, its estate the key's estate_* prefix
+		// (matched against the country's estate keys when one is drawn).
+		for(auto const& entry : files.list("common/estate_agendas", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& doc = *shared;
+			if(doc.nodes.empty()) continue;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
+			for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
+				if(!doc.nodes[top].block || !doc.nodes[top].key.starts_with("estate_")) continue;
+				preview_catalog::estate_agenda a;
+				a.key = doc.nodes[top].key;
+				a.document = document_index;
+				for(auto f = doc.nodes[top].first_child; f; f = doc.nodes[f].next_sibling) {
+					auto const& n = doc.nodes[f];
+					if(!n.block) continue;
+					if(n.key == "can_select") a.can_select = f;
+					else if(n.key == "selection_weight") a.selection_weight = f;
+					else if(n.key == "pre_effect") a.pre_effect = f;
+					else if(n.key == "task_requirements") a.task_requirements = f;
+					else if(n.key == "task_completed_effect") a.task_completed_effect = f;
+				}
+				if(a.task_requirements) catalog.estate_agendas.push_back(std::move(a));
 			}
 		}
 		// Government ranks (common/government_ranks: `2 = { diplomats = 1 ... }`): the modifiers each rank gives.
@@ -470,10 +507,21 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						subject_type_sprites.insert_or_assign(document.nodes[top].key, document.nodes[field].value);
 				std::vector<std::string> modifiers;
 				std::pair<bool, bool> transfer{false, false};
-				double forcelimit_share = 0;
+				double forcelimit_share = 0, pays = 0;
+				preview_catalog::subject_liberty_info liberty;
 				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
 					auto const& f = document.nodes[field];
 					if(!f.block && f.key == "forcelimit_to_overlord") forcelimit_share = std::atof(f.value.c_str());
+					if(!f.block && f.key == "pays_overlord") pays = std::atof(f.value.c_str());
+					if(!f.block && f.key == "base_liberty_desire") liberty.base = std::atof(f.value.c_str());
+					if(!f.block && f.key == "liberty_desire_development_ratio") liberty.development_ratio = std::atof(f.value.c_str());
+					if(!f.block && f.key == "liberty_desire_same_dynasty") liberty.same_dynasty = std::atof(f.value.c_str());
+					if(!f.block && f.key == "liberty_desire_negative_prestige") liberty.negative_prestige = std::atof(f.value.c_str());
+					if(!f.block && f.key == "relative_power_class") liberty.power_class = std::atoi(f.value.c_str());
+					if(!f.block && f.key == "copy_from")
+						if(const auto base = catalog.subject_liberty.find(f.value); base != catalog.subject_liberty.end()) liberty = base->second;
+					if(!f.block && f.key == "copy_from")
+						if(const auto base = catalog.subject_pays_overlord.find(f.value); base != catalog.subject_pays_overlord.end()) pays = base->second;
 					if(!f.block && f.key == "copy_from")
 						if(const auto base = catalog.subject_forcelimit_share.find(f.value); base != catalog.subject_forcelimit_share.end()) forcelimit_share = base->second;
 					if(!f.block && f.key == "copy_from")
@@ -483,6 +531,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				}
 				catalog.subject_trade_transfer.insert_or_assign(document.nodes[top].key, transfer);
 				catalog.subject_forcelimit_share.insert_or_assign(document.nodes[top].key, forcelimit_share);
+				catalog.subject_pays_overlord.insert_or_assign(document.nodes[top].key, pays);
+				catalog.subject_liberty.insert_or_assign(document.nodes[top].key, liberty);
 				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
 					auto const& f = document.nodes[field];
 					if(!f.block && f.key == "copy_from") {
@@ -519,7 +569,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		}
 		for(auto const& entry : files.list("missions", ".txt")) {
 			const auto path = files.resolve(entry);
-			read_preview_mission_series(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), mission_series);
+			auto document = std::make_shared<mercator::eu4::script::Document>(
+				mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			read_preview_mission_series(*document, mission_series, uint32_t(catalog.event_documents.size()));
+			catalog.event_documents.push_back(std::move(document));
 		}
 		for(auto const& series : mission_series)
 			for(auto const& mission : series.missions) extra_terms.push_back(mission.key + "_title");
@@ -1279,6 +1332,16 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				catalog.advisor_types.push_back(std::move(t));
 			}
 		}
+		// Fetishist cults and dreamtime stories (common/fetishist_cults): their country modifiers (sprite is not one).
+		for(auto const& entry : files.list("common/fetishist_cults", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				auto& cult_modifiers = catalog.cults[std::string(document.nodes[top].key)];
+				for(auto const& [k, v] : preview_modifiers_of(document, top)) if(k != "sprite") cult_modifiers.emplace_back(k, v);
+			}
+		}
 		// Historical advisors (history/advisors), placed into pools by preview_place_historical_advisors.
 		{
 			std::unordered_map<unsigned, uint16_t> compact_of;
@@ -1363,6 +1426,32 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(document->nodes[top].block) catalog.scripted_effects.insert_or_assign(document->nodes[top].key, std::pair{index, top});
 			catalog.event_documents.push_back(std::move(document));
 		}
+		// Decisions (decisions/*.txt, country_decisions = { key = { potential allow effect ai_will_do } }), for the AI's
+		// monthly pass (preview_ai_decisions).
+		for(auto const& entry : files.list("decisions", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto document = std::make_shared<mercator::eu4::script::Document>(
+				mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			if(document->nodes.empty()) continue;
+			const auto index = uint32_t(catalog.event_documents.size());
+			for(auto top = document->nodes[0].first_child; top; top = document->nodes[top].next_sibling) {
+				if(!document->nodes[top].block || document->nodes[top].key != "country_decisions") continue;
+				for(auto d = document->nodes[top].first_child; d; d = document->nodes[d].next_sibling) {
+					if(!document->nodes[d].block) continue;
+					preview_catalog::decision_entry decision{document->nodes[d].key, index};
+					for(auto f = document->nodes[d].first_child; f; f = document->nodes[f].next_sibling) {
+						auto const& n = document->nodes[f];
+						if(!n.block) continue;
+						if(n.key == "potential") decision.potential = f;
+						else if(n.key == "allow") decision.allow = f;
+						else if(n.key == "effect") decision.effect = f;
+						else if(n.key == "ai_will_do") decision.ai_will_do = f;
+					}
+					catalog.decisions.push_back(std::move(decision));
+				}
+			}
+			catalog.event_documents.push_back(std::move(document));
+		}
 		// Country events (events/*.txt) for the event engine (eu4_preview_events.hpp).
 		for(auto const& entry : files.list("events", ".txt")) {
 			const auto path = files.resolve(entry);
@@ -1387,6 +1476,16 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 							else if(p.key == "years") event.mtth_months += 12.0 * std::atof(p.value.c_str());
 							else if(p.key == "days") event.mtth_months += std::atof(p.value.c_str()) / 30.0;
 						}
+				}
+				// An event with neither mean_time_to_happen nor is_triggered_only (15 in vanilla: polynesian.25's Makahiki,
+				// flavor_swi.3 ...) fires soon after its trigger holds: the saves show Hawaii's makahiki_mod (120 days) taken on
+				// 1444.11.12 and up to 1444.12.1 (inferred; the engine's polling is not traced). Mercator rolls it with a mean
+				// of one month, so it fires at the first monthly roll.
+				if(!event.triggered_only && event.mtth_months <= 0 && event.trigger) {
+					bool has_mtth = false;
+					for(auto field = node.first_child; field; field = document->nodes[field].next_sibling)
+						if(document->nodes[field].block && document->nodes[field].key == "mean_time_to_happen") has_mtth = true;
+					if(!has_mtth) event.mtth_months = 1.0;
 				}
 				catalog.country_events.push_back(std::move(event));
 				// custom_tooltip keys anywhere in the event, for the option tooltips.
@@ -1424,6 +1523,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				for(auto f = document.nodes[top].first_child; f; f = document.nodes[f].next_sibling) {
 					if(document.nodes[f].block && document.nodes[f].key == "potential") def.potential = f;
 					if(document.nodes[f].block && document.nodes[f].key == "trigger") def.trigger = f;
+					if(document.nodes[f].block && document.nodes[f].key == "on_activation") def.on_activation = f;
+					if(document.nodes[f].block && document.nodes[f].key == "on_deactivation") def.on_deactivation = f;
 					auto const& n = document.nodes[f];
 					if(!n.block && !n.value.empty() && (std::isdigit(static_cast<unsigned char>(n.value[0])) || n.value[0] == '-' || n.value[0] == '.'))
 						def.modifiers.emplace_back(n.key, std::atof(n.value.c_str()));
@@ -1577,6 +1678,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				uint32_t chance = 0;
 				for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling)
 					if(document.nodes[part].block && document.nodes[part].key == "chance") chance = part;
+				for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling)
+					if(document.nodes[part].block && document.nodes[part].key == "modifier") {
+						auto& bonus = catalog.goods_trading_bonus[std::string(document.nodes[top].key)];
+						for(auto const& [k, v] : preview_modifiers_of(document, part)) bonus.emplace_back(k, v);
+					}
 				if(!chance) continue;
 				preview_catalog::goods_chance g{document.nodes[top].key, document_index, chance};
 				if(const auto price = province_rules.base_prices.find(g.key); price != province_rules.base_prices.end()) g.price = price->second;
@@ -1598,7 +1704,19 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(!document.nodes[top].block) continue;
 				preview_catalog::personality_def def{document.nodes[top].key, document_index};
 				for(auto f = document.nodes[top].first_child; f; f = document.nodes[f].next_sibling) {
-					if(!document.nodes[f].block) continue;
+					if(!document.nodes[f].block) {
+						// Top-level numbers are the ruler's country modifiers, except the AI's weights (acceptances, war and budget
+						// multipliers, desires, gift_chance, nation_designer_cost, other_ai_*) and immortal.
+						auto const& k = document.nodes[f].key;
+						auto const& v = document.nodes[f].value;
+						if(k == "wants_debase" && v == "yes") def.wants_debase = true;
+						if(k == "wants_avoid_debase" && v == "yes") def.wants_avoid_debase = true;
+						const bool number = !v.empty() && (std::isdigit(static_cast<unsigned char>(v[0])) || v[0] == '-' || v[0] == '.');
+						if(number && !k.ends_with("_acceptance") && !k.ends_with("_multiplier") && !k.ends_with("_desire") && k != "gift_chance" &&
+								k != "nation_designer_cost" && !k.starts_with("other_ai_"))
+							def.modifiers.emplace_back(k, std::atof(v.c_str()));
+						continue;
+					}
 					if(document.nodes[f].key == "chance") def.chance = f;
 					if(document.nodes[f].key == "allow") def.allow = f; // checked for every role (FUN_140a4f9f0's +0x188)
 					auto const& role = document.nodes[f].key;
@@ -2040,13 +2158,17 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			std::unordered_map<std::string_view, std::pair<unsigned, unsigned>> mission_places; // key -> (row, slot)
 			std::vector<std::pair<preview_mission const*, unsigned>> placed_missions;
 			// Starting reforms and accepted cultures from the dated country history.
-			std::vector<std::string> start_reforms, start_attributes, start_privileges, start_ruler_modifiers, start_accepted_cultures;
+			std::vector<std::string> start_reforms, start_attributes, start_privileges, start_ruler_modifiers, start_accepted_cultures, start_dlc_dropped;
 			bool history_read = false;
 			bool reforms_known = false, nomad = false;
 			if(const auto history = country_history_paths.find(definition.tag); history != country_history_paths.end()) {
 				auto history_document = std::make_shared<mercator::eu4::script::Document>(
 					mercator::eu4::script::parse(read_pdx_asset(history->second), mercator::eu4::display_path(history->second)));
 				const auto record = historical_country_record(*history_document, uint32_t(sdk.date));
+				// The ruler's skills from the history, case-insensitively (the SDK's record reads only adm / dip / mil).
+				if(!entry.ruler.empty())
+					for(size_t s = 0; s < 3; ++s)
+						if(record.ruler_skills_any_case[s] >= 0) entry.ruler_skills[s] = record.ruler_skills_any_case[s];
 				// Ruler skills the scenario leaves at 0/0/0 (93 countries, e.g. Jaunpur's 1436 Mahmud Shah, ADM 5 DIP 2 MIL 2):
 				// the history's last monarch, its keys read in any case; a ruler the scenario leaves out entirely likewise.
 				if(record.ruler_present && (record.ruler_skills[0] || record.ruler_skills[1] || record.ruler_skills[2]) &&
@@ -2067,8 +2189,32 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				entry.historical_friends = record.historical_friends;
 				entry.historical_rivals = record.historical_rivals;
 				entry.secondary_religion_key = record.secondary_religion;
-				start_privileges = record.privileges;
-				entry.privilege_keys = record.privileges;
+				// A history privilege whose is_valid needs a DLC that is not active is not held (inferred: England's
+				// estate_nobles_english_villeinage, is_valid has_dlc Domination, is absent from the 1445 save, 6 DLCs, and its
+				// +20 nobles influence would take the land split to 51% nobles against the save's 18%).
+				// Its land_share still moves at the start split (Norway's estate_nobles_danish_nobility and
+				// _nobles_instead_of_royal_court, Lions of the North: held in the 1444 save, which has the DLC; absent from the
+				// 1445 save, which has not, but its nobles hold 50 x 15/16 = 46.875% land, crown 25%, where the split without
+				// them gives 37.1% and 35%). The privilege is granted at the start and dropped by is_valid without returning
+				// its land (inferred).
+				start_privileges.clear();
+				start_dlc_dropped.clear();
+				for(auto const& privilege : record.privileges) {
+					bool valid = true;
+					if(const auto def = std::ranges::find(catalog.privilege_defs, privilege, &preview_catalog::privilege_def::key);
+							def != catalog.privilege_defs.end() && def->is_valid && def->document < catalog.event_documents.size()) {
+						auto const& doc = *catalog.event_documents[def->document];
+						for(auto t = doc.nodes[def->is_valid].first_child; t; t = doc.nodes[t].next_sibling)
+							if(!doc.nodes[t].block && doc.nodes[t].key == "has_dlc") {
+								std::string dlc = doc.nodes[t].value;
+								std::erase(dlc, '"');
+								if(std::ranges::find(catalog.active_dlcs, dlc) == catalog.active_dlcs.end()) valid = false;
+							}
+					}
+					if(valid) start_privileges.push_back(privilege);
+					else start_dlc_dropped.push_back(privilege);
+				}
+				entry.privilege_keys = start_privileges;
 				start_ruler_modifiers = record.ruler_modifiers;
 				entry.ruler_female = record.ruler_female;
 				entry.ruler_culture_key = record.ruler_culture;
@@ -2100,9 +2246,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				}
 				entry.mercantilism = record.mercantilism;
 				entry.piety = std::clamp(record.piety, -1.0, 1.0);
-				entry.army_professionalism = std::clamp(record.army_professionalism, 0.0, 1.0);
+				// Army professionalism needs Cradle of Civilization (the game's events gate it behind that DLC 31 times; the 1444 save,
+				// with it, has Castile and the Ottomans at 0.1 from history, the 1445 save, without it, at 0).
+				entry.army_professionalism = std::ranges::find(catalog.active_dlcs, std::string("Cradle of Civilization")) != catalog.active_dlcs.end() ?
+					std::clamp(record.army_professionalism, 0.0, 1.0) : 0.0;
 				if(definition.government == "republic") entry.republican_tradition = 100;
-				if(std::ranges::find(record.reforms, std::string("steppe_horde")) != record.reforms.end()) { entry.horde_unity = 100; entry.legitimacy = 0; } // hordes: horde unity, no legitimacy
+				if(std::ranges::find(record.reforms, std::string("steppe_horde")) != record.reforms.end() && std::ranges::find(catalog.active_dlcs, std::string("The Cossacks")) != catalog.active_dlcs.end()) { entry.horde_unity = 100; entry.legitimacy = 0; } // hordes: horde unity, no legitimacy
 				entry.ruler_modifiers = record.ruler_modifiers;
 				// A history without government_rank leaves the game's default: kingdom (2), except where the basic reform fixes
 				// the rank (native_basic_reform: fixed_rank = 1). In the 1444 save 195 such countries are rank 2.
@@ -2153,6 +2302,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 							else if(flag == "native_mechanic") entry.gov_native = on;
 							else if(flag == "allow_migration") entry.gov_migratory = on;
 							else if(flag == "royal_marriage") entry.gov_royal_marriage = on;
+							else if(flag == "has_devotion") entry.gov_devotion = on;
 						}
 						if(reform.duration >= 0) entry.gov_term_years = reform.duration;
 					};
@@ -2187,6 +2337,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(key != definition.culture) entry.accepted_cultures.push_back({term(key)});
 				start_accepted_cultures = record.accepted_cultures;
 				entry.accepted_culture_keys = record.accepted_cultures;
+				entry.history_accepted_cultures = unsigned(record.accepted_cultures.size());
 			}
 			// What the start date settles about this country, for mission potentials.
 			preview_start_context start{definition.tag, &installed_dlcs};
@@ -2376,9 +2527,13 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						}
 						value += 100.0 * share;
 					}
+					// The history's privileges are granted after the land split (the 1445 save dates Dai Viet's history
+					// estate_nobles_command_of_the_military 1444.11.11: church 23.33 / nobles 35 / burghers 11.67 before it,
+					// then its land_share 10 to the nobles), so their influence is added after it, below.
+					double privilege_after = 0;
 					for(auto const& privilege : start_privileges)
 						if(const auto found = privilege_influence.find(privilege); found != privilege_influence.end() && privilege.starts_with(estate.key + "_"))
-							value += 100.0 * found->second.second;
+							privilege_after += 100.0 * found->second.second;
 					double after_distribution = 0;
 					for(size_t mi = 0; mi < estate.influence_modifiers.size(); ++mi) {
 						auto const& [condition, amount] = estate.influence_modifiers[mi];
@@ -2401,7 +2556,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						else if(*holds) { if(center_of_trade) after_distribution += amount; else value += amount; }
 					}
 					influence.push_back(std::clamp(value, 0.0, 100.0));
-					influence_later.push_back(after_distribution);
+					influence_later.push_back(after_distribution + privilege_after);
 				}
 				double total = 10.0;
 				for(const auto v : influence) total += v;
@@ -2412,11 +2567,32 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					for(auto& l : land) l *= (100.0 - 30.0) / (100.0 - crown);
 					crown = 30.0;
 				}
+				// The history privileges' benefits, penalties and max_absolutism (preview_grant_privilege's modifiers): Poland's
+				// estate_nobles_golden_liberty global_manpower_modifier +0.33 (1445 save: max manpower 26.5k, 19.7k without it).
+				for(auto const& privilege : start_privileges)
+					if(const auto def = std::ranges::find(catalog.privilege_defs, privilege, &preview_catalog::privilege_def::key); def != catalog.privilege_defs.end())
+						for(auto const& [key, value] : def->modifiers) entry.start_modifiers[key] += value;
+				// The history privileges' land_share, taken from the crown (preview_grant_privilege's terms).
+				std::vector<std::string> land_privileges = start_privileges;
+				land_privileges.insert(land_privileges.end(), start_dlc_dropped.begin(), start_dlc_dropped.end());
+				for(auto const& privilege : land_privileges)
+					if(const auto def = std::ranges::find(catalog.privilege_defs, privilege, &preview_catalog::privilege_def::key); def != catalog.privilege_defs.end() && def->land_share != 0)
+						if(const auto at = std::ranges::find(entry.estate_keys, def->estate); at != entry.estate_keys.end()) {
+							const auto e = size_t(at - entry.estate_keys.begin());
+							if(e < land.size()) {
+								const double before = land[e];
+								land[e] = std::clamp(land[e] + def->land_share, 0.0, 100.0);
+								crown = std::clamp(crown - (land[e] - before), 0.0, 100.0);
+							}
+						}
 				entry.estate_land = land;
 				entry.crown_land = crown;
 				entry.estate_influence.clear();
 				for(size_t e = 0; e < influence.size(); ++e) entry.estate_influence.push_back(std::min(100.0, std::clamp(influence[e] + influence_later[e], 0.0, 100.0) + .5 * land[e]));
-				entry.estate_loyalty.assign(entry.estate_keys.size(), 30.0); // ESTATE_DEFAULT_LOYALTY
+				// 50 at the start (inferred): in both saves the countries that did not seize land hold about 50 (1444: 18 of 20,
+				// 1445: 17 of 25 at 50, the rest above), the seizers about 30, after seize_land's -20 to every estate.
+				// ESTATE_DEFAULT_LOYALTY (30) is the drift's base, not the start value.
+				entry.estate_loyalty.assign(entry.estate_keys.size(), 50.0);
 				entry.estate_influence_known = influence_known;
 				start.estates_present = start.estates_absent = nullptr;
 			}
@@ -2456,7 +2632,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					}
 					if(title.find(L'[') != std::wstring::npos) title = L"Branch chosen in play";
 					entry.missions.push_back({unsigned(series->slot), unsigned(mission.position), std::move(title),
-						std::move(required), mission.icon, series->country_shield});
+						std::move(required), mission.icon, series->country_shield, mission.key, mission.required, mission.document,
+						mission.trigger, mission.effect, mission.ai_weight});
 					entry.mission_rows = std::max(entry.mission_rows, unsigned(mission.position));
 				}
 			}
@@ -2552,11 +2729,19 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(const auto subject = by_tag.find(relation.subject); subject != by_tag.end()
 						&& std::ranges::find(catalog.countries[subject->second].reform_keys, std::string("daimyo")) != catalog.countries[subject->second].reform_keys.end())
 					relation.type = "daimyo_vassal";
+		// tributary_state's is_potential_overlord needs Mandate of Heaven (common/subject_types, short of the Ottomans'
+		// forced_tributary_state flag): without it the history's tributaries do not hold. The 1445 save (no Mandate of
+		// Heaven) has none of the 29 tributary_state dependencies the 1444 save (with it) lists, and 18 of those countries
+		// hold the independent start prestige (+4.9) where the 1444 save has them at the subjects' -5 (inferred).
+		if(std::ranges::find(catalog.active_dlcs, std::string("Mandate of Heaven")) == catalog.active_dlcs.end())
+			std::erase_if(subject_relations, [](auto const& relation) { return relation.type == "tributary_state"; });
 		if(const auto found = province_rules.static_modifiers.find("peace"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) {
 				if(key == "war_exhaustion") catalog.peace_war_exhaustion = value;
 				if(key == "global_autonomy") catalog.peace_global_autonomy = value;
 			}
+		if(const auto found = province_rules.static_modifiers.find("uncontested_cores"); found != province_rules.static_modifiers.end())
+			for(auto const& [key, value] : found->second.modifiers) if(key == "prestige") catalog.uncontested_cores_prestige = value;
 		if(const auto found = province_rules.static_modifiers.find("total_occupation"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) if(key == "war_exhaustion") catalog.total_occupation_war_exhaustion = value;
 		if(const auto found = province_rules.static_modifiers.find("total_blockaded"); found != province_rules.static_modifiers.end())
@@ -2602,7 +2787,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			for(auto const& [key, value] : found->second.modifiers) catalog.republican_tradition_modifiers.emplace_back(key, value);
 		if(const auto found = province_rules.static_modifiers.find("war_exhaustion"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) catalog.war_exhaustion_modifiers.emplace_back(key, value);
-		for(char const* name : {"legitimacy", "horde_unity", "devotion", "meritocracy", "low_meritocracy", "army_tradition", "navy_tradition"})
+		for(char const* name : {"legitimacy", "horde_unity", "devotion", "meritocracy", "low_meritocracy", "army_tradition", "navy_tradition", "maintained_forts", "positive_piety", "inverse_religious_unity", "power_projection"})
 			if(const auto found = province_rules.static_modifiers.find(name); found != province_rules.static_modifiers.end())
 				catalog.level_static_modifiers[name].assign(found->second.modifiers.begin(), found->second.modifiers.end());
 		if(const auto found = province_rules.static_modifiers.find("prestige"); found != province_rules.static_modifiers.end())

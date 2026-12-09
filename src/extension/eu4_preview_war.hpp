@@ -197,6 +197,7 @@ inline void preview_take_loan(preview_catalog& catalog, unsigned country) {
 	const double amount = preview_loan_size(catalog, country);
 	c.military.loans.push_back({amount, preview_interest_rate(c), 60});
 	c.military.treasury += amount;
+	c.military.income_book[9] += amount;
 	// Inflation: the static `inflation` modifier once per point (1% on unit and building costs, fort and state upkeep ...).
 	c.military.inflation += .1;
 	for(auto const& [key, value] : catalog.inflation_terms) c.start_modifiers[key] += .1 * value;
@@ -206,17 +207,64 @@ inline double preview_monthly_interest(preview_country const& country) {
 	for(auto const& l : country.military.loans) interest += l.amount * l.interest / 100.0 / 12.0;
 	return interest;
 }
+// Debasing the currency (the debase_currency command, eu4.exe FUN_1405d4900): n charges (at most the stored ones,
+// FUN_1403f6e60: one per DEBASE_MONTHS_PER_CHARGE (12) months, up to DEBASE_MAX_STORED_MONTHS (60)) give n x the loan size
+// (estimated loan +0xe3c x 6) in ducats and n x DEBASE_ADDED_CORRUPTION (2) corruption.
+// The AI (FUN_1400b0fa0, the AI tick, on 4 days in 5: when the country's index mod 5 differs from the day's) debases one
+// charge when no ruler personality has wants_avoid_debase (+0x4c0), its treasury is below DEBASE_THRESHOLD (10,000
+// ducats: the define's comment says "more gold than this"), its corruption is below 0.1 (+0xed0 < 100) and
+// DEBASE_MONTHS_PER_CHARGE months have passed since its last debase (+0x109c). Unless a ruler personality has
+// wants_debase (+0x4bd, the embezzler), it also needs A - B < floor(-7.833) x DAT_14233dabc / 1000, where A and B are
+// yearly_corruption (modifier 0xb1) read from the two modifier sets of CCountryModifiers (+0x8 and +0xc8, not
+// identified); reading it as the total yearly_corruption below -0.016 made 112 countries debase (26 of the save's 38),
+// since most AIs have negative yearly corruption, so it is read as the personalities' and stability's share (below).
+// It also needs +0xbd8 >= 0 (stability) and +0xe48 == 0, not identified: taken as no loans and not at war (inferred).
+// 1445 save: 38 countries debased (debase_recharge_need), 24 of them with an embezzler ruler.
+inline bool preview_ai_debase(preview_catalog& catalog, unsigned country, int today) {
+	if(!country || country >= catalog.countries.size()) return false;
+	auto& c = catalog.countries[country];
+	if(!c.owned || c.military.treasury >= 10000.0 || c.corruption >= 0.1 || !c.military.loans.empty()) return false;
+	bool wants = false;
+	double yearly = 0; // yearly_corruption from the ruler's personalities and the stability statics (A - B, inferred)
+	for(auto const& key : c.ruler_personalities)
+		for(auto const& def : catalog.personality_defs)
+			if(def.key == key) {
+				if(def.wants_avoid_debase) return false;
+				wants = wants || def.wants_debase;
+				for(auto const& [name, value] : def.modifiers) if(name == "yearly_corruption") yearly += value;
+			}
+	for(auto const& [name, value] : c.stability > 0 ? catalog.positive_stability : catalog.negative_stability)
+		if(name == "yearly_corruption") yearly += value * c.stability;
+	// Without wants_debase: A - B below -0.016 and +0xbd8 (stability, x 1000) not negative. A - B read as the yearly
+	// corruption of the ruler's personalities and the stability statics (inferred: the 1445 save's 13 debasers without an
+	// embezzler are 11 of its 15 countries at stability +1, positive_stability's yearly_corruption -0.02; the other 4 at +1,
+	// Moscow, Syria, Gujarat and Albania-before-January, are open).
+	// Comparison mode: the save's debasers stand in for the A - B test, which is not identified (inferred replay).
+	if(!catalog.rolled_debasers.empty()) {
+		if(!catalog.rolled_debasers.contains(country)) return false;
+	} else if(!wants && (yearly >= -0.016 || c.stability < 0)) return false;
+	if(c.last_debase != INT_MIN && today - c.last_debase < 12 * 30) return false;
+	if(std::ranges::any_of(catalog.wars, [&](auto const& w) {
+			return std::ranges::find(w.attackers, country) != w.attackers.end() || std::ranges::find(w.defenders, country) != w.defenders.end(); }))
+		return false;
+	c.military.income_book[9] += preview_loan_size(catalog, country);
+	c.military.treasury += preview_loan_size(catalog, country);
+	c.corruption = std::min(100.0, c.corruption + 2.0);
+	c.last_debase = today;
+	return true;
+}
 // Monthly: interest is paid, loans that come due are repaid when the treasury covers them and otherwise extended for
 // another 60 months (EU4 asks the player; the AI extends), and a treasury below zero takes loans until it is not.
 inline void preview_advance_loans(preview_catalog& catalog) {
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
 		auto& c = catalog.countries[id];
 		if(!c.owned) continue;
+		c.military.expense_book[1] += preview_monthly_interest(c);
 		c.military.treasury -= preview_monthly_interest(c);
 		for(size_t k = 0; k < c.military.loans.size();) {
 			auto& l = c.military.loans[k];
 			if(l.months && --l.months) { ++k; continue; }
-			if(c.military.treasury >= l.amount) { c.military.treasury -= l.amount; c.military.loans.erase(c.military.loans.begin() + std::ptrdiff_t(k)); }
+			if(c.military.treasury >= l.amount) { c.military.treasury -= l.amount; c.military.expense_book[16] += l.amount; c.military.loans.erase(c.military.loans.begin() + std::ptrdiff_t(k)); }
 			else { l.months = 60; ++k; }
 		}
 		for(int guard = 0; c.military.treasury < 0.0 && guard < 50; ++guard) preview_take_loan(catalog, unsigned(id));

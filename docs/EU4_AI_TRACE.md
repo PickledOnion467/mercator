@@ -30,7 +30,7 @@ Each budget post is built by its own function. Each function fills a record and 
 The functions:
 - **Army** (`FUN_14011f780`, type 4): `ARMY_BUDGET_FRACTION` (0x14233d990) × a base taken from the AI personality (+0x184 of `FUN_1403d79f0`, else 0x14233d9a8, kept between 0x14233d9a0 and 0x14233d99c). Then:
   - at war: × 0x14233d994, with 0x14233d998 added;
-  - at peace: divided by the product of the loans' interest factors (+0x4a4), × 0x14233d988 or, for `ai_militarist`, × 0x14233d98c;
+  - at peace: divided by the product of the ruler personalities' `building_budget_multiplier` (+0x4a4 of each entry of the list at +0x1280 → +0x80; at least 1), × 0x14233d988 or, for `ai_militarist`, × 0x14233d98c (see "Militarising and the army cap" below);
   - the half-budget minimum is capped at 0.5 (0.75 in some state);
   - the priority grows with the army's size against the force limit (`FUN_140347b60`) and with the maintenance cost (`FUN_14034a7f0`, its ten parts summed into country +0x440).
 - **Navy** (`FUN_1401200a0`): `NAVY_BUDGET_FRACTION` (0x14233d984), built the same way.
@@ -137,6 +137,7 @@ The functions:
 - f × min(1, coastal provinces (+0x1c74) / 5), and 0 without a port (`FUN_14036d0b0`).
 - Maximum: f × income. When the ships (`FUN_140d722c0`) reach the naval force limit, it is lowered to the full naval maintenance (`FUN_14034b180` at slider 1).
 - Minimum: maximum / 3. Spending: the full naval maintenance (+0x444). Priority: `FUN_140120480`, twice.
+- Not traced line by line: the navy post (`FUN_1401200a0`, NAVY_BUDGET_FRACTION 0.3, built like the army's).
 
 **Not ported.** Mercator's advisor budget B stays an approximation: the surplus after loan interest and army (at full, wartime maintenance, as ARMY_BUDGET_FRACTION's comment and `FUN_14011f780` have it), navy (likewise), fort and state upkeep, between 0.15 and 0.35 of income. A port needs the remaining posts (`FUN_140120d60`, `FUN_140121220`, `FUN_140121dc0`, `FUN_140122180`), `FUN_14036a540`'s expenses, and the persistent per-post spending.
 
@@ -166,6 +167,15 @@ The functions:
 **In the 1445 save.** 610 of 665 countries are at 0 / 0, 24 at 1 / 1, 20 at 0.5 / 0 and 7 at 0.1 / 0.
 
 **Mercator (`preview_ai_maintenance`, run from `preview_advance_ai` each month).** It ports war → 1 / 1, armies under 0.9 strength → 0.5 / 0.5, and otherwise 0 / 0. The threat count, the +0x2728 date, the rebel and foreign-army cases and the 0.1 variants are not modelled. Against the 1445 save, scaling the start's army upkeep by the ported slider brings army upkeep within 2% for 445 of 665 countries (6 at slider 1), and fleets for 395 (386).
+
+**Advisor hiring against the saves (2026-12-02).**
+- **The hire is a budget request paid from the country's fund +0x404.** `FUN_14011dc00` passes it to the queue `FUN_14011ee10` as the allowance. Recruiting's land purchases use +0x408. No writer of these funds has been found (see Recruiting).
+- **Buildings share that fund (2026-12-05).** `FUN_14011dc00` gathers the requests of `FUN_14011a4f0` (a building per province in the list at +0x1338, every 20th day by country index: cost the building's price, desire from +0x404 x 0x14233fd24 / price plus two province terms) with the advisor hire, then `FUN_14011ee10` pays them by desire from the one allowance +0x404 and drops the rest once one does not fit. Who hires therefore also depends on the building requests ahead of it.
+- **Against the 1445 save (comparison mode, run GI).** 67 countries hire differently; none of them is within 1 ducat on treasury. 24 small countries (income 1.3-4.7 a month, little army upkeep) hire one skill-1 advisor where the save hires none, at an advisor budget of 1.26-1.66 just above the 1.256 a hire needs; the save's countries at the same income and surplus split both ways (Sambas 6.96 a month, surplus 0.68 of income, does not hire; Frisia 6.99, 0.69, does). Not ported: it needs the fund.
+- **1444 save, two days in.** 58 countries have hired. The lowest incomes among them are 5.71 (Ava) and 6.32 (Delhi); below 4, one country in 94 has (Ashikaga, 2.79). A skill-1 advisor's salary is 1.005, so the first hire needs about salary × 1.25 ≤ 0.2 × income.
+- **1445 save.** 69 hirers, none below 4.38 of income. Advisor salaries reach 0.29–0.37 of income (Brabant, Holland, Genoa, Transoxiana).
+- **Mercator** (budget 0.15–0.35 × income, monthly step 0.175 × income) has 89 hirers. 23 of them have 3.5–6.6 of income; EU4 has none below 4.4.
+- **Tried, not kept.** A 0.05 × income step gave 76 hirers but too little spending: Bohemia 13 against 41, salaries 168 against 293. A 0.1 step gave 88 hirers. The budget evidently depends on more than income (the posts' allocation, `FUN_140122790`).
 
 ## Advisor budget post (`FUN_1401206a0`, type 0)
 
@@ -257,6 +267,7 @@ The lowest-scoring privilege that may be revoked is taken. The lowest below `EST
 - **Open: Makuria and Nubia take `estate_nobles_nobility_primacy` where the save has `estate_church_religious_state`.** The two compete for the same crown land.
   - Makuria's needs are admin 4.02 against military 5.05 (ruler 4/5/3). The AI personality's +1 admin (militarist or colonialist; drawn at random at the start, and not drawn in the drift runner) would tip it.
   - Nubia had no ruler skills (0/0/0). Rulers the scenario leaves at 0/0/0 now take the history's last monarch (93 countries → 13), and with that privileges are exact for 647 of 665; two countries remain on each side of this choice.
+  - Nubia has no ruler skills in Mercator (0/0/0).
 - **Monarch power term (ported, `preview_ai_power_needs` / `preview_privilege_weight`).** The needs, with the AI personality's +1 (the peer session's `ai_personality`), without the power-cost balance (`FUN_1401818f0`). It only decides between the land privileges that give power (they need 43% crown land), so the 1445 match is unchanged.
 - **Not ported:**
   - slot modifiers;
@@ -362,3 +373,400 @@ Approximations:
 - Home merchants: 538 in the save, 511 in the port.
 - With 3 steps: 869 / 868 / 866.
 - France is the save's player (it placed its own merchants).
+
+## Recruiting (ai_recruit.cpp), started
+
+**Observed (1445 save, 70 days).** 96 AI countries have exactly one regiment more than Mercator, at peace (Albania 6, Poland 22, Austria 18, Genoa 10). Mercator's AI recruits only at war, so EU4's peacetime recruiting is missing. Half of the 96 end at their force limit, half below it.
+
+**The minister.** `CAIKing::Start()` (`FUN_1401484a0`) creates the ministers. The `ai_recruit.cpp:48` one is allocated with 0xab0 bytes, vtable `0x141c40438`. Its own methods, against the religion minister's vtable `0x141c40870`:
+- +0x000 `FUN_140168000`: the destructor.
+- +0x188 `FUN_140168040`: init. +0xa58 = 0x461c3c00 (9999.0f), +0xa5c from the game state +0x1dd0.
+- +0x060 `FUN_140168070`: the update.
+  - It sets +0x20 to rand % 3 + 1.
+  - When the country (+0x400 or +0x459 set) passes `FUN_1400e6000`, it builds command 0x165 objects (vtables `0x141c54918` / `0x141c547c8`, subtypes 0x3000 / 0x3001) from `FUN_14016ccf0` or `FUN_140169d70` and compares them with country +0x710 / +0x70c.
+  - Which country decision this is (unit type choice?) is not yet established.
+
+`ghidra_scripts/VtableDump.java <out> <address> <count>` (in the Tools folder) prints a vtable's function pointers.
+- The recruiting minister buys units. Its two helpers, `FUN_14016ccf0` (the branch where `FUN_14036d0b0` is false) and `FUN_140169d70` (the other, every second update by +0xaa8's parity), are among the 11 callers of the budget request `FUN_14011eda0`. The other nine are the advisor and budget functions at 0x140119320 – 0x14011d140.
+- `FUN_14016ccf0` reads the country's provinces (+0x1338 / +0x1344, +0x1348) and builds candidate lists before requesting. Next: read it in full, and establish what +0x710 / +0x70c and command 0x165 hold.
+
+**`FUN_14016ccf0`, the land purchase (read to line 690 of 1084).**
+- **Counts.** Units of each of the 7 unit types (+0x10 of the type: 0 infantry, 1 cavalry, 2 artillery, then ships) in the country's armies (+0xd18). The land units queued in provinces of the country and its subjects (+0x1348, +0x1a18 → each province's queue +0x4d8, items of kind 2 or 3 with owner = the country) count too, per type.
+- **The force limit** is `FUN_14093d750` / `FUN_140347b60`, ÷ 1000 → `FL`.
+- **Regiments.** `FUN_140358c60`, + the queued → `R`.
+- **Threat.** For each country in +0x1b88 (and the one at +0x5ec) that sees this country, `FUN_140a1edf0` over its provinces gives a minimum above 1 → `T` (start 1), with the province kept.
+  - If `FL < T` and not `FUN_1403b4a60(country, 1, 1, 0)`, `T` = 0.
+  - With `R < T` and no target from +0xcf8, that province is the target.
+  - `need` = max(0, T − R), raised through the list at +0x5c0 (pairs; a step is taken when its cost × the per-regiment price fits in 10 × its share of the allowance).
+- **Money.**
+  - The allowance is the country's army post spending (+0x440), at least `need` × the per-regiment price (`FUN_1403c5eb0`) + the current cost `C`.
+  - `C` is the 15 terms of `FUN_14034a7f0` (maintenance at slider 1) + (+0xe0c / 2 + 500) × (the unit price + the price × `FUN_14034b0a0`'s factor).
+- **At or over the force limit** (`FL ≤ R`): it continues only with fewer than 6 queued and queued / FL ≤ 0.1, and when `DAT_141fd3868` (`DAT_141fd36a8` with the province flag) × +0x178 >> 15 is under the country's +0x12d8 value.
+- **Gate.**
+  - With no target, no `need` and the allowance − C below the price term, nothing is bought.
+  - When not `FUN_1403b4a60(c, 0, 0, 0)`, the allowance must be above C.
+  - Otherwise `DAT_141dc1634` × allowance must be above C. If not, it records whether the treasury (+0xbb0) is below `FUN_140348330`'s cost. With free slots, no flagged subjects (+0xde8) and treasury − 24 × allowance ≥ 10.001, it takes `FUN_14016e790`'s choice.
+- **The batch.** min(max(need, FL − R), FL / 5 with no target and no need, else FL / 2), at least 1.
+- **After line 690 (read).**
+  - **The batch** (as above) is min(max(need, FL − R), FL / 5 with no target and no need, else FL / 2), at least 1.
+  - **Mode.** At war (+0x289b), or when `FUN_140359e20(country, 1)` > 0, a flag is set; it is "urgent" when +0x98bc ≥ 500 or `FUN_140359f20` ≥ 800.
+  - **Weights.** Cavalry-type weight (+0x114) × 0.1 when the country has more than 150 of something (`local_1f0`), manpower (+0xdb8) ≥ 2 and the infantry/cavalry ratio passes 0.6; divided by (`local_1f0` + 200) / 1000 when short of manpower against `FUN_14034d990`. Artillery's weight scales with R / (2 × count + 1) while R < 2 × artillery. Weights double with a target or a need.
+  - **Money source.** With no target and no need, the purchase is paid from the army post's allowance (+0x408 of the budget object); otherwise from the treasury (+0xbb0).
+  - **The loop** (once per regiment of the batch): `FUN_14016bd10` picks a province to recruit in (from the candidate list), `FUN_14016c6d0` checks it can be paid. Then either:
+    - mercenaries (when `FUN_14016e790`'s choice is 1): it walks the available companies (`FUN_1401690a0`) and hires the first that fits the money and manpower left, as a budget request (`FUN_14011eda0`, desire 10000);
+    - or a regiment: its cost (`FUN_140348330`) must be within the money left, manpower (+0xdb8) must cover it, and the unit (`FUN_14026ce40`) is queued as a budget request.
+  - **Requests** go through `FUN_14011eda0`, the same queue the advisors use; they are paid when the budget's army post allows.
+- **Porting plan.** Port, in order: the budget posts and their monthly allocation (`FUN_140122790`, above), the request queue `FUN_14011eda0`, then this function. The 1445 save's checks: the +1 regiment of 96 peacetime countries, and the 48 army missions (`army_size_percentage = 1`) that follow from it.
+- **The request queue (traced).** `FUN_14011eda0` appends (object, cost, desire) to a list. `FUN_14011ee10(list, out, allowance)` sorts it by desire and pays requests from the top while their cost fits the allowance, then drops the rest. The recruiting minister passes country +0x408 (land) and +0x40c (navy). The paid request becomes a command (`FUN_1401dc4d0`, vtable 0x141c447f8), whose execution `FUN_1401dc570` subtracts its cost from the fund: type 0 +0x408, 1 +0x40c, 2 +0x404, 3 +0x410.
+- **Open.** What fills the funds +0x404 – +0x410 is not found: no direct or indexed store besides the subtraction. `FUN_140123190`, the budget's last step, only writes a CSV debug log.
+
+**So** peacetime recruiting goes up to the force limit in batches of FL / 5, held back by the army post's allowance. Porting it needs the army post's spending (+0x440, the budget allocation), which Mercator only approximates. The 1445 save's +1 regiment for 96 countries is this rule under that budget.
+
+**Recruiting in the 1445 save's ledger (expense slot 11).**
+- **Size.** 2,190 ducats across 189 of 665 countries in 83 days. 169 of them raised exactly one regiment (10 ducats); 50 of the 189 end at or above their force limit.
+- **Timing.** The `military_construction` start dates show 6 regiments begun in November, then a steady stream from 4 December through January. Recruiting follows the first month-end, which points to a fund filled monthly.
+- **What predicts it, and what doesn't.**
+  - Personality: militarist 35% and diplomat 34% recruit, against balanced 21% and capitalist 22%.
+  - Weak or none (AUC 0.38–0.61): army upkeep / income, force limit − regiments, regiments / force limit, income, neighbours' armies, AI threat values, and the AI block's `treasury` (a savings target capped at 500).
+- **The funds +0x404 – +0x410 (country) are only ever subtracted** (`FUN_1401dc570`, and a copy at 0x1402b24d7). A program-wide search found no other store at those offsets: direct, indexed (`*0x4 + 0x40x`), 16-byte vector or LEA. They are probably written through pointers held in the budget records. Next: dump the record built by `FUN_140123a20` and follow its pointer fields.
+- **Followed up (2026-12-05), still not found:**
+  - `FUN_140123a20` only appends the six-int record and clamps the country's spending +0x430[type] to [minimum, maximum]; the record holds no pointer.
+  - The driver `FUN_140122790` writes +0x430[type], +0x43c (from +0x7e4) and +0x448 (from +0x7cc) only. The second argument of `FUN_140123ae0` / `FUN_140123f70` is the remaining surplus or deficit (an int), not an object.
+  - 8- and 16-byte stores and LEAs at +0x3f8 to +0x40c across the program are all stack-frame locals (`FUN_14011d140`, `FUN_14039d260`, `FUN_1401e5f40` …).
+  - So the funds are filled some other way (a whole-object copy, or a pointer computed at run time). Runtime tracing (a write breakpoint on +0x408) remains the way to find it.
+
+
+## Budget envelopes, read from a running game (2026-12-06)
+
+**How it was read.** EU4 1.37.5, vanilla with the 1445 save's DLC set (dlc_load.json switched for the run and restored), started as `eu4.exe -skiplauncher -start_tag=FRA -auto_run=<file> -debug_mode`. `-auto_run` runs a file of console commands at startup (`FUN_14081de70`, "run_commands"); the file held `gamespeed 1` and `stop 1445.2.3`. A read-only sampler (ReadProcessMemory, no debugger) logged every country's +0x400 – +0x460 and treasury +0xbb0 each game day for 83 days, from 1444.11.12. The game date is gamestate (`DAT_14233fe78`) +0x1dd0, in hours, with years counted from -5000. The countries are `DAT_14233d8d0` +0x118 (pointer array; count, an int, at +0x120). The run's autosaves (1 December, 1 January, 1 February) were kept.
+
+**The funds are envelopes of the treasury.**
+- +0x404 (pool), +0x408 (land), +0x40c (navy) and +0x410 (reserve) sum to the treasury, to 0.001 apart from 1.0 held for a day (below).
+- At the start the reserve is 25% of the treasury (12.5 of 50 for most countries) and the pool holds the rest.
+- Every second day (by country), 1.0 leaves the pool. The next day it is split among pool, land and navy, together with any money the treasury gained (income on the 1st, events).
+- The split is per country and changes with the monthly budget: (pool, land, navy) = (0.3, 0.4, 0.3), (0.35, 0.35, 0.3), (0.35, 0.3, 0.35), (0.4, 0.3, 0.3) are the commonest; with no fleet (0.45, 0.55, 0); before the first budget, everything back to the pool. The median land share is 0.35 (quartiles 0.30 – 0.40). It starts between 13 and 27 November, mostly 15 – 18.
+- **Who writes them is still not found statically.** The executor `FUN_1401dc570` only subtracts; no store, indexed store, LEA, qword or xmmword store at +0x400 – +0x410 in the AI or country code. So the split is observed, not traced.
+
+**Recruiting.**
+- 199 countries pay for land units from +0x408 in the run. 185 recruit in its ledger, 171 of them the same as the 1445 save's 189: who recruits is mostly the same from game to game.
+- About 130 of the run's recruiters paid from the land envelope; the rest paid from the pool (the traced "need" path, paid from the treasury) or before sampling began.
+- **The army post decides.** Against the run's recruiters:
+  - EU4's own army post per regiment (+0x440 / regiments) has AUC 0.86;
+  - the room under the force limit has 0.42, and the personality only shifts the rate (militarist 35%, others about 22%; personalities are re-rolled each game);
+  - post / regiments ≥ 0.32 and at least 5 ducats into the land envelope picks 207 countries, 147 of them recruiters.
+- The army post sits near its maximum, ARMY_BUDGET_FRACTION × the personality factor × income (0.75 × income is common: 0.6 × ARMY_FRACTION_MILITARIST 1.25).
+
+**Ported (`preview_ai_budget_funds`, calibrated).**
+- The envelopes, with the median split (0.35 pool, 0.35 land, 0.30 navy) and the drip from day 5.
+- Peacetime recruiting: when the land envelope covers one regiment, the country is below its force limit, and max(full upkeep, 0.6 × income) ≥ the per-regiment full upkeep × (regiments + 1).
+- **Plain 83-day run** (seed 3, comparison inputs without the recruit lines):
+  - 186 countries recruit for 2,208 ducats; the save has 189 for 2,190;
+  - but only 41 of the save's 189 are among them;
+  - treasury within 1 ducat 291 (495 with the replay); tax, production and unrest unchanged.
+- **Comparison runs keep the replay**, and the rule is off there while recruit lines are loaded.
+- The army post as 0.3 – 0.6 × income, clamped to the upkeep, gave 11 recruiters.
+
+**Next.** To get the same countries, port:
+- the army post, `FUN_14011f780` with the personality (comparison runs can take it from the save's `ai={ personality }`) and the budget steps;
+- the per-country split;
+- the threat "need" path of `FUN_14016ccf0`.
+
+## Militarising and the army cap (traced 2026-12-06)
+
+The army post's maximum is f × monthly income, and its minimum half of that (`FUN_14011f780`):
+- f = `ARMY_BUDGET_FRACTION` (0.6) × military focus (default 1.0), divided by the product of the ruler's personalities' `building_budget_multiplier` (+0x4a4; the personality constructor `FUN_140ab4650` defaults 0x494 – 0x4ac to 1.0, and the keys are registered in the order enemy_strength, war_chance, easy_war_chance, different_religion_war, building_budget), floored at 1.
+- Peaceful (`FUN_14011f650`): × `ARMY_FRACTION_PEACEFUL` (0.9). Otherwise `ai_militarist`: × `ARMY_FRACTION_MILITARIST` (1.25).
+- Militarising (`FUN_14011f1a0`): × `ARMY_FRACTION_MILITARIZE` (0.9 total), and the minimum may reach 0.75.
+
+**Militarising (`FUN_14011f1a0`)** is true when any of these holds:
+- a government attribute (+0x188 of the reform data, between `papacy` and `nomad`) is set, for the country or its overlord; or the overlord relation's own test says so;
+- the attribute at +0x1c0 is set, the country has 3+ qualifying allies (`FUN_140363c60`), it is at war (`FUN_1403b4a60`), or its rebel threat (`FUN_140359f20`) is at least `REBEL_THREAT_MILITARIZE_THRESHOLD`;
+- it has no overlord and fewer than 4 provinces (+0x1344), and some land neighbour (+0x1a90) that is not excluded by `FUN_140197540` (allied, a listed relation, or a truce with more than 180 days left) has a war list (`FUN_140503e70`, type 0x165) that is empty, or in which every country other than ours has at most 2.5× that neighbour's and at most 5× our development (+0xe28: autonomy-adjusted development with subjects, `FUN_140338dd0`).
+
+**Checked against the sampled run (posts on 1445.1.5).**
+- 288 of 664 countries have an army post above the normal cap; 150 of the save's 189 recruiters are among them. With 4+ provinces only 8 of 156 are above it (+0x1344 is the province count).
+- Modelled war list = the neighbour, its allies and overlord, the Emperor for an HRE neighbour, and our own allies. It predicts 247 militarising countries: 232 above the cap, 7 certainly not (capped below it), 8 unknown. It misses 56 (13 subjects, 8 with 4+ provinces).
+- Inferred, not traced: which countries the war list holds.
+
+**Why the false recruiters.** Mercator's army post (income minus the other posts) matches EU4's for the militarising countries (median ratio 1.00), and EU4 militarisers pass the recruiting gate on EU4's own numbers. Of Mercator's 249 false recruiters, 184 are countries EU4 keeps capped without militarising, at 0.3 – 0.6 × income. The posts persist from month to month and move by steps (allocation above), so a capped post sits anywhere between its minimum (0.3) and maximum (0.6). Reproducing those values needs the allocator with all ten post records, run monthly from the start date.
+
+| Gate (Mercator's posts, first logged day) | Recruiters | Same as save's 189 | Others |
+|---|---|---|---|
+| Income − other posts (current) | 399 | 151 | 248 |
+| Capped at 0.6 / 0.9 (militarising predicted) | 323 | 135 | 188 |
+| EU4's own capped value where EU4 caps (upper bound) | 222 | 144 | 78 |
+
+**Ported (2026-12-06, `preview_ai_militarise_month`, `preview_ai_budget_funds`).** The army post is min(f x available income, max(full upkeep held in [f/2, f] x income, income - other posts - last month's surplus)), f = 1 when militarising. Militarising uses the neighbour rule above. Inferred on top: an HRE member that borders the Emperor (and is not allied to it) militarises (+8 matched, +2 wrong on the sampled run). Not ported: ARMY_FRACTION_PEACEFUL, the over-force-limit priority, the government-attribute and overlord branches. Gate: post - upkeep >= 0.3 x one regiment (calibrated).
+
+| 83-day run, port active (no replay) | Recruiters | Same as save's 189 | Treasury within 1 |
+|---|---|---|---|
+| Before (income - other posts, slack 0.8) | 401 | 152 | 285 |
+| Army post, slack 0.5 | 223 | 142 | 416 |
+| + slack 0.3 | 252 | 146 | 397 |
+| + Emperor-border rule | 262 | 154 | 398 |
+
+**The war list traced (2026-12-07).** `FUN_140503e70` builds two lists for the hypothetical war (war goal type 0x165) of the neighbour against us: the first seeded with the neighbour (+0x10), the second, at +0x18, with us (+0x20). `FUN_14011f1a0` tests the second, our defenders. Besides our allies, the members of an Empire that contains us (the list at empire +0x628, the Emperor first) join it, all but the attacker. So the Emperor defends an HRE member against anyone but himself, which is why HRE members bordering the Emperor militarise: the inferred Emperor-border rule is a case of the traced one, and it is replaced. Modelled defenders: our allies, and the Emperor for an HRE member when the neighbour is not the Emperor. Other members joining is not modelled (their development rarely decides it beside the Emperor's).
+
+Against the sampled run's posts (1445.1.5; above the normal cap = militarising):
+
+| Rule | Militarising | Above the cap in EU4 | Capped in EU4 | Missed | Army post within 0.05 of income |
+|---|---|---|---|---|---|
+| Neighbour's side + Emperor-border rule (before) | 293 | 199 | 35 | 28 | 404 of 663 |
+| Our allies only | 346 | 203 | 75 | 24 | 387 |
+| Our allies + the Emperor against anyone but himself (ported) | 305 | 203 | 37 | 24 | 408 |
+
+83-day run: recruiters 261 -> 265, of the save's 189 154 -> 156; treasury within 1: 398 -> 397.
+
+**The savings post before the first month (2026-12-07).** `FUN_140121f70` starts the savings post at last month's balance (+0xba0 - +0xba4). Before the first month tick Mercator had no balance and used 0, which left the whole surplus to the army post. It now uses the start month's: income less upkeep, salaries and interest (inferred from the fields). Recruiters 263 -> 261, the rest unchanged.
+
+**The funds are not a drip (2026-12-07, the sampled run).** The pool (+0x404) does not leak into the land fund a ducat at a time. On one day it moves whole into the land fund (Riga 11.15: 35.5 -> land 36.8; Albania 11.17; Burgundy 12.4), and the country recruits 1 - 6 days later (median 2). 151 countries move their pool so in the 83 days, most in the first month (40 by day 9, 97 by day 19), which is when the save's recruiters begin (109 of 210 first recruit on days 20 - 29). Mercator's drip reaches a regiment's price only around day 50, so its recruiting is a month late: counted the save's way (below) it has 49 recruiters by January against the save's 189. Paying from the pool as well (tried) recruits on time (167 of 189 by January) but in 419 countries, and treasury within 1 fell to 248: the move is a decision, not a balance. Its code is not found (the funds' writer, above), so the decision is open.
+
+
+## The fund writer found (2026-12-07, a write-watch in a running game)
+
+**How.** `tools/eu4_parity/watchfund.py` set hardware write breakpoints (no game memory changed) on France's +0x404 / +0x408 and the land funds of Riga and Albania, 1444.12.24 – 1445.2.1, 102 writes. Apart from the known subtraction (`FUN_1401dc570`), every write is in **`FUN_14018e7f0`**, called from `FUN_1402ee280` (0x1402f05dd). Its argument is the AI budget object at country +0x3d8: +0x2c pool (country +0x404), +0x30 land, +0x34 navy, +0x38 savings (+0x410), +0x334 the ship type the AI wants (+0x70c, -1 none), +0x338 the regiment type it wants (+0x710), +0x33c a flag (+0x714), +0x210 the savings cap.
+**The split (`FUN_14018e7f0`), each call:**
+- **Savings cap**, set once: `MAX_SAVINGS` (60) x the monthly income (+0x770 entries 0 – 18 except 9 – 14 and 17), clamped to 50 – 500 ducats.
+- **Free money** = treasury − pool − land − navy.
+- **Savings.** If `FUN_14018e5f0` says to spend them, savings = 0. Otherwise new money (free − savings) of at least 5 ducats is added: all of it, or `INCOME_SAVINGS_FRACTION` (0.25) of it while the AI wants regiments or ships (+0x338 / +0x334 ≠ −1 or +0x33c), up to the cap. `FUN_14018e5f0` is true when the treasury is 5 below the savings, the country has subjects (+0xde8, entries without +0x27), it is at war with too few regiments (+0x288d, regiments < 0.75 x FL), it is at war (`FUN_1403b4a60`), `FUN_14018f1e0` holds (fewer than 3 advisors and `FUN_14033d240` > 2, among others), or it wants regiments while at war or threatened (+0x289b, `FUN_140359e20`).
+- **Nothing left (≤ 1 ducat).** 1 ducat at a time is taken back until more than 1 is free: from the pool, or (pool under 1) from the navy then the land fund when no target holds them. Free money then waits for the next call.
+- **Otherwise the rest is split** pool / land / navy: 0.35 / 0.35 / 0.30; `ai_diplomat` 0.35 / 0.30 / 0.35; `ai_militarist` 0.30 / 0.40 / 0.30; `ai_colonialist` 0.30 / 0.30 / 0.40; `FUN_140099e80` true 0.40 / 0.30 / 0.30. With subjects, +0x379 or `FUN_14018f1e0`, half the navy share and (unless it needs an army: at war, threatened or under half its force limit) half the land share go to the pool.
+- **A wanted regiment (+0x338) and no wanted ship: the pool and navy move whole into the land fund**; a wanted ship alone moves pool and land into the navy; both split the pool between them. Land and navy are each capped at 48 x the monthly income.
+- These are the observations of 2026-12-06: the 1-ducat cycle, the personality splits, the 25 % starting savings and the pool moving whole into land (Riga 1444.11.16, then a regiment).
+
+**Who wants regiments.** +0x710 is set only by the command `FUN_1402b1d20` (`SetNeedsRegiments`, ai_strategy.cpp), which `FUN_140168070` (the AI's recruiting tick) issues with the return value of `FUN_14016ccf0`: the first unit type of its weighted list whenever the purchase passes the gate (the army post's allowance against the current cost, above), −1 otherwise. So the move into the land fund is the recruiting gate itself, not a separate decision.
+
+**What this means for Mercator.** Mercator's drip gets the money to the land fund about a month late. With the traced split, every country that passes the gate has its pool in the land fund within two days, so the gate alone decides who recruits. Mercator's gate passes about 419 countries (the "paying from the pool" trial), against EU4's ~190, because its army post is too high for countries EU4 caps. So porting the split helps only together with the allocator's army post. The allocator's priorities could not be read: the dumper (`tools/eu4_parity/watchalloc.py`, execute breakpoints on `FUN_140123ae0` / `FUN_140123190`) was not run, because EU4 quits when a debugger attaches during loading and runtime tracing was then stopped by the user.
+
+**The split ported, under test (`MERCATOR_FUND_SPLIT=1`; the gate's slack `MERCATOR_GATE_SLACK`, default 0.3 calibrated).** The savings, the 1-ducat take-back, the personality shares, the move into the land fund while the gate passes (`wants_regiments`, last check) and the 48 x income cap. 83-day run, seed 3:
+
+| Funds, gate slack | Recruiters | Of the save's 189 | Ducats (save 2,190) | Treasury within 1 |
+|---|---|---|---|---|
+| Drip, 0.3 (default, unchanged) | 264 | 156 | 2,783 | 397 |
+| Traced split, 0.3 | 289 | 162 | 4,533 | 352 |
+| Traced split, 0.5 (the traced price term at slider 0) | 259 | 158 | 4,103 | 376 |
+| Traced split, 1.0 | 213 | 141 | 3,387 | 397 |
+
+Tax, production and unrest are unchanged (615 / 604 / 472–474). With the money on time, Mercator's recruiters raise several regiments each (EU4: 169 of 189 raise one), because its army post leaves room for more than one regiment of upkeep. EU4's post sits within its allocator's steps (above), whose priorities are not read. So the split stays off until the army post is ported; the drip remains the default.
+
+
+## Attitudes: threat, antagonize, befriend (located)
+
+- The saves store each AI's lists (`ai = { threat antagonize befriend conquer_prov }`). In the 1444 save, 98% of wanted provinces belong to a country the AI antagonizes (docs/EU4_DECOMPILED_RULES.md).
+- **The AI strategy object's province lists.** `FUN_14017e630` adds to +0x98 (`conquer_prov`). `FUN_14017e7c0` adds to +0xb0, a second province list, for provinces whose owner is the AI or unowned. `FUN_14017f110` feeds +0x298 / +0x2b0 through `FUN_14017fa80` (culture conditions; ai_strategy.cpp:0x4e7).
+- **The antagonism score** is in the foreign minister `FUN_14012e160` (ai_foreignminister.cpp:0x650, "Checking antagonism score...", 1,406 decompiled lines). It weighs:
+  - the AI's opinion of the other country (+0x2380): divided by a define when negative, scaled when positive;
+  - military strength (`FUN_14093d750`, modifier 0xb), and `FUN_140350150` / `FUN_1402d21e0` (an eighth of the score when the second exceeds the first);
+  - the relation's flags (`FUN_140a68d50`, `FUN_140a68ba0`, `FUN_140a69930`), each adding a define.
+- The logging strings "AddThreat for %s from %s, nVal %i", "AddBefriend …", "AddAntagonize %s, %s, %i" and "RebuildThreatList for %s" are in the exe, but their references did not resolve; those adders are still to be found.
+- **Measured in the 1444 save.**
+  - Each list is capped at 400: 340 threat, 621 antagonize and 557 befriend values sit exactly there.
+  - **Antagonize follows the conquest values.** Summing an AI's `conquer_prov` values per owner:
+    - a single value-1 province gives antagonize 4 (646 cases), and value 2 gives 8 (158), i.e. × 100 / 24;
+    - bigger sums are not one constant per AI. France: Provence's 307 → 320, Aragon's 123 → 89, Castile's 100 → 67, Naples' 10 → 7. So other terms add in, or the conversion is not linear.
+  - **Befriend and threat** are not fitted yet. France befriends England (375) while antagonizing it (400): the lists are independent sums.
+- **Next:** read `FUN_14012e160` and the adders, then fit the three lists against these values.
+
+## Naming a country field through the triggers
+
+A country field read by a script trigger can be named:
+1. List the functions that use the offset (`FuncsWithOperands.java <out> "+ 0x1fc8]"`). The trigger classes sit around 0x140bf….
+2. Find the vtable that holds the trigger's evaluate function (`RefsRange.java`), and the vtable's constructor.
+3. The constructor's caller is the trigger factory `FUN_140b8ba90`, a switch on the trigger token (`case 0x297c`).
+4. Look the token up in the exe's token table, laid out as `token(u16) 00 00 name ` (the same layout as the modifier table).
+
+Example: +0x1fc8 → `revolt_percentage` / `num_of_revolts`.
+
+## Government attribute offsets (identified)
+
+The government attribute tests (`FUN_1407ac…` / `FUN_1407ad…` / `FUN_1407ae…`) read a pointer at a fixed offset of the government data. The reform parser `FUN_1407a29e0` registers the attributes in a fixed order (tokens, names from the exe's token table). They are laid out 8 bytes apart from +0x70. This is confirmed by `can_form_trade_league` at +0x130 (`FUN_1407acd60`) and `has_devotion` at +0x1b8.
+
+| Offset | Attribute | Test |
+|---|---|---|
+| +0x70 | different_religion_group_acceptance | |
+| +0xb0 | republic | |
+| +0xc0 | is_elective | |
+| +0xe8 | has_parliament | |
+| +0xf0 | has_meritocracy | |
+| +0x100 | monarchy | |
+| +0x108 | tribal | |
+| +0x110 | boost_income (merchant republics: `merchant_republic`, `venetian_merchant_republic`, `plutocratic_reform`, `merchants_reform` …) | `FUN_1407acfa0` |
+| +0x118 | monastic | |
+| +0x128 | native_mechanic | |
+| +0x130 | can_form_trade_league | `FUN_1407acd60` |
+| +0x138 | free_city | |
+| +0x140 | is_trading_city | |
+| +0x170 | allow_normal_conversion | `FUN_1407ae1d0` |
+| +0x178 | papacy | |
+| +0x1a0 | nomad | |
+| +0x1b8 | has_devotion | |
+| +0x1c0 | cossacks_mechanic (tentative: the registration changes pattern after has_devotion) | `FUN_1407ac920` |
+
+The full list is in the parser, `local_670`… onward (42 attributes in the first block).
+
+So the wanted-province score's "revolts" term reads: when the AI is not a merchant republic (`boost_income`), the owner is one, the owner has fewer revolts than max(5, the AI's), the AI holds no core or claim and the owner's capital shares the province's +0xe8: −200,000 (−100,000 balanced, −50,000 militarist). The AI leaves merchant republics' home provinces alone.
+
+## Corruption +2 in the 1445 save (open)
+
+- About 40 countries have about 2.0 corruption in the 1445 save, where Mercator has 0: Albania, Epirus, Magdeburg, Mecklenburg, Nuremberg, Verden, Navarre, Mantua, Venice, Montferrat, Nogai, Sous, Mali, Kazembe, Buganda, Bunyoro and others. A few go the other way, with +0.5 or +1 in Mercator from events that did not fire in that game.
+- No script grants it to so many: only eunuch agendas, parliament resets, privilege revocations and Ottoman scripted effects add 2.
+- None of these countries has a loan. They all hold large treasuries (32–135 ducats), against 12–21 for controls without it.
+- **Solved: it is the AI debasing its currency (traced, ported as `preview_ai_debase`).**
+  - The AI tick (`FUN_1400b0fa0`) issues the `debase_currency` command (token 0x346b, vtable 0x141c8e140) on 4 days in 5. It needs all of these:
+    - a treasury below `DEBASE_THRESHOLD` (10,000 thousandths: 10 ducats);
+    - corruption below 0.1;
+    - 12 months since the last debase;
+    - two fields not identified (+0xbd8 ≥ 0 and +0xe48 = 0; taken as no loans and not at war);
+    - a yearly-corruption test, not ported.
+  - The command (`FUN_1405d4900`) spends charges (one per 12 months stored, up to 60). Each gives the loan size in ducats (estimated loan × 6) and `DEBASE_ADDED_CORRUPTION` (2) corruption. So the save's 2.0 is one charge, taken when the treasury fell below 10.
+  - In Mercator only the Ottomans debase (wrongly), against 38 countries in the save. Mercator's AIs rarely spend below 10 ducats: treasury matches for only 100 of 664. Corruption therefore matches 607 of 664 (616 before, with seed noise). The rule will start to match once the AI's spending (budget, recruiting, advisors, buildings) is ported.
+  - **Second path (same function, on the fifth day: index mod 5 equal to the day's).** It takes loans first:
+    - The limit L is 6 loans, or 10 when `FUN_1403b4a60(c, 1, 0, 0)` holds; it is × `DAT_141dc1690` with a war target at +0xcf8.
+    - It acts only when the country cannot pay a wanted purchase. Either +0x710 (with flag +0x716) prices above the treasury (`FUN_140348330` kind 1 or 2), or +0x70c (with flag +0x715) prices above it (kind 5).
+    - With the flag +0x4bf from the list at +0x1280+0x80, it takes a loan (`FUN_14033f130`).
+    - With fewer than L loans, it takes a loan when `FUN_1403b4a60(c, 0, 1, 0)`, `FUN_1403747b0` > 199 or `FUN_140359f20` > 199.
+    - Otherwise, below the treasury threshold, it debases when it has fewer than ceil(1.5 × L) loans and the charge and corruption tests pass.
+  - **The charge counter** +0x109c is the save's `debase_recharge_need`. A debase needs DEBASE_MAX_STORED_MONTHS (60) − it ≥ DEBASE_MONTHS_PER_CHARGE (12). After a debase it stands at 12 and falls by one a month (the 1445 save: 9 for 30 countries, 10 for 7).
+  - **The payout** is floor(6 × estimated loan): Kumaon 1 (0.255), Epirus 5 (0.935), the Nogai 46 (7.82), Venice 89 (14.875). It is booked under income slot 9 (loans).
+  - **Open (1445 save, 37 debasers).** Most are minors that end near 55 ducats with no hiring or recruiting. They debased in the first month (recharge 9), so their treasury (+0xbb0) was under 10 at an AI tick then, which Mercator's treasuries (50 + a month) never are. Two guesses, neither confirmed: the start gift max(2X, 50) arrives after the first AI ticks, or some start spending is not in the ledger. The first path's flag loop (+0x4bd – +0x4c1 over the list at +0x1280+0x80) is not identified.
+
+  - **Corrected (2026-12-05): the flags and the threshold.**
+    - The list at +0x1280+0x80 is the ruler's personalities. +0x4bd is `wants_debase` (the embezzler), +0x4c0 `wants_avoid_debase` (incorruptible, strict); +0x4bf and +0x4c1 are probably `wants_loans` / `wants_avoid_loans` (not checked).
+    - `DEBASE_THRESHOLD` is 10,000 ducats, not 10 (defines.lua: "AI will not debase if it has more gold than this"), so the treasury gate (+0xbb0 ≥ it sets the avoid flag) almost never stops a debase.
+    - A wants_debase ruler skips the yearly-corruption test and debases at the first tick: 24 of the save's 25 embezzler rulers debased.
+    - Without the flag, it needs A − B < floor(`DAT_141dc1a54` = −7.833) × `DAT_14233dabc` / 1000, with A and B the `yearly_corruption` values (modifier 0xb1) in the two modifier sets of `CCountryModifiers` (+0x8 and +0xc8, from `FUN_14093d750`). Not identified. Reading it as the total yearly corruption below −0.016 made 112 countries debase (26 of 38 right), since most AIs have negative yearly corruption. That path is not ported.
+    - Ported: no avoid flag, treasury < 10,000, corruption < 0.1, no loans, not at war, 12 months, and a wants_debase ruler.
+    - **The non-embezzler path (2026-12-05, inferred).** The 1445 save's 13 debasers without an embezzler are 11 of its 15 countries at stability +1 (plus Albania, which debased in January: recharge 11). positive_stability carries yearly_corruption -0.02 a level, below the threshold -0.016, and +0xbd8, read before as "not identified", is stability (x 1000): the AI tick needs it at 0 or more. So A - B is read as the yearly corruption of the ruler's personalities and the stability statics. Ported that way (`preview_ai_debase`).
+    - Comparison runs now replay the AI's stability buys (`stability TAG level` from `rolls_options.py`: a save stability above 0; bought on the first AI tick whose administrative power covers `preview_stability_cost`), since the AI's own buy (FUN_1400b6d00, reserve +0x3c) is not ported.
+    - Comparison mode, seed 3: debasers right 24 -> 32 of 37; tax 584 -> 586, production 599 -> 600, unrest 402 -> 409, treasury within 1 ducat 280 -> 283. Plain run: treasury 270 -> 269, the rest unchanged.
+    - Open: Moscow, Syria and Gujarat (stability +1, no debase in the save; all three hired advisors, unlike the debasers: +0xe48 may be that) and BRU debase in Mercator; BNY, KAT and KOC never afford the stability in Mercator (administrative power 52-85 at the end, against the 100 it costs); Venice and CNP are the remaining path.
+    - Comparison mode (seed 3): debasers 24 of 25 right against the save's 38 (0 of 2 before); unrest 329 → 338, treasury 277 → 282, tax 576 → 579, production 499. The 14 still missing (Venice, Bosnia... Venice −0.57 yearly corruption, Champa incorruptible now) are the unported path or rulers who changed. Plain run: unrest 290 → 286 and treasury 272 → 262, because the embezzlers are rolled at random there.
+
+## Missionaries (religion minister, traced 2026-12-02; ported in part as `preview_ai_missionaries`)
+
+- **Where.** The religion minister (vtable 0x141c40870) updates through `FUN_140173180` → `FUN_140173370`.
+- **Budget.** It is the missionary post's spending (country +0x43c, post type 3) less the current missionary upkeep (`FUN_14034c660`).
+  - Over budget: missionaries are recalled from the lowest-scored provinces until it fits. A missionary whose base strength is below 0.005 is recalled outright.
+  - Otherwise, with a free missionary: candidates from `FUN_1401738f0`, sorted by priority, highest first (the insertion sort `FUN_140176280`). Each candidate whose monthly upkeep is below the remaining budget is sent (`FUN_1401740e0`, command 0x28cb) and takes its upkeep from the budget.
+- **Candidates (`FUN_1401738f0`).** Provinces the country owns and controls, with no rebels and nothing else at work (`FUN_1403548d0`, `FUN_140a1baf0`), and of another religion. The province's core list (+0x490) must hold the country. Base strength (`FUN_140355d80`) must be at least 0.010; that is `global_missionary_strength` + the province's `local_missionary_strength` + `global_heretic_/heathen_missionary_strength`, capped at 0.99, with no development term. A province is excluded when `FUN_1402ffc60` is positive and a country controls it. Byte +0x46e, the only read of it, is byte 6 of the controller tag at +0x468: the tag kind, 1 for a country. The score × a per-province factor (list +0x628, default 1) must be at least 1. Priority = score × 1000 + 0.5; cost = yearly upkeep / 12.
+- **Score (`FUN_140173d30`).**
+  - Base strength × 100, / (1 + `FUN_1402ffc60` / 1000) when positive. `FUN_1402ffc60` builds a tooltip breakdown for the province's religion; read as the tolerance of it, inferred.
+  - × 3 when the province's +0x340 matches the capital's (taken as the area).
+  - × 2 for a heathen religion (another group).
+  - × 5 or × 20 for a religion with `local_missionary_strength` ≥ 1.
+  - × 200 for a province in a list at country +0x590.
+  - × 10 for the capital.
+  - × 1.5 for each land neighbour of the country's religion.
+  - × (1 − autonomy / 500).
+  - Constants read from the binary: 3.0, 5.0, 20.0, 200.0, 10.0, 1.5, 500.
+- **1445 save.** 37 missions, begun on 2–4 December, after the first month-end (Mercator runs the update after each month's booking).
+  - Mercator, with a budget of 0.05 × income (calibrated): 38 senders, 27 of them the same countries, and 17 of those 27 to the same province.
+  - The save's picks bound each budget between 0.13 and 0.9 ducats, with no fixed share of income.
+  - EU4 rarely picks the capital, which Mercator puts first. Not from the +0x46e filter; the cause is not found. Next: `FUN_1402ffc60` (if it is not the tolerance, the divisor and filter change), and whether +0x340 is the area.
+  - Missionary upkeep: 22.9 in Mercator against 9.0 in the save.
+
+
+## Autonomy changes (traced in part, 2026-12-05; not ported)
+
+`FUN_1400a84f0` is the AI's autonomy routine. It walks the owned provinces and issues at most one command per call: lower (0x3050, vtable 0x141cdfe00, executed by `FUN_140aaa250`) or raise (0x304f, vtable 0x141cdfea8).
+
+- **Thresholds** (thousandths). Raising: 15 or 25 (25 when the game flag at game +0x2420 +0xe8 is set). Lowering: −5 or +5. Each is raised by 4 per government entry with flag +0x4b6. The raise threshold gains 20 for a province without the country's core (+0x490), and half of `FUN_140a091b0(province, 0)` when `FUN_140a273a0` holds. The lower threshold loses 1 per point of `FUN_140a091b0` when positive, and adds a value from list +0x2f0.
+- **Lowering** needs:
+  - the projected unrest (`FUN_140a07320` with +0x2de4) at or below the lower threshold;
+  - autonomy (+0x2df0) above the province's minimum (+0x428), the clamped value at least DECREASE_AUTONOMY_MIN;
+  - not at war (+0x289b);
+  - owner and controller the country;
+  - no rebels (`FUN_1409f9ae0`);
+  - a check `FUN_140acccf0`.
+- **Raising** needs the projected unrest at or above the raise threshold, `FUN_140a091b0` above 9 and `FUN_1403dc1c0`.
+- **1445 save.** 14 provinces in 10 countries were lowered, all on 19 November 1444: England 177, Aragon 197 and 2988, Georgia 462, Vijayanagar 540, Beijing 655, Novgorod 1776, 4122 and 4256, Xiu 2633 and 2651, Ethiopia 2770, Mirebalais 4030, Muscovy 4262. All 14 have unrest at or below −5 and autonomy at least 25, but so do 173 provinces in Mercator. What decides among them (`FUN_140a091b0`, `FUN_140a07320`, the minimum autonomy at +0x428) is not identified.
+
+
+## Mothballing forts (fort minister FUN_140157890; ported as an approximation, `preview_ai_mothball`)
+
+- **Traced.**
+  - Fort upkeep sums the owned forts; a mothballed fort (province +0x8f4 == 2) counts × 500 / 1000.
+  - The fort budget post's spending is country +0x44c.
+  - At peace, with `FORTRESS_COST` ≥ 1, the first branch allows round(country +0xe1c / AI_FORT_PER_DEV_RATIO (75)) + 1 forts (+2 for some governments, `FUN_1407acfa0` / `FUN_1407ad450`) and mothballs the lowest-scored one above that (score `FUN_1401570a0`).
+  - The second branch takes the provinces within FORT_MOTHBALL_SAFETY_DISTANCE (5) of a threat (`FUN_140144a30`) and compares each fort's cost with the fort post, the capital's with 0.25 of it. It mothballs with command 0x31b8 (vtable 0x141c8d810).
+  - At war nothing is mothballed.
+- **1445 save.** 70 of the 154 countries with forts mothballed one, mostly minors' capitals (Visby, Riga, Hamburg, Milan, Rome, Constantinople). Their fort upkeep runs full, full, half, half through the rolling table, so the mothballing came in November, after the start bookings.
+- **Mercator** (approximation; the threat distance is not ported): an AI at peace mothballs its dearest forts while fort upkeep is above 0.3 × FORT_FRACTION_MILITARIST (1.25) / _CAPITALIST (0.8) × income. It runs after the start bookings and monthly; at war its forts are maintained again. This picks the save's set for 114 of 154. Fort upkeep is 831 against 897 (983 before). Treasury within 1 ducat: 255 → 272 of 665.
+
+
+**Recruiting, tested against the 1445 save (2026-12-05), no rule found.**
+- **Budget slack** does not predict who recruits (AUC 0.45): the army post (0.6 × income) less the full upkeep of one more regiment, using the save's own upkeep and maintenance slider. Income gives 0.42 and the room under the force limit 0.50.
+- **Mission trees** partly do. North American native trees recruit at 60–96% (southeast 24 of 25, northeast 30 of 42); Indian and Japanese trees at 2–10%; the base rate is 28%.
+  - With an available mission whose trigger has `army_size_percentage`: the generic `build_army_mission` 77 of 327 (24%), `native_build_army_mission` 62 of 115 (54%), `oceania_build_army_mission` 11 of 25.
+  - As a rule ("recruit when such a mission is available and the army is under the force-limit share"): recall 0.72, precision 0.30. Not usable on its own.
+- Who recruits is still decided by the budget funds (+0x404 – +0x410, see above), whose writer is not found statically.
+- **Comparison runs replay it (2026-12-06):** the save's `military_construction` and recruiting spending as `recruit` lines (EU4_DECOMPILED_RULES.md, "AI recruiting replayed in comparison runs"). The purchase itself is ported.
+- **Further static search (2026-12-06), still no writer:**
+  - The fund belongs to the country: `FUN_1401dc570` and `FUN_14011dc00` reach it through the country array (`DAT_14233d8d0` +0x118, by the country index). `FUN_14011dc00` passes a copy of +0x404 to the queue `FUN_14011ee10`, not a pointer, so the queue cannot refill it.
+  - No LEA to a sub-object near the funds (base +0x3c0 to +0x3ff, then +0x14 to +0x20) in the AI and country code (0x140100000 to 0x140400000); the one hit (`FUN_1401fe8f0`, +0x3f0) builds the version string.
+  - No table of the offsets (0x404, 0x408, 0x40c, 0x410 as 4- or 8-byte values) anywhere in eu4.exe.
+  - The save's AI block (`ai={ ... }`) holds `treasury` and the `needs_money` flags, not the funds.
+  - So the rule stays unported for plain runs; reading a running game is the remaining way, which the user has ruled out for now.
+
+
+## Royal marriage acceptance (FUN_1404f0bf0, traced 2026-12-05; not ported)
+
+The AI's willingness to accept a royal marriage (the proposer scores a marriage at DIPLOMATIC_ACTION_ROYAL_MARRIAGE_ACCEPTANCE_MULT 2.0 × this, × _NO_POWER_COST_RELATION_MULT 0.25 when it lacks a relation with a power cost) is the sum of:
+
+- **Government.** −1000 when the target's government cannot marry (`FUN_1407abed0`).
+- **Opinion.** opinion (country +0x2380, per country) / 4.
+- **Attitude** (country +0x1510, 0x48 per country; virtual checks), capped below at −1000:
+  - +20 (+0x30 check) and +20 (+0x38);
+  - −1000 (+0x18);
+  - +0x20 gives −1000 against the country at +0x18f0, else −30;
+  - −20 (+0x48).
+- **Same culture group** +20.
+- **Same religion** +5.
+- **Religious school** (both with schools): SAME_MUSLIM_SCHOOL_ALLIANCE_ACCEPTANCE when the schools match; otherwise the schools' relation × NOT_SAME_MUSLIM_SCHOOL_ROYAL_MARRIAGE_ACCEPTANCE.
+- **Neighbours** (`FUN_1401292e0`) +5.
+- **Personality traits** from the list at +0x1280+0x80 (`royal_marriage_acceptance`).
+- **Too many relations** (`FUN_1404ebb70`): MARRIAGE_DESIRE_TOO_MANY_RELATIONS (−50) per relation over the limit.
+- **Diplomatic reputation** (modifier 0x85) × 5.
+- **Border distance** (+0x23b0, per country) / 10, subtracted.
+
+Forming a marriage costs FORM_MARRIAGE_HIGHER_PRESTIGE (−2) / _LEGITIMACY (−3) legitimacy (docs/EU4_DECOMPILED_RULES.md).
+
+**Not ported**, because the proposer is not traced:
+- which diplomatic action the AI's diplomat minister picks and when;
+- the AI attitudes, which Mercator does not have.
+
+The 1445 save's 230 marriages formed in play (20 in November, 101 in December, 106 in January) are the check for a port.
+
+
+## AI attitudes: what they derive from (1445 save, 2026-12-05)
+
+The save stores each country's attitude towards every other (`active_relations` → `attitude`): neutral 96,775; friendly 1,508; rivalry 1,122; hostile 927; defensive 221; threatened 180; overlord 108; loyal 102; domineering 20; protective 7; disloyal 6. The attitude types are registered in `FUN_1400e84b0` (attitude_human, _neutral, _rivalry, _hostile, _friendly, _defensive, _protective, _domineering, _outraged, _threatened, _overlord, _loyal, _disloyal, _rebellious, _allied).
+
+They map onto the AI block's strategy lists:
+- **rivalry** = the country's rivals (`rival`): 1,122 of 1,122.
+- **hostile** = in the `antagonize` list and not a rival: 927 of 927.
+- **friendly** = in the `befriend` list: 1,492 of 1,508.
+- **threatened** = in the `threat` list: 180 of 180.
+- **overlord / loyal / disloyal** = subject relations.
+- **defensive** = mostly in none of the lists (94 of 221 befriend), not identified.
+
+So attitudes follow from the AI's strategy lists, each with a value: `befriend`, `antagonize`, `threat` and `conquer_prov`. Mercator has only `conquer_prov` (the wanted-province score) and none of the others. The next step for attitudes, royal marriages and AI diplomacy is to trace how those lists are scored.
+
+## Open lead: the AI's administrative power spending and stability (2026-12-05)
+
+- The daily AI pass FUN_1400b0fa0 calls FUN_1400ba2b0 (the ADM spending tree) and FUN_1400b61a0 when the country's index
+  mod 15 equals a day value (FUN_1414c8120 of the date) mod 15.
+- Power spending commands: vtable 141c55480, command 0x165, the spend type at +0x68. The executor is FUN_14094fcb0 (case 2:
+  +1000 stability through FUN_140337a40, the stability setter on country +0xbd8, x1000). The cost is FUN_1409526d0 /
+  FUN_140951980 (type 2: PS_BOOST_STABILITY, DAT_14233f620).
+- FUN_1400b6d00 buys stability (type from DAT_141dc2740 = 2) when the cost is within ADM (country +0x260) less AI +0x3c.
+  FUN_1400b6e60 is type 15 (DAT_141dc2750). FUN_1400be370 is type 7 (develop a province).
+- The tree's opening: a capital-move target (FUN_14009e830) is handled first. Then, if the country has a coreable province
+  (FUN_1400b67d0 -> FUN_1400b6430) and country +0xe48 >= 250, it cores (FUN_1400b6880). Otherwise, with
+  can_increase_stability (empty in common/scripted_functions, so true): stability below 0 buys; a coreable province cores;
+  stability below 1 buys. Deeper: stability below 2 or 3 buys only with ADM >= half of FUN_14037f280 (the maximum power).
+- Tried with the reserve taken as 0 (every 15 days, coreable provinces skipped): 193 countries ended at +1 against the
+  save's 0 (average unrest within 0.05 fell from 400 to 275). In the save only 13 countries went 0 -> 1 (Albania, Navarra,
+  Mantua, Muscovy, Syria, ...), each with 35-120 less ADM than Mercator's. So the reserve at AI +0x3c decides it; its
+  writer was not found (the [reg + 0x3c] stores in FUN_1400a00e0, FUN_1400b0fa0, FUN_1400b2380, FUN_1400b61a0 and
+  FUN_1400b9920 are command objects). Next: find the AI object's layout (param_1 of FUN_1400b0fa0) and what fills +0x3c.

@@ -14,6 +14,41 @@ inline double preview_country_modifier(preview_country const& country, std::stri
 	return found == country.start_modifiers.end() ? 0.0 : found->second;
 }
 
+// The country's religion's own `country = { }` block (common/religions), which start_modifiers does not hold: totemism and
+// animism global_unrest -1, nahuatl -2, protestant global_tax_modifier +0.1, ibadi global_trade_goods_size_modifier +0.1.
+inline double preview_religion_modifier(preview_catalog const& catalog, preview_country const& c, std::string_view key) {
+	double total = 0.0;
+	if(const auto found = catalog.religion_country_modifiers.find(c.religion_key); found != catalog.religion_country_modifiers.end())
+		for(auto const& [name, value] : found->second) if(name == key) total += value;
+	return total;
+}
+// A country's tolerance of a province's religion, as the intolerance tax term sees it (inferred from the 1445 save): own,
+// heretic (same group) or heathen. Its country modifiers hold the base values, reforms (indian_sultanate_reform:
+// tolerance_heathen +3), ideas, traditions and statics; the religion's own country block is added here and the legitimacy
+// static's share taken out (with it, West Africa's and Burma's heathen provinces get -0.2 against the save's -0.3).
+// Mercator's country.tolerance (unrest, opinions) holds only base values, religion and traditions. Open: Sunni-Shia
+// heretics fit -1 rather than -2, and Bengal, Jaunpur and Gujarat -1 rather than 0.
+// Unrest takes the legitimacy share as well (with_legitimacy): France's own provinces -5 (3 base, Catholic +1,
+// legitimacy +1), as the save's average unrest shows for 253 countries that were 1 too high. A province of the country's
+// secondary (syncretic) religion counts as its own: the Tengri hordes' Confucian and Vajrayana provinces.
+inline double preview_religion_tolerance(preview_catalog const& catalog, preview_country const& c, std::string const& religion, bool with_legitimacy = false) {
+	if(religion.empty()) return 0.0;
+	const char* key = religion == c.religion_key || religion == c.secondary_religion_key ? "tolerance_own" :
+		catalog.religion_group_of(religion) == c.religion_group_key ? "tolerance_heretic" : "tolerance_heathen";
+	double tolerance = preview_country_modifier(c, key);
+	if(const auto found = catalog.religion_country_modifiers.find(c.religion_key); found != catalog.religion_country_modifiers.end())
+		for(auto const& [name, value] : found->second) if(name == key) tolerance += value;
+	if(const auto legit = catalog.level_static_modifiers.find("legitimacy"); legit != catalog.level_static_modifiers.end())
+		if(const auto applied = c.static_scale_applied.find("legitimacy"); applied != c.static_scale_applied.end()) {
+			// With the legitimacy share, unrest sees it as of the last year tick (inferred from the 1445 save: of the countries
+			// that lost 2-5 legitimacy to royal marriages, those married from 1444.12.31 on are 0.02 less restless per point
+			// than the current legitimacy gives, about 30 of them, and those married before match).
+			const double seen = !with_legitimacy ? 0.0 : c.tolerance_legitimacy_scale > -0.5 ? c.tolerance_legitimacy_scale : applied->second;
+			for(auto const& [name, value] : legit->second) if(name == key) tolerance += value * (seen - applied->second);
+		}
+	return tolerance;
+}
+
 // Sums a province's local modifiers from its buildings (manufactories also carry the `manufactory` building) and its
 // permanent province modifiers.
 inline double preview_province_local(preview_province_rules const& rules, preview_province_profile const& profile,
@@ -112,6 +147,13 @@ inline void preview_sync_estate_modifiers(preview_catalog& catalog) {
 			auto const& terms = defs->second[loyalty >= 60 ? 0 : loyalty < 30 ? 2 : 1];
 			for(auto const& [key, value] : terms) want[key] += value * scale;
 		}
+		// The crown land level's modifier (common/estate_crown_land bonus; range_from <= crown land < range_to, inferred).
+		if(c.owned && !c.estate_keys.empty())
+			for(auto const& bonus : catalog.crown_land_bonuses)
+				if(c.crown_land >= bonus.from && c.crown_land < bonus.to) {
+					for(auto const& [key, value] : bonus.modifiers) want[key] += value;
+					break;
+				}
 		for(auto& [key, applied] : c.estate_modifier_applied) {
 			const double now = want.contains(key) ? want[key] : 0.0;
 			if(now != applied) { c.start_modifiers[key] += now - applied; applied = now; }
@@ -158,17 +200,64 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 			node_total[n] += power;
 			if(c < merchant_republic.size() && merchant_republic[c]) node_merchant[n] += power;
 		}
+	std::vector<bool> league_leader(catalog.countries.size(), false);
+	for(auto const& member_country : catalog.countries) if(member_country.owned && member_country.trade_league_leader && member_country.trade_league_leader < league_leader.size()) league_leader[member_country.trade_league_leader] = true;
 	const auto merchant_bonus = [&](size_t p, unsigned owner) {
 		const auto n = catalog.province_profiles[p].trade_node_index;
 		if(!n || n >= node_total.size() || node_total[n] <= 0 || node_merchant[n] <= 0) return 0.0;
 		double held = node_merchant[n];
-		if(owner < merchant_republic.size() && merchant_republic[owner])
+		const bool leader = owner < league_leader.size() && league_leader[owner];
+		if(owner < merchant_republic.size() && merchant_republic[owner] && !leader)
 			if(const auto own = catalog.trade_node_power[n].find(owner); own != catalog.trade_node_power[n].end()) held -= own->second;
 		// A trade league member (FUN_140b464b0) gets bonus_from_merchant_republics_for_trade_league_member (1.0): Hamburg and
 		// Bremen 1.196 in the 1445 save from Lubeck's 0.196 of the Lubeck node (its value with the members' transfers).
-		const bool member = owner < catalog.countries.size() && catalog.countries[owner].trade_league_leader;
+		// The league's leader counts as a member and keeps its own power (inferred: Lubeck's one province produces x 1.23 in
+		// the 1445 save, adm tech 0.02 + 0.21, where leaving its own power out gave 1.02).
+		bool member = leader || (owner < catalog.countries.size() && catalog.countries[owner].trade_league_leader);
+		// The member test (FUN_140b464b0) looks the owner up in a list held at country +0x1948, its first entry left out. A
+		// country transferring trade power by a diplomatic deal (not as a subject) counts (inferred: the 1445 save's nine givers,
+		// BLM, MNA, BLI, MAD ..., produce 21-24% more goods than the 0.5 factor gives and match with 1.0; Naxos and Sofala,
+		// subjects transferring to Venice and Zanzibar, match with 0.5). What fills the list is not traced.
+		if(owner < catalog.countries.size() && catalog.countries[owner].transfer_trade_to && int(catalog.today) >= catalog.countries[owner].transfer_trade_day) member = true;
 		return (member ? 1.0 : 0.5) * std::clamp(held / node_total[n], 0.0, 1.0);
 	};
+	const auto goods_factor = [&](size_t p, unsigned owner) {
+		auto const& country = catalog.countries[owner];
+		return 1 + catalog.province_local_goods[p] + merchant_bonus(p, owner) + preview_country_modifier(country, "trade_goods_size_modifier") +
+			preview_country_modifier(country, "global_trade_goods_size_modifier") + preview_religion_modifier(catalog, country, "global_trade_goods_size_modifier");
+	};
+	// The production_leader static (trade_goods_size_modifier +0.1): the country producing the most of a trade good gets it in
+	// that good's provinces. The 1445 save's production_leader_tag list (one tag a good, in the change_price order) names
+	// for every good the country with the highest produced_goods_value: Kano (dyes), Tlaxcala (sugar), Xiu (cocoa) and Tuscarora
+	// (tobacco) produce x 1.1 there, Ming in eight goods. Ties and any minimum are not traced.
+	std::unordered_map<std::string, std::pair<unsigned, double>> production_leader;
+	{
+		std::unordered_map<std::string, std::unordered_map<unsigned, double>> produced;
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+			const unsigned owner = catalog.owners[p];
+			if(!owner || owner >= catalog.countries.size() || catalog.province_profiles[p].goods_key.empty()) continue;
+			produced[catalog.province_profiles[p].goods_key][owner] += catalog.province_raw_goods[p] * goods_factor(p, owner);
+		}
+		for(auto const& [good, by_country] : produced)
+			for(auto const& [c, amount] : by_country) {
+				auto& best = production_leader[good];
+				if(amount > best.second || (amount == best.second && c < best.first)) best = {c, amount};
+			}
+	}
+	// "Trading in" a good (the TRADING_IN modifier source, FUN_140d34d40): the good's `modifier` block goes to its production
+	// leader (inferred: the 1445 save's production_leader_tag names Ming for tea, and Ming pays 0.9 x for advisors, tea's
+	// advisor_cost -0.1, with no other source; France leads wine, global_unrest -1). Whether a minimum share applies is not traced.
+	// Not before the start armies are raised (inferred: with grain's land_forcelimit_modifier +0.2, Ming's start army was
+	// 113 regiments against the 1445 save's 94, which is 0.75 x its limit without it).
+	if(catalog.start_armies_raised) for(auto const& [good, bonus] : catalog.goods_trading_bonus) {
+		unsigned now = 0;
+		if(const auto l = production_leader.find(good); l != production_leader.end() && l->second.second > 0) now = l->second.first;
+		auto& held = catalog.trading_bonus_holder[good];
+		if(held == now) continue;
+		if(held && held < catalog.countries.size()) for(auto const& [key, value] : bonus) catalog.countries[held].start_modifiers[key] -= value;
+		if(now) for(auto const& [key, value] : bonus) catalog.countries[now].start_modifiers[key] += value;
+		held = now;
+	}
 	std::vector<double> tax(catalog.countries.size()), production(catalog.countries.size()), gold(catalog.countries.size()), men(catalog.countries.size()),
 		land_extra(catalog.countries.size()), naval_extra(catalog.countries.size()), land_dev(catalog.countries.size()), coastal_dev(catalog.countries.size()), sailors(catalog.countries.size());
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
@@ -196,20 +285,30 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		// Tax (FUN_140a10480, its callers pass no base term): base tax x max(0, local_tax_modifier + global_tax_modifier) x
 		// (1 - autonomy). The province's local_tax_modifier holds the statics city (+0.25), core (+0.75), same_culture_group
 		// (-0.15) or non_accepted_culture (-0.33), with buildings and province modifiers; a cored city of an accepted culture
-		// sums to the 1 Mercator used before. Not here: intolerance (+0.1 x negative tolerance) and unrest (-0.02 a point).
+		// sums to the 1 Mercator used before. Not here: unrest (-0.02 a point).
 		double tax_terms = catalog.city_tax_term;
+		// The intolerance static modifier: local_tax_modifier +0.1 x a negative tolerance of the province's religion (1445 save:
+		// Mewar, Kong, Jolof, Kalinga ... -0.3 at heathen tolerance -3; the Indian sultanates' reform tolerance +3 cancels it).
+		// Its trade_goods_size_modifier (+0.1) is applied to goods below, with the tolerance that keeps the legitimacy share.
+		const double intolerance = std::min(0.0, preview_religion_tolerance(catalog, country, profile.religion_key));
+		tax_terms += 0.1 * intolerance;
 		if(std::ranges::find(profile.core_countries, owner) != profile.core_countries.end()) tax_terms += catalog.core_tax_term;
 		if(!profile.culture_key.empty() && profile.culture_key != country.culture_key &&
 				std::ranges::find(country.accepted_culture_keys, profile.culture_key) == country.accepted_culture_keys.end())
 			tax_terms += !country.culture_key.empty() && catalog.culture_group_of(profile.culture_key) == catalog.culture_group_of(country.culture_key) ?
 				catalog.same_group_tax_term : catalog.other_culture_tax_term;
 		catalog.province_tax[p] = base_tax * std::max(0.0, tax_terms + catalog.province_local_tax[p] +
-			preview_country_modifier(country, "global_tax_modifier")) * (1.0 - (country.capital == p ? 0.0 : profile.local_autonomy) / 100.0); // CAPITAL_MAX_AUTONOMY 0
+			preview_country_modifier(country, "global_tax_modifier") + preview_religion_modifier(catalog, country, "global_tax_modifier")) *
+			(1.0 - (country.capital == p ? 0.0 : profile.local_autonomy) / 100.0); // CAPITAL_MAX_AUTONOMY 0
 		tax[owner] += catalog.province_tax[p];
-		const double goods = catalog.province_raw_goods[p] *
-			(1 + catalog.province_local_goods[p] + merchant_bonus(p, owner) +
-				preview_country_modifier(country, "trade_goods_size_modifier") +
-				preview_country_modifier(country, "global_trade_goods_size_modifier"));
+		const auto leader = production_leader.find(profile.goods_key);
+		const bool leads = leader != production_leader.end() && leader->second.first == owner && leader->second.second > 0;
+		// The intolerance static's trade_goods_size_modifier (+0.1 x a negative tolerance), with the tolerance including the
+		// legitimacy static's share, unlike the tax term (inferred: 1445 save, Jenne, Kong, Wadai, Nupe and Mewar produce x 0.8 at
+		// heathen tolerance -2 with it, where the tax term fits -3 without it; Jolof x 0.822). Comparison mode, production within
+		// 2%: 553 -> 596 of 663.
+		const double goods_intolerance = 0.1 * std::min(0.0, preview_religion_tolerance(catalog, country, profile.religion_key, true));
+		const double goods = catalog.province_raw_goods[p] * (goods_factor(p, owner) + (leads ? 0.1 : 0.0) + goods_intolerance);
 		// The trade value: goods x price x (1 + the province's trade_value_modifier: incense's province block +0.1, as the
 		// Gulf of Aden's incense provinces show against the 1445 save). Production does not use it.
 		catalog.province_trade_value[p] = goods * profile.goods_base_price *
@@ -219,7 +318,10 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		// Gold (goldtype, base price 0) pays gold income, not production: goods produced x NEconomy.GOLD_MINE_SIZE (40) x
 		// (1 - autonomy), the capital's autonomy 0. 1445 save: 8 a year per base production for every gold country without
 		// autonomy or modifiers (Habsburg's 0.7% autonomy 7.944).
-		if(profile.goods_key == "gold") gold[owner] += goods * 40.0 * (1.0 - (country.capital == p ? 0.0 : profile.local_autonomy) / 100.0);
+		// The merchant republics' goods bonus does not count for gold (inferred: Serbia, Samboja (SMB) and Pegu (PGR) pay the plain
+		// 8 a year per base production in the 1445 save, where the bonus gave them 14-20% more).
+		if(profile.goods_key == "gold")
+			gold[owner] += (goods - catalog.province_raw_goods[p] * merchant_bonus(p, owner)) * 40.0 * (1.0 - (country.capital == p ? 0.0 : profile.local_autonomy) / 100.0);
 		production[owner] += catalog.province_production[p];
 		men[owner] += catalog.province_manpower[p];
 	}
@@ -249,7 +351,8 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		// all_nations (+6 land, +12 naval, in the country modifiers), development (+0.1 each), vassal_subject and
 		// march_subject (+1 each). France 1445 (five appanages, which add nothing): 31.2 here against the live 35, open.
 		e.land_force_limit = (development_land_limit * land_dev[id] + land_extra[id] +
-			vassal_land_limit * (id < vassal_counts.size() ? vassal_counts[id] : 0) + preview_country_modifier(country, "land_forcelimit")) *
+			vassal_land_limit * (id < vassal_counts.size() ? vassal_counts[id] : 0) * (1 + preview_country_modifier(country, "vassal_forcelimit_bonus")) +
+			preview_country_modifier(country, "land_forcelimit")) *
 			(1 + preview_country_modifier(country, "land_forcelimit_modifier"));
 		e.naval_force_limit = (development_naval_limit * coastal_dev[id] + naval_extra[id] + preview_country_modifier(country, "naval_forcelimit") +
 			(subject ? subject_naval_limit : 0.0)) *
@@ -273,7 +376,11 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
 		if(share_in[id] <= 0) continue;
 		auto& c = catalog.countries[id];
-		c.economy.land_force_limit = std::max(1.0, std::floor(land_raw[id] + share_in[id] * (1 + preview_country_modifier(c, "land_forcelimit_modifier"))));
+		// vassal_forcelimit_bonus (nayankara_reform 1) multiplies both vassal terms, the static +1 and this share (inferred:
+		// Orissa's four vassals give 15.5 + 4 + 1.3 = 22.1, the saves' 16 regiments; 16 without it gave 12). Applied to every
+		// subject's share here; only vassals were checked.
+		c.economy.land_force_limit = std::max(1.0, std::floor(land_raw[id] + share_in[id] * (1 + preview_country_modifier(c, "vassal_forcelimit_bonus")) *
+			(1 + preview_country_modifier(c, "land_forcelimit_modifier"))));
 	}
 }
 
@@ -407,7 +514,9 @@ inline void preview_set_stability(preview_catalog& catalog, unsigned id, double 
 	const double before = preview_country_modifier(country, "global_tax_modifier");
 	const auto apply = [&](double stability, double sign) {
 		auto const& terms = stability > 0 ? catalog.positive_stability : catalog.negative_stability;
-		for(auto const& [key, value] : terms) country.start_modifiers[key] += sign * std::abs(stability) * value;
+		// Scaled by the signed level, like every level static: negative_stability's global_unrest -2 is +2 at -1, its
+		// interest -1 is +1 (1445 save: the countries at -1 after a ruler's death are 2 more restless).
+		for(auto const& [key, value] : terms) country.start_modifiers[key] += sign * stability * value;
 	};
 	apply(country.stability, -1.0);
 	country.stability = level;

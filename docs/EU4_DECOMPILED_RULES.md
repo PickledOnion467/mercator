@@ -102,6 +102,47 @@ At game start (`FUN_1402e64f0`), the game sets each country's treasury to 0 (`Se
 
 Taking X as Mercator's monthly tax, the rule matches the 1444 save two days in: median error 3.3%, with 449 of 665 countries within 5%. The earlier fit had a median of 7.7%, with 73 within 5%. Most countries sit at the 50 minimum; France has 50.26. Misses come from early spending (Ottomans 40, Castile 36, both at war) and from Ming, the only country above the minimum: 74 here against 106. That suggests X is a little more than monthly tax. Mercator uses max(2 × monthly tax, 50).
 
+### The ledger, and a month booked at the start
+
+A save's country `ledger` holds the income and expense tables: `lastmonthincometable`, `lastyearincome`, `lastyearexpense` and `totalexpensetable`. Two switches in eu4.exe give the slot names.
+
+- **Income slots** (`FUN_140af28a0`): 0 tax, 1 production, 2 trade, 3 gold, 4 tariffs, 5 vassals, 6 harbor fees, 7 subsidies, 8 war reparations, 9 loans, 10 gifts, 11 events, 12 spoils of war, 13 treasure fleet, 14 siphoned income, 15 condottieri, 16 knowledge sharing, 17 blockades, 18 looting.
+- **Expense slots** (`FUN_140af29f0`): 0 advisor salaries, 1 interest, 2 state maintenance, 3 harbor fees, 4 subsidies, 5 war reparations, 6 army, 7 fleet, 8 forts, 9 colonial maintenance, 10 missionaries, 11 raising armies, 12 building fleets, 13 building forts, 14 buildings, 15 supporting rebels, 16 repaid loans, 17 gifts, 18 hiring advisors (`EXPENSECOURT`), 19 events, 20 peace, 21 vassal fee, 22 tariffs, 23 supporting loyalists, 24 sending officers, 25 siphoned income, 26 condottieri, 27 rooting out corruption, 28 embracing institutions, 29 great power actions, 30 knowledge sharing, 31 trade company investments, 33 blockades, 34 looting, 35 great projects, 36 centre of trade upgrades, 37 colony changes.
+
+Debasing books under income slot 9. Venice's 89 in the 1445 save is 6 × its estimated loan of 14.875, so it is one charge.
+
+**Mercator:** each country keeps the same tables (`military_values::income_book` / `expense_book`), booked where the treasury changes. The economy dump writes them as `ledger TAG <income> | <expenses>` lines. The scratchpad script `cmpledger.py` compares them with the 1445 save's `lastyearincome` / `lastyearexpense`.
+
+**Hiring an advisor costs its price.** The price (`FUN_1401ac4c0`) is salary × max(1, (80 − years since the advisor's date) / 5). It is paid from the treasury under expense slot 18. The 69 countries with advisors in the 1445 save are the 69 with that slot (Ottomans 54.6, Austria 64.0, England 72.7). Mercator had treated hiring as free; the AI and the player now both pay. This cut the countries more than 20 ducats above the save from 51 to 22.
+
+**A month is booked at the start.** In the 1444 save two days in, every ledger already holds 2× the monthly tables (Ottoman tax 21.374 = 2 × 10.687). In the 1445 save, 83 days and three month-ends in, tax, production, state and army upkeep hold four months: Mercator had 3,630 tax against the save's 4,818. Mercator now books one month at startup: tax, production, gold and trade in; army, fleet, fort and state upkeep out. This is inferred from the ledgers; the call in eu4.exe is not traced. `MERCATOR_NO_START_MONTH` turns it off.
+
+After the change, the 83-day totals match: tax 4,827 vs 4,818, production 1,303 vs 1,302, army 3,133 vs 3,153, state 402 vs 403, gold 374 vs 373. Treasuries within 1 ducat rose from 93 to 135 of 665.
+
+**The start's trade is doubled.** In the 1444 save two days in, the monthly table's trade is twice Mercator's start trade (median 1.97×, 5–95%: 1.80–2.17×, 382 countries), while tax (1.000) and production (1.003) match. The start booking therefore credits 2 × trade. The likely cause is the trade update running twice before the first booking, but this is inferred, not traced. With it, the 83-day trade is 1,871 against the save's 1,830 (1,519 before). Treasuries within 1 ducat: 182 of 665.
+
+**Subjects pay their overlord.** Each month (and in the start booking) a subject pays `pays_overlord` of its subject type × the overlord's `vassal_income` × its own monthly tax. `pays_overlord` is 1 for vassals, 0 for marches and personal unions, 1.25 for eyalets; `copy_from` is applied, so appanages and daimyos pay like vassals. `vassal_income` is 0.1 from `base_values`, plus the legitimacy static's 0.1 scaled by (legitimacy − 50) / 100, plus government reforms. The payment books under the subject's expense slot 21 and the overlord's income slot 5. Checked against the 1445 save's ledgers:
+- Muscovy's vassals: 0.1384 of their tax (0.1392 predicted at legitimacy 89.2);
+- the Japanese daimyos: 0.148 (Ashikaga at legitimacy 99.97);
+- the Timurids' vassals: 0.469 (0.1 + `iqta`'s 0.33 + 0.039);
+- papal and republican overlords: 0.099.
+
+Most subjects' 83-day totals match to the third decimal.
+
+Not modelled: liberty desire, which Mercator lacks. Five subjects pay nothing in the save (Syria, Transoxiana, Khalkha, Sirhind, Gondwana, about 15 ducats in Mercator), and five paid only the last one or two months (Afghanistan, Farsistan, Janjira, Bundelkhand, Kalpi). This matches EU4's rule that a subject at 50% liberty desire or more does not pay, but that is not traced. Totals: 89 in Mercator against the save's 74; the ~15 gap is the five non-payers.
+
+**A dropped locked reform leaves its level vacant.** At the start, history reforms whose potential fails (missing DLCs) are dropped (`preview_start_validate_reforms`). In the 1445 save, 51 of them (`mandala_reform`, `nayankara_reform`, `gond_kingdom`, `margraviate_reform`, `kalmar_union`) were replaced by the AI: Ayutthaya has `plutocratic_reform`. Only France's `feudal_france_reform` left `""` in its reform stack, and it is the only one with `lock_level_when_selected = yes`. Such a level stays vacant but counts as filled (`preview_country::vacant_reform_levels`), so the AI does not refill it. Mercator had given France `feudalism_reform` (vassal_income +0.25), so its appanages paid 0.4 of their tax instead of 0.15.
+
+The appanages' 83-day total in the save is 6.67 months at the last month's rate. That fits France paying 0.35 for the first two bookings: the reform would have been dropped after the 1 December booking, not at the start. Mercator drops it at the start (Orléans: 1.58 in Mercator against 2.63 in the save).
+
+What is still missing, from the same comparison:
+- raising armies: 2,190 ducats across 189 countries, none in Mercator;
+- debasing: 37 countries vs 1;
+- vassal payments: ported, below;
+- events: 411 vs 82;
+- rooting out corruption: 25 across 116 countries;
+- advisor hiring: 89 countries vs 69.
+
 ## Selected province glow
 
 EU4 doesn't recolour the selected province's borders or outline the selected country. The border pass (`FUN_1412ddf00`, which feeds `gfx/FX/border.shader`) gives each border mesh a glow:
@@ -137,6 +178,8 @@ The land cost (`FUN_1403c6970`) has the same shape, with `LAND_MAINTENANCE_FACTO
 **Forts.** One ducat a month per fort level of each fort building (`fort_15th` costs 1), times (1 + `fort_maintenance_modifier`). This is exact for 128 of the 154 countries that pay for forts in the save; the rest carry modifiers, such as Ming's −20% (9.6 for 12 forts). Later forts are taken to cost their level (2–4); none exist in 1444.
 
 Mercator charges both every month, alongside land upkeep (`preview_naval_upkeep`, `preview_fort_upkeep`).
+
+**When the AI mothballs (2026-12-05).** Mercator now mothballs after both start bookings, which only the treasury is credited for. So a one-fort AI country pays 1 + 1 at the start and then 0.5 from December. The 1445 save's rolling table holds both start bookings, December and January: 1 + 1 + 0.5 + 0.5 = 3.0 for 40 such countries. Mercator's ledger holds the first start booking, December, January and February: 1 + 0.5 + 0.5 + 0.5 = 2.5. The 0.5 difference is the swapped booking, not a cost. Treasury within 1 ducat (comparison mode, seed 3) went from 294 to 301. Mothballing before the second start booking credited it at half. An earlier trial mothballed only after the December booking, which paid December in full and cost treasury matches. Separately, 12 countries pay 4.0 in the save (never mothballed) where Mercator mothballs.
 
 ## State maintenance
 
@@ -189,6 +232,24 @@ The distance (`FUN_14088a390`) is great-circle, converted to map pixels (5632 to
 - **Privileges.** A privilege's `loyalty = 0.1` raises the equilibrium by 10.
 - **Check against the 1445.1.20 save.** With the save's privileges added at their grant dates, Sweden, Denmark, Norway and Gotland come within 0.02 when the yearly rate is spread over days. Many other estates are 0.2-0.35 higher, for an unidentified reason. Jumps of +-10-35 are one-off events.
 - **Mercator (`preview_estate_loyalty_month`).** Not ported: timed modifiers, privileges (the AI grants them) and the alliance term. Undecided triggers count as false.
+
+## Start loyalty, land seizure and the theocracy heir (2026-12-05)
+
+- **Start loyalty is 50 (inferred).** Countries that did not seize land hold about 50 in both saves (1444: 18 of 20; 1445: 17 of 25 at 50, the rest above), the seizers about 30. `ESTATE_DEFAULT_LOYALTY` (30) is the drift's base, not the start value. Mercator started at 30, which matched the seizers only because it also ignored seize land's `add_estate_loyalty = { estate = all loyalty = -20 }`. Both are now ported (`estate = all`: every estate the country has).
+- **`estate = all` in `estate_loyalty` / `estate_influence`** means every estate (inferred: seize land spawns its rebels only when not all estates hold 30; the 1445 save's seizers near 30 have none, the seven with an estate at 15 do). `less_than = yes` is now read.
+- **The crown land interactions run daily** (the 1445 save: 453 seizures on 1444.11.12, the first day; the heirless theocracies on 11.13–14). Mercator ran them in the monthly AI pass, first on 12.1.
+- **`on_heir_needed_theocracy`** fires for a theocracy with no heir; `theocracy.1` (no `ai_chance`: options weigh 1 each) gives an heir, prestige +10, devotion −5 and ±15 loyalty to two estates by option. All 22 of the save's heirless theocracies with the heir attribute took it on 1444.11.12; the save keeps the option as `theo_*_flag`. Fired daily here (the event's trigger keeps it from repeating; the cadence in eu4.exe is not traced). Comparison mode: `tools/eu4_parity/rolls_options.py` writes `option TAG theocracy.1 k` lines, and the AI takes that option.
+- **`army_size = N`** is read as N regiments (inferred). With an heir, seize land's ×0.2 (not all estates at 50, and `NOT army_size = 6`) decides it: the theocracies with 6 regiments seized (Münster, Trier, Utrecht, Liège), those with 5 did not (Augsburg, Alsace, Mainz, Salzburg, Verden, Magdeburg), as in the save. Earlier, with estates at 30, the same reading would have stopped most seizures, which is why it was left undecided.
+- **`add_named_unrest`** is ported as base unrest (the save's `estate_land_seized` 10 on 1444.11.12 is 9.751 after three month ends, UNREST_DECAY / 12 each).
+- **Open.** Seize land's unrest and rebels (`spawn_rebels_seize_land_switch` → `seize_land_effect`) need script variables, `num_of_owned_areas`, `area_for_scope_province` and `highest_supply_limit_in_area`, which Mercator lacks; in the save 16 provinces of 7 countries have it (Münster, Trier, Liège, Utrecht, Livonia, Aceh, LXA). Würzburg seized as a merchant's son yet holds 31/31/31, unexplained.
+- **Personal deities in the rolls file.** Hindu and Norse countries roll a deity at the start (`preview_start_deities`); Surya gives +10% tax, Buddha heathen tolerance +2. `rolls_options.py` also writes `deity TAG key` (71 in the 1445 save), taken in place of the roll (the dice still roll, to stay in step). Comparison mode seed 3: tax 576 → 584, treasury 285 → 286, production and unrest unchanged.
+- **Royal marriages and legitimacy.** Forming a royal marriage costs each side 2 legitimacy if its prestige is above the other's (`FORM_MARRIAGE_HIGHER_PRESTIGE`) and 3 if its legitimacy is (`FORM_MARRIAGE_HIGHER_LEGITIMACY`), read before the change (`preview_form_royal_marriage`). The 1445 save holds 230 marriages formed after the start; of the 413 countries in none, 404 keep their start legitimacy, and the others' losses are sums of 2 and 3. Mercator's AI does not propose marriages (the foreign minister is not ported), so comparison runs replay the save's (`marriage A B date` from `rolls_options.py`). Seed 3: legitimacy exact 467 → 506, unrest 335 → 344, tax and treasury unchanged. Most of the remaining 2-point misses are prestige: the save's Bosnia, Palatinate and Baden hold 6.8–9.9 prestige against Mercator's 4.9, so they lose 2 for being above their partner (the open prestige groups, below).
+- **Ruler deaths in the rolls file (2026-12-05).** `death TAG date adm dip mil heirless` (`rolls_options.py`): a `monarch={ }` entry in a non-republic's history after 1444.11.11, with the new ruler's skills; heirless 1 when the new ruler is not the last heir the history names (the heir died first, so the dynasty changes). Comparison runs kill the ruler on that day (`preview_kill_ruler`), set those skills and the `ruler` line's personalities (the new ruler's), and draw but ignore the natural-death rolls, so the dice stream is unchanged. The 1445 save has 7: Athens, Avaria, Loango, Lundu, Janjira, Kandy and Chiang Phai (Genoa's entry is an election). All 7 now hold the save's legitimacy (about 20, LEGITIMACY_DYNASTY_CHANGE) and stability -1; Athens' and Avaria's unrest match exactly. Loango, Lundu, Janjira and Kandy are still 1.5-2.5 more restless than the save (open).
+- **Negative stability's sign (fixed).** `preview_set_stability` scaled the stability statics by |stability|, so -1 gave negative_stability's global_unrest -2 (and interest -1, legitimacy +1) instead of +2 (+1 interest, -1 legitimacy a year). EU4 scales level statics by the signed level. In the 1445 save, the 14 countries at -1 where Mercator has 0 are exactly 2 less restless in Mercator; the ones at -1 only in Mercator went from 2 too low to 2 too high.
+- Comparison mode, seed 3 (both changes): tax within 2% 582 -> 584, production 596 -> 599, unrest 400 -> 402, treasury within 1 ducat 280 -> 280. The plain run is unchanged (539 / 522 / 303 / 270).
+- **Rolled trade goods in the rolls file.** The 815 provinces whose history has `trade_goods = unknown` get a good at the start (`preview_assign_unknown_goods`); 20 owned ones differed from the save (Yaqui livestock against fish ...). `rolls_options.py <save> <EU4 folder>` writes `goods PROVINCE key` (EU4 ids, matched to the profiles' `original_id`). Seed 3: production 492 → 500, treasury 286 → 287, tax 584 → 581 (Mazovia, Sirhind, Nagpur and others move both ways with the dice).
+- **AI personalities in the rolls file.** `aipersonality TAG key` (the save's `ai={ personality }`, 665 countries) replaces the start draw. Seed 3: tax 581 → 580, production 500 → 499, treasury 287 → 288, unrest 344: no measurable effect over 83 days.
+- **Result, comparison mode seed 3** (against the debase commit): estate loyalty within 1 point 1,275 → 1,305 of 1,499, estate land 1,426 → 1,433; the theocracies' loyalty now within 1 (Münster 45.9/30.7/15.9 against 45.7/30.5/15.6, Teutonic Order 64.4/49.4/35.6 against 65.2/49.4/35.7). Treasury within 1 ducat 282 → 285; tax 579 → 576, production 499 → 492, unrest 338 → 335. The tax and production losses are dice: the shifted random sequence fires the Neumark sale (`flavor_brapru.15`, 20-month MTTH; Teutonic Order −5.5% tax, Brandenburg +6.6%), an event for MSY (burghers +14) and others; the rules changed only the estate terms.
 
 ## Province trade power
 
@@ -295,6 +356,7 @@ The fish term accounts for the unexplained 1.25× sailors of the 1445 save (Hamb
   - **Saxony is timing, not a rule gap.** On the first day, Bohemia's `on_startup_effect` fires `flavor_boh.15`, which adds devastation: bohemia_area 50, erzgebirge_area and moravia_area 20. The 1444 save shows exactly these values. Devastation's static applies monthly (`trade_goods_size_modifier` −2 × the share). At 70 days Saxony's local value is 4.246, against the save's 4.404. The load-time dump showed 5.206.
   - **AI trade leagues.** The 1445 save has 11 leagues the AI formed in the first 70 days: MPA+BPR, MKS+BLI, YOR+KLH, KOC+MAD, MGD+MNA, SUN+BLM, TAU+SDY, NOV+OKA, AYU+MPH, VIJ+MAB and VEN+KNI. Plutocratic monarchies, Novgorod and Venice lead them.
     - Members get `bonus_from_merchant_republics_for_trade_league_member` (1.0, not 0.5), and their power transfers to the leader. This accounts for part of the Asian gap. Mercator only has the history league (HSA).
+    - The leader counts as a member and keeps its own power in the share (inferred): Lübeck's one province produces × 1.23 in the 1445 save (adm tech 0.02 + its 0.196 share of the Lübeck node at 1.0). Leaving its own power out, as for other merchant republics, gave × 1.02 (production 0.829 of the save; now 1.005).
     - **Joining.** The member asks (`CRequestToJoinTradeLeague`, diplomaticaction.cpp, `FUN_14058fd30` executes it). Its AI acceptance is `FUN_140591520`: the leader scores the requester with `FUN_1403a1a60(leader, requester, 0, …)`.
     - **Inviting.** The leader invites (`FUN_140593a00`, the same function with the invite flag).
     - **The score (`FUN_1403a1a60`, about 2,100 decompiled lines).** It has only these two game callers, so it is the trade-league acceptance score. Its terms:
@@ -2112,6 +2174,166 @@ Mercator's AI does none of these.
   12. `FUN_14018dd00`.
 - **The merge step.** Each list is merged with `FUN_14017fc00`. The enemy list (+0xf0) then drops entries already covered by the AI's wanted provinces (+0x98) or a positive entry in the maps at +0x188 / +0x1b0.
 - **Size.** Each step is several hundred decompiled lines. This is the AI diplomacy foundation, ported in this order, one function per step, each checked against the 1445 save's rivals, alliances and attitudes.
+- **The steps surveyed** (decompiled lines, log strings):
+
+  | Step | Lines | Log strings / role |
+  |---|---|---|
+  | 2 `FUN_1401829b0` | 351 | "vAIGoodness for %s", "Building strategy for %s. Decision: %s. Weight: %d": the AI's decision weights, not provinces |
+  | 3 `FUN_140183420` | 232 | — |
+  | 4 `FUN_1401839d0` | 163 | — |
+  | 5 `FUN_1401855c0` | 711 | "AddAccessScore for %s from %s": military access |
+  | 6 `FUN_140186ac0` | 607 | reads the wanted provinces (+0x98, a list of province id +0x10 / value +0x14) into a per-target score: (8 × … + 10 × …) × (level + 1) / 3 + rand + 1000 × the province's value |
+  | 7 `FUN_14018aa50` | 335 | "Is CelestialEmpire", "wants subjugate": subjugation wishes |
+  | 8 `FUN_140187ad0` | 76 | — |
+  | 9 `FUN_140189e70` | 385 | "RebuildThreatList", "AddThreat": threats |
+  | 11 `FUN_14018c8f0` | 695 | "Border Distance %d", `ai_diplomat`; reads +0x98 |
+  | 12 `FUN_14018dd00` | 153 | — |
+
+- **The wanted provinces (+0x98) come from step 8, `FUN_140187ad0`.**
+  - It runs `FUN_140191f30` over the game's province list (game +0x1c90) with a callback that scores each province into (province, value) pairs, sorts them (`FUN_140193270`) and adds each to the AI with `FUN_14017e630(ai, province, value)`.
+  - The per-province score is `FUN_140187c00(ai, province)`, ai_strategy.cpp (1,298 decompiled lines). It reads `CONQUEST_INTEREST_DISTANCE`, and is found through that define's readers (also `FUN_140395c70`, and `FUN_140183db0` / `FUN_1403f6f00` for the next define).
+  - Its early exits return 0 (not wanted) or 200 (a flat value when the province passes `FUN_140a0fbf0` under a game rule at `DAT_14233ff30`).
+  - It then weighs the province by the AI personality (`ai_capitalist`, `ai_diplomat`, `ai_militarist`, `ai_balanced`, `ai_colonialist` branches), distance, ownership, claims and cores (`FUN_1403739f0`, `FUN_140a1def0`, `FUN_1409facc0`, `FUN_140180f70` …).
+  - Next: read it in full and port it, then check the wanted provinces against the rivals and casus belli the 1445 save shows.
+  - **Lines 1–300, structure** (predicates not yet identified, by address):
+    - **Returns 0:**
+      - a province without +0x338;
+      - one the AI owns;
+      - a province of a terrain or type flag (+0x28 +0x228 bit 3) unset;
+      - one flagged +0x959 & 0x10 that the AI has not discovered (bit array +0x5e0);
+      - checks for the curia or papal holder (`FUN_14040a790`, game +0x15e0);
+      - both countries under `FUN_1403d7f90` unless game +0x1ad0.
+    - **Flat 200** when a game rule (`DAT_14233ff30`) holds and the AI's per-country table (game +0x1d48) allows, if `FUN_140a0fbf0(province, ai)`.
+    - **The score starts at a base `local_1c0`:**
+      - +500000 for province 1020 (0x3fc) under two religion or culture tests;
+      - +300000 when the province is on the AI culture-group list (+0xf30 +0x590) and the owner's group differs;
+      - with no AI → owner relation entry: +100000, or +150000 when `FUN_140099e40` / `FUN_140129220` hold, when `FUN_140098840(province, ai)` (a core or claim?);
+      - −50000 for each other core holder that `FUN_1403739f0(ai, holder)` accepts;
+      - returns 0 when `FUN_1403c4e90(ai, owner)` holds.
+    - **Then:**
+      - +50000 from `FUN_1409f8450`'s first flag, with an overlord / alliance condition through +0x14b0 +0x8a0;
+      - −30000 from its second flag, unless the owner's relation says otherwise (returns 0 then).
+    - **The next block** starts from (the AI's province count + 2) × 30, compared with the squared distance `FUN_140a14870` when the AI's +0x1400 is 1.
+  - **Helpers identified:**
+
+    | Function | Meaning |
+    |---|---|
+    | `FUN_140099e40` / `…e00` / `…e80` / `…ec0`, `FUN_140129220` | the AI personality is `ai_militarist` / `ai_diplomat` / `ai_capitalist` / `ai_colonialist` / `ai_balanced` (the personality from `FUN_14018fe70`) |
+    | `FUN_140098840(province, country)` | the country holds a core on the province (province +0x490 list) |
+    | `FUN_140a0fbf0(province, country)` | the province is on the country's list at +0x13c0 (claims, inferred), under a game-rule gate |
+    | `FUN_1403c4e90(country, other)` | `other` is on the country's list at +0x2148, gated by game state +0x2150 +0x34 |
+    | `FUN_14040a790(country)` | a government attribute test (`FUN_1407ace30` on the reform data) |
+    | `FUN_1403739f0(country, other)` | a relation test: `other` in the relation entry's list (+0x1510 → +0x80), or through the overlord (+0x18f0) |
+    | `FUN_1403d7f90(country)` | the top overlord's capital province has flag +0x958 & 0x20 |
+    | `FUN_140a14870(a, b)` | the squared map distance between two provinces |
+    | `FUN_1409facc0(province, country, flag)` | reach: the same superregion or continent chain (+0x340) or within a distance |
+    | `FUN_140180f70(ai)` | an HRE or emperor test (game +0x15e0 emperor, +0x1620, +0x1ad2), true for the emperor or a large (development ≥ 200,000‰) qualifying country |
+    | `FUN_140a1def0`, `FUN_140a226a0` | province-relation tests over the province's +0x168 list (not read) |
+  - **Lines 300–620, the border block** (unless the AI has one province and the squared distance exceeds ((its province count + 2) × 30)²):
+    - It walks the province's neighbours (+0x28 +0x168, entries of 0x24 bytes, kind at +0x1c; kind 3, probably sea, skipped).
+    - A neighbour counts as the AI's when the AI owns it, or its owner's top overlord (+0x18f0 chain, `FUN_1403d7b60`) is the AI and the AI's and the owner's top overlords differ.
+    - Each such neighbour's area (+0x340) is collected once. A flag is set when one lies in the AI capital's area (+0x14b0 +0x340).
+    - Without an AI neighbour it tests `FUN_140a1def0`, the province's land flag (+0x228 & 8) and the same owner. Through the province's area list (+0x340 +8) it can still mark the province as bordering.
+    - **If bordering:** +20000 (+40000 for `ai_militarist`), +20000 more when a neighbour is in the capital's area.
+    - **With game +0x1b50 = the AI** (a per-game designated country): the AI's per-owner map (+0x110, bucket count +0x10c) entry for the province's owner with value ≥ 100 and the relation byte (+0x1510 entry +0x1e) below `DAT_14233dbb4` gives +5000, or +50000 when bordering.
+    - **More than one neighbouring area:** +50000, or +500000 when one is the capital's area and the province's top overlord differs from the AI's.
+  - **Lines 620–870, religion, trade, claims and the HRE** (`local_1c0` is the running score; field meanings are inferred unless traced):
+    - **Shared religion (+0x440):** when `FUN_1402fc3e0(ai, province +0x440)` fails, each other country's capital-slot entry (game +0x1ca8 +0x3250, stride 0x2e10) with the same +0x440 counts 1000. With a count in (0, `DAT_14233e53c` × 1000] the score gains `DAT_14233e53c` × 10⁶ / count × 10, so the fewer holders the larger the bonus.
+    - **Trade (+0xe8, probably the trade node):** when `FUN_140a226a0(province, ai)` holds, and the province's +0x458 +0x80 flag is set or `FUN_1402d2250(ai, province)` ≤ `DAT_14233e540`, and `FUN_140b4e020(ai +0x2198, node, ai)`: +30000 (+60000 for `ai_colonialist` / `ai_capitalist`); with the +0x458 +0x80 flag instead +100000 (+200000).
+    - **The province's +0x4c0 tag list** (claims, inferred; cores are +0x490): when the AI is on it, is not `ai_capitalist` or `ai_diplomat` and `FUN_1403739f0(ai)` fails: +40000 (+60000 `ai_militarist`).
+    - **Reach** (when bordering, or the AI's development +0xe1c ≥ 200,000‰ and `local_res18`): `ai_militarist` +20000 when `FUN_1409facc0(province, ai, 1)` fails; `ai_colonialist` +20000 when it holds.
+    - **HRE province** (+0x958 & 0x20) without an AI core, unless the owner's `FUN_140180f70` holds: −10000 (−40000 when the AI's capital is in the HRE, −100000 when the AI itself passes `FUN_140180f70`, `local_150` when the AI is the emperor). Doubled for `ai_diplomat`, halved for `ai_militarist`.
+    - **Coastal** (+0x28 +0x22a & 2), when bordering or `local_res18`: +20000 when the AI capital's trade entry (+0xe8 +0x18, stride 0xc0, byte +0xad) is set and the score is positive or the AI is militarist / balanced / capitalist; otherwise +10000 under `FUN_140b593b0`.
+    - +20000 when the AI's +0x2891 byte is set.
+    - **The AI's subjects (+0x1a18):** each subject on the province's +0x4c0 list, holding a core, or passing `FUN_140a0fbf0`: +10000 (+20000 militarist / balanced), +20000 more with a core.
+  - **Lines 870–1022, the owner** (only when bordering, `local_res18`, or `bVar2` with development ≥ 200,000‰ and militarist / balanced):
+    - When the owner's top overlord, or the owner, is on the AI's +0x2248 list or passes `FUN_1403c4e40(ai, …)` (an enemy or rival relation, inferred): +20000 (+40000 militarist / balanced).
+    - Unless the AI is `ai_diplomat` / `ai_capitalist`: +20000 (+40000 militarist) when the owner's government passes `FUN_1407ac920` (on the reform data `FUN_14040a6d0`).
+    - For militarists and balanced AIs, and others only when the province shares the AI capital's reach (`FUN_1409fabe0`): +30000 when the province's religion (+0x440) is the AI's (+0x1228), else +20000 under `FUN_1402fc3e0`; +20000 (+40000 militarist) when the owner's culture group (+0xf30 +0xd8) differs from the AI's and `FUN_14036e300` fails.
+  - **Lines 1022–1289, the tail:**
+    - When both the province and the AI capital are in reach of the AI capital (`FUN_1409fabe0`): score = (score − 50000) / 10.
+    - A score below 1 returns 0.
+    - +20000 when the owner is on the AI's +0x2248 list; +20000 when `FUN_1403c4e40` holds.
+    - **Bordering provinces:** +20000 per neighbour of kind 1; + 2 × `FUN_140a0d6b0(province)` (development, inferred); + 5 × the sum of the province's building values (`FUN_1408e6bd0(building +0x30, 0xf)` over +0x2f0), ×10 instead for `ai_capitalist`, ×2 for `ai_colonialist` in reach, halved for militarists, doubled when `local_1c4` is 0; +20000 with the +0x458 +0x80 flag.
+    - **Scale:** × 1.5 when the AI's bit at (AI tag × game +0x21bc + province +0xe8 +0x120) in the game bitmap +0x2220 is set, else × 0.5.
+    - **Resistance:** r = province +0x520 + modifier 0x100, at most 1000; halved when the AI is on the +0x4c0 list; otherwise doubled, except halved for militarists, unchanged for balanced AIs and doubled when the AI's government passes `FUN_1407ac920` with +0x1280 +0x50 ≤ 4. Without an AI core the score loses `DAT_141dc188c` × r / 1000.
+    - **Revolts, not strength (identified):** country +0x1fc8 is the number of revolts. It is read by the `num_of_revolts` (token 0x297b) and `revolt_percentage` (0x297c, trigger factory `FUN_140b8ba90`, class vtable 0x141d00ec8, triggerimplementation.cpp:0x15dd) triggers. So this term is about rebellions. At the start nearly every country has 0 revolts, so the term turns on the government test `FUN_1407acfa0`. The original reading follows. When the owner's +0x1fc8 is below max(5, the AI's +0x1fc8) and the reform tests (`FUN_1407acfa0`) allow, the AI holds no claim or core and the owner's capital shares the province's +0xe8: −200000 (−100000 balanced, −50000 militarist).
+    - **Relation with the owner** (the AI's +0x1510 entry, stride 0x48): when `FUN_1402c5ac0` holds (a truce, inferred) and the AI has no core: −50000, and with the entry's byte +0x1e × 1000 above 50000 another −3 × (that − 50000) (×2 for militarists; 4 × byte × 1000 − 200000 for diplomats and capitalists).
+    - When `FUN_14093f530` and `FUN_14028d990(+0x240)` hold: −100 × the value at +0x40 of `FUN_140a6aa30(entry)`.
+    - The result is the score / 1000, rounded half away from zero, at least 0. That value goes to `FUN_14017e630(ai, province, value)`.
+  - **Porting.** About fifteen predicates and a dozen fields are still unidentified (`FUN_1402fc3e0`, `FUN_140b4e020`, `FUN_1403c4e40`, `FUN_1407ac920`, `FUN_1407acfa0`, +0x520, +0x2220, the relation byte +0x1e …; +0x1fc8 is now identified as the number of revolts).
+  - **The saves do hold the result.** Each country's `ai = { }` block lists `conquer_prov = { id value }`: 5,534 entries in the 1444 save, 5,415 in the 1445 save, for 1,380 country slots. It also lists `threat`, `antagonize` and `befriend` with values (3,000–4,000 each), and `personality`, `needs_money` and `treasury`. The common values (1, 2, 30, 60, 400, 500 …) match this score's terms after the / 1000 rounding. This is the target for porting the score, and then the attitudes that trade leagues and alliances need.
+  - **What adds to the list (`FUN_14017e630(ai, province, value)`, ai_strategy.cpp:0x46d "%s is adding %i value to %i").**
+    - It skips the AI's own provinces, and a province flagged +0x959 & 0x10 that the AI has not discovered.
+    - Values add up per province (`FUN_14017f790`). Past 1,000 entries the oldest are dropped.
+    - **Callers:**
+      - the per-province score (step 8, `FUN_140187ad0` → `FUN_140187c00`, above);
+      - **mission triggers:** `FUN_140183420` walks every mission whose required missions are done and evaluates its `ai_weight` (factor × holding modifiers, as for decisions, in thousandths). It divides that by the float `DAT_141dc1938` (1000.0, so a mission adds its plain factor) and hands it to each condition of the mission's trigger through vtable +0x58. Province conditions add the province: `FUN_140be79a0` when the province's owner, or controller per the flag at +0x4b, is the AI and the condition does not yet hold; `FUN_140c09a60` for culture conditions on a province, which adds through `FUN_14017e630`, `FUN_14017e7c0` and `FUN_14017e850`;
+      - `FUN_140be93e0`, `FUN_140c0b6a0` (other trigger handlers);
+      - `FUN_140501290` (a war or peace routine, not read).
+    - **Examples in the 1444 save.** Castile wants Granada's provinces at 66–93 and Morocco's at 60. Turkey wants Constantinople at 724 and Mecca, Medina and Baghdad at 250. France wants Bordeaux at 1300 and English-held Normandy at 200–800. The 60 / 250 plateaus look like mission weights; the uneven values are those plus the province score.
+    - **Open.** Castile's 1444 tree is `dom_cas_missions_1`–`_5` (DOM_Spain_Missions.txt). Its Morocco mission (`gc_cas_spa_reconquista_four2`, trigger `northern_morocco_area = { type = all … }`) has no `ai_weight` and needs `gc_cas_spa_reconquista_one2`, which is not done. So the save's flat 60 on Morocco's provinces is not explained by this pass alone; missions without `ai_weight`, and area conditions, need tracing first.
+    - **The plateaus are more likely the province score.** Its trade term is +30,000, or +60,000 for colonialist and capitalist AIs; after the final / 1000 that is 30 or 60, Castile's values on Morocco and Ifni. Sweden's Gotland (300) fits the core term (+150,000 for a balanced AI) + 50,000 (`FUN_1409f8450`'s first flag) × 1.5 in the tail.
+    - **Prototype inputs.** `MERCATOR_MAP_DUMP=<file>` writes each province's EU4 id, area, region, superregion, continent, trade node, coastal, HRE and water flags, and its neighbours. That allows prototyping the score in Python against the saves' `conquer_prov` (scratchpad `conq.py`) before porting it.
+    - **Measured on the 1444 save** (5,507 entries with map data, scratchpad `wpdata.py` / `wpfeat.py`):
+
+      | Province | Entries | Most common values |
+      |---|---|---|
+      | Not bordering, no core or claim | 3,056 | 1 (1,671), 2, 30, 400, 60, 90, 45, 150 |
+      | Not bordering, core | 135 | 225 (60), 150, 256, 680, 550 |
+      | Bordering, no core | 2,100 | 1, 66, 96, 39, 69, 63, 36, 81 |
+      | Bordering, core | 214 | 156, 306, 279, 261, 159 |
+
+      - Bordering values are mostly multiples of 3, i.e. a base × 1.5 (the tail's scale when the AI's bit for the province's area is set; × 0.5 otherwise).
+      - Cores not bordering sit at 225 = 150,000 (the core term for balanced and militarist AIs) × 1.5.
+      - The bordering bases (44,000, 46,000, 64,000 …) do not track development: 46,000 appears at development 5, 7 and 9. The tail's subtractions (resistance, a stronger owner, truces) must be ported before these can be fitted.
+      - **The core term, confirmed** (scratchpad `wpcore.py`). For cores the AI does not border, the value is 225 (150,000 × 1.5) for 60 of 77 balanced and militarist AIs' entries. It is 150 (100,000 × 1.5) for diplomats (9 of 19). Capitalists' cores run higher (Delhi's 550–680 on Jaunpur's and Sirhind's provinces), from further terms.
+      - The AI personality changes the terms, and EU4 draws it at random at the start (the save's `ai = { personality }`). A per-country comparison must use the save's personality, not Mercator's own draw.
+      - **`FUN_140a0d6b0` is the province's base tax** (scratchpad `wpb2.py`). Among the 1,431 bordering entries without a core or claim whose value is a whole thousand × 1.5, base − 2 × base tax lands on a multiple of 10,000 for 87%. With total development it does so for 16%, base production 76%, manpower 35%.
+      - The residuals are then 40, 20, 60, 50, 30, 80, 90, 110 (thousands): the score's 20,000 border terms, 30,000 trade and 50,000 area terms.
+      - **The tail's "resistance"** reads province +0x520 plus modifier 0x100, which is `local_core_creation` (the modifier index table). So it is a coring-cost term, near 0 for most provinces.
+      - A first fit (border, capital's area, several areas, coastal, same religion) is exact for 237 of 1,431. The religion-count, trade, HRE and owner terms still have to be added.
+      - **Wanted provinces and `antagonize` go together.** In the 1444 save, the owner of a wanted province is on the AI's own `antagonize` list for 98% of the entries (95% of those with value 1, 94% with value 2). Only 1–4% of the value-1 and value-2 owners are rivals, and 7–19% threats.
+      - The value-1 and value-2 entries are mostly the owner's capital (56% and 78%), and nearly all lie in the AI capital's superregion. They look like a term per antagonized country, not the province score's border or core terms.
+      - **The value-1 entries are mission targets (confirmed).** Denmark's value-1 provinces (Dresden, Hesse, Stuttgart, Groningen, Brugge, Königsberg, Bern, Etschtal) are exactly the province conditions of its mission `dan_establish_merc_contracts`, which has no `ai_weight` and no prerequisites.
+        - Rule: for every mission whose prerequisites are done and which is not completed, each province its trigger names that the AI does not own gets the mission's `ai_weight` factor, 1 when there is none. The forms counted are `<id> = { … }`, `owns = <id>`, `owns_core_province = <id>`, `controls = <id>`, and `<area or region> = { … }`.
+        - Against the 1444 save (tools/eu4_ai_prototype `wpmis.py`, the countries' trees from the save's `country_missions`): this predicts 1,446 value-1 and 197 value-2 entries exactly.
+        - With the province score added, the model is exact for 1,898 of 5,507 entries (285 before). The largest remaining groups are 30 (337) and 60 (194) too little (the trade term), and 15 (174) too much.
+        - **Ported (mission term, `preview_ai_mission_wants`).** Every AI country recomputes it monthly into `ai_wanted`; the province dump writes `conq TAG id:value` (scratchpad `cmpconq.py` compares it with the save's `conquer_prov`). Against the 1445 save (seed 3): value-1 entries 923 of 1,536 exact, value-2 154 of 267, with 99 provinces listed that the save lacks.
+          - Area conditions count only when the area block tests the AI's holding (`owned_by`, `country_or_non_sovereign_subject_holds` or `controlled_by = ROOT`). Counting every area or region condition matched 1,217 value-1 entries, but listed 3,347 provinces the save does not have.
+          - The province score (`FUN_140187c00`) is not in Mercator yet.
+          - **Tried, not kept.**
+            - Visiting only the `if` / `else_if` branch whose limit holds: no change (923). Counting every area, but only in the active branch, cuts the wrong extras from 3,347 to 370, but finds fewer exact entries (881).
+            - Adding a province only where its condition fails (evaluated per province, every branch) drops to 355 exact. Makassar (on Sulawesi) then wants Sumatran and Malayan provinces the save lacks, and misses the Borneo provinces the save has.
+            - The save's own cases still to explain: Aceh's 2715 has 1, though both `indonesia_palopo_iron` and `indonesia_convert_island`'s `south_sulawesi_area = { religion = ROOT }` name it; Makassar wants Borneo, from a branch its capital does not pass.
+            - **The condition handlers (read).** Four condition classes that carry a province id (`owns`-like, country scope) share `FUN_140be79a0` at vtable +0x58: they add the province when the condition fails and its country is the AI. Three province-scope classes share `FUN_140be93e0`: they add the scope's province when the condition fails, its target country is the AI, and it is not negated. These are the ownership conditions (inferred: `owned_by`, `controlled_by`, `country_or_non_sovereign_subject_holds`).
+            - **But area blocks with `religion = ROOT` do add.** Makassar wants Borneo's Sunni provinces in the save, from `indonesia_convert_island`'s `<area> = { type = all religion = ROOT }`. So area scopes add their provinces where the area condition fails.
+            - **The `if` chain (inferred).** Makassar (Sulawesi) wants Borneo (the chain's `if`) and its own Sulawesi branch, but not Sumatra (an `else_if`). That fits: the `if` body is always visited, and an `else_if` only when its limit holds. Implemented together with the per-province area rule: 821 exact and 196 extras, against the kept version's 923 and 93. Not kept.
+            - **Dice in the comparison.** In the 40-day test run, Mercator's Makassar had turned Sunni through an event, while the save's is still animist. So its area conditions held where the save's failed. Part of this mismatch is random, not the rule.
+            - **A comparison without the dice.** `MERCATOR_WANT_AT_DUMP=1` recomputes every AI's list when dumping. Against the 1444 save at 2 days (its 21 DLCs): value-1 entries 1,118 of 1,788 exact, value-2 172 of 278, with 111 provinces listed that the save lacks. The area-failure and `if`-chain rules give 873 there, so they are wrong in general, not only muddied by dice.
+            - **Solved: the area and `if`-chain rules hold; the earlier tests were wrong.** Those tests evaluated each single condition with `preview_eval_trigger`, which tests a block's children, so a leaf like `religion = ROOT` always came out true. With `preview_eval_trigger_node` the per-province area rule works:
+              - an area condition adds its provinces where an ownership, `religion` or `culture` = ROOT child fails;
+              - an `if` body is always visited, an `else_if` only when its limit holds.
+              - Against the 1444 save at 2 days: value-1 entries 1,531 of 1,788 exact (1,118 before), value-2 197 of 278 (172), 174 provinces listed that the save lacks. Without the `if` rule the extras are 1,618.
+            - **Combined with the province-score model** (Mercator's mission term from the `conq` dump, plus tools/eu4_ai_prototype's score): 2,066 of 5,507 entries exact.
+              - The next residual groups: 30 too low (304), 1 too low (275), 30 too high (261), 15 too high (213).
+              - **A flat 400 too low (145):** provinces of particular rivals that do not border the AI (Scotland → northern England, Aq Qoyunlu → Ottoman and Karaman provinces, Epirus → Naples and Apulia). No source traced so far gives a flat 400. Ruled out against the 1444 save: `historical_rival` (none of the 145) and casus belli (136 of the 145 owners face none from the AI). Also ruled out: the culture-group term (+300,000 when the owner's group differs). 124 of the 145 provinces are in the AI's culture group, and so are their owners. The count term (the loop counts provinces, stride 0x2e10, sharing the province's +0x440 and not the AI's) shows no clear difference either: median culture count 8 against 10–12 elsewhere. Also not `FUN_140501290`: it is the declare-war handler (the target's AI adds 200 antagonize and 100 per attacker province), and the 1444 save has no wars. The source is still untraced.
+            - **The partial province score in Mercator, tried.** Core, claim, border, capital-area, several-area, coastal and sea terms, + 2 × base tax, × 1.5. Against the 1444 save, exact entries rise from about 1,790 to 2,046, but Mercator then lists 2,923 provinces the save does not. Only about 480 of those belong to allies, subjects or guarantees; most must come from the subtractive terms not yet ported (the stronger-owner −200,000, truces, core creation). Not kept, since these extras would mislead the attitudes built on the list.
+            - **More model tests (1444 save, 2,066 exact as the base).**
+              - The merchant-republic penalty (`boost_income`): 2,064–2,066. Only 29 countries are merchant republics at the start.
+              - The tail's × 1.5 / × 0.5 bit, guessed as "same area / region / superregion / continent / trade node as the AI capital": 1,786–2,061. Always × 1.5 stays best, so that bit (per AI, indexed by the province's +0xe8 +0x120 object) is something else.
+        - **Tried in the model, not kept.**
+          - A trade bonus for provinces in the AI capital's trade node: 1,676 or less, against 1,898 without it, also when limited to coastal provinces not bordering the AI.
+          - A rival bonus: 1,790–1,871.
+          - A militarist border term of 30,000 instead of the decompile's 40,000 gives 1,946. That is too small a gain to override the code.
+          - The +30 group not bordering the AI is mostly coastal provinces in or near its trade node (Cyprus → Syria and Cilicia, Athens → the Aegean, Byzantium → the Balkans), so `FUN_140a226a0` / `FUN_140b4e020` is a different trade test, still to be read.
+          - **That "trade" term is a colonial one (read).**
+            - `FUN_140a226a0(province, ai)` needs the AI's country modifier 0xe6 `cb_on_primitives` or 0xee `cb_on_overseas`. With the first it checks the province's owner type (+0x8a0, vtable +0x40) and reach; with the second, the province's continent object (+0x560) against the AI capital's.
+            - `FUN_1402d2250` is the colonial range: the smallest distance from the AI's coastal provinces (+0x2338) to the province, in thousandths, compared with `DAT_14233e540`.
+            - `FUN_140b4e020` reads a per-AI bitmap (+0x2198, row = AI index) at the province's +0xe8 +0x120 index.
+            - So the +30,000 / +60,000 term is for natives' and overseas provinces the AI has a casus belli on. Few countries have those modifiers at the start, so it is not the source of the +30 group.
+          - **Sea adjacency.** The +60 group (106 of 112) and much of the +30 group (95 of 166) are coastal provinces that share a sea zone with one of the AI's provinces, against 125 of the 1,669 exact entries. Counting sea adjacency as full bordering gives 1,861. Letting it only enable the coastal term (+20,000, and +20,000 more) gives 1,952, the best so far. That fits the decompile's coastal block, which fires "when bordering or `local_res18`" (`local_res18` read as sea adjacency, inferred).
+      - The model (tools/eu4_ai_prototype) was at 285 of 5,507 exact before the mission term. Treating "same trade node as the AI capital" as the trade test makes it worse (168), so that test is something else.
 
 ## Start armies and force limits (1444 and 1445 saves)
 
@@ -2125,9 +2347,1073 @@ Mercator's AI does none of these.
 
 **Subjects.** A subject passes `forcelimit_to_overlord` of its force limit to its overlord's base: vassal 0.1, march 0.2, daimyo_vassal 0.1 through `copy_from`; personal unions and tributaries 0. Askia goes from 6 to 14 (save 13), and the Timurids match at 20.
 
-**Results.** Start regiments are exact for 588 of 665 countries against the 1444 save (571 before) and 532 against the 1445 save (513).
+**When the armies are raised (inferred).** After the country history effects, before the province triggered modifiers. Mercator raised them at import, before the history `if` blocks ran: Ming's Domination autonomy (25 / 10 / 50 by region) takes its limit from 126 to 100, so 75 regiments against the 1444 save's 74 (was 94); Aragon 19 as in both saves (was 21). The obsidian sources (`MAY_obsidian_source`, +1 for Mesoamerican owners) do not count: with them KAQ, KIC and OTO get one regiment more than the 1445 save.
+
+**The 1444 save's Americas.** Every Andean province, 69 of 76 Mesoamerican, 8 of 10 South American and 7 of 96 North American provinces have autonomy 100, none in the 1445 save, and nothing in the game files sets it; the save also has Castile's `new_world_discovered` flag on 1444.11.12. Its Mesoamerican armies (Aztecs 5, most others 4) follow from that autonomy and are not taken as a target.
+
+**`vassal_forcelimit_bonus` (inferred).** It multiplies both vassal terms, the static +1 per vassal and the subjects' share. Orissa's `nayankara_reform` (+1) with four vassals: 15.5 + 4 + 1.3 = 22.1, so 16 regiments as in both saves (12 before). The 1445 save shows Orissa already on `plutocratic_reform` (no Dharma) yet with 16, so the armies come before the start's reform check. Orissa, Ceylon and Vijayanagar exact; Ayutthaya 21, matching the 1445 save but not the 1444 save's 19.
+
+**Results.** Start regiments are exact for 592 of 665 countries against the 1444 save (571 before) and 537 against the 1445 save (513).
 
 **Open.**
 - **Province force limit and autonomy (inferred).** A province's own `land_forcelimit` (grain's 0.5, buildings) is kept × (1 − autonomy), like the development term. Exact start regiments 586 → 588 (1444) and 528 → 532 (1445); dropping the term instead falls to 527. Lithuania: 24 against 21 (1444), exact against the 1445 save. Naval force limit is left unscaled (not checked).
 - **Denmark** (18.8: development 11.8 + 6 + 1 vassal). The save's 21 regiments need 28. Personal unions pass nothing (`forcelimit_to_overlord = 0`).
 - **Byzantium and Orissa.** One to four regiments short.
+
+## Tax and estate privileges after 70 days (1445 save)
+
+**Privileges.** `MERCATOR_PROVINCE_DUMP=ALL` now writes `privileges TAG ...`: history and AI-granted privileges together. Against the save's `granted_privileges` (scratchpad `cmppriv.py`), 645 of 665 countries are identical after 70 days. The rest:
+- **The AI's monarch-power privilege.** Nupe, Makuria and QAR took the church's `religious_state` (adm) in EU4; Mercator gives `nobility_primacy` (mil). Jenne, Kangaba and Wadai took neither in EU4 although their crown land (40%) passes `ai_will_do`. Not resolved.
+- **Different history privileges.** Livonia's bishoprics (Mercator) and the save's `clerical_oversight` / `influence_temples`; Norway's `danish_nobility`; England's `english_villeinage`. The player, France, grants none in the save.
+
+**Tax (within 2% for 523 of 665).** The misses have different causes:
+- **Specific to that game.** Ingria entered a personal union with Lower Bavaria; Livonia's clergy fell to 16 loyalty, below the angry threshold; rebels hold Utrecht's Oversticht.
+- **Intolerance (now applied).** The `intolerance` static gives local_tax_modifier +0.1 × a negative tolerance of the province's religion. It was first ruled out because Mercator's country tolerance held only base values, religion and traditions; the Indian sultanates' `indian_sultanate_reform` (tolerance_heathen +3) and similar reforms were missing, so Bengal or Delhi lost tax the save keeps. The tax term now reads the full country modifiers plus the religion's block (inferred from the 1445 save):
+  - the legitimacy static's share (+1 at 100) is taken out: West Africa's and Burma's heathen provinces fit −0.3 (tolerance −3), not −0.2;
+  - provinces of the country's secondary (syncretic) religion pay none: the Tengri hordes (Jianzhou, Khorchin …) match the save only without it;
+  - its trade_goods_size_modifier (+0.1 a point) is not applied: production within 2% fell from 481 to 479 with it (Kalinga 1.077 → 0.832).
+  - Open: Sunni–Shia heretic provinces fit −1 rather than −2 (Yemen, Aden, Khorasan), and Bengal, Jaunpur and Gujarat need −1 where Mercator has 0; Poland, Mazovia and Muscovy pay nothing in the save.
+- **Piety.** `positive_piety` (legalism: global_tax_modifier +0.2, manpower +0.2, technology cost −0.1) is now applied, scaled by piety above 0. Tafilalt, Morocco and the Mamluks become exact; Muslim tax within 2% 60 of 92 (57). `negative_piety` is left out: its piety_church_loyalty_modifier (−0.1) took Qara Qoyunlu's clergy to 29.5 (angry), while the save's mystic countries (QAR −0.65, MSY −0.9, ARL −0.9) hold 30.5–30.7 like everyone else.
+- **Result:** tax within 2% for 528 of 665 countries (513 before). Of the largest misses, Geneva/Savoy (flavor_swi.201, a 50/50 AI choice), Ingolstadt (the Bavarian personal union, new_flavour_bav.14) and Utrecht (rebels hold Oversticht) are random outcomes of that game.
+- **Province unrest against the save's `average_unrest`** (scratchpad `cmpunrest.py`; within 0.05 for 36 of 665 countries before, 286 after):
+  - the religion term now takes the full tolerance: country modifiers (reforms, ideas, the legitimacy static's +1 at 100) plus the religion's block. France's own provinces are −5 (3 base, Catholic +1, legitimacy +1); 253 countries had been exactly 1 too high (166 within 0.05);
+  - a province of the secondary (syncretic) religion counts as the country's own: the Tengri hordes were 4–9 too high;
+  - the religion's own `country = { }` block, which start_modifiers does not hold, is added to national unrest (animism and totemism −1, nahuatl −2), and to tax (protestant +0.1) and goods (ibadi +0.1).
+  - Open: Munich, Trier, Bohemia, Utrecht, Athens and Mewar have 5–11 more unrest in the save (rebels, missionaries, events of that game).
+- **Polled events (inferred).** 15 vanilla events have neither `mean_time_to_happen` nor `is_triggered_only` (polynesian.25's Makahiki, flavor_swi.3, central_african.9, flavor_turkoman.7 …). EU4 fires them soon after their trigger holds: the 1444 save has Kauai's `makahiki_mod` (120 days) expiring 1445.3.12, so taken on 1444.11.12, and the 1445 save Maui's and Oahu's around 1444.12.1. Mercator skipped them; it now rolls them with a mean of one month.
+- **The comparisons move with the dice.** `MERCATOR_EVENT_SEED=<n>` sets the event dice (default 1444). With the same code, seeds 1–3 give tax within 2% for 535–540 countries and production 464–469, where seed 1444 gave 528 and 482: merchant-republic shares in a few trade nodes (the Bavarian and Swabian HRE minors +2.7%, the Deccan +3.1%, Aragon +9.8%) depend on random outcomes. A change worth less than about 8 countries on one seed needs several seeds to judge. With polled events: seeds 1444 / 3 give tax 538 / 538, production 467 / 465, unrest 287 / 287.
+- **Production misses that are dice, not rules.** The save's `produced_goods_value` (goods produced per country) separates goods size from efficiency. Of the one-province countries, 181 produce exactly base production × 0.2 and 16 exactly × 1.1 (Crimea's silk, Navarre, Rüstringen, Dahomey, Togo, Salinan …). The × 1.1 is `industrious_personality` (global_trade_goods_size_modifier +0.1), rolled for the ruler at the start (Ragusa's ruler has it in a 1444.11.11 history entry). Mercator rolls personalities with its own dice, so these countries miss by 10% at random. Navarre also has +0.1 efficiency from its `seat_in_parliament`.
+- **AI trade leagues** remain the largest rule gap in production (the members produce up to × 1.95). Their acceptance score (`FUN_1403a1a60`, terms above) needs AI attitudes, which Mercator does not have yet.
+
+## AI decisions (traced, ported)
+
+- **Where.** The AI tick `FUN_1400b0fa0` calls `FUN_1400b5e10` once a month for each AI country, on the day of the month equal to its index modulo the month's length (the table at `DAT_141c3a5c8`), next to `FUN_1400aca80` and `FUN_1400ab710`.
+- **Gate.** It is skipped when `FUN_1409d45a0` holds for the country's AI settings (+0x2458), i.e. a player changed them from the defaults.
+- **The pass.** It walks the decision manager's list (`FUN_140488160`, load order) and takes the first decision that passes all of these, then stops (one a month):
+  - its `potential` (+0xb0) and `allow` (+0x38) trigger lists hold;
+  - its key is not on the country's list at +0xe0 (not identified; Mercator takes it as empty);
+  - `FUN_140487f60` (`ai_will_do`) is at least 1. That function starts from the factor in thousandths (+0x1e0) and multiplies by each holding modifier's factor / 1000, capped at 300,000,000.
+  - The decision is then run through `FUN_140488050`, the same path as the player's command (decisioncommands.cpp).
+- **Mercator** loads `decisions/*.txt` `country_decisions` and runs this pass for every country but the player. Triggers it cannot decide count as not holding; decisions without `ai_will_do` are not taken.
+- **Against the 1445 save (seed 3):** `the_khalifah` 37 of 37 countries, `denouncement_of_sect_practices` 48 of 49 (plus 1 extra), `enforce_religion_muslim` 49 of 51. `statue_in_restraint_of_appeals` 1 of 4: its `allow` needs the Pope's opinion below −50, which follows Mercator's opinions. Average unrest within 0.05: 296 of 665 (287); tax 539–540 (538).
+
+## AI missions (traced, ported)
+
+- **Where.** The AI tick calls `FUN_1400a32f0` daily; it acts when the day of the month equals the country's index modulo 15, so about twice a month.
+- **The pass.** For every mission in the country's tree (+0x99f0) that `FUN_1408d4fc0` allows, it queues a complete-mission command (vtable `0x141c3a100`). `FUN_1408d4fc0` holds when:
+  - the mission is not completed (`FUN_1401796c0`);
+  - its required missions are completed (`FUN_1408d4e50`, the country's completed set at +0x99a0);
+  - its trigger holds (`FUN_1408d4da0`).
+  - There is no `ai_weight` test here; `ai_weight` only feeds the AI strategy (`FUN_140183420`). Missions that become available through this pass wait for the next one.
+- **Mercator** keeps each mission's trigger and effect with the country's starting tree. It runs this pass for every country but the player, marking the missions completed (`mods` lines in the province dump list them as `mission:<key>`).
+- **Against the 1445 save.** Its `completed_missions` are almost all army missions: `native_build_army_mission` 32, `build_army_mission` 12, `oceania_build_army_mission` 4; all of these need `army_size_percentage = 1`. Mercator completes them only for the 5 countries already at their force limit. In EU4 the AI recruits up to the limit in peacetime (docs/EU4_AI_TRACE.md, Recruiting), which needs the AI budget's army post and is not ported yet.
+- **Open.** Dai Viet, Khmer, Kalinjar, Mewar and several African minors (Kangaba, Jenne, Wadai, Nupe) need about −0.25 tax beyond Mercator. Their cultures, cores, autonomy and control match the save. Most have church land 0 in the save.
+
+**History privileges and DLCs (inferred).** A history `set_estate_privilege` whose `is_valid` needs an inactive DLC is not held. England's `estate_nobles_english_villeinage` (Domination) is absent from the 1445 save (6 DLCs). Its +20 nobles influence also skewed the start land split: England's nobles had 51% in Mercator against the save's 18%. Privileges now match for 649 of 665 countries (645 before) and estate land within 1 point for 1,408 of 1,557 estates (1,399 before). Only the top-level `has_dlc` of `is_valid` is checked, at import.
+
+**Crown land bonuses** (`common/estate_crown_land`, `bonus = { range_from range_to modifier }`). The country modifier of the level the crown's share falls in is applied with the estate modifiers: below 30%, −0.1 to −0.2 tax, more autonomy and less max absolutism; from 50%, absolutism and reform progress. Mercator had none. Range ends are taken as from ≤ share < to (not traced). Tax within 2%: 524 of 665 (523).
+
+**Estates dump.** `MERCATOR_PROVINCE_DUMP=ALL` writes `estates TAG key:loyalty:influence:land ...`; scratchpad `cmpest.py` compares them with the save. Open: HRE theocracies (Alsace, Augsburg, Mainz, Salzburg, Verden) have church 35 / nobles 23.3 in the save but 32.5 / 21.7 here after 70 days, a uniform 7% cut that looks like land Mercator's AI takes back; Dai Viet has crown land 25% in the save but 35% here.
+
+**`uses_devotion`.** It comes from the government (a reform with `has_devotion = yes`: theocracies), not from the religion. Mercator answered it from the religion's flags, so it was always false. `seize_land`'s `ai_will_do` is 0 for a country that uses devotion and has no heir ("collision with day-1 event theocracy.1"), so Alsace, Augsburg, Mainz, Salzburg, Verden and the other heirless HRE theocracies keep their start land (church 35 / nobles 23.3), as in the save. Estate land within 1 point: 1,421 of 1,557 (1,408). Open: Münster, Trier and Würzburg did seize in the save (`recent_land_seizure`). They had an heir from the `theocracy.1` chain by then; Mercator does not run that chain before its AI pass.
+
+**History privileges come after the land split (inferred).** The 1445 save dates history privileges 1444.11.11 (Dai Viet's `estate_nobles_command_of_the_military`). Its land fits a split without them, church 23.33 / nobles 35 / burghers 11.67, then the privilege's `land_share` 10 to the nobles from the crown, then the AI's `seize_land` on 11.12 (×15/16): 21.875 / 42.19 / 10.94, exactly as saved. Mercator counted the privileges' influence in the split and never gave their land. Now their influence comes after the split and their `land_share` is taken from the crown. Estate land within 1 point: 1,458 of 1,557 (1,421); privileges identical for 651 of 665.
+
+## Prestige in the first days (open)
+
+Scratchpad `cmpprestige.py` compares column 11 of the economy dump with a save's `prestige`. The same countries gain in both saves (different games and DLC sets), so the gain is deterministic:
+- **+4:** Hungary, the Ottomans, England, Lithuania, France, Aragon, Genoa, Venice, Aq Qoyunlu, the Bahmanis.
+- **+2:** about 40, among them Sweden, Norway, Athens, Bosnia, Croatia, Cyprus, Epirus, Naxos, Ragusa, Scotland, Poland, Burgundy, Provence, Bohemia and the Palatinate.
+
+Also ruled out against the 1444 save: the number of rivals a country picked or is picked by, insults (no `insulted` opinions yet), the Pope's `bought_indulgence` opinions (110 Catholic countries, most of them gain nothing), ships, the estate interactions used (seize land, summon diet), and battles (the 1444 save has no active war). The +10 group of the 1445 save (37 countries: Hesse, Salzburg, Dai Viet, Ryukyu, the Tengri hordes …) is also open; only Siena's is explained, by `statue_in_restraint_of_appeals`. Ruled out: the wars that ended in history (the 15 `previous_war`s; 2 per war fits only the countries that gain nothing); alliances, guarantees, dependencies and royal marriages (no correlation); `on_startup` and `on_gain_great_power_status` (no `add_prestige`); and, earlier, friends and rivals, privileges and traditions.
+
+Decay does not fit 5% a year either. Over two days the 1444 save already shows country-specific drops from 5 (Denmark −0.053, Albania −0.073, Serbia −0.09), and over 70 days the 1445 save's minors go 5 → 4.904 against Mercator's 4.958. Note: with `MERCATOR_CLOCK_PROFILE` 0 or 2 the economy dump shows the import state, before the startup effects (prestige 5 / −5, treasury 50), so first-days comparisons need the 70-day run.
+
+## Gold income and the merchant republics' bonus (inferred)
+
+Gold pays goods produced × `GOLD_MINE_SIZE` (40) × (1 − autonomy). The merchant republics' goods bonus does not count toward it. In the 1445 save Serbia, Samboja (SMB) and Pegu (PGR) get the plain 8 a year per base production, where the bonus had given them 14–20% more. Gold within 1%: 27 of 32 countries (19). The rest:
+- Ming and Kong ×0.8 (a −20% goods modifier on their heathen-religion gold province, source unknown);
+- Zimbabwe, Rozvi (RZW) and Gambia ×1.1;
+- Bohemia ×0.6;
+- Cusco ×3.5 (Inca);
+- several Mesoamerican countries in the 1444 save, whose provinces have autonomy 100 there.
+
+## Trade: outgoing splits against the save (dump)
+
+`MERCATOR_PROVINCE_DUMP=ALL` now writes `split <node> <share per link>`, the share of a node's outgoing value along each outgoing link. The save's nodes list one `steer_power` per link: the steering fractions, all 0 when nobody steers. Scratchpad `cmpsplit.py` compares them. 32 of 77 match within 0.02 after 70 days.
+- Mercator splits evenly when no merchant steers. The save shows directed splits in nodes without a steering merchant (Malacca 1 / 0, Lima 1 / 0, Patagonia 1 / 0).
+- Tried: letting power that neither collects nor steers but whose home lies downstream steer along the first link toward that home. Splits fell to 25 of 77 and trade income within 5% to 202 (218), so it was not kept. What steers there in EU4 is open: perhaps steering merchants of other countries, or only some non-merchant power.
+
+## Province trade power from history modifiers
+
+Permanent province modifiers from history (`add_permanent_province_modifier`) add their `province_trade_power_value` and `province_trade_power_modifier` to province trade power. Mercator only counted those from modifiers gained in play, so all 49 estuary provinces lacked their +10: Hamburg 24.15 against the save's 41.65 = (0.2 × 19 + 10 + 10) × 1.75.
+- Province trade power within 1%: 2,349 of 2,472 (2,303).
+- Trade income within 5% after 70 days: 266 of 665 (218).
+- Production within 2% falls from 469 to 464 (the merchant republics' goods bonus follows the node power shares); tax 522 (523).
+
+Scratchpad `cmptp.py` compares the `tp=` of the unrest lines with each province's saved `trade_power`.
+
+**Triggered modifiers' `on_activation` / `on_deactivation`** now run in the province's scope, and the effect `add_permanent_province_modifier` (which had no handler) works like `add_province_modifier`. The obsidian sources gain `MAY_active_obsidian_source` (`province_trade_power_value` 2.5), as all seven do in the 1445 save. Province trade power within 1%: 2,356 of 2,472 (2,349); trade income within 5%: 269 (266). Left: the provinces where the AI lowered autonomy (`autonomy_decreased`, not modelled) and the Mamluks' 37 provinces.
+
+**Checked and left open (1445 save, 70 days).**
+- **The AI lowering autonomy** (`autonomy_decreased`, local_unrest +10; `DECREASE_AUTONOMY_STEP` −25): 14 provinces of 10 countries (Novgorod 3, Aragon 2, Xiu 2 ...). The AI's choice is not traced.
+- **Lüneburg and Dithmarschen** start with 3 regiments in both saves against Mercator's 5. Their limit computes to 7.4 / 7.3 (development + 6, Dithmarschen's grain), so EU4's must be under 5.33. Nothing in their history, reforms or relations lowers it, and the neighbouring free cities (Bremen, Hamburg: 5) match.
+- **The tax cluster** (Mewar, Kalinjar, Kangaba, Jenne, Wadai, Jolof, Nupe, Pegu's neighbours MPA and PGS: about −0.25 tax beyond Mercator) is still unexplained. Religious unity's static modifier has no tax term, and crown land is between 30% and 50% for all of them.
+
+**The tax function, traced** (`FUN_140a10480`, summed per country by `FUN_140339690`):
+- Country tax = the country's modifier 0x18 (`global_tax_income`) + Σ province tax over owned provinces.
+- Province tax = max(0, base tax (+0x3e4) + a whole-number capital term (country +0x9a78 → +0x1c when the province is the capital, +0x14b8) + the province's modifier 0x17) × max(0, the province's modifier 0x19 (`local_tax_modifier`, the statics city / core / culture included) + the country's 0x1a (`global_tax_modifier`)) × (1 + the city or non-city static's (+0x520 / +0x540) `local_tax_modifier` × the autonomy).
+- The autonomy is clamped: max(the province's autonomy +0x428, its minimum +0x2df0), at most +0x2df4.
+- Mercator has all of this except the clamp and the capital term (both 0 in the checked cases).
+- The cluster above has no territories (all its provinces are in states) and no privilege with `min_autonomy`. The flat tax its numbers would imply varies from 2 to 11, so neither the clamp nor the flat term explains it.
+
+**Territories at the start.** A province outside its owner's states gets the static `territory_core` / `territory_non_core`, whose `min_local_autonomy` 90 the tax function's clamp applies. Mercator's start (`preview_start_institutions`) makes every owned area a state, and that is right: by the countries' own `num_of_provinces_in_states`, the 1445 save has no territories at all, and the 1444 save has only Lithuania's 11 (its 100-autonomy provinces there). An earlier count of 52 territories came from a parse of `map_area_data` that only matched area keys ending in `_area`, missing areas such as `basque_country` and `northern_norway`.
+
+## Governing capacity used: the merchant republic modifier (inferred)
+
+`merchant_republic_mechanics_modifier` (`state_governing_cost` +0.25) applies to every country whose reforms have `can_form_trade_league` (`plutocratic_reform`, `veche_republic`, `merchants_reform` ...), not only `is_merchant_republic`. In the 1445 save (6 DLCs) many Asian monarchies were moved to `plutocratic_reform` at the start, and their capital states cost 0.25 × development (Lan Na 55 × 0.25 = 13.75, Pegu 47 → 11.75, Samboja 31 → 7.75). Novgorod's veche and Vijayanagar, Ayutthaya, Khmer and Lan Xang were about 30% low here. `MERCATOR_PROVINCE_DUMP=ALL` writes `gov TAG used capacity reforms...`; scratchpad `cmpgov.py` compares it with the save's `used_governing_capacity`. Within 1%: 664 of 665 (601); the last is Waikato (4 against 0.04).
+
+## Army tradition: maintained forts, and rulers' skills in upper case
+
+**`maintained_forts`** (traced: `FUN_140933b90` / `FUN_1403eca90`; `FORT_PER_DEV_RATIO` 50) is a static scaled by min(1, 50 × Σ over owned, unmothballed fort provinces of min(1, fort level / the country's highest) / total development). It gives `army_tradition` +1 a year and `nobles_loyalty_modifier_forts` +0.1. Mercator had no such term, so army tradition only decayed: the 1445 save has Hungary 5 → 5.29 and Denmark 9 → 9.23. The country's highest level is taken from its own forts (eu4.exe: country +0x2020).
+
+**Upper-case skills.** 900-odd country histories write `ADM =` / `DIP =` / `MIL =` (Orissa, Vijayanagar, the Bahmanis, Malwa, Mer ...), which the pinned SDK's record does not read, leaving those rulers at 0. Mercator now reads the last `monarch`'s skills from its own history replay without regard to case (heirs' too). Orissa's start army tradition becomes 5 + 2 × 6 = 17, as saved.
+
+Army tradition within 2% after 70 days: 517 of 664 (406 before both). The rest include North American natives that have 5 + 2 × skill in the 1444 save but about 5 in the 1445 save.
+
+**History privileges' modifiers.** The history's estate privileges now also apply their benefits, penalties and max_absolutism at import (they had only their influence and land). Poland's `estate_nobles_golden_liberty` gives `global_manpower_modifier` +0.33, so its max manpower is 26.5k as in the 1445 save (19.7k before).
+
+**Max sailors** (`CalcMaxSailors`, `FUN_14034dea0`, country.cpp): the sum of the provinces' sailors (`FUN_140a0c6d0`) + `global_sailors` (modifier 0x32), rounded down to thousands (at least 100,000 with country +0x1c70).
+- Within 1% after 70 days: 610 of 664.
+- The largest gaps are a flat 2,000: Makassar, Maguindanao, Sunda, Kochi, MPA, TAU, YOR, Novgorod and Genoa (Venice and Ming more). These are the leaders of trade leagues the AI formed in those 70 days (the save's `trade_league` blocks: MPA + BPR, MKS + BLI, YOR + KLH, KOC + MAD, MGD + MNA, SUN + BLM …), whose static `scaled_trade_league_leader` gives `global_sailors` 1,000 per scale.
+- AI trade-league formation is still not ported (see the AI trade leagues section).
+- The 2.01 corruption of about 37 countries in the save is event-driven.
+
+**Great power score: tributaries do not count** (inferred). `GREAT_POWER_SUBJECT_CONTRIBUTION` (0.5) of a subject's development is added for subjects other than `tributary_state`. The 1445 save has Ming at 1,102 (its own development) where its tributaries' half gave 1,555; Majapahit and Ava likewise. `MERCATOR_PROVINCE_DUMP=ALL` writes `gp TAG score`; scratchpad `cmpgp.py` compares it with the save's `great_power_score`. Within 1%: 549 of 558 (546). The rest come from subjects gained in those 70 days (Lower Bavaria's union over Ingolstadt, Delhi's subject).
+
+## Horde unity needs The Cossacks; start navy tradition
+
+**Horde unity** replaces legitimacy only with The Cossacks. The game's script gives `add_horde_unity` only under `has_dlc = "The Cossacks"` and `has_reform = steppe_horde` (else stability; steppe_flavor.txt). The 1445 save (6 DLCs, no Cossacks) has its hordes at legitimacy 100 and horde unity 0; the 1444 save (21 DLCs) the reverse. `preview_uses_horde_unity` now checks both at import and in the monthly updates and triggers.
+
+**Start navy tradition** is 5 + 2 × the ruler's diplomatic skill for a country with a coastal province, else 0 (inferred from the 1444 save: Albania 14.88 with DIP 5, Crimea and the Ottomans 12.89 with DIP 4, England 4.96 with 0; landlocked Kazan, Augsburg and Hungary 0). Personal-union juniors take it from the senior's ruler, as army tradition does.
+
+`MERCATOR_PROVINCE_DUMP=ALL` writes `vals TAG key=value ...` (mercantilism, republican tradition, devotion, horde unity, meritocracy, absolutism, navy tradition, papal influence, piety, church power, army professionalism); scratchpad `cmpvals.py` compares it with the save.
+
+| Value (within 2% after 70 days) | Before | After |
+|---|---|---|
+| Navy tradition | 383 | 593 |
+| Horde unity | 648 | 664 of 664 |
+| Legitimacy | 640 | 656 |
+
+**Army professionalism** needs Cradle of Civilization: the game's events gate it behind that DLC 31 times, and history's `add_army_professionalism` (Castile, the Ottomans: 0.1 in the 1444 save) is 0 in the 1445 save without it. Within 2%: 664 of 664 (652).
+
+**Papal influence** now accrues monthly for Catholics: (`YEARLY_PAPAL_INFLUENCE_CATHOLIC` 0.5 + `YEARLY_PAPAL_INFLUENCE_PER_CARDINAL` 0.5 × cardinals + the `papal_influence` modifier) / 12, within 0 and `MAX_PAPAL_INFLUENCE` 200. Open: the saves have Sweden at 0.092 two days in and 0.23 at 70 days, which fits about 0.046 per update with two updates at the start, while Mercator has 0.083 after 70 days.
+
+Left: piety and devotion's drift.
+
+Note for test runs: ctest inherits the shell's `MERCATOR_*` variables, so the GPU tests fail when run from a shell with `MERCATOR_CLOCK_PROFILE` set.
+
+## Correction: compare the 1445 save at 83 days
+
+The France 1445.2.2 save is 83 days after 1444.11.11, not "about 70". Runs with `MERCATOR_CLOCK_PROFILE=70` stopped at 1445.1.20, before the 1 February monthly update, so every monthly value was one update behind. At 83 days:
+
+| Measure | At 70 days | At 83 days |
+|---|---|---|
+| Prestige exact | 25 | 448 of 665 |
+| Production within 2% | 464 | 481 |
+| Tax within 2% | 522 | 515 |
+| Trade within 5% | 269 | 256 |
+| Merchants (same node and role) | 864 | 869 of 1,062 |
+| Army tradition within 2% | 517 | 518 |
+| Used governing capacity | 664 | 662 |
+| Estate land within 1 | 1,458 | 1,455 |
+
+Most "first-days prestige" gaps were this offset. What remains is the fixed +2/+4 for the countries listed above.
+
+**The setup update.** eu4.exe's game setup (`FUN_14075d690`) calls the per-country `MonthlyUpdateSerial` (`FUN_1402f36c0`) once for every country before the first day (and `FUN_140481f90` twice, behind a flag). Running Mercator's government month once at setup brings papal influence closer (0.167 against the save's 0.23) but army tradition further (512 against 518), so it is not kept. The saves' papal influence (0.092 two days in) fits two early updates.
+
+**Fix: the start armies' second raise kept the history's prestige.** `generate_preview_armies` also sets the start prestige (±5), treasury and monarch power. Raising the armies again after the history effects had wiped the history's `add_prestige` (Ming's +45), so Ming stood at −5. The re-raise now keeps those three values; Ming starts at 50 as in both saves. Ming's remaining −10 at 83 days is the random event 731 ("Naval Research Wrong", option B), which EU4's game did not roll. Austria (26.9), the Papal State (25.1) and the Timurids (19.7) have their start prestige from something not yet found: their histories have no `add_prestige`, and `on_startup` gives none.
+
+
+
+## Trade goods for `unknown` provinces: missing triggers
+
+Provinces whose history sets `trade_goods = unknown` get a good at the start, drawn with each good's `chance` weights (`preview_assign_unknown_goods`). A modifier whose condition Mercator could not decide was skipped, so several factor-0 exclusions never applied. The result was cocoa, gems, cloth and salt on the Great Plains, where EU4 gives fur and livestock.
+
+The triggers added:
+- `is_random_new_world`: always off (Random New World is not supported).
+- `has_winter = mild_winter / normal_winter / severe_winter`: the province's map/climate.txt winter zone (1, 2, 3).
+- `development_discounting_tribal = N`: province development at least N. The tribal-land discount is not modelled. Cloth, glass and paper need 18.
+
+Against the 1445 save's 39 owned provinces that started unknown, Mercator now matches 27 (20 before). EU4 rolls these per game: the 1444 and 1445 saves agree on only 26 of 39. Production within 2% rose from 465 to 474.
+
+
+## Religious unity and rooting out corruption
+
+**Religious unity** is the share of a country's development in its state religion, plus the `religious_unity` modifier, kept between 0 and 1. In the 1445 save it matches for 610 of 651 countries. Bengal, the Bahmanis and Delhi stand at 0.5 (a share of 0 + the Indian sultanate's 0.5); the Ottomans at 0.742 (0.512 + 0.25). This is inferred from the saves; the engine code is not traced.
+
+The static `inverse_religious_unity` now applies × (1 − unity). It gives global_unrest +3, yearly_corruption +0.1 and stability_cost_modifier +1, among others. Mercator had not applied it at all.
+
+**The AI roots out corruption** through the budget's corruption post; see "The AI's corruption post" below (2026-12-05), which replaced the earlier approximation.
+
+Against the 1445 save:
+- spenders: 104 against the save's 116;
+- spending: 41.0 ducats against 24.6. Spending every month against the yearly gain cost 58.1, three times the save for the same countries, so the "only above 0" condition is inferred;
+- corruption within 0.01: 599 of 665 (573 before);
+- average unrest within 0.05: 309 (301 before).
+
+
+## What is left of the tax and production misses: random start rolls
+
+Rebuilding EU4's tax and production from the 1445 save's own values (base tax and production, autonomy, prices) shows the remaining misses come in exact 10% steps. These are ruler personalities, which EU4 rolls per game at the start.
+- **Tax.** Lüneburg, Pattala and others pay exactly base × 1.0 against Mercator's 1.1. Their rulers are `greedy_personality` (global_tax_modifier −0.1).
+- **Production.** Crimea, Ghoraghat, Tyo and Rifu produce exactly raw goods × 1.02 × 1.1. Their rulers are `industrious_personality` (global_trade_goods_size_modifier +0.1); `midas_touched` and `merchant_basileus` are the other two that matter.
+- **Scale.** 38 of the 128 tax misses and 36 of the 189 production misses have a tax- or production-relevant personality in the save that Mercator's own roll does not reproduce.
+
+So a large share of the remaining misses is per-game randomness: personalities, random events, and the start's goods for `unknown` provinces. Mercator cannot match one saved game's rolls. Measuring rule parity beyond this needs either a second reference save from the same start (to measure the noise floor) or a comparison mode that copies the save's random start rolls.
+
+
+## Ledger slots outside 10% of the 1445 save (83 days, seed 3): the open gaps
+
+Inside 10%: tax, production, trade, gold, loans, state, army, fleet and fort upkeep, and advisor hiring. The slots outside, each with its known cause. Mercator's figures are the 2026-12-06 run with AI recruiting ported (no replayed recruits), seed 3:
+
+| Slot | Save | Mercator | Cause |
+|---|---|---|---|
+| income 5 / expense 21, vassal payments | 73.7 | 88.1 | Liberty desire is not modelled: five subjects pay nothing in the save (Syria, Transoxiana, Khalkha, Sirhind, Gondwana). |
+| income 9, loans (debasing) | 336.0 | 354.4 (2026-12-06, inside 10%) | Advisor hires replayed from the save now wait until the treasury covers the price, as the AI's own hiring does; this removed Ming's bank loan. Earlier: comparison runs now let only the save's 38 debasers debase (`debase TAG`; the non-embezzler test is not identified), which removed Muscovy, Mali and Gujarat (194 ducats). The rest is Ming's bank loan (562): Ming pays 10% more for advisors than in the save (176 vs 158.4) and its treasury goes negative. Trading-in bonuses are now modelled (see "Trading in" a good), but Ming's 10% is still not explained. |
+| income 11 / expense 19, events | 411.3 / 48.9 | 230.2 / 58.7 (2026-12-06) | Random events, rolled per game; comparison runs replay only the save's event modifiers (`eventmod`), not the events' money. |
+| income 12, spoils of war | 57.5 | 0.0 | Peace deals during play (Castile, Tunis, Knights) are not modelled for the AI. |
+| expense 0, advisor salaries | 293.2 | 406.9 | The comparison window: the save's rolling table lacks February's salaries, which Mercator books. 54 of the 69 paying countries pay exactly 2/3 of Mercator's (two months of three); all of them hired in mid-November 1444 (see "Comparison runs replay the save's advisor hires"). |
+| expense 10, missionaries | 9.0 | 22.3 | The AI often avoids the capital, unexplained; the budget is calibrated. |
+| expense 11 / 12, raising armies and fleets | 2,190.5 / 50.0 | 2,782.6 / 0.0 (2026-12-06, ported AI) | The comparison window: the save's rolling table holds no construction begun in 1445 (488.5 / 90.0 ducats of them), which Mercator books. With them the save's raising total is 2,679.0, within 4% of the ported AI's (154 of the save's 189 recruiters recruit; see "Militarising and the army cap" in EU4_AI_TRACE.md). Fleets: the ported AI builds none; the AI's ship building is not ported (3 countries in the save). |
+| expense 23, supporting loyalists | 0.9 | 0.0 | One country; not modelled. |
+| expense 27, rooting out corruption | 24.6 | 2.6 (2026-12-05) | The post is ported, except its minimum. The save's spending at near-zero corruption is open. |
+
+**Phase 2 (2026-12-07), the slots touched: before (871bd25) / after (7f44cf4 and later, run Y8), seed 3.**
+
+| Slot | Save | Before | After | What changed |
+|---|---|---|---|---|
+| income 5 / expense 21, vassal payments | 73.7 / 73.8 | 88.1 | 79.7 / 79.7 (+8.1%) | A subject at 50+ liberty desire pays nothing. Liberty desire is computed monthly (see "Liberty desire computed"); with the saves' values replayed it was 68.0 (-7.7%). |
+| expense 10, missionaries | 9.0 | 22.3 (rolling table 11.2) | 22.3 (rolling table 11.2) | The comparison window: the 14 countries that convert the save's own province pay exactly twice the save's in the cumulative ledger (BOH 0.667 / 0.334, QAR, QOM, ZAN ...), one month's booking the save's rolling table does not hold, as with advisor salaries. Against the rolling table (`LEDGER=yearledger`), 11.2 / 9.0: within 25%. The rest is the choice of province (Mercator's x10 for the capital: Jaunpur, Bengal, Malwa) and of sender. |
+| expense 11, raising armies | 2,190.5 | 2,782.6 (263 recruiters, 154 of the save's) | 2,792.6 (265, 156) | The war list for militarising traced (`FUN_140503e70`): allies plus the Emperor for HRE members, replacing the inferred border rule. |
+| expense 12, building fleets | 50.0 | 0.0 | 0.0 | The purchase traced (`FUN_140169d70`, `FUN_140180550`); it needs the navy post at twice the fleet's upkeep, which needs the allocator. Not ported. |
+| expense 27, rooting out corruption | 24.6 | 2.6 | 2.6 | The post's minimum traced: 0 for the AI at low corruption; the spending comes from the allocation (+0x828). Not ported. |
+
+The ledger's rolling table (`yearledger`, see "EU4's rolling ledger") gives the same totals for these slots within the start bookings.
+
+
+## Ruler personalities' modifiers, and a comparison mode for random rolls
+
+**The ruler's personalities now give their country modifiers.** They come from common/ruler_personalities: the top-level numbers, less the AI weights (`*_acceptance`, `*_multiplier`, `*_desire`, `gift_chance`, `nation_designer_cost`, `other_ai_*`). Mercator had rolled personalities only for triggers. Heir and consort personalities are not applied: whether their modifiers count is not established.
+
+**`MERCATOR_ROLLS_FILE`** (comparison runs only) gives each ruler the personalities a reference save holds, in place of Mercator's random roll. `tools/eu4_parity/rolls_France1445_02_02.txt` holds the 1445 save's 726 rulers.
+
+83-day France run, seed 3:
+
+| | Tax within 2% | Production within 2% | Unrest within 0.05 | Treasury within 1 |
+|---|---|---|---|---|
+| before | 537 | 474 | 309 | 164 |
+| personalities applied, own roll | 530 | 470 | 295 | 169 |
+| personalities applied, the save's roll | 570 | 495 | 321 | 171 |
+
+The plain run falls because Mercator's own random personalities now change tax, production and unrest, differently from the save's. With the save's personalities, all four measures rise. The plain run's measures therefore partly count one game's dice; the comparison mode measures the rules.
+
+**Advisor pools in the rolls file (2026-12-05).** EU4 rolls each country's advisor pool at the start: 6,076 of the 1445 save's 6,095 advisors are dated 1444.11.11 in province history, and only 19 appeared in play. The pool decides which advisors the AI can hire, so it is per-game randomness like the personalities. Treasurers alone (+10% tax) differed in 28 countries.
+
+- `tools/eu4_parity/rolls_advisors.py <save>` writes `advisor TAG type skill since female appear` lines: every advisor in a country's pool (`active_advisors`) or seat at the save's date, with its own date (`since`) and creation date (`appear`). The 1445 save's lines are in the rolls file.
+- A country with such lines takes its pool from them (each on its appear date) in place of Mercator's roll and of history/advisors (`preview_fill_advisor_pools`, `preview_place_historical_advisors`). Advisors hired in play are in the lines too, since each came from the pool.
+
+83-day France run, seed 3, comparison mode (current rules):
+
+| | Same advisors as the save | Tax within 2% | Production within 2% | Unrest within 0.05 | Treasury within 1 |
+|---|---|---|---|---|---|
+| personalities only | 573 | 572 | 496 | 331 | 272 |
+| + the save's advisor pools | 594 | 576 | 499 | 329 | 277 |
+
+The 71 countries still different hire differently from the same pool: 26 small countries hire one advisor where the save hires none, and about 23 mid-size ones hire one fewer. Both point at the advisor budget post B, which Mercator approximates (the budget allocation is not ported; docs/EU4_AI_TRACE.md).
+
+
+## The start month is booked twice
+
+In the 1445 save, a country's treasury less its rolling tables (`lastyearincome` − `lastyearexpense`) exceeds Mercator's by exactly the last month's net: median 1.000 × the last month's income less expenses, interquartile 1.000–1.000.
+
+The 1444 save two days in shows the same thing directly: every ledger slot holds twice its monthly table. EU4 books the start month twice. The rolling tables hold both start bookings plus December and January, but not yet February.
+
+Mercator now credits the second start booking (with trade at 2×, as the first) to the treasury only. Its own ledger, which holds February, stays like for like with the save's tables.
+
+Treasury within 1 ducat:
+- plain run: 169 → 255 of 665;
+- with the save's ruler personalities: 171 → 257;
+- with the second booking's trade at 1×: 222.
+
+
+## Open lead: legitimacy drops in play
+
+In the 1445 save, about 200 monarchies hold legitimacy below 100 by near-whole amounts: Sweden 95.0, Croatia 97.0, Denmark 95.021, England 94.477. Mercator keeps them at 100.
+
+The drop shifts every province's unrest through the legitimacy static (−4 unrest and +2 tolerance × (legitimacy − 50) / 100). Mafilau, Kachar and Aceh are 0.12 off for exactly that reason.
+
+The drops go with royal marriages made during play:
+- 2-point drops: 57 countries, all with a new marriage;
+- 3-point drops: 50 of 51;
+- but 154 countries with new marriages did not drop.
+
+**Cause found: the marriage itself.** Forming a royal marriage costs a country FORM_MARRIAGE_HIGHER_PRESTIGE (−2) legitimacy when it has more prestige than the partner, and FORM_MARRIAGE_HIGHER_LEGITIMACY (−3) when it has more legitimacy. That gives the save's drops of 2, 3 and 5, and 4 and 6 for two marriages. Countries that married without dropping were the lower party on both counts.
+
+EU4's AI formed 230 royal marriages in the 83 days; Mercator's forms none. Porting the legitimacy cost needs the AI's royal marriages first: who proposes to whom. The save's AI `befriend` lists hold the partner for 164 of the 230 (71%), at every rank from first to eighth, and Mercator has no AI attitudes to build such lists. Not ported.
+
+## The start's merchants are placed at once (2026-12-05)
+
+- **What showed it.** The southern HRE minors in the Wien node (Passau, Salzburg, Regensburg, Würzburg, Memmingen ...) produce × 1.044 in the 1445 save and × 1.012 in Mercator. The gap is the merchant-republic goods bonus: 0.5 × Venice's share of Wien's power, 73.9 of 830 in the save. Venice's power there carries its steering merchant's caravan power (50). In Mercator, Venice had no merchant at the start, and its Wien merchant arrived after the 1 February payment.
+- **The 1444 save, two days in.** 662 countries already have 797 merchants placed. Venice's are in Wien and Ragusa, Ming's in Xi'an and Hangzhou: 4–8 days' travel by MERCHANT_SPEED, so they cannot have travelled. Another 245 merchants are still travelling (`envoy` `action=1`). Mercator had none placed at day 2.
+- **Rule (inferred, not traced).** At the start each AI country runs the merchant evaluation once and its pick is in place at once; the rest are sent by the regular evaluation, with travel. Placing all merchants at once over-places (1024 against 797; 633 matching).
+- **Effect (83 days, seed 3, comparison mode).**
+
+  | Measure | Before | After |
+  |---|---|---|
+  | Day-2 placements matching the 1444 save | 0 of 797 | 444 |
+  | 1445 merchants, same node and role | 870 of 1062 | 885 |
+  | Production within 2% | 499 of 663 | 513 |
+  | Treasury within 1 | 288 of 665 | 283 |
+  | Ledger trade (save 1830.5) | 1873.9 | 1951.8 |
+
+- **Open.** Trade income is now 6.6% over the save. The treasury losses are mostly ±1 boundary cases (Pskov, Yaroslavl, Gujarat). Which merchants EU4 places at once, and why 318 countries leave their second merchant idle, needs the start routine traced.
+
+## Prestige in fixed point, two setup updates and the rivals' power projection (2026-12-05)
+
+- **The arithmetic.** Each monthly prestige change, (yearly `prestige` − prestige × `prestige_decay`) / 12, is cut towards 0 to 0.001 (EU4's fixed-point values). EU4 runs two updates before the first day. From 5: −0.020, −0.020 gives the 1444 save's 4.960, and three month ends give the 1445 save's 4.900. Below 0: −4.960 and −4.958. Mercator ran three updates with no cut and ended every such country at 4.938, so royal marriages between them never found a "higher prestige" side.
+- **Power projection.** The static `power_projection` (prestige +0.5, legitimacy +0.5, global_trade_power +0.2 ... at 100) applies × the power projection / 100. The projection is the sum of the entries rounded to a whole number (`current_power_projection`). At projection 2 the second step is −0.019, which gives 4.961: all 495 countries of the 1444 save at 4.960 / 4.961 / −4.960 / −4.958 fit.
+- **`has_rival` (inferred, not traced).** It appears at 1 with the first rival and gains n / 12 per monthly update for n rivals, cut to 0.001.
+  - Two updates in: 1.166, 1.332 and 1.5 for 1, 2 and 3 rivals.
+  - Five updates (1445 save): 1.415, 1.830 and 2.25.
+  - A second rival chosen 1444.12.10 gives 1.581.
+- **Rivals.** Mercator's AI does not choose rivals. Comparison runs read the save's rival lists (`rival A B date` in the rolls file, 1,122 lines, written by `tools/eu4_parity/rolls_options.py`).
+- **Effect (83 days, seed 3, comparison mode).**
+
+  | Measure | Before | After |
+  |---|---|---|
+  | Prestige exact to 0.001 | 1 of 665 | 441 |
+  | Legitimacy exact | 508 | 522 |
+  | Average unrest within 0.05 | 344 | 348 |
+  | Production within 2% | 513 | 514 |
+
+  On the plain run, prestige exact is 230 (the rivals are missing).
+- **Open.** The +2, +5 and +10 prestige groups are still unexplained: Hesse, Salzburg, Dai Viet, Baden's +5 before its marriage. They leave 46 countries 2 legitimacy high.
+
+## Religious unity counts tolerated heresies and the syncretic faith (2026-12-05)
+
+- **Rule (inferred from the 1445 save's `religious_unity`).** A province counts toward unity when its religion is the state religion, the country's syncretic (secondary) religion, or a heresy the country tolerates (heretic tolerance above 0, from base values, religion and traditions).
+- **Evidence.**
+  - Bosnia, Athens, Naxos and Cyprus, with Orthodox provinces and heretic tolerance 2, hold 1.0.
+  - So do the Tengri hordes whose provinces are of their syncretic Confucian or Vajrayana faith.
+  - 615 of 651 countries fit, against 610 with the state religion alone.
+- **Open.** Venice, Hungary, Poland, Lithuania and Albania hold 1.0 with Orthodox provinces and negative heretic tolerance.
+- **Effect (83 days, seed 3, comparison mode).**
+
+  | Measure | Before | After |
+  |---|---|---|
+  | Average unrest within 0.05 | 348 | 352 |
+  | Treasury within 1 | 283 | 285 |
+
+## Same-culture-group provinces have no culture unrest (2026-12-05)
+
+- **Rule.** A province whose culture is in the owner's culture group, but not accepted, takes the `same_culture_group` static: tax, manpower and sailors only. It does not take `non_accepted_culture`'s `local_unrest` +2. Mercator's tax already used the same-group term. The unrest had used +2.
+- **Evidence (1445 save).** Guelders' Flemish province, and Mainz's and Thuringia's Franconian ones, made those countries exactly 1 too high on average unrest.
+- **Effect (83 days, seed 3).** 27 countries gained, none lost.
+
+  | Run | Average unrest within 0.05, before | After |
+  |---|---|---|
+  | Comparison mode | 353 | 379 |
+  | Plain run | 294 | 314 |
+
+- **Random events.** Of the remaining 286 unrest misses, 16 come from event modifiers fired in one game and not the other, such as `obscurantism` (+2) and `the_statue_in_restraint_of_appeals`.
+
+## Seize-land unrest (spawn_rebels_seize_land_switch) and the theocracy.1 lottery
+
+Script, not exe: seize_land (common/estate_crown_land/00_interactions.txt) runs `spawn_rebels_seize_land_switch` when
+some estate is below 30 loyalty after the -20 and every estate has influence >= 1. The switch is
+`seize_land_effect = { scale = num_of_owned_areas / 10 + 1 }` (01_scripted_effects_for_estates.txt), run natively in
+preview_run_effect since its triggers (area_for_scope_province, highest_supply_limit_in_area, variables) are not in the
+interpreter:
+- `scale` passes. Each picks a random owned province that is in the capital area or a state core and lies in an area
+  not yet seized, with the highest supply limit in its area.
+- After the first pass, while a candidate exists, the pick must also be off the capital and in an area bordering a
+  seized province.
+- Every ROOT province of that area is flagged. One without `has_estate_unrest_flag` gets
+  `estate_land_seized` 10, kept as base unrest, which decays to 9.751 by 1445.02.02, and gets the flag.
+- Rebels (spawn_rebels_from_unhappy_estate) are not modelled.
+- Inferred: highest_supply_limit_in_area is compared among ROOT's own provinces of the area. Compared against every
+  province of the area, Trier, Liege and Utrecht had no candidate, yet the save seizes there.
+
+theocracy.1's option j ("Let the Lottery decide!", index 9) sets the same theo_*_flag as the direct options, from a
+random_list, with +5 devotion and no estate loyalty change. rolls_options.py now emits 9 for a Merchant's Son whose
+save burghers are not 15 above the church. This affects only WBG: church 31.3, burghers 30.7, and no
+seize_land_effect_variable, so no seizure unrest.
+
+Before/after, 83-day France1445_02_02 seed 3, comparison mode:
+
+| Metric | Before | After |
+|---|---|---|
+| Unrest | 379 | 382 |
+| Tax | 579 | 580 |
+| Treasury | 285 | 286 |
+
+The plain run's unrest goes from 314 to 315.
+
+| Country | Before | After |
+|---|---|---|
+| MUN | -9.7 | 0.05 |
+| TRI | -9.7 | 0.07 |
+| WBG | +6.4 | 0.0 |
+
+Still off, because the random area pick differs from the save's:
+- UTR (-1.26): the save seized Oversticht, ours Utrecht.
+- AJU (-2.8).
+
+## No tributaries without Mandate of Heaven (2026-12-05)
+
+`tributary_state`'s `is_potential_overlord` (common/subject_types/00_subject_types.txt) needs `has_dlc = "Mandate of
+Heaven"`, except under the Ottomans' `forced_tributary_state` flag. The France 1445 game runs without it:
+- Its save lists none of the 29 tributary_state dependencies that the England 1444 save, run with the DLC, has from
+  history: Ming 16, Ava 9, Majapahit 4.
+- 18 of those 29 countries hold the independent start prestige (+4.9), where the 1444 save has them at the subjects'
+  −5.
+
+Mercator now drops the history's tributary_state relations at import when the DLC is off. The point at which EU4 drops
+them is inferred, not traced.
+
+Seed 3, comparison mode (the plain run replays no marriages, and its unrest stays 315):
+
+| Metric | Before | After |
+|---|---|---|
+| Unrest | 382 | 391 |
+| Prestige exact | 441 | 451 |
+| Legitimacy exact | 522 | 528 |
+
+The legitimacy and unrest gains come through the royal marriage cost, via prestige.
+
+Open:
+- Ming's six large ex-tributaries (Korea, Dai Viet, Ayutthaya, Champa, Lan Xang, Khmer) are at −4.9 in the save, 9.8
+  below Mercator's +4.9. Nothing in their flags, history or opinions sets them apart from the small ones.
+- Ava (−16.0) and its ex-tributaries Kale (+9.8), Bhamo (+7.8), Mong Kawng (+6.9), Taungu (−2.0) and Manipur (0) look
+  like battle prestige.
+
+Also found: the +9.8 prestige misses of Saluzzo, Benin, Karagwe, Awadh and others are random events 730/733 option B
+(−10 prestige), which Mercator's dice roll and EU4's did not. That is dice, not a rule.
+
+## Open lead: merchant trade range and the Great Lakes production (2026-12-05)
+
+Great Lakes and Siberian tribal kingdoms (Rwanda, Buha, Buganda, Nkore …) have exact tax but production 2–4% high.
+- Nkore (one province, base production 3, grain) gives 0.130 a month here against the save's 0.126. Its trade value
+  shows the extra is goods produced: +3.9% from the merchant-republic goods bonus.
+- Mercator sends the Swahili merchant republics' second merchants (Mombasa, Malindi, Pate, Zanzibar) to steer in
+  african_great_lakes. The save has Mombasa, Malindi and Pate steering in gulf_of_aden and Zanzibar in zambezi.
+
+Our range test (`in_range`) rules gulf_of_aden out: its location, Qamr Bay, is 320–400 map pixels from them, and the
+range at diplomatic tech 3 is 210.
+
+The save's own placements reach well past that. Of its 469 merchants in nodes where the country owns no province:
+- distance to the node's location: median 144, 95th percentile 355, max 444;
+- distance to the node's nearest province: median 74, 95th percentile 253, max 437.
+
+Widening the range made things worse, every time:
+
+| Change | Merchants placed (save 1062) | Same node as save | Production |
+|---|---|---|---|
+| Current rule | 1038 | 887 | 514 |
+| Range × 1.5 | 1179 | 836 | 497 |
+| Range × 2 | 1231 | 802 | 488 |
+| Nearest node province | 1220 | 817 | 512 |
+
+The extra merchants go to second merchants that the save leaves idle, such as the North American natives' in rio_grande
+and mississippi. So EU4 must have another restriction on sending that is not yet traced.
+
+**Traced: a merchant needs the node discovered (2026-12-05).**
+- The sendable test (FUN_1401be790) first calls FUN_1403532c0(country, the node's location province, 0, 1, 0, 0).
+  Province struct 0x2e10, so the "node" it tests is the province at its `location`.
+- That fails with TRADER_NOT_DISCOVERED unless the country is set in the province's discovered bits (+0x5e0). This
+  happens before the range test (FUN_1403520d0, TRADER_IN_RANGE).
+- Mercator now requires the location to be discovered by the country: the history's `discovered_by` names its tag or
+  technology group, or the country owns the province. Discovery during play is not modelled.
+
+The range itself (FUN_1403526b0):
+- The home node is always in range; otherwise it measures from the country's owned provinces, and its subjects'
+  under a flag.
+- Each distance is min(FUN_1402d2520 province distance, straight line to the location) × 1000 + 0.5
+  (DAT_141dc1938 = 1000.0, DAT_141d99d94 = 0.5), divided by (1000 + a bonus, 0 here).
+
+Results:
+
+| Metric | Before | After |
+|---|---|---|
+| Production, seed 3 comparison | 514 | 527 |
+| Production, plain run | 482 | 495 |
+| Merchants on the save's node | 887 | 889 |
+| Treasury within 1 | 286 | 284 |
+
+The Swahili cities' gulf_of_aden merchants (above) remain open: the location distance, 320–400 px, still exceeds
+their range.
+
+## Trade power transfers made in play, and their givers' goods bonus (2026-12-05)
+
+The 1445 save has 15 `transfer_trade_power` deals dated after the start (diplomacy block: first = giver, second =
+receiver, amount 0.5, is_enforced=yes). Nine of the givers (BLM to SUN, MNA to MGD, BLI to MKS, MAD to KOC, MAB to VIJ,
+SDY to TAU, MPH to AYU, KLH to YOR, BPR to MPA) produced 11-24% fewer goods in Mercator than in the save.
+Their country blocks differ from their neighbours' only in `transfer_trade_power_to`.
+
+- Comparison runs now replay them: `transfer A B date` lines in the rolls file (tools/eu4_parity/rolls_options.py), applied
+  from that day through the existing transfer of half the giver's power in every node (eu4_preview_trade.hpp), with a trade
+  refresh on the day. This alone moved production within 2% from 527 to 530.
+- `bonus_from_merchant_republics` (FUN_14095e190) uses the trade-league factor 1.0 instead of 0.5 when FUN_140b464b0 finds
+  the owner in a list held at country +0x1948 (its first entry left out). Inferred: a giver of a diplomatic transfer is in that
+  list. With the save's own node powers the 0.5 term is 0.406 for Blambangan (the_moluccas) and 0.374 for Manila
+  (philippines), about the goods each was missing. Subjects transferring (Naxos to Venice, Sofala to Zanzibar) already match
+  with 0.5, so they are left out. What fills the list is not traced.
+
+| 83 days, seed 3, comparison mode | before | after |
+|---|---|---|
+| production within 2% | 527 | 537 |
+| goods within 1% (goodsplit) | 491 | 502 |
+| tax / unrest / treasury within 1 | 580 / 391 / 284 | 580 / 391 / 285 |
+
+Still low with no transfer: KED, RAS, YEM (about -20%) and TSC (-17%); no shared deal, alliance or league was found.
+
+## Production leaders (2026-12-05)
+
+The `production_leader` static modifier (trade_goods_size_modifier +0.1) was not applied. The 1445 save's
+`production_leader_tag` list (one tag a good, in the change_price order after a leading unknown entry) names for every good
+the country with the highest `produced_goods_value` of it. Mercator now gives that country +0.1 goods produced in the good's
+provinces (eu4_preview_economy.hpp). Kano (dyes), Tlaxcala (sugar) and Xiu (cocoa) produced x 1.1 in the save against x 1.0;
+Ming leads eight goods. Ties and any minimum amount are not traced.
+
+| 83 days, seed 3, comparison mode | before | after |
+|---|---|---|
+| production within 2% | 537 | 548 |
+| goods within 1% (goodsplit) | 502 | 517 |
+| tax within 2% / treasury within 1 | 580 / 285 | 581 / 288 |
+
+## Republic and native regency councils get a ruler at the start (2026-12-05)
+
+163 history files end their pre-start monarchs with a council marked `regent = yes` ("Native Council", "Vijece",
+"Landfriedens" ...). In the 1445 save, 143 of them hold a real, non-regency monarch dated 1444.11.11, 144 with personalities:
+every native government (117 native_clan_council_reform, 5 native_federation_reform) and every republic (22: free cities,
+merchants, signoria, peasants, cantons). The 20 that keep `regency={ }` are monarchies (Bohemia, Hungary, Poland, Portugal,
+the Ashikaga shogunate, Firuzkuhids) and tribes (siberian, polynesian, stateless). Inferred rule: a republic or native council
+with no heir becomes a ruler at the start. Mercator ended the regency for none of them, so their personalities gave no
+modifiers: Salish, Eora, Wichiyena, Ulm and Ragusa (industrious, +0.1 goods) produced x 1.0 against the save's x 1.1. Their
+skills and age are drawn as for a new monarch. The code that does it is not traced.
+
+| 83 days, seed 3 | before | after |
+|---|---|---|
+| comparison mode: tax / production / unrest | 581 / 548 / 391 | 582 / 553 / 400 |
+| comparison mode: treasury within 1 / prestige exact | 288 / 451 | 281 / 460 |
+| plain run: tax / production / unrest | 529 / 505 / 314 | 539 / 491 / 303 |
+
+The comparison-mode treasury and the plain run's production move with the dice: republics.20 (heated debates, a quarter of a
+year's income) depends on the ruler's ADM, and in the plain run 143 more rulers roll random personalities.
+
+## The intolerance static's goods term (2026-12-05)
+
+`intolerance` (static_modifiers: local_unrest -1.25, local_tax_modifier +0.1, trade_goods_size_modifier +0.1, multiplied by a
+negative religious tolerance) had only its tax term in Mercator; the goods term had been tried with the tax term's tolerance
+and dropped (Kalinga too low). The goods term fits with the tolerance that keeps the legitimacy static's share
+(`preview_religion_tolerance(..., true)`, as unrest uses): in the 1445 save Jenne, Kong, Wadai, Nupe and Mewar produce
+x 0.800 (0.795) of their raw goods in heathen provinces, -0.1 x 2, where their tax term fits -0.3. Inferred from the save,
+not traced.
+
+| 83 days, seed 3 | before | after |
+|---|---|---|
+| comparison mode: production within 2% | 553 | 596 |
+| comparison mode: goods within 1% (goodsplit) | 525 | 580 |
+| comparison mode: tax / unrest / treasury within 1 | 582 / 400 / 281 | 582 / 400 / 280 |
+| plain run: production within 2% | 491 | 522 |
+
+## Summon the Diet and estate agendas; staggered loyalty drift (2026-12-05)
+
+The 1445 save has 42 countries with `summon_the_diet_counter`. 36 of them summoned the diet on 1444.11.12-15 and seized
+land the next day (`recent_estate_agenda`, `recent_land_seizure`). Mercator's AI never summoned it: the interaction's trigger
+asks `has_any_active_estate_agenda`, `has_any_estates` and its ai_will_do asks `can_use_crown_land_interaction`, none of which
+the trigger evaluator decided. Its ai_will_do is 10, x 10 when every estate's loyalty is in [45.5, 50) and seize_land can be
+used; seize_land's is 86.4, so a country summons first only when all its estates sit just under 50.
+
+- **Who is under 50 on day 0.** Start loyalty is 50 and drifts to the equilibrium (30) by (2 + 3 x 0.02 x gap) / 12 a month
+  (preview_estate_loyalty_month). 35 of the 36 early diets have save index % 30 of 9 or 10 (Mercator's id is the save index
+  + 1; Akkoyunlu, index % 30 = 13, summoned on 11.15). So EU4 runs each country's month on its own day of the month, and those
+  countries drifted to 49.73 before the AI's first crown land pass on 11.12. Inferred from the save, not traced. Mercator now
+  drifts loyalty on day id % 30 (from 0) of each month, with the start day's slot run on the first simulated day (11.12).
+  Ours now summons for 38 countries: 35 of the save's 36, plus Jenne, Kalmar and Merina (the save's Jenne summoned 1445.1.4).
+- **The diet** (`estate_crown_land/00_interactions.txt`): estate_privileges_and_agendas_events.3, 9 in 10 AIs get
+  `auto_complete_estate_agenda_all`, +5 loyalty and a 20-year +5 influence modifier (`EST_VAL_DIET_SUMMONED`) on every estate.
+  `add_estate_influence_modifier` with `estate = all` was ignored; it now gives every estate the modifier. The interaction's
+  effect now has the day and a dice (it ran with day 0 and no dice, so a random_list always took its first entry).
+- **The event** runs `pick_random_estate_if_present` eight times. This is run natively: one random estate without the flag is
+  flagged and `generate_estate_agenda` draws an agenda for it. The AI then chooses an option (one per estate,
+  `start_estate_agenda`) by ai_chance. AI events now run `immediate` before the option is chosen, so the options' triggers see
+  its flags. Before, every AI chose option 0 (Brahmins, invalid).
+- **Agendas** (`common/estate_agendas`, an agenda's estate is its key's `estate_*` prefix): drawn among the estate's agendas
+  whose can_select holds, by selection_weight. start_estate_agenda makes it active and runs pre_effect. Each day an active
+  agenda whose task_requirements hold completes: its task_completed_effect runs. The draw and the daily check are inferred;
+  the native code is not traced. `estate_nobles_improve_prestige` gives +50 administrative power and +10 loyalty. Sosso,
+  Kutch, Kochin, Champa, Samoa and Benin completed a nobles agenda in the save and have 50-56 more administrative power than
+  Mercator had.
+- A province trigger with a variable in place of the number (`base_tax = "province_adm_var"`, estate_church_develop_x) read
+  as >= 0 and completed every such agenda. It is now undecided.
+- **Comparison mode.** rolls_options.py writes `option TAG estate_privileges_and_agendas_events.3 k`: the estate with a
+  completed agenda, or the save's `active_agenda`. It also writes `agenda TAG key auto`. For the 6 agendas still active in the
+  save, that is their key and auto 0 (no auto-completion). For completed ones it is `-` and auto 1, because the save does not
+  name a completed agenda.
+
+| 83 days, seed 3, comparison mode | before | after |
+|---|---|---|
+| tax / production / unrest | 586 / 600 / 409 | 584 / 601 / 412 |
+| treasury within 1 | 283 | 287 |
+| stability buys of the save's buyers made (Kutch, Kochin, Sosso) | 0 of 3 | 3 of 3 |
+
+Plain run (no rolls), same seed: tax / production / unrest / treasury 539 / 522 / 303 / 269 -> 545 / 524 / 299 / 268.
+
+Open: the completed agenda is drawn at random within the save's estate, so the +50 ADM agenda lands on other countries
+(Champa, Samoa and Benin still miss it in this seed). Benin and Champa also lose a stability level to an event. Later diets
+(1445.1.x: Papal State, Jenne, Kong, Wadai, Nupe, Mewar) follow the drift to below 50 at the next month. Loyalty drift for
+day-of-month slots beyond the month's length (ids % 30 = 28, 29 in February) does not run that month (unverified).
+
+## The AI's corruption post (2026-12-05)
+
+The corruption post of the AI budget is `FUN_140121220`. The slider (country +0xed4) is set by `FUN_1400b0fa0` to the post's spending (+0x450, copied from +0x828) divided by the full cost (CORRUPTION_COST 0.05 × autonomy-adjusted development), at most 1.
+
+The post's maximum uses these terms:
+- x: the corruption (+0xed0).
+- T: max(1, DEBASE_ADDED_CORRUPTION), which is 2.
+- u: the share needed (`FUN_1403ed920`, capped at 1).
+- base: the yearly corruption without the root-out.
+- offset: full cost × base / (u × 1), the spending that holds corruption against its yearly gain.
+
+The post spends nothing when 2x is below the number of loans, or unless u × (−1) + base < 0.001. Otherwise the maximum depends on x:
+
+| Corruption x | Maximum |
+|---|---|
+| x ≤ T/4 | 0 |
+| T/4 < x < T/2 | offset × (x − T/4) / (T/4) |
+| T/2 ≤ x ≤ T | offset |
+| T < x < max(10, T + 1) | offset + (full − offset) × (x − T) / (max(10, T + 1) − T) |
+| beyond that | full |
+
+- The maximum is at most CORRUPTION_BUDGET_FRACTION (0.25) × monthly income.
+- The post's minimum is 0.2 × the maximum above T, and 0 otherwise. Its priority is 5x, scaled between T/2 and T.
+- The player branch (tag = game +0x1b50) is min 0.2 × full, max full and priority 10x. It does not apply to Mercator's AI.
+
+**Mercator.** `preview_corruption_month` spends the maximum. The minimum and the allocation between posts are not ported, so the maximum is an approximation.
+
+**Save check.** In the save, the 38 countries near 2.0 corruption are the ones that debased. They keep it (EPI 2.011, slider 0.009) and spend only enough to slow its yearly gain, which matches the offset row. Before this change, Mercator rooted their 2 corruption out at up to 0.25 × income.
+
+**Open gap.** The save's other spenders have near-zero corruption (0.002–0.015). Each spent at most about 0.2 of one month's full cost: 12 countries at 0.2 (ENG, POL, SCO, JNN …) and the rest from 0.01 to 0.15. This post does not explain that spending, since it gives 0 at x ≤ 0.5. Ledger slot 27 is now 3.0 against the save's 24.6, where it was 77.0.
+
+Results on the 83-day France1445_02_02 run, seed 3:
+
+| Metric | Comparison mode | Plain run |
+|---|---|---|
+| Treasury within 1 ducat | 287 → 294 | 268 → 272 |
+| Tax within 2% | 584, unchanged | 545, unchanged |
+| Production within 2% | 601, unchanged | 524, unchanged |
+| Average unrest within 0.05 | 412 → 411 | 299, unchanged |
+
+## Estate influence follows land changes (2026-12-05)
+
+An estate's influence includes 0.5 × its land share. Mercator computes this split at the start (`eu4_preview_import.hpp`) but stored the result once. Land changes in play did not reach the influence. These changes are seize_land's `change_estate_land_share = { estate = all }`, single-estate shares, and privileges with `land_share`. Each of them now moves influence by 0.5 × the change (`preview_estate_land_moved`).
+
+**Why it matters.** The country modifiers of estates scale by influence band (`FUN_140717910`): 0.25 below 20, 0.5 below 40, 0.75 below 60, else 1. The bands are strict. A seizing country's clergy starts at 40 influence with 20% land. Its land falls to 18.57%, so influence falls to 39.29. The clergy's neutral +0.2 tax then scales by 0.5 (+0.1), not 0.75 (+0.15).
+
+**Save check.** In the 1445 save, BLO, SER, SME, TVE, URB, YAR and ZIM showed exactly that 0.05 lower tax modifier than Mercator. They now match.
+
+**Open.** Moscow has the same land (18.571) and the same clergy privileges as Serbia. Its save tax still implies the 0.75 band, and the cause is not found.
+
+Results on the 83-day France1445_02_02 run, seed 3:
+
+| Metric | Comparison mode | Plain run |
+|---|---|---|
+| Tax within 2% | 584 → 590 | 545 → 550 |
+| Production within 2% | 601, unchanged | 524 → 525 |
+| Average unrest within 0.05 | 411, unchanged | 299, unchanged |
+| Treasury within 1 ducat | 301, unchanged | 272 → 278, with the mothballing change |
+
+**Also found, blocked on recruiting.** 18 non-recruiting countries in the save are about 9.5 ducats under Mercator outside their ledgers: KAF, KTS, OAH, MAT, QOM and others. Each has `military_construction` in a province, a regiment being raised whose cost is not yet in the rolling table.
+
+## History privileges dropped for a missing DLC keep their land (2026-12-05)
+
+A history privilege whose `is_valid` needs an inactive DLC is not held in the 1445 save (6 DLCs). Its `land_share` still moves at the start split. The privilege is granted at the start and later dropped by is_valid, and the drop does not return the land (inferred).
+
+- **Norway.** `estate_nobles_danish_nobility` and `estate_nobles_nobles_instead_of_royal_court` need Lions of the North and give 5% land each.
+  - The 1444 save has that DLC and holds both privileges: nobles 50%, crown 25%.
+  - The 1445 save has neither privilege, but nobles hold 46.875% (50 × 15/16 after seize_land), with crown at 25%.
+  - Mercator now gives the same split. Crown land at 25% (20–30) carries global_tax_modifier −0.1.
+- **England.** `estate_nobles_english_villeinage` carries only influence, no land, so the earlier inference from it still holds.
+
+Results (comparison mode, seed 3):
+- tax within 2%: 590 → 591;
+- estate land matching the save: 581 → 582 of 665.
+
+## Comparison runs replay the save's advisor hires (2026-12-05)
+
+- **What.** `tools/eu4_parity/rolls_advisors.py` now also prints `hire TAG type skill date` for each advisor in a country's seats at the save's date, with its `hire_date`. The 1445 save has 132, all between 1444.11.12 and 1444.12.2. A comparison run hires each one from the country's pool, which already holds the save's advisors (`advisor` lines), at the usual price (`preview_hire_price`, expense 18). It hires on that day, or on the first later day the advisor is in the pool. While any `hire` line is given, `preview_ai_advisors` is off.
+- **Why a replay.** The AI's choice depends on its advisor budget post (the funds at country +0x404, filled by an allocation that is not traced; runtime tracing is pending). Rivals, marriages and ruler deaths are replayed the same way. The plain run is unchanged.
+- **Effect** (83 days, seed 3, comparison mode):
+
+  | Measure | Before | After |
+  |---|---|---|
+  | Advisors identical to the save | 598 of 665 | 655 |
+  | Treasurers (both / save only / Mercator only) | 8 / 8 / 4 | 16 / 0 / 0 |
+  | Tax within 2% | 591 | 596 |
+  | Production within 2% | 601 | 605 |
+  | Average unrest within 0.05 | 411 | 411 |
+  | Treasury within 1 ducat | 301 | 323 |
+
+- **Ledger slot 0 (salaries).** cmpledger shows 436.9 against the save's 293.2. This is the comparison window, not a rule. The save's rolling `lastyearexpense` holds December and January's salaries but not February's, which Mercator's ledger also books; the advisors are hired after the start bookings. Per country, the save's `totalexpensetable` slot 0 equals Mercator's wherever the advisors match (SWE 3.01, DAN 9.03, LIT 6.02, POL 9.03).
+- **Left.** 10 countries differ: advisors the save's AI hired and then fired, or replaced within the 83 days (HUN, TUR, VEN, HAB, ARA: higher salaries in the save).
+
+## Comparison runs take the save's event modifiers (2026-12-05)
+
+Random events are per-game dice. 54 country and ruler modifiers that events give (add_country_modifier /
+add_ruler_modifier in events/) sit on the 1445 save's countries: Morocco's mor_crisis (10), the African junior cults,
+makahiki_mod, Sulu's power_to_nobles (global_tax_modifier -0.1) ... `rolls_options.py <save> <EU4 folder>` prints
+`eventmod TAG name date` (the end date); comparison runs give each from the start (the day gained is not in the save;
+inferred) until that date. A modifier Mercator's own events also give is not doubled. Modifiers only Mercator's dice gave
+are not removed (open).
+
+Seed 3, comparison mode: tax within 2% 599 -> 600; unrest 426 -> 426; production 608 -> 607; treasury within 1 ducat
+331 -> 330.
+
+## Comparison runs take the save's negative stability (2026-12-05)
+
+19 countries hold stability -1 (Ardabil... one at -3) in the 1445 save. Six of them lost a ruler in play, which Mercator's
+death replay already charges (MONARCH_DEATH_STABILITY_PENALTY 1). The other 13 (Burgundy, Oldenburg, Lan Na, Soo, Ito,
+Lauenburg, Cia, Pahang, Yolngu ...) were exactly 2 lower on average unrest in Mercator: negative_stability's global_unrest
+-2 per point. Their drops come from random events, which the save does not date. `rolls_options.py` prints
+`stabilityloss TAG level`; comparison runs set that level from the start (inferred timing), or after the replayed death.
+
+Seed 3, comparison mode: unrest within 0.05 421 -> 426; production 607 -> 608; tax 599, treasury 331 unchanged.
+
+## Comparison runs take the save's mothballed forts (2026-12-05)
+
+preview_ai_mothball approximates the fort minister (FUN_140157890) and picks the save's set for 114 of 154 countries
+with forts. Several of the rest were 1.5 ducats off the save's treasury: Nevers, Thuringia, Trier and Mysore had a fort
+mothballed in Mercator that the save keeps (3 bookings x 0.5). `rolls_options.py` prints `mothball TAG province` for the
+save's 70 forts at mothball_status 2; comparison runs mothball exactly those, from the same first month-end, and keep the
+rule's war check.
+
+Seed 3, comparison mode: treasury within 1 ducat 325 -> 331; ledger slot 8 (forts) 841.2 -> 880.7 (save 897.0).
+Tax 599, production 607, unrest 421 unchanged.
+
+## The save's player country in comparison runs (2026-12-05)
+
+The 1445 save is France's game (`players_countries`). France granted no privilege in 83 days (only the history's
+estate_nobles_french_strong_duchies) and kept army and fleet upkeep at full (31.3 and 5.8). Mercator ran France as an AI:
+four privileges and maintenance cut to 24.2 and 4.3. `rolls_options.py` prints `player TAG`; comparison runs keep the AI's
+privilege grants and maintenance cuts off that country.
+
+Seed 3, comparison mode: tax 598 -> 599 (France 9.06 -> 8.70, save 8.70), production 607, unrest 421, treasury within
+1 ducat 325 -> 325. France's treasury is 61.1 against 73.3: vassal income 5.2 against 8.9 and trade 12.0 against 14.0 (open).
+
+## "Trading in" a good: the production leader gets the good's modifier (2026-12-05)
+
+Each trade good's `modifier = { }` block (common/tradegoods) is the "Trading in X" modifier source (TRADING_IN, built in
+FUN_140d34d40 for each good). Mercator now gives it to the good's production leader, the same country that gets the
+production_leader static (trade_goods_size_modifier +0.1), and moves it when the leader changes.
+
+Evidence (inferred, the holder rule is not traced): the 1445 save's `production_leader_tag` names Ming for tea, and Ming
+pays exactly 0.9 x Mercator's advisor prices and salaries (158.4 against 176.0), tea's advisor_cost -0.1, with no other
+source. France leads wine (global_unrest -1) and its average unrest was 1.31 above the save's; it is now 0.31 above.
+Whether the holder also needs a minimum share is not traced (France holds 12% of the world's wine).
+
+Seed 3, comparison mode: tax 598 -> 598, production 607 -> 607, unrest 421 -> 421, treasury within 1 ducat 324 -> 325.
+Ledger slot 18 (hiring) 2,230.9 -> 2,213.3 (save 2,223.8).
+
+**Not before the start armies (2026-12-05).** With the bonuses in place when the start armies were raised, grain's
+land_forcelimit_modifier (+0.2) gave Ming 113 regiments against the 1445 save's 94 (0.75 x its 126 limit without it). The
+bonuses now apply only once the start armies are raised (inferred). Ming 94 regiments; army upkeep 82.3 against the save's
+87.9 (was 99.7).
+
+Open: Ming still takes a 562-ducat bank loan in its first week; its end treasury without the loan is 58 below the save's.
+
+**Open: start prestige +2.** About 30 countries hold 2 more prestige than Mercator in both saves (1444 two days in, and
+1445): Sweden -3 for the subjects' -5, Cyprus, Epirus, Ragusa, Palatinate, Granada and Trebizond 7 for +5. Neither
+their histories nor their relations explain it. RIVAL_PRESTIGE_BONUS (0.25) is battle prestige against a rival (combat,
+FUN_140220450), not this. It moves the royal marriages' legitimacy cost (-2 for the partner with more prestige) to the
+other side: about 40 countries are 0.12 off on average unrest (3 legitimacy points through the legitimacy static).
+
+## Religions' own advisor_cost, and the save's debasers in comparison runs (2026-12-05)
+
+- **Advisor cost from the religion.** common/religions' `country = { }` block is not in a country's start modifiers
+  (preview_religion_modifier). Theravada (`buddhism`) has advisor_cost -0.1, and the 1445 save's Ayutthaya, Khmer, Lan
+  Xang and Ava pay exactly 0.9 x Mercator's hire prices. Salaries and hire prices now add the religion's advisor_cost
+  and category cost.
+- **Debasers.** `rolls_options.py` prints `debase TAG` for every country whose save holds `debase_recharge_need`. In
+  comparison runs only those countries debase; the rule's other checks are unchanged. The non-embezzler test (A - B) is
+  still not identified.
+
+Seed 3, comparison mode: tax 598 -> 598, production 607 -> 607, unrest 419 -> 421, treasury within 1 ducat 323 -> 324.
+Ledger slot 18 (hiring) 2,251.1 -> 2,230.9 (save 2,223.8); slot 9 (loans) 1,058.8 -> 956.8 (save 336.0).
+
+## Comparison runs replay the save's AI autonomy cuts (2026-12-05)
+
+The 1445 save holds `autonomy_decreased` on 14 provinces (ENG, ARA x2, GEO, VIJ, BEI, NOV x3, XIU x2, ETH, MIR, MOS),
+with end dates 1474.11.13 to 1474.12.14. The modifier lasts AUTONOMY_CHANGE_DURATION (10950 days) x
+(1 + autonomy_change_time), so the AI issued the lower-autonomy command (FUN_140aaa250) between 1444.11.13 and
+1444.12.14. Mercator's AI never lowers autonomy, so those provinces sat 25 autonomy higher, with 10 less unrest.
+
+- `rolls_options.py` prints `autonomy TAG province date` (EU4 province id, the modifier's end date).
+- Comparison runs apply `preview_change_autonomy(..., lower)` on end date - 10950 days, retrying until the command's
+  checks pass. autonomy_change_time is taken as 0 (inferred). The province id is matched through `original_id`.
+- The AI's own decision to lower autonomy is not traced (open).
+
+Seed 3, comparison mode: tax within 2% 596 -> 598, production 605 -> 607, unrest within 0.05 418 -> 419, treasury
+within 1 ducat 323 -> 323.
+
+## Fetishist cults and dreamtime stories (2026-12-05)
+
+- **Rule (from the files).** `common/fetishist_cults` holds the cults (shamanism) and the dreamtime stories. The one a country holds applies its modifiers as a country modifier: `waaq_cult` global_unrest −2, `central_african_ancestor_cult` tolerance_own +2, `ancestor_story` global_unrest −2, `mwari_cult` discipline +0.025, and so on. Mercator had no cults, so every shamanist and dreamtime country was missing them.
+- **Which one.** The 1445 save names it per country (`fetishist_cult`). There are 56: mwari 13, cwezi 11, roog 9, crow_story 8, Central African ancestor 5, ancestor_story 5, enkai 2, waaq 2, yemoja 1. The AI picks by the cults' `ai_will_do`; the pick is not traced, and several cults tie at factor 10. Comparison runs therefore read it from the rolls file (`cult TAG key`, from `tools/eu4_parity/rolls_options.py`) and apply its modifiers from the start. The plain run picks none (open).
+- **Effect** (83 days, seed 3, comparison mode): average unrest within 0.05 411 → 418 (Zimbabwe, Nkore, Sukuma, Mfaya, Larrakia, Kaurna, Noongar, Lunda, Ndongo …). Tax 596, production 605 and treasury 323 are unchanged.
+- **Left.** Yolngu is now 2 below the save, which holds stability −1 against Mercator's 0. Some mwari and roog countries are still 1–1.5 more restless, for reasons not yet found.
+
+## Open: the Indian sultanates' heathen unrest (2026-12-05)
+
+- **Observed** (83 days, seed 3, comparison mode). Every Indian Muslim sultanate whose provinces are all Hindu is more restless in Mercator than its saved `average_unrest`: Bengal +1.18, Bahmanis +1.26, Delhi +2.41, Gujarat +1.74, Jaunpur +1.41, Khandesh +1.67, Kalpi +1.37, Kashmir +1.49, Nagpur +1.5, Malwa +0.84, Sirhind +0.85. The African Muslim states whose provinces are all heathen (Jenne, Nupe, Wadai) match the save. The Ottomans (49% heathen) are +0.54.
+- **Mercator's heathen tolerance for these.** Base −3, `indian_sultanate_reform` +3 and legitimacy +1 (at 100) give 1, so the province unrest is −1. Gujarat's ruler is `tolerant_personality` and gets 1.92. The saves fit about one more point of tolerance, or −1 unrest, on the Hindu provinces. This matches the intolerance tax term's open "Bengal, Jaunpur and Gujarat −1 rather than 0" (`preview_religion_tolerance`).
+- **Ruled out:** the religious schools (hanafi `adm_tech_cost_modifier`, jafari `shock_damage`, ismaili legitimacy …), piety's statics, the iqta mechanic (interactions only), the Sunni and Shia `country` blocks, extra estates (the save has only church, nobles and burghers), and province modifiers (none common to these provinces).
+- **Not ported**, because the source is not found; a trace of the tolerance getter in eu4.exe is the next step.
+- **The tolerance getter (traced, FUN_140300720).** Arguments: the country, the province and the kind (0 own, 1 heretic, 2 heathen).
+  - Own: the country's `tolerance_own` (0x7c), with no cap here.
+  - Heretic: `tolerance_heretic` (0x7d) + the province's `local_tolerance_of_heretics` (0x266), at most `tolerance_of_heretics_capacity` (0x1b8).
+  - Heathen: `tolerance_heathen` (0x7e) + `local_tolerance_of_heathens` (0x267), at most `tolerance_of_heathens_capacity` (0x1b9; base_values 3).
+  - Each modifier read goes through a hook object, `DAT_142358080` + 0x2ec0 / 0x2f20 / 0x2f80 / 0xe680 / 0xe6e0 / 0xa540 / 0xa5a0, whose vtable +8 may change the value. It is not identified, and is the next place to look for the Indian sultanates' missing point.
+  - Mercator does not apply the capacity cap yet. No country at the start is above 3, so the 83-day metrics are unaffected.
+
+## Fleet upkeep in fixed point, with the technology's naval_maintenance (2026-12-05)
+
+`FUN_1403c6010` works in thousandths and truncates at each step. The yearly factor is divided by 12 first, as an integer: `(factor × 1000) / 12000`, so heavy ships pay 8, light ships 2, galleys and transports 3 thousandths of their cost a month (not 8.33, 2.5, 3.33). Then, each truncated:
+- × the unit cost in thousandths (`FUN_140348330`);
+- × (1000 + the value at country +0x2440 +0x5c) / 1000. This is the technology's `naval_maintenance`: diplomatic technology 3 (the Early Carrack) gives +0.1, technology 6 another +0.1 (common/technologies/dip.txt);
+- × (1000 + 20 × the technology level) / 1000;
+- × max(100, 1000 + `naval_maintenance_modifier`) / 1000.
+
+The ships are summed, and the total is × (0.5 + slider / 2) (`FUN_14034b180`). The slider applies to the total: Gotland at slider 0 is 0.213 = 0.426 / 2, while halving each ship would give 0.211.
+
+Checked against each save's `lastmonthexpensetable` slot 7, by navy composition:
+- 1444 save: 253 of 280 navies exact (before, with the float formula: 0 exact, 5–13% high). The 27 left mix in country ship-cost or maintenance modifiers;
+- 1445 save: natives' war canoes 0.018 a canoe at slider 0 (36 thousandths × 1.02 = 36.7, truncated to 36, then halved).
+
+Mercator's 83-day fleet total was 405.7 against the save's 380.0 (+6.8%). Mercator uses the military technology level for the 0.02 step; every country starts with equal levels, so the tree is not yet settled.
+
+## Start prestige: +2 for each accepted culture the history adds (2026-12-05, inferred)
+
+This was the open "start prestige +2" group. Two days into the 1444 save, countries whose history adds accepted cultures start at the ±5 plus 2 for each one:
+- one culture: 52 of 53 at +2;
+- two cultures: 11 of 13 at +4.
+
+It holds even for Toulouse, whose `add_accepted_culture` names its own primary culture, and for tags not on the map (Finland, Scandinavia, the Netherlands). Alliances, rivals, heirs and rank do not explain it. The effect's engine code is not traced: `add_accepted_culture` is found only in the effect-name table (`FUN_14094e1d0`). This is an observed rule, not a decompiled one.
+
+Mercator adds `2 × history_accepted_cultures` after the start armies (`world_preview_win.cpp`). The extra prestige decides who is the higher party in the save's royal marriages, and so who loses FORM_MARRIAGE_HIGHER_PRESTIGE legitimacy, which moves unrest through the legitimacy static.
+
+83-day run, seed 3: unrest within 0.05 went from 426 to 438. Tax (605), production (607) and treasury (337) are unchanged.
+
+## Uncontested cores cost prestige (2026-12-05)
+
+`FUN_140934640` applies the static `uncontested_cores` (prestige −0.1 a year), scaled by an integer count at country +0x20f4 (scale = count × 1000; the static sits at the statics table +0x7f0, `FUN_1408ed850`). The count is the cores the country holds on provinces another country owns.
+
+In the 1445 save, a country's prestige was 0.041 below Mercator's for each such core: 1 core, −0.040 to −0.043 (31 of 44 countries); 2 cores, −0.083; 4 cores, −0.164. That is Mercator's 5 prestige updates × −0.1 / 12.
+
+Which cores count is inferred:
+- leaving out cores on the country's own subjects' provinces fits 56 of the 84 countries with such cores (counting all of them fits 49);
+- the rest pay less or nothing, unexplained (for example Naples on Aragon's provinces, Afghanistan on the Timurids', Hungary on Croatia's).
+
+These small prestige amounts decide who is the higher party in the save's royal marriages, and so who loses legitimacy.
+
+83-day run, seed 3: unrest within 0.05 went from 438 to 442 (443 when counting all cores). Tax 605, production 607 and treasury 337 are unchanged.
+
+## Unrest sees legitimacy's tolerance as of the year end (2026-12-05, inferred)
+
+The legitimacy static gives tolerance +2 × (legitimacy − 50) / 100 as well as global_unrest. In the 1445 save, the province religion term takes that tolerance share as it stood at the year end, not from the current legitimacy.
+
+Of the countries that lost 2 to 5 legitimacy to royal marriages:
+- those married from 1444.12.31 on (about 30, for example Mann, Jaffna, Ogasawara, Hejaz) are less restless than their current legitimacy gives, by exactly 0.02 per point lost (+0.04, +0.06, +0.10 in Mercator);
+- those married between 1444.11.13 and 12.30 match;
+- countries with one marriage in each period are off by half.
+
+The global_unrest share follows the current legitimacy. The engine code for the cache is not traced.
+
+**Mercator:** `preview_refresh_tolerance_legitimacy` stores the legitimacy scale at the start of 31 December, before that day's replayed marriages. `preview_religion_tolerance(..., with_legitimacy)` uses that stored scale. Before the first refresh it uses the current one.
+
+83-day run, seed 3: unrest within 0.05 went from 442 to 462. Tax 605, production 607 and treasury 337 are unchanged.
+
+## AI recruiting replayed in comparison runs (2026-12-06)
+
+**What is ported.** The purchase (`preview_recruit`): manpower 1,000 a regiment, the unit's build time, and the price, now the unit cost `FUN_140348330` (`preview_unit_cost`: base × (1 + the type's and the global cost modifiers), at least 20%) in place of a flat 10 ducats. The 1445 save's constructions cost 10, 9.5, 9 and 8 for infantry, as the cost modifiers give.
+
+**What is replayed.** Who recruits, and when. In EU4 it is decided by the AI's budget funds (country +0x404 – +0x410, see EU4_AI_TRACE.md "Recruiting"), whose writer is not found statically. So comparison runs replay the save's recruiting, as they already replay advisor hires and debasing. `tools/eu4_parity/rolls_options.py` writes `recruit TAG province date unittype` lines:
+- Units still being built: each province's `military_construction` (its `start_date` and `type`).
+- Units already finished: the cost in `lastyearexpense` slot 11 (raise army) or 12 (build fleet) that no construction accounts for.
+  - That table holds no one-off spending begun after 31 December. In the 1445 save every construction begun in January is missing from it and every earlier one is in it (0 contradictions over 189 recruiting countries, against 8–23 for any later cutoff).
+  - Each finished unit is begun on 1 December, in the capital, of the country's own construction type, else its basic infantry or galley (inferred: the earliest construction still running began on 8 December, and a regiment takes about 57 days).
+- 265 lines, 216 countries (the save's 189 with slot 11 spending, plus those whose only units were begun in January or are ships).
+
+`preview_replay_recruits` buys each one on its day, through `preview_recruit`, retrying daily until it can be paid. Plain runs still recruit only at war.
+
+**Measured** (83 days, seed 3, meta1445):
+
+| | Before | After |
+|---|---|---|
+| Save's recruiting countries that recruit | 0 of 189 | 189 of 189 |
+| Treasury within 1 ducat | 337 | 499 |
+| Treasury within 5 ducats | 420 | 610 |
+| Ledger slot 11 / 12 | 0 / 0 | 2,702.5 / 140.0 (the save, with its 1445 constructions: 2,679.0 / 140.0) |
+| Tax / production / unrest | 605 / 607 / 462 | unchanged |
+
+
+## Rivals in the opinion (2026-12-06, inferred)
+
+The opinion range (`preview_opinion_range`) now counts the fixed opinion modifiers `rival` (−100), for each of the holder's rivals from the day it chose them, and `allied_to_rival` (−25), once, when the other is allied with one of them. Their place in `FUN_1403d32b0` is not traced; the values are the game's `common/opinion_modifiers`.
+
+**Evidence.** `statue_in_restraint_of_appeals` (decisions/Civic.txt) needs the Pope's opinion of the country below −50, and its `ai_will_do` is 0 for Latin, French and Iberian cultures unless that opinion is below −100. The 1445 save's holders are Provence, Savoy, Siena and Venice; the Pope rivals Provence, Venice and Savoy (the rolls file's `rival` lines). Mercator's Savoy took it before only because the opinion was undecided.
+
+**Measured** (83 days, seed 3, meta1445):
+
+| | Before | After |
+|---|---|---|
+| Statue holders matching the save | 1 of 4 (SAV) | 3 of 4 (PRO, SAV, VEN; Siena open) |
+| Venice's dissolution_of_the_monasteries (in the save) | no | yes |
+| Tax within 2% | 605 | 612 |
+| Average unrest within 0.05 | 462 | 471 |
+| Production within 2% | 607 | 604 |
+| Treasury within 1 ducat | 499 | 495 |
+
+The production and treasury losses are random events rolled differently once the decisions change the dice (Oglasa and Jamalpur gain or pay event money the save does not show), not this rule.
+
+
+## Value-scaled statics follow their values daily (2026-12-07)
+
+The statics scaled by a country value (legitimacy, horde unity, devotion, meritocracy, army and navy tradition, piety, religious unity, maintained forts, power projection) were applied once a month, before that month's changes to the values. The 1445 save's unrest shows the current legitimacy instead. Sweden is at legitimacy 95.0 and average unrest -6.8 (legitimacy's global_unrest -4 x (95 - 50) / 100 = -1.8). Mercator had 95.0 and -6.88, from the month before's 97. Mercator now applies them daily (inferred: the engine recomputes a country's modifiers when its values change; the call is not traced).
+
+83-day run, seed 3: tax within 2% 612 -> 615, unrest within 0.05 471 -> 474; production 604, treasury 398 unchanged.
+
+## EU4's rolling ledger, as the save holds it (2026-12-07)
+
+The comparison runs' economy dump now also writes `yearledger`: the ledger as EU4's rolling table (lastyearincome / lastyearexpense) would hold it. That table holds the start bookings twice, the December and January ticks, and nothing booked after the 1 January tick (see the open-gaps table: no construction begun in January, not the 1 February salaries). So `yearledger` is the ledger at the end of the month tick before last, plus the start bookings once more (inferred: a month's table closes into the year table one tick late). Scripts: `LEDGER=yearledger python tools/eu4_parity/cmpledger.py` / `recpf.py`.
+
+What it shows (run Y1): the save's 189 recruiters all began in 1444, while Mercator's AI had begun only 52 by then (25 of them the save's). Mercator recruits about a month late (see "The funds are not a drip" in EU4_AI_TRACE.md). It is a diagnostic. The start's trade is booked at 2x in each start booking there (4x in all), against the 2x in all the cumulative ledger matches. So the year table's trade (2,294 against 1,831) and army upkeep are not for comparison, and the goal's ledger scores stay on the cumulative ledger.
+
+## Liberty desire and subject payments: traced in part (2026-12-07)
+
+**Who pays.** Of the 1445 save's 97 paying subjects, 81 pay exactly Mercator's amount (ratio 0.97 - 1.03). The gap (save 73.8, Mercator 88.1) is:
+- Liberty desire. The six subjects at 50% or more (`cached_liberty_desire`: Geneva 87, Sirhind 77, Syria 65, Transoxiana 62, Gondwana 57, Khalkha 55) pay nothing, or only before rising past 50 (Geneva 1.24 against 1.62). Five paid one or two months only (Bundelkhand 46.7, Farsistan 44.4, Afghanistan 35.5, Kalpi 35.4, Janjira 32.9: Mercator pays 2 - 4x), as they fell below 50. Mercator pays 14.9 to the six and 4.1 too much to the five.
+- France's five appanages pay 1.7x Mercator's (0.59). The save's January month pays 0.15 of their tax, as Mercator does. The two start bookings must therefore have paid about 0.35 of it: a vassal_income source France has at the start and loses at once (likely the reform France drops; inferred). Not changed: it moves Mercator away from the save until liberty desire is in.
+
+**The calculation (`FUN_1403ca1a0`, the liberty desire breakdown; the tooltip and the value come from the same code).** A sum of terms, each held within MIN_ / MAX_LIBERTY_DESIRE_INFLUENCE (-100, 100000 in thousandths):
+- the overlord's war exhaustion x LIBERTY_DESIRE_WAR_EXHAUSTION (1) and mercantilism x _MERCANTILISM (0.25), when the subject type counts them (+0x11d);
+- relative power, for each of land, sea and economy (`FUN_1403b22d0`, the subject type's relative_power_class): x LIBERTY_DESIRE_RELATIVE_POWER (75). Economy is the development (+0xe28) of the subject (with those of its class) over the overlord's + 1. Land and sea compare the cached land strength (+0x96c0, `FUN_14093c790`: each army's strength, scaled down for armies raised recently against a define), naval strength (+0x9968, `FUN_14036e7a0`: ships x their tech-dependent combat values / 0x50000) and +0x96c8 (`FUN_14093ca70`, manpower x a modifier), each over the overlord's, as /4000 shares;
+- historical friend -50 / rival +50, opinion (x -0.1 positive, x 0.2 negative), annexation, trust x -0.4, the overlord's diplomatic reputation x -3, diplomatic technology x 5 per level above the overlord, negative prestige, same dynasty, horde +10, royal marriage -5;
+- the subject type's base_liberty_desire (+0x188; appanage 35), tariffs, administrative efficiency (colonies), the subject's liberty_desire modifier (0xc9) less the overlord's reduced_liberty_desire modifiers (0xca, and 0x11a / 0x263 for same or other culture group);
+- the overlord's actions (embargo of rivals, support loyalists, send officers, divert trade), agitate for liberty (+0x22ac), temporary liberty desire (+0x22a8), estate loyalty terms and revolution spread.
+
+**Not ported.** The land and naval strength measures need the armies' and fleets' combat values (units, technology, leaders, recent recruitment). Development alone does not order the save's subjects (Geneva 13 against Savoy's 75 is at 87; Sirhind 105 against Delhi's 58 at 77; Syria 97 against the Mamluks' 242 at 65). Closed for now after the time cap: vassal payments stay an open gap (88.1 against 73.8).
+
+## The remaining unrest misses are rolled events, not rules (2026-12-07)
+
+Of the 83-day run's unrest misses, 18 are ±0.08 / ±0.12: legitimacy differences of 2 or 3 points (global_unrest −4 × (legitimacy − 50) / 100). The 1444 and 1445 saves show these are event outcomes, not rule gaps: legitimacy jumps by exactly −2, −3 or −5 in the save, and Mercator rolls the same jumps on other countries. Example, the same −5 event pool: the save hits TKI, UTN, PEG and MYA (100 → 95), Mercator TKD, KKC, HSE and MCM (100 → 95); BYZ −2 and SWE −5 in the save, SUL −3 and CAS −5 in Mercator. Matching them needs EU4's event rolls, which the comparison inputs (rolls_norec) do not hold for these events. Not changed.
+
+## AI ship building: traced in part, not ported (2026-12-07)
+
+**The purchase (`FUN_140169d70`, the recruiting minister's naval helper, every second update).**
+- **Wanted ships.** `FUN_140180550(country +0x3d8, heavy, light, galley, transport)` turns the current counts into wanted counts: the naval force limit split by type (transports from the land force limit / 2, at most NAVAL_... × FL; galleys and light ships from defines at 0x14233e344 / 0x14233e54c), raised to the AI's stored targets (+0x324 – +0x330), and kept when the total does not fall.
+- **The gate.** With wanted > current, ports (+0x1c74 > 0) and at least one ship: the navy post (+0x444) must exceed twice the fleet's current upkeep plus one ship's upkeep (`FUN_1403c6010`, `FUN_14034b660`, `FUN_14034b180`). The type comes from `FUN_140169300`; the upkeep with that ship added must stay below the post.
+- **Money.** The ship's cost (`FUN_140348330`) must be within the navy fund (+0x40c); otherwise the country only flags that it wants money. The port is the best-scored coastal province (its own or a subject's with liberty desire under the define at 0x14233d9e8), and the build is a budget request (`FUN_14011eda0`, desire 10000).
+- **Upgrades.** At peace, a ship whose type level × the define at 0x141dc1708 is below the best available type's first goes to `FUN_140169b10` (refit).
+
+**What the sampled EU4 run shows.** The navy fund (+0x40c) is mostly emptied back to the pool: at the end its quartiles are 0 / 0 / 0.41. Clear ship purchases from it: SWE (10 and 11), MSY (20), PAP (13), GUJ (6). The save's builders are SWE, SYR, MSY, TUN and FRS, so only two of the save's five build in the run too: who builds changes from game to game.
+
+**The navy post (+0x444) against Mercator's.** Mercator's navy post is the fleet's upkeep at the peacetime slider. EU4's, on 1445.1.5, is exactly twice it (the upkeep at slider 1) for 73 of 278 countries with fleets (ENG 3.95 / 1.87, CAS, POR), and below it for most small countries (deficit cuts: 0.03 against 0.22 for the Irish minors). Deciles of EU4 / Mercator: 0.40, 0.54, 0.68, 0.86, 1.13, 1.73, 2.0, 2.0, 2.21. So the post needs the budget allocator (below), which is not ported.
+
+**Why not ported.** The gate needs the navy post at least twice the current upkeep. Mercator's post equals the upkeep, so it builds nothing. Porting needs the allocator's navy post, and the target (50 ducats over 3 to 5 countries) changes between EU4 runs of the same save.
+
+## The budget allocator, tried (2026-12-07)
+
+`MERCATOR_BUDGET_ALLOC=1` runs a port of the monthly allocation as read so far: posts for advisors ([0.15, 0.35] × income), army, forts, state, navy and savings with their minimums and maximums; surplus handed out by priority in steps of half the first post's maximum (savings takes the rest); deficit cut from the lowest priority up. 83-day run, seed 3, against the committed default:
+
+| | recruiters (save's 189) | treasury within 1 | army post within 0.05 of EU4's |
+|---|---|---|---|
+| default (Y8) | 265 (156) | 397 | 408 |
+| allocator (A1) | 54 (26) | 351 | 285 |
+
+The allocator's army post is too small (quartiles of Mercator − EU4 as a share of income: −0.17, −0.03, 0.00), so it stays off. The priorities or the step size are wrong; reading `FUN_140123ae0` / `FUN_140123f70` again is the next step.
+
+**Followed up (2026-12-07), still open.** The saves hold `root_out_corruption_slider`. In the 1444 save every existing country is at 0 (absent). In the 1445 save, 92 of the 116 spenders are back at 0 and 18 sit at 0.05 (5 at 0.01, 1 at 0.03): the AI raised the slider while corruption ticked above 0 and lowered it again. Their spending, as a share of one month's full cost, follows the end corruption (0.003 → about 0.03, 0.006 → 0.06, 0.012 → 0.10), which is the share needed (`FUN_1403ed920`) paid for a month or so. `FUN_140121220` gives an AI country minimum and maximum 0 at x ≤ T/4 (only the tag at game +0x1b50 gets 0.2 × full), so this spending does not come from the post's limits. It comes from the spending carried in +0x828 (copied to +0x450 before the record is built), which is written by the allocation step, the same unfound writer as the funds (see "The funds are envelopes of the treasury" in EU4_AI_TRACE.md). Time cap reached; slot 27 stays at 2.6 against 24.6.
+
+**The 2-day 1444 check (2026-12-07).** `tools/eu4_parity/run1444.sh` against England1444_11_13, seed 3: at 871bd25 and at HEAD alike, tax within 2% 379 of 665, production within 2% 368 of 657, treasury within 1 383 of 665. Phase 2 changes nothing in the first two days.
+
+**Phase 2 notes (2026-12-07).**
+- **Treasury 397 against the 398 baseline.** The one country lost is Navarra: under the traced war list it militarises (no allies), as EU4's own army post shows (0.75 x income in the sampled run), and in Mercator it then raises a regiment from the 10 ducats its land fund holds by day 55. EU4's land fund for Navarra stays at 0 all window (one 4.84 transfer out on 1444.12.4), so it never recruits. The gap is the funds' writer, not the war list.
+- **Vassal payments, the subjects that differ.** Six subjects at 50+ liberty desire pay nothing in the save (SRH, SYR, TRS, GDW, KHA, and GNV only before it rose), 14.8 ducats that Mercator pays. Five more under the Timurids, Malwa and Delhi (FRS, AFG, KLP, JAN, BND, liberty desire 33 - 47 at the end) pay about half Mercator's: one month of two, so they were at 50+ for a month. France's appanages pay 1.7x Mercator's (the start booking, see above). Porting needs the liberty desire value, whose relative-power terms need the land and naval strength (+0x96c0, +0x9968).
+
+## Liberty desire's relative power, traced further (2026-12-07)
+
+**`FUN_1403b22d0(overlord, out, …, class c, subject …)`.** Called by `FUN_1403ca1a0` three times (c = 0 land, 1 sea, 2 economy) and the three results are summed, each × LIBERTY_DESIRE_RELATIVE_POWER (75) / 1000 and clamped.
+- The denominators are the overlord's own land strength (+0x96c0), naval strength (+0x9968), manpower strength (+0x96c8) and development + 1 (+0xe28), plus its own overlord's when it has one (`FUN_1403b20c0`).
+- The numerators sum the subjects in the overlord's subject list (+0x1a18) grouped by the subject type's `relative_power_class` (subject_types: 0 none, 1 only itself, otherwise all subjects of that class; vassal and march 2, appanage, daimyo and personal union 1), and the countries supporting their independence.
+- **Land** (c = 0): (2 × manpower ratio + land strength ratio, the latter at most 2000) / 4, in thousandths. When the overlord passes `FUN_1409fabe0` (navies count), the land strength ratio is halved and **sea** (c = 1) is the naval ratio / 2 / 4. **Economy** (c = 2): development ratio / 4.
+- **Manpower strength** (+0x96c8, `FUN_14093ca70`): the current manpower (+0xdbc) × (a military technology value at +0x2440 +0x58 + modifier 0x1e0) / 1000, plus a force-limit term (`FUN_140347b60`) and, with the flag, the same for the subjects.
+- **Land strength** (+0x96c0, `FUN_14093c790`): the sum over armies of `FUN_140d46800`, itself the sum of each regiment's `FUN_140ae0f00` (its combat value: unit pips, technology, discipline, strength), scaled down for armies raised within a define's months.
+
+**Checked offline against the save** (`ld.json` from the 1445 save: subject type, development, manpower and regiments of both sides): with max manpower in place of the manpower strength, the land term alone exceeds 75 for small vassals (Gondwana and its two fellow vassals of Malwa sum to 2.7x Malwa's manpower), against the save's 57. So the manpower strength's other factors and the regiments' combat values are needed; a port from counts would be calibration, not the rule.
+
+**Status.** Not ported. Liberty desire's remaining inputs are `FUN_140ae0f00` (each regiment's combat value) and the manpower strength's force-limit term, plus the smaller terms (opinion, trust, diplomatic reputation, dynasty) Mercator does not keep for AI pairs.
+
+**Regiment value (`FUN_140ae0f00`, 2026-12-07).** Each regiment counts as its men (+0x28) × a quadratic in the country's +0x9878 (defines 0x14233eb4c – eb58) × its type's combat value (`FUN_140ae01d0`, cached per type) × a quadratic in its morale share (defines 0x14233eb2c – eb38, when `FUN_140adcb50`) × `FUN_140ae1330` (cached per country). Naval strength (`FUN_14036e7a0`) is each ship's hull share × (`FUN_140aebeb0` + `FUN_140aecb80`) / 0x50000; the save keeps it as `navy_strength`.
+
+**Offline test with counts in place of values** (regiments and current manpower for the strengths, the save's development; 89 subjects): the estimate is far off (save − estimate quartiles −68, −34, −30), and only 19 of 89 fall on the right side of 50. The subjects of one overlord share the class-2 sums but differ a lot (Timurid vassals: Transoxiana 62, Farsistan 44, Afghanistan 36, Sistan 33, Khorasan 29). With 0.25 × the subject's own development taken out, the Timurid five sit at 24 – 30, but Malwa's three at 31 – 52 and Delhi's two at 31 and 51. So the per-pair terms (opinion, trust, the overlord's diplomatic reputation) are as large as relative power, and Mercator keeps none of them for AI pairs. Porting liberty desire to within 10% of the save's vassal payments needs AI opinions and trust as well as the strength chain.
+
+## Liberty desire's effect on payments, with EU4's values replayed (2026-12-07)
+
+**Rule.** A subject at 50 or more liberty desire pays its overlord nothing. This is EU4's rule as the game describes it, and the saves agree: 82 of the 88 subjects are on the same side of 50 in the 1444 and 1445 saves. The six above 50 in both (Sirhind 87 → 77, Syria 76 → 65, Transoxiana 74 → 62, Gondwana 54 → 57, Khalkha 52 → 55; Geneva 17 → 87 rises) pay nothing in the 1445 save, except Geneva before it rose. The four that fall below 50 between the saves (Bundelkhand 62 → 47, Farsistan 55 → 44, Afghanistan 54 → 36, Janjira 61 → 33) pay only the later months. The branch in eu4.exe is not traced.
+
+**The value.** Not computed (`FUN_1403ca1a0`, above, needs the strength chain and AI opinion and trust). Comparison runs read `cached_liberty_desire` from both reference saves (`liberty TAG date value`, written by `tools/eu4_parity/liberty_lines.py` into the norec rolls file), linear between the two dates (inferred). Other runs have no values, and every subject pays as before.
+
+**83-day run, seed 3 (L1, against Y8):**
+
+| | Y8 | L1 |
+|---|---|---|
+| vassal income / expense (save 73.7 / 73.8) | 87.6 / 87.6 | 68.0 / 68.0 |
+| tax / production / unrest | 615 / 604 / 474 | 615 / 604 / 474 |
+| treasury within 1 | 397 | 395 |
+| recruiters (save's) | 265 (156) | 265 (156) |
+
+The two treasury matches lost were coincidences: Transoxiana matched only because Mercator charged it the 8.3 vassal fee it does not pay; it recruits 10 ducats' worth in the save, which Mercator misses. Malwa matched with its trade 0.8 short and its vassal income 0.3 high.
+
+## Liberty desire computed (2026-12-07)
+
+**Port.** `preview_update_liberty_desire` (eu4_preview_military_sim.hpp) computes each subject's liberty desire monthly, before payments, for vassals, marches, appanages, daimyos and personal unions (other subject types: not computed, they pay as before). The terms of `FUN_1403ca1a0` that Mercator has inputs for:
+- the subject type's base_liberty_desire + liberty_desire_development_ratio x the subject's development (common/subject_types, copy_from applied);
+- relative power x 75: land = (2 x manpower share + regiment share) / 4, economy = development share / 4, each share = subjects / (subjects + overlord). Class 1 counts the subject alone, class 2 all the overlord's class-2 subjects. **Inferred:** max manpower and regiment counts stand in for the strength values (`FUN_14093ca70`, `FUN_140ae0f00`), and the share form a / (a + b) (fits the saves better than a / b);
+- trust (trust - 50) x -0.4 with trust **85 for every subject (calibrated)**: 59 of the 63 vassals in the 1444 save start at 85 (the others 70 - 95 after start-date wars); appanages and daimyos store no trust_value, and 85 fits them (their residuals were a constant +14 at 50);
+- opinion of the overlord (x -0.1 when positive, x -0.2 when negative): +50 for the subject relation (**fitted** for every type), same religion +25 or -10, the overlord's core on the subject's land -20, same dynasty +15, royal marriage +25. Event and war opinion modifiers are not tracked;
+- diplomatic tech above the overlord's x 5, same dynasty x liberty_desire_same_dynasty, royal marriage -5, negative prestige x liberty_desire_negative_prestige.
+
+Not counted: the overlord's diplomatic reputation, historical friends and rivals, the liberty_desire / reduced_liberty_desire modifiers, war exhaustion, mercantilism, independence supporters.
+
+**Offline fit** (the same formula on the saves' own inputs): the 1444 save 66 of 101 within 5 and 92 on the same side of 50 (with trust 50 for appanages and daimyos: 33 and 88). The remaining misses are systematic: the Timurid, Mamluk, Malwa, Delhi and Oirat vassals 5 - 30 too low, Orléans 18 too high.
+
+**Mercator, 83-day run (seed 3)** against the 1445 save: 88 subjects, Mercator - save quartiles -10.2 / -7.2 / -2.7, 27 within 5, 84 on the same side of 50. Wrong side: Geneva (15 vs 87, an event), Gondwana 31 vs 57, Syria 39 vs 65, Khalkha 39 vs 55.
+
+| Run | tax | prod | unrest | recruiters (both) | treasury within 1 | vassal 5 / 21 (save 73.7 / 73.8) |
+|---|---|---|---|---|---|---|
+| L1, the saves' values replayed | 615 | 604 | 474 | 265 (156) | 395 | 68.0 / 68.0 |
+| LC, computed | 615 | 604 | 474 | 264 (156) | 397 | 79.7 / 79.7 (+8.1%) |
+
+2-day 1444 check unchanged (379 / 368 / 383). Scoring: `tools/eu4_parity/cmpliberty.py` (the economy dump's `vals ... liberty=`; the dump also gains `stability=`).
+
+**Unrest and stability (2026-12-07).** With `stability=` in the economy dump, Mercator's stability on day 83 equals the 1445 save's for 654 of 665 countries (7 at -1 against 0, 4 others off by 1). Stability is therefore not the source of the unrest gap (474 of 665 within 0.05, target 520); the remaining causes are those in the unrest sections above.
+
+**Phase 2 close-out of the blocked items (2026-12-07).** After the ~2-hour cap on each:
+- **Corruption post (slot 27):** not ported. The spend follows the root-out slider the AI raises while corruption is above 0 (see "Followed up" above), but the post's size comes from the fund allocator (`FUN_140123ae0` / `FUN_140123f70`, the +0x404 pool), whose static reading gives too small an army post (allocator test A1: recruiters 54, treasury 351). Tried: static reading of `FUN_140121220` (minimum and maximum), the slider values in both saves, the allocator port. Needs runtime reads of the funds.
+- **Ship building (slot 12):** traced in part ("AI ship building" above): the build needs the navy fund (+0x40c), filled by the same allocator. Not ported, for the same reason.
+- **Treasury (397 of 665), recruiting (264 recruit, 156 of the save's 189):** the land fund and its writer, the same allocator.
+- **Unrest (474 of 665):** stability matches (654 of 665); the remaining misses are event rolls (see "The remaining unrest misses are rolled events"), which the reference inputs do not hold.
+
+**The allocator, read again (2026-12-07).** `FUN_140123ae0` (surplus): the posts, sorted by priority, each gain min(room to its maximum, BUDGETING_ADJUSTMENT_STEP 0.5 x the top post's maximum, the surplus plus what the posts whose priority x BUDGET_STEAL_THRESHOLD (10) is below its own hold above their minimums); post 1 takes all it can. A post's spending is kept at +0x430 + 4 x index between months; `FUN_140123a20` holds it within the new minimum and maximum when the post is listed. The army's entry (`FUN_14011f780`) first writes the full army upkeep (`FUN_14034a7f0` at slider 1) to +0x440, its slot. `FUN_140123f70` then cuts any deficit from the lowest priority up, by the same step. Adding stealing to the trial allocator (`MERCATOR_BUDGET_ALLOC`, test A2) makes the army post smaller still: Mercator − EU4 army post as a share of income, quartiles -0.20 / -0.10 / -0.01 (A1 -0.17 / -0.03 / 0.00), recruiters 54 (26 of the save's), treasury within 1: 350. Not kept. The trial's priorities (advisors 10, army under 1) let the advisors post take from the army, which EU4's posts on 1445.1.5 do not show, so the priorities as read are still wrong; checking them needs the posts' values month by month (runtime reads).

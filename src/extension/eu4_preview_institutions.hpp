@@ -166,7 +166,7 @@ inline bool preview_can_embrace(preview_catalog const& catalog, unsigned country
 inline bool preview_embrace_institution(preview_catalog& catalog, unsigned country, size_t k, std::mt19937* dice) {
 	if(!preview_can_embrace(catalog, country, k)) return false;
 	auto& c = catalog.countries[country];
-	c.military.treasury -= preview_embrace_cost(catalog, country, k);
+	{ const double cost = preview_embrace_cost(catalog, country, k); c.military.treasury -= cost; c.military.expense_book[28] += cost; }
 	c.institutions.push_back(catalog.institution_keys[k]);
 	auto const& def = catalog.institutions[k];
 	for(auto const& [name, value] : def.bonus) c.start_modifiers[name] += value;

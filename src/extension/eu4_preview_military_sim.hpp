@@ -474,7 +474,152 @@ inline void preview_start_month_tick(preview_catalog& catalog) {
 }
 // Monthly: regiments outside battle refill MONTHLY_REINFORCE of their strength from their owner's manpower pool, morale
 // recovers MORALE_RECOVERY_SPEED of the maximum (more at home), and pools refill with the monthly recovery.
+// Subjects pay their overlord monthly: the subject type's pays_overlord (vassal 1, march 0, personal union 0, eyalet 1.25)
+// x the overlord's vassal_income (base_values 0.1, legitimacy's static 0.1 scaled by (legitimacy - 50) / 100, government
+// reforms) x the subject's monthly tax. Booked as the subject's expense 21 (vassal fee) and the overlord's income 5. From
+// the 1445 save's ledgers: France's appanages pay 0.1497 of their tax (0.15 at legitimacy 100), Muscovy's vassals 0.1384
+// (0.1392 at 89.2), the Timurids' 0.469 (0.1 + 0.33 + 0.039), papal and republican overlords 0.099.
+// A subject at 50 or more liberty desire pays nothing (EU4's rule as the game describes it; the 1445 save: the six subjects
+// above 50 in both reference saves pay nothing, the four that fall below 50 between them pay only the later month; the
+// branch in eu4.exe is not traced). Liberty desire is computed monthly by preview_update_liberty_desire.
+// Comparison runs can still read EU4's values from the reference saves ("liberty" lines, linear between their dates,
+// preview_rolled_liberty) to compare against.
+inline double preview_rolled_liberty(preview_catalog const& catalog, unsigned country) {
+	preview_catalog::rolled_liberty_point const* before = nullptr;
+	preview_catalog::rolled_liberty_point const* after = nullptr;
+	const int today = int(catalog.today);
+	for(auto const& p : catalog.rolled_liberty) {
+		if(p.country != country) continue;
+		if(p.day <= today && (!before || p.day > before->day)) before = &p;
+		if(p.day > today && (!after || p.day < after->day)) after = &p;
+	}
+	if(!before && !after) return -1.0;
+	if(!before) return after->value;
+	if(!after) return before->value;
+	return before->value + (after->value - before->value) * double(today - before->day) / double(after->day - before->day);
+}
+// Liberty desire of a subject towards its overlord (eu4.exe FUN_1403ca1a0, docs/EU4_DECOMPILED_RULES.md "Liberty desire"),
+// the terms Mercator has inputs for, summed and kept within MIN/MAX_LIBERTY_DESIRE 0..100:
+// - the subject type's base_liberty_desire, plus liberty_desire_development_ratio x the subject's development;
+// - relative power x 75 (RELATIVE_POWER_MULTIPLIER): land = (2 x the manpower share + the regiment share) / 4 and
+//   economy = the development share / 4, each share = the subjects' / (the subjects' + the overlord's). Relative power
+//   class 1 counts the subject alone, class 2 every subject of the overlord in class 2 (vassals and marches). eu4.exe
+//   weighs manpower and regiments by their combat value (FUN_14093ca70, FUN_140ae0f00); max manpower and regiment counts
+//   stand in for them, and the share form a / (a + b) is inferred from the saves (fits better than a / b);
+// - trust: (trust - 50) x -0.4, with trust 85 for every subject (calibrated: 59 of the 63 vassals in the 1444 save start at
+//   85, the rest at 70-95 after start-date wars; appanages and daimyos store none, and 85 fits them best). Trust is not
+//   otherwise tracked;
+// - the subject's opinion of its overlord: x -0.1 when positive, x -0.2 when negative. Mercator counts +50 for the
+//   subject relation (fitted for every type), same religion +25 or -10, the overlord's core on the subject's land -20,
+//   same dynasty +15 and royal marriage +25 (common/opinion_modifiers); opinion modifiers from events and past wars are not
+//   tracked;
+// - diplomatic technology above the overlord's x 5; same dynasty x the type's liberty_desire_same_dynasty; royal marriage
+//   -5; negative prestige x the type's liberty_desire_negative_prestige.
+// Not counted: the overlord's diplomatic reputation, historical friends and rivals, modifiers (liberty_desire,
+// reduced_liberty_desire), war exhaustion, mercantilism, the countries supporting independence.
+// Against the saves' cached_liberty_desire (vassals, marches, appanages, daimyos, personal unions): the 1444 save 66 of 101
+// within 5 and 92 on the same side of 50; the 1445 save 84 of 89 on the same side. Other subject types are not computed (-1).
+inline void preview_update_liberty_desire(preview_catalog& catalog) {
+	const size_t n = catalog.countries.size();
+	std::vector<double> development(n, 0.0), regiments(n, 0.0);
+	std::vector<uint8_t> overlord_core(n, 0);
+	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
+		const unsigned owner = catalog.owners[p];
+		if(!owner || owner >= n) continue;
+		auto const& profile = catalog.province_profiles[p];
+		development[owner] += double(profile.development[0] + profile.development[1] + profile.development[2]);
+		const unsigned overlord = catalog.countries[owner].overlord;
+		if(overlord && std::ranges::find(profile.core_countries, overlord) != profile.core_countries.end()) overlord_core[owner] = 1;
+	}
+	for(auto const& army : catalog.armies)
+		if(!army.navy && army.owner < n) regiments[army.owner] += double(army.units.size());
+	static constexpr char const* computed[] = {"vassal", "march", "appanage", "daimyo_vassal", "personal_union"};
+	const auto params = [&](preview_country const& c) -> preview_catalog::subject_liberty_info const* {
+		if(!c.owned || !c.overlord || c.overlord >= n) return nullptr;
+		if(std::ranges::find(computed, c.subject_type) == std::end(computed)) return nullptr;
+		const auto found = catalog.subject_liberty.find(c.subject_type);
+		return found == catalog.subject_liberty.end() ? nullptr : &found->second;
+	};
+	const auto share = [](double a, double b) { return a + b > 0 ? a / (a + b) : 0.0; };
+	for(size_t id = 1; id < n; ++id) {
+		auto& s = catalog.countries[id];
+		auto const* type = params(s);
+		if(!type) { s.liberty_desire = -1; continue; }
+		auto const& o = catalog.countries[s.overlord];
+		double manpower = 0, regs = 0, dev = 0;
+		for(size_t other = 1; other < n; ++other) {
+			auto const& k = catalog.countries[other];
+			if(other != id) {
+				if(type->power_class != 2 || k.overlord != s.overlord) continue;
+				auto const* kt = params(k);
+				if(!kt || kt->power_class != 2) continue;
+			}
+			manpower += k.economy.max_manpower; regs += regiments[other]; dev += development[other];
+		}
+		const double land = (2.0 * share(manpower, o.economy.max_manpower) + share(regs, regiments[s.overlord])) / 4.0;
+		const double economy = share(dev, development[s.overlord]) / 4.0;
+		const bool same_dynasty = !s.ruler_dynasty.empty() && s.ruler_dynasty == o.ruler_dynasty;
+		const bool married = std::ranges::find(s.royal_marriages, s.overlord) != s.royal_marriages.end();
+		const double opinion = 50.0 + (s.religion_key == o.religion_key ? 25.0 : -10.0) - (overlord_core[id] ? 20.0 : 0.0)
+			+ (same_dynasty ? 15.0 : 0.0) + (married ? 25.0 : 0.0);
+		constexpr double trust = 85.0;
+		double ld = type->base + type->development_ratio * development[id] + 75.0 * (land + economy)
+			- 0.4 * (trust - 50.0) + (opinion > 0 ? -0.1 * opinion : -0.2 * opinion)
+			+ 5.0 * std::max(0.0, double(s.tech[1]) - double(o.tech[1]))
+			+ (same_dynasty ? type->same_dynasty : 0.0) - (married ? 5.0 : 0.0)
+			- std::min(0.0, s.prestige) * type->negative_prestige;
+		s.liberty_desire = std::clamp(ld, 0.0, 100.0);
+	}
+}
+inline void preview_pay_overlords(preview_catalog& catalog) {
+	for(size_t id = 1; id < catalog.countries.size(); ++id) {
+		auto& s = catalog.countries[id];
+		if(!s.owned || !s.overlord || s.overlord >= catalog.countries.size() || s.overlord == id) continue;
+		const auto pays = catalog.subject_pays_overlord.find(s.subject_type);
+		if(pays == catalog.subject_pays_overlord.end() || pays->second <= 0) continue;
+		if(s.liberty_desire >= 50.0) continue;
+		auto& o = catalog.countries[s.overlord];
+		const auto rate = o.start_modifiers.find("vassal_income");
+		const double fee = pays->second * std::max(0.0, rate == o.start_modifiers.end() ? 0.0 : rate->second) * std::max(0.0, s.economy.monthly_tax);
+		if(fee <= 0) continue;
+		s.military.treasury -= fee;
+		s.military.expense_book[21] += fee;
+		o.military.treasury += fee;
+		o.military.income_book[5] += fee;
+	}
+}
+// Prestige: the yearly `prestige` modifier (power projection's among them), less `prestige_decay` (base_values 5%) of the
+// current prestige a year, a twelfth each month, cut towards 0 to 0.001 and kept within -100 and 100. The cut is inferred
+// from the saves' fixed-point values: from 5, two updates give 4.960 at power projection 0 or 1 and 4.961 at 2 (step
+// -0.020 then -0.019), -4.960 and -4.958 below 0; all 495 such countries of the 1444 save fit, and 5 updates give the
+// 1445 save's 4.900 / 4.902 / 4.904.
+// The static uncontested_cores (prestige -0.1 a year) applies scaled by the country's count at +0x20f4 (eu4.exe
+// FUN_140934640: the static at the statics table +0x7f0, scale = the count x 1000), the cores it holds on provinces another
+// country owns. In the 1445 save a country's prestige is 0.041 under Mercator's for each such core (1 core: 31 of 44
+// countries at -0.040 to -0.043; 2: -0.083; 4: -0.164), the 5 updates x -0.1 / 12. Which cores count is inferred: leaving
+// out those on its own subjects' provinces fits 56 of the 84 countries with such cores (all cores: 49); the rest, for
+// example Naples on Aragon's or Afghanistan on the Timurids', pay less or nothing, unexplained.
+inline void preview_count_uncontested_cores(preview_catalog& catalog) {
+	std::vector<unsigned> count(catalog.countries.size(), 0);
+	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p)
+		for(const auto c : catalog.province_profiles[p].core_countries)
+			if(c != catalog.owners[p] && c < count.size()
+					&& !std::ranges::any_of(catalog.countries[c].subjects, [&](auto const& sub) { return sub.first == catalog.owners[p]; }))
+				++count[c];
+	for(size_t id = 0; id < catalog.countries.size(); ++id) catalog.countries[id].uncontested_core_prestige = catalog.uncontested_cores_prestige * count[id];
+}
+inline void preview_prestige_month(preview_country& country) {
+	const auto modifier = [&](char const* key) {
+		const auto found = country.start_modifiers.find(key);
+		return found == country.start_modifiers.end() ? 0.0 : found->second;
+	};
+	const double step = (modifier("prestige") + country.uncontested_core_prestige - country.prestige * modifier("prestige_decay")) / 12.0 * 1000.0;
+	country.prestige = std::clamp(country.prestige + std::trunc(step + (step < 0 ? -1e-6 : 1e-6)) / 1000.0, -100.0, 100.0);
+}
 inline void preview_advance_military_month(preview_catalog& catalog, preview_military_sim_rules const& rules = {}) {
+	preview_update_liberty_desire(catalog);
+	preview_pay_overlords(catalog);
+	preview_count_uncontested_cores(catalog);
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
 		auto& country = catalog.countries[id];
 		if(!country.economy.known) continue;
@@ -485,17 +630,15 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 		// first monthly tick already counts it (Jaunpur 112 -> 143 administrative by 1445.1.20).
 		if(id != catalog.player && country.owned && country.military.focus < 0) country.military.focus = 0;
 		for(size_t k = 0; k < 3; ++k) country.military.power[k] = std::min(999.0, country.military.power[k] + preview_monthly_power(country, k));
-		// Prestige: the yearly `prestige` modifier, less `prestige_decay` (base_values 5%) of the current prestige a year, a
-		// twelfth each month, kept within -100 and 100.
+		preview_prestige_month(country);
 		{
-			const auto modifier = [&](char const* key) {
-				const auto found = country.start_modifiers.find(key);
-				return found == country.start_modifiers.end() ? 0.0 : found->second;
-			};
-			country.prestige = std::clamp(country.prestige + (modifier("prestige") - country.prestige * modifier("prestige_decay")) / 12.0, -100.0, 100.0);
+			auto& m = country.military;
+			const double land = preview_land_upkeep(catalog, unsigned(id)), naval = preview_naval_upkeep(catalog, unsigned(id)),
+				forts = preview_fort_upkeep(catalog, unsigned(id)), state = preview_state_upkeep(catalog, unsigned(id), 5632.f, 0u);
+			m.treasury += country.economy.monthly_tax + country.economy.monthly_production + country.economy.monthly_gold - land - naval - forts - state;
+			m.income_book[0] += country.economy.monthly_tax; m.income_book[1] += country.economy.monthly_production; m.income_book[3] += country.economy.monthly_gold;
+			m.expense_book[6] += land; m.expense_book[7] += naval; m.expense_book[8] += forts; m.expense_book[2] += state;
 		}
-		country.military.treasury += country.economy.monthly_tax + country.economy.monthly_production + country.economy.monthly_gold - preview_land_upkeep(catalog, unsigned(id)) -
-			preview_naval_upkeep(catalog, unsigned(id)) - preview_fort_upkeep(catalog, unsigned(id)) - preview_state_upkeep(catalog, unsigned(id), 5632.f, 0u);
 	}
 	// Attrition, as EU4 computes it (decompiled from eu4.exe; docs/EU4_DECOMPILED_RULES.md), in percent of strength a month:
 	//  - supply: the owner's regiments in the province (its weight) over the supply limit, weight / limit when the weight
@@ -685,22 +828,34 @@ inline double preview_land_upkeep(preview_catalog const& catalog, unsigned owner
 	// x (0.5 + the land maintenance slider / 2) (FUN_14034a7f0, the slider at +0xe0c).
 	return (.5 + .5 * country.land_maintenance) * cost * .25 / 12.0 * std::max(.1, 1.0 + preview_start_modifier(country, "land_maintenance_modifier")) * (1.0 + .02 * country.technology_level);
 }
-// Fleet maintenance (eu4.exe FUN_1403c6010): each ship type's cost (heavy 50, light 20, galley 10, transport 12) x its
-// *_MAINT_FACTOR (0.10, 0.03, 0.04, 0.04) a year, / 12 a month, x (1 + NAVAL_TECH_MAINTENANCE_IMPACT 0.02 per technology
-// level). The game's unit cost also carries each country's ship cost modifiers (ideas, traditions), which Mercator does
-// not model: against the 1444 save this is within 2% where heavy ships dominate and runs high for light-ship navies.
+// Fleet maintenance (eu4.exe FUN_1403c6010), in the game's fixed-point thousandths with each step truncated:
+//  - the ship type's yearly *_MAINT_FACTOR (heavy 0.10, light 0.03, galley 0.04, transport 0.04) / 12, truncated: 8, 2,
+//    3, 3 thousandths a month (so a light ship pays 0.002 of its cost, not 0.0025);
+//  - x the unit cost (FUN_140348330: heavy 50, light 20, galley 10, transport 12, x the cost modifiers);
+//  - x (1 + the technology's naval_maintenance, country +0x2440 +0x5c: diplomatic technology 3, the Early Carrack,
+//    gives +0.1);
+//  - x (1 + NAVAL_TECH_MAINTENANCE_IMPACT 0.02 per technology level);
+//  - x (1 + naval_maintenance_modifier), at least MIN_NAVY_MAINTENANCE (0.1).
+// The country's ships are summed, then x (0.5 + the naval maintenance slider / 2) (FUN_14034b180, the slider at
+// +0xe10). Against the saves' last-month fleet ledger: 253 of 280 navies exact in the 1444 save (the float formula
+// before: none; it ran 5-13% high). The technology level used is Mercator's military level; all start at the same.
+inline int64_t preview_ship_upkeep_fixed(preview_country const& country, std::string const& kind) {
+	const int64_t factor = kind == "heavy_ship" ? 100 * 1000 / 12000 : kind == "light_ship" ? 30 * 1000 / 12000 : 40 * 1000 / 12000;
+	const int64_t cost = int64_t(std::llround(preview_unit_cost(country, kind) * 1000.0));
+	int64_t m = cost * factor / 1000;
+	m = m * (1000 + std::llround(preview_start_modifier(country, "naval_maintenance") * 1000.0)) / 1000;
+	m = m * (1000 + 20 * int64_t(country.technology_level)) / 1000;
+	m = m * std::max<int64_t>(100, 1000 + std::llround(preview_start_modifier(country, "naval_maintenance_modifier") * 1000.0)) / 1000;
+	return m;
+}
 inline double preview_naval_upkeep(preview_catalog const& catalog, unsigned owner) {
 	auto const& country = catalog.countries[owner];
-	double cost = 0;
+	int64_t total = 0;
 	for(auto const& army : catalog.armies)
 		if(army.owner == owner && army.navy)
-			for(auto const& unit : army.units) {
-				auto const& kind = catalog.unit_types[unit.type].kind;
-				cost += preview_unit_cost(country, kind) * (kind == "heavy_ship" ? .10 : kind == "light_ship" ? .03 : .04);
-			}
-	// At least MIN_NAVY_MAINTENANCE (0.1) (FUN_1403c6650 with the naval flag).
-	// x (0.5 + the naval maintenance slider / 2) (FUN_14034b180, the slider at +0xe10).
-	return (.5 + .5 * country.naval_maintenance) * cost / 12.0 * std::max(.1, 1.0 + preview_start_modifier(country, "naval_maintenance_modifier")) * (1.0 + .02 * country.technology_level);
+			for(auto const& unit : army.units) total += preview_ship_upkeep_fixed(country, catalog.unit_types[unit.type].kind);
+	total = total * (500 + std::llround(500.0 * country.naval_maintenance)) / 1000;
+	return double(total) / 1000.0;
 }
 // State maintenance (eu4.exe FUN_140a27d90), a month for each owned province: STATE_MAINTENANCE_DEV_FACTOR (0.007) x its
 // development x (1 + its modifiers + STATE_MAINTENANCE_CONTINENT_FACTOR (0.25) off the capital's continent
@@ -754,21 +909,61 @@ inline double preview_fort_upkeep(preview_catalog const& catalog, unsigned owner
 	double cost = 0;
 	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
 		if(catalog.owners[p] != owner) continue;
+		double fort = 0;
 		for(auto const& building : catalog.province_profiles[p].buildings)
-			if(building == "fort_15th") cost += 1;
-			else if(building == "fort_16th") cost += 2;
-			else if(building == "fort_17th") cost += 3;
-			else if(building == "fort_18th") cost += 4;
+			if(building == "fort_15th") fort += 1;
+			else if(building == "fort_16th") fort += 2;
+			else if(building == "fort_17th") fort += 3;
+			else if(building == "fort_18th") fort += 4;
+		// A mothballed fort costs half (eu4.exe FUN_140157890: x 500 / 1000 for mothball status 2).
+		cost += p < catalog.fort_mothballed.size() && catalog.fort_mothballed[p] ? fort / 2.0 : fort;
 	}
 	return cost * std::max(0.0, 1.0 + preview_start_modifier(catalog.countries[owner], "fort_maintenance_modifier"));
 }
-inline std::wstring preview_recruit(preview_catalog& catalog, uint16_t province, unsigned owner, size_t kind) {
+// The AI mothballs forts (eu4.exe FUN_140157890, the fort minister; FUN_140144a30 marks the provinces within
+// FORT_MOTHBALL_SAFETY_DISTANCE (5) of a threat, which is not ported). Approximation, monthly from the first month-end: an AI
+// country at peace whose fort maintenance is above FORT_BUDGET_FRACTION (0.3) x FORT_FRACTION_MILITARIST (1.25) /
+// _CAPITALIST (0.8) x its monthly income mothballs its forts, the dearest first, until it is not. At war its forts are
+// maintained again. The 1445 save: 70 of the 154 countries with forts had mothballed one (mothball_status 2), from
+// December; this rule picks the same set for 114 of the 154.
+inline void preview_ai_mothball(preview_catalog& catalog, unsigned player) {
+	catalog.fort_mothballed.resize(catalog.owners.size(), 0);
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& c = catalog.countries[id];
+		if(!c.owned || id == player) continue;
+		const bool at_war = std::ranges::any_of(catalog.wars, [&](auto const& w) {
+			return std::ranges::find(w.attackers, id) != w.attackers.end() || std::ranges::find(w.defenders, id) != w.defenders.end(); });
+		if(at_war) {
+			for(size_t p = 1; p < catalog.owners.size(); ++p) if(catalog.owners[p] == id) catalog.fort_mothballed[p] = 0;
+			continue;
+		}
+		// Comparison mode: the save's mothballed forts in place of the approximation (the fort minister is not fully traced).
+		if(!catalog.rolled_mothballed.empty()) {
+			for(size_t p = 1; p < catalog.owners.size(); ++p)
+				if(catalog.owners[p] == id) catalog.fort_mothballed[p] = catalog.rolled_mothballed.contains(uint16_t(p)) ? 1 : 0;
+			continue;
+		}
+		const double income = c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold +
+			(id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0);
+		const double fraction = .3 * (c.ai_personality == "ai_militarist" ? 1.25 : c.ai_personality == "ai_capitalist" ? .8 : 1.0);
+		while(preview_fort_upkeep(catalog, id) > fraction * income) {
+			size_t best = 0;
+			for(size_t p = 1; p < catalog.owners.size() && p < catalog.fort_levels.size(); ++p)
+				if(catalog.owners[p] == id && catalog.fort_levels[p] && !catalog.fort_mothballed[p] && (!best || catalog.fort_levels[p] > catalog.fort_levels[best]))
+					best = p;
+			if(!best) break;
+			catalog.fort_mothballed[best] = 1;
+		}
+	}
+}
+// `unit` (optional): the unit type to raise, in place of the country's own type of that kind (comparison replays).
+inline std::wstring preview_recruit(preview_catalog& catalog, uint16_t province, unsigned owner, size_t kind, std::string const* unit = nullptr) {
 	if(kind > 6 || !owner || owner >= catalog.countries.size()) return L"Nothing to recruit";
 	if(province >= catalog.owners.size() || catalog.owners[province] != owner) return L"Regiments are recruited in your own provinces";
 	if(province < catalog.controllers.size() && catalog.controllers[province] && catalog.controllers[province] != owner)
 		return L"The province is occupied";
 	auto& country = catalog.countries[owner];
-	const auto type = std::ranges::find(catalog.unit_types, country.unit_keys[kind], &preview_unit_type::key);
+	const auto type = std::ranges::find(catalog.unit_types, unit ? *unit : country.unit_keys[kind], &preview_unit_type::key);
 	if(type == catalog.unit_types.end()) return L"No unit of that kind is available";
 	const bool ship = kind >= 3;
 	if(ship && (province >= catalog.province_profiles.size() || !catalog.province_profiles[province].coastal)) return L"Ships are built in coastal provinces";
@@ -776,14 +971,298 @@ inline std::wstring preview_recruit(preview_catalog& catalog, uint16_t province,
 	// NMilitary.HEAVY_SHIP_SAILORS_COST 200; LIGHT_SHIP, GALLEY_SHIP, TRANSPORT_SHIP_SAILORS_COST 50.
 	const double crew = kind == 3 ? 200.0 : 50.0;
 	if(ship && country.military.sailors < crew) return L"Not enough sailors";
-	if(country.military.treasury < preview_recruit_ducats[kind]) return L"Not enough ducats";
+	// The price is the unit cost (FUN_140348330, preview_unit_cost): the 1445 save's constructions cost 10, 9.5, 8 ... for
+	// infantry, as the cost modifiers give.
+	const double price = preview_unit_cost(country, type->kind);
+	if(country.military.treasury < price) return L"Not enough ducats";
 	if(!ship) country.military.manpower -= 1000;
 	else country.military.sailors -= crew;
-	country.military.treasury -= preview_recruit_ducats[kind];
+	country.military.treasury -= price;
+	country.military.expense_book[ship ? 12 : 11] += price;
 	// The blockaded static modifier: regiment_recruit_speed and ship_recruit_speed +0.2 (20% longer).
 	const double slower = preview_blockade(catalog, province) >= 1.0 ? 1.2 : 1.0;
 	catalog.recruitments.push_back({province, owner, uint16_t(type - catalog.unit_types.begin()), unsigned(std::lround(preview_recruit_days[kind] * slower))});
 	return {};
+}
+// Comparison mode (MERCATOR_ROLLS_FILE "recruit TAG province date unittype"): the save's AI recruiting, replayed on its day
+// (retried daily until it can be paid). Who recruits is decided by the AI's budget funds (country +0x404 - +0x410), whose
+// writer is not found statically; the purchase itself follows preview_recruit. Unit "-" is the country's basic infantry,
+// "-ship" its galley (inferred, for units the save shows only as spending).
+inline void preview_replay_recruits(preview_catalog& catalog) {
+	static constexpr std::array<char const*, 7> kinds{"infantry", "cavalry", "artillery", "heavy_ship", "light_ship", "galley", "transport"};
+	for(auto& r : catalog.rolled_recruits) {
+		if(r.done || r.day > int(catalog.today) || r.country >= catalog.countries.size() || !catalog.countries[r.country].owned) continue;
+		size_t kind = r.unit == "-ship" ? 5 : 0;
+		std::string const* unit = nullptr;
+		if(r.unit != "-" && r.unit != "-ship") {
+			const auto t = std::ranges::find(catalog.unit_types, r.unit, &preview_unit_type::key);
+			if(t == catalog.unit_types.end()) { r.done = true; continue; }
+			kind = size_t(std::ranges::find(kinds, t->kind) - kinds.begin());
+			unit = &r.unit;
+		}
+		uint16_t province = r.province;
+		if(province >= catalog.owners.size() || catalog.owners[province] != r.country) province = uint16_t(catalog.countries[r.country].capital);
+		r.done = preview_recruit(catalog, province, r.country, kind, unit).empty();
+	}
+}
+inline double preview_advisor_salary(preview_catalog const& catalog, preview_country const& c, preview_country::advisor const& a, int year); // eu4_preview_advisors.hpp
+// The AI's budget envelopes and peacetime recruiting, daily. Observed in EU4 1.37.5 (vanilla, the save's DLC set, a new
+// 1444.11.11 game run 83 days with -start_tag=FRA and a startup command file; country +0x400 - +0x460 and the treasury
+// +0xbb0 read from memory each day, read-only; docs/EU4_AI_TRACE.md "Budget envelopes"):
+//  - the four funds +0x404 (pool), +0x408 (land), +0x40c (navy), +0x410 (reserve) partition the treasury;
+//  - at the start the reserve is 25% of the treasury (12.5 of 50 for 1,300 countries) and the pool the rest;
+//  - every second day (by country) 1.0 ducat leaves the pool and, the next day, it and any new money are split among
+//    pool, land and navy. The split is the budget's (median land 0.35, quartiles 0.30 - 0.40; navy about 0.3). It starts
+//    once the first budget has run (13 - 27 November, most 15 - 18);
+//  - recruiting pays from the land fund (199 countries in the run, 189 in the 1445 save).
+// Ported with the median split (calibrated: 0.35 pool, 0.35 land, 0.30 navy), the drip from the fifth day, and money that
+// leaves the treasury taken from the pool first, then navy, land and reserve (inferred). The code that fills the funds is
+// not found (statically they are written only by FUN_1401dc570's subtraction), so the per-country split is not ported.
+// A country at peace below its land force limit with 1,000 manpower raises one regiment of its infantry in its capital
+// when the land fund covers the price; at war preview_advance_ai recruits from the treasury as before.
+// Whether a country militarises (FUN_14011f1a0, docs/EU4_AI_TRACE.md "Militarising and the army cap"), its neighbour
+// branch: no overlord, fewer than 4 provinces (+0x1344), and a land neighbour that is not allied or our subject whose side
+// in a war (FUN_140503e70, the defenders: below) has no country above 2.5x the neighbour's and 5x our development (+0xe28). Not ported: the government
+// attributes, the overlord's test, 3+ allies, war and rebel threat (at war the country recruits from the treasury).
+// Against the sampled run this picks 305 countries: 203 with an army post above the normal cap, 37 capped (docs/EU4_AI_TRACE.md).
+inline void preview_ai_militarise_month(preview_catalog& catalog) {
+	const size_t n = catalog.countries.size();
+	std::vector<int> provinces(n, 0);
+	std::vector<double> development(n, 0.0);
+	std::vector<std::vector<unsigned>> borders(n);
+	for(size_t p = 0; p < catalog.owners.size(); ++p) {
+		const unsigned o = catalog.owners[p];
+		if(!o || o >= n) continue;
+		++provinces[o];
+		if(p < catalog.province_profiles.size()) for(auto d : catalog.province_profiles[p].development) development[o] += d;
+		if(p >= catalog.neighbors.size()) continue;
+		for(const auto q : catalog.neighbors[p]) {
+			if(q >= catalog.owners.size() || (q < catalog.water_province.size() && catalog.water_province[q])) continue;
+			const unsigned other = catalog.owners[q];
+			if(other && other != o && other < n && std::ranges::find(borders[o], other) == borders[o].end()) borders[o].push_back(other);
+		}
+	}
+	unsigned emperor = 0;
+	for(unsigned c = 1; c < n; ++c) if(catalog.countries[c].owned && catalog.countries[c].is_emperor) { emperor = c; break; }
+	const auto hre = [&](unsigned c) {
+		const auto cap = catalog.countries[c].capital;
+		return cap && size_t(cap) < catalog.province_profiles.size() && catalog.province_profiles[cap].hre;
+	};
+	for(unsigned id = 1; id < n; ++id) {
+		auto& k = catalog.countries[id];
+		k.military.militarise = false;
+		if(!k.owned || k.overlord || provinces[id] < 1 || provinces[id] >= 4) continue;
+		// The war list (FUN_140503e70 for a war goal of type 0x165, the neighbour against us) is two lists, attackers seeded
+		// with the neighbour and defenders with us (result +0x18); FUN_14011f1a0 tests the defenders. Modelled defenders: our
+		// allies, and the Emperor for an HRE member attacked by anyone but the Emperor (inferred; who joins is not traced).
+		k.military.militarise = std::ranges::any_of(borders[id], [&](unsigned nb) {
+			auto const& c = catalog.countries[nb];
+			if(std::ranges::find(k.allies, nb) != k.allies.end() || c.overlord == id) return false;
+			std::vector<unsigned> side(k.allies.begin(), k.allies.end());
+			if(emperor && emperor != id && emperor != nb && hre(id)) side.push_back(emperor);
+			return std::ranges::all_of(side, [&](unsigned x) {
+				return x == id || x == nb || x >= n || (development[x] <= 2.5 * development[nb] && development[x] <= 5.0 * development[id]);
+			});
+		});
+	}
+}
+inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, bool month_start) {
+	static constexpr double share_pool = 0.35, share_land = 0.35, drip = 1.0, reserve_share = 0.25;
+	static constexpr int drip_start = 5;
+	if(month_start || std::ranges::none_of(catalog.countries, [](auto const& c) { return c.military.funds_days >= 0; })) preview_ai_militarise_month(catalog);
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& k = catalog.countries[id];
+		auto& m = k.military;
+		if(id == player || id == catalog.rolled_player || !k.owned || !k.economy.known || !k.capital) continue;
+		auto& f = m.funds;
+		if(m.funds_days < 0) {
+			f = {m.treasury * (1.0 - reserve_share), 0.0, 0.0, m.treasury * reserve_share};
+			m.funds_days = 0;
+		}
+		++m.funds_days;
+		// The savings post starts each month at the month's surplus (FUN_140121f70: +0x7c0 + +0xba0 - +0xba4; read here as
+		// the treasury's change since the last budget, none before the first).
+		if(month_start || m.budget_treasury < 0) {
+			m.budget_saved = m.budget_treasury < 0 ? -1.0 : std::max(0.0, m.treasury - m.budget_treasury); // -1: the start month's, below
+			m.budget_treasury = m.treasury;
+		}
+		const bool at_war = std::ranges::any_of(catalog.wars, [&](auto const& w) {
+			return std::ranges::find(w.attackers, id) != w.attackers.end() || std::ranges::find(w.defenders, id) != w.defenders.end();
+		});
+		static const bool traced_split = std::getenv("MERCATOR_FUND_SPLIT") != nullptr;
+		if(traced_split) {
+			// The traced split (FUN_14018e7f0, docs/EU4_AI_TRACE.md "The fund writer found"), every second day per country.
+			// f[3] is the savings (+0x38 of the AI budget object). Not ported: wanted ships (+0x334; Mercator builds none),
+			// FUN_14018f1e0 (the advisor test) and +0x288d in the savings release, FUN_140099e80's 0.40 / 0.30 / 0.30 split,
+			// and the needs-an-army test that keeps the land share for countries with subjects (taken as false).
+			const double income_regular = std::max(0.0, k.economy.monthly_tax + k.economy.monthly_production + k.economy.monthly_gold
+				+ (id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0)); // inferred: +0x770 entries
+			if(m.savings_cap < 0) m.savings_cap = std::clamp(60.0 * income_regular, 50.0, 500.0); // MAX_SAVINGS 60
+			if(m.funds_days >= drip_start && (id + catalog.today) % 2 == 0) {
+				const bool subjects = std::ranges::any_of(catalog.countries, [&](auto const& c) { return c.owned && c.overlord == id; });
+				double free = m.treasury - f[0] - f[1] - f[2];
+				if(m.treasury < f[3] - 5.0 || at_war || subjects) f[3] = 0.0;
+				else if(free - f[3] >= 5.0) f[3] = std::min(m.savings_cap, f[3] + (free - f[3]) * (m.wants_regiments ? 0.25 : 1.0)); // INCOME_SAVINGS_FRACTION
+				double rest = free - f[3];
+				if(rest <= 1.0) {
+					// Take 1 back at a time until more than 1 is free: the pool, else (pool under 1) the navy, then the land
+					// fund unless regiments are wanted; nothing left zeroes all three.
+					while(rest <= 1.0) {
+						if(f[0] >= 1.0) f[0] -= 1.0;
+						else if(f[2] >= 1.0) f[2] -= 1.0;
+						else if(!m.wants_regiments && f[1] >= 1.0) f[1] -= 1.0;
+						else if(f[1] >= 1.0) f[1] -= 1.0;
+						else { f[0] = f[1] = f[2] = 0.0; break; }
+						rest += 1.0;
+					}
+				} else {
+					double sp = .35, sl = .35, sn = .30;
+					if(k.ai_personality == "ai_diplomat") { sl = .30; sn = .35; }
+					else if(k.ai_personality == "ai_militarist") { sp = .30; sl = .40; }
+					else if(k.ai_personality == "ai_colonialist") { sp = .30; sl = .30; sn = .40; }
+					if(subjects) { sp += sl / 2 + sn / 2; sl /= 2; sn /= 2; }
+					f[0] += rest * sp; f[1] += rest * sl; f[2] += rest * sn;
+					if(m.wants_regiments) { f[1] += f[0] + f[2]; f[0] = f[2] = 0.0; }
+					const double cap = 48.0 * income_regular;
+					f[1] = std::min(f[1], cap); f[2] = std::min(f[2], cap);
+				}
+			}
+		} else {
+		double gap = m.treasury - (f[0] + f[1] + f[2] + f[3]);
+		for(size_t i : {size_t(0), size_t(2), size_t(1), size_t(3)}) {
+			if(gap >= 0) break;
+			const double take = std::min(f[i], -gap);
+			f[i] -= take;
+			gap += take;
+		}
+		if(m.funds_days >= drip_start && (id + catalog.today) % 2 == 0) {
+			const double moved = std::min(drip, f[0]) + std::max(gap, 0.0);
+			f[0] -= std::min(drip, f[0]);
+			f[0] += moved * share_pool;
+			f[1] += moved * share_land;
+			f[2] += moved * (1.0 - share_pool - share_land);
+		}
+		}
+		// Comparison runs replay the save's recruiting instead (preview_replay_recruits): this rule picks the right number
+		// of recruiters (186 against the save's 189) but mostly not the same countries (41 of 189), see the AI trace.
+		if(at_war || m.manpower < 1000 || !catalog.rolled_recruits.empty()) continue;
+		const auto type = std::ranges::find(catalog.unit_types, k.unit_keys[0], &preview_unit_type::key);
+		if(type == catalog.unit_types.end()) continue;
+		const double price = preview_unit_cost(k, type->kind);
+		size_t regiments = 0;
+		for(auto const& army : catalog.armies) if(army.owner == id && !army.navy) regiments += army.units.size();
+		for(auto const& r : catalog.recruitments) regiments += r.owner == id && catalog.unit_types[r.type].land();
+		// The gate (FUN_14016ccf0, no target and no need): the army post (+0x440) less the current army's full upkeep must
+		// cover the price term. Read from the running game: the posts +0x430 - +0x45c sum to the monthly income exactly, the
+		// state post equals state upkeep (660 of 665), the fort post fort upkeep (106 of 154, median ratio 1), the advisor post
+		// about the salaries (at least ADVISOR_BUDGET_FRACTION_MIN 0.15 x income) and the navy post about the fleet's upkeep at
+		// the peacetime slider (median 0.55 of full); the army post takes the rest. Then, simulating the run's own days with
+		// its own posts and upkeep, "land fund >= 8 and post - full upkeep >= 0.8 x one regiment's upkeep" picks 185 of its
+		// 198 recruiters with 64 others (AUC 0.89 for the slack; the room under the force limit 0.42). The army post below
+		// replaces "the rest" (comparison run, port active, slack 0.3 calibrated: 262 recruiters, 154 of the save's 189; treasury within 1: 398).
+		size_t fielded = 0;
+		for(auto const& army : catalog.armies) if(army.owner == id && !army.navy) fielded += army.units.size();
+		const double trade = id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0;
+		double interest = 0;
+		for(auto const& l : m.loans) interest += l.amount * l.interest / 100.0 / 12.0;
+		const double income = std::max(0.0, k.economy.monthly_tax + k.economy.monthly_production + k.economy.monthly_gold + trade);
+		const double land_full = preview_land_upkeep(catalog, id) / std::max(.5, .5 + .5 * k.land_maintenance);
+		const double per_regiment = fielded ? land_full / double(fielded)
+			: price * .25 / 12.0 * std::max(.1, 1.0 + preview_start_modifier(k, "land_maintenance_modifier")) * (1.0 + .02 * k.technology_level);
+		double salaries = 0;
+		for(auto const& a : k.advisors) if(a) salaries += preview_advisor_salary(catalog, k, *a, int((catalog.start_days + catalog.today) / 365));
+		const double adv_post = std::max({k.advisor_budget, salaries, 0.15 * income}), navy_post = preview_naval_upkeep(catalog, id),
+			fort_post = preview_fort_upkeep(catalog, id), state_post = preview_state_upkeep(catalog, id, 5632.f, 0);
+		const double post = income - interest - adv_post - navy_post - fort_post - state_post;
+		// Before the first month tick the savings post starts at the start month's surplus (the start bookings' net: income less
+		// upkeep, salaries and interest; inferred from +0xba0 - +0xba4 being last month's income and expenses).
+		if(m.budget_saved < 0) m.budget_saved = std::max(0.0, income - interest - preview_land_upkeep(catalog, id) - navy_post - fort_post - state_post - salaries);
+		// The army post itself (FUN_14011f780 and the allocation FUN_140123ae0): each month the post is set to the army's
+		// full upkeep and held within [f/2, f] x available income; it gains the surplus left after the posts above it, and
+		// the savings post (priority 0.5, below the army's) starts with last month's surplus. So, read against the sampled
+		// run (posts on 1445.1.5; Mercator's income less the other posts matches EU4's army + savings, median 1.00):
+		// army = min(f x I, max(clamp(full upkeep), I - other posts - last month's surplus)), and a militarising country's
+		// f is 1 (ARMY_FRACTION_MILITARIZE x 0.6 plus FORT_FRACTION_MILITARIZE, capped at 1).
+		//   f = ARMY_BUDGET_FRACTION (0.6) / the ruler personalities' building_budget_multiplier product (at least 1),
+		//       x ARMY_FRACTION_MILITARIST (1.25) for ai_militarist. Not ported: ARMY_FRACTION_PEACEFUL (0.9; the
+		//       peaceful test FUN_14011f650 is not reproduced) and the over-force-limit priority.
+		// With this post, "post - upkeep >= 0.5 x one regiment" on the sampled day picks 193 countries, 145 of the save's
+		// 189 recruiters (0.5); the daily run does best at 0.3 (calibrated).
+		static const std::unordered_map<std::string_view, double> building_budget{ // common/ruler_personalities/00_core.txt
+			{"architectural_visionary_personality", 1.8}, {"great_engineer_personality", 1.8}, {"entrepreneur_personality", 1.5},
+			{"industrious_personality", 1.2}, {"conqueror_personality", .2}, {"legendary_conqueror_personality", .2},
+			{"iron_crowned_personality", .2}};
+		double builder = 1;
+		for(auto const& p : k.ruler_personalities) if(const auto b = building_budget.find(p); b != building_budget.end()) builder *= b->second;
+		const double available = std::max(0.0, income - interest);
+		const double fraction = m.militarise ? 1.0 : .6 / std::max(1.0, builder) * (k.ai_personality == "ai_militarist" ? 1.25 : 1.0);
+		const double low = std::min(fraction / 2, m.militarise ? .75 : .5) * available, high = fraction * available;
+		double army_post = m.militarise ? std::min(post, available)
+			: std::min(high, std::max(std::clamp(land_full, low, high), post - m.budget_saved));
+		// The allocation itself (FUN_140122790 -> FUN_140123ae0 / FUN_140123f70), with the posts Mercator has: each post's
+		// spending starts at its expense held within [minimum, maximum] x available income; a surplus goes down the posts by
+		// priority, at most BUDGETING_ADJUSTMENT_STEP (0.5) x the first post's maximum each (savings takes all it can); a
+		// deficit is cut from the lowest priority up by the same step. Posts: advisors [0.15, 0.35] priority 10 / (1 + loans / 4)
+		// (the hire value term left out); army as above, priority (1 + spending / max) x max(1, (1.5 - regiments / FL) x 2),
+		// / 3 unless militarising, / 10 over the force limit; forts [min(upkeep, max / 2), FORT_BUDGET_FRACTION 0.3 (x 1.33
+		// militarising, x 1.25 ai_militarist, x 0.8 ai_capitalist)], priority (1 + spending / max) x 1.5 militarising; state
+		// maintenance at its upkeep, priority 1 without loans; navy at its upkeep (the sampled run's posts); savings from 0 to
+		// the treasury at last month's surplus, priority 0.5 + loans. MERCATOR_BUDGET_ALLOC=1 (under test).
+		static const bool allocate = std::getenv("MERCATOR_BUDGET_ALLOC") != nullptr;
+		if(allocate) {
+			struct post_record { double low, high, priority, spending; bool savings; };
+			const double loans = double(m.loans.size());
+			const double regiment_share = k.economy.land_force_limit > 0 ? double(regiments) / k.economy.land_force_limit : 1.0;
+			const double fort_upkeep = fort_post;
+			const double fort_fraction = std::min(1.0, .3 * (m.militarise ? 4.0 / 3.0 : k.ai_personality == "ai_militarist" ? 1.25 : k.ai_personality == "ai_capitalist" ? .8 : 1.0));
+			std::array<post_record, 6> r{};
+			r[0] = {.15 * available, .35 * available, 10.0 / (1.0 + .25 * loans), 0, false};
+			r[0].spending = std::clamp(salaries, r[0].low, r[0].high);
+			r[1] = {low, high, 0, std::clamp(land_full, low, high), false};
+			r[1].priority = (1.0 + (high > 0 ? r[1].spending / high : 0.0)) * std::max(1.0, (1.5 - regiment_share) * 2.0) / (m.militarise ? 1.0 : 3.0) / (regiment_share > 1.0 ? 10.0 : 1.0);
+			r[2] = {std::min(fort_upkeep, fort_fraction * available / 2), fort_fraction * available, 0, 0, false};
+			r[2].spending = std::clamp(fort_upkeep, r[2].low, std::max(r[2].low, r[2].high));
+			r[2].priority = (1.0 + (r[2].high > 0 ? r[2].spending / r[2].high : 0.0)) * (m.militarise ? 1.5 : 1.0);
+			r[3] = {state_post, state_post, m.loans.empty() ? 1.0 : 0.0, state_post, false};
+			r[4] = {navy_post, navy_post, 0.0, navy_post, false};
+			r[5] = {0.0, std::max(0.0, m.treasury), .5 + loans, std::min(std::max(0.0, m.treasury), m.budget_saved), true};
+			double balance = available;
+			for(auto const& x : r) balance -= x.spending;
+			std::array<size_t, 6> order{0, 1, 2, 3, 4, 5};
+			std::ranges::stable_sort(order, [&](size_t a, size_t b) { return r[a].priority > r[b].priority; });
+			const double step = .5 * r[order[0]].high;
+			if(balance > 0) {
+				for(const size_t i : order) {
+					if(balance <= 0) break;
+					const double room = r[i].high - r[i].spending;
+					if(room <= 0) continue;
+					const double add = std::min({room, balance, r[i].savings ? room : step});
+					r[i].spending += add;
+					balance -= add;
+				}
+			} else if(step > 0) {
+				for(bool cut = true; balance < 0 && cut;) {
+					cut = false;
+					for(auto it = order.rbegin(); it != order.rend() && balance < 0; ++it) {
+						const double take = std::min({step, r[*it].spending - r[*it].low, -balance});
+						if(take <= 0) continue;
+						r[*it].spending -= take;
+						balance += take;
+						cut = true;
+					}
+				}
+			}
+			army_post = r[1].spending;
+		}
+		if(static std::FILE* log = [] { const char* p = std::getenv("MERCATOR_FUNDS_LOG"); return p ? std::fopen(p, "w") : nullptr; }(); log && (catalog.today == 15 || catalog.today == 30 || catalog.today == 55 || f[1] >= price))
+			std::fprintf(log, "%d %s %.3f %.3f %.3f %.3f %zu %zu %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %d %.3f\n", int(catalog.today), k.tag.c_str(), f[1], post,
+				land_full, per_regiment, regiments, fielded, income, interest, adv_post, navy_post, fort_post, state_post, double(k.economy.land_force_limit), army_post, f[0], int(m.militarise), m.budget_saved);
+		static const double gate_slack = std::getenv("MERCATOR_GATE_SLACK") ? std::atof(std::getenv("MERCATOR_GATE_SLACK")) : 0.3;
+		m.wants_regiments = double(regiments) < std::floor(k.economy.land_force_limit) && army_post - per_regiment * double(regiments) >= gate_slack * per_regiment;
+		if(f[1] < price) continue;
+		if(!m.wants_regiments) continue;
+		if(preview_recruit(catalog, uint16_t(k.capital), id, 0).empty()) f[1] -= price;
+	}
 }
 // Finished regiments join an idle army of their owner in the province, or form a new one.
 inline void preview_advance_recruitment(preview_catalog& catalog) {
@@ -829,7 +1308,7 @@ inline void preview_advance_recruitment(preview_catalog& catalog) {
 inline void preview_ai_maintenance(preview_catalog& catalog, unsigned player) {
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& k = catalog.countries[id];
-		if(id == player || !k.owned) continue;
+		if(id == player || id == catalog.rolled_player || !k.owned) continue;
 		const bool at_war = std::ranges::any_of(catalog.wars, [&](auto const& w) {
 			return std::ranges::find(w.attackers, id) != w.attackers.end() || std::ranges::find(w.defenders, id) != w.defenders.end();
 		});
@@ -849,7 +1328,7 @@ inline void preview_ai_maintenance(preview_catalog& catalog, unsigned player) {
 }
 inline void preview_ai_privileges(preview_catalog& catalog, unsigned player); // eu4_preview_events.hpp
 inline void preview_ai_advisors(preview_catalog& catalog, unsigned player); // eu4_preview_advisors.hpp
-inline void preview_ai_merchants(preview_catalog& catalog, unsigned player); // eu4_preview_trade.hpp
+inline void preview_ai_merchants(preview_catalog& catalog, unsigned player, bool start); // eu4_preview_trade.hpp
 inline void preview_ai_faction_boost(preview_catalog& catalog, unsigned player); // eu4_preview_events.hpp
 // The AI's light ships protect trade. Observed, not traced: the 1444 save (2 days in) has no ship power in any node; the
 // 1445 save (70 days) has protect_mission navies, with ship_power, for 215 of the 229 AI countries whose navies hold ships
@@ -870,7 +1349,7 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 	preview_ai_maintenance(catalog, player);
 	preview_ai_privileges(catalog, player);
 	preview_ai_advisors(catalog, player);
-	preview_ai_merchants(catalog, player);
+	preview_ai_merchants(catalog, player, false);
 	const auto men = [&](preview_army const& army) {
 		double total = 0;
 		for(auto const& unit : army.units) total += unit.strength * 1000.0;

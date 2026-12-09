@@ -380,7 +380,7 @@ inline void read_preview_government_reforms(mercator::eu4::script::Document cons
 			else if(!field.block && (field.key == "heir" || field.key == "monarchy" || field.key == "is_elective" || field.key == "has_harem" ||
 					field.key == "religion" || field.key == "republic" || field.key == "dictatorship" || field.key == "has_meritocracy" || field.key == "papacy" ||
 					field.key == "maintain_dynasty" || field.key == "has_term_election" || field.key == "foreign_slave_rulers" ||
-					field.key == "royal_marriage" || field.key == "native_mechanic" || field.key == "allow_migration" || field.key == "has_devotion"))
+					field.key == "royal_marriage" || field.key == "native_mechanic" || field.key == "allow_migration" || field.key == "has_devotion" || field.key == "lock_level_when_selected"))
 				reform.flags.emplace_back(field.key, field.value == "yes");
 			else if(!field.block && field.key == "duration") reform.duration = std::atoi(field.value.c_str());
 			else if(field.block && field.key == "modifiers") reform.modifiers = preview_modifiers_of(doc, child);
@@ -763,6 +763,7 @@ struct preview_mission {
 	std::string key, icon;
 	int position = 0;
 	std::vector<std::string> required;
+	uint32_t document = 0, trigger = 0, effect = 0, ai_weight = 0; // the trigger, effect and ai_weight blocks in catalog.event_documents[document]
 };
 struct preview_mission_series {
 	std::string key;
@@ -771,7 +772,7 @@ struct preview_mission_series {
 	preview_start_condition potential;
 	std::vector<preview_mission> missions;
 };
-inline void read_preview_mission_series(mercator::eu4::script::Document const& doc, std::vector<preview_mission_series>& series) {
+inline void read_preview_mission_series(mercator::eu4::script::Document const& doc, std::vector<preview_mission_series>& series, uint32_t document = 0) {
 	if(doc.nodes.empty()) return;
 	for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
 		if(!doc.nodes[top].block) continue;
@@ -789,9 +790,13 @@ inline void read_preview_mission_series(mercator::eu4::script::Document const& d
 			if(node.key == "potential") { entry.potential = read_preview_start_condition(doc, child); has_potential = true; continue; }
 			if(node.key == "potential_on_load" || node.key == "ai") continue;
 			preview_mission mission{node.key};
+			mission.document = document;
 			int position = 0;
 			for(auto field = node.first_child; field; field = doc.nodes[field].next_sibling) {
 				auto const& item = doc.nodes[field];
+				if(item.block && item.key == "trigger") mission.trigger = field;
+				else if(item.block && item.key == "ai_weight") mission.ai_weight = field;
+				else if(item.block && item.key == "effect") mission.effect = field;
 				if(!item.block && item.key == "icon") mission.icon = item.value;
 				else if(!item.block && item.key == "position") position = int(preview_script_number(item.value));
 				else if(item.block && item.key == "required_missions")

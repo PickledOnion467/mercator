@@ -3,6 +3,7 @@
 #include "mercator/eu4/script.hpp"
 #include <climits>
 #include <optional>
+#include <set>
 #include <array>
 #include <memory>
 #include <unordered_map>
@@ -27,6 +28,10 @@ struct preview_mission_cell {
 	std::wstring name, required;
 	std::string icon;
 	bool shield = false; // the series has has_country_shield
+	std::string key; // the mission's key, its prerequisites' keys, and its trigger and effect (event_documents[document])
+	std::vector<std::string> required_keys;
+	uint32_t document = 0, trigger = 0, effect = 0, ai_weight = 0;
+	bool completed = false;
 };
 
 struct preview_country {
@@ -61,7 +66,7 @@ struct preview_country {
 	// 0xa8 is_elective, 0x178 has_harem): the reforms' top-level `heir = yes` etc. over defaults_reform, the basic reform
 	// first; is_elective and has_harem only with their DLC conditionals.
 	bool gov_heir = false, gov_monarchy = false, gov_elective = false, gov_harem = false, gov_known = false;
-	bool gov_devotion = false; // a reform's has_devotion (theocracies): uses_devotion
+	bool gov_devotion = false; // a reform with has_devotion = yes (uses_devotion: theocracies)
 	// Further attributes (offsets 0x90 religion, 0x98 republic, 0xa0 dictatorship, 0xd0 has_meritocracy, 0x170 papacy).
 	bool gov_religion = false, gov_republic = false, gov_dictatorship = false, gov_meritocracy = false, gov_papacy = false, gov_maintain_dynasty = false;
 	// Term elections (has_term_election, the reform's duration in years; the last election, days from the start: the
@@ -78,6 +83,8 @@ struct preview_country {
 	double splendor = 0; // ages' splendor (country +0x48): monthly_splendor a month with Mandate of Heaven; add_splendor
 	// Dynamic power projection (add_power_projection): type -> current value (eu4_preview_events.hpp).
 	std::vector<std::pair<std::string, double>> power_projection;
+	// Rivals (country, day chosen): comparison runs read them from the save (MERCATOR_ROLLS_FILE "rival A B date").
+	std::vector<std::pair<unsigned, int>> rivals;
 	bool gov_term_election = false;
 	bool gov_foreign_slave_rulers = false, gov_royal_marriage = true; // defaults_reform: royal_marriage = yes
 	// Reform flags nomad (is_nomad), native_mechanic (is_native_tribe) and allow_migration (is_migratory_tribe).
@@ -103,6 +110,8 @@ struct preview_country {
 	};
 	std::array<std::optional<advisor>, 3> advisors;
 	std::vector<advisor> advisor_pool;
+	bool pool_from_rolls = false; // comparison mode: the pool comes from the rolls file's advisors, not Mercator's roll
+	std::string cult; // the fetishist cult or dreamtime story held (comparison runs: the save's, "cult" lines)
 	// Subjects at the start date (history/diplomacy): country index and localised subject type.
 	std::vector<std::pair<unsigned, std::wstring>> subjects;
 	bool is_emperor = false; // the Holy Roman Emperor at the start (history/diplomacy)
@@ -138,12 +147,16 @@ struct preview_country {
 	double mercantilism = 10, republican_tradition = 0, piety = 0, devotion = 0, papal_influence = 0, horde_unity = 0,
 		army_professionalism = 0, meritocracy = 0, church_power = 0;
 	std::vector<std::string> ruler_modifiers; // add_ruler_modifier names for the current ruler (history and events)
+	std::vector<std::pair<uint16_t, int>> ai_wanted; // the AI's wanted provinces (compact id, value): eu4.exe conquer_prov, mission term (preview_ai_mission_wants)
 	std::unordered_map<std::string, uint16_t> flag_dates; // day each country flag was set (had_country_flag)
 	// Start-date relations (history/diplomacy) and the subject relation.
 	std::vector<unsigned> allies, royal_marriages, guaranteed_by;
 	unsigned overlord = 0;
 	unsigned trade_league_leader = 0; // the trade league this country is a member of (its leader), 0: none
+	unsigned transfer_trade_to = 0; // comparison runs: the country the save's AI agreed to transfer trade power to, from transfer_trade_day
+	int transfer_trade_day = 0;
 	std::string subject_type; // common/subject_types key when a subject
+	double liberty_desire = -1; // a subject's liberty desire, computed monthly (preview_update_liberty_desire); -1 when not computed
 	std::array<unsigned, 3> tech{}; // administrative, diplomatic, military technology levels
 	std::vector<std::string> institutions; // embraced institutions (common/institutions keys)
 	std::vector<std::string> accepted_culture_keys; // the history's accepted cultures (keys)
@@ -170,16 +183,25 @@ struct preview_country {
 	// Script keys for triggers evaluated during play (eu4_preview_events.hpp).
 	std::string religion_key, religion_group_key, culture_key, culture_group_key, government_key, technology_group_key;
 	std::vector<std::string> reform_keys;
+	// Reform levels left empty at the start: a dropped reform (potential failed) with lock_level_when_selected keeps its
+	// level as "" in EU4's reform stack, still counted as filled (preview_reform_levels_filled).
+	std::vector<size_t> vacant_reform_levels;
 	std::vector<std::string> historical_friends, historical_rivals; // tags from the country history
 	std::string secondary_religion_key; // the history's secondary_religion (syncretic faith), empty when none
 	std::vector<std::string> privilege_keys; // estate privileges held (the history's set_estate_privilege)
 	std::unordered_map<std::string, int> privilege_granted; // privilege -> the day it was granted (absent: at the start)
 	std::unordered_map<std::string, int> interaction_ready; // crown land interactions: the day each may be used again
+	// Estate agendas (common/estate_agendas): the agenda generate_estate_agenda drew for each estate (index into
+	// preview_catalog::estate_agendas), the active one (-1: none) and the agendas completed per estate.
+	std::unordered_map<std::string, int> agenda_cache;
+	int active_agenda = -1;
+	std::unordered_map<std::string, int> agendas_completed;
 	struct timed_modifier { std::string name; uint16_t until = 0; };
 	std::vector<timed_modifier> timed_modifiers;
 	bool free_city = false; // a starting reform with free_city = yes
 	bool ruler_female = false; // from the country history's monarch (female = yes)
 	std::vector<std::string> ruler_personalities; // add_ruler_personality in the history since the ruler took the throne
+	std::unordered_map<std::string, double> personality_applied; // the ruler personalities' modifiers in start_modifiers
 	bool personalities_rolled = false; // the ruler's personalities are complete (preview_ruler_personalities_month)
 	std::string ai_personality; // common/ai_personalities key drawn at the start (preview_start_ai_personalities)
 	bool rank_defaulted = false; // the history sets no government_rank at the start (the default applies)
@@ -230,6 +252,7 @@ struct preview_country {
 	std::vector<merchant> merchants_placed;
 	int merchant_ai_next = -1; // the AI's next merchant evaluation day (eu4.exe: every 10-24 days)
 	double advisor_budget = -1; // the AI's advisor budget post (+0x430[0]), kept month to month; -1: not set yet
+	int last_debase = INT_MIN; // the day of the last debase_currency (country +0x109c, in months there)
 	std::vector<double> estate_influence, estate_land;
 	// Per estate (same order): loyalty (ESTATE_DEFAULT_LOYALTY 30 at the start; no drift toward an equilibrium yet) and
 	// timed influence modifiers from events (estate index, desc key, influence, until day; 0 = permanent).
@@ -243,6 +266,9 @@ struct preview_country {
 	double crown_land = 100;
 	bool estates_known = false;
 	unsigned rank = 0, religion_icon = 0, technology_level = 0, forts = 0;
+	unsigned history_accepted_cultures = 0; // add_accepted_culture left standing in the history at the start date
+	double tolerance_legitimacy_scale = -1; // the legitimacy static's scale as tolerance (unrest) sees it, refreshed yearly; < -0.5: none yet
+	double uncontested_core_prestige = 0; // the static uncontested_cores x its cores on provinces others own (yearly prestige)
 	// The newest unit of each kind the start technology has unlocked, as EU4's military and technology views list
 	// them: infantry, cavalry, artillery, heavy ship, light ship, galley, transport (empty when none).
 	std::array<std::wstring, 7> units;
@@ -281,6 +307,31 @@ struct preview_country {
 		// Ducats. The start treasury is EU4's max(2 x monthly tax, 50) (docs/EU4_DECOMPILED_RULES.md). It grows by tax and
 		// production and pays land, naval, fort and state upkeep monthly: trade and advisors are not modelled.
 		double treasury = 0;
+		// The AI's budget envelopes (eu4.exe country +0x404 pool, +0x408 land, +0x40c navy, +0x410 reserve), which always sum
+		// to the treasury (preview_ai_budget_funds). funds_days counts the days since they were set up.
+		std::array<double, 4> funds{};
+		int funds_days = -1;
+		// The monthly budget's inputs for the army post (preview_ai_budget_funds): the treasury when the last budget ran, the
+		// savings post's starting value (last month's surplus) and whether the country militarises (FUN_14011f1a0).
+		double budget_treasury = -1, budget_saved = 0;
+		bool militarise = false;
+		// The traced fund split (FUN_14018e7f0, MERCATOR_FUND_SPLIT): the savings cap (+0x210, set once; -1 unset) and whether the
+		// recruiting gate passed on the last check (SetNeedsRegiments, country +0x710 != -1).
+		double savings_cap = -1;
+		bool wants_regiments = false;
+		// The ledger since the start, in eu4.exe's slots (income FUN_140af28a0: 0 tax, 1 production, 2 trade, 3 gold, 9 loans
+		// (debasing books here too), 11 events, 12 spoils of war; expenses FUN_140af29f0: 0 advisor salaries, 1 interest, 2 state,
+		// 6 army, 7 fleet, 8 forts, 10 missionaries, 11 raising armies, 12 building fleets, 14 buildings, 16 repaid loans, 18
+		// hiring advisors, 19 events, 27 rooting out corruption, 28 embracing institutions, 31 trade company investments), to
+		// compare with a save's lastyearincome / lastyearexpense. Booked where the treasury changes; not read by the rules.
+		std::array<double, 19> income_book{};
+		std::array<double, 38> expense_book{};
+		// EU4's rolling table (lastyearincome / lastyearexpense) as a save shows it: the 1445 save holds both start bookings and
+		// everything up to and including the 1 January month tick, but no construction begun in January and not the 1 February
+		// tick (docs/EU4_DECOMPILED_RULES.md "Ledger slots outside 10%"; inferred: a month's table closes into the year table
+		// one month tick late). So: the ledger at the end of the month tick before last, plus the start bookings once more.
+		std::array<double, 19> income_tick{}, income_closed{}, income_start{};
+		std::array<double, 38> expense_tick{}, expense_closed{}, expense_start{};
 		// Bank loans (eu4_preview_war.hpp preview_advance_loans): amount, yearly interest in percent, months left.
 		struct loan { double amount = 0, interest = 4; unsigned months = 60; };
 		std::vector<loan> loans;
@@ -521,7 +572,9 @@ struct preview_catalog {
 	std::vector<unsigned> great_powers;
 	// common/ruler_personalities: event_documents index, ruler_allow's allow and chance, and the general chance.
 	struct personality_def { std::string key; uint32_t document = 0, ruler_allow = 0, ruler_chance = 0, chance = 0,
-		heir_allow = 0, heir_chance = 0, consort_allow = 0, consort_chance = 0, allow = 0; };
+		heir_allow = 0, heir_chance = 0, consort_allow = 0, consort_chance = 0, allow = 0;
+		std::vector<std::pair<std::string, double>> modifiers; // the country modifiers a ruler with it gives
+		bool wants_debase = false, wants_avoid_debase = false; }; // the AI flags the debase tick reads (+0x4bd, +0x4c0)
 	std::vector<personality_def> personality_defs;
 	// common/ai_personalities: event_documents index and the chance block (factor and modifier blocks).
 	struct ai_personality_def { std::string key; uint32_t document = 0, chance = 0; };
@@ -542,7 +595,7 @@ struct preview_catalog {
 	std::vector<gov_power_def> gov_power_defs;
 	std::unordered_map<std::string, size_t> gov_power_index; // "mechanic|power" -> gov_power_defs index
 	// common/province_triggered_modifiers: potential and trigger (event_documents index and nodes).
-	struct triggered_modifier_def { uint32_t document = 0, potential = 0, trigger = 0; std::vector<std::pair<std::string, double>> modifiers; };
+	struct triggered_modifier_def { uint32_t document = 0, potential = 0, trigger = 0, on_activation = 0, on_deactivation = 0; std::vector<std::pair<std::string, double>> modifiers; };
 	std::unordered_map<std::string, triggered_modifier_def> province_triggered_modifiers;
 	// Trading bonus holders per trade good (eu4_preview_trade.hpp preview_trading_bonus_month); unset until computed.
 	std::unordered_map<std::string, std::vector<unsigned>> trading_bonus;
@@ -566,6 +619,11 @@ struct preview_catalog {
 	std::vector<std::shared_ptr<mercator::eu4::script::Document>> event_documents;
 	struct event_entry { std::string id; uint32_t document = 0, node = 0, trigger = 0; bool triggered_only = false; double mtth_months = 0; bool province = false; };
 	std::vector<event_entry> country_events;
+	// decisions/*.txt country_decisions, in load order (the AI takes the first that qualifies): the blocks' node indexes in
+	// event_documents[document], 0 when absent.
+	struct decision_entry { std::string key; uint32_t document = 0, potential = 0, allow = 0, effect = 0, ai_will_do = 0; };
+	std::vector<decision_entry> decisions;
+	std::vector<std::pair<unsigned, size_t>> decisions_taken; // (country, decision index), in order, for MERCATOR_PROVINCE_DUMP
 	// Per country event (same order), the tag its trigger requires at the top level (`tag = X`), empty when none: a
 	// filter that skips the trigger for every other country (filled on first use).
 	std::vector<std::string> event_required_tags;
@@ -624,6 +682,54 @@ struct preview_catalog {
 	struct advisor_type { std::string key; unsigned category = 0; std::vector<std::pair<std::string, double>> modifiers; std::wstring name, effect;
 		uint32_t document = 0, chance = 0, ai_will_do = 0; }; // chance / ai_will_do: those blocks in event_documents (0: none)
 	std::vector<advisor_type> advisor_types;
+	// common/fetishist_cults (fetishist cults and the dreamtime stories): each one's country modifiers.
+	std::map<std::string, std::vector<std::pair<std::string, double>>> cults;
+	// Comparison mode (MERCATOR_ROLLS_FILE "advisor" lines): a reference save's advisors, each joining its country's pool on
+	// its appear day (days since the start).
+	struct rolled_advisor { unsigned country = 0; int appear = 0; bool added = false; preview_country::advisor a; };
+	std::vector<rolled_advisor> rolled_advisors;
+	// Comparison mode ("hire TAG type skill date"): the advisors in the save's seats, hired on the save's hire_date in place of
+	// the AI's choice (preview_ai_advisors stays off while any is given: the AI's advisor budget post is not traced).
+	struct rolled_hire { unsigned country = 0; int day = 0; std::string type; int skill = 1; bool done = false; };
+	std::vector<rolled_hire> rolled_hires;
+	struct rolled_recruit { unsigned country = 0; uint16_t province = 0; int day = 0; std::string unit; bool done = false; };
+	std::vector<rolled_recruit> rolled_recruits; // comparison mode: the save's AI recruiting (preview_replay_recruits)
+	struct rolled_autonomy { unsigned country = 0; uint16_t province = 0; int day = 0; bool done = false; };
+	std::vector<rolled_autonomy> rolled_autonomy_cuts;
+	// "Trading in" a good: each good's `modifier` block (common/tradegoods; tea advisor_cost -0.1, wine global_unrest -1)
+	// and the country it is applied to now (the good's production leader, preview_aggregate_economy).
+	std::unordered_map<std::string, std::vector<std::pair<std::string, double>>> goods_trading_bonus;
+	std::unordered_map<std::string, unsigned> trading_bonus_holder;
+	bool start_armies_raised = false; // the start armies are raised (world_preview_win.cpp): trading bonuses apply from then on
+	std::set<unsigned> rolled_debasers;
+	// comparison mode: EU4's cached liberty desire of a subject on a day (MERCATOR_ROLLS_FILE "liberty TAG date value"; the
+	// reference saves' cached_liberty_desire), read between its points by preview_rolled_liberty. Liberty desire is not computed.
+	struct rolled_liberty_point { unsigned country = 0; int day = 0; double value = 0; };
+	std::vector<rolled_liberty_point> rolled_liberty;
+	// comparison mode: event modifiers the save's countries hold (random events' dice), with their end day (-1: none)
+	struct rolled_event_modifier { unsigned country = 0; std::string name; int until = -1; bool done = false; };
+	std::vector<rolled_event_modifier> rolled_event_modifiers;
+	std::set<std::string> event_source_modifiers; // comparison mode: modifiers events give (eventsource lines)
+	std::set<uint16_t> rolled_mothballed; // comparison mode: the forts the save holds mothballed (mothball_status 2)
+	unsigned rolled_player = 0; // comparison mode: the save's player country (no AI privilege grants or maintenance cuts) // comparison mode: the countries the save shows debasing (debase_recharge_need)
+	std::map<std::pair<unsigned, std::string>, size_t> rolled_event_options;
+	// Comparison runs: the save's estate agenda per country ("agenda TAG key auto": key "-" when the save does not name it;
+	// auto: summon_the_diet gave the auto-completion flag).
+	struct rolled_agenda { std::string key; bool auto_complete = true; };
+	std::map<unsigned, rolled_agenda> rolled_agendas;
+	struct rolled_marriage { unsigned first = 0, second = 0; int day = 0; };
+	std::vector<rolled_marriage> rolled_marriages; // comparison runs: the save's royal marriages, replayed on their dates
+	// Comparison runs ("death" lines): the save's ruler deaths, each on its day, with the new ruler's skills (adm, dip, mil;
+	// -1 to keep Mercator's draw); heirless: the heir died first; personalities: the "ruler" line's, which are the new
+	// ruler's. With any such line, the daily natural-death roll of rulers is off.
+	struct rolled_death { unsigned country = 0; int day = 0; std::array<int, 3> skills{-1, -1, -1}; bool heirless = false; std::vector<std::string> personalities; };
+	std::vector<rolled_death> rolled_deaths;
+	// Comparison runs ("stability TAG level"): the stability the save's AI bought with administrative power; bought here on
+	// the first AI tick whose power covers the cost (the AI's own rule, FUN_1400b6d00 with an unidentified reserve, is not ported).
+	std::map<unsigned, double> rolled_stability;
+	std::map<unsigned, double> rolled_stability_loss; // comparison mode: a negative stability the save holds (random events, not dated)
+	bool replay_deaths = false;
+	std::map<unsigned, std::string> rolled_deities; // comparison runs: country -> the save's personal_deity // comparison runs: (country, event id) -> the AI's option
 	// history/advisors: each joins the pool of its location's owner from its date until its death_date (days since the start).
 	struct historical_advisor { preview_country::advisor advisor; uint16_t province = 0; int from = 0, until = INT_MAX; bool placed = false; };
 	std::vector<historical_advisor> historical_advisors;
@@ -719,6 +825,11 @@ struct preview_catalog {
 	// transfer_trade_if_merchant_republic (the overlord a merchant republic).
 	std::unordered_map<std::string, std::pair<bool, bool>> subject_trade_transfer;
 	std::unordered_map<std::string, double> subject_forcelimit_share; // common/subject_types forcelimit_to_overlord (copy_from applied in order)
+	std::unordered_map<std::string, double> subject_pays_overlord; // common/subject_types pays_overlord (vassal 1, march 0; copy_from applied)
+	// Subject types' liberty desire parameters (common/subject_types, copy_from applied): base_liberty_desire,
+	// liberty_desire_development_ratio, liberty_desire_same_dynasty, liberty_desire_negative_prestige, relative_power_class.
+	struct subject_liberty_info { double base = 0, development_ratio = 0, same_dynasty = 0, negative_prestige = 0; int power_class = 1; };
+	std::unordered_map<std::string, subject_liberty_info> subject_liberty;
 	// common/cultures name lists, in file order: per culture and per culture group.
 	struct name_lists { std::vector<std::wstring> male, female, dynasty; };
 	std::unordered_map<std::string, name_lists> culture_names, culture_group_names;
@@ -798,6 +909,13 @@ struct preview_catalog {
 	// Crown land interactions (common/estate_crown_land: sale_of_titles, summon_the_diet, seize_land).
 	struct crown_land_interaction { std::string key; uint32_t document = 0, trigger = 0, effect = 0, ai_will_do = 0; int cooldown_months = 0; };
 	std::vector<crown_land_interaction> crown_land_interactions;
+	// Estate agendas (common/estate_agendas): the estate is the key's estate_* prefix.
+	struct estate_agenda { std::string key, estate; uint32_t document = 0, can_select = 0, selection_weight = 0, pre_effect = 0, task_requirements = 0, task_completed_effect = 0; };
+	std::vector<estate_agenda> estate_agendas;
+	// Crown land bonuses (common/estate_crown_land: bonus = { key range_from range_to modifier }): the country modifier of
+	// the level the crown's land share falls in (crown_land_level_4, 20-30%: global_tax_modifier -0.1 ...).
+	struct crown_land_bonus { double from = 0, to = 0; std::vector<std::pair<std::string, double>> modifiers; };
+	std::vector<crown_land_bonus> crown_land_bonuses;
 	// common/tradegoods: each good's start `chance` block (event_documents index, node), base price and province block's
 	// force limits, for provinces whose history gives `trade_goods = unknown` (rolled at the start).
 	struct goods_chance { std::string key; uint32_t document = 0, chance = 0; double price = 0, land_forcelimit = 0, naval_forcelimit = 0; };
@@ -807,6 +925,7 @@ struct preview_catalog {
 	// provinces in a peace (aggressive expansion, not modelled, may count against them).
 	std::unordered_set<unsigned> war_veterans, conquerors;
 	double peace_war_exhaustion = -0.1; // the static modifier `peace`'s war_exhaustion
+	double uncontested_cores_prestige = -0.1; // the static modifier `uncontested_cores`'s prestige, per core
 	double peace_global_autonomy = -0.1; // the static modifier `peace`'s global_autonomy (monthly autonomy change)
 	double total_occupation_war_exhaustion = 0.005; // the static modifier total_occupation's war_exhaustion, per occupied percent
 	double total_blockaded_war_exhaustion = 0.1; // the static modifier total_blockaded's war_exhaustion, fully blockaded
@@ -858,6 +977,7 @@ struct preview_catalog {
 	struct recruitment { uint16_t province = 0; unsigned owner = 0; uint16_t type = 0; unsigned days_left = 0; };
 	std::vector<recruitment> recruitments;
 	std::vector<uint8_t> fort_levels; // per compact province: 0 none, 1-4 fort_15th-fort_18th
+	std::vector<uint8_t> fort_mothballed; // per compact province: the fort is mothballed (half maintenance; preview_ai_mothball)
 	// Per compact province, from the start economy: yearly tax and production before the country's flat terms, and the
 	// men and sailors it adds to its owner's maximum (the province view's income and military values).
 	std::vector<double> province_tax, province_production, province_manpower, province_sailors;
@@ -910,6 +1030,7 @@ struct preview_catalog {
 	std::vector<double> country_trade_income; // per country, ducats a month (eu4_preview_trade.hpp), refreshed monthly
 	std::vector<double> trade_node_value;      // per node: local + incoming, ducats a month
 	std::vector<double> trade_node_retained;   // per node: the part its collectors keep
+	std::vector<std::vector<double>> trade_node_split; // per node: the share of the outgoing value along each link
 	std::vector<std::unordered_map<unsigned, double>> trade_node_power; // per node: country -> trade power
 	std::vector<glm::vec2> army_positions; // per compact province: where its army stands (map/positions.txt), normalized
 	std::vector<unsigned> country_army_model; // per country: its infantry unit model (UINT_MAX when none)
