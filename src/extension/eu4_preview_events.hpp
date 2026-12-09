@@ -5463,71 +5463,94 @@ inline void preview_ai_crown_land_interactions(preview_catalog& catalog, unsigne
 			}
 		});
 }
+// One round of a country's privilege pass (below): the privilege it grants and the one it revokes, either may be none.
+// Only reads the catalog.
+inline std::pair<preview_catalog::privilege_def const*, preview_catalog::privilege_def const*> preview_ai_privilege_round(
+		preview_catalog const& catalog, unsigned id, std::array<double, 3> const& need, int year) {
+	auto const& c = catalog.countries[id];
+	preview_catalog::privilege_def const* best = nullptr;
+	double best_score = 9.99;
+	for(auto const& def : catalog.privilege_defs) {
+		const auto e = size_t(std::ranges::find(c.estate_keys, def.estate) - c.estate_keys.begin());
+		if(e >= c.estate_keys.size() || std::ranges::find(c.privilege_keys, def.key) != c.privilege_keys.end()) continue;
+		size_t held = 0;
+		for(auto const& k : c.privilege_keys) if(k.starts_with(def.estate + "_")) ++held;
+		if(held >= 6) continue;
+		const double influence = e < c.estate_influence.size() ? c.estate_influence[e] : 0.0;
+		if(def.influence > 0 && influence + 100.0 * def.influence >= 73.0) continue;
+		// FUN_14009b330: a land privilege needs the estate's influence (not its land) below 73.
+		if(def.land_share > 0 && (influence >= 73.0 || c.crown_land - def.land_share < 33.0)) continue;
+		auto const& doc = *catalog.event_documents[def.document];
+		const preview_trigger_scope scope{&catalog, id, year, 0, id};
+		if(def.is_valid && preview_eval_trigger(doc, def.is_valid, scope) != true) continue;
+		if(def.can_select && preview_eval_trigger(doc, def.can_select, scope) != true) continue;
+		double will = 0;
+		if(def.ai_will_do) {
+			will = 1;
+			for(auto f = doc.nodes[def.ai_will_do].first_child; f; f = doc.nodes[f].next_sibling) {
+				auto const& fn = doc.nodes[f];
+				if(!fn.block && fn.key == "factor") will *= std::atof(fn.value.c_str());
+				else if(fn.block && fn.key == "modifier") {
+					double factor = 1;
+					for(auto m = fn.first_child; m; m = doc.nodes[m].next_sibling)
+						if(doc.nodes[m].key == "factor") factor = std::atof(doc.nodes[m].value.c_str());
+					if(preview_eval_trigger(doc, f, scope) == true) will *= factor;
+				}
+			}
+		}
+		double score = will * preview_privilege_weight(def, need);
+		if(held + 1 >= 6) score -= 3.0;
+		if(score > best_score) { best_score = score; best = &def; }
+	}
+	// Revoking (the same pass): each held privilege scores ai_will_do x the same weight, minus the last-slot penalty
+	// when its estate's slots are full; the lowest below ESTATE_PRIVILEGE_REVOKE_THRESHOLD (5.01) that may be revoked
+	// is, unless it is the one granted.
+	preview_catalog::privilege_def const* worst = nullptr;
+	double worst_score = 5.01;
+	for(auto const& def : catalog.privilege_defs) {
+		if(&def == best || std::ranges::find(c.privilege_keys, def.key) == c.privilege_keys.end()) continue;
+		size_t held = 0;
+		for(auto const& k : c.privilege_keys) if(k.starts_with(def.estate + "_")) ++held;
+		const preview_trigger_scope scope{&catalog, id, year, 0, id};
+		const double will = def.ai_will_do ? preview_ai_will_do(*catalog.event_documents[def.document], def.ai_will_do, scope) : 0.0;
+		double score = will * preview_privilege_weight(def, need);
+		if(held >= 6) score -= 3.0;
+		if(score < worst_score && preview_can_revoke_privilege(catalog, id, def)) { worst_score = score; worst = &def; }
+	}
+	return {best, worst};
+}
 inline void preview_ai_privileges(preview_catalog& catalog, unsigned player) {
 	// The interactions run in the same daily pass as the grants (FUN_1400a00e0), so a land seizure on the first day comes
 	// before the grants of the following days (1445 save: Moscow and Makuria seize on 1444.11.12, Makuria grants
 	// estate_church_religious_state on 11.13 with the crown land the seizure gave). The interactions run daily here
 	// (world_preview_win.cpp's day), the grants monthly.
+	// Up to six rounds per country (grant and revoke, then again). The first round is picked for all countries on all cores
+	// (preview_parallel_picks); a country that grants or revokes runs its later rounds in turn, as the plain loop did.
 	const int year = int((catalog.start_days + catalog.today) / 365);
-	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
-		if(id == player || id == catalog.rolled_player || !catalog.countries[id].owned || catalog.countries[id].estate_keys.empty()) continue;
-		const auto need = preview_ai_power_needs(catalog, id);
-		for(int round = 0; round < 6; ++round) {
-			auto const& c = catalog.countries[id];
-			preview_catalog::privilege_def const* best = nullptr;
-			double best_score = 9.99;
-			for(auto const& def : catalog.privilege_defs) {
-				const auto e = size_t(std::ranges::find(c.estate_keys, def.estate) - c.estate_keys.begin());
-				if(e >= c.estate_keys.size() || std::ranges::find(c.privilege_keys, def.key) != c.privilege_keys.end()) continue;
-				size_t held = 0;
-				for(auto const& k : c.privilege_keys) if(k.starts_with(def.estate + "_")) ++held;
-				if(held >= 6) continue;
-				const double influence = e < c.estate_influence.size() ? c.estate_influence[e] : 0.0;
-				if(def.influence > 0 && influence + 100.0 * def.influence >= 73.0) continue;
-				// FUN_14009b330: a land privilege needs the estate's influence (not its land) below 73.
-				if(def.land_share > 0 && (influence >= 73.0 || c.crown_land - def.land_share < 33.0)) continue;
-				auto const& doc = *catalog.event_documents[def.document];
-				const preview_trigger_scope scope{&catalog, id, year, 0, id};
-				if(def.is_valid && preview_eval_trigger(doc, def.is_valid, scope) != true) continue;
-				if(def.can_select && preview_eval_trigger(doc, def.can_select, scope) != true) continue;
-				double will = 0;
-				if(def.ai_will_do) {
-					will = 1;
-					for(auto f = doc.nodes[def.ai_will_do].first_child; f; f = doc.nodes[f].next_sibling) {
-						auto const& fn = doc.nodes[f];
-						if(!fn.block && fn.key == "factor") will *= std::atof(fn.value.c_str());
-						else if(fn.block && fn.key == "modifier") {
-							double factor = 1;
-							for(auto m = fn.first_child; m; m = doc.nodes[m].next_sibling)
-								if(doc.nodes[m].key == "factor") factor = std::atof(doc.nodes[m].value.c_str());
-							if(preview_eval_trigger(doc, f, scope) == true) will *= factor;
-						}
-					}
-				}
-				double score = will * preview_privilege_weight(def, need);
-				if(held + 1 >= 6) score -= 3.0;
-				if(score > best_score) { best_score = score; best = &def; }
+	using def_ptr = preview_catalog::privilege_def const*;
+	struct pick {
+		std::array<double, 3> need{};
+		def_ptr best = nullptr, worst = nullptr;
+		explicit operator bool() const { return best || worst; }
+	};
+	std::vector<unsigned> ids;
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) ids.push_back(id);
+	preview_parallel_picks<pick>(ids,
+		[&](unsigned id) {
+			pick r;
+			if(id == player || id == catalog.rolled_player || !catalog.countries[id].owned || catalog.countries[id].estate_keys.empty()) return r;
+			r.need = preview_ai_power_needs(catalog, id);
+			std::tie(r.best, r.worst) = preview_ai_privilege_round(catalog, id, r.need, year);
+			return r;
+		},
+		[&](unsigned id, pick r) {
+			for(int round = 0; round < 6; ++round) {
+				if(round) std::tie(r.best, r.worst) = preview_ai_privilege_round(catalog, id, r.need, year);
+				if(!r.best && !r.worst) break;
+				if(r.best) preview_grant_privilege(catalog, id, *r.best);
+				if(r.worst) preview_revoke_privilege(catalog, id, *r.worst);
 			}
-			// Revoking (the same pass): each held privilege scores ai_will_do x the same weight, minus the last-slot penalty
-			// when its estate's slots are full; the lowest below ESTATE_PRIVILEGE_REVOKE_THRESHOLD (5.01) that may be revoked
-			// is, unless it is the one granted.
-			preview_catalog::privilege_def const* worst = nullptr;
-			double worst_score = 5.01;
-			for(auto const& def : catalog.privilege_defs) {
-				if(&def == best || std::ranges::find(c.privilege_keys, def.key) == c.privilege_keys.end()) continue;
-				size_t held = 0;
-				for(auto const& k : c.privilege_keys) if(k.starts_with(def.estate + "_")) ++held;
-				const preview_trigger_scope scope{&catalog, id, year, 0, id};
-				const double will = def.ai_will_do ? preview_ai_will_do(*catalog.event_documents[def.document], def.ai_will_do, scope) : 0.0;
-				double score = will * preview_privilege_weight(def, need);
-				if(held >= 6) score -= 3.0;
-				if(score < worst_score && preview_can_revoke_privilege(catalog, id, def)) { worst_score = score; worst = &def; }
-			}
-			if(!best && !worst) break;
-			if(best) preview_grant_privilege(catalog, id, *best);
-			if(worst) preview_revoke_privilege(catalog, id, *worst);
-		}
-	}
+		});
 }
 // slot >= 0: only the countries whose monthly update falls on that day of the month (from 0): id % 30 == slot. EU4 spreads
 // the country months over the days by country index (inferred from the 1445 save: 35 of its 36 countries that summoned

@@ -1,4 +1,5 @@
 #pragma once
+#include <execution>
 #include <queue>
 #include <random>
 
@@ -1070,10 +1071,37 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 	static constexpr double share_pool = 0.35, share_land = 0.35, drip = 1.0, reserve_share = 0.25;
 	static constexpr int drip_start = 5;
 	if(month_start || std::ranges::none_of(catalog.countries, [](auto const& c) { return c.military.funds_days >= 0; })) preview_ai_militarise_month(catalog);
+	// Each country's upkeep and regiment counts, the costly part (scans of every army and province), worked out for all
+	// countries at once on all cores before the loop: they read only the country's own armies, recruitments, provinces and
+	// advisors, which no other country's turn below changes, so the loop sees the values it would compute itself.
+	struct inputs_t { size_t regiments = 0, fielded = 0; double land_upkeep = 0, navy = 0, fort = 0, state = 0, salaries = 0; bool subjects = false; };
+	std::vector<inputs_t> inputs(catalog.countries.size());
+	{
+		std::vector<unsigned> due;
+		for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+			auto const& k = catalog.countries[id];
+			if(id != player && id != catalog.rolled_player && k.owned && k.economy.known && k.capital) due.push_back(id);
+		}
+		const int year = int((catalog.start_days + catalog.today) / 365);
+		std::for_each(std::execution::par, due.begin(), due.end(), [&](unsigned id) {
+			auto const& k = catalog.countries[id];
+			auto& in = inputs[id];
+			for(auto const& army : catalog.armies) if(army.owner == id && !army.navy) in.fielded += army.units.size();
+			in.regiments = in.fielded;
+			for(auto const& r : catalog.recruitments) in.regiments += r.owner == id && catalog.unit_types[r.type].land();
+			in.land_upkeep = preview_land_upkeep(catalog, id);
+			in.navy = preview_naval_upkeep(catalog, id);
+			in.fort = preview_fort_upkeep(catalog, id);
+			in.state = preview_state_upkeep(catalog, id, 5632.f, 0);
+			for(auto const& a : k.advisors) if(a) in.salaries += preview_advisor_salary(catalog, k, *a, year);
+			in.subjects = std::ranges::any_of(catalog.countries, [&](auto const& c) { return c.owned && c.overlord == id; });
+		});
+	}
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& k = catalog.countries[id];
 		auto& m = k.military;
 		if(id == player || id == catalog.rolled_player || !k.owned || !k.economy.known || !k.capital) continue;
+		auto const& in = inputs[id];
 		auto& f = m.funds;
 		if(m.funds_days < 0) {
 			f = {m.treasury * (1.0 - reserve_share), 0.0, 0.0, m.treasury * reserve_share};
@@ -1099,7 +1127,7 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 				+ (id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0)); // inferred: +0x770 entries
 			if(m.savings_cap < 0) m.savings_cap = std::clamp(60.0 * income_regular, 50.0, 500.0); // MAX_SAVINGS 60
 			if(m.funds_days >= drip_start && (id + catalog.today) % 2 == 0) {
-				const bool subjects = std::ranges::any_of(catalog.countries, [&](auto const& c) { return c.owned && c.overlord == id; });
+				const bool subjects = in.subjects;
 				double free = m.treasury - f[0] - f[1] - f[2];
 				if(m.treasury < f[3] - 5.0 || at_war || subjects) f[3] = 0.0;
 				else if(free - f[3] >= 5.0) f[3] = std::min(m.savings_cap, f[3] + (free - f[3]) * (m.wants_regiments ? 0.25 : 1.0)); // INCOME_SAVINGS_FRACTION
@@ -1149,9 +1177,7 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 		const auto type = std::ranges::find(catalog.unit_types, k.unit_keys[0], &preview_unit_type::key);
 		if(type == catalog.unit_types.end()) continue;
 		const double price = preview_unit_cost(k, type->kind);
-		size_t regiments = 0;
-		for(auto const& army : catalog.armies) if(army.owner == id && !army.navy) regiments += army.units.size();
-		for(auto const& r : catalog.recruitments) regiments += r.owner == id && catalog.unit_types[r.type].land();
+		const size_t regiments = in.regiments;
 		// The gate (FUN_14016ccf0, no target and no need): the army post (+0x440) less the current army's full upkeep must
 		// cover the price term. Read from the running game: the posts +0x430 - +0x45c sum to the monthly income exactly, the
 		// state post equals state upkeep (660 of 665), the fort post fort upkeep (106 of 154, median ratio 1), the advisor post
@@ -1160,23 +1186,20 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 		// its own posts and upkeep, "land fund >= 8 and post - full upkeep >= 0.8 x one regiment's upkeep" picks 185 of its
 		// 198 recruiters with 64 others (AUC 0.89 for the slack; the room under the force limit 0.42). The army post below
 		// replaces "the rest" (comparison run, port active, slack 0.3 calibrated: 262 recruiters, 154 of the save's 189; treasury within 1: 398).
-		size_t fielded = 0;
-		for(auto const& army : catalog.armies) if(army.owner == id && !army.navy) fielded += army.units.size();
+		const size_t fielded = in.fielded;
 		const double trade = id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0;
 		double interest = 0;
 		for(auto const& l : m.loans) interest += l.amount * l.interest / 100.0 / 12.0;
 		const double income = std::max(0.0, k.economy.monthly_tax + k.economy.monthly_production + k.economy.monthly_gold + trade);
-		const double land_full = preview_land_upkeep(catalog, id) / std::max(.5, .5 + .5 * k.land_maintenance);
+		const double land_full = in.land_upkeep / std::max(.5, .5 + .5 * k.land_maintenance);
 		const double per_regiment = fielded ? land_full / double(fielded)
 			: price * .25 / 12.0 * std::max(.1, 1.0 + preview_start_modifier(k, "land_maintenance_modifier")) * (1.0 + .02 * k.technology_level);
-		double salaries = 0;
-		for(auto const& a : k.advisors) if(a) salaries += preview_advisor_salary(catalog, k, *a, int((catalog.start_days + catalog.today) / 365));
-		const double adv_post = std::max({k.advisor_budget, salaries, 0.15 * income}), navy_post = preview_naval_upkeep(catalog, id),
-			fort_post = preview_fort_upkeep(catalog, id), state_post = preview_state_upkeep(catalog, id, 5632.f, 0);
+		const double salaries = in.salaries;
+		const double adv_post = std::max({k.advisor_budget, salaries, 0.15 * income}), navy_post = in.navy, fort_post = in.fort, state_post = in.state;
 		const double post = income - interest - adv_post - navy_post - fort_post - state_post;
 		// Before the first month tick the savings post starts at the start month's surplus (the start bookings' net: income less
 		// upkeep, salaries and interest; inferred from +0xba0 - +0xba4 being last month's income and expenses).
-		if(m.budget_saved < 0) m.budget_saved = std::max(0.0, income - interest - preview_land_upkeep(catalog, id) - navy_post - fort_post - state_post - salaries);
+		if(m.budget_saved < 0) m.budget_saved = std::max(0.0, income - interest - in.land_upkeep - navy_post - fort_post - state_post - salaries);
 		// The army post itself (FUN_14011f780 and the allocation FUN_140123ae0): each month the post is set to the army's
 		// full upkeep and held within [f/2, f] x available income; it gains the surplus left after the posts above it, and
 		// the savings post (priority 0.5, below the army's) starts with last month's surplus. So, read against the sampled
@@ -1344,12 +1367,12 @@ inline void preview_ai_protect_trade(preview_catalog& catalog, unsigned player) 
 	}
 }
 inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::vec2 map_size, size_t reach = 12) {
-	preview_ai_protect_trade(catalog, player);
-	preview_ai_faction_boost(catalog, player);
-	preview_ai_maintenance(catalog, player);
-	preview_ai_privileges(catalog, player);
-	preview_ai_advisors(catalog, player);
-	preview_ai_merchants(catalog, player, false);
+	{ const preview_clock_profile _p("advance_ai: protect_trade"); preview_ai_protect_trade(catalog, player); }
+	{ const preview_clock_profile _p("advance_ai: faction_boost"); preview_ai_faction_boost(catalog, player); }
+	{ const preview_clock_profile _p("advance_ai: maintenance"); preview_ai_maintenance(catalog, player); }
+	{ const preview_clock_profile _p("advance_ai: privileges"); preview_ai_privileges(catalog, player); }
+	{ const preview_clock_profile _p("advance_ai: advisors"); preview_ai_advisors(catalog, player); }
+	{ const preview_clock_profile _p("advance_ai: merchants"); preview_ai_merchants(catalog, player, false); }
 	const auto men = [&](preview_army const& army) {
 		double total = 0;
 		for(auto const& unit : army.units) total += unit.strength * 1000.0;
