@@ -880,4 +880,5 @@ score (DIPLOMATIC_ACTION_BREAK_SCORE when unscored) through `FUN_140129b60(minis
 - the action's own tests follow (vtable +0x88, +0x80 validity and cost; +0xd0 / +0xb8; a war-related exception list of
   tokens 0x2a24, 0x2dda, 0x2e0b, 0x343e, 0x35bd), and countries with +0x289b set (likely at war or in a special state)
   only send the alliance family (0x293c – 0x2944, 0x294d) and a few others.
-Constants `141dc17d8`, `141dc1938`, `141d99d94`, `141dc1604` are float literals in .rdata, not yet read.
+The literals read from the exe: `141dc17d8` 4.0, `141dc1938` 1000.0, `141d99d94` 0.5, `141dc1604` 1.0, so the factor is
+round(1000 x (1 - used / (4 x total))^2) / 1000, with total the country's +0x2750 count.
