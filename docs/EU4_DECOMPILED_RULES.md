@@ -2495,7 +2495,7 @@ Army tradition within 2% after 70 days: 517 of 664 (406 before both). The rest i
 
 **Horde unity** replaces legitimacy only with The Cossacks. The game's script gives `add_horde_unity` only under `has_dlc = "The Cossacks"` and `has_reform = steppe_horde` (else stability; steppe_flavor.txt). The 1445 save (6 DLCs, no Cossacks) has its hordes at legitimacy 100 and horde unity 0; the 1444 save (21 DLCs) the reverse. `preview_uses_horde_unity` now checks both at import and in the monthly updates and triggers.
 
-**Start navy tradition** is 5 + 2 × the ruler's diplomatic skill for a country with a coastal province, else 0 (inferred from the 1444 save: Albania 14.88 with DIP 5, Crimea and the Ottomans 12.89 with DIP 4, England 4.96 with 0; landlocked Kazan, Augsburg and Hungary 0). Personal-union juniors take it from the senior's ruler, as army tradition does.
+**Start army and navy tradition (traced 2026-12-09, country start `FUN_1402e64f0`, thousandths, literals 0.05, 0.02 and 1.25 read from the exe).** Army = 50 + 20 × the ruler's military skill. Navy = r × (50 + 20 × the diplomatic skill) / 1000, with r = min(1000, 3 × ports × 1000 / provinces). At war both × 1250 / 1000. Then × 100. The earlier inferred rule (coastal ? 5 + 2 × DIP : 0) missed the port share. Countries without a history ruler get a random one in EU4, so those differ by dice.
 
 `MERCATOR_PROVINCE_DUMP=ALL` writes `vals TAG key=value ...` (mercantilism, republican tradition, devotion, horde unity, meritocracy, absolutism, navy tradition, papal influence, piety, church power, army professionalism); scratchpad `cmpvals.py` compares it with the save.
 

@@ -179,3 +179,12 @@ is in docs/EU4_AI_TRACE.md). Work now goes to values the saves store and can che
 - Trade income after 83 days (589 countries with more than 0.05): Mercator / save has deciles 0.80, 0.89, 0.95, 0.97,
   0.99, 1.02, 1.03, 1.07, 1.15. That is not one offset: the error is spread through the trade network (node values,
   power, steering), so no quick fix exists there.
+
+## Start army and navy tradition traced (2026-12-09)
+
+`preview_start_traditions` (eu4_preview_military.hpp) replaces the inferred start rule with eu4.exe's: navy tradition
+scales with min(1, 3 x ports / provinces), and both traditions get x 1.25 at war. Navy tradition exact: 2 days 209 ->
+228 of 278, 83 days 37 -> 39; overall 23,128 -> 23,147 and 25,064 -> 25,066; no type lost a match. 11 tests pass,
+serial = parallel (state 8acca0cd, units 85b2838b), guard unchanged (613 / 605 / 472 / 268 with 157 / 399).
+Left: after 83 days the save keeps more navy tradition than Mercator's monthly decay leaves (about one month's decay
+in place of three), and countries whose history has no ruler get a random one (dice).

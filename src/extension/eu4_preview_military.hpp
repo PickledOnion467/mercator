@@ -21,6 +21,32 @@ inline double preview_tech_sum(std::vector<preview_technology> const& tree, unsi
 	return total;
 }
 
+// Start army and navy tradition (eu4.exe country start FUN_1402e64f0, in thousandths; literals 0.05, 0.02 and 1.25 read
+// from the exe at 141dc151c, 141dc1500, 141dc1634):
+// - army = 50 + 20 x the ruler's military skill (ruler +0x50);
+// - navy = r x (50 + 20 x the ruler's diplomatic skill (+0x4c)) / 1000, r = min(1000, 3 x ports (+0x1c70) x 1000 /
+//   provinces (+0x1344));
+// - at war (+0x289b) each x 1250 / 1000; then x 100 (army 5 + 2 x MIL tradition in peace).
+inline void preview_start_traditions(preview_catalog& catalog, unsigned id) {
+	auto& country = catalog.countries[id];
+	long provinces = 0, ports = 0;
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+		if(catalog.owners[p] != id || catalog.province_profiles[p].kind != preview_province_kind::land) continue;
+		++provinces;
+		ports += catalog.province_profiles[p].coastal ? 1 : 0;
+	}
+	const bool at_war = std::ranges::any_of(catalog.wars, [&](auto const& war) {
+		return std::ranges::find(war.attackers, id) != war.attackers.end() || std::ranges::find(war.defenders, id) != war.defenders.end();
+	});
+	const long mil = country.ruler.empty() ? 0 : long(country.ruler_skills[2]);
+	const long dip = country.ruler.empty() ? 0 : long(country.ruler_skills[1]);
+	long army = 50 + mil * 1000 * 20 / 1000;
+	const long r = provinces ? std::min(1000L, ports * 1000 * 1000 / (provinces * 1000) * 3) : 0;
+	long navy = r * (dip * 1000 * 20 / 1000 + 50) / 1000;
+	if(at_war) { army = army * 1250 / 1000; navy = navy * 1250 / 1000; }
+	country.military.army_tradition = double(army * 100) / 1000.0;
+	country.navy_tradition = double(navy * 100) / 1000.0;
+}
 // Discipline, morale, tactics, combat width and damage multipliers. Technology gives absolute land and naval morale
 // (2.0 at military level 0, +0.5 at levels 3 and 4); ideas and other sources add percentages on top. Starting
 // regiments stand at that maximum morale (1444 save: France 2.78 from 2.5 base).
@@ -32,19 +58,7 @@ inline void compute_preview_military(preview_catalog& catalog, std::array<std::v
 		const auto mod = [&](char const* key) { return preview_country_modifier(country, key); };
 		const double land_base = preview_tech_sum(tech[2], level, "land_morale");
 		const double naval_base = preview_tech_sum(tech[1], level, "naval_morale");
-		// Army tradition at the start is 5 + 2 x the ruler's military skill: 1444 save, every country with a ruler
-		// (France 11.07 two days in). The army_tradition static modifier scales with it: +25% land morale at 100.
-		m.army_tradition = 5.0 + 2.0 * (country.ruler.empty() ? 0 : country.ruler_skills[2]);
-		// Navy tradition likewise, 5 + 2 x the ruler's diplomatic skill, for a country with a coastal province (inferred, 1444
-		// save: Albania 14.88 with DIP 5, Crimea and the Ottomans 12.89 with DIP 4, England 4.96 with 0; landlocked Kazan,
-		// Augsburg and Hungary 0).
-		{
-			const unsigned id = unsigned(&country - catalog.countries.data());
-			bool coastal = false;
-			for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size() && !coastal; ++p)
-				coastal = catalog.owners[p] == id && catalog.province_profiles[p].coastal;
-			country.navy_tradition = coastal ? 5.0 + 2.0 * (country.ruler.empty() ? 0 : country.ruler_skills[1]) : 0.0;
-		}
+		preview_start_traditions(catalog, unsigned(&country - catalog.countries.data()));
 		m.discipline = 1 + mod("discipline");
 		m.land_morale = land_base * (1 + (mod("land_morale") - land_base) + .25 * m.army_tradition / 100.0);
 		m.naval_morale = naval_base * (1 + (mod("naval_morale") - naval_base));

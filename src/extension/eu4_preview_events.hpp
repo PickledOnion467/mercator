@@ -5755,6 +5755,7 @@ inline void preview_run_history_effects(preview_catalog& catalog) {
 		for(const auto node : effects) preview_run_effect(*document, node, ctx, previous);
 	}
 }
+inline void preview_start_traditions(preview_catalog& catalog, unsigned id); // eu4_preview_military.hpp
 inline void preview_start_union_rulers(preview_catalog& catalog) {
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& c = catalog.countries[id];
@@ -5762,8 +5763,7 @@ inline void preview_start_union_rulers(preview_catalog& catalog) {
 		auto const& senior = catalog.countries[c.overlord];
 		if(senior.ruler.empty()) continue;
 		preview_copy_ruler(senior, c);
-		c.military.army_tradition = 5.0 + 2.0 * c.ruler_skills[2];
-		if(c.navy_tradition > 0) c.navy_tradition = 5.0 + 2.0 * c.ruler_skills[1]; // coastal (compute_preview_military)
+		preview_start_traditions(catalog, id); // the senior ruler's skills (eu4_preview_military.hpp)
 		for(size_t k = 0; k < 3; ++k) c.military.power[k] = 14.0 * preview_monthly_power(c, k);
 	}
 }
