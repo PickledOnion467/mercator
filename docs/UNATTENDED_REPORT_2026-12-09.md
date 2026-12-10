@@ -517,3 +517,7 @@ exact dump; tools/eu4_parity/trade_check.py compares them with a save's trade bl
   monthly increase, up to the maximum). That is the missing ~200 men. Ported: manpower exact 1444 1 -> 115 (within 1%
   6 -> 181), 1445 20 -> 21 (85 -> 242); no type loses matches. 11 tests pass; guard unchanged (tax 613, production
   606, unrest 472, recruiters 266 / 157, treasury 400); one year serial = parallel.
+- Start sailors: GenerateNonHistoricalAttributes (FUN_1402e64f0) sets both pools to their maximum; the start code has no
+  sailor draw (no SetSailors FUN_14034dde0 call in FUN_1402e8ed0), and the setup's monthly increase
+  (FUN_14032a340) only refills. The 1444 save's sailor losses are not the start fleet's crews (Sweden 2,779 lost
+  against 640 crew, Croatia 912 against 370); the remaining sailor step is still open.
