@@ -164,6 +164,17 @@ inline void preview_sync_estate_modifiers(preview_catalog& catalog) {
 			if(!c.estate_modifier_applied.contains(key)) { c.start_modifiers[key] += now; c.estate_modifier_applied[key] = now; }
 	}
 }
+// A native tribe's administrative, diplomatic and military development (eu4.exe tribe object, country +0x9a78, fields
+// +0x1c, +0x20, +0x24). FUN_1404202d0 starts each at NCountry.TRIBE_STARTING_DEV (3) / 3; FUN_1403c4f30 creates the tribe
+// for native_mechanic governments only under a game flag (DAT_14233ff60), taken here as Conquest of Paradise: the
+// 1445.2.2 save, made without it, has no native blocks. Tribal development growth is not ported.
+inline std::array<double, 3> preview_tribe_development(preview_catalog const& catalog, unsigned id) {
+	if(id == 0 || id >= catalog.countries.size() || !catalog.countries[id].gov_native) return {0, 0, 0};
+	if(std::ranges::find(catalog.active_dlcs, std::string("Conquest of Paradise")) == catalog.active_dlcs.end()) return {0, 0, 0};
+	const double each = 3.0 / 3.0;
+	return {each, each, each};
+}
+
 inline void preview_aggregate_economy(preview_catalog& catalog) {
 	preview_update_overextension(catalog);
 	auto const& k = catalog.economy_constants;
@@ -299,7 +310,10 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 				std::ranges::find(country.accepted_culture_keys, profile.culture_key) == country.accepted_culture_keys.end())
 			tax_terms += !country.culture_key.empty() && catalog.culture_group_of(profile.culture_key) == catalog.culture_group_of(country.culture_key) ?
 				catalog.same_group_tax_term : catalog.other_culture_tax_term;
-		catalog.province_tax[p] = base_tax * std::max(0.0, tax_terms + catalog.province_local_tax[p] +
+		// A native tribe's capital adds the tribe's administrative development, whole units only, to its base tax (eu4.exe
+		// FUN_140a0d6b0: tribe field +0x1c / 1000 * 1000 when the province is the owner's capital).
+		const double tribe_tax = country.capital == p ? std::floor(preview_tribe_development(catalog, owner)[0]) : 0.0;
+		catalog.province_tax[p] = (base_tax + tribe_tax) * std::max(0.0, tax_terms + catalog.province_local_tax[p] +
 			preview_country_modifier(country, "global_tax_modifier") + preview_religion_modifier(catalog, country, "global_tax_modifier")) *
 			(1.0 - (country.capital == p ? 0.0 : profile.local_autonomy) / 100.0); // CAPITAL_MAX_AUTONOMY 0
 		tax[owner] += catalog.province_tax[p];
@@ -388,17 +402,6 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 
 // Fills catalog.countries[*].economy from owned, controlled provinces at the start date. Autonomy at the start is 0
 // (Mercator does not yet model it); local autonomy lowers tax, production and manpower in EU4.
-// A native tribe's administrative, diplomatic and military development (eu4.exe tribe object, country +0x9a78, fields
-// +0x1c, +0x20, +0x24). FUN_1404202d0 starts each at NCountry.TRIBE_STARTING_DEV (3) / 3; FUN_1403c4f30 creates the tribe
-// for native_mechanic governments only under a game flag (DAT_14233ff60), taken here as Conquest of Paradise: the
-// 1445.2.2 save, made without it, has no native blocks. Tribal development growth is not ported.
-inline std::array<double, 3> preview_tribe_development(preview_catalog const& catalog, unsigned id) {
-	if(id == 0 || id >= catalog.countries.size() || !catalog.countries[id].gov_native) return {0, 0, 0};
-	if(std::ranges::find(catalog.active_dlcs, std::string("Conquest of Paradise")) == catalog.active_dlcs.end()) return {0, 0, 0};
-	const double each = 3.0 / 3.0;
-	return {each, each, each};
-}
-
 inline void compute_preview_economy(preview_catalog& catalog, preview_economy_inputs const& inputs,
 		std::vector<unsigned> const& vassal_counts, std::vector<bool> const& is_subject) {
 	if(!inputs.rules) return;
@@ -482,7 +485,9 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 		const unsigned holder = p < catalog.owners.size() ? catalog.owners[p] : 0u;
 		const bool capital = holder && holder < catalog.countries.size() && catalog.countries[holder].capital == p; // CAPITAL_MAX_AUTONOMY 0
 		const double kept = 1.0 - (capital ? 0.0 : profile.local_autonomy) / 100.0; // static local_autonomy_multiplicative: tax, production, manpower, sailors x (1 - autonomy)
-		catalog.province_raw_goods[p] = base_production * 0.2 + inputs.manufactory_goods_factor * preview_province_local(rules, profile, "trade_goods_size", true);
+		// Likewise the tribe's diplomatic development is added to the capital's base production (FUN_140a0dff0, field +0x20).
+		const double tribe_production = capital ? std::floor(preview_tribe_development(catalog, holder)[1]) : 0.0;
+		catalog.province_raw_goods[p] = (base_production + tribe_production) * 0.2 + inputs.manufactory_goods_factor * preview_province_local(rules, profile, "trade_goods_size", true);
 		// Province modifiers' flat trade_goods_size (coffea_arabica_modifier +3, skanemarket +2 ...): goods produced.
 		for(auto const& name : profile.modifiers)
 			if(const auto modifier = rules.event_modifiers.find(name); modifier != rules.event_modifiers.end())

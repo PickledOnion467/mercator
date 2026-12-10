@@ -268,3 +268,12 @@ all 122 tribes' raw development is their provinces' sum + 3; eu4.exe's developme
 same three fields. 1444 save with its own DLCs: raw_development 539 -> 661 exact (81.1% -> 99.4%), all values
 23,514 -> 23,636. Default DLCs: identical to the baselines. 11 tests pass, serial = parallel, guard unchanged. Not
 changed: the total_development trigger, because whether it counts the tribe is not traced.
+
+## Native tribes' capital tax and production (2026-12-09)
+
+Like manpower, eu4.exe adds the tribe's administrative development to the capital's base tax (`FUN_140a0d6b0`, field
++0x1c) and its diplomatic development to the capital's base production (`FUN_140a0dff0`, +0x20), whole units only.
+Ported with `preview_tribe_development`. 1444 save with its own DLCs: income_0 (tax) 298 -> 412 exact (44.8% ->
+62.0%), income_1 (production) 242 -> 341 (36.4% -> 51.3%), all values 23,636 -> 23,849, no type lost. Default DLCs:
+identical to the baselines. 11 tests pass, serial = parallel (new year hashes a36e9008 / 506db4b6, since the year run
+uses the installed DLCs, where tribes now earn more), guard unchanged.
