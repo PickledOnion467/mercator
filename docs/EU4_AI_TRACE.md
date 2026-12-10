@@ -1241,3 +1241,12 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
     newly unlocked unit type (x 0.25 at month 0, applied per army through the country's list at +0x17a0, whose key is
     not identified), the supply term, and the base the threat reads (+0x96c0 is a cache; when it is refreshed is not
     traced, and a cache filled before the start armies would explain small countries counting for more).
+- Correction to the implied-strength reading: the pairs link mostly neighbours, so weakly connected regions (Ireland,
+  North America) float against Europe and their levels are not comparable. Within Europe Mercator's strengths stand at a
+  steady ~0.3x the implied ones (Denmark, Portugal, Aragon, Hungary, Lithuania), so the relative strengths there may be
+  right, and the per-AI excess (France x 2.3, Austria x 2.4, Granada x 4, Bourbonnais x 3.5) is still unexplained.
+- The strength cache: written only through the military sub-object (country +0x28c0, field +0x6e00) by
+  `FUN_1402ee280` (the per-country update that `FUN_14075b0d0` runs for every country), gated on gamestate +0x7484,
+  and by `FUN_140773b20` / `FUN_1407760b0` (game setup, called from the loading code `FUN_14081ab20` / `FUN_140776b90`).
+  The constructor `FUN_14093c5e0` sets it to -1.0 (invalid; readers then compute it fresh). Which of these last
+  wrote it before the 1444.11.13 save, and what +0x7484 is, are not traced.
