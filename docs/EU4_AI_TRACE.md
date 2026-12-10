@@ -1273,3 +1273,8 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   missing part is not in the armies themselves. Both strengths in FUN_140189e70 come from the cache +0x96c0, so what
   the cache held when the list was built (its refresh, FUN_1402ee280 under gamestate +0x7484, and any term added
   there) is the open question; no term is fitted.
+- FUN_14093c790 reread in full: the cache is the sum over the land armies of +0xd18 (vfunc +0x80 filter) of
+  FUN_140d46800, with only the newly-unlocked-unit discount besides; nothing grows with development. The save's
+  regiments all stand at full strength and full morale, so the strength inputs agree with Mercator's. The size factor
+  therefore points at when the lists were built (an older cached strength or army set than the save shows), which one
+  save cannot settle: comparing two saves of the same game a month apart, or a run of eu4.exe, would.
