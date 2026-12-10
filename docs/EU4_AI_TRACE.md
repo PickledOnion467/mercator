@@ -1408,3 +1408,24 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   ai_strategy.cpp:0x4ed – 0x4fe; `FUN_14017e970` "Adding %i antagonize between"); list length capped by personality
   (capitalist 1, others 2, diplomat 3, +2 below -25 of the trade-state value `FUN_140b6e880` unless militarist).
   The score's source map (+0x4e8) filler is next.
+
+**Calls to arms: the AI's answer (traced 2026-12-10).** The call action's vtable is `141c800b0` (vtables here are
+0x130 apart; constructors load `141c7e108` ... `141c80ff0`). Its validity (`FUN_1405426d0`, "AI_WILL_NOT_ACCEPT_CALL")
+needs the score at slot +0x120, `FUN_140542b00`, above 0:
+- 99999 for the player's own country in some multiplayer setting (+0x23a1); 1000 for action kind 7.
+- A subject of the caller whose subject type has +0x123 (must join) gives 1000, or -1000 when it has a price
+  (`FUN_140541e30`) above its opinion of the caller (country +0x2380, "DIPLO_NOT_ENOUGH_OPINION_FOR_SUBJECT").
+- Otherwise the score is `FUN_140395c70(called, caller, enemy, enemy list, ...)` (2,800 lines, ~45 tooltip terms). The
+  tail, read: attitude of the called country toward the caller (vtable predicates on the AI attitude object
+  `FUN_140a67200`: +10 / -30 / -20 / -120, -100 more when `FUN_1403d2d00`); trust (`FUN_1400e6690`) (t - 50) / 2, or
+  t - 50 with -1000 below 31 under a rule (`FUN_140975110`); 5 x modifier 0x85 (diplomatic reputation); army size
+  a = army / force limit (per mille) below 500 costs (DAT_141d99d94 - a) x DAT_141dc1844, /3 in one case, x2 below
+  250; manpower (pool + 10) / (max + 10) below 750 the same way, x2 below 500 and 250; loans 10 each, /3, above 10
+  3x - 20; bankrupt -1000; +10 in a crusade of the same curia; occupation (`FUN_1403747b0`) x DAT_141dc18c8; opinion of
+  the caller when negative; per enemy: -1000 when allied, guaranteed or similar to it (`FUN_140a68d50`,
+  `FUN_140a6ae50`, `FUN_140a6f530`), the attitude toward the enemy (-10/-30, -10/-30, +20, +20) and -opinion / 10
+  of the enemy (`FUN_140383db0`), divided by the enemy count; finally war exhaustion x 5 (x 2 above 50).
+  The head (lines 260 – 2070) holds the vetoes: truce, alliance breaking, subject primitive calls, coalitions, old
+  war, offensive-call limits, favours, wanted provinces, distance, other wars, stability hit, empire, defensive +30.
+Port order this implies: trust and the AI attitudes first (Mercator has neither; the score's largest terms need
+them), then this score, then calls to arms in preview_declare_war, then the war feasibility, then war declaration.
