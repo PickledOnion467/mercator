@@ -577,3 +577,28 @@ of it follows legitimacy. The 1445 save, after regular monthly updates, matches 
 **1444 num_of_allies (2026-12-10).** 22 of 120 exact: of the save's 68 alliances, 52 were made by the AI on 11.12 and
 11.13 (start_date), i.e. the AI's alliance diplomacy in the first two days. Dice-driven AI choices, not a static
 target; Mercator's AI makes no alliances (open, with the rest of the AI diplomacy).
+
+## Status 2026-12-10 (supersedes the status sections above)
+
+Commits since the last status: db1bfa4, 3448ed2, c0d828b, be84f84 (code: start splendor), 73a0d5d, c7b5c29, a1b932b,
+c0a0cad, d81dc72. Checks after be84f84: 11 tests pass; 1444 and 1445 exactness equal to the hp44 / hp45 baselines;
+guard tax 613, production 606, unrest 472, recruiters 266 / 157 shared, treasury within 1: 400; serial = parallel
+(57015ffd / e7327db2).
+
+The 1444 save's stored month values are taken during setup, not after a regular month, so these 1444 gaps are setup
+artifacts, not formula errors (the 1445 save, after regular months, matches):
+- average unrest (1 of 665 exact; 1445: 472 within 0.05);
+- trade income (0 of 665; save / Mercator median 1.87, as if the setup's two months were summed; 1445 median 1.00);
+- tax and production in 1444 (median ratio 1.00, 41% and 32% exact; 1445 exact shares far higher).
+The 1444 alliances (22 of 120) are the AI's first-two-day diplomacy.
+
+Open, and why:
+- The AI's decisions (wars, alliances, calls to arms, spending, fleets): eu4.exe's chain is now traced from the
+  antagonism map (RebuildEnemyList) through attitudes (15 types, scores and predicates), trust (storage, yearly
+  drift), the call-to-arms score (both ends) and the war evaluation, feasibility and declaration
+  (docs/EU4_AI_TRACE.md). Porting it needs, in order: the antagonism map's other 24 sources, the attitude scores,
+  trust's start values (their writer is not found), then the call-to-arms score, then war declarations. Not blocked by
+  EU4 or by you; it is a large port that continues.
+- DLC-gated port and autonomy rules: the gameplay DLC check is not found.
+- Start sailor pool (the 100 base), threat list (345 of 3,407 pairs), splendor for 24 countries (lucky-nation game
+  rule; four countries' extra sources).
