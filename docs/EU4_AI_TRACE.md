@@ -1217,3 +1217,15 @@ d2. To port: `FUN_14088a1a0`'s metric against Mercator's `preview_province_dista
   distance is the whole-pixel distance between the nearest provinces, truncated. Which positions the +0x7c table holds
   is the open question already noted for the merchants (EU4_AI_MERCHANTS.md); Mercator's closest is its unit positions
   (`army_positions`, positions.txt).
+
+**Threat list ported for checking (2026-12-09).** `preview_ai_threat_list` (eu4_preview_ai_threat.hpp) with
+`preview_ai_land_strength`; MERCATOR_THREAT_DUMP=1 writes `t A B threat V` and its terms into the exactness dump, and
+tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
+- The gamestate table +0x1d48 reads the other way round: non-zero marks a human player (the fit gave the n_B term no
+  weight for AI countries, and the 0.75 maintenance floor for entries of 0 is then the AI's). The doubled AE + n_B term
+  applies only to a human B.
+- England1444_11_13 (day 2): 3,160 pairs in both lists, 281 exact (with the save's cap of 400), 312 within 1; 493 save-
+  only, 96 Mercator-only; Mercator's values a median 1.35x the save's. The excess varies by AI (France x 2.3, Austria
+  x 2.4, small countries about x 1), uncorrelated with the AI's own strength (-0.15). Candidates: the near term
+  (100,000 + 25,000 per border) where many borders, the positions behind the distance table, the strength chain's
+  unmodelled terms, and the religion and culture-group tests (Savoy counts as another culture group for France).

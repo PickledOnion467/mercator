@@ -107,6 +107,7 @@ struct preview_clock_profile {
 #include "world_preview_terrain_assets.hpp"
 #include "eu4_preview_rulers.hpp"
 #include "eu4_preview_institutions.hpp"
+#include "eu4_preview_ai_threat.hpp"
 namespace extension {
 namespace {
 constexpr auto start = sys::year_month_day{1444, 11, 11};
@@ -4170,6 +4171,20 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					put("income_0", l.tax); put("income_1", l.production); put("income_2", l.trade); put("income_3", l.gold);
 					put("expense_0", l.advisors); put("expense_1", l.interest); put("expense_2", l.state); put("expense_6", l.army);
 					put("expense_7", l.fleet); put("expense_8", l.forts); put("expense_10", l.missionaries); put("expense_27", l.root_out);
+				}
+				// t A B threat V: the AI threat list (eu4_preview_ai_threat.hpp), compared with the save's ai threat values.
+				if(std::getenv("MERCATOR_THREAT_DUMP")) {
+					const auto inputs = preview_threat_inputs(cat);
+					std::vector<std::vector<uint16_t>> owned(cat.countries.size());
+					for(size_t p = 1; p < cat.owners.size() && p < cat.province_profiles.size(); ++p)
+						if(cat.owners[p] && cat.owners[p] < owned.size() && cat.province_profiles[p].kind == preview_province_kind::land) owned[cat.owners[p]].push_back(uint16_t(p));
+					for(unsigned a = 1; a < cat.countries.size(); ++a)
+						for(auto const& e : preview_ai_threat_list(cat, inputs, owned, a, view.map_size_texels())) {
+							out << "t " << cat.countries[a].tag << " " << cat.countries[e.b].tag << " threat " << e.value << " " << e.base << " " << e.near_add
+								<< " " << e.distance << " " << e.cb << " " << e.ratio << " " << e.far_scale;
+							for(const auto x : e.terms) out << " " << x;
+							out << '\n';
+						}
 				}
 			}
 			// MERCATOR_ECONOMY_DUMP=<file>: every country's start economy, for comparing with a save.
