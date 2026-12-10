@@ -277,3 +277,9 @@ Ported with `preview_tribe_development`. 1444 save with its own DLCs: income_0 (
 62.0%), income_1 (production) 242 -> 341 (36.4% -> 51.3%), all values 23,636 -> 23,849, no type lost. Default DLCs:
 identical to the baselines. 11 tests pass, serial = parallel (new year hashes a36e9008 / 506db4b6, since the year run
 uses the installed DLCs, where tribes now earn more), guard unchanged.
+- Tax income left (253 misses, 1444 save with its own DLCs): 7 within 0.002 a month, 68 within 0.02, 178 larger. A
+  group is short by multiples of 0.1 ducat a year, mostly small Indian states (Jaunpur, Bundelkhand, Kalahandi ...,
+  tribal and rajput kingdoms) with uncomplicated provinces (base tax 1, no autonomy, own culture and religion). No
+  reform modifier explains it; not traced further (time box).
+- Not worth chasing at day 2: num_of_allies (18%). The save's alliances are not in history (Burgundy's history
+  alliance ended in 1441), so the AI makes them at the start; this belongs to the unported AI alliance logic.
