@@ -1340,3 +1340,6 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   tributary (+400) lists. Candidate: the two x1.5 near multipliers (A's capital province list +0x338 holding B, and
   FUN_140a1def0: B next to A's capital), which Mercator leaves at 0 here; both would give 330 for Barus / Pagarruyung
   against 364. What +0x338 holds is the next check.
+  Tested meanings for the first x1.5 (A's capital list +0x338 holding B), using the save's relation flags: B's
+  culture-group claim on A 322 exact, B rival or hostile 320, B's core claim 340, against 345 as ported (B has a core
+  on A's capital). The port's reading stays; the same-culture rival excess is still open.
