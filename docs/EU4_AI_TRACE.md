@@ -1384,3 +1384,10 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   modifier names are neither tokens (bonus_from_merchant_republics has none) nor referenced from the registration
   FUN_1408ed850 (it calls FUN_1408f42b0 per entry); predicting slots from file order (+0x930 = entry 155, stride
   0x10: development +0x1d0, local_autonomy_multiplicative +0x3f0) finds no province-code reader. Open.
+- DLC flags (FUN_140cc5ba0, a strcmp chain over the enabled DLC names): bits of +0x68 on the DLC-set object.
+  Conquest of Paradise 0x1, Wealth of Nations 0x2, Res Publica 0x4, Art of War 0x8, El Dorado 0x10, Common Sense
+  0x20, The Cossacks 0x40, Mare Nostrum 0x80, Rights of Man 0x100, Mandate of Heaven 0x200, Third Rome 0x400, Cradle
+  of Civilization 0x800, Rule Britannia 0x1000, Lions of the North 0x40000, Domination 0x80000, King of Kings
+  0x100000, Winds of Change 0x200000, American Dream 0x400000 ... (0x2000-0x20000 not parsed). No instruction tests
+  0x200000 on +0x68 directly, so checks go through a helper not yet found. FUN_1407495e0 (seen at the top of
+  CalcMaxSailors) is CheckAllowedToModifyPersistedGameState, not a DLC test.
