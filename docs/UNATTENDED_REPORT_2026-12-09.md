@@ -298,3 +298,9 @@ parallel (a36e9008 / 506db4b6), guard unchanged.
   (+0x428) is the add_autonomy console command (`FUN_140e79c60`); the province histories set nothing at the start
   (Choquechaca 2941); the Inti, Nahuatl and Mesoamerican religions carry no autonomy. The value is most likely a floor
   (+0x2df0, min autonomy) set by an engine rule. Left open.
+- Province autonomy bounds traced (`FUN_140715920`): minimum (+0x2df0) = `FUN_140a1a9a0` = the largest of the
+  government reform's min_autonomy x 1000 (`FUN_1407ada10`, "AUTO_DUE_TO_GOV"; vanilla sets only the default 0), the
+  country's min_autonomy modifier (0xb2) and the province's min_local_autonomy (0xb4); 0 for a capital when
+  CAPITAL_MAX_AUTONOMY < 1. Maximum (+0x2df4) = 100% or CAPITAL_MAX_AUTONOMY for the capital. None of these gives the
+  Mesoamerican and Andean 100%. The start functions near the per-country setup write 100000 to institution presence,
+  not autonomy. Left open.
