@@ -1257,3 +1257,11 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   the country's command (subjects', the overlord's) that Mercator's per-owner sum leaves out.
   Tested against the save's subject links: adding the subjects' strength to the AI's leaves 281 exact, adding the
   overlord's drops it to 241, and Granada has no overlord. Ruled out.
+- **Found: the per-AI factor is a rescale, not a cap.** `FUN_140184360` (CalcObjectives) passes the fresh list to
+  `FUN_14017fc00`, which, when the top entry exceeds 400, sets it to 400 and scales every other entry by k = top x 1e6
+  / 400000 (round, then truncate /1000). And the subject skip goes one way: it reads A's own relation record about B
+  (A +0x1510[B]), so only A's subjects are skipped; subjects list their overlord (63 of 63 vassal pairs in the save).
+  With both: 3,252 shared pairs, 314 exact, 362 within 1, median ratio 0.988 (was 1.35); Granada and Bourbonnais
+  match. Still off: France, Austria and England high by about 2x before the rescale, and far partners (Denmark's
+  Scotland and Novgorod) missing. Two-way fit of what is left: the AI's side explained most of the error before
+  the rescale.

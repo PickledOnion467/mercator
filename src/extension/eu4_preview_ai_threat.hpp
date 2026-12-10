@@ -79,9 +79,11 @@ inline std::vector<preview_threat_entry> preview_ai_threat_list(preview_catalog 
 		if(b == a || m.provinces[b] == 0) continue;
 		auto const& cb = catalog.countries[b];
 		if(cb.tag == "REB" || cb.tag == "PIR" || cb.tag == "NAT") continue;
-		// A subject link either way skips B (FUN_140a6ade0 with the attitude, opinion and revolt tests, which a subject
-		// link passes only when B revolts more than A and A dislikes B).
-		if(cb.overlord == a || ca.overlord == b) continue;
+		// B being A's subject skips B: the test reads A's own relation record about B (A +0x1510, indexed by B) with
+		// FUN_140a6ade0, which holds the link on the overlord's side, so a subject still lists its overlord (the
+		// England1444 save: subjects list their overlord in 63 of 63 vassal pairs, overlords list a subject once). The
+		// exception for subject types with +0x11a set, +0x118 / +0x11b clear and B's +0x1fc8 above A's is not modelled.
+		if(cb.overlord == a) continue;
 		// B keeps A as a historical friend (FUN_1403c4e90, +0x2148).
 		if(std::ranges::find(cb.historical_friends, ca.tag) != cb.historical_friends.end()) continue;
 		const int n_b = m.provinces[b];
@@ -148,6 +150,21 @@ inline std::vector<preview_threat_entry> preview_ai_threat_list(preview_catalog 
 		int64_t value = int64_t(int(fx)) * score / 1000;
 		if(!is_near) value = far_scale * value / 1000;
 		if(value > 1000) out.push_back({terms, b, int((value >= 0 ? value + 500 : value - 500) / 1000), before, near_add, int(distance / 1000), cb_add, r, far_scale});
+	}
+	// FUN_140184360 hands the list to FUN_14017fc00, which rescales it when the top entry exceeds 400: the top becomes
+	// 400 and every other value v becomes round(v x 1e6 / k) / 1000 (truncated), with k = top x 1e6 / 400000.
+	if(!out.empty()) {
+		const auto top = std::ranges::max_element(out, {}, &preview_threat_entry::value);
+		const int64_t top_value = top->value;
+		if(top_value > 400) {
+			const int64_t k = top_value * 1000000 / 400000;
+			for(auto& e : out) {
+				if(&e == &*top) { e.value = 400; continue; }
+				int64_t x = int64_t(e.value) * 1000000 / k;
+				x = x < 0 ? x - 500 : x + 500;
+				e.value = int(x / 1000);
+			}
+		}
 	}
 	return out;
 }
