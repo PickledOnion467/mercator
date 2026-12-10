@@ -1604,3 +1604,23 @@ Not ported (the numbers would be fitted).
   (unless `FUN_140975110`), refusing removes DISHONOR_CALL_TRUST_CALLER (20) from the caller and DISHONOR_CALL_TRUST (5)
   from the others, and a defender of the faith that refuses loses DEFENDER_OF_FAITH_TRUST_LOSS. The start writer for
   historical friends and rivals is inlined elsewhere (not found).
+
+**Call-to-arms score, exact tail terms (read 2026-12-10, `FUN_140395c70` lines 1860 - 2793).** `param_8` is the
+defensive-call flag (its branch carries DIPLO_DEFENSIVE_WAR, and it cuts the size terms to a third). Fixed point
+x 1000; constants read from the exe: DAT_141d99d94 = 0.5, DAT_141dc1844 = 20.0, DAT_141dc18c8 = 100.0.
+- Offensive call (`param_8` clear): -1000 when the called country is already in more than one war with these enemies
+  (`local_77c`, count > 1); -30 / -50 / -1000 by its existing wars (`FUN_14009a3f0`, `FUN_1403b3030`); -50 per point of
+  the stability cost above 0 (`local_778`).
+- Defensive call: +50 when `FUN_1400985b0` and `FUN_140098810` (the caller's +0x14b0 data), then +30.
+- Army: a = `FUN_140358c60` (army) x 1000 / `FUN_140347d90` (force limit); a < 500: -(0.5 - a) x 20, / 3 defensive,
+  x 2 when a < 250.
+- Manpower: m = (pool +0xdb8 + 10) x 1000 / (max +0xdbc + 10); m < 750: -(0.75 - a) x 20 (the exe uses the army ratio
+  a here, not m), / 3 defensive, x 2 when m < 500, x 2 again when m < 250.
+- Loans (only for a human player's country, `FUN_14075cb10`): 10 per loan (`FUN_14033d690`), / 3 defensive, then
+  3x - 20 above 10.
+- Bankrupt (`FUN_14033b350`): -1000.
+- Per enemy (attitude toward the enemy via `FUN_140a67200` slots): +0x38 -10 (-30 offensive), +0x30 -10 (-30
+  offensive), +0x18 +20, +0x20 +20; - opinion of the enemy / 10 (`FUN_140383db0`, truncated); divided by the enemy
+  count when several.
+- War exhaustion (`FUN_14009a400`): doubled above 50, then x 5, subtracted.
+Accepted when the total is above 0 (`FUN_1405426d0`).
