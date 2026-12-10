@@ -1376,3 +1376,6 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
 - FUN_1403771b0 (start regiments): count n from STARTING_ARMY_SIZE (or _AT_WAR, + _REBEL_THREAT x country +0x1988)
   x force limit (FUN_140347b60), clamped to [1, floor(limit)]; the loop creates infantry / cavalry / artillery by the
   shares FUN_140348330 gives and adds 400 to the returned count for each. FUN_1402e8ed0 draws count x 500 / 1000.
+- Searched for the "local_sailors set to 0 by code if not port" rule via stores to the modifier slot +0x18c: the only
+  zero store outside library code (FUN_14075d690, 14075e017) is on gamestate +0x1e30 list entries (a +0x188 / +0x18c
+  pair), not provinces. Still open why American and Aboriginal ports give no sailors.
