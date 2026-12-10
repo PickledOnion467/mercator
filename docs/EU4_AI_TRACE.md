@@ -2215,3 +2215,9 @@ colonies (594 in progress in 1600, 864 in 1700), which is most of the developmen
 - **What porting needs**: Mercator's armies do not board fleets (preview_advance_ai moves 12 land steps); invasions
   need naval transport (embark, sail, land, the transport capacity), which the military simulation lacks, before
   this target list can be used.
+
+## Colony upkeep and the AI's colony budget, ported (2026-12-10)
+
+- Upkeep (FUN_14034b7a0, the 14034bc40 - 14034c160 sequence): base COLONIAL_MAINTENANCE_FACTOR x 3; factor 1000 + ((n - colonists) x 1000)^2 / 1e6 past the colonist count (country +0x3f8), floored at 0; then x (1000 + colony_cost_modifier (0x25f) + local_colony_cost_modifier (0x260)) / 1000; monthly /12. Not ported: the natives term (modifier 0x177 path) and the local modifier (no province source).
+- The monthly budget FUN_140122790: income term (FUN_14011f0e0) = sum of the income slots +0x770 except 9, 10, 11, 13, 14 (and 7 on request) less FUN_14036a540's [6] (loan interest), [9] (+0x810) and [11] (+0x814), floored at 0. It then fills the lines through FUN_14011f780, FUN_1401200a0, FUN_1401206a0, FUN_140120d60, missionaries (MISSIONARY_FRACTION), FUN_140121220, FUN_140121dc0, FUN_140121f70, subsidies (SUBSIDY_MAX_BUDGET_FRACTION, SUBSIDY_DESIRE_TO_PRIORITY_RATIO) and colonies (FUN_140122180), each clamped to [min, max]; the surplus goes out through FUN_140123ae0 and an overspend is taken back through FUN_140123f70.
+- Ported in eu4_preview_colonies.hpp: upkeep paid monthly (expense slot 9) and the plan's test that one more colony's upkeep stays below the colony line, with the line at its maximum. Effect over 1444 - 1598: 167 colonies (133 before the change; EU4 330). The brake seldom binds because Mercator's countries have few colonists, not too much money.
