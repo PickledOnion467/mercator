@@ -610,3 +610,19 @@ score functions; exact_check.py compares them with the save. 1445: all 1,145 dec
 in the save, loyal 33 of 33, overlord 34 of 35). Checks: 11 tests pass; 1444 and 1445 values equal to the baselines;
 serial = parallel (2861d602 / f45007ac, year 10 s); guard 613 / 606 / 472, recruiters 266 / 157, treasury 400.
 Choice: the relation's +0x25 state (loyal / rebellious at 20,000,000) is not modelled; no subject in either save needs it.
+
+## 1444 income gaps, verified (2026-12-10)
+
+- The 1444 save must be checked with its own DLC set (DLCS=meta1444.txt; the default meta1445.txt lacks 15 of its
+  DLCs). With it: tax income 412 of 665 exact (274 with the default set), production 331 (214), splendor 641, all values
+  24,725 of 29,815 exact (82.9%; 23,281 with the default set). The earlier "setup artifact" reading of the tax and
+  production gaps was wrong for most of them: they were the DLC set. The remaining tax misses are 1-5% spreads and
+  American natives (the DLC-gated start-autonomy rule, open). New 1444 baseline for later checks:
+  D:/mercator_runs/exact/d44_cmp.log (DLCS=meta1444.txt).
+- Setup months, verified from the ledgers: for 663 of 666 countries the 1444 save's total tax income (ledger income) is
+  exactly twice last month's, so the setup ran two month ticks with the same tax. Trade income differs between the two
+  ticks: the first is a median 0.85x Mercator's monthly value, the second (the save's last month, which the checker
+  compares) 1.85x. So the trade gap is in the setup's trade pass, not in the steady formula (1445, after regular months:
+  median 1.00). What makes the setup's second trade tick high is not traced.
+- Average unrest stays 0 of 665 with either DLC set: the save's cached value is not refreshed in the setup's ticks
+  (1445: 472 within 0.05).
