@@ -637,3 +637,15 @@ Mercator cannot apply it yet: it gives those owners their history cores, and wha
 out). A code change keyed on Mercator's cores changed nothing and was reverted.
 - Ruled out for the setup's core loss: states (37 of the 41 uncored provinces are in an owner's state, as are 2,155 of
   the 2,431 cored ones) and the start-day owner entries (all 2,472 owned provinces have them). Time-boxed; still open.
+
+**More leads closed (2026-12-10).**
+- Setup core loss: Gabes (353) loses both its history cores (Tunis and Tripoli) and the province history has no dated
+  entry before 1444, so the loss is not in the history files; with states and start-day owner entries ruled out, it is
+  an engine step during setup not yet found.
+- 1444 average unrest: the save is lower than Mercator for almost every country (by 0.2 to 1.25, often 0.75), and the
+  difference correlates with no stored country value (best |r| 0.17), so it is not one setup term. 1445 matches.
+- Opinion: the save stores only the event-driven opinion modifiers (had_war_with_us 235, bought_indulgence 110,
+  improved_relation 34, tribal land 18, rejected_alliance 2, theocracy 2) with their cached_sum, not the static parts
+  (religion, culture, claims, alliances). So the full opinion the AI attitudes read cannot be checked from a save, and
+  neither can the AI strategy maps (antagonize, befriend, protect, vassal); they are checkable only through the stored
+  attitudes, which need all of them together.
