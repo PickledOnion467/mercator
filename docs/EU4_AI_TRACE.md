@@ -1373,3 +1373,6 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   0x2873 trade_efficiency +0x20, 0x2874 production_efficiency +0x24, 0x2a92 trade_range +0x54, 0x2a77
   military_tactics +0x58, 0x29b1 artillery_shock +0x4c, 0x2a4a global_colonial_growth +0x30. Token names come from the
   exe's `token(u16) 00 00 name` string entries.
+- FUN_1403771b0 (start regiments): count n from STARTING_ARMY_SIZE (or _AT_WAR, + _REBEL_THREAT x country +0x1988)
+  x force limit (FUN_140347b60), clamped to [1, floor(limit)]; the loop creates infantry / cavalry / artillery by the
+  shares FUN_140348330 gives and adds 400 to the returned count for each. FUN_1402e8ed0 draws count x 500 / 1000.

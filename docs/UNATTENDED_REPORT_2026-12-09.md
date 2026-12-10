@@ -504,3 +504,11 @@ exact dump; tools/eu4_parity/trade_check.py compares them with a save's trade bl
   it, still made placement worse (171 differ) and stays out.
   11 tests pass; guard: tax 613, production 606, unrest 472, recruiters 266 with 157 shared, treasury 400; one year
   serial = parallel (state 57015ffd, units e7327db2).
+- Start manpower draw corrected: FUN_1403771b0 creates the start regiments (n = max(1, STARTING_ARMY_SIZE 0.75 x force
+  limit x (1 - a government share)), at most floor(force limit)) and returns 400 for each one created, so
+  FUN_1402e8ed0 takes min(200 men x n, manpower / 2) through SetManpower (FUN_14034ce80, floored at 0). Mercator's n
+  equals the 1444 save's regiment count, but the save's drop is 200 x (n - 1) (2 -> 0.2: 22 countries, 3 -> 0.4: 134,
+  4 -> 0.6: 73, 5 -> 0.8: 33), so the pool before the draw sits 200 men above max_manpower, or one regiment is refunded;
+  the source is not found. Tried the draw alone (pool = max): 1444 manpower within 1% 6 -> 69, but 1445 exact 20 -> 0
+  (small natives full in the save, 0.06 short in Mercator). Not ported: it loses matches and the missing 200 would be
+  a fitted constant.
