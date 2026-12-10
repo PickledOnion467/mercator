@@ -1081,5 +1081,10 @@ other living country B with provinces (or of type 7), not A, not the rebels / na
   `FUN_140a1def0` holds. Otherwise the score is scaled by (cap - opinion) / cap with cap = min(7 x n_A, 300) x 1000,
   only when n_A < n_B and B is stronger, else 0.
 - **Post:** values above 1,000 are added (rounded to the nearest 1,000, / 1000) and summed for the log.
-Not ported: `FUN_14018f0b0` (likely distance), the opinion modifier at static index 400 and the four literals above
-still need reading, and the befriend and antagonize adders follow the same shape.
+Constants read (2026-12-09): `141dc14cc` = 1/32768 (the fixed-point to float step, so factor = r x 1000 + 0.5 with r
+the real ratio); `141fd3a98` = 0.5 (16384 in 15 bits); emperor opinion weight `141c332d8` = 5000 (x 5), otherwise
+`141c3331c` = 1000 (x 1); `1423582d0` is a runtime minimum strength, 0 in the static image. `FUN_14018f0b0` is noise:
+0 unless gamestate +0x23a3 is set, then (rand % 400 - rand % 400) x 1000 from `FUN_1414c7420`, so with that flag off
+the threat list is deterministic. `14233dbc8` is DIPLOMATIC_INTEREST_DISTANCE. Still to read for a port: the opinion
+call `FUN_140383db0` with static modifier 400, the strength cache `FUN_14093c790`, and the befriend and antagonize
+adders, which follow the same shape.
