@@ -21,6 +21,8 @@
 #include "world_preview_catalog.hpp"
 #include "eu4_preview_events.hpp"
 #include "eu4_preview_military_sim.hpp"
+#include "eu4_preview_cores.hpp"
+#include <map>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -41,6 +43,123 @@ inline bool preview_knows_province(preview_catalog const& catalog, unsigned c, u
 		for(const auto q : catalog.neighbors[p])
 			if(q < catalog.owners.size() && catalog.owners[q] == c) return true;
 	return false;
+}
+// A colonial nation's culture or religion (FUN_140485090, FUN_1404853c0): the commonest among its provinces of those
+// that occur on the overlord's capital's continent (+0x560), ties to the later definition; else the overlord's own.
+inline std::string preview_colonial_pick(preview_catalog const& catalog, unsigned overlord, std::vector<uint16_t> const& provinces, bool religion) {
+	auto const& o = catalog.countries[overlord];
+	const auto value = [&](uint16_t p) -> std::string const& {
+		return religion ? catalog.province_profiles[p].religion_key : catalog.province_profiles[p].culture_key;
+	};
+	std::map<std::string, int> counts;
+	for(const auto p : provinces) ++counts[value(p)];
+	const uint32_t home = o.capital && o.capital < catalog.province_profiles.size() ? catalog.province_profiles[o.capital].continent : 0;
+	std::string best = religion ? o.religion_key : o.culture_key;
+	int best_count = 0;
+	for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+		if(!home || catalog.province_profiles[p].continent != home) continue;
+		const auto found = counts.find(value(uint16_t(p)));
+		if(found == counts.end() || found->second < 0 || found->first.empty()) continue;
+		if(found->second > best_count) { best = found->first; best_count = found->second; }
+		found->second = -found->second; // counted once
+	}
+	return best;
+}
+// A province a country holds in a colonial region (FUN_1403c8260): a city (a colony that has grown, +0x958 & 0x10)
+// it owns and controls, overseas from its capital (FUN_1409fabe0: another continent; its landmass and
+// OVERSEAS_DISTANCE parts are not modelled).
+inline bool preview_crown_colony_province(preview_catalog const& catalog, unsigned c, uint16_t p) {
+	return p < catalog.in_colonial_region.size() && catalog.in_colonial_region[p] && catalog.owners[p] == c &&
+		p < catalog.controllers.size() && catalog.controllers[p] == c && preview_province_overseas(catalog, p, c);
+}
+// Colonial nations (FUN_1403c8260, for each country whose capital is not in a colonial region): its provinces in
+// each colonial region go to its colonial nation there; with none, once it has more than MAX_CROWN_COLONIES (4) cored
+// ones a colonial nation is made of them (FUN_140483c70 -> FUN_140481050, type 1): the first dormant tag, a
+// republic with crown_colony_government, rank 1, colonial_ideas, the overlord's technology, the culture and religion
+// above, the cores moved from the overlord, the capital its most developed province, a crown_colony subject.
+// Returns the provinces that changed owner (owners set; the caller redraws them).
+inline std::vector<uint16_t> preview_colonial_nations_month(preview_catalog& catalog) {
+	static const bool debug = std::getenv("MERCATOR_AI_COLONY_DEBUG") != nullptr;
+	std::vector<uint16_t> changed;
+	if(catalog.colonial_nation_slots.empty()) return changed;
+	const size_t n = std::min({catalog.owners.size(), catalog.province_profiles.size(), catalog.in_colonial_region.size()});
+	const size_t countries = catalog.colonial_nation_slots.front();
+	std::vector<std::map<std::string, std::vector<uint16_t>>> held(countries);
+	for(size_t p = 1; p < n; ++p) {
+		const unsigned c = catalog.owners[p];
+		if(!c || c >= countries || !preview_crown_colony_province(catalog, c, uint16_t(p))) continue;
+		held[c][catalog.colonial_region_key[p]].push_back(uint16_t(p));
+	}
+	const auto move = [&](uint16_t p, unsigned from, unsigned to) {
+		catalog.owners[p] = to;
+		catalog.controllers[p] = to;
+		auto& cores = catalog.province_profiles[p].core_countries;
+		if(const auto had = std::ranges::find(cores, from); had != cores.end()) {
+			cores.erase(had);
+			if(std::ranges::find(cores, to) == cores.end()) cores.push_back(to);
+		}
+		changed.push_back(p);
+	};
+	for(unsigned c = 1; c < countries; ++c) {
+		if(held[c].empty()) continue;
+		auto& o = catalog.countries[c];
+		if(o.capital && o.capital < n && catalog.in_colonial_region[o.capital]) continue;
+		for(auto const& [region, provinces] : held[c]) {
+			unsigned nation = 0;
+			for(const auto slot : catalog.colonial_nation_slots)
+				if(catalog.countries[slot].owned && catalog.countries[slot].overlord == c && catalog.countries[slot].colonial_nation_region == region) { nation = slot; break; }
+			if(nation) {
+				for(const auto p : provinces) move(p, c, nation);
+				continue;
+			}
+			const int cored = int(std::ranges::count_if(provinces, [&](uint16_t p) { return preview_has_core(catalog, p, c); }));
+			if(cored <= 4) continue; // MAX_CROWN_COLONIES
+			for(const auto slot : catalog.colonial_nation_slots)
+				if(!catalog.countries[slot].owned && std::ranges::none_of(changed, [&](uint16_t p) { return catalog.owners[p] == slot; })) { nation = slot; break; }
+			if(!nation) continue;
+			auto& k = catalog.countries[nation];
+			preview_country fresh;
+			fresh.tag = k.tag;
+			fresh.label = fresh.name = k.name;
+			fresh.nation = k.nation;
+			k = std::move(fresh);
+			k.colonial_nation_region = region;
+			k.color = o.color;
+			k.technology_group_key = o.technology_group_key;
+			k.technology_group = o.technology_group;
+			k.technology_level = o.technology_level;
+			k.tech = o.tech;
+			k.culture_key = preview_colonial_pick(catalog, c, provinces, false);
+			k.culture_group_key = catalog.culture_group_of(k.culture_key);
+			k.religion_key = preview_colonial_pick(catalog, c, provinces, true);
+			k.religion_group_key = catalog.religion_group_of(k.religion_key);
+			k.government_key = "republic";
+			k.gov_republic = true;
+			k.rank = 1;
+			for(auto const& [key, value] : catalog.country_base_values) k.start_modifiers[key] += value;
+			for(size_t tree = 0; tree < 3; ++tree)
+				for(size_t lvl = 0; lvl <= size_t(std::max(0, int(k.tech[tree]))) && lvl < catalog.technologies[tree].size(); ++lvl)
+					for(auto const& [key, value] : catalog.technologies[tree][lvl].modifiers) k.start_modifiers[key] += value;
+			for(auto const& [key, value] : catalog.colonial_nation_start) k.start_modifiers[key] += value;
+			for(auto const& [key, value] : catalog.colonial_nation_traditions) k.start_modifiers[key] += value;
+			k.national_idea_modifiers = catalog.colonial_nation_ideas;
+			for(auto [field, key] : {std::pair{&k.diplomats, "diplomats"}, std::pair{&k.missionaries, "missionaries"},
+					std::pair{&k.colonists, "colonists"}, std::pair{&k.merchants, "merchants"}})
+				if(const auto found = k.start_modifiers.find(key); found != k.start_modifiers.end()) *field += found->second;
+			// The capital: the most developed province, starting from the last (FUN_140a0d180).
+			uint16_t capital = provinces.back();
+			const auto development = [&](uint16_t p) { auto const& d = catalog.province_profiles[p].development; return d[0] + d[1] + d[2]; };
+			for(const auto p : provinces) if(development(p) > development(capital)) capital = p;
+			k.capital = capital;
+			k.start_capital.clear();
+			preview_make_subject(catalog, c, nation, catalog.subject_types.contains("crown_colony") ? "crown_colony" : "colony");
+			if(const auto found = catalog.named_modifiers.find("crown_colony_overlord"); found != catalog.named_modifiers.end())
+				for(auto const& [key, value] : found->second) catalog.countries[c].start_modifiers[key] += value;
+			for(const auto p : provinces) move(p, c, nation);
+			if(debug) std::fprintf(stderr, "ai colonial nation %s of %s in %s: %zu provinces\n", k.tag.c_str(), o.tag.c_str(), region.c_str(), provinces.size());
+		}
+	}
+	return changed;
 }
 // The month's colonisation. Returns the provinces that changed owner.
 inline std::vector<uint16_t> preview_ai_colonies_month(preview_catalog& catalog, unsigned player, glm::vec2 map_size, std::mt19937& dice) {

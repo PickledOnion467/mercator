@@ -2153,3 +2153,22 @@ colonies (594 in progress in 1600, 864 in 1700), which is most of the developmen
 - **Not traced**: the AI's choice of target (Mercator: the nearest province in range), natives (size, ferocity,
   uprisings), the colony's monthly cost, colonial nations, and the province's ownership while the colony grows
   (Mercator hands it over at completion).
+
+## Colonial nations (2026-12-10, src/extension/eu4_preview_colonies.hpp)
+
+- **When** (FUN_1403c8260, for a country whose capital is not in a colonial region): per colonial region, its
+  provinces there that are cities, owned and controlled, and overseas from its capital (FUN_1409fabe0: another
+  continent +0x560, not the same landmass +0x340, at least OVERSEAS_DISTANCE 150 away) are listed, and the cored
+  ones counted. With a colonial nation of its own in the region, the listed provinces go to it; otherwise, with more
+  than MAX_CROWN_COLONIES (4) cored, FUN_140483c70 makes one.
+- **Making one** (FUN_140483c70: the first dynamic tag with no provinces; FUN_140481050 type 1, dynamiccountries.cpp):
+  government `republic` with `colonial_government` (whose effect swaps in crown_colony_government for a crown colony);
+  the overlord's technology group (+0x2448); culture FUN_140485090 and religion FUN_1404853c0 (the commonest among the
+  new country's provinces of those found on the overlord's capital's continent, ties to the higher id, else the
+  overlord's); each province moves to it, and where the overlord had a core the core moves too (FUN_140a06100,
+  FUN_140a062d0); the capital is the most developed province, starting from the last (FUN_140a0d180).
+- **Colonists**: none of their own. The study's colonial nations are crown colonies (crown_colony_subject: colonial
+  growth +10, autonomy -0.1) and colonise with Expansion's colonists (C00 in 1600: expansion_ideas 7, two colonists).
+- **Mercator**: 75 dormant slots C00..C74 (MAX_COLONIAL_NATIONS) are added at import. Not modelled: the landmass and
+  distance parts of FUN_1409fabe0 (continent only), colonial nation colours (the overlord's), names, and
+  colonial_ideas' display texts.

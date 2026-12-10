@@ -171,6 +171,7 @@ struct preview_country {
 	std::string subject_type; // common/subject_types key when a subject
 	double liberty_desire = -1; // a subject's liberty desire, computed monthly (preview_update_liberty_desire); -1 when not computed
 	int subject_since = 0; // calendar days (catalog.start_days scale) the subject relation began (history start_date)
+	std::string colonial_nation_region; // a colonial nation: its colonial region's key (common/colonial_regions)
 	int call_for_peace = 0; // months of call for peace (country +0xbb4, FUN_1402f36c0 / FUN_1403c5200)
 	unsigned annexing = 0; int annex_progress = 0; // diplomatic annexation of a subject in progress (eu4_preview_ai_annex.hpp), progress in thousandths
 	std::array<unsigned, 3> tech{}; // administrative, diplomatic, military technology levels
@@ -1026,6 +1027,13 @@ struct preview_catalog {
 	// at 1,000 settlers).
 	struct colony { uint16_t province = 0; unsigned owner = 0; int travel_days = 0; int settlers = 0; };
 	std::vector<colony> colonies;
+	// Colonial nations (eu4_preview_colonies.hpp): the dormant country slots C00.. (MAX_COLONIAL_NATIONS) they are made
+	// in, and what a new one starts with: the republic's basic reform, crown_colony_government and rank 1's modifiers,
+	// and the colonial_ideas national ideas.
+	std::vector<unsigned> colonial_nation_slots;
+	std::vector<std::pair<std::string, double>> colonial_nation_start, colonial_nation_traditions;
+	std::vector<std::vector<std::pair<std::string, double>>> colonial_nation_ideas;
+	std::vector<std::wstring> colonial_nation_idea_names;
 	// A regiment being recruited: where, for whom, its unit type and the days left.
 	struct recruitment { uint16_t province = 0; unsigned owner = 0; uint16_t type = 0; unsigned days_left = 0; };
 	std::vector<recruitment> recruitments;

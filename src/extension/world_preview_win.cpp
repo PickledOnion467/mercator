@@ -1812,7 +1812,8 @@ struct preview {
 				if(static const bool no_ai_colonies = std::getenv("MERCATOR_NO_AI_COLONIES") != nullptr; !no_ai_colonies) {
 					const preview_clock_profile _p("ai_colonies_month");
 					const auto owners_before = data.catalog.owners, controllers_before = data.catalog.controllers;
-					const auto changed = preview_ai_colonies_month(data.catalog, unsigned(frontend.playing_country()), map_size_texels(), colony_dice);
+					auto changed = preview_ai_colonies_month(data.catalog, unsigned(frontend.playing_country()), map_size_texels(), colony_dice);
+					for(const auto p : preview_colonial_nations_month(data.catalog)) changed.push_back(p);
 					for(const auto p : changed) {
 						const unsigned owner = data.catalog.owners[p], controller = data.catalog.controllers[p];
 						data.catalog.owners[p] = owners_before[p]; data.catalog.controllers[p] = controllers_before[p];

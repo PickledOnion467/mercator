@@ -3168,7 +3168,41 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	state.start_date = sys::absolute_time_point(first);
 	state.end_date = state.start_date + max_module_days;
 	state.current_date = sys::date(first, state.start_date);
-	if(frontend_ui) preview_refresh_trade(catalog);
+	if(frontend_ui) {
+		// Colonial nations (eu4_preview_colonies.hpp): dormant countries C00.. (NGame MAX_COLONIAL_NATIONS), woken when
+		// a colonial nation forms (FUN_140483c70 takes the first free dynamic tag). What a new one starts with
+		// (FUN_140481050, type 1): a republic, colonial_government, which a crown colony swaps for
+		// crown_colony_government (the reform's effect); rank 1; the colonial_ideas national ideas (trigger
+		// is_colonial_nation).
+		if(const auto basic = basic_reforms.find("republic"); basic != basic_reforms.end())
+			if(const auto reform = government_reforms.find(basic->second); reform != government_reforms.end())
+				catalog.colonial_nation_start.insert(catalog.colonial_nation_start.end(), reform->second.modifiers.begin(), reform->second.modifiers.end());
+		if(const auto reform = government_reforms.find("crown_colony_government"); reform != government_reforms.end())
+			catalog.colonial_nation_start.insert(catalog.colonial_nation_start.end(), reform->second.modifiers.begin(), reform->second.modifiers.end());
+		if(const auto ranked = rank_modifiers.find(1u); ranked != rank_modifiers.end())
+			catalog.colonial_nation_start.insert(catalog.colonial_nation_start.end(), ranked->second.begin(), ranked->second.end());
+		for(auto const& generic : generic_idea_groups)
+			if(generic.group.key == "colonial_ideas") {
+				catalog.colonial_nation_traditions = generic.group.traditions;
+				for(auto const& [idea, modifiers] : generic.group.ideas) {
+					catalog.colonial_nation_idea_names.push_back(term(idea));
+					catalog.colonial_nation_ideas.push_back(modifiers);
+				}
+			}
+		std::ifstream defines_stream(files.resolve("common/defines.lua"), std::ios::binary);
+		const std::string defines_text(std::istreambuf_iterator<char>{defines_stream}, {});
+		const int max_colonial_nations = int(preview_define(defines_text, "MAX_COLONIAL_NATIONS", 75.0));
+		for(int i = 0; i < max_colonial_nations; ++i) {
+			char tag[4];
+			std::snprintf(tag, sizeof tag, "C%02d", i);
+			preview_country slot;
+			slot.tag = tag;
+			slot.label = slot.name = simple_fs::utf8_to_native(tag);
+			catalog.colonial_nation_slots.push_back(unsigned(catalog.countries.size()));
+			catalog.countries.push_back(std::move(slot));
+		}
+		preview_refresh_trade(catalog);
+	}
 	return imported;
 }
 }

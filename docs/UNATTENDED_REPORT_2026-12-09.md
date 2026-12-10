@@ -1236,3 +1236,20 @@ Both are the remaining static work; each is a multi-session port (the army score
   `may_explore` knows every coastal province (explorers are not modelled); natives, the colony's monthly cost and
   colonial nations are left out; the province passes to the coloniser at completion, not while it grows; colonial
   subjects' ports do not extend range.
+
+### Colonial nations (2026-12-10)
+
+- **Why**: in the study, colonial nations placed 247 of EU4's 330 colonies by 1585.
+- **What**: FUN_1403c8260's rule (more than MAX_CROWN_COLONIES cored overseas cities in a colonial region) and
+  FUN_140481050's new country (republic, crown_colony_government, rank 1, colonial_ideas, the overlord's technology,
+  culture and religion by FUN_140485090 / FUN_1404853c0, cores moved, the most developed province as capital), in 75
+  dormant slots added at import; the overlord gets crown_colony_overlord.
+- **Checks**: build clean; 11 tests; exactness 1444 and 1445 identical; guard identical (613 / 606 / 472, 250 / 149,
+  401); serial = parallel (d792a592 / 2de79c63); 12.4 s a year.
+- **Result (to 1586, D:/mercator_runs/fin/n1)**: 133 colonies (EU4 330); colonial nations C00 (Castile, Brazil, 1550)
+  and C01 (Norway, Canada), C00 colonising on its own. Castile places 93 colonies (EU4's Castile 9 by 1585, with its
+  colonial nations doing most): the AI's colony budget (COLONY_BUDGET_FRACTION) and the colonies' upkeep are not
+  modelled, so one country with a colonist keeps it busy without cost. Portugal, EU4's leading early coloniser, finds
+  the near coast taken by Castile.
+- **Choices**: FUN_1409fabe0 as another continent only; the colonial nation takes the overlord's colour and its tag as
+  its name; the crown_colony type (the study's) is used for every colonial nation.
