@@ -1862,3 +1862,17 @@ maximum power. Coring (`FUN_1400b67d0` / `FUN_1400b6880`) is not ported.
 Five years from 1444 without comparison rolls: 939 stability purchases, 228 developments (689 without stability),
 no idea groups yet (the first slot is administrative technology 5, 1466) and no technology (the next levels are 8+ years
 ahead, d above every threshold). EU4's study: +109 development 1445 -> 1450.
+
+**Coring (`FUN_1400b67d0` / `FUN_1400b6430` / `FUN_1400b6880`, ported 2026-12-10).** The administrative opening, in
+order: a coreable province and overextension (+0xe48, read by `FUN_1403cf2e0`) at 250 or more cores; stability below 0
+buys; a coreable province cores; stability below 1 buys; then variant 1 (`FUN_140a284e0`, not ported). A province is
+coreable (variant 0) when it is owned, not being cored (+0x6d8), not yet a core, passes `FUN_1403819f0` and not
+`FUN_14009fdf0`, and is not left to a colonial subject of its region or a trade company. The corer lists them by the
+cost (`FUN_1409526d0` type 0x11) x 1000, halved by `FUN_1409fabe0` with the capital and doubled for the primary
+culture's group, sorts them and requests each whose cost is within the administrative power above the pool.
+
+**Not the building spender.** `FUN_14011a4f0` (in the budget's request gathering `FUN_14011dc00`, every 20th day) is the
+centre-of-trade upgrade (province +0x960, the UPGRADE_CENTER_OF_TRADE defines); `FUN_140119320` / `FUN_14011ca10` /
+`FUN_140119c80` / `FUN_14011ba80` / `FUN_14011bd70` / `FUN_14011c3b0` / `FUN_14011c780` are the papacy, indulgences,
+loan repayment and trade-company requests. "AI Building Eval" is only a script-function name (`FUN_140822580`). The
+building spender is still not found.

@@ -5,6 +5,7 @@
 #include "eu4_preview_technology.hpp"
 #include "eu4_preview_development.hpp"
 #include "eu4_preview_ideas.hpp"
+#include "eu4_preview_cores.hpp"
 #include <algorithm>
 #include <array>
 #include <random>
@@ -161,7 +162,7 @@ inline bool preview_ai_buy_idea(preview_catalog& catalog, unsigned country, size
 // - each block runs only when the power less the pool is above 10 + a country value (+0x3e8 / +0x3ec / +0x3f0,
 //   taken as 0; the pool is AI +0x3c, FUN_14009bc20 / FUN_1400bcae0), and stops at the first step that applies, whether
 //   or not the purchase goes through:
-//   administrative (after its opening: stability below 1 buys): may & d <= -101 tech; behind & d <= 99 tech; flags idea (finishing); may & d <= -51 tech;
+//   administrative (after its opening: coring at 25% overextension, stability below 0, coring, stability below 1): may & d <= -101 tech; behind & d <= 99 tech; flags idea (finishing); may & d <= -51 tech;
 //     behind & d <= 199 tech; left idea (drawn); may & d <= 199 tech; develop 2000; may & level's year reached tech;
 //     develop 1000; stability below 2 & power >= max / 2 stability; may & level within 5 years & power >= max / 2 tech;
 //     develop 660; stability below 3 & power >= max / 2 stability; may & (level within 10 years or power at the
@@ -174,7 +175,7 @@ inline bool preview_ai_buy_idea(preview_catalog& catalog, unsigned country, size
 //     left idea (drawn); may & (d < 50 or the level's year reached) tech; develop 2000; then 1000 and 330.
 // "develop t" ends the block when a province qualifies at threshold t (FUN_1400bde10), and develops it when the power is
 // at least half the maximum, nothing was developed this pass and a draw % 3 == 1.
-// Not ported, taken as not applying: coring, the stability step for a finished administrative group (its predicate
+// Not ported, taken as not applying: the stability step for a finished administrative group (its predicate
 // FUN_1407ac310 is not identified), the inflation steps (FUN_1400b6e60), the
 // capital move, the diplomatic block's overextension, culture conversion, aggressive-expansion and claim steps
 // (FUN_1400b7c90, FUN_1400b7ea0, FUN_1402a7270, FUN_1400a60b0, FUN_1400a5480), FUN_1400b8490 / FUN_1400b8850. The
@@ -219,10 +220,48 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 		if(debug) std::fprintf(stderr, "ai spend %s stability -> %d\n", c.tag.c_str(), int(c.stability));
 		changed = true;
 	};
+	// Coring (FUN_1400b67d0 / FUN_1400b6430 variant 0, FUN_1400b6880): an owned, controlled province without the core,
+	// not being cored and without a missionary (FUN_1403819f0 through preview_start_core's rules). The candidates are
+	// ordered by the cost x 1000, x 2 for a province of the primary culture's group (ascending, the first first); each
+	// is cored when its cost is within the administrative power above the pool. Not ported: the colonial-subject region
+	// test, the trade-company test (FUN_14009b7e0), FUN_14009fdf0 and the halving by FUN_1409fabe0 (taken as not
+	// applying), and variant 1 (FUN_140a284e0).
+	const auto coreable = [&](uint16_t p) {
+		if(catalog.owners[p] != country || preview_has_core(catalog, p, country) || preview_coring(c, p)) return false;
+		if(p < catalog.controllers.size() && catalog.controllers[p] && catalog.controllers[p] != country) return false;
+		return !std::ranges::any_of(catalog.missionaries, [&](auto const& m) { return m.province == p; });
+	};
+	bool any_coreable = false;
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size() && !any_coreable; ++p)
+		any_coreable = coreable(uint16_t(p));
+	const auto core = [&] {
+		const auto group = catalog.culture_group_of(c.culture_key);
+		std::vector<std::pair<int64_t, uint16_t>> list;
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+			if(!coreable(uint16_t(p))) continue;
+			int64_t v = int64_t(preview_core_cost(catalog, uint16_t(p), country)) * 1000;
+			auto const& culture = catalog.province_profiles[p].culture_key;
+			if(!culture.empty() && catalog.culture_group_of(culture) == group) v *= 2;
+			list.emplace_back(v, uint16_t(p));
+		}
+		std::ranges::stable_sort(list, {}, &std::pair<int64_t, uint16_t>::first);
+		for(auto const& [v, p] : list) {
+			const double cost = preview_core_cost(catalog, p, country);
+			if(cost > c.military.power[0] - c.ai_pool[0] || !preview_start_core(catalog, p, country)) continue;
+			preview_ai_pool_add(c, 0, -int(cost));
+			if(debug) std::fprintf(stderr, "ai spend %s core province %u\n", c.tag.c_str(), unsigned(catalog.province_profiles[p].original_id));
+			changed = true;
+		}
+	};
 	for(size_t t = 0; t < 3; ++t) {
-		// The administrative opening: stability below 0, then below 1 (coring, FUN_1400b67d0 / FUN_1400b6880, and the
-		// capital move are not ported).
-		if(t == 0 && can_stab && c.stability < 1.0) { stability(); continue; }
+		// The administrative opening: coring first at 25% overextension (country +0xe48 >= 250), stability below 0,
+		// coring, stability below 1 (the capital move, FUN_14009e830, is not ported).
+		if(t == 0) {
+			if(any_coreable && c.overextension * 1000.0 >= 250.0) { core(); continue; }
+			if(can_stab && c.stability < 0.0) { stability(); continue; }
+			if(any_coreable) { core(); continue; }
+			if(can_stab && c.stability < 1.0) { stability(); continue; }
+		}
 		if(c.military.power[t] - c.ai_pool[t] <= 0.0 + 10.0) continue;
 		const bool behind = t == 0 ? adm_behind : t == 1 ? dip_behind : false;
 		int d = 0, ahead = 999;

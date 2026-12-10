@@ -959,3 +959,7 @@ is the old log bug, fixed in this commit). Mercator ran at 12.45 s per game year
 - Checks: 11 tests pass; serial = parallel (cb365167 / eb472717: AI spending now changes the first year); guard
   unchanged (613 / 606 / 472, recruiters 266 / 157, treasury 400); 1444 and 1445 exactness identical.
 - Five years without rolls: 228 developments (689 before), 939 stability purchases. EU4: +109 development.
+- Coring added to the administrative opening (`FUN_1400b6880`; overextension at 25% first). Checks unchanged (tests,
+  exactness, serial cb365167 / eb472717, guard). Five years without rolls: 20 corings. The building spender (Mercator's
+  treasuries run high without it) is still not found: the budget's other requests are centre-of-trade upgrades, the
+  papacy, loans and trade companies.
