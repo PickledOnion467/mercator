@@ -1037,3 +1037,19 @@ and the AI building spender `FUN_140119320` (treasury, late development); both a
   about 20 event-driven callers); threatened, defensive and hostile attitudes are not decided (neutral is used);
   left-out acceptance terms are listed in the header; alliances are never broken (DIPLOMATIC_ACTION_BREAK_SCORE unused).
 - **Result**: about half EU4's alliance count (150 vs 320 new pairs by 1445; 250 vs 478 by 1450).
+
+### Whole game with the building spender (before the alliance AI)
+
+Run to 1821 from D:/mercator_runs/bld (MERCATOR_AI_SPEND_DEBUG=1); 474 AI buildings started; 15.1 s a game year on average.
+
+| year | wars M / EU4 | owned M / EU4 | alliances M (x2) / EU4 | treasury M / EU4 | development M / EU4 | regiments M / EU4 |
+|---|---|---|---|---|---|---|
+| 1450 | 18 / 10 | 664 / 637 | 14 / 478 | 87k / 64k | 18,838 / 19,005 | 4,399 / 4,123 |
+| 1600 | 22 / 7 | 643 / 260 | 14 / 278 | 2.20M / 175k | 34,025 / 30,492 | 7,002 / 4,652 |
+| 1700 | 26 / 6 | 640 / 172 | 14 / 210 | 4.05M / 489k | 41,002 / 42,831 | 8,011 / 7,528 |
+| 1800 | 38 / 1 | 635 / 129 | 13 / 143 | 6.28M / 1.33M | 46,011 / 58,625 | 8,632 / 13,708 |
+| 1820 | 28 / 7 | 635 / 122 | 13 / 132 | 6.79M / 1.84M | 46,938 / 60,965 | 8,720 / 14,480 |
+
+Mercator's countries hardly annex each other (635 still owned in 1820 against 122) and hoard treasury: the AI's
+spending of money (buildings from the pool fund, whose drip stays small without the traced allocator split) and its
+peace deals take far less than EU4's. The alliance AI (commit a1ffd18) came after this run.
