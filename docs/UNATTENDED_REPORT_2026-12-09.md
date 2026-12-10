@@ -283,3 +283,14 @@ uses the installed DLCs, where tribes now earn more), guard unchanged.
   reform modifier explains it; not traced further (time box).
 - Not worth chasing at day 2: num_of_allies (18%). The save's alliances are not in history (Burgundy's history
   alliance ended in 1441), so the AI makes them at the start; this belongs to the unported AI alliance logic.
+
+## Tribal development growth (2026-12-09)
+
+`preview_tribe_growth_month` (eu4_preview_events.hpp) ports eu4.exe's monthly tribe growth (`FUN_140917610`, run by
+the monthly country update `FUN_1402f36c0` through `FUN_140915a10`). The development to grow is picked by the C
+runtime generator seeded with the month of the year (gamestate +0x1dec, set by `FUN_140758430`) + the country's save
+index. It gains tribal_development_growth, divided by the development once that is 1 or more (`FUN_140915e60` adds
+it). The tribe's developments now live on the country (`tribe_development`, thousandths). No save can check it
+directly: the 1444 save is before the first monthly tick and the 1445 save lacks Conquest of Paradise. All checks are
+unchanged, as expected (a year's growth stays below one whole unit): exactness identical, 11 tests pass, serial =
+parallel (a36e9008 / 506db4b6), guard unchanged.

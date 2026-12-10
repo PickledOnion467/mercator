@@ -6889,7 +6889,30 @@ inline void preview_tradition_month(preview_country& k) {
 	step(k.military.army_tradition, preview_country_modifier(k, "army_tradition"), preview_country_modifier(k, "army_tradition_decay"));
 	step(k.navy_tradition, preview_country_modifier(k, "navy_tradition"), preview_country_modifier(k, "navy_tradition_decay"));
 }
+// A native tribe's monthly development growth (eu4.exe FUN_140917610, from the monthly country update FUN_1402f36c0
+// through FUN_140915a10; nativecountrydata.cpp). The development to grow is picked by two steps of the C runtime's
+// generator (x 214013 + 2531011) seeded with the month of the year (gamestate +0x1dec, 0 = January: FUN_140758430) +
+// the country's save index (Mercator's id - 1), taking ((r2 >> 16 & 0x7fff) x 0x8000 + (r1 >> 16 & 0x7fff)) % 3. It
+// gains the tribal_development_growth modifier (0x1a8, at least 0), divided by that development once it is 1 or more
+// (x 1000 / value), and FUN_140915e60 adds it.
+inline void preview_tribe_growth_month(preview_catalog& catalog) {
+	if(std::ranges::find(catalog.active_dlcs, std::string("Conquest of Paradise")) == catalog.active_dlcs.end()) return;
+	static constexpr std::array<int, 12> month_days{31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+	int day = (catalog.start_days + int(catalog.today)) % 365, month = 0;
+	while(month < 11 && day >= month_days[size_t(month)]) day -= month_days[size_t(month++)];
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& k = catalog.countries[id];
+		if(!k.owned || !k.gov_native) continue;
+		uint32_t r1 = uint32_t(month + int(id) - 1) * 0x343fdu + 0x269ec3u;
+		const uint32_t r2 = r1 * 0x343fdu + 0x269ec3u;
+		const size_t pick = size_t((((r2 >> 16) & 0x7fffu) * 0x8000u + ((r1 >> 16) & 0x7fffu)) % 3u);
+		int64_t gain = std::max<int64_t>(0, preview_fixed(preview_country_modifier(k, "tribal_development_growth")));
+		if(k.tribe_development[pick] > 999) gain = gain * 1000 / k.tribe_development[pick];
+		k.tribe_development[pick] += int32_t(gain);
+	}
+}
 inline void preview_government_values_month(preview_catalog& catalog) {
+	preview_tribe_growth_month(catalog);
 	preview_apply_prestige_and_marriages(catalog);
 	preview_apply_level_modifiers(catalog);
 	// Papal influence, monthly for a Catholic country: (YEARLY_PAPAL_INFLUENCE_CATHOLIC (0.5) + YEARLY_PAPAL_INFLUENCE_PER_CARDINAL

@@ -167,12 +167,12 @@ inline void preview_sync_estate_modifiers(preview_catalog& catalog) {
 // A native tribe's administrative, diplomatic and military development (eu4.exe tribe object, country +0x9a78, fields
 // +0x1c, +0x20, +0x24). FUN_1404202d0 starts each at NCountry.TRIBE_STARTING_DEV (3) / 3; FUN_1403c4f30 creates the tribe
 // for native_mechanic governments only under a game flag (DAT_14233ff60), taken here as Conquest of Paradise: the
-// 1445.2.2 save, made without it, has no native blocks. Tribal development growth is not ported.
+// 1445.2.2 save, made without it, has no native blocks. Growth: preview_tribe_growth_month (eu4_preview_events.hpp).
 inline std::array<double, 3> preview_tribe_development(preview_catalog const& catalog, unsigned id) {
 	if(id == 0 || id >= catalog.countries.size() || !catalog.countries[id].gov_native) return {0, 0, 0};
 	if(std::ranges::find(catalog.active_dlcs, std::string("Conquest of Paradise")) == catalog.active_dlcs.end()) return {0, 0, 0};
-	const double each = 3.0 / 3.0;
-	return {each, each, each};
+	auto const& d = catalog.countries[id].tribe_development;
+	return {d[0] / 1000.0, d[1] / 1000.0, d[2] / 1000.0};
 }
 
 inline void preview_aggregate_economy(preview_catalog& catalog) {

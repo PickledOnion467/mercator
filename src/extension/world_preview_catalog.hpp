@@ -91,6 +91,9 @@ struct preview_country {
 	bool gov_foreign_slave_rulers = false, gov_royal_marriage = true; // defaults_reform: royal_marriage = yes
 	// Reform flags nomad (is_nomad), native_mechanic (is_native_tribe) and allow_migration (is_migratory_tribe).
 	bool gov_nomad = false, gov_native = false, gov_migratory = false;
+	// A native tribe's administrative, diplomatic and military development in thousandths (eu4.exe tribe object, country
+	// +0x9a78, fields +0x1c / +0x20 / +0x24). FUN_1404202d0 starts each at NCountry.TRIBE_STARTING_DEV (3) x 1000 / 3.
+	std::array<int32_t, 3> tribe_development{1000, 1000, 1000};
 	int gov_term_years = 0, last_election = 0;
 	// common/countries monarch_names: name (regnal number dropped) and weight; a negative weight is a female name.
 	std::vector<std::pair<std::wstring, int>> monarch_names;
