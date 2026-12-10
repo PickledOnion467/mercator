@@ -1265,3 +1265,11 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   match. Still off: France, Austria and England high by about 2x before the rescale, and far partners (Denmark's
   Scotland and Novgorod) missing. Two-way fit of what is left: the AI's side explained most of the error before
   the rescale.
+- What is left after the rescale is a per-AI factor that grows with the AI's size. Solving the own-strength multiplier
+  that fits each unrescaled save list (203 AIs) gives about 0.5 for one-to-three-province Asian minors (Maguindanao,
+  Beiyang, Sulu) and 2.2 - 2.6 for France, Austria and England; log correlation 0.60 with development, 0.54 with max
+  manpower, 0.53 with income, 0.51 with Mercator's land strength. Adding subjects' or allies' strength to either side
+  loses matches (313 / 297 / 295 against 314). Every army scores about 2.0 strength per regiment in Mercator, so the
+  missing part is not in the armies themselves. Both strengths in FUN_140189e70 come from the cache +0x96c0, so what
+  the cache held when the list was built (its refresh, FUN_1402ee280 under gamestate +0x7484, and any term added
+  there) is the open question; no term is fitted.

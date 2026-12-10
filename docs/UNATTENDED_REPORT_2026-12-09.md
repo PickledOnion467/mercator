@@ -368,3 +368,5 @@ Started without asking, as the goal requires (the earlier question to the user w
   overlord's strength. Open: the strength cache's refresh (gamestate +0x7484) and the unmodelled strength terms.
 - Threat list, second pass: the per-AI factor was eu4.exe's rescale of each list to a top of 400 (FUN_14017fc00), and
   the subject skip applies only to A's own subjects. 314 of 3,252 pairs exact, median ratio 0.988 (was 1.35).
+- Remaining threat-list error: a per-AI factor growing with size (0.5 for minors, 2.2 for France), from the strength
+  cache's content or refresh time; traced as far as the cache writers, not fitted.
