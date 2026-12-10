@@ -1596,3 +1596,6 @@ more at 15 (25 with a further -10). Their writer is not found: no define holds 1
 historical_friend / historical_rival are opinion (+25 / -25), not trust; the two exe users of the constant -25
 (FUN_140ae9760, FUN_140eeb500) are text formatting. 188 instructions write the trust byte (+0x1e); not narrowed further.
 Not ported (the numbers would be fitted).
+- The history strings ("historical_friends" 142169d34, "historical_rivals" 14216a144, "add_historical_friend"
+  14205f59c) have no direct instruction references (reached through data tables), so they do not lead to the list's
+  offset or to the trust writer. Time-boxed.
