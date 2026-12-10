@@ -40,7 +40,22 @@ inline preview_threat_map preview_threat_inputs(preview_catalog const& catalog) 
 // The border distance between two countries (FUN_1402d0b30, the +0x23b0 table): the minimum over pairs of their
 // provinces of 0 for neighbours, else int(float(sqrt(dx^2 + dy^2)) x 1000 + 0.5) / 1000 (FUN_14088a1a0, x wrapping at the
 // map width). Positions: Mercator's unit positions (map/positions.txt); which positions the exe's table +0x7c holds is
-// not identified. Subjects' provinces (counted by the exe when their relation's +0x151 is set) are not included.
+// not identified. Each side's provinces include its subjects' when the subject type counts_for_borders (+0x151); the
+// tribe's land (+0x9a78 +0x28) is not included.
+// common/subject_types counts_for_borders: default yes; no for tributary_state, trade_protectorate and
+// cultural_sphere_of_influence_subject (nahuatl_tributary copies tributary_state but sets yes).
+inline bool preview_subject_counts_for_borders(std::string const& type) {
+	return type != "tributary_state" && type != "trade_protectorate" && type != "cultural_sphere_of_influence_subject";
+}
+// FUN_1402d0b30's province set for one country: its own provinces (+0x2338) and those of each subject (+0x1a18) whose
+// subject type counts for borders (+0x151).
+inline std::vector<uint16_t> preview_border_provinces(preview_catalog const& catalog, std::vector<std::vector<uint16_t>> const& owned, unsigned x) {
+	std::vector<uint16_t> out = owned[x];
+	for(unsigned s = 1; s < catalog.countries.size() && s < owned.size(); ++s)
+		if(catalog.countries[s].overlord == x && preview_subject_counts_for_borders(catalog.countries[s].subject_type))
+			out.insert(out.end(), owned[s].begin(), owned[s].end());
+	return out;
+}
 inline int preview_border_distance(preview_catalog const& catalog, std::vector<uint16_t> const& a, std::vector<uint16_t> const& b, glm::vec2 map_size) {
 	int best = 0xffff;
 	for(const auto p : a) {
@@ -73,6 +88,7 @@ inline std::vector<preview_threat_entry> preview_ai_threat_list(preview_catalog 
 		std::vector<std::vector<uint16_t>> const& owned, unsigned a, glm::vec2 map_size) {
 	std::vector<preview_threat_entry> out;
 	if(a == 0 || a >= catalog.countries.size() || m.provinces[a] == 0) return out;
+	const auto border_a = preview_border_provinces(catalog, owned, a);
 	auto const& ca = catalog.countries[a];
 	const int n_a = m.provinces[a];
 	const int64_t own = std::max<int64_t>(0, m.strength[a]); // max(A's strength, the runtime minimum 1423582d0 = 0)
@@ -118,7 +134,7 @@ inline std::vector<preview_threat_entry> preview_ai_threat_list(preview_catalog 
 		terms[6] = cb.culture_group_key != ca.culture_group_key && !preview_culture_accepted(catalog, ca, cb.culture_key);
 		// Near: within DIPLOMATIC_INTEREST_DISTANCE (150) / 2 when both are coastal, else bordering only.
 		const int64_t reach = (m.ports[a] < 1 || m.ports[b] < 1) ? 0 : 150 * 1000 / 2;
-		const int64_t distance = int64_t(preview_border_distance(catalog, owned[a], owned[b], map_size)) * 1000;
+		const int64_t distance = int64_t(preview_border_distance(catalog, border_a, preview_border_provinces(catalog, owned, b), map_size)) * 1000;
 		bool is_near = false;
 		int64_t far_scale = 1000;
 		if(distance <= reach) {

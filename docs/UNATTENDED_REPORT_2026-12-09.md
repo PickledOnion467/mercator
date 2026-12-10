@@ -398,3 +398,5 @@ untested input. Until it is found the AI does not consume the list.
   source. Tlaxcala's 850 and 4583 share one history yet start at 100 and 75; Itza's, Mosquito's and Quito's capitals
   at 0; the Aztec, Kiche and Tlaxcala capitals at 100. Neither the conquest dates in the histories nor
   on_startup / on_startup_effect explain it. Still open.
+- Threat list's border distance now includes subjects' land (FUN_1402d0b30, counts_for_borders): 1444 345 exact of
+  3,407 pairs (was 324 of 3,252), and far fewer pairs listed only in the save (246, was 401; 1445: 54, was 214).

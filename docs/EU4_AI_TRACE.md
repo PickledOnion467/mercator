@@ -1319,3 +1319,10 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
 - Province positions ruled out: recomputing every pair's border distance from each of map/positions.txt's six
   position slots (save owners, x wrapped at 5,632, neighbours kept at 0, eu4.exe's rounding) gives 318 / 322 / 315 /
   318 / 318 / 323 exact against 324 with Mercator's positions.
+- **Found: subjects' land counts in the border distance.** FUN_1402d0b30 builds each side's province set from its own
+  provinces (+0x2338), its tribe's land (+0x9a78 +0x28) and the provinces of each subject (+0x1a18) whose subject type
+  has +0x151 set: common/subject_types `counts_for_borders` (default yes; no for tributary_state, trade_protectorate,
+  cultural_sphere_of_influence_subject). It keeps two minima per pair: +0x2398 skips pairs FUN_1409fabe0 calls
+  overseas (different continent and beyond a define), +0x23b0 (the threat's) takes all pairs; FUN_1402d2120 stores
+  both, for both countries. Ported (the tribe's land not yet): 1444 345 exact of 3,407 shared pairs (was 324 of
+  3,252), save-only pairs 246 (was 401); 1445 95 exact of 3,414 (was 95 of 3,254), save-only 54 (was 214).
