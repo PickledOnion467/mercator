@@ -1088,3 +1088,17 @@ the real ratio); `141fd3a98` = 0.5 (16384 in 15 bits); emperor opinion weight `1
 the threat list is deterministic. `14233dbc8` is DIPLOMATIC_INTEREST_DISTANCE. Still to read for a port: the opinion
 call `FUN_140383db0` with static modifier 400, the strength cache `FUN_14093c790`, and the befriend and antagonize
 adders, which follow the same shape.
+
+**The threat list's two inputs (read 2026-12-09).**
+- `FUN_140383db0(A, B, modifier)` returns the current value / 1000 of one opinion modifier in A's relation with B (the
+  relation's modifier list at +0x308 / +0x318, matched by the modifier pointer at +0x10, value at +0x20). The pointer is
+  field +400 (bytes) of the static object at `14233ff08`; since the term is opinion x -weight, a negative modifier raises
+  threat, so this is likely aggressive expansion (`aggressive_expansion`, opinion -1 per point, in
+  00_opinion_modifiers.txt). The save stores AE as the `aggressive_expansion` entries of each `active_relations`.
+- `FUN_14093c790` (the strength cache +0x96c0): the sum over the country's armies (+0xd18) of each army's strength
+  (`FUN_140d46800`), kept only while the running sum stays above `1423582d0`. An army whose unit type (`+0x220`) was
+  unlocked fewer than `14233fba8` months ago (the gamestate date in months minus the technology's date, via the month
+  table `141c3a5c8`) counts x (0.25 + 0.75 x months / define). The defines map names `14233fba8`
+  CONDOTTIERI_MIN_DURATION, which is doubtful for this use; to be checked before a port.
+Port order: army strength `FUN_140d46800`, then the threat list, checked against the saves' `threat` values (capped at
+400); befriend and antagonize after.
