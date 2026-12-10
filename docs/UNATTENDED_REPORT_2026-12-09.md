@@ -314,3 +314,8 @@ parallel (a36e9008 / 506db4b6), guard unchanged.
   manpower / 2)): a two-regiment country would lose 1,000 men, the save shows about 200 (Amazonas 10.3 of 10.5). So
   national + capital with this draw does not reproduce the save either; something between the draw and the save (a
   later recompute or refill) is missing. Start manpower stays on the old rule.
+- Start sailors (195 misses two days in): large countries hold a small share of their maximum, about 12% for a
+  cluster (Ottomans 0.124, Castile 0.117, France 0.123, Morocco 0.122, Siam 0.115), others 0.2-0.37. The same
+  unexplained start-pool step as manpower; fixing one likely fixes both. Also ruled out for manpower:
+  `FUN_1403771b0` (the start army size) clamps to at least one regiment, so a sub-regiment draw cannot explain the
+  small countries' 200-man losses.
