@@ -782,3 +782,13 @@ the others are scaled by 400 / top, as the exe's integer steps do. This explains
 - Mercator: 1444 210 of 3,213 (198), 1445 864 of 3,103 (800), limited by its wanted provinces.
 Checks: 11 tests; values equal to both baselines; serial = parallel (2861d602 / f45007ac); guard unchanged (613 / 606 /
 472, recruiters 266 / 157, treasury 400).
+
+## Historical friends and rivals in the antagonism term (2026-12-10)
+
+The token table (key strings preceded by their token ids) located country +0x2148 / +0x2178 as historical_friends /
+historical_rivals (the country save writer FUN_1402dc6b0). RebuildEnemyList's + 200000 for a historical rival and
+- 120000 for a historical friend are now in preview_ai_enemy_antagonism (relation bit 0x45 & 8, unidentified, taken as
+clear). In the 1444 save only 38 historical-rival pairs exist and most are at the 400 top, so the rule-on-save count
+stays 2,179; Mercator 1444 210 (1,025 within 25), 1445 868 (1,152). The start trust +10 / -25 writer is still not found
+(the history entries only fill a list). Checks: 11 tests; values equal to both baselines; serial = parallel (2861d602 /
+f45007ac); guard unchanged.

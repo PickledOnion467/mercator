@@ -1658,3 +1658,13 @@ entry is above 400 it becomes 400, and every other v becomes round(v x 1000 / f)
 (integer). This is the save's 400 ceiling for threat, antagonize and befriend, and the 2/3, 4/5, 5/6, 1/2 ratios seen
 above. With it, RebuildEnemyList's term on the save's own conquer_prov is exact for 2,179 of 3,256 antagonize entries
 (1,859 before); the rest are mostly lowered further, i.e. other sources raise the top entry before the merge.
+
+**Historical friends and rivals located (2026-12-10).** Through the token table (each key string is preceded by its
+token id; 0x2d16 historical_friend, 0x2d17 historical_friends, 0x2d18 historical_rival, 0x2d19 historical_rivals): the
+country save writer `FUN_1402dc6b0` writes country +0x2148 as historical_friends and +0x2178 as historical_rivals. So
+the lists RebuildEnemyList reads are these: + 200000 antagonism for a historical rival that is not the actor's subject,
+- 120000 for a historical friend (or the +0x2160 list) unless relation bit 0x45 & 8; and the war evaluation's "easy
+war" branch needs the target among the actor's historical rivals. The history entry classes (vtables 141c50938 /
+141c50a08) apply by adding the tag to the history object's list (+0x1d8, `FUN_14029d870`), not to trust. The readers of
++0x2148 (`FUN_1402e1a30` reset, `FUN_1402d2fc0` load, `FUN_1403d1e00` a diplomacy predicate, AI and UI code) set no
+trust, so the +10 / -25 start trust's writer is still not found.

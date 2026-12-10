@@ -198,8 +198,8 @@ inline std::vector<preview_threat_entry> preview_ai_threat_list(preview_catalog 
 // - added as round(v / 1000) when v >= 1000.
 // Checked with the save's own conquer_prov (England1444_11_13): 1,859 of 3,256 antagonize entries exact; the save is
 // higher in 31 only, so the rest are the negative terms not ported. Not ported (inputs missing): the same-overlord zero,
-// the same-continent claim +1000000, the league (+0x360) -200000, the curia opinion term, the +0x2178 list +200000,
-// allies' -(trust - 50) x 2000, the coalition terms (+25000 / -100000 / -200000), the historical lists -120000, the date
+// the same-continent claim +1000000, the league (+0x360) -200000, the curia opinion term,
+// allies' -(trust - 50) x 2000, the coalition terms (+25000 / -100000 / -200000), the +0x2160 list -120000, the date
 // factor toward human targets and the defender-of-the-faith terms. Mercator's wanted provinces are the mission term only.
 inline std::vector<std::pair<unsigned, int>> preview_ai_enemy_antagonism(preview_catalog const& catalog, std::vector<int> const& provinces, unsigned a) {
 	std::vector<std::pair<unsigned, int>> out;
@@ -230,6 +230,11 @@ inline std::vector<std::pair<unsigned, int>> preview_ai_enemy_antagonism(preview
 		if(flag[x] & 1) v += (flag[x] & 2) ? 200000 : 100000;
 		if(v > 0) {
 			auto const& cx = catalog.countries[x];
+			// + 200000 for a historical rival (country +0x2178, the save's historical_rivals; game rule +0x2150 +0x34 not
+			// 2 or 3) that is not a's subject; - 120000 for a historical friend (+0x2148) unless relation bit 0x45 & 8
+			// (not identified; taken as clear).
+			if(std::ranges::find(ca.historical_rivals, cx.tag) != ca.historical_rivals.end() && cx.overlord != a) v += 200000;
+			if(std::ranges::find(ca.historical_friends, cx.tag) != ca.historical_friends.end()) v -= 120000;
 			if(cx.religion_key != ca.religion_key) v += 25000;
 			if(catalog.religion_group_of(cx.religion_key) != catalog.religion_group_of(ca.religion_key)) v += 50000;
 		}
