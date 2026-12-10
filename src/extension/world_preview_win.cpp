@@ -108,6 +108,7 @@ struct preview_clock_profile {
 #include "eu4_preview_rulers.hpp"
 #include "eu4_preview_institutions.hpp"
 #include "eu4_preview_ai_threat.hpp"
+#include "eu4_preview_ai_attitude.hpp"
 namespace extension {
 namespace {
 constexpr auto start = sys::year_month_day{1444, 11, 11};
@@ -4186,6 +4187,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					}
 					for(auto const& k : cat.countries) for(auto const& m : k.merchants_placed) if(m.node && m.node < cat.trade_node_names.size() && !m.days_left) { std::string name; for(const auto ch : cat.trade_node_names[m.node]) name += char(ch); out << "nm " << name << " " << k.tag << " " << int(m.steer) << '\n'; }
 				}
+				// a A B attitude: the AI attitudes Mercator decides (eu4_preview_ai_attitude.hpp), compared with the save's
+				// active_relations attitudes.
+				for(unsigned a = 1; a < cat.countries.size(); ++a)
+					if(cat.countries[a].owned)
+						for(unsigned b = 1; b < cat.countries.size(); ++b)
+							if(const auto att = preview_ai_attitude(cat, a, b); !att.empty())
+								out << "a " << cat.countries[a].tag << " " << cat.countries[b].tag << " " << att << '\n';
 				// t A B threat V: the AI threat list (eu4_preview_ai_threat.hpp), compared with the save's ai threat values.
 				if(std::getenv("MERCATOR_THREAT_DUMP")) {
 					const auto inputs = preview_threat_inputs(cat);

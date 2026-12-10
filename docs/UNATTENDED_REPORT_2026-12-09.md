@@ -602,3 +602,11 @@ Open, and why:
 - DLC-gated port and autonomy rules: the gameplay DLC check is not found.
 - Start sailor pool (the 100 base), threat list (345 of 3,407 pairs), splendor for 24 countries (lucky-nation game
   rule; four countries' extra sources).
+
+## AI attitudes, first port (2026-12-10)
+
+Code: eu4_preview_ai_attitude.hpp decides the rivalry, overlord, loyal, disloyal and rebellious attitudes from eu4.exe's
+score functions; exact_check.py compares them with the save. 1445: all 1,145 decided are exact (rivalry 1,078 of 1,078
+in the save, loyal 33 of 33, overlord 34 of 35). Checks: 11 tests pass; 1444 and 1445 values equal to the baselines;
+serial = parallel (2861d602 / f45007ac, year 10 s); guard 613 / 606 / 472, recruiters 266 / 157, treasury 400.
+Choice: the relation's +0x25 state (loyal / rebellious at 20,000,000) is not modelled; no subject in either save needs it.

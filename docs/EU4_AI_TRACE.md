@@ -1548,3 +1548,11 @@ of DAT_14233dfa4 months, emperor and emperor-ally cases), then the offensive-cal
 favours (DAT_14233dbb8), wanted provinces (+20), preparing for war (+20), enemies too far (-distance), coalition
 (+100), player keep-ally (+100), escalated colonial war, multiple wars (-1000, -30, -50), stability hit (-50 per
 point), part of the empire (+50) and defensive war (+30); then the tail recorded above.
+
+**Attitudes ported (2026-12-10, src/extension/eu4_preview_ai_attitude.hpp).** Rivalry, overlord, and towards the
+overlord loyal / disloyal / rebellious by liberty desire against HIGH_LIBERTY_DESIRE (50) and 100 (FUN_1400e7f80,
+FUN_1400e80c0, FUN_1400e8210, FUN_1400e7e50). The exact dump writes them as "a TAG OTHER attitude" and exact_check.py
+compares them with the save's active_relations. 1445 save: rivalry 1,078 of 1,078, loyal 33 of 33, overlord 34 of 34
+decided, all exact. 1444 save: overlord 92 of 92; rivalry 667 of 1,078 because the rolls file's rivals overlap the
+save's on 677 pairs only (the input, not the rule); loyal is undecided two days in, before the first month's liberty
+desire. The other nine types need the antagonism map.

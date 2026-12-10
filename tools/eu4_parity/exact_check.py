@@ -92,6 +92,56 @@ def main():
             for diff, who, mine, theirs in sorted(misses, reverse=True)[:worst if not show else 40]:
                 print(f'    {who:>6} mercator {mine:.3f} save {theirs:.3f}')
     print(f'ALL {total[0]} compared, {total[1]} exact ({100.0 * total[1] / max(total[0], 1):.1f}%)')
+    attitudes(save, dump)
+
+
+def save_attitudes(path):
+    """(TAG, OTHER) -> attitude key from each country's active_relations."""
+    with zipfile.ZipFile(path) as z:
+        d = z.read('gamestate').decode('latin1')
+    c0 = d.find('\ncountries={')
+    c1 = d.find('\nactive_advisors=', c0)
+    out = {}
+    for m in re.finditer(r'\n\t([A-Z0-9-]{3})=\{\n(.*?)\n\t\}', d[c0:c1], re.S):
+        r = re.search(r'\n\t\tactive_relations=\{\n(.*?)\n\t\t\}', m.group(2), re.S)
+        if not r:
+            continue
+        for mm in re.finditer(r'\t\t\t([A-Z0-9-]{3})=\{\n(.*?)\t\t\t\}', r.group(1), re.S):
+            a = re.search(r'attitude="(\w+)"', mm.group(2))
+            if a:
+                out[(m.group(1), mm.group(1))] = a.group(1)
+    return out
+
+
+def attitudes(save, dump):
+    """The AI attitudes Mercator decides (dump lines "a TAG OTHER attitude"), against the save's."""
+    mine = {}
+    for line in open(dump, encoding='utf-8', errors='replace'):
+        f = line.split()
+        if len(f) == 4 and f[0] == 'a':
+            mine[(f[1], f[2])] = f[3]
+    if not mine:
+        return
+    theirs = save_attitudes(save)
+    by = defaultdict(lambda: [0, 0, defaultdict(int)])
+    for pair, att in mine.items():
+        if pair not in theirs:
+            continue
+        s = by[att]
+        s[0] += 1
+        s[1] += theirs[pair] == att
+        if theirs[pair] != att:
+            s[2][theirs[pair]] += 1
+    recall = defaultdict(lambda: [0, 0])
+    for pair, att in theirs.items():
+        recall[att][0] += 1
+        recall[att][1] += mine.get(pair) == att
+    for att in sorted(by):
+        n, exact, wrong = by[att]
+        print(f'attitude {att:26} decided {n:6} exact {exact:6} ({100.0 * exact / max(n, 1):5.1f}%)  save has {dict(wrong)}')
+    for att in sorted(recall):
+        n, hit = recall[att]
+        print(f'attitude save {att:21} {n:6} found {hit:6}')
 
 
 if __name__ == '__main__':
