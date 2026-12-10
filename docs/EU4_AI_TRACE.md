@@ -2112,3 +2112,23 @@ _LANDATTACK_, _GATHERARMIES_ and others.
   defensive 5000, claim 500, core 750, friend's province 500, my province 250, my capital 250.
 - Not read yet: the fight / hunter branches, the supply check, the agents' region and focal province choice, and the
   transport and invasion plans (ai_admiral.cpp FUN_1400d63e0).
+
+## Colonisation, mapped (2026-12-10)
+
+Mercator has no colonisation. EU4 grows from 2,472 owned provinces (1445) to 3,272 (1800) in the study, mostly by
+colonies (594 in progress in 1600, 864 in 1700), which is most of the development gap (EU4 61k against 44.7k in 1820).
+- **The colonist** is an action object, vtable 141c4b5f0 (built by FUN_140254860 / FUN_1402548e0 / FUN_140254b40; the
+  first called from FUN_1409d8fc0, likely the send-colonist command). Its update (slot +0x90, FUN_140254df0): while
+  travelling (state 1) its progress is days since sent / travel days (FUN_140352c10, COLONIST_TIME 0.3 and
+  COLONIST_DISTANCE_DIVISOR 1000); on arrival (state 2) it founds the colony with INITIAL_REGULAR_COLONY (10) settlers
+  (FUN_140a242b0).
+- **The province tick** (FUN_1409f35c0): a colony's settlers are at +0x3f8 (thousandths; complete at 999,999 by
+  FUN_140a09410). With a colonist present (action type 10 in +0x4d8) a roll (province.cpp:0x1571, % 1000) below the
+  settler chance adds REGULAR_COLONY_GROWTH (25) settlers. The regular growth (FUN_1409f8720, applied by
+  FUN_14024f500): global_colonial_growth (modifier 0x7a; technologies' `global_colonial_growth`) + the tech value
+  (+0x2440 +0x30, "FROM_TECH") + COLONIAL_CLAIM_BONUS (10) / COLONIAL_CLAIM_VIOLATION (-20) (FUN_1409f8450), split by the
+  colonial maintenance setting (+0xe14, 0 - 1000: above 500 the share x 2 goes to growth), plus local_colonial_growth
+  (0x7b), minus COLONIAL_GROWTH_PENALTY (100) x the shortfall below 500, BANKRUPTCY_COLONIAL_GROWTH_PENALTY (-200) while
+  bankrupt; personality flag +0x145 scales by 14233f560.
+- Not traced: colonial range, the native interactions (native_size, ferocity, uprisings), the colony's cost, and the
+  AI's choice of where to send colonists (the colonies budget post FUN_140122180 and the planner above FUN_1409d8fc0).
