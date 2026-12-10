@@ -494,3 +494,13 @@ exact dump; tools/eu4_parity/trade_check.py compares them with a save's trade bl
   chance. The goal asks for eu4.exe's formula, and with the save's power the traced one gains 33 exact.
   11 tests pass; guard: tax 613, production 606 (605), unrest 472, recruiters 267 (268) with 157 shared, treasury 399;
   one year serial = parallel (state b0b602cf, units b5f9a089), 10.2 s a year.
+- Traced and ported: the merchant AI's crowding term (FUN_1401bd6c0) divides by 1000 x (1 + the diplomatic
+  technology's trade_efficiency), country +0x2440 +0x20; +0x2440 is the tech level parsed by technology.cpp
+  (FUN_140b6ec10), token 0x2873 = trade_efficiency, 0x2a92 = trade_range (+0x54). Mercator had taken it as 0.
+  1445: countries whose merchants differ from the save 163 -> 162, node power exact for matching merchants 444 / 903
+  -> 466 / 945; trade income within 1% 117 -> 113, treasury within 1 294 -> 295. 1444 (two days): production exact
+  219 -> 214, from BRU, GOS and ANH steering to Wien instead of Krakow (the save has them in Saxony: wrong before and
+  after). Choice: kept, as eu4.exe's formula, though one type loses matches. The x1.5 no-privateers factor, tried with
+  it, still made placement worse (171 differ) and stays out.
+  11 tests pass; guard: tax 613, production 606, unrest 472, recruiters 266 with 157 shared, treasury 400; one year
+  serial = parallel (state 57015ffd, units e7327db2).

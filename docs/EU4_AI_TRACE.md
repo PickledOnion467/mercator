@@ -1369,3 +1369,7 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   nodes differing from the 1445 save 163 -> 171, trade income exact 77 -> 76 (within 1% 117 -> 106), production 369 ->
   366; reverted. Mercator's other merchant approximations (range, caravan power, the AI term at +0x2440 +0x20) likely
   interact; to be redone with them.
+- Country +0x2440 is the technology level object (FUN_140b6b000; parser FUN_140b6ec10 in technology.cpp). Tokens:
+  0x2873 trade_efficiency +0x20, 0x2874 production_efficiency +0x24, 0x2a92 trade_range +0x54, 0x2a77
+  military_tactics +0x58, 0x29b1 artillery_shock +0x4c, 0x2a4a global_colonial_growth +0x30. Token names come from the
+  exe's `token(u16) 00 00 name` string entries.

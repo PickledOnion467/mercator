@@ -395,8 +395,7 @@ inline void preview_refresh_trade(preview_catalog& catalog) {
 // to its home (else x 10 to its collecting merchant) x 2 where c has the most power x 2 where it has a merchant,
 // or x 1.5 where the target has a single exit. Approximated or left out: trade range (the distance in map pixels from an owned
 // province to the node's location, as the trade page), a trade league leader's power taken off the total, the node flag
-// (+0xb4) that multiplies the steering value by 1.5, caravan power replacing the power bonus inland, the steering value's
-// AI term at country +0x2440 +0x20 (taken as 0), the light-ship halving of the direction score and the protection of
+// (+0xb4) that multiplies the steering value by 1.5, caravan power replacing the power bonus inland, the light-ship halving of the direction score and the protection of
 // merchants that feed another merchant from being moved.
 inline void preview_ai_merchants(preview_catalog& catalog, unsigned player, bool start) {
 	const size_t nodes = catalog.trade_outgoing.size(), countries = catalog.countries.size();
@@ -440,6 +439,9 @@ inline void preview_ai_merchants(preview_catalog& catalog, unsigned player, bool
 		for(size_t i = 0; i <= k.tech[1] && i < catalog.technologies[1].size(); ++i)
 			for(auto const& [name, value] : catalog.technologies[1][i].modifiers) if(name == "trade_range") range += value;
 		range *= 1 + k.trade_range_bonus;
+		double tech_efficiency = 0;
+		for(size_t i = 0; i <= k.tech[1] && i < catalog.technologies[1].size(); ++i)
+			for(auto const& [name, value] : catalog.technologies[1][i].modifiers) if(name == "trade_efficiency") tech_efficiency += value;
 		double reduced_penalty = 0;
 		if(const auto f = k.start_modifiers.find("reduced_trade_penalty_on_non_main_tradenode"); f != k.start_modifiers.end()) reduced_penalty = f->second;
 		int start_passes = start ? 1 : 0;
@@ -487,7 +489,9 @@ inline void preview_ai_merchants(preview_catalog& catalog, unsigned player, bool
 				}
 				if(!to_collector) v *= to_steerer ? .75 : .5;
 				const double added = out_of[n].size() > 1 ? std::max(.2, .05 + share) : .05;
-				return v * added * std::max(.5, 1.0 - (total[n] - P) / 1000.0);
+				// The crowding term's divisor is 1 + the diplomatic technology's trade_efficiency (country +0x2440 +0x20,
+				// token 0x2873 in technology.cpp's parser FUN_140b6ec10), summed over the levels as trade_range.
+				return v * added * std::max(.5, 1.0 - (total[n] - P) / (1000.0 * (1.0 + tech_efficiency)));
 			};
 			const auto in_range = [&](size_t n) {
 				if(n == home) return true;
