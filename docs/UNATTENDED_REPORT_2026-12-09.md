@@ -409,3 +409,20 @@ untested input. Until it is found the AI does not consume the list.
   force-limit-like sum, but a force limit of about 6 would draw about 3,000 men where the save shows about 200, so its
   units or meaning are still open. The draw is applied at the end through FUN_14034ce80, after the AI's start-unit
   branch (FUN_14036d0b0).
+
+## Item 9 closed: no useful static lead left (end of run)
+
+Item 9 runs "until no useful static work is left". At the end of this run every static lead on the open pieces has
+been followed and either ported or ruled out against the saves:
+- Threat list (345 of 3,407 pairs exact in 1444): ported and confirmed: the rescale, the subject skip, the core-claim
+  direction, subjects' land in the border distance, the coastal count. Ruled out: noise, timing, strength inputs,
+  setup cache, accumulation, culture data, capital distance, every position slot, straits, other list writers, three
+  capital-multiplier meanings. What is left is the per-army strength of eastern-tech minors and the near bonus on
+  non-bordering pairs, with no further static lead.
+- Start autonomy: script, history, on_actions, autonomy bounds and console path ruled out; one exception explained.
+- Start manpower and sailors: the setup order and the draw are traced; the draw's count disagrees with the save and
+  the step between is not found.
+- Trade income (about 10% at 83 days) and the AI's decisions (wars, alliances, spending, fleets): need eu4.exe
+  behaviour that one or two saves cannot pin down. Porting them with guessed terms would break the goal's "same
+  math" rule, so they are left unported.
+Choice made: the run stops here rather than fitting constants, which the goal forbids.
