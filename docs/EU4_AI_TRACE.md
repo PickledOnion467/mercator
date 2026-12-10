@@ -2199,3 +2199,19 @@ colonies (594 in progress in 1600, 864 in 1700), which is most of the developmen
   the colonist. FUN_1401b5170's weight lines did not decompile (an elided call, FUN_140262060), and the budget needs
   the allocator's income term (FUN_14011f0e0, not ported), so this brake is not ported: Mercator's AI sends a free
   colonist to the nearest province in range without a budget.
+
+## Invasions, entry points (2026-12-10, mapped, not ported)
+
+- **The per-country military plan update** is FUN_14014acc0 (the CAIKing agent's tick). In order it runs the agent
+  housekeeping, FUN_1401574b0, FUN_140157890, FUN_140148f10, FUN_140148b50, the exploration plan FUN_140149880 (or
+  FUN_1401493a0 in multiplayer), FUN_14014a2e0, FUN_140158d20, FUN_140154f00, FUN_140155420, FUN_140154620, then
+  FUN_140154140 / FUN_140155f10, and builds the invasion target list with FUN_14014d8a0.
+- **Invasion targets** (FUN_14014d8a0; the console command `invasion <province>`, FUN_140e77890, forces one through
+  gamestate +0x74d4, negative = none): for each landmass group in the country's list +0x13f0 with units, a weight of
+  clamp(n, 1, 10) x 20, + 200 when it is the capital's (+0x338), + 100 when not overseas (FUN_1409fabe0), object type
+  0x165 (vtable 141c3ae70) posted through FUN_140159a70; and for each enemy in the war list +0x1548 (with the
+  rebels / natives / pirates tags DAT_14233d8a4 / d8d8 / d8dc), FUN_14014cc10 adds that enemy's targets, after the
+  FUN_1403c5bd0 test. The decompile drops several lines here (elided calls), so the exact conditions are not read.
+- **What porting needs**: Mercator's armies do not board fleets (preview_advance_ai moves 12 land steps); invasions
+  need naval transport (embark, sail, land, the transport capacity), which the military simulation lacks, before
+  this target list can be used.
