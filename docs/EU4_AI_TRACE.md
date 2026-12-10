@@ -1363,3 +1363,9 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   2), fifth argument a tooltip) into +0xb0 and +0xb4, then x 1000 / 12000 (monthly). The two sums are seeded with
   different province values that Ghidra's stack-slot reuse hides; so which node has +0xb4 = 0 (and gets x1.5 on its
   steering value) is not settled. The save's steer_power (0, 1, 2 on merchant entries) is a separate, per-country field.
+  Settled from the disassembly: the two sums are seeded at 140b51b68 / 140b51c1a with modifier 0xb7,
+  privateer_efficiency, of two objects, so node +0xb0 / +0xb4 are the node's privateering sums and the x1.5 applies to
+  steering in a node without privateers (every node at the start). Tried in Mercator (always x1.5): worse, merchant
+  nodes differing from the 1445 save 163 -> 171, trade income exact 77 -> 76 (within 1% 117 -> 106), production 369 ->
+  366; reverted. Mercator's other merchant approximations (range, caravan power, the AI term at +0x2440 +0x20) likely
+  interact; to be redone with them.
