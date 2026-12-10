@@ -319,3 +319,7 @@ parallel (a36e9008 / 506db4b6), guard unchanged.
   unexplained start-pool step as manpower; fixing one likely fixes both. Also ruled out for manpower:
   `FUN_1403771b0` (the start army size) clamps to at least one regiment, so a sub-regiment draw cannot explain the
   small countries' 200-man losses.
+- Navy tradition's missing gain depends on the AI: the two direct adders are exploration (+1) and the monthly
+  modifier step, so the rest arrives through the navy_tradition modifier from fleet activity (light ships protecting
+  trade). There is no define for it, and which fleets protect trade is an AI mission choice. Mercator's AI does not
+  assign fleet missions, so this cannot be exact before the AI's fleet missions are ported; it joins the AI items.
