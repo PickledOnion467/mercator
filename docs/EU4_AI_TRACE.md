@@ -1349,3 +1349,8 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   So the cache holds each country's finished start state; a stale cache does not explain the minors' ratios
   (Barus / Pagarruyung behave as about 1 : 3 though their armies are 5 and 6 regiments). FUN_1407760b0 ("Recalculating
   cached data", the load path) writes it the same way.
+- Merchant-republic goods bonus (production): the static modifiers bonus_from_merchant_republics (trade_goods_size
+  0.5) and bonus_from_merchant_republics_for_trade_league_member (1.0) are registered by FUN_1408ed850 at static
+  modifier table +0x930 / +0x940. The only caller of the league member test FUN_140b464b0 is the sell-province
+  diplomacy FUN_140550d20, not the goods code. LEA +0x930 / +0x940 elsewhere is UI or destructors (FUN_140ef8bb0,
+  FUN_1409d6590), so the scaling code reads the table through its global pointer; not yet found.
