@@ -388,6 +388,17 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 
 // Fills catalog.countries[*].economy from owned, controlled provinces at the start date. Autonomy at the start is 0
 // (Mercator does not yet model it); local autonomy lowers tax, production and manpower in EU4.
+// A native tribe's administrative, diplomatic and military development (eu4.exe tribe object, country +0x9a78, fields
+// +0x1c, +0x20, +0x24). FUN_1404202d0 starts each at NCountry.TRIBE_STARTING_DEV (3) / 3; FUN_1403c4f30 creates the tribe
+// for native_mechanic governments only under a game flag (DAT_14233ff60), taken here as Conquest of Paradise: the
+// 1445.2.2 save, made without it, has no native blocks. Tribal development growth is not ported.
+inline std::array<double, 3> preview_tribe_development(preview_catalog const& catalog, unsigned id) {
+	if(id == 0 || id >= catalog.countries.size() || !catalog.countries[id].gov_native) return {0, 0, 0};
+	if(std::ranges::find(catalog.active_dlcs, std::string("Conquest of Paradise")) == catalog.active_dlcs.end()) return {0, 0, 0};
+	const double each = 3.0 / 3.0;
+	return {each, each, each};
+}
+
 inline void compute_preview_economy(preview_catalog& catalog, preview_economy_inputs const& inputs,
 		std::vector<unsigned> const& vassal_counts, std::vector<bool> const& is_subject) {
 	if(!inputs.rules) return;
@@ -499,14 +510,10 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 				culture_term = catalog.culture_group_of(profile.culture_key) == catalog.culture_group_of(owner.culture_key) && !owner.culture_key.empty() ?
 					preview_static_value(rules, "same_culture_group", "local_manpower_modifier") : preview_static_value(rules, "non_accepted_culture", "local_manpower_modifier");
 		}
-		// A native tribe's capital adds its tribe's military development, whole units only, to the base manpower (eu4.exe
-		// FUN_140a0b740: country +0x9a78, field +0x24, / 1000 * 1000). The tribe object (FUN_1404202d0, created by FUN_1403c4f30
-		// for native_mechanic governments) starts each development at NCountry.TRIBE_STARTING_DEV (3) / 3. 108 native countries
-		// were 0.25 thousand short of the 1444.11.13 save's max_manpower without it. Tribal development growth is not ported.
-		// FUN_1403c4f30 creates the tribe only under a game flag (DAT_14233ff60), taken here as Conquest of Paradise: the 1445.2.2
-		// save, made without it, has no native blocks and natives at the plain 10.25.
-		const bool tribes = std::ranges::find(catalog.active_dlcs, std::string("Conquest of Paradise")) != catalog.active_dlcs.end();
-		const double tribe_manpower = tribes && capital && catalog.countries[holder].gov_native ? std::floor(3.0 / 3.0) : 0.0;
+		// A native tribe's capital adds the tribe's military development, whole units only, to the base manpower (eu4.exe
+		// FUN_140a0b740: tribe field +0x24 / 1000 * 1000). 108 native countries were 0.25 thousand short of the 1444.11.13
+		// save's max_manpower without it.
+		const double tribe_manpower = capital ? std::floor(preview_tribe_development(catalog, holder)[2]) : 0.0;
 		catalog.province_manpower[p] = (base_manpower + tribe_manpower) * 125.0 * (1 + preview_static_value(rules, "land_province", "local_manpower_modifier") + core_term + culture_term +
 			preview_province_local(rules, profile, "local_manpower_modifier")) * kept;
 		// The development static modifier's local_sailors (60 per point, ports only).

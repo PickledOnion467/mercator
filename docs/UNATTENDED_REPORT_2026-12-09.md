@@ -259,3 +259,12 @@ Ported in eu4_preview_economy.hpp; tribal development growth is not ported.
   native-mechanic countries' provinces, 17 of 122 are at 100. Of the DLCs the 1444 save has and the 1445 save lacks,
   Winds of Change reworked these regions. No script, reform, government mechanic or on_action sets the value, so it is
   an engine rule tied to that DLC. Not ported, because the exceptions show it is not simply 100 for all of them.
+
+## Native tribes' development counted (2026-12-09)
+
+`preview_tribe_development` (eu4_preview_economy.hpp) holds the tribe's three developments (TRIBE_STARTING_DEV / 3
+each, under Conquest of Paradise). The capital-manpower rule and the dump's raw_development use it. In the 1444 save
+all 122 tribes' raw development is their provinces' sum + 3; eu4.exe's development sum `FUN_1403f5510` reads the
+same three fields. 1444 save with its own DLCs: raw_development 539 -> 661 exact (81.1% -> 99.4%), all values
+23,514 -> 23,636. Default DLCs: identical to the baselines. 11 tests pass, serial = parallel, guard unchanged. Not
+changed: the total_development trigger, because whether it counts the tribe is not traced.

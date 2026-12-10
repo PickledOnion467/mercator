@@ -4143,7 +4143,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					auto const& k = cat.countries[id];
 					if(!k.owned) continue;
 					auto put = [&](char const* key, double v) { out << "c " << k.tag << " " << key << " " << v << "\n"; };
-					put("raw_development", raw[id]);
+					// A native tribe's three developments count in its raw development (1444.11.13 save: all 122 tribes 3 above
+					// their provinces' sum; eu4.exe's development sum FUN_1403f5510 reads the same three fields).
+					{ const auto tribe = preview_tribe_development(cat, id); put("raw_development", raw[id] + tribe[0] + tribe[1] + tribe[2]); }
 					put("base_tax", tax[id]);
 					put("num_of_cities", cities[id]);
 					if(cities[id]) { put("average_unrest", unrest_sum[id] / cities[id]); put("average_autonomy", autonomy_sum[id] / cities[id]); }
