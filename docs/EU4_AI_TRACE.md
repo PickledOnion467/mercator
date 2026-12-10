@@ -1316,3 +1316,6 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   Also tested with no far zeroing (the near bonus only within a capital distance of 75, otherwise the base terms
   alone): 235 exact; bordering or capital within 75: 313; bordering only: 279; all against 324 as ported. The near
   bonus does reach non-bordering pairs in eu4.exe; the port's reading stays.
+- Province positions ruled out: recomputing every pair's border distance from each of map/positions.txt's six
+  position slots (save owners, x wrapped at 5,632, neighbours kept at 0, eu4.exe's rounding) gives 318 / 322 / 315 /
+  318 / 318 / 323 exact against 324 with Mercator's positions.
