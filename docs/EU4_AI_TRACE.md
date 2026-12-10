@@ -1055,3 +1055,31 @@ its strength counts for its side), not a strength. Inputs: the sides record (act
 `FUN_140131220` keeps each country's largest |w|, negated for the enemy side; the feasibility then sums the sides'
 military strength weighted by these w (the shares L and N above). Left before a port: which strength measures the
 sum uses (the code between the coalition loop and the shares), and the coalition rule `FUN_1405066c0`.
+
+## The threat list (`FUN_140189e70`, ai_strategy.cpp:0xf11 "RebuildThreatList"; traced 2026-12-09)
+
+The log strings' references resolve through `StringRefsFile.java` (strings passed in a file; the batch file eats `%s`
+on the command line). Adders: threat in `FUN_140189e70`, befriend `FUN_14017ecb0` (line 0x4c2), antagonize
+`FUN_14017f220` (line 0x4fe); all three post through `FUN_14017fa80(strategy, +200, +0xe0, country, value)`. The threat
+list is rebuilt from CalcObjectives `FUN_140184360` (line 0x9f9). For the AI country A (n_A provinces, +0x1344) and each
+other living country B with provinces (or of type 7), not A, not the rebels / natives tags:
+- **Skips:** B's relation with A (A +0x1510 + B x 0x48) holding the `FUN_140a6ade0` condition and an attitude object
+  with +0x118 / +0x11b unset, +0x11a set, A's opinion of B negative and B's +0x1fc8 above A's; B in a list at +0x2148
+  holding A (unless gamestate +0x2150 +0x34 is 2 or 3); n_A / n_B above 3.0 while B's strength ratio is below
+  `141fd3a98`.
+- **Strength ratio:** r = (B's strength +0x96c0 + 1) / (max(A's strength, `1423582d0`) + 1), in 15-bit fixed point,
+  capped at 4.0 (0x20000); factor = r x `141dc14cc` x 1000 + 0.5 (floored when negative), applied x / 1000.
+- **Base:** `FUN_14018f0b0` (+50,000 when B is the emperor at gamestate +0x1b50); +100,000 when the relation's flag
+  0x45 bit 8 is set. Then minus the opinion `FUN_140383db0(A, B, modifier 400 of the static table)` x 1000 x
+  (`141c332d8` for the emperor, else `141c3331c`) / 1000, doubled and + n_B x 1000 when B borders A (the gamestate
+  border table +0x1d48 non-empty and B's entry non-zero).
+- **Adds:** +50,000 same religion group (+0x1228), +25,000 same group's +0x88, +40,000 different religion (+0xf30 +0xd8)
+  not accepted by `FUN_14036e300`; +50,000 x min(n_B, 4) when A has a claim-like condition on B (`FUN_14036e510`) and
+  not the reverse; when bordering and the date gap to the relation's +0x34 is below 100 days: x (1 + (100 - gap) / 100).
+- **Coalition branch:** when B's opinion entry of A (+0x23b0, x 1000) is at most the define `14233dbc8` / 2 (and both
+  have +0x1c74 above 0): + 25 x A's +0x1c38[B] + 100,000, x 1.5 for a province of B in A's +0x338 list and x 1.5 when
+  `FUN_140a1def0` holds. Otherwise the score is scaled by (cap - opinion) / cap with cap = min(7 x n_A, 300) x 1000,
+  only when n_A < n_B and B is stronger, else 0.
+- **Post:** values above 1,000 are added (rounded to the nearest 1,000, / 1000) and summed for the log.
+Not ported: `FUN_14018f0b0` (likely distance), the opinion modifier at static index 400 and the four literals above
+still need reading, and the befriend and antagonize adders follow the same shape.
