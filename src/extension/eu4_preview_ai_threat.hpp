@@ -586,6 +586,24 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 				if(preview_has_casus_belli(catalog, a, t, key, year) == true) { cb = true; break; }
 			const int distance = preview_border_distance(catalog, border_a, preview_border_provinces(catalog, m.owned, t), map_size);
 			if(!cb && distance > 0) continue;
+			// Transport capacity (FUN_14012e160, "Checking transport capacity..."): for a target the actor does not border
+			// (border distance +0x23b0 not 0, FUN_14011ed20) both need a cored coastal province (+0x1c74), and the actor's
+			// fleets need transports (FUN_140d73290: one for each ship of category 6, FUN_140ae1a40) at least the smaller
+			// side's regiments (FUN_140d721c0) / 5, held within 5 - 15. Left out: the war goal types 1 and 3's adjacency
+			// test (FUN_140d9b890) and the army path search (FUN_14014cc10 / FUN_14014e3d0); the overlord, emperor and
+			// independence cases that skip the check do not arise here.
+			if(distance > 0) {
+				if(a >= m.threat.ports.size() || t >= m.threat.ports.size() || m.threat.ports[a] < 1 || m.threat.ports[t] < 1) continue;
+				int regiments_a = 0, regiments_t = 0, transports = 0;
+				for(auto const& army : catalog.armies) {
+					if(army.owner != a && army.owner != t) continue;
+					if(!army.navy) (army.owner == a ? regiments_a : regiments_t) += int(army.units.size());
+					else if(army.owner == a)
+						for(auto const& ship : army.units)
+							transports += ship.type < catalog.unit_types.size() && catalog.unit_types[ship.type].kind == "transport";
+				}
+				if(transports < std::clamp(std::min(regiments_a, regiments_t) / 5, 5, 15)) continue;
+			}
 			double s = double(value) + (cb ? 200.0 : 0.0);
 			if(distance > 150) s = double(int(s) / 8);
 			if(!cb) s *= ct.allies.empty() ? 0.5 : (ct.allies.size() > 1 ? 1.5 : 1.0);

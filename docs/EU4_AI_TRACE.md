@@ -2066,3 +2066,21 @@ The annexation action's vtable is 141c816d8 (the integration one 141cde020 share
 - **EU4 study saves**: from 1445 to 1500, 225 countries vanish: 112 independents conquered, 65 subjects taken by their
   overlord, 48 subjects taken by others. Annexations start from 1449 (8 in 1454, ten years after the start). The
   1460 save's DAN -> SHL advances 4 a month (64 in 16 months), as the formula gives.
+
+## Call for peace and the transport check (2026-12-10)
+
+- **Call for peace.** The country's months of call for peace are at +0xbb4 (saved as `call_for_peace`). Each month
+  (FUN_1402f36c0) the count grows by one while FUN_1403c5200 is positive, else it returns to 0 (unconditional surrender
+  adds 3 a month after UNCONDITIONAL_SURRENDER_MONTHS). FUN_1403c5200: while at war (+0x289b), for each war whose start
+  (no earlier than the game start) is more than TRUCE_YEARS x 12 months back and whose war score for the country's side
+  (FUN_140d91d70, leader against leader) is at least 2/3 of MAX_WARSCORE. The static modifier `call_for_peace`
+  (war_exhaustion +0.005) applies scaled by the count (FUN_140936480, static slot +0xae0). The war enthusiasm's term
+  (count x PEACE_CALL_FOR_PEACE_FACTOR 3) counts only for the leader of an independence war (FUN_140d94740: the war
+  goal's +0x169 and the overlord field +0x18f8); others have it zeroed. The EU4 study saves show it rarely
+  (21 country-years over the whole game).
+- **Transport capacity** (FUN_14012e160, "Checking transport capacity..."): for a target whose border distance entry
+  (+0x23b0, FUN_14011ed20) is not 0, both need cored coastal provinces (+0x1c74) and the actor's fleets need transports
+  (FUN_140d73290; FUN_140ae1a40 gives 1 for ship category 6) at least min(regiments of both, FUN_140d721c0) / 5 within
+  5 - 15. Skipped for the overlord (+0x165), emperor (+0x166) and independence (+0x169) cases. War goal types 1 and 3
+  (FUN_140d9b890) instead need a target province next to the actor; then the army path (FUN_14014cc10 /
+  FUN_14014e3d0).

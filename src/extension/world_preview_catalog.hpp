@@ -171,6 +171,7 @@ struct preview_country {
 	std::string subject_type; // common/subject_types key when a subject
 	double liberty_desire = -1; // a subject's liberty desire, computed monthly (preview_update_liberty_desire); -1 when not computed
 	int subject_since = 0; // calendar days (catalog.start_days scale) the subject relation began (history start_date)
+	int call_for_peace = 0; // months of call for peace (country +0xbb4, FUN_1402f36c0 / FUN_1403c5200)
 	unsigned annexing = 0; int annex_progress = 0; // diplomatic annexation of a subject in progress (eu4_preview_ai_annex.hpp), progress in thousandths
 	std::array<unsigned, 3> tech{}; // administrative, diplomatic, military technology levels
 	std::vector<std::string> institutions; // embraced institutions (common/institutions keys)
@@ -973,6 +974,7 @@ struct preview_catalog {
 	double peace_war_exhaustion = -0.1; // the static modifier `peace`'s war_exhaustion
 	double uncontested_cores_prestige = -0.1; // the static modifier `uncontested_cores`'s prestige, per core
 	double peace_global_autonomy = -0.1; // the static modifier `peace`'s global_autonomy (monthly autonomy change)
+	double call_for_peace_war_exhaustion = 0.005; // the static modifier call_for_peace's war_exhaustion, per month of call for peace
 	double total_occupation_war_exhaustion = 0.005; // the static modifier total_occupation's war_exhaustion, per occupied percent
 	double total_blockaded_war_exhaustion = 0.1; // the static modifier total_blockaded's war_exhaustion, fully blockaded
 	std::vector<bool> province_blockaded; // ports fully blockaded by hostile fleets (preview_update_blockades)

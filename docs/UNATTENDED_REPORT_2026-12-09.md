@@ -1188,3 +1188,16 @@ None of it needs EU4 launched; each is a large static port.
 
 Item 9 is therefore not finished: useful static work is left, chiefly the conquest rate and the spending, but every
 remaining piece is a multi-session port.
+
+### Call for peace and the AI's transport check (2026-12-10, after the final report)
+
+- **What**: the call-for-peace month count and its scaled war exhaustion (FUN_1402f36c0, FUN_1403c5200,
+  FUN_140936480); the war evaluation's transport-capacity check for targets the AI does not border (FUN_14012e160).
+- **Checks**: build clean; 11 tests; exactness 1444 and 1445 identical (no 83-day war reaches five years); guard
+  identical (613 / 606 / 472, 250 / 149, 401); serial = parallel (d792a592 / 2de79c63); 12.9 s a year.
+- **Result (20 years)**: countries 592 in 1464 (595 before). The long wars that remain are ones the AI may declare by
+  land (ENG borders the Irish minors through the Pale) but whose armies never cross the sea: Mercator's army movement is
+  a placeholder (12 land steps, no fleets), not eu4.exe's military AI.
+- **Choices**: the war goal type 1 / 3 adjacency test and the army path search are left out; only transports carry
+  (FUN_140ae1a40's computation for other categories not read); the enthusiasm's call-for-peace term is not added
+  (independence wars are not modelled).

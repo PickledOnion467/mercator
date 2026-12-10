@@ -6986,6 +6986,31 @@ inline void preview_war_exhaustion_month(preview_catalog& catalog) {
 			return std::ranges::find(w.attackers, id) != w.attackers.end() || std::ranges::find(w.defenders, id) != w.defenders.end();
 		});
 		double change = preview_country_modifier(k, "war_exhaustion") + (at_war ? 0.0 : peace);
+		// Call for peace (FUN_1402f36c0 with FUN_1403c5200): while at war, for each of the country's wars whose start
+		// (no earlier than the game's start) lies more than TRUCE_YEARS (5) x 12 calendar months back and whose war score
+		// for the country's side (leader against leader, FUN_140d91d70) is at least 2/3 of MAX_WARSCORE (100), the month
+		// adds one to the count; otherwise the count goes back to 0 (unconditional surrender's +3 a month is not modelled).
+		// The static modifier call_for_peace (war_exhaustion +0.005) applies scaled by the count (FUN_140936480).
+		{
+			const auto month_index = [&](int day) {
+				static constexpr int lengths[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+				const int absolute = catalog.start_days + day;
+				int year = absolute / 365, d = absolute % 365, m = 0;
+				while(m < 11 && d >= lengths[m]) d -= lengths[m++];
+				return year * 12 + m;
+			};
+			const int now = month_index(int(catalog.today));
+			bool due = false;
+			for(auto const& w : catalog.wars) {
+				const bool attacking = std::ranges::find(w.attackers, id) != w.attackers.end();
+				if(!attacking && std::ranges::find(w.defenders, id) == w.defenders.end()) continue;
+				if(w.attackers.empty() || w.defenders.empty()) continue;
+				if(now - 5 * 12 - month_index(int(std::min(w.start, catalog.today))) <= 0) continue;
+				if(preview_war_score(catalog, w, attacking) * 1000.0 >= double(100000 * 2 / 3)) due = true;
+			}
+			k.call_for_peace = at_war && due ? k.call_for_peace + 1 : 0;
+			change += catalog.call_for_peace_war_exhaustion * k.call_for_peace;
+		}
 		// Occupation (static modifier total_occupation, applied by FUN_140934590 while at war, the country flag +0x289b
 		// read as at war): its war_exhaustion (+0.005) x the occupied percent (FUN_14036ed30): of the owned provinces on
 		// the capital's continent, the share of their war score cost (FUN_140a19330) held by another country.
