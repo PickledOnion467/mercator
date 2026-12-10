@@ -526,3 +526,10 @@ exact dump; tools/eu4_parity/trade_check.py compares them with a save's trade bl
   10 there. A "capital only" maximum at setup (tried) gives 10, not 110, and Lithuania holds 480 against a save
   max_sailors of 100, so the pool predates a later lower maximum. Several natives have save max_sailors 100 where
   Mercator computes 375-450 (local_sailors "set to 0 by code if not port"), so the port rule is also not yet right.
+- Max sailors traced (CalcMaxSailors, FUN_14034dea0): the provinces' sailors (FUN_140a0c6d0: local_sailors x (1 +
+  local_sailors_modifier + global_sailors_modifier)) plus global_sailors, in whole sailors. Mercator had scaled
+  global_sailors by the national modifier and kept fractions. Ported: max_sailors exact 1444 542 -> 565, 1445 558 ->
+  588; nothing loses. Not ported: the function's floor of 100 when country +0x1c70 is set; +0x1c70 is not
+  identified (385 countries have 0 in the 1444 save, and every American and Aboriginal country with a coast has 100,
+  as does Lithuania, while the Polynesian primitives have full sailors). 11 tests pass; guard unchanged; one year
+  serial = parallel.

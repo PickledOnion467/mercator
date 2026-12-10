@@ -371,8 +371,12 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 			(1 + preview_country_modifier(country, "global_manpower_modifier"));
 		// The pool refills over NMilitary.MAX_MANPOWER (10) years, at least MIN_MONTHLY_MANPOWER (0.1 thousand) a month.
 		e.monthly_manpower = std::max(100.0, e.max_manpower / 120.0) * (1 + preview_country_modifier(country, "manpower_recovery_speed"));
-		e.max_sailors = (sailors[id] + preview_country_modifier(country, "global_sailors")) *
-			(1 + preview_country_modifier(country, "global_sailors_modifier"));
+		// CalcMaxSailors (FUN_14034dea0): the provinces' sailors (FUN_140a0c6d0: local_sailors x (1 + local_sailors_modifier +
+		// global_sailors_modifier), so the national modifier scales the provinces only) plus global_sailors, in whole sailors
+		// ((x / 1000) x 1000 in fixed point). Not ported: its floor of 100 when country +0x1c70 is set (not identified; the
+		// 1444 save has 385 countries at 0 and every American and Aboriginal country with a coast at 100).
+		e.max_sailors = std::floor(sailors[id] * (1 + preview_country_modifier(country, "global_sailors_modifier")) +
+			preview_country_modifier(country, "global_sailors") + 1e-6);
 		// Like manpower: NMilitary.MAX_SAILORS (10) years to refill, at least MIN_MONTHLY_SAILORS (5) a month.
 		e.monthly_sailors = std::max(5.0, e.max_sailors / 120.0) * (1 + preview_country_modifier(country, "sailors_recovery_speed"));
 		// all_nations (+6 land, +12 naval, in the country modifiers), development (+0.1 each), vassal_subject and
