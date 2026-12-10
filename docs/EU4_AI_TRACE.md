@@ -1120,3 +1120,19 @@ Port order: army strength `FUN_140d46800`, then the threat list, checked against
 - The months define `14233fba8` really is CONDOTTIERI_MIN_DURATION (18) by address; whether the exe reuses it here
   for "new unit type" or the map is off by one entry is left open (a value check against a save would settle it).
 Still to read for the threat port: `FUN_140ae01d0` and `FUN_140ae1330` (both per unit type).
+
+**The per-unit-type strength factors (read in outline 2026-12-09).**
+- `FUN_140ae01d0` (D in the regiment formula, cached per unit type): two pip sums from the unit type, fire
+  ((+0x24 + +0x28) x FIRE_PIP_MULT) and shock ((+0x2c + +0x30) x SHOCK_PIP_MULT), each with morale pips
+  ((+0x1c + +0x20) x MORALE_PIP_MULT) added, converted by `FUN_140aeddf0` and rounded (x / 32768 x 1000 + 0.5). Then the
+  damage polynomial (DAMAGE_STRENGTH_FACTOR_*, origin 1) of (1 + fire_damage 0x106) / (1 + fire_damage_received 0x108)
+  scales the fire part, and the same of shock_damage 0x107 over shock_damage_received 0x109 the shock part; for nomads
+  NOMAD_PLAINS_SHOCK_BONUS / NOMAD_NON_PLAINS_SHOCK_PENALTY by terrain. Per category it then applies
+  infantry_fire 0x178 / infantry_shock 0x17b, cavalry_fire 0x179 / cavalry_shock 0x17c, artillery_fire 0x17a /
+  artillery_shock 0x17d (with backrow_artillery_damage 0x11b), and morale_damage 0x1df over morale_damage_received
+  0x1d5; native ferocity (NATIVE_FEROCITY_IMPACT) for natives.
+- `FUN_140ae1330` (U): the same morale and damage ratios without the pips.
+- `FUN_140adcb50` (gates Dr): false unless the regiment type's virtual +0x60 holds and the drill mechanic is enabled
+  (`14233ff24`, a DLC or rule flag); true for non-category-1 units, otherwise a further test.
+Mercator has all inputs (unit pips, these modifiers, max morale, drill), so this chain is portable; it is the next
+code step for the threat list, then the threat list itself checked against the saves' `threat` values.
