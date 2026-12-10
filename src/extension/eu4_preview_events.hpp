@@ -445,6 +445,20 @@ inline double preview_fixed_month(double value, double yearly, double max_value)
 }
 inline std::unordered_map<std::string, std::pair<double, uint64_t>> preview_trigger_profile;
 inline double preview_trigger_profile_child = 0;
+inline bool preview_counts_for_unity(preview_catalog const& catalog, preview_country const& c, std::string const& religion); // below
+// Religious unity (country +0xee0, the share of development of a counted religion, plus the religious_unity modifier, within
+// 0 and 1), as the cardinal weights compute it (preview_cardinal_weights).
+inline double preview_religious_unity(preview_catalog const& catalog, unsigned id) {
+	auto const& c = catalog.countries[id];
+	double development = 0, faithful = 0;
+	for(size_t p = 1; p < std::min(catalog.owners.size(), catalog.province_profiles.size()); ++p) {
+		if(catalog.owners[p] != id) continue;
+		auto const& d = catalog.province_profiles[p].development;
+		development += d[0] + d[1] + d[2];
+		if(preview_counts_for_unity(catalog, c, catalog.province_profiles[p].religion_key)) faithful += d[0] + d[1] + d[2];
+	}
+	return development > 0 ? std::clamp(faithful / development + preview_country_modifier(c, "religious_unity"), 0.0, 1.0) : 0.0;
+}
 inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script::Document const& doc, uint32_t index, preview_trigger_scope const& scope);
 inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Document const& doc, uint32_t index, preview_trigger_scope const& scope) {
 	if(!preview_trigger_profile_on) return preview_eval_trigger_node_impl(doc, index, scope);
@@ -1890,6 +1904,7 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 	}
 	if(node.key == "has_country_flag") return preview_has_country_flag(c, value);
 	if(node.key == "has_ruler_flag") return std::ranges::find(c.ruler_flags, value) != c.ruler_flags.end();
+	if(node.key == "personality") return c.ai_personality == value; // the AI personality (ai_diplomat, ai_militarist, ...)
 	// has_heir_flag: set for the present heir (a flag of an earlier heir does not count).
 	if(node.key == "has_heir_flag") return !c.heir.empty() && c.heir == c.heir_flags_of && c.heir_birth == c.heir_flags_birth &&
 		std::ranges::find(c.heir_flags, value) != c.heir_flags.end();
@@ -2190,6 +2205,7 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 		if(node.key == "devotion") return c.devotion >= n;
 		if(node.key == "papal_influence") return c.papal_influence >= n;
 		if(node.key == "horde_unity") return c.horde_unity >= n;
+		if(node.key == "religious_unity") return preview_religious_unity(catalog, scope.country) >= n;
 		if(node.key == "army_professionalism") return c.army_professionalism >= n;
 		if(node.key == "meritocracy") return c.meritocracy >= n;
 		if(node.key == "church_power") return c.church_power >= n;

@@ -1301,3 +1301,7 @@ None of it needs EU4 launched; each is a multi-session static port.
 ## Colony upkeep and budget brake (2026-12-10)
 
 Colony upkeep from FUN_14034b7a0 and the colony budget line from FUN_140122790 / FUN_140122180 / FUN_14011f0e0 are ported (docs/EU4_AI_TRACE.md). Choice: the budget's surplus distribution FUN_140123ae0 is not decompiled, so the colony line is taken at its maximum (closest available). Checks: build clean, 11/11 tests, exactness 1445 and 1444 identical to baseline, guard 613/606/472, 250/149, 401, serial = parallel (d792a592 / 2de79c63). 1444 - 1598 run: 167 colonies (EU4 330), treasury 1.90M at 1598 (1.89M before), 12.0 s a year.
+
+## religious_unity and personality triggers (2026-12-10)
+
+Two trigger keys the AI weights used were undecided (factor 1 by default); religious ideas were picked about five times as often as in EU4. Both are now evaluated (docs/EU4_AI_TRACE.md). Checks: build clean, 11/11, exactness 1445 and 1444 identical to baseline, guard unchanged, serial = parallel.
