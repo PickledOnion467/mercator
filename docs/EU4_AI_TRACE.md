@@ -1581,3 +1581,10 @@ maps is in the save, so each is checked only through the attitudes.
 mutual pairs also hold 40 in 749), mostly one-sided (38 one way, 40 back). Not explained by the drift month (tag index
 mod 12, either side), the setup's two month ticks, shared rivals, spy networks, country order, or the rival dates (all
 1444.11.11). The 40 itself is the drift's rival cap (FUN_1402f9c50); the extra -2 has another writer.
+
+**Trust drift, not checkable from the reference saves (2026-12-10).** Comparing each relation's trust between
+England1444_11_13 and France1445_02_02 (same country order, 1,380 countries) shows +-10 / -35 / +25 jumps where the two
+games' AIs chose different rivals and subjects: the saves are separate games, not one game at two dates. The +-1 steps
+(rivals 40 -> 39 / 41, 50 -> 51) fall on countries of every drift month (save index mod 12), while only about three
+months pass in 83 days, so they cannot be matched to the yearly drift FUN_1402f9c50 either. Checking the drift needs
+two saves of one game a year or more apart (an EU4 run). The drift stays unported; start trust is ported (2552f93).
