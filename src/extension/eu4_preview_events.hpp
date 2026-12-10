@@ -5386,7 +5386,143 @@ inline void preview_ai_missions(preview_catalog& catalog, unsigned country, prev
 //   did, `else` when none did (Makassar on Sulawesi: Borneo, the chain's `if`, and Sulawesi, not Sumatra).
 // Unowned provinces and the AI's own are left out; values add up per province. Against the 1444 save at 2 days
 // (MERCATOR_WANT_AT_DUMP): value-1 entries 1,531 of 1,788 exact, value-2 197 of 278, 174 provinces listed that the save lacks.
-// The province score (FUN_140187c00) is not in yet.
+// The province score (preview_ai_province_score, below) fills the rest of the list.
+// The AI's province score (eu4.exe FUN_140187c00, run over every province by CalcObjectives FUN_140187ad0 into the
+// conquer_prov list; docs/EU4_AI_TRACE.md "The province score FUN_140187c00"), x 1000, the value round(total / 1000).
+// Ported terms (militarist "mil", balanced "bal", capitalist, diplomat, colonialist from the strategy's personality):
+// - a core of the AI: +100000 (+150000 mil or bal); a province of an ally (FUN_1403c4e90, taken as the alliance list): 0;
+//   -50000 for each other core holder allied to the AI (FUN_1403739f0);
+// - neighbours owned by the AI: +20000 (+40000 mil), +20000 when one lies in the capital's area; neighbours in more than
+//   one area: +50000, or +500000 when one is the capital's area and the owner is not the AI's subject;
+// - a sea neighbour touching the AI's land counts as reach (the coastal flag), and a neighbour of the owner's that borders
+//   the AI as an inland reach;
+// - a claim: +40000 (+60000 mil), not for capitalist or diplomat, nor against an ally;
+// - bordering, or reach with 200 development: mil +20000 when near the AI's capital, colonialist +20000 when far;
+// - a coastal province (+0x22a & 2) with reach or a border: +10000 / +20000, gated by FUN_140b593b0 (not identified;
+//   taken as closed, see below);
+// - each subject holding a core or claim on it: +10000 (+20000 mil or bal), +20000 more for a core;
+// - with a border or reach: a rival owner (or its overlord) +20000 (+40000 mil or bal); for mil, bal near the capital or
+//   colonialist far from it: +30000 / +20000 by the province's +0x440 (not the trade node; taken as not holding), another
+//   religion group +20000 (+40000 mil);
+// - far from both capitals: (s - 50000) / 10; then 0 below 1; a rival owner +20000;
+// - bordering: + base tax x 2 x 1000 (FUN_140a0d6b0), + 20000 per neighbour of an unidentified type (taken as none);
+// - x 1.5 (see below).
+// "Far" (FUN_1409fabe0) is taken as another continent. Not ported (each taken as neutral): Rome and the holy sites, the
+// HRE and emperor terms, capitals' penalties, the religion-count, trade-company and centre-of-trade terms, the
+// core-creation cost, the stronger-owner, relation and truce terms, discovery. A gate is missing: England in the
+// 1444 save scores none of its bordering provinces, and the save's lists are shorter (1,878 entries listed here that the
+// save lacks). Against England1444_11_13 (save personalities), conquer_prov exact 1,791 -> 1,924 of 5,534.
+inline int preview_ai_province_score(preview_catalog const& catalog, unsigned ai, uint16_t p) {
+	if(p >= catalog.owners.size() || p >= catalog.province_profiles.size()) return 0;
+	const unsigned owner = catalog.owners[p];
+	if(!owner || owner == ai || catalog.province_profiles[p].kind != preview_province_kind::land) return 0;
+	auto const& a = catalog.countries[ai];
+	auto const& o = catalog.countries[owner];
+	auto const& prof = catalog.province_profiles[p];
+	const auto& pers = a.ai_personality;
+	const bool mil = pers == "ai_militarist", bal = pers == "ai_balanced", capi = pers == "ai_capitalist",
+		dip = pers == "ai_diplomat", col = pers == "ai_colonialist";
+	const auto in = [](auto const& v, unsigned x) { return std::ranges::find(v, x) != v.end(); };
+	const auto allied = [&](unsigned x) { return in(a.allies, x); };
+	if(allied(owner)) return 0;
+	const bool core = in(prof.core_countries, ai), claim = in(prof.claim_countries, ai);
+	const auto area_of = [&](uint16_t q) { return q < catalog.areas.size() ? catalog.areas[q] : uint16_t(0); };
+	const auto water = [&](uint16_t q) { return q < catalog.water_province.size() && catalog.water_province[q]; };
+	const auto continent = [&](uint16_t q) { return q < catalog.province_profiles.size() ? catalog.province_profiles[q].continent : 0u; };
+	const bool far_ai = a.capital && continent(p) != continent(a.capital);
+	const bool far_owner = o.capital && continent(p) != continent(o.capital);
+	int s = 0;
+	// MERCATOR_CONQ_TERMS: the terms, written to stderr as `cterm AI province name:value ...`.
+	static const bool terms_debug = std::getenv("MERCATOR_CONQ_TERMS") != nullptr;
+	std::string terms;
+	int last = 0;
+	const auto mark = [&](char const* name) { if(terms_debug && s != last) { terms += ' '; terms += name; terms += ':'; terms += std::to_string(s - last); } last = s; };
+	if(core) s += (mil || bal) ? 150000 : 100000;
+	else for(const auto x : prof.core_countries) if(x != ai && allied(x)) s -= 50000;
+	mark("core");
+	// Neighbours.
+	int own_neighbours = 0;
+	bool capital_area = false, reach = false, inland_reach = false;
+	std::vector<uint16_t> areas;
+	const auto borders_ai = [&](uint16_t q) {
+		if(q >= catalog.neighbors.size()) return false;
+		for(const auto r : catalog.neighbors[q]) if(r < catalog.owners.size() && catalog.owners[r] == ai) return true;
+		return false;
+	};
+	if(p < catalog.neighbors.size())
+		for(const auto q : catalog.neighbors[p]) {
+			if(q >= catalog.owners.size()) continue;
+			if(!water(q) && catalog.owners[q] == ai) {
+				++own_neighbours;
+				if(std::ranges::find(areas, area_of(q)) == areas.end()) areas.push_back(area_of(q));
+				if(a.capital && area_of(q) == area_of(a.capital)) capital_area = true;
+				continue;
+			}
+			if(reach || !borders_ai(q)) continue;
+			if(water(q)) reach = true;
+			else if(catalog.owners[q] == owner) inland_reach = true;
+		}
+	const bool border = own_neighbours > 0;
+	if(border) {
+		s += mil ? 40000 : 20000;
+		if(capital_area) s += 20000;
+	}
+	mark("border");
+	if(areas.size() > 1) s += capital_area && o.overlord != ai ? 500000 : 50000;
+	mark("areas");
+	if(claim && !capi && !dip) s += mil ? 60000 : 40000;
+	mark("claim");
+	if(border || (reach && a.total_development >= 200)) {
+		if(mil && !far_ai) s += 20000;
+		if(col && far_ai) s += 20000;
+	}
+	mark("milcol");
+	// The coastal term (+0x22a & 2 with a border or reach: +10000 / +20000) is gated by FUN_140b593b0 (not identified); taken
+	// as not holding: with it, 236 of the England1444_11_13 values were 20000 too high.
+	mark("coast");
+	// Subjects' cores and claims.
+	if(o.overlord != ai)
+		for(unsigned x = 1; x < catalog.countries.size(); ++x) {
+			if(catalog.countries[x].overlord != ai || !catalog.countries[x].owned) continue;
+			const bool xc = in(prof.core_countries, x);
+			if(!xc && !in(prof.claim_countries, x)) continue;
+			s += (mil || bal) ? 20000 : 10000;
+			if(xc) s += 20000;
+		}
+	mark("subjects");
+	const auto rival = [&](unsigned x) { return std::ranges::any_of(a.rivals, [&](auto const& r) { return r.first == x; }); };
+	if(border || reach || (inland_reach && a.total_development >= 200 && (mil || bal))) {
+		if(rival(owner) || (o.overlord && rival(o.overlord))) s += (mil || bal) ? 40000 : 20000;
+		mark("rivalT");
+		if(mil || (bal && !far_ai) || (col && far_ai)) {
+			const uint16_t node = prof.trade_node_index;
+			const uint16_t home = a.capital && a.capital < catalog.province_profiles.size() ? catalog.province_profiles[a.capital].trade_node_index : 0;
+			// +0x440 == the AI's +0x1228: +30000, else FUN_1402fc3e0: +20000. +0x440 is not the trade node (as the trade node,
+			// 224 values were 30000 too high); not identified, taken as not holding.
+			(void)node; (void)home;
+			mark("tradeT");
+			if(catalog.religion_group_of(o.religion_key) != catalog.religion_group_of(a.religion_key)) s += mil ? 40000 : 20000;
+		}
+	}
+	mark("reachblock");
+	if(far_owner && far_ai) s = (s - 50000) * 1000 / 10000;
+	mark("far");
+	if(s < 1) return 0;
+	if(rival(owner)) s += 20000;
+	mark("rival2");
+	if(border) {
+		// + 20000 for each neighbour of type 1 (the list's +0x1c): not identified, taken as none.
+		// FUN_140a0d6b0(province): the base tax (England1444_11_13: a 3-development province 2000, a 9-development one 6000).
+		s += 2 * 1000 * prof.development[0];
+	}
+	mark("dev");
+	// x 1.5 when the game's per-country table (+0x2220, indexed by the country and the province's +0xe8 +0x120) holds, else
+	// x 0.5; taken as holding: 1,473 of the 1,886 England1444_11_13 values of AIs under the 400 ceiling are multiples of 3.
+	s = int(int64_t(s) * 1500 / 1000);
+	const int v = (s < 0 ? s - 500 : s + 500) / 1000;
+	if(terms_debug) std::fprintf(stderr, "cterm %s %d%s reach:%d border:%d\n", a.tag.c_str(), int(prof.original_id), terms.c_str(), int(reach), int(border));
+	return v > 0 ? v : 0;
+}
 inline void preview_ai_mission_wants(preview_catalog& catalog, unsigned country, int year) {
 	if(!country || country >= catalog.countries.size() || !catalog.countries[country].owned) return;
 	// EU4 province id -> Mercator's (fixed after the import; built once, not per country and month).
@@ -5453,6 +5589,46 @@ inline void preview_ai_mission_wants(preview_catalog& catalog, unsigned country,
 		for(const auto p : named)
 			if(candidate(p)) wanted[p] += weight;
 	}
+	// The province score (preview_ai_province_score) over the provinces that can score: cores, claims, the neighbours of
+	// the AI's land and of the seas it touches, and its subjects' cores and claims.
+	// The mission entries keep their values (England1444_11_13: they stay 1 and 2 in lists at the 400 ceiling); the scored
+	// provinces are merged on their own.
+	std::vector<std::pair<uint16_t, int>> scored;
+	{
+		std::vector<char> seen(catalog.province_profiles.size(), 0);
+		const auto consider = [&](uint16_t q) {
+			if(q >= seen.size() || seen[q] || wanted.contains(q)) return;
+			seen[q] = 1;
+			if(const int v = preview_ai_province_score(catalog, country, q); v > 0) scored.push_back({q, v});
+		};
+		for(size_t q = 1; q < catalog.province_profiles.size(); ++q) {
+			auto const& prof = catalog.province_profiles[q];
+			if(std::ranges::find(prof.core_countries, country) != prof.core_countries.end() ||
+					std::ranges::find(prof.claim_countries, country) != prof.claim_countries.end()) consider(uint16_t(q));
+		}
+		for(size_t q = 1; q < catalog.owners.size() && q < catalog.neighbors.size(); ++q) {
+			if(catalog.owners[q] != country) continue;
+			for(const auto r : catalog.neighbors[q]) {
+				consider(r);
+				if(r < catalog.water_province.size() && catalog.water_province[r] && r < catalog.neighbors.size())
+					for(const auto t : catalog.neighbors[r]) consider(t);
+			}
+		}
+	}
+	// The strategy lists' merge (FUN_14017fc00) on the scored provinces: a first value above 400 becomes 400 and every other
+	// v round(v x 1000 / f), f = top x 1000 x 1000 / 400000 (143 of the 593 AIs in England1444_11_13 are at 400).
+	std::ranges::sort(scored, [](auto const& a, auto const& b) { return a.second != b.second ? a.second > b.second : a.first < b.first; });
+	if(!scored.empty() && scored.front().second > 400) {
+		const int64_t f = int64_t(scored.front().second) * 1000 * 1000 / 400000;
+		scored.front().second = 400;
+		for(size_t i = 1; i < scored.size(); ++i) {
+			int64_t w = int64_t(scored[i].second) * 1000 * 1000 / f;
+			w += w < 0 ? -500 : 500;
+			scored[i].second = int(w / 1000);
+		}
+	}
+	c.ai_scored.clear();
+	for(auto const& [q, v] : scored) if(v > 0) c.ai_scored.push_back({q, v});
 	c.ai_wanted.assign(wanted.begin(), wanted.end());
 	std::ranges::sort(c.ai_wanted, [](auto const& a, auto const& b) { return a.second != b.second ? a.second > b.second : a.first < b.first; });
 }

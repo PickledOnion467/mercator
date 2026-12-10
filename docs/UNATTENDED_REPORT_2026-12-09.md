@@ -867,3 +867,18 @@ conquer_prov, so the target lists are thin.
 - Serial = parallel (new hashes 56f9647b / 37fa06bd, since wars now start within the year).
 - Guard unchanged (613 / 606 / 472, recruiters 266 / 157, treasury 400).
 - A year takes 10.3 s (ai_war_day 0.6 s).
+
+
+## The AI province score (2026-12-10)
+
+- Ported FUN_140187c00's identified terms into `preview_ai_province_score`. conquer_prov against England1444_11_13:
+  1,791 -> 1,924 of 5,534 exact.
+- Choice: the scored list is kept apart from the war targets (`ai_scored`). A missing gate leaves 1,878 extra entries,
+  and fed to the targets it started a KAR-RAM war in the 83 days that EU4's France1445_02_02 does not have, which cost
+  matches in the exactness check. With it apart, both saves' exactness is identical to the baselines.
+- Choice: unidentified predicates are taken as neutral (the coastal gate FUN_140b593b0 closed, +0x440 not holding, the
+  type-1 neighbour term none, the x 1.5 table holding). Each is named in the code comment.
+- Fixed: tools/eu4_parity/rolls_opt1444.txt had the 1445 game's AI personalities; it now holds the 1444 save's.
+- Checks: 11 tests pass; serial = parallel (56f9647b / 37fa06bd); guard 613 / 606 / 472, recruiters 266 / 157,
+  treasury 400; 1444 and 1445 exactness identical.
+- Open: the gate that keeps EU4's lists short, needed before the score can drive AI wars.

@@ -1748,3 +1748,23 @@ Structure (score x 1000; value = round(total / 1000), at least 0):
 - -50000 / -100000 / -200000 against a stronger owner in the same area; -50000 and the relation byte x 3 (x 2
   militarist; x 4 - 200 for diplomat / capitalist) above 50 for an ally; -100 x the truce term.
 Prototype: tools/eu4_ai_prototype (its options are fitted; a port must follow this structure).
+
+
+## The province score ported (2026-12-10)
+
+`preview_ai_province_score` (eu4_preview_events.hpp) ports FUN_140187c00's identified terms: core, border, the capital's
+area and the multi-area term, claim, the personality terms, subjects' cores and claims, the rival term, the
+religion-group term, far from both capitals, base tax x 2, and x 1.5. The 400 merge (FUN_14017fc00) applies to the
+scored provinces only; the mission entries keep their 1 and 2.
+Checked against England1444_11_13's conquer_prov:
+- before: 1,791 of 5,534 exact;
+- after: 1,924 (province-score entries 63 -> 196; mission entries unchanged).
+Corrections found on the way:
+- FUN_140a0d6b0 is the base tax, not the development (a 3-development province gives 2000).
+- +0x440 is not the trade node: as the trade node, 224 values were 30000 too high.
+- The coastal term's gate FUN_140b593b0 is taken as closed: open, it made 236 values 20000 too high.
+- The 1444 rolls file carried the 1445 game's AI personalities (372 of 665 wrong); it now has the 1444 save's own. No
+  checked value moved.
+A gate is still missing: in the save England scores none of its bordering provinces, and Mercator lists 1,878 entries
+the save lacks. Fed to the war targets, the score made KAR declare on RAM within the France1445_02_02 83 days, which EU4
+did not, so the scored list (country `ai_scored`) is dumped for the comparison but does not feed the war targets yet.

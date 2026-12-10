@@ -153,6 +153,10 @@ struct preview_country {
 		army_professionalism = 0, meritocracy = 0, church_power = 0;
 	std::vector<std::string> ruler_modifiers; // add_ruler_modifier names for the current ruler (history and events)
 	std::vector<std::pair<uint16_t, int>> ai_wanted; // the AI's wanted provinces (compact id, value): eu4.exe conquer_prov, mission term (preview_ai_mission_wants)
+	// The province score's part of conquer_prov (preview_ai_province_score), kept apart from ai_wanted: its gate is missing,
+	// so it lists provinces the save does not, and fed to the war targets it starts wars EU4 does not (KAR on RAM by
+	// France1445_02_02). Dumped with ai_wanted (MERCATOR_PROVINCE_DUMP=ALL) for the conquer_prov comparison.
+	std::vector<std::pair<uint16_t, int>> ai_scored;
 	std::unordered_map<std::string, preview_day> flag_dates; // day each country flag was set (had_country_flag)
 	// Start-date relations (history/diplomacy) and the subject relation.
 	std::vector<unsigned> allies, royal_marriages, guaranteed_by;

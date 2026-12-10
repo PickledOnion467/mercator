@@ -4382,9 +4382,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								preview_ai_mission_wants(data.catalog, id, int(state.current_date.to_ymd(state.start_date).year));
 					// conq TAG id:value ...: the AI's wanted provinces (EU4 ids), for the save's ai conquer_prov.
 					for(auto const& k : data.catalog.countries) {
-						if(!k.owned || k.ai_wanted.empty()) continue;
+						if(!k.owned || (k.ai_wanted.empty() && k.ai_scored.empty())) continue;
 						dump << "conq " << k.tag;
 						for(auto const& [p, v] : k.ai_wanted) dump << " " << data.catalog.province_profiles[p].original_id << ":" << v;
+						for(auto const& [p, v] : k.ai_scored) dump << " " << data.catalog.province_profiles[p].original_id << ":" << v;
 						dump << "\n";
 					}
 					// decision TAG key: the AI's decisions, in the order taken.
