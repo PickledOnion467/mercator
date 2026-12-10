@@ -1195,3 +1195,9 @@ Still unidentified: the relation flag 0x45 bit 8 (+100,000) and `FUN_140a6ade0` 
   `DIPLO_OWNS_CORE_PROVINES` when it is set on a country's relation to another (also read by the trigger
   `FUN_140c686f0`, triggerimplementation.cpp:0x4f4d). Threat +100,000 when B's relation to A carries it; which side owns
   the other's cores is to be settled against the saves (A owning cores of B is the likelier reading).
+- `FUN_140a6ade0(relation)`: a subject link. It looks the relation's target up in a map at +0x128 and checks the entry's
+  +0x18 country; its callers sit beside the subject-cancelling texts (`CANCELVASSALNOPOSSPRES`, `VASSAL`). In the threat
+  list's first skip, A's relation to B being such a link (likely B is A's subject or overlord), with the attitude
+  object's flags, A's negative opinion of B and B's revolts above A's, skips B.
+All the threat list's inputs are now identified; the port (with `preview_ai_land_strength`) is the next code step,
+checked against the saves' `threat` values (cap 400).
