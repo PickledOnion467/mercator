@@ -2603,6 +2603,8 @@ inline void preview_change_development(preview_catalog& catalog, uint16_t provin
 	const int total_before = development[0] + development[1] + development[2];
 	development[part] = after;
 	const int total_after = development[0] + development[1] + development[2];
+	// The province's total as the map and the province window show it (it was set only at the import).
+	if(province < catalog.development.size()) catalog.development[province] = total_after;
 	if(part == 1 && province < catalog.province_raw_goods.size()) catalog.province_raw_goods[province] += 0.2 * (after - before);
 	if(part == 2 && province < catalog.province_manpower.size() && before > 0) catalog.province_manpower[province] *= double(after) / before;
 	if(province < catalog.province_sailors.size() && total_before > 0) catalog.province_sailors[province] *= double(total_after) / total_before;

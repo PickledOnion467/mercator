@@ -888,6 +888,7 @@ struct preview_catalog {
 	// Province graph (compact ids) for movement: land neighbours exclude wasteland; sea zones link to sea zones and
 	// to the coastal land they touch. water: sea or lake.
 	std::vector<std::vector<uint16_t>> neighbors;
+	std::vector<int> original_development; // each province's development when first read by the AI (eu4.exe province +0x3f4)
 	std::vector<uint8_t> water_province, impassable;
 	// Wars at the start date and declared in play: each side's country indices.
 	// battle_score: war score from land battles, for the attackers (negative favours the defenders), within

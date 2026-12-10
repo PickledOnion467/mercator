@@ -108,6 +108,7 @@ struct preview_clock_profile {
 #include "eu4_preview_rulers.hpp"
 #include "eu4_preview_institutions.hpp"
 #include "eu4_preview_ai_threat.hpp"
+#include "eu4_preview_ai_spending.hpp"
 #include "eu4_preview_ai_attitude.hpp"
 namespace extension {
 namespace {
@@ -331,6 +332,7 @@ struct preview {
 	std::mt19937 military_dice{preview_dice_seed("MERCATOR_BATTLE_SEED", 1u)};
 	// Event rolls: a fixed seed, or MERCATOR_EVENT_SEED=<n> (for measuring how much a comparison with a save moves with the dice).
 	std::mt19937 event_dice{preview_dice_seed("MERCATOR_EVENT_SEED", 0u)};
+	std::mt19937 ai_spend_dice{preview_dice_seed("MERCATOR_AI_SPEND_SEED", 4u)}; // the AI power spending's draws
 	std::mt19937 ai_war_dice{preview_dice_seed("MERCATOR_AI_WAR_SEED", 2u)}; // the AI war tick's own draws, so other dice keep their sequence
 	unsigned event_months = 0; // months since the start, for the on_actions pulses
 
@@ -1727,6 +1729,18 @@ struct preview {
 				{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); }
 			}
 			{ const preview_clock_profile _p("ai_reforms"); preview_ai_reforms(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); } // the AI enacts reforms
+			// The AI spends monarch power on technology and development (eu4_preview_ai_spending.hpp), each country on its
+			// 15-day slot (country index mod 15 = day mod 15, FUN_1400b0fa0). MERCATOR_NO_AI_SPENDING turns it off.
+			if(static const bool no_ai_spending = std::getenv("MERCATOR_NO_AI_SPENDING") != nullptr; !no_ai_spending) {
+				const preview_clock_profile _p("ai_spend_power");
+				const int year = state.current_date.to_ymd(state.start_date).year;
+				const unsigned player_id = unsigned(frontend.playing_country());
+				bool spent = false;
+				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
+					if(id != player_id && int64_t(id % 15) == int64_t(data.catalog.today % 15))
+						spent |= preview_ai_spend_power(data.catalog, id, year, ai_spend_dice);
+				if(spent) preview_aggregate_economy(data.catalog);
+			}
 			// The AI declares wars (eu4_preview_ai_threat.hpp preview_ai_war_day); MERCATOR_NO_AI_WARS turns it off.
 			if(static const bool no_ai_wars = std::getenv("MERCATOR_NO_AI_WARS") != nullptr; !no_ai_wars)
 				{ const preview_clock_profile _p("ai_war_day"); preview_ai_war_day(data.catalog, unsigned(frontend.playing_country()), map_size_texels(), ai_war_dice); }

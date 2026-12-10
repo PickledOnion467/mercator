@@ -910,3 +910,17 @@ Reading:
   treasury 2-8 times EU4's: the AI makes no alliances and never spends monarch power or its savings (technology, ideas,
   development, buildings). The spending tree is traced (docs/EU4_AI_TRACE.md "The AI's monarch-power spending tree");
   porting it is the next step.
+
+
+## AI monarch-power spending, first part (2026-12-10)
+
+- Ported from `FUN_1400ba2b0`: technology purchases and development, with the province pick (`FUN_1400bcb50`). The AI
+  now researches technology (about 2 levels per country in 12 years) and develops provinces.
+- Choices: the reserve (AI +0x3c) taken as 0; the maximum power's two modifiers as 0; the military block's order used
+  for all three powers (the administrative block's stability and coring branches and every idea branch are not
+  ported); in the pick, the estate flag, the building flags, the capital and trade-node factors, the gold-mine term
+  and `FUN_140a1d200` taken as neutral. Each is named in the code.
+- Fixed: development changes now reach the per-province totals (yearly log, province window).
+- Checks: 11 tests pass; serial = parallel (56f9647b / 37fa06bd); guard unchanged; 1444 and 1445 exactness identical.
+- Development 1460 -> 1480: Mercator 22,204 -> 28,850, EU4 19,341 -> 20,441. Too fast until ideas and the
+  administrative branches take their share of the power.

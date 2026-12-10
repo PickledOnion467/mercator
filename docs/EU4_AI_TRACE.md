@@ -1809,3 +1809,14 @@ ghidra_out/devspend.txt (the tree and `FUN_1400be370`), devspend2.txt, devpick.t
   - x 0.75 when `FUN_140a1d200`; the highest value wins.
 To port: the reserve (AI +0x3c), the ideas branch (`FUN_1400a5480` / `FUN_1400b7ea0` / `FUN_1400b8490` / `FUN_1400b8850`
 are the other spends; not yet named), the building-table value and `FUN_140a0d180`.
+
+
+## The spending tree ported, first part (2026-12-10)
+
+`eu4_preview_ai_spending.hpp` (`preview_ai_spend_power`, each AI on its 15-day slot, own dice MERCATOR_AI_SPEND_SEED):
+technology (`FUN_1400b7000`) and development (`FUN_1400be370` with the pick `FUN_1400bcb50`) in the order of the tree's
+military block, applied to all three powers. 12 years from France1445_02_02: 1,287 technologies bought, 3,036
+developments (2,015 administrative). Not ported yet, and why development runs about 3 times EU4's rate: ideas (Mercator's
+AIs choose no idea groups), the administrative tree's stability and coring branches, and the reserve at AI +0x3c.
+Also fixed: `preview_change_development` now keeps the province totals (`catalog.development`, read by the yearly log and
+the province window) current; they had been set only at the import.
