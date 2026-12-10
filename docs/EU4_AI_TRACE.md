@@ -1278,3 +1278,8 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   regiments all stand at full strength and full morale, so the strength inputs agree with Mercator's. The size factor
   therefore points at when the lists were built (an older cached strength or army set than the save shows), which one
   save cannot settle: comparing two saves of the same game a month apart, or a run of eu4.exe, would.
+- Correction: the size factor is not a timing artefact. In France1445_02_02 (83 days on the save's rolls; 3,254
+  shared pairs, 102 exact, median 1.14) the same pattern holds and is larger: one-province Asian minors about 0.5,
+  Austria 4.1, England 3.5, Poland 3.6 (log correlation 0.57 with development). CalcObjectives clears the list and its
+  hash first (FUN_14017b1a0: FUN_140191010(+200), FUN_14008eb80(+0xe0)), so nothing accumulates across rebuilds. The
+  factor is therefore in the formula, for a term that grows with A's size, and is still unidentified.
