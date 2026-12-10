@@ -1768,3 +1768,44 @@ Corrections found on the way:
 A gate is still missing: in the save England scores none of its bordering provinces, and Mercator lists 1,878 entries
 the save lacks. Fed to the war targets, the score made KAR declare on RAM within the France1445_02_02 83 days, which EU4
 did not, so the scored list (country `ai_scored`) is dumped for the comparison but does not feed the war targets yet.
+
+
+## The AI's monarch-power spending tree (`FUN_1400ba2b0`, traced 2026-12-10; not ported)
+
+Mercator's AI never researches technology, takes ideas or develops provinces (only the player does), and its development
+stays at 18,523 for the whole game against the EU4 study's 19,341 -> 52,522 by 1760. All of these are this one tree,
+run per AI on its 15-day slot (see "Open lead: the AI's administrative power spending" above). Decompile:
+ghidra_out/devspend.txt (the tree and `FUN_1400be370`), devspend2.txt, devpick.txt, treehelpers.txt.
+- **Setup.** The three technology levels (country +0x2440 → +0x128, indexed by the tree objects at AI +0x48 / +0x50 /
+  +0x58): ADM behind (cVar4) when MIL - DIP >= 3 and ADM >= DIP ... (exact comparisons in devspend.txt lines 305-370),
+  flags for each tree at its last level, the next ADM technology's ahead-of-time months (its year +0x14 - today's year,
+  999 at the last level), and `local_2d4`, the technology cost modifier (modifier at +0x3508 of the tree) plus
+  ahead-of-time months x `DAT_14233daa4`, and half of `FUN_140b6d970` when ADM is not behind.
+- **Buy technology** `FUN_1400b7000(ai, tree, force)`: spend type 1, cost `FUN_1409526d0`. Bought when cost <= power
+  and (force, or power - reserve >= cost, or power >= the maximum); the reserve is AI +0x3c + 4 x tree (its writer is
+  not found: the same reserve that holds back stability).
+- **Maximum power** `FUN_14037f280(country, type)`: POWER_MAX (999) x (1 + modifier 0x96) x (1 + the type's modifier),
+  and never below the country's largest current power.
+- **Develop** `FUN_1400be370(ai, province, type)`: spend type 7 with the power type, when the cost is within the power.
+  The DIP and MIL wrappers (`FUN_1400be860` / `FUN_1400be950`) need power >= maximum / 2, the AI's "already spent this
+  pass" flag (+0x82) clear, and a hash of the date or the AI's random state % 3 == 1. The ADM tree inlines the same.
+  Each tree tries thresholds 2000 first, then (after technology, ideas and stability) 1000, 660 and 330 last.
+- **The province pick** `FUN_1400bde10` → `FUN_1400bcb50(country, country, threshold T, type k)`, over the owned
+  provinces (+0x1378):
+  - skipped when the autonomy (min(max(+0x2df0, +0x428), +0x2df4), x 1000) is above 50, or with no +0x2e0;
+  - with T > 0, skipped when development >= cap x 1000 / T, cap = max(DEVELOPMENT_CAP_BASE (10), DEVELOPMENT_CAP_MULT (2)
+    x the original development +0x3f4); so T 2000 wants development under half the cap, 330 under three caps;
+  - `FUN_1403e6ec0` (can develop) must hold;
+  - s = PS_IMPROVE_PROVINCE_BASE x 1000 / (cost `FUN_1403e9a20` x 1000 / 1000, or / 2000 with a flagged building);
+    x DEVELOP_IN_SUBJECTS_PREFERENCE for a subject's province of another overlord's region (+0x560);
+    x 1.25 when an estate flag holds (+0x22a0 / +0xd0 < 100), else x 0.5;
+    another culture: x 2/3 in the same group, x 0.5 otherwise; another religion: the same by religion group;
+    x 1000 / 900 and x 4/3 by two building flags; then dropped when below T;
+  - value = (1 - autonomy) x ((`FUN_140a0d180` + 10000) x (the largest building-table value) / 1000) x s; x a constant
+    for the capital and for the home trade node;
+  - the type's balance: ADM (base tax `FUN_140a0d6b0`): skipped when tax > 3 x manpower or 3 x production, x 0.25 unless
+    tax <= 2 x both, x 0.75 when tax is above both; DIP (production `FUN_140a0dff0`, with a gold-mine depletion factor
+    from GOLD_MINE_DEPLETION_THRESHOLD / CHANCE) and MIL (manpower `FUN_140a0db50`) the same with their own part;
+  - x 0.75 when `FUN_140a1d200`; the highest value wins.
+To port: the reserve (AI +0x3c), the ideas branch (`FUN_1400a5480` / `FUN_1400b7ea0` / `FUN_1400b8490` / `FUN_1400b8850`
+are the other spends; not yet named), the building-table value and `FUN_140a0d180`.
