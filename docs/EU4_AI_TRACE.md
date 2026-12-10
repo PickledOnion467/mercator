@@ -2044,3 +2044,25 @@ has 52 new alliances in its first two days (16 from history); Mercator forms abo
 EU4's 320 and about 250 pairs by 1450 against 478 (the year log's alliances column counts each pair twice).
 The befriend dump is unchanged by the faster threat and opinion code (3,508 threat and 5,114 befriend lines
 byte-identical); a pair two army positions apart by less than a texel has distance 0 like an adjacent one.
+
+## Diplomatic annexation (2026-12-10)
+
+The annexation action's vtable is 141c816d8 (the integration one 141cde020 shares its functions).
+- **Progress (FUN_140a71f30, vtable +0x78)**, whole points a month: 0 while the subject is at war with one of its own
+  provinces held by another, or when the overlord has under 1 diplomatic power (+0x264); 0 at liberty desire at least
+  DIPLOANNEX_LIBERTY_THRESHOLD (50, 14233f8b4); else 2 + same religion (+0xf30 +0xd8) + same culture group (+0x1228 +0x88)
+  + round(diplomatic_reputation, modifier 0x85).
+- **Tick (FUN_140a716d0, +0x70)**: adds min(progress, what remains) x 1000 to +0x40 and charges the overlord that much
+  diplomatic power (FUN_14037f500(country, 1, -p)).
+- **Cost (FUN_140a71400)**: max(100, (1 + diplomatic_annexation_cost 0xc7) x (1 - administrative efficiency FUN_1403fa4b0,
+  at most 900) x (1 + all_power_cost 0x96) x annex_cost_per_development (subject type +0x19c)) x development
+  (FUN_1403394b0: per province, skipping the overlord's cores (+0x490), base tax + production + manpower, halved when
+  +0x2e0 is empty, x (1 + local_core_creation 0x100 + FUN_140179490)) / 1e6.
+- **Validity (FUN_140a72e10)**: can_be_annexed (+0x13f), no other overlord, religion when +0x163, progress below cost.
+- **Start**: INTEGRATE_VASSAL_MIN_YEARS (10, 14233f96c; ANNEXINVALID in FUN_140519430). The AI's score FUN_14051b090
+  weighs its free diplomats (+0x1ffc - +0x754), its monthly diplomatic power (FUN_14037f5f0, which caps the progress
+  it counts), the months the annexation takes (none above 600; halved above 300 and again above 150) and its wish for
+  the subject's provinces (+0x470) x DIPLOMATIC_ACTION_ANNEX_DEVELOPMENT_FACTOR / _INTEGRATE_; not ported.
+- **EU4 study saves**: from 1445 to 1500, 225 countries vanish: 112 independents conquered, 65 subjects taken by their
+  overlord, 48 subjects taken by others. Annexations start from 1449 (8 in 1454, ten years after the start). The
+  1460 save's DAN -> SHL advances 4 a month (64 in 16 months), as the formula gives.

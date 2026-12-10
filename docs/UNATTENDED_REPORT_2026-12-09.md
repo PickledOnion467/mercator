@@ -1053,3 +1053,20 @@ Run to 1821 from D:/mercator_runs/bld (MERCATOR_AI_SPEND_DEBUG=1); 474 AI buildi
 Mercator's countries hardly annex each other (635 still owned in 1820 against 122) and hoard treasury: the AI's
 spending of money (buildings from the pool fund, whose drip stays small without the traced allocator split) and its
 peace deals take far less than EU4's. The alliance AI (commit a1ffd18) came after this run.
+
+### Diplomatic annexation of subjects (2026-12-10)
+
+- **What**: `eu4_preview_ai_annex.hpp`: the annexation progress (FUN_140a71f30), tick (FUN_140a716d0), cost
+  (FUN_140a71400), validity (FUN_140a72e10) and the ten-year rule (INTEGRATE_VASSAL_MIN_YEARS); subject types'
+  can_be_annexed and annex_cost_per_development are read; subject relations keep their start date.
+  `MERCATOR_NO_AI_ANNEX` turns it off. The peace AI gains `MERCATOR_AI_PEACE_DEBUG` (wars once a year, each peace).
+- **Why**: Mercator's countries hardly disappeared (635 in 1820 against EU4's 122); in EU4 subjects taken by their
+  overlord are 65 of the 225 countries gone by 1500.
+- **Checks**: build clean; tests 11/11; exactness 1444 and 1445 identical to the alliance commit; guard identical
+  (613 / 606 / 472, recruiters 250 / 149, treasury 401); serial = parallel (state d792a592, units 2de79c63), 15.5 s a year.
+- **Result (20 years)**: annexations start from 1455 (EU4 1449, mostly 1454); 58 done by 1464, more than EU4 (the
+  study shows about 25 by then); countries 595 in 1464 (EU4 1460: 566).
+- **Choices**: the AI start score (FUN_14051b090) needs diplomats and province wishes Mercator lacks, so an AI overlord
+  annexes its largest eligible subject, one at a time; the development's x (1 + local_core_creation + FUN_140179490)
+  and the +0x2e0 halving are left out; administrative efficiency is the modifier only (the base +0x2440 +0x6c is not
+  identified).

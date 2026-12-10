@@ -3456,6 +3456,7 @@ inline void preview_make_subject(preview_catalog& catalog, unsigned overlord, un
 	auto& o = catalog.countries[overlord];
 	s.overlord = overlord;
 	s.subject_type = type;
+	s.subject_since = catalog.start_days + int(catalog.today);
 	const auto info = catalog.subject_types.find(type);
 	o.subjects.emplace_back(subject, info == catalog.subject_types.end() ? simple_fs::utf8_to_native(type) : info->second.title);
 	o.subject_sprites.push_back(info == catalog.subject_types.end() ? std::string{} : info->second.sprite);

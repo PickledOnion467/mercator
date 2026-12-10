@@ -111,6 +111,7 @@ struct preview_clock_profile {
 #include "eu4_preview_ai_spending.hpp"
 #include "eu4_preview_ai_buildings.hpp"
 #include "eu4_preview_ai_alliances.hpp"
+#include "eu4_preview_ai_annex.hpp"
 #include "eu4_preview_ai_attitude.hpp"
 namespace extension {
 namespace {
@@ -1803,6 +1804,19 @@ struct preview {
 				{ const preview_clock_profile _p("rival_power_projection"); preview_rival_power_projection_month(data.catalog); preview_apply_power_projection_static(data.catalog); }
 				{ const preview_clock_profile _p("advance_military_month"); preview_advance_military_month(data.catalog); }
 				{ const preview_clock_profile _p("tick_war_goals"); preview_tick_war_goals(data.catalog); }
+				// The AI annexes subjects diplomatically (eu4_preview_ai_annex.hpp, the annexation action FUN_140a716d0 / FUN_140a71f30);
+				// MERCATOR_NO_AI_ANNEX turns it off.
+				if(static const bool no_ai_annex = std::getenv("MERCATOR_NO_AI_ANNEX") != nullptr; !no_ai_annex) {
+					const preview_clock_profile _p("ai_annex_month");
+					const auto owners_before = data.catalog.owners, controllers_before = data.catalog.controllers;
+					const auto changed = preview_ai_annex_month(data.catalog, unsigned(frontend.playing_country()));
+					for(const auto p : changed) {
+						const unsigned owner = data.catalog.owners[p], controller = data.catalog.controllers[p];
+						data.catalog.owners[p] = owners_before[p]; data.catalog.controllers[p] = controllers_before[p];
+						set_province_ownership(p, owner, controller);
+					}
+					if(!changed.empty()) preview_aggregate_economy(data.catalog);
+				}
 				// Trade: each country's monthly income from its home node (eu4_preview_trade.hpp).
 				{ const preview_clock_profile _p("refresh_trade"); preview_refresh_trade(data.catalog); }
 				for(size_t c = 1; c < data.catalog.countries.size() && c < data.catalog.country_trade_income.size(); ++c)

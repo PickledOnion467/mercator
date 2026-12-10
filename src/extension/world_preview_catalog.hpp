@@ -170,6 +170,8 @@ struct preview_country {
 	int transfer_trade_day = 0;
 	std::string subject_type; // common/subject_types key when a subject
 	double liberty_desire = -1; // a subject's liberty desire, computed monthly (preview_update_liberty_desire); -1 when not computed
+	int subject_since = 0; // calendar days (catalog.start_days scale) the subject relation began (history start_date)
+	unsigned annexing = 0; int annex_progress = 0; // diplomatic annexation of a subject in progress (eu4_preview_ai_annex.hpp), progress in thousandths
 	std::array<unsigned, 3> tech{}; // administrative, diplomatic, military technology levels
 	std::vector<std::string> institutions; // embraced institutions (common/institutions keys)
 	std::vector<std::string> accepted_culture_keys; // the history's accepted cultures (keys)
@@ -869,6 +871,8 @@ struct preview_catalog {
 	// liberty_desire_development_ratio, liberty_desire_same_dynasty, liberty_desire_negative_prestige, relative_power_class.
 	struct subject_liberty_info { double base = 0, development_ratio = 0, same_dynasty = 0, negative_prestige = 0; int power_class = 1; };
 	std::unordered_map<std::string, subject_liberty_info> subject_liberty;
+	// common/subject_types can_be_annexed and annex_cost_per_development (copy_from applied; default: no, 8).
+	std::unordered_map<std::string, std::pair<bool, double>> subject_annex;
 	// common/cultures name lists, in file order: per culture and per culture group.
 	struct name_lists { std::vector<std::wstring> male, female, dynasty; };
 	std::unordered_map<std::string, name_lists> culture_names, culture_group_names;

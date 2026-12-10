@@ -510,6 +510,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				double forcelimit_share = 0, pays = 0, trust_on_start = 0;
 				bool joins_wars = false;
 				preview_catalog::subject_liberty_info liberty;
+				std::pair<bool, double> annex{false, 8.0}; // can_be_annexed, annex_cost_per_development (default's)
 				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
 					auto const& f = document.nodes[field];
 					if(!f.block && f.key == "forcelimit_to_overlord") forcelimit_share = std::atof(f.value.c_str());
@@ -533,6 +534,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						if(const auto base = catalog.subject_forcelimit_share.find(f.value); base != catalog.subject_forcelimit_share.end()) forcelimit_share = base->second;
 					if(!f.block && f.key == "copy_from")
 						if(const auto base = catalog.subject_trade_transfer.find(f.value); base != catalog.subject_trade_transfer.end()) transfer = base->second;
+					if(!f.block && f.key == "copy_from")
+						if(const auto base = catalog.subject_annex.find(f.value); base != catalog.subject_annex.end()) annex = base->second;
+					if(!f.block && f.key == "can_be_annexed") annex.first = f.value == "yes";
+					if(!f.block && f.key == "annex_cost_per_development") annex.second = std::atof(f.value.c_str());
 					if(!f.block && f.key == "transfer_trade_power") transfer.first = f.value == "yes";
 					if(!f.block && f.key == "transfer_trade_if_merchant_republic") transfer.second = f.value == "yes";
 				}
@@ -542,6 +547,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				catalog.subject_trust_on_start.insert_or_assign(document.nodes[top].key, trust_on_start);
 				catalog.subject_joins_overlord_wars.insert_or_assign(document.nodes[top].key, joins_wars);
 				catalog.subject_liberty.insert_or_assign(document.nodes[top].key, liberty);
+				catalog.subject_annex.insert_or_assign(document.nodes[top].key, annex);
 				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
 					auto const& f = document.nodes[field];
 					if(!f.block && f.key == "copy_from") {
@@ -2837,6 +2843,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			if(overlord == by_tag.end() || subject == by_tag.end()) continue;
 			catalog.countries[subject->second].overlord = overlord->second;
 			catalog.countries[subject->second].subject_type = relation.type;
+			catalog.countries[subject->second].subject_since = preview_calendar_days(relation.start);
 		}
 		// Trade leagues from history (alliance = { trade_league = 1 }, the Hanseatic League), with Mare Nostrum. The 1444 save's
 		// league is HSA with OLD, HAM, RIG and BRE: the history's landlocked members (LUN, MAG) are left out, so a member needs a

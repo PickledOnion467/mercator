@@ -868,6 +868,7 @@ inline uint32_t preview_history_date(std::string_view text) {
 // blocks (personal unions), active when start_date <= date < end_date.
 struct preview_subject_relation {
 	std::string overlord, subject, type;
+	uint32_t start = 0; // the history's start_date
 };
 inline void read_preview_subject_relations(mercator::eu4::script::Document const& doc, uint32_t date,
 		std::vector<preview_subject_relation>& relations) {
@@ -887,6 +888,7 @@ inline void read_preview_subject_relations(mercator::eu4::script::Document const
 			else if(node.key == "start_date") start = preview_history_date(node.value);
 			else if(node.key == "end_date") end = preview_history_date(node.value);
 		}
+		relation.start = start;
 		if(!relation.overlord.empty() && !relation.subject.empty() && start && start <= date && (!end || date < end))
 			relations.push_back(std::move(relation));
 	}

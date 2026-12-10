@@ -716,6 +716,14 @@ inline int preview_ai_war_enthusiasm(preview_catalog const& catalog, preview_cat
 template<typename F>
 inline std::vector<uint16_t> preview_ai_peace_day(preview_catalog& catalog, unsigned player, std::mt19937& dice, F&& truce_until) {
 	std::vector<uint16_t> changed;
+	// MERCATOR_AI_PEACE_DEBUG: each war once a year (leaders, age in days, war score, both enthusiasms) and each peace.
+	static const bool debug = std::getenv("MERCATOR_AI_PEACE_DEBUG") != nullptr;
+	if(debug && catalog.today % 365 == 0)
+		for(auto const& w : catalog.wars)
+			if(!w.attackers.empty() && !w.defenders.empty())
+				std::fprintf(stderr, "ai war %s %s age %d score %.1f enthusiasm %d %d\n", catalog.countries[w.attackers.front()].tag.c_str(),
+					catalog.countries[w.defenders.front()].tag.c_str(), int(catalog.today - std::min(catalog.today, w.start)), preview_war_score(catalog, w, true),
+					preview_ai_war_enthusiasm(catalog, w, w.attackers.front()), preview_ai_war_enthusiasm(catalog, w, w.defenders.front()));
 	for(size_t i = 0; i < catalog.wars.size();) {
 		auto const& war = catalog.wars[i];
 		if(war.attackers.empty() || war.defenders.empty()) { ++i; continue; }
@@ -742,7 +750,11 @@ inline std::vector<uint16_t> preview_ai_peace_day(preview_catalog& catalog, unsi
 			changed.insert(changed.end(), out.begin(), out.end());
 			done = true;
 		}
-		if(done) { catalog.truces.push_back({a, d, truce_until(preview_truce_months(taken))}); continue; }
+		if(done) {
+			if(debug) std::fprintf(stderr, "ai peace %s %s score %d taken %.1f\n", catalog.countries[a].tag.c_str(), catalog.countries[d].tag.c_str(), ws, taken);
+			catalog.truces.push_back({a, d, truce_until(preview_truce_months(taken))});
+			continue;
+		}
 		++i;
 	}
 	return changed;
