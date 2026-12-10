@@ -1201,3 +1201,12 @@ Still unidentified: the relation flag 0x45 bit 8 (+100,000) and `FUN_140a6ade0` 
   object's flags, A's negative opinion of B and B's revolts above A's, skips B.
 All the threat list's inputs are now identified; the port (with `preview_ai_land_strength`) is the next code step,
 checked against the saves' `threat` values (cap 400).
+
+**The border distance tables (+0x2398 / +0x23b0), traced 2026-12-09.** Written only by `FUN_1402d2120(country, other, d1,
+d2)`, which `FUN_1402d0b30` calls both ways with the same pair (symmetric); read by `FUN_1402d21e0(country, &out, other,
+which)` as ushort x 1000 (0 when the tables are empty). `FUN_1402d0b30` takes the minimum over pairs of provinces of the
+two countries (each side's own provinces +0x1338 and those of its subjects in +0x1a18 whose relation object has +0x151
+set): 0 when the provinces are neighbours (the province's neighbour hash set +0x28 +0x180), else the map distance
+`FUN_14088a1a0` / 1000 (integer). d2 (+0x23b0) is the minimum over all pairs; d1 (+0x2398) only over pairs where neither
+province fails the capital-reach test `FUN_1409fabe0(province, capital, 1)` (an overseas test). The threat list reads
+d2. To port: `FUN_14088a1a0`'s metric against Mercator's `preview_province_distance`, and when `FUN_1402d0b30` runs.
