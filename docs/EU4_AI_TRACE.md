@@ -1871,11 +1871,12 @@ coreable (variant 0) when it is owned, not being cored (+0x6d8), not yet a core,
 cost (`FUN_1409526d0` type 0x11) x 1000, halved by `FUN_1409fabe0` with the capital and doubled for the primary
 culture's group, sorts them and requests each whose cost is within the administrative power above the pool.
 
-**Not the building spender.** `FUN_14011a4f0` (in the budget's request gathering `FUN_14011dc00`, every 20th day) is the
-centre-of-trade upgrade (province +0x960, the UPGRADE_CENTER_OF_TRADE defines); `FUN_140119320` / `FUN_14011ca10` /
-`FUN_140119c80` / `FUN_14011ba80` / `FUN_14011bd70` / `FUN_14011c3b0` / `FUN_14011c780` are the papacy, indulgences,
-loan repayment and trade-company requests. "AI Building Eval" is only a script-function name (`FUN_140822580`). The
-building spender is still not found.
+**The building spender is `FUN_140119320` (found 2026-12-10; an earlier note here called it the papacy request).**
+`FUN_14011a4f0` (in the budget's request gathering `FUN_14011dc00`) is the centre-of-trade upgrade (province +0x960, the
+UPGRADE_CENTER_OF_TRADE defines); `FUN_14011ca10` / `FUN_140119c80` / `FUN_14011ba80` / `FUN_14011bd70` /
+`FUN_14011c3b0` / `FUN_14011c780` are the other requests (papacy, loans, trade companies), `FUN_14011d140` great projects
+(GREAT_PROJECT_DESIRE_* defines). "AI Building Eval" is only a script-function name (`FUN_140822580`). See "The AI
+building spender" below.
 
 **Why Mercator's AI starts fewer wars (five years without rolls, 2026-12-10, MERCATOR_AI_WAR_DEBUG).** 71,290 diplomacy
 ticks, 3,103 rolled a war wish (the AGGRESSIVENESS draw, as expected), 2,462 passed the actor's exits, 677 targets
@@ -1900,3 +1901,30 @@ The precondition `FUN_14038d5a0`: no `may_not_reduce_inflation` (modifier 0xf0),
 the power, and a script check (`FUN_140accac0`, taken as passing). The cost is `FUN_1409526d0` case 0xf: PS_REDUCE_INFLATION
 (75) x (1 + `inflation_action_cost`, modifier 0xa9; the modifier index table's "subject_cant_" for 0xa9 is a misread,
 token 0x2e74 is `inflation_action_cost`); the executor `FUN_14094fcb0` case 0xf takes 2 off, not below 0.
+
+**The AI building spender (`FUN_140119320`, ai_economy, mapped 2026-12-10; not ported).** Found through the building
+check `FUN_14032b600` (it calls the `BUILDING_NOT_IN_GOLD_PROVINCE` test `FUN_1401ec840`).
+- Schedule: the budget's request gathering `FUN_14011dc00` draws k = 1 + rand % 3 (`FUN_1414c71b0`) and runs the
+  building, `FUN_14011ca10` and `FUN_140119c80` requests when (minister +0xa40 -> +0x14) % 28 lies in
+  [gamestate +0x1de4, +0x1de4 + k); every other request runs each time. All requests are paid by `FUN_14011ee10` from the
+  pool fund (+0x404): sorted by desire (`FUN_140124a80`), paid from the top while the cost fits, stopping at the first
+  that does not.
+- Gates: `FUN_1400e6000`, no modifier 1 (`FUN_1408e7b60`), not `FUN_14018f170` (strategy), +0x289b clear, and the
+  constructions in progress (+0xde8 list: each +0x2c x 1000 + `FUN_14086b4b0`) not above 60 x the sum of 13 budget
+  fields of `FUN_14036a280`.
+- Choice: kept between calls (+0xa50 building, +0xa58 upgrade, +0xa68 province) while `FUN_14032b600` still allows it;
+  otherwise the threshold +0xa60 = 0.01 + (`FUN_14033e390` / 100) x round(1000 x (constructions / (`FUN_14033eb70` x
+  max(1, +0x1105 x +0xe3c / 1000)) + 1)) / 1000, and `FUN_140118d20` (own provinces; then subjects in an empire with
+  +0x121 and liberty desire at most HIGH_LIBERTY_DESIRE + 10, unless `FUN_1400b5530`) keeps the best building whose
+  value / max(1000, cost) beats it (x 0.5 in a subject, x `141dc15c8` for a strategy-flagged building).
+- Value `FUN_140118470`: 0 for a province not cored by the builder or a fort ("Forts are handled separately");
+  else the building's modifiers (`FUN_1401e9f70`) valued by `FUN_1401164b0` against the strategy weights
+  (`FUN_140181140` on the strategy, country +0x3d8; which term is which is not read yet), times the
+  scripted factor (`FUN_1401e3850`, the building's ai_will_do), cost `FUN_14032a420`.
+- Request: cost = the building's price (+0x740, less a replaced building's) x max(100, 1000 + build_cost (modifier 6) +
+  the province's local_build_cost (7)) / 1000, desire = +0xa60 x `141dc18c8`, through `FUN_14011eda0`; an upgrade in
+  place (+0xa58) is sent directly as command 0x2d81. Before it, command 0x3002 switches +0x714 (likely "needs
+  buildings", the save's `needs_buildings`).
+Porting it needs, in order: `FUN_140181140`, `FUN_1401e9f70`, `FUN_1401164b0` (fixed point, 15 fraction bits), the
+scripted factor, `FUN_14032acb0`, the cost, the queue (`FUN_14011ee10`) on the pool fund and the schedule. Mercator's
+pool fund is never spent today, which is why its treasuries grow without bound in whole games.
