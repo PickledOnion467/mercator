@@ -352,3 +352,17 @@ Still open, and why:
   ceiling functions are traced and do not produce it.
 - **Trade income.** Day 2 is an EU4 start transient (1.58x the settled value); at 83 days the spread is about 10%,
   not localised.
+
+## AI threat list (after the status above)
+
+Started without asking, as the goal requires (the earlier question to the user was against the goal):
+- d677603: the AI's land strength (eu4.exe FUN_14093c790 chain: morale factor, pip power COMBAT_PIP_IMPORTANCE, damage
+  and combat-ability factors, military tactics x discipline), dumped as `ai_land_strength`.
+- 445cdba: the threat list (FUN_140189e70) with every input traced (borders, culture group, religion, CBs, cores,
+  distance tables, capital adjacency, the human-player table), dumped with MERCATOR_THREAT_DUMP=1 and checked by
+  tools/eu4_parity/threat_check.py. England1444_11_13: 281 of 3,160 shared pairs exact (19 before the player-table
+  fix), 312 within 1, Mercator's values a median 1.35x the save's. Dump-only: the AI does not use it yet, so the
+  exactness checker, tests, serial check and guard are unchanged (verified identical).
+- Tests against the save (docs/EU4_AI_TRACE.md): every additive term as read is confirmed (dropping any loses
+  matches); the excess is a factor per AI (Bourbonnais 0.28, Granada 0.23, France 0.43), not from subjects' or the
+  overlord's strength. Open: the strength cache's refresh (gamestate +0x7484) and the unmodelled strength terms.

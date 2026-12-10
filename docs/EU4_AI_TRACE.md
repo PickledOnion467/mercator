@@ -1255,3 +1255,5 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   0.36 - 0.68 (not constant). Bourbonnais is a French appanage and France and Austria hold subjects, so the next lead
   is the AI's own strength: whether the army list at country +0xd18 that `FUN_14093c790` sums also holds armies under
   the country's command (subjects', the overlord's) that Mercator's per-owner sum leaves out.
+  Tested against the save's subject links: adding the subjects' strength to the AI's leaves 281 exact, adding the
+  overlord's drops it to 241, and Granada has no overlord. Ruled out.
