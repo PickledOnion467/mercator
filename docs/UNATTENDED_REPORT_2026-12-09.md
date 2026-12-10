@@ -1270,3 +1270,30 @@ The AI colonisation plan is FUN_1401b44b0 (ai_expansion.h): a colonist goes out 
 2: COLONY_BUDGET_FRACTION of income) sets, and colonies under ABANDON_COLONY_SIZE_THRESHOLD are abandoned. Not ported:
 the candidate weights (FUN_1401b5170, an elided call) and the allocator's income term (FUN_14011f0e0) are not read.
 Details in docs/EU4_AI_TRACE.md "Colony budget, upkeep and the exploration plan".
+
+### Whole game with colonisation (D:/mercator_runs/fin3, build 212ea08)
+
+| year | owned M / EU4 | treasury M / EU4 | development M / EU4 | regiments M / EU4 |
+|---|---|---|---|---|
+| 1600 | 544 / 260 | 1.94M / 0.17M | 33,787 / 30,492 | 6,411 / 4,652 |
+| 1700 | 554 / 172 | 3.87M / 0.49M | 43,156 / 42,831 | 7,415 / 7,528 |
+| 1800 | 552 / 129 | 6.34M / 1.33M | 48,345 / 58,625 | 7,849 / 13,708 |
+| 1820 | 552 / 122 | 6.90M / 1.84M | 49,242 / 60,965 | 7,924 / 14,480 |
+
+- 755 colonies completed and 14 colonial nations formed; 12.9 s a game year on average.
+- Against fin2 (no colonisation), 1820 development rises 44,688 -> 49,242 (a quarter of the gap to EU4 closed) and
+  matches EU4 through 1700; regiments follow (7,579 -> 7,924).
+- The country count does not fall (531 -> 552, the colonial nations adding to it): the natives colonisation surrounds
+  are not conquered, because the war side (the army AI, invasions) is not ported.
+- Treasury stays about four times EU4's: neither the colonies' upkeep nor the AI budget allocator is ported.
+
+### What is still open (2026-12-10, end of this session)
+
+None of it needs EU4 launched; each is a multi-session static port.
+- **Army AI and invasions**: entry points mapped (FUN_14014acc0, FUN_14014d8a0, the province score FUN_1400f8ea0);
+  Mercator's armies cannot board fleets, so naval transport has to be built first.
+- **Colonisation's budget**: the colonisation plan (FUN_1401b44b0) and the upkeep (FUN_14034b7a0) are mapped; the
+  candidate weights (FUN_1401b5170) and the budget allocator's income term (FUN_14011f0e0) are not read.
+- **AI budget allocator** (FUN_140122180): the same income term; it would also bring treasuries down.
+- **Exactness**: unchanged at 83.0% (1444) and 83.9% (1445); the open lines are those listed above (tax, HRE and
+  free-city production, trade, navy tradition, threat-list pairs).
