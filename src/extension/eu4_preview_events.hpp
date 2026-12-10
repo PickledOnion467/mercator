@@ -2843,6 +2843,12 @@ inline void preview_rival_power_projection_month(preview_catalog& catalog) {
 		entry->second = std::min(top, entry->second + std::floor(n * 1000.0 / 12.0 + 1e-9) / 1000.0);
 	}
 }
+// A scaled static modifier term as eu4.exe holds it: fixed point (1000 = 1.0), truncated toward zero (the 1445 save's
+// trade power factor shows the prestige term 0.15 x 4.9 / 100 = 0.00735 as 0.007).
+inline double preview_fixed_term(double value, double scale) {
+	const double x = value * scale * 1000.0;
+	return std::trunc(x + (x < 0 ? -1e-6 : 1e-6)) / 1000.0;
+}
 // Re-applies only the power_projection static (as preview_apply_level_modifiers does), for the monthly prestige update.
 inline void preview_apply_power_projection_static(preview_catalog& catalog) {
 	const auto terms = catalog.level_static_modifiers.find("power_projection");
@@ -2852,7 +2858,7 @@ inline void preview_apply_power_projection_static(preview_catalog& catalog) {
 		const double now = preview_power_projection(k) / 100.0;
 		double& applied = k.static_scale_applied["power_projection"];
 		if(now == applied) continue;
-		for(auto const& [key, value] : terms->second) k.start_modifiers[key] += value * (now - applied);
+		for(auto const& [key, value] : terms->second) k.start_modifiers[key] += preview_fixed_term(value, now) - preview_fixed_term(value, applied);
 		applied = now;
 	}
 }
@@ -6864,7 +6870,7 @@ inline void preview_apply_level_modifiers(preview_catalog& catalog) {
 			const double now = scale(name);
 			double& applied = k.static_scale_applied[name];
 			if(now == applied) continue;
-			for(auto const& [key, value] : terms) k.start_modifiers[key] += value * (now - applied);
+			for(auto const& [key, value] : terms) k.start_modifiers[key] += preview_fixed_term(value, now) - preview_fixed_term(value, applied);
 			applied = now;
 		}
 	}

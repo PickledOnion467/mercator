@@ -457,3 +457,8 @@ exact dump; tools/eu4_parity/trade_check.py compares them with a save's trade bl
   1,552 entries, and 90 -> 466 of 940 where merchants match; 1445 income_2 75 -> 76; 1444 income_1 217 -> 218; no value
   type lost a match in either save. 11 tests pass; guard unchanged (613 / 605 / 472 / 268 with 157 / 399); one year
   serial = parallel (state 9236d6c7, units 0d8bf5f9), 10.0 s a year.
+- The same fixed-point step for the other scaled static modifiers (preview_fixed_term: legitimacy, horde unity,
+  devotion, meritocracy, army and navy tradition, power projection ...). Exactness: 1445 average_unrest 350 -> 358,
+  army_tradition 497 -> 498; 1444 army_tradition 496 -> 497; no type lost a match. 11 tests pass; guard unchanged;
+  one year serial = parallel (state c40b3b4a, units 0d8bf5f9), 10.0 s a year. Republican tradition's static still
+  uses unrounded terms (not tested yet).
