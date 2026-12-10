@@ -1588,3 +1588,11 @@ games' AIs chose different rivals and subjects: the saves are separate games, no
 (rivals 40 -> 39 / 41, 50 -> 51) fall on countries of every drift month (save index mod 12), while only about three
 months pass in 83 days, so they cannot be matched to the yearly drift FUN_1402f9c50 either. Checking the drift needs
 two saves of one game a year or more apart (an EU4 run). The drift stays unported; start trust is ported (2552f93).
+
+**Start trust from history (1444 save, 2026-12-10).** Historical friends (history `historical_friend`, the save's
+historical_friends) hold +10: 27 of 34 at 60, two at 95 (subject 85 + 10), two at 55 (45 + 10); every 60 that is not a
+subject or war value is a historical friend (27 of 35). Historical rivals hold -25: all 13 trust-25 relations, and 17
+more at 15 (25 with a further -10). Their writer is not found: no define holds 10 or 25 for trust; common/opinion_modifiers
+historical_friend / historical_rival are opinion (+25 / -25), not trust; the two exe users of the constant -25
+(FUN_140ae9760, FUN_140eeb500) are text formatting. 188 instructions write the trust byte (+0x1e); not narrowed further.
+Not ported (the numbers would be fitted).
