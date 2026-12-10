@@ -475,3 +475,9 @@ exact dump; tools/eu4_parity/trade_check.py compares them with a save's trade bl
   1.0075, grain 0.998, ivory 0.993, coffee 0.940, incense 0.926 (Mercator / save, medians). Every good's price in the
   save is still its base price (change_price, no modifiers), so the per-good factor lies elsewhere: candidates are the
   goods' own province modifiers and the production-leader bonus. Not traced.
+- The per-good production factor is mostly the merchant republics' goods bonus (bonus_from_merchant_republics, 0.5 or
+  1.0 x the merchant republics' share of the node's power). Diagnostics (not kept): without the bonus, 280 of 330
+  countries that get it move away from the save, so the bonus is real. Feeding it the save's own node power (val)
+  lifts production exact 372 -> 396 of 665 (within 1%: 524 -> 565); with the save's max_pow 402 exact but 543 within
+  1%. So part of the error is the AI's merchant placement (node power), and the rest is which power the share uses
+  or which countries count as merchant republics; neither is traced.
