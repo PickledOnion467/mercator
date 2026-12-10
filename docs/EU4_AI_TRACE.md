@@ -1176,3 +1176,8 @@ defensive_fire) + MORALE_PIP_MULT (2) x (offensive_morale + defensive_morale)), 
 Still unidentified: A's +0x1c38[B] (an int per country), A's +0x14b0 +0x338 list, the relation flag 0x45 bit 8
 (+100,000), `FUN_140a6ade0` (a relation test in the first skip) and the gamestate per-country table +0x1d48 (the border
 doubling and the date term).
+- +0x1c38 identified (`FUN_14040e770(country, province)`, the per-province neighbour pass; arrays sized per country in
+  `FUN_1402e3ac0`): for each neighbour (province +0x28 +0x168 list) of an owned province whose owner (+0x468, else +0x488)
+  is another country X, +0x1c38[X] += 1000. So it counts province-to-province borders with X, and the near term is
+  25,000 per shared border + 100,000. The same pass fills the neighbour list +0x1a90 (bitset +0x1af0) and +0x1c50[X] +=
+  the bordering province's development (+0x3e4, plus a native tribe's administrative development at its capital).
