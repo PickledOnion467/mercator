@@ -924,3 +924,23 @@ Reading:
 - Checks: 11 tests pass; serial = parallel (56f9647b / 37fa06bd); guard unchanged; 1444 and 1445 exactness identical.
 - Development 1460 -> 1480: Mercator 22,204 -> 28,850, EU4 19,341 -> 20,441. Too fast until ideas and the
   administrative branches take their share of the power.
+
+### Whole game to 1821 with AI spending (2026-12-10)
+
+Each cell is EU4 / Mercator. Development shows EU4 / Mercator with spending / Mercator before spending (a flat 18,523 there
+is the old log bug, fixed in this commit). Mercator ran at 12.45 s per game year.
+
+| Year | Wars | Countries with land | Alliances | Treasury | Development | Regiments |
+|---|---|---|---|---|---|---|
+| 1450 | 10/21 | 637/663 | 478/14 | 64k/80k | 19005/19282/18523 | 4123/4429 |
+| 1460 | 12/13 | 566/658 | 464/14 | 52k/185k | 19341/22204/18523 | 3870/4902 |
+| 1480 | 12/19 | 482/653 | 476/14 | 81k/418k | 20441/28850/18523 | 3759/5839 |
+| 1600 | 7/11 | 260/646 | 278/14 | 175k/2027k | 30492/36887/18523 | 4652/6858 |
+| 1700 | 6/12 | 172/645 | 210/14 | 489k/3460k | 42831/41283/18523 | 7528/7203 |
+| 1800 | 1/17 | 129/634 | 143/12 | 1335k/4890k | 58625/44698/18523 | 13708/7414 |
+| 1820 | 7/24 | 122/634 | 132/12 | 1843k/5197k | 60965/45402/18523 | 14480/7451 |
+
+- Wars started: EU4 624, Mercator 166 (81 before spending; technology now feeds the AI's war strength).
+- Development: Mercator now grows, too fast early (spending everything on development before ideas exist) and too
+  slow late (no buildings, no idea or policy development modifiers). Countries with land and alliances are unchanged:
+  conquest still rarely ends in annexation, and alliances wait on the AI attitudes.
