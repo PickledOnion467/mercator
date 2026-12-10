@@ -1394,3 +1394,17 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   Follow-up: FUN_140cc5ba0 is only reached through a vtable; the whole exe has 14 immediate tests of a +0x68 field
   (none with the Winds of Change bit, which would be TEST byte [+0x6a],0x20) and no register-indexed BT/AND on it. So
   gameplay DLC gates likely read another structure; not found.
+
+**Toward the AI war port (2026-12-10).** State of each input:
+- Feasibility `FUN_140131340`: the sums are, per coalition member with weight w (`FUN_140130d30`) and sign by side,
+  land strength (+0x96c0, `FUN_14093c790`) and naval strength (+0x9968, `FUN_14036e7a0`), each x DAT_141dc14cc;
+  L = ours / (ours + theirs) on the land sum against the actor's own +0x12d8 value; both are already ported in
+  eu4_preview_military_sim.hpp. So feasibility is portable once the coalition is.
+- Coalition `FUN_1405066c0(sides, candidate, actor, ...)`: a candidate counts when the call-to-arms action built by
+  `FUN_140506290` is valid (vtable +0x120 > 0); a quick exit refuses when the candidate's capital (+0x14b0) has the
+  flag 0x10 at +0x959 and the actor's province is not discovered by it (+0x5e0 bits). Mercator calls no allies into
+  wars yet (preview_declare_war), so calls to arms are the prerequisite.
+- Antagonism: the AI strategy keeps antagonize and vassal lists (`FUN_14017f220` "AddVassalScore" / "AddAntagonize",
+  ai_strategy.cpp:0x4ed – 0x4fe; `FUN_14017e970` "Adding %i antagonize between"); list length capped by personality
+  (capitalist 1, others 2, diplomat 3, +2 below -25 of the trade-state value `FUN_140b6e880` unless militarist).
+  The score's source map (+0x4e8) filler is next.
