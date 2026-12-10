@@ -1001,3 +1001,21 @@ and the AI building spender `FUN_140119320` (treasury, late development); both a
 - **Open, static work left (none blocked by launching EU4):** the AI building spender (`FUN_140119320`, about 2,000
   decompiled lines), and AI alliances (befriend map `FUN_14018c8f0`, nine attitudes, acceptance `FUN_14039d260`,
   foreign minister). Both are large multi-session ports.
+
+### The AI building spender ported (2026-12-10)
+- `FUN_140119320` with its evaluator `FUN_140118d20`, value `FUN_140118470` / `FUN_1401164b0`, weights `FUN_140181140`,
+  delta vector `FUN_1401e9f70`, scripted factor `FUN_1401e3850` (buildings' ai_will_do, now loaded), cost
+  `FUN_14032a420`, schedule `FUN_14011dc00` and payment from the pool fund (`FUN_14011ee10`), in
+  src/extension/eu4_preview_ai_buildings.hpp. Correction found on the way: the spender's gate and threshold read the
+  loans list (+0xde8), not constructions.
+- Checks: build clean; 11 tests pass; 1445 and 1444 exactness identical; serial = parallel (cb365167 / eb472717,
+  unchanged: nothing is built in the first comparison year); guard 613 / 606 / 472, recruiters 266 / 157, treasury 400
+  (unchanged); 12.8 s a game year.
+- Choices: the value in doubles at EU4's rounding points instead of 15-bit fixed point; the province deltas from
+  Mercator's exact-matched province functions; gates `FUN_1400e6000` / `FUN_1408e7b60` / `FUN_14018f170` / +0x289b, the
+  strategy x 0.8, full-slot replacement, subjects, the defensiveness term and the other pool requests left out (named in
+  the header and EU4_AI_TRACE.md); the day of the month 0-based.
+- What limits it: Mercator's default pool fund (the calibrated drip) stays a few ducats (Castile: 2.4 with 790 in the
+  treasury in 1449), so few requests are ever paid; and most countries start below the technology of the first
+  buildings. The traced split (MERCATOR_FUND_SPLIT) fills pools but waits on the allocator's army post, whose priorities
+  need a runtime dump in EU4 (blocked: no EU4 launches).

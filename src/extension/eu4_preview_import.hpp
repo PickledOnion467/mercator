@@ -1289,6 +1289,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						else if(c.key == "on_built") { def.document = index; def.on_built = child; }
 						else if(c.key == "on_obsolete") { def.document = index; def.on_obsolete = child; }
 						else if(c.key == "on_destroyed") { def.document = index; def.on_destroyed = child; }
+						else if(c.key == "ai_will_do") { def.document = index; def.ai_will_do = child; } // the AI building spender's scripted factor
 						else if(c.key == "build_trigger") {
 							def.document = index;
 							def.build_trigger = child;

@@ -1928,3 +1928,76 @@ check `FUN_14032b600` (it calls the `BUILDING_NOT_IN_GOLD_PROVINCE` test `FUN_14
 Porting it needs, in order: `FUN_140181140`, `FUN_1401e9f70`, `FUN_1401164b0` (fixed point, 15 fraction bits), the
 scripted factor, `FUN_14032acb0`, the cost, the queue (`FUN_14011ee10`) on the pool fund and the schedule. Mercator's
 pool fund is never spent today, which is why its treasuries grow without bound in whole games.
+
+**The AI building spender ported (2026-12-10, src/extension/eu4_preview_ai_buildings.hpp).** Read further for the port:
+- Correction to the map above: the +0xde8 list is the country's loans (amount +0x2c x 1000 plus `FUN_14086b4b0`, the
+  interest still to pay), not constructions. The gate stops the spender when loans and interest exceed 60 x the monthly
+  income slots of `FUN_14036a280`; the threshold's ratio is the loans over (`FUN_14033eb70` x the loan size).
+  `FUN_14033e390` is the interest: BASE_INTERESTS (4) + modifier `interest` (0x1e), at least MINIMUM_INTERESTS (1); its
+  /100 x 1000 is the yearly rate. `FUN_14033eb70` = max(3, floor(income / one loan's monthly interest) + 1): the loan's
+  yearly interest / 12 (the multiply by -0x513cc1e098ead65b and >> 13 divides by 12000), income the +0x770 slots less
+  7, 9-11, 13, 14, 17.
+- `FUN_140181140` (the evaluator calls it with the flag set): w0 = 1.0 x (1 + 0.5 x loans +0xdf8) / (treasury +0xbb0 /
+  (100 x income) + 1) (flag clear: 2.0 and 4); w1 = 0.05 (0.03) x (1 - min(0.9, manpower +0xdb8 / max(1, max manpower
+  +0xdbc)))^2 (^3), each power product cut to 0.001 (`FUN_140194c40`); w2 = 0.5 (0.3) x the same for sailors
+  (+0xdc0 / +0xdc4); w3-w7 = 0.1 x income (+0x770..+0x780: tax, production, trade, gold, tariffs), w4 x 0.8, w7 x 1.5
+  with strategy +0x374 > 0; the power-type loop (pairs (3,0), (4,1), (5,2) at `141dc2120`) changes w3-w5 only, which the
+  building value does not read; all are divided by w0 at the end.
+- `FUN_1401164b0` with param_7 set (the evaluator's call): L = 0.01 (0x148) with no building in the province, 0.2
+  (0x199a) with one, else 1.0, multiplying the manpower, sailor and force-limit terms. Sailors: w2 x d1 x L / MAX_SAILORS;
+  manpower: w1 x d0 x L / MAX_MANPOWER; +1.0 when province +0x2de0 > 0 and local_defensiveness or
+  local_hostile_attrition rise; hostile_disembark_speed: +0.25 on a coast (+0x22a bit 2) and +0.25 unless listed in the
+  country's +0x14b0 -> +0x340 list; governing (local_governing_cost + statewide_governing_cost, only when the change is
+  positive and used / capacity >= 0.8): + change x development / 10; land force limit: w6 x d7 x L when
+  `FUN_14034a0b0` >= `FUN_140347b60` / 2; naval: w7 x d8 x L unless the navy (`FUN_140d722c0`) is below 3/4 of the
+  naval force limit; money: (state maintenance saved + production + tax, and with trade power in the node: trade value x
+  share + node value x trade power x (1 - share) / node power) x w0 x 12 + 0.01 (0x147 / 2^15); the result in
+  thousandths, rounded half up.
+- The delta vector's modifiers: local_manpower 0x2c, local_manpower_modifier 0x2e, local_sailors 0x31,
+  local_sailors_modifier 0x33, tax_income 0x17, local_tax_modifier 0x19, local_production_efficiency 0x13,
+  trade_goods_size 0x14, trade_goods_size_modifier 0x15, trade_value 0x65, trade_value_modifier 0x70,
+  province_trade_power_value 0xf, province_trade_power_modifier 0x10, global_prov_trade_power_modifier 0x11,
+  local_state_maintenance_modifier 0x62, land_forcelimit 0x36, naval_forcelimit 0x37, local_governing_cost 0x19f,
+  statewide_governing_cost 0x1a2, local_defensiveness 0x80, local_hostile_attrition 0x55, hostile_disembark_speed 0x156,
+  global_trade_goods_size_modifier 0xb8 (a term over all the country's provinces). Each is the province's value
+  recomputed with the building's modifiers (base, +0x1e0 for its manufactory goods, +0x350 for the +0x768 goods) less the
+  replaced building's, minus the value now.
+- The scripted factor `FUN_1401e3850`: the ai_will_do base factor x 1000 times each modifier whose triggers all hold
+  (x factor / 1000, truncated), stopping at 0, capped at 300000.
+- Mercator: the province values come from its own exact-matched province functions (tax, production, goods, trade power,
+  state maintenance); the value is computed in doubles at EU4's rounding points rather than in 15-bit fixed point. Left
+  out: the gates `FUN_1400e6000`, `FUN_1408e7b60`, `FUN_14018f170` and +0x289b; the x 0.8 strategy flag; replacing a
+  building when the slots are full (`FUN_140118160`); building in subjects; the +1.0 defensiveness term (+0x2de0 not
+  identified); the remaining-interest part of `FUN_14086b4b0` (taken as amount x rate x months / 12); and the other
+  requests in the pool queue. The schedule's day of the month is taken as 0-based.
+- What limits it in Mercator: most countries start a level below the first buildings (temple and marketplace need
+  technology 4; Castile is still at administrative 3 in 1449), and Mercator's default pool fund (the calibrated drip,
+  1 ducat every second day) stays far below 100 ducats: Castile's pool is 2.4 ducats with 790 in the treasury after five
+  years. Under the traced split (MERCATOR_FUND_SPLIT) large pools build up (Ming 297 ducats in 1446). The pool model,
+  not the spender, decides how much the AI builds.
+
+**The befriend and antagonize scores (`FUN_14018c8f0`, ai_strategy.cpp ~0x11b0 - 0x1240, read 2026-12-10).** The adder
+`FUN_14017ecb0` posts to the befriend list (strategy +0x118, map +0x130) and trims it to 2 x `diplomatic_upkeep` (modifier
+0x9f) entries; its callers are `FUN_14018c8f0` and seven effect handlers (`FUN_140c325e0`, `FUN_140c9e860` ...). For the AI
+country A and each living country B (not A, not the rebel / native tags, not A's overlord's other subject, skipped while
+B is in A's +0x2178 list unless gamestate +0x2150 +0x34 is 2 or 3):
+- B with a province holding A's core-like flag (province entry 0x1a, and A's relation byte +0x1e below 80): antagonize
+  1000 and conquer 1000, done.
+- Antagonize: (border distance test, -1000 when B's opinion of A is below -24, when A has 3+ subjects with +0x14a, when
+  `FUN_1403dd0c0`, or when the government tests `FUN_1407abed0` / `FUN_1407ac1a0` both fail) else ((n_B + 2) x 50 -
+  distance) x 2 (the "Border Distance %d" log), set to 0 by a random draw rand % (strategy +0x178 x 2 + 5) above the
+  befriend flag unless the relation's attitude object allows it; also posted to the rival list (`FUN_14017e970`) when
+  positive and A is not a befriender of B.
+- Befriend value (thousandths): A's opinion of B x 0.5 (+ the `FUN_14018f0b0` noise, 0 normally); + for each entry T of
+  A's threat list (+200), when B is near T (distance at most DIPLOMATIC_INTEREST_DISTANCE / 2), B's threat value for T
+  at least half A's, and T is not B's overlord: T's threat value x min(B strength / T strength, `141fd3658`); + A's
+  threat of B / 4 (/ 2 with `FUN_140099e00`) x 1000; + 1,000,000 when A is small (+0x1fc8 < 4), not a great power
+  (+0x958 bit 0x20), B is the emperor of A's religion group and A is an HRE member; + 1,000,000 for two subjects of the
+  same overlord; + 100,000 for B in the same religion with +0x288b (defender of the faith) when A is not; - 100,000
+  when both are `FUN_140180f70`; - 120,000 with `FUN_1403c4ee0`; + 400,000 with `FUN_1403c4e90` unless A's relation
+  flag 8; + 100,000 with `FUN_140383e50` (opinion modifier `14233ff08` +0xa00); - 25,000 / - 50,000 for B's religion
+  not accepted (same group / other); then above 25,000: + 50,000 same culture (+0x1228; + 25,000 same culture group),
+  + 50,000 same religion (+ 25,000 same group or accepted), + 50,000 with `FUN_1403739f0` (likely a royal marriage).
+  Posted as (value + 500) / 1000 when at least 1000.
+A port needs Mercator's threat list (345 of 3,407 pairs exact) and strength caches, so the befriend list can only be as
+close as the threat list; the save's 4,183 befriend entries are the check.

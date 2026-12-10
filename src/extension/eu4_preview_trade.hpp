@@ -26,7 +26,7 @@ struct preview_trade_result {
 	std::vector<std::unordered_map<unsigned, double>> power; // per node: country -> trade power
 };
 
-inline double preview_province_trade_power(preview_catalog const& catalog, uint16_t p) {
+inline double preview_province_trade_power(preview_catalog const& catalog, uint16_t p, double extra_flat = 0.0, double extra_modifier = 0.0) {
 	if(p >= catalog.province_profiles.size()) return 0;
 	auto const& profile = catalog.province_profiles[p];
 	if(profile.kind != preview_province_kind::land) return 0;
@@ -43,14 +43,14 @@ inline double preview_province_trade_power(preview_catalog const& catalog, uint1
 				if(key == "province_trade_power_value") flat += value;
 				else if(key == "province_trade_power_modifier") history_modifier += value;
 			}
-	const double base = .2 * development + center[std::min<size_t>(3, profile.center_of_trade)] + flat + profile.goods_trade_power_value;
+	const double base = .2 * development + center[std::min<size_t>(3, profile.center_of_trade)] + flat + extra_flat + profile.goods_trade_power_value;
 	// The owner's mercantilism (history; 10 by default): global_prov_trade_power_modifier 2.0 x mercantilism%. 1445 save:
 	// Memmingen (25) has 3.900 = 0.2 x 13 x 1.5.
 	const unsigned holder = p < catalog.owners.size() ? catalog.owners[p] : 0u;
 	const double mercantilism = holder && holder < catalog.countries.size() ? catalog.countries[holder].mercantilism : 10.0;
 	// The trade good's province block: province_trade_power_modifier (fur, tobacco, dyes +0.1, cloves +0.2) and
 	// province_trade_power_value (silk +2). 1445 save: Swedish fur provinces 0.767, 8% above Mercator without it.
-	double modifier = 1.0 + (profile.coastal ? .25 : 0.0) + .02 * mercantilism + profile.goods_trade_power_modifier + history_modifier;
+	double modifier = 1.0 + (profile.coastal ? .25 : 0.0) + .02 * mercantilism + profile.goods_trade_power_modifier + history_modifier + extra_modifier;
 	// The owner's other global_prov_trade_power_modifier (ideas, reforms ...).
 	if(holder && holder < catalog.countries.size())
 		if(const auto found = catalog.countries[holder].start_modifiers.find("global_prov_trade_power_modifier"); found != catalog.countries[holder].start_modifiers.end())

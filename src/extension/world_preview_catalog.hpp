@@ -336,6 +336,8 @@ struct preview_country {
 		// recruiting gate passed on the last check (SetNeedsRegiments, country +0x710 != -1).
 		double savings_cap = -1;
 		bool wants_regiments = false;
+		// The AI building spender's kept choice (eu4.exe FUN_140119320: minister +0xa50 building, +0xa68 province; -1 / 0 none).
+		int ai_build_building = -1; uint16_t ai_build_province = 0;
 		// The ledger since the start, in eu4.exe's slots (income FUN_140af28a0: 0 tax, 1 production, 2 trade, 3 gold, 9 loans
 		// (debasing books here too), 11 events, 12 spoils of war; expenses FUN_140af29f0: 0 advisor salaries, 1 interest, 2 state,
 		// 6 army, 7 fleet, 8 forts, 10 missionaries, 11 raising armies, 12 building fleets, 14 buildings, 16 repaid loans, 18
@@ -704,7 +706,7 @@ struct preview_catalog {
 		std::vector<std::string> manufactory_goods; // empty: not a manufactory
 		bool needs_port = false;
 		uint32_t document = 0, build_trigger = 0; // the build_trigger block in event_documents, 0 when none
-		uint32_t on_built = 0, on_obsolete = 0, on_destroyed = 0; // their effect blocks in the same document (0: none)
+		uint32_t on_built = 0, on_obsolete = 0, on_destroyed = 0, ai_will_do = 0; // their effect blocks in the same document (0: none)
 		int unlock_tree = -1; unsigned unlock_level = 0; // the technology that allows it; -1: none found (not buildable)
 	};
 	std::vector<building_def> building_defs;

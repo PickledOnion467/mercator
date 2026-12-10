@@ -109,6 +109,7 @@ struct preview_clock_profile {
 #include "eu4_preview_institutions.hpp"
 #include "eu4_preview_ai_threat.hpp"
 #include "eu4_preview_ai_spending.hpp"
+#include "eu4_preview_ai_buildings.hpp"
 #include "eu4_preview_ai_attitude.hpp"
 namespace extension {
 namespace {
@@ -333,6 +334,7 @@ struct preview {
 	// Event rolls: a fixed seed, or MERCATOR_EVENT_SEED=<n> (for measuring how much a comparison with a save moves with the dice).
 	std::mt19937 event_dice{preview_dice_seed("MERCATOR_EVENT_SEED", 0u)};
 	std::mt19937 ai_spend_dice{preview_dice_seed("MERCATOR_AI_SPEND_SEED", 4u)}; // the AI power spending's draws
+	std::mt19937 ai_build_dice{preview_dice_seed("MERCATOR_AI_BUILD_SEED", 5u)}; // the AI building spender's schedule draws
 	std::mt19937 ai_war_dice{preview_dice_seed("MERCATOR_AI_WAR_SEED", 2u)}; // the AI war tick's own draws, so other dice keep their sequence
 	unsigned event_months = 0; // months since the start, for the on_actions pulses
 
@@ -1742,6 +1744,10 @@ struct preview {
 				// Later in the same daily pass, every day: the idea-group choice (FUN_14009dcf0) for a free slot.
 				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
 					if(id != player_id) preview_ai_choose_idea_group(data.catalog, id, year, ai_spend_dice);
+				// The AI building spender (eu4_preview_ai_buildings.hpp, FUN_140119320), every day on its schedule.
+				if(static const bool no_ai_buildings = std::getenv("MERCATOR_NO_AI_BUILDINGS") != nullptr; !no_ai_buildings)
+					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
+						if(id != player_id) preview_ai_buildings_day(data.catalog, id, year, ai_build_dice);
 				if(spent) preview_aggregate_economy(data.catalog);
 			}
 			// The AI declares wars (eu4_preview_ai_threat.hpp preview_ai_war_day); MERCATOR_NO_AI_WARS turns it off.
