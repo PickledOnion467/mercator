@@ -1136,3 +1136,17 @@ Still to read for the threat port: `FUN_140ae01d0` and `FUN_140ae1330` (both per
   (`14233ff24`, a DLC or rule flag); true for non-category-1 units, otherwise a further test.
 Mercator has all inputs (unit pips, these modifiers, max morale, drill), so this chain is portable; it is the next
 code step for the threat list, then the threat list itself checked against the saves' `threat` values.
+
+**D in full (`FUN_140ae01d0`, read 2026-12-09).** defines.lua documents the idea (the comment above
+COMBAT_PIP_IMPORTANCE): fire_phase = COMBAT_PIP_IMPORTANCE (1.04573) ^ (FIRE_PIP_MULT (3) x (offensive_fire +
+defensive_fire) + MORALE_PIP_MULT (2) x (offensive_morale + defensive_morale)), the same for shock with SHOCK_PIP_MULT.
+`FUN_140aeddf0` is that power, an integer exponent by repeated squaring in 15-bit fixed point (the base at
+`142357d68`, filled at run time from the define); each phase is rounded to thousandths (x / 32768 x 1000 + 0.5).
+- fire_phase x= damage poly of (1 + fire_damage) / (1 + fire_damage_received); shock_phase x= damage poly of
+  (1 + shock_damage) / (1 + shock_damage_received), x the nomad terrain term when it applies; both x the morale poly of
+  (1 + morale_damage) / (1 + morale_damage_received) (the poly is DAMAGE_STRENGTH_FACTOR_*, origin 1, floored at 0).
+- The unit's category (+0x10: 0 infantry, 1 cavalry, 2 artillery) picks the fire and shock values: the technology's
+  base (country +0x2440: infantry +0x38 / +0x44, cavalry +0x3c / +0x48, artillery +0x40 / +0x4c) + the modifier
+  (infantry_fire / _shock, cavalry_fire / _shock, artillery_fire / _shock); artillery's are x (1 + backrow_artillery_damage).
+- D = shock x shock_phase + fire x fire_phase, then x `FUN_140adb070` (a per-unit-type factor, not read) and a call
+  `FUN_1403c77c0` at the end (not read).
