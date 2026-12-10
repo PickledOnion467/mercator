@@ -1556,3 +1556,23 @@ compares them with the save's active_relations. 1445 save: rivalry 1,078 of 1,07
 decided, all exact. 1444 save: overlord 92 of 92; rivalry 667 of 1,078 because the rolls file's rivals overlap the
 save's on 677 pairs only (the input, not the rule); loyal is undecided two days in, before the first month's liberty
 desire. The other nine types need the antagonism map.
+
+**AI strategy maps and the friendly attitude (read 2026-12-10).** The strategy (country +0x3d8) keeps FNV maps of
+target -> int: +0x110 antagonize (`FUN_14017e970`, "Adding %i antagonize"), +0x138 befriend (`FUN_14017d6d0` reads;
+`FUN_14017ecb0` "AddBefriend for %s from %s, nVal %i" writes), +0x188 (`FUN_14017d790`), +0x1b0 (`FUN_14017d7f0`, 0
+when trust (relation +0x1e) is below DAT_14233dbb4 with param 3, when `FUN_1401292e0` fails, or with param 4 for the
++0x360 target or when `FUN_1403f6f00`), and +0xc8 (read by `FUN_14017d670`). AddProtect is `FUN_14017eee0`,
+AddVassalScore `FUN_14017f220`.
+- Friendly (`FUN_1400e7310`): 0 for a rival; 20,000,000 with relation state 1 (+0x25) towards an overlord; 1,000,000
+  when `FUN_1403b8fe0`, or for two subjects of one overlord with liberty desire >= HIGH_LIBERTY_DESIRE and
+  `FUN_1402f1ae0`; otherwise it needs +0x188 < 100, befriend > 24 and trust > 29, and not opinion < -25 (opinion table
+  +0x2380), and +0x1b0 < 200: base 500 / 1000 / 2000 / 4000 / 8000 by befriend < 100 / 200 / 300 / 400 / more; trust
+  < 40 halves it, 60..69 x 1.5, 70..79 x 2, 80..89 x 2.5, 90+ x 3; opinion < 0 halves it, 100..199 x 2, 200+ x 4.
+- Befriend's main builder is `FUN_14018c8f0` (its add at 14018dcbf; other writers are script effects
+  `FUN_140c9e860` ... `FUN_140ca41f0`): per country it skips primitives, rule-gated +0x2178 targets and subjects of
+  others; same tech-group and government type checks (`FUN_1407ac920`, `FUN_14040d2b0`); a shared modifier type 0x1a
+  adds 1000 antagonize and vassal score unless trust >= 80; then the border distance (DAT_14233dbc8 / 2 when both have
+  coasts), antagonize > 200 and threat-list membership, the subject and culture-group checks, `FUN_1403ae8f0` >= 3000,
+  army strength (+0x96c0) and opinion x 500 (+ the zero noise `FUN_14018f0b0`), and every +0xc8 entry's mutual values.
+Porting friendly therefore needs the threat list exact, the antagonism map, trust and opinion first; none of these
+maps is in the save, so each is checked only through the attitudes.
