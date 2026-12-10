@@ -1599,3 +1599,8 @@ Not ported (the numbers would be fitted).
 - The history strings ("historical_friends" 142169d34, "historical_rivals" 14216a144, "add_historical_friend"
   14205f59c) have no direct instruction references (reached through data tables), so they do not lead to the list's
   offset or to the trust writer. Time-boxed.
+- Trust setters: AddTrust `FUN_1402a09b0(relation, n)` and RemoveTrust `FUN_1402c5980(relation, n)`, both clamped to
+  0..100. Their only non-inlined caller is the call-to-arms answer `FUN_14053e100`: joining gives the caller +10
+  (unless `FUN_140975110`), refusing removes DISHONOR_CALL_TRUST_CALLER (20) from the caller and DISHONOR_CALL_TRUST (5)
+  from the others, and a defender of the faith that refuses loses DEFENDER_OF_FAITH_TRUST_LOSS. The start writer for
+  historical friends and rivals is inlined elsewhere (not found).
