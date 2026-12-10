@@ -674,3 +674,18 @@ Khalkha and none of Ming's 16 tributaries. Choice: the price check against the s
 than in EU4. Allies are still not called. Checks: 11 tests; both saves equal to the baselines; serial = parallel
 (2861d602 / f45007ac, unchanged: no war is declared in the headless year); guard 613 / 606 / 472, recruiters 266 / 157,
 treasury 400.
+
+## Allies answer calls to arms (2026-12-10)
+
+Code: preview_call_to_arms_score (eu4_preview_events.hpp), eu4.exe's call-to-arms score with the terms Mercator has
+inputs for: -1000 for an enemy, for an ally or guarantor of an enemy, and when bankrupt; +30 defensive; trust
+(t - 50) / 2 from start trust; 5 x diplomatic reputation; the army and manpower size costs with the exe's constants
+(0.5, 20; the manpower term reuses the army ratio as the exe does); war exhaustion x 5. preview_declare_war has each
+leader call its allies, the defender first, and an ally joins above 0 (FUN_1405426d0). Probe, 1444 start: France on
+England brings Provence (score 10) to France and Portugal (35) to England.
+Choices: (1) the religion terms (SAME_RELIGION_AS_OPPOSITION -1000, -100 for the enemy's group) run only when the call
+action's flag +0x55 is clear, whose setter is not traced; they are left out, since applied always they would keep
+Catholic allies out of every Catholic war, unlike EU4 play. (2) Not ported for want of inputs: attitude terms, opinion
+terms, generals' traits, favours, the offensive call's other-war and stability terms, the defensive +50 case,
+coalition, empire and subject rules. Checks: 11 tests; both saves equal to the baselines; serial = parallel (2861d602 /
+f45007ac, unchanged: no war is declared in the headless year); guard 613 / 606 / 472, recruiters 266 / 157, treasury 400.

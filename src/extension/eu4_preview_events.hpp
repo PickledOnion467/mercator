@@ -10,6 +10,7 @@
 #include <numeric>
 #include "eu4_preview_economy.hpp"
 #include "eu4_preview_war.hpp"
+#include "eu4_preview_ai_attitude.hpp"
 #include "mercator/eu4/script.hpp"
 #include <map>
 #include <optional>
@@ -3284,12 +3285,69 @@ inline void preview_ai_reforms(preview_catalog& catalog, int year, std::mt19937&
 		preview_enact_reform(catalog, id, chosen, year);
 	}
 }
+// An AI ally's answer to a call to arms: eu4.exe's call action accepts when its score (FUN_140542b00 ->
+// FUN_140395c70) is above 0 (FUN_1405426d0, AI_WILL_NOT_ACCEPT_CALL); docs/EU4_AI_TRACE.md "Call-to-arms score".
+// `called` is asked by `caller` to fight `enemies` (the other side's countries); `defensive` is the call's defensive
+// flag (param_8). Ported terms, with the exe's integer and x 1000 fixed-point arithmetic:
+// - -1000 when the called country is one of the enemies. The religion terms (-1000 SAME_RELIGION_AS_OPPOSITION, -100
+//   for the enemy's group but not the caller's) run only when the call action's flag +0x55 (param_14) is clear; what
+//   sets it is not traced. Choice: they are left out (the flag taken as set), since applied to every call they would
+//   keep Catholic allies out of every war against Catholics, unlike EU4 play;
+// - -1000 when it is allied with an enemy or guarantees one; -1000 when bankrupt (FUN_14033b350, within
+//   BANKRUPTCY_DURATION 5 years);
+// - defensive: +30 (DIPLO_DEFENSIVE_WAR);
+// - trust in the caller (FUN_1400e6690): (t - 50) / 2, from preview_start_trust;
+// - 5 x the diplomatic_reputation modifier;
+// - army a = regiments x 1000 / land force limit: a < 500 costs (0.5 - a) x 20 (DAT_141d99d94, DAT_141dc1844), / 3
+//   when defensive, x 2 when a < 250; manpower m = (pool + 0.01) x 1000 / (max + 0.01): m < 750 costs (0.75 - a) x 20
+//   (the exe reuses the army ratio a here), / 3 when defensive, x 2 when m < 500 and again when m < 250;
+// - war exhaustion x 5 (x 2 first above 50).
+// Not ported, for want of inputs (noted in docs/UNATTENDED_REPORT_2026-12-09.md): the attitude terms (toward the caller
+// and the enemies), opinion (of the caller when negative, of each enemy / 10), generals' traits, favours, the offensive
+// call's other-war and stability-cost terms, the defensive +50 case, coalition, empire and subject rules.
+inline int preview_call_to_arms_score(preview_catalog const& catalog, unsigned called, unsigned caller, std::vector<unsigned> const& enemies, bool defensive) {
+	auto const& k = catalog.countries[called];
+	int score = 0;
+	if(std::ranges::find(enemies, called) != enemies.end()) return -1000;
+	for(const auto e : enemies) {
+		if(std::ranges::find(k.allies, e) != k.allies.end()) score -= 1000;
+		else if(std::ranges::find(catalog.countries[e].guaranteed_by, called) != catalog.countries[e].guaranteed_by.end()) score -= 1000;
+	}
+	if(k.last_bankruptcy != INT_MIN && int(catalog.today) - k.last_bankruptcy < 5 * 365) score -= 1000;
+	if(defensive) score += 30;
+	score += (int(preview_start_trust(catalog, called, caller)) - 50) / 2;
+	score += int(5.0 * preview_country_modifier(k, "diplomatic_reputation"));
+	int regiments = 0;
+	for(auto const& army : catalog.armies)
+		if(army.owner == called && !army.navy) regiments += int(army.units.size());
+	const int limit = int(std::llround(k.economy.land_force_limit * 1000.0));
+	const int a = limit == 0 ? -1 : int(std::int64_t(regiments) * 1000 * 1000 / limit);
+	if(a < 500) {
+		int cost = int((std::int64_t(500 - a) * 20000) / 1000 / 1000);
+		if(defensive) cost /= 3;
+		if(a < 250) cost *= 2;
+		if(cost > 0) score -= cost;
+	}
+	const std::int64_t pool = std::llround(k.military.manpower * 1000.0) + 10, max = std::llround(k.economy.max_manpower * 1000.0) + 10;
+	const int m = max == 0 ? -1 : int(pool * 1000 / max);
+	if(m < 750) {
+		int cost = int((std::int64_t(750 - a) * 20000) / 1000 / 1000);
+		if(defensive) cost /= 3;
+		if(m < 500) cost *= 2;
+		if(m < 250) cost *= 2;
+		if(cost > 0) score -= cost;
+	}
+	double exhaustion = k.war_exhaustion;
+	if(exhaustion > 50.0) exhaustion *= 2.0;
+	score -= int(exhaustion * 5.0);
+	return score;
+}
 // A war begins between two countries (the declare-war button, declare_war_with_cb). Each side's subjects whose subject
 // type has joins_overlords_wars (common/subject_types) join on its side: eu4.exe's call-to-arms score gives such a
 // subject 1000 (FUN_140542b00, subject type flag +0x123), which the call accepts (score above 0). The price check against
 // the subject's opinion of the overlord (FUN_140541e30, DIPLO_NOT_ENOUGH_OPINION_FOR_SUBJECT) is not modelled (Mercator
-// keeps no opinion; noted in docs/UNATTENDED_REPORT_2026-12-09.md). Allies are not called in yet (the score's terms need
-// trust, attitudes and opinion).
+// keeps no opinion; noted in docs/UNATTENDED_REPORT_2026-12-09.md). Then each side's leader calls its allies, the defender
+// first: an ally joins when preview_call_to_arms_score is above 0 (defensive for the defender's allies).
 //
 // The casus belli: `cb` when given (declare_war_with_cb), else the first type in common/cb_types order that the attacker
 // holds against the defender (preview_has_casus_belli) and whose war_goal is known. EU4's player picks one in the
@@ -3324,6 +3382,16 @@ inline void preview_declare_war(preview_catalog& catalog, unsigned attacker, uns
 	};
 	join_subjects(war.attackers, attacker);
 	join_subjects(war.defenders, defender);
+	const auto call_allies = [&](std::vector<unsigned>& side, std::vector<unsigned> const& other, unsigned leader, bool defensive) {
+		const auto allies = catalog.countries[leader].allies;
+		for(const auto ally : allies) {
+			if(!ally || ally >= catalog.countries.size() || !catalog.countries[ally].owned) continue;
+			if(std::ranges::find(war.attackers, ally) != war.attackers.end() || std::ranges::find(war.defenders, ally) != war.defenders.end()) continue;
+			if(preview_call_to_arms_score(catalog, ally, leader, other, defensive) > 0) side.push_back(ally);
+		}
+	};
+	call_allies(war.defenders, war.attackers, defender, true);
+	call_allies(war.attackers, war.defenders, attacker, false);
 	const auto def = catalog.cb_types.find(cb);
 	const auto goal = def == catalog.cb_types.end() ? catalog.wargoal_types.end() : catalog.wargoal_types.find(def->second.war_goal);
 	if(goal == catalog.wargoal_types.end()) {

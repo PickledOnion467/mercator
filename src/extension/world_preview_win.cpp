@@ -4206,6 +4206,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						auto& c = data.catalog;
 						const auto saved_wars = c.wars; const double stab = c.countries[a].stability;
 						preview_declare_war(c, a, b);
+						for(const auto x : c.countries[b].allies) out << "wa " << c.countries[x].tag << " defends " << c.countries[b].tag << " score " << preview_call_to_arms_score(c, x, b, c.wars.back().attackers, true) << '\n';
+						for(const auto x : c.countries[a].allies) out << "wa " << c.countries[x].tag << " attacks with " << c.countries[a].tag << " score " << preview_call_to_arms_score(c, x, a, c.wars.back().defenders, false) << '\n';
 						out << "w attackers";
 						for(const auto x : c.wars.back().attackers) out << " " << c.countries[x].tag;
 						out << " | defenders";
