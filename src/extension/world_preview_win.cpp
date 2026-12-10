@@ -112,6 +112,7 @@ struct preview_clock_profile {
 #include "eu4_preview_ai_buildings.hpp"
 #include "eu4_preview_ai_alliances.hpp"
 #include "eu4_preview_ai_annex.hpp"
+#include "eu4_preview_colonies.hpp"
 #include "eu4_preview_ai_attitude.hpp"
 namespace extension {
 namespace {
@@ -338,6 +339,7 @@ struct preview {
 	std::mt19937 ai_spend_dice{preview_dice_seed("MERCATOR_AI_SPEND_SEED", 4u)}; // the AI power spending's draws
 	std::mt19937 ai_build_dice{preview_dice_seed("MERCATOR_AI_BUILD_SEED", 5u)}; // the AI building spender's schedule draws
 	std::mt19937 ai_war_dice{preview_dice_seed("MERCATOR_AI_WAR_SEED", 2u)}; // the AI war tick's own draws, so other dice keep their sequence
+	std::mt19937 colony_dice{preview_dice_seed("MERCATOR_COLONY_SEED", 6u)}; // colony settler rolls (eu4_preview_colonies.hpp)
 	unsigned event_months = 0; // months since the start, for the on_actions pulses
 
 	~preview() {
@@ -1806,6 +1808,18 @@ struct preview {
 				{ const preview_clock_profile _p("tick_war_goals"); preview_tick_war_goals(data.catalog); }
 				// The AI annexes subjects diplomatically (eu4_preview_ai_annex.hpp, the annexation action FUN_140a716d0 / FUN_140a71f30);
 				// MERCATOR_NO_AI_ANNEX turns it off.
+				// Colonisation (eu4_preview_colonies.hpp); MERCATOR_NO_AI_COLONIES turns it off.
+				if(static const bool no_ai_colonies = std::getenv("MERCATOR_NO_AI_COLONIES") != nullptr; !no_ai_colonies) {
+					const preview_clock_profile _p("ai_colonies_month");
+					const auto owners_before = data.catalog.owners, controllers_before = data.catalog.controllers;
+					const auto changed = preview_ai_colonies_month(data.catalog, unsigned(frontend.playing_country()), map_size_texels(), colony_dice);
+					for(const auto p : changed) {
+						const unsigned owner = data.catalog.owners[p], controller = data.catalog.controllers[p];
+						data.catalog.owners[p] = owners_before[p]; data.catalog.controllers[p] = controllers_before[p];
+						set_province_ownership(p, owner, controller);
+					}
+					if(!changed.empty()) preview_aggregate_economy(data.catalog);
+				}
 				if(static const bool no_ai_annex = std::getenv("MERCATOR_NO_AI_ANNEX") != nullptr; !no_ai_annex) {
 					const preview_clock_profile _p("ai_annex_month");
 					const auto owners_before = data.catalog.owners, controllers_before = data.catalog.controllers;

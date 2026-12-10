@@ -553,6 +553,7 @@ struct preview_province_profile {
 	bool parliament = false, coastal = false;
 	bool hre = false; // in the Holy Roman Empire (province history `hre = yes` at the start)
 	std::vector<std::string> discovered_by; // technology groups or tags that know the province at the start (history)
+	int native_size = 0, native_ferocity = 0, native_hostileness = 0; // natives (history; uncolonised provinces)
 	bool inland_sea = false; // a sea zone of an inland_sea terrain (map/terrain.txt terrain_override): galley waters
 	bool inland_port = false; // a land province bordering an inland sea zone
 	uint16_t trade_node_index = 0; // index into preview_catalog::trade_outgoing (0: none)
@@ -1021,6 +1022,10 @@ struct preview_catalog {
 	// garrison (men).
 	struct siege { uint16_t province = 0; unsigned besieger = 0; unsigned days = 0, phases = 0; int bonus = 0, breaches = 0; double garrison = 0; bool assaulting = false; int last_roll = 0; };
 	std::vector<siege> sieges;
+	// A colony in progress (eu4_preview_colonies.hpp): its colonist travels, then settlers grow (thousandths; complete
+	// at 1,000 settlers).
+	struct colony { uint16_t province = 0; unsigned owner = 0; int travel_days = 0; int settlers = 0; };
+	std::vector<colony> colonies;
 	// A regiment being recruited: where, for whom, its unit type and the days left.
 	struct recruitment { uint16_t province = 0; unsigned owner = 0; uint16_t type = 0; unsigned days_left = 0; };
 	std::vector<recruitment> recruitments;

@@ -2132,3 +2132,24 @@ colonies (594 in progress in 1600, 864 in 1700), which is most of the developmen
   bankrupt; personality flag +0x145 scales by 14233f560.
 - Not traced: colonial range, the native interactions (native_size, ferocity, uprisings), the colony's cost, and the
   AI's choice of where to send colonists (the colonies budget post FUN_140122180 and the planner above FUN_1409d8fc0).
+
+## Colonisation, ported (2026-12-10, src/extension/eu4_preview_colonies.hpp)
+
+- **Range** (FUN_1403518f0, localisation DISTANCE_TO_COLONY): the target's distance from the nearest province the
+  country owns, controls and cores, coastal with a port (+0x958 & 0x10, +0x550, core list +0x490), not blockaded
+  (+0x958 & 0x40), must be within the colonial range. The distance is FUN_1402d2520; Mercator uses the distance
+  between the provinces' unit positions (the same map pixels). Colonial subjects' ports (+0x1a18, flag +0x145) also
+  count in eu4.exe; not modelled (no colonial nations).
+- **Colonial range** (FUN_140350150): the technology's `range` (+0x2440 + 0x50: the dip levels' values, which add
+  up: 60 at 0, 160 at 3, 275 at 7 ...) x (1000 + modifier 0x79, the percentage `range` of ideas, e.g. Exploration
+  +0.5) / 1000, in integers.
+- **Travel** (FUN_140352c10, fixed point in thousandths): COLONIST_TIME (0.3) x (distance + 1) x max(0.1, 1 +
+  modifier 0xb9 `envoy_travel_time`), truncated, + 1 days. On arrival a colony of INITIAL_REGULAR_COLONY (10).
+- **Growth** (FUN_1409f35c0, called each month for every province by FUN_14075d690; FUN_14024f500 adds and clamps to
+  0..1,000,000): + global_colonial_growth (technology included) + local; while the colonist works, a roll (% 1000)
+  below the settler chance adds REGULAR_COLONY_GROWTH (25). Complete at 999,999 (FUN_140a09410).
+- **Discovery**: history `discovered_by` (unowned provinces are now read too), the land next to owned provinces,
+  and, standing in for explorers (not traced), the coast for a country with `may_explore`.
+- **Not traced**: the AI's choice of target (Mercator: the nearest province in range), natives (size, ferocity,
+  uprisings), the colony's monthly cost, colonial nations, and the province's ownership while the colony grows
+  (Mercator hands it over at completion).

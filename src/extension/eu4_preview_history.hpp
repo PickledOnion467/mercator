@@ -214,6 +214,7 @@ struct preview_province_record {
 	double local_autonomy = 0; // add_local_autonomy up to the start date
 	bool parliament = false, city = false, hre = false;
 	std::vector<std::string> discovered_by; // technology groups or tags (`discovered_by`) up to the start date
+	int native_size = 0, native_ferocity = 0, native_hostileness = 0; // natives of an uncolonised province (history)
 };
 
 inline preview_province_record historical_province_record(mercator::eu4::script::Document const& document, uint32_t date,
@@ -251,6 +252,12 @@ inline preview_province_record historical_province_record(mercator::eu4::script:
 			record.local_autonomy = std::clamp(record.local_autonomy + std::atof(node.value.c_str()), 0.0, 100.0);
 		} else if(node.key == "discovered_by") {
 			if(std::ranges::find(record.discovered_by, node.value) == record.discovered_by.end()) record.discovered_by.push_back(node.value);
+		} else if(node.key == "native_size") {
+			record.native_size = std::atoi(node.value.c_str());
+		} else if(node.key == "native_ferocity") {
+			record.native_ferocity = std::atoi(node.value.c_str());
+		} else if(node.key == "native_hostileness") {
+			record.native_hostileness = std::atoi(node.value.c_str());
 		} else if(node.key == "seat_in_parliament" && (yes || no)) {
 			record.parliament = yes;
 		} else if(yes || no) {
@@ -301,7 +308,9 @@ inline std::vector<preview_province_record> read_preview_province_records(mercat
 	std::vector<preview_province_record> records(sdk.map.provinces.size());
 	const auto history = preview_province_history_paths(files, records.size());
 	for(size_t id = 1; id < records.size(); ++id) {
-		if(history[id].empty() || id >= sdk.provinces.size() || sdk.provinces[id].unhandled_history_keys.empty()) continue;
+		// Unowned provinces are read too, for their natives and discovered_by (colonisation).
+		if(history[id].empty() || id >= sdk.provinces.size() ||
+				(sdk.provinces[id].unhandled_history_keys.empty() && id < sdk.owner.size() && sdk.owner[id])) continue;
 		const auto path = files.resolve(history[id]);
 		std::ifstream stream(path, std::ios::binary);
 		if(!stream) continue;

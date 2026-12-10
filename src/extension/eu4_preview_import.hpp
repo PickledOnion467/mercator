@@ -977,6 +977,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					profile.parliament = record.parliament;
 					profile.hre = record.hre;
 					profile.discovered_by = record.discovered_by;
+					profile.native_size = record.native_size;
+					profile.native_ferocity = record.native_ferocity;
+					profile.native_hostileness = record.native_hostileness;
 					profile.city = record.city;
 					profile.modifiers = record.modifiers;
 					profile.triggered_modifiers = record.triggered_modifiers;

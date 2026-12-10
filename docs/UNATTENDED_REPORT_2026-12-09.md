@@ -1219,3 +1219,20 @@ remaining piece is a multi-session port.
   test) are not identified with confidence, and the transport and invasion plans are not read.
 
 Both are the remaining static work; each is a multi-session port (the army score alone is 4,300 decompiled lines).
+
+### Colonisation ported (2026-12-10)
+
+- **What**: src/extension/eu4_preview_colonies.hpp, monthly after annexation: colonial range (FUN_1403518f0,
+  FUN_140350150), colonist travel (FUN_140352c10), growth and the settler roll (FUN_1409f35c0, FUN_1409f8720),
+  completion at 999,999 (FUN_140a09410). Natives and `discovered_by` are now imported for unowned provinces;
+  `may_explore = yes` is kept as a modifier. Rolls use their own dice (MERCATOR_COLONY_SEED), so no other draw moves;
+  MERCATOR_NO_AI_COLONIES turns it off, MERCATOR_AI_COLONY_DEBUG prints each colony.
+- **Checks**: build clean; 11 tests; exactness 1444 and 1445 identical to the baseline (83.0% / 83.9%); guard
+  identical (613 / 606 / 472, 250 / 149, 401); serial = parallel (d792a592 / 2de79c63); 12.0 s a year.
+- **Result (60 years, D:/mercator_runs/fin/k6)**: Castile colonises Arguin first (1472; EU4's study 1480), then Cape
+  Verde and the African coast: 12 colonies by 1503. Portugal, EU4's other early coloniser, has no colonist yet in this
+  run (its idea choice has not reached Exploration or Expansion).
+- **Choices**: the AI picks the nearest province in range (its target choice is not traced); a country with
+  `may_explore` knows every coastal province (explorers are not modelled); natives, the colony's monthly cost and
+  colonial nations are left out; the province passes to the coloniser at completion, not while it grows; colonial
+  subjects' ports do not extend range.

@@ -247,6 +247,8 @@ inline preview_modifier_list preview_modifiers_of(mercator::eu4::script::Documen
 		auto const& node = doc.nodes[child];
 		if(node.block || node.key.empty() || node.value.empty()) continue;
 		const char c = node.value.front();
+		// may_explore = yes (Exploration's first idea and a few national ideas) is kept as 1: colonisation reads it.
+		if(node.key == "may_explore" && node.value == "yes") { modifiers.emplace_back(node.key, 1.0); continue; }
 		if(c != '-' && c != '+' && c != '.' && !std::isdigit(static_cast<unsigned char>(c))) continue; // yes/no unlocks
 		modifiers.emplace_back(node.key, preview_script_number(node.value));
 	}
