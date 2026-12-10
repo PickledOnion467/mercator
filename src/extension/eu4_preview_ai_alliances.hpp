@@ -21,7 +21,7 @@
 //  - B attacking in a war A is not part of (the war test around FUN_140d894f0): -1000;
 //  - trust (relation +0x1e): below 31 -1000, below 50 2 x trust - 100, else trust - 50;
 //  - a common rival: + min(10, months since A chose it / 2);
-//  - too many relations (FUN_1404ebb70): with no free relation slot, ALLIANCE_DESIRE_TOO_MANY_RELATIONS (-20) x (relations
+//  - too many relations (FUN_1404ebb70): unless A already has a relation with B, with no free relation slot, ALLIANCE_DESIRE_TOO_MANY_RELATIONS (-20) x (relations
 //    over the limit + 1);
 //  - B's diplomatic_reputation x 5 (truncated);
 //  - border distance beyond DIPLOMATIC_INTEREST_DISTANCE (150): - (distance - 150) / 5.
@@ -29,8 +29,8 @@
 // personalities' field [0x8f], trade city, hegemon, vital provinces, blocked offensive calls, the navy term, the powerful
 // ally penalty, the common-threat +20, the difficulty and human-player terms, the emperor's unlawful territory, the Muslim
 // schools, leagues, dishonoured alliances. Schedule (not traced): each AI country every 28 days (country index mod 28), candidates its
-// befriend list and its land neighbours; the random factor (DIPLOMATIC_ACTION_RANDOM_FACTOR) and the breaking of
-// alliances are not ported.
+// befriend list and its land neighbours; the random factor (DIPLOMATIC_ACTION_RANDOM_FACTOR) is not ported; breaking:
+// preview_ai_alliance_day.
 #include "world_preview_catalog.hpp"
 #include "eu4_preview_ai_threat.hpp"
 #include "eu4_preview_ai_attitude.hpp"
@@ -66,10 +66,12 @@ struct preview_alliance_context {
 // FUN_14008f450 = false): +0x30 +50 (friendly, threatened, defensive, protective, allied), +0x18 -1000 (hostile,
 // rivalry, outraged, domineering), +0x20 -30 (rivalry, threatened, outraged), +0x48 -20 (neutral), +0x8 false -50 (none
 // of those read), at least -1000. Attitude: rivalry from preview_ai_attitude, friendly for B in A's befriend list (1,492
-// of the 1,508 friendly pairs in the 1445 save), else neutral; threatened, defensive and hostile are not decided.
+// of the 1,508 friendly pairs in the 1445 save), allied for a current ally, else neutral; threatened, defensive and hostile are not decided.
 inline int preview_ai_alliance_attitude_term(preview_catalog const& catalog, preview_alliance_context const& x, unsigned a, unsigned b) {
 	const auto attitude = preview_ai_attitude(catalog, a, b);
 	if(attitude == "rivalry") return -1000;
+	// An ally's attitude is allied (att_allied, +0x30): +50.
+	if(std::ranges::find(catalog.countries[a].allies, b) != catalog.countries[a].allies.end()) return 50;
 	if(x.befriend && std::ranges::any_of((*x.befriend)[a], [&](auto const& e) { return e.first == b; })) return 50;
 	if(attitude.empty()) return -20;
 	return 0;
@@ -130,7 +132,11 @@ inline int preview_ai_alliance_acceptance(preview_catalog const& catalog, previe
 	// Too many relations.
 	const int limit = int(preview_country_modifier(ca, "diplomatic_upkeep"));
 	const int used = preview_relations_used(catalog, a);
-	if(used >= limit) v += -20 * (used - limit + 1);
+	// FUN_1404ebb70 returns 0 when A already has a relation with B (FUN_140a752b0 on A's relation to B): an ally or a
+	// royal marriage, or a guarantee either way.
+	const bool related = std::ranges::find(ca.allies, b) != ca.allies.end() || std::ranges::find(ca.royal_marriages, b) != ca.royal_marriages.end() ||
+		std::ranges::find(cb.guaranteed_by, a) != cb.guaranteed_by.end() || std::ranges::find(ca.guaranteed_by, b) != ca.guaranteed_by.end();
+	if(!related && used >= limit) v += -20 * (used - limit + 1);
 	v += int(preview_country_modifier(cb, "diplomatic_reputation") * 5.0);
 	// Distance.
 	if(x.borders) {
@@ -194,6 +200,22 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 		std::vector<unsigned> candidates;
 		for(auto const& [b, v] : cache.befriend[a]) candidates.push_back(b);
 		for(auto const& [b, count] : inputs.borders[a]) if(std::ranges::find(candidates, b) == candidates.end()) candidates.push_back(b);
+		// Cancelling (FUN_14012b1f0's first loop: a relation whose score is below DIPLOMATIC_ACTION_BREAK_SCORE (30) goes
+		// to FUN_14012b860 with the cancel flag, the alliance action's +0x38 = 0). The score is the offer's
+		// (FUN_1405132b0), where a country in the relation's +0x170 list (taken as the current allies, inferred) with
+		// acceptance above -10 keeps at least 30. Only at peace (the offers' own gate; breaking in a war costs
+		// STABHIT_FOR_BREAKING_ALLIANCE_IN_WAR).
+		for(size_t i = 0; i < ca.allies.size();) {
+			const unsigned b = ca.allies[i];
+			// Only relations in the wish list (+0xab0) are scored; Mercator's wish list is the candidates (inferred).
+			if(b == player || b >= n || !catalog.countries[b].owned || std::ranges::find(candidates, b) == candidates.end()) { ++i; continue; }
+			int s = preview_ai_alliance_offer(catalog, x, a, b);
+			if(s < 30 && preview_ai_alliance_acceptance(catalog, x, a, b) > -10) s = 30;
+			if(s >= 30) { ++i; continue; }
+			ca.allies.erase(ca.allies.begin() + i);
+			std::erase(catalog.countries[b].allies, a);
+			if(debug) std::fprintf(stderr, "ai alliance broken %s %s score %d\n", ca.tag.c_str(), catalog.countries[b].tag.c_str(), s);
+		}
 		unsigned best = 0;
 		int best_score = 49;
 		for(const auto b : candidates) {

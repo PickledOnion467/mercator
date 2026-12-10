@@ -2229,3 +2229,11 @@ The idea-group choice (FUN_14009dcf0) multiplies ai_will_do; a modifier whose tr
 ## claim = <country> in country scope (2026-12-10)
 
 cb_conquest's prerequisite (common/cb_types/00_cb_types.txt, "claim = FROM") was undecided (MERCATOR_UNDECIDED_TRACE=claim), so the claim casus belli was never available. Now true when the scope country claims any province the named country owns. num_of_powerful_estates (45,240 undecided in 83 days) is not ported: its name string at 14213ce24 has no code or data reference in the headless analysis (three searches), so its threshold is not read; coalition_target needs coalitions, which Mercator does not model.
+
+## The AI cancels alliances (2026-12-10)
+
+- The alliance action (vtable 141c80720) serves both offer and cancel: byte +0x38 is 1 for an offer ("ALLIANCE", FUN_140513240) and 0 for a cancel ("CANCELALIANCE"; CANCELALLIANCEDESC in FUN_140512c70). The wish dispatcher FUN_14012b860(minister, wish, cancel) builds it with +0x38 = !cancel; the alliance wish is type 0x293d (FUN_140596e40 tests the relation with FUN_140a68d50).
+- The executor FUN_14012b1f0's first loop sends a cancel for every wish (minister +0xab0) with a score (+0x24) whose relation's +0x30 date has passed and whose score (+0x28) is below DIPLOMATIC_ACTION_BREAK_SCORE (30, 14233dbe4), when FUN_140596e40 and FUN_140597630 hold.
+- The score is the offer's (FUN_1405132b0); a target in the relation's +0x170 list with acceptance above -10 keeps at least 30 (the list is taken as the current allies: inferred).
+- Two acceptance terms for a current ally: the attitude is allied (+0x30, +50), and FUN_1404ebb70 (too many relations) returns 0 when A already has a relation with B (FUN_140a752b0).
+- Ported in preview_ai_alliance_day: each due AI country at peace re-scores its allies that are among its candidates (the wish list: befriend list and land neighbours, inferred) and cancels below 30. 1445 check: num_of_allies 124 -> 125 matches; one wrong break left (TDO - MNA, a -1000 term).

@@ -1309,3 +1309,7 @@ Two trigger keys the AI weights used were undecided (factor 1 by default); relig
 ## claim trigger (2026-12-10)
 
 The claim casus belli's prerequisite was undecided; now evaluated (docs/EU4_AI_TRACE.md). Choice: num_of_powerful_estates left undecided, because its threshold cannot be read from eu4.exe headlessly. Checks: build clean, 11/11, exactness identical, guard unchanged, serial = parallel.
+
+## The AI cancels alliances (2026-12-10)
+
+Traced the cancel path (FUN_14012b1f0, FUN_14012b860, the alliance action's +0x38 flag) and ported it, with the allied attitude (+50) and FUN_1404ebb70's exemption for an existing relation. Choices: the relation's +0x170 list is taken as the current allies, and the wish list as the offer candidates (both inferred, not traced to their writers). Checks: build clean, 11/11, exactness 1444 identical, 1445 num_of_allies 124 -> 125 (no value type loses exact matches; manpower's within-tolerance count 239 -> 238), guard 613/606/472, recruiters 252/150 (was 250/149), within-1 401, serial = parallel (10e0e467 / 0665e4a6).
