@@ -1429,3 +1429,20 @@ needs the score at slot +0x120, `FUN_140542b00`, above 0:
   war, offensive-call limits, favours, wanted provinces, distance, other wars, stability hit, empire, defensive +30.
 Port order this implies: trust and the AI attitudes first (Mercator has neither; the score's largest terms need
 them), then this score, then calls to arms in preview_declare_war, then the war feasibility, then war declaration.
+
+**Trust (traced 2026-12-10).** Trust is a byte at relation +0x1e (relation tables at country +0x1510, 0x48 a pair),
+set to 50 when a relation is created (`FUN_14028a670`, `FUN_14028e860`, `FUN_140a65720`); the save stores it as
+`active_relations.<TAG>.trust_value` when it differs. Its drift `FUN_1402f9c50` runs from MonthlyUpdateSerial
+(`FUN_1402f36c0`, country.cpp) once a year per country, in the month equal to the country's tag index mod 12, over
+its relations:
+- the equilibrium is NORMAL_TRUST_EQUILIBRIUM (50), RIVAL_TRUST_EQUILIBRIUM (30) when the other is in the country's
+  rival list (+0x2248), SUBJECT_TRUST_EQUILIBRIUM (70) between overlord and subject unless the attitude object's
+  predicate +0x20 holds;
+- below it: +1 when year % k == 0, k = 5 (3 when below 60% of the equilibrium; 4 and 2 when the two share a rival),
+  the "roll" being the current year (`FUN_1400cfd70` turns the date in hours into the year); a special case for
+  countries whose strength ratio caps k at 5;
+- above it: a rival's trust is first capped at 40, then -1 in even years.
+Start values in the 1444 save (11,724 relations): rivals 40 (1,000) or 38 (107), subjects 85 (50 +
+trust_on_start 35 from common/subject_types), overlords 75 or 85, tributaries 70 (trust_on_start 20), past wars 45,
+historical rivals 25, historical friends 60, co-belligerents 55, some core-claim targets 40. The rule writing those
+start values is not found yet (the 38/40 split does not follow the yearly drift); trust is not modelled in Mercator.
