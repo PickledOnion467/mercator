@@ -1290,3 +1290,8 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   boost (relation +0x34 within 100 days), the reach DAT_14233dbc8 / 2 on both +0x1c74 >= 1, the near distance from B's
   table and the far one from A's all agree. Open: the size-correlated term on both sides; untested inputs are
   +0x1c74 (taken as coastal provinces) and the distance table +0x23b0 (the province positions +0x7c).
+- Split by pair kind (1444, unrescaled lists): bordering pairs median 1.06x the save, non-bordering pairs within the
+  reach 1.30x, far pairs 0.83x. The excess on non-bordering near pairs holds at every distance from 10 to 70 (no
+  trend), and the save falls between the value with and without the 100,000 near term; the near term the save implies
+  spreads widely (quartiles 40k / 59k / 115k), so it is not one wrong constant. Big countries have many such pairs,
+  which is where the size correlation comes from. Next: which countries eu4.exe counts as near without a border.
