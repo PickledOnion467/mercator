@@ -304,3 +304,9 @@ parallel (a36e9008 / 506db4b6), guard unchanged.
   CAPITAL_MAX_AUTONOMY < 1. Maximum (+0x2df4) = 100% or CAPITAL_MAX_AUTONOMY for the capital. None of these gives the
   Mesoamerican and Andean 100%. The start functions near the per-country setup write 100000 to institution presence,
   not autonomy. Left open.
+- Start manpower, a better-fitting observation (1444 save): manpower - 0.25 x the capital's base manpower clusters
+  just under 10 (9.85 for 107 countries, 9.4 for 65, 9.2 for 33). That supports a start copy of national + capital
+  only (the province list holding just the capital at that moment). The remaining draw by regiment count: 2 -> 0.2,
+  4 -> 0.6, 5 -> 0.8 (0.2 per regiment beyond the first), but 3 -> 0.15 for 103 countries (0.4 for only 10), and
+  large countries scatter. Not ported: the draw is not traced and the national part's modifiers at that moment
+  (e.g. without the emperor's HRE bonus) are not known.
