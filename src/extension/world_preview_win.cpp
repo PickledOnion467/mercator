@@ -3955,6 +3955,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				// countries whose history adds one, 52 of 53 start at +2 over the +-5, and 11 of 13 with two at +4, Toulouse's
 				// add_accepted_culture of its own primary culture included; the effect's engine code is not traced).
 				for(auto& k : data.catalog.countries) k.prestige += 2.0 * k.history_accepted_cultures;
+				// The setup's two month updates (FUN_140773b20 runs FUN_14075d690 twice; the country part FUN_1402f36c0) also
+				// add monthly_splendor under Mandate of Heaven, as preview_splendor_month does: the 1444 save, two days in, holds
+				// 2 for 646 countries (base_values 1, twice).
+				for(int month = 0; month < 2; ++month) preview_splendor_month(data.catalog);
 			}
 			preview_triggered_modifiers_month(data.catalog); // province triggered modifiers in force at the start
 			preview_start_union_rulers(data.catalog); // personal union juniors share the senior's ruler

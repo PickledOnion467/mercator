@@ -561,3 +561,11 @@ Still open, with what blocks each:
 - Threat list (345 of 3,407 pairs exact in 1444): leads listed above are exhausted.
 - AI decisions (wars, alliances, spending, fleets, merchant placement): dice-driven; to be compared statistically.
   Production (1444 214 exact) and trade income (1445 77 exact) inherit the merchant placement differences.
+
+**Start splendor (2026-12-10).** The setup's two month updates also add monthly_splendor under Mandate of Heaven
+(FUN_140773b20 -> FUN_14075d690 -> FUN_1402f36c0); Mercator now runs them once after the history effects. With the 1444
+save's own DLCs (DLCS=meta1444.txt) splendor goes from 0 to 641 of 665 exact; the default runs use the 1445 DLC set
+(no Mandate of Heaven), so the baselines, guard (613 / 606 / 472, recruiters 266 / 157, treasury 400) and serial
+hashes (57015ffd / e7327db2) are unchanged. Left: the 1444 save has no lucky nations (game rule), Mercator always
+gives the 1445 save's eight the luck static; Ming, Portugal, Vijayanagar and Timurids gain 3 – 5 a month there from
+sources not found; Turkey's history add_splendor. Trust and the call-to-arms score are traced (EU4_AI_TRACE.md).
