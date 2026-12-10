@@ -201,7 +201,10 @@ inline std::vector<unsigned> const& preview_border_countries(preview_catalog con
 //   excommunication and invasion nations.
 // - Aggressive expansion: the aggressive_expansion opinion modifier (preview_spread_ae) is one of the modifiers held.
 // - A subject and its overlord: the subject relation's part (liberty desire and subject type) is not ported: undecided.
-inline std::optional<std::pair<double, double>> preview_opinion_range(preview_catalog const& catalog, unsigned holder, unsigned other) {
+// owned (optional): each country's provinces in ascending order (owners[p] == country, p < province_profiles.size()),
+// precomputed by a caller asking for many pairs while ownership stays put; the result is the same.
+inline std::optional<std::pair<double, double>> preview_opinion_range(preview_catalog const& catalog, unsigned holder, unsigned other,
+		std::vector<std::vector<uint16_t>> const* owned = nullptr) {
 	if(!holder || !other || holder >= catalog.countries.size() || other >= catalog.countries.size()) return std::nullopt;
 	auto const& a = catalog.countries[holder];
 	auto const& b = catalog.countries[other];
@@ -279,11 +282,14 @@ inline std::optional<std::pair<double, double>> preview_opinion_range(preview_ca
 		// least -200. The AI's wishes are not modelled: where the AI could want them (a land border, or a core or claim)
 		// the range takes 0..-200 (an assumption about which pairs can carry wishes).
 		bool core = false, claim = false;
-		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
-			if(catalog.owners[p] != other) continue;
+		const auto check = [&](size_t p) {
 			auto const& profile = catalog.province_profiles[p];
 			if(std::ranges::find(profile.core_countries, holder) != profile.core_countries.end()) core = true;
 			else if(std::ranges::find(profile.claim_countries, holder) != profile.claim_countries.end()) claim = true;
+		};
+		if(owned) for(const auto p : (*owned)[other]) check(p);
+		else for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+			if(catalog.owners[p] == other) check(p);
 		}
 		if(core) add(op("have_core"));
 		else if(claim) add(op("have_claim"));
@@ -323,8 +329,10 @@ inline std::optional<std::pair<double, double>> preview_opinion_range(preview_ca
 	// held above. (FUN_140426b40, once read as an AE floor here, is the core / claim opinion.)
 	if(border) {
 		double fort_lo = 1e9, fort_hi = 0;
-		for(size_t p = 1; p < catalog.owners.size() && p < catalog.neighbors.size() && p < catalog.province_profiles.size(); ++p) {
-			if(catalog.owners[p] != other) continue;
+		thread_local std::vector<uint16_t> all;
+		if(!owned) { all.clear(); for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) if(catalog.owners[p] == other) all.push_back(uint16_t(p)); }
+		for(const auto p : owned ? (*owned)[other] : all) {
+			if(p >= catalog.neighbors.size()) continue;
 			if(!std::ranges::any_of(catalog.neighbors[p], [&](uint16_t q) { return q < catalog.owners.size() && catalog.owners[q] == holder; })) continue;
 			fort_lo = std::min(fort_lo, catalog.province_profiles[p].fort_level);
 			fort_hi = std::max(fort_hi, catalog.province_profiles[p].fort_level);

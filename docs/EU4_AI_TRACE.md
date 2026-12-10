@@ -2001,3 +2001,46 @@ B is in A's +0x2178 list unless gamestate +0x2150 +0x34 is 2 or 3):
   Posted as (value + 500) / 1000 when at least 1000.
 A port needs Mercator's threat list (345 of 3,407 pairs exact) and strength caches, so the befriend list can only be as
 close as the threat list; the save's 4,183 befriend entries are the check.
+
+## The alliance AI ported (2026-12-10)
+
+**Offer (FUN_1405132b0, the allianceaction score).** 0 when the actor's attitude has +0x18 (hostile, rivalry);
+the actor's own acceptance of the target (FUN_14039d260) x DIPLOMATIC_ACTION_ALLIANCE_ACCEPTANCE_MULT (3, 14233eda4),
+a positive result raised to DIPLOMATIC_ACTION_BREAK_SCORE (30, 14233dbe4); + DIPLOMATIC_ACTION_IMPROVE_RELATIONS_VASSALIZE_FACTOR
+(14233ecd8) with attitude +0x28; x DIPLOMATIC_ACTION_PERSONALITY_MULT (1.5, 14233ed5c) for ai_diplomat;
++ DIPLOMATIC_ACTION_ALLIANCE_POWERBALANCE_FACTOR (50, 14233ef94) when FUN_1403ba140(target, actor +0x738) (not ported).
+Subjects of one overlord with FUN_1402f1620 use FUN_1403a8240 instead of the acceptance; a human target of the
+gamestate's +0x1e60 gives 99999; empty relation lists give 100000 (multiplayer cases, not ported).
+
+**Acceptance (FUN_14039d260)**, in order: player-set stances (+0x25 = 2 / 1 / 4, both ways); bankrupt within
+BANKRUPTCY_DURATION (5, 14233e160) years -50; trade city -100; hegemon -20; personalities' field [0x8f]; +0x2178
+historical rival -1000 (returns); +0x2160 -100; subject -1000; unlawful territory; dishonoured alliance; the strength
+ratio r = mean(B/A) over the caches +0x96c0 / +0x96c8, -(110 or 10 + 10r) when B blocked offensive calls, army term
+min(20, floor(10r - 10)) and navy term min(10, floor(5n - 5)), both doubled when negative under the attitude's +0x48 or
+without +0x8; allies of rivals -RIVAL_ALLIANCE_PENALTY (50, 14233de74), of enemies -ENEMY_ALLIANCE_PENALTY (25,
+14233de78), both ways; POWERFUL_ALLY_PENALTY (50, 14233dea4) twice; a common threat +20; HRE +20/+10/+10 or -20;
+opinion (+0x2380) below MIN_RELATIONS_TO_ALLY (-25, 14233dea8) -1000, else + opinion / 4; government religion
+attributes (FUN_1407ad6b0 / FUN_1407ad740, default -10 under game rule +0x2420 +0xe9) when the religion is not
+accepted; Muslim schools (SAME_/NOT_SAME_MUSLIM_SCHOOL_ALLIANCE_ACCEPTANCE 15, 14233dea0 / 14233de9c); the attitude
+terms (+0x30 +50, +0x18 -1000, +0x20 -30, +0x48 -20, +0x8 false -50; at least -1000); emperor's territory -20 each;
+royal marriage +10; B attacking -1000; trust (+0x1e) below 31 -1000, below 50 2t - 100, else t - 50; common rivals
+min(10, months / 2); too many relations (FUN_1404ebb70) ALLIANCE_DESIRE_TOO_MANY_RELATIONS (-20, 14233de98) x
+(over + 1); diplomatic_reputation x 5 / 1000 in thousandths; distance beyond DIPLOMATIC_INTEREST_DISTANCE: - over / 5
+(/ 10 for a royal-marriage relation).
+
+**Attitude vtable slots +0x8 and +0x48** (read 2026-12-10): +0x8 is FUN_14008f440 (true) for neutral, friendly,
+rivalry, hostile, threatened and defensive; +0x48 is true only for neutral.
+
+**The befriend list's historical rival** is FUN_1403c4e40 (+0x2178): such a country is skipped in the befriend
+scan; the -120000 belongs to +0x2160 (FUN_1403c4ee0). The condition on T reads T's strategy lookup of B (T's threat
+value for B at least half A's for T), not B's of T as written earlier.
+
+**Ported** (src/extension/eu4_preview_ai_alliances.hpp): the offer and the acceptance terms Mercator has inputs for
+(listed in the header); attitudes taken as rivalry (preview_ai_attitude), friendly (B in A's befriend list) or neutral.
+Schedule not traced: CAIStrategy::Recalculate (FUN_140182580, which rebuilds the threat list FUN_140184360) has about 20
+event-driven callers, so the threat and befriend lists are rebuilt every 30 days, and each AI country makes its best
+offer every 28 days (country index mod 28) to its befriend list and land neighbours. Results, 1444 start: the save
+has 52 new alliances in its first two days (16 from history); Mercator forms about 150 pairs by 1445.1.1 against
+EU4's 320 and about 250 pairs by 1450 against 478 (the year log's alliances column counts each pair twice).
+The befriend dump is unchanged by the faster threat and opinion code (3,508 threat and 5,114 befriend lines
+byte-identical); a pair two army positions apart by less than a texel has distance 0 like an adjacent one.

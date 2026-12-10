@@ -110,6 +110,7 @@ struct preview_clock_profile {
 #include "eu4_preview_ai_threat.hpp"
 #include "eu4_preview_ai_spending.hpp"
 #include "eu4_preview_ai_buildings.hpp"
+#include "eu4_preview_ai_alliances.hpp"
 #include "eu4_preview_ai_attitude.hpp"
 namespace extension {
 namespace {
@@ -1750,6 +1751,10 @@ struct preview {
 						if(id != player_id) preview_ai_buildings_day(data.catalog, id, year, ai_build_dice);
 				if(spent) preview_aggregate_economy(data.catalog);
 			}
+			// The AI offers and accepts alliances (eu4_preview_ai_alliances.hpp, FUN_1405132b0 / FUN_14039d260);
+			// MERCATOR_NO_AI_ALLIANCES turns it off.
+			if(static const bool no_ai_alliances = std::getenv("MERCATOR_NO_AI_ALLIANCES") != nullptr; !no_ai_alliances)
+				{ const preview_clock_profile _p("ai_alliance_day"); preview_ai_alliance_day(data.catalog, unsigned(frontend.playing_country()), map_size_texels()); }
 			// The AI declares wars (eu4_preview_ai_threat.hpp preview_ai_war_day); MERCATOR_NO_AI_WARS turns it off.
 			if(static const bool no_ai_wars = std::getenv("MERCATOR_NO_AI_WARS") != nullptr; !no_ai_wars)
 				{ const preview_clock_profile _p("ai_war_day"); preview_ai_war_day(data.catalog, unsigned(frontend.playing_country()), map_size_texels(), ai_war_dice); }
@@ -4303,6 +4308,16 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							for(const auto x : e.terms) out << " " << x;
 							out << '\n';
 						}
+					// f A B V: the AI befriend list (preview_ai_befriend_list), compared with the save's ai befriend values.
+					std::vector<std::vector<preview_threat_entry>> threats(cat.countries.size());
+					std::vector<std::vector<uint16_t>> borders(cat.countries.size());
+					for(unsigned a = 1; a < cat.countries.size(); ++a) {
+						threats[a] = preview_ai_threat_list(cat, inputs, owned, a, view.map_size_texels());
+						borders[a] = preview_border_provinces(cat, owned, a);
+					}
+					for(unsigned a = 1; a < cat.countries.size(); ++a)
+						for(auto const& [b, v] : preview_ai_befriend_list(cat, inputs, borders, threats, a, view.map_size_texels()))
+							out << "f " << cat.countries[a].tag << " " << cat.countries[b].tag << " befriend " << v << '\n';
 				}
 			}
 			// MERCATOR_ECONOMY_DUMP=<file>: every country's start economy, for comparing with a save.

@@ -1019,3 +1019,21 @@ and the AI building spender `FUN_140119320` (treasury, late development); both a
   treasury in 1449), so few requests are ever paid; and most countries start below the technology of the first
   buildings. The traced split (MERCATOR_FUND_SPLIT) fills pools but waits on the allocator's army post, whose priorities
   need a runtime dump in EU4 (blocked: no EU4 launches).
+
+### AI alliances ported (2026-12-10)
+
+- **What**: the alliance offer (FUN_1405132b0) and acceptance (FUN_14039d260) in `eu4_preview_ai_alliances.hpp`, with the
+  attitude terms read from the attitude vtables (friendly +50, neutral -20, rivalry -1000); the befriend list gets the
+  historical-rival skip (+0x2178). `MERCATOR_NO_AI_ALLIANCES` turns it off.
+- **Speed**: the threat list, befriend list, border distance and opinion range got exact shortcuts (distance filter
+  first, precomputed adjacency and owned lists, a bounding-box bound) and the 30-day rebuild runs on all cores; the
+  threat and befriend dumps are byte-identical to before. A rebuild went from 5.9 s to 0.09 s.
+- **Checks**: build clean; tests 11/11; exactness 1444: all values as before, num_of_allies 22 -> 37 exact of 120;
+  1445: exact counts as before, num_of_allies 14 -> 124 exact of 478, within-1% manpower 242 -> 239 and treasury
+  295 -> 297 (allies join wars, which moves manpower); guard tax 613, production 606, unrest 472, treasury within 1 401,
+  recruiters merc 266 -> 250 / both 157 -> 149 (with MERCATOR_NO_AI_ALLIANCES the guard is unchanged: 266 / 157, 400);
+  serial = parallel (state 4a940110, units cfad3423), 15.4 s a year (12.8 before).
+- **Choices**: the schedule (30-day list rebuild, one offer per country every 28 days) is not traced (Recalculate has
+  about 20 event-driven callers); threatened, defensive and hostile attitudes are not decided (neutral is used);
+  left-out acceptance terms are listed in the header; alliances are never broken (DIPLOMATIC_ACTION_BREAK_SCORE unused).
+- **Result**: about half EU4's alliance count (150 vs 320 new pairs by 1445; 250 vs 478 by 1450).

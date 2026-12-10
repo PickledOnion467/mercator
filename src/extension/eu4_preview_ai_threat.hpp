@@ -1,5 +1,6 @@
 #pragma once
 #include "eu4_preview_cores.hpp"
+#include <climits>
 #include "eu4_preview_events.hpp"
 #include "eu4_preview_military_sim.hpp"
 
@@ -56,21 +57,72 @@ inline std::vector<uint16_t> preview_border_provinces(preview_catalog const& cat
 			out.insert(out.end(), owned[s].begin(), owned[s].end());
 	return out;
 }
-inline int preview_border_distance(preview_catalog const& catalog, std::vector<uint16_t> const& a, std::vector<uint16_t> const& b, glm::vec2 map_size) {
-	int best = 0xffff;
+// The shortest distance between two province sets: 0 when a province of a neighbours one of b, else the smallest
+// distance between army positions in map texels (x wrapping), int(float(sqrt) x 1000 + 0.5) / 1000. The minimum is
+// taken over squared distances (the rounding is monotonic), adjacency by binary search, positions cached per thread.
+// Army positions in whole map texels (glm::round(position x map size)), cached per thread.
+struct preview_texel_cache { preview_catalog const* catalog = nullptr; glm::vec2 size{}; size_t count = 0; std::vector<glm::ivec2> at; };
+inline preview_texel_cache const& preview_province_texels(preview_catalog const& catalog, glm::vec2 map_size) {
+	thread_local preview_texel_cache cache;
+	if(cache.catalog != &catalog || cache.size != map_size || cache.count != catalog.army_positions.size()) {
+		cache.catalog = &catalog; cache.size = map_size; cache.count = catalog.army_positions.size();
+		cache.at.resize(cache.count);
+		for(size_t p = 0; p < cache.count; ++p) { const auto r = glm::round(catalog.army_positions[p] * map_size); cache.at[p] = glm::ivec2(int(r.x), int(r.y)); }
+	}
+	return cache;
+}
+// A lower bound of preview_border_distance's Euclidean part from the two sets' bounding boxes (x wrapping: a raw x
+// difference within the gap..span range gives at least min(gap, width - span)).
+struct preview_texel_box { int x0 = INT_MAX, y0 = INT_MAX, x1 = INT_MIN, y1 = INT_MIN; };
+inline preview_texel_box preview_box_of(preview_texel_cache const& t, std::vector<uint16_t> const& v) {
+	preview_texel_box b;
+	for(const auto p : v) if(p < t.count) { const auto q = t.at[p]; b.x0 = std::min(b.x0, q.x); b.x1 = std::max(b.x1, q.x); b.y0 = std::min(b.y0, q.y); b.y1 = std::max(b.y1, q.y); }
+	return b;
+}
+inline double preview_box_gap(preview_texel_box const& a, preview_texel_box const& b, int width) {
+	if(a.x0 > a.x1 || b.x0 > b.x1) return 0.0;
+	const int gap_x = std::max({0, b.x0 - a.x1, a.x0 - b.x1});
+	const int span_x = std::max(a.x1, b.x1) - std::min(a.x0, b.x0);
+	const int dx = std::max(0, std::min(gap_x, width - span_x));
+	const int dy = std::max({0, b.y0 - a.y1, a.y0 - b.y1});
+	return std::sqrt(double(dx) * dx + double(dy) * dy);
+}
+// Whether a province of a neighbours one of b (b searched sorted; a copy is sorted when it is not).
+inline bool preview_borders_touch(preview_catalog const& catalog, std::vector<uint16_t> const& a, std::vector<uint16_t> const& b) {
+	thread_local std::vector<uint16_t> copy;
+	std::vector<uint16_t> const* sorted = &b;
+	if(!std::ranges::is_sorted(b)) { copy.assign(b.begin(), b.end()); std::ranges::sort(copy); sorted = &copy; }
+	for(const auto p : a)
+		if(p < catalog.neighbors.size())
+			for(const auto q : catalog.neighbors[p])
+				if(std::ranges::binary_search(*sorted, uint16_t(q))) return true;
+	return false;
+}
+// touch_only: return 0 (adjacent, or two army positions on one texel) or 0xffff, for callers to whom any positive
+// distance is the same.
+inline int preview_border_distance(preview_catalog const& catalog, std::vector<uint16_t> const& a, std::vector<uint16_t> const& b, glm::vec2 map_size,
+		bool touch_only = false) {
+	auto const& cache = preview_province_texels(catalog, map_size);
+	if(a.empty() || b.empty()) return 0xffff;
+	if(preview_borders_touch(catalog, a, b)) return 0;
+	const int width = int(map_size.x);
+	int64_t best2 = -1;
 	for(const auto p : a) {
+		if(p >= cache.count) continue;
+		const auto pa = cache.at[p];
 		for(const auto q : b) {
-			if(p < catalog.neighbors.size() && std::ranges::find(catalog.neighbors[p], q) != catalog.neighbors[p].end()) return 0;
-			if(p >= catalog.army_positions.size() || q >= catalog.army_positions.size()) continue;
-			const auto pa = glm::round(catalog.army_positions[p] * map_size), pb = glm::round(catalog.army_positions[q] * map_size);
-			int dx = std::abs(int(pa.x) - int(pb.x));
-			if(dx > int(map_size.x) / 2) dx = int(map_size.x) - dx;
-			const int dy = int(pa.y) - int(pb.y);
-			const int d = int(float(std::sqrt(double(dx * dx + dy * dy))) * 1000.0f + 0.5f) / 1000;
-			best = std::min(best, d);
+			if(q >= cache.count) continue;
+			const auto pb = cache.at[q];
+			int dx = std::abs(pa.x - pb.x);
+			if(dx > width / 2) dx = width - dx;
+			const int dy = pa.y - pb.y;
+			const int64_t d2 = int64_t(dx * dx + dy * dy);
+			if(best2 < 0 || d2 < best2) best2 = d2;
+			if(touch_only && best2 == 0) return 0;
 		}
 	}
-	return best;
+	if(best2 < 0 || touch_only) return best2 == 0 ? 0 : 0xffff;
+	return std::min(0xffff, int(float(std::sqrt(double(best2))) * 1000.0f + 0.5f) / 1000);
 }
 
 inline bool preview_any_casus_belli(preview_catalog const& catalog, unsigned holder, unsigned target) {
@@ -85,10 +137,26 @@ inline bool preview_any_casus_belli(preview_catalog const& catalog, unsigned hol
 struct preview_threat_entry { std::array<int, 10> terms{}; unsigned b = 0; int value = 0; int base = 0, near_add = 0, distance = 0, cb = 0; int64_t ratio = 0, far_scale = 0; };
 // Returns every B scored above 1,000.
 inline std::vector<preview_threat_entry> preview_ai_threat_list(preview_catalog const& catalog, preview_threat_map const& m,
-		std::vector<std::vector<uint16_t>> const& owned, unsigned a, glm::vec2 map_size) {
+		std::vector<std::vector<uint16_t>> const& owned, unsigned a, glm::vec2 map_size,
+		std::vector<std::vector<uint16_t>> const* all_borders = nullptr) { // all_borders: preview_border_provinces of each country, precomputed
 	std::vector<preview_threat_entry> out;
 	if(a == 0 || a >= catalog.countries.size() || m.provinces[a] == 0) return out;
-	const auto border_a = preview_border_provinces(catalog, owned, a);
+	const auto border_a = all_borders ? (*all_borders)[a] : preview_border_provinces(catalog, owned, a);
+	// The countries whose border lists (preview_border_provinces) hold a neighbour of A's: a land province's owner, and
+	// its overlord when the subject counts for borders. Distance 0 exactly for these.
+	auto const& texels = preview_province_texels(catalog, map_size);
+	const auto box_a = preview_box_of(texels, border_a);
+	std::vector<char> touches(catalog.countries.size(), 0);
+	for(const auto p : border_a)
+		if(p < catalog.neighbors.size())
+			for(const auto q : catalog.neighbors[p]) {
+				if(q >= catalog.owners.size() || q >= catalog.province_profiles.size() || catalog.province_profiles[q].kind != preview_province_kind::land) continue;
+				const unsigned o = catalog.owners[q];
+				if(!o || o >= catalog.countries.size() || o >= owned.size()) continue;
+				touches[o] = 1;
+				const unsigned lord = catalog.countries[o].overlord;
+				if(lord && lord < touches.size() && preview_subject_counts_for_borders(catalog.countries[o].subject_type)) touches[lord] = 1;
+			}
 	auto const& ca = catalog.countries[a];
 	const int n_a = m.provinces[a];
 	const int64_t own = std::max<int64_t>(0, m.strength[a]); // max(A's strength, the runtime minimum 1423582d0 = 0)
@@ -107,6 +175,21 @@ inline std::vector<preview_threat_entry> preview_ai_threat_list(preview_catalog 
 		const int64_t r = (m.strength[b] + 0x8000) * 0x8000 / (own + 0x8000);
 		const int ratio = (n_a * 1000 * 1000) / (n_b * 1000);
 		if(ratio > 3000 && r < 0x4000) continue;
+		// The distance filter first (a pair it drops scores nothing, so the order does not change the list).
+		const int64_t reach = (m.ports[a] < 1 || m.ports[b] < 1) ? 0 : 150 * 1000 / 2;
+		const int64_t far_cap = int64_t(std::min(7 * n_a, 300)) * 1000;
+		const bool far_case = n_a < n_b && own + 0x8000 < m.strength[b] + 0x8000;
+		int64_t distance = int64_t(0xffff) * 1000;
+		if(touches[b]) distance = 0;
+		else {
+			// Not adjacent: the distance counts when at most the limit (0 with no reach and no far case: two army
+			// positions on the same texel), and the box bound skips the pairs further apart.
+			auto const& border_b = all_borders ? (*all_borders)[b] : preview_border_provinces(catalog, owned, b);
+			const int64_t limit = std::max(reach, far_case ? far_cap : 0) / 1000;
+			if(preview_box_gap(box_a, preview_box_of(texels, border_b), int(map_size.x)) <= double(limit + 1))
+				distance = int64_t(preview_border_distance(catalog, border_a, border_b, map_size)) * 1000;
+		}
+		if(distance > reach && !(far_case && distance < far_cap)) continue;
 		// Base: the emperor +50,000 (noise FUN_14018f0b0 is 0 with gamestate +0x23a3 clear); +100,000 when the relation
 		// carries bit 3 of +0x45 in B's relation record about A, read from the save key `has_core_claim`
 		// (FUN_140a65920): B holds a core on a province A owns.
@@ -133,8 +216,6 @@ inline std::vector<preview_threat_entry> preview_ai_threat_list(preview_catalog 
 		terms[4] = cb.religion_key == ca.religion_key; terms[5] = cb.religion_group_key == ca.religion_group_key;
 		terms[6] = cb.culture_group_key != ca.culture_group_key && !preview_culture_accepted(catalog, ca, cb.culture_key);
 		// Near: within DIPLOMATIC_INTEREST_DISTANCE (150) / 2 when both are coastal, else bordering only.
-		const int64_t reach = (m.ports[a] < 1 || m.ports[b] < 1) ? 0 : 150 * 1000 / 2;
-		const int64_t distance = int64_t(preview_border_distance(catalog, border_a, preview_border_provinces(catalog, owned, b), map_size)) * 1000;
 		bool is_near = false;
 		int64_t far_scale = 1000;
 		if(distance <= reach) {
@@ -186,6 +267,83 @@ inline std::vector<preview_threat_entry> preview_ai_threat_list(preview_catalog 
 	}
 	return out;
 }
+// The AI's befriend list (eu4.exe FUN_14018c8f0, ai_strategy.cpp; docs/EU4_AI_TRACE.md "The befriend and antagonize
+// scores"), posted through FUN_14017ecb0 and trimmed to 2 x diplomatic_upkeep (modifier 0x9f) entries. For A and each
+// other country B with provinces, in thousandths:
+//  - A's opinion of B x 0.5 (the noise FUN_14018f0b0 is 0 with gamestate +0x23a3 clear);
+//  - for each T in A's threat list (+200), T not B, when B is near T (border distance at most DIPLOMATIC_INTEREST_DISTANCE
+//    / 2 with both coastal, else bordering), T's threat value for B at least half A's for T (FUN_14017d670, the +0xe0
+//    map) and T not B's subject: A's threat value x min((B strength + 1) / (T strength + 1), 4.0 (141fd3658)), the
+//    ratio rounded to thousandths;
+//  - A's threat value for B / 4 (/ 2 for ai_diplomat, FUN_140099e00) x 1000;
+//  - + 1,000,000 for two subjects of the same overlord; + 400,000 for B in A's historical friends (+0x2148,
+//    FUN_1403c4e90); B in A's historical rivals (+0x2178, FUN_1403c4e40) is skipped; the - 120,000 for A's +0x2160
+//    list (FUN_1403c4ee0, not in Mercator's history) is left out;
+//  - B's religion not accepted by A (FUN_14036e300: the same religion or a secondary-religion match): - 25,000 in the
+//    same group, else - 50,000;
+//  - above 25,000: + 50,000 same culture (+ 25,000 same culture group), + 50,000 same religion (+ 25,000 same group
+//    or accepted), + 50,000 with FUN_1403739f0 (a royal marriage, the relation's +0x80 list);
+//  - posted as (value + 500) / 1000 when at least 1,000.
+// Left out (unidentified or not in Mercator): the HRE terms (+ 1,000,000 for a small non-member of the emperor's culture
+// group with FUN_1403b7140, + / - 100,000 with FUN_140180f70), the opinion-modifier term FUN_140383e50 (+ 100,000), the
+// gates on government (FUN_1407ac920, FUN_14040d2b0), on A's +0x2178 list, on the subject test FUN_1402f1620 and the core
+// flag that sends B to the antagonize list instead.
+inline std::vector<std::pair<unsigned, int>> preview_ai_befriend_list(preview_catalog const& catalog, preview_threat_map const& m,
+		std::vector<std::vector<uint16_t>> const& borders, std::vector<std::vector<preview_threat_entry>> const& threats, unsigned a,
+		glm::vec2 map_size, std::vector<std::vector<uint16_t>> const* owned_all = nullptr) { // owned_all: see preview_opinion_range
+	std::vector<std::pair<unsigned, int>> out;
+	if(a == 0 || a >= catalog.countries.size() || m.provinces[a] == 0) return out;
+	auto const& ca = catalog.countries[a];
+	const auto threat_of = [&](unsigned x, unsigned y) {
+		if(x >= threats.size()) return 0;
+		for(auto const& e : threats[x]) if(e.b == y) return e.value;
+		return 0;
+	};
+	for(unsigned b = 1; b < catalog.countries.size(); ++b) {
+		if(b == a || m.provinces[b] == 0) continue;
+		auto const& cb = catalog.countries[b];
+		if(cb.tag == "REB" || cb.tag == "PIR" || cb.tag == "NAT" || cb.overlord == a) continue;
+		// B in A's historical rivals (+0x2178, FUN_1403c4e40) is skipped.
+		if(std::ranges::find(ca.historical_rivals, cb.tag) != ca.historical_rivals.end()) continue;
+		double opinion = 0;
+		if(const auto r = preview_opinion_range(catalog, a, b, owned_all)) opinion = (r->first + r->second) / 2.0;
+		int64_t value = int64_t(int(opinion)) * 1000 * 500 / 1000;
+		for(auto const& e : threats[a]) {
+			const unsigned t = e.b;
+			if(t == b || t >= catalog.countries.size() || m.provinces[t] == 0) continue;
+			const int mine = e.value, theirs = threat_of(t, b); // FUN_14017d670 on T's strategy for B
+			if(mine / 2 > theirs || catalog.countries[t].overlord == b) continue;
+			const int64_t reach = (m.ports[t] < 1 || m.ports[b] < 1) ? 0 : 150 * 1000 / 2;
+			if(int64_t(preview_border_distance(catalog, borders[b], borders[t], map_size, reach == 0)) * 1000 > reach) continue;
+			const int64_t ratio = std::min<int64_t>((m.strength[b] + 0x8000) * 0x8000 / (m.strength[t] + 0x8000), 131072);
+			const int64_t milli = std::llround(double(ratio) / 32768.0 * 1000.0);
+			value += int64_t(mine) * 1000 * milli / 1000;
+		}
+		const int own = threat_of(a, b);
+		value += int64_t(ca.ai_personality == "ai_diplomat" ? own / 2 : own / 4) * 1000;
+		if(ca.overlord && ca.overlord == cb.overlord) value += 1000000;
+		const auto listed = [&](std::vector<std::string> const& l) { return std::ranges::find(l, cb.tag) != l.end(); };
+		if(listed(ca.historical_friends)) value += 400000;
+		const bool same_group = !ca.religion_group_key.empty() && ca.religion_group_key == cb.religion_group_key;
+		const bool accepted = ca.religion_key == cb.religion_key || (!ca.secondary_religion_key.empty() && ca.secondary_religion_key == cb.religion_key);
+		if(!accepted) value -= same_group ? 25000 : 50000;
+		if(value > 25000) {
+			if(!ca.culture_key.empty() && ca.culture_key == cb.culture_key) value += 50000;
+			else if(!ca.culture_group_key.empty() && ca.culture_group_key == cb.culture_group_key) value += 25000;
+			if(ca.religion_key == cb.religion_key) value += 50000;
+			else if(same_group || accepted) value += 25000;
+			if(std::ranges::find(ca.royal_marriages, b) != ca.royal_marriages.end()) value += 50000;
+		}
+		if(value > 999) out.emplace_back(b, int((value + 500) / 1000));
+	}
+	// The list keeps 2 x diplomatic_upkeep entries: the adder drops the list's head while it is longer (taken as the
+	// lowest values).
+	const int keep = std::max(0, int(preview_country_modifier(ca, "diplomatic_upkeep")) * 2);
+	std::ranges::sort(out, [](auto const& x, auto const& y) { return x.second > y.second; });
+	if(int(out.size()) > keep) out.resize(size_t(keep));
+	return out;
+}
+
 // The antagonism RebuildEnemyList adds (eu4.exe FUN_14018b370, ai_strategy.cpp:4368, through FUN_14017e970 into the AI
 // strategy's antagonize list +0xf0 / map +0x108, which the save writes as ai antagonize, FUN_14017ca00 token 0x2cf0).
 // For actor a and each other country x:
