@@ -1468,3 +1468,29 @@ defensive `141c3b9a0` -> `FUN_1400e71c0`; protective `141c3b8b0` -> `FUN_1400e7b
   /2 under 100 antagonism, x2 / x4 / x8 from 200 / 300 / 400; x2 ... x10 for opinion below 0 / -50 / -100 / -150 /
   -200, /2 from 50; times min(3000, the province-wanting score `FUN_1403ae8f0`) / 1000.
 So attitudes need the AI strategy's antagonism map first; that map is the next piece to port.
+
+**The antagonism map (read 2026-12-10).** The AI strategy sits at country +0x3d8, so the map the war score and the
+hostile attitude read (country +0x4e8) is strategy +0x110: an FNV-keyed map of target -> int, fed by
+`FUN_14017e970(strategy, target, n, source)` ("From %s - Adding %i antagonize between", ai_strategy.cpp:0x4a7; it
+adds n through `FUN_14017fa80` and keeps a log of the last 20 at +0xf0). It is not in the save (the ai file's ai_data
+is empty), so it can only be checked through attitudes. 25 call sites; the main one is RebuildEnemyList
+(`FUN_14018b370`, ai_strategy.cpp:0x103f), which per other country (not the actor, not a primitive or
+undiscovered one) computes v (x 1000):
+- threat: s = the summed entries of the strategy's threat list (+0x98) that are the country or its subjects (each
+  x 1000; flags at 200 and 400), d = the country's development (+0x1344) plus its subjects' (and its overlord's
+  when `FUN_1402f1590`), D = clamp(d x 1000 / 5000 + 1000, ..., 5000); v = min(400000, 5 s x 1000 / D) + 100000
+  if any entry >= 200, + 200000 if >= 400;
+- zeroed when both are subjects of the same overlord with attitude predicate +0x18; + 1000000 for a same-continent
+  (+0x560) target the country may claim (`FUN_1403c8bd0`, `FUN_1407ac1a0`, not `FUN_1403739f0`, relation bit 0x45&1);
+  - 200000 for a member of the strategy's +0x360 league side unless it has a truce; + the opinion modifier entry
+  `DAT_14233ff08 + 0x50` / 1000 x 1000 when the actor is the curia controller (+0x15e0);
+- when v > 0: + 200000 for a target in +0x2178 (game rule +0x2150+0x34 not 2 or 3) not its subject; trust:
+  - (trust - 50) x 2000 when the target is an ally (relation list +0x80); otherwise +25000 / -200000 / -100000 by
+  the two countries' coalition-or-league objects (+0x1948); - 120000 for targets with opinion-modifier
+  `DAT_14233ff08 + 0xa00` or in the +0x2148 / +0x2160 lists, unless relation bit 0x45&8; + 25000 when
+  `FUN_14036e300` (religion) fails; + 50000 for a different culture group (+0xf30 -> +0xd8); x (1 + (100 - years since
+  the relation's date +0x34) / 100) within 100 years; - 100000 / + 100000 by the defender-of-the-faith
+  checks (`FUN_140180f70`);
+- adds round(v / 1000) when v >= 1000 (ai_strategy.cpp:4368).
+Then a border-distance term (vBorderDist from the ushort table +0x23b0, scaled by the stability-like +0x1fc8 and
+DAT_14233dbc8, x 0.66 for coastal pairs and for the +0x360 target) and vRivalScore terms follow (not yet read).
