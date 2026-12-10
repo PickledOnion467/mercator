@@ -1391,3 +1391,6 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   0x100000, Winds of Change 0x200000, American Dream 0x400000 ... (0x2000-0x20000 not parsed). No instruction tests
   0x200000 on +0x68 directly, so checks go through a helper not yet found. FUN_1407495e0 (seen at the top of
   CalcMaxSailors) is CheckAllowedToModifyPersistedGameState, not a DLC test.
+  Follow-up: FUN_140cc5ba0 is only reached through a vtable; the whole exe has 14 immediate tests of a +0x68 field
+  (none with the Winds of Change bit, which would be TEST byte [+0x6a],0x20) and no register-indexed BT/AND on it. So
+  gameplay DLC gates likely read another structure; not found.
