@@ -626,3 +626,12 @@ Choice: the relation's +0x25 state (loyal / rebellious at 20,000,000) is not mod
   median 1.00). What makes the setup's second trade tick high is not traced.
 - Average unrest stays 0 of 665 with either DLC set: the save's cached value is not refreshed in the setup's ticks
   (1445: 472 within 0.05).
+
+**Start autonomy, uncored provinces (2026-12-10).** The 1444 tax misses follow autonomy misses (half the missing
+countries have the wrong average autonomy, against 12% of the exact ones). 41 owned provinces in the 1444 save lack their
+owner's core although the history adds it (Kherlen 717 for Khalkha, Gabes 353 for Tunis, Tenerife 4565 for Castile, and
+Tafilalt, Rassids, Oirat, Timbuktu, Jenne, Bahmanis and others). 39 of them hold exactly 15 x M more autonomy than
+Mercator's start rule (M = 2 for rank 1), so start autonomy has a +15 term for a province without the owner's core.
+Mercator cannot apply it yet: it gives those owners their history cores, and what removes them during setup is not found
+(every owned province carries 1444.11.11 / 1444.11.12 owner entries in its save history, so they do not single these
+out). A code change keyed on Mercator's cores changed nothing and was reverted.
