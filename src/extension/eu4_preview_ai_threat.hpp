@@ -333,5 +333,261 @@ inline preview_war_feasibility preview_ai_war_feasibility(preview_catalog const&
 	f.easy = f.possible && f.r >= 0.8 && f.L >= 0.7;
 	return f;
 }
+// The AI's war decisions (eu4.exe's diplomacy tick FUN_14013d4c0, the target pass FUN_14013b810 / FUN_1401340c0, the war
+// evaluation FUN_14012e160 and the plan FUN_14018fa00; docs/EU4_AI_TRACE.md "How the war evaluation becomes a
+// declaration"). Each AI country, every 10 + roll % 15 days (minister +0x20):
+// - roll = a draw % 10000 against war = AGGRESSIVENESS (200) and easy = war + AGGRESSIVENESS_BONUS_EASY_WAR (300);
+//   ai_diplomat x 0.5 both, ai_capitalist war / 1.5 and bonus / 1.25, ai_militarist x 1.5 both. Above war, only an easy
+//   war is wanted.
+// - With a plan: after 2 months (60 days), the feasibility is checked again (dropped when it fails, or the target is
+//   under truce or already at war with it) and the war is declared (preview_declare_war picks the casus belli).
+// - Without one, the war evaluation's exits for the actor: a subject; overextension above 50%; manpower below 25% of
+//   its maximum unless easy; more than 4 loans, or more than 1 when not easy; already at war unless easy.
+// - Each target with antagonism (preview_ai_enemy_antagonism) that is not under truce, an ally, the actor's subject or
+//   overlord, and that the actor has a casus belli on or borders: s = antagonism + 200 with a casus belli; / 8 beyond
+//   DIPLOMATIC_INTEREST_DISTANCE (150) of border distance; without a casus belli x 0.5 with no allies, x 1.5 with more
+//   than one; same religion x 0.75, another religion group x 2; ai_militarist x 1.3, ai_diplomat x 0.5. The best s whose
+//   feasibility (preview_ai_war_feasibility) is possible (easy when wanted) becomes the plan.
+// Not ported, each taken as neutral (docs/UNATTENDED_REPORT_2026-12-09.md): the x 10 factors of +0x2891 and +0x1fc8, the
+// four +0x498 war modifiers, the treasury factor, stability, occupation, karma, regiment and transport checks, revolts,
+// opinion and the relation terms of the score, the feasibility factor FUN_14010f1e0, the emperor's cases, the
+// 120-day relation wait and the plan's spy reveal.
+struct preview_ai_war_inputs {
+	std::vector<std::vector<uint16_t>> owned;
+	preview_threat_map threat;
+	bool ready = false;
+};
+inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::vec2 map_size, std::mt19937& dice) {
+	const size_t n = catalog.countries.size();
+	preview_ai_war_inputs in;
+	const auto inputs = [&]() -> preview_ai_war_inputs& {
+		if(!in.ready) {
+			in.owned.assign(n, {});
+			for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+				if(catalog.owners[p] && catalog.owners[p] < n && catalog.province_profiles[p].kind == preview_province_kind::land) in.owned[catalog.owners[p]].push_back(uint16_t(p));
+			in.threat = preview_threat_inputs(catalog);
+			in.ready = true;
+		}
+		return in;
+	};
+	const auto truce = [&](unsigned a, unsigned b) {
+		return std::ranges::any_of(catalog.truces, [&](auto const& t) { return ((t.first == a && t.second == b) || (t.first == b && t.second == a)) && t.until > catalog.today; });
+	};
+	const auto at_war = [&](unsigned a) {
+		return std::ranges::any_of(catalog.wars, [&](auto const& w) {
+			return std::ranges::find(w.attackers, a) != w.attackers.end() || std::ranges::find(w.defenders, a) != w.defenders.end(); });
+	};
+	const int year = int((catalog.start_days + catalog.today) / 365);
+	// MERCATOR_AI_WAR_DEBUG: counts of each step, written to stderr every 30 days.
+	static const bool debug = std::getenv("MERCATOR_AI_WAR_DEBUG") != nullptr;
+	static std::array<long, 10> count{};
+	if(debug && catalog.today % 30 == 0)
+		std::fprintf(stderr, "ai war: ticks %ld rolled %ld actor-ok %ld antagonism %ld candidates %ld feasible %ld plans %ld declared %ld\n",
+			count[0], count[1], count[2], count[3], count[4], count[5], count[6], count[7]);
+	for(unsigned a = 1; a < n; ++a) {
+		auto& ca = catalog.countries[a];
+		if(!ca.owned || a == player) continue;
+		if(ca.ai_diplomacy_next == 0) { ca.ai_diplomacy_next = preview_day(catalog.today + dice() % 25); continue; }
+		if(catalog.today < ca.ai_diplomacy_next) continue;
+		ca.ai_diplomacy_next = preview_day(catalog.today + 10 + dice() % 15);
+		++count[0];
+		if(ca.ai_war_plan) {
+			const unsigned t = ca.ai_war_plan;
+			if(catalog.today < ca.ai_war_plan_day + 60) continue;
+			ca.ai_war_plan = 0;
+			if(t >= n || !catalog.countries[t].owned || truce(a, t) || preview_at_war(catalog, a, t)) continue;
+			if(!preview_ai_war_feasibility(catalog, inputs().owned, a, t, map_size).possible) continue;
+			preview_declare_war(catalog, a, t);
+			++count[7];
+			continue;
+		}
+		const unsigned roll = dice() % 10000;
+		double war = 200.0, bonus = 300.0;
+		if(ca.ai_personality == "ai_diplomat") { war *= 0.5; bonus *= 0.5; }
+		else if(ca.ai_personality == "ai_capitalist") { war /= 1.5; bonus /= 1.25; }
+		else if(ca.ai_personality == "ai_militarist") { war *= 1.5; bonus *= 1.5; }
+		if(roll >= unsigned(war + bonus)) continue;
+		const bool want_easy = roll >= unsigned(war);
+		++count[1];
+		if(ca.overlord) continue;
+		if(ca.overextension > 50.0) continue;
+		if(!want_easy && ca.military.manpower < 0.25 * ca.economy.max_manpower) continue;
+		if(ca.military.loans.size() > 4 || (!want_easy && ca.military.loans.size() > 1)) continue;
+		if(!want_easy && at_war(a)) continue;
+		++count[2];
+		auto& m = inputs();
+		const auto border_a = preview_border_provinces(catalog, m.owned, a);
+		std::vector<std::pair<double, unsigned>> targets;
+		for(auto const& [t, value] : preview_ai_enemy_antagonism(catalog, m.threat.provinces, a)) {
+			++count[3];
+			auto const& ct = catalog.countries[t];
+			if(!ct.owned || t == a || ct.overlord == a || ca.overlord == t || truce(a, t) || preview_at_war(catalog, a, t)) continue;
+			if(std::ranges::find(ca.allies, t) != ca.allies.end()) continue;
+			bool cb = false;
+			for(auto const& key : catalog.cb_order)
+				if(preview_has_casus_belli(catalog, a, t, key, year) == true) { cb = true; break; }
+			const int distance = preview_border_distance(catalog, border_a, preview_border_provinces(catalog, m.owned, t), map_size);
+			if(!cb && distance > 0) continue;
+			double s = double(value) + (cb ? 200.0 : 0.0);
+			if(distance > 150) s = double(int(s) / 8);
+			if(!cb) s *= ct.allies.empty() ? 0.5 : (ct.allies.size() > 1 ? 1.5 : 1.0);
+			if(ct.religion_key == ca.religion_key) s *= 0.75;
+			else if(catalog.religion_group_of(ct.religion_key) != catalog.religion_group_of(ca.religion_key)) s *= 2.0;
+			if(ca.ai_personality == "ai_militarist") s *= 1.3;
+			else if(ca.ai_personality == "ai_diplomat") s *= 0.5;
+			if(s > 0) { targets.push_back({s, t}); ++count[4]; }
+		}
+		std::ranges::sort(targets, [](auto const& l, auto const& r) { return l.first != r.first ? l.first > r.first : l.second < r.second; });
+		for(auto const& [s, t] : targets) {
+			const auto f = preview_ai_war_feasibility(catalog, m.owned, a, t, map_size);
+			if(debug) {
+				int armies = 0, regiments = 0; double strength = 0;
+				for(auto const& army : catalog.armies) if(army.owner == a && !army.navy) { ++armies; regiments += int(army.units.size()); for(auto const& r : army.units) strength += r.strength; }
+				std::fprintf(stderr, "ai war candidate %s -> %s s %.0f easy-wanted %d L %.3f N %.3f r %.3f possible %d easy %d | armies %d regiments %d strength %.2f land %.3f morale %.2f day %d\n",
+					ca.tag.c_str(), catalog.countries[t].tag.c_str(), s, int(want_easy), f.L, f.N, f.r, int(f.possible), int(f.easy), armies, regiments, strength,
+					preview_ai_land_strength(catalog, a), preview_max_morale(ca, false), int(catalog.today));
+			}
+			if(!(want_easy ? f.easy : f.possible)) continue;
+			++count[5]; ++count[6];
+			ca.ai_war_plan = t;
+			ca.ai_war_plan_day = catalog.today;
+			break;
+		}
+	}
+}
+// The AI's war enthusiasm, its willingness to make peace (eu4.exe FUN_140370bb0; the tooltip lines DIPLO_WAR_*). Above 0 the
+// country is willing; the defines are defines.lua's PEACE_* (fixed point x 1000 in the exe; each term truncated to whole
+// points as the exe's integer arithmetic does). For country c in war w, on c's side:
+// - force balance (war leader only): (0.25 N + 0.75 L - 1) x 100 x PEACE_FORCE_BALANCE_FACTOR (0.2), L the side's land
+//   strength (preview_ai_land_strength, each sum from 1) over the other side's, held in [0, 3], N the navies' in
+//   [0.2, 2] (constants 141fd2e18 / 141fd2e68); the countries at war with c in other wars count x
+//   PEACE_OTHER_WAR_FORCE_BALANCE_MULT (0.5) for the other side, those at war with the other leader for c's side;
+// - war exhaustion x PEACE_WAR_EXHAUSTION_FACTOR (1), + (WE - PEACE_HIGH_WAR_EXHAUSTION_THRESHOLD 10) x
+//   PEACE_HIGH_WAR_EXHAUSTION_FACTOR (2) above it; halved for the war leader (a coalition war: / 10, not modelled);
+// - desperation: the share of c's provinces the enemy controls x PEACE_DESPERATION_FACTOR (40) (FUN_1403747b0, not read:
+//   taken as that share), halved for the war leader;
+// - the casus belli's ai_peace_desire;
+// - military strength: manpower m = (manpower + 1) / (max + 1) and sailors s = (sailors + 10) / (max + 10), each in
+//   thousandths held at most 1000 (m below 50 counts 0): m / 100 - 5, doubled below 250; s the same, below 50 -10;
+//   x PEACE_ALLY_MILITARY_STRENGTH_MULT (2) for an ally; subtracted;
+// - PEACE_CAPITAL_FACTOR (5) while c controls its capital; subtracted;
+// - an ally (not the side's leader): - PEACE_ACCEPTANCE_NON_BELLIGERENT (10), and - its side's war score x
+//   PEACE_ALLY_WARSCORE_MULT (0.5) when positive;
+// - time: t = (PEACE_TIME_MONTHS 60 - months at war, at most PEACE_TIME_MAX_MONTHS 600) x PEACE_TIME_EARLY_FACTOR (0.75)
+//   while positive, else x PEACE_TIME_LATE_FACTOR (1); with S the sum above, the result is S - max(t, 0) when S >= 1,
+//   else S - t when S <= t, else 1.
+// Taken as 0 (not modelled in Mercator): war direction (war +400), battles in progress (PEACE_BATTLE_RELUCTANCE),
+// rebels (PEACE_REBELS_FACTOR), coalitions, the call for peace, the human player's terms, the panic swing, independence
+// wars; PEACE_BASE_RELUCTANCE and PEACE_WARGOAL_FACTOR are 0 in defines.lua.
+inline int preview_ai_war_enthusiasm(preview_catalog const& catalog, preview_catalog::war const& war, unsigned c) {
+	const bool attacking = std::ranges::find(war.attackers, c) != war.attackers.end();
+	auto const& ours = attacking ? war.attackers : war.defenders;
+	auto const& theirs = attacking ? war.defenders : war.attackers;
+	if(ours.empty() || theirs.empty() || c >= catalog.countries.size()) return -100;
+	auto const& k = catalog.countries[c];
+	const bool leader = ours.front() == c;
+	const int ws = int(std::lround(preview_war_score(catalog, war, attacking)));
+	const auto in = [](std::vector<unsigned> const& v, unsigned x) { return std::ranges::find(v, x) != v.end(); };
+	const auto enemies_of = [&](unsigned x) {
+		std::vector<unsigned> out;
+		for(auto const& w : catalog.wars) {
+			if(in(w.attackers, x)) for(const auto e : w.defenders) if(!in(out, e)) out.push_back(e);
+			if(in(w.defenders, x)) for(const auto e : w.attackers) if(!in(out, e)) out.push_back(e);
+		}
+		return out;
+	};
+	// Force balance.
+	double my_land = 1, my_navy = 1, their_land = 1, their_navy = 1;
+	for(const auto x : ours) { my_land += preview_ai_land_strength(catalog, x); my_navy += preview_navy_strength(catalog, x); }
+	for(const auto x : theirs) { their_land += preview_ai_land_strength(catalog, x); their_navy += preview_navy_strength(catalog, x); }
+	for(const auto x : enemies_of(c)) if(!in(ours, x) && !in(theirs, x)) { their_land += 0.5 * preview_ai_land_strength(catalog, x); their_navy += 0.5 * preview_navy_strength(catalog, x); }
+	for(const auto x : enemies_of(theirs.front())) if(!in(ours, x) && !in(theirs, x)) { my_land += 0.5 * preview_ai_land_strength(catalog, x); my_navy += 0.5 * preview_navy_strength(catalog, x); }
+	const double L = std::clamp(my_land / their_land, 0.0, 3.0), N = std::clamp(my_navy / their_navy, 0.2, 2.0);
+	int force = int((0.25 * N + 0.75 * L - 1.0) * 100.0 * 0.2);
+	// War exhaustion.
+	const int we = int(std::lround(k.war_exhaustion * 1000.0));
+	int exhaustion = we / 1000;
+	if(we > 10000) exhaustion += (we - 10000) * 2 / 1000;
+	// Desperation.
+	int owned = 0, lost = 0;
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p)
+		if(catalog.owners[p] == c) { ++owned; if(in(theirs, catalog.controllers[p])) ++lost; }
+	int desperation = owned ? lost * 1000 / owned * 40 / 1000 : 0;
+	// Casus belli.
+	int cb = 0;
+	if(auto const it = catalog.cb_types.find(war.casus_belli); it != catalog.cb_types.end()) cb = it->second.ai_peace_desire;
+	// Military strength.
+	const auto ratio_term = [](int r, int low_value) {
+		if(r > 1000) r = 1000;
+		if(r < 50) return low_value;
+		const int t = r * 10 / 1000 - 5;
+		return r < 250 ? 2 * t : t;
+	};
+	int manpower_ratio = int((k.military.manpower + 1.0) * 1000.0 / (k.economy.max_manpower + 1.0));
+	if(manpower_ratio < 50) manpower_ratio = 0;
+	int military = ratio_term(manpower_ratio, -10);
+	military += ratio_term(int((k.military.sailors + 10.0) * 1000.0 / (k.economy.max_sailors + 10.0)), -10);
+	// Capital.
+	const int capital = k.capital && k.capital < catalog.controllers.size() && catalog.controllers[k.capital] == c ? 5 : 0;
+	// Time.
+	const int months = std::min(600, int((catalog.today - std::min(catalog.today, war.start)) * 12 / 365));
+	const int left = 60 - months;
+	int time = left * (left >= 0 ? 750 : 1000) / 1000;
+	int non_belligerent = 0, ally_score = 0;
+	if(leader) { exhaustion /= 2; desperation /= 2; }
+	else {
+		force = 0;
+		military *= 2;
+		non_belligerent = 10;
+		ally_score = ws > 0 ? ws / 2 : 0;
+	}
+	const int sum = -non_belligerent - ally_score - military - capital - force + cb + desperation + exhaustion;
+	if(sum >= 1) return sum - std::max(time, 0);
+	return sum <= time ? sum - time : 1;
+}
+// The AI's peace (eu4.exe FUN_140132c40, run for each war of an AI war leader; acceptance FUN_1401bf150). Each day, for a
+// war whose war score is not at 100 either way, a war leader acts with a draw % 14 <= 3 (the exe's day hash). Then:
+// - the leader ahead by at least PEACE_INCONCLUSIVE_THRESHOLD (10) demands what its war score covers (at most 100;
+//   preview_peace_demands: the enemy leader's provinces it occupies, dearest first), and the other leader accepts when
+//   its war enthusiasm plus that war score less the demands' cost is above 0 (DIPLO_WAR_SCORE, DIPLO_PEACEOFFER_VALUE,
+//   the enthusiasm);
+// - below the threshold, a white peace when both leaders' enthusiasm is above 0.
+// Not ported: the acceptance's other lines (unconditional surrender, the war goal besieged, high demands, personalities,
+// annexation, gold and other peace options), separate peace for allies, and deals with the human player.
+// Returns the provinces whose owner or controller changed; truce_until gives a truce's end from its months.
+template<typename F>
+inline std::vector<uint16_t> preview_ai_peace_day(preview_catalog& catalog, unsigned player, std::mt19937& dice, F&& truce_until) {
+	std::vector<uint16_t> changed;
+	for(size_t i = 0; i < catalog.wars.size();) {
+		auto const& war = catalog.wars[i];
+		if(war.attackers.empty() || war.defenders.empty()) { ++i; continue; }
+		const unsigned a = war.attackers.front(), d = war.defenders.front();
+		if(a == player || d == player || a == catalog.rolled_player || d == catalog.rolled_player) { ++i; continue; }
+		const double score = preview_war_score(catalog, war, true);
+		if(std::abs(score) < 100.0 && dice() % 14 > 3) { ++i; continue; }
+		const int ws = int(std::lround(score));
+		bool done = false;
+		double taken = 0;
+		if(std::abs(ws) >= 10) {
+			const bool attacking = ws > 0;
+			const unsigned loser = attacking ? d : a;
+			const auto terms = preview_peace_demands(catalog, war, attacking, std::min(100.0, double(std::abs(ws))));
+			const int acceptance = preview_ai_war_enthusiasm(catalog, war, loser) + std::abs(ws) - int(std::ceil(terms.cost));
+			if(acceptance > 0) {
+				const auto out = preview_enforce_peace(catalog, i, attacking, &taken, nullptr, std::min(100.0, double(std::abs(ws))));
+				changed.insert(changed.end(), out.begin(), out.end());
+				done = true;
+			}
+		} else if(preview_ai_war_enthusiasm(catalog, war, a) > 0 && preview_ai_war_enthusiasm(catalog, war, d) > 0) {
+			const std::vector<uint16_t> none;
+			const auto out = preview_enforce_peace(catalog, i, true, &taken, &none, 0.0);
+			changed.insert(changed.end(), out.begin(), out.end());
+			done = true;
+		}
+		if(done) { catalog.truces.push_back({a, d, truce_until(preview_truce_months(taken))}); continue; }
+		++i;
+	}
+	return changed;
+}
 } // namespace
 } // namespace extension

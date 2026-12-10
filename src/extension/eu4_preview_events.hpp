@@ -3399,6 +3399,7 @@ inline void preview_declare_war(preview_catalog& catalog, unsigned attacker, uns
 	catalog.wars.push_back({{attacker}, {defender}, catalog.countries[attacker].name + L" against " + catalog.countries[defender].name});
 	auto& war = catalog.wars.back();
 	std::tie(war.attackers, war.defenders) = preview_war_sides(catalog, attacker, defender);
+	war.start = catalog.today;
 	const auto def = catalog.cb_types.find(cb);
 	const auto goal = def == catalog.cb_types.end() ? catalog.wargoal_types.end() : catalog.wargoal_types.find(def->second.war_goal);
 	if(goal == catalog.wargoal_types.end()) {

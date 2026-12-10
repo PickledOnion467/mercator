@@ -209,6 +209,9 @@ struct preview_country {
 	std::unordered_map<std::string, double> personality_applied; // the ruler personalities' modifiers in start_modifiers
 	bool personalities_rolled = false; // the ruler's personalities are complete (preview_ruler_personalities_month)
 	std::string ai_personality; // common/ai_personalities key drawn at the start (preview_start_ai_personalities)
+	// The AI's diplomacy tick and war plan (preview_ai_war_day): the next tick's day, and the planned war's target and start.
+	preview_day ai_diplomacy_next = 0, ai_war_plan_day = 0;
+	unsigned ai_war_plan = 0;
 	bool rank_defaulted = false; // the history sets no government_rank at the start (the default applies)
 	// Factions (common/factions) of the government's reforms, with their influence; the top one's modifier is applied
 	// (preview_sync_factions) and recorded in faction_applied.
@@ -778,7 +781,7 @@ struct preview_catalog {
 	std::unordered_map<std::string, bool> personal_union_groups;
 	// common/cb_types: each type's default months (0: none) and whether only scripts grant it (is_triggered_only).
 	struct cb_type { int months = 0; bool triggered_only = false, valid_for_subject = true; uint32_t document = 0, prerequisites_self = 0, prerequisites = 0;
-		std::string war_goal; };
+		std::string war_goal; int ai_peace_desire = 0; };
 	std::vector<std::string> cb_order; // cb_types keys in file order
 	// common/wargoal_types: the attacker's factors and allowed_provinces (event_documents index and node; 0: any).
 	struct wargoal_type { double badboy_factor = 1, prestige_factor = 1, peace_cost_factor = 1; uint32_t document = 0, allowed_provinces = 0;
@@ -894,7 +897,8 @@ struct preview_catalog {
 		// for the provinces its allowed_provinces names (sorted; computed at the declaration).
 		std::string casus_belli, war_goal;
 		double goal_badboy = 1, goal_peace_cost = 1, goal_prestige = 1;
-		std::vector<uint16_t> goal_provinces; };
+		std::vector<uint16_t> goal_provinces;
+		preview_day start = 0; }; // the day it was declared (catalog.today; 0 for the history's wars)
 	std::vector<war> wars;
 	// Provinces ceded by event effects (cede_province), applied after the day's events (the window redraws the owners).
 	std::vector<std::pair<uint16_t, unsigned>> pending_cessions;

@@ -1668,3 +1668,38 @@ war" branch needs the target among the actor's historical rivals. The history en
 141c50a08) apply by adding the tag to the history object's list (+0x1d8, `FUN_14029d870`), not to trust. The readers of
 +0x2148 (`FUN_1402e1a30` reset, `FUN_1402d2fc0` load, `FUN_1403d1e00` a diplomacy predicate, AI and UI code) set no
 trust, so the +10 / -25 start trust's writer is still not found.
+
+## War and peace (2026-12-10)
+
+**War enthusiasm (`FUN_140370bb0`, CWarEnthusiasm: tooltip keys DIPLO_WAR_EXHAUSTION, DIPLO_WAR_DESPERATION,
+DIPLO_WAR_REBELS, DIPLO_WAR_CB, DIPLO_WAR_BASE_RELUCTANCE, DIPLO_WAR_BATTLE_RELUCTANCE, DIPLO_CALL_FOR_PEACE,
+DIPLO_PLAYER_AI_PREFS_FIGHT_TO_DEATH).** Inputs found by the define reads (`AllInsnRegex` on 0x14233df9x / dfax):
+- force balance: the two sides' land strength (+0x96c0, `FUN_14093c790`) and navy strength (+0x9968, `FUN_14036e7a0`),
+  each sum from 1.0 (0x8000), plus the strengths of the countries in the at-war lists (+0x1b88) of the country and of
+  the enemy leader that are not on its side, x PEACE_OTHER_WAR_FORCE_BALANCE_MULT; L = ours / theirs in [0, 3], N in
+  [0.2, 2]; 0.25 N + 0.75 L (2^15 constants 141fd2e18 = 8192, 141fd2e68 = 24576); term (x - 1) x 100 x
+  PEACE_FORCE_BALANCE_FACTOR;
+- war score of the side (`FUN_140d91d70`), war direction (war +400, negated for the defender) x PEACE_WAR_DIRECTION_FACTOR,
+  x PEACE_WAR_DIRECTION_WINNING_MULT when positive;
+- months since the war's start (`FUN_140d8fee0`), at most PEACE_TIME_MAX_MONTHS; (PEACE_TIME_MONTHS - months) x
+  EARLY (>= 0) or LATE factor; applied last: S - max(t, 0) when S >= 1, S - t when S <= t, else 1;
+- war exhaustion (+0xd10) with the high threshold; desperation (`FUN_1403747b0`) x 40; rebels (`FUN_140359f20` when
+  +0x1988 > 0, at most 1000) x 20; the CB type's ai_peace_desire (+0x160); the call for peace (+0xbb4) x
+  DAT_14233dfcc; capital controlled x PEACE_CAPITAL_FACTOR; manpower (`FUN_14034a0b0` / `FUN_140347b60`) and sailors
+  (+0xdb8 / +0xdbc) x PEACE_MILITARY_STRENGTH_FACTOR (per ratio: r/100 - 5, x 2 below 250);
+- `FUN_140d94740` (coalition war, inferred): coalition x PEACE_COALITION_FACTOR, and exhaustion / desperation / rebels
+  / 10 instead of the war leader's / 2;
+- an ally: the ALLY multipliers, - 10 and - its side's war score x 0.5 (PEACE_ALLY_WARSCORE_MULT);
+- `FUN_140d95b20` labels it WAR_ENTHUSIASM_HIGH / MEDIUM / LOW for the UI.
+
+**The AI's peace (`FUN_140132c40`).** For each war of a country at war (+0x289b): unless a leader's war score is at
+100, it acts only when (a hash + 365 x year + day + the two ids) % 14 <= 3. Above 100 - 5, or when a province of the
+enemy is held (the +0x1338 list check), it builds a deal (`FUN_14098c0e0`) worth what the other side would accept
+(`FUN_1401bf150`, 1 - the acceptance of an empty deal), at most 100; with |war score| under PEACE_INCONCLUSIVE_THRESHOLD
+only a white peace, when both leaders' enthusiasm is above 0. The acceptance `FUN_1401bf150` adds: DIPLO_WAR_SCORE (the
+recipient's war score, negated), DIPLO_PEACEOFFER_VALUE (the deal's cost `FUN_140979060`, at most 100), the enthusiasm,
+DIPLO_WAR_INCONCLUSIVE (-1000 below 10), DIPLO_HIGH_DEMANDS (`FUN_1401bec40`), DIPLO_OCCUPYING_WARLEADER (-100),
+DIPLO_NON_BELLIGERENT (+10), personalities, annexation, gold, and DIPLO_BEST_POSSIBLE_PEACE_OFFER.
+
+Ported as preview_ai_war_enthusiasm / preview_ai_peace_day (eu4_preview_ai_threat.hpp); the terms not ported are listed
+there.

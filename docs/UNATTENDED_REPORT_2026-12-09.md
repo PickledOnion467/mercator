@@ -812,3 +812,58 @@ So, like the 1444 unrest and trade, these are values the 1444 save's setup holds
 max_manpower misses: TLA 10.25 saved against Mercator's 10.748, from its capital alone.
 
 No code change.
+
+## AI wars and peace (2026-12-10)
+
+Mercator's AI now declares wars and makes peace (eu4_preview_ai_threat.hpp; MERCATOR_NO_AI_WARS turns both off; the
+draws come from their own dice, MERCATOR_AI_WAR_SEED, so every other sequence is unchanged).
+
+**Declaring (preview_ai_war_day):** eu4.exe's diplomacy tick (FUN_14013d4c0) every 10 + roll % 15 days, the roll %
+10000 against AGGRESSIVENESS (200) + AGGRESSIVENESS_BONUS_EASY_WAR (300) with the personalities' factors, the war
+evaluation's exits, targets from the antagonism term (preview_ai_enemy_antagonism) scored as FUN_14012e160 (+200 with a
+casus belli, / 8 beyond 150 of border distance, the allies, religion and personality factors), the feasibility check
+(preview_ai_war_feasibility), and a plan declared after 2 months if still feasible.
+
+**Peace (preview_ai_war_enthusiasm, preview_ai_peace_day):** the war enthusiasm FUN_140370bb0 and the AI's peace pass
+FUN_140132c40 (docs/EU4_AI_TRACE.md "War and peace"). The leader ahead by 10 or more demands what its war score covers;
+the other accepts when enthusiasm + war score - cost > 0; below 10, a white peace when both are willing.
+
+**Fixes found on the way:**
+- The AI land strength used max morale x the army maintenance slider. Most AIs at peace keep maintenance 0, so their
+  strength read 0 and no war was ever feasible. Without the factor the 1445 save's threat lists match far better: 95 ->
+  333 exact of 3,414 pairs (median ratio 1.12 -> 0.99); 1444 unchanged at 345.
+- Peace (the player's too) wrote the new owners before set_province_ownership, which then saw no change: the map kept
+  the old borders and the countries' province counts never moved. The callers now put the old values back first.
+
+**Against the EU4 study (wars started per year / wars active, by decade):**
+
+| | 1446-55 | 1456-65 | 1466-75 |
+|---|---|---|---|
+| EU4 | 9.5 / 14.0 | 5.5 / 12.4 | 4.3 / 12.7 |
+| Mercator, declarations only | 5.9 / 19.0 (wars never ended: 56 active by 1475) | | |
+| Mercator, with peace | 5.9 / 19.0 | 1.1 / 17.1 | 0.7 / 9.7 |
+
+The first years match (12 started in 1446 against EU4's 11). Later Mercator starts fewer: the plans found fall from
+14 to 2 a year while the candidates stay at about 150. The antagonism term still holds only the mission part of
+conquer_prov, so the target lists are thin.
+
+**Choices (closest to eu4.exe):**
+- Terms taken as 0, each listed in the code:
+  - war direction;
+  - battle reluctance;
+  - rebels;
+  - coalitions;
+  - the call for peace;
+  - the evaluation's opinion and relation terms.
+- Desperation is taken as the share of the country's provinces the enemy controls (FUN_1403747b0 not read).
+- War months are counted as days x 12 / 365.
+- The day hash is a draw % 14.
+- The acceptance keeps only its war score, offer value and enthusiasm lines.
+- Allies make no separate peace, and the human player is never offered a deal.
+
+**Checks:**
+- 11 tests pass.
+- Both saves' values are equal to the baselines (the wars start after day 83).
+- Serial = parallel (new hashes 56f9647b / 37fa06bd, since wars now start within the year).
+- Guard unchanged (613 / 606 / 472, recruiters 266 / 157, treasury 400).
+- A year takes 10.3 s (ai_war_day 0.6 s).

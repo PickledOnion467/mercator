@@ -331,6 +331,7 @@ struct preview {
 	std::mt19937 military_dice{preview_dice_seed("MERCATOR_BATTLE_SEED", 1u)};
 	// Event rolls: a fixed seed, or MERCATOR_EVENT_SEED=<n> (for measuring how much a comparison with a save moves with the dice).
 	std::mt19937 event_dice{preview_dice_seed("MERCATOR_EVENT_SEED", 0u)};
+	std::mt19937 ai_war_dice{preview_dice_seed("MERCATOR_AI_WAR_SEED", 2u)}; // the AI war tick's own draws, so other dice keep their sequence
 	unsigned event_months = 0; // months since the start, for the on_actions pulses
 
 	~preview() {
@@ -1198,8 +1199,14 @@ struct preview {
 								c.countries[target_country].military.treasury -= gold;
 								c.countries[player].military.treasury += gold;
 							}
+							const auto owners_before = c.owners, controllers_before = c.controllers;
 							const auto changed = preview_enforce_peace(c, index, attacking, &taken, &chosen);
-							for(const auto p : changed) set_province_ownership(p, c.owners[p], c.controllers[p]);
+							// set_province_ownership redraws and recounts only from the former values, so they are put back first.
+							for(const auto p : changed) {
+								const unsigned owner = c.owners[p], controller = c.controllers[p];
+								c.owners[p] = owners_before[p]; c.controllers[p] = controllers_before[p];
+								set_province_ownership(p, owner, controller);
+							}
 							preview_aggregate_economy(c); // the countries' economies from their new provinces
 							// The truce runs from today for preview_truce_months.
 							auto ymd = state.current_date.to_ymd(state.start_date);
@@ -1720,6 +1727,28 @@ struct preview {
 				{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); }
 			}
 			{ const preview_clock_profile _p("ai_reforms"); preview_ai_reforms(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); } // the AI enacts reforms
+			// The AI declares wars (eu4_preview_ai_threat.hpp preview_ai_war_day); MERCATOR_NO_AI_WARS turns it off.
+			if(static const bool no_ai_wars = std::getenv("MERCATOR_NO_AI_WARS") != nullptr; !no_ai_wars)
+				{ const preview_clock_profile _p("ai_war_day"); preview_ai_war_day(data.catalog, unsigned(frontend.playing_country()), map_size_texels(), ai_war_dice); }
+			// The AI makes peace (eu4_preview_ai_threat.hpp preview_ai_peace_day); truces end like the player's (calendar months).
+			if(static const bool no_ai_wars = std::getenv("MERCATOR_NO_AI_WARS") != nullptr; !no_ai_wars) {
+				const preview_clock_profile _p("ai_peace_day");
+				const auto owners_before = data.catalog.owners, controllers_before = data.catalog.controllers;
+				const auto changed = preview_ai_peace_day(data.catalog, unsigned(frontend.playing_country()), ai_war_dice, [&](int months) {
+					auto ymd = state.current_date.to_ymd(state.start_date);
+					const int total = int(ymd.month) - 1 + months;
+					ymd.year = uint16_t(ymd.year + total / 12);
+					ymd.month = uint16_t(total % 12 + 1);
+					return preview_day(sys::date(ymd, state.start_date).value);
+				});
+				// set_province_ownership redraws and recounts only from the former values, so they are put back first.
+				for(const auto p : changed) {
+					const unsigned owner = data.catalog.owners[p], controller = data.catalog.controllers[p];
+					data.catalog.owners[p] = owners_before[p]; data.catalog.controllers[p] = controllers_before[p];
+					set_province_ownership(p, owner, controller);
+				}
+				if(!changed.empty()) preview_aggregate_economy(data.catalog);
+			}
 			{ const preview_clock_profile _p("missionaries_day"); preview_missionaries_day(data.catalog); } // conversion progress
 			{ const preview_clock_profile _p("life_and_death_day"); preview_life_and_death_day(data.catalog, event_dice); } // rulers and heirs die, heirs are born
 			// The value-scaled statics (legitimacy, devotion, army tradition ...) follow their values daily (inferred: the 1445

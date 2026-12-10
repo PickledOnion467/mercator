@@ -151,7 +151,10 @@ inline int64_t preview_ai_regiment_damage(preview_country const& c, preview_unit
 inline double preview_ai_land_strength(preview_catalog const& catalog, unsigned country) {
 	if(country == 0 || country >= catalog.countries.size()) return 0.0;
 	auto const& c = catalog.countries[country];
-	const int64_t morale = std::llround(preview_max_morale(c, false) * 1000.0);
+	// The country's max morale (+0x9878) without the maintenance factor: with it, the 1445 save's threat lists (most AIs at
+	// peace keep 0 maintenance) are exact for 95 of 3,414 pairs (median 1.12); without it 333 of 3,425 (median 0.99). The
+	// 1444 save (maintenance 1) is unchanged at 345.
+	const int64_t morale = std::llround(c.military.land_morale * 1000.0);
 	const int64_t morale_factor = preview_ai_taylor(morale, 4000, 6233, 2057, 82);
 	std::vector<int64_t> damage(catalog.unit_types.size(), -1);
 	int64_t total = 0;

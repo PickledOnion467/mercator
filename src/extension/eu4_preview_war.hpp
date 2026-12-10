@@ -330,7 +330,7 @@ inline void preview_advance_loans(preview_catalog& catalog) {
 // The provinces an enforced peace would take (the enemy leader's provinces this side occupies, the dearest first, while
 // their peace cost fits in 100), with their total cost and the part outside the war goal.
 struct preview_peace_terms { std::vector<uint16_t> provinces; double cost = 0, non_goal_cost = 0; };
-inline preview_peace_terms preview_peace_demands(preview_catalog const& catalog, preview_catalog::war const& war, bool attacking) {
+inline preview_peace_terms preview_peace_demands(preview_catalog const& catalog, preview_catalog::war const& war, bool attacking, double cap = 100.0) {
 	preview_peace_terms terms;
 	auto const& ours = attacking ? war.attackers : war.defenders;
 	auto const& theirs = attacking ? war.defenders : war.attackers;
@@ -341,7 +341,7 @@ inline preview_peace_terms preview_peace_demands(preview_catalog const& catalog,
 			held.emplace_back(preview_peace_province_cost(catalog, uint16_t(p), war), uint16_t(p));
 	std::ranges::sort(held, std::greater<>{});
 	for(auto const& [cost, p] : held)
-		if(terms.cost + cost <= 100.0) {
+		if(terms.cost + cost <= cap) {
 			terms.cost += cost;
 			terms.provinces.push_back(p);
 			if(!war.goal_province || catalog.province_profiles[p].original_id != war.goal_province) terms.non_goal_cost += cost;
@@ -463,15 +463,16 @@ inline void preview_spread_ae(preview_catalog& catalog, unsigned actor, uint16_t
 	}
 }
 inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, size_t war_index, bool attacking, double* score_taken = nullptr,
-		std::vector<uint16_t> const* chosen = nullptr) {
+		std::vector<uint16_t> const* chosen = nullptr, double accepted_cap = -1.0) {
 	std::vector<uint16_t> taken;
 	if(war_index >= catalog.wars.size()) return taken;
 	auto const& war = catalog.wars[war_index];
-	if(preview_war_score(catalog, war, attacking) < 100.0) return taken;
+	// accepted_cap >= 0: a deal the other side accepted (preview_ai_peace_day), worth at most that much war score.
+	if(accepted_cap < 0 && preview_war_score(catalog, war, attacking) < 100.0) return taken;
 	auto const& ours = attacking ? war.attackers : war.defenders;
 	auto const& theirs = attacking ? war.defenders : war.attackers;
 	const unsigned winner = ours.front(), loser = theirs.front();
-	const auto terms = chosen ? preview_peace_terms_of(catalog, war, *chosen) : preview_peace_demands(catalog, war, attacking);
+	const auto terms = chosen ? preview_peace_terms_of(catalog, war, *chosen) : preview_peace_demands(catalog, war, attacking, accepted_cap >= 0 ? accepted_cap : 100.0);
 	if(terms.cost > 100.0) return taken;
 	const double spent = terms.cost;
 	taken = terms.provinces;
