@@ -1201,3 +1201,21 @@ remaining piece is a multi-session port.
 - **Choices**: the war goal type 1 / 3 adjacency test and the army path search are left out; only transports carry
   (FUN_140ae1a40's computation for other categories not read); the enthusiasm's call-for-peace term is not added
   (independence wars are not modelled).
+
+### Where the whole-game gap comes from (2026-12-10, after 9a2d115)
+
+- **Treasury is the country count.** Per country, Mercator's 1820 treasury (6.64M / 531 = 12.5k) is below EU4's
+  (1.84M / 122 = 15.1k): the total is high because about four times as many countries survive.
+- **Regiments follow development.** Mercator holds about 87% of its force limit all game; EU4's regiments grow with
+  its force limits, which grow with development.
+- **Development: colonisation.** EU4's owned provinces grow 2,472 (1445) -> 3,272 (1800), with 594 colonies in
+  progress in 1600 and 864 in 1700; Mercator has no colonisation (nor discovery or exploration). Mapped in
+  docs/EU4_AI_TRACE.md "Colonisation, mapped": the colonist action (vtable 141c4b5f0), colony growth (FUN_1409f8720),
+  settler chance and completion. Not traced: colonial range, natives, colony cost, discovery, and the AI's choice of
+  target (the command factory above FUN_1409d8fc0 was followed two levels without reaching the AI).
+- **Conquest: the army AI.** Wars stall where armies must cross water: Mercator's army movement is a placeholder.
+  eu4.exe's is the CAIKing agent system; its province score FUN_1400f8ea0 is mapped ("The army AI, mapped"), with the
+  siege branch's terms and constants. Not ported: several of its inputs (focal province, regions, the fort-protection
+  test) are not identified with confidence, and the transport and invasion plans are not read.
+
+Both are the remaining static work; each is a multi-session port (the army score alone is 4,300 decompiled lines).
