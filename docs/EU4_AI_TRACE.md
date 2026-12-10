@@ -1332,3 +1332,11 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   border count: FUN_14040e770 walks the province's adjacency list +0x168 (0x24-byte entries) and, for an unowned
   neighbour, falls back to +0x488 (likely the native tribe). Whether +0x168 holds strait adjacencies
   (map/adjacencies.csv), which Mercator's borders may lack, is the next check.
+- The low pairs are same-culture rival neighbours: Barus / Pagarruyung (Sumatran, attitude_rivalry), Maguindanao /
+  Butuan (Filipino, hostile), Gurkha / Lohit (Nepali, rivalry), all with has_culture_group_claim both ways. Each needs
+  about 180,000 - 186,000 more score than Mercator gives (125,000 near, no other terms; strengths agree within 20%).
+  Only FUN_140189e70 writes the threat list (+200): the other AddCountryValue callers fill the access (+0x1b8),
+  antagonize (+0xf0), rival (+0x2c0), befriend (+0x118), protect (+0x140), force-convert (+0x298), vassal (+0x168) and
+  tributary (+400) lists. Candidate: the two x1.5 near multipliers (A's capital province list +0x338 holding B, and
+  FUN_140a1def0: B next to A's capital), which Mercator leaves at 0 here; both would give 330 for Barus / Pagarruyung
+  against 364. What +0x338 holds is the next check.
