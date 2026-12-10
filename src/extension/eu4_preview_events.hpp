@@ -6778,7 +6778,7 @@ inline void preview_apply_republican_tradition(preview_catalog& catalog) {
 		auto& k = catalog.countries[id];
 		const double delta = (k.republican_tradition - k.republican_tradition_applied) / 100.0;
 		if(delta == 0) continue;
-		for(auto const& [key, value] : catalog.republican_tradition_modifiers) k.start_modifiers[key] += value * delta;
+		for(auto const& [key, value] : catalog.republican_tradition_modifiers) k.start_modifiers[key] += preview_fixed_term(value, k.republican_tradition / 100.0) - preview_fixed_term(value, k.republican_tradition_applied / 100.0);
 		k.republican_tradition_applied = k.republican_tradition;
 	}
 }

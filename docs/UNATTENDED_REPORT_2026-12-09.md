@@ -462,3 +462,6 @@ exact dump; tools/eu4_parity/trade_check.py compares them with a save's trade bl
   army_tradition 497 -> 498; 1444 army_tradition 496 -> 497; no type lost a match. 11 tests pass; guard unchanged;
   one year serial = parallel (state c40b3b4a, units 0d8bf5f9), 10.0 s a year. Republican tradition's static still
   uses unrounded terms (not tested yet).
+- Republican tradition's static now uses the same fixed-point terms. No change in either save's exactness or in the
+  one-year state (c40b3b4a = parallel = serial); kept so every scaled static follows eu4.exe's fixed point. Tests and
+  guard unchanged.
