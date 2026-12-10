@@ -544,3 +544,20 @@ exact dump; tools/eu4_parity/trade_check.py compares them with a save's trade bl
   a heavy, light or galley type": 1444 max_sailors exact 565 -> 613, sailors 85 -> 133, but 1445 (fewer DLCs) 588 ->
   546 and sailors 29 -> 0. So the rule is DLC-gated, like the primitive start autonomy (Winds of Change in the 1444
   save only), and the gate is not traced. Not ported: it loses matches.
+
+## Current status (supersedes "Item 9 closed" above)
+
+Item 9 is open. Since that section, static work kept finding rules: the merchant republics' goods bonus, the merchant
+AI's crowding term, start manpower (exact 1444: 1 -> 115), max sailors (exact 542 -> 565 / 558 -> 588) and its 100
+floor. Commits since: b4835bf, 647bcd6, d838999, 9861104, 878c3da, b50c80e, 0fcde91, 988decb, 075fd80, c1db121,
+66b7cfa, 3f8e0dc, f538e0f, 2ff4e31, f36c2b3. Guard throughout: tax 613, production 606, unrest 472, recruiters
+266 / 157 shared, treasury within 1: 400; serial = parallel every time.
+
+Still open, with what blocks each:
+- DLC-gated rules (primitive start autonomy; American and Aboriginal ports without sailors): the 1444 save (15 more
+  DLCs) and 1445 save disagree; eu4.exe's gameplay DLC check is not found (the +0x68 DLC bits are only read by DLC
+  listing code; BT 0x15 hits elsewhere are compiler cleanup flags; has_dlc is token 0x2e20 with no direct use).
+- Start sailor pool: inland-capital countries hold 110 (100 + two minimum increases); the 100's source is open.
+- Threat list (345 of 3,407 pairs exact in 1444): leads listed above are exhausted.
+- AI decisions (wars, alliances, spending, fleets, merchant placement): dice-driven; to be compared statistically.
+  Production (1444 214 exact) and trade income (1445 77 exact) inherit the merchant placement differences.
