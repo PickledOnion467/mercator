@@ -1576,3 +1576,8 @@ AddVassalScore `FUN_14017f220`.
   army strength (+0x96c0) and opinion x 500 (+ the zero noise `FUN_14018f0b0`), and every +0xc8 entry's mutual values.
 Porting friendly therefore needs the threat list exact, the antagonism map, trust and opinion first; none of these
 maps is in the save, so each is checked only through the attitudes.
+
+**Rival trust 38 vs 40 (tested 2026-12-10).** In the 1444 save 38 occurs only between mutual rivals (84 relations;
+mutual pairs also hold 40 in 749), mostly one-sided (38 one way, 40 back). Not explained by the drift month (tag index
+mod 12, either side), the setup's two month ticks, shared rivals, spy networks, country order, or the rival dates (all
+1444.11.11). The 40 itself is the drift's rival cap (FUN_1402f9c50); the extra -2 has another writer.
