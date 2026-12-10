@@ -1343,3 +1343,9 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   Tested meanings for the first x1.5 (A's capital list +0x338 holding B), using the save's relation flags: B's
   culture-group claim on A 322 exact, B rival or hostile 320, B's core claim 340, against 345 as ported (B has a core
   on A's capital). The port's reading stays; the same-culture rival excess is still open.
+- The strength cache at a new game: FUN_140773b20 ("Initializing new game") loops over the countries in order and, for
+  each, runs FUN_140772770 (refresh its provinces FUN_1409f9500, recompute its modifiers FUN_140327dc0, the start
+  manpower draw FUN_1402e8ed0) and then stores FUN_14093c790 into +0x96c0 (and FUN_14093ca70 into +0x96c8 / +0x96d0).
+  So the cache holds each country's finished start state; a stale cache does not explain the minors' ratios
+  (Barus / Pagarruyung behave as about 1 : 3 though their armies are 5 and 6 regiments). FUN_1407760b0 ("Recalculating
+  cached data", the load path) writes it the same way.

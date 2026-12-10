@@ -400,3 +400,6 @@ untested input. Until it is found the AI does not consume the list.
   on_startup / on_startup_effect explain it. Still open.
 - Threat list's border distance now includes subjects' land (FUN_1402d0b30, counts_for_borders): 1444 345 exact of
   3,407 pairs (was 324 of 3,252), and far fewer pairs listed only in the save (246, was 401; 1445: 54, was 214).
+- Setup order found while tracing the strength cache (FUN_140773b20 -> FUN_140772770 per country): province refresh,
+  modifier recompute, then the start manpower draw FUN_1402e8ed0, then the strength cache. Relevant to the open start
+  manpower item: the draw runs after the country's modifiers are recomputed, country by country.
