@@ -635,3 +635,5 @@ Mercator's start rule (M = 2 for rank 1), so start autonomy has a +15 term for a
 Mercator cannot apply it yet: it gives those owners their history cores, and what removes them during setup is not found
 (every owned province carries 1444.11.11 / 1444.11.12 owner entries in its save history, so they do not single these
 out). A code change keyed on Mercator's cores changed nothing and was reverted.
+- Ruled out for the setup's core loss: states (37 of the 41 uncored provinces are in an owner's state, as are 2,155 of
+  the 2,431 cored ones) and the start-day owner entries (all 2,472 owned provinces have them). Time-boxed; still open.
