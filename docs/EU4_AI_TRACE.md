@@ -1191,3 +1191,7 @@ doubling and the date term).
   appears there (`FUN_1403771b0` returns no start army without it), so likely the cores on the capital. Threat x 1.5
   when B holds a core (likely) on A's capital, x 1.5 when B borders A's capital (`FUN_140a1def0`).
 Still unidentified: the relation flag 0x45 bit 8 (+100,000) and `FUN_140a6ade0` (a relation test in the first skip).
+- Relation flag +0x45 bit 8 is "owns core provinces": the diplomacy tooltip `FUN_14038e6e0` prints
+  `DIPLO_OWNS_CORE_PROVINES` when it is set on a country's relation to another (also read by the trigger
+  `FUN_140c686f0`, triggerimplementation.cpp:0x4f4d). Threat +100,000 when B's relation to A carries it; which side owns
+  the other's cores is to be settled against the saves (A owning cores of B is the likelier reading).
