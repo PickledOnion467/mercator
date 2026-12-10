@@ -444,3 +444,10 @@ exact dump; tools/eu4_parity/trade_check.py compares them with a save's trade bl
 - Checks on c1b5bb2: 83-day guard (seed 3, run1445.sh's default rolls) unchanged: 613 / 605 / 472 / 268 with 157 /
   399. One-year run, serial (MERCATOR_SERIAL_AI=1) = parallel: state and unit dumps identical (md5 c53e7b5c / 83f9b70c).
   A year took 10.5 s parallel.
+- The +0.04% trade power bias where merchants match is the country factor (save val / max_pow), not province power.
+  Its terms: power projection (global_trade_power 0.2 x current_power_projection / 100) fits; the prestige static
+  modifier (global_trade_power 0.15, scaled x prestige / 100 in Mercator, an inferred scaling) does not. Solving the
+  save's factor for prestige gives a value about 0.25 smaller in size than the stored prestige, for both signs: 4.9 ->
+  4.65 (156 countries at 4.90), 6.82 -> 6.64, -4.90 -> -4.67. Prestige falls between the saves (4.96 -> 4.90), so a
+  stale value does not explain it. The scaling of the prestige static modifier needs tracing in eu4.exe; Mercator keeps
+  prestige / 100 until then (no fitted offset).
