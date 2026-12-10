@@ -2843,12 +2843,6 @@ inline void preview_rival_power_projection_month(preview_catalog& catalog) {
 		entry->second = std::min(top, entry->second + std::floor(n * 1000.0 / 12.0 + 1e-9) / 1000.0);
 	}
 }
-// A scaled static modifier term as eu4.exe holds it: fixed point (1000 = 1.0), truncated toward zero (the 1445 save's
-// trade power factor shows the prestige term 0.15 x 4.9 / 100 = 0.00735 as 0.007).
-inline double preview_fixed_term(double value, double scale) {
-	const double x = value * scale * 1000.0;
-	return std::trunc(x + (x < 0 ? -1e-6 : 1e-6)) / 1000.0;
-}
 // Re-applies only the power_projection static (as preview_apply_level_modifiers does), for the monthly prestige update.
 inline void preview_apply_power_projection_static(preview_catalog& catalog) {
 	const auto terms = catalog.level_static_modifiers.find("power_projection");

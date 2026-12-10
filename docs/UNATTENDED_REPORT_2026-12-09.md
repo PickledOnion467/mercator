@@ -481,3 +481,16 @@ exact dump; tools/eu4_parity/trade_check.py compares them with a save's trade bl
   lifts production exact 372 -> 396 of 665 (within 1%: 524 -> 565); with the save's max_pow 402 exact but 543 within
   1%. So part of the error is the AI's merchant placement (node power), and the rest is which power the share uses
   or which countries count as merchant republics; neither is traced.
+- Traced and ported: the merchant republics' goods bonus (FUN_14095e190). Scale = the sum, over the merchant
+  republics other than the province's owner (always skipped, a league leader too), of FUN_140b573a0's share of the
+  node: clamp(power x 1000 / node total, 0, 1000), the power being node power with trade power transfers in - out;
+  static +0x930 (0.5) or, for a league member (FUN_140b464b0), +0x940 (1.0), x the scale in fixed point. Checked with
+  the save's node power: production exact 372 -> 405, within 1% 524 -> 599; the Hansa 0.287 as saved (the inferred
+  "leader keeps its own power" was wrong).
+  With Mercator's own node power: 1445 production exact 372 -> 369 but within 1% 524 -> 538, trade 76 -> 77,
+  treasury within 1 293 -> 294; 1444 production 218 -> 219 (within 1% 329 -> 337), treasury exact 2 -> 1.
+  Choice: kept although two types lose 1-3 exact matches. The losses are Malacca-area countries now 0.001 - 0.003 off,
+  where Mercator's node power differs from EU4's through the AI's merchants; the old, inferred formula matched them by
+  chance. The goal asks for eu4.exe's formula, and with the save's power the traced one gains 33 exact.
+  11 tests pass; guard: tax 613, production 606 (605), unrest 472, recruiters 267 (268) with 157 shared, treasury 399;
+  one year serial = parallel (state b0b602cf, units b5f9a089), 10.2 s a year.

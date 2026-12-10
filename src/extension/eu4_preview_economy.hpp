@@ -1,5 +1,11 @@
 #pragma once
 
+// A scaled static modifier term as eu4.exe holds it: fixed point (1000 = 1.0), truncated toward zero (the 1445 save's
+// trade power factor shows the prestige term 0.15 x 4.9 / 100 = 0.00735 as 0.007).
+inline double preview_fixed_term(double value, double scale) {
+	const double x = value * scale * 1000.0;
+	return std::trunc(x + (x < 0 ? -1e-6 : 1e-6)) / 1000.0;
+}
 // A value in eu4.exe's fixed point (1000 = 1.0), as its integer arithmetic holds it.
 inline int64_t preview_fixed(double v) { return std::llround(v * 1000.0); }
 // EU4's monthly economy and military capacity at the start date, from the installed rules. Every formula here was
@@ -215,24 +221,29 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		}
 	std::vector<bool> league_leader(catalog.countries.size(), false);
 	for(auto const& member_country : catalog.countries) if(member_country.owned && member_country.trade_league_leader && member_country.trade_league_leader < league_leader.size()) league_leader[member_country.trade_league_leader] = true;
+	// The merchant republics' goods bonus (FUN_14095e190, the province modifier update): scale = the sum, over the merchant
+	// republics in the game's list (gamestate +0x1d30) other than the province's owner, of FUN_140b573a0's share of the
+	// province's trade node: clamp(power x 1000 / node total, 0, 1000) in fixed point, the power being the country's node
+	// power with its trade power transfers (in - out). The static bonus_from_merchant_republics (trade_goods_size 0.5) x that
+	// scale, or bonus_from_merchant_republics_for_trade_league_member (1.0) when the owner passes the league member test
+	// FUN_140b464b0. 1445 save: production exact 372 -> 405 of 665 with the save's own node power; the Hansa (owner of
+	// Lubeck) 0.287 as saved, so a league leader's own power does not count.
 	const auto merchant_bonus = [&](size_t p, unsigned owner) {
 		const auto n = catalog.province_profiles[p].trade_node_index;
 		if(!n || n >= node_total.size() || node_total[n] <= 0 || node_merchant[n] <= 0) return 0.0;
-		double held = node_merchant[n];
+		int64_t scale = 0;
+		for(auto const& [c, power] : catalog.trade_node_power[n]) {
+			if(c == owner || c >= merchant_republic.size() || !merchant_republic[c]) continue;
+			scale += std::clamp<int64_t>(int64_t(std::floor(power / node_total[n] * 1000.0 + 1e-6)), 0, 1000);
+		}
 		const bool leader = owner < league_leader.size() && league_leader[owner];
-		if(owner < merchant_republic.size() && merchant_republic[owner] && !leader)
-			if(const auto own = catalog.trade_node_power[n].find(owner); own != catalog.trade_node_power[n].end()) held -= own->second;
-		// A trade league member (FUN_140b464b0) gets bonus_from_merchant_republics_for_trade_league_member (1.0): Hamburg and
-		// Bremen 1.196 in the 1445 save from Lubeck's 0.196 of the Lubeck node (its value with the members' transfers).
-		// The league's leader counts as a member and keeps its own power (inferred: Lubeck's one province produces x 1.23 in
-		// the 1445 save, adm tech 0.02 + 0.21, where leaving its own power out gave 1.02).
-		bool member = leader || (owner < catalog.countries.size() && catalog.countries[owner].trade_league_leader);
 		// The member test (FUN_140b464b0) looks the owner up in a list held at country +0x1948, its first entry left out. A
 		// country transferring trade power by a diplomatic deal (not as a subject) counts (inferred: the 1445 save's nine givers,
 		// BLM, MNA, BLI, MAD ..., produce 21-24% more goods than the 0.5 factor gives and match with 1.0; Naxos and Sofala,
 		// subjects transferring to Venice and Zanzibar, match with 0.5). What fills the list is not traced.
+		bool member = leader || (owner < catalog.countries.size() && catalog.countries[owner].trade_league_leader);
 		if(owner < catalog.countries.size() && catalog.countries[owner].transfer_trade_to && int(catalog.today) >= catalog.countries[owner].transfer_trade_day) member = true;
-		return (member ? 1.0 : 0.5) * std::clamp(held / node_total[n], 0.0, 1.0);
+		return preview_fixed_term(member ? 1.0 : 0.5, double(scale) / 1000.0);
 	};
 	const auto goods_factor = [&](size_t p, unsigned owner) {
 		auto const& country = catalog.countries[owner];

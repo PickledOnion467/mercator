@@ -1354,3 +1354,6 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   modifier table +0x930 / +0x940. The only caller of the league member test FUN_140b464b0 is the sell-province
   diplomacy FUN_140550d20, not the goods code. LEA +0x930 / +0x940 elsewhere is UI or destructors (FUN_140ef8bb0,
   FUN_1409d6590), so the scaling code reads the table through its global pointer; not yet found.
+- Found the merchant-republic goods bonus: FUN_14095e190 (province modifier update) loops over gamestate +0x1d30,
+  skips the province owner, sums FUN_140b573a0(node, country) = clamp((min(max(0, f4c x f44 / 1000), f48) + f54 -
+  f50) x 1000 / node +0xc8, 0, 1000), then applies static +0x940 (league member) or +0x930 x that sum.
