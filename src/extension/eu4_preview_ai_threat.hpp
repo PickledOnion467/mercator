@@ -186,5 +186,83 @@ inline std::vector<preview_threat_entry> preview_ai_threat_list(preview_catalog 
 	}
 	return out;
 }
+// The AI's military feasibility of a war of a on t (eu4.exe FUN_140131340, ai_foreignminister.cpp; docs/EU4_AI_TRACE.md
+// "The military feasibility"). Each country of the coalition (preview_war_sides: what the declaration would call in)
+// counts with a weight w (FUN_140130d30, read from the disassembly), the enemy side's negated, a country in both kept
+// at its larger |w| (FUN_140131220):
+// - w = 1 for a and t; otherwise b = 1.3 - liberty desire x 0.01 for a subject of a or t (liberty desire clamped to
+//   MIN/MAX_LIBERTY_DESIRE 0 - 100; b at least 0.2, at most 1), else 0.7 on a's side and 0.9 on t's;
+// - x = (the larger border distance to a and to t) / OVERSEAS_DISTANCE (150) + 1, integer; b / x for t's side,
+//   (b / x + b) / 2 for a's;
+// - x 0.9 when already at war (+0x1988); on a's side x 0.9 for a human country (the gamestate table +0x1d48).
+// Sums: land strength (FUN_14093c790, +0x96c0) and naval strength (FUN_14036e7a0, +0x9968) times w.
+// L = a's own land / (a's own land + t's side land) (the +0x12d8 slot, i.e. +0x96c0 of a); N = a's side land / both
+// sides' land. r = (4 N + L) / 5 (DAT_141dc17d8 4, DAT_141dc17f4 5); L below 0.2 (DAT_141dc1540) fails.
+// Possible when r reaches 0.6, or 0.45 when weak (manpower below half its maximum, unless N >= 0.75 (DAT_141dc15b4)
+// and L >= 0.5); then ai_militarist -0.03, ai_capitalist +0.05, ai_diplomat +0.1. Easy: r >= 0.8 and L >= 0.7.
+// Not ported (no inputs; noted in docs/UNATTENDED_REPORT_2026-12-09.md): the busy-army factor max(0.2, 1 - n /
+// FUN_14033eb70), the +0xd10 unrest factor, the +0x289b flags, the +0x494 scaling, the sides flag F (the emperor and
+// independence cases, 9 N + L over 10, the random -0.04 / -0.6), the plan re-check -0.02 and the weak flag's
+// war-exhaustion and FUN_1407ac7f0 branches.
+struct preview_war_feasibility { double L = 0, N = 0, r = 0; int naval_share = 0; bool possible = false, easy = false; };
+inline preview_war_feasibility preview_ai_war_feasibility(preview_catalog const& catalog, std::vector<std::vector<uint16_t>> const& owned,
+		unsigned a, unsigned t, glm::vec2 map_size) {
+	preview_war_feasibility f;
+	if(!a || !t || a >= catalog.countries.size() || t >= catalog.countries.size()) return f;
+	const auto [ours, theirs] = preview_war_sides(catalog, a, t);
+	const auto border_a = preview_border_provinces(catalog, owned, a), border_t = preview_border_provinces(catalog, owned, t);
+	const auto at_war = [&](unsigned x) {
+		return std::ranges::any_of(catalog.wars, [&](auto const& w) {
+			return std::ranges::find(w.attackers, x) != w.attackers.end() || std::ranges::find(w.defenders, x) != w.defenders.end(); });
+	};
+	const auto weight = [&](unsigned x, bool enemy) {
+		if(x == a || x == t) return 1.0;
+		auto const& k = catalog.countries[x];
+		double b;
+		if(k.overlord && (k.overlord == a || k.overlord == t)) {
+			b = 1.3 - std::clamp(std::max(0.0, k.liberty_desire), 0.0, 100.0) * 0.01;
+			b = b < 0.2 ? 0.2 : std::min(1.0, b);
+		} else b = enemy ? 0.9 : 0.7;
+		const auto mine = preview_border_provinces(catalog, owned, x);
+		const int d = std::max(preview_border_distance(catalog, mine, border_a, map_size), preview_border_distance(catalog, mine, border_t, map_size));
+		const double steps = double(d / 150 + 1);
+		b = enemy ? b / steps : (b / steps + b) * 0.5;
+		if(at_war(x)) b *= 0.9;
+		if(!enemy && (x == catalog.player || x == catalog.rolled_player)) b *= 0.9;
+		return b;
+	};
+	std::unordered_map<unsigned, double> w;
+	const auto add = [&](unsigned x, double v) {
+		const auto found = w.find(x);
+		if(found == w.end()) w[x] = v;
+		else if(found->second >= 0 && std::abs(v) > std::abs(found->second)) found->second = v;
+	};
+	add(a, 1.0);
+	add(t, -1.0);
+	for(const auto x : theirs) add(x, -weight(x, true));
+	for(const auto x : ours) add(x, weight(x, false));
+	float our_land = 0.01f, their_land = 0.01f, our_navy = 0.01f, their_navy = 0.01f; // DAT_141dc14ec
+	for(auto const& [x, v] : w) {
+		const float land = float(preview_ai_land_strength(catalog, x)), navy = float(preview_navy_strength(catalog, x));
+		if(v < 0) { their_land -= land * float(v); their_navy -= navy * float(v); }
+		else { our_land += land * float(v); our_navy += navy * float(v); }
+	}
+	const float own = float(preview_ai_land_strength(catalog, a));
+	f.L = own / (own + their_land);
+	f.N = our_land / (their_land + our_land);
+	f.naval_share = int(std::floor(our_navy * 1000.f + 0.5f)) + int(std::floor(their_navy * 1000.f + 0.5f)) == 0 ? 0
+		: int(int64_t(std::floor(our_navy * 1000.f + 0.5f)) * 1000 / (int64_t(std::floor(our_navy * 1000.f + 0.5f)) + int64_t(std::floor(their_navy * 1000.f + 0.5f))));
+	auto const& ca = catalog.countries[a];
+	const bool weak = !(ca.military.manpower >= ca.economy.max_manpower / 2.0 || (f.N >= 0.75 && f.L >= 0.5));
+	if(f.L < 0.2) return f;
+	f.r = (f.N * 4.0 + f.L) / 5.0;
+	double threshold = weak ? 0.45 : 0.6;
+	if(ca.ai_personality == "ai_militarist") threshold -= 0.03;
+	else if(ca.ai_personality == "ai_capitalist") threshold += 0.05;
+	else if(ca.ai_personality == "ai_diplomat") threshold += 0.1;
+	f.possible = f.r >= threshold;
+	f.easy = f.possible && f.r >= 0.8 && f.L >= 0.7;
+	return f;
+}
 } // namespace
 } // namespace extension

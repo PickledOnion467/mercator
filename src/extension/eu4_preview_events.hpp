@@ -3342,6 +3342,34 @@ inline int preview_call_to_arms_score(preview_catalog const& catalog, unsigned c
 	score -= int(exhaustion * 5.0);
 	return score;
 }
+// The two sides a war of attacker on defender would have (preview_declare_war, and the AI's feasibility coalition):
+// each leader with its subjects whose type joins_overlords_wars, then the allies who accept the call, defender first.
+inline std::pair<std::vector<unsigned>, std::vector<unsigned>> preview_war_sides(preview_catalog const& catalog, unsigned attacker, unsigned defender) {
+	struct { std::vector<unsigned> attackers, defenders; } war{{attacker}, {defender}};
+	const auto join_subjects = [&](std::vector<unsigned>& side, unsigned leader) {
+		for(unsigned s = 1; s < catalog.countries.size(); ++s) {
+			auto const& k = catalog.countries[s];
+			if(k.overlord != leader || !k.owned || s == attacker || s == defender) continue;
+			const auto joins = catalog.subject_joins_overlord_wars.find(k.subject_type);
+			if(joins == catalog.subject_joins_overlord_wars.end() || !joins->second) continue;
+			if(std::ranges::find(war.attackers, s) != war.attackers.end() || std::ranges::find(war.defenders, s) != war.defenders.end()) continue;
+			side.push_back(s);
+		}
+	};
+	join_subjects(war.attackers, attacker);
+	join_subjects(war.defenders, defender);
+	const auto call_allies = [&](std::vector<unsigned>& side, std::vector<unsigned> const& other, unsigned leader, bool defensive) {
+		const auto allies = catalog.countries[leader].allies;
+		for(const auto ally : allies) {
+			if(!ally || ally >= catalog.countries.size() || !catalog.countries[ally].owned) continue;
+			if(std::ranges::find(war.attackers, ally) != war.attackers.end() || std::ranges::find(war.defenders, ally) != war.defenders.end()) continue;
+			if(preview_call_to_arms_score(catalog, ally, leader, other, defensive) > 0) side.push_back(ally);
+		}
+	};
+	call_allies(war.defenders, war.attackers, defender, true);
+	call_allies(war.attackers, war.defenders, attacker, false);
+	return {std::move(war.attackers), std::move(war.defenders)};
+}
 // A war begins between two countries (the declare-war button, declare_war_with_cb). Each side's subjects whose subject
 // type has joins_overlords_wars (common/subject_types) join on its side: eu4.exe's call-to-arms score gives such a
 // subject 1000 (FUN_140542b00, subject type flag +0x123), which the call accepts (score above 0). The price check against
@@ -3370,28 +3398,7 @@ inline void preview_declare_war(preview_catalog& catalog, unsigned attacker, uns
 		}
 	catalog.wars.push_back({{attacker}, {defender}, catalog.countries[attacker].name + L" against " + catalog.countries[defender].name});
 	auto& war = catalog.wars.back();
-	const auto join_subjects = [&](std::vector<unsigned>& side, unsigned leader) {
-		for(unsigned s = 1; s < catalog.countries.size(); ++s) {
-			auto const& k = catalog.countries[s];
-			if(k.overlord != leader || !k.owned || s == attacker || s == defender) continue;
-			const auto joins = catalog.subject_joins_overlord_wars.find(k.subject_type);
-			if(joins == catalog.subject_joins_overlord_wars.end() || !joins->second) continue;
-			if(std::ranges::find(war.attackers, s) != war.attackers.end() || std::ranges::find(war.defenders, s) != war.defenders.end()) continue;
-			side.push_back(s);
-		}
-	};
-	join_subjects(war.attackers, attacker);
-	join_subjects(war.defenders, defender);
-	const auto call_allies = [&](std::vector<unsigned>& side, std::vector<unsigned> const& other, unsigned leader, bool defensive) {
-		const auto allies = catalog.countries[leader].allies;
-		for(const auto ally : allies) {
-			if(!ally || ally >= catalog.countries.size() || !catalog.countries[ally].owned) continue;
-			if(std::ranges::find(war.attackers, ally) != war.attackers.end() || std::ranges::find(war.defenders, ally) != war.defenders.end()) continue;
-			if(preview_call_to_arms_score(catalog, ally, leader, other, defensive) > 0) side.push_back(ally);
-		}
-	};
-	call_allies(war.defenders, war.attackers, defender, true);
-	call_allies(war.attackers, war.defenders, attacker, false);
+	std::tie(war.attackers, war.defenders) = preview_war_sides(catalog, attacker, defender);
 	const auto def = catalog.cb_types.find(cb);
 	const auto goal = def == catalog.cb_types.end() ? catalog.wargoal_types.end() : catalog.wargoal_types.find(def->second.war_goal);
 	if(goal == catalog.wargoal_types.end()) {

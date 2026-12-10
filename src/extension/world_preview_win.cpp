@@ -4205,6 +4205,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					if(a && b) {
 						auto& c = data.catalog;
 						const auto saved_wars = c.wars; const double stab = c.countries[a].stability;
+						{
+							std::vector<std::vector<uint16_t>> owned(c.countries.size());
+							for(size_t p = 1; p < c.owners.size() && p < c.province_profiles.size(); ++p)
+								if(c.owners[p] && c.owners[p] < owned.size() && c.province_profiles[p].kind == preview_province_kind::land) owned[c.owners[p]].push_back(uint16_t(p));
+							const auto f = preview_ai_war_feasibility(c, owned, a, b, view.map_size_texels());
+							out << "wf L " << f.L << " N " << f.N << " r " << f.r << " naval " << f.naval_share << " possible " << f.possible << " easy " << f.easy << '\n';
+						}
 						preview_declare_war(c, a, b);
 						for(const auto x : c.countries[b].allies) out << "wa " << c.countries[x].tag << " defends " << c.countries[b].tag << " score " << preview_call_to_arms_score(c, x, b, c.wars.back().attackers, true) << '\n';
 						for(const auto x : c.countries[a].allies) out << "wa " << c.countries[x].tag << " attacks with " << c.countries[a].tag << " score " << preview_call_to_arms_score(c, x, a, c.wars.back().defenders, false) << '\n';

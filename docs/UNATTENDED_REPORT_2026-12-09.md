@@ -689,3 +689,17 @@ Catholic allies out of every Catholic war, unlike EU4 play. (2) Not ported for w
 terms, generals' traits, favours, the offensive call's other-war and stability terms, the defensive +50 case,
 coalition, empire and subject rules. Checks: 11 tests; both saves equal to the baselines; serial = parallel (2861d602 /
 f45007ac, unchanged: no war is declared in the headless year); guard 613 / 606 / 472, recruiters 266 / 157, treasury 400.
+
+## The AI's war feasibility (2026-12-10)
+
+Code: preview_ai_war_feasibility (eu4_preview_ai_threat.hpp), eu4.exe FUN_140131340 with the coalition weights of
+FUN_140130d30 and the constants read from the exe (4, 5, 0.2, 0.75, 0.01). The coalition is what the declaration would
+call in, now shared with preview_declare_war through preview_war_sides. Probe, 1444 start (L = own share, N = coalition
+share, r = (4N + L) / 5): Ottomans on Byzantium r 0.78, possible; Denmark on the Hansa 0.78, possible; France on England
+0.55, not possible; Poland on the Teutonic Order 0.65, not possible (personality threshold); Byzantium on the Ottomans,
+L 0.17 below 0.2, fails.
+Choices (not ported for want of inputs): the busy-army factor max(0.2, 1 - n / FUN_14033eb70), the +0xd10 unrest
+factor, the +0x289b flags, the +0x494 scaling, the emperor and independence cases (sides flag F), the plan re-check
+-0.02, and the weak flag's war-exhaustion and FUN_1407ac7f0 branches; each is taken at its neutral value.
+Checks: 11 tests; both saves equal to the baselines; serial = parallel (2861d602 / f45007ac); guard 613 / 606 / 472,
+recruiters 266 / 157, treasury 400. Still missing for AI wars: the antagonism map that seeds the war score.
