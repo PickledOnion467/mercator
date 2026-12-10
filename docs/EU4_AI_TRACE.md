@@ -1295,3 +1295,10 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   trend), and the save falls between the value with and without the 100,000 near term; the near term the save implies
   spreads widely (quartiles 40k / 59k / 115k), so it is not one wrong constant. Big countries have many such pairs,
   which is where the size correlation comes from. Next: which countries eu4.exe counts as near without a border.
+- Term combinations retested with the rescale (exact in 1444 / 1445): as ported 314 / 102; without the culture term
+  326 / 97; without religion terms 255 / 61; without the border term 279 / 49. The culture test is read right
+  (FUN_14036e300: primary culture +0xf30, its group at +0xd8, accepted cultures and accepted group via FUN_1403ec320 /
+  FUN_1403ec3c0) and Mercator's groups match common/cultures (piedmontese is Latin, so Savoy differs from France). The
+  culture term stays: dropping it is not eu4.exe's rule and loses in 1445. France's own list fits
+  (100,000 + cores) x r for Castile, Venice, Genoa and Aragon (116 / 69 / 35 / 73 against 114 / 71 / 36 / 72), as if its
+  near term applied but not its religion, culture and border terms; no reading of the code gives that yet.
