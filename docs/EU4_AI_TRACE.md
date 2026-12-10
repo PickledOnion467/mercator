@@ -1503,3 +1503,27 @@ DAT_14233dbc8, x 0.66 for coastal pairs and for the +0x360 target) and vRivalSco
   when already a rival; kept as a rival candidate (`FUN_14017eb30`, value / 1000) when at least 50000. So the
   antagonism map gets one term per country from RebuildEnemyList; the other 24 sources are wars, peace, insults,
   events and the like.
+
+**Attitude predicates (vtable slots, 2026-12-10; 1 = `FUN_14008f440`, 0 = `FUN_14008f450`).**
+| vtable | attitude | +0x18 | +0x20 | +0x28 | +0x30 | +0x38 | +0x40 |
+|---|---|---|---|---|---|---|---|
+| 141c3b4f0 | (unnamed) | 0 | 0 | 0 | 1 | 1 | 0 |
+| 141c3b568 | (unnamed) | 0 | 1 | 0 | 0 | 0 | 0 |
+| 141c3b5e0 | (unnamed) | 1 | 1 | 0 | 0 | 0 | 0 |
+| 141c3b658 | domineering | 1 | 0 | 1 | 0 | 1 | 0 |
+| 141c3b6d0 | threatened | 0 | 1 | 0 | 1 | 1 | 0 |
+| 141c3b748 | (unnamed) | 0 | 0 | 0 | 1 | 1 | 0 |
+| 141c3b7c0 | (unnamed) | 0 | 0 | 1 | 1 | 1 | 1 |
+| 141c3b838 | friendly | 0 | 0 | 0 | 1 | 1 | 0 |
+| 141c3b8b0 | protective | 0 | 0 | 1 | 1 | 1 | 1 |
+| 141c3b928 | outraged | 1 | 1 | 0 | 0 | 0 | 0 |
+| 141c3b9a0 | defensive | 0 | 0 | 0 | 1 | 1 | 0 |
+| 141c3ba18 | hostile | 1 | 0 | 0 | 0 | 0 | 0 |
+| 141c3ba90 | rivalry | 1 | 1 | 0 | 0 | 0 | 0 |
+| 141c3bb08 | human | 0 | 0 | 0 | 0 | 0 | 0 |
+| 141c3bb80 | neutral | 0 | 0 | 0 | 0 | 0 | 0 |
+The five unnamed ones are overlord, loyal, disloyal, rebellious and allied (by elimination; which is which is not
+read: 141c3b7c0 behaves like protective and is likely allied, 141c3b5e0 like rivalry and likely rebellious).
+In the call-to-arms score the attitude toward the caller gives +10 with +0x40 (in one call kind), -30 without
++0x30 or with +0x28 (not in that kind), -20 / -120 for each of +0x18 and +0x20 (with relation conditions), -100 when
+`FUN_1403d2d00`. Toward each enemy: -10 / -30 for +0x38 and +0x30, +20 for +0x18 and +0x20.

@@ -573,3 +573,7 @@ sources not found; Turkey's history add_splendor. Trust and the call-to-arms sco
 **1444 average unrest (2026-12-10).** 1 of 665 exact: the save's value is a cache taken during setup. It comes in
 quarter steps where Mercator gives whole numbers (one-province countries: -0.75 x 109, -1 x 58, -1.25 x 34), and part
 of it follows legitimacy. The 1445 save, after regular monthly updates, matches (guard: 472 within 0.05). Not changed.
+
+**1444 num_of_allies (2026-12-10).** 22 of 120 exact: of the save's 68 alliances, 52 were made by the AI on 11.12 and
+11.13 (start_date), i.e. the AI's alliance diplomacy in the first two days. Dice-driven AI choices, not a static
+target; Mercator's AI makes no alliances (open, with the rest of the AI diplomacy).
