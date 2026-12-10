@@ -391,3 +391,6 @@ Choice made: the noise term FUN_14018f0b0 is taken as 0 (gamestate +0x23a3 unset
 entry, which 314 exact matches rule out. Open: a term that grows with both countries' size (big countries high on
 both sides, corr(alpha, beta) +0.24, so not strength); the distance table's province positions are the remaining
 untested input. Until it is found the AI does not consume the list.
+- Threat list's cores term direction fixed (B's cores on A's land, as the save's has_core_claim): 1444 324 exact
+  (was 314), 1445 95 (was 102). Choice: kept, because the 1444 check compares the same state and agrees with the
+  save's own flag (325); the bit-to-key mapping is inferred.

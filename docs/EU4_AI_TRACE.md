@@ -1302,3 +1302,9 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   culture term stays: dropping it is not eu4.exe's rule and loses in 1445. France's own list fits
   (100,000 + cores) x r for Castile, Venice, Genoa and Aragon (116 / 69 / 35 / 73 against 114 / 71 / 36 / 72), as if its
   near term applied but not its religion, culture and border terms; no reading of the code gives that yet.
+- The +100,000 term's flag (B's relation about A, +0x45 bit 3) is loaded by FUN_140a65920 from a yes/no key (token
+  0x2eab); the save's relation keys are has_culture_group_claim, has_changed, has_core_claim, has_claim and a few more.
+  Using the save's has_core_claim in place of Mercator's term: 325 exact (1444) against 320; has_claim 318, none 320.
+  Mercator had the direction reversed (A's cores on B's land); now B's cores on land A owns: 1444 324 exact (was 314),
+  1445 95 (was 102, after 83 simulated days). Kept for the same-state save; the token-to-key mapping is inferred, not
+  read from a token table.

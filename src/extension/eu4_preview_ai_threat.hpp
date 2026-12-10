@@ -92,10 +92,11 @@ inline std::vector<preview_threat_entry> preview_ai_threat_list(preview_catalog 
 		const int ratio = (n_a * 1000 * 1000) / (n_b * 1000);
 		if(ratio > 3000 && r < 0x4000) continue;
 		// Base: the emperor +50,000 (noise FUN_14018f0b0 is 0 with gamestate +0x23a3 clear); +100,000 when the relation
-		// carries "owns core provinces" (relation flag 0x45 bit 8): B owns cores of A.
+		// carries bit 3 of +0x45 in B's relation record about A, read from the save key `has_core_claim`
+		// (FUN_140a65920): B holds a core on a province A owns.
 		int base = cb.is_emperor ? 50000 : 0;
 		bool owns_cores = false;
-		for(auto const& p : owned[b]) if(preview_has_core(catalog, p, a)) { owns_cores = true; break; }
+		for(auto const& p : owned[a]) if(preview_has_core(catalog, p, b)) { owns_cores = true; break; }
 		if(owns_cores) base += 100000;
 		// A's aggressive expansion towards B (FUN_140383db0, whole points) x -1000 (x -5000 for the emperor), doubled and
 		// + n_B x 1000 when B is a human player: the gamestate table +0x1d48 is non-zero for players (the threat test is
