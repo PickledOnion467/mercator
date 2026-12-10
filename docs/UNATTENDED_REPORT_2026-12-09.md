@@ -451,3 +451,9 @@ exact dump; tools/eu4_parity/trade_check.py compares them with a save's trade bl
   4.65 (156 countries at 4.90), 6.82 -> 6.64, -4.90 -> -4.67. Prestige falls between the saves (4.96 -> 4.90), so a
   stale value does not explain it. The scaling of the prestige static modifier needs tracing in eu4.exe; Mercator keeps
   prestige / 100 until then (no fitted offset).
+- Solved: the prestige static modifier's terms are held in eu4.exe's fixed point (1000 = 1.0), truncated toward zero:
+  0.15 x 4.9 / 100 = 0.00735 is 0.007, which is the "0.25 less prestige" above (4.667 for 4.9, 6.667 for 6.82, -4.667
+  for -4.9). preview_apply_prestige_and_marriages now truncates each term. Results: trade power exact 144 -> 569 of
+  1,552 entries, and 90 -> 466 of 940 where merchants match; 1445 income_2 75 -> 76; 1444 income_1 217 -> 218; no value
+  type lost a match in either save. 11 tests pass; guard unchanged (613 / 605 / 472 / 268 with 157 / 399); one year
+  serial = parallel (state 9236d6c7, units 0d8bf5f9), 10.0 s a year.

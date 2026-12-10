@@ -6782,7 +6782,11 @@ inline void preview_apply_republican_tradition(preview_catalog& catalog) {
 inline void preview_apply_prestige_and_marriages(preview_catalog& catalog) {
 	for(auto& k : catalog.countries) {
 		if(const double share = k.prestige / 100.0; share != k.prestige_applied) {
-			for(auto const& [key, value] : catalog.prestige_static_modifiers) k.start_modifiers[key] += value * (share - k.prestige_applied);
+			// Each scaled term is held in eu4.exe's fixed point (1000 = 1.0), truncated toward zero: the 1445 save's trade
+			// power factor (val / max_pow) has 0.15 x 4.9 / 100 = 0.00735 as 0.007 (156 countries at prestige 4.90; -4.90
+			// gives -0.007).
+			const auto term = [](double value, double scale) { const double x = value * scale * 1000.0; return std::trunc(x + (x < 0 ? -1e-6 : 1e-6)) / 1000.0; };
+			for(auto const& [key, value] : catalog.prestige_static_modifiers) k.start_modifiers[key] += term(value, share) - term(value, k.prestige_applied);
 			k.prestige_applied = share;
 		}
 		if(const double count = double(k.royal_marriages.size()); count != k.marriages_applied) {
