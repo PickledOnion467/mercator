@@ -569,3 +569,7 @@ save's own DLCs (DLCS=meta1444.txt) splendor goes from 0 to 641 of 665 exact; th
 hashes (57015ffd / e7327db2) are unchanged. Left: the 1444 save has no lucky nations (game rule), Mercator always
 gives the 1445 save's eight the luck static; Ming, Portugal, Vijayanagar and Timurids gain 3 – 5 a month there from
 sources not found; Turkey's history add_splendor. Trust and the call-to-arms score are traced (EU4_AI_TRACE.md).
+
+**1444 average unrest (2026-12-10).** 1 of 665 exact: the save's value is a cache taken during setup. It comes in
+quarter steps where Mercator gives whole numbers (one-province countries: -0.75 x 109, -1 x 58, -1.25 x 34), and part
+of it follows legitimacy. The 1445 save, after regular monthly updates, matches (guard: 472 within 0.05). Not changed.

@@ -1446,3 +1446,25 @@ Start values in the 1444 save (11,724 relations): rivals 40 (1,000) or 38 (107),
 trust_on_start 35 from common/subject_types), overlords 75 or 85, tributaries 70 (trust_on_start 20), past wars 45,
 historical rivals 25, historical friends 60, co-belligerents 55, some core-claim targets 40. The rule writing those
 start values is not found yet (the 38/40 split does not follow the yearly drift); trust is not modelled in Mercator.
+
+**AI attitudes (traced 2026-12-10).** `CAIStrategy::CalcAttitudes` (`FUN_140184180`, ai_strategy.cpp:0x9dc) sets each
+relation's attitude (relation +0x28) to `FUN_140a67390(relation)`: neutral-default (registry +0x40) unless some type
+scores higher; every registered type (registry +0x10 list, `FUN_1400e84b0`) is asked through vtable +0x70 for an int
+score, the current attitude's score x 1.5 (0x5dc / 1000), and the highest positive wins. Countries without land or
+undiscovered capitals get the "no attitude" object `DAT_142357b98`. The save stores the result as
+`active_relations.<TAG>.attitude` (1444 save: 101,075; neutral 96,813, friendly 1,660, rivalry 1,159, hostile 839,
+threatened 174, overlord 138, allied 132, loyal 125, domineering 18, disloyal 11, protective 5) - an exactness target.
+Score functions (vtable -> +0x70): human `141c3bb08` -> `FUN_1400e66b0`; neutral `141c3bb80` -> `FUN_1400e66c0`;
+rivalry `141c3ba90` -> `FUN_1400e67f0`; hostile `141c3ba18` -> `FUN_1400e6850`; friendly `141c3b838` -> `FUN_1400e7310`;
+defensive `141c3b9a0` -> `FUN_1400e71c0`; protective `141c3b8b0` -> `FUN_1400e7b10`; domineering `141c3b658` ->
+`FUN_1400e7cd0`; outraged `141c3b928` -> `FUN_1400e6c00`; threatened `141c3b6d0` -> `FUN_1400e7730`; and five more
+(`141c3b4f0`, `141c3b568`, `141c3b5e0`, `141c3b748`, `141c3b7c0` -> `FUN_1400e6dd0`, `FUN_1400e80c0`, `FUN_1400e8210`,
+`FUN_1400e7f80`, `FUN_1400e7e50`) for overlord, loyal, disloyal, rebellious and allied.
+- Neutral: 750, or 1 for a rival (country +0x2248 list), overlord or subject, ally (`FUN_140a68d50`) or when
+  `FUN_1403b9120`; 20,000,000 when relation flag 4 (`FUN_140a759a0`).
+- Hostile: 0 for a rival, overlord or subject; 20,000,000 with relation flag 2; 1,000,000 when `FUN_1403b9120`;
+  otherwise it needs an antagonism entry (strategy map +0x4e8) above 24 and the two AI desire values
+  (`FUN_14017d790` / `FUN_14017d7f0`) below 100 and opinion below 100: base 1000 (2000 when the other has flag on us),
+  /2 under 100 antagonism, x2 / x4 / x8 from 200 / 300 / 400; x2 ... x10 for opinion below 0 / -50 / -100 / -150 /
+  -200, /2 from 50; times min(3000, the province-wanting score `FUN_1403ae8f0`) / 1000.
+So attitudes need the AI strategy's antagonism map first; that map is the next piece to port.
