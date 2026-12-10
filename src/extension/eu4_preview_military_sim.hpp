@@ -76,6 +76,99 @@ inline double preview_navy_strength(preview_catalog const& catalog, unsigned cou
 	}
 	return double((total << 15) / 0x50000) / 32768.0;
 }
+// The AI's land strength (eu4.exe FUN_14093c790, kept at country +0x96c0 and compared by the threat list FUN_140189e70),
+// in thousandths. A quadratic in thousandths, as the exe's Taylor-series defines: p0 + p1 (x - o) + p2 (x - o)^2.
+inline int64_t preview_ai_taylor(int64_t x, int64_t origin, int64_t p0, int64_t p1, int64_t p2) {
+	const int64_t d = x - origin;
+	return std::max<int64_t>(0, p0 + p1 * d / 1000 + int64_t(int32_t(d * d / 1000)) * p2 / 1000);
+}
+// NMilitary.DAMAGE_STRENGTH_FACTOR_* (origin 1, 1, 0.34, -0.112).
+inline int64_t preview_ai_damage_poly(int64_t x) { return preview_ai_taylor(x, 1000, 1000, 340, -112); }
+// FUN_140aeddf0: base^n in 17.15 fixed point by repeated squaring (n < 16 by plain products).
+inline int64_t preview_ai_fixed_pow(int64_t base, unsigned n) {
+	if(n == 0) return 0x8000;
+	if(n < 16) { int64_t r = base; for(unsigned i = 1; i < n; ++i) r = r * base >> 15; return r; }
+	const int64_t sq = base * base >> 15;
+	if((n & 1) == 0) return preview_ai_fixed_pow(sq, n >> 1);
+	return base * preview_ai_fixed_pow(sq, n >> 1) >> 15;
+}
+// A regiment type's damage value for a country (FUN_140ae01d0, with FUN_140adb070, FUN_1403c77c0, FUN_140ae00e0 and
+// FUN_140341820), in thousandths. Per phase, NMilitary.COMBAT_PIP_IMPORTANCE (1.04573, read as (int64)(float x 32768 +
+// 0.5) = 34266 by FUN_1414a7270) ^ (FIRE_PIP_MULT 3 x (offensive + defensive fire) + MORALE_PIP_MULT 2 x (offensive +
+// defensive morale)), shock likewise with SHOCK_PIP_MULT 3, rounded to thousandths in float. Fire x the damage poly of
+// (1 + fire_damage) / (1 + fire_damage_received), shock likewise; each x the category's fire / shock value (technology
+// + modifiers; artillery x (1 + backrow_artillery_damage)); summed; x (1 + infantry/cavalry/artillery_power); x military
+// tactics (0.5 + technology + military_tactics, FUN_1403c74a0) x discipline (FUN_1403c77c0); x the morale ratio r =
+// (1 + morale_damage) / max(1 + morale_damage_received, 0.1) over its damage poly clamped to 0.5 - 2.0 (FUN_140ae00e0);
+// x discipline again (FUN_140341820: 1 + discipline, at least 0.01). The native ferocity term (natives' tag only) and the
+// nomad terrain term (only with a province, which this call does not pass) do not apply.
+inline int64_t preview_ai_regiment_damage(preview_country const& c, preview_unit_type const& t) {
+	const auto mod = [&](char const* key) {
+		const auto found = c.start_modifiers.find(key);
+		return found == c.start_modifiers.end() ? int64_t(0) : int64_t(std::llround(found->second * 1000.0));
+	};
+	const auto phase = [](int exponent) {
+		const float p = float(preview_ai_fixed_pow(34266, unsigned(std::max(0, exponent))));
+		float x = p * 3.0517578e-5f * 1000.0f + 0.5f;
+		if(p * 3.0517578e-5f < 0.0f) x = std::floor(x);
+		return int64_t(x);
+	};
+	const int morale_pips = int(t.pips[1] + t.pips[2]);
+	const int64_t fire_phase = phase(int(t.pips[3] + t.pips[4]) * 3 + morale_pips * 2);
+	const int64_t shock_phase = phase(int(t.pips[5] + t.pips[6]) * 3 + morale_pips * 2);
+	const auto ratio = [&](char const* dealt, char const* received) {
+		const int64_t below = mod(received) + 1000;
+		return below == 0 ? int64_t(-1) : (mod(dealt) + 1000) * 1000 / below;
+	};
+	const int64_t fire_part = preview_ai_damage_poly(ratio("fire_damage", "fire_damage_received")) * fire_phase / 1000;
+	const int64_t shock_poly = preview_ai_damage_poly(ratio("shock_damage", "shock_damage_received"));
+	const size_t kind = t.kind == "cavalry" ? 1 : t.kind == "artillery" ? 2 : 0;
+	static constexpr std::array<char const*, 3> fire_keys{"infantry_fire", "cavalry_fire", "artillery_fire"};
+	static constexpr std::array<char const*, 3> shock_keys{"infantry_shock", "cavalry_shock", "artillery_shock"};
+	static constexpr std::array<char const*, 3> power_keys{"infantry_power", "cavalry_power", "artillery_power"};
+	int64_t fire = mod(fire_keys[kind]), shock = mod(shock_keys[kind]);
+	if(kind == 2) {
+		const int64_t backrow = mod("backrow_artillery_damage") + 1000;
+		fire = backrow * fire / 1000;
+		shock = backrow * shock / 1000;
+	}
+	int64_t d = int64_t(int32_t(shock * int64_t(int32_t(shock_poly * shock_phase / 1000)) / 1000)) + int64_t(int32_t(fire * fire_part / 1000));
+	d = (mod(power_keys[kind]) + 1000) * d / 1000;
+	const int64_t discipline = std::max<int64_t>(10, 1000 + mod("discipline"));
+	const int64_t tactics = 500 + mod("military_tactics");
+	d = d * (tactics * discipline / 1000) / 1000;
+	const int64_t morale_received = std::max<int64_t>(100, mod("morale_damage_received") + 1000);
+	const int64_t r = (mod("morale_damage") + 1000) * 1000 / morale_received;
+	d = d * (r * 1000 / std::clamp<int64_t>(preview_ai_damage_poly(r), 500, 2000)) / 1000;
+	return d * discipline / 1000;
+}
+// A country's land strength (FUN_14093c790 over its armies, FUN_140d46800 per army, FUN_140ae0f00 per regiment), as a
+// real number (the exe's 17.15 value / 32768). Regiment = men (thousandths of a full regiment) x the morale factor
+// (MORALE_STRENGTH_FACTOR_* in the country's maximum morale, origin 4) x the type's damage value; drill's factor is 1.0 at
+// no drill and the per-type factor FUN_140ae1330 is 1.0 without unit-type modifiers, which Mercator does not model. Army =
+// the sum of (s << 30) / (1000 << 15). Not modelled: the supply term (INSUFFICIENT_SUPPORT, armies above their
+// province's supply) and the x (0.25 + 0.75 x months / 18) for a unit type unlocked under 18 months ago.
+inline double preview_ai_land_strength(preview_catalog const& catalog, unsigned country) {
+	if(country == 0 || country >= catalog.countries.size()) return 0.0;
+	auto const& c = catalog.countries[country];
+	const int64_t morale = std::llround(preview_max_morale(c, false) * 1000.0);
+	const int64_t morale_factor = preview_ai_taylor(morale, 4000, 6233, 2057, 82);
+	std::vector<int64_t> damage(catalog.unit_types.size(), -1);
+	int64_t total = 0;
+	for(auto const& army : catalog.armies) {
+		if(army.navy || army.owner != country) continue;
+		int64_t sum = 0;
+		for(auto const& regiment : army.units) {
+			if(regiment.type >= catalog.unit_types.size() || !catalog.unit_types[regiment.type].land()) continue;
+			if(damage[regiment.type] < 0) damage[regiment.type] = preview_ai_regiment_damage(c, catalog.unit_types[regiment.type]);
+			const int64_t men = std::llround(double(regiment.strength) * 1000.0);
+			const int64_t s = int64_t(int32_t(morale_factor * men / 1000)) * damage[regiment.type] / 1000;
+			sum += (s << 30) / 0x1f40000;
+		}
+		if(total + sum > 0) total += sum;
+	}
+	return double(total) / 32768.0;
+}
 inline bool preview_at_war(preview_catalog const& catalog, unsigned a, unsigned b) {
 	if(!a || !b || a == b) return false;
 	for(auto const& war : catalog.wars) {

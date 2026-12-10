@@ -4160,6 +4160,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					put("army_tradition", k.military.army_tradition);
 					put("navy_tradition", k.navy_tradition);
 					put("navy_strength", preview_navy_strength(cat, id));
+					put("ai_land_strength", preview_ai_land_strength(cat, id));
 					put("mercantilism", k.mercantilism);
 					put("splendor", k.splendor);
 					put("num_of_allies", double(k.allies.size()));
