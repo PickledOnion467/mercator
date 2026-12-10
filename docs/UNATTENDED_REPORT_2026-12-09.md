@@ -372,3 +372,22 @@ Started without asking, as the goal requires (the earlier question to the user w
   cache's content or refresh time; traced as far as the cache writers, not fitted.
 - The threat list's size factor is not blocked: the 1445 save shows it too (Austria x 4.1, minors x 0.5), and the
   list is cleared before each rebuild, so it is a term of the formula that grows with the AI's size, still untraced.
+
+### Threat list, where it stands (end of this stretch)
+
+Commits: 445cdba (port), 4074367 / c61a444 / d91777e / 3eca30f (traces), ff9087c (rescale to 400, one-way subject
+skip), 6940d62 / 44b5c00 / 1c3d368 / cb2c3b4 (size factor traced), and this commit (+0x1c74 = cored coastal provinces,
+FUN_14093fe30). Exactness checker, tests (11 of 11) and the 1444 dump are identical to the baseline throughout: the
+threat list is dump-only.
+
+| | England1444_11_13 (day 2) | France1445_02_02 (day 83) |
+|---|---|---|
+| shared pairs | 3,252 | 3,254 |
+| exact (before the rescale fix) | 281 | - |
+| exact (now) | 314 | 102 |
+| median Mercator / save | 0.988 (was 1.35) | 1.14 |
+
+Choice made: the noise term FUN_14018f0b0 is taken as 0 (gamestate +0x23a3 unset); set, it would add +-400,000 per
+entry, which 314 exact matches rule out. Open: a term that grows with both countries' size (big countries high on
+both sides, corr(alpha, beta) +0.24, so not strength); the distance table's province positions are the remaining
+untested input. Until it is found the AI does not consume the list.

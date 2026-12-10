@@ -10,7 +10,7 @@
 namespace extension {
 namespace {
 struct preview_threat_map {
-	std::vector<int> provinces, ports;                     // +0x1344, +0x1c74 (coastal provinces)
+	std::vector<int> provinces, ports;                     // +0x1344, +0x1c74 (cored coastal provinces)
 	std::vector<std::unordered_map<unsigned, int>> borders; // +0x1c38[B]: province-to-province borders with B
 	std::vector<int64_t> strength;                         // +0x96c0, 17.15
 };
@@ -26,7 +26,8 @@ inline preview_threat_map preview_threat_inputs(preview_catalog const& catalog) 
 		const auto owner = catalog.owners[p];
 		if(!owner || owner >= n || catalog.province_profiles[p].kind != preview_province_kind::land) continue;
 		++m.provinces[owner];
-		if(catalog.province_profiles[p].coastal) ++m.ports[owner];
+		// +0x1c74 (FUN_14093fe30): coastal provinces (+0x468 sea link, +0x550 set) whose core list +0x490 holds the owner.
+		if(catalog.province_profiles[p].coastal && preview_has_core(catalog, uint16_t(p), owner)) ++m.ports[owner];
 		// FUN_14040e770: each neighbour owned by another country adds one border with it.
 		if(p < catalog.neighbors.size())
 			for(const auto q : catalog.neighbors[p])
