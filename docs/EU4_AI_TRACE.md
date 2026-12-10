@@ -1283,3 +1283,10 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   Austria 4.1, England 3.5, Poland 3.6 (log correlation 0.57 with development). CalcObjectives clears the list and its
   hash first (FUN_14017b1a0: FUN_140191010(+200), FUN_14008eb80(+0xe0)), so nothing accumulates across rebuilds. The
   factor is therefore in the formula, for a term that grows with A's size, and is still unidentified.
+- Not strength: fitting log(Mercator/save) = alpha_A + beta_B over the unrescaled 1444 lists, the 256 countries in both
+  roles give corr(alpha, beta) = +0.24 (a strength error enters as S_B / S_A and would give about -1). Big countries
+  run high on both sides. The border term reads right: +0x1c38 as 1 per province (x 25) loses matches in both saves
+  (279 vs 314 in 1444, 49 vs 102 in 1445). FUN_140189e70 lines reread against the port: AE term, human-only date
+  boost (relation +0x34 within 100 days), the reach DAT_14233dbc8 / 2 on both +0x1c74 >= 1, the near distance from B's
+  table and the far one from A's all agree. Open: the size-correlated term on both sides; untested inputs are
+  +0x1c74 (taken as coastal provinces) and the distance table +0x23b0 (the province positions +0x7c).
