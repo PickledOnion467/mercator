@@ -1250,3 +1250,8 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   and by `FUN_140773b20` / `FUN_1407760b0` (game setup, called from the loading code `FUN_14081ab20` / `FUN_140776b90`).
   The constructor `FUN_14093c5e0` sets it to -1.0 (invalid; readers then compute it fresh). Which of these last
   wrote it before the 1444.11.13 save, and what +0x7484 is, are not traced.
+- Per-AI factor, pair by pair (save / Mercator): Bourbonnais 0.25 - 0.30 on all four pairs (Nevers, Armagnac,
+  Auvergne, Burgundy), so a single factor on the AI's side, not a term; Granada 0.23, France 0.43, Austria 0.42; Savoy
+  0.36 - 0.68 (not constant). Bourbonnais is a French appanage and France and Austria hold subjects, so the next lead
+  is the AI's own strength: whether the army list at country +0xd18 that `FUN_14093c790` sums also holds armies under
+  the country's command (subjects', the overlord's) that Mercator's per-owner sum leaves out.
