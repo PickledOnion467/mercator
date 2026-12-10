@@ -323,3 +323,8 @@ parallel (a36e9008 / 506db4b6), guard unchanged.
   modifier step, so the rest arrives through the navy_tradition modifier from fleet activity (light ships protecting
   trade). There is no define for it, and which fleets protect trade is an AI mission choice. Mercator's AI does not
   assign fleet missions, so this cannot be exact before the AI's fleet missions are ported; it joins the AI items.
+- Trade income two days in (income_2, 0 of 665 exact) is a start transient in EU4 itself: the 1444.11.13 save's trade
+  income is a median 1.58x (quartiles 1.35 / 1.58 / 1.87) the same countries' income in the 1445.2.2 save (338
+  countries above 0.3). Mercator's values sit near the settled level. So the day-2 comparison does not measure the
+  trade formula; the 83-day one (11% exact, spread about 10%) does. Whether EU4's start value comes from trade
+  values settling over the first months is not traced.
