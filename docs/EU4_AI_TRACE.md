@@ -1155,3 +1155,24 @@ defensive_fire) + MORALE_PIP_MULT (2) x (offensive_morale + defensive_morale)), 
   does not feed the strength. The strength chain is now read in full; the port goes into
   eu4_preview_military_sim.hpp beside `preview_navy_strength`, using the military modifiers already built in
   eu4_preview_military.hpp. Its only check is end to end, through the saves' `threat` values.
+
+**Threat list inputs identified (2026-12-09).** The army strength chain is ported as `preview_ai_land_strength`
+(eu4_preview_military_sim.hpp, dumped as `ai_land_strength`). The rest, from the docs and new decompiles:
+- +0x1228 is the religion and +0x1228 +0x88 its group: +50,000 same religion, +25,000 same group. +0xf30 +0xd8 is the
+  culture group; +40,000 when they differ and `FUN_14036e300` (accepted culture, through either side's secondary
+  culture) fails. (Correcting the reading above: "religion" there was the culture group.)
+- +0x2148 is the historical friends list (`FUN_1403c4e90`): B skips A when A is its historical friend.
+- +0x1fc8 is the number of revolts (the skip compares revolts).
+- `FUN_14036e510(A, B)`: B holds a usable casus belli on A. It reads B's relation to A (+0x1510 [A]) and its CB list
+  (+0x50); a CB whose +0x230 is set counts outright, and otherwise when A's provinces are at most MAX_ANNEX_SIZE or the
+  war-goal estimate (`FUN_140975d40` / `FUN_140979060`) is at most MAX_WARSCORE. With the null tag `---` it returns 0,
+  so the opening skip test is always true. Term: +50,000 x min(n_B, 4) when B has a CB on A and A has none on B.
+- +0x2398 / +0x23b0 are the per-country distance tables (ushort, x 1000): the "coalition branch" above is the
+  near-country branch. With both countries coastal (+0x1c74 > 0) the reach is DIPLOMATIC_INTEREST_DISTANCE / 2,
+  otherwise 0 (bordering only). Near: + 25 x A's +0x1c38[B] + 100,000 (x 1.5 twice, below). Far: x (cap - d) / cap,
+  cap = min(7 x n_A, 300) x 1000, only when n_A < n_B and B is the stronger; else 0.
+- `FUN_140a1def0(A +0x14b0, B)`: B owns a province adjacent (the +0x168 neighbour list, type 3 excluded) to the province
+  at A's +0x14b0 (likely the capital): x 1.5.
+Still unidentified: A's +0x1c38[B] (an int per country), A's +0x14b0 +0x338 list, the relation flag 0x45 bit 8
+(+100,000), `FUN_140a6ade0` (a relation test in the first skip) and the gamestate per-country table +0x1d48 (the border
+doubling and the date term).
