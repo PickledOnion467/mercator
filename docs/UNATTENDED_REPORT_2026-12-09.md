@@ -971,3 +971,33 @@ is the old log bug, fixed in this commit). Mercator ran at 12.45 s per game year
   player, so player-led wars are not the cause. AI alliances need the befriend map (`FUN_14018c8f0`, checkable against
   the save's `befriend` lists), the friendly attitude, the acceptance and the foreign minister: recorded in
   docs/EU4_AI_TRACE.md, not ported.
+
+### Whole game to 1821 with ideas, pool and stability (2026-12-10, build 0e9f0b2)
+
+| year | wars EU4 / M | owned EU4 / M | alliances EU4 / M | treasury EU4 / M | development EU4 / M |
+|---|---|---|---|---|---|
+| 1450 | 10 / 18 | 637 / 664 | 478 / 14 | 64k / 87k | 19005 / 18838 |
+| 1600 | 7 / 14 | 260 / 649 | 278 / 14 | 175k / 2094k | 30492 / 33929 |
+| 1700 | 6 / 16 | 172 / 645 | 210 / 14 | 489k / 3894k | 42831 / 40850 |
+| 1800 | 1 / 33 | 129 / 638 | 143 / 14 | 1335k / 5977k | 58625 / 45764 |
+| 1820 | 7 / 29 | 122 / 636 | 132 / 14 | 1843k / 6452k | 60965 / 46691 |
+
+Wars started: EU4 624, Mercator 198 (166 with spending alone, 81 before). Development at 1820: 46,691 (45,402 before the
+ideas build). 13.1 s a game year. The remaining gaps trace to two unported systems: AI alliances (wars, consolidation)
+and the AI building spender `FUN_140119320` (treasury, late development); both are mapped in docs/EU4_AI_TRACE.md.
+
+## Final status 2026-12-10, late (supersedes every status section above)
+
+- **Items 1 – 8 done** (6 and 8 needed no code). **Item 9 open.**
+- **Commits of this stretch:** 3642b67, 2bfaad0, e38f631, 0e9f0b2, 5b96434, 7261f88, 91f2983, 962bc5b. Code: 3642b67
+  (technology and development spending), 0e9f0b2 (ideas, short-term pool, stability), 5b96434 (coring), 7261f88
+  (inflation). Nothing is pushed.
+- **Exactness:** 1444 and 1445 country and province values identical to the baseline before this stretch (no value
+  type lost matches). **Guard:** 613 / 606 / 472, recruiters 266 / 157, treasury 400, unchanged. Serial = parallel
+  (cb365167 / eb472717). 11 tests pass.
+- **Choices:** the block guard's country value (+0x3e8 / +0x3ec / +0x3f0) taken as 0 (no writer found); group flag
+  +0x5b0 unset; the reduce-inflation script check passing; coring's colonial, trade-company and capital-halving terms
+  not applying; stability purchases skipped in comparison runs (the save's are replayed).
+- **Open, static work left (none blocked by launching EU4):** the AI building spender (`FUN_140119320`, about 2,000
+  decompiled lines), and AI alliances (befriend map `FUN_14018c8f0`, nine attitudes, acceptance `FUN_14039d260`,
+  foreign minister). Both are large multi-session ports.
