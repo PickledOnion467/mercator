@@ -773,3 +773,12 @@ the negative terms (alliance trust, coalitions, historical lists, league, curia,
 not ported for want of inputs. Checks: 11 tests; country and province values equal to both baselines; serial =
 parallel (2861d602 / f45007ac); guard 613 / 606 / 472, recruiters 266 / 157, treasury 400.
 Next for AI wars: the rest of conquer_prov (FUN_140183420's other terms), then the score.
+
+## Antagonism: the list merge (2026-12-10)
+
+Code: the merge FUN_14017fc00 in preview_ai_enemy_antagonism. When the largest entry is above 400, it becomes 400 and
+the others are scaled by 400 / top, as the exe's integer steps do. This explains the 400 ceiling of the saved AI lists.
+- The rule on the save's own conquer_prov: 2,179 of 3,256 exact (1,859 before).
+- Mercator: 1444 210 of 3,213 (198), 1445 864 of 3,103 (800), limited by its wanted provinces.
+Checks: 11 tests; values equal to both baselines; serial = parallel (2861d602 / f45007ac); guard unchanged (613 / 606 /
+472, recruiters 266 / 157, treasury 400).

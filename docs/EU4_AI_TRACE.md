@@ -1652,3 +1652,9 @@ Checked with the save's own conquer_prov (England1444_11_13, 3,256 pairs): base 
 for a different religion and + 50 for a different religion group 1,859 exact, and the save above the prediction for
 31 only. The remaining gaps are downward: ratios of 2/3 (208 pairs, applied after the 400 cap), 0.8, 0.83 and 0.5,
 and fixed steps (-75, -133, -100), i.e. the alliance, coalition and historical-list terms and a factor not located.
+
+**The strategy lists' merge `FUN_14017fc00` (read 2026-12-10).** Run on each sorted list: when the first (largest)
+entry is above 400 it becomes 400, and every other v becomes round(v x 1000 / f) with f = top x 1000 x 1000 / 400000
+(integer). This is the save's 400 ceiling for threat, antagonize and befriend, and the 2/3, 4/5, 5/6, 1/2 ratios seen
+above. With it, RebuildEnemyList's term on the save's own conquer_prov is exact for 2,179 of 3,256 antagonize entries
+(1,859 before); the rest are mostly lowered further, i.e. other sources raise the top entry before the merge.

@@ -235,6 +235,19 @@ inline std::vector<std::pair<unsigned, int>> preview_ai_enemy_antagonism(preview
 		}
 		if(v >= 1000) out.push_back({x, int((v + 500) / 1000)});
 	}
+	// The strategy's merge FUN_14017fc00 on the sorted list: when the first (largest) entry is above 400, it becomes 400
+	// and every other v becomes round(v x 1000 / f), f = top x 1000 x 1000 / 400000. This is the save's 400 ceiling and the
+	// k / (k + 1) ratios (England1444_11_13 with its own conquer_prov: 2,179 of 3,256 exact, from 1,859).
+	std::ranges::stable_sort(out, [](auto const& l, auto const& r) { return l.second > r.second; });
+	if(!out.empty() && out.front().second > 400) {
+		const int64_t f = int64_t(out.front().second) * 1000 * 1000 / 400000;
+		out.front().second = 400;
+		for(size_t i = 1; i < out.size(); ++i) {
+			int64_t w = int64_t(out[i].second) * 1000 * 1000 / f;
+			w += w < 0 ? -500 : 500;
+			out[i].second = int(w / 1000);
+		}
+	}
 	return out;
 }
 // The AI's military feasibility of a war of a on t (eu4.exe FUN_140131340, ai_foreignminister.cpp; docs/EU4_AI_TRACE.md
