@@ -882,3 +882,31 @@ conquer_prov, so the target lists are thin.
 - Checks: 11 tests pass; serial = parallel (56f9647b / 37fa06bd); guard 613 / 606 / 472, recruiters 266 / 157,
   treasury 400; 1444 and 1445 exactness identical.
 - Open: the gate that keeps EU4's lists short, needed before the score can drive AI wars.
+
+
+## Whole game to 1821 with AI wars and peace (2026-12-10, items 4 and 5)
+
+Mercator (build of 8eb1e60, MERCATOR_EVENT_SEED default, D:/mercator_runs/full_aiwar/g-years.txt) against the EU4 study
+(D:/eu4_study/full_run_1, D:/mercator_runs/study/eu4-years.txt). Countries are the whole world; treasury is the sum.
+
+| year | wars E/M | owned E/M | alliances E/M | treasury E/M | development E/M | regiments E/M |
+|---|---|---|---|---|---|---|
+| 1460 | 12 / 8 | 566 / 661 | 464 / 14 | 52411 / 174657 | 19341 / 18523 | 3870 / 4514 |
+| 1620 | 13 / 6 | 235 / 653 | 251 / 14 | 194691 / 1844122 | 33393 / 18523 | 5099 / 5211 |
+| 1660 | 4 / 10 | 194 / 653 | 214 / 14 | 306659 / 2315075 | 38287 / 18523 | 5932 / 5308 |
+| 1700 | 6 / 9 | 172 / 653 | 210 / 14 | 489251 / 2813773 | 42831 / 18523 | 7528 / 5419 |
+| 1740 | 5 / 9 | 146 / 653 | 158 / 14 | 606166 / 3337669 | 50425 / 18523 | 9600 / 5483 |
+| 1780 | 6 / 9 | 135 / 653 | 146 / 14 | 999034 / 3886735 | 56357 / 18523 | 11567 / 5566 |
+| 1820 | 7 / 8 | 122 / 653 | 132 / 14 | 1842920 / 4457049 | 60965 / 18523 | 14480 / 5635 |
+
+wars started in total: EU4 624 (years 1445-1821), Mercator 81; mean s/year 12.74
+
+Reading:
+- The game runs to 1821 without stopping, at 12.7 s a game year.
+- Wars: AI wars start (81 in all, 76 of them before 1470) and end with peace deals. After that almost none start: EU4
+  starts 624. The war targets are thin (the province score's gate, above), and the wars still open late are ones the
+  AI's peace pass skips (with the player as a leader).
+- Owned 653 against EU4's 122, alliances 14 against 132-464, development flat at 18,523 against 19,341 -> 60,965,
+  treasury 2-8 times EU4's: the AI makes no alliances and never spends monarch power or its savings (technology, ideas,
+  development, buildings). The spending tree is traced (docs/EU4_AI_TRACE.md "The AI's monarch-power spending tree");
+  porting it is the next step.
