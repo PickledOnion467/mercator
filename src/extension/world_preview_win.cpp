@@ -4172,6 +4172,16 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					put("expense_0", l.advisors); put("expense_1", l.interest); put("expense_2", l.state); put("expense_6", l.army);
 					put("expense_7", l.fleet); put("expense_8", l.forts); put("expense_10", l.missionaries); put("expense_27", l.root_out);
 				}
+				// n NODE value retained: trade nodes (eu4_preview_trade.hpp), compared with the save's trade node values.
+				if(std::getenv("MERCATOR_TRADE_DUMP")) {
+					const auto trade = preview_compute_trade(cat);
+					for(size_t n = 1; n < trade.node_value.size() && n < cat.trade_node_names.size(); ++n) {
+						std::string name; for(const auto ch : cat.trade_node_names[n]) name += char(ch);
+						out << "n " << name << " " << trade.node_value[n] << " " << trade.node_retained[n] << '\n';
+						for(auto const& [c, power] : trade.power[n]) if(c < cat.countries.size()) out << "np " << name << " " << cat.countries[c].tag << " " << power << '\n';
+					}
+					for(auto const& k : cat.countries) for(auto const& m : k.merchants_placed) if(m.node && m.node < cat.trade_node_names.size() && !m.days_left) { std::string name; for(const auto ch : cat.trade_node_names[m.node]) name += char(ch); out << "nm " << name << " " << k.tag << " " << int(m.steer) << '\n'; }
+				}
 				// t A B threat V: the AI threat list (eu4_preview_ai_threat.hpp), compared with the save's ai threat values.
 				if(std::getenv("MERCATOR_THREAT_DUMP")) {
 					const auto inputs = preview_threat_inputs(cat);

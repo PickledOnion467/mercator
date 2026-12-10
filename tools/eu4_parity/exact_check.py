@@ -62,6 +62,8 @@ def main():
         if len(f) != 4:
             continue
         kind, who, key, value = f
+        if kind not in ('c', 'p'):  # trade (n, np, nm) and threat (t) lines have their own checkers
+            continue
         mine = float(value)
         if kind == 'c':
             theirs = countries.get(who, {}).get(key)

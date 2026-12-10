@@ -426,3 +426,18 @@ been followed and either ported or ruled out against the saves:
   behaviour that one or two saves cannot pin down. Porting them with guessed terms would break the goal's "same
   math" rule, so they are left unported.
 Choice made: the run stops here rather than fitting constants, which the goal forbids.
+
+## Trade income: the 83-day error is mostly AI merchant placement (after item 9's close)
+
+New diagnostics: MERCATOR_TRADE_DUMP=1 adds trade nodes (n), per-country node power (np) and placed merchants (nm) to the
+exact dump; tools/eu4_parity/trade_check.py compares them with a save's trade block. 1445.2.2 save, 83 days:
+- Per-country trade power, all entries: 144 of 1,552 exact, deciles 0.64 ... 1.058.
+- The same, only countries whose merchants sit in the same nodes in both (502 of 665): deciles 0.990, 1.000, 1.000,
+  1.0004 x 5, 1.001, 1.011. The formula is within 0.05% for most entries; a +0.04% median bias remains (likely the
+  rounding of the save's max_demand).
+- The large errors come from merchants Mercator's AI placed where EU4's did not: Norway steering in Saxony from day 64
+  carries 28 caravan power, which the save does not have; France and Burgundy in Rheinland, the Hansa in Saxony and the
+  Baltic are the same. Merchant placement is an AI decision, so most of trade income's 10% belongs to the AI items,
+  not the trade formula.
+- Exactness otherwise unchanged (1445 country / province lines identical to trad45.log); 11 tests pass. exact_check.py
+  now skips the trade and threat lines.
