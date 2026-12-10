@@ -649,3 +649,15 @@ out). A code change keyed on Mercator's cores changed nothing and was reverted.
   (religion, culture, claims, alliances). So the full opinion the AI attitudes read cannot be checked from a save, and
   neither can the AI strategy maps (antagonize, befriend, protect, vassal); they are checkable only through the stored
   attitudes, which need all of them together.
+
+## Start trust, first port (2026-12-10)
+
+Code: preview_start_trust (eu4_preview_ai_attitude.hpp) gives 50, plus the subject type's trust_on_start between
+overlord and subject (common/subject_types, now loaded), capped at 40 towards a rival (the drift's rival cap,
+FUN_1402f9c50); exact_check.py compares it with the save's trust_value over the relations the save lists. 1445: 868 of
+1,398 non-default pairs exact (subjects 42 of 42, rivals at 40 826 of 930); 1444: 659 of 1,848 (subjects 97 of 97; the
+400 rivals Mercator caps where the save holds 50 come from the rolls file's rival list, which overlaps the save's on 677
+pairs). Not counted (writers not found): 38 / 39 / 41 rival drift values, allies 60, wars 45 / 55, historical friends 60
+and rivals 25, core claimants 40. Checks: 11 tests; both saves' values equal to the baselines (1444 with its DLCs: d44);
+serial = parallel (2861d602 / f45007ac, year 9.8 s); guard 613 / 606 / 472, recruiters 266 / 157, treasury 400.
+Trust is dump-only: the AI does not read it yet.

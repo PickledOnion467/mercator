@@ -4194,6 +4194,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						for(unsigned b = 1; b < cat.countries.size(); ++b)
 							if(const auto att = preview_ai_attitude(cat, a, b); !att.empty())
 								out << "a " << cat.countries[a].tag << " " << cat.countries[b].tag << " " << att << '\n';
+				// r A B trust: start trust (preview_start_trust) where it is not 50, against the save's trust_value.
+				for(unsigned a = 1; a < cat.countries.size(); ++a)
+					if(cat.countries[a].owned)
+						for(unsigned b = 1; b < cat.countries.size(); ++b)
+							if(cat.countries[b].owned)
+								if(const auto t = preview_start_trust(cat, a, b); t != 50.0)
+									out << "r " << cat.countries[a].tag << " " << cat.countries[b].tag << " " << t << '\n';
 				// t A B threat V: the AI threat list (eu4_preview_ai_threat.hpp), compared with the save's ai threat values.
 				if(std::getenv("MERCATOR_THREAT_DUMP")) {
 					const auto inputs = preview_threat_inputs(cat);

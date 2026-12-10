@@ -831,6 +831,9 @@ struct preview_catalog {
 	// transfer_trade_if_merchant_republic (the overlord a merchant republic).
 	std::unordered_map<std::string, std::pair<bool, bool>> subject_trade_transfer;
 	std::unordered_map<std::string, double> subject_forcelimit_share; // common/subject_types forcelimit_to_overlord (copy_from applied in order)
+	// common/subject_types trust_on_start: extra trust overlord and subject each get with the other at the game start
+	// (copy_from applied in order).
+	std::unordered_map<std::string, double> subject_trust_on_start;
 	std::unordered_map<std::string, double> subject_pays_overlord; // common/subject_types pays_overlord (vassal 1, march 0; copy_from applied)
 	// Subject types' liberty desire parameters (common/subject_types, copy_from applied): base_liberty_desire,
 	// liberty_desire_development_ratio, liberty_desire_same_dynasty, liberty_desire_negative_prestige, relative_power_class.

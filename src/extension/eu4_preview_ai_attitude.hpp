@@ -32,4 +32,23 @@ inline std::string_view preview_ai_attitude(preview_catalog const& catalog, unsi
 	}
 	return {};
 }
+// Trust of a towards b at the start (relation byte +0x1e, docs/EU4_AI_TRACE.md "Trust"), the parts with a traced source:
+// - 50 for every new relation (FUN_14028a670, FUN_14028e860, FUN_140a65720);
+// - overlord and subject: + the subject type's trust_on_start each way (common/subject_types, "Overlord and subject will
+//   each get this much extra trust with each other at game start");
+// - a rival (in a's rival list): at most 40, the cap the yearly drift FUN_1402f9c50 puts on a rival's trust.
+// Not counted (writers not found): allies 60, past wars and truces 45 / 55, historical friends 60 and rivals 25, core
+// claimants 40, and the 84 mutual-rival relations at 38 in the 1444 save.
+inline double preview_start_trust(preview_catalog const& catalog, unsigned a, unsigned b) {
+	if(!a || !b || a == b || a >= catalog.countries.size() || b >= catalog.countries.size()) return 50.0;
+	auto const& ka = catalog.countries[a];
+	auto const& kb = catalog.countries[b];
+	double trust = 50.0;
+	const auto subject_type = kb.overlord == a ? kb.subject_type : ka.overlord == b ? ka.subject_type : std::string{};
+	if(!subject_type.empty())
+		if(const auto found = catalog.subject_trust_on_start.find(subject_type); found != catalog.subject_trust_on_start.end()) trust += found->second;
+	for(auto const& [rival, day] : ka.rivals)
+		if(rival == b && day <= int(catalog.today)) trust = std::min(trust, 40.0);
+	return trust;
+}
 }

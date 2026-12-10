@@ -93,6 +93,10 @@ def main():
                 print(f'    {who:>6} mercator {mine:.3f} save {theirs:.3f}')
     print(f'ALL {total[0]} compared, {total[1]} exact ({100.0 * total[1] / max(total[0], 1):.1f}%)')
     attitudes(save, dump)
+    trust(save, dump)
+
+
+SAVE_TRUST = {}
 
 
 def save_attitudes(path):
@@ -110,6 +114,9 @@ def save_attitudes(path):
             a = re.search(r'attitude="(\w+)"', mm.group(2))
             if a:
                 out[(m.group(1), mm.group(1))] = a.group(1)
+            t = re.search(r'trust_value=(\d+)', mm.group(2))
+            if t:
+                SAVE_TRUST[(m.group(1), mm.group(1))] = int(t.group(1))
     return out
 
 
@@ -142,6 +149,30 @@ def attitudes(save, dump):
     for att in sorted(recall):
         n, hit = recall[att]
         print(f'attitude save {att:21} {n:6} found {hit:6}')
+
+
+
+def trust(save, dump):
+    """Start trust (dump lines "r TAG OTHER value", 50 when absent) against the save's trust_value (50 when absent),
+    over the pairs where either is not 50 and the save lists the relation."""
+    mine = {}
+    for line in open(dump, encoding='utf-8', errors='replace'):
+        f = line.split()
+        if len(f) == 4 and f[0] == 'r':
+            mine[(f[1], f[2])] = float(f[3])
+    if not mine:
+        return
+    listed = save_attitudes(save)
+    # pairs the save lists in active_relations (a relation it does not list says nothing about trust)
+    pairs = (set(mine) & set(listed)) | set(SAVE_TRUST)
+    exact = sum(1 for p in pairs if abs(mine.get(p, 50.0) - SAVE_TRUST.get(p, 50)) < 0.5)
+    by = defaultdict(lambda: [0, 0])
+    for p in pairs:
+        v = SAVE_TRUST.get(p, 50)
+        by[v][0] += 1
+        by[v][1] += abs(mine.get(p, 50.0) - v) < 0.5
+    print(f'trust: {len(pairs)} pairs not 50 in either, {exact} exact; by save value: ' +
+          ', '.join(f'{v}: {h}/{n}' for v, (n, h) in sorted(by.items(), key=lambda x: -x[1][0])[:12]))
 
 
 if __name__ == '__main__':
