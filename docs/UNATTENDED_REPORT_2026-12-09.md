@@ -248,3 +248,9 @@ Ported in eu4_preview_economy.hpp; tribal development growth is not ported.
 - 1444 save with its own DLCs: max_manpower 352 -> 466 exact (52.9% -> 70.1%), all values 23,400 -> 23,514; no type
   lost an exact match (manpower near matches 6 -> 1, exact unchanged at 1).
 - 11 tests pass, serial = parallel (8acca0cd / 85b2838b), guard unchanged (613 / 605 / 472 / 268 with 157 / 399).
+- Remaining max_manpower misses (199 with the 1444 save's own DLCs) are spread out. One group predates the native fix:
+  Mesoamerican and Andean countries (Aztecs, Cara, Quito, Coixtlahuaca ...) where Mercator is 0.25-1.4 too high. In
+  the 1444 save nearly all their provinces have 100% autonomy (Mesoamerican 69 of 76, Andean 40 of 40). The capitals
+  still count in full, so the capital exemption is right. In the 1445 save, made with fewer DLCs, the same provinces
+  have none. No script sets it (no add/set_local_autonomy 100 or min_local_autonomy for them; not history; not
+  native_size: only 67 of 253 owned native_size provinces are at 100). So it is a DLC-gated engine rule, not found.
