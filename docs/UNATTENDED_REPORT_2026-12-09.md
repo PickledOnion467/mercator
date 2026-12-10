@@ -232,3 +232,19 @@ in place of three), and countries whose history has no ruler get a random one (d
   +0.25 national manpower is missing for them. It is not in the reforms, the tech groups, the static modifiers or
   history. The third term of CalcMaxManpower (`FUN_14070ba10`) is modifier 0x194 manpower_against_imperial_enemies,
   an HRE effect, so not this. Source not found.
+
+## Native tribes' capital manpower found (2026-12-09)
+
+The +0.25 native countries missed is the tribe's military development. CalcMaxManpower's per-province term
+(`FUN_140a0b740`) adds the integer part of the tribe object's development (country +0x9a78, field +0x24) to the
+capital's base manpower. The tribe object (`FUN_1404202d0`, created by `FUN_1403c4f30` for native_mechanic governments)
+starts each development at NCountry.TRIBE_STARTING_DEV (3) / 3 = 1. `FUN_1403c4f30` runs only under a game flag
+(DAT_14233ff60), taken as Conquest of Paradise: the 1445.2.2 save, made without that DLC, has no native blocks.
+Ported in eu4_preview_economy.hpp; tribal development growth is not ported.
+
+`exact_check.sh` always used the 1445 save's DLC list, also for the 1444 save (made with all DLCs). It now takes
+`DLCS=meta1444.txt` (the 1444 save's own meta, added to tools/eu4_parity); the default is unchanged so baselines hold.
+- Default DLCs: identical to the baselines (23,147 and 25,066).
+- 1444 save with its own DLCs: max_manpower 352 -> 466 exact (52.9% -> 70.1%), all values 23,400 -> 23,514; no type
+  lost an exact match (manpower near matches 6 -> 1, exact unchanged at 1).
+- 11 tests pass, serial = parallel (8acca0cd / 85b2838b), guard unchanged (613 / 605 / 472 / 268 with 157 / 399).
