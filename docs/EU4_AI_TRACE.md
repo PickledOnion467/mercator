@@ -2172,3 +2172,30 @@ colonies (594 in progress in 1600, 864 in 1700), which is most of the developmen
 - **Mercator**: 75 dormant slots C00..C74 (MAX_COLONIAL_NATIONS) are added at import. Not modelled: the landmass and
   distance parts of FUN_1409fabe0 (continent only), colonial nation colours (the overlord's), names, and
   colonial_ideas' display texts.
+
+## Colony budget, upkeep and the exploration plan (2026-12-10, mapped, not ported)
+
+- **Budget line 2, colonies** (FUN_140122180, the AI budget allocator): the share is COLONY_BUDGET_FRACTION (0.4) x
+  the income term (FUN_14011f0e0) / 1000, x 1.5 for a colonial subject (+0x145), + the +0x78c term when the country
+  has no colonial subject; x a factor of 500, 1000 for the `ai_colonialist` personality, less 20% per colonial
+  subject (+0xde8 list, flag +0x27). It is capped by COLONIAL_MAINTENANCE_FACTOR x 3 / 12 x 1.2 per colonist (free ones
+  and the whole count) and kept within 1.2 x of last month's +0x7e0. The result is written to +0x430 + 2 x 4.
+- **Upkeep** (FUN_14034b7a0, COLONY_MAINTENANCE_COST): each colony in progress (settlers +0x3f8 > 0, not a city)
+  costs COLONIAL_MAINTENANCE_FACTOR x 3 x (1000 + modifier 0x177 when it has natives (+0x970) + (n - colonists)^2 x
+  1000 for the n-th colony over the colonist count) / 1000, per month (the / 12 division). The decompiled product
+  reuses a register for its last factor, so the exact form is not certain; not ported.
+- **Exploration plan** (FUN_140149880, ai_plan_exploration.h): a country with modifier 0xe3 (may_explore) picks, from
+  its province list +0x640 (else every province, list DAT_14233fed8 + 0x440), provinces it has not discovered (+0x5e0
+  bit per country) within 1.25 x its colonial range (FUN_1403518f0 with 1250); the score (FUN_1401b3a30) counts the
+  target's undiscovered or unowned-native neighbours, adds a random part, and divides by the distance. The best is
+  given to an explorer. This explains EU4's discovery; Mercator's stand-in (the coast within range is known) is
+  close to it but instant.
+- **Still not found**: where the AI chooses a colonist's target (the command factory above FUN_1409d8fc0).
+- **Found: the AI colonisation plan** (FUN_1401b44b0, ai_expansion.h): skipped for a country with no provinces or
+  no colonists; collects its colonists' current targets and its colonies in progress; a colony at or below
+  ABANDON_COLONY_SIZE_THRESHOLD x 1000 settlers gets an abandon action (vtable 141c642a0). With a free colonist and
+  the upkeep with one more colony (FUN_14034b7a0 with 1000 extra) below the colony budget (+0x438, from line 2 of
+  FUN_140122180), FUN_1401b5170 lists candidates with weights, and the one with the highest (random % w + 2w) gets
+  the colonist. FUN_1401b5170's weight lines did not decompile (an elided call, FUN_140262060), and the budget needs
+  the allocator's income term (FUN_14011f0e0, not ported), so this brake is not ported: Mercator's AI sends a free
+  colonist to the nearest province in range without a budget.

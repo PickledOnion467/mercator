@@ -1253,3 +1253,20 @@ Both are the remaining static work; each is a multi-session port (the army score
   the near coast taken by Castile.
 - **Choices**: FUN_1409fabe0 as another continent only; the colonial nation takes the overlord's colour and its tag as
   its name; the crown_colony type (the study's) is used for every colonial nation.
+
+### Where the surplus countries are (fin2, 1820)
+
+Of Mercator's 531 countries in 1820, 453 are gone in EU4's 1820 save (EU4 keeps 44 that Mercator lost). By their
+1444 capital: North America 79, India 50, Central America 41, Europe 39, Africa 37, East Indies 35, southern Africa
+23, Oceania 22, the Near East 18, eastern Europe 16, the Andes 14, Tartary 12, Persia 10, the Far East 10, South
+America 9 (37 have no history capital). About 165 are American and Oceanian natives, which EU4's colonisers and
+colonial nations absorb by colonising round them and by war; the rest are land wars that do not finish (India,
+Africa, the HRE). Colonisation (3851d6e, 212ea08) is the first part; the second is the war itself, the army AI.
+
+### Colonisation's AI plan and budget (2026-12-10, mapped)
+
+The AI colonisation plan is FUN_1401b44b0 (ai_expansion.h): a colonist goes out only while the colonies' upkeep
+(FUN_14034b7a0) with one more colony stays under the colony budget that the AI budget allocator (FUN_140122180, line
+2: COLONY_BUDGET_FRACTION of income) sets, and colonies under ABANDON_COLONY_SIZE_THRESHOLD are abandoned. Not ported:
+the candidate weights (FUN_1401b5170, an elided call) and the allocator's income term (FUN_14011f0e0) are not read.
+Details in docs/EU4_AI_TRACE.md "Colony budget, upkeep and the exploration plan".
