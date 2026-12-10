@@ -465,3 +465,8 @@ exact dump; tools/eu4_parity/trade_check.py compares them with a save's trade bl
 - Republican tradition's static now uses the same fixed-point terms. No change in either save's exactness or in the
   one-year state (c40b3b4a = parallel = serial); kept so every scaled static follows eu4.exe's fixed point. Tests and
   guard unchanged.
+- Production income at 83 days (1445, 293 misses): not a fixed-point step (both signs, about 1% of the value). Goods
+  prices are the base prices in the save (change_price current_price), so not prices. The misses cluster by region:
+  Mercator / save is 1.007 - 1.015 for European countries (Denmark, Saxony, Provence, France, Castile) and 0.99 -
+  0.993 for sub-Saharan African and American ones (Rwanda, Kano, Kongo, Zapotec). A modifier tied to region or
+  technology group is the lead; not traced.
