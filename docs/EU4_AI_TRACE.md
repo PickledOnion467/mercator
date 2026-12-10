@@ -1527,3 +1527,24 @@ read: 141c3b7c0 behaves like protective and is likely allied, 141c3b5e0 like riv
 In the call-to-arms score the attitude toward the caller gives +10 with +0x40 (in one call kind), -30 without
 +0x30 or with +0x28 (not in that kind), -20 / -120 for each of +0x18 and +0x20 (with relation conditions), -100 when
 `FUN_1403d2d00`. Toward each enemy: -10 / -30 for +0x38 and +0x30, +20 for +0x18 and +0x20.
+
+**Call-to-arms score, head (read 2026-12-10, `FUN_140395c70` lines 1 - 700).** Arguments: called country c, caller
+k, enemy e, the enemy list, and flags. In order:
+- -1000 when e is c itself.
+- 1000 when k is c's overlord holding the relation flag at +0x168 (or both share c's overlord with flag +0x78) and
+  the pair has neither relation bit 0x45&1 nor a truce counter (+0x1c); otherwise -1000 for those subject pairs
+  (DIPLO_ALLIANCE / DIPLO_HAS_TRUCE_WITH / DIPLO_ALLIANCE_IS_BREAKING tooltips).
+- For a player's country (`FUN_14075cb10`): -1000 when k is in its +0x2230 list (player AI preferences).
+- The "no war yet" flag p (used by the tail's `param_8`) starts true when the enemy list is empty and param 5 is clear;
+  it turns false when c has a war relation with an enemy (`FUN_14028d990` on relation +0x48).
+- Religion (unless param 14): same religion as the enemy (+0xf30) -1000 (SAME_RELIGION_AS_OPPOSITION); same group as the
+  enemy but not as the caller -100.
+- Empire: -1000 when c is in an empire (`FUN_1403d79f0`) whose rule `FUN_140b226b0` forbids fighting the caller.
+- -20 per general of c with the trait flag +0x4c5 (DIPLO_HAS_PERSONALITY).
+- DAT_14233de88 when c's overlord is the caller and the enemy's +0x18f8 is the caller (coalition against a subject,
+  DIPLO_COALITION_VS_SUBJECT).
+Further vetoes follow per enemy (war not active, war score below the define pair DAT_14233de80/84, old war over half
+of DAT_14233dfa4 months, emperor and emperor-ally cases), then the offensive-call limits (DAT_14233de7c),
+favours (DAT_14233dbb8), wanted provinces (+20), preparing for war (+20), enemies too far (-distance), coalition
+(+100), player keep-ally (+100), escalated colonial war, multiple wars (-1000, -30, -50), stability hit (-50 per
+point), part of the empire (+50) and defensive war (+30); then the tail recorded above.
