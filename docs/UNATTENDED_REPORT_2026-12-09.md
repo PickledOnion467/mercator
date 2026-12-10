@@ -470,3 +470,8 @@ exact dump; tools/eu4_parity/trade_check.py compares them with a save's trade bl
   Mercator / save is 1.007 - 1.015 for European countries (Denmark, Saxony, Provence, France, Castile) and 0.99 -
   0.993 for sub-Saharan African and American ones (Rwanda, Kano, Kongo, Zapotec). A modifier tied to region or
   technology group is the lead; not traced.
+  Narrowed: tax and autonomy match in every technology group, so only production is off, and the split follows the
+  trade good, not the region: countries producing mostly wine 1.011, glass 1.010, cloth / fish / paper / spices about
+  1.0075, grain 0.998, ivory 0.993, coffee 0.940, incense 0.926 (Mercator / save, medians). Every good's price in the
+  save is still its base price (change_price, no modifiers), so the per-good factor lies elsewhere: candidates are the
+  goods' own province modifiers and the production-leader bonus. Not traced.
