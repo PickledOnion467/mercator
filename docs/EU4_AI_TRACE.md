@@ -1379,3 +1379,8 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
 - Searched for the "local_sailors set to 0 by code if not port" rule via stores to the modifier slot +0x18c: the only
   zero store outside library code (FUN_14075d690, 14075e017) is on gamestate +0x1e30 list entries (a +0x188 / +0x18c
   pair), not provinces. Still open why American and Aboriginal ports give no sailors.
+- Port rule for local_sailors, further leads ruled out: no instruction stores or compares modifier index 0x31 in the
+  province code; the +0x550 port tests in the 0x1409.. range are triggers and pathing (FUN_140a200e0); static
+  modifier names are neither tokens (bonus_from_merchant_republics has none) nor referenced from the registration
+  FUN_1408ed850 (it calls FUN_1408f42b0 per entry); predicting slots from file order (+0x930 = entry 155, stride
+  0x10: development +0x1d0, local_autonomy_multiplicative +0x3f0) finds no province-code reader. Open.
