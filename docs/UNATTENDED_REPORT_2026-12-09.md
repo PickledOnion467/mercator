@@ -294,3 +294,7 @@ it). The tribe's developments now live on the country (`tribe_development`, thou
 directly: the 1444 save is before the first monthly tick and the 1445 save lacks Conquest of Paradise. All checks are
 unchanged, as expected (a year's growth stays below one whole unit): exactness identical, 11 tests pass, serial =
 parallel (a36e9008 / 506db4b6), guard unchanged.
+- Primitive-tech start autonomy, further leads ruled out: the only exe write of 100000 to a province's autonomy
+  (+0x428) is the add_autonomy console command (`FUN_140e79c60`); the province histories set nothing at the start
+  (Choquechaca 2941); the Inti, Nahuatl and Mesoamerican religions carry no autonomy. The value is most likely a floor
+  (+0x2df0, min autonomy) set by an engine rule. Left open.
