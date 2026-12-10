@@ -1494,3 +1494,12 @@ undiscovered one) computes v (x 1000):
 - adds round(v / 1000) when v >= 1000 (ai_strategy.cpp:4368).
 Then a border-distance term (vBorderDist from the ushort table +0x23b0, scaled by the stability-like +0x1fc8 and
 DAT_14233dbc8, x 0.66 for coastal pairs and for the +0x360 target) and vRivalScore terms follow (not yet read).
+- The rest of RebuildEnemyList scores rival candidates, not antagonism: vBorderDist (the ushort distance table
+  +0x23b0 x 1000, x (1 + (10 - s) / 5) below s = 10 or x (1 - (s - 20) x 0.02) above 20 for s = min(50, +0x1fc8);
+  / 2 when both have ports; x 0.66 for the curia pair or the +0x360 target), r = (DAT_14233dbc8 - d) x 1.33 when within
+  that distance; - opinion x 250; + 200000 for a same-continent claim target; + 400000 / - 200000 by `FUN_1403c4e40` /
+  `FUN_1403c4ee0`; + 50000 for an ally entry; + 50000 with relation bit 0x45&8; scaled by min(3000, the
+  province-wanting score) (/ 1000 above 1000, x below); x 1.75 (1.25 for a country in the gamestate table +0x1d48)
+  when already a rival; kept as a rival candidate (`FUN_14017eb30`, value / 1000) when at least 50000. So the
+  antagonism map gets one term per country from RebuildEnemyList; the other 24 sources are wars, peace, insults,
+  events and the like.
