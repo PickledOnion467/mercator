@@ -589,7 +589,11 @@ inline void preview_start_month_tick(preview_catalog& catalog) {
 		auto& country = catalog.countries[id];
 		if(!country.economy.known || !country.owned) continue;
 		if(id != catalog.player && country.military.focus < 0) country.military.focus = 0;
-		for(size_t k = 0; k < 3; ++k) country.military.power[k] = std::min(999.0, country.military.power[k] + preview_monthly_power(country, k));
+		for(size_t k = 0; k < 3; ++k) {
+			const double gain = preview_monthly_power(country, k);
+			country.military.power[k] = std::min(999.0, country.military.power[k] + gain);
+			if(id != catalog.player) preview_ai_pool_month(country, k, gain); // the AI's short-term pool (FUN_1402f36c0)
+		}
 	}
 }
 // Monthly: regiments outside battle refill MONTHLY_REINFORCE of their strength from their owner's manpower pool, morale
@@ -749,7 +753,11 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 		// 557 countries have national_focus=ADM; the 1444.11.13 save has none yet). Before the month's gain, as the game's
 		// first monthly tick already counts it (Jaunpur 112 -> 143 administrative by 1445.1.20).
 		if(id != catalog.player && country.owned && country.military.focus < 0) country.military.focus = 0;
-		for(size_t k = 0; k < 3; ++k) country.military.power[k] = std::min(999.0, country.military.power[k] + preview_monthly_power(country, k));
+		for(size_t k = 0; k < 3; ++k) {
+			const double gain = preview_monthly_power(country, k);
+			country.military.power[k] = std::min(999.0, country.military.power[k] + gain);
+			if(id != catalog.player) preview_ai_pool_month(country, k, gain); // the AI's short-term pool (FUN_1402f36c0)
+		}
 		preview_prestige_month(country);
 		{
 			auto& m = country.military;

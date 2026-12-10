@@ -1820,3 +1820,45 @@ developments (2,015 administrative). Not ported yet, and why development runs ab
 AIs choose no idea groups), the administrative tree's stability and coring branches, and the reserve at AI +0x3c.
 Also fixed: `preview_change_development` now keeps the province totals (`catalog.development`, read by the yearly log and
 the province window) current; they had been set only at the import.
+
+
+## Ideas, the short-term pool and stability in the spending tree (2026-12-10)
+
+**Idea-group choice (`FUN_14009dcf0`).** Called every day by the daily AI pass `FUN_1400b0fa0` (after the 15-day
+spending slot); returns while the chosen non-national groups fill the slots (technology object +0x18). With
+AI_USES_HISTORICAL_IDEA_GROUPS = 0 the historical branch is skipped. Every group (the list `FUN_140850750`) that is not
+national (+0x568), not chosen (country +0x10a0 by group index +0x5b4), whose trigger holds (vtable +0x10) and that the
+same-category cap allows (`FUN_14084f430`: chosen groups of the category x 1000 / all chosen above
+MAX_IDEA_GROUPS_FROM_SAME_CATEGORY 0.5 blocks; the CANT_PICK_IDEA_GROUP_TOO_MANY_IN_SAME message) is valued in 17.15 fixed
+point: ai_will_do (`FUN_14084f0d0`: base x each modifier whose triggers hold / 1000, 0 stops, bound 300,000,000) / 10;
+x 0.1 when its category already has more groups than another (unless its technology leads by 2+; military also when no
+administrative or diplomatic group is chosen); in the leading technology's category x (0.8 + 0.4 x lead), x (lead - 1)
+beyond 3; x 2 for the country's historical_idea_groups (`FUN_1403d8080`, not in custom or random setups); then
+rand % int(v) when int(v) > 0. The highest wins.
+
+**Idea purchase (`FUN_1400b71c0(tree, finish)`).** The chosen group of that category with ideas left and the highest
+(k + 1) x 1000, k = ideas taken (finish) or rand % 5 per group; bought when the cost (`FUN_1409526d0`) is within the power
+less the pool.
+
+**The spending tree's idea steps.** Per category the tree counts the ideas left, a group with fewer than 2 taken, a group
+with one left, and unfinished groups chosen after the first unfinished group of the category (group +0x5b0 unknown).
+Administrative: after the technology steps at d <= -101 / behind d <= 99, the flags buy (finishing); after d <= -51 /
+behind d <= 199, ideas left buy (drawn). Diplomatic: flags; then more than 4 left; then any left. Military: flags after
+war d < 150; ideas left after war d < 250. Each idea step ends the block whether or not the idea is affordable, so a
+country with ideas left saves for them instead of developing.
+
+**The short-term pool (AI +0x3c / +0x40 / +0x44).** The AI constructor `FUN_14009bc20` sets each to min(power / 3,
+power, PS_SHORT_TERM_POOL 100), at least 0. The game setup (`FUN_1402e64f0`) adds the month's gain with the 12 months of
+power; the monthly update (`FUN_1402f36c0`) adds gain / 3 (at least 1), both through `FUN_1400bcae0` (pool + add, at most
+the power and 100, at least 0). `FUN_14094fad0` takes a spend off it. Technology needs the cost within the power above
+the pool (or the power at its maximum) unless forced; ideas and stability need it within the power above the pool; each
+block runs only when the power above the pool exceeds 10 + a country value (+0x3e8 / +0x3ec / +0x3f0, not identified,
+taken as 0). Developing needs only the cost within the power (and the power at half the maximum).
+
+**Stability.** The administrative block's opening buys stability below 0 and below 1 (`FUN_1400b6d00`, within the power
+above the pool); its development chain buys below 2 after the 1000 threshold and below 3 after 660, both at half the
+maximum power. Coring (`FUN_1400b67d0` / `FUN_1400b6880`) is not ported.
+
+Five years from 1444 without comparison rolls: 939 stability purchases, 228 developments (689 without stability),
+no idea groups yet (the first slot is administrative technology 5, 1466) and no technology (the next levels are 8+ years
+ahead, d above every threshold). EU4's study: +109 development 1445 -> 1450.

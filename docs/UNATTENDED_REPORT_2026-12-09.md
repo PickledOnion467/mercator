@@ -944,3 +944,18 @@ is the old log bug, fixed in this commit). Mercator ran at 12.45 s per game year
 - Development: Mercator now grows, too fast early (spending everything on development before ideas exist) and too
   slow late (no buildings, no idea or policy development modifiers). Countries with land and alliances are unchanged:
   conquest still rarely ends in annexation, and alliances wait on the AI attitudes.
+
+## AI ideas, the short-term pool and stability (2026-12-10)
+
+- Ported: the AI's idea-group choice (`FUN_14009dcf0`, daily), idea purchases in each power's block of the spending
+  tree (`FUN_1400b71c0`), the same-category cap for every country (`FUN_14084f430`, MAX_IDEA_GROUPS_FROM_SAME_CATEGORY),
+  the AI's short-term pool (`FUN_14009bc20` / `FUN_1400bcae0`, PS_SHORT_TERM_POOL 100: the power the tree may not
+  touch), and the administrative block's stability purchases. Each block now follows its own order from the decompile.
+- Loaded: idea groups' ai_will_do and the countries' historical_idea_groups.
+- Choices: the country value in each block's guard (+0x3e8 / +0x3ec / +0x3f0) taken as 0; the group flag +0x5b0 taken as
+  unset; the diplomatic idea calls' third argument (not visible) taken as finishing; coring, inflation, culture
+  conversion, overextension and the other diplomatic steps not ported (not applying); in comparison runs the tree's
+  stability step does not buy (the save's purchases are replayed instead) but still ends the block.
+- Checks: 11 tests pass; serial = parallel (cb365167 / eb472717: AI spending now changes the first year); guard
+  unchanged (613 / 606 / 472, recruiters 266 / 157, treasury 400); 1444 and 1445 exactness identical.
+- Five years without rolls: 228 developments (689 before), 939 stability purchases. EU4: +109 development.

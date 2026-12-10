@@ -1739,6 +1739,9 @@ struct preview {
 				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
 					if(id != player_id && int64_t(id % 15) == int64_t(data.catalog.today % 15))
 						spent |= preview_ai_spend_power(data.catalog, id, year, ai_spend_dice);
+				// Later in the same daily pass, every day: the idea-group choice (FUN_14009dcf0) for a free slot.
+				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
+					if(id != player_id) preview_ai_choose_idea_group(data.catalog, id, year, ai_spend_dice);
 				if(spent) preview_aggregate_economy(data.catalog);
 			}
 			// The AI declares wars (eu4_preview_ai_threat.hpp preview_ai_war_day); MERCATOR_NO_AI_WARS turns it off.

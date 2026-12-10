@@ -97,6 +97,10 @@ struct preview_country {
 	int gov_term_years = 0, last_election = 0;
 	// common/countries monarch_names: name (regnal number dropped) and weight; a negative weight is a female name.
 	std::vector<std::pair<std::wstring, int>> monarch_names;
+	// common/countries historical_idea_groups (FUN_1403d8080's list; the AI's idea-group weight x 2 for these).
+	std::vector<std::string> historical_idea_groups;
+	// The AI's short-term power pool (AI +0x3c / +0x40 / +0x44, whole points): its spending tree uses only the power above it.
+	std::array<int, 3> ai_pool{};
 	// The consort (history `queen`, define_consort).
 	bool has_consort = false, consort_female = true;
 	std::wstring consort_name, consort_dynasty;
@@ -383,6 +387,19 @@ inline double preview_monthly_power(preview_country const& country, size_t kind)
 	static constexpr std::array<char const*, 3> keys{"country_admin_power", "country_diplomatic_power", "country_military_power"};
 	if(kind < 3) if(const auto found = country.start_modifiers.find(keys[kind]); found != country.start_modifiers.end()) gain += std::floor(found->second);
 	return std::max(0.0, gain);
+}
+// The AI's short-term pool (FUN_1400bcae0): pool + add, at most the power held and PS_SHORT_TERM_POOL (100), at least 0.
+inline void preview_ai_pool_add(preview_country& country, size_t kind, int add) {
+	int pool = country.ai_pool[kind] + add;
+	pool = std::min(pool, int(std::floor(country.military.power[kind])));
+	pool = std::min(pool, 100);
+	country.ai_pool[kind] = std::max(pool, 0);
+}
+// The monthly update's addition (FUN_1402f36c0): a third of the month's gain, at least 1 when there is a gain.
+inline void preview_ai_pool_month(preview_country& country, size_t kind, double gain) {
+	int add = int(gain) / 3;
+	if(add < 1 && int(gain) > 0) add = 1;
+	preview_ai_pool_add(country, kind, add);
 }
 
 struct preview_label_path {
@@ -674,6 +691,7 @@ struct preview_catalog {
 		std::vector<std::pair<std::string, double>> bonus;
 		std::wstring bonus_effect;
 		uint32_t document = 0, trigger = 0; // the trigger block in event_documents, 0 when none
+		uint32_t ai_will_do = 0; // the AI's weight block (FUN_14084f0d0), 0 when none
 	};
 	std::vector<idea_group_def> idea_groups;
 	// common/buildings a country can build (eu4_preview_buildings.hpp). A manufactory takes the `manufactory` building's

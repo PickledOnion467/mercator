@@ -4,6 +4,7 @@
 #include "world_preview_catalog.hpp"
 #include "eu4_preview_technology.hpp"
 #include "eu4_preview_development.hpp"
+#include "eu4_preview_ideas.hpp"
 #include <algorithm>
 #include <array>
 #include <random>
@@ -74,19 +75,110 @@ inline uint16_t preview_ai_development_pick(preview_catalog& catalog, unsigned c
 	}
 	return best;
 }
-// One AI's pass over its three powers, run on its 15-day slot. Per power, in the order of the tree's military block
-// (devspend.txt lines 966-1110; the administrative and diplomatic blocks have the same technology and development steps
-// around their own stability, coring and idea branches, which are not ported):
+// The AI's idea-group choice (FUN_14009dcf0, ai.cpp, called by the daily AI pass FUN_1400b0fa0 every day; it returns
+// at once while every slot is taken). AI_USES_HISTORICAL_IDEA_GROUPS is 0, so the historical branch is skipped and
+// every allowed group (preview_idea_group_allowed: a free slot, not chosen, its trigger, the same-category cap of
+// FUN_14084f430) gets, in 17.15 fixed point:
+// - v = ai_will_do (FUN_14084f0d0, x 1000) / 10;
+// - x 0.1 when the group's category already has more groups chosen than another category, unless the category's
+//   technology leads by 2 or more (for military, also when no administrative or diplomatic group is chosen);
+// - in the leading technology's category: x (0.8 + 0.4 x the lead), and x (lead - 1) beyond a lead of 3;
+// - x 2 for the country's historical_idea_groups (outside custom and random setups);
+// - then a draw rand % int(v) when int(v) > 0; the highest wins (ties: the first in file order).
+// The group flag at +8 (counted per category) and the predicate of vtable +0x18 are taken as holding for every group.
+inline bool preview_ai_choose_idea_group(preview_catalog& catalog, unsigned country, int year, std::mt19937& dice) {
+	auto& c = catalog.countries[country];
+	if(!c.owned || c.idea_choices.size() >= preview_idea_slots(catalog, c)) return false;
+	const int adm = int(c.tech[0]), dip = int(c.tech[1]), mil = int(c.tech[2]);
+	int lead = 3, gap = 0;
+	if(adm < mil && dip < mil) { lead = 2; gap = mil - std::max(adm, dip); }
+	else if(adm < dip && mil < dip) { lead = 1; gap = dip - std::max(adm, mil); }
+	else if(dip < adm && mil < adm) { lead = 0; gap = adm - std::max(dip, mil); }
+	std::array<int, 3> chosen{};
+	for(auto const& choice : c.idea_choices) ++chosen[std::min(2u, catalog.idea_groups[choice.group].category)];
+	const auto [n_adm, n_dip, n_mil] = chosen;
+	int64_t best_value = -0x8000;
+	size_t best = catalog.idea_groups.size();
+	const preview_trigger_scope scope{&catalog, country, year, 0, country};
+	for(size_t g = 0; g < catalog.idea_groups.size(); ++g) {
+		if(!preview_idea_group_allowed(catalog, country, g, year)) continue;
+		auto const& def = catalog.idea_groups[g];
+		int64_t w = 1000;
+		if(def.ai_will_do) w = std::llround(preview_ai_will_do(*catalog.event_documents[def.document], def.ai_will_do, scope) * 1000.0);
+		if(w > 1000000000 || w < -300000) w = 300000000; // FUN_14084f0d0's bound
+		int64_t v = ((w << 30) / 32768000) * 3276800 >> 15;
+		const auto tenth = [&] { v = ((v << 15) / 5) >> 16; };
+		const unsigned k = std::min(2u, def.category);
+		if(k == 0) {
+			if((n_dip < n_adm || n_mil < n_adm) && (gap < 2 || lead != 0)) tenth();
+		} else if(k == 1) {
+			if((n_adm < n_dip || n_mil < n_dip) && !(gap > 1 && lead == 1)) tenth();
+		} else {
+			if((n_dip < n_mil || n_adm < n_mil || (n_adm == 0 && n_dip == 0)) && !(gap > 1 && lead == 2)) tenth();
+		}
+		if(int(k) == lead) {
+			v = v * ((int64_t(gap * 400 + 800) << 30) / 32768000) >> 15;
+			if(gap > 3) v = v * (gap - 1);
+		}
+		if(std::ranges::find(c.historical_idea_groups, def.key) != c.historical_idea_groups.end()) v *= 2;
+		if(const int64_t whole = v >> 15; whole > 0) v = int64_t(dice() % uint64_t(whole)) << 15;
+		if(v > best_value) { best_value = v; best = g; }
+	}
+	if(best >= catalog.idea_groups.size()) return false;
+	static const bool debug = std::getenv("MERCATOR_AI_SPEND_DEBUG") != nullptr;
+	if(debug) std::fprintf(stderr, "ai spend %s group %s\n", c.tag.c_str(), catalog.idea_groups[best].key.c_str());
+	return preview_choose_idea_group(catalog, country, best, year);
+}
+// The AI buys an idea of category t (FUN_1400b71c0): among its chosen groups of that category with ideas left, the
+// one with the highest (k + 1) x 1000, k = the ideas taken when finishing (the third argument) or else a draw rand % 5
+// per group; ties keep the first. Bought when PS_BUY_IDEA's cost (FUN_1409526d0) is within the power less the AI's
+// short-term pool.
+inline bool preview_ai_buy_idea(preview_catalog& catalog, unsigned country, size_t t, bool finish, std::mt19937& dice) {
+	auto& c = catalog.countries[country];
+	size_t slot = c.idea_choices.size();
+	int best = 0;
+	for(size_t s = 0; s < c.idea_choices.size(); ++s) {
+		auto const& choice = c.idea_choices[s];
+		auto const& def = catalog.idea_groups[choice.group];
+		if(std::min(2u, def.category) != t || choice.taken >= def.idea_modifiers.size()) continue;
+		const int k = finish ? int(choice.taken) : int(dice() % 5);
+		if(best < k * 1000 + 1000) { best = k * 1000 + 1000; slot = s; }
+	}
+	const double cost = preview_idea_cost(c);
+	if(slot >= c.idea_choices.size() || cost > c.military.power[t] - c.ai_pool[t]) return false;
+	if(!preview_buy_idea(catalog, country, slot)) return false;
+	preview_ai_pool_add(c, t, -int(cost)); // the executor's pool update (FUN_14094fad0)
+	return true;
+}
+// One AI's pass over its three powers (FUN_1400ba2b0, devspend.txt), run on its 15-day slot. Per power:
 // - d = the tree's cost modifier x 1000 + TECH_AHEAD_OF_TIME (0.1) x 1000 per year the next level is ahead + half the
-//   missing institutions' penalty x 1000; "may buy" is the technology balance (a tree more than 3 levels ahead of
-//   another is held back, the military one at 5 unless at war); "war" is being at war (FUN_1403b4a60, inferred);
-// - may not buy or d > -51: at war with d < 150, buy; may buy and d < 0, buy; at war with d < 250, buy; may buy and
-//   (d < 50 or the level's year reached), buy; else develop with thresholds 2000, then 1000 / 660, then 330;
-// - otherwise buy.
-// Buying (FUN_1400b7000) needs the cost within the power, and power - reserve >= cost or power at the maximum unless at
-// war; the reserve (AI +0x3c) is not found and is taken as 0. Developing (FUN_1400be860 / be950) needs power >= maximum
-// / 2, no development yet this pass, and a draw of 1 in 3 (a hash of the date or the AI's random state, % 3 == 1).
-// Ideas (FUN_1400b71c0) are not ported: Mercator's AIs pick no idea groups yet.
+//   missing institutions' penalty x 1000 (administrative and diplomatic: unless that tree is behind); "may buy" is the
+//   technology balance (a tree more than 3 levels ahead of another is held back, the military one at 5 unless at war);
+//   "behind" is the tree 3 or more levels behind military and not ahead of the third; "war" is being at war;
+// - the idea flags of the category: a chosen group with fewer than 2 ideas, one with one idea left, or an unfinished
+//   group of any category chosen after the first unfinished one of this category (the group flag +0x5b0 is taken as
+//   unset); "left" is the ideas left in the category's groups;
+// - each block runs only when the power less the pool is above 10 + a country value (+0x3e8 / +0x3ec / +0x3f0,
+//   taken as 0; the pool is AI +0x3c, FUN_14009bc20 / FUN_1400bcae0), and stops at the first step that applies, whether
+//   or not the purchase goes through:
+//   administrative (after its opening: stability below 1 buys): may & d <= -101 tech; behind & d <= 99 tech; flags idea (finishing); may & d <= -51 tech;
+//     behind & d <= 199 tech; left idea (drawn); may & d <= 199 tech; develop 2000; may & level's year reached tech;
+//     develop 1000; stability below 2 & power >= max / 2 stability; may & level within 5 years & power >= max / 2 tech;
+//     develop 660; stability below 3 & power >= max / 2 stability; may & (level within 10 years or power at the
+//     maximum) tech; develop 330;
+//   diplomatic: may & d < -100 tech; flags idea; may & d < 0 tech; may & behind & d < 250 tech; left > 4 idea;
+//     may & behind & d < 500 tech; left idea; may & d < 100 tech; may & d < 300 tech; develop 2000; develop 1000;
+//     may & level within 5 years & power >= max / 2 tech; develop 660; may & (level within 10 years or power at the
+//     maximum) tech; develop 330;
+//   military: may & d <= -51 tech; war & d < 150 tech; flags idea (finishing); may & d < 0 tech; war & d < 250 tech;
+//     left idea (drawn); may & (d < 50 or the level's year reached) tech; develop 2000; then 1000 and 330.
+// "develop t" ends the block when a province qualifies at threshold t (FUN_1400bde10), and develops it when the power is
+// at least half the maximum, nothing was developed this pass and a draw % 3 == 1.
+// Not ported, taken as not applying: coring, the stability step for a finished administrative group (its predicate
+// FUN_1407ac310 is not identified), the inflation steps (FUN_1400b6e60), the
+// capital move, the diplomatic block's overextension, culture conversion, aggressive-expansion and claim steps
+// (FUN_1400b7c90, FUN_1400b7ea0, FUN_1402a7270, FUN_1400a60b0, FUN_1400a5480), FUN_1400b8490 / FUN_1400b8850. The
+// diplomatic idea calls' third argument is not visible in the decompile and is taken as finishing.
 inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, int year, std::mt19937& dice) {
 	auto& c = catalog.countries[country];
 	if(!c.owned) return false;
@@ -113,7 +205,26 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 	static const bool debug = std::getenv("MERCATOR_AI_SPEND_DEBUG") != nullptr; // stderr: each purchase
 	if(debug && country == 1) std::fprintf(stderr, "ai spend day %d\n", int(catalog.today));
 	const double max_power = preview_ai_max_power(c);
+	// FUN_1400b6d00: +1 stability when PS_BOOST_STABILITY's cost is within the administrative power above the pool.
+	// can_increase_stability (FUN_140382970) is empty in common/scripted_functions: below 3. Comparison runs replay the
+	// save's stability buys instead (MERCATOR_ROLLS_FILE "stability"), so there the step ends the block without buying.
+	static const bool comparison = std::getenv("MERCATOR_ROLLS_FILE") != nullptr;
+	const bool can_stab = c.stability < 3.0;
+	const auto stability = [&] {
+		const double cost = preview_stability_cost(c);
+		if(comparison || cost > c.military.power[0] - c.ai_pool[0]) return;
+		c.military.power[0] -= cost;
+		preview_ai_pool_add(c, 0, -int(cost));
+		preview_set_stability(catalog, country, c.stability + 1.0);
+		if(debug) std::fprintf(stderr, "ai spend %s stability -> %d\n", c.tag.c_str(), int(c.stability));
+		changed = true;
+	};
 	for(size_t t = 0; t < 3; ++t) {
+		// The administrative opening: stability below 0, then below 1 (coring, FUN_1400b67d0 / FUN_1400b6880, and the
+		// capital move are not ported).
+		if(t == 0 && can_stab && c.stability < 1.0) { stability(); continue; }
+		if(c.military.power[t] - c.ai_pool[t] <= 0.0 + 10.0) continue;
+		const bool behind = t == 0 ? adm_behind : t == 1 ? dip_behind : false;
 		int d = 0, ahead = 999;
 		if(!last[t]) {
 			auto const& next = catalog.technologies[t][c.tech[t] + 1];
@@ -121,39 +232,100 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 			const auto terms = preview_technology_cost_multiplier(catalog, country, t, year);
 			d = int(std::lround(preview_country_modifier(c, category[t]) * 1000.0));
 			if(ahead > 0) d += ahead * 100;
-			if(t != 0 || !adm_behind) d += int(std::lround(terms.institutions * 1000.0)) / 2;
+			if(t == 2 || !behind) d += int(std::lround(terms.institutions * 1000.0)) / 2;
 		}
-		const auto buy = [&](bool force) {
-			if(last[t]) return false;
+		// The category's idea flags (the loops over country +0x1438).
+		int left = 0, after = 0;
+		bool few = false, one_left = false, seen = false;
+		for(auto const& choice : c.idea_choices) {
+			auto const& def = catalog.idea_groups[choice.group];
+			const int size = int(def.idea_modifiers.size()), rest = size - int(choice.taken);
+			if(rest > 0 && seen) ++after;
+			if(std::min(2u, def.category) != t) continue;
+			if(rest > 0) seen = true;
+			left += rest;
+			if(choice.taken < 2) few = true;
+			if(int(choice.taken) == size - 1) one_left = true;
+		}
+		const bool flags = after > 0 || few || one_left;
+		// FUN_1400b7000: the cost within the power, and (unless forced: administrative when behind, military at war)
+		// within the power above the pool or the power at the maximum.
+		const bool force = t == 0 ? adm_behind : t == 2 ? war : false;
+		const auto tech = [&] {
+			if(last[t]) return;
 			const double cost = preview_technology_cost(catalog, country, t, year);
-			if(cost <= 0 || c.military.power[t] < cost) return false;
-			if(!force && c.military.power[t] - 0.0 < cost && c.military.power[t] < max_power) return false;
-			if(!preview_research_technology(catalog, country, t, year)) return false;
+			if(cost <= 0 || c.military.power[t] < cost) return;
+			if(!force && c.military.power[t] - c.ai_pool[t] < cost && c.military.power[t] < max_power) return;
+			if(!preview_research_technology(catalog, country, t, year)) return;
+			preview_ai_pool_add(c, t, -int(cost));
 			if(debug) std::fprintf(stderr, "ai spend %s tech %zu -> %u\n", c.tag.c_str(), t, c.tech[t]);
 			changed = true;
-			return true;
 		};
+		const auto idea = [&](bool finish) {
+			if(!preview_ai_buy_idea(catalog, country, t, finish, dice)) return;
+			if(debug) std::fprintf(stderr, "ai spend %s idea %zu\n", c.tag.c_str(), t);
+			changed = true;
+		};
+		// FUN_1400bde10 + FUN_1400be370: true when a province qualifies (the block ends there).
 		const auto develop = [&](int threshold) {
-			if(c.military.power[t] < max_power / 2 || developed) return;
-			if(dice() % 3 != 1) return;
+			if(developed || !preview_ai_development_pick(catalog, country, t, threshold)) return false;
+			if(c.military.power[t] < max_power / 2) return true;
+			if(dice() % 3 != 1) return true;
 			const auto p = preview_ai_development_pick(catalog, country, t, threshold);
+			const double before = c.military.power[t];
 			if(p && preview_buy_development(catalog, p, country, t)) {
+				preview_ai_pool_add(c, t, -int(before - c.military.power[t]));
 				developed = true;
 				changed = true;
 				if(debug) std::fprintf(stderr, "ai spend %s develop %zu province %u\n", c.tag.c_str(), t, unsigned(catalog.province_profiles[p].original_id));
 			}
+			return true;
 		};
-		if(may[t] && d <= -51) { buy(war); continue; }
-		if(war && d < 150) { buy(war); continue; }
-		if(may[t] && d < 0) { buy(war); continue; }
-		if(war && d < 250) { buy(war); continue; }
-		if(may[t] && (d < 50 || ahead < 1)) { buy(false); continue; }
-		static constexpr std::array<std::array<int, 4>, 3> thresholds{{{2000, 1000, 660, 330}, {2000, 660, 330, 0}, {2000, 1000, 330, 0}}};
-		for(const int threshold : thresholds[t]) {
-			if(!threshold) break;
-			if(!preview_ai_development_pick(catalog, country, t, threshold)) continue;
-			develop(threshold);
-			break;
+		const bool half = c.military.power[t] >= max_power / 2;
+		if(t == 0) {
+			if(may[0] && d <= -101) { tech(); continue; }
+			if(behind && d <= 99) { tech(); continue; }
+			if(flags) { idea(true); continue; }
+			if(may[0] && d <= -51) { tech(); continue; }
+			if(behind && d <= 199) { tech(); continue; }
+			if(left > 0) { idea(false); continue; }
+			if(may[0] && d <= 199) { tech(); continue; }
+			if(develop(2000)) continue;
+			if(may[0] && ahead <= 0) { tech(); continue; }
+			if(develop(1000)) continue;
+			if(can_stab && c.stability < 2.0 && half) { stability(); continue; }
+			if(may[0] && ahead <= 5 && half) { tech(); continue; }
+			if(develop(660)) continue;
+			if(can_stab && c.stability < 3.0 && half) { stability(); continue; }
+			if(may[0] && (ahead < 11 || c.military.power[t] >= max_power)) { tech(); continue; }
+			develop(330);
+		} else if(t == 1) {
+			if(may[1] && d < -100) { tech(); continue; }
+			if(flags) { idea(true); continue; }
+			if(may[1] && d < 0) { tech(); continue; }
+			if(may[1] && behind && d < 250) { tech(); continue; }
+			if(left > 4) { idea(true); continue; }
+			if(may[1] && behind && d < 500) { tech(); continue; }
+			if(left > 0) { idea(true); continue; }
+			if(may[1] && d < 100) { tech(); continue; }
+			if(may[1] && d < 300) { tech(); continue; }
+			if(develop(2000)) continue;
+			if(develop(1000)) continue;
+			if(may[1] && ahead <= 5 && half) { tech(); continue; }
+			if(develop(660)) continue;
+			if(may[1] && !(ahead > 10 && c.military.power[t] < max_power)) { tech(); continue; }
+			develop(330);
+		} else {
+			if(may[2] && d <= -51) { tech(); continue; }
+			if(war && d < 150) { tech(); continue; }
+			if(flags) { idea(true); continue; }
+			if(may[2] && d < 0) { tech(); continue; }
+			if(war && d < 250) { tech(); continue; }
+			if(left > 0) { idea(false); continue; }
+			if(may[2] && (d < 50 || ahead < 1)) { tech(); continue; }
+			if(develop(2000)) continue;
+			if(develop(1000)) continue;
+			develop(330);
 		}
 	}
 	return changed;

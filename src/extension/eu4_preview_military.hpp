@@ -160,6 +160,12 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 		// Against the 1444 save two days in: median error 3.3%, 449 of 665 countries within 5%.
 		country.military.treasury = std::max(2.0 * country.economy.monthly_tax, 50.0);
 		for(size_t k = 0; k < 3; ++k) country.military.power[k] = 14.0 * preview_monthly_power(country, k);
+		// The AI's short-term pool at the setup (FUN_1402e64f0: + the month's gain with the 12 months of power; the AI
+		// object starts at 0).
+		for(size_t k = 0; k < 3; ++k) {
+			country.ai_pool[k] = 0;
+			preview_ai_pool_add(country, k, int(preview_monthly_power(country, k)));
+		}
 		const bool subject = std::ranges::any_of(catalog.countries, [&](auto const& other) {
 			return std::ranges::any_of(other.subjects, [&](auto const& s) { return s.first < catalog.countries.size() && &catalog.countries[s.first] == &country; });
 		});

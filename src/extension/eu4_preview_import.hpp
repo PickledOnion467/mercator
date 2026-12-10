@@ -1400,6 +1400,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					auto const& node = document->nodes[child];
 					if(!node.block) continue;
 					if(node.key == "trigger") def.trigger = child;
+					else if(node.key == "ai_will_do") def.ai_will_do = child;
 					else if(node.key == "bonus") { def.bonus = preview_modifiers_of(*document, child); def.bonus_effect = effect_text(def.bonus); }
 					else if(node.key != "ai_will_do" && node.key != "start") {
 						auto modifiers = preview_modifiers_of(*document, child);
@@ -2101,6 +2102,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 								if(node.block && node.key == "historical_units")
 									for(auto item = node.first_child; item; item = document.nodes[item].next_sibling)
 										historical.emplace_back(document.nodes[item].value);
+								if(node.block && node.key == "historical_idea_groups")
+									for(auto item = node.first_child; item; item = document.nodes[item].next_sibling)
+										entry.historical_idea_groups.emplace_back(document.nodes[item].value);
 								// monarch_names: "Name #N" = weight (negative: a female name).
 								if(node.block && node.key == "monarch_names")
 									for(auto item = node.first_child; item; item = document.nodes[item].next_sibling) {

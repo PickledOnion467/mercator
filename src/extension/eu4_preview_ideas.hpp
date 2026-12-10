@@ -30,6 +30,13 @@ inline bool preview_idea_group_allowed(preview_catalog const& catalog, unsigned 
 	if(c.idea_choices.size() >= preview_idea_slots(catalog, c)) return false;
 	if(std::ranges::any_of(c.idea_choices, [&](auto const& choice) { return choice.group == group; })) return false;
 	auto const& def = catalog.idea_groups[group];
+	// FUN_14084f430 (CANT_PICK_IDEA_GROUP_TOO_MANY_IN_SAME): the groups already chosen of this category, x 1000 / all
+	// chosen, above MAX_IDEA_GROUPS_FROM_SAME_CATEGORY (0.5 -> 500) blocks it (no groups chosen: allowed).
+	if(!c.idea_choices.empty()) {
+		int same = 0;
+		for(auto const& choice : c.idea_choices) same += catalog.idea_groups[choice.group].category == def.category ? 1000 : 0;
+		if(same * 1000 / (int(c.idea_choices.size()) * 1000) > 500) return false;
+	}
 	return !def.trigger || preview_eval_trigger(*catalog.event_documents[def.document], def.trigger, {&catalog, country, year}) == true;
 }
 inline bool preview_choose_idea_group(preview_catalog& catalog, unsigned country, size_t group, int year) {
