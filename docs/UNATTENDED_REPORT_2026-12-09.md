@@ -661,3 +661,16 @@ pairs). Not counted (writers not found): 38 / 39 / 41 rival drift values, allies
 and rivals 25, core claimants 40. Checks: 11 tests; both saves' values equal to the baselines (1444 with its DLCs: d44);
 serial = parallel (2861d602 / f45007ac, year 9.8 s); guard 613 / 606 / 472, recruiters 266 / 157, treasury 400.
 Trust is dump-only: the AI does not read it yet.
+
+## Subjects join their overlord's wars (2026-12-10)
+
+Code: preview_declare_war adds each side's subjects whose subject type has joins_overlords_wars (common/subject_types,
+now loaded with copy_from; the default block says yes, tributaries, eyalets and trade protectorates no) to that side.
+eu4.exe gives such a subject a call-to-arms score of 1000 (FUN_140542b00, type flag +0x123), which the call accepts.
+Probe (MERCATOR_DECLARE_PROBE=A,B, written to the exact dump as a "w" line), 1444 start: France on England brings
+France's five appanages (the save's dependencies: AMG, AUV, BOU, FOI, ORL); Oirat on Ming brings Oirat's vassal
+Khalkha and none of Ming's 16 tributaries. Choice: the price check against the subject's opinion of the overlord
+(FUN_140541e30) is left out, since Mercator keeps no opinion; it can only refuse, so subjects join slightly more often
+than in EU4. Allies are still not called. Checks: 11 tests; both saves equal to the baselines; serial = parallel
+(2861d602 / f45007ac, unchanged: no war is declared in the headless year); guard 613 / 606 / 472, recruiters 266 / 157,
+treasury 400.

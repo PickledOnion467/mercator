@@ -3284,8 +3284,12 @@ inline void preview_ai_reforms(preview_catalog& catalog, int year, std::mt19937&
 		preview_enact_reform(catalog, id, chosen, year);
 	}
 }
-// A war begins between two countries (the declare-war button, declare_war_with_cb): one attacker and one defender, with
-// Allies are not called in.
+// A war begins between two countries (the declare-war button, declare_war_with_cb). Each side's subjects whose subject
+// type has joins_overlords_wars (common/subject_types) join on its side: eu4.exe's call-to-arms score gives such a
+// subject 1000 (FUN_140542b00, subject type flag +0x123), which the call accepts (score above 0). The price check against
+// the subject's opinion of the overlord (FUN_140541e30, DIPLO_NOT_ENOUGH_OPINION_FOR_SUBJECT) is not modelled (Mercator
+// keeps no opinion; noted in docs/UNATTENDED_REPORT_2026-12-09.md). Allies are not called in yet (the score's terms need
+// trust, attitudes and opinion).
 //
 // The casus belli: `cb` when given (declare_war_with_cb), else the first type in common/cb_types order that the attacker
 // holds against the defender (preview_has_casus_belli) and whose war_goal is known. EU4's player picks one in the
@@ -3308,6 +3312,18 @@ inline void preview_declare_war(preview_catalog& catalog, unsigned attacker, uns
 		}
 	catalog.wars.push_back({{attacker}, {defender}, catalog.countries[attacker].name + L" against " + catalog.countries[defender].name});
 	auto& war = catalog.wars.back();
+	const auto join_subjects = [&](std::vector<unsigned>& side, unsigned leader) {
+		for(unsigned s = 1; s < catalog.countries.size(); ++s) {
+			auto const& k = catalog.countries[s];
+			if(k.overlord != leader || !k.owned || s == attacker || s == defender) continue;
+			const auto joins = catalog.subject_joins_overlord_wars.find(k.subject_type);
+			if(joins == catalog.subject_joins_overlord_wars.end() || !joins->second) continue;
+			if(std::ranges::find(war.attackers, s) != war.attackers.end() || std::ranges::find(war.defenders, s) != war.defenders.end()) continue;
+			side.push_back(s);
+		}
+	};
+	join_subjects(war.attackers, attacker);
+	join_subjects(war.defenders, defender);
 	const auto def = catalog.cb_types.find(cb);
 	const auto goal = def == catalog.cb_types.end() ? catalog.wargoal_types.end() : catalog.wargoal_types.find(def->second.war_goal);
 	if(goal == catalog.wargoal_types.end()) {

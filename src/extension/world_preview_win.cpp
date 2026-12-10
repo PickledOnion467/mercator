@@ -4194,6 +4194,26 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						for(unsigned b = 1; b < cat.countries.size(); ++b)
 							if(const auto att = preview_ai_attitude(cat, a, b); !att.empty())
 								out << "a " << cat.countries[a].tag << " " << cat.countries[b].tag << " " << att << '\n';
+				// MERCATOR_DECLARE_PROBE=A,B: declare A's war on B (preview_declare_war), write its sides as
+				// "w attackers ... | defenders ...", and restore the wars and stability as they were.
+				if(char probe[64] = {}; GetEnvironmentVariableA("MERCATOR_DECLARE_PROBE", probe, sizeof(probe))) {
+					std::string text(probe);
+					const auto comma = text.find(',');
+					const auto find = [&](std::string const& tag) { const auto f = data.catalog.tag_index.find(tag); return f == data.catalog.tag_index.end() ? 0u : unsigned(f->second); };
+					const unsigned a = comma == std::string::npos ? 0 : find(text.substr(0, comma));
+					const unsigned b = comma == std::string::npos ? 0 : find(text.substr(comma + 1));
+					if(a && b) {
+						auto& c = data.catalog;
+						const auto saved_wars = c.wars; const double stab = c.countries[a].stability;
+						preview_declare_war(c, a, b);
+						out << "w attackers";
+						for(const auto x : c.wars.back().attackers) out << " " << c.countries[x].tag;
+						out << " | defenders";
+						for(const auto x : c.wars.back().defenders) out << " " << c.countries[x].tag;
+						out << '\n';
+						c.wars = saved_wars; preview_set_stability(c, a, stab);
+					}
+				}
 				// r A B trust: start trust (preview_start_trust) where it is not 50, against the save's trust_value.
 				for(unsigned a = 1; a < cat.countries.size(); ++a)
 					if(cat.countries[a].owned)
@@ -5895,7 +5915,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										}
 										study_report << "declare_cb " << c.countries[target].tag << " cb=" << (w.casus_belli.empty() ? "none" : w.casus_belli)
 											<< " goal=" << w.war_goal << " goal_province=" << w.goal_province << " allowed=" << w.goal_provinces.size()
-											<< " cost=" << cost << " ae=" << ae << " ae_without_goal=" << plain << " stability=" << stab << "->" << c.countries[fra].stability << "\n";
+											<< " cost=" << cost << " ae=" << ae << " ae_without_goal=" << plain << " stability=" << stab << "->" << c.countries[fra].stability;
+										study_report << " attackers="; for(const auto a : w.attackers) study_report << c.countries[a].tag << ",";
+										study_report << " defenders="; for(const auto d : w.defenders) study_report << c.countries[d].tag << ",";
+										study_report << "\n";
 										c.wars = saved_wars; preview_set_stability(c, fra, stab);
 									}
 								}
