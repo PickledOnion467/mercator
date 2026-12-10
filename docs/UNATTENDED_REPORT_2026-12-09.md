@@ -403,3 +403,9 @@ untested input. Until it is found the AI does not consume the list.
 - Setup order found while tracing the strength cache (FUN_140773b20 -> FUN_140772770 per country): province refresh,
   modifier recompute, then the start manpower draw FUN_1402e8ed0, then the strength cache. Relevant to the open start
   manpower item: the draw runs after the country's modifiers are recomputed, country by country.
+- Correction to the start-draw note: FUN_1403771b0 (the draw's count, x 500 / 1000, capped at manpower / 2) is not a
+  regiment count. It starts from a define (DAT_14233e2f8 or DAT_14233df40), adds DAT_14233df44 x country +0x1988 when a
+  province matches gamestate +0x8a4, and reads the government's data (+0x1420 / FUN_140798dc0). That is the shape of a
+  force-limit-like sum, but a force limit of about 6 would draw about 3,000 men where the save shows about 200, so its
+  units or meaning are still open. The draw is applied at the end through FUN_14034ce80, after the AI's start-unit
+  branch (FUN_14036d0b0).
