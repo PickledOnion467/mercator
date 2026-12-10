@@ -792,3 +792,23 @@ clear). In the 1444 save only 38 historical-rival pairs exist and most are at th
 stays 2,179; Mercator 1444 210 (1,025 within 25), 1445 868 (1,152). The start trust +10 / -25 writer is still not found
 (the history entries only fill a list). Checks: 11 tests; values equal to both baselines; serial = parallel (2861d602 /
 f45007ac); guard unchanged.
+
+## 1444 autonomy 100: a setup artifact (2026-12-10)
+
+The 1444 save stores local_autonomy 100 for 132 provinces:
+- every province of 50 American countries (Mesoamerican, Andean and one-province North American ones, capitals
+  included);
+- 8 of Lithuania's 48 provinces.
+
+The causes looked for are not it:
+- history, which gives Yedisan only +25 (Mercator 34);
+- states (TLA's 4 provinces are all in states);
+- startup effects and government reforms.
+
+The 1445 save has no province at 100. Its values for the same provinces are Mercator's start values decayed: Tlapanec
+851 is 50.625 (Mercator starts it at 51), Yedisan 33.7, Chernigov 21.7. Province autonomy in 1445 is 96% exact.
+
+So, like the 1444 unrest and trade, these are values the 1444 save's setup holds, not a rule. They are the largest 1444
+max_manpower misses: TLA 10.25 saved against Mercator's 10.748, from its capital alone.
+
+No code change.
