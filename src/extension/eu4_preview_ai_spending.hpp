@@ -162,8 +162,9 @@ inline bool preview_ai_buy_idea(preview_catalog& catalog, unsigned country, size
 // - each block runs only when the power less the pool is above 10 + a country value (+0x3e8 / +0x3ec / +0x3f0,
 //   taken as 0; the pool is AI +0x3c, FUN_14009bc20 / FUN_1400bcae0), and stops at the first step that applies, whether
 //   or not the purchase goes through:
-//   administrative (after its opening: coring at 25% overextension, stability below 0, coring, stability below 1): may & d <= -101 tech; behind & d <= 99 tech; flags idea (finishing); may & d <= -51 tech;
-//     behind & d <= 199 tech; left idea (drawn); may & d <= 199 tech; develop 2000; may & level's year reached tech;
+//   administrative (after its opening: coring at 25% overextension, stability below 0, coring, stability below 1): may & d <= -101 tech; behind & d <= 99 tech; flags idea (finishing); inflation at least
+//     10 reduce inflation; may & d <= -51 tech; behind & d <= 199 tech; left idea (drawn); inflation above 2 reduce
+//     inflation; may & d <= 199 tech; develop 2000; may & level's year reached tech;
 //     develop 1000; stability below 2 & power >= max / 2 stability; may & level within 5 years & power >= max / 2 tech;
 //     develop 660; stability below 3 & power >= max / 2 stability; may & (level within 10 years or power at the
 //     maximum) tech; develop 330;
@@ -176,7 +177,7 @@ inline bool preview_ai_buy_idea(preview_catalog& catalog, unsigned country, size
 // "develop t" ends the block when a province qualifies at threshold t (FUN_1400bde10), and develops it when the power is
 // at least half the maximum, nothing was developed this pass and a draw % 3 == 1.
 // Not ported, taken as not applying: the stability step for a finished administrative group (its predicate
-// FUN_1407ac310 is not identified), the inflation steps (FUN_1400b6e60), the
+// FUN_1407ac310 is not identified), the
 // capital move, the diplomatic block's overextension, culture conversion, aggressive-expansion and claim steps
 // (FUN_1400b7c90, FUN_1400b7ea0, FUN_1402a7270, FUN_1400a60b0, FUN_1400a5480), FUN_1400b8490 / FUN_1400b8850. The
 // diplomatic idea calls' third argument is not visible in the decompile and is taken as finishing.
@@ -218,6 +219,24 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 		preview_ai_pool_add(c, 0, -int(cost));
 		preview_set_stability(catalog, country, c.stability + 1.0);
 		if(debug) std::fprintf(stderr, "ai spend %s stability -> %d\n", c.tag.c_str(), int(c.stability));
+		changed = true;
+	};
+	// Reducing inflation (FUN_1400b6e60, the precondition FUN_14038d5a0): inflation above 0, no may_not_reduce_inflation
+	// (modifier 0xf0), the cost (FUN_1409526d0 case 0xf: PS_REDUCE_INFLATION 75 x (1 + inflation_action_cost, modifier
+	// 0xa9), finished by FUN_1409524d0 with all_power_cost) within the administrative power above the pool; the executor
+	// (FUN_14094fcb0 case 0xf) takes INFLATION_ACTION_REDUCTION (2) off, not below 0. The precondition's script check
+	// (FUN_140accac0) is taken as passing.
+	const auto reduce_inflation = [&] {
+		if(c.military.inflation <= 0.0 || preview_country_modifier(c, "may_not_reduce_inflation") > 0.0) return;
+		const double cost = std::floor(75.0 * (1.0 + preview_country_modifier(c, "inflation_action_cost")) *
+			std::max(0.1, 1.0 + preview_country_modifier(c, "all_power_cost")));
+		if(cost > c.military.power[0] - c.ai_pool[0]) return;
+		c.military.power[0] -= cost;
+		preview_ai_pool_add(c, 0, -int(cost));
+		const double change = std::max(0.0, c.military.inflation - 2.0) - c.military.inflation;
+		c.military.inflation += change;
+		for(auto const& [modifier, amount] : catalog.inflation_terms) c.start_modifiers[modifier] += change * amount;
+		if(debug) std::fprintf(stderr, "ai spend %s inflation -> %.2f\n", c.tag.c_str(), c.military.inflation);
 		changed = true;
 	};
 	// Coring (FUN_1400b67d0 / FUN_1400b6430 variant 0, FUN_1400b6880): an owned, controlled province without the core,
@@ -325,9 +344,11 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 			if(may[0] && d <= -101) { tech(); continue; }
 			if(behind && d <= 99) { tech(); continue; }
 			if(flags) { idea(true); continue; }
+			if(c.military.inflation * 1000.0 >= 2.0 * 5000.0) { reduce_inflation(); continue; } // INFLATION_ACTION_REDUCTION x 5000
 			if(may[0] && d <= -51) { tech(); continue; }
 			if(behind && d <= 199) { tech(); continue; }
 			if(left > 0) { idea(false); continue; }
+			if(c.military.inflation * 1000.0 > 2.0 * 1000.0) { reduce_inflation(); continue; } // INFLATION_ACTION_REDUCTION x 1000
 			if(may[0] && d <= 199) { tech(); continue; }
 			if(develop(2000)) continue;
 			if(may[0] && ahead <= 0) { tech(); continue; }

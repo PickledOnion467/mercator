@@ -1876,3 +1876,27 @@ centre-of-trade upgrade (province +0x960, the UPGRADE_CENTER_OF_TRADE defines); 
 `FUN_140119c80` / `FUN_14011ba80` / `FUN_14011bd70` / `FUN_14011c3b0` / `FUN_14011c780` are the papacy, indulgences,
 loan repayment and trade-company requests. "AI Building Eval" is only a script-function name (`FUN_140822580`). The
 building spender is still not found.
+
+**Why Mercator's AI starts fewer wars (five years without rolls, 2026-12-10, MERCATOR_AI_WAR_DEBUG).** 71,290 diplomacy
+ticks, 3,103 rolled a war wish (the AGGRESSIVENESS draw, as expected), 2,462 passed the actor's exits, 677 targets
+scored, 29 were feasible, 27 declared. Of the 677, 96 have r = 0.500 exactly: both sides alone and of equal strength
+(N = L), below the 0.6 threshold. In EU4 the actor's allies enter N (`FUN_140131340` through `preview_war_sides`), so
+without AI alliances (Mercator keeps the save's 14) far fewer wars are feasible. The whole-game runs have no player
+(`campaign_country` stays 0 in the headless clock profile), so the peace AI's player exclusion is not the cause.
+The road to AI alliances is the one recorded above: the threat list and antagonism / befriend maps (RebuildEnemyList
+`FUN_14018b370`, `FUN_14018c8f0`), then the nine remaining attitudes, the acceptance `FUN_14039d260` and the foreign
+minister's alliance offers.
+
+**The save's AI strategy lists (2026-12-10).** Besides `antagonize` (3,213) and `conquer_prov` (5,534), the 1444
+gamestate's per-country `ai` blocks hold `befriend` (4,183), `protect` (107), `rival` (rival candidates with scores,
+not the chosen rivals) and `military_access` entries, each `{ id value }`. So the befriend map (strategy +0x138) can be
+checked against the save like the antagonize map. Its builder `FUN_14018c8f0` (about 700 decompiled lines) needs the
+province-wanting score `FUN_1403ae8f0`, the threat list, the distance table +0x23b0 and the +0xc8 mutual values first;
+not ported. Friendly attitude and alliance acceptance follow from it.
+
+**Reducing inflation (`FUN_1400b6e60`, ported 2026-12-10).** Two administrative steps: after the idea flags, inflation
+(country +0xbd4, x 1000) of at least INFLATION_ACTION_REDUCTION x 5000 (10%); after the drawn idea, above x 1000 (2%).
+The precondition `FUN_14038d5a0`: no `may_not_reduce_inflation` (modifier 0xf0), inflation above 0, the cost within
+the power, and a script check (`FUN_140accac0`, taken as passing). The cost is `FUN_1409526d0` case 0xf: PS_REDUCE_INFLATION
+(75) x (1 + `inflation_action_cost`, modifier 0xa9; the modifier index table's "subject_cant_" for 0xa9 is a misread,
+token 0x2e74 is `inflation_action_cost`); the executor `FUN_14094fcb0` case 0xf takes 2 off, not below 0.

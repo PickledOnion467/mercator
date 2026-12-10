@@ -963,3 +963,11 @@ is the old log bug, fixed in this commit). Mercator ran at 12.45 s per game year
   exactness, serial cb365167 / eb472717, guard). Five years without rolls: 20 corings. The building spender (Mercator's
   treasuries run high without it) is still not found: the budget's other requests are centre-of-trade upgrades, the
   papacy, loans and trade companies.
+- Reducing inflation added to the administrative block (`FUN_1400b6e60`; 10% and 2% thresholds). Checks unchanged
+  (tests 11/11, exactness identical, serial cb365167 / eb472717, guard 613 / 606 / 472, 266 / 157, 400). It does not
+  fire in the first five years (no country reaches 2%).
+- Wars: in five years without rolls, 96 of 677 candidate wars score exactly r = 0.500 (two equal countries, both
+  alone): without AI alliances the attacker's side never grows, so fewer wars are feasible. The whole-game runs have no
+  player, so player-led wars are not the cause. AI alliances need the befriend map (`FUN_14018c8f0`, checkable against
+  the save's `befriend` lists), the friendly attitude, the acceptance and the foreign minister: recorded in
+  docs/EU4_AI_TRACE.md, not ported.
