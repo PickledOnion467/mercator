@@ -521,3 +521,8 @@ exact dump; tools/eu4_parity/trade_check.py compares them with a save's trade bl
   sailor draw (no SetSailors FUN_14034dde0 call in FUN_1402e8ed0), and the setup's monthly increase
   (FUN_14032a340) only refills. The 1444 save's sailor losses are not the start fleet's crews (Sweden 2,779 lost
   against 640 crew, Croatia 912 against 370); the remaining sailor step is still open.
+  Further sailor observations (1444 save), not ported: many inland-capital countries hold exactly 110 sailors (Karaman,
+  Medri Bahri, Jaipur ...), i.e. 100 plus the setup's two monthly increases of MIN_MONTHLY_SAILORS (5); Mercator has
+  10 there. A "capital only" maximum at setup (tried) gives 10, not 110, and Lithuania holds 480 against a save
+  max_sailors of 100, so the pool predates a later lower maximum. Several natives have save max_sailors 100 where
+  Mercator computes 375-450 (local_sailors "set to 0 by code if not port"), so the port rule is also not yet right.
