@@ -310,3 +310,7 @@ parallel (a36e9008 / 506db4b6), guard unchanged.
   4 -> 0.6, 5 -> 0.8 (0.2 per regiment beyond the first), but 3 -> 0.15 for 103 countries (0.4 for only 10), and
   large countries scatter. Not ported: the draw is not traced and the national part's modifiers at that moment
   (e.g. without the emperor's HRE bonus) are not known.
+- Checked against the traced start draw (`FUN_1402e8ed0`: manpower - min(FUN_1403771b0's regiments x 500 / 1000,
+  manpower / 2)): a two-regiment country would lose 1,000 men, the save shows about 200 (Amazonas 10.3 of 10.5). So
+  national + capital with this draw does not reproduce the save either; something between the draw and the save (a
+  later recompute or refill) is missing. Start manpower stays on the old rule.
