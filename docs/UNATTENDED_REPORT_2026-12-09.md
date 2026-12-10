@@ -533,3 +533,9 @@ exact dump; tools/eu4_parity/trade_check.py compares them with a save's trade bl
   identified (385 countries have 0 in the 1444 save, and every American and Aboriginal country with a coast has 100,
   as does Lithuania, while the Polynesian primitives have full sailors). 11 tests pass; guard unchanged; one year
   serial = parallel.
+- Max sailors' floor identified and ported: country +0x1c70 counts the country's ports (province +0x550) on its
+  capital's continent (province +0x340), in RefreshKnowledge (FUN_14093fe30); with one, the maximum is at least 100.
+  No match changes (Mercator's affected countries were already above 100). Still open: American and Aboriginal ports
+  give no sailors in the save (Mi'kmaq, one province, capital at 0 autonomy, 100 = the floor), so their
+  local_sailors is 0 by the "set to 0 by code if not port" rule; that rule is not traced. 11 tests pass; guard
+  unchanged; one year serial = parallel.

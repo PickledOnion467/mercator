@@ -283,7 +283,7 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		held = now;
 	}
 	std::vector<double> tax(catalog.countries.size()), production(catalog.countries.size()), gold(catalog.countries.size()), men(catalog.countries.size()),
-		land_extra(catalog.countries.size()), naval_extra(catalog.countries.size()), land_dev(catalog.countries.size()), coastal_dev(catalog.countries.size()), sailors(catalog.countries.size());
+		land_extra(catalog.countries.size()), naval_extra(catalog.countries.size()), land_dev(catalog.countries.size()), coastal_dev(catalog.countries.size()), sailors(catalog.countries.size()), home_ports(catalog.countries.size());
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
 		const unsigned owner = catalog.owners[p];
 		if(!owner || owner >= catalog.countries.size()) continue;
@@ -302,6 +302,9 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		if(profile.coastal) {
 			coastal_dev[owner] += kept_development;
 			sailors[owner] += catalog.province_sailors[p];
+			// Country +0x1c70 (RefreshKnowledge FUN_14093fe30): its ports on the capital's continent (province +0x340).
+			if(country.capital && country.capital < catalog.province_profiles.size() &&
+					profile.continent == catalog.province_profiles[country.capital].continent) home_ports[owner] += 1;
 		}
 		// An occupied province pays its owner no tax (France 1577: -1.1% with, +19% at the `occupied` -50%).
 		const bool occupied = p < catalog.controllers.size() && catalog.controllers[p] && catalog.controllers[p] != owner;
@@ -373,10 +376,10 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		e.monthly_manpower = std::max(100.0, e.max_manpower / 120.0) * (1 + preview_country_modifier(country, "manpower_recovery_speed"));
 		// CalcMaxSailors (FUN_14034dea0): the provinces' sailors (FUN_140a0c6d0: local_sailors x (1 + local_sailors_modifier +
 		// global_sailors_modifier), so the national modifier scales the provinces only) plus global_sailors, in whole sailors
-		// ((x / 1000) x 1000 in fixed point). Not ported: its floor of 100 when country +0x1c70 is set (not identified; the
-		// 1444 save has 385 countries at 0 and every American and Aboriginal country with a coast at 100).
+		// ((x / 1000) x 1000 in fixed point), at least 100 with a port on the capital's continent (+0x1c70).
 		e.max_sailors = std::floor(sailors[id] * (1 + preview_country_modifier(country, "global_sailors_modifier")) +
 			preview_country_modifier(country, "global_sailors") + 1e-6);
+		if(home_ports[id] > 0) e.max_sailors = std::max(e.max_sailors, 100.0);
 		// Like manpower: NMilitary.MAX_SAILORS (10) years to refill, at least MIN_MONTHLY_SAILORS (5) a month.
 		e.monthly_sailors = std::max(5.0, e.max_sailors / 120.0) * (1 + preview_country_modifier(country, "sailors_recovery_speed"));
 		// all_nations (+6 land, +12 naval, in the country modifiers), development (+0.1 each), vassal_subject and
