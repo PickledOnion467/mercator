@@ -1703,3 +1703,48 @@ DIPLO_NON_BELLIGERENT (+10), personalities, annexation, gold, and DIPLO_BEST_POS
 
 Ported as preview_ai_war_enthusiasm / preview_ai_peace_day (eu4_preview_ai_threat.hpp); the terms not ported are listed
 there.
+
+## The province score FUN_140187c00, predicates identified (2026-12-10)
+
+conquer_prov is built by `FUN_140187ad0`: `FUN_140191f30` runs the lambda in vtable `141c414e8` (slot 2,
+`FUN_140194400`) over every province; each score `FUN_140187c00(ai, province)` above 0 is added with `FUN_14017e630`.
+Its other adders: the declaration `FUN_140501290`, and the mission condition handlers `FUN_140be79a0` /
+`FUN_140be93e0` (mission term, ported), plus `FUN_140c09a60` / `FUN_140c0b6a0` (effects).
+
+Helpers (decompiled):
+- `FUN_140099e40` ai_militarist, `FUN_140129220` ai_balanced, `FUN_140099e80` ai_capitalist, `FUN_140099ec0`
+  ai_colonialist, `FUN_140099e00` ai_diplomat (strcmp on the strategy's personality, `FUN_14018fe70`);
+- `FUN_140098840(province, c)`: c is in the province's cores (+0x490); province +0x4c0 is the claims list;
+- `FUN_140a1def0(province, c)`: a neighbour (province +0x28 +0x168, 0x24-byte entries, type +0x1c != 3) is owned by c;
+- `FUN_1409fabe0(p, q, 1)` / `FUN_1409facc0(p, c, 1)`: true when p and q (or c's capital) are on different continents
+  (+0x560), not in the same or a linked super-area (+0x340, list +0x20 / next +0x18), and at least a distance from
+  DAT_14233dbc4 apart (`FUN_140a14870`);
+- `FUN_1402fc3e0(country, node)`: the node is the country's home trade node (+0x1228), in its list +0x1230, or the
+  node of `FUN_1402fc810`;
+- `FUN_1409f8450`: HRE flags (the province's +0x8a0 membership vtable +0x40; the emperor's religion branch);
+- `FUN_1403739f0(country, x)`: x is an ally or a friendly relation (relation list +0x80, or `FUN_140373dc0`, or
+  the same +0x1948 group);
+- `FUN_140180f70`: the country is the HRE emperor, or an elector-like case (+0x14b0 +0x958 & 0x20 with development
+  +0xe1c >= 200).
+Structure (score x 1000; value = round(total / 1000), at least 0):
+- exits 0: no +0x338, owned by the AI, not a land province (+0x28 +0x228 bit 3), undiscovered, curia cases, both in
+  `FUN_1403d7f90`; flat 200 under the rule `DAT_14233ff30`;
+- 500000 for province 1020 (Rome) under religion tests; 300000 on the culture group's list (+0xf30 +0x590) with a
+  different group; core of the AI: +100000 (+150000 militarist / balanced); -50000 per other core holder that is the
+  AI's ally; 0 when `FUN_1403c4e90(ai, owner)` (the owner on a protected list);
+- HRE: +50000 / -30000 (with exits);
+- border: own neighbours (count `local_1c4`, their super-areas collected): +20000 (+40000 militarist), +20000 if one
+  is in the capital's super-area; more than one super-area +50000 (+500000 for the capital's when the owner is not the
+  AI's overlord);
+- trade node of the AI's capital: +30000 (+60000 colonialist / capitalist), more for a centre of trade;
+- claims: +40000 (+60000 militarist), not for capitalist / diplomat or the AI's allies;
+- militarist / colonialist overseas terms; capital-province terms (-10000 / -40000 / -100000 for elector / emperor
+  owners); coast +10000 / +20000;
+- rivals (+0x2248) +20000 (+40000 militarist / balanced); same religion group +20000 (+40000 militarist);
+- overseas from both capitals: (s - 50000) / 10;
+- border tail: +20000 per bordering land neighbour of type 1, trade value x 5 (x 10 capitalist), development x 2;
+- x 0.5 (x 1.5 under the game's per-country flag table +0x2220);
+- minus a core-creation cost (autonomy +0x520 and modifier 0x100) x DAT_141dc188c when not a core;
+- -50000 / -100000 / -200000 against a stronger owner in the same area; -50000 and the relation byte x 3 (x 2
+  militarist; x 4 - 200 for diplomat / capitalist) above 50 for an ally; -100 x the truce term.
+Prototype: tools/eu4_ai_prototype (its options are fitted; a port must follow this structure).
