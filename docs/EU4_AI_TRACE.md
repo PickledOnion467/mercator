@@ -1357,3 +1357,9 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
 - Found the merchant-republic goods bonus: FUN_14095e190 (province modifier update) loops over gamestate +0x1d30,
   skips the province owner, sums FUN_140b573a0(node, country) = clamp((min(max(0, f4c x f44 / 1000), f48) + f54 -
   f50) x 1000 / node +0xc8, 0, 1000), then applies static +0x940 (league member) or +0x930 x that sum.
+- The merchant AI's x1.5 (FUN_1401bd6c0, DAT_141dc1670 = 1.5; 0.75 = DAT_141dc15b4, 0.2 = DAT_141dc1540) tests +0xb4 of
+  the node, not of a country entry: the node update FUN_140b51500 (the one that special-cases PIR) sums, over the
+  node's provinces with +0x46f set, FUN_140a13fd0 (a province value x (1 + its goods size modifier, within 0.01 and
+  2), fifth argument a tooltip) into +0xb0 and +0xb4, then x 1000 / 12000 (monthly). The two sums are seeded with
+  different province values that Ghidra's stack-slot reuse hides; so which node has +0xb4 = 0 (and gets x1.5 on its
+  steering value) is not settled. The save's steer_power (0, 1, 2 on merchant entries) is a separate, per-country field.
