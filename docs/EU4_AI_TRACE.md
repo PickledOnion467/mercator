@@ -1313,3 +1313,6 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   Aragon 138 beyond), but over all pairs it loses badly: 208 exact with 1,219 save pairs missing (capital distance),
   303 with 749 missing (bordering or capital), against 324 with 330 missing (border distance, as ported). The far
   branch's conditions (n_A < n_B, B stronger) zero the pairs the save lists, so the border distance stays.
+  Also tested with no far zeroing (the near bonus only within a capital distance of 75, otherwise the base terms
+  alone): 235 exact; bordering or capital within 75: 313; bordering only: 279; all against 324 as ported. The near
+  bonus does reach non-bordering pairs in eu4.exe; the port's reading stays.
