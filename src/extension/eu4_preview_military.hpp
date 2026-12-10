@@ -149,6 +149,13 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 		const unsigned cavalry_total = cavalry >= 0 ? unsigned(cavalry_share_milli * regiments_milli / 1000 / 1000) : 0;
 		country.military.manpower = country.economy.max_manpower;
 		country.military.sailors = country.economy.max_sailors;
+		// The start draw (FUN_1402e8ed0, applied through SetManpower FUN_14034ce80): the pool loses min(count x 500 / 1000,
+		// manpower / 2), the count being FUN_1403771b0's 400 for each start regiment it creates, so 200 men a regiment.
+		// The setup (FUN_140773b20) then runs the monthly update FUN_14075d690 twice; each runs CalcManpowerIncrease
+		// (FUN_14032a2a0: + the monthly increase, at most up to the maximum).
+		if(infantry >= 0) country.military.manpower -= std::min(200.0 * regiments, country.military.manpower / 2.0);
+		for(int month = 0; month < 2; ++month)
+			country.military.manpower = std::max(country.military.manpower, std::min(country.economy.max_manpower, country.military.manpower + country.economy.monthly_manpower));
 		// EU4's game start (decompiled: SetTreasury 0, then ChangeTreasury by max(2 x the country's tax figure, 50 ducats)).
 		// Against the 1444 save two days in: median error 3.3%, 449 of 665 countries within 5%.
 		country.military.treasury = std::max(2.0 * country.economy.monthly_tax, 50.0);

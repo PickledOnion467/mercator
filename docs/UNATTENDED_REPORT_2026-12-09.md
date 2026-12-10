@@ -512,3 +512,8 @@ exact dump; tools/eu4_parity/trade_check.py compares them with a save's trade bl
   the source is not found. Tried the draw alone (pool = max): 1444 manpower within 1% 6 -> 69, but 1445 exact 20 -> 0
   (small natives full in the save, 0.06 short in Mercator). Not ported: it loses matches and the missing 200 would be
   a fitted constant.
+- Start manpower solved: after the draw (200 men per start regiment, at most half the pool), the setup FUN_140773b20
+  runs the monthly update FUN_14075d690 twice (param 1), and each runs CalcManpowerIncrease (FUN_14032a2a0: + the
+  monthly increase, up to the maximum). That is the missing ~200 men. Ported: manpower exact 1444 1 -> 115 (within 1%
+  6 -> 181), 1445 20 -> 21 (85 -> 242); no type loses matches. 11 tests pass; guard unchanged (tax 613, production
+  606, unrest 472, recruiters 266 / 157, treasury 400); one year serial = parallel.
