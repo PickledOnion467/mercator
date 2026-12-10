@@ -328,3 +328,27 @@ parallel (a36e9008 / 506db4b6), guard unchanged.
   countries above 0.3). Mercator's values sit near the settled level. So the day-2 comparison does not measure the
   trade formula; the 83-day one (11% exact, spread about 10%) does. Whether EU4's start value comes from trade
   values settling over the first months is not traced.
+
+## Status at the end of this stretch (2026-12-09)
+
+Ported this stretch, each traced in eu4.exe and checked against the saves:
+- start army and navy tradition (93642c7);
+- native tribes: capital manpower (00d6bf0), raw development (fe12bbd), capital tax and production (4ee57a6), monthly
+  tribal growth (14e3057);
+- exact_check.sh can run a save with its own DLCs (DLCS=meta1444.txt).
+
+1444 save with its own DLCs, all values: 23,400 -> 23,849 exact. Default DLCs: identical to the baselines. No value type
+lost an exact match. Every commit passed the 11 tests, serial = parallel and the 83-day guard (613 / 605 / 472 / 268
+with 157 / 399).
+
+Still open, and why:
+- **AI wars, alliances, spending and fleet missions** (also the source of day-2 alliances and navy tradition's missing
+  gain). Located and read in outline (EU4_AI_TRACE.md), but a port first needs the AI attitudes, trust, threat and vital
+  provinces, each a long trace. The user objected to hours spent on that trace ("your wasting time on this one thing
+  it's been hours"), so it waits for the user's go-ahead.
+- **Start manpower and sailors pool.** Eight hypotheses tested and ruled out (recorded above). The best fit,
+  national + capital, does not survive the traced start draw. Needs the step that refills the pool after the draw.
+- **Mesoamerican and Andean start autonomy.** Narrowed to an engine rule under Winds of Change; the autonomy floor and
+  ceiling functions are traced and do not produce it.
+- **Trade income.** Day 2 is an EU4 start transient (1.58x the settled value); at 83 days the spread is about 10%,
+  not localised.
