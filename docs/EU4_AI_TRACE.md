@@ -1624,3 +1624,21 @@ x 1000; constants read from the exe: DAT_141d99d94 = 0.5, DAT_141dc1844 = 20.0, 
   count when several.
 - War exhaustion (`FUN_14009a400`): doubled above 50, then x 5, subtracted.
 Accepted when the total is above 0 (`FUN_1405426d0`).
+
+**Antagonism map sources (read 2026-12-10).** `FUN_14017fa80` ("AddCountryValue") adds n to the entry for the target
+in an FNV map, creates it when n > 0, removes it when it falls below 1; it has no cap. The 25 call sites of the
+antagonize adder `FUN_14017e970` include:
+- `FUN_14017f590` (AddTributaryScore, ai_strategy.cpp:1300): antagonize by the same n when the relation byte +0x1e is
+  below the define at `14233dbb4` and the rule `FUN_140b22380` holds;
+- `FUN_14018b370` (RebuildEnemyList, ai_strategy.cpp:4368), recorded above;
+- `FUN_14018c8f0` (the vassal-score builder): +1000 at ai_strategy.cpp:4536 (an effect of type 0x1a on a province,
+  relation byte +0x1e at most 0x4f), and at :4664 the vassal score ((cap + 2) x 50 - border distance) x 2, zeroed one
+  time in (personality +0x178 x 2 + 5) when the relation test fails;
+- `FUN_140501290` (the declaration, diplomaticaction.cpp:5133): +200 to the target's map for the attacker, and every
+  province of the target's overlord's ... list into its conquer_prov at 100, under `FUN_1400985b0`;
+- the rest in diplomacy and effect code (`1404ed640`, `14050f790`, `14051d810`, `140567ce0`, `14056aa30`, `1405a52f0`,
+  `140c10c30` ... `140ca41f0`).
+The save's ai antagonize values (England1444_11_13: 3,213 entries) are not the RebuildEnemyList threat term of the
+save's own threat values (1,416 antagonized countries are in no threat list), and match min(400, conquest sum x 100 /
+24) for 1,496 of 3,251 pairs only. So the 1444 values come from several of these sources and from what the save writer
+does (the 400 ceiling is not in the adder); the writer is not found. Left open.
