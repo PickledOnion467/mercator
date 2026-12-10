@@ -254,3 +254,8 @@ Ported in eu4_preview_economy.hpp; tribal development growth is not ported.
   still count in full, so the capital exemption is right. In the 1445 save, made with fewer DLCs, the same provinces
   have none. No script sets it (no add/set_local_autonomy 100 or min_local_autonomy for them; not history; not
   native_size: only 67 of 253 owned native_size provinces are at 100). So it is a DLC-gated engine rule, not found.
+- Narrowed: in the 1444 save, 107 of 113 provinces of primitive-tech countries (technology.txt is_primitive) without
+  the native mechanic are at 100% autonomy. The six exceptions (Itza, Chactemal, Tlaxcala) sit at 75, 25, 5 or 0. Of
+  native-mechanic countries' provinces, 17 of 122 are at 100. Of the DLCs the 1444 save has and the 1445 save lacks,
+  Winds of Change reworked these regions. No script, reform, government mechanic or on_action sets the value, so it is
+  an engine rule tied to that DLC. Not ported, because the exceptions show it is not simply 100 for all of them.
