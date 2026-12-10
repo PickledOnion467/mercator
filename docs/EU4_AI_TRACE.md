@@ -1150,3 +1150,8 @@ defensive_fire) + MORALE_PIP_MULT (2) x (offensive_morale + defensive_morale)), 
   (infantry_fire / _shock, cavalry_fire / _shock, artillery_fire / _shock); artillery's are x (1 + backrow_artillery_damage).
 - D = shock x shock_phase + fire x fire_phase, then x `FUN_140adb070` (a per-unit-type factor, not read) and a call
   `FUN_1403c77c0` at the end (not read).
+- `FUN_140adb070`: x (1 + the category's combat ability: infantry_power 0x46, cavalry_power 0x47, artillery_power
+  0x48; ships 0x49 - 0x4c). `FUN_1403c77c0` at the end is a trade-value tooltip call (TRADE_BASE_VALUE) whose result
+  does not feed the strength. The strength chain is now read in full; the port goes into
+  eu4_preview_military_sim.hpp beside `preview_navy_strength`, using the military modifiers already built in
+  eu4_preview_military.hpp. Its only check is end to end, through the saves' `threat` values.
