@@ -441,3 +441,6 @@ exact dump; tools/eu4_parity/trade_check.py compares them with a save's trade bl
   not the trade formula.
 - Exactness otherwise unchanged (1445 country / province lines identical to trad45.log); 11 tests pass. exact_check.py
   now skips the trade and threat lines.
+- Checks on c1b5bb2: 83-day guard (seed 3, run1445.sh's default rolls) unchanged: 613 / 605 / 472 / 268 with 157 /
+  399. One-year run, serial (MERCATOR_SERIAL_AI=1) = parallel: state and unit dumps identical (md5 c53e7b5c / 83f9b70c).
+  A year took 10.5 s parallel.
