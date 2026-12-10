@@ -1229,3 +1229,15 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   x 2.4, small countries about x 1), uncorrelated with the AI's own strength (-0.15). Candidates: the near term
   (100,000 + 25,000 per border) where many borders, the positions behind the distance table, the strength chain's
   unmodelled terms, and the religion and culture-group tests (Savoy counts as another culture group for France).
+- Tests against England1444_11_13 (recomputing from the dumped terms, readings from the code only):
+  - the additive terms are right as read: dropping the culture term (275 exact), the near term (75), the religion
+    terms (237), the CB term (280), or flattening the near term to 100,000 (219) all lose matches against 281;
+  - the strength ratio is where the excess lies: with r = 1 for everyone only 76 match. Solving every pair at once for
+    each country's implied strength (log r = s_B - s_A, 608 countries) shows the save's strengths compressed against
+    Mercator's: mid-size armies (Denmark 29.5 -> 8.5, Portugal 30.3 -> 9.5, Lithuania 50.4 -> 17.8) about 3x lower,
+    one-province countries (Pskov 5.8 -> 19.2, the Irish minors, North American natives) about 2.7x higher. The implied
+    strength follows the regiment count (log correlation 0.58) a little better than Mercator's (0.49).
+  - So the strength chain is the next thing to check. Unmodelled parts that could compress it: the 18-month discount for a
+    newly unlocked unit type (x 0.25 at month 0, applied per army through the country's list at +0x17a0, whose key is
+    not identified), the supply term, and the base the threat reads (+0x96c0 is a cache; when it is refreshed is not
+    traced, and a cache filled before the start armies would explain small countries counting for more).
