@@ -2084,3 +2084,31 @@ The annexation action's vtable is 141c816d8 (the integration one 141cde020 share
   5 - 15. Skipped for the overlord (+0x165), emperor (+0x166) and independence (+0x169) cases. War goal types 1 and 3
   (FUN_140d9b890) instead need a target province next to the actor; then the army path (FUN_14014cc10 /
   FUN_14014e3d0).
+
+## The army AI (ai_army.cpp / ai_king.cpp), mapped (2026-12-10)
+
+Mercator's AI army movement (`preview_advance_ai` in eu4_preview_military_sim.hpp) is a placeholder: armies search 12
+land steps for a weaker enemy army or the nearest enemy-held province and never use fleets. eu4.exe's is an agent
+system under CAIKing (ai_king.cpp): agents "Hunter-Killer", "Invading" (FUN_140108f70), "Gathering for offensive /
+defensive", "Consolidating", "Splinter", "Exploration", "Attached", with plans _CAI_PLAN_TRANSPORT_, _INVASION_,
+_LANDATTACK_, _GATHERARMIES_ and others.
+- **Province score for an army: FUN_1400f8ea0** (about 4,300 decompiled lines, floats; lower is better; the log
+  strings are its terms). Branches: "Fight branch", "Hunter:", "Supply check branch:", "Peace:", "Peaceful/Siege
+  branch:"; early exits ("No Access", "Exiled and not home", "ShouldAvoidStrongNatives", "Winning too much", "Wait for
+  synchronized force", "Unacceptable threat from province").
+- **Siege branch base** (lines ~2570): 200 + d(army, province) / ARMY_DISTANCE_SCORE_IMPACT (0.5) +
+  BORDER_DISTANCE_SCORE_IMPACT (3.0) x the province's distance from the country's nearest border province
+  (FUN_1402d2250 over the country's +0x2338 list; 0 for its own provinces); distances are FUN_14088a1a0 / FUN_14088a390
+  map distances between province positions (+0x6c0 table, +0x7c), sqrt x 1000, used / 1000. Current location: -50.
+- **Siege branch terms** (constants read from .rdata): terrain -T (x 10 with border priority, x 250 for a fort);
+  very wrong region +90000, wrong region (not owner) +9000, wrong region +4000 (region test FUN_14015e4a0 against the
+  agent's region); ordered to stay home +101000; not friendly province +1000; not important +75; not my province
+  +500; ordered to siege forts and protected by fort (FUN_140a273a0, a fort of the same owner nearby) +10000 each; not
+  enough troops +90000 (the army's regiments, FUN_140d4cca0 / FUN_140d4c1b0, below the siege need FUN_140a1edf0);
+  rebels +100. Then minus V x factor, V = FUN_1400f8d80 (province +0x404 / 1000 + 1, or + 3 for the agent's focal
+  province, x 0.1 when the province has no fort level +0x2de0, x 1 / ((distance + 0.3) x weight + 1), / (sqrt of the
+  fort's defenders + 1)): border priority 500, next to friendly 250, next to siege force 1000, war leader 500, objective
+  (important, next to friendly) 20000 + 10000, objective (important) 10000, objective (vassal) fVar36, important
+  defensive 5000, claim 500, core 750, friend's province 500, my province 250, my capital 250.
+- Not read yet: the fight / hunter branches, the supply check, the agents' region and focal province choice, and the
+  transport and invasion plans (ai_admiral.cpp FUN_1400d63e0).
