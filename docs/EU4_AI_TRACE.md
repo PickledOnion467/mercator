@@ -1642,3 +1642,13 @@ The save's ai antagonize values (England1444_11_13: 3,213 entries) are not the R
 save's own threat values (1,416 antagonized countries are in no threat list), and match min(400, conquest sum x 100 /
 24) for 1,496 of 3,251 pairs only. So the 1444 values come from several of these sources and from what the save writer
 does (the 400 ceiling is not in the adder); the writer is not found. Left open.
+
+**RebuildEnemyList's antagonism term, corrected and checked (2026-12-10).** The save writer `FUN_14017ca00` writes the
+strategy's +0x98 list under token 0x2cea (conquer_prov) and +0xf0 under 0x2cf0 (antagonize); the entry writer
+(vtable `141c41560`, `FUN_140d7baa0`) writes the raw int, with no clamp. So s in RebuildEnemyList sums the **conquer_prov**
+values (not the threat list, as written above) of provinces owned by the target or its subjects, and D counts provinces
+(+0x1344), not development. The +0xf30 -> +0xd8 term is the religion group (+0xf30 is the religion), not culture.
+Checked with the save's own conquer_prov (England1444_11_13, 3,256 pairs): base and rounding 1,790 exact; with + 25
+for a different religion and + 50 for a different religion group 1,859 exact, and the save above the prediction for
+31 only. The remaining gaps are downward: ratios of 2/3 (208 pairs, applied after the 400 cap), 0.8, 0.83 and 0.5,
+and fixed steps (-75, -133, -100), i.e. the alliance, coalition and historical-list terms and a factor not located.

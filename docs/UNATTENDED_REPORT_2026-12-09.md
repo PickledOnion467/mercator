@@ -759,3 +759,17 @@ Serial equals parallel (state 2861d602, units f45007ac), at about 10 s a game ye
 
 None of these is blocked by launching EU4. Each needs a further trace in eu4.exe, and the last several traces found no
 writer or input.
+
+## Antagonism, RebuildEnemyList term ported (2026-12-10)
+
+Code: preview_ai_enemy_antagonism (eu4_preview_ai_threat.hpp), eu4.exe FUN_14018b370's add at ai_strategy.cpp:4368.
+The save writer FUN_14017ca00 identified the lists (conquer_prov is +0x98, antagonize +0xf0, raw ints); this
+corrected the trace (s sums conquer_prov, D counts provinces, the +50 term is the religion group).
+- The rule with the save's own conquer_prov: 1,859 of 3,256 save entries exact; the save is higher in 31 only.
+- Mercator, through exact_check.py's new antagonism line: 1444 198 of 3,213 exact, 1,010 within 25; 1445 800 of
+  3,103, 1,084 within 25. Its wanted provinces are only the mission term of conquer_prov.
+Choices: FUN_14036e300 read as "different religion" (it fits: +75 is the commonest gap across religion groups);
+the negative terms (alliance trust, coalitions, historical lists, league, curia, claims, defender of the faith) are
+not ported for want of inputs. Checks: 11 tests; country and province values equal to both baselines; serial =
+parallel (2861d602 / f45007ac); guard 613 / 606 / 472, recruiters 266 / 157, treasury 400.
+Next for AI wars: the rest of conquer_prov (FUN_140183420's other terms), then the score.

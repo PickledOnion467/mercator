@@ -4230,6 +4230,14 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							if(cat.countries[b].owned)
 								if(const auto t = preview_start_trust(cat, a, b); t != 50.0)
 									out << "r " << cat.countries[a].tag << " " << cat.countries[b].tag << " " << t << '\n';
+				// n A B V: the antagonism RebuildEnemyList adds (preview_ai_enemy_antagonism), compared with the save's ai antagonize.
+				{
+					const auto inputs = preview_threat_inputs(cat);
+					for(unsigned a = 1; a < cat.countries.size(); ++a)
+						if(cat.countries[a].owned)
+							for(auto const& [x, v] : preview_ai_enemy_antagonism(cat, inputs.provinces, a))
+								out << "n " << cat.countries[a].tag << " " << cat.countries[x].tag << " " << v << '\n';
+				}
 				// t A B threat V: the AI threat list (eu4_preview_ai_threat.hpp), compared with the save's ai threat values.
 				if(std::getenv("MERCATOR_THREAT_DUMP")) {
 					const auto inputs = preview_threat_inputs(cat);

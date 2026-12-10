@@ -186,6 +186,57 @@ inline std::vector<preview_threat_entry> preview_ai_threat_list(preview_catalog 
 	}
 	return out;
 }
+// The antagonism RebuildEnemyList adds (eu4.exe FUN_14018b370, ai_strategy.cpp:4368, through FUN_14017e970 into the AI
+// strategy's antagonize list +0xf0 / map +0x108, which the save writes as ai antagonize, FUN_14017ca00 token 0x2cf0).
+// For actor a and each other country x:
+// - s = the summed values (x 1000) of a's wanted provinces (strategy +0x98, the save's conquer_prov) owned by x or by a
+//   subject of x; flags when one value is at least 200 / 400;
+// - n = x's provinces (+0x1344) plus its subjects' (+0x1a18); D = min(5000, n x 1000 x 1000 / 5000 + 1000);
+// - v = min(400000, 5 s x 1000 / D), + 100000 with a value of 200 or more, + 200000 instead with one of 400 or more;
+// - when v > 0: + 25000 when the religion test FUN_14036e300 fails (taken as: x's religion differs), + 50000 when the
+//   religion groups differ (+0xf30 -> +0xd8);
+// - added as round(v / 1000) when v >= 1000.
+// Checked with the save's own conquer_prov (England1444_11_13): 1,859 of 3,256 antagonize entries exact; the save is
+// higher in 31 only, so the rest are the negative terms not ported. Not ported (inputs missing): the same-overlord zero,
+// the same-continent claim +1000000, the league (+0x360) -200000, the curia opinion term, the +0x2178 list +200000,
+// allies' -(trust - 50) x 2000, the coalition terms (+25000 / -100000 / -200000), the historical lists -120000, the date
+// factor toward human targets and the defender-of-the-faith terms. Mercator's wanted provinces are the mission term only.
+inline std::vector<std::pair<unsigned, int>> preview_ai_enemy_antagonism(preview_catalog const& catalog, std::vector<int> const& provinces, unsigned a) {
+	std::vector<std::pair<unsigned, int>> out;
+	const size_t n = catalog.countries.size();
+	if(!a || a >= n) return out;
+	auto const& ca = catalog.countries[a];
+	std::vector<int64_t> s(n, 0);
+	std::vector<uint8_t> flag(n, 0);
+	for(auto const& [p, value] : ca.ai_wanted) {
+		if(p >= catalog.owners.size()) continue;
+		const unsigned o = catalog.owners[p];
+		if(!o || o >= n) continue;
+		for(const unsigned x : {o, catalog.countries[o].overlord}) {
+			if(!x || x >= n) continue;
+			s[x] += int64_t(value) * 1000;
+			if(value >= 200) flag[x] |= 1;
+			if(value >= 400) flag[x] |= 2;
+		}
+	}
+	std::vector<int> count(provinces.begin(), provinces.end());
+	count.resize(n, 0);
+	for(unsigned x = 1; x < n; ++x)
+		if(const unsigned o = catalog.countries[x].overlord; o && o < n && catalog.countries[x].owned) count[o] += x < provinces.size() ? provinces[x] : 0;
+	for(unsigned x = 1; x < n; ++x) {
+		if(x == a || !catalog.countries[x].owned || s[x] == 0) continue;
+		const int64_t d = std::min<int64_t>(5000, int64_t(count[x]) * 1000 * 1000 / 5000 + 1000);
+		int64_t v = std::min<int64_t>(400000, s[x] * 5 * 1000 / d);
+		if(flag[x] & 1) v += (flag[x] & 2) ? 200000 : 100000;
+		if(v > 0) {
+			auto const& cx = catalog.countries[x];
+			if(cx.religion_key != ca.religion_key) v += 25000;
+			if(catalog.religion_group_of(cx.religion_key) != catalog.religion_group_of(ca.religion_key)) v += 50000;
+		}
+		if(v >= 1000) out.push_back({x, int((v + 500) / 1000)});
+	}
+	return out;
+}
 // The AI's military feasibility of a war of a on t (eu4.exe FUN_140131340, ai_foreignminister.cpp; docs/EU4_AI_TRACE.md
 // "The military feasibility"). Each country of the coalition (preview_war_sides: what the declaration would call in)
 // counts with a weight w (FUN_140130d30, read from the disassembly), the enemy side's negated, a country in both kept

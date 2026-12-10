@@ -94,6 +94,7 @@ def main():
     print(f'ALL {total[0]} compared, {total[1]} exact ({100.0 * total[1] / max(total[0], 1):.1f}%)')
     attitudes(save, dump)
     trust(save, dump)
+    antagonism(save, dump)
 
 
 SAVE_TRUST = {}
@@ -173,6 +174,29 @@ def trust(save, dump):
         by[v][1] += abs(mine.get(p, 50.0) - v) < 0.5
     print(f'trust: {len(pairs)} pairs not 50 in either, {exact} exact; by save value: ' +
           ', '.join(f'{v}: {h}/{n}' for v, (n, h) in sorted(by.items(), key=lambda x: -x[1][0])[:12]))
+
+
+def antagonism(save, dump):
+    """The antagonism RebuildEnemyList adds (dump lines "n TAG OTHER value") against the save's ai antagonize entries
+    (each AI keeps at most 20; only the save's entries are compared)."""
+    mine = {}
+    for line in open(dump, encoding='utf-8', errors='replace'):
+        f = line.split()
+        if len(f) == 4 and f[0] == 'n':
+            mine[(f[1], f[2])] = int(f[3])
+    with zipfile.ZipFile(save) as z:
+        d = z.read('gamestate').decode('latin1')
+    c0 = d.find('\ncountries={')
+    c1 = d.find('\nactive_advisors=', c0)
+    theirs = {}
+    for m in re.finditer(r'\n\t([A-Z0-9-]{3})=\{\n(.*?)\n\t\}', d[c0:c1], re.S):
+        for x, v in re.findall(r'antagonize=\{\s*id="(\w+)"\s*value=(-?\d+)', m.group(2)):
+            theirs[(m.group(1), x)] = int(v)
+    if not theirs:
+        return
+    exact = sum(1 for k, v in theirs.items() if mine.get(k, 0) == v)
+    within = sum(1 for k, v in theirs.items() if abs(mine.get(k, 0) - v) <= 25)
+    print(f'antagonism (RebuildEnemyList term): {exact} of {len(theirs)} save entries exact, {within} within 25')
 
 
 if __name__ == '__main__':
