@@ -394,3 +394,7 @@ untested input. Until it is found the AI does not consume the list.
 - Threat list's cores term direction fixed (B's cores on A's land, as the save's has_core_claim): 1444 324 exact
   (was 314), 1445 95 (was 102). Choice: kept, because the 1444 check compares the same state and agrees with the
   save's own flag (325); the bit-to-key mapping is inferred.
+- Start autonomy, one more pass: Chactemal's 843 (25) is its history's add_local_autonomy = 25; the 100s have no
+  source. Tlaxcala's 850 and 4583 share one history yet start at 100 and 75; Itza's, Mosquito's and Quito's capitals
+  at 0; the Aztec, Kiche and Tlaxcala capitals at 100. Neither the conquest dates in the histories nor
+  on_startup / on_startup_effect explain it. Still open.
