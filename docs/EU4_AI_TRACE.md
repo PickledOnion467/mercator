@@ -1102,3 +1102,21 @@ adders, which follow the same shape.
   CONDOTTIERI_MIN_DURATION, which is doubtful for this use; to be checked before a port.
 Port order: army strength `FUN_140d46800`, then the threat list, checked against the saves' `threat` values (capped at
 400); befriend and antagonize after.
+
+**Army strength (`FUN_140d46800`) and regiment strength (`FUN_140ae0f00`), read 2026-12-09.** All fixed point x 1000.
+- Regiment: s = men (+0x28) x M x D x Dr x U, each factor floored at 0:
+  - M = MORALE_STRENGTH_FACTOR_POW0 (6.233) + POW1 (2.057) x (m - 4) + POW2 (0.082) x (m - 4)^2, m the country's max
+    morale (+0x9878), or with the flag param_5 the larger of 5% of it and the regiment's current morale (+0x2c);
+    TAYLOR_ORIGIN 4;
+  - D = DAMAGE_STRENGTH_FACTOR polynomial (1 + 0.34 x (x - 1) - 0.112 x (x - 1)^2) inside `FUN_140ae01d0`, cached
+    per unit type (not read in detail);
+  - Dr (only when `FUN_140adcb50` holds, likely the drill mechanic): 1.064 + 0.138 x (d - 0.5) + 0.022 x (d - 0.5)^2
+    with d = drill (+0x30) / ARMY_DRILL_MAX (100); DRILL_STRENGTH_FACTOR_*;
+  - U = `FUN_140ae1330`, a per-unit-type factor, cached (not read).
+- Army: the sum of its regiments (x 0x8000 / 1000 into 15 bits). When the army stands in a province whose supply
+  (`FUN_140d40790` with 299) falls short of the share of men in units of category 1, the sum is scaled by
+  1 + (share - supply) x INSUFFICIENT_SUPPORT (-1.0). The leader (+0xd8) only feeds param_6 (the best pips). With
+  param_5 attached armies in the same province are added.
+- The months define `14233fba8` really is CONDOTTIERI_MIN_DURATION (18) by address; whether the exe reuses it here
+  for "new unit type" or the map is off by one entry is left open (a value check against a save would settle it).
+Still to read for the threat port: `FUN_140ae01d0` and `FUN_140ae1330` (both per unit type).
