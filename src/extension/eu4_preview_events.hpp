@@ -2455,6 +2455,14 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 	if(node.key == "is_colonial_nation" && (yes || no))
 		return (c.subject_type == "colony" || c.subject_type == "crown_colony" || c.subject_type == "private_enterprise" ||
 			c.subject_type == "self_governing_colony") == yes;
+	// claim = <country> in country scope (cb_conquest's prerequisite): the scope country claims a province the other owns.
+	if(node.key == "claim") {
+		const auto who = preview_scope_country(scope, value);
+		if(!who) return std::nullopt;
+		for(size_t p = 1; p < std::min(catalog.owners.size(), catalog.province_profiles.size()); ++p)
+			if(catalog.owners[p] == *who && std::ranges::find(catalog.province_profiles[p].claim_countries, scope.country) != catalog.province_profiles[p].claim_countries.end()) return true;
+		return false;
+	}
 	if(node.key == "truce_with") {
 		const auto who = preview_scope_country(scope, value);
 		if(!who) return std::nullopt;

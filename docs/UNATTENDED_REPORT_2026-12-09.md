@@ -1305,3 +1305,7 @@ Colony upkeep from FUN_14034b7a0 and the colony budget line from FUN_140122790 /
 ## religious_unity and personality triggers (2026-12-10)
 
 Two trigger keys the AI weights used were undecided (factor 1 by default); religious ideas were picked about five times as often as in EU4. Both are now evaluated (docs/EU4_AI_TRACE.md). Checks: build clean, 11/11, exactness 1445 and 1444 identical to baseline, guard unchanged, serial = parallel.
+
+## claim trigger (2026-12-10)
+
+The claim casus belli's prerequisite was undecided; now evaluated (docs/EU4_AI_TRACE.md). Choice: num_of_powerful_estates left undecided, because its threshold cannot be read from eu4.exe headlessly. Checks: build clean, 11/11, exactness identical, guard unchanged, serial = parallel.
