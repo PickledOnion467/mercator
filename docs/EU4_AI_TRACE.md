@@ -1210,3 +1210,10 @@ set): 0 when the provinces are neighbours (the province's neighbour hash set +0x
 `FUN_14088a1a0` / 1000 (integer). d2 (+0x23b0) is the minimum over all pairs; d1 (+0x2398) only over pairs where neither
 province fails the capital-reach test `FUN_1409fabe0(province, capital, 1)` (an overseas test). The threat list reads
 d2. To port: `FUN_14088a1a0`'s metric against Mercator's `preview_province_distance`, and when `FUN_1402d0b30` runs.
+- `FUN_14088a1a0` (the map distance): 0 for the same province; otherwise, on the flat map (map +0x31 clear),
+  `FUN_14088a390` gives dx^2 + dy^2 between the packed short positions at the province table (+0x6c0, stride 0x230,
+  +0x7c), dx wrapping at the map width (+0x28: dx = width - |dx| when |dx| > width / 2), and `FUN_14088a230` returns
+  int(float(sqrt(d2)) x 1000 + 0.5). (The spherical branch, map +0x31 = 1, is a great-circle distance.) So the border
+  distance is the whole-pixel distance between the nearest provinces, truncated. Which positions the +0x7c table holds
+  is the open question already noted for the merchants (EU4_AI_MERCHANTS.md); Mercator's closest is its unit positions
+  (`army_positions`, positions.txt).
