@@ -703,3 +703,59 @@ factor, the +0x289b flags, the +0x494 scaling, the emperor and independence case
 -0.02, and the weak flag's war-exhaustion and FUN_1407ac7f0 branches; each is taken at its neutral value.
 Checks: 11 tests; both saves equal to the baselines; serial = parallel (2861d602 / f45007ac); guard 613 / 606 / 472,
 recruiters 266 / 157, treasury 400. Still missing for AI wars: the antagonism map that seeds the war score.
+
+## Final status 2026-12-10 (supersedes every status section above)
+
+**Commits since the 2026-12-10 status:** f5b5c18, 15a5270, 22074fa, b88c3a0, f86b6b7, 9ed2e6e, ae0b928, 2552f93,
+d4b353f, c6dbce1, 9fd650c, 9a56409, 151cff3, 2f8bfb9, 13e3f02, 06adfb6, 21e46e1.
+- Code: f5b5c18 (attitudes), 2552f93 (start trust), 151cff3 (subjects join wars), 13e3f02 (allies answer calls to
+  arms), 06adfb6 (war feasibility).
+- The rest are docs.
+- Nothing is pushed.
+
+**Exactness, before and after this stretch.** The country and province values are unchanged:
+- 1445: 25,105 of 30,069 (83.5%);
+- 1444 with its own DLC set: 24,725 of 29,815 (82.9%).
+
+The new value types are all checked against the save:
+- attitudes 1445: rivalry 1,078 of 1,078, loyal 33 of 33, overlord 34 of 34 decided;
+- start trust: 1445 868 of 1,398, 1444 659 of 1,848. The 1444 misses are mostly the rolls file's rival list.
+
+The whole-run history is in "Exactness" at the top: 72.8% and 78.3% at the start, 82.9% and 83.5% now.
+
+**Guard** (seed 3, 83 days), unchanged by every commit of this stretch:
+- tax within 2%: 613 of 665;
+- production: 606 of 663;
+- unrest within 0.05: 472 of 665;
+- recruiters 266, 157 shared;
+- treasury within 1: 400 of 665.
+
+Serial equals parallel (state 2861d602, units f45007ac), at about 10 s a game year.
+
+**Choices made without you in this stretch:**
+- **Call to arms: the religion vetoes are left out.** They depend on a call flag whose setter is not traced, and applied
+  always they would keep Catholic allies out of every Catholic war.
+- **Call to arms: terms without inputs are left out.** Attitudes, opinion, generals' traits, favours, offensive-call
+  extras, coalition, empire and subject rules.
+- **War feasibility: factors without inputs are held at their neutral values.** The busy-army share, the unrest factor,
+  the +0x289b and +0x494 scalings, the emperor and independence cases, the plan re-check and two branches of the weak
+  test.
+- **Start autonomy: the +15 for provinces without the owner's core is not applied.** The setup step that removes those
+  cores is not found.
+
+**Open:**
+- **AI war declarations.** Feasibility and the war evaluation's exits are traced. The score's seed, the antagonism map,
+  has 25 sources, and the save's 1444 antagonize values match neither the RebuildEnemyList term nor the conquest rule
+  alone. The save writer's 400 ceiling points to a transform in the writer, which is not found. Until that map is
+  ported the AI declares no wars, while player and event wars use the ported sides and calls.
+- **The other nine attitude types and the rest of trust.** Historical friends and rivals' writer not found; drift not
+  checkable with two unrelated saves.
+- **1444 setup artifacts.** Unrest, trade and part of tax and production; the 1445 save, after regular months, matches.
+- **Others still open:**
+  - the DLC gate for port and autonomy rules;
+  - the start sailor pool;
+  - the threat list (345 of 3,407);
+  - splendor for 24 countries.
+
+None of these is blocked by launching EU4. Each needs a further trace in eu4.exe, and the last several traces found no
+writer or input.
