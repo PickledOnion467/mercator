@@ -1326,3 +1326,9 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   overseas (different continent and beyond a define), +0x23b0 (the threat's) takes all pairs; FUN_1402d2120 stores
   both, for both countries. Ported (the tribe's land not yet): 1444 345 exact of 3,407 shared pairs (was 324 of
   3,252), save-only pairs 246 (was 401); 1445 95 exact of 3,414 (was 95 of 3,254), save-only 54 (was 214).
+- After the subject fix (1444, unrescaled lists, Mercator / save): bordering pairs 1.06 (854), non-bordering within
+  reach 1.27 (355), distance 0 through a subject but no own border 1.48 (56), far 2.2 (7). Lowest: Malay island states
+  (Brunei / Pagarruyung 146 vs 364, Maguindanao / Butuan 83 vs 201, Gurkha / Lohit 125 vs 311), which points at the
+  border count: FUN_14040e770 walks the province's adjacency list +0x168 (0x24-byte entries) and, for an unowned
+  neighbour, falls back to +0x488 (likely the native tribe). Whether +0x168 holds strait adjacencies
+  (map/adjacencies.csv), which Mercator's borders may lack, is the next check.
