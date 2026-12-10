@@ -1181,3 +1181,13 @@ doubling and the date term).
   is another country X, +0x1c38[X] += 1000. So it counts province-to-province borders with X, and the near term is
   25,000 per shared border + 100,000. The same pass fills the neighbour list +0x1a90 (bitset +0x1af0) and +0x1c50[X] +=
   the bordering province's development (+0x3e4, plus a native tribe's administrative development at its capital).
+- Gamestate +0x1d48 (one int per country, cleared by `FUN_14076b300`): every reader tests "the table is non-empty and
+  the country's entry is 0" (`FUN_14075cb10`, `FUN_1402cd5a0`, `FUN_140289670`), a country predicate used as a gate.
+  Likely "is a human player" (0 for players). In the threat list the opinion term is doubled (plus n_B) and the date
+  term applies only when B is not such a country; in an observer run no country is, so both apply to everyone. To be
+  confirmed against the England1444 save (England played): England's threat values should then differ in shape.
+- Country +0x14b8 is the capital's id (compared with a province id in `FUN_14040e770`), so +0x14b0 is the capital's
+  province object. Its +0x338 holds a list of objects each naming a country (virtual +8); the capital's owner always
+  appears there (`FUN_1403771b0` returns no start army without it), so likely the cores on the capital. Threat x 1.5
+  when B holds a core (likely) on A's capital, x 1.5 when B borders A's capital (`FUN_140a1def0`).
+Still unidentified: the relation flag 0x45 bit 8 (+100,000) and `FUN_140a6ade0` (a relation test in the first skip).
