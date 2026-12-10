@@ -539,3 +539,8 @@ exact dump; tools/eu4_parity/trade_check.py compares them with a save's trade bl
   give no sailors in the save (Mi'kmaq, one province, capital at 0 autonomy, 100 = the floor), so their
   local_sailors is 0 by the "set to 0 by code if not port" rule; that rule is not traced. 11 tests pass; guard
   unchanged; one year serial = parallel.
+- Ports without sailors: in the 1444 save every country with a coast at diplomatic tech 1 (only the war_canoe, a
+  transport) is at the 100 floor (48 of 48); none at tech 2+ is, except Lithuania. Tried "no province sailors without
+  a heavy, light or galley type": 1444 max_sailors exact 565 -> 613, sailors 85 -> 133, but 1445 (fewer DLCs) 588 ->
+  546 and sailors 29 -> 0. So the rule is DLC-gated, like the primitive start autonomy (Winds of Change in the 1444
+  save only), and the gate is not traced. Not ported: it loses matches.
