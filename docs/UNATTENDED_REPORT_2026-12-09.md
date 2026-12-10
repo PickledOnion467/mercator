@@ -1070,3 +1070,121 @@ peace deals take far less than EU4's. The alliance AI (commit a1ffd18) came afte
   annexes its largest eligible subject, one at a time; the development's x (1 + local_core_creation + FUN_140179490)
   and the +0x2e0 halving are left out; administrative efficiency is the modifier only (the base +0x2440 +0x6c is not
   identified).
+
+## Final report (2026-12-10, HEAD c45bc38; supersedes every status section above)
+
+### Commits
+
+172 commits on `integration/eu4-interface` from 3d154dc to c45bc38, none pushed (`git log --oneline 3d154dc^..c45bc38`).
+The code commits, by item:
+
+| item | commits |
+|---|---|
+| 1 date fix | none needed (day 66,504 reached; dates past 65,535 stored) |
+| 2 guard | none (baseline recorded) |
+| 3 seeds | 3d154dc |
+| 4 whole game | a36b9df (year log), b561590 (queued events need their trigger), 58af532 (AI bankruptcy) |
+| 5 checker and study tool | a36b9df, 4d574fc, c1b5bb2 (trade dump) |
+| 6 economy after province changes | none needed |
+| 7 peace consequences | 3363911 |
+| 8 real casus belli | none needed |
+| 9 system parity, rules | 0523b12, 2ccd54e, 8937304, 714b7b2, 93642c7, 00d6bf0, fe12bbd, 4ee57a6, 14e3057, 137ba86, 3bb5330, 767d431, b4835bf, 9861104, b50c80e, 075fd80, c1db121, be84f84, 2552f93 |
+| 9 system parity, AI | 445cdba, d677603, 96b85eb, db3e611, e54b8e2, ff9087c (threat list); f5b5c18 (attitudes); 151cff3, 13e3f02, 06adfb6 (subjects and allies join wars, feasibility); 2c22a31, 4f86578, 8b586c4 (antagonism); 8eb1e60, 0b715be (war and peace, province score); 3642b67, 0e9f0b2, 5b96434, 7261f88 (monarch power: technology, development, ideas, pool, stability, coring, inflation); 7233bea (buildings); a1ffd18 (alliances); c45bc38 (diplomatic annexation) |
+
+The rest are docs commits (traces in docs/EU4_AI_TRACE.md and this report).
+
+### Exactness, before and after
+
+Country and province values equal to the save at 3 decimals (`exact_check.sh`; the value set grew as the checker
+learned new types, so the totals are over the run's current set):
+
+| save | start of run | end of run |
+|---|---|---|
+| England 1444.11.13 (2 days) | 72.8% | 83.0% (24,740 of 29,815) |
+| France 1445.02.02 (83 days) | 78.3% | 83.9% (25,215 of 30,069) |
+
+Per item: items 1–8 changed no exact value except 7 (peace costs are not in either save, so unchanged). Item 9's
+rules commits each gained matches in their value type, as recorded in their sections above (army tradition 3 → 498,
+army upkeep 130 → 473, trade power 144 → 569, unrest 350 → 358, max sailors, start manpower, native development and
+tax, start splendor, start trust 868 pairs). The AI commits (threat list, attitudes, antagonism, war, spending,
+buildings, alliances, annexation) left every earlier value type's count unchanged or higher, and add their own
+checks: threat list pairs, attitudes, trust, antagonism (868 of 3,103 exact), number of allies (1444 22 → 37,
+1445 14 → 124). No commit lost matches in any value type.
+
+### The 83-day guard
+
+| | start | end |
+|---|---|---|
+| tax within 2% | 615 | 613 |
+| production within 2% | 604 | 606 |
+| unrest within 0.05 | 475 | 472 |
+| treasury within 1 | 397 | 401 |
+| recruiters (merc / shared with save) | 265 / 156 | 250 / 149 |
+
+The moves come from two commits: b561590 (events whose trigger fails no longer fire; the guard runs on seed 3 without
+the save's rolls) and a1ffd18 (the alliance AI changes who recruits; with `MERCATOR_NO_AI_ALLIANCES` the guard gives
+the earlier 266 / 157 and 400). The exactness check, which replays the save's rolls, did not lose matches for either.
+Serial = parallel on the final code (state d792a592, units 2de79c63); 11 tests pass; the build has no warnings.
+
+### Whole game on the final code (D:/mercator_runs/fin2, build c45bc38)
+
+1444.11.11 to 1821.1.1 cleanly, 12.0 s a game year on average (the goal asks about 17 s); 685 AI peaces and
+94 diplomatic annexations over the game.
+
+| year | wars M / EU4 | owned M / EU4 | alliances M (x2) / EU4 | treasury M / EU4 | development M / EU4 | regiments M / EU4 |
+|---|---|---|---|---|---|---|
+| 1450 | 12 / 10 | 651 / 637 | 495 / 478 | 85k / 64k | 18,818 / 19,005 | 4,429 / 4,123 |
+| 1600 | 10 / 7 | 541 / 260 | 874 / 278 | 1.91M / 175k | 32,829 / 30,492 | 6,195 / 4,652 |
+| 1700 | 8 / 6 | 534 / 172 | 923 / 210 | 3.72M / 489k | 39,431 / 42,831 | 7,052 / 7,528 |
+| 1800 | 9 / 1 | 532 / 129 | 964 / 143 | 6.10M / 1.33M | 43,774 / 58,625 | 7,503 / 13,708 |
+| 1820 | 18 / 7 | 531 / 122 | 975 / 132 | 6.64M / 1.84M | 44,688 / 60,965 | 7,579 / 14,480 |
+
+Against the run before alliances and annexation: countries in 1820 635 → 531, alliances 13 → about 490 pairs,
+treasury 6.79M → 6.64M. Alliances now match EU4 at 1450 but are never broken (EU4's fall to 132 by 1820 as countries
+disappear and the foreign minister breaks them below DIPLOMATIC_ACTION_BREAK_SCORE); countries still disappear about
+four times too slowly, and treasuries grow about four times too much.
+
+### Choices made without you (all of the run)
+
+Rules:
+- Bankruptcy's subject factor (0.5) applies to every subject; the `bankruptcy` modifier lasts BANKRUPTCY_DURATION;
+  GoBankrupt's other effects are not modelled.
+- A queued event's undecided trigger lets it through.
+- Country `base_tax` is reported apart from the exactness total (the save adds 12, 36 or 15, not traced).
+- The two tradition setup steps at the start are inferred from the two saves.
+- Hypotheses that lost matches were reverted (two tax tables, national-only start manpower, the merchant AI's x1.5
+  alone, several threat-list variants).
+- The peace cost's province `local_warscore_cost_modifier` and `ALLY_PEACE_COST_MULT` are not modelled.
+- The history `vassal` of a daimyo-reform country starts as `daimyo_vassal`; tributaries need Mandate of Heaven
+  (both inferred from the saves).
+
+AI:
+- The block guard's country value (+0x3e8 / +0x3ec / +0x3f0) is 0 (no writer found); group flag +0x5b0 unset; the
+  reduce-inflation script check passes; coring's colonial, trade-company and capital-halving terms do not apply;
+  stability purchases are skipped in comparison runs (the save's are replayed).
+- The building spender's pool fund drips without the traced allocator split.
+- Alliances: the acceptance terms Mercator has no data for (vital provinces, unlawful territory, threatened-by
+  coalitions) are 0; the schedule (each AI every 28 days) and the 30-day input cache are Mercator's, eu4.exe's own
+  schedule is not traced; alliances are not broken.
+- Annexation: the AI start score (FUN_14051b090) needs diplomats and province wishes, so an AI overlord annexes its
+  largest eligible subject, one at a time; the development's x (1 + local_core_creation + FUN_140179490) and the
+  +0x2e0 halving are left out; administrative efficiency is the modifier only.
+- The call for peace (PEACE_CALL_FOR_PEACE_FACTOR, the `call_for_peace` war exhaustion) is not ported, so wars with
+  no progress last years.
+
+### What is still open
+
+None of it needs EU4 launched; each is a large static port.
+- **Conquest rate.** Countries vanish about four times too slowly. Wars stall at score 0 for years (no call for
+  peace, no siege priority work traced), and the AI's peace demand takes fewer provinces than EU4's.
+- **Spending.** Treasuries end about four times EU4's: the pool allocator split, advisors, mercenaries, colonists and
+  the ruler-change costs of the AI budget are not ported.
+- **Alliance breaking and the foreign minister's other actions** (break alliance, royal marriage, guarantee,
+  vassalize, improve relations).
+- **Annexation's AI score** (FUN_14051b090), which needs diplomats and the wanted-province list.
+- **Exactness:** tax (521 of 665 exact at 83 days), HRE and free-city production, trade (merchant placement), navy
+  tradition start values, threat list pairs.
+- **No save loader:** the study's later saves cannot be exact-checked until Mercator can start from a save.
+
+Item 9 is therefore not finished: useful static work is left, chiefly the conquest rate and the spending, but every
+remaining piece is a multi-session port.
