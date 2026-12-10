@@ -1308,3 +1308,8 @@ tools/eu4_parity/threat_check.py compares with a save. Not yet used by the AI.
   Mercator had the direction reversed (A's cores on B's land); now B's cores on land A owns: 1444 324 exact (was 314),
   1445 95 (was 102, after 83 simulated days). Kept for the same-state save; the token-to-key mapping is inferred, not
   read from a token table.
+- Tested: the near test on capital-to-capital distance instead of the border distance (a diagnostic dump, removed).
+  France's split matches it (England 69 and Burgundy 52 within the reach of 75; Castile 196, Venice 165, Genoa 136,
+  Aragon 138 beyond), but over all pairs it loses badly: 208 exact with 1,219 save pairs missing (capital distance),
+  303 with 749 missing (bordering or capital), against 324 with 330 missing (border distance, as ported). The far
+  branch's conditions (n_A < n_B, B stronger) zero the pairs the save lists, so the border distance stays.
