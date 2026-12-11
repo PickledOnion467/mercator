@@ -1420,3 +1420,7 @@ Ported eu4.exe's discovery spread (FUN_1409d56a0, PROVINCE_DISCOVERY_YEARS_TECHN
 ## Colonial range counts from colonial subjects' ports (2026-12-10)
 
 FUN_1403518f0 measures the colonial range from the colonial subjects' ports too (+0x1a18, flag +0x145); now counted. Checks: build clean, 11/11, exactness identical, guard unchanged, serial = parallel. Checked with MERCATOR_AI_COLONY_DEBUG: countries with a colonist that do not colonise have nothing known within range (Portugal in 1480: range 160, nearest known free province 382, nearest unknown is inland Tuat, which only Morocco's and the sub-Saharan group know), which is what eu4.exe's discovery and range rules allow.
+
+## Stuck battles fixed (2026-12-10)
+
+A land battle that opened with one side unable to fight was closed without resetting either side's armies, which then stayed "fighting" for good: the main cause of wars standing at war score 0 for years over land. Such a side now loses and retreats. Checks: build clean, 11/11, exactness 1444 and 1445 identical, guard unchanged, serial = parallel (new year hashes 066d3870 / a6262311). 30 years: countries 579 -> 568 (EU4 502), wars running in 1474 9 -> 5.

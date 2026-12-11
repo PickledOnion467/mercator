@@ -484,43 +484,53 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 			continue;
 		}
 		auto attackers = front(b.attacker, width_of(b.attacker)), defenders = front(b.defender, width_of(b.defender));
-		if(attackers.empty() || defenders.empty()) { b.over = true; continue; }
-		const auto strike = [&](auto const& from_line, auto const& to_line, int die, double& losses) {
-			for(size_t i = 0; i < from_line.size(); ++i) {
-				auto const& from_army = catalog.armies[from_line[i].first];
-				auto const& from = from_army.units[from_line[i].second];
-				auto const& target_ref = to_line[i % to_line.size()];
-				auto& target_army = catalog.armies[target_ref.first];
-				auto& target = target_army.units[target_ref.second];
-				const auto hit = preview_regiment_hit(catalog.unit_types[from.type], from, catalog.countries[from_army.owner],
-					catalog.unit_types[target.type], catalog.countries[target_army.owner], shock, die);
-				const double lengthening = 1.0 + rules.war_length_damage * b.days;
-				const float lost = float(std::min<double>(target.strength, hit.men * lengthening / 1000.0));
-				target.strength -= lost;
-				losses += lost * 1000.0;
-				target.morale = float(std::max(0.0, target.morale - hit.morale * lengthening));
-			}
-		};
-		// Generals: the side whose best general has more fire (shock) pips adds the difference to its fire (shock) rolls.
-		const auto general = [&](preview_catalog::battle_side const& side) {
-			int best = 0;
-			for(const auto a : side.armies) best = std::max(best, catalog.armies[a].general_pips[shock ? 1 : 0]);
-			return best;
-		};
-		const int attacker_general = general(b.attacker), defender_general = general(b.defender);
-		strike(attackers, defenders, attacker_die + std::max(0, attacker_general - defender_general), b.defender.losses);
-		strike(defenders, attackers, defender_die + std::max(0, defender_general - attacker_general), b.attacker.losses);
-		// Regiments in the line lose BATTLE_DAILY_MORALE_DAMAGE of the maximum morale each day, those waiting in reserve
-		// RESERVE_DAILY_MORALE_DAMAGE (0.02; reserves_organisation, 0 at the start, would reduce it).
-		for(auto const* side : {&b.attacker, &b.defender}) {
-			auto const& line = side == &b.attacker ? attackers : defenders;
-			for(const auto a : side->armies) {
-				auto& army = catalog.armies[a];
-				const auto max_morale = preview_max_morale(catalog.countries[army.owner], false);
-				for(unsigned r = 0; r < army.units.size(); ++r) {
-					const bool fighting = std::ranges::find(line, std::pair<unsigned, unsigned>{a, r}) != line.end();
-					auto& unit = army.units[r];
-					unit.morale = float(std::max(0.0, unit.morale - (fighting ? rules.daily_morale_damage : .02) * max_morale));
+		// A side with no regiment able to fight (all under 1 man or 0.01 morale, e.g. an army that just lost a battle) loses
+		// at once and retreats, like any beaten side below. Ending the battle here without that left both sides' armies
+		// "fighting" for good: they never moved, besieged or met another army again, so such wars stood at war score 0.
+		if(attackers.empty() && defenders.empty()) {
+			b.over = true;
+			for(auto const* side : {&b.attacker, &b.defender})
+				for(const auto a : side->armies) { catalog.armies[a].state = preview_army::activity::idle; catalog.armies[a].battle = UINT_MAX; }
+			continue;
+		}
+		if(!attackers.empty() && !defenders.empty()) {
+			const auto strike = [&](auto const& from_line, auto const& to_line, int die, double& losses) {
+				for(size_t i = 0; i < from_line.size(); ++i) {
+					auto const& from_army = catalog.armies[from_line[i].first];
+					auto const& from = from_army.units[from_line[i].second];
+					auto const& target_ref = to_line[i % to_line.size()];
+					auto& target_army = catalog.armies[target_ref.first];
+					auto& target = target_army.units[target_ref.second];
+					const auto hit = preview_regiment_hit(catalog.unit_types[from.type], from, catalog.countries[from_army.owner],
+						catalog.unit_types[target.type], catalog.countries[target_army.owner], shock, die);
+					const double lengthening = 1.0 + rules.war_length_damage * b.days;
+					const float lost = float(std::min<double>(target.strength, hit.men * lengthening / 1000.0));
+					target.strength -= lost;
+					losses += lost * 1000.0;
+					target.morale = float(std::max(0.0, target.morale - hit.morale * lengthening));
+				}
+			};
+			// Generals: the side whose best general has more fire (shock) pips adds the difference to its fire (shock) rolls.
+			const auto general = [&](preview_catalog::battle_side const& side) {
+				int best = 0;
+				for(const auto a : side.armies) best = std::max(best, catalog.armies[a].general_pips[shock ? 1 : 0]);
+				return best;
+			};
+			const int attacker_general = general(b.attacker), defender_general = general(b.defender);
+			strike(attackers, defenders, attacker_die + std::max(0, attacker_general - defender_general), b.defender.losses);
+			strike(defenders, attackers, defender_die + std::max(0, defender_general - attacker_general), b.attacker.losses);
+			// Regiments in the line lose BATTLE_DAILY_MORALE_DAMAGE of the maximum morale each day, those waiting in reserve
+			// RESERVE_DAILY_MORALE_DAMAGE (0.02; reserves_organisation, 0 at the start, would reduce it).
+			for(auto const* side : {&b.attacker, &b.defender}) {
+				auto const& line = side == &b.attacker ? attackers : defenders;
+				for(const auto a : side->armies) {
+					auto& army = catalog.armies[a];
+					const auto max_morale = preview_max_morale(catalog.countries[army.owner], false);
+					for(unsigned r = 0; r < army.units.size(); ++r) {
+						const bool fighting = std::ranges::find(line, std::pair<unsigned, unsigned>{a, r}) != line.end();
+						auto& unit = army.units[r];
+						unit.morale = float(std::max(0.0, unit.morale - (fighting ? rules.daily_morale_damage : .02) * max_morale));
+					}
 				}
 			}
 		}

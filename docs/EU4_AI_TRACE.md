@@ -2253,3 +2253,12 @@ MERCATOR_AI_ARMY_DEBUG prints each land army of a country at war once a year.
 - FUN_140a0b2c0 applies it: a country reached through its group lowers its religion's date (FUN_1409d5450: group date + 50 years, with a random term inside the first 100 years), one reached through its religion lowers its group's date to religion date + 100 years.
 - Ported (eu4_preview_colonies.hpp, preview_discovery_month and preview_discovery_spread) for the colonisable provinces (unowned land), monthly: dates are the first month a country knows a province itself (history discovered_by, a neighbouring owned province, or the explorer stand-in) or through the spread; the cross update gives the reached country's group and religion that month (the random term is left out).
 - So any country with a colonist can colonise what its technology group found 50 years earlier, within its colonial range.
+
+## Battles where one side cannot fight (2026-12-10)
+
+A land battle whose side had no regiment able to fight on its first day (every regiment under 1 man or 0.01 morale, as
+after a lost battle) was marked over without resetting the armies: both sides stayed "fighting" for good, so they never
+moved, besieged or met another army, and their war stood at war score 0 for years (MERCATOR_AI_ARMY_DEBUG showed Hesse's
+and Frankfurt's armies together in one province, one idle and one "fighting"). Now such a side loses at once and
+retreats like any beaten side, as in eu4.exe, where a regiment under 0.01 morale leaves the battle (combat.cpp) and a side
+with none left is beaten. 30 years: countries 579 -> 568 (EU4 502), wars running in 1474 9 -> 5 (EU4 9).
