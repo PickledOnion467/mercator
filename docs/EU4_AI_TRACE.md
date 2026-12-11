@@ -2571,3 +2571,11 @@ regiments (`gap YEAR 0 1 2 3 4 5 6+`); the state dump's `claims` line adds the c
 - **Fixed** (`preview_select_missions`, `read_preview_start_condition`): generic series last-loaded first, each only
   outside the span of the rows already in the slot; `name = yes / no` resolved through `common/scripted_triggers`;
   `is_emperor` from `history/diplomacy`. Living countries whose every slot matches the save: 251 -> 635 of 665.
+- **Ten years with the fix (mt10, 1444.11.11 - 1456.1.1)** against the earlier run (wl1) and EU4's study:
+  - `build_army_mission` completed 102 times by 1451 (EU4 about 43 by 1450); its claims 453 (before 1,168 by 1447);
+  - wars started 1445 - 1454: 337 (wl1 328, EU4 94); claims in 1456 3,693, of them 2,199 fabricated, 468 held by dead
+    countries and 204 on the claimant's own provinces (EU4 2,647 in 1453);
+  - 1456: countries 552 (EU4 595), alliances 426 (475), treasury 71.1k (54.4k), regiments 4,406 (3,862).
+  The mission trees are right now, but the war count did not move: claims are not what limits Mercator's
+  declarations. Next: the declaration funnel itself (105 feasible of 2,549 candidates in two years, 89 declared against
+  EU4's ~22).
