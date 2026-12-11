@@ -43,7 +43,13 @@ def read_save(path):
             if int(k) and i < len(order):
                 goods[order[i]] = (float(x), int(k))
         out[m.group(1)] = (goods, float(inc.group(1).split()[1]))
+        owned = re.search(r'\n\t\towned_provinces=\{([^}]*)\}', b)
+        OWNED[m.group(1)] = owned.group(1).split() if owned else []
     return out
+
+
+PROVINCES = {}  # EU4 province id -> goods, price, efficiency, keep, monthly production (the dump's pp lines)
+OWNED = {}  # tag -> its EU4 province ids (from the save)
 
 
 def read_dump(path):
@@ -53,6 +59,8 @@ def read_dump(path):
         f = line.split()
         if f[0] == 'g' and len(f) == 5:
             goods[f[1]][f[2]] = (float(f[3]), int(f[4]))
+        elif f[0] == 'pp' and len(f) == 7:
+            PROVINCES[f[1]] = [float(x) for x in f[2:]]
         elif f[0] == 'c' and len(f) == 4 and f[2] == 'income_1':
             income[f[1]] = float(f[3])
     return goods, income
@@ -90,6 +98,11 @@ def main():
             print(tag, 'income mercator', income[tag], 'save', sinc)
             for g in sorted(set(sg) | set(mg)):
                 print('  ', g, 'mercator', mg.get(g), 'save', sg.get(g))
+            for p in OWNED.get(tag, []):
+                if p in PROVINCES:
+                    goods_, price, eff, keep, prod = PROVINCES[p]
+                    print(f'   province {p}: goods {goods_:.4f} x price {price} x (1 + efficiency {eff:.4f}) x keep {keep:.4f} '
+                          f'= {prod:.5f} a month')
     total = sum(stages.values())
     print(f'production income, {total} countries')
     for s in ('exact', 'provinces', 'goods', 'after goods'):

@@ -4290,6 +4290,18 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					}
 					for(auto const& [key, v] : goods) out << "g " << cat.countries[key.first].tag << " " << key.second << " " << v.first << " " << v.second << "\n";
 				}
+				// pp ID goods price efficiency keep production: each owned province's production terms (goods x price x
+				// (1 + efficiency) x keep, keep = 1 - autonomy with the capital's at 0), monthly production, for explaining a
+				// production miss term by term (production_check.py --show).
+				for(size_t p = 1; p < cat.province_profiles.size() && p < cat.owners.size() && p < cat.province_production.size(); ++p) {
+					auto const& prof = cat.province_profiles[p];
+					const auto o = cat.owners[p];
+					if(prof.kind != preview_province_kind::land || !o || o >= cat.countries.size()) continue;
+					auto const& k = cat.countries[o];
+					out << "pp " << prof.original_id << " " << cat.province_goods_produced[p] << " " << prof.goods_base_price << " "
+						<< preview_country_modifier(k, "production_efficiency") + (p < cat.province_local_efficiency.size() ? cat.province_local_efficiency[p] : 0.0) << " "
+						<< 1.0 - (k.capital == p ? 0.0 : prof.local_autonomy) / 100.0 << " " << cat.province_production[p] / 12.0 << "\n";
+				}
 				// n NODE value retained: trade nodes (eu4_preview_trade.hpp), compared with the save's trade node values.
 				if(std::getenv("MERCATOR_TRADE_DUMP")) {
 					const auto trade = preview_compute_trade(cat);

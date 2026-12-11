@@ -8,7 +8,7 @@
 //  - technology levels that differ (the technologies' modifiers are applied as they are gained);
 //  - a country modifier whose name Mercator does not know;
 //  - an advisor the save seats without a definition in its history (save_state.py counts them);
-//  - everything the state file has no line for (rulers, province modifiers, buildings, merchants ...).
+//  - everything the state file has no line for (rulers, province modifiers, buildings, merchants, subjects ...).
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -23,6 +23,7 @@ struct preview_import_report {
 	unsigned owner_changed = 0, owner_unknown = 0, owner_landless = 0, tech_differs = 0, node_unknown = 0, unknown_lines = 0;
 	unsigned modifiers_kept = 0, modifiers_added = 0, modifiers_removed = 0, modifiers_unknown = 0;
 	unsigned advisors_seated = 0, advisors_unknown = 0;
+	unsigned relations = 0, relations_unknown = 0, reforms_changed = 0, government_differs = 0;
 	unsigned estates = 0, estates_unknown = 0, privileges_granted = 0, privileges_revoked = 0, privileges_unknown = 0;
 };
 
@@ -46,6 +47,8 @@ inline preview_import_report preview_import_save_state(preview_catalog& catalog,
 	std::vector<std::vector<std::pair<std::string, int>>> country_modifiers(catalog.countries.size());
 	std::vector<bool> modifiers_listed(catalog.countries.size(), false);
 	std::vector<std::vector<preview_country::advisor>> seated(catalog.countries.size());
+	struct relation { std::string kind; unsigned first = 0, second = 0; int day = 0; };
+	std::vector<relation> relations;
 	struct estate_line { std::string key; double loyalty = 0, land = 0; };
 	std::vector<std::vector<estate_line>> estates(catalog.countries.size());
 	std::vector<std::vector<std::pair<std::string, int>>> privileges(catalog.countries.size());
@@ -146,6 +149,24 @@ inline preview_import_report preview_import_save_state(preview_catalog& catalog,
 				words >> date;
 				privileges[id].push_back({key, preview_calendar_days(preview_history_date(date)) - catalog.start_days});
 			}
+		} else if(kind == "dip") {
+			// dip KIND FIRST SECOND DATE (who holds KIND, key FIRST)
+			std::string second, date;
+			words >> second >> date;
+			relation r{who, country_of(key), country_of(second), preview_calendar_days(preview_history_date(date)) - catalog.start_days};
+			if(!r.first || !r.second) { ++report.relations_unknown; continue; }
+			relations.push_back(std::move(r));
+		} else if(kind == "ref") {
+			// ref TAG GOVERNMENT REFORM ... (key holds GOVERNMENT)
+			const unsigned id = country_of(who);
+			if(!id) { ++report.unknown_lines; continue; }
+			auto& k = catalog.countries[id];
+			if(key != k.government_key) { ++report.government_differs; continue; }
+			std::vector<std::string> reforms;
+			for(std::string r; words >> r;) reforms.push_back(r);
+			if(const auto basic = catalog.basic_reform_of.find(k.government_key); basic != catalog.basic_reform_of.end())
+				std::erase(reforms, basic->second); // Mercator keeps the basic reform apart (preview_set_reforms adds it)
+			if(reforms != k.reform_keys) { preview_set_reforms(catalog, id, std::move(reforms)); ++report.reforms_changed; }
 		} else if(kind == "np") {
 			const auto n = node_of.find(who);
 			const unsigned c = country_of(key);
@@ -183,6 +204,18 @@ inline preview_import_report preview_import_save_state(preview_catalog& catalog,
 			k.advisor_pool.push_back(a);
 			if(preview_hire_advisor(catalog, k, k.advisor_pool.size() - 1, catalog.today, 0.0)) ++report.advisors_seated;
 		}
+	}
+	// Diplomacy: alliances, royal marriages, guarantees and trade power transfers become the save's for every country.
+	for(auto& k : catalog.countries) { k.allies.clear(); k.royal_marriages.clear(); k.guaranteed_by.clear(); k.transfer_trade_to = 0; k.transfer_trade_day = 0; }
+	for(auto const& r : relations) {
+		auto& a = catalog.countries[r.first];
+		auto& b = catalog.countries[r.second];
+		if(r.kind == "alliance") { a.allies.push_back(r.second); b.allies.push_back(r.first); }
+		else if(r.kind == "royal_marriage") { a.royal_marriages.push_back(r.second); b.royal_marriages.push_back(r.first); }
+		else if(r.kind == "guarantee") b.guaranteed_by.push_back(r.first);
+		else if(r.kind == "transfer_trade_power") { a.transfer_trade_to = r.second; a.transfer_trade_day = std::min(r.day, int(catalog.today)); }
+		else { ++report.relations_unknown; continue; }
+		++report.relations;
 	}
 	// Estates: privileges become the save's (revoked and granted with their effects, as the AI would), then each estate's
 	// land (moving its influence by preview_estate_land_moved) and loyalty are set, crown land is what the estates do not
@@ -251,12 +284,12 @@ inline preview_import_report preview_import_save_state(preview_catalog& catalog,
 	}
 	preview_aggregate_economy(catalog);
 	std::fprintf(stderr, "MERCATOR_IMPORT_STATE: %u province developments, %u country values, %u node powers; owners changed %u, "
-		"country modifiers kept %u, added %u, removed %u, advisors seated %u, estates %u, privileges granted %u, revoked %u; "
-		"not imported: estate unknown %u, privilege unknown %u, advisor unknown %u, owner unknown %u, "
+		"country modifiers kept %u, added %u, removed %u, advisors seated %u, reforms changed %u, relations %u, estates %u, privileges granted %u, revoked %u; "
+		"not imported: government differs %u, relation unknown %u, estate unknown %u, privilege unknown %u, advisor unknown %u, owner unknown %u, "
 		"owner without land %u, technology differs %u, node unknown %u, modifier unknown %u, other lines %u\n",
 		report.provinces, report.countries, report.trade_power, report.owner_changed, report.modifiers_kept, report.modifiers_added,
-		report.modifiers_removed, report.advisors_seated, report.estates, report.privileges_granted, report.privileges_revoked,
-		report.estates_unknown, report.privileges_unknown, report.advisors_unknown, report.owner_unknown, report.owner_landless, report.tech_differs, report.node_unknown,
+		report.modifiers_removed, report.advisors_seated, report.reforms_changed, report.relations, report.estates, report.privileges_granted, report.privileges_revoked,
+		report.government_differs, report.relations_unknown, report.estates_unknown, report.privileges_unknown, report.advisors_unknown, report.owner_unknown, report.owner_landless, report.tech_differs, report.node_unknown,
 		report.modifiers_unknown, report.unknown_lines);
 	return report;
 }

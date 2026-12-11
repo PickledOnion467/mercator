@@ -39,7 +39,8 @@ SUBSYSTEMS = [
     ('autonomy', 'imported', ['local_autonomy']),
     ('country state', 'imported', ['stability', 'prestige', 'legitimacy', 'mercantilism', 'army_tradition', 'navy_tradition',
                                    'treasury', 'manpower', 'sailors']),
-    ('diplomacy', 'not imported', ['num_of_allies', 'num_of_subjects']),
+    ('diplomacy', 'imported', ['num_of_allies']),
+    ('diplomacy', 'not imported', ['num_of_subjects']),
     ('splendor', 'not imported', ['splendor']),
 ]
 

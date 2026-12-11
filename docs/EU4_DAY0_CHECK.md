@@ -41,29 +41,31 @@ of the save's (one unit in the last place, for a value Mercator holds in floatin
 - Country modifiers (events, decisions): the list becomes the save's, with the days left.
 - Advisors: the seats become the save's (type, skill, culture, religion, date).
 - Estates: privileges (granted or revoked with their effects), each estate's land and loyalty, crown land.
+- Government reforms (when the government type matches; a different type is reported).
+- Diplomacy: alliances, royal marriages, guarantees, trade power transfers.
 - Trade power per node (save `val`): only what reads it downstream (the merchant republics' goods bonus) uses it, so
   production is checked apart from trade power. The trade dump recomputes trade power from the inputs.
 
 Not imported yet (reported): technology levels that differ, province modifiers, buildings, armies and fleets, merchants,
-rulers and heirs, alliances and subjects, missionaries, mothballed forts.
+rulers and heirs, subjects, missionaries, mothballed forts.
 
 ## Results, 1445.2.2 save (day zero, after each input was added)
 
-| subsystem | value | 83-day run | day 0, first | + sliders | + modifiers, advisors | + estates |
-|---|---|---|---|---|---|---|
-| taxation | income_0 | 78.3% | 55.0% | 55.0% | 56.4% | 69.0% |
-| production | income_1 | 55.5% | 51.6% | 51.6% | 51.7% | 51.7% |
-| trade income | income_2 | 11.6% | 8.9% | 8.9% | 8.9% | 9.0% |
-| gold | income_3 | 98.9% | 98.8% | 98.8% | 98.8% | 98.8% |
-| manpower | max_manpower | 73.4% | 69.2% | 69.2% | 69.3% | 69.3% |
-| sailors | max_sailors | 88.4% | 85.4% | 85.4% | 85.6% | 85.6% |
-| unrest | average_unrest | 53.8% | 42.4% | 42.4% | 45.1% | 46.2% |
-| autonomy | average_autonomy | 95.9% | 98.0% | 98.0% | 98.0% | 98.0% |
-| army maintenance | expense_6 | 71.1% | 1.4% | 71.7% | 72.6% | 75.6% |
-| navy maintenance | expense_7 | 96.5% | 59.2% | 97.6% | 97.6% | 97.6% |
-| fort maintenance | expense_8 | 98.5% | 88.6% | 88.6% | 88.6% | 88.6% |
-| advisors | expense_0 | 97.4% | 89.6% | 89.6% | 89.6% (97.6% within 1%) | 89.6% |
-| root out corruption | expense_27 | 98.5% | 96.5% | 99.5% | 99.5% | 99.5% |
+| subsystem | value | 83-day run | day 0, first | + sliders | + modifiers, advisors | + estates | + diplomacy, reforms |
+|---|---|---|---|---|---|---|---|
+| taxation | income_0 | 78.3% | 55.0% | 55.0% | 56.4% | 69.0% | 69.5% |
+| production | income_1 | 55.5% | 51.6% | 51.6% | 51.7% | 51.7% | 58.9% |
+| trade income | income_2 | 11.6% | 8.9% | 8.9% | 8.9% | 9.0% | 9.0% |
+| gold | income_3 | 98.9% | 98.8% | 98.8% | 98.8% | 98.8% | 98.8% |
+| manpower | max_manpower | 73.4% | 69.2% | 69.2% | 69.3% | 69.3% | 69.3% |
+| sailors | max_sailors | 88.4% | 85.4% | 85.4% | 85.6% | 85.6% | 85.6% |
+| unrest | average_unrest | 53.8% | 42.4% | 42.4% | 45.1% | 46.2% | 46.2% |
+| autonomy | average_autonomy | 95.9% | 98.0% | 98.0% | 98.0% | 98.0% | 98.0% |
+| army maintenance | expense_6 | 71.1% | 1.4% | 71.7% | 72.6% | 75.6% | 75.6% |
+| navy maintenance | expense_7 | 96.5% | 59.2% | 97.6% | 97.6% | 97.6% | 97.6% |
+| fort maintenance | expense_8 | 98.5% | 88.6% | 88.6% | 88.6% | 88.6% | 88.6% |
+| advisors | expense_0 | 97.4% | 89.6% | 89.6% | 89.6% (97.6% within 1%) | 89.6% | 89.6% |
+| root out corruption | expense_27 | 98.5% | 96.5% | 99.5% | 99.5% | 99.5% | 99.5% |
 
 Findings so far:
 - The save's `average_autonomy` counts the capital at CAPITAL_MAX_AUTONOMY (0): Bremen's one province holds 49.7 and
@@ -71,5 +73,9 @@ Findings so far:
 - The save's `produced_goods_value` is an amount of goods, not a value (ABB's grain 0.38 = 0.95 / price 2.5).
 - England's and Portugal's army and navy maintenance are exactly twice the save's with the save's slider at 1.0: the
   expense table is last month's, and their slider was lower when it was booked. A timing difference, not a formula.
-- Production at day zero: of 665 countries 343 are exact, 235 produce different goods amounts in the same provinces and
-  81 differ after the goods (price, efficiency or autonomy).
+- Production depends on government reforms through the merchant republics' goods bonus (plutocratic monarchies count),
+  and the AI takes many reforms in the first days: importing them took production from 51.9% to 58.9%. Countries
+  transferring trade power (Majapahit, Sindhudurg, Madurai, Bulungan) get the trade league member factor.
+- Production now: 392 exact, 156 differ in goods amounts in the same provinces, 111 differ only after the goods. For those
+  the implied efficiency is 0.3-1.7 points off Mercator's (0.02 or 0) with no single factor; prices are at base in the
+  save. Open; `production_check.py --show TAG` prints each province's goods x price x (1 + efficiency) x keep.

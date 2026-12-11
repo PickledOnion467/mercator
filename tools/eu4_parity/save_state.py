@@ -20,6 +20,11 @@ the check cannot pass by copying a result. Lines:
   est TAG ESTATE LOYALTY TERRITORY          an estate's loyalty and land share (percent)
   priv TAG KEY DATE                         an estate privilege held, granted on DATE; the country's privileges are set to
                                             exactly these, and crown land to 100 - the estates' land
+  dip KIND FIRST SECOND DATE                a diplomatic relation (alliance, royal_marriage, guarantee: FIRST guarantees
+                                            SECOND, transfer_trade_power: FIRST gives to SECOND from DATE); every country's
+                                            relations of these kinds become exactly the save's
+  ref TAG GOVERNMENT REFORM ...             the government and its reforms in effect (reform_stack reforms, empty levels
+                                            left out); a different government type is reported, not imported
   np NODE TAG X                             the country's trade power in a node (save `val`); feeds the merchant
                                             republics' goods bonus, so production can be checked apart from trade power.
                                             --no-trade-power leaves it out (then production uses Mercator's own).
@@ -104,9 +109,20 @@ def main():
             put(f'est {tag} {key.group(1)} {loyalty.group(1) if loyalty else "0"} {land.group(1) if land else "0"}', 'estate')
             for priv, date in re.findall(r'\n(estate_\w+) ([\d.]+)', block):
                 put(f'priv {tag} {priv} {date}', 'privilege')
+        g = re.search(r'\n\t\tgovernment=\{\s*government="(\w+)"\s*reform_stack=\{\s*reforms=\{([^}]*)\}', b)
+        if g:
+            reforms = [r.strip('"') for r in g.group(2).split() if r.strip('"')]
+            put(f'ref {tag} {g.group(1)} ' + ' '.join(reforms), 'reforms')
         t = re.search(r'\n\t\ttechnology=\{\s*adm_tech=(\d+)\s*dip_tech=(\d+)\s*mil_tech=(\d+)', b)
         if t:
             put(f'c {tag} tech {t.group(1)} {t.group(2)} {t.group(3)}', 'tech')
+    i = d.find('\ndiplomacy={')
+    for kind, block in re.findall(r'\n\t(alliance|royal_marriage|guarantee|transfer_trade_power)=\{(.*?)\n\t\}', d[i:d.find('\n}', i)], re.S):
+        first = re.search(r'first="(\w+)"', block)
+        second = re.search(r'second="(\w+)"', block)
+        start = re.search(r'start_date=([\d.]+)', block)
+        if first and second:
+            put(f'dip {kind} {first.group(1)} {second.group(1)} {start.group(1) if start else "1.1.1"}', 'diplomacy')
     if '--no-trade-power' not in args:
         i = d.find('\ntrade={')
         blk = d[i:d.find('\n}', i)]
