@@ -85,12 +85,12 @@ inline int preview_ai_relative_strength(preview_catalog const& catalog, preview_
 
 // Whether a subject's type lets it have `other` in a relation (the subject types' can_rival / can_fight / can_ally /
 // can_marry; FUN_1402f1ae0 for rivals): every country may with any other unless one of them is a subject whose rule
-// forbids the other. A subject and its own overlord are left to the callers.
+// forbids the other. A subject and its own overlord are always allowed here (the callers decide).
 template<typename Rule>
 inline bool preview_subject_relation_allowed(preview_catalog const& catalog, unsigned a, unsigned b, Rule rule) {
 	const auto side = [&](unsigned s, unsigned other) {
 		auto const& cs = catalog.countries[s];
-		if(!cs.overlord) return true;
+		if(!cs.overlord || other == cs.overlord) return true;
 		const auto found = catalog.subject_relations_allowed.find(cs.subject_type);
 		if(found == catalog.subject_relations_allowed.end()) return false;
 		auto const& r = rule(found->second);

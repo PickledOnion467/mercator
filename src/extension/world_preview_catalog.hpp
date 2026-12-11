@@ -95,6 +95,11 @@ struct preview_country {
 	// The AI's diplomatic wishes and cooldowns (eu4_preview_ai_alliances.hpp): the minister's alliance wish records
 	// (minister +0xab0: target, score) and the relations' cooldown ends (relation +0x30: target, day).
 	std::vector<std::pair<unsigned, int>> ai_alliance_wishes;
+	// The minister's royal marriage (token 0x28df) and improve relation (0x2ddb) wish records: target, score.
+	std::vector<std::pair<unsigned, int>> ai_marriage_wishes, ai_improve_wishes;
+	// Diplomats improving relations (eu4_preview_ai_alliances.hpp): the targets, one diplomat each, until the target's
+	// improved_relation opinion of this country reaches its max.
+	std::vector<unsigned> improving;
 	std::vector<std::pair<unsigned, int>> diplomat_cooldowns;
 	std::vector<unsigned> ai_friendly; // the countries this AI's attitude is friendly towards (preview_ai_alliance_day)
 	// The AI strategy's rival candidates (+0x3d8 +0x2c0, the save's ai rival = { id value }) and whether the first rivals
@@ -635,7 +640,8 @@ struct preview_catalog {
 	struct personality_def { std::string key; uint32_t document = 0, ruler_allow = 0, ruler_chance = 0, chance = 0,
 		heir_allow = 0, heir_chance = 0, consort_allow = 0, consort_chance = 0, allow = 0;
 		std::vector<std::pair<std::string, double>> modifiers; // the country modifiers a ruler with it gives
-		bool wants_debase = false, wants_avoid_debase = false; }; // the AI flags the debase tick reads (+0x4bd, +0x4c0)
+		bool wants_debase = false, wants_avoid_debase = false; // the AI flags the debase tick reads (+0x4bd, +0x4c0)
+		int royal_marriage_acceptance = 0; }; // the ruler's term in a royal marriage's acceptance (FUN_1404f0bf0)
 	std::vector<personality_def> personality_defs;
 	// common/ai_personalities: event_documents index and the chance block (factor and modifier blocks).
 	struct ai_personality_def { std::string key; uint32_t document = 0, chance = 0; };
@@ -829,8 +835,9 @@ struct preview_catalog {
 	std::string culture_group_of(std::string const& culture) const { const auto f = culture_groups.find(culture); return f == culture_groups.end() ? std::string{} : f->second; }
 	std::string religion_group_of(std::string const& religion) const { const auto f = religion_groups.find(religion); return f == religion_groups.end() ? std::string{} : f->second; }
 	// common/opinion_modifiers (eu4.exe FUN_140948b10 reads them; defaults from the loader FUN_14094d020): opinion,
-	// months (years x 12; -1: no expiry), yearly_decay, min (-200), max (200), max_vassal (0: max applies).
-	struct opinion_modifier { int opinion = 0, months = -1, min = -200, max = 200, max_vassal = 0; double decay = 0; };
+	// months (years x 12; -1: no expiry), yearly_decay, min (-200), max (200), max_vassal (0: max applies),
+	// max_in_other_direction (the cap of the improver's own half, FUN_140a73ad0).
+	struct opinion_modifier { int opinion = 0, months = -1, min = -200, max = 200, max_vassal = 0, max_in_other_direction = 0; double decay = 0; };
 	std::unordered_map<std::string, opinion_modifier> opinion_modifiers;
 	std::unordered_map<std::string, bool> personal_union_groups;
 	// common/cb_types: each type's default months (0: none) and whether only scripts grant it (is_triggered_only).

@@ -2863,10 +2863,16 @@ inline void preview_remove_opinion(preview_catalog& catalog, unsigned holder, un
 // The year tick (January 1, FUN_14075e260 -> FUN_1402f7e90 for every country): each opinion modifier without
 // delayed_decay moves towards 0 by yearly_decay, x (1 + improve_relation_modifier of the holder) for a negative value,
 // then is clamped to [min, max] (max_vassal when set and the holder's overlord is the target). A modifier at 0 that
-// decays is gone. (delayed_decay is set by improving relations, which the preview does not simulate.)
+// decays is gone. delayed_decay is set by improving relations (FUN_140a73540 / FUN_140a73ad0, +0x24 / +0x25): taken
+// here as no decay while a diplomat improves the relation, either direction (inferred; when the flag clears is not traced).
 inline void preview_opinion_year_tick(preview_catalog& catalog) {
-	for(auto& c : catalog.countries) {
+	for(unsigned holder = 0; holder < catalog.countries.size(); ++holder) {
+		auto& c = catalog.countries[holder];
 		for(auto& o : c.opinions) {
+			if(o.modifier == "improved_relation" && o.target < catalog.countries.size() &&
+				(std::ranges::find(catalog.countries[o.target].improving, holder) != catalog.countries[o.target].improving.end() ||
+					std::ranges::find(c.improving, o.target) != c.improving.end()))
+				continue;
 			const auto found = catalog.opinion_modifiers.find(o.modifier);
 			if(found == catalog.opinion_modifiers.end()) continue;
 			auto const& d = found->second;

@@ -123,6 +123,17 @@ failed.
   (1.33 per distance unit, 250 per opinion point, +400000 for a historical rival, x 1.25 for a kept rival, the
   strength windows 330 - 3000 / 400 - 2500 / 500 - 2000, the swap factor 4) are eu4.exe literals without defines.
   The threat list's half interest distance now reads the define too (it was a literal 150).
+- **Royal marriages and improving relations** (`eu4_preview_ai_alliances.hpp`). The diplomatic pass's gates read
+  FOREIGN_MINISTER_IGNORE_DISTANCE_BASE and FOREIGN_MINISTER_BASE_PROVINCE_COUNT; the marriage score reads
+  DIPLOMATIC_ACTION_ROYAL_MARRIAGE_ACCEPTANCE_MULT, _NO_POWER_COST_RELATION_MULT, DIPLOMATIC_ACTION_PERSONALITY_MULT,
+  DIPLOMATIC_ACTION_BREAK_SCORE and MARRIAGE_DESIRE_TOO_MANY_RELATIONS; the acceptance adds each ruler personality's
+  `royal_marriage_acceptance` (common/ruler_personalities) and needs the governments' royal marriage flag and the
+  subject types' `can_marry`. Improving relations reads DIPLOMATIC_ACTION_IMPROVE_RELATIONS_ALLY_FACTOR and the
+  `improved_relation` opinion modifier's max, max_vassal and max_in_other_direction (common/opinion_modifiers).
+  `mercator_sim_overrides` checks a modded marriage multiplier and the improvement's caps. Eu4.exe literals without
+  defines: the acceptance's attitude and culture / religion / neighbour terms (+-20, +5), the distance / 10, the
+  reputation x 5, the improve rate's 200000 / 5000 / 500 / 50, the 75 / 175 improvement thresholds and the
+  ally-factor multiples by opinion (25 / 50 / 100).
 - **`MIN_FAVOURS_FOR_ADDING_TRUST`** (100) is not read. Its use in FUN_1402f8900's callers is not yet traced.
 - **Fitted factor.** `manufactory_goods_factor = 2.0` (`eu4_preview_economy.hpp`) was measured on a modded save, not
   taken from eu4.exe.

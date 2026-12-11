@@ -274,8 +274,47 @@ int main(int argc, char** argv) {
 			expect(!may_rival(modded, "tributary_state", "", false) && may_rival(modded, "vassal", "vassal", true) &&
 				!may_rival(modded, "vassal", "vassal", false), "Modded can_rival (with copy_from) did not change whom subjects may rival");
 		}
+		// Royal marriages: two monarchies of one culture group, neutral to each other, accept at 5 (-20 neutral, +20 culture
+		// group, +5 religion); without a relation the score is 5 x MULT x 0.25, at least the break score 30.
+		{
+			const auto marriage = [](preview_defines const& defines) {
+				preview_catalog catalog;
+				catalog.defines = defines;
+				catalog.countries.resize(3);
+				for(unsigned c : {1u, 2u}) {
+					catalog.countries[c].owned = true;
+					catalog.countries[c].gov_royal_marriage = true;
+					catalog.countries[c].culture_group_key = "group";
+					catalog.countries[c].religion_key = "faith";
+					catalog.countries[c].start_modifiers["diplomatic_upkeep"] = 4.0;
+				}
+				preview_threat_map m;
+				m.provinces.assign(3, 1);
+				const preview_alliance_context x{&m};
+				return std::pair{preview_ai_marriage_acceptance(catalog, x, 2, 1), preview_ai_marriage_score(catalog, x, 1, 2)};
+			};
+			expect(marriage(vanilla_defines) == std::pair{5, 30}, "Base royal marriage: acceptance 5, score at the break score");
+			expect(marriage(mod_defines).second == 50, "Modded DIPLOMATIC_ACTION_ROYAL_MARRIAGE_ACCEPTANCE_MULT did not change the marriage score");
+		}
+		// Improving relations (FUN_140a73ad0): the rate rounded up (3.05 -> 4 with reputation 1), half the other way, up
+		// to the improved_relation modifier's max and max_in_other_direction.
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			for(unsigned c : {1u, 2u}) catalog.countries[c].owned = true;
+			catalog.countries[1].start_modifiers["diplomatic_reputation"] = 1.0;
+			catalog.opinion_modifiers["improved_relation"] = {0, -1, -200, 10, 20, 3, 3.0};
+			const bool done_first = preview_improve_relation_step(catalog, 1, 2, true);
+			expect(!done_first && preview_improved_relation(catalog, 2, 1) == 4.0 && preview_improved_relation(catalog, 1, 2) == 2.0,
+				"Improving relations: a first step of 4 for the target and 2 back");
+			preview_improve_relation_step(catalog, 1, 2, false);
+			const bool done = preview_improve_relation_step(catalog, 1, 2, false);
+			expect(done && preview_improved_relation(catalog, 2, 1) == 10.0 && preview_improved_relation(catalog, 1, 2) == 3.0,
+				"Improving relations must stop at the modifier's max and max_in_other_direction");
+		}
 		std::cout << "Modded gameplay defines (namespaces, comments, overrides, difficulty files, replace_path) and the trust "
-			"purchase, claim cost, lucky nations, casus belli triggers, AI peace demands, development pick, alliance offer, rivals and subject rival rules under them passed\n";
+			"purchase, claim cost, lucky nations, casus belli triggers, AI peace demands, development pick, alliance offer, rivals, subject rival rules, "
+			"royal marriage score and improve relations under them passed\n";
 		return 0;
 	} catch(std::exception const& error) {
 		std::cerr << error.what() << '\n';

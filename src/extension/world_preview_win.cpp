@@ -1831,6 +1831,8 @@ struct preview {
 				{ const preview_clock_profile _p("rival_power_projection"); preview_rival_power_projection_month(data.catalog); preview_apply_power_projection_static(data.catalog); }
 				{ const preview_clock_profile _p("advance_military_month"); preview_advance_military_month(data.catalog); }
 				{ const preview_clock_profile _p("tick_war_goals"); preview_tick_war_goals(data.catalog); }
+				// Diplomats improving relations add their monthly gain (eu4_preview_ai_alliances.hpp, FUN_140a73ec0).
+				{ const preview_clock_profile _p("improve_relations_month"); preview_improve_relations_month(data.catalog); }
 				// The AI annexes subjects diplomatically (eu4_preview_ai_annex.hpp, the annexation action FUN_140a716d0 / FUN_140a71f30);
 				// MERCATOR_NO_AI_ANNEX turns it off.
 				// Colonisation (eu4_preview_colonies.hpp); MERCATOR_NO_AI_COLONIES turns it off.
@@ -4474,6 +4476,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						for(auto const& [b, v] : preview_ai_rival_candidates(cat, rx, a))
 							out << "v " << cat.countries[a].tag << " " << cat.countries[b].tag << " " << v << " rs " << preview_ai_relative_strength(cat, rx, a, b, true) << '\n';
 						for(auto const& [b, day] : cat.countries[a].rivals) out << "rv " << cat.countries[a].tag << " " << cat.countries[b].tag << '\n';
+						for(const auto b : cat.countries[a].royal_marriages) if(a < b) out << "rm " << cat.countries[a].tag << " " << cat.countries[b].tag << '\n';
+						for(auto const& op : cat.countries[a].opinions)
+							if(op.modifier == "improved_relation" && op.target < cat.countries.size()) out << "imp " << cat.countries[a].tag << " " << cat.countries[op.target].tag << " " << op.value << '\n';
+						for(const auto b : cat.countries[a].improving) out << "improving " << cat.countries[a].tag << " " << cat.countries[b].tag << '\n';
 					}
 					// With MERCATOR_RIVAL_DUMP=<file of "A B" lines>: w A B reason, why each pair is or is not a candidate.
 					if(std::ifstream pairs(std::getenv("MERCATOR_RIVAL_DUMP")); pairs)

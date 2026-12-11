@@ -2707,3 +2707,64 @@ Ten years (1445 - 1456, same seed as the alliance build): alliances 468 -> 332 a
 rival / enemy alliance penalties now apply); wars started 1445 - 54: 276 (265 before; EU4 94); owned countries 567
 (567). The rival passes cost about 0.5 s per game year (5.7 s over twelve years). Serial and parallel runs give the
 same state.
+
+## Royal marriages, improving relations and the diplomatic pass's gates (2026-12-11)
+
+The minister's pass FUN_14013b810 goes over every country whose capital the AI has discovered. Outside the first six
+months a candidate is skipped unless rand % 4 == 0 (the `& 0x80000003` idiom), and then by distance: with q = the
+candidate's border distance (+0x23b0) / FOREIGN_MINISTER_IGNORE_DISTANCE_BASE (8), a candidate with q >= 1 is scored
+only when rand % q^2 <= (its provinces + FOREIGN_MINISTER_BASE_PROVINCE_COUNT (2)) x (the AI's + 2). The earlier port
+used a single 1-in-5 roll; the 1-in-5 is the alliance action's own roll inside the gate (skipped for an ally or in the
+first months). Each candidate's actions are scored and recorded with FUN_14012a7f0: royal marriage (token 0x28df,
+FUN_1404f0920), improve relation (0x2ddb, FUN_140574c50), alliance (0x293d, FUN_1405132b0), guarantee, trade-power
+transfer and others. The poster keeps only the best action of the tick, so one action goes out with a free diplomat.
+
+**Royal marriage score FUN_1404f0920.** 0 unless both governments allow marriage (FUN_1407abed0) and the subject types'
+can_marry allows the pair (FUN_1402f1a30); 1,000,000 for an existing marriage (kept). Otherwise the target's acceptance
+x DIPLOMATIC_ACTION_ROYAL_MARRIAGE_ACCEPTANCE_MULT (2.0), x _NO_POWER_COST_RELATION_MULT (0.25) without a relation that
+costs a slot (FUN_140a752b0: alliance, marriage, guarantee), + IMPROVE_RELATIONS_VASSALIZE_FACTOR with the vassalize
+attitude (not modelled), x PERSONALITY_MULT for ai_diplomat, and at least BREAK_SCORE while the acceptance is above -25.
+
+**Acceptance FUN_1404f0bf0** (evaluator e, asker o): -1000 if a government cannot marry; e's opinion of o / 4; the
+attitude (rivalry -1000, friendly +20, neutral -20, towards a disloyal / rebellious overlord -1000, floor -1000); same
+culture group +20; same religion +5; neighbours +5; e's ruler personalities' royal_marriage_acceptance; too many
+relations (MARRIAGE_DESIRE_TOO_MANY_RELATIONS -50 each); o's diplomatic reputation (modifier 0x85) x 5; - border
+distance / 10. Not ported: the Muslim school terms and the +0x38 attitude's +20. A comparison run (rolls file)
+replays the save's marriages and proposes none of its own.
+
+**Improve relation score FUN_140574c50** (A towards B): 0 when B is another's subject, B's opinion of A is 200+, A's
+attitude is rivalry, or B already holds 75 improved_relation of A (175 for A's subject, FUN_140383e50). For an ally
+3 / 2 / 1 x IMPROVE_RELATIONS_ALLY_FACTOR (50) by B's opinion of A (below 25 / 50 / 100); friendly without an alliance
+the ally factor, doubled when B dislikes A while A likes B; x PERSONALITY_MULT for ai_diplomat. Not ported: the
+befriend (+0x38), vassalize (+0x28), subject annex (ANNEX_DEVELOPMENT_FACTOR), join-the-HRE (500), supporting-heir
+and government terms, and a subject's liberty-desire branch.
+
+**The mission.** FUN_140a73540 starts it: both directions' improved_relation entries are made with the delayed-decay
+flags (+0x24 = 0x101), then the first step FUN_140a73ad0(mission, 1). Each step takes the rate FUN_140a73ec0 in
+thousandths, (1000 + improve_relation_modifier x 1000) x (min(5000, 200000 / (|opinion| + 1)) / 2 + reputation x 50 +
+500) / 1000, rounds it UP to a whole point, adds it to the target's entry (cap: the modifier's max 100, max_vassal 200
+towards its overlord) and half of it to the improver's entry (cap: max_in_other_direction 50). On the first step
+there is no gain when the target's entry already holds as much. The mission's monthly update calls the step with 0;
+it ends at the cap (STOPIMPROVERELATIONSMAXOPINION). The round-up explains the 1445 save's values: a reputation of 1
+makes the 3.05 rate a gain of 4, and its 881 entries sit at 4 / 6 / 8 / 12 / 16 (gains of 4, halves of 2-3).
+IMPROVE_RELATION_MAX / _SPEED are read only by the defines loader FUN_14048c940. Mercator runs every mission's
+step on the 1st of the month (eu4.exe staggers the country updates) and holds the yearly decay of an entry while its
+mission runs (when the flag clears is not traced).
+
+**The poster FUN_140129b60** (one action per tick). The usage factor is (1 - uses / (4 x n))^2 (the floats at
+141dc17d8 = 4, 141dc1604 = 1, x 1000 + 0.5), with n the number of action types in the country's usage map (+0x2748,
+size +0x2750) and uses the action's count (+0x14). FUN_1404ea820 (an action sent) adds 1 to the action's count and
+scales every count by 4n / (4n + 1), but only for an action with a power cost (vtable +0x108 and FUN_1404ea610 > 0),
+so alliances, marriages and improving relations never count; nor does the factor apply when the map is empty. The
+random term adds rand % (score x DIPLOMATIC_ACTION_RANDOM_FACTOR / 1000) x 1000, i.e. only from a score of 1000; both
+are ported in the pick. A (target, action) cooldown list (+0xae0) blocks a repeat until its date, except for tokens
+0x293c and 0x2de0; Mercator keeps one cooldown per target.
+
+**Checks.** 83 days from the 1444 start without the rolls file: 171 royal marriages (the 1445 save has 230, 6 at the
+start), 914 improved_relation entries (881), with the same spread of values (4: 172 / 121, 6: 145 / 197, 8: 123 /
+126, 12: 87 / 144, 16: 8 / 40); 310 alliances (350). Exactness at 83 days (rolls file) moves by a few countries each
+way: unrest +5, legitimacy +3, stability -5, prestige -5, allies -3 (the alliance roll stream changed). Guard: tax 615,
+production 607, unrest 470, within 1: 395, within 5: 478. Serial equals parallel.
+
+Ten years (Mercator_rm3, to 1456): alliances 351 (before 332), wars started 305 (312), owned countries 567 (567);
+improve_relations_month costs 1.8 s over twelve years, the year time is unchanged within the machine's noise.

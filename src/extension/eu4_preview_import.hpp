@@ -1765,6 +1765,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						auto const& v = document.nodes[f].value;
 						if(k == "wants_debase" && v == "yes") def.wants_debase = true;
 						if(k == "wants_avoid_debase" && v == "yes") def.wants_avoid_debase = true;
+						if(k == "royal_marriage_acceptance") def.royal_marriage_acceptance = std::atoi(v.c_str());
 						const bool number = !v.empty() && (std::isdigit(static_cast<unsigned char>(v[0])) || v[0] == '-' || v[0] == '.');
 						if(number && !k.ends_with("_acceptance") && !k.ends_with("_multiplier") && !k.ends_with("_desire") && k != "gift_chance" &&
 								k != "nation_designer_cost" && !k.starts_with("other_ai_"))
@@ -1951,6 +1952,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					else if(f.key == "min") definition.min = int(number);
 					else if(f.key == "max") definition.max = int(number);
 					else if(f.key == "max_vassal") definition.max_vassal = int(number);
+					else if(f.key == "max_in_other_direction") definition.max_in_other_direction = int(number);
 				}
 				catalog.opinion_modifiers.insert_or_assign(document.nodes[top].key, definition);
 				catalog.event_texts.try_emplace(document.nodes[top].key); // the localised name
