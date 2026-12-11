@@ -29,7 +29,7 @@
 // personalities' field [0x8f], trade city, hegemon, vital provinces, blocked offensive calls, the navy term, the powerful
 // ally penalty, the threatened-by-rival +20 (Mercator picks no rivals in play), the difficulty and human-player terms, the emperor's unlawful territory, the Muslim
 // schools, leagues, dishonoured alliances. Schedule: each AI country's diplomacy tick (preview_ai_diplomacy_schedule), candidates its
-// befriend list and its land neighbours; the random factor (DIPLOMATIC_ACTION_RANDOM_FACTOR) is not ported; breaking:
+// befriend list and its land neighbours; the poster's random term (DIPLOMATIC_ACTION_RANDOM_FACTOR) is in the pick; breaking:
 // preview_ai_alliance_day.
 #include "world_preview_catalog.hpp"
 #include "eu4_preview_ai_threat.hpp"
@@ -605,13 +605,14 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 		unsigned target = 0;
 		int best_score = 0;
 		// The poster (FUN_140129b60): below DIPLOMATIC_ACTION_PROPOSE_SCORE nothing; then the random term adds
-		// rand % (score x DIPLOMATIC_ACTION_RANDOM_FACTOR / 1000) x 1000 (the factor in thousandths), so only from 1000. The usage
+		// rand % (score x DIPLOMATIC_ACTION_RANDOM_FACTOR) (in thousandths: rand % (s x f / 1000 / 1000) x 1000, the defines
+		// being stored x 1000, PROPOSE_SCORE as 50000), so the score becomes s + [0, s): "1.0 = half random". The usage
 		// factor (1 - uses / (4 x types used))^2 counts only actions with a power cost (FUN_1404ea820 adds 1 to the
 		// action's uses and scales every count by 4n / (4n + 1)), which alliances, marriages and improving are not.
 		const int64_t random_factor = std::llround(catalog.defines.get("NAI.DIPLOMATIC_ACTION_RANDOM_FACTOR", 1.0) * 1000.0);
 		const auto offer = [&](act kind, unsigned b, int score) {
 			if(score < propose) return;
-			if(const int64_t span = int64_t(score) * random_factor / 1000 / 1000; span > 0) score += int(int64_t(dice() >> 1) % span * 1000);
+			if(const int64_t span = int64_t(score) * random_factor / 1000; span > 0) score += int(int64_t(dice() >> 1) % span);
 			if(score > best_score) { best = kind; target = b; best_score = score; }
 		};
 		for(auto const& [b, score] : ca.ai_alliance_wishes)

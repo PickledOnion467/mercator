@@ -2615,7 +2615,7 @@ Measured first: on the 1445 study save 65 of 78 HRE members have an ally (42 all
 - **Wishes** `FUN_14012a7f0`: a record is created at score >= `DIPLOMATIC_ACTION_PROPOSE_SCORE` (or for an existing
   relation), updated afterwards, dropped when negative.
 - **One action per tick**: the poster `FUN_140129b60` keeps only the best-scoring action (minister +0xa70), after
-  the random term `score + (roll % (score x DIPLOMATIC_ACTION_RANDOM_FACTOR / 1000 / 1000)) x 1000` (0 below 1000)
+  the random term `score + (roll % (score x DIPLOMATIC_ACTION_RANDOM_FACTOR / 1000 / 1000)) x 1000` (applies to every score: the scores are in thousandths, see "The poster" below)
   and the per-action-type usage factor (1 - uses / (country +0x2750 x k))^2 (not ported: alliances are the only
   action posted today). The executor `FUN_14012b1f0` offers a record only after the relation's cooldown
   (`DIPLOMAT_COOLDOWN_TIME`, 1 month) and holds an AI back when it has at most one free relation and no relation
@@ -2756,11 +2756,14 @@ mission runs (when the flag clears is not traced).
 size +0x2750) and uses the action's count (+0x14). FUN_1404ea820 (an action sent) adds 1 to the action's count and
 scales every count by 4n / (4n + 1), but only for an action with a power cost (vtable +0x108 and FUN_1404ea610 > 0),
 so alliances, marriages and improving relations never count; nor does the factor apply when the map is empty. The
-random term adds rand % (score x DIPLOMATIC_ACTION_RANDOM_FACTOR / 1000) x 1000, i.e. only from a score of 1000; both
-are ported in the pick. A (target, action) cooldown list (+0xae0) blocks a repeat until its date, except for tokens
+random term adds rand % (score x DIPLOMATIC_ACTION_RANDOM_FACTOR / 1000 / 1000) x 1000 to the score in thousandths.
+Whole-number defines are stored x 1000 (FUN_1403e3940 adds DIPLOMATIC_ACTION_COALITION_DISTANCE_FACTOR to a distance
+x 1000 and caps cities x 1000 at SIZE_FACTOR_MAX), so PROPOSE_SCORE is 50000 and every score s becomes s + [0, s)
+("1.0 = half random"); the earlier reading (only from 1000) took the scores as whole points. Ported in the pick. A (target, action) cooldown list (+0xae0) blocks a repeat until its date, except for tokens
 0x293c and 0x2de0; Mercator keeps one cooldown per target.
 
-**Checks.** 83 days from the 1444 start without the rolls file: 171 royal marriages (the 1445 save has 230, 6 at the
+**Checks.** 83 days from the 1444 start without the rolls file (with the random term: 162 marriages, 874 entries,
+319 alliances): 171 royal marriages (the 1445 save has 230, 6 at the
 start), 914 improved_relation entries (881), with the same spread of values (4: 172 / 121, 6: 145 / 197, 8: 123 /
 126, 12: 87 / 144, 16: 8 / 40); 310 alliances (350). Exactness at 83 days (rolls file) moves by a few countries each
 way: unrest +5, legitimacy +3, stability -5, prestige -5, allies -3 (the alliance roll stream changed). Guard: tax 615,
