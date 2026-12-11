@@ -2534,3 +2534,22 @@ its allowance (round(development / 75) + 1) built already, as `FUN_1401174d0`'s 
 half). No capital was fortified in 1447 - 1449 although 549 capitals have only `capital_city`'s level 1, which the
 reading above would value far above any building; the cause (`FUN_14032acb0`'s slot test, or the unit of +0x2de0) is
 not found, so the fort selector stays unported.
+
+## Why Mercator declares 3 - 4 times as many wars (measured 2026-12-11)
+
+**Declarations, 1445 - 1455.** EU4 (the study's 1456 save, war histories): 101 wars, 70 `cb_conquest`, 17 `cb_sengoku`,
+6 `cb_flower_wars`, 3 `cb_core`; the median attacker held 6 provinces, the median defender 2. Mercator (war log, same
+years): 328, of which 291 `cb_conquest` and 20 `cb_core`; no sengoku or flower wars.
+**Claims.** EU4 holds 27 claims on 1 December 1444, 63 in January 1445, 503 in June 1445, 1,687 in 1447, 2,263 in 1450
+and 2,647 in 1453. Mercator starts with 47 and holds 2,894 in January 1447 (1,660 of them fabricated). Conquest wars per
+claim and year: EU4 about 0.0035, Mercator about 0.0097, on 1.5 - 1.7 times the claims.
+**Mercator's funnel, two years (MERCATOR_AI_WAR_DEBUG):** 29,902 diplomacy ticks, 1,304 rolls under the war chance
+(4.4%: AGGRESSIVENESS 200 + 300 of 10,000), 976 actors past the exits, 2,549 targets with a casus belli, 105 feasible,
+105 plans, 89 declared (EU4 about 22).
+**Read this pass and ruled out as the cause:** the stability exit is stability below 0.0 (`XORPS XMM1` before
+`FUN_1400cfb50` at 0x14012f0f7; ported); `FUN_1401340c0` multiplies both war thresholds by (int) sqrt(max(x, 66,120) x
+2^-15), at least 1, so it can only raise the chance (not ported, x comes from `FUN_1403c33e0`); the four values at
++0x498 come from the list at country +0x1280 (+0x80), most likely the ruler's personalities, whose files carry
+`war_chance_multiplier` (calm 0.5, careful 0.4, well advised 0.6, conqueror 1.75, ...): too few rulers for a factor of 3.
+**Left:** the feasibility (`FUN_140131340`, 4% of Mercator's candidates pass), how many claims the AI fabricates (EU4's
+saves do not mark fabricated claims), and the unported exits (occupation, revolts, the 120-day relation wait, +0xfc8).

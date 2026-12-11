@@ -4207,6 +4207,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					}
 					for(auto const& [who, which] : data.catalog.decisions_taken) dump << "decision " << who << ' ' << which << '\n';
 					dump << "pending " << data.catalog.pending_events.size() << " wars " << data.catalog.wars.size() << '\n';
+					{
+						size_t claims = 0;
+						for(auto const& profile : data.catalog.province_profiles) claims += profile.claim_countries.size();
+						dump << "claims " << claims << " fabricated " << data.catalog.fabricated_claims.size() << " fabricating " << data.catalog.fabrications.size() << '\n';
+					}
 				}
 				std::vector<std::tuple<double, uint64_t, std::string>> keys;
 				for(auto const& [key, entry] : preview_trigger_profile) keys.emplace_back(entry.first, entry.second, key);

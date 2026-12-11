@@ -530,7 +530,7 @@ inline preview_war_feasibility preview_ai_war_feasibility(preview_catalog const&
 //   ai_militarist x 1.3, ai_diplomat x 0.5. The best s whose
 //   feasibility (preview_ai_war_feasibility) is possible (easy when wanted) becomes the plan.
 // Not ported, each taken as neutral (docs/UNATTENDED_REPORT_2026-12-09.md): the x 10 factors of +0x2891 and +0x1fc8, the
-// four +0x498 war modifiers, stability, occupation, karma, revolts,
+// ruler personalities' war_chance_multiplier (+0x1280's list, +0x498), occupation, karma, revolts,
 // opinion and the relation terms of the score, the feasibility factor FUN_14010f1e0, the emperor's cases, the
 // 120-day relation wait and the plan's spy reveal.
 struct preview_ai_war_inputs {
@@ -600,6 +600,8 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 		++count[1];
 		if(ca.overlord) continue;
 		if(ca.overextension > 50.0) continue;
+		// Stability (+0xbd8) below FUN_1400cfb50(0.0) (XMM1 cleared at 0x14012f0f7): only an easy war.
+		if(!want_easy && ca.stability < 0) continue;
 		if(!want_easy && ca.military.manpower < 0.25 * ca.economy.max_manpower) continue;
 		if(ca.military.loans.size() > 4 || (!want_easy && ca.military.loans.size() > 1)) continue;
 		if(!want_easy && at_war(a)) continue;
