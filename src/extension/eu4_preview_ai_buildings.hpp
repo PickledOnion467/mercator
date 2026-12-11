@@ -175,12 +175,23 @@ inline bool preview_ai_buildings_day(preview_catalog& catalog, unsigned id, int 
 	const unsigned dom = unsigned(of_year - before[size_t(month)]);
 	const unsigned slot = id % 28u;
 	if(slot < dom || slot >= dom + span) return false;
+	// MERCATOR_AI_SPEND_DEBUG: how far the scheduled turns get (turns, past the loans gate, with a choice, funded),
+	// written every 30 days.
+	static const bool gate_debug = std::getenv("MERCATOR_AI_SPEND_DEBUG") != nullptr;
+	static std::array<long, 4> gates{};
+	static uint32_t gates_day = 0;
+	if(gate_debug && catalog.today >= gates_day + 30) {
+		gates_day = uint32_t(catalog.today);
+		std::fprintf(stderr, "ai build gates: turns %ld loans-ok %ld chosen %ld funded %ld\n", gates[0], gates[1], gates[2], gates[3]);
+	}
+	++gates[0];
 	auto& m = k.military;
 	// Loans gate.
 	double owed = 0;
 	for(auto const& loan : m.loans) owed += loan.amount + loan.amount * loan.interest / 100.0 * double(loan.months) / 12.0;
 	const double income = preview_ai_monthly_income(catalog, id);
 	if(owed > 60.0 * income) return false;
+	++gates[1];
 	auto& chosen_b = m.ai_build_building;
 	auto& chosen_p = m.ai_build_province;
 	const bool keep = chosen_b >= 0 && chosen_p && preview_can_build(catalog, chosen_p, id, size_t(chosen_b));
@@ -219,9 +230,15 @@ inline bool preview_ai_buildings_day(preview_catalog& catalog, unsigned id, int 
 		}
 	}
 	if(chosen_b < 0 || !chosen_p) return false;
+	++gates[2];
 	// The request on the pool fund (FUN_14011eda0 / FUN_14011ee10).
 	const double cost = preview_building_cost(catalog, id, size_t(chosen_b), chosen_p);
-	if(m.funds[0] < cost || m.treasury < cost) return false;
+	if(m.funds[0] < cost || m.treasury < cost) {
+		if(static long shown = 0; gate_debug && m.treasury >= cost && shown++ < 40)
+			std::fprintf(stderr, "ai build unfunded %s %s cost %.1f pool %.1f treasury %.1f\n", k.tag.c_str(), catalog.building_defs[size_t(chosen_b)].key.c_str(), cost, m.funds[0], m.treasury);
+		return false;
+	}
+	++gates[3];
 	if(!preview_start_building(catalog, chosen_p, id, size_t(chosen_b))) return false;
 	m.funds[0] -= cost;
 	static const bool debug = std::getenv("MERCATOR_AI_SPEND_DEBUG") != nullptr;

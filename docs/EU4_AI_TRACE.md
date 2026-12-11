@@ -2397,3 +2397,39 @@ Decompile: ghidra_out/peacedeal.txt; the province item's AI value `FUN_1409a8760
   the province's owner loses the prestige and gains the revanchism. Annexation follows when a country loses its last
   province. Not yet ported: gold, vassalization (po_become_vassal), release and return of cores, and receivers other
   than the winning leader.
+- **Vassalization** (`FUN_1409afa30`, the slot two before `FUN_14099d3b0` in the vtables at 141cd1cd0 / 141cd4a78,
+  whose name function writes ENFORCED_VASSALAGE; decompile ghidra_out/po_vval.txt): v = PEACE_TERMS_VASSAL_BASE_MULT
+  (500, "only applied if the AI has vassalize priority") x PEACE_TERMS_BASE_SCORE, against about 10 - 90 for a
+  province, so a valid vassalization outweighs any deal of provinces. It is 0 when: the item is for a third country;
+  `FUN_1403ae8f0(target, ..., receiver)` (not identified) is above 330 (660 when the receiver's government passes
+  `FUN_1407ac920`) unless the receiver's religion flag +0x589 and `FUN_1409759c0` hold; both governments pass
+  `FUN_1407ac920`; the receiver already has more than 2 subjects of the kind flagged at +0x14a (6 when
+  `FUN_14009a4c0`); otherwise also when the target's opinion of the receiver is below -100, or when neither the
+  interest test (+0x140) nor the casus belli object's +0x28 holds. Not ported: three of these tests are not
+  identified, and a guess would decide every war that qualifies.
+- **Annexation** (`FUN_1409b2bf0`, vtable at 141cd4e58, PEACE_CANNOT_ANNEX_COST in its tooltip): begins with the
+  capital's pillage value x PEACE_TERMS_PILLAGE_CAPITAL_MULT (`FUN_1409b0e00`); read no further.
+
+## Why the AI's treasury grows: no buildings (measured 2026-12-11)
+
+The 10-year ledger (MERCATOR_ECONOMY_DUMP `ledger` lines, divided by the 10.2 years they cover) against the EU4 study's
+1455 save (`lastyearincome` / `lastyearexpense`, tools: cmpledger.py with the save path):
+- income matches: tax 13.8k / 13.4k, production 3.6k / 3.5k, trade 4.5k / 4.5k (Mercator / EU4, per year);
+- upkeep matches: army 8.6k / 7.9k, fleet 0.94k / 0.94k, forts 2.6k / 2.5k, state 1.26k / 1.19k;
+- missing: buildings 0 / 5.0k (46 EU4 countries), fort construction 0 / 1.4k, peace payments 0 / 0.3k, spoils 0 /
+  0.4k income; higher: raising armies 1.4k / 0.85k, advisor hiring 0.32k / 0.05k.
+The missing 6.4k a year of buildings and forts is about the treasury surplus (1455: 101k / 57k).
+
+The building spender (`preview_ai_buildings_day`, FUN_140119320) runs but never pays. MERCATOR_AI_SPEND_DEBUG now
+prints its gate counts every 30 days: in 400 days 16,481 turns, 3,079 choices, 0 funded. Two causes:
+- **Technology.** Established countries have nothing to choose. At the start France can build only `fort_15th`:
+  temple and marketplace need level 4, workshop 6, and France is at 3. Level 4 costs 1,036 - 1,144 administrative
+  power before 1449 (the ahead-of-time penalty until its year, 1453), above the 999 cap, and France spends its power
+  on stability and cores (60 - 125 held). Over 10 years the AI made 319 technology purchases; in EU4's 1455 save 302
+  countries are at administrative 4 or 5, and France, the Ottomans, Poland, Burgundy and Ming are at 4/4/4.
+- **The pool fund.** The default split (`preview_ai_budget_funds` without MERCATOR_FUND_SPLIT) drips 1 ducat out of
+  the pool every other day and returns 35% of new money, so a country earning under about 28 a month keeps a pool
+  of 0: the natives that do choose a building are never funded. With the traced split (MERCATOR_FUND_SPLIT=1,
+  FUN_14018e7f0) 8 buildings were funded in 10 years.
+Next: the technology choice against EU4's research rate (the reserve, the stability and coring order), then the
+pool under the traced split, then the ledger again.
