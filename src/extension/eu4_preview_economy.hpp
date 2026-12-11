@@ -192,6 +192,7 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 	catalog.province_tax.assign(catalog.owners.size(), 0.0);
 	catalog.province_production.assign(catalog.owners.size(), 0.0);
 	catalog.province_trade_value.assign(catalog.owners.size(), 0.0);
+	catalog.province_goods_produced.assign(catalog.owners.size(), 0.0);
 	// bonus_from_merchant_republics (FUN_14095e190, the province modifier update): a province's trade_goods_size_modifier
 	// gains 0.5 (the static's value) x the summed share of its trade node's power (FUN_140b573a0: the country's power /
 	// the node's total) held by merchant republics other than its owner (reforms with is_merchant_republic). A trade
@@ -341,6 +342,7 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		const double goods = catalog.province_raw_goods[p] * (goods_factor(p, owner) + (leads ? 0.1 : 0.0) + goods_intolerance);
 		// The trade value: goods x price x (1 + the province's trade_value_modifier: incense's province block +0.1, as the
 		// Gulf of Aden's incense provinces show against the 1445 save). Production does not use it.
+		catalog.province_goods_produced[p] = goods;
 		catalog.province_trade_value[p] = goods * profile.goods_base_price *
 			(1.0 + (p < catalog.province_trade_value_modifier.size() ? catalog.province_trade_value_modifier[p] : 0.0));
 		catalog.province_production[p] = goods * profile.goods_base_price * (1 + preview_country_modifier(country, "production_efficiency") +

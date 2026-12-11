@@ -1085,6 +1085,7 @@ struct preview_catalog {
 		std::vector<bool> is_subject;
 	} economy_constants;
 	std::vector<double> province_trade_value; // goods produced x base price, yearly (the province's local trade value x 12)
+	std::vector<double> province_goods_produced; // goods produced (before price), as the economy pass works them out
 	// The trade network (common/tradenodes): each node's outgoing nodes (index 0 unused), and its name.
 	std::vector<std::vector<uint16_t>> trade_outgoing;
 	std::vector<std::wstring> trade_node_names;

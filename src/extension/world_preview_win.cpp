@@ -115,6 +115,7 @@ struct preview_clock_profile {
 #include "eu4_preview_ai_claims.hpp"
 #include "eu4_preview_colonies.hpp"
 #include "eu4_preview_ai_attitude.hpp"
+#include "eu4_preview_save_state.hpp"
 namespace extension {
 namespace {
 constexpr auto start = sys::year_month_day{1444, 11, 11};
@@ -4213,6 +4214,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			// MERCATOR_EXACT_DUMP=<file>: the values an EU4 save stores, as Mercator works them out, one per line under the
 			// save's own key ("c TAG key value", "p <EU4 province id> key value"), for tools/eu4_parity/exact_check.py. Taken
 			// after MERCATOR_CLOCK_PROFILE's days, so a run of the days a save is past the start compares with that save.
+			// MERCATOR_IMPORT_STATE=<file>: the day-zero check (eu4_preview_save_state.hpp) lays a save's inputs over the state
+			// before the dump, so the dump's derived values are recomputed from the save's own inputs.
+			if(char state_path[512] = {}; GetEnvironmentVariableA("MERCATOR_IMPORT_STATE", state_path, sizeof(state_path)))
+				preview_import_save_state(data.catalog, state_path);
 			if(char exact_path[512] = {}; GetEnvironmentVariableA("MERCATOR_EXACT_DUMP", exact_path, sizeof(exact_path))) {
 				auto const& cat = data.catalog;
 				std::ofstream out(exact_path);
@@ -4232,7 +4237,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					raw[o] += prof.development[0] + prof.development[1] + prof.development[2];
 					tax[o] += prof.development[0];
 					unrest_sum[o] += unrest;
-					autonomy_sum[o] += prof.local_autonomy;
+					// The save's average_autonomy counts the capital at CAPITAL_MAX_AUTONOMY (0): Bremen's one province holds 49.7
+					// and averages 0, Rzeczyca's two (49.7 and its capital) 24.85 (1445 save).
+					autonomy_sum[o] += cat.countries[o].capital == p ? 0.0 : prof.local_autonomy;
 					++cities[o];
 					ports[o] += prof.coastal;
 				}
@@ -4267,6 +4274,21 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					put("income_0", l.tax); put("income_1", l.production); put("income_2", l.trade); put("income_3", l.gold);
 					put("expense_0", l.advisors); put("expense_1", l.interest); put("expense_2", l.state); put("expense_6", l.army);
 					put("expense_7", l.fleet); put("expense_8", l.forts); put("expense_10", l.missionaries); put("expense_27", l.root_out);
+				}
+				// g TAG good amount count: each country's goods produced and the provinces producing it, as
+				// the save's produced_goods_value (an amount despite its name: ABB's grain 0.38 is 0.95 / price 2.5) and
+				// num_of_goods_produced hold them, to split production income into the goods and the price, efficiency and
+				// autonomy applied after (tools/eu4_parity/production_check.py).
+				{
+					std::map<std::pair<unsigned, std::string>, std::pair<double, int>> goods;
+					for(size_t p = 1; p < cat.province_profiles.size() && p < cat.owners.size() && p < cat.province_goods_produced.size(); ++p) {
+						auto const& prof = cat.province_profiles[p];
+						if(prof.kind != preview_province_kind::land || !cat.owners[p] || prof.goods_key.empty()) continue;
+						auto& g = goods[{cat.owners[p], prof.goods_key}];
+						g.first += cat.province_goods_produced[p];
+						++g.second;
+					}
+					for(auto const& [key, v] : goods) out << "g " << cat.countries[key.first].tag << " " << key.second << " " << v.first << " " << v.second << "\n";
 				}
 				// n NODE value retained: trade nodes (eu4_preview_trade.hpp), compared with the save's trade node values.
 				if(std::getenv("MERCATOR_TRADE_DUMP")) {

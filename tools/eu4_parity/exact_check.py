@@ -182,7 +182,8 @@ def antagonism(save, dump):
     mine = {}
     for line in open(dump, encoding='utf-8', errors='replace'):
         f = line.split()
-        if len(f) == 4 and f[0] == 'n':
+        # the trade dump's node lines share the letter ("n NODE value retained"): only TAG TAG whole-number lines count
+        if len(f) == 4 and f[0] == 'n' and f[3].lstrip('-').isdigit():
             mine[(f[1], f[2])] = int(f[3])
     with zipfile.ZipFile(save) as z:
         d = z.read('gamestate').decode('latin1')
