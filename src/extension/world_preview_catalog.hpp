@@ -719,6 +719,7 @@ struct preview_catalog {
 		std::vector<std::pair<std::string, double>> modifiers;
 		std::vector<std::string> manufactory_goods; // empty: not a manufactory
 		bool needs_port = false;
+		bool influencing_fort = false; // `influencing_fort = yes`: a fort (eu4.exe's building flag +0x778, read by the AI)
 		uint32_t document = 0, build_trigger = 0; // the build_trigger block in event_documents, 0 when none
 		uint32_t on_built = 0, on_obsolete = 0, on_destroyed = 0, ai_will_do = 0; // their effect blocks in the same document (0: none)
 		int unlock_tree = -1; unsigned unlock_level = 0; // the technology that allows it; -1: none found (not buildable)

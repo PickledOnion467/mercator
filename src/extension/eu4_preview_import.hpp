@@ -1303,6 +1303,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					def.cost = std::atof(std::string(document.scalar(top, "cost")).c_str());
 					def.months = std::atof(std::string(document.scalar(top, "time")).c_str());
 					def.make_obsolete = std::string(document.scalar(top, "make_obsolete"));
+					def.influencing_fort = document.scalar(top, "influencing_fort") == "yes";
 					for(auto child = node.first_child; child; child = document.nodes[child].next_sibling) {
 						auto const& c = document.nodes[child];
 						if(!c.block) continue;

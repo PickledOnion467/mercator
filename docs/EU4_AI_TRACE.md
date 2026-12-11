@@ -2483,3 +2483,29 @@ out of the default cycle (MERCATOR_DRIP_LAND_MOVE=1 adds it): the drip is the st
   should stay near 0 under these rules, as Mercator's do (their money sits in the land fund up to its cap). Some rule
   that fills a small non-saver's pool is still missing. Fort construction (`FUN_14011ca10`, the next requester after the
   building spender) is not ported.
+
+## Where the AI builds forts (located 2026-12-11, not ported)
+
+EU4 spends 1,100 - 3,000 ducats a year on fort construction from 1447 (expense slot 13). The requesters in the pool
+fund's queue (`FUN_14011dc00`) are not it: `FUN_14011ca10` is monuments (`FUN_14011d140`, great projects, skipped
+with any loan), `FUN_140119c80` trade-company investments (TRADE_COMPANY_INVESTMENT_COST_THRESHOLD),
+`FUN_14011a4f0` centres of trade, `FUN_14011b2e0` advisors, `FUN_14011ba80` loan repayment, `FUN_14011bd70` Defender
+of the Faith, `FUN_14011c3b0` cardinals, `FUN_14011c780` indulgences. The fort minister `FUN_140157890` only mothballs.
+The only reader of FORT_CAPITAL_DESIRE is **`FUN_1401174d0`**, which writes the building spender's choice
+(+0xa50 building, +0xa60 value per ducat, +0xa68 province): forts compete with buildings in the same choice.
+- Allowed forts n = round(the country's development +0xe1c / AI_FORT_PER_DEV_RATIO 75) + 1 (+2 with
+  `FUN_1407ac110` on the government), at most the province count; half = n / 2. The current count is the provinces
+  holding a fort building (province modifier entry 0x28c7 whose building has the fort flag +0x778); the level wanted
+  (`local_154`) is the fort building's `fort_level` (modifier 0x66) of the country's fort type (+0x2028).
+- Per province, a need value: its development (three parts) x three unidentified factors (no core +0x42c, `FUN_140a1d200`,
+  `FUN_140197670`) / 30; x 3 when a neighbour belongs to a country on the AI's threat list (`FUN_14017d670`), x 1.5
+  when it is foreign. The highest fort level among the neighbours is kept (+0x18).
+- Candidates (`FUN_14032acb0`, can build): a new fort only while under n, an upgrade only from half on. Target level =
+  the wanted level + 1 in the capital (`FUN_140a05400`); the capital adds gain x FORT_CAPITAL_DESIRE. The value sums
+  the uncovered levels over the province and its neighbours (`FUN_1400d0070` on the need map), x (2 x an area value
+  +0xd4 + 1) x the building's scripted factor (`FUN_1401e3850`) x target / gain, / a float constant
+  (DAT_141dc17c0), / (`FUN_14033d690` x c + 1); then x FORT_ON_BORDER_MULT on the border, x FORT_NEXT_TO_FORT_MULT
+  next to another fort, and a term for the fort count against half and n. It replaces the building choice when larger.
+- Not ported: the float constants (DAT_141dc1604, _1938, _17c0, _99d94) and `FUN_14033d690`, `FUN_1400d0070` and the
+  area field still have to be read. Until then Mercator's building spender leaves forts out (as `FUN_140118470` does
+  for its own valuation).

@@ -222,7 +222,9 @@ inline bool preview_ai_buildings_day(preview_catalog& catalog, unsigned id, int 
 			if(!std::ranges::any_of(profile.core_countries, [&](auto c) { return c == id; })) continue; // FUN_140118470: not core
 			for(size_t b = 0; b < catalog.building_defs.size(); ++b) {
 				if(!preview_can_build(catalog, uint16_t(p), id, b)) continue;
-				if(catalog.building_defs[b].key.starts_with("fort_")) continue; // FUN_140118470: building +0x778 (forts) are not valued
+				// FUN_140118470: buildings with the fort flag (+0x778, `influencing_fort`) are not valued here; forts are chosen
+				// by FUN_1401174d0 (not ported, docs/EU4_AI_TRACE.md "Where the AI builds forts").
+				if(catalog.building_defs[b].influencing_fort) continue;
 				const auto v = preview_ai_building_value(catalog, id, uint16_t(p), b, w, share, node_value, node_power, year);
 				const double ratio = v.value / std::max(1.0, v.cost);
 				if(ratio > best) { best = ratio; chosen_b = int(b); chosen_p = uint16_t(p); }

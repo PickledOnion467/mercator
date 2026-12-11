@@ -98,6 +98,11 @@ failed.
 - **Lucky-nation triggers.** Only `always`, `exists`, `is_year`, `NOT`, `AND` and `OR` are read. Any other trigger
   counts as false and is reported on stderr. EU4 checks the list again later in the game (for example, Spain takes
   over from Castile); Mercator chooses once. The random-lucky rule (`RANDOM_LUCKY_*`) is not modelled.
+- **Fort models.** The map's fort table (`catalog.fort_levels`, also the siege garrison's level) takes 1 - 4 from the
+  digits of `fort_15th` - `fort_18th` (`eu4_preview_buildings.hpp`). Ranking fort buildings by `fort_level` instead
+  would count the native palisade (`fort_level = 1`) and shift every vanilla garrison, so it waits for the siege rules'
+  own reading of fort_level. The AI's building spender now leaves out the buildings marked `influencing_fort = yes`
+  instead of the `fort_` key prefix; in vanilla that adds the native palisade, which also has the flag.
 - **`MIN_FAVOURS_FOR_ADDING_TRUST`** (100) is not read. Its use in FUN_1402f8900's callers is not yet traced.
 - **Fitted factor.** `manufactory_goods_factor = 2.0` (`eu4_preview_economy.hpp`) was measured on a modded save, not
   taken from eu4.exe.
