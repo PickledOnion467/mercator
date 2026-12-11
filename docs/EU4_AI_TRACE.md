@@ -2237,3 +2237,11 @@ cb_conquest's prerequisite (common/cb_types/00_cb_types.txt, "claim = FROM") was
 - The score is the offer's (FUN_1405132b0); a target in the relation's +0x170 list with acceptance above -10 keeps at least 30 (the list is taken as the current allies: inferred).
 - Two acceptance terms for a current ally: the attitude is allied (+0x30, +50), and FUN_1404ebb70 (too many relations) returns 0 when A already has a relation with B (FUN_140a752b0).
 - Ported in preview_ai_alliance_day: each due AI country at peace re-scores its allies that are among its candidates (the wish list: befriend list and land neighbours, inferred) and cancels below 30. 1445 check: num_of_allies 124 -> 125 matches; one wrong break left (TDO - MNA, a -1000 term).
+
+## AI armies: merged stacks and sea crossings (2026-12-10)
+
+Why wars did not end: the yearly war log (MERCATOR_AI_PEACE_DEBUG) showed many wars at war score 0 for years with both enthusiasms below 0 (the time term, PEACE_TIME_MONTHS 60 then +1 a month, is eu4.exe's: a stalemate ends only after about nine years). Most were wars across water (TUR - FEO, ENG - ULS, ENG - TYR): Mercator's armies could not cross the sea, so no battle or siege ever happened. Changes in preview_advance_ai (monthly; EU4's army planner FUN_14014acc0 and its path search FUN_14014cc10 are not ported, so both rules are stand-ins):
+- idle land armies of one AI country in one province are merged (EU4's AI moves in stacks; one-regiment armies cannot besiege at SIEGE_FORCE_NEEDED_MULTIPLIER 3);
+- an army with no enemy-held land reachable over land, whose country has a transport per regiment, takes a path through sea zones to the nearest enemy-held land (preview_find_path with embark); the fleets do not move and the crossing takes land speed. An army left idle at sea always takes this path.
+30 years (1444 - 1474): 110 peaces (91 before), 75 taking provinces (60); countries 579 (591; EU4 502).
+MERCATOR_AI_ARMY_DEBUG prints each land army of a country at war once a year.

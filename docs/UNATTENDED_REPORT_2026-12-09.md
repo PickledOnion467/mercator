@@ -1328,3 +1328,7 @@ Run D:/mercator_runs/fin/u6 (commit 0c4250f), 1444 - 1821, 14.4 s a game year on
 | regiments | 8,053 | 7,924 | 14,480 |
 
 Alliance counts now follow EU4 early on (1460 504 vs 464, 1489 576 vs 470) but drift above it later because countries do not die. War declarations over the first ten years match EU4's (53 declared; EU4 starts about 55), and more wars run at once, but they do not end in annexations: the country count stays at 560. What is open: the AI's wars must take provinces and end (the peace deal's province selection and full annexation, and the army AI's sieges), and naval transport for wars overseas. The remaining undecided triggers with the most evaluations (MERCATOR_UNDECIDED_DUMP over 83 days): coalition_target, num_of_powerful_estates (threshold not readable headlessly), has_disaster_progress, is_hegemon.
+
+## AI armies cross the sea (2026-12-10)
+
+Wars across water never had a battle; AI armies now cross through sea zones when their country has a transport per regiment, and idle stacks in one province merge (docs/EU4_AI_TRACE.md). Choice: EU4's army planner and transport path search are not ported, so this is the closest stand-in: fleets do not escort or move, and crossings take land speed. Checks: build clean, 11/11, exactness 1444 identical and 1445 identical to the previous commit, guard 613/606/472, 252/150, 401, serial = parallel (d67ccbbd / 0665e4a6).
