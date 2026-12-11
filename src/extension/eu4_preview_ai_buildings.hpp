@@ -234,8 +234,9 @@ inline bool preview_ai_buildings_day(preview_catalog& catalog, unsigned id, int 
 	// The request on the pool fund (FUN_14011eda0 / FUN_14011ee10).
 	const double cost = preview_building_cost(catalog, id, size_t(chosen_b), chosen_p);
 	if(m.funds[0] < cost || m.treasury < cost) {
-		if(static long shown = 0; gate_debug && m.treasury >= cost && shown++ < 40)
-			std::fprintf(stderr, "ai build unfunded %s %s cost %.1f pool %.1f treasury %.1f\n", k.tag.c_str(), catalog.building_defs[size_t(chosen_b)].key.c_str(), cost, m.funds[0], m.treasury);
+		if(static long shown = 0; gate_debug && m.treasury >= cost && !catalog.primitive_tech_groups.contains(k.technology_group_key) && shown++ < 60)
+			std::fprintf(stderr, "ai build unfunded %s %s cost %.1f pool %.1f land %.1f navy %.1f savings %.1f cap %.1f wants %d treasury %.1f income %.2f\n", k.tag.c_str(),
+				catalog.building_defs[size_t(chosen_b)].key.c_str(), cost, m.funds[0], m.funds[1], m.funds[2], m.funds[3], m.savings_cap, int(m.wants_regiments), m.treasury, income);
 		return false;
 	}
 	++gates[3];

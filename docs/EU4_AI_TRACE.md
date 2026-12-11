@@ -2433,3 +2433,53 @@ prints its gate counts every 30 days: in 400 days 16,481 turns, 3,079 choices, 0
   FUN_14018e7f0) 8 buildings were funded in 10 years.
 Next: the technology choice against EU4's research rate (the reserve, the stability and coring order), then the
 pool under the traced split, then the ledger again.
+
+## Technology, development and the pool fund (2026-12-11)
+
+**The development score was 1,000 times too large.** In the development pick (`FUN_1400bcb50`) the score is
+PS_IMPROVE_PROVINCE_BASE x 1000 (fixed point) x 1000 / the cost in fixed point: 1000 (1.0) when a point costs the base,
+then x 0.5. The spending tree's thresholds 2000 / 1000 / 660 / 330 therefore ask for a point at 1/4, 1/2, 3/4 and 1.5 x
+the base. Mercator multiplied by another 1000, so every owned province passed the 2000 threshold. The tree ends its
+block once a province passes, so at peace the AI never reached the technology steps below it. Also restored: the at-war
+flag (country +0x289b) skips every development call above 330. The defines (`NCountry.PS_IMPROVE_PROVINCE_BASE`,
+`NAI.DEVELOPMENT_CAP_BASE` / `_MULT`) are now read through the mod overlay, the development cost included.
+- 10 years from 1444, development +531 (EU4's study +248; before the fix +1,532). Military development dominates (401
+  purchases); stability (1,370) is the largest administrative sink.
+- Technology: 294 purchases among surviving countries, 1445 - 1455 (EU4 688). Administrative 4 is reached by 14 countries
+  by 1453 and 117 by 1455 (EU4 153 and 288): about 1.5 - 2 years behind. Monthly power income matches EU4 (median 8 / 5 /
+  5 against 7 / 5 / 5), and countries still at level 3 hold the same power in both (median about 600). The gap is the
+  stability spending (Mercator 1,095 purchases to +1, against about 600 countries that start at 0 in EU4). Of 603
+  stability losses, 145 are rulers' deaths and 453 event effects (random events 5060 comet, 713, 5055, 5045, 726 ...).
+  Whether these events fire more often than in EU4 is not settled (EU4's saves do not record fired events).
+- MERCATOR_STAB_DEBUG prints each stability loss with its source (death, the event id, no casus belli). The economy dump
+  now writes `tech TAG adm dip mil power_adm power_dip power_mil gain_adm gain_dip gain_mil`.
+
+**The pool fund, and why the AI did not build.** EU4 spends about 5,000 ducats a year on buildings from 1450 (30 - 59
+countries a year, each one building of 90 - 200), and 1,100 - 3,000 on forts; Mercator spent nothing. Buildings are paid
+from the pool fund (country +0x404, confirmed in `FUN_14011dc00`: the request queue `FUN_14011ee10` gets a copy of it as
+its allowance). The funds are filled by `FUN_14018e7f0`, now read fully:
+- **The saver test `FUN_14018f1e0`:** fewer than 3 advisors employed, the month's balance (`FUN_14033d240`: the regular
+  income slots of +0x770 less the running expense slots of +0x7bc) above 2 ducats, and fewer loans than
+  FIRE_ADVISOR_LOAN_REQUIREMENT (5). A first branch for meritocracy governments (modifier 0x128 below 0 and an empty or
+  low-skill advisor slot) is not ported.
+- A saver's savings are released; its take-back takes from the navy, then the land fund (no regiment wanted), then the
+  pool; half its navy share and (unless it needs an army: at war, threatened, or under half its force limit) half its
+  land share go to the pool.
+- **After the split, on the funds' totals:** a saver wanting no regiment and no ship moves the land and navy funds whole
+  into the pool; a saver wanting a regiment splits the navy fund between land and pool; any other country wanting a
+  regiment moves pool and navy whole into the land fund. Wanting a regiment and needing an army, the land fund is then
+  topped up to its share of the three, from navy and pool in proportion (LAB_14018ef44). Land and navy are capped at
+  48 x the regular income (a literal 0x30).
+- A non-saver's take-back takes from the pool while it holds a ducat, else the navy, the land fund (no regiment
+  wanted), the pool, the land fund; all three under a ducat are emptied and split again whole.
+
+Ported into both paths: the traced split (MERCATOR_FUND_SPLIT=1) and the default cycle (the observed 1-ducat drip, now
+taking its ducat by the traced order, with the saver rules and the cap). The non-saver's move into the land fund stays
+out of the default cycle (MERCATOR_DRIP_LAND_MOVE=1 adds it): the drip is the stand-in for the army post's timing.
+- 10 years: buildings funded 0 -> 49; treasury 1455 100.8k -> 94.0k (EU4 57.3k); regiments 4,439 -> 4,475 (EU4 3,932).
+- 83-day exactness against pq45: army upkeep (expense_6) 473 -> 467 exact; everything else unchanged. Guard: 613 / 606
+  / 472, recruiters 252 (153 of the save's 189), treasury within 1: 405 (401 before).
+- **Open:** EU4's builders include small countries (income 20 - 50 a year) that cannot pass the saver test; their pool
+  should stay near 0 under these rules, as Mercator's do (their money sits in the land fund up to its cap). Some rule
+  that fills a small non-saver's pool is still missing. Fort construction (`FUN_14011ca10`, the next requester after the
+  building spender) is not ported.

@@ -2693,7 +2693,7 @@ inline void preview_fire_succession(preview_catalog& catalog, unsigned country, 
 		junior.personalities_rolled = false;
 		junior.ruler_flags.clear(); junior.ruler_leader = false;
 		if(preview_country_modifier(junior, "no_stability_loss_on_monarch_death") <= 0 && !junior.gov_religion && !junior.regency)
-			preview_set_stability(catalog, j, std::clamp(junior.stability - 1.0, -3.0, 3.0));
+			{ preview_stab_reason = "junior_death"; preview_set_stability(catalog, j, std::clamp(junior.stability - 1.0, -3.0, 3.0)); }
 		preview_copy_ruler(catalog.countries[country], junior);
 		preview_fire_succession(catalog, j, dice);
 	}
@@ -3479,6 +3479,7 @@ inline void preview_declare_war(preview_catalog& catalog, unsigned attacker, uns
 	if(goal == catalog.wargoal_types.end()) {
 		war.superiority = true;
 		war.war_goal = "fallback_wargoal";
+		if(cb.empty()) preview_stab_reason = "no_cb";
 		if(cb.empty()) preview_set_stability(catalog, attacker, std::clamp(catalog.countries[attacker].stability - 2.0, -3.0, 3.0));
 		const auto fallback = catalog.wargoal_types.find("fallback_wargoal");
 		if(fallback != catalog.wargoal_types.end()) war.goal_peace_cost = fallback->second.peace_cost_factor;
@@ -3597,7 +3598,7 @@ inline void preview_kill_ruler(preview_catalog& catalog, unsigned country, std::
 	c.has_consort = false;
 	c.consort_personalities.clear();
 	if(preview_country_modifier(c, "no_stability_loss_on_monarch_death") <= 0 && !c.gov_religion && !c.regency)
-		preview_set_stability(catalog, country, std::clamp(c.stability - 1.0, -3.0, 3.0));
+		{ preview_stab_reason = "death"; preview_set_stability(catalog, country, std::clamp(c.stability - 1.0, -3.0, 3.0)); }
 	const auto years = [&](int day) {
 		const auto year = [&](int d) { const int days = catalog.start_days + d; return days >= 0 ? days / 365 : -((-days + 364) / 365); };
 		return year(int(catalog.today)) - year(day);
@@ -4530,7 +4531,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(key == "add_heir_claim") { if(!c.heir.empty()) c.heir_claim = std::clamp(c.heir_claim + number, 0.0, 100.0); return; }
 	if(key == "change_government_reform_progress") { c.reform_progress = std::max(0.0, c.reform_progress + number); return; }
 	if(key == "add_war_exhaustion") { c.war_exhaustion = std::max(0.0, c.war_exhaustion + number); return; }
-	if(key == "add_stability") { preview_set_stability(catalog, ctx.country, std::clamp(c.stability + number, -3.0, 3.0)); return; }
+	if(key == "add_stability") { preview_stab_reason = *preview_stab_event ? preview_stab_event : "effect"; preview_set_stability(catalog, ctx.country, std::clamp(c.stability + number, -3.0, 3.0)); return; }
 	// Country values Mercator keeps: corruption and legitimacy (0-100), army tradition (0-100), inflation (percent,
 	// not below 0), manpower (add_manpower is in thousands of men) and sailors (men).
 	if(key == "add_corruption") { c.corruption = std::clamp(c.corruption + number, 0.0, 100.0); return; }
@@ -5168,7 +5169,8 @@ inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned coun
 		out << today << ' ' << catalog.countries[country].tag << ' ' << e.id << ' ' << k << ' ' << catalog.countries[country].stability << "\n";
 		out.flush();
 	}
-	if(const auto option = preview_event_option(catalog, e, k)) preview_run_effects(doc, option, ctx);
+	static thread_local std::string stab_event; stab_event = std::string(e.id);
+	if(const auto option = preview_event_option(catalog, e, k)) { preview_stab_event = stab_event.c_str(); preview_run_effects(doc, option, ctx); preview_stab_event = ""; }
 	// `after` runs once whichever option was chosen.
 	for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling)
 		if(doc.nodes[field].block && doc.nodes[field].key == "after") preview_run_effects(doc, field, ctx);

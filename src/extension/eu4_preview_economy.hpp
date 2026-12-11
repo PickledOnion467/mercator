@@ -550,9 +550,12 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 // Moves a country to a new stability level (EU4: positive_stability once per point above 0, negative_stability once per
 // point below). Takes the old level's terms off its modifiers and adds the new level's, then updates the tax the
 // changed global_tax_modifier gives: owned, unoccupied provinces' base tax.
+inline thread_local char const* preview_stab_reason = "other";
+inline thread_local char const* preview_stab_event = "";
 inline void preview_set_stability(preview_catalog& catalog, unsigned id, double level) {
 	if(id >= catalog.countries.size()) return;
 	auto& country = catalog.countries[id];
+	{ static const bool dbg = std::getenv("MERCATOR_STAB_DEBUG") != nullptr; if(dbg && level < country.stability) std::fprintf(stderr, "stabloss %s %s %.0f\n", country.tag.c_str(), preview_stab_reason, level); preview_stab_reason = "other"; }
 	const double before = preview_country_modifier(country, "global_tax_modifier");
 	const auto apply = [&](double stability, double sign) {
 		auto const& terms = stability > 0 ? catalog.positive_stability : catalog.negative_stability;

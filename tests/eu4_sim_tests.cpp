@@ -41,6 +41,7 @@
 #include "eu4_preview_technology.hpp"
 #include "eu4_preview_military_sim.hpp"
 #include "eu4_preview_ai_threat.hpp"
+#include "eu4_preview_ai_spending.hpp"
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -186,8 +187,24 @@ int main(int argc, char** argv) {
 		};
 		expect(demanded(vanilla_defines) == "23", "Base peace demands changed");
 		expect(demanded(mod_defines) == "1234", "Modded PEACE_TERMS_PROVINCE_NO_INTEREST_MULT did not change the AI's demands");
+		// The AI's development pick: a 9-development province costing the base qualifies at threshold 330 (s = 0.5 in
+		// fixed point after the x 0.5) and not at 1000; the mod's DEVELOPMENT_CAP_BASE 2 / _MULT 0 cap it out.
+		const auto pick = [](preview_defines const& defines, int threshold) {
+			preview_catalog catalog;
+			catalog.defines = defines;
+			catalog.countries.resize(2);
+			catalog.countries[1].owned = true;
+			catalog.owners = {0, 1};
+			catalog.province_profiles.resize(2);
+			catalog.province_profiles[1].kind = preview_province_kind::land;
+			catalog.province_profiles[1].development = {3, 3, 3};
+			return preview_ai_development_pick(catalog, 1, 0, threshold);
+		};
+		expect(pick(vanilla_defines, 1000) == 0, "A province costing the base must not pass the development threshold 1000");
+		expect(pick(vanilla_defines, 330) == 1, "A province costing the base must pass the development threshold 330");
+		expect(pick(mod_defines, 330) == 0, "Modded DEVELOPMENT_CAP_BASE / _MULT did not cap the AI's development pick");
 		std::cout << "Modded gameplay defines (namespaces, comments, overrides, difficulty files, replace_path) and the trust "
-			"purchase, claim cost, lucky nations, casus belli triggers and AI peace demands under them passed\n";
+			"purchase, claim cost, lucky nations, casus belli triggers, AI peace demands and development pick under them passed\n";
 		return 0;
 	} catch(std::exception const& error) {
 		std::cerr << error.what() << '\n';

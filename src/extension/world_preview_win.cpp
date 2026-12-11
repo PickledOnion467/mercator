@@ -4453,6 +4453,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						for(auto const& a : k.advisor_pool) dump << " " << a.type << ":" << a.category << ":" << a.skill;
 						dump << "\n";
 					}
+				// tech TAG adm dip mil power_adm power_dip power_mil gain_adm gain_dip gain_mil: technology, power held, the month's gain.
+				for(auto const& k : data.catalog.countries)
+					if(k.owned) dump << "tech " << k.tag << " " << k.tech[0] << " " << k.tech[1] << " " << k.tech[2] << " " << k.military.power[0] << " " << k.military.power[1] << " " << k.military.power[2] << " " << preview_monthly_power(k, 0) << " " << preview_monthly_power(k, 1) << " " << preview_monthly_power(k, 2) << "\n";
 				// ledger TAG <19 income slots> | <38 expense slots>: the cumulative ledger (military_values::income_book).
 				for(auto const& k : data.catalog.countries)
 					if(k.owned) {

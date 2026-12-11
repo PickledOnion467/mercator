@@ -40,6 +40,10 @@ These values now come from the table:
 - the AI's peace demands: `NAI.PEACE_TERMS_BASE_SCORE`, `PEACE_TERMS_CB_MULT`, every `NAI.PEACE_TERMS_PROVINCE_*`
   factor, `GOVERNING_CAPACITY_OVER_PERCENTAGE_TOLERATED`, `NDiplomacy.OVEREXTENSION_THRESHOLD` and `MAX_WARSCORE`;
 - attitudes: `NCountry.HIGH_LIBERTY_DESIRE`;
+- development: `NCountry.PS_IMPROVE_PROVINCE_BASE` (the cost of a point, and the AI's development score), and the AI's
+  `NAI.DEVELOPMENT_CAP_BASE` / `DEVELOPMENT_CAP_MULT`;
+- the AI's budget: `NAI.MAX_SAVINGS`, `INCOME_SAVINGS_FRACTION` and `FIRE_ADVISOR_LOAN_REQUIREMENT` (the saver test).
+  The land and navy funds' cap of 48 x the monthly income is a literal in eu4.exe (`FUN_14018e7f0`), not a define;
 - garrison size, base combat width, the strong trade-company limit and the number of colonial nations. These
   previously read `defines.lua` alone, so a mod's `common/defines/` overrides never reached them.
 
@@ -75,6 +79,8 @@ What the tests check:
 - the casus belli triggers: `claim = FROM` holds with a claim, `core_claim = FROM` only with a core;
 - the AI's peace demands: of four occupied provinces (one adjacent, one claimed, one a core, one none of these), the
   base game's `PEACE_TERMS_PROVINCE_NO_INTEREST_MULT = 0` demands the claim and the core; the mod's 1 demands all four.
+- the AI's development pick: a 9-development province costing the base qualifies at threshold 330 and not at 1000; the
+  mod's `DEVELOPMENT_CAP_BASE = 2` and `DEVELOPMENT_CAP_MULT = 0` cap it out.
 
 To confirm the tests catch a change, the mod's `INCREASE_TRUST_COST` was temporarily set back to 10, and the test
 failed.

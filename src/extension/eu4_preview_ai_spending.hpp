@@ -25,7 +25,8 @@ inline double preview_ai_max_power(preview_country const& c) {
 //   max(DEVELOPMENT_CAP_BASE (10), DEVELOPMENT_CAP_MULT (2) x the original development);
 // - s = PS_IMPROVE_PROVINCE_BASE (50) x 1000 / the cost (FUN_1403e9a20, preview_development_cost), x 0.5 (the x 1.25 of
 //   the estate flag +0x22a0 / +0xd0 is taken as not holding), x 2/3 for another culture of the same group and x 0.5 for
-//   another group, the same by religion; dropped below t;
+//   another group, the same by religion; dropped below t. s is fixed point: 1000 when the cost equals the base, so the
+//   tree's thresholds 2000 / 1000 / 660 / 330 ask for a cost of 1/4, 1/2, 3/4 and 1.5 x the base after the x 0.5;
 // - value = (1000 - 10 x autonomy) x s x 10 (FUN_140a0d180 taken as 0, the building-table value as 1000);
 // - the type's balance (k's part P against the other two A and B): skipped when P > 3A or P > 3B; x 0.25 unless
 //   P <= 2A and P <= 2B; then x 0.75 when P is above both.
@@ -43,6 +44,8 @@ inline uint16_t preview_ai_development_pick(preview_catalog& catalog, unsigned c
 	}
 	const auto culture_group = catalog.culture_group_of(c.culture_key);
 	const auto religion_group = catalog.religion_group_of(c.religion_key);
+	const int64_t base = std::max<int64_t>(1, catalog.defines.get_int("NCountry.PS_IMPROVE_PROVINCE_BASE", 50));
+	const int cap_base = catalog.defines.get_int("NAI.DEVELOPMENT_CAP_BASE", 10), cap_mult = catalog.defines.get_int("NAI.DEVELOPMENT_CAP_MULT", 2);
 	uint16_t best = 0;
 	int64_t best_value = 0;
 	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
@@ -54,12 +57,12 @@ inline uint16_t preview_ai_development_pick(preview_catalog& catalog, unsigned c
 		const auto& d = prof.development;
 		const int dev = d[0] + d[1] + d[2];
 		if(t > 0) {
-			const int cap = std::max(10, 2 * catalog.original_development[p]);
+			const int cap = std::max(cap_base, cap_mult * catalog.original_development[p]);
 			if(int64_t(cap) * 1000 / t <= dev) continue;
 		}
 		const int64_t cost = int64_t(std::lround(preview_development_cost(catalog, uint16_t(p), country) * 1000.0));
 		if(cost <= 0) continue;
-		int64_t s = int64_t(50) * 1000 * 1000 * 1000 / cost; // 50000 x 1000 / (cost x 1000)
+		int64_t s = base * 1000 * 1000 / cost; // (base x 1000) x 1000 / (cost x 1000): 1000 at a cost of the base
 		s = s * 1000 / 2000;
 		if(!prof.culture_key.empty() && prof.culture_key != c.culture_key)
 			s = catalog.culture_group_of(prof.culture_key) == culture_group ? s * 1000 / 1500 : s * 1000 / 2000;
@@ -327,6 +330,7 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 		// FUN_1400bde10 + FUN_1400be370: true when a province qualifies (the block ends there).
 		const auto develop = [&](int threshold) {
 			if(developed || !preview_ai_development_pick(catalog, country, t, threshold)) return false;
+			if(war && threshold > 330) return false; // the at-war flag (country +0x289b) skips every call above 330
 			if(c.military.power[t] < max_power / 2) return true;
 			if(dice() % 3 != 1) return true;
 			const auto p = preview_ai_development_pick(catalog, country, t, threshold);
