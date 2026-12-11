@@ -29,6 +29,23 @@ struct imported_eu4 {
 	std::vector<uint16_t> map_to_source{0};
 };
 
+// The Holy Roman Emperor at a date: the last `emperor = TAG` in history/diplomacy (through the mod overlay) on or before it.
+template<typename Files, typename Date>
+inline std::string preview_history_emperor(Files const& files, Date date) {
+	std::string emperor;
+	uint32_t emperor_date = 0;
+	for(auto const& file : files.list("history/diplomacy", ".txt")) {
+		const auto path = files.resolve(file);
+		const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+		for(auto node = document.nodes.empty() ? 0 : document.nodes[0].first_child; node; node = document.nodes[node].next_sibling) {
+			const auto when = mercator::eu4::script::date_key(document.nodes[node].key);
+			if(!document.nodes[node].block || !when || when > date || when < emperor_date) continue;
+			for(auto part = document.nodes[node].first_child; part; part = document.nodes[part].next_sibling)
+				if(!document.nodes[part].block && document.nodes[part].key == "emperor") { emperor = document.nodes[part].value; emperor_date = when; }
+		}
+	}
+	return emperor;
+}
 inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesystem::path const& directory,
 		std::vector<uint32_t>& colors, std::vector<std::wstring>& details, preview_catalog& catalog,
 		std::vector<mercator::eu4::Mod> mods, std::ostream* trace = nullptr, bool frontend_ui = false) {
@@ -2059,6 +2076,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(!document.nodes[part].block && document.nodes[part].key == "celestial_emperor") { celestial_emperor = document.nodes[part].value; latest = when; }
 			}
 		}
+		// The Holy Roman Emperor at the start (mission potentials' is_emperor).
+		const std::string hre_emperor = preview_history_emperor(files, sdk.date);
 		for(size_t i = 1; i < catalog.countries.size() && i < sdk.countries.size(); ++i) {
 			auto& entry = catalog.countries[i];
 			auto const& definition = sdk.countries[i];
@@ -2381,6 +2400,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			}
 			// What the start date settles about this country, for mission potentials.
 			preview_start_context start{definition.tag, &installed_dlcs};
+			static std::unordered_map<std::string, preview_start_condition> scripted_conditions;
+			if(scripted_conditions.empty())
+				for(auto const& [name, at] : catalog.scripted_triggers)
+					scripted_conditions.emplace(name, read_preview_start_condition(*catalog.event_documents[at.first], at.second));
+			start.scripted = &scripted_conditions;
 			std::vector<std::pair<int, int>> owned_provinces;
 			for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p)
 				if(catalog.owners[p] == i) {
@@ -2420,7 +2444,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			start.facts = {{"primary_culture", definition.culture}, {"religion", definition.religion},
 				{"technology_group", definition.technology_group}, {"government", definition.government}, // unit_type: the history's, else the technology group's name (the 1444 save: 1,003 of 1,003 countries)
 				{"unit_type", definition.unit_type.empty() ? definition.technology_group : definition.unit_type},
-				{"is_emperor_of_china", celestial_emperor.empty() ? std::string{} : definition.tag == celestial_emperor ? "yes" : "no"}};
+				{"is_emperor_of_china", celestial_emperor.empty() ? std::string{} : definition.tag == celestial_emperor ? "yes" : "no"},
+				{"is_emperor", hre_emperor.empty() ? std::string{} : definition.tag == hre_emperor ? "yes" : "no"}};
 			// dominant_religion: the religion of the most development among owned provinces. is_part_of_hre: the capital
 			// is in the Empire (province history `hre = yes`).
 			{
@@ -2643,6 +2668,15 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(hidden.size() <= i) hidden.resize(catalog.countries.size());
 					hidden[i] = 1;
 				}
+			if(static std::FILE* mission_dump = [] { const char* p = std::getenv("MERCATOR_MISSION_DUMP"); return p ? std::fopen(p, "w") : nullptr; }(); mission_dump) {
+				std::fprintf(mission_dump, "%s", entry.tag.c_str());
+				for(auto const& slot : preview_select_missions(mission_series, start)) {
+					std::fprintf(mission_dump, " |");
+					for(auto const* series : slot) std::fprintf(mission_dump, " %s", series->key.c_str());
+				}
+				std::fprintf(mission_dump, "\n");
+				std::fflush(mission_dump);
+			}
 			for(auto const& slot : preview_select_missions(mission_series, start))
 			for(auto const* series : slot) {
 				for(auto const& mission : series->missions) {
@@ -2936,18 +2970,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			// (a free_city reform) among them get free_city_in_hre (global_tax_income +3: the free cities' tax now matches
 			// the 1444 save). The emperor is history/diplomacy/hre.txt's last `emperor = TAG` on or before the start date.
 			if(frontend_ui) {
-				std::string emperor;
-				uint32_t emperor_date = 0;
-				for(auto const& entry : files.list("history/diplomacy", ".txt")) {
-					const auto path = files.resolve(entry);
-					const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
-					for(auto node = document.nodes.empty() ? 0 : document.nodes[0].first_child; node; node = document.nodes[node].next_sibling) {
-						const auto when = mercator::eu4::script::date_key(document.nodes[node].key);
-						if(!document.nodes[node].block || !when || when > sdk.date || when < emperor_date) continue;
-						for(auto part = document.nodes[node].first_child; part; part = document.nodes[part].next_sibling)
-							if(!document.nodes[part].block && document.nodes[part].key == "emperor") { emperor = document.nodes[part].value; emperor_date = when; }
-					}
-				}
+				const std::string emperor = preview_history_emperor(files, sdk.date);
 				const auto add_static = [&](unsigned country, char const* name, double times) {
 					if(const auto found = province_rules.static_modifiers.find(name); found != province_rules.static_modifiers.end())
 						for(auto const& [key, value] : found->second.modifiers) catalog.countries[country].start_modifiers[key] += value * times;

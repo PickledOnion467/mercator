@@ -56,6 +56,11 @@ These values now come from the table:
   - The two monthly updates of EU4's setup get luck's added recovery.
   - The day-zero check reads the save's own `luck=yes` (`save_state.py` writes `c TAG luck 0|1`).
 - **The Curia controller** (`is_papal_controller`) is the religions' `papal_tag`; the code no longer names `PAP`.
+- **Mission trees.** Series come from `missions/`; a potential's `name = yes / no` is decided by the body of the
+  scripted trigger of that name in `common/scripted_triggers` (both through the overlay), and `is_emperor` from
+  `history/diplomacy`'s last `emperor`. A later-loaded generic series takes its slot before an earlier one, so a mod's
+  regional series overrides `00_Generic_missions.txt` without replacing it. The selection test changes the series
+  when a mod's scripted trigger changes.
 
 ## Regression fixtures
 

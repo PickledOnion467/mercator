@@ -4138,6 +4138,14 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						regiment_total += regiments[id];
 						if(double(regiments[id]) > k.economy.land_force_limit + 0.5) ++over;
 					}
+					// MERCATOR_CLAIM_DEBUG: countries by force limit less regiments (0 .. 5, 6 and more), against the saves' spread.
+					if(static const bool gap_debug = std::getenv("MERCATOR_CLAIM_DEBUG") != nullptr; gap_debug) {
+						size_t gaps[7] = {};
+						for(unsigned id = 1; id < cat.countries.size(); ++id)
+							if(cat.countries[id].owned)
+								++gaps[size_t(std::clamp(cat.countries[id].economy.land_force_limit - double(regiments[id]), 0.0, 6.0))];
+						std::fprintf(stderr, "gap %d %zu %zu %zu %zu %zu %zu %zu\n", year, gaps[0], gaps[1], gaps[2], gaps[3], gaps[4], gaps[5], gaps[6]);
+					}
 					int64_t development = 0;
 					for(size_t p = 1; p < cat.owners.size() && p < cat.development.size(); ++p) if(cat.owners[p]) development += cat.development[p];
 					// MERCATOR_WAR_LOG: the countries that held land a year ago and hold none now.
@@ -4208,9 +4216,21 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					for(auto const& [who, which] : data.catalog.decisions_taken) dump << "decision " << who << ' ' << which << '\n';
 					dump << "pending " << data.catalog.pending_events.size() << " wars " << data.catalog.wars.size() << '\n';
 					{
-						size_t claims = 0;
-						for(auto const& profile : data.catalog.province_profiles) claims += profile.claim_countries.size();
-						dump << "claims " << claims << " fabricated " << data.catalog.fabricated_claims.size() << " fabricating " << data.catalog.fabrications.size() << '\n';
+						size_t claims = 0, own = 0, dead = 0;
+						for(size_t p = 0; p < data.catalog.province_profiles.size(); ++p)
+							for(const auto c : data.catalog.province_profiles[p].claim_countries) {
+								++claims;
+								own += p < data.catalog.owners.size() && data.catalog.owners[p] == c;
+								dead += c < data.catalog.countries.size() && !data.catalog.countries[c].owned;
+							}
+						size_t missions = 0, mission_countries = 0;
+						for(auto const& k : data.catalog.countries) {
+							const auto done = size_t(std::ranges::count_if(k.missions, [](auto const& m) { return m.completed; }));
+							missions += done;
+							mission_countries += done > 0;
+						}
+						dump << "claims " << claims << " fabricated " << data.catalog.fabricated_claims.size() << " fabricating " << data.catalog.fabrications.size()
+							<< " missions_completed " << missions << " countries " << mission_countries << " own " << own << " dead " << dead << '\n';
 					}
 				}
 				std::vector<std::tuple<double, uint64_t, std::string>> keys;

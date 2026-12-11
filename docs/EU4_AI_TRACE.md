@@ -2553,3 +2553,21 @@ claim and year: EU4 about 0.0035, Mercator about 0.0097, on 1.5 - 1.7 times the 
 `war_chance_multiplier` (calm 0.5, careful 0.4, well advised 0.6, conqueror 1.75, ...): too few rulers for a factor of 3.
 **Left:** the feasibility (`FUN_140131340`, 4% of Mercator's candidates pass), how many claims the AI fabricates (EU4's
 saves do not mark fabricated claims), and the unported exits (occupation, revolts, the 120-day relation wait, +0xfc8).
+
+## Where the extra claims came from: the mission trees (2026-12-11)
+
+`MERCATOR_CLAIM_DEBUG` prints each claim a script adds (`claim+ TAG province source`, the event or mission), each
+completed mission (`mission TAG key day regiments force_limit`) and, yearly, the countries by force limit less
+regiments (`gap YEAR 0 1 2 3 4 5 6+`); the state dump's `claims` line adds the completed missions.
+- **Before:** 1,340 scripted claims by January 1447, 1,168 of them from the generic `build_army_mission` (reward: a claim
+  on every neighbouring province not owned, cored or permanently claimed). 211 countries completed it; EU4 40.
+- **Not the trigger, not the armies.** `army_size_percentage = 1` holds at regiments >= force limit in EU4 too (France1445:
+  3 countries at the limit with the mission open, 325 below). EU4 has as many countries at their limit (242 in 1446 and
+  252 in 1447 against the 1444 force limits; Mercator 190 and 291).
+- **The trees.** Only 141 living countries hold `military_missions` in EU4's 1445 save. Mercator gave it to almost every
+  country because (1) generic series were taken in file order, so `00_Generic_missions.txt` beat every regional
+  series; (2) a scripted trigger in a potential (`has_new_aztec_inca_maya_mission_trigger`, `is_iroquois`) left the
+  New World natives' series undecided, so 134 natives fell back to the generic tree; (3) `is_emperor` was unknown.
+- **Fixed** (`preview_select_missions`, `read_preview_start_condition`): generic series last-loaded first, each only
+  outside the span of the rows already in the slot; `name = yes / no` resolved through `common/scripted_triggers`;
+  `is_emperor` from `history/diplomacy`. Living countries whose every slot matches the save: 251 -> 635 of 665.

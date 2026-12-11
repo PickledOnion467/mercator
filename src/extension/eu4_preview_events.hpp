@@ -4305,7 +4305,11 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			auto& list = key.ends_with("core") ? profile.core_countries : profile.claim_countries;
 			const bool adding = key.starts_with("add");
 			const auto at = std::ranges::find(list, *who);
-			if(adding && at == list.end()) list.push_back(*who);
+			if(adding && at == list.end()) {
+				list.push_back(*who);
+				if(static const bool claim_debug = std::getenv("MERCATOR_CLAIM_DEBUG") != nullptr; claim_debug && !key.ends_with("core"))
+					std::fprintf(stderr, "claim+ %s %u %s\n", catalog.countries[*who].tag.c_str(), unsigned(ctx.province), *preview_stab_event ? preview_stab_event : "-");
+			}
 			if(!adding && at != list.end()) list.erase(at);
 			if(key == "add_permanent_claim" && std::ranges::find(profile.permanent_claim_countries, *who) == profile.permanent_claim_countries.end())
 				profile.permanent_claim_countries.push_back(*who);
@@ -4387,7 +4391,11 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			if(!*who) return;
 			auto& claims = profile.claim_countries;
 			if(key == "remove_claim") std::erase(claims, *who);
-			else if(std::ranges::find(claims, *who) == claims.end()) claims.push_back(*who);
+			else if(std::ranges::find(claims, *who) == claims.end()) {
+				claims.push_back(*who);
+				if(static const bool claim_debug = std::getenv("MERCATOR_CLAIM_DEBUG") != nullptr; claim_debug)
+					std::fprintf(stderr, "claim+ %s %u %s\n", catalog.countries[*who].tag.c_str(), unsigned(ctx.province), *preview_stab_event ? preview_stab_event : "-");
+			}
 			if(key == "remove_claim") std::erase(profile.permanent_claim_countries, *who);
 			else if(key == "add_permanent_claim" && std::ranges::find(profile.permanent_claim_countries, *who) == profile.permanent_claim_countries.end())
 				profile.permanent_claim_countries.push_back(*who);
@@ -5443,11 +5451,19 @@ inline void preview_ai_missions(preview_catalog& catalog, unsigned country, prev
 	for(const auto i : ready) {
 		auto& m = catalog.countries[country].missions[i];
 		m.completed = true;
+		if(static const bool mission_debug = std::getenv("MERCATOR_CLAIM_DEBUG") != nullptr; mission_debug) {
+			size_t units = 0;
+			for(auto const& army : catalog.armies) if(army.owner == country && !army.navy) units += army.units.size();
+			std::fprintf(stderr, "mission %s %s day %d regiments %zu force_limit %.2f\n", catalog.countries[country].tag.c_str(), m.key.c_str(), int(today), units,
+				catalog.countries[country].economy.land_force_limit);
+		}
 		if(!m.effect) continue;
 		std::mt19937 random(uint32_t(today) * 7919u + country + preview_seed_salt);
 		preview_effect_context ctx{&catalog, country, today, year, &catalog.pending_events};
 		ctx.random = &random;
+		preview_stab_event = m.key.c_str(); // names the mission in the MERCATOR_STAB_DEBUG / MERCATOR_CLAIM_DEBUG lines
 		preview_run_effects(*catalog.event_documents[m.document], m.effect, ctx);
+		preview_stab_event = "";
 	}
 }
 // The AI's wanted provinces, mission term (eu4.exe FUN_140183420 in the strategy update; FUN_14017e630 adds to the

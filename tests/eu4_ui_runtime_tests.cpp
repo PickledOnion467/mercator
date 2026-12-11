@@ -346,6 +346,31 @@ int main(int argc, char** argv) {
 				"Estate triggers evaluated incorrectly");
 			const auto without = preview_select_missions(series, "FRA", {});
 			expect(without[0].size() == 1 && without[0][0]->key == "old_fra", "Mission series selection ignored a missing DLC");
+			// Generic series: the last loaded first, and only outside the span of rows already filled; a scripted trigger
+			// (a mod's common/scripted_triggers) decides a potential through its body.
+			std::vector<preview_mission_series> layered;
+			read_preview_mission_series(mercator::eu4::script::parse(
+				"base_military = { slot = 2 generic = yes potential = { always = yes } a = { icon = x } b = { icon = x } c = { icon = x } } "
+				"own_low = { slot = 1 generic = no potential = { tag = AAA } a1 = { icon = x position = 1 } a4 = { icon = x position = 4 } } "
+				"own_high = { slot = 1 generic = no potential = { tag = AAA } a6 = { icon = x position = 6 } } "
+				"row_five = { slot = 1 generic = yes potential = { always = yes } r5 = { icon = x position = 5 } } "
+				"regional = { slot = 2 generic = yes potential = { is_native_trigger = yes } n1 = { icon = x position = 1 } }", "layered"), layered);
+			preview_start_context native{"AAA", &with_domination};
+			const auto scripted_doc = mercator::eu4::script::parse("is_native_trigger = { tag = AAA } ", "scripted");
+			std::unordered_map<std::string, preview_start_condition> scripted;
+			scripted.emplace("is_native_trigger", read_preview_start_condition(scripted_doc, scripted_doc.nodes[0].first_child));
+			auto unresolved = preview_select_missions(layered, native);
+			expect(unresolved[1].size() == 1 && unresolved[1][0]->key == "base_military" && unresolved[0].size() == 2,
+				"An unknown scripted trigger should leave its series out, and a generic series inside the own rows' span stay out");
+			native.scripted = &scripted;
+			auto resolved = preview_select_missions(layered, native);
+			expect(resolved[1].size() == 1 && resolved[1][0]->key == "regional",
+				"A later generic series should take its slot before 00_Generic's, through a scripted trigger in its potential");
+			scripted.clear();
+			const auto overridden_doc = mercator::eu4::script::parse("is_native_trigger = { tag = BBB } ", "scripted-mod");
+			scripted.emplace("is_native_trigger", read_preview_start_condition(overridden_doc, overridden_doc.nodes[0].first_child));
+			resolved = preview_select_missions(layered, native);
+			expect(resolved[1].size() == 1 && resolved[1][0]->key == "base_military", "A modded scripted trigger should change the mission series");
 		}
 		{
 			// Flow containers pack visible children; hidden children take no room.

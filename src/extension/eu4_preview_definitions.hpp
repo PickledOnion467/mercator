@@ -8,6 +8,7 @@
 #include <charconv>
 #include <cctype>
 #include <cmath>
+#include <climits>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
@@ -504,7 +505,8 @@ inline double preview_modifier_sum(preview_modifier_list const& modifiers, std::
 // `unknown`, so callers can refuse to guess.
 struct preview_start_condition {
 	enum class kind : uint8_t { all, any, none, tag, dlc, constant, fact, capital, reform, attribute, nomad, estate, conditional, capital_id,
-		owned_development, owned_center_of_trade, ruler_skill, ruler_modifier, owns, owned_terrain, owned_any, accepted_culture, num_of_cities, owner, year, unknown } type = kind::all;
+		owned_development, owned_center_of_trade, ruler_skill, ruler_modifier, owns, owned_terrain, owned_any, accepted_culture, num_of_cities, owner, year, scripted,
+		unknown } type = kind::all;
 	std::string value, key; // fact: key = value; capital: children tested against the capital's location
 	bool constant = false;
 	std::vector<preview_start_condition> children;
@@ -533,11 +535,14 @@ struct preview_start_context {
 	std::vector<std::unordered_map<std::string, std::string>> const* owned_facts = nullptr;
 	std::vector<std::string> const* accepted_cultures = nullptr; // the history's accepted cultures at the start date
 	int year = 1444; // the start year (is_year)
+	// common/scripted_triggers (resolved through the mod overlay), each read as a start condition: `name = yes / no` in a
+	// potential is decided by its body (EU4 inlines a scripted trigger where it is used). Unknown names stay undecided.
+	std::unordered_map<std::string, struct preview_start_condition> const* scripted = nullptr;
 };
 inline bool preview_is_country_fact(std::string_view key) {
 	return key == "primary_culture" || key == "culture_group" || key == "religion" || key == "religion_group" ||
 		key == "technology_group" || key == "government" || key == "dominant_religion" || key == "is_part_of_hre" || key == "unit_type" ||
-		key == "is_emperor_of_china";
+		key == "is_emperor_of_china" || key == "is_emperor";
 }
 inline bool preview_is_capital_fact(std::string_view key) {
 	return key == "continent" || key == "superregion" || key == "region" || key == "area" ||
@@ -656,6 +661,8 @@ inline preview_start_condition read_preview_start_condition(mercator::eu4::scrip
 		// No colonial nations or revolutionary republics exist at a historical start.
 		else if((node.key == "is_colonial_nation" || node.key == "is_revolutionary_republic_trigger") && (yes || node.value == "no"))
 			condition.children.push_back({kind::constant, {}, {}, !yes});
+		// Possibly a scripted trigger: decided at evaluation through preview_start_context::scripted.
+		else if(yes || node.value == "no") condition.children.push_back({kind::scripted, node.key, {}, yes});
 		else condition.children.push_back({kind::unknown, node.key});
 	}
 	return condition;
@@ -671,6 +678,17 @@ inline std::optional<bool> preview_evaluate_start_condition(preview_start_condit
 		if(!context.year) return std::nullopt;
 		return context.year >= std::atoi(condition.value.c_str());
 	case kind::unknown: return std::nullopt;
+	case kind::scripted: {
+		if(!context.scripted) return std::nullopt;
+		const auto found = context.scripted->find(condition.value);
+		static thread_local int depth = 0; // a scripted trigger that uses itself stays undecided
+		if(found == context.scripted->end() || depth > 16) return std::nullopt;
+		++depth;
+		const auto value = preview_evaluate_start_condition(found->second, context, in_capital);
+		--depth;
+		if(!value) return std::nullopt;
+		return *value == condition.constant;
+	}
 	case kind::reform:
 		if(!context.reforms) return std::nullopt;
 		return std::ranges::find(*context.reforms, condition.value) != context.reforms->end();
@@ -841,18 +859,24 @@ inline void read_preview_mission_series(mercator::eu4::script::Document const& d
 inline std::array<std::vector<preview_mission_series const*>, 5> preview_select_missions(
 		std::vector<preview_mission_series> const& series, preview_start_context const& context) {
 	std::array<std::vector<preview_mission_series const*>, 5> chosen{};
-	// A country's own series displaces a generic one only where their rows collide: France without Domination keeps
-	// the generic military and administrative series in rows 1-5 of slots 2 and 4, above its own series there,
-	// which start at row 6 (live view, 1.37.5).
+	// The country's own series (generic = no) all stack in their slots. Generic series follow, the last loaded first
+	// (a regional series overrides 00_Generic_missions.txt's), each only where its rows lie wholly outside the span of
+	// the rows already filled in the slot. Checked against the study's 1445 save (living countries, every slot):
+	// - France without Domination keeps administrative_missions (rows 1 - 5) above france_expand_south_2 (rows 6 - 7);
+	// - the Cherokee's slot 2 holds new_world_natives_missions_modernization (row 1) and not military_missions (1 - 5);
+	// - their slot 1 (cherokee_1 rows 1 - 4, the natives' slot 1 rows 6 and 9) has no room for the row-5 generic series.
+	// Matching countries: 251 of 665 with file order and equal rows only, 635 of 665 with this rule, scripted triggers and
+	// is_emperor (MERCATOR_MISSION_DUMP writes the choice per country).
 	const auto collides = [&](std::vector<preview_mission_series const*> const& slot, preview_mission_series const& entry) {
+		int low = INT_MAX, high = INT_MIN, first = INT_MAX, last = INT_MIN;
 		for(auto const* other : slot)
-			for(auto const& a : other->missions)
-				for(auto const& b : entry.missions)
-					if(a.position == b.position) return true;
-		return false;
+			for(auto const& a : other->missions) { low = std::min(low, a.position); high = std::max(high, a.position); }
+		for(auto const& b : entry.missions) { first = std::min(first, b.position); last = std::max(last, b.position); }
+		return !slot.empty() && first <= high && last >= low;
 	};
 	for(const bool generic : {false, true})
-		for(auto const& entry : series) {
+		for(size_t n = 0; n < series.size(); ++n) {
+			auto const& entry = series[generic ? series.size() - 1 - n : n];
 			auto& slot = chosen[size_t(entry.slot - 1)];
 			if(entry.generic != generic || (generic && collides(slot, entry))) continue;
 			if(const auto valid = preview_evaluate_start_condition(entry.potential, context); valid && *valid) slot.push_back(&entry);
