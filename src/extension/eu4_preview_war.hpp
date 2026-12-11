@@ -5,6 +5,16 @@
 
 namespace extension {
 namespace {
+// MERCATOR_WAR_LOG=<file>: one line per war ending and per country that disappears, for the campaign statistics
+// (tools/eu4_parity/war_stats.py). Lines:
+//   war YEAR ATTACKER DEFENDER ATTACKERS DEFENDERS CASUS_BELLI   (a declaration, with each side's size)
+//   peace YEAR AGE_DAYS ATTACKER DEFENDER WAR_SCORE PROVINCES_MOVED LOSER_PROVINCES_LEFT white|provinces
+//   annex YEAR OVERLORD SUBJECT PROVINCES   (diplomatic annexation)
+//   gone YEAR TAG                           (owned land last year, none now; the yearly sweep)
+inline std::FILE* preview_war_log() {
+	static std::FILE* const file = [] { const char* path = std::getenv("MERCATOR_WAR_LOG"); return path ? std::fopen(path, "w") : nullptr; }();
+	return file;
+}
 // A province's war score cost before the owner-wide scaling (eu4.exe FUN_140a19330), in development points:
 //  - WARSCORE_COST_BASE 5, plus development (at most AE_PROVINCE_CAP, 30);
 //  - x PEACE_COST_DEMAND_CAPITAL_MULT (1.2) for the owner's capital;

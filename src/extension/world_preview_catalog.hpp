@@ -87,6 +87,10 @@ struct preview_country {
 	std::vector<std::pair<std::string, double>> power_projection;
 	// Rivals (country, day chosen): comparison runs read them from the save (MERCATOR_ROLLS_FILE "rival A B date").
 	std::vector<std::pair<unsigned, int>> rivals;
+	// This country's relation records that hold favours or bought trust (relation +0x20 favours and +0x1e trust, both in
+	// eu4.exe's table at +0x1510; eu4_preview_ai_favors.hpp): target, favours in thousandths, trust bought with favours.
+	struct favor_relation { unsigned target = 0; int favors = 0; int trust_bought = 0; };
+	std::vector<favor_relation> favor_relations;
 	bool gov_term_election = false;
 	bool gov_foreign_slave_rulers = false, gov_royal_marriage = true; // defaults_reform: royal_marriage = yes
 	// Reform flags nomad (is_nomad), native_mechanic (is_native_tribe) and allow_migration (is_migratory_tribe).

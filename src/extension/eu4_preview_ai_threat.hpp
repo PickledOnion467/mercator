@@ -366,7 +366,10 @@ inline std::vector<std::pair<unsigned, int>> preview_ai_enemy_antagonism(preview
 	auto const& ca = catalog.countries[a];
 	std::vector<int64_t> s(n, 0);
 	std::vector<uint8_t> flag(n, 0);
-	for(auto const& [p, value] : ca.ai_wanted) {
+	static const bool scored_targets = std::getenv("MERCATOR_AI_SCORED_TARGETS") != nullptr; // experiment: the province score's part too
+	std::vector<std::pair<uint16_t, int>> wanted = ca.ai_wanted;
+	if(scored_targets) wanted.insert(wanted.end(), ca.ai_scored.begin(), ca.ai_scored.end());
+	for(auto const& [p, value] : wanted) {
 		if(p >= catalog.owners.size()) continue;
 		const unsigned o = catalog.owners[p];
 		if(!o || o >= n) continue;
@@ -421,14 +424,15 @@ inline std::vector<std::pair<unsigned, int>> preview_ai_enemy_antagonism(preview
 //   MIN/MAX_LIBERTY_DESIRE 0 - 100; b at least 0.2, at most 1), else 0.7 on a's side and 0.9 on t's;
 // - x = (the larger border distance to a and to t) / OVERSEAS_DISTANCE (150) + 1, integer; b / x for t's side,
 //   (b / x + b) / 2 for a's;
-// - x 0.9 when already at war (+0x1988); on a's side x 0.9 for a human country (the gamestate table +0x1d48).
+// - on a's side x 0.9 for a human country (the gamestate table +0x1d48).
 // Sums: land strength (FUN_14093c790, +0x96c0) and naval strength (FUN_14036e7a0, +0x9968) times w.
 // L = a's own land / (a's own land + t's side land) (the +0x12d8 slot, i.e. +0x96c0 of a); N = a's side land / both
 // sides' land. r = (4 N + L) / 5 (DAT_141dc17d8 4, DAT_141dc17f4 5); L below 0.2 (DAT_141dc1540) fails.
 // Possible when r reaches 0.6, or 0.45 when weak (manpower below half its maximum, unless N >= 0.75 (DAT_141dc15b4)
 // and L >= 0.5); then ai_militarist -0.03, ai_capitalist +0.05, ai_diplomat +0.1. Easy: r >= 0.8 and L >= 0.7.
-// Not ported (no inputs; noted in docs/UNATTENDED_REPORT_2026-12-09.md): the busy-army factor max(0.2, 1 - n /
-// FUN_14033eb70), the +0xd10 unrest factor, the +0x289b flags, the +0x494 scaling, the sides flag F (the emperor and
+// - x max(0.2, 1 - loans / FUN_14033eb70) (debt), x (1 - war exhaustion x 0.015), x 0.8 (enemy) / 0.5 (ally) when at
+//   war (+0x289b); the x 0.9 for the rebel threat (+0x1988) is not modelled.
+// Not ported (no inputs; noted in docs/UNATTENDED_REPORT_2026-12-09.md): the +0x494 scaling, the sides flag F (the emperor and
 // independence cases, 9 N + L over 10, the random -0.04 / -0.6), the plan re-check -0.02 and the weak flag's
 // war-exhaustion and FUN_1407ac7f0 branches.
 struct preview_war_feasibility { double L = 0, N = 0, r = 0; int naval_share = 0; bool possible = false, easy = false; };
@@ -454,7 +458,21 @@ inline preview_war_feasibility preview_ai_war_feasibility(preview_catalog const&
 		const int d = std::max(preview_border_distance(catalog, mine, border_a, map_size), preview_border_distance(catalog, mine, border_t, map_size));
 		const double steps = double(d / 150 + 1);
 		b = enemy ? b / steps : (b / steps + b) * 0.5;
-		if(at_war(x)) b *= 0.9;
+		// Debt: t = max(0.2, 1 - loans (+0xde8) / FUN_14033eb70), the latter max(3, floor(monthly income / one loan's
+		// monthly interest) + 1) (the same helper as the building spender's gate, eu4_preview_ai_buildings.hpp).
+		double debt = 1.0;
+		if(!k.military.loans.empty()) {
+			const double income = k.economy.monthly_tax + k.economy.monthly_production + k.economy.monthly_gold +
+				(x < catalog.country_trade_income.size() ? catalog.country_trade_income[x] : 0.0);
+			const double monthly_interest = std::floor(preview_loan_size(catalog, x)) * preview_interest_rate(k) / 100.0 / 12.0;
+			const double affordable = monthly_interest > 0 ? std::max(3.0, std::floor(income / monthly_interest) + 1.0) : 3.0;
+			debt = std::max(0.2, 1.0 - double(k.military.loans.size()) / affordable);
+		}
+		// War exhaustion (+0xd10): x (1 - WE x 0.015).
+		b *= (1.0 - k.war_exhaustion * 0.015) * debt;
+		// At war (+0x289b): x 0.8 counted for the enemy, x 0.5 for the actor's side. (The exe's x 0.9 is for the rebel
+		// threat +0x1988, the strength of rebel armies in the country's provinces, which Mercator does not track.)
+		if(at_war(x)) b *= enemy ? 0.8 : 0.5;
 		if(!enemy && (x == catalog.player || x == catalog.rolled_player)) b *= 0.9;
 		return b;
 	};
@@ -753,6 +771,9 @@ inline std::vector<uint16_t> preview_ai_peace_day(preview_catalog& catalog, unsi
 		const int ws = int(std::lround(score));
 		bool done = false;
 		double taken = 0;
+		const auto owned_by = [&](unsigned who) { return int(std::ranges::count(catalog.owners, who)); };
+		const int a_before = owned_by(a), d_before = owned_by(d);
+		const int age = int(catalog.today - std::min(catalog.today, war.start));
 		if(std::abs(ws) >= 10) {
 			const bool attacking = ws > 0;
 			const unsigned loser = attacking ? d : a;
@@ -771,6 +792,12 @@ inline std::vector<uint16_t> preview_ai_peace_day(preview_catalog& catalog, unsi
 		}
 		if(done) {
 			if(debug) std::fprintf(stderr, "ai peace %s %s score %d taken %.1f\n", catalog.countries[a].tag.c_str(), catalog.countries[d].tag.c_str(), ws, taken);
+			if(std::FILE* log = preview_war_log()) {
+				const int a_after = owned_by(a), d_after = owned_by(d);
+				const int moved = std::abs(a_after - a_before);
+				std::fprintf(log, "peace %d %d %s %s %d %d %d %s\n", int((catalog.start_days + catalog.today) / 365), age, catalog.countries[a].tag.c_str(),
+					catalog.countries[d].tag.c_str(), ws, moved, ws > 0 ? d_after : a_after, moved ? "provinces" : "white");
+			}
 			catalog.truces.push_back({a, d, truce_until(preview_truce_months(taken))});
 			continue;
 		}

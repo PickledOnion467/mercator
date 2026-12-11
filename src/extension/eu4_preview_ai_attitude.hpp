@@ -49,6 +49,9 @@ inline double preview_start_trust(preview_catalog const& catalog, unsigned a, un
 		if(const auto found = catalog.subject_trust_on_start.find(subject_type); found != catalog.subject_trust_on_start.end()) trust += found->second;
 	for(auto const& [rival, day] : ka.rivals)
 		if(rival == b && day <= int(catalog.today)) trust = std::min(trust, 40.0);
+	// Trust bought with favours (eu4_preview_ai_favors.hpp), at most 100.
+	for(auto const& r : ka.favor_relations)
+		if(r.target == b) { trust = std::min(100.0, trust + r.trust_bought); break; }
 	return trust;
 }
 }

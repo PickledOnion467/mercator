@@ -112,6 +112,7 @@ struct preview_clock_profile {
 #include "eu4_preview_ai_buildings.hpp"
 #include "eu4_preview_ai_alliances.hpp"
 #include "eu4_preview_ai_annex.hpp"
+#include "eu4_preview_ai_favors.hpp"
 #include "eu4_preview_ai_claims.hpp"
 #include "eu4_preview_colonies.hpp"
 #include "eu4_preview_ai_attitude.hpp"
@@ -1834,6 +1835,7 @@ struct preview {
 					}
 					if(!changed.empty()) preview_aggregate_economy(data.catalog);
 				}
+				{ const preview_clock_profile _p("favors_month"); preview_favors_month(data.catalog, unsigned(frontend.playing_country())); }
 				if(static const bool no_ai_claims = std::getenv("MERCATOR_NO_AI_CLAIMS") != nullptr; !no_ai_claims) {
 					const preview_clock_profile _p("ai_fabricate_month");
 					preview_ai_fabricate_month(data.catalog, unsigned(frontend.playing_country()));
@@ -4096,6 +4098,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				}
 				auto year_of = [&] { return (data.catalog.start_days + int(data.catalog.today)) / 365; };
 				int logged_year = year_of();
+				std::vector<char> held_land; // MERCATOR_WAR_LOG: who held land at the last year's end
 				std::set<std::wstring> wars_seen;
 				for(auto const& w : data.catalog.wars) wars_seen.insert(w.name);
 				size_t wars_started = 0, decisions_before = data.catalog.decisions_taken.size();
@@ -4120,6 +4123,15 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					}
 					int64_t development = 0;
 					for(size_t p = 1; p < cat.owners.size() && p < cat.development.size(); ++p) if(cat.owners[p]) development += cat.development[p];
+					// MERCATOR_WAR_LOG: the countries that held land a year ago and hold none now.
+					if(std::FILE* log = preview_war_log()) {
+						std::vector<char> holds(cat.countries.size(), 0);
+						for(size_t p = 1; p < cat.owners.size(); ++p) if(cat.owners[p] && cat.owners[p] < holds.size()) holds[cat.owners[p]] = 1;
+						if(held_land.size() == holds.size())
+							for(size_t id = 1; id < holds.size(); ++id) if(held_land[id] && !holds[id]) std::fprintf(log, "gone %d %s\n", year, cat.countries[id].tag.c_str());
+						held_land = std::move(holds);
+						std::fflush(log);
+					}
 					const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - year_wall).count();
 					std::fprintf(year_log, "%d %zu %zu %zu %zu %.1f %lld %zu %.1f %zu %zu %zu %.2f\n", year, cat.wars.size(), wars_started, owned, alliances / 2,
 						treasury, (long long)development, regiment_total, force_limit, over, cat.decisions_taken.size() - decisions_before, bad, seconds);

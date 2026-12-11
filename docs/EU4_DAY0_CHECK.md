@@ -79,3 +79,8 @@ Findings so far:
 - Production now: 392 exact, 156 differ in goods amounts in the same provinces, 111 differ only after the goods. For those
   the implied efficiency is 0.3-1.7 points off Mercator's (0.02 or 0) with no single factor; prices are at base in the
   save. Open; `production_check.py --show TAG` prints each province's goods x price x (1 + efficiency) x keep.
+- Unrest: 63 countries are exactly 2 off (both signs: Ragusa, Saluzzo +2; Athens, Connacht -2), and the 83-day replay
+  gets them right (Ragusa -6 as saved; -4 at day zero). So an input the first 83 days set is still not imported; it is
+  not ruler personalities (they match the rolls) nor stability (imported). 75 more are off by under 0.005 (fixed point).
+- Maximum manpower: the misses are mostly within 0.4% (ratio 1.000-1.004), i.e. rounding in the sum, plus a few 2% and
+  11% steps. Not traced yet.

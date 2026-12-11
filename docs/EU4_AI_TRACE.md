@@ -2295,3 +2295,33 @@ The fabricate-claim action's vtable is 141c7dfe0: +0xc0 the AI's score FUN_14057
   3,000; Mercator fabricates about 180 a year.
 - 55 years: wars started 97 -> 147 (EU4 247 in 1445 - 1494), wars running 3 - 6 -> 10 - 16 (EU4 11 - 13); countries in
   1474 578 (EU4 502).
+
+## Favours and trust (2026-12-11)
+
+**Why it matters.** An AI ally answers an offensive call with `preview_call_to_arms_score`: with trust at 50 and a full
+army the score is 0 and the call is refused (it must be above 0). Mercator's trust stayed at its start value, so no AI
+ally ever joined an attack: in a 1444-1477 run 107 of 121 declarations faced a lone defender and the attackers' side
+grew only through subjects. In the study's EU4 game (1445-1490, 246 wars), 141 attackers had company and 139
+defenders had allies; allied pairs in the 1475 save hold trust 75 (median; deciles 55-85) and 2-11 favours.
+
+**Monthly favour gain (`FUN_1402f8900`).** Tooltip strings FAVOR_ALLIANCE_TT, FAVOR_ALLIANCE_BLOCKED_TT,
+FAVOR_LACK_OF_ALLIANCE_TT (StringRefs). In A's relation record about B (table +0x1510, stride 0x48; favours at +0x20 in
+thousandths, trust the byte +0x1e):
+- r = round(strength(B) / strength(A) x 1000), the strengths the caches +0x96c8 (`FUN_14093ca70`, manpower strength);
+- allied (B's relation list +0x158 holds A) and not blocked (`FUN_140411bf0`, the refused-offensive-wars flag): +
+  (1000 + r) / 12 a month (magic -0x513cc1e098ead65b, >> 13: / 12000);
+- blocked, or not allied: -83 a month;
+- the curry-favours terms (diplomatic reputation, opinion x 10, a modifier clamp) need a diplomat sent to curry favours.
+Checked against the saves (31 yearly saves 1445-1475): Poland's record on Riga gains 1.25 a year, Portugal's on England
+2.8 and England's on Portugal 1.5 (1 + r and 1 + 1/r for r = 0.55).
+
+**Spending.** INCREASE_TRUST_COST (DAT_14233db7c, 10), INCREASE_TRUST_AMOUNT (DAT_14233db80, 5) and
+MIN_FAVOURS_FOR_ADDING_TRUST (DAT_14233db84, 100) are read by the AI tick `FUN_14013d4c0` (at 14013f10b: for each
+country in the list +0x19b8, favours >= DAT_14233db84 x 1000 and trust < 100 issue the action, vtable 141c54e98, with
+amount and cost), the trade-favours window `FUN_140eebc20` (the amount bought: min(favours / cost, (amount - trust +
+100) / amount) steps) and the command factory `FUN_14035d210`. The saves show each allied record spending 10 for +5 as
+soon as it holds 10 (Castile-Austria 9.5 on 1448.1.1, trust 55 and 2.6 favours on 1449.1.1; Hungary-Ragusa 9.5 -> 0.8
+and +5 in 1452; Portugal-England +5 every 2-3 years, 60 -> 100 by 1475); the scale of the 100 threshold is not
+identified, so the purchase is made at the cost.
+
+Ported in src/extension/eu4_preview_ai_favors.hpp (monthly), with trust bought added to `preview_start_trust`.

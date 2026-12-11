@@ -85,6 +85,8 @@ inline std::vector<uint16_t> preview_complete_annexation(preview_catalog& catalo
 	auto& s = catalog.countries[subject];
 	s.overlord = 0;
 	s.subject_type.clear();
+	if(std::FILE* log = preview_war_log())
+		std::fprintf(log, "annex %d %s %s %zu\n", int((catalog.start_days + catalog.today) / 365), o.tag.c_str(), s.tag.c_str(), changed.size());
 	return changed;
 }
 // The month's annexations: progress for those in hand, starts for idle AI overlords. Returns the provinces that changed owner.

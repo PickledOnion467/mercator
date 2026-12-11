@@ -3470,6 +3470,9 @@ inline void preview_declare_war(preview_catalog& catalog, unsigned attacker, uns
 	auto& war = catalog.wars.back();
 	std::tie(war.attackers, war.defenders) = preview_war_sides(catalog, attacker, defender);
 	war.start = catalog.today;
+	if(std::FILE* log = preview_war_log())
+		std::fprintf(log, "war %d %s %s %zu %zu %s\n", int((catalog.start_days + catalog.today) / 365), catalog.countries[attacker].tag.c_str(),
+			catalog.countries[defender].tag.c_str(), war.attackers.size(), war.defenders.size(), cb.empty() ? "none" : cb.c_str());
 	const auto def = catalog.cb_types.find(cb);
 	const auto goal = def == catalog.cb_types.end() ? catalog.wargoal_types.end() : catalog.wargoal_types.find(def->second.war_goal);
 	if(goal == catalog.wargoal_types.end()) {
