@@ -1466,7 +1466,7 @@ defensive `141c3b9a0` -> `FUN_1400e71c0`; protective `141c3b8b0` -> `FUN_1400e7b
   otherwise it needs an antagonism entry (strategy map +0x4e8) above 24 and the two AI desire values
   (`FUN_14017d790` / `FUN_14017d7f0`) below 100 and opinion below 100: base 1000 (2000 when the other has flag on us),
   /2 under 100 antagonism, x2 / x4 / x8 from 200 / 300 / 400; x2 ... x10 for opinion below 0 / -50 / -100 / -150 /
-  -200, /2 from 50; times min(3000, the province-wanting score `FUN_1403ae8f0`) / 1000.
+  -200, /2 from 50; times min(3000, the relative strength `FUN_1403ae8f0` (Country::GetRelativeStrength; first read as a province-wanting score)) / 1000.
 So attitudes need the AI strategy's antagonism map first; that map is the next piece to port.
 
 **The antagonism map (read 2026-12-10).** The AI strategy sits at country +0x3d8, so the map the war score and the
@@ -1942,7 +1942,7 @@ minister's alliance offers.
 gamestate's per-country `ai` blocks hold `befriend` (4,183), `protect` (107), `rival` (rival candidates with scores,
 not the chosen rivals) and `military_access` entries, each `{ id value }`. So the befriend map (strategy +0x138) can be
 checked against the save like the antagonize map. Its builder `FUN_14018c8f0` (about 700 decompiled lines) needs the
-province-wanting score `FUN_1403ae8f0`, the threat list, the distance table +0x23b0 and the +0xc8 mutual values first;
+relative strength `FUN_1403ae8f0` (GetRelativeStrength), the threat list, the distance table +0x23b0 and the +0xc8 mutual values first;
 not ported. Friendly attitude and alliance acceptance follow from it.
 
 **Reducing inflation (`FUN_1400b6e60`, ported 2026-12-10).** Two administrative steps: after the idea flags, inflation
@@ -2638,7 +2638,7 @@ the 1444 save: 208 (EU4 53). Exact ally counts on the France 1445 check: 125 -> 
 
 Still missing, and why the counts run high early: the AI picks no rivals in play (EU4 has about 1,160 rivalries at
 the start), so there are no rivalry or hostile attitudes and no threatened-by-rival +20 (a rival R of A that B's
-strategy value FUN_14017d670 rates >= 100, B not allied with R, and B's province-wanting score FUN_1403ae8f0 for R
+strategy value FUN_14017d670 rates >= 100, B not allied with R, and B's relative strength FUN_1403ae8f0 (GetRelativeStrength) against R
 below 500); and alliances are the only diplomatic action, so every tick that EU4 spends on a royal marriage,
 improved relations or military access becomes an alliance offer in Mercator. Unported acceptance terms: vital
 provinces (-10 each, FUN_1403023d0), blocked offensive calls, POWERFUL_ALLY_PENALTY (from the gamestate +0x2398
@@ -2647,3 +2647,63 @@ mean strength, squared factor DAT_141fd3228), personalities, trade city, hegemon
 Performance: the candidate scores run on all cores (serial under MERCATOR_SERIAL_AI, the same result), the
 relations count and naval strengths are kept for the day instead of recounted per pair: the pass costs 2.9 s over
 250 days (7.7 s over 400 before).
+
+## Rivals: the candidate list, the first picks and the diplomat's tick (2026-12-11)
+
+Correction to the alliance commit (fba4f25): its message reads the state dump's "dead 370 (468 before)" as countries
+dead. That count is claims held by countries that no longer exist, not eliminated countries.
+
+Correction: `FUN_1403ae8f0` is Country::GetRelativeStrength, not a province-wanting score. Each side is 1.0
+(DAT_141fd3b38) + the manpower strength +0x96c8 (with p8) or the army strength +0x96c0, + the navy +0x9968 with p4 /
+p12; with p6 the subjects of flagged subject types (+0x121) at 0.75 when not overseas; unless p9, A's allies (+0x19b8)
+and league (+0x1948) at 0.5 for strength and development (FUN_1403ae740); with p7, B's allies and overlord.
+mil = round(1000 x A / B), dev = (A +0xe28 + 1000) x 1000 / (B +0xe28 + 1000), result (mil + dev) / 2. +0xe28 is
+CalcPotentialDevelopment `FUN_140338dd0`: development x (1 - autonomy) per province, plus subjects of +0x149 types.
+
+Ported in `src/extension/eu4_preview_ai_rivals.hpp`:
+- **Candidates** (the end of RebuildEnemyList `FUN_14018b370`, posted by AddRivalScore `FUN_14017eb30`, the save's
+  `ai = { rival = { id value } }`). For each B that A's capital-discovery knows and that passes validity: the border
+  distance x 1000, stretched x (1 + (10 - s) / 5) for s < 10 and shrunk x (1 - (s - 20) x 0.02) for s > 20 with
+  s = min(50, A +0x1fc8), halved when both have cored ports; dropped beyond DIPLOMATIC_INTEREST_DISTANCE; v =
+  (DIST - d) x 1.33 - opinion x 250 + 400000 for a historical rival; x k below 1000 or / k above, k = clamp(330,
+  3000, GetRelativeStrength with allies); x 1.25 when already a rival (x 1.75 for a human); kept from 50000 as
+  (v + 500) / 1000. CalcObjectives `FUN_140184360` then rescales the list with `FUN_14017fc00` (top 400).
+- **+0x1fc8 read as the number of cities.** The docs identified it as the revolt count from the num_of_revolts /
+  revolt_percentage triggers; revolt_percentage needs the city count as its divisor, and the revolt reading gives
+  every country the same x 3 stretch at the start. Against England1444_11_13's candidate values the city count
+  matches 914 pairs within 10% (668 as revolts), better in every size class. Inferred, not traced to the writer.
+- **Validity** `FUN_1403d1c30` / `FUN_1403d1e00`: capitals known both ways; no historical friend unless it rivals A
+  back; a subject's type must allow the other side through the subject types' `can_rival` (independent_nations,
+  same_overlord, other_overlord; `FUN_1402f1ae0`), checked both ways and loaded through the mod overlay with
+  copy_from; may rival back a country that rivals it; else the strength window `FUN_1403d2080` / `FUN_1403d2220`:
+  GetRelativeStrength without allies x 1.5^(embraced institutions difference) within 330 - 3000 for neighbours,
+  400 - 2500 for capitals on one continent, 500 - 2000 otherwise. Save check: of the save's subject pairs, only
+  tributaries (independent_nations = yes) and fellow daimyo vassals / appanages / tributaries appear, as their
+  can_rival blocks say; vassals and unions rival no one.
+- **First rivals** `FUN_1402eda50` (once, `initialized_rivals`): slots = half the candidates (at least 1 with any
+  candidate or rivaller, at most NUM_POSSIBLE_RIVALS); each pick rolls rand % (5 v) + v over the candidates, v x 3
+  when B rivals A, x 2 for a human with fewer than 3 rivallers, / 10 for an ally (`FUN_140a68d50`), and by B's rivaller count
+  (>= 5 / 10, 4 / 5, 3 / 2, < 2 x 2).
+- **The diplomat's tick** `FUN_14013f5e0`, before the alliance pass in `FUN_14013d4c0`: the weakest removable rival
+  (CHANGE_RIVAL_YEARS x (1 + rival_change_cost, modifier 0x117) whole years after it was chosen, `FUN_1403d2970`)
+  by `FUN_14013f200`; the best candidate by the same score rolled s + 2 (rand % s); drop the worst when nothing
+  scores and it is <= 0, add when below the slots, swap when the newcomer beats 4 x the worst. Score
+  `FUN_14013f200`: the candidate value + (50 - trust) x 2 below trust 80; x 1.5 when B rivals A or opinion < -50;
+  / 1.5 above 49 and again above 99; / 2 for an ally; / B's rivaller count x 2 from 3 rivallers.
+
+Checks, England1444_11_13 (day 2, the save's rivals loaded):
+- candidates: 2,830 of the save's 3,415 found, 289 not in the save; median value ratio 0.95, 1,175 within 10%;
+- first picks without the save's rivals: 1,120 rivalries (EU4 1,122), 655 the same pairs; countries with 1 / 2 / 3
+  rivals 182 / 145 / 216 (EU4 202 / 127 / 222). The picks are random in EU4 too.
+- France 1445 (83 days): 1,177 rivalries against the save's 1,122. EU4 keeps every AI at its slot count (1,365 of
+  1,379 in the save), so the extra are countries whose Mercator list is longer than EU4's.
+
+Left out (not identified): the subject flags +0x121 / +0x149 in the strength and development; leagues; the curia
+and strategy-target distance x 0.66; the +200000 same-continent government term (FUN_1403c8bd0 / FUN_1407ac1a0);
+the relation flags +0x50 / +0x45 & 8; the +0x2160 list; the A +0x738 target x 2; FUN_14040d2b0 and the emperor
+exclusion; the +0x1548 floor of 100; the tick's skip flag (+0x2458 / +0x4c).
+
+Ten years (1445 - 1456, same seed as the alliance build): alliances 468 -> 332 at 1456 (rivalry attitudes and the
+rival / enemy alliance penalties now apply); wars started 1445 - 54: 276 (265 before; EU4 94); owned countries 567
+(567). The rival passes cost about 0.5 s per game year (5.7 s over twelve years). Serial and parallel runs give the
+same state.

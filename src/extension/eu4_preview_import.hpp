@@ -518,6 +518,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			read_preview_culture_names(document, culture_names, culture_group_names);
 		}
 		for(auto const& [culture, group] : culture_groups) extra_terms.push_back(culture);
+		read_preview_subject_relation_rules(files, catalog.subject_relations_allowed);
 		for(auto const& entry : files.list("common/subject_types", ".txt")) {
 			const auto path = files.resolve(entry);
 			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));

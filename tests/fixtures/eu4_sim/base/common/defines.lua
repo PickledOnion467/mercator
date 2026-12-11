@@ -9,6 +9,7 @@ NGame = {
 
 NDiplomacy = {
 	INCREASE_TRUST_COST = 10,						-- Cost in favors to increase trust
+	NUM_POSSIBLE_RIVALS = 3,						-- the AI keeps at most this many rivals
 	INCREASE_TRUST_AMOUNT = 5,
 	FABRICATE_CLAIM_COST = 20,
 	--[[ a block comment with FABRICATE_CLAIM_COST = 999 inside ]]

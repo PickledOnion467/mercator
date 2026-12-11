@@ -1,0 +1,16 @@
+# The mod's subject types replace the base file: vassals may rival fellow vassals, tributaries no one.
+default = {
+	can_rival = {
+	}
+}
+vassal = {
+	copy_from = default
+	can_rival = {
+		same_overlord = vassal
+	}
+}
+tributary_state = {
+	copy_from = vassal
+	can_rival = {
+	}
+}

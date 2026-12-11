@@ -43,6 +43,7 @@
 #include "eu4_preview_ai_threat.hpp"
 #include "eu4_preview_ai_spending.hpp"
 #include "eu4_preview_ai_alliances.hpp"
+#include "eu4_preview_ai_rivals.hpp"
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -238,8 +239,43 @@ int main(int argc, char** argv) {
 			strict.values["NDiplomacy.MIN_RELATIONS_TO_ALLY"] = 150.0;
 			expect(offer(strict, nullptr) < 0, "MIN_RELATIONS_TO_ALLY above the opinion must rule the alliance out");
 		}
+		// The AI's rivals: the number it keeps (half its candidates, at most NUM_POSSIBLE_RIVALS) and whom a subject may
+		// rival (the subject types' can_rival, copy_from applied, through the mod overlay).
+		{
+			const auto rivals_kept = [](preview_defines const& defines) {
+				preview_catalog catalog;
+				catalog.defines = defines;
+				catalog.countries.resize(8);
+				for(unsigned c = 1; c < 8; ++c) catalog.countries[c].owned = true;
+				for(unsigned b = 2; b < 8; ++b) catalog.countries[1].ai_rival_candidates.emplace_back(b, 100 + int(b));
+				preview_threat_map m;
+				m.provinces.assign(8, 1);
+				m.ports.assign(8, 0);
+				preview_rival_context x{&m};
+				x.rivaled_by.assign(8, {});
+				std::mt19937 dice{1};
+				preview_ai_rivals_initial(catalog, x, 1, dice);
+				return catalog.countries[1].rivals.size();
+			};
+			expect(rivals_kept(vanilla_defines) == 3, "An AI with six rival candidates must keep three rivals");
+			expect(rivals_kept(mod_defines) == 1, "Modded NUM_POSSIBLE_RIVALS did not change the number of rivals");
+			const auto may_rival = [](DataFiles const& files, std::string const& type_a, std::string const& type_b, bool same_overlord) {
+				preview_catalog catalog;
+				read_preview_subject_relation_rules(files, catalog.subject_relations_allowed);
+				catalog.countries.resize(5);
+				// 1 and 2 are overlords; 3 is a subject of 1; 4 is a subject of 1 or 2 (or independent for an empty type).
+				catalog.countries[3].overlord = 1; catalog.countries[3].subject_type = type_a;
+				if(!type_b.empty()) { catalog.countries[4].overlord = same_overlord ? 1 : 2; catalog.countries[4].subject_type = type_b; }
+				return preview_rival_allowed(catalog, 3, 4);
+			};
+			expect(may_rival(base_game, "tributary_state", "", false) && !may_rival(base_game, "vassal", "", false) &&
+				may_rival(base_game, "tributary_state", "tributary_state", true) && !may_rival(base_game, "vassal", "vassal", true),
+				"Base can_rival: tributaries rival independent nations and each other, vassals no one");
+			expect(!may_rival(modded, "tributary_state", "", false) && may_rival(modded, "vassal", "vassal", true) &&
+				!may_rival(modded, "vassal", "vassal", false), "Modded can_rival (with copy_from) did not change whom subjects may rival");
+		}
 		std::cout << "Modded gameplay defines (namespaces, comments, overrides, difficulty files, replace_path) and the trust "
-			"purchase, claim cost, lucky nations, casus belli triggers, AI peace demands, development pick and alliance offer under them passed\n";
+			"purchase, claim cost, lucky nations, casus belli triggers, AI peace demands, development pick, alliance offer, rivals and subject rival rules under them passed\n";
 		return 0;
 	} catch(std::exception const& error) {
 		std::cerr << error.what() << '\n';

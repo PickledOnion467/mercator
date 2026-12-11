@@ -115,6 +115,14 @@ failed.
   `MIN_RELATIONS_TO_ALLY` change the AI's offer. The term weights without a define (the +20 / +10 for no allies,
   the army and navy caps 20 and 10, the friendly-attitude bands) are eu4.exe literals in `FUN_14039d260` and
   `FUN_1400e7310`. The `ai_diplomat` personality is matched by name.
+- **Rival AI** (`eu4_preview_ai_rivals.hpp`). NUM_POSSIBLE_RIVALS, CHANGE_RIVAL_YEARS (with the `rival_change_cost`
+  modifier) and DIPLOMATIC_INTEREST_DISTANCE come from the overlay; whom a subject may rival is each subject type's
+  `can_rival` block (`common/subject_types`, copy_from applied, `read_preview_subject_relation_rules`, which also
+  loads can_fight / can_ally / can_marry for later use). `mercator_sim_overrides` checks a modded NUM_POSSIBLE_RIVALS
+  and a mod's subject types (tributaries barred, fellow vassals allowed) against the base fixture. The score weights
+  (1.33 per distance unit, 250 per opinion point, +400000 for a historical rival, x 1.25 for a kept rival, the
+  strength windows 330 - 3000 / 400 - 2500 / 500 - 2000, the swap factor 4) are eu4.exe literals without defines.
+  The threat list's half interest distance now reads the define too (it was a literal 150).
 - **`MIN_FAVOURS_FOR_ADDING_TRUST`** (100) is not read. Its use in FUN_1402f8900's callers is not yet traced.
 - **Fitted factor.** `manufactory_goods_factor = 2.0` (`eu4_preview_economy.hpp`) was measured on a modded save, not
   taken from eu4.exe.

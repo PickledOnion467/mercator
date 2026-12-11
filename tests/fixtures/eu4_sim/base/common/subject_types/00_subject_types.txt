@@ -1,0 +1,16 @@
+# Synthetic subject types: whom a subject may rival (can_rival), with copy_from.
+default = {
+	can_rival = {
+	}
+}
+vassal = {
+	copy_from = default
+}
+tributary_state = {
+	copy_from = default
+	can_rival = {
+		independent_nations = yes
+		same_overlord = tributary_state
+		other_overlord = all
+	}
+}

@@ -35,6 +35,7 @@
 #include "eu4_preview_ai_threat.hpp"
 #include "eu4_preview_ai_attitude.hpp"
 #include "world_preview_clock.hpp"
+#include "eu4_preview_ai_rivals.hpp"
 #include "eu4_preview_war.hpp"
 #include "eu4_preview_colonies.hpp"
 #include <random>
@@ -130,10 +131,8 @@ inline int preview_ai_alliance_acceptance(preview_catalog const& catalog, previe
 	// the land force limit), at least 1). army = min(20, floor(10 r - 10)). navy = min(10, floor(5 n - 5)) with
 	// n = (B + 1) / (A + 1) of the naval strength (+0x9968, FUN_14036e7a0). Both are doubled when negative under an
 	// attitude with +0x48 (neutral) or without +0x8 (allied, overlord and the subject attitudes).
-	const auto manpower_strength = [&](preview_country const& k) {
-		const double tactics = k.military.military_tactics / std::max(1e-9, k.military.discipline);
-		return std::llround(std::max(1.0, tactics * (k.economy.max_manpower / 1000.0 + 2.0 * k.economy.land_force_limit)) * 32768.0);
-	};
+	const auto manpower_strength = [](preview_country const& k) { return preview_ai_manpower_strength(k); };
+
 	const int64_t a1 = std::max<int64_t>(0, x.m->strength[a]) + 0x8000, b1 = std::max<int64_t>(0, x.m->strength[b]) + 0x8000;
 	const int64_t a2 = manpower_strength(ca) + 0x8000, b2 = manpower_strength(cb) + 0x8000;
 	const int64_t ratio = ((b1 << 15) / a1 + (b2 << 15) / a2) * 0x8000 / 65536;
@@ -237,7 +236,7 @@ inline int preview_ai_alliance_offer(preview_catalog const& catalog, preview_all
 	return s;
 }
 // The day's alliance offers; returns the number of alliances formed.
-inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, glm::vec2 map_size, std::mt19937& dice) {
+inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, glm::vec2 map_size, std::mt19937& dice, std::mt19937& rival_dice) {
 	const size_t n = catalog.countries.size();
 	std::vector<unsigned> due;
 	for(unsigned a = 1; a < n; ++a)
@@ -279,6 +278,17 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 		std::vector<std::vector<unsigned>> friendly(n);
 		each([&](unsigned c) { for(auto const& [b, v] : cache.befriend[c]) if(preview_ai_friendly(catalog, fresh, c, b)) friendly[c].push_back(b); });
 		for(unsigned c = 1; c < n; ++c) catalog.countries[c].ai_friendly = std::move(friendly[c]);
+		// The rival candidates (RebuildEnemyList's rival part, eu4_preview_ai_rivals.hpp), then the first rivals of the
+		// countries that have none chosen yet (FUN_1402eda50, in country order).
+		const preview_clock_profile _r("ai_alliance_lists: rivals");
+		preview_rival_context rx{&cache.inputs, &cache.borders, &owned_all, map_size};
+		preview_rival_context_fill(catalog, rx);
+		std::vector<std::vector<std::pair<unsigned, int>>> candidates(n);
+		each([&](unsigned c) { candidates[c] = preview_ai_rival_candidates(catalog, rx, c); });
+		for(unsigned c = 1; c < n; ++c) catalog.countries[c].ai_rival_candidates = std::move(candidates[c]);
+		for(unsigned c = 1; c < n; ++c)
+			if(catalog.countries[c].owned && !catalog.countries[c].rivals_initialized && c != catalog.rolled_player)
+				preview_ai_rivals_initial(catalog, rx, c, rival_dice);
 	}
 	auto const& inputs = cache.inputs;
 	// The day's ownership and naval strengths, read by every acceptance below.
@@ -291,6 +301,13 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 		auto const& k = catalog.countries[c];
 		used[c] += int(k.allies.size() + k.royal_marriages.size());
 		for(const auto g : k.guaranteed_by) if(g < n) ++used[g];
+	}
+	// The rival choice comes first on the diplomat's tick (FUN_14013d4c0 calls FUN_14013f5e0 before the alliance pass).
+	{
+		const preview_clock_profile _r("ai_alliance_day: rivals");
+		preview_rival_context rx{&inputs, &cache.borders, &owned_today, map_size};
+		preview_rival_context_fill(catalog, rx);
+		for(const unsigned a : due) preview_ai_rival_tick(catalog, rx, a, rival_dice);
 	}
 	const preview_alliance_context x{&inputs, &cache.borders, map_size, &cache.befriend, &owned_today, &navy, &used};
 	static const bool debug = std::getenv("MERCATOR_AI_ALLIANCE_DEBUG") != nullptr;

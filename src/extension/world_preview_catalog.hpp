@@ -97,6 +97,10 @@ struct preview_country {
 	std::vector<std::pair<unsigned, int>> ai_alliance_wishes;
 	std::vector<std::pair<unsigned, int>> diplomat_cooldowns;
 	std::vector<unsigned> ai_friendly; // the countries this AI's attitude is friendly towards (preview_ai_alliance_day)
+	// The AI strategy's rival candidates (+0x3d8 +0x2c0, the save's ai rival = { id value }) and whether the first rivals
+	// were chosen (+0x2896, the save's initialized_rivals) (eu4_preview_ai_rivals.hpp).
+	std::vector<std::pair<unsigned, int>> ai_rival_candidates;
+	bool rivals_initialized = false;
 	bool gov_term_election = false;
 	bool gov_foreign_slave_rulers = false, gov_royal_marriage = true; // defaults_reform: royal_marriage = yes
 	// Reform flags nomad (is_nomad), native_mechanic (is_native_tribe) and allow_migration (is_migratory_tribe).
@@ -895,6 +899,12 @@ struct preview_catalog {
 	// liberty_desire_development_ratio, liberty_desire_same_dynasty, liberty_desire_negative_prestige, relative_power_class.
 	struct subject_liberty_info { double base = 0, development_ratio = 0, same_dynasty = 0, negative_prestige = 0; int power_class = 1; };
 	std::unordered_map<std::string, subject_liberty_info> subject_liberty;
+	// common/subject_types can_fight / can_rival / can_ally / can_marry (copy_from applied): whom a subject of the type may
+	// fight, rival, ally or marry: independent nations (independent_nations = yes), subjects of its own overlord whose type
+	// is listed in same_overlord, and subjects of another overlord listed in other_overlord ("all" for any type).
+	struct subject_relation_rule { bool independent = false; std::vector<std::string> same, other; };
+	struct subject_relation_rules { subject_relation_rule fight, rival, ally, marry; };
+	std::unordered_map<std::string, subject_relation_rules> subject_relations_allowed;
 	// common/subject_types can_be_annexed and annex_cost_per_development (copy_from applied; default: no, 8).
 	std::unordered_map<std::string, std::pair<bool, double>> subject_annex;
 	// common/cultures name lists, in file order: per culture and per culture group.

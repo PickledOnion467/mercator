@@ -176,7 +176,7 @@ inline std::vector<preview_threat_entry> preview_ai_threat_list(preview_catalog 
 		const int ratio = (n_a * 1000 * 1000) / (n_b * 1000);
 		if(ratio > 3000 && r < 0x4000) continue;
 		// The distance filter first (a pair it drops scores nothing, so the order does not change the list).
-		const int64_t reach = (m.ports[a] < 1 || m.ports[b] < 1) ? 0 : 150 * 1000 / 2;
+		const int64_t reach = (m.ports[a] < 1 || m.ports[b] < 1) ? 0 : int64_t(std::llround(catalog.defines.get("NAI.DIPLOMATIC_INTEREST_DISTANCE", 150.0) * 1000.0)) / 2; // the define 14233dbc8 / 2
 		const int64_t far_cap = int64_t(std::min(7 * n_a, 300)) * 1000;
 		const bool far_case = n_a < n_b && own + 0x8000 < m.strength[b] + 0x8000;
 		int64_t distance = int64_t(0xffff) * 1000;
@@ -313,7 +313,7 @@ inline std::vector<std::pair<unsigned, int>> preview_ai_befriend_list(preview_ca
 			if(t == b || t >= catalog.countries.size() || m.provinces[t] == 0) continue;
 			const int mine = e.value, theirs = threat_of(t, b); // FUN_14017d670 on T's strategy for B
 			if(mine / 2 > theirs || catalog.countries[t].overlord == b) continue;
-			const int64_t reach = (m.ports[t] < 1 || m.ports[b] < 1) ? 0 : 150 * 1000 / 2;
+			const int64_t reach = (m.ports[t] < 1 || m.ports[b] < 1) ? 0 : int64_t(std::llround(catalog.defines.get("NAI.DIPLOMATIC_INTEREST_DISTANCE", 150.0) * 1000.0)) / 2; // the define 14233dbc8 / 2
 			if(int64_t(preview_border_distance(catalog, borders[b], borders[t], map_size, reach == 0)) * 1000 > reach) continue;
 			const int64_t ratio = std::min<int64_t>((m.strength[b] + 0x8000) * 0x8000 / (m.strength[t] + 0x8000), 131072);
 			const int64_t milli = std::llround(double(ratio) / 32768.0 * 1000.0);

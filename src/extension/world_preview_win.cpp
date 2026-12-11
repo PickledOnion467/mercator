@@ -333,6 +333,7 @@ struct preview {
 	std::mt19937 ai_spend_dice{preview_dice_seed("MERCATOR_AI_SPEND_SEED", 4u)}; // the AI power spending's draws
 	std::mt19937 ai_build_dice{preview_dice_seed("MERCATOR_AI_BUILD_SEED", 5u)}; // the AI building spender's schedule draws
 	std::mt19937 ai_war_dice{preview_dice_seed("MERCATOR_AI_WAR_SEED", 2u)};
+	std::mt19937 ai_rival_dice{preview_dice_seed("MERCATOR_AI_RIVAL_SEED", 7u)}; // the rival picks (eu4_preview_ai_rivals.hpp)
 	std::mt19937 ai_alliance_dice{preview_dice_seed("MERCATOR_AI_ALLIANCE_SEED", 3u)}; // the alliance pass's 1-in-5 candidate rolls // the AI war tick's own draws, so other dice keep their sequence
 	std::mt19937 colony_dice{preview_dice_seed("MERCATOR_COLONY_SEED", 6u)}; // colony settler rolls (eu4_preview_colonies.hpp)
 	unsigned event_months = 0; // months since the start, for the on_actions pulses
@@ -1649,6 +1650,9 @@ struct preview {
 						k.ruler_personalities.clear();
 						for(std::string p; words >> p;) k.ruler_personalities.push_back(p);
 					}
+					// A save's rivals are its AIs' first picks (initialized_rivals): no country picks them again.
+					if(std::ranges::any_of(data.catalog.countries, [](auto const& k) { return !k.rivals.empty(); }))
+						for(auto& k : data.catalog.countries) k.rivals_initialized = true;
 				}
 				// The lucky nations, once the player (or a comparison run's save player) is known; the static modifier luck enters
 				// the economy at once. EU4's setup (FUN_140773b20) runs its two monthly updates with the lucky nations known; here
@@ -1775,7 +1779,7 @@ struct preview {
 			// The AI offers and accepts alliances (eu4_preview_ai_alliances.hpp, FUN_1405132b0 / FUN_14039d260);
 			// MERCATOR_NO_AI_ALLIANCES turns it off.
 			if(static const bool no_ai_alliances = std::getenv("MERCATOR_NO_AI_ALLIANCES") != nullptr; !no_ai_alliances)
-				{ const preview_clock_profile _p("ai_alliance_day"); preview_ai_alliance_day(data.catalog, unsigned(frontend.playing_country()), map_size_texels(), ai_alliance_dice); }
+				{ const preview_clock_profile _p("ai_alliance_day"); preview_ai_alliance_day(data.catalog, unsigned(frontend.playing_country()), map_size_texels(), ai_alliance_dice, ai_rival_dice); }
 			// The AI declares wars (eu4_preview_ai_threat.hpp preview_ai_war_day); MERCATOR_NO_AI_WARS turns it off.
 			if(static const bool no_ai_wars = std::getenv("MERCATOR_NO_AI_WARS") != nullptr; !no_ai_wars)
 				{ const preview_clock_profile _p("ai_war_day"); preview_ai_war_day(data.catalog, unsigned(frontend.playing_country()), map_size_texels(), ai_war_dice); }
@@ -4450,6 +4454,36 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					for(unsigned a = 1; a < cat.countries.size(); ++a)
 						for(auto const& [b, v] : preview_ai_befriend_list(cat, inputs, borders, threats, a, view.map_size_texels()))
 							out << "f " << cat.countries[a].tag << " " << cat.countries[b].tag << " befriend " << v << '\n';
+				}
+				// MERCATOR_RIVAL_DUMP: v A B V, the AI rival candidates (preview_ai_rival_candidates), compared with the save's ai
+				// rival = { id value }; rv A B, the rivals held.
+				if(std::getenv("MERCATOR_RIVAL_DUMP")) {
+					const auto inputs = preview_threat_inputs(cat);
+					std::vector<std::vector<uint16_t>> owned(cat.countries.size()), owned_all(cat.countries.size());
+					for(size_t p = 1; p < cat.owners.size() && p < cat.province_profiles.size(); ++p)
+						if(cat.owners[p] && cat.owners[p] < owned.size()) {
+							owned_all[cat.owners[p]].push_back(uint16_t(p));
+							if(cat.province_profiles[p].kind == preview_province_kind::land) owned[cat.owners[p]].push_back(uint16_t(p));
+						}
+					std::vector<std::vector<uint16_t>> borders(cat.countries.size());
+					for(unsigned a = 1; a < cat.countries.size(); ++a)
+						if(inputs.provinces[a]) { borders[a] = preview_border_provinces(cat, owned, a); std::ranges::sort(borders[a]); }
+					preview_rival_context rx{&inputs, &borders, &owned_all, view.map_size_texels()};
+					preview_rival_context_fill(cat, rx);
+					for(unsigned a = 1; a < cat.countries.size(); ++a) {
+						for(auto const& [b, v] : preview_ai_rival_candidates(cat, rx, a))
+							out << "v " << cat.countries[a].tag << " " << cat.countries[b].tag << " " << v << " rs " << preview_ai_relative_strength(cat, rx, a, b, true) << '\n';
+						for(auto const& [b, day] : cat.countries[a].rivals) out << "rv " << cat.countries[a].tag << " " << cat.countries[b].tag << '\n';
+					}
+					// With MERCATOR_RIVAL_DUMP=<file of "A B" lines>: w A B reason, why each pair is or is not a candidate.
+					if(std::ifstream pairs(std::getenv("MERCATOR_RIVAL_DUMP")); pairs)
+						for(std::string a_tag, b_tag; pairs >> a_tag >> b_tag;) {
+							const auto ia = cat.tag_index.find(a_tag), ib = cat.tag_index.find(b_tag);
+							if(ia == cat.tag_index.end() || ib == cat.tag_index.end()) continue;
+							std::string why;
+							preview_ai_rival_candidate_value(cat, rx, ia->second, ib->second, &why);
+							out << "w " << a_tag << " " << b_tag << " " << why << '\n';
+						}
 				}
 			}
 			// MERCATOR_ECONOMY_DUMP=<file>: every country's start economy, for comparing with a save.

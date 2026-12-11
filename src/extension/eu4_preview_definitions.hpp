@@ -187,6 +187,40 @@ inline preview_defines read_preview_defines(mercator::eu4::DataFiles const& file
 	return defines;
 }
 
+// common/subject_types can_fight / can_rival / can_ally / can_marry through the mod overlay, copy_from applied in load
+// order: Rules::mapped_type holds fight, rival, ally and marry, each { independent, same, other }.
+template<typename Rules>
+inline void read_preview_subject_relation_rules(mercator::eu4::DataFiles const& files, Rules& out) {
+	for(auto const& entry : files.list("common/subject_types", ".txt")) {
+		const auto path = files.resolve(entry);
+		std::ifstream stream(path, std::ios::binary);
+		if(!stream) continue;
+		const std::string source(std::istreambuf_iterator<char>{stream}, {});
+		const auto document = mercator::eu4::script::parse(source, mercator::eu4::display_path(path));
+		if(document.nodes.empty()) continue;
+		for(auto top = document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+			if(!document.nodes[top].block || !document.nodes[top].first_child) continue;
+			typename Rules::mapped_type rules{};
+			for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
+				auto const& f = document.nodes[field];
+				if(!f.block && f.key == "copy_from")
+					if(const auto base = out.find(f.value); base != out.end()) rules = base->second;
+				if(!f.block || (f.key != "can_fight" && f.key != "can_rival" && f.key != "can_ally" && f.key != "can_marry")) continue;
+				auto& rule = f.key == "can_fight" ? rules.fight : f.key == "can_rival" ? rules.rival : f.key == "can_ally" ? rules.ally : rules.marry;
+				rule = {};
+				for(auto part = f.first_child; part; part = document.nodes[part].next_sibling) {
+					auto const& q = document.nodes[part];
+					if(q.block) continue;
+					if(q.key == "independent_nations") rule.independent = q.value == "yes";
+					else if(q.key == "same_overlord") rule.same.push_back(q.value);
+					else if(q.key == "other_overlord") rule.other.push_back(q.value);
+				}
+			}
+			out.insert_or_assign(document.nodes[top].key, std::move(rules));
+		}
+	}
+}
+
 inline preview_province_rules read_preview_province_rules(mercator::eu4::DataFiles const& files) {
 	preview_province_rules rules;
 	{
