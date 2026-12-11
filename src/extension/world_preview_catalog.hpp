@@ -123,6 +123,7 @@ struct preview_country {
 	// this AI's attitude is hostile towards (FUN_1400e6850; eu4_preview_ai_vassalize.hpp preview_ai_hostile_score).
 	std::vector<std::pair<unsigned, int>> ai_antagonism;
 	std::vector<unsigned> ai_hostile;
+	std::vector<unsigned> ai_threats; // the countries on this AI's threat list (+0xc8 map, read by FUN_14017d670) from the 30-day pass
 	bool rivals_initialized = false;
 	bool gov_term_election = false;
 	bool gov_foreign_slave_rulers = false, gov_royal_marriage = true; // defaults_reform: royal_marriage = yes
@@ -596,6 +597,7 @@ struct preview_province_profile {
 	uint32_t capital_name = 0, trade_node = 0;
 	unsigned center_of_trade = 0;
 	double local_autonomy = 0; // percent, from history (add_local_autonomy)
+	int terrain_defence = 0; // map/terrain.txt: the terrain's defence (eu4.exe's terrain object +0xd4, read by the fort AI)
 	bool parliament = false, coastal = false;
 	bool hre = false; // in the Holy Roman Empire (province history `hre = yes` at the start)
 	std::vector<std::string> discovered_by; // technology groups or tags that know the province at the start (history)
@@ -872,6 +874,9 @@ struct preview_catalog {
 	struct historical_advisor { preview_country::advisor advisor; uint16_t province = 0; int from = 0, until = INT_MAX; bool placed = false; };
 	std::vector<historical_advisor> historical_advisors;
 	struct construction { uint16_t province = 0; uint16_t building = 0; uint16_t months_left = 0; unsigned country = 0; };
+	// The last day an army of another country stood in each province, and whose (the province history FUN_140197670
+	// reads for the fort AI; eu4_preview_ai_buildings.hpp preview_ai_fort_choice).
+	std::vector<std::pair<uint32_t, unsigned>> province_foreign_army;
 	std::vector<construction> constructions;
 	double manufactory_goods_factor = 2.0; // trade goods per manufactory trade_goods_size (eu4_preview_economy.hpp)
 	std::vector<std::string> institution_keys; // common/institutions in file order

@@ -41,6 +41,7 @@
 #include <algorithm>
 #include <cmath>
 #include <random>
+#include <unordered_map>
 
 namespace extension {
 namespace {
@@ -163,6 +164,148 @@ inline preview_building_value preview_ai_building_value(preview_catalog const& c
 	return {value, cost};
 }
 // The building spender for one country on one day; true when a building was started.
+// Where the AI builds forts (eu4.exe FUN_1401174d0, called first by FUN_140118d20 for the country's own provinces; the
+// buildings are valued after it against the same best value, +0xa60). docs/EU4_AI_TRACE.md "Where the AI builds forts".
+//  - n = round(development (+0xe1c) / AI_FORT_PER_DEV_RATIO) + 1, ncap = min(n, provinces), half = n / 2;
+//    AI_FORT_PER_DEV_RATIO and FORT_CAPITAL_DESIRE are read by the whole-number loader FUN_1414a7650 (lua number cast
+//    to an integer, FUN_1417eb890), so the base game's FORT_CAPITAL_DESIRE 0.5 counts as 0;
+//  - count = provinces with a fort building (+0x1fd4) + fort buildings under construction;
+//  - the fort building is the country's (+0x2028; here the unlocked `influencing_fort` building with the highest
+//    fort_level) and its fort_level is the level wanted;
+//  - need per owned province: development (thousandths) x 0.9 with no local autonomy (+0x42c < 1) x 0.8 off the border
+//    (FUN_140a1d200: no neighbour of another owner) x 0.5 without a foreign army in the last 100 days (FUN_140197670,
+//    an enemy, rebel or any non-allied country), / 30; x 3 when a neighbour's owner (or its overlord) is on the AI's
+//    threat list (FUN_14017d670), else x 1.5 when a neighbour is foreign (not under the same overlord). The cover is the
+//    highest fort level of the province and its own fortified neighbours (and their forts under construction);
+//  - a province without a fort is a candidate while count < ncap, one with a fort while count >= half; the target is the
+//    wanted level + 1 in the capital (FUN_140a05400), gain = target - its level (> 0); the sum is gain x
+//    FORT_CAPITAL_DESIRE x 1000 in the capital + need x max(0, target - cover) over the province and its own neighbours;
+//  - value = (2 x terrain defence (+0x30 -> +0xd4) + 1) x the scripted factor (FUN_1401e3850) x sum / 1000 x target /
+//    gain / 200 / (loans (FUN_14033d690) x 0.5 + 1); without a fort x FORT_ON_BORDER_MULT next to another owner, x
+//    FORT_NEXT_TO_FORT_MULT when the cover is above 1, and x (ncap - count) / (ncap - half + 1) from half on, else
+//    x ((half - ncap) x 2 / half + 1) (negative: no new fort below half). The float constants are eu4.exe's
+//    (141dc15e0 0.9, 141dc15c8 0.8, 141d99d94 0.5, 141dc1604 1.0, 141dc17c0 200.0).
+// Not ported: the +2 forts for governments with FUN_1407ac110, and the lower fort type used below half.
+inline void preview_ai_fort_choice(preview_catalog const& catalog, unsigned id, int year, double& best, int& chosen_b, uint16_t& chosen_p) {
+	auto const& k = catalog.countries[id];
+	auto const& d = catalog.defines;
+	const size_t np = std::min(catalog.owners.size(), catalog.province_profiles.size());
+	std::vector<uint16_t> owned;
+	int64_t development = 0;
+	int count = 0;
+	const auto is_fort_building = [&](std::string_view key) { const auto* b = preview_building(catalog, key); return b && b->influencing_fort; };
+	for(size_t p = 1; p < np; ++p) {
+		if(catalog.owners[p] != id) continue;
+		owned.push_back(uint16_t(p));
+		auto const& prof = catalog.province_profiles[p];
+		development += prof.development[0] + prof.development[1] + prof.development[2];
+		if(std::ranges::any_of(prof.buildings, is_fort_building)) ++count;
+	}
+	if(owned.empty()) return;
+	for(auto const& c : catalog.constructions)
+		if(c.country == id && c.building < catalog.building_defs.size() && catalog.building_defs[c.building].influencing_fort) ++count;
+	const int64_t ratio = int64_t(d.get("NAI.AI_FORT_PER_DEV_RATIO", 75.0));
+	const int64_t scaled = ratio == 0 ? -1 : development * 1000 / ratio;
+	const int n = int((scaled < 0 ? scaled - 500 : scaled + 500) / 1000) + 1;
+	const int ncap = std::min(n, int(owned.size())), half = n / 2;
+	// The country's fort building.
+	int fort_b = -1;
+	double wanted_level = 0;
+	for(size_t b = 0; b < catalog.building_defs.size(); ++b) {
+		auto const& def = catalog.building_defs[b];
+		if(!def.influencing_fort || def.unlock_tree < 0 || def.cost <= 0 || k.tech[size_t(def.unlock_tree)] < def.unlock_level) continue;
+		const double level = preview_building_modifier(&def, "fort_level");
+		if(fort_b < 0 || level > wanted_level) { fort_b = int(b); wanted_level = level; }
+	}
+	if(fort_b < 0) return;
+	const int wanted = int(wanted_level);
+	auto const& fort_def = catalog.building_defs[size_t(fort_b)];
+	const auto level_of = [&](uint16_t p) { return int(catalog.province_profiles[p].fort_level); };
+	const auto foreign_owner = [&](unsigned o) {
+		if(!o || o == id) return false;
+		auto const& co = catalog.countries[o];
+		if(co.overlord == id) return false;
+		return !k.overlord || k.overlord != co.overlord;
+	};
+	const auto threat = [&](unsigned o) { return o && std::ranges::find(k.ai_threats, o) != k.ai_threats.end(); };
+	const auto allied = [&](unsigned a, unsigned b) {
+		auto const& ca = catalog.countries[a];
+		return ca.overlord == b || catalog.countries[b].overlord == a || std::ranges::find(ca.allies, b) != ca.allies.end();
+	};
+	// Need and cover per owned province.
+	std::unordered_map<uint16_t, std::pair<int64_t, int>> map; // province -> (need in thousandths, cover)
+	map.reserve(owned.size());
+	for(const auto p : owned) {
+		auto const& prof = catalog.province_profiles[p];
+		int64_t need = int64_t(prof.development[0] + prof.development[1] + prof.development[2]) * 1000;
+		if(std::llround(prof.local_autonomy * 1000.0) < 1) need = need * 900 / 1000;
+		bool border = false, foreign = false, threatened = false;
+		int cover = level_of(p);
+		if(p < catalog.neighbors.size())
+			for(const auto q : catalog.neighbors[p]) {
+				if(q >= np) continue;
+				const unsigned o = catalog.owners[q];
+				if(o && o != id) border = true;
+				if(o == id) {
+					if(level_of(q) > 0) cover = std::max(cover, level_of(q));
+					for(auto const& c : catalog.constructions)
+						if(c.province == q && c.building < catalog.building_defs.size() && catalog.building_defs[c.building].influencing_fort)
+							cover = std::max(cover, int(preview_building_modifier(&catalog.building_defs[c.building], "fort_level")));
+				} else if(o && foreign_owner(o)) {
+					foreign = true;
+					if(threat(o) || (catalog.countries[o].overlord && threat(catalog.countries[o].overlord))) threatened = true;
+				}
+			}
+		if(!border) need = need * 800 / 1000;
+		bool recent = false;
+		if(p < catalog.province_foreign_army.size()) {
+			auto const& [day, who] = catalog.province_foreign_army[p];
+			if(who && who < catalog.countries.size() && uint32_t(catalog.today) <= day + 100u) {
+				auto const& tag = catalog.countries[who].tag;
+				recent = preview_at_war(catalog, id, who) || tag == "REB" || tag == "PIR" || tag == "NAT" || !allied(id, who);
+			}
+		}
+		if(!recent) need = need * 500 / 1000;
+		need = need * 1000 / 30000;
+		if(threatened) need *= 3;
+		else if(foreign) need = need * 1500 / 1000;
+		map[p] = {need, cover};
+	}
+	const int64_t capital_desire = int64_t(d.get("NAI.FORT_CAPITAL_DESIRE", 0.5));
+	const double border_mult = d.get("NAI.FORT_ON_BORDER_MULT", 0.75), next_mult = d.get("NAI.FORT_NEXT_TO_FORT_MULT", 0.75);
+	const double loans = double(k.military.loans.size());
+	for(const auto p : owned) {
+		if(!preview_can_build(catalog, p, id, size_t(fort_b))) continue;
+		const bool has_fort = level_of(p) > 0;
+		if(has_fort ? count < half : count >= ncap) continue;
+		const bool capital = p == k.capital;
+		const int target = wanted + (capital ? 1 : 0);
+		if(level_of(p) >= target) continue;
+		const int gain = target - level_of(p);
+		int64_t sum = capital ? int64_t(gain) * capital_desire * 1000 : 0;
+		auto const& here = map[p];
+		sum += here.first * int64_t(std::max(0, target - here.second));
+		bool border = false;
+		if(p < catalog.neighbors.size())
+			for(const auto q : catalog.neighbors[p]) {
+				if(q >= np) continue;
+				const unsigned o = catalog.owners[q];
+				if(o != id) { if(o) border = true; continue; }
+				auto const& there = map[q];
+				sum += there.first * int64_t(std::max(0, target - there.second));
+			}
+		const double factor = double(preview_ai_building_factor(catalog, id, p, fort_def, fort_def.ai_will_do, year)) / 1000.0;
+		double value = (2.0 * catalog.province_profiles[p].terrain_defence + 1.0) * factor * (double(sum) / 1000.0) * (double(target) / double(gain)) / 200.0;
+		value /= loans * 0.5 + 1.0;
+		if(!has_fort) {
+			if(border) value *= border_mult;
+			if(here.second > 1) value *= next_mult;
+			if(count < half) value *= 2.0 * double(half - ncap) / double(half) + 1.0;
+			else value *= double(ncap - count) / double(ncap - half + 1);
+		}
+		if(value > best) { best = value; chosen_b = fort_b; chosen_p = p; }
+	}
+}
 inline bool preview_ai_buildings_day(preview_catalog& catalog, unsigned id, int year, std::mt19937& dice) {
 	auto& k = catalog.countries[id];
 	if(!k.owned || !k.capital || !k.economy.known) return false;
@@ -210,6 +353,13 @@ inline bool preview_ai_buildings_day(preview_catalog& catalog, unsigned id, int 
 		}
 		const auto w = preview_ai_building_weights(catalog, id);
 		double best = threshold;
+		// Forts first (FUN_140118d20 calls FUN_1401174d0 when valuing the country's own provinces).
+		{
+			uint16_t fort_p = 0;
+			int fort_b = -1;
+			preview_ai_fort_choice(catalog, id, year, best, fort_b, fort_p);
+			if(fort_b >= 0) { chosen_b = fort_b; chosen_p = fort_p; }
+		}
 		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
 			if(catalog.owners[p] != id) continue;
 			auto const& profile = catalog.province_profiles[p];
@@ -225,7 +375,7 @@ inline bool preview_ai_buildings_day(preview_catalog& catalog, unsigned id, int 
 			for(size_t b = 0; b < catalog.building_defs.size(); ++b) {
 				if(!preview_can_build(catalog, uint16_t(p), id, b)) continue;
 				// FUN_140118470: buildings with the fort flag (+0x778, `influencing_fort`) are not valued here; forts are chosen
-				// by FUN_1401174d0 (not ported, docs/EU4_AI_TRACE.md "Where the AI builds forts").
+				// by FUN_1401174d0 (preview_ai_fort_choice, above).
 				if(catalog.building_defs[b].influencing_fort) continue;
 				const auto v = preview_ai_building_value(catalog, id, uint16_t(p), b, w, share, node_value, node_power, year);
 				const double ratio = v.value / std::max(1.0, v.cost);

@@ -460,6 +460,11 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 			// The antagonism lists and hostile attitudes, after the vassal scores (whose conquest route adds antagonize).
 			const preview_clock_profile _h("ai_alliance_lists: hostile");
 			each([&](unsigned c) { if(c != player && c != catalog.rolled_player) preview_ai_hostile_attitudes(catalog, rx, c); });
+			each([&](unsigned c) {
+				auto& list = catalog.countries[c].ai_threats;
+				list.clear();
+				for(auto const& e : cache.threats[c]) if(e.value > 0) list.push_back(e.b);
+			});
 			if(std::getenv("MERCATOR_AI_VASSAL_DEBUG") && catalog.today % 360 < 30) {
 				auto& g = preview_vassal_gate_counts();
 				std::fprintf(stderr, "ai vassal gates day %d", int(catalog.today));

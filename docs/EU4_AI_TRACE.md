@@ -2496,7 +2496,7 @@ out of the default cycle (MERCATOR_DRIP_LAND_MOVE=1 adds it): the drip is the st
   that fills a small non-saver's pool is still missing. Fort construction (`FUN_14011ca10`, the next requester after the
   building spender) is not ported.
 
-## Where the AI builds forts (located 2026-12-11, not ported)
+## Where the AI builds forts (located 2026-12-11, ported the same day)
 
 EU4 spends 1,100 - 3,000 ducats a year on fort construction from 1447 (expense slot 13). The requesters in the pool
 fund's queue (`FUN_14011dc00`) are not it: `FUN_14011ca10` is monuments (`FUN_14011d140`, great projects, skipped
@@ -2518,9 +2518,22 @@ The only reader of FORT_CAPITAL_DESIRE is **`FUN_1401174d0`**, which writes the 
   +0xd4 + 1) x the building's scripted factor (`FUN_1401e3850`) x target / gain, / a float constant
   (DAT_141dc17c0), / (`FUN_14033d690` x c + 1); then x FORT_ON_BORDER_MULT on the border, x FORT_NEXT_TO_FORT_MULT
   next to another fort, and a term for the fort count against half and n. It replaces the building choice when larger.
-- Not ported: the float constants (DAT_141dc1604, _1938, _17c0, _99d94) and `FUN_14033d690`, `FUN_1400d0070` and the
-  area field still have to be read. Until then Mercator's building spender leaves forts out (as `FUN_140118470` does
-  for its own valuation).
+- Read later the same day (`preview_ai_fort_choice`, eu4_preview_ai_buildings.hpp): the constants are 0.9
+  (141dc15e0, no local autonomy: +0x42c is local autonomy, clamped to 0 - 100,000 and raised by bankruptcy), 0.8
+  (141dc15c8, `FUN_140a1d200` false: no neighbour of another owner, i.e. off the border) and 0.5 (141d99d94,
+  `FUN_140197670` false: the province history shows no enemy, rebel or non-allied country in the last 100 days); 1.0,
+  1000.0 and 200.0 (141dc1604, 1938, 17c0). `FUN_1400d0070` is a thousandths product, `FUN_1400cfcd0` / 1000,
+  `FUN_140a05400` the capital test, `FUN_14033d690` the loan count, and the "area field" is the terrain object
+  (province +0x28 -> +0x30, read with NOMAD_NON_PLAINS_SHOCK_PENALTY elsewhere): +0xd4 is taken as its `defence`.
+  The count starts from +0x1fd4, the provinces holding a fort building (the country cache, FUN_140940...), and adds the
+  forts under construction (entries 0x28c7). The count term below half is (half - ncap) x 2 / half + 1 as the
+  disassembly reads (0x14011805b: EDX = half, [RBP + 0xb8] = ncap), negative, so no country below half its allowance
+  starts a fort.
+- **Why no capital was fortified.** AI_FORT_PER_DEV_RATIO and FORT_CAPITAL_DESIRE are registered with `FUN_1414a7650`,
+  whose value is `(longlong)` of the lua number (`FUN_1417eb890`), so FORT_CAPITAL_DESIRE 0.5 is 0 and the capital term
+  vanishes; the capital keeps only its higher target (wanted level + 1).
+- Assumed: the country's fort type (+0x2028) is the unlocked `influencing_fort` building with the highest fort_level.
+  Not ported: the +2 allowance for governments with `FUN_1407ac110`; the lower fort type below half (never chosen).
 
 ## Saving for a chosen building (2026-12-11)
 
@@ -2543,9 +2556,8 @@ counts it, `FUN_14011dc00` repays from it); the port had read it as subjects. Fi
 
 **Forts in the same choice.** The EU4 saves (1446 - 1455) show 1 - 5 new forts a year; every builder had at least half
 its allowance (round(development / 75) + 1) built already, as `FUN_1401174d0`'s count term requires (negative below
-half). No capital was fortified in 1447 - 1449 although 549 capitals have only `capital_city`'s level 1, which the
-reading above would value far above any building; the cause (`FUN_14032acb0`'s slot test, or the unit of +0x2de0) is
-not found, so the fort selector stays unported.
+half). No capital was fortified in 1447 - 1449 although 549 capitals have only `capital_city`'s level 1: the capital
+desire define is read as a whole number, 0 (see "Where the AI builds forts"); the selector is now ported.
 
 ## Why Mercator declares 3 - 4 times as many wars (measured 2026-12-11)
 

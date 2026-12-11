@@ -141,6 +141,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	// Terrain rules (map/terrain.txt categories): movement_cost and supply_limit per terrain key, read as plain text.
 	std::unordered_map<std::string, std::pair<float, float>> terrain_rules;
 	std::unordered_map<std::string, float> terrain_development_cost; // map/terrain.txt local_development_cost
+	std::unordered_map<std::string, int> terrain_defence; // map/terrain.txt defence
 	std::unordered_set<unsigned> inland_sea_ids; // sea zones in an `inland_sea = yes` category's terrain_override (galley waters)
 	if(frontend_ui)
 		if(const auto path = files.resolve("map/terrain.txt"); !path.empty()) {
@@ -183,6 +184,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 							};
 							terrain_rules[key] = {value("movement_cost", 1.f), value("supply_limit", 5.f)};
 							terrain_development_cost[key] = value("local_development_cost", 0.f);
+							terrain_defence[key] = int(value("defence", 0.f));
 							if(const auto flag = block.find("inland_sea"); flag != std::string_view::npos &&
 									block.substr(flag, 40).find("yes") != std::string_view::npos)
 								if(const auto list = block.find("terrain_override"); list != std::string_view::npos) {
@@ -960,6 +962,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					profile.movement_cost = rule->second.first;
 					profile.terrain_supply = rule->second.second;
 				}
+				if(const auto found = terrain_defence.find(terrain); found != terrain_defence.end()) profile.terrain_defence = found->second;
 				profile.area = intern_province_label(term(area));
 				profile.inland_sea = inland_sea_ids.contains(unsigned(id)) || terrain == "inland_ocean";
 				profile.region = intern_province_label(term(region));

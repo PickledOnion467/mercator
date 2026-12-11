@@ -1790,6 +1790,11 @@ inline void preview_advance_military_day(preview_catalog& catalog, std::mt19937&
 		preview_military_sim_rules const* rules_override = nullptr) {
 	auto const& rules = rules_override ? *rules_override : catalog.sim_rules;
 	catalog.map_size = map_size;
+	// Foreign armies seen in each province today (the province history FUN_140197670 reads back 100 days).
+	if(catalog.province_foreign_army.size() != catalog.owners.size()) catalog.province_foreign_army.assign(catalog.owners.size(), {0u, 0u});
+	for(auto const& army : catalog.armies)
+		if(army.location < catalog.owners.size() && catalog.owners[army.location] && catalog.owners[army.location] != army.owner)
+			catalog.province_foreign_army[army.location] = {uint32_t(catalog.today), army.owner};
 	for(size_t i = 0; i < catalog.armies.size(); ++i) {
 		auto& army = catalog.armies[i];
 		if(army.state != preview_army::activity::moving && army.state != preview_army::activity::retreating) continue;

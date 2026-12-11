@@ -4262,16 +4262,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								if(by[t].first) dump << "aggressive_expansion_by " << data.catalog.countries[t].tag << ' ' << by[t].first << ' ' << by[t].second << '\n';
 						}
 						{
-							size_t scores = 0, domineering = 0, subjects = 0, hostile = 0, claims_held = 0;
+							size_t scores = 0, domineering = 0, subjects = 0, hostile = 0, claims_held = 0, forts_held = 0;
 							for(auto const& prof : data.catalog.province_profiles) claims_held += prof.claim_countries.size();
 							for(auto const& k : data.catalog.countries) {
 								if(!k.owned) continue;
 								hostile += k.ai_hostile.size();
+								forts_held += size_t(k.forts);
 								scores += k.ai_vassal_score.size();
 								domineering += k.ai_domineering.size();
 								subjects += k.overlord != 0;
 							}
-							dump << "vassal_scores " << scores << " domineering " << domineering << " subjects " << subjects << " hostile " << hostile << " claims " << claims_held << '\n';
+							dump << "vassal_scores " << scores << " domineering " << domineering << " subjects " << subjects << " hostile " << hostile << " claims " << claims_held << " forts " << forts_held << '\n';
 						}
 						// Coalitions: the members against each target, and each AI's preferred target and score (points).
 						for(auto const& k : data.catalog.countries) {

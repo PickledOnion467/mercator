@@ -42,6 +42,7 @@
 #include "eu4_preview_military_sim.hpp"
 #include "eu4_preview_ai_threat.hpp"
 #include "eu4_preview_ai_spending.hpp"
+#include "eu4_preview_ai_buildings.hpp"
 #include "eu4_preview_ai_alliances.hpp"
 #include "eu4_preview_ai_rivals.hpp"
 #include <filesystem>
@@ -378,6 +379,41 @@ int main(int argc, char** argv) {
 				"Modded TRUCE_YEARS did not change the truce length");
 			expect(preview_military_sim_rules::from(vanilla_defines).siege_win == 20 && preview_military_sim_rules::from(mod_defines).siege_win == 15,
 				"Modded SIEGE_WIN did not reach the siege rules");
+			// The fort AI (FUN_1401174d0): FORT_CAPITAL_DESIRE is a whole-number define, so the base game's 0.5 adds nothing
+			// and no fort beats the spender's 0.01; the mod's 2 adds 2 x 2 x 1000 to the capital's sum (value 4.48 x 1.5 /
+			// 200 = 0.0336).
+			const auto fort_pick = [](preview_defines const& defines) {
+				preview_catalog catalog;
+				catalog.defines = defines;
+				catalog.countries.resize(2);
+				catalog.countries[1].owned = true;
+				catalog.countries[1].capital = 2;
+				catalog.owners = {0, 1, 1};
+				catalog.controllers = {0, 1, 1};
+				catalog.province_profiles.resize(3);
+				for(uint16_t p = 1; p < 3; ++p) {
+					catalog.province_profiles[p].original_id = p;
+					catalog.province_profiles[p].development = {4, 3, 3};
+					catalog.province_profiles[p].building_slots = 2;
+				}
+				catalog.province_profiles[2].fort_level = 1; // capital_city
+				catalog.neighbors = {{}, {2}, {1}};
+				preview_catalog::building_def fort;
+				fort.key = "synthetic_fort";
+				fort.cost = 200;
+				fort.months = 1;
+				fort.influencing_fort = true;
+				fort.unlock_tree = 2;
+				fort.modifiers = {{"fort_level", 2.0}};
+				catalog.building_defs.push_back(fort);
+				double best = 0.01;
+				int b = -1;
+				uint16_t p = 0;
+				preview_ai_fort_choice(catalog, 1, 1444, best, b, p);
+				return b < 0 ? 0 : int(p);
+			};
+			expect(fort_pick(vanilla_defines) == 0, "With FORT_CAPITAL_DESIRE read as a whole number (0) no fort should beat the threshold");
+			expect(fort_pick(mod_defines) == 2, "Modded FORT_CAPITAL_DESIRE did not make the AI fortify its capital");
 			expect(preview_recruit_days(vanilla, 0) == 60 && preview_recruit_days(modded_catalog, 0) == 45,
 				"Modded INFANTRY_TIME did not change the recruitment time");
 			expect(preview_recruit_men(vanilla, 3) == 200.0 && preview_recruit_men(modded_catalog, 3) == 120.0 && preview_recruit_men(modded_catalog, 0) == 1000.0,

@@ -154,6 +154,13 @@ failed.
   goal's peace_options. The subject type made is `vassal` (a vanilla key; a mod without it gets its first subject
   type). Eu4.exe literals: the strength limits 330 / 660 / 3000, the 2-subject limit, the opinion limits -100 / -24,
   the score's 50 and x 2, the log sizes 1 / 2 / 3 by personality key (ai_capitalist, ai_diplomat).
+- **Where the AI builds forts** (`preview_ai_fort_choice`). AI_FORT_PER_DEV_RATIO, FORT_CAPITAL_DESIRE,
+  FORT_ON_BORDER_MULT and FORT_NEXT_TO_FORT_MULT come from the overlay; the fort building is any `influencing_fort`
+  building, its level the building's `fort_level`, terrain `defence` comes from `map/terrain.txt`, and the scripted
+  factor is the building's `ai_will_do`. The first two are whole-number defines in eu4.exe (the lua number cast to an
+  integer), so Mercator truncates them too: the base game's FORT_CAPITAL_DESIRE 0.5 counts as 0, a mod's 2 counts.
+  `mercator_sim_overrides` checks that a modded FORT_CAPITAL_DESIRE makes the AI fortify its capital. Eu4.exe
+  literals: 0.9 / 0.8 / 0.5 need factors, / 30, x 3 / x 1.5, / 200, the loan term's 0.5, the 100-day history.
 - **`MIN_FAVOURS_FOR_ADDING_TRUST`** (100) is not read. Its use in FUN_1402f8900's callers is not yet traced.
 - **Fitted factor.** `manufactory_goods_factor = 2.0` (`eu4_preview_economy.hpp`) was measured on a modded save, not
   taken from eu4.exe.
