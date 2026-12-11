@@ -321,7 +321,20 @@ inline std::vector<uint16_t> preview_ai_colonies_month(preview_catalog& catalog,
 			if(d > range) continue;
 			if(!best || d < best_distance) { best = uint16_t(p); best_distance = d; }
 		}
-		if(!best) continue;
+		if(!best) {
+			if(debug && catalog.today % 365 < 30) {
+				double known = 1e30, unknown = 1e30; unsigned unknown_id = 0;
+				for(size_t p = 1; p < n; ++p) {
+					if(catalog.owners[p] || taken[p] || catalog.water_province[p] || catalog.impassable[p]) continue;
+					double d = 1e30;
+					for(const auto q : ports) d = std::min(d, double(preview_province_distance(catalog, q, uint16_t(p), map_size)));
+					if(preview_knows_province(catalog, c, uint16_t(p))) known = std::min(known, d);
+					else if(d < unknown) { unknown = d; unknown_id = catalog.province_profiles[p].original_id; }
+				}
+				std::fprintf(stderr, "ai colony none %s ports %zu range %.0f nearest known %.0f unknown %.0f (%u) colonists %d explore %d\n", k.tag.c_str(), ports.size(), range, known, unknown, unknown_id, colonists, int(preview_country_modifier(k, "may_explore") > 0));
+			}
+			continue;
+		}
 		const double speed = std::max(0.1, 1.0 + preview_country_modifier(k, "envoy_travel_time"));
 		catalog.colonies.push_back({best, c, int(0.3 * (best_distance + 1.0) * speed) + 1, 0});
 		taken[best] = 1;
