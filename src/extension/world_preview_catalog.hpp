@@ -1027,6 +1027,10 @@ struct preview_catalog {
 	// at 1,000 settlers).
 	struct colony { uint16_t province = 0; unsigned owner = 0; int travel_days = 0; int settlers = 0; };
 	std::vector<colony> colonies;
+	// Fabricated claims (eu4_preview_ai_claims.hpp): diplomats on the way (arrival day) and the claims made (day made).
+	struct fabrication { uint16_t province = 0; unsigned country = 0; uint32_t day = 0; };
+	std::vector<fabrication> fabrications, fabricated_claims;
+	glm::vec2 map_size{}; // map texels, set by the daily simulation (the AI's border distances outside it)
 	// Discovery spread (eu4.exe province +0x5a8 / +0x5c0): per province, the day each technology group and each religion
 	// first discovered it (preview_discovery_month).
 	std::vector<std::unordered_map<std::string, int>> discovery_group_day, discovery_religion_day;

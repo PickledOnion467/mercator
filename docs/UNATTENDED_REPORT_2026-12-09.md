@@ -1424,3 +1424,15 @@ FUN_1403518f0 measures the colonial range from the colonial subjects' ports too 
 ## Stuck battles fixed (2026-12-10)
 
 A land battle that opened with one side unable to fight was closed without resetting either side's armies, which then stayed "fighting" for good: the main cause of wars standing at war score 0 for years over land. Such a side now loses and retreats. Checks: build clean, 11/11, exactness 1444 and 1445 identical, guard unchanged, serial = parallel (new year hashes 066d3870 / a6262311). 30 years: countries 579 -> 568 (EU4 502), wars running in 1474 9 -> 5.
+
+## Calls to arms: enemies too far away (2026-12-11)
+
+Ported DIPLO_ENEMIES_TOO_FAR_AWAY (FUN_140395c70): an ally farther than CONQUEST_INTEREST_DISTANCE (100) from every enemy loses up to 1000 from its call score. Choice: the rival variant and the enemy-list exemption are left out (Mercator keeps no rivals). Checks: build clean, 11/11, exactness 1444 and 1445 identical, guard unchanged, serial = parallel (b5934069 / 4e1e47a1). Effect small (wars started in 55 years 101 -> 97).
+
+## The AI fabricates claims (2026-12-11)
+
+Mercator's AI never fabricated claims; in EU4 most wars (289 of 476 started 1475 - 1599 in the study) are cb_conquest wars on claims. Ported the fabricate-claim action's AI score, cost and effect (FUN_140576a40, FUN_140577350, FUN_140575490) and CLAIM_LOSE. Choices: the AI's choice among all its diplomatic actions is not ported (an AI with a free diplomat and the power fabricates on its best province each month); the diplomat's travel time is distance / DIPLOMAT_SPEED (inferred); the score's attitude, personality and weight terms are left out. Checks: build clean, 11/11, exactness 1444 identical, 1445 num_of_allies 125 -> 127 (all values 25,216 -> 25,218, no type lost), guard unchanged, serial = parallel (64ffecf7 / 34d78e67). 55 years: wars started 97 -> 147 (EU4 247 in 50 years), wars running 10 - 16 (EU4 11 - 13).
+
+## Whole game after the battle fix (u8, ca83a7c)
+
+1820: countries 534 (u7 551, EU4 122), wars 8 (13, EU4 7), alliances 812 (670, EU4 132), development 52,119 (50,413, EU4 60,965), regiments 6,991 (8,155, EU4 14,480); 17.1 s a year.

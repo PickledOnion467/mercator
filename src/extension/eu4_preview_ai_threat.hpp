@@ -436,7 +436,7 @@ inline preview_war_feasibility preview_ai_war_feasibility(preview_catalog const&
 		unsigned a, unsigned t, glm::vec2 map_size) {
 	preview_war_feasibility f;
 	if(!a || !t || a >= catalog.countries.size() || t >= catalog.countries.size()) return f;
-	const auto [ours, theirs] = preview_war_sides(catalog, a, t);
+	const auto [ours, theirs] = preview_war_sides(catalog, a, t, &owned);
 	const auto border_a = preview_border_provinces(catalog, owned, a), border_t = preview_border_provinces(catalog, owned, t);
 	const auto at_war = [&](unsigned x) {
 		return std::ranges::any_of(catalog.wars, [&](auto const& w) {
@@ -516,6 +516,7 @@ struct preview_ai_war_inputs {
 	bool ready = false;
 };
 inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::vec2 map_size, std::mt19937& dice) {
+	catalog.map_size = map_size;
 	const size_t n = catalog.countries.size();
 	preview_ai_war_inputs in;
 	const auto inputs = [&]() -> preview_ai_war_inputs& {

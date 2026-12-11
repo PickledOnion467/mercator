@@ -3319,6 +3319,30 @@ inline void preview_ai_reforms(preview_catalog& catalog, int year, std::mt19937&
 		preview_enact_reform(catalog, id, chosen, year);
 	}
 }
+inline std::vector<uint16_t> preview_border_provinces(preview_catalog const& catalog, std::vector<std::vector<uint16_t>> const& owned, unsigned x);
+inline int preview_border_distance(preview_catalog const& catalog, std::vector<uint16_t> const& a, std::vector<uint16_t> const& b, glm::vec2 map_size,
+		bool touch_only);
+// Each country's provinces, for the border distances of calls to arms.
+inline std::vector<std::vector<uint16_t>> preview_owned_provinces(preview_catalog const& catalog) {
+	std::vector<std::vector<uint16_t>> owned(catalog.countries.size());
+	for(size_t p = 1; p < catalog.owners.size(); ++p)
+		if(catalog.owners[p] && catalog.owners[p] < owned.size()) owned[catalog.owners[p]].push_back(uint16_t(p));
+	return owned;
+}
+// The called country's border distance to its nearest enemy (FUN_1402d21e0 over the enemies; each side's own and
+// subjects' provinces, as FUN_1402d0b30 takes them). -1 when the map size is not known yet.
+inline int preview_call_enemy_distance(preview_catalog const& catalog, std::vector<std::vector<uint16_t>> const& owned, unsigned called,
+		std::vector<unsigned> const& enemies) {
+	if(catalog.map_size.x <= 0 || called >= owned.size()) return -1;
+	const auto mine = preview_border_provinces(catalog, owned, called);
+	int best = 0xffff;
+	for(const auto e : enemies) {
+		if(e >= owned.size()) continue;
+		best = std::min(best, preview_border_distance(catalog, mine, preview_border_provinces(catalog, owned, e), catalog.map_size, false));
+		if(best == 0) break;
+	}
+	return best;
+}
 // An AI ally's answer to a call to arms: eu4.exe's call action accepts when its score (FUN_140542b00 ->
 // FUN_140395c70) is above 0 (FUN_1405426d0, AI_WILL_NOT_ACCEPT_CALL); docs/EU4_AI_TRACE.md "Call-to-arms score".
 // `called` is asked by `caller` to fight `enemies` (the other side's countries); `defensive` is the call's defensive
@@ -3339,7 +3363,8 @@ inline void preview_ai_reforms(preview_catalog& catalog, int year, std::mt19937&
 // Not ported, for want of inputs (noted in docs/UNATTENDED_REPORT_2026-12-09.md): the attitude terms (toward the caller
 // and the enemies), opinion (of the caller when negative, of each enemy / 10), generals' traits, favours, the offensive
 // call's other-war and stability-cost terms, the defensive +50 case, coalition, empire and subject rules.
-inline int preview_call_to_arms_score(preview_catalog const& catalog, unsigned called, unsigned caller, std::vector<unsigned> const& enemies, bool defensive) {
+inline int preview_call_to_arms_score(preview_catalog const& catalog, unsigned called, unsigned caller, std::vector<unsigned> const& enemies, bool defensive,
+		int enemy_distance = -1) {
 	auto const& k = catalog.countries[called];
 	int score = 0;
 	if(std::ranges::find(enemies, called) != enemies.end()) return -1000;
@@ -3349,6 +3374,13 @@ inline int preview_call_to_arms_score(preview_catalog const& catalog, unsigned c
 	}
 	if(k.last_bankruptcy != INT_MIN && int(catalog.today) - k.last_bankruptcy < 5 * 365) score -= 1000;
 	if(defensive) score += 30;
+	// DIPLO_ENEMIES_TOO_FAR_AWAY (FUN_140395c70): when neither the called country nor its subjects come within
+	// CONQUEST_INTEREST_DISTANCE (100, DAT_14233e540) of an enemy (the border distance FUN_1402d21e0, the minimum over
+	// the enemies), - min(1000, distance - 100). The call's flag +0x48, which turns the test off when clear, is set by
+	// both callers (the declaration's calls FUN_140502e80 and the AI's FUN_140133b70; cleared only for some coalition
+	// calls, FUN_140506290). Not ported: the exemption for an enemy in the called country's FUN_1400e66a0 list and the
+	// rival case (DIPLO_RIVAL_ENEMIES_TOO_FAR_AWAY, FUN_1403d2d00); Mercator keeps no rivals.
+	if(enemy_distance > 100) score -= std::min(1000, enemy_distance - 100);
 	score += (int(preview_start_trust(catalog, called, caller)) - 50) / 2;
 	score += int(5.0 * preview_country_modifier(k, "diplomatic_reputation"));
 	int regiments = 0;
@@ -3378,7 +3410,11 @@ inline int preview_call_to_arms_score(preview_catalog const& catalog, unsigned c
 }
 // The two sides a war of attacker on defender would have (preview_declare_war, and the AI's feasibility coalition):
 // each leader with its subjects whose type joins_overlords_wars, then the allies who accept the call, defender first.
-inline std::pair<std::vector<unsigned>, std::vector<unsigned>> preview_war_sides(preview_catalog const& catalog, unsigned attacker, unsigned defender) {
+inline std::pair<std::vector<unsigned>, std::vector<unsigned>> preview_war_sides(preview_catalog const& catalog, unsigned attacker, unsigned defender,
+		std::vector<std::vector<uint16_t>> const* owned_in = nullptr) {
+	std::vector<std::vector<uint16_t>> owned_here;
+	if(!owned_in && catalog.map_size.x > 0) owned_here = preview_owned_provinces(catalog);
+	auto const& owned = owned_in ? *owned_in : owned_here;
 	struct { std::vector<unsigned> attackers, defenders; } war{{attacker}, {defender}};
 	const auto join_subjects = [&](std::vector<unsigned>& side, unsigned leader) {
 		for(unsigned s = 1; s < catalog.countries.size(); ++s) {
@@ -3397,7 +3433,7 @@ inline std::pair<std::vector<unsigned>, std::vector<unsigned>> preview_war_sides
 		for(const auto ally : allies) {
 			if(!ally || ally >= catalog.countries.size() || !catalog.countries[ally].owned) continue;
 			if(std::ranges::find(war.attackers, ally) != war.attackers.end() || std::ranges::find(war.defenders, ally) != war.defenders.end()) continue;
-			if(preview_call_to_arms_score(catalog, ally, leader, other, defensive) > 0) side.push_back(ally);
+			if(preview_call_to_arms_score(catalog, ally, leader, other, defensive, owned.empty() ? -1 : preview_call_enemy_distance(catalog, owned, ally, other)) > 0) side.push_back(ally);
 		}
 	};
 	call_allies(war.defenders, war.attackers, defender, true);

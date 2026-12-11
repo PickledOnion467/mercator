@@ -2262,3 +2262,36 @@ moved, besieged or met another army, and their war stood at war score 0 for year
 and Frankfurt's armies together in one province, one idle and one "fighting"). Now such a side loses at once and
 retreats like any beaten side, as in eu4.exe, where a regiment under 0.01 morale leaves the battle (combat.cpp) and a side
 with none left is beaten. 30 years: countries 579 -> 568 (EU4 502), wars running in 1474 9 -> 5 (EU4 9).
+
+## Calls to arms: enemies too far away (2026-12-11)
+
+FUN_140395c70 (the call-to-arms score) subtracts min(1000, d - CONQUEST_INTEREST_DISTANCE) when d, the called
+country's border distance (FUN_1402d21e0, its own and its subjects' provinces) to its nearest enemy, is above
+CONQUEST_INTEREST_DISTANCE (100, DAT_14233e540; DIPLO_ENEMIES_TOO_FAR_AWAY). The test runs when the call action's flag
++0x48 is set: the declaration's calls (FUN_140502e80) and the AI's (FUN_140133b70) set it; the coalition call
+(FUN_140506290) sets it to the negation of its parameter. Ported in preview_call_to_arms_score / preview_war_sides
+(also the AI's feasibility coalition). Not ported: the exemption when the enemy is in the called country's
+FUN_1400e66a0 list, the rival variant (FUN_1403d2d00, DIPLO_RIVAL_ENEMIES_TOO_FAR_AWAY), and the other-war vetoes of
+the same function (DIPLO_MULTI_WARS -1000, DIPLO_FIGHTING_OTHER_WAR -30 / -50 / -1000), whose conditions (local
+flags and FUN_1403b3030 comparisons) are not read yet. 55 years: wars started 101 -> 97; most allies are neighbours.
+
+## Fabricating claims (2026-12-11)
+
+The fabricate-claim action's vtable is 141c7dfe0: +0xc0 the AI's score FUN_140576a40, +0x110 the cost FUN_140577350,
++0x40 the execution FUN_140575490 (pays, then FUN_140a069c0 adds the claim at once), validity FUN_140576250
+(FABRICATECLAIMDESC_AT_WAR, IS_SUBJECT_OF, NATIVES_CANT_FABRICATE).
+- Score (thousandths): 0 for a province the actor claims or cores, of its overlord or an ally; v = the province's
+  conquest value (+0x470, conquer_prov), 0 below PEACE_TERMS_PROVINCE_STRATEGY_THRESHOLD (1; loaded by FUN_1414a7650,
+  the whole-number loader that also reads CLAIM_LOSE, unlike FUN_1414a6e90 for fixed point); (BASE_FACTOR 25 + v x
+  STRATEGY_FACTOR 0.5) x OTHER_CB_FACTOR (0) with another usable casus belli (FUN_140d9c8d0) x NOT_ADJACENT_FACTOR
+  (0.5) x HRE_EMPEROR_FACTOR (0.5) or HRE_FACTOR (0.75). Further terms not read: attitude predicates, the +0x4e8
+  weight, the personality multiplier, the FUN_140aefd80 divisor and the +0x13a0 count, the human-target difficulty
+  scaling, and the subject path (VASSAL_FABRICATE_CLAIMS).
+- Cost: FABRICATE_CLAIM_COST (20) x (1 + fabricate_claims_cost (modifier 0xa2) + 0.5 when both are in the HRE + 0.25 x
+  the actor's claims on the target's provinces), at least x 0.1, rounded, at most 90.
+- Ported in eu4_preview_ai_claims.hpp (monthly; claims lost after CLAIM_LOSE 25 years). The AI's choice among all its
+  diplomatic actions is not ported: an AI with a free diplomat and the power fabricates on its best province each
+  month; travel = distance / DIPLOMAT_SPEED (20) days (inferred). EU4's 1450 save holds about 2,260 claims, 1460 about
+  3,000; Mercator fabricates about 180 a year.
+- 55 years: wars started 97 -> 147 (EU4 247 in 1445 - 1494), wars running 3 - 6 -> 10 - 16 (EU4 11 - 13); countries in
+  1474 578 (EU4 502).

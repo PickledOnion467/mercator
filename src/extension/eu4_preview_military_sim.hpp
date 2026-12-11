@@ -1656,6 +1656,7 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 // province with enemies starts a battle there; then battles fight.
 inline void preview_advance_military_day(preview_catalog& catalog, std::mt19937& dice, glm::vec2 map_size,
 		preview_military_sim_rules const& rules = {}) {
+	catalog.map_size = map_size;
 	for(size_t i = 0; i < catalog.armies.size(); ++i) {
 		auto& army = catalog.armies[i];
 		if(army.state != preview_army::activity::moving && army.state != preview_army::activity::retreating) continue;

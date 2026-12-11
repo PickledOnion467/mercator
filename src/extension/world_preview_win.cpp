@@ -112,6 +112,7 @@ struct preview_clock_profile {
 #include "eu4_preview_ai_buildings.hpp"
 #include "eu4_preview_ai_alliances.hpp"
 #include "eu4_preview_ai_annex.hpp"
+#include "eu4_preview_ai_claims.hpp"
 #include "eu4_preview_colonies.hpp"
 #include "eu4_preview_ai_attitude.hpp"
 namespace extension {
@@ -1831,6 +1832,10 @@ struct preview {
 						set_province_ownership(p, owner, controller);
 					}
 					if(!changed.empty()) preview_aggregate_economy(data.catalog);
+				}
+				if(static const bool no_ai_claims = std::getenv("MERCATOR_NO_AI_CLAIMS") != nullptr; !no_ai_claims) {
+					const preview_clock_profile _p("ai_fabricate_month");
+					preview_ai_fabricate_month(data.catalog, unsigned(frontend.playing_country()));
 				}
 				// Trade: each country's monthly income from its home node (eu4_preview_trade.hpp).
 				{ const preview_clock_profile _p("refresh_trade"); preview_refresh_trade(data.catalog); }
