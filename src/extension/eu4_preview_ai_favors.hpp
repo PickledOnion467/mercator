@@ -46,11 +46,13 @@ inline void preview_favors_month(preview_catalog& catalog, unsigned player) {
 		// Decay for the rest (records whose alliance has ended).
 		for(auto& rel : ca.favor_relations)
 			if(std::ranges::find(ca.allies, rel.target) == ca.allies.end()) rel.favors = std::max(0, rel.favors - 83);
-		// The AI buys trust.
+		// The AI buys trust (defines NDiplomacy.INCREASE_TRUST_COST and INCREASE_TRUST_AMOUNT, through the mod overlay).
 		if(a == player || a == catalog.rolled_player) continue;
+		const int cost = std::max(1, int(std::lround(catalog.defines.get("NDiplomacy.INCREASE_TRUST_COST", 10.0) * 1000.0)));
+		const int amount = catalog.defines.get_int("NDiplomacy.INCREASE_TRUST_AMOUNT", 5);
 		for(auto& rel : ca.favor_relations) {
 			if(std::ranges::find(ca.allies, rel.target) == ca.allies.end()) continue;
-			if(rel.favors >= 10 * 1000 && rel.trust_bought < 100) { rel.favors -= 10 * 1000; rel.trust_bought += 5; }
+			if(rel.favors >= cost && rel.trust_bought < 100) { rel.favors -= cost; rel.trust_bought += amount; }
 		}
 	}
 }

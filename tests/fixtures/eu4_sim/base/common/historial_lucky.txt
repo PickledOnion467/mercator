@@ -1,0 +1,5 @@
+# Synthetic: order is priority.
+AAA = { always = yes }
+BBB = { NOT = { exists = CCC } }
+CCC = { is_year = 1500 }
+DDD = { OR = { exists = AAA is_year = 1700 } }

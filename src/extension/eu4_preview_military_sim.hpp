@@ -596,6 +596,56 @@ inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owne
 // FUN_1402f36c0 with the power gain): one month of monarch power for every country, the AI's national focus already set.
 // With it the 1445.1.20 save has three monthly gains after the start (setup, Dec 1, Jan 1), as its powers show (Jaunpur
 // 112 -> 143 administrative: 3 x (8 + 2)).
+// The historical lucky nations (the default game rule; FUN_140761d20): common/historial_lucky.txt's tags in file order
+// ("Order here is the priority for taking them, if trigger is true"), skipping countries that do not exist, human players
+// and those whose trigger fails, until eight are lucky (the 8 is eu4.exe's own, iVar26 = 8 in FUN_140761d20; no define).
+// They carry the static modifier luck. With France played the 1444 start gives CAS, TUR, MOS, ENG, HAB, POR, MJZ and BRA,
+// the France 1445 save's luck = yes. The triggers are read with the start's facts: always, exists, is_year and
+// NOT/AND/OR; any other trigger counts as false and is reported on stderr. EU4 re-checks the list later in the game
+// (a tag such as SPA or GBR taking over); Mercator chooses once.
+inline bool preview_lucky_trigger(preview_catalog const& catalog, uint32_t parent, bool any) {
+	auto const& nodes = catalog.lucky_doc.nodes;
+	const auto exists = [&](std::string_view tag) {
+		return std::ranges::any_of(catalog.countries, [&](preview_country const& k) { return k.owned && k.tag == tag; });
+	};
+	bool result = !any;
+	for(auto n = nodes[parent].first_child; n; n = nodes[n].next_sibling) {
+		auto const& node = nodes[n];
+		bool holds = false;
+		if(node.block && node.key == "NOT") holds = !preview_lucky_trigger(catalog, n, true);
+		else if(node.block && node.key == "AND") holds = preview_lucky_trigger(catalog, n, false);
+		else if(node.block && node.key == "OR") holds = preview_lucky_trigger(catalog, n, true);
+		else if(!node.block && node.key == "always") holds = node.value == "yes";
+		else if(!node.block && node.key == "exists") holds = node.value == "yes" || node.value == "no" ? false : exists(node.value);
+		else if(!node.block && node.key == "is_year") holds = catalog.start_year >= std::atoi(node.value.c_str());
+		else std::fprintf(stderr, "historial_lucky.txt: trigger %s is not read (counts as false)\n", node.key.c_str());
+		if(any && holds) return true;
+		if(!any && !holds) return false;
+	}
+	return result;
+}
+inline void preview_choose_lucky_nations(preview_catalog& catalog) {
+	constexpr int lucky_nations = 8;
+	int chosen = 0;
+	for(auto const& [tag, trigger] : catalog.lucky_candidates) {
+		if(chosen >= lucky_nations) break;
+		for(size_t id = 1; id < catalog.countries.size(); ++id) {
+			auto& k = catalog.countries[id];
+			if(k.tag != tag || !k.owned || k.lucky) continue;
+			if(id == catalog.player || id == catalog.rolled_player) break;
+			if(!preview_lucky_trigger(catalog, trigger, false)) break;
+			k.lucky = true;
+			for(auto const& [key, value] : catalog.luck_modifiers) k.start_modifiers[key] += value;
+			++chosen;
+			break;
+		}
+	}
+	if(std::getenv("MERCATOR_LUCKY_DEBUG")) {
+		std::fprintf(stderr, "lucky nations (player %u, rolled %u):", catalog.player, catalog.rolled_player);
+		for(auto const& k : catalog.countries) if(k.lucky) std::fprintf(stderr, " %s", k.tag.c_str());
+		std::fprintf(stderr, "\n");
+	}
+}
 inline void preview_start_month_tick(preview_catalog& catalog) {
 	catalog.start_tick_done = true;
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {

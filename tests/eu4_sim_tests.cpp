@@ -1,0 +1,133 @@
+// Gameplay rules under synthetic mod data: the defines table read through the mod overlay (common/defines.lua, the
+// common/defines/ overrides, difficulty files, replace_path), and simulation steps whose behaviour must follow a modded
+// define without recompiling. Fixtures: tests/fixtures/eu4_sim (a base game and two mods).
+#include <filesystem>
+#include <sstream>
+#include <atomic>
+#include <functional>
+#include <iterator>
+#include <limits>
+#include <memory>
+#include <numeric>
+#include <stdexcept>
+#include <string_view>
+#include <tuple>
+#include <variant>
+#include <glm/glm.hpp>
+#include "simple_fs.hpp"
+#include "constants.hpp"
+#include "unordered_dense.h"
+#include "dcon_generated.hpp"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <fstream>
+#include <map>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+#include "world_preview_seasons.hpp"
+#include "world_preview_vegetation.hpp"
+#include "world_preview_catalog.hpp"
+#include "world_preview_clock.hpp"
+#include "eu4_preview_definitions.hpp"
+#include "eu4_preview_ai_favors.hpp"
+#include "eu4_preview_ai_claims.hpp"
+// Definitions of functions the simulation headers declare ahead (as world_preview_win.cpp gets them).
+#include "eu4_preview_military.hpp"
+#include "eu4_preview_advisors.hpp"
+#include "eu4_preview_technology.hpp"
+#include "eu4_preview_military_sim.hpp"
+#include <filesystem>
+#include <iostream>
+#include <stdexcept>
+
+using namespace extension;
+using namespace mercator::eu4;
+
+static void expect(bool passed, char const* message) {
+	if(!passed) throw std::runtime_error(message);
+}
+
+int main(int argc, char** argv) {
+	try {
+		expect(argc == 2, "Expected the synthetic simulation fixture directory");
+		const std::filesystem::path sim(argv[1]);
+		// Gameplay defines through the mod overlay, and simulation behaviour that follows them.
+		const DataFiles base_game(sim / "base");
+		const DataFiles modded(sim / "base", {read_mounted_mod(sim / "mod" / "descriptor.mod", sim / "mod")});
+		const DataFiles replaced(sim / "base", {read_mounted_mod(sim / "mod" / "descriptor.mod", sim / "mod"),
+			read_mounted_mod(sim / "replace" / "descriptor.mod", sim / "replace")});
+		const auto vanilla_defines = read_preview_defines(base_game), mod_defines = read_preview_defines(modded),
+			replaced_defines = read_preview_defines(replaced), hard_defines = read_preview_defines(base_game, "hard");
+		expect(vanilla_defines.get("NDiplomacy.INCREASE_TRUST_COST", -1) == 10 && vanilla_defines.get("NDiplomacy.FABRICATE_CLAIM_COST", -1) == 20 &&
+			vanilla_defines.get("NDiplomacy.FABRICATE_CLAIM_COST_MODIFIER_PER_CLAIM", -1) == 0.25 &&
+			vanilla_defines.get("NDiplomacy.AFTER_LIST", -1) == -7.5 && vanilla_defines.get("NGame.MAX_GOVERNMENT_REFORMS_PER_TIER", -1) == 16 &&
+			vanilla_defines.get("NGame.START_DATE", -1) == -1 && vanilla_defines.get("NAI.AGGRESSIVENESS", -1) == 200,
+			"Base defines.lua was not read by namespace");
+		expect(hard_defines.get("NAI.AGGRESSIVENESS", -1) == 999, "A difficulty file did not apply for its difficulty");
+		expect(mod_defines.get("NDiplomacy.INCREASE_TRUST_COST", -1) == 4 && mod_defines.get("NDiplomacy.INCREASE_TRUST_AMOUNT", -1) == 7 &&
+			mod_defines.get("NAI.AGGRESSIVENESS", -1) == 450 && mod_defines.get("NAI.DIPLOMATIC_INTEREST_DISTANCE", -1) == 150,
+			"A mod's common/defines override did not apply over the base game");
+		expect(replaced_defines.get("NDiplomacy.INCREASE_TRUST_AMOUNT", -1) == 2 && replaced_defines.get("NDiplomacy.INCREASE_TRUST_COST", -1) == 10 &&
+			replaced_defines.get("NAI.AGGRESSIVENESS", -1) == 200, "replace_path on common/defines did not drop the earlier layers' overrides");
+		// Two allied AI countries of equal manpower: favours buy trust at INCREASE_TRUST_COST for INCREASE_TRUST_AMOUNT.
+		const auto trust_after = [](preview_defines const& defines, int months) {
+			preview_catalog catalog;
+			catalog.defines = defines;
+			catalog.countries.resize(3);
+			for(unsigned c : {1u, 2u}) {
+				catalog.countries[c].owned = true;
+				catalog.countries[c].military.manpower = 10.0;
+				catalog.countries[c].allies = {3u - c};
+			}
+			for(int m = 0; m < months; ++m) preview_favors_month(catalog, 0);
+			return int(preview_start_trust(catalog, 1, 2));
+		};
+		expect(trust_after(vanilla_defines, 36) == 50 && trust_after(vanilla_defines, 61) == 55, "Base trust purchase timing changed");
+		expect(trust_after(mod_defines, 36) == 57, "Modded INCREASE_TRUST_COST/AMOUNT did not change the trust bought");
+		// The fabricate-claim cost follows FABRICATE_CLAIM_COST.
+		const auto claim_cost = [](preview_defines const& defines) {
+			preview_catalog catalog;
+			catalog.defines = defines;
+			catalog.countries.resize(3);
+			return preview_fabricate_cost(catalog, 1, 2);
+		};
+		expect(claim_cost(vanilla_defines) == 20 && claim_cost(mod_defines) == 33, "Modded FABRICATE_CLAIM_COST did not change the claim cost");
+		// Lucky nations from common/historial_lucky.txt (base game, then a mod's replacement file): file order, triggers,
+		// the player skipped, the cap of eight.
+		const auto lucky_after = [](DataFiles const& files, unsigned player, int year) {
+			preview_catalog catalog;
+			catalog.countries.resize(5);
+			char const* tags[] = {"", "AAA", "BBB", "CCC", "DDD"};
+			for(unsigned c = 1; c < 5; ++c) { catalog.countries[c].tag = tags[c]; catalog.countries[c].owned = true; }
+			catalog.countries[3].owned = false; // CCC does not exist
+			catalog.luck_modifiers = {{"global_unrest", -1.0}};
+			catalog.start_year = year;
+			catalog.player = player;
+			const auto path = files.resolve("common/historial_lucky.txt");
+			std::ifstream in(path, std::ios::binary);
+			catalog.lucky_doc = mercator::eu4::script::parse(std::string(std::istreambuf_iterator<char>(in), {}));
+			for(auto n = catalog.lucky_doc.nodes[0].first_child; n; n = catalog.lucky_doc.nodes[n].next_sibling)
+				catalog.lucky_candidates.emplace_back(catalog.lucky_doc.nodes[n].key, n);
+			preview_choose_lucky_nations(catalog);
+			std::string out;
+			for(unsigned c = 1; c < 5; ++c) if(catalog.countries[c].lucky) {
+				out += catalog.countries[c].tag;
+				expect(catalog.countries[c].start_modifiers["global_unrest"] == -1.0, "A lucky nation lacks the luck modifier");
+			}
+			return out;
+		};
+		expect(lucky_after(base_game, 0, 1444) == "AAABBBDDD", "Base historical lucky nations");
+		expect(lucky_after(base_game, 1, 1444) == "BBBDDD", "The player must not be a lucky nation");
+		expect(lucky_after(modded, 0, 1444) == "DDD", "A mod's historial_lucky.txt did not replace the base list");
+		std::cout << "Modded gameplay defines (namespaces, comments, overrides, difficulty files, replace_path) and the trust "
+			"purchase, claim cost and lucky nations under them passed\n";
+		return 0;
+	} catch(std::exception const& error) {
+		std::cerr << error.what() << '\n';
+		return 1;
+	}
+}

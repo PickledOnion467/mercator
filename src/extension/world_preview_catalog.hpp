@@ -1,6 +1,7 @@
 #pragma once
 #include "eu4_ui_layout.hpp"
 #include "mercator/eu4/script.hpp"
+#include "eu4_preview_defines.hpp"
 #include <climits>
 #include <optional>
 #include <set>
@@ -128,6 +129,8 @@ struct preview_country {
 	// Subjects at the start date (history/diplomacy): country index and localised subject type.
 	std::vector<std::pair<unsigned, std::wstring>> subjects;
 	bool is_emperor = false; // the Holy Roman Emperor at the start (history/diplomacy)
+	bool lucky = false; // a lucky nation (preview_choose_lucky_nations)
+	double setup_manpower = 0; // the pool after the start draw, before the setup's two monthly updates (eu4_preview_military.hpp)
 	bool is_elector = false; // an elector at the start (country history)
 	bool regency = false; // a regency council (history: the monarch has regent = yes)
 	bool consort_regent = false; // the regency is the former consort's (has_consort_regency)
@@ -597,6 +600,8 @@ struct preview_province_profile {
 };
 
 struct preview_catalog {
+	// common/defines.lua with common/defines/ overrides, through the mod overlay (eu4_preview_definitions.hpp read_preview_defines).
+	preview_defines defines;
 	std::filesystem::path root, development_sprite, ui_date_font;
 	std::function<std::filesystem::path(std::filesystem::path const&)> asset;
 	preview_sprite government_sprite, ui_campaign_button;
@@ -1074,6 +1079,14 @@ struct preview_catalog {
 	std::vector<double> province_loot_left;
 	std::vector<int> province_last_looted;
 	std::vector<std::pair<std::string, double>> devastation_modifiers, recovery_motivation_modifiers, corruption_modifiers, root_out_modifiers;
+	// Historical lucky nations (common/historial_lucky.txt, the default game rule): the candidates in file order with their
+	// triggers, the static modifier luck, and the start year the triggers are read at. Chosen at the start, once the
+	// player is known (preview_choose_lucky_nations).
+	mercator::eu4::script::Document lucky_doc;
+	std::vector<std::pair<std::string, uint32_t>> lucky_candidates; // tag, trigger node in lucky_doc
+	std::vector<std::pair<std::string, double>> luck_modifiers;
+	std::vector<std::string> papal_tags; // common/religions papacy papal_tag (vanilla: PAP)
+	int start_year = 0;
 	double occupied_devastation = .2, siege_devastation = .1, blockade_devastation = .25;
 	std::vector<int> province_conquered_year;
 	double nationalism_unrest = .5;

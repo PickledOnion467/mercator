@@ -16,7 +16,8 @@
 // The scores beat neutral's 750 and are only outbid by the 20,000,000 / 1,000,000 cases, which these pairs do not reach
 // in the scores read.
 namespace extension {
-inline std::string_view preview_ai_attitude(preview_catalog const& catalog, unsigned a, unsigned b, double high_liberty_desire = 50.0) {
+inline std::string_view preview_ai_attitude(preview_catalog const& catalog, unsigned a, unsigned b) {
+	const double high_liberty_desire = catalog.defines.get("NCountry.HIGH_LIBERTY_DESIRE", 50.0);
 	if(!a || !b || a == b || a >= catalog.countries.size() || b >= catalog.countries.size()) return {};
 	auto const& ka = catalog.countries[a];
 	auto const& kb = catalog.countries[b];

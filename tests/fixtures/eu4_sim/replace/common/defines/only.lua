@@ -1,0 +1,1 @@
+NDefines.NDiplomacy.INCREASE_TRUST_AMOUNT = 2

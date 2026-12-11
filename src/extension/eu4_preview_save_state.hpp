@@ -98,6 +98,13 @@ inline preview_import_report preview_import_save_state(preview_catalog& catalog,
 			}
 			double x = 0;
 			words >> x;
+			if(key == "luck") {
+				// The save's lucky nations replace the start's choice: the static modifier luck moves with them.
+				if((x != 0) != k.lucky)
+					for(auto const& [m, v] : catalog.luck_modifiers) k.start_modifiers[m] += x != 0 ? v : -v;
+				k.lucky = x != 0;
+				continue;
+			}
 			if(key == "stability") k.stability = x;
 			else if(key == "prestige") k.prestige = x;
 			else if(key == "legitimacy") k.legitimacy = x;

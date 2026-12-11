@@ -649,6 +649,12 @@ if(BUILD_TESTING AND MERCATOR_EU4_SDK)
 	endif()
 	set_property(TARGET mercator_ui_runtime_tests PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 	add_test(NAME mercator_ui_runtime COMMAND mercator_ui_runtime_tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/eu4_ui")
+	# Gameplay rules under synthetic mod data (tests/fixtures/eu4_sim): defines through the mod overlay and the
+	# simulation steps that read them.
+	add_executable(mercator_sim_tests tests/eu4_sim_tests.cpp)
+	target_link_libraries(mercator_sim_tests PRIVATE AliceCommon mercator_eu4)
+	set_property(TARGET mercator_sim_tests PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+	add_test(NAME mercator_sim_overrides COMMAND mercator_sim_tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/eu4_sim")
 endif()
 
 option(MERCATOR_GPU_TESTS "Run isolated Windows OpenGL smoke tests" OFF)

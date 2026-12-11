@@ -154,6 +154,7 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 		// The setup (FUN_140773b20) then runs the monthly update FUN_14075d690 twice; each runs CalcManpowerIncrease
 		// (FUN_14032a2a0: + the monthly increase, at most up to the maximum).
 		if(infantry >= 0) country.military.manpower -= std::min(200.0 * regiments, country.military.manpower / 2.0);
+		country.setup_manpower = country.military.manpower;
 		for(int month = 0; month < 2; ++month)
 			country.military.manpower = std::max(country.military.manpower, std::min(country.economy.max_manpower, country.military.manpower + country.economy.monthly_manpower));
 		// EU4's game start (decompiled: SetTreasury 0, then ChangeTreasury by max(2 x the country's tax figure, 50 ducats)).

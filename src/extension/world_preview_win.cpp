@@ -62,15 +62,6 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_catalog.hpp"
 #include "world_preview_clock.hpp"
 #include <map>
-// MERCATOR_CLOCK_PROFILE=<days>: time each step of the day (update_calendar) over that many days after the start.
-struct preview_clock_profile {
-	static inline bool on = false;
-	static inline std::map<std::string, double> ms;
-	char const* name;
-	std::chrono::steady_clock::time_point begin;
-	explicit preview_clock_profile(char const* n) : name(n), begin(on ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{}) {}
-	~preview_clock_profile() { if(on) ms[name] += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count(); }
-};
 #include "world_preview_visibility.hpp"
 #include "world_preview_controls_win.hpp"
 #include "eu4_preview_military_sim.hpp"
@@ -1656,6 +1647,26 @@ struct preview {
 						if(kind != "ruler") continue;
 						k.ruler_personalities.clear();
 						for(std::string p; words >> p;) k.ruler_personalities.push_back(p);
+					}
+				}
+				// The lucky nations, once the player (or a comparison run's save player) is known; the static modifier luck enters
+				// the economy at once. EU4's setup (FUN_140773b20) runs its two monthly updates with the lucky nations known; here
+				// they ran at import, so a lucky nation's pool gets what luck's recovery adds to them.
+				data.catalog.player = unsigned(frontend.playing_country());
+				{
+					std::vector<double> rate_before(data.catalog.countries.size());
+					for(size_t id = 0; id < data.catalog.countries.size(); ++id) rate_before[id] = data.catalog.countries[id].economy.monthly_manpower;
+					preview_choose_lucky_nations(data.catalog);
+					{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); }
+					for(size_t id = 1; id < data.catalog.countries.size(); ++id) {
+						auto& k = data.catalog.countries[id];
+						if(!k.lucky || !k.economy.known) continue;
+						const auto setup = [&](double rate) {
+							double pool = k.setup_manpower;
+							for(int month = 0; month < 2; ++month) pool = std::max(pool, std::min(k.economy.max_manpower, pool + rate));
+							return pool;
+						};
+						k.military.manpower = std::min(k.economy.max_manpower, k.military.manpower + setup(k.economy.monthly_manpower) - setup(rate_before[id]));
 					}
 				}
 				// A history regency council (monarch regent = yes: "Native Council", "Vijece") of a republic or a native government

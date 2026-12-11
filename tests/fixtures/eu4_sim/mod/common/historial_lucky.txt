@@ -1,0 +1,3 @@
+# The mod's own lucky nations: a different order and set.
+DDD = { always = yes }
+CCC = { NOT = { is_year = 1500 } }

@@ -45,7 +45,7 @@ inline int preview_annex_progress(preview_catalog const& catalog, unsigned overl
 		if(catalog.owners[p] == subject && catalog.controllers[p] && catalog.controllers[p] != subject) return 0;
 	if(o.military.power[1] < 1.0) return 0;
 	const double ld = std::clamp(s.liberty_desire, 0.0, 100.0);
-	if(ld >= 50.0) return 0;
+	if(ld >= catalog.defines.get("NDiplomacy.DIPLOANNEX_LIBERTY_THRESHOLD", 50.0)) return 0;
 	int p = 2;
 	if(!o.religion_key.empty() && o.religion_key == s.religion_key) ++p;
 	if(!o.culture_group_key.empty() && o.culture_group_key == s.culture_group_key) ++p;
@@ -124,7 +124,7 @@ inline std::vector<uint16_t> preview_ai_annex_month(preview_catalog& catalog, un
 			if(s >= catalog.countries.size() || catalog.countries[s].overlord != o || !catalog.countries[s].owned) continue;
 			if(!preview_can_annex_type(catalog, catalog.countries[s].subject_type)) continue;
 			// A subject for at least INTEGRATE_VASSAL_MIN_YEARS (10, 14233f96c; ANNEXINVALID in FUN_140519430).
-			if(catalog.start_days + int(catalog.today) - catalog.countries[s].subject_since < 10 * 365) continue;
+			if(catalog.start_days + int(catalog.today) - catalog.countries[s].subject_since < catalog.defines.get_int("NDiplomacy.INTEGRATE_VASSAL_MIN_YEARS", 10) * 365) continue;
 			if(preview_annex_progress(catalog, o, s) <= 0) continue;
 			double dev = 0;
 			for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)

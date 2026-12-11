@@ -51,9 +51,10 @@ inline int preview_fabricate_cost(preview_catalog const& catalog, unsigned actor
 			++claims;
 	int factor = 1000 + int(std::lround(preview_country_modifier(a, "fabricate_claims_cost") * 1000.0));
 	if(in_hre(actor) && in_hre(target)) factor += 500;
-	factor += claims * 250;
+	factor += claims * int(std::lround(catalog.defines.get("NDiplomacy.FABRICATE_CLAIM_COST_MODIFIER_PER_CLAIM", 0.25) * 1000.0));
 	factor = std::max(factor, 100);
-	const int cost = (factor * 20 + 500) / 1000 * 1000; // FABRICATE_CLAIM_COST x factor, rounded half up
+	const int base = catalog.defines.get_int("NDiplomacy.FABRICATE_CLAIM_COST", 20);
+	const int cost = (factor * base + 500) / 1000 * 1000; // FABRICATE_CLAIM_COST x factor, rounded half up
 	return std::min(90000, cost) / 1000;
 }
 inline int preview_fabricate_score(preview_catalog const& catalog, unsigned actor, uint16_t p, int value) {
@@ -66,14 +67,17 @@ inline int preview_fabricate_score(preview_catalog const& catalog, unsigned acto
 	if(std::ranges::find(prof.core_countries, actor) != prof.core_countries.end()) return 0;
 	if(a.overlord == owner || catalog.countries[owner].overlord == actor) return 0;
 	if(std::ranges::find(a.allies, owner) != a.allies.end()) return 0;
-	if(value < 1) return 0;
-	if(preview_any_casus_belli(catalog, actor, owner)) return 0; // x DIPLOMATIC_ACTION_FABRICATE_CLAIM_OTHER_CB_FACTOR (0)
-	int score = 25000 + value * 500;
-	if(!preview_borders_country(catalog, p, actor)) score = score * 500 / 1000;
+	auto const& d = catalog.defines;
+	const auto permille = [&](char const* key, double fallback) { return int(std::lround(d.get(key, fallback) * 1000.0)); };
+	if(value < d.get_int("NAI.PEACE_TERMS_PROVINCE_STRATEGY_THRESHOLD", 1)) return 0;
+	int score = permille("NAI.DIPLOMATIC_ACTION_FABRICATE_CLAIM_BASE_FACTOR", 25.0) + value * permille("NAI.DIPLOMATIC_ACTION_FABRICATE_CLAIM_STRATEGY_FACTOR", 0.5);
+	if(preview_any_casus_belli(catalog, actor, owner)) score = int(int64_t(score) * permille("NAI.DIPLOMATIC_ACTION_FABRICATE_CLAIM_OTHER_CB_FACTOR", 0.0) / 1000);
+	if(score <= 0) return 0;
+	if(!preview_borders_country(catalog, p, actor)) score = int(int64_t(score) * permille("NAI.DIPLOMATIC_ACTION_FABRICATE_CLAIM_NOT_ADJACENT_FACTOR", 0.5) / 1000);
 	const auto cap = a.capital;
 	const bool actor_hre = cap && cap < catalog.province_profiles.size() && catalog.province_profiles[cap].hre;
-	if(prof.hre && a.is_emperor) score = score * 500 / 1000;
-	else if(prof.hre && actor_hre) score = score * 750 / 1000;
+	if(prof.hre && a.is_emperor) score = int(int64_t(score) * permille("NAI.DIPLOMATIC_ACTION_FABRICATE_CLAIM_HRE_EMPEROR_FACTOR", 0.5) / 1000);
+	else if(prof.hre && actor_hre) score = int(int64_t(score) * permille("NAI.DIPLOMATIC_ACTION_FABRICATE_CLAIM_HRE_FACTOR", 0.75) / 1000);
 	return score;
 }
 // The month's fabrications: diplomats arriving add their claims, claims older than CLAIM_LOSE are lost, and each AI
@@ -94,7 +98,7 @@ inline void preview_ai_fabricate_month(preview_catalog& catalog, unsigned player
 	}
 	for(size_t i = 0; i < catalog.fabricated_claims.size();) {
 		auto const f = catalog.fabricated_claims[i];
-		if(today < f.day + 25u * 365u) { ++i; continue; }
+		if(today < f.day + uint32_t(std::max(0, catalog.defines.get_int("NCountry.CLAIM_LOSE", 25))) * 365u) { ++i; continue; }
 		catalog.fabricated_claims.erase(catalog.fabricated_claims.begin() + std::ptrdiff_t(i));
 		if(f.province >= catalog.province_profiles.size()) continue;
 		auto& prof = catalog.province_profiles[f.province];
@@ -126,7 +130,8 @@ inline void preview_ai_fabricate_month(preview_catalog& catalog, unsigned player
 		k.military.power[1] -= cost;
 		double distance = 0;
 		if(map_size.x > 0 && k.capital) distance = preview_province_distance(catalog, k.capital, best, map_size);
-		catalog.fabrications.push_back({best, c, today + uint32_t(std::ceil(distance / 20.0))});
+		const double speed = std::max(0.001, catalog.defines.get("NDiplomacy.DIPLOMAT_SPEED", 20.0));
+		catalog.fabrications.push_back({best, c, today + uint32_t(std::ceil(distance / speed))});
 		++busy[c];
 		if(debug) std::fprintf(stderr, "ai fabricate %s on %u (%s) score %d cost %d\n", k.tag.c_str(), unsigned(catalog.province_profiles[best].original_id),
 			catalog.countries[owner].tag.c_str(), best_score, cost);

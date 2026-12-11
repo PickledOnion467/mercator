@@ -451,12 +451,14 @@ inline preview_war_feasibility preview_ai_war_feasibility(preview_catalog const&
 		auto const& k = catalog.countries[x];
 		double b;
 		if(k.overlord && (k.overlord == a || k.overlord == t)) {
-			b = 1.3 - std::clamp(std::max(0.0, k.liberty_desire), 0.0, 100.0) * 0.01;
+			b = 1.3 - std::clamp(std::max(0.0, k.liberty_desire), catalog.defines.get("NCountry.MIN_LIBERTY_DESIRE", 0.0),
+				catalog.defines.get("NCountry.MAX_LIBERTY_DESIRE", 100.0)) * 0.01;
 			b = b < 0.2 ? 0.2 : std::min(1.0, b);
 		} else b = enemy ? 0.9 : 0.7;
 		const auto mine = preview_border_provinces(catalog, owned, x);
 		const int d = std::max(preview_border_distance(catalog, mine, border_a, map_size), preview_border_distance(catalog, mine, border_t, map_size));
-		const double steps = double(d / 150 + 1);
+		const int overseas = catalog.defines.get_int("NCountry.OVERSEAS_DISTANCE", 150);
+		const double steps = overseas > 0 ? double(d / overseas + 1) : -1.0;
 		b = enemy ? b / steps : (b / steps + b) * 0.5;
 		// Debt: t = max(0.2, 1 - loans (+0xde8) / FUN_14033eb70), the latter max(3, floor(monthly income / one loan's
 		// monthly interest) + 1) (the same helper as the building spender's gate, eu4_preview_ai_buildings.hpp).
@@ -579,7 +581,7 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 			continue;
 		}
 		const unsigned roll = dice() % 10000;
-		double war = 200.0, bonus = 300.0;
+		double war = catalog.defines.get("NAI.AGGRESSIVENESS", 200.0), bonus = catalog.defines.get("NAI.AGGRESSIVENESS_BONUS_EASY_WAR", 300.0);
 		if(ca.ai_personality == "ai_diplomat") { war *= 0.5; bonus *= 0.5; }
 		else if(ca.ai_personality == "ai_capitalist") { war /= 1.5; bonus /= 1.25; }
 		else if(ca.ai_personality == "ai_militarist") { war *= 1.5; bonus *= 1.5; }
@@ -624,7 +626,7 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 				if(transports < std::clamp(std::min(regiments_a, regiments_t) / 5, 5, 15)) continue;
 			}
 			double s = double(value) + (cb ? 200.0 : 0.0);
-			if(distance > 150) s = double(int(s) / 8);
+			if(distance > catalog.defines.get_int("NAI.DIPLOMATIC_INTEREST_DISTANCE", 150)) s = double(int(s) / 8);
 			if(!cb) s *= ct.allies.empty() ? 0.5 : (ct.allies.size() > 1 ? 1.5 : 1.0);
 			if(ct.religion_key == ca.religion_key) s *= 0.75;
 			else if(catalog.religion_group_of(ct.religion_key) != catalog.religion_group_of(ca.religion_key)) s *= 2.0;
@@ -691,31 +693,37 @@ inline int preview_ai_war_enthusiasm(preview_catalog const& catalog, preview_cat
 		}
 		return out;
 	};
+	// The PEACE_* defines (NAI, through the mod overlay; the base game's values as fallbacks).
+	auto const& d = catalog.defines;
+	const auto permille = [&](char const* key, double fallback) { return int(std::lround(d.get(key, fallback) * 1000.0)); };
+	const double other_war = d.get("NAI.PEACE_OTHER_WAR_FORCE_BALANCE_MULT", 0.5);
 	// Force balance.
 	double my_land = 1, my_navy = 1, their_land = 1, their_navy = 1;
 	for(const auto x : ours) { my_land += preview_ai_land_strength(catalog, x); my_navy += preview_navy_strength(catalog, x); }
 	for(const auto x : theirs) { their_land += preview_ai_land_strength(catalog, x); their_navy += preview_navy_strength(catalog, x); }
-	for(const auto x : enemies_of(c)) if(!in(ours, x) && !in(theirs, x)) { their_land += 0.5 * preview_ai_land_strength(catalog, x); their_navy += 0.5 * preview_navy_strength(catalog, x); }
-	for(const auto x : enemies_of(theirs.front())) if(!in(ours, x) && !in(theirs, x)) { my_land += 0.5 * preview_ai_land_strength(catalog, x); my_navy += 0.5 * preview_navy_strength(catalog, x); }
+	for(const auto x : enemies_of(c)) if(!in(ours, x) && !in(theirs, x)) { their_land += other_war * preview_ai_land_strength(catalog, x); their_navy += other_war * preview_navy_strength(catalog, x); }
+	for(const auto x : enemies_of(theirs.front())) if(!in(ours, x) && !in(theirs, x)) { my_land += other_war * preview_ai_land_strength(catalog, x); my_navy += other_war * preview_navy_strength(catalog, x); }
 	const double L = std::clamp(my_land / their_land, 0.0, 3.0), N = std::clamp(my_navy / their_navy, 0.2, 2.0);
-	int force = int((0.25 * N + 0.75 * L - 1.0) * 100.0 * 0.2);
+	int force = int((0.25 * N + 0.75 * L - 1.0) * 100.0 * d.get("NAI.PEACE_FORCE_BALANCE_FACTOR", 0.2));
 	// War exhaustion.
 	const int we = int(std::lround(k.war_exhaustion * 1000.0));
-	int exhaustion = we / 1000;
-	if(we > 10000) exhaustion += (we - 10000) * 2 / 1000;
+	int exhaustion = int(int64_t(we) * permille("NAI.PEACE_WAR_EXHAUSTION_FACTOR", 1.0) / 1000 / 1000);
+	if(const int high = permille("NAI.PEACE_HIGH_WAR_EXHAUSTION_THRESHOLD", 10.0); we > high)
+		exhaustion += int(int64_t(we - high) * permille("NAI.PEACE_HIGH_WAR_EXHAUSTION_FACTOR", 2.0) / 1000 / 1000);
 	// Desperation.
 	int owned = 0, lost = 0;
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p)
 		if(catalog.owners[p] == c) { ++owned; if(in(theirs, catalog.controllers[p])) ++lost; }
-	int desperation = owned ? lost * 1000 / owned * 40 / 1000 : 0;
+	int desperation = owned ? int(int64_t(lost) * 1000 / owned * permille("NAI.PEACE_DESPERATION_FACTOR", 40.0) / 1000 / 1000) : 0;
 	// Casus belli.
 	int cb = 0;
 	if(auto const it = catalog.cb_types.find(war.casus_belli); it != catalog.cb_types.end()) cb = it->second.ai_peace_desire;
 	// Military strength.
-	const auto ratio_term = [](int r, int low_value) {
+	const int strength_factor = d.get_int("NAI.PEACE_MILITARY_STRENGTH_FACTOR", 10);
+	const auto ratio_term = [strength_factor](int r, int low_value) {
 		if(r > 1000) r = 1000;
 		if(r < 50) return low_value;
-		const int t = r * 10 / 1000 - 5;
+		const int t = r * strength_factor / 1000 - 5;
 		return r < 250 ? 2 * t : t;
 	};
 	int manpower_ratio = int((k.military.manpower + 1.0) * 1000.0 / (k.economy.max_manpower + 1.0));
@@ -723,18 +731,18 @@ inline int preview_ai_war_enthusiasm(preview_catalog const& catalog, preview_cat
 	int military = ratio_term(manpower_ratio, -10);
 	military += ratio_term(int((k.military.sailors + 10.0) * 1000.0 / (k.economy.max_sailors + 10.0)), -10);
 	// Capital.
-	const int capital = k.capital && k.capital < catalog.controllers.size() && catalog.controllers[k.capital] == c ? 5 : 0;
+	const int capital = k.capital && k.capital < catalog.controllers.size() && catalog.controllers[k.capital] == c ? d.get_int("NAI.PEACE_CAPITAL_FACTOR", 5) : 0;
 	// Time.
-	const int months = std::min(600, int((catalog.today - std::min(catalog.today, war.start)) * 12 / 365));
-	const int left = 60 - months;
-	int time = left * (left >= 0 ? 750 : 1000) / 1000;
+	const int months = std::min(d.get_int("NAI.PEACE_TIME_MAX_MONTHS", 600), int((catalog.today - std::min(catalog.today, war.start)) * 12 / 365));
+	const int left = d.get_int("NAI.PEACE_TIME_MONTHS", 60) - months;
+	int time = left * (left >= 0 ? permille("NAI.PEACE_TIME_EARLY_FACTOR", 0.75) : permille("NAI.PEACE_TIME_LATE_FACTOR", 1.0)) / 1000;
 	int non_belligerent = 0, ally_score = 0;
 	if(leader) { exhaustion /= 2; desperation /= 2; }
 	else {
 		force = 0;
-		military *= 2;
-		non_belligerent = 10;
-		ally_score = ws > 0 ? ws / 2 : 0;
+		military = int(int64_t(military) * permille("NAI.PEACE_ALLY_MILITARY_STRENGTH_MULT", 2.0) / 1000);
+		non_belligerent = d.get_int("NAI.PEACE_ACCEPTANCE_NON_BELLIGERENT", 10);
+		ally_score = ws > 0 ? int(int64_t(ws) * permille("NAI.PEACE_ALLY_WARSCORE_MULT", 0.5) / 1000) : 0;
 	}
 	const int sum = -non_belligerent - ally_score - military - capital - force + cb + desperation + exhaustion;
 	if(sum >= 1) return sum - std::max(time, 0);
@@ -774,7 +782,7 @@ inline std::vector<uint16_t> preview_ai_peace_day(preview_catalog& catalog, unsi
 		const auto owned_by = [&](unsigned who) { return int(std::ranges::count(catalog.owners, who)); };
 		const int a_before = owned_by(a), d_before = owned_by(d);
 		const int age = int(catalog.today - std::min(catalog.today, war.start));
-		if(std::abs(ws) >= 10) {
+		if(std::abs(ws) >= catalog.defines.get_int("NAI.PEACE_INCONCLUSIVE_THRESHOLD", 10)) {
 			const bool attacking = ws > 0;
 			const unsigned loser = attacking ? d : a;
 			const auto terms = preview_peace_demands(catalog, war, attacking, std::min(100.0, double(std::abs(ws))));

@@ -1,0 +1,97 @@
+#pragma once
+// EU4 defines (common/defines.lua and the common/defines/ overrides) as a table; read through the mod overlay by
+// read_preview_defines (eu4_preview_definitions.hpp).
+#include <charconv>
+#include <cctype>
+#include <cmath>
+#include <functional>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+namespace extension {
+// The game's defines, as eu4.exe reads them: common/defines.lua (`NDefines = { NAI = { NAME = value, ... }, ... }`),
+// then every file of common/defines/ (`NDefines.NAI.NAME = value` overrides) in the data files' layer order (the SDK's
+// DataFiles::list: base game first, each mod after it in load order, replace_path and same-name files honoured; within a
+// layer by file name). The difficulty_<level>.lua files apply only for that difficulty (Mercator plays normal unless
+// `difficulty` names one). Keys are "NAMESPACE.NAME" (NAI.AGGRESSIVENESS); only numeric values (and yes/no, true/false)
+// are kept. Callers pass the base game's value as the fallback for a define the files do not hold.
+struct preview_defines {
+	// Looked up with string_view keys without building a string (the AI reads defines inside its loops).
+	struct key_hash {
+		using is_transparent = void;
+		size_t operator()(std::string_view key) const noexcept { return std::hash<std::string_view>{}(key); }
+	};
+	std::unordered_map<std::string, double, key_hash, std::equal_to<>> values;
+	double get(std::string_view key, double fallback) const {
+		const auto found = values.find(key);
+		return found == values.end() ? fallback : found->second;
+	}
+	int get_int(std::string_view key, int fallback) const { return int(std::lround(get(key, double(fallback)))); }
+};
+inline void preview_apply_defines_text(preview_defines& defines, std::string_view text) {
+	size_t i = 0;
+	std::vector<std::string> scope; // open table names below NDefines
+	const auto skip_space = [&] {
+		for(;;) {
+			while(i < text.size() && (std::isspace((unsigned char)text[i]) || text[i] == ',' || text[i] == ';')) ++i;
+			if(i + 1 < text.size() && text[i] == '-' && text[i + 1] == '-') {
+				if(i + 3 < text.size() && text[i + 2] == '[' && text[i + 3] == '[') {
+					const auto end = text.find("]]", i + 4);
+					i = end == text.npos ? text.size() : end + 2;
+				} else {
+					while(i < text.size() && text[i] != '\n') ++i;
+				}
+				continue;
+			}
+			return;
+		}
+	};
+	const auto identifier = [&] {
+		const size_t start = i;
+		while(i < text.size() && (std::isalnum((unsigned char)text[i]) || text[i] == '_' || text[i] == '.')) ++i;
+		return std::string(text.substr(start, i - start));
+	};
+	const auto skip_value = [&] { // a string or a bare token
+		if(i < text.size() && (text[i] == '"' || text[i] == '\'')) {
+			const char quote = text[i++];
+			while(i < text.size() && text[i] != quote) i += text[i] == '\\' ? 2 : 1;
+			++i;
+		} else {
+			while(i < text.size() && !std::isspace((unsigned char)text[i]) && text[i] != ',' && text[i] != '}' && text[i] != ';') ++i;
+		}
+	};
+	while(i < text.size()) {
+		skip_space();
+		if(i >= text.size()) break;
+		if(text[i] == '}') { if(!scope.empty()) scope.pop_back(); ++i; continue; }
+		if(text[i] == '{') { scope.push_back({}); ++i; continue; } // an unnamed table (list entry)
+		if(!(std::isalpha((unsigned char)text[i]) || text[i] == '_')) { skip_value(); continue; }
+		std::string name = identifier();
+		skip_space();
+		if(i >= text.size() || text[i] != '=') continue;
+		++i;
+		skip_space();
+		if(i < text.size() && text[i] == '{') { // a table: NDefines, a namespace, or a list value
+			++i;
+			scope.push_back(name);
+			continue;
+		}
+		// The full key: the open tables' names (NDefines dropped) and the dotted name (NDefines.NAI.X in an override).
+		std::string key;
+		for(auto const& part : scope) if(!part.empty() && part != "NDefines") key += part + ".";
+		if(name.starts_with("NDefines.")) name.erase(0, 9);
+		key += name;
+		const size_t start = i;
+		skip_value();
+		const auto token = text.substr(start, i - start);
+		double value = 0;
+		if(token == "yes" || token == "true") value = 1;
+		else if(token == "no" || token == "false") value = 0;
+		else if(const auto parsed = std::from_chars(token.data(), token.data() + token.size(), value); parsed.ec != std::errc{} || parsed.ptr != token.data() + token.size())
+			continue; // a string or an expression: not kept
+		defines.values.insert_or_assign(std::move(key), value);
+	}
+}
+}

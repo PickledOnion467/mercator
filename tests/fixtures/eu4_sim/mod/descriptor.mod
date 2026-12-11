@@ -1,0 +1,1 @@
+name = "Synthetic gameplay defines"

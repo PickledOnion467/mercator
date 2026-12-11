@@ -293,7 +293,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		}
 		for(auto const& entry : files.list("common/religions", ".txt")) {
 			const auto path = files.resolve(entry);
-			read_preview_religions(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), religions);
+			const auto religion_doc = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			read_preview_religions(religion_doc, religions);
+			// A religion's papacy block names the country that starts as the Curia controller (papal_tag).
+			for(auto const& node : religion_doc.nodes)
+				if(!node.block && node.key == "papal_tag" && std::ranges::find(catalog.papal_tags, node.value) == catalog.papal_tags.end())
+					catalog.papal_tags.push_back(node.value);
 		}
 		for(auto const& [key, religion] : religions) extra_terms.push_back(religion.group);
 		// Estate privileges (common/estate_privileges): the estate each belongs to and the influence it gives, and the
@@ -728,6 +733,16 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	};
 	read_preview_sites(files, sdk, catalog);
 	catalog.start_days = preview_calendar_days(uint32_t(sdk.date));
+	catalog.start_year = int(sdk.date / 10000);
+	catalog.defines = read_preview_defines(files);
+	// MERCATOR_DEFINES_DUMP=<file>: the resolved defines (base game and mods), one "NAMESPACE.NAME value" a line.
+	if(const char* dump_path = std::getenv("MERCATOR_DEFINES_DUMP"))
+		if(std::FILE* dump = std::fopen(dump_path, "w")) {
+			std::vector<std::pair<std::string, double>> sorted(catalog.defines.values.begin(), catalog.defines.values.end());
+			std::ranges::sort(sorted);
+			for(auto const& [key, value] : sorted) std::fprintf(dump, "%s %.17g\n", key.c_str(), value);
+			std::fclose(dump);
+		}
 	if(frontend_ui) {
 		catalog.current_age_index = preview_current_age(ages, int(sdk.date / 10000));
 		if(catalog.current_age_index) {
@@ -2777,11 +2792,16 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		if(const auto found = province_rules.static_modifiers.find("in_trade_company"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) catalog.in_trade_company_modifiers.emplace_back(key, value);
 		catalog.trade_company_strong_limit = province_rules.trade_company_strong_limit;
-		// The historical lucky nations (the default game rule; the France 1445 save's luck=yes) carry the static modifier luck.
+		// The historical lucky nations (the default game rule): candidates and triggers from common/historial_lucky.txt through
+		// the mod overlay; chosen at the start (preview_choose_lucky_nations), when the player is known.
 		if(const auto found = province_rules.static_modifiers.find("luck"); found != province_rules.static_modifiers.end())
-			for(auto& k : catalog.countries)
-				if(k.tag == "TUR" || k.tag == "ENG" || k.tag == "BRA" || k.tag == "HAB" || k.tag == "CAS" || k.tag == "POR" || k.tag == "MOS" || k.tag == "MJZ")
-					for(auto const& [key, value] : found->second.modifiers) k.start_modifiers[key] += value;
+			catalog.luck_modifiers.assign(found->second.modifiers.begin(), found->second.modifiers.end());
+		if(const auto lucky_path = files.resolve("common/historial_lucky.txt"); !lucky_path.empty() && std::filesystem::exists(lucky_path)) {
+			catalog.lucky_doc = mercator::eu4::script::parse(read_pdx_asset(lucky_path), mercator::eu4::display_path(lucky_path));
+			auto const& nodes = catalog.lucky_doc.nodes;
+			for(auto n = nodes.empty() ? 0 : nodes[0].first_child; n; n = nodes[n].next_sibling)
+				if(nodes[n].block) catalog.lucky_candidates.emplace_back(nodes[n].key, n);
+		}
 		if(const auto found = province_rules.static_modifiers.find("recovery_motivation"); found != province_rules.static_modifiers.end())
 			catalog.recovery_motivation_modifiers.assign(found->second.modifiers.begin(), found->second.modifiers.end());
 		if(const auto found = province_rules.static_modifiers.find("root_out_corruption"); found != province_rules.static_modifiers.end())
@@ -3189,9 +3209,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					catalog.colonial_nation_ideas.push_back(modifiers);
 				}
 			}
-		std::ifstream defines_stream(files.resolve("common/defines.lua"), std::ios::binary);
-		const std::string defines_text(std::istreambuf_iterator<char>{defines_stream}, {});
-		const int max_colonial_nations = int(preview_define(defines_text, "MAX_COLONIAL_NATIONS", 75.0));
+		const int max_colonial_nations = catalog.defines.get_int("NGame.MAX_COLONIAL_NATIONS", 75);
 		for(int i = 0; i < max_colonial_nations; ++i) {
 			char tag[4];
 			std::snprintf(tag, sizeof tag, "C%02d", i);

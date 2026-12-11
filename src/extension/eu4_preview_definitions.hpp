@@ -1,6 +1,7 @@
 #pragma once
 #include <unordered_set>
 #include "mercator/eu4/data_files.hpp"
+#include "eu4_preview_defines.hpp"
 #include "mercator/eu4/script.hpp"
 #include <algorithm>
 #include <array>
@@ -167,14 +168,32 @@ inline double preview_define(std::string_view defines, std::string_view name, do
 	return fallback;
 }
 
+// The defines table and its text reader are in eu4_preview_defines.hpp; the files are read here, through the mod overlay.
+inline preview_defines read_preview_defines(mercator::eu4::DataFiles const& files, std::string_view difficulty = {}) {
+	preview_defines defines;
+	const auto read = [&](std::filesystem::path const& relative) {
+		std::ifstream stream(files.resolve(relative), std::ios::binary);
+		if(!stream) return;
+		const std::string text(std::istreambuf_iterator<char>{stream}, {});
+		preview_apply_defines_text(defines, text);
+	};
+	read("common/defines.lua");
+	for(auto const& entry : files.list("common/defines", ".lua")) {
+		const auto stem = entry.stem().string();
+		if(stem.starts_with("difficulty_") && stem.substr(11) != difficulty) continue;
+		read(entry);
+	}
+	return defines;
+}
+
 inline preview_province_rules read_preview_province_rules(mercator::eu4::DataFiles const& files) {
 	preview_province_rules rules;
 	{
-		std::ifstream stream(files.resolve("common/defines.lua"), std::ios::binary);
-		const std::string defines(std::istreambuf_iterator<char>{stream}, {});
-		rules.garrison_size = preview_define(defines, "GARRISON_SIZE");
-		rules.trade_company_strong_limit = preview_define(defines, "TRADE_COMPANY_STRONG_LIMIT", .51);
-		if(const auto width = preview_define(defines, "BASE_COMBAT_WIDTH"); width > 0) rules.country_base_values["combat_width"] = width;
+		// Through the mod overlay: defines.lua, then the common/defines/ overrides.
+		const auto defines = read_preview_defines(files);
+		rules.garrison_size = defines.get("NMilitary.GARRISON_SIZE", 0.0);
+		rules.trade_company_strong_limit = defines.get("NEconomy.TRADE_COMPANY_STRONG_LIMIT", .51);
+		if(const auto width = defines.get("NMilitary.BASE_COMBAT_WIDTH", 0.0); width > 0) rules.country_base_values["combat_width"] = width;
 	}
 	for(auto const* folder : {"common/buildings", "common/static_modifiers", "common/event_modifiers", "common/prices", "common/tradegoods"}) {
 		for(auto const& entry : files.list(folder, ".txt")) {

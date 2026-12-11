@@ -11,6 +11,7 @@ the check cannot pass by copying a result. Lines:
   c TAG KEY X                               country state: stability, prestige, legitimacy, mercantilism, army_tradition,
                                             navy_tradition, corruption, war_exhaustion, treasury, manpower, sailors,
                                             the budget sliders land_maintenance, naval_maintenance, root_out_corruption_slider
+  c TAG luck 0|1                            a lucky nation (luck=yes)
   c TAG tech ADM DIP MIL                    technology (Mercator reports a difference; it is not imported)
   cm TAG NAME DAYS                          a country modifier (events, decisions) with the days it has left, -1
                                             permanent; the country's list is set to exactly these
@@ -91,6 +92,7 @@ def main():
         for k in COUNTRY_KEYS:
             if k in scalars:
                 put(f'c {tag} {k} {scalars[k]}', k)
+        put(f'c {tag} luck {1 if re.search(r"(?m)^\t\tluck=yes$", b) else 0}', 'luck')
         for name, block in re.findall(r'\n\t\tmodifier=\{\s*modifier="(\w+)"(.*?)\n\t\t\}', b, re.S):
             until = re.search(r'date=([-\d.]+)', block)
             left = -1 if 'permanent=yes' in block or not until or until.group(1).startswith('-') else max(1, days(until.group(1)) - today)

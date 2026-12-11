@@ -1354,20 +1354,17 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 	// Embargoes and rebels are not modelled: no embargo, no rebel army.
 	if(node.key == "trade_embargo_by" || node.key == "trade_embargoing") return false;
 	if(node.key == "num_of_rebel_armies" && !node.block) return 0.0 >= number();
-	// is_papal_controller: the Curia controller. The 1444 save has the Papal State (common/religions papal_tag PAP) as
-	// controller; control changes through invested papal influence, which is not modelled, so it stays PAP.
-	if(node.key == "is_papal_controller" && (yes || no)) return (c.tag == "PAP" && c.owned) == yes;
+	// is_papal_controller: the Curia controller. The 1444 save has the religion's papal_tag (common/religions, vanilla PAP)
+	// as controller; control changes through invested papal influence, which is not modelled, so it stays there.
+	if(node.key == "is_papal_controller" && (yes || no))
+		return (c.owned && std::ranges::find(catalog.papal_tags, c.tag) != catalog.papal_tags.end()) == yes;
 	if(node.key == "naval_forcelimit" && !node.block && !scope.province && c.economy.known) return c.economy.naval_force_limit >= number();
 	if(node.key == "trade_efficiency" && !node.block && !scope.province) return preview_trade_efficiency(c) >= number();
 	// sailors_percentage = F: the sailor pool over its maximum.
 	if(node.key == "sailors_percentage" && !node.block && !scope.province && c.economy.known)
 		return c.economy.max_sailors > 0 ? c.military.sailors / c.economy.max_sailors >= number() : 0.0 >= number();
-	// luck: the lucky nations. The default game rule makes the historical ones lucky; the France 1445.2.2 save lists
-	// TUR, ENG, BRA, HAB, CAS, POR, MOS and MJZ (luck=yes). The random-lucky rule (RANDOM_LUCKY_* defines) is not modelled.
-	if(node.key == "luck" && (yes || no) && !scope.province) {
-		static const std::array<std::string_view, 8> lucky{"TUR", "ENG", "BRA", "HAB", "CAS", "POR", "MOS", "MJZ"};
-		return (std::ranges::find(lucky, std::string_view(c.tag)) != lucky.end()) == yes;
-	}
+	// luck: a lucky nation (preview_choose_lucky_nations). The random-lucky rule (RANDOM_LUCKY_* defines) is not modelled.
+	if(node.key == "luck" && (yes || no) && !scope.province) return c.lucky == yes;
 	// has_advisor = yes: an advisor is employed. current_icon: Orthodox icons are not modelled (none chosen).
 	if(node.key == "has_advisor" && (yes || no) && !scope.province) return std::ranges::any_of(c.advisors, [](auto const& a) { return a.has_value(); }) == yes;
 	if(node.key == "current_icon" && !node.block) return false;
@@ -3380,7 +3377,8 @@ inline int preview_call_to_arms_score(preview_catalog const& catalog, unsigned c
 	// both callers (the declaration's calls FUN_140502e80 and the AI's FUN_140133b70; cleared only for some coalition
 	// calls, FUN_140506290). Not ported: the exemption for an enemy in the called country's FUN_1400e66a0 list and the
 	// rival case (DIPLO_RIVAL_ENEMIES_TOO_FAR_AWAY, FUN_1403d2d00); Mercator keeps no rivals.
-	if(enemy_distance > 100) score -= std::min(1000, enemy_distance - 100);
+	if(const int interest = catalog.defines.get_int("NAI.CONQUEST_INTEREST_DISTANCE", 100); enemy_distance > interest)
+		score -= std::min(1000, enemy_distance - interest);
 	score += (int(preview_start_trust(catalog, called, caller)) - 50) / 2;
 	score += int(5.0 * preview_country_modifier(k, "diplomatic_reputation"));
 	int regiments = 0;
