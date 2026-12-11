@@ -2245,3 +2245,11 @@ Why wars did not end: the yearly war log (MERCATOR_AI_PEACE_DEBUG) showed many w
 - an army with no enemy-held land reachable over land, whose country has a transport per regiment, takes a path through sea zones to the nearest enemy-held land (preview_find_path with embark); the fleets do not move and the crossing takes land speed. An army left idle at sea always takes this path.
 30 years (1444 - 1474): 110 peaces (91 before), 75 taking provinces (60); countries 579 (591; EU4 502).
 MERCATOR_AI_ARMY_DEBUG prints each land army of a country at war once a year.
+
+## Discovery spreads (2026-12-10)
+
+- Province +0x5a8 holds, per technology group, the date (hours) a country of that group first discovered it; +0x5c0 the same per religion.
+- FUN_1409d56a0 (per province) gives the province to every country that has not discovered it (bitset +0x5e0; rebels, natives and pirates excluded) once group date + PROVINCE_DISCOVERY_YEARS_TECHNOLOGY (50, 14233f5c4) x 8,760 hours is past, or religion date + PROVINCE_DISCOVERY_YEARS_RELIGION (100, 14233f5c8) x 8,760 is past; the religion path is skipped when FUN_14040d2b0 holds (a check needing a full DLC set and a government or religion attribute; taken as false).
+- FUN_140a0b2c0 applies it: a country reached through its group lowers its religion's date (FUN_1409d5450: group date + 50 years, with a random term inside the first 100 years), one reached through its religion lowers its group's date to religion date + 100 years.
+- Ported (eu4_preview_colonies.hpp, preview_discovery_month and preview_discovery_spread) for the colonisable provinces (unowned land), monthly: dates are the first month a country knows a province itself (history discovered_by, a neighbouring owned province, or the explorer stand-in) or through the spread; the cross update gives the reached country's group and religion that month (the random term is left out).
+- So any country with a colonist can colonise what its technology group found 50 years earlier, within its colonial range.

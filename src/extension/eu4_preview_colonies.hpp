@@ -31,11 +31,25 @@
 
 namespace extension {
 namespace {
+// Discovery spread (FUN_1409d56a0, per province): a country that has not discovered the province does once
+// PROVINCE_DISCOVERY_YEARS_TECHNOLOGY (50) years have passed since a country of its technology group did (province
+// +0x5a8 by group), or PROVINCE_DISCOVERY_YEARS_RELIGION (100) since a country of its religion did (+0x5c0 by
+// religion; skipped when FUN_14040d2b0 holds, a full-DLC government case taken as false). Rebels, natives and pirates
+// are left out. Days stand for eu4.exe's hours (x 0x2238 = 8,760 a year).
+inline bool preview_discovery_spread(preview_catalog const& catalog, preview_country const& k, uint16_t p) {
+	const int today = int(catalog.today);
+	if(p < catalog.discovery_group_day.size())
+		if(auto it = catalog.discovery_group_day[p].find(k.technology_group_key); it != catalog.discovery_group_day[p].end() && it->second + 50 * 365 <= today) return true;
+	if(p < catalog.discovery_religion_day.size())
+		if(auto it = catalog.discovery_religion_day[p].find(k.religion_key); it != catalog.discovery_religion_day[p].end() && it->second + 100 * 365 <= today) return true;
+	return false;
+}
 inline bool preview_knows_province(preview_catalog const& catalog, unsigned c, uint16_t p) {
 	auto const& k = catalog.countries[c];
 	auto const& profile = catalog.province_profiles[p];
 	for(auto const& who : profile.discovered_by)
 		if(who == k.tag || who == k.technology_group_key) return true;
+	if(preview_discovery_spread(catalog, k, p)) return true;
 	// A country that may explore (may_explore) knows the coast: it stands in for the explorers, whose AI is not traced
 	// (the colonial range check that follows keeps it to the coast within reach).
 	if(profile.coastal && preview_country_modifier(k, "may_explore") > 0) return true;
@@ -190,10 +204,41 @@ inline double preview_colony_budget(preview_catalog const& catalog, unsigned c) 
 	return std::min(colonists * 8.0 * 3.0 / 12.0 * 1.2, share);
 }
 // The month's colonisation. Returns the provinces that changed owner.
+// The discovery dates of the colonisable provinces (unowned land), monthly: each technology group's and religion's first
+// day, from the countries that know the province themselves (preview_knows_province without the spread), and the cross
+// update of FUN_140a0b2c0 / FUN_1409d5450: a country reached through its group gives its religion that day, one
+// reached through its religion gives its group that day.
+inline void preview_discovery_month(preview_catalog& catalog) {
+	const size_t n = std::min({catalog.owners.size(), catalog.province_profiles.size(), catalog.water_province.size(), catalog.impassable.size()});
+	catalog.discovery_group_day.resize(n);
+	catalog.discovery_religion_day.resize(n);
+	const int today = int(catalog.today);
+	std::vector<unsigned> living;
+	for(unsigned c = 1; c < catalog.countries.size(); ++c) if(catalog.countries[c].owned) living.push_back(c);
+	std::vector<char> explores(catalog.countries.size(), 0);
+	for(const auto c : living) explores[c] = preview_country_modifier(catalog.countries[c], "may_explore") > 0;
+	for(size_t p = 1; p < n; ++p) {
+		if(catalog.owners[p] || catalog.water_province[p] || catalog.impassable[p]) continue;
+		auto& groups = catalog.discovery_group_day[p];
+		auto& religions = catalog.discovery_religion_day[p];
+		for(const auto c : living) {
+			auto const& k = catalog.countries[c];
+			if(k.technology_group_key.empty()) continue;
+			if(groups.contains(k.technology_group_key) && (k.religion_key.empty() || religions.contains(k.religion_key))) continue;
+			const bool own = std::ranges::any_of(catalog.province_profiles[p].discovered_by, [&](auto const& who) { return who == k.tag || who == k.technology_group_key; }) ||
+				(catalog.province_profiles[p].coastal && explores[c]) ||
+				(p < catalog.neighbors.size() && std::ranges::any_of(catalog.neighbors[p], [&](uint16_t q) { return q < catalog.owners.size() && catalog.owners[q] == c; }));
+			if(!own && !preview_discovery_spread(catalog, k, uint16_t(p))) continue;
+			groups.try_emplace(k.technology_group_key, today);
+			if(!k.religion_key.empty()) religions.try_emplace(k.religion_key, today);
+		}
+	}
+}
 inline std::vector<uint16_t> preview_ai_colonies_month(preview_catalog& catalog, unsigned player, glm::vec2 map_size, std::mt19937& dice) {
 	static const bool debug = std::getenv("MERCATOR_AI_COLONY_DEBUG") != nullptr;
 	std::vector<uint16_t> changed;
 	const size_t n = std::min({catalog.owners.size(), catalog.province_profiles.size(), catalog.water_province.size(), catalog.impassable.size()});
+	preview_discovery_month(catalog);
 	// Upkeep, paid monthly from the treasury (expense slot 9, colonists).
 	{
 		std::vector<int> nth(catalog.countries.size(), 0);
@@ -248,7 +293,10 @@ inline std::vector<uint16_t> preview_ai_colonies_month(preview_catalog& catalog,
 		{
 			double upkeep = 0;
 			for(int i = 1; i <= busy + 1; ++i) upkeep += preview_colony_upkeep(k, i);
-			if(preview_colony_budget(catalog, c) <= upkeep) continue;
+			if(preview_colony_budget(catalog, c) <= upkeep) {
+				if(debug && catalog.today % 365 < 30) std::fprintf(stderr, "ai colony budget %s budget %.2f upkeep %.2f busy %d\n", k.tag.c_str(), preview_colony_budget(catalog, c), upkeep, busy);
+				continue;
+			}
 		}
 		std::vector<uint16_t> ports;
 		for(size_t p = 1; p < n; ++p)

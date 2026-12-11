@@ -1332,3 +1332,7 @@ Alliance counts now follow EU4 early on (1460 504 vs 464, 1489 576 vs 470) but d
 ## AI armies cross the sea (2026-12-10)
 
 Wars across water never had a battle; AI armies now cross through sea zones when their country has a transport per regiment, and idle stacks in one province merge (docs/EU4_AI_TRACE.md). Choice: EU4's army planner and transport path search are not ported, so this is the closest stand-in: fleets do not escort or move, and crossings take land speed. Checks: build clean, 11/11, exactness 1444 identical and 1445 identical to the previous commit, guard 613/606/472, 252/150, 401, serial = parallel (d67ccbbd / 0665e4a6).
+
+## Discovery spreads (2026-12-10)
+
+Ported eu4.exe's discovery spread (FUN_1409d56a0, PROVINCE_DISCOVERY_YEARS_TECHNOLOGY 50, PROVINCE_DISCOVERY_YEARS_RELIGION 100): before, only a country with may_explore or a history entry knew the New World, so other countries with colonists could never colonise there. Choices: FUN_14040d2b0 taken as false (religion spread on); the random term in FUN_1409d5450's cross update left out. Checks: build clean, 11/11, exactness 1444 and 1445 identical, guard unchanged, serial = parallel (d67ccbbd / 0665e4a6).

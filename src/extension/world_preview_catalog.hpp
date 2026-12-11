@@ -1027,6 +1027,9 @@ struct preview_catalog {
 	// at 1,000 settlers).
 	struct colony { uint16_t province = 0; unsigned owner = 0; int travel_days = 0; int settlers = 0; };
 	std::vector<colony> colonies;
+	// Discovery spread (eu4.exe province +0x5a8 / +0x5c0): per province, the day each technology group and each religion
+	// first discovered it (preview_discovery_month).
+	std::vector<std::unordered_map<std::string, int>> discovery_group_day, discovery_religion_day;
 	// Colonial nations (eu4_preview_colonies.hpp): the dormant country slots C00.. (MAX_COLONIAL_NATIONS) they are made
 	// in, and what a new one starts with: the republic's basic reform, crown_colony_government and rank 1's modifiers,
 	// and the colonial_ideas national ideas.
