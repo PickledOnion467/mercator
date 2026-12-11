@@ -148,9 +148,9 @@ inline double preview_embrace_cost(preview_catalog const& catalog, unsigned coun
 	double sum = 0;
 	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.province_institutions.size(); ++p)
 		if(catalog.owners[p] == country && preview_owned_land(catalog, p) && catalog.province_institutions[p][k] < 100.f)
-			sum += 2.5 * preview_embrace_development(catalog, p);
+			sum += catalog.defines.get("NCountry.EMBRACE_INSTITUTION_COST", 2.5) * preview_embrace_development(catalog, p);
 	const int years = preview_calendar_year(catalog) - catalog.start_days / 365;
-	const double cost = sum * (1.0 + 0.005 * years) * (1.0 + preview_country_modifier(catalog.countries[country], "embracement_cost"));
+	const double cost = sum * (1.0 + catalog.defines.get("NCountry.ADVISOR_COST_INCREASE_PER_YEAR", 0.005) * years) * (1.0 + preview_country_modifier(catalog.countries[country], "embracement_cost"));
 	return std::max(1.0, cost);
 }
 // Whether a country can embrace (FUN_1403f6340): the institution has spawned (INSTI_NOT_ACTIVE), at least 10% of its

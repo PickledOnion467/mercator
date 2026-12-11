@@ -16,8 +16,8 @@ namespace extension {
 namespace {
 // The most power a country can hold (FUN_14037f280): POWER_MAX (999) x (1 + two modifiers), and never less than the
 // largest of its three current powers. The two modifiers (index 0x96 of the static list and the type's) are taken as 0.
-inline double preview_ai_max_power(preview_country const& c) {
-	return std::max({999.0, c.military.power[0], c.military.power[1], c.military.power[2]});
+inline double preview_ai_max_power(preview_catalog const& catalog, preview_country const& c) {
+	return std::max({catalog.defines.get("NCountry.POWER_MAX", 999.0), c.military.power[0], c.military.power[1], c.military.power[2]});
 }
 // The development pick (FUN_1400bde10 -> FUN_1400bcb50 with the country itself) for power type k with threshold t:
 // the province with the highest value, or 0.
@@ -148,10 +148,10 @@ inline bool preview_ai_buy_idea(preview_catalog& catalog, unsigned country, size
 		const int k = finish ? int(choice.taken) : int(dice() % 5);
 		if(best < k * 1000 + 1000) { best = k * 1000 + 1000; slot = s; }
 	}
-	const double cost = preview_idea_cost(c);
+	const double cost = preview_idea_cost(catalog, c);
 	if(slot >= c.idea_choices.size() || cost > c.military.power[t] - c.ai_pool[t]) return false;
 	if(!preview_buy_idea(catalog, country, slot)) return false;
-	preview_ai_pool_add(c, t, -int(cost)); // the executor's pool update (FUN_14094fad0)
+	preview_ai_pool_add(catalog.defines, c, t, -int(cost)); // the executor's pool update (FUN_14094fad0)
 	return true;
 }
 // One AI's pass over its three powers (FUN_1400ba2b0, devspend.txt), run on its 15-day slot. Per power:
@@ -209,17 +209,17 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 	bool developed = false; // the AI's +0x82
 	static const bool debug = std::getenv("MERCATOR_AI_SPEND_DEBUG") != nullptr; // stderr: each purchase
 	if(debug && country == 1) std::fprintf(stderr, "ai spend day %d\n", int(catalog.today));
-	const double max_power = preview_ai_max_power(c);
+	const double max_power = preview_ai_max_power(catalog, c);
 	// FUN_1400b6d00: +1 stability when PS_BOOST_STABILITY's cost is within the administrative power above the pool.
 	// can_increase_stability (FUN_140382970) is empty in common/scripted_functions: below 3. Comparison runs replay the
 	// save's stability buys instead (MERCATOR_ROLLS_FILE "stability"), so there the step ends the block without buying.
 	static const bool comparison = std::getenv("MERCATOR_ROLLS_FILE") != nullptr;
 	const bool can_stab = c.stability < 3.0;
 	const auto stability = [&] {
-		const double cost = preview_stability_cost(c);
+		const double cost = preview_stability_cost(catalog.defines, c);
 		if(comparison || cost > c.military.power[0] - c.ai_pool[0]) return;
 		c.military.power[0] -= cost;
-		preview_ai_pool_add(c, 0, -int(cost));
+		preview_ai_pool_add(catalog.defines, c, 0, -int(cost));
 		preview_set_stability(catalog, country, c.stability + 1.0);
 		if(debug) std::fprintf(stderr, "ai spend %s stability -> %d\n", c.tag.c_str(), int(c.stability));
 		changed = true;
@@ -229,14 +229,15 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 	// 0xa9), finished by FUN_1409524d0 with all_power_cost) within the administrative power above the pool; the executor
 	// (FUN_14094fcb0 case 0xf) takes INFLATION_ACTION_REDUCTION (2) off, not below 0. The precondition's script check
 	// (FUN_140accac0) is taken as passing.
+	const double inflation_step = catalog.defines.get("NEconomy.INFLATION_ACTION_REDUCTION", 2.0);
 	const auto reduce_inflation = [&] {
 		if(c.military.inflation <= 0.0 || preview_country_modifier(c, "may_not_reduce_inflation") > 0.0) return;
-		const double cost = std::floor(75.0 * (1.0 + preview_country_modifier(c, "inflation_action_cost")) *
+		const double cost = std::floor(catalog.defines.get("NCountry.PS_REDUCE_INFLATION", 75.0) * (1.0 + preview_country_modifier(c, "inflation_action_cost")) *
 			std::max(0.1, 1.0 + preview_country_modifier(c, "all_power_cost")));
 		if(cost > c.military.power[0] - c.ai_pool[0]) return;
 		c.military.power[0] -= cost;
-		preview_ai_pool_add(c, 0, -int(cost));
-		const double change = std::max(0.0, c.military.inflation - 2.0) - c.military.inflation;
+		preview_ai_pool_add(catalog.defines, c, 0, -int(cost));
+		const double change = std::max(0.0, c.military.inflation - inflation_step) - c.military.inflation;
 		c.military.inflation += change;
 		for(auto const& [modifier, amount] : catalog.inflation_terms) c.start_modifiers[modifier] += change * amount;
 		if(debug) std::fprintf(stderr, "ai spend %s inflation -> %.2f\n", c.tag.c_str(), c.military.inflation);
@@ -270,7 +271,7 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 		for(auto const& [v, p] : list) {
 			const double cost = preview_core_cost(catalog, p, country);
 			if(cost > c.military.power[0] - c.ai_pool[0] || !preview_start_core(catalog, p, country)) continue;
-			preview_ai_pool_add(c, 0, -int(cost));
+			preview_ai_pool_add(catalog.defines, c, 0, -int(cost));
 			if(debug) std::fprintf(stderr, "ai spend %s core province %u\n", c.tag.c_str(), unsigned(catalog.province_profiles[p].original_id));
 			changed = true;
 		}
@@ -318,7 +319,7 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 			if(cost <= 0 || c.military.power[t] < cost) return;
 			if(!force && c.military.power[t] - c.ai_pool[t] < cost && c.military.power[t] < max_power) return;
 			if(!preview_research_technology(catalog, country, t, year)) return;
-			preview_ai_pool_add(c, t, -int(cost));
+			preview_ai_pool_add(catalog.defines, c, t, -int(cost));
 			if(debug) std::fprintf(stderr, "ai spend %s tech %zu -> %u\n", c.tag.c_str(), t, c.tech[t]);
 			changed = true;
 		};
@@ -336,7 +337,7 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 			const auto p = preview_ai_development_pick(catalog, country, t, threshold);
 			const double before = c.military.power[t];
 			if(p && preview_buy_development(catalog, p, country, t)) {
-				preview_ai_pool_add(c, t, -int(before - c.military.power[t]));
+				preview_ai_pool_add(catalog.defines, c, t, -int(before - c.military.power[t]));
 				developed = true;
 				changed = true;
 				if(debug) std::fprintf(stderr, "ai spend %s develop %zu province %u\n", c.tag.c_str(), t, unsigned(catalog.province_profiles[p].original_id));
@@ -348,11 +349,11 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 			if(may[0] && d <= -101) { tech(); continue; }
 			if(behind && d <= 99) { tech(); continue; }
 			if(flags) { idea(true); continue; }
-			if(c.military.inflation * 1000.0 >= 2.0 * 5000.0) { reduce_inflation(); continue; } // INFLATION_ACTION_REDUCTION x 5000
+			if(c.military.inflation * 1000.0 >= inflation_step * 5000.0) { reduce_inflation(); continue; } // INFLATION_ACTION_REDUCTION x 5000
 			if(may[0] && d <= -51) { tech(); continue; }
 			if(behind && d <= 199) { tech(); continue; }
 			if(left > 0) { idea(false); continue; }
-			if(c.military.inflation * 1000.0 > 2.0 * 1000.0) { reduce_inflation(); continue; } // INFLATION_ACTION_REDUCTION x 1000
+			if(c.military.inflation * 1000.0 > inflation_step * 1000.0) { reduce_inflation(); continue; } // INFLATION_ACTION_REDUCTION x 1000
 			if(may[0] && d <= 199) { tech(); continue; }
 			if(develop(2000)) continue;
 			if(may[0] && ahead <= 0) { tech(); continue; }

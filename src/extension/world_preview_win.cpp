@@ -1141,7 +1141,7 @@ struct preview {
 		case preview_ui_action::boost_stability:
 			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
 				auto& nation = data.catalog.countries[player];
-				const double cost = preview_stability_cost(nation);
+				const double cost = preview_stability_cost(data.catalog.defines, nation);
 				if(nation.stability < 3.0 && nation.military.power[0] >= cost) {
 					nation.military.power[0] -= cost;
 					preview_set_stability(data.catalog, unsigned(player), nation.stability + 1.0);
@@ -1153,7 +1153,7 @@ struct preview {
 			if(const auto player = frontend.playing_country(), target_country = frontend.diplomacy_country();
 					player && target_country && target_country != player && target_country < data.catalog.countries.size()) {
 				auto& c = data.catalog;
-				const bool early = state.current_date.value < sys::date({1444, 11, 11}, state.start_date).value + 30; // DAYS_TO_DECLARE_WAR
+				const bool early = state.current_date.value < sys::date({1444, 11, 11}, state.start_date).value + c.defines.get_int("NDiplomacy.DAYS_TO_DECLARE_WAR", 30);
 				const bool subject = std::ranges::any_of(c.countries[player].subjects, [&](auto const& s) { return s.first == target_country; }) ||
 					std::ranges::any_of(c.countries[target_country].subjects, [&](auto const& s) { return s.first == player; });
 				// At war: the button is EU4's peace offer. The first press opens the peace window; its Send (peace_send) comes
@@ -1184,17 +1184,17 @@ struct preview {
 							text << L"War score " << std::fixed << std::setprecision(0) << score << L"%: a peace offer needs the enemy to accept, "
 								L"which the AI decides (not simulated). At 100% the demands are enforced.";
 							frontend.recruit_message = text.str();
-						} else if(const double dip = preview_peace_dip_cost(preview_peace_terms_of(c, c.wars[index], frontend.peace_selected));
+						} else if(const double dip = preview_peace_dip_cost(c, preview_peace_terms_of(c, c.wars[index], frontend.peace_selected));
 								c.countries[player].military.power[1] < dip) {
 							frontend.recruit_message = L"The peace costs " + std::to_wstring(int(dip)) + L" diplomatic power.";
 						} else {
-							const double gold_cost = preview_peace_gold_cost(c.wars[index], attacking, frontend.peace_gold_steps);
+							const double gold_cost = preview_peace_gold_cost(c, c.wars[index], attacking, frontend.peace_gold_steps);
 							if(preview_peace_terms_of(c, c.wars[index], frontend.peace_selected).cost + gold_cost > 100.0) {
 								frontend.recruit_message = L"The demands are worth more than 100% war score.";
 								frontend.invalidate();
 								break;
 							}
-							c.countries[player].military.power[1] -= preview_peace_dip_cost(preview_peace_terms_of(c, c.wars[index], frontend.peace_selected));
+							c.countries[player].military.power[1] -= preview_peace_dip_cost(c, preview_peace_terms_of(c, c.wars[index], frontend.peace_selected));
 							double taken = 0;
 							const auto chosen = frontend.peace_selected;
 							// Gold: the loser pays its loans' worth to the winner (treasury may go negative; loans not modelled).
@@ -1214,7 +1214,7 @@ struct preview {
 							preview_aggregate_economy(c); // the countries' economies from their new provinces
 							// The truce runs from today for preview_truce_months.
 							auto ymd = state.current_date.to_ymd(state.start_date);
-							const int months = preview_truce_months(taken);
+							const int months = preview_truce_months(c, taken);
 							const int total = int(ymd.month) - 1 + months;
 							ymd.year = uint16_t(ymd.year + total / 12);
 							ymd.month = uint16_t(total % 12 + 1);
@@ -1255,7 +1255,7 @@ struct preview {
 				static constexpr std::array<wchar_t const*, 7> kinds{L"Infantry regiment", L"Cavalry regiment", L"Artillery regiment",
 					L"Heavy ship", L"Light ship", L"Galley", L"Transport"};
 				frontend.recruit_message = refused.empty() ? std::wstring(kinds[target.argument - 1]) + L" queued: " +
-					std::to_wstring(preview_recruit_days[target.argument - 1]) + L" days" : refused;
+					std::to_wstring(preview_recruit_days(data.catalog, size_t(target.argument - 1))) + L" days" : refused;
 				frontend.invalidate();
 			}
 			break;
@@ -1415,7 +1415,7 @@ struct preview {
 						// Comparison runs: the save's stability buys, as soon as the power covers them (before the debase test).
 						if(const auto want = data.catalog.rolled_stability.find(id); want != data.catalog.rolled_stability.end()) {
 							auto& k = data.catalog.countries[id];
-							const double cost = preview_stability_cost(k);
+							const double cost = preview_stability_cost(data.catalog.defines, k);
 							if(k.stability < want->second && k.military.power[0] >= cost) {
 								k.military.power[0] -= cost;
 								preview_set_stability(data.catalog, id, k.stability + 1.0);
@@ -1681,7 +1681,7 @@ struct preview {
 				for(auto& k : data.catalog.countries) {
 					if(!k.owned || !k.regency || !k.heir.empty() || !(k.gov_republic || k.gov_native)) continue;
 					k.regency = false;
-					k.ruler_skills = preview_generate_skills(k, event_dice);
+					k.ruler_skills = preview_generate_skills(data.catalog, k, event_dice);
 					const int years = preview_monarch_age_years(k, int(event_dice() >> 1));
 					k.ruler_birth = int(data.catalog.today) - years * 365;
 					k.ruler_age = years;
@@ -4261,6 +4261,18 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							for(size_t t = 0; t < by.size(); ++t)
 								if(by[t].first) dump << "aggressive_expansion_by " << data.catalog.countries[t].tag << ' ' << by[t].first << ' ' << by[t].second << '\n';
 						}
+						{
+							size_t scores = 0, domineering = 0, subjects = 0, hostile = 0, claims_held = 0;
+							for(auto const& prof : data.catalog.province_profiles) claims_held += prof.claim_countries.size();
+							for(auto const& k : data.catalog.countries) {
+								if(!k.owned) continue;
+								hostile += k.ai_hostile.size();
+								scores += k.ai_vassal_score.size();
+								domineering += k.ai_domineering.size();
+								subjects += k.overlord != 0;
+							}
+							dump << "vassal_scores " << scores << " domineering " << domineering << " subjects " << subjects << " hostile " << hostile << " claims " << claims_held << '\n';
+						}
 						// Coalitions: the members against each target, and each AI's preferred target and score (points).
 						for(auto const& k : data.catalog.countries) {
 							if(k.coalition_members.empty()) continue;
@@ -4554,7 +4566,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					}
 				// tech TAG adm dip mil power_adm power_dip power_mil gain_adm gain_dip gain_mil: technology, power held, the month's gain.
 				for(auto const& k : data.catalog.countries)
-					if(k.owned) dump << "tech " << k.tag << " " << k.tech[0] << " " << k.tech[1] << " " << k.tech[2] << " " << k.military.power[0] << " " << k.military.power[1] << " " << k.military.power[2] << " " << preview_monthly_power(k, 0) << " " << preview_monthly_power(k, 1) << " " << preview_monthly_power(k, 2) << "\n";
+					if(k.owned) dump << "tech " << k.tag << " " << k.tech[0] << " " << k.tech[1] << " " << k.tech[2] << " " << k.military.power[0] << " " << k.military.power[1] << " " << k.military.power[2] << " " << preview_monthly_power(data.catalog.defines, k, 0) << " " << preview_monthly_power(data.catalog.defines, k, 1) << " " << preview_monthly_power(data.catalog.defines, k, 2) << "\n";
 				// ledger TAG <19 income slots> | <38 expense slots>: the cumulative ledger (military_values::income_book).
 				for(auto const& k : data.catalog.countries)
 					if(k.owned) {
@@ -5121,7 +5133,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							uint16_t ceded = 0;
 							for(size_t p = 1; p < data.catalog.owners.size() && !ceded; ++p)
 								if(data.catalog.owners[p] == player_id && !preview_has_core(data.catalog, uint16_t(p), unsigned(player_id))) ceded = uint16_t(p);
-							const double overextension_before = france.overextension, stability_cost_before = preview_stability_cost(france);
+							const double overextension_before = france.overextension, stability_cost_before = preview_stability_cost(data.catalog.defines, france);
 							const double adm_saved = france.military.power[0];
 							france.military.power[0] = 999;
 							const double cost = preview_core_cost(data.catalog, ceded, unsigned(player_id));
@@ -5131,7 +5143,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							preview_aggregate_economy(data.catalog);
 							study_report << "coring province=" << ceded << " cost=" << cost << " months=" << months << " started=" << started << " cored=" <<
 								preview_has_core(data.catalog, ceded, unsigned(player_id)) << " overextension=" << overextension_before << "->" << france.overextension <<
-								" stability_cost=" << stability_cost_before << "->" << preview_stability_cost(france) << "\n";
+								" stability_cost=" << stability_cost_before << "->" << preview_stability_cost(data.catalog.defines, france) << "\n";
 							france.military.power[0] = adm_saved;
 						}
 					}
@@ -5305,7 +5317,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						view.activate_ui({preview_ui_action::idea_slot, unsigned(player_nation.idea_choices.size())});
 						study_report << "ideas groups=" << data.catalog.idea_groups.size() << " slots=" << preview_idea_slots(data.catalog, player_nation) <<
 							" listed=" << listed << " chosen=" << (first ? data.catalog.idea_groups[first - 1].key : std::string("-")) <<
-							" cost=" << preview_idea_cost(player_nation) << " taken=" << (player_nation.idea_choices.empty() ? 0 : int(player_nation.idea_choices.back().taken)) <<
+							" cost=" << preview_idea_cost(data.catalog, player_nation) << " taken=" << (player_nation.idea_choices.empty() ? 0 : int(player_nation.idea_choices.back().taken)) <<
 							" first_modifier=" << tradition_before << "->" << (first ? preview_country_modifier(player_nation, data.catalog.idea_groups[first - 1].idea_modifiers[0].front().first) : 0.0) << "\n";
 						if(first && !player_nation.idea_choices.empty()) {
 							// The chosen group with one idea (its abandon button), then abandoned: refund and IDEA_TO_TECH undone.
@@ -5328,7 +5340,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								std::string pool;
 								for(auto const& a : player_nation.advisor_pool) pool += a.type + ":" + std::to_string(a.skill) + (a.discount ? "d " : " ");
 								const size_t pool_size = player_nation.advisor_pool.size();
-								const double adm_gain_before = preview_monthly_power(player_nation, 0);
+								const double adm_gain_before = preview_monthly_power(data.catalog.defines, player_nation, 0);
 								size_t hire = player_nation.advisor_pool.size();
 								for(size_t k = 0; k < player_nation.advisor_pool.size(); ++k) if(player_nation.advisor_pool[k].category == 0) { hire = k; break; }
 								double salary = 0;
@@ -5338,7 +5350,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								}
 								study_report << "advisors pool=" << pool_size << " [" << pool << "] hired_adm=" <<
 									(player_nation.advisors[0] ? player_nation.advisors[0]->type : std::string("-")) << " salary=" << salary <<
-									" adm_gain=" << adm_gain_before << "->" << preview_monthly_power(player_nation, 0) << "\n";
+									" adm_gain=" << adm_gain_before << "->" << preview_monthly_power(data.catalog.defines, player_nation, 0) << "\n";
 								if(player_nation.advisors[0]) { // promotion, with Cradle of Civilization on for the study
 									const auto saved_dlcs = data.catalog.active_dlcs;
 									const double treasury_before = player_nation.military.treasury;
@@ -5369,7 +5381,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									// for every country on a copy of the countries (restored afterwards).
 									const int fr_age = preview_years_since(data.catalog, player_nation.ruler_birth);
 									study_report << "succession france ruler_age=" << fr_age << " inaugurated_years=" << preview_years_since(data.catalog, player_nation.ruler_inauguration) <<
-										" death=" << preview_ruler_death_chance(player_nation, fr_age) << "/182500 heir_birth=" << preview_heir_birth_chance(data.catalog, player_nation) <<
+										" death=" << preview_ruler_death_chance(data.catalog, player_nation, fr_age) << "/182500 heir_birth=" << preview_heir_birth_chance(data.catalog, player_nation) <<
 										"/182500 gov heir=" << player_nation.gov_heir << " monarchy=" << player_nation.gov_monarchy << " elective=" << player_nation.gov_elective <<
 										" harem=" << player_nation.gov_harem << " names=" << player_nation.monarch_names.size();
 									const auto saved_countries = data.catalog.countries;
@@ -5699,7 +5711,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					const double tax_before = player_nation.economy.monthly_tax;
 					view.activate_ui({preview_ui_action::boost_stability, 0});
 					study_report << "boost=" << player_nation.stability << " adm=" << player_nation.military.power[0] << " tax=" << tax_before << "->" <<
-						player_nation.economy.monthly_tax << " next_cost=" << preview_stability_cost(player_nation) << "\n";
+						player_nation.economy.monthly_tax << " next_cost=" << preview_stability_cost(data.catalog.defines, player_nation) << "\n";
 					// A merchant in Bordeaux: collecting, then steering downstream.
 					const auto player_id = view.frontend.playing_country();
 					const auto channel = unsigned(std::ranges::find(catalog.trade_node_names, std::wstring(L"bordeaux")) - catalog.trade_node_names.begin());

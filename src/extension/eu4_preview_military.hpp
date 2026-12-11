@@ -5,8 +5,10 @@
 namespace extension {
 namespace {
 struct preview_military_rules {
-	double starting_army_size = 0.75;  // NCountry.STARTING_ARMY_SIZE: share of the land force limit
-	double starting_fleet_size = 0.9;  // NCountry.STARTING_FLEET_SIZE: share of the naval force limit
+	// Shares of the land and naval force limits; negative: NCountry.STARTING_ARMY_SIZE / STARTING_FLEET_SIZE from the
+	// resolved defines (0.75 / 0.9 in vanilla).
+	double starting_army_size = -1;
+	double starting_fleet_size = -1;
 	// Measured in the 1444 save (France, England, Castile, Ottomans, Austria, Portugal, Orleans): armies of up to about
 	// 15 regiments, about 2 cavalry per 7 regiments, fleets about 15% heavy ships and 28% light ships, the rest
 	// transports. EU4's own split is compiled into the game.
@@ -73,6 +75,9 @@ inline void compute_preview_military(preview_catalog& catalog, std::array<std::v
 }
 
 inline void generate_preview_armies(preview_catalog& catalog, preview_military_rules const& rules = {}) {
+	const double army_size = rules.starting_army_size >= 0 ? rules.starting_army_size : catalog.defines.get("NCountry.STARTING_ARMY_SIZE", 0.75);
+	const double fleet_size = rules.starting_fleet_size >= 0 ? rules.starting_fleet_size : catalog.defines.get("NCountry.STARTING_FLEET_SIZE", 0.9);
+	const double at_war_size = catalog.defines.get("NCountry.STARTING_ARMY_SIZE_AT_WAR", 1.0); // also the rebel-threat approximation
 	catalog.armies.clear();
 	std::unordered_map<std::string, uint16_t> by_key;
 	for(size_t i = 0; i < catalog.unit_types.size(); ++i) by_key.emplace(catalog.unit_types[i].key, uint16_t(i));
@@ -136,7 +141,7 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 		bool rebel_threat = false;
 		for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size() && !rebel_threat; ++p)
 			if(catalog.owners[p] == unsigned(id) && catalog.controllers[p] && catalog.controllers[p] < catalog.countries.size() && catalog.countries[catalog.controllers[p]].tag == "REB") rebel_threat = true;
-		const long regiments_milli = std::min(std::max(1000L, long(std::floor((at_war || rebel_threat ? 1.0 : rules.starting_army_size) * limit_milli))),
+		const long regiments_milli = std::min(std::max(1000L, long(std::floor((at_war || rebel_threat ? at_war_size : army_size) * limit_milli))),
 			std::max(1000L, limit_milli / 1000 * 1000));
 		const unsigned regiments = unsigned(regiments_milli / 1000);
 		const auto start_modifier = [&](char const* key) {
@@ -160,12 +165,12 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 		// EU4's game start (decompiled: SetTreasury 0, then ChangeTreasury by max(2 x the country's tax figure, 50 ducats)).
 		// Against the 1444 save two days in: median error 3.3%, 449 of 665 countries within 5%.
 		country.military.treasury = std::max(2.0 * country.economy.monthly_tax, 50.0);
-		for(size_t k = 0; k < 3; ++k) country.military.power[k] = 14.0 * preview_monthly_power(country, k);
+		for(size_t k = 0; k < 3; ++k) country.military.power[k] = 14.0 * preview_monthly_power(catalog.defines, country, k);
 		// The AI's short-term pool at the setup (FUN_1402e64f0: + the month's gain with the 12 months of power; the AI
 		// object starts at 0).
 		for(size_t k = 0; k < 3; ++k) {
 			country.ai_pool[k] = 0;
-			preview_ai_pool_add(country, k, int(preview_monthly_power(country, k)));
+			preview_ai_pool_add(catalog.defines, country, k, int(preview_monthly_power(catalog.defines, country, k)));
 		}
 		const bool subject = std::ranges::any_of(catalog.countries, [&](auto const& other) {
 			return std::ranges::any_of(other.subjects, [&](auto const& s) { return s.first < catalog.countries.size() && &catalog.countries[s.first] == &country; });
@@ -206,7 +211,7 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 		// the light ships too (half the galleys turn back into heavy ships from 50 ships). Ships are then raised galleys
 		// first, then heavy, then light, and transports fill the rest. Against the 1444 save this gives England 6 heavy, 9
 		// light and 18 transports and the Ottomans 7 galleys, 3 light and 12 transports, as there.
-		const long fleet_milli = std::min(long(std::floor(rules.starting_fleet_size * country.economy.naval_force_limit * 1000.0)),
+		const long fleet_milli = std::min(long(std::floor(fleet_size * country.economy.naval_force_limit * 1000.0)),
 			long(std::floor(country.economy.naval_force_limit * 1000.0)));
 		unsigned heavy_count = 0, light_count = 0, galley_count = 0, transports = 0;
 		unsigned ports = 0, inland_ports = 0;

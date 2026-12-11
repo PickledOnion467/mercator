@@ -24,8 +24,9 @@ inline double preview_advisor_salary(preview_catalog const& catalog, preview_cou
 	if(!a.religion.empty() && a.religion == c.religion_key) modifiers += preview_country_modifier(c, "same_religion_advisor_cost");
 	// The religion's own country block (Theravada advisor_cost -0.1: the 1445 save's AYU, KHM, LXA and AVA pay 0.9 x).
 	modifiers += preview_religion_modifier(catalog, c, "advisor_cost") + preview_religion_modifier(catalog, c, category[std::min<size_t>(2, a.category)]);
-	const double base = double(a.skill * a.skill) * (1.0 + 0.005 * double(std::max(0, year - 1444)));
-	return base * std::max(0.0, 1.0 + modifiers) * (a.discount ? 0.5 : 1.0);
+	const double base = double(a.skill * a.skill) * catalog.defines.get("NEconomy.ADVISOR_COST", 1.0) *
+		(1.0 + catalog.defines.get("NCountry.ADVISOR_COST_INCREASE_PER_YEAR", 0.005) * double(std::max(0, year - 1444)));
+	return base * std::max(0.0, 1.0 + modifiers) * (a.discount ? catalog.defines.get("NCountry.SCRIPTED_ADVISOR_DISCOUNT", 0.5) : 1.0);
 }
 // Hiring: an advisor from the pool takes its category's seat (replacing the one there); its type's modifiers apply.
 inline void preview_apply_advisor(preview_catalog const& catalog, preview_country& c, preview_country::advisor const& a, double sign) {
@@ -109,11 +110,12 @@ inline void preview_pay_advisors(preview_catalog& catalog, int year) {
 // 12 x MINIMUM_ADVISOR_DURATION_CHANCE_VALUE (15) = 180; a death takes it from its seat (its modifiers go) or the pool.
 // An advisor without a known date does not roll. A historical advisor also dies on the history's death date.
 inline void preview_advisors_month(preview_catalog& catalog, int today, std::mt19937& dice) {
-	std::uniform_int_distribution<int> roll(0, 179);
+	const int min_years = catalog.defines.get_int("NCountry.MINIMUM_ADVISOR_DURATION", 10);
+	std::uniform_int_distribution<int> roll(0, std::max(0, 12 * catalog.defines.get_int("NCountry.MINIMUM_ADVISOR_DURATION_CHANCE_VALUE", 15) - 1));
 	const auto dies = [&](preview_country::advisor const& a) {
 		if(today >= a.until) return true; // the history's death date
 		if(a.since == INT_MIN) return false;
-		const int years = (today - a.since) / 365 - 10;
+		const int years = (today - a.since) / 365 - min_years;
 		return years > 0 && roll(dice) < years;
 	};
 	for(auto& c : catalog.countries) {
@@ -151,13 +153,13 @@ inline void preview_replay_hires(preview_catalog& catalog) {
 // accepted by the country (FUN_1402fc3e0, with cultural union), and PROMOTE_COST_MONTHS_ADVISOR_SALARY (60) months of
 // its current salary from the treasury; the skill rises by one.
 inline double preview_promote_cost(preview_catalog const& catalog, preview_country const& c, preview_country::advisor const& a, int year) {
-	return 60.0 * preview_advisor_salary(catalog, c, a, year);
+	return catalog.defines.get("NCountry.PROMOTE_COST_MONTHS_ADVISOR_SALARY", 60.0) * preview_advisor_salary(catalog, c, a, year);
 }
 inline bool preview_can_promote(preview_catalog const& catalog, preview_country const& c, size_t category, int year) {
 	if(category > 2 || !c.advisors[category]) return false;
 	if(std::ranges::find(catalog.active_dlcs, std::string("Cradle of Civilization")) == catalog.active_dlcs.end()) return false;
 	auto const& a = *c.advisors[category];
-	if(a.skill >= 5 || !preview_culture_accepted(catalog, c, a.culture)) return false;
+	if(a.skill >= catalog.defines.get_int("NCountry.MAXIMUM_ADVISOR_SKILL", 5) || !preview_culture_accepted(catalog, c, a.culture)) return false;
 	return c.military.treasury >= preview_promote_cost(catalog, c, a, year);
 }
 inline bool preview_promote_advisor(preview_catalog const& catalog, preview_country& c, size_t category, int year) {
@@ -212,15 +214,20 @@ inline void preview_ai_advisors(preview_catalog& catalog, unsigned player) {
 		const double surplus = income - interest - land_full - naval_full - preview_fort_upkeep(catalog, id) - preview_state_upkeep(catalog, id, 5632.f, 0);
 		// The post's spending persists (+0x430) and moves toward the surplus by at most BUDGETING_ADJUSTMENT_STEP (0.5) x its
 		// maximum a month (FUN_140123ae0 / FUN_140123f70); it starts at the salaries, within the post's range.
-		const double target = std::clamp(surplus, 0.15 * income, 0.35 * income);
+		// With meritocracy the range is ADVISOR_BUDGET_FRACTION_MERITOCRACY_MIN / _MAX (defines.lua: "If the AI has
+		// meritocracy enabled").
+		const double lo = c.gov_meritocracy ? catalog.defines.get("NAI.ADVISOR_BUDGET_FRACTION_MERITOCRACY_MIN", 0.25) : catalog.defines.get("NAI.ADVISOR_BUDGET_FRACTION_MIN", 0.15);
+		const double hi = std::max(lo, c.gov_meritocracy ? catalog.defines.get("NAI.ADVISOR_BUDGET_FRACTION_MERITOCRACY_MAX", 0.5) : catalog.defines.get("NAI.ADVISOR_BUDGET_FRACTION_MAX", 0.35));
+		const double target = std::clamp(surplus, lo * income, hi * income);
 		if(c.advisor_budget < 0) {
 			double paid = 0;
 			for(auto const& a : c.advisors) if(a) paid += preview_advisor_salary(catalog, c, *a, year);
-			c.advisor_budget = std::clamp(paid, 0.15 * income, 0.35 * income);
+			c.advisor_budget = std::clamp(paid, lo * income, hi * income);
 		}
-		const double step = 0.5 * 0.35 * income;
-		if(round == 0) c.advisor_budget = std::clamp(std::clamp(target, c.advisor_budget - step, c.advisor_budget + step), 0.15 * income, 0.35 * income);
+		const double step = catalog.defines.get("NAIEconomy.BUDGETING_ADJUSTMENT_STEP", 0.5) * hi * income;
+		if(round == 0) c.advisor_budget = std::clamp(std::clamp(target, c.advisor_budget - step, c.advisor_budget + step), lo * income, hi * income);
 		const double budget = c.advisor_budget;
+		const double threshold = std::max(0.001, catalog.defines.get("NAI.ADVISOR_BUDGET_THRESHOLD", 1.25));
 		double salaries = 0, last = 0;
 		size_t filled = 0;
 		for(size_t seat = 0; seat < c.advisors.size(); ++seat)
@@ -230,7 +237,7 @@ inline void preview_ai_advisors(preview_catalog& catalog, unsigned player) {
 				last = salary;
 				++filled;
 			}
-		if(salaries > budget * 1.25) {
+		if(salaries > budget * threshold) {
 			// Which one (FUN_14011acf0 -> FUN_140116b40 type 2): of the advisors hired at least a year ago (+0x56 + 1 year;
 			// eu4.exe also needs the advisor's flag at +0x5b, taken as set), the one with the lowest r x ai_will_do + 1 -
 			// salary / B; none when every one is newer.
@@ -251,7 +258,7 @@ inline void preview_ai_advisors(preview_catalog& catalog, unsigned player) {
 			if(worst < 3) preview_fire_advisor(catalog, c, worst);
 			break;
 		}
-		if(salaries >= budget / 1.25 || budget <= 0) break;
+		if(salaries >= budget / threshold || budget <= 0) break;
 		bool at_war = false;
 		for(auto const& war : catalog.wars)
 			at_war = at_war || std::ranges::find(war.attackers, id) != war.attackers.end() || std::ranges::find(war.defenders, id) != war.defenders.end();
@@ -284,7 +291,7 @@ inline void preview_ai_advisors(preview_catalog& catalog, unsigned player) {
 			const double salary = preview_advisor_salary(catalog, c, a, year);
 			const double price = preview_hire_price(catalog, c, a, year);
 			if(price >= c.military.treasury) continue;
-			if(salaries - (c.advisors[a.category] ? preview_advisor_salary(catalog, c, *c.advisors[a.category], year) : 0.0) + salary > budget / 1.25) continue;
+			if(salaries - (c.advisors[a.category] ? preview_advisor_salary(catalog, c, *c.advisors[a.category], year) : 0.0) + salary > budget / threshold) continue;
 			const auto v = value(a, a.skill, salary, price);
 			if(v && (!best_value || *v >= *best_value)) { best_value = v; best = i; promote = false; best_price = price; }
 		}
@@ -295,7 +302,7 @@ inline void preview_ai_advisors(preview_catalog& catalog, unsigned player) {
 			auto next = a;
 			++next.skill;
 			const double salary = preview_advisor_salary(catalog, c, next, year), now = preview_advisor_salary(catalog, c, a, year);
-			if(salaries - now + salary > budget / 1.25) continue;
+			if(salaries - now + salary > budget / threshold) continue;
 			const auto v = value(a, a.skill + 1, salary, preview_promote_cost(catalog, c, a, year));
 			if(v && (!best_value || *v >= *best_value)) { best_value = v; best = t; promote = true; }
 		}

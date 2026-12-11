@@ -30,29 +30,6 @@ inline void preview_battle_war_exhaustion(preview_catalog& catalog, preview_cata
 		k.war_exhaustion = std::clamp(k.war_exhaustion + gain, 0.0, 20.0);
 	}
 }
-struct preview_military_sim_rules {
-	unsigned days_per_phase = 3;      // NMilitary.DAYS_PER_PHASE: fire and shock alternate every 3 days
-	int dice_sides = 10;              // NMilitary.COMBAT_DICE_SIDE
-	double daily_morale_damage = .01; // NMilitary.BATTLE_DAILY_MORALE_DAMAGE: deployed troops lose 1% of max morale a day
-	double war_length_damage = .01;   // NMilitary.WAR_LENGTH_DAMAGE_MODIFIER: damage dealt grows 1% for each day of the battle
-	double monthly_reinforce = .1;    // NMilitary.MONTHLY_REINFORCE: share of a regiment's strength refilled each month
-	double morale_recovery = .15;     // NMilitary.MORALE_RECOVERY_SPEED: share of maximum morale recovered each month
-	double morale_recovery_home = .05;// NMilitary.MORALE_RECOVERY_SPEED_OWN_TERRITORY: extra in controlled territory
-	unsigned siege_phase_days = 30;   // NMilitary.DAYS_PER_SIEGE_PHASE
-	int siege_win = 20;               // NMilitary.SIEGE_WIN: a phase roll plus bonuses reaching this takes the fort
-	double garrison_size = 1000;      // NMilitary.GARRISON_SIZE: men per fort level
-	double siege_force_needed = 3;    // NMilitary.SIEGE_FORCE_NEEDED_MULTIPLIER: besiegers needed per defender
-	double garrison_surrender = 100;  // NMilitary.SIEGE_GARRISON_SURRENDER
-	double siege_disease = .05;       // NMilitary.SIEGE_DISEASE_IMPACT: besiegers lost to a disease outbreak
-	int max_breach = 3;               // NMilitary.MAX_BREACH
-	double siege_attrition = .01;     // NMilitary.SIEGE_ATTRITION: 1% of the besiegers a month
-	double low_morale = .5;           // NMilitary.LOW_MORALE_THRESHOLD: below half morale a beaten army retreats shattered
-	double unit_speed = .7;           // NMilitary.INFANTRY_SPEED / CAVALRY_SPEED / ARTILLERY_SPEED
-	// Days to cross one map texel at speed 1, times the destination terrain's movement_cost (map/terrain.txt). Fitted to
-	// the live game's arrival dates for the Armée royale (infantry speed 0.7) leaving Paris: Chartres (farmlands, 16.3
-	// texels) and Nemours (grasslands, 15.6) in 6 days, Reims (farmlands, 22.5) in 9. EU4's distance scale is compiled in.
-	double days_per_texel_at_speed_one = .253;
-};
 
 // A country's naval strength, as eu4.exe keeps it at country +0x9968 and the save stores it (navy_strength): FUN_14036e7a0.
 // In the exe's 17.15 fixed point (1.0 = 0x8000), per fleet: the sum over its ships of q x (cannons + hull size), q = the
@@ -243,7 +220,8 @@ inline std::vector<uint16_t> preview_find_path(preview_catalog const& catalog, u
 }
 
 inline float preview_step_days(preview_catalog const& catalog, uint16_t from, uint16_t to, glm::vec2 map_size,
-		preview_military_sim_rules const& rules = {}) {
+		preview_military_sim_rules const* rules_override = nullptr) {
+	auto const& rules = rules_override ? *rules_override : catalog.sim_rules;
 	const float cost = to < catalog.province_profiles.size() ? catalog.province_profiles[to].movement_cost : 1.f;
 	return float(preview_province_distance(catalog, from, to, map_size) * rules.days_per_texel_at_speed_one * cost / rules.unit_speed);
 }
@@ -323,12 +301,13 @@ inline std::wstring preview_supply_breakdown(preview_catalog const& catalog, uin
 	return text;
 }
 inline void preview_order_move(preview_catalog& catalog, unsigned army_index, uint16_t target, glm::vec2 map_size,
-		preview_military_sim_rules const& rules = {}, bool embark = false) {
+		preview_military_sim_rules const* rules_override = nullptr, bool embark = false) {
+	auto const& rules = rules_override ? *rules_override : catalog.sim_rules;
 	auto& army = catalog.armies.at(army_index);
 	if(army.state == preview_army::activity::fighting) return;
 	army.path = preview_find_path(catalog, army.location, target, army.navy, map_size, embark);
 	army.progress = 0;
-	army.travel_days = army.path.empty() ? 0.f : preview_step_days(catalog, army.location, army.path.front(), map_size, rules);
+	army.travel_days = army.path.empty() ? 0.f : preview_step_days(catalog, army.location, army.path.front(), map_size, &rules);
 	army.state = army.path.empty() ? preview_army::activity::idle : preview_army::activity::moving;
 }
 
@@ -465,7 +444,7 @@ inline void preview_naval_battle_day(preview_catalog& catalog, preview_catalog::
 		const double score = .1 + (loser.losses + winner.losses / 4.0) / 20.0;
 		for(auto& war : catalog.wars) {
 			const auto on = [&](std::vector<unsigned> const& side, unsigned c) { return std::ranges::find(side, c) != side.end(); };
-			if(on(war.attackers, winner_owner) && on(war.defenders, loser_owner)) war.battle_score = std::min(40.0, war.battle_score + score);
+			if(on(war.attackers, winner_owner) && on(war.defenders, loser_owner)) war.battle_score = std::min(rules.battle_score_max, war.battle_score + score);
 			else if(on(war.defenders, winner_owner) && on(war.attackers, loser_owner)) war.battle_score = std::max(-40.0, war.battle_score - score);
 		}
 	}
@@ -548,7 +527,7 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 					for(unsigned r = 0; r < army.units.size(); ++r) {
 						const bool fighting = std::ranges::find(line, std::pair<unsigned, unsigned>{a, r}) != line.end();
 						auto& unit = army.units[r];
-						unit.morale = float(std::max(0.0, unit.morale - (fighting ? rules.daily_morale_damage : .02) * max_morale));
+						unit.morale = float(std::max(0.0, unit.morale - (fighting ? rules.daily_morale_damage : rules.reserve_morale_damage) * max_morale));
 					}
 				}
 			}
@@ -579,7 +558,7 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 			const double score = std::max(.1, denominator > 0 ? 20.0 * loser.losses / denominator : .1);
 			for(auto& war : catalog.wars) {
 				const auto on = [&](std::vector<unsigned> const& side, unsigned c) { return std::ranges::find(side, c) != side.end(); };
-				if(on(war.attackers, winner_owner) && on(war.defenders, loser_owner)) war.battle_score = std::min(40.0, war.battle_score + score);
+				if(on(war.attackers, winner_owner) && on(war.defenders, loser_owner)) war.battle_score = std::min(rules.battle_score_max, war.battle_score + score);
 				else if(on(war.defenders, winner_owner) && on(war.attackers, loser_owner)) war.battle_score = std::max(-40.0, war.battle_score - score);
 			}
 		}
@@ -672,9 +651,9 @@ inline void preview_start_month_tick(preview_catalog& catalog) {
 		if(!country.economy.known || !country.owned) continue;
 		if(id != catalog.player && country.military.focus < 0) country.military.focus = 0;
 		for(size_t k = 0; k < 3; ++k) {
-			const double gain = preview_monthly_power(country, k);
+			const double gain = preview_monthly_power(catalog.defines, country, k);
 			country.military.power[k] = std::min(999.0, country.military.power[k] + gain);
-			if(id != catalog.player) preview_ai_pool_month(country, k, gain); // the AI's short-term pool (FUN_1402f36c0)
+			if(id != catalog.player) preview_ai_pool_month(catalog.defines, country, k, gain); // the AI's short-term pool (FUN_1402f36c0)
 		}
 	}
 }
@@ -822,7 +801,8 @@ inline void preview_prestige_month(preview_country& country) {
 	const double step = (modifier("prestige") + country.uncontested_core_prestige - country.prestige * modifier("prestige_decay")) / 12.0 * 1000.0;
 	country.prestige = std::clamp(country.prestige + std::trunc(step + (step < 0 ? -1e-6 : 1e-6)) / 1000.0, -100.0, 100.0);
 }
-inline void preview_advance_military_month(preview_catalog& catalog, preview_military_sim_rules const& rules = {}) {
+inline void preview_advance_military_month(preview_catalog& catalog, preview_military_sim_rules const* rules_override = nullptr) {
+	auto const& rules = rules_override ? *rules_override : catalog.sim_rules;
 	preview_update_liberty_desire(catalog);
 	preview_pay_overlords(catalog);
 	preview_count_uncontested_cores(catalog);
@@ -836,9 +816,9 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 		// first monthly tick already counts it (Jaunpur 112 -> 143 administrative by 1445.1.20).
 		if(id != catalog.player && country.owned && country.military.focus < 0) country.military.focus = 0;
 		for(size_t k = 0; k < 3; ++k) {
-			const double gain = preview_monthly_power(country, k);
+			const double gain = preview_monthly_power(catalog.defines, country, k);
 			country.military.power[k] = std::min(999.0, country.military.power[k] + gain);
-			if(id != catalog.player) preview_ai_pool_month(country, k, gain); // the AI's short-term pool (FUN_1402f36c0)
+			if(id != catalog.player) preview_ai_pool_month(catalog.defines, country, k, gain); // the AI's short-term pool (FUN_1402f36c0)
 		}
 		preview_prestige_month(country);
 		{
@@ -920,7 +900,8 @@ inline double preview_blockade(preview_catalog const& catalog, uint16_t province
 // SIEGE_GARRISON_SURRENDER, takes the province. Unfortified provinces fall after one phase. Returns the taken provinces
 // and their new controllers; the caller applies them (the map recolours occupied land).
 inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview_catalog& catalog, std::mt19937& dice,
-		preview_military_sim_rules const& rules = {}) {
+		preview_military_sim_rules const* rules_override = nullptr) {
+	auto const& rules = rules_override ? *rules_override : catalog.sim_rules;
 	std::vector<std::pair<uint16_t, unsigned>> changed;
 	// Besiegers per province.
 	std::unordered_map<uint16_t, std::pair<unsigned, double>> besiegers; // province -> (owner, men)
@@ -952,9 +933,10 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 		// The defines are EU4's; how they combine is compiled in, so the formula is Mercator's approximation.
 		if(s.assaulting && s.breaches > 0 && level > 0) {
 			std::uniform_int_distribution<int> d10(1, 10);
-			const double usable = std::min(force.second, 5.0 * garrison_full);
-			s.garrison = std::max(0.0, s.garrison - .05 * usable * (d10(dice) + 5.0 * s.breaches) / 10.0);
-			double attacker_loss = 1.0 * s.garrison * d10(dice) / 10.0;
+			auto const& d = catalog.defines;
+			const double usable = std::min(force.second, d.get("NMilitary.ASSAULT_WIDTH_LIMIT", 5.0) * garrison_full);
+			s.garrison = std::max(0.0, s.garrison - d.get("NMilitary.ASSAULT_DEFENDER_LOSS", .05) * usable * (d10(dice) + d.get("NMilitary.ASSAULT_DICE_MODIFIER", 5.0) * s.breaches) / 10.0);
+			double attacker_loss = d.get("NMilitary.ASSAULT_ATTACKER_LOSS", 1.0) * s.garrison * d10(dice) / 10.0;
 			for(auto& army : catalog.armies) {
 				if(army.location != province || army.owner != s.besieger || army.navy) continue;
 				for(auto& unit : army.units) {
@@ -1003,8 +985,23 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 // Kinds 0-2 are infantry, cavalry and artillery; 3-6 heavy ships, light ships, galleys and transports (NMilitary
 // HEAVY_SHIP/LIGHT_SHIP/GALLEY/TRANSPORT _COST and _TIME: 50, 20, 10, 12 ducats; 730, 365, 365, 365 days), built in a
 // coastal province.
-inline constexpr std::array<unsigned, 7> preview_recruit_days{60, 90, 120, 730, 365, 365, 365};
-inline constexpr std::array<double, 7> preview_recruit_ducats{10, 25, 30, 50, 20, 10, 12};
+inline unsigned preview_recruit_days(preview_catalog const& catalog, size_t kind) {
+	static constexpr std::array<char const*, 7> keys{"NMilitary.INFANTRY_TIME", "NMilitary.CAVALRY_TIME", "NMilitary.ARTILLERY_TIME",
+		"NMilitary.HEAVY_SHIP_TIME", "NMilitary.LIGHT_SHIP_TIME", "NMilitary.GALLEY_TIME", "NMilitary.TRANSPORT_TIME"};
+	static constexpr std::array<int, 7> vanilla{60, 90, 120, 730, 365, 365, 365};
+	return kind < keys.size() ? unsigned(std::max(0, catalog.defines.get_int(keys[kind], vanilla[kind]))) : 0u;
+}
+// The manpower (NMilitary.INF/CAV/ART_REGIMENT_MANPOWER_COST, 1 = 1,000 men) or sailors (HEAVY_SHIP/LIGHT_SHIP/GALLEY_SHIP/
+// TRANSPORT_SHIP_SAILORS_COST, in men) a unit of kind 0-6 takes.
+inline double preview_recruit_men(preview_catalog const& catalog, size_t kind) {
+	static constexpr std::array<char const*, 7> keys{"NMilitary.INF_REGIMENT_MANPOWER_COST", "NMilitary.CAV_REGIMENT_MANPOWER_COST",
+		"NMilitary.ART_REGIMENT_MANPOWER_COST", "NMilitary.HEAVY_SHIP_SAILORS_COST", "NMilitary.LIGHT_SHIP_SAILORS_COST",
+		"NMilitary.GALLEY_SHIP_SAILORS_COST", "NMilitary.TRANSPORT_SHIP_SAILORS_COST"};
+	static constexpr std::array<double, 7> vanilla{1, 1, 1, 200, 50, 50, 50};
+	if(kind >= keys.size()) return 0;
+	const double v = std::max(0.0, catalog.defines.get(keys[kind], vanilla[kind]));
+	return kind < 3 ? v * 1000.0 : v;
+}
 // NMilitary.LAND_MAINTENANCE_FACTOR (0.25) of each regiment's cost a year, +LAND_TECH_MAINTENANCE_IMPACT (2%) per military
 // technology level. Matches the 1444 save's land maintenance: France 7.84 (save 7.817), England 8.28 (8.257), the
 // Ottomans 9.05 (9.028).
@@ -1105,6 +1102,9 @@ inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owne
 		return std::ranges::any_of(country.accepted_cultures, [&](auto const& c) { return c.name == name; });
 	};
 	double cost = 0;
+	auto const& d = catalog.defines;
+	const double dev_factor = d.get("NCountry.STATE_MAINTENANCE_DEV_FACTOR", .007), distance_factor = d.get("NCountry.STATE_MAINTENANCE_DISTANCE_FACTOR", .001);
+	const double continent_factor = d.get("NCountry.STATE_MAINTENANCE_CONTINENT_FACTOR", .25), culture_factor = d.get("NCountry.STATE_MAINTENANCE_CULTURE_FACTOR", .25);
 	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
 		if(catalog.owners[p] != owner) continue;
 		auto const& profile = catalog.province_profiles[p];
@@ -1113,15 +1113,15 @@ inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owne
 		const double development = profile.development[0] + profile.development[1] + profile.development[2];
 		double factor = 1.0 + preview_start_modifier(country, "state_maintenance_modifier") + profile.local_state_maintenance; // + the province's local_state_maintenance_modifier (goods, buildings, modifiers)
 		if(profile.area && profile.area == home.area) factor -= .5;
-		if(profile.continent != home.continent) factor += .25;
+		if(profile.continent != home.continent) factor += continent_factor;
 		// STATE_MAINTENANCE_CULTURE_FACTOR only when the culture is not accepted and is of another culture group than the
 		// owner's primary culture (FUN_140a27d90: the +0x88 culture group test after FUN_1402fc3e0).
-		if(!accepted(profile.culture) && catalog.culture_group_of(profile.culture_key) != catalog.culture_group_of(country.culture_key)) factor += .25;
+		if(!accepted(profile.culture) && catalog.culture_group_of(profile.culture_key) != catalog.culture_group_of(country.culture_key)) factor += culture_factor;
 		const auto at = where(uint16_t(p));
 		const double h = std::pow(std::sin((at.x - home_at.x) / 2.0), 2.0) + std::cos(at.x) * std::cos(home_at.x) * std::pow(std::sin((at.y - home_at.y) / 2.0), 2.0);
-		factor += .001 * 2.0 * std::asin(std::sqrt(std::clamp(h, 0.0, 1.0))) * map_width / (2.0 * 3.14159265358979323846);
+		factor += distance_factor * 2.0 * std::asin(std::sqrt(std::clamp(h, 0.0, 1.0))) * map_width / (2.0 * 3.14159265358979323846);
 		// The game counts in fixed point (thousandths): each province's cost is truncated to 0.001.
-		cost += std::floor(.007 * development * std::max(0.0, factor) * 1000.0) / 1000.0;
+		cost += std::floor(dev_factor * development * std::max(0.0, factor) * 1000.0) / 1000.0;
 	}
 	return cost;
 }
@@ -1168,7 +1168,9 @@ inline void preview_ai_mothball(preview_catalog& catalog, unsigned player) {
 		}
 		const double income = c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold +
 			(id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0);
-		const double fraction = .3 * (c.ai_personality == "ai_militarist" ? 1.25 : c.ai_personality == "ai_capitalist" ? .8 : 1.0);
+		auto const& d = catalog.defines;
+		const double fraction = d.get("NAI.FORT_BUDGET_FRACTION", .3) * (c.ai_personality == "ai_militarist" ? d.get("NAIEconomy.FORT_FRACTION_MILITARIST", 1.25) :
+			c.ai_personality == "ai_capitalist" ? d.get("NAIEconomy.FORT_FRACTION_CAPITALIST", .8) : 1.0);
 		while(preview_fort_upkeep(catalog, id) > fraction * income) {
 			size_t best = 0;
 			for(size_t p = 1; p < catalog.owners.size() && p < catalog.fort_levels.size(); ++p)
@@ -1190,21 +1192,20 @@ inline std::wstring preview_recruit(preview_catalog& catalog, uint16_t province,
 	if(type == catalog.unit_types.end()) return L"No unit of that kind is available";
 	const bool ship = kind >= 3;
 	if(ship && (province >= catalog.province_profiles.size() || !catalog.province_profiles[province].coastal)) return L"Ships are built in coastal provinces";
-	if(!ship && country.military.manpower < 1000) return L"Not enough manpower (1,000 needed)";
-	// NMilitary.HEAVY_SHIP_SAILORS_COST 200; LIGHT_SHIP, GALLEY_SHIP, TRANSPORT_SHIP_SAILORS_COST 50.
-	const double crew = kind == 3 ? 200.0 : 50.0;
+	const double crew = preview_recruit_men(catalog, kind);
+	if(!ship && country.military.manpower < crew) return L"Not enough manpower";
 	if(ship && country.military.sailors < crew) return L"Not enough sailors";
 	// The price is the unit cost (FUN_140348330, preview_unit_cost): the 1445 save's constructions cost 10, 9.5, 8 ... for
 	// infantry, as the cost modifiers give.
 	const double price = preview_unit_cost(country, type->kind);
 	if(country.military.treasury < price) return L"Not enough ducats";
-	if(!ship) country.military.manpower -= 1000;
+	if(!ship) country.military.manpower -= crew;
 	else country.military.sailors -= crew;
 	country.military.treasury -= price;
 	country.military.expense_book[ship ? 12 : 11] += price;
 	// The blockaded static modifier: regiment_recruit_speed and ship_recruit_speed +0.2 (20% longer).
 	const double slower = preview_blockade(catalog, province) >= 1.0 ? 1.2 : 1.0;
-	catalog.recruitments.push_back({province, owner, uint16_t(type - catalog.unit_types.begin()), unsigned(std::lround(preview_recruit_days[kind] * slower))});
+	catalog.recruitments.push_back({province, owner, uint16_t(type - catalog.unit_types.begin()), unsigned(std::lround(preview_recruit_days(catalog, kind) * slower))});
 	return {};
 }
 // Comparison mode (MERCATOR_ROLLS_FILE "recruit TAG province date unittype"): the save's AI recruiting, replayed on its day
@@ -1455,7 +1456,7 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 		}
 		// Comparison runs replay the save's recruiting instead (preview_replay_recruits): this rule picks the right number
 		// of recruiters (186 against the save's 189) but mostly not the same countries (41 of 189), see the AI trace.
-		if(at_war || m.manpower < 1000 || !catalog.rolled_recruits.empty()) continue;
+		if(at_war || m.manpower < preview_recruit_men(catalog, 0) || !catalog.rolled_recruits.empty()) continue;
 		const auto type = std::ranges::find(catalog.unit_types, k.unit_keys[0], &preview_unit_type::key);
 		if(type == catalog.unit_types.end()) continue;
 		const double price = preview_unit_cost(k, type->kind);
@@ -1493,14 +1494,15 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 		//       peaceful test FUN_14011f650 is not reproduced) and the over-force-limit priority.
 		// With this post, "post - upkeep >= 0.5 x one regiment" on the sampled day picks 193 countries, 145 of the save's
 		// 189 recruiters (0.5); the daily run does best at 0.3 (calibrated).
-		static const std::unordered_map<std::string_view, double> building_budget{ // common/ruler_personalities/00_core.txt
-			{"architectural_visionary_personality", 1.8}, {"great_engineer_personality", 1.8}, {"entrepreneur_personality", 1.5},
-			{"industrious_personality", 1.2}, {"conqueror_personality", .2}, {"legendary_conqueror_personality", .2},
-			{"iron_crowned_personality", .2}};
+		// building_budget_multiplier from common/ruler_personalities.
 		double builder = 1;
-		for(auto const& p : k.ruler_personalities) if(const auto b = building_budget.find(p); b != building_budget.end()) builder *= b->second;
+		for(auto const& p : k.ruler_personalities)
+			if(const auto b = std::ranges::find(catalog.personality_defs, p, &preview_catalog::personality_def::key); b != catalog.personality_defs.end()) builder *= b->building_budget;
 		const double available = std::max(0.0, income - interest);
-		const double fraction = m.militarise ? 1.0 : .6 / std::max(1.0, builder) * (k.ai_personality == "ai_militarist" ? 1.25 : 1.0);
+		auto const& d = catalog.defines;
+		const double army_budget = d.get("NAI.ARMY_BUDGET_FRACTION", .6);
+		const double fraction = m.militarise ? std::min(1.0, army_budget * d.get("NAIEconomy.ARMY_FRACTION_MILITARIZE", 1.5) + d.get("NAIEconomy.FORT_FRACTION_MILITARIZE", 1.33))
+			: army_budget / std::max(1.0, builder) * (k.ai_personality == "ai_militarist" ? d.get("NAIEconomy.ARMY_FRACTION_MILITARIST", 1.25) : 1.0);
 		const double low = std::min(fraction / 2, m.militarise ? .75 : .5) * available, high = fraction * available;
 		double army_post = m.militarise ? std::min(post, available)
 			: std::min(high, std::max(std::clamp(land_full, low, high), post - m.budget_saved));
@@ -1519,7 +1521,8 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 			const double loans = double(m.loans.size());
 			const double regiment_share = k.economy.land_force_limit > 0 ? double(regiments) / k.economy.land_force_limit : 1.0;
 			const double fort_upkeep = fort_post;
-			const double fort_fraction = std::min(1.0, .3 * (m.militarise ? 4.0 / 3.0 : k.ai_personality == "ai_militarist" ? 1.25 : k.ai_personality == "ai_capitalist" ? .8 : 1.0));
+			const double fort_fraction = std::min(1.0, d.get("NAI.FORT_BUDGET_FRACTION", .3) * (m.militarise ? d.get("NAIEconomy.FORT_FRACTION_MILITARIZE", 1.33) :
+				k.ai_personality == "ai_militarist" ? d.get("NAIEconomy.FORT_FRACTION_MILITARIST", 1.25) : k.ai_personality == "ai_capitalist" ? d.get("NAIEconomy.FORT_FRACTION_CAPITALIST", .8) : 1.0));
 			std::array<post_record, 6> r{};
 			r[0] = {.15 * available, .35 * available, 10.0 / (1.0 + .25 * loans), 0, false};
 			r[0].spending = std::clamp(salaries, r[0].low, r[0].high);
@@ -1777,14 +1780,15 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 			}
 			embark = target != 0;
 		}
-		if(target) preview_order_move(catalog, unsigned(i), target, map_size, {}, embark);
+		if(target) preview_order_move(catalog, unsigned(i), target, map_size, nullptr, embark);
 	}
 }
 
 // One day: armies on the move advance (entering a province when their step completes) and a hostile army entering a
 // province with enemies starts a battle there; then battles fight.
 inline void preview_advance_military_day(preview_catalog& catalog, std::mt19937& dice, glm::vec2 map_size,
-		preview_military_sim_rules const& rules = {}) {
+		preview_military_sim_rules const* rules_override = nullptr) {
+	auto const& rules = rules_override ? *rules_override : catalog.sim_rules;
 	catalog.map_size = map_size;
 	for(size_t i = 0; i < catalog.armies.size(); ++i) {
 		auto& army = catalog.armies[i];
@@ -1797,7 +1801,7 @@ inline void preview_advance_military_day(preview_catalog& catalog, std::mt19937&
 		army.progress = 0;
 		const bool retreating = army.state == preview_army::activity::retreating;
 		if(army.path.empty()) army.state = preview_army::activity::idle;
-		else army.travel_days = preview_step_days(catalog, army.location, army.path.front(), map_size, rules);
+		else army.travel_days = preview_step_days(catalog, army.location, army.path.front(), map_size, &rules);
 		if(retreating) continue;
 		// Enemies here (armies meet armies, fleets meet fleets): battle.
 		std::vector<unsigned> enemies;

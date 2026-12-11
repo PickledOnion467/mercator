@@ -24,12 +24,6 @@
 
 namespace extension {
 
-// Country +0x96c8 (FUN_14093ca70 without the flag): military tactics without discipline x (max manpower in thousands
-// + 2 x the land force limit), at least 1, in 17.15.
-inline int64_t preview_ai_manpower_strength(preview_country const& k) {
-	const double tactics = k.military.military_tactics / std::max(1e-9, k.military.discipline);
-	return std::llround(std::max(1.0, tactics * (k.economy.max_manpower / 1000.0 + 2.0 * k.economy.land_force_limit)) * 32768.0);
-}
 
 struct preview_rival_context {
 	preview_threat_map const* m = nullptr;                    // provinces (+0x1344), cored ports (+0x1c74)

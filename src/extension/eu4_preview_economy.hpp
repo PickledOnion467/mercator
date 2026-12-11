@@ -144,15 +144,19 @@ inline void preview_sync_emperor_bonuses(preview_catalog& catalog) {
 // clamped to 0-100): 0 at 0, 0.25 below ESTATE_INFLUENCE_LEVEL_1 (20), 0.5 below LEVEL_2 (40), 0.75 below LEVEL_3 (60),
 // else 1. The clergy's neutral +0.2 tax at 20-40 influence (+0.1) is the tax the 1445.2.2 save shows beyond the rest.
 inline void preview_sync_estate_modifiers(preview_catalog& catalog) {
+	auto const& d = catalog.defines;
+	const double happy = d.get("NCountry.ESTATE_HAPPY_THRESHOLD", 60.0), angry = d.get("NCountry.ESTATE_ANGRY_THRESHOLD", 30.0);
+	const double level1 = d.get("NCountry.ESTATE_INFLUENCE_LEVEL_1", 20.0), level2 = d.get("NCountry.ESTATE_INFLUENCE_LEVEL_2", 40.0),
+		level3 = d.get("NCountry.ESTATE_INFLUENCE_LEVEL_3", 60.0);
 	for(auto& c : catalog.countries) {
 		std::unordered_map<std::string, double> want;
 		for(size_t e = 0; c.owned && e < c.estate_keys.size(); ++e) {
 			const auto defs = catalog.estate_country_modifiers.find(c.estate_keys[e]);
 			if(defs == catalog.estate_country_modifiers.end()) continue;
-			const double loyalty = e < c.estate_loyalty.size() ? c.estate_loyalty[e] : 30.0;
+			const double loyalty = e < c.estate_loyalty.size() ? c.estate_loyalty[e] : angry;
 			const double influence = std::clamp(e < c.estate_influence.size() ? c.estate_influence[e] : 0.0, 0.0, 100.0);
-			const double scale = influence == 0 ? 0.0 : influence < 20 ? 0.25 : influence < 40 ? 0.5 : influence < 60 ? 0.75 : 1.0;
-			auto const& terms = defs->second[loyalty >= 60 ? 0 : loyalty < 30 ? 2 : 1];
+			const double scale = influence == 0 ? 0.0 : influence < level1 ? 0.25 : influence < level2 ? 0.5 : influence < level3 ? 0.75 : 1.0;
+			auto const& terms = defs->second[loyalty >= happy ? 0 : loyalty < angry ? 2 : 1];
 			for(auto const& [key, value] : terms) want[key] += value * scale;
 		}
 		// The crown land level's modifier (common/estate_crown_land bonus; range_from <= crown land < range_to, inferred).
@@ -188,6 +192,8 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		vassal_land_limit = k.vassal_land, subject_naval_limit = k.subject_naval;
 	auto const& vassal_counts = k.vassal_counts;
 	auto const& is_subject = k.is_subject;
+	const double gold_mine_size = catalog.defines.get("NEconomy.GOLD_MINE_SIZE", 40.0);
+	const double capital_autonomy = catalog.defines.get("NEconomy.CAPITAL_MAX_AUTONOMY", 0.0); // the capital's autonomy is at most this
 	for(auto& country : catalog.countries) country.economy = {};
 	catalog.province_tax.assign(catalog.owners.size(), 0.0);
 	catalog.province_production.assign(catalog.owners.size(), 0.0);
@@ -346,14 +352,14 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		catalog.province_trade_value[p] = goods * profile.goods_base_price *
 			(1.0 + (p < catalog.province_trade_value_modifier.size() ? catalog.province_trade_value_modifier[p] : 0.0));
 		catalog.province_production[p] = goods * profile.goods_base_price * (1 + preview_country_modifier(country, "production_efficiency") +
-			catalog.province_local_efficiency[p]) * (1.0 - (country.capital == p ? 0.0 : profile.local_autonomy) / 100.0); // CAPITAL_MAX_AUTONOMY 0
+			catalog.province_local_efficiency[p]) * (1.0 - (country.capital == p ? std::min(capital_autonomy, profile.local_autonomy) : profile.local_autonomy) / 100.0);
 		// Gold (goldtype, base price 0) pays gold income, not production: goods produced x NEconomy.GOLD_MINE_SIZE (40) x
 		// (1 - autonomy), the capital's autonomy 0. 1445 save: 8 a year per base production for every gold country without
 		// autonomy or modifiers (Habsburg's 0.7% autonomy 7.944).
 		// The merchant republics' goods bonus does not count for gold (inferred: Serbia, Samboja (SMB) and Pegu (PGR) pay the plain
 		// 8 a year per base production in the 1445 save, where the bonus gave them 14-20% more).
 		if(profile.goods_key == "gold")
-			gold[owner] += (goods - catalog.province_raw_goods[p] * merchant_bonus(p, owner)) * 40.0 * (1.0 - (country.capital == p ? 0.0 : profile.local_autonomy) / 100.0);
+			gold[owner] += (goods - catalog.province_raw_goods[p] * merchant_bonus(p, owner)) * gold_mine_size * (1.0 - (country.capital == p ? std::min(capital_autonomy, profile.local_autonomy) : profile.local_autonomy) / 100.0);
 		production[owner] += catalog.province_production[p];
 		men[owner] += catalog.province_manpower[p];
 	}
@@ -375,7 +381,7 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		e.max_manpower = (men[id] + preview_country_modifier(country, "global_manpower") * 1000.0) *
 			(1 + preview_country_modifier(country, "global_manpower_modifier"));
 		// The pool refills over NMilitary.MAX_MANPOWER (10) years, at least MIN_MONTHLY_MANPOWER (0.1 thousand) a month.
-		e.monthly_manpower = std::max(100.0, e.max_manpower / 120.0) * (1 + preview_country_modifier(country, "manpower_recovery_speed"));
+		e.monthly_manpower = std::max(catalog.defines.get("NMilitary.MIN_MONTHLY_MANPOWER", 0.1) * 1000.0, e.max_manpower / (12.0 * catalog.defines.get("NMilitary.MAX_MANPOWER", 10.0))) * (1 + preview_country_modifier(country, "manpower_recovery_speed"));
 		// CalcMaxSailors (FUN_14034dea0): the provinces' sailors (FUN_140a0c6d0: local_sailors x (1 + local_sailors_modifier +
 		// global_sailors_modifier), so the national modifier scales the provinces only) plus global_sailors, in whole sailors
 		// ((x / 1000) x 1000 in fixed point), at least 100 with a port on the capital's continent (+0x1c70).
@@ -383,7 +389,7 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 			preview_country_modifier(country, "global_sailors") + 1e-6);
 		if(home_ports[id] > 0) e.max_sailors = std::max(e.max_sailors, 100.0);
 		// Like manpower: NMilitary.MAX_SAILORS (10) years to refill, at least MIN_MONTHLY_SAILORS (5) a month.
-		e.monthly_sailors = std::max(5.0, e.max_sailors / 120.0) * (1 + preview_country_modifier(country, "sailors_recovery_speed"));
+		e.monthly_sailors = std::max(catalog.defines.get("NMilitary.MIN_MONTHLY_SAILORS", 5.0), e.max_sailors / (12.0 * catalog.defines.get("NMilitary.MAX_SAILORS", 10.0))) * (1 + preview_country_modifier(country, "sailors_recovery_speed"));
 		// all_nations (+6 land, +12 naval, in the country modifiers), development (+0.1 each), vassal_subject and
 		// march_subject (+1 each). France 1445 (five appanages, which add nothing): 31.2 here against the live 35, open.
 		e.land_force_limit = (development_land_limit * land_dev[id] + land_extra[id] +

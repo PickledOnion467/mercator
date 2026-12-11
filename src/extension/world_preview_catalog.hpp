@@ -112,6 +112,17 @@ struct preview_country {
 	// The AI strategy's rival candidates (+0x3d8 +0x2c0, the save's ai rival = { id value }) and whether the first rivals
 	// were chosen (+0x2896, the save's initialized_rivals) (eu4_preview_ai_rivals.hpp).
 	std::vector<std::pair<unsigned, int>> ai_rival_candidates;
+	// The AI strategy's vassal score (+0x188 map; AddVassalScore FUN_14017f220, eu4_preview_ai_vassalize.hpp), in the
+	// order of the last update (the +0x168 log, oldest first), and the targets of its domineering attitude.
+	std::vector<std::pair<unsigned, int>> ai_vassal_score;
+	std::vector<unsigned> ai_domineering;
+	// The befriend builder's antagonize from the vassal score's conquest route (FUN_14018c8f0 -> FUN_14017e970,
+	// ai_strategy.cpp:4664), from the last 30-day pass; preview_ai_enemy_antagonism adds it after its merge.
+	std::vector<std::pair<unsigned, int>> ai_vassal_antagonize;
+	// The antagonism list (strategy +0x110, read through country +0x4e8) from the last 30-day pass, and the countries
+	// this AI's attitude is hostile towards (FUN_1400e6850; eu4_preview_ai_vassalize.hpp preview_ai_hostile_score).
+	std::vector<std::pair<unsigned, int>> ai_antagonism;
+	std::vector<unsigned> ai_hostile;
 	bool rivals_initialized = false;
 	bool gov_term_election = false;
 	bool gov_foreign_slave_rulers = false, gov_royal_marriage = true; // defaults_reform: royal_marriage = yes
@@ -412,16 +423,16 @@ struct preview_country {
 	} economy;
 };
 // Administrative power to boost stability by one: PS_BOOST_STABILITY (100) x (1 + stability_cost_modifier).
-inline double preview_stability_cost(preview_country const& country) {
+inline double preview_stability_cost(preview_defines const& defines, preview_country const& country) {
 	const auto found = country.start_modifiers.find("stability_cost_modifier");
-	return 100.0 * std::max(0.0, 1.0 + (found == country.start_modifiers.end() ? 0.0 : found->second));
+	return defines.get("NCountry.PS_BOOST_STABILITY", 100.0) * std::max(0.0, 1.0 + (found == country.start_modifiers.end() ? 0.0 : found->second));
 }
 // A month's monarch power of one kind (0 adm, 1 dip, 2 mil), as eu4.exe FUN_14037f5f0 sums it: BASE_POWER_INCREASE (3) +
 // the ruler's skill + the employed advisor's skill in that category + the national focus (+2 in it, -1 in the others)
 // + the country_admin/diplomatic/military_power modifier (whole points). Not modelled: +1 at current_power_projection 50
 // (power projection is not simulated; no country nears 50 at the start) and a cached country term.
-inline double preview_monthly_power(preview_country const& country, size_t kind) {
-	double gain = 3.0 + (country.ruler.empty() ? 0 : country.ruler_skills[kind]);
+inline double preview_monthly_power(preview_defines const& defines, preview_country const& country, size_t kind) {
+	double gain = defines.get("NCountry.BASE_POWER_INCREASE", 3.0) + (country.ruler.empty() ? 0 : country.ruler_skills[kind]);
 	if(kind < 3 && country.advisors[kind]) gain += country.advisors[kind]->skill;
 	if(country.military.focus >= 0) gain += int(kind) == country.military.focus ? 2.0 : -1.0;
 	static constexpr std::array<char const*, 3> keys{"country_admin_power", "country_diplomatic_power", "country_military_power"};
@@ -429,17 +440,17 @@ inline double preview_monthly_power(preview_country const& country, size_t kind)
 	return std::max(0.0, gain);
 }
 // The AI's short-term pool (FUN_1400bcae0): pool + add, at most the power held and PS_SHORT_TERM_POOL (100), at least 0.
-inline void preview_ai_pool_add(preview_country& country, size_t kind, int add) {
+inline void preview_ai_pool_add(preview_defines const& defines, preview_country& country, size_t kind, int add) {
 	int pool = country.ai_pool[kind] + add;
 	pool = std::min(pool, int(std::floor(country.military.power[kind])));
-	pool = std::min(pool, 100);
+	pool = std::min(pool, defines.get_int("NAI.PS_SHORT_TERM_POOL", 100));
 	country.ai_pool[kind] = std::max(pool, 0);
 }
 // The monthly update's addition (FUN_1402f36c0): a third of the month's gain, at least 1 when there is a gain.
-inline void preview_ai_pool_month(preview_country& country, size_t kind, double gain) {
+inline void preview_ai_pool_month(preview_defines const& defines, preview_country& country, size_t kind, double gain) {
 	int add = int(gain) / 3;
 	if(add < 1 && int(gain) > 0) add = 1;
-	preview_ai_pool_add(country, kind, add);
+	preview_ai_pool_add(defines, country, kind, add);
 }
 
 struct preview_label_path {
@@ -626,6 +637,56 @@ struct preview_province_profile {
 	double garrison = 0; // fort level x GARRISON_SIZE, before garrison modifiers
 };
 
+// The military simulation's rules (eu4_preview_military_sim.hpp), from NMilitary defines.
+struct preview_military_sim_rules {
+	unsigned days_per_phase = 3;      // NMilitary.DAYS_PER_PHASE: fire and shock alternate every 3 days
+	int dice_sides = 10;              // NMilitary.COMBAT_DICE_SIDE
+	double daily_morale_damage = .01; // NMilitary.BATTLE_DAILY_MORALE_DAMAGE: deployed troops lose 1% of max morale a day
+	double war_length_damage = .01;   // NMilitary.WAR_LENGTH_DAMAGE_MODIFIER: damage dealt grows 1% for each day of the battle
+	double monthly_reinforce = .1;    // NMilitary.MONTHLY_REINFORCE: share of a regiment's strength refilled each month
+	double morale_recovery = .15;     // NMilitary.MORALE_RECOVERY_SPEED: share of maximum morale recovered each month
+	double morale_recovery_home = .05;// NMilitary.MORALE_RECOVERY_SPEED_OWN_TERRITORY: extra in controlled territory
+	unsigned siege_phase_days = 30;   // NMilitary.DAYS_PER_SIEGE_PHASE
+	int siege_win = 20;               // NMilitary.SIEGE_WIN: a phase roll plus bonuses reaching this takes the fort
+	double garrison_size = 1000;      // NMilitary.GARRISON_SIZE: men per fort level
+	double siege_force_needed = 3;    // NMilitary.SIEGE_FORCE_NEEDED_MULTIPLIER: besiegers needed per defender
+	double garrison_surrender = 100;  // NMilitary.SIEGE_GARRISON_SURRENDER
+	double siege_disease = .05;       // NMilitary.SIEGE_DISEASE_IMPACT: besiegers lost to a disease outbreak
+	int max_breach = 3;               // NMilitary.MAX_BREACH
+	double siege_attrition = .01;     // NMilitary.SIEGE_ATTRITION: 1% of the besiegers a month
+	double low_morale = .5;           // NMilitary.LOW_MORALE_THRESHOLD: below half morale a beaten army retreats shattered
+	double unit_speed = .7;           // NMilitary.INFANTRY_SPEED / CAVALRY_SPEED / ARTILLERY_SPEED
+	// Days to cross one map texel at speed 1, times the destination terrain's movement_cost (map/terrain.txt). Fitted to
+	// the live game's arrival dates for the Armée royale (infantry speed 0.7) leaving Paris: Chartres (farmlands, 16.3
+	// texels) and Nemours (grasslands, 15.6) in 6 days, Reims (farmlands, 22.5) in 9. EU4's distance scale is compiled in.
+	double days_per_texel_at_speed_one = .253;
+	double reserve_morale_damage = .02; // NMilitary.RESERVE_DAILY_MORALE_DAMAGE: troops in the reserve
+	double battle_score_max = 40;       // NMilitary.WARSCORE_MAX_FROM_BATTLES
+	// The rules from the resolved defines (the values above when a define is missing).
+	static preview_military_sim_rules from(preview_defines const& d) {
+		preview_military_sim_rules r;
+		r.days_per_phase = unsigned(std::max(1, d.get_int("NMilitary.DAYS_PER_PHASE", int(r.days_per_phase))));
+		r.dice_sides = std::max(1, d.get_int("NMilitary.COMBAT_DICE_SIDE", r.dice_sides));
+		r.daily_morale_damage = d.get("NMilitary.BATTLE_DAILY_MORALE_DAMAGE", r.daily_morale_damage);
+		r.war_length_damage = d.get("NMilitary.WAR_LENGTH_DAMAGE_MODIFIER", r.war_length_damage);
+		r.monthly_reinforce = d.get("NMilitary.MONTHLY_REINFORCE", r.monthly_reinforce);
+		r.morale_recovery = d.get("NMilitary.MORALE_RECOVERY_SPEED", r.morale_recovery);
+		r.morale_recovery_home = d.get("NMilitary.MORALE_RECOVERY_SPEED_OWN_TERRITORY", r.morale_recovery_home);
+		r.siege_phase_days = unsigned(std::max(1, d.get_int("NMilitary.DAYS_PER_SIEGE_PHASE", int(r.siege_phase_days))));
+		r.siege_win = d.get_int("NMilitary.SIEGE_WIN", r.siege_win);
+		r.garrison_size = d.get("NMilitary.GARRISON_SIZE", r.garrison_size);
+		r.siege_force_needed = d.get("NMilitary.SIEGE_FORCE_NEEDED_MULTIPLIER", r.siege_force_needed);
+		r.garrison_surrender = d.get("NMilitary.SIEGE_GARRISON_SURRENDER", r.garrison_surrender);
+		r.siege_disease = d.get("NMilitary.SIEGE_DISEASE_IMPACT", r.siege_disease);
+		r.max_breach = d.get_int("NMilitary.MAX_BREACH", r.max_breach);
+		r.siege_attrition = d.get("NMilitary.SIEGE_ATTRITION", r.siege_attrition * 100.0) / 100.0; // the define is in percent
+		r.low_morale = d.get("NMilitary.LOW_MORALE_THRESHOLD", r.low_morale);
+		r.unit_speed = std::max(1e-3, d.get("NMilitary.INFANTRY_SPEED", r.unit_speed));
+		r.reserve_morale_damage = d.get("NMilitary.RESERVE_DAILY_MORALE_DAMAGE", r.reserve_morale_damage);
+		r.battle_score_max = d.get("NMilitary.WARSCORE_MAX_FROM_BATTLES", r.battle_score_max);
+		return r;
+	}
+};
 struct preview_catalog {
 	// common/defines.lua with common/defines/ overrides, through the mod overlay (eu4_preview_definitions.hpp read_preview_defines).
 	preview_defines defines;
@@ -648,7 +709,8 @@ struct preview_catalog {
 		heir_allow = 0, heir_chance = 0, consort_allow = 0, consort_chance = 0, allow = 0;
 		std::vector<std::pair<std::string, double>> modifiers; // the country modifiers a ruler with it gives
 		bool wants_debase = false, wants_avoid_debase = false; // the AI flags the debase tick reads (+0x4bd, +0x4c0)
-		int royal_marriage_acceptance = 0; }; // the ruler's term in a royal marriage's acceptance (FUN_1404f0bf0)
+		int royal_marriage_acceptance = 0; // the ruler's term in a royal marriage's acceptance (FUN_1404f0bf0)
+		double building_budget = 1.0; }; // building_budget_multiplier (the AI's army budget, preview_ai_recruit_month)
 	std::vector<personality_def> personality_defs;
 	// common/ai_personalities: event_documents index and the chance block (factor and modifier blocks).
 	struct ai_personality_def { std::string key; uint32_t document = 0, chance = 0; };
@@ -855,7 +917,7 @@ struct preview_catalog {
 	std::vector<std::string> cb_order; // cb_types keys in file order
 	// common/wargoal_types: the attacker's factors and allowed_provinces (event_documents index and node; 0: any).
 	struct wargoal_type { double badboy_factor = 1, prestige_factor = 1, peace_cost_factor = 1; uint32_t document = 0, allowed_provinces = 0;
-		bool demand_provinces = false; std::string type; };
+		bool demand_provinces = false; bool become_vassal = false; std::string type; }; // peace_options po_demand_provinces / po_become_vassal
 	std::unordered_map<std::string, wargoal_type> wargoal_types;
 	std::unordered_map<std::string, cb_type> cb_types;
 	// common/powerprojection: power, min, max and yearly_decay of each type (no min/max: unbounded; decay = no: 0).
@@ -979,6 +1041,7 @@ struct preview_catalog {
 		std::vector<uint16_t> goal_provinces;
 		preview_day start = 0; }; // the day it was declared (catalog.today; 0 for the history's wars)
 	std::vector<war> wars;
+	preview_military_sim_rules sim_rules; // resolved from the defines at the import
 	// Provinces ceded by event effects (cede_province), applied after the day's events (the window redraws the owners).
 	std::vector<std::pair<uint16_t, unsigned>> pending_cessions;
 	unsigned emperor_bonus_holder = 0; double emperor_bonus_states = 0, emperor_bonus_free = 0; // states_in_hre / free_cities_in_hre applied

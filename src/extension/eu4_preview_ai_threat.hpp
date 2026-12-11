@@ -360,7 +360,10 @@ inline std::vector<std::pair<unsigned, int>> preview_ai_befriend_list(preview_ca
 // allies' -(trust - 50) x 2000, the coalition terms (+25000 / -100000 / -200000), the +0x2160 list -120000, the date
 // factor toward human targets and the defender-of-the-faith terms. The wanted provinces are the mission term and the
 // province score (preview_ai_province_score), as conquer_prov holds them.
-inline std::vector<std::pair<unsigned, int>> preview_ai_enemy_antagonism(preview_catalog const& catalog, std::vector<int> const& provinces, unsigned a) {
+// with_vassal = false: the rebuilt list alone, as the befriend builder reads it (it runs after the rebuild, which clears
+// the previous additions; inferred from the name RebuildEnemyList and the order of the AI's monthly passes).
+inline std::vector<std::pair<unsigned, int>> preview_ai_enemy_antagonism(preview_catalog const& catalog, std::vector<int> const& provinces, unsigned a,
+		bool with_vassal = true) {
 	std::vector<std::pair<unsigned, int>> out;
 	const size_t n = catalog.countries.size();
 	if(!a || a >= n) return out;
@@ -417,6 +420,12 @@ inline std::vector<std::pair<unsigned, int>> preview_ai_enemy_antagonism(preview
 			out[i].second = int(w / 1000);
 		}
 	}
+	// The befriend builder adds the vassal score's conquest-route value to the antagonize map after the rebuild
+	// (FUN_14018c8f0 at ai_strategy.cpp:4664; eu4_preview_ai_vassalize.hpp keeps it).
+	if(with_vassal) for(auto const& [t, v] : ca.ai_vassal_antagonize) {
+		auto it = std::ranges::find_if(out, [&](auto const& e) { return e.first == t; });
+		if(it == out.end()) out.push_back({t, v}); else it->second += v;
+	}
 	return out;
 }
 // The AI's military feasibility of a war of a on t (eu4.exe FUN_140131340, ai_foreignminister.cpp; docs/EU4_AI_TRACE.md
@@ -470,7 +479,7 @@ inline preview_war_feasibility preview_ai_war_feasibility(preview_catalog const&
 		if(!k.military.loans.empty()) {
 			const double income = k.economy.monthly_tax + k.economy.monthly_production + k.economy.monthly_gold +
 				(x < catalog.country_trade_income.size() ? catalog.country_trade_income[x] : 0.0);
-			const double monthly_interest = std::floor(preview_loan_size(catalog, x)) * preview_interest_rate(k) / 100.0 / 12.0;
+			const double monthly_interest = std::floor(preview_loan_size(catalog, x)) * preview_interest_rate(catalog, k) / 100.0 / 12.0;
 			const double affordable = monthly_interest > 0 ? std::max(3.0, std::floor(income / monthly_interest) + 1.0) : 3.0;
 			debt = std::max(0.2, 1.0 - double(k.military.loans.size()) / affordable);
 		}
@@ -864,11 +873,67 @@ inline double preview_ai_province_term_value(preview_catalog const& catalog, pre
 	if(attacking && std::ranges::binary_search(war.goal_provinces, p)) v *= d.get("NAI.PEACE_TERMS_CB_MULT", 2.0);
 	return v;
 }
+// Country +0x96c8 (FUN_14093ca70 without the flag): military tactics without discipline x (max manpower in thousands
+// + 2 x the land force limit), at least 1, in 17.15.
+inline int64_t preview_ai_manpower_strength(preview_country const& k) {
+	const double tactics = k.military.military_tactics / std::max(1e-9, k.military.discipline);
+	return std::llround(std::max(1.0, tactics * (k.economy.max_manpower / 1000.0 + 2.0 * k.economy.land_force_limit)) * 32768.0);
+}
+// Country::GetRelativeStrength (FUN_1403ae8f0) of a over b without allies, in thousandths: the mean of the manpower
+// strength ratio (+0x96c8, each side + 1.0) and the autonomy-adjusted development ratio (+0xe28 + 1000 each side), as
+// preview_ai_relative_strength (eu4_preview_ai_rivals.hpp) computes it from its context.
+inline int preview_ai_relative_strength_now(preview_catalog const& catalog, unsigned a, unsigned b) {
+	int64_t da = 1000, db = 1000;
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+		const unsigned o = catalog.owners[p];
+		if(o != a && o != b) continue;
+		auto const& profile = catalog.province_profiles[p];
+		const int64_t dev = int64_t(profile.development[0] + profile.development[1] + profile.development[2]) * 1000;
+		const int64_t autonomy = int64_t(std::llround(std::clamp(profile.local_autonomy, 0.0, 100.0) * 1000.0));
+		(o == a ? da : db) += (1000 - autonomy * 1000 / 100000) * dev / 1000;
+	}
+	const int64_t sa = 0x8000 + preview_ai_manpower_strength(catalog.countries[a]), sb = 0x8000 + preview_ai_manpower_strength(catalog.countries[b]);
+	const float f = float((sa << 15) / sb) * 3.0517578e-5f;
+	float fx = f * 1000.0f + 0.5f;
+	if(f < 0.0f) fx = std::floor(fx);
+	return int((int64_t(fx) + da * 1000 / db) * 1000 / 2000);
+}
+// The subjects counted against the AI's vassal limit: those whose type has the +0x14a flag, read as can_be_annexed
+// (vassals, marches, daimyo vassals; not tributaries, unions or colonies; inferred).
+inline int preview_ai_annexable_subjects(preview_catalog const& catalog, unsigned c) {
+	int n = 0;
+	for(unsigned s = 1; s < catalog.countries.size(); ++s) {
+		auto const& k = catalog.countries[s];
+		if(k.overlord != c || !k.owned) continue;
+		const auto t = catalog.subject_annex.find(k.subject_type);
+		if(t != catalog.subject_annex.end() && t->second.first) ++n;
+	}
+	return n;
+}
+// The vassalize item's value (FUN_1409afa30, ENFORCED_VASSALAGE) for receiver r on t, in points:
+// PEACE_TERMS_VASSAL_BASE_MULT x PEACE_TERMS_BASE_SCORE, else 0 when t is stronger than 330 thousandths of r (660 when
+// r's government is nomad; the religion-flag exception is a DLC case left out), both are nomad, r has more than 2
+// subjects counted (preview_ai_annexable_subjects; 6 in a religion-flag case left out), t's opinion of r is below -100,
+// or vassalization is neither the war goal's option nor wanted by r's domineering attitude (ai_domineering).
+inline double preview_ai_vassal_term_value(preview_catalog const& catalog, preview_catalog::war const& war, unsigned r, unsigned t, bool attacking) {
+	if(!r || !t || r >= catalog.countries.size() || t >= catalog.countries.size() || r == t) return 0.0;
+	auto const& cr = catalog.countries[r];
+	auto const& ct = catalog.countries[t];
+	if(!ct.owned || ct.overlord || cr.overlord) return 0.0;
+	if(preview_ai_relative_strength_now(catalog, t, r) > (cr.gov_nomad ? 660 : 330)) return 0.0;
+	if(cr.gov_nomad && ct.gov_nomad) return 0.0;
+	if(preview_ai_annexable_subjects(catalog, r) > 2) return 0.0;
+	if(const auto range = preview_opinion_range(catalog, t, r); range && (range->first + range->second) / 2.0 < -100.0) return 0.0;
+	if(!preview_vassal_is_war_goal(catalog, war, attacking) && std::ranges::find(cr.ai_domineering, t) == cr.ai_domineering.end()) return 0.0;
+	return catalog.defines.get("NAI.PEACE_TERMS_VASSAL_BASE_MULT", 500.0) * catalog.defines.get("NAI.PEACE_TERMS_BASE_SCORE", 10.0);
+}
 // The AI's peace demands (eu4.exe FUN_14098c0e0 repeating FUN_14098b670): each round adds, of the items whose war score
 // cost still fits in the cap (the war score, at most MAX_WARSCORE), the one the deal values most (FUN_140979a40), until
 // none is left with a value above 0. The items are the provinces of every country on the losing side that the winning
-// side occupies, taken by the winning leader; a country that loses all its provinces is annexed. The deal's other
-// options (gold, vassalization, release, return cores to allies) are not built yet.
+// side occupies, taken by the winning leader (a country that loses all its provinces is annexed), and making each
+// independent country of the losing side the leader's vassal (preview_ai_vassal_term_value, cost
+// preview_peace_vassal_cost); a country's vassalization and its provinces exclude each other (inferred). The deal's
+// other options (gold, release, return cores to allies) are not built yet.
 inline preview_peace_terms preview_ai_peace_terms(preview_catalog const& catalog, preview_catalog::war const& war, bool attacking, double cap) {
 	preview_peace_terms terms;
 	auto const& ours = attacking ? war.attackers : war.defenders;
@@ -877,11 +942,15 @@ inline preview_peace_terms preview_ai_peace_terms(preview_catalog const& catalog
 	const unsigned receiver = ours.front();
 	cap = std::min(cap, catalog.defines.get("NDiplomacy.MAX_WARSCORE", 100.0));
 	double load = preview_governing_used(catalog, receiver);
-	struct item { double value, cost; uint16_t p; };
+	struct item { double value, cost; uint16_t p; unsigned vassal = 0; };
 	std::vector<item> items;
+	for(const auto t : theirs)
+		if(const double v = preview_ai_vassal_term_value(catalog, war, receiver, t, attacking); v > 0)
+			items.push_back({v, preview_peace_vassal_cost(catalog, war, t, attacking), 0, t});
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p)
 		if(std::ranges::find(theirs, catalog.owners[p]) != theirs.end() && std::ranges::find(ours, catalog.controllers[p]) != ours.end())
 			items.push_back({0.0, preview_peace_province_cost(catalog, uint16_t(p), war), uint16_t(p)});
+	std::vector<unsigned> vassalized, losing; // a vassalized country's provinces and a losing country's vassalization are excluded
 	const auto development = [&](uint16_t p) { auto const& dv = catalog.province_profiles[p].development; return double(dv[0] + dv[1] + dv[2]); };
 	std::vector<bool> taken(items.size(), false);
 	for(;;) {
@@ -889,13 +958,22 @@ inline preview_peace_terms preview_ai_peace_terms(preview_catalog const& catalog
 		double best_value = 0;
 		for(size_t k = 0; k < items.size(); ++k) {
 			if(taken[k] || terms.cost + items[k].cost > cap) continue;
-			const double v = preview_ai_province_term_value(catalog, war, receiver, items[k].p, load + development(items[k].p), attacking);
+			const unsigned whose = items[k].vassal ? items[k].vassal : catalog.owners[items[k].p];
+			if(std::ranges::find(vassalized, whose) != vassalized.end() || (items[k].vassal && std::ranges::find(losing, whose) != losing.end())) continue;
+			const double v = items[k].vassal ? items[k].value : preview_ai_province_term_value(catalog, war, receiver, items[k].p, load + development(items[k].p), attacking);
 			if(v > best_value) { best_value = v; best = int(k); }
 		}
 		if(best < 0) break;
 		taken[size_t(best)] = true;
 		auto const& it = items[size_t(best)];
 		terms.cost += it.cost;
+		if(it.vassal) {
+			terms.vassals.push_back(it.vassal);
+			vassalized.push_back(it.vassal);
+			if(!preview_vassal_is_war_goal(catalog, war, attacking)) terms.non_goal_cost += it.cost;
+			continue;
+		}
+		if(std::ranges::find(losing, catalog.owners[it.p]) == losing.end()) losing.push_back(catalog.owners[it.p]);
 		terms.provinces.push_back(it.p);
 		load += development(it.p);
 		if(!war.goal_province || catalog.province_profiles[it.p].original_id != war.goal_province) terms.non_goal_cost += it.cost;
@@ -945,9 +1023,18 @@ inline std::vector<uint16_t> preview_ai_peace_day(preview_catalog& catalog, unsi
 			const bool attacking = ws > 0;
 			const unsigned loser = attacking ? d : a;
 			const auto terms = preview_ai_peace_terms(catalog, war, attacking, std::min(100.0, double(std::abs(ws))));
+			static const bool vassal_debug = std::getenv("MERCATOR_AI_VASSAL_DEBUG") != nullptr;
+			if(vassal_debug) {
+				const unsigned receiver = attacking ? a : d;
+				for(const auto t : attacking ? war.defenders : war.attackers)
+					if(std::ranges::find(catalog.countries[receiver].ai_domineering, t) != catalog.countries[receiver].ai_domineering.end())
+						std::fprintf(stderr, "ai vassal peace %s %s score %d value %.0f cost %.1f strength %d taken %zu vassals %zu\n", catalog.countries[receiver].tag.c_str(),
+							catalog.countries[t].tag.c_str(), ws, preview_ai_vassal_term_value(catalog, war, receiver, t, attacking),
+							preview_peace_vassal_cost(catalog, war, t, attacking), preview_ai_relative_strength_now(catalog, t, receiver), terms.provinces.size(), terms.vassals.size());
+			}
 			const int acceptance = preview_ai_war_enthusiasm(catalog, war, loser) + std::abs(ws) - int(std::ceil(terms.cost));
 			if(acceptance > 0) {
-				const auto out = preview_enforce_peace(catalog, i, attacking, &taken, &terms.provinces, std::min(100.0, double(std::abs(ws))));
+				const auto out = preview_enforce_peace(catalog, i, attacking, &taken, &terms.provinces, std::min(100.0, double(std::abs(ws))), &terms.vassals);
 				changed.insert(changed.end(), out.begin(), out.end());
 				done = true;
 			}
@@ -965,7 +1052,7 @@ inline std::vector<uint16_t> preview_ai_peace_day(preview_catalog& catalog, unsi
 				std::fprintf(log, "peace %d %d %s %s %d %d %d %s\n", int((catalog.start_days + catalog.today) / 365), age, catalog.countries[a].tag.c_str(),
 					catalog.countries[d].tag.c_str(), ws, moved, ws > 0 ? d_after : a_after, moved ? "provinces" : "white");
 			}
-			catalog.truces.push_back({a, d, truce_until(preview_truce_months(taken))});
+			catalog.truces.push_back({a, d, truce_until(preview_truce_months(catalog, taken))});
 			cache.rebuild(catalog);
 			continue;
 		}

@@ -753,6 +753,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	catalog.start_days = preview_calendar_days(uint32_t(sdk.date));
 	catalog.start_year = int(sdk.date / 10000);
 	catalog.defines = read_preview_defines(files);
+	catalog.sim_rules = preview_military_sim_rules::from(catalog.defines);
 	// MERCATOR_DEFINES_DUMP=<file>: the resolved defines (base game and mods), one "NAMESPACE.NAME value" a line.
 	if(const char* dump_path = std::getenv("MERCATOR_DEFINES_DUMP"))
 		if(std::FILE* dump = std::fopen(dump_path, "w")) {
@@ -775,6 +776,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		auto& entry = catalog.countries[i];
 		const auto& definition = sdk.countries[i];
 		entry.nation = nation;
+		// A tribe starts each part at NCountry.TRIBE_STARTING_DEV / 3 (FUN_1404202d0), in thousandths.
+		entry.tribe_development.fill(int32_t(std::lround(catalog.defines.get("NCountry.TRIBE_STARTING_DEV", 3.0) / 3.0 * 1000.0)));
 		entry.name = preview_script_text(definition.name);
 		entry.label = entry.name + L" (" + simple_fs::utf8_to_native(definition.tag) + L")";
 		const auto wide = [](std::string_view s) { return preview_script_text(s); };
@@ -1766,6 +1769,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						if(k == "wants_debase" && v == "yes") def.wants_debase = true;
 						if(k == "wants_avoid_debase" && v == "yes") def.wants_avoid_debase = true;
 						if(k == "royal_marriage_acceptance") def.royal_marriage_acceptance = std::atoi(v.c_str());
+						if(k == "building_budget_multiplier") def.building_budget = std::atof(v.c_str());
 						const bool number = !v.empty() && (std::isdigit(static_cast<unsigned char>(v[0])) || v[0] == '-' || v[0] == '.');
 						if(number && !k.ends_with("_acceptance") && !k.ends_with("_multiplier") && !k.ends_with("_desire") && k != "gift_chance" &&
 								k != "nation_designer_cost" && !k.starts_with("other_ai_"))
@@ -1829,6 +1833,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 							for(auto o = n.first_child; o; o = document.nodes[o].next_sibling) {
 								auto const& opt = document.nodes[o].key.empty() ? document.nodes[o].value : document.nodes[o].key;
 								if(opt == "po_demand_provinces") goal.demand_provinces = true;
+								else if(opt == "po_become_vassal") goal.become_vassal = true;
 							}
 					}
 				}

@@ -11,8 +11,12 @@
 //    actor already has another casus belli usable there (FUN_140d9c8d0; Mercator: any casus belli on the owner),
 //    x _NOT_ADJACENT_FACTOR (0.5) when the province does not border the actor (FUN_140a1def0), x _HRE_EMPEROR_FACTOR
 //    (0.5) for an HRE province when the actor is emperor, else x _HRE_FACTOR (0.75) when both are in the HRE.
-// Not ported (each taken as neutral): the attitude gates (FUN_140a67200's predicates +0x18 / +0x28, the latter setting
-// v to 400), the per-target weight map +0x4e8, DIPLOMATIC_ACTION_PERSONALITY_MULT for the personality test at +0x3d8,
+//  - the attitude (FUN_140a67200): an independent actor's attitude towards the owner must have predicate +0x18 (rival,
+//    hostile, outraged or domineering: preview_ai_plus18_attitude), else 0; a domineering attitude (+0x28 and +0x18)
+//    gives 0 when the actor already claims one of the owner's provinces (province +0x4c0), else sets v to 400 (so its
+//    provinces are candidates even off the conquest list);
+//  - x (100 + the antagonism towards the owner (the +0x4e8 map, ai_antagonism)) / 100.
+// Not ported: DIPLOMATIC_ACTION_PERSONALITY_MULT for the personality test at +0x3d8,
 // the divisor FUN_140aefd80 and the +0x13a0 count above 5, the difficulty multipliers for a human target, and the
 // subject's path (VASSAL_FABRICATE_CLAIMS with the overlord's provinces: subjects do not fabricate here).
 //
@@ -29,6 +33,7 @@
 // travel time is the capital's distance to the province / DIPLOMAT_SPEED (20) days, rounded up (the travel formula is
 // inferred).
 #include "eu4_preview_ai_threat.hpp"
+#include "eu4_preview_ai_coalitions.hpp"
 #include <unordered_map>
 
 namespace extension {
@@ -57,6 +62,14 @@ inline int preview_fabricate_cost(preview_catalog const& catalog, unsigned actor
 	const int cost = (factor * base + 500) / 1000 * 1000; // FABRICATE_CLAIM_COST x factor, rounded half up
 	return std::min(90000, cost) / 1000;
 }
+// Whether a's attitude towards b has predicate +0x18 (docs/EU4_AI_TRACE.md "Attitude predicates": rivalry, hostile,
+// outraged, domineering; the rebellious subject's is left out as subjects take another path).
+inline bool preview_ai_plus18_attitude(preview_catalog const& catalog, unsigned a, unsigned b) {
+	auto const& ca = catalog.countries[a];
+	if(std::ranges::any_of(ca.rivals, [&](auto const& r) { return r.first == b; })) return true;
+	if(std::ranges::find(ca.ai_hostile, b) != ca.ai_hostile.end() || std::ranges::find(ca.ai_domineering, b) != ca.ai_domineering.end()) return true;
+	return preview_ai_outraged(catalog, a, b, nullptr);
+}
 inline int preview_fabricate_score(preview_catalog const& catalog, unsigned actor, uint16_t p, int value) {
 	if(p >= catalog.owners.size() || p >= catalog.province_profiles.size()) return 0;
 	const unsigned owner = catalog.owners[p];
@@ -67,10 +80,19 @@ inline int preview_fabricate_score(preview_catalog const& catalog, unsigned acto
 	if(std::ranges::find(prof.core_countries, actor) != prof.core_countries.end()) return 0;
 	if(a.overlord == owner || catalog.countries[owner].overlord == actor) return 0;
 	if(std::ranges::find(a.allies, owner) != a.allies.end()) return 0;
+	if(!preview_ai_plus18_attitude(catalog, actor, owner)) return 0;
+	if(std::ranges::find(a.ai_domineering, owner) != a.ai_domineering.end()) {
+		for(size_t q = 1; q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q)
+			if(catalog.owners[q] == owner && std::ranges::find(catalog.province_profiles[q].claim_countries, actor) != catalog.province_profiles[q].claim_countries.end()) return 0;
+		value = 400;
+	}
 	auto const& d = catalog.defines;
 	const auto permille = [&](char const* key, double fallback) { return int(std::lround(d.get(key, fallback) * 1000.0)); };
 	if(value < d.get_int("NAI.PEACE_TERMS_PROVINCE_STRATEGY_THRESHOLD", 1)) return 0;
 	int score = permille("NAI.DIPLOMATIC_ACTION_FABRICATE_CLAIM_BASE_FACTOR", 25.0) + value * permille("NAI.DIPLOMATIC_ACTION_FABRICATE_CLAIM_STRATEGY_FACTOR", 0.5);
+	int antagonism = 0;
+	for(auto const& [t, v] : a.ai_antagonism) if(t == owner) { antagonism = v; break; }
+	score = int(int64_t(score) * ((int64_t(antagonism) + 100) * 10) / 1000);
 	if(preview_any_casus_belli(catalog, actor, owner)) score = int(int64_t(score) * permille("NAI.DIPLOMATIC_ACTION_FABRICATE_CLAIM_OTHER_CB_FACTOR", 0.0) / 1000);
 	if(score <= 0) return 0;
 	if(!preview_borders_country(catalog, p, actor)) score = int(int64_t(score) * permille("NAI.DIPLOMATIC_ACTION_FABRICATE_CLAIM_NOT_ADJACENT_FACTOR", 0.5) / 1000);
@@ -115,6 +137,9 @@ inline void preview_ai_fabricate_month(preview_catalog& catalog, unsigned player
 		std::unordered_map<uint16_t, int> value;
 		for(auto const& [q, v] : k.ai_wanted) value[q] += v;
 		for(auto const& [q, v] : k.ai_scored) value[q] += v;
+		if(!k.ai_domineering.empty()) // a domineering target's provinces are scored at 400 (preview_fabricate_score)
+			for(size_t q = 1; q < catalog.owners.size(); ++q)
+				if(std::ranges::find(k.ai_domineering, catalog.owners[q]) != k.ai_domineering.end()) value.try_emplace(uint16_t(q), 0);
 		uint16_t best = 0;
 		int best_score = 0;
 		for(auto const& [q, v] : value) {

@@ -111,7 +111,8 @@ inline void preview_tick_war_goals(preview_catalog& catalog) {
 			// SUPERIORITY_WARGOAL_WARSCORE_THRESHOLD (10), the defender while it is below -10.
 			// FUN_140d91550 sums the battles' scores (positive when the attacker won) and truncates to whole points.
 			const double whole = std::trunc(war.battle_score);
-			double* gaining = whole > 10.0 ? &war.attacker_ticking : whole < -10.0 ? &war.defender_ticking : nullptr;
+			const double threshold = catalog.defines.get("NMilitary.SUPERIORITY_WARGOAL_WARSCORE_THRESHOLD", 10.0);
+			double* gaining = whole > threshold ? &war.attacker_ticking : whole < -threshold ? &war.defender_ticking : nullptr;
 			if(!gaining) continue;
 			double* losing = gaining == &war.attacker_ticking ? &war.defender_ticking : &war.attacker_ticking;
 			*gaining = std::min(25.0, *gaining + .4);
@@ -159,8 +160,9 @@ inline double preview_war_score(preview_catalog const& catalog, preview_catalog:
 }
 // A truce's length in months (eu4.exe FUN_140a6fd50): (TRUCE_YEARS 5 + the war score taken in the peace x
 // SCALED_TRUCE_YEARS 10 / 100) x 12 + 1, rounded up.
-inline int preview_truce_months(double score_taken) {
-	return int(std::ceil((5.0 + std::floor(score_taken) * 10.0 / 100.0) * 12.0 + 1.0 - 1e-9));
+inline int preview_truce_months(preview_catalog const& catalog, double score_taken) {
+	const double base = catalog.defines.get("NDiplomacy.TRUCE_YEARS", 5.0), scaled = catalog.defines.get("NDiplomacy.SCALED_TRUCE_YEARS", 10.0);
+	return int(std::ceil((base + std::floor(score_taken) * scaled / 100.0) * 12.0 + 1.0 - 1e-9));
 }
 // The war score a peace treaty charges for demanding a province (eu4.exe FUN_1409a83f0 over FUN_140a18540):
 //  - the province's base cost (FUN_140a19330 without the owner-wide scaling: preview_province_war_cost);
@@ -208,7 +210,7 @@ inline double preview_peace_province_cost(preview_catalog const& catalog, uint16
 			cost *= 1.0 - std::min(.9, preview_country_modifier(d, "administrative_efficiency"));
 		}
 	}
-	cost = std::clamp(cost, 1.0, 100.0) * .8;
+	cost = std::clamp(cost, 1.0, 100.0) * catalog.defines.get("NDiplomacy.PEACE_COST_DEMAND_PROVINCE", 0.8);
 	// The attacker's demand of a province its war goal allows (the defender's: fallback / the defender side, factor 1).
 	if(std::ranges::find(war.defenders, catalog.owners[p]) != war.defenders.end() && std::ranges::binary_search(war.goal_provinces, p))
 		cost *= war.goal_peace_cost;
@@ -221,7 +223,8 @@ inline double preview_peace_province_prestige(preview_catalog const& catalog, ui
 	if(p >= catalog.province_profiles.size()) return 0.0;
 	auto const& d = catalog.province_profiles[p].development;
 	const double factor = attacking && std::ranges::binary_search(war.goal_provinces, p) ? war.goal_prestige : 1.0;
-	return std::min(100.0, std::min(30.0, double(d[0] + d[1] + d[2])) * .25 * factor);
+	return std::min(catalog.defines.get("NDiplomacy.MAX_PEACE_TREATY_PRESTIGE", 100.0), std::min(catalog.defines.get("NDiplomacy.AE_PROVINCE_CAP", 30.0), double(d[0] + d[1] + d[2])) *
+		catalog.defines.get("NDiplomacy.PO_DEMAND_PROVINCES_PRESTIGE", 0.25) * factor);
 }
 // Aggressive expansion of demanding a province (FUN_1409a72e0, called from the peace treaty's FUN_1409a74e0):
 // m x min(development, AE_PROVINCE_CAP 30) x PO_DEMAND_PROVINCES_AE (0.6), or PO_RETURN_CORES_AE (0.4) when a subject of
@@ -253,7 +256,8 @@ inline double preview_peace_province_overextension(preview_catalog const& catalo
 	if(p >= catalog.province_profiles.size()) return 0.0;
 	auto const& profile = catalog.province_profiles[p];
 	if(std::ranges::find(profile.core_countries, demander) != profile.core_countries.end()) return 0.0;
-	return std::min(30.0, double(profile.development[0] + profile.development[1] + profile.development[2])) * 0.8;
+	return std::min(catalog.defines.get("NDiplomacy.AE_PROVINCE_CAP", 30.0), double(profile.development[0] + profile.development[1] + profile.development[2])) *
+		catalog.defines.get("NCountry.OVEREXTENSION_FACTOR", 0.8);
 }
 // A country's loan in ducats: the save's loan_size (6, the byte at country offset 0x1105, set in the constructor
 // FUN_1402e1a30) x estimated_loan (0.085 x raw development in every country of the 1444 save; the value at offset
@@ -269,19 +273,21 @@ inline double preview_loan_size(preview_catalog const& catalog, unsigned country
 }
 // The war score of demanding gold: PEACE_COST_GOLD_STEP (5) per loan of the loser's gold, at most PEACE_COST_GOLD_MAX
 // (5) loans, x the war goal's peace_cost_factor where it lists po_gold (fallback_wargoal's attacker: 0.75).
-inline double preview_peace_gold_cost(preview_catalog::war const& war, bool attacking, unsigned steps) {
-	return 5.0 * double(std::min(steps, 5u)) * (war.superiority && attacking ? .75 : 1.0);
+inline double preview_peace_gold_cost(preview_catalog const& catalog, preview_catalog::war const& war, bool attacking, unsigned steps) {
+	const unsigned most = unsigned(std::max(0, catalog.defines.get_int("NDiplomacy.PEACE_COST_GOLD_MAX", 5)));
+	return catalog.defines.get("NDiplomacy.PEACE_COST_GOLD_STEP", 5.0) * double(std::min(steps, most)) * (war.superiority && attacking ? .75 : 1.0);
 }
 // Bank loans. The yearly interest is BASE_INTERESTS (4) + the country's `interest` modifier, at least
 // MINIMUM_INTERESTS (1); a loan runs BANK_LOAN_DURATION (60) months and adds INFLATION_FROM_LOAN (0.1) inflation.
-inline double preview_interest_rate(preview_country const& country) {
+inline double preview_interest_rate(preview_catalog const& catalog, preview_country const& country) {
 	const auto found = country.start_modifiers.find("interest");
-	return std::max(1.0, 4.0 + (found == country.start_modifiers.end() ? 0.0 : found->second));
+	return std::max(catalog.defines.get("NEconomy.MINIMUM_INTERESTS", 1.0),
+		catalog.defines.get("NEconomy.BASE_INTERESTS", 4.0) + (found == country.start_modifiers.end() ? 0.0 : found->second));
 }
 inline void preview_take_loan(preview_catalog& catalog, unsigned country) {
 	auto& c = catalog.countries[country];
 	const double amount = preview_loan_size(catalog, country);
-	c.military.loans.push_back({amount, preview_interest_rate(c), 60});
+	c.military.loans.push_back({amount, preview_interest_rate(catalog, c), unsigned(std::max(1, catalog.defines.get_int("NEconomy.BANK_LOAN_DURATION", 60)))});
 	c.military.treasury += amount;
 	c.military.income_book[9] += amount;
 	// Inflation: the static `inflation` modifier once per point (1% on unit and building costs, fort and state upkeep ...).
@@ -351,7 +357,7 @@ inline void preview_go_bankrupt(preview_catalog& catalog, unsigned country) {
 	c.last_bankruptcy = int(catalog.today);
 	// As preview_add_country_modifier does (declared later, in eu4_preview_events.hpp).
 	if(const auto definition = catalog.named_modifiers.find("bankruptcy"); definition != catalog.named_modifiers.end()) {
-		const preview_day until = preview_day(catalog.today + 5 * 365);
+		const preview_day until = preview_day(catalog.today + catalog.defines.get_int("NEconomy.BANKRUPTCY_DURATION", 5) * 365);
 		const auto held = std::ranges::find_if(c.timed_modifiers, [](auto const& m) { return m.name == "bankruptcy"; });
 		if(held != c.timed_modifiers.end()) held->until = std::max(held->until, until);
 		else {
@@ -376,10 +382,12 @@ inline void preview_advance_loans(preview_catalog& catalog) {
 		// least 1); _VASSAL (0.5) for a subject (eu4.exe also needs the subject's AI personality +0x11b unset and the
 		// overlord's government attribute FUN_1407ae260 not to hold; not identified, so every subject takes 0.5).
 		// Mercator's regular income: tax, production, gold and trade (the slots it books).
-		if(id != catalog.player && c.military.loans.size() > 4 && (c.last_bankruptcy == INT_MIN || int(catalog.today) - c.last_bankruptcy >= 5 * 365)) {
+		if(id != catalog.player && c.military.loans.size() > 4 && (c.last_bankruptcy == INT_MIN || int(catalog.today) - c.last_bankruptcy >= catalog.defines.get_int("NEconomy.BANKRUPTCY_DURATION", 5) * 365)) {
 			const double trade = id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0;
 			const double income = std::max(1.0, c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold + trade);
-			if(preview_monthly_interest(c) > (c.overlord ? .5 : .3) * income) preview_go_bankrupt(catalog, unsigned(id));
+			const double acceptable = c.overlord ? catalog.defines.get("NAI.ACCEPTABLE_FRACTION_OF_INTEREST_PAYMENTS_VASSAL", 0.5) :
+				catalog.defines.get("NAI.ACCEPTABLE_FRACTION_OF_INTEREST_PAYMENTS", 0.3);
+			if(preview_monthly_interest(c) > acceptable * income) preview_go_bankrupt(catalog, unsigned(id));
 		}
 		for(size_t k = 0; k < c.military.loans.size();) {
 			auto& l = c.military.loans[k];
@@ -396,7 +404,30 @@ inline void preview_advance_loans(preview_catalog& catalog) {
 // simulated. Aggressive expansion and the diplomatic power cost are not modelled; the caller records the truce.
 // The provinces an enforced peace would take (the enemy leader's provinces this side occupies, the dearest first, while
 // their peace cost fits in 100), with their total cost and the part outside the war goal.
-struct preview_peace_terms { std::vector<uint16_t> provinces; double cost = 0, non_goal_cost = 0; };
+// A deal: provinces taken and countries made vassals (po_become_vassal), its war score cost and the cost outside the war goal.
+struct preview_peace_terms { std::vector<uint16_t> provinces; std::vector<unsigned> vassals; double cost = 0, non_goal_cost = 0; };
+// Whether vassalization is the war goal's own option (vtable +0x140 of the option, FUN_1409ac680): po_become_vassal in
+// the attacker's war goal's peace_options, for the attacker's demand.
+inline bool preview_vassal_is_war_goal(preview_catalog const& catalog, preview_catalog::war const& war, bool attacking) {
+	if(!attacking) return false;
+	const auto g = catalog.wargoal_types.find(war.war_goal);
+	return g != catalog.wargoal_types.end() && g->second.become_vassal;
+}
+// The war score cost of making `t` a vassal (FUN_1409af770): PEACE_COST_BECOME_VASSAL x the country's whole value (+0x188,
+// read as the sum of its provinces' war score values before the demand factor, preview_peace_province_cost / its
+// PEACE_COST_DEMAND_PROVINCE), x the war goal's peace_cost_factor when it is the war goal's option (+0x184).
+inline double preview_peace_vassal_cost(preview_catalog const& catalog, preview_catalog::war const& war, unsigned t, bool attacking) {
+	const double demand = std::max(1e-9, catalog.defines.get("NDiplomacy.PEACE_COST_DEMAND_PROVINCE", 0.8));
+	preview_catalog::war plain = war;
+	plain.goal_provinces.clear();
+	plain.goal_province = 0;
+	double value = 0;
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+		if(catalog.owners[p] == t) value += preview_peace_province_cost(catalog, uint16_t(p), plain) / demand;
+	double cost = catalog.defines.get("NDiplomacy.PEACE_COST_BECOME_VASSAL", 0.8) * value;
+	if(preview_vassal_is_war_goal(catalog, war, attacking)) cost *= war.goal_peace_cost;
+	return cost;
+}
 inline preview_peace_terms preview_peace_demands(preview_catalog const& catalog, preview_catalog::war const& war, bool attacking, double cap = 100.0) {
 	preview_peace_terms terms;
 	auto const& ours = attacking ? war.attackers : war.defenders;
@@ -419,8 +450,8 @@ inline preview_peace_terms preview_peace_demands(preview_catalog const& catalog,
 // (whole points) x PS_DEMAND_NON_WARGOAL_PEACE (2.5) x (1 + two country modifiers, - RIVAL_PEACE_COST_REDUCTION 0.33
 // against a rival; the multiplier at least 0.01), at most MAX_PEACE_TREATY_COST (200). Rivals and those modifiers are
 // not modelled (0 at the start); demands on primitives (PS_DEMAND_NON_WARGOAL_PEACE_PRIMITIVES, 0) are not separated.
-inline double preview_peace_dip_cost(preview_peace_terms const& terms) {
-	return std::min(200.0, std::floor(terms.non_goal_cost) * 2.5);
+inline double preview_peace_dip_cost(preview_catalog const& catalog, preview_peace_terms const& terms) {
+	return std::min(catalog.defines.get("NDiplomacy.MAX_PEACE_TREATY_COST", 200.0), std::floor(terms.non_goal_cost) * catalog.defines.get("NCountry.PS_DEMAND_NON_WARGOAL_PEACE", 2.5));
 }
 // The cost of a chosen set of demands (the peace window's selection), split like preview_peace_demands.
 inline preview_peace_terms preview_peace_terms_of(preview_catalog const& catalog, preview_catalog::war const& war, std::vector<uint16_t> const& chosen) {
@@ -514,11 +545,12 @@ inline double preview_observer_ae(preview_catalog const& catalog, unsigned actor
 }
 // Adds `amount` points of aggressive expansion to every other country's opinion of the conqueror (opinion -1 a point,
 // min -1000, yearly_decay 2: common/opinion_modifiers aggressive_expansion).
-inline void preview_spread_ae(preview_catalog& catalog, unsigned actor, uint16_t p, preview_catalog::war const* war = nullptr) {
+inline void preview_make_subject(preview_catalog& catalog, unsigned overlord, unsigned subject, std::string const& type); // eu4_preview_events.hpp
+// Spreads `base` points of aggressive expansion for province p (the observers' factors from p) to the observers.
+inline void preview_spread_ae_amount(preview_catalog& catalog, unsigned actor, uint16_t p, double base) {
 	const auto found = catalog.opinion_modifiers.find("aggressive_expansion");
-	if(found == catalog.opinion_modifiers.end()) return;
+	if(found == catalog.opinion_modifiers.end() || base <= 0) return;
 	auto const& d = found->second;
-	const double base = preview_peace_province_ae(catalog, p, actor, war);
 	for(unsigned observer = 1; observer < catalog.countries.size(); ++observer) {
 		if(observer == actor || !catalog.countries[observer].owned) continue;
 		// Only a country whose capital the conqueror has discovered takes it (FUN_1409cbeb0: the observer's capital's
@@ -533,8 +565,11 @@ inline void preview_spread_ae(preview_catalog& catalog, unsigned actor, uint16_t
 		existing->value = std::clamp(existing->value + d.opinion * amount, double(d.min), double(std::max(d.min, d.max)));
 	}
 }
+inline void preview_spread_ae(preview_catalog& catalog, unsigned actor, uint16_t p, preview_catalog::war const* war = nullptr) {
+	preview_spread_ae_amount(catalog, actor, p, preview_peace_province_ae(catalog, p, actor, war));
+}
 inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, size_t war_index, bool attacking, double* score_taken = nullptr,
-		std::vector<uint16_t> const* chosen = nullptr, double accepted_cap = -1.0) {
+		std::vector<uint16_t> const* chosen = nullptr, double accepted_cap = -1.0, std::vector<unsigned> const* vassals = nullptr) {
 	std::vector<uint16_t> taken;
 	if(war_index >= catalog.wars.size()) return taken;
 	auto const& war = catalog.wars[war_index];
@@ -543,7 +578,14 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 	auto const& ours = attacking ? war.attackers : war.defenders;
 	auto const& theirs = attacking ? war.defenders : war.attackers;
 	const unsigned winner = ours.front(), loser = theirs.front();
-	const auto terms = chosen ? preview_peace_terms_of(catalog, war, *chosen) : preview_peace_demands(catalog, war, attacking, accepted_cap >= 0 ? accepted_cap : 100.0);
+	auto terms = chosen ? preview_peace_terms_of(catalog, war, *chosen) : preview_peace_demands(catalog, war, attacking, accepted_cap >= 0 ? accepted_cap : 100.0);
+	if(vassals)
+		for(const auto t : *vassals) {
+			terms.vassals.push_back(t);
+			const double c = preview_peace_vassal_cost(catalog, war, t, attacking);
+			terms.cost += c;
+			if(!preview_vassal_is_war_goal(catalog, war, attacking)) terms.non_goal_cost += c;
+		}
 	if(terms.cost > 100.0) return taken;
 	const double spent = terms.cost;
 	taken = terms.provinces;
@@ -558,6 +600,30 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 		catalog.countries[from(p)].prestige = std::clamp(catalog.countries[from(p)].prestige - prestige, -100.0, 100.0);
 	}
 	for(const auto p : taken) preview_spread_ae(catalog, winner, p, &war); // before the owner changes (FUN_140385d40 reads it)
+	// Vassalization (po_become_vassal): prestige FUN_1409aed40 = PO_BECOME_VASSAL_PRESTIGE x the vassal's development
+	// (+0xe24) x the war goal's prestige_factor as its option, at most MAX_PEACE_TREATY_PRESTIGE (its x (1 - a strength
+	// ratio) is not identified); aggressive expansion FUN_1409aef20 = PO_BECOME_VASSAL_AE x the development x the war
+	// goal's badboy_factor as its option (DEFENDER_AE_MULT for a defender's demand), at most MAX_PEACE_TREATY_AE, spread
+	// to the observers as a province's is (preview_spread_ae, from the vassal's capital); the vassal becomes the
+	// winner's subject of the vassal type (preview_make_subject).
+	for(const auto t : terms.vassals) {
+		if(t >= catalog.countries.size() || !catalog.countries[t].owned || catalog.countries[t].overlord) continue;
+		double development = 0;
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+			if(catalog.owners[p] == t) { auto const& d = catalog.province_profiles[p].development; development += d[0] + d[1] + d[2]; }
+		auto const& d = catalog.defines;
+		const bool goal = preview_vassal_is_war_goal(catalog, war, attacking);
+		const double prestige = std::min(d.get("NDiplomacy.MAX_PEACE_TREATY_PRESTIGE", 100.0),
+			d.get("NDiplomacy.PO_BECOME_VASSAL_PRESTIGE", 0.25) * development * (goal ? war.goal_prestige : 1.0));
+		catalog.countries[winner].prestige = std::clamp(catalog.countries[winner].prestige + prestige, -100.0, 100.0);
+		catalog.countries[t].prestige = std::clamp(catalog.countries[t].prestige - prestige, -100.0, 100.0);
+		const double ae = std::min(d.get("NDiplomacy.MAX_PEACE_TREATY_AE", 100.0), d.get("NDiplomacy.PO_BECOME_VASSAL_AE", 0.5) * development *
+			(goal ? war.goal_badboy : attacking ? 1.0 : d.get("NDiplomacy.DEFENDER_AE_MULT", 0.75)));
+		if(const auto capital = catalog.countries[t].capital; capital && capital < catalog.province_profiles.size())
+			preview_spread_ae_amount(catalog, winner, capital, ae);
+		if(std::FILE* log = preview_war_log())
+			std::fprintf(log, "vassalize %d %s %s %.0f\n", int((catalog.start_days + catalog.today) / 365), catalog.countries[winner].tag.c_str(), catalog.countries[t].tag.c_str(), development);
+	}
 	// Revanchism (CPeaceOffer::Execute_UpdateWarScoreImpact FUN_140990770): the loser gains the war score cost of the
 	// ceded provinces that were its cores, at most 100 (a factor from FUN_140d959b0 is taken as 1).
 	{
@@ -569,6 +635,11 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 			catalog.countries[who].revanchism = std::clamp(catalog.countries[who].revanchism + amount, 0.0, 100.0);
 	}
 	for(const auto p : taken) { catalog.owners[p] = winner; catalog.controllers[p] = winner; }
+	for(const auto t : terms.vassals)
+		if(t < catalog.countries.size() && catalog.countries[t].owned && !catalog.countries[t].overlord) {
+			const auto& types = catalog.subject_types;
+			preview_make_subject(catalog, winner, t, types.contains("vassal") || types.empty() ? "vassal" : types.begin()->first);
+		}
 	// Separatism starts with the new owner (eu4_preview_events.hpp preview_separatism_years).
 	if(catalog.province_conquered_year.size() < catalog.owners.size()) catalog.province_conquered_year.resize(catalog.owners.size(), INT_MIN);
 	for(const auto p : taken) catalog.province_conquered_year[p] = (catalog.start_days + int(catalog.today)) / 365;

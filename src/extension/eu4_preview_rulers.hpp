@@ -30,17 +30,18 @@ inline bool preview_immortal(std::vector<std::string> const& personalities) {
 // N = MONARCH_DEATH (4) x the age factor (age <= 40: 1, 41-50: 2, 51-60: 4, 61-70: 10, 71-80: 50, 81-90: 300, 91+: 1000)
 // x max(1 - monarch_lifespan, MONARCH_DEATH_MIN_CHANCE_MODIFIER 0.1), in the game's thousandths. A ruler with the
 // immortal personality never dies, and a death in the year after the inauguration is not applied.
-inline int preview_ruler_death_chance(preview_country const& c, int age) {
+inline int preview_ruler_death_chance(preview_catalog const& catalog, preview_country const& c, int age) {
 	const int factor = age > 90 ? 1000 : age > 80 ? 300 : age > 70 ? 50 : age > 60 ? 10 : age > 50 ? 4 : age > 40 ? 2 : 1;
-	const long long base = 4LL * factor * 1000;
+	const long long base = std::llround(catalog.defines.get("NCountry.MONARCH_DEATH", 4.0) * 1000.0) * factor;
 	const int lifespan = int(std::lround(preview_country_modifier(c, "monarch_lifespan") * 1000));
-	const int scale = std::max(1000 - lifespan, 100);
+	const int scale = std::max(1000 - lifespan, int(std::lround(catalog.defines.get("NCountry.MONARCH_DEATH_MIN_CHANCE_MODIFIER", 0.1) * 1000.0)));
 	return int(base * scale / 1000 / 1000);
 }
 // The heir's daily death roll (FUN_140308420): HEIR_DEATH (1) x the age factor (under 20: 0, 20-30: 1, 31-50: 2,
 // 51-60: 4, 61-70: 10, 71-80: 50, 81-90: 300, 91+: 1000) out of 91250 (365 x 250). No lifespan modifier applies.
-inline int preview_heir_death_chance(int age) {
-	return age > 90 ? 1000 : age > 80 ? 300 : age > 70 ? 50 : age > 60 ? 10 : age > 50 ? 4 : age > 30 ? 2 : age >= 20 ? 1 : 0;
+inline int preview_heir_death_chance(preview_catalog const& catalog, int age) {
+	const int factor = age > 90 ? 1000 : age > 80 ? 300 : age > 70 ? 50 : age > 60 ? 10 : age > 50 ? 4 : age > 30 ? 2 : age >= 20 ? 1 : 0;
+	return int(std::lround(catalog.defines.get("NCountry.HEIR_DEATH", 1.0) * factor));
 }
 // The heir-birth chance out of 182500 a day (FUN_140308570): BASE_HEIR_BIRTH (120) / the fertility divisor, x
 // (1 + heir_chance). The divisor goes by the years since the ruler's inauguration (not the ruler's age) and is tested
@@ -50,12 +51,20 @@ inline int preview_heir_death_chance(int age) {
 // 20 years on (thresholds 20 / 30 / 40, divisors 2 / 4 / 1000). heir_chance of 2 or more makes the birth certain.
 inline int preview_heir_birth_chance(preview_catalog const& catalog, preview_country const& c) {
 	const int years = preview_years_since(catalog, c.ruler_inauguration);
+	// Tested good, ok, bad in that order (the game's order), each from its threshold on.
+	auto const& d = catalog.defines;
+	const char* sex = c.ruler_female ? "FEMALE" : "MALE";
+	const auto get = [&](char const* what, double fallback_male, double fallback_female) {
+		return d.get(std::string("NCountry.") + sex + "_FERTILITY_" + what, c.ruler_female ? fallback_female : fallback_male);
+	};
 	int divisor = 1;
-	if(!c.ruler_female) divisor = years >= 30 ? 2 : years >= 40 ? 4 : years >= 50 ? 10 : 1;
-	else divisor = years >= 20 ? 2 : years >= 30 ? 4 : years >= 40 ? 1000 : 1;
+	if(years >= get("GOOD_THRESHOLD", 30, 20)) divisor = int(get("GOOD_DIVISOR", 2, 2));
+	else if(years >= get("OK_THRESHOLD", 40, 30)) divisor = int(get("OK_DIVISOR", 4, 4));
+	else if(years >= get("BAD_THRESHOLD", 50, 40)) divisor = int(get("BAD_DIVISOR", 10, 1000));
+	divisor = std::max(1, divisor);
 	const long long modifier = std::lround(preview_country_modifier(c, "heir_chance") * 1000);
 	if(modifier >= 2000) return INT_MAX;
-	const long long chance = (120 / divisor) * 1000LL * (modifier + 1000) / 1000;
+	const long long chance = (int(std::lround(catalog.defines.get("NCountry.BASE_HEIR_BIRTH", 120.0))) / divisor) * 1000LL * (modifier + 1000) / 1000;
 	return int(chance / 1000);
 }
 
@@ -68,7 +77,7 @@ inline int preview_heir_birth_chance(preview_catalog const& catalog, preview_cou
 //   A replacement heir whose predecessor had a claim (`claim_from` > 0) takes claim_from x new age / old age - 1.
 inline void preview_create_heir(preview_catalog& catalog, unsigned country, int age, std::mt19937& dice, double claim_from = 0, int old_age = 0) {
 	auto& c = catalog.countries[country];
-	const auto skills = preview_generate_skills(c, dice);
+	const auto skills = preview_generate_skills(catalog, c, dice);
 	std::wstring name = L"-";
 	bool female = false;
 	preview_draw_monarch_name(c, dice, false, name, female);
@@ -121,7 +130,7 @@ inline void preview_advance_rulers(preview_catalog& catalog, std::mt19937& dice)
 		if(!c.ruler.empty() && !c.regency && c.ruler_birth != INT_MIN && !preview_immortal(c.ruler_personalities)) {
 			const int age = preview_years_since(catalog, c.ruler_birth);
 			// Comparison runs that replay the save's deaths still draw the roll (keeping the dice stream) but ignore it.
-			const bool dies = preview_random(dice) % 182500 < preview_ruler_death_chance(c, age) && !catalog.replay_deaths;
+			const bool dies = preview_random(dice) % 182500 < preview_ruler_death_chance(catalog, c, age) && !catalog.replay_deaths;
 			if(dies && (c.ruler_inauguration == INT_MIN || int(catalog.today) >= c.ruler_inauguration + 365)) {
 				preview_kill_ruler(catalog, id, &dice);
 				died = true;
@@ -135,7 +144,7 @@ inline void preview_advance_rulers(preview_catalog& catalog, std::mt19937& dice)
 		// (on_new_term_election). Either way the last election becomes today. Not ported: a DLC-gated government value
 		// that holds term elections back (FUN_1403d84e0, with a country counter at 0x2278).
 		const bool res_publica = std::ranges::find(catalog.active_dlcs, std::string("Res Publica")) != catalog.active_dlcs.end();
-		if(died && (c.gov_term_election || (res_publica && c.gov_dictatorship && c.republican_tradition >= 50))) {
+		if(died && (c.gov_term_election || (res_publica && c.gov_dictatorship && c.republican_tradition >= catalog.defines.get("NCountry.DICTATORSHIP_TRADITION_FOR_REPUBLIC", 50.0)))) {
 			c.last_election = int(catalog.today);
 			preview_fire_on_action(catalog, "on_death_election", id, &dice);
 		} else if(c.gov_term_election && !died && c.last_election + preview_term_years(c) * 365 <= int(catalog.today)) {
@@ -147,10 +156,10 @@ inline void preview_advance_rulers(preview_catalog& catalog, std::mt19937& dice)
 		if(c.regency && c.consort_regent && c.heir.empty() && !c.ruler.empty()) {
 			c.regency = false;
 			c.consort_regent = false;
-			c.legitimacy = std::clamp(c.legitimacy - 25.0, 0.0, 100.0);
+			c.legitimacy = std::clamp(c.legitimacy + catalog.defines.get("NCountry.CONSORT_TAKEOVER_LEGITIMACY_HIT", -25.0), 0.0, 100.0);
 		}
 		// A regency ends when the heir comes of age (AGE_OF_ADULTHOOD 15; the code that ends it is not traced).
-		if(c.regency && !c.heir.empty() && c.heir_birth != INT_MIN && preview_years_since(catalog, c.heir_birth) >= 15)
+		if(c.regency && !c.heir.empty() && c.heir_birth != INT_MIN && preview_years_since(catalog, c.heir_birth) >= catalog.defines.get("NCountry.AGE_OF_ADULTHOOD", 15.0))
 			preview_crown_heir(catalog, id, &dice);
 		// The heir (FUN_140308570): governments with heirs that are not elective (the elective and harem branches are
 		// not ported).
@@ -161,7 +170,7 @@ inline void preview_advance_rulers(preview_catalog& catalog, std::mt19937& dice)
 			if(chance == INT_MAX || preview_random(dice) % 182500 < chance) preview_create_heir(catalog, id, 0, dice);
 		} else if(c.heir_birth != INT_MIN) {
 			const int age = preview_years_since(catalog, c.heir_birth);
-			if(preview_random(dice) % 91250 >= preview_heir_death_chance(age)) continue;
+			if(preview_random(dice) % 91250 >= preview_heir_death_chance(catalog, age)) continue;
 			// The heir dies (FUN_140309720). Without a harem: rand % 100 x (1 + heir_chance), rounded, above
 			// NEW_HEIR_CHANCE_THRESHOLD (66) brings a replacement aged rand % (the dead heir's age) years.
 			const double old_claim = c.heir_claim;
@@ -170,7 +179,7 @@ inline void preview_advance_rulers(preview_catalog& catalog, std::mt19937& dice)
 			c.heir_claim = 0;
 			preview_fire_on_action(catalog, "on_heir_death", id, &dice);
 			const double roll = c.gov_harem ? 0.0 : std::round((preview_random(dice) % 100) * (1.0 + preview_country_modifier(c, "heir_chance")));
-			if(roll > 66) {
+			if(roll > catalog.defines.get("NCountry.NEW_HEIR_CHANCE_THRESHOLD", 66.0)) {
 				const int new_age = age > 0 ? preview_random(dice) % age : 0;
 				preview_create_heir(catalog, id, new_age, dice, old_claim >= 0.001 ? old_claim : 0, age);
 			}

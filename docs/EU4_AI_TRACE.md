@@ -2334,9 +2334,21 @@ The fabricate-claim action's vtable is 141c7dfe0: +0xc0 the AI's score FUN_14057
   conquest value (+0x470, conquer_prov), 0 below PEACE_TERMS_PROVINCE_STRATEGY_THRESHOLD (1; loaded by FUN_1414a7650,
   the whole-number loader that also reads CLAIM_LOSE, unlike FUN_1414a6e90 for fixed point); (BASE_FACTOR 25 + v x
   STRATEGY_FACTOR 0.5) x OTHER_CB_FACTOR (0) with another usable casus belli (FUN_140d9c8d0) x NOT_ADJACENT_FACTOR
-  (0.5) x HRE_EMPEROR_FACTOR (0.5) or HRE_FACTOR (0.75). Further terms not read: attitude predicates, the +0x4e8
-  weight, the personality multiplier, the FUN_140aefd80 divisor and the +0x13a0 count, the human-target difficulty
-  scaling, and the subject path (VASSAL_FABRICATE_CLAIMS).
+  (0.5) x HRE_EMPEROR_FACTOR (0.5) or HRE_FACTOR (0.75). Further terms not read: the personality multiplier, the
+  FUN_140aefd80 divisor and the +0x13a0 count, the human-target difficulty scaling, and the subject path
+  (VASSAL_FABRICATE_CLAIMS).
+- Attitude and antagonism (read 2026-12-11, ported): for an independent actor, an attitude without predicate +0x18
+  (rival, hostile, outraged, domineering, rebellious) scores 0, so only those targets are fabricated on. A domineering
+  attitude (+0x28 and +0x18) scores 0 when the actor already claims one of the target's provinces, else v = 400 for any
+  of its provinces, on the conquest list or not. The value is then x (100 + the antagonism entry +0x4e8) x 1000 /
+  100000 (with 100 when there is no entry) before the multipliers.
+- The hostile attitude (FUN_1400e6850) is ported with it (`preview_ai_hostile_score`): 0 for a rival, overlord or
+  subject; needs an antagonism entry above 24, vassal score (FUN_14017d790) and opinion below 100; 1000, / 2 under 100
+  antagonism, x 2 / 4 / 8 from 200 / 300 / 400; x 2 / 4 / 6 / 8 / 10 for opinion below 0 / -50 / -100 / -150 / -200,
+  / 2 from 50; x min(3000, relative strength) / 1000. It beats neutral's 750 with the x 1.5 for the current attitude.
+  The antagonism list is kept per country (`ai_antagonism`) from the 30-day pass. Not ported: relation flag 2
+  (20,000,000), FUN_1403b9120 (1,000,000), the other's flag doubling the base, FUN_14017d7f0's second desire value.
+  Ten-year run: 879 hostile attitudes in 1456 (the 1444 save holds 839).
 - Cost: FABRICATE_CLAIM_COST (20) x (1 + fabricate_claims_cost (modifier 0xa2) + 0.5 when both are in the HRE + 0.25 x
   the actor's claims on the target's provinces), at least x 0.1, rounded, at most 90.
 - Ported in eu4_preview_ai_claims.hpp (monthly; claims lost after CLAIM_LOSE 25 years). The AI's choice among all its
@@ -2840,7 +2852,7 @@ conquerors, the widest seen by 127 (POL; ORI 125, CAS 119). The heavy entries we
 Mercator now tests the conqueror's knowledge of the observer's capital (preview_knows_province, as the rival and
 alliance lists do).
 
-## Vassalization in peace: the domineering attitude and the vassal score (read 2026-12-11, not yet ported)
+## Vassalization in peace: the domineering attitude and the vassal score (read 2026-12-11, ported)
 
 The study run makes 12 new vassals (vassal, march, daimyo_vassal) by 1456, all by monarchies (TUR, ENG x2, POL, SRV,
 AZT, ASK x2, MLC, VIJ, JNP, OTO x4); Mercator makes none (its peace takes provinces only).
@@ -2880,4 +2892,25 @@ above disagrees for these two), or neither route holds:
 Otherwise the value is ((B's provinces +0x1344 + 2) x 50 - border distance) x 2, set to 0 unless a draw rand % (2 x
 log size + 5) is at most bVar6 or the attitude is already domineering; on the bVar7 route it is also added to the
 antagonize map, so the target's antagonize passes 99 with it.
+
+**The AE estimate** (FUN_1409aef20, the option's AE for the peace screen and the AI): PO_BECOME_VASSAL_AE x the
+target's +0xe24 / 1000, x the war goal's badboy factor (+0x178) when vassalization is the war goal's option, else x 1
+(DEFENDER_AE_MULT for a defender's demand), x ALLY_AE_MULT for a case in the +0x1510 list not identified, at most
+MAX_PEACE_TREATY_AE.
+
+**Ported** (`eu4_preview_ai_vassalize.hpp`, `eu4_preview_ai_threat.hpp` preview_ai_vassal_term_value,
+`eu4_preview_war.hpp` preview_peace_vassal_cost and preview_enforce_peace). The vassal score runs in the 30-day AI
+cache for every AI country through the bVar7 route only, and a positive value is also added to the antagonize list
+after RebuildEnemyList's merge (FUN_14018c8f0 -> FUN_14017e970 at ai_strategy.cpp:4664; the capital-flag exception
+not identified), which is what turns the AI's wars towards the target; the domineering attitude is an entry of at least 100 that is
+not a rival, overlord tie or outraged target. The AI's peace demand adds one vassalize item per independent country of
+the losing side with the value above; a country vassalized gives no province and a country losing a province is not
+vassalized (inferred: eu4.exe's deal excludes them through the option's conflict check, not read). Cost: the whole
+value is read as the sum of the country's provinces' war score values before PEACE_COST_DEMAND_PROVINCE. Execution:
+prestige and AE as above with +0xe24 read as total development; the AE is spread from the vassal's capital with the
+observers' province factors (inferred); the subject type is `vassal` (the first subject type when a mod has none). Not
+ported: bVar6 (the diplomatic acceptance route), the strength ratio in the prestige, the ALLY_AE_MULT case, FUN_1409cbeb0's
+/ 2 branch, and the war goals that grant po_become_vassal are only read for the receiver's demand (vassalization as
+the defender's demand needs the domineering attitude). `mercator_sim_overrides` checks a modded
+PEACE_TERMS_VASSAL_BASE_MULT.
 

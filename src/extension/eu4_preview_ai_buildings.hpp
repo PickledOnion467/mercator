@@ -199,7 +199,7 @@ inline bool preview_ai_buildings_day(preview_catalog& catalog, unsigned id, int 
 	const bool keep = chosen_b >= 0 && chosen_p && preview_can_build(catalog, chosen_p, id, size_t(chosen_b));
 	if(!keep) {
 		chosen_b = -1; chosen_p = 0;
-		const double interest = preview_interest_rate(k);
+		const double interest = preview_interest_rate(catalog, k);
 		double threshold = 0.01;
 		if(owed > 0) {
 			const double loan = std::floor(preview_loan_size(catalog, id));

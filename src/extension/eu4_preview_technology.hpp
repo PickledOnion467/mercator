@@ -50,7 +50,7 @@ inline preview_technology_cost_terms preview_technology_cost_multiplier(preview_
 // Monarch power for the next level: PS_ADVANCE_TECH (600) x the multiplier, whole points.
 inline double preview_technology_cost(preview_catalog const& catalog, unsigned country, size_t tree, int year) {
 	const auto terms = preview_technology_cost_multiplier(catalog, country, tree, year);
-	return terms.total > 0 ? std::floor(600.0 * terms.total) : 0.0;
+	return terms.total > 0 ? std::floor(catalog.defines.get("NCountry.PS_ADVANCE_TECH", 600.0) * terms.total) : 0.0;
 }
 // Researches the next level when the country has the power: pays it and adds the level's modifiers. The military level
 // is also the country's technology_level (unit choice and maintenance read it).

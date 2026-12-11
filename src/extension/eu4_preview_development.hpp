@@ -36,7 +36,7 @@ inline double preview_development_cost(preview_catalog const& catalog, uint16_t 
 				auto const& d = catalog.province_profiles[q].development;
 				raw += d[0] + d[1] + d[2];
 			}
-		scale -= std::min(0.5, raw / 100.0 * 0.05);
+		scale -= std::min(0.5, raw / 100.0 * catalog.defines.get("NCountry.PS_IMPROVE_PROVINCE_CAPITAL_DISCOUNT", 0.05));
 	}
 	scale = std::clamp(scale, 0.1, 100.0);
 	const double base = catalog.defines.get("NCountry.PS_IMPROVE_PROVINCE_BASE", 50.0);

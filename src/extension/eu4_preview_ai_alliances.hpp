@@ -37,6 +37,7 @@
 #include "world_preview_clock.hpp"
 #include "eu4_preview_ai_rivals.hpp"
 #include "eu4_preview_ai_coalitions.hpp"
+#include "eu4_preview_ai_vassalize.hpp"
 #include "eu4_preview_war.hpp"
 #include "eu4_preview_colonies.hpp"
 #include <random>
@@ -449,6 +450,23 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 		for(unsigned c = 1; c < n; ++c)
 			if(catalog.countries[c].owned && !catalog.countries[c].rivals_initialized && c != catalog.rolled_player)
 				preview_ai_rivals_initial(catalog, rx, c, rival_dice);
+		// The vassal scores and domineering attitudes (eu4_preview_ai_vassalize.hpp; the befriend builder's part). Each
+		// writes only its own country's fields.
+		{
+			const preview_clock_profile _v("ai_alliance_lists: vassals");
+			each([&](unsigned c) { if(c != player && c != catalog.rolled_player) preview_ai_vassal_scores(catalog, rx, c); });
+		}
+		{
+			// The antagonism lists and hostile attitudes, after the vassal scores (whose conquest route adds antagonize).
+			const preview_clock_profile _h("ai_alliance_lists: hostile");
+			each([&](unsigned c) { if(c != player && c != catalog.rolled_player) preview_ai_hostile_attitudes(catalog, rx, c); });
+			if(std::getenv("MERCATOR_AI_VASSAL_DEBUG") && catalog.today % 360 < 30) {
+				auto& g = preview_vassal_gate_counts();
+				std::fprintf(stderr, "ai vassal gates day %d", int(catalog.today));
+				for(auto& x : g) std::fprintf(stderr, " %lld", x.exchange(0));
+				std::fprintf(stderr, "\n");
+			}
+		}
 		// The preferred coalition targets (FUN_1403e3940, called from FUN_1402ee280; here with the 30-day lists, the
 		// frequency not traced). Each pick writes only its own country's fields.
 		const preview_clock_profile _c("ai_alliance_lists: coalitions");

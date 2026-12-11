@@ -136,7 +136,7 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 		// yes; 1445 save: Mewar's home Gujarat has its province power + 5, Rwanda's inland African Great Lakes + 5 + 6).
 		double caravan = node < catalog.trade_node_inland.size() && catalog.trade_node_inland[node] ? std::clamp(development[c] / 3.0, 2.0, 50.0) : 0.0;
 		if(const auto found = country.start_modifiers.find("caravan_power"); found != country.start_modifiers.end()) caravan *= 1.0 + found->second;
-		power[node][unsigned(c)] += 5.0 + caravan;
+		power[node][unsigned(c)] += catalog.defines.get("NEconomy.TRADE_CAPITAL_POWER", 5.0) + caravan;
 	}
 	// Light ships protecting trade (TP_SHIP_POWER): each ship's trade_power x its hull strength, in the node of its sea zone.
 	for(auto const& fleet : catalog.armies) {
@@ -161,7 +161,7 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 			// MERCHANT_MAX_POWER_BONUS (2) + the country's placed_merchant_power (arabic_plutocracy_reform 5: the 1445 save's
 			// ORM and OMA steering merchants carry 5 more than the rest).
 			{
-				double bonus = 2.0;
+				double bonus = catalog.defines.get("NEconomy.MERCHANT_MAX_POWER_BONUS", 2.0);
 				if(const auto f = catalog.countries[c].start_modifiers.find("placed_merchant_power"); f != catalog.countries[c].start_modifiers.end()) bonus += f->second;
 				power[m.node][unsigned(c)] += bonus;
 			}
@@ -401,6 +401,8 @@ inline void preview_ai_merchants(preview_catalog& catalog, unsigned player, bool
 	const size_t nodes = catalog.trade_outgoing.size(), countries = catalog.countries.size();
 	if(nodes < 2 || catalog.trade_node_value.size() < nodes || catalog.trade_node_power.size() < nodes) return;
 	const int month_end = int(catalog.today) + 30;
+	const double merchant_bonus = catalog.defines.get("NEconomy.MERCHANT_MAX_POWER_BONUS", 2.0);
+	const double added_value = catalog.defines.get("NEconomy.TRADE_ADDED_VALUE_MODIFER", 0.05);
 	std::vector<std::vector<uint16_t>> incoming(nodes);
 	for(size_t u = 1; u < nodes; ++u) for(const auto n : catalog.trade_outgoing[u]) if(n < nodes) incoming[n].push_back(uint16_t(u));
 	std::vector<std::vector<uint8_t>> downstream(nodes, std::vector<uint8_t>(nodes, 0));
@@ -479,7 +481,7 @@ inline void preview_ai_merchants(preview_catalog& catalog, unsigned player, bool
 					if(t < nodes && (t == home || has_merchant(t) || (out_of[t].size() == 1 && feeds(t)))) target = true;
 				if(!target) return 0;
 				if(out_of[n].size() == 1 && P >= .001) return 0;
-				const double share = total[n] < 1 ? 1.0 : (P + 2.0) / all;
+				const double share = total[n] < 1 ? 1.0 : (P + merchant_bonus) / all;
 				for(const auto u : incoming[n]) v += power(u) / std::max(1.0, total[u]) * catalog.trade_node_value[u];
 				bool to_collector = false, to_steerer = false;
 				for(const auto t : out_of[n]) {
@@ -488,7 +490,7 @@ inline void preview_ai_merchants(preview_catalog& catalog, unsigned player, bool
 					else if(collects(t)) to_steerer = true;
 				}
 				if(!to_collector) v *= to_steerer ? .75 : .5;
-				const double added = out_of[n].size() > 1 ? std::max(.2, .05 + share) : .05;
+				const double added = out_of[n].size() > 1 ? std::max(.2, added_value + share) : added_value;
 				// The crowding term's divisor is 1 + the diplomatic technology's trade_efficiency (country +0x2440 +0x20,
 				// token 0x2873 in technology.cpp's parser FUN_140b6ec10), summed over the levels as trade_range.
 				return v * added * std::max(.5, 1.0 - (total[n] - P) / (1000.0 * (1.0 + tech_efficiency)));

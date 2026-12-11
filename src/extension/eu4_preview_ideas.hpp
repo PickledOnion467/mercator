@@ -10,8 +10,8 @@ namespace extension {
 namespace {
 // Power for one idea (eu4.exe FUN_1409526d0 case 0, finished by FUN_1409524d0 like every power cost):
 // PS_BUY_IDEA (400) x max(0.1, 1 + idea_cost (modifier 0x9a) + all_power_cost (0x96)), whole points.
-inline double preview_idea_cost(preview_country const& c) {
-	return std::floor(400.0 * std::max(0.1, 1.0 + preview_country_modifier(c, "idea_cost") + preview_country_modifier(c, "all_power_cost")));
+inline double preview_idea_cost(preview_catalog const& catalog, preview_country const& c) {
+	return std::floor(catalog.defines.get("NCountry.PS_BUY_IDEA", 400.0) * std::max(0.1, 1.0 + preview_country_modifier(c, "idea_cost") + preview_country_modifier(c, "all_power_cost")));
 }
 // Idea-group slots open at the administrative level: the highest allowed_idea_groups any level up to it states
 // (each technology level states the running total, as the ideas page reads it).
@@ -59,11 +59,11 @@ inline bool preview_buy_idea(preview_catalog& catalog, unsigned country, size_t 
 	auto& choice = c.idea_choices[slot];
 	auto const& def = catalog.idea_groups[choice.group];
 	if(choice.taken >= def.idea_modifiers.size()) return false;
-	const double cost = preview_idea_cost(c);
+	const double cost = preview_idea_cost(catalog, c);
 	if(c.military.power[def.category] < cost) return false;
 	c.military.power[def.category] -= cost;
 	for(auto const& [key, value] : def.idea_modifiers[choice.taken]) c.start_modifiers[key] += value;
-	c.start_modifiers[preview_idea_tech_cost_key(def.category)] += -.02; // IDEA_TO_TECH (FUN_1409309b0)
+	c.start_modifiers[preview_idea_tech_cost_key(def.category)] += catalog.defines.get("NCountry.IDEA_TO_TECH", -0.02); // FUN_1409309b0
 	if(++choice.taken == def.idea_modifiers.size())
 		for(auto const& [key, value] : def.bonus) c.start_modifiers[key] += value;
 	unsigned taken = 0;
@@ -86,7 +86,7 @@ inline bool preview_abandon_idea_group(preview_catalog& catalog, unsigned countr
 	if(slot >= c.idea_choices.size()) return false;
 	const auto choice = c.idea_choices[slot];
 	auto const& def = catalog.idea_groups[choice.group];
-	c.military.power[def.category] += std::floor(.10 * 400.0 * choice.taken);
+	c.military.power[def.category] += std::floor(catalog.defines.get("NCountry.ABANDON_IDEAGROUP_REFUND", 0.10) * catalog.defines.get("NCountry.PS_BUY_IDEA", 400.0) * choice.taken);
 	for(size_t i = 0; i < choice.taken && i < def.idea_modifiers.size(); ++i)
 		for(auto const& [key, value] : def.idea_modifiers[i]) c.start_modifiers[key] -= value;
 	if(choice.taken == def.idea_modifiers.size())

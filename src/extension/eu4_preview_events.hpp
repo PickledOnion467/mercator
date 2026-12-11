@@ -2767,16 +2767,17 @@ inline void preview_fire_succession(preview_catalog& catalog, unsigned country, 
 // Skills (FUN_140a4b6a0): base = MONARCH_MIN_SKILL (0) + floor(monarch_admin/diplomatic/military_power); below
 // MONARCH_MAX_SKILL (6) it gains rand % (span/2 + 1) + rand % (span - span/2 + 1), span = 6 - base; then 0..6.
 // (A +0/1 bonus for some governments and two unidentified country flags is not ported.)
-inline std::array<int, 3> preview_generate_skills(preview_country const& c, std::mt19937& dice) {
+inline std::array<int, 3> preview_generate_skills(preview_catalog const& catalog, preview_country const& c, std::mt19937& dice) {
 	std::array<int, 3> skills{};
+	const int lo = catalog.defines.get_int("NCountry.MONARCH_MIN_SKILL", 0), hi = std::max(lo, catalog.defines.get_int("NCountry.MONARCH_MAX_SKILL", 6));
 	static constexpr std::array<char const*, 3> bonus_keys{"monarch_admin_power", "monarch_diplomatic_power", "monarch_military_power"};
 	for(size_t k = 0; k < 3; ++k) {
-		int skill = std::max(0, int(preview_country_modifier(c, bonus_keys[k])));
-		if(skill < 6) {
-			const int span = 6 - skill, half = span / 2;
+		int skill = std::max(lo, lo + int(preview_country_modifier(c, bonus_keys[k])));
+		if(skill < hi) {
+			const int span = hi - skill, half = span / 2;
 			skill += int(dice() >> 1) % (half + 1) + int(dice() >> 1) % (span - half + 1);
 		}
-		skills[k] = std::clamp(skill, 0, 6);
+		skills[k] = std::clamp(skill, lo, hi);
 	}
 	return skills;
 }
@@ -2847,7 +2848,7 @@ inline void preview_new_monarch(preview_catalog& catalog, unsigned country, std:
 	c.ruler_culture_key.clear();
 	c.ruler_female = false;
 	if(c.gov_monarchy) c.ruler_dynasty = preview_draw_dynasty(catalog, c, dice);
-	c.ruler_skills = preview_generate_skills(c, dice);
+	c.ruler_skills = preview_generate_skills(catalog, c, dice);
 	const int years = preview_monarch_age_years(c, int(dice() >> 1));
 	c.ruler_birth = int(catalog.today) - years * 365;
 	c.ruler_age = years;
@@ -3319,7 +3320,7 @@ inline bool preview_add_government_reform(preview_catalog& catalog, unsigned cou
 // - a reform can be picked when its `potential` holds, and enacted when its `trigger` holds too (undecided counts as no).
 inline double preview_next_reform_cost(preview_catalog const& catalog, preview_country const& c) {
 	const size_t n = preview_reform_levels_filled(catalog, c);
-	return n == 0 ? 0.0 : 100.0 + 40.0 * double(n - 1);
+	return n == 0 ? 0.0 : catalog.defines.get("NGovernment.GOVERNMENT_REFORM_BASE_COST", 100.0) + catalog.defines.get("NGovernment.GOVERNMENT_REFORM_COST_INCREASE", 40.0) * double(n - 1);
 }
 // The reforms of the next level the country could pick (potential holds), each with whether its trigger holds.
 inline std::vector<std::pair<std::string, bool>> preview_reform_options(preview_catalog const& catalog, unsigned country, int year) {
@@ -3736,8 +3737,8 @@ inline void preview_life_and_death_day(preview_catalog& catalog, std::mt19937& d
 		auto& c = catalog.countries[id];
 		if(!c.owned) continue;
 		if(!c.ruler.empty() && !c.regency && c.ruler_birth != INT_MIN) {
-			const double chance = 4.0 * preview_age_death_factor(age_of(c.ruler_birth)) *
-				std::max(.1, 1.0 - preview_country_modifier(c, "monarch_lifespan")) / 182500.0;
+			const double chance = catalog.defines.get("NCountry.MONARCH_DEATH", 4.0) * preview_age_death_factor(age_of(c.ruler_birth)) *
+				std::max(catalog.defines.get("NCountry.MONARCH_DEATH_MIN_CHANCE_MODIFIER", 0.1), 1.0 - preview_country_modifier(c, "monarch_lifespan")) / 182500.0;
 			if(roll(dice) < chance && !catalog.replay_deaths) { preview_kill_ruler(catalog, id, &dice); continue; } // a replayed run draws but ignores it
 		}
 		if(!c.heir.empty() && c.heir_birth != INT_MIN) {
@@ -3750,7 +3751,7 @@ inline void preview_life_and_death_day(preview_catalog& catalog, std::mt19937& d
 				(age < 30 ? 2.0 : age < 40 ? 4.0 : age < 50 ? 10.0 : 0.0);
 			const double heir_chance = preview_country_modifier(c, "heir_chance");
 			if(divisor <= 0 && heir_chance < 1.0) continue;
-			const bool born = heir_chance >= 1.0 || roll(dice) < 120.0 / divisor * (1.0 + heir_chance) / 182500.0;
+			const bool born = heir_chance >= 1.0 || roll(dice) < catalog.defines.get("NCountry.BASE_HEIR_BIRTH", 120.0) / divisor * (1.0 + heir_chance) / 182500.0;
 			if(!born) continue;
 			std::wstring name;
 			bool female = false;
@@ -3758,7 +3759,7 @@ inline void preview_life_and_death_day(preview_catalog& catalog, std::mt19937& d
 			c.heir = name;
 			c.heir_female = female;
 			c.heir_dynasty = c.ruler_dynasty;
-			c.heir_skills = preview_generate_skills(c, dice);
+			c.heir_skills = preview_generate_skills(catalog, c, dice);
 			c.heir_birth = int(catalog.today);
 			c.heir_age = 0;
 			c.heir_claim = std::clamp(c.legitimacy, 0.0, 75.0);
@@ -4752,7 +4753,8 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if((key == "define_ruler" || key == "define_heir" || key == "define_consort") && node.block) {
 		std::string name, dynasty;
 		std::array<int, 3> skills{-1, -1, -1};
-		std::array<int, 3> max_random{6, 6, 6};
+		const int max_skill = ctx.catalog ? ctx.catalog->defines.get_int("NCountry.MONARCH_MAX_SKILL", 6) : 6;
+		std::array<int, 3> max_random{max_skill, max_skill, max_skill};
 		int age = -1;
 		std::optional<bool> female;
 		double claim = -1;
@@ -4813,10 +4815,11 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			// No age: the mean of two rolls over AGE_OF_ADULTHOOD (15) .. MAX_QUEEN_AGE (35) 360-day years, in days
 			// (FUN_140656db0's random branch, taken to be the consort's: it uses MAX_QUEEN_AGE).
 			if(birth == INT_MIN) {
-				const int span = (35 - 15) * 360;
+				const int adult = ctx.catalog ? ctx.catalog->defines.get_int("NCountry.AGE_OF_ADULTHOOD", 15) : 15;
+				const int span = std::max(1, ((ctx.catalog ? ctx.catalog->defines.get_int("NCountry.MAX_QUEEN_AGE", 35) : 35) - adult) * 360);
 				const int r1 = ctx.random ? std::uniform_int_distribution<int>(0, span - 1)(*ctx.random) : span / 2;
 				const int r2 = ctx.random ? std::uniform_int_distribution<int>(0, span - 1)(*ctx.random) : span / 2;
-				c.consort_birth = int(ctx.today) - ((r1 + r2) / 2 + 15 * 360);
+				c.consort_birth = int(ctx.today) - ((r1 + r2) / 2 + adult * 360);
 			}
 			c.consort_female = female.value_or(!c.ruler_female);
 		}
@@ -5319,13 +5322,13 @@ inline bool preview_culture_accepted(preview_catalog const& catalog, preview_cou
 	if(culture.empty() || culture == c.culture_key || std::ranges::find(c.accepted_culture_keys, culture) != c.accepted_culture_keys.end()) return true;
 	const bool common_sense = std::ranges::find(catalog.active_dlcs, std::string("Common Sense")) != catalog.active_dlcs.end();
 	bool union_ = false;
-	if(common_sense) union_ = c.rank >= 3;
+	if(common_sense) union_ = c.rank >= catalog.defines.get("NCountry.CULTURAL_UNION_MIN_RANK", 3.0);
 	else {
 		double development = 0;
 		for(size_t q = 1; q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q)
 			if(catalog.owners[q] < catalog.countries.size() && &catalog.countries[catalog.owners[q]] == &c)
 				development += catalog.province_profiles[q].development[0] + catalog.province_profiles[q].development[1] + catalog.province_profiles[q].development[2];
-		union_ = development >= 1000.0;
+		union_ = development >= catalog.defines.get("NCountry.CULTURAL_UNION_MIN_DEV", 1000.0);
 	}
 	return union_ && !c.culture_group_key.empty() && catalog.culture_group_of(culture) == c.culture_group_key;
 }
@@ -5340,7 +5343,7 @@ inline int preview_separatism_years(preview_catalog const& catalog, uint16_t p) 
 	if(!owner || owner >= catalog.countries.size() || p >= catalog.province_profiles.size()) return 0;
 	auto const& cores = catalog.province_profiles[p].core_countries;
 	if(std::ranges::find(cores, owner) != cores.end()) return 0;
-	const int timeout = std::max(0, 30 + int(preview_country_modifier(catalog.countries[owner], "years_of_nationalism")));
+	const int timeout = std::max(0, catalog.defines.get_int("NCountry.YEARS_OF_NATIONALISM", 30) + int(preview_country_modifier(catalog.countries[owner], "years_of_nationalism")));
 	const int year = (catalog.start_days + int(catalog.today)) / 365;
 	return std::max(0, catalog.province_conquered_year[p] + timeout - year);
 }
@@ -5357,7 +5360,7 @@ inline int preview_separatism_years(preview_catalog const& catalog, uint16_t p) 
 inline double preview_estate_equilibrium(preview_catalog const& catalog, unsigned id, size_t e) {
 	auto const& c = catalog.countries[id];
 	const int year = int((catalog.start_days + catalog.today) / 365);
-	double equilibrium = 30.0 + 100.0 * preview_country_modifier(c, "all_estate_loyalty_equilibrium");
+	double equilibrium = catalog.defines.get("NCountry.ESTATE_DEFAULT_LOYALTY", 30.0) + 100.0 * preview_country_modifier(c, "all_estate_loyalty_equilibrium");
 	if(e < c.estate_keys.size())
 		if(const auto terms = catalog.estate_loyalty_terms.find(c.estate_keys[e]); terms != catalog.estate_loyalty_terms.end())
 			for(auto const& t : terms->second) {
@@ -5462,7 +5465,7 @@ inline std::array<double, 3> preview_ai_power_needs(preview_catalog const& catal
 			if(catalog.owners[p] == id && !preview_ai_has_core(catalog, uint16_t(p), id) &&
 					!std::ranges::any_of(c.coring, [&](auto const& entry) { return entry.province == p; }))
 				balance += preview_core_cost(catalog, uint16_t(p), id) / 100.0;
-		if(c.stability < 0) balance += preview_stability_cost(c) / 100.0 * std::ceil(-c.stability);
+		if(c.stability < 0) balance += preview_stability_cost(catalog.defines, c) / 100.0 * std::ceil(-c.stability);
 		need[0] += std::round(balance);
 	}
 	if(c.ai_personality == "ai_militarist" || c.ai_personality == "ai_colonialist") need[0] += 1.0;
@@ -5888,7 +5891,7 @@ inline preview_catalog::crown_land_interaction const* preview_ai_pick_crown_land
 	static const bool debug_interactions = std::getenv("MERCATOR_DEBUG_INTERACTIONS") != nullptr;
 	if(id == player || !catalog.countries[id].owned || catalog.countries[id].estate_keys.empty()) return nullptr;
 	preview_catalog::crown_land_interaction const* best = nullptr;
-	double best_will = 49.9;
+	double best_will = catalog.defines.get("NAI.ESTATE_INTERACTION_THRESHOLD", 49.9);
 	const preview_trigger_scope scope{&catalog, id, year, 0, id};
 	for(auto const& it : catalog.crown_land_interactions) {
 		if(const auto ready = catalog.countries[id].interaction_ready.find(it.key); ready != catalog.countries[id].interaction_ready.end() && ready->second > today) continue;
@@ -5928,13 +5931,15 @@ inline std::pair<preview_catalog::privilege_def const*, preview_catalog::privile
 		preview_catalog const& catalog, unsigned id, std::array<double, 3> const& need, int year) {
 	auto const& c = catalog.countries[id];
 	preview_catalog::privilege_def const* best = nullptr;
-	double best_score = 9.99;
+	const size_t max_privileges = size_t(std::max(0, catalog.defines.get_int("NAI.ESTATE_MAX_PRIVILEGES", 6)));
+	const double last_penalty = catalog.defines.get("NAI.ESTATE_PRIVILEGE_LAST_PENALTY", 3.0);
+	double best_score = catalog.defines.get("NAI.ESTATE_PRIVILEGE_GRANT_THRESHOLD", 9.99);
 	for(auto const& def : catalog.privilege_defs) {
 		const auto e = size_t(std::ranges::find(c.estate_keys, def.estate) - c.estate_keys.begin());
 		if(e >= c.estate_keys.size() || std::ranges::find(c.privilege_keys, def.key) != c.privilege_keys.end()) continue;
 		size_t held = 0;
 		for(auto const& k : c.privilege_keys) if(k.starts_with(def.estate + "_")) ++held;
-		if(held >= 6) continue;
+		if(held >= max_privileges) continue;
 		const double influence = e < c.estate_influence.size() ? c.estate_influence[e] : 0.0;
 		if(def.influence > 0 && influence + 100.0 * def.influence >= 73.0) continue;
 		// FUN_14009b330: a land privilege needs the estate's influence (not its land) below 73.
@@ -5958,14 +5963,14 @@ inline std::pair<preview_catalog::privilege_def const*, preview_catalog::privile
 			}
 		}
 		double score = will * preview_privilege_weight(def, need);
-		if(held + 1 >= 6) score -= 3.0;
+		if(held + 1 >= max_privileges) score -= last_penalty;
 		if(score > best_score) { best_score = score; best = &def; }
 	}
 	// Revoking (the same pass): each held privilege scores ai_will_do x the same weight, minus the last-slot penalty
 	// when its estate's slots are full; the lowest below ESTATE_PRIVILEGE_REVOKE_THRESHOLD (5.01) that may be revoked
 	// is, unless it is the one granted.
 	preview_catalog::privilege_def const* worst = nullptr;
-	double worst_score = 5.01;
+	double worst_score = catalog.defines.get("NAI.ESTATE_PRIVILEGE_REVOKE_THRESHOLD", 5.01);
 	for(auto const& def : catalog.privilege_defs) {
 		if(&def == best || std::ranges::find(c.privilege_keys, def.key) == c.privilege_keys.end()) continue;
 		size_t held = 0;
@@ -5973,7 +5978,7 @@ inline std::pair<preview_catalog::privilege_def const*, preview_catalog::privile
 		const preview_trigger_scope scope{&catalog, id, year, 0, id};
 		const double will = def.ai_will_do ? preview_ai_will_do(*catalog.event_documents[def.document], def.ai_will_do, scope) : 0.0;
 		double score = will * preview_privilege_weight(def, need);
-		if(held >= 6) score -= 3.0;
+		if(held >= max_privileges) score -= last_penalty;
 		if(score < worst_score && preview_can_revoke_privilege(catalog, id, def)) { worst_score = score; worst = &def; }
 	}
 	return {best, worst};
@@ -6016,6 +6021,7 @@ inline void preview_ai_privileges(preview_catalog& catalog, unsigned player) {
 // the diet on the first days have save index % 30 of 9 or 10, i.e. their loyalty had drifted below 50 on 1444.11.11-12,
 // before the AI's first crown land pass; Mercator's id is the save index + 1). slot -1: every country.
 inline void preview_estate_loyalty_month(preview_catalog& catalog, int slot = -1) {
+	const double decay_min = catalog.defines.get("NCountry.ESTATE_LOYALTY_DECAY_BASE_MIN", 2.0), decay_max = catalog.defines.get("NCountry.ESTATE_LOYALTY_DECAY_BASE_MAX", 5.0);
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
 		auto& c = catalog.countries[id];
 		if(!c.owned || (slot >= 0 && int(id % 30) != slot)) continue;
@@ -6024,7 +6030,7 @@ inline void preview_estate_loyalty_month(preview_catalog& catalog, int slot = -1
 			double& loyalty = c.estate_loyalty[e];
 			const double gap = equilibrium - loyalty;
 			if(std::abs(gap) < 0.001) continue;
-			const double step = ((gap > 0 ? 2.0 : -2.0) + 3.0 * 0.02 * gap) / 12.0;
+			const double step = ((gap > 0 ? decay_min : -decay_min) + (decay_max - decay_min) * 0.02 * gap) / 12.0;
 			loyalty = std::clamp(gap > 0 ? std::min(loyalty + step, equilibrium) : std::max(loyalty + step, equilibrium), 0.0, 100.0);
 		}
 	}
@@ -6209,7 +6215,7 @@ inline void preview_start_union_rulers(preview_catalog& catalog) {
 		if(senior.ruler.empty()) continue;
 		preview_copy_ruler(senior, c);
 		preview_start_traditions(catalog, id); // the senior ruler's skills (eu4_preview_military.hpp)
-		for(size_t k = 0; k < 3; ++k) c.military.power[k] = 14.0 * preview_monthly_power(c, k);
+		for(size_t k = 0; k < 3; ++k) c.military.power[k] = 14.0 * preview_monthly_power(catalog.defines, c, k);
 	}
 }
 // The monthly decay of base unrest (FUN_1409f3400): UNREST_DECAY (1.0) / 12 a month, down to 0.
@@ -6259,18 +6265,18 @@ inline bool preview_can_change_autonomy(preview_catalog const& catalog, unsigned
 	if(std::ranges::any_of(profile.event_modifiers, [](auto const& m) { return m.name == "autonomy_increased" || m.name == "autonomy_decreased"; })) return false;
 	const double autonomy = profile.local_autonomy;
 	if(raise) {
-		if(autonomy > 91.0 || catalog.countries[country].capital == p) return false;
+		if(autonomy > catalog.defines.get("NEconomy.INCREASE_AUTONOMY_MAX", 91.0) || catalog.countries[country].capital == p) return false;
 		return autonomy < 100.0;
 	}
 	const bool at_war = std::ranges::any_of(catalog.wars, [&](auto const& w) {
 		return std::ranges::find(w.attackers, country) != w.attackers.end() || std::ranges::find(w.defenders, country) != w.defenders.end(); });
-	return !at_war && autonomy >= 10.0;
+	return !at_war && autonomy >= catalog.defines.get("NEconomy.DECREASE_AUTONOMY_MIN", 10.0);
 }
 inline bool preview_change_autonomy(preview_catalog& catalog, unsigned country, uint16_t p, bool raise, preview_day today) {
 	if(!preview_can_change_autonomy(catalog, country, p, raise)) return false;
 	auto& profile = catalog.province_profiles[p];
 	const double before = profile.local_autonomy;
-	preview_apply_province_modifiers(catalog, p, {{"local_autonomy", raise ? 25.0 : -25.0}}, 1.0);
+	preview_apply_province_modifiers(catalog, p, {{"local_autonomy", raise ? catalog.defines.get("NEconomy.INCREASE_AUTONOMY_STEP", 25.0) : catalog.defines.get("NEconomy.DECREASE_AUTONOMY_STEP", -25.0)}}, 1.0);
 	if(profile.local_autonomy == before) return false;
 	const std::string name = raise ? "autonomy_increased" : "autonomy_decreased";
 	if(const auto found = catalog.named_modifiers.find(name); found != catalog.named_modifiers.end()) {
@@ -6312,10 +6318,10 @@ inline double preview_devastation_change(preview_catalog const& catalog, uint16_
 		if(fort > 0) {
 			for(size_t q = 1; q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q)
 				if(catalog.owners[q] == owner) highest = std::max(highest, catalog.province_profiles[q].fort_level);
-			if(highest > 0) change += -10.0 * fort / highest / 12.0;
+			if(highest > 0) change += catalog.defines.get("NMilitary.FORT_DEVASTATION_IMPACT", -10.0) * fort / highest / 12.0;
 		}
 		// Revanchism: REVANCHISM_DEVASTATION_IMPACT (-0.02) x the owner's revanchism / 12.
-		if(owner < catalog.countries.size()) change += -.02 * catalog.countries[owner].revanchism / 12.0;
+		if(owner < catalog.countries.size()) change += catalog.defines.get("NMilitary.REVANCHISM_DEVASTATION_IMPACT", -0.02) * catalog.countries[owner].revanchism / 12.0;
 	}
 	if(owner && controller != owner) change += catalog.occupied_devastation;
 	if(sieged) change += catalog.siege_devastation;
@@ -6329,7 +6335,7 @@ inline double preview_devastation_change(preview_catalog const& catalog, uint16_
 // here as the change since last month.
 inline void preview_revanchism_month(preview_catalog& catalog) {
 	for(auto& c : catalog.countries) {
-		c.revanchism = std::max(0.0, c.revanchism - .833);
+		c.revanchism = std::max(0.0, c.revanchism - catalog.defines.get("NDiplomacy.REVANCHISM_MONTHLY_DECAY", 0.833));
 		const double share = c.revanchism / 100.0, delta = share - c.revanchism_applied;
 		if(delta == 0) continue;
 		for(auto const& [key, value] : catalog.recovery_motivation_modifiers) c.start_modifiers[key] += value * delta;
@@ -6371,7 +6377,8 @@ inline double preview_autonomy_adjusted_development(preview_catalog const& catal
 	return total;
 }
 inline double preview_root_out_cost(preview_catalog const& catalog, unsigned country) {
-	return country < catalog.countries.size() ? .05 * preview_autonomy_adjusted_development(catalog, country) * catalog.countries[country].root_out_applied : 0.0;
+	// NCountry.CORRUPTION_COST (0.05) per autonomy-adjusted development a month at the full slider.
+	return country < catalog.countries.size() ? catalog.defines.get("NCountry.CORRUPTION_COST", 0.05) * preview_autonomy_adjusted_development(catalog, country) * catalog.countries[country].root_out_applied : 0.0;
 }
 // Ages, monthly (FUN_140771000 from the monthly game update FUN_14075d690): while the next age's can_start holds
 // (FUN_14008bac0; the ages' start years are not tested there), its progress (game +0x2428) gains 100 /
@@ -6386,7 +6393,7 @@ inline void preview_ages_month(preview_catalog& catalog, int year, std::mt19937*
 		const preview_trigger_scope scope{&catalog, 0, year};
 		if(preview_eval_trigger(*catalog.event_documents[age.document], age.can_start, scope) != true) return;
 	}
-	catalog.age_progress += 100.0 / 120.0;
+	catalog.age_progress += 100.0 / std::max(1.0, catalog.defines.get("NGame.AGE_USHER_IN_TIME", 120.0));
 	if(catalog.age_progress < 100.0 - 1e-9) return;
 	catalog.age_progress = 0;
 	catalog.current_age_index = next + 1;
@@ -6513,7 +6520,7 @@ inline void preview_start_cardinals(preview_catalog& catalog) {
 // (the saves agree), but the saves show another, larger source not found yet (0.049 by 1445.2.2, 1.121 by 1517), so
 // this grows far too slowly.
 inline void preview_reform_desire_year(preview_catalog& catalog) {
-	catalog.reform_desire = std::clamp(catalog.reform_desire + catalog.reform_desire_scale * .002, 0.0, 2.0);
+	catalog.reform_desire = std::clamp(catalog.reform_desire + catalog.reform_desire_scale * catalog.defines.get("NReligion.REFORM_DESIRE_PER_YEAR", 0.002), 0.0, 2.0);
 }
 inline void preview_cardinals_year(preview_catalog& catalog, std::mt19937& dice) {
 	if(!catalog.cardinals_placed) return;
@@ -6697,19 +6704,20 @@ inline void preview_start_factions(preview_catalog& catalog) {
 // evenly (inferred from the 1445 save: 40/30/30 becomes 35/25/40 for VEN, GEN, RAG, PSK (balanced) and NOV, HSA
 // (capitalist), and Ming (diplomat) 35/40/25). Not modelled: the reserve test on the power (country +0x260) and drift.
 inline void preview_ai_faction_boost(preview_catalog& catalog, unsigned player) {
+	const double boost_cost = catalog.defines.get("NCountry.PS_FACTION_BOOST", 10.0), boost_size = catalog.defines.get("NCountry.FACTION_BOOST_SIZE", 10.0);
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& c = catalog.countries[id];
 		if(!c.owned || id == player || c.factions.size() < 2) continue;
 		auto const& p = c.ai_personality;
 		const int power = p == "ai_capitalist" || p == "ai_balanced" ? 0 : p == "ai_diplomat" || p == "ai_colonialist" ? 1 : p == "ai_militarist" ? 2 : -1;
-		if(power < 0 || c.military.power[size_t(power)] < 10.0) continue;
+		if(power < 0 || c.military.power[size_t(power)] < boost_cost) continue;
 		for(size_t i = 0; i < c.factions.size(); ++i) {
 			const auto def = catalog.faction_defs.find(c.factions[i].first);
 			if(def == catalog.faction_defs.end() || def->second.power != power || c.faction_applied == c.factions[i].first) continue;
-			c.factions[i].second += 10.0;
+			c.factions[i].second += boost_size;
 			for(size_t j = 0; j < c.factions.size(); ++j)
-				if(j != i) c.factions[j].second = std::max(0.0, c.factions[j].second - 10.0 / double(c.factions.size() - 1));
-			c.military.power[size_t(power)] -= 10.0;
+				if(j != i) c.factions[j].second = std::max(0.0, c.factions[j].second - boost_size / double(c.factions.size() - 1));
+			c.military.power[size_t(power)] -= boost_cost;
 			break;
 		}
 	}
@@ -6776,14 +6784,14 @@ inline void preview_corruption_month(preview_catalog& catalog) {
 		if(const unsigned id = unsigned(&c - catalog.countries.data()); id != catalog.player) {
 			const double income = c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold +
 				(id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0);
-			const double full = .05 * preview_autonomy_adjusted_development(catalog, id);
+			const double full = catalog.defines.get("NCountry.CORRUPTION_COST", 0.05) * preview_autonomy_adjusted_development(catalog, id);
 			c.root_out_slider = 0;
 			if(full > 0) {
 				const double r = preview_root_out_yearly(catalog);
 				const double base = preview_country_modifier(c, "yearly_corruption") - c.root_out_applied * r;
 				const double needed = r < 0 ? std::clamp(std::ceil(std::max(0.0, (12.0 * c.corruption + base) / -r) * 100.0 - 1e-9) / 100.0, 0.0, 1.0) : 0.0;
 				const double reduction = r * needed; // local_164
-				const double T = std::max(1.0, 2.0); // DEBASE_ADDED_CORRUPTION
+				const double T = std::max(1.0, catalog.defines.get("NEconomy.DEBASE_ADDED_CORRUPTION", 2.0));
 				double most = 0;
 				if(2.0 * c.corruption >= double(c.military.loans.size()) && reduction < 0 && reduction + base < .001) {
 					const double offset = std::max(0.0, full * base / -reduction); // uVar16
@@ -6793,7 +6801,7 @@ inline void preview_corruption_month(preview_catalog& catalog) {
 					else if(x <= T) most = offset;
 					else { const double top = std::max(10.0, T + 1); most = x < top ? offset + (full - offset) * (x - T) / (top - T) : full; }
 				}
-				most = std::min(most, .25 * income); // CORRUPTION_BUDGET_FRACTION
+				most = std::min(most, catalog.defines.get("NAI.CORRUPTION_BUDGET_FRACTION", 0.25) * income);
 				c.root_out_slider = std::clamp(most / full, 0.0, 1.0);
 			}
 		}
@@ -6837,9 +6845,10 @@ inline void preview_devastation_month(preview_catalog& catalog) {
 // - Recovery: LOOTED_DAYS (730) after the last looting, the share grows LOOTED_RECOVERY (0.1) a month up to 1.
 inline double preview_loot_capacity(preview_catalog const& catalog, preview_army const& army) {
 	double loot = 0;
+	const double cav = catalog.defines.get("NMilitary.CAV_LOOT", 0.3), art = catalog.defines.get("NMilitary.ART_LOOT", 0.05), inf = catalog.defines.get("NMilitary.INF_LOOT", 0.1);
 	for(auto const& unit : army.units) {
 		auto const& kind = catalog.unit_types[unit.type].kind;
-		loot += unit.strength * (kind == "cavalry" ? .3 : kind == "artillery" ? .05 : kind == "infantry" ? .1 : 0.0);
+		loot += unit.strength * (kind == "cavalry" ? cav : kind == "artillery" ? art : kind == "infantry" ? inf : 0.0);
 	}
 	return army.owner < catalog.countries.size() ? loot * (1.0 + preview_country_modifier(catalog.countries[army.owner], "loot_amount")) : loot;
 }
@@ -6891,14 +6900,14 @@ inline void preview_loot_month(preview_catalog& catalog, int today) {
 				// province looted afresh (LOOTED_DAYS since the last looting), and HORDE_UNITY_PER_LOOT (0.25) horde unity a
 				// ducat, x5 when the country takes part in no war (as FUN_1409f7a80 reads the war table; inferred).
 				if(std::ranges::find(k.reform_keys, std::string("steppe_horde")) != k.reform_keys.end()) {
-					if(fresh) k.military.army_tradition = std::min(100.0, k.military.army_tradition + .01);
+					if(fresh) k.military.army_tradition = std::min(100.0, k.military.army_tradition + catalog.defines.get("NMilitary.NOMAD_LOOT_TRADITION", 0.01));
 					const bool in_war = std::ranges::any_of(catalog.wars, [&](auto const& w) {
 						return std::ranges::find(w.attackers, country) != w.attackers.end() || std::ranges::find(w.defenders, country) != w.defenders.end(); });
-					k.horde_unity = std::clamp(k.horde_unity + .25 * share * (in_war ? 1.0 : 5.0), 0.0, 100.0);
+					k.horde_unity = std::clamp(k.horde_unity + catalog.defines.get("NCountry.HORDE_UNITY_PER_LOOT", 0.25) * share * (in_war ? 1.0 : 5.0), 0.0, 100.0);
 				}
 			}
 		}
-		if(left < 1.0 && catalog.province_last_looted[p] != INT_MIN && today >= catalog.province_last_looted[p] + 730) left = std::min(1.0, left + .1);
+		if(left < 1.0 && catalog.province_last_looted[p] != INT_MIN && today >= catalog.province_last_looted[p] + catalog.defines.get_int("NMilitary.LOOTED_DAYS", 730)) left = std::min(1.0, left + catalog.defines.get("NMilitary.LOOTED_RECOVERY", 0.1));
 	}
 }
 // Trade company investments (common/tradecompany_investments). Who can invest (FUN_140b40520 -> FUN_140b3fb60 ->
@@ -7084,7 +7093,7 @@ inline void preview_update_blockades(preview_catalog& catalog) {
 				for(auto const& ship : fleet.units)
 					if(ship.type < catalog.unit_types.size()) power += catalog.unit_types[ship.type].blockade;
 				// ADMIRAL_BLOCKADE_BONUS_PER_SIEGE_PIP (0.1) for each of the admiral's siege pips (FUN_140911d00).
-				power *= 1.0 + preview_country_modifier(catalog.countries[fleet.owner], "blockade_efficiency") + 0.1 * std::max(0, fleet.general_pips[3]);
+				power *= 1.0 + preview_country_modifier(catalog.countries[fleet.owner], "blockade_efficiency") + catalog.defines.get("NMilitary.ADMIRAL_BLOCKADE_BONUS_PER_SIEGE_PIP", 0.1) * std::max(0, fleet.general_pips[3]);
 				if(power > 0) fleets.emplace_back(fleet.owner, power);
 			}
 		if(fleets.empty()) continue;
@@ -7396,8 +7405,8 @@ inline void preview_government_values_month(preview_catalog& catalog) {
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& k = catalog.countries[id];
 		if(!k.owned || k.religion_key != "catholic") continue;
-		const double yearly = 0.5 + 0.5 * (id < cardinals_held.size() ? cardinals_held[id] : 0) + preview_country_modifier(k, "papal_influence");
-		k.papal_influence = std::clamp(k.papal_influence + yearly / 12.0, 0.0, 200.0);
+		const double yearly = catalog.defines.get("NReligion.YEARLY_PAPAL_INFLUENCE_CATHOLIC", 0.5) + catalog.defines.get("NReligion.YEARLY_PAPAL_INFLUENCE_PER_CARDINAL", 0.5) * (id < cardinals_held.size() ? cardinals_held[id] : 0) + preview_country_modifier(k, "papal_influence");
+		k.papal_influence = std::clamp(k.papal_influence + yearly / 12.0, 0.0, catalog.defines.get("NReligion.MAX_PAPAL_INFLUENCE", 200.0));
 	}
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& k = catalog.countries[id];

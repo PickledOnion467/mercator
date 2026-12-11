@@ -336,9 +336,56 @@ int main(int argc, char** argv) {
 			expect(catalog.countries[3].coalition_members.empty() && !catalog.countries[2].coalition_target,
 				"A coalition left with one member must dissolve (FUN_1402c6300)");
 		}
+		// Vassalization in peace: the receiver (1) is far stronger than the loser (2); the item is worth
+		// PEACE_TERMS_VASSAL_BASE_MULT x PEACE_TERMS_BASE_SCORE with a domineering attitude or a war goal listing
+		// po_become_vassal, and nothing otherwise.
+		{
+			const auto value = [](preview_defines const& defines, bool domineering, bool goal) {
+				preview_catalog catalog;
+				catalog.defines = defines;
+				catalog.countries.resize(3);
+				catalog.province_profiles.resize(3);
+				catalog.owners = {0, 1, 2};
+				catalog.controllers = {0, 1, 2};
+				catalog.province_profiles[1].development = {10, 10, 10};
+				catalog.province_profiles[2].development = {1, 1, 1};
+				for(unsigned c : {1u, 2u}) { catalog.countries[c].owned = true; catalog.countries[c].military.military_tactics = 1; }
+				catalog.countries[1].economy.max_manpower = 50000;
+				catalog.countries[1].economy.land_force_limit = 30;
+				if(domineering) catalog.countries[1].ai_domineering.push_back(2);
+				preview_catalog::war war;
+				war.attackers = {1};
+				war.defenders = {2};
+				if(goal) {
+					preview_catalog::wargoal_type g;
+					g.become_vassal = true;
+					catalog.wargoal_types["synthetic_vassal_goal"] = g;
+					war.war_goal = "synthetic_vassal_goal";
+				}
+				return preview_ai_vassal_term_value(catalog, war, 1, 2, true);
+			};
+			expect(value(vanilla_defines, true, false) == 5000.0, "A domineering receiver must value vassalization at 500 x 10");
+			expect(value(vanilla_defines, false, false) == 0.0, "Without domineering or the war goal's option vassalization is worth nothing");
+			expect(value(vanilla_defines, false, true) == 5000.0, "A war goal with po_become_vassal must allow vassalization");
+			expect(value(mod_defines, true, false) == 500.0, "Modded PEACE_TERMS_VASSAL_BASE_MULT did not change the vassalize value");
+		}
+		// Defines that were literals: the truce length and the military simulation's rules come from the overlay.
+		{
+			preview_catalog vanilla, modded_catalog;
+			vanilla.defines = vanilla_defines;
+			modded_catalog.defines = mod_defines;
+			expect(preview_truce_months(vanilla, 0) == 61 && preview_truce_months(modded_catalog, 0) == 37,
+				"Modded TRUCE_YEARS did not change the truce length");
+			expect(preview_military_sim_rules::from(vanilla_defines).siege_win == 20 && preview_military_sim_rules::from(mod_defines).siege_win == 15,
+				"Modded SIEGE_WIN did not reach the siege rules");
+			expect(preview_recruit_days(vanilla, 0) == 60 && preview_recruit_days(modded_catalog, 0) == 45,
+				"Modded INFANTRY_TIME did not change the recruitment time");
+			expect(preview_recruit_men(vanilla, 3) == 200.0 && preview_recruit_men(modded_catalog, 3) == 120.0 && preview_recruit_men(modded_catalog, 0) == 1000.0,
+				"Modded HEAVY_SHIP_SAILORS_COST did not change a heavy ship's crew");
+		}
 		std::cout << "Modded gameplay defines (namespaces, comments, overrides, difficulty files, replace_path) and the trust "
 			"purchase, claim cost, lucky nations, casus belli triggers, AI peace demands, development pick, alliance offer, rivals, subject rival rules, "
-			"royal marriage score, improve relations and coalitions under them passed\n";
+			"royal marriage score, improve relations, coalitions and vassalization under them passed\n";
 		return 0;
 	} catch(std::exception const& error) {
 		std::cerr << error.what() << '\n';

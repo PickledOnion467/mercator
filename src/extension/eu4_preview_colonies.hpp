@@ -101,7 +101,7 @@ inline std::vector<uint16_t> preview_colonial_nations_month(preview_catalog& cat
 				continue;
 			}
 			const int cored = int(std::ranges::count_if(provinces, [&](uint16_t p) { return preview_has_core(catalog, p, c); }));
-			if(cored <= 4) continue; // MAX_CROWN_COLONIES
+			if(cored <= catalog.defines.get("NCountry.MAX_CROWN_COLONIES", 4.0)) continue;
 			for(const auto slot : catalog.colonial_nation_slots)
 				if(!catalog.countries[slot].owned && std::ranges::none_of(changed, [&](uint16_t p) { return catalog.owners[p] == slot; })) { nation = slot; break; }
 			if(!nation) continue;
@@ -154,11 +154,11 @@ inline std::vector<uint16_t> preview_colonial_nations_month(preview_catalog& cat
 // x 3 x (1 + (n - colonists)^2 past the colonist count) x (1 + colony_cost_modifier (0x25f) +
 // local_colony_cost_modifier (0x260)) / 12. Not modelled: the term for a colony with natives (country modifier 0x177)
 // and the local modifier (no province source in Mercator).
-inline double preview_colony_upkeep(preview_country const& k, int n) {
+inline double preview_colony_upkeep(preview_catalog const& catalog, preview_country const& k, int n) {
 	const int colonists = int(std::floor(preview_country_modifier(k, "colonists") + 1e-9));
 	const double over = n > colonists ? double(n - colonists) : 0.0;
 	const double factor = std::max(0.0, 1.0 + over * over);
-	return 8.0 * 3.0 * factor * (1.0 + preview_country_modifier(k, "colony_cost_modifier")) / 12.0;
+	return catalog.defines.get("NEconomy.COLONIAL_MAINTENANCE_FACTOR", 8.0) * 3.0 * factor * (1.0 + preview_country_modifier(k, "colony_cost_modifier")) / 12.0;
 }
 // The AI's colony budget line (FUN_140122180, line 2 of the monthly budget FUN_140122790), its maximum: min(colonists
 // x COLONIAL_MAINTENANCE_FACTOR x 3 / 12 x 1.2, COLONY_BUDGET_FRACTION (0.4) x the income term), x 1.5 on the income
@@ -172,10 +172,10 @@ inline double preview_colony_budget(preview_catalog const& catalog, unsigned c) 
 		(c < catalog.country_trade_income.size() ? catalog.country_trade_income[c] : 0.0);
 	for(auto const& loan : k.military.loans) income -= loan.amount * loan.interest / 100.0 / 12.0;
 	income = std::max(0.0, income);
-	double share = 0.4 * income; // COLONY_BUDGET_FRACTION
+	double share = catalog.defines.get("NAI.COLONY_BUDGET_FRACTION", 0.4) * income;
 	if(!k.colonial_nation_region.empty()) share *= 1.5;
 	const int colonists = int(std::floor(preview_country_modifier(k, "colonists") + 1e-9));
-	return std::min(colonists * 8.0 * 3.0 / 12.0 * 1.2, share);
+	return std::min(colonists * catalog.defines.get("NEconomy.COLONIAL_MAINTENANCE_FACTOR", 8.0) * 3.0 / 12.0 * 1.2, share);
 }
 // The month's colonisation. Returns the provinces that changed owner.
 // The discovery dates of the colonisable provinces (unowned land), monthly: each technology group's and religion's first
@@ -219,7 +219,7 @@ inline std::vector<uint16_t> preview_ai_colonies_month(preview_catalog& catalog,
 		for(auto const& col : catalog.colonies) {
 			if(col.owner >= catalog.countries.size() || col.travel_days > 0 || col.settlers <= 0) continue;
 			auto& k = catalog.countries[col.owner];
-			const double cost = preview_colony_upkeep(k, ++nth[col.owner]);
+			const double cost = preview_colony_upkeep(catalog, k, ++nth[col.owner]);
 			k.military.treasury -= cost;
 			k.military.expense_book[9] += cost;
 		}
@@ -230,12 +230,12 @@ inline std::vector<uint16_t> preview_ai_colonies_month(preview_catalog& catalog,
 		auto const& k = catalog.countries[col.owner];
 		if(col.travel_days > 0) {
 			col.travel_days -= 30;
-			if(col.travel_days <= 0) col.settlers = 10 * 1000; // INITIAL_REGULAR_COLONY
+			if(col.travel_days <= 0) col.settlers = int(std::lround(catalog.defines.get("NCountry.INITIAL_REGULAR_COLONY", 10.0) * 1000.0));
 			continue;
 		}
 		col.settlers += int(std::lround((preview_country_modifier(k, "global_colonial_growth")) * 1000.0));
 		const int chance = int(std::lround(preview_country_modifier(k, "colonist_placement_chance") * 1000.0));
-		if(int(dice() % 1000) < chance) col.settlers += 25 * 1000; // REGULAR_COLONY_GROWTH
+		if(int(dice() % 1000) < chance) col.settlers += int(std::lround(catalog.defines.get("NCountry.REGULAR_COLONY_GROWTH", 25.0) * 1000.0));
 		col.settlers = std::clamp(col.settlers, 0, 1000000);
 		if(col.settlers >= 999999) {
 			const uint16_t p = col.province;
@@ -266,7 +266,7 @@ inline std::vector<uint16_t> preview_ai_colonies_month(preview_catalog& catalog,
 		// budget line (+0x438).
 		{
 			double upkeep = 0;
-			for(int i = 1; i <= busy + 1; ++i) upkeep += preview_colony_upkeep(k, i);
+			for(int i = 1; i <= busy + 1; ++i) upkeep += preview_colony_upkeep(catalog, k, i);
 			if(preview_colony_budget(catalog, c) <= upkeep) {
 				if(debug && catalog.today % 365 < 30) std::fprintf(stderr, "ai colony budget %s budget %.2f upkeep %.2f busy %d\n", k.tag.c_str(), preview_colony_budget(catalog, c), upkeep, busy);
 				continue;

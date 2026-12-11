@@ -1401,7 +1401,7 @@ class preview_world_interface {
 				if(found != tech_values.end()) found->second = std::move(text);
 				else tech_values.emplace_back(key, std::move(text));
 			};
-			const double idea_cost = preview_idea_cost(nation);
+			const double idea_cost = preview_idea_cost(catalog, nation);
 			static constexpr std::array<wchar_t const*, 3> powers{L"administrative", L"diplomatic", L"military"};
 			for(size_t slot = 0; slot < 8; ++slot) {
 				const auto slot_number = std::to_string(slot + 1);
@@ -2326,7 +2326,7 @@ class preview_world_interface {
 			if(!army.navy) {
 				std::wostringstream o;
 				o.imbue(std::locale::classic());
-				o << std::fixed << std::setprecision(2) << -std::min(5.0, .25 * double(army.units.size()));
+				o << std::fixed << std::setprecision(2) << -std::min(catalog.defines.get("NMilitary.MAX_REBEL_SUPPRESSION", 5.0), catalog.defines.get("NMilitary.INF_SUPPRESSION", 0.25) * double(army.units.size()));
 				army_suppression = o.str();
 			}
 			army_leader = army.general.empty() ? std::wstring(L"No Leader") : army.general;
@@ -2419,7 +2419,8 @@ class preview_world_interface {
 				// The chance the next phase takes the fort: a d14 roll of 2-14 (1 is disease) with the bonuses reaching
 				// SIEGE_WIN (20); an unfortified province falls after one phase.
 				int winning = 0;
-				for(int roll = 2; roll <= 14; ++roll) winning += roll + s.bonus + s.breaches + blockade + leader - level >= 20;
+				const int siege_win = catalog.defines.get_int("NMilitary.SIEGE_WIN", 20);
+				for(int roll = 2; roll <= 14; ++roll) winning += roll + s.bonus + s.breaches + blockade + leader - level >= siege_win;
 				const double chance = level ? winning / 14.0 : 1.0;
 				const auto place = p < catalog.names.size() ? catalog.names[p] : std::wstring{};
 				const auto pct = [](double v) { return std::to_wstring(int(std::lround(v * 100.0))) + L"%"; };
@@ -2587,10 +2588,10 @@ class preview_world_interface {
 				const auto whole = [](double v) { std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(0) << v; return o.str(); };
 				peace_texts[0] = war.name;
 				peace_texts[1] = whole(preview_war_score(catalog, war, attacking)) + L"%";
-				const double gold_cost = preview_peace_gold_cost(war, attacking, peace_gold_steps);
+				const double gold_cost = preview_peace_gold_cost(catalog, war, attacking, peace_gold_steps);
 				peace_texts[2] = whole(terms.cost + gold_cost) + L"%";
 				peace_texts[6] = whole(double(peace_gold_steps) * preview_loan_size(catalog, enemy_side.front()));
-				peace_texts[3] = whole(preview_peace_dip_cost(terms));
+				peace_texts[3] = whole(preview_peace_dip_cost(catalog, terms));
 				peace_texts[4] = whole(prestige);
 				{
 					// Aggressive expansion of the demanded provinces (preview_peace_province_ae), one decimal as EU4 shows it.
@@ -2782,7 +2783,7 @@ class preview_world_interface {
 		}
 		values.emplace_back("nation_stability", realm_texts[0]);
 		static std::wstring stability_cost_text;
-		stability_cost_text = std::to_wstring(std::lround(preview_stability_cost(nation)));
+		stability_cost_text = std::to_wstring(std::lround(preview_stability_cost(catalog.defines, nation)));
 		values.emplace_back("nation_stability_cost", stability_cost_text);
 		values.emplace_back("nation_corruption", realm_texts[1]);
 		values.emplace_back("nation_prestige", realm_texts[2]);
@@ -2806,7 +2807,7 @@ class preview_world_interface {
 		std::array<std::wstring, 3> power_texts, power_gain_texts;
 		for(size_t k = 0; k < 3; ++k) {
 			power_texts[k] = nation.military.known ? std::to_wstring(std::lround(nation.military.power[k])) : std::wstring(L"-");
-			power_gain_texts[k] = nation.military.known ? L"+" + std::to_wstring(std::lround(preview_monthly_power(nation, k))) : std::wstring(L"-");
+			power_gain_texts[k] = nation.military.known ? L"+" + std::to_wstring(std::lround(preview_monthly_power(catalog.defines, nation, k))) : std::wstring(L"-");
 			values.emplace_back(power_keys[k], power_texts[k]);
 			values.emplace_back(power_gain_keys[k], power_gain_texts[k]);
 		}

@@ -29,11 +29,12 @@ inline double preview_core_cost(preview_catalog const& catalog, uint16_t p, unsi
 	if(p >= catalog.province_profiles.size() || country >= catalog.countries.size()) return 0;
 	auto const& c = catalog.countries[country];
 	auto const& d = catalog.province_profiles[p].development;
-	double cost = 10.0 * std::min(30.0, double(d[0] + d[1] + d[2]));
+	auto const& defines = catalog.defines;
+	double cost = defines.get("NCountry.PS_MAKE_PROVINCE_CORE", 10.0) * std::min(defines.get("NDiplomacy.AE_PROVINCE_CAP", 30.0), double(d[0] + d[1] + d[2]));
 	cost *= 1.0 - std::min(0.9, preview_country_modifier(c, "administrative_efficiency"));
-	if(preview_province_overseas(catalog, p, country)) cost *= 0.5;
+	if(preview_province_overseas(catalog, p, country)) cost *= defines.get("NCountry.CORE_OVERSEAS", 0.5);
 	cost *= std::max(0.0, 1.0 + preview_country_modifier(c, "core_creation") + catalog.province_profiles[p].local_core_creation -
-		(preview_has_claim(catalog, p, country) ? 0.1 : 0.0));
+		(preview_has_claim(catalog, p, country) ? defines.get("NCountry.CORE_HAD_CLAIM", 0.1) : 0.0));
 	return std::max(1.0, std::floor(cost));
 }
 // Months to core: MONTHS_TO_CORE (36) x 0.5 for a province of the primary culture, else x 0.75 for an accepted
@@ -43,13 +44,14 @@ inline double preview_core_cost(preview_catalog const& catalog, uint16_t p, unsi
 // and the term is not applied. FUN_1402fc3e0 also accepts a culture group via a country value not modelled here.
 inline unsigned preview_core_months(preview_catalog const& catalog, uint16_t p, unsigned country) {
 	auto const& c = catalog.countries[country];
-	double months = 36.0;
+	double months = catalog.defines.get("NCountry.MONTHS_TO_CORE", 36.0);
 	auto const& culture = catalog.province_profiles[p].culture_key;
 	if(!culture.empty() && culture == c.culture_key) months *= 0.5;
 	else if(!culture.empty() && std::ranges::find(c.accepted_culture_keys, culture) != c.accepted_culture_keys.end()) months *= 0.75;
 	months *= 1.0 + preview_country_modifier(c, "core_creation");
 	if(preview_has_claim(catalog, p, country)) months *= 0.9;
-	return unsigned(std::clamp(std::floor(months), 6.0, 240.0));
+	const double lo = catalog.defines.get("NCountry.MONTHS_TO_CORE_MINIMUM", 6.0), hi = catalog.defines.get("NCountry.MONTHS_TO_CORE_MAXIMUM", 240.0);
+	return unsigned(std::clamp(std::floor(months), lo, std::max(lo, hi)));
 }
 inline bool preview_coring(preview_country const& c, uint16_t p) {
 	return std::ranges::any_of(c.coring, [&](auto const& entry) { return entry.province == p; });
