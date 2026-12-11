@@ -349,6 +349,10 @@ struct preview_country {
 		bool wants_regiments = false;
 		// The AI building spender's kept choice (eu4.exe FUN_140119320: minister +0xa50 building, +0xa68 province; -1 / 0 none).
 		int ai_build_building = -1; uint16_t ai_build_province = 0;
+		// Country +0x714 (the AI budget's +0x33c), command 0x3002: set while the building spender has a choice (FUN_140119320)
+		// or the country has loans (FUN_14011dc00), cleared on a building turn without a choice. The fund split
+		// (FUN_14018e7f0) then treats the country as a saver.
+		bool ai_saving = false;
 		// The ledger since the start, in eu4.exe's slots (income FUN_140af28a0: 0 tax, 1 production, 2 trade, 3 gold, 9 loans
 		// (debasing books here too), 11 events, 12 spoils of war; expenses FUN_140af29f0: 0 advisor salaries, 1 interest, 2 state,
 		// 6 army, 7 fleet, 8 forts, 10 missionaries, 11 raising armies, 12 building fleets, 14 buildings, 16 repaid loans, 18

@@ -166,6 +166,8 @@ inline preview_building_value preview_ai_building_value(preview_catalog const& c
 inline bool preview_ai_buildings_day(preview_catalog& catalog, unsigned id, int year, std::mt19937& dice) {
 	auto& k = catalog.countries[id];
 	if(!k.owned || !k.capital || !k.economy.known) return false;
+	// FUN_14011dc00: a country with loans sets the saving flag (command 0x3002) every pass.
+	if(!k.military.loans.empty()) k.military.ai_saving = true;
 	// FUN_14011dc00's schedule.
 	const unsigned span = 1u + unsigned(dice() % 3u);
 	static constexpr std::array<int, 12> before{0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
@@ -231,6 +233,8 @@ inline bool preview_ai_buildings_day(preview_catalog& catalog, unsigned id, int 
 			}
 		}
 	}
+	// FUN_140119320: the saving flag (command 0x3002) follows the choice, so the fund split saves the treasury for it.
+	m.ai_saving = chosen_b >= 0 && chosen_p;
 	if(chosen_b < 0 || !chosen_p) return false;
 	++gates[2];
 	// The request on the pool fund (FUN_14011eda0 / FUN_14011ee10).

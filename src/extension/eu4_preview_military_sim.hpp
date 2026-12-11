@@ -1277,7 +1277,7 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 	// Each country's upkeep and regiment counts, the costly part (scans of every army and province), worked out for all
 	// countries at once on all cores before the loop: they read only the country's own armies, recruitments, provinces and
 	// advisors, which no other country's turn below changes, so the loop sees the values it would compute itself.
-	struct inputs_t { size_t regiments = 0, fielded = 0; double land_upkeep = 0, navy = 0, fort = 0, state = 0, salaries = 0; bool subjects = false; };
+	struct inputs_t { size_t regiments = 0, fielded = 0; double land_upkeep = 0, navy = 0, fort = 0, state = 0, salaries = 0; };
 	std::vector<inputs_t> inputs(catalog.countries.size());
 	{
 		std::vector<unsigned> due;
@@ -1297,7 +1297,6 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 			in.fort = preview_fort_upkeep(catalog, id);
 			in.state = preview_state_upkeep(catalog, id, 5632.f, 0);
 			for(auto const& a : k.advisors) if(a) in.salaries += preview_advisor_salary(catalog, k, *a, year);
-			in.subjects = std::ranges::any_of(catalog.countries, [&](auto const& c) { return c.owned && c.overlord == id; });
 		});
 	}
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
@@ -1333,15 +1332,19 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 		const auto employed = std::ranges::count_if(k.advisors, [](auto const& a) { return a.has_value(); });
 		const bool saver = employed < 3 && month_balance > 2.0 && int(m.loans.size()) < catalog.defines.get_int("NAI.FIRE_ADVISOR_LOAN_REQUIREMENT", 5);
 		const bool needs_army = at_war || double(in.regiments) < 0.5 * k.economy.land_force_limit;
+		// FUN_14018e7f0's bVar1: the saver test or the saving flag (+0x33c, set while a building is chosen or loans are
+		// owed); it orders the take-back and moves the funds after the split. The share halving tests loans and the saver.
+		const bool saving = saver || m.ai_saving;
+		const bool has_loans = !m.loans.empty();
 		// FUN_14018e7f0 after the split, on the funds' totals (Mercator wants no ships): a saver wanting no regiment moves the
 		// land and navy funds whole into the pool; a saver wanting one splits the navy fund between land and pool; any other
 		// country wanting one moves pool and navy whole into the land fund. Then (LAB_14018ef44), wanting a regiment and
 		// needing an army, the land fund is topped up to its share of the three, from the navy and the pool in proportion.
 		static const bool drip_moves = std::getenv("MERCATOR_DRIP_LAND_MOVE") != nullptr;
 		const auto after_split = [&](double land_share, bool drip) {
-			if(saver && !m.wants_regiments) { f[0] += f[1] + f[2]; f[1] = f[2] = 0.0; return; }
+			if(saving && !m.wants_regiments) { f[0] += f[1] + f[2]; f[1] = f[2] = 0.0; return; }
 			if(!m.wants_regiments) return;
-			if(saver) { f[1] += f[2] / 2; f[0] += f[2] / 2; f[2] = 0.0; }
+			if(saving) { f[1] += f[2] / 2; f[0] += f[2] / 2; f[2] = 0.0; }
 			else if(drip && !drip_moves) return;
 			else { f[1] += f[0] + f[2]; f[0] = f[2] = 0.0; }
 			const double target = land_share * (f[0] + f[1] + f[2]);
@@ -1357,20 +1360,21 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 			// +0x288d in the savings release and FUN_140099e80's 0.40 / 0.30 / 0.30 split.
 			if(m.savings_cap < 0) m.savings_cap = std::clamp(catalog.defines.get("NAI.MAX_SAVINGS", 60.0) * income_regular, 50.0, 500.0);
 			if(m.funds_days >= drip_start && (id + catalog.today) % 2 == 0) {
-				const bool subjects = in.subjects;
+				// Country +0xde8 is the loans list (FUN_14033d690 counts it; FUN_14011dc00 asks to repay from it): with a loan
+				// the savings are released (FUN_14018e5f0) and the shares are halved towards the pool.
 				double free = m.treasury - f[0] - f[1] - f[2];
-				if(m.treasury < f[3] - 5.0 || at_war || subjects || saver) f[3] = 0.0;
+				if(m.treasury < f[3] - 5.0 || at_war || has_loans || saver) f[3] = 0.0;
 				else if(free - f[3] >= 5.0)
-					f[3] = std::min(m.savings_cap, f[3] + (free - f[3]) * (m.wants_regiments ? catalog.defines.get("NAI.INCOME_SAVINGS_FRACTION", 0.25) : 1.0));
+					f[3] = std::min(m.savings_cap, f[3] + (free - f[3]) * (m.wants_regiments || m.ai_saving ? catalog.defines.get("NAI.INCOME_SAVINGS_FRACTION", 0.25) : 1.0));
 				double rest = free - f[3];
 				if(rest <= 1.0) {
 					// Take 1 back at a time until more than 1 is free: the pool, else (pool under 1) the navy, then the land
 					// fund unless regiments are wanted; nothing left zeroes all three.
 					while(rest <= 1.0) {
-						if(!saver && f[0] >= 1.0) f[0] -= 1.0;
+						if(!saving && f[0] >= 1.0) f[0] -= 1.0;
 						else if(f[2] >= 1.0) f[2] -= 1.0;
-						else if(saver && !m.wants_regiments && f[1] >= 1.0) f[1] -= 1.0;
-						else if(saver && f[0] >= 1.0) f[0] -= 1.0;
+						else if(saving && !m.wants_regiments && f[1] >= 1.0) f[1] -= 1.0;
+						else if(saving && f[0] >= 1.0) f[0] -= 1.0;
 						else if(!m.wants_regiments && f[1] >= 1.0) f[1] -= 1.0;
 						else if(f[1] >= 1.0) f[1] -= 1.0;
 						else { f[0] = f[1] = f[2] = 0.0; break; }
@@ -1381,7 +1385,7 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 					if(k.ai_personality == "ai_diplomat") { sl = .30; sn = .35; }
 					else if(k.ai_personality == "ai_militarist") { sp = .30; sl = .40; }
 					else if(k.ai_personality == "ai_colonialist") { sp = .30; sl = .30; sn = .40; }
-					if(subjects || saver) {
+					if(has_loans || saver) {
 						if(!needs_army) { sp += sl / 2; sl /= 2; }
 						sp += sn / 2; sn /= 2;
 					}
@@ -1394,9 +1398,9 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 		} else {
 		// The observed cycle (the drip) with the traced saver rules and fund cap: a saver's shortfall and its ducat come from
 		// the navy and land funds before the pool, and half their shares go to the pool.
-		if(saver) f[3] = 0.0; // FUN_14018e5f0: a saver's savings are released
+		if(saver || has_loans) f[3] = 0.0; // FUN_14018e5f0: a saver's or a borrower's savings are released
 		double gap = m.treasury - (f[0] + f[1] + f[2] + f[3]);
-		const std::array<size_t, 4> order = saver ? std::array<size_t, 4>{2, 1, 0, 3} : std::array<size_t, 4>{0, 2, 1, 3};
+		const std::array<size_t, 4> order = saving ? std::array<size_t, 4>{2, 1, 0, 3} : std::array<size_t, 4>{0, 2, 1, 3};
 		for(size_t i : order) {
 			if(gap >= 0) break;
 			const double take = std::min(f[i], -gap);
@@ -1408,7 +1412,7 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 			// ducat; then the navy, the land fund while no regiment is wanted, the pool, the land fund; all three under a
 			// ducat are emptied and split again whole.
 			double out = 0;
-			if(!saver && f[0] >= drip) { f[0] -= drip; out = drip; }
+			if(!saving && f[0] >= drip) { f[0] -= drip; out = drip; }
 			else if(f[2] >= drip) { f[2] -= drip; out = drip; }
 			else if(!m.wants_regiments && f[1] >= drip) { f[1] -= drip; out = drip; }
 			else if(f[0] >= drip) { f[0] -= drip; out = drip; }
@@ -1416,7 +1420,7 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 			else { out = f[0] + f[1] + f[2]; f[0] = f[1] = f[2] = 0.0; }
 			const double moved = out + std::max(gap, 0.0);
 			double sp = share_pool, sl = share_land, sn = 1.0 - share_pool - share_land;
-			if(saver) {
+			if(has_loans || saver) {
 				if(!needs_army) { sp += sl / 2; sl /= 2; }
 				sp += sn / 2; sn /= 2;
 			}

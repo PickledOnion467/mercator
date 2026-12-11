@@ -529,9 +529,9 @@ Against the sampled run's posts (1445.1.5; above the normal cap = militarising):
 **The split (`FUN_14018e7f0`), each call:**
 - **Savings cap**, set once: `MAX_SAVINGS` (60) x the monthly income (+0x770 entries 0 – 18 except 9 – 14 and 17), clamped to 50 – 500 ducats.
 - **Free money** = treasury − pool − land − navy.
-- **Savings.** If `FUN_14018e5f0` says to spend them, savings = 0. Otherwise new money (free − savings) of at least 5 ducats is added: all of it, or `INCOME_SAVINGS_FRACTION` (0.25) of it while the AI wants regiments or ships (+0x338 / +0x334 ≠ −1 or +0x33c), up to the cap. `FUN_14018e5f0` is true when the treasury is 5 below the savings, the country has subjects (+0xde8, entries without +0x27), it is at war with too few regiments (+0x288d, regiments < 0.75 x FL), it is at war (`FUN_1403b4a60`), `FUN_14018f1e0` holds (fewer than 3 advisors and `FUN_14033d240` > 2, among others), or it wants regiments while at war or threatened (+0x289b, `FUN_140359e20`).
+- **Savings.** If `FUN_14018e5f0` says to spend them, savings = 0. Otherwise new money (free − savings) of at least 5 ducats is added: all of it, or `INCOME_SAVINGS_FRACTION` (0.25) of it while the AI wants regiments or ships (+0x338 / +0x334 ≠ −1 or +0x33c), up to the cap. `FUN_14018e5f0` is true when the treasury is 5 below the savings, the country has loans (+0xde8, entries without +0x27; the loans list, see FUN_14033d690), it is at war with too few regiments (+0x288d, regiments < 0.75 x FL), it is at war (`FUN_1403b4a60`), `FUN_14018f1e0` holds (fewer than 3 advisors and `FUN_14033d240` > 2, among others), or it wants regiments while at war or threatened (+0x289b, `FUN_140359e20`).
 - **Nothing left (≤ 1 ducat).** 1 ducat at a time is taken back until more than 1 is free: from the pool, or (pool under 1) from the navy then the land fund when no target holds them. Free money then waits for the next call.
-- **Otherwise the rest is split** pool / land / navy: 0.35 / 0.35 / 0.30; `ai_diplomat` 0.35 / 0.30 / 0.35; `ai_militarist` 0.30 / 0.40 / 0.30; `ai_colonialist` 0.30 / 0.30 / 0.40; `FUN_140099e80` true 0.40 / 0.30 / 0.30. With subjects, +0x379 or `FUN_14018f1e0`, half the navy share and (unless it needs an army: at war, threatened or under half its force limit) half the land share go to the pool.
+- **Otherwise the rest is split** pool / land / navy: 0.35 / 0.35 / 0.30; `ai_diplomat` 0.35 / 0.30 / 0.35; `ai_militarist` 0.30 / 0.40 / 0.30; `ai_colonialist` 0.30 / 0.30 / 0.40; `FUN_140099e80` true 0.40 / 0.30 / 0.30. With a loan (+0xde8), +0x379 or `FUN_14018f1e0`, half the navy share and (unless it needs an army: at war, threatened or under half its force limit) half the land share go to the pool.
 - **A wanted regiment (+0x338) and no wanted ship: the pool and navy move whole into the land fund**; a wanted ship alone moves pool and land into the navy; both split the pool between them. Land and navy are each capped at 48 x the monthly income.
 - These are the observations of 2026-12-06: the 1-ducat cycle, the personality splits, the 25 % starting savings and the pool moving whole into land (Riga 1444.11.16, then a regiment).
 
@@ -2509,3 +2509,28 @@ The only reader of FORT_CAPITAL_DESIRE is **`FUN_1401174d0`**, which writes the 
 - Not ported: the float constants (DAT_141dc1604, _1938, _17c0, _99d94) and `FUN_14033d690`, `FUN_1400d0070` and the
   area field still have to be read. Until then Mercator's building spender leaves forts out (as `FUN_140118470` does
   for its own valuation).
+
+## Saving for a chosen building (2026-12-11)
+
+**The gap.** In 1454 EU4 spends 5,095 ducats on buildings across 47 countries; Mercator spent 4,976 in ten years across 22.
+The 1454 builders are mostly small (median income 2.9 a month, others 2.0); only 13 - 15 of 50 pass the saver test in the
+save's last-month tables (others 54 of 555), and their treasuries hold 53 - 68 months of income, under the 96 that the
+48 x income caps on land and navy would need before new money reaches the pool. Yet the request queue (`FUN_14011ee10`)
+pays only while the pool (+0x404) covers the cost. In Mercator, of 146,000 building turns 31,700 chose a building and 49
+were funded: small countries' land funds sat at the cap (RIG: pool 1.5, land 113.7, income 2.37).
+
+**The rule.** Country +0x714 (the budget's +0x33c) is written only by command 0x3002 (0x1402b2102), issued by
+`FUN_14011dc00` (set when the country has loans, +0xde8) and by the building spender `FUN_140119320` (set while it has a
+choice, +0xa50 / +0xa68, cleared on a turn without one). `FUN_14018e7f0` treats the flag like the saver test (its bVar1):
+the take-back starts from the navy and land funds, after the split a country wanting no regiment and no ship moves land
+and navy whole into the pool, and new savings take INCOME_SAVINGS_FRACTION. So a country saves its treasury for the
+building it chose. Ported as `ai_saving` (both the default cycle and `MERCATOR_FUND_SPLIT`).
+
+**Loans, not subjects.** `FUN_14018e5f0`'s and the share halving's +0xde8 test is the loans list (`FUN_14033d690`
+counts it, `FUN_14011dc00` repays from it); the port had read it as subjects. Fixed in both cycles.
+
+**Forts in the same choice.** The EU4 saves (1446 - 1455) show 1 - 5 new forts a year; every builder had at least half
+its allowance (round(development / 75) + 1) built already, as `FUN_1401174d0`'s count term requires (negative below
+half). No capital was fortified in 1447 - 1449 although 549 capitals have only `capital_city`'s level 1, which the
+reading above would value far above any building; the cause (`FUN_14032acb0`'s slot test, or the unit of +0x2de0) is
+not found, so the fort selector stays unported.
