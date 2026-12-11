@@ -100,6 +100,13 @@ struct preview_country {
 	// Diplomats improving relations (eu4_preview_ai_alliances.hpp): the targets, one diplomat each, until the target's
 	// improved_relation opinion of this country reaches its max.
 	std::vector<unsigned> improving;
+	// Coalitions (eu4_preview_ai_coalitions.hpp): the country this one is in a coalition against (+0x18f8, 0: none), the
+	// members of the coalition against this one in joining order, the first leading (+0x1910 / +0x1920), and the AI's
+	// preferred coalition target and score (+0x1900 / +0x1908, the save's preferred_coalition_target / _score).
+	unsigned coalition_target = 0;
+	std::vector<unsigned> coalition_members;
+	unsigned preferred_coalition_target = 0;
+	int preferred_coalition_score = 0;
 	std::vector<std::pair<unsigned, int>> diplomat_cooldowns;
 	std::vector<unsigned> ai_friendly; // the countries this AI's attitude is friendly towards (preview_ai_alliance_day)
 	// The AI strategy's rival candidates (+0x3d8 +0x2c0, the save's ai rival = { id value }) and whether the first rivals
@@ -841,7 +848,9 @@ struct preview_catalog {
 	std::unordered_map<std::string, opinion_modifier> opinion_modifiers;
 	std::unordered_map<std::string, bool> personal_union_groups;
 	// common/cb_types: each type's default months (0: none) and whether only scripts grant it (is_triggered_only).
-	struct cb_type { int months = 0; bool triggered_only = false, valid_for_subject = true; uint32_t document = 0, prerequisites_self = 0, prerequisites = 0;
+	struct cb_type { int months = 0; bool triggered_only = false, valid_for_subject = true;
+		bool coalition = false; // coalition = yes: the attacker's coalition fights the war (cb_super_badboy)
+		uint32_t document = 0, prerequisites_self = 0, prerequisites = 0;
 		std::string war_goal; int ai_peace_desire = 0; };
 	std::vector<std::string> cb_order; // cb_types keys in file order
 	// common/wargoal_types: the attacker's factors and allowed_provinces (event_documents index and node; 0: any).

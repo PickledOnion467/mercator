@@ -4247,6 +4247,30 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							for(const auto ally : k.allies) if(ally < data.catalog.countries.size()) dump << ' ' << data.catalog.countries[ally].tag;
 							dump << '\n';
 						}
+						{
+							size_t entries = 0, over25 = 0, over50 = 0;
+							double sum = 0;
+							for(auto const& k : data.catalog.countries)
+								for(auto const& op : k.opinions)
+									if(op.modifier == "aggressive_expansion" && op.value != 0) { ++entries; over25 += op.value <= -25; over50 += op.value <= -50; sum += op.value; }
+							dump << "aggressive_expansion entries " << entries << " le25 " << over25 << " le50 " << over50 << " sum " << sum << '\n';
+							std::vector<std::pair<size_t, double>> by(data.catalog.countries.size());
+							for(auto const& k : data.catalog.countries)
+								for(auto const& op : k.opinions)
+									if(op.modifier == "aggressive_expansion" && op.value != 0 && op.target < by.size()) { ++by[op.target].first; by[op.target].second += op.value; }
+							for(size_t t = 0; t < by.size(); ++t)
+								if(by[t].first) dump << "aggressive_expansion_by " << data.catalog.countries[t].tag << ' ' << by[t].first << ' ' << by[t].second << '\n';
+						}
+						// Coalitions: the members against each target, and each AI's preferred target and score (points).
+						for(auto const& k : data.catalog.countries) {
+							if(k.coalition_members.empty()) continue;
+							dump << "coalition " << k.tag;
+							for(const auto m : k.coalition_members) if(m < data.catalog.countries.size()) dump << ' ' << data.catalog.countries[m].tag;
+							dump << '\n';
+						}
+						for(auto const& k : data.catalog.countries)
+							if(k.owned && k.preferred_coalition_target && k.preferred_coalition_target < data.catalog.countries.size())
+								dump << "preferred_coalition " << k.tag << ' ' << data.catalog.countries[k.preferred_coalition_target].tag << ' ' << k.preferred_coalition_score / 1000.0 << '\n';
 					}
 				}
 				std::vector<std::tuple<double, uint64_t, std::string>> keys;

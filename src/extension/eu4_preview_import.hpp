@@ -1856,6 +1856,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(f.key == "months") type.months = std::atoi(f.value.c_str());
 					else if(f.key == "is_triggered_only") type.triggered_only = f.value == "yes";
 					else if(f.key == "valid_for_subject") type.valid_for_subject = f.value != "no";
+					else if(f.key == "coalition") type.coalition = f.value == "yes";
 					else if(f.key == "war_goal") type.war_goal = f.value;
 					else if(f.key == "ai_peace_desire") type.ai_peace_desire = std::atoi(f.value.c_str());
 				}

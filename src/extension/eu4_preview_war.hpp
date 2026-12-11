@@ -2,6 +2,7 @@
 // War score, as recovered from eu4.exe (docs/EU4_DECOMPILED_RULES.md, "War score").
 #include "eu4_preview_trade.hpp"
 #include "eu4_preview_economy.hpp"
+#include "eu4_preview_discovery.hpp"
 
 namespace extension {
 namespace {
@@ -448,8 +449,8 @@ inline preview_peace_terms preview_peace_terms_of(preview_catalog const& catalog
 //   AE_SAME_RELIGION_GROUP or AE_DIFFERENT_RELIGION, + AE_HRE_INTERNAL (an HRE province, observer's capital in the HRE),
 //   + AE_SAME_OVERLORD (the observer's overlord is the loser's; the conqueror's and loser's overlord observing: f = 1.5);
 // - times 1 + ae_impact (at least -0.9) and max(0.01, 1 - administrative efficiency), at least 0.
-// Not ported: spy networks (no espionage in the preview), the emperor's reform that blocks AE inside the HRE, and the
-// discovery check (every country observes).
+// Not ported: spy networks (no espionage in the preview) and the emperor's reform that blocks AE inside the HRE. The
+// observers are the countries whose capital the conqueror knows (preview_spread_ae).
 inline double preview_observer_ae(preview_catalog const& catalog, unsigned actor, unsigned observer, uint16_t p, double base) {
 	if(!actor || !observer || actor == observer || observer >= catalog.countries.size() || actor >= catalog.countries.size() ||
 			p >= catalog.province_profiles.size() || base <= 0) return 0.0;
@@ -520,6 +521,10 @@ inline void preview_spread_ae(preview_catalog& catalog, unsigned actor, uint16_t
 	const double base = preview_peace_province_ae(catalog, p, actor, war);
 	for(unsigned observer = 1; observer < catalog.countries.size(); ++observer) {
 		if(observer == actor || !catalog.countries[observer].owned) continue;
+		// Only a country whose capital the conqueror has discovered takes it (FUN_1409cbeb0: the observer's capital's
+		// discovered-by bits +0x5e0 hold the conqueror, for a capital that tracks discovery, +0x959 & 0x10).
+		const uint16_t capital = uint16_t(catalog.countries[observer].capital);
+		if(capital && capital < catalog.province_profiles.size() && !preview_knows_province(catalog, actor, capital)) continue;
 		const double amount = preview_observer_ae(catalog, actor, observer, p, base);
 		if(amount <= 0) continue;
 		auto& c = catalog.countries[observer];

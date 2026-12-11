@@ -427,6 +427,17 @@ inline std::optional<bool> preview_has_casus_belli(preview_catalog const& catalo
 	}
 	return result;
 }
+// The coalition casus belli `holder` holds against `target` (a cb_types entry with coalition = yes, cb_super_badboy in the
+// game files), for a member of a coalition against the target; empty when none.
+inline std::string preview_coalition_casus_belli(preview_catalog const& catalog, unsigned holder, unsigned target, int year) {
+	if(holder >= catalog.countries.size() || catalog.countries[holder].coalition_target != target) return {};
+	for(auto const& key : catalog.cb_order) {
+		auto const& def = catalog.cb_types.at(key);
+		if(!def.coalition || def.war_goal.empty() || !catalog.wargoal_types.contains(def.war_goal)) continue;
+		if(preview_has_casus_belli(catalog, holder, target, key, year) == true) return key;
+	}
+	return {};
+}
 // An event fires for a country: the player's goes to the event window's queue; any other country's to ai_events, where
 // the AI chooses its option when it is due (preview_run_ai_events).
 inline void preview_queue_event(preview_catalog& catalog, unsigned country, std::string const& id, unsigned from, uint16_t province, preview_day day) {
@@ -1305,8 +1316,32 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 			preview_land_upkeep(catalog, scope.country) - preview_naval_upkeep(catalog, scope.country);
 		return (balance < 0) == yes;
 	}
-	// Coalitions and harmonization are the AI's or the player's choices, not modelled: none formed, none harmonized.
-	if(node.key == "is_in_coalition" && (yes || no)) return no;
+	// Coalitions (eu4_preview_ai_coalitions.hpp): is_in_coalition (FUN_140cbdc10: a coalition target whose coalition has
+	// members), leads_coalition (FUN_140cbf020: the first member), coalition_target = X (FUN_140c86140), is_in_coalition_war
+	// (FUN_140d94740: a war of a coalition casus belli the country fights in), num_of_coalition_members = N (the members of
+	// the coalition it is in, or else of the one against it; inferred, the trigger's code not located).
+	if((node.key == "is_in_coalition" || node.key == "leads_coalition" || node.key == "is_in_coalition_war") && (yes || no) && !scope.province) {
+		const unsigned t = c.coalition_target;
+		const bool in = t && t < catalog.countries.size() && !catalog.countries[t].coalition_members.empty();
+		if(node.key == "is_in_coalition") return in == yes;
+		if(node.key == "leads_coalition") return (in && catalog.countries[t].coalition_members.front() == scope.country) == yes;
+		const bool fighting = std::ranges::any_of(catalog.wars, [&](auto const& w) {
+			const auto def = catalog.cb_types.find(w.casus_belli);
+			return def != catalog.cb_types.end() && def->second.coalition &&
+				(std::ranges::find(w.attackers, scope.country) != w.attackers.end() || std::ranges::find(w.defenders, scope.country) != w.defenders.end());
+		});
+		return fighting == yes;
+	}
+	if(node.key == "coalition_target" && !node.block && !scope.province) {
+		const auto who = preview_scope_country(scope, value);
+		if(!who) return std::nullopt;
+		return *who && c.coalition_target == *who;
+	}
+	if(node.key == "num_of_coalition_members" && !node.block && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
+		const unsigned t = c.coalition_target;
+		const size_t members = t && t < catalog.countries.size() ? catalog.countries[t].coalition_members.size() : c.coalition_members.size();
+		return double(members) >= std::atof(value.c_str());
+	}
 	if(node.key == "has_harmonized_with" && !node.block) return false;
 	// vassal = N: subjects of a vassal type (vassal, march, daimyo_vassal, client_vassal, client_march; inferred).
 	if(node.key == "vassal" && !node.block && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
@@ -3447,8 +3482,10 @@ inline int preview_call_to_arms_score(preview_catalog const& catalog, unsigned c
 }
 // The two sides a war of attacker on defender would have (preview_declare_war, and the AI's feasibility coalition):
 // each leader with its subjects whose type joins_overlords_wars, then the allies who accept the call, defender first.
+// A coalition war (a casus belli with coalition = yes): the members of the coalition against the defender join the
+// attacker with their subjects, and the attacker calls no allies (inferred: EU4's coalition war is the coalition's).
 inline std::pair<std::vector<unsigned>, std::vector<unsigned>> preview_war_sides(preview_catalog const& catalog, unsigned attacker, unsigned defender,
-		std::vector<std::vector<uint16_t>> const* owned_in = nullptr) {
+		std::vector<std::vector<uint16_t>> const* owned_in = nullptr, bool coalition = false) {
 	std::vector<std::vector<uint16_t>> owned_here;
 	if(!owned_in && catalog.map_size.x > 0) owned_here = preview_owned_provinces(catalog);
 	auto const& owned = owned_in ? *owned_in : owned_here;
@@ -3465,6 +3502,13 @@ inline std::pair<std::vector<unsigned>, std::vector<unsigned>> preview_war_sides
 	};
 	join_subjects(war.attackers, attacker);
 	join_subjects(war.defenders, defender);
+	if(coalition)
+		for(const auto m : catalog.countries[defender].coalition_members) {
+			if(m == attacker || m >= catalog.countries.size() || !catalog.countries[m].owned) continue;
+			if(std::ranges::find(war.attackers, m) != war.attackers.end() || std::ranges::find(war.defenders, m) != war.defenders.end()) continue;
+			war.attackers.push_back(m);
+			join_subjects(war.attackers, m);
+		}
 	const auto call_allies = [&](std::vector<unsigned>& side, std::vector<unsigned> const& other, unsigned leader, bool defensive) {
 		const auto allies = catalog.countries[leader].allies;
 		for(const auto ally : allies) {
@@ -3474,7 +3518,7 @@ inline std::pair<std::vector<unsigned>, std::vector<unsigned>> preview_war_sides
 		}
 	};
 	call_allies(war.defenders, war.attackers, defender, true);
-	call_allies(war.attackers, war.defenders, attacker, false);
+	if(!coalition) call_allies(war.attackers, war.defenders, attacker, false);
 	return {std::move(war.attackers), std::move(war.defenders)};
 }
 // A war begins between two countries (the declare-war button, declare_war_with_cb). Each side's subjects whose subject
@@ -3497,6 +3541,9 @@ inline std::pair<std::vector<unsigned>, std::vector<unsigned>> preview_war_sides
 inline void preview_declare_war(preview_catalog& catalog, unsigned attacker, unsigned defender, std::string cb = {}) {
 	if(!attacker || !defender || attacker == defender || attacker >= catalog.countries.size() || defender >= catalog.countries.size()) return;
 	const int year = int((catalog.start_days + catalog.today) / 365);
+	// A coalition member declares with its coalition's casus belli when it holds one (inferred: the AI's casus belli
+	// choice is not traced; the coalition's brings the whole coalition in).
+	if(cb.empty()) cb = preview_coalition_casus_belli(catalog, attacker, defender, year);
 	if(cb.empty())
 		for(auto const& key : catalog.cb_order) {
 			auto const& def = catalog.cb_types.at(key);
@@ -3505,7 +3552,8 @@ inline void preview_declare_war(preview_catalog& catalog, unsigned attacker, uns
 		}
 	catalog.wars.push_back({{attacker}, {defender}, catalog.countries[attacker].name + L" against " + catalog.countries[defender].name});
 	auto& war = catalog.wars.back();
-	std::tie(war.attackers, war.defenders) = preview_war_sides(catalog, attacker, defender);
+	const auto cb_def = catalog.cb_types.find(cb);
+	std::tie(war.attackers, war.defenders) = preview_war_sides(catalog, attacker, defender, nullptr, cb_def != catalog.cb_types.end() && cb_def->second.coalition);
 	war.start = catalog.today;
 	if(std::FILE* log = preview_war_log())
 		std::fprintf(log, "war %d %s %s %zu %zu %s\n", int((catalog.start_days + catalog.today) / 365), catalog.countries[attacker].tag.c_str(),

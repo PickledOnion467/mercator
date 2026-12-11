@@ -312,9 +312,33 @@ int main(int argc, char** argv) {
 			expect(done && preview_improved_relation(catalog, 2, 1) == 10.0 && preview_improved_relation(catalog, 1, 2) == 3.0,
 				"Improving relations must stop at the modifier's max and max_in_other_direction");
 		}
+		// Coalitions: a country holding 40 aggressive expansion against another is outraged only when the threshold is
+		// above -40 (the mod's -30); leaving a two-member coalition dissolves it.
+		{
+			const auto outraged = [](preview_defines const& defines) {
+				preview_catalog catalog;
+				catalog.defines = defines;
+				catalog.countries.resize(3);
+				for(unsigned c : {1u, 2u}) catalog.countries[c].owned = true;
+				catalog.opinion_modifiers["aggressive_expansion"] = {0, -1, -1000, 200, 0, 0, 2.0};
+				catalog.countries[1].opinions.push_back({2, "aggressive_expansion", -40.0, INT_MAX});
+				return preview_ai_outraged(catalog, 1, 2, nullptr);
+			};
+			expect(!outraged(vanilla_defines), "40 aggressive expansion must not outrage at AE_COALITION_THRESHOLD -50");
+			expect(outraged(mod_defines), "Modded AE_COALITION_THRESHOLD did not change the outraged attitude");
+			preview_catalog catalog;
+			catalog.countries.resize(4);
+			for(unsigned c : {1u, 2u, 3u}) catalog.countries[c].owned = true;
+			preview_coalition_join(catalog, 1, 3);
+			preview_coalition_join(catalog, 2, 3);
+			expect(catalog.countries[3].coalition_members.size() == 2, "Two members must be in the coalition");
+			preview_coalition_leave(catalog, 1);
+			expect(catalog.countries[3].coalition_members.empty() && !catalog.countries[2].coalition_target,
+				"A coalition left with one member must dissolve (FUN_1402c6300)");
+		}
 		std::cout << "Modded gameplay defines (namespaces, comments, overrides, difficulty files, replace_path) and the trust "
 			"purchase, claim cost, lucky nations, casus belli triggers, AI peace demands, development pick, alliance offer, rivals, subject rival rules, "
-			"royal marriage score and improve relations under them passed\n";
+			"royal marriage score, improve relations and coalitions under them passed\n";
 		return 0;
 	} catch(std::exception const& error) {
 		std::cerr << error.what() << '\n';

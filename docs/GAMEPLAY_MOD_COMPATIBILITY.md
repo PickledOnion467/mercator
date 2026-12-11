@@ -134,6 +134,12 @@ failed.
   defines: the acceptance's attitude and culture / religion / neighbour terms (+-20, +5), the distance / 10, the
   reputation x 5, the improve rate's 200000 / 5000 / 500 / 50, the 75 / 175 improvement thresholds and the
   ally-factor multiples by opinion (25 / 50 / 100).
+- **Coalitions** (`eu4_preview_ai_coalitions.hpp`). AE_COALITION_THRESHOLD and the DIPLOMATIC_ACTION_COALITION_*
+  factors come from the overlay; the coalition war is any cb_types entry with `coalition = yes` (cb_super_badboy in
+  vanilla), its prerequisites evaluated as triggers (num_of_coalition_members, coalition_target, is_in_coalition_war,
+  is_in_coalition, leads_coalition are now decided). `mercator_sim_overrides` checks a modded threshold against the
+  outraged attitude. Eu4.exe literals: the base 200 / 100, the opinion limits -100 / 0 / 50, the current target's -10
+  and x 1.5, the strength test's 0.749 and 3 countries, the allies' half strength.
 - **`MIN_FAVOURS_FOR_ADDING_TRUST`** (100) is not read. Its use in FUN_1402f8900's callers is not yet traced.
 - **Fitted factor.** `manufactory_goods_factor = 2.0` (`eu4_preview_economy.hpp`) was measured on a modded save, not
   taken from eu4.exe.

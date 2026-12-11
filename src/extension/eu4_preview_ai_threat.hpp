@@ -443,7 +443,8 @@ inline preview_war_feasibility preview_ai_war_feasibility(preview_catalog const&
 		unsigned a, unsigned t, glm::vec2 map_size) {
 	preview_war_feasibility f;
 	if(!a || !t || a >= catalog.countries.size() || t >= catalog.countries.size()) return f;
-	const auto [ours, theirs] = preview_war_sides(catalog, a, t, &owned);
+	const bool coalition = !preview_coalition_casus_belli(catalog, a, t, int((catalog.start_days + catalog.today) / 365)).empty();
+	const auto [ours, theirs] = preview_war_sides(catalog, a, t, &owned, coalition);
 	const auto border_a = preview_border_provinces(catalog, owned, a), border_t = preview_border_provinces(catalog, owned, t);
 	const auto at_war = [&](unsigned x) {
 		return std::ranges::any_of(catalog.wars, [&](auto const& w) {

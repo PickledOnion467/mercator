@@ -2771,3 +2771,72 @@ production 607, unrest 470, within 1: 395, within 5: 478. Serial equals parallel
 
 Ten years (Mercator_rm3, to 1456): alliances 351 (before 332), wars started 305 (312), owned countries 567 (567);
 improve_relations_month costs 1.8 s over twelve years, the year time is unchanged within the machine's noise.
+
+## Coalitions (2026-12-11)
+
+**Membership.** A member's +0x18f8 names its target (valid flag +0x18ff); the target keeps its members in joining order
+(+0x1910 list, count +0x1920), the first leading (leads_coalition, FUN_140cbf020). FUN_140373880 joins (removing the
+country from a previous target's list; +0x1940 = today + 0x4470 hours, two years: the save's coalition_date, whose
+reader is not traced), FUN_1402c6300 leaves, and a coalition left with one member loses it too. Triggers:
+is_in_coalition (FUN_140cbdc10: a target whose count is above 0), coalition_target = X (FUN_140c86140: +0x18f8 is X),
+leads_coalition, a coalition war (FUN_140d94740: the war's casus belli has the coalition flag +0x169 and the country's
+target leads the other side). num_of_coalition_members' code was not located (token 0x2e75); Mercator counts the
+coalition the scope is in, else the one against it.
+
+**The preferred target FUN_1403e3940** (called from FUN_1402ee280; the save's preferred_coalition_target / _score,
++0x1900 / +0x1908; the targets' +0x1928 list, preferred_coalition_against_us). For each country T: a candidate when the
+attitude towards T has the +0x50 flag (the outraged attitude, vtable 141c3b928, sets it), or when the opinion of T is at
+most -100 with an aggressive expansion opinion (the static opinion modifier DAT_14233ff08 + 400) below
+AE_COALITION_THRESHOLD (-50); towards the current coalition target 0 and -10. Not an overlord or subject either way
+(FUN_1402f1590, read as the overlord tie). Score in thousandths: 200000 (100000 when the distance +0x23b0 is not 0 and
+either country has no port on its capital's continent, +0x1c70) - (opinion x 1000 + 100000) x
+DIPLOMATIC_ACTION_COALITION_RELATIONS_FACTOR + the threat score (the country's +0x4c0 map) x _THREAT_FACTOR, at least
+DIPLOMATIC_ACTION_PROPOSE_SCORE; + max(0, _DISTANCE_FACTOR - distance x 1000); + min(+0x1fc8 x 1000 x _SIZE_FACTOR,
+_SIZE_FACTOR_MAX); x 1.5 for the target already preferred. The define's comment ("based on number of cities") supports
+reading +0x1fc8 as the city count, as the rival port does. The whole-number defines are stored x 1000 here (distance
+x 1000 against the distance factor), which also settles the poster's random term.
+
+**The outraged attitude FUN_1400e6c00**: 0 for a country in the relation lists +0x2248 or +0x80 or with an overlord
+tie; else the aggressive expansion opinion must be at most AE_COALITION_THRESHOLD (below 0 towards the current
+coalition target) and the opinion below 0 (below 50 towards the current target): 100000, or 10000000 when
+FUN_1403b9120 holds. The 1450 study save's coalition against AMA: twelve Japanese members with opinions and AE of -49
+to -56, the attitude outraged.
+
+**The action (token 0x2de0 form_coalition)**, scored in the diplomatic pass for each candidate (FUN_14013afb0).
+Allowed (FUN_14058a1d0, join): both exist, no overlord tie either way, not allied, the asker not in a coalition that
+has members (FORMCOALITION_TARGETINOTHER), not at war (FORMCOALITION_HASWAR), no truce (NO_TRUCE_COALITION); leaving:
+the asker's target is B and not at war with it. Score FUN_14058aa00: 1,000,000 when B is the asker's preferred
+target, the asker is not at war (+0x289b, the at-war byte) unless B is its current target, its aggressive expansion opinion of B is at most AE_COALITION_THRESHOLD / 2 (x 500 / 1000), and FUN_1403b0220
+finds the would-be coalition above 0.749 of B's strength with more than 2 others counted; else 0.
+FUN_1403b0220: the asker's side is its land strength (+0x96c0) + 1.0 (DAT_141fd3b38), its subjects, B's coalition
+members and the countries preferring a coalition against B (each counted, without a truce with B) with their
+subjects, and B's enemies (+0x1b88, read as the enemies at war); B's side is B + 1.0, its subjects, the asker's
+enemies and B's +0x19b8 list (read as its allies) at half strength (DAT_141fd3a98 = 0.5). A member also posts a
+leave (1,000,000) when its own coalition's score x (1 + DIPLOMATIC_ACTION_RANDOM_FACTOR) falls below the candidate's
+join score (1000 when that is not allowed), i.e. when its coalition no longer scores.
+
+**Four countries.** FUN_1403b0220's dedupe list starts with the asker and B, so "more than 2 counted" is three other
+countries, members or wanting a coalition against B (preferred target), without a truce with B: a coalition needs four
+interested countries. The same test runs for every member on every pass (its own coalition's score), so a coalition
+whose interested countries fall to three loses its members one by one and dissolves (FUN_1402c6300 cascade at one).
+Members still join one at a time: the study run's coalition_date (join + 2 years) gives AMA's members OUC 1449.5.7, ODA
+5.14, TKI 5.28, SHN 6.12, TTI 7.1 ... HTK 9.14 (twelve by 1450), AYU's MYA 1468.5.10, HSE 5.13, KAL 5.17, MKA and HSI 7.4,
+MNI 7.22; every coalition in the five-yearly saves has at least four members (AMA 12, AYU 5-7, OUC 4, BNG 7, TRS 5,
+GBR 4, THU 5, HUN 22, POL 22).
+
+**The coalition war.** cb_super_badboy (coalition = yes; prerequisites num_of_coalition_members = 3, coalition_target
+= FROM, FROM not is_in_coalition_war; war goal superiority_punitive). Mercator reads the cb's coalition flag; a member
+declares with it when it holds it (the AI's casus belli choice is not traced), the coalition's members join the
+attacker with their subjects and the attacker calls no allies (inferred), and the war AI's feasibility counts the
+coalition the same way.
+
+**Who takes aggressive expansion (read 2026-12-11).** The peace treaty's AE loop (FUN_1409cbeb0, and its twin
+FUN_1409c0ee0) runs over all countries but skips an observer whose capital (country +0x14b0) tracks discovery
+(+0x959 & 0x10) and lacks the conqueror in its discovered-by bits (+0x5e0): only countries whose capital the conqueror
+has discovered take AE. Mercator had every country observe: after ten years (1444-1456) 9,548 AE entries (sum -20,047)
+from 69 conquerors, each seen by about 565 countries, against the study run's 865 entries (sum -4,644) from 27
+conquerors, the widest seen by 127 (POL; ORI 125, CAS 119). The heavy entries were close (63 at or below -25 against
+49), so coalitions were not starved by this, but threat, attitudes and opinion everywhere carried the spread.
+Mercator now tests the conqueror's knowledge of the observer's capital (preview_knows_province, as the rival and
+alliance lists do).
+

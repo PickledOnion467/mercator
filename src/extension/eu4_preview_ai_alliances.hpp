@@ -36,6 +36,7 @@
 #include "eu4_preview_ai_attitude.hpp"
 #include "world_preview_clock.hpp"
 #include "eu4_preview_ai_rivals.hpp"
+#include "eu4_preview_ai_coalitions.hpp"
 #include "eu4_preview_war.hpp"
 #include "eu4_preview_colonies.hpp"
 #include <random>
@@ -401,7 +402,8 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 	if(due.empty()) return 0;
 	// The strategy's threat and befriend lists, rebuilt every 30 days (eu4.exe keeps them in the AI strategy, +0x3d8).
 	struct cache_t { preview_catalog const* catalog = nullptr; int day = INT_MIN; preview_threat_map inputs;
-		std::vector<std::vector<uint16_t>> borders; std::vector<std::vector<std::pair<unsigned, int>>> befriend; };
+		std::vector<std::vector<uint16_t>> borders; std::vector<std::vector<std::pair<unsigned, int>>> befriend;
+		std::vector<std::vector<preview_threat_entry>> threats; };
 	static cache_t cache;
 	if(cache.catalog != &catalog || int(catalog.today) - cache.day >= 30 || cache.befriend.size() != n) {
 		const preview_clock_profile _p("ai_alliance_lists");
@@ -416,7 +418,8 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 			if(catalog.owners[p] < n) owned_all[catalog.owners[p]].push_back(uint16_t(p));
 		cache.borders.assign(n, {});
 		for(unsigned c = 1; c < n; ++c) if(cache.inputs.provinces[c]) { cache.borders[c] = preview_border_provinces(catalog, owned, c); std::ranges::sort(cache.borders[c]); }
-		std::vector<std::vector<preview_threat_entry>> threats(n);
+		auto& threats = cache.threats;
+		threats.assign(n, {});
 		// Each list only reads the game: on all cores (serial with MERCATOR_SERIAL_AI or a trigger profile, as
 		// preview_parallel_picks); the lists do not depend on the order.
 		std::vector<unsigned> ids;
@@ -446,6 +449,13 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 		for(unsigned c = 1; c < n; ++c)
 			if(catalog.countries[c].owned && !catalog.countries[c].rivals_initialized && c != catalog.rolled_player)
 				preview_ai_rivals_initial(catalog, rx, c, rival_dice);
+		// The preferred coalition targets (FUN_1403e3940, called from FUN_1402ee280; here with the 30-day lists, the
+		// frequency not traced). Each pick writes only its own country's fields.
+		const preview_clock_profile _c("ai_alliance_lists: coalitions");
+		preview_coalitions_tidy(catalog);
+		preview_coalition_context cx{&cache.inputs, &cache.borders, &owned_all, map_size, &cache.threats};
+		preview_coalition_context_fill(catalog, cx);
+		each([&](unsigned c) { if(c != player && c != catalog.rolled_player) preview_ai_coalition_pick(catalog, cx, c); });
 	}
 	auto const& inputs = cache.inputs;
 	// The day's ownership and naval strengths, read by every acceptance below.
@@ -467,6 +477,8 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 		for(const unsigned a : due) preview_ai_rival_tick(catalog, rx, a, rival_dice);
 	}
 	const preview_alliance_context x{&inputs, &cache.borders, map_size, &cache.befriend, &owned_today, &navy, &used};
+	preview_coalition_context cx{&inputs, &cache.borders, &owned_today, map_size, &cache.threats};
+	preview_coalition_context_fill(catalog, cx);
 	static const bool debug = std::getenv("MERCATOR_AI_ALLIANCE_DEBUG") != nullptr;
 	// MERCATOR_ALLIANCE_PAIRS=<file of "A B" tag lines>: each pair's acceptance, term by term, at the first offers (diagnosis).
 	static bool pairs_done = false;
@@ -600,7 +612,7 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 			return cool != ca.diplomat_cooldowns.end() && cool->second >= int(catalog.today);
 		};
 		const auto usable = [&](unsigned b) { return b < n && catalog.countries[b].owned && !catalog.countries[b].overlord; };
-		enum class act { none, alliance, marriage, improve };
+		enum class act { none, alliance, marriage, improve, coalition, leave };
 		act best = act::none;
 		unsigned target = 0;
 		int best_score = 0;
@@ -622,7 +634,27 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 			if(catalog.rolled_marriages.empty() && usable(b) && std::ranges::find(ca.royal_marriages, b) == ca.royal_marriages.end() && !cooling(b) && !held_back(a, b) && !held_back(b, a)) offer(act::marriage, b, score);
 		for(auto const& [b, score] : ca.ai_improve_wishes)
 			if(usable(b) && std::ranges::find(ca.improving, b) == ca.improving.end()) offer(act::improve, b, score);
-		if(best == act::improve) {
+		// Coalitions (FUN_14013afb0 for each candidate): joining the preferred target's coalition when allowed scores
+		// 1000 (FUN_14058aa00). A member whose own coalition no longer scores (x (1 + DIPLOMATIC_ACTION_RANDOM_FACTOR)
+		// below the new target's score, at least 1) leaves it, unless at war with its target.
+		if(!candidates.empty() && ca.coalition_target && ca.coalition_target < n && !preview_at_war_with(catalog, a, ca.coalition_target) &&
+				preview_ai_coalition_score(catalog, cx, a, ca.coalition_target) == 0)
+			offer(act::leave, ca.coalition_target, 1000);
+		for(auto const& c : candidates)
+			if(c.b == ca.preferred_coalition_target && preview_coalition_join_allowed(catalog, a, c.b) && preview_ai_coalition_score(catalog, cx, a, c.b) > 0)
+				offer(act::coalition, c.b, 1000);
+		if(best == act::coalition) {
+			preview_coalition_join(catalog, a, target);
+			if(debug) std::fprintf(stderr, "ai coalition %s against %s members %zu day %d\n", ca.tag.c_str(), catalog.countries[target].tag.c_str(), catalog.countries[target].coalition_members.size(), int(catalog.today));
+		} else if(best == act::leave) {
+			if(debug) {
+				const auto [ratio, count] = preview_coalition_strength(catalog, cx, a, target);
+				std::fprintf(stderr, "ai coalition left %s against %s day %d preferred %s ae %d ratio %lld count %d\n", ca.tag.c_str(), catalog.countries[target].tag.c_str(),
+					int(catalog.today), ca.preferred_coalition_target < catalog.countries.size() ? catalog.countries[ca.preferred_coalition_target].tag.c_str() : "-",
+					preview_ae_opinion(catalog, a, target), (long long)ratio, count);
+			}
+			preview_coalition_leave(catalog, a);
+		} else if(best == act::improve) {
 			preview_improve_relation_start(catalog, a, target);
 			if(debug) std::fprintf(stderr, "ai improve %s %s score %d\n", ca.tag.c_str(), catalog.countries[target].tag.c_str(), best_score);
 		} else if(best != act::none) {
