@@ -4,6 +4,86 @@ The goal: Mercator playable over a whole game, with every calculation giving eu4
 (`GOAL_PROMPT.md`). This report lists the commits, the exactness numbers before and after, the whole-game statistics
 against the EU4 observer study, the 83-day guard, the choices made without you, and what is still open.
 
+## Current final report (2026-12-10, HEAD cec7892; supersedes every other status or final section below)
+
+The sections below are the running log. This one is the summary in the required form; the earlier "Final report"
+(HEAD c45bc38) covers items 1 - 8 and item 9 up to that commit, and still holds for them.
+
+### Commits since c45bc38 (none pushed)
+
+| commit | what |
+|---|---|
+| 9a2d115 | call for peace (FUN_1403c5200, FUN_140936480); the war evaluation's transport check (FUN_14012e160) |
+| 3851d6e | colonisation: range (FUN_1403518f0, FUN_140350150), travel, growth, settler roll, completion |
+| 212ea08 | colonial nations (FUN_1403c8260, FUN_140481050) in 75 dormant slots |
+| f3ac424 | colony upkeep (FUN_14034b7a0) and the AI colony budget (FUN_140122790, FUN_14011f0e0) |
+| 9b8d02f | triggers religious_unity and personality |
+| 6f93513 | trigger claim = <country> (the claim casus belli) |
+| 0c4250f | the AI cancels alliances (FUN_14012b1f0); allied attitude; FUN_1404ebb70's existing-relation exemption |
+| b56fb6b | AI armies merge idle stacks and cross the sea with transports (stand-in) |
+| 483ebee | discovery spreads by technology group (50 years) and religion (100 years) (FUN_1409d56a0) |
+| cec7892 | colonial range counts from colonial subjects' ports |
+| 867bfcd, 345cc5a, b4b590a, ce4e067, 7a0c0a9, 0b7619e, 17a979c, 0f70532 | docs and debug output |
+
+Every code commit passed: clean build (warnings are errors), the 11 tests, a year in parallel equal to
+MERCATOR_SERIAL_AI=1, the exactness check with no value type losing exact matches, and the 83-day guard.
+
+### Exactness, before and after
+
+| save | start of the unattended run | c45bc38 | now (cec7892) |
+|---|---|---|---|
+| England 1444.11.13 (2 days) | 72.8% | 83.0% (24,740 of 29,815) | 83.0% (24,740 of 29,815) |
+| France 1445.02.02 (83 days) | 78.3% | 83.9% (25,215 of 30,069) | 83.9% (25,216 of 30,069; num_of_allies 124 -> 125) |
+
+### The 83-day guard (seed 3)
+
+Tax within 2% 613 of 665, production 606 of 663, unrest within 0.05 472 of 665, treasury within 1 401 of 665,
+recruiters 252 with 150 shared (250 / 149 before the alliance cancelling).
+
+### Whole game to 1821 (u7, b56fb6b; EU4 from the observer study)
+
+| 1820 | Mercator | EU4 |
+|---|---|---|
+| countries | 551 | 122 |
+| wars running | 13 | 7 |
+| alliances (pairs x 2) | 670 | 132 |
+| development | 50,413 | 60,965 |
+| regiments | 8,155 | 14,480 |
+| treasury | 6.89M | 1.84M |
+
+Speed: about 15.6 s a game year in the early game, run alone (t1, cec7892); whole-game averages were 14.4 s (u6) and
+are higher when other runs share the machine.
+
+### What the target means (your note of 2026-12-10)
+
+The AI need not take the same provinces or declare the same wars: the rules that bound its choices must be
+eu4.exe's. Colonisation now follows them: any country with a free colonist may colonise an unowned province it has
+discovered (own discovery, a neighbouring province, the explorer stand-in, or the 50 / 100-year spread) within its
+colonial range (technology, range modifiers, its own and its colonial subjects' ports), under the colony budget.
+
+### Choices made without you (this stretch)
+
+- Colony budget: the surplus split (FUN_140123ae0) is not decompiled; the colony line is taken at its maximum.
+- Alliance cancelling: the relation's +0x170 list is taken as the current allies, and the wish list as the offer
+  candidates (both inferred).
+- num_of_powerful_estates left undecided: its threshold cannot be read headlessly (no reference to the name).
+- AI armies: EU4's planner (FUN_14014acc0) and transport path search (FUN_14014cc10) are not ported; stand-ins merge
+  idle stacks and let an army with a transport per regiment cross sea zones (fleets do not move; land speed).
+- Discovery: FUN_14040d2b0 (which turns off the religion spread for some full-DLC countries) taken as false; the
+  random term of FUN_1409d5450's cross update left out; the explorer stand-in (may_explore knows every coast) kept.
+
+### What is still open (all static; none needs EU4 launched)
+
+- The army AI proper (FUN_14014acc0's plans, FUN_14014d8a0's invasion targets, real fleet transport) and its schedule
+  (the CAIKing agent's tick is vtable 141c3e9e0 slot 12; the agent scheduler is not traced).
+- Peace deals: only the enemy leader's occupied provinces are demanded; the deal builder FUN_14098c0e0's other
+  options (annexation, subjects, gold) are not ported, so wars end with small transfers.
+- Undecided trigger keys (MERCATOR_UNDECIDED_DUMP): coalition_target and coalitions, has_disaster_progress and
+  disasters, is_hegemon, and about 150 rarer keys.
+- Explorers and conquistadors (the may_explore stand-in).
+- The exactness lines listed in the earlier final report (tax tables, HRE and free-city production, trade, navy
+  tradition, threat pairs).
+
 ## Commits (branch `integration/eu4-interface`, not pushed)
 
 | commit | what |
