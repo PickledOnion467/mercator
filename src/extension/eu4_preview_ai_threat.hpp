@@ -552,8 +552,12 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 		}
 		return in;
 	};
+	// The war evaluation (FUN_14012e160) also waits NAI.MIN_DAYS_AFTER_TRUCE_ENDS (5; 141fc232c x 24 hours) past the truce's
+	// end (FUN_140a6fd50) before it considers the target.
+	const auto after_truce = preview_day(std::max(0, int(catalog.defines.get("NAI.MIN_DAYS_AFTER_TRUCE_ENDS", 5.0))));
 	const auto truce = [&](unsigned a, unsigned b) {
-		return std::ranges::any_of(catalog.truces, [&](auto const& t) { return ((t.first == a && t.second == b) || (t.first == b && t.second == a)) && t.until > catalog.today; });
+		return std::ranges::any_of(catalog.truces, [&](auto const& t) {
+			return ((t.first == a && t.second == b) || (t.first == b && t.second == a)) && t.until + after_truce > catalog.today; });
 	};
 	const auto at_war = [&](unsigned a) {
 		return std::ranges::any_of(catalog.wars, [&](auto const& w) {

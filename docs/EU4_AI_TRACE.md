@@ -2579,3 +2579,22 @@ regiments (`gap YEAR 0 1 2 3 4 5 6+`); the state dump's `claims` line adds the c
   The mission trees are right now, but the war count did not move: claims are not what limits Mercator's
   declarations. Next: the declaration funnel itself (105 feasible of 2,549 candidates in two years, 89 declared against
   EU4's ~22).
+
+## The war evaluation's truce wait and the hypothetical war list (2026-12-11)
+
+- **Corrected: no "120-day relation wait".** `FUN_140a6fd50` is the truce's end: the relation's last peace date
+  (+0x34) plus (TRUCE_YEARS + SCALED_TRUCE_YEARS x the war score at +0x24 / 100) x 12 months, rounded up (Mercator's
+  `preview_truce_months`). The evaluation then waits `NAI.MIN_DAYS_AFTER_TRUCE_ENDS` (5; `141fc232c` x 24 hours) more:
+  ported in `preview_ai_war_day`, read from the defines.
+- **Who the AI's feasibility counts as defenders.** `FUN_140131340` builds the hypothetical war list `FUN_140503e70`
+  (war goal type 0x165) and counts each defender entry whose call to arms `FUN_1405066c0` would accept (the call's AI
+  score, vtable +0x120, above 0), or unconditionally when the entry's +0x14 flag is set.
+- **Corrected: `FUN_140a7f470` is "leads the empire"**, not membership: for the HRE (`FUN_140099b60` +0x60) it compares
+  with the Emperor at gamestate +0x15e0, otherwise with the first entry of the empire's +0x628 list. So the list at
+  +0x628 is added (reason 0x11, flag set, all but the attacker) when the *defender is the empire's leader*. The note
+  of 2026-12-07 ("the Emperor defends an HRE member against anyone but himself") read this the other way; the
+  militarise rule built on it still matches the sampled posts, but its source is not this block. Where a member's
+  defence by the Emperor enters the AI's estimate (if it does) is not found.
+- **Why it matters.** Mercator 1445 - 1455: 103 wars by western-technology attackers, many between HRE members (Hansa on
+  Lauenburg, Saxony on Anhalt, Bohemia on Passau, Milan on Mantua); EU4: 9. EU4's wars are led by Indian (28), Chinese
+  (26) and Muslim (15) attackers; Mercator's by western (103), Indian (63) and Muslim (46).
