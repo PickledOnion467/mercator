@@ -1313,3 +1313,18 @@ The claim casus belli's prerequisite was undecided; now evaluated (docs/EU4_AI_T
 ## The AI cancels alliances (2026-12-10)
 
 Traced the cancel path (FUN_14012b1f0, FUN_14012b860, the alliance action's +0x38 flag) and ported it, with the allied attitude (+50) and FUN_1404ebb70's exemption for an existing relation. Choices: the relation's +0x170 list is taken as the current allies, and the wish list as the offer candidates (both inferred, not traced to their writers). Checks: build clean, 11/11, exactness 1444 identical, 1445 num_of_allies 124 -> 125 (no value type loses exact matches; manpower's within-tolerance count 239 -> 238), guard 613/606/472, recruiters 252/150 (was 250/149), within-1 401, serial = parallel (10e0e467 / 0665e4a6).
+
+## Whole game after alliance cancelling (u6, 2026-12-10)
+
+Run D:/mercator_runs/fin/u6 (commit 0c4250f), 1444 - 1821, 14.4 s a game year on average:
+
+| 1820 | u6 | fin3 (before) | EU4 |
+|---|---|---|---|
+| wars running | 21 | 7 | 7 |
+| owned countries | 561 | 552 | 122 |
+| alliances (pairs x 2) | 741 | 1,017 | 132 |
+| treasury | 6.82M | 6.90M | 1.84M |
+| development | 49,755 | 49,242 | 60,965 |
+| regiments | 8,053 | 7,924 | 14,480 |
+
+Alliance counts now follow EU4 early on (1460 504 vs 464, 1489 576 vs 470) but drift above it later because countries do not die. War declarations over the first ten years match EU4's (53 declared; EU4 starts about 55), and more wars run at once, but they do not end in annexations: the country count stays at 560. What is open: the AI's wars must take provinces and end (the peace deal's province selection and full annexation, and the army AI's sieges), and naval transport for wars overseas. The remaining undecided triggers with the most evaluations (MERCATOR_UNDECIDED_DUMP over 83 days): coalition_target, num_of_powerful_estates (threshold not readable headlessly), has_disaster_progress, is_hegemon.
