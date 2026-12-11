@@ -129,7 +129,9 @@ private:
 public:
 	struct update_result { unsigned tiles = 0, segments = 0; };
 
-	update_result update_province_owner(uint16_t id, unsigned old_owner, std::span<const unsigned> owners) {
+	// defer_strips: leave the whole-map ribbon and state strips to the next draw (flush_strips), so the owner changes of
+	// many days between two frames (peace treaties) rebuild them once instead of once a province.
+	update_result update_province_owner(uint16_t id, unsigned old_owner, std::span<const unsigned> owners, bool defer_strips = false) {
 		selection_owners.assign(owners.begin(), owners.end());
 		selection_built = 0;
 		const auto refs = std::span(province_tiles).subspan(province_tile_offsets[id],
@@ -154,14 +156,18 @@ public:
 			result.segments += batch.land.count;
 		}
 		// The ribbon follows the new international edges. It is rebuilt whole: its chains run across tiles.
-		if(result.tiles && ribbon_vao) {
-			ribbon_vertices = upload_strips(ribbon_vbo, build_strips(owners, false, ribbon_half));
-		}
+		if(result.tiles && ribbon_vao) ribbon_dirty = true;
 		// State borders change with the same edges, and also where a province gains or loses its only owner.
-		if((result.tiles || !old_owner || !owners[id]) && state_vao)
-			state_vertices = upload_strips(state_vbo, build_strips(owners, true, state_half));
+		if((result.tiles || !old_owner || !owners[id]) && state_vao) state_dirty = true;
+		if(!defer_strips) flush_strips(owners);
 		return result;
 	}
+	void flush_strips(std::span<const unsigned> owners) {
+		if(ribbon_dirty && ribbon_vao) ribbon_vertices = upload_strips(ribbon_vbo, build_strips(owners, false, ribbon_half));
+		if(state_dirty && state_vao) state_vertices = upload_strips(state_vbo, build_strips(owners, true, state_half));
+		ribbon_dirty = state_dirty = false;
+	}
+	bool ribbon_dirty = false, state_dirty = false;
 
 	size_t land_index_bytes() const {
 		return (land_segments.capacity() + tile_upload.capacity()) * sizeof(segment) +
@@ -1122,6 +1128,7 @@ public:
 			preview_border_style const& style,
 			float vector_strength, float contour_offset, bool shore_strokes, uint16_t selected, unsigned country, glm::vec2 map_vertical_clip,
 			float pulse_time = 0.f) {
+		flush_strips(selection_owners); // owner changes deferred by a batch (update_province_owner's defer_strips)
 		if(!program) return 0;
 		unsigned submissions = 0;
 		// EU4's river meshes have a world width, so the stroke scales with the map rather than the screen. In the

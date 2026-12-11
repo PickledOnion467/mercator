@@ -911,9 +911,9 @@ antagonism score, ending "Returning score: "). Each check can return early (no w
   members, else halved when `FUN_1403d7f90` holds.
 - **The treasury factor** (literals read from the exe): income = the sum of the country's income table (+0x770, 19
   ints) without slots 7, 9 – 14 and 17; f = min(3, (treasury / 1000) / ((income / 1000 + 5) x 120) + 1), treasury at
-  +0xbb0. The war is "possible" when param_4 >= int(param_5 x f), "easy" when param_4 >= int(param_6 x f). So a country
-  with ten years of income saved needs up to three times the strength margin: savings make the AI more cautious, not
-  less.
+  +0xbb0. param_4 is the diplomacy tick's roll and param_5 / param_6 the war and war + bonus chances: roll below
+  int(param_5 x f) leaves any war open, below int(param_6 x f) only an easy one, above it none (local_947 / local_948).
+  So savings make a war more likely to be wanted (corrected 2026-12-11; this line first read it the other way).
 - A country with `FUN_14009a4c0` and more than 25000 at +0xfc8 (likely war exhaustion x 1000 or overextension) has
   neither; at war with an ally of the target (`FUN_140a68d50` on the target's allies at +0x1b88), neither.
 - The strength caches (`FUN_14093ca70`, +0x96c8 / +0x96d0) feed the comparison that follows.
@@ -1769,6 +1769,56 @@ A gate is still missing: in the save England scores none of its bordering provin
 the save lacks. Fed to the war targets, the score made KAR declare on RAM within the France1445_02_02 83 days, which EU4
 did not, so the scored list (country `ai_scored`) is dumped for the comparison but does not feed the war targets yet.
 
+**Correction (2026-12-11): the score feeds the war targets.** England is the human player in England1444_11_13, so its
+AI lists were never built; that is why the save scores none of its bordering provinces, not a missing gate. In
+France1445_02_02 the AI England has 19 scored entries. Over the 632 AIs of that save at day 83, the save has 3,590
+scored entries (value above 2) and Mercator 4,417. 2,757 of the save's are in Mercator's lists. The median is 4 a
+country in the save and 6 in Mercator; 78 AIs have none in the save and 44 in Mercator. RebuildEnemyList sums the
+whole conquer_prov list, so `preview_ai_enemy_antagonism` now takes `ai_scored` with `ai_wanted`.
+`MERCATOR_AI_MISSION_TARGETS_ONLY=1` restores the mission-only list for comparison. A single war that EU4 did not
+declare in one 83-day game (KAR on RAM) is an outcome, not evidence against the rule. Over 400 days, war candidates
+went from 151 to 1,535 and feasible ones from 35 to 210.
+
+**The 33-year campaigns with the scored targets (2026-12-11).** Four runs from 1444.11.11, against the EU4 study
+(full_run_1, `war_stats.py --eu4 ... --until 1480`) and d3, the mission-only targets. Per decade, 1440s / 1450s /
+1460s / 1470s:
+
+| Run | Wars started | Provinces moved | Countries gone | Countries 1476 | Alliances 1476 |
+|---|---|---|---|---|---|
+| EU4 study | 54 / 71 / 50 / 41 | 87 / 208 / 213 / 222 | 29 / 77 / 60 / 35 | | |
+| d3 (mission targets) | 48 / 31 / 20 / 16 | 44 / 52 / 35 / 32 | 18 / 42 / 21 / 9 | 577 | 511 |
+| m2 (scored, core_claim bug) | 181 / 218 / 176 / 130 | 236 / 278 / 229 / 182 | 60 / 77 / 38 / 19 | 476 | |
+| m3 (core fixed, war without CB) | 164 / 218 / 142 / 89 | 219 / 330 / 201 / 161 | 60 / 84 / 33 / 20 | 472 | |
+| m5 (claim fixed, CB required) | 160 / 240 / 148 / 105 | 199 / 340 / 270 / 218 | 45 / 87 / 36 / 13 | 490 | 317 |
+| m6 (+ war exits, treasury factor, deal builder) | 171 / 210 / 149 / 71 | 157 / 189 / 157 / 84 | 51 / 72 / 50 / 6 | 487 | 393 |
+
+The EU4 study's own year table (study/eu4-years.txt) for 1475: 499 countries, 475 alliances, 9 active wars, treasury
+74k, development 20,184, 3,750 regiments; m6 1475: 487, 393, 47, 220k, 22,948, 4,299. Countries now follow EU4's
+curve; the war count does not (EU4 starts 11 - 14 wars a year in 1446 - 1449, m6 29 - 53).
+- m6 after the deal builder: 729 peaces, 269 white, 1.3 provinces per non-white peace (EU4 about 3). The AI now asks
+  only for provinces it values (NO_INTEREST_MULT 0 leaves out provinces without core, claim or interest), so deals
+  are small and accepted sooner; active wars fell from 78 to 47 in 1475, transfers fell below EU4's after 1460.
+- Open: EU4's lower declaration rate. The score's last factors (the war-list loop over +0x1280's +0x80 entries, the
+  +0x738 relation and the param_10 factor DAT_141dc1548) only scale the ranking and cannot gate a war. The gate must be
+  earlier: candidates (the scored list gives Mercator about 10x more) or feasibility (35 -> 210 feasible in 400 days).
+- Performance: the peace pass cost 4.7 s per 400 days, 3.7 s of it the map's border strips rebuilt once per province
+  a treaty moves (world_preview_boundaries.hpp update_province_owner). They are now rebuilt at the next draw; the war
+  score inputs are cached for the pass (preview_war_cost_cache, the same sums in the same order: identical runs). The
+  pass now costs 0.9 s per 400 days.
+
+- **Two script bugs hid every conquest casus belli.** `core_claim` counted claims (m2: 631 of 703 wars cb_core), and
+  `claim = FROM` was undecided: the scope-word catch-all returned before the claim trigger read FROM. So cb_conquest
+  never held, and m3's AI went to war without one (361 of 433 "none"). m5's mix: cb_conquest 755 of 835, cb_core 48,
+  tribal feud 9; EU4 1444-1480: cb_conquest 147 of 232, sengoku 33, flower wars 16, cb_core 10.
+- **Candidates, declarations, outcomes.** With the scored list the AI has about ten times the war candidates (400
+  days: 151 -> 1,535; feasible 35 -> 210). Declarations are now about three times EU4's (m5 about 15 - 24 a year, EU4
+  5 - 7), but transfers per decade are close from the 1450s on, and 1.6 provinces move per peace against EU4's about 3:
+  the AI makes many small wars. Active wars at once: m5 47 - 87, EU4 9 - 16; wars last 3.1 years against 2.5.
+- **What that points to.** The peace side was a stand-in (only the enemy leader's provinces, dearest first), and the
+  war evaluation lacked exits EU4 has; both are ported next (m6): the treasury factor on the roll (savings make a war
+  more likely to be wanted; the earlier reading of the outline was backwards), the war exhaustion and regiment exits,
+  and the deal builder below.
+
 
 ## The AI's monarch-power spending tree (`FUN_1400ba2b0`, traced 2026-12-10; not ported)
 
@@ -2325,3 +2375,25 @@ and +5 in 1452; Portugal-England +5 every 2-3 years, 60 -> 100 by 1475); the sca
 identified, so the purchase is made at the cost.
 
 Ported in src/extension/eu4_preview_ai_favors.hpp (monthly), with trust bought added to `preview_start_trust`.
+
+
+## The AI's peace deal (`FUN_14098c0e0` / `FUN_14098b670` / `FUN_140979a40`, ported 2026-12-11)
+
+Decompile: ghidra_out/peacedeal.txt; the province item's AI value `FUN_1409a8760` in po_cede.txt (vtable of
+`CededProvinceTreaty` around 141cd4f00, after its class-name strings); define addresses from the loader `FUN_14048c940`
+(ghidra_scripts/DefineTable.java -> ghidra_out/define_table.txt, 2,416 names).
+- **The builder.** `FUN_14098c0e0` calls `FUN_14098b670` up to 1,000 times; each call adds, of the candidate items
+  (offer +0x88) whose war score cost with the deal stays at or below the cap (the war score, at most MAX_WARSCORE),
+  the one with the highest deal value, and the loop stops when the cost reaches the war score or nothing changed.
+  Items of the losing participants that have none yet (types 3 and 5) come first.
+- **The value** `FUN_140979a40`: the item's AI value (vtable +0x110), x PEACE_TERMS_CB_MULT when the war goal allows
+  the item, a minimum per country (`FUN_140374650`) except for gold (type 0) and types 7 and 11, and a random part
+  PEACE_RANDOM_FACTOR when asked (not in the builder's call).
+- **Gold** (type 0): the loser's income (+0xe3c, x a byte at +0x1105) in thousands, at least 1, x PEACE_COST_GOLD_MAX,
+  stepped by PEACE_COST_GOLD_STEP. Not ported.
+- **A province** (`FUN_1409a8760`): see `preview_ai_province_term_value` (eu4_preview_ai_threat.hpp) for the order
+  of the PEACE_TERMS_PROVINCE_* factors and what is left out.
+- **Ported:** `preview_ai_peace_terms` builds the deal from the occupied provinces of every country of the losing side;
+  the province's owner loses the prestige and gains the revanchism. Annexation follows when a country loses its last
+  province. Not yet ported: gold, vassalization (po_become_vassal), release and return of cores, and receivers other
+  than the winning leader.

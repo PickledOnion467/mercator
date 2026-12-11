@@ -1787,12 +1787,15 @@ struct preview {
 					return preview_day(sys::date(ymd, state.start_date).value);
 				});
 				// set_province_ownership redraws and recounts only from the former values, so they are put back first.
-				for(const auto p : changed) {
-					const unsigned owner = data.catalog.owners[p], controller = data.catalog.controllers[p];
-					data.catalog.owners[p] = owners_before[p]; data.catalog.controllers[p] = controllers_before[p];
-					set_province_ownership(p, owner, controller);
+				{
+					const preview_clock_profile _a("ai_peace_day: apply");
+					for(const auto p : changed) {
+						const unsigned owner = data.catalog.owners[p], controller = data.catalog.controllers[p];
+						data.catalog.owners[p] = owners_before[p]; data.catalog.controllers[p] = controllers_before[p];
+						set_province_ownership(p, owner, controller, true);
+					}
 				}
-				if(!changed.empty()) preview_aggregate_economy(data.catalog);
+				if(!changed.empty()) { const preview_clock_profile _a("ai_peace_day: aggregate"); preview_aggregate_economy(data.catalog); }
 			}
 			{ const preview_clock_profile _p("missionaries_day"); preview_missionaries_day(data.catalog); } // conversion progress
 			{ const preview_clock_profile _p("life_and_death_day"); preview_life_and_death_day(data.catalog, event_dice); } // rulers and heirs die, heirs are born
@@ -1908,7 +1911,8 @@ struct preview {
 	}
 	// Applied on the render thread by a caller supplying compact preview identifiers.
 	// These updates leave the imported historical snapshot and simulation state intact.
-	preview_boundaries::update_result set_province_ownership(uint16_t id, unsigned owner, unsigned controller) {
+	// defer_strips: the border strips are rebuilt at the next draw instead of now (boundaries.flush_strips).
+	preview_boundaries::update_result set_province_ownership(uint16_t id, unsigned owner, unsigned controller, bool defer_strips = false) {
 		auto& catalog = data.catalog;
 		if(!id || id >= catalog.paintable_land.size() || !catalog.paintable_land[id] ||
 				owner >= catalog.countries.size() || controller >= catalog.countries.size() || (!owner && controller))
@@ -1917,19 +1921,21 @@ struct preview {
 		if(former == owner && catalog.controllers[id] == controller) return {};
 		catalog.controllers[id] = controller;
 		catalog.owners[id] = owner;
-		update_province_palette(id);
+		{ const preview_clock_profile _p("ownership: palette"); update_province_palette(id); }
 		preview_boundaries::update_result update;
 		if(former != owner) {
+			const preview_clock_profile _p("ownership: owner");
 			const std::array<uint16_t, 2> lookup{uint16_t(owner), catalog.lakes.size() > id ? catalog.lakes[id] : uint8_t(0)};
 			glBindTexture(GL_TEXTURE_2D, border_owners);
 			glTexSubImage2D(GL_TEXTURE_2D, 0, id & 255, id >> 8, 1, 1, GL_RG_INTEGER, GL_UNSIGNED_SHORT, lookup.data());
-			update = boundaries.update_province_owner(id, former, catalog.owners);
+			{ const preview_clock_profile _b("ownership: boundaries"); update = boundaries.update_province_owner(id, former, catalog.owners, defer_strips); }
 			if(former) --catalog.countries[former].owned;
 			if(owner) ++catalog.countries[owner].owned;
 			if(!data.synthetic) {
 				dirty_label_countries.resize(catalog.countries.size());
 				if(former) dirty_label_countries[former] = true;
 				if(owner) dirty_label_countries[owner] = true;
+				const preview_clock_profile _l("ownership: labels");
 				labels.invalidate_layout();
 				labels.rename_province(catalog, id);
 			}

@@ -37,9 +37,55 @@ inline double preview_province_war_cost(preview_catalog const& catalog, uint16_t
 	cost += cost * double(profile.buildings.size()) / 5.0;
 	return cost;
 }
+// The war score inputs of one moment: every province's preview_province_war_cost, each country's total and its owned
+// provinces with their controllers, in province order. Set (preview_war_cache_scope) while many war scores are read
+// with no change of owner, controller, building or trade between them (the AI's peace pass); the sums run in the order
+// of the uncached loops, so every result is the same to the bit. Not a rule: a cache.
+struct preview_war_cost_cache {
+	std::vector<double> cost, total;
+	std::vector<std::vector<std::pair<uint16_t, unsigned>>> owned; // country -> (province, controller)
+	std::vector<unsigned> overlord; // the first country (by id) listing it as a subject, else itself
+	std::vector<double> development; // each country's raw development, summed in province order
+};
+inline preview_war_cost_cache const*& preview_war_cache() {
+	static thread_local preview_war_cost_cache const* cache = nullptr;
+	return cache;
+}
+inline double preview_province_war_cost(preview_catalog const& catalog, uint16_t p);
+inline void preview_build_war_cache(preview_catalog const& catalog, preview_war_cost_cache& cache) {
+	cache.overlord.resize(catalog.countries.size());
+	for(size_t c = 0; c < catalog.countries.size(); ++c) cache.overlord[c] = unsigned(c);
+	for(size_t c = catalog.countries.size(); c-- > 1;)
+		for(auto const& sub : catalog.countries[c].subjects) if(sub.first < cache.overlord.size()) cache.overlord[sub.first] = unsigned(c);
+	cache.development.assign(catalog.countries.size(), 0.0);
+	for(size_t q = 1; q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q)
+		if(catalog.owners[q] < catalog.countries.size()) {
+			auto const& d = catalog.province_profiles[q].development;
+			cache.development[catalog.owners[q]] += d[0] + d[1] + d[2];
+		}
+	cache.cost.assign(catalog.owners.size(), 0.0);
+	cache.total.assign(catalog.countries.size(), 0.0);
+	cache.owned.assign(catalog.countries.size(), {});
+	for(size_t p = 1; p < catalog.owners.size(); ++p) {
+		cache.cost[p] = preview_province_war_cost(catalog, uint16_t(p));
+		const unsigned owner = catalog.owners[p];
+		if(owner >= catalog.countries.size()) continue;
+		cache.total[owner] += cache.cost[p];
+		cache.owned[owner].emplace_back(uint16_t(p), p < catalog.controllers.size() ? catalog.controllers[p] : 0u);
+	}
+}
+struct preview_war_cache_scope {
+	preview_war_cost_cache cache;
+	preview_war_cache_scope(preview_catalog const& catalog) { preview_build_war_cache(catalog, cache); preview_war_cache() = &cache; }
+	void rebuild(preview_catalog const& catalog) { preview_build_war_cache(catalog, cache); }
+	~preview_war_cache_scope() { preview_war_cache() = nullptr; }
+	preview_war_cache_scope(preview_war_cache_scope const&) = delete;
+	preview_war_cache_scope& operator=(preview_war_cache_scope const&) = delete;
+};
 // A country's total war score value (eu4.exe FUN_14036ed30): the costs of its provinces. The game sums only provinces
 // sharing one field with the capital (offset 0x560, not identified; Mercator sums all owned provinces).
 inline double preview_country_war_value(preview_catalog const& catalog, unsigned country) {
+	if(auto const* cache = preview_war_cache(); cache && country < cache->total.size()) return cache->total[country];
 	double total = 0;
 	for(size_t p = 1; p < catalog.owners.size(); ++p)
 		if(catalog.owners[p] == country) total += preview_province_war_cost(catalog, uint16_t(p));
@@ -89,6 +135,11 @@ inline double preview_occupation_war_score(preview_catalog const& catalog, unsig
 	const double total = preview_country_war_value(catalog, against);
 	if(total <= 0) return 0;
 	double held = 0;
+	if(auto const* cache = preview_war_cache(); cache && against < cache->owned.size()) {
+		for(auto const& [p, controller] : cache->owned[against])
+			if(std::ranges::find(by, controller) != by.end()) held += cache->cost[p];
+		return 100.0 * held / total;
+	}
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p)
 		if(catalog.owners[p] == against && std::ranges::find(by, catalog.controllers[p]) != by.end())
 			held += preview_province_war_cost(catalog, uint16_t(p));
@@ -128,14 +179,19 @@ inline int preview_truce_months(double score_taken) {
 inline double preview_peace_province_cost(preview_catalog const& catalog, uint16_t p, preview_catalog::war const& war) {
 	if(p >= catalog.owners.size() || !catalog.owners[p]) return 100.0;
 	unsigned owner = catalog.owners[p];
-	for(size_t c = 1; c < catalog.countries.size(); ++c)
-		if(std::ranges::any_of(catalog.countries[c].subjects, [&](auto const& s) { return s.first == owner; })) { owner = unsigned(c); break; }
 	double development = 0;
-	for(size_t q = 1; q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q)
-		if(catalog.owners[q] == owner) {
-			auto const& d = catalog.province_profiles[q].development;
-			development += d[0] + d[1] + d[2];
-		}
+	if(auto const* cache = preview_war_cache(); cache && owner < cache->overlord.size()) {
+		owner = cache->overlord[owner];
+		development = owner < cache->development.size() ? cache->development[owner] : 0.0;
+	} else {
+		for(size_t c = 1; c < catalog.countries.size(); ++c)
+			if(std::ranges::any_of(catalog.countries[c].subjects, [&](auto const& s) { return s.first == owner; })) { owner = unsigned(c); break; }
+		for(size_t q = 1; q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q)
+			if(catalog.owners[q] == owner) {
+				auto const& d = catalog.province_profiles[q].development;
+				development += d[0] + d[1] + d[2];
+			}
+	}
 	double cost = preview_province_war_cost(catalog, p) * (1.0 - std::min(.33, development / 1500.0));
 	{
 		const bool defending_owner = std::ranges::find(war.defenders, owner) != war.defenders.end() ||
@@ -489,20 +545,23 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 	// Prestige (eu4.exe FUN_1409a6e10), per province: min(development, AE_PROVINCE_CAP 30) x PO_DEMAND_PROVINCES_PRESTIGE
 	// (0.25) x the war goal's prestige_factor (the attacker's goal provinces; 1 otherwise), at most MAX_PEACE_TREATY_PRESTIGE (100); the winner gains it and the
 	// loser loses it. Not modelled: a /10 under a condition not identified (FUN_1409fabe0) and a x(1 - a country value).
+	// The province's owner loses it (the enemy leader, or another country of its side when the deal takes from it).
+	const auto from = [&](uint16_t p) { const unsigned o = catalog.owners[p]; return o && o < catalog.countries.size() ? o : loser; };
 	for(const auto p : taken) {
 		const double prestige = preview_peace_province_prestige(catalog, p, war, attacking);
 		catalog.countries[winner].prestige = std::clamp(catalog.countries[winner].prestige + prestige, -100.0, 100.0);
-		catalog.countries[loser].prestige = std::clamp(catalog.countries[loser].prestige - prestige, -100.0, 100.0);
+		catalog.countries[from(p)].prestige = std::clamp(catalog.countries[from(p)].prestige - prestige, -100.0, 100.0);
 	}
 	for(const auto p : taken) preview_spread_ae(catalog, winner, p, &war); // before the owner changes (FUN_140385d40 reads it)
 	// Revanchism (CPeaceOffer::Execute_UpdateWarScoreImpact FUN_140990770): the loser gains the war score cost of the
 	// ceded provinces that were its cores, at most 100 (a factor from FUN_140d959b0 is taken as 1).
 	{
-		double gained = 0;
+		std::unordered_map<unsigned, double> gained;
 		for(const auto p : taken)
-			if(std::ranges::find(catalog.province_profiles[p].core_countries, loser) != catalog.province_profiles[p].core_countries.end())
-				gained += preview_peace_province_cost(catalog, p, war);
-		catalog.countries[loser].revanchism = std::clamp(catalog.countries[loser].revanchism + gained, 0.0, 100.0);
+			if(std::ranges::find(catalog.province_profiles[p].core_countries, from(p)) != catalog.province_profiles[p].core_countries.end())
+				gained[from(p)] += preview_peace_province_cost(catalog, p, war);
+		for(auto const& [who, amount] : gained)
+			catalog.countries[who].revanchism = std::clamp(catalog.countries[who].revanchism + amount, 0.0, 100.0);
 	}
 	for(const auto p : taken) { catalog.owners[p] = winner; catalog.controllers[p] = winner; }
 	// Separatism starts with the new owner (eu4_preview_events.hpp preview_separatism_years).

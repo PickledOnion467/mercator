@@ -37,6 +37,8 @@ These values now come from the table:
 - calls to arms: `NAI.CONQUEST_INTEREST_DISTANCE` and `NCountry.MIN/MAX_LIBERTY_DESIRE`;
 - peace willingness: every `NAI.PEACE_*` term `preview_ai_war_enthusiasm` uses, and `PEACE_INCONCLUSIVE_THRESHOLD`;
 - annexation: `NDiplomacy.DIPLOANNEX_LIBERTY_THRESHOLD` and `INTEGRATE_VASSAL_MIN_YEARS`;
+- the AI's peace demands: `NAI.PEACE_TERMS_BASE_SCORE`, `PEACE_TERMS_CB_MULT`, every `NAI.PEACE_TERMS_PROVINCE_*`
+  factor, `GOVERNING_CAPACITY_OVER_PERCENTAGE_TOLERATED`, `NDiplomacy.OVEREXTENSION_THRESHOLD` and `MAX_WARSCORE`;
 - attitudes: `NCountry.HIGH_LIBERTY_DESIRE`;
 - garrison size, base combat width, the strong trade-company limit and the number of colonial nations. These
   previously read `defines.lua` alone, so a mod's `common/defines/` overrides never reached them.
@@ -70,6 +72,9 @@ What the tests check:
 - that the claim cost follows `FABRICATE_CLAIM_COST` (20 in the base game, 33 under the mod);
 - the lucky-nation pick: file priority, triggers (`exists`, `is_year`, `NOT`, `OR`), the played country skipped, and a
   mod's own `historial_lucky.txt` replacing the list.
+- the casus belli triggers: `claim = FROM` holds with a claim, `core_claim = FROM` only with a core;
+- the AI's peace demands: of four occupied provinces (one adjacent, one claimed, one a core, one none of these), the
+  base game's `PEACE_TERMS_PROVINCE_NO_INTEREST_MULT = 0` demands the claim and the core; the mod's 1 demands all four.
 
 To confirm the tests catch a change, the mod's `INCREASE_TRUST_COST` was temporarily set back to 10, and the test
 failed.

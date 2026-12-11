@@ -1210,16 +1210,17 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 				node.key == "consort_has_personality_ancestor" || node.key == "has_trade_modifier" || node.key == "has_global_modifier_value" || node.key == "has_government_power" || node.key == "government_power_frozen" || catalog.scripted_triggers.contains(node.key)))
 			return std::nullopt;
 	}
-	// core_claim = <country>: the scope country has a core or a claim on a province that country owns (cb_core's
-	// prerequisite).
+	// core_claim = <country>: a core on a province that country owns. Claims are the separate `claim` trigger: eu4.exe's
+	// two evaluators (FUN_140c686f0 / FUN_140c68d50, sharing the HAVE_CORE_CLAIM_AGAINST tooltip FUN_140c68a80) test
+	// different bits of the relation byte +0x45 (8 and 4), and the base game's cb_core ("provinces that are rightfully
+	// ours", core_claim) and cb_conquest ("provinces that we have claims on", claim) would otherwise be the same.
 	if(node.key == "core_claim" && !node.block && !scope.province) {
 		const auto other = preview_scope_country(scope, node.value);
 		if(!other) return std::nullopt;
 		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
 			if(catalog.owners[p] != *other) continue;
 			auto const& pr = catalog.province_profiles[p];
-			if(std::ranges::find(pr.core_countries, scope.country) != pr.core_countries.end() ||
-					std::ranges::find(pr.claim_countries, scope.country) != pr.claim_countries.end()) return true;
+			if(std::ranges::find(pr.core_countries, scope.country) != pr.core_countries.end()) return true;
 		}
 		return false;
 	}
@@ -2155,8 +2156,10 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 		auto const& theirs = friends ? o.historical_friends : o.historical_rivals;
 		return std::ranges::find(mine, o.tag) != mine.end() || std::ranges::find(theirs, c.tag) != theirs.end();
 	}
-	// Scope comparisons, except for the triggers below that resolve the scope word themselves.
-	if((value == "ROOT" || value == "FROM" || value == "PREV" || value == "THIS") && node.key != "dynasty" && node.key != "is_colonial_nation_of")
+	// Scope comparisons, except for the triggers below that resolve the scope word themselves (claim = FROM is cb_conquest's
+	// prerequisite; leaving it here made every conquest casus belli undecided).
+	if((value == "ROOT" || value == "FROM" || value == "PREV" || value == "THIS") && node.key != "dynasty" && node.key != "is_colonial_nation_of" &&
+			node.key != "claim" && node.key != "truce_with" && node.key != "dominant_religion")
 		return std::nullopt;
 	if(node.key == "religion") return c.religion_key == value;
 	if(node.key == "religion_group") return c.religion_group_key == value;

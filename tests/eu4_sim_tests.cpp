@@ -40,9 +40,26 @@
 #include "eu4_preview_advisors.hpp"
 #include "eu4_preview_technology.hpp"
 #include "eu4_preview_military_sim.hpp"
+#include "eu4_preview_ai_threat.hpp"
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
+
+// The trigger evaluator's one use of simple_fs (text for tooltips); the engine's version is in simple_fs_win.cpp,
+// which brings the text system with it.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+namespace simple_fs {
+std::wstring utf8_to_native(std::string_view text) {
+	if(text.empty()) return {};
+	const int n = MultiByteToWideChar(CP_UTF8, 0, text.data(), int(text.size()), nullptr, 0);
+	std::wstring out(size_t(n), L'\0');
+	MultiByteToWideChar(CP_UTF8, 0, text.data(), int(text.size()), out.data(), n);
+	return out;
+}
+}
 
 using namespace extension;
 using namespace mercator::eu4;
@@ -123,8 +140,54 @@ int main(int argc, char** argv) {
 		expect(lucky_after(base_game, 0, 1444) == "AAABBBDDD", "Base historical lucky nations");
 		expect(lucky_after(base_game, 1, 1444) == "BBBDDD", "The player must not be a lucky nation");
 		expect(lucky_after(modded, 0, 1444) == "DDD", "A mod's historial_lucky.txt did not replace the base list");
+		// Casus belli triggers: core_claim needs a core, claim a claim (cb_core / cb_conquest).
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			catalog.countries[1].tag = "AAA"; catalog.countries[2].tag = "BBB";
+			for(unsigned c : {1u, 2u}) catalog.countries[c].owned = true;
+			catalog.owners = {0, 2, 2};
+			catalog.controllers = catalog.owners;
+			catalog.province_profiles.resize(3);
+			catalog.province_profiles[1].claim_countries = {1};
+			const auto doc = mercator::eu4::script::parse("a = { claim = FROM } b = { core_claim = FROM }");
+			const preview_trigger_scope scope{&catalog, 1, 1450, 0, 1, 2};
+			const auto claim = preview_eval_trigger(doc, doc.nodes[0].first_child, scope);
+			const auto core = preview_eval_trigger(doc, doc.nodes[doc.nodes[0].first_child].next_sibling, scope);
+			if(!claim) std::cerr << "claim undecided\n";
+			expect(claim == true, "claim = FROM with a claim on the target's province");
+			expect(core == false, "core_claim = FROM must not count a claim");
+			catalog.province_profiles[2].core_countries = {1};
+			expect(preview_eval_trigger(doc, doc.nodes[doc.nodes[0].first_child].next_sibling, scope) == true, "core_claim = FROM with a core");
+		}
+		// The AI's peace demands follow the PEACE_TERMS defines: AAA occupies BBB's provinces 1 - 4; 1 borders AAA's 5,
+		// 2 is claimed, 3 is a core, 4 is none of these. NO_INTEREST_MULT 0 (base game) leaves 1 and 4 out; the mod's 1
+		// takes them too.
+		const auto demanded = [](preview_defines const& defines) {
+			preview_catalog catalog;
+			catalog.defines = defines;
+			catalog.countries.resize(3);
+			for(unsigned c : {1u, 2u}) catalog.countries[c].owned = true;
+			catalog.owners = {0, 2, 2, 2, 2, 1};
+			catalog.controllers = {0, 1, 1, 1, 1, 1};
+			catalog.province_profiles.resize(6);
+			for(uint16_t p = 1; p < 6; ++p) catalog.province_profiles[p].original_id = p;
+			catalog.province_profiles[2].claim_countries = {1};
+			catalog.province_profiles[3].core_countries = {1};
+			catalog.neighbors = {{}, {5}, {}, {}, {}, {1}};
+			preview_catalog::war war;
+			war.attackers = {1};
+			war.defenders = {2};
+			auto provinces = preview_ai_peace_terms(catalog, war, true, 100.0).provinces;
+			std::ranges::sort(provinces);
+			std::string out;
+			for(const auto p : provinces) out += char('0' + p);
+			return out;
+		};
+		expect(demanded(vanilla_defines) == "23", "Base peace demands changed");
+		expect(demanded(mod_defines) == "1234", "Modded PEACE_TERMS_PROVINCE_NO_INTEREST_MULT did not change the AI's demands");
 		std::cout << "Modded gameplay defines (namespaces, comments, overrides, difficulty files, replace_path) and the trust "
-			"purchase, claim cost and lucky nations under them passed\n";
+			"purchase, claim cost, lucky nations, casus belli triggers and AI peace demands under them passed\n";
 		return 0;
 	} catch(std::exception const& error) {
 		std::cerr << error.what() << '\n';
