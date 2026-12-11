@@ -77,6 +77,25 @@ inline double preview_navy_strength(preview_catalog const& catalog, unsigned cou
 	}
 	return double((total << 15) / 0x50000) / 32768.0;
 }
+// Every country's naval strength in one pass over the fleets (the same values as preview_navy_strength, in 17.15).
+inline std::vector<int64_t> preview_navy_strengths(preview_catalog const& catalog) {
+	std::vector<int64_t> total(catalog.countries.size(), 0);
+	for(auto const& fleet : catalog.armies) {
+		if(!fleet.navy || fleet.owner >= total.size()) continue;
+		int64_t sum = 0;
+		for(auto const& ship : fleet.units) {
+			if(ship.type >= catalog.unit_types.size()) continue;
+			auto const& type = catalog.unit_types[ship.type];
+			const int64_t hp = int64_t(std::lround(double(ship.strength) * 1000.0));
+			const int64_t q = (hp << 30) / (int64_t(1000) << 15);
+			const int64_t value = int64_t(std::lround(type.base_cannons)) + int64_t(std::lround(type.hull_size));
+			sum += (q * value * 0x8000) >> 15;
+		}
+		total[fleet.owner] += (sum << 15) / 0x50000;
+	}
+	for(auto& t : total) t = (t << 15) / 0x50000;
+	return total;
+}
 // The AI's land strength (eu4.exe FUN_14093c790, kept at country +0x96c0 and compared by the threat list FUN_140189e70),
 // in thousandths. A quadratic in thousandths, as the exe's Taylor-series defines: p0 + p1 (x - o) + p2 (x - o)^2.
 inline int64_t preview_ai_taylor(int64_t x, int64_t origin, int64_t p0, int64_t p1, int64_t p2) {

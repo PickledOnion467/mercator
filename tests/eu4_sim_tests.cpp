@@ -42,6 +42,7 @@
 #include "eu4_preview_military_sim.hpp"
 #include "eu4_preview_ai_threat.hpp"
 #include "eu4_preview_ai_spending.hpp"
+#include "eu4_preview_ai_alliances.hpp"
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -203,8 +204,42 @@ int main(int argc, char** argv) {
 		expect(pick(vanilla_defines, 1000) == 0, "A province costing the base must not pass the development threshold 1000");
 		expect(pick(vanilla_defines, 330) == 1, "A province costing the base must pass the development threshold 330");
 		expect(pick(mod_defines, 330) == 0, "Modded DEVELOPMENT_CAP_BASE / _MULT did not cap the AI's development pick");
+		// The AI's alliance offer (FUN_14039d260 x DIPLOMATIC_ACTION_ALLIANCE_ACCEPTANCE_MULT, at least BREAK_SCORE when
+		// positive): two equal AI countries without allies. MIN_RELATIONS_TO_ALLY above their opinion rules it out.
+		const auto offer = [](preview_defines const& defines, int* acceptance) {
+			preview_catalog catalog;
+			catalog.defines = defines;
+			catalog.countries.resize(3);
+			catalog.countries[1].tag = "AAA"; catalog.countries[2].tag = "BBB";
+			for(unsigned c : {1u, 2u}) {
+				catalog.countries[c].owned = true;
+				catalog.countries[c].military.discipline = 1.0;
+				catalog.countries[c].military.military_tactics = 0.5;
+				catalog.countries[c].economy.max_manpower = 10000.0;
+				catalog.countries[c].economy.land_force_limit = 10.0;
+				catalog.countries[c].start_modifiers["diplomatic_upkeep"] = 4.0;
+			}
+			preview_threat_map m;
+			m.provinces.assign(3, 1);
+			m.ports.assign(3, 0);
+			m.borders.resize(3);
+			m.strength.assign(3, 1000 << 15);
+			const preview_alliance_context x{&m};
+			if(acceptance) *acceptance = preview_ai_alliance_acceptance(catalog, x, 1, 2);
+			return preview_ai_alliance_offer(catalog, x, 1, 2);
+		};
+		int accept = 0;
+		const int base_offer = offer(vanilla_defines, &accept);
+		expect(accept > 0, "Two equal AI countries without allies must lean towards an alliance");
+		expect(base_offer == std::max(30, accept * 3), "Base alliance offer = acceptance x 3, at least the break score");
+		expect(offer(mod_defines, nullptr) == std::max(30, accept * 5), "Modded DIPLOMATIC_ACTION_ALLIANCE_ACCEPTANCE_MULT did not change the offer");
+		{
+			auto strict = vanilla_defines;
+			strict.values["NDiplomacy.MIN_RELATIONS_TO_ALLY"] = 150.0;
+			expect(offer(strict, nullptr) < 0, "MIN_RELATIONS_TO_ALLY above the opinion must rule the alliance out");
+		}
 		std::cout << "Modded gameplay defines (namespaces, comments, overrides, difficulty files, replace_path) and the trust "
-			"purchase, claim cost, lucky nations, casus belli triggers, AI peace demands and development pick under them passed\n";
+			"purchase, claim cost, lucky nations, casus belli triggers, AI peace demands, development pick and alliance offer under them passed\n";
 		return 0;
 	} catch(std::exception const& error) {
 		std::cerr << error.what() << '\n';

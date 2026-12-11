@@ -27,20 +27,26 @@
 //  - border distance beyond DIPLOMATIC_INTEREST_DISTANCE (150): - (distance - 150) / 5.
 // The attitude terms: preview_ai_alliance_attitude_term. Left out (not in Mercator or unidentified): ruler
 // personalities' field [0x8f], trade city, hegemon, vital provinces, blocked offensive calls, the navy term, the powerful
-// ally penalty, the common-threat +20, the difficulty and human-player terms, the emperor's unlawful territory, the Muslim
-// schools, leagues, dishonoured alliances. Schedule (not traced): each AI country every 28 days (country index mod 28), candidates its
+// ally penalty, the threatened-by-rival +20 (Mercator picks no rivals in play), the difficulty and human-player terms, the emperor's unlawful territory, the Muslim
+// schools, leagues, dishonoured alliances. Schedule: each AI country's diplomacy tick (preview_ai_diplomacy_schedule), candidates its
 // befriend list and its land neighbours; the random factor (DIPLOMATIC_ACTION_RANDOM_FACTOR) is not ported; breaking:
 // preview_ai_alliance_day.
 #include "world_preview_catalog.hpp"
 #include "eu4_preview_ai_threat.hpp"
 #include "eu4_preview_ai_attitude.hpp"
+#include "world_preview_clock.hpp"
 #include "eu4_preview_war.hpp"
+#include "eu4_preview_colonies.hpp"
+#include <random>
+#include <numeric>
 #include <algorithm>
 #include <climits>
 #include <execution>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <string>
+#include <unordered_map>
 
 namespace extension {
 namespace {
@@ -61,54 +67,124 @@ struct preview_alliance_context {
 	std::vector<std::vector<uint16_t>> const* borders = nullptr;
 	glm::vec2 map_size{};
 	std::vector<std::vector<std::pair<unsigned, int>>> const* befriend = nullptr;
+	std::vector<std::vector<uint16_t>> const* owned = nullptr; // provinces by owner (preview_opinion_range), the day's
+	std::vector<int64_t> const* navy = nullptr;                // naval strength +0x9968 in 17.15, the day's
+	std::vector<int> const* used = nullptr;                    // diplomatic relations in use (preview_relations_used), kept current
 };
 // The attitude object's terms (FUN_140a67200 on A's relation to B; vtable slots read 2026-12-10, FUN_14008f440 = true,
 // FUN_14008f450 = false): +0x30 +50 (friendly, threatened, defensive, protective, allied), +0x18 -1000 (hostile,
 // rivalry, outraged, domineering), +0x20 -30 (rivalry, threatened, outraged), +0x48 -20 (neutral), +0x8 false -50 (none
 // of those read), at least -1000. Attitude: rivalry from preview_ai_attitude, friendly for B in A's befriend list (1,492
-// of the 1,508 friendly pairs in the 1445 save), allied for a current ally, else neutral; threatened, defensive and hostile are not decided.
+// of the 1,508 friendly pairs in the 1445 save, but only 1,219 of the 4,237 befriend entries are friendly) when the
+// friendly score (preview_ai_friendly_score) beats neutral's 750, allied for a current ally, else neutral; threatened,
+// defensive and hostile are not decided.
+// The friendly attitude's score (FUN_1400e7310): 0 for a rival; it needs the befriend value (strategy +0x138,
+// FUN_14017d6d0) above 24, trust (relation +0x1e) above 29 and opinion (+0x2380) not below -25 (the maps +0x188 below
+// 100 and +0x1b0 below 200 are not modelled, taken as 0). Base 500 / 1000 / 2000 / 4000 / 8000 for befriend below 100 /
+// 200 / 300 / 400 / more; trust below 40 halves it, 60 - 69 x 1.5, 70 - 79 x 2, 80 - 89 x 2.5, 90 and up x 3; opinion
+// below 0 halves it, 100 - 199 x 2, 200 and up x 4. CalcAttitudes (FUN_140a67390) keeps the highest positive score over
+// neutral's 750 (FUN_1400e66c0), the current attitude's score counted x 1.5: from neutral the friendly score must pass
+// 1,125, an attitude already friendly stays while it passes 500. (1444 save, befriend 100 - 199: 405 friendly, 505
+// neutral; 200 - 299: 499 friendly, 76 neutral.) The attitudes are recalculated with the befriend lists (every 30 days).
+inline int preview_ai_friendly_score(int befriend, int trust, int opinion) {
+	if(befriend <= 24 || trust <= 29 || opinion < -25) return 0;
+	int64_t v = befriend < 100 ? 500 : befriend < 200 ? 1000 : befriend < 300 ? 2000 : befriend < 400 ? 4000 : 8000;
+	if(trust < 40) v = v * 1000 / 2000;
+	else if(trust >= 60) v = trust < 70 ? v * 1500 / 1000 : trust < 80 ? v * 2 : trust < 90 ? v * 2500 / 1000 : v * 3;
+	if(opinion < 0) v = v * 1000 / 2000;
+	else if(opinion >= 200) v *= 4;
+	else if(opinion >= 100) v *= 2;
+	return int(v);
+}
+inline bool preview_ai_friendly(preview_catalog const& catalog, preview_alliance_context const& x, unsigned a, unsigned b) {
+	if(!x.befriend || a >= x.befriend->size()) return false;
+	const auto found = std::ranges::find_if((*x.befriend)[a], [&](auto const& e) { return e.first == b; });
+	if(found == (*x.befriend)[a].end()) return false;
+	double opinion = 0;
+	if(const auto range = preview_opinion_range(catalog, a, b, x.owned)) opinion = (range->first + range->second) / 2.0;
+	auto const& current = catalog.countries[a].ai_friendly;
+	const bool was = std::ranges::find(current, b) != current.end();
+	return preview_ai_friendly_score(found->second, int(preview_start_trust(catalog, a, b)), int(opinion)) * (was ? 1500 : 1000) > 750 * (was ? 1000 : 1500);
+}
 inline int preview_ai_alliance_attitude_term(preview_catalog const& catalog, preview_alliance_context const& x, unsigned a, unsigned b) {
 	const auto attitude = preview_ai_attitude(catalog, a, b);
-	if(attitude == "rivalry") return -1000;
+	if(attitude == "attitude_rivalry") return -1000;
 	// An ally's attitude is allied (att_allied, +0x30): +50.
 	if(std::ranges::find(catalog.countries[a].allies, b) != catalog.countries[a].allies.end()) return 50;
-	if(x.befriend && std::ranges::any_of((*x.befriend)[a], [&](auto const& e) { return e.first == b; })) return 50;
+	if(attitude.empty() && std::ranges::find(catalog.countries[a].ai_friendly, b) != catalog.countries[a].ai_friendly.end()) return 50;
 	if(attitude.empty()) return -20;
 	return 0;
 }
-inline int preview_ai_alliance_acceptance(preview_catalog const& catalog, preview_alliance_context const& x, unsigned a, unsigned b) {
+inline int preview_ai_alliance_acceptance(preview_catalog const& catalog, preview_alliance_context const& x, unsigned a, unsigned b, std::string* trace = nullptr) {
+	const auto note = [&](char const* what, int value) { if(trace) *trace += std::string(" ") + what + "=" + std::to_string(value); };
 	auto const& ca = catalog.countries[a];
 	auto const& cb = catalog.countries[b];
 	int v = 0;
-	if(cb.last_bankruptcy != INT_MIN && int(catalog.today) - cb.last_bankruptcy < 5 * 365) v -= 50;
+	if(cb.last_bankruptcy != INT_MIN && int(catalog.today) - cb.last_bankruptcy < int(catalog.defines.get("NEconomy.BANKRUPTCY_DURATION", 5.0) * 365.0)) v -= 50;
+	note("bankrupt", v);
 	if(std::ranges::find(ca.historical_rivals, cb.tag) != ca.historical_rivals.end()) return v - 1000;
 	if(ca.overlord) return v - 1000;
-	// Strength.
-	// lVar17 = ((B << 15) / A + (B << 15) / A) x 0x8000 / 65536 (17.15), army = (lVar17 x 10 - 10) >> 15 (floor).
-	const int64_t sa = std::max<int64_t>(1, x.m->strength[a]), sb = x.m->strength[b];
-	const int64_t ratio = ((sb << 15) / sa + (sb << 15) / sa) * 0x8000 / 65536;
+	// Strength (FUN_14039d260, both AI): r = ((B1 + 1) / (A1 + 1) + (B2 + 1) / (A2 + 1)) / 2 in 17.15 (the +1.0 is
+	// DAT_141fd3b38, the / 2 DAT_141fd36a8), with cache 1 the army strength (+0x96c0, FUN_14093c790) and cache 2 the
+	// manpower strength (+0x96c8, FUN_14093ca70: military tactics without discipline x (max manpower in thousands + 2 x
+	// the land force limit), at least 1). army = min(20, floor(10 r - 10)). navy = min(10, floor(5 n - 5)) with
+	// n = (B + 1) / (A + 1) of the naval strength (+0x9968, FUN_14036e7a0). Both are doubled when negative under an
+	// attitude with +0x48 (neutral) or without +0x8 (allied, overlord and the subject attitudes).
+	const auto manpower_strength = [&](preview_country const& k) {
+		const double tactics = k.military.military_tactics / std::max(1e-9, k.military.discipline);
+		return std::llround(std::max(1.0, tactics * (k.economy.max_manpower / 1000.0 + 2.0 * k.economy.land_force_limit)) * 32768.0);
+	};
+	const int64_t a1 = std::max<int64_t>(0, x.m->strength[a]) + 0x8000, b1 = std::max<int64_t>(0, x.m->strength[b]) + 0x8000;
+	const int64_t a2 = manpower_strength(ca) + 0x8000, b2 = manpower_strength(cb) + 0x8000;
+	const int64_t ratio = ((b1 << 15) / a1 + (b2 << 15) / a2) * 0x8000 / 65536;
 	int army = int(std::min<int64_t>(20, ((ratio * 0xa0000 >> 15) - 0xa0000) >> 15));
-	if(army < 0) army *= 2;
-	v += army;
+	const auto navy_of = [&](unsigned c) { return x.navy ? (*x.navy)[c] : std::llround(preview_navy_strength(catalog, c) * 32768.0); };
+	const int64_t an = navy_of(a) + 0x8000, bn = navy_of(b) + 0x8000;
+	int navy = int(std::min<int64_t>(10, ((((bn << 15) / an) * 0x50000 >> 15) - 0x50000) >> 15));
+	{
+		const auto attitude = preview_ai_attitude(catalog, a, b);
+		const bool friendly = attitude.empty() && std::ranges::find(ca.allies, b) == ca.allies.end() && std::ranges::find(ca.ai_friendly, b) != ca.ai_friendly.end();
+		const bool doubled = attitude != "attitude_rivalry" && !friendly; // neutral (+0x48) or allied / overlord / subject (no +0x8)
+		if(doubled && army < 0) army *= 2;
+		if(doubled && navy < 0) navy *= 2;
+	}
+	v += army + navy;
+	note("army", army);
+	note("navy", navy);
 	// Allies of rivals and enemies, both ways.
+	const int rival_penalty = int(catalog.defines.get("NAI.RIVAL_ALLIANCE_PENALTY", 50.0)), enemy_penalty = int(catalog.defines.get("NAI.ENEMY_ALLIANCE_PENALTY", 25.0));
 	const auto rival_of = [&](unsigned p, unsigned q) {
 		return std::ranges::any_of(catalog.countries[p].rivals, [&](auto const& rv) { return rv.first == q; });
 	};
 	for(const auto ally : cb.allies)
 		if(ally != a) {
-			if(rival_of(a, ally)) v -= 50;
-			else if(rival_of(ally, a)) v -= 25;
+			if(rival_of(a, ally)) v -= rival_penalty;
+			else if(rival_of(ally, a)) v -= enemy_penalty;
 		}
 	for(const auto ally : ca.allies)
 		if(ally != b) {
-			if(rival_of(b, ally)) v -= 50;
-			else if(rival_of(ally, b)) v -= 25;
+			if(rival_of(b, ally)) v -= rival_penalty;
+			else if(rival_of(ally, b)) v -= enemy_penalty;
 		}
+	// No allies yet (FUN_14039d260 after the threatened-by-rival term): when the gamestate's per-country table (+0x1d48,
+	// non-zero for a human player) marks both as AI, +20 when A has no alliance and +10 when B has none. The count is
+	// country +0x1fe4, which FUN_14093fe30 raises once per country in the alliance relation list (+0x1578, the same pass
+	// that fills the allies list +0x19b8). Towards a human B a game rule gives +10 or -20 instead (not ported: Mercator's
+	// AI does not offer alliances to the player). EU4's HRE minors ally in the first days with one side's attitude
+	// neutral (1444 save: 44 of the 104 directions of the 52 HRE alliance pairs of 1445), which the term explains.
+	if(a != catalog.player && b != catalog.player) {
+		int lonely = 0;
+		if(ca.allies.empty()) lonely += 20;
+		if(cb.allies.empty()) lonely += 10;
+		v += lonely;
+		note("no_allies", lonely);
+	}
 	// Opinion.
 	double opinion = 0;
-	if(const auto range = preview_opinion_range(catalog, a, b)) opinion = (range->first + range->second) / 2.0;
+	if(const auto range = preview_opinion_range(catalog, a, b, x.owned)) opinion = (range->first + range->second) / 2.0;
 	const int op = int(opinion);
-	if(op < -25) return v - 1000;
+	note("opinion", op);
+	if(op < int(catalog.defines.get("NDiplomacy.MIN_RELATIONS_TO_ALLY", -25.0))) return v - 1000;
 	v += op / 4;
 	// Religion.
 	const bool accepted = ca.religion_key == cb.religion_key || (!ca.secondary_religion_key.empty() && ca.secondary_religion_key == cb.religion_key);
@@ -119,9 +195,12 @@ inline int preview_ai_alliance_acceptance(preview_catalog const& catalog, previe
 		if(std::ranges::find(w.attackers, b) != w.attackers.end() && std::ranges::find(w.attackers, a) == w.attackers.end() &&
 				std::ranges::find(w.defenders, a) == w.defenders.end())
 			return v - 1000;
+	note("before_attitude", v);
 	v += preview_ai_alliance_attitude_term(catalog, x, a, b);
+	note("attitude", preview_ai_alliance_attitude_term(catalog, x, a, b));
 	// Trust.
 	const int trust = int(preview_start_trust(catalog, a, b));
+	note("trust", trust);
 	if(trust < 31) return v - 1000;
 	v += trust < 50 ? trust * 2 - 100 : trust - 50;
 	// Common rivals.
@@ -131,40 +210,45 @@ inline int preview_ai_alliance_acceptance(preview_catalog const& catalog, previe
 	v += common;
 	// Too many relations.
 	const int limit = int(preview_country_modifier(ca, "diplomatic_upkeep"));
-	const int used = preview_relations_used(catalog, a);
+	const int used = x.used ? (*x.used)[a] : preview_relations_used(catalog, a);
 	// FUN_1404ebb70 returns 0 when A already has a relation with B (FUN_140a752b0 on A's relation to B): an ally or a
 	// royal marriage, or a guarantee either way.
 	const bool related = std::ranges::find(ca.allies, b) != ca.allies.end() || std::ranges::find(ca.royal_marriages, b) != ca.royal_marriages.end() ||
 		std::ranges::find(cb.guaranteed_by, a) != cb.guaranteed_by.end() || std::ranges::find(ca.guaranteed_by, b) != ca.guaranteed_by.end();
-	if(!related && used >= limit) v += -20 * (used - limit + 1);
+	if(!related && used >= limit) v += int(catalog.defines.get("NAI.ALLIANCE_DESIRE_TOO_MANY_RELATIONS", -20.0)) * (used - limit + 1);
+	note("relations_over", used - limit + 1);
 	v += int(preview_country_modifier(cb, "diplomatic_reputation") * 5.0);
 	// Distance.
 	if(x.borders) {
 		const int distance = preview_border_distance(catalog, (*x.borders)[a], (*x.borders)[b], x.map_size);
-		const int over = (distance - 150) / 5;
+		const int over = (distance - int(catalog.defines.get("NAI.DIPLOMATIC_INTEREST_DISTANCE", 150.0))) / 5;
 		if(over > 0) v -= over;
+		note("distance", distance);
 	}
+	note("total", v);
 	return v;
 }
 inline int preview_ai_alliance_offer(preview_catalog const& catalog, preview_alliance_context const& x, unsigned a, unsigned b) {
-	if(preview_ai_attitude(catalog, a, b) == "rivalry") return 0; // the attitude's +0x18 test
-	int s = preview_ai_alliance_acceptance(catalog, x, a, b) * 3;
-	if(s > 0 && s < 30) s = 30;
-	if(catalog.countries[a].ai_personality == "ai_diplomat") s = s * 1500 / 1000;
+	if(preview_ai_attitude(catalog, a, b) == "attitude_rivalry") return 0; // the attitude's +0x18 test
+	const int mult = int(std::lround(catalog.defines.get("NAI.DIPLOMATIC_ACTION_ALLIANCE_ACCEPTANCE_MULT", 3.0) * 1000.0));
+	int s = int(int64_t(preview_ai_alliance_acceptance(catalog, x, a, b)) * 1000 * mult / 1000 / 1000);
+	if(const int floor = int(catalog.defines.get("NAI.DIPLOMATIC_ACTION_BREAK_SCORE", 30.0)); s > 0 && s < floor) s = floor;
+	if(catalog.countries[a].ai_personality == "ai_diplomat") s = int(int64_t(s) * std::lround(catalog.defines.get("NAI.DIPLOMATIC_ACTION_PERSONALITY_MULT", 1.5) * 1000.0) / 1000);
 	return s;
 }
 // The day's alliance offers; returns the number of alliances formed.
-inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, glm::vec2 map_size) {
+inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, glm::vec2 map_size, std::mt19937& dice) {
 	const size_t n = catalog.countries.size();
 	std::vector<unsigned> due;
 	for(unsigned a = 1; a < n; ++a)
-		if(a != player && a != catalog.rolled_player && catalog.countries[a].owned && a % 28 == catalog.today % 28) due.push_back(a);
+		if(a != player && a != catalog.rolled_player && catalog.countries[a].owned && catalog.countries[a].ai_diplomacy_due) due.push_back(a);
 	if(due.empty()) return 0;
 	// The strategy's threat and befriend lists, rebuilt every 30 days (eu4.exe keeps them in the AI strategy, +0x3d8).
 	struct cache_t { preview_catalog const* catalog = nullptr; int day = INT_MIN; preview_threat_map inputs;
 		std::vector<std::vector<uint16_t>> borders; std::vector<std::vector<std::pair<unsigned, int>>> befriend; };
 	static cache_t cache;
 	if(cache.catalog != &catalog || int(catalog.today) - cache.day >= 30 || cache.befriend.size() != n) {
+		const preview_clock_profile _p("ai_alliance_lists");
 		cache.catalog = &catalog;
 		cache.day = int(catalog.today);
 		cache.inputs = preview_threat_inputs(catalog);
@@ -189,48 +273,168 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 		each([&](unsigned c) { threats[c] = preview_ai_threat_list(catalog, cache.inputs, owned, c, map_size, &cache.borders); });
 		cache.befriend.assign(n, {});
 		each([&](unsigned c) { cache.befriend[c] = preview_ai_befriend_list(catalog, cache.inputs, cache.borders, threats, c, map_size, &owned_all); });
+		// The friendly attitudes (CalcAttitudes, FUN_140184180), each country's own list from the previous one.
+		const preview_alliance_context fresh{&cache.inputs, &cache.borders, map_size, &cache.befriend, &owned_all};
+		const preview_clock_profile _f("ai_alliance_lists: friendly");
+		std::vector<std::vector<unsigned>> friendly(n);
+		each([&](unsigned c) { for(auto const& [b, v] : cache.befriend[c]) if(preview_ai_friendly(catalog, fresh, c, b)) friendly[c].push_back(b); });
+		for(unsigned c = 1; c < n; ++c) catalog.countries[c].ai_friendly = std::move(friendly[c]);
 	}
 	auto const& inputs = cache.inputs;
-	const preview_alliance_context x{&inputs, &cache.borders, map_size, &cache.befriend};
+	// The day's ownership and naval strengths, read by every acceptance below.
+	std::vector<std::vector<uint16_t>> owned_today(n);
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+		if(catalog.owners[p] < n) owned_today[catalog.owners[p]].push_back(uint16_t(p));
+	const std::vector<int64_t> navy = preview_navy_strengths(catalog);
+	std::vector<int> used(n, 0);
+	for(unsigned c = 1; c < n; ++c) {
+		auto const& k = catalog.countries[c];
+		used[c] += int(k.allies.size() + k.royal_marriages.size());
+		for(const auto g : k.guaranteed_by) if(g < n) ++used[g];
+	}
+	const preview_alliance_context x{&inputs, &cache.borders, map_size, &cache.befriend, &owned_today, &navy, &used};
 	static const bool debug = std::getenv("MERCATOR_AI_ALLIANCE_DEBUG") != nullptr;
+	// MERCATOR_ALLIANCE_PAIRS=<file of "A B" tag lines>: each pair's acceptance, term by term, at the first offers (diagnosis).
+	static bool pairs_done = false;
+	if(static const char* pairs = std::getenv("MERCATOR_ALLIANCE_PAIRS"); pairs && !pairs_done) {
+		pairs_done = true;
+		std::unordered_map<std::string, unsigned> by_tag;
+		for(unsigned c = 1; c < n; ++c) if(catalog.countries[c].owned) by_tag[catalog.countries[c].tag] = c;
+		std::FILE* in = std::fopen(pairs, "r");
+		char ta[8], tb[8];
+		while(in && std::fscanf(in, "%7s %7s", ta, tb) == 2) {
+			if(!by_tag.contains(ta) || !by_tag.contains(tb)) continue;
+			const auto a = by_tag[ta], b = by_tag[tb];
+			std::string ab, ba;
+			const int vab = preview_ai_alliance_acceptance(catalog, x, a, b, &ab), vba = preview_ai_alliance_acceptance(catalog, x, b, a, &ba);
+			const bool listed = std::ranges::any_of(cache.befriend[a], [&](auto const& e) { return e.first == b; });
+			std::fprintf(stderr, "pair %s %s offer %d accept %d befriend %d |%s |%s\n", ta, tb, preview_ai_alliance_offer(catalog, x, a, b), vba, int(listed), ab.c_str(), ba.c_str());
+		}
+		if(in) std::fclose(in);
+	}
 	int formed = 0;
+	// The pass (FUN_14013b810) and the executor (FUN_14012b1f0), per due country A:
+	// - candidates: every country of the gamestate's list whose capital A has discovered (the capital's discovery bits,
+	//   capital +0x5e0), not A; during the first 6 months after the start date (gamestate +0x1df4 plus 6 months,
+	//   FUN_1414c8030) every one is scored, afterwards each with a 1-in-5 roll; A's allies are always scored (the record
+	//   that keeps or cancels the alliance). Nothing for a country in a league or coalition (+0x1948, not modelled).
+	// - FUN_14012a7f0 keeps the alliance record's score (FUN_1405132b0): a new record needs DIPLOMATIC_ACTION_PROPOSE_SCORE
+	//   (50); a negative score drops a record whose alliance does not exist.
+	// - The executor's last loop offers every record whose relation cooldown (A's relation +0x30) has passed, unless the
+	//   slot rule below holds it back; the poster keeps the tick's best (below), and sending it sets the cooldown to
+	//   DIPLOMAT_COOLDOWN_TIME (1) months later (the 1445 save: 550 last_send_diplomat dates on 1444.12.12 - 16, a month
+	//   after the first ticks). The target accepts when its acceptance (FUN_14039d260) is positive. Left out: the poster's
+	//   per-action-type factor (1 - uses / (country +0x2750 x k))^2 from the country's map +0x2758, the +0xae0 pending
+	//   list, and the other diplomatic actions that compete for the tick's one action (royal marriages, access, ...).
+	// - The slot rule (both AI): A with at most one free relation slot (+0x98c8, the slots left; +0x98c4 the relations over
+	//   the limit, as FUN_1404ebb70 reads them) and no relation with B (FUN_140a752b0) holds the offer back unless it has no
+	//   ally yet (+0x1fe4 < 1) or has a free slot and B has fewer than 2 allies; the same with A and B swapped.
+	const int propose = int(catalog.defines.get("NAI.DIPLOMATIC_ACTION_PROPOSE_SCORE", 50.0));
+	const int cooldown_months = std::max(0, int(catalog.defines.get("NDiplomacy.DIPLOMAT_COOLDOWN_TIME", 1.0)));
+	const bool first_months = int(catalog.today) < preview_add_months(catalog, 0, 6);
+	const auto free_slots = [&](unsigned c) {
+		return std::max(0, int(preview_country_modifier(catalog.countries[c], "diplomatic_upkeep")) - used[c]);
+	};
+	const auto related = [&](unsigned p, unsigned q) {
+		auto const& kp = catalog.countries[p];
+		auto const& kq = catalog.countries[q];
+		return std::ranges::find(kp.allies, q) != kp.allies.end() || std::ranges::find(kp.royal_marriages, q) != kp.royal_marriages.end() ||
+			std::ranges::find(kq.guaranteed_by, p) != kq.guaranteed_by.end() || std::ranges::find(kp.guaranteed_by, q) != kp.guaranteed_by.end();
+	};
+	const auto held_back = [&](unsigned p, unsigned q) {
+		const int slots = free_slots(p);
+		if(slots > 1 || related(p, q)) return false;
+		if(catalog.countries[p].allies.empty()) return false;
+		if(slots > 0 && catalog.countries[q].allies.size() < 2) return false;
+		return true;
+	};
 	for(const auto a : due) {
 		auto& ca = catalog.countries[a];
 		if(ca.overlord || !inputs.provinces[a] || preview_in_war(catalog, a)) continue;
-		std::vector<unsigned> candidates;
-		for(auto const& [b, v] : cache.befriend[a]) candidates.push_back(b);
-		for(auto const& [b, count] : inputs.borders[a]) if(std::ranges::find(candidates, b) == candidates.end()) candidates.push_back(b);
 		// Cancelling (FUN_14012b1f0's first loop: a relation whose score is below DIPLOMATIC_ACTION_BREAK_SCORE (30) goes
 		// to FUN_14012b860 with the cancel flag, the alliance action's +0x38 = 0). The score is the offer's
 		// (FUN_1405132b0), where a country in the relation's +0x170 list (taken as the current allies, inferred) with
 		// acceptance above -10 keeps at least 30. Only at peace (the offers' own gate; breaking in a war costs
 		// STABHIT_FOR_BREAKING_ALLIANCE_IN_WAR).
+		const int break_score = int(catalog.defines.get("NAI.DIPLOMATIC_ACTION_BREAK_SCORE", 30.0));
 		for(size_t i = 0; i < ca.allies.size();) {
 			const unsigned b = ca.allies[i];
-			// Only relations in the wish list (+0xab0) are scored; Mercator's wish list is the candidates (inferred).
-			if(b == player || b >= n || !catalog.countries[b].owned || std::ranges::find(candidates, b) == candidates.end()) { ++i; continue; }
+			if(b == player || b >= n || !catalog.countries[b].owned) { ++i; continue; }
 			int s = preview_ai_alliance_offer(catalog, x, a, b);
-			if(s < 30 && preview_ai_alliance_acceptance(catalog, x, a, b) > -10) s = 30;
-			if(s >= 30) { ++i; continue; }
+			if(s < break_score && preview_ai_alliance_acceptance(catalog, x, a, b) > -10) s = break_score;
+			if(s >= break_score) { ++i; continue; }
 			ca.allies.erase(ca.allies.begin() + i);
 			std::erase(catalog.countries[b].allies, a);
+			--used[a];
+			--used[b];
 			if(debug) std::fprintf(stderr, "ai alliance broken %s %s score %d\n", ca.tag.c_str(), catalog.countries[b].tag.c_str(), s);
 		}
-		unsigned best = 0;
-		int best_score = 49;
-		for(const auto b : candidates) {
-			if(b == a || b >= n || b == player || !catalog.countries[b].owned || catalog.countries[b].overlord || !inputs.provinces[b]) continue;
+		// Score the candidates into the wish records.
+		auto& wishes = ca.ai_alliance_wishes;
+		const preview_clock_profile _p("ai_alliance_scoring");
+		// The candidates (and their rolls) in order, scored on all cores (each score only reads the game; serial with
+		// MERCATOR_SERIAL_AI), then applied in order.
+		std::vector<unsigned> candidates;
+		std::vector<int> scores;
+		candidates.clear();
+		for(unsigned b = 1; b < n; ++b) {
+			if(b == a || b == player || !catalog.countries[b].owned || catalog.countries[b].overlord || !inputs.provinces[b]) continue;
 			if(std::ranges::find(ca.allies, b) != ca.allies.end()) continue;
-			const int s = preview_ai_alliance_offer(catalog, x, a, b);
-			if(s > best_score) { best_score = s; best = b; }
+			const uint16_t capital = catalog.countries[b].capital;
+			if(!capital || capital >= catalog.province_profiles.size() || !preview_knows_province(catalog, a, capital)) continue;
+			if(!first_months && dice() % 5 != 0) continue;
+			candidates.push_back(b);
 		}
-		if(!best) continue;
-		if(preview_ai_alliance_acceptance(catalog, x, best, a) <= 0) continue;
-		auto& cb = catalog.countries[best];
-		ca.allies.push_back(best);
-		cb.allies.push_back(a);
-		++formed;
-		if(debug) std::fprintf(stderr, "ai alliance %s %s score %d\n", ca.tag.c_str(), cb.tag.c_str(), best_score);
+		scores.assign(candidates.size(), 0);
+		{
+			const preview_clock_profile _q("ai_alliance_scoring: offers");
+			std::vector<size_t> idx(candidates.size());
+			std::iota(idx.begin(), idx.end(), size_t(0));
+			const auto score = [&](size_t k) { scores[k] = preview_ai_alliance_offer(catalog, x, a, candidates[k]); };
+			static const bool serial = std::getenv("MERCATOR_SERIAL_AI") != nullptr;
+			if(serial || preview_trigger_profile_on || preview_undecided_keys) for(const auto k : idx) score(k);
+			else std::for_each(std::execution::par, idx.begin(), idx.end(), score);
+		}
+		for(size_t k = 0; k < candidates.size(); ++k) {
+			const unsigned b = candidates[k];
+			const int s = scores[k];
+			auto found = std::ranges::find_if(wishes, [&](auto const& w) { return w.first == b; });
+			if(found != wishes.end()) {
+				if(s < 0) wishes.erase(found);
+				else found->second = s;
+			} else if(s >= propose) wishes.emplace_back(b, s);
+		}
+		// The executor offers every record whose cooldown has passed (FUN_14012b860), but the poster (FUN_140129b60) keeps
+		// only the best action of the tick (minister +0xa70; the random factor adds roll % (score x
+		// DIPLOMATIC_ACTION_RANDOM_FACTOR / 1000 / 1000) x 1000, nothing for scores below 1000), so one offer goes out.
+		size_t pick = wishes.size();
+		for(size_t i = 0; i < wishes.size(); ++i) {
+			const unsigned b = wishes[i].first;
+			if(wishes[i].second < propose || b >= n || !catalog.countries[b].owned || catalog.countries[b].overlord || std::ranges::find(ca.allies, b) != ca.allies.end()) continue;
+			const auto cool = std::ranges::find_if(ca.diplomat_cooldowns, [&](auto const& c) { return c.first == b; });
+			if(cool != ca.diplomat_cooldowns.end() && cool->second >= int(catalog.today)) continue;
+			if(held_back(a, b) || held_back(b, a)) continue;
+			if(pick == wishes.size() || wishes[i].second > wishes[pick].second) pick = i;
+		}
+		if(pick < wishes.size()) {
+			const unsigned b = wishes[pick].first;
+			const int until = preview_add_months(catalog, int(catalog.today), cooldown_months);
+			if(auto cool = std::ranges::find_if(ca.diplomat_cooldowns, [&](auto const& c) { return c.first == b; }); cool != ca.diplomat_cooldowns.end()) cool->second = until;
+			else ca.diplomat_cooldowns.emplace_back(b, until);
+			std::string why;
+			if(const int accept = preview_ai_alliance_acceptance(catalog, x, b, a, debug ? &why : nullptr); accept <= 0) {
+				if(debug) std::fprintf(stderr, "ai alliance refused %s %s score %d accept %d\n", ca.tag.c_str(), catalog.countries[b].tag.c_str(), wishes[pick].second, accept);
+			} else {
+				auto& cb = catalog.countries[b];
+				ca.allies.push_back(b);
+				cb.allies.push_back(a);
+				++used[a];
+				++used[b];
+				++formed;
+				if(debug) std::fprintf(stderr, "ai alliance %s %s score %d allies %zu %zu |%s\n", ca.tag.c_str(), cb.tag.c_str(), wishes[pick].second, ca.allies.size() - 1, cb.allies.size() - 1, why.c_str());
+			}
+		}
+		std::erase_if(ca.diplomat_cooldowns, [&](auto const& c) { return c.second < int(catalog.today); });
 	}
 	return formed;
 }

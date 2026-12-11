@@ -2598,3 +2598,52 @@ regiments (`gap YEAR 0 1 2 3 4 5 6+`); the state dump's `claims` line adds the c
 - **Why it matters.** Mercator 1445 - 1455: 103 wars by western-technology attackers, many between HRE members (Hansa on
   Lauenburg, Saxony on Anhalt, Bohemia on Passau, Milan on Mantua); EU4: 9. EU4's wars are led by Indian (28), Chinese
   (26) and Muslim (15) attackers; Mercator's by western (103), Indian (63) and Muslim (46).
+
+## Alliances: the diplomacy tick, one offer per tick, acceptance terms (2026-12-11)
+
+Measured first: on the 1445 study save 65 of 78 HRE members have an ally (42 alliances inside the Empire); Mercator had 9 of
+78 at day 50. Traced and ported:
+
+- **The tick** (`preview_ai_diplomacy_schedule`). The base AI module (`FUN_1400e4050`) starts each module's countdown
+  (+0x20) at 0; the daily slot `FUN_1400e4890` lowers it when the module is active (vtable +0x50, `FUN_1400e6000`) and
+  runs the tick (vtable +0x60, `FUN_14013d4c0`) at 0. The diplomat minister (vtable 0x141c3df20, constructor
+  `FUN_1401296a0`) is activated by `FUN_140129b00`: countdown 1 + roll % 5; each tick resets it to 10 + roll % 15.
+  The war evaluation runs on the same tick (it had its own guessed 25-day cycle).
+- **The pass** `FUN_14013b810`. Every country whose capital A has discovered is a candidate; an existing alliance is
+  always scored, anything else on a 1-in-5 roll, except in the first six months after the start date (gamestate
+  +0x1df4, `FUN_1414c8030`) when every candidate is scored. Nothing is scored while A is in a league or coalition.
+- **Wishes** `FUN_14012a7f0`: a record is created at score >= `DIPLOMATIC_ACTION_PROPOSE_SCORE` (or for an existing
+  relation), updated afterwards, dropped when negative.
+- **One action per tick**: the poster `FUN_140129b60` keeps only the best-scoring action (minister +0xa70), after
+  the random term `score + (roll % (score x DIPLOMATIC_ACTION_RANDOM_FACTOR / 1000 / 1000)) x 1000` (0 below 1000)
+  and the per-action-type usage factor (1 - uses / (country +0x2750 x k))^2 (not ported: alliances are the only
+  action posted today). The executor `FUN_14012b1f0` offers a record only after the relation's cooldown
+  (`DIPLOMAT_COOLDOWN_TIME`, 1 month) and holds an AI back when it has at most one free relation and no relation
+  with the target, unless the target has fewer than 2 allies and A a free slot, or A has no ally (both ways).
+- **Acceptance** `FUN_14039d260`, terms added: both AI and A without allies +20, B without allies +10 (the
+  gamestate +0x1d48 human table; towards a human, a game rule +0x2150 gives +10 or -20 unless neighbours); army
+  min(20, floor(10 r - 10)) with r the mean of the two strength ratios (+0x96c0 army, +0x96c8 manpower strength,
+  17.15 with the +1.0 offset DAT_141fd3b38), navy min(10, floor(5 n - 5)) with n the naval strength ratio
+  (+0x9968), both doubled when negative under a neutral attitude or one without +0x8. The attitude term now reads
+  the rivalry attitude by its real name (`attitude_rivalry`; the old test never matched).
+- **The friendly attitude** `FUN_1400e7310`: 0 for a rival; befriend > 24, trust > 29, opinion >= -25; base 500 /
+  1000 / 2000 / 4000 / 8000 by befriend < 100 / 200 / 300 / 400 / more; trust < 40 halves it, 60 - 69 x1.5, 70 -
+  79 x2, 80 - 89 x2.5, 90+ x3; opinion < 0 halves it, 100 - 199 x2, 200+ x4; it must beat neutral's 750, the
+  current attitude counting x1.5.
+- **The wish opinion** `FUN_140426b40` (`want_your_provinces` and its two siblings): per wanted province, scaled by
+  the strength factor, instead of an assumed -200 for every neighbour; HRE pair opinions went from -75 to +25.
+
+Results: HRE members with an ally at day 50: 9 -> 44 (EU4 65); all alliances at day 50: 440 (EU4 336); at day 2 on
+the 1444 save: 208 (EU4 53). Exact ally counts on the France 1445 check: 125 -> 197 of 478.
+
+Still missing, and why the counts run high early: the AI picks no rivals in play (EU4 has about 1,160 rivalries at
+the start), so there are no rivalry or hostile attitudes and no threatened-by-rival +20 (a rival R of A that B's
+strategy value FUN_14017d670 rates >= 100, B not allied with R, and B's province-wanting score FUN_1403ae8f0 for R
+below 500); and alliances are the only diplomatic action, so every tick that EU4 spends on a royal marriage,
+improved relations or military access becomes an alliance offer in Mercator. Unported acceptance terms: vital
+provinces (-10 each, FUN_1403023d0), blocked offensive calls, POWERFUL_ALLY_PENALTY (from the gamestate +0x2398
+mean strength, squared factor DAT_141fd3228), personalities, trade city, hegemon, league leaders.
+
+Performance: the candidate scores run on all cores (serial under MERCATOR_SERIAL_AI, the same result), the
+relations count and naval strengths are kept for the day instead of recounted per pair: the pass costs 2.9 s over
+250 days (7.7 s over 400 before).

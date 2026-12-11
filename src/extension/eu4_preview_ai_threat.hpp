@@ -516,7 +516,7 @@ inline preview_war_feasibility preview_ai_war_feasibility(preview_catalog const&
 }
 // The AI's war decisions (eu4.exe's diplomacy tick FUN_14013d4c0, the target pass FUN_14013b810 / FUN_1401340c0, the war
 // evaluation FUN_14012e160 and the plan FUN_14018fa00; docs/EU4_AI_TRACE.md "How the war evaluation becomes a
-// declaration"). Each AI country, every 10 + roll % 15 days (minister +0x20):
+// declaration"). Each AI country on its diplomacy tick (preview_ai_diplomacy_schedule):
 // - roll = a draw % 10000 against war = AGGRESSIVENESS (200) and easy = war + AGGRESSIVENESS_BONUS_EASY_WAR (300);
 //   ai_diplomat x 0.5 both, ai_capitalist war / 1.5 and bonus / 1.25, ai_militarist x 1.5 both. Above war, only an easy
 //   war is wanted.
@@ -533,6 +533,23 @@ inline preview_war_feasibility preview_ai_war_feasibility(preview_catalog const&
 // ruler personalities' war_chance_multiplier (+0x1280's list, +0x498), occupation, karma, revolts,
 // opinion and the relation terms of the score, the feasibility factor FUN_14010f1e0, the emperor's cases, the
 // 120-day relation wait and the plan's spy reveal.
+// The diplomacy tick's schedule (the minister, ai_minister.cpp): the base AI module (FUN_1400e4050) starts its countdown
+// (+0x20) at 0 and its daily slot (FUN_1400e4890) runs the tick (vtable +0x60, FUN_14013d4c0) when the countdown, lowered
+// by one each day the module is active, reaches 0. The minister's activation (FUN_140129b00) sets it active (+0x30) and the
+// countdown to 1 + roll % 5, and each tick sets it to 10 + roll % 15 (FUN_14013d4c0's first line). The tick runs the
+// alliance offers (preview_ai_alliance_day, through the pass FUN_14013b810 and the executor FUN_14012b1f0) and the war
+// decision (preview_ai_war_day). (EU4's observer run formed 143 alliances on 1444.11.12 - 16, the first five days.)
+inline void preview_ai_diplomacy_schedule(preview_catalog& catalog, unsigned player, std::mt19937& dice) {
+	for(unsigned a = 1; a < catalog.countries.size(); ++a) {
+		auto& ca = catalog.countries[a];
+		ca.ai_diplomacy_due = false;
+		if(!ca.owned || a == player) continue;
+		if(ca.ai_diplomacy_next == 0) { ca.ai_diplomacy_next = preview_day(catalog.today + 1 + dice() % 5); continue; }
+		if(catalog.today < ca.ai_diplomacy_next) continue;
+		ca.ai_diplomacy_next = preview_day(catalog.today + 10 + dice() % 15);
+		ca.ai_diplomacy_due = true;
+	}
+}
 struct preview_ai_war_inputs {
 	std::vector<std::vector<uint16_t>> owned;
 	preview_threat_map threat;
@@ -572,10 +589,7 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 			count[0], count[1], count[2], count[3], count[4], count[5], count[6], count[7]);
 	for(unsigned a = 1; a < n; ++a) {
 		auto& ca = catalog.countries[a];
-		if(!ca.owned || a == player) continue;
-		if(ca.ai_diplomacy_next == 0) { ca.ai_diplomacy_next = preview_day(catalog.today + dice() % 25); continue; }
-		if(catalog.today < ca.ai_diplomacy_next) continue;
-		ca.ai_diplomacy_next = preview_day(catalog.today + 10 + dice() % 15);
+		if(!ca.owned || a == player || !ca.ai_diplomacy_due) continue;
 		++count[0];
 		if(ca.ai_war_plan) {
 			const unsigned t = ca.ai_war_plan;

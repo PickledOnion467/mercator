@@ -277,10 +277,13 @@ inline std::optional<std::pair<double, double>> preview_opinion_range(preview_ca
 		// has_core_claim / has_claim): have_core once when the holder has a core on a province the other owns, else
 		// have_claim once for a claim. Not per province.
 		// The AI's conquest wishes (FUN_140426b40, tooltip THEY_DESIRE): an AI-run holder (FUN_14075cb10) with wanted
-		// provinces (holder +0x470) of the other's (want_your_provinces), its subjects' (want_subject_provinces) or both
-		// (want_your_and_subject_provinces), -15 x their number x a strength factor (docs/EU4_DECOMPILED_RULES.md), at
-		// least -200. The AI's wishes are not modelled: where the AI could want them (a land border, or a core or claim)
-		// the range takes 0..-200 (an assumption about which pairs can carry wishes).
+		// provinces (holder +0x470, the save's conquer_prov: ai_wanted and ai_scored) of the other's (want_your_provinces),
+		// its subjects' (want_subject_provinces) or both (want_your_and_subject_provinces), the modifier's opinion (-15) x
+		// their number x a strength factor, rounded, at least the modifier's min (-200) (docs/EU4_DECOMPILED_RULES.md
+		// "The strength factor"). Strength (+0x96c8, FUN_14093ca70) = military tactics without discipline x (max manpower in
+		// thousands + 2 x the land force limit), at least 1; r = round(1000 x (holder + 1) / (other + 1)), below 1000
+		// r - (1000 - r) / 2 and at least 50, else 1000. (Before the AI's lists were modelled the range took 0..-200 for
+		// every bordering pair, which kept neighbours from allying: 9 of 78 HRE members allied by 1445 against EU4's 65.)
 		bool core = false, claim = false;
 		const auto check = [&](size_t p) {
 			auto const& profile = catalog.province_profiles[p];
@@ -293,7 +296,34 @@ inline std::optional<std::pair<double, double>> preview_opinion_range(preview_ca
 		}
 		if(core) add(op("have_core"));
 		else if(claim) add(op("have_claim"));
-		if(holder != catalog.player && (border || core || claim)) either(0, -200);
+		if(holder != catalog.player && (!a.ai_wanted.empty() || !a.ai_scored.empty())) {
+			int yours = 0, subjects = 0;
+			thread_local std::vector<uint16_t> seen;
+			seen.clear();
+			const auto count = [&](std::vector<std::pair<uint16_t, int>> const& list) {
+				for(auto const& [p, value] : list) {
+					if(value <= 0 || p >= catalog.owners.size() || std::ranges::find(seen, p) != seen.end()) continue;
+					seen.push_back(p);
+					const unsigned owner = catalog.owners[p];
+					if(owner == other) ++yours;
+					else if(owner && owner < catalog.countries.size() && catalog.countries[owner].overlord == other) ++subjects;
+				}
+			};
+			count(a.ai_wanted);
+			count(a.ai_scored);
+			if(yours || subjects) {
+				const auto found = catalog.opinion_modifiers.find(yours && subjects ? "want_your_and_subject_provinces" : yours ? "want_your_provinces" : "want_subject_provinces");
+				const double per = found == catalog.opinion_modifiers.end() ? 0.0 : double(found->second.opinion);
+				const double minimum = found == catalog.opinion_modifiers.end() ? -200.0 : double(found->second.min);
+				const auto strength = [&](preview_country const& k) {
+					const double tactics = k.military.military_tactics / std::max(1e-9, k.military.discipline);
+					return std::max(1.0, tactics * (k.economy.max_manpower / 1000.0 + 2.0 * k.economy.land_force_limit));
+				};
+				int64_t r = std::llround(1000.0 * (strength(a) + 1.0) / (strength(b) + 1.0));
+				r = r < 1000 ? std::max<int64_t>(50, r - (1000 - r) / 2) : 1000;
+				add(std::max(minimum, double(std::llround(per * (yours + subjects) * double(r) / 1000.0))));
+			}
+		}
 	}
 	{
 		double ties = 0;

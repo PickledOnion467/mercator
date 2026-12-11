@@ -332,7 +332,8 @@ struct preview {
 	std::mt19937 event_dice{preview_dice_seed("MERCATOR_EVENT_SEED", 0u)};
 	std::mt19937 ai_spend_dice{preview_dice_seed("MERCATOR_AI_SPEND_SEED", 4u)}; // the AI power spending's draws
 	std::mt19937 ai_build_dice{preview_dice_seed("MERCATOR_AI_BUILD_SEED", 5u)}; // the AI building spender's schedule draws
-	std::mt19937 ai_war_dice{preview_dice_seed("MERCATOR_AI_WAR_SEED", 2u)}; // the AI war tick's own draws, so other dice keep their sequence
+	std::mt19937 ai_war_dice{preview_dice_seed("MERCATOR_AI_WAR_SEED", 2u)};
+	std::mt19937 ai_alliance_dice{preview_dice_seed("MERCATOR_AI_ALLIANCE_SEED", 3u)}; // the alliance pass's 1-in-5 candidate rolls // the AI war tick's own draws, so other dice keep their sequence
 	std::mt19937 colony_dice{preview_dice_seed("MERCATOR_COLONY_SEED", 6u)}; // colony settler rolls (eu4_preview_colonies.hpp)
 	unsigned event_months = 0; // months since the start, for the on_actions pulses
 
@@ -1768,10 +1769,13 @@ struct preview {
 						if(id != player_id) preview_ai_buildings_day(data.catalog, id, year, ai_build_dice);
 				if(spent) preview_aggregate_economy(data.catalog);
 			}
+			// The AI's diplomacy ticks of the day (eu4_preview_ai_threat.hpp preview_ai_diplomacy_schedule), for the alliance
+			// offers and the war decisions below.
+			preview_ai_diplomacy_schedule(data.catalog, unsigned(frontend.playing_country()), ai_war_dice);
 			// The AI offers and accepts alliances (eu4_preview_ai_alliances.hpp, FUN_1405132b0 / FUN_14039d260);
 			// MERCATOR_NO_AI_ALLIANCES turns it off.
 			if(static const bool no_ai_alliances = std::getenv("MERCATOR_NO_AI_ALLIANCES") != nullptr; !no_ai_alliances)
-				{ const preview_clock_profile _p("ai_alliance_day"); preview_ai_alliance_day(data.catalog, unsigned(frontend.playing_country()), map_size_texels()); }
+				{ const preview_clock_profile _p("ai_alliance_day"); preview_ai_alliance_day(data.catalog, unsigned(frontend.playing_country()), map_size_texels(), ai_alliance_dice); }
 			// The AI declares wars (eu4_preview_ai_threat.hpp preview_ai_war_day); MERCATOR_NO_AI_WARS turns it off.
 			if(static const bool no_ai_wars = std::getenv("MERCATOR_NO_AI_WARS") != nullptr; !no_ai_wars)
 				{ const preview_clock_profile _p("ai_war_day"); preview_ai_war_day(data.catalog, unsigned(frontend.playing_country()), map_size_texels(), ai_war_dice); }
@@ -4231,6 +4235,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						}
 						dump << "claims " << claims << " fabricated " << data.catalog.fabricated_claims.size() << " fabricating " << data.catalog.fabrications.size()
 							<< " missions_completed " << missions << " countries " << mission_countries << " own " << own << " dead " << dead << '\n';
+						for(auto const& k : data.catalog.countries) {
+							if(!k.owned || k.allies.empty()) continue;
+							dump << "allies " << k.tag;
+							for(const auto ally : k.allies) if(ally < data.catalog.countries.size()) dump << ' ' << data.catalog.countries[ally].tag;
+							dump << '\n';
+						}
 					}
 				}
 				std::vector<std::tuple<double, uint64_t, std::string>> keys;

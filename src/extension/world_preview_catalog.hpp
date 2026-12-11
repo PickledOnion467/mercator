@@ -92,6 +92,11 @@ struct preview_country {
 	// eu4.exe's table at +0x1510; eu4_preview_ai_favors.hpp): target, favours in thousandths, trust bought with favours.
 	struct favor_relation { unsigned target = 0; int favors = 0; int trust_bought = 0; };
 	std::vector<favor_relation> favor_relations;
+	// The AI's diplomatic wishes and cooldowns (eu4_preview_ai_alliances.hpp): the minister's alliance wish records
+	// (minister +0xab0: target, score) and the relations' cooldown ends (relation +0x30: target, day).
+	std::vector<std::pair<unsigned, int>> ai_alliance_wishes;
+	std::vector<std::pair<unsigned, int>> diplomat_cooldowns;
+	std::vector<unsigned> ai_friendly; // the countries this AI's attitude is friendly towards (preview_ai_alliance_day)
 	bool gov_term_election = false;
 	bool gov_foreign_slave_rulers = false, gov_royal_marriage = true; // defaults_reform: royal_marriage = yes
 	// Reform flags nomad (is_nomad), native_mechanic (is_native_tribe) and allow_migration (is_migratory_tribe).
@@ -228,9 +233,11 @@ struct preview_country {
 	std::unordered_map<std::string, double> personality_applied; // the ruler personalities' modifiers in start_modifiers
 	bool personalities_rolled = false; // the ruler's personalities are complete (preview_ruler_personalities_month)
 	std::string ai_personality; // common/ai_personalities key drawn at the start (preview_start_ai_personalities)
-	// The AI's diplomacy tick and war plan (preview_ai_war_day): the next tick's day, and the planned war's target and start.
+	// The AI's diplomacy tick (preview_ai_diplomacy_schedule): the next tick's day and whether it runs today; the war plan
+	// (preview_ai_war_day): the planned war's target and start.
 	preview_day ai_diplomacy_next = 0, ai_war_plan_day = 0;
 	unsigned ai_war_plan = 0;
+	bool ai_diplomacy_due = false;
 	bool rank_defaulted = false; // the history sets no government_rank at the start (the default applies)
 	// Factions (common/factions) of the government's reforms, with their influence; the top one's modifier is applied
 	// (preview_sync_factions) and recorded in faction_applied.
