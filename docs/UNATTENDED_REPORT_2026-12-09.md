@@ -1336,3 +1336,7 @@ Wars across water never had a battle; AI armies now cross through sea zones when
 ## Discovery spreads (2026-12-10)
 
 Ported eu4.exe's discovery spread (FUN_1409d56a0, PROVINCE_DISCOVERY_YEARS_TECHNOLOGY 50, PROVINCE_DISCOVERY_YEARS_RELIGION 100): before, only a country with may_explore or a history entry knew the New World, so other countries with colonists could never colonise there. Choices: FUN_14040d2b0 taken as false (religion spread on); the random term in FUN_1409d5450's cross update left out. Checks: build clean, 11/11, exactness 1444 and 1445 identical, guard unchanged, serial = parallel (d67ccbbd / 0665e4a6).
+
+## Colonial range counts from colonial subjects' ports (2026-12-10)
+
+FUN_1403518f0 measures the colonial range from the colonial subjects' ports too (+0x1a18, flag +0x145); now counted. Checks: build clean, 11/11, exactness identical, guard unchanged, serial = parallel. Checked with MERCATOR_AI_COLONY_DEBUG: countries with a colonist that do not colonise have nothing known within range (Portugal in 1480: range 160, nearest known free province 382, nearest unknown is inland Tuat, which only Morocco's and the sub-Saharan group know), which is what eu4.exe's discovery and range rules allow.

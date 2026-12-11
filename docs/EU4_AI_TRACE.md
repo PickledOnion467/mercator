@@ -2139,7 +2139,7 @@ colonies (594 in progress in 1600, 864 in 1700), which is most of the developmen
   country owns, controls and cores, coastal with a port (+0x958 & 0x10, +0x550, core list +0x490), not blockaded
   (+0x958 & 0x40), must be within the colonial range. The distance is FUN_1402d2520; Mercator uses the distance
   between the provinces' unit positions (the same map pixels). Colonial subjects' ports (+0x1a18, flag +0x145) also
-  count in eu4.exe; not modelled (no colonial nations).
+  count in eu4.exe; counted since 2026-12-10 (colonial nations exist now).
 - **Colonial range** (FUN_140350150): the technology's `range` (+0x2440 + 0x50: the dip levels' values, which add
   up: 60 at 0, 160 at 3, 275 at 7 ...) x (1000 + modifier 0x79, the percentage `range` of ideas, e.g. Exploration
   +0.5) / 1000, in integers.

@@ -298,12 +298,20 @@ inline std::vector<uint16_t> preview_ai_colonies_month(preview_catalog& catalog,
 				continue;
 			}
 		}
+		// The range counts from the country's ports and from its colonial subjects' (FUN_1403518f0: the subjects of
+		// +0x1a18 with the colonial flag +0x145).
 		std::vector<uint16_t> ports;
-		for(size_t p = 1; p < n; ++p)
-			if(catalog.owners[p] == c && p < catalog.controllers.size() && catalog.controllers[p] == c && catalog.province_profiles[p].coastal &&
-					std::ranges::find(catalog.province_profiles[p].core_countries, c) != catalog.province_profiles[p].core_countries.end() &&
+		for(size_t p = 1; p < n; ++p) {
+			const unsigned o = catalog.owners[p];
+			if(!o || o >= catalog.countries.size()) continue;
+			auto const& owner = catalog.countries[o];
+			const bool colonial_subject = owner.overlord == c && (owner.subject_type == "colony" || owner.subject_type == "crown_colony" ||
+				owner.subject_type == "private_enterprise" || owner.subject_type == "self_governing_colony");
+			if((o == c || colonial_subject) && p < catalog.controllers.size() && catalog.controllers[p] == o && catalog.province_profiles[p].coastal &&
+					std::ranges::find(catalog.province_profiles[p].core_countries, o) != catalog.province_profiles[p].core_countries.end() &&
 					!(p < catalog.province_blockaded.size() && catalog.province_blockaded[p]))
 				ports.push_back(uint16_t(p));
+		}
 		if(ports.empty()) continue;
 		// FUN_140350150: the technology's range (the dip levels' `range`, which add up) x (1 + modifier 0x79, the
 		// percentage `range` of ideas and policies, which start_modifiers holds together with the technology's).
