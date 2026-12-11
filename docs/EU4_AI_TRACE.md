@@ -2840,3 +2840,44 @@ conquerors, the widest seen by 127 (POL; ORI 125, CAS 119). The heavy entries we
 Mercator now tests the conqueror's knowledge of the observer's capital (preview_knows_province, as the rival and
 alliance lists do).
 
+## Vassalization in peace: the domineering attitude and the vassal score (read 2026-12-11, not yet ported)
+
+The study run makes 12 new vassals (vassal, march, daimyo_vassal) by 1456, all by monarchies (TUR, ENG x2, POL, SRV,
+AZT, ASK x2, MLC, VIJ, JNP, OTO x4); Mercator makes none (its peace takes provinces only).
+
+**The peace option** (FUN_1409afa30, ENFORCED_VASSALAGE). Value PEACE_TERMS_VASSAL_BASE_MULT x PEACE_TERMS_BASE_SCORE
+(5000 points against a province's 10 - 90) when: FUN_1403ae8f0 (GetRelativeStrength) of the target against the
+receiver is at most 330 (660 when the receiver's government is nomad, +0x1c0) unless the receiver's religion flag
++0x589 and a DLC hold; not both governments nomad; the item is the receiver's own; the receiver has at most 2 subjects
+whose type has the +0x14a flag (6 with FUN_14009a4c0); the target's opinion of the receiver is not below -100; and
+either the option is the war goal's (vtable +0x140; po_become_vassal in the war goal's peace_options) or the
+receiver's attitude towards the target has the +0x28 flag (the domineering attitude, vtable 141c3b658). Cost
+(FUN_1409af770): PEACE_COST_BECOME_VASSAL x the target's whole-country value (+0x188, or +0x184 as the war goal's
+option). Prestige (FUN_1409aed40): PO_BECOME_VASSAL_PRESTIGE x the target's +0xe24 (x the war goal's prestige factor
++0x17c as its option), at most DAT_14233f920, x (1 - a strength ratio). Execution FUN_1409cbeb0 reads
+PO_BECOME_VASSAL_AE x +0xe24 / 2 ("AddBadBoy") and runs the observer loop that only reaches countries whose capital
+the overlord has discovered; the sign handling of its two branches is still to be read.
+
+**Domineering** (FUN_1400e7cd0): 0 for a rival (+0x2248) and with an overlord tie either way; else 50000 when the AI
+strategy's vassal score of the target (+0x188 map, FUN_14017d790) or the +0x1b0 map (FUN_14017d7f0, 0 below a trust
+define) is at least 100, and the antagonize map (+0x110) holds more than 99 or the +0x1b0 value is above 99.
+
+**The vassal score** (AddVassalScore FUN_14017f220 into the +0x188 map through FUN_14017fa80: adds to an entry, drops
+it below 1, inserts only positive values; a log +0x168 keeps the last-updated 1 (ai_capitalist), 2, or 3
+(ai_diplomat) targets, + 2 in a +0x2440 case not identified, and drops the oldest from the map). Written by the
+befriend builder FUN_14018c8f0 for A and each B that A knows, not A's subject, not in A's historical rivals, of the
+same nomad status: -1000 (removing) when A has an overlord, B is a historical rival, B's opinion of A is below -24, A
+has more than 2 subjects of the +0x14a kind, FUN_1403dd0c0 (a country whose provinces cost at most 100 war score) holds
+for A, or A's government is neither a royal-marriage nor a monarchy government (FUN_1407abed0 +0x1b8 / FUN_1407ac1a0
++0xf0, identified by behaviour: the marriage hint HINT_GOVTYPE and the ruler's dynasty; the parse-order offset table
+above disagrees for these two), or neither route holds:
+- bVar6: neighbours (FUN_1401292e0), B would accept vassalization by A (FUN_14038e6e0, the diplomatic acceptance:
+  DIPLO_ATTITUDE, _BASE_TAX, _MILITARY_POWER, _TRUST ..., VASSALIZE_BASE_DEVELOPMENT_CAP) at 1 or more, same religion
+  group (+0xf30 +0xd8), no relation flag 8, and same culture group (+0x1228 +0x88) unless bordering;
+- bVar7: neighbours, same religion group, no flag 8, border distance at most DIPLOMATIC_INTEREST_DISTANCE / 2 (0
+  without ports on both sides), B's provinces cost A at most 100 war score (FUN_1403dd0c0) and A at least 3x B's
+  strength (FUN_1403ae8f0 >= 3000); not when bVar5 (B near, antagonize above 200, owning a province A wants) or allied.
+Otherwise the value is ((B's provinces +0x1344 + 2) x 50 - border distance) x 2, set to 0 unless a draw rand % (2 x
+log size + 5) is at most bVar6 or the attitude is already domineering; on the bVar7 route it is also added to the
+antagonize map, so the target's antagonize passes 99 with it.
+
