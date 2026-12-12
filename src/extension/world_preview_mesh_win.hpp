@@ -14,7 +14,11 @@ struct preview_mesh_scene {
 };
 
 class preview_meshes {
-	static constexpr GLint material_unit = 17;
+	// Units material_unit .. +7 (diffuse, normal, specular, tree tint, geography, season, flag atlas, unit colours). They
+	// must not overlap the map's shared units this program also samples (preview_second_season_unit 23, winter 24, snow
+	// noise 25): at 17 the flag atlas sat on 23, and trees blended it in as the next season's colours. 40 .. 47 is clear of
+	// every unit the map uses (up to the rivers' and coast's 30s) and within GL 3.3's guaranteed 48.
+	static constexpr GLint material_unit = 40;
 	struct model_instance {
 		glm::vec4 pose;
 		float height;
