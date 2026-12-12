@@ -1198,6 +1198,24 @@ inline std::vector<uint16_t> preview_ai_peace_day(preview_catalog& catalog, unsi
 			}
 			log_cap = cap;
 			log_cost = terms.cost;
+			// MERCATOR_AI_PEACE_DEBUG: a deal left empty although the winner occupies land, with each candidate's inputs.
+			if(debug && cap > 0 && terms.provinces.empty() && terms.vassals.empty()) {
+				auto const& win_side = attacking ? war.attackers : war.defenders;
+				auto const& lose_side = attacking ? war.defenders : war.attackers;
+				auto const& r = catalog.countries[winner];
+				std::fprintf(stderr, "ai empty deal %s %s score %d cap %d governing %.0f/%.0f overextension %.1f wanted %zu scored %zu\n", r.tag.c_str(), catalog.countries[loser].tag.c_str(),
+					ws, cap, preview_governing_used(catalog, winner), preview_governing_capacity(r), r.overextension, r.ai_wanted.size(), r.ai_scored.size());
+				for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p) {
+					if(std::ranges::find(lose_side, catalog.owners[p]) == lose_side.end() || std::ranges::find(win_side, catalog.controllers[p]) == win_side.end()) continue;
+					auto const& prof = catalog.province_profiles[p];
+					int adjacent = 0;
+					if(p < catalog.neighbors.size()) for(const auto q : catalog.neighbors[p]) if(q < catalog.owners.size() && catalog.owners[q] == winner) ++adjacent;
+					std::fprintf(stderr, "  candidate %u owner %s core %d claim %d adjacent %d cost %.1f value %.1f\n", unsigned(prof.original_id), catalog.countries[catalog.owners[p]].tag.c_str(),
+						int(std::ranges::find(prof.core_countries, winner) != prof.core_countries.end()), int(std::ranges::find(prof.claim_countries, winner) != prof.claim_countries.end()),
+						adjacent, preview_peace_province_cost(catalog, uint16_t(p), war),
+						preview_ai_province_term_value(catalog, war, winner, uint16_t(p), preview_governing_used(catalog, winner), attacking));
+				}
+			}
 			static const bool vassal_debug = std::getenv("MERCATOR_AI_VASSAL_DEBUG") != nullptr;
 			if(vassal_debug) {
 				const unsigned receiver = attacking ? a : d;

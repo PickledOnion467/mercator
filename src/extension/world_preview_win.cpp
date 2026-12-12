@@ -4291,6 +4291,20 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								spying += k.spying.size();
 								improving += k.improving.size();
 							}
+							size_t scored_total = 0, scored_countries = 0, wanted_total = 0;
+							for(auto const& k : data.catalog.countries)
+								if(k.owned) { scored_total += k.ai_scored.size(); scored_countries += !k.ai_scored.empty(); wanted_total += k.ai_wanted.size(); }
+							// MERCATOR_CONQ_DUMP: each AI's wanted and scored provinces (EU4 ids) as `conq TAG id:value ...`, for the
+							// save's ai conquer_prov.
+							if(std::getenv("MERCATOR_CONQ_DUMP"))
+								for(auto const& k : data.catalog.countries) {
+									if(!k.owned || (k.ai_wanted.empty() && k.ai_scored.empty())) continue;
+									dump << "conq " << k.tag;
+									for(auto const& [p, v] : k.ai_wanted) dump << " " << data.catalog.province_profiles[p].original_id << ":" << v;
+									for(auto const& [p, v] : k.ai_scored) dump << " " << data.catalog.province_profiles[p].original_id << ":" << v;
+									dump << "\n";
+								}
+							dump << "conquer_prov " << scored_total << " countries " << scored_countries << " wanted " << wanted_total << ' ';
 							dump << "vassal_scores " << scores << " domineering " << domineering << " subjects " << subjects << " hostile " << hostile << " claims " << claims_held << " forts " << forts_held
 								<< " alliances " << alliance_ends / 2 << " royal_marriages " << marriages / 2 << " guarantees " << guarantees
 								 << " spy_networks " << networks << " at_20 " << networks_20 << " spying " << spying << " improving " << improving;

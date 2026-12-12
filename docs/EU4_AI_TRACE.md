@@ -3114,3 +3114,12 @@ Checked and not the cause of the defenders' missing help (EU4: 68% of defenders 
 those helped; Mercator about 45% helped): capital distance of new alliances (median 108 vs EU4 89), trust between
 allies (EU4 mean 50.6 / 51.7 / 60.8 / 68.3 in 1446 / 1450 / 1460 / 1470, in steps of 5: the favours-for-trust purchase
 Mercator ports), regiments (4,275 vs 3,892 in 1477) and treasuries (122,830 vs 125,334 in 1477).
+
+**Interest lists and empty peace deals (2026-12-12).** MERCATOR_AI_PEACE_DEBUG now lists a deal left empty although
+the winner occupies land, with each candidate's core, claim, adjacency and value: the 25-year run's empty deals are
+provinces with neither core, claim, adjacency nor interest (PEACE_TERMS_PROVINCE_NO_INTEREST_MULT 0), as eu4.exe
+values them. MERCATOR_CONQ_DUMP writes each AI's wanted and scored provinces into the state dump (`conq TAG
+id:value`). Against the study's 1446.1.1 save (628 countries in both): 4,551 entries common, 2,705 EU4 only, 1,950
+Mercator only; with the mission entries counted the totals are close (6,501 vs 7,256). 445 of the EU4-only entries are
+at the 400 ceiling, mostly unowned land (France: 31 North American provinces, 2568 - 2598), which Mercator's list
+leaves out; they bear on colonization, not on war.
