@@ -7133,10 +7133,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				}) == 3, "French estates not decided from the estate triggers and starting reforms");
 				require(french.merchants == 2 && std::abs(french.trade_efficiency_bonus) < 1e-9,
 					"French merchants or trade efficiency not derived from base_values");
-				constexpr std::array management_pages{preview_management_page::government, preview_management_page::diplomacy,
-					preview_management_page::economy, preview_management_page::military, preview_management_page::technology,
-					preview_management_page::ideas, preview_management_page::religion,
-					preview_management_page::missions, preview_management_page::court, preview_management_page::subjects,
+				// Court first: the top bar's flag opens the country window there, as EU4 does, and the other tabs are in that window.
+				constexpr std::array management_pages{preview_management_page::court, preview_management_page::government,
+					preview_management_page::diplomacy, preview_management_page::economy, preview_management_page::military,
+					preview_management_page::technology, preview_management_page::ideas, preview_management_page::religion,
+					preview_management_page::missions, preview_management_page::subjects,
 					preview_management_page::trade, preview_management_page::stability, preview_management_page::decisions,
 					preview_management_page::estates};
 				for(const auto page : management_pages) {
@@ -7148,7 +7149,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						page == preview_management_page::trade || page == preview_management_page::stability ||
 						page == preview_management_page::decisions || page == preview_management_page::estates;
 					if(!tab && optional_page && std::getenv("MERCATOR_UI_LAYOUT")) continue;
-					require(tab.has_value(), "External management tab is missing");
+					if(!tab) throw std::runtime_error("External management tab is missing: " +
+						simple_fs::native_to_utf8(std::wstring(management_page_labels[unsigned(page)])));
 					click(*tab);
 					require(view.frontend.visible_management() == page && view.selected == other.capital && view.country == france &&
 						!view.clock.running, "A management tab changed the map selection, player country, or calendar state");

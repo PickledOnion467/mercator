@@ -1278,7 +1278,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				catalog.pulses.push_back(std::move(pulse));
 			}
 		}
-		// Ruler titles (common/government_names), for [Root.Monarch.GetTitle] in event texts.
+		// Ruler, heir and consort titles (common/government_names), for [Root.Monarch.GetTitle] and the court view.
 		{
 			auto paths = files.list("common/government_names", ".txt");
 			std::ranges::sort(paths);
@@ -1294,7 +1294,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					for(auto part = document->nodes[top].first_child; part; part = document->nodes[part].next_sibling) {
 						auto const& p = document->nodes[part];
 						if(p.key == "trigger" && p.block) name.trigger = part;
-						auto* titles = p.key == "ruler_male" ? &name.ruler_male : p.key == "ruler_female" ? &name.ruler_female : nullptr;
+						auto* titles = p.key == "ruler_male" ? &name.ruler_male : p.key == "ruler_female" ? &name.ruler_female :
+							p.key == "heir_male" ? &name.heir_male : p.key == "heir_female" ? &name.heir_female :
+							p.key == "consort_male" ? &name.consort_male : p.key == "consort_female" ? &name.consort_female : nullptr;
 						if(!titles || !p.block) continue;
 						for(auto rank = p.first_child; rank; rank = document->nodes[rank].next_sibling) {
 							const auto level = std::atoi(document->nodes[rank].key.c_str());
@@ -1972,6 +1974,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		// the state window's (interface/provinceview.gui: CULTURE, VIEW_STATE_EDICTS) and the texts its update sets
 		// (FUN_141350e10: NO_CURRRENT_EDICT, as spelled in eu4.exe; FUN_141351fd0: NO_EDICT_PLAIN).
 		for(auto key : {"CULTURE", "VIEW_STATE_EDICTS", "NO_CURRRENT_EDICT", "NO_EDICT_PLAIN"}) catalog.event_texts.try_emplace(key);
+		// The court view's (FUN_140ed2be0, FUN_140ecd760, FUN_140a524e0; countrycourtview.gui SELECT_ADVISOR, DOMESTIC_BACK).
+		for(auto key : {"HEIR_AGE", "HEIR_CLAIM", "CLAIM_WEAK", "CLAIM_AVERAGE", "CLAIM_STRONG", "NO_HEIR", "NO_QUEEN", "NO_ADVISOR",
+				"COUVIEW_MCOST", "CV_COURT_POWER", "SELECT_ADVISOR", "DOMESTIC_BACK"})
+			catalog.event_texts.try_emplace(key);
 		fill_preview_localisation(files, catalog.event_texts);
 		for(auto const& [name, effects] : province_rules.static_modifiers) catalog.named_modifiers.try_emplace(name, effects.modifiers);
 		for(size_t tree = 0; tree < technologies.size(); ++tree)

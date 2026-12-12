@@ -74,9 +74,49 @@ The value rows are what EU4 shows after its setup; Mercator's start screen shows
 
 ## Country window
 
-Mercator opens on Government, EU4 on Court. The tab row sits about 20 px lower in Mercator (y 216 vs 194 at 3440x1440).
-Court: EU4 shows ruler, heir and consort with stats and ages and three advisor slots with costs; Mercator's court page
-is mostly empty.
+`compare_court.png` (Mercator `merc3440/37_court.png`).
+
+Fixed:
+
+- The top bar's flag now opens Court, as in EU4.
+- The window now sits where EU4 puts its country views: (0, 140), with the background at (-7, -10)
+  (countrycourtview.gui). Its rows now line up with EU4's to within 3 px.
+- The court page is rebuilt on countrycourtview.gui's positions. EU4's borderSize 4 on its text boxes is modelled
+  as 4 px padding and a box tall enough that the text starts 4 px down.
+- Ruler, heir and consort lines follow FUN_140ed2be0:
+  - the ruler is the government_names title, a space and the name;
+  - the heir and consort are their title, ": " and the name;
+  - the title is the first government_names entry whose trigger holds, by rank, and the heir and consort lists are now
+    imported;
+  - each line has its gender icon;
+  - ages use HEIR_AGE;
+  - the consort has a skills row;
+  - without an heir or consort the line reads NO_HEIR / NO_QUEEN.
+- The heir's claim follows FUN_140a524e0: HEIR_CLAIM with CLAIM_WEAK, CLAIM_AVERAGE or CLAIM_STRONG, split at
+  CLAIM_STRENGTH_WEAK_THRESHOLD and CLAIM_STRENGTH_AVERAGE_THRESHOLD, then " (claim to two decimals)" in the same colour.
+  The crown shows from AGE_OF_ADULTHOOD.
+- The heir button follows FUN_140ed1ad0: disinherit with Leviathan in a non-elective monarchy with heirs; support heir
+  in an elective one.
+- Advisor rows follow FUN_140ecd760:
+  - each row has a portrait frame, religion and culture rings, the advisor's name (or NO_ADVISOR), skill and salary
+    (COUVIEW_MCOST);
+  - on the right: the monthly gain in a large number (§W, or §R below zero), a bar of power against the most power that
+    can be held (POWER_MAX), and CV_COURT_POWER.
+- Advisor slots open EU4's Select Advisor overlay (court_select) with the hiring list and a Back button. The list
+  holds every category; EU4 filters it by the slot clicked.
+- Mercator's text renderer now draws EU4's inline colour codes ("Age: §Y41§!") in their colours.
+
+Remaining:
+
+| Item | EU4 | Mercator | Kind |
+| --- | --- | --- | --- |
+| Personality icons (ruler 3 slots, heir, consort) | shown | missing: the icon comes from FUN_1408efc40, not traced; day-zero personalities are rolled monthly in Mercator | layout; simulation |
+| Heir claim | 95.42 | 95.00 (the history value) | simulation |
+| National focus | Diplomatic (checked) | none at the start | simulation / day zero |
+| Monthly gain, power | 6 / 7 / 6, 84 / 98 / 84 | 7 / 5 / 7, 98 / 70 / 98 | follows from the focus and the top bar's power gap |
+| Abdicate and disinherit buttons | enabled | dimmed: not simulated | simulation |
+| Advisor "active for" age | shown with an advisor | missing | layout |
+| Window header | Court title 2-3 px lower | | layout |
 
 ## Input
 

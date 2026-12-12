@@ -1016,7 +1016,10 @@ struct preview_catalog {
 	std::string current_age_key; // common/ages key of the age in effect
 	unsigned institutions_undecided = 0; // countries whose start institutions could not be decided
 	// common/government_names, in file order: the first entry whose trigger holds names the ruler's title by rank.
-	struct government_name { uint32_t document = 0, trigger = 0; std::array<std::string, 4> ruler_male, ruler_female; };
+	struct government_name {
+		uint32_t document = 0, trigger = 0;
+		std::array<std::string, 4> ruler_male, ruler_female, heir_male, heir_female, consort_male, consort_female;
+	};
 	std::vector<government_name> government_names;
 	// common/event_modifiers: the localised name and the effect lines ("Production Efficiency +10%"), for tooltips.
 	std::unordered_map<std::string, std::pair<std::wstring, std::wstring>> modifier_texts; // English localisation of event titles, descriptions, options

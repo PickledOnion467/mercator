@@ -8009,6 +8009,26 @@ inline void preview_run_pulses(preview_catalog& catalog, unsigned country, unsig
 		}
 	}
 }
+// A court member's title (eu4.exe FUN_140315ad0 ruler, FUN_1403161a0 heir, FUN_140315f20 consort): the first
+// common/government_names entry whose trigger holds names it by government rank, the female list first for a woman. An
+// undecided trigger ends the search, and no entry gives no title.
+enum class preview_court_member { ruler, heir, consort };
+inline std::wstring preview_court_title(preview_catalog const& catalog, unsigned country, preview_court_member member, bool female) {
+	if(!country || country >= catalog.countries.size()) return {};
+	auto const& nation = catalog.countries[country];
+	for(auto const& entry : catalog.government_names) {
+		const auto holds = entry.trigger ? preview_eval_trigger(*catalog.event_documents[entry.document], entry.trigger, {&catalog, country, 1444}) : std::optional<bool>(true);
+		if(!holds) return {};
+		if(!*holds) continue;
+		const auto rank = std::clamp(nation.rank, 1u, 3u);
+		auto const& male_list = member == preview_court_member::ruler ? entry.ruler_male : member == preview_court_member::heir ? entry.heir_male : entry.consort_male;
+		auto const& female_list = member == preview_court_member::ruler ? entry.ruler_female : member == preview_court_member::heir ? entry.heir_female : entry.consort_female;
+		auto const& title_key = (female && !female_list[rank].empty() ? female_list : male_list)[rank];
+		if(const auto label = catalog.event_texts.find(title_key); label != catalog.event_texts.end() && !label->second.empty()) return label->second;
+		return {};
+	}
+	return {};
+}
 // An event's text for the event window: its localisation with EU4's formatting removed (\n -> line break, the §X
 // colour codes and £icon£ marks dropped) and the country names [Root.GetName] / [Root.GetAdjective] filled in. Other
 // [..] and $..$ placeholders are left as written (not modelled). [Root.Monarch.GetTitle] is the government_names title. A missing key shows the key, as EU4 does.
@@ -8026,17 +8046,7 @@ inline std::wstring preview_event_text(preview_catalog const& catalog, std::stri
 	if(country && country < catalog.countries.size() && out.find(L"[Root.Monarch.") != out.npos && !catalog.countries[country].ruler.empty()) {
 		auto const& nation = catalog.countries[country];
 		const bool female = nation.ruler_female;
-		std::wstring title;
-		// The first common/government_names entry whose trigger holds; an undecided one ends the search (no title).
-		for(auto const& entry : catalog.government_names) {
-			const auto holds = entry.trigger ? preview_eval_trigger(*catalog.event_documents[entry.document], entry.trigger, {&catalog, country, 1444}) : std::optional<bool>(true);
-			if(!holds) break;
-			if(!*holds) continue;
-			const auto rank = std::clamp(nation.rank, 1u, 3u);
-			auto const& title_key = (female && !entry.ruler_female[rank].empty() ? entry.ruler_female : entry.ruler_male)[rank];
-			if(const auto label = catalog.event_texts.find(title_key); label != catalog.event_texts.end() && !label->second.empty()) title = label->second;
-			break;
-		}
+		const std::wstring title = preview_court_title(catalog, country, preview_court_member::ruler, female);
 		std::array<std::pair<std::wstring_view, std::wstring>, 5> monarch{{
 			{L"[Root.Monarch.GetTitle]", title}, {L"[Root.Monarch.GetName]", nation.ruler},
 			{L"[Root.Monarch.GetHerHis]", female ? L"her" : L"his"}, {L"[Root.Monarch.GetSheHe]", female ? L"she" : L"he"},

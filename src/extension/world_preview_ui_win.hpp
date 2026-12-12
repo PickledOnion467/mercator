@@ -579,9 +579,29 @@ class preview_world_interface {
 				text_rect.bottom = std::max(text_rect.top, text_rect.bottom - pad_y);
 				const auto text_clip = native_rect(intersect(logical_rect(text_rect), visible));
 				const int glyph_pixels = font ? int(std::lround(unit * node.scale * font->line_height)) : 0;
+				// Colour codes inside the text (EU4's "Age: §Y41§!") colour their part; the font's own textcolors come first.
+				const std::function<std::optional<COLORREF>(wchar_t)> inline_codes = [&](wchar_t code) -> std::optional<COLORREF> {
+					const auto font_colors = font_text_colors.find(node.font.empty() ? std::string("vic_18") : node.font);
+					if(font_colors != font_text_colors.end())
+						if(const auto found = font_colors->second.find(code); found != font_colors->second.end()) return found->second;
+					if(const auto found = text_colors.find(code); found != text_colors.end()) return found->second;
+					return std::nullopt;
+				};
+				const std::wstring_view coded_view = style.text;
+				const bool inline_coded = coded_view.find(L'\u00a7') != coded_view.npos;
+				std::wstring plain_text; // the text without its codes, for measuring and the system-font fallback
+				if(inline_coded) {
+					for(size_t k = 0; k < coded_view.size(); ++k) {
+						if(coded_view[k] == L'\u00a7') { ++k; continue; }
+						plain_text += coded_view[k];
+					}
+					style.text = plain_text;
+				}
 				const bool drawn = font && (wrap ?
-					font->draw_lines(out, style.text, text_clip, glyph_pixels, node.alignment, color, node.shadow) :
-					font->draw(out, style.text, text_clip, glyph_pixels, node.alignment, color, node.shadow));
+					font->draw_lines(out, inline_coded ? coded_view : style.text, text_clip, glyph_pixels, node.alignment, color, node.shadow,
+						inline_coded ? &inline_codes : nullptr) :
+					font->draw(out, inline_coded ? coded_view : style.text, text_clip, glyph_pixels, node.alignment, color, node.shadow,
+						inline_coded ? &inline_codes : nullptr));
 				if(!drawn) font_audit_note("fallback", node.name, style.text);
 				else if(wrap && glyph_pixels > 0) {
 					if(font->wrapped_height(style.text, int(text_rect.right - text_rect.left), glyph_pixels) > text_rect.bottom - text_rect.top)
@@ -967,10 +987,26 @@ class preview_world_interface {
 			std::ifstream metrics(catalog.asset(definition));
 			return !atlas.rgba.empty() && metrics && ui::bitmap_font_metrics::load(metrics, atlas.width, atlas.height);
 		}
-		// Glyph coverage tints `ink`; an optional soft shadow keeps text legible on textured art.
+		// Glyph coverage tints `ink`; an optional soft shadow keeps text legible on textured art. EU4's inline colour codes
+		// (§X starts colour X, §! returns to `ink`) colour the characters after them when `codes` resolves the letters.
 		bool draw(canvas const& out, std::wstring_view source, RECT rect, int pixels, ui::alignment alignment = ui::alignment::centered,
-				COLORREF ink = RGB(235, 231, 217), bool shadow = false) const {
+				COLORREF ink = RGB(235, 231, 217), bool shadow = false, std::function<std::optional<COLORREF>(wchar_t)> const* codes = nullptr) const {
 			if(atlas.rgba.empty() || pixels <= 0) return false;
+			std::wstring plain;
+			std::vector<COLORREF> inks;
+			if(codes && source.find(L'\u00a7') != source.npos) {
+				COLORREF current = ink;
+				for(size_t k = 0; k < source.size(); ++k) {
+					if(source[k] == L'\u00a7' && k + 1 < source.size()) {
+						const auto code = source[++k];
+						current = code == L'!' ? ink : (*codes)(code).value_or(current);
+						continue;
+					}
+					plain += source[k];
+					inks.push_back(current);
+				}
+				source = plain;
+			}
 			// Too long for the box: cut with an ellipsis as EU4 does rather than leave the installed font.
 			const auto fitted = fit(source, MulDiv(int(rect.right - rect.left), line_height, pixels));
 			if(!fitted) return false;
@@ -982,10 +1018,17 @@ class preview_world_interface {
 				alignment == ui::alignment::right ? int(rect.right - scaled(width)) : int(rect.left);
 			const int top = int(rect.top + rect.bottom - pixels) / 2;
 			GdiFlush();
-			const auto pass = [&](int dx, int dy, std::array<unsigned, 3> tone, unsigned strength) {
+			const auto pass = [&](int dx, int dy, std::array<unsigned, 3> base_tone, unsigned strength, bool coloured) {
 				int advance = 0;
 				unsigned previous = 0;
+				size_t position = 0;
 				for(const auto character : label) {
+					auto tone = base_tone;
+					if(coloured && !inks.empty()) {
+						const auto c = inks[std::min(position, inks.size() - 1)];
+						tone = {unsigned(GetBValue(c)), unsigned(GetGValue(c)), unsigned(GetRValue(c))};
+					}
+					++position;
 					const auto id = ui::bitmap_font_code(character);
 					const auto& g = glyphs[id];
 					advance += kerning[previous * 256 + id];
@@ -1008,21 +1051,21 @@ class preview_world_interface {
 			};
 			if(shadow) {
 				const int offset = std::max(1, pixels / 14);
-				pass(offset, offset, {8u, 10u, 12u}, 170u);
+				pass(offset, offset, {8u, 10u, 12u}, 170u, false);
 			}
-			pass(0, 0, {unsigned(GetBValue(ink)), unsigned(GetGValue(ink)), unsigned(GetRValue(ink))}, 255u);
+			pass(0, 0, {unsigned(GetBValue(ink)), unsigned(GetGValue(ink)), unsigned(GetRValue(ink))}, 255u, true);
 			return true;
 		}
 		// Word-wrapped text from the top of `rect`, one line per `pixels`; false if a glyph is missing.
 		bool draw_lines(canvas const& out, std::wstring_view text, RECT rect, int pixels, ui::alignment alignment,
-				COLORREF ink, bool shadow) const {
+				COLORREF ink, bool shadow, std::function<std::optional<COLORREF>(wchar_t)> const* codes = nullptr) const {
 			if(atlas.rgba.empty() || pixels <= 0) return false;
 			const auto lines = wrap(text, MulDiv(int(std::max(1L, rect.right - rect.left)), line_height, pixels));
 			if(!lines) return false;
 			int top = int(rect.top);
 			for(auto const& line : *lines) {
 				if(top >= rect.bottom) break;
-				if(!line.empty()) draw(out, line, {rect.left, top, rect.right, std::min(rect.bottom, LONG(top + pixels))}, pixels, alignment, ink, shadow);
+				if(!line.empty()) draw(out, line, {rect.left, top, rect.right, std::min(rect.bottom, LONG(top + pixels))}, pixels, alignment, ink, shadow, codes);
 				top += pixels;
 			}
 			return true;
@@ -3269,6 +3312,97 @@ class preview_world_interface {
 			unsigned ships_queued = 0;
 			for(auto const& r : catalog.recruitments) ships_queued += r.province == province && !catalog.unit_types[r.type].land();
 			owned_values.emplace_back("province_naval_queue", std::to_wstring(ships_queued));
+		}
+		// The court view's texts (eu4.exe FUN_140ed2be0 and the advisor rows' FUN_140ecd760), localised from the game files:
+		// - ruler: the government_names title, a space, the name; heir and consort: their title, ": ", the name;
+		// - ages: HEIR_AGE; the heir's claim: HEIR_CLAIM with CLAIM_WEAK / CLAIM_AVERAGE / CLAIM_STRONG below
+		//   CLAIM_STRENGTH_WEAK_THRESHOLD / CLAIM_STRENGTH_AVERAGE_THRESHOLD, then " (" + the claim to two decimals (cut) + ")"
+		//   in the same colour (FUN_140a524e0); the crown shows from AGE_OF_ADULTHOOD;
+		// - each advisor row: the advisor's name (NO_ADVISOR without one), skill and monthly salary (two decimals cut,
+		//   COUVIEW_MCOST); on the right the monthly gain in that power (§W, §R below zero), CV_COURT_POWER with the whole
+		//   stored power, and a bar filled by power / the most power that can be held (FUN_14037f280: POWER_MAX, and never
+		//   less than what is held), at least 1%.
+		if(nation_country) {
+			const auto loc = [&](char const* key) {
+				const auto found = catalog.event_texts.find(key);
+				return found != catalog.event_texts.end() && !found->second.empty() ? found->second : simple_fs::utf8_to_native(key);
+			};
+			const auto fill = [](std::wstring text, std::wstring_view name, std::wstring const& value) {
+				const std::wstring mark = L"$" + std::wstring(name) + L"$";
+				for(size_t at; (at = text.find(mark)) != text.npos;) text.replace(at, mark.size(), value);
+				return text;
+			};
+			const auto cut2 = [](double v) {
+				const long long k = (long long)(v * 1000.0);
+				const long long a = k < 0 ? -k : k;
+				wchar_t buffer[48];
+				std::swprintf(buffer, 48, L"%s%lld.%02lld", k < 0 ? L"-" : L"", a / 1000, (a % 1000) / 10);
+				return std::wstring(buffer);
+			};
+			const auto named = [](std::wstring const& title, std::wstring_view separator, std::wstring const& name) {
+				return title.empty() ? name : title + std::wstring(separator) + name;
+			};
+			const auto age_of = [&](int birth, int fallback) {
+				const int age = birth != INT_MIN ? (int(catalog.today) - birth) / 365 : fallback;
+				return age >= 0 ? fill(loc("HEIR_AGE"), L"AGE", std::to_wstring(age)) : std::wstring{};
+			};
+			const auto join = [](std::wstring const& name, std::wstring const& dynasty) { return dynasty.empty() || name.empty() ? name : name + L" " + dynasty; };
+			owned_values.emplace_back("cv_ruler", named(preview_court_title(catalog, nation_country, preview_court_member::ruler, nation.ruler_female), L" ",
+				join(nation.ruler, nation.ruler_dynasty)));
+			owned_values.emplace_back("cv_ruler_gender", nation.ruler_female ? L"1" : L"2");
+			owned_values.emplace_back("cv_ruler_age", age_of(nation.ruler_birth, nation.ruler_age));
+			if(!nation.heir.empty()) {
+				owned_values.emplace_back("cv_heir", named(preview_court_title(catalog, nation_country, preview_court_member::heir, nation.heir_female), L": ",
+					join(nation.heir, nation.heir_dynasty)));
+				owned_values.emplace_back("cv_heir_shown", L"yes");
+				owned_values.emplace_back("cv_heir_gender", nation.heir_female ? L"1" : L"2");
+				owned_values.emplace_back("cv_heir_age", age_of(nation.heir_birth, nation.heir_age));
+				const int heir_age = nation.heir_birth != INT_MIN ? (int(catalog.today) - nation.heir_birth) / 365 : nation.heir_age;
+				if(heir_age >= catalog.defines.get_int("NCountry.AGE_OF_ADULTHOOD", 15)) owned_values.emplace_back("cv_heir_crown", L"yes");
+				const long long claim = (long long)(nation.heir_claim * 1000.0);
+				const long long weak = (long long)(catalog.defines.get("NCountry.CLAIM_STRENGTH_WEAK_THRESHOLD", 33.3) * 1000.0);
+				const long long average = (long long)(catalog.defines.get("NCountry.CLAIM_STRENGTH_AVERAGE_THRESHOLD", 66.6) * 1000.0);
+				const bool is_weak = claim < weak, is_average = !is_weak && claim < average;
+				const std::wstring word = loc(is_weak ? "CLAIM_WEAK" : is_average ? "CLAIM_AVERAGE" : "CLAIM_STRONG");
+				owned_values.emplace_back("cv_heir_claim", fill(loc("HEIR_CLAIM"), L"CLAIM", word + (is_weak ? L"\u00a7R" : is_average ? L"\u00a7Y" : L"\u00a7G") +
+					L" (" + cut2(nation.heir_claim) + L")\u00a7!"));
+			} else owned_values.emplace_back("cv_heir", loc("NO_HEIR"));
+			// The heir buttons (FUN_140ed1ad0): disinherit with Leviathan (0x14233ff48) in a monarchy with heirs that is not
+			// elective (government +0xf0, +0xb8, +0xa8), unless FUN_1403d84e0 holds for the country (not identified; taken as
+			// false); support heir in an elective one (its DLC gates 0x14233fed4 / 0x14233ff40 are not identified).
+			if(nation.gov_monarchy && nation.gov_heir && !nation.gov_elective &&
+					std::ranges::find(catalog.active_dlcs, std::string("Leviathan")) != catalog.active_dlcs.end())
+				owned_values.emplace_back("cv_disinherit_shown", L"yes");
+			if(nation.gov_elective && !nation.heir.empty()) owned_values.emplace_back("cv_support_heir_shown", L"yes");
+			if(nation.has_consort) {
+				owned_values.emplace_back("cv_consort", named(preview_court_title(catalog, nation_country, preview_court_member::consort, nation.consort_female), L": ",
+					join(nation.consort_name, nation.consort_dynasty)));
+				owned_values.emplace_back("cv_consort_shown", L"yes");
+				owned_values.emplace_back("cv_consort_gender", nation.consort_female ? L"1" : L"2");
+				owned_values.emplace_back("cv_consort_age", age_of(nation.consort_birth, -1));
+				static constexpr std::array<char const*, 3> consort_skill_keys{"cv_consort_adm", "cv_consort_dip", "cv_consort_mil"};
+				for(size_t k = 0; k < 3; ++k) owned_values.emplace_back(consort_skill_keys[k], std::to_wstring(nation.consort_skills[k]));
+			} else owned_values.emplace_back("cv_consort", loc("NO_QUEEN"));
+			const double most_power = std::max({catalog.defines.get("NCountry.POWER_MAX", 999.0), nation.military.power[0], nation.military.power[1], nation.military.power[2]});
+			for(size_t k = 0; k < 3; ++k) {
+				const std::string row = "cv_advisor_" + std::to_string(k + 1);
+				if(nation.advisors[k]) {
+					auto const& a = *nation.advisors[k];
+					owned_values.emplace_back(row + "_name", a.name);
+					owned_values.emplace_back(row + "_skill", std::to_wstring(a.skill));
+					owned_values.emplace_back(row + "_cost", cut2(preview_advisor_salary(catalog, nation, a, event_year)) + L" " + loc("COUVIEW_MCOST"));
+				} else owned_values.emplace_back(row + "_name", loc("NO_ADVISOR"));
+				if(!nation.military.known) continue;
+				const long long gain = std::lround(preview_monthly_power(catalog.defines, nation, k));
+				owned_values.emplace_back(row + "_gain", std::wstring(gain < 0 ? L"\u00a7R" : L"\u00a7W") + std::to_wstring(gain) + L"\u00a7!");
+				const long long held = (long long)nation.military.power[k];
+				owned_values.emplace_back(row + "_power", fill(loc("CV_COURT_POWER"), L"POWER", std::to_wstring(held)));
+				const long long percent = most_power > 0 ? std::clamp((long long)(double(held) / most_power * 100.0), 1LL, 100LL) : 1LL;
+				owned_values.emplace_back(row + "_power_fill", std::to_wstring(double(percent) / 100.0));
+			}
+			owned_values.emplace_back("cv_power_bar_texture", L"gfx/interface/default_progressbar_w256_h32_green.dds");
+			owned_values.emplace_back("cv_select_title", loc("SELECT_ADVISOR"));
+			owned_values.emplace_back("cv_back", loc("DOMESTIC_BACK"));
 		}
 		for(auto const& [key, value] : owned_values) values.emplace_back(key, value);
 		for(auto const& [key, value] : reform_owned) values.emplace_back(key, value);
