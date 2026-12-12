@@ -31,8 +31,18 @@ struct layout_item {
 struct widget_metrics {
 	int width = 0, height = 0, scroll_y = 0;
 	bool visible = true;
+	// A position chosen for this layout pass (EU4's if_resolution) in place of the widget's own.
+	std::optional<std::pair<int, int>> position;
 };
 
+template<class Widget>
+layout_item place_widget_at(Widget const& node, layout_item parent, float scale, int x, int y, int width, int height) {
+	const auto units = [scale](int n) { return int(std::lround(n * scale)); };
+	const auto origin = anchored_origin(node.anchor, parent.bounds.width(), parent.bounds.height(), units(x), units(y));
+	const int left = parent.bounds.left + origin.x, top = parent.bounds.top + origin.y;
+	return {{left, top, left + int(std::lround(width * node.scale * scale)),
+		top + int(std::lround(height * node.scale * scale))}, parent.clip, parent.visible, scale};
+}
 template<class Widget>
 layout_item place_widget(Widget const& node, layout_item parent, float scale, int width, int height) {
 	const auto units = [scale](int n) { return int(std::lround(n * scale)); };
@@ -131,6 +141,8 @@ void layout_subtree(std::span<const Widget> widgets, size_t root, layout_item ho
 			else placed.x = flow == 2 ? std::max(0, container.width - cursor - extent.width) : cursor;
 			item = place_widget(placed, parent, local, extent.width, extent.height);
 			if(extent.visible) cursor += (flow == 3 ? extent.height : extent.width) + spacing;
+		} else if(extent.position) {
+			item = place_widget_at(node, parent, local, extent.position->first, extent.position->second, extent.width, extent.height);
 		} else {
 			item = place_widget(node, parent, local, extent.width, extent.height);
 		}

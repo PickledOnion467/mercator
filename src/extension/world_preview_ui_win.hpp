@@ -446,18 +446,27 @@ class preview_world_interface {
 			return std::ranges::find(bindings, index, &authored_control::widget);
 		};
 		std::vector<preview_layout_item> items;
+		// EU4's if_resolution: the screen height in layout units picks each widget's block, as mercator_min_viewport does.
+		const int screen_height = out.height * 96 / int(std::max(1u, layout_dpi));
+		const auto sprite_of = [&](preview_widget const& node) -> std::string const& {
+			const auto* variant = preview_resolution(node, screen_height);
+			return variant && !variant->sprite.empty() ? variant->sprite : node.sprite;
+		};
 		ui::layout_subtree(std::span<const preview_widget>(widgets), root, host, zoom, items,
 			[&](size_t i, preview_layout_item parent) {
 				auto const& node = widgets[i];
 				const auto control = find_binding(i);
 				const auto style = control == bindings.end() ? authored_presentation{} : present(*control);
-				const auto* authored = artwork(node.sprite);
+				const auto* variant = preview_resolution(node, screen_height);
+				const auto* authored = artwork(sprite_of(node));
 				const float unit = parent.scale > 0 ? parent.scale : zoom;
 				const auto cut = resolve_source(node.source, authored);
 				const int natural_w = !cut.empty() ? cut.width() : authored ? authored->frame_width() : 0;
 				const int natural_h = !cut.empty() ? cut.height() : authored ? authored->height : 0;
-				const int w = node.width ? node.width : natural_w ? natural_w : int(parent.bounds.width() / unit);
-				int h = node.height ? node.height : natural_h ? natural_h : int(parent.bounds.height() / unit);
+				const int own_w = variant && variant->size ? variant->size->first : node.width;
+				const int own_h = variant && variant->size ? variant->size->second : node.height;
+				const int w = own_w ? own_w : natural_w ? natural_w : int(parent.bounds.width() / unit);
+				int h = own_h ? own_h : natural_h ? natural_h : int(parent.bounds.height() / unit);
 				const auto* wrap_font = installed_font(node.font);
 				const int wrap_pixels = wrap_font ? int(std::lround(unit * node.scale * wrap_font->line_height)) : 0;
 				const int wrapped = style.visible && wrapping_style(node.style) && !style.text.empty() && wrap_font ?
@@ -475,7 +484,8 @@ class preview_world_interface {
 				}
 				const auto scrolled = document == campaign_layout && node.parent != unscrolled_list ?
 					campaign_scroll.find(node.parent) : campaign_scroll.end();
-				return ui::widget_metrics{w, h, scrolled == campaign_scroll.end() ? 0 : scrolled->second, style.visible};
+				return ui::widget_metrics{w, h, scrolled == campaign_scroll.end() ? 0 : scrolled->second, style.visible,
+					variant ? variant->position : std::nullopt};
 			});
 		// Lists repeated over data rows (mercator_repeat) paint their row template after the loop, once per row.
 		std::vector<uint32_t> repeat_lists;
@@ -515,7 +525,7 @@ class preview_world_interface {
 				else visible.right = std::min(visible.right, b.left + int(std::lround((b.right - b.left) * *style.progress)));
 				if(visible.empty()) continue;
 			}
-			const auto* rendered = style.replacement ? style.replacement : artwork(node.sprite);
+			const auto* rendered = style.replacement ? style.replacement : artwork(sprite_of(node));
 			const auto* backdrop = artwork(node.backdrop);
 			auto target = control->target;
 			if(painting_row_id && node.argument == "row") target.argument = *painting_row_id;
@@ -875,6 +885,7 @@ class preview_world_interface {
 			auto const& widget = document.widgets[control.widget];
 			load_authored_image(catalog, widget.sprite, load_dds);
 			load_authored_image(catalog, widget.backdrop, load_dds);
+			for(auto const& variant : widget.resolutions) load_authored_image(catalog, variant.sprite, load_dds);
 		}
 	}
 
@@ -1325,6 +1336,30 @@ class preview_world_interface {
 		const unsigned nation_country = management_page == preview_management_page::diplomacy && diplomacy_target &&
 			diplomacy_target < catalog.countries.size() ? diplomacy_target : country;
 		const auto& nation = catalog.countries.at(nation_country);
+		// Culture rows (gov_view_cultureviewitem; FUN_140f30a40 fills the share, CULTURE_VIEW_DEV_EXPLAIN): the development
+		// of the nation's state cores of each culture over all of its state-core development, the fixed-point ratio's
+		// whole percent. Rows show by that share, largest first, as EU4's view lists them at the start (the default sort
+		// mode is not traced).
+		std::unordered_map<std::wstring, std::pair<std::string, int64_t>> culture_state_development;
+		int64_t state_core_development = 0;
+		for(size_t q = 1; q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q) {
+			auto const& culture_profile = catalog.province_profiles[q];
+			if(catalog.owners[q] != nation_country || culture_profile.kind != preview_province_kind::land || !culture_profile.culture) continue;
+			auto& culture_entry = culture_state_development[catalog.province_labels.at(culture_profile.culture)];
+			culture_entry.first = culture_profile.culture_key;
+			if(!preview_has_core(catalog, uint16_t(q), nation_country) || !catalog.states.contains(culture_profile.area_key + "|" + std::to_string(nation_country))) continue;
+			const int64_t culture_development = culture_profile.development[0] + culture_profile.development[1] + culture_profile.development[2];
+			culture_entry.second += culture_development;
+			state_core_development += culture_development;
+		}
+		const auto culture_order = [&](std::vector<preview_country::culture_share> const& shares) {
+			std::vector<size_t> order(shares.size());
+			for(size_t i = 0; i < order.size(); ++i) order[i] = i;
+			const auto share_of = [&](size_t i) { const auto f = culture_state_development.find(shares[i].name); return f == culture_state_development.end() ? int64_t(0) : f->second.second; };
+			std::ranges::stable_sort(order, [&](size_t a, size_t b) { return share_of(a) > share_of(b); });
+			return order;
+		};
+		const auto accepted_order = culture_order(nation.accepted_cultures), other_order = culture_order(nation.other_cultures);
 		const auto count_text = [](auto v) { return v ? std::to_wstring(v) : std::wstring{}; };
 		const std::array<std::wstring, 3> nation_skills{count_text(nation.ruler_skills[0]), count_text(nation.ruler_skills[1]),
 			count_text(nation.ruler_skills[2])};
@@ -1661,7 +1696,8 @@ class preview_world_interface {
 				return row < diplomacy_action_rows.size() && !diplomacy_action_rows[row].action ? unsigned(diplomacy_action_rows[row].category + 1) : 0u;
 			return unsigned(row + 1);
 		};
-		repeat_field = [&catalog, country, subject, nation_country, &record_list, &records, &nation, &trade_nodes, home_node, battle_ships, this](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+		repeat_field = [&catalog, country, subject, nation_country, &record_list, &records, &nation, &trade_nodes, home_node, battle_ships, this,
+			culture_state_development, state_core_development, accepted_order, other_order](std::string_view list, size_t row, std::string_view field) -> std::wstring {
 			if(list == "advisor_pool") {
 				if(!court_pool_country || court_pool_country >= catalog.countries.size()) return {};
 				auto const& nation_of = catalog.countries[court_pool_country];
@@ -1794,12 +1830,38 @@ class preview_world_interface {
 				return {};
 			}
 			if(list == "accepted_cultures" || list == "other_cultures") {
-				auto const& shares = list == "accepted_cultures" ? nation.accepted_cultures : nation.other_cultures;
-				if(row >= shares.size()) return {};
-				if(field == "row_name") return shares[row].name;
-				if(field == "row_development") return std::to_wstring(shares[row].development);
-				if(field == "row_provinces") return std::to_wstring(shares[row].provinces);
-				if(field == "row_primary") return list == "accepted_cultures" && row == 0 ? L"yes" : L"";
+				const bool accepted_list = list == "accepted_cultures";
+				auto const& shares = accepted_list ? nation.accepted_cultures : nation.other_cultures;
+				auto const& order = accepted_list ? accepted_order : other_order;
+				if(row >= shares.size() || row >= order.size()) return {};
+				const size_t index = order[row];
+				auto const& share = shares[index];
+				const auto found = culture_state_development.find(share.name);
+				const int64_t development = found == culture_state_development.end() ? 0 : found->second.second;
+				// Acceptance (FUN_140f2e010): the primary culture (the first accepted entry), an accepted culture (the rest of
+				// that list, from the history's add_accepted_culture), or a culture of the primary's group; acceptance_level_icon
+				// takes frame 1, 2 or 3 and is hidden otherwise. Select shows for an accepted culture, promote for a
+				// non-accepted one and demote for an accepted one (frame 1 outside the primary's group, 2 inside it).
+				const bool primary = accepted_list && index == 0;
+				const bool accepted = accepted_list && index > 0;
+				const bool brother = found != culture_state_development.end() && !found->second.first.empty() && !nation.culture_group_key.empty() &&
+					catalog.culture_group_of(found->second.first) == nation.culture_group_key;
+				const std::wstring primary_name = nation.accepted_cultures.empty() ? std::wstring{} : nation.accepted_cultures.front().name;
+				if(field == "row_name") return share.name;
+				if(field == "row_development") return std::to_wstring(share.development);
+				if(field == "row_provinces") return std::to_wstring(share.provinces);
+				if(field == "row_primary") return primary ? L"yes" : L"";
+				if(field == "row_share") return state_core_development > 0 ? std::to_wstring(development * 100 / state_core_development) + L"%" : L"-";
+				if(field == "row_share_tooltip") return L"The amount of Development in our state Cores that belong to this culture is \u00a7Y" + std::to_wstring(development) +
+					L"\u00a7! (\u00a7Y" + std::to_wstring(state_core_development > 0 ? development * 100 / state_core_development : 0) + L"%\u00a7! of total in state Cores).";
+				if(field == "row_star") return primary ? L"1" : accepted ? L"2" : brother ? L"3" : L"";
+				if(field == "row_star_tooltip") return primary ? share.name + L" is our Primary Culture. It gives us no penalties, and any cultures in the same culture group gives us reduced penalties." :
+					accepted ? share.name + L" has been promoted to Accepted status, so it gives us no penalties." :
+					brother ? share.name + L" belongs to the same culture group as " + primary_name + L", so it gives us reduced penalties." : std::wstring{};
+				if(field == "row_can_select") return accepted ? L"yes" : L"";
+				if(field == "row_can_promote") return !accepted_list ? L"yes" : L"";
+				if(field == "row_can_demote") return accepted ? L"yes" : L"";
+				if(field == "row_demote_frame") return brother ? L"2" : L"1";
 				return {};
 			}
 			if(list == "trade_nodes") {

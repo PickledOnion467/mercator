@@ -162,6 +162,31 @@ Remaining:
 | Advisor "active for" age | shown with an advisor | missing | layout |
 | Window header | Court title 2-3 px lower | | layout |
 
+### Country window heights (3440x1440)
+
+Government, Diplomacy, Trade, Decisions, Stability, Religion and Estates were drawn at their 590 px standard height;
+EU4 draws them 928 px tall on this screen. Mercator's gui parser now reads EU4's `if_resolution` blocks (position, size
+and sprite for a range of screen heights), and these tabs use them:
+
+- Backgrounds take their `_large` / `_huge` sprites. Religion and Decisions choose them in their gui; the other five in
+  code from `<view>_scaling_large/huge_min_inc` (900 and 1080 px tall).
+- Lists follow EU4's sizes: the culture lists 102 / 253 / 432 px (if_resolution); religion provinces 120 / 270 / 450;
+  trade nodes 120 px plus the code's +150 / +302 (FUN_14101f7a0), 14 rows here as in EU4; estates 300 / 150 px plus
+  +300 / +500 (FUN_140f27b20).
+- Government culture lists: Francien 54% with a gold star, Occitan 35% and Gascon 10% with silver stars, as in EU4.
+
+Remaining on these tabs:
+
+| Item | EU4 | Mercator | Kind |
+| --- | --- | --- | --- |
+| Diplomacy country list (search, filters, Name / Opinion) | shown | missing | layout |
+| Diplomacy relations list height | grows in code (FUN_140ef97c0, countrydiploview inc) | 190 px; the code path is not traced | layout |
+| Religion province list | provinces without the state religion ("All of your provinces already have the state religion") | every province | layout |
+| Religion "Include Subjects", Stability "Show Subject Revolts" | shown at the bottom | missing | layout |
+| Government "Promoted Cultures: 2/2" footer, "Francien (French)" group | shown | empty footer, "Francien" | layout |
+| Promote / demote culture buttons | enabled | dimmed: not simulated | simulation |
+| Tab titles | "Decisions and Policies", "Stability and Expansion" | "Decisions", "Stability" | layout |
+
 ## Input
 
 - EU4's province window tabs need the button held (a 60 ms SendInput press did nothing; a press held for one second worked).

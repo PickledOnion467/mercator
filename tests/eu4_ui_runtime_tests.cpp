@@ -109,6 +109,26 @@ int main(int argc, char** argv) {
 		const auto broken = parse_preview_ui(script::parse(
 			"guiTypes = { iconType = { name = tip mercator_tooltip = \"one\\\\ntwo\" } }"));
 		expect(broken.widgets[1].tooltip == "one\ntwo", "Authored tooltip line break did not become a new line");
+		{
+			// EU4's if_resolution (countrygovernmentview.gui's culture lists): each block's position, size and sprite apply
+			// on screens min_height to max_height tall; outside every block the widget keeps its own.
+			const auto tiered = parse_preview_ui(script::parse(
+				"guiTypes = { listboxType = { name = list position = { x = 1 y = 2 } size = { x = 226 y = 102 } spriteType = GFX_a "
+				"if_resolution = { max_height = 867 size = { x = 226 y = 102 } } "
+				"if_resolution = { min_height = 868 max_height = 1051 size = { x = 226 y = 253 } position = { x = 5 y = 6 } } "
+				"if_resolution = { min_height = 1052 spriteType = GFX_a_huge } } }"));
+			const auto& list = tiered.widgets[tiered.find(0, "list")];
+			const auto* small = preview_resolution(list, 768);
+			const auto* large = preview_resolution(list, 900);
+			const auto* huge = preview_resolution(list, 1440);
+			expect(tiered.widgets.size() == 2 && list.resolutions.size() == 3, "if_resolution blocks were not kept on their widget");
+			expect(small && small->size == std::pair{226, 102} && !small->position &&
+				large && large->size == std::pair{226, 253} && large->position == std::pair{5, 6} &&
+				huge && !huge->size && huge->sprite == "GFX_a_huge" && list.width == 226 && list.height == 102,
+				"if_resolution picked the wrong block or overwrote the widget's own geometry");
+			const auto plain = parse_preview_ui(script::parse("guiTypes = { iconType = { name = icon spriteType = GFX_a } }"));
+			expect(!preview_resolution(plain.widgets[1], 1440), "A widget without if_resolution found a block");
+		}
 		const auto host = styled.find(0, "host"), panel = styled.find(host, "panel");
 		const auto art = styled.find(panel, "art"), label = styled.find(panel, "label"), tall = styled.find(host, "tall");
 		expect(styled.widgets[panel].subtree_scale == .5f && styled.widgets[panel].fit_parent && !styled.widgets[art].fit_parent,

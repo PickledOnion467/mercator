@@ -1031,11 +1031,31 @@ guiTypes = {
 				name = "country_government_bg"
 				spriteType = "GFX_local_government_view_bg"
 				mercator_when = "page_government"
+				# EU4 picks this in code from gov_view_scaling_large/huge_min_inc (x: 900, 1080 px tall).
+				if_resolution = {
+					min_height = 900
+					max_height = 1079
+					spriteType = "GFX_local_government_view_bg_large"
+				}
+				if_resolution = {
+					min_height = 1080
+					spriteType = "GFX_local_government_view_bg_huge"
+				}
 			}
 			iconType = {
 				name = "country_diplomacy_bottom"
 				spriteType = "GFX_country_diplomacy_view_bg_bottom_standard"
 				mercator_when = "page_diplomacy"
+				# EU4 picks this in code from countrydiploview_scaling_large/huge_min_inc (x: 900, 1080 px tall).
+				if_resolution = {
+					min_height = 900
+					max_height = 1079
+					spriteType = "GFX_country_diplomacy_view_bg_bottom_large"
+				}
+				if_resolution = {
+					min_height = 1080
+					spriteType = "GFX_country_diplomacy_view_bg_bottom_huge"
+				}
 			}
 			iconType = {
 				name = "country_diplomacy_top"
@@ -1088,6 +1108,16 @@ guiTypes = {
 				name = "country_religion_bg"
 				spriteType = "GFX_country_religion_view_bg"
 				mercator_when = "page_religion"
+				# interface/countryreligionview.gui religionpanel_bg_bottom's if_resolution.
+				if_resolution = {
+					min_height = 900
+					max_height = 1079
+					spriteType = "GFX_country_religion_view_bg_large"
+				}
+				if_resolution = {
+					min_height = 1080
+					spriteType = "GFX_country_religion_view_bg_huge"
+				}
 			}
 			# EU4 sizes the missions view in code from countrymissionsview_scaling_large/huge_min_inc: from 900 px
 			# tall the tree grows by 155 px, from 1080 px by 335 px, with the _large and _huge backgrounds.
@@ -1160,21 +1190,61 @@ guiTypes = {
 				name = "country_trade_bg"
 				spriteType = "GFX_country_trade_view_bg"
 				mercator_when = "page_trade"
+				# EU4 picks this in code from countrytradeview_scaling_large/huge_min_inc (x: 900, 1080 px tall).
+				if_resolution = {
+					min_height = 900
+					max_height = 1079
+					spriteType = "GFX_country_trade_view_bg_large"
+				}
+				if_resolution = {
+					min_height = 1080
+					spriteType = "GFX_country_trade_view_bg_huge"
+				}
 			}
 			iconType = {
 				name = "country_stability_bg"
 				spriteType = "GFX_country_government_view_bg"
 				mercator_when = "page_stability"
+				# EU4 picks this in code from countrystabilityview_scaling_large/huge_min_inc (x: 900, 1080 px tall).
+				if_resolution = {
+					min_height = 900
+					max_height = 1079
+					spriteType = "GFX_country_government_view_bg_large"
+				}
+				if_resolution = {
+					min_height = 1080
+					spriteType = "GFX_country_government_view_bg_huge"
+				}
 			}
 			iconType = {
 				name = "country_decisions_bg"
 				spriteType = "GFX_country_decision_view_bg"
 				mercator_when = "page_decisions"
+				# interface/countrydecisionsview.gui domesticpanel_bg's if_resolution.
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					spriteType = "GFX_country_decision_view_bg_large"
+				}
+				if_resolution = {
+					min_height = 1048
+					spriteType = "GFX_country_decision_view_bg_huge"
+				}
 			}
 			iconType = {
 				name = "country_estates_bg"
 				spriteType = "GFX_country_estates_view_bg"
 				mercator_when = "page_estates"
+				# EU4 picks this in code from countryestatesview_scaling_large/huge_min_inc (x: 900, 1080 px tall).
+				if_resolution = {
+					min_height = 900
+					max_height = 1079
+					spriteType = "GFX_country_estates_view_bg_large"
+				}
+				if_resolution = {
+					min_height = 1080
+					spriteType = "GFX_country_estates_view_bg_huge"
+				}
 			}
 			guiButtonType = {
 				name = "country_window_close"
@@ -1434,43 +1504,92 @@ guiTypes = {
 					format = "center"
 				}
 				guiButtonType = {
+					name = "government_accepted_sort_star"
+					position = { x = 143 y = 440 }
+					quadTextureSprite = "GFX_culture_star_sort"
+				}
+				guiButtonType = {
 					name = "government_accepted_sort_dev"
 					position = { x = 164 y = 440 }
 					quadTextureSprite = "GFX_culture_dev_sort"
-					mercator_tooltip = "Development in the nation's provinces of this culture."
+					mercator_tooltip = "Share of the development in state cores."
 				}
 				listBoxType = {
 					name = "government_accepted_cultures"
 					position = { x = 32 y = 460 }
-					size = { x = 226 y = 100 }
+					size = { x = 226 y = 102 }
+					# interface/countrygovernmentview.gui accepted_cultures_listbox's if_resolution.
+					if_resolution = {
+						max_height = 867
+						size = { x = 226 y = 102 }
+					}
+					if_resolution = {
+						min_height = 868
+						max_height = 1051
+						size = { x = 226 y = 253 }
+					}
+					if_resolution = {
+						min_height = 1052
+						size = { x = 226 y = 432 }
+					}
 					mercator_repeat = "accepted_cultures"
-					clipping = "yes"
 					containerWindowType = {
 						name = "government_accepted_row"
 						position = { x = 0 y = 0 }
-						size = { x = 220 y = 20 }
+						size = { x = 226 y = 32 }
 						iconType = {
 							name = "government_accepted_row_bg"
-							size = { x = 218 y = 19 }
-							mercator_fill = "20 18 14 110"
+							position = { x = 0 y = 0 }
+							spriteType = "GFX_culture_slot"
 						}
 						instantTextBoxType = {
 							name = "government_accepted_row_name"
-							position = { x = 6 y = 0 }
-							size = { x = 150 y = 20 }
+							position = { x = 2 y = 4 }
+							size = { x = 108 y = 20 }
 							font = "vic_18"
+							format = "left"
 							mercator_binding = "row_name"
-							mercator_color = "237 207 146"
+						}
+						iconType = {
+							name = "government_accepted_row_star"
+							position = { x = 112 y = 7 }
+							spriteType = "GFX_culture_star"
+							mercator_frame_binding = "row_star"
+							mercator_tooltip = "{row_star_tooltip}"
 						}
 						instantTextBoxType = {
-							name = "government_accepted_row_development"
-							position = { x = 160 y = 0 }
-							size = { x = 52 y = 20 }
+							name = "government_accepted_row_share"
+							position = { x = 124 y = 4 }
+							size = { x = 40 y = 20 }
 							font = "vic_18"
-							format = "center"
-							mercator_binding = "row_development"
-							mercator_color = "142 201 96"
-							mercator_tooltip = "{row_provinces} provinces"
+							format = "right"
+							mercator_binding = "row_share"
+							mercator_tooltip = "{row_share_tooltip}"
+						}
+						guiButtonType = {
+							name = "government_accepted_row_select"
+							position = { x = 167 y = 2 }
+							quadTextureSprite = "GFX_select_button"
+							mercator_when = "row_can_select"
+							mercator_enabled_when = "row_select_enabled"
+							mercator_tooltip = "Select Culture\\nChanging the primary culture is not simulated yet."
+						}
+						guiButtonType = {
+							name = "government_accepted_row_promote"
+							position = { x = 196 y = 2 }
+							quadTextureSprite = "GFX_promote_button"
+							mercator_when = "row_can_promote"
+							mercator_enabled_when = "row_promote_enabled"
+							mercator_tooltip = "Promote Culture\\nPromoting cultures is not simulated yet."
+						}
+						guiButtonType = {
+							name = "government_accepted_row_demote"
+							position = { x = 196 y = 2 }
+							spriteType = "GFX_demote_button"
+							mercator_frame_binding = "row_demote_frame"
+							mercator_when = "row_can_demote"
+							mercator_enabled_when = "row_demote_enabled"
+							mercator_tooltip = "Demote Culture\\nDemoting cultures is not simulated yet."
 						}
 					}
 				}
@@ -1490,42 +1609,92 @@ guiTypes = {
 					format = "center"
 				}
 				guiButtonType = {
+					name = "government_other_sort_star"
+					position = { x = 404 y = 440 }
+					quadTextureSprite = "GFX_culture_star_sort"
+				}
+				guiButtonType = {
 					name = "government_other_sort_dev"
 					position = { x = 425 y = 440 }
 					quadTextureSprite = "GFX_culture_dev_sort"
-					mercator_tooltip = "Development in the nation's provinces of this culture."
+					mercator_tooltip = "Share of the development in state cores."
 				}
 				listBoxType = {
 					name = "government_other_cultures"
 					position = { x = 293 y = 460 }
-					size = { x = 226 y = 100 }
+					size = { x = 226 y = 102 }
+					# interface/countrygovernmentview.gui non_accepted_cultures_listbox's if_resolution.
+					if_resolution = {
+						max_height = 867
+						size = { x = 226 y = 102 }
+					}
+					if_resolution = {
+						min_height = 868
+						max_height = 1051
+						size = { x = 226 y = 253 }
+					}
+					if_resolution = {
+						min_height = 1052
+						size = { x = 226 y = 432 }
+					}
 					mercator_repeat = "other_cultures"
-					clipping = "yes"
 					containerWindowType = {
 						name = "government_other_row"
 						position = { x = 0 y = 0 }
-						size = { x = 220 y = 20 }
+						size = { x = 226 y = 32 }
 						iconType = {
 							name = "government_other_row_bg"
-							size = { x = 218 y = 19 }
-							mercator_fill = "20 18 14 110"
+							position = { x = 0 y = 0 }
+							spriteType = "GFX_culture_slot"
 						}
 						instantTextBoxType = {
 							name = "government_other_row_name"
-							position = { x = 6 y = 0 }
-							size = { x = 150 y = 20 }
+							position = { x = 2 y = 4 }
+							size = { x = 108 y = 20 }
 							font = "vic_18"
+							format = "left"
 							mercator_binding = "row_name"
 						}
+						iconType = {
+							name = "government_other_row_star"
+							position = { x = 112 y = 7 }
+							spriteType = "GFX_culture_star"
+							mercator_frame_binding = "row_star"
+							mercator_tooltip = "{row_star_tooltip}"
+						}
 						instantTextBoxType = {
-							name = "government_other_row_development"
-							position = { x = 160 y = 0 }
-							size = { x = 52 y = 20 }
+							name = "government_other_row_share"
+							position = { x = 124 y = 4 }
+							size = { x = 40 y = 20 }
 							font = "vic_18"
-							format = "center"
-							mercator_binding = "row_development"
-							mercator_color = "142 201 96"
-							mercator_tooltip = "{row_provinces} provinces"
+							format = "right"
+							mercator_binding = "row_share"
+							mercator_tooltip = "{row_share_tooltip}"
+						}
+						guiButtonType = {
+							name = "government_other_row_select"
+							position = { x = 167 y = 2 }
+							quadTextureSprite = "GFX_select_button"
+							mercator_when = "row_can_select"
+							mercator_enabled_when = "row_select_enabled"
+							mercator_tooltip = "Select Culture\\nChanging the primary culture is not simulated yet."
+						}
+						guiButtonType = {
+							name = "government_other_row_promote"
+							position = { x = 196 y = 2 }
+							quadTextureSprite = "GFX_promote_button"
+							mercator_when = "row_can_promote"
+							mercator_enabled_when = "row_promote_enabled"
+							mercator_tooltip = "Promote Culture\\nPromoting cultures is not simulated yet."
+						}
+						guiButtonType = {
+							name = "government_other_row_demote"
+							position = { x = 196 y = 2 }
+							spriteType = "GFX_demote_button"
+							mercator_frame_binding = "row_demote_frame"
+							mercator_when = "row_can_demote"
+							mercator_enabled_when = "row_demote_enabled"
+							mercator_tooltip = "Demote Culture\\nDemoting cultures is not simulated yet."
 						}
 					}
 				}
@@ -5502,7 +5671,17 @@ guiTypes = {
 				listBoxType = {
 					name = "religion_provinces"
 					position = { x = -5 y = 412 }
-					size = { x = 530 y = 172 }
+					size = { x = 530 y = 120 }
+					# interface/countryreligionview.gui province_listbox's if_resolution.
+					if_resolution = {
+						min_height = 900
+						max_height = 1079
+						size = { x = 530 y = 270 }
+					}
+					if_resolution = {
+						min_height = 1080
+						size = { x = 530 y = 450 }
+					}
 					mercator_repeat = "provinces"
 					clipping = "yes"
 					containerWindowType = {
@@ -8956,7 +9135,18 @@ guiTypes = {
 				listBoxType = {
 					name = "trade_nodes_list"
 					position = { x = 37 y = 424 }
-					size = { x = 500 y = 156 }
+					size = { x = 500 y = 120 }
+					# interface/countrytradeview.gui tradenode_list (120 px), grown in code (FUN_14101f7a0) by
+					# countrytradeview_scaling_large/huge_min_inc: +150 from 900 px tall, +302 from 1080 px.
+					if_resolution = {
+						min_height = 900
+						max_height = 1079
+						size = { x = 500 y = 270 }
+					}
+					if_resolution = {
+						min_height = 1080
+						size = { x = 500 y = 422 }
+					}
 					mercator_repeat = "trade_nodes"
 					clipping = "yes"
 					containerWindowType = {
@@ -9446,7 +9636,23 @@ guiTypes = {
 				listBoxType = {
 					name = "estates_list"
 					position = { x = 34 y = 250 }
-					size = { x = 540 y = 330 }
+					size = { x = 540 y = 300 }
+					# interface/countryestatesview.gui estates_listbox's if_resolution (300 / 150 / 150 px), grown in code
+					# (FUN_140f27b20) by countryestatesview_scaling_large/huge_min_inc: +300 from 900 px tall, +500 from 1080 px.
+					if_resolution = {
+						min_height = 868
+						max_height = 899
+						size = { x = 540 y = 150 }
+					}
+					if_resolution = {
+						min_height = 900
+						max_height = 1079
+						size = { x = 540 y = 450 }
+					}
+					if_resolution = {
+						min_height = 1080
+						size = { x = 540 y = 650 }
+					}
 					mercator_repeat = "estates"
 					clipping = "yes"
 					containerWindowType = {

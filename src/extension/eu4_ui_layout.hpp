@@ -14,8 +14,16 @@ using preview_ui_rect = ui::layout_rect;
 struct preview_masked_shield {
 	std::string overlay, mask;
 };
+// EU4's if_resolution block: on screens min_height to max_height tall (0: unbounded) the widget takes this position, size
+// and sprite in place of its own (interface/countrygovernmentview.gui's culture lists: 102, 253 or 432 px tall).
+struct preview_resolution_variant {
+	int min_height = 0, max_height = 0;
+	std::optional<std::pair<int, int>> position, size;
+	std::string sprite;
+};
 struct preview_widget {
 	std::string name, type, sprite, font, text, tooltip;
+	std::vector<preview_resolution_variant> resolutions;
 	std::string binding, action, argument, condition, style, backdrop;
 	uint32_t parent = 0, subtree_end = 0, line = 0;
 	int x = 0, y = 0, width = 0, height = 0, frame = 1;
@@ -70,6 +78,13 @@ struct preview_ui_document {
 		return found;
 	}
 };
+
+// The if_resolution block that applies on a screen `height` tall (layout units), or none.
+inline preview_resolution_variant const* preview_resolution(preview_widget const& widget, int height) {
+	for(auto const& variant : widget.resolutions)
+		if((!variant.min_height || height >= variant.min_height) && (!variant.max_height || height <= variant.max_height)) return &variant;
+	return nullptr;
+}
 
 using preview_layout_item = ui::layout_item;
 using ui::place_widget;

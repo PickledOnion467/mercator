@@ -127,6 +127,23 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 			auto const& block = script.nodes[child];
 			if(!block.block) continue;
 			const auto key = preview_ui_fold(block.key);
+			if(key == "if_resolution") {
+				preview_resolution_variant variant;
+				variant.min_height = std::max(0, number(prop("min_height", child), 0));
+				variant.max_height = std::max(0, number(prop("max_height", child), 0));
+				variant.sprite = prop("quadtexturesprite", child);
+				if(variant.sprite.empty()) variant.sprite = prop("spritetype", child);
+				for(auto inner = block.first_child; inner; inner = script.nodes[inner].next_sibling) {
+					auto const& part = script.nodes[inner];
+					if(!part.block) continue;
+					const auto part_key = preview_ui_fold(part.key);
+					const std::pair<int, int> value{number(prop("x", inner), 0), number(prop("y", inner), 0)};
+					if(part_key == "position") variant.position = value;
+					else if(part_key == "size") variant.size = std::pair{std::max(0, value.first), std::max(0, value.second)};
+				}
+				widget.resolutions.push_back(std::move(variant));
+				continue;
+			}
 			if(key != "position" && key != "size" && !key.starts_with("mercator_")) continue;
 			const int x = number(prop("x", child), 0), y = number(prop("y", child), 0);
 			if(key == "position") { widget.x = x; widget.y = y; }
