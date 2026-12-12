@@ -289,6 +289,21 @@ int main(int argc, char** argv) {
 			catalog.province_profiles[1].fort_level = 0;
 			expect(!preview_unoccupied_forts(catalog, war, 2, 2), "A province without forts around is refused");
 		}
+		// The poster's fabrication score (FUN_140129b60): the usage factor holds a repeated claim back unless the spy
+		// network with the owner is full.
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			for(unsigned c : {1u, 2u}) catalog.countries[c].owned = true;
+			catalog.owners = {0, 2};
+			catalog.countries[1].ai_action_uses = {{"fabricate_claim", 2.0f}};
+			const preview_fabricate_choice fab{1, 100000};
+			catalog.countries[1].spy_networks = {{2u, 9999}};
+			const int partial = preview_ai_fabricate_post_score(catalog, 1, fab);
+			catalog.countries[1].spy_networks = {{2u, 10000}};
+			const int full = preview_ai_fabricate_post_score(catalog, 1, fab);
+			expect(partial == 25 && full == 100, "The fabrication's usage factor does not follow the spy network (expected 25 and 100)");
+		}
 		// The AI's development pick: a 9-development province costing the base qualifies at threshold 330 (s = 0.5 in
 		// fixed point after the x 0.5) and not at 1000; the mod's DEVELOPMENT_CAP_BASE 2 / _MULT 0 cap it out.
 		const auto pick = [](preview_defines const& defines, int threshold) {

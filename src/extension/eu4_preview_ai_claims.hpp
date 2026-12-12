@@ -37,7 +37,9 @@
 // the poster's usage factor: (1 - uses / (4 n))^2 (141dc17d8 = 4, 141dc1604 = 1; x 1000 + 0.5, whole thousandths), n the
 // number of action types in the country's usage map (+0x2748, size +0x2750) and uses the action's count (+0x14); none
 // when the map is empty. Sending an action that spends spy network (+0x108) adds 1 to its count and scales every count
-// by 4n / (4n + 1). Fabricating is the only such action Mercator's AI sends, so its count alone sets the factor.
+// by 4n / (4n + 1). Fabricating is the only such action Mercator's AI sends, so its count alone sets the factor. The
+// poster applies the factor only when the action is not paid in spy network, costs under 1, or the actor's network with
+// the action's target (relation +0x18) is below 10000 hundredths: with a full network the claim is not held back.
 // The AI builds the networks first (eu4_preview_spy_networks.hpp), scored by these same province scores.
 #include "eu4_preview_ai_threat.hpp"
 #include "eu4_preview_ai_coalitions.hpp"
@@ -179,6 +181,16 @@ inline preview_fabricate_choice preview_ai_fabricate_pick(preview_catalog const&
 inline preview_fabricate_choice preview_ai_fabricate_pick(preview_catalog const& catalog, unsigned c) {
 	return preview_ai_fabricate_pick(catalog, c, preview_ai_fabricate_scores(catalog, c));
 }
+// The poster's score of a fabrication (FUN_140129b60), in points: the province's score / 1000 times the usage factor,
+// which the poster skips for an action paid in spy network (+0x108) costing 1 or more when the actor's network with the
+// action's target (+0x20, the province's owner; relation +0x18) is full (10000 hundredths).
+inline int preview_ai_fabricate_post_score(preview_catalog const& catalog, unsigned c, preview_fabricate_choice const& fab) {
+	if(!fab.province || c >= catalog.countries.size()) return 0;
+	auto const& k = catalog.countries[c];
+	const unsigned owner = fab.province < catalog.owners.size() ? catalog.owners[fab.province] : 0u;
+	if(owner && preview_spy_network(k, owner) >= 10000) return fab.score / 1000;
+	return int(int64_t(fab.score / 1000) * preview_ai_action_usage_factor(k, "fabricate_claim") / 1000);
+}
 // Fabricate: the network pays the cost, the action is counted and the claim is made at once.
 inline void preview_ai_fabricate_send(preview_catalog& catalog, unsigned c, uint16_t province) {
 	static const bool debug = std::getenv("MERCATOR_AI_CLAIM_DEBUG") != nullptr;
@@ -194,8 +206,8 @@ inline void preview_ai_fabricate_send(preview_catalog& catalog, unsigned c, uint
 		claims.push_back(c);
 		catalog.fabricated_claims.push_back({province, c, uint32_t(catalog.today)});
 	}
-	if(debug) std::fprintf(stderr, "ai fabricate %s on %u (%s) cost %d network %d uses %.2f\n", k.tag.c_str(), unsigned(catalog.province_profiles[province].original_id),
-		catalog.countries[owner].tag.c_str(), cost, preview_spy_network(k, holder), k.ai_action_uses.empty() ? 0.0 : double(k.ai_action_uses.front().second));
+	if(debug) std::fprintf(stderr, "ai fabricate %s on %u (%s) cost %d network %d uses %.2f day %d\n", k.tag.c_str(), unsigned(catalog.province_profiles[province].original_id),
+		catalog.countries[owner].tag.c_str(), cost, preview_spy_network(k, holder), k.ai_action_uses.empty() ? 0.0 : double(k.ai_action_uses.front().second), int(catalog.today));
 }
 }
 }

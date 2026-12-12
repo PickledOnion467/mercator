@@ -3071,3 +3071,23 @@ Measured (20 years, pc1 before, pc4 after; EU4 study by peace): provinces moved 
 tools: scratchpad provsrc.py classifying the study's owner changes as peace / subject annexed / other: 1440s 69/5/13,
 1450s 163/36/9, 1460s 119/76/17), countries gone 52 -> 60 (77), mean war years 2.5 -> 3.0 (2.0), white peaces 39 -> 38
 of 127.
+
+## The poster's usage factor and full spy networks (2026-12-12)
+
+`FUN_140129b60` (ghidra_out/fm_post.txt, lines 48-99) applies the usage factor (1 - uses / (4 n))^2 only when the
+action is not paid in spy network (+0x108 false), its cost (`FUN_1404ea610`) is below 1, or the actor's relation +0x18
+(the spy network, hundredths) with the action's target (+0x20) is below 10000. A fabrication with a full network is
+scored without it. Mercator applied it always, and with fabricating the only counted action the factor tends to 0
+(uses -> 4n), so fabrication stopped once the first claims were made. The usage map (+0x2748) has no decay: its other
+references are the save writer `FUN_14074fa90` (token 0x33cd, a debug section) and the teardown `FUN_1402cbf20`.
+
+Measured (33 years, MERCATOR_AI_CLAIM_DEBUG day field): fabrications per year after 1448 from 2-19 to 5-39; wars
+declared per decade 70/53/18/19 -> 70/63/29/20 (EU4 study 54/71/50/26 to 1477), countries gone in the 1470s 4 -> 11
+(EU4 21). MERCATOR_AI_POSTER_DEBUG counts the poster's turns: from the fourth year about 900 affordable fabrication
+picks a year, about 10 reaching DIPLOMATIC_ACTION_PROPOSE_SCORE (50). The pick's score (FUN_140576a40 port) is 0 for an
+owner the actor already holds a casus belli on (DIPLOMATIC_ACTION_FABRICATE_CLAIM_OTHER_CB_FACTOR 0) and scales with
+antagonism + 100; EU4's study adds 130 - 360 claims per three years after 1460 (all sources, not only fabrication).
+
+EU4 study war sides (scratchpad defsub.py): defenders have a non-subject co-belligerent at the start in 51 of 101 wars
+(1445-1455) and 52 of 107 (1456-1477); Mercator 24 of 98 and 19 of 62. Attackers: 15 of 101 and 26 of 107 in EU4.
+EU4 country counts 665 / 604 / 537 / 496 (1445 / 1455 / 1465 / 1476), Mercator 665 / 606 / 568 / 555 (c35).

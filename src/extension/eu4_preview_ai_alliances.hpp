@@ -42,6 +42,7 @@
 #include "eu4_preview_colonies.hpp"
 #include "eu4_preview_ai_claims.hpp"
 #include "eu4_preview_spy_networks.hpp"
+#include <atomic>
 #include <random>
 #include <numeric>
 #include <algorithm>
@@ -572,7 +573,7 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 		// the spy network without a diplomat).
 		if(preview_in_war(catalog, a)) {
 			const auto fab = preview_ai_fabricate_pick(catalog, a);
-			int score = int(int64_t(fab.score / 1000) * preview_ai_action_usage_factor(ca, "fabricate_claim") / 1000);
+			const int score = preview_ai_fabricate_post_score(catalog, a, fab);
 			if(score < propose) continue; // alone in the pick, the poster's random term changes nothing
 			preview_ai_fabricate_send(catalog, a, fab.province);
 			continue;
@@ -702,12 +703,23 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 			if(envoy && catalog.rolled_marriages.empty() && usable(b) && std::ranges::find(ca.royal_marriages, b) == ca.royal_marriages.end() && !cooling(b) && !held_back(a, b) && !held_back(b, a)) offer(act::marriage, b, score);
 		for(auto const& [b, score] : ca.ai_improve_wishes)
 			if(envoy && usable(b) && std::ranges::find(ca.improving, b) == ca.improving.end()) offer(act::improve, b, score);
-		// A claim (eu4_preview_ai_claims.hpp): the best province's score in points times the poster's usage factor.
+		// A claim (eu4_preview_ai_claims.hpp): the best province's score in points times the poster's usage factor
+		// (FUN_140129b60), unless the spy network with the owner is full.
 		// A spy network (eu4_preview_spy_networks.hpp): no power cost, so no usage factor.
 		for(auto const& [b, score] : ca.ai_spy_wishes)
 			if(envoy && usable(b) && !preview_spy_building(ca, b) && !cooling(b)) offer(act::spy, b, score);
-		if(const auto fab = preview_ai_fabricate_pick(catalog, a, fab_scores); fab.province)
-			offer(act::fabricate, fab.province, int(int64_t(fab.score / 1000) * preview_ai_action_usage_factor(ca, "fabricate_claim") / 1000));
+		// MERCATOR_AI_POSTER_DEBUG: yearly counts of the poster's turns, fabrication candidates (any score, an affordable
+		// pick, a pick at the propose score) and each kind of action sent.
+		static const bool poster_debug = std::getenv("MERCATOR_AI_POSTER_DEBUG") != nullptr;
+		static std::array<std::atomic<long>, 12> tally{};
+		const auto fab = preview_ai_fabricate_pick(catalog, a, fab_scores);
+		if(fab.province) offer(act::fabricate, fab.province, preview_ai_fabricate_post_score(catalog, a, fab));
+		if(poster_debug) {
+			++tally[0];
+			if(!fab_scores.empty()) ++tally[1];
+			if(fab.province) ++tally[2];
+			if(fab.province && preview_ai_fabricate_post_score(catalog, a, fab) >= propose) ++tally[3];
+		}
 		// Coalitions (FUN_14013afb0 for each candidate): joining the preferred target's coalition when allowed scores
 		// 1000 (FUN_14058aa00). A member whose own coalition no longer scores (x (1 + DIPLOMATIC_ACTION_RANDOM_FACTOR)
 		// below the new target's score, at least 1) leaves it, unless at war with its target.
@@ -717,6 +729,14 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 		for(auto const& c : candidates)
 			if(envoy && c.b == ca.preferred_coalition_target && preview_coalition_join_allowed(catalog, a, c.b) && preview_ai_coalition_score(catalog, cx, a, c.b) > 0)
 				offer(act::coalition, c.b, 1000);
+		if(poster_debug) {
+			++tally[4 + std::min(7, int(best))];
+			static int printed_year = -1;
+			if(int(catalog.today / 365) != printed_year && (printed_year = int(catalog.today / 365), true))
+				std::fprintf(stderr, "poster day %d turns %ld fab-scores %ld fab-affordable %ld fab-propose %ld sent none %ld alliance %ld marriage %ld improve %ld coalition %ld leave %ld fabricate %ld spy %ld\n",
+					int(catalog.today), tally[0].load(), tally[1].load(), tally[2].load(), tally[3].load(), tally[4].load(), tally[5].load(), tally[6].load(), tally[7].load(),
+					tally[8].load(), tally[9].load(), tally[10].load(), tally[11].load());
+		}
 		if(best == act::coalition) {
 			preview_coalition_join(catalog, a, target);
 			if(debug) std::fprintf(stderr, "ai coalition %s against %s members %zu day %d\n", ca.tag.c_str(), catalog.countries[target].tag.c_str(), catalog.countries[target].coalition_members.size(), int(catalog.today));
