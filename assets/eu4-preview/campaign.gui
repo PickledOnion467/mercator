@@ -14550,6 +14550,14 @@ guiTypes = {
 					spriteType = "GFX_provinceView_chart_overlay"
 					mercator_when = "province_trade_pie"
 				}
+				guiButtonType = {
+					name = "tradepost_button"
+					position = { x = 350 y = 630 }
+					spriteType = "GFX_trade_post_button"
+					mercator_when = "province_tradepost_shown"
+					mercator_enabled_when = "province_tradepost_enabled"
+					mercator_tooltip = "Create a trading post\n{province_tradepost_reason}"
+				}
 				iconType = {
 					name = "trade_shield"
 					position = { x = 308 y = 634 }

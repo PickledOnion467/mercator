@@ -3421,6 +3421,20 @@ class preview_world_interface {
 					owned_values.emplace_back(reason_keys[k], reason.empty() ? std::wstring(L"Exploiting development is not simulated yet.") : reason);
 				}
 			}
+			// The trade post button (tradepost_button, FUN_141373fd0): shown with Res Publica (FUN_140975a60, flag 0x14233fed4,
+			// DLC mask 0x4); FUN_1403d8680 refuses first any country that is not a merchant republic (FUN_1407ad4e0, its
+			// government's merchant republic mechanic: the reforms with is_merchant_republic), then the capital's node,
+			// colonies, non-cores, an existing post in the node and the power cost. Trading posts are not simulated, so the
+			// button stays disabled.
+			if(land_province && has && campaign_country &&
+				std::ranges::find(catalog.active_dlcs, std::string("Res Publica")) != catalog.active_dlcs.end()) {
+				owned_values.emplace_back("province_tradepost_shown", L"yes");
+				const bool merchant = std::ranges::any_of(catalog.countries[campaign_country].reform_keys, [&](std::string const& r) {
+					const auto found = catalog.reform_data_by_key.find(r);
+					return found != catalog.reform_data_by_key.end() && std::ranges::find(found->second.attributes, std::string("is_merchant_republic")) != found->second.attributes.end();
+				});
+				owned_values.emplace_back("province_tradepost_reason", merchant ? L"Trading posts are not simulated yet." : L"Only a merchant republic can create a trading post.");
+			}
 			// Return province and create client state (FUN_141373fd0, FUN_141373550): shown in the player's own provinces with
 			// Common Sense (flag 0x14233ff40, mask 0x20) and Art of War (0x14233ff94, mask 0x8). FUN_1409fdef0 and FUN_1403dd270
 			// refuse the capital first (CANNOT_RETURN_PROVINCE_CAPITAL, CS_CAPITAL); neither action is simulated yet, so both stay

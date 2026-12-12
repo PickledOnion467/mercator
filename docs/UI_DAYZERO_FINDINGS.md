@@ -59,6 +59,7 @@ EU4 reference `ref3440/03_province_window.png`; Mercator before `merc3440/03_pro
 | War score cost | 40% | - | 30%: FUN_140a18540 with the player as demander (shared with the peace AI's province cost), whole percent; the gap is Notre-Dame, since Mercator has no great projects (GREAT_PROJECT_WARSCORE_COST_MODIFIER 33%: 30 x 1.33 = 40) | binding; simulation |
 | No Objective, siege view | straight 148x32 button; siege icon greyed | dim event button; no siege icon | GFX_button_straight_148_32 at EU4's spot; GFX_button_show_siege, enabled only during a siege | layout |
 | Manpower | 2,100 | 1,750 | unchanged | simulation |
+| Trade post button | greyed button beside the node leader shield | none | tradepost_button with Res Publica (FUN_140975a60, flag 0x14233fed4); FUN_1403d8680 refuses non-merchant republics ("Only a merchant republic can create a trading post."); trading posts are not simulated, so it stays disabled | feature |
 | Development buttons | tax, production and manpower buttons enabled; cost icon in colour | all greyed (gated on an always-false "simulation_available") | enabled per FUN_1403e6ec0: owned and controlled, not besieged, core, the type not above the other two combined, power at least the cost; refusals carry EU4's IMPPR_* texts; cost icon no longer dimmed. Not modelled: the subject branch and the per-type scripted triggers | rule |
 | Settlement growth checkbox | portrait checkbox after total development | none | EU4's "Promote Settlement Growth" (settlement_growth_checkbox, a colonist adding development); Mercator has no colonists | feature |
 | History button | coloured | greyed | Mercator has no province history window | feature |
@@ -93,7 +94,7 @@ Simulation findings from this page (not fixed in UI work, since they change simu
   and local_institution_spread.
 - Development cost 68 against 65, and fort defence 0% against 1%: not traced yet.
 
-Still missing in Mercator (layout or features): the Great Projects panel (Notre-Dame, Versailles), and the trade post button
+Still missing in Mercator (layout or features): the Great Projects panel (Notre-Dame, Versailles)
 (shown behind an unidentified check, FUN_140975a60; Mercator has no trade posts). The pie's glass overlay blends darker
 than EU4's.
 
