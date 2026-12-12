@@ -3123,3 +3123,26 @@ id:value`). Against the study's 1446.1.1 save (628 countries in both): 4,551 ent
 Mercator only; with the mission entries counted the totals are close (6,501 vs 7,256). 445 of the EU4-only entries are
 at the 400 ceiling, mostly unowned land (France: 31 North American provinces, 2568 - 2598), which Mercator's list
 leaves out; they bear on colonization, not on war.
+
+## Subjects' wars and cb_sengoku (2026-12-12)
+
+EU4's study game, wars declared 1445 - 1477 by attacker: independent 156, a subject against another subject of the same
+overlord 40 (mostly the Japanese daimyos under the shogun), a subject against others 6, a subject against its own
+overlord 6. The daimyos' wars: cb_sengoku 31, cb_conquest 7, cb_super_badboy 2, others 3. Mercator's war day skipped
+every subject, so its daimyos stayed at 28 - 29 through 1477 (EU4 29, 21, 13, 9, 8 at 1450 - 1477).
+
+- Subjects now evaluate wars. FUN_14012e160's first test: when actor and target both have an overlord and the two
+  differ, only an ai_militarist actor goes on. The subject type's can_fight (common/subject_types through the mod
+  overlay) limits the targets in preview_ai_can_declare; the subject's own overlord is not a target here.
+- valid_for_subject is no longer read as a rule on the holder: cb_sengoku sets it to no and requires is_subject = yes.
+  Its reader in eu4.exe is not traced (keys are reached through the binary-save token table; the token precedes each
+  key string, e.g. 0x30cf for valid_for_subject).
+
+33-year run (sw2): daimyos 29, 20, 16, 15, 13, 12 (1444 - 1474); 27 cb_sengoku wars; wars started per decade 79, 83,
+35, 31 (EU4 54, 71, 50, 33); countries gone 30, 75, 21, 12 (EU4 29, 77, 60, 26).
+
+War length: of the peaces after 1455, Mercator has 50 wars of 4 - 8 years (mean war score -9, 33 white), EU4 12. The
+war enthusiasm leaves out war direction (war +0x190 war_direction_quarter, +0x194 the year's, +0x198 / +0x19c the
+war score at the last quarter / year, +0x1a0 stalled_years, +0x1a4 / +0x1a8 the next updates; the save reader
+FUN_140d88520, tokens 0x2e24 - 0x2e29, 0x2e3a): x PEACE_WAR_DIRECTION_FACTOR, x PEACE_WAR_DIRECTION_WINNING_MULT when
+positive, subtracted in FUN_140370bb0.

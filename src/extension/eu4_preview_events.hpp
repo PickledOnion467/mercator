@@ -407,14 +407,17 @@ inline preview_unrest preview_province_unrest(preview_catalog const& catalog, ui
 inline bool preview_culture_accepted(preview_catalog const& catalog, preview_country const& c, std::string const& culture);
 // Whether `holder` has a casus belli of `type` against `target`: one a script granted, or for a type the game grants
 // itself (not is_triggered_only), its prerequisites_self (the holder) and prerequisites (the holder, FROM the target);
-// valid_for_subject = no rules out a subject (inferred from common/cb_types). Undecided conditions: nullopt.
+// Undecided conditions: nullopt. valid_for_subject is not a rule on the holder: cb_sengoku has it set to no and requires
+// is_subject = yes, and the EU4 study's daimyo subjects declared 31 of their 43 wars of 1445 - 1477 with it. Every
+// type that sets it is one an overlord would not use on a subject's behalf (taken as that; Mercator's overlords do not
+// declare with their subjects' casus belli, so it changes nothing here). Its reader in eu4.exe is not traced (the key
+// is reached through the loader's hashed string table).
 inline std::optional<bool> preview_has_casus_belli(preview_catalog const& catalog, unsigned holder, unsigned target, std::string const& type, int year) {
 	const auto def = catalog.cb_types.find(type);
 	if(def == catalog.cb_types.end() || holder >= catalog.countries.size()) return std::nullopt;
 	auto const& c = catalog.countries[holder];
 	if(std::ranges::any_of(c.casus_belli, [&](auto const& cb) { return cb.target == target && cb.type == type && cb.until > int(catalog.today); })) return true;
 	if(def->second.triggered_only) return false;
-	if(!def->second.valid_for_subject && c.overlord) return false;
 	if(def->second.document >= catalog.event_documents.size()) return std::nullopt;
 	auto const& cb_doc = *catalog.event_documents[def->second.document];
 	const preview_trigger_scope cb_scope{&catalog, holder, year, 0, holder, target};

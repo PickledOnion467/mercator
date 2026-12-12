@@ -30,6 +30,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
+#include <string>
 
 namespace extension {
 namespace {
@@ -93,6 +95,27 @@ inline std::vector<uint16_t> preview_complete_annexation(preview_catalog& catalo
 inline std::vector<uint16_t> preview_ai_annex_month(preview_catalog& catalog, unsigned player) {
 	static const bool debug = std::getenv("MERCATOR_AI_ANNEX_DEBUG") != nullptr;
 	std::vector<uint16_t> changed;
+	// MERCATOR_AI_ANNEX_DEBUG, once a year: the subjects by what keeps them from annexation.
+	if(debug && catalog.today % 365 < 31) {
+		int types = 0, young = 0, liberty = 0, no_dip = 0, busy = 0, ready = 0, other = 0;
+		std::map<std::string, int> by_type;
+		for(unsigned s = 1; s < catalog.countries.size(); ++s) {
+			auto const& k = catalog.countries[s];
+			if(!k.owned || !k.overlord || k.overlord >= catalog.countries.size()) continue;
+			auto const& ov = catalog.countries[k.overlord];
+			++by_type[k.subject_type];
+			if(!preview_can_annex_type(catalog, k.subject_type)) { ++types; continue; }
+			if(catalog.start_days + int(catalog.today) - k.subject_since < catalog.defines.get_int("NDiplomacy.INTEGRATE_VASSAL_MIN_YEARS", 10) * 365) { ++young; continue; }
+			if(std::clamp(k.liberty_desire, 0.0, 100.0) >= catalog.defines.get("NDiplomacy.DIPLOANNEX_LIBERTY_THRESHOLD", 50.0)) { ++liberty; continue; }
+			if(ov.military.power[1] < 1.0) { ++no_dip; continue; }
+			if(ov.annexing == s) { ++ready; continue; }
+			if(ov.annexing) { ++busy; continue; }
+			++other;
+		}
+		std::fprintf(stderr, "ai annex subjects day %d not-annexable %d under-10-years %d liberty %d no-dip %d overlord-busy %d annexing %d other %d types", int(catalog.today), types, young, liberty, no_dip, busy, ready, other);
+		for(auto const& [t, v] : by_type) std::fprintf(stderr, " %s:%d", t.c_str(), v);
+		std::fprintf(stderr, "\n");
+	}
 	for(unsigned o = 1; o < catalog.countries.size(); ++o) {
 		auto& c = catalog.countries[o];
 		if(o == player || o == catalog.rolled_player || !c.owned) { c.annexing = 0; continue; }

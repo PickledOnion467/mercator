@@ -135,6 +135,23 @@ int main(int argc, char** argv) {
 				"Offensive calls do not need CALL_TO_ARMS_COST favours or do not wait OFFENSIVE_WAR_COOLDOWN years");
 			expect(call(mod_defines, 10000, INT_MIN, false) - call(mod_defines, 25000, INT_MIN, false) == -1000, "A modded CALL_TO_ARMS_COST is ignored");
 		}
+		// A subject declares only on whom its subject type's can_fight lists (common/subject_types).
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(6);
+			for(auto& k : catalog.countries) k.owned = true;
+			catalog.today = preview_day(400);
+			for(unsigned c : {2u, 3u}) { catalog.countries[c].overlord = 1; catalog.countries[c].subject_type = "daimyo_vassal"; }
+			catalog.countries[4].overlord = 1; catalog.countries[4].subject_type = "vassal";
+			catalog.subject_relations_allowed["daimyo_vassal"].fight.same = {"daimyo_vassal"};
+			catalog.subject_relations_allowed["vassal"];
+			catalog.subject_relations_allowed["tributary_state"].fight.independent = true;
+			const bool daimyos = preview_ai_can_declare(catalog, 2, 3), daimyo_out = preview_ai_can_declare(catalog, 2, 5);
+			const bool vassal = preview_ai_can_declare(catalog, 4, 5), vassal_daimyo = preview_ai_can_declare(catalog, 4, 2);
+			catalog.countries[4].subject_type = "tributary_state";
+			const bool tributary = preview_ai_can_declare(catalog, 4, 5);
+			expect(daimyos && !daimyo_out && !vassal && !vassal_daimyo && tributary, "A subject's declarations do not follow its subject type's can_fight");
+		}
 		// The call score's attitude and aggressive expansion terms (FUN_140395c70, DIPLO_ATTITUDE and DIPLO_WANT_WAR): a rival
 		// enemy +40 (halved, with two enemies, unless it leads), - AE opinion / 5, and an offensive call costs 30 unless the
 		// called country's attitude towards the caller has +0x30 (allied).

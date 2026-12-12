@@ -532,9 +532,11 @@ inline preview_war_feasibility preview_ai_war_feasibility(preview_catalog const&
 //   war is wanted.
 // - With a plan: after 2 months (60 days), the feasibility is checked again (dropped when it fails, or the target is
 //   under truce or already at war with it) and the war is declared (preview_declare_war picks the casus belli).
-// - Without one, the war evaluation's exits for the actor: a subject; overextension above 50%; manpower below 25% of
+// - Without one, the war evaluation's exits for the actor: overextension above 50%; manpower below 25% of
 //   its maximum unless easy; more than 4 loans, or more than 1 when not easy; already at war (FUN_1401340c0's gate on
-//   +0x289b, before the evaluation; the plan is dropped too).
+//   +0x289b, before the evaluation; the plan is dropped too). Subjects evaluate too: against a target whose overlord
+//   differs from theirs only an ai_militarist does (FUN_14012e160), and their subject type's can_fight limits the
+//   targets (preview_ai_can_declare).
 // - Each target with antagonism (preview_ai_enemy_antagonism) that is not under truce, an ally, the actor's subject or
 //   overlord, and that the actor has a casus belli on (FUN_1401340c0's first exit): s = antagonism + 200; / 8 beyond
 //   DIPLOMATIC_INTEREST_DISTANCE (150) of border distance; same religion x 0.75, another religion group x 2;
@@ -573,7 +575,8 @@ inline void preview_ai_diplomacy_schedule(preview_catalog& catalog, unsigned pla
 // - NO_WAR_TRANSFER_TRADE_POWER: either transfers trade power to the other (when each is independent or FUN_1402f1c90);
 // - IS_GUARANTEE_NO_WAR: a guarantees t;
 // - JOINED_RECENT_WAR: a is in a war that began less than a calendar month ago (FUN_1414c8030(today, -1));
-// - NO_WAR_ALLIED_OVERLORD: a is allied with t's overlord or with that overlord's top overlord.
+// - NO_WAR_ALLIED_OVERLORD: a is allied with t's overlord or with that overlord's top overlord;
+// - a subject: its subject type's can_fight.
 // Not ported (no inputs): trade leagues, steering trade, the empire's internal peace and its first months, liberty
 // desire limits (subjects do not plan wars), troops abroad as a vassal, independence wars, FUN_1402f1590, FUN_1404ebdb0
 // and the war goal's own check FUN_14050a0a0.
@@ -613,6 +616,19 @@ inline bool preview_ai_can_declare(preview_catalog const& catalog, unsigned a, u
 				return false;
 	}
 	if(ct.overlord && (allied(ct.overlord) || allied(top_overlord(ct.overlord)))) return false;
+	// A subject attacks only whom its subject type's can_fight lists (common/subject_types through the mod overlay:
+	// independent_nations, same_overlord and other_overlord types, "all" for any); its own overlord (an independence war)
+	// is not planned here. Where FUN_140508db0 tests it is not traced.
+	if(ca.overlord) {
+		if(t == ca.overlord) return false;
+		const auto rules = catalog.subject_relations_allowed.find(ca.subject_type);
+		if(rules == catalog.subject_relations_allowed.end()) return false;
+		auto const& fight = rules->second.fight;
+		const auto listed = [&](std::vector<std::string> const& list) {
+			return std::ranges::any_of(list, [&](auto const& type) { return type == "all" || type == ct.subject_type; });
+		};
+		if(!ct.overlord ? !fight.independent : ct.overlord == ca.overlord ? !listed(fight.same) : !listed(fight.other)) return false;
+	}
 	return true;
 }
 inline int64_t preview_ai_manpower_strength(preview_country const& k);
@@ -685,7 +701,9 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 		if(int(roll) >= int(float(int(war + bonus)) * treasury_factor)) continue;
 		const bool want_easy = int(roll) >= int(float(int(war)) * treasury_factor);
 		++count[1];
-		if(ca.overlord) continue;
+		// Subjects evaluate wars too (EU4 study 1445 - 1477: 40 of 208 wars are a subject attacking another subject of its
+		// overlord, the Japanese daimyos, and 6 a subject attacking others); whom they may attack is the subject type's
+		// can_fight (preview_ai_can_declare).
 		if(ca.overextension > 50.0) continue;
 		// The evaluation's exits (FUN_14012e160, its log lines "Checking stability...", "Checking current regiments...",
 		// "Checking manpower...", "Checking loans...", "Checking war exhaustion..."). They are skipped only under the flag
@@ -736,6 +754,9 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 			auto const& ct = catalog.countries[t];
 			if(!ct.owned || t == a || ct.overlord == a || ca.overlord == t || truce(a, t) || preview_at_war(catalog, a, t)) continue;
 			if(std::ranges::find(ca.allies, t) != ca.allies.end()) continue;
+			// FUN_14012e160's first test: when actor and target both have an overlord and the two differ, only an
+			// ai_militarist actor goes on (the strategy's personality, strcmp "ai_militarist").
+			if(ca.overlord && ct.overlord && ca.overlord != ct.overlord && ca.ai_personality != "ai_militarist") continue;
 			// The war evaluation builds the declaration and checks it (FUN_140500480, FUN_14050a0a0 -> FUN_140508db0).
 			if(!preview_ai_can_declare(catalog, a, t)) { ++count[9]; continue; }
 			if(short_of_men && with_allies >= preview_ai_manpower_strength(ct) * 40960 / 32768) continue;
@@ -753,7 +774,7 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 			}
 			// FUN_1401340c0 returns at once unless the relation's casus-belli object reports one (FUN_140a67200, vtable +0x18);
 			// the one exception, the actor's overlord on another continent (+0x18f0, FUN_1409fabe0), does not arise here
-			// (subjects do not plan wars). EU4's study game: none of its 232 wars of 1444-1480 without a casus belli.
+			// (subjects plan no independence wars). EU4's study game: none of its 232 wars of 1444-1480 without a casus belli.
 			if(!cb) continue;
 			const int distance = preview_border_distance(catalog, border_a, preview_border_provinces(catalog, m.owned, t), map_size);
 			// Transport capacity (FUN_14012e160, "Checking transport capacity..."): for a target the actor does not border
