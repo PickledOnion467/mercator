@@ -3415,6 +3415,51 @@ inline int preview_call_enemy_distance(preview_catalog const& catalog, std::vect
 	}
 	return best;
 }
+// a's aggressive expansion opinion of b (the aggressive_expansion opinion modifier, FUN_140383db0 with the static
+// modifier at DAT_14233ff08 + 400), whole points towards zero as the exe's short.
+inline int preview_ae_opinion(preview_catalog const& catalog, unsigned a, unsigned b) {
+	double ae = 0;
+	for(auto const& o : catalog.countries[a].opinions) if(o.target == b && o.modifier == "aggressive_expansion") ae += o.value;
+	return int(ae);
+}
+inline int preview_opinion_points(preview_catalog const& catalog, unsigned a, unsigned b, std::vector<std::vector<uint16_t>> const* owned) {
+	if(const auto range = preview_opinion_range(catalog, a, b, owned)) return int((range->first + range->second) / 2.0);
+	return 0;
+}
+// FUN_1402f1590 (inferred: an overlord-subject tie, either country the other's overlord).
+inline bool preview_subject_tie(preview_catalog const& catalog, unsigned a, unsigned b) {
+	return catalog.countries[a].overlord == b || catalog.countries[b].overlord == a;
+}
+// The outraged attitude's score (vtable 141c3b928, FUN_1400e6c00): a's aggressive expansion opinion of b at most
+// AE_COALITION_THRESHOLD and its opinion of b below 0; towards its current coalition target, AE below 0 and opinion
+// below 50. Not between overlord and subject.
+inline bool preview_ai_outraged(preview_catalog const& catalog, unsigned a, unsigned b, std::vector<std::vector<uint16_t>> const* owned) {
+	if(preview_subject_tie(catalog, a, b)) return false;
+	const bool current = catalog.countries[a].coalition_target == b;
+	const int ae = preview_ae_opinion(catalog, a, b);
+	if(current ? ae >= 0 : ae > int(catalog.defines.get("NDiplomacy.AE_COALITION_THRESHOLD", -50.0))) return false;
+	return preview_opinion_points(catalog, a, b, owned) < (current ? 50 : 0);
+}
+// The predicates of a's attitude towards b that the call-to-arms score reads (vtable slots +0x18, +0x20, +0x28, +0x30,
+// +0x38, +0x40 as bits 1 - 32; docs/EU4_AI_TRACE.md "Attitude predicates"), for the attitudes Mercator decides:
+// rivalry and the overlord-subject ones (preview_ai_attitude), allied (vtable 141c3b4f0: +0x30, +0x38; 953 of the 956
+// alliance directions of the study's 1450 save, 947 of 950 in 1465), outraged, domineering and hostile. One attitude
+// each, in that order (inferred: eu4.exe keeps the best-scoring one). The others count as neutral (none).
+inline unsigned preview_ai_attitude_flags(preview_catalog const& catalog, unsigned a, unsigned b) {
+	constexpr unsigned f18 = 1, f20 = 2, f28 = 4, f30 = 8, f38 = 16, f40 = 32;
+	if(!a || !b || a >= catalog.countries.size() || b >= catalog.countries.size()) return 0;
+	const auto att = preview_ai_attitude(catalog, a, b);
+	if(att == "attitude_rivalry" || att == "attitude_rebellious") return f18 | f20;
+	if(att == "attitude_overlord") return f28 | f30 | f38 | f40;
+	if(att == "attitude_loyal") return f30 | f38;
+	if(att == "attitude_disloyal") return f20;
+	auto const& ka = catalog.countries[a];
+	if(std::ranges::find(ka.allies, b) != ka.allies.end()) return f30 | f38;
+	if(preview_ai_outraged(catalog, a, b, nullptr)) return f18 | f20;
+	if(std::ranges::find(ka.ai_domineering, b) != ka.ai_domineering.end()) return f18 | f28 | f38;
+	if(std::ranges::find(ka.ai_hostile, b) != ka.ai_hostile.end()) return f18;
+	return 0;
+}
 // An AI ally's answer to a call to arms: eu4.exe's call action accepts when its score (FUN_140542b00 ->
 // FUN_140395c70) is above 0 (FUN_1405426d0, AI_WILL_NOT_ACCEPT_CALL); docs/EU4_AI_TRACE.md "Call-to-arms score".
 // `called` is asked by `caller` to fight `enemies` (the other side's countries); `defensive` is the call's defensive
@@ -3442,9 +3487,16 @@ inline int preview_call_enemy_distance(preview_catalog const& catalog, std::vect
 //   FUN_140302220 / FUN_1403022d0, else -1000) is the human's choice and is not taken by the AI. Whether the cooldown
 //   date is set on the call or on joining is not traced: it is set on joining (preview_declare_war), with the favours
 //   paid then.
-// Not ported, for want of inputs (noted in docs/UNATTENDED_REPORT_2026-12-09.md): the attitude terms (toward the caller
-// and the enemies), opinion (of the caller when negative, of each enemy / 10), generals' traits, favours, the offensive
-// call's other-war and stability-cost terms, the defensive +50 case, coalition, empire and subject rules.
+// - the called country's attitude towards the caller (preview_ai_attitude_flags; FUN_140395c70 after DIPLO_DEFENSIVE_WAR,
+//   DIPLO_ATTITUDE): +10 with +0x40 when defensive; -30 without +0x30 or with +0x28 when offensive; -20 (defensive) or
+//   -120 for each of +0x18 and +0x20. The exemption of a defensive call under the relation tests FUN_140a69f90 /
+//   FUN_140a6a150 is not identified (taken as not holding), nor the -100 of FUN_1403d2d00;
+// - each enemy e (DIPLO_WANT_WAR): -10 (defensive) or -30 for each of +0x38 and +0x30 of the attitude towards e, +20
+//   for each of +0x18 and +0x20, and - (aggressive expansion opinion of e) / 5 (truncated); divided by the number of
+//   enemies (integer) unless e is the first of them (FUN_1400d00a0: the tags differ).
+// Not ported, for want of inputs: the opinion of the caller when negative (table +0x2380), generals' traits, the
+// offensive call's other-war, truce and stability-cost terms, the HRE +50 case (DIPLO_PART_OF_EMPIRE), coalition,
+// empire and subject rules.
 inline int preview_call_to_arms_score(preview_catalog const& catalog, unsigned called, unsigned caller, std::vector<unsigned> const& enemies, bool defensive,
 		int enemy_distance = -1) {
 	auto const& k = catalog.countries[called];
@@ -3456,6 +3508,27 @@ inline int preview_call_to_arms_score(preview_catalog const& catalog, unsigned c
 	}
 	if(k.last_bankruptcy != INT_MIN && int(catalog.today) - k.last_bankruptcy < int(catalog.defines.get("NEconomy.BANKRUPTCY_DURATION", 5.0) * 365.0)) score -= 1000;
 	if(defensive) score += 30;
+	{
+		const unsigned f = preview_ai_attitude_flags(catalog, called, caller);
+		int t = 0;
+		if(defensive && (f & 32)) t = 10;
+		if(!defensive && (!(f & 8) || (f & 4))) t -= 30;
+		if(f & 1) t -= defensive ? 20 : 120;
+		if(f & 2) t -= defensive ? 20 : 120;
+		score += t;
+	}
+	for(const auto e : enemies) {
+		if(e >= catalog.countries.size()) continue;
+		const unsigned f = preview_ai_attitude_flags(catalog, called, e);
+		int t = 0;
+		if(f & 16) t -= defensive ? 10 : 30;
+		if(f & 8) t -= defensive ? 10 : 30;
+		if(f & 1) t += 20;
+		if(f & 2) t += 20;
+		t += -preview_ae_opinion(catalog, called, e) / 5;
+		if(e != enemies.front()) t /= int(enemies.size());
+		score += t;
+	}
 	// DIPLO_ENEMIES_TOO_FAR_AWAY (FUN_140395c70): when neither the called country nor its subjects come within
 	// CONQUEST_INTEREST_DISTANCE (100, DAT_14233e540) of an enemy (the border distance FUN_1402d21e0, the minimum over
 	// the enemies), - min(1000, distance - 100). The call's flag +0x48, which turns the test off when clear, is set by
@@ -3588,6 +3661,23 @@ inline void preview_declare_war(preview_catalog& catalog, unsigned attacker, uns
 			}();
 			rel.favors = std::max(0, rel.favors - int(std::llround(catalog.defines.get("NDiplomacy.CALL_TO_ARMS_COST", 10.0) * 1000.0)));
 			rel.offensive_call_day = int(catalog.today);
+		}
+	}
+	// MERCATOR_AI_CALL_DEBUG: each of the defender's allies who stays out, with the score's inputs.
+	if(static const bool call_debug = std::getenv("MERCATOR_AI_CALL_DEBUG") != nullptr; call_debug) {
+		const auto owned = preview_owned_provinces(catalog);
+		for(const auto ally : catalog.countries[defender].allies) {
+			if(ally >= catalog.countries.size() || std::ranges::find(war.defenders, ally) != war.defenders.end() || std::ranges::find(war.attackers, ally) != war.attackers.end()) continue;
+			auto const& k = catalog.countries[ally];
+			const int dist = catalog.map_size.x > 0 ? preview_call_enemy_distance(catalog, owned, ally, war.attackers) : -1;
+			bool allied_enemy = false;
+			for(const auto e : war.attackers) allied_enemy = allied_enemy || std::ranges::find(k.allies, e) != k.allies.end();
+			int regiments = 0;
+			for(auto const& army : catalog.armies) if(army.owner == ally && !army.navy) regiments += int(army.units.size());
+			std::fprintf(stderr, "call refused %s for %s against %s score %d distance %d allied-enemy %d trust %d regiments %d limit %.1f manpower %.1f/%.1f exhaustion %.1f in-war %d day %d\n",
+				k.tag.c_str(), catalog.countries[defender].tag.c_str(), catalog.countries[attacker].tag.c_str(),
+				preview_call_to_arms_score(catalog, ally, defender, war.attackers, true, dist), dist, int(allied_enemy), int(preview_start_trust(catalog, ally, defender)),
+				regiments, k.economy.land_force_limit, k.military.manpower, k.economy.max_manpower, k.war_exhaustion, int(std::ranges::count_if(catalog.wars, [&](auto const& w) { return std::ranges::find(w.attackers, ally) != w.attackers.end() || std::ranges::find(w.defenders, ally) != w.defenders.end(); })), int(catalog.today));
 		}
 	}
 	if(std::FILE* log = preview_war_log())

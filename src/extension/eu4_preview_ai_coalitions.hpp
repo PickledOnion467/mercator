@@ -16,21 +16,6 @@
 // +0x80 exclusions of the outraged score, the x 10000000 case of the outraged score (FUN_1403b9120), coalition_date
 // (+0x1940, the join date + 2 years; its reader is not traced) and COALITION_YEARS.
 namespace extension {
-// a's aggressive expansion opinion of b (the aggressive_expansion opinion modifier, FUN_140383db0 with the static
-// modifier at DAT_14233ff08 + 400), whole points towards zero as the exe's short.
-inline int preview_ae_opinion(preview_catalog const& catalog, unsigned a, unsigned b) {
-	double ae = 0;
-	for(auto const& o : catalog.countries[a].opinions) if(o.target == b && o.modifier == "aggressive_expansion") ae += o.value;
-	return int(ae);
-}
-inline int preview_opinion_points(preview_catalog const& catalog, unsigned a, unsigned b, std::vector<std::vector<uint16_t>> const* owned) {
-	if(const auto range = preview_opinion_range(catalog, a, b, owned)) return int((range->first + range->second) / 2.0);
-	return 0;
-}
-// FUN_1402f1590 (inferred: an overlord-subject tie, either country the other's overlord).
-inline bool preview_subject_tie(preview_catalog const& catalog, unsigned a, unsigned b) {
-	return catalog.countries[a].overlord == b || catalog.countries[b].overlord == a;
-}
 inline void preview_coalition_leave(preview_catalog& catalog, unsigned c) {
 	while(c && c < catalog.countries.size()) {
 		const unsigned t = catalog.countries[c].coalition_target;
@@ -60,16 +45,6 @@ inline void preview_coalitions_tidy(preview_catalog& catalog) {
 		k.coalition_members.clear();
 		k.preferred_coalition_target = 0;
 	}
-}
-// The outraged attitude's score (vtable 141c3b928, FUN_1400e6c00): a's aggressive expansion opinion of b at most
-// AE_COALITION_THRESHOLD and its opinion of b below 0; towards its current coalition target, AE below 0 and opinion
-// below 50. Not between overlord and subject.
-inline bool preview_ai_outraged(preview_catalog const& catalog, unsigned a, unsigned b, std::vector<std::vector<uint16_t>> const* owned) {
-	if(preview_subject_tie(catalog, a, b)) return false;
-	const bool current = catalog.countries[a].coalition_target == b;
-	const int ae = preview_ae_opinion(catalog, a, b);
-	if(current ? ae >= 0 : ae > int(catalog.defines.get("NDiplomacy.AE_COALITION_THRESHOLD", -50.0))) return false;
-	return preview_opinion_points(catalog, a, b, owned) < (current ? 50 : 0);
 }
 struct preview_coalition_context {
 	preview_threat_map const* m = nullptr;

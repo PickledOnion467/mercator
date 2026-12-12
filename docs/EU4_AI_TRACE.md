@@ -3091,3 +3091,26 @@ antagonism + 100; EU4's study adds 130 - 360 claims per three years after 1460 (
 EU4 study war sides (scratchpad defsub.py): defenders have a non-subject co-belligerent at the start in 51 of 101 wars
 (1445-1455) and 52 of 107 (1456-1477); Mercator 24 of 98 and 19 of 62. Attackers: 15 of 101 and 26 of 107 in EU4.
 EU4 country counts 665 / 604 / 537 / 496 (1445 / 1455 / 1465 / 1476), Mercator 665 / 606 / 568 / 555 (c35).
+
+## Call-to-arms attitude and aggressive expansion terms (2026-12-12)
+
+`FUN_140395c70` (ghidra_out/join.txt 2085-2160, 2690-2735), after DIPLO_DEFENSIVE_WAR; param_8 is the defensive flag
+(the offensive branch at line 1300 runs when it is clear):
+- towards the caller (DIPLO_ATTITUDE): +10 with predicate +0x40 when defensive; -30 without +0x30 or with +0x28 when
+  offensive; -20 (defensive) / -120 for each of +0x18 and +0x20 unless FUN_140a69f90 / FUN_140a6a150 hold on a
+  defensive call (not identified); -100 when FUN_1403d2d00;
+- per enemy (DIPLO_WANT_WAR): -10 / -30 for each of +0x38 and +0x30, +20 for each of +0x18 and +0x20, and
+  - (aggressive expansion opinion of the enemy) / 5 (FUN_140383db0 with the static modifier DAT_14233ff08 + 400; the
+  x -0x66666667 >> 33 is division by -5 towards zero); divided by the number of enemies unless the enemy is the first
+  (FUN_1400d00a0 returns "tags differ").
+The vtable 141c3b7c0 is overlord (its score +0x70 is FUN_1400e7e50), so allied is 141c3b4f0 (+0x30, +0x38): an ally
+adds nothing towards its caller. The study saves hold attitude_allied in 953 of 956 alliance directions (1450) and 947
+of 950 (1465); Mercator now gives allies that attitude (preview_ai_attitude_flags).
+
+Measured (33 years): wars declared per decade 70/63/29/20 -> 70/57/38/25 (EU4 study 54/71/50/26), provinces moved by
+peace in the 1460s 33 -> 60 (EU4 119), mean war years in the 1460s 4.3 -> 3.5 (EU4 2.4).
+
+Checked and not the cause of the defenders' missing help (EU4: 68% of defenders allied when the war began, 70% of
+those helped; Mercator about 45% helped): capital distance of new alliances (median 108 vs EU4 89), trust between
+allies (EU4 mean 50.6 / 51.7 / 60.8 / 68.3 in 1446 / 1450 / 1460 / 1470, in steps of 5: the favours-for-trust purchase
+Mercator ports), regiments (4,275 vs 3,892 in 1477) and treasuries (122,830 vs 125,334 in 1477).

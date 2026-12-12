@@ -135,6 +135,28 @@ int main(int argc, char** argv) {
 				"Offensive calls do not need CALL_TO_ARMS_COST favours or do not wait OFFENSIVE_WAR_COOLDOWN years");
 			expect(call(mod_defines, 10000, INT_MIN, false) - call(mod_defines, 25000, INT_MIN, false) == -1000, "A modded CALL_TO_ARMS_COST is ignored");
 		}
+		// The call score's attitude and aggressive expansion terms (FUN_140395c70, DIPLO_ATTITUDE and DIPLO_WANT_WAR): a rival
+		// enemy +40 (halved, with two enemies, unless it leads), - AE opinion / 5, and an offensive call costs 30 unless the
+		// called country's attitude towards the caller has +0x30 (allied).
+		{
+			const auto call = [](bool defensive, auto&& setup) {
+				preview_catalog catalog;
+				catalog.countries.resize(5);
+				for(auto& k : catalog.countries) k.owned = true;
+				catalog.today = preview_day(4000);
+				catalog.countries[2].favor_relations.push_back({1u, 100000, 0, INT_MIN});
+				setup(catalog);
+				return preview_call_to_arms_score(catalog, 2, 1, {3u, 4u}, defensive);
+			};
+			const auto none = [](preview_catalog&) {};
+			const int base = call(true, none);
+			const int rival_leader = call(true, [](preview_catalog& c) { c.countries[2].rivals.push_back({3u, 0}); });
+			const int rival_other = call(true, [](preview_catalog& c) { c.countries[2].rivals.push_back({4u, 0}); });
+			const int ae = call(true, [](preview_catalog& c) { c.countries[2].opinions.push_back({3u, "aggressive_expansion", -23.0}); });
+			const int allied_offence = call(false, [](preview_catalog& c) { c.countries[2].allies = {1u}; c.countries[1].allies = {2u}; });
+			expect(rival_leader - base == 40 && rival_other - base == 20 && ae - base == 4 && allied_offence - call(false, none) == 30,
+				"The call score's attitude or aggressive expansion terms changed (expected +40, +20, +4 and +30)");
+		}
 		// Spy networks (eu4_preview_spy_networks.hpp): a month's growth is BUILD_SPY_NETWORK_SPEED x (1 + RIVAL_SPY_OFFENCE
 		// for a rival) in hundredths, a network nobody builds loses SPY_NETWORK_DECAY, and a claim needs the network to hold
 		// the cost, which it then pays.
