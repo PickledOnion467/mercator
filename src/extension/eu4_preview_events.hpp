@@ -1367,7 +1367,7 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 		const double income = c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold + trade;
 		double loans = 0, interest = 0;
 		for(auto const& l : c.military.loans) { loans += l.amount; interest += l.amount * l.interest / 100.0 / 12.0; }
-		if(c.last_bankruptcy != INT_MIN && int(catalog.today) - c.last_bankruptcy < 5 * 365) return no;
+		if(c.last_bankruptcy != INT_MIN && int(catalog.today) - c.last_bankruptcy < int(catalog.defines.get("NEconomy.BANKRUPTCY_DURATION", 5.0) * 365.0)) return no;
 		const bool deficit = !c.military.loans.empty() && income - interest - preview_land_upkeep(catalog, scope.country) - preview_naval_upkeep(catalog, scope.country) < 0;
 		return (deficit || loans > 60.0 * income) == yes;
 	}
@@ -1439,7 +1439,7 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 	if(node.key == "has_truce" && (yes || no) && !scope.province)
 		return std::ranges::any_of(catalog.truces, [&](auto const& t) { return (t.first == scope.country || t.second == scope.country) && t.until > catalog.today; }) == yes;
 	if(node.key == "is_bankrupt" && (yes || no) && !scope.province)
-		return (c.last_bankruptcy != INT_MIN && int(catalog.today) - c.last_bankruptcy < 5 * 365) == yes;
+		return (c.last_bankruptcy != INT_MIN && int(catalog.today) - c.last_bankruptcy < int(catalog.defines.get("NEconomy.BANKRUPTCY_DURATION", 5.0) * 365.0)) == yes;
 	// Country values Mercator keeps: merchants, the land force limit, the yearly corruption change.
 	if(node.key == "num_of_merchants" && !node.block && !scope.province) return c.merchants >= number();
 	if(node.key == "land_forcelimit" && !node.block && !scope.province && c.economy.known) return c.economy.land_force_limit >= number();
@@ -3444,7 +3444,7 @@ inline int preview_call_to_arms_score(preview_catalog const& catalog, unsigned c
 		if(std::ranges::find(k.allies, e) != k.allies.end()) score -= 1000;
 		else if(std::ranges::find(catalog.countries[e].guaranteed_by, called) != catalog.countries[e].guaranteed_by.end()) score -= 1000;
 	}
-	if(k.last_bankruptcy != INT_MIN && int(catalog.today) - k.last_bankruptcy < 5 * 365) score -= 1000;
+	if(k.last_bankruptcy != INT_MIN && int(catalog.today) - k.last_bankruptcy < int(catalog.defines.get("NEconomy.BANKRUPTCY_DURATION", 5.0) * 365.0)) score -= 1000;
 	if(defensive) score += 30;
 	// DIPLO_ENEMIES_TOO_FAR_AWAY (FUN_140395c70): when neither the called country nor its subjects come within
 	// CONQUEST_INTEREST_DISTANCE (100, DAT_14233e540) of an enemy (the border distance FUN_1402d21e0, the minimum over

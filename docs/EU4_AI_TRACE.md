@@ -1010,6 +1010,35 @@ With this, the war path is traced from the roll to the posted declaration; for a
 reads MIN/MAX_LIBERTY_DESIRE-named defines, logs "Checking easy war...", personalities) is the one large piece left,
 plus the antagonism map that seeds the score.
 
+**The declaration check** (`FUN_140508db0`, read 2026-12-11; also behind the war goal's `FUN_14050a0a0`). The posted
+declaration and the war evaluation's war goal object both pass it; each refusal has a localisation key:
+- CANNOT_DECLARE_WAR_FIRST_MONTH: before the game start (gamestate +0x1df4) + DAYS_TO_DECLARE_WAR (30) x 24 hours,
+  unless gamestate +0x23a9. Mercator applied it to the player only; the AI declared from day 1.
+- NO_WAR_WHEN_REGENCY (a regency council; exceptions behind `FUN_140a6ad70`, `FUN_1403d79f0` +0x118 and the
+  government's +0x58b with `FUN_1409759c0`), IS_BANKRUPT (BANKRUPTCY_DURATION x 8760 hours after +0xe00).
+- PEACE_IN_EMPIRE_NO_WAR, NO_WAR_ON_EMPIRE(_FIRST_MONTHS), ALREADY_WAR_EMPIRE: the empire's members.
+- SUBJECT_TO_LOW_LIBERTY (HIGH_LIBERTY_DESIRE with MIN / MAX_LIBERTY_DESIRE), NO_WAR_WITH_SUBJECT_OF_SUBJECTS,
+  WEUNCONDITIONALLYSURRENDERED (the relation's truce date +0x38), ATWARWITHUS, NO_WAR_ALLIED, NO_WAR_TRADELEAGUE_BUDDIES.
+- NO_WAR_FIGHTING_WAR_TOGETHER (relation +0x1c, unless the target is the actor's overlord), NO_WAR_TRANSFER_TRADE_POWER
+  and NO_WAR_STEER_TRADE (when neither is a subject), IS_GUARANTEE_NO_WAR (the actor guarantees the target).
+- JOINED_RECENT_WAR: while at war (+0x289b), a war of the actor's begun after today minus one month
+  (`FUN_1414c8030(date, -1)`); IS_IN_INDEPENDENCE_WAR.
+- NO_WAR_TROOPS_IN_FOREIGN_AS_VASSAL, NO_WAR_ALLIED_OVERLORD (allied with the target's overlord or its top overlord),
+  then `FUN_1402f1590` and `FUN_1404ebdb0` (not read).
+Ported as `preview_ai_can_declare` (eu4_preview_ai_threat.hpp) for the AI's targets and its planned declarations.
+Effect over ten years: 314 -> 288 declarations; 1445 still 49 against EU4's 11 (4 outside Japan's sengoku), the
+first EU4 war being 1445-03-12.
+
+**Why Mercator declares more wars** (open, 2026-12-11). EU4's study campaign starts 101 wars in 1445 - 1455 (70
+cb_conquest, 17 cb_sengoku), about 10 a year; Mercator 27 a year, evenly across country sizes (attackers 0 - 4
+provinces: 42 against 110; defenders 0 - 4: 86 against 243), with comparable claims (2,868 against 3,213 in 1456). The
+funnel over 3.3 years: 46,336 ticks, 2,165 rolls under the war chance, 1,578 actors past the exits, 3,478 targets, 119
+plans, 111 declarations. Checked and not the cause: the casus belli value that scales the thresholds (only raises
+them, x int(sqrt(value)) with value at least 2.02), the plan's preparation (`FUN_14018fa00` only stores it), the
+static AI flag (no country static), the maintenance slider (EU4's AI keeps 560 of 665 armies at 0 in 1446 as well).
+The lead: EU4 has more alliances (336 on 1445.1.1, 432 in 1446, about 478 from 1448) than Mercator (295, 323, about
+360), and every ally the declaration would call in lowers the feasibility.
+
 **The military feasibility `FUN_140131340`** (outline, 2026-12-09; literals read from the exe):
 - It builds both sides' coalitions: the actor and the target, then every country the war-declaration object
   (vtable `141c80d90`, `FUN_140503e70`) says would be called in (`FUN_1405066c0`), adding each one's strength through

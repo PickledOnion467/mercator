@@ -15,3 +15,4 @@ NDefines.NMilitary.SIEGE_WIN = 15
 NDefines.NMilitary.INFANTRY_TIME = 45
 NDefines.NMilitary.HEAVY_SHIP_SAILORS_COST = 120
 NDefines.NAI.FORT_CAPITAL_DESIRE = 2
+NDefines.NDiplomacy.DAYS_TO_DECLARE_WAR = 10

@@ -4262,7 +4262,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								if(by[t].first) dump << "aggressive_expansion_by " << data.catalog.countries[t].tag << ' ' << by[t].first << ' ' << by[t].second << '\n';
 						}
 						{
-							size_t scores = 0, domineering = 0, subjects = 0, hostile = 0, claims_held = 0, forts_held = 0;
+							size_t scores = 0, domineering = 0, subjects = 0, hostile = 0, claims_held = 0, forts_held = 0, marriages = 0, alliance_ends = 0, guarantees = 0;
 							for(auto const& prof : data.catalog.province_profiles) claims_held += prof.claim_countries.size();
 							for(auto const& k : data.catalog.countries) {
 								if(!k.owned) continue;
@@ -4271,8 +4271,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								scores += k.ai_vassal_score.size();
 								domineering += k.ai_domineering.size();
 								subjects += k.overlord != 0;
+								marriages += k.royal_marriages.size();
+								alliance_ends += k.allies.size();
+								guarantees += k.guaranteed_by.size();
 							}
-							dump << "vassal_scores " << scores << " domineering " << domineering << " subjects " << subjects << " hostile " << hostile << " claims " << claims_held << " forts " << forts_held << '\n';
+							dump << "vassal_scores " << scores << " domineering " << domineering << " subjects " << subjects << " hostile " << hostile << " claims " << claims_held << " forts " << forts_held
+								<< " alliances " << alliance_ends / 2 << " royal_marriages " << marriages / 2 << " guarantees " << guarantees << '\n';
 						}
 						// Coalitions: the members against each target, and each AI's preferred target and score (points).
 						for(auto const& k : data.catalog.countries) {

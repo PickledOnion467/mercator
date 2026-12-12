@@ -577,6 +577,8 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 			--used[a];
 			--used[b];
 			if(debug) std::fprintf(stderr, "ai alliance broken %s %s score %d\n", ca.tag.c_str(), catalog.countries[b].tag.c_str(), s);
+			if(std::FILE* log = preview_war_log())
+				std::fprintf(log, "unally %d %s %s %d\n", int((catalog.start_days + catalog.today) / 365), ca.tag.c_str(), catalog.countries[b].tag.c_str(), s);
 		}
 		// The pass's candidates (FUN_14013b810), in order with their rolls: every country whose capital A has discovered;
 		// after the first six months only on rand % 4 == 0; then by distance: with q = B's border distance to A /
@@ -704,6 +706,8 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 					++used[b];
 					++formed;
 					if(debug) std::fprintf(stderr, "ai alliance %s %s score %d allies %zu %zu |%s\n", ca.tag.c_str(), cb.tag.c_str(), best_score, ca.allies.size() - 1, cb.allies.size() - 1, why.c_str());
+					if(std::FILE* log = preview_war_log())
+						std::fprintf(log, "ally %d %s %s %d\n", int((catalog.start_days + catalog.today) / 365), ca.tag.c_str(), cb.tag.c_str(), best_score);
 				}
 			}
 		}

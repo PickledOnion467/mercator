@@ -560,6 +560,60 @@ inline void preview_ai_diplomacy_schedule(preview_catalog& catalog, unsigned pla
 		ca.ai_diplomacy_due = true;
 	}
 }
+// Whether a may declare war on t: eu4.exe's declaration check FUN_140508db0, which the AI's tick runs before it posts
+// a planned declaration (docs/EU4_AI_TRACE.md "How the war evaluation becomes a declaration"). Ported refusals:
+// - CANNOT_DECLARE_WAR_FIRST_MONTH: before the game start + NDiplomacy.DAYS_TO_DECLARE_WAR (taken as the run's start);
+// - NO_WAR_WHEN_REGENCY: a regency council (the exceptions behind FUN_140a6ad70, FUN_1403d79f0 +0x118 and the
+//   government flag +0xf30 +0x58b are not identified);
+// - IS_BANKRUPT: within NEconomy.BANKRUPTCY_DURATION years (x 8760 hours) of the last bankruptcy;
+// - NO_WAR_WITH_SUBJECT_OF_SUBJECTS: t's overlord's top overlord is a, t's overlord is not;
+// - ATWARWITHUS / truce (WEUNCONDITIONALLYSURRENDERED), NO_WAR_ALLIED: checked by the caller;
+// - NO_WAR_FIGHTING_WAR_TOGETHER: a and t share a side of a war (relation +0x1c), unless t is a's overlord;
+// - NO_WAR_TRANSFER_TRADE_POWER: either transfers trade power to the other (when each is independent or FUN_1402f1c90);
+// - IS_GUARANTEE_NO_WAR: a guarantees t;
+// - JOINED_RECENT_WAR: a is in a war that began less than a calendar month ago (FUN_1414c8030(today, -1));
+// - NO_WAR_ALLIED_OVERLORD: a is allied with t's overlord or with that overlord's top overlord.
+// Not ported (no inputs): trade leagues, steering trade, the empire's internal peace and its first months, liberty
+// desire limits (subjects do not plan wars), troops abroad as a vassal, independence wars, FUN_1402f1590, FUN_1404ebdb0
+// and the war goal's own check FUN_14050a0a0.
+inline bool preview_ai_can_declare(preview_catalog const& catalog, unsigned a, unsigned t) {
+	if(!a || !t || a >= catalog.countries.size() || t >= catalog.countries.size()) return false;
+	auto const& ca = catalog.countries[a];
+	auto const& ct = catalog.countries[t];
+	auto const& d = catalog.defines;
+	if(int(catalog.today) < d.get_int("NDiplomacy.DAYS_TO_DECLARE_WAR", 30)) return false;
+	if(ca.regency) return false;
+	if(ca.last_bankruptcy != INT_MIN && int(catalog.today) - ca.last_bankruptcy < int(d.get("NEconomy.BANKRUPTCY_DURATION", 5.0) * 365.0)) return false;
+	const auto top_overlord = [&](unsigned c) {
+		for(int guard = 0; guard < 16 && c < catalog.countries.size() && catalog.countries[c].overlord; ++guard) c = catalog.countries[c].overlord;
+		return c;
+	};
+	const auto allied = [&](unsigned x) { return x && std::ranges::find(ca.allies, x) != ca.allies.end(); };
+	if(ct.overlord && ct.overlord != a && top_overlord(ct.overlord) == a) return false;
+	for(auto const& w : catalog.wars) {
+		const bool a_att = std::ranges::find(w.attackers, a) != w.attackers.end(), a_def = std::ranges::find(w.defenders, a) != w.defenders.end();
+		if(!a_att && !a_def) continue;
+		const bool t_att = std::ranges::find(w.attackers, t) != w.attackers.end(), t_def = std::ranges::find(w.defenders, t) != w.defenders.end();
+		if(((a_att && t_att) || (a_def && t_def)) && ca.overlord != t) return false;
+	}
+	if(!ca.overlord && !ct.overlord && ((ca.transfer_trade_to == t && t) || (ct.transfer_trade_to == a && a))) return false;
+	if(std::ranges::find(ct.guaranteed_by, a) != ct.guaranteed_by.end()) return false;
+	// A calendar month back from today (365-day years, no leap days): the previous month's day, clamped to its length.
+	{
+		static constexpr std::array<int, 12> lengths{31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+		const int doy = (catalog.start_days + int(catalog.today)) % 365;
+		int month = 0, day = doy;
+		while(month < 11 && day >= lengths[month]) day -= lengths[month++];
+		const int previous = lengths[(month + 11) % 12];
+		const int back = day + 1 > previous ? day + 1 : previous;
+		for(auto const& w : catalog.wars)
+			if(int(w.start) > int(catalog.today) - back &&
+				(std::ranges::find(w.attackers, a) != w.attackers.end() || std::ranges::find(w.defenders, a) != w.defenders.end()))
+				return false;
+	}
+	if(ct.overlord && (allied(ct.overlord) || allied(top_overlord(ct.overlord)))) return false;
+	return true;
+}
 struct preview_ai_war_inputs {
 	std::vector<std::vector<uint16_t>> owned;
 	preview_threat_map threat;
@@ -595,8 +649,8 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 	static const bool debug = std::getenv("MERCATOR_AI_WAR_DEBUG") != nullptr;
 	static std::array<long, 10> count{};
 	if(debug && catalog.today % 30 == 0)
-		std::fprintf(stderr, "ai war: ticks %ld rolled %ld actor-ok %ld antagonism %ld candidates %ld feasible %ld plans %ld declared %ld\n",
-			count[0], count[1], count[2], count[3], count[4], count[5], count[6], count[7]);
+		std::fprintf(stderr, "ai war: ticks %ld rolled %ld actor-ok %ld antagonism %ld candidates %ld feasible %ld plans %ld declared %ld refused-at-declaration %ld refused-targets %ld\n",
+			count[0], count[1], count[2], count[3], count[4], count[5], count[6], count[7], count[8], count[9]);
 	for(unsigned a = 1; a < n; ++a) {
 		auto& ca = catalog.countries[a];
 		if(!ca.owned || a == player || !ca.ai_diplomacy_due) continue;
@@ -607,6 +661,7 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 			ca.ai_war_plan = 0;
 			if(t >= n || !catalog.countries[t].owned || truce(a, t) || preview_at_war(catalog, a, t)) continue;
 			if(!preview_ai_war_feasibility(catalog, inputs().owned, a, t, map_size).possible) continue;
+			if(!preview_ai_can_declare(catalog, a, t)) { ++count[8]; continue; }
 			preview_declare_war(catalog, a, t);
 			++count[7];
 			continue;
@@ -651,6 +706,8 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 			auto const& ct = catalog.countries[t];
 			if(!ct.owned || t == a || ct.overlord == a || ca.overlord == t || truce(a, t) || preview_at_war(catalog, a, t)) continue;
 			if(std::ranges::find(ca.allies, t) != ca.allies.end()) continue;
+			// The war evaluation builds the declaration and checks it (FUN_140500480, FUN_14050a0a0 -> FUN_140508db0).
+			if(!preview_ai_can_declare(catalog, a, t)) { ++count[9]; continue; }
 			bool cb = false;
 			std::string const* cb_key = nullptr;
 			for(auto const& key : catalog.cb_order)

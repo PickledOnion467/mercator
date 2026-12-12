@@ -450,6 +450,24 @@ int main(int argc, char** argv) {
 				return total;
 			};
 			expect(siege_days(mod_defines) < siege_days(vanilla_defines), "Modded SIEGE_WIN did not shorten the sieges");
+			// The declaration check (FUN_140508db0): no war before DAYS_TO_DECLARE_WAR (30; the mod's 10), none under a
+			// regency, on a country a guarantees, on a subject of a's ally, or on a co-belligerent.
+			const auto may_declare = [](preview_defines const& defines, unsigned today, int setup) {
+				preview_catalog catalog;
+				catalog.defines = defines;
+				catalog.countries.resize(5);
+				for(auto& k : catalog.countries) k.owned = true;
+				catalog.today = preview_day(today);
+				if(setup == 1) catalog.countries[1].regency = true;
+				if(setup == 2) catalog.countries[2].guaranteed_by = {1};
+				if(setup == 3) { catalog.countries[2].overlord = 3; catalog.countries[1].allies = {3}; }
+				if(setup == 4) { preview_catalog::war w; w.attackers = {1, 2}; w.defenders = {4}; catalog.wars.push_back(w); }
+				return preview_ai_can_declare(catalog, 1, 2);
+			};
+			expect(!may_declare(vanilla_defines, 20, 0) && may_declare(mod_defines, 20, 0) && may_declare(vanilla_defines, 40, 0),
+				"Modded DAYS_TO_DECLARE_WAR did not change when the first war may be declared");
+			expect(!may_declare(vanilla_defines, 400, 1) && !may_declare(vanilla_defines, 400, 2) && !may_declare(vanilla_defines, 400, 3) &&
+				!may_declare(vanilla_defines, 400, 4), "The declaration check let a regency, a guarantor, an overlord's ally or a co-belligerent declare");
 			expect(preview_recruit_days(vanilla, 0) == 60 && preview_recruit_days(modded_catalog, 0) == 45,
 				"Modded INFANTRY_TIME did not change the recruitment time");
 			expect(preview_recruit_men(vanilla, 3) == 200.0 && preview_recruit_men(modded_catalog, 3) == 120.0 && preview_recruit_men(modded_catalog, 0) == 1000.0,
@@ -457,7 +475,7 @@ int main(int argc, char** argv) {
 		}
 		std::cout << "Modded gameplay defines (namespaces, comments, overrides, difficulty files, replace_path) and the trust "
 			"purchase, claim cost, lucky nations, casus belli triggers, AI peace demands, development pick, alliance offer, rivals, subject rival rules, "
-			"royal marriage score, improve relations, coalitions, vassalization, forts and sieges under them passed\n";
+			"royal marriage score, improve relations, coalitions, vassalization, forts, sieges and the declaration check under them passed\n";
 		return 0;
 	} catch(std::exception const& error) {
 		std::cerr << error.what() << '\n';
