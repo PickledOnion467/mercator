@@ -2815,6 +2815,38 @@ class preview_world_interface {
 		values.emplace_back("nation_colonists", envoy_texts[1]);
 		values.emplace_back("nation_diplomats", envoy_texts[2]);
 		values.emplace_back("nation_missionaries", envoy_texts[3]);
+		// The top bar's own texts (FUN_141435530), kept apart from the tooltips' plain values:
+		// - stability: the whole part (cut towards zero), "§W+N" from 0 up, "§R-N" below;
+		// - prestige: the whole part, "§W+N" above 0, "§Y0", "§R-N" below;
+		// - corruption (FUN_140325070): rounded up to a whole number, 100 shown as 99 until it is exactly 100;
+		// - envoys (FUN_141431dd0): "free/total", §G when all are free, §W when some are, §g when none are. Merchants on
+		//   their way or placed are busy; diplomats, colonists and missionaries are not sent in the preview, so all are free.
+		std::array<std::wstring, 7> bar_texts{L"-", L"-", L"-", L"-", L"-", L"-", L"-"};
+		if(nation.military.known) {
+			const long long stability = (long long)nation.stability;
+			bar_texts[0] = stability < 0 ? L"\u00a7R" + std::to_wstring(stability) + L"\u00a7!" : L"\u00a7W+" + std::to_wstring(stability) + L"\u00a7!";
+			const long long corruption_k = (long long)(nation.corruption * 1000.0);
+			long long corruption = corruption_k / 1000 + (corruption_k % 1000 != 0 && corruption_k > 0 ? 1 : 0);
+			if(corruption == 100 && corruption_k < 100000) corruption = 99;
+			bar_texts[1] = std::to_wstring(corruption);
+			const long long prestige = (long long)nation.prestige;
+			bar_texts[2] = prestige > 0 ? L"\u00a7W+" + std::to_wstring(prestige) + L"\u00a7!" : prestige == 0 ? std::wstring(L"\u00a7Y0\u00a7!") :
+				L"\u00a7R" + std::to_wstring(prestige) + L"\u00a7!";
+		}
+		if(nation.religion_known) {
+			const auto envoy = [](long long total, long long busy) {
+				const long long free = std::max(0LL, total - busy);
+				const wchar_t* ink = free > 0 && free < total ? L"\u00a7W" : free > 0 && free == total ? L"\u00a7G" : L"\u00a7g";
+				return std::wstring(ink) + std::to_wstring(free) + L"/" + std::to_wstring(total) + L"\u00a7!";
+			};
+			bar_texts[3] = envoy(std::lround(nation.merchants), (long long)nation.merchants_placed.size());
+			bar_texts[4] = envoy(std::lround(nation.colonists), 0);
+			bar_texts[5] = envoy(std::lround(nation.diplomats), 0);
+			bar_texts[6] = envoy(std::lround(nation.missionaries), 0);
+		}
+		static constexpr std::array<char const*, 7> bar_keys{"topbar_stability", "topbar_corruption", "topbar_prestige", "topbar_merchants",
+			"topbar_colonists", "topbar_diplomats", "topbar_missionaries"};
+		for(size_t k = 0; k < bar_keys.size(); ++k) values.emplace_back(bar_keys[k], bar_texts[k]);
 		{
 			wchar_t buf[64];
 			std::swprintf(buf, 64, L"%.2f", nation.reform_progress);

@@ -56,8 +56,21 @@ the trade pie, owner shield and trade building icon.
 
 ## Top bar
 
-EU4: 66 ducats, 11,798 manpower, 335 sailors. Mercator: 50 ducats, 29,338 manpower, 2,819 sailors. The treasury tooltip in
-Mercator says the value is approximate and lists unmodelled items; EU4's lists last month's income and expenses.
+`compare_topbar_2.png` (Mercator `merc3440/36_topbar.png`).
+
+| Item | EU4 | Mercator before | Now | Kind |
+| --- | --- | --- | --- | --- |
+| Stability | +0 | 0 | +0: whole part, §W+N from 0, §R-N below (FUN_141435530) | formatting |
+| Corruption | 0 | 0.00 | 0: rounded up, 100 shown as 99 until exact (FUN_140325070) | formatting |
+| Prestige | +8 | 9 | +9: whole part, §W+N / §Y0 / §R-N; 9 against 8 is a value | formatting; value |
+| Envoys | 0/2, 0/0, 3/3, 1/1 (free/total, coloured) | 2, 0, 3, 1 | 1/2, 0/0, 3/3, 1/1 (FUN_141431dd0); EU4 places both starting merchants, Mercator one | formatting; simulation |
+| Treasury, manpower, sailors | 66, 11,798, 335 | 50, 29,338, 2,819 | unchanged | simulation / day zero |
+| Monarch power | 84 / 98 / 84 | 98 / 70 / 98 | unchanged | simulation / day zero |
+| Power projection | +17 | - | unchanged: the total (great power rank, rivals) is not computed | simulation |
+| Alert icons below the flag | shown | missing (Mercator shows its diagnostic map buttons there) | unchanged | layout |
+
+The value rows are what EU4 shows after its setup; Mercator's start screen shows the state before its first-day setup
+(start bookings, merchants), so they belong to day-zero simulation work.
 
 ## Country window
 

@@ -102,7 +102,7 @@ guiTypes = {
 				size = { x = 40 y = 20 }
 				font = "vic_18"
 				format = "right"
-				mercator_binding = "nation_stability"
+				mercator_binding = "topbar_stability"
 				mercator_padding = { x = 4 y = 0 } # EU4 borderSize
 				mercator_tooltip = "Stability: {nation_stability}. Every country starts at 0; events, actions and their effects are not simulated yet."
 			}
@@ -118,7 +118,7 @@ guiTypes = {
 				size = { x = 46 y = 20 }
 				font = "vic_18"
 				format = "right"
-				mercator_binding = "nation_corruption"
+				mercator_binding = "topbar_corruption"
 				mercator_padding = { x = 4 y = 0 } # EU4 borderSize
 				mercator_tooltip = "Corruption: {nation_corruption}. It changes each month by a twelfth of the yearly corruption (stability, overextension, lagging technology, ideas); rooting it out is set in the economy view."
 			}
@@ -134,7 +134,7 @@ guiTypes = {
 				size = { x = 40 y = 20 }
 				font = "vic_18"
 				format = "right"
-				mercator_binding = "nation_prestige"
+				mercator_binding = "topbar_prestige"
 				mercator_padding = { x = 4 y = 0 } # EU4 borderSize
 				mercator_tooltip = "Prestige: {nation_prestige}. +5 for an independent country, -5 for a subject at the start (as in the 1444 save); each month it moves by a twelfth of the yearly prestige modifier and loses a twelfth of 5% (prestige_decay)."
 			}
@@ -237,7 +237,7 @@ guiTypes = {
 				size = { x = 41 y = 18 }
 				font = "ToolTip_Font"
 				format = "center"
-				mercator_binding = "nation_merchants"
+				mercator_binding = "topbar_merchants"
 				mercator_tooltip = "Merchants: {nation_merchants} (base 2, plus religion and national traditions). Sending them is not simulated yet."
 			}
 			iconType = {
@@ -252,7 +252,7 @@ guiTypes = {
 				size = { x = 41 y = 18 }
 				font = "vic_18"
 				format = "center"
-				mercator_binding = "nation_colonists"
+				mercator_binding = "topbar_colonists"
 				mercator_tooltip = "Colonists: {nation_colonists} (from religion and national traditions). Colonising is not simulated yet."
 			}
 			iconType = {
@@ -267,7 +267,7 @@ guiTypes = {
 				size = { x = 41 y = 18 }
 				font = "ToolTip_Font"
 				format = "center"
-				mercator_binding = "nation_diplomats"
+				mercator_binding = "topbar_diplomats"
 				mercator_tooltip = "Diplomats: {nation_diplomats} (base 2, plus religion and national traditions; government reforms and the AI's own extra diplomat are not counted). Diplomacy is not simulated yet."
 			}
 			iconType = {
@@ -282,7 +282,7 @@ guiTypes = {
 				size = { x = 41 y = 18 }
 				font = "ToolTip_Font"
 				format = "center"
-				mercator_binding = "nation_missionaries"
+				mercator_binding = "topbar_missionaries"
 				mercator_tooltip = "Missionaries: {nation_missionaries} (base 1, plus religion and national traditions). Conversion is not simulated yet."
 			}
 			iconType = {
