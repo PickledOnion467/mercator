@@ -227,6 +227,12 @@ void main() {
 
 
 // The seed of one of the run's dice: its own switch, else MERCATOR_SEED mixed with the dice's number, else 1444.
+// MERCATOR_UI_TRACE: each mouse press and release (where, whether the interface claims it, the control hit) and each
+// interface command run, on stderr, for replaying and checking input.
+static bool preview_ui_trace() {
+	static const bool on = GetEnvironmentVariableA("MERCATOR_UI_TRACE", nullptr, 0) > 0;
+	return on;
+}
 static unsigned preview_dice_seed(char const* name, unsigned which) {
 	char v[32] = {};
 	if(GetEnvironmentVariableA(name, v, sizeof(v))) return unsigned(std::strtoul(v, nullptr, 10));
@@ -800,6 +806,7 @@ struct preview {
 		} else update_label();
 	}
 	void activate_ui(preview_ui_target target) {
+		if(preview_ui_trace()) std::fprintf(stderr, "ui command action=%u argument=%u\n", unsigned(target.action), unsigned(target.argument));
 		switch(target.action) {
 		case preview_ui_action::country: choose_country(target.argument); break;
 		case preview_ui_action::fit: fit(); break;
@@ -3666,6 +3673,11 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		break;
 	case WM_CLOSE: view->exit = true; return 0;
 	case WM_LBUTTONDOWN:
+		if(preview_ui_trace()) {
+			const auto hit = view->frontend.hit(x, y);
+			std::fprintf(stderr, "ui press x=%d y=%d covered=%d hit=%u argument=%u\n", x, y, int(view->frontend.covers(x, y)),
+				unsigned(hit.action), unsigned(hit.argument));
+		}
 		if(!view->frontend.covers(x, y)) {
 			view->box_start = POINT{x, y};
 			view->box_end = {x, y};
@@ -3684,6 +3696,11 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		}
 		break;
 	case WM_LBUTTONUP:
+		if(preview_ui_trace()) {
+			const auto hit = view->frontend.hit(x, y);
+			std::fprintf(stderr, "ui release x=%d y=%d covered=%d hit=%u argument=%u\n", x, y, int(view->frontend.covers(x, y)),
+				unsigned(hit.action), unsigned(hit.argument));
+		}
 		if(view->frontend.tracking_press) {
 			view->frontend.tracking_press = false;
 			view->frontend.invalidate();
@@ -4164,6 +4181,14 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			// from the saves (inferred), the step itself is traced (preview_tradition_month).
 			for(auto& k : data.catalog.countries) if(k.owned) { preview_tradition_month(k); preview_tradition_month(k); }
 			preview_aggregate_economy(data.catalog); // with the node powers the merchant republic bonus uses
+			// MERCATOR_START_TAG=<TAG>: start the campaign as that country, paused on the start date, as EU4's -start_tag does
+			// (UI verification sessions, tools/eu4_ui/ui_session.ps1).
+			if(char tag[16] = {}; GetEnvironmentVariableA("MERCATOR_START_TAG", tag, sizeof(tag))) {
+				if(const auto found = data.catalog.tag_index.find(tag); found != data.catalog.tag_index.end() && found->second < data.catalog.countries.size()) {
+					view.choose_country(found->second);
+					view.activate_ui({preview_ui_action::campaign});
+				} else std::fprintf(stderr, "MERCATOR_START_TAG: no country %s\n", tag);
+			}
 			// MERCATOR_CLOCK_PROFILE=<days>: run that many days through update_calendar at full speed and write the time each step
 			// took (milliseconds, totals) to stderr.
 			if(char days_text[16] = {}; GetEnvironmentVariableA("MERCATOR_CLOCK_PROFILE", days_text, sizeof(days_text))) {

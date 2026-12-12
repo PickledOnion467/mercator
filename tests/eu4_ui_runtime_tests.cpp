@@ -417,6 +417,10 @@ int main(int argc, char** argv) {
 			const auto nations = repeated.find(repeated.find(0, "host"), "nations");
 			expect(repeated.widgets[nations].repeat == "countries" && repeated.widgets[nations].kind == preview_widget_kind::list &&
 				repeated.widgets[repeated.find(nations, "pick")].argument == "row", "Repeated list template not parsed");
+			// Numeric arguments reach the command (the state tab sends 1, research_tech 1-3); others send 0.
+			expect(preview_ui_command_argument("1") == 1 && preview_ui_command_argument("8") == 8 &&
+				preview_ui_command_argument("row") == 0 && preview_ui_command_argument("") == 0 &&
+				preview_ui_command_argument("-1") == 0 && preview_ui_command_argument("ledger") == 0, "Widget command arguments not read");
 			expect(column.widgets[list].flow == 3 && rows[r1 - list].bounds.top == 0 && rows[r3 - list].bounds.top == 18,
 				"Downward flow did not stack visible rows");
 			const auto shields = parse_preview_ui(mercator::eu4::script::parse(

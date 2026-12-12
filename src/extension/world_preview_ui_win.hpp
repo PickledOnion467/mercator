@@ -2,6 +2,7 @@
 #include "../gui/gui_bitmap_font.hpp"
 #include "original_fonts_win.hpp"
 #include "eu4_preview_definitions.hpp"
+#include "eu4_ui_parse.hpp"
 #include "eu4_preview_trade.hpp"
 #include "eu4_preview_war.hpp"
 #include "eu4_preview_events.hpp"
@@ -3687,9 +3688,6 @@ public:
 					if(node.action == "toggle") {
 						// Collapses or restores the named widget's subtree (e.g. an optional side pane).
 						campaign_controls.emplace_back(i, preview_ui_action::toggle, campaign_layout->find(authored_root, node.argument));
-					} else if(node.action == "recruit") {
-						// mercator_argument: 1 infantry, 2 cavalry, 3 artillery.
-						campaign_controls.emplace_back(i, preview_ui_action::recruit, unsigned(std::max(0, std::atoi(node.argument.c_str()))));
 					} else if(node.action == "open_page") {
 						const auto found_page = std::ranges::find(page_names, node.argument);
 						campaign_controls.emplace_back(i, found_page == page_names.end() ? preview_ui_action::none : preview_ui_action::management,
@@ -3698,7 +3696,9 @@ public:
 						// A tooltip without an action makes the widget hoverable but not focusable or clickable.
 						campaign_controls.emplace_back(i, preview_ui_action::tooltip, i);
 					} else {
-						campaign_controls.emplace_back(i, action == actions.end() ? preview_ui_action::none : action->second);
+						// The authored argument goes with every command; "row" is filled in per list row when painted.
+						campaign_controls.emplace_back(i, action == actions.end() ? preview_ui_action::none : action->second,
+							preview_ui_command_argument(node.argument));
 					}
 					campaign_labels[i] = simple_fs::utf8_to_native(node.text);
 					auto help = simple_fs::utf8_to_native(node.tooltip);

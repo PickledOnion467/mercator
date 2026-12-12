@@ -42,6 +42,14 @@ inline std::optional<uint32_t> preview_ui_color(std::string_view text, uint8_t* 
 	return uint32_t(rgba[0]) | uint32_t(rgba[1]) << 8 | uint32_t(rgba[2]) << 16;
 }
 
+// A widget's mercator_argument as the command argument it sends: a number is that number (recruit 1 infantry, research_tech
+// 1 adm, area_view 1 the state tab); anything else ("row", filled in per list row, or a widget name) sends 0.
+inline unsigned preview_ui_command_argument(std::string_view text) {
+	unsigned value = 0;
+	if(text.empty() || text.size() > 9 || text.find_first_not_of("0123456789") != text.npos) return 0;
+	for(const char c : text) value = value * 10 + unsigned(c - '0');
+	return value;
+}
 inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document const& script) {
 	preview_ui_document layout;
 	layout.source = script.source;
