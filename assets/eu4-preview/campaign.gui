@@ -1398,15 +1398,38 @@ guiTypes = {
 					mercator_enabled_when = "simulation_available"
 					mercator_tooltip = "Increase Rank\\nRaising the country's rank is not simulated yet."
 				}
+				# interface/countrygovernmentview.gui strengthen_government (56, 188) with this window's (+7, +10). EU4 shows it
+				# disabled at the start (FUN_140f35910 sets it from FUN_1403f78e0); strengthening is not simulated either.
+				guiButtonType = {
+					name = "strengthen_government"
+					position = { x = 63 y = 198 }
+					quadTextureSprite = "GFX_standard_button_224"
+					buttonText = "Strengthen Government"
+					buttonFont = "vic_18"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Strengthen Government\\nStrengthening the government is not simulated yet."
+				}
+				# interface/countrygovernmentview.gui government_type_icon (60, 116, scale 0.8) and government_name (95, 118,
+				# 200x32, borderSize 4), with this window's (+7, +10). EU4 draws the text at the border's top: the box is
+				# 4 + vic_22's lineHeight 22 + 4 tall, as Mercator centres text.
+				iconType = {
+					name = "government_type_icon"
+					position = { x = 67 y = 126 }
+					spriteType = "GFX_government_type_icon_big"
+					scale = 0.8
+					mercator_frame_binding = "nation_government_frame"
+					mercator_tooltip = "{nation_government}"
+				}
 				instantTextBoxType = {
 					name = "government_type"
 					position = { x = 102 y = 128 }
 					format = "left"
-					size = { x = 200 y = 26 }
+					size = { x = 200 y = 30 }
+					mercator_padding = { x = 4 y = 4 }
 					font = "vic_22"
-					mercator_binding = "nation_government"
+					mercator_binding = "nation_government_name"
 					mercator_shadow = "yes"
-					mercator_tooltip = "Government type (country history). Reforms are not simulated."
+					mercator_tooltip = "{nation_government}"
 				}
 				iconType = {
 					name = "government_reform_1_icon"
@@ -1445,6 +1468,11 @@ guiTypes = {
 					mercator_when = "reform_1_name&!reform_2_name"
 					mercator_tooltip = "{reform_1_name}\\n{reform_1_effect}"
 				}
+				# absolutism_value and max_absolutism_value (interface/countrygovernmentview.gui, 320,160 and 320,192, right,
+				# borderSize 4; EU4 draws the text at the border's top, so the box is 4 + vic_18's lineHeight 18 + 4 tall, as
+				# Mercator centres text; no side padding: with borderSize's 4 the glyph lands 4 px left of EU4's at 3440x1440,
+				# measured on the day-zero capture): FUN_140f35910 writes "?" in both until absolutism is unlocked (a game flag, +0x2420 +0xe8) or
+				# the country has some, and greys both icons; Mercator does not simulate absolutism, so they stay as at the start.
 				iconType = {
 					name = "government_absolutism_icon"
 					position = { x = 301 y = 170 }
@@ -1455,11 +1483,11 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "government_absolutism"
 					position = { x = 327 y = 170 }
-					size = { x = 42 y = 20 }
+					size = { x = 42 y = 26 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
+					text = "?"
+					mercator_padding = { x = 0 y = 4 }
 					mercator_tooltip = "Absolutism: not simulated yet."
 				}
 				iconType = {
@@ -1472,11 +1500,11 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "government_max_absolutism"
 					position = { x = 327 y = 202 }
-					size = { x = 42 y = 20 }
+					size = { x = 42 y = 26 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
+					text = "?"
+					mercator_padding = { x = 0 y = 4 }
 					mercator_tooltip = "Maximum absolutism: not simulated yet."
 				}
 				listBoxType = {

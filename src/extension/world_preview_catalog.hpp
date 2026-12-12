@@ -141,6 +141,7 @@ struct preview_country {
 	bool gov_foreign_slave_rulers = false, gov_royal_marriage = true; // defaults_reform: royal_marriage = yes
 	// Reform flags nomad (is_nomad), native_mechanic (is_native_tribe) and allow_migration (is_migratory_tribe).
 	bool gov_nomad = false, gov_native = false, gov_migratory = false;
+	bool gov_tribal = false; // reform flag tribal (attribute offset 0xf8, FUN_1407ac310)
 	// A native tribe's administrative, diplomatic and military development in thousandths (eu4.exe tribe object, country
 	// +0x9a78, fields +0x1c / +0x20 / +0x24). FUN_1404202d0 starts each at NCountry.TRIBE_STARTING_DEV (3) x 1000 / 3.
 	std::array<int32_t, 3> tribe_development{1000, 1000, 1000};
@@ -1019,7 +1020,7 @@ struct preview_catalog {
 	// common/government_names, in file order: the first entry whose trigger holds names the ruler's title by rank.
 	struct government_name {
 		uint32_t document = 0, trigger = 0;
-		std::array<std::string, 4> ruler_male, ruler_female, heir_male, heir_female, consort_male, consort_female;
+		std::array<std::string, 4> rank, ruler_male, ruler_female, heir_male, heir_female, consort_male, consort_female;
 	};
 	std::vector<government_name> government_names;
 	// common/event_modifiers: the localised name and the effect lines ("Production Efficiency +10%"), for tooltips.

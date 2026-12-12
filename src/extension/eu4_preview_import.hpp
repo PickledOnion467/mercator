@@ -1294,7 +1294,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					for(auto part = document->nodes[top].first_child; part; part = document->nodes[part].next_sibling) {
 						auto const& p = document->nodes[part];
 						if(p.key == "trigger" && p.block) name.trigger = part;
-						auto* titles = p.key == "ruler_male" ? &name.ruler_male : p.key == "ruler_female" ? &name.ruler_female :
+						auto* titles = p.key == "rank" ? &name.rank : p.key == "ruler_male" ? &name.ruler_male : p.key == "ruler_female" ? &name.ruler_female :
 							p.key == "heir_male" ? &name.heir_male : p.key == "heir_female" ? &name.heir_female :
 							p.key == "consort_male" ? &name.consort_male : p.key == "consort_female" ? &name.consort_female : nullptr;
 						if(!titles || !p.block) continue;
@@ -2387,6 +2387,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 							else if(flag == "foreign_slave_rulers") entry.gov_foreign_slave_rulers = on;
 							else if(flag == "nomad") entry.gov_nomad = on;
 							else if(flag == "native_mechanic") entry.gov_native = on;
+							else if(flag == "tribal") entry.gov_tribal = on;
 							else if(flag == "allow_migration") entry.gov_migratory = on;
 							else if(flag == "royal_marriage") entry.gov_royal_marriage = on;
 							else if(flag == "has_devotion") entry.gov_devotion = on;

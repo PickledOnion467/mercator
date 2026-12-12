@@ -626,7 +626,10 @@ class preview_world_interface {
 					node.style == "paper_body" || node.style == "paper_ink" ? RGB(64, 38, 25) :
 					node.style == "paper_caption" ? RGB(100, 63, 34) :
 					node.style == "accent" || node.style == "heading" ? RGB(237, 207, 146) :
-					!style.enabled ? RGB(150, 140, 120) : ink;
+					// EU4 greys a disabled button's sprite but keeps its text colour (strengthen_government at the start).
+					!style.enabled && !(node.type == "guiButtonType" && !node.sprite.empty()) ? RGB(150, 140, 120) :
+					// A widget naming an EU4 font draws in that font's colour, as EU4 does (vic_18 and vic_22 white).
+					[&] { if(node.font.empty()) return ink; const auto f = font_base_colors.find(node.font); return f != font_base_colors.end() ? f->second : ink; }();
 				const long pad_x = std::lround(node.padding_x * unit), pad_y = std::lround(node.padding_y * unit);
 				text_rect.left = std::min(text_rect.right, text_rect.left + pad_x);
 				text_rect.right = std::max(text_rect.left, text_rect.right - pad_x);
@@ -1139,6 +1142,7 @@ class preview_world_interface {
 	std::unordered_map<std::string, std::string> font_aliases; // EU4 bitmapfont name -> font path without extension
 	std::unordered_map<wchar_t, COLORREF> text_colors; // EU4's textcolors (interface/core.gfx): code letter -> ink
 	std::unordered_map<std::string, std::unordered_map<wchar_t, COLORREF>> font_text_colors; // a bitmapfont's own textcolors
+	std::unordered_map<std::string, COLORREF> font_base_colors; // a bitmapfont's color (0xAARRGGBB; vic_18 0xffffffff)
 	// One line in an installed font (vic_22 for headings, vic_18 otherwise), aligned as DrawTextW `format` asks.
 	bool draw_installed_line(canvas const& out, std::wstring_view value, RECT rect, COLORREF ink, UINT format, bool heading) const {
 		const auto* font = heading ? installed_font("vic_22") : nullptr;
@@ -2323,6 +2327,15 @@ class preview_world_interface {
 		values.emplace_back("nation_name", nation.name);
 		values.emplace_back("nation_rank", nation_rank);
 		values.emplace_back("nation_government", nation.government);
+		// The government view's header (FUN_140f35910): government_name is the rank name (FUN_140317a60, "Kingdom") and
+		// government_type_icon's frame is FUN_1407ad070's: nomad 1, native 2, tribal 0, religion 3, republic or
+		// dictatorship 4, monarchy 5, otherwise 0 (the reform flags; WE_HAVE_GOV_* in FUN_140f3d0xx name them).
+		const std::wstring nation_government_name = preview_government_rank_name(catalog, nation_country);
+		const std::wstring nation_government_frame = std::to_wstring(
+			nation.gov_nomad ? 1 : nation.gov_native ? 2 : nation.gov_tribal ? 0 : nation.gov_religion ? 3 :
+			nation.gov_republic || nation.gov_dictatorship ? 4 : nation.gov_monarchy ? 5 : 0);
+		values.emplace_back("nation_government_name", nation_government_name);
+		values.emplace_back("nation_government_frame", nation_government_frame);
 		values.emplace_back("nation_religion", nation.religion);
 		values.emplace_back("nation_religion_icon", nation_religion_icon);
 		values.emplace_back("nation_culture", nation.culture);
@@ -4354,6 +4367,15 @@ public:
 							if(b == text.npos || b >= close_at) continue;
 							std::unordered_map<wchar_t, COLORREF> own;
 							read_colors(open, close_at, own);
+							// The font's own colour (interface/core.gfx bitmapfont color = 0xAARRGGBB), its text's default ink.
+							for(auto c = text.find("color", open); c != text.npos && c < close_at; c = text.find("color", c + 5)) {
+								if(c > 0 && (std::isalnum(static_cast<unsigned char>(text[c - 1])) || text[c - 1] == '_')) continue;
+								const auto eq = text.find('=', c), hex = text.find("0x", c);
+								if(eq == text.npos || hex == text.npos || hex >= close_at || text.find('\n', c) < hex) continue;
+								const auto argb = std::strtoul(text.c_str() + hex + 2, nullptr, 16);
+								font_base_colors.emplace(text.substr(a + 1, b - a - 1), RGB((argb >> 16) & 0xff, (argb >> 8) & 0xff, argb & 0xff));
+								break;
+							}
 							if(!own.empty()) font_text_colors.emplace(text.substr(a + 1, b - a - 1), std::move(own));
 						}
 					}

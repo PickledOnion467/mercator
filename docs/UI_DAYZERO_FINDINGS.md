@@ -187,7 +187,9 @@ Remaining on these tabs:
 | Religion "Include Subjects", Stability "Show Subject Revolts" | shown at the bottom | missing | layout |
 | Culture row names | 2 px further right | | layout |
 | Change Government button | enabled (red) | enabled (red); clicking only explains it is not simulated | done |
-| Government header | crown icon (government_type_icon) and "Kingdom" | no icon, "Monarchy" | layout |
+| Government header | crown icon (government_type_icon) and "Kingdom" | same (rank name FUN_140317a60, icon frame FUN_1407ad070) | done |
+| Strengthen Government button, absolutism "?" boxes | disabled button, grey icons, white "?" | same | done |
+| Reform row "French Feudalism" and the summary text block | not on this page | shown | layout |
 | Promote / demote culture buttons | enabled | dimmed: not simulated | simulation |
 | Tab titles | "Decisions and Policies", "Stability and Expansion" | "Decisions", "Stability" | layout |
 

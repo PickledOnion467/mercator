@@ -3216,7 +3216,7 @@ inline void preview_set_reforms(preview_catalog& catalog, unsigned country, std:
 	c.reform_keys = std::move(reforms);
 	c.gov_heir = c.gov_monarchy = c.gov_elective = c.gov_harem = c.gov_religion = c.gov_republic = false;
 	c.gov_dictatorship = c.gov_meritocracy = c.gov_papacy = c.gov_maintain_dynasty = c.gov_term_election = c.gov_foreign_slave_rulers = false;
-	c.gov_nomad = c.gov_native = c.gov_migratory = c.gov_devotion = false;
+	c.gov_nomad = c.gov_native = c.gov_migratory = c.gov_devotion = c.gov_tribal = false;
 	c.gov_royal_marriage = true;
 	c.gov_term_years = 0;
 	c.government_attributes.clear();
@@ -3241,6 +3241,7 @@ inline void preview_set_reforms(preview_catalog& catalog, unsigned country, std:
 			else if(flag == "foreign_slave_rulers") c.gov_foreign_slave_rulers = on;
 			else if(flag == "nomad") c.gov_nomad = on;
 			else if(flag == "native_mechanic") c.gov_native = on;
+			else if(flag == "tribal") c.gov_tribal = on;
 			else if(flag == "allow_migration") c.gov_migratory = on;
 			else if(flag == "royal_marriage") c.gov_royal_marriage = on;
 			else if(flag == "has_devotion") c.gov_devotion = on;
@@ -8027,6 +8028,22 @@ inline std::wstring preview_court_title(preview_catalog const& catalog, unsigned
 		auto const& female_list = member == preview_court_member::ruler ? entry.ruler_female : member == preview_court_member::heir ? entry.heir_female : entry.consort_female;
 		auto const& title_key = (female && !female_list[rank].empty() ? female_list : male_list)[rank];
 		if(const auto label = catalog.event_texts.find(title_key); label != catalog.event_texts.end() && !label->second.empty()) return label->second;
+		return {};
+	}
+	return {};
+}
+// The country's government name for its rank ("Kingdom"; eu4.exe FUN_140317a60, shown by the government view's
+// government_name): the rank list of the first common/government_names entry whose trigger holds, entry rank - 1; a
+// rank outside the list gives its first name. An undecided trigger ends the search, and no entry gives no name.
+inline std::wstring preview_government_rank_name(preview_catalog const& catalog, unsigned country) {
+	if(!country || country >= catalog.countries.size()) return {};
+	auto const& nation = catalog.countries[country];
+	for(auto const& entry : catalog.government_names) {
+		const auto holds = entry.trigger ? preview_eval_trigger(*catalog.event_documents[entry.document], entry.trigger, {&catalog, country, 1444}) : std::optional<bool>(true);
+		if(!holds) return {};
+		if(!*holds) continue;
+		const auto rank = nation.rank >= 1 && nation.rank <= 3 && !entry.rank[nation.rank].empty() ? nation.rank : 1u;
+		if(const auto label = catalog.event_texts.find(entry.rank[rank]); label != catalog.event_texts.end() && !label->second.empty()) return label->second;
 		return {};
 	}
 	return {};
