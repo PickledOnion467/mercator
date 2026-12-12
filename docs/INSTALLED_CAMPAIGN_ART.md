@@ -7,7 +7,7 @@ Mercator resolves these sprites from the original EU4 installation used by the l
 | Upper-left resource frame | interface/topbar.gfx · GFX_topbar_bg | gfx/interface/topbar_UL.dds |
 | Country banner | interface/topbar.gfx · GFX_topbar_banner | gfx/interface/topbar_banner.dds |
 | Gilt shield surround | interface/topbar.gfx · GFX_topbar_big_frame | gfx/interface/topbar_big_frame.dds |
-| Flag shape and metal rim | interface/general_stuff.gfx · GFX_shield_thin | gfx/interface/shield_frame.dds and gfx/interface/shield_mask.tga |
+| Flag shape and metal rim | interface/general_stuff.gfx · the maskedShieldType each widget names (GFX_shield_small, _small_claim, _medium, _thin, _fancy) | that type's textureFile1 (overlay) and textureFile2 (mask) |
 | Country flag | Imported country tag | gfx/flags/<TAG>.tga |
 | Speed dial | interface/speed_controls.gui and interface/speed_controls.gfx · GFX_speed_indicator | gfx/interface/speed_indicator.dds |
 | Center pause ribbon | interface/topbar.gfx · GFX_pause_banner | gfx/interface/pause_banner.dds |

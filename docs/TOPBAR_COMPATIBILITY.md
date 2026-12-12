@@ -26,7 +26,7 @@ Reference: an off-screen capture of the running EU4 campaign (England, 11 Novemb
 ## Reusable features added
 
 - `mercator_frame_binding`: a sprite atlas frame chosen from data (age icon and frame).
-- `masked_shield` style with `mercator_shield_mask` / `mercator_shield_overlay`: EU4's maskedShieldType.
+- `masked_shield` style with `mercator_shield = "GFX_..."`: the flag drawn in that EU4 maskedShieldType (its overlay and mask from the interface .gfx files, game or mod).
 - Floating windows take input only where their rendered art is opaque (alpha of the last frame), so
   the large, mostly transparent top bar no longer blocks the map beneath it.
 - The top bar fits narrow viewports (`mercator_fit_margin` reserves the clock's width); the province
