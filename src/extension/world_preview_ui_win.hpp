@@ -3336,6 +3336,9 @@ class preview_world_interface {
 				// a whole percentage, "§G" from 0 up and "§R" below, then "%§!".
 				const double defence = preview_siege_local(catalog, uint16_t(province), "local_defensiveness") + preview_country_modifier(owner_nation, "defensiveness");
 				const long long defence_percent = (long long)(defence * 100.0);
+				// War score cost (warscore_value, FUN_141371220): FUN_140a18540 with the player as the demander, whole percent.
+				owned_values.emplace_back("province_warscore", std::to_wstring((long long)preview_province_demand_cost(catalog, uint16_t(province),
+					campaign_country ? unsigned(campaign_country) : 0u)) + L"%");
 				owned_values.emplace_back("province_defensiveness", std::wstring(defence_percent < 0 ? L"\u00a7R" : L"\u00a7G") + std::to_wstring(defence_percent) + L"%\u00a7!");
 			}
 			// EU4's tax_value / production_value / total_value (FUN_141373fd0 with FUN_141381ca0): the month's value in
@@ -3560,6 +3563,7 @@ class preview_world_interface {
 				if(condition == "province_main_trade_port") return province_capital && profile.coastal;
 				if(condition == "province_fort") return province_land && profile.fort_level > 0;
 				if(condition == "province_occupied") return occupied;
+				if(condition == "province_besieged") return province_land && std::ranges::any_of(catalog.sieges, [&](auto const& k) { return k.province == province; });
 				if(condition == "province_unowned") return province_land && !owner;
 				if(condition == "province_owned_by_player") return province_land && owner && owner == player;
 				if(condition == "province_foreign") return province_land && owner && owner != player;

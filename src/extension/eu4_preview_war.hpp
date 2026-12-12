@@ -219,7 +219,9 @@ inline int preview_truce_months(preview_catalog const& catalog, double score_tak
 //    (FUN_14099d210).
 // Not modelled: ALLY_PEACE_COST_MULT (a condition not identified), coalition size, and a second x0.8 that
 // FUN_14040d2b0 gates on DLCs and a country condition not identified.
-inline double preview_peace_province_cost(preview_catalog const& catalog, uint16_t p, preview_catalog::war const& war) {
+// FUN_140a18540 itself, for `demander` (0: none), clamped to 1-100: the peace cost below before its peace factors, and
+// the province view's war score cost (warscore_value, FUN_141371220, with the player as the demander).
+inline double preview_province_demand_cost(preview_catalog const& catalog, uint16_t p, unsigned demander) {
 	if(p >= catalog.owners.size() || !catalog.owners[p]) return 100.0;
 	unsigned owner = catalog.owners[p];
 	double development = 0;
@@ -236,21 +238,28 @@ inline double preview_peace_province_cost(preview_catalog const& catalog, uint16
 			}
 	}
 	double cost = preview_province_war_cost(catalog, p) * (1.0 - std::min(.33, development / 1500.0));
-	{
-		const bool defending_owner = std::ranges::find(war.defenders, owner) != war.defenders.end() ||
-			std::ranges::find(war.defenders, catalog.owners[p]) != war.defenders.end();
-		auto const& side = defending_owner ? war.attackers : war.defenders;
-		const unsigned demander = side.empty() ? 0u : side.front();
-		if(demander && demander < catalog.countries.size() && demander != catalog.owners[p]) {
-			auto const& d = catalog.countries[demander];
-			double m = preview_country_modifier(d, "province_warscore_cost");
-			if(p < catalog.province_profiles.size() && d.religion_key != catalog.province_profiles[p].religion_key)
-				m += preview_country_modifier(d, "warscore_cost_vs_other_religion");
-			cost *= 1.0 + m;
-			cost *= 1.0 - std::min(.9, preview_country_modifier(d, "administrative_efficiency"));
-		}
+	if(demander && demander < catalog.countries.size() && demander != catalog.owners[p]) {
+		auto const& d = catalog.countries[demander];
+		double m = preview_country_modifier(d, "province_warscore_cost");
+		if(p < catalog.province_profiles.size() && d.religion_key != catalog.province_profiles[p].religion_key)
+			m += preview_country_modifier(d, "warscore_cost_vs_other_religion");
+		cost *= 1.0 + m;
+		cost *= 1.0 - std::min(.9, preview_country_modifier(d, "administrative_efficiency"));
 	}
-	cost = std::clamp(cost, 1.0, 100.0) * catalog.defines.get("NDiplomacy.PEACE_COST_DEMAND_PROVINCE", 0.8);
+	return std::clamp(cost, 1.0, 100.0);
+}
+inline double preview_peace_province_cost(preview_catalog const& catalog, uint16_t p, preview_catalog::war const& war) {
+	if(p >= catalog.owners.size() || !catalog.owners[p]) return 100.0;
+	unsigned owner = catalog.owners[p];
+	if(auto const* cache = preview_war_cache(); cache && owner < cache->overlord.size()) owner = cache->overlord[owner];
+	else
+		for(size_t c = 1; c < catalog.countries.size(); ++c)
+			if(std::ranges::any_of(catalog.countries[c].subjects, [&](auto const& s) { return s.first == owner; })) { owner = unsigned(c); break; }
+	const bool defending_owner = std::ranges::find(war.defenders, owner) != war.defenders.end() ||
+		std::ranges::find(war.defenders, catalog.owners[p]) != war.defenders.end();
+	auto const& side = defending_owner ? war.attackers : war.defenders;
+	const unsigned demander = side.empty() ? 0u : side.front();
+	double cost = preview_province_demand_cost(catalog, p, demander) * catalog.defines.get("NDiplomacy.PEACE_COST_DEMAND_PROVINCE", 0.8);
 	// The attacker's demand of a province its war goal allows (the defender's: fallback / the defender side, factor 1).
 	if(std::ranges::find(war.defenders, catalog.owners[p]) != war.defenders.end() && std::ranges::binary_search(war.goal_provinces, p))
 		cost *= war.goal_peace_cost;

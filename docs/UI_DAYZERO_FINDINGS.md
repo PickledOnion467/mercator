@@ -56,6 +56,8 @@ EU4 reference `ref3440/03_province_window.png`; Mercator before `merc3440/03_pro
 | Garrison | 1000 (white) | green | white | colour |
 | Maintenance checkboxes | hidden in Paris | shown | hidden: EU4 shows them only for a province with its own fort building (FUN_1413728c0) | visibility |
 | Free building slots | green outline | none | GFX_building_canbuild_unique when the player controls the province and any building passes the build check (FUN_14138cb00; below) | feature |
+| War score cost | 40% | - | 30%: FUN_140a18540 with the player as demander (shared with the peace AI's province cost), whole percent; the gap is Notre-Dame, since Mercator has no great projects (GREAT_PROJECT_WARSCORE_COST_MODIFIER 33%: 30 x 1.33 = 40) | binding; simulation |
+| No Objective, siege view | straight 148x32 button; siege icon greyed | dim event button; no siege icon | GFX_button_straight_148_32 at EU4's spot; GFX_button_show_siege, enabled only during a siege | layout |
 | Manpower | 2,100 | 1,750 | unchanged | simulation |
 
 The green outline's rule for built entries is traced (build check, no missionary, cost within the treasury, nothing
@@ -72,8 +74,8 @@ Simulation findings from this page (not fixed in UI work, since they change simu
 - Development cost 68 against 65, and fort defence 0% against 1%: not traced yet.
 
 Still missing in Mercator (layout or features): the second header button, the development buttons' red bars, the
-institution line (0.00% and its bar), the Great Projects panel (Notre-Dame, Versailles), the military line's 40% war
-score cost and its enabled No Objective button, the trade pie, owner shield and trade building icon.
+institution line (0.00% and its bar), the Great Projects panel (Notre-Dame, Versailles), the trade pie, owner shield
+and trade building icon.
 
 ## Top bar
 

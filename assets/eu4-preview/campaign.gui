@@ -14303,8 +14303,7 @@ guiTypes = {
 					position = { x = 190 y = 529 }
 					spriteType = "GFX_ticking_war_score_icon"
 					mercator_when = "province_land"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "War score cost: not simulated."
+					mercator_tooltip = "War score cost: {province_warscore}"
 				}
 				instantTextBoxType = {
 					name = "warscore_value"
@@ -14312,10 +14311,9 @@ guiTypes = {
 					size = { x = 50 y = 20 }
 					font = "vic_18"
 					format = "center"
-					text = "-"
-					mercator_color = "150 140 120"
+					mercator_binding = "province_warscore"
 					mercator_when = "province_land"
-					mercator_tooltip = "War score cost: not simulated."
+					mercator_tooltip = "War score cost: {province_warscore}"
 				}
 				iconType = {
 					name = "fort_building"
@@ -14411,16 +14409,21 @@ guiTypes = {
 				}
 				guiButtonType = {
 					name = "province_objective"
-					position = { x = 287 y = 562 }
-					size = { x = 140 y = 26 }
+					position = { x = 291 y = 565 }
+					quadTextureSprite = "GFX_button_straight_148_32"
 					buttonText = "No Objective"
-					mercator_backdrop = "GFX_event_button_547"
-					mercator_style = "button"
 					font = "vic_18"
 					format = "center"
 					mercator_when = "province_land"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Allied objectives: not simulated."
+					mercator_tooltip = "Allied objective: none set. Choosing one for allies is not simulated yet."
+				}
+				guiButtonType = {
+					name = "open_siege_window"
+					position = { x = 437 y = 560 }
+					quadTextureSprite = "GFX_button_show_siege"
+					mercator_when = "province_land"
+					mercator_enabled_when = "province_besieged"
+					mercator_tooltip = "Siege view: shown while the province is under siege."
 				}
 				iconType = {
 					name = "trade_icon"
