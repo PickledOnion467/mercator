@@ -1865,6 +1865,31 @@ Looting runs in the monthly province update (FUN_1409f35c0 → FUN_1409f7a80).
   - The sliders' handles stay drawn at full, but the track fill follows the slider.
   - Declare study: France's army at 50% pays 5.30 instead of 7.07 a month, and its maximum land morale is 1.29 instead of 2.58.
 
+## The AI's units and army mix (2026-12-12)
+
+The AI never changed its units and recruited only infantry. In the observer run's saves the AI holds 36% artillery by 1600 and 40% by 1650 (countries at military technology 11+), with cavalry near 20% throughout. Upkeep per regiment was 2.46 ducats a year against Mercator's 1.78 in 1490, and 3.6 against 1.97 in 1600.
+
+- **Which units (`FUN_1402e4690`).** For each kind, among the units the military levels have enabled whose `unit_type` is the country's (or none), the highest score wins (`FUN_140adafc0`: the six morale, fire and shock pips), +2 for the country's `historical_units` (the list at country +0xd80); the first of equals stays.
+  - EU4 runs it when the unit type changes (`FUN_14032bd80`) and with technology copied from an overlord (`FUN_1403c7360`). That the AI also takes it on each military level is inferred from the saves: in the 1650 save the AI's infantry is this pick for 279 of 284 countries, cavalry 259 of 283 and artillery 274 of 279. The others are units with trigger blocks (mostly African cavalry), which the port leaves out with the ship kinds.
+  - A level's new units are taken for a kind the country has none of (`FUN_140b6bcf0`), for the player too: that is how the first artillery arrives.
+  - **Changing a unit (`FUN_140341fd0`):** the country's regiments and queued regiments of that kind become the new unit, morale at most `UNIT_TYPE_CHANGE_MAX_MORALE` (0.51).
+- **The mix (`FUN_14016b600`).**
+  - Cavalry = the cavalry share − 20 (a literal), infantry the rest.
+  - With an artillery unit: artillery = `ARTILLERY_FRACTION` (0.25), doubled from `FORCE_COMPOSITION_CHANGE_TECH_LEVEL` (11). Infantry and cavalry keep their shares of the rest. Without a cavalry unit its share goes to infantry.
+  - "Reduced when on tight budget": the full army at the force limit costs C = the limit × the shares' upkeep (`FUN_1403c6970` × (1 + the over-limit factor `FUN_14034b0a0`, regiments over the limit × `LAND_FORCELIMIT_EXTRA_COST_FACTOR` / the limit) × (slider / 2 + 0.5)) + 0.01. When the army post (+0x440) is below C, with t = 1 − post / C, each share is cut by t × its kind's part of the three upkeeps, and the shares are scaled back to 1.
+- **The cavalry share (`FUN_14016b2b0`).**
+  - r is the `cav_to_inf_ratio` modifier (index 0x12b; `base_values` 0.5). A horde (`FUN_1407ac920`, taken to be `steppe_horde`) wants min(r, `MAX_CAV_PERCENTAGE` 50%).
+  - Anyone else computes y = max(100, combat width / min(r, s)) × e × 2.5 and holds it within [min(r, `MIN_CAV_PERCENTAGE` 5%), min(r, 50%)]:
+    - combat width is the technology's own (+0x2440 +0x60, token `combat_width`);
+    - s = 15 × (1 + the technology's `supply_limit`, +0x8c) × (1 + min(regiments, 50) / 100) (`FUN_1403ed2f0`);
+    - e = (cavalry strength × infantry cost) / (cavalry cost × infantry strength), where a unit's strength is (its six pips + 40) × (1 + `infantry_power` / `cavalry_power`) (`FUN_14016b200`).
+- **The kind recruited next (`FUN_14016c6d0`).** The wanted numbers are each share × the whole force limit, against the regiments of each kind fielded and queued.
+  - The order: infantry under half its number; cavalry, then artillery, under half; infantry, cavalry, artillery under their numbers; then under twice. Past twice for every kind, the dice decide (`FUN_1414c71b0`, random).
+  - Before that order applies: infantry while 2 or fewer, the first cavalry, infantry up to 5, then a second cavalry.
+  - **Money:** a kind priced above the fund falls back. Artillery falls back to cavalry under its number, and infantry under its number is bought instead. At war, anything else falls back to infantry.
+  - Mercator's AI hires no mercenaries, so the companies (`FUN_140ae3130`) are 0 and the infantry test always holds. Country +0x1c80 is not identified (taken as 0).
+- **Mercator:** `preview_ai_pick_units` after each AI military level, `preview_adopt_new_units` in `preview_research_technology`, `preview_ai_force_shares` / `preview_ai_cavalry_share`, and `preview_ai_recruit_kind` in peacetime (from the land fund, under the month's army post) and wartime (from the treasury) recruiting.
+
 ## Legitimacy, horde unity and republican tradition
 
 - **Country fields:** legitimacy is at +0x1090, read through `FUN_140362b70`. A personal-union junior reads its senior's. Horde unity uses the same field. Republican tradition is at +0x1094.

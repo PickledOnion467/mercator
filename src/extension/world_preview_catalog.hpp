@@ -23,6 +23,7 @@ struct preview_technology_level {
 	int year = 0;
 	std::vector<std::pair<std::string, double>> modifiers;
 	std::vector<std::pair<std::string, double>> expects_institution; // cost penalty while the institution is not embraced
+	std::vector<std::string> enables; // units the level unlocks (`enable = <unit>`), in file order
 };
 
 // One mission of a starting mission tree: column (slot 1-5), row, name, icon sprite and prerequisites.
@@ -368,6 +369,8 @@ struct preview_country {
 	std::unordered_map<std::string, double> start_modifiers;
 	std::array<glm::vec3, 3> unit_colors{glm::vec3(1.f), glm::vec3(1.f), glm::vec3(1.f)}; // common/country_colors color1-3
 	std::array<std::string, 7> unit_keys;        // the unit type keys behind `units` (common/units file stems)
+	std::string unit_type_key;                   // the land units' unit type (history unit_type, else the technology group)
+	std::vector<std::string> historical_units;   // common/countries historical_units (country +0xd80; preview_ai_pick_units)
 	std::vector<std::wstring> army_names, fleet_names; // common/countries army_names / fleet_names
 	// Land and naval quality at the start date (eu4_preview_military.hpp).
 	struct military_values {
@@ -388,6 +391,9 @@ struct preview_country {
 		// savings post's starting value (last month's surplus) and whether the country militarises (FUN_14011f1a0).
 		double budget_treasury = -1, budget_saved = 0;
 		bool militarise = false;
+		// The army post (+0x440) of the last monthly budget, which the recruiting minister's army mix reads
+		// (preview_ai_force_shares); -1 before the first.
+		double army_post = -1;
 		// The traced fund split (FUN_14018e7f0, MERCATOR_FUND_SPLIT): the savings cap (+0x210, set once; -1 unset) and whether the
 		// recruiting gate passed on the last check (SetNeedsRegiments, country +0x710 != -1).
 		double savings_cap = -1;

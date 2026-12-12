@@ -1973,7 +1973,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		for(size_t tree = 0; tree < technologies.size(); ++tree)
 			for(size_t level = 0; level < technologies[tree].size(); ++level)
 				catalog.technologies[tree].push_back({term(std::string(technology_trees[tree]) + "_tech_cs_" + std::to_string(level) + "_name"),
-					technologies[tree][level].year, technologies[tree][level].modifiers, technologies[tree][level].expects_institution});
+					technologies[tree][level].year, technologies[tree][level].modifiers, technologies[tree][level].expects_institution,
+					technologies[tree][level].enables});
 		for(size_t c = 0; c < action_categories.size(); ++c)
 			catalog.diplomatic_categories[c] = term("DIPLOMACYACTION_CATEGORY_" + std::string(action_categories[c]));
 		for(auto const& action : builtin_actions) catalog.diplomatic_actions.push_back({action.category, term(std::string(action.key)), {}});
@@ -2196,6 +2197,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 							auto& slot = chosen[size_t(kind - kinds.begin())];
 							if(listed || !slot.second) slot = {unit, listed};
 						}
+				entry.unit_type_key = unit_type;
+				entry.historical_units = historical;
 				for(size_t k = 0; k < chosen.size(); ++k)
 					if(!chosen[k].first.empty()) {
 						entry.units[k] = term(chosen[k].first);

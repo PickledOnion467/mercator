@@ -4246,6 +4246,26 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						regiment_total += regiments[id];
 						if(double(regiments[id]) > k.economy.land_force_limit + 0.5) ++over;
 					}
+					// MERCATOR_LEDGER_LOG=<file>: each year, every country's income and expenses over the year just ended (the
+					// ledger slots' change since the last line, as EU4's lastyearincome / lastyearexpense hold them), its treasury,
+					// regiments and land force limit: "year TAG treasury regiments force_limit | <19 income> | <38 expense>".
+					if(static std::FILE* ledger_log = [] { char p[520] = {}; return GetEnvironmentVariableA("MERCATOR_LEDGER_LOG", p, 512) ? std::fopen(p, "w") : nullptr; }(); ledger_log) {
+						static std::vector<std::pair<std::array<double, 19>, std::array<double, 38>>> last;
+						last.resize(cat.countries.size());
+						for(unsigned id = 1; id < cat.countries.size(); ++id) {
+							auto const& m = cat.countries[id].military;
+							if(cat.countries[id].owned) {
+								std::fprintf(ledger_log, "%d %s %.1f %zu %.1f |", year, cat.countries[id].tag.c_str(), m.treasury, regiments[id], cat.countries[id].economy.land_force_limit);
+								for(size_t i = 0; i < m.income_book.size() && i < 19; ++i) std::fprintf(ledger_log, " %.2f", m.income_book[i] - last[id].first[i]);
+								std::fprintf(ledger_log, " |");
+								for(size_t i = 0; i < m.expense_book.size() && i < 38; ++i) std::fprintf(ledger_log, " %.2f", m.expense_book[i] - last[id].second[i]);
+								std::fputc('\n', ledger_log);
+							}
+							for(size_t i = 0; i < m.income_book.size() && i < 19; ++i) last[id].first[i] = m.income_book[i];
+							for(size_t i = 0; i < m.expense_book.size() && i < 38; ++i) last[id].second[i] = m.expense_book[i];
+						}
+						std::fflush(ledger_log);
+					}
 					// MERCATOR_CLAIM_DEBUG: countries by force limit less regiments (0 .. 5, 6 and more), against the saves' spread.
 					if(static const bool gap_debug = std::getenv("MERCATOR_CLAIM_DEBUG") != nullptr; gap_debug) {
 						size_t gaps[7] = {};
@@ -4449,15 +4469,30 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					view.show_vegetation = true;
 				}
 			}
-			// MERCATOR_UNITS_DUMP=<file>: every country's land regiments and ships (after MERCATOR_CLOCK_PROFILE's days), for
-			// comparing the AI's recruiting with a save.
+			// MERCATOR_UNITS_DUMP=<file>: every country's land regiments and ships (after MERCATOR_CLOCK_PROFILE's days), then its
+			// infantry, cavalry and artillery regiments, military technology and chosen units, for comparing the AI's recruiting
+			// and army mix with a save: "TAG regiments ships infantry cavalry artillery mil_tech <infantry> <cavalry> <artillery>".
 			if(char units_path[512] = {}; GetEnvironmentVariableA("MERCATOR_UNITS_DUMP", units_path, sizeof(units_path))) {
 				std::ofstream units(units_path);
-				std::vector<std::array<size_t, 2>> count(data.catalog.countries.size(), {0, 0});
-				for(auto const& army : data.catalog.armies)
-					if(army.owner < count.size()) count[army.owner][army.navy ? 1 : 0] += army.units.size();
-				for(size_t id = 1; id < data.catalog.countries.size(); ++id)
-					if(data.catalog.countries[id].owned) units << data.catalog.countries[id].tag << " " << count[id][0] << " " << count[id][1] << "\n";
+				std::vector<std::array<size_t, 5>> count(data.catalog.countries.size(), {0, 0, 0, 0, 0});
+				for(auto const& army : data.catalog.armies) {
+					if(army.owner >= count.size()) continue;
+					count[army.owner][army.navy ? 1 : 0] += army.units.size();
+					if(!army.navy)
+						for(auto const& u : army.units) {
+							auto const& kind = data.catalog.unit_types[u.type].kind;
+							++count[army.owner][kind == "cavalry" ? 3 : kind == "artillery" ? 4 : 2];
+						}
+				}
+				for(size_t id = 1; id < data.catalog.countries.size(); ++id) {
+					auto const& k = data.catalog.countries[id];
+					if(!k.owned) continue;
+					units << k.tag;
+					for(const size_t n : count[id]) units << " " << n;
+					units << " " << k.tech[2];
+					for(size_t kind = 0; kind < 3; ++kind) units << " " << (k.unit_keys[kind].empty() ? "-" : k.unit_keys[kind]);
+					units << "\n";
+				}
 			}
 			// MERCATOR_MAP_DUMP=<file>: each province's EU4 id, area, region, superregion, continent, trade node, coastal, HRE,
 			// water and neighbours (EU4 ids), for prototyping AI scores against a save.

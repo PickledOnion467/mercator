@@ -52,6 +52,73 @@ inline double preview_technology_cost(preview_catalog const& catalog, unsigned c
 	const auto terms = preview_technology_cost_multiplier(catalog, country, tree, year);
 	return terms.total > 0 ? std::floor(catalog.defines.get("NCountry.PS_ADVANCE_TECH", 600.0) * terms.total) : 0.0;
 }
+// A country's land unit of a kind (0 infantry, 1 cavalry, 2 artillery) changes (eu4.exe FUN_140341fd0): its regiments of
+// that kind become the new unit, their morale at most NMilitary.UNIT_TYPE_CHANGE_MAX_MORALE (0.51: "Changing a unit type
+// will reduce morale to min(UNIT_TYPE_CHANGE_MAX_MORALE, current morale)"), and its queued regiments of the kind are
+// built as the new unit.
+inline void preview_set_land_unit(preview_catalog& catalog, unsigned country, size_t kind, uint16_t type) {
+	if(country >= catalog.countries.size() || kind > 2 || type >= catalog.unit_types.size()) return;
+	auto& c = catalog.countries[country];
+	if(c.unit_keys[kind] == catalog.unit_types[type].key) return;
+	c.unit_keys[kind] = catalog.unit_types[type].key;
+	c.units[kind] = catalog.unit_types[type].name;
+	auto const& kind_name = catalog.unit_types[type].kind;
+	const float cap = float(catalog.defines.get("NMilitary.UNIT_TYPE_CHANGE_MAX_MORALE", 0.51));
+	for(auto& army : catalog.armies) {
+		if(army.owner != country || army.navy) continue;
+		for(auto& unit : army.units)
+			if(unit.type < catalog.unit_types.size() && catalog.unit_types[unit.type].kind == kind_name) {
+				unit.type = type;
+				unit.morale = std::min(unit.morale, cap);
+			}
+	}
+	for(auto& r : catalog.recruitments)
+		if(r.owner == country && r.type < catalog.unit_types.size() && catalog.unit_types[r.type].kind == kind_name) r.type = type;
+}
+// The land units a country fields (eu4.exe FUN_1402e4690): for each kind, among the units its military levels have
+// enabled (level by level, in file order) whose unit_type is the country's or none, the one with the highest score
+// (FUN_140adafc0: the six morale, fire and shock pips) + 2 when it is one of the country's historical_units (the list at
+// country +0xd80); of equal scores the first is kept. Not ported: the units' trigger blocks (+0x88) and the ship kinds
+// (scored by hull, cannons and speed; Mercator's AI builds no ships).
+// EU4 runs it when the unit type changes (FUN_14032bd80) and with technology copied from an overlord (FUN_1403c7360);
+// that the AI also takes it on each military level is inferred from the saves: in the observer run's 1650 save the AI's
+// infantry is this pick for 279 of 284 countries, cavalry 259 of 283 and artillery 274 of 279 (the others are units with
+// triggers, mostly African cavalry).
+inline void preview_ai_pick_units(preview_catalog& catalog, unsigned country) {
+	if(country >= catalog.countries.size()) return;
+	auto& c = catalog.countries[country];
+	static constexpr std::array<std::string_view, 3> kinds{"infantry", "cavalry", "artillery"};
+	for(size_t kind = 0; kind < kinds.size(); ++kind) {
+		int best_score = -1;
+		uint16_t best = uint16_t(catalog.unit_types.size());
+		for(unsigned level = 0; level <= c.tech[2] && level < catalog.technologies[2].size(); ++level)
+			for(auto const& key : catalog.technologies[2][level].enables) {
+				const auto at = std::ranges::lower_bound(catalog.unit_types, key, {}, &preview_unit_type::key);
+				if(at == catalog.unit_types.end() || at->key != key || at->kind != kinds[kind]) continue;
+				if(!at->unit_type.empty() && at->unit_type != c.unit_type_key) continue;
+				int score = 0;
+				for(size_t pip = 1; pip < at->pips.size(); ++pip) score += int(at->pips[pip]); // pips[0] is maneuver
+				if(std::ranges::find(c.historical_units, key) != c.historical_units.end()) score += 2;
+				if(score > best_score) { best_score = score; best = uint16_t(at - catalog.unit_types.begin()); }
+			}
+		if(best < catalog.unit_types.size()) preview_set_land_unit(catalog, country, kind, best);
+	}
+}
+// A military level's newly enabled units are taken for any kind the country has no unit of yet (FUN_140b6bcf0: a unit of
+// the country's unit_type or none, when the current unit of its kind is not valid; land units are otherwise kept). This
+// is how the first artillery arrives for a country that chooses its own units.
+inline void preview_adopt_new_units(preview_catalog& catalog, unsigned country) {
+	if(country >= catalog.countries.size()) return;
+	auto& c = catalog.countries[country];
+	if(c.tech[2] >= catalog.technologies[2].size()) return;
+	for(auto const& key : catalog.technologies[2][c.tech[2]].enables) {
+		const auto at = std::ranges::lower_bound(catalog.unit_types, key, {}, &preview_unit_type::key);
+		if(at == catalog.unit_types.end() || at->key != key || !at->land()) continue;
+		if(!at->unit_type.empty() && at->unit_type != c.unit_type_key) continue;
+		const size_t kind = at->kind == "infantry" ? 0 : at->kind == "cavalry" ? 1 : 2;
+		if(c.unit_keys[kind].empty()) preview_set_land_unit(catalog, country, kind, uint16_t(at - catalog.unit_types.begin()));
+	}
+}
 // Researches the next level when the country has the power: pays it and adds the level's modifiers. The military level
 // is also the country's technology_level (unit choice and maintenance read it).
 inline bool preview_research_technology(preview_catalog& catalog, unsigned country, size_t tree, int year) {
@@ -62,7 +129,10 @@ inline bool preview_research_technology(preview_catalog& catalog, unsigned count
 	c.military.power[tree] -= cost;
 	const unsigned next = ++c.tech[tree];
 	for(auto const& [key, value] : catalog.technologies[tree][next].modifiers) c.start_modifiers[key] += value;
-	if(tree == 2) c.technology_level = next;
+	if(tree == 2) {
+		c.technology_level = next;
+		preview_adopt_new_units(catalog, country);
+	}
 	return true;
 }
 }

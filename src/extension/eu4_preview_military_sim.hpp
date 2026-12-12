@@ -1348,6 +1348,158 @@ inline double preview_advisor_salary(preview_catalog const& catalog, preview_cou
 // in a war (FUN_140503e70, the defenders: below) has no country above 2.5x the neighbour's and 5x our development (+0xe28). Not ported: the government
 // attributes, the overlord's test, 3+ allies, war and rebel threat (at war the country recruits from the treasury).
 // Against the sampled run this picks 305 countries: 203 with an army post above the normal cap, 37 capped (docs/EU4_AI_TRACE.md).
+// The AI's wanted share of cavalry, in thousandths (eu4.exe FUN_14016b2b0), from the cav_to_inf_ratio modifier r
+// (modifier 0x12b; base_values 0.5):
+//  - a horde (FUN_1407ac920 on the government, taken to be the steppe_horde reform as elsewhere) wants min(r, max);
+//  - any other country weighs the cavalry's worth against the infantry's: each unit's strength is its six morale, fire
+//    and shock pips + 40, x (1 + infantry_power / cavalry_power) (FUN_14016b200, FUN_140adb070), and
+//    e = (cavalry strength x infantry cost) / (cavalry cost x infantry strength) (costs FUN_140348330);
+//    y = max(100, combat width / min(r, s)) x e x 2.5, where combat width is the military technology's (+0x2440 +0x60)
+//    and s = 15 x (1 + the technology's supply_limit, +0x8c) x (1 + min(regiments, 50) / 100) (FUN_1403ed2f0);
+//    the share is y held within [min(r, MIN_CAV_PERCENTAGE), min(r, MAX_CAV_PERCENTAGE)] (5% and 50%).
+// The hook at gamestate +0x7060 (a script override of r) is taken as absent.
+inline int preview_ai_cavalry_share(preview_catalog const& catalog, unsigned id, size_t regiments) {
+	auto const& k = catalog.countries[id];
+	auto const& d = catalog.defines;
+	const auto fixed = [](double v) { return int64_t(std::llround(v * 1000.0)); };
+	const int64_t r = fixed(preview_start_modifier(k, "cav_to_inf_ratio"));
+	const int64_t most = std::min<int64_t>(fixed(d.get("NAI.MAX_CAV_PERCENTAGE", 50.0)) * 10 / 1000, r);
+	if(std::ranges::find(k.reform_keys, std::string("steppe_horde")) != k.reform_keys.end()) return int(most);
+	double width = 0, supply = 0;
+	for(unsigned level = 0; level <= k.tech[2] && level < catalog.technologies[2].size(); ++level)
+		for(auto const& [key, value] : catalog.technologies[2][level].modifiers) {
+			if(key == "combat_width") width += value;
+			else if(key == "supply_limit") supply += value;
+		}
+	const int64_t n = int64_t(std::min<size_t>(regiments, 50)) * 10;
+	const int64_t s = (fixed(supply) + 1000) * ((n + 1000) * 15) / 1000 / 1000;
+	int64_t lowest = std::min(r, s * 1000);
+	const int64_t ratio = lowest == 0 ? -1 : fixed(width) * 1000 / lowest;
+	const auto strength = [&](size_t kind) -> int64_t {
+		const auto type = std::ranges::find(catalog.unit_types, k.unit_keys[kind], &preview_unit_type::key);
+		if(type == catalog.unit_types.end()) return 0;
+		int64_t pips = 0;
+		for(size_t pip = 1; pip < type->pips.size(); ++pip) pips += int64_t(type->pips[pip]); // pips[0] is maneuver
+		const int64_t power = 1000 + fixed(preview_start_modifier(k, kind == 1 ? "cavalry_power" : "infantry_power"));
+		return power * ((pips + 40) * 1000) / 1000;
+	};
+	const int64_t inf_cost = fixed(preview_unit_cost(k, "infantry")), cav_cost = fixed(preview_unit_cost(k, "cavalry"));
+	const int64_t below = cav_cost * strength(0) / 1000;
+	const int64_t worth = below == 0 ? -1 : (strength(1) * inf_cost / 1000) * 1000 / below;
+	const int64_t y = std::max<int64_t>(ratio, 100) * (worth * 2500 / 1000) / 1000;
+	int64_t share = std::min(r, fixed(d.get("NAI.MIN_CAV_PERCENTAGE", 5.0)) * 10 / 1000);
+	if(share <= y) share = std::min(y, most);
+	return int(share);
+}
+// The AI's wanted army in thousandths [infantry, cavalry, artillery] (eu4.exe FUN_14016b600, recruiting.cpp's minister):
+//  - cavalry = the cavalry share (above) - 20 (a literal 0x14), infantry the rest;
+//  - with an artillery unit, artillery = NAI.ARTILLERY_FRACTION (0.25), doubled from military technology
+//    FORCE_COMPOSITION_CHANGE_TECH_LEVEL (11), held within [0, 1]; infantry and cavalry keep their shares of the rest;
+//    without a cavalry unit its share goes to the infantry;
+//  - "reduced when on tight budget": the full army at the force limit costs C = the force limit x the shares' upkeep
+//    (each kind's FUN_1403c6970 x (1 + the over-force-limit factor FUN_14034b0a0: regiments over the limit x
+//    LAND_FORCELIMIT_EXTRA_COST_FACTOR / the limit) x (slider / 2 + 0.5)) + 0.01. When the army post (+0x440) covers C the
+//    shares stand; otherwise, with t = 1 - post / C, each share is cut by t x its kind's part of the three upkeeps and
+//    the shares are scaled back to 1.
+inline std::array<int, 3> preview_ai_force_shares(preview_catalog const& catalog, unsigned id, size_t regiments, double army_post) {
+	auto const& k = catalog.countries[id];
+	auto const& d = catalog.defines;
+	const auto fixed = [](double v) { return int64_t(std::llround(v * 1000.0)); };
+	const bool has_cavalry = !k.unit_keys[1].empty(), has_artillery = !k.unit_keys[2].empty();
+	int64_t cav = preview_ai_cavalry_share(catalog, id, regiments) - 20, inf = 1000 - cav, art = 0;
+	if(has_artillery) {
+		art = fixed(d.get("NAI.ARTILLERY_FRACTION", 0.25));
+		if(int(k.tech[2]) >= d.get_int("NAI.FORCE_COMPOSITION_CHANGE_TECH_LEVEL", 11)) art *= 2;
+		art = std::clamp<int64_t>(art, 0, 1000);
+		inf = inf * (1000 - art) / 1000;
+		cav = cav * (1000 - art) / 1000;
+	}
+	if(!has_cavalry) { inf += cav; cav = 0; }
+	const int64_t limit = fixed(k.economy.land_force_limit);
+	int64_t over = 0;
+	if(limit > 0) {
+		over = (int64_t(regiments) * 1000 - limit) * fixed(d.get("NMilitary.LAND_FORCELIMIT_EXTRA_COST_FACTOR", 10.0)) / 1000 * 1000 / limit;
+		over = std::max<int64_t>(over, 0);
+	}
+	const int64_t slider = fixed(k.land_maintenance) * 1000 / 2000;
+	const auto upkeep = [&](char const* kind) {
+		const int64_t u = preview_regiment_upkeep_fixed(k, kind);
+		return (slider + 500) * (u * over / 1000 + u) / 1000;
+	};
+	const int64_t w_inf = upkeep("infantry"), w_cav = upkeep("cavalry"), w_art = upkeep("artillery");
+	const int64_t cost = (art * w_art / 1000 + cav * w_cav / 1000 + inf * w_inf / 1000) * limit / 1000 + 10;
+	const int64_t t = 1000 - fixed(army_post) * 1000 / cost;
+	if(t < 1) return {int(inf), int(cav), int(art)};
+	const int64_t sum_w = w_inf + w_cav + w_art;
+	if(sum_w == 0) return {int(inf), int(cav), int(art)};
+	const auto cut = [&](int64_t share, int64_t w) { return (1000 - (t * w / 1000) * 1000 / sum_w) * share / 1000; };
+	const int64_t i2 = cut(inf, w_inf), c2 = cut(cav, w_cav), a2 = cut(art, w_art), total = i2 + c2 + a2;
+	if(total <= 0) return {-1, -1, -1};
+	return {int(i2 * 1000 / total), int(c2 * 1000 / total), int(a2 * 1000 / total)};
+}
+// Which kind the AI recruits next (eu4.exe FUN_14016c6d0), from the shares above: the wanted numbers are each share x
+// the whole force limit, against the regiments of each kind fielded and queued (c). The order, with every unit available:
+//  - infantry while fewer than half its number; else cavalry under half, artillery under half; infantry, cavalry,
+//    artillery under their numbers; then under twice their numbers (all past twice: the dice's kind, unchecked);
+//  - but infantry while 2 or fewer, the first cavalry once there are 3 infantry, infantry up to 5, and a second cavalry
+//    after that.
+// The money: when the kind's price (FUN_1403c5eb0 / FUN_140348330, the unit cost) is above the fund, artillery falls back to
+// cavalry under its number and infantry wanted under its number is bought instead; at war a priced-out kind falls back to
+// infantry. Mercator's AI hires no mercenaries, so FUN_140ae3130 (the companies) is 0 and the infantry test (bVar3) always
+// holds; the dice (FUN_1414c71b0, random) are the country and day. Not identified: country +0x1c80, taken as 0.
+inline size_t preview_ai_recruit_kind(preview_catalog const& catalog, unsigned id, std::array<size_t, 3> const& have,
+		std::array<int, 3> const& shares, double fund, bool at_war) {
+	auto const& k = catalog.countries[id];
+	const int64_t whole = int64_t(std::floor(std::max(0.0, k.economy.land_force_limit)));
+	std::array<int64_t, 3> want{}, c{};
+	for(size_t i = 0; i < 3; ++i) { want[i] = int64_t(shares[i]) * whole * 1000 / 1000 / 1000; c[i] = int64_t(have[i]); }
+	const std::array<bool, 3> av{!k.unit_keys[0].empty(), !k.unit_keys[1].empty(), !k.unit_keys[2].empty()};
+	size_t choice = 0;
+	const int dice = int((id + catalog.today) % 3);
+	if(dice == 1 && c[1] < want[1] && av[1]) choice = 1;
+	else if(dice == 2 && c[2] < want[2] && av[2]) choice = 2;
+	bool settled = false; // the infantry branch (LAB_14016ca82) or a kind from the ladder
+	if(c[0] < want[0] / 2 && av[0]) { choice = 0; settled = true; }
+	else {
+		const auto ladder = [&](int64_t num, int64_t den) -> int {
+			if(c[1] < want[1] * num / den && av[1]) return 1;
+			if(c[2] < want[2] * num / den && av[2]) return 2;
+			return -1;
+		};
+		int k1 = -1;
+		if(c[1] < want[1] / 2 && av[1]) k1 = 1;
+		else if(c[2] < want[2] / 2 && av[2]) k1 = 2;
+		else if(c[0] < want[0] && av[0]) k1 = 0;
+		else if((k1 = ladder(1, 1)) < 0) {
+			if(c[0] < 2 * want[0] && av[0]) k1 = 0;
+			else k1 = ladder(2, 1);
+		}
+		if(k1 < 0) return choice; // every kind past twice its number (LAB_14016ccd3)
+		choice = size_t(k1);
+		settled = true;
+	}
+	if(settled) {
+		if(c[0] <= 2 && av[0]) choice = 0;
+		else if(c[1] < 1 && av[1]) choice = 1;
+		else if(c[0] <= 5 && av[0]) choice = 0;
+		else if(c[1] < 2 && av[1]) choice = 1;
+	}
+	static constexpr std::array<char const*, 3> names{"infantry", "cavalry", "artillery"};
+	const auto price = [&](size_t kind) { return preview_unit_cost(k, names[kind]); };
+	// First the per-regiment price (param_6), then the cost against the fund (param_7); both are the unit cost here.
+	if(fund < price(choice)) {
+		if(choice == 0 || want[0] <= c[0]) {
+			if(choice == 2 && c[1] < want[1]) choice = 1;
+			else if(at_war) choice = 0;
+		}
+		else choice = 0;
+	}
+	if(fund < price(choice)) {
+		if(choice != 0 && c[0] < want[0] && price(0) < fund) choice = 0;
+		else if(choice == 2 && c[1] < want[1] && price(1) < fund) choice = 1;
+	}
+	return choice;
+}
 inline void preview_ai_militarise_month(preview_catalog& catalog) {
 	const size_t n = catalog.countries.size();
 	std::vector<int> provinces(n, 0);
@@ -1396,7 +1548,7 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 	// Each country's upkeep and regiment counts, the costly part (scans of every army and province), worked out for all
 	// countries at once on all cores before the loop: they read only the country's own armies, recruitments, provinces and
 	// advisors, which no other country's turn below changes, so the loop sees the values it would compute itself.
-	struct inputs_t { size_t regiments = 0, fielded = 0; double land_upkeep = 0, navy = 0, fort = 0, state = 0, salaries = 0; };
+	struct inputs_t { size_t regiments = 0, fielded = 0; std::array<size_t, 3> kinds{}; double land_upkeep = 0, navy = 0, fort = 0, state = 0, salaries = 0; };
 	std::vector<inputs_t> inputs(catalog.countries.size());
 	{
 		std::vector<unsigned> due;
@@ -1408,9 +1560,15 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 		std::for_each(std::execution::par, due.begin(), due.end(), [&](unsigned id) {
 			auto const& k = catalog.countries[id];
 			auto& in = inputs[id];
-			for(auto const& army : catalog.armies) if(army.owner == id && !army.navy) in.fielded += army.units.size();
+			const auto count_kind = [&](uint16_t type) {
+				auto const& kind = catalog.unit_types[type].kind;
+				if(kind == "infantry") ++in.kinds[0]; else if(kind == "cavalry") ++in.kinds[1]; else if(kind == "artillery") ++in.kinds[2];
+			};
+			for(auto const& army : catalog.armies)
+				if(army.owner == id && !army.navy) { in.fielded += army.units.size(); for(auto const& u : army.units) count_kind(u.type); }
 			in.regiments = in.fielded;
-			for(auto const& r : catalog.recruitments) in.regiments += r.owner == id && catalog.unit_types[r.type].land();
+			for(auto const& r : catalog.recruitments)
+				if(r.owner == id && catalog.unit_types[r.type].land()) { ++in.regiments; count_kind(r.type); }
 			in.land_upkeep = preview_land_upkeep(catalog, id);
 			in.navy = preview_naval_upkeep(catalog, id);
 			in.fort = preview_fort_upkeep(catalog, id);
@@ -1558,7 +1716,7 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 		if(at_war || m.manpower < preview_recruit_men(catalog, 0) || !catalog.rolled_recruits.empty()) continue;
 		const auto type = std::ranges::find(catalog.unit_types, k.unit_keys[0], &preview_unit_type::key);
 		if(type == catalog.unit_types.end()) continue;
-		const double price = preview_unit_cost(k, type->kind);
+		double price = preview_unit_cost(k, type->kind);
 		const size_t regiments = in.regiments;
 		// The gate (FUN_14016ccf0, no target and no need): the army post (+0x440) less the current army's full upkeep must
 		// cover the price term. Read from the running game: the posts +0x430 - +0x45c sum to the monthly income exactly, the
@@ -1666,9 +1824,14 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 				land_full, per_regiment, regiments, fielded, income, interest, adv_post, navy_post, fort_post, state_post, double(k.economy.land_force_limit), army_post, f[0], int(m.militarise), m.budget_saved);
 		static const double gate_slack = std::getenv("MERCATOR_GATE_SLACK") ? std::atof(std::getenv("MERCATOR_GATE_SLACK")) : 0.3;
 		m.wants_regiments = double(regiments) < std::floor(k.economy.land_force_limit) && army_post - per_regiment * double(regiments) >= gate_slack * per_regiment;
-		if(f[1] < price) continue;
+		m.army_post = army_post;
 		if(!m.wants_regiments) continue;
-		if(preview_recruit(catalog, uint16_t(k.capital), id, 0).empty()) f[1] -= price;
+		// The kind: the recruiting minister's army mix and choice (preview_ai_recruit_kind), paid from the land fund.
+		const size_t kind = preview_ai_recruit_kind(catalog, id, in.kinds, preview_ai_force_shares(catalog, id, regiments, army_post), f[1], false);
+		static constexpr std::array<char const*, 3> kind_names{"infantry", "cavalry", "artillery"};
+		price = preview_unit_cost(k, kind_names[kind]);
+		if(f[1] < price || m.manpower < preview_recruit_men(catalog, kind)) continue;
+		if(preview_recruit(catalog, uint16_t(k.capital), id, kind).empty()) f[1] -= price;
 	}
 }
 // Finished regiments join an idle army of their owner in the province, or form a new one.
@@ -1773,10 +1936,22 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 				std::ranges::find(war.defenders, unsigned(id)) != war.defenders.end();
 		if(!at_war) continue;
 		size_t regiments = 0;
-		for(auto const& army : catalog.armies) if(army.owner == id && !army.navy) regiments += army.units.size();
-		for(auto const& r : catalog.recruitments) regiments += r.owner == id && catalog.unit_types[r.type].land();
-		if(double(regiments) < std::floor(country.economy.land_force_limit))
-			(void)preview_recruit(catalog, country.capital, unsigned(id), 0);
+		std::array<size_t, 3> kinds{};
+		const auto count_kind = [&](uint16_t type) {
+			auto const& kind = catalog.unit_types[type].kind;
+			if(kind == "infantry") ++kinds[0]; else if(kind == "cavalry") ++kinds[1]; else if(kind == "artillery") ++kinds[2];
+		};
+		for(auto const& army : catalog.armies)
+			if(army.owner == id && !army.navy) { regiments += army.units.size(); for(auto const& u : army.units) count_kind(u.type); }
+		for(auto const& r : catalog.recruitments)
+			if(r.owner == id && catalog.unit_types[r.type].land()) { ++regiments; count_kind(r.type); }
+		if(double(regiments) < std::floor(country.economy.land_force_limit)) {
+			// The kind (preview_ai_recruit_kind) under the last budget's army post, paid from the treasury at war.
+			const double post = std::max(0.0, country.military.army_post);
+			const size_t kind = preview_ai_recruit_kind(catalog, unsigned(id), kinds, preview_ai_force_shares(catalog, unsigned(id), regiments, post),
+				country.military.treasury, true);
+			(void)preview_recruit(catalog, country.capital, unsigned(id), kind);
+		}
 	}
 	// The AI keeps its regiments together: idle land armies of one AI country in one province are merged into the first
 	// (EU4's AI merges stacks; its army planner FUN_14014acc0 is not ported, so the grouping rule is inferred). Without it

@@ -319,6 +319,7 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 			if(cost <= 0 || c.military.power[t] < cost) return;
 			if(!force && c.military.power[t] - c.ai_pool[t] < cost && c.military.power[t] < max_power) return;
 			if(!preview_research_technology(catalog, country, t, year)) return;
+			if(t == 2) preview_ai_pick_units(catalog, country);
 			preview_ai_pool_add(catalog.defines, c, t, -int(cost));
 			if(debug) std::fprintf(stderr, "ai spend %s tech %zu -> %u\n", c.tag.c_str(), t, c.tech[t]);
 			changed = true;

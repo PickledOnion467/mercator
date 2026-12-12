@@ -446,6 +446,76 @@ int main(int argc, char** argv) {
 			const int after = preview_ai_deal_acceptance_of(catalog, war, 2, 30.0, 25.0, demand).value;
 			expect(after != before, "PEACE_WAR_DIRECTION_FACTOR does not change the acceptance of a player's offer");
 		}
+		// The AI's units (FUN_1402e4690): the best-scored unit of the country's unit type, +2 for its historical units; the
+		// regiments follow with their morale cut to UNIT_TYPE_CHANGE_MAX_MORALE (a mod's 0.8 keeps more).
+		{
+			const auto picked = [](double cap) {
+				preview_catalog catalog;
+				if(cap > 0) catalog.defines.values["NMilitary.UNIT_TYPE_CHANGE_MAX_MORALE"] = cap;
+				const auto unit = [](char const* key, char const* kind, char const* type, float pips) {
+					preview_unit_type u;
+					u.key = key; u.kind = kind; u.unit_type = type;
+					u.pips[1] = pips;
+					return u;
+				};
+				catalog.unit_types = {unit("a_inf", "infantry", "western", 4), unit("b_inf", "infantry", "western", 5), unit("c_inf", "infantry", "western", 4),
+					unit("d_art", "artillery", "", 3), unit("e_inf", "infantry", "eastern", 9)};
+				catalog.technologies[2].resize(2);
+				catalog.technologies[2][0].enables = {"a_inf"};
+				catalog.technologies[2][1].enables = {"b_inf", "c_inf", "d_art", "e_inf"};
+				catalog.countries.resize(2);
+				auto& c = catalog.countries[1];
+				c.owned = true;
+				c.unit_type_key = "western";
+				c.historical_units = {"c_inf"};
+				c.unit_keys[0] = "a_inf";
+				c.tech[2] = 1;
+				preview_army army;
+				army.owner = 1;
+				army.units.push_back({0, 1.f, 3.f, 0, 1});
+				catalog.armies.push_back(army);
+				preview_ai_pick_units(catalog, 1);
+				return std::tuple{c.unit_keys[0], c.unit_keys[2], catalog.unit_types[catalog.armies[0].units[0].type].key, catalog.armies[0].units[0].morale};
+			};
+			const auto [inf, art, regiment, morale] = picked(0);
+			expect(inf == "c_inf" && art == "d_art" && regiment == "c_inf" && std::abs(morale - 0.51f) < 1e-6f,
+				"The AI's unit pick is not the historical unit on equal-plus-two score, or the regiments did not follow at 0.51 morale");
+			expect(std::abs(std::get<3>(picked(0.8)) - 0.8f) < 1e-6f, "A mod's UNIT_TYPE_CHANGE_MAX_MORALE did not change the morale cap");
+		}
+		// The AI's army mix (FUN_14016b600) and the kind it recruits (FUN_14016c6d0).
+		{
+			const auto make = [](preview_catalog& catalog, unsigned tech) {
+				const auto unit = [](char const* key, char const* kind) { preview_unit_type u; u.key = key; u.kind = kind; return u; };
+				catalog.unit_types = {unit("art", "artillery"), unit("cav", "cavalry"), unit("inf", "infantry")};
+				catalog.technologies[2].resize(20);
+				catalog.countries.resize(2);
+				auto& c = catalog.countries[1];
+				c.owned = true;
+				c.unit_keys = {"inf", "cav", "art"};
+				c.start_modifiers["cav_to_inf_ratio"] = 0.5;
+				c.tech[2] = tech;
+				c.economy.land_force_limit = 20;
+			};
+			const auto shares = [&](unsigned tech, double fraction, double post) {
+				preview_catalog catalog;
+				make(catalog, tech);
+				if(fraction > 0) catalog.defines.values["NAI.ARTILLERY_FRACTION"] = fraction;
+				return preview_ai_force_shares(catalog, 1, 10, post);
+			};
+			// No combat width: the cavalry share is y = 100 x 0.4 x 2.5 = 100 (equal pips, costs 10 and 25), less 20.
+			expect(shares(10, 0, 1000) == std::array<int, 3>{690, 60, 250} && shares(11, 0, 1000) == std::array<int, 3>{460, 40, 500},
+				"The AI's army mix is not 25% artillery doubled from technology 11");
+			expect(shares(11, 0.1, 1000)[2] == 200, "A mod's ARTILLERY_FRACTION did not change the AI's artillery share");
+			const auto tight = shares(11, 0, 0.5);
+			expect(tight[2] < 500 && tight[0] > 460 && tight[0] + tight[1] + tight[2] >= 998, "A tight army post did not cut the dear kinds' shares");
+			preview_catalog catalog;
+			make(catalog, 11);
+			const std::array<int, 3> mix{300, 200, 500}; // wanted at force limit 20: 6 infantry, 4 cavalry, 10 artillery
+			expect(preview_ai_recruit_kind(catalog, 1, {0, 0, 0}, mix, 100, false) == 0 && preview_ai_recruit_kind(catalog, 1, {3, 0, 0}, mix, 100, false) == 1,
+				"The first regiments are not infantry and then one cavalry");
+			expect(preview_ai_recruit_kind(catalog, 1, {6, 2, 0}, mix, 100, false) == 2, "Artillery under half its number is not recruited");
+			expect(preview_ai_recruit_kind(catalog, 1, {6, 2, 0}, mix, 26, false) == 1, "Priced-out artillery does not fall back to cavalry under its number");
+		}
 		// The poster's fabrication score (FUN_140129b60): the usage factor holds a repeated claim back unless the spy
 		// network with the owner is full.
 		{
