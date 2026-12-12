@@ -59,6 +59,7 @@ EU4 reference `ref3440/03_province_window.png`; Mercator before `merc3440/03_pro
 | War score cost | 40% | - | 30%: FUN_140a18540 with the player as demander (shared with the peace AI's province cost), whole percent; the gap is Notre-Dame, since Mercator has no great projects (GREAT_PROJECT_WARSCORE_COST_MODIFIER 33%: 30 x 1.33 = 40) | binding; simulation |
 | No Objective, siege view | straight 148x32 button; siege icon greyed | dim event button; no siege icon | GFX_button_straight_148_32 at EU4's spot; GFX_button_show_siege, enabled only during a siege | layout |
 | Manpower | 2,100 | 1,750 | unchanged | simulation |
+| Return province, client state | two greyed buttons under Autonomy | none | GFX_return_province_button / GFX_client_state_button in the player's provinces with Common Sense / Art of War (FUN_141373fd0, FUN_141373550); disabled with EU4's capital reasons (FUN_1409fdef0, FUN_1403dd270); neither action is simulated | feature |
 | Exploit development bars | red, grey, red | none | GFX_exploit_button under each development button, shown with Cradle of Civilization (FUN_141373fd0); enabled by FUN_140407350's checks: owned, core, not occupied or besieged, base value 2+, production also needs sailors (Paris has none: grey). The cooldown and per-type scripted triggers are not modelled | feature |
 | Trade pie | ~25% red | none | drawn (new `mercator_pie` widget): the share of the node's ducats leaving it, outgoing / (local + incoming), whole percent, red (0.65, 0.23, 0.23) against green (FUN_141371e40; PART_OF_OUTGOING). Mercator sends about 40% out of Champagne: the gap is the trade simulation's retention | feature; simulation |
 | Trade shield | France | none | the node's trade power leader (TRADE_POWER_LEADER) on GFX_shield_small | binding |
@@ -69,6 +70,15 @@ when only fort_15th (200 ducats) passes the check, so Mercator outlines free slo
 pulses the outline's alpha; Mercator draws it steady.
 
 Simulation findings from this page (not fixed in UI work, since they change simulated results):
+- DLC list: this install's game.log and the 1444 save both count Art of War and Common Sense as enabled, but the
+  install has no dlc/*.dlc file for them, so Mercator's default `active_dlcs` (the .dlc files filtered by the log) leaves
+  them out. Every `has_dlc = "Art of War"` / `"Common Sense"` check is then false in default runs (studies that set
+  MERCATOR_DLCS to a save's meta file are unaffected). The return-province and client-state buttons show only with
+  MERCATOR_DLCS until this is fixed.
+- The likely-rebels shield beside Unrest (likely_rebel_shield, FUN_141376420 over FUN_140a25590) needs rebel factions,
+  which Mercator does not have.
+- The province modifier box shows two icons in EU4 for Paris; the save gives Paris no modifiers, so they come from a
+  source not identified yet (the box's fill code is not reached by name).
 - Construction time -8.0%: the static modifier `provincial_tax_income` (common/static_modifiers, scaled per point of
   base tax) gives local_build_time -0.01 per point, so Paris's 8 base tax is -8%. Mercator does not apply that modifier
   in `eu4_preview_economy.hpp` (local_build_time comes from buildings, event modifiers and the trade good only), so

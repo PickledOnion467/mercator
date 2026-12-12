@@ -3388,6 +3388,23 @@ class preview_world_interface {
 					owned_values.emplace_back(reason_keys[k], reason.empty() ? std::wstring(L"Exploiting development is not simulated yet.") : reason);
 				}
 			}
+			// Return province and create client state (FUN_141373fd0, FUN_141373550): shown in the player's own provinces with
+			// Common Sense (flag 0x14233ff40, mask 0x20) and Art of War (0x14233ff94, mask 0x8). FUN_1409fdef0 and FUN_1403dd270
+			// refuse the capital first (CANNOT_RETURN_PROVINCE_CAPITAL, CS_CAPITAL); neither action is simulated yet, so both stay
+			// disabled.
+			if(land_province && has && campaign_country && province_owner == campaign_country) {
+				const auto dlc = [&](char const* name) { return std::ranges::find(catalog.active_dlcs, std::string(name)) != catalog.active_dlcs.end(); };
+				if(dlc("Common Sense")) {
+					owned_values.emplace_back("province_return_shown", L"yes");
+					owned_values.emplace_back("province_return_reason", province_capital ?
+						L"\u00a7RYou cannot return your capital province!\u00a7!" : L"Returning provinces is not simulated yet.");
+				}
+				if(dlc("Art of War")) {
+					owned_values.emplace_back("province_client_state_shown", L"yes");
+					owned_values.emplace_back("province_client_state_reason", province_capital ?
+						L"You cannot give away your capital province to a client state." : L"Client states are not simulated yet.");
+				}
+			}
 			// The trade pie (trade_pie, FUN_141371e40): the share of the province's node value that leaves it (outgoing / (local +
 			// incoming), whole percent cut; PART_OF_OUTGOING) in red (0.65, 0.23, 0.23), the part that stays in green (0.23, 0.65,
 			// 0.23). The shield (trade_shield): the country with the most trade power in the node (TRADE_POWER_LEADER).

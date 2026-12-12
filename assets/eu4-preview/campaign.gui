@@ -13639,6 +13639,22 @@ guiTypes = {
 					mercator_tooltip = "Local autonomy: Not simulated: this value needs the running economy, which Mercator does not model yet."
 				}
 				guiButtonType = {
+					name = "return_province_button"
+					position = { x = 53 y = 448 }
+					quadTextureSprite = "GFX_return_province_button"
+					mercator_when = "province_return_shown"
+					mercator_enabled_when = "province_return_enabled"
+					mercator_tooltip = "Return Province\n{province_return_reason}"
+				}
+				guiButtonType = {
+					name = "client_state_button"
+					position = { x = 93 y = 448 }
+					quadTextureSprite = "GFX_client_state_button"
+					mercator_when = "province_client_state_shown"
+					mercator_enabled_when = "province_client_state_enabled"
+					mercator_tooltip = "Create client state\n{province_client_state_reason}"
+				}
+				guiButtonType = {
 					name = "decrease_autonomy"
 					position = { x = 35 y = 406 }
 					quadTextureSprite = "GFX_dec_autonomy_button"
