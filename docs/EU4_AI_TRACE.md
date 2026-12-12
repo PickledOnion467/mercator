@@ -809,11 +809,11 @@ tooltip). Terms in order, plain integers (not fixed point), from the decompile (
 | unlawful territory | computed |
 | attitude (other) | -1000 / -30 / -20 / -50 by attitude |
 | royal marriage | +10 |
-| at war (with someone we are at peace with, inferred) | -1000 |
+| at war (`DIPLO_AT_WAR`: the other attacks in a war, begun after the game start, that the asker is not in; skipped when the two are already allied, `FUN_140a68d50` at local_420, read 2026-12-11) | -1000 |
 | trust | computed |
 | common rivals | computed |
 | diplomatic reputation | computed |
-| border distance (`DIPLOMATIC_INTEREST_DISTANCE`) | - computed |
+| border distance (`DIPLOMATIC_INTEREST_DISTANCE`) | - (distance - define) / 5 when positive, / 10 between allies |
 | `ALLIANCE_DESIRE_TOO_MANY_RELATIONS` | applied near the end |
 
 Next: the computed terms' formulas (vital provinces `FUN_140302710`, the power ratio built from +0x96c0 / +0x96c8 /

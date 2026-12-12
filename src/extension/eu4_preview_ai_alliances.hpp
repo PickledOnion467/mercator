@@ -191,11 +191,16 @@ inline int preview_ai_alliance_acceptance(preview_catalog const& catalog, previe
 	const bool accepted = ca.religion_key == cb.religion_key || (!ca.secondary_religion_key.empty() && ca.secondary_religion_key == cb.religion_key);
 	if(!accepted) v -= 10;
 	if(std::ranges::find(ca.royal_marriages, b) != ca.royal_marriages.end()) v += 10;
-	// B attacking in a war A is not in.
-	for(auto const& w : catalog.wars)
-		if(std::ranges::find(w.attackers, b) != w.attackers.end() && std::ranges::find(w.attackers, a) == w.attackers.end() &&
-				std::ranges::find(w.defenders, a) == w.defenders.end())
-			return v - 1000;
+	// DIPLO_AT_WAR (FUN_14039d260): B attacking in a war A is not in, the war begun after the game start (the war's date
+	// against gamestate +0x1df4; Mercator's history wars carry day 0) - but only when A and B are not allied
+	// (local_420 = FUN_140a68d50, the relation's alliance test, gates this term, the powerful-allies penalty and the
+	// distance divisor). An ally's offensive war without A therefore does not cancel the alliance.
+	const bool allied = std::ranges::find(ca.allies, b) != ca.allies.end();
+	if(!allied)
+		for(auto const& w : catalog.wars)
+			if(w.start > 0 && std::ranges::find(w.attackers, b) != w.attackers.end() && std::ranges::find(w.attackers, a) == w.attackers.end() &&
+					std::ranges::find(w.defenders, a) == w.defenders.end())
+				return v - 1000;
 	note("before_attitude", v);
 	v += preview_ai_alliance_attitude_term(catalog, x, a, b);
 	note("attitude", preview_ai_alliance_attitude_term(catalog, x, a, b));
@@ -222,8 +227,9 @@ inline int preview_ai_alliance_acceptance(preview_catalog const& catalog, previe
 	// Distance.
 	if(x.borders) {
 		const int distance = preview_border_distance(catalog, (*x.borders)[a], (*x.borders)[b], x.map_size);
-		const int over = (distance - int(catalog.defines.get("NAI.DIPLOMATIC_INTEREST_DISTANCE", 150.0))) / 5;
-		if(over > 0) v -= over;
+		// DIPLO_BORDER_DISTANCE: (distance - DIPLOMATIC_INTEREST_DISTANCE) / 5 when positive, / 10 for an ally.
+		const int beyond = distance - int(catalog.defines.get("NAI.DIPLOMATIC_INTEREST_DISTANCE", 150.0));
+		if(beyond / 5 > 0) v -= allied ? beyond / 10 : beyond / 5;
 		note("distance", distance);
 	}
 	note("total", v);
@@ -576,7 +582,11 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 			std::erase(catalog.countries[b].allies, a);
 			--used[a];
 			--used[b];
-			if(debug) std::fprintf(stderr, "ai alliance broken %s %s score %d\n", ca.tag.c_str(), catalog.countries[b].tag.c_str(), s);
+			if(debug) {
+				std::string why;
+				preview_ai_alliance_acceptance(catalog, x, a, b, &why);
+				std::fprintf(stderr, "ai alliance broken %s %s score %d |%s\n", ca.tag.c_str(), catalog.countries[b].tag.c_str(), s, why.c_str());
+			}
 			if(std::FILE* log = preview_war_log())
 				std::fprintf(log, "unally %d %s %s %d\n", int((catalog.start_days + catalog.today) / 365), ca.tag.c_str(), catalog.countries[b].tag.c_str(), s);
 		}
