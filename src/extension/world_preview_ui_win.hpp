@@ -3357,6 +3357,39 @@ class preview_world_interface {
 			// Buying development (eu4_preview_development.hpp): the cost of the next point in the player's own province.
 			if(land_province && campaign_country && province_owner == campaign_country)
 				owned_values.emplace_back("province_development_cost", std::to_wstring(int(preview_development_cost(catalog, uint16_t(province), campaign_country))));
+			// The development buttons (tax/prod/mp_base_increase_button, FUN_141373fd0 over FUN_140a29380 and its siblings,
+			// all FUN_1403e6ec0): the player owns and controls the province, it is not under siege, not a colony, a core, the
+			// type is not greater than the other two combined (IMPPR_TOO_MUCH_ONE_TYPE_*), and the player has the power
+			// (IMPPR_NOT_ENOUGH_POWER). Not modelled: the subject branch (a subject's province, which Mercator's
+			// buy_development does not take) and the per-type scripted triggers FUN_140acd3a0 +0x148/+0x158/+0x168.
+			if(land_province && has && campaign_country && province_owner == campaign_country) {
+				auto const& dev_profile = catalog.province_profiles[province];
+				auto const& buyer = catalog.countries[campaign_country];
+				const auto name = std::wstring(catalog.province_name(province));
+				const double cost = preview_development_cost(catalog, uint16_t(province), campaign_country);
+				std::wstring blocked;
+				if(province < catalog.controllers.size() && catalog.controllers[province] && catalog.controllers[province] != campaign_country)
+					blocked = L"You cannot develop the province in a province that you do not control.";
+				else if(std::ranges::any_of(catalog.sieges, [&](auto const& k) { return k.province == province; }))
+					blocked = L"You cannot develop the province in a province that is under siege.";
+				else if(!preview_has_core(catalog, uint16_t(province), campaign_country))
+					blocked = name + L" is not one of our cores, so it is not possible to develop the province in it yet.";
+				static constexpr std::array<std::string_view, 3> develop_keys{"province_develop_tax", "province_develop_production", "province_develop_manpower"};
+				static constexpr std::array<std::string_view, 3> develop_reasons{"province_develop_tax_reason", "province_develop_production_reason", "province_develop_manpower_reason"};
+				static constexpr std::array<wchar_t const*, 3> part_names{L"Base Tax", L"Base Production", L"Base Manpower"};
+				static constexpr std::array<wchar_t const*, 3> others{L"Base Production and Manpower", L"Base Tax and Manpower", L"Base Tax and Production"};
+				static constexpr std::array<wchar_t const*, 3> powers{L"Administrative", L"Diplomatic", L"Military"};
+				for(size_t k = 0; k < 3; ++k) {
+					std::wstring reason = blocked;
+					const auto& d = dev_profile.development;
+					if(reason.empty() && d[k] > d[(k + 1) % 3] + d[(k + 2) % 3])
+						reason = std::wstring(L"You cannot improve the ") + part_names[k] + L" of " + name + L" because it is greater than its " + others[k] + L" combined.";
+					if(reason.empty() && std::floor(buyer.military.power[k]) < cost)
+						reason = L"\u00a7RYou do not have the " + std::to_wstring(int(cost)) + L" " + powers[k] + L" Power required to develop the province in " + name + L".\u00a7!";
+					if(reason.empty()) owned_values.emplace_back(develop_keys[k], L"yes");
+					owned_values.emplace_back(develop_reasons[k], reason);
+				}
+			}
 			owned_values.emplace_back("military_sailors_value", land_province ? grouped(std::llround(catalog.province_sailors[province])) : L"-");
 			const auto& shown_profile = catalog.province_profiles[has ? province : 0];
 			const double shown_development = double(shown_profile.development[0] + shown_profile.development[1] + shown_profile.development[2]);
