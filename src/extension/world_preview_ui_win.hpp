@@ -1222,7 +1222,10 @@ class preview_world_interface {
 		static constexpr std::array<std::string_view, grid_slots> slot_built_keys{"province_slot_1_built", "province_slot_2_built",
 			"province_slot_3_built", "province_slot_4_built", "province_slot_5_built", "province_slot_6_built",
 			"province_slot_7_built", "province_slot_8_built", "province_slot_9_built", "province_slot_10_built"};
-		std::array<std::wstring, grid_slots> slot_sprites, slot_names, slot_requirements, slot_built, slot_demolish;
+		std::array<std::wstring, grid_slots> slot_sprites, slot_names, slot_requirements, slot_built, slot_demolish, slot_canbuild;
+		static constexpr std::array<std::string_view, grid_slots> slot_canbuild_keys{"province_slot_1_canbuild", "province_slot_2_canbuild",
+			"province_slot_3_canbuild", "province_slot_4_canbuild", "province_slot_5_canbuild", "province_slot_6_canbuild",
+			"province_slot_7_canbuild", "province_slot_8_canbuild", "province_slot_9_canbuild", "province_slot_10_canbuild"};
 		static constexpr std::array<std::string_view, grid_slots> slot_demolish_keys{"province_slot_1_demolish_can", "province_slot_2_demolish_can",
 			"province_slot_3_demolish_can", "province_slot_4_demolish_can", "province_slot_5_demolish_can", "province_slot_6_demolish_can",
 			"province_slot_7_demolish_can", "province_slot_8_demolish_can", "province_slot_9_demolish_can", "province_slot_10_demolish_can"};
@@ -1245,9 +1248,20 @@ class preview_world_interface {
 					slot_sprites[slot] = simple_fs::utf8_to_native("GFX_" + catalog.building_defs[k.building].key);
 					slot_names[slot++] = catalog.building_defs[k.building].name + L" (building: " + std::to_wstring(k.months_left) + L" months left)";
 				}
+			// The green outline (building_canbuild, FUN_14138cb00): shown when the player controls the province, the building
+			// passes the build check (FUN_14032acb0) with no missionary there (FUN_140a1baf0), its cost (FUN_14032a420) is
+			// within the treasury and nothing is under construction (FUN_140a1b4a0). Which building a free slot's entry holds
+			// is not traced. EU4 outlines Paris's free slots on 1444-11-11 with 66 ducats, when only fort_15th (200) passes the
+			// check, so a free slot is outlined when any building passes, without the cost test.
+			bool slot_buildable = false;
+			if(campaign_country && size_t(campaign_country) < catalog.countries.size() &&
+				(province >= catalog.controllers.size() || !catalog.controllers[province] || catalog.controllers[province] == unsigned(campaign_country)))
+				for(size_t b = 0; b < catalog.building_defs.size() && !slot_buildable; ++b)
+					slot_buildable = preview_can_build(catalog, uint16_t(province), unsigned(campaign_country), b);
 			for(; slot < grid_slots && slot < size_t(profile.building_slots); ++slot) {
 				slot_sprites[slot] = L"GFX_building_default";
 				slot_names[slot] = L"Free building slot: click to build";
+				if(slot_buildable) slot_canbuild[slot] = L"yes";
 			}
 			if(slot < grid_slots && profile.next_slot_development > 0) {
 				slot_sprites[slot] = L"GFX_locked_building_slot";
@@ -3048,6 +3062,16 @@ class preview_world_interface {
 				const auto here = uint16_t(province);
 				const double left = here < catalog.province_loot_left.size() ? catalog.province_loot_left[here] : 1.0;
 				const double worth = left * preview_loot_available(catalog, here, 0);
+				// The loot bar (FUN_141373fd0's loot_progress): the share left, in whole percent (+0x8c8 x 100 / 1000).
+				owned_values.emplace_back("province_loot_fill", std::to_wstring(double(std::clamp((long long)(left * 100.0), 0LL, 100LL)) / 100.0));
+				owned_values.emplace_back("province_loot_bar", L"gfx/interface/loot_bar.dds");
+				owned_values.emplace_back("province_loot_bar_bg", L"gfx/interface/loot_bar_bg.dds");
+				// Devastation (devastation_value, FUN_1414be1a0 with 2 decimals): 0..100 with two decimals and "%".
+				const double devastation = here < catalog.province_devastation.size() ? catalog.province_devastation[here] : 0.0;
+				const long long hundredths = (long long)(devastation * 100.0);
+				wchar_t devastation_text[32];
+				std::swprintf(devastation_text, 32, L"%lld.%02lld%%", hundredths / 100, hundredths % 100);
+				owned_values.emplace_back("province_devastation", devastation_text);
 				owned_values.emplace_back("province_loot_tip", worth <= 0 ? std::wstring(L"This province is completely drained by war; there is no more loot here.") :
 					L"There is " + fixed1(worth) + L" ducats worth of loot in this province (" + std::to_wstring(int(std::lround(left * 100))) + L"% left)." +
 					L"\nHostile armies standing here loot up to 5 ducats a month; it starts recovering 730 days after the last looting.");
@@ -3293,6 +3317,27 @@ class preview_world_interface {
 			const double shown_development = double(shown_profile.development[0] + shown_profile.development[1] + shown_profile.development[2]);
 			owned_values.emplace_back("land_force_limit_value", land_province ? fixed2(.1 * shown_development) : L"-");
 			owned_values.emplace_back("naval_force_limit_value", land_province ? fixed2(shown_profile.coastal ? .1 * shown_development : 0.0) : L"-");
+			// Construction cost and time (FUN_141390880): the province's local_build_cost / local_build_time plus the owner's
+			// build_cost / build_time (modifiers 7 + 6, 9 + 8), as a percentage to one decimal: "§G" at or below 0, "§R+" above,
+			// then "%§!". Governing cost (capacity_value, FUN_140a2e6a0): the province's part of the capacity used, one decimal.
+			if(land_province && has && province_owner) {
+				auto const& owner_nation = catalog.countries[province_owner];
+				const auto percent = [](double share) {
+					const long long tenths = (long long)(share * 1000.0); // per mille: one decimal of a percentage, cut
+					const long long a = tenths < 0 ? -tenths : tenths;
+					return std::wstring(tenths > 0 ? L"\u00a7R+" : L"\u00a7G") + (tenths < 0 ? L"-" : L"") + std::to_wstring(a / 10) + L"." +
+						std::to_wstring(a % 10) + L"%\u00a7!";
+				};
+				owned_values.emplace_back("province_build_cost_modifier", percent(shown_profile.local_build_cost + preview_country_modifier(owner_nation, "build_cost")));
+				owned_values.emplace_back("province_build_time_modifier", percent(shown_profile.local_build_time + preview_country_modifier(owner_nation, "build_time")));
+				const long long governing_tenths = (long long)(preview_governing_used(catalog, province_owner, nullptr, size_t(province)) * 10.0);
+				owned_values.emplace_back("province_governing_cost", std::to_wstring(governing_tenths / 10) + L"." + std::to_wstring(governing_tenths % 10));
+				// Fort defence (defensiveness_value, FUN_141371220): local_defensiveness (0x80) + the owner's defensiveness (0x7f),
+				// a whole percentage, "§G" from 0 up and "§R" below, then "%§!".
+				const double defence = preview_siege_local(catalog, uint16_t(province), "local_defensiveness") + preview_country_modifier(owner_nation, "defensiveness");
+				const long long defence_percent = (long long)(defence * 100.0);
+				owned_values.emplace_back("province_defensiveness", std::wstring(defence_percent < 0 ? L"\u00a7R" : L"\u00a7G") + std::to_wstring(defence_percent) + L"%\u00a7!");
+			}
 			// EU4's tax_value / production_value / total_value (FUN_141373fd0 with FUN_141381ca0): the month's value in
 			// thousandths, two decimals cut towards zero, §G when above 0, else §R; the total is the sum of the two.
 			{
@@ -3424,6 +3469,7 @@ class preview_world_interface {
 			values.emplace_back(slot_requirement_keys[i], slot_requirements[i]);
 			values.emplace_back(slot_built_keys[i], slot_built[i]);
 			values.emplace_back(slot_demolish_keys[i], slot_demolish[i]);
+			values.emplace_back(slot_canbuild_keys[i], slot_canbuild[i]);
 		}
 		for(size_t i = 0; i < shield_slots; ++i) {
 			values.emplace_back(core_keys[i], core_tags[i]);

@@ -39,7 +39,7 @@ Still different:
 ## Province window, province tab (Paris)
 
 EU4 reference `ref3440/03_province_window.png`; Mercator before `merc3440/03_province_window.png`, now
-`merc3440/35_province.png`; side by side in `compare_province_window_2.png`.
+`merc3440/38_province.png`; side by side in `compare_province_window_3.png`.
 
 | Item | EU4 | Mercator before | Now | Kind |
 | --- | --- | --- | --- | --- |
@@ -47,12 +47,33 @@ EU4 reference `ref3440/03_province_window.png`; Mercator before `merc3440/03_pro
 | Autonomy | 0.0% | - | 0.0% (§Y, within the capital's maximum; FUN_141373fd0) | binding |
 | Tax / production / total | 0.69 / 0.48 / 1.17 (green) | 0.70 / 0.48 / 1.18 (white) | 0.70 / 0.47 / 1.17 in green: two decimals cut, §G above 0 (FUN_141381ca0); the 0.01 gaps are simulation | formatting; values |
 | Trade power / value / goods produced | 17.5 / 5.65 / 1.61 | blank | 17.5 / 5.64 / 1.61 (FUN_141371e40's formats) | binding |
+| Devastation, loot bar | 0.00%, green bar | blank | 0.00% ("%.2f%%") and loot_bar.dds filled by the province's loot | binding |
+| Construction cost | 0.0% | - | 0.0%: build_cost + local_build_cost, one decimal cut, §G at or below 0, §R+ above (FUN_141390880) | binding |
+| Construction time | -8.0% | - | 0.0%: same format; the gap is simulation (below) | binding; simulation |
+| Governing cost | 0.2 | - | 0.2: the province's share of governing capacity, one decimal cut (FUN_140a2e6a0) | binding |
+| Development cost | 65 | 68 | 68: bound to the improve cost; the gap is simulation | simulation |
+| Fort defence | 1% | - | 0%: local_defensiveness + the owner's defensiveness, whole percent, §G/§R (FUN_141371220); the 1% is a defensiveness modifier Mercator does not apply | binding; simulation |
+| Garrison | 1000 (white) | green | white | colour |
+| Maintenance checkboxes | hidden in Paris | shown | hidden: EU4 shows them only for a province with its own fort building (FUN_1413728c0) | visibility |
+| Free building slots | green outline | none | GFX_building_canbuild_unique when the player controls the province and any building passes the build check (FUN_14138cb00; below) | feature |
 | Manpower | 2,100 | 1,750 | unchanged | simulation |
 
-Still missing in Mercator (layout or features): the second header button, the development buttons' red bars and the
-development cost (65), the institution line (0.00% and its bar), the Great Projects panel (Notre-Dame, Versailles),
-buildable building slots highlighted green, the province values row (0.0%, -8.0%, 0.2), the military line's 1% and 40%,
-the trade pie, owner shield and trade building icon.
+The green outline's rule for built entries is traced (build check, no missionary, cost within the treasury, nothing
+under construction). Which building a free slot's entry holds is not: EU4 outlines Paris's free slots with 66 ducats,
+when only fort_15th (200 ducats) passes the check, so Mercator outlines free slots without the cost test. EU4 also
+pulses the outline's alpha; Mercator draws it steady.
+
+Simulation findings from this page (not fixed in UI work, since they change simulated results):
+- Construction time -8.0%: the static modifier `provincial_tax_income` (common/static_modifiers, scaled per point of
+  base tax) gives local_build_time -0.01 per point, so Paris's 8 base tax is -8%. Mercator does not apply that modifier
+  in `eu4_preview_economy.hpp` (local_build_time comes from buildings, event modifiers and the trade good only), so
+  building months are slightly long. The same modifier carries regiment_recruit_speed, local_great_project_upgrade_time
+  and local_institution_spread.
+- Development cost 68 against 65, and fort defence 0% against 1%: not traced yet.
+
+Still missing in Mercator (layout or features): the second header button, the development buttons' red bars, the
+institution line (0.00% and its bar), the Great Projects panel (Notre-Dame, Versailles), the military line's 40% war
+score cost and its enabled No Objective button, the trade pie, owner shield and trade building icon.
 
 ## Top bar
 

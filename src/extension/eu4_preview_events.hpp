@@ -7576,8 +7576,9 @@ inline double preview_governing_capacity(preview_country const& k) {
 // territory, + the province's local_governing_cost) + local_governing_cost_increase, at least 0. The preview treats every
 // owned area as a state (as institutions do); the capital's state gets in_capital_state (local_governing_cost -1).
 // Trade companies and the state_governing_cost_increase of an area are not modelled.
-// only_area: one area's part (the state view's governing_capacity_value, FUN_14088d5c0).
-inline double preview_governing_used(preview_catalog const& catalog, unsigned id, std::string const* only_area = nullptr) {
+// only_area: one area's part (the state view's governing_capacity_value, FUN_14088d5c0); only_province: one province's
+// cost (the province view's capacity_value, FUN_140a2e6a0).
+inline double preview_governing_used(preview_catalog const& catalog, unsigned id, std::string const* only_area = nullptr, size_t only_province = 0) {
 	auto const& k = catalog.countries[id];
 	// A merchant republic (a reform with is_merchant_republic = yes) has merchant_republic_mechanics_modifier
 	// (state_governing_cost +0.25; inferred from the names, and from Venice's 139.75 in the France 1445 save).
@@ -7597,6 +7598,7 @@ inline double preview_governing_used(preview_catalog const& catalog, unsigned id
 		if(catalog.owners[p] != id) continue;
 		auto const& profile = catalog.province_profiles[p];
 		if(only_area && profile.area_key != *only_area) continue;
+		if(only_province && p != only_province) continue;
 		const double development = double(profile.development[0] + profile.development[1] + profile.development[2]);
 		double local = p < catalog.province_governing_local.size() ? catalog.province_governing_local[p] : 0.0;
 		const bool state = catalog.states.contains(profile.area_key + "|" + std::to_string(id));
