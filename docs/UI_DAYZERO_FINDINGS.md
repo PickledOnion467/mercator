@@ -186,6 +186,8 @@ Remaining on these tabs:
 | Religion province list | provinces without the state religion ("All of your provinces already have the state religion") | every province | layout |
 | Religion "Include Subjects", Stability "Show Subject Revolts" | shown at the bottom | missing | layout |
 | Culture row names | 2 px further right | | layout |
+| Change Government button | enabled (red) | shown, dimmed: not simulated | simulation |
+| Government header | crown icon (government_type_icon) and "Kingdom" | no icon, "Monarchy" | layout |
 | Promote / demote culture buttons | enabled | dimmed: not simulated | simulation |
 | Tab titles | "Decisions and Policies", "Stability and Expansion" | "Decisions", "Stability" | layout |
 
