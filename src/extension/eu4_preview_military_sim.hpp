@@ -893,12 +893,61 @@ inline double preview_blockade(preview_catalog const& catalog, uint16_t province
 }
 
 // Sieges, daily. An army standing idle in a province whose controller it is at war with besieges it, if it has
-// SIEGE_FORCE_NEEDED_MULTIPLIER times the garrison (fort level x GARRISON_SIZE). Every DAYS_PER_SIEGE_PHASE a d14 is
-// rolled: 1 is a disease outbreak among the besiegers, 14 breaches the walls, other rolls raise the siege status bonus
-// (Mercator's mapping of rolls to EU4's supplies, food and water shortages and desertions is an approximation;
-// SIEGE_BONUS_* give their values). Roll + bonus + breaches - fort level reaching SIEGE_WIN, or the garrison below
-// SIEGE_GARRISON_SURRENDER, takes the province. Unfortified provinces fall after one phase. Returns the taken provinces
-// and their new controllers; the caller applies them (the map recolours occupied land).
+// SIEGE_FORCE_NEEDED_MULTIPLIER times the garrison. The fort level is the province's (+0x2de0: fort buildings,
+// capital_city and modifiers), the full garrison fort level x GARRISON_SIZE x (1 + the controller's garrison_size + the
+// province's local_garrison_size) (FUN_140a0e860). Each phase (preview_siege_phase_days) (eu4.exe combat.cpp
+// FUN_14023fce0):
+//  - bonus (FUN_140240db0) = siege status + the general's siege pips + breaches + artillery - fort level + the obsolete
+//    fort term max(0, (the besieger's best fort level - max(2, level)) / 2) + 1 while the garrison is below half, + the
+//    coastal term (FUN_140243440): when the controller is the rebels or can have ships, a coastal fort not blockaded
+//    -2 (-1 when the rebels besiege), blockaded the besieger's siege_blockade_progress + its admirals' siege pips;
+//  - artillery (FUN_140242bd0): the besiegers' artillery strength x (1 + artillery_level_modifier) / (level / 2 + 1),
+//    at most artillery_levels_available_vs_fort, at least 1 when above 0;
+//  - a d14 roll; total = roll + bonus (99 with the garrison below SIEGE_GARRISON_SURRENDER); a 1 that would win is a 2;
+//  - 1: disease (SIEGE_DISEASE_IMPACT of the besiegers); else when artillery / 2 + roll + obsolete / 2 < 14, or at
+//    MAX_BREACH, or total >= SIEGE_WIN: total above 4 and below SIEGE_WIN - 8 supplies shortage (status +
+//    SIEGE_BONUS_SUPPLIES_SHORTAGE, garrison -1%), below - 6 food (+FOOD, -3%), below - 4 water (+WATER, -5%), below
+//    SIEGE_WIN desertion (+DEFENDERS_DESERT, -10%), else the fort falls; otherwise a breach (+1 breach, status + 2,
+//    garrison -5%);
+//  - the status is kept within 0 and SIEGE_MEMORY + the besieger's best fort level x SIEGE_MEMORY_SCALED (FUN_14023ca20).
+// The besieger's best fort level (country +0x2020) is taken as its highest owned fort level. Not ported: the
+// province's persistent garrison and status between sieges. Unfortified provinces fall after one phase. Returns the taken provinces and their new controllers; the caller
+// applies them (the map recolours occupied land).
+inline double preview_siege_modifier(preview_country const& country, char const* key) {
+	const auto found = country.start_modifiers.find(key);
+	return found == country.start_modifiers.end() ? 0.0 : found->second;
+}
+// A province modifier from its buildings (local_defensiveness, local_garrison_size).
+inline double preview_siege_local(preview_catalog const& catalog, uint16_t p, std::string_view key) {
+	double total = 0;
+	if(p >= catalog.province_profiles.size()) return 0;
+	for(auto const& name : catalog.province_profiles[p].buildings)
+		for(auto const& def : catalog.building_defs)
+			if(def.key == name) {
+				for(auto const& [modifier, amount] : def.modifiers) if(modifier == key) total += amount;
+				break;
+			}
+	return total;
+}
+// Days of a siege phase (eu4.exe FUN_140242340): DAYS_PER_SIEGE_PHASE x max(0.1, 1 + fort defence - siege ability -
+// tactics), fort defence (FUN_1402418c0) = the controller's defensiveness + the province's local_defensiveness, siege
+// ability (FUN_140241d70) = the besieger's siege_ability (the leader's and the army's own terms are not modelled), and,
+// unless the rebels besiege or hold it, tactics (FUN_1402416f0) = 0.25 x (the besieger's military tactics - the
+// controller's), within +-0.5; all in thousandths as the exe has them.
+inline unsigned preview_siege_phase_days(preview_catalog const& catalog, preview_military_sim_rules const& rules, uint16_t province, unsigned besieger, unsigned holder) {
+	if(besieger >= catalog.countries.size() || holder >= catalog.countries.size()) return rules.siege_phase_days;
+	auto const& b = catalog.countries[besieger];
+	auto const& h = catalog.countries[holder];
+	const auto fp = [](double v) { return int64_t(std::llround(v * 1000.0)); };
+	const bool rebels = b.tag == "REB";
+	const int64_t ability = rebels ? 0 : fp(preview_siege_modifier(b, "siege_ability"));
+	int64_t tactics = 0;
+	if(!rebels && h.tag != "REB")
+		tactics = std::clamp<int64_t>((fp(preview_siege_modifier(b, "military_tactics")) - fp(preview_siege_modifier(h, "military_tactics"))) * 250 / 1000, -500, 500);
+	const int64_t defence = fp(preview_siege_modifier(h, "defensiveness")) + fp(preview_siege_local(catalog, province, "local_defensiveness"));
+	const int64_t factor = std::max<int64_t>(100, defence + 1000 - ability - tactics);
+	return unsigned(std::max<int64_t>(1, int64_t(rules.siege_phase_days) * 1000 * factor / 1000 / 1000));
+}
 inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview_catalog& catalog, std::mt19937& dice,
 		preview_military_sim_rules const* rules_override = nullptr) {
 	auto const& rules = rules_override ? *rules_override : catalog.sim_rules;
@@ -918,8 +967,11 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 	// Lift sieges nobody holds any more.
 	std::erase_if(catalog.sieges, [&](auto const& s) { return !besiegers.contains(s.province); });
 	for(auto const& [province, force] : besiegers) {
-		const int level = province < catalog.fort_levels.size() ? catalog.fort_levels[province] : 0;
-		const double garrison_full = level * rules.garrison_size;
+		const int level = province < catalog.province_profiles.size() ? int(std::lround(catalog.province_profiles[province].fort_level)) : 0;
+		const unsigned holder = province < catalog.controllers.size() ? catalog.controllers[province] : 0u;
+		const double garrison_full = std::max(0, level) * rules.garrison_size *
+			std::max(0.0, 1.0 + (holder && holder < catalog.countries.size() ? preview_siege_modifier(catalog.countries[holder], "garrison_size") : 0.0) +
+				preview_siege_local(catalog, province, "local_garrison_size"));
 		if(force.second < rules.siege_force_needed * garrison_full) continue;
 		auto found = std::ranges::find(catalog.sieges, province, &preview_catalog::siege::province);
 		if(found == catalog.sieges.end()) {
@@ -948,27 +1000,74 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 			}
 			if(s.garrison < rules.garrison_surrender) { changed.emplace_back(province, s.besieger); continue; }
 		}
-		if(++s.days < rules.siege_phase_days) continue;
+		if(++s.days < preview_siege_phase_days(catalog, rules, province, s.besieger, holder)) continue;
 		s.days = 0;
 		++s.phases;
-		bool taken = !level;
-		if(level) {
-			const int roll = std::uniform_int_distribution<int>(1, 14)(dice);
+		bool taken = level <= 0;
+		if(level > 0) {
+			auto const& d = catalog.defines;
+			auto const& besieger = catalog.countries[s.besieger];
+			// The besieger's best fort level.
+			int best_fort = 0;
+			for(size_t q = 1; q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q)
+				if(catalog.owners[q] == s.besieger) best_fort = std::max(best_fort, int(std::lround(catalog.province_profiles[q].fort_level)));
+			// Artillery and the general's siege pips.
+			double artillery = 0;
+			int leader = 0;
+			for(auto const& a : catalog.armies) {
+				if(a.location != province || a.navy || (a.owner != s.besieger && !(std::ranges::find(besieger.allies, a.owner) != besieger.allies.end() && preview_at_war(catalog, a.owner, holder)))) continue;
+				if(a.owner == s.besieger) leader = std::max(leader, a.general_pips[3]);
+				for(auto const& unit : a.units)
+					if(unit.type < catalog.unit_types.size() && catalog.unit_types[unit.type].kind == "artillery") artillery += unit.strength;
+			}
+			const int64_t art_fp = int64_t(std::llround(artillery * 1000.0)) * (1000 + int64_t(std::llround(preview_siege_modifier(besieger, "artillery_level_modifier") * 1000.0))) / 1000;
+			const int64_t art_scaled = art_fp * 1000 / (int64_t(level / 2 + 1) * 1000);
+			int art_bonus = int(std::min<int64_t>(art_scaled / 1000, int64_t(preview_siege_modifier(besieger, "artillery_levels_available_vs_fort"))));
+			if(art_scaled > 0 && art_bonus == 0) art_bonus = 1;
+			// The coastal term.
+			// The coastal term applies when the controller is the rebels or can have ships (FUN_14036d0b0, eu4.exe's
+			// NOCOLONISE_NO_SHIPS test), taken as owning a coastal province.
+			bool shipping = holder < catalog.countries.size() && catalog.countries[holder].tag == "REB";
+			for(size_t q = 1; !shipping && q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q)
+				shipping = catalog.owners[q] == holder && catalog.province_profiles[q].coastal;
+			int coastal = 0;
+			if(shipping && province < catalog.province_profiles.size() && catalog.province_profiles[province].coastal) {
+				if(preview_blockade(catalog, province) >= 1.0) {
+					coastal = int(preview_siege_modifier(besieger, "siege_blockade_progress"));
+					for(auto const& fleet : catalog.armies)
+						if(fleet.navy && fleet.owner == s.besieger && std::ranges::find(catalog.neighbors[province], fleet.location) != catalog.neighbors[province].end())
+							coastal += std::max(0, fleet.general_pips[3]);
+				} else coastal = besieger.tag == "REB" ? -1 : -2;
+			}
+			const int obsolete = std::max(0, (best_fort - std::max(2, level)) / 2);
+			const int bonus = s.bonus + leader + s.breaches + art_bonus + coastal - level + obsolete + (s.garrison < garrison_full / 2.0 ? 1 : 0);
+			int roll = std::uniform_int_distribution<int>(1, 14)(dice);
+			int total = roll + bonus;
+			if(s.garrison < rules.garrison_surrender) total = 99;
+			if(roll == 1 && total >= rules.siege_win) roll = 2;
 			s.last_roll = roll;
+			const int cap = d.get_int("NMilitary.SIEGE_MEMORY", 11) + int(best_fort * d.get("NMilitary.SIEGE_MEMORY_SCALED", 0.5));
+			double loss = 0;
 			if(roll == 1) {
 				for(auto& army : catalog.armies)
 					if(army.location == province && army.owner == s.besieger && !army.navy)
 						for(auto& unit : army.units) unit.strength = float(unit.strength * (1.0 - rules.siege_disease));
-			} else if(roll == 14) s.breaches = std::min(rules.max_breach, s.breaches + 1);
-			else s.bonus = std::max(s.bonus, roll >= 12 ? 3 : roll >= 9 ? 2 : roll >= 5 ? 1 : 0);
-			// Siege attrition (SIEGE_ATTRITION) is part of the besiegers' monthly attrition (preview_advance_military_month).
-			// A fully blockaded coastal fort: +1 (from the live game's siege tooltip; not in the installed files).
-			const int blockade = preview_blockade(catalog, province) >= 1.0 ? 1 : 0;
-			// The besieging general's siege pips add to the roll.
-			int leader = 0;
-			for(auto const& a : catalog.armies)
-				if(a.location == province && a.owner == s.besieger && !a.navy) leader = std::max(leader, a.general_pips[3]);
-			taken = roll + s.bonus + s.breaches + blockade + leader - level >= rules.siege_win || s.garrison < rules.garrison_surrender;
+			} else if(art_bonus / 2 + roll + obsolete / 2 < 14 || s.breaches >= rules.max_breach || total >= rules.siege_win) {
+				if(total > 4) {
+					const int win = rules.siege_win;
+					if(total < win - 8) { s.bonus += d.get_int("NMilitary.SIEGE_BONUS_SUPPLIES_SHORTAGE", 1); loss = .01; }
+					else if(total < win - 6) { s.bonus += d.get_int("NMilitary.SIEGE_BONUS_FOOD_SHORTAGE", 2); loss = .03; }
+					else if(total < win - 4) { s.bonus += d.get_int("NMilitary.SIEGE_BONUS_WATER_SHORTAGE", 3); loss = .05; }
+					else if(total < win) { s.bonus += d.get_int("NMilitary.SIEGE_BONUS_DEFENDERS_DESERT", 2); loss = .1; }
+					else taken = true;
+				}
+			} else {
+				++s.breaches;
+				s.bonus += 2;
+				loss = .05;
+			}
+			s.bonus = std::clamp(s.bonus, 0, std::max(0, cap));
+			s.garrison = std::min(garrison_full, std::max(0.0, s.garrison - std::floor(s.garrison) * loss));
 		}
 		if(taken) changed.emplace_back(province, s.besieger);
 	}

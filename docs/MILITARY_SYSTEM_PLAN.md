@@ -149,11 +149,16 @@ France: tax 8.50 (save 8.70), production 4.15 (4.24), naval force limit 16.8 (li
 The pool starts full. That is an approximation: EU4's 1444 pools, which depend on its generated armies, range from 15 to 93% of the maximum.
 
 **Sieges** (`preview_advance_sieges`, daily):
-- An army standing in a province controlled by an enemy at war besieges it if it has `SIEGE_FORCE_NEEDED_MULTIPLIER` (3) times the garrison (fort level x `GARRISON_SIZE`).
-- Every `DAYS_PER_SIEGE_PHASE` (30) a d14 is rolled. A 1 is disease (`SIEGE_DISEASE_IMPACT`, 5% of the besiegers). A 14 breaches the walls (up to `MAX_BREACH`). Other rolls raise the status bonus by 1 to 3; the mapping of rolls to EU4's shortages and desertion is an approximation.
+- An army standing in a province controlled by an enemy at war besieges it if it has `SIEGE_FORCE_NEEDED_MULTIPLIER` (3) times the garrison: fort level x `GARRISON_SIZE` x (1 + the controller's `garrison_size`) (eu4.exe FUN_140a0e860). The fort level is the province's real one (fort buildings, `capital_city` and modifiers), no longer the map's 1 - 4 model tier.
+- Each `DAYS_PER_SIEGE_PHASE` (30) a phase, ported from eu4.exe combat.cpp (FUN_14023fce0, 2026-12-11):
+  - bonus (FUN_140240db0) = siege status + the general's siege pips + breaches + artillery − fort level, + max(0, (the besieger's best fort level − max(2, level)) / 2) for an obsolete fort, + 1 while the garrison is below half, + the coastal term (FUN_140243440): when the controller is the rebels or can have ships (FUN_14036d0b0, eu4.exe's "no ships" test), a coastal fort that is not blockaded −2 (−1 when the rebels besiege), a blockaded one the besieger's `siege_blockade_progress` + its admirals' siege pips;
+  - artillery (FUN_140242bd0): the besiegers' artillery regiments (strength) x (1 + `artillery_level_modifier`) / (level / 2 + 1), at most `artillery_levels_available_vs_fort` (5, static `base_values`), at least 1 when above 0;
+  - a d14; total = roll + bonus, 99 when the garrison is below `SIEGE_GARRISON_SURRENDER`; a 1 that would win counts as 2;
+  - 1: disease (`SIEGE_DISEASE_IMPACT`, 5% of the besiegers). Otherwise a breach when artillery / 2 + roll + obsolete / 2 ≥ 14, breaches < `MAX_BREACH` and the total does not win (+1 breach, status +2, garrison −5%); else, with the total above 4: below `SIEGE_WIN` − 8 supplies shortage (status + `SIEGE_BONUS_SUPPLIES_SHORTAGE`, garrison −1%), − 6 food (+`FOOD`, −3%), − 4 water (+`WATER`, −5%), below `SIEGE_WIN` desertion (+`DEFENDERS_DESERT`, −10%), at `SIEGE_WIN` the fort falls;
+  - the status stays within 0 and `SIEGE_MEMORY` + the besieger's best fort level x `SIEGE_MEMORY_SCALED` (FUN_14023ca20).
+- The besieger's best fort level (country +0x2020) is taken as its highest owned fort level. Not ported: the phase length's terms (FUN_140242340: siege ability, fort defence and the leaders' difference), the second artillery cap read from the army's own modifiers, a garrison and status kept by the province between sieges.
 - Besiegers lose `SIEGE_ATTRITION` (1%) each phase.
-- Roll + bonus + breaches - fort level reaching `SIEGE_WIN` (20) takes the province, and the map shows the occupation.
-- Unfortified provinces fall after one phase. Assaults are not modelled.
+- Unfortified provinces fall after one phase. Assaults (through a breach) use the `ASSAULT_*` defines; how they combine is still Mercator's approximation.
 - The troop panel shows "Besieging Maine · phase 1, day 10/30 · status +0".
 
 The study's siege run: a second French army marched into Maine and took it on day 76, march included.

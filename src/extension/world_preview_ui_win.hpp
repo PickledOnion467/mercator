@@ -2279,9 +2279,11 @@ class preview_world_interface {
 				const auto siege = std::ranges::find(catalog.sieges, army.location, &preview_catalog::siege::province);
 				if(siege != catalog.sieges.end() && siege->besieger == army.owner) {
 					if(siege->breaches > 0) army_can_assault = L"yes";
-					const int level = army.location < catalog.fort_levels.size() ? catalog.fort_levels[army.location] : 0;
-					army_status = L"Besieging " + place(army.location) + (level ? L" (fort level " + std::to_wstring(level) + L")" : std::wstring{}) +
-						L" · phase " + std::to_wstring(siege->phases + 1) + L", day " + std::to_wstring(siege->days) + L"/30 · status +" +
+					const int level = army.location < catalog.province_profiles.size() ? int(std::lround(catalog.province_profiles[army.location].fort_level)) : 0;
+					const unsigned holder = army.location < catalog.controllers.size() ? catalog.controllers[army.location] : 0u;
+					const unsigned phase_days = preview_siege_phase_days(catalog, catalog.sim_rules, army.location, siege->besieger, holder);
+					army_status = L"Besieging " + place(army.location) + (level > 0 ? L" (fort level " + std::to_wstring(level) + L")" : std::wstring{}) +
+						L" · phase " + std::to_wstring(siege->phases + 1) + L", day " + std::to_wstring(siege->days) + L"/" + std::to_wstring(phase_days) + L" · status +" +
 						std::to_wstring(siege->bonus) + (siege->breaches ? L" · breaches " + std::to_wstring(siege->breaches) : std::wstring{});
 				}
 				break;

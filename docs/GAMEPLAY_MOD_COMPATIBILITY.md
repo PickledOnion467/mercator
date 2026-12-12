@@ -111,10 +111,12 @@ failed.
 - **Lucky-nation triggers.** Only `always`, `exists`, `is_year`, `NOT`, `AND` and `OR` are read. Any other trigger
   counts as false and is reported on stderr. EU4 checks the list again later in the game (for example, Spain takes
   over from Castile); Mercator chooses once. The random-lucky rule (`RANDOM_LUCKY_*`) is not modelled.
-- **Fort models.** The map's fort table (`catalog.fort_levels`, also the siege garrison's level) takes 1 - 4 from the
-  digits of `fort_15th` - `fort_18th` (`eu4_preview_buildings.hpp`). Ranking fort buildings by `fort_level` instead
-  would count the native palisade (`fort_level = 1`) and shift every vanilla garrison, so it waits for the siege rules'
-  own reading of fort_level. The AI's building spender now leaves out the buildings marked `influencing_fort = yes`
+- **Fort models.** The map's fort table (`catalog.fort_levels`) takes 1 - 4 from the digits of `fort_15th` -
+  `fort_18th` (`eu4_preview_buildings.hpp`); it only picks the city model now. Sieges read the province's own fort
+  level (the buildings' and modifiers' `fort_level`, `capital_city`), so modded forts change garrisons and sieges, and
+  the siege phase reads `SIEGE_WIN`, `SIEGE_MEMORY(_SCALED)`, `SIEGE_BONUS_*`, `SIEGE_GARRISON_SURRENDER`,
+  `MAX_BREACH`, `SIEGE_DISEASE_IMPACT` and the modifiers `garrison_size`, `artillery_level_modifier`,
+  `artillery_levels_available_vs_fort`, `siege_blockade_progress` (mod test: SIEGE_WIN 15 shortens sieges). The AI's building spender now leaves out the buildings marked `influencing_fort = yes`
   instead of the `fort_` key prefix; in vanilla that adds the native palisade, which also has the flag.
 - **Alliance AI** (`eu4_preview_ai_alliances.hpp`). Every define it names is read from the overlay
   (PROPOSE / BREAK score, acceptance and personality multipliers, the rival and enemy ally penalties, too many

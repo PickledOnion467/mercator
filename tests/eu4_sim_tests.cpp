@@ -414,6 +414,42 @@ int main(int argc, char** argv) {
 			};
 			expect(fort_pick(vanilla_defines) == 0, "With FORT_CAPITAL_DESIRE read as a whole number (0) no fort should beat the threshold");
 			expect(fort_pick(mod_defines) == 2, "Modded FORT_CAPITAL_DESIRE did not make the AI fortify its capital");
+			// The siege phase (eu4.exe FUN_14023fce0): a level-2 fort besieged by 20 infantry falls when a phase's roll plus
+			// bonus reaches SIEGE_WIN, so the mod's 15 takes it sooner than the base game's 20 over the same 200 seeds.
+			const auto siege_days = [](preview_defines const& defines) {
+				long total = 0;
+				for(unsigned seed = 1; seed <= 200; ++seed) {
+					preview_catalog catalog;
+					catalog.defines = defines;
+					catalog.sim_rules = preview_military_sim_rules::from(defines);
+					catalog.countries.resize(3);
+					catalog.countries[1].owned = catalog.countries[2].owned = true;
+					catalog.owners = {0, 1, 2};
+					catalog.controllers = {0, 1, 2};
+					catalog.province_profiles.resize(3);
+					catalog.province_profiles[2].fort_level = 2;
+					catalog.neighbors = {{}, {2}, {1}};
+					preview_unit_type infantry;
+					infantry.key = "synthetic_infantry";
+					infantry.kind = "infantry";
+					catalog.unit_types.push_back(infantry);
+					preview_army army;
+					army.owner = 1;
+					army.location = 2;
+					army.units.resize(20);
+					catalog.armies.push_back(army);
+					preview_catalog::war war;
+					war.attackers = {1};
+					war.defenders = {2};
+					catalog.wars.push_back(war);
+					std::mt19937 dice(seed);
+					int day = 1;
+					for(; day <= 3650 && preview_advance_sieges(catalog, dice).empty(); ++day) { }
+					total += day;
+				}
+				return total;
+			};
+			expect(siege_days(mod_defines) < siege_days(vanilla_defines), "Modded SIEGE_WIN did not shorten the sieges");
 			expect(preview_recruit_days(vanilla, 0) == 60 && preview_recruit_days(modded_catalog, 0) == 45,
 				"Modded INFANTRY_TIME did not change the recruitment time");
 			expect(preview_recruit_men(vanilla, 3) == 200.0 && preview_recruit_men(modded_catalog, 3) == 120.0 && preview_recruit_men(modded_catalog, 0) == 1000.0,
@@ -421,7 +457,7 @@ int main(int argc, char** argv) {
 		}
 		std::cout << "Modded gameplay defines (namespaces, comments, overrides, difficulty files, replace_path) and the trust "
 			"purchase, claim cost, lucky nations, casus belli triggers, AI peace demands, development pick, alliance offer, rivals, subject rival rules, "
-			"royal marriage score, improve relations, coalitions and vassalization under them passed\n";
+			"royal marriage score, improve relations, coalitions, vassalization, forts and sieges under them passed\n";
 		return 0;
 	} catch(std::exception const& error) {
 		std::cerr << error.what() << '\n';
