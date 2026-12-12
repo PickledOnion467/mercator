@@ -7600,6 +7600,54 @@ guiTypes = {
 					format = "center"
 					mercator_binding = "nation_ruler_mil"
 				}
+				# monarch_ruler/heir/queen_personality_list (interface/countrycourtview.gui, at 170,138 / 170,203 / 170,265,
+				# horizontal, 60-wide items 2 apart, the icon at the item's 0,-10), with this window's (+7, +10). The ruler's
+				# empty-slot pie (no_personality_icon) is placed and sized as measured on EU4's day-zero capture, drawn flat.
+				iconType = {
+					name = "court_ruler_personality_1"
+					position = { x = 177 y = 138 }
+					size = { x = 64 y = 64 } # the ideas_EU4 icons are 64x64
+					mercator_sprite_binding = "cv_ruler_personality_1_icon"
+					mercator_when = "cv_ruler_personality_1_icon"
+					mercator_tooltip = "{cv_ruler_personality_1_name}"
+				}
+				iconType = {
+					name = "court_ruler_personality_1_pie"
+					position = { x = 183 y = 152 }
+					size = { x = 34 y = 34 }
+					mercator_pie = "cv_ruler_personality_1_pie"
+					mercator_when = "cv_ruler_personality_1_pie"
+				}
+				iconType = {
+					name = "court_ruler_personality_2"
+					position = { x = 239 y = 138 }
+					size = { x = 64 y = 64 } # the ideas_EU4 icons are 64x64
+					mercator_sprite_binding = "cv_ruler_personality_2_icon"
+					mercator_when = "cv_ruler_personality_2_icon"
+					mercator_tooltip = "{cv_ruler_personality_2_name}"
+				}
+				iconType = {
+					name = "court_ruler_personality_2_pie"
+					position = { x = 245 y = 152 }
+					size = { x = 34 y = 34 }
+					mercator_pie = "cv_ruler_personality_2_pie"
+					mercator_when = "cv_ruler_personality_2_pie"
+				}
+				iconType = {
+					name = "court_ruler_personality_3"
+					position = { x = 301 y = 138 }
+					size = { x = 64 y = 64 } # the ideas_EU4 icons are 64x64
+					mercator_sprite_binding = "cv_ruler_personality_3_icon"
+					mercator_when = "cv_ruler_personality_3_icon"
+					mercator_tooltip = "{cv_ruler_personality_3_name}"
+				}
+				iconType = {
+					name = "court_ruler_personality_3_pie"
+					position = { x = 307 y = 152 }
+					size = { x = 34 y = 34 }
+					mercator_pie = "cv_ruler_personality_3_pie"
+					mercator_when = "cv_ruler_personality_3_pie"
+				}
 				guiButtonType = {
 					name = "court_extend_regency"
 					position = { x = 447 y = 149 }
@@ -7611,7 +7659,7 @@ guiTypes = {
 					name = "court_abdicate"
 					position = { x = 493 y = 149 }
 					quadTextureSprite = "GFX_abdicate_button"
-					mercator_enabled_when = "simulation_available"
+					# drawn enabled as EU4 shows it at the start (FUN_140ed1ad0; its rule is not applied). Not simulated.
 					mercator_tooltip = "Abdicate: not simulated yet."
 				}
 				iconType = {
@@ -7704,11 +7752,35 @@ guiTypes = {
 					mercator_binding = "court_heir_mil"
 					mercator_when = "cv_heir_shown"
 				}
+				iconType = {
+					name = "court_heir_personality_1"
+					position = { x = 177 y = 203 }
+					size = { x = 64 y = 64 } # the ideas_EU4 icons are 64x64
+					mercator_sprite_binding = "cv_heir_personality_1_icon"
+					mercator_when = "cv_heir_personality_1_icon&cv_heir_shown"
+					mercator_tooltip = "{cv_heir_personality_1_name}"
+				}
+				iconType = {
+					name = "court_heir_personality_2"
+					position = { x = 239 y = 203 }
+					size = { x = 64 y = 64 } # the ideas_EU4 icons are 64x64
+					mercator_sprite_binding = "cv_heir_personality_2_icon"
+					mercator_when = "cv_heir_personality_2_icon&cv_heir_shown"
+					mercator_tooltip = "{cv_heir_personality_2_name}"
+				}
+				iconType = {
+					name = "court_heir_personality_3"
+					position = { x = 301 y = 203 }
+					size = { x = 64 y = 64 } # the ideas_EU4 icons are 64x64
+					mercator_sprite_binding = "cv_heir_personality_3_icon"
+					mercator_when = "cv_heir_personality_3_icon&cv_heir_shown"
+					mercator_tooltip = "{cv_heir_personality_3_name}"
+				}
 				guiButtonType = {
 					name = "court_disinherit"
 					position = { x = 493 y = 213 }
 					quadTextureSprite = "GFX_disinherit_button"
-					mercator_enabled_when = "simulation_available"
+					# drawn enabled as EU4 shows it at the start (FUN_140ed1ad0; its rule is not applied). Not simulated.
 					mercator_when = "cv_disinherit_shown"
 					mercator_tooltip = "Disinherit the heir: not simulated yet."
 				}
@@ -7793,6 +7865,30 @@ guiTypes = {
 					format = "center"
 					mercator_binding = "cv_consort_mil"
 					mercator_when = "cv_consort_shown"
+				}
+				iconType = {
+					name = "court_consort_personality_1"
+					position = { x = 177 y = 265 }
+					size = { x = 64 y = 64 } # the ideas_EU4 icons are 64x64
+					mercator_sprite_binding = "cv_consort_personality_1_icon"
+					mercator_when = "cv_consort_personality_1_icon&cv_consort_shown"
+					mercator_tooltip = "{cv_consort_personality_1_name}"
+				}
+				iconType = {
+					name = "court_consort_personality_2"
+					position = { x = 239 y = 265 }
+					size = { x = 64 y = 64 } # the ideas_EU4 icons are 64x64
+					mercator_sprite_binding = "cv_consort_personality_2_icon"
+					mercator_when = "cv_consort_personality_2_icon&cv_consort_shown"
+					mercator_tooltip = "{cv_consort_personality_2_name}"
+				}
+				iconType = {
+					name = "court_consort_personality_3"
+					position = { x = 301 y = 265 }
+					size = { x = 64 y = 64 } # the ideas_EU4 icons are 64x64
+					mercator_sprite_binding = "cv_consort_personality_3_icon"
+					mercator_when = "cv_consort_personality_3_icon&cv_consort_shown"
+					mercator_tooltip = "{cv_consort_personality_3_name}"
 				}
 				iconType = {
 					name = "court_advisor_1_religion_ring"

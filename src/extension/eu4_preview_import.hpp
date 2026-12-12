@@ -1765,6 +1765,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
 				if(!document.nodes[top].block) continue;
 				preview_catalog::personality_def def{document.nodes[top].key, document_index};
+				catalog.event_texts.try_emplace(document.nodes[top].key); // its name, for the court view's tooltips
 				for(auto f = document.nodes[top].first_child; f; f = document.nodes[f].next_sibling) {
 					if(!document.nodes[f].block) {
 						// Top-level numbers are the ruler's country modifiers, except the AI's weights (acceptances, war and budget

@@ -195,6 +195,20 @@ Remaining on these tabs:
 | Promote / demote culture buttons | enabled | dimmed: not simulated | simulation |
 | Tab titles | "Decisions and Policies", "Stability and Expansion" | "Decisions", "Stability" | layout |
 
+### Court tab (3440x1440)
+
+Matches EU4: ruler personalities as their first modifier's ideas_EU4 icon (FUN_140ed0400 / FUN_1408efc40), the
+ruler's empty-slot pie (reign years against FIRST_EXTRA_PERSONALITY + YEARS_PER_EXTRA_PERSONALITY), Abdicate and
+Disinherit drawn enabled.
+
+| Gap | EU4 | Mercator | Kind |
+| --- | --- | --- | --- |
+| National focus | DIP (save national_focus=DIP): 6/7/6 a month | none: 7/5/7 | simulation |
+| Monarch power at the start | 84/98/84 (save powers) | 98/70/98 | simulation |
+| Heir claim | 95.424 (save) | 95.00 | simulation |
+| Heir and consort personalities on day zero | intricate web weaver; zealot | none until the first monthly roll | simulation |
+| National focus check mark on the focus button | shown on DIP | not shown | layout (needs the focus) |
+
 ## Input
 
 - EU4's province window tabs need the button held (a 60 ms SendInput press did nothing; a press held for one second worked).

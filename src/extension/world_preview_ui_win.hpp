@@ -3687,6 +3687,38 @@ class preview_world_interface {
 				static constexpr std::array<char const*, 3> consort_skill_keys{"cv_consort_adm", "cv_consort_dip", "cv_consort_mil"};
 				for(size_t k = 0; k < 3; ++k) owned_values.emplace_back(consort_skill_keys[k], std::to_wstring(nation.consort_skills[k]));
 			} else owned_values.emplace_back("cv_consort", loc("NO_QUEEN"));
+			// Personality lists (monarch_ruler/heir/queen_personality_list, FUN_140ed0400): each held personality draws the
+			// icon FUN_1408efc40 names, gfx/interface/ideas_EU4/<its first modifier>.dds, with its name as the tooltip. The
+			// ruler's first missing slot (at most 1 + MAX_EXTRA_PERSONALITIES) shows no_personality_icon, a pie of the years
+			// ruled against FIRST_EXTRA_PERSONALITY + (slot - 1) x YEARS_PER_EXTRA_PERSONALITY (slot 0: age against
+			// AGE_OF_ADULTHOOD).
+			{
+				const auto personalities = [&](std::string const& role, std::vector<std::string> const& held) {
+					for(size_t k = 0; k < held.size() && k < 3; ++k) {
+						const auto def = std::ranges::find(catalog.personality_defs, held[k], &preview_catalog::personality_def::key);
+						if(def == catalog.personality_defs.end() || def->modifiers.empty()) continue;
+						const std::string slot = "cv_" + role + "_personality_" + std::to_string(k + 1);
+						owned_values.emplace_back(slot + "_icon", L"gfx/interface/ideas_EU4/" + simple_fs::utf8_to_native(def->modifiers.front().first) + L".dds");
+						owned_values.emplace_back(slot + "_name", loc(held[k].c_str()));
+					}
+				};
+				personalities("ruler", nation.ruler_personalities);
+				if(!nation.heir.empty()) personalities("heir", nation.heir_personalities);
+				if(nation.has_consort) personalities("consort", nation.consort_personalities);
+				const size_t slots = 1 + size_t(catalog.defines.get_int("NCountry.MAX_EXTRA_PERSONALITIES", 2));
+				const size_t next = nation.ruler_personalities.size();
+				if(!nation.ruler.empty() && !nation.regency && next < std::min<size_t>(slots, 3)) {
+					const int age = nation.ruler_birth != INT_MIN ? (int(catalog.today) - nation.ruler_birth) / 365 : nation.ruler_age;
+					const double reign = nation.ruler_inauguration != INT_MIN ? (int(catalog.today) - nation.ruler_inauguration) / 365.0 : 0.0;
+					const double need = next == 0 ? catalog.defines.get("NCountry.AGE_OF_ADULTHOOD", 15.0) :
+						catalog.defines.get("NCountry.FIRST_EXTRA_PERSONALITY", 10.0) + double(next - 1) * catalog.defines.get("NCountry.YEARS_PER_EXTRA_PERSONALITY", 15.0);
+					const double done = need > 0 ? std::clamp((next == 0 ? double(age) : reign) / need, 0.0, 1.0) : 1.0;
+					const int green = int(std::lround(done * 100.0));
+					// Colours sampled from EU4's day-zero capture (the pie's own colours are set in code, not traced).
+					owned_values.emplace_back("cv_ruler_personality_" + std::to_string(next + 1) + "_pie",
+						std::to_wstring(green) + L":80,153,80;" + std::to_wstring(100 - green) + L":184,115,115");
+				}
+			}
 			const double most_power = std::max({catalog.defines.get("NCountry.POWER_MAX", 999.0), nation.military.power[0], nation.military.power[1], nation.military.power[2]});
 			for(size_t k = 0; k < 3; ++k) {
 				const std::string row = "cv_advisor_" + std::to_string(k + 1);
