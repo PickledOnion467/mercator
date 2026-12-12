@@ -135,6 +135,43 @@ int main(int argc, char** argv) {
 				"Offensive calls do not need CALL_TO_ARMS_COST favours or do not wait OFFENSIVE_WAR_COOLDOWN years");
 			expect(call(mod_defines, 10000, INT_MIN, false) - call(mod_defines, 25000, INT_MIN, false) == -1000, "A modded CALL_TO_ARMS_COST is ignored");
 		}
+		// An AI stack with no enemy over land sends across the sea a detachment of as many regiments as its country's free
+		// transports carry, and keeps the rest (the unit type's `type = transport` from common/units).
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			for(auto& k : catalog.countries) k.owned = true;
+			catalog.owners = {0, 1, 0, 2};
+			catalog.controllers = catalog.owners;
+			catalog.province_profiles.resize(4);
+			for(uint16_t p = 1; p < 4; ++p) catalog.province_profiles[p].original_id = p;
+			catalog.neighbors = {{}, {2}, {1, 3}, {2}};
+			catalog.impassable = {0, 0, 0, 0};
+			catalog.water_province = {0, 0, 1, 0};
+			catalog.unit_types.resize(2);
+			catalog.unit_types[0].kind = "infantry";
+			catalog.unit_types[1].kind = "transport";
+			catalog.wars.resize(1);
+			catalog.wars[0].attackers = {1};
+			catalog.wars[0].defenders = {2};
+			preview_army stack;
+			stack.owner = 1;
+			stack.location = 1;
+			stack.units.resize(5);
+			for(auto& r : stack.units) { r.type = 0; r.strength = 1.0f; }
+			preview_army fleet;
+			fleet.owner = 1;
+			fleet.location = 2;
+			fleet.navy = true;
+			fleet.units.resize(2);
+			for(auto& r : fleet.units) { r.type = 1; r.strength = 1.0f; }
+			catalog.armies = {stack, fleet};
+			preview_advance_ai(catalog, 0, glm::vec2(100.f, 100.f));
+			const bool split = catalog.armies.size() == 3 && catalog.armies[0].units.size() == 3 && catalog.armies[2].units.size() == 2 &&
+				!catalog.armies[2].path.empty() && catalog.armies[2].path.back() == 3;
+			preview_advance_ai(catalog, 0, glm::vec2(100.f, 100.f));
+			expect(split && catalog.armies.size() == 3, "An AI stack does not send its transports' worth of regiments across the sea, or sends more");
+		}
 		// A subject declares only on whom its subject type's can_fight lists (common/subject_types).
 		{
 			preview_catalog catalog;

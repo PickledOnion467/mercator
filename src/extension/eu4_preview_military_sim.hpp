@@ -1797,12 +1797,17 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 			army.general.clear();
 		}
 	}
-	// Transports per country (one carries a regiment), for the sea crossings below.
+	// Transports per country (one carries a regiment), for the sea crossings below, less those carrying the country's
+	// regiments now (a land army at sea or with sea on its path): the free ones ferry the next detachment.
 	std::vector<int> transports(catalog.countries.size(), 0);
 	for(auto const& fleet : catalog.armies)
 		if(fleet.navy && fleet.owner < transports.size())
 			for(auto const& ship : fleet.units)
 				transports[fleet.owner] += ship.type < catalog.unit_types.size() && catalog.unit_types[ship.type].kind == "transport";
+	const auto on_water = [&](uint16_t p) { return p < catalog.water_province.size() && catalog.water_province[p]; };
+	for(auto const& army : catalog.armies)
+		if(!army.navy && !army.units.empty() && army.owner < transports.size() && (on_water(army.location) || std::ranges::any_of(army.path, on_water)))
+			transports[army.owner] -= int(army.units.size());
 	// MERCATOR_AI_ARMY_DEBUG: once a year, each land army of a country at war (owner, location, regiments, men, state, the
 	// owner's transports).
 	static const bool army_debug = std::getenv("MERCATOR_AI_ARMY_DEBUG") != nullptr;
@@ -1827,7 +1832,7 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 			at_war = at_war || std::ranges::find(war.attackers, army.owner) != war.attackers.end() ||
 				std::ranges::find(war.defenders, army.owner) != war.defenders.end();
 		if(!at_war) continue;
-		const double strength = men(army);
+		double strength = men(army);
 		// One shortest-path search from the army over land, by steps, out to `reach`.
 		std::vector<uint16_t> steps(catalog.neighbors.size(), UINT16_MAX);
 		std::vector<uint16_t> frontier{army.location};
@@ -1859,11 +1864,19 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 					best = steps[p];
 					target = uint16_t(p);
 				}
-		// No enemy within reach over land: an army its country's transports can carry (one per regiment) crosses the sea
-		// to the nearest enemy-held land (EU4's army path search through transports, FUN_14014cc10, is not ported: the
-		// fleets do not move and the crossing takes land speed).
+		// No enemy within reach over land: the regiments its country's free transports can carry (one per regiment) cross
+		// the sea to the nearest enemy-held land, a stack larger than that sending a detachment of that many (its last
+		// regiments) and keeping the rest (EU4's army path search through transports, FUN_14014cc10, and its army planner
+		// FUN_14014acc0 are not ported: the fleets do not move and the crossing takes land speed; EU4's study save of 1450
+		// has stacks larger than their country's transports, e.g. 14 regiments with 10 transports).
 		bool embark = false;
-		if(!target && (at_sea || (army.owner < transports.size() && transports[army.owner] >= int(army.units.size())))) {
+		const int free_transports = army.owner < transports.size() ? transports[army.owner] : 0;
+		const size_t send = at_sea ? army.units.size() : std::min(army.units.size(), size_t(std::max(free_transports, 0)));
+		if(!target && send > 0) {
+			if(send < army.units.size()) {
+				strength = 0;
+				for(size_t u = army.units.size() - send; u < army.units.size(); ++u) strength += army.units[u].strength * 1000.0;
+			}
 			std::vector<uint16_t> sea_steps(catalog.neighbors.size(), UINT16_MAX);
 			std::vector<uint16_t> open{army.location};
 			sea_steps[army.location] = 0;
@@ -1881,6 +1894,29 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 			}
 			embark = target != 0;
 		}
+		// A detachment leaves only along a path (else it would merge back the next day), and takes an emptied army's slot
+		// when there is one (emptied and dead armies stay in the list).
+		if(embark && !at_sea && send < army.units.size() && preview_find_path(catalog, army.location, target, false, map_size, true).empty()) embark = false, target = 0;
+		if(embark && !at_sea && send < army.units.size()) {
+			preview_army detachment;
+			detachment.owner = army.owner;
+			detachment.location = army.location;
+			detachment.name = army.name;
+			detachment.units.assign(army.units.end() - std::ptrdiff_t(send), army.units.end());
+			army.units.resize(army.units.size() - send);
+			transports[detachment.owner] -= int(send);
+			size_t slot = catalog.armies.size();
+			for(size_t j = 0; j < catalog.armies.size(); ++j)
+				if(catalog.armies[j].units.empty() && catalog.armies[j].state == preview_army::activity::idle && catalog.armies[j].battle == UINT_MAX &&
+						!std::ranges::any_of(catalog.battles, [&](auto const& b) {
+							return std::ranges::find(b.attacker.armies, unsigned(j)) != b.attacker.armies.end() || std::ranges::find(b.defender.armies, unsigned(j)) != b.defender.armies.end();
+						})) { slot = j; break; }
+			if(slot == catalog.armies.size()) catalog.armies.push_back(std::move(detachment)); // `army` is not used after this
+			else catalog.armies[slot] = std::move(detachment);
+			preview_order_move(catalog, unsigned(slot), target, map_size, nullptr, true);
+			continue;
+		}
+		if(embark && !at_sea && army.owner < transports.size()) transports[army.owner] -= int(army.units.size());
 		if(target) preview_order_move(catalog, unsigned(i), target, map_size, nullptr, embark);
 	}
 }

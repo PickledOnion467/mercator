@@ -3164,3 +3164,18 @@ positive, subtracted in FUN_140370bb0.
 shorter (4 - 8 years: 39; mean war score 8): the long wars are stalemates, many over water (DAN - GOT, SCO - NOR,
 POR - SOS: nothing occupied for 8 - 9 years, the defender's war goal ticking to 25); the AI's armies cross only when
 the country's transports carry the whole stack.
+
+## Sea crossings by detachment (2026-12-12)
+
+Mercator's AI merges a country's idle regiments into one stack and crossed the sea only when the country's transports
+carried the whole stack, so DAN (19 regiments, 10 transports), SCO (20, 8) and POR (20, 11) never invaded: their wars
+with GOT, NOR and SOS ran 8 - 9 years with nothing occupied. EU4's study save of 1450 has the same kind of stacks
+(DAN 14 regiments, 10 transports; SCO 10, 8), so its AI carries part of a stack. Now an idle stack with no enemy over
+land sends a detachment of as many regiments as the country's free transports carry (less those carrying regiments
+at sea or on a sea path), along a path, reusing an emptied army slot. EU4's transport path search (FUN_14014cc10) and
+army planner (FUN_14014acc0) remain unported: the fleets do not move.
+
+33-year run (nt2): DAN - GOT ends in 1.5 years, SCO - NOR in 2.3; peaces after 1455 lasting 4 - 8 years 38 (gd1 39 with
+more than 8 years 11, now 4); mean war years per decade 1.6, 2.8, 3.4, 3.1 (EU4 1.4, 2.0, 2.4, 2.1); countries gone 31,
+73, 32, 9 (EU4 29, 77, 60, 26). Memory grows to about 3.8 GB by 1470 in this build and the last committed one alike
+(2.1 - 2.7 GB by 1457 - 1459): a growth that predates this change, not yet traced.
