@@ -644,7 +644,7 @@ class preview_world_interface {
 				text_rect.right = std::max(text_rect.left, text_rect.right - pad_x);
 				text_rect.top = std::min(text_rect.bottom, text_rect.top + pad_y);
 				text_rect.bottom = std::max(text_rect.top, text_rect.bottom - pad_y);
-				const auto text_clip = native_rect(intersect(logical_rect(text_rect), visible));
+				auto text_clip = native_rect(intersect(logical_rect(text_rect), visible));
 				const int glyph_pixels = font ? int(std::lround(unit * node.scale * font->line_height)) : 0;
 				// Colour codes inside the text (EU4's "Age: §Y41§!") colour their part; the font's own textcolors come first.
 				const std::function<std::optional<COLORREF>(wchar_t)> inline_codes = [&](wchar_t code) -> std::optional<COLORREF> {
@@ -663,6 +663,14 @@ class preview_world_interface {
 						plain_text += coded_view[k];
 					}
 					style.text = plain_text;
+				}
+				// Top-aligned text (mercator_valign = "top"): the box shrinks to the text's height, so centring lands at the top.
+				if(node.valign_top && font && glyph_pixels > 0) {
+					const int needed = wrap ? font->wrapped_height(style.text, int(text_rect.right - text_rect.left), glyph_pixels) : glyph_pixels;
+					if(needed > 0) {
+						text_rect.bottom = std::min(text_rect.bottom, LONG(text_rect.top + needed));
+						text_clip = native_rect(intersect(logical_rect(text_rect), visible));
+					}
 				}
 				const bool drawn = font && (wrap ?
 					font->draw_lines(out, inline_coded ? coded_view : style.text, text_clip, glyph_pixels, node.alignment, color, node.shadow,
@@ -1536,6 +1544,38 @@ class preview_world_interface {
 				wchar_t buffer[32];
 				std::swprintf(buffer, 32, L"%+.0f%%", terms.ahead * 100);
 				tech_values.emplace_back(prefix + "ahead", terms.ahead > 0 ? std::wstring(buffer) : std::wstring(L"0%"));
+				// power_progress (FUN_141009350): the power held over the cost, in whole percent from 1 to 100 (a progressbar
+				// sprite); tech_research is enabled once the power covers the cost.
+				{
+					const double cost = preview_technology_cost(catalog, nation_country, tree, event_year);
+					const double held = std::floor(nation.military.power[tree]);
+					const int percent = cost > 0 ? std::clamp(int(held * 100.0 / cost), 1, 100) : 1;
+					tech_values.emplace_back(prefix + "progress", std::to_wstring(percent / 100.0));
+					tech_values.emplace_back(prefix + "affordable", cost > 0 && held >= cost ? L"yes" : L"");
+				}
+				// required_institutions_box: the next level's expected institutions (GFX_tech_institution_<key>, five frames).
+				// The capture shows frame 4 (green) for an embraced one; 5 (red) for one present but not embraced and 2 (grey)
+				// for one not yet appeared follow the sprite's colours.
+				{
+					size_t shown = 0;
+					for(auto const& [institution, penalty] : levels[tech_level + 1].expects_institution) {
+						if(shown == 2) break;
+						const std::string key = prefix + "inst" + std::to_string(++shown) + "_";
+						const bool embraced = std::ranges::find(nation.institutions, institution) != nation.institutions.end();
+						tech_values.emplace_back(key + "sprite", L"GFX_tech_institution_" + simple_fs::utf8_to_native(institution));
+						tech_values.emplace_back(key + "frame", embraced ? L"4" : preview_institution_present(catalog, institution) ? L"5" : L"2");
+					}
+				}
+				// time_value (FUN_141009350): the tree's cost modifiers + the institution penalty + TECH_AHEAD_OF_TIME per year
+				// the *current* level's year is still ahead (FUN_140b6e820 reads the level the country has, not the next), in
+				// whole percent: white at 0, "§R+" above, "§G-" below.
+				{
+					const int ahead_years = std::max(0, levels[tech_level].year - event_year);
+					const double shown = terms.modifiers + terms.institutions + catalog.defines.get("NCountry.TECH_AHEAD_OF_TIME", 0.1) * ahead_years;
+					const long long percent = (long long)(shown * 100.0);
+					tech_values.emplace_back(prefix + "time_shown", percent == 0 ? std::wstring(L"0%") : percent > 0 ?
+						L"\u00a7R+" + std::to_wstring(percent) + L"%\u00a7!" : L"\u00a7G-" + std::to_wstring(-percent) + L"%\u00a7!");
+				}
 				std::swprintf(buffer, 32, L"%+.0f%%", (terms.total - 1.0) * 100);
 				tech_values.emplace_back(prefix + "modifier", buffer);
 				std::swprintf(buffer, 32, L"%+.0f%%", terms.institutions * 100);
@@ -3941,6 +3981,8 @@ class preview_world_interface {
 				owned_values.emplace_back(row + "_power_fill", std::to_wstring(double(percent) / 100.0));
 			}
 			owned_values.emplace_back("cv_power_bar_texture", L"gfx/interface/default_progressbar_w256_h32_green.dds");
+			// GFX_technologyView_progressbar's textureFile1 (general_stuff.gfx).
+			owned_values.emplace_back("tech_progress_texture", L"gfx/interface/technologyView_progressbar_w151_h10_green.dds");
 			owned_values.emplace_back("cv_select_title", loc("SELECT_ADVISOR"));
 			owned_values.emplace_back("cv_back", loc("DOMESTIC_BACK"));
 		}
@@ -4020,7 +4062,8 @@ class preview_world_interface {
 			if(node.binding == "province_controller_flag") visual.replacement = country_flag(catalog, occupied ? controller : 0u);
 			if(node.binding == "development_icon" && !development_icon.rgba.empty()) visual.replacement = &development_icon;
 			const auto atlas_frame = [&](unsigned one_based) -> std::optional<unsigned> {
-				const auto* art = artwork(node.sprite);
+				// A sprite named by data (mercator_sprite_binding) has its own frames.
+				const auto* art = !node.sprite_binding.empty() ? visual.replacement : artwork(node.sprite);
 				if(!one_based || !art || one_based > art->frames) return std::nullopt;
 				return one_based - 1;
 			};

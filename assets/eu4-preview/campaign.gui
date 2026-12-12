@@ -4498,6 +4498,9 @@ guiTypes = {
 					position = { x = 7 y = 125 }
 					size = { x = 536 y = 148 }
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_adm_tech"
 						position = { x = 84 y = 32 }
 						size = { x = 256 y = 32 }
@@ -4511,6 +4514,9 @@ guiTypes = {
 						spriteType = "GFX_prov_modifier_bg"
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_adm_current_tech_level"
 						position = { x = 52 y = 29 }
 						size = { x = 30 y = 32 }
@@ -4519,10 +4525,11 @@ guiTypes = {
 						mercator_binding = "tech_adm_level"
 						mercator_tooltip = "Administrative technology level {tech_adm_level}."
 					}
-					iconType = {
+					guiButtonType = {
 						name = "technology_adm_tech_research"
 						position = { x = 25 y = 53 }
-						spriteType = "GFX_technology_view_research"
+						quadTextureSprite = "GFX_technology_view_research"
+						mercator_enabled_when = "tech_adm_affordable" # FUN_141009350: enabled once the power covers the cost
 						mercator_action = "research_tech"
 						mercator_argument = "1"
 						mercator_tooltip = "Research {tech_adm_next}: {tech_adm_cost} administrative power (you have {tech_adm_power}). Cost 600 x (1 {tech_adm_modifier}): time {tech_adm_time}, ahead of time {tech_adm_ahead}, institutions {tech_adm_institutions}, and cost modifiers."
@@ -4534,6 +4541,9 @@ guiTypes = {
 						size = { x = 36 y = 36 }
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_adm_tech_research_name"
 						position = { x = 35 y = 60 }
 						size = { x = 165 y = 42 }
@@ -4541,6 +4551,32 @@ guiTypes = {
 						format = "left"
 						mercator_binding = "tech_adm_research"
 						mercator_tooltip = "Next: {tech_adm_next} (from {tech_adm_next_year}): {tech_adm_cost} administrative power."
+					}
+					iconType = {
+						name = "technology_adm_power_progress"
+						# GFX_technologyView_progressbar (151 x 11) at power_progress (41, 146): power over cost.
+						position = { x = 41 y = 146 }
+						size = { x = 151 y = 11 }
+						mercator_sprite_binding = "tech_progress_texture"
+						mercator_progress = "tech_adm_progress"
+					}
+					iconType = {
+						name = "technology_adm_required_institution_1"
+						# required_institutions_box (290, 35): EU4's capture has the icon 26 px square at x 375, 5 px above the box.
+						position = { x = 375 y = 30 }
+						size = { x = 26 y = 26 }
+						mercator_sprite_binding = "tech_adm_inst1_sprite"
+						mercator_frame_binding = "tech_adm_inst1_frame"
+						mercator_when = "tech_adm_inst1_sprite"
+					}
+					iconType = {
+						name = "technology_adm_required_institution_2"
+						# required_institutions_box (290, 35): EU4's capture has the icon 26 px square at x 375, 5 px above the box.
+						position = { x = 345 y = 30 }
+						size = { x = 26 y = 26 }
+						mercator_sprite_binding = "tech_adm_inst2_sprite"
+						mercator_frame_binding = "tech_adm_inst2_frame"
+						mercator_when = "tech_adm_inst2_sprite"
 					}
 					iconType = {
 						name = "technology_adm_power_progress_frame"
@@ -4553,14 +4589,16 @@ guiTypes = {
 						spriteType = "GFX_icon_time"
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_adm_time_value"
 						position = { x = 430 y = 29 }
 						size = { x = 64 y = 32 }
 						font = "vic_22"
 						format = "left"
-						mercator_binding = "tech_adm_ahead"
-						mercator_color = "150 140 120"
-						mercator_tooltip = "Ahead-of-time cost of the next level: 10% for each year before {tech_adm_next_year}."
+						mercator_binding = "tech_adm_time_shown"
+						mercator_tooltip = "Cost modifiers, institution penalty and 10% a year the current level is ahead of its time (EU4's time_value). The next level costs {tech_adm_cost} ({tech_adm_modifier})."
 					}
 					iconType = {
 						name = "technology_adm_tech_allowed_idea_groups"
@@ -4568,6 +4606,9 @@ guiTypes = {
 						spriteType = "GFX_icon_number_of_allowed_idea_groups"
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_adm_tech_allowed_idea_groups_value"
 						position = { x = 492 y = 68 }
 						size = { x = 42 y = 32 }
@@ -4582,6 +4623,9 @@ guiTypes = {
 						spriteType = "GFX_icon_production_efficiency"
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_adm_tech_production_efficiency_value"
 						position = { x = 496 y = 98 }
 						size = { x = 42 y = 32 }
@@ -4597,6 +4641,9 @@ guiTypes = {
 						size = { x = 32 y = 32 }
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_adm_tech_administrative_efficiency_value"
 						position = { x = 430 y = 68 }
 						size = { x = 42 y = 32 }
@@ -4612,6 +4659,9 @@ guiTypes = {
 						size = { x = 31 y = 28 }
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_adm_tech_development_cost_modifier_value"
 						position = { x = 430 y = 98 }
 						size = { x = 42 y = 32 }
@@ -4638,6 +4688,9 @@ guiTypes = {
 						size = { x = 27 y = 26 }
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_adm_tech_governing_capacity_value"
 						position = { x = 492 y = 125 }
 						size = { x = 42 y = 32 }
@@ -4652,6 +4705,9 @@ guiTypes = {
 					position = { x = 7 y = 273 }
 					size = { x = 536 y = 148 }
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_dip_tech"
 						position = { x = 84 y = 13 }
 						size = { x = 256 y = 32 }
@@ -4665,6 +4721,9 @@ guiTypes = {
 						spriteType = "GFX_prov_modifier_bg"
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_dip_current_tech_level"
 						position = { x = 52 y = 10 }
 						size = { x = 30 y = 32 }
@@ -4673,10 +4732,11 @@ guiTypes = {
 						mercator_binding = "tech_dip_level"
 						mercator_tooltip = "Diplomatic technology level {tech_dip_level}."
 					}
-					iconType = {
+					guiButtonType = {
 						name = "technology_dip_tech_research"
 						position = { x = 25 y = 42 }
-						spriteType = "GFX_technology_view_research"
+						quadTextureSprite = "GFX_technology_view_research"
+						mercator_enabled_when = "tech_dip_affordable" # FUN_141009350: enabled once the power covers the cost
 						mercator_action = "research_tech"
 						mercator_argument = "2"
 						mercator_tooltip = "Research {tech_dip_next}: {tech_dip_cost} diplomatic power (you have {tech_dip_power}). Cost 600 x (1 {tech_dip_modifier}): time {tech_dip_time}, ahead of time {tech_dip_ahead}, institutions {tech_dip_institutions}, and cost modifiers."
@@ -4688,6 +4748,9 @@ guiTypes = {
 						size = { x = 34 y = 34 }
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_dip_tech_research_name"
 						position = { x = 35 y = 49 }
 						size = { x = 165 y = 42 }
@@ -4695,6 +4758,32 @@ guiTypes = {
 						format = "left"
 						mercator_binding = "tech_dip_research"
 						mercator_tooltip = "Next: {tech_dip_next} (from {tech_dip_next_year}): {tech_dip_cost} diplomatic power."
+					}
+					iconType = {
+						name = "technology_dip_power_progress"
+						# GFX_technologyView_progressbar (151 x 11) at power_progress (41, 138): power over cost.
+						position = { x = 41 y = 138 }
+						size = { x = 151 y = 11 }
+						mercator_sprite_binding = "tech_progress_texture"
+						mercator_progress = "tech_dip_progress"
+					}
+					iconType = {
+						name = "technology_dip_required_institution_1"
+						# required_institutions_box (290, 16): EU4's capture has the icon 26 px square at x 375, 5 px above the box.
+						position = { x = 375 y = 11 }
+						size = { x = 26 y = 26 }
+						mercator_sprite_binding = "tech_dip_inst1_sprite"
+						mercator_frame_binding = "tech_dip_inst1_frame"
+						mercator_when = "tech_dip_inst1_sprite"
+					}
+					iconType = {
+						name = "technology_dip_required_institution_2"
+						# required_institutions_box (290, 16): EU4's capture has the icon 26 px square at x 375, 5 px above the box.
+						position = { x = 345 y = 11 }
+						size = { x = 26 y = 26 }
+						mercator_sprite_binding = "tech_dip_inst2_sprite"
+						mercator_frame_binding = "tech_dip_inst2_frame"
+						mercator_when = "tech_dip_inst2_sprite"
 					}
 					iconType = {
 						name = "technology_dip_power_progress_frame"
@@ -4707,14 +4796,16 @@ guiTypes = {
 						spriteType = "GFX_icon_time"
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_dip_time_value"
 						position = { x = 430 y = 10 }
 						size = { x = 64 y = 32 }
 						font = "vic_22"
 						format = "left"
-						mercator_binding = "tech_dip_ahead"
-						mercator_color = "150 140 120"
-						mercator_tooltip = "Ahead-of-time cost of the next level: 10% for each year before {tech_dip_next_year}."
+						mercator_binding = "tech_dip_time_shown"
+						mercator_tooltip = "Cost modifiers, institution penalty and 10% a year the current level is ahead of its time (EU4's time_value). The next level costs {tech_dip_cost} ({tech_dip_modifier})."
 					}
 					iconType = {
 						name = "technology_dip_tech_nav_heavy_ship"
@@ -4724,6 +4815,9 @@ guiTypes = {
 						frame = 4
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_dip_tech_nav_heavy_ship_name"
 						position = { x = 237 y = 43 }
 						size = { x = 160 y = 32 }
@@ -4740,6 +4834,9 @@ guiTypes = {
 						frame = 5
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_dip_tech_nav_light_ship_name"
 						position = { x = 237 y = 73 }
 						size = { x = 160 y = 32 }
@@ -4756,6 +4853,9 @@ guiTypes = {
 						frame = 6
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_dip_tech_nav_galley_name"
 						position = { x = 237 y = 102 }
 						size = { x = 160 y = 32 }
@@ -4772,6 +4872,9 @@ guiTypes = {
 						frame = 7
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_dip_tech_nav_transport_name"
 						position = { x = 237 y = 131 }
 						size = { x = 160 y = 32 }
@@ -4791,6 +4894,9 @@ guiTypes = {
 						spriteType = "GFX_accepted_cultures"
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_dip_tech_accepted_cultures_value"
 						position = { x = 500 y = 130 }
 						size = { x = 42 y = 32 }
@@ -4805,6 +4911,9 @@ guiTypes = {
 						spriteType = "GFX_engagement_width_icon"
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_dip_tech_engagement_value"
 						position = { x = 352 y = 130 }
 						size = { x = 44 y = 32 }
@@ -4820,6 +4929,9 @@ guiTypes = {
 						size = { x = 32 y = 32 }
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_dip_tech_naval_morale_value"
 						position = { x = 426 y = 102 }
 						size = { x = 48 y = 32 }
@@ -4835,6 +4947,9 @@ guiTypes = {
 						spriteType = "GFX_icon_maintenance"
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_dip_tech_maintenance_value"
 						position = { x = 426 y = 74 }
 						size = { x = 48 y = 32 }
@@ -4850,6 +4965,9 @@ guiTypes = {
 						spriteType = "GFX_icon_trade_efficiency"
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_dip_tech_trade_efficiency_value"
 						position = { x = 426 y = 44 }
 						size = { x = 48 y = 32 }
@@ -4864,6 +4982,9 @@ guiTypes = {
 						spriteType = "GFX_icon_trade_range"
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_dip_tech_trade_range_value"
 						position = { x = 492 y = 44 }
 						size = { x = 48 y = 32 }
@@ -4878,6 +4999,9 @@ guiTypes = {
 						spriteType = "GFX_icon_tech_range"
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_dip_tech_range_value"
 						position = { x = 492 y = 74 }
 						size = { x = 48 y = 32 }
@@ -4893,6 +5017,9 @@ guiTypes = {
 						size = { x = 32 y = 32 }
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_dip_tech_colonial_growth_value"
 						position = { x = 492 y = 102 }
 						size = { x = 48 y = 32 }
@@ -4913,6 +5040,9 @@ guiTypes = {
 					position = { x = 7 y = 421 }
 					size = { x = 536 y = 148 }
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_mil_tech"
 						position = { x = 84 y = 12 }
 						size = { x = 256 y = 32 }
@@ -4926,6 +5056,9 @@ guiTypes = {
 						spriteType = "GFX_prov_modifier_bg"
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_mil_current_tech_level"
 						position = { x = 52 y = 9 }
 						size = { x = 30 y = 32 }
@@ -4934,10 +5067,11 @@ guiTypes = {
 						mercator_binding = "tech_mil_level"
 						mercator_tooltip = "Military technology level {tech_mil_level}."
 					}
-					iconType = {
+					guiButtonType = {
 						name = "technology_mil_tech_research"
 						position = { x = 25 y = 41 }
-						spriteType = "GFX_technology_view_research"
+						quadTextureSprite = "GFX_technology_view_research"
+						mercator_enabled_when = "tech_mil_affordable" # FUN_141009350: enabled once the power covers the cost
 						mercator_action = "research_tech"
 						mercator_argument = "3"
 						mercator_tooltip = "Research {tech_mil_next}: {tech_mil_cost} military power (you have {tech_mil_power}). Cost 600 x (1 {tech_mil_modifier}): time {tech_mil_time}, ahead of time {tech_mil_ahead}, institutions {tech_mil_institutions}, and cost modifiers."
@@ -4949,6 +5083,9 @@ guiTypes = {
 						size = { x = 34 y = 34 }
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_mil_tech_research_name"
 						position = { x = 35 y = 48 }
 						size = { x = 165 y = 42 }
@@ -4956,6 +5093,32 @@ guiTypes = {
 						format = "left"
 						mercator_binding = "tech_mil_research"
 						mercator_tooltip = "Next: {tech_mil_next} (from {tech_mil_next_year}): {tech_mil_cost} military power."
+					}
+					iconType = {
+						name = "technology_mil_power_progress"
+						# GFX_technologyView_progressbar (151 x 11) at power_progress (41, 136): power over cost.
+						position = { x = 41 y = 136 }
+						size = { x = 151 y = 11 }
+						mercator_sprite_binding = "tech_progress_texture"
+						mercator_progress = "tech_mil_progress"
+					}
+					iconType = {
+						name = "technology_mil_required_institution_1"
+						# required_institutions_box (290, 15): EU4's capture has the icon 26 px square at x 375, 5 px above the box.
+						position = { x = 375 y = 10 }
+						size = { x = 26 y = 26 }
+						mercator_sprite_binding = "tech_mil_inst1_sprite"
+						mercator_frame_binding = "tech_mil_inst1_frame"
+						mercator_when = "tech_mil_inst1_sprite"
+					}
+					iconType = {
+						name = "technology_mil_required_institution_2"
+						# required_institutions_box (290, 15): EU4's capture has the icon 26 px square at x 375, 5 px above the box.
+						position = { x = 345 y = 10 }
+						size = { x = 26 y = 26 }
+						mercator_sprite_binding = "tech_mil_inst2_sprite"
+						mercator_frame_binding = "tech_mil_inst2_frame"
+						mercator_when = "tech_mil_inst2_sprite"
 					}
 					iconType = {
 						name = "technology_mil_power_progress_frame"
@@ -4968,14 +5131,16 @@ guiTypes = {
 						spriteType = "GFX_icon_time"
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_mil_time_value"
 						position = { x = 430 y = 9 }
 						size = { x = 64 y = 32 }
 						font = "vic_22"
 						format = "left"
-						mercator_binding = "tech_mil_ahead"
-						mercator_color = "150 140 120"
-						mercator_tooltip = "Ahead-of-time cost of the next level: 10% for each year before {tech_mil_next_year}."
+						mercator_binding = "tech_mil_time_shown"
+						mercator_tooltip = "Cost modifiers, institution penalty and 10% a year the current level is ahead of its time (EU4's time_value). The next level costs {tech_mil_cost} ({tech_mil_modifier})."
 					}
 					iconType = {
 						name = "technology_mil_tech_unit_infantry"
@@ -4985,6 +5150,9 @@ guiTypes = {
 						frame = 1
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_mil_tech_unit_infantry_name"
 						position = { x = 238 y = 34 }
 						size = { x = 164 y = 32 }
@@ -5000,6 +5168,9 @@ guiTypes = {
 						size = { x = 27 y = 27 }
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 2: text inset 2 px and drawn from the top.
+						mercator_padding = { x = 2 y = 2 }
+						mercator_valign = "top"
 						name = "technology_mil_tech_inf_fire_value"
 						position = { x = 264 y = 52 }
 						size = { x = 48 y = 32 }
@@ -5015,6 +5186,9 @@ guiTypes = {
 						size = { x = 27 y = 27 }
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 2: text inset 2 px and drawn from the top.
+						mercator_padding = { x = 2 y = 2 }
+						mercator_valign = "top"
 						name = "technology_mil_tech_inf_shock_value"
 						position = { x = 336 y = 52 }
 						size = { x = 48 y = 32 }
@@ -5031,6 +5205,9 @@ guiTypes = {
 						frame = 2
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_mil_tech_unit_cavalry_name"
 						position = { x = 238 y = 73 }
 						size = { x = 164 y = 32 }
@@ -5046,6 +5223,9 @@ guiTypes = {
 						size = { x = 27 y = 27 }
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 2: text inset 2 px and drawn from the top.
+						mercator_padding = { x = 2 y = 2 }
+						mercator_valign = "top"
 						name = "technology_mil_tech_cav_fire_value"
 						position = { x = 264 y = 91 }
 						size = { x = 48 y = 32 }
@@ -5061,6 +5241,9 @@ guiTypes = {
 						size = { x = 27 y = 27 }
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 2: text inset 2 px and drawn from the top.
+						mercator_padding = { x = 2 y = 2 }
+						mercator_valign = "top"
 						name = "technology_mil_tech_cav_shock_value"
 						position = { x = 336 y = 91 }
 						size = { x = 48 y = 32 }
@@ -5077,6 +5260,9 @@ guiTypes = {
 						frame = 3
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_mil_tech_unit_artillery_name"
 						position = { x = 238 y = 112 }
 						size = { x = 164 y = 32 }
@@ -5092,6 +5278,9 @@ guiTypes = {
 						size = { x = 27 y = 27 }
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 2: text inset 2 px and drawn from the top.
+						mercator_padding = { x = 2 y = 2 }
+						mercator_valign = "top"
 						name = "technology_mil_tech_art_fire_value"
 						position = { x = 264 y = 131 }
 						size = { x = 48 y = 32 }
@@ -5107,6 +5296,9 @@ guiTypes = {
 						size = { x = 27 y = 27 }
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 2: text inset 2 px and drawn from the top.
+						mercator_padding = { x = 2 y = 2 }
+						mercator_valign = "top"
 						name = "technology_mil_tech_art_shock_value"
 						position = { x = 336 y = 132 }
 						size = { x = 48 y = 32 }
@@ -5122,6 +5314,9 @@ guiTypes = {
 						size = { x = 32 y = 32 }
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_mil_tech_land_morale_value"
 						position = { x = 420 y = 84 }
 						size = { x = 52 y = 25 }
@@ -5137,6 +5332,9 @@ guiTypes = {
 						spriteType = "GFX_icon_supply_limit"
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_mil_tech_supply_limit_value"
 						position = { x = 420 y = 114 }
 						size = { x = 52 y = 25 }
@@ -5151,6 +5349,9 @@ guiTypes = {
 						spriteType = "GFX_icon_military_tactics"
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_mil_tech_military_tactics_value"
 						position = { x = 493 y = 54 }
 						size = { x = 44 y = 32 }
@@ -5165,6 +5366,9 @@ guiTypes = {
 						spriteType = "GFX_icon_combat_width"
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_mil_tech_combatwidth_value"
 						position = { x = 492 y = 84 }
 						size = { x = 44 y = 32 }
@@ -5179,6 +5383,9 @@ guiTypes = {
 						spriteType = "GFX_icon_maneuver"
 					}
 					instantTextBoxType = {
+						# EU4 borderSize 4: text inset 4 px and drawn from the top.
+						mercator_padding = { x = 4 y = 4 }
+						mercator_valign = "top"
 						name = "technology_mil_tech_maneuver_value"
 						position = { x = 420 y = 54 }
 						size = { x = 54 y = 25 }
@@ -5198,152 +5405,161 @@ guiTypes = {
 					name = "technology_show_institutions"
 					position = { x = 21 y = 114 }
 					quadTextureSprite = "GFX_institutions_large_icon"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Institutions: each spreads through provinces from where it appears. Embrace one with the icons to the right once 10% of your development has it."
+					mercator_action = "toggle"
+					mercator_argument = "technology_institutions"
+					mercator_tooltip = "Institutions: each spreads through provinces from where it appears. Click to show them; embrace one with its icon once 10% of your development has it."
 				}
-				iconType = {
-					name = "technology_institution_1"
-					position = { x = 62 y = 128 }
-					spriteType = "GFX_tech_institution_feudalism"
-					scale = 0.64
-					mercator_action = "embrace_institution"
-					mercator_argument = "1"
-					mercator_tooltip = "{inst_1_tooltip}"
-				}
-				instantTextBoxType = {
-					name = "technology_institution_1_share"
-					position = { x = 86 y = 131 }
-					size = { x = 24 y = 16 }
-					font = "vic_18"
-					format = "left"
-					mercator_binding = "inst_1_share"
-					mercator_color = "150 140 120"
-				}
-				iconType = {
-					name = "technology_institution_2"
-					position = { x = 110 y = 128 }
-					spriteType = "GFX_tech_institution_renaissance"
-					scale = 0.64
-					mercator_action = "embrace_institution"
-					mercator_argument = "2"
-					mercator_tooltip = "{inst_2_tooltip}"
-				}
-				instantTextBoxType = {
-					name = "technology_institution_2_share"
-					position = { x = 134 y = 131 }
-					size = { x = 24 y = 16 }
-					font = "vic_18"
-					format = "left"
-					mercator_binding = "inst_2_share"
-					mercator_color = "150 140 120"
-				}
-				iconType = {
-					name = "technology_institution_3"
-					position = { x = 158 y = 128 }
-					spriteType = "GFX_tech_institution_new_world_i"
-					scale = 0.64
-					mercator_action = "embrace_institution"
-					mercator_argument = "3"
-					mercator_tooltip = "{inst_3_tooltip}"
-				}
-				instantTextBoxType = {
-					name = "technology_institution_3_share"
-					position = { x = 182 y = 131 }
-					size = { x = 24 y = 16 }
-					font = "vic_18"
-					format = "left"
-					mercator_binding = "inst_3_share"
-					mercator_color = "150 140 120"
-				}
-				iconType = {
-					name = "technology_institution_4"
-					position = { x = 206 y = 128 }
-					spriteType = "GFX_tech_institution_printing_press"
-					scale = 0.64
-					mercator_action = "embrace_institution"
-					mercator_argument = "4"
-					mercator_tooltip = "{inst_4_tooltip}"
-				}
-				instantTextBoxType = {
-					name = "technology_institution_4_share"
-					position = { x = 230 y = 131 }
-					size = { x = 24 y = 16 }
-					font = "vic_18"
-					format = "left"
-					mercator_binding = "inst_4_share"
-					mercator_color = "150 140 120"
-				}
-				iconType = {
-					name = "technology_institution_5"
-					position = { x = 254 y = 128 }
-					spriteType = "GFX_tech_institution_global_trade"
-					scale = 0.64
-					mercator_action = "embrace_institution"
-					mercator_argument = "5"
-					mercator_tooltip = "{inst_5_tooltip}"
-				}
-				instantTextBoxType = {
-					name = "technology_institution_5_share"
-					position = { x = 278 y = 131 }
-					size = { x = 24 y = 16 }
-					font = "vic_18"
-					format = "left"
-					mercator_binding = "inst_5_share"
-					mercator_color = "150 140 120"
-				}
-				iconType = {
-					name = "technology_institution_6"
-					position = { x = 302 y = 128 }
-					spriteType = "GFX_tech_institution_manufactories"
-					scale = 0.64
-					mercator_action = "embrace_institution"
-					mercator_argument = "6"
-					mercator_tooltip = "{inst_6_tooltip}"
-				}
-				instantTextBoxType = {
-					name = "technology_institution_6_share"
-					position = { x = 326 y = 131 }
-					size = { x = 24 y = 16 }
-					font = "vic_18"
-					format = "left"
-					mercator_binding = "inst_6_share"
-					mercator_color = "150 140 120"
-				}
-				iconType = {
-					name = "technology_institution_7"
-					position = { x = 350 y = 128 }
-					spriteType = "GFX_tech_institution_enlightenment"
-					scale = 0.64
-					mercator_action = "embrace_institution"
-					mercator_argument = "7"
-					mercator_tooltip = "{inst_7_tooltip}"
-				}
-				instantTextBoxType = {
-					name = "technology_institution_7_share"
-					position = { x = 374 y = 131 }
-					size = { x = 24 y = 16 }
-					font = "vic_18"
-					format = "left"
-					mercator_binding = "inst_7_share"
-					mercator_color = "150 140 120"
-				}
-				iconType = {
-					name = "technology_institution_8"
-					position = { x = 398 y = 128 }
-					spriteType = "GFX_tech_institution_industrialization"
-					scale = 0.64
-					mercator_action = "embrace_institution"
-					mercator_argument = "8"
-					mercator_tooltip = "{inst_8_tooltip}"
-				}
-				instantTextBoxType = {
-					name = "technology_institution_8_share"
-					position = { x = 422 y = 131 }
-					size = { x = 24 y = 16 }
-					font = "vic_18"
-					format = "left"
-					mercator_binding = "inst_8_share"
-					mercator_color = "150 140 120"
+				# EU4 shows the institutions in their own window (institutions_window) behind show_institutions; here the icons
+				# stay hidden until that button is clicked, so the day-zero view is EU4's.
+				containerWindowType = {
+					name = "technology_institutions"
+					position = { x = 0 y = 0 }
+					size = { x = 582 y = 600 }
+					mercator_collapsed = "yes"
+					iconType = {
+						name = "technology_institution_1"
+						position = { x = 62 y = 128 }
+						spriteType = "GFX_tech_institution_feudalism"
+						scale = 0.64
+						mercator_action = "embrace_institution"
+						mercator_argument = "1"
+						mercator_tooltip = "{inst_1_tooltip}"
+					}
+					instantTextBoxType = {
+						name = "technology_institution_1_share"
+						position = { x = 86 y = 131 }
+						size = { x = 24 y = 16 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "inst_1_share"
+						mercator_color = "150 140 120"
+					}
+					iconType = {
+						name = "technology_institution_2"
+						position = { x = 110 y = 128 }
+						spriteType = "GFX_tech_institution_renaissance"
+						scale = 0.64
+						mercator_action = "embrace_institution"
+						mercator_argument = "2"
+						mercator_tooltip = "{inst_2_tooltip}"
+					}
+					instantTextBoxType = {
+						name = "technology_institution_2_share"
+						position = { x = 134 y = 131 }
+						size = { x = 24 y = 16 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "inst_2_share"
+						mercator_color = "150 140 120"
+					}
+					iconType = {
+						name = "technology_institution_3"
+						position = { x = 158 y = 128 }
+						spriteType = "GFX_tech_institution_new_world_i"
+						scale = 0.64
+						mercator_action = "embrace_institution"
+						mercator_argument = "3"
+						mercator_tooltip = "{inst_3_tooltip}"
+					}
+					instantTextBoxType = {
+						name = "technology_institution_3_share"
+						position = { x = 182 y = 131 }
+						size = { x = 24 y = 16 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "inst_3_share"
+						mercator_color = "150 140 120"
+					}
+					iconType = {
+						name = "technology_institution_4"
+						position = { x = 206 y = 128 }
+						spriteType = "GFX_tech_institution_printing_press"
+						scale = 0.64
+						mercator_action = "embrace_institution"
+						mercator_argument = "4"
+						mercator_tooltip = "{inst_4_tooltip}"
+					}
+					instantTextBoxType = {
+						name = "technology_institution_4_share"
+						position = { x = 230 y = 131 }
+						size = { x = 24 y = 16 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "inst_4_share"
+						mercator_color = "150 140 120"
+					}
+					iconType = {
+						name = "technology_institution_5"
+						position = { x = 254 y = 128 }
+						spriteType = "GFX_tech_institution_global_trade"
+						scale = 0.64
+						mercator_action = "embrace_institution"
+						mercator_argument = "5"
+						mercator_tooltip = "{inst_5_tooltip}"
+					}
+					instantTextBoxType = {
+						name = "technology_institution_5_share"
+						position = { x = 278 y = 131 }
+						size = { x = 24 y = 16 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "inst_5_share"
+						mercator_color = "150 140 120"
+					}
+					iconType = {
+						name = "technology_institution_6"
+						position = { x = 302 y = 128 }
+						spriteType = "GFX_tech_institution_manufactories"
+						scale = 0.64
+						mercator_action = "embrace_institution"
+						mercator_argument = "6"
+						mercator_tooltip = "{inst_6_tooltip}"
+					}
+					instantTextBoxType = {
+						name = "technology_institution_6_share"
+						position = { x = 326 y = 131 }
+						size = { x = 24 y = 16 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "inst_6_share"
+						mercator_color = "150 140 120"
+					}
+					iconType = {
+						name = "technology_institution_7"
+						position = { x = 350 y = 128 }
+						spriteType = "GFX_tech_institution_enlightenment"
+						scale = 0.64
+						mercator_action = "embrace_institution"
+						mercator_argument = "7"
+						mercator_tooltip = "{inst_7_tooltip}"
+					}
+					instantTextBoxType = {
+						name = "technology_institution_7_share"
+						position = { x = 374 y = 131 }
+						size = { x = 24 y = 16 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "inst_7_share"
+						mercator_color = "150 140 120"
+					}
+					iconType = {
+						name = "technology_institution_8"
+						position = { x = 398 y = 128 }
+						spriteType = "GFX_tech_institution_industrialization"
+						scale = 0.64
+						mercator_action = "embrace_institution"
+						mercator_argument = "8"
+						mercator_tooltip = "{inst_8_tooltip}"
+					}
+					instantTextBoxType = {
+						name = "technology_institution_8_share"
+						position = { x = 422 y = 131 }
+						size = { x = 24 y = 16 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "inst_8_share"
+						mercator_color = "150 140 120"
+					}
 				}
 				iconType = {
 					name = "technology_innovativeness_icon"
@@ -5354,11 +5570,12 @@ guiTypes = {
 					name = "technology_innovativeness_text"
 					position = { x = 453 y = 125 }
 					size = { x = 50 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_valign = "top"
 					font = "vic_22"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Innovativeness: not simulated yet."
+					text = "0.0"
+					mercator_tooltip = "Innovativeness: 0 for every country at the start; its growth is not simulated yet."
 				}
 			}
 			containerWindowType = {

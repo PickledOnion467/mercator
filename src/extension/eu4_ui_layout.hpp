@@ -36,6 +36,7 @@ struct preview_widget {
 	bool fit_offset_fixed = false;       // mercator_fit_offset = "fixed": fitting shrinks the widget, not its offset
 	ui::layout_rect source{};            // mercator_source/_size: draw only this texel rectangle of the sprite
 	int padding_x = 0, padding_y = 0;    // mercator_padding: text inset inside the widget
+	bool valign_top = false;             // mercator_valign = "top": text starts at the top inset, as EU4's borderSize places it
 	std::optional<uint32_t> color;       // mercator_color: "R G B" text ink, 0x00BBGGRR
 	bool shadow = false;                 // mercator_shadow: soft drop shadow behind text
 	int text_size = 0;                   // mercator_text_size: fallback-face pixel height in layout units

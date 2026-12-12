@@ -261,6 +261,21 @@ FUN_14101d300's three figures, Send / Change), in EU4's order by our trade power
 | Income for power with no collection or transfer (indicator 3) | FUN_140b5fd20 | blank | UI (not traced) |
 | Sort headers | sort | drawn only | UI |
 
+### Technology tab (3440x1440, UI at 1:1)
+
+Matches EU4: text inset and top-aligned as EU4's borderSize places it (new mercator_valign = "top"), the time value
+(FUN_141009350: cost modifiers + institution penalty + TECH_AHEAD_OF_TIME per year the *current* level is ahead, which
+FUN_140b6e820 reads; 0% for France at the start), the required institution icon (green when embraced), the research
+button greyed while the power is short of the cost, the progress bar (power over cost), innovativeness 0.0 and the
+plain red bar (the institution icons moved behind the book button, as EU4 keeps them in institutions_window).
+
+| Gap | EU4 | Mercator | Kind |
+| --- | --- | --- | --- |
+| Research items (temple, marketplace and trade range, ...) under the next level | icons | empty | UI (FUN_141009b10 not traced) |
+| Progress bars (power over cost) | about 10% each | adm and dip nearly empty | simulation (monarch power at the start) |
+| Institutions window (overlay, spread, embrace cost) | its own window | icons toggled in the bar | UI |
+| Innovativeness | grows | 0.0 always | simulation |
+
 ## Input
 
 - EU4's province window tabs need the button held (a 60 ms SendInput press did nothing; a press held for one second worked).

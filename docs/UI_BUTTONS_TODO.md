@@ -72,6 +72,8 @@ Kinds:
 
 ### Technology, religion, court, subjects
 
+Technology: technology_show_institutions now toggles the institution icons (EU4 opens institutions_window instead: UI).
+
 | Button(s) | Needs | Kind |
 | --- | --- | --- |
 | technology_show_institutions | The institution view toggle | UI |
