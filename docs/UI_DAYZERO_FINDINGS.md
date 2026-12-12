@@ -59,6 +59,7 @@ EU4 reference `ref3440/03_province_window.png`; Mercator before `merc3440/03_pro
 | War score cost | 40% | - | 30%: FUN_140a18540 with the player as demander (shared with the peace AI's province cost), whole percent; the gap is Notre-Dame, since Mercator has no great projects (GREAT_PROJECT_WARSCORE_COST_MODIFIER 33%: 30 x 1.33 = 40) | binding; simulation |
 | No Objective, siege view | straight 148x32 button; siege icon greyed | dim event button; no siege icon | GFX_button_straight_148_32 at EU4's spot; GFX_button_show_siege, enabled only during a siege | layout |
 | Manpower | 2,100 | 1,750 | unchanged | simulation |
+| Header icons | capital crown and main trade port crate, 36 px apart | crown only | GFX_have_trade_port with Wealth of Nations in the player's main trade port (FUN_14134a530). The trade port is the capital, coastal or not: all 901 countries in the 1444 save have trade_port = capital. Icons moved to EU4's spacing | rule; layout |
 | Return province, client state | two greyed buttons under Autonomy | none | GFX_return_province_button / GFX_client_state_button in the player's provinces with Common Sense / Art of War (FUN_141373fd0, FUN_141373550); disabled with EU4's capital reasons (FUN_1409fdef0, FUN_1403dd270); neither action is simulated | feature |
 | Exploit development bars | red, grey, red | none | GFX_exploit_button under each development button, shown with Cradle of Civilization (FUN_141373fd0); enabled by FUN_140407350's checks: owned, core, not occupied or besieged, base value 2+, production also needs sailors (Paris has none: grey). The cooldown and per-type scripted triggers are not modelled | feature |
 | Trade pie | ~25% red | none | drawn (new `mercator_pie` widget): the share of the node's ducats leaving it, outgoing / (local + incoming), whole percent, red (0.65, 0.23, 0.23) against green (FUN_141371e40; PART_OF_OUTGOING). Mercator sends about 40% out of Champagne: the gap is the trade simulation's retention | feature; simulation |
@@ -86,7 +87,7 @@ Simulation findings from this page (not fixed in UI work, since they change simu
   and local_institution_spread.
 - Development cost 68 against 65, and fort defence 0% against 1%: not traced yet.
 
-Still missing in Mercator (layout or features): the second header button, the institution line (0.00% and its bar), the Great Projects panel (Notre-Dame, Versailles), and the trade post button
+Still missing in Mercator (layout or features): the institution line (0.00% and its bar), the Great Projects panel (Notre-Dame, Versailles), and the trade post button
 (shown behind an unidentified check, FUN_140975a60; Mercator has no trade posts). The pie's glass overlay blends darker
 than EU4's.
 

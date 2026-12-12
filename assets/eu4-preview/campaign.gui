@@ -13241,21 +13241,21 @@ guiTypes = {
 				mercator_when = "!area_view_open"
 				iconType = {
 					name = "capital_marker"
-					position = { x = 10 y = 51 }
+					position = { x = 35 y = 51 }
 					spriteType = "GFX_have_capital"
 					mercator_when = "province_capital"
 					mercator_tooltip = "{province_capital}"
 				}
 				iconType = {
 					name = "trade_port_marker"
-					position = { x = 40 y = 51 }
+					position = { x = 71 y = 51 }
 					spriteType = "GFX_have_trade_port"
 					mercator_when = "province_main_trade_port"
-					mercator_tooltip = "Main trade port: a coastal capital is the main trade port unless another port is chosen."
+					mercator_tooltip = "Main trade port: the capital, until another port is chosen."
 				}
 				iconType = {
 					name = "parliament_marker"
-					position = { x = 70 y = 51 }
+					position = { x = 107 y = 51 }
 					spriteType = "GFX_have_parliament_icon"
 					mercator_when = "province_parliament"
 					mercator_tooltip = "{province_parliament}"

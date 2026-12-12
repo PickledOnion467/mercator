@@ -3675,7 +3675,11 @@ class preview_world_interface {
 				if(condition == "province_nonland") return province_panel && !province_land;
 				if(condition == "province_landscape_available") return landscape;
 				if(condition == "province_capital") return province_capital;
-				if(condition == "province_main_trade_port") return province_capital && profile.coastal;
+				// have_trade_port (FUN_14134a530): with Wealth of Nations (flag 0x14233ff50), in the player's province that is its
+				// country's main trade port (+0x14d0). Every country's trade_port is its capital in the 1444 save, coastal or not,
+				// and Mercator has no command that moves it.
+				if(condition == "province_main_trade_port") return province_capital && owner && owner == player &&
+					std::ranges::find(catalog.active_dlcs, std::string("Wealth of Nations")) != catalog.active_dlcs.end();
 				if(condition == "province_fort") return province_land && profile.fort_level > 0;
 				if(condition == "province_occupied") return occupied;
 				if(condition == "province_besieged") return province_land && std::ranges::any_of(catalog.sieges, [&](auto const& k) { return k.province == province; });
