@@ -1,8 +1,8 @@
 #pragma once
-// The AI fabricates claims (eu4.exe's fabricate-claim diplomatic action, vtable 141c7dfe0; docs/EU4_AI_TRACE.md
-// "Fabricating claims").
+// The AI fabricates claims (eu4.exe's fabricate-claim diplomatic action, vtable 141c7dfd8 - the object FUN_140586450
+// builds; docs/EU4_AI_TRACE.md "Fabricating claims").
 //
-// The AI's score for a province (FUN_140576a40, vtable +0xc0), in thousandths:
+// The AI's score for a province (FUN_140576a40, vtable +0xc8), in thousandths:
 //  - 0 when the actor already claims it (province +0x4c0) or holds a core (FUN_140098840), when the owner is the actor's
 //    overlord (+0x18f0) or an ally (FUN_140a68d50 on the relation);
 //  - v = the province's value in the actor's conquest list (+0x470, the save's conquer_prov: here ai_wanted + ai_scored);
@@ -20,25 +20,28 @@
 // the divisor FUN_140aefd80 and the +0x13a0 count above 5, the difficulty multipliers for a human target, and the
 // subject's path (VASSAL_FABRICATE_CLAIMS with the overlord's provinces: subjects do not fabricate here).
 //
-// The cost (FUN_140577350, vtable +0x110): FABRICATE_CLAIM_COST (20) x (1 + modifier 0xa2 fabricate_claims_cost,
+// The cost (FUN_140577350, vtable +0x118): FABRICATE_CLAIM_COST (20) x (1 + modifier 0xa2 fabricate_claims_cost,
 // + 0.5 when both countries are in the HRE, + FABRICATE_CLAIM_COST_MODIFIER_PER_CLAIM (0.25) x the actor's claims on the
-// target's provinces), at least 0.1 x, rounded to whole points, at most 90 diplomatic power. Validity (FUN_140576250):
-// not at war with the target, not natives (primitives: NATIVES_CANT_FABRICATE), not the target's subject.
-// On arrival (FUN_140575490, vtable +0x40) the cost is paid and FUN_140a069c0 adds the claim at once; a claim is lost
-// after CLAIM_LOSE (25) years (defines.lua).
+// target's provinces), at least 0.1 x, rounded to whole points, at most 90 (FABRICATE_CLAIM_CAPPED). It is paid in spy
+// network, not power: the action's +0x108 returns 1 (mov al,1) and its +0x100 0 (xor al,al), so the common check
+// FUN_1404e9d00 requires the actor's network in the owner (relation +0x18 x 10, thousandths) to hold the cost
+// (SPYNETWORKTOOSMALL) and asks for no diplomat (NODIPLOMATS / ENROUTE come from +0x100), and the send FUN_1404ea820 takes
+// round(cost x 100 / 1000) hundredths off that network ("Fabricate Claim will reduce the size of our Spy Network by $COST$
+// and give us a claim", FABRICATE_CLAIM_SELECT_DESC). The network is the owner's, or its overlord's when the owner is a
+// subject (FUN_1403b9fa0; taken as the top overlord). Validity (FUN_140576250): not at war with the target, not natives
+// (primitives: NATIVES_CANT_FABRICATE), not the target's subject. The send's +0x40 (FUN_140575490) adds the claim at
+// once (FUN_140a069c0); EU4's saves hold no fabrication in progress. A claim is lost after CLAIM_LOSE (25) years.
 //
 // The AI's choice (2026-12-11): fabricating is one of the actions the diplomacy tick's poster (FUN_140129b60) weighs, and
 // the tick sends only its best (preview_ai_alliance_day). The score, in points, is the province's score / 1000 times
 // the poster's usage factor: (1 - uses / (4 n))^2 (141dc17d8 = 4, 141dc1604 = 1; x 1000 + 0.5, whole thousandths), n the
 // number of action types in the country's usage map (+0x2748, size +0x2750) and uses the action's count (+0x14); none
-// when the map is empty. Sending an action with a power cost (FUN_1404ea820) adds 1 to its count and scales every count
-// by 4n / (4n + 1). Fabricating is the only power-costing action Mercator's AI sends, so its count alone sets the
-// factor: the fourth claim scores x 0.17, and the scores fall below DIPLOMATIC_ACTION_PROPOSE_SCORE after a handful.
-// Choices (noted in docs/UNATTENDED_REPORT_2026-12-09.md): the cost is taken when the diplomat leaves; the diplomat is
-// busy until it arrives; the travel time is the capital's distance to the province / DIPLOMAT_SPEED (20) days, rounded
-// up (the travel formula is inferred).
+// when the map is empty. Sending an action that spends spy network (+0x108) adds 1 to its count and scales every count
+// by 4n / (4n + 1). Fabricating is the only such action Mercator's AI sends, so its count alone sets the factor.
+// The AI builds the networks first (eu4_preview_spy_networks.hpp), scored by these same province scores.
 #include "eu4_preview_ai_threat.hpp"
 #include "eu4_preview_ai_coalitions.hpp"
+#include "eu4_preview_spy_networks.hpp"
 #include <unordered_map>
 
 namespace extension {
@@ -107,22 +110,9 @@ inline int preview_fabricate_score(preview_catalog const& catalog, unsigned acto
 	else if(prof.hre && actor_hre) score = int(int64_t(score) * permille("NAI.DIPLOMATIC_ACTION_FABRICATE_CLAIM_HRE_FACTOR", 0.75) / 1000);
 	return score;
 }
-// The month's fabrications: diplomats arriving add their claims and claims older than CLAIM_LOSE are lost. (The AI sends
-// its diplomats from the diplomacy tick: preview_ai_alliance_day.)
+// The month's fabricated claims: those older than CLAIM_LOSE are lost.
 inline void preview_ai_fabricate_month(preview_catalog& catalog, unsigned) {
-	static const bool debug = std::getenv("MERCATOR_AI_CLAIM_DEBUG") != nullptr;
 	const uint32_t today = uint32_t(catalog.today);
-	for(size_t i = 0; i < catalog.fabrications.size();) {
-		auto const f = catalog.fabrications[i];
-		if(f.day > today) { ++i; continue; }
-		catalog.fabrications.erase(catalog.fabrications.begin() + std::ptrdiff_t(i));
-		if(f.province >= catalog.province_profiles.size() || f.country >= catalog.countries.size() || !catalog.countries[f.country].owned) continue;
-		auto& claims = catalog.province_profiles[f.province].claim_countries;
-		if(catalog.owners[f.province] == f.country || std::ranges::find(claims, f.country) != claims.end()) continue;
-		claims.push_back(f.country);
-		catalog.fabricated_claims.push_back({f.province, f.country, today});
-		if(debug) std::fprintf(stderr, "ai claim %s on %u\n", catalog.countries[f.country].tag.c_str(), unsigned(catalog.province_profiles[f.province].original_id));
-	}
 	for(size_t i = 0; i < catalog.fabricated_claims.size();) {
 		auto const f = catalog.fabricated_claims[i];
 		if(today < f.day + uint32_t(std::max(0, catalog.defines.get_int("NCountry.CLAIM_LOSE", 25))) * 365u) { ++i; continue; }
@@ -148,9 +138,10 @@ inline void preview_ai_action_used(preview_country& k, std::string_view action) 
 	const float n4 = 4.0f * float(k.ai_action_uses.size());
 	for(auto& e : k.ai_action_uses) e.second = e.second * n4 / (n4 + 1.0f);
 }
-// The country's best province to fabricate a claim on and its score in thousandths (0: none, or the power is short).
-struct preview_fabricate_choice { uint16_t province = 0; int score = 0; };
-inline preview_fabricate_choice preview_ai_fabricate_pick(preview_catalog const& catalog, unsigned c) {
+// The fabricate claim scores (thousandths, above 0) of the provinces the country's AI wants, as FUN_140576a40 values
+// them: its wanted and scored provinces (country +0x470) and a domineering target's land, owned by a country it is not
+// at war with (FABRICATECLAIMDESC_AT_WAR). The fabricate pick and the spy network score (FUN_140586450) both read them.
+inline std::vector<std::pair<uint16_t, int>> preview_ai_fabricate_scores(preview_catalog const& catalog, unsigned c) {
 	auto const& k = catalog.countries[c];
 	if(!k.owned || k.overlord || catalog.primitive_tech_groups.contains(k.technology_group_key)) return {};
 	std::unordered_map<uint16_t, int> value;
@@ -159,31 +150,52 @@ inline preview_fabricate_choice preview_ai_fabricate_pick(preview_catalog const&
 	if(!k.ai_domineering.empty()) // a domineering target's provinces are scored at 400 (preview_fabricate_score)
 		for(size_t q = 1; q < catalog.owners.size(); ++q)
 			if(std::ranges::find(k.ai_domineering, catalog.owners[q]) != k.ai_domineering.end()) value.try_emplace(uint16_t(q), 0);
-	preview_fabricate_choice best;
+	std::vector<std::pair<uint16_t, int>> out;
 	for(auto const& [q, v] : value) {
 		const unsigned owner = q < catalog.owners.size() ? catalog.owners[q] : 0u;
 		if(!owner || preview_at_war(catalog, c, owner)) continue;
-		if(std::ranges::any_of(catalog.fabrications, [&](auto const& f) { return f.country == c && f.province == q; })) continue;
-		const int s = preview_fabricate_score(catalog, c, q, v);
-		if(s > best.score || (s == best.score && s > 0 && q < best.province)) best = {q, s};
+		if(const int s = preview_fabricate_score(catalog, c, q, v); s > 0) out.emplace_back(q, s);
 	}
-	if(!best.province || k.military.power[1] < preview_fabricate_cost(catalog, c, catalog.owners[best.province])) return {};
+	std::ranges::sort(out);
+	return out;
+}
+// The country whose network pays for a claim on owner's land: the owner, or its top overlord (FUN_1403b9fa0).
+inline unsigned preview_fabricate_network_country(preview_catalog const& catalog, unsigned owner) {
+	for(int guard = 0; guard < 8 && owner < catalog.countries.size() && catalog.countries[owner].overlord; ++guard) owner = catalog.countries[owner].overlord;
+	return owner;
+}
+inline bool preview_fabricate_affordable(preview_catalog const& catalog, unsigned c, uint16_t province) {
+	const unsigned owner = catalog.owners[province];
+	return preview_spy_network(catalog.countries[c], preview_fabricate_network_country(catalog, owner)) * 10 >= preview_fabricate_cost(catalog, c, owner) * 1000;
+}
+// The country's best province to fabricate a claim on that its spy network can pay for, and its score in thousandths.
+struct preview_fabricate_choice { uint16_t province = 0; int score = 0; };
+inline preview_fabricate_choice preview_ai_fabricate_pick(preview_catalog const& catalog, unsigned c, std::vector<std::pair<uint16_t, int>> const& scores) {
+	preview_fabricate_choice best;
+	for(auto const& [q, s] : scores)
+		if(s > best.score && preview_fabricate_affordable(catalog, c, q)) best = {q, s}; // sorted by province: ties keep the lowest
 	return best;
 }
-// Send the diplomat: pay the cost, count the action and start the journey.
+inline preview_fabricate_choice preview_ai_fabricate_pick(preview_catalog const& catalog, unsigned c) {
+	return preview_ai_fabricate_pick(catalog, c, preview_ai_fabricate_scores(catalog, c));
+}
+// Fabricate: the network pays the cost, the action is counted and the claim is made at once.
 inline void preview_ai_fabricate_send(preview_catalog& catalog, unsigned c, uint16_t province) {
 	static const bool debug = std::getenv("MERCATOR_AI_CLAIM_DEBUG") != nullptr;
 	auto& k = catalog.countries[c];
 	const unsigned owner = catalog.owners[province];
 	const int cost = preview_fabricate_cost(catalog, c, owner);
-	k.military.power[1] -= cost;
+	const unsigned holder = preview_fabricate_network_country(catalog, owner);
+	for(auto& [t, v] : k.spy_networks)
+		if(t == holder) v = std::clamp(v - preview_spy_hundredths(int64_t(cost) * 1000), 0, 10000);
 	preview_ai_action_used(k, "fabricate_claim");
-	double distance = 0;
-	if(catalog.map_size.x > 0 && k.capital) distance = preview_province_distance(catalog, k.capital, province, catalog.map_size);
-	const double speed = std::max(0.001, catalog.defines.get("NDiplomacy.DIPLOMAT_SPEED", 20.0));
-	catalog.fabrications.push_back({province, c, uint32_t(catalog.today) + uint32_t(std::ceil(distance / speed))});
-	if(debug) std::fprintf(stderr, "ai fabricate %s on %u (%s) cost %d uses %.2f\n", k.tag.c_str(), unsigned(catalog.province_profiles[province].original_id),
-		catalog.countries[owner].tag.c_str(), cost, k.ai_action_uses.empty() ? 0.0 : double(k.ai_action_uses.front().second));
+	auto& claims = catalog.province_profiles[province].claim_countries;
+	if(std::ranges::find(claims, c) == claims.end()) {
+		claims.push_back(c);
+		catalog.fabricated_claims.push_back({province, c, uint32_t(catalog.today)});
+	}
+	if(debug) std::fprintf(stderr, "ai fabricate %s on %u (%s) cost %d network %d uses %.2f\n", k.tag.c_str(), unsigned(catalog.province_profiles[province].original_id),
+		catalog.countries[owner].tag.c_str(), cost, preview_spy_network(k, holder), k.ai_action_uses.empty() ? 0.0 : double(k.ai_action_uses.front().second));
 }
 }
 }

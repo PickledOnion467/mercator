@@ -41,6 +41,7 @@
 #include "eu4_preview_war.hpp"
 #include "eu4_preview_colonies.hpp"
 #include "eu4_preview_ai_claims.hpp"
+#include "eu4_preview_spy_networks.hpp"
 #include <random>
 #include <numeric>
 #include <algorithm>
@@ -384,8 +385,7 @@ inline int preview_ai_improve_score(preview_catalog const& catalog, preview_alli
 inline int preview_free_diplomats(preview_catalog const& catalog, unsigned c, unsigned player) {
 	auto const& k = catalog.countries[c];
 	const int total = int(k.diplomats + (c == player ? 0.0 : catalog.ai_nation_diplomats));
-	const int fabricating = int(std::ranges::count_if(catalog.fabrications, [&](auto const& f) { return f.country == c; }));
-	return std::max(0, total - int(k.improving.size()) - fabricating);
+	return std::max(0, total - int(k.improving.size()) - int(k.spying.size()));
 }
 // The month's improvement (FUN_140a73ad0 from the mission's monthly update): every improving diplomat takes a step; one
 // whose target's entry has reached its max is free again, as is one whose target is gone. (eu4.exe staggers the
@@ -568,9 +568,9 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 	for(const auto a : due) {
 		auto& ca = catalog.countries[a];
 		if(ca.overlord || !inputs.provinces[a]) continue;
-		// At war the pass offers nothing but a claim (fabricating needs only peace with the province's owner).
+		// At war the pass offers nothing but a claim (fabricating needs only peace with the province's owner, and pays from
+		// the spy network without a diplomat).
 		if(preview_in_war(catalog, a)) {
-			if(preview_free_diplomats(catalog, a, player) < 1) continue;
 			const auto fab = preview_ai_fabricate_pick(catalog, a);
 			int score = int(int64_t(fab.score / 1000) * preview_ai_action_usage_factor(ca, "fabricate_claim") / 1000);
 			if(score < propose) continue; // alone in the pick, the poster's random term changes nothing
@@ -610,7 +610,7 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 		const preview_clock_profile _p("ai_alliance_scoring");
 		const int ignore_base = std::max(1, int(catalog.defines.get("NAI.FOREIGN_MINISTER_IGNORE_DISTANCE_BASE", 8.0)));
 		const int base_count = int(catalog.defines.get("NAI.FOREIGN_MINISTER_BASE_PROVINCE_COUNT", 2.0));
-		struct candidate { unsigned b; bool alliance; int alliance_score = 0, marriage = 0, improve = 0; };
+		struct candidate { unsigned b; bool alliance; int alliance_score = 0, marriage = 0, improve = 0; int64_t spy = 0; };
 		std::vector<candidate> candidates;
 		for(unsigned b = 1; b < n; ++b) {
 			if(b == a || b == player || !catalog.countries[b].owned || catalog.countries[b].overlord || !inputs.provinces[b]) continue;
@@ -624,9 +624,18 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 			const bool allied = std::ranges::find(ca.allies, b) != ca.allies.end();
 			candidates.push_back({b, !allied && (first_months || dice() % 5 == 0)});
 		}
+		// The fabricate claim scores feed both the claim and the spy network scores (FUN_140586450).
+		const bool may_send = preview_free_diplomats(catalog, a, player) >= 1;
+		std::vector<std::pair<uint16_t, int>> fab_scores;
+		if(may_send || !candidates.empty()) fab_scores = preview_ai_fabricate_scores(catalog, a);
+		const auto fab_best = preview_ai_fabricate_best_by_owner(catalog, fab_scores);
+		std::vector<unsigned> bordering_rivals;
+		for(auto const& [r, day] : ca.rivals)
+			if(r < n && catalog.countries[r].owned && preview_border_distance(catalog, cache.borders[a], cache.borders[r], map_size, true) == 0) bordering_rivals.push_back(r);
 		{
 			const preview_clock_profile _q("ai_alliance_scoring: offers");
 			const auto score = [&](candidate& c) {
+				c.spy = preview_ai_spy_score(catalog, a, c.b, fab_best, std::ranges::find(bordering_rivals, c.b) != bordering_rivals.end());
 				if(c.alliance) c.alliance_score = preview_ai_alliance_offer(catalog, x, a, c.b);
 				if(std::ranges::find(ca.royal_marriages, c.b) == ca.royal_marriages.end()) c.marriage = preview_ai_marriage_score(catalog, x, a, c.b);
 				if(std::ranges::find(ca.improving, c.b) == ca.improving.end()) c.improve = preview_ai_improve_score(catalog, x, a, c.b);
@@ -647,18 +656,31 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 			if(c.alliance) record(ca.ai_alliance_wishes, c.b, c.alliance_score);
 			record(ca.ai_marriage_wishes, c.b, c.marriage);
 			record(ca.ai_improve_wishes, c.b, c.improve);
+			record(ca.ai_spy_wishes, c.b, int(c.spy / 1000));
 		}
-		// The executor sends every record that may go (FUN_14012b860), but the poster (FUN_140129b60) keeps only the best
-		// action of the tick (minister +0xa70), so one action goes out, and only with a diplomat at home. Alliance offers and
-		// marriages wait for the relation's cooldown and the slot rule; improving needs the target not already improved.
-		// Not modelled: the poster's random term and per-action-type usage factor, envoy travel.
-		if(preview_free_diplomats(catalog, a, player) < 1) { std::erase_if(ca.diplomat_cooldowns, [&](auto const& c) { return c.second < int(catalog.today); }); continue; }
 		const auto cooling = [&](unsigned b) {
 			const auto cool = std::ranges::find_if(ca.diplomat_cooldowns, [&](auto const& c) { return c.first == b; });
 			return cool != ca.diplomat_cooldowns.end() && cool->second >= int(catalog.today);
 		};
+		// The executor's first loop: a spy network whose record has fallen below DIPLOMATIC_ACTION_BREAK_SCORE is given up
+		// once the relation's cooldown has passed (the network then decays).
+		{
+			const int give_up = int(catalog.defines.get("NAI.DIPLOMATIC_ACTION_BREAK_SCORE", 30.0));
+			std::erase_if(ca.spying, [&](unsigned t) {
+				const auto w = std::ranges::find_if(ca.ai_spy_wishes, [&](auto const& e) { return e.first == t; });
+				const bool stop = w != ca.ai_spy_wishes.end() && w->second < give_up && !cooling(t);
+				if(stop && debug) std::fprintf(stderr, "ai spy network recalled %s %s score %d size %d\n", ca.tag.c_str(), catalog.countries[t].tag.c_str(), w->second, preview_spy_network(ca, t));
+				return stop;
+			});
+		}
+		// The executor sends every record that may go (FUN_14012b860), but the poster (FUN_140129b60) keeps only the best
+		// action of the tick (minister +0xa70), so one action goes out, and only with a diplomat at home. Alliance offers and
+		// marriages wait for the relation's cooldown and the slot rule; improving needs the target not already improved.
+		// Not modelled: envoy travel.
+		// Without a diplomat at home only a claim can go (it needs none: eu4_preview_ai_claims.hpp).
+		const bool envoy = preview_free_diplomats(catalog, a, player) >= 1; // after the recalls above
 		const auto usable = [&](unsigned b) { return b < n && catalog.countries[b].owned && !catalog.countries[b].overlord; };
-		enum class act { none, alliance, marriage, improve, coalition, leave, fabricate };
+		enum class act { none, alliance, marriage, improve, coalition, leave, fabricate, spy };
 		act best = act::none;
 		unsigned target = 0;
 		int best_score = 0;
@@ -674,23 +696,26 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 			if(score > best_score) { best = kind; target = b; best_score = score; }
 		};
 		for(auto const& [b, score] : ca.ai_alliance_wishes)
-			if(usable(b) && std::ranges::find(ca.allies, b) == ca.allies.end() && !cooling(b) && !held_back(a, b) && !held_back(b, a)) offer(act::alliance, b, score);
+			if(envoy && usable(b) && std::ranges::find(ca.allies, b) == ca.allies.end() && !cooling(b) && !held_back(a, b) && !held_back(b, a)) offer(act::alliance, b, score);
 		// A comparison run replays the save's marriages (rolled_marriages), so its AI proposes none of its own.
 		for(auto const& [b, score] : ca.ai_marriage_wishes)
-			if(catalog.rolled_marriages.empty() && usable(b) && std::ranges::find(ca.royal_marriages, b) == ca.royal_marriages.end() && !cooling(b) && !held_back(a, b) && !held_back(b, a)) offer(act::marriage, b, score);
+			if(envoy && catalog.rolled_marriages.empty() && usable(b) && std::ranges::find(ca.royal_marriages, b) == ca.royal_marriages.end() && !cooling(b) && !held_back(a, b) && !held_back(b, a)) offer(act::marriage, b, score);
 		for(auto const& [b, score] : ca.ai_improve_wishes)
-			if(usable(b) && std::ranges::find(ca.improving, b) == ca.improving.end()) offer(act::improve, b, score);
+			if(envoy && usable(b) && std::ranges::find(ca.improving, b) == ca.improving.end()) offer(act::improve, b, score);
 		// A claim (eu4_preview_ai_claims.hpp): the best province's score in points times the poster's usage factor.
-		if(const auto fab = preview_ai_fabricate_pick(catalog, a); fab.province)
+		// A spy network (eu4_preview_spy_networks.hpp): no power cost, so no usage factor.
+		for(auto const& [b, score] : ca.ai_spy_wishes)
+			if(envoy && usable(b) && !preview_spy_building(ca, b) && !cooling(b)) offer(act::spy, b, score);
+		if(const auto fab = preview_ai_fabricate_pick(catalog, a, fab_scores); fab.province)
 			offer(act::fabricate, fab.province, int(int64_t(fab.score / 1000) * preview_ai_action_usage_factor(ca, "fabricate_claim") / 1000));
 		// Coalitions (FUN_14013afb0 for each candidate): joining the preferred target's coalition when allowed scores
 		// 1000 (FUN_14058aa00). A member whose own coalition no longer scores (x (1 + DIPLOMATIC_ACTION_RANDOM_FACTOR)
 		// below the new target's score, at least 1) leaves it, unless at war with its target.
-		if(!candidates.empty() && ca.coalition_target && ca.coalition_target < n && !preview_at_war_with(catalog, a, ca.coalition_target) &&
+		if(envoy && !candidates.empty() && ca.coalition_target && ca.coalition_target < n && !preview_at_war_with(catalog, a, ca.coalition_target) &&
 				preview_ai_coalition_score(catalog, cx, a, ca.coalition_target) == 0)
 			offer(act::leave, ca.coalition_target, 1000);
 		for(auto const& c : candidates)
-			if(c.b == ca.preferred_coalition_target && preview_coalition_join_allowed(catalog, a, c.b) && preview_ai_coalition_score(catalog, cx, a, c.b) > 0)
+			if(envoy && c.b == ca.preferred_coalition_target && preview_coalition_join_allowed(catalog, a, c.b) && preview_ai_coalition_score(catalog, cx, a, c.b) > 0)
 				offer(act::coalition, c.b, 1000);
 		if(best == act::coalition) {
 			preview_coalition_join(catalog, a, target);
@@ -713,7 +738,10 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 			const int until = preview_add_months(catalog, int(catalog.today), cooldown_months);
 			if(auto cool = std::ranges::find_if(ca.diplomat_cooldowns, [&](auto const& c) { return c.first == b; }); cool != ca.diplomat_cooldowns.end()) cool->second = until;
 			else ca.diplomat_cooldowns.emplace_back(b, until);
-			if(best == act::marriage) {
+			if(best == act::spy) {
+				preview_spy_start(catalog, a, b);
+				if(debug) std::fprintf(stderr, "ai spy network %s %s score %d\n", ca.tag.c_str(), catalog.countries[b].tag.c_str(), best_score);
+			} else if(best == act::marriage) {
 				if(const int accept = preview_ai_marriage_acceptance(catalog, x, b, a); accept > 0) {
 					preview_form_royal_marriage(catalog, a, b);
 					++used[a];

@@ -2389,8 +2389,9 @@ flags and FUN_1403b3030 comparisons) are not read yet. 55 years: wars started 10
 
 ## Fabricating claims (2026-12-11)
 
-The fabricate-claim action's vtable is 141c7dfe0: +0xc0 the AI's score FUN_140576a40, +0x110 the cost FUN_140577350,
-+0x40 the execution FUN_140575490 (pays, then FUN_140a069c0 adds the claim at once), validity FUN_140576250
+The fabricate-claim action's vtable is 141c7dfd8 (the object FUN_140586450 builds; 141c7dfe0, read earlier, is 8 bytes
+in, so the offsets below were first noted 8 lower): +0xc8 the AI's score FUN_140576a40, +0x118 the cost FUN_140577350,
++0x108 1 (`mov al,1`: the cost is paid in spy network), +0x100 0 (`xor al,al`: no diplomat), +0x48 the execution FUN_140575490 (pays, then FUN_140a069c0 adds the claim at once), validity FUN_140576250
 (FABRICATECLAIMDESC_AT_WAR, IS_SUBJECT_OF, NATIVES_CANT_FABRICATE).
 - Score (thousandths): 0 for a province the actor claims or cores, of its overlord or an ally; v = the province's
   conquest value (+0x470, conquer_prov), 0 below PEACE_TERMS_PROVINCE_STRATEGY_THRESHOLD (1; loaded by FUN_1414a7650,
@@ -2413,9 +2414,15 @@ The fabricate-claim action's vtable is 141c7dfe0: +0xc0 the AI's score FUN_14057
   Ten-year run: 879 hostile attitudes in 1456 (the 1444 save holds 839).
 - Cost: FABRICATE_CLAIM_COST (20) x (1 + fabricate_claims_cost (modifier 0xa2) + 0.5 when both are in the HRE + 0.25 x
   the actor's claims on the target's provinces), at least x 0.1, rounded, at most 90.
-- Ported in eu4_preview_ai_claims.hpp (monthly; claims lost after CLAIM_LOSE 25 years). The AI's choice among all its
-  diplomatic actions is not ported: an AI with a free diplomat and the power fabricates on its best province each
-  month; travel = distance / DIPLOMAT_SPEED (20) days (inferred). EU4's 1450 save holds about 2,260 claims, 1460 about
+- Paid in spy network, not power (corrected 2026-12-11): the common check FUN_1404e9d00 fails with SPYNETWORKTOOSMALL
+  when the actor's network in the owner (relation +0x18, hundredths, x 10) is below the cost (thousandths), and asks for
+  no diplomat (NODIPLOMATS / ENROUTE follow +0x100); the send FUN_1404ea820 takes round(cost x 100 / 1000) hundredths
+  off the network (the owner's, or its overlord's for a subject: FUN_1403b9fa0) and counts the action in the usage map.
+  The localisation agrees (FABRICATE_CLAIM_SELECT_DESC: "will reduce the size of our Spy Network by $COST$"), and the
+  study saves hold no fabrication in progress. Earlier versions charged diplomatic power and sent a diplomat (inferred
+  travel); both are gone. The claim is made at once.
+- The AI's choice: one action per diplomacy tick among all its diplomatic actions (eu4_preview_ai_alliances.hpp); see
+  "Spy networks" below for how networks are built. EU4's 1450 save holds about 2,260 claims, 1460 about
   3,000; Mercator fabricates about 180 a year.
 - 55 years: wars started 97 -> 147 (EU4 247 in 1445 - 1494), wars running 3 - 6 -> 10 - 16 (EU4 11 - 13); countries in
   1474 578 (EU4 502).
@@ -2988,3 +2995,36 @@ ported: bVar6 (the diplomatic acceptance route), the strength ratio in the prest
 the defender's demand needs the domineering attitude). `mercator_sim_overrides` checks a modded
 PEACE_TERMS_VASSAL_BASE_MULT.
 
+## Spy networks (2026-12-11)
+
+The build-spy-network action (token 0x3378, vtable 141c7cc48, eu4_preview_spy_networks.hpp):
+- Validity FUN_1405856a0: not in another's subject (BUILDSPYNETWORK_NO_SUBJECTS), not while one is being built there
+  (relation +0x46 bit 8, IS_NOT_BUILDSPYNETWORK), not soon after being discovered (BUILDSPYNETWORK_DISCOV; no discovery
+  here). It takes a diplomat, who stays.
+- Growth FUN_140af0880 (monthly): + round(rate x 100 / 1000) hundredths, at most 10000 (100). The rate FUN_1403f1dd0, in
+  thousandths: 1000 + spy_offence (modifier 0x64) - the target's global_spy_defence (0x63) + RIVAL_SPY_OFFENCE (0.25)
+  against a rival + COUNTERESPIONAGE_NETWORK_IMPACT (not modelled) + the trade policy's spy offence FUN_140b4e060 (not
+  modelled), x BUILD_SPY_NETWORK_SPEED (1.5), x 1000 / (d + 1000) with d = (capital distance x 1000 / 1000000) x
+  SPY_NETWORK_DISTANCE_EFFECT, the distance in whole pixels (so d is 0 at map distances). Decay FUN_140a67550: a network
+  nobody builds loses round(SPY_NETWORK_DECAY x 100) a month.
+- Checks against the study campaign: networks begun on 1444.11.12 hold 590 - 600 on 1445.3.1 (four steps of 150); SCO's
+  network in its rival DAN (arrived 1445.1.31) holds 2147 on 1446.1.1 (eleven steps of 188: 2068). No network reaches
+  20 (the claim cost) before 1445.9 (230 do on 1445.9.1), which is why EU4 fabricates few claims in its first year
+  (non-native claims 22, 159, 289, 441, 934 on 1444.12, 1445.3, .6, .9, .12: the early ones come from missions and events).
+- AI score FUN_140586450 (thousandths): the best fabricate score (FUN_140576a40) among the target's provinces on the
+  conquest list (+0x470) that the actor holds no core or claim on and may fabricate on, + RIVAL_FACTOR (50) for a rival
+  at border distance 0 (+0x23b0), + 1000000 for the planned war's target (+0x5f0 with +0x5f3) unless the country builds
+  a network elsewhere (then 0). The subject branch (its overlord at max liberty desire; for the overlord below
+  HIGH_LIBERTY_DESIRE) is left out: subjects run no diplomatic pass here.
+- The executor FUN_14012b1f0: the records are kept like the others; its first loop recalls a mission (support heir,
+  annex, integrate, improve relation, spy network, counterespionage, curry favours) whose record has fallen below
+  DIPLOMATIC_ACTION_BREAK_SCORE once the relation's cooldown has passed (ported for spy networks only); its second loop
+  recalls the lowest-scored such mission when every envoy is out (not ported).
+- The AI's strategy lists exist from the start: England1444_11_13 (day 2) holds conquer_prov for 593 AIs, so Mercator
+  now makes every AI's lists on the first day instead of waiting for each country's monthly turn.
+- Mercator against EU4 (networks being built / improving relations): day 110 760 / 445 (1445.3: about 880 / 560), day
+  230 863 / 647 (1445.6: 881 / 652), day 415 896 / 710 (1446.1: 816 / 693). Network sizes on day 300 (p10 / p40 / p70):
+  894 / 1432 / 1677, EU4 on 1445.9.1 1434 / 1764 / 1971: Mercator's networks run one to two months behind (EU4 had 559
+  networks on 1444.12.1, Mercator 269 on day 20).
+- Not modelled: what else a network does (SPY_NETWORK_SIEGE_EFFECT, SPY_NETWORK_AE_EFFECT, the tech effect, the war
+  plan's discovery SPY_NETWORK_DISCOVER_WAR, the other covert actions), counterespionage, discovery.

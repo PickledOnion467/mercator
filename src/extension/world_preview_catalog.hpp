@@ -100,6 +100,12 @@ struct preview_country {
 	// Diplomats improving relations (eu4_preview_ai_alliances.hpp): the targets, one diplomat each, until the target's
 	// improved_relation opinion of this country reaches its max.
 	std::vector<unsigned> improving;
+	// Spy networks (eu4_preview_spy_networks.hpp): the size of this country's network in each target, in hundredths
+	// (relation +0x18, 0 - 10000), the targets a diplomat is building one in (relation +0x46 bit 8), and the minister's
+	// spy network wish records (token 0x3378): target, score.
+	std::vector<std::pair<unsigned, int>> spy_networks;
+	std::vector<unsigned> spying;
+	std::vector<std::pair<unsigned, int>> ai_spy_wishes;
 	// Coalitions (eu4_preview_ai_coalitions.hpp): the country this one is in a coalition against (+0x18f8, 0: none), the
 	// members of the coalition against this one in joining order, the first leading (+0x1910 / +0x1920), and the AI's
 	// preferred coalition target and score (+0x1900 / +0x1908, the save's preferred_coalition_target / _score).
@@ -1147,6 +1153,8 @@ struct preview_catalog {
 	// Fabricated claims (eu4_preview_ai_claims.hpp): diplomats on the way (arrival day) and the claims made (day made).
 	struct fabrication { uint16_t province = 0; unsigned country = 0; uint32_t day = 0; };
 	std::vector<fabrication> fabrications, fabricated_claims;
+	// Whether every AI's strategy lists (conquer_prov: ai_wanted / ai_scored) have been made at the start.
+	bool ai_wants_started = false;
 	glm::vec2 map_size{}; // map texels, set by the daily simulation (the AI's border distances outside it)
 	// Discovery spread (eu4.exe province +0x5a8 / +0x5c0): per province, the day each technology group and each religion
 	// first discovered it (preview_discovery_month).

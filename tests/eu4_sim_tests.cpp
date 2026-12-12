@@ -117,6 +117,39 @@ int main(int argc, char** argv) {
 			return preview_fabricate_cost(catalog, 1, 2);
 		};
 		expect(claim_cost(vanilla_defines) == 20 && claim_cost(mod_defines) == 33, "Modded FABRICATE_CLAIM_COST did not change the claim cost");
+		// Spy networks (eu4_preview_spy_networks.hpp): a month's growth is BUILD_SPY_NETWORK_SPEED x (1 + RIVAL_SPY_OFFENCE
+		// for a rival) in hundredths, a network nobody builds loses SPY_NETWORK_DECAY, and a claim needs the network to hold
+		// the cost, which it then pays.
+		{
+			const auto spy_catalog = [](preview_defines const& defines, bool rival) {
+				preview_catalog catalog;
+				catalog.defines = defines;
+				catalog.countries.resize(3);
+				for(auto& k : catalog.countries) k.owned = true;
+				if(rival) catalog.countries[1].rivals = {{2u, 0}};
+				preview_spy_start(catalog, 1, 2);
+				preview_spy_networks_month(catalog);
+				return catalog;
+			};
+			auto plain = spy_catalog(vanilla_defines, false);
+			auto rival = spy_catalog(vanilla_defines, true);
+			auto modded_spy = spy_catalog(mod_defines, false);
+			expect(preview_spy_network(plain.countries[1], 2) == 150 && preview_spy_network(rival.countries[1], 2) == 188 && preview_spy_network(modded_spy.countries[1], 2) == 300,
+				"A spy network does not grow by BUILD_SPY_NETWORK_SPEED (x 1.25 for a rival) a month, or a modded speed is ignored");
+			rival.countries[1].spying.clear();
+			preview_spy_networks_month(rival);
+			expect(preview_spy_network(rival.countries[1], 2) == 88, "A spy network nobody builds does not lose SPY_NETWORK_DECAY a month");
+			plain.owners = {0, 2};
+			plain.province_profiles.resize(2);
+			plain.countries[1].spy_networks = {{2u, 1999}};
+			const bool short_network = preview_fabricate_affordable(plain, 1, 1);
+			plain.countries[1].spy_networks = {{2u, 2000}};
+			const bool enough = preview_fabricate_affordable(plain, 1, 1);
+			preview_ai_fabricate_send(plain, 1, 1);
+			expect(!short_network && enough && preview_spy_network(plain.countries[1], 2) == 0 &&
+				std::ranges::find(plain.province_profiles[1].claim_countries, 1u) != plain.province_profiles[1].claim_countries.end(),
+				"Fabricating a claim does not need and spend FABRICATE_CLAIM_COST of spy network, or the claim is not made at once");
+		}
 		// Lucky nations from common/historial_lucky.txt (base game, then a mod's replacement file): file order, triggers,
 		// the player skipped, the cap of eight.
 		const auto lucky_after = [](DataFiles const& files, unsigned player, int year) {
@@ -486,7 +519,7 @@ int main(int argc, char** argv) {
 		}
 		std::cout << "Modded gameplay defines (namespaces, comments, overrides, difficulty files, replace_path) and the trust "
 			"purchase, claim cost, lucky nations, casus belli triggers, AI peace demands, development pick, alliance offer, rivals, subject rival rules, "
-			"royal marriage score, improve relations, coalitions, vassalization, forts, sieges and the declaration check under them passed\n";
+			"royal marriage score, improve relations, coalitions, vassalization, forts, sieges, the declaration check and spy networks under them passed\n";
 		return 0;
 	} catch(std::exception const& error) {
 		std::cerr << error.what() << '\n';

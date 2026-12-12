@@ -1376,6 +1376,15 @@ struct preview {
 					const preview_clock_profile _p("roll_events");
 					preview_roll_events_for(data.catalog, rolling, ymd.year, event_dice);
 				}
+				// The AI's strategy lists exist from the start for every AI: England1444_11_13, saved on the second day, holds
+				// conquer_prov for 593 AIs (docs/EU4_AI_TRACE.md), not only for those whose monthly day has come. So the first
+				// simulated day makes them all; afterwards each country's monthly turn below refreshes its own.
+				if(!data.catalog.ai_wants_started) {
+					data.catalog.ai_wants_started = true;
+					const preview_clock_profile _w("ai_decisions: mission wants");
+					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
+						if(int(id) != int(frontend.playing_country()) && data.catalog.countries[id].owned) preview_ai_mission_wants(data.catalog, id, int(ymd.year));
+				}
 				// AI decisions: once a month per country, on the day (its index mod the month's length) + 1 (FUN_1400b0fa0).
 				{
 					static constexpr int month_days[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
@@ -1833,6 +1842,8 @@ struct preview {
 				{ const preview_clock_profile _p("tick_war_goals"); preview_tick_war_goals(data.catalog); }
 				// Diplomats improving relations add their monthly gain (eu4_preview_ai_alliances.hpp, FUN_140a73ec0).
 				{ const preview_clock_profile _p("improve_relations_month"); preview_improve_relations_month(data.catalog); }
+				// Spy networks grow where diplomats build them and decay elsewhere (eu4_preview_spy_networks.hpp).
+				{ const preview_clock_profile _p("spy_networks_month"); preview_spy_networks_month(data.catalog); }
 				// The AI annexes subjects diplomatically (eu4_preview_ai_annex.hpp, the annexation action FUN_140a716d0 / FUN_140a71f30);
 				// MERCATOR_NO_AI_ANNEX turns it off.
 				// Colonisation (eu4_preview_colonies.hpp); MERCATOR_NO_AI_COLONIES turns it off.
@@ -4262,7 +4273,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								if(by[t].first) dump << "aggressive_expansion_by " << data.catalog.countries[t].tag << ' ' << by[t].first << ' ' << by[t].second << '\n';
 						}
 						{
-							size_t scores = 0, domineering = 0, subjects = 0, hostile = 0, claims_held = 0, forts_held = 0, marriages = 0, alliance_ends = 0, guarantees = 0;
+							size_t scores = 0, domineering = 0, subjects = 0, hostile = 0, claims_held = 0, forts_held = 0, marriages = 0, alliance_ends = 0, guarantees = 0, networks = 0, spying = 0, improving = 0, networks_20 = 0;
+							std::vector<int> building_sizes;
 							for(auto const& prof : data.catalog.province_profiles) claims_held += prof.claim_countries.size();
 							for(auto const& k : data.catalog.countries) {
 								if(!k.owned) continue;
@@ -4274,9 +4286,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								marriages += k.royal_marriages.size();
 								alliance_ends += k.allies.size();
 								guarantees += k.guaranteed_by.size();
+								networks += k.spy_networks.size();
+								for(auto const& [t, v] : k.spy_networks) { networks_20 += v >= 2000; if(std::ranges::find(k.spying, t) != k.spying.end()) building_sizes.push_back(v); }
+								spying += k.spying.size();
+								improving += k.improving.size();
 							}
 							dump << "vassal_scores " << scores << " domineering " << domineering << " subjects " << subjects << " hostile " << hostile << " claims " << claims_held << " forts " << forts_held
-								<< " alliances " << alliance_ends / 2 << " royal_marriages " << marriages / 2 << " guarantees " << guarantees << '\n';
+								<< " alliances " << alliance_ends / 2 << " royal_marriages " << marriages / 2 << " guarantees " << guarantees
+								 << " spy_networks " << networks << " at_20 " << networks_20 << " spying " << spying << " improving " << improving;
+							std::ranges::sort(building_sizes);
+							for(const int q : {1, 4, 7, 9}) if(!building_sizes.empty()) dump << " p" << q * 10 << ' ' << building_sizes[building_sizes.size() * q / 10];
+							dump << '\n';
 						}
 						// Coalitions: the members against each target, and each AI's preferred target and score (points).
 						for(auto const& k : data.catalog.countries) {
