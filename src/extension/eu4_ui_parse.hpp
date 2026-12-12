@@ -112,6 +112,10 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 		if(widget.tooltip.empty()) widget.tooltip = read("delayedtooltiptext");
 		if(widget.tooltip.empty()) widget.tooltip = read("tooltiptext");
 		if(widget.tooltip.empty()) widget.tooltip = read("tooltip");
+		// Line breaks: the script lexer reads a backslash as an escape (\x gives x), so authored text writes \\n, which
+		// arrives as a backslash and n; it becomes a line break here, as EU4 breaks lines at \n in its own text.
+		for(size_t at = widget.tooltip.find("\\n"); at != std::string::npos; at = widget.tooltip.find("\\n", at + 1))
+			widget.tooltip.replace(at, 2, "\n");
 		const auto number = [](std::string_view value, int fallback) {
 			if(value.empty()) return fallback;
 			int v = 0;

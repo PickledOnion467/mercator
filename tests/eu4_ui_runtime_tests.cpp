@@ -106,6 +106,9 @@ int main(int argc, char** argv) {
 			"instantTextBoxType = { name = label size = { x = 80 y = 20 } mercator_color = \"246 232 196\" "
 			"mercator_padding = { x = 3 y = 2 } mercator_shadow = yes mercator_text_size = 15 } } "
 			"containerWindowType = { name = tall position = { x = 0 y = 0 } size = { x = 100 y = 1000 } mercator_fit = yes } } }"));
+		const auto broken = parse_preview_ui(script::parse(
+			"guiTypes = { iconType = { name = tip mercator_tooltip = \"one\\\\ntwo\" } }"));
+		expect(broken.widgets[1].tooltip == "one\ntwo", "Authored tooltip line break did not become a new line");
 		const auto host = styled.find(0, "host"), panel = styled.find(host, "panel");
 		const auto art = styled.find(panel, "art"), label = styled.find(panel, "label"), tall = styled.find(host, "tall");
 		expect(styled.widgets[panel].subtree_scale == .5f && styled.widgets[panel].fit_parent && !styled.widgets[art].fit_parent,

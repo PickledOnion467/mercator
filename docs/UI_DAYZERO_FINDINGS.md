@@ -75,9 +75,9 @@ when only fort_15th (200 ducats) passes the check, so Mercator outlines free slo
 pulses the outline's alpha; Mercator draws it steady.
 
 Simulation findings from this page (not fixed in UI work, since they change simulated results):
-- Tooltip line breaks: authored mercator_tooltip text writes `\n`, and the pinned EU4 SDK's script lexer drops the
-  backslash, so about 59 tooltips show a literal "n" where a line should break (for example "Base tax: 8nAdd one ...").
-  The fix belongs in the SDK lexer or in how the UI reads tooltips.
+- Tooltip line breaks (fixed): the pinned SDK's script lexer reads a backslash as an escape, so `\n` in authored
+  tooltips arrived as "n". The layout now writes `\\n`, which arrives as a backslash and n, and the layout parser turns
+  that into a line break (tested in mercator_ui_runtime_tests).
 - DLC list: this install's game.log and the 1444 save both count Art of War and Common Sense as enabled, but the
   install has no dlc/*.dlc file for them, so Mercator's default `active_dlcs` (the .dlc files filtered by the log) leaves
   them out. Every `has_dlc = "Art of War"` / `"Common Sense"` check is then false in default runs (studies that set
