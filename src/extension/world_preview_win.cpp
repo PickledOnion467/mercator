@@ -1827,6 +1827,61 @@ struct preview {
 				{ const preview_clock_profile _p("patriarch_year"); preview_patriarch_year(data.catalog); } // patriarch authority
 				{ const preview_clock_profile _p("cardinals_year"); preview_cardinals_year(data.catalog, event_dice); } // FUN_140db5a40 / FUN_140db5bf0
 				{ const preview_clock_profile _p("reform_desire_year"); preview_reform_desire_year(data.catalog); }
+				// MERCATOR_MEM_DEBUG: once a year, the sizes of the containers that can grow during a campaign.
+				if(static const bool mem_debug = std::getenv("MERCATOR_MEM_DEBUG") != nullptr; mem_debug) {
+					auto const& c = data.catalog;
+					size_t units = 0, paths = 0, empty_armies = 0;
+					for(auto const& a : c.armies) { units += a.units.size(); paths += a.path.size(); empty_armies += a.units.empty(); }
+					std::fprintf(stderr, "mem year %d armies %zu empty %zu units %zu paths %zu wars %zu truces %zu battles %zu sieges %zu recruitments %zu constructions %zu "
+						"pending_events %zu ai_events %zu decisions_taken %zu fired_once %zu diplomatic_actions %zu rolled_advisors %zu rolled_hires %zu rolled_recruits %zu "
+						"rolled_autonomy %zu rolled_liberty %zu rolled_event_modifiers %zu rolled_marriages %zu rolled_deaths %zu rolled_event_options %zu investments %zu "
+						"colonies %zu fabrications %zu fabricated %zu missionaries %zu trade_modifiers %zu documents %zu global_flags %zu event_targets %zu on_actions_fired %zu",
+						(c.start_days + int(c.today)) / 365, c.armies.size(), empty_armies, units, paths, c.wars.size(), c.truces.size(), c.battles.size(), c.sieges.size(),
+						c.recruitments.size(), c.constructions.size(), c.pending_events.size(), c.ai_events.size(), c.decisions_taken.size(), c.fired_once.size(),
+						c.diplomatic_actions.size(), c.rolled_advisors.size(), c.rolled_hires.size(), c.rolled_recruits.size(), c.rolled_autonomy_cuts.size(),
+						c.rolled_liberty.size(), c.rolled_event_modifiers.size(), c.rolled_marriages.size(), c.rolled_deaths.size(), c.rolled_event_options.size(),
+						c.investments_made.size(), c.colonies.size(), c.fabrications.size(), c.fabricated_claims.size(), c.missionaries.size(), c.trade_modifiers.size(),
+						c.event_documents.size(), c.global_flags.size(), c.event_targets.size(), c.on_actions_fired.size());
+					size_t opinions = 0, cbs = 0, timed = 0, flags = 0, flag_dates = 0, history = 0, loans = 0, monarchs = 0, uses = 0, favors = 0, coring = 0,
+						advisors = 0, influence = 0, scored = 0, wanted = 0, modifiers = 0, scale = 0, names = 0, cooldowns = 0, antagonism = 0;
+					for(auto const& k : c.countries) {
+						opinions += k.opinions.size(); cbs += k.casus_belli.size(); timed += k.timed_modifiers.size(); flags += k.flags.size();
+						flag_dates += k.flag_dates.size(); history += k.history_effects.size(); loans += k.military.loans.size(); monarchs += k.monarch_names.size();
+						uses += k.ai_action_uses.size(); favors += k.favor_relations.size(); coring += k.coring.size(); advisors += k.advisor_pool.size();
+						influence += k.estate_influence_modifiers.size(); scored += k.ai_scored.size(); wanted += k.ai_wanted.size(); modifiers += k.start_modifiers.size();
+						scale += k.static_scale_applied.size(); names += k.army_names.size() + k.fleet_names.size(); cooldowns += k.diplomat_cooldowns.size();
+						antagonism += k.ai_antagonism.size();
+					}
+					{
+						// The C++ heap (the process heaps' committed bytes) against all private memory, which also holds GPU driver allocations.
+						HANDLE heaps[64];
+						const DWORD heap_count = GetProcessHeaps(64, heaps);
+						size_t committed = 0, allocated = 0;
+						for(DWORD h = 0; h < heap_count && h < 64; ++h) {
+							HEAP_SUMMARY summary{};
+							summary.cb = sizeof(summary);
+							if(HeapSummary(heaps[h], 0, &summary)) { committed += summary.cbCommitted; allocated += summary.cbAllocated; }
+						}
+						PROCESS_MEMORY_COUNTERS_EX counters{};
+						K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters), sizeof(counters));
+						// Committed private regions by size: 64 KB, 1 MB, 16 MB and larger.
+						size_t region_count[4]{}, region_mb[4]{};
+						MEMORY_BASIC_INFORMATION info{};
+						for(auto at = static_cast<char const*>(nullptr); VirtualQuery(at, &info, sizeof(info)) == sizeof(info); at = static_cast<char const*>(info.BaseAddress) + info.RegionSize) {
+							if(info.State == MEM_COMMIT && info.Type == MEM_PRIVATE) {
+								const int bucket = info.RegionSize < (64u << 10) ? 0 : info.RegionSize < (1u << 20) ? 1 : info.RegionSize < (16u << 20) ? 2 : 3;
+								++region_count[bucket]; region_mb[bucket] += info.RegionSize;
+							}
+							if(static_cast<char const*>(info.BaseAddress) + info.RegionSize <= at) break;
+						}
+						std::fprintf(stderr, " | regions <64k %zu/%zumb <1m %zu/%zumb <16m %zu/%zumb big %zu/%zumb", region_count[0], region_mb[0] >> 20, region_count[1], region_mb[1] >> 20,
+							region_count[2], region_mb[2] >> 20, region_count[3], region_mb[3] >> 20);
+						std::fprintf(stderr, " | heaps %lu heap_mb %zu allocated_mb %zu private_mb %zu", heap_count, committed >> 20, allocated >> 20, size_t(counters.PrivateUsage) >> 20);
+					}
+					std::fprintf(stderr, " | countries %zu opinions %zu cbs %zu timed %zu flags %zu flag_dates %zu history %zu loans %zu monarchs %zu uses %zu favors %zu coring %zu "
+						"advisors %zu influence %zu scored %zu wanted %zu modifiers %zu scale %zu names %zu cooldowns %zu antagonism %zu\n", c.countries.size(), opinions, cbs, timed,
+						flags, flag_dates, history, loans, monarchs, uses, favors, coring, advisors, influence, scored, wanted, modifiers, scale, names, cooldowns, antagonism);
+				}
 			}
 			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
 				{ const preview_clock_profile _p("institutions_year"); preview_institutions_year(data.catalog, event_dice); } // institutions spawn at the year tick
@@ -4205,6 +4260,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				};
 				while(state.current_date.value < before.value + std::atoi(days_text) && view.clock.running) {
 					view.update_calendar(preview_clock::duration::zero());
+					// The day's map updates (glTexSubImage2D on every owner or controller change) are queued in the driver and released
+					// only once it is handed them: with no frames drawn here, flush them each day, or the queue grows ~100 MB a year.
+					glFlush();
 					if(!year_log) continue;
 					for(auto const& w : data.catalog.wars) if(wars_seen.insert(w.name).second) ++wars_started;
 					if(const int y = year_of(); y != logged_year) { write_year(y); logged_year = y; }
@@ -4330,6 +4388,34 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				std::ranges::sort(keys, std::greater{});
 				for(size_t i = 0; i < keys.size() && i < 40; ++i)
 					std::fprintf(stderr, "trigger %10.1f ms %10llu calls  %s\n", std::get<0>(keys[i]), (unsigned long long)std::get<1>(keys[i]), std::get<2>(keys[i]).c_str());
+			}
+			// MERCATOR_MAP_CAPTURE=<file.bmp>: the political map with country names after MERCATOR_CLOCK_PROFILE's days, at
+			// MERCATOR_MAP_CAPTURE_SIZE (WIDTHxHEIGHT, default 2560x1280), without the interface.
+			if(wchar_t capture_path[512] = {}; GetEnvironmentVariableW(L"MERCATOR_MAP_CAPTURE", capture_path, DWORD(std::size(capture_path)))) {
+				glm::ivec2 size{2560, 1280};
+				if(char text[32] = {}; GetEnvironmentVariableA("MERCATOR_MAP_CAPTURE_SIZE", text, sizeof(text))) std::sscanf(text, "%dx%d", &size.x, &size.y);
+				parity_framebuffer target;
+				target.resize(view, size);
+				view.frontend.active = false;
+				view.perspective_view = view.raised_terrain = false;
+				view.captions = true;
+				view.select_map_mode(preview_map_mode::political);
+				view.fit();
+				view.draw();
+				view.draw(); // the first draw lays out the changed countries' labels
+				glFinish();
+				view.capture(capture_path);
+				// MERCATOR_MAP_CAPTURE_LAYERS: also without trees, and with trees but without their map-colour tint.
+				if(GetEnvironmentVariableW(L"MERCATOR_MAP_CAPTURE_LAYERS", nullptr, 0)) {
+					const std::filesystem::path base(capture_path);
+					const auto named = [&](wchar_t const* suffix) { return base.parent_path() / (base.stem().wstring() + suffix + base.extension().wstring()); };
+					view.use_tree_geography = false;
+					view.draw(); glFinish(); view.capture(named(L"-no-tree-tint"));
+					view.use_tree_geography = true;
+					view.show_vegetation = false;
+					view.draw(); glFinish(); view.capture(named(L"-no-trees"));
+					view.show_vegetation = true;
+				}
 			}
 			// MERCATOR_UNITS_DUMP=<file>: every country's land regiments and ships (after MERCATOR_CLOCK_PROFILE's days), for
 			// comparing the AI's recruiting with a save.
