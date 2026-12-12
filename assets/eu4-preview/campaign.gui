@@ -1485,8 +1485,27 @@ guiTypes = {
 					format = "left"
 					size = { x = 350 y = 26 }
 					font = "vic_22"
-					mercator_binding = "nation_culture"
+					mercator_binding = "nation_culture_heading"
 					mercator_shadow = "yes"
+				}
+				# interface/countrygovernmentview.gui accepted_culture_slots at (57, 547), moved down in code (FUN_140f34fd0) by
+				# gov_view_scaling_large/huge_min_inc: +152 from 900 px tall, +330 from 1080 px.
+				instantTextBoxType = {
+					name = "government_culture_slots"
+					position = { x = 64 y = 557 }
+					size = { x = 180 y = 26 }
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "nation_culture_slots"
+					if_resolution = {
+						min_height = 900
+						max_height = 1079
+						position = { x = 64 y = 709 }
+					}
+					if_resolution = {
+						min_height = 1080
+						position = { x = 64 y = 887 }
+					}
 				}
 				instantTextBoxType = {
 					name = "government_accepted_label"
@@ -1517,26 +1536,23 @@ guiTypes = {
 				listBoxType = {
 					name = "government_accepted_cultures"
 					position = { x = 32 y = 460 }
-					size = { x = 226 y = 102 }
-					# interface/countrygovernmentview.gui accepted_cultures_listbox's if_resolution.
+					size = { x = 226 y = 100 }
+					# interface/countrygovernmentview.gui accepted_cultures_listbox (100 px), grown in code (FUN_140f34fd0) by
+					# gov_view_scaling_large/huge_min_inc: +152 from 900 px tall, +330 from 1080 px.
 					if_resolution = {
-						max_height = 867
-						size = { x = 226 y = 102 }
+						min_height = 900
+						max_height = 1079
+						size = { x = 226 y = 252 }
 					}
 					if_resolution = {
-						min_height = 868
-						max_height = 1051
-						size = { x = 226 y = 253 }
-					}
-					if_resolution = {
-						min_height = 1052
-						size = { x = 226 y = 432 }
+						min_height = 1080
+						size = { x = 226 y = 430 }
 					}
 					mercator_repeat = "accepted_cultures"
 					containerWindowType = {
 						name = "government_accepted_row"
 						position = { x = 0 y = 0 }
-						size = { x = 226 y = 32 }
+						size = { x = 226 y = 30 }
 						iconType = {
 							name = "government_accepted_row_bg"
 							position = { x = 0 y = 0 }
@@ -1545,7 +1561,8 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "government_accepted_row_name"
 							position = { x = 2 y = 4 }
-							size = { x = 108 y = 20 }
+							size = { x = 112 y = 26 }
+							mercator_padding = { x = 2 y = 0 }
 							font = "vic_18"
 							format = "left"
 							mercator_binding = "row_name"
@@ -1560,7 +1577,7 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "government_accepted_row_share"
 							position = { x = 124 y = 4 }
-							size = { x = 40 y = 20 }
+							size = { x = 41 y = 26 }
 							font = "vic_18"
 							format = "right"
 							mercator_binding = "row_share"
@@ -1622,26 +1639,23 @@ guiTypes = {
 				listBoxType = {
 					name = "government_other_cultures"
 					position = { x = 293 y = 460 }
-					size = { x = 226 y = 102 }
-					# interface/countrygovernmentview.gui non_accepted_cultures_listbox's if_resolution.
+					size = { x = 226 y = 100 }
+					# interface/countrygovernmentview.gui non_accepted_cultures_listbox (100 px), grown in code (FUN_140f34fd0) by
+					# gov_view_scaling_large/huge_min_inc: +152 from 900 px tall, +330 from 1080 px.
 					if_resolution = {
-						max_height = 867
-						size = { x = 226 y = 102 }
+						min_height = 900
+						max_height = 1079
+						size = { x = 226 y = 252 }
 					}
 					if_resolution = {
-						min_height = 868
-						max_height = 1051
-						size = { x = 226 y = 253 }
-					}
-					if_resolution = {
-						min_height = 1052
-						size = { x = 226 y = 432 }
+						min_height = 1080
+						size = { x = 226 y = 430 }
 					}
 					mercator_repeat = "other_cultures"
 					containerWindowType = {
 						name = "government_other_row"
 						position = { x = 0 y = 0 }
-						size = { x = 226 y = 32 }
+						size = { x = 226 y = 30 }
 						iconType = {
 							name = "government_other_row_bg"
 							position = { x = 0 y = 0 }
@@ -1650,7 +1664,8 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "government_other_row_name"
 							position = { x = 2 y = 4 }
-							size = { x = 108 y = 20 }
+							size = { x = 112 y = 26 }
+							mercator_padding = { x = 2 y = 0 }
 							font = "vic_18"
 							format = "left"
 							mercator_binding = "row_name"
@@ -1665,7 +1680,7 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "government_other_row_share"
 							position = { x = 124 y = 4 }
-							size = { x = 40 y = 20 }
+							size = { x = 41 y = 26 }
 							font = "vic_18"
 							format = "right"
 							mercator_binding = "row_share"

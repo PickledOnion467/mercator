@@ -170,10 +170,12 @@ and sprite for a range of screen heights), and these tabs use them:
 
 - Backgrounds take their `_large` / `_huge` sprites. Religion and Decisions choose them in their gui; the other five in
   code from `<view>_scaling_large/huge_min_inc` (900 and 1080 px tall).
-- Lists follow EU4's sizes: the culture lists 102 / 253 / 432 px (if_resolution); religion provinces 120 / 270 / 450;
+- Lists follow EU4's sizes: the culture lists 100 px plus gov_view_scaling's +152 / +330 (FUN_140f34fd0); religion provinces 120 / 270 / 450;
   trade nodes 120 px plus the code's +150 / +302 (FUN_14101f7a0), 14 rows here as in EU4; estates 300 / 150 px plus
   +300 / +500 (FUN_140f27b20).
-- Government culture lists: Francien 54% with a gold star, Occitan 35% and Gascon 10% with silver stars, as in EU4.
+- Government culture lists: Francien 54% with a gold star, Occitan 35% and Gascon 10% with silver stars, as in EU4; rows
+  30 px apart (28 px slot, 2 px spacing). The header reads "Francien (French)" (FUN_140f37b30) and the footer
+  "Promoted Cultures: 2/2" (FUN_140f35910; the maximum from FUN_1402faaf0: num_accepted_cultures, base_values 2).
 
 Remaining on these tabs:
 
@@ -183,7 +185,7 @@ Remaining on these tabs:
 | Diplomacy relations list height | grows in code (FUN_140ef97c0, countrydiploview inc) | 190 px; the code path is not traced | layout |
 | Religion province list | provinces without the state religion ("All of your provinces already have the state religion") | every province | layout |
 | Religion "Include Subjects", Stability "Show Subject Revolts" | shown at the bottom | missing | layout |
-| Government "Promoted Cultures: 2/2" footer, "Francien (French)" group | shown | empty footer, "Francien" | layout |
+| Culture row names | 2 px further right | | layout |
 | Promote / demote culture buttons | enabled | dimmed: not simulated | simulation |
 | Tab titles | "Decisions and Policies", "Stability and Expansion" | "Decisions", "Stability" | layout |
 

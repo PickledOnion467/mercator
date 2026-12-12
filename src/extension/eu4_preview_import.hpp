@@ -1978,6 +1978,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		for(auto key : {"HEIR_AGE", "HEIR_CLAIM", "CLAIM_WEAK", "CLAIM_AVERAGE", "CLAIM_STRONG", "NO_HEIR", "NO_QUEEN", "NO_ADVISOR",
 				"COUVIEW_MCOST", "CV_COURT_POWER", "SELECT_ADVISOR", "DOMESTIC_BACK"})
 			catalog.event_texts.try_emplace(key);
+		// The government view's promoted-culture count (FUN_140f35910: accepted_culture_slots).
+		catalog.event_texts.try_emplace("ACCEPTED_CULTURES_COUNT");
 		fill_preview_localisation(files, catalog.event_texts);
 		for(auto const& [name, effects] : province_rules.static_modifiers) catalog.named_modifiers.try_emplace(name, effects.modifiers);
 		for(size_t tree = 0; tree < technologies.size(); ++tree)
@@ -2493,6 +2495,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			if(const auto group = culture_groups.find(definition.culture); group != culture_groups.end()) {
 				start.facts["culture_group"] = group->second;
 				entry.culture_group_key = group->second;
+				entry.culture_group = term(group->second);
 			}
 			if(const auto faith = religions.find(definition.religion); faith != religions.end()) {
 				start.facts["religion_group"] = faith->second.group;

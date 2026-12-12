@@ -2326,6 +2326,22 @@ class preview_world_interface {
 		values.emplace_back("nation_religion", nation.religion);
 		values.emplace_back("nation_religion_icon", nation_religion_icon);
 		values.emplace_back("nation_culture", nation.culture);
+		// The government view's culture header (FUN_140f37b30, monarch_cultures): the primary culture, then " (" its group ")".
+		const std::wstring nation_culture_heading = nation.culture_group.empty() ? nation.culture : nation.culture + L" (" + nation.culture_group + L")";
+		values.emplace_back("nation_culture_heading", nation_culture_heading);
+		// Its footer (FUN_140f35910, accepted_culture_slots: ACCEPTED_CULTURES_COUNT): $CURR$ is the accepted cultures beside the
+		// primary one; $MAX$ (FUN_1402faaf0) the num_accepted_cultures modifier (base_values 2, technology, reforms), whole
+		// slots, plus cultures promoted for free (FREE_CULTURES_DESC), which Mercator does not track: 0 here.
+		std::wstring nation_culture_slots;
+		if(const auto slots_text = catalog.event_texts.find("ACCEPTED_CULTURES_COUNT"); slots_text != catalog.event_texts.end() && !slots_text->second.empty()) {
+			nation_culture_slots = slots_text->second;
+			const auto put = [&](std::wstring_view mark, std::wstring const& value) {
+				for(size_t at; (at = nation_culture_slots.find(mark)) != std::wstring::npos;) nation_culture_slots.replace(at, mark.size(), value);
+			};
+			put(L"$CURR$", std::to_wstring(nation.accepted_cultures.empty() ? 0 : nation.accepted_cultures.size() - 1));
+			put(L"$MAX$", std::to_wstring(int(std::floor(preview_country_modifier(nation, "num_accepted_cultures") + 1e-9))));
+		}
+		values.emplace_back("nation_culture_slots", nation_culture_slots);
 		values.emplace_back("nation_technology_group", nation.technology_group);
 		values.emplace_back("nation_unit_tech", nation_unit_tech);
 		static constexpr std::array<std::string_view, 7> unit_keys{"nation_unit_infantry", "nation_unit_cavalry",
