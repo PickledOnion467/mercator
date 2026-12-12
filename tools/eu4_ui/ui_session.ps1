@@ -137,6 +137,8 @@ switch($Action) {
 			Set-Content -Path (Join-Path $UserDir 'dlc_load.json') -Encoding ascii -Value "{`n  `"enabled_mods`": [],`n  `"disabled_dlcs`": []`n}"
 			Write-Log "Test configuration: ${Width}x${Height} (borderless=$borderless), no mods, all installed DLC, autosave off"
 			$launchArgs = @('-skiplauncher') + ($Args -split ' ' | Where-Object { $_ })
+			# -Tag starts the campaign as that country (paused on the start date) unless -Args names one already.
+			if($Tag -and -not ($launchArgs -match '^-start_tag=')) { $launchArgs += "-start_tag=$Tag" }
 			$p = Start-Process -FilePath (Join-Path $Eu4Dir 'eu4.exe') -ArgumentList $launchArgs -WorkingDirectory $Eu4Dir -PassThru
 			$state.pid = $p.Id
 			$state | ConvertTo-Json | Set-Content $stateFile
@@ -157,6 +159,9 @@ switch($Action) {
 			[Win32Ui]::Place($hwnd, 0, 0)
 			$c0 = [Win32Ui]::Client($hwnd)
 			if($c0.Left -ne 0 -or $c0.Top -ne 0) { [Win32Ui]::Place($hwnd, -$c0.Left, -$c0.Top) } # the client, not the frame, at the origin
+			# The "Steam is not running" box can come after the game window: keep accepting dialogs for a minute.
+			$quiet = (Get-Date).AddSeconds(60)
+			while((Get-Date) -lt $quiet) { Accept-Dialogs $p.Id | Out-Null; Start-Sleep 1 }
 			[Win32Ui]::Front($hwnd)
 			$state.hwnd = $hwnd.ToInt64()
 			$state | ConvertTo-Json | Set-Content $stateFile
