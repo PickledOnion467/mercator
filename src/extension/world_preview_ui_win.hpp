@@ -122,6 +122,49 @@ class preview_world_interface {
 					out[3] = transparent ? static_cast<unsigned char>(alpha + (out[3] * (255 - alpha) + 127) / 255) : 255;
 				}
 		}
+		// A pie chart filling the circle inscribed in `rect` (EU4's pieChartType sprites), slices in percent clockwise from
+		// 12 o'clock; edge pixels are covered by 4x4 samples.
+		void pie(RECT rect, RECT clip, std::vector<std::pair<double, COLORREF>> const& slices) const {
+			if(!pixels || slices.empty()) return;
+			GdiFlush();
+			const double cx = (rect.left + rect.right) / 2.0, cy = (rect.top + rect.bottom) / 2.0;
+			const double radius = std::min(rect.right - rect.left, rect.bottom - rect.top) / 2.0;
+			if(radius <= 0) return;
+			double total = 0;
+			for(auto const& [share, color] : slices) total += std::max(0.0, share);
+			if(total <= 0) return;
+			constexpr double tau = 6.283185307179586;
+			const auto slice_at = [&](double x, double y) -> COLORREF {
+				double turn = std::atan2(x - cx, cy - y) / tau;
+				if(turn < 0) turn += 1.0;
+				double edge = 0;
+				for(auto const& [share, color] : slices) {
+					edge += std::max(0.0, share) / total;
+					if(turn < edge) return color;
+				}
+				return slices.back().second;
+			};
+			for(long y = std::max({0L, rect.top, clip.top}); y < std::min({long(height), rect.bottom, clip.bottom}); ++y)
+				for(long x = std::max({0L, rect.left, clip.left}); x < std::min({long(width), rect.right, clip.right}); ++x) {
+					unsigned sum[3]{}, covered = 0;
+					for(int sy = 0; sy < 4; ++sy)
+						for(int sx = 0; sx < 4; ++sx) {
+							const double px = x + (sx + .5) / 4.0, py = y + (sy + .5) / 4.0;
+							if((px - cx) * (px - cx) + (py - cy) * (py - cy) > radius * radius) continue;
+							const auto color = slice_at(px, py);
+							sum[0] += GetBValue(color);
+							sum[1] += GetGValue(color);
+							sum[2] += GetRValue(color);
+							++covered;
+						}
+					if(!covered) continue;
+					const unsigned alpha = covered * 255 / 16;
+					auto* out = pixels + 4 * (size_t(y) * width + x);
+					for(int c = 0; c < 3; ++c)
+						out[c] = static_cast<unsigned char>((sum[c] / covered * alpha + out[c] * (255 - alpha) + 127) / 255);
+					out[3] = transparent ? static_cast<unsigned char>(alpha + (out[3] * (255 - alpha) + 127) / 255) : 255;
+				}
+		}
 		void contain(image const& source, RECT rect, unsigned opacity, unsigned frame = 0) const {
 			if(source.rgba.empty()) return;
 			const auto w = rect.right - rect.left, h = rect.bottom - rect.top;
@@ -235,6 +278,7 @@ class preview_world_interface {
 		bool visible = true;
 		std::optional<unsigned> frame;
 		std::optional<float> progress; // mercator_progress: the share of the widget drawn
+		std::vector<std::pair<double, COLORREF>> pie; // mercator_pie: slices in percent
 	};
 	preview_ui_document const* dashboard_layout = nullptr;
 	uint32_t dashboard_root = 0;
@@ -495,6 +539,7 @@ class preview_world_interface {
 			const bool paper = node.style == "parchment";
 			auto text_rect = native_rect(placement.bounds);
 			if(node.fill) out.tint(clipped, COLORREF(*node.fill), node.fill_alpha);
+			if(!style.pie.empty()) out.pie(native_rect(placement.bounds), clipped, style.pie);
 			if(paper || backdrop || node.style == "card" || node.style == "surface" || button_surface || medallion) {
 				const auto base = paper ? RGB(220, 190, 143) :
 					highlighted || style.selected ? RGB(72, 53, 34) : RGB(37, 31, 26);
@@ -3317,6 +3362,33 @@ class preview_world_interface {
 			const double shown_development = double(shown_profile.development[0] + shown_profile.development[1] + shown_profile.development[2]);
 			owned_values.emplace_back("land_force_limit_value", land_province ? fixed2(.1 * shown_development) : L"-");
 			owned_values.emplace_back("naval_force_limit_value", land_province ? fixed2(shown_profile.coastal ? .1 * shown_development : 0.0) : L"-");
+			// The trade pie (trade_pie, FUN_141371e40): the share of the province's node value that leaves it (outgoing / (local +
+			// incoming), whole percent cut; PART_OF_OUTGOING) in red (0.65, 0.23, 0.23), the part that stays in green (0.23, 0.65,
+			// 0.23). The shield (trade_shield): the country with the most trade power in the node (TRADE_POWER_LEADER).
+			if(land_province && has) {
+				const size_t node = shown_profile.trade_node_index;
+				if(node && node < catalog.trade_node_value.size() && node < catalog.trade_node_retained.size() && catalog.trade_node_value[node] > 0) {
+					const double total = catalog.trade_node_value[node];
+					const long long leaving = std::clamp((long long)((total - catalog.trade_node_retained[node]) * 100.0 / total), 0LL, 100LL);
+					const auto channel = [](double f) { return std::to_wstring(int(std::lround(f * 255.0))); };
+					const std::wstring red = channel(.65) + L"," + channel(.23) + L"," + channel(.23);
+					const std::wstring green = channel(.23) + L"," + channel(.65) + L"," + channel(.23);
+					owned_values.emplace_back("province_trade_pie", std::to_wstring(leaving) + L":" + red + L";" + std::to_wstring(100 - leaving) + L":" + green);
+					owned_values.emplace_back("province_trade_leaving", std::to_wstring(leaving));
+					owned_values.emplace_back("province_trade_staying", std::to_wstring(100 - leaving));
+				}
+				if(node && node < catalog.trade_node_power.size()) {
+					unsigned leader = 0;
+					double most = 0;
+					for(auto const& [c, value] : catalog.trade_node_power[node])
+						if(c < catalog.countries.size() && (value > most || (value == most && value > 0 && c < leader))) { leader = c; most = value; }
+					if(leader) {
+						owned_values.emplace_back("province_trade_leader", simple_fs::utf8_to_native(catalog.countries[leader].tag));
+						owned_values.emplace_back("province_trade_leader_name", catalog.countries[leader].name);
+						owned_values.emplace_back("province_trade_leader_power", fixed2(most));
+					}
+				}
+			}
 			// Construction cost and time (FUN_141390880): the province's local_build_cost / local_build_time plus the owner's
 			// build_cost / build_time (modifiers 7 + 6, 9 + 8), as a percentage to one decimal: "§G" at or below 0, "§R+" above,
 			// then "%§!". Governing cost (capacity_value, FUN_140a2e6a0): the province's part of the capacity used, one decimal.
@@ -3602,6 +3674,27 @@ class preview_world_interface {
 			if(!node.progress_binding.empty())
 				if(const auto text = bound(node.progress_binding); text && !text->empty())
 					visual.progress = std::clamp(float(std::wcstod(std::wstring(*text).c_str(), nullptr)), 0.f, 1.f);
+			if(!node.pie_binding.empty())
+				if(const auto text = bound(node.pie_binding); text && !text->empty()) {
+					// "percent:r,g,b;percent:r,g,b"
+					std::wstring spec(*text);
+					wchar_t const* at = spec.c_str();
+					while(*at) {
+						wchar_t* stop = nullptr;
+						const double share = std::wcstod(at, &stop);
+						if(stop == at || *stop != L':') break;
+						at = stop + 1;
+						unsigned channel[3]{};
+						for(int c = 0; c < 3; ++c) {
+							channel[c] = unsigned(std::wcstoul(at, &stop, 10));
+							at = stop;
+							if(*at == L',') ++at;
+						}
+						visual.pie.emplace_back(share, RGB(channel[0], channel[1], channel[2]));
+						if(*at == L';') ++at;
+						else break;
+					}
+				}
 			visual.visible = holds(node.condition) && sprite_bound && country_bound && frame_bound &&
 				!collapsed_widgets.contains(control.widget);
 			// Data-driven availability: disabled widgets draw dimmed and do not act, but still explain themselves.

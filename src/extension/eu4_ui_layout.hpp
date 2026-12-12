@@ -36,7 +36,8 @@ struct preview_widget {
 	std::string enabled_condition;       // mercator_enabled_when: condition for an enabled (not dimmed) widget
 	std::string frame_binding;           // mercator_frame_binding: binding holding a 1-based sprite frame
 	std::string progress_binding;        // mercator_progress: binding holding 0-1; the widget is drawn cropped to that share
-	bool progress_vertical = false;      // mercator_progress_axis = "vertical": fills from the bottom (EU4's morale bars)
+	bool progress_vertical = false;
+	std::string pie_binding;             // mercator_pie: binding holding "percent:r,g,b;..." slices, drawn clockwise from 12 o'clock      // mercator_progress_axis = "vertical": fills from the bottom (EU4's morale bars)
 	std::string repeat;                  // mercator_repeat: a list whose first child is a row template repeated per data row
 	std::string shield;                  // mercator_shield: the EU4 maskedShieldType the flag is drawn in (style masked_shield)
 	std::optional<uint32_t> fill;        // mercator_fill: "R G B [A]" panel fill, 0x00BBGGRR

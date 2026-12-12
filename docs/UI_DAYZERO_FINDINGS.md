@@ -59,6 +59,8 @@ EU4 reference `ref3440/03_province_window.png`; Mercator before `merc3440/03_pro
 | War score cost | 40% | - | 30%: FUN_140a18540 with the player as demander (shared with the peace AI's province cost), whole percent; the gap is Notre-Dame, since Mercator has no great projects (GREAT_PROJECT_WARSCORE_COST_MODIFIER 33%: 30 x 1.33 = 40) | binding; simulation |
 | No Objective, siege view | straight 148x32 button; siege icon greyed | dim event button; no siege icon | GFX_button_straight_148_32 at EU4's spot; GFX_button_show_siege, enabled only during a siege | layout |
 | Manpower | 2,100 | 1,750 | unchanged | simulation |
+| Trade pie | ~25% red | none | drawn (new `mercator_pie` widget): the share of the node's ducats leaving it, outgoing / (local + incoming), whole percent, red (0.65, 0.23, 0.23) against green (FUN_141371e40; PART_OF_OUTGOING). Mercator sends about 40% out of Champagne: the gap is the trade simulation's retention | feature; simulation |
+| Trade shield | France | none | the node's trade power leader (TRADE_POWER_LEADER) on GFX_shield_small | binding |
 
 The green outline's rule for built entries is traced (build check, no missionary, cost within the treasury, nothing
 under construction). Which building a free slot's entry holds is not: EU4 outlines Paris's free slots with 66 ducats,
@@ -74,8 +76,9 @@ Simulation findings from this page (not fixed in UI work, since they change simu
 - Development cost 68 against 65, and fort defence 0% against 1%: not traced yet.
 
 Still missing in Mercator (layout or features): the second header button, the development buttons' red bars, the
-institution line (0.00% and its bar), the Great Projects panel (Notre-Dame, Versailles), the trade pie, owner shield
-and trade building icon.
+institution line (0.00% and its bar), the Great Projects panel (Notre-Dame, Versailles), and the trade post button
+(shown behind an unidentified check, FUN_140975a60; Mercator has no trade posts). The pie's glass overlay blends darker
+than EU4's.
 
 ## Top bar
 

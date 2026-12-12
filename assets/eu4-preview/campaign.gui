@@ -14498,6 +14498,30 @@ guiTypes = {
 					mercator_tooltip = "Goods Produced: Not simulated: this value needs the running economy, which Mercator does not model yet."
 				}
 				iconType = {
+					name = "trade_pie"
+					position = { x = 256 y = 632 }
+					size = { x = 42 y = 42 }
+					mercator_pie = "province_trade_pie"
+					mercator_when = "province_trade_pie"
+					mercator_tooltip = "{province_trade_leaving}% of the ducats in {province_trade_node} leaves the trade node.\n{province_trade_staying}% stays in the trade node."
+				}
+				iconType = {
+					name = "trade_pie_overlay"
+					position = { x = 245 y = 626 }
+					spriteType = "GFX_provinceView_chart_overlay"
+					mercator_when = "province_trade_pie"
+				}
+				iconType = {
+					name = "trade_shield"
+					position = { x = 308 y = 634 }
+					size = { x = 32 y = 32 }
+					mercator_country_binding = "province_trade_leader"
+					mercator_style = "masked_shield"
+					mercator_shield = "GFX_shield_small"
+					mercator_when = "province_trade_leader"
+					mercator_tooltip = "Trade power leader in {province_trade_node}: {province_trade_leader_name} ({province_trade_leader_power})"
+				}
+				iconType = {
 					name = "goods_icon"
 					position = { x = 400 y = 617 }
 					spriteType = "GFX_resource_icon"
