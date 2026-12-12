@@ -27,11 +27,16 @@
 // On arrival (FUN_140575490, vtable +0x40) the cost is paid and FUN_140a069c0 adds the claim at once; a claim is lost
 // after CLAIM_LOSE (25) years (defines.lua).
 //
-// Choices (noted in docs/UNATTENDED_REPORT_2026-12-09.md): the AI's choice among its diplomatic actions is not ported, so
-// an AI with a free diplomat (diplomats less those travelling) and the diplomatic power fabricates on its best-scored
-// province once a month (DIPLOMAT_COOLDOWN_TIME 1 month); the cost is taken when the diplomat leaves; the diplomat's
-// travel time is the capital's distance to the province / DIPLOMAT_SPEED (20) days, rounded up (the travel formula is
-// inferred).
+// The AI's choice (2026-12-11): fabricating is one of the actions the diplomacy tick's poster (FUN_140129b60) weighs, and
+// the tick sends only its best (preview_ai_alliance_day). The score, in points, is the province's score / 1000 times
+// the poster's usage factor: (1 - uses / (4 n))^2 (141dc17d8 = 4, 141dc1604 = 1; x 1000 + 0.5, whole thousandths), n the
+// number of action types in the country's usage map (+0x2748, size +0x2750) and uses the action's count (+0x14); none
+// when the map is empty. Sending an action with a power cost (FUN_1404ea820) adds 1 to its count and scales every count
+// by 4n / (4n + 1). Fabricating is the only power-costing action Mercator's AI sends, so its count alone sets the
+// factor: the fourth claim scores x 0.17, and the scores fall below DIPLOMATIC_ACTION_PROPOSE_SCORE after a handful.
+// Choices (noted in docs/UNATTENDED_REPORT_2026-12-09.md): the cost is taken when the diplomat leaves; the diplomat is
+// busy until it arrives; the travel time is the capital's distance to the province / DIPLOMAT_SPEED (20) days, rounded
+// up (the travel formula is inferred).
 #include "eu4_preview_ai_threat.hpp"
 #include "eu4_preview_ai_coalitions.hpp"
 #include <unordered_map>
@@ -102,9 +107,9 @@ inline int preview_fabricate_score(preview_catalog const& catalog, unsigned acto
 	else if(prof.hre && actor_hre) score = int(int64_t(score) * permille("NAI.DIPLOMATIC_ACTION_FABRICATE_CLAIM_HRE_FACTOR", 0.75) / 1000);
 	return score;
 }
-// The month's fabrications: diplomats arriving add their claims, claims older than CLAIM_LOSE are lost, and each AI
-// country with a free diplomat sends one to its best-scored province.
-inline void preview_ai_fabricate_month(preview_catalog& catalog, unsigned player) {
+// The month's fabrications: diplomats arriving add their claims and claims older than CLAIM_LOSE are lost. (The AI sends
+// its diplomats from the diplomacy tick: preview_ai_alliance_day.)
+inline void preview_ai_fabricate_month(preview_catalog& catalog, unsigned) {
 	static const bool debug = std::getenv("MERCATOR_AI_CLAIM_DEBUG") != nullptr;
 	const uint32_t today = uint32_t(catalog.today);
 	for(size_t i = 0; i < catalog.fabrications.size();) {
@@ -126,41 +131,59 @@ inline void preview_ai_fabricate_month(preview_catalog& catalog, unsigned player
 		auto& prof = catalog.province_profiles[f.province];
 		if(std::ranges::find(prof.permanent_claim_countries, f.country) == prof.permanent_claim_countries.end()) std::erase(prof.claim_countries, f.country);
 	}
-	std::vector<int> busy(catalog.countries.size(), 0);
-	for(auto const& f : catalog.fabrications) if(f.country < busy.size()) ++busy[f.country];
-	const glm::vec2 map_size = catalog.map_size;
-	for(unsigned c = 1; c < catalog.countries.size(); ++c) {
-		auto& k = catalog.countries[c];
-		if(!k.owned || c == player || c == catalog.rolled_player || k.overlord) continue;
-		if(catalog.primitive_tech_groups.contains(k.technology_group_key)) continue;
-		if(busy[c] >= k.diplomats) continue;
-		std::unordered_map<uint16_t, int> value;
-		for(auto const& [q, v] : k.ai_wanted) value[q] += v;
-		for(auto const& [q, v] : k.ai_scored) value[q] += v;
-		if(!k.ai_domineering.empty()) // a domineering target's provinces are scored at 400 (preview_fabricate_score)
-			for(size_t q = 1; q < catalog.owners.size(); ++q)
-				if(std::ranges::find(k.ai_domineering, catalog.owners[q]) != k.ai_domineering.end()) value.try_emplace(uint16_t(q), 0);
-		uint16_t best = 0;
-		int best_score = 0;
-		for(auto const& [q, v] : value) {
-			const unsigned owner = q < catalog.owners.size() ? catalog.owners[q] : 0u;
-			if(!owner || preview_at_war(catalog, c, owner)) continue;
-			const int s = preview_fabricate_score(catalog, c, q, v);
-			if(s > best_score || (s == best_score && s > 0 && q < best)) { best = q; best_score = s; }
-		}
-		if(!best) continue;
-		const unsigned owner = catalog.owners[best];
-		const int cost = preview_fabricate_cost(catalog, c, owner);
-		if(k.military.power[1] < cost) continue;
-		k.military.power[1] -= cost;
-		double distance = 0;
-		if(map_size.x > 0 && k.capital) distance = preview_province_distance(catalog, k.capital, best, map_size);
-		const double speed = std::max(0.001, catalog.defines.get("NDiplomacy.DIPLOMAT_SPEED", 20.0));
-		catalog.fabrications.push_back({best, c, today + uint32_t(std::ceil(distance / speed))});
-		++busy[c];
-		if(debug) std::fprintf(stderr, "ai fabricate %s on %u (%s) score %d cost %d\n", k.tag.c_str(), unsigned(catalog.province_profiles[best].original_id),
-			catalog.countries[owner].tag.c_str(), best_score, cost);
+}
+// The poster's usage factor for an action (FUN_140129b60), in thousandths.
+inline int preview_ai_action_usage_factor(preview_country const& k, std::string_view action) {
+	if(k.ai_action_uses.empty()) return 1000;
+	float uses = 0;
+	for(auto const& [key, u] : k.ai_action_uses) if(key == action) uses = u;
+	const float share = 1.0f - uses / (4.0f * float(k.ai_action_uses.size()));
+	return int(share * share * 1000.0f + 0.5f);
+}
+// An action with a power cost was sent (FUN_1404ea820).
+inline void preview_ai_action_used(preview_country& k, std::string_view action) {
+	auto found = std::ranges::find_if(k.ai_action_uses, [&](auto const& e) { return e.first == action; });
+	if(found == k.ai_action_uses.end()) { k.ai_action_uses.emplace_back(std::string(action), 0.0f); found = k.ai_action_uses.end() - 1; }
+	found->second += 1.0f;
+	const float n4 = 4.0f * float(k.ai_action_uses.size());
+	for(auto& e : k.ai_action_uses) e.second = e.second * n4 / (n4 + 1.0f);
+}
+// The country's best province to fabricate a claim on and its score in thousandths (0: none, or the power is short).
+struct preview_fabricate_choice { uint16_t province = 0; int score = 0; };
+inline preview_fabricate_choice preview_ai_fabricate_pick(preview_catalog const& catalog, unsigned c) {
+	auto const& k = catalog.countries[c];
+	if(!k.owned || k.overlord || catalog.primitive_tech_groups.contains(k.technology_group_key)) return {};
+	std::unordered_map<uint16_t, int> value;
+	for(auto const& [q, v] : k.ai_wanted) value[q] += v;
+	for(auto const& [q, v] : k.ai_scored) value[q] += v;
+	if(!k.ai_domineering.empty()) // a domineering target's provinces are scored at 400 (preview_fabricate_score)
+		for(size_t q = 1; q < catalog.owners.size(); ++q)
+			if(std::ranges::find(k.ai_domineering, catalog.owners[q]) != k.ai_domineering.end()) value.try_emplace(uint16_t(q), 0);
+	preview_fabricate_choice best;
+	for(auto const& [q, v] : value) {
+		const unsigned owner = q < catalog.owners.size() ? catalog.owners[q] : 0u;
+		if(!owner || preview_at_war(catalog, c, owner)) continue;
+		if(std::ranges::any_of(catalog.fabrications, [&](auto const& f) { return f.country == c && f.province == q; })) continue;
+		const int s = preview_fabricate_score(catalog, c, q, v);
+		if(s > best.score || (s == best.score && s > 0 && q < best.province)) best = {q, s};
 	}
+	if(!best.province || k.military.power[1] < preview_fabricate_cost(catalog, c, catalog.owners[best.province])) return {};
+	return best;
+}
+// Send the diplomat: pay the cost, count the action and start the journey.
+inline void preview_ai_fabricate_send(preview_catalog& catalog, unsigned c, uint16_t province) {
+	static const bool debug = std::getenv("MERCATOR_AI_CLAIM_DEBUG") != nullptr;
+	auto& k = catalog.countries[c];
+	const unsigned owner = catalog.owners[province];
+	const int cost = preview_fabricate_cost(catalog, c, owner);
+	k.military.power[1] -= cost;
+	preview_ai_action_used(k, "fabricate_claim");
+	double distance = 0;
+	if(catalog.map_size.x > 0 && k.capital) distance = preview_province_distance(catalog, k.capital, province, catalog.map_size);
+	const double speed = std::max(0.001, catalog.defines.get("NDiplomacy.DIPLOMAT_SPEED", 20.0));
+	catalog.fabrications.push_back({province, c, uint32_t(catalog.today) + uint32_t(std::ceil(distance / speed))});
+	if(debug) std::fprintf(stderr, "ai fabricate %s on %u (%s) cost %d uses %.2f\n", k.tag.c_str(), unsigned(catalog.province_profiles[province].original_id),
+		catalog.countries[owner].tag.c_str(), cost, k.ai_action_uses.empty() ? 0.0 : double(k.ai_action_uses.front().second));
 }
 }
 }

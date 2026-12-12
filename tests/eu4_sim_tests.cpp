@@ -468,6 +468,17 @@ int main(int argc, char** argv) {
 				"Modded DAYS_TO_DECLARE_WAR did not change when the first war may be declared");
 			expect(!may_declare(vanilla_defines, 400, 1) && !may_declare(vanilla_defines, 400, 2) && !may_declare(vanilla_defines, 400, 3) &&
 				!may_declare(vanilla_defines, 400, 4), "The declaration check let a regency, a guarantor, an overlord's ally or a co-belligerent declare");
+			{
+				// The poster's usage factor (FUN_140129b60 / FUN_1404ea820): (1 - uses / 4n)^2, each send adds 1 and scales the
+				// counts by 4n / (4n + 1).
+				preview_country k;
+				const int first = preview_ai_action_usage_factor(k, "fabricate_claim");
+				preview_ai_action_used(k, "fabricate_claim");
+				const int second = preview_ai_action_usage_factor(k, "fabricate_claim");
+				preview_ai_action_used(k, "fabricate_claim");
+				const int third = preview_ai_action_usage_factor(k, "fabricate_claim");
+				expect(first == 1000 && second == 640 && third == 410, "The diplomatic action usage factor does not fall as eu4.exe's does");
+			}
 			expect(preview_recruit_days(vanilla, 0) == 60 && preview_recruit_days(modded_catalog, 0) == 45,
 				"Modded INFANTRY_TIME did not change the recruitment time");
 			expect(preview_recruit_men(vanilla, 3) == 200.0 && preview_recruit_men(modded_catalog, 3) == 120.0 && preview_recruit_men(modded_catalog, 0) == 1000.0,

@@ -1039,6 +1039,39 @@ static AI flag (no country static), the maintenance slider (EU4's AI keeps 560 o
 The lead: EU4 has more alliances (336 on 1445.1.1, 432 in 1446, about 478 from 1448) than Mercator (295, 323, about
 360), and every ally the declaration would call in lowers the feasibility.
 
+**What was found (2026-12-11, later).**
+- Alliances: the acceptance's DIPLO_AT_WAR -1000 (and the powerful-allies term and the distance divisor / 5) are gated
+  on the two not being allied (local_420 = `FUN_140a68d50`); Mercator cancelled an alliance whenever an ally attacked
+  without it (168 of 175 breaks). Fixed: about 1,100 breaks in ten years -> 23, alliances 361 -> 422 (1456).
+- At war: `FUN_1401340c0` evaluates no target while the actor's at-war flag (+0x289b, the 8-byte getter
+  `FUN_14009a3f0`) is set, unless the target is its +0x18f0 country; the tick drops a plan under the same test.
+  Mercator let easy wars through. Ten years: 296 -> 244 declarations.
+- The roll's two flags: roll < war x f leaves both clear; war x f <= roll < (war + bonus) x f sets local_947 (the
+  feasibility's param 4, "Checking easy war..."); above that local_948 too (param 5: r >= 0.8 and L >= 0.7), which the
+  evaluation mostly turns into a return (line 585: actor with allies at least the target's x 1.25, relation bits clear).
+  The easy branch: a target among the actor's historical rivals (+0x2178) or with `FUN_14040d2b0` (DLC table, religion
+  +0x58b, government attribute; not ported) that the actor lacks passes to the usual test; otherwise N >= 0.75
+  (`141dc15b4`), L >= 0.5, and N >= 0.85 (`141dc15dc`) when the actor's cities (+0x1fc8: provinces with the city bit 0x10
+  at +0x958, set when a colony completes) / 3 are fewer than the target's.
+- The evaluation's exits are gated on local_938 (a government mechanic: `FUN_14009a4c0` with +0xfc8 >= 75000, or
+  `FUN_1407ac7f0` with `FUN_140362990` < 40000), not on the roll: stability below 0, war exhaustion (+0xd10) or
+  global_unrest (modifier 0xb) above 2999 thousandths, the rebel ratio `FUN_140359f20` (+0x1988 over the army) above 99
+  (not ported), and - only when the actor's strength with allies (+0x96d0) is at least DAT_141fd3868 (1.25) x the
+  target's (+0x96c8) - fewer than 20 regiments with an army below half the force limit, manpower below 25%, more than 4
+  loans, or more than 1 loan in the easy band (Mercator had the loan test inverted).
+- Fabrication: EU4's claims held by countries other than natives grow 22 (1444.12), 159 (1445.3), 289 (1445.6), 934
+  (1445.12), 1,414 (1447), 1,922 (1450); the native mission native_build_army_mission (army at the force limit; a claim
+  on every neighbour) adds 143 - 341 more, in Mercator as in EU4. Mercator fabricated 525 by March 1445. Fabricating is
+  one of the actions the poster weighs (one per tick) and, having a power cost, it carries the usage factor; ported
+  (eu4_preview_ai_claims.hpp). Mercator now: 689 fabricated by 1446, 839 by 1456 (claims 2,355; EU4 2,868).
+- Spy networks (not ported): EU4's diplomats are mostly busy: the saves' diplomacy_construction missions hold 559
+  spy_network and 137 improve_relation on 1444.12.1, 881 and 652 on 1445.6.1, 816 and 693 on 1446.1.1; 896 relations
+  hold a spy network on 1446.1.1 (median 1,036). Mercator's diplomats are free of the first kind, so its AI sends more
+  of everything else early on. Spy networks also feed SPY_NETWORK_SIEGE_EFFECT, SPY_NETWORK_AE_EFFECT and the war plan's
+  reveal (SPY_NETWORK_DISCOVER_WAR).
+- Ten years with all of the above: 186 declarations (EU4 101); 1449 - 1456 at 6 - 14 a year as in EU4, 1445 - 1448
+  still 22 - 31 (EU4 11 - 14).
+
 **The military feasibility `FUN_140131340`** (outline, 2026-12-09; literals read from the exe):
 - It builds both sides' coalitions: the actor and the target, then every country the war-declaration object
   (vtable `141c80d90`, `FUN_140503e70`) says would be called in (`FUN_1405066c0`), adding each one's strength through

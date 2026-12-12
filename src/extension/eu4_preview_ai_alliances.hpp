@@ -40,6 +40,7 @@
 #include "eu4_preview_ai_vassalize.hpp"
 #include "eu4_preview_war.hpp"
 #include "eu4_preview_colonies.hpp"
+#include "eu4_preview_ai_claims.hpp"
 #include <random>
 #include <numeric>
 #include <algorithm>
@@ -383,7 +384,8 @@ inline int preview_ai_improve_score(preview_catalog const& catalog, preview_alli
 inline int preview_free_diplomats(preview_catalog const& catalog, unsigned c, unsigned player) {
 	auto const& k = catalog.countries[c];
 	const int total = int(k.diplomats + (c == player ? 0.0 : catalog.ai_nation_diplomats));
-	return std::max(0, total - int(k.improving.size()));
+	const int fabricating = int(std::ranges::count_if(catalog.fabrications, [&](auto const& f) { return f.country == c; }));
+	return std::max(0, total - int(k.improving.size()) - fabricating);
 }
 // The month's improvement (FUN_140a73ad0 from the mission's monthly update): every improving diplomat takes a step; one
 // whose target's entry has reached its max is free again, as is one whose target is gone. (eu4.exe staggers the
@@ -565,7 +567,16 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 	};
 	for(const auto a : due) {
 		auto& ca = catalog.countries[a];
-		if(ca.overlord || !inputs.provinces[a] || preview_in_war(catalog, a)) continue;
+		if(ca.overlord || !inputs.provinces[a]) continue;
+		// At war the pass offers nothing but a claim (fabricating needs only peace with the province's owner).
+		if(preview_in_war(catalog, a)) {
+			if(preview_free_diplomats(catalog, a, player) < 1) continue;
+			const auto fab = preview_ai_fabricate_pick(catalog, a);
+			int score = int(int64_t(fab.score / 1000) * preview_ai_action_usage_factor(ca, "fabricate_claim") / 1000);
+			if(score < propose) continue; // alone in the pick, the poster's random term changes nothing
+			preview_ai_fabricate_send(catalog, a, fab.province);
+			continue;
+		}
 		// Cancelling (FUN_14012b1f0's first loop: a relation whose score is below DIPLOMATIC_ACTION_BREAK_SCORE (30) goes
 		// to FUN_14012b860 with the cancel flag, the alliance action's +0x38 = 0). The score is the offer's
 		// (FUN_1405132b0), where a country in the relation's +0x170 list (taken as the current allies, inferred) with
@@ -647,7 +658,7 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 			return cool != ca.diplomat_cooldowns.end() && cool->second >= int(catalog.today);
 		};
 		const auto usable = [&](unsigned b) { return b < n && catalog.countries[b].owned && !catalog.countries[b].overlord; };
-		enum class act { none, alliance, marriage, improve, coalition, leave };
+		enum class act { none, alliance, marriage, improve, coalition, leave, fabricate };
 		act best = act::none;
 		unsigned target = 0;
 		int best_score = 0;
@@ -669,6 +680,9 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 			if(catalog.rolled_marriages.empty() && usable(b) && std::ranges::find(ca.royal_marriages, b) == ca.royal_marriages.end() && !cooling(b) && !held_back(a, b) && !held_back(b, a)) offer(act::marriage, b, score);
 		for(auto const& [b, score] : ca.ai_improve_wishes)
 			if(usable(b) && std::ranges::find(ca.improving, b) == ca.improving.end()) offer(act::improve, b, score);
+		// A claim (eu4_preview_ai_claims.hpp): the best province's score in points times the poster's usage factor.
+		if(const auto fab = preview_ai_fabricate_pick(catalog, a); fab.province)
+			offer(act::fabricate, fab.province, int(int64_t(fab.score / 1000) * preview_ai_action_usage_factor(ca, "fabricate_claim") / 1000));
 		// Coalitions (FUN_14013afb0 for each candidate): joining the preferred target's coalition when allowed scores
 		// 1000 (FUN_14058aa00). A member whose own coalition no longer scores (x (1 + DIPLOMATIC_ACTION_RANDOM_FACTOR)
 		// below the new target's score, at least 1) leaves it, unless at war with its target.
@@ -689,6 +703,8 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 					preview_ae_opinion(catalog, a, target), (long long)ratio, count);
 			}
 			preview_coalition_leave(catalog, a);
+		} else if(best == act::fabricate) {
+			preview_ai_fabricate_send(catalog, a, uint16_t(target));
 		} else if(best == act::improve) {
 			preview_improve_relation_start(catalog, a, target);
 			if(debug) std::fprintf(stderr, "ai improve %s %s score %d\n", ca.tag.c_str(), catalog.countries[target].tag.c_str(), best_score);

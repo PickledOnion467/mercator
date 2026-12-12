@@ -108,6 +108,8 @@ struct preview_country {
 	unsigned preferred_coalition_target = 0;
 	int preferred_coalition_score = 0;
 	std::vector<std::pair<unsigned, int>> diplomat_cooldowns;
+	// The poster's usage map (country +0x2748): each power-costing diplomatic action's count (eu4_preview_ai_claims.hpp).
+	std::vector<std::pair<std::string, float>> ai_action_uses;
 	std::vector<unsigned> ai_friendly; // the countries this AI's attitude is friendly towards (preview_ai_alliance_day)
 	// The AI strategy's rival candidates (+0x3d8 +0x2c0, the save's ai rival = { id value }) and whether the first rivals
 	// were chosen (+0x2896, the save's initialized_rivals) (eu4_preview_ai_rivals.hpp).

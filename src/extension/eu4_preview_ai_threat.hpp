@@ -533,7 +533,8 @@ inline preview_war_feasibility preview_ai_war_feasibility(preview_catalog const&
 // - With a plan: after 2 months (60 days), the feasibility is checked again (dropped when it fails, or the target is
 //   under truce or already at war with it) and the war is declared (preview_declare_war picks the casus belli).
 // - Without one, the war evaluation's exits for the actor: a subject; overextension above 50%; manpower below 25% of
-//   its maximum unless easy; more than 4 loans, or more than 1 when not easy; already at war unless easy.
+//   its maximum unless easy; more than 4 loans, or more than 1 when not easy; already at war (FUN_1401340c0's gate on
+//   +0x289b, before the evaluation; the plan is dropped too).
 // - Each target with antagonism (preview_ai_enemy_antagonism) that is not under truce, an ally, the actor's subject or
 //   overlord, and that the actor has a casus belli on (FUN_1401340c0's first exit): s = antagonism + 200; / 8 beyond
 //   DIPLOMATIC_INTEREST_DISTANCE (150) of border distance; same religion x 0.75, another religion group x 2;
@@ -614,6 +615,7 @@ inline bool preview_ai_can_declare(preview_catalog const& catalog, unsigned a, u
 	if(ct.overlord && (allied(ct.overlord) || allied(top_overlord(ct.overlord)))) return false;
 	return true;
 }
+inline int64_t preview_ai_manpower_strength(preview_country const& k);
 struct preview_ai_war_inputs {
 	std::vector<std::vector<uint16_t>> owned;
 	preview_threat_map threat;
@@ -659,7 +661,9 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 			const unsigned t = ca.ai_war_plan;
 			if(catalog.today < ca.ai_war_plan_day + 60) continue;
 			ca.ai_war_plan = 0;
-			if(t >= n || !catalog.countries[t].owned || truce(a, t) || preview_at_war(catalog, a, t)) continue;
+			// The tick drops the plan while the country is at war (country +0x289b, the flag FUN_14009a3f0 returns), unless
+			// the target is its +0x18f0 country (an overlord; subjects plan no wars here).
+			if(t >= n || !catalog.countries[t].owned || truce(a, t) || preview_at_war(catalog, a, t) || at_war(a)) continue;
 			if(!preview_ai_war_feasibility(catalog, inputs().owned, a, t, map_size).possible) continue;
 			if(!preview_ai_can_declare(catalog, a, t)) { ++count[8]; continue; }
 			preview_declare_war(catalog, a, t);
@@ -683,20 +687,46 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 		++count[1];
 		if(ca.overlord) continue;
 		if(ca.overextension > 50.0) continue;
-		// Stability (+0xbd8) below FUN_1400cfb50(0.0) (XMM1 cleared at 0x14012f0f7): only an easy war.
-		if(!want_easy && ca.stability < 0) continue;
-		if(!want_easy && ca.military.manpower < 0.25 * ca.economy.max_manpower) continue;
-		if(ca.military.loans.size() > 4 || (!want_easy && ca.military.loans.size() > 1)) continue;
-		if(!want_easy && at_war(a)) continue;
-		// War exhaustion (+0xd10) of 3 or more (literal 3000 in thousandths): only an easy war.
-		if(!want_easy && ca.war_exhaustion >= 3.0) continue;
-		// Fewer than 20 regiments (FUN_140d721c0 x 1000 < 20000) and an army (FUN_14034a0b0) below half the force limit
-		// (FUN_14093d750 -> FUN_140347b60): only an easy war.
-		if(!want_easy) {
+		// The evaluation's exits (FUN_14012e160, its log lines "Checking stability...", "Checking current regiments...",
+		// "Checking manpower...", "Checking loans...", "Checking war exhaustion..."). They are skipped only under the flag
+		// local_938 (a government mechanic's value: FUN_14009a4c0 with +0xfc8 >= 75000, or FUN_1407ac7f0 with
+		// FUN_140362990 < 40000; not identified, taken as clear), not by the roll: an easy war is held to them too.
+		// - Stability (+0xbd8) below FUN_1400cfb50(0.0) (XMM1 cleared at 0x14012f0f7).
+		if(ca.stability < 0) continue;
+		// FUN_1401340c0 evaluates no target while the country is at war (+0x289b), easy or not, but its +0x18f0 country
+		// (the overlord: subjects are left out above).
+		if(at_war(a)) continue;
+		// - War exhaustion (+0xd10) above 2999 thousandths, and global_unrest (modifier 0xb, FUN_1408e6bd0) above 2999.
+		if(ca.war_exhaustion >= 3.0 || preview_country_modifier(ca, "global_unrest") >= 3.0) continue;
+		// - Regiments, manpower and loans are checked only when the actor's strength with its allies (+0x96d0,
+		//   FUN_14093ca70 with the flag: allies at half, subjects in full - the relation's +0x121 condition is not
+		//   identified, every subject is counted) is at least DAT_141fd3868 (1.25 in 17.15) x the target's own (+0x96c8):
+		//   fewer than 20 regiments (FUN_140d721c0 x 1000 < 20000) with an army (FUN_14034a0b0) below half the force limit;
+		//   manpower below 250 thousandths of its maximum; more than 4 loans, or more than 1 in the easy band (local_947).
+		bool short_of_men = false;
+		{
 			int regiments = 0;
 			for(auto const& army : catalog.armies) if(army.owner == a && !army.navy) regiments += int(army.units.size());
-			if(regiments < 20 && double(regiments) < ca.economy.land_force_limit / 2.0) continue;
+			short_of_men = (regiments < 20 && double(regiments) < ca.economy.land_force_limit / 2.0) ||
+				ca.military.manpower < 0.25 * ca.economy.max_manpower || ca.military.loans.size() > 4 || (want_easy && ca.military.loans.size() > 1);
 		}
+		int64_t with_allies = preview_ai_manpower_strength(ca);
+		if(short_of_men) {
+			for(const auto ally : ca.allies) if(ally < n && ally != a) with_allies += preview_ai_manpower_strength(catalog.countries[ally]) / 2;
+			for(unsigned x = 1; x < n; ++x) if(x != a && catalog.countries[x].owned && catalog.countries[x].overlord == a) with_allies += preview_ai_manpower_strength(catalog.countries[x]);
+		}
+		// Cities (country +0x1fc8: provinces with the city bit 0x10 at +0x958, set when a colony completes).
+		std::vector<int> cities;
+		const auto city_count = [&](unsigned c) {
+			if(cities.empty()) {
+				cities.assign(n, 0);
+				auto const& owned = inputs().owned;
+				for(size_t c2 = 0; c2 < n && c2 < owned.size(); ++c2) cities[c2] = int(owned[c2].size());
+				for(auto const& col : catalog.colonies)
+					if(col.owner < n && col.province < catalog.owners.size() && catalog.owners[col.province] == col.owner) --cities[col.owner];
+			}
+			return cities[c];
+		};
 		++count[2];
 		auto& m = inputs();
 		const auto border_a = preview_border_provinces(catalog, m.owned, a);
@@ -708,6 +738,7 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 			if(std::ranges::find(ca.allies, t) != ca.allies.end()) continue;
 			// The war evaluation builds the declaration and checks it (FUN_140500480, FUN_14050a0a0 -> FUN_140508db0).
 			if(!preview_ai_can_declare(catalog, a, t)) { ++count[9]; continue; }
+			if(short_of_men && with_allies >= preview_ai_manpower_strength(ct) * 40960 / 32768) continue;
 			bool cb = false;
 			std::string const* cb_key = nullptr;
 			for(auto const& key : catalog.cb_order)
@@ -761,7 +792,16 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 					ca.tag.c_str(), catalog.countries[t].tag.c_str(), s, int(want_easy), f.L, f.N, f.r, int(f.possible), int(f.easy), armies, regiments, strength,
 					preview_ai_land_strength(catalog, a), preview_max_morale(ca, false), int(catalog.today));
 			}
-			if(!(want_easy ? f.easy : f.possible)) continue;
+			// FUN_140131340's "Checking easy war..." branch (param 4, local_947: a roll in the easy band): unless the target
+			// is one of the actor's historical rivals (+0x2178; game rule +0x2150 +0x34 is 0 in the study game), the war
+			// needs N >= 0.75 (DAT_141dc15b4), L >= 0.5 and, when the actor's cities / 3 are fewer than the target's, N >=
+			// 0.85 (DAT_141dc15dc); then the usual ratio test. Not ported: the bypass for a target with FUN_14040d2b0 (a DLC,
+			// religion +0x58b and government attribute test) that the actor lacks. The r >= 0.8 and L >= 0.7 test
+			// (param 5) belongs to rolls above the easy band, which are not evaluated here.
+			if(want_easy && std::ranges::find(ca.historical_rivals, catalog.countries[t].tag) == ca.historical_rivals.end() &&
+					(f.N < 0.75 || f.L < 0.5 || (city_count(a) / 3 < city_count(t) && f.N < 0.85)))
+				continue;
+			if(!f.possible) continue;
 			++count[5]; ++count[6];
 			ca.ai_war_plan = t;
 			ca.ai_war_plan_day = catalog.today;
