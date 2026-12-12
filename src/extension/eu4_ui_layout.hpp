@@ -9,6 +9,11 @@ namespace extension {
 enum class preview_widget_kind : uint8_t { window, sprite, button, text, list, scrollbar, unsupported };
 using preview_ui_rect = ui::layout_rect;
 
+// An EU4 maskedShieldType (interface/*.gfx): the flag is cut by the mask (textureFile2) and the overlay (textureFile1)
+// drawn over it; paths are relative to the game or mod root.
+struct preview_masked_shield {
+	std::string overlay, mask;
+};
 struct preview_widget {
 	std::string name, type, sprite, font, text, tooltip;
 	std::string binding, action, argument, condition, style, backdrop;
@@ -33,7 +38,7 @@ struct preview_widget {
 	std::string progress_binding;        // mercator_progress: binding holding 0-1; the widget is drawn cropped to that share
 	bool progress_vertical = false;      // mercator_progress_axis = "vertical": fills from the bottom (EU4's morale bars)
 	std::string repeat;                  // mercator_repeat: a list whose first child is a row template repeated per data row
-	std::string shield_mask, shield_overlay; // mercator_shield_mask/_overlay: textures of a masked shield (style masked_shield)
+	std::string shield;                  // mercator_shield: the EU4 maskedShieldType the flag is drawn in (style masked_shield)
 	std::optional<uint32_t> fill;        // mercator_fill: "R G B [A]" panel fill, 0x00BBGGRR
 	uint8_t fill_alpha = 255;            //   its opacity; translucent fills keep the map visible beneath
 	int min_viewport_x = 0, min_viewport_y = 0; // mercator_min_viewport: hidden on smaller viewports (layout units)

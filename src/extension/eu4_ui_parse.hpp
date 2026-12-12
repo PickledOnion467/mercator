@@ -42,6 +42,22 @@ inline std::optional<uint32_t> preview_ui_color(std::string_view text, uint8_t* 
 	return uint32_t(rgba[0]) | uint32_t(rgba[1]) << 8 | uint32_t(rgba[2]) << 16;
 }
 
+// A maskedShieldType block of an interface .gfx file (node i): its name and textures, keys matched without case as EU4
+// reads them, backslashes and doubled slashes in paths normalised. Empty name when the node has none.
+inline std::pair<std::string, preview_masked_shield> preview_read_masked_shield(mercator::eu4::script::Document const& gfx, uint32_t i) {
+	std::pair<std::string, preview_masked_shield> result;
+	for(uint32_t at = gfx.nodes[i].first_child; at; at = gfx.nodes[at].next_sibling) {
+		if(gfx.nodes[at].block) continue;
+		const auto key = preview_ui_fold(gfx.nodes[at].key);
+		std::string value(gfx.nodes[at].value);
+		std::ranges::replace(value, '\\', '/');
+		for(size_t pos = value.find("//"); pos != value.npos; pos = value.find("//")) value.erase(pos, 1);
+		if(key == "name") result.first = std::move(value);
+		else if(key == "texturefile1") result.second.overlay = std::move(value);
+		else if(key == "texturefile2") result.second.mask = std::move(value);
+	}
+	return result;
+}
 // A widget's mercator_argument as the command argument it sends: a number is that number (recruit 1 infantry, research_tech
 // 1 adm, area_view 1 the state tab); anything else ("row", filled in per list row, or a widget name) sends 0.
 inline unsigned preview_ui_command_argument(std::string_view text) {
@@ -153,8 +169,7 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 		widget.progress_binding = read("mercator_progress");
 		widget.progress_vertical = preview_ui_fold(read("mercator_progress_axis")) == "vertical";
 		widget.repeat = read("mercator_repeat");
-		widget.shield_mask = read("mercator_shield_mask");
-		widget.shield_overlay = read("mercator_shield_overlay");
+		widget.shield = read("mercator_shield");
 		const auto flow = preview_ui_fold(read("mercator_flow"));
 		widget.flow = flow == "left" ? 1 : flow == "right" ? 2 : flow == "down" ? 3 : 0;
 		widget.flow_spacing = std::clamp(number(read("mercator_flow_spacing"), 0), 0, 1000);

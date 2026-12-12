@@ -194,7 +194,9 @@ class preview_world_interface {
 	preview_ui_target hovered{};
 	bool tooltip = false;
 	std::chrono::steady_clock::time_point hover_since{};
-	image campaign_button, development_icon, flag, shield_frame, shield_mask;
+	image campaign_button, development_icon, flag;
+	// EU4's maskedShieldType definitions by sprite name (GFX_shield_small...), from the game and mod interface files.
+	std::unordered_map<std::string, preview_masked_shield> shield_types;
 	unsigned flag_country = 0;
 	unsigned inspected_country = 0, secondary_flag_country = 0;
 	// The country the diplomacy page describes: another country after a right-click on its land, else the player's.
@@ -338,18 +340,24 @@ class preview_world_interface {
 		if(art && !art->rgba.empty()) out.blit(*art, bounds, opacity, &clip, frame, zoom);
 		else out.fill(clip, base);
 	}
-	void paint_shield(canvas const& out, image const& flag_image, RECT bounds, preview_ui_rect clip) const {
-		const auto frame_clip = native_rect(intersect(logical_rect(bounds), clip));
-		if(shield_frame.rgba.empty() || shield_mask.rgba.empty()) {
-			out.blit(flag_image, bounds, 255, &frame_clip);
-			return;
+	// A flag in an EU4 maskedShieldType (GFX_shield_small, _medium, _thin, _fancy): the flag is cut by the mask, centred in
+	// the overlay at the mask's share of the overlay's size, and the overlay (frame and ornaments) is drawn over it.
+	void paint_masked_shield(canvas const& out, image const& flag_image, RECT art, preview_ui_rect clip, std::string const& sprite) {
+		const auto type = shield_types.find(sprite);
+		const auto* mask = type == shield_types.end() ? nullptr : named_artwork(type->second.mask);
+		const auto* overlay = type == shield_types.end() ? nullptr : named_artwork(type->second.overlay);
+		const long w = art.right - art.left, h = art.bottom - art.top;
+		RECT crest = art;
+		if(mask && overlay && overlay->frame_width() > 0 && overlay->height > 0) {
+			const long cw = w * mask->width / overlay->frame_width(), ch = h * mask->height / overlay->height;
+			crest = {art.left + (w - cw) / 2, art.top + (h - ch) / 2, art.left + (w - cw) / 2 + cw, art.top + (h - ch) / 2 + ch};
 		}
-		out.blit(shield_frame, bounds, 255, &frame_clip);
-		const int w = bounds.right - bounds.left, h = bounds.bottom - bounds.top;
-		const RECT crest{bounds.left + w * 15 / 92, bounds.top + h * 20 / 92,
-			bounds.left + w * 77 / 92, bounds.top + h * 82 / 92};
 		const auto crest_clip = native_rect(intersect(logical_rect(crest), clip));
-		out.blit(flag_image, crest, 255, &crest_clip, 0, 0.f, &shield_mask);
+		out.blit(flag_image, crest, 255, &crest_clip, 0, 0.f, mask);
+		if(overlay) {
+			const auto art_clip = native_rect(intersect(logical_rect(art), clip));
+			out.blit(*overlay, art, 255, &art_clip);
+		}
 	}
 
 	// Resolves a mercator_source rectangle against the art: negative origins count from the far edge.
@@ -523,22 +531,7 @@ class preview_world_interface {
 				const auto art_clip = native_rect(intersect(logical_rect(art), visible));
 				const auto cut = resolve_source(node.source, rendered);
 				const auto* region = cut.empty() ? nullptr : &cut;
-				if(node.style == "shield") paint_shield(out, *rendered, art, visible);
-				else if(node.style == "masked_shield") {
-					// EU4 maskedShieldType: the flag is cut by a mask centred in the overlay, then the overlay
-					// (frame and ornaments) is drawn over it.
-					const auto* mask = named_artwork(node.shield_mask);
-					const auto* overlay = named_artwork(node.shield_overlay);
-					const long w = art.right - art.left, h = art.bottom - art.top;
-					RECT crest = art;
-					if(mask && overlay && overlay->frame_width() > 0 && overlay->height > 0) {
-						const long cw = w * mask->width / overlay->frame_width(), ch = h * mask->height / overlay->height;
-						crest = {art.left + (w - cw) / 2, art.top + (h - ch) / 2, art.left + (w - cw) / 2 + cw, art.top + (h - ch) / 2 + ch};
-					}
-					const auto crest_clip = native_rect(intersect(logical_rect(crest), visible));
-					out.blit(*rendered, crest, 255, &crest_clip, 0, 0.f, mask);
-					if(overlay) out.blit(*overlay, art, 255, &art_clip);
-				}
+				if(node.style == "masked_shield") paint_masked_shield(out, *rendered, art, visible, node.shield);
 				else if(node.style == "contain") out.contain(*rendered, art, opacity, frame);
 				else if(node.style == "cover" && !IsRectEmpty(&art)) {
 					const auto w = art.right - art.left, h = art.bottom - art.top;
@@ -3643,8 +3636,7 @@ public:
 		};
 		campaign_button = load_image(catalog.ui_campaign_button, load_dds);
 		development_icon = load_image({catalog.development_sprite}, load_dds);
-		shield_frame = load_image({catalog.asset("gfx/interface/shield_frame.dds")}, load_dds);
-		shield_mask = load_tga(catalog.asset("gfx/interface/shield_mask.tga"));
+		shield_types = catalog.interface_shields;
 		for(auto name : {"GFX_status_message_window_bg", "SandboxFloaterBackground", "GFX_provinceview_foreign_bg_new"})
 			load_authored_image(catalog, name, load_dds);
 		for(auto const& [name, material] : catalog.interface_sprites)
@@ -3885,7 +3877,7 @@ void main() {
 						for(long x = text_rect.left; x < std::min(long(w), text_rect.right); ++x) out.pixels[4 * (size_t(y) * w + x) + 3] = 255;
 				}
 				if(const auto* flag_art = country_flag(catalog, army.owner))
-					paint_shield(out, *flag_art, {0, u(20), u(28), u(48)}, logical_rect(whole));
+					paint_masked_shield(out, *flag_art, {0, u(22), u(32), u(54)}, logical_rect(whole), "GFX_shield_small"); // holder_shield (0, 22)
 				// The morale bar: dark track, green fill rising with average morale over the owner's maximum.
 				const RECT track{u(79), u(22), u(85), u(48)};
 				out.tint(track, RGB(28, 22, 20), 230);
@@ -4028,7 +4020,7 @@ void main() {
 						for(long x = std::max(0L, r.left); x < std::min(long(w), r.right); ++x) out.pixels[4 * (size_t(y) * w + x) + 3] = 255;
 				for(size_t i = 0; i < 2; ++i)
 					if(const auto* flag_art = country_flag(catalog, sides[i].owner))
-						paint_shield(out, *flag_art, at_icon(i ? 113.f : -3.f, 9.f, 30.f, 30.f), logical_rect(whole));
+						paint_masked_shield(out, *flag_art, at_icon(i ? 113.f : -3.f, 9.f, 32.f, 32.f), logical_rect(whole), "GFX_shield_small");
 				GdiFlush();
 				glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 				glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
@@ -4198,7 +4190,7 @@ void main() {
 			artwork("GFX_provinceview_bg_new") && artwork("GFX_provinceview_foreign_bg_new") &&
 			artwork("GFX_outliner_top") &&
 			artwork("GFX_outliner_standard") && artwork("GFX_combat_terrain_farmlands") &&
-			!shield_frame.rgba.empty() && !shield_mask.rgba.empty();
+			shield_types.contains("GFX_shield_small");
 	}
 	bool has_date_font() const { return installed_date_font; }
 	bool has_campaign_button() const { return !campaign_button.rgba.empty(); }

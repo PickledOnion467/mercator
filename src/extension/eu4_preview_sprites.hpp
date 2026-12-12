@@ -98,6 +98,12 @@ inline void read_preview_frontend_sprites(mercator::eu4::DataFiles const& files,
 			const auto gfx = read_preview_gui(files, path);
 			for(uint32_t i = 1; i < gfx.nodes.size(); ++i) {
 				const auto kind = preview_ui_fold(gfx.nodes[i].key);
+				if(kind == "maskedshieldtype") {
+					// Country shields (GFX_shield_small, _medium, _thin, _fancy...): later declarations win, as for sprites.
+					if(auto [name, shield] = preview_read_masked_shield(gfx, i); !name.empty())
+						catalog.interface_shields.insert_or_assign(std::move(name), std::move(shield));
+					continue;
+				}
 				if(kind != "spritetype" && kind != "textspritetype" && kind != "corneredtilespritetype" &&
 						kind != "frameanimatedspritetype") continue;
 				const auto name = gfx.scalar(i, "name");

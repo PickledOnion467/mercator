@@ -32,8 +32,7 @@ guiTypes = {
 				size = { x = 152 y = 152 }
 				mercator_binding = "player_flag"
 				mercator_style = "masked_shield"
-				mercator_shield_mask = "gfx/interface/shield_fancy_mask.tga"
-				mercator_shield_overlay = "gfx/interface/shield_fancy_overlay.dds"
+				mercator_shield = "GFX_shield_fancy"
 				mercator_action = "open_page"
 				mercator_argument = "government"
 				mercator_tooltip = "{player_name}: open the country window.\nRealm development: tax {realm_tax}, production {realm_production}, manpower {realm_manpower}"
@@ -562,10 +561,11 @@ guiTypes = {
 					}
 					iconType = {
 						name = "ledger_row_shield"
-						position = { x = 38 y = 1 }
-						size = { x = 26 y = 30 }
+						position = { x = 35 y = 0 }
+						size = { x = 32 y = 32 }
 						mercator_country_binding = "row_tag"
-						mercator_style = "shield"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
 					}
 					instantTextBoxType = {
 						name = "ledger_row_name"
@@ -762,10 +762,11 @@ guiTypes = {
 						}
 						iconType = {
 							name = "ledger_military_row_shield"
-							position = { x = 38 y = 1 }
-							size = { x = 26 y = 30 }
+							position = { x = 35 y = 0 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_tag"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 						}
 						instantTextBoxType = {
 							name = "ledger_military_row_name"
@@ -1813,10 +1814,11 @@ guiTypes = {
 				mercator_when = "page_diplomacy"
 				iconType = {
 					name = "diplomacy_shield"
-					position = { x = 1 y = 134 }
-					size = { x = 64 y = 64 }
+					position = { x = -6 y = 124 }
+					size = { x = 92 y = 92 }
 					mercator_country_binding = "diplomacy_tag"
-					mercator_style = "shield"
+					mercator_style = "masked_shield"
+					mercator_shield = "GFX_shield_thin"
 					mercator_tooltip = "{nation_name}"
 				}
 				iconType = {
@@ -2191,45 +2193,51 @@ guiTypes = {
 				}
 				iconType = {
 					name = "diplomacy_enemy_1"
-					position = { x = 107 y = 315 }
-					size = { x = 26 y = 30 }
+					position = { x = 104 y = 314 }
+					size = { x = 32 y = 32 }
 					mercator_country_binding = "diplomacy_enemy_1"
-					mercator_style = "shield"
+					mercator_style = "masked_shield"
+					mercator_shield = "GFX_shield_small"
 				}
 				iconType = {
 					name = "diplomacy_enemy_2"
-					position = { x = 135 y = 315 }
-					size = { x = 26 y = 30 }
+					position = { x = 132 y = 314 }
+					size = { x = 32 y = 32 }
 					mercator_country_binding = "diplomacy_enemy_2"
-					mercator_style = "shield"
+					mercator_style = "masked_shield"
+					mercator_shield = "GFX_shield_small"
 				}
 				iconType = {
 					name = "diplomacy_enemy_3"
-					position = { x = 163 y = 315 }
-					size = { x = 26 y = 30 }
+					position = { x = 160 y = 314 }
+					size = { x = 32 y = 32 }
 					mercator_country_binding = "diplomacy_enemy_3"
-					mercator_style = "shield"
+					mercator_style = "masked_shield"
+					mercator_shield = "GFX_shield_small"
 				}
 				iconType = {
 					name = "diplomacy_enemy_4"
-					position = { x = 191 y = 315 }
-					size = { x = 26 y = 30 }
+					position = { x = 188 y = 314 }
+					size = { x = 32 y = 32 }
 					mercator_country_binding = "diplomacy_enemy_4"
-					mercator_style = "shield"
+					mercator_style = "masked_shield"
+					mercator_shield = "GFX_shield_small"
 				}
 				iconType = {
 					name = "diplomacy_enemy_5"
-					position = { x = 219 y = 315 }
-					size = { x = 26 y = 30 }
+					position = { x = 216 y = 314 }
+					size = { x = 32 y = 32 }
 					mercator_country_binding = "diplomacy_enemy_5"
-					mercator_style = "shield"
+					mercator_style = "masked_shield"
+					mercator_shield = "GFX_shield_small"
 				}
 				iconType = {
 					name = "diplomacy_enemy_6"
-					position = { x = 247 y = 315 }
-					size = { x = 26 y = 30 }
+					position = { x = 244 y = 314 }
+					size = { x = 32 y = 32 }
 					mercator_country_binding = "diplomacy_enemy_6"
-					mercator_style = "shield"
+					mercator_style = "masked_shield"
+					mercator_shield = "GFX_shield_small"
 				}
 				instantTextBoxType = {
 					name = "diplomacy_rivals_label"
@@ -2260,52 +2268,59 @@ guiTypes = {
 						}
 						iconType = {
 							name = "diplomacy_relations_row_flag_1"
-							position = { x = 32 y = 3 }
-							size = { x = 26 y = 30 }
+							position = { x = 29 y = 2 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_flag_1"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 						}
 						iconType = {
 							name = "diplomacy_relations_row_flag_2"
-							position = { x = 60 y = 3 }
-							size = { x = 26 y = 30 }
+							position = { x = 57 y = 2 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_flag_2"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 						}
 						iconType = {
 							name = "diplomacy_relations_row_flag_3"
-							position = { x = 88 y = 3 }
-							size = { x = 26 y = 30 }
+							position = { x = 85 y = 2 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_flag_3"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 						}
 						iconType = {
 							name = "diplomacy_relations_row_flag_4"
-							position = { x = 116 y = 3 }
-							size = { x = 26 y = 30 }
+							position = { x = 113 y = 2 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_flag_4"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 						}
 						iconType = {
 							name = "diplomacy_relations_row_flag_5"
-							position = { x = 144 y = 3 }
-							size = { x = 26 y = 30 }
+							position = { x = 141 y = 2 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_flag_5"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 						}
 						iconType = {
 							name = "diplomacy_relations_row_flag_6"
-							position = { x = 172 y = 3 }
-							size = { x = 26 y = 30 }
+							position = { x = 169 y = 2 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_flag_6"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 						}
 						iconType = {
 							name = "diplomacy_relations_row_flag_7"
-							position = { x = 200 y = 3 }
-							size = { x = 26 y = 30 }
+							position = { x = 197 y = 2 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_flag_7"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 						}
 					}
 				}
@@ -4969,10 +4984,11 @@ guiTypes = {
 				mercator_when = "page_ideas"
 				iconType = {
 					name = "ideas_shield"
-					position = { x = 22 y = 140 }
-					size = { x = 64 y = 64 }
+					position = { x = 15 y = 130 }
+					size = { x = 92 y = 92 }
 					mercator_binding = "player_flag"
-					mercator_style = "shield"
+					mercator_style = "masked_shield"
+					mercator_shield = "GFX_shield_thin"
 					mercator_tooltip = "{nation_name}"
 				}
 				instantTextBoxType = {
@@ -5657,10 +5673,11 @@ guiTypes = {
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
 							name = "missions_shield_1"
-							position = { x = 39 y = 3 }
-							size = { x = 21 y = 28 }
+							position = { x = 35 y = 3 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_1_shield"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 							mercator_when = "row_1_shield"
 						}
 						iconType = {
@@ -5768,10 +5785,11 @@ guiTypes = {
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
 							name = "missions_shield_2"
-							position = { x = 143 y = 3 }
-							size = { x = 21 y = 28 }
+							position = { x = 139 y = 3 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_2_shield"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 							mercator_when = "row_2_shield"
 						}
 						iconType = {
@@ -5879,10 +5897,11 @@ guiTypes = {
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
 							name = "missions_shield_3"
-							position = { x = 247 y = 3 }
-							size = { x = 21 y = 28 }
+							position = { x = 243 y = 3 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_3_shield"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 							mercator_when = "row_3_shield"
 						}
 						iconType = {
@@ -5990,10 +6009,11 @@ guiTypes = {
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
 							name = "missions_shield_4"
-							position = { x = 351 y = 3 }
-							size = { x = 21 y = 28 }
+							position = { x = 347 y = 3 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_4_shield"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 							mercator_when = "row_4_shield"
 						}
 						iconType = {
@@ -6101,10 +6121,11 @@ guiTypes = {
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
 							name = "missions_shield_5"
-							position = { x = 455 y = 3 }
-							size = { x = 21 y = 28 }
+							position = { x = 451 y = 3 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_5_shield"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 							mercator_when = "row_5_shield"
 						}
 						iconType = {
@@ -6226,10 +6247,11 @@ guiTypes = {
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
 							name = "missions_shield_1_large"
-							position = { x = 39 y = 3 }
-							size = { x = 21 y = 28 }
+							position = { x = 35 y = 3 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_1_shield"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 							mercator_when = "row_1_shield"
 						}
 						iconType = {
@@ -6337,10 +6359,11 @@ guiTypes = {
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
 							name = "missions_shield_2_large"
-							position = { x = 143 y = 3 }
-							size = { x = 21 y = 28 }
+							position = { x = 139 y = 3 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_2_shield"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 							mercator_when = "row_2_shield"
 						}
 						iconType = {
@@ -6448,10 +6471,11 @@ guiTypes = {
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
 							name = "missions_shield_3_large"
-							position = { x = 247 y = 3 }
-							size = { x = 21 y = 28 }
+							position = { x = 243 y = 3 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_3_shield"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 							mercator_when = "row_3_shield"
 						}
 						iconType = {
@@ -6559,10 +6583,11 @@ guiTypes = {
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
 							name = "missions_shield_4_large"
-							position = { x = 351 y = 3 }
-							size = { x = 21 y = 28 }
+							position = { x = 347 y = 3 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_4_shield"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 							mercator_when = "row_4_shield"
 						}
 						iconType = {
@@ -6670,10 +6695,11 @@ guiTypes = {
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
 							name = "missions_shield_5_large"
-							position = { x = 455 y = 3 }
-							size = { x = 21 y = 28 }
+							position = { x = 451 y = 3 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_5_shield"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 							mercator_when = "row_5_shield"
 						}
 						iconType = {
@@ -6794,10 +6820,11 @@ guiTypes = {
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
 							name = "missions_shield_1_huge"
-							position = { x = 39 y = 3 }
-							size = { x = 21 y = 28 }
+							position = { x = 35 y = 3 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_1_shield"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 							mercator_when = "row_1_shield"
 						}
 						iconType = {
@@ -6905,10 +6932,11 @@ guiTypes = {
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
 							name = "missions_shield_2_huge"
-							position = { x = 143 y = 3 }
-							size = { x = 21 y = 28 }
+							position = { x = 139 y = 3 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_2_shield"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 							mercator_when = "row_2_shield"
 						}
 						iconType = {
@@ -7016,10 +7044,11 @@ guiTypes = {
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
 							name = "missions_shield_3_huge"
-							position = { x = 247 y = 3 }
-							size = { x = 21 y = 28 }
+							position = { x = 243 y = 3 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_3_shield"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 							mercator_when = "row_3_shield"
 						}
 						iconType = {
@@ -7127,10 +7156,11 @@ guiTypes = {
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
 							name = "missions_shield_4_huge"
-							position = { x = 351 y = 3 }
-							size = { x = 21 y = 28 }
+							position = { x = 347 y = 3 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_4_shield"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 							mercator_when = "row_4_shield"
 						}
 						iconType = {
@@ -7238,10 +7268,11 @@ guiTypes = {
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
 							name = "missions_shield_5_huge"
-							position = { x = 455 y = 3 }
-							size = { x = 21 y = 28 }
+							position = { x = 451 y = 3 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_5_shield"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 							mercator_when = "row_5_shield"
 						}
 						iconType = {
@@ -7689,10 +7720,11 @@ guiTypes = {
 						}
 						iconType = {
 							name = "subjects_row_shield"
-							position = { x = 2 y = 5 }
-							size = { x = 21 y = 28 }
+							position = { x = -2 y = 5 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_tag"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 						}
 						iconType = {
 							name = "subjects_row_type_icon"
@@ -7771,10 +7803,11 @@ guiTypes = {
 						}
 						iconType = {
 							name = "subjects_row_shield_large"
-							position = { x = 2 y = 5 }
-							size = { x = 21 y = 28 }
+							position = { x = -2 y = 5 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_tag"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 						}
 						iconType = {
 							name = "subjects_row_type_icon_large"
@@ -7852,10 +7885,11 @@ guiTypes = {
 						}
 						iconType = {
 							name = "subjects_row_shield_huge"
-							position = { x = 2 y = 5 }
-							size = { x = 21 y = 28 }
+							position = { x = -2 y = 5 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_tag"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 						}
 						iconType = {
 							name = "subjects_row_type_icon_huge"
@@ -9201,16 +9235,18 @@ guiTypes = {
 			iconType = {
 				name = "siege_window_defender_shield"
 				position = { x = 5 y = 185 }
-				size = { x = 70 y = 80 }
+				size = { x = 92 y = 92 }
 				mercator_country_binding = "siege_defender_tag"
-				mercator_style = "shield"
+				mercator_style = "masked_shield"
+				mercator_shield = "GFX_shield_thin"
 			}
 			iconType = {
 				name = "siege_window_attacker_shield"
 				position = { x = 5 y = 415 }
-				size = { x = 70 y = 80 }
+				size = { x = 92 y = 92 }
 				mercator_country_binding = "siege_attacker_tag"
-				mercator_style = "shield"
+				mercator_style = "masked_shield"
+				mercator_shield = "GFX_shield_thin"
 			}
 			instantTextBoxType = {
 				name = "siege_window_defender_title"
@@ -9823,8 +9859,7 @@ guiTypes = {
 				size = { x = 92 y = 92 }
 				mercator_binding = "peace_player_flag"
 				mercator_style = "masked_shield"
-				mercator_shield_mask = "gfx/interface/shield_mask.tga"
-				mercator_shield_overlay = "gfx/interface/shield_frame.dds"
+				mercator_shield = "GFX_shield_thin"
 			}
 			iconType = {
 				name = "peace_window_opponent_shield"
@@ -9832,8 +9867,7 @@ guiTypes = {
 				size = { x = 92 y = 92 }
 				mercator_binding = "peace_opponent_flag"
 				mercator_style = "masked_shield"
-				mercator_shield_mask = "gfx/interface/shield_mask.tga"
-				mercator_shield_overlay = "gfx/interface/shield_frame.dds"
+				mercator_shield = "GFX_shield_thin"
 			}
 			guiButtonType = {
 				name = "peace_window_secede_provinces"
@@ -11392,9 +11426,10 @@ guiTypes = {
 			iconType = {
 				name = "battle_attacker_shield"
 				position = { x = 1 y = 181 }
-				size = { x = 70 y = 80 }
+				size = { x = 92 y = 92 }
 				mercator_country_binding = "battle_attacker_tag"
-				mercator_style = "shield"
+				mercator_style = "masked_shield"
+				mercator_shield = "GFX_shield_thin"
 				mercator_tooltip = "Attacker"
 				mercator_when = "battle_land"
 			}
@@ -11571,9 +11606,10 @@ guiTypes = {
 			iconType = {
 				name = "battle_defender_shield"
 				position = { x = 1 y = 413 }
-				size = { x = 70 y = 80 }
+				size = { x = 92 y = 92 }
 				mercator_country_binding = "battle_defender_tag"
-				mercator_style = "shield"
+				mercator_style = "masked_shield"
+				mercator_shield = "GFX_shield_thin"
 				mercator_tooltip = "Defender"
 			}
 			instantTextBoxType = {
@@ -11955,9 +11991,10 @@ guiTypes = {
 			iconType = {
 				name = "battle_attacker_naval_shield"
 				position = { x = 1 y = 102 }
-				size = { x = 70 y = 80 }
+				size = { x = 92 y = 92 }
 				mercator_country_binding = "battle_attacker_tag"
-				mercator_style = "shield"
+				mercator_style = "masked_shield"
+				mercator_shield = "GFX_shield_thin"
 				mercator_tooltip = "Attacker"
 				mercator_when = "battle_naval"
 			}
@@ -13273,73 +13310,81 @@ guiTypes = {
 					mercator_when = "province_land"
 					iconType = {
 						name = "core_shield_1"
-						position = { x = 0 y = 0 }
-						size = { x = 26 y = 30 }
+						position = { x = -2 y = 0 }
+						size = { x = 32 y = 32 }
 						mercator_country_binding = "province_core_1"
-						mercator_style = "shield"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
 						mercator_when = "province_core_1"
 						mercator_tooltip = "Core: {province_core_1_name}"
 					}
 					iconType = {
 						name = "core_shield_2"
-						position = { x = 0 y = 0 }
-						size = { x = 26 y = 30 }
+						position = { x = -2 y = 0 }
+						size = { x = 32 y = 32 }
 						mercator_country_binding = "province_core_2"
-						mercator_style = "shield"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
 						mercator_when = "province_core_2"
 						mercator_tooltip = "Core: {province_core_2_name}"
 					}
 					iconType = {
 						name = "core_shield_3"
-						position = { x = 0 y = 0 }
-						size = { x = 26 y = 30 }
+						position = { x = -2 y = 0 }
+						size = { x = 32 y = 32 }
 						mercator_country_binding = "province_core_3"
-						mercator_style = "shield"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
 						mercator_when = "province_core_3"
 						mercator_tooltip = "Core: {province_core_3_name}"
 					}
 					iconType = {
 						name = "core_shield_4"
-						position = { x = 0 y = 0 }
-						size = { x = 26 y = 30 }
+						position = { x = -2 y = 0 }
+						size = { x = 32 y = 32 }
 						mercator_country_binding = "province_core_4"
-						mercator_style = "shield"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
 						mercator_when = "province_core_4"
 						mercator_tooltip = "Core: {province_core_4_name}"
 					}
 					iconType = {
 						name = "claim_shield_1"
 						position = { x = 0 y = 0 }
-						size = { x = 22 y = 26 }
+						size = { x = 32 y = 32 }
 						mercator_country_binding = "province_claim_1"
-						mercator_style = "shield"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small_claim"
 						mercator_when = "province_claim_1"
 						mercator_tooltip = "Claim: {province_claim_1_name}"
 					}
 					iconType = {
 						name = "claim_shield_2"
 						position = { x = 0 y = 0 }
-						size = { x = 22 y = 26 }
+						size = { x = 32 y = 32 }
 						mercator_country_binding = "province_claim_2"
-						mercator_style = "shield"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small_claim"
 						mercator_when = "province_claim_2"
 						mercator_tooltip = "Claim: {province_claim_2_name}"
 					}
 					iconType = {
 						name = "claim_shield_3"
 						position = { x = 0 y = 0 }
-						size = { x = 22 y = 26 }
+						size = { x = 32 y = 32 }
 						mercator_country_binding = "province_claim_3"
-						mercator_style = "shield"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small_claim"
 						mercator_when = "province_claim_3"
 						mercator_tooltip = "Claim: {province_claim_3_name}"
 					}
 					iconType = {
 						name = "claim_shield_4"
 						position = { x = 0 y = 0 }
-						size = { x = 22 y = 26 }
+						size = { x = 32 y = 32 }
 						mercator_country_binding = "province_claim_4"
-						mercator_style = "shield"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small_claim"
 						mercator_when = "province_claim_4"
 						mercator_tooltip = "Claim: {province_claim_4_name}"
 					}
@@ -13718,10 +13763,11 @@ guiTypes = {
 				}
 				iconType = {
 					name = "owner_shield"
-					position = { x = 290 y = 226 }
-					size = { x = 44 y = 52 }
+					position = { x = 280 y = 220 }
+					size = { x = 64 y = 64 }
 					mercator_binding = "province_owner_flag"
-					mercator_style = "shield"
+					mercator_style = "masked_shield"
+					mercator_shield = "GFX_shield_medium"
 					mercator_when = "province_owner_flag_available&!province_owned_by_player"
 					mercator_tooltip = "Owner: {province_owner_name}"
 				}
@@ -13748,10 +13794,11 @@ guiTypes = {
 				}
 				iconType = {
 					name = "controller_shield"
-					position = { x = 294 y = 284 }
-					size = { x = 28 y = 32 }
+					position = { x = 292 y = 284 }
+					size = { x = 32 y = 32 }
 					mercator_binding = "province_controller_flag"
-					mercator_style = "shield"
+					mercator_style = "masked_shield"
+					mercator_shield = "GFX_shield_small"
 					mercator_when = "province_controller_flag_available"
 					mercator_tooltip = "Controlled by {province_controller_name}"
 				}
@@ -14721,9 +14768,10 @@ guiTypes = {
 						iconType = {
 							name = "owner"
 							position = { x = 147 y = 0 }
-							size = { x = 26 y = 30 }
+							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_flag"
-							mercator_style = "shield"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 						}
 						instantTextBoxType = {
 							name = "development"
@@ -15893,9 +15941,10 @@ guiTypes = {
 					}
 					iconType = {
 						name = "lobby_country_row_shield"
-						position = { x = 4 y = 2 }
-						size = { x = 20 y = 22 }
-						mercator_style = "shield"
+						position = { x = -2 y = -3 }
+						size = { x = 32 y = 32 }
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
 						mercator_country_binding = "row_tag"
 					}
 					instantTextBoxType = {
@@ -16055,9 +16104,10 @@ guiTypes = {
 				iconType = {
 					name = "lobby_nation_shield"
 					position = { x = 60 y = 32 }
-					size = { x = 80 y = 80 }
+					size = { x = 92 y = 92 }
 					mercator_binding = "player_flag"
-					mercator_style = "shield"
+					mercator_style = "masked_shield"
+					mercator_shield = "GFX_shield_thin"
 					mercator_tooltip = "{nation_name}"
 				}
 				iconType = {

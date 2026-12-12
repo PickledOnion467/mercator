@@ -62,6 +62,20 @@ int main(int argc, char** argv) {
 		const auto overlay_art = read_ui_script(layered.resolve("interface/synthetic.gfx"));
 		expect(base_art.source != overlay_art.source && overlay_art.scalar(2, "texturefile") == "gfx/interface/replacement.tga" &&
 			overlay_art.scalar(2, "noOfFrames") == "3", "GFX override did not resolve from the same layer");
+		{
+			// Country shields come from maskedShieldType definitions, a mod's replacing the game's (slashes normalised).
+			const auto shield_in = [](script::Document const& gfx) {
+				for(uint32_t i = 1; i < gfx.nodes.size(); ++i)
+					if(preview_ui_fold(gfx.nodes[i].key) == "maskedshieldtype") return preview_read_masked_shield(gfx, i);
+				return std::pair<std::string, preview_masked_shield>{};
+			};
+			const auto base_shield = shield_in(base_art), mod_shield = shield_in(overlay_art);
+			expect(base_shield.first == "GFX_shield_small" && mod_shield.first == "GFX_shield_small" &&
+				base_shield.second.overlay == "gfx/interface/small_shield_overlay.dds" &&
+				base_shield.second.mask == "gfx/interface/small_shield_mask.tga" &&
+				mod_shield.second.overlay == "gfx/interface/mod_shield_overlay.dds" &&
+				mod_shield.second.mask == "gfx/interface/mod_shield_mask.tga", "Masked shield definitions not read or not overridden by the mod");
+		}
 		expect(ui::horizontal_atlas(51, 3, 2) == ui::atlas_frame{34,17} &&
 			ui::horizontal_atlas(51, 2, 1) == ui::atlas_frame{25,25} && ui::horizontal_atlas(649, 15, 14) == ui::atlas_frame{602,43} &&
 			!ui::horizontal_atlas(51, 3, 3) && !ui::horizontal_atlas(2, 3, 0), "Atlas frame bounds are invalid");
@@ -426,14 +440,12 @@ int main(int argc, char** argv) {
 			const auto shields = parse_preview_ui(mercator::eu4::script::parse(
 				"guiTypes = { windowType = { name = bar iconType = { name = age spriteType = GFX_icon_age_s "
 				"mercator_frame_binding = current_age_index } iconType = { name = shield mercator_style = masked_shield "
-				"mercator_shield_mask = \"gfx/interface/shield_fancy_mask.tga\" "
-				"mercator_shield_overlay = \"gfx/interface/shield_fancy_overlay.dds\" } } }", "topbar-ui"));
+				"mercator_shield = GFX_shield_fancy } } }", "topbar-ui"));
 			const auto bar = shields.find(0, "bar");
 			const auto& age = shields.widgets[shields.find(bar, "age")];
 			const auto& shield = shields.widgets[shields.find(bar, "shield")];
 			expect(age.frame_binding == "current_age_index" && shield.style == "masked_shield" &&
-				shield.shield_mask == "gfx/interface/shield_fancy_mask.tga" &&
-				shield.shield_overlay == "gfx/interface/shield_fancy_overlay.dds", "Frame binding or masked shield not parsed");
+				shield.shield == "GFX_shield_fancy", "Frame binding or masked shield not parsed");
 			expect(preview_current_age({{"discovery", 1400}, {"reformation", 1530}, {"absolutism", 1620}}, 1444) == 1 &&
 				preview_current_age({{"discovery", 1400}, {"reformation", 1530}}, 1530) == 2 &&
 				preview_current_age({{"discovery", 1400}}, 1300) == 0, "Current age chose the wrong age for the year");

@@ -1021,6 +1021,7 @@ struct preview_catalog {
 	std::vector<pulse> pulses;
 	std::unordered_map<std::string, preview_ui_document> interface_layouts;
 	std::unordered_map<std::string, preview_sprite> interface_sprites;
+	std::unordered_map<std::string, preview_masked_shield> interface_shields;
 	std::vector<std::string> interface_diagnostics;
 	std::vector<preview_country> countries{1};
 	std::vector<preview_historical_management> management;

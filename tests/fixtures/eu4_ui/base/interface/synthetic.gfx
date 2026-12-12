@@ -1,1 +1,2 @@
-spriteTypes = { spriteType = { name = "GFX_synthetic" texturefile = "gfx/interface/original.tga" noOfFrames = 2 } }
+spriteTypes = { spriteType = { name = "GFX_synthetic" texturefile = "gfx/interface/original.tga" noOfFrames = 2 }
+	maskedShieldType = { name = "GFX_shield_small" textureFile1 = "gfx/interface/small_shield_overlay.dds" textureFile2 = "gfx/interface/small_shield_mask.tga" } }
