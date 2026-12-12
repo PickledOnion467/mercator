@@ -2543,15 +2543,15 @@ guiTypes = {
 					name = "diplomacy_show_actions"
 					position = { x = 367 y = 307 }
 					quadTextureSprite = "GFX_diplomatic_actions_button"
-					mercator_style = "button"
+					mercator_frame_binding = "diplomacy_actions_frame"
 					mercator_tooltip = "Diplomatic actions"
 				}
 				guiButtonType = {
 					name = "diplomacy_show_opinions"
 					position = { x = 407 y = 307 }
 					quadTextureSprite = "GFX_diplomatic_opinions_button"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Opinions: not simulated yet."
+					mercator_frame_binding = "diplomacy_opinions_frame"
+					mercator_tooltip = "Opinions"
 				}
 				guiButtonType = {
 					name = "diplomacy_show_feedback"
@@ -2559,6 +2559,160 @@ guiTypes = {
 					quadTextureSprite = "GFX_diplomatic_feedback_button"
 					mercator_enabled_when = "simulation_available"
 					mercator_tooltip = "Diplomatic feedback: not simulated yet."
+				}
+				# The opinion view (interface/countrydiplomacyview.gui: sort_search, sort_search_edit, sort_opinion_1-5, sort_name,
+				# sort_opinion, diploopinion_list of countryactionentry rows, button_createvassals), at EU4's positions with this
+				# window's (+7, +10). Shown for the player's own country, as EU4 opens it. Name and Opinion sort it (EU4 opens it by
+				# name); searching and the five filters are not implemented.
+				iconType = {
+					name = "diplomacy_search_icon"
+					position = { x = 322 y = 353 }
+					spriteType = "GFX_country_diplomacy_view_search"
+					mercator_when = "!diplomacy_foreign"
+				}
+				instantTextBoxType = {
+					name = "diplomacy_search"
+					position = { x = 332 y = 356 }
+					size = { x = 180 y = 21 }
+					mercator_padding = { x = 8 y = 3 }
+					font = "vic_18"
+					format = "left"
+					text = "Search here..."
+					mercator_when = "!diplomacy_foreign"
+				}
+				guiButtonType = {
+					name = "diplomacy_filter_1"
+					position = { x = 325 y = 385 }
+					quadTextureSprite = "GFX_ledger_income_sort_button_neighbors"
+					mercator_when = "!diplomacy_foreign"
+				}
+				guiButtonType = {
+					name = "diplomacy_filter_2"
+					position = { x = 365 y = 385 }
+					quadTextureSprite = "GFX_ledger_income_sort_button_enemies"
+					mercator_when = "!diplomacy_foreign"
+				}
+				guiButtonType = {
+					name = "diplomacy_filter_3"
+					position = { x = 405 y = 385 }
+					quadTextureSprite = "GFX_ledger_income_sort_button_friends"
+					mercator_when = "!diplomacy_foreign"
+				}
+				guiButtonType = {
+					name = "diplomacy_filter_4"
+					position = { x = 445 y = 385 }
+					quadTextureSprite = "GFX_ledger_income_sort_button_neighbors"
+					mercator_when = "!diplomacy_foreign"
+				}
+				guiButtonType = {
+					name = "diplomacy_filter_5"
+					position = { x = 485 y = 385 }
+					quadTextureSprite = "GFX_ledger_income_sort_button_clear"
+					mercator_when = "!diplomacy_foreign"
+				}
+				guiButtonType = {
+					name = "diplomacy_sort_name"
+					position = { x = 322 y = 408 }
+					quadTextureSprite = "GFX_sort_94"
+					buttonText = "Name"
+					buttonFont = "vic_18"
+					mercator_when = "!diplomacy_foreign"
+					mercator_action = "diplomacy_sort"
+					mercator_argument = "1"
+				}
+				guiButtonType = {
+					name = "diplomacy_sort_opinion"
+					position = { x = 419 y = 408 }
+					quadTextureSprite = "GFX_sort_94"
+					buttonText = "Opinion"
+					buttonFont = "vic_18"
+					mercator_when = "!diplomacy_foreign"
+					mercator_action = "diplomacy_sort"
+					mercator_argument = "2"
+				}
+				listBoxType = {
+					name = "diplomacy_opinions"
+					position = { x = 307 y = 428 }
+					# 109 tall, plus countrydiploview_scaling_large_min_inc (114 from 900 px) or _huge_ (304 from 1080 px).
+					size = { x = 213 y = 109 }
+					if_resolution = {
+						min_height = 900
+						max_height = 1079
+						size = { x = 213 y = 223 }
+					}
+					if_resolution = {
+						min_height = 1080
+						size = { x = 213 y = 413 }
+					}
+					mercator_repeat = "diplomacy_opinions"
+					scrollbartype = "standardlistbox_slider"
+					clipping = "yes"
+					mercator_when = "!diplomacy_foreign"
+					containerWindowType = {
+						name = "diplomacy_opinions_row"
+						position = { x = 0 y = 0 }
+						size = { x = 220 y = 26 }
+						guiButtonType = {
+							name = "diplomacy_opinions_row_button"
+							position = { x = 10 y = 2 }
+							quadTextureSprite = "GFX_list_button_relation"
+						}
+						iconType = {
+							name = "diplomacy_opinions_row_flag"
+							position = { x = 17 y = 5 }
+							size = { x = 21 y = 26 }
+							mercator_country_binding = "row_tag"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_flag_small"
+						}
+						instantTextBoxType = {
+							name = "diplomacy_opinions_row_name"
+							position = { x = 40 y = 3 }
+							size = { x = 96 y = 20 }
+							mercator_padding = { x = 4 y = 4 }
+							font = "vic_18"
+							format = "left"
+							mercator_binding = "row_name"
+						}
+						instantTextBoxType = {
+							name = "diplomacy_opinions_row_theirs"
+							position = { x = 132 y = 3 }
+							size = { x = 40 y = 26 }
+							mercator_padding = { x = 4 y = 4 }
+							font = "vic_18"
+							format = "right"
+							mercator_binding = "row_theirs"
+							mercator_tooltip = "Their opinion of us"
+						}
+						instantTextBoxType = {
+							name = "diplomacy_opinions_row_ours"
+							position = { x = 162 y = 3 }
+							size = { x = 40 y = 26 }
+							mercator_padding = { x = 4 y = 4 }
+							font = "vic_18"
+							format = "right"
+							mercator_binding = "row_ours"
+							mercator_tooltip = "Our opinion of them"
+						}
+					}
+				}
+				guiButtonType = {
+					name = "diplomacy_create_vassals"
+					position = { x = 401 y = 531 }
+					# moved down by the same scaling increments as the list
+					if_resolution = {
+						min_height = 900
+						max_height = 1079
+						position = { x = 401 y = 645 }
+					}
+					if_resolution = {
+						min_height = 1080
+						position = { x = 401 y = 835 }
+					}
+					quadTextureSprite = "GFX_button_homecountry"
+					mercator_when = "!diplomacy_foreign"
+					mercator_enabled_when = "simulation_available"
+					mercator_tooltip = "Release vassals: not simulated yet."
 				}
 				listBoxType = {
 					name = "diplomacy_actions"

@@ -15,6 +15,7 @@ Kinds:
 | Button(s) | Needs | Kind |
 | --- | --- | --- |
 | government_reforms (realm HUD) | Reform view is there; picking reforms needs reform progress spending | Sim |
+| trade node list, religion province list | EU4's list sizes, so they can take EU4's scrollbar (scrollbartype) without covering the frame | UI |
 | ledger_bookmark_economy / trade / relations, ledger_index, ledger_prev / next | The other ledger pages (economy, trade, relations tables) and paging | UI |
 | ingame_menu_load / save | Saving and loading a campaign | Sim (save format) |
 | ingame_menu_options, messages, ai | Options, message settings and AI settings screens | UI |
@@ -39,8 +40,8 @@ Kinds:
 
 | Button(s) | Needs | Kind |
 | --- | --- | --- |
-| diplomacy_show_opinions / show_feedback | Switching between the action, opinion and feedback lists; the feedback list (trust, favours) | Both |
-| diplomacy_filter_1-5, diplomacy_sort_name / opinion, search box | Filtering (neighbours, enemies, friends), sorting and search in the opinion list | UI |
+| diplomacy_show_opinions / show_feedback | Clicking to switch lists (the opinion list shows for the player's own country, the action list for others); the feedback list (trust, favours) | Both |
+| diplomacy_filter_1-5, search box | Filtering (neighbours, enemies, friends) and search in the opinion list (Name and Opinion sorting work) | UI |
 | diplomacy opinion rows | Clicking a country opens its diplomacy view | UI |
 | diplomacy_create_vassals | Releasing nations as vassals | Sim |
 | diplomacy_action_entry (all actions except Declare War) | Alliances, royal marriages, guarantees, improve relations, insults, claims, access, subsidies, vassalisation, etc., and the AI accepting or refusing them | Sim |

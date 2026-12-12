@@ -1030,6 +1030,12 @@ struct preview {
 			else { frontend.state_sort_column = target.argument; frontend.state_sort_descending = false; }
 			frontend.invalidate();
 			break;
+		case preview_ui_action::diplomacy_sort:
+			// The diplomacy view's opinion list headers: the same header again flips the direction.
+			if(target.argument == frontend.diplomacy_sort_column) frontend.diplomacy_sort_descending = !frontend.diplomacy_sort_descending;
+			else { frontend.diplomacy_sort_column = target.argument; frontend.diplomacy_sort_descending = false; }
+			frontend.invalidate();
+			break;
 		case preview_ui_action::area_view:
 			// The province view's tabs: 0 the province, 1 its area (EU4's state view).
 			frontend.area_view_open = target.argument == 1;
@@ -8791,7 +8797,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			water_capture->prepare(view, *imported);
 		}
 #endif
-		int show = SW_SHOWNORMAL;
+		// MERCATOR_HIDDEN_WINDOW: a test run that renders and captures without putting a window on the desktop.
+		int show = GetEnvironmentVariableW(L"MERCATOR_HIDDEN_WINDOW", nullptr, 0) > 1 ? SW_HIDE : SW_SHOWNORMAL;
 #ifdef MERCATOR_EU4_PREVIEW
 		if(water_capture && GetEnvironmentVariableW(L"MERCATOR_WATER_CAPTURE_HIDDEN", nullptr, 0) > 1)
 			show = SW_HIDE;

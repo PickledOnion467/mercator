@@ -209,6 +209,18 @@ Disinherit drawn enabled.
 | Heir and consort personalities on day zero | intricate web weaver; zealot | none until the first monthly roll | simulation |
 | National focus check mark on the focus button | shown on DIP | not shown | layout (needs the focus) |
 
+### Diplomacy tab, opinion list (3440x1440)
+
+Matches EU4: the countries listed (those with a province the player has discovered, FUN_140efc090), their order by
+name, the two columns (their opinion of us, ours of them, FUN_140ef3d70), the colours, the list height for the screen
+(countrydiploview_scaling_*), the selected Opinions tab button and the scrollbar.
+
+| Gap | EU4 | Mercator | Kind |
+| --- | --- | --- | --- |
+| France and Aragon | +21 / +23 | +7 / -141 | simulation (opinion modifiers) |
+| France and its subjects (Armagnac, Auvergne, ...) | +75 / +75 | 0 / 0 | simulation (subject opinion not ported) |
+| Search box and the five filters | work | drawn only | UI |
+
 ## Input
 
 - EU4's province window tabs need the button held (a 60 ms SendInput press did nothing; a press held for one second worked).
