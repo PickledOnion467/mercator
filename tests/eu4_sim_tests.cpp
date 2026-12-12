@@ -117,6 +117,24 @@ int main(int argc, char** argv) {
 			return preview_fabricate_cost(catalog, 1, 2);
 		};
 		expect(claim_cost(vanilla_defines) == 20 && claim_cost(mod_defines) == 33, "Modded FABRICATE_CLAIM_COST did not change the claim cost");
+		// Offensive calls (FUN_140395c70): -1000 below CALL_TO_ARMS_COST favours with the caller, -1000 within
+		// OFFENSIVE_WAR_COOLDOWN years of the last one; defensive calls are not affected.
+		{
+			const auto call = [](preview_defines const& defines, int favors, int last_call, bool defensive) {
+				preview_catalog catalog;
+				catalog.defines = defines;
+				catalog.countries.resize(4);
+				for(auto& k : catalog.countries) k.owned = true;
+				catalog.today = preview_day(4000);
+				catalog.countries[2].favor_relations.push_back({1u, favors, 0, last_call});
+				return preview_call_to_arms_score(catalog, 2, 1, {3u}, defensive);
+			};
+			const int paid = call(vanilla_defines, 10000, INT_MIN, false), unpaid = call(vanilla_defines, 9999, INT_MIN, false);
+			const int recent = call(vanilla_defines, 10000, 4000 - 365 * 9, false), old = call(vanilla_defines, 10000, 4000 - 365 * 11, false);
+			expect(paid - unpaid == 1000 && paid - recent == 1000 && old == paid && call(vanilla_defines, 0, 3999, true) == call(vanilla_defines, 10000, INT_MIN, true),
+				"Offensive calls do not need CALL_TO_ARMS_COST favours or do not wait OFFENSIVE_WAR_COOLDOWN years");
+			expect(call(mod_defines, 10000, INT_MIN, false) - call(mod_defines, 25000, INT_MIN, false) == -1000, "A modded CALL_TO_ARMS_COST is ignored");
+		}
 		// Spy networks (eu4_preview_spy_networks.hpp): a month's growth is BUILD_SPY_NETWORK_SPEED x (1 + RIVAL_SPY_OFFENCE
 		// for a rival) in hundredths, a network nobody builds loses SPY_NETWORK_DECAY, and a claim needs the network to hold
 		// the cost, which it then pays.
@@ -223,6 +241,54 @@ int main(int argc, char** argv) {
 		};
 		expect(demanded(vanilla_defines) == "23", "Base peace demands changed");
 		expect(demanded(mod_defines) == "1234", "Modded PEACE_TERMS_PROVINCE_NO_INTEREST_MULT did not change the AI's demands");
+		// The winner's demand (FUN_140132c40): war score - its enthusiasm + 1. At the war's start the time term
+		// (PEACE_TIME_MONTHS 60 x PEACE_TIME_EARLY_FACTOR 0.75 = 45) makes the winner keen, so it asks for more than its
+		// war score; the mod's PEACE_TIME_MONTHS 0 removes that.
+		{
+			const auto cap = [](preview_defines const& defines, int ws) {
+				preview_catalog catalog;
+				catalog.defines = defines;
+				catalog.countries.resize(3);
+				for(unsigned c : {1u, 2u}) { catalog.countries[c].owned = true; catalog.countries[c].economy.max_manpower = 1000; catalog.countries[c].military.manpower = 1000; }
+				catalog.owners = {0, 1, 2};
+				catalog.controllers = catalog.owners;
+				catalog.countries[1].capital = 1; catalog.countries[2].capital = 2;
+				catalog.today = preview_day(100);
+				preview_catalog::war war;
+				war.attackers = {1};
+				war.defenders = {2};
+				war.start = catalog.today;
+				return preview_ai_peace_cap(catalog, war, 1, ws);
+			};
+			const int base_cap = cap(vanilla_defines, 30), mod_cap = cap(mod_defines, 30);
+			expect(base_cap > 30 && base_cap - mod_cap == 45, "The winner's demand does not follow its war enthusiasm (PEACE_TIME_MONTHS)");
+			expect(cap(vanilla_defines, 90) == 100, "The winner's demand is not held at 100");
+		}
+		// Unoccupied provinces of the losing war leader may be demanded (FUN_14097c300); an AI refuses a province whose
+		// connected land holds forts none of which the enemy has taken (FUN_14036eb10).
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			for(unsigned c : {1u, 2u}) catalog.countries[c].owned = true;
+			catalog.owners = {0, 2, 2, 2, 1};
+			catalog.controllers = catalog.owners;
+			catalog.province_profiles.resize(5);
+			for(uint16_t p = 1; p < 5; ++p) catalog.province_profiles[p].original_id = p;
+			catalog.province_profiles[2].claim_countries = {1};
+			catalog.province_profiles[1].fort_level = 2;
+			catalog.neighbors = {{}, {2}, {1, 3, 4}, {2}, {2}};
+			preview_catalog::war war;
+			war.attackers = {1};
+			war.defenders = {2};
+			const auto terms = preview_ai_peace_terms(catalog, war, true, 100.0);
+			expect(terms.provinces.size() == 1 && terms.provinces[0] == 2, "The AI does not demand the enemy leader's unoccupied claimed province");
+			expect(preview_unoccupied_forts(catalog, war, 2, 2), "A province behind an untaken fort is not refused");
+			catalog.controllers[1] = 1;
+			expect(!preview_unoccupied_forts(catalog, war, 2, 2), "A province is refused though its fort is taken");
+			catalog.controllers[1] = 2;
+			catalog.province_profiles[1].fort_level = 0;
+			expect(!preview_unoccupied_forts(catalog, war, 2, 2), "A province without forts around is refused");
+		}
 		// The AI's development pick: a 9-development province costing the base qualifies at threshold 330 (s = 0.5 in
 		// fixed point after the x 0.5) and not at 1000; the mod's DEVELOPMENT_CAP_BASE 2 / _MULT 0 cap it out.
 		const auto pick = [](preview_defines const& defines, int threshold) {
@@ -519,7 +585,7 @@ int main(int argc, char** argv) {
 		}
 		std::cout << "Modded gameplay defines (namespaces, comments, overrides, difficulty files, replace_path) and the trust "
 			"purchase, claim cost, lucky nations, casus belli triggers, AI peace demands, development pick, alliance offer, rivals, subject rival rules, "
-			"royal marriage score, improve relations, coalitions, vassalization, forts, sieges, the declaration check and spy networks under them passed\n";
+			"royal marriage score, improve relations, coalitions, vassalization, forts, sieges, the declaration check, spy networks and offensive calls under them passed\n";
 		return 0;
 	} catch(std::exception const& error) {
 		std::cerr << error.what() << '\n';

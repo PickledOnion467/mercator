@@ -10,6 +10,8 @@ namespace {
 // (tools/eu4_parity/war_stats.py). Lines:
 //   war YEAR ATTACKER DEFENDER ATTACKERS DEFENDERS CASUS_BELLI   (a declaration, with each side's size)
 //   peace YEAR AGE_DAYS ATTACKER DEFENDER WAR_SCORE PROVINCES_MOVED LOSER_PROVINCES_LEFT white|provinces
+//     [occupied N cap K cost C enthusiasm WINNER LOSER] (the AI peace: the losing side's provinces the winners hold, the
+//     winner's demand cap, the deal's cost, both enthusiasms before the peace)
 //   annex YEAR OVERLORD SUBJECT PROVINCES   (diplomatic annexation)
 //   gone YEAR TAG                           (owned land last year, none now; the yearly sweep)
 inline std::FILE* preview_war_log() {

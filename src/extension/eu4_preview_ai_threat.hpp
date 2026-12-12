@@ -1031,6 +1031,11 @@ inline double preview_ai_vassal_term_value(preview_catalog const& catalog, previ
 // independent country of the losing side the leader's vassal (preview_ai_vassal_term_value, cost
 // preview_peace_vassal_cost); a country's vassalization and its provinces exclude each other (inferred). The deal's
 // other options (gold, release, return cores to allies) are not built yet.
+// Which provinces may be demanded (FUN_14097c300): those the winning side occupies, and every province of the losing
+// war leader (FUN_140d94380) whatever its controller, unless a country outside the war holds it
+// (PEACE_PROVINCE_OCCUPIED_IN_OTHER_WAR); a secondary participant's only when occupied (PEACE_NEED_TO_CONTROL_PROVINCE).
+// No extra cost for an unoccupied province: PEACE_COST_DEMAND_NON_OCCUPIED_PROVINCE_MULT is read only by the define
+// loader FUN_14048c940 (no other reference in eu4.exe).
 inline preview_peace_terms preview_ai_peace_terms(preview_catalog const& catalog, preview_catalog::war const& war, bool attacking, double cap) {
 	preview_peace_terms terms;
 	auto const& ours = attacking ? war.attackers : war.defenders;
@@ -1044,9 +1049,12 @@ inline preview_peace_terms preview_ai_peace_terms(preview_catalog const& catalog
 	for(const auto t : theirs)
 		if(const double v = preview_ai_vassal_term_value(catalog, war, receiver, t, attacking); v > 0)
 			items.push_back({v, preview_peace_vassal_cost(catalog, war, t, attacking), 0, t});
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p)
-		if(std::ranges::find(theirs, catalog.owners[p]) != theirs.end() && std::ranges::find(ours, catalog.controllers[p]) != ours.end())
-			items.push_back({0.0, preview_peace_province_cost(catalog, uint16_t(p), war), uint16_t(p)});
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p) {
+		if(std::ranges::find(theirs, catalog.owners[p]) == theirs.end()) continue;
+		const bool occupied = std::ranges::find(ours, catalog.controllers[p]) != ours.end();
+		const bool leaders = catalog.owners[p] == theirs.front() && std::ranges::find(theirs, catalog.controllers[p]) != theirs.end();
+		if(occupied || leaders) items.push_back({0.0, preview_peace_province_cost(catalog, uint16_t(p), war), uint16_t(p)});
+	}
 	std::vector<unsigned> vassalized, losing; // a vassalized country's provinces and a losing country's vassalization are excluded
 	const auto development = [&](uint16_t p) { auto const& dv = catalog.province_profiles[p].development; return double(dv[0] + dv[1] + dv[2]); };
 	std::vector<bool> taken(items.size(), false);
@@ -1077,12 +1085,52 @@ inline preview_peace_terms preview_ai_peace_terms(preview_catalog const& catalog
 	}
 	return terms;
 }
+// Whether an AI country refuses to give up its province p for lack of occupied forts (DIPLO_WAR_UNOCCUPIED_FORTS,
+// FUN_1409829d0 -> FUN_14036eb10, the search FUN_14042c9c0 with the classifier FUN_14036e950): from p, over land
+// neighbours the country owns, sum the fort levels of the provinces its enemies in the war control and of those its own
+// side controls; it refuses when the first is 0 and the second above 0 (forts there, none taken).
+inline bool preview_unoccupied_forts(preview_catalog const& catalog, preview_catalog::war const& war, unsigned owner, uint16_t p) {
+	if(p >= catalog.owners.size() || catalog.owners[p] != owner) return false;
+	const bool attacking = std::ranges::find(war.attackers, owner) != war.attackers.end();
+	auto const& own_side = attacking ? war.attackers : war.defenders;
+	auto const& enemies = attacking ? war.defenders : war.attackers;
+	std::vector<uint16_t> queue{p};
+	std::vector<bool> seen(catalog.owners.size(), false);
+	seen[p] = true;
+	int taken = 0, held = 0;
+	for(size_t i = 0; i < queue.size(); ++i) {
+		const uint16_t q = queue[i];
+		if(q < catalog.province_profiles.size() && q < catalog.controllers.size()) {
+			const int level = int(std::lround(catalog.province_profiles[q].fort_level));
+			if(level > 0) {
+				if(std::ranges::find(enemies, catalog.controllers[q]) != enemies.end()) taken += level;
+				else if(std::ranges::find(own_side, catalog.controllers[q]) != own_side.end()) held += level;
+			}
+		}
+		if(q < catalog.neighbors.size())
+			for(const auto n : catalog.neighbors[q])
+				if(n < catalog.owners.size() && !seen[n] && catalog.owners[n] == owner) { seen[n] = true; queue.push_back(n); }
+	}
+	return taken == 0 && held > 0;
+}
+// The war score the winning AI leader asks for (FUN_140132c40 from FUN_1401bf150; see preview_ai_peace_day): war score
+// - its enthusiasm + 1, 0 below PEACE_INCONCLUSIVE_THRESHOLD, at most 100.
+inline int preview_ai_peace_cap(preview_catalog const& catalog, preview_catalog::war const& war, unsigned winner, int war_score) {
+	int cap = std::min(std::abs(war_score) - preview_ai_war_enthusiasm(catalog, war, winner), 101) + 1;
+	if(cap < catalog.defines.get_int("NAI.PEACE_INCONCLUSIVE_THRESHOLD", 10)) cap = 0;
+	return std::min(cap, 100);
+}
 // The AI's peace (eu4.exe FUN_140132c40, run for each war of an AI war leader; acceptance FUN_1401bf150). Each day, for a
 // war whose war score is not at 100 either way, a war leader acts with a draw % 14 <= 3 (the exe's day hash). Then:
-// - the leader ahead by at least PEACE_INCONCLUSIVE_THRESHOLD (10) demands what its war score covers (at most 100;
-//   preview_ai_peace_terms: provinces of the losing side, valued by the PEACE_TERMS defines), and the other leader accepts when
-//   its war enthusiasm plus that war score less the demands' cost is above 0 (DIPLO_WAR_SCORE, DIPLO_PEACEOFFER_VALUE,
-//   the enthusiasm);
+// - the leader ahead by at least PEACE_INCONCLUSIVE_THRESHOLD (10) demands what it would itself accept: FUN_140132c40
+//   sizes the deal by 1 - its own acceptance of an empty deal, and that acceptance (FUN_1401bf150 for the receiving
+//   side, deal flag +0x20 clear) is the deal's cost less min(war score - enthusiasm, 101). So the cap is
+//   war score - the winner's enthusiasm + 1, 0 below PEACE_INCONCLUSIVE_THRESHOLD, at most 100: a winner still keen on
+//   the war (enthusiasm below 0) asks for more than its war score. The deal (preview_ai_peace_terms: provinces of the
+//   losing side, valued by the PEACE_TERMS defines) is built to that cap, so the winner accepts it by
+//   DIPLO_BEST_POSSIBLE_PEACE_OFFER (nothing more fits). The other leader accepts when min(war score + its enthusiasm,
+//   101) less the deal's cost is above 0 (DIPLO_WAR_SCORE, DIPLO_PEACEOFFER_VALUE, the enthusiasm; the giving side's
+//   branch);
 // - below the threshold, a white peace when both leaders' enthusiasm is above 0.
 // Not ported: the acceptance's other lines (unconditional surrender, the war goal besieged, high demands, personalities,
 // annexation, gold and other peace options), separate peace for allies, and deals with the human player.
@@ -1113,13 +1161,43 @@ inline std::vector<uint16_t> preview_ai_peace_day(preview_catalog& catalog, unsi
 		const int ws = int(std::lround(score));
 		bool done = false;
 		double taken = 0;
+		// For the war log: the losing side's provinces the winning side holds, the deal's cost, the cap and both enthusiasms.
+		int log_occupied = 0, log_cap = 0, log_enth_w = 0, log_enth_l = 0;
+		double log_cost = 0;
+		if(preview_war_log() && ws != 0) {
+			auto const& win_side = ws > 0 ? war.attackers : war.defenders;
+			auto const& lose_side = ws > 0 ? war.defenders : war.attackers;
+			for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p)
+				if(std::ranges::find(lose_side, catalog.owners[p]) != lose_side.end() && std::ranges::find(win_side, catalog.controllers[p]) != win_side.end()) ++log_occupied;
+			log_enth_w = preview_ai_war_enthusiasm(catalog, war, ws > 0 ? a : d);
+			log_enth_l = preview_ai_war_enthusiasm(catalog, war, ws > 0 ? d : a);
+		}
 		const auto owned_by = [&](unsigned who) { return int(std::ranges::count(catalog.owners, who)); };
 		const int a_before = owned_by(a), d_before = owned_by(d);
 		const int age = int(catalog.today - std::min(catalog.today, war.start));
 		if(std::abs(ws) >= catalog.defines.get_int("NAI.PEACE_INCONCLUSIVE_THRESHOLD", 10)) {
 			const bool attacking = ws > 0;
-			const unsigned loser = attacking ? d : a;
-			const auto terms = preview_ai_peace_terms(catalog, war, attacking, std::min(100.0, double(std::abs(ws))));
+			const unsigned loser = attacking ? d : a, winner = attacking ? a : d;
+			const int cap = preview_ai_peace_cap(catalog, war, winner, ws);
+			auto terms = cap > 0 ? preview_ai_peace_terms(catalog, war, attacking, double(cap)) : preview_peace_terms{};
+			// An AI loser refuses provinces behind forts none of which is taken (DIPLO_WAR_UNOCCUPIED_FORTS, -1000). Once
+			// the war is more than 5 years old (FUN_140132c40: start + 0xab18 hours, a constant in the code, before today)
+			// the winner drops them from the deal (FUN_1409829d0 lists them) and the loser judges what is left.
+			int refused = 0;
+			if(loser != player && loser != catalog.rolled_player && !terms.provinces.empty()) {
+				const bool prune = age > 5 * 365;
+				std::vector<uint16_t> kept;
+				for(const auto p : terms.provinces) {
+					if(!preview_unoccupied_forts(catalog, war, loser, p)) { kept.push_back(p); continue; }
+					if(!prune) { refused = 1000; break; }
+					const double c = preview_peace_province_cost(catalog, p, war);
+					terms.cost -= c;
+					if(!war.goal_province || catalog.province_profiles[p].original_id != war.goal_province) terms.non_goal_cost -= c;
+				}
+				if(prune) terms.provinces = std::move(kept);
+			}
+			log_cap = cap;
+			log_cost = terms.cost;
 			static const bool vassal_debug = std::getenv("MERCATOR_AI_VASSAL_DEBUG") != nullptr;
 			if(vassal_debug) {
 				const unsigned receiver = attacking ? a : d;
@@ -1129,9 +1207,9 @@ inline std::vector<uint16_t> preview_ai_peace_day(preview_catalog& catalog, unsi
 							catalog.countries[t].tag.c_str(), ws, preview_ai_vassal_term_value(catalog, war, receiver, t, attacking),
 							preview_peace_vassal_cost(catalog, war, t, attacking), preview_ai_relative_strength_now(catalog, t, receiver), terms.provinces.size(), terms.vassals.size());
 			}
-			const int acceptance = preview_ai_war_enthusiasm(catalog, war, loser) + std::abs(ws) - int(std::ceil(terms.cost));
-			if(acceptance > 0) {
-				const auto out = preview_enforce_peace(catalog, i, attacking, &taken, &terms.provinces, std::min(100.0, double(std::abs(ws))), &terms.vassals);
+			const int acceptance = std::min(preview_ai_war_enthusiasm(catalog, war, loser) + std::abs(ws), 101) - int(std::ceil(terms.cost)) - refused;
+			if(cap > 0 && acceptance > 0) {
+				const auto out = preview_enforce_peace(catalog, i, attacking, &taken, &terms.provinces, double(cap), &terms.vassals);
 				changed.insert(changed.end(), out.begin(), out.end());
 				done = true;
 			}
@@ -1146,8 +1224,9 @@ inline std::vector<uint16_t> preview_ai_peace_day(preview_catalog& catalog, unsi
 			if(std::FILE* log = preview_war_log()) {
 				const int a_after = owned_by(a), d_after = owned_by(d);
 				const int moved = std::abs(a_after - a_before);
-				std::fprintf(log, "peace %d %d %s %s %d %d %d %s\n", int((catalog.start_days + catalog.today) / 365), age, catalog.countries[a].tag.c_str(),
-					catalog.countries[d].tag.c_str(), ws, moved, ws > 0 ? d_after : a_after, moved ? "provinces" : "white");
+				std::fprintf(log, "peace %d %d %s %s %d %d %d %s occupied %d cap %d cost %.1f enthusiasm %d %d\n", int((catalog.start_days + catalog.today) / 365), age,
+					catalog.countries[a].tag.c_str(), catalog.countries[d].tag.c_str(), ws, moved, ws > 0 ? d_after : a_after, moved ? "provinces" : "white",
+					log_occupied, log_cap, log_cost, log_enth_w, log_enth_l);
 			}
 			catalog.truces.push_back({a, d, truce_until(preview_truce_months(catalog, taken))});
 			cache.rebuild(catalog);

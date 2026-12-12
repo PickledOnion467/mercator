@@ -90,7 +90,9 @@ struct preview_country {
 	std::vector<std::pair<unsigned, int>> rivals;
 	// This country's relation records that hold favours or bought trust (relation +0x20 favours and +0x1e trust, both in
 	// eu4.exe's table at +0x1510; eu4_preview_ai_favors.hpp): target, favours in thousandths, trust bought with favours.
-	struct favor_relation { unsigned target = 0; int favors = 0; int trust_bought = 0; };
+	// offensive_call_day: when this country last joined B's offensive war at B's call (relation date read against
+	// OFFENSIVE_WAR_COOLDOWN; eu4_preview_events.hpp preview_call_to_arms_score).
+	struct favor_relation { unsigned target = 0; int favors = 0; int trust_bought = 0; int offensive_call_day = INT_MIN; };
 	std::vector<favor_relation> favor_relations;
 	// The AI's diplomatic wishes and cooldowns (eu4_preview_ai_alliances.hpp): the minister's alliance wish records
 	// (minister +0xab0: target, score) and the relations' cooldown ends (relation +0x30: target, day).

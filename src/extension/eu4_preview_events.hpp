@@ -3431,7 +3431,17 @@ inline int preview_call_enemy_distance(preview_catalog const& catalog, std::vect
 // - army a = regiments x 1000 / land force limit: a < 500 costs (0.5 - a) x 20 (DAT_141d99d94, DAT_141dc1844), / 3
 //   when defensive, x 2 when a < 250; manpower m = (pool + 0.01) x 1000 / (max + 0.01): m < 750 costs (0.75 - a) x 20
 //   (the exe reuses the army ratio a here), / 3 when defensive, x 2 when m < 500 and again when m < 250;
-// - war exhaustion x 5 (x 2 first above 50).
+// - war exhaustion x 5 (x 2 first above 50);
+// - offensive calls (param_8 clear): -1000 when the called country joined the caller's offensive war within
+//   OFFENSIVE_WAR_COOLDOWN (10) years (DIPLO_RECENT_OFFENSIVE_CALL: the relation's date + the define, in years, x 2 for
+//   a human caller, against today); then, as both AI callers build the call (the declaration's FUN_140502e80 and the
+//   tick's FUN_140133b70 set +0x53, "pay favours", and leave +0x54 clear unless a human calls an AI), -1000 when the
+//   called country's favours with the caller (its relation +0x20) are below CALL_TO_ARMS_COST (10)
+//   (DIPLO_NOT_ENOUGH_FAVORS, "Cost in favors to call ally to arms when you're not promising them territory"). The
+//   promising-territory branch (+0x53 clear: +20 when the called country holds a core or claim on an enemy province,
+//   FUN_140302220 / FUN_1403022d0, else -1000) is the human's choice and is not taken by the AI. Whether the cooldown
+//   date is set on the call or on joining is not traced: it is set on joining (preview_declare_war), with the favours
+//   paid then.
 // Not ported, for want of inputs (noted in docs/UNATTENDED_REPORT_2026-12-09.md): the attitude terms (toward the caller
 // and the enemies), opinion (of the caller when negative, of each enemy / 10), generals' traits, favours, the offensive
 // call's other-war and stability-cost terms, the defensive +50 case, coalition, empire and subject rules.
@@ -3479,6 +3489,15 @@ inline int preview_call_to_arms_score(preview_catalog const& catalog, unsigned c
 	double exhaustion = k.war_exhaustion;
 	if(exhaustion > 50.0) exhaustion *= 2.0;
 	score -= int(exhaustion * 5.0);
+	if(!defensive) {
+		const auto rel = std::ranges::find_if(k.favor_relations, [&](auto const& r) { return r.target == caller; });
+		const int favors = rel == k.favor_relations.end() ? 0 : rel->favors;
+		if(rel != k.favor_relations.end() && rel->offensive_call_day != INT_MIN) {
+			const int years = catalog.defines.get_int("NDiplomacy.OFFENSIVE_WAR_COOLDOWN", 10) * (caller == catalog.player ? 2 : 1);
+			if(preview_add_months(catalog, rel->offensive_call_day, 12 * years) > int(catalog.today)) score -= 1000;
+		}
+		if(favors < int(std::llround(catalog.defines.get("NDiplomacy.CALL_TO_ARMS_COST", 10.0) * 1000.0))) score -= 1000;
+	}
 	return score;
 }
 // The two sides a war of attacker on defender would have (preview_declare_war, and the AI's feasibility coalition):
@@ -3556,6 +3575,21 @@ inline void preview_declare_war(preview_catalog& catalog, unsigned attacker, uns
 	const auto cb_def = catalog.cb_types.find(cb);
 	std::tie(war.attackers, war.defenders) = preview_war_sides(catalog, attacker, defender, nullptr, cb_def != catalog.cb_types.end() && cb_def->second.coalition);
 	war.start = catalog.today;
+	// The attacker's allies who answered its call pay CALL_TO_ARMS_COST of their favours with it and start the
+	// OFFENSIVE_WAR_COOLDOWN (preview_call_to_arms_score).
+	if(cb_def == catalog.cb_types.end() || !cb_def->second.coalition) {
+		const auto allies = catalog.countries[attacker].allies;
+		for(const auto ally : allies) {
+			if(ally >= catalog.countries.size() || std::ranges::find(war.attackers, ally) == war.attackers.end()) continue;
+			auto& rel = [&]() -> preview_country::favor_relation& {
+				auto& rs = catalog.countries[ally].favor_relations;
+				for(auto& r : rs) if(r.target == attacker) return r;
+				return rs.emplace_back(preview_country::favor_relation{attacker, 0, 0, INT_MIN});
+			}();
+			rel.favors = std::max(0, rel.favors - int(std::llround(catalog.defines.get("NDiplomacy.CALL_TO_ARMS_COST", 10.0) * 1000.0)));
+			rel.offensive_call_day = int(catalog.today);
+		}
+	}
 	if(std::FILE* log = preview_war_log())
 		std::fprintf(log, "war %d %s %s %zu %zu %s allies %zu %zu\n", int((catalog.start_days + catalog.today) / 365), catalog.countries[attacker].tag.c_str(),
 			catalog.countries[defender].tag.c_str(), war.attackers.size(), war.defenders.size(), cb.empty() ? "none" : cb.c_str(),

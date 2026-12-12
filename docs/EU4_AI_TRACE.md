@@ -3028,3 +3028,46 @@ The build-spy-network action (token 0x3378, vtable 141c7cc48, eu4_preview_spy_ne
   networks on 1444.12.1, Mercator 269 on day 20).
 - Not modelled: what else a network does (SPY_NETWORK_SIEGE_EFFECT, SPY_NETWORK_AE_EFFECT, the tech effect, the war
   plan's discovery SPY_NETWORK_DISCOVER_WAR, the other covert actions), counterespionage, discovery.
+
+## Offensive calls and the AI's peace demands (2026-12-11, later)
+
+**Offensive calls** (`FUN_140395c70`, decompile ghidra_out/join.txt; callers ghidra_out/cta3.txt). Both AI callers
+build the call action with +0x52 and +0x53 set and +0x54 clear (the declaration `FUN_140502e80`, cases 2 and 3/5/6;
+the tick `FUN_140133b70`, +0x54 set only for a human caller towards an AI). For an offensive call (param_8 clear):
+- DIPLO_RECENT_OFFENSIVE_CALL -1000: the relation's last offensive call + OFFENSIVE_WAR_COOLDOWN years (x 2 for a
+  human caller) after today;
+- with +0x53 set: DIPLO_NOT_ENOUGH_FAVORS -1000 when the called country's favours with the caller (relation +0x20)
+  are below CALL_TO_ARMS_COST; the promising-territory branch (+0x53 clear: DIPLO_WANTS_PROVINCES +20 from
+  `FUN_140302220` / `FUN_1403022d0`, else DIPLO_NOT_WANT_PROVINCES -1000) is the human's choice.
+Ported in preview_call_to_arms_score; joining pays the favours and starts the cooldown (whether the date is set on
+the call or on joining is not traced). EU4 study check (1445-1455, 101 wars): 87 had no attacker co-belligerent but
+the leader's subjects at the start; favours of 10 or more exist in 5 relations on 1446.1.1 and 243 on 1450.1.1.
+c34 (33 years): wars 1445-1455 102 (EU4 101).
+
+**The winner's demand** (`FUN_140132c40` with `FUN_1401bf150`, decompiles ghidra_out/pcallers.txt and accept.txt).
+The acceptance returns, for the receiving side (deal +0x20 clear), cost - min(war score - enthusiasm', 101), and for
+the giving side min(war score + enthusiasm', 101) - cost, enthusiasm' being `FUN_140370bb0` less the -1000 terms
+(DIPLO_UNREASONABLE_DEMANDS above MAX_WARSCORE, DIPLO_WAR_UNOCCUPIED_FORTS, DIPLO_WAR_INCONCLUSIVE). The peace pass
+sizes the deal by 1 - the winner's acceptance of an empty one (below PEACE_INCONCLUSIVE_THRESHOLD: 0; at most 100),
+builds it to that cap (`FUN_14098c0e0`), and sends it when both accept; the winner accepts a deal that cannot grow
+(DIPLO_BEST_POSSIBLE_PEACE_OFFER). Ported as preview_ai_peace_cap.
+
+**Which provinces** (`FUN_14097c300`, ghidra_out/cand1.txt): the losing war leader's provinces whatever their
+controller (unless a country outside the war holds them, PEACE_PROVINCE_OCCUPIED_IN_OTHER_WAR); a secondary
+participant's only when occupied (PEACE_NEED_TO_CONTROL_PROVINCE). PEACE_COST_DEMAND_NON_OCCUPIED_PROVINCE_MULT is
+referenced only by the define loader (RefsRange over 14233f9d0), so unoccupied provinces cost the same.
+
+**Unoccupied forts** (`FUN_1409829d0` -> `FUN_14036eb10`, ghidra_out/fortocc*.txt, fvt*.txt): for each demanded
+province of the AI giver, a search over the giver's own land from it (`FUN_14042c9c0` with the classifier
+`FUN_14036e950`) sums the fort levels (+0x2de0) its enemies control and those its own side controls; with forts and
+none taken the giver refuses (-1000). After the deal is built, a war older than 5 years (start + 0xab18 hours, a code
+constant) has those provinces removed (`FUN_14097a8d0`) and the loser's acceptance recomputed; a younger war's offer
+is refused. Ported as preview_unoccupied_forts in preview_ai_peace_day.
+
+Not ported: the refused-offer cooldown list (country +0xac0, a few days), the both-sides-want branch, the
+fully-occupied enemy branch (bVar4) and the occupied-non-leader cases.
+
+Measured (20 years, pc1 before, pc4 after; EU4 study by peace): provinces moved by peace 1450s 47 -> 90 (EU4 163,
+tools: scratchpad provsrc.py classifying the study's owner changes as peace / subject annexed / other: 1440s 69/5/13,
+1450s 163/36/9, 1460s 119/76/17), countries gone 52 -> 60 (77), mean war years 2.5 -> 3.0 (2.0), white peaces 39 -> 38
+of 127.
