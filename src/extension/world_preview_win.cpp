@@ -6755,8 +6755,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			};
 			const auto size = parity_capture_size();
 			struct ui_test_layout { glm::ivec2 dimensions; UINT dpi; };
+			// MERCATOR_UI_TEST_DPI overrides the 3440x1440 layout's DPI (96 draws it at the game's 1:1 scale, for comparing
+			// its captures with EU4's).
+			UINT wide_dpi = 144;
+			if(wchar_t text[16]{}; GetEnvironmentVariableW(L"MERCATOR_UI_TEST_DPI", text, 16) > 0)
+				if(const int requested = _wtoi(text); requested >= 72 && requested <= 288) wide_dpi = UINT(requested);
 			const std::array layouts{ui_test_layout{{1920, 1080}, 96}, ui_test_layout{{2560, 1440}, 120},
-				ui_test_layout{{3440, 1440}, 144}, ui_test_layout{{1100, 590}, 96}};
+				ui_test_layout{{3440, 1440}, wide_dpi}, ui_test_layout{{1100, 590}, 96}};
 			std::vector<preview_army> parked_armies;
 			const auto verify_layout = [&](ui_test_layout const& layout) {
 				parity_framebuffer target;

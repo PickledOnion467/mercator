@@ -51,6 +51,7 @@ Kinds:
 | Button(s) | Needs | Kind |
 | --- | --- | --- |
 | economy_debase_currency, raise_wartaxes, combat_inflation, go_bankrupt | Those four economy actions | Sim |
+| economy_repay_loan, repay_all_loans | Greyed until a loan exists (economy_has_loans); the repay action itself | Sim |
 
 ### Military
 

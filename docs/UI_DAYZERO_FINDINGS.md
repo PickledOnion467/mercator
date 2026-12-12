@@ -221,6 +221,26 @@ name, the two columns (their opinion of us, ours of them, FUN_140ef3d70), the co
 | France and its subjects (Armagnac, Auvergne, ...) | +75 / +75 | 0 / 0 | simulation (subject opinion not ported) |
 | Search box and the five filters | work | drawn only | UI |
 
+### Economy tab (3440x1440, UI at 1:1)
+
+Matches EU4: row positions (text 4 px down for borderSize 4), the number colours (FUN_1414bd200: yellow 0.00, green
+income, red expense, signed green balance), the grey modifier column "(2.0%)" in vic_18_grey's own grey (166), the
+loan amount "128" in yellow with the coin icon (TAKE_LOAN_SUM), inflation "0.00%", war exhaustion "0.0/20", the
+inflation arrow (stable), and the six action buttons (repay buttons greyed with no loan).
+
+| Gap | EU4 | Mercator | Kind |
+| --- | --- | --- | --- |
+| Taxation | 8.67 | 9.04 | simulation |
+| Vassals income | 3.09 (35.0%) | - | simulation (vassal income not ported) |
+| Army maintenance | 7.82 | 0.00 | simulation |
+| Fleet maintenance | 1.44 | 0.00 | simulation |
+| Fort maintenance | 4.00 | 3.50 | simulation |
+| Taxation modifier (global_tax_modifier) | (5.0%) | (10.0%) | simulation: a +5% source too many; it explains most of the 9.04 vs 8.67 tax |
+| Trade income | 2.70 | 2.35 | simulation |
+| Rows not simulated (gold, harbor fees, subsidies, ...) | 0.00 | - | kept: the simulation does not compute them |
+| Knowledge Sharing income row | shown | missing | UI (DLC row) |
+| Inflation arrow | yearly change | always stable | simulation (yearly inflation change not modelled) |
+
 ## Input
 
 - EU4's province window tabs need the button held (a 60 ms SendInput press did nothing; a press held for one second worked).

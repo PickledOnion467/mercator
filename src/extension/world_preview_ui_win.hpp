@@ -1108,8 +1108,12 @@ class preview_world_interface {
 							const auto index = size_t(g.y + (y - y0) * g.height / h) * atlas.width + g.x + (x - left) * g.width / w;
 							const auto a = unsigned(atlas.rgba[4 * index + 3]) * strength / 255;
 							auto* dst = out.pixels + 4 * (size_t(y) * out.width + x);
-							for(int c = 0; c < 3; ++c)
-								dst[c] = static_cast<unsigned char>((tone[c] * a + dst[c] * (255 - a) + 127) / 255);
+							// The glyph's own colour tints the ink, as EU4 multiplies its font texture by the text colour (the
+							// white fonts are unchanged; vic_18_grey's glyphs are grey). The shadow pass keeps its own tone.
+							for(int c = 0; c < 3; ++c) {
+								const unsigned glyph = coloured ? atlas.rgba[4 * index + size_t(2 - c)] : 255u;
+								dst[c] = static_cast<unsigned char>((tone[c] * glyph / 255 * a + dst[c] * (255 - a) + 127) / 255);
+							}
 						}
 					}
 					advance += g.advance;
@@ -3165,28 +3169,68 @@ class preview_world_interface {
 			owned_values.emplace_back("military_discipline_value", m.known ? fixed1(m.discipline * 100.0) + L"%" : L"-");
 			owned_values.emplace_back("military_military_tactics_value", m.known ? fixed2(m.military_tactics) : L"-");
 			owned_values.emplace_back("military_combat_width_value", m.known ? std::to_wstring(int(m.combat_width)) : L"-");
-			owned_values.emplace_back("economy_expenses_listbox_8_value", e.known ? fixed2(preview_land_upkeep(catalog, viewed)) : L"-");
-			owned_values.emplace_back("economy_expenses_listbox_2_value", e.known ? fixed2(preview_monthly_interest(catalog.countries[viewed])) : L"-");
-			owned_values.emplace_back("economy_take_loan_sum", fixed2(preview_loan_size(catalog, viewed)));
-			owned_values.emplace_back("economy_expenses_listbox_9_value", e.known ? fixed2(preview_naval_upkeep(catalog, viewed)) : L"-");
-			owned_values.emplace_back("economy_expenses_listbox_4_value", e.known ? fixed2(preview_fort_upkeep(catalog, viewed)) : L"-");
-			owned_values.emplace_back("economy_expenses_listbox_1_value", e.known ? fixed2(preview_state_upkeep(catalog, viewed, 5632.f)) : L"-");
+			// The economy view's amounts (FUN_1414bd200 with two decimals): thousandths truncated to hundredths; zero
+			// "\u00a7Y0.00\u00a7!"; otherwise \u00a7G or \u00a7R by sign, an income green when positive (flag set) and an expense red.
+			const auto money = [](double v, bool income) {
+				const long long thousandths = std::llround(v * 1000.0);
+				if(thousandths == 0) return std::wstring(L"\u00a7Y0.00\u00a7!");
+				const long long hundredths = (thousandths < 0 ? -thousandths : thousandths) / 10;
+				wchar_t amount[48];
+				std::swprintf(amount, 48, L"%s%s%lld.%02lld\u00a7!", (thousandths > 0) == income ? L"\u00a7G" : L"\u00a7R",
+					thousandths < 0 ? L"-" : L"", hundredths / 100, hundredths % 100);
+				return std::wstring(amount);
+			};
+			const auto expense = [&](double v) { return money(v, false); };
+			owned_values.emplace_back("economy_expenses_listbox_8_value", e.known ? expense(preview_land_upkeep(catalog, viewed)) : L"-");
+			owned_values.emplace_back("economy_expenses_listbox_2_value", e.known ? expense(preview_monthly_interest(catalog.countries[viewed])) : L"-");
+			// TAKE_LOAN_SUM ("$SUM|Y$\u00a4"): the whole ducats in yellow (EU4 shows 128 for 128.52); the icon is its own widget.
+			owned_values.emplace_back("economy_take_loan_sum", L"\u00a7Y" + std::to_wstring((long long)preview_loan_size(catalog, viewed)) + L"\u00a7!");
+			// inflation_info ("0.00%") and war_exhaustion ("0.0/20", of MAX_WAR_EXHAUSTION) as EU4 writes them.
+			// The inflation arrow's frame: the yearly change is not modelled (no gold or inflation_reduction yet), so stable.
+			owned_values.emplace_back("economy_inflation_trend", L"3");
+			owned_values.emplace_back("economy_has_loans", catalog.countries[viewed].military.loans.empty() ? L"" : L"yes");
+			owned_values.emplace_back("economy_inflation_info", e.known ? fixed2(catalog.countries[viewed].military.inflation) + L"%" : L"-");
+			{
+				std::wostringstream exhaustion;
+				exhaustion.imbue(std::locale::classic());
+				exhaustion << std::fixed << std::setprecision(1) << catalog.countries[viewed].war_exhaustion << L'/'
+					<< catalog.defines.get_int("NCountry.MAX_WAR_EXHAUSTION", 20);
+				owned_values.emplace_back("economy_war_exhaustion", e.known ? exhaustion.str() : L"-");
+			}
+			owned_values.emplace_back("economy_expenses_listbox_9_value", e.known ? expense(preview_naval_upkeep(catalog, viewed)) : L"-");
+			owned_values.emplace_back("economy_expenses_listbox_4_value", e.known ? expense(preview_fort_upkeep(catalog, viewed)) : L"-");
+			owned_values.emplace_back("economy_expenses_listbox_1_value", e.known ? expense(preview_state_upkeep(catalog, viewed, 5632.f)) : L"-");
 			{
 				// Root out corruption (preview_corruption_month): the slider, the share in use and its monthly cost.
 				auto const& rc = catalog.countries[viewed];
-				owned_values.emplace_back("economy_expenses_listbox_7_value", fixed2(preview_root_out_cost(catalog, viewed)));
+				owned_values.emplace_back("economy_expenses_listbox_7_value", expense(preview_root_out_cost(catalog, viewed)));
 				// The ledger's other rows, totals and balance (preview_monthly_ledger).
 				const auto ledger = preview_monthly_ledger(catalog, viewed);
-				owned_values.emplace_back("economy_expenses_listbox_0_value", e.known ? fixed2(ledger.advisors) : L"-");
-				owned_values.emplace_back("economy_expenses_listbox_6_value", e.known ? fixed2(ledger.missionaries) : L"-");
-				owned_values.emplace_back("economy_incomes_total", e.known ? fixed2(ledger.income()) : L"-");
-				// Each income's share of the total, in whole percent.
-				const double parts[3] = {ledger.tax, ledger.production, ledger.trade};
-				for(int k = 0; k < 3; ++k)
-					owned_values.emplace_back("economy_incomes_listbox_" + std::to_string(k) + "_share",
-						e.known && ledger.income() > 0 ? std::to_wstring(std::lround(100.0 * parts[k] / ledger.income())) + L"%" : L"-");
-				owned_values.emplace_back("economy_expenses_total", e.known ? fixed2(ledger.expenses()) : L"-");
-				owned_values.emplace_back("economy_balance", e.known ? (ledger.income() >= ledger.expenses() ? L"+" : L"") + fixed2(ledger.income() - ledger.expenses()) : L"-");
+				owned_values.emplace_back("economy_expenses_listbox_0_value", e.known ? expense(ledger.advisors) : L"-");
+				owned_values.emplace_back("economy_expenses_listbox_6_value", e.known ? expense(ledger.missionaries) : L"-");
+				owned_values.emplace_back("economy_incomes_total", e.known ? money(ledger.income(), true) : L"-");
+				owned_values.emplace_back("economy_incomes_listbox_0_value", e.known ? money(ledger.tax, true) : L"-");
+				owned_values.emplace_back("economy_incomes_listbox_1_value", e.known ? money(ledger.production, true) : L"-");
+				owned_values.emplace_back("economy_incomes_listbox_2_value", e.known ? money(ledger.trade, true) : L"-");
+				// The grey column (value2, FUN_140eb7cb0): "(x.x%)" of the modifier behind each income: global_tax_modifier
+				// (modifier 0x1a) for taxation, production efficiency (FUN_1403335f0), trade efficiency (FUN_1403332e0) and
+				// global_tariffs for tariffs.
+				const auto efficiency = [&](double v) {
+					wchar_t text_of[32];
+					std::swprintf(text_of, 32, L"(%.1f%%)", v * 100.0);
+					return std::wstring(text_of);
+				};
+				const double parts[4] = {preview_country_modifier(rc, "global_tax_modifier"), preview_country_modifier(rc, "production_efficiency"),
+					preview_trade_efficiency(rc), preview_country_modifier(rc, "global_tariffs")};
+				for(int k = 0; k < 4; ++k)
+					owned_values.emplace_back("economy_incomes_listbox_" + std::to_string(k == 3 ? 4 : k) + "_share", e.known ? efficiency(parts[k]) : L"-");
+				owned_values.emplace_back("economy_expenses_total", e.known ? expense(ledger.expenses()) : L"-");
+				{
+					// The balance as EU4 shows it at the start: signed, green when positive, red when negative.
+					const double balance = ledger.income() - ledger.expenses();
+					const auto signed_text = money(balance, true);
+					owned_values.emplace_back("economy_balance", !e.known ? std::wstring(L"-") : balance > 0 ? signed_text.substr(0, 2) + L"+" + signed_text.substr(2) : signed_text);
+				}
 				owned_values.emplace_back("economy_root_out_fill", std::to_wstring(rc.root_out_slider));
 				// Army and navy maintenance sliders.
 				owned_values.emplace_back("economy_army_fill", std::to_wstring(rc.land_maintenance));
