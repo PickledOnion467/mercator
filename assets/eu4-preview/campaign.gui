@@ -9152,240 +9152,260 @@ guiTypes = {
 				position = { x = 0 y = 0 }
 				size = { x = 582 y = 600 }
 				mercator_when = "page_trade"
+				# interface/countrytradeview.gui with this window's (+7, +10); text boxes have no borderSize, so the text
+				# sits at the top: each box is one line tall (vic_18 18 px, vic_36 36 px) as Mercator centres text in its box.
 				iconType = {
 					name = "trade_efficiency_icon"
 					position = { x = 45 y = 129 }
 					spriteType = "GFX_tradeview_trade_efficiency"
-					mercator_tooltip = "Trade efficiency: base values, national traditions, diplomatic technology and the Burghers (20% x their influence)."
 				}
 				instantTextBoxType = {
 					name = "trade_efficiency_label"
 					position = { x = 82 y = 140 }
-					size = { x = 150 y = 20 }
+					size = { x = 150 y = 18 }
 					font = "vic_18"
 					text = "Trade Efficiency"
-					mercator_tooltip = "Trade efficiency: base values, national traditions, diplomatic technology and the Burghers (20% x their influence)."
 				}
 				instantTextBoxType = {
 					name = "trade_efficiency_value"
 					position = { x = 207 y = 140 }
-					size = { x = 65 y = 20 }
+					size = { x = 65 y = 18 }
 					font = "vic_18"
 					format = "right"
-					mercator_binding = "trade_efficiency"
-					mercator_color = "142 201 96"
-					mercator_tooltip = "Trade efficiency: base values, national traditions, diplomatic technology and the Burghers (20% x their influence)."
+					mercator_binding = "tv_trade_efficiency"
 				}
 				iconType = {
 					name = "trade_range_icon"
 					position = { x = 46 y = 154 }
 					spriteType = "GFX_tradeview_trade_range"
-					mercator_tooltip = "Trade range at the start date: base_values, national traditions and diplomatic technology."
 				}
 				instantTextBoxType = {
 					name = "trade_range_label"
 					position = { x = 82 y = 164 }
-					size = { x = 150 y = 20 }
+					size = { x = 150 y = 18 }
 					font = "vic_18"
 					text = "Trade Range"
-					mercator_tooltip = "Trade range at the start date: base_values, national traditions and diplomatic technology."
 				}
 				instantTextBoxType = {
 					name = "trade_range_value"
 					position = { x = 207 y = 164 }
-					size = { x = 65 y = 20 }
+					size = { x = 65 y = 18 }
 					font = "vic_18"
 					format = "right"
 					mercator_binding = "trade_range"
-					mercator_color = "142 201 96"
-					mercator_tooltip = "Trade range at the start date: base_values, national traditions and diplomatic technology."
 				}
 				iconType = {
 					name = "trade_steering_icon"
 					position = { x = 46 y = 176 }
 					spriteType = "GFX_tradeview_trade_steering"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Trade steering: not simulated yet."
 				}
 				instantTextBoxType = {
 					name = "trade_steering_label"
 					position = { x = 82 y = 188 }
-					size = { x = 150 y = 20 }
+					size = { x = 150 y = 18 }
 					font = "vic_18"
 					text = "Trade Steering"
-					mercator_tooltip = "Trade steering: not simulated yet."
 				}
 				instantTextBoxType = {
 					name = "trade_steering_value"
 					position = { x = 207 y = 188 }
-					size = { x = 65 y = 20 }
+					size = { x = 65 y = 18 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Trade steering: not simulated yet."
+					mercator_binding = "tv_trade_steering"
 				}
 				iconType = {
-					name = "trade_power_icon"
+					name = "global_trade_power_icon"
 					position = { x = 50 y = 204 }
 					spriteType = "GFX_global_trade_power_icon"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Trade power: not simulated yet."
+					scale = 0.5
 				}
 				instantTextBoxType = {
-					name = "trade_power_label"
+					name = "global_trade_power_label"
 					position = { x = 82 y = 212 }
-					size = { x = 150 y = 20 }
+					size = { x = 150 y = 18 }
 					font = "vic_18"
 					text = "Global Trade Power"
-					mercator_tooltip = "Trade power: not simulated yet."
 				}
 				instantTextBoxType = {
-					name = "trade_power_value"
+					name = "global_trade_power_value"
 					position = { x = 207 y = 212 }
-					size = { x = 65 y = 20 }
+					size = { x = 65 y = 18 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Trade power: not simulated yet."
+					mercator_binding = "tv_global_trade_power"
 				}
 				iconType = {
-					name = "trade_mercantilism_icon"
+					name = "mercantilism_icon"
 					position = { x = 47 y = 226 }
 					spriteType = "GFX_tradeview_mercantilism"
-					mercator_tooltip = "Mercantilism: 10 at the start, giving +20% provincial trade power (2% a point)."
 				}
 				instantTextBoxType = {
-					name = "trade_mercantilism_label"
+					name = "mercantilism_label"
 					position = { x = 82 y = 236 }
-					size = { x = 150 y = 20 }
+					size = { x = 150 y = 18 }
 					font = "vic_18"
 					text = "Mercantilism"
-					mercator_tooltip = "Mercantilism: 10 at the start, giving +20% provincial trade power (2% a point)."
 				}
 				instantTextBoxType = {
-					name = "trade_mercantilism_value"
+					name = "mercantilism_value"
 					position = { x = 207 y = 236 }
-					size = { x = 65 y = 20 }
+					size = { x = 65 y = 18 }
 					font = "vic_18"
 					format = "right"
-					text = "10%"
-					mercator_color = "142 201 96"
-					mercator_tooltip = "Mercantilism: 10 at the start, giving +20% provincial trade power (2% a point)."
+					mercator_binding = "tv_mercantilism"
 				}
 				iconType = {
-					name = "trade_privateers_icon"
+					name = "privateer_icon"
 					position = { x = 47 y = 251 }
 					spriteType = "GFX_privateer_efficiency"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Privateering: not simulated yet."
+					scale = 0.6
 				}
 				instantTextBoxType = {
-					name = "trade_privateers_label"
+					name = "privateer_label"
 					position = { x = 82 y = 261 }
-					size = { x = 150 y = 20 }
+					size = { x = 150 y = 18 }
 					font = "vic_18"
 					text = "Privateer Efficiency"
-					mercator_tooltip = "Privateering: not simulated yet."
 				}
 				instantTextBoxType = {
-					name = "trade_privateers_value"
+					name = "privateer_value"
 					position = { x = 207 y = 261 }
-					size = { x = 65 y = 20 }
+					size = { x = 65 y = 18 }
 					font = "vic_18"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Privateering: not simulated yet."
+					mercator_binding = "tv_privateer_efficiency"
 				}
 				iconType = {
-					name = "trade_merchants_icon"
-					position = { x = 52 y = 282 }
-					spriteType = "GFX_icon_merchant"
-					mercator_tooltip = "Merchants at the start date: base_values and national traditions."
+					name = "inland_merchant_icon"
+					position = { x = 55 y = 285 }
+					spriteType = "GFX_inland_trade_icon"
+					scale = 0.75
 				}
 				instantTextBoxType = {
-					name = "trade_merchants_label"
+					name = "inland_merchant_label"
 					position = { x = 82 y = 286 }
-					size = { x = 150 y = 20 }
+					size = { x = 150 y = 18 }
 					font = "vic_18"
-					text = "Merchants"
-					mercator_tooltip = "Merchants at the start date: base_values and national traditions."
+					text = "Inland bonus"
 				}
 				instantTextBoxType = {
-					name = "trade_merchants_value"
+					name = "inland_merchant_value"
 					position = { x = 174 y = 286 }
-					size = { x = 96 y = 20 }
+					size = { x = 96 y = 18 }
 					font = "vic_18"
 					format = "right"
-					mercator_binding = "trade_merchants"
-					mercator_color = "142 201 96"
-					mercator_tooltip = "Merchants at the start date: base_values and national traditions."
+					mercator_binding = "tv_inland_bonus"
 				}
 				iconType = {
-					name = "trade_income_pie"
-					position = { x = 327 y = 143 }
-					spriteType = "GFX_trade_power_chart_small"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Trade income: not simulated yet."
+					name = "global_tradegoods_icon"
+					position = { x = 51 y = 303 }
+					spriteType = "GFX_global_trade_goods_icon"
+					scale = 0.5
+				}
+				instantTextBoxType = {
+					name = "global_tradegoods_label"
+					position = { x = 82 y = 311 }
+					size = { x = 150 y = 18 }
+					font = "vic_18"
+					text = "Goods Produced"
+				}
+				instantTextBoxType = {
+					name = "global_tradegoods_value"
+					position = { x = 174 y = 311 }
+					size = { x = 96 y = 18 }
+					font = "vic_18"
+					format = "right"
+					mercator_binding = "tv_trade_goods_size"
+				}
+				guiButtonType = {
+					name = "promote_mercantilism"
+					position = { x = 51 y = 338 }
+					quadTextureSprite = "GFX_standard_button_224"
+					buttonText = "Promote Mercantilism"
+					buttonFont = "vic_18"
+					mercator_enabled_when = "tv_can_promote_mercantilism" # EU4 has it greyed at the start (FUN_1403f47a0)
+					mercator_tooltip = "Promote mercantilism: not simulated yet."
 				}
 				iconType = {
-					name = "trade_income_overlay"
+					name = "trade_income_from_trade_pie"
+					# GFX_trade_power_chart_small is a pieChartType of size (radius) 20; EU4's capture has the circle's centre
+					# at x 320 and its top at y 133, so its box starts at (300, 133) with this window's (+7, +10).
+					position = { x = 307 y = 143 }
+					size = { x = 40 y = 40 }
+					mercator_pie = "tv_trade_pie"
+					mercator_tooltip = "Trade's share of the monthly income."
+				}
+				iconType = {
+					name = "trade_pie_overlay"
 					position = { x = 298 y = 137 }
 					spriteType = "GFX_provinceView_chart_overlay"
 				}
 				instantTextBoxType = {
-					name = "trade_income"
+					name = "trade_income_from_trade_value"
 					position = { x = 381 y = 146 }
-					size = { x = 120 y = 40 }
+					size = { x = 104 y = 36 }
 					font = "vic_36"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Trade income: not simulated yet."
+					mercator_binding = "tv_trade_income"
+					mercator_tooltip = "Monthly trade income"
+				}
+				iconType = {
+					name = "trade_income_from_trade_coin"
+					# The text's trailing \u00a4 is the gold icon; EU4's capture has it right after the number.
+					position = { x = 485 y = 144 }
+					spriteType = "GFX_icon_font_gold"
 				}
 				instantTextBoxType = {
 					name = "trade_our_embargoes_label"
 					position = { x = 309 y = 196 }
-					size = { x = 160 y = 20 }
+					size = { x = 160 y = 18 }
 					font = "vic_18"
-					text = "Our embargoes"
+					text = "Our embargoes on others"
 				}
 				instantTextBoxType = {
 					name = "trade_our_embargoes_none"
 					position = { x = 309 y = 224 }
-					size = { x = 160 y = 20 }
+					size = { x = 160 y = 18 }
 					font = "vic_18_grey"
 					text = "None"
 					mercator_tooltip = "Our embargoes: none at the start date."
 				}
 				instantTextBoxType = {
+					name = "trade_our_embargoes_efficiency_value"
+					position = { x = 462 y = 196 }
+					size = { x = 60 y = 18 }
+					font = "vic_18"
+					format = "right"
+					mercator_binding = "tv_embargo_efficiency"
+					mercator_tooltip = "Embargo efficiency"
+				}
+				instantTextBoxType = {
 					name = "trade_embargoes_on_us_label"
 					position = { x = 309 y = 248 }
-					size = { x = 210 y = 20 }
+					size = { x = 210 y = 18 }
 					font = "vic_18"
 					text = "Embargoes on us"
 				}
 				instantTextBoxType = {
 					name = "trade_embargoes_on_us_none"
 					position = { x = 309 y = 276 }
-					size = { x = 160 y = 20 }
+					size = { x = 160 y = 18 }
 					font = "vic_18_grey"
 					text = "None"
 					mercator_tooltip = "Embargoes on us: none at the start date."
 				}
 				instantTextBoxType = {
-					name = "trade_transfers_label"
+					name = "transferring_trade_label"
 					position = { x = 309 y = 300 }
-					size = { x = 210 y = 20 }
+					size = { x = 210 y = 18 }
 					font = "vic_18"
-					text = "Transferring trade power"
+					text = "Transferring trade power to us"
 				}
 				instantTextBoxType = {
-					name = "trade_transfers_none"
+					name = "transferring_trade_none"
 					position = { x = 309 y = 328 }
-					size = { x = 160 y = 20 }
+					size = { x = 160 y = 18 }
 					font = "vic_18_grey"
 					text = "None"
 					mercator_tooltip = "Trade power transfers: none at the start date."
@@ -9398,108 +9418,157 @@ guiTypes = {
 					format = "center"
 					text = "Trade Nodes"
 					mercator_shadow = "yes"
-					mercator_tooltip = "Trade nodes holding the nation's provinces; home node: {trade_home_node}."
+					mercator_tooltip = "Trade nodes where the nation has provinces, trade power or range; home node: {trade_home_node}."
 				}
-				instantTextBoxType = {
-					name = "trade_nodes_header_node"
-					position = { x = 47 y = 402 }
-					size = { x = 180 y = 20 }
-					font = "vic_18"
-					text = "Node"
-					mercator_color = "237 207 146"
+				# trade_node_list_window (0, 400): its sort buttons and tradenode_list with this window's (+7, +10).
+				guiButtonType = {
+					name = "trade_sort_shield"
+					position = { x = 27 y = 411 }
+					quadTextureSprite = "GFX_sort_shield"
+					mercator_tooltip = "Sort by the leading trader (not sortable yet)"
 				}
-				instantTextBoxType = {
-					name = "trade_nodes_header_provinces"
-					position = { x = 237 y = 402 }
-					size = { x = 80 y = 20 }
-					font = "vic_18"
-					format = "center"
-					text = "Provinces"
-					mercator_color = "237 207 146"
+				guiButtonType = {
+					name = "trade_sort_name"
+					position = { x = 54 y = 413 }
+					quadTextureSprite = "GFX_sort_136"
+					buttonText = "Name"
+					buttonFont = "vic_18"
+					mercator_tooltip = "Sort by name (not sortable yet)"
 				}
-				instantTextBoxType = {
-					name = "trade_nodes_header_power"
-					position = { x = 327 y = 402 }
-					size = { x = 70 y = 20 }
-					font = "vic_18"
-					format = "center"
-					text = "Power"
-					mercator_color = "237 207 146"
+				guiButtonType = {
+					name = "trade_sort_trader"
+					position = { x = 189 y = 413 }
+					quadTextureSprite = "GFX_sort_trader02"
+					mercator_tooltip = "Sort by merchant (not sortable yet)"
 				}
-				instantTextBoxType = {
-					name = "trade_nodes_header_value"
-					position = { x = 407 y = 402 }
-					size = { x = 80 y = 20 }
-					font = "vic_18"
-					format = "center"
-					text = "Value"
-					mercator_color = "237 207 146"
+				guiButtonType = {
+					name = "trade_sort_income_indicator"
+					position = { x = 223 y = 413 }
+					quadTextureSprite = "GFX_sort_trade_target02"
+					mercator_tooltip = "Sort by merchant mission (not sortable yet)"
+				}
+				guiButtonType = {
+					name = "trade_sort_income"
+					position = { x = 250 y = 413 }
+					quadTextureSprite = "GFX_sort_income3"
+					mercator_tooltip = "Sort by income (not sortable yet)"
+				}
+				guiButtonType = {
+					name = "trade_sort_total_power"
+					position = { x = 311 y = 411 }
+					quadTextureSprite = "GFX_sort_total_trade_power"
+					mercator_tooltip = "Sort by total trade power (not sortable yet)"
+				}
+				guiButtonType = {
+					name = "trade_sort_current_power"
+					position = { x = 349 y = 411 }
+					quadTextureSprite = "GFX_sort_trade_power2"
+					mercator_tooltip = "Sort by our trade power (not sortable yet)"
+				}
+				guiButtonType = {
+					name = "trade_sort_current_value"
+					position = { x = 387 y = 411 }
+					quadTextureSprite = "GFX_sort_trade_value"
+					mercator_tooltip = "Sort by node value (not sortable yet)"
+				}
+				guiButtonType = {
+					name = "trade_sort_send"
+					position = { x = 444 y = 411 }
+					quadTextureSprite = "GFX_sort_100"
+					buttonText = "Mission"
+					buttonFont = "vic_18"
+					mercator_tooltip = "Merchant missions"
 				}
 				listBoxType = {
 					name = "trade_nodes_list"
-					position = { x = 37 y = 424 }
-					size = { x = 500 y = 120 }
-					# interface/countrytradeview.gui tradenode_list (120 px), grown in code (FUN_14101f7a0) by
+					# tradenode_list (50, 23) 473 wide; rows put the shield and entry button at x -32, so the box starts 32 px left
+					# and every row widget sits 32 px right. Heights: 120, grown in code (FUN_14101f7a0) by
 					# countrytradeview_scaling_large/huge_min_inc: +150 from 900 px tall, +302 from 1080 px.
+					position = { x = 25 y = 433 }
+					size = { x = 505 y = 120 }
 					if_resolution = {
 						min_height = 900
 						max_height = 1079
-						size = { x = 500 y = 270 }
+						size = { x = 505 y = 270 }
 					}
 					if_resolution = {
 						min_height = 1080
-						size = { x = 500 y = 422 }
+						size = { x = 505 y = 422 }
 					}
+					scrollbartype = "standardlistbox_slider"
 					mercator_repeat = "trade_nodes"
 					clipping = "yes"
 					containerWindowType = {
 						name = "trade_node_row"
 						position = { x = 0 y = 0 }
-						size = { x = 490 y = 30 }
-						iconType = {
-							name = "trade_node_row_bg"
-							position = { x = 0 y = 1 }
-							size = { x = 490 y = 28 }
-							mercator_fill = "20 18 14 110"
+						size = { x = 505 y = 30 }
+						guiButtonType = {
+							name = "trade_node_row_entry"
+							position = { x = 0 y = 0 }
+							quadTextureSprite = "GFX_trade_view_node_entry_button"
 						}
 						iconType = {
-							name = "trade_node_row_home"
-							position = { x = 0 y = 1 }
-							size = { x = 490 y = 28 }
-							mercator_fill = "237 207 146 40"
-							mercator_when = "row_home"
-							mercator_tooltip = "Home trade node (the capital's)."
+							name = "trade_node_row_shield"
+							# The country with the most trade power in the node (FUN_140b571a0).
+							position = { x = 0 y = 0 }
+							size = { x = 32 y = 32 }
+							mercator_country_binding = "row_leader"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
+							mercator_tooltip = "{row_leader_name} has the most trade power here."
 						}
 						instantTextBoxType = {
 							name = "trade_node_row_name"
-							position = { x = 10 y = 6 }
-							size = { x = 180 y = 20 }
+							position = { x = 32 y = 8 }
+							size = { x = 116 y = 18 }
 							font = "vic_18"
+							format = "left"
 							mercator_binding = "row_name"
 						}
-						instantTextBoxType = {
-							name = "trade_node_row_home_label"
-							position = { x = 120 y = 6 }
-							size = { x = 80 y = 20 }
-							font = "vic_18"
-							format = "right"
-							text = "Home"
-							mercator_color = "237 207 146"
-							mercator_when = "row_home"
+						iconType = {
+							name = "trade_node_row_trader"
+							# FUN_14101d7c0: frame 1 without a merchant, 2 for a collecting merchant, 3 for a steering one.
+							position = { x = 166 y = 0 }
+							spriteType = "GFX_trade_trader_strip"
+							mercator_frame_binding = "row_trader_frame"
+							mercator_tooltip = "{row_merchant}"
+						}
+						iconType = {
+							name = "trade_node_row_indicator"
+							# FUN_14101d7c0: 1 collecting, 2 transferring toward a collection point, 3 power with neither; hidden otherwise.
+							position = { x = 198 y = 1 }
+							spriteType = "GFX_trade_target_strip"
+							mercator_frame_binding = "row_indicator_frame"
+							mercator_when = "row_indicator_frame"
 						}
 						instantTextBoxType = {
-							name = "trade_node_row_provinces"
-							position = { x = 200 y = 6 }
-							size = { x = 80 y = 20 }
+							name = "trade_node_row_income"
+							position = { x = 227 y = 8 }
+							size = { x = 44 y = 18 }
+							font = "vic_18"
+							format = "right"
+							mercator_binding = "row_income"
+							mercator_tooltip = "Collected here, or sent on toward the collection point (ducats a month)"
+						}
+						iconType = {
+							name = "trade_node_row_income_coin"
+							position = { x = 269 y = 9 } # the \u00a4 after the text, as EU4 draws it
+							spriteType = "GFX_icon_font_gold"
+							mercator_when = "row_income"
+						}
+						instantTextBoxType = {
+							name = "trade_node_row_total_power"
+							position = { x = 287 y = 8 }
+							size = { x = 38 y = 18 }
 							font = "vic_18"
 							format = "center"
-							mercator_binding = "row_provinces"
-							mercator_color = "142 201 96"
+							mercator_binding = "row_total_power"
+							mercator_tooltip = "Total trade power in the node"
 						}
 						instantTextBoxType = {
 							name = "trade_node_row_power"
-							position = { x = 290 y = 6 }
-							size = { x = 70 y = 20 }
+							position = { x = 325 y = 8 }
+							size = { x = 34 y = 18 }
 							font = "vic_18"
 							format = "center"
 							mercator_binding = "row_power"
@@ -9507,17 +9576,24 @@ guiTypes = {
 						}
 						instantTextBoxType = {
 							name = "trade_node_row_value"
-							position = { x = 370 y = 6 }
-							size = { x = 80 y = 20 }
+							position = { x = 365 y = 8 }
+							size = { x = 41 y = 18 }
 							font = "vic_18"
-							format = "center"
+							format = "right"
 							mercator_binding = "row_value"
-							mercator_tooltip = "Node value a month: its provinces' goods x price / 12 plus what flows in from upstream."
+							mercator_tooltip = "Node value a month: its provinces goods x price / 12 plus what flows in from upstream."
+						}
+						iconType = {
+							name = "trade_node_row_value_coin"
+							position = { x = 404 y = 9 }
+							spriteType = "GFX_icon_font_gold"
 						}
 						guiButtonType = {
 							name = "trade_node_row_merchant"
-							position = { x = 455 y = 0 }
-							quadTextureSprite = "GFX_icon_merchant"
+							position = { x = 419 y = -1 }
+							quadTextureSprite = "GFX_button_straight_87_32"
+							buttonFont = "vic_18"
+							mercator_binding = "row_send_text"
 							mercator_action = "merchant"
 							mercator_argument = "row"
 							mercator_tooltip = "{row_merchant}. Click to send a merchant here, switch it between collecting and steering to each downstream node, or recall it. Collecting outside the home node halves your power there but adds 10% income; steering pulls trade downstream and adds 5% to the steered value."

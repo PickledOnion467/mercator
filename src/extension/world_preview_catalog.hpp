@@ -1254,6 +1254,8 @@ struct preview_catalog {
 	std::vector<double> trade_node_retained;   // per node: the part its collectors keep
 	std::vector<std::vector<double>> trade_node_split; // per node: the share of the outgoing value along each link
 	std::vector<std::unordered_map<unsigned, double>> trade_node_power; // per node: country -> trade power
+	// per node: country -> ducats a month it collects there / sends on from there (the trade view's node rows)
+	std::vector<std::unordered_map<unsigned, double>> trade_node_collected, trade_node_steered;
 	std::vector<glm::vec2> army_positions; // per compact province: where its army stands (map/positions.txt), normalized
 	std::vector<unsigned> country_army_model; // per country: its infantry unit model (UINT_MAX when none)
 	std::vector<unsigned> unit_type_model;    // per unit type: its ship model (UINT_MAX for land units or none)

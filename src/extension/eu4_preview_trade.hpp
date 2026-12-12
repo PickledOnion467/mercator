@@ -24,6 +24,10 @@ struct preview_trade_result {
 	std::vector<double> node_retained; // per node: what its collectors share
 	std::vector<std::vector<double>> node_split; // per node: the share of its outgoing value sent along each link
 	std::vector<std::unordered_map<unsigned, double>> power; // per node: country -> trade power
+	// For the trade view's node rows (countrytradeview trade_node_item, FUN_14101d7c0): per node, what each collecting
+	// country earns there (FUN_140b58e90) and what each country pulling trade out of it sends on (FUN_140b5b4b0: its power
+	// / the node's pulling power x the value leaving the node).
+	std::vector<std::unordered_map<unsigned, double>> node_collected, node_steered;
 };
 
 inline double preview_province_trade_power(preview_catalog const& catalog, uint16_t p, double extra_flat = 0.0, double extra_modifier = 0.0) {
@@ -78,6 +82,8 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 	result.income.assign(countries, 0.0);
 	result.node_value.assign(nodes, 0.0);
 	result.node_retained.assign(nodes, 0.0);
+	result.node_collected.assign(nodes, {});
+	result.node_steered.assign(nodes, {});
 	result.node_split.assign(nodes, {});
 	if(nodes < 2) return result;
 	std::vector<double> local(nodes, 0.0);
@@ -287,11 +293,14 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 					incoming[out[k]] += steered > 0 ? sent * steer[k] / steered * 1.05 : sent / double(out.size());
 			}
 		}
-		if(collectors > 0)
-			for(auto const& [c, value] : power[n])
-				if(collects(n, c))
-					result.income[c] += effective(n, c, value) / collectors * kept *
-						(1.0 + preview_trade_efficiency(catalog.countries[c]) + (home[c] != n || home_merchant[c] ? .1 : 0.0));
+		for(auto const& [c, value] : power[n])
+			if(collects(n, c)) {
+				const double earned = collectors > 0 ? effective(n, c, value) / collectors * kept *
+					(1.0 + preview_trade_efficiency(catalog.countries[c]) + (home[c] != n || home_merchant[c] ? .1 : 0.0)) : 0.0;
+				result.income[c] += earned;
+				result.node_collected[n][c] = earned;
+			} else if(pull > 0 && value > 0 && (steering[n].contains(c) || (home[c] && downstream[n][home[c]])))
+				result.node_steered[n][c] = value / pull * (total - kept);
 		for(const auto m : out)
 			if(m < nodes && --incoming_links[m] == 0) ready.push(m);
 	}
@@ -372,6 +381,8 @@ inline void preview_refresh_trade(preview_catalog& catalog) {
 	catalog.trade_node_split = result.node_split;
 	catalog.trade_node_value = std::move(result.node_value);
 	catalog.trade_node_power = std::move(result.power);
+	catalog.trade_node_collected = std::move(result.node_collected);
+	catalog.trade_node_steered = std::move(result.node_steered);
 }
 // The AI's merchants (eu4.exe ai_financial.cpp: FUN_1401b82b0 -> FUN_1401bc1e0). Each AI country re-evaluates every 10 + rand
 // % 15 days: it values every trade node (FUN_1401bd6c0, below), takes the best one it can send a merchant to (FUN_1401be790:

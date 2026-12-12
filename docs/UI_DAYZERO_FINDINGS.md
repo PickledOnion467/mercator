@@ -241,6 +241,26 @@ inflation arrow (stable), and the six action buttons (repay buttons greyed with 
 | Knowledge Sharing income row | shown | missing | UI (DLC row) |
 | Inflation arrow | yearly change | always stable | simulation (yearly inflation change not modelled) |
 
+### Trade tab (3440x1440, UI at 1:1)
+
+Matches EU4: the stats panel (icons and their scale, labels, signed and coloured values: FUN_1414bbe90, FUN_1414be1a0,
+FUN_1414bca50), the trade income pie (OTHER black then TRADE green from 6 o'clock, colours from eu4.exe), the income
+figure with its coin, the embargo and transfer headers, Promote Mercantilism greyed, the sort headers, and the node rows
+(leading trader's shield, merchant icon, collect / transfer indicator, income, total power, our power, value in
+FUN_14101d300's three figures, Send / Change), in EU4's order by our trade power. Text and coins are placed to the pixel.
+
+| Gap | EU4 | Mercator | Kind |
+| --- | --- | --- | --- |
+| Trade income (header) | 5.40 | 2.36 | simulation (EU4 reads country +0x778; the economy tab shows 2.70) |
+| Trade steering / global trade power / privateer efficiency | +2.6% / +4.7% / +0.6% | +5.3% / +1.3% / +1.3% | simulation (modifier sources) |
+| Embargo efficiency | +10.0% | +0.0% | simulation (source not found) |
+| France's merchants at the start | Bordeaux (steering), Valencia (collecting) | Champagne (collecting) | simulation (start merchants) |
+| Tunis, Sevilla: transferring toward Champagne | green arrow, income shown | blue arrow, no income | simulation (pull reachability) |
+| Champagne total power / value | 531 / 8.37 | 742 / 11.8 | simulation (node power and value) |
+| Nodes listed | also Constantinople, Ragusa, ... (more than fit; scrollbar) | 14 (no scrollbar) | UI: EU4's list is the country's node presence list (country +0x1480), not traced |
+| Income for power with no collection or transfer (indicator 3) | FUN_140b5fd20 | blank | UI (not traced) |
+| Sort headers | sort | drawn only | UI |
+
 ## Input
 
 - EU4's province window tabs need the button held (a 60 ms SendInput press did nothing; a press held for one second worked).

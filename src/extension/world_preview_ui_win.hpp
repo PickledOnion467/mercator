@@ -123,8 +123,8 @@ class preview_world_interface {
 				}
 		}
 		// A pie chart filling the circle inscribed in `rect` (EU4's pieChartType sprites), slices in percent clockwise from
-		// 12 o'clock; edge pixels are covered by 4x4 samples.
-		void pie(RECT rect, RECT clip, std::vector<std::pair<double, COLORREF>> const& slices) const {
+		// `start` turns past 12 o'clock; edge pixels are covered by 4x4 samples.
+		void pie(RECT rect, RECT clip, std::vector<std::pair<double, COLORREF>> const& slices, double start = 0) const {
 			if(!pixels || slices.empty()) return;
 			GdiFlush();
 			const double cx = (rect.left + rect.right) / 2.0, cy = (rect.top + rect.bottom) / 2.0;
@@ -135,8 +135,8 @@ class preview_world_interface {
 			if(total <= 0) return;
 			constexpr double tau = 6.283185307179586;
 			const auto slice_at = [&](double x, double y) -> COLORREF {
-				double turn = std::atan2(x - cx, cy - y) / tau;
-				if(turn < 0) turn += 1.0;
+				double turn = std::atan2(x - cx, cy - y) / tau - start;
+				turn -= std::floor(turn);
 				double edge = 0;
 				for(auto const& [share, color] : slices) {
 					edge += std::max(0.0, share) / total;
@@ -287,6 +287,7 @@ class preview_world_interface {
 		std::optional<unsigned> frame;
 		std::optional<float> progress; // mercator_progress: the share of the widget drawn
 		std::vector<std::pair<double, COLORREF>> pie; // mercator_pie: slices in percent
+		double pie_start = 0; // where the first slice starts, in turns clockwise from 12 o'clock ("@0.5;" in the binding)
 	};
 	preview_ui_document const* dashboard_layout = nullptr;
 	uint32_t dashboard_root = 0;
@@ -557,7 +558,7 @@ class preview_world_interface {
 			const bool paper = node.style == "parchment";
 			auto text_rect = native_rect(placement.bounds);
 			if(node.fill) out.tint(clipped, COLORREF(*node.fill), node.fill_alpha);
-			if(!style.pie.empty()) out.pie(native_rect(placement.bounds), clipped, style.pie);
+			if(!style.pie.empty()) out.pie(native_rect(placement.bounds), clipped, style.pie, style.pie_start);
 			if(paper || backdrop || node.style == "card" || node.style == "surface" || button_surface || medallion) {
 				const auto base = paper ? RGB(220, 190, 143) :
 					highlighted || style.selected ? RGB(72, 53, 34) : RGB(37, 31, 26);
@@ -1425,6 +1426,30 @@ class preview_world_interface {
 				trade_nodes.emplace_back(range_label, 0u);
 			}
 		}
+		// Nodes where the country has trade power but neither provinces nor range (power it gets from transfers).
+		for(size_t n = 1; n < catalog.trade_node_power.size() && n < catalog.trade_node_location.size(); ++n) {
+			const auto held = catalog.trade_node_power[n].find(country);
+			if(held == catalog.trade_node_power[n].end() || held->second <= 0) continue;
+			if(std::ranges::any_of(trade_node_index, [&](auto const& e) { return e.second == n; })) continue;
+			for(size_t p = 1; p < catalog.province_profiles.size(); ++p)
+				if(catalog.province_profiles[p].original_id == catalog.trade_node_location[n]) {
+					if(const uint32_t held_label = catalog.province_profiles[p].trade_node) {
+						trade_node_index[held_label] = uint16_t(n);
+						trade_nodes.emplace_back(held_label, 0u);
+					}
+					break;
+				}
+		}
+		// EU4's list (FUN_14101f7a0) as its day-zero capture shows it: by the country's trade power there, highest first.
+		{
+			const auto power_in = [&](uint32_t label) {
+				const auto n = trade_node_index[label];
+				if(n >= catalog.trade_node_power.size()) return 0.0;
+				const auto held = catalog.trade_node_power[n].find(country);
+				return held == catalog.trade_node_power[n].end() ? 0.0 : held->second;
+			};
+			std::ranges::stable_sort(trade_nodes, [&](auto const& a, auto const& b) { return power_in(a.first) > power_in(b.first); });
+		}
 		trade_row_nodes.clear();
 		for(auto const& [node_label, node_count] : trade_nodes) trade_row_nodes.push_back(trade_node_index[node_label]);
 		const uint32_t home_node = nation.capital && nation.capital < catalog.province_profiles.size() ?
@@ -1903,13 +1928,51 @@ class preview_world_interface {
 				if(field == "row_provinces") return std::to_wstring(trade_nodes[row].second);
 				if(field == "row_home") return trade_nodes[row].first == home_node ? L"yes" : L"";
 				const auto node = row < trade_row_nodes.size() ? trade_row_nodes[row] : uint16_t(0);
-				const auto two = [](double v) { std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(2) << v; return o.str(); };
-				if(field == "row_power") {
+				// FUN_14101d300: three significant figures, truncated (2 decimals below 10, 1 below 100, none below 1000).
+				const auto three = [](double v) {
+					const long long thousandths = (long long)(v * 1000.0);
+					const long long whole = std::llabs(thousandths);
+					wchar_t text_of[40];
+					if(whole < 10000) std::swprintf(text_of, 40, L"%s%lld.%02lld", thousandths < 0 ? L"-" : L"", whole / 1000, whole % 1000 / 10);
+					else if(whole < 100000) std::swprintf(text_of, 40, L"%s%lld.%lld", thousandths < 0 ? L"-" : L"", whole / 1000, whole % 1000 / 100);
+					else std::swprintf(text_of, 40, L"%s%lld", thousandths < 0 ? L"-" : L"", whole / 1000);
+					return std::wstring(text_of);
+				};
+				const auto held_in = [&](std::vector<std::unordered_map<unsigned, double>> const& table, unsigned who) -> std::optional<double> {
+					if(node >= table.size()) return std::nullopt;
+					const auto found = table[node].find(who);
+					return found == table[node].end() ? std::nullopt : std::optional<double>(found->second);
+				};
+				const double our_power = held_in(catalog.trade_node_power, country).value_or(0.0);
+				const auto* merchant = [&]() -> preview_country::merchant const* {
+					for(auto const& m : catalog.countries[country].merchants_placed) if(m.node == node && !m.days_left) return &m;
+					return nullptr;
+				}();
+				if(field == "row_power") return node < catalog.trade_node_power.size() ? three(our_power) : std::wstring(L"-");
+				if(field == "row_total_power") {
 					if(node >= catalog.trade_node_power.size()) return L"-";
-					const auto found = catalog.trade_node_power[node].find(country);
-					return found == catalog.trade_node_power[node].end() ? std::wstring(L"0.00") : two(found->second);
+					double total = 0;
+					for(auto const& [who, value] : catalog.trade_node_power[node]) total += value;
+					return three(total);
 				}
-				if(field == "row_value") return node < catalog.trade_node_value.size() ? two(catalog.trade_node_value[node]) : std::wstring(L"-");
+				if(field == "row_leader" || field == "row_leader_name") {
+					if(node >= catalog.trade_node_power.size()) return {};
+					unsigned leader = 0;
+					double best = 0;
+					for(auto const& [who, value] : catalog.trade_node_power[node])
+						if(value > best || (value == best && who < leader)) { best = value; leader = who; }
+					if(!leader || leader >= catalog.countries.size()) return {};
+					return field == "row_leader" ? simple_fs::utf8_to_native(catalog.countries[leader].tag) : catalog.countries[leader].name;
+				}
+				if(field == "row_trader_frame") return merchant ? (merchant->steer ? L"3" : L"2") : L"1";
+				if(field == "row_send_text") return merchant ? L"Change" : L"Send";
+				if(field == "row_indicator_frame" || field == "row_income") {
+					const auto collected = held_in(catalog.trade_node_collected, country);
+					const auto steered = collected ? std::nullopt : held_in(catalog.trade_node_steered, country);
+					if(field == "row_indicator_frame") return collected ? L"1" : steered ? L"2" : our_power > 0 ? L"3" : L"";
+					return collected ? three(*collected) : steered ? three(*steered) : std::wstring{};
+				}
+				if(field == "row_value") return node < catalog.trade_node_value.size() ? three(catalog.trade_node_value[node]) : std::wstring(L"-");
 				if(field == "row_merchant") {
 					if(trade_nodes[row].first == home_node) return L"Home: collecting";
 					for(auto const& m : catalog.countries[country].merchants_placed)
@@ -3226,6 +3289,53 @@ class preview_world_interface {
 					owned_values.emplace_back("economy_incomes_listbox_" + std::to_string(k == 3 ? 4 : k) + "_share", e.known ? efficiency(parts[k]) : L"-");
 				owned_values.emplace_back("economy_expenses_total", e.known ? expense(ledger.expenses()) : L"-");
 				{
+					// countrytradeview's numbers (FUN_1410215a0). Modifiers go through FUN_1414bbe90 (one decimal, signed, green
+					// above 0, yellow at 0, red below), mercantilism through FUN_1414be1a0 (no sign) and the inland bonus through
+					// FUN_1414bca50 (whole, signed).
+					const auto tinted = [](long long tenths, std::wstring const& body) {
+						return std::wstring(tenths > 0 ? L"\u00a7G" : tenths < 0 ? L"\u00a7R" : L"\u00a7Y") + body + L"\u00a7!";
+					};
+					const auto signed_percent = [&](double v) {
+						const long long tenths = std::llround(v * 1000.0);
+						wchar_t body[32];
+						std::swprintf(body, 32, L"%s%lld.%lld%%", tenths < 0 ? L"-" : L"+", std::llabs(tenths) / 10, std::llabs(tenths) % 10);
+						return tinted(tenths, body);
+					};
+					const auto modifier = [&](char const* key) { return preview_country_modifier(rc, key); };
+					owned_values.emplace_back("tv_trade_efficiency", e.known ? signed_percent(preview_trade_efficiency(rc)) : L"-");
+					owned_values.emplace_back("tv_trade_steering", e.known ? signed_percent(modifier("trade_steering")) : L"-");
+					owned_values.emplace_back("tv_global_trade_power", e.known ? signed_percent(modifier("global_trade_power")) : L"-");
+					owned_values.emplace_back("tv_privateer_efficiency", e.known ? signed_percent(modifier("privateer_efficiency")) : L"-");
+					owned_values.emplace_back("tv_trade_goods_size", e.known ? signed_percent(modifier("global_trade_goods_size_modifier")) : L"-");
+					owned_values.emplace_back("tv_embargo_efficiency", e.known ? signed_percent(modifier("embargo_efficiency")) : L"-");
+					{
+						const long long tenths = std::llround(rc.mercantilism * 10.0);
+						wchar_t body[32];
+						std::swprintf(body, 32, L"%lld.%lld%%", tenths / 10, std::llabs(tenths) % 10);
+						owned_values.emplace_back("tv_mercantilism", e.known ? tinted(tenths, body) : L"-");
+					}
+					{
+						// Inland bonus: the caravan power preview_compute_trade gives in an inland node (development / 3,
+						// 2 to 50, x (1 + caravan_power)).
+						double owned_development = 0;
+						for(size_t pr = 1; pr < catalog.owners.size() && pr < catalog.province_profiles.size(); ++pr)
+							if(catalog.owners[pr] == viewed) {
+								auto const& d = catalog.province_profiles[pr].development;
+								owned_development += d[0] + d[1] + d[2];
+							}
+						const long long caravan = std::llround(std::clamp(owned_development / 3.0, 2.0, 50.0) * (1.0 + modifier("caravan_power")));
+						owned_values.emplace_back("tv_inland_bonus", e.known ? tinted(caravan, (caravan < 0 ? L"" : L"+") + std::to_wstring(caravan)) : L"-");
+					}
+					// trade_income_from_trade_value: two decimals then the coin (its own widget); the pie (GFX_trade_power_chart_small)
+					// has "OTHER" (100 - p, black, _DAT_141dc23f0) then "TRADE" (p, green, _DAT_141dc2480), p = trade x 100 / income.
+					// EU4's day-zero capture shows the slices starting at 6 o'clock.
+					wchar_t income_text[32];
+					std::swprintf(income_text, 32, L"%.2f", ledger.trade);
+					owned_values.emplace_back("tv_trade_income", e.known ? std::wstring(income_text) : L"-");
+					const long long share = ledger.income() > 0 ? std::llround(100.0 * ledger.trade / ledger.income()) : 0;
+					owned_values.emplace_back("tv_trade_pie", e.known ? L"@0.5;" + std::to_wstring(100 - share) + L":0,0,0;" + std::to_wstring(share) + L":0,255,0" : L"");
+				}
+				{
 					// The balance as EU4 shows it at the start: signed, green when positive, red when negative.
 					const double balance = ledger.income() - ledger.expenses();
 					const auto signed_text = money(balance, true);
@@ -3990,9 +4100,14 @@ class preview_world_interface {
 					visual.progress = std::clamp(float(std::wcstod(std::wstring(*text).c_str(), nullptr)), 0.f, 1.f);
 			if(!node.pie_binding.empty())
 				if(const auto text = bound(node.pie_binding); text && !text->empty()) {
-					// "percent:r,g,b;percent:r,g,b"
+					// "percent:r,g,b;percent:r,g,b", optionally led by "@turns;" for where the first slice starts
 					std::wstring spec(*text);
 					wchar_t const* at = spec.c_str();
+					if(*at == L'@') {
+						wchar_t* stop = nullptr;
+						visual.pie_start = std::wcstod(at + 1, &stop);
+						at = *stop == L';' ? stop + 1 : stop;
+					}
 					while(*at) {
 						wchar_t* stop = nullptr;
 						const double share = std::wcstod(at, &stop);

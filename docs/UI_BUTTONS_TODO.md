@@ -15,7 +15,7 @@ Kinds:
 | Button(s) | Needs | Kind |
 | --- | --- | --- |
 | government_reforms (realm HUD) | Reform view is there; picking reforms needs reform progress spending | Sim |
-| trade node list, religion province list | EU4's list sizes, so they can take EU4's scrollbar (scrollbartype) without covering the frame | UI |
+| religion province list | EU4's list size, so it can take EU4's scrollbar (scrollbartype) without covering the frame | UI |
 | ledger_bookmark_economy / trade / relations, ledger_index, ledger_prev / next | The other ledger pages (economy, trade, relations tables) and paging | UI |
 | ingame_menu_load / save | Saving and loading a campaign | Sim (save format) |
 | ingame_menu_options, messages, ai | Options, message settings and AI settings screens | UI |
@@ -52,6 +52,14 @@ Kinds:
 | --- | --- | --- |
 | economy_debase_currency, raise_wartaxes, combat_inflation, go_bankrupt | Those four economy actions | Sim |
 | economy_repay_loan, repay_all_loans | Greyed until a loan exists (economy_has_loans); the repay action itself | Sim |
+
+### Trade
+
+| Button(s) | Needs | Kind |
+| --- | --- | --- |
+| trade_sort_shield, sort_name, sort_trader, sort_income_indicator, sort_income, sort_total_power, sort_current_power, sort_current_value, sort_send | Sorting the node list by each column | UI |
+| promote_mercantilism | The action, and EU4's enable rule (FUN_1403f47a0) | Sim |
+| trade_node_row_entry, trade_node_row_shield | Opening the node (goto_tradenode_button) | UI |
 
 ### Military
 
