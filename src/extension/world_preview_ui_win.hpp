@@ -210,7 +210,8 @@ class preview_world_interface {
 					auto* out = pixels + 4 * (size_t(y) * width + x);
 					if(transparent) out[3] = static_cast<unsigned char>(a + (out[3] * (255 - a) + 127) / 255);
 					if(greyscale) {
-						const unsigned luma = (299u * source.rgba[i] + 587u * source.rgba[i + 1] + 114u * source.rgba[i + 2] + 500u) / 1000u;
+						// gfx/FX/buttonstate*.shader PixelShaderDisable: dot(rgb, (0.212671, 0.715160, 0.072169)).
+						const unsigned luma = (212671u * source.rgba[i] + 715160u * source.rgba[i + 1] + 72169u * source.rgba[i + 2] + 500000u) / 1000000u;
 						for(int c = 0; c < 3; ++c) out[c] = static_cast<unsigned char>((luma * a + out[c] * (255 - a) + 127) / 255);
 					} else
 					for(int c = 0; c < 3; ++c)
@@ -2602,7 +2603,11 @@ class preview_world_interface {
 		}
 		for(size_t i = 0; i < 3; ++i) {
 			values.emplace_back(idea_summary_picture_keys[i], nation.idea_summary_pictures[i]);
-			values.emplace_back(idea_summary_value_keys[i], nation.idea_summary_values[i]);
+			// EU4's modifier text (FUN_1414bbe90): green when it adds, red when it takes away. The coloured copy lives in
+			// tech_values, which outlives the views in values.
+			auto const& summary = nation.idea_summary_values[i];
+			tech_values.emplace_back(std::string(idea_summary_value_keys[i]), summary.empty() ? summary : summary.front() == L'-' ?
+				L"\u00a7R" + summary + L"\u00a7!" : L"\u00a7G" + summary + L"\u00a7!");
 		}
 		for(auto const& [key, shown] : tech_values) values.emplace_back(key, shown);
 		values.emplace_back("nation_provinces", nation_provinces);

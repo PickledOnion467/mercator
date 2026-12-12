@@ -276,6 +276,18 @@ plain red bar (the institution icons moved behind the book button, as EU4 keeps 
 | Institutions window (overlay, spread, embrace cost) | its own window | icons toggled in the bar | UI |
 | Innovativeness | grows | 0.0 always | simulation |
 
+### Ideas tab (3440x1440, UI at 1:1)
+
+Matches EU4: the shield at unique_ideas_category (15, 130) + (7, 10), the title and tradition values inset by
+borderSize 4 in EU4's 32 px boxes, tradition icons at scale 0.5 (32 px), tradition values coloured as modifiers
+(FUN_1414bbe90: green), the seven national ideas greyed while not taken (gfx/FX/buttonstate.shader PixelShaderDisable,
+Rec. 709 luma, now used for every disabled widget) and the slot text from the top of countryideaview_ideagroupunlockitem.
+
+| Gap | EU4 | Mercator | Kind |
+| --- | --- | --- | --- |
+| First idea slot | blue tint and gold rim | plain | most likely EU4's hint highlight (hint_tag "hint_ideagroup"); FUN_140fa4850 shows available_idea_glow by unlock level, not for this locked slot |
+| National idea progress | grows with idea groups | never taken | simulation |
+
 ## Input
 
 - EU4's province window tabs need the button held (a 60 ms SendInput press did nothing; a press held for one second worked).

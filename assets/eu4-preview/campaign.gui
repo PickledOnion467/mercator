@@ -5585,7 +5585,7 @@ guiTypes = {
 				mercator_when = "page_ideas"
 				iconType = {
 					name = "ideas_shield"
-					position = { x = 15 y = 130 }
+					position = { x = 22 y = 140 } # EU4 unique_ideas_category (15, 130) + (7, 10)
 					size = { x = 92 y = 92 }
 					mercator_binding = "player_flag"
 					mercator_style = "masked_shield"
@@ -5594,9 +5594,11 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_title"
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_valign = "top"
 					position = { x = 92 y = 138 }
 					format = "left"
-					size = { x = 212 y = 26 }
+					size = { x = 212 y = 32 } # EU4 maxHeight 32
 					font = "vic_22"
 					mercator_binding = "nation_ideas"
 					mercator_shadow = "yes"
@@ -5614,7 +5616,7 @@ guiTypes = {
 				iconType = {
 					name = "ideas_tradition_1_icon"
 					position = { x = 304 y = 137 }
-					size = { x = 22 y = 22 }
+					size = { x = 32 y = 32 } # GFX_idea_empty (64 x 64) at EU4 scale 0.5
 					mercator_sprite_binding = "nation_tradition_1_picture"
 					mercator_style = "contain"
 					mercator_when = "nation_tradition_1_picture"
@@ -5622,19 +5624,20 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_tradition_1_value"
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_valign = "top"
 					position = { x = 327 y = 140 }
 					format = "left"
-					size = { x = 60 y = 20 }
+					size = { x = 60 y = 32 } # EU4 maxHeight 32
 					font = "vic_18"
 					mercator_binding = "nation_tradition_1_value"
-					mercator_color = "142 201 96"
 					mercator_when = "nation_tradition_1_value"
 					mercator_tooltip = "Traditions:\\n{nation_traditions}"
 				}
 				iconType = {
 					name = "ideas_tradition_2_icon"
 					position = { x = 383 y = 137 }
-					size = { x = 22 y = 22 }
+					size = { x = 32 y = 32 } # GFX_idea_empty (64 x 64) at EU4 scale 0.5
 					mercator_sprite_binding = "nation_tradition_2_picture"
 					mercator_style = "contain"
 					mercator_when = "nation_tradition_2_picture"
@@ -5642,17 +5645,20 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_tradition_2_value"
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_valign = "top"
 					position = { x = 405 y = 140 }
 					format = "left"
-					size = { x = 60 y = 20 }
+					size = { x = 60 y = 32 } # EU4 maxHeight 32
 					font = "vic_18"
 					mercator_binding = "nation_tradition_2_value"
-					mercator_color = "142 201 96"
 					mercator_when = "nation_tradition_2_value"
 					mercator_tooltip = "Traditions:\\n{nation_traditions}"
 				}
 				iconType = {
 					name = "ideas_idea_1"
+					# Locked national ideas: EU4 draws them with buttonstate's PixelShaderDisable (greyscale).
+					mercator_enabled_when = "nation_idea_1_taken"
 					position = { x = 106 y = 171 }
 					size = { x = 64 y = 64 }
 					mercator_sprite_binding = "nation_idea_1_picture"
@@ -5662,6 +5668,8 @@ guiTypes = {
 				}
 				iconType = {
 					name = "ideas_idea_2"
+					# Locked national ideas: EU4 draws them with buttonstate's PixelShaderDisable (greyscale).
+					mercator_enabled_when = "nation_idea_2_taken"
 					position = { x = 159 y = 171 }
 					size = { x = 64 y = 64 }
 					mercator_sprite_binding = "nation_idea_2_picture"
@@ -5671,6 +5679,8 @@ guiTypes = {
 				}
 				iconType = {
 					name = "ideas_idea_3"
+					# Locked national ideas: EU4 draws them with buttonstate's PixelShaderDisable (greyscale).
+					mercator_enabled_when = "nation_idea_3_taken"
 					position = { x = 212 y = 171 }
 					size = { x = 64 y = 64 }
 					mercator_sprite_binding = "nation_idea_3_picture"
@@ -5680,6 +5690,8 @@ guiTypes = {
 				}
 				iconType = {
 					name = "ideas_idea_4"
+					# Locked national ideas: EU4 draws them with buttonstate's PixelShaderDisable (greyscale).
+					mercator_enabled_when = "nation_idea_4_taken"
 					position = { x = 265 y = 171 }
 					size = { x = 64 y = 64 }
 					mercator_sprite_binding = "nation_idea_4_picture"
@@ -5689,6 +5701,8 @@ guiTypes = {
 				}
 				iconType = {
 					name = "ideas_idea_5"
+					# Locked national ideas: EU4 draws them with buttonstate's PixelShaderDisable (greyscale).
+					mercator_enabled_when = "nation_idea_5_taken"
 					position = { x = 318 y = 171 }
 					size = { x = 64 y = 64 }
 					mercator_sprite_binding = "nation_idea_5_picture"
@@ -5698,6 +5712,8 @@ guiTypes = {
 				}
 				iconType = {
 					name = "ideas_idea_6"
+					# Locked national ideas: EU4 draws them with buttonstate's PixelShaderDisable (greyscale).
+					mercator_enabled_when = "nation_idea_6_taken"
 					position = { x = 371 y = 171 }
 					size = { x = 64 y = 64 }
 					mercator_sprite_binding = "nation_idea_6_picture"
@@ -5707,6 +5723,8 @@ guiTypes = {
 				}
 				iconType = {
 					name = "ideas_idea_7"
+					# Locked national ideas: EU4 draws them with buttonstate's PixelShaderDisable (greyscale).
+					mercator_enabled_when = "nation_idea_7_taken"
 					position = { x = 424 y = 171 }
 					size = { x = 64 y = 64 }
 					mercator_sprite_binding = "nation_idea_7_picture"
@@ -5744,6 +5762,8 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_1_text"
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_valign = "top"
 					position = { x = 47 y = 272 }
 					size = { x = 220 y = 44 }
 					font = "vic_18"
@@ -5772,6 +5792,8 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_2_text"
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_valign = "top"
 					position = { x = 298 y = 272 }
 					size = { x = 220 y = 44 }
 					font = "vic_18"
@@ -5800,6 +5822,8 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_3_text"
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_valign = "top"
 					position = { x = 47 y = 352 }
 					size = { x = 220 y = 44 }
 					font = "vic_18"
@@ -5828,6 +5852,8 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_4_text"
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_valign = "top"
 					position = { x = 298 y = 352 }
 					size = { x = 220 y = 44 }
 					font = "vic_18"
@@ -5856,6 +5882,8 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_5_text"
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_valign = "top"
 					position = { x = 47 y = 432 }
 					size = { x = 220 y = 44 }
 					font = "vic_18"
@@ -5884,6 +5912,8 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_6_text"
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_valign = "top"
 					position = { x = 298 y = 432 }
 					size = { x = 220 y = 44 }
 					font = "vic_18"
@@ -5912,6 +5942,8 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_7_text"
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_valign = "top"
 					position = { x = 47 y = 512 }
 					size = { x = 220 y = 44 }
 					font = "vic_18"
@@ -5940,6 +5972,8 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_8_text"
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_valign = "top"
 					position = { x = 298 y = 512 }
 					size = { x = 220 y = 44 }
 					font = "vic_18"
