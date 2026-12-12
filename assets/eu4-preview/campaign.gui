@@ -1257,7 +1257,10 @@ guiTypes = {
 			instantTextBoxType = {
 				name = "country_window_title"
 				position = { x = 22 y = 88 }
-				size = { x = 512 y = 34 }
+				# window_title (borderSize 4): EU4 draws the text at the border's top, so the box is 4 + vic_29s's
+				# lineHeight 29 + 4 tall, as Mercator centres text.
+				size = { x = 512 y = 37 }
+				mercator_padding = { x = 4 y = 4 }
 				font = "vic_29s"
 				format = "centre"
 				mercator_binding = "inspector_title"
@@ -1431,42 +1434,23 @@ guiTypes = {
 					mercator_shadow = "yes"
 					mercator_tooltip = "{nation_government}"
 				}
-				iconType = {
-					name = "government_reform_1_icon"
-					position = { x = 54 y = 162 }
-					size = { x = 28 y = 28 }
-					mercator_sprite_binding = "reform_1_icon"
-					mercator_style = "contain"
-					mercator_when = "reform_1_icon"
-					mercator_tooltip = "Government reform: {reform_1_name}\\n{reform_1_effect}\\n(country history at the start date)"
-				}
-				iconType = {
-					name = "government_reform_2_icon"
-					position = { x = 136 y = 162 }
-					size = { x = 28 y = 28 }
-					mercator_sprite_binding = "reform_2_icon"
-					mercator_style = "contain"
-					mercator_when = "reform_2_icon"
-					mercator_tooltip = "Government reform: {reform_2_name}\\n{reform_2_effect}\\n(country history at the start date)"
-				}
-				iconType = {
-					name = "government_reform_3_icon"
-					position = { x = 217 y = 162 }
-					size = { x = 28 y = 28 }
-					mercator_sprite_binding = "reform_3_icon"
-					mercator_style = "contain"
-					mercator_when = "reform_3_icon"
-					mercator_tooltip = "Government reform: {reform_3_name}\\n{reform_3_effect}\\n(country history at the start date)"
-				}
+				# interface/countrygovernmentview.gui modifiers_title (390, 120, vic_18, borderSize 4, 136 wide) and
+				# modifier_view_button (510, 113), with this window's (+7, +10). The modifier boxes below them are empty at the
+				# start for France; the modifier view the button opens is not built yet.
 				instantTextBoxType = {
-					name = "government_reform_name"
-					position = { x = 86 y = 169 }
-					size = { x = 220 y = 20 }
+					name = "government_modifiers_title"
+					position = { x = 397 y = 130 }
+					size = { x = 136 y = 26 }
+					mercator_padding = { x = 4 y = 4 }
 					font = "vic_18"
-					mercator_binding = "reform_1_name"
-					mercator_color = "237 207 146"
-					mercator_when = "reform_1_name&!reform_2_name"
-					mercator_tooltip = "{reform_1_name}\\n{reform_1_effect}"
+					format = "left"
+					text = "Country Modifiers"
+				}
+				guiButtonType = {
+					name = "government_modifier_view_button"
+					position = { x = 517 y = 123 }
+					quadTextureSprite = "GFX_country_modifier_button"
+					mercator_tooltip = "Country Modifiers\\nThe modifier view is not built yet."
 				}
 				# absolutism_value and max_absolutism_value (interface/countrygovernmentview.gui, 320,160 and 320,192, right,
 				# borderSize 4; EU4 draws the text at the border's top, so the box is 4 + vic_18's lineHeight 18 + 4 tall, as
@@ -1507,18 +1491,6 @@ guiTypes = {
 					mercator_padding = { x = 0 y = 4 }
 					mercator_tooltip = "Maximum absolutism: not simulated yet."
 				}
-				listBoxType = {
-					name = "government_history"
-					position = { x = 39 y = 238 }
-					size = { x = 500 y = 120 }
-					clipping = "yes"
-					instantTextBoxType = {
-						name = "government_history_text"
-						size = { x = 490 y = 120 }
-						mercator_binding = "inspector_history"
-						mercator_style = "body"
-					}
-				}
 				iconType = {
 					name = "government_culture_icon"
 					position = { x = 22 y = 372 }
@@ -1529,17 +1501,20 @@ guiTypes = {
 					name = "government_culture"
 					position = { x = 57 y = 375 }
 					format = "left"
-					size = { x = 350 y = 26 }
+					# monarch_cultures (borderSize 4): text at the border's top, so 4 + vic_22's lineHeight 22 + 4 tall.
+					size = { x = 350 y = 30 }
+					mercator_padding = { x = 4 y = 4 }
 					font = "vic_22"
 					mercator_binding = "nation_culture_heading"
 					mercator_shadow = "yes"
 				}
 				# interface/countrygovernmentview.gui accepted_culture_slots at (57, 547), moved down in code (FUN_140f34fd0) by
-				# gov_view_scaling_large/huge_min_inc: +152 from 900 px tall, +330 from 1080 px.
+				# gov_view_scaling_large/huge_min_inc: +152 from 900 px tall, +330 from 1080 px. It has no borderSize, so EU4
+				# draws the text at its top: the box is vic_18's lineHeight (18) tall, as Mercator centres text.
 				instantTextBoxType = {
 					name = "government_culture_slots"
 					position = { x = 64 y = 557 }
-					size = { x = 180 y = 26 }
+					size = { x = 180 y = 18 }
 					font = "vic_18"
 					format = "center"
 					mercator_binding = "nation_culture_slots"
@@ -1566,6 +1541,7 @@ guiTypes = {
 					position = { x = 34 y = 440 }
 					quadTextureSprite = "GFX_culture_name_sort"
 					buttonText = "Name"
+					buttonFont = "vic_18" # accepted_sort_name_btn / non_accepted_sort_name_btn
 					format = "center"
 				}
 				guiButtonType = {
@@ -1669,6 +1645,7 @@ guiTypes = {
 					position = { x = 295 y = 440 }
 					quadTextureSprite = "GFX_culture_name_sort"
 					buttonText = "Name"
+					buttonFont = "vic_18" # accepted_sort_name_btn / non_accepted_sort_name_btn
 					format = "center"
 				}
 				guiButtonType = {

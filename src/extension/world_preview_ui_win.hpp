@@ -1866,6 +1866,9 @@ class preview_world_interface {
 				if(field == "row_can_promote") return !accepted_list ? L"yes" : L"";
 				if(field == "row_can_demote") return accepted ? L"yes" : L"";
 				if(field == "row_demote_frame") return brother ? L"2" : L"1";
+				// FUN_140f2eb00 enables demote_button for an accepted culture other than the primary when the country can pay
+				// its cost (FUN_1409526d0 against +0x264, not traced); EU4 shows it enabled at the start. Not simulated.
+				if(field == "row_demote_enabled") return accepted ? L"yes" : L"";
 				return {};
 			}
 			if(list == "trade_nodes") {

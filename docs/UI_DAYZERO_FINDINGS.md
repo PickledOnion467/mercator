@@ -189,7 +189,9 @@ Remaining on these tabs:
 | Change Government button | enabled (red) | enabled (red); clicking only explains it is not simulated | done |
 | Government header | crown icon (government_type_icon) and "Kingdom" | same (rank name FUN_140317a60, icon frame FUN_1407ad070) | done |
 | Strengthen Government button, absolutism "?" boxes | disabled button, grey icons, white "?" | same | done |
-| Reform row "French Feudalism" and the summary text block | not on this page | shown | layout |
+| Reform row "French Feudalism" and the summary text block | not on this page | removed | done |
+| Country Modifiers header and button, demote buttons enabled, footer and header heights | as EU4 | same | done |
+| Window title weight | thin vic_29s | heavier (shadow) | layout |
 | Promote / demote culture buttons | enabled | dimmed: not simulated | simulation |
 | Tab titles | "Decisions and Policies", "Stability and Expansion" | "Decisions", "Stability" | layout |
 
