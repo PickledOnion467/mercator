@@ -38,9 +38,21 @@ Still different:
 
 ## Province window, province tab (Paris)
 
-EU4 reference `ref3440/03_province_window.png`, Mercator `merc3440/03_province_window.png`: unrest EU4 0.0 vs Mercator
--8.0, manpower 2,100 vs 1,750, trade power 17.5 and value 5.65 vs blank, autonomy 0.0% vs blank, institution and
-local values blank in Mercator. Tax 0.69 vs 0.70, production 0.48 equal.
+EU4 reference `ref3440/03_province_window.png`; Mercator before `merc3440/03_province_window.png`, now
+`merc3440/35_province.png`; side by side in `compare_province_window_2.png`.
+
+| Item | EU4 | Mercator before | Now | Kind |
+| --- | --- | --- | --- | --- |
+| Unrest | 0.0 (yellow) | -8.0 | 0.0: EU4 floors the province view's unrest at 0, one decimal cut, §Y (FUN_140a13e30) | formatting |
+| Autonomy | 0.0% | - | 0.0% (§Y, within the capital's maximum; FUN_141373fd0) | binding |
+| Tax / production / total | 0.69 / 0.48 / 1.17 (green) | 0.70 / 0.48 / 1.18 (white) | 0.70 / 0.47 / 1.17 in green: two decimals cut, §G above 0 (FUN_141381ca0); the 0.01 gaps are simulation | formatting; values |
+| Trade power / value / goods produced | 17.5 / 5.65 / 1.61 | blank | 17.5 / 5.64 / 1.61 (FUN_141371e40's formats) | binding |
+| Manpower | 2,100 | 1,750 | unchanged | simulation |
+
+Still missing in Mercator (layout or features): the second header button, the development buttons' red bars and the
+development cost (65), the institution line (0.00% and its bar), the Great Projects panel (Notre-Dame, Versailles),
+buildable building slots highlighted green, the province values row (0.0%, -8.0%, 0.2), the military line's 1% and 40%,
+the trade pie, owner shield and trade building icon.
 
 ## Top bar
 

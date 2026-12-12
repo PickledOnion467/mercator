@@ -2980,7 +2980,33 @@ class preview_world_interface {
 			// Unrest (preview_province_unrest): the province view's value and its parts; the stability page's national unrest.
 			if(land_province) {
 				const auto u = preview_province_unrest(catalog, uint16_t(province));
-				owned_values.emplace_back("province_unrest", fixed1(u.total));
+				// EU4's unrest_value (FUN_141373fd0 with FUN_141381b60 / FUN_140a13e30): §Y, the unrest floored at 0, one decimal
+				// cut towards zero, §! (Paris at -11 reads 0.0).
+				{
+					const long long tenths = (long long)(std::max(0.0, u.total) * 10.0);
+					owned_values.emplace_back("province_unrest", L"\u00a7Y" + std::to_wstring(tenths / 10) + L"." + std::to_wstring(tenths % 10) + L"\u00a7!");
+				}
+				// local_autonomy_value (FUN_141373fd0): §Y, the autonomy within its minimum and maximum (the capital's maximum is
+				// CAPITAL_MAX_AUTONOMY, 0), floored at 0, one decimal, %§!.
+				{
+					const auto& owner_country = catalog.countries[province_owner];
+					const double autonomy = owner_country.capital == province ? std::min(catalog.defines.get("NEconomy.CAPITAL_MAX_AUTONOMY", 0.0),
+						catalog.province_profiles[province].local_autonomy) : catalog.province_profiles[province].local_autonomy;
+					wchar_t text_buffer[32];
+					std::swprintf(text_buffer, 32, L"\u00a7Y%.1f%%\u00a7!", std::max(0.0, autonomy));
+					owned_values.emplace_back("province_autonomy", text_buffer);
+				}
+				// The trade lines (FUN_141371e40): trade power (+0x890) to one decimal cut towards zero; trade value
+				// (FUN_140a13fd0) and goods produced (FUN_140a112a0) to two decimals.
+				{
+					const long long power_tenths = (long long)(preview_province_trade_power(catalog, uint16_t(province)) * 10.0);
+					owned_values.emplace_back("province_trade_power", std::to_wstring(power_tenths / 10) + L"." + std::to_wstring(std::llabs(power_tenths % 10)));
+					wchar_t text_buffer[32];
+					std::swprintf(text_buffer, 32, L"%.2f", province < catalog.province_trade_value.size() ? catalog.province_trade_value[province] : 0.0);
+					owned_values.emplace_back("province_trade_value", text_buffer);
+					std::swprintf(text_buffer, 32, L"%.2f", province < catalog.province_goods_produced.size() ? catalog.province_goods_produced[province] : 0.0);
+					owned_values.emplace_back("province_goods_produced", text_buffer);
+				}
 				std::wstring tip = L"Unrest: " + fixed1(u.total) + L"\nFrom local modifiers: " + fixed1(u.local) + L"\nNational unrest: " + fixed1(u.national);
 				if(u.culture != 0) tip += L"\nNon-accepted culture: " + fixed1(u.culture);
 				tip += L"\nReligious tolerance: " + fixed1(u.religion);
@@ -3192,9 +3218,22 @@ class preview_world_interface {
 			const double shown_development = double(shown_profile.development[0] + shown_profile.development[1] + shown_profile.development[2]);
 			owned_values.emplace_back("land_force_limit_value", land_province ? fixed2(.1 * shown_development) : L"-");
 			owned_values.emplace_back("naval_force_limit_value", land_province ? fixed2(shown_profile.coastal ? .1 * shown_development : 0.0) : L"-");
-			owned_values.emplace_back("income_tax_value", land_province ? fixed2(catalog.province_tax[province] / 12.0) : L"-");
-			owned_values.emplace_back("income_production_value", land_province ? fixed2(catalog.province_production[province] / 12.0) : L"-");
-			owned_values.emplace_back("income_total_value", land_province ? fixed2((catalog.province_tax[province] + catalog.province_production[province]) / 12.0) : L"-");
+			// EU4's tax_value / production_value / total_value (FUN_141373fd0 with FUN_141381ca0): the month's value in
+			// thousandths, two decimals cut towards zero, §G when above 0, else §R; the total is the sum of the two.
+			{
+				const auto eu4_income = [](long long thousandths) {
+					const long long hundredths = std::llabs(thousandths) / 10;
+					wchar_t text_buffer[40];
+					std::swprintf(text_buffer, 40, L"%s%s%lld.%02lld\u00a7!", thousandths > 0 ? L"\u00a7G" : L"\u00a7R", thousandths < 0 ? L"-" : L"",
+						hundredths / 100, hundredths % 100);
+					return std::wstring(text_buffer);
+				};
+				const long long tax_k = land_province ? (long long)(catalog.province_tax[province] / 12.0 * 1000.0) : 0;
+				const long long production_k = land_province ? (long long)(catalog.province_production[province] / 12.0 * 1000.0) : 0;
+				owned_values.emplace_back("income_tax_value", land_province ? eu4_income(tax_k) : L"-");
+				owned_values.emplace_back("income_production_value", land_province ? eu4_income(production_k) : L"-");
+				owned_values.emplace_back("income_total_value", land_province ? eu4_income(tax_k + production_k) : L"-");
+			}
 			unsigned ships_queued = 0;
 			for(auto const& r : catalog.recruitments) ships_queued += r.province == province && !catalog.unit_types[r.type].land();
 			owned_values.emplace_back("province_naval_queue", std::to_wstring(ships_queued));

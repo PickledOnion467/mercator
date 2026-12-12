@@ -13219,6 +13219,7 @@ guiTypes = {
 					font = "vic_18"
 					format = "right"
 					text = "-"
+					mercator_binding = "province_autonomy"
 					mercator_color = "150 140 120"
 					mercator_when = "province_land"
 					mercator_tooltip = "Local autonomy: Not simulated: this value needs the running economy, which Mercator does not model yet."
@@ -14063,7 +14064,7 @@ guiTypes = {
 					font = "vic_18"
 					format = "right"
 					text = "-"
-					mercator_color = "150 140 120"
+					mercator_binding = "province_trade_power"
 					mercator_when = "province_land"
 					mercator_tooltip = "Trade Power: Not simulated: this value needs the running economy, which Mercator does not model yet."
 				}
@@ -14082,7 +14083,7 @@ guiTypes = {
 					font = "vic_18"
 					format = "right"
 					text = "-"
-					mercator_color = "150 140 120"
+					mercator_binding = "province_trade_value"
 					mercator_when = "province_land"
 					mercator_tooltip = "Trade Value: Not simulated: this value needs the running economy, which Mercator does not model yet."
 				}
@@ -14101,7 +14102,7 @@ guiTypes = {
 					font = "vic_18"
 					format = "right"
 					text = "-"
-					mercator_color = "150 140 120"
+					mercator_binding = "province_goods_produced"
 					mercator_when = "province_land"
 					mercator_tooltip = "Goods Produced: Not simulated: this value needs the running economy, which Mercator does not model yet."
 				}
