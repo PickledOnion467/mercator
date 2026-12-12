@@ -1,0 +1,108 @@
+# Buttons that do not work yet
+
+What each button needs before it does what EU4's does. Gathered from assets/eu4-preview/campaign.gui:
+every guiButtonType with no `mercator_action`, or one held off by `mercator_enabled_when = "simulation_available"`.
+Of 305 buttons, 151 have no action. Kept up to date while the UI work goes on.
+
+Kinds:
+- **UI**: only the interface is missing (sorting, paging, opening a view). Can be done now.
+- **Sim**: needs a mechanic the simulation does not have yet. It must come from eu4.exe or the game files and stay
+  mod-aware.
+- **Both**: a new view, plus a mechanic behind it.
+
+## Top bar, ledger, menus
+
+| Button(s) | Needs | Kind |
+| --- | --- | --- |
+| government_reforms (realm HUD) | Reform view is there; picking reforms needs reform progress spending | Sim |
+| ledger_bookmark_economy / trade / relations, ledger_index, ledger_prev / next | The other ledger pages (economy, trade, relations tables) and paging | UI |
+| ingame_menu_load / save | Saving and loading a campaign | Sim (save format) |
+| ingame_menu_options, messages, ai | Options, message settings and AI settings screens | UI |
+| ingame_menu_statistics | Statistics screen | UI |
+| outliner_options | Outliner section settings | UI |
+| lobby_date_arrow_0 / 1 | Choosing another start date: a new scenario import for that date | Both |
+
+## Country window
+
+### Government
+
+| Button(s) | Needs | Kind |
+| --- | --- | --- |
+| government_change | Changing government type (eligible types, costs, reform reset) | Sim |
+| government_upgrade | Raising rank (cost in ducats and development check) | Sim |
+| strengthen_government | Strengthen Government action (per-government mechanic: legitimacy, republican tradition, etc.) | Sim |
+| government_modifier_view_button | The country modifiers view (list every modifier and its source) | UI |
+| culture rows: select / promote / demote | Changing primary culture, promoting and demoting accepted cultures (diplomatic power cost, slots) | Sim |
+| culture sort headers (name, star, development) | Sorting the culture lists | UI |
+
+### Diplomacy
+
+| Button(s) | Needs | Kind |
+| --- | --- | --- |
+| diplomacy_show_opinions / show_feedback | Switching between the action, opinion and feedback lists; the feedback list (trust, favours) | Both |
+| diplomacy_filter_1-5, diplomacy_sort_name / opinion, search box | Filtering (neighbours, enemies, friends), sorting and search in the opinion list | UI |
+| diplomacy opinion rows | Clicking a country opens its diplomacy view | UI |
+| diplomacy_create_vassals | Releasing nations as vassals | Sim |
+| diplomacy_action_entry (all actions except Declare War) | Alliances, royal marriages, guarantees, improve relations, insults, claims, access, subsidies, vassalisation, etc., and the AI accepting or refusing them | Sim |
+
+### Economy
+
+| Button(s) | Needs | Kind |
+| --- | --- | --- |
+| economy_debase_currency, raise_wartaxes, combat_inflation, go_bankrupt | Those four economy actions | Sim |
+
+### Military
+
+| Button(s) | Needs | Kind |
+| --- | --- | --- |
+| infantry / cavalry / artillery type buttons | Choosing a unit type from the unlocked ones | Sim |
+| recruit general / conquistador / admiral / explorer, ruler / heir as general | Leaders: recruiting (cost, pips from tradition), assigning them | Sim |
+| leader pip icons (fire, shock, maneuver, siege) | Sorting the leader list by pips | UI |
+| mothball_all / activate_all forts, automatic_full_maintenance checkbox | Fort mothballing and the war maintenance setting | Sim |
+
+### Technology, religion, court, subjects
+
+| Button(s) | Needs | Kind |
+| --- | --- | --- |
+| technology_show_institutions | The institution view toggle | UI |
+| religion_convert | Changing state religion | Sim |
+| religion sort headers | Sorting the province list | UI |
+| religion_province_send | Sending missionaries and conversion progress | Sim |
+| court_extend_regency, abdicate, disinherit, support_heir | Those four court actions | Sim |
+| court_focus_adm / dip / mil | National focus (also needed for the right monthly power: France starts on DIP) | Sim |
+| subjects sort headers | Sorting the subject list | UI |
+| release colony, subject military focus | Releasing colonial nations, subject focus | Sim |
+
+### Peace window
+
+| Button(s) | Needs | Kind |
+| --- | --- | --- |
+| peace_window_offer_tab | Offering terms, and the enemy AI accepting them | Sim |
+| give up / return cores, cancel vassals, release nations, annul treaties, other treaties | Those peace terms | Sim |
+| peace sort headers | Sorting the province list | UI |
+
+## Armies
+
+| Button(s) | Needs | Kind |
+| --- | --- | --- |
+| army_card_goto, army_next / prev | Moving the camera to an army, cycling armies | UI |
+| army_card_leader | Assigning leaders | Sim |
+| army_card_disband | Disbanding armies | Sim |
+| split in half, detach for siege, detach damaged, conform to template | Splitting and detaching regiments | Sim |
+| allow attach, attach, reorganize, consolidate, merge (card and selection) | Attaching, merging and reorganising armies | Sim |
+| show siege | Opening the siege view from the army | UI |
+| force march, attack natives, scorch earth, burn colony, hunt rebels, seize colony | Those army actions | Sim |
+
+## Province window
+
+| Button(s) | Needs | Kind |
+| --- | --- | --- |
+| province_history | The dated province history browser | UI |
+| add_core | Fabricating claims, coring, abandoning cores | Sim |
+| change_culture | Culture conversion | Sim |
+| institutions | Embracing institutions | Sim |
+| hire_mercenaries | Mercenary companies | Sim |
+| province_objective | Setting objectives for allies | Sim |
+| tax / production / manpower exploit, return province, client state, trade post | Already rule-gated; the actions themselves are not carried out | Sim |
+| state: concentrate development, centralize, core all, view edicts | State actions and edicts | Sim |
+| sort_state_devastation | Sorting the state's province list | UI |
