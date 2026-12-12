@@ -1172,6 +1172,26 @@ inline bool preview_unoccupied_forts(preview_catalog const& catalog, preview_cat
 	}
 	return taken == 0 && held > 0;
 }
+// An AI country's acceptance of a deal in which it gives provinces and gold (FUN_1401bf150, the giving side's branch; see
+// preview_ai_peace_day): min(its enthusiasm + the war score of the side it gives to, 101) less the deal's cost rounded up,
+// and DIPLO_WAR_UNOCCUPIED_FORTS (-1000) when a province it would give lies behind forts none of which is taken. It accepts
+// above 0. With nothing to give the deal is a white peace, accepted when the enthusiasm exceeds the AI's own lead (the
+// receiving side's branch, nothing less min(lead - enthusiasm, 101), gives the same).
+struct preview_ai_deal_acceptance {
+	int value = 0, enthusiasm = 0, score = 0, cost = 0;
+	bool unoccupied_forts = false;
+};
+inline preview_ai_deal_acceptance preview_ai_deal_acceptance_of(preview_catalog const& catalog, preview_catalog::war const& war,
+		unsigned giver, double taker_score, double cost, std::vector<uint16_t> const& provinces) {
+	preview_ai_deal_acceptance r;
+	r.enthusiasm = preview_ai_war_enthusiasm(catalog, war, giver);
+	r.score = int(std::lround(taker_score));
+	r.cost = int(std::ceil(cost));
+	r.unoccupied_forts = std::ranges::any_of(provinces, [&](uint16_t p) { return preview_unoccupied_forts(catalog, war, giver, p); });
+	r.value = std::min(r.enthusiasm + r.score, 101) - r.cost -
+		(r.unoccupied_forts ? 1000 : 0); // the exe's own -1000 for DIPLO_WAR_UNOCCUPIED_FORTS, not a define
+	return r;
+}
 // The war score the winning AI leader asks for (FUN_140132c40 from FUN_1401bf150; see preview_ai_peace_day): war score
 // - its enthusiasm + 1, 0 below PEACE_INCONCLUSIVE_THRESHOLD, at most 100.
 inline int preview_ai_peace_cap(preview_catalog const& catalog, preview_catalog::war const& war, unsigned winner, int war_score) {
@@ -1193,7 +1213,8 @@ inline int preview_ai_peace_cap(preview_catalog const& catalog, preview_catalog:
 // - below the threshold, a white peace when both leaders' enthusiasm is above 0.
 // Gold (the deal's gold item) passes from the losing leader's treasury to the winner's.
 // Not ported: the acceptance's other lines (unconditional surrender, the war goal besieged, high demands, personalities,
-// annexation, other peace options: concede defeat, humiliate, release, return cores), separate peace for allies, and deals with the human player.
+// annexation, other peace options: concede defeat, humiliate, release, return cores), separate peace for allies, and AI offers to the
+// human player (the player's own offers are judged by preview_ai_deal_acceptance_of).
 // Returns the provinces whose owner or controller changed; truce_until gives a truce's end from its months.
 template<typename F>
 inline std::vector<uint16_t> preview_ai_peace_day(preview_catalog& catalog, unsigned player, std::mt19937& dice, F&& truce_until) {
@@ -1285,7 +1306,8 @@ inline std::vector<uint16_t> preview_ai_peace_day(preview_catalog& catalog, unsi
 							catalog.countries[t].tag.c_str(), ws, preview_ai_vassal_term_value(catalog, war, receiver, t, attacking),
 							preview_peace_vassal_cost(catalog, war, t, attacking), preview_ai_relative_strength_now(catalog, t, receiver), terms.provinces.size(), terms.vassals.size());
 			}
-			const int acceptance = std::min(preview_ai_war_enthusiasm(catalog, war, loser) + std::abs(ws), 101) - int(std::ceil(terms.cost)) - refused;
+			// After the pruning above, any fort still refused is in the deal; the acceptance counts it (preview_ai_deal_acceptance_of).
+			const int acceptance = refused ? -1 : preview_ai_deal_acceptance_of(catalog, war, loser, std::abs(ws), terms.cost, terms.provinces).value;
 			if(cap > 0 && acceptance > 0) {
 				// Gold passes from the losing leader's treasury to the winner's (the treasury may go below 0).
 				if(terms.gold > 0) {

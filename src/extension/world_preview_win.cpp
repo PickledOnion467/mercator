@@ -1164,8 +1164,8 @@ struct preview {
 				const bool subject = std::ranges::any_of(c.countries[player].subjects, [&](auto const& s) { return s.first == target_country; }) ||
 					std::ranges::any_of(c.countries[target_country].subjects, [&](auto const& s) { return s.first == player; });
 				// At war: the button is EU4's peace offer. The first press opens the peace window; its Send (peace_send) comes
-				// back here. At 100% war score the demands are enforced; below that the enemy must accept, which is the AI's
-				// decision (not simulated).
+				// back here. At 100% war score the demands are enforced; below that the enemy accepts by the AI's own rule
+				// (preview_ai_deal_acceptance_of, FUN_1401bf150) or refuses with its reasons.
 				if(preview_at_war(c, player, target_country) && frontend.peace_target != target_country) {
 					frontend.open_peace(target_country);
 					refresh_peace_map();
@@ -1185,11 +1185,17 @@ struct preview {
 					}
 					if(index < c.wars.size()) {
 						const double score = preview_war_score(c, c.wars[index], attacking);
-						if(score < 100.0) {
+						const auto offered = preview_peace_terms_of(c, c.wars[index], frontend.peace_selected);
+						const auto judged = preview_ai_deal_acceptance_of(c, c.wars[index], unsigned(target_country), score,
+							offered.cost + preview_peace_gold_cost(c, c.wars[index], attacking, frontend.peace_gold_steps), frontend.peace_selected);
+						if(score < 100.0 && judged.value <= 0) {
+							// Refused: nothing changes. The reasons are the acceptance's terms.
 							std::wostringstream text;
 							text.imbue(std::locale::classic());
-							text << L"War score " << std::fixed << std::setprecision(0) << score << L"%: a peace offer needs the enemy to accept, "
-								L"which the AI decides (not simulated). At 100% the demands are enforced.";
+							text << c.countries[target_country].name << L" refuses (acceptance " << judged.value << L"): war score " << judged.score
+								<< L", enthusiasm " << judged.enthusiasm << L", demands worth " << judged.cost << L"% war score";
+							if(judged.unoccupied_forts) text << L"; it holds forts covering a demanded province";
+							text << L".";
 							frontend.recruit_message = text.str();
 						} else if(const double dip = preview_peace_dip_cost(c, preview_peace_terms_of(c, c.wars[index], frontend.peace_selected));
 								c.countries[player].military.power[1] < dip) {
@@ -1227,8 +1233,8 @@ struct preview {
 							ymd.month = uint16_t(total % 12 + 1);
 							const auto until = sys::date(ymd, state.start_date);
 							c.truces.push_back({unsigned(player), unsigned(target_country), until.value});
-							frontend.recruit_message = L"Peace enforced on " + c.countries[target_country].name + L"; truce for " +
-								std::to_wstring(months) + L" months.";
+							frontend.recruit_message = (score < 100.0 ? c.countries[target_country].name + L" accepts the peace" :
+								L"Peace enforced on " + c.countries[target_country].name) + L"; truce for " + std::to_wstring(months) + L" months.";
 							frontend.peace_target = 0;
 							refresh_peace_map();
 						}
@@ -4419,9 +4425,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			if(wchar_t capture_path[512] = {}; GetEnvironmentVariableW(L"MERCATOR_MAP_CAPTURE", capture_path, DWORD(std::size(capture_path)))) {
 				glm::ivec2 size{2560, 1280};
 				if(char text[32] = {}; GetEnvironmentVariableA("MERCATOR_MAP_CAPTURE_SIZE", text, sizeof(text))) std::sscanf(text, "%dx%d", &size.x, &size.y);
+				// The interface goes first: the buffer's height and the capture's read row both follow its dock.
+				view.frontend.active = false;
 				parity_framebuffer target;
 				target.resize(view, size);
-				view.frontend.active = false;
 				view.perspective_view = view.raised_terrain = false;
 				view.captions = true;
 				view.select_map_mode(preview_map_mode::political);

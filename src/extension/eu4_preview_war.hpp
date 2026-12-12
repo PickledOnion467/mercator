@@ -440,8 +440,8 @@ inline void preview_advance_loans(preview_catalog& catalog) {
 }
 // Enforced peace at 100% war score: this side takes the enemy war leader's provinces it occupies, the dearest first,
 // while their peace cost (preview_peace_province_cost) fits in 100; then
-// the war ends. Returns the provinces whose owner or controller changed. Peace below 100% needs the AI to accept, which is not
-// simulated. Aggressive expansion and the diplomatic power cost are not modelled; the caller records the truce.
+// the war ends. Returns the provinces whose owner or controller changed. Below 100% the other side must have accepted first
+// (preview_ai_deal_acceptance_of). Aggressive expansion and the diplomatic power cost are not modelled; the caller records the truce.
 // The provinces an enforced peace would take (the enemy leader's provinces this side occupies, the dearest first, while
 // their peace cost fits in 100), with their total cost and the part outside the war goal.
 // A deal: provinces taken and countries made vassals (po_become_vassal), its war score cost and the cost outside the war goal.

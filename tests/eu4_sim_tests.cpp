@@ -426,8 +426,25 @@ int main(int argc, char** argv) {
 			catalog.controllers[1] = 1;
 			expect(!preview_unoccupied_forts(catalog, war, 2, 2), "A province is refused though its fort is taken");
 			catalog.controllers[1] = 2;
+			// A player's offer is judged by the AI's own rule (FUN_1401bf150, giving side): min(enthusiasm + the taker's war
+			// score, 101) less the cost, refused outright behind untaken forts.
+			const std::vector<uint16_t> demand{2};
+			const auto forts = preview_ai_deal_acceptance_of(catalog, war, 2, 60.0, 20.0, demand);
+			const int e = forts.enthusiasm;
+			expect(forts.unoccupied_forts && forts.value == std::min(e + 60, 101) - 20 - 1000, "A demand behind untaken forts is not refused");
 			catalog.province_profiles[1].fort_level = 0;
 			expect(!preview_unoccupied_forts(catalog, war, 2, 2), "A province without forts around is refused");
+			const auto open = preview_ai_deal_acceptance_of(catalog, war, 2, 60.0, 19.5, demand);
+			expect(!open.unoccupied_forts && open.cost == 20 && open.value == std::min(e + 60, 101) - 20, "The deal acceptance does not follow FUN_1401bf150");
+			const auto white = preview_ai_deal_acceptance_of(catalog, war, 2, -double(e), 0.0, {});
+			expect(white.value == 0 && preview_ai_deal_acceptance_of(catalog, war, 2, 1.0 - double(e), 0.0, {}).value == 1,
+				"A white peace is not accepted exactly when the enthusiasm exceeds the AI's own lead");
+			// A mod's PEACE_WAR_DIRECTION_FACTOR moves the enthusiasm and so the verdict on the same offer.
+			war.direction_quarter = 10;
+			const int before = preview_ai_deal_acceptance_of(catalog, war, 2, 30.0, 25.0, demand).value;
+			catalog.defines.values["NAI.PEACE_WAR_DIRECTION_FACTOR"] = 4.0;
+			const int after = preview_ai_deal_acceptance_of(catalog, war, 2, 30.0, 25.0, demand).value;
+			expect(after != before, "PEACE_WAR_DIRECTION_FACTOR does not change the acceptance of a player's offer");
 		}
 		// The poster's fabrication score (FUN_140129b60): the usage factor holds a repeated claim back unless the spy
 		// network with the owner is full.

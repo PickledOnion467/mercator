@@ -639,7 +639,7 @@ Every province of one owner is then scaled by the same factor: 0.1, or (4 − 3 
 ## Peace (first step)
 
 **At war, the diplomacy view's Declare War row becomes Offer Peace.**
-- **Below 100% war score:** the enemy must accept, which is the AI's decision, and the AI is not simulated. So Mercator only shows the war score and says so.
+- **Below 100% war score:** the enemy must accept. It judges the offer by the AI's own rule (FUN_1401bf150, the giving side: min(its enthusiasm + the offerer's war score, 101) less the demands' cost, refused outright behind untaken forts; `preview_ai_deal_acceptance_of`). A refusal changes nothing and reports the acceptance and its terms.
 - **At 100%:** the demands are enforced (`preview_enforce_peace`, `eu4_preview_war.hpp`). Your side takes the enemy leader's provinces it occupies, dearest first, while their war score shares fit in 100%. Everything else either side holds goes back to its owner, and the war ends.
 - **Province cost:** see "Demanding a province" below.
 
