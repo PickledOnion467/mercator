@@ -303,6 +303,70 @@ int main(int argc, char** argv) {
 			expect(base_cap > 30 && base_cap - mod_cap == 45, "The winner's demand does not follow its war enthusiasm (PEACE_TIME_MONTHS)");
 			expect(cap(vanilla_defines, 90) == 100, "The winner's demand is not held at 100");
 		}
+		// Gold in the AI's deal (FUN_14098b670, the gold item FUN_1409b4500 / FUN_1409b41b0): with no province of interest
+		// the winner asks for gold, one point of war score a round, up to PEACE_COST_GOLD_MAX (5) loans = 25 points; the
+		// mod's PEACE_TERMS_GOLD_BASE_MULT 0 takes gold out of the deal.
+		{
+			const auto deal = [](preview_defines const& defines, double cap) {
+				preview_catalog catalog;
+				catalog.defines = defines;
+				catalog.countries.resize(3);
+				for(unsigned c : {1u, 2u}) catalog.countries[c].owned = true;
+				catalog.owners = {0, 1, 2};
+				catalog.controllers = catalog.owners;
+				catalog.province_profiles.resize(3);
+				catalog.province_profiles[2].development = {10, 10, 10}; // a loan of 6 x 0.085 x 30 = 15.3 ducats
+				preview_catalog::war war;
+				war.attackers = {1};
+				war.defenders = {2};
+				return preview_ai_peace_terms(catalog, war, true, cap);
+			};
+			const auto full = deal(vanilla_defines, 60), partial = deal(vanilla_defines, 7), gold_mod = deal(mod_defines, 60);
+			expect(full.provinces.empty() && full.gold == 75 && full.cost == 25 && std::abs(partial.gold - 21) < 1e-9 && partial.cost == 7,
+				"The AI's deal does not ask for gold up to PEACE_COST_GOLD_MAX loans");
+			expect(gold_mod.gold == 0, "The modded PEACE_TERMS_GOLD_BASE_MULT 0 did not remove gold from the deal");
+		}
+		// War direction (FUN_140d91a10): the quarter's change in the leaders' war score, a year's, and stalled years; the
+		// winning side's enthusiasm falls by direction x PEACE_WAR_DIRECTION_FACTOR x PEACE_WAR_DIRECTION_WINNING_MULT
+		// (FUN_140370bb0); the mod's factor 1.0 doubles the base 0.5.
+		{
+			preview_catalog catalog;
+			catalog.defines = mod_defines;
+			catalog.countries.resize(3);
+			for(unsigned c : {1u, 2u}) { catalog.countries[c].owned = true; catalog.countries[c].economy.max_manpower = 1000; catalog.countries[c].military.manpower = 1000; }
+			catalog.owners = {0, 1, 2};
+			catalog.controllers = catalog.owners;
+			catalog.countries[1].capital = 1; catalog.countries[2].capital = 2;
+			catalog.wars.resize(1);
+			auto& war = catalog.wars[0];
+			war.attackers = {1};
+			war.defenders = {2};
+			catalog.today = preview_day(0);
+			preview_war_direction_day(catalog);
+			war.battle_score = 10;
+			catalog.today = preview_day(100);
+			preview_war_direction_day(catalog);
+			const bool quarter = war.direction_quarter == 10 && war.score_quarter == 10;
+			catalog.today = preview_day(370);
+			preview_war_direction_day(catalog);
+			const bool year = war.direction_year == 10 && war.stalled_years == 0;
+			war.battle_score = 12;
+			catalog.today = preview_day(740);
+			preview_war_direction_day(catalog);
+			const bool stalled = war.direction_year == 2 && war.stalled_years == 1;
+			war.battle_score = 20;
+			catalog.today = preview_day(741);
+			preview_war_direction_day(catalog);
+			const bool unstalled = war.stalled_years == 0;
+			expect(quarter && year && stalled && unstalled, "The war direction and stalled years do not follow the war score");
+			war.start = catalog.today;
+			const auto enthusiasm = [&](int direction, unsigned c) { war.direction_quarter = direction; return preview_ai_war_enthusiasm(catalog, war, c); };
+			const int modded_winner = enthusiasm(0, 1) - enthusiasm(10, 1), modded_loser = enthusiasm(10, 2) - enthusiasm(0, 2);
+			catalog.defines.values["NAI.PEACE_WAR_DIRECTION_FACTOR"] = 0.5;
+			const int base_winner = enthusiasm(0, 1) - enthusiasm(10, 1), base_loser = enthusiasm(10, 2) - enthusiasm(0, 2);
+			expect(base_winner == 25 && base_loser == 5 && modded_winner == 50 && modded_loser == 10,
+				"The war enthusiasm does not follow the war direction and PEACE_WAR_DIRECTION_FACTOR");
+		}
 		// Unoccupied provinces of the losing war leader may be demanded (FUN_14097c300); an AI refuses a province whose
 		// connected land holds forts none of which the enemy has taken (FUN_14036eb10).
 		{

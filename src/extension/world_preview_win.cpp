@@ -1830,6 +1830,7 @@ struct preview {
 			}
 			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
 				{ const preview_clock_profile _p("institutions_year"); preview_institutions_year(data.catalog, event_dice); } // institutions spawn at the year tick
+			{ const preview_clock_profile _p("war_direction"); preview_war_direction_day(data.catalog); } // FUN_140d91a10
 			{ const preview_clock_profile _p("expire_province_modifiers"); preview_expire_province_modifiers(data.catalog, preview_day(state.current_date.value)); } // timed province modifiers run out
 			for(auto& country : data.catalog.countries) // timed estate influence modifiers run out
 				std::erase_if(country.estate_influence_modifiers, [&](auto const& m) { return m.until && m.until <= state.current_date.value; });

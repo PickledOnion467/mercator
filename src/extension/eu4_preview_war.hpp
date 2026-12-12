@@ -160,6 +160,44 @@ inline double preview_war_score(preview_catalog const& catalog, preview_catalog:
 		(attacking ? 1.0 : -1.0) * (war.battle_score + war.attacker_ticking - war.defender_ticking);
 	return std::clamp(score, -100.0, 100.0);
 }
+inline int preview_add_months(preview_catalog const& catalog, int day, int months);
+// War direction (eu4.exe FUN_140d91a10, run for every war from the game's tick FUN_14075bbe0; daily here). With s the
+// leaders' war score for the attacker (FUN_140d91d70, whole points): when the next quarter update's day has passed, the
+// quarter's direction becomes s - the score at the last quarter update, which becomes s, and the next update is 3
+// calendar months on; a change of more than PEACE_STALLED_WAR_THRESHOLD (3) since the last year update ends a stall;
+// when the next year update's day has passed, the year's direction becomes s - the score at the last year update, which
+// becomes s, the next is 12 months on, and a year's change of at most the threshold adds a stalled year. A new war sets
+// both scores to s, the directions and stalled years to 0 and the updates 3 and 12 months on (FUN_140d89cd0); here
+// that happens at a war's first update. stalled_years is kept for the save's sake: its readers are not traced, and
+// PEACE_STALLED_WAR_TIME_FACTOR is read by no code in eu4.exe (only its loader FUN_14048c940 refers to it).
+inline void preview_war_direction_day(preview_catalog& catalog) {
+	const int today = int(catalog.today);
+	const int threshold = catalog.defines.get_int("NAI.PEACE_STALLED_WAR_THRESHOLD", 3);
+	for(auto& war : catalog.wars) {
+		if(war.attackers.empty() || war.defenders.empty()) continue;
+		const int s = int(std::lround(preview_war_score(catalog, war, true)));
+		if(war.next_quarter == INT_MIN) {
+			war.direction_quarter = war.direction_year = war.stalled_years = 0;
+			war.score_quarter = war.score_year = s;
+			war.next_quarter = preview_add_months(catalog, today, 3);
+			war.next_year = preview_add_months(catalog, today, 12);
+			continue;
+		}
+		if(war.next_quarter < today) {
+			war.direction_quarter = s - war.score_quarter;
+			war.score_quarter = s;
+			war.next_quarter = preview_add_months(catalog, today, 3);
+		}
+		const int year_change = s - war.score_year;
+		if(std::abs(year_change) > threshold && war.stalled_years > 0) war.stalled_years = 0;
+		if(war.next_year < today) {
+			war.direction_year = year_change;
+			war.score_year = s;
+			war.next_year = preview_add_months(catalog, today, 12);
+			if(std::abs(war.direction_year) <= threshold) ++war.stalled_years;
+		}
+	}
+}
 // A truce's length in months (eu4.exe FUN_140a6fd50): (TRUCE_YEARS 5 + the war score taken in the peace x
 // SCALED_TRUCE_YEARS 10 / 100) x 12 + 1, rounded up.
 inline int preview_truce_months(preview_catalog const& catalog, double score_taken) {
@@ -407,7 +445,22 @@ inline void preview_advance_loans(preview_catalog& catalog) {
 // The provinces an enforced peace would take (the enemy leader's provinces this side occupies, the dearest first, while
 // their peace cost fits in 100), with their total cost and the part outside the war goal.
 // A deal: provinces taken and countries made vassals (po_become_vassal), its war score cost and the cost outside the war goal.
-struct preview_peace_terms { std::vector<uint16_t> provinces; std::vector<unsigned> vassals; double cost = 0, non_goal_cost = 0; };
+struct preview_peace_terms { std::vector<uint16_t> provinces; std::vector<unsigned> vassals; double cost = 0, non_goal_cost = 0, gold = 0; };
+// Whether gold is the war goal's own option (po_gold in the attacker's war goal's peace_options), for the attacker's demand.
+inline bool preview_gold_is_war_goal(preview_catalog const& catalog, preview_catalog::war const& war, bool attacking) {
+	if(!attacking) return false;
+	const auto g = catalog.wargoal_types.find(war.war_goal);
+	return g != catalog.wargoal_types.end() && g->second.gold;
+}
+// The war score cost of demanding `gold` ducats from `giver` (the gold item's cost FUN_1409b41b0): with the giver's loan
+// in whole ducats (preview_loan_size, at least 1), ceil(PEACE_COST_GOLD_STEP x gold / loan) points, x the war goal's
+// peace_cost_factor when gold is its option (+0x184; 1 otherwise), rounded up.
+inline double preview_peace_gold_amount_cost(preview_catalog const& catalog, preview_catalog::war const& war, unsigned giver, double gold, bool attacking) {
+	if(gold <= 0) return 0;
+	const double loan = std::max(1.0, std::floor(preview_loan_size(catalog, giver)));
+	const double points = std::ceil(catalog.defines.get("NDiplomacy.PEACE_COST_GOLD_STEP", 5.0) * gold / loan - 1e-9);
+	return std::ceil(points * (preview_gold_is_war_goal(catalog, war, attacking) ? war.goal_peace_cost : 1.0) - 1e-9);
+}
 // Whether vassalization is the war goal's own option (vtable +0x140 of the option, FUN_1409ac680): po_become_vassal in
 // the attacker's war goal's peace_options, for the attacker's demand.
 inline bool preview_vassal_is_war_goal(preview_catalog const& catalog, preview_catalog::war const& war, bool attacking) {

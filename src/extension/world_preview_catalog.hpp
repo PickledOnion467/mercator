@@ -932,7 +932,7 @@ struct preview_catalog {
 	std::vector<std::string> cb_order; // cb_types keys in file order
 	// common/wargoal_types: the attacker's factors and allowed_provinces (event_documents index and node; 0: any).
 	struct wargoal_type { double badboy_factor = 1, prestige_factor = 1, peace_cost_factor = 1; uint32_t document = 0, allowed_provinces = 0;
-		bool demand_provinces = false; bool become_vassal = false; std::string type; }; // peace_options po_demand_provinces / po_become_vassal
+		bool demand_provinces = false; bool become_vassal = false, gold = false; std::string type; }; // peace_options po_demand_provinces / po_become_vassal / po_gold
 	std::unordered_map<std::string, wargoal_type> wargoal_types;
 	std::unordered_map<std::string, cb_type> cb_types;
 	// common/powerprojection: power, min, max and yearly_decay of each type (no min/max: unbounded; decay = no: 0).
@@ -1054,7 +1054,13 @@ struct preview_catalog {
 		std::string casus_belli, war_goal;
 		double goal_badboy = 1, goal_peace_cost = 1, goal_prestige = 1;
 		std::vector<uint16_t> goal_provinces;
-		preview_day start = 0; }; // the day it was declared (catalog.today; 0 for the history's wars)
+		preview_day start = 0; // the day it was declared (catalog.today; 0 for the history's wars)
+		// War direction (eu4.exe war +0x190 - +0x1a8, saved as war_direction_quarter, last_warscore_quarter,
+		// next_quarter_update, next_year_update, stalled_years; FUN_140d91a10): the leaders' war score's change over the
+		// last quarter and year, the score and day at the last updates, and the years the war has been stalled.
+		// next_quarter INT_MIN: not set yet.
+		int direction_quarter = 0, direction_year = 0, score_quarter = 0, score_year = 0, stalled_years = 0;
+		int next_quarter = INT_MIN, next_year = INT_MIN; };
 	std::vector<war> wars;
 	preview_military_sim_rules sim_rules; // resolved from the defines at the import
 	// Provinces ceded by event effects (cede_province), applied after the day's events (the window redraws the owners).

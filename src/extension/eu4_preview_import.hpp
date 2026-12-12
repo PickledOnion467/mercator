@@ -1837,6 +1837,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 								auto const& opt = document.nodes[o].key.empty() ? document.nodes[o].value : document.nodes[o].key;
 								if(opt == "po_demand_provinces") goal.demand_provinces = true;
 								else if(opt == "po_become_vassal") goal.become_vassal = true;
+								else if(opt == "po_gold") goal.gold = true;
 							}
 					}
 				}

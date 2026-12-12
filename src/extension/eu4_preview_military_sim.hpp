@@ -1797,21 +1797,23 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 			army.general.clear();
 		}
 	}
-	// MERCATOR_AI_ARMY_DEBUG: once a year, each land army of a country at war (owner, location, regiments, men, state).
-	static const bool army_debug = std::getenv("MERCATOR_AI_ARMY_DEBUG") != nullptr;
-	if(army_debug && catalog.today % 365 < 31)
-		for(auto const& army : catalog.armies) {
-			if(army.navy || army.units.empty() || army.owner >= catalog.countries.size()) continue;
-			if(!std::ranges::any_of(catalog.wars, [&](auto const& w) { return std::ranges::find(w.attackers, army.owner) != w.attackers.end() || std::ranges::find(w.defenders, army.owner) != w.defenders.end(); })) continue;
-			std::fprintf(stderr, "ai army %s at %u (controller %s) regiments %zu men %.0f state %d\n", catalog.countries[army.owner].tag.c_str(), unsigned(army.location < catalog.province_profiles.size() ? catalog.province_profiles[army.location].original_id : 0),
-				army.location < catalog.controllers.size() && catalog.controllers[army.location] < catalog.countries.size() ? catalog.countries[catalog.controllers[army.location]].tag.c_str() : "-", army.units.size(), men(army), int(army.state));
-		}
 	// Transports per country (one carries a regiment), for the sea crossings below.
 	std::vector<int> transports(catalog.countries.size(), 0);
 	for(auto const& fleet : catalog.armies)
 		if(fleet.navy && fleet.owner < transports.size())
 			for(auto const& ship : fleet.units)
 				transports[fleet.owner] += ship.type < catalog.unit_types.size() && catalog.unit_types[ship.type].kind == "transport";
+	// MERCATOR_AI_ARMY_DEBUG: once a year, each land army of a country at war (owner, location, regiments, men, state, the
+	// owner's transports).
+	static const bool army_debug = std::getenv("MERCATOR_AI_ARMY_DEBUG") != nullptr;
+	if(army_debug && catalog.today % 365 < 31)
+		for(auto const& army : catalog.armies) {
+			if(army.navy || army.units.empty() || army.owner >= catalog.countries.size()) continue;
+			if(!std::ranges::any_of(catalog.wars, [&](auto const& w) { return std::ranges::find(w.attackers, army.owner) != w.attackers.end() || std::ranges::find(w.defenders, army.owner) != w.defenders.end(); })) continue;
+			std::fprintf(stderr, "ai army %s at %u (controller %s) regiments %zu men %.0f state %d transports %d day %d\n", catalog.countries[army.owner].tag.c_str(), unsigned(army.location < catalog.province_profiles.size() ? catalog.province_profiles[army.location].original_id : 0),
+				army.location < catalog.controllers.size() && catalog.controllers[army.location] < catalog.countries.size() ? catalog.countries[catalog.controllers[army.location]].tag.c_str() : "-", army.units.size(), men(army), int(army.state),
+				army.owner < transports.size() ? transports[army.owner] : 0, int(catalog.today));
+		}
 	for(size_t i = 0; i < catalog.armies.size(); ++i) {
 		auto& army = catalog.armies[i];
 		if(army.navy || army.units.empty() || army.owner == player || army.state != preview_army::activity::idle) continue;

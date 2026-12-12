@@ -851,7 +851,11 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 // - time: t = (PEACE_TIME_MONTHS 60 - months at war, at most PEACE_TIME_MAX_MONTHS 600) x PEACE_TIME_EARLY_FACTOR (0.75)
 //   while positive, else x PEACE_TIME_LATE_FACTOR (1); with S the sum above, the result is S - max(t, 0) when S >= 1,
 //   else S - t when S <= t, else 1.
-// Taken as 0 (not modelled in Mercator): war direction (war +400), battles in progress (PEACE_BATTLE_RELUCTANCE),
+// - war direction: the war's quarter direction (war +0x190, preview_war_direction_day) for c's side x
+//   PEACE_WAR_DIRECTION_FACTOR (0.5), x PEACE_WAR_DIRECTION_WINNING_MULT (5) when positive; subtracted;
+// - an ally's terms are multiplied by the PEACE_ALLY_*_MULT defines (force balance 0, war direction 0, war exhaustion,
+//   desperation, capital and time 1, military strength 2).
+// Taken as 0 (not modelled in Mercator): battles in progress (PEACE_BATTLE_RELUCTANCE),
 // rebels (PEACE_REBELS_FACTOR), coalitions, the call for peace, the human player's terms, the panic swing, independence
 // wars; PEACE_BASE_RELUCTANCE and PEACE_WARGOAL_FACTOR are 0 in defines.lua.
 inline int preview_ai_war_enthusiasm(preview_catalog const& catalog, preview_catalog::war const& war, unsigned c) {
@@ -912,20 +916,31 @@ inline int preview_ai_war_enthusiasm(preview_catalog const& catalog, preview_cat
 	int military = ratio_term(manpower_ratio, -10);
 	military += ratio_term(int((k.military.sailors + 10.0) * 1000.0 / (k.economy.max_sailors + 10.0)), -10);
 	// Capital.
-	const int capital = k.capital && k.capital < catalog.controllers.size() && catalog.controllers[k.capital] == c ? d.get_int("NAI.PEACE_CAPITAL_FACTOR", 5) : 0;
+	int capital_term = k.capital && k.capital < catalog.controllers.size() && catalog.controllers[k.capital] == c ? d.get_int("NAI.PEACE_CAPITAL_FACTOR", 5) : 0;
 	// Time.
 	const int months = std::min(d.get_int("NAI.PEACE_TIME_MAX_MONTHS", 600), int((catalog.today - std::min(catalog.today, war.start)) * 12 / 365));
 	const int left = d.get_int("NAI.PEACE_TIME_MONTHS", 60) - months;
 	int time = left * (left >= 0 ? permille("NAI.PEACE_TIME_EARLY_FACTOR", 0.75) : permille("NAI.PEACE_TIME_LATE_FACTOR", 1.0)) / 1000;
+	// War direction: the war's quarter direction for c's side x PEACE_WAR_DIRECTION_FACTOR, x
+	// PEACE_WAR_DIRECTION_WINNING_MULT when positive (the side gaining); subtracted.
+	int direction = int(int64_t(attacking ? war.direction_quarter : -war.direction_quarter) * permille("NAI.PEACE_WAR_DIRECTION_FACTOR", 0.5) / 1000);
+	if(direction > 0) direction = int(int64_t(direction) * permille("NAI.PEACE_WAR_DIRECTION_WINNING_MULT", 5.0) / 1000);
 	int non_belligerent = 0, ally_score = 0;
 	if(leader) { exhaustion /= 2; desperation /= 2; }
 	else {
-		force = 0;
-		military = int(int64_t(military) * permille("NAI.PEACE_ALLY_MILITARY_STRENGTH_MULT", 2.0) / 1000);
+		// An ally's terms x the PEACE_ALLY_*_MULT defines (FUN_140370bb0's non-leader branch).
+		const auto ally = [&](int value, char const* key, double fallback) { return int(int64_t(value) * permille(key, fallback) / 1000); };
+		force = ally(force, "NAI.PEACE_ALLY_FORCE_BALANCE_MULT", 0.0);
+		exhaustion = ally(exhaustion, "NAI.PEACE_ALLY_WAR_EXHAUSTION_MULT", 1.0);
+		desperation = ally(desperation, "NAI.PEACE_ALLY_DESPERATION_MULT", 1.0);
+		direction = ally(direction, "NAI.PEACE_ALLY_WAR_DIRECTION_MULT", 0.0);
+		capital_term = ally(capital_term, "NAI.PEACE_ALLY_CAPITAL_MULT", 1.0);
+		time = ally(time, "NAI.PEACE_ALLY_TIME_MULT", 1.0);
+		military = ally(military, "NAI.PEACE_ALLY_MILITARY_STRENGTH_MULT", 2.0);
 		non_belligerent = d.get_int("NAI.PEACE_ACCEPTANCE_NON_BELLIGERENT", 10);
 		ally_score = ws > 0 ? int(int64_t(ws) * permille("NAI.PEACE_ALLY_WARSCORE_MULT", 0.5) / 1000) : 0;
 	}
-	const int sum = -non_belligerent - ally_score - military - capital - force + cb + desperation + exhaustion;
+	const int sum = -non_belligerent - ally_score - military - capital_term - force - direction + cb + desperation + exhaustion;
 	if(sum >= 1) return sum - std::max(time, 0);
 	return sum <= time ? sum - time : 1;
 }
@@ -1050,8 +1065,9 @@ inline double preview_ai_vassal_term_value(preview_catalog const& catalog, previ
 // none is left with a value above 0. The items are the provinces of every country on the losing side that the winning
 // side occupies, taken by the winning leader (a country that loses all its provinces is annexed), and making each
 // independent country of the losing side the leader's vassal (preview_ai_vassal_term_value, cost
-// preview_peace_vassal_cost); a country's vassalization and its provinces exclude each other (inferred). The deal's
-// other options (gold, release, return cores to allies) are not built yet.
+// preview_peace_vassal_cost); a country's vassalization and its provinces exclude each other (inferred); and gold from the
+// losing leader (below). The deal's other options (concede defeat, humiliate, release, return cores to allies) are not
+// built yet: their candidate list (the deal's +0x88 items) and validity (vtable +0x80) are not traced.
 // Which provinces may be demanded (FUN_14097c300): those the winning side occupies, and every province of the losing
 // war leader (FUN_140d94380) whatever its controller, unless a country outside the war holds it
 // (PEACE_PROVINCE_OCCUPIED_IN_OTHER_WAR); a secondary participant's only when occupied (PEACE_NEED_TO_CONTROL_PROVINCE).
@@ -1079,6 +1095,18 @@ inline preview_peace_terms preview_ai_peace_terms(preview_catalog const& catalog
 	std::vector<unsigned> vassalized, losing; // a vassalized country's provinces and a losing country's vassalization are excluded
 	const auto development = [&](uint16_t p) { auto const& dv = catalog.province_profiles[p].development; return double(dv[0] + dv[1] + dv[2]); };
 	std::vector<bool> taken(items.size(), false);
+	// Gold (the deal's item of type 0, FUN_14098b670): from the losing leader, at most PEACE_COST_GOLD_MAX loans (its loan
+	// in whole ducats, at least 1); each round that picks it raises it by that maximum / (PEACE_COST_GOLD_MAX x
+	// PEACE_COST_GOLD_STEP), one point of war score, in thousandths. Its value (FUN_1409b4500) is PEACE_TERMS_BASE_SCORE x
+	// PEACE_TERMS_GOLD_BASE_MULT, x PEACE_TERMS_CB_MULT when the war goal lists po_gold (FUN_140979a40); gold is exempt
+	// from PEACE_TERMS_MIN_SCORE (types 0, 7 and 11). Taken after the other items when values tie.
+	auto const& defs = catalog.defines;
+	const unsigned giver = theirs.front();
+	const double gold_max_loans = defs.get("NDiplomacy.PEACE_COST_GOLD_MAX", 5.0), gold_step_cost = defs.get("NDiplomacy.PEACE_COST_GOLD_STEP", 5.0);
+	const double max_gold = std::max(1.0, std::floor(preview_loan_size(catalog, giver)) * gold_max_loans);
+	const double gold_step = gold_max_loans * gold_step_cost > 0 ? std::floor(max_gold * 1000.0 / (gold_max_loans * gold_step_cost)) / 1000.0 : 0.0;
+	const double gold_value = defs.get("NAI.PEACE_TERMS_BASE_SCORE", 10.0) * defs.get("NAI.PEACE_TERMS_GOLD_BASE_MULT", 0.1) *
+		(preview_gold_is_war_goal(catalog, war, attacking) ? defs.get("NAI.PEACE_TERMS_CB_MULT", 2.0) : 1.0);
 	for(;;) {
 		int best = -1;
 		double best_value = 0;
@@ -1088,6 +1116,16 @@ inline preview_peace_terms preview_ai_peace_terms(preview_catalog const& catalog
 			if(std::ranges::find(vassalized, whose) != vassalized.end() || (items[k].vassal && std::ranges::find(losing, whose) != losing.end())) continue;
 			const double v = items[k].vassal ? items[k].value : preview_ai_province_term_value(catalog, war, receiver, items[k].p, load + development(items[k].p), attacking);
 			if(v > best_value) { best_value = v; best = int(k); }
+		}
+		if(gold_step > 0 && gold_value > best_value) {
+			const double next = std::min(terms.gold + gold_step, max_gold);
+			const double added = preview_peace_gold_amount_cost(catalog, war, giver, next, attacking) - preview_peace_gold_amount_cost(catalog, war, giver, terms.gold, attacking);
+			if(next > terms.gold && terms.cost + added <= cap) {
+				terms.cost += added;
+				if(!preview_gold_is_war_goal(catalog, war, attacking)) terms.non_goal_cost += added;
+				terms.gold = next;
+				continue;
+			}
 		}
 		if(best < 0) break;
 		taken[size_t(best)] = true;
@@ -1153,8 +1191,9 @@ inline int preview_ai_peace_cap(preview_catalog const& catalog, preview_catalog:
 //   101) less the deal's cost is above 0 (DIPLO_WAR_SCORE, DIPLO_PEACEOFFER_VALUE, the enthusiasm; the giving side's
 //   branch);
 // - below the threshold, a white peace when both leaders' enthusiasm is above 0.
+// Gold (the deal's gold item) passes from the losing leader's treasury to the winner's.
 // Not ported: the acceptance's other lines (unconditional surrender, the war goal besieged, high demands, personalities,
-// annexation, gold and other peace options), separate peace for allies, and deals with the human player.
+// annexation, other peace options: concede defeat, humiliate, release, return cores), separate peace for allies, and deals with the human player.
 // Returns the provinces whose owner or controller changed; truce_until gives a truce's end from its months.
 template<typename F>
 inline std::vector<uint16_t> preview_ai_peace_day(preview_catalog& catalog, unsigned player, std::mt19937& dice, F&& truce_until) {
@@ -1184,7 +1223,7 @@ inline std::vector<uint16_t> preview_ai_peace_day(preview_catalog& catalog, unsi
 		double taken = 0;
 		// For the war log: the losing side's provinces the winning side holds, the deal's cost, the cap and both enthusiasms.
 		int log_occupied = 0, log_cap = 0, log_enth_w = 0, log_enth_l = 0;
-		double log_cost = 0;
+		double log_cost = 0, log_gold = 0;
 		if(preview_war_log() && ws != 0) {
 			auto const& win_side = ws > 0 ? war.attackers : war.defenders;
 			auto const& lose_side = ws > 0 ? war.defenders : war.attackers;
@@ -1248,7 +1287,15 @@ inline std::vector<uint16_t> preview_ai_peace_day(preview_catalog& catalog, unsi
 			}
 			const int acceptance = std::min(preview_ai_war_enthusiasm(catalog, war, loser) + std::abs(ws), 101) - int(std::ceil(terms.cost)) - refused;
 			if(cap > 0 && acceptance > 0) {
+				// Gold passes from the losing leader's treasury to the winner's (the treasury may go below 0).
+				if(terms.gold > 0) {
+					catalog.countries[loser].military.treasury -= terms.gold;
+					catalog.countries[winner].military.treasury += terms.gold;
+					log_gold = terms.gold;
+				}
+				const double gold_cost = preview_peace_gold_amount_cost(catalog, war, loser, terms.gold, attacking); // before the war is ended
 				const auto out = preview_enforce_peace(catalog, i, attacking, &taken, &terms.provinces, double(cap), &terms.vassals);
+				taken += gold_cost;
 				changed.insert(changed.end(), out.begin(), out.end());
 				done = true;
 			}
@@ -1263,9 +1310,9 @@ inline std::vector<uint16_t> preview_ai_peace_day(preview_catalog& catalog, unsi
 			if(std::FILE* log = preview_war_log()) {
 				const int a_after = owned_by(a), d_after = owned_by(d);
 				const int moved = std::abs(a_after - a_before);
-				std::fprintf(log, "peace %d %d %s %s %d %d %d %s occupied %d cap %d cost %.1f enthusiasm %d %d\n", int((catalog.start_days + catalog.today) / 365), age,
-					catalog.countries[a].tag.c_str(), catalog.countries[d].tag.c_str(), ws, moved, ws > 0 ? d_after : a_after, moved ? "provinces" : "white",
-					log_occupied, log_cap, log_cost, log_enth_w, log_enth_l);
+				std::fprintf(log, "peace %d %d %s %s %d %d %d %s occupied %d cap %d cost %.1f enthusiasm %d %d gold %.0f\n", int((catalog.start_days + catalog.today) / 365), age,
+					catalog.countries[a].tag.c_str(), catalog.countries[d].tag.c_str(), ws, moved, ws > 0 ? d_after : a_after, moved ? "provinces" : log_gold > 0 ? "gold" : "white",
+					log_occupied, log_cap, log_cost, log_enth_w, log_enth_l, log_gold);
 			}
 			catalog.truces.push_back({a, d, truce_until(preview_truce_months(catalog, taken))});
 			cache.rebuild(catalog);

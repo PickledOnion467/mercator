@@ -3146,3 +3146,21 @@ war enthusiasm leaves out war direction (war +0x190 war_direction_quarter, +0x19
 war score at the last quarter / year, +0x1a0 stalled_years, +0x1a4 / +0x1a8 the next updates; the save reader
 FUN_140d88520, tokens 0x2e24 - 0x2e29, 0x2e3a): x PEACE_WAR_DIRECTION_FACTOR, x PEACE_WAR_DIRECTION_WINNING_MULT when
 positive, subtracted in FUN_140370bb0.
+
+## War direction and gold in the AI's peace (2026-12-12)
+
+- War direction (FUN_140d91a10, war +0x190 - +0x1a8): ported as preview_war_direction_day; the enthusiasm subtracts the
+  quarter's direction x PEACE_WAR_DIRECTION_FACTOR (x PEACE_WAR_DIRECTION_WINNING_MULT when positive). An ally's terms
+  now use the PEACE_ALLY_*_MULT defines instead of a fixed 0 for force balance. PEACE_STALLED_WAR_TIME_FACTOR is read by
+  no code (only its loader).
+- Gold (deal item type 0 in FUN_14098b670; value FUN_1409b4500 = PEACE_TERMS_BASE_SCORE x PEACE_TERMS_GOLD_BASE_MULT,
+  x PEACE_TERMS_CB_MULT for a po_gold war goal; cost FUN_1409b41b0 = ceil(PEACE_COST_GOLD_STEP x gold / loan) x the
+  goal's peace_cost_factor when po_gold; at most PEACE_COST_GOLD_MAX loans, raised one point a round). Concede defeat
+  (FUN_1409bce30: BASE_SCORE x PEACE_TERMS_CONCEDE_DEFEAT_BASE_MULT) and humiliate (FUN_1409bc8b0: BASE_SCORE x
+  HUMILIATE_BASE_MULT x min(prestige x HUMILIATE_VALUE_MULT, HUMILIATE_VALUE_MAX)) are read but not built: which items
+  the deal lists (+0x88) and their validity (vtable +0x80) are not traced.
+
+33-year run (gd1): peaces after 1455 by type: provinces 133, gold 43, white 11 (wd1: white 64). War length is not
+shorter (4 - 8 years: 39; mean war score 8): the long wars are stalemates, many over water (DAN - GOT, SCO - NOR,
+POR - SOS: nothing occupied for 8 - 9 years, the defender's war goal ticking to 25); the AI's armies cross only when
+the country's transports carry the whole stack.
