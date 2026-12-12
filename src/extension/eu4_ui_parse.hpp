@@ -189,6 +189,9 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 		const auto alignment = preview_ui_fold(read("format"));
 		if(alignment == "center" || alignment == "centre") widget.alignment = ui::alignment::centered;
 		if(alignment == "right") widget.alignment = ui::alignment::right;
+		// A button's text is centred unless it says otherwise (EU4: provinceview.gui's sort_state_province_name "Name" and
+		// view_edicts_button "View Edicts" have no format and are drawn centred).
+		if(alignment.empty() && widget.kind == preview_widget_kind::button) widget.alignment = ui::alignment::centered;
 		const auto clipping = preview_ui_fold(read("clipping"));
 		widget.clip_children = widget.kind == preview_widget_kind::list || clipping == "yes" || clipping == "1";
 		mapped[i] = uint32_t(layout.widgets.size());

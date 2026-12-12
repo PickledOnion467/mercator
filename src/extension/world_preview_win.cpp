@@ -820,6 +820,7 @@ struct preview {
 				// The player's country is not the AI's: it loses ai_nation's extra diplomat.
 				if(country < data.catalog.countries.size()) data.catalog.countries[country].diplomats -= data.catalog.ai_nation_diplomats;
 				frontend.enter_campaign(country);
+				if(!data.catalog.startup_fired) preview_start_states(data.catalog); // the start screen's state view (EU4 has them from its setup)
 				update_label();
 			}
 			break;

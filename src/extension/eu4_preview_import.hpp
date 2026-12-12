@@ -1968,6 +1968,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				catalog.event_texts.try_emplace(document.nodes[top].key); // the localised name
 			}
 		}
+		// Localisation keys the authored interface names as its text or buttonText (EU4 localises them when the gui loads):
+		// the state window's (interface/provinceview.gui: CULTURE, VIEW_STATE_EDICTS) and the texts its update sets
+		// (FUN_141350e10: NO_CURRRENT_EDICT, as spelled in eu4.exe; FUN_141351fd0: NO_EDICT_PLAIN).
+		for(auto key : {"CULTURE", "VIEW_STATE_EDICTS", "NO_CURRRENT_EDICT", "NO_EDICT_PLAIN"}) catalog.event_texts.try_emplace(key);
 		fill_preview_localisation(files, catalog.event_texts);
 		for(auto const& [name, effects] : province_rules.static_modifiers) catalog.named_modifiers.try_emplace(name, effects.modifiers);
 		for(size_t tree = 0; tree < technologies.size(); ++tree)

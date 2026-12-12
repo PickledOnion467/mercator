@@ -1450,11 +1450,16 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
     order, two a row, each slot with its icon, cost, built mark and upgrade arrow. A slot can be clicked when the
     player can invest. Its tooltip lists the bonuses in the confirmation text's groups. The study captures the area
     tab before and after a company warehouse.
-  - The AI does not invest. (Vanilla also has trade company regions in Europe, such as trade_company_champagne
-    around Paris; the investment list shows there too, though states cannot join a company.)
+  - The view is listed only when its predicate holds (FUN_140ad71b0, registered for 0x2fa6 by FUN_140081ab0): Dharma
+    (0x14233ff98), the area's province belongs to the player, and one of the player's provinces in the area is in a trade
+    company (province flag +0x958 & 4, which FUN_140b3c8e0 sets for a company's provinces when it loads). Vanilla's
+    European regions (trade_company_champagne around Paris) therefore show nothing at the start.
+  - The AI does not invest.
 - **State view** (the province view's area tab, EU4's state_window, FUN_141350e10):
   - Name: STATE_OF, CAPITAL_STATE_OF (the owner's capital is in the area) or TERRITORY_OF, with the is_state or
-    is_territory icon.
+    is_territory icon. EU4 has the start's states from its setup, so the paused start screen already reads
+    CAPITAL_STATE_OF; the preview registers them (preview_start_states) when the player takes a country, ahead of the
+    first day's setup, which leaves the simulation unchanged.
   - State income: the owner's tax and production in the area's provinces, a month (÷ 12), less the state's
     maintenance (FUN_1403f1510, for a state only). Shown cut to two decimals.
   - Governing capacity: what the area uses (FUN_14088d5c0), as preview_governing_used counts it for that area. The
@@ -1462,9 +1467,24 @@ Mercator reads `events/*.txt` (country events), `common/on_actions` and `common/
   - Provinces list (state_province_entry): name, owner shield, development, religion, culture, fort level and the
     owner's core icon, unrest and devastation (below). The sort headers sort the list (core,
     name, owner, development, religion, culture, unrest, fort; again for the other direction). The devastation
-    column shows devastation (below); its header does not sort. Edicts and prosperity (shown only with Mandate of Heaven, DLC flag
-    0x14233ff2c, disabled in this install), concentrate development and centralize state (behind FUN_1409751b0, not
-    identified) are not ported.
+    column shows devastation (below); its header does not sort.
+  - Header buttons (FUN_141349f40): make_state on a territory and abandon_state on a state for any owner, enabled only
+    for the player. concentrate_development and centralize_state are shown with Leviathan (FUN_1409751b0: flag
+    0x14233ff48, mask bit 0x10000, which FUN_140cc5ba0 gives "Leviathan"); they are enabled by FUN_140ac3000 and, for the
+    player's state, FUN_140275980, neither ported, so the preview keeps them disabled. core_all is always shown, enabled
+    when the province is the player's and FUN_1403f4160 lists provinces to core (taken as the player's non-core provinces
+    in the area).
+  - Edicts and prosperity (FUN_141350e10, FUN_14134ddd0): with Mandate of Heaven (0x14233ff2c) on a state; a country
+    term at +0x9a78 that also hides them is not identified. Without an edict the box reads NO_CURRRENT_EDICT (so spelled)
+    with GFX_no_edict; view_edicts_button is enabled for the player's state. The prosperity bar is prosperity / 1000;
+    the strip's frame is 4 at 100, else 3 when FUN_140abc470 holds (the owner's stability at least 1,
+    NO_PROSP_NO_POSSTABI, and a province test, taken as no devastation), else 2 when prosperity is above 0 and
+    FUN_140abc610 holds (a devastated province or negative stability), else 1. Prosperity and edicts are not simulated.
+  - Row values (FUN_14133c150): unrest (FUN_140a07320) and devastation (+0x42c) as FUN_1414be1a0 prints them, whole
+    percent towards zero, §Y0%§! / §G-N%§! / §RN%§!, in the font's own colours (vic_18's textcolors: G 44 171 50,
+    R 181 61 61, Y 219 203 71, ahead of core.gfx's global block); the fort level always, 0 included; the core icon for a
+    core of the player. The list is sorted by the column at +0x26e4 (default 0, core of the player; FUN_141353b40) with
+    an insertion sort (FUN_1413552e0) that reverses area order on ties.
   - Make State (FUN_1403f34f0, CanMakeState):
     - The area must not already be the country's state, and the province must be the country's.
     - Every province of the area the country owns must be its core (MAKESTATE_NOT_CORE). A province counter at

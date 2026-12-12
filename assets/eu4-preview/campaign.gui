@@ -14595,8 +14595,9 @@ guiTypes = {
 				}
 			}
 			# EU4 provinceview.gui state_window at (0, -76): here (2, 45), as the province art at (-2, -81) is at (0, 40). Shown
-			# by the area tab. Of its contents the state name and the stateviews_listbox (12, 414) are ported; in it, the
-			# trade company investment view (trade_company_investments_view.gui) for areas in a trade company region, its
+			# by the area tab. Of its contents everything but supply_depots and the prosperity bar is ported; in the
+			# stateviews_listbox (12, 414) the trade company investment view (trade_company_investments_view.gui, listed by
+			# FUN_140ad71b0: Dharma and a province of the player's trade company in the area), its
 			# banner moved down 15 to stay inside the list and its category list unrolled (two categories a row, 100 apart); the
 			# investment items sit at their list's origin (their own y = -25 is not applied, as EU4's list boxes place items).
 			containerWindowType = {
@@ -14608,6 +14609,13 @@ guiTypes = {
 					name = "states_view_bg"
 					position = { x = -2 y = -5 }
 					spriteType = "GFX_provinceview_bg_large_state"
+				}
+				# EU4's edict box (shown with Mandate of Heaven on a state; FUN_141350e10).
+				iconType = {
+					name = "edict_overlay"
+					position = { x = 20 y = 122 }
+					spriteType = "GFX_edict_overlay"
+					mercator_when = "area_edicts_shown"
 				}
 				instantTextBoxType = {
 					name = "state_name"
@@ -14640,6 +14648,31 @@ guiTypes = {
 					mercator_enabled_when = "area_abandon_state_enabled"
 					mercator_action = "abandon_state"
 					mercator_tooltip = "Abandon State: the area becomes a territory (not the capital's state)."
+				}
+				# EU4's concentrate_development (318, 9) and centralize_state (348, 9), shown with Leviathan, and core_all
+				# (408, 9). Development concentration and state centralisation are not simulated, so those two stay disabled.
+				guiButtonType = {
+					name = "concentrate_development"
+					position = { x = 318 y = 9 }
+					quadTextureSprite = "GFX_concentrate_development"
+					mercator_when = "area_leviathan_buttons"
+					mercator_enabled_when = "area_concentrate_enabled"
+					mercator_tooltip = "Consolidate development in this state (not simulated yet)."
+				}
+				guiButtonType = {
+					name = "centralize_state"
+					position = { x = 348 y = 9 }
+					quadTextureSprite = "GFX_centralize_state_button"
+					mercator_when = "area_leviathan_buttons"
+					mercator_enabled_when = "area_centralize_enabled"
+					mercator_tooltip = "Centralize this state (not simulated yet)."
+				}
+				guiButtonType = {
+					name = "core_all"
+					position = { x = 408 y = 9 }
+					quadTextureSprite = "GFX_core_all_button"
+					mercator_enabled_when = "area_core_all_enabled"
+					mercator_tooltip = "Core every province you own in this area (coring from here is not simulated yet)."
 				}
 				iconType = {
 					name = "is_territory"
@@ -14679,6 +14712,47 @@ guiTypes = {
 					format = "right"
 					mercator_binding = "area_governing_value"
 				}
+				# EU4's prosperity gauge (320, 67) and strip (442, 73), with Mandate of Heaven on a state (FUN_14134ddd0).
+				# Prosperity is not simulated (0), so the progress bar (327, 79) has nothing to fill and is not drawn.
+				iconType = {
+					name = "prosperity_progress_frame"
+					position = { x = 320 y = 67 }
+					spriteType = "GFX_prosperity_gauge_frame"
+					mercator_when = "area_edicts_shown"
+				}
+				iconType = {
+					name = "prosperity"
+					position = { x = 442 y = 73 }
+					spriteType = "gfx_prosperity_strip"
+					mercator_frame_binding = "area_prosperity_frame"
+					mercator_when = "area_edicts_shown"
+				}
+				# The edict line: EU4's current_edict (100, 134), edict_icon (25, 127) and view_edicts_button (326, 157).
+				instantTextBoxType = {
+					name = "current_edict"
+					position = { x = 100 y = 134 }
+					size = { x = 340 y = 20 }
+					font = "vic_18s"
+					format = "left"
+					mercator_binding = "area_current_edict"
+					mercator_when = "area_edicts_shown"
+				}
+				iconType = {
+					name = "edict_icon"
+					position = { x = 25 y = 127 }
+					spriteType = "GFX_no_edict"
+					mercator_when = "area_edicts_shown"
+				}
+				guiButtonType = {
+					name = "view_edicts_button"
+					position = { x = 326 y = 157 }
+					quadTextureSprite = "button_type_1"
+					buttonText = "VIEW_STATE_EDICTS"
+					buttonFont = "vic_18"
+					mercator_when = "area_edicts_shown"
+					mercator_enabled_when = "area_view_edicts_enabled"
+					mercator_tooltip = "State edicts are not simulated yet."
+				}
 				# The sort headers (devastation is not simulated, so its header does nothing).
 				guiButtonType = {
 					name = "sort_state_core"
@@ -14691,6 +14765,8 @@ guiTypes = {
 					name = "sort_state_province_name"
 					position = { x = 50 y = 231 }
 					quadTextureSprite = "GFX_sort_state_116"
+					buttonText = "Name"
+					buttonFont = "vic_18"
 					mercator_action = "state_sort"
 					mercator_argument = "2"
 				}
@@ -14719,6 +14795,8 @@ guiTypes = {
 					name = "sort_state_province_culture"
 					position = { x = 265 y = 230 }
 					quadTextureSprite = "GFX_sort_button_90"
+					buttonText = "CULTURE"
+					buttonFont = "vic_18"
 					mercator_action = "state_sort"
 					mercator_argument = "6"
 				}

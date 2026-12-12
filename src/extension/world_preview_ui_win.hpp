@@ -52,6 +52,13 @@ struct preview_ui_target {
 };
 
 // The lobby rail and floating campaign window share a cached OpenGL surface.
+// EU4's percent text (FUN_1414be1a0 with no decimals): the value in thousandths cut toward zero, "%" after it; 0 in
+// yellow (textcolors Y), below 0 in green (G), above in red (R), as colour codes the text painter reads.
+inline std::wstring preview_eu4_percent(double value) {
+	const long long fixed = std::llround(value * 1000.0);
+	if(fixed == 0) return L"\u00a7Y0%\u00a7!";
+	return std::wstring(fixed < 0 ? L"\u00a7G-" : L"\u00a7R") + std::to_wstring(std::llabs(fixed) / 1000) + L"%\u00a7!";
+}
 class preview_world_interface {
 	struct image {
 		int width = 0, height = 0;
@@ -446,7 +453,18 @@ class preview_world_interface {
 			auto visible = intersect(placement.bounds, placement.clip);
 			if(visible.empty()) continue;
 			const float unit = placement.scale > 0 ? placement.scale : zoom;
-			const auto style = present(*control);
+			auto style = present(*control);
+			// EU4's colour codes (§X ... §!, interface/core.gfx textcolors) around a whole bound value colour its ink.
+			std::optional<COLORREF> coded_ink;
+			if(style.text.size() >= 2 && style.text[0] == L'\u00a7') {
+				const auto font_colors = font_text_colors.find(node.font.empty() ? std::string("vic_18") : node.font);
+				if(font_colors != font_text_colors.end())
+					if(const auto found = font_colors->second.find(style.text[1]); found != font_colors->second.end()) coded_ink = found->second;
+				if(!coded_ink)
+					if(const auto found = text_colors.find(style.text[1]); found != text_colors.end()) coded_ink = found->second;
+				style.text.remove_prefix(2);
+				if(style.text.ends_with(L"\u00a7!")) style.text.remove_suffix(2);
+			}
 			if(style.progress) {
 				auto const& b = placement.bounds;
 				if(node.progress_vertical) visible.top = std::max(visible.top, b.bottom - int(std::lround((b.bottom - b.top) * *style.progress)));
@@ -549,7 +567,7 @@ class preview_world_interface {
 				const UINT align_text = centered ? DT_CENTER : node.alignment == ui::alignment::right ? DT_RIGHT : DT_LEFT;
 				const auto* font = installed_font(node.font);
 				const bool wrap = wrapping_style(node.style);
-				const auto color = node.color ? COLORREF(*node.color) :
+				const auto color = coded_ink ? *coded_ink : node.color ? COLORREF(*node.color) :
 					node.style == "paper_body" || node.style == "paper_ink" ? RGB(64, 38, 25) :
 					node.style == "paper_caption" ? RGB(100, 63, 34) :
 					node.style == "accent" || node.style == "heading" ? RGB(237, 207, 146) :
@@ -1020,6 +1038,8 @@ class preview_world_interface {
 	bool installed_date_font = false;
 	std::unordered_map<std::string, bitmap_font> campaign_fonts;
 	std::unordered_map<std::string, std::string> font_aliases; // EU4 bitmapfont name -> font path without extension
+	std::unordered_map<wchar_t, COLORREF> text_colors; // EU4's textcolors (interface/core.gfx): code letter -> ink
+	std::unordered_map<std::string, std::unordered_map<wchar_t, COLORREF>> font_text_colors; // a bitmapfont's own textcolors
 	// One line in an installed font (vic_22 for headings, vic_18 otherwise), aligned as DrawTextW `format` asks.
 	bool draw_installed_line(canvas const& out, std::wstring_view value, RECT rect, COLORREF ink, UINT format, bool heading) const {
 		const auto* font = heading ? installed_font("vic_22") : nullptr;
@@ -1845,23 +1865,26 @@ class preview_world_interface {
 				if(field == "row_selected") return rows[row] == country ? L"yes" : L"";
 				return {};
 			}
-			// The area view's province list (EU4's state_province_entry): name, owner shield, development, religion, culture,
-			// fort level and the owner's core. Unrest and devastation are not simulated and stay empty.
+			// The area view's province list (EU4's state_province_entry, filled by FUN_14133c150): name, owner shield,
+			// development, religion, culture, unrest and devastation in EU4's percent format (FUN_1414be1a0), the fort level
+			// (printed when 0 too) and the core icon, shown for the player's cores (FUN_140098840 with the player's tag).
+			// The unrest column is the province's own unrest unfloored (FUN_140a07320); unowned provinces show 0.
 			if(list == "state_provinces") {
 				if(row >= state_province_rows.size()) return {};
 				const auto id = state_province_rows[row];
 				auto const& profile = catalog.province_profiles[id];
 				const unsigned owner = id < catalog.owners.size() ? catalog.owners[id] : 0u;
+				const unsigned viewer = campaign_country ? campaign_country : owner;
 				if(field == "row_name") return catalog.province_name(id);
 				if(field == "row_flag") return owner && owner < catalog.countries.size() ? simple_fs::utf8_to_native(catalog.countries[owner].tag) : std::wstring{};
 				if(field == "row_development") return std::to_wstring(profile.development[0] + profile.development[1] + profile.development[2]);
 				if(field == "row_religion_icon") return profile.religion_icon ? std::to_wstring(profile.religion_icon) : std::wstring{};
 				if(field == "row_religion") return profile.religion < catalog.province_labels.size() ? catalog.province_labels[profile.religion] : std::wstring{};
 				if(field == "row_culture") return profile.culture < catalog.province_labels.size() ? catalog.province_labels[profile.culture] : std::wstring{};
-				if(field == "row_devastation") { const double d = id < catalog.province_devastation.size() ? catalog.province_devastation[id] : 0.0; if(d <= 0) return {}; std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(0) << d; return o.str(); }
-				if(field == "row_unrest") { if(!owner) return {}; std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(1) << preview_province_unrest(catalog, id).total; return o.str(); }
-				if(field == "row_fort") return profile.fort_level > 0 ? std::to_wstring(int(std::lround(profile.fort_level))) : std::wstring{};
-				if(field == "row_core") return owner && std::ranges::find(profile.core_countries, owner) != profile.core_countries.end() ? std::wstring(L"yes") : std::wstring{};
+				if(field == "row_devastation") return preview_eu4_percent(id < catalog.province_devastation.size() ? catalog.province_devastation[id] : 0.0);
+				if(field == "row_unrest") return preview_eu4_percent(owner ? preview_province_unrest(catalog, id).total : 0.0);
+				if(field == "row_fort") return std::to_wstring(int(std::lround(profile.fort_level)));
+				if(field == "row_core") return viewer && std::ranges::find(profile.core_countries, viewer) != profile.core_countries.end() ? std::wstring(L"yes") : std::wstring{};
 				return {};
 			}
 			if(list == "provinces") {
@@ -3011,15 +3034,43 @@ class preview_world_interface {
 					const std::wstring area_name = catalog.province_labels.at(catalog.province_profiles[province].area);
 					owned_values.emplace_back("area_state_name", std::wstring(!is_state ? L"Territory of " : capital_state ? L"Capital State of " : L"State of ") + area_name);
 					owned_values.emplace_back(is_state ? "area_is_state" : "area_is_territory", L"yes");
-					// The state buttons (FUN_141349f40): make_state on the player's territory, abandon_state on its state.
-					if(campaign_country && province_owner == campaign_country) {
-						if(!is_state) {
-							owned_values.emplace_back("area_make_state_shown", L"yes");
-							if(preview_can_make_state(catalog, unsigned(campaign_country), uint16_t(province))) owned_values.emplace_back("area_make_state_enabled", L"yes");
-						} else {
-							owned_values.emplace_back("area_abandon_state_shown", L"yes");
-							if(preview_can_abandon_state(catalog, unsigned(campaign_country), uint16_t(province))) owned_values.emplace_back("area_abandon_state_enabled", L"yes");
-						}
+					// The state buttons (FUN_141349f40): make_state on a territory, abandon_state on a state, whoever owns it; each
+					// enabled only for the player (CanMakeState FUN_1403f34f0 with the player; abandon needs the player's own state).
+					const bool players = campaign_country && province_owner == campaign_country;
+					if(!is_state) {
+						owned_values.emplace_back("area_make_state_shown", L"yes");
+						if(players && preview_can_make_state(catalog, unsigned(campaign_country), uint16_t(province))) owned_values.emplace_back("area_make_state_enabled", L"yes");
+					} else {
+						owned_values.emplace_back("area_abandon_state_shown", L"yes");
+						if(players && preview_can_abandon_state(catalog, unsigned(campaign_country), uint16_t(province))) owned_values.emplace_back("area_abandon_state_enabled", L"yes");
+					}
+					const auto has_dlc = [&](char const* name) { return std::ranges::find(catalog.active_dlcs, std::string(name)) != catalog.active_dlcs.end(); };
+					// concentrate_development and centralize_state are shown with Leviathan (FUN_1409751b0: the flag 0x14233ff48 that
+					// FUN_140cc6140 sets from mask bit 0x10000, which FUN_140cc5ba0 gives "Leviathan"). Neither is simulated, so
+					// they stay disabled (EU4 enables them by FUN_140ac3000 and, for the player's state, FUN_140275980).
+					if(has_dlc("Leviathan")) owned_values.emplace_back("area_leviathan_buttons", L"yes");
+					// core_all is always shown, enabled when the area's province is the player's and some of the player's provinces
+					// there can be cored (FUN_141349dd0 with FUN_1403f4160's list).
+					if(players)
+						for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p)
+							if(catalog.province_profiles[p].area_key == area_key && catalog.owners[p] == campaign_country &&
+								!preview_has_core(catalog, uint16_t(p), unsigned(campaign_country))) { owned_values.emplace_back("area_core_all_enabled", L"yes"); break; }
+					// Edicts and prosperity (FUN_141350e10, FUN_14134ddd0): with Mandate of Heaven (0x14233ff2c) on a state.
+					// (A country term at +0x9a78 that also hides them is not identified.) No edict is simulated, so the box reads
+					// NO_CURRRENT_EDICT with GFX_no_edict; View Edicts is enabled for the player's own state. Prosperity is not
+					// simulated (0): its strip shows frame 3 (prospering) when FUN_140abc470 holds -- the owner's stability is
+					// at least 1 (NO_PROSP_NO_POSSTABI) and, taken here as its province test, no owned province there is
+					// devastated -- else frame 1; frame 2 (declining, FUN_140abc610) needs prosperity above 0, frame 4 100.
+					if(has_dlc("Mandate of Heaven") && is_state) {
+						owned_values.emplace_back("area_edicts_shown", L"yes");
+						const auto edict_text = catalog.event_texts.find("NO_CURRRENT_EDICT");
+						owned_values.emplace_back("area_current_edict", edict_text != catalog.event_texts.end() && !edict_text->second.empty() ? edict_text->second : std::wstring(L"NO_CURRRENT_EDICT"));
+						if(players) owned_values.emplace_back("area_view_edicts_enabled", L"yes");
+						bool devastated = false;
+						for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p)
+							if(catalog.province_profiles[p].area_key == area_key && catalog.owners[p] == province_owner &&
+								p < catalog.province_devastation.size() && catalog.province_devastation[p] > 0.0) devastated = true;
+						owned_values.emplace_back("area_prosperity_frame", owner_nation.stability >= 1.0 && !devastated ? L"3" : L"1");
 					}
 					double income = 0;
 					state_province_rows.clear();
@@ -3029,6 +3080,16 @@ class preview_world_interface {
 						if(catalog.owners[p] != province_owner) continue;
 						if(p < catalog.province_tax.size()) income += catalog.province_tax[p];
 						if(p < catalog.province_production.size()) income += catalog.province_production[p];
+					}
+					// The list's order (FUN_141344090): sorted by the chosen column, by default the first (core status for the
+					// player, FUN_141353b40). EU4's insertion sort (FUN_1413552e0, lists under 33) moves a row before every row
+					// whose key is not above its own, so ties come out in reverse area order (Ile-de-France: area.txt's Valois,
+					// Paris, Nemours, Chartres shows Chartres, Nemours, Paris, then Valois, not a French core).
+					if(!state_sort_column) {
+						const unsigned state_viewer = campaign_country ? campaign_country : province_owner;
+						const auto core = [&](uint16_t q) { auto const& cc = catalog.province_profiles[q].core_countries; return std::ranges::find(cc, state_viewer) != cc.end(); };
+						std::ranges::reverse(state_province_rows);
+						std::ranges::stable_sort(state_province_rows, [&](uint16_t a, uint16_t b) { return core(a) && !core(b); });
 					}
 					// The sort headers (EU4's sort_state_*): a column, again for the other direction.
 					if(state_sort_column) {
@@ -3065,7 +3126,20 @@ class preview_world_interface {
 					owned_values.emplace_back("area_governing_value", cut2(preview_governing_used(catalog, province_owner, &area_key)));
 				}
 				auto const& area = catalog.province_profiles[province].area_key;
-				if(!preview_area_company_region(catalog, area).empty() && !catalog.trade_investments.empty()) {
+				// Whether stateviews_listbox lists the investment view (its predicate FUN_140ad71b0, registered for 0x2fa6 by
+				// FUN_140081ab0): Dharma (0x14233ff98), the area's province is the player's, and one of the player's provinces
+				// in the area is in a trade company (province flag +0x958 & 4, set for the company's provinces by
+				// FUN_140b3c8e0). Being in a trade company region alone (Ile-de-France is in trade_company_champagne) is not enough.
+				const bool investments_listed = [&] {
+					if(std::ranges::find(catalog.active_dlcs, std::string("Dharma")) == catalog.active_dlcs.end()) return false;
+					if(!campaign_country || province_owner != campaign_country) return false;
+					const auto area_id = catalog.province_profiles[province].area;
+					for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p)
+						if(catalog.province_profiles[p].area == area_id && catalog.owners[p] == campaign_country &&
+							p < catalog.in_trade_company.size() && catalog.in_trade_company[p]) return true;
+					return false;
+				}();
+				if(investments_listed && !preview_area_company_region(catalog, area).empty() && !catalog.trade_investments.empty()) {
 					owned_values.emplace_back("investments_shown", L"yes");
 					std::vector<std::string> categories;
 					for(auto const& d : catalog.trade_investments) if(std::ranges::find(categories, d.category) == categories.end()) categories.push_back(d.category);
@@ -3693,6 +3767,9 @@ public:
 							preview_ui_command_argument(node.argument));
 					}
 					campaign_labels[i] = simple_fs::utf8_to_native(node.text);
+					// A text or buttonText that is a localisation key shows its localised text, as EU4's gui does ("CULTURE").
+					if(const auto localised = catalog.event_texts.find(node.text); localised != catalog.event_texts.end() && !localised->second.empty())
+						campaign_labels[i] = localised->second;
 					auto help = simple_fs::utf8_to_native(node.tooltip);
 					for(size_t at = help.find(L"\\n"); at != help.npos; at = help.find(L"\\n", at + 2)) help.replace(at, 2, L"\r\n");
 					campaign_tooltips[i] = std::move(help);
@@ -3718,6 +3795,47 @@ public:
 								font_aliases.emplace(std::move(name), std::move(path));
 						}
 						if(font_aliases.empty()) font_aliases.emplace("", "");
+						// EU4's textcolors (letter = { R G B }): the first block is global; a bitmapfont may carry its own, which
+						// its text uses first (vic_18: G 44 171 50 against the global 0 255 0).
+						const auto block_end = [&](size_t open) {
+							int depth = 0;
+							size_t close_at = open;
+							for(; close_at < text.size(); ++close_at) { if(text[close_at] == '{') ++depth; else if(text[close_at] == '}' && --depth == 0) break; }
+							return std::min(close_at, text.size());
+						};
+						const auto read_colors = [&](size_t from, size_t to, std::unordered_map<wchar_t, COLORREF>& into) {
+							const auto at = text.find("textcolors", from);
+							if(at == text.npos || at >= to) return;
+							const auto open = text.find('{', at);
+							if(open == text.npos || open >= to) return;
+							const std::string_view block(text.data() + open + 1, block_end(open) - open - 1);
+							for(size_t k = 0; k < block.size();) {
+								const auto eol = block.find('\n', k);
+								auto line = block.substr(k, eol == block.npos ? block.npos : eol - k);
+								k = eol == block.npos ? block.size() : eol + 1;
+								if(const auto hash = line.find('#'); hash != line.npos) line = line.substr(0, hash);
+								const auto eq = line.find('='), lb = line.find('{'), rb = line.find('}');
+								if(eq == line.npos || lb == line.npos || rb == line.npos || lb > rb) continue;
+								const auto letter = line.find_first_not_of(" \t\r");
+								if(letter == line.npos || letter >= eq) continue;
+								int r = 0, g = 0, b = 0;
+								if(std::sscanf(std::string(line.substr(lb + 1, rb - lb - 1)).c_str(), "%d %d %d", &r, &g, &b) == 3)
+									into.emplace(wchar_t(line[letter]), RGB(r, g, b));
+							}
+						};
+						read_colors(0, text.size(), text_colors);
+						for(size_t at = text.find("bitmapfont"); at != text.npos; at = text.find("bitmapfont", at + 10)) {
+							const auto open = text.find('{', at);
+							if(open == text.npos) break;
+							const auto close_at = block_end(open);
+							const auto key = text.find("name", open);
+							if(key == text.npos || key >= close_at) continue;
+							const auto a = text.find('"', key), b = a == text.npos ? text.npos : text.find('"', a + 1);
+							if(b == text.npos || b >= close_at) continue;
+							std::unordered_map<wchar_t, COLORREF> own;
+							read_colors(open, close_at, own);
+							if(!own.empty()) font_text_colors.emplace(text.substr(a + 1, b - a - 1), std::move(own));
+						}
 					}
 					const auto alias = font_aliases.find(node.font);
 					const auto font_file = alias != font_aliases.end() && !alias->second.empty()

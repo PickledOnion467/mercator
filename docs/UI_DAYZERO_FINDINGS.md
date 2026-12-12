@@ -11,19 +11,30 @@ in the Île-de-France area, so the state screen is the same.
 
 ## Province window, state tab (EU4 state_window), Île-de-France
 
-| Item | EU4 | Mercator | Kind |
-| --- | --- | --- | --- |
-| Tab click | opens the state screen | did nothing: the layout loader sent argument 0 for every command but recruit (fixed in dd0abf1) | binding |
-| Title | Capital State of Île-de-France | Territory of Île-de-France | simulation (state status at start) |
-| State income | 2.44 | 2.60 | simulation |
-| Governing capacity | 0.54 | 13.50 | simulation or binding |
-| Edict box, state action buttons, the box at the right of the income | present | missing | layout |
-| Trade company investments | not shown (Europe is not a trade company region) | shown | condition |
-| Row order | Chartres, Nemours, Paris, Valois (the player's provinces first, by name) | Valois, Paris, Nemours, Chartres | formatting |
-| Owner scroll on Valois (owned by Orléans) | none | shown | binding |
-| Unrest column | -8%, -8%, -11%, -7% (green) | -8.0, -8.0, -8.0, -7.0 (white) | formatting; Paris -11 vs -8 is a value |
-| Buildings column | 0 printed | blank for 0 | formatting |
-| Last column (devastation) | 0% | blank | binding |
+`compare_state_window.png` is the first comparison; `compare_state_window_2.png` (Mercator `merc3440/34_state.png`) is
+after the fixes below.
+
+| Item | EU4 | Mercator before | Now | Kind |
+| --- | --- | --- | --- | --- |
+| Tab click | opens the state screen | did nothing (fixed in dd0abf1) | opens it | binding |
+| Title | Capital State of Île-de-France | Territory of | Capital State of: the start's states are registered when the player takes a country (EU4 has them from its setup); the simulation is unchanged | simulation timing |
+| State income | 2.44 | 2.60 | 2.44 (a state pays state maintenance) | follows from the title |
+| Governing capacity | 0.54 | 13.50 | 0.54 | follows from the title |
+| Edict box, prosperity gauge, header buttons | present | missing | edict box, gauge and strip with Mandate of Heaven on a state; concentrate development and centralize state with Leviathan; core all always; make/abandon state shown for everyone, enabled for the player | layout |
+| Trade company investments | not shown | shown | EU4's predicate (FUN_140ad71b0): Dharma and a province of the player's trade company in the area, not region membership | condition |
+| Row order | Chartres, Nemours, Paris, Valois | Valois, Paris, Nemours, Chartres | as EU4 (sorted by the player's core, insertion sort reverses area order) | formatting |
+| Owner scroll on Valois (owned by Orléans) | none | shown | none: the scroll is a core of the player | binding |
+| Unrest column | -8%, -8%, -11%, -7% (green) | -8.0 ... (white) | -8%, -8%, -8%, -7%, in vic_18's own green | formatting; Paris's extra -3 is open (below) |
+| Fort column | 0 printed | blank for 0 | 0 printed | formatting |
+| Devastation column | 0% (yellow) | blank | 0% (yellow) | binding |
+| Name and Culture headers | centred text | missing | centred (a button's text is centred unless it has a format) | layout |
+
+Still different:
+- Paris unrest: EU4 -11%, Mercator -8%. Static modifier `friendly_regiments` (local_unrest -1 per friendly regiment) is
+  not simulated; France's army in Paris would explain the -3. A simulation item.
+- EU4's income label shows the owner's flag inline (STATE_INCOME_LABEL "State Income (@$OWNER$):") and a ducat icon after
+  the value; Mercator's text renderer has no inline icons, so it prints the country name.
+- EU4's title colours the area name (§Y); Mercator colours only whole values.
 
 ## Province window, province tab (Paris)
 

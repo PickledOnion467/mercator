@@ -16,6 +16,16 @@ inline bool preview_owned_land(preview_catalog const& catalog, size_t p) {
 	return p < catalog.owners.size() && catalog.owners[p] && p < catalog.province_profiles.size() &&
 		catalog.province_profiles[p].kind == preview_province_kind::land;
 }
+// The start's states: every owned area is a state of its owner (the 1444 save's map_area_data lists a state for nearly
+// every country and area it owns). EU4 has them from the setup, so the paused start screen's state view already reads
+// CAPITAL_STATE_OF / STATE_OF (FUN_141350e10); the preview registers them when the player takes a country, and again
+// (idempotently) with the start's institutions.
+inline void preview_start_states(preview_catalog& catalog) {
+	for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+		if(!preview_owned_land(catalog, p)) continue;
+		catalog.states.insert_or_assign(catalog.province_profiles[p].area_key + "|" + std::to_string(catalog.owners[p]), true);
+	}
+}
 // The start: each institution's `history` trigger in every owned province's scope; where it holds the institution is
 // present at 100 and counts as spawned. Every owned area is a state of its owner (the 1444 save's map_area_data lists a
 // state for nearly every country and area it owns).
@@ -27,10 +37,7 @@ inline void preview_start_institutions(preview_catalog& catalog) {
 	catalog.institution_spawned.assign(count, 0);
 	catalog.institution_origin.assign(count, 0);
 	const int year = preview_calendar_year(catalog);
-	for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
-		if(!preview_owned_land(catalog, p)) continue;
-		catalog.states.insert_or_assign(catalog.province_profiles[p].area_key + "|" + std::to_string(catalog.owners[p]), true);
-	}
+	preview_start_states(catalog);
 	// The countries' embraced institutions (from the history at the import) give their bonus modifiers.
 	for(auto& c : catalog.countries)
 		for(auto const& key : c.institutions)
