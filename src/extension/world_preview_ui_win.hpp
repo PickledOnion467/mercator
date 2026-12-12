@@ -3362,6 +3362,32 @@ class preview_world_interface {
 			const double shown_development = double(shown_profile.development[0] + shown_profile.development[1] + shown_profile.development[2]);
 			owned_values.emplace_back("land_force_limit_value", land_province ? fixed2(.1 * shown_development) : L"-");
 			owned_values.emplace_back("naval_force_limit_value", land_province ? fixed2(shown_profile.coastal ? .1 * shown_development : 0.0) : L"-");
+			// The exploit development buttons (tax/prod/mp_base_exploit_button, FUN_141373fd0): shown with Cradle of Civilization
+			// (DLC flag 0x14233ff24); enabled by FUN_140407350: the player owns the province, it is a core, not occupied or
+			// besieged, the base value is at least 2 (production also needs sailors there). Not modelled: the cooldown after an
+			// exploit (Mercator has no exploit action yet) and the per-type scripted trigger FUN_140acccf0 checks, and the
+			// tax check's extra term for a capital under a government with offset 0x9a78 set (not identified).
+			if(land_province && has && campaign_country && province_owner == campaign_country &&
+				std::ranges::find(catalog.active_dlcs, std::string("Cradle of Civilization")) != catalog.active_dlcs.end()) {
+				owned_values.emplace_back("province_exploit_shown", L"yes");
+				const bool besieged = std::ranges::any_of(catalog.sieges, [&](auto const& k) { return k.province == province; });
+				std::wstring blocked;
+				if(!preview_has_core(catalog, uint16_t(province), campaign_country)) blocked = L"\u00a7R- We cannot exploit " + std::wstring(catalog.province_name(province)) + L" as it is not a core province.\u00a7!";
+				else if(province < catalog.controllers.size() && catalog.controllers[province] && catalog.controllers[province] != campaign_country)
+					blocked = L"\u00a7R- You cannot exploit development as " + std::wstring(catalog.province_name(province)) + L" is currently occupied by hostile forces.\u00a7!";
+				else if(besieged) blocked = L"\u00a7R- " + std::wstring(catalog.province_name(province)) + L" is under siege.\u00a7!";
+				static constexpr std::array<std::string_view, 3> exploit_keys{"province_exploit_tax", "province_exploit_production", "province_exploit_manpower"};
+				static constexpr std::array<std::string_view, 3> reason_keys{"province_exploit_tax_reason", "province_exploit_production_reason", "province_exploit_manpower_reason"};
+				static constexpr std::array<wchar_t const*, 3> too_low{L"\u00a7R- The Base Tax is too low to be exploited.\u00a7!",
+					L"\u00a7R- The Base Production is too low to be exploited.\u00a7!", L"\u00a7R- The Base Manpower is too low to be exploited.\u00a7!"};
+				for(size_t k = 0; k < 3; ++k) {
+					std::wstring reason = blocked;
+					if(reason.empty() && k == 1 && (province >= catalog.province_sailors.size() || catalog.province_sailors[province] < 1.0)) reason = L"There are no sailors here.";
+					if(reason.empty() && shown_profile.development[k] < 2) reason = too_low[k];
+					if(reason.empty()) owned_values.emplace_back(exploit_keys[k], L"yes");
+					owned_values.emplace_back(reason_keys[k], reason.empty() ? std::wstring(L"Exploiting development is not simulated yet.") : reason);
+				}
+			}
 			// The trade pie (trade_pie, FUN_141371e40): the share of the province's node value that leaves it (outgoing / (local +
 			// incoming), whole percent cut; PART_OF_OUTGOING) in red (0.65, 0.23, 0.23), the part that stays in green (0.23, 0.65,
 			// 0.23). The shield (trade_shield): the country with the most trade power in the node (TRADE_POWER_LEADER).

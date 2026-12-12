@@ -13355,6 +13355,30 @@ guiTypes = {
 					mercator_tooltip = "Province history: the dated history browser is not available yet."
 				}
 				guiButtonType = {
+					name = "tax_exploit"
+					position = { x = 74 y = 197 }
+					quadTextureSprite = "GFX_exploit_button"
+					mercator_when = "province_exploit_shown"
+					mercator_enabled_when = "province_exploit_tax"
+					mercator_tooltip = "Exploit tax development\n{province_exploit_tax_reason}"
+				}
+				guiButtonType = {
+					name = "production_exploit"
+					position = { x = 153 y = 197 }
+					quadTextureSprite = "GFX_exploit_button"
+					mercator_when = "province_exploit_shown"
+					mercator_enabled_when = "province_exploit_production"
+					mercator_tooltip = "Exploit production development\n{province_exploit_production_reason}"
+				}
+				guiButtonType = {
+					name = "manpower_exploit"
+					position = { x = 233 y = 197 }
+					quadTextureSprite = "GFX_exploit_button"
+					mercator_when = "province_exploit_shown"
+					mercator_enabled_when = "province_exploit_manpower"
+					mercator_tooltip = "Exploit manpower development\n{province_exploit_manpower_reason}"
+				}
+				guiButtonType = {
 					name = "tax_develop"
 					position = { x = 41 y = 177 }
 					quadTextureSprite = "GFX_development_button_tax"
