@@ -1381,14 +1381,13 @@ guiTypes = {
 				size = { x = 582 y = 600 }
 				mercator_when = "page_government&!reform_list_shown"
 				# interface/countrygovernmentview.gui government_change (10, 104) and government_upgrade (3, 150), with this
-				# window's (+7, +10). FUN_140f35910 enables government_change when the government allows it (FUN_1409759c0)
-				# and sets government_upgrade's frame to the country's rank, enabled when it can rise (FUN_1403167b0); neither
-				# action is simulated, so both stay disabled.
+				# window's (+7, +10). government_change is drawn enabled, as EU4 shows it at the start (its rule in FUN_140f35910
+				# is not applied). FUN_140f35910 sets government_upgrade's frame to the country's rank, enabled when it can rise
+				# (FUN_1403167b0, not simulated: disabled). Neither action is simulated.
 				guiButtonType = {
 					name = "government_change"
 					position = { x = 17 y = 114 }
 					quadTextureSprite = "GFX_change_government_type_button"
-					mercator_enabled_when = "simulation_available"
 					mercator_tooltip = "Change Government\\nChanging the government type is not simulated yet."
 				}
 				guiButtonType = {
