@@ -511,14 +511,73 @@ void main() {
 		// mean thickness across the line. When the second is the smaller, EU4 keeps it and spreads the name instead:
 		// k = 1 to 19 spaces after every character (DAT_141c3d974 is " "), keeping the widest spread whose width at that
 		// height is still under 0.7 L.
+		// EU4 then clips each line to the name's own pixels (FUN_140fd5b70 with FUN_141570230 and FUN_140fd3120): the
+		// line is rasterised as a Bresenham line between its truncated endpoints and only its longest unbroken stretch of
+		// points inside the province is kept, its first and last points becoming the line's ends. This is tried with the
+		// lines as fitted and shifted 3 texels either side along their normals (offsets -1, 0, +1 in that order; a shifted
+		// try needs all four shifted ends inside the map), a stretch replacing the kept one only when it has more points.
+		// For province names nothing outside the province counts as inside (FUN_1410af270 sets the sea byte +0x3a to 0);
+		// provinces with static flag +0x228 bit 0x10 would also count, which is not identified and not modelled.
+		std::vector<glm::ivec2> line_points;
 		const auto eu4_line_length = [&](size_t id) -> double {
 			auto const& m = sums[id];
 			auto const box = bounds[id];
 			const double dx = m.n * m.xx - m.x * m.x, dy = m.n * m.yy - m.y * m.y, cross = m.n * m.xy - m.x * m.y;
-			const double x0 = box.x, x1 = box.z + 1., y0 = box.y, y1 = box.w + 1.;
-			const double along_x = dx > 0. ? (x1 - x0) * (x1 - x0) * (1. + (cross / dx) * (cross / dx)) : 0.;
-			const double along_y = dy > 0. ? (y1 - y0) * (y1 - y0) * (1. + (cross / dy) * (cross / dy)) : 0.;
-			return std::sqrt(along_y < along_x * 1.2 ? along_x : along_y);
+			if(dx == 0. || dy == 0.) return 0.;
+			const float x0 = float(box.x), x1 = float(box.z + 1), y0 = float(box.y), y1 = float(box.w + 1);
+			const float mean_x = float(m.x / m.n), mean_y = float(m.y / m.n);
+			const float slope_yx = float(cross / dx), slope_xy = float(cross / dy);
+			const glm::vec4 fitted_a{x0, slope_yx * x0 + (mean_y - slope_yx * mean_x), x1, slope_yx * x1 + (mean_y - slope_yx * mean_x)};
+			const glm::vec4 fitted_b{slope_xy * y0 + (mean_x - slope_xy * mean_y), y0, slope_xy * y1 + (mean_x - slope_xy * mean_y), y1};
+			glm::vec4 kept_a = fitted_a, kept_b = fitted_b;
+			int count_a = 0, count_b = 0;
+			const auto walk = [&](glm::vec4 line, glm::vec4& kept, int& kept_count) {
+				int ax = int(line.x), ay = int(line.y), bx = int(line.z), by = int(line.w);
+				line_points.clear();
+				const int step_x = ax < bx ? 1 : -1, step_y = ay < by ? 1 : -1, span_x = std::abs(bx - ax), span_y = -std::abs(by - ay);
+				for(int error = span_x + span_y;;) {
+					line_points.push_back({ax, ay});
+					if(ax == bx && ay == by) break;
+					const int twice = 2 * error;
+					if(twice >= span_y) { error += span_y; ax += step_x; }
+					if(twice <= span_x) { error += span_x; ay += step_y; }
+				}
+				int best = 0, best_end = 0, current = 0;
+				for(size_t i = 0; i < line_points.size(); ++i) {
+					const auto point = line_points[i];
+					const bool in = point.x >= 0 && point.y >= 0 && point.x < map_size.x && point.y < map_size.y
+						&& size_t(province_at(point.x, point.y)) == id;
+					current = in ? current + 1 : 0;
+					if(current > best) { best = current; best_end = int(i); }
+				}
+				if(best > kept_count && best > 1) {
+					const auto first = line_points[size_t(best_end - best + 1)], last = line_points[size_t(best_end)];
+					kept = {float(first.x), float(first.y), float(last.x), float(last.y)};
+					kept_count = best;
+				}
+			};
+			for(int offset = -1; offset <= 1; ++offset) {
+				glm::vec4 line_a = fitted_a, line_b = fitted_b;
+				if(offset != 0) {
+					const glm::vec2 along_a{kept_a.z - kept_a.x, kept_a.w - kept_a.y}, along_b{kept_b.z - kept_b.x, kept_b.w - kept_b.y};
+					const float length_a = glm::length(along_a), length_b = glm::length(along_b);
+					if(length_a <= 0.f || length_b <= 0.f) continue;
+					const glm::vec2 shift_a = float(offset) * 3.f * glm::vec2(-along_a.y, along_a.x) / length_a;
+					const glm::vec2 shift_b = float(offset) * 3.f * glm::vec2(-along_b.y, along_b.x) / length_b;
+					line_a += glm::vec4(shift_a, shift_a);
+					line_b += glm::vec4(shift_b, shift_b);
+					const auto on_map = [&](glm::vec4 l) {
+						return l.x >= 0.f && l.y >= 0.f && l.z >= 0.f && l.w >= 0.f && l.x < float(map_size.x) && l.z < float(map_size.x)
+							&& l.y < float(map_size.y) && l.w < float(map_size.y);
+					};
+					if(!on_map(line_a) || !on_map(line_b)) continue;
+				}
+				walk(line_a, kept_a, count_a);
+				walk(line_b, kept_b, count_b);
+			}
+			const glm::vec2 da{kept_a.z - kept_a.x, kept_a.w - kept_a.y}, db{kept_b.z - kept_b.x, kept_b.w - kept_b.y};
+			const double along_a = double(da.x) * da.x + double(da.y) * da.y, along_b = double(db.x) * db.x + double(db.y) * db.y;
+			return std::sqrt(along_b < along_a * 1.2 ? along_a : along_b);
 		};
 		std::vector<uint16_t> depth;
 		std::vector<float> reach;
