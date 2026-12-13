@@ -129,6 +129,15 @@ Technology: technology_show_institutions now toggles the institution icons (EU4 
 | subject row (interactions_dropdown_button) | The selected-subject window: interactions, focus and tribute choices | Sim |
 | toggle_overlord | The overlord view (a subject looking at its overlord; it also shows the striped list overlay) | UI |
 
+### Estates
+
+| Button(s) | Needs | Kind |
+| --- | --- | --- |
+| Privilege slots (privilege_button / privilege_frame_button) | Granting (the privilege list window) and revoking; the sim has preview_can_revoke_privilege and the AI's grant/revoke | UI + Sim |
+| Crown land interactions (sale_of_titles, summon_the_diet, seize_land) | Using an interaction (the sim runs them for the AI); the enabled state from their triggers | UI + Sim |
+| agenda_state | Going to the agenda's target and the agenda's effects text | UI |
+| Estate row tooltips | Loyalty and influence breakdowns (EST_VAL_* terms) | UI |
+
 ### Peace window
 
 | Button(s) | Needs | Kind |

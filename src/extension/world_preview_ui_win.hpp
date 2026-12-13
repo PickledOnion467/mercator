@@ -1996,6 +1996,60 @@ class preview_world_interface {
 				if(row >= nation.estates.size()) return {};
 				if(field == "row_name") return nation.estates[row].first;
 				if(field == "row_icon") return std::to_wstring(nation.estates[row].second);
+				auto const& d = catalog.defines;
+				const auto whole_percent = [](double v, const wchar_t* colour) {
+					// FUN_14071cab0 / FUN_14071c7e0: the thousandths / 1000 toward zero, "-" before a negative, then "%§!".
+					const long long t = std::llround(v * 1000.0);
+					return std::wstring(colour) + (t < 0 ? L"-" : L"") + std::to_wstring(std::llabs(t) / 1000) + L"%\u00a7!";
+				};
+				const std::string key = row < nation.estate_keys.size() ? nation.estate_keys[row] : std::string{};
+				const double loyalty = row < nation.estate_loyalty.size() ? nation.estate_loyalty[row] : 0.0;
+				const double influence = row < nation.estate_influence.size() ? nation.estate_influence[row] : 0.0;
+				// Loyalty (FUN_14071cab0): §R below ESTATE_ANGRY_THRESHOLD, §Y below ESTATE_HAPPY_THRESHOLD, else §G.
+				if(field == "row_loyalty")
+					return whole_percent(loyalty, loyalty < d.get("NCountry.ESTATE_ANGRY_THRESHOLD", 30.0) ? L"\u00a7R" :
+						loyalty < d.get("NCountry.ESTATE_HAPPY_THRESHOLD", 60.0) ? L"\u00a7Y" : L"\u00a7G");
+				// Influence (FUN_14071c7e0): clamped to 0-100, §Y below ESTATE_DANGER_THRESHOLD, else §R.
+				if(field == "row_influence") {
+					const double shown = std::clamp(influence, 0.0, 100.0);
+					return whole_percent(shown, shown < d.get("NCountry.ESTATE_DANGER_THRESHOLD", 100.0) ? L"\u00a7Y" : L"\u00a7R");
+				}
+				// Privileges held, in definition order (eu4.exe keeps them in a map by privilege id).
+				std::vector<preview_catalog::privilege_def const*> held;
+				for(auto const& def : catalog.privilege_defs)
+					if(def.estate == key && std::ranges::find(nation.privilege_keys, def.key) != nation.privilege_keys.end()) held.push_back(&def);
+				// PRIVILEGES_COUNT "$NUM$ / $MAX$" (FUN_140f2af60); the maximum (FUN_14071e9b0) is ESTATE_PRIVILEGES_MAX_CONCURRENT
+				// + all_estate_possible_privileges + the estate's own <estate>_privilege_slots.
+				const std::string short_key = key.starts_with("estate_") ? key.substr(7) : key;
+				const long long most = std::llround(d.get("NCountry.ESTATE_PRIVILEGES_MAX_CONCURRENT", 6.0) +
+					preview_country_modifier(nation, "all_estate_possible_privileges") + preview_country_modifier(nation, short_key + "_privilege_slots"));
+				if(field == "row_privileges") return std::to_wstring(held.size()) + L" / " + std::to_wstring(most);
+				// privileges_list (FUN_140f2a250): each privilege held, then one empty slot while fewer than the maximum.
+				if(field.starts_with("row_privilege_")) {
+					const size_t slot = size_t(field[14] - '1');
+					const bool icon = field.ends_with("_icon"), name = field.ends_with("_name"), revocable = field.ends_with("_revocable");
+					const size_t slots = held.size() + (std::cmp_less(held.size(), most) ? 1 : 0);
+					if(slot >= slots) return {};
+					if(slot >= held.size()) return icon || name ? std::wstring{} : L"yes";
+					// FUN_140f26b30: a held privilege's buttons are disabled (drawn grey) unless it may be revoked (FUN_14071f430).
+					if(revocable) return preview_can_revoke_privilege(catalog, nation_country, *held[slot]) ? L"yes" : L"";
+					if(icon) return simple_fs::utf8_to_native(held[slot]->icon);
+					if(name) {
+						const auto text = catalog.event_texts.find(held[slot]->key);
+						return text != catalog.event_texts.end() && !text->second.empty() ? text->second : simple_fs::utf8_to_native(held[slot]->key);
+					}
+					return L"yes";
+				}
+				// modifier_icon_1-3 / modifier_desc_1-3: the loyalty tier's country modifier, scaled by influence.
+				if(field.starts_with("row_effect_")) {
+					const size_t slot = size_t(field[11] - '1');
+					const auto defs = catalog.estate_country_modifiers.find(key);
+					if(defs == catalog.estate_country_modifiers.end()) return {};
+					const auto lines = preview_estate_modifier_lines(catalog, nation, defs->second[preview_estate_loyalty_tier(catalog, loyalty)],
+						preview_estate_influence_scale(catalog, influence));
+					if(slot >= lines.size() || slot >= 3) return {};
+					return field.ends_with("_icon") ? lines[slot].first : lines[slot].second;
+				}
 				return {};
 			}
 			if(list == "accepted_cultures" || list == "other_cultures") {
@@ -3734,6 +3788,67 @@ class preview_world_interface {
 					owned_values.emplace_back("subjects_vassal_income", preview_two_decimals(vassal) + L"\u00a4");
 					owned_values.emplace_back("subjects_colony_income", preview_two_decimals(0) + L"\u00a4");
 					owned_values.emplace_back("subjects_total_income", preview_two_decimals(vassal) + L"\u00a4");
+				}
+				// Estates view header (countryestatesview): the land shares, the crown land level and the interactions.
+				if(!nation.estate_keys.empty()) {
+					// DEV_SHARE_VAL "$VAL|&0Y$" per estate (FUN_140f286e0) and for the crown, 100 less the estates (FUN_140f25390):
+					// whole percent toward zero (the 1444 capture's France shows 12.5 / 53.75 / 3.75 / 30 as 12 / 53 / 3 / 30).
+					const auto share_text = [](double v) {
+						const long long t = std::llround(v * 1000.0);
+						return std::wstring(L"\u00a7Y") + (t < 0 ? L"-" : L"") + std::to_wstring(std::llabs(t) / 1000) + L"%\u00a7!";
+					};
+					double estates_land = 0;
+					for(size_t est = 0; est < nation.estate_keys.size(); ++est) estates_land += est < nation.estate_land.size() ? nation.estate_land[est] : 0.0;
+					const double crown = 100.0 - estates_land;
+					size_t slot = 0;
+					static constexpr std::array<std::string_view, 6> frame_keys{"est_share_1_frame", "est_share_2_frame", "est_share_3_frame", "est_share_4_frame", "est_share_5_frame", "est_share_6_frame"};
+					static constexpr std::array<std::string_view, 6> crown_keys{"est_share_1_crown", "est_share_2_crown", "est_share_3_crown", "est_share_4_crown", "est_share_5_crown", "est_share_6_crown"};
+					static constexpr std::array<std::string_view, 6> text_keys{"est_share_1_text", "est_share_2_text", "est_share_3_text", "est_share_4_text", "est_share_5_text", "est_share_6_text"};
+					// The pie: counter-clockwise from 3 o'clock in estate order, the crown last (white); reversed for Mercator's
+					// clockwise pie, which then starts a quarter turn in.
+					std::wstring pie = L"@0.25;" + std::to_wstring(std::max(0.0, crown)) + L":255,255,255";
+					for(size_t est = nation.estate_keys.size(); est-- > 0;) {
+						const auto colour = catalog.estate_colors.contains(nation.estate_keys[est]) ? catalog.estate_colors.at(nation.estate_keys[est]) : std::array<int, 3>{};
+						pie += L";" + std::to_wstring(est < nation.estate_land.size() ? nation.estate_land[est] : 0.0) + L":" + std::to_wstring(colour[0]) + L"," +
+							std::to_wstring(colour[1]) + L"," + std::to_wstring(colour[2]);
+					}
+					owned_values.emplace_back("est_land_pie", pie);
+					for(size_t est = 0; est < nation.estate_keys.size() && slot + 1 < frame_keys.size(); ++est, ++slot) {
+						owned_values.emplace_back(std::string(frame_keys[slot]), std::to_wstring(est < nation.estates.size() ? nation.estates[est].second : 0));
+						owned_values.emplace_back(std::string(text_keys[slot]), share_text(est < nation.estate_land.size() ? nation.estate_land[est] : 0.0));
+					}
+					owned_values.emplace_back(std::string(crown_keys[slot]), L"yes");
+					owned_values.emplace_back(std::string(text_keys[slot]), share_text(crown));
+					// crown_land_modifier_icon/desc 1-4 (FUN_140f28e00): the bonus whose [range_from, range_to[ holds the crown land,
+					// else CROWN_LAND_NO_EFFECT in the first description.
+					static constexpr std::array<std::string_view, 4> crown_icon_keys{"est_crown_mod_1_icon", "est_crown_mod_2_icon", "est_crown_mod_3_icon", "est_crown_mod_4_icon"};
+					static constexpr std::array<std::string_view, 4> crown_text_keys{"est_crown_mod_1_text", "est_crown_mod_2_text", "est_crown_mod_3_text", "est_crown_mod_4_text"};
+					preview_catalog::crown_land_bonus const* level = nullptr;
+					for(auto const& bonus : catalog.crown_land_bonuses) if(crown >= bonus.from && crown < bonus.to) { level = &bonus; break; }
+					if(!level) {
+						const auto loc = catalog.event_texts.find("CROWN_LAND_NO_EFFECT");
+						owned_values.emplace_back(std::string(crown_text_keys[0]), loc != catalog.event_texts.end() && !loc->second.empty() ? loc->second : std::wstring(L"CROWN_LAND_NO_EFFECT"));
+					} else {
+						const auto lines = preview_estate_modifier_lines(catalog, nation, level->modifiers, 1.0);
+						for(size_t i = 0; i < lines.size() && i < crown_icon_keys.size(); ++i) {
+							owned_values.emplace_back(std::string(crown_icon_keys[i]), lines[i].first);
+							owned_values.emplace_back(std::string(crown_text_keys[i]), lines[i].second);
+						}
+					}
+					// crown_land_interactions: GFX_<key> per interaction (FUN_140f26c50).
+					static constexpr std::array<std::string_view, 3> interaction_keys{"est_interaction_1", "est_interaction_2", "est_interaction_3"};
+					static constexpr std::array<std::string_view, 3> interaction_names{"est_interaction_1_name", "est_interaction_2_name", "est_interaction_3_name"};
+					for(size_t i = 0; i < catalog.crown_land_interactions.size() && i < interaction_keys.size(); ++i) {
+						auto const& key = catalog.crown_land_interactions[i].key;
+						owned_values.emplace_back(std::string(interaction_keys[i]), simple_fs::utf8_to_native("GFX_" + key));
+						const auto loc = catalog.event_texts.find(key);
+						owned_values.emplace_back(std::string(interaction_names[i]), loc != catalog.event_texts.end() && !loc->second.empty() ? loc->second : simple_fs::utf8_to_native(key));
+					}
+					// agenda_icon: the estate of the active agenda.
+					if(nation.active_agenda >= 0 && size_t(nation.active_agenda) < catalog.estate_agendas.size())
+						for(size_t est = 0; est < nation.estate_keys.size(); ++est)
+							if(nation.estate_keys[est] == catalog.estate_agendas[size_t(nation.active_agenda)].estate && est < nation.estates.size())
+								owned_values.emplace_back("est_agenda_frame", std::to_wstring(nation.estates[est].second));
 				}
 				// Leader rows: the start leaders are men without an army, so gender frame 2, "---", dismiss enabled.
 				owned_values.emplace_back("mil_leader_gender_frame", L"2");

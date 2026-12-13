@@ -396,6 +396,28 @@ Differences left:
 | Auvergne income, total | 0.47, 3.09 | 0.46, 3.08 | Monthly tax differs slightly |
 | Bonus column crown | a crown icon per row | none | Not found in subject_item's widgets; source not traced |
 
+### Estates tab (05_country_tab_13)
+
+Matches EU4: the estate rows' pitch and place (estate_items_gridbox at y -17 with 130 px slots), each estate's name
+(custom_name, so France's burghers are the Bourgeoisie), loyalty and influence in EU4's colours (FUN_14071cab0 /
+FUN_14071c7e0), the privilege count against ESTATE_PRIVILEGES_MAX_CONCURRENT plus slot modifiers, the privilege slots (held
+privileges, then one empty slot; a held one is grey while it cannot be revoked, as the nobles' Strong Duchies are at 50
+loyalty and 61 influence), the loyalty tier's country modifier scaled by influence (clergy +5.0% tax, nobles +20.0%
+manpower recovery, burghers +5.0% trade efficiency; a faction's influence modifier stays hidden without the faction), the
+land shares cut to whole percent (12 / 53 / 3 / 30), the land pie with its overlay, crown land "No Effect" at 30%, and
+the three crown land interactions. Estate names and the rows' text are pixel-exact.
+
+Differences left:
+
+| Item | EU4 | Mercator | Cause |
+| --- | --- | --- | --- |
+| Scaled icons (land shares at 0.5, loyalty 1.2, influence 1.4, effects 0.5) | smoothed | sharper, edges differ by a pixel | Mercator's sprite scaling filters differently from EU4's texture sampling (all tabs) |
+| Pie slices | soft edges | hard edges | Mercator's pie is drawn per pixel with 4x4 coverage, EU4's is a textured mesh |
+| Crown land interaction buttons | enabled state from FUN_1404128b0 | always drawn enabled | The interactions' triggers are not checked for the button state yet |
+| Agenda | (none at the start) | icon only when an agenda is active | agenda_effects and agenda_state are not drawn yet |
+| France's estates | decided | estates_known is false | estate_nomadic_tribes' trigger reads has_country_modifier, which the start state cannot decide; the page no longer shows the note |
+| Modifier colours | good/bad per modifier | positive green, negative red | Modifiers whose negative value is good (costs) would show red |
+
 ## Input
 
 - EU4's province window tabs need the button held (a 60 ms SendInput press did nothing; a press held for one second worked).

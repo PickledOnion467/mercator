@@ -350,6 +350,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 							else if(f.key == "influence") def.influence = preview_script_number(f.value);
 							else if(f.key == "land_share") def.land_share = preview_script_number(f.value);
 							else if(f.key == "cooldown_years") def.cooldown_years = preview_script_number(f.value);
+							else if(f.key == "icon") def.icon = f.value;
 							else if(f.key == "max_absolutism") def.modifiers.emplace_back("max_absolutism", preview_script_number(f.value));
 						} else if(f.key == "is_valid") def.is_valid = field;
 						else if(f.key == "can_select") def.can_select = field;
@@ -361,7 +362,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 							for(auto m = f.first_child; m; m = doc.nodes[m].next_sibling)
 								if(!doc.nodes[m].block) def.modifiers.emplace_back(doc.nodes[m].key, preview_script_number(doc.nodes[m].value));
 					}
-					if(!def.estate.empty()) catalog.privilege_defs.push_back(std::move(def));
+					if(!def.estate.empty()) { catalog.event_texts.try_emplace(def.key); catalog.privilege_defs.push_back(std::move(def)); }
 				}
 				std::string estate;
 				double influence = 0;
@@ -407,7 +408,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					else if(n.block && n.key == "effect") it.effect = f;
 					else if(n.block && n.key == "ai_will_do") it.ai_will_do = f;
 				}
-				if(!it.key.empty()) catalog.crown_land_interactions.push_back(std::move(it));
+				if(!it.key.empty()) { catalog.event_texts.try_emplace(it.key); catalog.crown_land_interactions.push_back(std::move(it)); }
 			}
 		}
 		// Estate agendas (common/estate_agendas): each top-level block is an agenda, its estate the key's estate_* prefix
@@ -512,7 +513,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			const auto path = files.resolve(entry);
 			read_preview_estates(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), estates);
 		}
-		for(auto const& estate : estates) extra_terms.push_back(estate.key);
+		for(auto const& estate : estates) { extra_terms.push_back(estate.key); catalog.estate_colors[estate.key] = estate.color; }
+		for(auto const& estate : estates) for(auto const& name : estate.custom_names) extra_terms.push_back(name.second);
 		for(auto const& entry : files.list("history/countries", ".txt")) {
 			const auto stem = entry.stem().string();
 			if(stem.size() >= 3) country_history_paths.try_emplace(stem.substr(0, 3), files.resolve(entry));
@@ -2103,6 +2105,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			catalog.event_texts.try_emplace(key);
 		// The government view's promoted-culture count (FUN_140f35910: accepted_culture_slots).
 		catalog.event_texts.try_emplace("ACCEPTED_CULTURES_COUNT");
+		catalog.event_texts.try_emplace("CROWN_LAND_NO_EFFECT");
 		fill_preview_localisation(files, catalog.event_texts);
 		for(auto const& [name, effects] : province_rules.static_modifiers) catalog.named_modifiers.try_emplace(name, effects.modifiers);
 		for(size_t tree = 0; tree < technologies.size(); ++tree)
@@ -2719,7 +2722,18 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 							undecided_estates << definition.tag << '\t' << estate.key << '\t' << leaf(leaf, estate.trigger) << '\n';
 				}
 				for(auto const& estate : estates)
-					if(std::ranges::find(present, estate.key) != present.end()) { entry.estates.emplace_back(term(estate.key), estate.icon); entry.estate_keys.push_back(estate.key); }
+					if(std::ranges::find(present, estate.key) != present.end()) {
+						// The shown name: the first custom_name whose trigger holds (France's burghers are estate_bourgeoisie);
+						// an undecided trigger before any match keeps the estate's own name.
+						std::string name_key = estate.key;
+						for(auto const& [condition, desc] : estate.custom_names) {
+							const auto holds = preview_evaluate_start_condition(condition, start);
+							if(!holds) break;
+							if(*holds) { name_key = desc; break; }
+						}
+						entry.estates.emplace_back(term(name_key), estate.icon);
+						entry.estate_keys.push_back(estate.key);
+					}
 				// The centre-of-trade influence terms (EST_VAL_COT) are left out of the land split and added after: centres of
 				// trade are not set yet when eu4.exe distributes the land (1445 save: 23 of 24 countries whose land no privilege
 				// or seizure changed match, 11 with them counted; e.g. Alsace church 35 / nobles 23.33 / burghers 11.67).

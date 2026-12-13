@@ -12197,6 +12197,8 @@ guiTypes = {
 				position = { x = 0 y = 0 }
 				size = { x = 582 y = 600 }
 				mercator_when = "page_estates"
+				# interface/countryestatesview.gui (countryestatesview at -3, 140) with this window's (+4, +10): the EU4 capture
+				# has the estate_header sprite at (10, 256) on screen, so EU4 x/y + (4, 10) is this page's frame.
 				iconType = {
 					name = "estates_header"
 					position = { x = 17 y = 126 }
@@ -12205,7 +12207,9 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "estates_land_title"
 					position = { x = 39 y = 126 }
-					size = { x = 200 y = 20 }
+					size = { x = 208 y = 45 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_18"
 					format = "center"
 					text = "Estate Land"
@@ -12213,7 +12217,9 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "estates_crownland_title"
 					position = { x = 277 y = 126 }
-					size = { x = 130 y = 20 }
+					size = { x = 138 y = 45 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_18"
 					format = "center"
 					text = "Crownland"
@@ -12221,66 +12227,301 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "estates_agenda_title"
 					position = { x = 426 y = 126 }
-					size = { x = 100 y = 20 }
+					size = { x = 108 y = 45 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_18"
 					format = "center"
 					text = "Agenda"
 				}
-				instantTextBoxType = {
-					name = "estates_crownland_value"
-					position = { x = 277 y = 160 }
-					size = { x = 140 y = 20 }
-					font = "vic_18"
-					format = "center"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Crownland: not simulated yet."
+				# dev_share_pie_chart (GFX_ledger_piechart_default): FUN_140f286e0 gives it every estate's land share and the crown's.
+				# The capture's disc is the 64 px box at (15, 291) on screen, drawn counter-clockwise from 3 o'clock in estate order
+				# with the crown last; Mercator's pie runs clockwise, so the slices come reversed and start a quarter turn in.
+				iconType = {
+					name = "estates_land_pie"
+					position = { x = 22 y = 161 }
+					size = { x = 64 y = 64 }
+					mercator_pie = "est_land_pie"
+					mercator_when = "est_land_pie"
+				}
+				iconType = {
+					name = "estates_land_pie_overlay"
+					# dev_share_pie_chart_overlays (0, 141, scale 1.7).
+					position = { x = 4 y = 151 }
+					spriteType = "GFX_no_personality_chart_overlay"
+					scale = 1.7
+					mercator_when = "est_land_pie"
+				}
+				# estates_dev_share_gridbox (86, 140): slots of 58 x 30, three to a row (estate_dev_share_item), the crown last.
+				iconType = {
+					name = "estates_share_1_icon"
+					position = { x = 90 y = 156 }
+					spriteType = "GFX_estates_icons_colour-stroke"
+					scale = 0.5
+					mercator_frame_binding = "est_share_1_frame"
+					mercator_when = "est_share_1_frame"
+				}
+				iconType = {
+					name = "estates_share_1_crown"
+					position = { x = 90 y = 156 }
+					spriteType = "GFX_crownland"
+					scale = 0.5
+					mercator_when = "est_share_1_crown"
 				}
 				instantTextBoxType = {
-					name = "estates_agenda_value"
-					position = { x = 426 y = 160 }
-					size = { x = 110 y = 20 }
+					name = "estates_share_1_text"
+					position = { x = 110 y = 155 }
+					size = { x = 56 y = 46 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_18"
-					format = "center"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Estate agendas: not simulated yet."
+					format = "left"
+					mercator_binding = "est_share_1_text"
+				}
+				iconType = {
+					name = "estates_share_2_icon"
+					position = { x = 148 y = 156 }
+					spriteType = "GFX_estates_icons_colour-stroke"
+					scale = 0.5
+					mercator_frame_binding = "est_share_2_frame"
+					mercator_when = "est_share_2_frame"
+				}
+				iconType = {
+					name = "estates_share_2_crown"
+					position = { x = 148 y = 156 }
+					spriteType = "GFX_crownland"
+					scale = 0.5
+					mercator_when = "est_share_2_crown"
 				}
 				instantTextBoxType = {
-					name = "estates_undecided"
-					position = { x = 40 y = 222 }
-					size = { x = 500 y = 20 }
+					name = "estates_share_2_text"
+					position = { x = 168 y = 155 }
+					size = { x = 56 y = 46 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_18"
-					text = "Some estates depend on conditions Mercator cannot decide yet."
-					mercator_color = "150 140 120"
-					mercator_when = "!nation_estates_known"
+					format = "left"
+					mercator_binding = "est_share_2_text"
+				}
+				iconType = {
+					name = "estates_share_3_icon"
+					position = { x = 206 y = 156 }
+					spriteType = "GFX_estates_icons_colour-stroke"
+					scale = 0.5
+					mercator_frame_binding = "est_share_3_frame"
+					mercator_when = "est_share_3_frame"
+				}
+				iconType = {
+					name = "estates_share_3_crown"
+					position = { x = 206 y = 156 }
+					spriteType = "GFX_crownland"
+					scale = 0.5
+					mercator_when = "est_share_3_crown"
+				}
+				instantTextBoxType = {
+					name = "estates_share_3_text"
+					position = { x = 226 y = 155 }
+					size = { x = 56 y = 46 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "est_share_3_text"
+				}
+				iconType = {
+					name = "estates_share_4_icon"
+					position = { x = 90 y = 186 }
+					spriteType = "GFX_estates_icons_colour-stroke"
+					scale = 0.5
+					mercator_frame_binding = "est_share_4_frame"
+					mercator_when = "est_share_4_frame"
+				}
+				iconType = {
+					name = "estates_share_4_crown"
+					position = { x = 90 y = 186 }
+					spriteType = "GFX_crownland"
+					scale = 0.5
+					mercator_when = "est_share_4_crown"
+				}
+				instantTextBoxType = {
+					name = "estates_share_4_text"
+					position = { x = 110 y = 185 }
+					size = { x = 56 y = 46 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "est_share_4_text"
+				}
+				iconType = {
+					name = "estates_share_5_icon"
+					position = { x = 148 y = 186 }
+					spriteType = "GFX_estates_icons_colour-stroke"
+					scale = 0.5
+					mercator_frame_binding = "est_share_5_frame"
+					mercator_when = "est_share_5_frame"
+				}
+				iconType = {
+					name = "estates_share_5_crown"
+					position = { x = 148 y = 186 }
+					spriteType = "GFX_crownland"
+					scale = 0.5
+					mercator_when = "est_share_5_crown"
+				}
+				instantTextBoxType = {
+					name = "estates_share_5_text"
+					position = { x = 168 y = 185 }
+					size = { x = 56 y = 46 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "est_share_5_text"
+				}
+				iconType = {
+					name = "estates_share_6_icon"
+					position = { x = 206 y = 186 }
+					spriteType = "GFX_estates_icons_colour-stroke"
+					scale = 0.5
+					mercator_frame_binding = "est_share_6_frame"
+					mercator_when = "est_share_6_frame"
+				}
+				iconType = {
+					name = "estates_share_6_crown"
+					position = { x = 206 y = 186 }
+					spriteType = "GFX_crownland"
+					scale = 0.5
+					mercator_when = "est_share_6_crown"
+				}
+				instantTextBoxType = {
+					name = "estates_share_6_text"
+					position = { x = 226 y = 185 }
+					size = { x = 56 y = 46 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "est_share_6_text"
+				}
+				# crown_land_modifier_icon/desc 1-4 (FUN_140f28e00): the crown land level's modifiers, or CROWN_LAND_NO_EFFECT.
+				iconType = {
+					name = "estates_crown_mod_1_icon"
+					position = { x = 274 y = 147 }
+					size = { x = 32 y = 32 }
+					mercator_sprite_binding = "est_crown_mod_1_icon"
+				}
+				instantTextBoxType = {
+					name = "estates_crown_mod_1_text"
+					position = { x = 304 y = 147 }
+					size = { x = 112 y = 40 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "est_crown_mod_1_text"
+				}
+				iconType = {
+					name = "estates_crown_mod_2_icon"
+					position = { x = 274 y = 165 }
+					size = { x = 32 y = 32 }
+					mercator_sprite_binding = "est_crown_mod_2_icon"
+				}
+				instantTextBoxType = {
+					name = "estates_crown_mod_2_text"
+					position = { x = 304 y = 165 }
+					size = { x = 62 y = 40 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "est_crown_mod_2_text"
+				}
+				iconType = {
+					name = "estates_crown_mod_3_icon"
+					position = { x = 349 y = 147 }
+					size = { x = 32 y = 32 }
+					mercator_sprite_binding = "est_crown_mod_3_icon"
+				}
+				instantTextBoxType = {
+					name = "estates_crown_mod_3_text"
+					position = { x = 377 y = 147 }
+					size = { x = 72 y = 40 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "est_crown_mod_3_text"
+				}
+				iconType = {
+					name = "estates_crown_mod_4_icon"
+					position = { x = 349 y = 165 }
+					size = { x = 32 y = 32 }
+					mercator_sprite_binding = "est_crown_mod_4_icon"
+				}
+				instantTextBoxType = {
+					name = "estates_crown_mod_4_text"
+					position = { x = 377 y = 165 }
+					size = { x = 72 y = 40 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "est_crown_mod_4_text"
+				}
+				# crown_land_interactions (270, 180): GFX_<interaction key>, 48 x 48 slots, shown once the country has an estate.
+				guiButtonType = {
+					name = "estates_interaction_1"
+					position = { x = 274 y = 190 }
+					mercator_sprite_binding = "est_interaction_1"
+					mercator_tooltip = "{est_interaction_1_name}"
+				}
+				guiButtonType = {
+					name = "estates_interaction_2"
+					position = { x = 322 y = 190 }
+					mercator_sprite_binding = "est_interaction_2"
+					mercator_tooltip = "{est_interaction_2_name}"
+				}
+				guiButtonType = {
+					name = "estates_interaction_3"
+					position = { x = 370 y = 190 }
+					mercator_sprite_binding = "est_interaction_3"
+					mercator_tooltip = "{est_interaction_3_name}"
+				}
+				iconType = {
+					name = "estates_agenda_icon"
+					position = { x = 434 y = 190 }
+					spriteType = "GFX_estates_icons"
+					mercator_frame_binding = "est_agenda_frame"
+					mercator_when = "est_agenda_frame"
 				}
 				listBoxType = {
 					name = "estates_list"
-					position = { x = 34 y = 250 }
-					size = { x = 540 y = 300 }
+					# estates_listbox (30, 240) and its estate_items_gridbox (0, -17; slots of 300 x 130, one to a row).
+					position = { x = 34 y = 233 }
+					size = { x = 540 y = 317 }
 					# interface/countryestatesview.gui estates_listbox's if_resolution (300 / 150 / 150 px), grown in code
 					# (FUN_140f27b20) by countryestatesview_scaling_large/huge_min_inc: +300 from 900 px tall, +500 from 1080 px.
 					if_resolution = {
 						min_height = 868
 						max_height = 899
-						size = { x = 540 y = 150 }
+						size = { x = 540 y = 167 }
 					}
 					if_resolution = {
 						min_height = 900
 						max_height = 1079
-						size = { x = 540 y = 450 }
+						size = { x = 540 y = 467 }
 					}
 					if_resolution = {
 						min_height = 1080
-						size = { x = 540 y = 650 }
+						size = { x = 540 y = 667 }
 					}
 					mercator_repeat = "estates"
 					clipping = "yes"
 					containerWindowType = {
 						name = "estates_row"
+						# estate_item (-28, 10) inside its 300 x 130 slot.
 						position = { x = 0 y = 0 }
-						size = { x = 540 y = 140 }
+						size = { x = 540 y = 130 }
 						iconType = {
 							name = "estates_row_entry"
 							position = { x = -18 y = 20 }
@@ -12296,49 +12537,216 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "estates_row_name"
 							position = { x = 46 y = 35 }
-							size = { x = 300 y = 20 }
+							size = { x = 208 y = 23 }
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
 							font = "vic_18"
+							format = "left"
 							mercator_binding = "row_name"
-							mercator_color = "237 207 146"
-							mercator_shadow = "yes"
+						}
+						instantTextBoxType = {
+							name = "estates_row_privileges_count"
+							position = { x = 422 y = 38 }
+							size = { x = 60 y = 20 }
+							font = "vic_18"
+							format = "center"
+							mercator_valign = "top"
+							mercator_binding = "row_privileges"
 						}
 						iconType = {
 							name = "estates_row_loyalty_icon"
 							position = { x = 17 y = 73 }
 							spriteType = "GFX_text_estate_loyalty"
-							mercator_tooltip = "Loyalty: not simulated yet."
+							scale = 1.2
+							mercator_tooltip = "Loyalty"
 						}
 						instantTextBoxType = {
 							name = "estates_row_loyalty"
 							position = { x = 37 y = 67 }
-							size = { x = 60 y = 20 }
+							size = { x = 52 y = 23 }
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
 							font = "vic_18"
-							text = "-"
-							mercator_color = "150 140 120"
-							mercator_tooltip = "Loyalty: not simulated yet."
+							format = "left"
+							mercator_binding = "row_loyalty"
 						}
 						iconType = {
 							name = "estates_row_influence_icon"
 							position = { x = 117 y = 73 }
 							spriteType = "GFX_text_estate_influence"
-							mercator_tooltip = "Influence: not simulated yet."
+							scale = 1.4
+							mercator_tooltip = "Influence"
 						}
 						instantTextBoxType = {
 							name = "estates_row_influence"
 							position = { x = 138 y = 67 }
-							size = { x = 60 y = 20 }
+							size = { x = 52 y = 23 }
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
 							font = "vic_18"
-							text = "-"
-							mercator_color = "150 140 120"
-							mercator_tooltip = "Influence: not simulated yet."
+							format = "left"
+							mercator_binding = "row_influence"
+						}
+						iconType = {
+							name = "estates_row_effect_1_icon"
+							position = { x = 204 y = 63 }
+							size = { x = 32 y = 32 }
+							mercator_sprite_binding = "row_effect_1_icon"
 						}
 						instantTextBoxType = {
-							name = "estates_row_privileges"
-							position = { x = 30 y = 100 }
-							size = { x = 480 y = 20 }
+							name = "estates_row_effect_1_text"
+							position = { x = 230 y = 67 }
+							size = { x = 72 y = 40 }
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
 							font = "vic_18"
-							text = "Privileges are chosen in play; none at the start date."
-							mercator_color = "150 140 120"
+							format = "left"
+							mercator_binding = "row_effect_1_text"
+						}
+						iconType = {
+							name = "estates_row_effect_2_icon"
+							position = { x = 302 y = 63 }
+							size = { x = 32 y = 32 }
+							mercator_sprite_binding = "row_effect_2_icon"
+						}
+						instantTextBoxType = {
+							name = "estates_row_effect_2_text"
+							position = { x = 327 y = 67 }
+							size = { x = 72 y = 40 }
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
+							font = "vic_18"
+							format = "left"
+							mercator_binding = "row_effect_2_text"
+						}
+						iconType = {
+							name = "estates_row_effect_3_icon"
+							position = { x = 392 y = 60 }
+							size = { x = 38 y = 38 }
+							mercator_sprite_binding = "row_effect_3_icon"
+						}
+						instantTextBoxType = {
+							name = "estates_row_effect_3_text"
+							position = { x = 422 y = 67 }
+							size = { x = 72 y = 40 }
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
+							font = "vic_18"
+							format = "left"
+							mercator_binding = "row_effect_3_text"
+						}
+						# privileges_list (34, 78): the privileges held, then one empty slot while fewer than the maximum (FUN_140f2a250).
+						guiButtonType = {
+							name = "estates_row_privilege_1"
+							mercator_enabled_when = "row_privilege_1_revocable"
+							position = { x = 6 y = 88 }
+							spriteType = "GFX_privilege_blank"
+							mercator_when = "row_privilege_1"
+						}
+						guiButtonType = {
+							name = "estates_row_privilege_1_icon"
+							mercator_enabled_when = "row_privilege_1_revocable"
+							position = { x = 3 y = 89 }
+							mercator_sprite_binding = "row_privilege_1_icon"
+							mercator_tooltip = "{row_privilege_1_name}"
+						}
+						guiButtonType = {
+							name = "estates_row_privilege_2"
+							mercator_enabled_when = "row_privilege_2_revocable"
+							position = { x = 54 y = 88 }
+							spriteType = "GFX_privilege_blank"
+							mercator_when = "row_privilege_2"
+						}
+						guiButtonType = {
+							name = "estates_row_privilege_2_icon"
+							mercator_enabled_when = "row_privilege_2_revocable"
+							position = { x = 51 y = 89 }
+							mercator_sprite_binding = "row_privilege_2_icon"
+							mercator_tooltip = "{row_privilege_2_name}"
+						}
+						guiButtonType = {
+							name = "estates_row_privilege_3"
+							mercator_enabled_when = "row_privilege_3_revocable"
+							position = { x = 102 y = 88 }
+							spriteType = "GFX_privilege_blank"
+							mercator_when = "row_privilege_3"
+						}
+						guiButtonType = {
+							name = "estates_row_privilege_3_icon"
+							mercator_enabled_when = "row_privilege_3_revocable"
+							position = { x = 99 y = 89 }
+							mercator_sprite_binding = "row_privilege_3_icon"
+							mercator_tooltip = "{row_privilege_3_name}"
+						}
+						guiButtonType = {
+							name = "estates_row_privilege_4"
+							mercator_enabled_when = "row_privilege_4_revocable"
+							position = { x = 150 y = 88 }
+							spriteType = "GFX_privilege_blank"
+							mercator_when = "row_privilege_4"
+						}
+						guiButtonType = {
+							name = "estates_row_privilege_4_icon"
+							mercator_enabled_when = "row_privilege_4_revocable"
+							position = { x = 147 y = 89 }
+							mercator_sprite_binding = "row_privilege_4_icon"
+							mercator_tooltip = "{row_privilege_4_name}"
+						}
+						guiButtonType = {
+							name = "estates_row_privilege_5"
+							mercator_enabled_when = "row_privilege_5_revocable"
+							position = { x = 198 y = 88 }
+							spriteType = "GFX_privilege_blank"
+							mercator_when = "row_privilege_5"
+						}
+						guiButtonType = {
+							name = "estates_row_privilege_5_icon"
+							mercator_enabled_when = "row_privilege_5_revocable"
+							position = { x = 195 y = 89 }
+							mercator_sprite_binding = "row_privilege_5_icon"
+							mercator_tooltip = "{row_privilege_5_name}"
+						}
+						guiButtonType = {
+							name = "estates_row_privilege_6"
+							mercator_enabled_when = "row_privilege_6_revocable"
+							position = { x = 246 y = 88 }
+							spriteType = "GFX_privilege_blank"
+							mercator_when = "row_privilege_6"
+						}
+						guiButtonType = {
+							name = "estates_row_privilege_6_icon"
+							mercator_enabled_when = "row_privilege_6_revocable"
+							position = { x = 243 y = 89 }
+							mercator_sprite_binding = "row_privilege_6_icon"
+							mercator_tooltip = "{row_privilege_6_name}"
+						}
+						guiButtonType = {
+							name = "estates_row_privilege_7"
+							mercator_enabled_when = "row_privilege_7_revocable"
+							position = { x = 294 y = 88 }
+							spriteType = "GFX_privilege_blank"
+							mercator_when = "row_privilege_7"
+						}
+						guiButtonType = {
+							name = "estates_row_privilege_7_icon"
+							mercator_enabled_when = "row_privilege_7_revocable"
+							position = { x = 291 y = 89 }
+							mercator_sprite_binding = "row_privilege_7_icon"
+							mercator_tooltip = "{row_privilege_7_name}"
+						}
+						guiButtonType = {
+							name = "estates_row_privilege_8"
+							mercator_enabled_when = "row_privilege_8_revocable"
+							position = { x = 342 y = 88 }
+							spriteType = "GFX_privilege_blank"
+							mercator_when = "row_privilege_8"
+						}
+						guiButtonType = {
+							name = "estates_row_privilege_8_icon"
+							mercator_enabled_when = "row_privilege_8_revocable"
+							position = { x = 339 y = 89 }
+							mercator_sprite_binding = "row_privilege_8_icon"
+							mercator_tooltip = "{row_privilege_8_name}"
 						}
 					}
 				}

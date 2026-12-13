@@ -7145,8 +7145,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						: std::ranges::none_of(french.reforms, [](auto const& r) { return r.name == L"French Feudalism"; })) &&
 					french.accepted_cultures.size() >= 3 &&
 					french.accepted_cultures[0].development > 0, "French reforms or accepted cultures not read from the country history");
+				// The burghers show their custom_name estate_bourgeoisie (trigger culture_group = french), as EU4 names them.
 				require(std::ranges::count_if(french.estates, [](auto const& estate) {
-					return estate.first == L"Nobility" || estate.first == L"Clergy" || estate.first == L"Burghers";
+					return estate.first == L"Nobility" || estate.first == L"Clergy" || estate.first == L"Bourgeoisie";
 				}) == 3, "French estates not decided from the estate triggers and starting reforms");
 				require(french.merchants == 2 && std::abs(french.trade_efficiency_bonus) < 1e-9,
 					"French merchants or trade efficiency not derived from base_values");

@@ -1098,13 +1098,14 @@ struct preview_catalog {
 	double city_tax_term = 0.25, core_tax_term = 0.75, same_group_tax_term = -0.15, other_culture_tax_term = -0.33;
 	// common/estates country_modifier_happy / _neutral / _angry per estate key (index 0 happy, 1 neutral, 2 angry).
 	std::unordered_map<std::string, std::array<std::vector<std::pair<std::string, double>>, 3>> estate_country_modifiers;
+	std::unordered_map<std::string, std::array<int, 3>> estate_colors; // common/estates `color` per estate key
 	// An estate's loyalty equilibrium terms: estates_preload loyalty modifier definitions (a country modifier x 100 when the
 	// trigger holds) and the estate's loyalty_modifier blocks (flat loyalty when the trigger holds). trigger 0: always.
 	struct estate_loyalty_term { uint32_t document = 0, trigger = 0; std::string modifier; double loyalty = 0; };
 	std::unordered_map<std::string, std::vector<estate_loyalty_term>> estate_loyalty_terms;
 	// Estate privileges (common/estate_privileges): the estate is the key's prefix; nodes in event_documents[document].
 	struct privilege_def {
-		std::string key, estate;
+		std::string key, estate, icon; // icon: the privilege's sprite in the estates view (privilege_french_strong_duchies)
 		uint32_t document = 0, is_valid = 0, can_select = 0, ai_will_do = 0, on_granted = 0, can_revoke = 0, on_revoked = 0;
 		double loyalty = 0, influence = 0, land_share = 0, cooldown_years = 0;
 		std::vector<std::pair<std::string, double>> modifiers; // benefits, penalties and max_absolutism

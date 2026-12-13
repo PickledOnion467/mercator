@@ -143,20 +143,49 @@ inline void preview_sync_emperor_bonuses(preview_catalog& catalog) {
 // _angry below ESTATE_ANGRY_THRESHOLD (30), _neutral between, scaled by the estate's influence (FUN_140717910, influence
 // clamped to 0-100): 0 at 0, 0.25 below ESTATE_INFLUENCE_LEVEL_1 (20), 0.5 below LEVEL_2 (40), 0.75 below LEVEL_3 (60),
 // else 1. The clergy's neutral +0.2 tax at 20-40 influence (+0.1) is the tax the 1445.2.2 save shows beyond the rest.
-inline void preview_sync_estate_modifiers(preview_catalog& catalog) {
+inline double preview_estate_influence_scale(preview_catalog const& catalog, double influence) {
 	auto const& d = catalog.defines;
-	const double happy = d.get("NCountry.ESTATE_HAPPY_THRESHOLD", 60.0), angry = d.get("NCountry.ESTATE_ANGRY_THRESHOLD", 30.0);
 	const double level1 = d.get("NCountry.ESTATE_INFLUENCE_LEVEL_1", 20.0), level2 = d.get("NCountry.ESTATE_INFLUENCE_LEVEL_2", 40.0),
 		level3 = d.get("NCountry.ESTATE_INFLUENCE_LEVEL_3", 60.0);
+	influence = std::clamp(influence, 0.0, 100.0);
+	return influence == 0 ? 0.0 : influence < level1 ? 0.25 : influence < level2 ? 0.5 : influence < level3 ? 0.75 : 1.0;
+}
+// The loyalty tier of an estate's country modifier: 0 happy, 1 neutral, 2 angry (FUN_140f2af60 picks the estate's
+// definition +0x38 / +0x118 / +0x1f8 the same way).
+inline size_t preview_estate_loyalty_tier(preview_catalog const& catalog, double loyalty) {
+	auto const& d = catalog.defines;
+	return loyalty >= d.get("NCountry.ESTATE_HAPPY_THRESHOLD", 60.0) ? 0 : loyalty < d.get("NCountry.ESTATE_ANGRY_THRESHOLD", 30.0) ? 2 : 1;
+}
+// Lines of a modifier as the estates view shows them (FUN_140f2af60's estate effects, FUN_140f28e00's crown land
+// level): the icon ideas_EU4/<modifier>.dds (FUN_1408efc40) and the value as FUN_1408e6c70 prints it, "+5.0%" in the
+// signed colour; zero terms are left out. FUN_1408eae50 hides a faction's influence modifier (rr_royalists_influence,
+// the modifier's faction at +0x58) unless the country has that faction.
+inline std::vector<std::pair<std::wstring, std::wstring>> preview_estate_modifier_lines(preview_catalog const& catalog, preview_country const& c,
+		std::vector<std::pair<std::string, double>> const& terms, double scale) {
+	std::vector<std::pair<std::wstring, std::wstring>> lines;
+	for(auto const& [key, value] : terms) {
+		if(key.ends_with("_influence")) {
+			const auto faction = key.substr(0, key.size() - 10);
+			if(catalog.faction_defs.contains(faction) && std::ranges::none_of(c.factions, [&](auto const& f) { return f.first == faction; })) continue;
+		}
+		const double shown = preview_fixed_term(value, scale);
+		if(shown == 0) continue;
+		lines.emplace_back(simple_fs::utf8_to_native("gfx/interface/ideas_EU4/" + key + ".dds"),
+			std::wstring(shown > 0 ? L"\u00a7G" : L"\u00a7R") + simple_fs::utf8_to_native(preview_tradition_value_text(key, shown)) + L"\u00a7!");
+	}
+	return lines;
+}
+inline void preview_sync_estate_modifiers(preview_catalog& catalog) {
+	auto const& d = catalog.defines;
+	const double angry = d.get("NCountry.ESTATE_ANGRY_THRESHOLD", 30.0);
 	for(auto& c : catalog.countries) {
 		std::unordered_map<std::string, double> want;
 		for(size_t e = 0; c.owned && e < c.estate_keys.size(); ++e) {
 			const auto defs = catalog.estate_country_modifiers.find(c.estate_keys[e]);
 			if(defs == catalog.estate_country_modifiers.end()) continue;
 			const double loyalty = e < c.estate_loyalty.size() ? c.estate_loyalty[e] : angry;
-			const double influence = std::clamp(e < c.estate_influence.size() ? c.estate_influence[e] : 0.0, 0.0, 100.0);
-			const double scale = influence == 0 ? 0.0 : influence < level1 ? 0.25 : influence < level2 ? 0.5 : influence < level3 ? 0.75 : 1.0;
-			auto const& terms = defs->second[loyalty >= happy ? 0 : loyalty < angry ? 2 : 1];
+			const double scale = preview_estate_influence_scale(catalog, e < c.estate_influence.size() ? c.estate_influence[e] : 0.0);
+			auto const& terms = defs->second[preview_estate_loyalty_tier(catalog, loyalty)];
 			for(auto const& [key, value] : terms) want[key] += value * scale;
 		}
 		// The crown land level's modifier (common/estate_crown_land bonus; range_from <= crown land < range_to, inferred).

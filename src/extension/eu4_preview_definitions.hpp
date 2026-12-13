@@ -1072,6 +1072,10 @@ struct preview_estate {
 	// Per influence_modifier: its trigger reads province_has_center_of_trade_of_level (burghers' and vaisyas' EST_VAL_COT).
 	// Centres of trade are not yet set when the start's land is distributed, so these do not count toward it.
 	std::vector<char> needs_center_of_trade;
+	// custom_name = { desc trigger }: the name shown instead of the key's, the first whose trigger holds (eu4.exe
+	// FUN_1407247d0 walks them in file order and stops at the first match).
+	std::vector<std::pair<preview_start_condition, std::string>> custom_names;
+	std::array<int, 3> color{}; // `color`: the estate's slice in the estates view's land pie
 };
 inline void read_preview_estates(mercator::eu4::script::Document const& doc, std::vector<preview_estate>& estates) {
 	if(doc.nodes.empty()) return;
@@ -1085,6 +1089,20 @@ inline void read_preview_estates(mercator::eu4::script::Document const& doc, std
 			if(!field.block && field.key == "icon") estate.icon = int(preview_script_number(field.value));
 			else if(field.block && field.key == "trigger") { estate.trigger = read_preview_start_condition(doc, child); has_trigger = true; }
 			else if(!field.block && field.key == "base_influence") estate.base_influence = preview_script_number(field.value);
+			else if(field.block && field.key == "color") {
+				size_t k = 0;
+				for(auto c = field.first_child; c && k < 3; c = doc.nodes[c].next_sibling) estate.color[k++] = int(preview_script_number(doc.nodes[c].value));
+			}
+			else if(field.block && field.key == "custom_name") {
+				preview_start_condition condition{preview_start_condition::kind::unknown, "custom_name"};
+				std::string desc;
+				for(auto part = field.first_child; part; part = doc.nodes[part].next_sibling) {
+					auto const& item = doc.nodes[part];
+					if(item.block && item.key == "trigger") condition = read_preview_start_condition(doc, part);
+					else if(!item.block && item.key == "desc") desc = item.value;
+				}
+				if(!desc.empty()) estate.custom_names.emplace_back(std::move(condition), std::move(desc));
+			}
 			else if(field.block && field.key == "influence_modifier") {
 				preview_start_condition condition{preview_start_condition::kind::unknown, "influence_modifier"};
 				double value = 0;
