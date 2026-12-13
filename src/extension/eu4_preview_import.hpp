@@ -321,6 +321,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					catalog.papal_tags.push_back(node.value);
 		}
 		for(auto const& [key, religion] : religions) extra_terms.push_back(religion.group);
+		for(auto const& [key, religion] : religions)
+			for(auto const& [modifier, value] : religion.country)
+				for(auto& name : preview_modifier_name_keys(modifier)) extra_terms.push_back(std::move(name));
 		// Estate privileges (common/estate_privileges): the estate each belongs to and the influence it gives, and the
 		// definitions for granting (catalog.privilege_defs).
 		for(auto const& entry : files.list("common/estate_privileges", ".txt")) {
@@ -1234,6 +1237,20 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			}
 			return text;
 		};
+		// The religion view's religion_modifiers_listbox (religion_modifier_item): per religion its country modifiers, each
+		// as ideas_EU4/<modifier>.dds and "<name>: <value>" in EU4's signed colours.
+		for(auto const& [faith, info] : religions) {
+			auto& rows = catalog.religion_modifier_rows[faith];
+			for(auto const& [key, value] : info.country) {
+				std::wstring name;
+				for(auto const& candidate : preview_modifier_name_keys(key))
+					if(const auto found = ui_terms.find(candidate); found != ui_terms.end() && !found->second.empty()) { name = found->second; break; }
+				if(name.empty()) name = term(key);
+				const auto shown = simple_fs::utf8_to_native(preview_tradition_value_text(key, value));
+				rows.push_back({simple_fs::utf8_to_native("gfx/interface/ideas_EU4/" + key + ".dds"),
+					name + L": " + (value < 0 ? L"\u00a7R" : L"\u00a7G") + shown + L"\u00a7!"});
+			}
+		}
 		// Government reforms for changes during play.
 		for(auto const& [key, reform] : government_reforms) {
 			auto& d = catalog.reform_data_by_key[key];
@@ -1556,6 +1573,22 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				}
 			}
 			catalog.event_documents.push_back(std::move(document));
+		}
+		// Defender of the faith tiers (common/defender_of_faith: level, [range_from, range_to[ countries of the faith).
+		for(auto const& entry : files.list("common/defender_of_faith", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				int level = 0;
+				double from = 0;
+				for(auto f = document.nodes[top].first_child; f; f = document.nodes[f].next_sibling) {
+					if(document.nodes[f].block) continue;
+					if(document.nodes[f].key == "level") level = int(preview_script_number(document.nodes[f].value));
+					else if(document.nodes[f].key == "range_from") from = preview_script_number(document.nodes[f].value);
+				}
+				if(level > 0) catalog.defender_tiers.emplace_back(level, from);
+			}
 		}
 		// Disasters (common/disasters/*.txt, key = { potential can_start ... }).
 		for(auto const& entry : files.list("common/disasters", ".txt")) {
@@ -2888,6 +2921,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		catalog.culture_groups = culture_groups;
 		catalog.culture_names = std::move(culture_names);
 		catalog.culture_group_names = std::move(culture_group_names);
+		catalog.religion_order.resize(religions.size());
+		for(auto const& [faith, info] : religions)
+			if(info.order < catalog.religion_order.size()) catalog.religion_order[info.order] = {faith, info.group, info.icon, info.schools};
 		for(auto const& [faith, info] : religions) {
 			catalog.religion_groups.emplace(faith, info.group);
 			if(info.personal_unions) catalog.personal_union_groups[info.group] = true;

@@ -379,6 +379,9 @@ struct preview_religion {
 	bool papacy = false; // the religion has a `papacy` block (catholic)
 	bool misguided_heretic = false; // misguided_heretic = yes (opinion: other christians hate them less)
 	std::vector<std::string> uses; // its `uses_X = yes` flags (uses_piety, uses_karma ...)
+	unsigned order = 0; // position in the religion database (files, then groups, then religions, in order)
+	unsigned icon = 0; // its frame in GFX_icon_religion
+	bool schools = false; // a religious_schools block (the religion view's religious_school_window)
 };
 inline void read_preview_religions(mercator::eu4::script::Document const& doc, std::unordered_map<std::string, preview_religion>& religions) {
 	if(doc.nodes.empty()) return;
@@ -394,14 +397,21 @@ inline void read_preview_religions(mercator::eu4::script::Document const& doc, s
 			bool has_icon = false;
 			for(auto field = doc.nodes[child].first_child; field; field = doc.nodes[field].next_sibling) {
 				auto const& node = doc.nodes[field];
-				if(!node.block && node.key == "icon") has_icon = true;
+				if(!node.block && node.key == "icon") {
+					has_icon = true;
+					std::from_chars(node.value.data(), node.value.data() + node.value.size(), religion.icon);
+				}
 				else if(!node.block && node.key == "date") religion.dated = true;
 				else if(node.block && node.key == "papacy") religion.papacy = true;
+				else if(node.block && node.key == "religious_schools") religion.schools = true;
 				else if(!node.block && node.key == "misguided_heretic") religion.misguided_heretic = node.value == "yes";
 				else if(!node.block && (node.key.starts_with("uses_") || node.key == "has_patriarchs") && node.value == "yes") religion.uses.push_back(node.key);
 				else if(node.block && node.key == "country") religion.country = preview_modifiers_of(doc, field);
 			}
-			if(has_icon) religions.insert_or_assign(doc.nodes[child].key, std::move(religion));
+			if(!has_icon) continue;
+			const auto known = religions.find(doc.nodes[child].key);
+			religion.order = known != religions.end() ? known->second.order : unsigned(religions.size());
+			religions.insert_or_assign(doc.nodes[child].key, std::move(religion));
 		}
 	}
 }

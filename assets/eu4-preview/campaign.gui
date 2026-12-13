@@ -5985,13 +5985,14 @@ guiTypes = {
 			containerWindowType = {
 				name = "country_religion"
 				position = { x = 0 y = 0 }
-				size = { x = 582 y = 600 }
+				size = { x = 582 y = 1000 }
 				mercator_when = "page_religion"
+				# EU4 interface/countryreligionview.gui, each widget at its position + (7, 10).
 				guiButtonType = {
 					name = "religion_convert"
 					position = { x = 17 y = 113 }
 					quadTextureSprite = "GFX_religion_convert_button"
-					mercator_enabled_when = "simulation_available"
+					mercator_enabled_when = "rel_can_convert"
 					mercator_tooltip = "Change state religion: not simulated yet."
 				}
 				iconType = {
@@ -5999,30 +6000,66 @@ guiTypes = {
 					position = { x = 35 y = 167 }
 					spriteType = "GFX_icon_religion"
 					mercator_frame_binding = "nation_religion_icon"
-					mercator_when = "nation_religion_icon"
+					mercator_when = "!rel_icon_shift"
+					mercator_tooltip = "State religion: {nation_religion} ({nation_religion_group})"
+				}
+				iconType = {
+					name = "religion_icon_centred"
+					# FUN_140fe7df0: + 0x3e
+					position = { x = 97 y = 167 }
+					spriteType = "GFX_icon_religion"
+					mercator_frame_binding = "nation_religion_icon"
+					mercator_when = "rel_icon_shift"
 					mercator_tooltip = "State religion: {nation_religion} ({nation_religion_group})"
 				}
 				instantTextBoxType = {
 					name = "religion_name"
+					# current_religion_name (84, 126)
 					position = { x = 91 y = 136 }
-					size = { x = 124 y = 20 }
+					size = { x = 124 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_18"
+					format = "left"
 					mercator_binding = "nation_religion"
 					mercator_tooltip = "{nation_religion} ({nation_religion_group})"
 				}
-				instantTextBoxType = {
-					name = "religion_group"
-					position = { x = 91 y = 160 }
-					size = { x = 124 y = 20 }
-					font = "vic_18"
-					mercator_binding = "nation_religion_group"
-					mercator_color = "150 140 120"
+				listBoxType = {
+					name = "religion_modifiers"
+					position = { x = 217 y = 128 } # + borderSize 10
+					size = { x = 300 y = 80 }
+					mercator_repeat = "religion_modifiers"
+					clipping = "yes"
+					containerWindowType = {
+						name = "religion_modifier_row"
+						position = { x = 0 y = 0 }
+						size = { x = 300 y = 30 }
+						iconType = {
+							name = "religion_modifier_icon"
+							position = { x = 13 y = 5 }
+							size = { x = 32 y = 32 }
+							mercator_sprite_binding = "row_picture"
+						}
+						instantTextBoxType = {
+							name = "religion_modifier_text"
+							position = { x = 40 y = 10 }
+							size = { x = 292 y = 32 }
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
+							font = "vic_18"
+							format = "left"
+							mercator_binding = "row_text"
+						}
+					}
 				}
 				instantTextBoxType = {
 					name = "religion_tolerance_label"
 					position = { x = 225 y = 202 }
-					size = { x = 80 y = 20 }
+					size = { x = 80 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_18"
+					format = "left"
 					text = "Tolerance"
 				}
 				iconType = {
@@ -6031,68 +6068,189 @@ guiTypes = {
 					spriteType = "GFX_icon_religion_small"
 					mercator_frame_binding = "nation_religion_icon"
 					mercator_when = "nation_religion_icon"
+					mercator_tooltip = "Tolerance of the true faith, heretics and heathens: the tolerance modifiers (base_values, the state religion, traditions, legitimacy ...)."
 				}
 				instantTextBoxType = {
 					name = "religion_tolerance_own"
 					position = { x = 335 y = 207 }
-					size = { x = 35 y = 20 }
+					size = { x = 35 y = 24 }
+					mercator_valign = "top"
 					font = "vic_18"
-					format = "center"
-					mercator_binding = "nation_tolerance_own"
-					mercator_color = "142 201 96"
-					mercator_tooltip = "Tolerance of the true faith: {nation_tolerance_own} from the base_values static modifier, the state religion's country modifiers and the national traditions; other sources are not simulated yet."
+					format = "centre"
+					mercator_binding = "rel_tolerance_own"
+					mercator_tooltip = "Tolerance of the true faith, heretics and heathens: the tolerance modifiers (base_values, the state religion, traditions, legitimacy ...)."
+				}
+				iconType = {
+					name = "religion_tolerance_heretic_icon"
+					position = { x = 375 y = 198 }
+					spriteType = "GFX_icon_religion_small"
+					mercator_frame_binding = "rel_heretic_icon"
+					mercator_tooltip = "Tolerance of the true faith, heretics and heathens: the tolerance modifiers (base_values, the state religion, traditions, legitimacy ...)."
 				}
 				instantTextBoxType = {
 					name = "religion_tolerance_heretic"
 					position = { x = 410 y = 207 }
-					size = { x = 35 y = 20 }
+					size = { x = 35 y = 24 }
+					mercator_valign = "top"
 					font = "vic_18"
-					format = "center"
-					mercator_binding = "nation_tolerance_heretic"
-					mercator_color = "142 201 96"
-					mercator_tooltip = "Tolerance of heretics: {nation_tolerance_heretic} from the base_values static modifier, the state religion's country modifiers and the national traditions; other sources are not simulated yet."
+					format = "centre"
+					mercator_binding = "rel_tolerance_heretic"
+					mercator_tooltip = "Tolerance of the true faith, heretics and heathens: the tolerance modifiers (base_values, the state religion, traditions, legitimacy ...)."
+				}
+				iconType = {
+					name = "religion_tolerance_heathen_icon"
+					position = { x = 452 y = 198 }
+					spriteType = "GFX_icon_religion_small"
+					mercator_frame_binding = "rel_heathen_icon"
+					mercator_tooltip = "Tolerance of the true faith, heretics and heathens: the tolerance modifiers (base_values, the state religion, traditions, legitimacy ...)."
 				}
 				instantTextBoxType = {
 					name = "religion_tolerance_heathen"
 					position = { x = 487 y = 207 }
-					size = { x = 35 y = 20 }
+					size = { x = 35 y = 24 }
+					mercator_valign = "top"
 					font = "vic_18"
-					format = "center"
-					mercator_binding = "nation_tolerance_heathen"
-					mercator_color = "142 201 96"
-					mercator_tooltip = "Tolerance of heathens: {nation_tolerance_heathen} from the base_values static modifier, the state religion's country modifiers and the national traditions; other sources are not simulated yet."
+					format = "centre"
+					mercator_binding = "rel_tolerance_heathen"
+					mercator_tooltip = "Tolerance of the true faith, heretics and heathens: the tolerance modifiers (base_values, the state religion, traditions, legitimacy ...)."
+				}
+				iconType = {
+					name = "religion_catholic_bg"
+					position = { x = 45 y = 247 }
+					spriteType = "GFX_country_religion_view_catholic_bg"
+					mercator_when = "rel_papacy"
+				}
+				iconType = {
+					name = "religion_papal_influence_icon"
+					position = { x = 48 y = 296 }
+					spriteType = "GFX_papal_influence"
+					mercator_when = "rel_papacy"
+					mercator_tooltip = "Papal influence: {rel_papal_influence}."
+				}
+				instantTextBoxType = {
+					name = "religion_papal_influence"
+					position = { x = 84 y = 305 }
+					size = { x = 40 y = 45 }
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "centre"
+					mercator_binding = "rel_papal_influence"
+					mercator_when = "rel_papacy"
+					mercator_tooltip = "Papal influence: {rel_papal_influence}."
+				}
+				iconType = {
+					name = "religion_reform_desire_icon"
+					position = { x = 149 y = 298 }
+					spriteType = "GFX_icon_catholic_reform_desire"
+					mercator_when = "rel_papacy"
+					mercator_tooltip = "Reform desire: not simulated yet."
+				}
+				instantTextBoxType = {
+					name = "religion_reform_desire"
+					position = { x = 174 y = 305 }
+					size = { x = 55 y = 25 }
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "centre"
+					mercator_binding = "rel_reform_desire"
+					mercator_when = "rel_papacy"
+					mercator_tooltip = "Reform desire: not simulated yet."
+				}
+				iconType = {
+					name = "religion_reform_resistance_icon"
+					position = { x = 237 y = 287 }
+					spriteType = "GFX_icon_catholic_religious_resistance"
+					scale = 0.75
+					mercator_when = "rel_papacy"
+					mercator_tooltip = "Religious conversion resistance: {rel_reform_resistance}."
+				}
+				instantTextBoxType = {
+					name = "religion_reform_resistance"
+					position = { x = 284 y = 305 }
+					size = { x = 55 y = 25 }
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "centre"
+					mercator_binding = "rel_reform_resistance"
+					mercator_when = "rel_papacy"
+					mercator_tooltip = "Religious conversion resistance: {rel_reform_resistance}."
+				}
+				instantTextBoxType = {
+					name = "religion_defender_title"
+					position = { x = 357 y = 245 }
+					size = { x = 178 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "centre"
+					text = "Defender of the Faith"
+				}
+				iconType = {
+					name = "religion_defender_tier"
+					position = { x = 362 y = 270 }
+					spriteType = "GFX_defender_of_the_faith_tier"
+					mercator_frame_binding = "rel_defender_tier"
+					mercator_when = "rel_defender_tier"
+					mercator_tooltip = "Defender of the Faith: tier {rel_defender_tier} by the countries of this faith."
+				}
+				guiButtonType = {
+					name = "religion_defender_become_emperor"
+					position = { x = 415 y = 275 }
+					quadTextureSprite = "GFX_become_Defender_of_the_Faith"
+					scale = 0.6
+					mercator_when = "rel_emperor"
+					mercator_enabled_when = "rel_can_become_defender"
+					mercator_tooltip = "Becoming Defender of the Faith is not available yet."
+				}
+				guiButtonType = {
+					name = "religion_defender_become"
+					position = { x = 405 y = 275 }
+					quadTextureSprite = "GFX_become_Defender_of_the_Faith"
+					mercator_when = "!rel_emperor"
+					mercator_enabled_when = "rel_can_become_defender"
+					mercator_tooltip = "Becoming Defender of the Faith is not available yet."
 				}
 				iconType = {
 					name = "religion_unity_icon"
 					position = { x = 24 y = 342 }
 					spriteType = "GFX_religious_unity_icon_with_frame"
-					mercator_tooltip = "Provinces of the state religion at the start date: {nation_true_faith_provinces}. Religious unity is not simulated yet."
+					scale = 0.7
+					mercator_tooltip = "Religious unity: {rel_unity}."
 				}
 				instantTextBoxType = {
 					name = "religion_unity"
 					position = { x = 57 y = 347 }
-					format = "centre"
-					size = { x = 40 y = 20 }
+					size = { x = 40 y = 30 }
+					mercator_valign = "top"
 					font = "vic_18"
-					mercator_binding = "nation_true_faith_provinces"
-					mercator_color = "142 201 96"
-					mercator_tooltip = "Provinces of the state religion at the start date. Religious unity is not simulated yet."
+					format = "centre"
+					mercator_binding = "rel_unity"
+					mercator_tooltip = "Religious unity: {rel_unity}."
 				}
 				iconType = {
 					name = "religion_missionary_icon"
 					position = { x = 109 y = 340 }
 					spriteType = "GFX_icon_missionary"
-					mercator_tooltip = "Missionary strength: {nation_missionary_strength} from the base_values static modifier, the state religion's country modifiers and the national traditions; other sources are not simulated yet."
+					mercator_tooltip = "Missionary strength: {rel_missionary_strength}."
 				}
 				instantTextBoxType = {
 					name = "religion_missionary"
 					position = { x = 135 y = 347 }
-					format = "centre"
-					size = { x = 60 y = 20 }
+					size = { x = 60 y = 30 }
+					mercator_valign = "top"
 					font = "vic_18"
-					mercator_binding = "nation_missionary_strength"
-					mercator_color = "142 201 96"
-					mercator_tooltip = "Missionary strength: {nation_missionary_strength} from the base_values static modifier, the state religion's country modifiers and the national traditions; other sources are not simulated yet."
+					format = "centre"
+					mercator_binding = "rel_missionary_strength"
+					mercator_tooltip = "Missionary strength: {rel_missionary_strength}."
+				}
+				instantTextBoxType = {
+					name = "religion_convert_label"
+					position = { x = 217 y = 346 }
+					size = { x = 128 y = 50 }
+					mercator_valign = "top"
+					font = "vic_22"
+					format = "centre"
+					text = "Convert"
 				}
 				guiButtonType = {
 					name = "religion_sort_name"
@@ -6100,6 +6258,7 @@ guiTypes = {
 					quadTextureSprite = "GFX_sort_144"
 					buttonText = "Province"
 					format = "center"
+					mercator_when = "!rel_full_unity"
 					mercator_tooltip = "Province"
 				}
 				guiButtonType = {
@@ -6108,6 +6267,7 @@ guiTypes = {
 					quadTextureSprite = "GFX_sort_126"
 					buttonText = "Religion"
 					format = "center"
+					mercator_when = "!rel_full_unity"
 					mercator_tooltip = "Religion"
 				}
 				guiButtonType = {
@@ -6116,6 +6276,7 @@ guiTypes = {
 					quadTextureSprite = "GFX_sort_84"
 					buttonText = "Unity"
 					format = "center"
+					mercator_when = "!rel_full_unity"
 					mercator_tooltip = "Unity"
 				}
 				guiButtonType = {
@@ -6124,6 +6285,7 @@ guiTypes = {
 					quadTextureSprite = "GFX_sort_84"
 					buttonText = "Missionary"
 					format = "center"
+					mercator_when = "!rel_full_unity"
 					mercator_tooltip = "Missionary"
 				}
 				listBoxType = {
@@ -6140,7 +6302,8 @@ guiTypes = {
 						min_height = 1080
 						size = { x = 530 y = 450 }
 					}
-					mercator_repeat = "provinces"
+					mercator_repeat = "religion_others"
+					mercator_when = "!rel_full_unity"
 					clipping = "yes"
 					containerWindowType = {
 						name = "religion_province_row"
@@ -6209,6 +6372,183 @@ guiTypes = {
 							mercator_enabled_when = "simulation_available"
 							mercator_tooltip = "Send a missionary: not simulated yet."
 						}
+					}
+				}
+				containerWindowType = {
+					name = "religion_full_unity_small"
+					position = { x = 0 y = 0 }
+					size = { x = 582 y = 1000 }
+					mercator_when = "rel_full_unity"
+					mercator_max_viewport = { x = 0 y = 899 }
+					iconType = {
+						name = "religion_full_unity_bg_small"
+						position = { x = 19 y = 375 }
+						spriteType = "GFX_country_religion_view_allreligion_bg"
+					}
+				}
+				containerWindowType = {
+					name = "religion_full_unity_large"
+					position = { x = 0 y = 0 }
+					size = { x = 582 y = 1000 }
+					mercator_when = "rel_full_unity"
+					mercator_min_viewport = { x = 0 y = 900 }
+					mercator_max_viewport = { x = 0 y = 1079 }
+					iconType = {
+						name = "religion_full_unity_bg_large"
+						position = { x = 19 y = 375 }
+						spriteType = "GFX_country_religion_view_allreligion_bg_large"
+					}
+				}
+				containerWindowType = {
+					name = "religion_full_unity_huge"
+					position = { x = 0 y = 0 }
+					size = { x = 582 y = 1000 }
+					mercator_when = "rel_full_unity"
+					mercator_min_viewport = { x = 0 y = 1080 }
+					iconType = {
+						name = "religion_full_unity_bg_huge"
+						position = { x = 19 y = 375 }
+						spriteType = "GFX_country_religion_view_allreligion_bg_huge"
+					}
+				}
+				instantTextBoxType = {
+					name = "religion_full_unity"
+					# full_unity (42, 391): FULL_UNITY
+					position = { x = 49 y = 401 }
+					size = { x = 490 y = 113 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "left"
+					mercator_style = "body"
+					text = "All of your provinces already have the state religion. Provinces that no longer have the state religion will be displayed here."
+					mercator_when = "rel_full_unity"
+				}
+				containerWindowType = {
+					name = "religion_bottom_small"
+					position = { x = 0 y = 0 }
+					size = { x = 582 y = 1000 }
+					mercator_max_viewport = { x = 0 y = 899 }
+					guiButtonType = {
+						name = "religion_show_subjects_small"
+						position = { x = 47 y = 544 }
+						quadTextureSprite = "GFX_checkbox_gold_32"
+						mercator_frame_binding = "rel_unchecked_frame"
+						mercator_tooltip = "Include subjects' provinces: not available yet."
+					}
+					instantTextBoxType = {
+						name = "religion_show_subjects_label_small"
+						position = { x = 81 y = 549 }
+						size = { x = 160 y = 32 }
+						mercator_valign = "top"
+						font = "vic_22"
+						format = "left"
+						text = "Include Subjects"
+					}
+					instantTextBoxType = {
+						name = "religion_automatic_missionary_label_small"
+						position = { x = 177 y = 549 }
+						size = { x = 144 y = 32 }
+						mercator_valign = "top"
+						font = "vic_22"
+						format = "right"
+						text = "Autonomous:"
+					}
+					guiButtonType = {
+						name = "religion_automatic_missionary_small"
+						position = { x = 325 y = 547 }
+						quadTextureSprite = "GFX_button_plus"
+						mercator_tooltip = "Automatic missionaries: not available yet."
+					}
+					iconType = {
+						name = "religion_automatic_missionary_bg_small"
+						position = { x = 347 y = 539 }
+						spriteType = "GFX_macro_diplomacy_slot_small"
+					}
+				}
+				containerWindowType = {
+					name = "religion_bottom_large"
+					position = { x = 0 y = 0 }
+					size = { x = 582 y = 1000 }
+					mercator_min_viewport = { x = 0 y = 900 }
+					mercator_max_viewport = { x = 0 y = 1079 }
+					guiButtonType = {
+						name = "religion_show_subjects_large"
+						position = { x = 47 y = 694 }
+						quadTextureSprite = "GFX_checkbox_gold_32"
+						mercator_frame_binding = "rel_unchecked_frame"
+						mercator_tooltip = "Include subjects' provinces: not available yet."
+					}
+					instantTextBoxType = {
+						name = "religion_show_subjects_label_large"
+						position = { x = 81 y = 699 }
+						size = { x = 160 y = 32 }
+						mercator_valign = "top"
+						font = "vic_22"
+						format = "left"
+						text = "Include Subjects"
+					}
+					instantTextBoxType = {
+						name = "religion_automatic_missionary_label_large"
+						position = { x = 177 y = 699 }
+						size = { x = 144 y = 32 }
+						mercator_valign = "top"
+						font = "vic_22"
+						format = "right"
+						text = "Autonomous:"
+					}
+					guiButtonType = {
+						name = "religion_automatic_missionary_large"
+						position = { x = 325 y = 697 }
+						quadTextureSprite = "GFX_button_plus"
+						mercator_tooltip = "Automatic missionaries: not available yet."
+					}
+					iconType = {
+						name = "religion_automatic_missionary_bg_large"
+						position = { x = 347 y = 689 }
+						spriteType = "GFX_macro_diplomacy_slot_small"
+					}
+				}
+				containerWindowType = {
+					name = "religion_bottom_huge"
+					position = { x = 0 y = 0 }
+					size = { x = 582 y = 1000 }
+					mercator_min_viewport = { x = 0 y = 1080 }
+					guiButtonType = {
+						name = "religion_show_subjects_huge"
+						position = { x = 47 y = 874 }
+						quadTextureSprite = "GFX_checkbox_gold_32"
+						mercator_frame_binding = "rel_unchecked_frame"
+						mercator_tooltip = "Include subjects' provinces: not available yet."
+					}
+					instantTextBoxType = {
+						name = "religion_show_subjects_label_huge"
+						position = { x = 81 y = 879 }
+						size = { x = 160 y = 32 }
+						mercator_valign = "top"
+						font = "vic_22"
+						format = "left"
+						text = "Include Subjects"
+					}
+					instantTextBoxType = {
+						name = "religion_automatic_missionary_label_huge"
+						position = { x = 177 y = 879 }
+						size = { x = 144 y = 32 }
+						mercator_valign = "top"
+						font = "vic_22"
+						format = "right"
+						text = "Autonomous:"
+					}
+					guiButtonType = {
+						name = "religion_automatic_missionary_huge"
+						position = { x = 325 y = 877 }
+						quadTextureSprite = "GFX_button_plus"
+						mercator_tooltip = "Automatic missionaries: not available yet."
+					}
+					iconType = {
+						name = "religion_automatic_missionary_bg_huge"
+						position = { x = 347 y = 869 }
+						spriteType = "GFX_macro_diplomacy_slot_small"
 					}
 				}
 			}

@@ -338,6 +338,25 @@ in maxWidth after borderSize); fixed.
 | Rebel list | empty | empty | rebels are not simulated |
 | Colonial growth | +25 | +25 (technology value; EU4 adds global_colonial_growth from every source) | UI |
 
+
+### Religion tab (05_country_tab_10)
+
+Matched (same date, 11 November 1444): every widget at countryreligionview + (7, 10); the state religion icon 62 px
+right with no secondary religion or school (FUN_140fe7df0, + 0x3e); religion_modifiers_listbox rows (ideas_EU4 icon,
+"name: value" in signed colours) inside its borderSize 10; tolerance colours (FUN_140fec140: red below -1, yellow below
+2) and the heretic/heathen icons from the religion database order; the Catholic window (papal influence, reform desire,
+conversion resistance); the Defender of the Faith tier frame and the 0.6-scale greyed emperor button (Emperor DLC,
+flag 0x14233ff44, bit 0x8000 in FUN_140cc5ba0); unity, missionary strength (coloured, no "+"); the FULL_UNITY state
+with its huge background, hiding the sort buttons; the Include Subjects / Autonomous row. Word wrap now breaks a line
+that reaches the limit (vic_18 measures "...no longer have the" at exactly 482 = maxWidth 490 - 2 x 4, and EU4 wraps).
+
+| Item | EU4 | Mercator | Kind |
+| --- | --- | --- | --- |
+| Tolerance own / heretic / heathen | 6.0 / -1.0 / -2.0 | 4.0 / -2.0 / -3.0 | simulation (two points missing on each; likely a static modifier such as legitimacy's) |
+| Papal influence | 0.32 | 0.00 | simulation (monthly papal influence gain not accrued) |
+| Active cardinals | 1 cardinal portrait | none | simulation (the curia's cardinals are not modelled) |
+| Papal controller shield | shown | none | simulation (the curia controller is not modelled) |
+| Religious unity | 100% | 100% (taken as the state religion's share of development; FUN_1403b4780 not traced) | rule to trace |
 ## Input
 
 - EU4's province window tabs need the button held (a 60 ms SendInput press did nothing; a press held for one second worked).

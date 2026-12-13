@@ -974,6 +974,12 @@ struct preview_catalog {
 	// Religions for change_religion: the localised names of religions and groups, and each religion's `country` modifiers.
 	std::unordered_map<std::string, std::wstring> religion_names;
 	std::unordered_map<std::string, bool> religion_enabled; // false for a dated religion no one has held yet
+	struct religion_entry { std::string key, group; unsigned icon = 0; bool schools = false; };
+	std::vector<religion_entry> religion_order; // the religion database in order (the religion view walks it)
+	struct religion_modifier_row { std::wstring picture, text; };
+	std::unordered_map<std::string, std::vector<religion_modifier_row>> religion_modifier_rows;
+	// common/defender_of_faith: each tier's level and range_from (countries of the faith), for the religion view.
+	std::vector<std::pair<int, double>> defender_tiers;
 	std::unordered_set<std::string> religion_misguided; // religions with misguided_heretic = yes
 	std::unordered_set<std::string> primitive_tech_groups; // common/technology.txt groups with is_primitive = yes
 	std::unordered_set<std::string> religion_uses; // "religion:uses_X" for each uses_X = yes in common/religions

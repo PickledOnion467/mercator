@@ -95,6 +95,18 @@ Kinds:
 | stability_show_subject_revolts | Showing subjects' revolts in the rebel list (needs rebels) | UI + Sim |
 | Disaster icons | Disaster progress and tooltips | Sim + UI |
 
+### Religion
+
+| Button(s) | Needs | Kind |
+| --- | --- | --- |
+| religion_convert | Changing state religion (the convert window and its cost) | UI + Sim |
+| religion_defender_become(_emperor) | Becoming Defender of the Faith (FUN_140300b40 eligibility, cost) | Sim |
+| religion_sort_* | Sorting the non-state-religion province list | UI |
+| religion_province_send | Sending missionaries | Sim |
+| religion_show_subjects_* | Including subjects' provinces in the list | UI |
+| religion_automatic_missionary_* | Autonomous missionary assignment | Sim |
+| Catholic window | Cardinals, curia controller, papal actions | Sim + UI |
+
 ### Technology, religion, court, subjects
 
 Technology: technology_show_institutions now toggles the institution icons (EU4 opens institutions_window instead: UI).

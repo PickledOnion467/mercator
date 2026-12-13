@@ -1410,6 +1410,9 @@ class preview_world_interface {
 		// viewed country, in file order; the execute button is enabled when allow holds too. Evaluated only while the
 		// page is open.
 		std::vector<std::pair<size_t, bool>> decision_rows;
+		// Religion page lists (filled with the page values below).
+		std::vector<uint16_t> religion_other_rows; // owned provinces not of the state religion (province_listbox)
+		std::vector<preview_catalog::religion_modifier_row> const* religion_modifiers = nullptr;
 		if(management_page == preview_management_page::decisions && nation_country < catalog.countries.size()) {
 			const preview_trigger_scope scope{&catalog, nation_country, event_year, 0, nation_country};
 			for(size_t d = 0; d < catalog.decisions.size(); ++d) {
@@ -1776,6 +1779,8 @@ class preview_world_interface {
 			if(list == "battle_attacker_ships" || list == "battle_defender_ships") return battle_ships(list == "battle_attacker_ships").size();
 			if(list == "subjects") return nation.subjects.size();
 			if(list == "decisions") return decision_rows.size();
+			if(list == "religion_others") return religion_other_rows.size();
+			if(list == "religion_modifiers") return religion_modifiers ? religion_modifiers->size() : 0;
 			if(list == "trade_nodes") return trade_nodes.size();
 			if(list == "accepted_cultures") return nation.accepted_cultures.size();
 			if(list == "estates") return nation.estates.size();
@@ -1806,7 +1811,7 @@ class preview_world_interface {
 				return row < diplomacy_action_rows.size() && !diplomacy_action_rows[row].action ? unsigned(diplomacy_action_rows[row].category + 1) : 0u;
 			return unsigned(row + 1);
 		};
-		repeat_field = [&catalog, country, subject, nation_country, &record_list, &records, &nation, &trade_nodes, &decision_rows, home_node, battle_ships, this,
+		repeat_field = [&catalog, country, subject, nation_country, &record_list, &records, &nation, &trade_nodes, &decision_rows, &religion_other_rows, &religion_modifiers, home_node, battle_ships, this,
 			culture_state_development, state_core_development, accepted_order, other_order](std::string_view list, size_t row, std::string_view field) -> std::wstring {
 			if(list == "advisor_pool") {
 				if(!court_pool_country || court_pool_country >= catalog.countries.size()) return {};
@@ -2053,6 +2058,20 @@ class preview_world_interface {
 						}
 					return L"No merchant";
 				}
+				return {};
+			}
+			if(list == "religion_modifiers") {
+				if(!religion_modifiers || row >= religion_modifiers->size()) return {};
+				if(field == "row_picture") return (*religion_modifiers)[row].picture;
+				if(field == "row_text") return (*religion_modifiers)[row].text;
+				return {};
+			}
+			if(list == "religion_others") {
+				if(row >= religion_other_rows.size()) return {};
+				const auto id = religion_other_rows[row];
+				if(field == "row_name") return catalog.province_name(id);
+				if(field == "row_religion") return catalog.province_labels.at(catalog.province_profiles[id].religion);
+				if(field == "row_religion_icon") return catalog.province_profiles[id].religion_icon ? std::to_wstring(catalog.province_profiles[id].religion_icon) : std::wstring{};
 				return {};
 			}
 			if(list == "decisions") {
@@ -2683,6 +2702,84 @@ class preview_world_interface {
 			}
 			for(size_t slot = 0; slot < 7 && slot < disaster_rows.size(); ++slot)
 				tech_values.emplace_back("stab_disaster_" + std::to_string(slot + 1), L"GFX_disaster_" + simple_fs::utf8_to_native(catalog.disasters[disaster_rows[slot]].key));
+		}
+		// Religion page (countryreligionview, FUN_140fe8190 / FUN_140fec140).
+		if(nation_country < catalog.countries.size()) {
+			auto const& k = catalog.countries[nation_country];
+			const auto fixed = [](double v, int places) { wchar_t b[48]; std::swprintf(b, 48, L"%.*f", places, v); return std::wstring(b); };
+			// val_tolerance_*: rounded to a tenth, red below -1, yellow below 2, green from 2.
+			static constexpr std::array<char const*, 3> tolerance_keys{"tolerance_own", "tolerance_heretic", "tolerance_heathen"};
+			for(size_t i = 0; i < 3; ++i) {
+				const double v = std::round(preview_country_modifier(k, tolerance_keys[i]) * 10.0) / 10.0;
+				tech_values.emplace_back(std::string("rel_") + tolerance_keys[i], (v < -1.0 ? L"§R" : v < 2.0 ? L"§Y" : L"§G") + fixed(v, 1) + L"§!");
+			}
+			// icon_tolerance_heretic / _heathen: over the religion database, enabled religions other than the state one, the
+			// one in the same group (heretic) or another group (heathen) with the highest count in the country's per-religion
+			// array (+0x20c0; taken here as its provinces of that religion), the first on a tie; frame 1 when none.
+			std::unordered_map<std::string, int> held;
+			for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+				if(catalog.owners[p] == nation_country) {
+					++held[catalog.province_profiles[p].religion_key];
+					if(catalog.province_profiles[p].religion_key != k.religion_key) religion_other_rows.push_back(uint16_t(p));
+				}
+			int best_heretic = -1, best_heathen = -1;
+			unsigned heretic_icon = 1, heathen_icon = 1;
+			for(auto const& faith : catalog.religion_order) {
+				if(faith.key.empty() || faith.key == k.religion_key) continue;
+				if(const auto enabled = catalog.religion_enabled.find(faith.key); enabled != catalog.religion_enabled.end() && !enabled->second) continue;
+				const auto found = held.find(faith.key);
+				const int count = found != held.end() ? found->second : 0;
+				if(faith.group == k.religion_group_key) { if(best_heretic < count) { best_heretic = count; heretic_icon = faith.icon; } }
+				else if(best_heathen < count) { best_heathen = count; heathen_icon = faith.icon; }
+			}
+			// current_religion_icon (FUN_140fe7df0): 62 px (0x3e) right when there is no secondary religion, no religious
+			// school window and nothing in religion_sub_modifiers_listbox (taken as empty).
+			bool schools = false;
+			for(auto const& faith : catalog.religion_order) if(faith.key == k.religion_key) schools = faith.schools;
+			if(k.secondary_religion_key.empty() && !schools) tech_values.emplace_back("rel_icon_shift", L"yes");
+			tech_values.emplace_back("rel_heretic_icon", std::to_wstring(heretic_icon));
+			tech_values.emplace_back("rel_heathen_icon", std::to_wstring(heathen_icon));
+			// religiousunity_value: whole percent. Taken as the state religion's share of the owned development (inferred;
+			// FUN_1403b4780 is not traced), at most 100%.
+			double faithful = 0, total = 0;
+			for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+				if(catalog.owners[p] == nation_country) {
+					auto const& d = catalog.province_profiles[p].development;
+					const double dev = double(d[0] + d[1] + d[2]);
+					total += dev;
+					if(catalog.province_profiles[p].religion_key == k.religion_key) faithful += dev;
+				}
+			tech_values.emplace_back("rel_unity", std::to_wstring(total > 0 ? int(std::min(100.0, faithful * 100.0 / total)) : 100) + L"%");
+			if(religion_other_rows.empty()) tech_values.emplace_back("rel_full_unity", L"yes");
+			tech_values.emplace_back("rel_unchecked_frame", L"1"); // show_subjects starts off
+			// missionary_strength_value MISSIONARY_STRENGTH "$VAL|1+%$": one decimal, signed colour.
+			// EU4 colours it by sign but prints no "+" (the reference shows 2.0% in green).
+			const auto signed_percent = [&](double v) {
+				const double r = std::round(v * 1000.0) / 10.0;
+				return (r > 0 ? L"§G" : r < 0 ? L"§R" : L"§Y") + fixed(r, 1) + L"%§!";
+			};
+			tech_values.emplace_back("rel_missionary_strength", signed_percent(nation.missionary_strength));
+			// Catholic window: papal_influence_value (two decimals), reform_desire_value (whole percent; reform desire is not
+			// simulated: 0), reform_resistance_value (global_religious_conversion_resistance as MISSIONARY_STRENGTH).
+			if(catalog.papacy_active.contains(k.religion_key)) {
+				tech_values.emplace_back("rel_papacy", L"yes");
+				tech_values.emplace_back("rel_papal_influence", fixed(k.papal_influence, 2));
+				tech_values.emplace_back("rel_reform_desire", L"0%");
+				tech_values.emplace_back("rel_reform_resistance", signed_percent(preview_country_modifier(k, "global_religious_conversion_resistance")));
+			}
+			// defender_of_the_faith_tier: the tier whose [range_from, range_to[ holds the countries of the state religion.
+			std::set<unsigned> owners;
+			for(size_t p = 1; p < catalog.owners.size(); ++p) if(catalog.owners[p]) owners.insert(catalog.owners[p]);
+			size_t faithful_countries = 0;
+			for(const auto holder : owners) if(holder < catalog.countries.size() && catalog.countries[holder].religion_key == k.religion_key) ++faithful_countries;
+			int tier = 0;
+			for(auto const& [level, from] : catalog.defender_tiers) if(double(faithful_countries) >= from && level > tier) tier = level;
+			// The tier frame and the emperor button need the Emperor DLC (flag 0x14233ff44, mask bit 0x8000 in FUN_140cc5ba0).
+			if(std::ranges::find(catalog.active_dlcs, std::string("Emperor")) != catalog.active_dlcs.end()) {
+				tech_values.emplace_back("rel_emperor", L"yes");
+				if(tier > 0) tech_values.emplace_back("rel_defender_tier", std::to_wstring(tier));
+			}
+			if(const auto found_rows = catalog.religion_modifier_rows.find(k.religion_key); found_rows != catalog.religion_modifier_rows.end()) religion_modifiers = &found_rows->second;
 		}
 		// countrymissionsview_country_list: the viewed country, then its subjects (each has a mission tree to browse) in
 		// country-tag order (France: Armagnac, Auvergne, Bourbonnais, Foix, Orleans in the live view), the reverse of the

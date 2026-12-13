@@ -121,7 +121,9 @@ struct bitmap_font_metrics {
 				if(word.empty()) continue;
 				if(measure(word) < 0) return std::nullopt;
 				const auto joined = line.empty() ? std::wstring(word) : line + L" " + std::wstring(word);
-				if(measure(joined) <= limit) { line = joined; any = true; continue; }
+				// A line that reaches the limit wraps: EU4's religion view breaks FULL_UNITY before "the" where
+				// vic_18 measures the line at exactly maxWidth - 2 x borderSize (482).
+				if(measure(joined) < limit) { line = joined; any = true; continue; }
 				if(!line.empty()) lines.push_back(std::move(line));
 				line.clear();
 				std::wstring piece;
