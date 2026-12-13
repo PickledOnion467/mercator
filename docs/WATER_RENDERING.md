@@ -70,3 +70,37 @@ Open: the Baltic stays 6–13 levels darker with less grain. EU4's frame also ca
 provinces France cannot see (`GetFoW` scales water and adds animated noise) and a screen-space refraction
 offset of up to 0.15 of the viewport (`vRefractionScale * 0.15`) that depends on EU4's depth buffer. The
 Mercator capture is fully visible and overhead. Only one view, date and zoom informed these changes.
+
+## EU4's own water shader (2026-12-13)
+
+The installed map's sea is now drawn with a literal port of `gfx/FX/pdxwater.shader` (`eu4_water_surface` in
+`world_preview_map_glsl.hpp`) instead of the fitted material above, which remains for the refraction and study
+experiments. The inputs are traced in eu4.exe:
+
+- **Textures.** FUN_141301b40 loads the map textures into numbered slots; FUN_1412e6fc0 binds the water sampler list
+  in order. WaterNoise (sampler 4) is `fractal_noise.tga` (slot 0xc), a true normal map. Mercator had used
+  `noise-2d.dds`, which eu4.exe never opens. WaterNormal (`waternormal.bmp`) is bound but the shader never samples it, so
+  Mercator's extra 0.12 waternormal term is gone. WaterColor is `colormap_water.dds` and the cube is `reflection.dds`.
+- **Refraction.** WaterRefraction is the underwater pass (`pdxmap.shader` PixelShaderUnderwater, drawn by FUN_1412e6890).
+  It binds TerrainDiffuse = `underwater_terrain.dds` (tiled map size / 32), HeightNormal = `world_normal.bmp` and
+  TerrainColorTint = `colormap_water.dds`: tile to tint between heights 17 and 18.5, the normal faded by (h / 19)^3, then
+  half-Lambert map lighting at intensity 1.5. Mercator evaluates it at the map point the refracted screen sample shows
+  (offset -normal.xz x saturate(5 - 5 z/w) x 0.15 of the screen, near 5 and far 4000).
+- **Height scale.** FUN_1412e6890 writes 0.2 (DAT_141dc1540) into `vBorderLookup_HeightScale.y`, so EU4's world height
+  is heightmap code x 0.2 (sea level 19 at code 95). The water port uses it; Mercator's relief still uses its untraced 0.28.
+- **Composition.** As written: fresnel 0.25 + 0.75 (1 - 0.5 N.V)^10, refraction lerped 0.3 toward the province-tinted
+  water colour, distance fog toward FOG_COLOR, specular saturate(pow(H.N, MAP_SIZE_X x 0.9) x 3). `MAP_POW2_X/Y` are 1
+  (FUN_14088a710, DAT_142453ec9 clear). The wave scroll equals Mercator's existing rates (vTimeScale = 0.5 / 300).
+- **Grade after fog.** EU4 applies GetFoW inside every map shader (terrain, water, borders, rivers, meshes, map names)
+  and grades the result with `restorescene.shader`. Mercator graded first and fogged afterwards, which left fogged dark
+  water too bright under Levels(0.04, 0.8); the grade now runs after the fog pass.
+
+Measured against `mm_2_political` (mean RGB, EU4 shifted 20 px): visible Quiberon Bay (76, 90, 105) against EU4
+(73, 91, 115); fogged open Atlantic (36, 40, 46) against (26, 30, 38), from (34, 43, 52) before; the far north now
+matches. Fine wave grain in the Channel is 3.2 against EU4's 3.5 (was 1.4).
+
+Open: deep water stays about 10 levels bright and grainier (3.7 against 2.4); not modelled are the shadow term
+(SHADOW_WEIGHT_WATER 0.5), ice and snow. Fog of war's strength `vFoWOpacity_Time.x` is renderer +0xfc, copied from
+the province-name fade +0x640 (FUN_1410a59a0), so EU4's fog is fully on below NGraphics.DRAW_DETAILED_CUTOFF and fades
+out above it; Mercator keeps it at 1. EU4's GetFoW is saturate(alpha + 0.5 + wave), which leaves the fog edge brighter
+than Mercator's mix. EU4 also fogs Côte d'Argent on day zero where Mercator shows it as visible.

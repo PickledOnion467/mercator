@@ -303,6 +303,8 @@ constexpr char preview_relief_vertex[] = R"GLSL(
 layout(location=0) in vec2 vertex_position;
 out vec2 tex_coord;
 out vec3 view_direction;
+// Distance in front of the camera (clip w), for EU4's refraction scale (gfx/FX/pdxwater.shader vRefractionScale).
+out float view_depth;
 #ifdef MERCATOR_WATER_STUDY
 uniform float study_overhead_eye;
 #endif
@@ -314,6 +316,7 @@ void main() {
 	vec2 displacement = uv * map_size - map_center;
 	float elevation = relief_at(uv);
 	gl_Position = project_map_point(displacement, elevation);
+	view_depth = gl_Position.w;
 	vec3 towards_eye = camera_eye - vec3(displacement, elevation);
 	view_direction = camera_perspective ? towards_eye.xzy * vec3(1.0, 1.0, -1.0) : vec3(0.0, 1.0, 0.0);
 #ifdef MERCATOR_WATER_STUDY

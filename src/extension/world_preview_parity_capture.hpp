@@ -152,7 +152,7 @@ void capture_mod_graphics(Preview& view, imported_eu4 const& imported, std::file
 	source("atlas_normal", catalog.asset(L"map/terrain/atlas_normal0.dds"), bool(view.ground_textures[3]));
 	source("water_color", catalog.asset(L"map/terrain/colormap_water.dds"), bool(view.map_layers[1]));
 	source("water_normal", catalog.asset(L"map/terrain/waternormal.bmp"), bool(view.wave_normal));
-	source("water_noise", catalog.asset(L"map/terrain/noise-2d.dds"), bool(view.wave_noise));
+	source("water_noise", catalog.asset(L"map/terrain/fractal_noise.tga"), bool(view.wave_noise));
 	source("water_reflection", catalog.asset(L"map/terrain/reflection.dds"), bool(view.reflection));
 	source("map_font", view.labels.atlas_source(), view.labels.uses_installed_font());
 

@@ -276,7 +276,7 @@ struct preview {
 	std::array<GLuint, 4> seasonal_palettes{};
 	GLuint winter_field = 0, snow_noise = 0, drawn_terrain_palette = 0;
 	bool show_seasons = true, show_snow = true, show_season_light = true;
-	GLuint wave_normal = 0, wave_noise = 0, reflection = 0, tree_tint = 0, tree_season = 0;
+	GLuint wave_normal = 0, wave_noise = 0, reflection = 0, tree_tint = 0, tree_season = 0, underwater_tile = 0;
 	GLint reflection_last_mip = 0;
 	bool seamless_water_reflections = false;
 	std::optional<float> bound_reflection_mip_limit;
@@ -382,6 +382,7 @@ struct preview {
 			glDeleteTextures(1, &snow_noise);
 			glDeleteTextures(1, &wave_normal);
 			glDeleteTextures(1, &wave_noise);
+			glDeleteTextures(1, &underwater_tile);
 			glDeleteTextures(1, &reflection);
 			refraction.release();
 			scene_restore.release();
@@ -3004,8 +3005,9 @@ struct preview {
 			tree_tint = load_world_normals(data.catalog.asset(L"map/terrain/Tree_tint.bmp"), true);
 			if(data.catalog.foliage_calendar.loaded)
 				tree_season = load_world_normals(data.catalog.asset(L"map/terrain/Tree_season.bmp"), true);
-			uint32_t noise_width = 0, noise_height = 0;
-			wave_noise = load_preview_dds(data.catalog.asset(L"map/terrain/noise-2d.dds"), noise_width, noise_height);
+			// EU4's WaterNoise is fractal_noise.tga (FUN_141301b40 loader slot 0xc, bound at sampler 4 by FUN_1412e6fc0);
+			// noise-2d.dds is never opened by eu4.exe.
+			wave_noise = load_world_normals(data.catalog.asset(L"map/terrain/fractal_noise.tga"), true);
 			uint32_t cube_width = 0, cube_height = 0;
 			reflection = load_preview_dds(data.catalog.asset(L"map/terrain/reflection.dds"), cube_width, cube_height,
 				ogl::SOIL_FLAG_DDS_CUBEMAP);
@@ -3033,6 +3035,11 @@ struct preview {
 			refresh_government();
 			map_layers[0] = load_map_dds(L"colormap_summer.dds");
 			map_layers[1] = load_map_dds(L"colormap_water.dds");
+			// The underwater pass's TerrainDiffuse (loader slot 0x33, bound by FUN_1412e6890), tiled MAP_SIZE / 32 times.
+			if((underwater_tile = load_map_dds(L"underwater_terrain.dds"))) {
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+			}
 			if(use_water_refraction) {
 				refraction.tile = load_map_dds(L"underwater_terrain.dds");
 				if(refraction.tile) glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
@@ -3367,6 +3374,19 @@ struct preview {
 		glUniform1i(glGetUniformLocation(active_program, "water_reflections"), 14);
 		glUniform1i(glGetUniformLocation(active_program, "reflect_water"), reflection != 0);
 		glUniform1i(glGetUniformLocation(active_program, "water_surface"), water_surface);
+		// The installed map's sea is drawn with EU4's own water shader (eu4_water_surface in the map shader).
+		constexpr GLint underwater_tile_unit = 29;
+		glActiveTexture(GL_TEXTURE0 + underwater_tile_unit);
+		glBindTexture(GL_TEXTURE_2D, underwater_tile);
+		glUniform1i(glGetUniformLocation(active_program, "underwater_tile"), underwater_tile_unit);
+		// Mercator's earlier water experiments (MERCATOR_WATER_REFRACTION, the water study, a fixed water shade) keep their
+		// own fitted material so they can still be compared.
+		const bool eu4_water = water_surface && !data.synthetic && underwater_tile != 0 && !use_water_refraction && !study_water &&
+			!water.shade;
+		glUniform1i(glGetUniformLocation(active_program, "eu4_water"), eu4_water);
+		glUniform2f(glGetUniformLocation(active_program, "viewport_pixels"), float(width), float(height));
+		glUniform3fv(glGetUniformLocation(active_program, "water_fog_color"), 1, &lighting.distance_fog_color.x);
+		glUniform3fv(glGetUniformLocation(active_program, "water_fog_range"), 1, &lighting.distance_fog_range.x);
 		if(probing || refraction.tile) {
 			glUniform1i(glGetUniformLocation(active_program, "refract_water"), use_refraction);
 			glUniform1i(glGetUniformLocation(active_program, "refraction_scene"), preview_refraction_unit);
@@ -3553,10 +3573,6 @@ struct preview {
 		};
 		if(buildings || ground_objects || foliage) draw_models(1);
 		glDisable(GL_DEPTH_TEST);
-		if(restore_scene) {
-			scene_restore.draw(pose, dock(), camera.pos.y, equator, seasons, season, restore_profiles && scene_profiles);
-			++draw_calls;
-		}
 		if((markers || sites) && marker_program) draw_markers(pose);
 		if(captions && (!flat_mode() || map_mode == preview_map_mode::countries)) {
 			refresh_territory_labels();
@@ -3630,6 +3646,13 @@ struct preview {
 			glBindTexture(GL_TEXTURE_2D, visibility_texture);
 			draw_map_mesh(visibility_program, pose, limits);
 			glDisable(GL_DEPTH_TEST);
+		}
+		// EU4 grades the finished map scene (restorescene.shader) after every map surface has applied its own fog of war
+		// (GetFoW inside pdxmap, pdxwater, border, river, pdxmesh and mapname shaders), so the grade runs after the names,
+		// the second model pass and the fog; unit counters and the interface come after it.
+		if(restore_scene) {
+			scene_restore.draw(pose, dock(), camera.pos.y, equator, seasons, season, restore_profiles && scene_profiles);
+			++draw_calls;
 		}
 		// EU4's unit counters under each army: wherever the unit models are drawn, and in the campaign.
 		if(frontend.active && sites && show_models && state.map_state.zoom >= preview_meshes::minimum_zoom) {

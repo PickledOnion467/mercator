@@ -70,6 +70,7 @@ float sea_surface_opacity(float height_code) {
 constexpr char preview_map_fragment[] = R"GLSL(
 in vec2 tex_coord;
 in vec3 view_direction;
+in float view_depth;
 out vec4 frag_color;
 uniform sampler2D political_palette;
 uniform sampler2D occupation_palette;
@@ -302,6 +303,89 @@ vec3 water_material(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
 	return surface * seasonal_light(uv.y) * (1.0 + diffuse * .32 * detail) + specular;
 }
 
+// EU4's sea surface, gfx/FX/pdxwater.shader PixelShader, with the textures FUN_1412e6fc0 binds: WaterNoise is
+// map/terrain/fractal_noise.tga (loader slot 0xc, FUN_141301b40), WaterColor colormap_water.dds, the reflection cube
+// reflection.dds; WaterNormal (waternormal.bmp) is bound but never sampled. WaterRefraction is the underwater pass
+// (pdxmap.shader PixelShaderUnderwater, drawn by FUN_1412e6890 with TerrainDiffuse = underwater_terrain.dds,
+// HeightNormal = world_normal.bmp and TerrainColorTint = colormap_water.dds), evaluated here at the map point the
+// refracted screen sample shows. Heights are heightmap code x 0.2 (vBorderLookup_HeightScale.y, DAT_141dc1540 written
+// by FUN_1412e6890). The province colour, distance fog and specular are composed in eu4_water_color.
+uniform bool eu4_water;
+uniform sampler2D underwater_tile;
+uniform vec2 viewport_pixels;
+uniform vec3 water_fog_color;
+uniform vec3 water_fog_range;
+const float eu4_height_scale = .2;
+
+struct eu4_water_parts {
+	vec3 base;        // refraction x 0.7 x (1 - fresnel) + reflection x fresnel
+	float tint;       // weight of the (province-tinted) water colour: 0.3 x (1 - fresnel)
+	vec3 water_color; // colormap_water at the pixel
+	float fog;        // ApplyDistanceFog's blend toward FOG_COLOR
+	float specular;
+};
+
+vec3 eu4_wave_normal(vec2 uv, vec2 dx, vec2 dy) {
+	// CalcWaterNormal(uv x WATER_TILE 1, vTimeScale 0.5/300 x WATER_TIME_SCALE 12): two WaterNoise taps at uv x 25 x 12
+	// and x 1.3 of that, scrolled by time x 0.02 x 3 x (0.3, 0.7) and -time x 0.02 x 0.75 x 3 x (0.8, 0.2).
+	vec2 tile = uv * 300.0;
+	vec2 dx_tile = dx * 300.0, dy_tile = dy * 300.0;
+	float phase = wave_time * wave_clock_rate;
+	vec3 first = textureGrad(wave_noise, tile + phase * vec2(.018, .042), dx_tile, dy_tile).rgb - .5;
+	vec3 second = textureGrad(wave_noise, tile * 1.3 - phase * vec2(.036, .009), dx_tile * 1.3, dy_tile * 1.3).rgb - .5;
+	vec3 sum = first + second + vec3(0.0, 0.0, 1.5);
+	return normalize(sum).xzy;
+}
+
+vec3 eu4_underwater(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
+	float height = textureGrad(bathymetry, uv, dx, dy).r * 255.0 * eu4_height_scale;
+	vec3 normal = geographic_normal(textureGrad(world_normal, uv, dx, dy).rgb);
+	vec2 repeat = vec2(size) / 32.0;
+	vec3 diffuse = textureGrad(underwater_tile, uv * repeat, dx * repeat, dy * repeat).rgb;
+	vec3 tint = textureGrad(water_color, uv, dx, dy).rgb;
+	// vWaterFog between heights 17 and 18.5; the normal fades by (height / WATER_HEIGHT 19)^3.
+	diffuse = mix(diffuse, tint, clamp(1.0 - (height - 17.0) / 1.5, 0.0, 1.0));
+	float fade = clamp(height * height * height / (19.0 * 19.0 * 19.0), 0.0, 1.0);
+	// CalculateMapLighting: half Lambert squared, MAP_AMBIENT 0, MAP_LIGHT_INTENSITY 1.5, saturated.
+	return min(scene_diffuse(normal * fade, map_light) * diffuse, vec3(1.0));
+}
+
+eu4_water_parts eu4_water_surface(vec2 uv, vec2 dx, vec2 dy, ivec2 size) {
+	vec3 normal = eu4_wave_normal(uv, dx, dy);
+	vec3 eye = normalize(view_direction);
+	// vRefractionScale = saturate(5 - 5 z/w) with EU4's near 5 and far 4000 (FUN_14109b830); the refracted sample is
+	// offset by -normal.xz x scale x 0.15 of the screen.
+	float depth = max(view_depth, 5.0);
+	float scale = clamp(5.0 - 5.0 * (4000.0 / 3995.0) * (1.0 - 5.0 / depth), 0.0, 1.0);
+	vec2 shift_screen = -normal.xz * scale * .15;
+	vec2 shift_pixels = vec2(shift_screen.x, -shift_screen.y) * viewport_pixels;
+	vec2 refracted = uv + dx * shift_pixels.x + dy * shift_pixels.y;
+	vec3 refraction = eu4_underwater(refracted, dx, dy, size);
+	vec3 reflection = reflect_water ? water_reflection(eye, normal) : refraction;
+	float facing = clamp(dot(eye, normal), 0.0, 1.0) * .5;
+	float fresnel = clamp(.25 + .75 * pow(1.0 - facing, 10.0), 0.0, 1.0);
+	eu4_water_parts parts;
+	parts.base = refraction * .7 * (1.0 - fresnel) + reflection * fresnel;
+	parts.tint = .3 * (1.0 - fresnel);
+	parts.water_color = textureGrad(water_color, uv, dx, dy).rgb;
+	// ApplyDistanceFog: min((d^2 - begin^2) / (end^2 - begin^2), FOG_MAX), times 1 - |direction.y|.
+	vec2 bounds = water_fog_range.xy * water_fog_range.xy;
+	float reach = min((dot(view_direction, view_direction) - bounds.x) / (bounds.y - bounds.x), water_fog_range.z);
+	parts.fog = clamp(reach, 0.0, 1.0) * (1.0 - abs(eye.y));
+	// Specular: saturate(pow(saturate(H.N), MAP_SIZE_X x 0.9) x 3).
+	parts.specular = min(1.0, 3.0 * scene_highlight(normal, eye, float(size.x) * .9));
+	return parts;
+}
+
+// The final sea colour: WaterColor lerped toward the province colour by its alpha, then fog and specular
+// (ComposeSpecular saturates the sum). Fog of war is Mercator's later full-screen pass, as GetFoW multiplies here.
+vec3 eu4_water_color(eu4_water_parts parts, vec4 province) {
+	vec3 water = mix(parts.water_color, province.rgb, clamp(province.a, 0.0, 1.0));
+	vec3 color = parts.base + parts.tint * water;
+	color = mix(color, water_fog_color, parts.fog);
+	return clamp(color + parts.specular, 0.0, 1.0);
+}
+
 ivec2 palette_index(int id) {
 	return ivec2(id % 256, id / 256);
 }
@@ -359,6 +443,7 @@ vec3 show_controller(vec3 color, int id, mat3x2 stripe) {
 
 struct painted_water {
 	vec3 material;
+	eu4_water_parts eu4;
 #ifdef MERCATOR_SEA_COVERAGE
 	vec4 covered_sea;
 #endif
@@ -380,6 +465,7 @@ vec3 cover_seabed(vec3 surface, vec2 uv, vec2 dx, vec2 dy) {
 vec3 color_of(int id, vec4 palette_color, terrain_surface land, painted_water water, mat2x3 lighting, mat3x2 stripe) {
 	vec3 color = palette_color.rgb;
 	if(id == 0) return color;
+	if(is_water(id) && eu4_water && water_surface) return eu4_water_color(water.eu4, palette_color);
 	if(is_water(id)) {
 		vec3 tint = water_tint / vec3(44.0 / 255.0, 83.0 / 255.0, 113.0 / 255.0);
 		float material_weight = water_weight;
@@ -440,6 +526,7 @@ void main() {
 	terrain_surface land = plain_surface(vec4(0.0));
 	painted_water water;
 	water.material = vec3(0.0);
+	water.eu4 = eu4_water_parts(vec3(0.0), 0.0, vec3(0.0), 0.0, 0.0);
 #ifdef MERCATOR_SEA_COVERAGE
 	water.covered_sea = vec4(0.0);
 #endif
@@ -468,6 +555,7 @@ void main() {
 	float coast_slope = max(length(vec2(dFdx(coast_h), dFdy(coast_h))), .0001);
 	float below_px = (height_coast_level - coast_h) / coast_slope;
 	if(any(water_corners) || (height_coast && below_px > -1.0)) {
+		if(water_surface && eu4_water) water.eu4 = eu4_water_surface(uv, dx, dy, size);
 		if(water_surface) {
 #ifdef MERCATOR_SEA_COVERAGE
 			water.material = water_material(uv, dx, dy, size, normal, cube);
@@ -505,6 +593,7 @@ void main() {
 		int sea_id = 0;
 		for(int corner = 0; corner < 4; ++corner) if(sea_id == 0 && water_corners[corner]) sea_id = ids[corner];
 		if(sea_id != 0) sea_fill = color_of(sea_id, province_color(sea_id), land, water, lighting, stripe);
+		else if(eu4_water && water_surface) sea_fill = eu4_water_color(water.eu4, vec4(0.0));
 		else {
 			vec3 base = vec3(44.0, 83.0, 113.0) / 255.0;
 			sea_fill = clamp(mix(base, water.material, water_weight) * (water_tint / base), 0.0, 1.0);
